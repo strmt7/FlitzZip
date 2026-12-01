@@ -36,7 +36,7 @@ void MainWindow::show_pending_extract_overwrite_prompt() {
     }
     {
         std::lock_guard lock(mutex_);
-        if (!pending_extract_job_ || state_.extract_overwrite_prompt_visible) {
+        if (!pending_extract_job_ || state_.extract_overwrite_prompt) {
             return;
         }
         state_.active_operation = OperationKind::Idle;
@@ -51,7 +51,6 @@ void MainWindow::show_pending_extract_overwrite_prompt() {
         state_.extract_overwrite_prompt = std::move(pending_extract_job_->prompt);
         modal_focus_index_ = 1;
         state_.active_dropdown = DropdownId::None;
-        state_.extract_overwrite_prompt_visible = true;
         state_.status = "Confirm overwrite policy";
     }
     KillTimer(hwnd_, kProgressHoldTimer);
@@ -65,7 +64,6 @@ void MainWindow::cancel_extract_overwrite_prompt() {
     {
         std::lock_guard lock(mutex_);
         pending_extract_job_.reset();
-        state_.extract_overwrite_prompt_visible = false;
         state_.extract_overwrite_prompt = {};
         state_.status = "Extraction cancelled before overwriting";
         state_.progress = {};
@@ -82,13 +80,12 @@ void MainWindow::continue_extract_overwrite_prompt() {
     ExtractJobRequest request;
     {
         std::lock_guard lock(mutex_);
-        if (!pending_extract_job_ || !state_.extract_overwrite_prompt_visible) {
+        if (!pending_extract_job_ || !state_.extract_overwrite_prompt) {
             return;
         }
         request = std::move(pending_extract_job_->request);
         request.overwrite = true;
         pending_extract_job_.reset();
-        state_.extract_overwrite_prompt_visible = false;
         state_.extract_overwrite_prompt = {};
         state_.status = "Overwrite approved for this extraction";
     }
@@ -121,9 +118,8 @@ void MainWindow::launch_extract_job(ExtractJobRequest captured) {
             return true;
         }
         const bool names_file = !review.first_replacement.empty();
-        ExtractOverwritePrompt prompt{review.explanation(),
-                                      (names_file ? review.first_replacement : review.unlisted_destination).wstring(),
-                                      names_file};
+        const auto& target = names_file ? review.first_replacement : review.unlisted_destination;
+        auto prompt = std::make_shared<const ExtractOverwritePrompt>(review.explanation(), target.wstring(), names_file);
         std::lock_guard lock(mutex_);
         pending_extract_job_.emplace(PendingExtractJob{std::move(request), std::move(prompt)});
         return false;

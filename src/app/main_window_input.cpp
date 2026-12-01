@@ -65,7 +65,7 @@ LRESULT MainWindow::handle_mouse_move(LPARAM lparam) {
 bool MainWindow::pointer_over_column_resize_grip() {
     const RECT content = content_rect();
     std::lock_guard lock(mutex_);
-    if (state_.extract_overwrite_prompt_visible || state_.license_notices_dialog_visible) {
+    if (state_.extract_overwrite_prompt || state_.license_notices_dialog_visible) {
         return false;
     }
     if (state_.page == Page::Queue) {
@@ -154,7 +154,7 @@ bool MainWindow::text_tooltip_candidate_at_mouse(RECT& cell, std::wstring& text)
     std::optional<TextTooltipSource> source;
     {
         std::lock_guard lock(mutex_);
-        if (state_.extract_overwrite_prompt_visible || state_.license_notices_dialog_visible) {
+        if (state_.extract_overwrite_prompt || state_.license_notices_dialog_visible) {
             return false;
         }
         source = queue_text_tooltip_source_at_mouse(state_, content);
@@ -365,7 +365,7 @@ LRESULT MainWindow::handle_primary_mouse_down(LPARAM lparam) {
     bool license_modal_visible = false;
     {
         std::lock_guard lock(mutex_);
-        overwrite_modal_visible = state_.extract_overwrite_prompt_visible;
+        overwrite_modal_visible = static_cast<bool>(state_.extract_overwrite_prompt);
         license_modal_visible = state_.license_notices_dialog_visible;
     }
     if (license_modal_visible) {

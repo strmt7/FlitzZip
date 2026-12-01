@@ -86,6 +86,66 @@ std::array<RECT, 2> native_overwrite_actions(HWND window) {
     return {allow, cancel};
 }
 
+// These clients use the system marshaler on the test thread, independently of the STA that owns the window.
+class NativeAccessibilityApartment {
+  public:
+    NativeAccessibilityApartment() : result_(CoInitializeEx(nullptr, COINIT_MULTITHREADED)) {
+        REQUIRE_TRUE(SUCCEEDED(result_) || result_ == RPC_E_CHANGED_MODE);
+    }
+    ~NativeAccessibilityApartment() {
+        if (SUCCEEDED(result_)) {
+            CoUninitialize();
+        }
+    }
+
+  private:
+    HRESULT result_;
+};
+
+Microsoft::WRL::ComPtr<IAccessible> accessible_client(HWND window) {
+    Microsoft::WRL::ComPtr<IAccessible> result;
+    REQUIRE_EQ(AccessibleObjectFromWindow(window, OBJID_CLIENT, IID_IAccessible,
+                                          reinterpret_cast<void**>(result.GetAddressOf())),
+               S_OK);
+    return result;
+}
+
+VARIANT accessible_child(LONG number) {
+    VARIANT id{};
+    id.vt = VT_I4;
+    id.lVal = number;
+    return id;
+}
+
+std::wstring accessible_name(IAccessible* object, LONG number) {
+    BSTR value = nullptr;
+    const HRESULT status = object->get_accName(accessible_child(number), &value);
+    if (status != S_OK) {
+        throw std::runtime_error("get_accName failed for child " + std::to_string(number) + " with HRESULT " +
+                                 std::to_string(static_cast<unsigned long>(status)));
+    }
+    const std::wstring result(value, SysStringLen(value));
+    SysFreeString(value);
+    return result;
+}
+
+// A window can replace its client object between acquisition and reading the name. Wait for the requested live view.
+Microsoft::WRL::ComPtr<IAccessible> wait_accessible_root(HWND window, std::wstring_view expected) {
+    Microsoft::WRL::ComPtr<IAccessible> object;
+    require_native_observation(
+        [&] {
+            object = accessible_client(window);
+            BSTR value = nullptr;
+            const HRESULT status = object->get_accName(accessible_child(CHILDID_SELF), &value);
+            const bool matches = status == S_OK && value && std::wstring_view(value, SysStringLen(value)) == expected;
+            SysFreeString(value);
+            REQUIRE_TRUE(status == S_OK || status == S_FALSE || status == CO_E_OBJNOTCONNECTED);
+            return matches;
+        },
+        "The expected accessible window did not appear");
+    return object;
+}
+
 }  // namespace
 
 // Purpose: Preserve existing files on cancelled confirmation and keep overwrite approval local to one operation.
@@ -301,15 +361,7 @@ TEST_CASE(main_window_extract_preview_rechecks_destination_without_writing) {
 
 // Query the public Windows accessibility interface from a separate apartment. Old child IDs cannot operate a new view.
 TEST_CASE(main_window_extract_preview_accessible_members_and_actions) {
-    struct Apartment {
-        HRESULT status = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-        ~Apartment() {
-            if (SUCCEEDED(status)) {
-                CoUninitialize();
-            }
-        }
-    } apartment;
-    REQUIRE_TRUE(SUCCEEDED(apartment.status) || apartment.status == RPC_E_CHANGED_MODE);
+    NativeAccessibilityApartment apartment;
     NativeQueueFence fence;
     VisualSession ui;
     fence.attach(ui.window);
@@ -319,46 +371,26 @@ TEST_CASE(main_window_extract_preview_accessible_members_and_actions) {
     prepare_native_extraction(ui.window, {archive});
     ReleaseOnExit release(ui.launcher.released);
     auto entered = ui.launcher.entered.get_future();
-    auto client = [&] {
-        Microsoft::WRL::ComPtr<IAccessible> object;
-        REQUIRE_EQ(AccessibleObjectFromWindow(ui.window, OBJID_CLIENT, IID_IAccessible,
-                                              reinterpret_cast<void**>(object.GetAddressOf())),
-                   S_OK);
-        return object;
-    };
-    const auto child = [](LONG number) {
-        VARIANT id{};
-        id.vt = VT_I4;
-        id.lVal = number;
-        return id;
-    };
-    const auto name = [&](IAccessible* object, LONG number) {
-        BSTR value = nullptr;
-        REQUIRE_EQ(object->get_accName(child(number), &value), S_OK);
-        const std::wstring result(value, SysStringLen(value));
-        SysFreeString(value);
-        return result;
-    };
-    auto form = client();
-    REQUIRE_EQ(name(form.Get(), 1), L"Preview");
-    REQUIRE_EQ(form->accDoDefaultAction(child(1)), S_OK);
+    auto form = wait_accessible_root(ui.window, L"Extract");
+    REQUIRE_EQ(accessible_name(form.Get(), 1), L"Preview");
+    REQUIRE_EQ(form->accDoDefaultAction(accessible_child(1)), S_OK);
     REQUIRE_TRUE(entered.wait_for(10s) == std::future_status::ready);
     release.release();
     require_native_observation([&] { return ui.launcher.completed.load() == 1; },
                                "accessible Preview did not open the archive");
     fence.drain(ui.window);
-    auto contents = client();
+    auto contents = wait_accessible_root(ui.window, L"Archive contents");
     LONG count = 0;
     REQUIRE_EQ(contents->get_accChildCount(&count), S_OK);
     REQUIRE_EQ(count, 3L);
-    REQUIRE_EQ(name(contents.Get(), 1), L"Back");
-    REQUIRE_TRUE(name(contents.Get(), 2).find(archive.filename().wstring()) != std::wstring::npos);
-    const auto member_name = name(contents.Get(), 3);
+    REQUIRE_EQ(accessible_name(contents.Get(), 1), L"Back");
+    REQUIRE_TRUE(accessible_name(contents.Get(), 2).find(archive.filename().wstring()) != std::wstring::npos);
+    const auto member_name = accessible_name(contents.Get(), 3);
     for (const auto* expected : {L"source.txt", L"File", L"bytes", L"File exists"}) {
         REQUIRE_TRUE(member_name.find(expected) != std::wstring::npos);
     }
-    REQUIRE_TRUE(FAILED(form->accDoDefaultAction(child(1))));
-    REQUIRE_EQ(contents->accSelect(SELFLAG_TAKEFOCUS | SELFLAG_TAKESELECTION, child(3)), S_OK);
+    REQUIRE_TRUE(FAILED(form->accDoDefaultAction(accessible_child(1))));
+    REQUIRE_EQ(contents->accSelect(SELFLAG_TAKEFOCUS | SELFLAG_TAKESELECTION, accessible_child(3)), S_OK);
     const auto deadline = std::chrono::steady_clock::now() + 10s;
     VARIANT selection{};
     do {
@@ -371,20 +403,85 @@ TEST_CASE(main_window_extract_preview_accessible_members_and_actions) {
     } while (std::chrono::steady_clock::now() < deadline);
     REQUIRE_TRUE(selection.vt == VT_I4 && selection.lVal == 3);
     LONG x, y, width, height;
-    REQUIRE_EQ(contents->accLocation(&x, &y, &width, &height, child(3)), S_OK);
+    REQUIRE_EQ(contents->accLocation(&x, &y, &width, &height, accessible_child(3)), S_OK);
     REQUIRE_TRUE(width > 0 && height > 0);
     VARIANT hit{};
     REQUIRE_EQ(contents->accHitTest(x + width / 2, y + height / 2, &hit), S_OK);
     REQUIRE_TRUE(hit.vt == VT_I4 && hit.lVal == 3);
-    REQUIRE_EQ(contents->accSelect(SELFLAG_TAKESELECTION | SELFLAG_ADDSELECTION, child(3)), E_INVALIDARG);
-    REQUIRE_EQ(contents->accSelect(SELFLAG_TAKESELECTION, child(1)), E_INVALIDARG);
+    REQUIRE_EQ(contents->accSelect(SELFLAG_TAKESELECTION | SELFLAG_ADDSELECTION, accessible_child(3)), E_INVALIDARG);
+    REQUIRE_EQ(contents->accSelect(SELFLAG_TAKESELECTION, accessible_child(1)), E_INVALIDARG);
     BSTR invalid = nullptr;
-    REQUIRE_EQ(contents->get_accName(child(count + 1), &invalid), E_INVALIDARG);
+    REQUIRE_EQ(contents->get_accName(accessible_child(count + 1), &invalid), E_INVALIDARG);
     ui.key(VK_ESCAPE);
-    REQUIRE_EQ(name(client().Get(), 1), L"Preview");
-    REQUIRE_TRUE(FAILED(contents->accDoDefaultAction(child(1))));
+    REQUIRE_EQ(accessible_name(wait_accessible_root(ui.window, L"Extract").Get(), 1), L"Preview");
+    REQUIRE_TRUE(FAILED(contents->accDoDefaultAction(accessible_child(1))));
     REQUIRE_EQ(read_native_fixture(target), "original destination");
     ui.finish(1, 1);
+    fence.require_detached();
+}
+
+// Explicit approval belongs to one named conflict. A stale Allow button cannot approve a later retry.
+TEST_CASE(main_window_accessible_overwrite_confirmation_cancel_retry_and_allow) {
+    NativeAccessibilityApartment apartment;
+    NativeQueueFence fence;
+    VisualSession ui;
+    fence.attach(ui.window);
+    const auto archive = create_native_extraction_archive(ui.fixture);
+    const auto target = ui.fixture.output / L"source.txt";
+    const auto unrelated = ui.fixture.output / L"unrelated.txt";
+    std::ofstream(target, std::ios::binary) << "keep until approved";
+    std::ofstream(unrelated, std::ios::binary) << "preserve unrelated file";
+    prepare_native_extraction(ui.window, {archive});
+    ReleaseOnExit release(ui.launcher.released);
+    release.release();
+    const auto prompt = [&](unsigned attempt) {
+        auto form = wait_accessible_root(ui.window, L"Extract");
+        REQUIRE_EQ(accessible_name(form.Get(), 2), L"Start");
+        REQUIRE_EQ(accessible_name(form.Get(), 3), L"Destination: " + ui.fixture.output.wstring());
+        BSTR destination = nullptr;
+        REQUIRE_EQ(form->get_accValue(accessible_child(3), &destination), S_OK);
+        const std::wstring chosen(destination, SysStringLen(destination));
+        SysFreeString(destination);
+        REQUIRE_EQ(chosen, ui.fixture.output.wstring());
+        REQUIRE_EQ(form->accDoDefaultAction(accessible_child(2)), S_OK);
+        require_native_observation([&] { return ui.launcher.completed.load() == attempt; },
+                                   "destination review did not finish");
+        fence.drain(ui.window);
+        auto dialog = wait_accessible_root(ui.window, L"Confirm overwrite");
+        REQUIRE_EQ(accessible_name(dialog.Get(), CHILDID_SELF), L"Confirm overwrite");
+        LONG children = 0;
+        REQUIRE_EQ(dialog->get_accChildCount(&children), S_OK);
+        REQUIRE_EQ(children, 3L);
+        const auto text = accessible_name(dialog.Get(), 1);
+        REQUIRE_TRUE(text.find(L"1 existing file") != std::wstring::npos);
+        REQUIRE_TRUE(text.find(target.wstring()) != std::wstring::npos);
+        REQUIRE_EQ(accessible_name(dialog.Get(), 2), L"Cancel");
+        REQUIRE_EQ(accessible_name(dialog.Get(), 3), L"Allow overwrite");
+        BSTR description = nullptr;
+        REQUIRE_EQ(dialog->get_accDescription(accessible_child(2), &description), S_OK);
+        const std::wstring spoken(description, SysStringLen(description));
+        SysFreeString(description);
+        REQUIRE_EQ(spoken, text);
+        VARIANT state{};
+        REQUIRE_EQ(dialog->get_accState(accessible_child(2), &state), S_OK);
+        REQUIRE_TRUE(state.vt == VT_I4 && (state.lVal & STATE_SYSTEM_DEFAULT) != 0);
+        const auto message = accessible_child(1);
+        REQUIRE_EQ(dialog->accDoDefaultAction(message), S_FALSE);
+        REQUIRE_EQ(dialog->accSelect(SELFLAG_TAKEFOCUS, message), E_INVALIDARG);
+        return dialog;
+    };
+    auto first = prompt(1);
+    REQUIRE_EQ(first->accDoDefaultAction(accessible_child(2)), S_OK);
+    (void)wait_accessible_root(ui.window, L"Extract");
+    REQUIRE_EQ(read_native_fixture(target), "keep until approved");
+    auto retry = prompt(2);
+    REQUIRE_TRUE(FAILED(first->accDoDefaultAction(accessible_child(3))));
+    REQUIRE_EQ(read_native_fixture(target), "keep until approved");
+    REQUIRE_EQ(retry->accDoDefaultAction(accessible_child(3)), S_OK);
+    require_native_observation([&] { return ui.launcher.completed.load() == 3; }, "approved extraction did not finish");
+    REQUIRE_EQ(read_native_fixture(target), read_native_fixture(ui.fixture.input));
+    REQUIRE_EQ(read_native_fixture(unrelated), "preserve unrelated file");
+    ui.finish(3, 3);
     fence.require_detached();
 }
 

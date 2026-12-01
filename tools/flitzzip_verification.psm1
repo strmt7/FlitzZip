@@ -765,7 +765,8 @@ function Get-FlitzZipVerificationPlan {
         @("benchmark-graph", ($touchesBenchmarkGraph -or $scope.fullEscalationRequired -or (Test-FlitzZipAnyPath -Path $paths -Pattern @('^\.github/workflows/benchmark-graph\.yml$', '^tools/(native_build_(provenance|receipt)|test_native_build_(provenance|receipt))\.py$')))),
         @('cpu-package-validation', (Test-FlitzZipAnyPath -Path $paths -Pattern @(
             '^\.github/workflows/cpu-package-validation\.yml$', '^CMakeLists\.txt$',
-            '^tools/(package|package_runtime|test_cpu_distribution|version)\.ps1$', '^tools/msi_(database|process)\.psm1$',
+            '^src/app/(restore_accessibility|extract_preview)\.[^/]+$', '^src/app/(extract_preflight\.hpp|main_window[^/]*)$',
+            '^tests/cpp/test_main_window_extraction\.cpp$', '^tools/(gui_smoke|package|package_runtime|test_cpu_distribution|version)\.ps1$', '^tools/msi_(database|process)\.psm1$',
             '^cmake/(FlitzZipMsiVersion\.cmake|flitzzip_wix_patch\.xml|flitzzip_desktop_shortcut\.wxs)$'))),
         @('windows-ci', $hostedNative.windows),
         @('rocm-qualification', $hostedNative.rocm),

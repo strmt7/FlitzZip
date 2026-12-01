@@ -181,7 +181,7 @@ std::array<RECT, 2> MainWindow::extract_overwrite_prompt_buttons(const RECT& mod
 // Inputs: `dc` is the target, `rect` is the full client area, and `state` contains modal text.
 // Outputs: Renders no pixels unless the overwrite confirmation is active.
 void MainWindow::draw_extract_overwrite_prompt(HDC dc, const RECT& rect, const UiState& state) {
-    if (!state.extract_overwrite_prompt_visible) {
+    if (!state.extract_overwrite_prompt) {
         return;
     }
     const RECT workspace{content_rect().left, content_rect().top, rect.right, content_rect().bottom};
@@ -193,20 +193,20 @@ void MainWindow::draw_extract_overwrite_prompt(HDC dc, const RECT& rect, const U
 
     SelectObject(dc, small_font_);
     draw_text(dc, RECT{modal.left + scale(24), modal.top + scale(18), modal.right - scale(24), modal.top + scale(54)},
-              L"Confirm overwrite", kText, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+              ExtractOverwritePrompt::title, kText, DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
 
     SelectObject(dc, tiny_font_);
     const RECT message{modal.left + scale(24), modal.top + scale(68), modal.right - scale(24), modal.top + scale(122)};
-    draw_text(dc, message, state.extract_overwrite_prompt.message, kMuted, DT_LEFT | DT_TOP | DT_WORDBREAK);
+    draw_text(dc, message, state.extract_overwrite_prompt->message, kMuted, DT_LEFT | DT_TOP | DT_WORDBREAK);
 
     const RECT destination{modal.left + scale(24), modal.top + scale(132), modal.right - scale(24),
                            modal.top + scale(186)};
-    draw_field(dc, destination, state.extract_overwrite_prompt.names_file ? L"First matching file" : L"Destination",
-               state.extract_overwrite_prompt.target, false, true);
+    draw_field(dc, destination, state.extract_overwrite_prompt->target_label(),
+               state.extract_overwrite_prompt->target, false, true);
 
     const auto buttons = extract_overwrite_prompt_buttons(modal);
-    draw_button(dc, buttons[0], L"Allow overwrite", true);
-    draw_button(dc, buttons[1], L"Cancel", false);
+    draw_button(dc, buttons[0], ExtractOverwritePrompt::allow, true);
+    draw_button(dc, buttons[1], ExtractOverwritePrompt::cancel, false);
 
     const int focus_index = std::clamp(modal_focus_index_, 0, 1);
     RECT focus = inset_rect(buttons[static_cast<std::size_t>(focus_index)], -scale(3), -scale(3));
@@ -223,7 +223,7 @@ void MainWindow::draw_extract_overwrite_prompt(HDC dc, const RECT& rect, const U
 // Inputs: `dc` is the target, `content` is the content area, and `state` is the copied UI state.
 // Outputs: Renders a minimal non-hover indicator only while the identified control is visible.
 void MainWindow::draw_keyboard_focus(HDC dc, const RECT& content, const UiState& state) {
-    if (state.extract_overwrite_prompt_visible || state.license_notices_dialog_visible) {
+    if (state.extract_overwrite_prompt || state.license_notices_dialog_visible) {
         return;
     }
     const auto targets = focus_targets_for(content, state);

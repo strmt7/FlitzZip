@@ -125,6 +125,7 @@ try {
         productCode = $identity.ProductCode; scope = 'perMachine'; payloadFiles = $payload.get_Count()
         portableSha256 = (Get-FileHash -LiteralPath $portable).Hash.ToLowerInvariant()
         msiSha256 = (Get-FileHash -LiteralPath $msi).Hash.ToLowerInvariant()
+        guiSha256 = $payload['bin/FlitzZip.exe'].sha256
         cliSha256 = $payload['bin/flitzzip_cli.exe'].sha256
         fixtureSha256 = $fixtureHash.ToLowerInvariant(); nativeArchiveSha256 = (Get-FileHash -LiteralPath $nativeArchive).Hash.ToLowerInvariant()
         verifiedConsumers = @('portable', 'installed', 'repaired'); uninstalled = $true

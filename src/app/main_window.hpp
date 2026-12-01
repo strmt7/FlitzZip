@@ -10,7 +10,7 @@
 #include "app/operation_summary.hpp"
 #include "app/operation_destination.hpp"
 #include "app/queue_metadata.hpp"
-#include "app/preview_accessibility.hpp"
+#include "app/restore_accessibility.hpp"
 #include "app/repaint_request.hpp"
 #include "app/system_layout.hpp"
 #include "app/main_window_layout.hpp"
@@ -1202,8 +1202,8 @@ class MainWindow {
     void start_extract();
     void start_extract_preview();
     void close_extract_preview();
-    void update_preview_accessibility(bool notify);
-    void route_preview_accessibility_action(WPARAM generation, LPARAM child);
+    void update_restore_accessibility(bool notify);
+    void route_restore_accessibility_action(WPARAM generation, LPARAM child);
     void draw_extract_preview(HDC dc, const RECT& rect, const UiState& state);
     [[nodiscard]] RECT extract_preview_rows_rect(const RECT& content) const;
     [[nodiscard]] RECT extract_preview_scroll_track(const RECT& rows) const;
@@ -1461,7 +1461,7 @@ class MainWindow {
     int queue_scroll_drag_start_y_ = 0;
     int queue_scroll_drag_start_offset_ = 0;
     int queue_wheel_delta_remainder_ = 0;
-    PreviewAccessibility preview_accessibility_;
+    RestoreAccessibility restore_accessibility_;
     int preview_wheel_delta_remainder_ = 0;
     int preview_drag_offset_ = -1;
     bool queue_scroll_dragging_ = false;
@@ -1530,7 +1530,7 @@ class MainWindow {
     DeferredMouseCommand delayed_mouse_command_ = DeferredMouseCommand::None;
     struct PendingExtractJob {
         ExtractJobRequest request;
-        ExtractOverwritePrompt prompt;
+        std::shared_ptr<const ExtractOverwritePrompt> prompt;
     };
     std::optional<PendingExtractJob> pending_extract_job_;
     std::atomic_bool operation_cancel_requested_ = false;

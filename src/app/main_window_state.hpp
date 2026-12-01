@@ -184,9 +184,16 @@ struct AppSettings {
 };
 
 struct ExtractOverwritePrompt {
+    static constexpr wchar_t title[] = L"Confirm overwrite";
+    static constexpr wchar_t allow[] = L"Allow overwrite";
+    static constexpr wchar_t cancel[] = L"Cancel";
     std::wstring message;
     std::wstring target;
     bool names_file = false;
+
+    const wchar_t* target_label() const noexcept {
+        return names_file ? L"First matching file" : L"Destination";
+    }
 };
 
 struct ExtractPreview;
@@ -239,10 +246,9 @@ struct UiState {
     SecurityCheckState security_payload_integrity = SecurityCheckState::NotRun;
     SecurityCheckState security_sha256 = SecurityCheckState::NotRun;
     SecurityCheckState security_defender = SecurityCheckState::NotRun;
-    bool extract_overwrite_prompt_visible = false;
     bool license_notices_dialog_visible = false;
     bool operation_cancel_requested = false;
-    ExtractOverwritePrompt extract_overwrite_prompt;
+    std::shared_ptr<const ExtractOverwritePrompt> extract_overwrite_prompt;
     DropdownId active_dropdown = DropdownId::None;
 };
 

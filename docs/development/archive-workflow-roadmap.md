@@ -921,7 +921,10 @@ With **Ask before overwriting**, an unrelated file in a fully inspected destinat
 restoration. A real match opens a default-Cancel prompt with the first matching path and
 the number of replacements. An occupied destination whose archive cannot be listed keeps
 the conservative prompt. A blocked parent, type conflict or source alias stops the operation.
-Starting extraction repeats admission against the current filesystem.
+Starting extraction repeats admission against the current filesystem. Windows accessibility
+clients can choose the destination, start extraction, hear which file matches, and cancel
+or approve that specific review. An accessible button retained across a retry cannot
+approve the new request.
 
 For supported Windows qualification, compare CLI results with the displayed rows, exercise
 keyboard and screen-reader navigation, scaled rendering, long names, large inventories,

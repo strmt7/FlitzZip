@@ -7,17 +7,17 @@ param(
     [switch]$HoverOnly,
     [switch]$StatusFeedbackOnly,
     [switch]$RestorePreviewOnly,
-    [ValidateRange(1, 3600)][int]$ScenarioTimeoutSeconds = 900
+    [ValidateRange(1, 3600)][int]$ScenarioTimeoutSeconds = 900,
+    [string]$GuiExecutable = ""
 )
 
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot 'process_environment.ps1')
 . (Join-Path $PSScriptRoot 'gui_settings_choices.ps1')
 $repo = Split-Path -Parent $PSScriptRoot
-$exe = Join-Path $repo "build\$Configuration\FlitzZip.exe"
-if (-not (Test-Path $exe)) {
-    throw "FlitzZip.exe not found. Run tools/build.ps1 first."
-}
+$exe = if ($GuiExecutable) { (Resolve-Path -LiteralPath $GuiExecutable).Path } else { Join-Path $repo "build\$Configuration\FlitzZip.exe" }
+if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "FlitzZip.exe not found: $exe" }
+$fixtureCli = Join-Path (Split-Path -Parent $exe) 'flitzzip_cli.exe'
 if ([string]::IsNullOrWhiteSpace($ScreenshotPath)) {
     $ScreenshotPath = Join-Path $repo "out\gui-smoke-$Configuration.png"
 }
@@ -1781,9 +1781,54 @@ function Assert-OverwriteDestination {
     }
 }
 
+# Use the platform MSAA client for diagnostics and for hosts that expose a button only through its default action.
+function Initialize-GuiRestoreClient {
+    Add-Type -AssemblyName UIAutomationClient
+    Add-Type -AssemblyName UIAutomationTypes
+    Add-Type -AssemblyName Accessibility
+    if ('FlitzZip.Smoke.RestoreClient' -as [type]) { return }
+    Add-Type -Namespace FlitzZip.Smoke -Name RestoreClient -ReferencedAssemblies ([Accessibility.IAccessible].Assembly.Location) -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("oleacc.dll")]
+private static extern int AccessibleObjectFromWindow(System.IntPtr window, uint id, ref System.Guid iid,
+    [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Interface)] out Accessibility.IAccessible result);
+
+private static Accessibility.IAccessible Open(System.IntPtr window) {
+    var iid = typeof(Accessibility.IAccessible).GUID;
+    Accessibility.IAccessible result;
+    System.Runtime.InteropServices.Marshal.ThrowExceptionForHR(AccessibleObjectFromWindow(window, 0xFFFFFFFCu, ref iid, out result));
+    return result;
+}
+
+public static string Describe(System.IntPtr window) {
+    var client = Open(window);
+    try {
+        var summary = new System.Text.StringBuilder(client.get_accName(0));
+        int count = client.accChildCount;
+        summary.AppendFormat(" ({0} children)", count);
+        for (int id = 1; id <= System.Math.Min(count, 5); ++id) summary.Append(" | ").Append(client.get_accName(id));
+        return summary.ToString();
+    } finally { System.Runtime.InteropServices.Marshal.ReleaseComObject(client); }
+}
+
+public static bool Press(System.IntPtr window, string name) {
+    var client = Open(window);
+    try {
+        for (int id = 1; id <= System.Math.Min(client.accChildCount, 5); ++id) {
+            var label = client.get_accName(id);
+            if (label != name && !(name == "Destination" && label != null && label.StartsWith("Destination: ", System.StringComparison.Ordinal))) continue;
+            if (System.Convert.ToInt32(client.get_accRole(id)) != 43 || client.get_accDefaultAction(id) != "Press") return false;
+            client.accDoDefaultAction(id);
+            return true;
+        }
+        return false;
+    } finally { System.Runtime.InteropServices.Marshal.ReleaseComObject(client); }
+}
+'@
+}
+
 # Read the public UI Automation tree from the separate smoke process. The archive fixture has one member.
 function Wait-GuiPreviewElement {
-    param([IntPtr]$Handle, [string]$Name, [string]$Member, [string]$DestinationState)
+    param([IntPtr]$Handle, [string]$Name, [string]$Member, [string]$DestinationState, [string]$MatchingFile)
     $deadline = [DateTime]::UtcNow.AddSeconds(15)
     $lastNames = @()
     do {
@@ -1793,7 +1838,8 @@ function Wait-GuiPreviewElement {
             $lastNames = [Collections.Generic.List[string]]::new()
             foreach ($element in $elements) {
                 $label = $element.Current.Name
-                if (($Name -and $label -ceq $Name) -or ($Member -and $label -and
+                if (($Name -and $label -ceq $Name) -or ($Name -eq 'Destination' -and $label -and $label.StartsWith('Destination: ')) -or ($MatchingFile -and $label -and $label.Contains('1 existing file') -and
+                    $label.IndexOf($MatchingFile, [StringComparison]::OrdinalIgnoreCase) -ge 0) -or ($Member -and $label -and
                     $label.Contains("$Member  /  File  /  ") -and $label.EndsWith("  /  $DestinationState"))) {
                     return $element
                 }
@@ -1805,35 +1851,44 @@ function Wait-GuiPreviewElement {
         }
         Start-Sleep -Milliseconds 80
     } while ([DateTime]::UtcNow -lt $deadline)
-    throw "Accessible preview element '$Name$Member $DestinationState' was missing. Observed: $($lastNames -join ', ')"
+    $native = [FlitzZip.Smoke.RestoreClient]::Describe($Handle)
+    throw "Accessible element '$Name$Member$MatchingFile $DestinationState' was missing. UI Automation: $($lastNames -join ', '). MSAA: $native"
+}
+
+# Invoke the actual advertised button pattern. The system MSAA bridge also exposes its legacy default action.
+function Invoke-GuiRestoreButton {
+    param([IntPtr]$Handle, [string]$Name)
+    $button = Wait-GuiPreviewElement -Handle $Handle -Name $Name
+    $invoke = $null
+    if ($button.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$invoke)) {
+        $invoke.Invoke()
+    } elseif ([FlitzZip.Smoke.RestoreClient]::Press($Handle, $Name)) {
+        Write-Information "Invoked '$Name' using its Windows accessibility default action." -InformationAction Continue
+    } else {
+        throw "The '$Name' button exposed no invokable Windows accessibility action."
+    }
 }
 
 # Open Preview through its accessible button at the fitted window size. Check its public name and actual rendered row.
 function Test-GuiRestorePreview {
     param([IntPtr]$Handle, [int]$Dpi, [string]$Archive, [string]$Source, [string]$Destination,
           [string]$BasePath, [string]$Extension, [hashtable]$CaptureSize)
-    Add-Type -AssemblyName UIAutomationClient
-    Add-Type -AssemblyName UIAutomationTypes
+    Initialize-GuiRestoreClient
     $leaf = Split-Path -Leaf $Source
     $target = Join-Path $Destination $leaf
-    if (Test-Path -LiteralPath $target) { throw 'Preview smoke requires a fresh destination fixture.' }
+    $unrelated = Join-Path $Destination 'unrelated-restore-file.txt'
+    if ((Test-Path -LiteralPath $target) -or (Test-Path -LiteralPath $unrelated)) { throw 'Restore smoke requires fresh fixture paths.' }
     $archiveHash = (Get-FileHash -LiteralPath $Archive).Hash
-    Invoke-FileDrop -Handle $Handle -Dpi $Dpi -Paths @($Archive)
     Invoke-SidebarClick -Handle $Handle -Dpi $Dpi -PageIndex 2 -Synchronous
-    Invoke-ClientClick -Handle $Handle -Dpi $Dpi -DesignX ([int]($CaptureSize.ExpectedDesignWidth * 0.75)) -DesignY 154 -Synchronous
+    Invoke-GuiRestoreButton -Handle $Handle -Name 'Destination'
+    [void](Wait-GuiPreviewElement -Handle $Handle -Name ('Destination: ' + $Destination))
     $digests = @()
     $windowRect = New-Object FlitzZipNativeUi+RECT
     if (-not [FlitzZipNativeUi]::GetWindowRect($Handle, [ref]$windowRect)) { throw 'Cannot locate the preview window.' }
     try {
         foreach ($state in @('New', 'File exists')) {
             if ($state -ne 'New') { [IO.File]::WriteAllText($target, 'Keep these bytes.') }
-            $button = Wait-GuiPreviewElement -Handle $Handle -Name 'Preview'
-            $invoke = $null
-            if ($button.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$invoke)) {
-                $invoke.Invoke()
-            } else {
-                $button.GetCurrentPattern([Windows.Automation.LegacyIAccessiblePattern]::Pattern).DoDefaultAction()
-            }
+            Invoke-GuiRestoreButton -Handle $Handle -Name 'Preview'
             $member = Wait-GuiPreviewElement -Handle $Handle -Member $leaf -DestinationState $state
             Invoke-ClientKey -Handle $Handle -VirtualKey 0x23
             $bounds = $member.Current.BoundingRectangle
@@ -1851,8 +1906,32 @@ function Test-GuiRestorePreview {
             (Get-FileHash -LiteralPath $Archive).Hash -cne $archiveHash) {
             throw 'The preview must display the changed member status and preserve caller bytes.'
         }
+        [IO.File]::WriteAllText($unrelated, 'Keep unrelated bytes.')
+        foreach ($choice in @('Cancel', 'Allow overwrite')) {
+            Invoke-GuiRestoreButton -Handle $Handle -Name 'Start'
+            [void](Wait-GuiPreviewElement -Handle $Handle -MatchingFile $target)
+            if ($choice -eq 'Cancel') {
+                Save-FlitzZipScreenshot -Handle $Handle -Path "${BasePath}-Confirm-Overwrite$Extension" @CaptureSize
+            }
+            if ([IO.File]::ReadAllText($target) -cne 'Keep these bytes.') { throw 'Extraction wrote before approval.' }
+            Invoke-GuiRestoreButton -Handle $Handle -Name $choice
+            if ($choice -eq 'Cancel') {
+                [void](Wait-GuiPreviewElement -Handle $Handle -Name 'Start')
+            }
+        }
+        $wanted = (Get-FileHash -LiteralPath $Source).Hash
+        $deadline = [DateTime]::UtcNow.AddSeconds(15)
+        while ((Get-FileHash -LiteralPath $target).Hash -cne $wanted) {
+            if ([DateTime]::UtcNow -ge $deadline) { throw 'Approved extraction did not restore the original bytes.' }
+            Start-Sleep -Milliseconds 80
+        }
+        if ([IO.File]::ReadAllText($unrelated) -cne 'Keep unrelated bytes.' -or (Get-FileHash -LiteralPath $Archive).Hash -cne $archiveHash) {
+            throw 'The completed extraction changed unrelated data or its archive.'
+        }
     } finally {
-        if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Force }
+        foreach ($owned in @($target, $unrelated)) {
+            if (Test-Path -LiteralPath $owned) { Remove-Item -LiteralPath $owned -Force }
+        }
     }
 }
 
@@ -2064,58 +2143,59 @@ $smokeRoot = Join-Path $repo "out\gui-smoke-work"
 $smokeDestination = Join-Path $smokeRoot ("FlitzZip-destination-" + [char]0x03A9)
 New-Item -ItemType Directory -Force -Path $smokeRoot | Out-Null
 $smokeInput = Join-Path $smokeRoot "drag-drop-input.txt"
-$secondArchiveRoot = Join-Path $smokeRoot "second-archive"
-New-Item -ItemType Directory -Force -Path $secondArchiveRoot | Out-Null
-$smokeInputTwo = Join-Path $secondArchiveRoot "drag-drop-input.txt"
 $smokeFolder = Join-Path $smokeRoot "folder-input"
 $smokeArchive = Join-Path $smokeRoot "valid-input.flzip"
-$smokeArchiveTwo = Join-Path $secondArchiveRoot "VALID-INPUT.flzip"
-$badArchive = Join-Path $smokeRoot "invalid-input.flzip"
-$overflowFiles = @()
-$bulkDropFiles = @()
 $smokeCloseFile = Join-Path $smokeRoot "close.request"
 $smokeSettingsDir = Join-Path ([System.IO.Path]::GetTempPath()) "FlitzZip"
 $smokeSettingsFile = Join-Path $smokeSettingsDir "gui-smoke-settings.json"
-New-Item -ItemType Directory -Force -Path $smokeSettingsDir | Out-Null
+New-Item -ItemType Directory -Force -Path $smokeSettingsDir, $smokeFolder | Out-Null
 Remove-GuiSmokeDirectory -Path $smokeDestination
 New-Item -ItemType Directory -Force -Path $smokeDestination | Out-Null
-# A bounded correctness fixture exercises dictionary/entropy device readback; it is not a performance benchmark.
-Write-NeutronGuiFixture -Path $smokeInput
-Set-Content -LiteralPath $smokeInputTwo -Value "Second FlitzZip GUI smoke input" -NoNewline
-New-Item -ItemType Directory -Force -Path $smokeFolder | Out-Null
-Set-Content -LiteralPath (Join-Path $smokeFolder "nested.txt") -Value "Nested GUI smoke input" -NoNewline
-foreach ($index in 1..28) {
-    $path = Join-Path $smokeRoot ("overflow-{0:D2}.txt" -f $index)
-    Set-Content -LiteralPath $path -Value "Queue overflow smoke item $index" -NoNewline
-    $overflowFiles += (Resolve-Path -LiteralPath $path).Path
+Remove-Item -LiteralPath $smokeCloseFile, $smokeSettingsFile, $smokeArchive -Force -ErrorAction SilentlyContinue
+if ($RestorePreviewOnly) {
+    [IO.File]::WriteAllBytes($smokeInput, [byte[]](0, 1, 2, 127, 128, 254, 255))
+} else {
+    Write-NeutronGuiFixture -Path $smokeInput
 }
-foreach ($index in 1..72) {
-    $path = Join-Path $smokeRoot ("bulk-drop-{0:D2}.txt" -f $index)
-    Set-Content -LiteralPath $path -Value "Bulk Queue drag/drop smoke item $index" -NoNewline
-    $bulkDropFiles += (Resolve-Path -LiteralPath $path).Path
+& $fixtureCli compress --format flzip --output $smokeArchive --force-cpu $smokeInput | Out-Null
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $smokeArchive -PathType Leaf)) {
+    throw "Creating the desktop archive fixture failed with exit code $LASTEXITCODE."
 }
-$queuePickerSelection = (@((Resolve-Path -LiteralPath $smokeInput).Path) + $overflowFiles) -join ';'
-Set-Content -LiteralPath $badArchive -Value "not a valid FlitzZip archive" -NoNewline
-Remove-Item -LiteralPath $smokeArchive -Force -ErrorAction SilentlyContinue
-Remove-Item -LiteralPath $smokeArchiveTwo -Force -ErrorAction SilentlyContinue
-Remove-Item -LiteralPath $smokeCloseFile -Force -ErrorAction SilentlyContinue
-Remove-Item -LiteralPath $smokeSettingsFile -Force -ErrorAction SilentlyContinue
-& (Join-Path $repo "build\$Configuration\flitzzip_cli.exe") compress --format flzip --output $smokeArchive --force-cpu $smokeInput | Out-Null
-& (Join-Path $repo "build\$Configuration\flitzzip_cli.exe") compress --format flzip --output $smokeArchiveTwo --force-cpu $smokeInputTwo | Out-Null
-if (-not (Test-Path -LiteralPath $smokeArchive)) {
-    throw "Could not create valid FLZIP archive for GUI extract smoke."
-}
-if (-not (Test-Path -LiteralPath $smokeArchiveTwo)) {
-    throw "Could not create second valid FLZIP archive for GUI multi-extract smoke."
-}
-$legacyFixture = Join-Path $smokeRoot ('legacy-names-' + [guid]::NewGuid().ToString('N'))
-$previousFixtureExport = $env:FLITZZIP_TEST_FIXTURE_EXPORT
-try {
-    $env:FLITZZIP_TEST_FIXTURE_EXPORT = $legacyFixture
-    $fixtureOutput = & (Join-Path $repo "build\$Configuration\flitzzip_tests.exe") cpio_legacy_member_names_both_passes
-    if ($LASTEXITCODE -ne 0) { throw "Could not export the verified legacy-name GUI fixture: $($fixtureOutput -join '`n')" }
-} finally {
-    $env:FLITZZIP_TEST_FIXTURE_EXPORT = $previousFixtureExport
+$queuePickerSelection = (Resolve-Path -LiteralPath $smokeInput).Path
+if (-not $RestorePreviewOnly) {
+    $secondArchiveRoot = Join-Path $smokeRoot "second-archive"
+    New-Item -ItemType Directory -Force -Path $secondArchiveRoot | Out-Null
+    $smokeInputTwo = Join-Path $secondArchiveRoot "drag-drop-input.txt"
+    $smokeArchiveTwo = Join-Path $secondArchiveRoot "VALID-INPUT.flzip"
+    Set-Content -LiteralPath $smokeInputTwo -Value "Second FlitzZip GUI smoke input" -NoNewline
+    Remove-Item -LiteralPath $smokeArchiveTwo -Force -ErrorAction SilentlyContinue
+    & $fixtureCli compress --format flzip --output $smokeArchiveTwo --force-cpu $smokeInputTwo | Out-Null
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $smokeArchiveTwo -PathType Leaf)) {
+        throw "Creating the second desktop archive fixture failed with exit code $LASTEXITCODE."
+    }
+    Set-Content -LiteralPath (Join-Path $smokeFolder "nested.txt") -Value "Nested GUI smoke input" -NoNewline
+    $badArchive = Join-Path $smokeRoot "invalid-input.flzip"
+    Set-Content -LiteralPath $badArchive -Value "not a valid FLZIP archive" -NoNewline
+    $overflowFiles = foreach ($index in 1..28) {
+        $path = Join-Path $smokeRoot ("overflow-{0:D2}.txt" -f $index)
+        Set-Content -LiteralPath $path -Value "Queue overflow smoke item $index" -NoNewline
+        (Resolve-Path -LiteralPath $path).Path
+    }
+    $bulkDropFiles = foreach ($index in 1..72) {
+        $path = Join-Path $smokeRoot ("bulk-drop-{0:D2}.txt" -f $index)
+        Set-Content -LiteralPath $path -Value "Bulk Queue drag/drop smoke item $index" -NoNewline
+        (Resolve-Path -LiteralPath $path).Path
+    }
+    $queuePickerSelection = (@($queuePickerSelection) + $overflowFiles) -join ';'
+    $legacyFixture = Join-Path $smokeRoot ('legacy-names-' + [guid]::NewGuid().ToString('N'))
+    $previousFixtureExport = $env:FLITZZIP_TEST_FIXTURE_EXPORT
+    try {
+        $env:FLITZZIP_TEST_FIXTURE_EXPORT = $legacyFixture
+        $fixtureOutput = & (Join-Path $repo "build\$Configuration\flitzzip_tests.exe") cpio_legacy_member_names_both_passes
+        if ($LASTEXITCODE -ne 0) { throw "Could not export the verified legacy-name GUI fixture: $($fixtureOutput -join '`n')" }
+    } finally {
+        $env:FLITZZIP_TEST_FIXTURE_EXPORT = $previousFixtureExport
+    }
 }
 $previousSmokeDestination = [Environment]::GetEnvironmentVariable("FLITZZIP_GUI_SMOKE_DESTINATION", "Process")
 $previousSmokeFiles = [Environment]::GetEnvironmentVariable("FLITZZIP_GUI_SMOKE_FILE_SELECTION", "Process")
@@ -2150,7 +2230,12 @@ try {
         # The picker scenario changes its own compression choice; the all-page run starts with default smoke preferences.
         Remove-Item -LiteralPath $smokeSettingsFile -Force -ErrorAction SilentlyContinue
     }
-    $process = Start-Process -FilePath $exe -PassThru
+    if ($RestorePreviewOnly) {
+        # Explorer supplies its archive at process startup. A posted HDROP can arrive after synchronous navigation.
+        $process = Start-Process -FilePath $exe -ArgumentList ('"' + $smokeArchive + '"') -PassThru
+    } else {
+        $process = Start-Process -FilePath $exe -PassThru
+    }
     $deadline = (Get-Date).AddSeconds(15)
     while ((Get-Date) -lt $deadline) {
         if ($process.HasExited) {
@@ -2186,8 +2271,18 @@ try {
         $basePath = Join-Path (Split-Path -Parent $ScreenshotPath) ([IO.Path]::GetFileNameWithoutExtension($ScreenshotPath))
         $extension = [IO.Path]::GetExtension($ScreenshotPath)
         Save-FlitzZipScreenshot -Handle $windowHandle -Path $ScreenshotPath @captureSize
-        Test-GuiRestorePreview -Handle $windowHandle -Dpi $windowDpi -Archive $smokeArchive -Source $smokeInput `
-            -Destination $smokeDestination -BasePath $basePath -Extension $extension -CaptureSize $captureSize
+        try {
+            Test-GuiRestorePreview -Handle $windowHandle -Dpi $windowDpi -Archive $smokeArchive -Source $smokeInput `
+                -Destination $smokeDestination -BasePath $basePath -Extension $extension -CaptureSize $captureSize
+        } catch {
+            $failure = $_
+            try {
+                Save-FlitzZipScreenshot -Handle $windowHandle -Path "${basePath}-Failure$extension" @captureSize
+            } catch {
+                Write-Warning "Could not capture the failed restore view: $($_.Exception.Message)"
+            }
+            throw $failure
+        }
         return
     }
     [void](Invoke-SmokeClientResize -Handle $windowHandle -Dpi $windowDpi -Width 1200 -Height 760)

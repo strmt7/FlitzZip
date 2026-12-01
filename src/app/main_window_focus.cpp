@@ -419,7 +419,7 @@ LRESULT MainWindow::handle_key_down(WPARAM wparam, LPARAM) {
     bool license_modal_visible = false;
     {
         std::lock_guard lock(mutex_);
-        overwrite_modal_visible = state_.extract_overwrite_prompt_visible;
+        overwrite_modal_visible = static_cast<bool>(state_.extract_overwrite_prompt);
         license_modal_visible = state_.license_notices_dialog_visible;
     }
     if (license_modal_visible) {

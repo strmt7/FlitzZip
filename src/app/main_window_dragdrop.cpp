@@ -59,7 +59,7 @@ bool MainWindow::queue_drop_target_contains(POINT point) {
         std::lock_guard lock(mutex_);
         state = state_;
     }
-    if (state.page != Page::Queue || state.extract_overwrite_prompt_visible || state.license_notices_dialog_visible) {
+    if (state.page != Page::Queue || state.extract_overwrite_prompt || state.license_notices_dialog_visible) {
         return false;
     }
     return contains_point(queue_layout(content_rect()).table, point.x, point.y);
@@ -76,7 +76,7 @@ bool MainWindow::accept_dropped_paths(std::vector<std::filesystem::path> paths, 
     bool may_append = false;
     {
         std::lock_guard lock(mutex_);
-        if (state_.page != Page::Queue || state_.extract_overwrite_prompt_visible ||
+        if (state_.page != Page::Queue || state_.extract_overwrite_prompt ||
             state_.license_notices_dialog_visible ||
             !contains_point(queue_layout(content_rect()).table, point.x, point.y)) {
             state_.status = "Drop files or folders inside the Queue box";

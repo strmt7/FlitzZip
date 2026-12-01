@@ -408,8 +408,9 @@ being made.
 
 The CPU distribution workflow rehearses portable and installed recovery on a fresh
 Windows VM. Its focused desktop check can also run against a local Release build with
-`tools/gui_smoke.ps1 -Configuration Release -RestorePreviewOnly`. It opens the application,
-compares the same member's New and occupied states, and saves both screenshots.
+`tools/gui_smoke.ps1 -Configuration Release -RestorePreviewOnly`. It opens an Explorer-supplied archive, compares the same member's New and occupied states,
+and confirms the actual file through Windows accessibility. It saves the preview and
+confirmation screenshots and checks the restored bytes after cancellation and retry.
 [Package evidence and commands](development/persistence-and-upgrades.md#rehearsing-the-cpu-distribution)
 
 ## Format Matrix Evidence

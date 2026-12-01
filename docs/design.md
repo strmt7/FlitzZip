@@ -56,6 +56,10 @@ against these layout requirements and the prior executable's actual appearance.
   archive or member, and select a row. Its full name, kind, size and destination
   status match the painted details. Keyboard and mouse selection emit focus and
   selection events. Closing the preview disconnects its previous children.
+  On the Extract form, the Destination control reports the actual folder and Start runs
+  the usual destination check. The confirmation exposes the number of matches and
+  the full first path. Cancel initially has focus. Allow applies only to the
+  displayed request, including when a client retains a button from an earlier dialog.
 - Batch extraction plans all per-archive directories before writing. Names that
   compare equal under Windows ordinal case-insensitive comparison receive
   distinct numeric suffixes, including Unicode case pairs and existing suffixed

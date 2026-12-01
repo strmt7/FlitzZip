@@ -1,6 +1,7 @@
-#include "app/preview_accessibility.hpp"
+#include "app/restore_accessibility.hpp"
 
 #include "app/extract_preview.hpp"
+#include "app/main_window_state.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -12,30 +13,51 @@
 
 namespace flitzzip::app {
 
-struct PreviewAccessibilityState {
+struct RestoreAccessibilityState {
     std::mutex mutex;
-    AccessiblePreviewLayout layout;
+    AccessibleRestoreLayout layout;
     ULONG_PTR generation = 1;
     ULONG_PTR announced_generation = 1;
     LONG announced_selection = 0;
     LONG announced_focus = 0;
+    bool announced_prompt = false;
 };
 
 namespace {
 
 using Microsoft::WRL::ComPtr;
 
-constexpr LONG kButton = PreviewAccessibility::button_child;
-constexpr LONG kFirstRow = PreviewAccessibility::first_row_child;
+constexpr LONG kButton = RestoreAccessibility::button_child;
+constexpr LONG kFirstRow = RestoreAccessibility::first_row_child;
 
-LONG child_count(const AccessiblePreviewLayout& layout) {
-    return layout.preview ? static_cast<LONG>(layout.preview->row_count) + 1 : 1;
+LONG child_count(const AccessibleRestoreLayout& layout) {
+    if (layout.prompt) {
+        return RestoreAccessibility::prompt_allow;
+    }
+    return layout.preview ? static_cast<LONG>(layout.preview->row_count) + 1 : RestoreAccessibility::form_destination;
+}
+
+bool is_button(const AccessibleRestoreLayout& layout, LONG child) {
+    return layout.prompt ? child == RestoreAccessibility::prompt_allow || child == RestoreAccessibility::prompt_cancel
+                         : child > CHILDID_SELF && (!layout.preview || child == kButton);
+}
+
+bool is_member(const AccessibleRestoreLayout& layout, LONG child) {
+    return layout.preview && child >= kFirstRow;
+}
+
+// Match the visible request, including the complete first file or the unlistable archive's destination.
+std::wstring prompt_description(const ExtractOverwritePrompt& prompt) {
+    return prompt.message + L" " + prompt.target_label() + L": " + prompt.target;
 }
 
 // MSAA simple children have contiguous positive IDs. Publish a rectangle only for rows actually on screen.
-RECT child_bounds(const AccessiblePreviewLayout& layout, LONG child) {
+RECT child_bounds(const AccessibleRestoreLayout& layout, LONG child) {
     if (child == CHILDID_SELF) {
         return layout.client;
+    }
+    if (!layout.preview) {
+        return layout.controls[static_cast<std::size_t>(child - 1)];
     }
     if (child == kButton) {
         return layout.button;
@@ -76,9 +98,9 @@ HRESULT string_result(BSTR* value, const wchar_t* text) {
 
 // The system marshals this object for MSAA and its UI Automation bridge. Queries only copy a shared snapshot.
 // Closing or reopening the view disconnects old children, including actions still queued on the UI thread.
-class PreviewAccessible final : public IAccessible {
+class RestoreAccessible final : public IAccessible {
   public:
-    PreviewAccessible(HWND window, const std::shared_ptr<PreviewAccessibilityState>& state, ULONG_PTR generation,
+    RestoreAccessible(HWND window, const std::shared_ptr<RestoreAccessibilityState>& state, ULONG_PTR generation,
                       ComPtr<IAccessible> standard)
         : window_(window), state_(state), generation_(generation), standard_(std::move(standard)) {}
 
@@ -156,6 +178,24 @@ class PreviewAccessible final : public IAccessible {
         }
         *name = nullptr;
         return query(id, [&](const auto& view, LONG child) {
+            if (view.prompt) {
+                switch (child) {
+                case CHILDID_SELF:
+                    return string_result(name, ExtractOverwritePrompt::title);
+                case RestoreAccessibility::prompt_cancel:
+                    return string_result(name, ExtractOverwritePrompt::cancel);
+                case RestoreAccessibility::prompt_allow:
+                    return string_result(name, ExtractOverwritePrompt::allow);
+                default:
+                    return string_result(name, prompt_description(*view.prompt).c_str());
+                }
+            }
+            if (!view.preview && child == RestoreAccessibility::form_start) {
+                return string_result(name, L"Start");
+            }
+            if (!view.preview && child == RestoreAccessibility::form_destination) {
+                return string_result(name, (L"Destination: " + view.destination).c_str());
+            }
             if (child == CHILDID_SELF) {
                 return string_result(name, view.preview ? L"Archive contents" : L"Extract");
             }
@@ -167,19 +207,31 @@ class PreviewAccessible final : public IAccessible {
     }
     HRESULT STDMETHODCALLTYPE get_accRole(VARIANT id, VARIANT* role) override {
         return query(id, [&](const auto& view, LONG child) {
+            if (view.prompt) {
+                if (child == CHILDID_SELF) {
+                    return integer(role, ROLE_SYSTEM_DIALOG);
+                }
+                return integer(role, is_button(view, child) ? ROLE_SYSTEM_PUSHBUTTON : ROLE_SYSTEM_STATICTEXT);
+            }
             if (child == CHILDID_SELF) {
                 return integer(role, view.preview ? ROLE_SYSTEM_LIST : ROLE_SYSTEM_PANE);
             }
-            return integer(role, child == kButton ? ROLE_SYSTEM_PUSHBUTTON : ROLE_SYSTEM_LISTITEM);
+            return integer(role, is_button(view, child) ? ROLE_SYSTEM_PUSHBUTTON : ROLE_SYSTEM_LISTITEM);
         });
     }
     HRESULT STDMETHODCALLTYPE get_accState(VARIANT id, VARIANT* state) override {
         return query(id, [&](const auto& view, LONG child) {
-            LONG flags = child == CHILDID_SELF ? 0 : STATE_SYSTEM_FOCUSABLE;
+            LONG flags = is_button(view, child) || is_member(view, child) ? STATE_SYSTEM_FOCUSABLE : 0;
+            if (view.prompt && child == RestoreAccessibility::prompt_cancel) {
+                flags |= STATE_SYSTEM_DEFAULT;
+            }
+            if (view.prompt && child == RestoreAccessibility::prompt_message) {
+                flags |= STATE_SYSTEM_READONLY;
+            }
             if (child == view.focused_child) {
                 flags |= STATE_SYSTEM_FOCUSED;
             }
-            if (child >= kFirstRow) {
+            if (is_member(view, child)) {
                 flags |= STATE_SYSTEM_SELECTABLE | STATE_SYSTEM_READONLY;
                 if (child - kFirstRow == view.selected_row) {
                     flags |= STATE_SYSTEM_SELECTED;
@@ -241,6 +293,14 @@ class PreviewAccessible final : public IAccessible {
         if (!PtInRect(&view->client, point)) {
             return S_FALSE;
         }
+        if (!view->preview) {
+            for (LONG child = 1; child <= child_count(*view); ++child) {
+                if (PtInRect(&view->controls[child - 1], point)) {
+                    return integer(result, child);
+                }
+            }
+            return integer(result, CHILDID_SELF);
+        }
         if (PtInRect(&view->button, point)) {
             return integer(result, kButton);
         }
@@ -283,29 +343,49 @@ class PreviewAccessible final : public IAccessible {
             return E_POINTER;
         }
         *name = nullptr;
-        return query(
-            id, [&](const auto&, LONG child) { return child == kButton ? string_result(name, L"Press") : S_FALSE; });
+        return query(id, [&](const auto& view, LONG child) {
+            return is_button(view, child) ? string_result(name, L"Press") : S_FALSE;
+        });
     }
     HRESULT STDMETHODCALLTYPE accDoDefaultAction(VARIANT id) override {
-        return query(id, [&](const auto&, LONG child) { return child == kButton ? post(-child) : S_FALSE; });
+        return query(id, [&](const auto& view, LONG child) { return is_button(view, child) ? post(-child) : S_FALSE; });
     }
     HRESULT STDMETHODCALLTYPE accSelect(LONG flags, VARIANT id) override {
         if (!flags || (flags & ~(SELFLAG_TAKEFOCUS | SELFLAG_TAKESELECTION))) {
             return E_INVALIDARG;
         }
-        return query(id, [&](const auto&, LONG child) {
-            if (child == CHILDID_SELF || (child == kButton && (flags & SELFLAG_TAKESELECTION))) {
+        return query(id, [&](const auto& view, LONG child) {
+            if ((!is_button(view, child) && !is_member(view, child)) ||
+                (!is_member(view, child) && (flags & SELFLAG_TAKESELECTION))) {
                 return E_INVALIDARG;
             }
             return post((flags & SELFLAG_TAKEFOCUS) ? child : -child);
         });
     }
 
-    HRESULT STDMETHODCALLTYPE get_accValue(VARIANT, BSTR* value) override {
-        return absent(value);
+    HRESULT STDMETHODCALLTYPE get_accValue(VARIANT id, BSTR* value) override {
+        if (!value) {
+            return E_POINTER;
+        }
+        *value = nullptr;
+        return query(id, [&](const auto& view, LONG child) {
+            if (!view.prompt && !view.preview && child == RestoreAccessibility::form_destination) {
+                return string_result(value, view.destination.c_str());
+            }
+            return S_FALSE;
+        });
     }
-    HRESULT STDMETHODCALLTYPE get_accDescription(VARIANT, BSTR* value) override {
-        return absent(value);
+    HRESULT STDMETHODCALLTYPE get_accDescription(VARIANT id, BSTR* value) override {
+        if (!value) {
+            return E_POINTER;
+        }
+        *value = nullptr;
+        return query(id, [&](const auto& view, LONG child) {
+            if (view.prompt && (child == CHILDID_SELF || is_button(view, child))) {
+                return string_result(value, prompt_description(*view.prompt).c_str());
+            }
+            return S_FALSE;
+        });
     }
     HRESULT STDMETHODCALLTYPE get_accKeyboardShortcut(VARIANT, BSTR* value) override {
         return absent(value);
@@ -328,8 +408,8 @@ class PreviewAccessible final : public IAccessible {
     }
 
   private:
-    ~PreviewAccessible() = default;
-    std::optional<AccessiblePreviewLayout> snapshot() const {
+    ~RestoreAccessible() = default;
+    std::optional<AccessibleRestoreLayout> snapshot() const {
         if (const auto shared = state_.lock()) {
             std::lock_guard lock(shared->mutex);
             if (generation_ == shared->generation && shared->layout.available) {
@@ -356,30 +436,31 @@ class PreviewAccessible final : public IAccessible {
         }
     }
     HRESULT post(LONG child) const {
-        return PostMessageW(window_, PreviewAccessibility::action_message, generation_, child) ? S_OK : E_FAIL;
+        return PostMessageW(window_, RestoreAccessibility::action_message, generation_, child) ? S_OK : E_FAIL;
     }
 
     std::atomic<ULONG> refs_{1};
     HWND window_;
-    std::weak_ptr<PreviewAccessibilityState> state_;
+    std::weak_ptr<RestoreAccessibilityState> state_;
     ULONG_PTR generation_;
     ComPtr<IAccessible> standard_;
 };
 
 }  // namespace
 
-bool PreviewAccessibility::has_listener() const {
+bool RestoreAccessibility::has_listener() const {
     return state_ || IsWinEventHookInstalled(EVENT_OBJECT_FOCUS) || IsWinEventHookInstalled(EVENT_OBJECT_REORDER) ||
-           IsWinEventHookInstalled(EVENT_OBJECT_SELECTION);
+           IsWinEventHookInstalled(EVENT_OBJECT_SELECTION) || IsWinEventHookInstalled(EVENT_SYSTEM_DIALOGSTART) ||
+           IsWinEventHookInstalled(EVENT_SYSTEM_DIALOGEND);
 }
 
-void PreviewAccessibility::update(HWND window, AccessiblePreviewLayout layout, bool notify) {
+void RestoreAccessibility::update(HWND window, AccessibleRestoreLayout layout, bool notify) {
     if (!state_) {
         if (!layout.available) {
             return;
         }
         try {
-            state_ = std::make_shared<PreviewAccessibilityState>();
+            state_ = std::make_shared<RestoreAccessibilityState>();
         } catch (const std::bad_alloc&) {
             return;
         }
@@ -387,12 +468,14 @@ void PreviewAccessibility::update(HWND window, AccessiblePreviewLayout layout, b
     bool reordered = false;
     bool selected = false;
     bool focused = false;
+    DWORD dialog_event = 0;
     const LONG focus = layout.focused_child;
     const LONG selection = kFirstRow + layout.selected_row;
     {
         std::lock_guard lock(state_->mutex);
         const auto& prior = state_->layout;
-        if (layout.available != prior.available || layout.preview != prior.preview) {
+        if (layout.available != prior.available || layout.preview != prior.preview || layout.prompt != prior.prompt ||
+            layout.destination != prior.destination) {
             ++state_->generation;
         }
         state_->layout = std::move(layout);
@@ -400,12 +483,20 @@ void PreviewAccessibility::update(HWND window, AccessiblePreviewLayout layout, b
             reordered = state_->announced_generation != state_->generation;
             selected = state_->layout.preview && (reordered || selection != state_->announced_selection);
             focused = state_->layout.available && focus > 0 && (reordered || focus != state_->announced_focus);
+            const bool confirming = static_cast<bool>(state_->layout.prompt);
+            if (state_->announced_prompt != confirming) {
+                dialog_event = confirming ? EVENT_SYSTEM_DIALOGSTART : EVENT_SYSTEM_DIALOGEND;
+            }
+            state_->announced_prompt = confirming;
             state_->announced_generation = state_->generation;
             state_->announced_selection = selection;
             state_->announced_focus = focus;
         }
     }
     if (notify) {
+        if (dialog_event) {
+            NotifyWinEvent(dialog_event, window, OBJID_CLIENT, CHILDID_SELF);
+        }
         if (reordered) {
             NotifyWinEvent(EVENT_OBJECT_REORDER, window, OBJID_CLIENT, CHILDID_SELF);
         }
@@ -418,7 +509,7 @@ void PreviewAccessibility::update(HWND window, AccessiblePreviewLayout layout, b
     }
 }
 
-std::optional<LRESULT> PreviewAccessibility::object(HWND window, WPARAM request) const {
+std::optional<LRESULT> RestoreAccessibility::object(HWND window, WPARAM request) const {
     if (!state_) {
         return {};
     }
@@ -435,15 +526,15 @@ std::optional<LRESULT> PreviewAccessibility::object(HWND window, WPARAM request)
                                          reinterpret_cast<void**>(standard.GetAddressOf())))) {
         return {};
     }
-    ComPtr<PreviewAccessible> provider;
-    provider.Attach(new (std::nothrow) PreviewAccessible(window, state_, generation, std::move(standard)));
+    ComPtr<RestoreAccessible> provider;
+    provider.Attach(new (std::nothrow) RestoreAccessible(window, state_, generation, std::move(standard)));
     if (!provider) {
         return {};
     }
     return LresultFromObject(IID_IAccessible, request, provider.Get());
 }
 
-std::optional<AccessiblePreviewAction> PreviewAccessibility::action(WPARAM generation, LPARAM child) const {
+std::optional<AccessibleRestoreAction> RestoreAccessibility::action(WPARAM generation, LPARAM child) const {
     if (!state_) {
         return {};
     }
@@ -451,16 +542,29 @@ std::optional<AccessiblePreviewAction> PreviewAccessibility::action(WPARAM gener
     if (generation != state_->generation || !state_->layout.available) {
         return {};
     }
-    if (child == -kButton) {
-        return AccessiblePreviewAction{-1, true};
-    }
-    const LONG count = child_count(state_->layout);
+    const auto& layout = state_->layout;
+    const LONG count = child_count(layout);
     if (child < -count || child == CHILDID_SELF || child > count) {
         return {};
     }
-    const bool focus = child > 0;
-    const auto selected = static_cast<int>(focus ? child : -child);
-    return AccessiblePreviewAction{selected - kFirstRow, false, focus};
+    const auto id = static_cast<LONG>(child < 0 ? -child : child);
+    if (layout.prompt) {
+        if (!is_button(layout, id)) {
+            return {};
+        }
+        const auto target =
+            id == RestoreAccessibility::prompt_cancel ? RestoreActionTarget::Cancel : RestoreActionTarget::Allow;
+        return AccessibleRestoreAction{target, -1, child < 0, true, layout.prompt};
+    }
+    if (!layout.preview && id != kButton) {
+        const auto target =
+            id == RestoreAccessibility::form_start ? RestoreActionTarget::Start : RestoreActionTarget::Destination;
+        return AccessibleRestoreAction{target, -1, child < 0, true};
+    }
+    if (id == kButton) {
+        return AccessibleRestoreAction{RestoreActionTarget::PageButton, -1, child < 0, true};
+    }
+    return AccessibleRestoreAction{RestoreActionTarget::Member, static_cast<int>(id - kFirstRow), false, child > 0};
 }
 
 }  // namespace flitzzip::app

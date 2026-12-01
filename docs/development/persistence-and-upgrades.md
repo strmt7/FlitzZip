@@ -198,8 +198,9 @@ empty directory and binary content at a Unicode path. [CPU package validation](h
 
 Packaging changes select this job automatically. For other source changes, run the
 workflow on `main`. Its evidence contains the source commit, both package digests, CLI
-digest, declared payload count, the install/repair/uninstall logs and desktop preview
-captures. Look for an occupied-file refusal after each restore, a repaired CLI with the
+and GUI digests, declared payload count, the install/repair/uninstall logs and desktop
+captures. The GUI rehearsal reopens the verified portable ZIP, checks its executable
+digest and launches that copy. Its sibling CLI creates the archive used by the desktop. Look for an occupied-file refusal after each restore, a repaired CLI with the
 portable payload's exact bytes, and the unrelated sentinel after removal. The
 disposable-machine script can also exercise packages already built by the repository.
 
