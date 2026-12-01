@@ -1,10 +1,11 @@
 #include "lzma/lzma_adapter.hpp"
 #include "lzma/bounded_sdk_allocator.hpp"
 
+#include "core/archive_stream_progress.hpp"
 #include "core/file_publish.hpp"
 #include "core/path_safety.hpp"
 #include "core/stream_archive_path.hpp"
-#include "core/file_manifest.hpp"
+#include "core/pinned_archive_input.hpp"
 #include "core/path_text.hpp"
 #include "core/resource_limits.hpp"
 #include "core/result.hpp"
@@ -12,14 +13,12 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
-#include <cctype>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <limits>
-#include <memory>
+#include <span>
 #include <string>
-#include <utility>
 
 extern "C" {
 #include "7zTypes.h"
@@ -30,7 +29,6 @@ namespace flitzzip {
 namespace {
 
 constexpr std::size_t kLzmaHeaderBytes = LZMA_PROPS_SIZE + 8U;
-constexpr std::size_t kLzmaInputBufferBytes = 64U * 1024U;
 constexpr std::size_t kLzmaOutputBufferBytes = 64U * 1024U;
 constexpr std::uint64_t kUnknownLzmaUncompressedSize = std::numeric_limits<std::uint64_t>::max();
 constexpr std::uint64_t kMaxLzmaDictionaryBytes = 512ULL * 1024ULL * 1024ULL;
@@ -39,7 +37,6 @@ constexpr std::uint64_t kMaxLzmaDecoderAllocationBytes = kMaxLzmaDictionaryBytes
 struct LzmaAloneHeader {
     std::array<Byte, LZMA_PROPS_SIZE> properties{};
     std::uint64_t declared_size = kUnknownLzmaUncompressedSize;
-    std::uint32_t dictionary_size = 0;
 };
 
 // Purpose: Add byte counts while detecting telemetry and policy overflow.
@@ -144,24 +141,17 @@ class ScopedLzmaDecoder {
 
 // Purpose: Parse and validate the fixed LZMA-Alone stream header.
 // Inputs: `input` is positioned at the start of the archive payload.
-// Outputs: Returns decoded properties, dictionary size, and declared uncompressed size.
-LzmaAloneHeader read_lzma_alone_header(std::ifstream& input) {
+// Outputs: Returns admitted decoder properties and the declared uncompressed size.
+LzmaAloneHeader read_lzma_alone_header(PinnedArchiveInputWindow<>& input) {
     std::array<Byte, kLzmaHeaderBytes> header{};
-    input.read(reinterpret_cast<char*>(header.data()), static_cast<std::streamsize>(header.size()));
-    if (input.gcount() != static_cast<std::streamsize>(header.size())) {
-        throw ArchiveError("LZMA stream is too small to contain a complete header");
-    }
-    if (!input && !input.eof()) {
-        throw ArchiveError("failed to read LZMA stream header");
-    }
+    input.read(header, "LZMA stream is too small to contain a complete header");
 
     LzmaAloneHeader parsed;
     std::copy_n(header.begin(), LZMA_PROPS_SIZE, parsed.properties.begin());
     CLzmaProps properties{};
     throw_on_lzma_error(LzmaProps_Decode(&properties, parsed.properties.data(), LZMA_PROPS_SIZE),
                         "LZMA properties are invalid");
-    parsed.dictionary_size = properties.dicSize;
-    if (parsed.dictionary_size > kMaxLzmaDictionaryBytes) {
+    if (properties.dicSize > kMaxLzmaDictionaryBytes) {
         throw ArchiveError("LZMA dictionary exceeds FlitzZip resource limit");
     }
 
@@ -176,140 +166,94 @@ LzmaAloneHeader read_lzma_alone_header(std::ifstream& input) {
     return parsed;
 }
 
-// Purpose: Refill the compressed input buffer when all currently buffered bytes were consumed.
-// Inputs: `input` is the archive stream and buffer state is updated in place.
-// Outputs: Returns true when bytes are available after refill; false only at clean input EOF.
-bool refill_lzma_input(std::ifstream& input, std::array<Byte, kLzmaInputBufferBytes>& buffer, std::size_t& position,
-                       std::size_t& size, bool& eof) {
-    if (position < size) {
-        return true;
-    }
-    if (eof) {
-        return false;
-    }
-    input.read(reinterpret_cast<char*>(buffer.data()), static_cast<std::streamsize>(buffer.size()));
-    const auto count = input.gcount();
-    if (count < 0) {
-        throw ArchiveError("failed to read LZMA stream payload");
-    }
-    position = 0;
-    size = static_cast<std::size_t>(count);
-    if (size < buffer.size()) {
-        if (input.bad()) {
-            throw ArchiveError("failed to read LZMA stream payload");
-        }
-        eof = true;
-    }
-    return size > 0U;
-}
-
-// Purpose: Return whether unread compressed bytes remain after an end marker.
-// Inputs: `input` is the archive stream and buffer state describes already-read data.
-// Outputs: Returns true for trailing bytes after decoder completion; throws on a failed end-of-input probe.
-bool has_lzma_trailing_bytes(std::ifstream& input, std::size_t position, std::size_t size, bool eof) {
-    if (position < size) {
-        return true;
-    }
-    if (eof) {
-        return false;
-    }
-    const auto next = input.peek();
-    if (input.bad() || (input.fail() && !input.eof())) {
-        throw ArchiveError("failed to read LZMA stream ending");
-    }
-    return next != std::char_traits<char>::eof();
-}
-
-// Purpose: Decode the LZMA-Alone payload into one private temporary output file.
-// Inputs: `input` is positioned immediately after the 13-byte header, `header` contains parsed policy-relevant
-// metadata, `temporary_file` receives decoded bytes, and `target` is used only for diagnostics. The synchronous
-// observer may throw between bounded decode windows; caller-owned progress and callback outlive this call.
-// Outputs: Returns decoded byte count; propagates the original observer error, or throws on malformed data,
-// policy violations, or failed writes.
-std::uint64_t decode_lzma_stream_to_file(std::ifstream& input, const LzmaAloneHeader& header,
-                                         const std::filesystem::path& temporary_file,
-                                         const std::filesystem::path& target, ProgressState& progress,
-                                         const ProgressCallback& progress_callback) {
-    std::uint64_t output_size = 0;
+// Decode one LZMA-Alone payload into bounded, borrowed windows. A known size admits either SDK ending. An unknown
+// size requires an end marker. Successful completion accounts for the entire pinned extent before returning.
+template <class Consumer>
+std::uint64_t decode_lzma_stream(PinnedArchiveInputWindow<>& input, const LzmaAloneHeader& header,
+                                 const ProgressCheckpoint& checkpoint, Consumer consume) {
     ScopedLzmaDecoder decoder(header.properties);
+    std::array<Byte, kLzmaOutputBufferBytes> output{};
+    const bool size_known = header.declared_size != kUnknownLzmaUncompressedSize;
+    std::uint64_t output_size = 0;
+    for (;;) {
+        invoke_archive_checkpoint(checkpoint);
+        const auto available = input.available();
+        const auto remaining = size_known ? header.declared_size - output_size : output.size();
+        SizeT produced = static_cast<SizeT>(std::min<std::uint64_t>(output.size(), remaining));
+        SizeT consumed = available.size();
+        ELzmaStatus status = LZMA_STATUS_NOT_SPECIFIED;
+        const auto finish = size_known && remaining <= output.size() ? LZMA_FINISH_END : LZMA_FINISH_ANY;
+        throw_on_lzma_error(
+            LzmaDec_DecodeToBuf(&decoder.get(), output.data(), &produced, available.data(), &consumed, finish, &status),
+            "LZMA decode failed");
+        input.advance(consumed);
+        if (produced > 0U) {
+            checked_add_lzma_output_bytes(output_size, produced);
+            consume(std::span<const Byte>(output).first(produced));
+        }
+
+        const bool ended_without_marker =
+            size_known && output_size == header.declared_size && status == LZMA_STATUS_MAYBE_FINISHED_WITHOUT_MARK;
+        if (status == LZMA_STATUS_FINISHED_WITH_MARK || ended_without_marker) {
+            if (size_known && output_size != header.declared_size) {
+                throw ArchiveError("LZMA end marker appeared before declared output size");
+            }
+            if (input.remaining() != 0U) {
+                throw ArchiveError("LZMA stream contains trailing data after decoder completion");
+            }
+            return output_size;
+        }
+        if (produced == 0U && consumed == 0U) {
+            throw ArchiveError(input.remaining() == 0U ? "LZMA stream ended before decoder completion"
+                                                       : "LZMA decoder made no forward progress");
+        }
+    }
+}
+
+// Close the decoded file before its caller publishes the validated result.
+std::uint64_t decode_lzma_to_file(PinnedArchiveInputWindow<>& input, const LzmaAloneHeader& header,
+                                  const std::filesystem::path& temporary_file, const std::filesystem::path& target,
+                                  const ProgressCheckpoint& checkpoint) {
     std::ofstream output(temporary_file, std::ios::binary | std::ios::trunc);
     if (!output) {
         throw ArchiveError("cannot create LZMA extraction target: " + path_diagnostic_utf8(target));
     }
-
-    std::array<Byte, kLzmaInputBufferBytes> input_buffer{};
-    std::array<Byte, kLzmaOutputBufferBytes> output_buffer{};
-    std::size_t input_position = 0;
-    std::size_t input_size = 0;
-    bool input_eof = false;
-    bool finished = false;
-
-    while (!finished) {
-        publish_progress(progress, progress_callback);
-        (void)refill_lzma_input(input, input_buffer, input_position, input_size, input_eof);
-
-        std::uint64_t remaining_declared = static_cast<std::uint64_t>(output_buffer.size());
-        if (header.declared_size != kUnknownLzmaUncompressedSize) {
-            if (output_size > header.declared_size) {
-                throw ArchiveError("LZMA stream produced more bytes than declared");
-            }
-            remaining_declared = header.declared_size - output_size;
+    const auto size = decode_lzma_stream(input, header, checkpoint, [&](std::span<const Byte> bytes) {
+        output.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        if (!output) {
+            throw ArchiveError("failed to write LZMA extraction target: " + path_diagnostic_utf8(target));
         }
-
-        SizeT destination_length =
-            static_cast<SizeT>(std::min<std::uint64_t>(output_buffer.size(), remaining_declared));
-        SizeT source_length = static_cast<SizeT>(input_size - input_position);
-        ELzmaStatus status = LZMA_STATUS_NOT_SPECIFIED;
-        const auto finish_mode =
-            header.declared_size != kUnknownLzmaUncompressedSize && remaining_declared <= output_buffer.size()
-                ? LZMA_FINISH_END
-                : LZMA_FINISH_ANY;
-        const SRes result =
-            LzmaDec_DecodeToBuf(&decoder.get(), output_buffer.data(), &destination_length,
-                                input_buffer.data() + input_position, &source_length, finish_mode, &status);
-        throw_on_lzma_error(result, "LZMA decode failed");
-        input_position += static_cast<std::size_t>(source_length);
-
-        if (destination_length > 0U) {
-            checked_add_lzma_output_bytes(output_size, static_cast<std::uint64_t>(destination_length));
-            if (header.declared_size != kUnknownLzmaUncompressedSize && output_size > header.declared_size) {
-                throw ArchiveError("LZMA stream produced more bytes than declared");
-            }
-            output.write(reinterpret_cast<const char*>(output_buffer.data()),
-                         static_cast<std::streamsize>(destination_length));
-            if (!output) {
-                throw ArchiveError("failed to write LZMA extraction target: " + path_diagnostic_utf8(target));
-            }
-        }
-
-        const bool ended_without_marker = header.declared_size != kUnknownLzmaUncompressedSize &&
-                                          output_size == header.declared_size &&
-                                          status == LZMA_STATUS_MAYBE_FINISHED_WITHOUT_MARK;
-        if (status == LZMA_STATUS_FINISHED_WITH_MARK || ended_without_marker) {
-            if (header.declared_size != kUnknownLzmaUncompressedSize && output_size != header.declared_size) {
-                throw ArchiveError("LZMA end marker appeared before declared output size");
-            }
-            if (has_lzma_trailing_bytes(input, input_position, input_size, input_eof)) {
-                throw ArchiveError("LZMA stream contains trailing data after decoder completion");
-            }
-            finished = true;
-        } else if (destination_length == 0U && source_length == 0U) {
-            throw ArchiveError(input_eof ? "LZMA stream ended before decoder completion"
-                                         : "LZMA decoder made no forward progress");
-        }
-    }
-
-    if (header.declared_size != kUnknownLzmaUncompressedSize && output_size != header.declared_size) {
-        throw ArchiveError("LZMA decoded output size does not match header declaration");
-    }
+    });
     output.close();
     if (!output) {
         throw ArchiveError("failed to finalize LZMA extraction target: " + path_diagnostic_utf8(target));
     }
-    return output_size;
+    return size;
 }
 
 }  // namespace
+
+OperationStats verify_lzma_file(const std::filesystem::path& archive_path, const ProgressCallback& progress_callback) {
+    const auto started = std::chrono::steady_clock::now();
+    PinnedArchiveInputWindow<> input(archive_path, "LZMA", {});
+    const auto header = read_lzma_alone_header(input);
+    ProgressState progress;
+    progress.start(OperationKind::Verify,
+                   header.declared_size == kUnknownLzmaUncompressedSize ? 0U : header.declared_size, 1U);
+    if (progress_callback) {
+        progress.set_current(path_diagnostic_utf8(archive_path.filename()));
+    }
+    const auto checkpoint = make_archive_progress_checkpoint(progress, progress_callback);
+    const auto output_size = decode_lzma_stream(input, header, checkpoint,
+                                                [&](std::span<const Byte> bytes) { progress.add_bytes(bytes.size()); });
+    publish_archive_verification_complete(progress_callback, output_size, 1U);
+    OperationStats stats;
+    stats.input_bytes = input.size();
+    stats.output_bytes = output_size;
+    stats.entries = 1U;
+    stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    return stats;
+}
 
 // Purpose: Extract one legacy LZMA-Alone stream into a single verified output file.
 // Inputs: `archive_path` is pinned as immutable before reading; `destination` is the extraction root, `overwrite`
@@ -318,12 +262,8 @@ std::uint64_t decode_lzma_stream_to_file(std::ifstream& input, const LzmaAloneHe
 OperationStats extract_lzma_file(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                                  bool overwrite, const ProgressCallback& progress_callback) {
     const auto started = std::chrono::steady_clock::now();
-    const auto archive_source = pin_source_file(archive_path);
-    const auto archive_size = archive_source.size();
-    std::ifstream input(archive_source.path(), std::ios::binary);
-    if (!input) {
-        throw ArchiveError("cannot open LZMA archive: " + path_diagnostic_utf8(archive_path));
-    }
+    PinnedArchiveInputWindow<> input(archive_path, "LZMA", {});
+    const auto archive_size = input.size();
     const auto header = read_lzma_alone_header(input);
     const auto entry_name = single_stream_entry_name(archive_path, {{".lzma", ""}});
 
@@ -338,24 +278,14 @@ OperationStats extract_lzma_file(const std::filesystem::path& archive_path, cons
     progress.set_current(entry_name);
     publish_progress(progress, progress_callback);
 
-    const auto temporary = reserve_file_publish_target(target);
-    bool temporary_active = true;
-    std::uint64_t output_size = 0;
-    try {
-        output_size = decode_lzma_stream_to_file(input, header, temporary.file, target, progress, progress_callback);
-        progress.add_bytes(archive_size);
-        publish_progress(progress, progress_callback);
-        commit_verified_file(temporary, target, overwrite);
-        cleanup_file_publish_target(temporary);
-        temporary_active = false;
-        progress.finish_entry();
-        publish_progress(progress, progress_callback);
-    } catch (...) {
-        if (temporary_active) {
-            cleanup_file_publish_target(temporary);
-        }
-        throw;
-    }
+    FilePublishTransaction publication(target);
+    const auto checkpoint = make_archive_progress_checkpoint(progress, progress_callback);
+    const auto output_size = decode_lzma_to_file(input, header, publication.staging_path(), target, checkpoint);
+    progress.add_bytes(archive_size);
+    publish_progress(progress, progress_callback);
+    publication.commit(overwrite);
+    progress.finish_entry();
+    publish_progress(progress, progress_callback);
 
     OperationStats stats;
     stats.input_bytes = archive_size;

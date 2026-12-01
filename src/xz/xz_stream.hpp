@@ -1,10 +1,14 @@
 #pragma once
 
+#include "core/archive_input_range.hpp"
+#include "core/progress.hpp"
+
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <istream>
 #include <memory>
+#include <optional>
 
 namespace flitzzip {
 
@@ -12,9 +16,12 @@ namespace flitzzip {
 // Inputs: Construct with a regular `archive_path`; callers read through `std::istream` while its source stays pinned.
 // Outputs: Provides raw uncompressed bytes and validates XZ framing/checks when drained.
 // Rejects mutable/reparse sources and retains the source/parent locks until reader destruction, including after finish.
+// The optional owned checkpoint may cancel between physical input windows and
+// must not reenter the reader. A supplied range bounds input and its byte count.
 class XzInputStream final : public std::istream {
   public:
-    explicit XzInputStream(const std::filesystem::path& archive_path);
+    explicit XzInputStream(const std::filesystem::path& archive_path, ProgressCheckpoint checkpoint = {},
+                           std::optional<ArchiveInputRange> range = std::nullopt);
     ~XzInputStream() override;
 
     XzInputStream(const XzInputStream&) = delete;

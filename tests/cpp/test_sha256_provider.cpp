@@ -1,4 +1,5 @@
 #include "test_util.hpp"
+#include "test_flzip_helpers.hpp"
 
 #include "core/integrity.hpp"
 #include "core/result.hpp"
@@ -272,5 +273,36 @@ TEST_CASE(sha256_provider_missing_unicode_source_preserves_admission_error) {
         REQUIRE_TRUE(rejected);
         REQUIRE_TRUE(std::filesystem::is_empty(root));
     }
+}
+
+TEST_CASE(sha256_file_checkpoint_cancels_the_locked_read_and_allows_retry) {
+    flitzzip_test::ScopedTestDirectory fixture{test_temp_dir("sha256-file-checkpoint")};
+    const auto source = fixture.path / "original.bin";
+    const std::string payload(2U * 1024U * 1024U + 5U, 'x');
+    {
+        std::ofstream output(source, std::ios::binary);
+        output.write(payload.data(), static_cast<std::streamsize>(payload.size()));
+        REQUIRE_TRUE(output.good());
+    }
+
+    struct Cancelled {};
+    unsigned checkpoints = 0;
+    bool cancelled = false;
+    try {
+        (void)flitzzip::hash_file(source, flitzzip::IntegrityMode::Sha256, [&] {
+            if (++checkpoints == 2U) {
+                throw Cancelled{};
+            }
+        });
+    } catch (const Cancelled&) {
+        cancelled = true;
+    }
+    REQUIRE_TRUE(cancelled);
+    REQUIRE_EQ(checkpoints, 2U);
+    const auto retry = fixture.path / "renamed.bin";
+    std::filesystem::rename(source, retry);
+    const auto result = flitzzip::hash_file(retry, flitzzip::IntegrityMode::Sha256);
+    REQUIRE_EQ(result.bytes_hashed, payload.size());
+    REQUIRE_EQ(result.hex_digest, "0b5fac9b6c8a68521e37b170ee15633cf1291a99fc36bc085558b4b726118cd4");
 }
 #endif

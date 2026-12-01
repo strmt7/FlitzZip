@@ -5,12 +5,15 @@
 #include "core/result.hpp"
 #include "core/windows_handle.hpp"
 #include "gzip/gzip_stream.hpp"
+#include "xz/xz_stream.hpp"
+#include "zstd/zstd_stream.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cstdint>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <span>
 #include <string>
 #include <string_view>
@@ -107,9 +110,9 @@ std::string stream_lock_payload(std::size_t size) {
 }
 
 // Purpose: Build a complete large Gzip frame independently, with two stored DEFLATE blocks and a bitwise CRC oracle.
-// Inputs: Exactly 69632 known bytes. Outputs: 69660 wire bytes with a late compressed byte beyond the first64KiB read.
+// Inputs: A known payload occupying two stored blocks. Outputs: Header, payload and trailer with 28 bytes of framing.
 std::vector<unsigned char> stream_lock_gzip_wire(std::string_view payload) {
-    REQUIRE_EQ(payload.size(), 69632U);
+    REQUIRE_TRUE(payload.size() > 65535U && payload.size() <= 2U * 65535U);
     std::vector<unsigned char> wire{31U, 139U, 8U, 0U, 0U, 0U, 0U, 0U, 0U, 255U};
     std::uint32_t crc = 0xffffffffU;
     for (const auto value : payload) {
@@ -131,7 +134,7 @@ std::vector<unsigned char> stream_lock_gzip_wire(std::string_view payload) {
         for (unsigned byte = 0; byte < 4U; ++byte)
             wire.push_back(static_cast<unsigned char>((field >> (byte * 8U)) & 255U));
     }
-    REQUIRE_EQ(wire.size(), 69660U);
+    REQUIRE_EQ(wire.size(), payload.size() + 28U);
     return wire;
 }
 
@@ -143,6 +146,26 @@ std::vector<unsigned char> stream_lock_bzip2_wire() {
             0x07U, 0x33U, 0x8bU, 0xb9U, 0x22U, 0x9cU, 0x28U, 0x48U, 0x0cU, 0x98U, 0xb2U, 0x9eU, 0x80U};
 }
 
+// Independent Python gzip, bz2 and lzma output, and a raw Zstandard frame.
+// Every member decodes to the literal 11 bytes "range proof".
+constexpr std::array<unsigned char, 31> kGzipRange{
+    0x1FU, 0x8BU, 0x08U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x02U, 0x03U, 0x2BU, 0x4AU, 0xCCU, 0x4BU, 0x4FU, 0x55U,
+    0x28U, 0x28U, 0xCAU, 0xCFU, 0x4FU, 0x03U, 0x00U, 0xB0U, 0x17U, 0x9AU, 0x5EU, 0x0BU, 0x00U, 0x00U, 0x00U};
+constexpr std::array<unsigned char, 49> kBzip2Range{
+    0x42U, 0x5AU, 0x68U, 0x39U, 0x31U, 0x41U, 0x59U, 0x26U, 0x53U, 0x59U, 0xC7U, 0x2BU, 0xD3U,
+    0x77U, 0x00U, 0x00U, 0x04U, 0x91U, 0x80U, 0x40U, 0x00U, 0x23U, 0x81U, 0xD0U, 0x00U, 0x20U,
+    0x00U, 0x22U, 0x0DU, 0x18U, 0x42U, 0x0CU, 0x98U, 0x81U, 0x0BU, 0x68U, 0x72U, 0x73U, 0xC5U,
+    0xDCU, 0x91U, 0x4EU, 0x14U, 0x24U, 0x31U, 0xCAU, 0xF4U, 0xDDU, 0xC0U};
+constexpr std::array<unsigned char, 68> kXzRange{
+    0xFDU, 0x37U, 0x7AU, 0x58U, 0x5AU, 0x00U, 0x00U, 0x04U, 0xE6U, 0xD6U, 0xB4U, 0x46U, 0x02U, 0x00U,
+    0x21U, 0x01U, 0x16U, 0x00U, 0x00U, 0x00U, 0x74U, 0x2FU, 0xE5U, 0xA3U, 0x01U, 0x00U, 0x0AU, 0x72U,
+    0x61U, 0x6EU, 0x67U, 0x65U, 0x20U, 0x70U, 0x72U, 0x6FU, 0x6FU, 0x66U, 0x00U, 0x00U, 0xABU, 0x54U,
+    0x80U, 0x0DU, 0x3BU, 0x7DU, 0xC1U, 0x9BU, 0x00U, 0x01U, 0x23U, 0x0BU, 0xC2U, 0x1BU, 0xFDU, 0x09U,
+    0x1FU, 0xB6U, 0xF3U, 0x7DU, 0x01U, 0x00U, 0x00U, 0x00U, 0x00U, 0x04U, 0x59U, 0x5AU};
+constexpr std::array<unsigned char, 20> kZstdRange{0x28U, 0xB5U, 0x2FU, 0xFDU, 0x20U, 0x0BU, 0x59U,
+                                                   0x00U, 0x00U, 0x72U, 0x61U, 0x6EU, 0x67U, 0x65U,
+                                                   0x20U, 0x70U, 0x72U, 0x6FU, 0x6FU, 0x66U};
+
 // Purpose: Write only independently retained bounded input bytes, closing the writer before decoder construction.
 // Inputs: Owned regular-file pathname and complete wire. Outputs: Exact binary file with no overlapping writer owner.
 void write_stream_lock_wire(const std::filesystem::path& path, std::span<const unsigned char> wire) {
@@ -150,6 +173,41 @@ void write_stream_lock_wire(const std::filesystem::path& path, std::span<const u
     output.exceptions(std::ios::badbit | std::ios::failbit);
     output.write(reinterpret_cast<const char*>(wire.data()), static_cast<std::streamsize>(wire.size()));
     output.close();
+}
+
+template <typename Reader>
+void require_exact_codec_range(const std::filesystem::path& path, std::span<const unsigned char> member) {
+    constexpr std::string_view neighbor = "outer metadata";
+    std::vector<unsigned char> wire(neighbor.begin(), neighbor.end());
+    wire.insert(wire.end(), member.begin(), member.end());
+    wire.insert(wire.end(), neighbor.begin(), neighbor.end());
+    const auto tail_offset = wire.size();
+    wire.insert(wire.end(), member.begin(), member.end());
+    write_stream_lock_wire(path, wire);
+
+    using flitzzip::ArchiveInputRange;
+    for (const auto offset : {neighbor.size(), tail_offset}) {
+        Reader input(path, {}, ArchiveInputRange{.offset = offset, .size = member.size()});
+        REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(input), {}), "range proof");
+        input.finish();
+        REQUIRE_EQ(input.input_bytes(), member.size());
+        REQUIRE_EQ(input.output_bytes(), 11U);
+    }
+    const std::array invalid{
+        ArchiveInputRange{.offset = neighbor.size(), .size = member.size() - 1U},
+        ArchiveInputRange{.offset = wire.size() + 1U, .size = 1U},
+        ArchiveInputRange{.offset = tail_offset, .size = member.size() + 1U},
+        ArchiveInputRange{.offset = neighbor.size(), .size = std::numeric_limits<std::uint64_t>::max()}};
+    for (const auto range : invalid) {
+        bool rejected = false;
+        try {
+            Reader input(path, {}, range);
+            input.finish();
+        } catch (const flitzzip::ArchiveError&) {
+            rejected = true;
+        }
+        REQUIRE_TRUE(rejected);
+    }
 }
 
 // Purpose: Require an actual product-domain native read refusal rather than ordinary EOF or an unrelated error.
@@ -184,7 +242,8 @@ void require_stream_lock_valid_read(const std::filesystem::path& path, std::stri
 // Outputs: No clean EOF/success, guarded accepted prefix, sticky failure after unlock and exact new-owner recovery.
 template <typename Input>
 void require_stream_native_read_refusal(const char* label, const std::vector<unsigned char>& wire,
-                                        std::string_view payload, DWORD lock_offset, bool read_prefix) {
+                                        std::string_view payload, DWORD lock_offset, bool read_prefix,
+                                        std::string_view expected) {
     const auto root = test_temp_dir(label);
     const auto path = root / "frame";
     write_stream_lock_wire(path, wire);
@@ -196,9 +255,6 @@ void require_stream_native_read_refusal(const char* label, const std::vector<uns
         std::array<char, 11> destination{};
         destination.fill('Z');
         auto accepted = destination;
-        const auto expected = std::is_same_v<Input, flitzzip::GzipInputStream>
-                                  ? "Gzip compressed payload is truncated"
-                                  : "Bzip2 compressed payload is truncated";
         if (read_prefix) {
             input.read(destination.data() + 5, 1);
             REQUIRE_EQ(input.gcount(), 1);
@@ -315,6 +371,14 @@ void require_stream_native_sink_refusal(const char* codec, std::span<const unsig
 
 }  // namespace
 
+TEST_CASE(compression_stream_payload_ranges_use_exact_extent) {
+    const auto root = test_temp_dir("compression-stream-input-ranges");
+    require_exact_codec_range<flitzzip::GzipInputStream>(root / "gzip", kGzipRange);
+    require_exact_codec_range<flitzzip::Bzip2InputStream>(root / "bzip2", kBzip2Range);
+    require_exact_codec_range<flitzzip::XzInputStream>(root / "xz", kXzRange);
+    require_exact_codec_range<flitzzip::ZstdInputStream>(root / "zstd", kZstdRange);
+}
+
 // Purpose: Reject actual late source I/O refusal even when an independent Gzip member has a valid decoded prefix.
 // Inputs: Two stored DEFLATE blocks and a lock on their last compressed byte, acquired after stream construction.
 // Outputs: Source preservation, no clean completion, retained terminal failure after unlock and exact new-reader reuse.
@@ -322,7 +386,46 @@ TEST_CASE(compression_stream_gzip_native_read_lock_failure_is_terminal) {
     const auto payload = stream_lock_payload(69632U);
     const auto wire = stream_lock_gzip_wire(payload);
     require_stream_native_read_refusal<flitzzip::GzipInputStream>("gzip-native-read-lock", wire, payload,
-                                                                  static_cast<DWORD>(wire.size() - 9U), true);
+                                                                  static_cast<DWORD>(wire.size() - 9U), true,
+                                                                  "Gzip compressed payload is truncated");
+}
+
+// A CRC-correct member ending at a physical window boundary cannot make an
+// actual native refusal reading the next member look like clean EOF.
+TEST_CASE(compression_stream_gzip_next_member_native_read_failure_is_terminal) {
+    const auto root = test_temp_dir("gzip-next-member-native-read-lock");
+    const auto path = root / "combined.gz";
+    constexpr auto first_extent = 2U * 65536U;
+    const auto payload = stream_lock_payload(first_extent - 28U);
+    auto encoded = stream_lock_gzip_wire(payload);
+    REQUIRE_EQ(encoded.size(), first_extent);
+    const auto last_payload = stream_lock_payload(69632U);
+    const auto last = stream_lock_gzip_wire(last_payload);
+    encoded.insert(encoded.end(), last.begin(), last.end());
+    write_stream_lock_wire(path, encoded);
+    require_stream_lock_valid_read<flitzzip::GzipInputStream>(path, payload + last_payload);
+
+    {
+        StreamFixtureByteLock blocker;
+        flitzzip::GzipInputStream input(path);
+        std::string first(payload.size(), '\0');
+        input.read(first.data(), static_cast<std::streamsize>(first.size()));
+        REQUIRE_EQ(first, payload);
+        REQUIRE_TRUE(input.good());
+        blocker.acquire(path, first_extent, 1U);
+        constexpr auto diagnostic = "Gzip compressed payload is truncated";
+        char canary = 'Z';
+        require_stream_native_error([&] { input.read(&canary, 1); }, diagnostic);
+        REQUIRE_TRUE(input.bad() && !input.eof());
+        REQUIRE_EQ(canary, 'Z');
+        REQUIRE_EQ(input.output_bytes(), payload.size());
+        blocker.require_source_bytes(encoded);
+        blocker.release();
+        input.clear();
+        require_stream_native_error([&] { input.finish(); }, diagnostic);
+        REQUIRE_EQ(input.output_bytes(), payload.size());
+    }
+    require_stream_lock_valid_read<flitzzip::GzipInputStream>(path, payload + last_payload);
 }
 
 // Purpose: Reject a real compressed-input read refusal without treating its independent Bzip2 member as clean EOF.
@@ -330,7 +433,17 @@ TEST_CASE(compression_stream_gzip_native_read_lock_failure_is_terminal) {
 // Outputs: Unchanged source/caller bytes, sticky native read failure after unlock, released owners and valid reuse.
 TEST_CASE(compression_stream_bzip2_native_read_lock_failure_is_terminal) {
     require_stream_native_read_refusal<flitzzip::Bzip2InputStream>("bzip2-native-read-lock", stream_lock_bzip2_wire(),
-                                                                   "hello", 0U, false);
+                                                                   "hello", 0U, false,
+                                                                   "Bzip2 compressed payload is truncated");
+}
+
+// A CRC-correct XZ member and its admitted padding still require physical reads
+// through the captured source length. A read refusal remains terminal.
+TEST_CASE(compression_stream_xz_native_padding_read_failure_is_terminal) {
+    std::vector<unsigned char> padded(kXzRange.begin(), kXzRange.end());
+    padded.resize(65536U + 4U, 0U);
+    require_stream_native_read_refusal<flitzzip::XzInputStream>("xz-native-padding-lock", padded, "range proof", 65536U,
+                                                                true, "XZ compressed payload is truncated");
 }
 
 // Purpose: Release Gzip encoder/file state after actual native write and close failures, retaining caller input.

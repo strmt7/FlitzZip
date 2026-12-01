@@ -80,10 +80,8 @@ foreach ($arguments in @(
 $configuredPackageVersion = Read-FlitzZipCMakeCacheValue -BuildRoot $build -Name "FLITZZIP_PACKAGE_VERSION"
 Assert-FlitzZipPackageVersionMatchesBuild -BuildRoot $build -PackageVersion $configuredPackageVersion
 
-$cliVersion = & $cli --version
-if ($LASTEXITCODE -ne 0 -or $cliVersion -ne "FlitzZip $configuredPackageVersion") {
-    throw "CLI --version must report the configured package version and exit successfully."
-}
+$cliVersion = @(& $cli --version)
+Assert-FlitzZipCliVersion -Lines $cliVersion -ExitCode $LASTEXITCODE -PackageVersion $configuredPackageVersion
 $cliHelp = & $cli --help
 if ($LASTEXITCODE -ne 0 -or -not ($cliHelp -match "flitzzip_cli --version")) {
     throw "CLI --help must advertise --version and exit successfully."

@@ -367,13 +367,16 @@ std::string relative_integrity_key(const std::filesystem::path& root, const std:
 // Inputs: `hasher` receives bytes, `object` is a no-follow immutable handle, and result/budget receive counters.
 // Outputs: Hashes the complete initial object and throws if identity, size, timestamp, read, or work limits change.
 void hash_regular_file_contents(Sha256Hasher& hasher, IntegrityObject& object, IntegrityResult& result,
-                                IntegrityBudget& budget) {
+                                IntegrityBudget& budget, const ProgressCheckpoint& checkpoint = {}) {
     if ((object.state.attributes & FILE_ATTRIBUTE_DIRECTORY) != 0U) {
         throw ArchiveError("hash target is not a regular file");
     }
     std::vector<std::byte> buffer(kIntegrityBufferBytes);
     std::uint64_t read_total = 0;
     while (true) {
+        if (checkpoint) {
+            checkpoint();
+        }
         DWORD count = 0;
         if (ReadFile(object.handle.get(), buffer.data(), static_cast<DWORD>(buffer.size()), &count, nullptr) == 0) {
             throw ArchiveError("cannot read complete hash target through its locked handle");
@@ -498,11 +501,11 @@ void hash_directory_tree(Sha256Hasher& hasher, const std::filesystem::path& root
 // Purpose: Hash one regular file with standard SHA-256 semantics.
 // Inputs: `object` is an already-opened regular file locked against mutation and replacement.
 // Outputs: Returns digest and counters; throws when the target cannot be read.
-IntegrityResult hash_regular_file(IntegrityObject object) {
+IntegrityResult hash_regular_file(IntegrityObject object, const ProgressCheckpoint& checkpoint = {}) {
     Sha256Hasher hasher;
     IntegrityBudget budget;
     IntegrityResult result{.attempted = true, .algorithm = "SHA-256", .target = "file"};
-    hash_regular_file_contents(hasher, object, result, budget);
+    hash_regular_file_contents(hasher, object, result, budget, checkpoint);
     result.files_hashed = 1;
     result.hex_digest = hasher.finish_hex();
     return result;
@@ -552,7 +555,7 @@ std::string integrity_detail::sha256_bytes_with_provider(std::span<const std::by
 // Purpose: Optionally compute the standard SHA-256 digest for one regular file.
 // Inputs: `path` is an existing regular file and `mode` selects disabled or SHA-256 hashing.
 // Outputs: Returns digest and counters, or throws `ArchiveError` when the enabled target cannot be hashed.
-IntegrityResult hash_file(const std::filesystem::path& path, IntegrityMode mode) {
+IntegrityResult hash_file(const std::filesystem::path& path, IntegrityMode mode, const ProgressCheckpoint& checkpoint) {
     if (mode == IntegrityMode::Disabled) {
         return {};
     }
@@ -563,8 +566,30 @@ IntegrityResult hash_file(const std::filesystem::path& path, IntegrityMode mode)
     if ((object.state.attributes & FILE_ATTRIBUTE_DIRECTORY) != 0U) {
         throw ArchiveError("hash target is not a regular file: " + path_diagnostic_utf8(path));
     }
-    return hash_regular_file(std::move(object));
+    return hash_regular_file(std::move(object), checkpoint);
 #endif
+}
+
+std::string normalize_expected_sha256(std::string digest) {
+    constexpr std::string_view hexadecimal = "0123456789abcdefABCDEF";
+    if (digest.size() != 64U || digest.find_first_not_of(hexadecimal) != std::string::npos) {
+        throw ArchiveError("--expect-sha256 requires exactly 64 hexadecimal digits");
+    }
+    for (auto& digit : digest) {
+        if (digit >= 'A' && digit <= 'F') {
+            digit = static_cast<char>(digit + ('a' - 'A'));
+        }
+    }
+    return digest;
+}
+
+IntegrityResult require_matching_sha256(const std::filesystem::path& path, std::string_view expected,
+                                        const ProgressCheckpoint& checkpoint) {
+    auto digest = hash_file(path, IntegrityMode::Sha256, checkpoint);
+    if (digest.hex_digest != expected) {
+        throw ArchiveError("archive SHA-256 does not match the expected digest");
+    }
+    return digest;
 }
 
 // Purpose: Optionally compute a standard file hash or deterministic directory-tree hash.

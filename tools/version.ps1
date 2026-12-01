@@ -1,4 +1,6 @@
-$script:FlitzZipSemVerPattern = '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-((0|[1-9][0-9]*|[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[A-Za-z-][0-9A-Za-z-]*))*))?$'
+# The first three captures are the numeric core; a mixed identifier may start with any digits.
+$script:FlitzZipSemVerPattern = '^({0})\.({0})\.({0})(?:-(?:{1})(?:\.(?:{1}))*)?$' -f
+    '0|[1-9][0-9]*', '0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*'
 
 # Purpose: Validate and normalize a FlitzZip package version.
 # Inputs: Version is a SemVer string without a `v` prefix or build metadata.
@@ -16,7 +18,7 @@ function Assert-FlitzZipPackageVersion {
     if ($normalized -ieq "latest" -or $normalized.StartsWith("v", [System.StringComparison]::OrdinalIgnoreCase)) {
         throw "Package version must not be latest and must not use a v prefix."
     }
-    if ($normalized -notmatch $script:FlitzZipSemVerPattern) {
+    if ($normalized -cnotmatch $script:FlitzZipSemVerPattern) {
         throw "Package version must be SemVer without build metadata, for example 0.1.0 or 0.1.0-beta.1."
     }
     return $normalized
@@ -152,6 +154,16 @@ function Get-FlitzZipPackageBase {
     return "FlitzZip-$normalized-win64"
 }
 
+# Purpose: Match the public CLI version line to the configured display version.
+# Inputs: Native output lines, exit status and expected SemVer. Outputs: Throws on any mismatch.
+function Assert-FlitzZipCliVersion {
+    param([string[]]$Lines, [int]$ExitCode, [string]$PackageVersion)
+    if ($ExitCode -ne 0 -or $null -eq $Lines -or $Lines.Length -ne 1 -or
+        -not [string]::Equals($Lines[0], "FlitzZip $PackageVersion", [StringComparison]::Ordinal)) {
+        throw "CLI --version must report the configured package version and exit successfully."
+    }
+}
+
 # Purpose: Ensure package script inputs match the configured build tree before artifacts are created.
 # Inputs: BuildRoot is the configured build directory; PackageVersion is the requested package version.
 # Outputs: Returns no value; throws when cache or CPack metadata would produce mislabeled artifacts.
@@ -166,16 +178,17 @@ function Assert-FlitzZipPackageVersionMatchesBuild {
     $normalized = Assert-FlitzZipPackageVersion -Version $PackageVersion
     $expectedPackageBase = Get-FlitzZipPackageBase -PackageVersion $normalized
     $expectedNumericVersion = Get-FlitzZipNumericPackageVersion -PackageVersion $normalized
+    # These metadata strings identify the configured version and its published artifact.
     $buildVersion = Read-FlitzZipCMakeCacheValue -BuildRoot $BuildRoot -Name "FLITZZIP_PACKAGE_VERSION"
-    if ($buildVersion -ne $normalized) {
+    if (-not [string]::Equals($buildVersion, $normalized, [StringComparison]::Ordinal)) {
         throw "Requested package version $normalized does not match configured build version $buildVersion. Re-run tools/build.ps1 with -PackageVersion $normalized before packaging."
     }
     $cpackFileName = Read-FlitzZipCPackValue -BuildRoot $BuildRoot -Name "CPACK_PACKAGE_FILE_NAME"
-    if ($cpackFileName -ne $expectedPackageBase) {
+    if (-not [string]::Equals($cpackFileName, $expectedPackageBase, [StringComparison]::Ordinal)) {
         throw "CPack package file name $cpackFileName does not match expected $expectedPackageBase."
     }
     $cpackVersion = Read-FlitzZipCPackValue -BuildRoot $BuildRoot -Name "CPACK_PACKAGE_VERSION"
-    if ($cpackVersion -ne $expectedNumericVersion) {
+    if (-not [string]::Equals($cpackVersion, $expectedNumericVersion, [StringComparison]::Ordinal)) {
         throw "CPack package version $cpackVersion does not match expected numeric version $expectedNumericVersion."
     }
 }

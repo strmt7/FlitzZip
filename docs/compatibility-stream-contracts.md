@@ -37,6 +37,23 @@ cleanup, and finalization are no longer maintained in two separate writers.
 Its file locking, progress callbacks, temporary output, atomic publication,
 and interrupted-operation cleanup remain owned by the standalone adapter.
 
+The Gzip reader accounts for the complete pinned source through one forward
+64 KiB input window. It validates each member's optional header CRC, payload
+CRC32 and decoded size before advancing to the next member. Empty members and
+member boundaries inside TAR or CPIO records are valid. Short reads, an invalid
+next header and an incomplete final trailer fail validation, even after a
+complete preceding member. The writer emits a single member.
+
+Bzip2 shares the forward input window. The reader releases one libbzip2 decoder
+at each completed member before starting the next at the unread compressed
+byte. Empty members and record boundaries inside a TAR stream are valid.
+
+Gzip, Bzip2, XZ and Zstandard can read an exact range in the pinned source.
+The forward input window checks the range against the captured file size before
+seeking. Byte counts are relative to the selected range. A premature native
+read failure remains an error after a valid codec member or frame, including
+when more XZ padding belongs to the source.
+
 All three stream constructors reject invalid effort before creating or
 truncating a destination. Previously, a rejected level could still change an
 existing file. Regression tests first reproduced that behavior in all three
@@ -96,8 +113,14 @@ These boundaries do not interrupt an individual codec call.
 Window checkpoints preserve the existing compressed-input progress units;
 repeated snapshots are cancellation opportunities, not additional completed
 bytes. Final codec validation and output close still precede guarded publication.
+Gzip, Bzip2, XZ and Zstandard offer checkpoints between compressed windows when no
+decoded bytes are available, including empty members or Zstandard skippable
+frames. Gzip extraction progress covers the extent from the first Deflate payload
+to the final trailer, including intermediate member framing. An initial header
+spanning several input windows can report an unknown total until it is complete.
 Callback failures before publication preserve the existing target, remove private
-output and release source handles. A later retry starts with fresh decoder state.
+output and release source handles. The original observer exception propagates even
+when it uses the standard stream failure type. A later retry starts with fresh decoder state.
 Completion notifications occur after publication and do not undo committed files.
 
 Fixed multi-window fixtures exercise absent and existing destinations, original
@@ -105,6 +128,26 @@ callback exceptions, cleanup and successful byte-exact recovery. Independently
 encoded XZ, Lzip and marked/unmarked LZMA-Alone frames complement the standard
 writer-based Gzip, Bzip2 and Zstandard controls. These are correctness tests,
 not latency or throughput measurements.
+
+Read-only verification for Gzip, Bzip2, Zstandard, XZ and lzip drains the same
+decoder through bounded windows and completes its original finish checks. The
+progress observer sees decoded bytes, an unknown decoded total, and one
+completed entry after validation succeeds.
+
+Plain CPIO verification reads every file and the permitted padding through the
+end of the pinned source. CPIO.GZ verification uses the first extraction pass, including the selected
+member-name encoding, validation of all paths and `070702` payload sums, and Gzip
+member completion. The observer sees an indeterminate validation phase until
+the full scan succeeds, then receives the final entry and file-byte counts.
+
+XAR verification uses the same progress contract while reading its table of
+contents, stored extents and zlib payloads. Stored payload checks account for
+length. Zlib payload checks also include the stream checksum.
+
+RPM inspection and verification read the exact CPIO payload extent from the
+pinned package. Compressed cases finish the codec after scanning CPIO paths
+and member checks. Stored cases read to the captured payload end. The report
+records the outer package's byte count and the CPIO file-byte and entry counts.
 
 ## Stored Container Cancellation
 
@@ -223,8 +266,10 @@ Plain and filtered TAR/CPIO extraction observe cancellation during the initial
 metadata and payload-validation pass, before creating destination directories.
 These validation snapshots have unknown totals, represented by zero counters;
 they do not claim completion. Record boundaries and bounded reads retain the
-observer's original exception. Seekable metadata skips still receive record
-checkpoints; compressed payload inspection continues to decode and validate.
+observer's original exception. Validation and finishing invoke the caller's
+original callback so a stateful observer retains its work across phases.
+Seekable metadata skips still receive record checkpoints. Compressed payload
+inspection continues to decode and validate.
 
 Extraction progress counts each successfully written payload window once, with
 the existing 64 KiB write batching. A final checkpoint follows successful close
@@ -233,8 +278,9 @@ preserves the previous target and removes private output. Earlier completed
 members can remain; extraction is not an atomic directory replacement.
 
 Filtered readers drain any remaining decoded bytes through bounded checkpoints,
-then run their original `finish()` validation. A completed member count does not
-substitute for final checksum or termination checks. Readers lacking the owned
+then run their original `finish()` validation. The validation decoder releases
+its storage before the extraction pass opens another decoder. A completed member
+count does not substitute for final checksum or termination checks. Readers lacking the owned
 window interface cannot silently take an unobservable drain path when an
 observer is present. No benchmark or cancellation-latency guarantee follows from
 these functional checkpoints; a codec refill or filesystem operation can still
@@ -431,11 +477,14 @@ cooperative; this contract makes no cancellation-latency or speed claim.
 RPM exposes metadata reading, payload preparation and payload decoding as separate
 preparation phases. They borrow the original observer, report unknown totals and
 zero published counters, and propagate its original exception. Metadata reads
-use bounded windows and sample index-record checks. Compressed and decoded
-payload staging retain their existing 256 KiB transfer buffers. A cooperative
-checkpoint precedes each window, and private payload cleanup covers cancellation
-and decoder failure. Every compressed route retains its own `finish()` validation
-before the prepared CPIO stream is admitted to extraction.
+use bounded windows and sample index-record checks. Compressed extraction moves
+from the preparation checkpoint to decoding the pinned package range directly.
+The decoded CPIO spool uses 256 KiB transfer buffers. Cooperative checkpoints
+cover source reads and decoded windows. Each compressed route completes its
+decoder before extraction and cleans its private CPIO on every exit. Stored
+CPIO moves from preparation to validation directly in the package. Its
+validation reads each file and the trailer padding in bounded windows,
+records member offsets, and finishes before creating the destination.
 
 CPIO and TAR writers publish one final entry-count snapshot after their trailer
 or footer is written. This precedes the enclosing archive's close and publication;
@@ -469,6 +518,73 @@ Shared controls use independent known payload encodings and handcrafted BinHex
 frames. They cover payload/trailer/pre-publication cancellation, original observer
 state and exceptions, cleanup/retry, exact counters and bounded callback counts.
 Callback work counts do not establish a measured throughput improvement.
+
+## Unix Compress Group Alignment And Publication
+
+New `.Z` output aligns LZW code groups from the start of the payload or the
+most recent width change. Standard decoding resets this origin and the next
+dictionary code when it encounters `CLEAR`. The decoder reuses one
+operation-owned expansion buffer across codes, including the next-code case.
+
+The historical FlitzZip writer emitted block-mode 16-bit streams with an
+absolute alignment gap at the first width increase. A bounded probe checks for
+that gap before running any extra validation. The reader validates potential
+historical streams with the same bounded LZW decoder and zero-padding checks.
+If both layouts validate, the operation preserves the destination and requires
+an explicit selection. Historical files that end at a width change retain
+their final literal. [Recovery commands](troubleshooting.md#unix-compress-reports-ambiguous-alignment)
+
+Creation and extraction both keep private output in a file publication
+transaction. The original observer gets a checkpoint after successful close
+and before commit, including for empty files. The independent controls cover
+the width boundary, dictionary reset, dual-valid interpretations and recovery.
+GNU gzip and ncompress readback covers new output in the portable cohort.
+
+## XAR Payload Validation And Publication
+
+XAR validates the header and TOC, then decodes each stored or zlib payload before
+creating destination directories. TOC and payload inflation use the same fixed
+64 KiB input and output windows and require exact lengths, stream termination
+and no trailing compressed data. When the TOC declares a checksum, the
+compressed input windows are hashed as they are read. Only the decoded XML
+is retained for parsing. The digest is checked before returning metadata.
+The borrowed observer receives
+zero-counter validation snapshots during TOC inflation, before XML parsing
+and checksum comparison, at entry boundaries and between payload windows.
+
+The extraction pass reports successfully written bytes. A publication checkpoint
+follows successful close, and completion follows commit. Cancellation preserves
+an existing file and releases private output and its source session. Retained
+controls cover TOC inflation, stored and zlib validation, empty and nonempty
+publication, and byte-exact retry.
+
+The payload pass checks declared archived digests over stored or compressed
+bytes and extracted digests over decoded bytes. When both use the same
+algorithm on a stored file, they share one computed digest. The file verifies
+before the caller can commit staged output.
+
+## Extraction Boundary Inventory
+
+The rows follow the active registry families and their shared adapters. Run the
+[format matrix](targeted-verification.md#format-matrix-evidence) against a current
+Windows build. The linked fixtures identify the direct tests for each family.
+
+| Formats | Preparation and payload finish | Publication and direct fixtures |
+| --- | --- | --- |
+| FLZIP | Pinned source, index/version/path admission and bounded block decode with entry CRC. | Verified native file publication and completion. [Round-trip and block fixtures](../tests/cpp/test_archive_roundtrip.cpp), [verification and cancellation](../tests/cpp/test_archive_verification.cpp) |
+| ZIP, ZIPX | Pinned miniz archive, member inventory and decoded windows with CRC/size checks. | Close and commit per member. [ZIP fixtures](../tests/cpp/test_zip_compat.cpp), [ZIP verification](../tests/cpp/test_zip_verification.cpp) |
+| TAR and its five filters | Walk the validated entry set, consume bounded payload and padding, then finish the filter as applicable. | Guarded file publication and final count. [TAR final progress](../tests/cpp/test_tar_xz_compat.cpp), [stream consumers](../tests/cpp/test_compression_streams.cpp) |
+| CPIO, CPIO.GZ | Check entry metadata, trailer and CRC where present. Gzip supplies the decoded stream and its finish checks. | Guarded file publication and final count. [CPIO fixtures](../tests/cpp/test_cpio_compat.cpp), [shared stream consumers](../tests/cpp/test_compression_streams.cpp) |
+| AR, DEB | Read the bounded member inventory with names and extents. DEB consumes the AR outer container. | Stored windows and guarded file commit. [AR and DEB fixtures](../tests/cpp/test_ar_compat.cpp) |
+| Gzip, Bzip2, Zstandard, XZ, LZMA, lzip | Pin the source, derive one member name, stream through codec-specific end and extent checks. | Guarded single-file commit. [Shared stream fixtures](../tests/cpp/test_compression_streams.cpp), [LZMA fixtures](../tests/cpp/test_lzma_compat.cpp), [lzip fixtures](../tests/cpp/test_lzip_compat.cpp) |
+| Base64, BinHex, UUencode, XXEncode | Validate headers and bounded text framing, count physical input and check each format's trailer. | Final input checkpoint before commit. [Shared transfer fixtures](../tests/cpp/test_text_transfer_progress.hpp) |
+| MacBinary | Check header, name, data and resource extents. Restore the data fork. | Guarded single-file commit. [MacBinary fixtures](../tests/cpp/test_macbinary_compat.cpp) |
+| Unix Compress | Admit a single LZW stream, resolve a possible historical layout, then decode bounded dictionary sequences. | Close, report readiness, commit and report completion. [Independent codes and historical fixtures](../tests/cpp/test_unix_compress_compat.cpp) |
+| RPM | Validate headers and the stored CPIO in place, or finish the selected decoder into one private CPIO file. | CPIO publication and enclosing cleanup. [Preparation and decoding fixtures](../tests/cpp/test_rpm_compat.cpp) |
+| ARJ, ARC, ISO | Validate stored entries and their path, extent and format-specific integrity contracts. | Bounded copies, guarded commit and completion. [ARJ](../tests/cpp/test_arj_compat.cpp), [ARC](../tests/cpp/test_arc_compat.cpp), [ISO](../tests/cpp/test_iso_compat.cpp) |
+| CAB, 7z, LHA, WIM | Format-specific inventory, prevalidation and library completion. | Preserve the observer across the library boundary. [CAB](../tests/cpp/test_cab_compat.cpp), [7z](../tests/cpp/test_sevenzip_compat.cpp), [LHA](../tests/cpp/test_lha_compat.cpp), [WIM](../tests/cpp/test_wim_compat.cpp) |
+| XAR | Check bounded TOC and complete stored or zlib payloads. | Close, checkpoint and commit each file. [Payload and cancellation fixtures](../tests/cpp/test_xar_compat.cpp) |
+| RAR, split WIM | Recognition only. | Capability refusal in the [format matrix](../tools/format_matrix_smoke.ps1) |
 
 ## Remaining Scope
 

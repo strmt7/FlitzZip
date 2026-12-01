@@ -1,5 +1,6 @@
 #include "test_util.hpp"
 
+#include "cli/inspection_output.hpp"
 #include "core/archive.hpp"
 #include "core/archive_blocks.hpp"
 #include "core/archive_index.hpp"
@@ -115,6 +116,21 @@ std::string index_wire_fixture(std::uint32_t version) {
     return bytes;
 }
 
+class CountingIndexBuffer final : public std::stringbuf {
+  public:
+    explicit CountingIndexBuffer(const std::string& bytes) : std::stringbuf(bytes, std::ios::in) {}
+
+    std::streamsize largest_read = 0;
+    std::size_t reads = 0;
+
+  private:
+    std::streamsize xsgetn(char* output, std::streamsize count) override {
+        largest_read = std::max(largest_read, count);
+        ++reads;
+        return std::stringbuf::xsgetn(output, count);
+    }
+};
+
 // Purpose: Check every field against the independent raw-index fixture.
 // Inputs: Parsed index and expected version. Outputs: Assertions fail on lost or incorrectly decoded metadata.
 void require_wire_index(const flitzzip::ArchiveIndex& index, std::uint32_t version) {
@@ -159,6 +175,72 @@ TEST_CASE(flzip_index_forward_only_reads_preserve_framing_and_reject_every_trunc
         REQUIRE_TRUE(input.good());
         REQUIRE_EQ(input.get(), 127);
         REQUIRE_EQ(input.get(), std::char_traits<char>::eof());
+    }
+}
+
+TEST_CASE(flzip_index_bounded_reads_cross_windows_and_propagate_cancellation) {
+    constexpr std::size_t header_size = 12U;
+    constexpr std::size_t entry_count = 2400U;
+    constexpr std::streamsize read_window_bytes = 64U * 1024U;
+    const auto single_entry = index_wire_fixture(1U);
+    auto bytes = single_entry.substr(0, header_size);
+    for (std::size_t i = 0; i < 4U; ++i) {
+        bytes[8U + i] = static_cast<char>((entry_count >> (8U * i)) & 255U);
+    }
+    for (std::size_t i = 0; i < entry_count; ++i) {
+        bytes.append(single_entry, header_size);
+    }
+
+    CountingIndexBuffer complete(bytes + '\x7F');
+    std::istream input(&complete);
+    const auto index = flitzzip::read_archive_index(input, bytes.size());
+    REQUIRE_EQ(index.entries.size(), entry_count);
+    REQUIRE_EQ(index.entries[1170].path, "bin");
+    REQUIRE_EQ(index.entries[1170].blocks.front().encoded_len, 3U);
+    REQUIRE_EQ(complete.largest_read, read_window_bytes);
+    REQUIRE_EQ(complete.reads, 3U);
+    REQUIRE_EQ(input.get(), 127);
+
+    struct Cancelled {};
+    CountingIndexBuffer interrupted(bytes);
+    std::istream cancellable(&interrupted);
+    std::size_t checkpoints = 0;
+    bool cancelled = false;
+    try {
+        (void)flitzzip::read_archive_index(cancellable, bytes.size(), [&] {
+            if (++checkpoints == 2U) {
+                throw Cancelled{};
+            }
+        });
+    } catch (const Cancelled&) {
+        cancelled = true;
+    }
+    REQUIRE_TRUE(cancelled);
+    REQUIRE_EQ(interrupted.reads, 1U);
+    REQUIRE_EQ(cancellable.tellg(), std::streampos(read_window_bytes));
+}
+
+TEST_CASE(flzip_index_bounded_reads_reject_counts_truncation_and_trailing_bytes) {
+    const auto bytes = index_wire_fixture(1U);
+    struct ExtentCase {
+        std::string input;
+        std::size_t extent;
+        std::string_view diagnostic;
+    };
+    for (const auto& test : std::array{
+             ExtentCase{bytes, 12U, "archive entry count exceeds index size"},
+             ExtentCase{bytes, bytes.size() + 1U, "archive index is truncated"},
+             ExtentCase{bytes + '\x7F', bytes.size() + 1U, "archive index contains trailing bytes"},
+         }) {
+        std::istringstream input(test.input, std::ios::binary);
+        bool rejected = false;
+        try {
+            (void)flitzzip::read_archive_index(input, test.extent);
+        } catch (const flitzzip::ArchiveError& error) {
+            REQUIRE_EQ(std::string_view(error.what()), test.diagnostic);
+            rejected = true;
+        }
+        REQUIRE_TRUE(rejected);
     }
 }
 
@@ -512,6 +594,34 @@ TEST_CASE(flzip_index_framing_requires_boolean_directory_flags) {
 }
 
 }  // namespace
+
+// Inventory shares native metadata admission and makes no CRC claim about the archive payload.
+TEST_CASE(flzip_inspection_admits_metadata_without_decoding_payload) {
+    MetadataFixture fixture("native-inventory");
+    auto entry = raw_control();
+    entry.path = "./caf\xC3\xA9.bin";
+    write_metadata_fixture(fixture.archive, entry, "bar");
+    const auto inventory = flitzzip::inspect_flzip(fixture.archive);
+    REQUIRE_EQ(inventory.archive_bytes, std::filesystem::file_size(fixture.archive));
+    REQUIRE_EQ(inventory.declared_output_bytes, 3U);
+    REQUIRE_EQ(inventory.members.size(), 1U);
+    REQUIRE_EQ(inventory.members.front().path, "caf\xC3\xA9.bin");
+    REQUIRE_TRUE(!inventory.members.front().directory);
+    REQUIRE_EQ(inventory.members.front().size, 3U);
+    require_metadata_rejection(fixture.archive, fixture.destination, "CRC mismatch");
+
+    entry.uncompressed_size = 4U;
+    write_metadata_fixture(fixture.archive, entry);
+    bool rejected = false;
+    try {
+        (void)flitzzip::inspect_flzip(fixture.archive);
+    } catch (const flitzzip::ArchiveError& error) {
+        rejected = std::string_view(error.what()).find("entry block sizes do not match") != std::string_view::npos;
+    }
+    REQUIRE_TRUE(rejected);
+    write_metadata_fixture(fixture.archive, raw_control());
+    REQUIRE_EQ(flitzzip::inspect_flzip(fixture.archive).members.front().path, "payload.bin");
+}
 
 // Purpose: Validate a positive raw fixture through every readable native format version.
 // Inputs: Independently framed foo bytes and its CRC-32, with versions one through eleven.
@@ -1137,4 +1247,72 @@ TEST_CASE(flzip_block_minimum_version_preserves_pattern_lineage) {
             REQUIRE_EQ(flitzzip::minimum_archive_version_for_block(block), expected);
         }
     }
+}
+
+// The earliest independent raw index keeps its original wire identity, even with the historical suffix.
+// Rendering its inventory preserves the text rows and the distinction between inspection and readback.
+TEST_CASE(flzip_native_inspection_reports_legacy_wire_and_preserves_text) {
+    MetadataFixture fixture("native-inventory-wire-v1");
+    const auto archive = fixture.root / "legacy.suzip";
+    {
+        std::ofstream output(archive, std::ios::binary);
+        output.exceptions(std::ios::badbit | std::ios::failbit);
+        output.write("foo", 3);
+        output.write(reinterpret_cast<const char*>(kIndexWire.data()), kIndexWire.size());
+        flitzzip_test::write_test_footer(output, 3U, kIndexWire.size(), 1U);
+    }
+    const auto inspection = flitzzip::inspect_archive(archive);
+    REQUIRE_EQ(inspection.format, flitzzip::ArchiveFormat::FlitzZip);
+    const auto& wire = inspection.inventory.flzip.value();
+    REQUIRE_EQ(wire.wire_version, 1U);
+    REQUIRE_EQ(wire.block_methods.size(), 1U);
+    REQUIRE_EQ(wire.block_methods[0].id, 0U);
+    REQUIRE_EQ(wire.block_methods[0].blocks, 1U);
+    std::ostringstream text;
+    flitzzip::cli::print_inspection_text(text, inspection);
+    REQUIRE_EQ(text.str(), "format=flzip metadata=validated payload=unchecked entries=1 archive_bytes=95 "
+                           "declared_output_bytes=3\nfile\t3\tbin\n");
+    std::ostringstream json;
+    flitzzip::cli::print_inspection_json(json, inspection);
+    REQUIRE_TRUE(json.str().find(R"("wire_version":1,"block_methods":[{"id":0,"blocks":1}])") != std::string::npos);
+    REQUIRE_TRUE(json.str().find(R"("payload":"unchecked")") != std::string::npos);
+}
+
+// Independently encoded zstd/zlib frames, two raw extents and a fill form one valid version-six member.
+// Numeric IDs intentionally use wire values, and their encounter order differs from the reported order.
+TEST_CASE(flzip_native_inspection_counts_mixed_cpu_wire_methods) {
+    MetadataFixture fixture("native-inventory-wire-v6");
+    const std::string zstd("\x28\xb5\x2f\xfd\x20\x80\x4d\x00\x00\x10\x5a\x73\x01\x00\xbb\xd4\x61\x01", 18);
+    const std::string deflate("\x78\x9c\x4b\x4c\x4a\x1c\x50\x08\x00\x49\x74\x30\xc1", 13);
+    const std::string payload = zstd + "raw" + deflate + "XX";
+    const flitzzip::ArchiveEntry entry{.path = "mixed",
+                                       .uncompressed_size = 271,
+                                       .payload_size = payload.size(),
+                                       .crc32 = 0xd06fcf86U,
+                                       .blocks = {{static_cast<Kind>(8), 0, 128, 0, 18},
+                                                  {static_cast<Kind>(0), 0, 3, 18, 3},
+                                                  {static_cast<Kind>(1), 'F', 10, 0, 0},
+                                                  {static_cast<Kind>(2), 0, 128, 21, 13},
+                                                  {static_cast<Kind>(0), 0, 2, 34, 2}}};
+    write_metadata_fixture(fixture.archive, entry, payload, 6U);
+    const auto inspection = flitzzip::inspect_archive(fixture.archive);
+    const auto& wire = inspection.inventory.flzip.value();
+    REQUIRE_EQ(wire.wire_version, 6U);
+    REQUIRE_EQ(wire.block_methods.size(), 4U);
+    std::ostringstream json;
+    flitzzip::cli::print_inspection_json(json, inspection);
+    REQUIRE_TRUE(json.str().find(R"("wire_version":6,"block_methods":[{"id":0,"blocks":2},{"id":1,"blocks":1},)"
+                                 R"({"id":2,"blocks":1},{"id":8,"blocks":1}])") != std::string::npos);
+    REQUIRE_TRUE(json.str().find(R"("payload":"unchecked")") != std::string::npos);
+    const flitzzip::ExtractOptions cpu{.gpu_required = false, .force_cpu = true};
+    REQUIRE_EQ(flitzzip::verify_flzip(fixture.archive, cpu).output_bytes, 271U);
+    REQUIRE_EQ(flitzzip::extract_flzip(fixture.archive, fixture.destination, cpu).output_bytes, 271U);
+    std::string prefix, suffix;
+    for (unsigned i = 0; i < 64U; ++i) {
+        prefix += "Zs";
+        suffix += "ab";
+    }
+    std::ifstream restored(fixture.destination / "mixed", std::ios::binary);
+    REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(restored), {}),
+               prefix + "raw" + std::string(10, 'F') + suffix + "XX");
 }

@@ -1,21 +1,22 @@
 #include "gzip/gzip_stream.hpp"
 
 #include "core/decoded_input_buffer.hpp"
-#include "core/file_manifest.hpp"
 #include "core/path_text.hpp"
+#include "core/pinned_archive_input.hpp"
 #include "core/resource_limit_checks.hpp"
 #include "core/result.hpp"
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <climits>
 #include <cstdint>
 #include <exception>
 #include <fstream>
 #include <limits>
+#include <span>
 #include <streambuf>
 #include <string>
+#include <utility>
 
 #include "miniz.h"
 
@@ -23,19 +24,13 @@ namespace flitzzip {
 namespace {
 
 constexpr std::size_t kGzipStreamBufferBytes = 64U * 1024U;
-constexpr std::uint8_t kGzipFlagText = 0x01U;
+constexpr std::size_t kGzipHeaderBytes = 10U;
+constexpr std::size_t kGzipTrailerBytes = 8U;
 constexpr std::uint8_t kGzipFlagHeaderCrc = 0x02U;
 constexpr std::uint8_t kGzipFlagExtra = 0x04U;
 constexpr std::uint8_t kGzipFlagName = 0x08U;
 constexpr std::uint8_t kGzipFlagComment = 0x10U;
 constexpr std::uint8_t kGzipReservedFlags = 0xE0U;
-
-struct ParsedGzipHeader {
-    std::uint64_t compressed_offset = 0;
-    std::uint64_t compressed_size = 0;
-    std::uint32_t expected_crc32 = 0;
-    std::uint32_t expected_isize = 0;
-};
 
 // Purpose: Add byte counts while detecting unsigned wraparound.
 // Inputs: `total` is mutated by adding `bytes`; `context` identifies the counter for diagnostics.
@@ -92,154 +87,101 @@ std::uint32_t read_gzip_le32(const unsigned char* bytes) {
            (static_cast<std::uint32_t>(bytes[2]) << 16U) | (static_cast<std::uint32_t>(bytes[3]) << 24U);
 }
 
-// Purpose: Convert an unsigned file offset to the signed iostream offset type.
-// Inputs: `value` is a byte offset and `context` labels diagnostics.
-// Outputs: Returns a representable `std::streamoff`, or throws.
-std::streamoff to_gzip_streamoff(std::uint64_t value, const char* context) {
-    const auto max_streamoff = static_cast<std::uint64_t>(std::numeric_limits<std::streamoff>::max());
-    if (value > max_streamoff) {
-        throw ArchiveError(std::string(context) + " offset exceeds host stream limits");
-    }
-    return static_cast<std::streamoff>(value);
-}
+// Consume one member header without retaining variable-length fields. The CRC
+// is incremental so even a long optional name or comment needs one source pass.
+class GzipMemberHeader {
+  public:
+    explicit GzipMemberHeader(PinnedArchiveInputWindow<>& input) : input_(input) {}
 
-// Purpose: Seek a Gzip source stream to an absolute byte offset.
-// Inputs: `input` is the source stream, `offset` is the target byte position, and `context` labels diagnostics.
-// Outputs: Positions the stream or throws on seek failure.
-void seek_gzip_input(std::ifstream& input, std::uint64_t offset, const char* context) {
-    input.seekg(to_gzip_streamoff(offset, context), std::ios::beg);
-    if (!input) {
-        throw ArchiveError(std::string("failed to seek Gzip ") + context);
-    }
-}
-
-// Purpose: Advance over a bounded optional Gzip header field.
-// Inputs: `input` is positioned by caller, `offset` is updated, `bytes` is the skip count, `limit` is the
-// compressed-data limit, and `field` names the field. Outputs: Advances position, or throws when the field overlaps
-// payload/trailer.
-void skip_gzip_header_bytes(std::ifstream& input, std::uint64_t& offset, std::uint64_t bytes, std::uint64_t limit,
-                            const char* field) {
-    if (bytes > limit - offset) {
-        throw ArchiveError(std::string("Gzip ") + field + " field exceeds header bounds");
-    }
-    offset += bytes;
-    seek_gzip_input(input, offset, field);
-}
-
-// Purpose: Skip a bounded zero-terminated optional Gzip header string.
-// Inputs: `input` is positioned at the field, `offset` is updated, `limit` is the compressed-data limit, and `field`
-// names the field. Outputs: Positions after the NUL terminator, or throws on malformed metadata.
-void skip_gzip_zero_string(std::ifstream& input, std::uint64_t& offset, std::uint64_t limit, const char* field) {
-    while (offset < limit) {
-        char value = 0;
-        input.read(&value, 1);
-        if (!input) {
-            throw ArchiveError(std::string("failed to read Gzip ") + field + " field");
+    void read() {
+        std::array<unsigned char, kGzipHeaderBytes> header{};
+        read_field(header, "truncated Gzip member header");
+        if (header[0] != 0x1FU || header[1] != 0x8BU || header[2] != 8U) {
+            throw ArchiveError("invalid Gzip header");
         }
-        ++offset;
-        if (value == '\0') {
-            return;
+        const auto flags = header[3];
+        if ((flags & kGzipReservedFlags) != 0U) {
+            throw ArchiveError("Gzip header uses reserved flags");
+        }
+        // FTEXT is advisory. Return the original decoded bytes in every case.
+        verify_crc_ = (flags & kGzipFlagHeaderCrc) != 0U;
+        add_crc(header);
+        if ((flags & kGzipFlagExtra) != 0U) {
+            auto remaining = read_u16("truncated Gzip header extra field length");
+            while (remaining != 0U) {
+                const auto bytes = field_bytes("truncated Gzip header extra field");
+                const auto count = std::min<std::size_t>(remaining, bytes.size());
+                add_crc(bytes.first(count));
+                input_.advance(count);
+                remaining -= static_cast<std::uint32_t>(count);
+            }
+        }
+        if ((flags & kGzipFlagName) != 0U) {
+            skip_string("unterminated Gzip header name");
+        }
+        if ((flags & kGzipFlagComment) != 0U) {
+            skip_string("unterminated Gzip header comment");
+        }
+        if (verify_crc_) {
+            const auto crc = crc_ & 0xFFFFU;
+            if (read_u16("truncated Gzip header CRC") != crc) {
+                throw ArchiveError("Gzip header CRC mismatch");
+            }
+        }
+        if (input_.remaining() <= kGzipTrailerBytes) {
+            throw ArchiveError("Gzip member has no compressed payload");
         }
     }
-    throw ArchiveError(std::string("Gzip ") + field + " field is not terminated");
-}
 
-// Purpose: Validate optional Gzip metadata instead of ignoring an advertised header checksum.
-// Inputs: Seekable source, validated header extent before FHCRC, and the payload/trailer boundary.
-// Outputs: Verifies the low 16 CRC32 bits required by RFC 1952; rejects truncation or corruption with bounded memory.
-void verify_gzip_header_crc(std::ifstream& input, std::uint64_t header_bytes, std::uint64_t limit) {
-    if (header_bytes > limit || limit - header_bytes < 2U) {
-        throw ArchiveError("Gzip header CRC field exceeds header bounds");
-    }
-    seek_gzip_input(input, 0U, "header CRC");
-    std::array<unsigned char, kGzipStreamBufferBytes> buffer{};
-    auto crc = static_cast<std::uint32_t>(MZ_CRC32_INIT);
-    auto remaining = header_bytes;
-    while (remaining != 0U) {
-        const auto count = static_cast<std::size_t>(std::min<std::uint64_t>(remaining, buffer.size()));
-        input.read(reinterpret_cast<char*>(buffer.data()), static_cast<std::streamsize>(count));
-        if (!input) {
-            throw ArchiveError("failed to read Gzip header for CRC validation");
+  private:
+    void add_crc(std::span<const unsigned char> bytes) {
+        if (verify_crc_) {
+            crc_ = static_cast<std::uint32_t>(mz_crc32(crc_, bytes.data(), bytes.size()));
         }
-        crc = static_cast<std::uint32_t>(mz_crc32(crc, buffer.data(), count));
-        remaining -= count;
     }
-    std::array<unsigned char, 2> stored{};
-    input.read(reinterpret_cast<char*>(stored.data()), static_cast<std::streamsize>(stored.size()));
-    if (!input) {
-        throw ArchiveError("failed to read Gzip header CRC");
-    }
-    const auto expected = static_cast<std::uint32_t>(stored[0]) | (static_cast<std::uint32_t>(stored[1]) << 8U);
-    if ((crc & 0xFFFFU) != expected) {
-        throw ArchiveError("Gzip header CRC mismatch");
-    }
-}
 
-// Purpose: Parse a single-member Gzip wrapper while ignoring untrusted optional names.
-// Inputs: `input` is a seekable binary Gzip file and `file_size` is its total byte size.
-// Outputs: Returns compressed payload bounds and trailer expectations.
-ParsedGzipHeader parse_gzip_stream_header(std::ifstream& input, std::uint64_t file_size) {
-    if (file_size < 18U) {
-        throw ArchiveError("Gzip stream is too small");
-    }
-    const auto compressed_limit = file_size - 8U;
-    std::array<unsigned char, 10> header{};
-    seek_gzip_input(input, 0, "header");
-    input.read(reinterpret_cast<char*>(header.data()), static_cast<std::streamsize>(header.size()));
-    if (!input) {
-        throw ArchiveError("failed to read Gzip header");
-    }
-    if (header[0] != 0x1FU || header[1] != 0x8BU || header[2] != 8U) {
-        throw ArchiveError("invalid Gzip header");
-    }
-    const auto flags = header[3];
-    if ((flags & kGzipReservedFlags) != 0U) {
-        throw ArchiveError("Gzip header uses reserved flags");
-    }
-    // FTEXT is advisory only; stream extraction remains binary-safe regardless of it.
-
-    std::uint64_t offset = header.size();
-    if ((flags & kGzipFlagExtra) != 0U) {
-        if (compressed_limit - offset < 2U) {
-            throw ArchiveError("Gzip extra field length exceeds header bounds");
+    void read_field(std::span<unsigned char> bytes, const char* short_read) {
+        if (input_.remaining() < kGzipTrailerBytes + bytes.size()) {
+            throw ArchiveError(short_read);
         }
-        std::array<unsigned char, 2> extra_size{};
-        input.read(reinterpret_cast<char*>(extra_size.data()), static_cast<std::streamsize>(extra_size.size()));
-        if (!input) {
-            throw ArchiveError("failed to read Gzip extra field length");
-        }
-        offset += extra_size.size();
-        const auto bytes =
-            static_cast<std::uint64_t>(extra_size[0]) | (static_cast<std::uint64_t>(extra_size[1]) << 8U);
-        skip_gzip_header_bytes(input, offset, bytes, compressed_limit, "extra");
-    }
-    if ((flags & kGzipFlagName) != 0U) {
-        skip_gzip_zero_string(input, offset, compressed_limit, "name");
-    }
-    if ((flags & kGzipFlagComment) != 0U) {
-        skip_gzip_zero_string(input, offset, compressed_limit, "comment");
-    }
-    if ((flags & kGzipFlagHeaderCrc) != 0U) {
-        verify_gzip_header_crc(input, offset, compressed_limit);
-        offset += 2U;
-    }
-    if (offset >= compressed_limit) {
-        throw ArchiveError("Gzip stream has no compressed payload");
+        input_.read(bytes, short_read);
     }
 
-    std::array<unsigned char, 8> trailer{};
-    seek_gzip_input(input, compressed_limit, "trailer");
-    input.read(reinterpret_cast<char*>(trailer.data()), static_cast<std::streamsize>(trailer.size()));
-    if (!input) {
-        throw ArchiveError("failed to read Gzip trailer");
+    std::uint32_t read_u16(const char* short_read) {
+        std::array<unsigned char, 2> bytes{};
+        read_field(bytes, short_read);
+        add_crc(bytes);
+        return static_cast<std::uint32_t>(bytes[0]) | (static_cast<std::uint32_t>(bytes[1]) << 8U);
     }
-    return ParsedGzipHeader{
-        .compressed_offset = offset,
-        .compressed_size = compressed_limit - offset,
-        .expected_crc32 = read_gzip_le32(trailer.data()),
-        .expected_isize = read_gzip_le32(trailer.data() + 4),
-    };
-}
+
+    std::span<const unsigned char> field_bytes(const char* short_read) {
+        if (input_.remaining() <= kGzipTrailerBytes) {
+            throw ArchiveError(short_read);
+        }
+        const auto bytes = input_.available();
+        return bytes.first(
+            static_cast<std::size_t>(std::min<std::uint64_t>(bytes.size(), input_.remaining() - kGzipTrailerBytes)));
+    }
+
+    void skip_string(const char* short_read) {
+        while (true) {
+            const auto bytes = field_bytes(short_read);
+            const auto terminator = std::find(bytes.begin(), bytes.end(), 0U);
+            if (terminator != bytes.end()) {
+                const auto count = static_cast<std::size_t>(terminator - bytes.begin()) + 1U;
+                add_crc(bytes.first(count));
+                input_.advance(count);
+                return;
+            }
+            add_crc(bytes);
+            input_.advance(bytes.size());
+        }
+    }
+
+    PinnedArchiveInputWindow<>& input_;
+    std::uint32_t crc_ = MZ_CRC32_INIT;
+    bool verify_crc_ = false;
+};
 
 }  // namespace
 
@@ -398,36 +340,23 @@ class GzipOutputStream::Buffer final : public std::streambuf {
 
 class GzipInputStream::Buffer final : public DecodedInputBuffer {
   public:
-    // Purpose: Open and initialize a bounded raw-deflate reader for one Gzip stream.
-    // Inputs: `archive_path` names a regular non-reparse `.gz` source, pinned before opening or parsing.
-    // Outputs: Prepares the get area and decompressor state, or throws on I/O/format failure.
-    explicit Buffer(const std::filesystem::path& archive_path)
-        : source_(pin_source_file(archive_path)), input_(source_.path(), std::ios::binary),
-          archive_size_(source_.size()) {
-        if (!input_) {
-            throw ArchiveError("cannot open Gzip stream: " + path_diagnostic_utf8(archive_path));
-        }
-        header_ = parse_gzip_stream_header(input_, archive_size_);
-        seek_gzip_input(input_, header_.compressed_offset, "payload");
-        compressed_remaining_ = header_.compressed_size;
+    Buffer(const std::filesystem::path& archive_path, ProgressCheckpoint checkpoint,
+           std::optional<ArchiveInputRange> range)
+        : input_(archive_path, "Gzip", std::move(checkpoint), range) {
+        GzipMemberHeader(input_).read();
+        first_payload_offset_ = input_.position();
         if (mz_inflateInit2(&stream_, -MZ_DEFAULT_WINDOW_BITS) != MZ_OK) {
             throw ArchiveError("failed to initialize Gzip decompressor");
         }
-        stream_active_ = true;
-        crc32_ = static_cast<std::uint32_t>(mz_crc32(MZ_CRC32_INIT, nullptr, 0));
         setg(reinterpret_cast<char*>(output_buffer_.data()), reinterpret_cast<char*>(output_buffer_.data()),
              reinterpret_cast<char*>(output_buffer_.data()));
     }
 
     ~Buffer() override {
-        if (stream_active_) {
-            mz_inflateEnd(&stream_);
-        }
+        mz_inflateEnd(&stream_);
     }
 
-    // Purpose: Drain all remaining uncompressed bytes and force trailer validation.
-    // Inputs: None.
-    // Outputs: Throws when the Gzip member is incomplete or invalid.
+    // Discard any unread output but finish framing and validation for every member.
     void finish() {
         do {
             setg(reinterpret_cast<char*>(output_buffer_.data()), reinterpret_cast<char*>(output_buffer_.data()),
@@ -436,30 +365,18 @@ class GzipInputStream::Buffer final : public DecodedInputBuffer {
         } while (!finished_);
     }
 
-    // Purpose: Report compressed source byte size.
-    // Inputs: None.
-    // Outputs: Returns the `.gz` file byte size.
     [[nodiscard]] std::uint64_t input_bytes() const {
-        return archive_size_;
+        return input_.size();
     }
 
-    // Purpose: Expose the validated compressed-payload bound for progress reporting.
-    // Inputs: None.
-    // Outputs: Returns deflate payload bytes, excluding optional header fields and the trailer.
     [[nodiscard]] std::uint64_t compressed_payload_bytes() const {
-        return header_.compressed_size;
+        return input_.size() - kGzipTrailerBytes - first_payload_offset_;
     }
 
-    // Purpose: Expose compressed payload bytes fetched by the decoder.
-    // Inputs: None.
-    // Outputs: Returns total payload bytes less the unread source range, including buffered input.
     [[nodiscard]] std::uint64_t compressed_payload_read_bytes() const {
-        return header_.compressed_size - compressed_remaining_;
+        return std::min(input_.fetched() - first_payload_offset_, compressed_payload_bytes());
     }
 
-    // Purpose: Report uncompressed bytes produced by the inflater.
-    // Inputs: None.
-    // Outputs: Returns the uncompressed byte count emitted so far.
     [[nodiscard]] std::uint64_t output_bytes() const {
         return output_bytes_;
     }
@@ -495,32 +412,33 @@ class GzipInputStream::Buffer final : public DecodedInputBuffer {
         }
     }
 
-    // Purpose: Advance the Gzip decoder only while no previous error has occurred.
-    // Inputs: Buffered untrusted compressed bytes; called exclusively by fill_output.
-    // Outputs: Exposes decoded output or throws; the caller permanently records every failure.
+    // Publish the current decoded window before advancing past its member. A
+    // later read or finish must validate that member's trailer before emitting
+    // any bytes from the next member.
     void decode_output() {
-        if (finished_) {
-            return;
-        }
-        while (true) {
-            if (stream_.avail_in == 0U && compressed_remaining_ > 0U) {
-                const auto to_read =
-                    static_cast<std::size_t>(std::min<std::uint64_t>(input_buffer_.size(), compressed_remaining_));
-                input_.read(reinterpret_cast<char*>(input_buffer_.data()), static_cast<std::streamsize>(to_read));
-                if (static_cast<std::size_t>(input_.gcount()) != to_read) {
-                    throw ArchiveError("Gzip compressed payload is truncated");
-                }
-                compressed_remaining_ -= to_read;
-                stream_.next_in = input_buffer_.data();
-                stream_.avail_in = static_cast<unsigned int>(to_read);
+        while (!finished_) {
+            if (member_ended_) {
+                finish_member();
+                continue;
             }
 
+            const auto compressed = input_.available();
+            stream_.next_in = compressed.data();
+            stream_.avail_in = static_cast<unsigned int>(compressed.size());
             stream_.next_out = output_buffer_.data();
             stream_.avail_out = static_cast<unsigned int>(output_buffer_.size());
             const auto status = mz_inflate(&stream_, MZ_NO_FLUSH);
+            const auto consumed = compressed.size() - stream_.avail_in;
+            input_.advance(consumed);
+            stream_.next_in = nullptr;
+            stream_.avail_in = 0;
+            if (status == MZ_BUF_ERROR && compressed.empty()) {
+                throw ArchiveError("Gzip compressed payload ended before the deflate stream completed");
+            }
             if (status != MZ_OK && status != MZ_STREAM_END) {
                 throw ArchiveError("Gzip decompression failed");
             }
+            member_ended_ = status == MZ_STREAM_END;
             const auto produced = output_buffer_.size() - stream_.avail_out;
             if (produced > 0U) {
                 crc32_ = static_cast<std::uint32_t>(mz_crc32(crc32_, output_buffer_.data(), produced));
@@ -529,48 +447,47 @@ class GzipInputStream::Buffer final : public DecodedInputBuffer {
                      reinterpret_cast<char*>(output_buffer_.data() + produced));
                 return;
             }
-            if (status == MZ_STREAM_END) {
-                if (stream_.avail_in != 0U || compressed_remaining_ != 0U) {
-                    throw ArchiveError("Gzip stream contains trailing compressed data before the trailer");
-                }
-                validate_trailer();
-                return;
-            }
-            if (stream_.avail_in == 0U && compressed_remaining_ == 0U) {
-                throw ArchiveError("Gzip compressed payload ended before the deflate stream completed");
+            if (!member_ended_ && consumed == 0U) {
+                throw ArchiveError("Gzip decompressor made no progress");
             }
         }
     }
 
-    // Purpose: Validate the parsed Gzip trailer against decompressed output state.
-    // Inputs: None.
-    // Outputs: Marks the stream finished or throws on CRC/ISIZE mismatch.
-    void validate_trailer() {
-        if (crc32_ != header_.expected_crc32) {
+    // Miniz leaves unread trailer bytes in the input window at raw Deflate
+    // completion. Only a valid trailer may precede EOF or another header.
+    void finish_member() {
+        std::array<unsigned char, kGzipTrailerBytes> trailer{};
+        input_.read(trailer, "truncated Gzip member trailer");
+        if (crc32_ != read_gzip_le32(trailer.data())) {
             throw ArchiveError("Gzip CRC32 verification failed");
         }
-        if (static_cast<std::uint32_t>(output_bytes_ & 0xFFFFFFFFULL) != header_.expected_isize) {
+        const auto member_size = static_cast<std::uint32_t>(output_bytes_ - member_start_output_);
+        if (member_size != read_gzip_le32(trailer.data() + 4U)) {
             throw ArchiveError("Gzip uncompressed-size verification failed");
         }
-        if (stream_active_) {
+        if (input_.remaining() == 0U) {
             mz_inflateEnd(&stream_);
-            stream_active_ = false;
+            finished_ = true;
+            return;
         }
-        finished_ = true;
+        GzipMemberHeader(input_).read();
+        if (mz_inflateReset(&stream_) != MZ_OK) {
+            throw ArchiveError("failed to reset Gzip decompressor");
+        }
+        member_start_output_ = output_bytes_;
+        crc32_ = MZ_CRC32_INIT;
+        member_ended_ = false;
     }
 
-    PinnedSourceFile source_;
-    std::ifstream input_;
+    PinnedArchiveInputWindow<> input_;
     std::exception_ptr failure_;
-    ParsedGzipHeader header_{};
-    std::uint64_t archive_size_ = 0;
-    std::uint64_t compressed_remaining_ = 0;
+    std::uint64_t first_payload_offset_ = 0;
+    std::uint64_t member_start_output_ = 0;
     mz_stream stream_{};
-    bool stream_active_ = false;
+    bool member_ended_ = false;
     bool finished_ = false;
-    std::array<unsigned char, kGzipStreamBufferBytes> input_buffer_{};
     std::array<unsigned char, kGzipStreamBufferBytes> output_buffer_{};
-    std::uint32_t crc32_ = 0;
+    std::uint32_t crc32_ = MZ_CRC32_INIT;
     std::uint64_t output_bytes_ = 0;
 };
 
@@ -612,20 +529,15 @@ std::uint64_t GzipOutputStream::output_bytes() const {
     return buffer_->output_bytes();
 }
 
-// Purpose: Open a Gzip decoder whose read errors always propagate to the caller.
-// Inputs: archive_path names untrusted compressed input.
-// Outputs: Installs the decoder with badbit exceptions; construction or decoding can throw ArchiveError.
-GzipInputStream::GzipInputStream(const std::filesystem::path& archive_path)
-    : std::istream(nullptr), buffer_(std::make_unique<Buffer>(archive_path)) {
+GzipInputStream::GzipInputStream(const std::filesystem::path& archive_path, ProgressCheckpoint checkpoint,
+                                 std::optional<ArchiveInputRange> range)
+    : std::istream(nullptr), buffer_(std::make_unique<Buffer>(archive_path, std::move(checkpoint), range)) {
     rdbuf(buffer_.get());
     exceptions(std::ios::badbit);
 }
 
 GzipInputStream::~GzipInputStream() = default;
 
-// Purpose: Drain remaining Gzip input and require successful trailer validation.
-// Inputs: None; previous decoder failures remain terminal.
-// Outputs: Finishes validation and clears stream flags on success, or rethrows a decode/verification failure.
 void GzipInputStream::finish() {
     buffer_->finish();
     clear();
@@ -648,16 +560,10 @@ std::uint64_t GzipInputStream::output_bytes() const {
     return buffer_->output_bytes();
 }
 
-// Purpose: Read the stream's bounded deflate-payload length for extraction progress.
-// Inputs: None.
-// Outputs: Returns compressed bytes without header/trailer framing.
 std::uint64_t GzipInputStream::compressed_payload_bytes() const {
     return buffer_->compressed_payload_bytes();
 }
 
-// Purpose: Read the stream's cumulative compressed-payload input count.
-// Inputs: None.
-// Outputs: Returns bytes fetched into the decoder buffer; does not advance decoding.
 std::uint64_t GzipInputStream::compressed_payload_read_bytes() const {
     return buffer_->compressed_payload_read_bytes();
 }

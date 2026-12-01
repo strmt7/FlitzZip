@@ -694,24 +694,28 @@ def validate_current(root: Path, configuration: str | None, require_hip: bool, e
 
 
 # Admit exact caller requests against already checked build-declared targets.
-# Paths remain inside the checkout and cannot traverse linked ancestors. Returned
-# paths are canonical receipt names; callers must execute those admitted names.
+# Accept the checkout's supplied or resolved spelling and check artifact paths
+# below that root without following links. Callers execute the returned receipt names.
 def admit_executables(root: Path, receipt: dict, requests) -> list[dict]:
     if not isinstance(requests, (tuple, list)) or not 1 <= len(requests) <= 256:
         raise ValueError("a bounded nonempty executable selection is required")
+    checkout = Path(os.path.abspath(root))
+    resolved_checkout = checkout.resolve(strict=True)
     declared = receipt["executable_targets"]
     seen = set()
     admitted = []
     for expected, supplied in requests:
         if expected is not None and expected not in declared:
             raise ValueError("requested executable target is not part of the successful build")
-        supplied_path = Path(supplied)
-        absolute = Path(os.path.abspath(root / supplied_path))
+        absolute = Path(os.path.abspath(checkout / supplied))
+        # A Windows checkout may be addressed by a short path or a junction.
+        # Resolve only the root so artifact validation can inspect each link itself.
+        base = checkout if absolute.is_relative_to(checkout) else resolved_checkout
         try:
-            relative = absolute.relative_to(root.resolve(strict=True)).as_posix()
+            relative = absolute.relative_to(base).as_posix()
         except ValueError:
             raise ValueError("requested executable is outside the successful build") from None
-        selected = input_path(root, relative)
+        selected = input_path(resolved_checkout, relative)
         matches = [
             (target, path)
             for target, path in declared.items()

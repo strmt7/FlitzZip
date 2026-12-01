@@ -1,16 +1,19 @@
 #include "test_util.hpp"
 
 #include "core/archive_format.hpp"
+#include "core/archive_operations.hpp"
 #include "core/result.hpp"
 #include "zstd/zstd_adapter.hpp"
 #include "zstd/zstd_stream.hpp"
 
+#include <array>
 #include <cstdint>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -74,6 +77,72 @@ void require_phase_timings(const flitzzip::OperationStats& stats) {
 }
 
 }  // namespace
+
+// The skippable frame occupies more than one compressed window and produces
+// no output. Verification must still call the original observer during it.
+TEST_CASE(zstd_readback_cancels_while_skipping_metadata) {
+    const auto root = test_temp_dir("zstd-readback-skippable");
+    const auto archive = root / "fixture.zst";
+    constexpr std::array<unsigned char, 8> skip_header{0x50U, 0x2AU, 0x4DU, 0x18U, 13U, 0U, 3U, 0U};
+    constexpr std::array<unsigned char, 12> raw_frame{0x28U, 0xB5U, 0x2FU, 0xFDU, 0x20U, 3U,
+                                                      25U,   0U,    0U,    'a',   'b',   'c'};
+    const std::string metadata(3U * 65536U + 13U, 'm');
+    {
+        std::ofstream output(archive, std::ios::binary);
+        output.exceptions(std::ios::badbit | std::ios::failbit);
+        output.write(reinterpret_cast<const char*>(skip_header.data()), skip_header.size());
+        output.write(metadata.data(), static_cast<std::streamsize>(metadata.size()));
+        output.write(reinterpret_cast<const char*>(raw_frame.data()), raw_frame.size());
+    }
+    const auto verify = flitzzip::archive_verifier_for(flitzzip::ArchiveFormat::Zstd);
+    REQUIRE_TRUE(verify != nullptr);
+    struct Observer {
+        flitzzip::OperationKind operation;
+        unsigned stop_after;
+        unsigned calls = 0;
+        void operator()(const flitzzip::ProgressSnapshot& status) {
+            REQUIRE_EQ(status.operation, operation);
+            REQUIRE_EQ(status.processed_bytes, 0U);
+            REQUIRE_EQ(status.completed_entries, 0U);
+            if (++calls == stop_after) {
+                throw std::ios_base::failure("Zstandard observer cancelled");
+            }
+        }
+    };
+    for (const auto operation : {flitzzip::OperationKind::Verify, flitzzip::OperationKind::Extract}) {
+        const auto verifying = operation == flitzzip::OperationKind::Verify;
+        const auto stop_after = verifying ? 2U : 3U;
+        const flitzzip::ProgressCallback observer = Observer{.operation = operation, .stop_after = stop_after};
+        bool cancelled = false;
+        try {
+            if (verifying) {
+                (void)verify(archive, {}, observer);
+            } else {
+                (void)flitzzip::extract_zstd_file(archive, root / "cancel", false, observer);
+            }
+        } catch (const std::ios_base::failure& error) {
+            REQUIRE_TRUE(std::string_view(error.what()).starts_with("Zstandard observer cancelled"));
+            cancelled = true;
+        }
+        REQUIRE_TRUE(cancelled);
+        REQUIRE_EQ(observer.target<Observer>()->calls, stop_after);
+        REQUIRE_EQ(count_regular_files(root), 1U);
+    }
+    const auto retry = root / "fixture.zstd";
+    std::filesystem::rename(archive, retry);
+
+    flitzzip::ProgressSnapshot complete;
+    const auto stats = verify(retry, {}, [&](const auto& status) { complete = status; });
+    REQUIRE_EQ(stats.input_bytes, skip_header.size() + metadata.size() + raw_frame.size());
+    REQUIRE_EQ(stats.output_bytes, 3U);
+    REQUIRE_EQ(stats.entries, 1U);
+    REQUIRE_TRUE(!stats.gpu_used);
+    REQUIRE_EQ(complete.processed_bytes, 3U);
+    REQUIRE_EQ(complete.completed_entries, 1U);
+    REQUIRE_EQ(count_regular_files(root), 1U);
+    (void)flitzzip::extract_zstd_file(retry, root / "restore", false);
+    REQUIRE_EQ(read_text_file(root / "restore" / "fixture"), "abc");
+}
 
 // Purpose: Verify native `.zst` compatibility roundtrip over streaming-sized data.
 // Inputs: A deterministic regular file compressed and extracted through the Zstandard adapter.

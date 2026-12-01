@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/archive_input_range.hpp"
+#include "core/progress.hpp"
 #include "core/resource_limits.hpp"
 
 #include <cstddef>
@@ -73,9 +75,13 @@ class ZstdOutputStream final : public std::ostream {
 // Inputs: Construct with a regular `archive_path`; callers read through `std::istream` while its source stays pinned.
 // Outputs: Provides raw uncompressed bytes and validates Zstandard framing/checks when drained.
 // Rejects mutable/reparse sources and retains the source/parent locks until reader destruction, including after finish.
+// The optional owned checkpoint runs before subsequent compressed windows. It
+// can cancel even if skippable frames yield no output and must not reenter the reader.
+// An explicit range limits decoding and input counts to those source bytes.
 class ZstdInputStream final : public std::istream {
   public:
-    explicit ZstdInputStream(const std::filesystem::path& archive_path);
+    explicit ZstdInputStream(const std::filesystem::path& archive_path, ProgressCheckpoint checkpoint = {},
+                             std::optional<ArchiveInputRange> range = std::nullopt);
     ~ZstdInputStream() override;
 
     ZstdInputStream(const ZstdInputStream&) = delete;

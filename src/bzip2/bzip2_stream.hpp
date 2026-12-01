@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/archive_input_range.hpp"
+#include "core/progress.hpp"
 #include "core/resource_limits.hpp"
 
 #include <cstddef>
@@ -7,6 +9,7 @@
 #include <filesystem>
 #include <istream>
 #include <memory>
+#include <optional>
 #include <ostream>
 
 namespace flitzzip {
@@ -44,13 +47,15 @@ class Bzip2OutputStream final : public std::ostream {
     std::unique_ptr<Buffer> buffer_;
 };
 
-// Purpose: Stream-decompress a Bzip2 file through `std::istream`.
-// Inputs: Construct with a regular `archive_path`; callers read through `std::istream` while its source stays pinned.
-// Outputs: Provides raw uncompressed bytes and validates libbzip2 CRC/state when drained.
-// Rejects mutable/reparse sources and retains the source/parent locks until reader destruction, including after finish.
+// Decode successive Bzip2 members as one byte stream and validate each member's
+// checksum. The source and its parent locks stay pinned until destruction.
+// The optional owned checkpoint runs before subsequent compressed windows.
+// It may throw to cancel and must not reenter the reader.
+// An explicit range limits decoding and input counts to those source bytes.
 class Bzip2InputStream final : public std::istream {
   public:
-    explicit Bzip2InputStream(const std::filesystem::path& archive_path);
+    explicit Bzip2InputStream(const std::filesystem::path& archive_path, ProgressCheckpoint checkpoint = {},
+                              std::optional<ArchiveInputRange> range = std::nullopt);
     ~Bzip2InputStream() override;
 
     Bzip2InputStream(const Bzip2InputStream&) = delete;

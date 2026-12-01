@@ -4,6 +4,7 @@
 
 #include "core/archive_encode_batch.hpp"
 #include "core/archive_index.hpp"
+#include "core/archive_stream_progress.hpp"
 #include "core/byte_plane_block.hpp"
 #include "core/checksum.hpp"
 #include "core/decoded_chunk.hpp"
@@ -27,7 +28,6 @@
 #include <limits>
 #include <memory>
 #include <span>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -39,6 +39,7 @@ namespace flitzzip {
 namespace {
 
 constexpr std::size_t kFileStreamBufferBytes = 4U * 1024U * 1024U;
+constexpr std::size_t kBlockMetadataCheckpointStride = 4096U;
 
 struct PipelineBudget {
     std::uint32_t workers = 1;
@@ -246,7 +247,7 @@ std::uint64_t stream_position(std::istream& stream) {
 // Inputs: `input` is an open binary archive stream.
 // Outputs: Returns the parsed index with offset/size populated; throws `ArchiveError` for missing or invalid footer
 // metadata.
-ArchiveIndex read_index_from_file(std::ifstream& input) {
+ArchiveIndex read_index_from_file(std::ifstream& input, const ProgressCheckpoint& checkpoint) {
     input.seekg(0, std::ios::end);
     const auto size = stream_position(input);
     if (size < kFlitzZipFooterBytes) {
@@ -270,24 +271,13 @@ ArchiveIndex read_index_from_file(std::ifstream& input) {
     if (index_offset > footer_offset || index_size != footer_offset - index_offset) {
         throw ArchiveError("archive index does not end at footer");
     }
-    if (index_size > kMaxArchiveIndexBytes) {
-        throw ArchiveError("archive index exceeds FlitzZip resource limit");
-    }
     input.seekg(static_cast<std::streamoff>(index_offset), std::ios::beg);
-    std::string index_bytes(static_cast<std::size_t>(index_size), '\0');
-    input.read(index_bytes.data(), static_cast<std::streamsize>(index_bytes.size()));
-    if (static_cast<std::uint64_t>(input.gcount()) != index_size) {
-        throw ArchiveError("archive index is truncated");
-    }
-    std::istringstream index_stream(index_bytes, std::ios::binary);
-    auto index = read_archive_index(index_stream);
-    if (stream_position(index_stream) != index_size) {
-        throw ArchiveError("archive index contains trailing bytes");
-    }
+    auto index = read_archive_index(input, index_size, checkpoint);
     if (index.version != version) {
         throw ArchiveError("archive footer and index versions differ");
     }
     for (const auto& entry : index.entries) {
+        invoke_archive_checkpoint(checkpoint);
         if (entry.payload_offset > index_offset || entry.payload_size > index_offset - entry.payload_offset) {
             throw ArchiveError("archive entry payload overlaps index or footer");
         }
@@ -466,17 +456,6 @@ GpuRuntimeStats combine_gpu_runtime_stats(const GpuRuntimeStats& lhs, const GpuR
     return combined;
 }
 
-// Purpose: Sum uncompressed block lengths for an entry.
-// Inputs: `blocks` is the archive entry block table.
-// Outputs: Returns total uncompressed bytes; throws before integer overflow.
-std::uint64_t sum_block_sizes(const std::vector<BlockDescriptor>& blocks) {
-    std::uint64_t total = 0;
-    for (const auto& block : blocks) {
-        total = checked_add_u64(total, block.uncompressed_len, "entry block sizes overflow");
-    }
-    return total;
-}
-
 // Purpose: Return the serialized byte count of a GPU prefix block's per-segment offset table.
 // Inputs: `decoded_len` is the block's uncompressed byte length.
 // Outputs: Returns the required table bytes; throws before overflow.
@@ -641,38 +620,49 @@ std::uint64_t validate_block_payload_metadata(const ArchiveEntry& entry, const B
 
 // Purpose: Validate archive entry metadata before decoding or extraction.
 // Inputs: `entry` is parsed archive metadata.
-// Outputs: Returns normally when metadata is safe and consistent; throws `ArchiveError` or `SecurityError` otherwise.
-void validate_entry_metadata(const ArchiveEntry& entry) {
+// Outputs: Returns the largest decoded block length after checking all entry and block geometry.
+std::uint64_t validate_entry_metadata(const ArchiveEntry& entry, const ProgressCheckpoint& checkpoint) {
     (void)normalize_archive_path_key(entry.path);
     if (entry.directory) {
         if (entry.uncompressed_size != 0 || entry.payload_size != 0 || !entry.blocks.empty()) {
             throw ArchiveError("directory entry has payload metadata: " + entry.path);
         }
-        return;
+        return 0;
     }
     std::uint64_t raw_payload_cursor = 0;
+    std::uint64_t decoded_bytes = 0;
+    std::uint64_t largest_decoded_block = 0;
     for (std::size_t i = 0; i < entry.blocks.size(); ++i) {
+        if (i % kBlockMetadataCheckpointStride == 0) {
+            invoke_archive_checkpoint(checkpoint);
+        }
         const auto& block = entry.blocks[i];
         validate_block_header_metadata(entry, block);
         raw_payload_cursor = validate_block_payload_metadata(entry, block, raw_payload_cursor);
+        decoded_bytes = checked_add_u64(decoded_bytes, block.uncompressed_len, "entry block sizes overflow");
+        largest_decoded_block = std::max<std::uint64_t>(largest_decoded_block, block.uncompressed_len);
     }
-    if (sum_block_sizes(entry.blocks) != entry.uncompressed_size) {
+    if (decoded_bytes != entry.uncompressed_size) {
         throw ArchiveError("entry block sizes do not match uncompressed size: " + entry.path);
     }
     if (raw_payload_cursor != entry.payload_size) {
         throw ArchiveError("entry payload size does not match raw block metadata: " + entry.path);
     }
+    return largest_decoded_block;
 }
 
 // Purpose: Validate an archive index and summarize decode memory requirements.
 // Inputs: `index` is parsed untrusted archive metadata from a FLZIP archive.
 // Outputs: Returns total decoded bytes and largest decoded block size; throws before any extraction output is created.
-ArchiveValidationSummary validate_archive_index_metadata(const ArchiveIndex& index) {
+ArchiveValidationSummary validate_archive_index_metadata(const ArchiveIndex& index,
+                                                         const ProgressCheckpoint& checkpoint) {
     ArchiveValidationSummary summary;
     std::vector<ArchivePathValidationEntry> path_entries;
     path_entries.reserve(index.entries.size());
     for (const auto& entry : index.entries) {
-        validate_entry_metadata(entry);
+        invoke_archive_checkpoint(checkpoint);
+        summary.largest_decoded_block_bytes =
+            std::max(summary.largest_decoded_block_bytes, validate_entry_metadata(entry, checkpoint));
         path_entries.push_back(ArchivePathValidationEntry{
             .path = entry.path,
             .directory = entry.directory,
@@ -680,22 +670,31 @@ ArchiveValidationSummary validate_archive_index_metadata(const ArchiveIndex& ind
         });
         summary.total_uncompressed_bytes = checked_add_extracted_output_bytes(
             summary.total_uncompressed_bytes, entry.uncompressed_size, "archive uncompressed size");
-        for (const auto& block : entry.blocks) {
-            summary.largest_decoded_block_bytes =
-                std::max<std::uint64_t>(summary.largest_decoded_block_bytes, block.uncompressed_len);
-        }
     }
     validate_archive_path_set(path_entries);
     return summary;
 }
 
+// One counter for every value of the single-byte wire kind. Archive admission bounds the total to kMaxArchiveBlocks.
+using FlzipMethodCounts = std::array<std::uint32_t, 256>;
+
 // Admit all advertised composition stages before allocating codec work or publishing any entry.
 // Index and entry metadata must already be validated. Read at most 52 fixed bytes
-// per composition into reusable stack storage, never codec bodies or decoded data.
-void validate_archive_payload_headers(std::ifstream& input, const ArchiveIndex& index, std::uint64_t archive_size) {
+// per composition into reusable stack storage, never codec bodies or decoded data. Inspection can
+// collect the physical top-level methods in this same pass without opening additional payload windows.
+void validate_archive_payload_headers(std::ifstream& input, const ArchiveIndex& index, std::uint64_t archive_size,
+                                      const ProgressCheckpoint& checkpoint, FlzipMethodCounts* method_counts) {
     std::array<std::byte, kMaxEncodedBlockVersionPrefixBytes> prefix{};
     for (const auto& entry : index.entries) {
-        for (const auto& block : entry.blocks) {
+        invoke_archive_checkpoint(checkpoint);
+        for (std::size_t i = 0; i < entry.blocks.size(); ++i) {
+            if (i % kBlockMetadataCheckpointStride == 0) {
+                invoke_archive_checkpoint(checkpoint);
+            }
+            const auto& block = entry.blocks[i];
+            if (method_counts) {
+                ++(*method_counts)[static_cast<std::uint8_t>(block.kind)];
+            }
             const auto bytes = std::min<std::size_t>(encoded_block_version_prefix_bytes(block.kind), block.encoded_len);
             if (bytes == 0U) {
                 continue;
@@ -715,12 +714,14 @@ struct ValidatedArchiveIndex {
     ArchiveValidationSummary validation;
 };
 
-// Both public readers must admit paths, extents and all fixed headers before decode setup.
+// Native readers admit paths, extents and fixed headers before decoding or returning an inventory.
 // Return owned metadata and its matching resource summary; codec bodies remain unvalidated.
-ValidatedArchiveIndex read_validated_index_from_file(std::ifstream& input, std::uint64_t archive_size) {
-    auto index = read_index_from_file(input);
-    const auto validation = validate_archive_index_metadata(index);
-    validate_archive_payload_headers(input, index, archive_size);
+ValidatedArchiveIndex read_validated_index_from_file(std::ifstream& input, std::uint64_t archive_size,
+                                                     const ProgressCheckpoint& checkpoint = {},
+                                                     FlzipMethodCounts* method_counts = nullptr) {
+    auto index = read_index_from_file(input, checkpoint);
+    const auto validation = validate_archive_index_metadata(index, checkpoint);
+    validate_archive_payload_headers(input, index, archive_size, checkpoint, method_counts);
     return {.index = std::move(index), .validation = validation};
 }
 
@@ -865,6 +866,34 @@ void compress_manifest_file_entry(const ManifestEntry& manifest_entry, const Com
 
 }  // namespace
 
+ArchiveInventory inspect_flzip(const std::filesystem::path& archive_path, const ProgressCheckpoint& checkpoint) {
+    const auto source = pin_source_file(archive_path);
+    invoke_archive_checkpoint(checkpoint);
+    std::ifstream input(source.path(), std::ios::binary);
+    if (!input) {
+        throw ArchiveError("cannot open archive: " + path_diagnostic_utf8(archive_path));
+    }
+    FlzipMethodCounts method_counts{};
+    auto [index, validation] = read_validated_index_from_file(input, source.size(), checkpoint, &method_counts);
+    invoke_archive_checkpoint(checkpoint);
+    ArchiveInventory inventory{.archive_bytes = source.size(),
+                               .declared_output_bytes = validation.total_uncompressed_bytes};
+    auto& wire = inventory.flzip.emplace();
+    wire.wire_version = index.version;
+    for (std::size_t id = 0; id < method_counts.size(); ++id) {
+        if (method_counts[id] != 0U) {
+            wire.block_methods.push_back({static_cast<std::uint8_t>(id), method_counts[id]});
+        }
+    }
+    inventory.members.reserve(index.entries.size());
+    for (auto& entry : index.entries) {
+        invoke_archive_checkpoint(checkpoint);
+        entry.path = normalize_archive_path_key(entry.path);
+        inventory.members.push_back({std::move(entry.path), entry.directory, entry.uncompressed_size});
+    }
+    return inventory;
+}
+
 // Purpose: Create a native FLZIP archive from validated filesystem sources.
 // Inputs: `sources` are input roots, `output_archive` is replaced, `options` controls CPU/GPU codec policy and resource
 // bounds, and `progress_callback` receives progress snapshots. Outputs: Writes the archive and returns operation
@@ -876,14 +905,16 @@ OperationStats compress_flzip(const std::vector<std::filesystem::path>& sources,
     validate_archive_options(options.chunk_size, options.block_size, options.worker_count, options.max_inflight_chunks);
     validate_native_compression_policy(options.compression_mode, options.compression_level, options.gpu_required,
                                        options.force_cpu);
-    const auto progress_callback = options.compression_mode == NativeCompressionMode::NeutronStar
-                                       ? serialize_progress_callback(callback)
-                                       : callback;
+    // Worker callbacks complete within this operation and forward to the caller's original stateful target.
+    auto progress_callback = borrow_archive_progress_callback(std::cref(callback));
+    if (options.compression_mode == NativeCompressionMode::NeutronStar) {
+        progress_callback = serialize_progress_callback(progress_callback);
+    }
     const auto budget =
         resolve_pipeline_budget(options.chunk_size, options.worker_count, options.max_inflight_chunks, &options);
     const auto gpu_telemetry = std::make_shared<GpuTelemetry>();
     const auto started = std::chrono::steady_clock::now();
-    const auto manifest = build_manifest(sources);
+    const auto manifest = build_creation_manifest(sources, output_archive);
     ProgressState progress;
     progress.start(OperationKind::Compress, manifest.total_file_bytes, manifest.entries.size());
 
@@ -998,7 +1029,8 @@ OperationStats extract_flzip(const std::filesystem::path& requested_archive, con
         throw ArchiveError("cannot open archive: " + path_diagnostic_utf8(archive_path));
     }
     const auto archive_size = archive_source.size();
-    auto [index, validation] = read_validated_index_from_file(input, archive_size);
+    const auto preparation = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
+    auto [index, validation] = read_validated_index_from_file(input, archive_size, preparation);
     const auto decode_window_bytes = resolve_decode_window_bytes(options, validation);
     auto budget = resolve_pipeline_budget(decode_window_bytes, options.worker_count, options.max_inflight_chunks,
                                           nullptr, index.version >= 9U);
@@ -1028,6 +1060,7 @@ OperationStats extract_flzip(const std::filesystem::path& requested_archive, con
         if (entry.directory) {
             create_verified_directories(target);
             progress.finish_entry();
+            publish_progress(progress, progress_callback);
             continue;
         }
         if (!options.overwrite && std::filesystem::exists(target)) {
@@ -1042,57 +1075,46 @@ OperationStats extract_flzip(const std::filesystem::path& requested_archive, con
             .telemetry = gpu_telemetry,
             .host_output_pool = decode_pool,
         };
-        // Decode into a private same-directory temporary target so failures never expose partial output.
-        const auto temporary_target = reserve_file_publish_target(target);
-        bool temporary_active = false;
-        DecodeStreamResult decoded;
-        try {
-            auto output_buffer = make_file_stream_buffer();
-            std::ofstream output;
-            configure_file_stream_buffer(output, output_buffer);
-            output.open(temporary_target.file, std::ios::binary | std::ios::trunc);
-            temporary_active = true;
-            if (!output) {
-                throw ArchiveError("cannot create temporary extraction file: " +
-                                   path_diagnostic_utf8(temporary_target.file));
-            }
-            decoded = decode_entry_streaming(input, entry, archive_size, decode_window_bytes, gpu_options, budget,
-                                             [&](std::span<const std::byte> bytes) {
-                                                 output.write(reinterpret_cast<const char*>(bytes.data()),
-                                                              static_cast<std::streamsize>(bytes.size()));
-                                                 if (!output) {
-                                                     throw ArchiveError("failed to write temporary extraction file: " +
-                                                                        path_diagnostic_utf8(temporary_target.file));
-                                                 }
-                                                 progress.add_bytes(bytes.size());
-                                                 publish_progress(progress, progress_callback);
-                                             });
-            output.flush();
-            if (!output) {
-                throw ArchiveError("failed to write temporary extraction file: " +
-                                   path_diagnostic_utf8(temporary_target.file));
-            }
-            output.close();
-            if (!output) {
-                throw ArchiveError("failed to close temporary extraction file: " +
-                                   path_diagnostic_utf8(temporary_target.file));
-            }
-            if (decoded.crc32 != entry.crc32) {
-                throw ArchiveError("CRC mismatch while extracting: " + entry.path);
-            }
-            // The final path is touched only after stream close and CRC verification have both succeeded.
-            commit_verified_file(temporary_target, target, options.overwrite);
-            cleanup_file_publish_target(temporary_target);
-            temporary_active = false;
-        } catch (...) {
-            if (temporary_active) {
-                // Keep cleanup narrow: remove only the known temp payload and its immediate directory.
-                cleanup_file_publish_target(temporary_target);
-            }
-            throw;
+        // Own the private target through buffer allocation, decoding and close. Publish only after CRC verification.
+        FilePublishTransaction publication(target);
+        auto output_buffer = make_file_stream_buffer();
+        std::ofstream output;
+        configure_file_stream_buffer(output, output_buffer);
+        output.open(publication.staging_path(), std::ios::binary | std::ios::trunc);
+        if (!output) {
+            throw ArchiveError("cannot create temporary extraction file: " +
+                               path_diagnostic_utf8(publication.staging_path()));
         }
+        const auto decoded = decode_entry_streaming(
+            input, entry, archive_size, decode_window_bytes, gpu_options, budget,
+            [&](std::span<const std::byte> bytes) {
+                output.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+                if (!output) {
+                    throw ArchiveError("failed to write temporary extraction file: " +
+                                       path_diagnostic_utf8(publication.staging_path()));
+                }
+                progress.add_bytes(bytes.size());
+                publish_progress(progress, progress_callback);
+            });
+        output.flush();
+        if (!output) {
+            throw ArchiveError("failed to write temporary extraction file: " +
+                               path_diagnostic_utf8(publication.staging_path()));
+        }
+        output.close();
+        if (!output) {
+            throw ArchiveError("failed to close temporary extraction file: " +
+                               path_diagnostic_utf8(publication.staging_path()));
+        }
+        if (decoded.crc32 != entry.crc32) {
+            throw ArchiveError("CRC mismatch while extracting: " + entry.path);
+        }
+        publication.commit(options.overwrite);
         stats.gpu_used = stats.gpu_used || decoded.gpu_used;
         progress.finish_entry();
+        publish_progress(progress, progress_callback);
+    }
+    if (index.entries.empty()) {
         publish_progress(progress, progress_callback);
     }
     decode_pool.reset();
@@ -1121,7 +1143,8 @@ OperationStats verify_flzip(const std::filesystem::path& requested_archive, cons
         throw ArchiveError("cannot open archive: " + path_diagnostic_utf8(archive_path));
     }
     const auto archive_size = archive_source.size();
-    auto [index, validation] = read_validated_index_from_file(input, archive_size);
+    const auto preparation = make_archive_verification_checkpoint(progress_callback);
+    auto [index, validation] = read_validated_index_from_file(input, archive_size, preparation);
     const auto decode_window_bytes = resolve_decode_window_bytes(options, validation);
     const auto budget = resolve_pipeline_budget(decode_window_bytes, options.worker_count, options.max_inflight_chunks,
                                                 nullptr, index.version >= 9U);

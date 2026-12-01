@@ -130,7 +130,8 @@ void MainWindow::launch_extract_job(ExtractJobRequest request) {
                 extract_with_publication(
                     {.destination = output,
                      .overwrite = request.overwrite,
-                     .validate_before_publish = request.validate_before_publish},
+                     .validate_before_publish = request.validate_before_publish,
+                     .source = &archive_source},
                     [&](const auto& directory, bool overwrite) {
                         stats = extract_detected_archive(archive_format, archive_source.path(), directory,
                                                          request.gpu_required, overwrite, progress_callback,

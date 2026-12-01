@@ -34,6 +34,23 @@ For legacy filenames, use the format's supported member-name encoding option.
 Malformed names and path collisions remain errors. Changing the encoding does
 not make an invalid archive valid.
 
+## Unix Compress reports ambiguous alignment
+
+Some older FlitzZip `.Z` files use a different alignment at LZW width changes.
+Both layouts share the same header, and some streams decode to different bytes
+under each layout. FlitzZip stops before publication in that case.
+
+Choose the layout based on the archive's origin and extract to a fresh directory.
+For an archive created by an affected FlitzZip prerelease build, run
+
+```powershell
+.\bin\flitzzip_cli.exe extract --z-alignment flitzzip-legacy --output "recovered" "file.Z"
+```
+
+For a known standard Unix Compress archive, use `--z-alignment standard` with
+the same command. Verify recovered bytes against the original or a trusted
+checksum when available.
+
 ## Extraction or publication fails
 
 Check the destination, available storage, permissions, overwrite choice and

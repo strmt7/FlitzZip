@@ -52,9 +52,9 @@ MainWindow::~MainWindow() {
 }
 
 // Purpose: Register and show the native Win32 FlitzZip window.
-// Inputs: `instance` is the process HINSTANCE and `show_command` is the Windows show mode from `wWinMain`.
+// Inputs: Process instance, show mode, and optional complete Windows command line borrowed during startup.
 // Outputs: Runs the message loop and returns the process exit code.
-int MainWindow::run(HINSTANCE instance, int show_command) {
+int MainWindow::run(HINSTANCE instance, int show_command, const wchar_t* command_line) {
     Gdiplus::GdiplusStartupInput gdiplus_startup_input{};
     if (Gdiplus::GdiplusStartup(&gdiplus_token_, &gdiplus_startup_input, nullptr) != Gdiplus::Ok) {
         gdiplus_token_ = 0;
@@ -112,6 +112,7 @@ int MainWindow::run(HINSTANCE instance, int show_command) {
     rebuild_fonts();
     fit_window_to_work_area();
 
+    apply_startup_paths(command_line);
     ShowWindow(hwnd_, show_command);
     UpdateWindow(hwnd_);
 

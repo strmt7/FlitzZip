@@ -214,6 +214,27 @@ std::vector<QuarantineTreeEntry> inventory_quarantine_tree(const std::filesystem
     return entries;
 }
 
+// Reject destinations that cannot accept the staged member before the merge changes any final paths.
+void validate_quarantine_target(const std::filesystem::path& target, bool directory, bool overwrite,
+                                const PinnedSourceFile* source) {
+    const auto object = inspect_path_object(target);
+    if (object == PathObject::Missing || (directory && object == PathObject::Directory)) {
+        return;
+    }
+    if (object == PathObject::ReparsePoint) {
+        throw SecurityError("extraction publication target is a reparse point: " + path_diagnostic_utf8(target));
+    }
+    if (directory || object != PathObject::File) {
+        throw SecurityError("extraction publication target has conflicting type: " + path_diagnostic_utf8(target));
+    }
+    if (!overwrite) {
+        throw SecurityError("refusing to overwrite existing file: " + path_diagnostic_utf8(target));
+    }
+    if (source && source->refers_to_same_file(target)) {
+        throw SecurityError("extraction publication target is the source archive: " + path_diagnostic_utf8(target));
+    }
+}
+
 #ifdef _WIN32
 
 // Purpose: Close a Windows handle at scope exit.
@@ -692,10 +713,11 @@ const std::filesystem::path& DirectoryPublishTransaction::staging_directory() co
 }
 
 // Purpose: Merge every verified staged directory and file into the final destination.
-// Inputs: `overwrite` controls replacement; optional `checkpoint` may throw to cancel bounded publication work.
+// Inputs: Replacement policy, optional cancellation, and a borrowed pinned source during the merge.
 // Outputs: Publishes ordinary files atomically per file and removes staging. A failed merge may leave prior final
 // files.
-void DirectoryPublishTransaction::publish(bool overwrite, const std::function<void()>& checkpoint) {
+void DirectoryPublishTransaction::publish(bool overwrite, const std::function<void()>& checkpoint,
+                                          const PinnedSourceFile* source) {
     if (published_) {
         throw ArchiveError("extraction quarantine transaction was already published");
     }
@@ -706,13 +728,7 @@ void DirectoryPublishTransaction::publish(bool overwrite, const std::function<vo
         if (checkpoint)
             checkpoint();
         const auto target = safe_join_archive_path(destination_, entry.relative_path, ArchivePathEncoding::Utf8);
-        std::error_code error;
-        if (!overwrite && !entry.directory && std::filesystem::exists(target, error)) {
-            throw SecurityError("refusing to overwrite existing file: " + path_diagnostic_utf8(target));
-        }
-        if (error) {
-            throw ArchiveError("cannot inspect extraction publication target: " + error.message());
-        }
+        validate_quarantine_target(target, entry.directory, overwrite, source);
     }
     for (const auto& entry : entries) {
         if (checkpoint)
@@ -758,7 +774,7 @@ void extract_with_publication(const ExtractionPublicationOptions& options,
         checkpoint();
     if (inspect)
         inspect(transaction.staging_directory());
-    transaction.publish(options.overwrite, checkpoint);
+    transaction.publish(options.overwrite, checkpoint, options.source);
 }
 
 }  // namespace flitzzip

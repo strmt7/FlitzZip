@@ -1,5 +1,6 @@
 #include "xz/xz_adapter.hpp"
 
+#include "core/archive_stream_progress.hpp"
 #include "core/file_publish.hpp"
 #include "core/path_safety.hpp"
 #include "core/stream_archive_path.hpp"
@@ -32,7 +33,8 @@ constexpr std::size_t kXzBufferBytes = 64U * 1024U;
 OperationStats extract_xz_file(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                                bool overwrite, const ProgressCallback& progress_callback) {
     const auto started = std::chrono::steady_clock::now();
-    XzInputStream input(archive_path);
+    ProgressState progress;
+    XzInputStream input(archive_path, make_archive_progress_checkpoint(progress, progress_callback));
     const auto archive_size = input.input_bytes();
     const auto entry_name = single_stream_entry_name(archive_path, {{".xz", ""}});
     create_verified_directories(destination);
@@ -41,7 +43,6 @@ OperationStats extract_xz_file(const std::filesystem::path& archive_path, const 
         throw SecurityError("refusing to overwrite existing XZ extraction target: " + path_diagnostic_utf8(target));
     }
 
-    ProgressState progress;
     progress.start(OperationKind::Extract, archive_size, 1);
     progress.set_current(entry_name);
     publish_progress(progress, progress_callback);
@@ -61,6 +62,9 @@ OperationStats extract_xz_file(const std::filesystem::path& archive_path, const 
             try {
                 bytes_read = input.transfer_to(output, kXzBufferBytes);
             } catch (const std::ios_base::failure&) {
+                if (output) {
+                    throw;
+                }
                 throw ArchiveError("failed to write XZ extraction target: " + path_diagnostic_utf8(target));
             }
             if (bytes_read == 0U) {

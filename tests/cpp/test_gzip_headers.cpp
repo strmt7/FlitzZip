@@ -1,6 +1,7 @@
 #include "test_util.hpp"
 #include "test_source_session.hpp"
 
+#include "core/archive_operations.hpp"
 #include "core/result.hpp"
 #include "gzip/gzip_stream.hpp"
 #include "gzip/gzip_adapter.hpp"
@@ -11,9 +12,16 @@
 #include <fstream>
 #include <iterator>
 #include <span>
+#include <sstream>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
+
+// GNU Gzip -n empty member with a two-byte fixed DEFLATE block and zero trailer.
+constexpr std::array<unsigned char, 20> kEmptyGzipMember{0x1FU, 0x8BU, 8U, 0U, 0U, 0U, 0U, 0U, 0U, 3U,
+                                                         3U,    0U,    0U, 0U, 0U, 0U, 0U, 0U, 0U, 0U};
 
 // Purpose: Build a checksum oracle independent of the production miniz CRC implementation.
 // Inputs: Exact header bytes. Outputs: RFC 1952 CRC32, reduced to its low 16 bits by the fixture builder.
@@ -151,6 +159,131 @@ TEST_CASE(gzip_header_rejects_malformed_bounds_and_flags) {
         require_gzip_header_rejected(path, std::span(valid).first(size));
     }
     std::filesystem::remove_all(root);
+}
+
+// The first trailer straddles the 64 KiB input boundary. The last member's
+// optional fields consume another window and have their own header checksum.
+TEST_CASE(gzip_concatenated_members_share_a_forward_stream) {
+    const auto root = test_temp_dir("gzip-concatenated-members");
+    const auto path = root / "combined.gz";
+    constexpr std::size_t extra_bytes = 65510U;
+    auto encoded = gzip_header_fixture(4U, extra_bytes);
+    REQUIRE_EQ(encoded.size() - 8U, 65532U);
+    encoded.insert(encoded.end(), kEmptyGzipMember.begin(), kEmptyGzipMember.end());
+    const auto last = gzip_header_fixture(31U, 65535U);
+    encoded.insert(encoded.end(), last.begin(), last.end());
+    write_gzip_header_fixture(path, encoded);
+
+    flitzzip::GzipInputStream input(path);
+    std::ostringstream decoded;
+    REQUIRE_EQ(input.transfer_to(decoded, 64U), 5U);
+    const auto first_read = input.compressed_payload_read_bytes();
+    REQUIRE_TRUE(first_read < input.compressed_payload_bytes());
+    REQUIRE_EQ(input.transfer_to(decoded, 64U), 5U);
+    REQUIRE_EQ(input.transfer_to(decoded, 64U), 0U);
+    input.finish();
+    input.finish();
+    REQUIRE_EQ(decoded.str(), "hellohello");
+    REQUIRE_EQ(input.input_bytes(), encoded.size());
+    REQUIRE_EQ(input.output_bytes(), 10U);
+    const auto compressed_extent = encoded.size() - (12U + extra_bytes) - 8U;
+    REQUIRE_EQ(input.compressed_payload_bytes(), compressed_extent);
+    REQUIRE_EQ(input.compressed_payload_read_bytes(), compressed_extent);
+}
+
+// A valid prefix and suffix do not hide an ordinary integrity error in the middle.
+TEST_CASE(gzip_concatenated_members_require_each_integrity_check) {
+    const auto root = test_temp_dir("gzip-middle-member-checks");
+    const auto path = root / "combined.gz";
+    const auto destination = root / "restore";
+    std::filesystem::create_directory(destination);
+    const auto target = destination / "combined";
+    std::ofstream(target, std::ios::binary) << "previous";
+    const auto first = gzip_header_fixture(0U);
+    const auto middle = gzip_header_fixture(2U);
+    const std::array failures{std::pair{std::size_t{10U}, "Gzip header CRC mismatch"},
+                              std::pair{middle.size() - 8U, "Gzip CRC32 verification failed"},
+                              std::pair{middle.size() - 4U, "Gzip uncompressed-size verification failed"}};
+    for (const auto& [offset, expected] : failures) {
+        auto encoded = first;
+        encoded.insert(encoded.end(), middle.begin(), middle.end());
+        encoded.insert(encoded.end(), first.begin(), first.end());
+        encoded[first.size() + offset] ^= 1U;
+        write_gzip_header_fixture(path, encoded);
+        bool rejected = false;
+        try {
+            (void)flitzzip::extract_gzip_file(path, destination, true);
+        } catch (const flitzzip::ArchiveError& error) {
+            REQUIRE_EQ(std::string(error.what()), expected);
+            rejected = true;
+        }
+        REQUIRE_TRUE(rejected);
+        REQUIRE_EQ(flitzzip_test::source_session_fixture_bytes(target), "previous");
+        REQUIRE_EQ(
+            std::distance(std::filesystem::directory_iterator(destination), std::filesystem::directory_iterator{}), 1);
+    }
+    auto encoded = first;
+    encoded.insert(encoded.end(), middle.begin(), middle.end());
+    encoded.insert(encoded.end(), first.begin(), first.end());
+    write_gzip_header_fixture(path, encoded);
+    REQUIRE_EQ(flitzzip::extract_gzip_file(path, destination, true).entries, 1U);
+    REQUIRE_EQ(flitzzip_test::source_session_fixture_bytes(target), "hellohellohello");
+}
+
+// Empty Gzip members produce no decoded progress. The original stateful
+// callback still gets a checkpoint before the next physical input window.
+TEST_CASE(gzip_empty_members_keep_readback_and_restore_cancellable) {
+    const auto root = test_temp_dir("gzip-empty-member-checkpoints");
+    const auto path = root / "combined.gz";
+    const auto destination = root / "restore";
+    std::filesystem::create_directory(destination);
+    const auto target = destination / "combined";
+    std::ofstream(target, std::ios::binary) << "previous";
+
+    std::vector<unsigned char> encoded;
+    for (unsigned index = 0U; index < 3500U; ++index) {
+        encoded.insert(encoded.end(), kEmptyGzipMember.begin(), kEmptyGzipMember.end());
+    }
+    const auto payload = gzip_header_fixture(0U);
+    encoded.insert(encoded.end(), payload.begin(), payload.end());
+    write_gzip_header_fixture(path, encoded);
+
+    struct Observer {
+        flitzzip::OperationKind operation;
+        unsigned calls = 0U;
+        void operator()(const flitzzip::ProgressSnapshot& status) {
+            REQUIRE_EQ(status.operation, operation);
+            REQUIRE_EQ(status.processed_bytes, 0U);
+            REQUIRE_EQ(status.completed_entries, 0U);
+            if (++calls == 2U) {
+                throw std::ios_base::failure("Gzip observer cancelled");
+            }
+        }
+    };
+    const auto verify = flitzzip::archive_verifier_for(flitzzip::ArchiveFormat::Gzip);
+    REQUIRE_TRUE(verify != nullptr);
+    for (const auto operation : {flitzzip::OperationKind::Verify, flitzzip::OperationKind::Extract}) {
+        const flitzzip::ProgressCallback observer = Observer{.operation = operation};
+        bool cancelled = false;
+        try {
+            if (operation == flitzzip::OperationKind::Verify) {
+                (void)verify(path, {}, observer);
+            } else {
+                (void)flitzzip::extract_gzip_file(path, destination, true, observer);
+            }
+        } catch (const std::ios_base::failure& error) {
+            REQUIRE_TRUE(std::string_view(error.what()).starts_with("Gzip observer cancelled"));
+            cancelled = true;
+        }
+        REQUIRE_TRUE(cancelled);
+        REQUIRE_EQ(observer.target<Observer>()->calls, 2U);
+        REQUIRE_EQ(flitzzip_test::source_session_fixture_bytes(target), "previous");
+        REQUIRE_EQ(
+            std::distance(std::filesystem::directory_iterator(destination), std::filesystem::directory_iterator{}), 1);
+    }
+    REQUIRE_EQ(verify(path, {}, {}).output_bytes, 5U);
+    REQUIRE_EQ(flitzzip::extract_gzip_file(path, destination, true).output_bytes, 5U);
+    REQUIRE_EQ(flitzzip_test::source_session_fixture_bytes(target), "hello");
 }
 
 namespace {

@@ -75,6 +75,12 @@ Use `-Full` on either script when the repo state is suspicious. The local runner
 stops at the first failed command, preserving its original error. Diagnose
 that mechanism before deciding whether wider coverage is justified.
 
+On Windows, the runner lowers the calling process priority during correctness
+checks and restores it afterwards. On other hosts, portable checks inherit the
+launcher's priority. Linux may prevent an unprivileged process from restoring
+its original priority after lowering it. Windows-only commands still require
+their native platform. [Linux priority rules](https://man7.org/linux/man-pages/man2/setpriority.2.html)
+
 ## Classifier Contract
 
 The classifier lives in `tools\flitzzip_verification.psm1`. It uses normalized
@@ -118,6 +124,8 @@ regressions must not leave a reviewed cohort's expected inventory stale.
 | Docs only | changed-file hygiene, language lint | `lint` |
 | C++ source, tests, CMake | hygiene, language lint, Release build, affected native mechanism or full native driver, changed-code refactor audit | `lint`, `windows-ci`, `security` and its findings audit |
 | Archive parser, path safety, extraction publication | C++ checks plus external compatibility interop smoke, registry-wide format matrix smoke, security scan, and short fuzz smoke | `lint`, `windows-ci`, `security`; observe `fuzzing` |
+| Shared archive adapter routing | C++ checks plus external compatibility interop smoke and registry-wide format matrix smoke | `lint`, `windows-ci`, `security` and its findings audit. Observe `fuzzing` when selected. |
+| CLI archive dispatch, usage and inspection reports | C++ checks plus registry-wide format matrix smoke | `lint`, `windows-ci`, `security` and its findings audit |
 | GUI or visual resources | C++ checks plus GUI smoke and screenshot inspection | `lint`, `windows-ci`; production source changes also require `security` and its findings audit |
 | Workflows, security scanners, release actions | hygiene, language lint, security scan | `lint`, `security`, scanner-specific workflows, `scorecard` |
 | Release workflow orchestration and shared release policy | hygiene, language lint, security scan, offline release identity/replacement/title contracts | `lint`, `component-contracts`, `security`, `scorecard` |
@@ -399,6 +407,8 @@ tree. It then checks CLI identification, auto and explicit-format extraction,
 overwrite refusal without output changes, explicit overwrite, and every
 advertised extension alias. Each extraction must reproduce the expected path
 tree and SHA-256 file hashes. A test source file's existence is not coverage.
+The JSON verification scenario parses the completed report, checks an
+independent digest, and requires empty stdout after a requested check fails.
 Fixture export is opt-in for that child process through the test-only
 `FLITZZIP_TEST_FIXTURE_EXPORT` variable; ordinary unit tests do not export files.
 

@@ -25,6 +25,8 @@ file(
   [=[
 cmake_minimum_required(VERSION 3.24)
 project(NativeInventoryContract LANGUAGES CXX)
+# Exercise the Windows receipt's executable names on every fixture host.
+set(CMAKE_EXECUTABLE_SUFFIX ".exe")
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<CONFIG>")
 add_executable(main_contract main.cpp)
 add_executable(optional_contract EXCLUDE_FROM_ALL main.cpp)
@@ -132,6 +134,7 @@ execute_process(
 if(NOT status STREQUAL "0")
   message(FATAL_ERROR "Fixture build failed: ${status}\n${output}\n${error}")
 endif()
+file(READ "${_build}/Release/flitzzip-native-executables.json" manifest)
 foreach(index RANGE 0 4 1)
   string(
     JSON

@@ -12,37 +12,6 @@
 namespace flitzzip {
 namespace {
 
-// Purpose: Validate UTF-8 scalar encoding without locale-dependent conversions.
-// Inputs: A byte sequence bounded by the archive path limit.
-// Outputs: Throws on truncated, overlong, surrogate, out-of-range, or invalid continuation sequences.
-void validate_utf8_name(std::string_view text) {
-    for (std::size_t offset = 0; offset < text.size();) {
-        const auto first = static_cast<unsigned char>(text[offset++]);
-        if (first < 0x80U) {
-            continue;
-        }
-        const unsigned length = first >= 0xc2U && first <= 0xdfU   ? 2U
-                                : first >= 0xe0U && first <= 0xefU ? 3U
-                                : first >= 0xf0U && first <= 0xf4U ? 4U
-                                                                   : 0U;
-        if (length == 0U || text.size() - offset < length - 1U) {
-            throw ArchiveError("archive member name is not valid UTF-8");
-        }
-        std::uint32_t scalar = first & (0x7fU >> length);
-        for (unsigned index = 1; index < length; ++index) {
-            const auto next = static_cast<unsigned char>(text[offset++]);
-            if ((next & 0xc0U) != 0x80U) {
-                throw ArchiveError("archive member name is not valid UTF-8");
-            }
-            scalar = (scalar << 6U) | (next & 0x3fU);
-        }
-        const std::uint32_t minimum = length == 2U ? 0x80U : length == 3U ? 0x800U : 0x10000U;
-        if (scalar < minimum || scalar > 0x10ffffU || (scalar >= 0xd800U && scalar <= 0xdfffU)) {
-            throw ArchiveError("archive member name is not valid UTF-8");
-        }
-    }
-}
-
 #ifdef _WIN32
 // Purpose: Convert explicitly selected Windows ANSI metadata without lossy decoding.
 // Inputs: Nonempty raw bytes already checked against the archive path limit.

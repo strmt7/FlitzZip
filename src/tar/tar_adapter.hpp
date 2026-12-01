@@ -1,11 +1,34 @@
 #pragma once
 
 #include "core/archive.hpp"
+#include "core/archive_format.hpp"
 
 #include <filesystem>
 #include <vector>
 
 namespace flitzzip {
+
+// Inventory a pinned TAR or one of its supported filtered streams without creating output.
+// Checkpoints sample foreground metadata and filter work synchronously. Finish validates the compression stream.
+ArchiveInventory inspect_tar(const std::filesystem::path& archive_path, ArchiveFormat format,
+                             const ProgressCheckpoint& checkpoint = {});
+
+// Read the complete pinned input and validate TAR headers, metadata and extent.
+// This also finishes the wrapper for each supported compressed TAR format.
+OperationStats verify_tar(const std::filesystem::path& archive_path, ArchiveFormat format,
+                          const ProgressCallback& progress_callback = {});
+
+// Verify TAR records and the compression wrapper in one pass. Accepts the five supported compressed TAR formats.
+// The original observer may cancel during scanning or finish, and completion follows all checks on the pinned input.
+OperationStats verify_filtered_tar(const std::filesystem::path& archive_path, ArchiveFormat format,
+                                   const ProgressCallback& progress_callback = {});
+
+// Create plain TAR, TAR.GZ, TAR.BZ2 or TAR.ZST from one manifest. The selected
+// level applies to compressed writers. Requested readback checks the private
+// archive and its totals before replacement and borrows the original observer.
+OperationStats create_tar_as(ArchiveFormat format, const std::vector<std::filesystem::path>& sources,
+                             const std::filesystem::path& output_archive, const CompressOptions& options,
+                             const ProgressCallback& progress_callback = {});
 
 // Purpose: Create an uncompressed POSIX TAR archive with FlitzZip source-path validation.
 // Inputs: `sources` are existing files/directories, `output_archive` is the destination TAR path, and

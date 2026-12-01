@@ -8,6 +8,23 @@
 
 namespace flitzzip {
 
+// Inspect regular members of an AR archive or Debian package's outer AR container. The selected name encoding
+// is applied before path admission. This reads framing and metadata through the synchronous checkpoint.
+ArchiveInventory inspect_ar(const std::filesystem::path& archive_path, ArchivePathEncoding encoding,
+                            const ProgressCheckpoint& checkpoint = {});
+
+// Read all physical members and alignment bytes from a pinned AR archive or
+// Debian package. Report regular outer member counts and bytes upon completion.
+OperationStats verify_ar(const std::filesystem::path& archive_path, ArchivePathEncoding encoding,
+                         const ProgressCallback& progress_callback = {});
+
+// Create an AR archive containing the manifest's regular files. Optional write verification reads the closed private
+// archive and checks its member and file-byte counts before replacement. The original progress observer may
+// interrupt either phase synchronously. A failed readback leaves the previous destination in place.
+OperationStats create_ar_archive(const std::vector<std::filesystem::path>& sources,
+                                 const std::filesystem::path& output_archive, const CompressOptions& options,
+                                 const ProgressCallback& progress_callback = {});
+
 // Purpose: Create a Unix AR archive from regular files in one or more source trees.
 // Inputs: `sources` are existing filesystem roots, `output_archive` is the destination `.ar`, and `progress_callback`
 // receives synchronous progress snapshots. Outputs: Returns operation statistics; throws `ArchiveError`/`SecurityError`

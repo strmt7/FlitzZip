@@ -512,6 +512,88 @@ class CoverageTests(unittest.TestCase):
                 with self.assertRaises(RuntimeError):
                     collector.run_cli_admission_case(self.root / "cli.exe", ([], 2, None), log)
 
+    def test_cli_inspection_requires_a_complete_typed_report(self):
+        archive = self.root / "independent.zip"
+        with zipfile.ZipFile(archive, "w") as fixture:
+            fixture.writestr("item.txt", b"sample")
+        destination = self.root / "existing-file"
+        destination.write_bytes(b"preserve")
+        report = {
+            "schema_version": 1,
+            "format": "zip",
+            "metadata": "validated",
+            "payload": "unchecked",
+            "entries": 1,
+            "archive_bytes": archive.stat().st_size,
+            "declared_output_bytes": 6,
+            "checked_member_payloads": 0,
+            "compression_stream_validated": False,
+            "source_sha256": None,
+        }
+        file_row = {"kind": "file", "path": "item.txt", "size": 6}
+        clear_report = {
+            **report,
+            "source_sha256": hashlib.sha256(archive.read_bytes()).hexdigest(),
+            "destination": {"root_status": "available", "blocked_members": 0, "has_conflicts": False},
+            "members": [{**file_row, "destination_status": "available"}],
+        }
+        conflict_report = {
+            **report,
+            "destination": {"root_status": "conflicting-type", "blocked_members": 1, "has_conflicts": True},
+            "members": [{**file_row, "destination_status": "blocked-parent"}],
+        }
+        clear = {
+            "exit_code": 0,
+            "stdout": json.dumps(clear_report) + "\n",
+            "stderr": "",
+            "timed_out": False,
+            "output_truncated": False,
+            "output_limit_exceeded": False,
+        }
+        blocked = {**clear, "exit_code": 1, "stdout": json.dumps(conflict_report) + "\r\n"}
+        invalid = (
+            {"exit_code": 0},
+            {"stderr": "an unrelated diagnostic"},
+            {"timed_out": True},
+            {"output_truncated": True},
+            {"output_limit_exceeded": True},
+            {"stdout": json.dumps({**conflict_report, "entries": True})},
+            {"stdout": json.dumps({**conflict_report, "destination": None})},
+            {"stdout": '{"schema_version":1,' + blocked["stdout"][1:]},
+            {"stdout": blocked["stdout"] + "{}"},
+        )
+        with patch.object(collector, "process_owner") as owner:
+            process = owner.return_value.run_bounded_command
+            process.side_effect = [clear, blocked]
+            binary = self.root / "cli.exe"
+            self.assertEqual(
+                collector.run_cli_inspection_contracts(binary, archive, destination, 6),
+                ["inspect-clear.json", "inspect-blocked.json"],
+            )
+            self.assertEqual(
+                [call.args[0] for call in process.call_args_list],
+                [
+                    [
+                        str(binary),
+                        "inspect",
+                        "--json",
+                        "--output",
+                        str(self.root / "inspect-absent"),
+                        "--expect-sha256",
+                        clear_report["source_sha256"].upper(),
+                        str(archive),
+                    ],
+                    [str(binary), "inspect", "--json", "--output", str(destination), str(archive)],
+                ],
+            )
+            for change in invalid:
+                process.side_effect = [clear, {**blocked, **change}]
+                with self.subTest(change=change), self.assertRaisesRegex(RuntimeError, "CLI inspection"):
+                    collector.run_cli_inspection_contracts(binary, archive, destination, 6)
+                self.assertEqual(
+                    json.loads((self.root / "inspect-blocked.json").read_text())["result"], {**blocked, **change}
+                )
+
     # Purpose: Detect rejection paths that modify caller bytes or leave publication debris despite correct errors.
     # Inputs: Controlled mutation after one case. Outputs: Immediate refusal; clean repeated cases remain admissible.
     def test_cli_rejection_checks_files_and_publication_debris(self):
@@ -527,6 +609,7 @@ class CoverageTests(unittest.TestCase):
                 self.subTest(mutation=mutation),
                 patch.object(collector, "ROOT", self.root),
                 patch.object(collector, "cli_admission_cases", return_value=[([], 2, None)] * 2),
+                patch.object(collector, "run_cli_inspection_contracts", return_value=[]),
                 patch.object(collector, "run_cli_capability_contracts", return_value=[]),
                 patch.object(collector, "run_cli_admission_case", side_effect=execute_case) as run,
             ):
@@ -544,6 +627,7 @@ class CoverageTests(unittest.TestCase):
         with (
             patch.object(collector, "ROOT", self.root),
             patch.object(collector, "cli_admission_cases", return_value=[]),
+            patch.object(collector, "run_cli_inspection_contracts", return_value=[]),
             patch.object(collector, "run_cli_capability_contracts", return_value=[]),
         ):
             collector.run_cli_admission(self.root / "cli.exe", self.root)
@@ -1093,6 +1177,7 @@ class CoverageTests(unittest.TestCase):
             patch.object(collector, "ROOT", self.root),
             patch.object(collector.uuid, "uuid4", return_value=SimpleNamespace(hex="owned")),
             patch.object(collector, "cli_admission_cases", return_value=[]),
+            patch.object(collector, "run_cli_inspection_contracts", return_value=[]),
             patch.object(collector, "run_cli_capability_contracts", side_effect=leave_debris),
             self.assertRaisesRegex(RuntimeError, "unexpected output files"),
         ):
@@ -1128,26 +1213,20 @@ class CoverageTests(unittest.TestCase):
 
     # Purpose: Keep public CLI modes explicit and prevent provisioning from silently ignoring measurement flags.
     # Inputs: Each parser route, an owned lock and controlled provision/scenario/collection boundaries.
-    # Outputs: Exact mode propagation succeeds; irrelevant flags and unsupported hosts fail before side effects.
+    # Outputs: Exact mode propagation succeeds and irrelevant flags fail before side effects.
     def test_main_routes_modes_and_rejects_ambiguous_flags(self):
+        self.enterContext(patch.object(collector, "ROOT", self.root))
+        self.enterContext(patch.object(collector, "os", SimpleNamespace(name="nt", path=os.path)))
         lock = {"version": "fixture"}
         lock_path = self.root / "collector-lock.json"
         lock_path.write_text(json.dumps(lock), encoding="utf-8")
         with (
-            patch.object(collector, "ROOT", self.root),
             patch("sys.argv", ["native_coverage", "--provision-only", "--gui"]),
             self.assertRaisesRegex(ValueError, "require coverage collection"),
         ):
             collector.main()
         self.assertFalse((self.root / "out/coverage-gui").exists())
         with (
-            patch.object(collector.os, "name", "posix"),
-            patch("sys.argv", ["native_coverage"]),
-            self.assertRaisesRegex(ValueError, "Windows MSVC/PDB"),
-        ):
-            collector.main()
-        with (
-            patch.object(collector, "ROOT", self.root),
             patch("sys.argv", ["native_coverage", "--run-scenarios", "--hip-host", "--gui"]),
             patch.object(collector, "run_scenarios") as scenarios,
         ):
@@ -1155,7 +1234,6 @@ class CoverageTests(unittest.TestCase):
         scenarios.assert_called_once_with(self.root / "out/coverage-hip-host-gui", True, True)
         executable = self.root / "collector.exe"
         with (
-            patch.object(collector, "ROOT", self.root),
             patch.object(collector, "LOCK", lock_path),
             patch("sys.argv", ["native_coverage", "--provision-only"]),
             patch.object(collector, "provision", return_value=executable) as provision,
@@ -1165,7 +1243,6 @@ class CoverageTests(unittest.TestCase):
         provision.assert_called_once_with(lock, self.root / "out/coverage")
         self.assertIn("Verified OpenCppCoverage fixture", output.getvalue())
         with (
-            patch.object(collector, "ROOT", self.root),
             patch.object(collector, "LOCK", lock_path),
             patch("sys.argv", ["native_coverage", "--gui"]),
             patch.object(collector, "provision", return_value=executable),
@@ -1173,6 +1250,16 @@ class CoverageTests(unittest.TestCase):
         ):
             collector.main()
         collect.assert_called_once_with(executable, lock, self.root / "out/coverage-gui", False, True)
+
+    def test_main_rejects_unsupported_host_before_creating_output(self):
+        with (
+            patch.object(collector, "ROOT", self.root),
+            patch.object(collector, "os", SimpleNamespace(name="posix", path=os.path)),
+            patch("sys.argv", ["native_coverage"]),
+            self.assertRaisesRegex(ValueError, "Windows MSVC/PDB"),
+        ):
+            collector.main()
+        self.assertFalse((self.root / "out").exists())
 
     # Purpose: Supply independent device-absence observations without borrowing the production status formatter.
     # Inputs: The CLI command. Outputs: A complete expected process record with no device or kernel availability.
@@ -1325,10 +1412,12 @@ class CoverageTests(unittest.TestCase):
                 self.subTest(hip=hip),
                 patch.object(collector, "ROOT", self.root),
                 patch.object(collector, "cli_admission_cases", return_value=[]),
+                patch.object(collector, "run_cli_inspection_contracts", return_value=[]) as inspection,
                 patch.object(collector, "run_cli_capability_contracts", return_value=[]),
                 patch.object(collector, "run_cli_device_absence_contracts", return_value=[]) as absence,
             ):
                 collector.run_cli_admission(self.root / "cli.exe", self.root, hip_host=hip)
+                inspection.assert_called_once()
                 self.assertEqual(absence.call_count, int(hip))
                 if hip:
                     self.assertEqual(absence.call_args.args[2].name, "input with spaces.txt")

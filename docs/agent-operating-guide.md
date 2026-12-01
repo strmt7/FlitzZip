@@ -39,6 +39,8 @@ records and build definitions.
 
 ## Non-Negotiable Boundaries
 
+### Working Environment And Source Control
+
 - Do not commit credentials, tokens, personal paths, user profiles, local machine names, build artifacts, crash dumps, `.vs`, or generated binary outputs. The only archive files allowed in source control are pinned upstream provenance artifacts under `third_party/upstream/**` with recorded checksums and licensing notes.
 - Workflows in this repository must never create GitHub deployment records. Do not add GitHub Actions `environment:` blocks or `deployment:` keys. Do not bind private scanner credentials directly in workflow YAML; use the documented OIDC broker pattern for Greenbone/OpenVAS live scan configuration.
 - Do not persist GitHub tokens in remotes or config. Use short-lived authentication only for a single push.
@@ -57,6 +59,9 @@ records and build definitions.
   plugin can run it honestly. When any other tool or skill recommends
   subagents, run the same review serially in the current agent and document any
   plugin mode that could not be used because of this maintainer policy.
+
+### Desktop Dialogs And License Notices
+
 - FlitzZip-owned secondary windows, confirmations, prompts, and modal surfaces
   must use the same visual system, typography, colors, spacing, focus behavior,
   and interaction quality as the main window. Do not use raw `MessageBoxW` or
@@ -74,12 +79,18 @@ records and build definitions.
   product license source files. Do not hand-write, summarize, or paraphrase
   license bodies in GUI code or documentation; update the manifest and rerun
   `tools\verify_license_notices.ps1`.
+
+### Toolchain Agreements
+
 - Maintainer authorization is recorded for AI agents to accept EULAs required
   by pinned FlitzZip build, benchmark, packaging, and verification tooling, such
   as the WiX v7 OSMF EULA, when that acceptance is necessary to run repository
   validation. Keep acceptance scoped to this repo's documented toolchain, record
   it in the command path, and do not accept unrelated software, driver,
   service, or personal-account agreements.
+
+### Compression Backends And Performance
+
 - Do not change the AMD-only HIP acceleration strategy to CUDA, WebGPU, OpenCL, or a cross-vendor abstraction without explicit approval.
 - Before proposing alternate GPU compute stacks, read
   `docs/compression-backend-evaluation.md`. rocPRIM can be used as a HIP
@@ -101,6 +112,9 @@ records and build definitions.
   the RAM-only `memory-benchmark` path, must report zero disk writes, and must
   fail when the required AMD HIP lane has zero H2D, D2H, allocation, or kernel
   telemetry.
+
+### Format And Detection Boundaries
+
 - Before changing archive-format recognition or compatibility support, read
   `docs/archive-format-support.md`. Do not add ZIP-container aliases as
   user-facing archive formats unless a maintainer explicitly requests package
@@ -116,11 +130,17 @@ records and build definitions.
   static-prefix blocks, and version 3 may use adaptive GPU-prefix blocks; do not
   replace them with CPU-deflate fallback or present GPU CRC/classification work
   as evidence of general GPU entropy compression.
+
+### Product Comparisons
+
 - Before adding product behavior learned from a mature archive tool, read
   `docs/product-behavior-audit.md`. Capture logic only; do not copy another
   product's UI/help text. Named comparator research, tools, and benchmark
   reports, including Bandizip, are explicitly authorized by the maintainer.
   Keep competitor branding out of product source.
+
+### Refactoring And Workflow Changes
+
 - Before performing repo-wide refactoring or automatic cleanup, read
   `docs/refactoring-governance.md` and run `tools\refactor_audit.ps1`.
 - Before changing workflow security, CI badges, README logo rendering, verifier
@@ -128,6 +148,9 @@ records and build definitions.
   When a mistake reveals a repeatable failure class, fix the root cause and add
   the narrowest local invariant that prevents recurrence; do not add broad
   process, suppressions, or unrelated gates.
+
+### Desktop Debugging, Input And Branding
+
 - Before broad bug hunting or native Windows GUI debugging, read
   `docs/debugging-strategy.md`. Reproduce the exact input path first, then
   trace hit testing, focus, state mutation, worker launch, backend result,
@@ -176,6 +199,9 @@ records and build definitions.
   for layout, and may edit surrounding wordmark/tagline copy, but must not alter
   the mark path geometry, layer count, stroke width, stroke color, line joins,
   line caps, or source-of-truth metadata.
+
+### Verification And Source Use
+
 - Before choosing local tests, security scans, GUI smoke, fuzzing, benchmarks,
   or post-push workflow waits, read `docs/targeted-verification.md` and run
   `tools\verification_plan.ps1 -IncludeUntracked`. Use the selected checks
@@ -414,7 +440,7 @@ scope and provenance; skills contain reusable procedures rather than run counts.
 - `src/unix_compress/`: Unix Compress `.Z` single-file compatibility adapter with bounded LZW dictionaries and verified file publication.
 - `src/uue/`: UUencode `.uue`/`.uu` single-file compatibility adapter with strict begin-line parsing, bounded lines, path-safe header names, and verified file publication.
 - `src/wim/`: Read-only standalone WIM adapter using the bundled app-local wimlib 1.14.5 runtime with staging, path validation, unsupported-entry rejection, and verified file publication.
-- `src/xar/`: Read-only XAR subset adapter for no-TOC-checksum archives with zlib-compressed TOCs, stored/zlib regular-file payloads, and verified file publication.
+- `src/xar/`: Read-only XAR subset adapter for zlib-compressed tables of contents and stored or zlib-compressed regular files. The reader checks declared table and member digests.
 - `src/xxe/`: XXEncode `.xxe` single-file compatibility adapter with strict alphabet parsing, bounded lines, path-safe header names, and verified file publication.
 - `src/xz/`: Extract-only XZ compatibility stream and `.xz` single-file adapter using vendored XZ Embedded.
 - `src/zstd/`: Zstandard compatibility streams, runtime-DLL loader, and `.zst`/`.zstd` single-file adapter using the bundled app-local libzstd 1.5.7 runtime.
@@ -566,6 +592,8 @@ crawling, indexing, MCP commands and experimental tools.
   alone cannot distinguish a leak from other applications or operating-system
   caches. Do not hide a leak with forced garbage collection, working-set trimming,
   retries or a periodic restart.
+
+### Verification Commands
 
 Use these from the repository root. Start every change by asking the verifier
 what is relevant:
@@ -890,8 +918,8 @@ manufacture a clean scan. Individual authorizations belong in review records.
   full CRC/size validation pass before destination writes, and keep the
   upstream release archive unmodified under `third_party/upstream/lhasa/0.6.0/`.
 - XAR compatibility is extraction-only and uses the native bounded parser in
-  `src/xar/`. Keep it limited to archives with no TOC checksum mode until exact
-  checksum verification is implemented; reject signatures, links, hard links,
+  `src/xar/`. Check any declared TOC and member digests using the algorithms in
+  the [format support matrix](archive-format-support.md#xar-security-contract). Reject signatures, links, hard links,
   special files, unsupported heap encodings, unsafe paths, and corrupt payloads
   before destination writes.
 - Unix Compress `.Z` compatibility is single-file only. Keep the LZW dictionary

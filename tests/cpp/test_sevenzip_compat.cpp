@@ -295,6 +295,92 @@ TEST_CASE(sevenzip_extraction_reads_nested_payload) {
     flitzzip_test::export_compat_fixture(archive, output);
 }
 
+// Interrupt metadata reads through the SDK callback and require the original exception and immediate reuse.
+TEST_CASE(sevenzip_inspection_cancels_and_releases_source) {
+    const auto root = test_temp_dir("sevenzip-inspection-cancel");
+    const auto archive = root / "sample.7z";
+    write_7z_fixture(archive);
+
+    struct Interrupted {};
+    unsigned checkpoints = 0;
+    bool cancelled = false;
+    try {
+        (void)flitzzip::inspect_7z(archive, [&] {
+            if (++checkpoints == 2U) {
+                throw Interrupted{};
+            }
+        });
+    } catch (const Interrupted&) {
+        cancelled = true;
+    }
+    REQUIRE_TRUE(cancelled);
+    REQUIRE_EQ(checkpoints, 2U);
+
+    const auto moved = root / "retry.7z";
+    std::filesystem::rename(archive, moved);
+    const auto inventory = flitzzip::inspect_7z(moved);
+    REQUIRE_EQ(inventory.archive_bytes, std::filesystem::file_size(moved));
+    REQUIRE_EQ(inventory.declared_output_bytes, std::string_view("sevenzip payload").size());
+    REQUIRE_EQ(inventory.checked_member_payloads, 0U);
+    REQUIRE_EQ(inventory.members.size(), 1U);
+    REQUIRE_EQ(inventory.members[0].path, "nested/payload.txt");
+    REQUIRE_TRUE(!inventory.members[0].directory);
+    REQUIRE_EQ(inventory.members[0].size, inventory.declared_output_bytes);
+    REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(root), std::filesystem::directory_iterator{}), 1);
+    std::filesystem::remove_all(root);
+}
+
+// Interrupt an SDK input callback with a stateful observer, then verify every byte on immediate reuse.
+TEST_CASE(sevenzip_verify_cancels_during_decode_and_reports_completion) {
+    const flitzzip_test::ScopedTestDirectory root{test_temp_dir("sevenzip-verify-cancel")};
+    const auto expected = flitzzip_test::stream_cancellation_payload(512U * 1024U + 17U);
+    const auto archive = make_7z_cancellation_archive(root.path, expected);
+    struct Interrupted {};
+    struct Observer {
+        unsigned reading_member = 0;
+        void operator()(const flitzzip::ProgressSnapshot& snapshot) {
+            REQUIRE_EQ(snapshot.operation, flitzzip::OperationKind::Verify);
+            REQUIRE_EQ(snapshot.processed_bytes, 0U);
+            REQUIRE_EQ(snapshot.completed_entries, 0U);
+            if (snapshot.current_entry == "payload.bin" && ++reading_member == 3U) {
+                throw Interrupted{};
+            }
+        }
+    };
+    const flitzzip::ProgressCallback observer = Observer{};
+    bool cancelled = false;
+    try {
+        (void)flitzzip::verify_7z(archive, observer);
+    } catch (const Interrupted&) {
+        cancelled = true;
+    }
+    REQUIRE_TRUE(cancelled);
+    REQUIRE_EQ(observer.target<Observer>()->reading_member, 3U);
+
+    const auto retry = root.path / "retry.7z";
+    std::filesystem::rename(archive, retry);
+    flitzzip::ProgressSnapshot completed;
+    const auto stats = flitzzip::verify_7z(retry, [&](const auto& snapshot) { completed = snapshot; });
+    REQUIRE_EQ(stats.input_bytes, std::filesystem::file_size(retry));
+    REQUIRE_EQ(stats.output_bytes, expected.size());
+    REQUIRE_EQ(stats.entries, 1U);
+    REQUIRE_TRUE(!stats.gpu_used);
+    REQUIRE_EQ(completed.operation, flitzzip::OperationKind::Verify);
+    REQUIRE_EQ(completed.processed_bytes, stats.output_bytes);
+    REQUIRE_EQ(completed.completed_entries, stats.entries);
+    REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(root.path), std::filesystem::directory_iterator{}), 1);
+}
+
+// Hold the source's native write exclusion during readback and release it after every outcome.
+TEST_CASE(sevenzip_verify_pins_source_through_callbacks) {
+    const flitzzip_test::ScopedTestDirectory root{test_temp_dir("sevenzip-verify-source")};
+    const auto archive = root.path / "sample.7z";
+    write_7z_fixture(archive);
+    flitzzip_test::require_archive_verification_source_session(
+        archive, std::string_view("sevenzip payload").size(),
+        [&](const flitzzip::ProgressCallback& checkpoint) { return flitzzip::verify_7z(archive, checkpoint); });
+}
+
 // Purpose: Preserve UTF-16 archive names through extraction and explicit replacement.
 // Inputs: An independently generated LZMA2 fixture with accented, CJK, and supplementary names.
 // Outputs: Checks exact names and payloads, empty entries, and overwrite behavior.
@@ -392,7 +478,7 @@ TEST_CASE(sevenzip_extraction_rejects_truncated_archive_before_output) {
     std::filesystem::remove_all(root);
 }
 
-// Purpose: Verify 7z extraction rejects corrupted payload bytes through CRC validation.
+// Purpose: Require both 7z readback and extraction to reject corrupt member bytes.
 // Inputs: A valid 7z fixture with one payload byte flipped.
 // Outputs: Throws `ArchiveError` and creates no extracted files.
 TEST_CASE(sevenzip_extraction_rejects_corrupt_payload_crc_before_output) {
@@ -401,7 +487,19 @@ TEST_CASE(sevenzip_extraction_rejects_corrupt_payload_crc_before_output) {
     auto bytes = std::vector<unsigned char>(kNestedSevenZipFixture.begin(), kNestedSevenZipFixture.end());
     bytes[35] ^= 0x01U;
     write_7z_fixture(archive, bytes);
+    const auto inventory = flitzzip::inspect_7z(archive);
+    REQUIRE_EQ(inventory.members.size(), 1U);
+    REQUIRE_EQ(inventory.members[0].path, "nested/payload.txt");
+    REQUIRE_EQ(inventory.checked_member_payloads, 0U);
 
+    bool readback_rejected = false;
+    try {
+        (void)flitzzip::verify_7z(archive);
+    } catch (const flitzzip::ArchiveError& error) {
+        REQUIRE_TRUE(std::string_view(error.what()).find("CRC") != std::string_view::npos);
+        readback_rejected = true;
+    }
+    REQUIRE_TRUE(readback_rejected);
     bool rejected = false;
     try {
         static_cast<void>(flitzzip::extract_7z(archive, root / "out", false));

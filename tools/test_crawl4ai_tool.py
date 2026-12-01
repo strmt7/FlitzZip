@@ -179,10 +179,10 @@ class CrawlerContracts(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp).resolve()
             self.assertEqual(tool.cache_home(str(path)), path)
-            with patch.object(tool.os, "name", "nt"):
+            with patch.object(tool, "os", SimpleNamespace(name="nt")):
                 directory, python, identity = tool.environment_paths(path)
                 self.assertEqual(python, directory / "Scripts/python.exe")
-            with patch.object(tool.os, "name", "posix"):
+            with patch.object(tool, "os", SimpleNamespace(name="posix")):
                 directory, python, other = tool.environment_paths(path)
                 self.assertEqual(python, directory / "bin/python")
             self.assertEqual(identity, other)
@@ -200,10 +200,12 @@ class CrawlerContracts(unittest.TestCase):
     def test_process_scoped_environment(self):
         """Purpose: Keep settings child-scoped. Inputs: Existing environment. Outputs: Original remains intact."""
         before = dict(os.environ)
-        env = tool.tool_environment(Path.home() / "crawler-test")
+        crawler_home = Path.home() / "crawler-test"
+        env = tool.tool_environment(crawler_home)
         self.assertEqual(dict(os.environ), before)
         self.assertEqual(env["PYTHONNOUSERSITE"], "1")
-        self.assertTrue(env["PLAYWRIGHT_BROWSERS_PATH"].endswith("browsers"))
+        self.assertEqual(env["PLAYWRIGHT_BROWSERS_PATH"], str(crawler_home / "browsers"))
+        self.assertEqual(env["CRAWL4_AI_BASE_DIRECTORY"], str(crawler_home / "data"))
         self.assertEqual(env["LITELLM_TELEMETRY"], "False")
 
     def test_hidden_child_preserves_output_and_failure(self):

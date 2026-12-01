@@ -270,7 +270,7 @@ void MainWindow::draw_compress_page(HDC dc, const RECT& rect, const UiState& sta
     draw_text(dc, RECT{advanced.left + scale(16), advanced.top + scale(12), advanced.right, advanced.top + scale(36)},
               L"Verification", kText, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     SelectObject(dc, tiny_font_);
-    draw_toggle(dc, layout.verify, L"Verify FLZIP/ZIP after write", state.verify_after_write_opt_in,
+    draw_toggle(dc, layout.verify, L"Verify archive after writing", state.verify_after_write_opt_in,
                 ToggleId::VerifyAfterWrite);
 
     RECT security = layout.security;
@@ -986,7 +986,7 @@ void MainWindow::draw_settings_page(HDC dc, const RECT& rect, const UiState& sta
     draw_toggle(dc, layout.sha, L"SHA-256 integrity check", state.integrity_hash_opt_in, ToggleId::IntegrityHash);
     draw_toggle(dc, layout.defender, L"Microsoft Defender scan", state.defender_scan_opt_in, ToggleId::DefenderScan);
     draw_toggle(dc, layout.gpu, L"Require AMD GPU acceleration", state.gpu_required, ToggleId::GpuRequired);
-    draw_toggle(dc, layout.verify, L"Verify FLZIP/ZIP after write", state.verify_after_write_opt_in,
+    draw_toggle(dc, layout.verify, L"Verify archive after writing", state.verify_after_write_opt_in,
                 ToggleId::VerifyAfterWrite);
     draw_field(dc, layout.log_level, L"Log level", log_level_text(state.log_level_index), true);
     draw_field(dc, layout.log_retention, L"Log retention", log_retention_text(state.log_retention_index), true);

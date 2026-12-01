@@ -3,10 +3,9 @@
 #include <windows.h>
 
 // Purpose: Enter the native Windows GUI process.
-// Inputs: `instance` is the process HINSTANCE and `show_command` is the startup show mode; unused Win32 parameters are
-// ignored. Outputs: Returns the main window message-loop exit code.
+// Supply the complete Windows command line, including the executable, for standard Shell32 argument parsing.
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show_command) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     flitzzip::app::MainWindow window;
-    return window.run(instance, show_command);
+    return window.run(instance, show_command, GetCommandLineW());
 }

@@ -1,10 +1,10 @@
 #include "rpm/rpm_adapter.hpp"
-#include "core/path_text.hpp"
 
 #include "bzip2/bzip2_stream.hpp"
 #include "core/archive_stream_progress.hpp"
 #include "core/file_manifest.hpp"
 #include "core/file_publish.hpp"
+#include "core/pinned_archive_input.hpp"
 #include "core/result.hpp"
 #include "cpio/cpio_adapter.hpp"
 #include "gzip/gzip_stream.hpp"
@@ -12,18 +12,16 @@
 #include "xz/xz_stream.hpp"
 #include "zstd/zstd_stream.hpp"
 
-#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstdint>
 #include <fstream>
-#include <limits>
 
 namespace flitzzip {
 namespace {
 
 constexpr std::size_t kRpmIoBufferBytes = 256U * 1024U;
-constexpr std::uint64_t kMaxRpmTemporaryPayloadBytes = 16ULL * 1024ULL * 1024ULL * 1024ULL;
+constexpr std::uint64_t kMaxRpmPayloadBytes = 16ULL * 1024ULL * 1024ULL * 1024ULL;
 
 // Own the phase snapshot while borrowing the caller's original stateful observer
 // only for this synchronous extraction. Preparation must not claim published bytes.
@@ -35,47 +33,9 @@ ProgressCheckpoint rpm_phase_checkpoint(const ProgressCallback& callback, const 
                                          {.operation = OperationKind::Extract, .note = phase});
 }
 
-// Purpose: Enforce the maximum temporary RPM payload spool size.
-// Inputs: `bytes` is the proposed compressed or decoded payload size and `label` names diagnostics.
-// Outputs: Returns normally inside the cap or throws before disk usage can grow without bound.
-void assert_rpm_temporary_payload_budget(std::uint64_t bytes, const char* label) {
-    if (bytes > kMaxRpmTemporaryPayloadBytes) {
-        throw ArchiveError(std::string(label) + " exceeds FlitzZip RPM temporary payload limit");
-    }
-}
-
-// Purpose: Seek a file stream to a bounded RPM payload offset.
-// Inputs: `input` is seekable, `offset` is the target byte offset, and `label` names diagnostics.
-// Outputs: Positions the stream or throws when the seek cannot be represented/performed.
-void seek_payload_offset(std::ifstream& input, std::uint64_t offset, const char* label) {
-    if (offset > static_cast<std::uint64_t>(std::numeric_limits<std::streamoff>::max())) {
-        throw ArchiveError(std::string(label) + " offset is too large to seek safely");
-    }
-    input.clear();
-    input.seekg(static_cast<std::streamoff>(offset), std::ios::beg);
-    if (!input) {
-        throw ArchiveError(std::string("failed to seek ") + label);
-    }
-}
-
-// Purpose: Copy an exact byte range from an RPM file to an output stream.
-// Inputs: `input` is positioned at the first byte, `remaining` is the exact byte count, and `output` receives bytes.
-// Outputs: Writes exactly `remaining` bytes or throws on truncation/write failure.
-void copy_exact_bytes(std::ifstream& input, std::uint64_t remaining, std::ostream& output,
-                      const ProgressCheckpoint& checkpoint) {
-    std::array<char, kRpmIoBufferBytes> buffer{};
-    while (remaining > 0U) {
-        invoke_archive_checkpoint(checkpoint);
-        const auto chunk = static_cast<std::size_t>(std::min<std::uint64_t>(remaining, buffer.size()));
-        input.read(buffer.data(), static_cast<std::streamsize>(chunk));
-        if (input.gcount() != static_cast<std::streamsize>(chunk)) {
-            throw ArchiveError("RPM payload is truncated");
-        }
-        output.write(buffer.data(), static_cast<std::streamsize>(chunk));
-        if (!output) {
-            throw ArchiveError("failed to write temporary RPM payload");
-        }
-        remaining -= chunk;
+void require_rpm_payload_budget(std::uint64_t bytes, const char* label) {
+    if (bytes > kMaxRpmPayloadBytes) {
+        throw ArchiveError(std::string(label) + " exceeds FlitzZip RPM payload limit");
     }
 }
 
@@ -96,8 +56,8 @@ void copy_stream_to_file(std::istream& input, const std::filesystem::path& outpu
         const auto count = input.gcount();
         if (count > 0) {
             const auto count_bytes = static_cast<std::uint64_t>(count);
-            if (count_bytes > kMaxRpmTemporaryPayloadBytes - written) {
-                throw ArchiveError("decoded RPM CPIO payload exceeds FlitzZip RPM temporary payload limit");
+            if (count_bytes > kMaxRpmPayloadBytes - written) {
+                throw ArchiveError("decoded RPM CPIO payload exceeds FlitzZip RPM payload limit");
             }
             written += count_bytes;
             output.write(buffer.data(), count);
@@ -115,94 +75,101 @@ void copy_stream_to_file(std::istream& input, const std::filesystem::path& outpu
     }
 }
 
-// Purpose: Copy the compressed RPM payload tail into a private temporary file.
-// Inputs: `archive_path` is the RPM file, `payload` describes the tail, and `target` receives exact payload bytes.
-// Outputs: Writes a compressed payload file suitable for the existing stream decoders.
-void copy_payload_tail(const std::filesystem::path& archive_path, const RpmPayloadInfo& payload,
-                       const std::filesystem::path& target, const ProgressCheckpoint& checkpoint) {
-    assert_rpm_temporary_payload_budget(payload.size, "compressed RPM payload");
-    std::ifstream input(archive_path, std::ios::binary);
-    if (!input) {
-        throw ArchiveError("cannot open RPM package: " + path_diagnostic_utf8(archive_path));
-    }
-    seek_payload_offset(input, payload.offset, "RPM payload");
-    std::ofstream output(target, std::ios::binary);
-    if (!output) {
-        throw ArchiveError("failed to create temporary compressed RPM payload");
-    }
-    copy_exact_bytes(input, payload.size, output, checkpoint);
-    output.close();
-    if (!output) {
-        throw ArchiveError("failed to finalize temporary compressed RPM payload");
-    }
-    invoke_archive_checkpoint(checkpoint);
-}
-
-// Preserve each decoder's own finish/checksum validation after closing the CPIO
-// sink. Source, checkpoint and all temporary files remain owned by the caller.
+// The caller pins the package and owns the private decoded file. Complete
+// the bounded outer decoder before handing that file to the CPIO reader.
 template <class Reader>
-void decode_rpm_payload(const std::filesystem::path& compressed, const std::filesystem::path& cpio,
-                        const ProgressCheckpoint& checkpoint) {
+void decode_rpm_payload(const std::filesystem::path& package, ArchiveInputRange range,
+                        const std::filesystem::path& cpio, const ProgressCheckpoint& checkpoint) {
     invoke_archive_checkpoint(checkpoint);
-    Reader input(compressed);
+    Reader input(package, borrow_archive_checkpoint(checkpoint), range);
     copy_stream_to_file(input, cpio, checkpoint);
     input.finish();
     invoke_archive_checkpoint(checkpoint);
 }
 
-// Purpose: Decode an RPM payload into a temporary CPIO file.
-// Inputs: `archive_path` is the RPM file, `payload` describes the payload, `temporary_directory` holds intermediate
-// files, and `cpio_path` receives decoded CPIO bytes. Outputs: Creates `cpio_path` or throws before extraction starts.
+// Stage bounded decoded CPIO from the pinned package before destination files
+// are published. The caller owns cleanup if either phase fails or cancels.
 void materialize_cpio_payload(const std::filesystem::path& archive_path, const RpmPayloadInfo& payload,
-                              const std::filesystem::path& temporary_directory, const std::filesystem::path& cpio_path,
-                              const ProgressCheckpoint& preparing, const ProgressCheckpoint& decoding) {
+                              const std::filesystem::path& cpio_path, const ProgressCheckpoint& preparing,
+                              const ProgressCheckpoint& decoding) {
     invoke_archive_checkpoint(preparing);
-    if (payload.compression == RpmPayloadCompression::None) {
-        assert_rpm_temporary_payload_budget(payload.size, "RPM CPIO payload");
-        std::ifstream input(archive_path, std::ios::binary);
-        if (!input) {
-            throw ArchiveError("cannot open RPM package: " + path_diagnostic_utf8(archive_path));
-        }
-        seek_payload_offset(input, payload.offset, "RPM payload");
-        std::ofstream output(cpio_path, std::ios::binary);
-        if (!output) {
-            throw ArchiveError("failed to create temporary RPM CPIO payload");
-        }
-        copy_exact_bytes(input, payload.size, output, preparing);
-        output.close();
-        if (!output) {
-            throw ArchiveError("failed to finalize temporary RPM CPIO payload");
-        }
-        invoke_archive_checkpoint(preparing);
-        return;
-    }
-
-    const auto compressed_path = temporary_directory / "payload.compressed";
-    copy_payload_tail(archive_path, payload, compressed_path, preparing);
+    require_rpm_payload_budget(payload.size, "compressed RPM payload");
+    const ArchiveInputRange range{.offset = payload.offset, .size = payload.size};
     switch (payload.compression) {
     case RpmPayloadCompression::Gzip:
-        return decode_rpm_payload<GzipInputStream>(compressed_path, cpio_path, decoding);
+        return decode_rpm_payload<GzipInputStream>(archive_path, range, cpio_path, decoding);
     case RpmPayloadCompression::Bzip2:
-        return decode_rpm_payload<Bzip2InputStream>(compressed_path, cpio_path, decoding);
+        return decode_rpm_payload<Bzip2InputStream>(archive_path, range, cpio_path, decoding);
     case RpmPayloadCompression::Xz:
-        return decode_rpm_payload<XzInputStream>(compressed_path, cpio_path, decoding);
+        return decode_rpm_payload<XzInputStream>(archive_path, range, cpio_path, decoding);
     case RpmPayloadCompression::Zstd:
-        return decode_rpm_payload<ZstdInputStream>(compressed_path, cpio_path, decoding);
+        return decode_rpm_payload<ZstdInputStream>(archive_path, range, cpio_path, decoding);
     case RpmPayloadCompression::None:
-        return;
+        break;
     }
+    throw ArchiveError("RPM payload requires a supported compression decoder");
 }
 
-// Purpose: Remove all RPM-specific temporary payload files.
-// Inputs: `temporary` is the reserved payload target that owns a private directory.
-// Outputs: Best-effort removal of the decoded and compressed temporary payload files and their directory.
-void cleanup_rpm_payload_target(const ReservedFilePublishTarget& temporary) {
-    std::error_code ignored;
-    std::filesystem::remove(temporary.directory / "payload.compressed", ignored);
-    cleanup_file_publish_target(temporary);
+template <class Reader>
+ArchiveInventory inspect_compressed_rpm_cpio(const std::filesystem::path& path, ArchiveInputRange range,
+                                             ArchivePathEncoding encoding, const ProgressCheckpoint& checkpoint) {
+    Reader input(path, borrow_archive_checkpoint(checkpoint), range);
+    auto inventory = inspect_cpio_payload(input, encoding, checkpoint);
+    finish_archive_stream(input, checkpoint);
+    inventory.compression_stream_validated = true;
+    return inventory;
+}
+
+ArchiveInventory inspect_rpm_payload(const PinnedSourceFile& source, ArchivePathEncoding encoding,
+                                     const ProgressCheckpoint& checkpoint) {
+    const auto payload = scan_rpm_payload(source.path(), checkpoint);
+    const ArchiveInputRange range{.offset = payload.offset, .size = payload.size};
+    ArchiveInventory inventory;
+    switch (payload.compression) {
+    case RpmPayloadCompression::None:
+        inventory = inspect_cpio_payload_tail(source, payload.offset, encoding, checkpoint);
+        break;
+    case RpmPayloadCompression::Gzip:
+        inventory = inspect_compressed_rpm_cpio<GzipInputStream>(source.path(), range, encoding, checkpoint);
+        break;
+    case RpmPayloadCompression::Bzip2:
+        inventory = inspect_compressed_rpm_cpio<Bzip2InputStream>(source.path(), range, encoding, checkpoint);
+        break;
+    case RpmPayloadCompression::Xz:
+        inventory = inspect_compressed_rpm_cpio<XzInputStream>(source.path(), range, encoding, checkpoint);
+        break;
+    case RpmPayloadCompression::Zstd:
+        inventory = inspect_compressed_rpm_cpio<ZstdInputStream>(source.path(), range, encoding, checkpoint);
+        break;
+    }
+    inventory.archive_bytes = source.size();
+    return inventory;
 }
 
 }  // namespace
+
+ArchiveInventory inspect_rpm(const std::filesystem::path& archive_path, ArchivePathEncoding encoding,
+                             const ProgressCheckpoint& checkpoint) {
+    validate_archive_name_encoding(encoding);
+    const auto source = pin_source_file(archive_path);
+    return inspect_rpm_payload(source, encoding, checkpoint);
+}
+
+OperationStats verify_rpm(const std::filesystem::path& archive_path, ArchivePathEncoding encoding,
+                          const ProgressCallback& progress_callback) {
+    validate_archive_name_encoding(encoding);
+    const auto started = std::chrono::steady_clock::now();
+    const auto source = pin_source_file(archive_path);
+    const auto checkpoint = make_archive_verification_checkpoint(progress_callback);
+    const auto inventory = inspect_rpm_payload(source, encoding, checkpoint);
+    OperationStats stats;
+    stats.input_bytes = inventory.archive_bytes;
+    stats.output_bytes = inventory.declared_output_bytes;
+    stats.entries = inventory.members.size();
+    stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    publish_archive_verification_complete(progress_callback, stats.output_bytes, stats.entries);
+    return stats;
+}
 
 // Purpose: Extract RPM using the UTF-8 default for its unmarked CPIO member names.
 // Inputs: Archive, output root, overwrite policy, and synchronous progress callback.
@@ -212,7 +179,7 @@ OperationStats extract_rpm(const std::filesystem::path& archive_path, const std:
     return extract_rpm(archive_path, destination, overwrite, progress_callback, ArchivePathEncoding::Utf8);
 }
 
-// Purpose: Forward explicit filename encoding through RPM payload materialization to the CPIO reader.
+// Purpose: Forward explicit filename encoding to the CPIO reader for both payload types.
 // Inputs: Archive, output root, overwrite policy, synchronous progress callback, and explicit name encoding.
 // Outputs: Returns extraction statistics and cleans temporary payloads, including on failure.
 OperationStats extract_rpm(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
@@ -224,21 +191,21 @@ OperationStats extract_rpm(const std::filesystem::path& archive_path, const std:
     const auto preparing = rpm_phase_checkpoint(progress_callback, "Preparing RPM payload");
     const auto decoding = rpm_phase_checkpoint(progress_callback, "Decoding RPM payload");
     const auto payload = scan_rpm_payload(archive_source.path(), metadata_checkpoint);
-    create_verified_directories(destination);
-
-    const auto temporary = reserve_file_publish_target(destination / ".flitzzip-rpm-payload.cpio");
-    try {
-        materialize_cpio_payload(archive_source.path(), payload, temporary.directory, temporary.file, preparing,
-                                 decoding);
-        auto stats = extract_cpio(temporary.file, destination, overwrite, progress_callback, encoding);
-        stats.input_bytes = archive_source.size();
-        stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-        cleanup_rpm_payload_target(temporary);
-        return stats;
-    } catch (...) {
-        cleanup_rpm_payload_target(temporary);
-        throw;
+    OperationStats stats;
+    if (payload.compression == RpmPayloadCompression::None) {
+        invoke_archive_checkpoint(preparing);
+        require_rpm_payload_budget(payload.size, "RPM CPIO payload");
+        stats = extract_cpio_payload_tail(archive_source, payload.offset, destination, overwrite, progress_callback,
+                                          encoding);
+    } else {
+        create_verified_directories(destination);
+        const FilePublishTransaction temporary(destination / ".flitzzip-rpm-payload.cpio");
+        materialize_cpio_payload(archive_source.path(), payload, temporary.staging_path(), preparing, decoding);
+        stats = extract_cpio(temporary.staging_path(), destination, overwrite, progress_callback, encoding);
     }
+    stats.input_bytes = archive_source.size();
+    stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    return stats;
 }
 
 }  // namespace flitzzip

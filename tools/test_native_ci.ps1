@@ -233,8 +233,13 @@ try {
 }
 foreach ($path in $collectorInputs) {
     $selection = Get-FlitzZipHostedWorkflowSelection -Paths @($path)
-    Assert-NativeCi ($selection.windows -and -not $selection.rocm) "every frozen host collector input requires its CPU measurement consumer: $path"
+    Assert-NativeCi $selection.windows "every frozen host collector input requires its CPU measurement consumer: $path"
     Assert-NativeCi (Test-NativeCiWorkflowPath windows-ci $path) "collector input must trigger the actual workflow: $path"
+    $coveragePlan = Get-FlitzZipHostedNativePlan -Paths @($path) -Configuration Debug
+    Assert-NativeCi ($coveragePlan.build -and $coveragePlan.coverage) "collector input must select hosted coverage and its build: $path"
+    # The JSON decoder is shared with the native build receipt and provenance.
+    $sharedBuildInput = $path -ceq 'tools/json_input.py'
+    Assert-NativeCi ($selection.rocm -eq $sharedBuildInput) "only the shared build input also selects SDK compilation: $path"
 }
 foreach ($path in @('tools/release_metadata.py', 'tools/test_release_metadata.py')) {
     $selection = Get-FlitzZipHostedWorkflowSelection -Paths @($path)

@@ -1,6 +1,8 @@
 #include "test_util.hpp"
 
 #include "core/archive_format.hpp"
+#include "core/archive_operations.hpp"
+#include "core/result.hpp"
 #include "core/archive_index.hpp"
 #include "core/resource_limits.hpp"
 
@@ -9,6 +11,7 @@
 #include <cctype>
 #include <cstdint>
 #include <fstream>
+#include <iterator>
 #include <span>
 #include <string>
 #include <string_view>
@@ -405,6 +408,27 @@ TEST_CASE(archive_format_display_names_are_precise_user_facing_format_names) {
                std::string("UUencode (.uue)"));
 }
 
+// Compare the metadata used by desktop choices with the functions the operation router can actually call.
+// Auto is a detection policy. It can select an extractor but has no extractor of its own.
+TEST_CASE(archive_format_capabilities_match_executable_routes) {
+    using flitzzip::ArchiveFormat;
+    for (const auto& format : flitzzip::archive_format_registry()) {
+        const auto operations = flitzzip::archive_operation_support(format.format);
+        if (format.format == ArchiveFormat::Auto || format.format == ArchiveFormat::Unknown) {
+            REQUIRE_TRUE(!operations.create && !operations.extract);
+            continue;
+        }
+        REQUIRE_EQ(format.can_create, operations.create);
+        REQUIRE_EQ(format.can_extract, operations.extract);
+        REQUIRE_TRUE(!operations.verify_after_write || (operations.create && operations.verify));
+    }
+    for (const auto& extension : flitzzip::archive_format_extension_registry()) {
+        const auto operations = flitzzip::archive_operation_support(extension.format);
+        REQUIRE_TRUE(!extension.can_create || operations.create);
+        REQUIRE_TRUE(!extension.can_extract || operations.extract);
+    }
+}
+
 TEST_CASE(archive_format_extension_display_names_are_exact_per_extension) {
     for (const auto& info : flitzzip::archive_format_extension_registry()) {
         REQUIRE_TRUE(std::string_view(info.extension).starts_with("."));
@@ -583,4 +607,43 @@ TEST_CASE(archive_format_native_filename_units_preserve_magic_and_native_precede
         }
         REQUIRE_EQ(std::filesystem::file_size(native), 40U);
     }
+}
+
+// A direct creation request must honor the same write-verification capability
+// as the CLI and desktop, even when it would replace an existing archive.
+TEST_CASE(archive_create_rejects_unavailable_write_verification_before_io) {
+    const auto root = test_temp_dir("create-verification-admission");
+    const auto source = root / "input.txt";
+    const auto output = root / "archive";
+    std::ofstream(source, std::ios::binary) << "input";
+    for (const bool existing : {false, true}) {
+        if (existing) {
+            std::ofstream(output, std::ios::binary) << "existing archive";
+        }
+        unsigned rejected_formats = 0;
+        for (const auto& info : flitzzip::archive_format_registry()) {
+            if (flitzzip::archive_operation_support(info.format).verify_after_write) {
+                continue;
+            }
+            unsigned callbacks = 0;
+            bool rejected = false;
+            try {
+                (void)flitzzip::create_archive_as(info.format, {source}, output, {.verify_after_write = true},
+                                                  [&](const auto&) { ++callbacks; });
+            } catch (const flitzzip::ArchiveError& error) {
+                rejected = std::string_view(error.what()).find("can_verify_after_write=true") != std::string_view::npos;
+            }
+            REQUIRE_TRUE(rejected);
+            ++rejected_formats;
+            REQUIRE_EQ(callbacks, 0U);
+            REQUIRE_EQ(std::filesystem::exists(output), existing);
+            if (existing) {
+                std::ifstream saved(output, std::ios::binary);
+                std::string bytes((std::istreambuf_iterator<char>(saved)), {});
+                REQUIRE_EQ(bytes, "existing archive");
+            }
+        }
+        REQUIRE_TRUE(rejected_formats > 0U);
+    }
+    std::filesystem::remove_all(root);
 }

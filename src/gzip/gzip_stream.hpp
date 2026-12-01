@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/archive_input_range.hpp"
+#include "core/progress.hpp"
 #include "core/resource_limits.hpp"
 
 #include <cstddef>
@@ -7,6 +9,7 @@
 #include <filesystem>
 #include <istream>
 #include <memory>
+#include <optional>
 #include <ostream>
 
 namespace flitzzip {
@@ -44,21 +47,24 @@ class GzipOutputStream final : public std::ostream {
     std::unique_ptr<Buffer> buffer_;
 };
 
-// Purpose: Stream-decompress a single-member Gzip file through `std::istream`.
-// Inputs: Construct with a regular `archive_path`; callers read through `std::istream` while its source stays pinned.
-// Outputs: Provides raw uncompressed bytes and validates CRC32/ISIZE when the stream is drained.
-// Rejects mutable/reparse sources and retains the source/parent locks until reader destruction, including after finish.
+// Decode successive Gzip members as one byte stream. The reader pins its source
+// and parents until destruction. A supplied checkpoint is owned by the reader
+// and may run synchronously before subsequent input windows, including during
+// construction for a large header. Its exception propagates unchanged. The
+// checkpoint must not access the reader or call back into it.
+// An explicit range limits decoding and input counts to those source bytes.
 class GzipInputStream final : public std::istream {
   public:
-    explicit GzipInputStream(const std::filesystem::path& archive_path);
+    explicit GzipInputStream(const std::filesystem::path& archive_path, ProgressCheckpoint checkpoint = {},
+                             std::optional<ArchiveInputRange> range = std::nullopt);
     ~GzipInputStream() override;
 
     GzipInputStream(const GzipInputStream&) = delete;
     GzipInputStream& operator=(const GzipInputStream&) = delete;
 
-    // Purpose: Drain unread compressed data so Gzip trailer validation is forced.
-    // Inputs: None.
-    // Outputs: Throws if compressed payload, CRC32, or ISIZE validation fails.
+    // Drain and validate every remaining member header, payload and trailer.
+    // A previous decoder error remains terminal. Successful finish clears the
+    // stream flags and can be repeated.
     void finish();
 
     // Write at most one owned decoded window, bounded by maximum_bytes. Zero
@@ -73,19 +79,16 @@ class GzipInputStream final : public std::istream {
     // Outputs: Returns the `.gz` file byte size.
     [[nodiscard]] std::uint64_t input_bytes() const;
 
-    // Purpose: Report uncompressed bytes emitted by the inflater.
-    // Inputs: None.
-    // Outputs: Returns bytes produced before modulo truncation for Gzip ISIZE.
+    // Report cumulative decoded bytes, before each member's ISIZE reduction.
     [[nodiscard]] std::uint64_t output_bytes() const;
 
-    // Purpose: Report the bounded deflate payload size without Gzip header/trailer bytes.
-    // Inputs: None; the stream header was validated at construction.
-    // Outputs: Returns the total compressed-payload bytes used by extraction progress.
+    // Report the byte extent from the first payload to the final trailer. This
+    // excludes the initial header and final trailer and includes any framing
+    // between members. For one member it is the Deflate payload size.
     [[nodiscard]] std::uint64_t compressed_payload_bytes() const;
 
-    // Purpose: Report compressed payload bytes read into the decoder's bounded input buffer.
-    // Inputs: None; buffered bytes may not yet have produced caller-visible decoded output.
-    // Outputs: Returns a monotonic count no greater than compressed_payload_bytes().
+    // Monotonic fetched-byte count within that extent. Buffered bytes can
+    // precede their decoded output or validation.
     [[nodiscard]] std::uint64_t compressed_payload_read_bytes() const;
 
   private:

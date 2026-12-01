@@ -3,11 +3,21 @@
 #include <filesystem>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace flitzzip {
 
 enum class ArchivePathEncoding { HostCodePage, Utf8 };
+
+enum class PathObject { Missing, Directory, File, ReparsePoint, Other };
+
+// Inspect the final filesystem component without following a link there. Callers establish parent containment.
+// Missing components return Missing. Other observation failures throw ArchiveError.
+PathObject inspect_path_object(const std::filesystem::path& path);
+
+// Validate the UTF-8 scalar encoding of a bounded archive name. Invalid encodings throw ArchiveError.
+void validate_utf8_name(std::string_view text);
 
 struct ArchivePathValidationEntry {
     std::string path;

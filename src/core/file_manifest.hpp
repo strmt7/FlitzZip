@@ -41,6 +41,8 @@ class ManifestSourceLock {
     explicit ManifestSourceLock(std::shared_ptr<ManifestSourceLockState> state) : state_(std::move(state)) {}
 
   private:
+    friend class PinnedSourceFile;
+
     std::shared_ptr<ManifestSourceLockState> state_;
 };
 
@@ -65,6 +67,10 @@ class PinnedSourceFile {
         return size_;
     }
 
+    // Compare an observed regular target with this live source session. A missing target compares false.
+    // On Windows, the final component is opened without following a reparse point. Other probe failures throw.
+    [[nodiscard]] bool refers_to_same_file(const std::filesystem::path& target) const;
+
   private:
     friend PinnedSourceFile pin_source_file(const std::filesystem::path& path);
 
@@ -84,6 +90,12 @@ class PinnedSourceFile {
 // Outputs: Returns sorted manifest metadata with normalized archive names; throws `ArchiveError` or `SecurityError` for
 // invalid sources.
 Manifest build_manifest(const std::vector<std::filesystem::path>& sources);
+
+// Build a directory-capable writer's manifest before reserving its staging file. An existing output and its
+// hard-link aliases are omitted during traversal. Selecting the output or one of its aliases explicitly fails.
+// Regular files with the same basename and a different identity remain eligible.
+Manifest build_creation_manifest(const std::vector<std::filesystem::path>& sources,
+                                 const std::filesystem::path& output_archive);
 
 // Purpose: Pin and verify a regular source file before a format writer reopens its pathname.
 // Inputs: `entry` is a non-directory manifest entry with captured object identity.

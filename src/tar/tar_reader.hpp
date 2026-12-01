@@ -32,10 +32,11 @@ struct TarScanResult {
 };
 
 // Purpose: Validate TAR metadata through the same reader used by filesystem and filtered extraction.
-// Inputs: A borrowed stream beginning at zero; seekable requires its independently established archive_size.
-// Outputs: Owns the publication plan or throws on invalid metadata, incomplete input or a read failure.
-// The optional synchronous checkpoint may cancel at record/bounded-read boundaries;
-// its original exception propagates before destination work starts.
+// Inputs: A borrowed stream beginning at zero; seekable skips payloads and requires an independently established
+// archive_size. An optional size during sequential file readback bounds the header positions. Omit it for non-seekable
+// streams. Outputs: Owns the publication plan or throws on invalid metadata, incomplete input or a read failure. The
+// optional synchronous checkpoint may cancel at record/bounded-read boundaries; its original exception propagates
+// before destination work starts.
 TarScanResult scan_tar_stream(std::istream& input, bool seekable,
                               std::optional<std::uint64_t> archive_size = std::nullopt,
                               const ProgressCheckpoint& checkpoint = {});

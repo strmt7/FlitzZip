@@ -65,23 +65,27 @@ foreach ($failAction in @($false, $true)) {
 }
 $process = [Diagnostics.Process]::GetCurrentProcess()
 $originalPriority = $process.PriorityClass
+$onWindows = [Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT
+$shellExecutable = if ($onWindows) { 'powershell' } else { $process.MainModule.FileName }
+$expectedPriority = if ($onWindows -and $originalPriority -ne 'Idle') { 'BelowNormal' } else { $originalPriority }
 try {
     $observed = Invoke-FlitzZipBackgroundWork { [Diagnostics.Process]::GetCurrentProcess().PriorityClass }
-    $expectedPriority = if ($originalPriority -eq 'Idle') { 'Idle' } else { 'BelowNormal' }
+    $process.Refresh()
     if ($observed -ne $expectedPriority -or $process.PriorityClass -ne $originalPriority) {
         throw 'Background work must use cooperative priority and restore the caller.'
     }
     $childPriority = Invoke-FlitzZipBackgroundWork {
-        & powershell -NoProfile -Command '[Diagnostics.Process]::GetCurrentProcess().PriorityClass.ToString()'
+        & $shellExecutable -NoProfile -Command '[Diagnostics.Process]::GetCurrentProcess().PriorityClass.ToString()'
     }
     if ($childPriority -ne $expectedPriority) { throw 'Native correctness children must inherit cooperative priority.' }
-    Invoke-FlitzZipBackgroundWork { & powershell -NoProfile -Command 'exit 19' }
+    Invoke-FlitzZipBackgroundWork { & $shellExecutable -NoProfile -Command 'exit 19' }
     if ($LASTEXITCODE -ne 19) { throw 'Cooperative scheduling must preserve native exit status.' }
     $global:LASTEXITCODE = 0
     $caught = $false
     try { Invoke-FlitzZipBackgroundWork { throw 'test: background failure' } } catch {
         $caught = ($_.Exception.Message -eq 'test: background failure')
     }
+    $process.Refresh()
     if (-not $caught -or $process.PriorityClass -ne $originalPriority) {
         throw 'Background work must preserve action failures and restore priority during unwinding.'
     }

@@ -1,8 +1,11 @@
 #include "app/drop_payload.hpp"
+#include "app/startup_queue.hpp"
+#include "test_flzip_helpers.hpp"
 #include "test_util.hpp"
 
 #include <algorithm>
 #include <array>
+#include <fstream>
 #include <limits>
 #include <memory>
 #include <span>
@@ -334,4 +337,84 @@ TEST_CASE(drop_payload_aggregate_character_budget_has_exact_boundary) {
         wide.back().push_back(L'b');
         ansi.back().push_back('b');
     }
+}
+
+// Exercise Shell32 parsing of complete process command lines. A quoted program path is never a queued operand.
+TEST_CASE(startup_queue_parses_unicode_files_spaces_and_quoted_trailing_separators) {
+    using flitzzip::app::startup_path_arguments;
+    REQUIRE_TRUE(startup_path_arguments(nullptr).empty());
+    REQUIRE_TRUE(startup_path_arguments(LR"("C:\Program Files\FlitzZip.exe")").empty());
+    const auto arguments = startup_path_arguments(
+        LR"("C:\Program Files\FlitzZip.exe" "C:\My Files\保存.zip" "C:\Folder name\\" --report.zip)");
+    const std::vector<std::filesystem::path> expected{L"C:\\My Files\\保存.zip", L"C:\\Folder name\\", L"--report.zip"};
+    REQUIRE_EQ(arguments, expected);
+
+    std::wstring excessive = L"FlitzZip.exe";
+    for (std::size_t index = 0; index <= flitzzip::app::kMaxQueueItems; ++index) {
+        excessive += L" x";
+    }
+    bool rejected = false;
+    try {
+        (void)startup_path_arguments(excessive.c_str());
+    } catch (const flitzzip::ArchiveError&) {
+        rejected = true;
+    }
+    REQUIRE_TRUE(rejected);
+}
+
+// Use real local objects to check relative and absolute input, duplicate rows, original order and atomic rejection.
+TEST_CASE(startup_queue_appends_only_new_existing_local_files_and_folders) {
+    const flitzzip_test::ScopedTestDirectory owner{test_temp_dir("startup-queue")};
+    // test_temp_dir owns an extended Win32 path. Explorer passes the ordinary drive path for the same directory.
+    const auto local = std::filesystem::temp_directory_path() / owner.path.filename();
+    const auto file = local / L"明細 01.zip";
+    const auto folder = local / L"Folder name";
+    const auto previous = local / L"Existing.txt";
+    std::ofstream(file, std::ios::binary) << "plain bytes";
+    std::ofstream(previous, std::ios::binary) << "keep";
+    std::filesystem::create_directory(folder);
+    const std::array existing{previous};
+    const std::array arguments{file, previous, folder, folder / L".", file};
+    const std::vector<std::filesystem::path> expected{file, folder};
+    REQUIRE_EQ(flitzzip::app::select_startup_queue_paths(arguments, existing), expected);
+    REQUIRE_TRUE(flitzzip::app::select_startup_queue_paths(existing, existing).empty());
+
+    const std::array relative{std::filesystem::path(L".")};
+    REQUIRE_EQ(flitzzip::app::select_startup_queue_paths(relative, {}).front(), std::filesystem::current_path());
+    const std::array current{std::filesystem::current_path()};
+    REQUIRE_TRUE(flitzzip::app::select_startup_queue_paths(current, relative).empty());
+    const auto other_case = local / L"EXISTING.TXT";
+    const HANDLE alternate =
+        CreateFileW(other_case.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (alternate == INVALID_HANDLE_VALUE) {
+        const DWORD error = GetLastError();
+        REQUIRE_TRUE(error == ERROR_FILE_EXISTS || error == ERROR_ALREADY_EXISTS);
+        REQUIRE_TRUE(flitzzip::app::select_startup_queue_paths(std::array{other_case}, existing).empty());
+    } else {
+        REQUIRE_TRUE(CloseHandle(alternate) != FALSE);
+        REQUIRE_EQ(flitzzip::app::select_startup_queue_paths(std::array{other_case, other_case}, existing),
+                   std::vector<std::filesystem::path>{other_case});
+    }
+    for (const auto& invalid :
+         {local / L"missing.zip", std::filesystem::path(), std::filesystem::path(LR"(\\server\share\report.zip)")}) {
+        const std::array batch{file, invalid};
+        bool rejected = false;
+        try {
+            (void)flitzzip::app::select_startup_queue_paths(batch, existing);
+        } catch (const flitzzip::ArchiveError&) {
+            rejected = true;
+        }
+        REQUIRE_TRUE(rejected);
+    }
+    const std::vector<std::filesystem::path> full(flitzzip::app::kMaxQueueItems, previous);
+    bool full_rejected = false;
+    try {
+        (void)flitzzip::app::select_startup_queue_paths(arguments, full);
+    } catch (const flitzzip::ArchiveError&) {
+        full_rejected = true;
+    }
+    REQUIRE_TRUE(full_rejected);
+    REQUIRE_EQ(std::filesystem::file_size(file), 11U);
+    REQUIRE_EQ(std::filesystem::file_size(previous), 4U);
+    std::filesystem::remove_all(owner.path);
 }

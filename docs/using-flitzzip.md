@@ -5,6 +5,14 @@ Use **Add files**, **Add folder**, or drag local items into the Queue.
 Checkboxes determine which items participate; selecting a row and checking it
 are separate actions.
 
+In File Explorer, choose **Open with** and select **FlitzZip** to open a new
+window with the selected file in its Queue. If FlitzZip is missing from the list, browse to the
+installed or portable `bin\FlitzZip.exe`. You can also pass local files or folders
+to `FlitzZip.exe`. Quote paths that contain spaces. Relative paths resolve from
+the current directory. The Queue shows each selected path once and waits for you
+to choose an operation. If a startup item is unavailable, the status explains
+why the selection could not be added.
+
 ## Create an archive
 
 1. Add the source files or folders to the Queue and check the items to include.
@@ -54,10 +62,14 @@ populated destination.
 
 ## Verify and inspect a result
 
-The **Security** page verifies supported FLZIP, ZIP and ZIPX contents and shows
-the operation's validation result. Unsupported verification methods fail
-explicitly. **Verify FLZIP/ZIP after write** adds validation before a new archive
-is published.
+The **Security** page checks archive paths and payload integrity, then shows the
+result. FLZIP, ZIP, supported ZIPX, 7z, basic ISO 9660, plain and compressed TAR, CPIO and
+CPIO.GZ, AR libraries, Debian package containers, supported XAR and RPM
+payloads, and standalone Gzip, Bzip2, Zstandard, XZ, lzip, LZMA-Alone and Unix Compress use read-only
+verification. Debian packages report their outer archive members.
+For other extractable formats, the page validates through temporary extraction.
+**Verify archive after writing** reads back private output before replacing
+the destination. All formats currently offered on the **Compress** page support it.
 
 SHA-256 hashing and Microsoft Defender scanning are optional checks. Hashing
 detects byte changes when compared with a trusted reference. Defender scanning

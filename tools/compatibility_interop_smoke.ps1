@@ -214,6 +214,10 @@ try {
         Write-Output "compat_interop format=$($case.Format) status=passed archive_bytes=$((Get-Item -LiteralPath $archive).Length)"
     }
 
+    Invoke-InteropCommand -FilePath "py" -Arguments @(
+        "-3", "-B", (Join-Path $PSScriptRoot "native_wire_interop.py"), "--cli", $cli, "--work-root", $work
+    ) -Label "FlitzZip CPU wire conformance"
+
     Assert-FlitzZipXarReadInterop -Work $work -SourceRoot $inputRoot
 
     foreach ($format in @("tar", "cpio", "ar")) {

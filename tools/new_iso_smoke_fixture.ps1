@@ -81,6 +81,8 @@ $image[$pvd] = 1
 [Array]::Copy([Text.Encoding]::ASCII.GetBytes("CD001"), 0, $image, $pvd + 1, 5)
 $image[$pvd + 6] = 1
 Write-IsoBothEndianUInt32 -Buffer $image -Offset ($pvd + 80) -Value 32
+Write-IsoBothEndianUInt16 -Buffer $image -Offset ($pvd + 120) -Value 1
+Write-IsoBothEndianUInt16 -Buffer $image -Offset ($pvd + 124) -Value 1
 Write-IsoBothEndianUInt16 -Buffer $image -Offset ($pvd + 128) -Value 2048
 [Array]::Copy($rootRecord, 0, $image, $pvd + 156, $rootRecord.Length)
 

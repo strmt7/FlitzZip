@@ -10,6 +10,7 @@ import os
 import runpy
 import subprocess
 import sys
+import tempfile
 import threading
 import unittest
 from pathlib import Path
@@ -204,6 +205,30 @@ class NativeBuildReceiptTests(unittest.TestCase):
         for request in requests:
             with self.subTest(request=request), self.assertRaises((ValueError, OSError)):
                 receipt.validate_current(self.root, None, False, request)
+
+    def test_execution_accepts_checkout_alias_without_following_artifact_links(self):
+        self.successful()
+        target = "flitzzip_tests"
+        artifact = f"build/Release/{target}.exe"
+        resolved_root = self.root.resolve(strict=True)
+        expected = {
+            "target": target,
+            "path": artifact,
+            "sha256": hashlib.sha256((self.root / artifact).read_bytes()).hexdigest(),
+        }
+        with tempfile.TemporaryDirectory(prefix="flitzzip redirected checkout ") as directory:
+            alias = Path(directory) / "checkout"
+            with input_fixtures.directory_link(alias, resolved_root):
+                for supplied in (artifact, str(alias / artifact), str(resolved_root / artifact)):
+                    with self.subTest(supplied=supplied):
+                        current = receipt.validate_current(alias, None, False, [(target, supplied)])
+                        self.assertEqual([expected], current["executables"])
+
+                with (
+                    input_fixtures.directory_link(self.build / "redirected", resolved_root / "build/Release"),
+                    self.assertRaisesRegex(ValueError, "links are not accepted"),
+                ):
+                    receipt.validate_current(alias, None, False, [(target, f"build/redirected/{target}.exe")])
 
     def test_nested_unicode_executable_is_discovered_without_target_name_changes(self):
         path = self.build / "contracts/Release/future tool \u03bb.exe"

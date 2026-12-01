@@ -35,6 +35,8 @@ function Invoke-MatrixProcess {
     $start.CreateNoWindow = $true
     $start.RedirectStandardOutput = $true
     $start.RedirectStandardError = $true
+    $start.StandardOutputEncoding = [System.Text.Encoding]::UTF8
+    $start.StandardErrorEncoding = [System.Text.Encoding]::UTF8
     $start.EnvironmentVariables.Remove('FLITZZIP_TEST_FIXTURE_EXPORT')
     if ($FixtureRoot) { $start.EnvironmentVariables['FLITZZIP_TEST_FIXTURE_EXPORT'] = $FixtureRoot }
     $process = [System.Diagnostics.Process]::Start($start)
@@ -46,9 +48,13 @@ function Invoke-MatrixProcess {
             [void]$process.WaitForExit(5000)
             throw "Matrix command timed out: $FilePath"
         }
-        $output = $stdout.GetAwaiter().GetResult() + "`n" + $stderr.GetAwaiter().GetResult()
+        $outText = $stdout.GetAwaiter().GetResult()
+        $errText = $stderr.GetAwaiter().GetResult()
+        $output = $outText + "`n" + $errText
         return [pscustomobject]@{
             ExitCode = $process.ExitCode
+            Stdout = $outText
+            Stderr = $errText
             Output = @($output -split '\r?\n' | Where-Object { $_.Length -gt 0 })
         }
     } finally {
@@ -94,8 +100,8 @@ function Invoke-ExpectedMatrixFailure {
     }
 }
 
-# Purpose: Require every registered extractor to reject a mutable archive before destination creation.
-# Inputs: Format labels a valid owned archive; Arguments is its real extraction command with an absent OutputRoot.
+# Purpose: Require archive consumers to reject a mutable archive before reporting results or creating a destination.
+# Inputs: Format labels a valid owned archive; Arguments is its real CLI command with an absent OutputRoot.
 # Outputs: Proves exact source-lock refusal, unchanged archive bytes and no output; always releases the held writer.
 function Test-MatrixSourceAdmission {
     param(
@@ -117,7 +123,7 @@ function Test-MatrixSourceAdmission {
     }
     $message = $result.Output -join "`n"
     if ($result.ExitCode -ne 1 -or $message -notmatch [regex]::Escape('cannot lock source file:') -or
-        @($result.Output | Where-Object { $_ -match '^entries=' }).Count -ne 0) {
+        @($result.Output | Where-Object { $_ -match '^(entries=|format=)' }).Count -ne 0) {
         throw "Mutable $Format source was not rejected at source admission: $message"
     }
     if (Test-Path -LiteralPath $OutputRoot) { throw "Mutable $Format source created extraction output." }
@@ -174,6 +180,16 @@ function Test-MatrixCliArgumentRejection {
         $cases.Add(@{ args = @($command, '--require-gpu', '--force-cpu', '--output', $sentinel, $source); cause = 'mutually exclusive' })
     }
     $cases.Add(@{ args = @('verify', '--require-gpu', '--force-cpu', $source); cause = 'mutually exclusive' })
+    $cases.Add(@{ args = @('inspect', '--name-encoding'); cause = 'missing value for --name-encoding' })
+    $cases.Add(@{ args = @('inspect', '--name-encoding', 'guess'); cause = '--name-encoding must be' })
+    $cases.Add(@{ args = @('inspect', '--name-encoding', 'utf8', '--name-encoding', 'system'); cause = 'only one --name-encoding' })
+    $cases.Add(@{ args = @('inspect', '--name-encoding', 'utf8', $sentinel); cause = '--name-encoding is supported only' })
+    $cases.Add(@{ args = @('verify', '--z-alignment'); cause = 'missing value for --z-alignment' })
+    $cases.Add(@{ args = @('verify', '--z-alignment', 'guess'); cause = '--z-alignment expects' })
+    $cases.Add(@{ args = @('verify', '--z-alignment', 'standard', '--z-alignment', 'standard', $sentinel); cause = 'only one --z-alignment' })
+    $cases.Add(@{ args = @('extract', '--z-alignment'); cause = 'missing value for --z-alignment' })
+    $cases.Add(@{ args = @('extract', '--z-alignment', 'guess'); cause = '--z-alignment expects' })
+    $cases.Add(@{ args = @('extract', '--format', 'zip', '--z-alignment', 'standard', '--output', (Join-Path $Root 'unexpected'), $sentinel); cause = '--z-alignment is supported only' })
     $cases.Add(@{ args = @('compress', '--format', 'auto', '--output', $sentinel, $source); cause = 'only supported for extraction' })
     $cases.Add(@{ args = @('compress', '--format', 'invalid', '--output', $sentinel, $source); cause = 'unknown archive format' })
     $cases.Add(@{ args = @('compress', '--neutron-star', '--force-cpu'); cause = 'excludes --force-cpu' })
@@ -182,8 +198,17 @@ function Test-MatrixCliArgumentRejection {
     foreach ($case in $cases) {
         Invoke-ExpectedMatrixFailure -Arguments $case.args -Label ($case.args -join ' ') -ExpectedText $case.cause
     }
+    foreach ($topic in @('compress', 'extract', 'verify', 'inspect', 'identify', 'formats', 'dependency-check',
+            'gpu-info', 'gpu-diagnostic', 'memory-benchmark', 'benchmark-suite')) {
+        $prefix = @(Invoke-FlitzZipMatrixCommand -Arguments @('help', $topic) -Label "help $topic")
+        $suffix = @(Invoke-FlitzZipMatrixCommand -Arguments @($topic, '--help') -Label "$topic help")
+        if (($prefix -join "`n") -cne ($suffix -join "`n") -or
+            -not ($suffix -match "^  flitzzip_cli $([regex]::Escape($topic))(?: |$)")) {
+            throw "Command help differs or lacks usage for $topic."
+        }
+    }
     foreach ($arguments in @(
-            @('--help', 'extra'), @('--version', 'extra'), @('formats', 'extra'),
+            @('help', 'unknown-command'), @('help', 'verify', 'extra'), @('--help', 'extra'), @('--version', 'extra'), @('formats', 'extra'),
             @('gpu-info', 'extra'), @('dependency-check', 'extra'), @('identify'),
             @('compress'), @('extract'), @('verify'), @('not-a-command')
         )) {
@@ -225,6 +250,36 @@ function Test-MatrixCliLiteralPath {
     foreach ($name in @('--output', 'space and trailing.txt')) {
         Test-MatrixFileMatch -ExpectedFile (Join-Path $Root $name) -ActualFile (Join-Path $output $name)
     }
+    $inventory = Invoke-FlitzZipMatrixCommand -WorkingDirectory $Root -Label 'Literal path inventory' `
+        -Arguments @('inspect', '--', '--archive.zip')
+    if ($inventory.Count -ne 3 -or $inventory[0] -cnotmatch '^format=zip metadata=validated payload=unchecked entries=2 ' -or
+        $inventory[1] -cnotmatch "^file`t[0-9]+`t--output$" -or $inventory[2] -cnotmatch "^file`t[0-9]+`tspace and trailing\.txt$") {
+        throw 'CLI archive inventory lost an option-shaped or space-containing member.'
+    }
+    Invoke-ExpectedMatrixFailure -WorkingDirectory $Root -Arguments @('inspect', '--guess', $archive) `
+        -Label 'Unknown inspection option' -ExpectedText 'unknown inspect argument'
+    Invoke-ExpectedMatrixFailure -WorkingDirectory $Root -Arguments @('inspect', '--', $archive, $archive) `
+        -Label 'Extra inspection input' -ExpectedText 'inspect accepts exactly one archive'
+    $absent = Join-Path $Root 'unused-destination'
+    $preview = Invoke-FlitzZipMatrixCommand -WorkingDirectory $Root -Label 'Missing restore destination preview' `
+        -Arguments @('inspect', '--output', $absent, '--', '--archive.zip')
+    if ($preview[0] -cnotmatch 'destination_root=available blocked_members=0$' -or
+        $preview[-1] -cnotmatch "`tavailable$" -or (Test-Path -LiteralPath $absent)) {
+        throw 'Read-only preview failed to describe a missing destination.'
+    }
+    $conflicts = Invoke-MatrixProcess -FilePath $cli -WorkingDirectory $Root `
+        -Arguments @('inspect', '--output', $output, '--', '--archive.zip')
+    if ($conflicts.ExitCode -ne 1 -or $conflicts.Output[0] -cnotmatch 'destination_root=existing-directory blocked_members=2$' -or
+        $conflicts.Output[-1] -cnotmatch "`texisting-file$") {
+        throw 'Read-only preview failed to report the existing destination files.'
+    }
+    foreach ($name in @('--output', 'space and trailing.txt')) {
+        Test-MatrixFileMatch -ExpectedFile (Join-Path $Root $name) -ActualFile (Join-Path $output $name)
+    }
+    Invoke-ExpectedMatrixFailure -WorkingDirectory $Root -Arguments @('inspect', '--output') `
+        -Label 'Missing destination option value' -ExpectedText 'missing value for --output'
+    Test-MatrixSourceAdmission -Format 'inspect-zip' -Archive $archive -OutputRoot $absent `
+        -Arguments @('inspect', '--output', $absent, $archive)
     foreach ($command in @('extract', 'verify')) {
         foreach ($tail in @(@('--'), @('--', '--archive.zip', '--archive.zip'), @($archive, '--', '--archive.zip'))) {
             Invoke-ExpectedMatrixFailure -WorkingDirectory $Root -Arguments (@($command) + $tail) `
@@ -276,6 +331,338 @@ function Test-MatrixCliInspection {
     }
 }
 
+# Parse a JSON report from a real CLI process, keeping stderr and the native exit status independent.
+function Test-MatrixJsonInspection {
+    param([string]$Root)
+    New-Item -ItemType Directory -Path $Root | Out-Null
+    $name = [char]::ConvertFromUtf32(0x1F4C1) + ' proof.txt'
+    $source = Join-Path $Root $name
+    $archive = Join-Path $Root '--json'
+    [IO.File]::WriteAllBytes($source, [byte[]]@(0, 1, 200, 255))
+    Invoke-FlitzZipMatrixCommand -Label 'Create JSON inspection fixture' `
+        -Arguments @('compress', '--format', 'zip', '--output', $archive, $source) | Out-Null
+
+    $literal = Invoke-MatrixProcess -FilePath $cli -WorkingDirectory $Root -Arguments @('inspect', '--json', '--', '--json')
+    $report = ConvertFrom-Json -InputObject $literal.Stdout
+    if ($literal.ExitCode -ne 0 -or $literal.Stderr -or $report.schema_version -ne 1 -or $report.format -cne 'zip' -or
+        $report.metadata -cne 'validated' -or $report.payload -cne 'unchecked' -or $report.entries -ne 1 -or
+        $report.archive_bytes -ne (Get-Item -LiteralPath $archive).Length -or $report.declared_output_bytes -ne 4 -or
+        $null -ne $report.destination -or $null -ne $report.source_sha256 -or $report.compression_stream_validated -ne $false -or
+        $report.checked_member_payloads -ne 0 -or $report.members.Count -ne 1 -or
+        $report.members[0].kind -cne 'file' -or $report.members[0].path -cne $name -or $report.members[0].size -ne 4 -or
+        $null -ne $report.members[0].destination_status) {
+        throw 'JSON inspection changed the unsigned byte counts, UTF-8 member, or validation state.'
+    }
+
+    $destination = Join-Path $Root 'restore'
+    $inspect = @('inspect', '--json', '--output', $destination, '--', $archive)
+    $clear = Invoke-MatrixProcess -FilePath $cli -Arguments $inspect
+    $available = ConvertFrom-Json -InputObject $clear.Stdout
+    if ($clear.ExitCode -ne 0 -or $clear.Stderr -or (Test-Path -LiteralPath $destination) -or
+        $available.destination.root_status -cne 'available' -or $available.destination.blocked_members -ne 0 -or
+        $available.destination.has_conflicts -ne $false -or $available.members[0].destination_status -cne 'available') {
+        throw 'JSON inspection must describe a missing destination without creating it.'
+    }
+    New-Item -ItemType Directory -Path $destination | Out-Null
+    $collision = Join-Path $destination $name
+    [IO.File]::WriteAllText($collision, 'keep this file')
+    $blocked = Invoke-MatrixProcess -FilePath $cli -Arguments $inspect
+    $conflicts = ConvertFrom-Json -InputObject $blocked.Stdout
+    if ($blocked.ExitCode -ne 1 -or $blocked.Stderr -or $conflicts.destination.root_status -cne 'existing-directory' -or
+        $conflicts.destination.blocked_members -ne 1 -or $conflicts.destination.has_conflicts -ne $true -or
+        $conflicts.members[0].destination_status -cne 'existing-file' -or
+        [IO.File]::ReadAllText($collision) -cne 'keep this file') {
+        throw 'JSON inspection must report conflicts without replacing any file.'
+    }
+
+    $replacement = @('--overwrite', '--output', $destination, '--', $archive)
+    $preview = Invoke-MatrixProcess -FilePath $cli -Arguments (@('inspect', '--json') + $replacement)
+    $plan = ConvertFrom-Json -InputObject $preview.Stdout
+    if ($preview.ExitCode -ne 0 -or $preview.Stderr -or $plan.destination.blocked_members -ne 0 -or
+        $plan.destination.has_conflicts -ne $false -or $plan.destination.replacement_members -ne 1 -or
+        $plan.members[0].destination_status -cne 'replace-existing-file' -or
+        [IO.File]::ReadAllText($collision) -cne 'keep this file') {
+        throw 'The overwrite preview must report the eligible replacement and preserve its bytes.'
+    }
+    $text = Invoke-MatrixProcess -FilePath $cli -Arguments (@('inspect') + $replacement)
+    if ($text.ExitCode -ne 0 -or $text.Stderr -or $text.Output[0] -cnotmatch 'blocked_members=0 replacement_members=1$' -or
+        $text.Output[1] -cne ("file`t4`t" + $name + "`treplace-existing-file")) {
+        throw 'Text and JSON overwrite previews must agree.'
+    }
+    $blockedRoot = Invoke-MatrixProcess -FilePath $cli `
+        -Arguments @('inspect', '--json', '--overwrite', '--output', $collision, '--', $archive)
+    $rootPlan = ConvertFrom-Json -InputObject $blockedRoot.Stdout
+    if ($blockedRoot.ExitCode -ne 1 -or $blockedRoot.Stderr -or $rootPlan.destination.has_conflicts -ne $true -or
+        $rootPlan.destination.root_status -cne 'conflicting-type' -or $rootPlan.destination.replacement_members -ne 0) {
+        throw 'Explicit overwrite must keep a regular file at the destination root blocked.'
+    }
+    $sourceRestore = Join-Path $Root 'source-archive-restore'
+    New-Item -ItemType Directory -Path $sourceRestore | Out-Null
+    $sourceCollision = Join-Path $sourceRestore $name
+    Copy-Item -LiteralPath $archive -Destination $sourceCollision
+    $originalDigest = (Get-FileHash -LiteralPath $sourceCollision -Algorithm SHA256).Hash
+    $sourcePlanResult = Invoke-MatrixProcess -FilePath $cli `
+        -Arguments @('inspect', '--json', '--overwrite', '--output', $sourceRestore, $sourceCollision)
+    $sourcePlan = ConvertFrom-Json -InputObject $sourcePlanResult.Stdout
+    if ($sourcePlanResult.ExitCode -ne 1 -or $sourcePlanResult.Stderr -or
+        $sourcePlan.members[0].destination_status -cne 'source-archive' -or
+        $sourcePlan.destination.blocked_members -ne 1 -or $sourcePlan.destination.replacement_members -ne 0) {
+        throw 'The preview must block replacement of the selected archive.'
+    }
+    $sourceExtraction = Invoke-MatrixProcess -FilePath $cli `
+        -Arguments @('extract', '--overwrite', '--validate-before-publish', '--output', $sourceRestore, $sourceCollision)
+    if ($sourceExtraction.ExitCode -ne 1 -or $sourceExtraction.Stdout -or
+        $sourceExtraction.Stderr -cnotmatch 'extraction publication target is the source archive' -or
+        (Get-FileHash -LiteralPath $sourceCollision -Algorithm SHA256).Hash -cne $originalDigest -or
+        @(Get-ChildItem -LiteralPath $sourceRestore -Force).Count -ne 1) {
+        throw 'Staged restore must preserve the selected archive and remove its quarantine.'
+    }
+
+    $invalid = Invoke-MatrixProcess -FilePath $cli -Arguments @('inspect', '--json', '--overwrite', (Join-Path $Root 'missing.zip'))
+    if ($invalid.ExitCode -ne 1 -or $invalid.Stdout -or $invalid.Stderr -cnotmatch 'inspect --overwrite requires --output') {
+        throw 'An overwrite preview must require a destination before opening its source.'
+    }
+
+    $damaged = Join-Path $Root 'damaged.zip'
+    [IO.File]::WriteAllBytes($damaged, [byte[]]@(0x50, 0x4b, 3, 4))
+    $failure = Invoke-MatrixProcess -FilePath $cli -Arguments @('inspect', '--json', $damaged)
+    if ($failure.ExitCode -ne 1 -or $failure.Stdout -or !$failure.Stderr) {
+        throw 'JSON inspection wrote a report for an unadmitted archive.'
+    }
+}
+
+# Check completed verification reports through the public CLI and an independent file hash.
+function Test-MatrixJsonVerification {
+    param([string]$Root)
+    New-Item -ItemType Directory -Path $Root | Out-Null
+    $source = Join-Path $Root 'payload.bin'
+    $archive = Join-Path $Root '--proof.zip'
+    $payload = [byte[]]@(1, 0, 172, 255, 18)
+    [IO.File]::WriteAllBytes($source, $payload)
+    Invoke-FlitzZipMatrixCommand -Label 'Create JSON verification fixture' `
+        -Arguments @('compress', '--format', 'zip', '--output', $archive, $source) | Out-Null
+    $digest = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
+    $cases = @(
+        @{ Flags = @(); SourceHash = $null; Matched = $null }
+        @{ Flags = @('--sha256'); SourceHash = $digest.ToLowerInvariant(); Matched = $null }
+        @{ Flags = @('--sha256', '--expect-sha256', $digest); SourceHash = $digest.ToLowerInvariant(); Matched = $true }
+    )
+    $verify = @('verify', '--json')
+    foreach ($case in $cases) {
+        $result = Invoke-MatrixProcess -FilePath $cli -WorkingDirectory $Root `
+            -Arguments ($verify + $case.Flags + @('--', '--proof.zip'))
+        if ($result.ExitCode -ne 0 -or $result.Stderr) { throw 'JSON verification failed on an admitted archive.' }
+        $report = ConvertFrom-Json -InputObject $result.Stdout
+        if ($report.schema_version -ne 1 -or $report.format -cne 'zip' -or $report.readback -cne 'complete' -or
+            $report.entries -ne 1 -or $report.archive_bytes -ne (Get-Item -LiteralPath $archive).Length -or
+            $report.decoded_bytes -ne $payload.Length -or $report.gpu_used -ne $false -or
+            $report.source_sha256 -cne $case.SourceHash -or $report.source_sha256_match -ne $case.Matched -or
+            $null -ne $report.defender_scan) {
+            throw 'JSON verification lost the completed counts or produced an unrequested integrity result.'
+        }
+    }
+
+    $scan = Invoke-MatrixProcess -FilePath $cli `
+        -Arguments ($verify + @('--expect-sha256', $digest, '--defender-scan', $archive))
+    if ($scan.ExitCode -eq 0) {
+        $report = ConvertFrom-Json -InputObject $scan.Stdout
+        if ($scan.Stderr -or $report.defender_scan -cne 'clean' -or $report.source_sha256_match -ne $true) {
+            throw 'JSON verification did not report both successful source checks.'
+        }
+    } elseif ($scan.ExitCode -ne 1 -or $scan.Stdout -or !$scan.Stderr) {
+        throw 'A Defender refusal emitted a partial success report.'
+    }
+
+    $damaged = Join-Path $Root 'damaged.zip'
+    $bytes = [IO.File]::ReadAllBytes($archive)
+    $payloadOffset = 30 + [BitConverter]::ToUInt16($bytes, 26) + [BitConverter]::ToUInt16($bytes, 28)
+    $bytes[$payloadOffset] = $bytes[$payloadOffset] -bxor 1
+    [IO.File]::WriteAllBytes($damaged, $bytes)
+    $damagedDigest = (Get-FileHash -LiteralPath $damaged -Algorithm SHA256).Hash
+    $failures = @(
+        @{ Flags = @(); Error = 'accepts exactly one archive' }
+        @{ Flags = @('--expect-sha256', ('0' * 64), $archive); Error = 'SHA-256 does not match' }
+        @{ Flags = @('--expect-sha256', $damagedDigest, $damaged); Error = 'ZIP entry payload failed verification' }
+    )
+    foreach ($case in $failures) {
+        $result = Invoke-MatrixProcess -FilePath $cli -Arguments ($verify + $case.Flags)
+        if ($result.ExitCode -ne 1 -or $result.Stdout -or $result.Stderr -cnotmatch $case.Error) {
+            throw 'Failed JSON verification emitted output or lost its error diagnostic.'
+        }
+    }
+    if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -cne $digest -or
+        (Get-ChildItem -LiteralPath $Root).Count -ne 3) {
+        throw 'JSON verification altered the source or created output files.'
+    }
+}
+
+# Check expected archive bytes and decoder integrity as separate parts of one CLI operation.
+function Test-MatrixExpectedDigest {
+    param([string]$Root)
+    New-Item -ItemType Directory -Path $Root | Out-Null
+    $source = Join-Path $Root 'payload.txt'
+    [IO.File]::WriteAllText($source, 'Independent archive identity and readback fixture.')
+    $wrongDigest = '0' * 64
+    foreach ($format in @('flzip', 'zip', 'tar', 'ar', 'cpio', 'cpio.gz', 'zst')) {
+        $archive = Join-Path $Root "control.$format"
+        $mode = if ($format -eq 'flzip') { @('--force-cpu') } else { @() }
+        Invoke-FlitzZipMatrixCommand -Label "Expected digest fixture $format" `
+            -Arguments (@('compress', '--format', $format, '--output', $archive) + $mode + $source) | Out-Null
+        $digest = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
+        $encoding = if ($format -in @('cpio', 'cpio.gz', 'ar')) { @('--name-encoding', 'utf8') } else { @() }
+        $ok = Invoke-FlitzZipMatrixCommand -Label "Matching digest $format" `
+            -Arguments (@('verify', '--sha256', '--expect-sha256', $digest.ToUpperInvariant()) +
+                $mode + $encoding + $archive)
+        if (@($ok | Where-Object { $_ -ceq "integrity_sha256=$($digest.ToLowerInvariant())" }).Count -ne 1 -or
+            $ok -cnotcontains 'integrity_sha256_match=true' -or $ok[-1] -cnotmatch '^entries=1 ') {
+            throw "Expected digest match did not report complete verification: $format"
+        }
+        $failure = Invoke-MatrixProcess -FilePath $cli `
+            -Arguments (@('verify', '--expect-sha256', $wrongDigest) + $mode + $archive)
+        if ($failure.ExitCode -ne 1 -or @($failure.Output).Count -ne 1 -or
+            $failure.Output[0] -cnotmatch 'archive SHA-256 does not match the expected digest') {
+            throw "Wrong digest did not fail before verification completion: $format"
+        }
+        if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -cne $digest) {
+            throw 'Verification changed the expected archive bytes.'
+        }
+    }
+
+    $cpio = Join-Path $Root 'control.cpio.gz'
+    Invoke-ExpectedMatrixFailure -Arguments @('verify', '--name-encoding', 'utf8', '--name-encoding', 'system', $cpio) `
+        -Label 'Repeated verification encoding' -ExpectedText 'verify accepts only one --name-encoding'
+    $zip = Join-Path $Root 'control.zip'
+    Invoke-ExpectedMatrixFailure -Arguments @('verify', '--name-encoding', 'utf8', $zip) `
+        -Label 'Encoding option on ZIP verification' -ExpectedText '--name-encoding is not supported for verification'
+
+    $damaged = Join-Path $Root 'damaged.zip'
+    $bytes = [IO.File]::ReadAllBytes((Join-Path $Root 'control.zip'))
+    $payloadOffset = 30 + [BitConverter]::ToUInt16($bytes, 26) + [BitConverter]::ToUInt16($bytes, 28)
+    $bytes[$payloadOffset] = $bytes[$payloadOffset] -bxor 1
+    [IO.File]::WriteAllBytes($damaged, $bytes)
+    $damagedDigest = (Get-FileHash -LiteralPath $damaged -Algorithm SHA256).Hash
+    Invoke-ExpectedMatrixFailure -Arguments @('verify', '--expect-sha256', $damagedDigest, $damaged) `
+        -Label 'Matching digest with damaged ZIP payload' -ExpectedText 'ZIP entry payload failed verification'
+    Invoke-ExpectedMatrixFailure -Arguments @('verify', '--expect-sha256', 'xyz', $damaged) `
+        -Label 'Malformed expected digest' -ExpectedText 'requires exactly 64 hexadecimal digits'
+    Invoke-ExpectedMatrixFailure -Arguments @('verify', '--expect-sha256', $damagedDigest, '--expect-sha256', $wrongDigest, $damaged) `
+        -Label 'Repeated expected digest' -ExpectedText 'only one --expect-sha256 value'
+
+    $tar = Join-Path $Root 'source.tar.gz'
+    Invoke-FlitzZipMatrixCommand -Label 'Create hashed TAR inspection fixture' `
+        -Arguments @('compress', '--format', 'tar.gz', '--output', $tar, $source) | Out-Null
+    $tarDigest = (Get-FileHash -LiteralPath $tar -Algorithm SHA256).Hash
+    $preview = Invoke-MatrixProcess -FilePath $cli -Arguments @('inspect', '--json', '--expect-sha256', $tarDigest, $tar)
+    $report = ConvertFrom-Json -InputObject $preview.Stdout
+    if ($preview.ExitCode -ne 0 -or $preview.Stderr -or $report.format -cne 'tar.gz' -or
+        $report.source_sha256 -cne $tarDigest.ToLowerInvariant() -or $report.payload -cne 'unchecked' -or
+        $report.compression_stream_validated -ne $true) {
+        throw 'JSON inspection failed to separate the source digest, wrapper check and payload status.'
+    }
+
+    $tarReadback = Invoke-FlitzZipMatrixCommand -Label 'Matching compressed TAR digest' `
+        -Arguments @('verify', '--expect-sha256', $tarDigest, $tar)
+    if ($tarReadback -cnotcontains 'integrity_sha256_match=true' -or
+        $tarReadback[-1] -cnotmatch "\boutput_bytes=$((Get-Item -LiteralPath $source).Length)(?: |$)") {
+        throw 'Compressed TAR verification must report the matching digest and decoded bytes.'
+    }
+    $damagedTar = Join-Path $Root 'damaged.tar.gz'
+    $tarBytes = [IO.File]::ReadAllBytes($tar)
+    $trailer = $tarBytes.Length - 8
+    $tarBytes[$trailer] = $tarBytes[$trailer] -bxor 1
+    [IO.File]::WriteAllBytes($damagedTar, $tarBytes)
+    $damagedTarDigest = (Get-FileHash -LiteralPath $damagedTar -Algorithm SHA256).Hash
+    Invoke-ExpectedMatrixFailure -Arguments @('verify', '--expect-sha256', $damagedTarDigest, $damagedTar) `
+        -Label 'Matching digest with damaged Gzip checksum' -ExpectedText 'Gzip CRC32 verification failed'
+
+    $damagedZstd = Join-Path $Root 'damaged.zst'
+    $zstdBytes = [IO.File]::ReadAllBytes((Join-Path $Root 'control.zst'))
+    $zstdBytes[$zstdBytes.Length - 1] = $zstdBytes[$zstdBytes.Length - 1] -bxor 1
+    [IO.File]::WriteAllBytes($damagedZstd, $zstdBytes)
+    $damagedZstdDigest = (Get-FileHash -LiteralPath $damagedZstd -Algorithm SHA256).Hash
+    Invoke-ExpectedMatrixFailure -Arguments @('verify', '--expect-sha256', $damagedZstdDigest, $damagedZstd) `
+        -Label 'Matching digest with damaged Zstandard checksum' -ExpectedText 'Zstandard decompression failed'
+
+    $malformed = Join-Path $Root 'incomplete.zip'
+    [IO.File]::WriteAllBytes($malformed, [byte[]]@(0x50, 0x4b, 3, 4))
+    $mismatch = Invoke-MatrixProcess -FilePath $cli -Arguments @('inspect', '--json', '--expect-sha256', $wrongDigest, $malformed)
+    if ($mismatch.ExitCode -ne 1 -or $mismatch.Stdout -or $mismatch.Stderr -cnotmatch 'SHA-256 does not match the expected digest') {
+        throw 'Inspection must reject the source digest before admitting the inventory.'
+    }
+}
+
+# Check the pinned source digest before either direct or staged extraction can publish output.
+function Test-MatrixExpectedDigestExtraction {
+    param([string]$Root)
+    New-Item -ItemType Directory -Path $Root | Out-Null
+    $source = Join-Path $Root 'payload.txt'
+    [IO.File]::WriteAllBytes($source, [byte[]]@(9, 8, 201, 255))
+    $sourceDigest = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash
+    $archive = Join-Path $Root '--expect-sha256'
+    Invoke-FlitzZipMatrixCommand -Label 'Create source-matched ZIP fixture' `
+        -Arguments @('compress', '--format', 'zip', '--output', $archive, $source) | Out-Null
+    $expected = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
+    $wrong = '0' * 64
+    $destination = Join-Path $Root 'restore'
+    $restore = @('extract', '--output', $destination, '--validate-before-publish')
+    $wrongSource = @('--sha256', '--expect-sha256', $wrong, '--', '--expect-sha256')
+    $failure = Invoke-MatrixProcess -FilePath $cli -WorkingDirectory $Root -Arguments ($restore + $wrongSource)
+    if ($failure.ExitCode -ne 1 -or $failure.Stdout -or $failure.Stderr -cnotmatch 'SHA-256 does not match' -or
+        (Test-Path -LiteralPath $destination)) {
+        throw 'A source digest mismatch must leave the restore directory absent.'
+    }
+
+    $ok = Invoke-FlitzZipMatrixCommand -Label 'Restore a matched ZIP archive' -WorkingDirectory $Root `
+        -Arguments ($restore + @('--sha256', '--expect-sha256', $expected.ToUpperInvariant(), '--', '--expect-sha256'))
+    $restored = Join-Path $destination 'payload.txt'
+    if (@($ok | Where-Object { $_ -ceq "integrity_sha256=$($expected.ToLowerInvariant())" }).Count -ne 1 -or
+        $ok -cnotcontains 'integrity_sha256_match=true' -or $ok -cnotcontains 'output_integrity_target=directory' -or
+        (Get-FileHash -LiteralPath $restored -Algorithm SHA256).Hash -cne $sourceDigest) {
+        throw 'Expected-digest extraction must report one matched source, the requested output hash and exact bytes.'
+    }
+    [IO.File]::WriteAllText($restored, 'preserve this destination')
+    $protected = Invoke-MatrixProcess -FilePath $cli -WorkingDirectory $Root `
+        -Arguments (@('extract', '--output', $destination, '--overwrite') + $wrongSource)
+    if ($protected.ExitCode -ne 1 -or $protected.Stdout -or $protected.Stderr -cnotmatch 'SHA-256 does not match' -or
+        [IO.File]::ReadAllText($restored) -cne 'preserve this destination') {
+        throw 'A source digest mismatch must protect existing files even when overwrite is requested.'
+    }
+
+    foreach ($format in @('tar.gz', 'flzip')) {
+        $candidate = Join-Path $Root "source.$format"
+        $mode = if ($format -eq 'flzip') { @('--force-cpu') } else { @() }
+        Invoke-FlitzZipMatrixCommand -Label "Create source-matched $format fixture" `
+            -Arguments (@('compress', '--format', $format, '--output', $candidate) + $mode + $source) | Out-Null
+        $candidateDigest = (Get-FileHash -LiteralPath $candidate -Algorithm SHA256).Hash
+        [IO.File]::WriteAllText($restored, 'replace this destination')
+        $matched = Invoke-FlitzZipMatrixCommand -Label "Restore a matched $format archive" `
+            -Arguments ($restore + @('--overwrite', '--expect-sha256', $candidateDigest) + $mode + $candidate)
+        if ($matched -cnotcontains 'integrity_sha256_match=true' -or
+            (Get-FileHash -LiteralPath $restored -Algorithm SHA256).Hash -cne $sourceDigest) {
+            throw "A matched $format source must use its existing extraction and overwrite policy."
+        }
+    }
+
+    $damaged = Join-Path $Root 'damaged.zip'
+    $bytes = [IO.File]::ReadAllBytes($archive)
+    $payloadOffset = 30 + [BitConverter]::ToUInt16($bytes, 26) + [BitConverter]::ToUInt16($bytes, 28)
+    $bytes[$payloadOffset] = $bytes[$payloadOffset] -bxor 1
+    [IO.File]::WriteAllBytes($damaged, $bytes)
+    $damagedDigest = (Get-FileHash -LiteralPath $damaged -Algorithm SHA256).Hash
+    $rejectedDestination = Join-Path $Root 'unpublished'
+    $reject = @('extract', '--output', $rejectedDestination, '--validate-before-publish')
+    $rejected = Invoke-MatrixProcess -FilePath $cli -Arguments ($reject + @('--expect-sha256', $damagedDigest, $damaged))
+    if ($rejected.ExitCode -ne 1 -or $rejected.Stdout -or $rejected.Stderr -cnotmatch 'failed to decode ZIP entry payload' -or
+        ((Test-Path -LiteralPath $rejectedDestination) -and
+         @(Get-ChildItem -LiteralPath $rejectedDestination -Force).Count -ne 0)) {
+        throw 'A matched digest must still leave a corrupt ZIP payload unpublished.'
+    }
+    Invoke-ExpectedMatrixFailure -Arguments ($reject + @('--expect-sha256', 'xyz', $damaged)) `
+        -Label 'Malformed extraction digest' -ExpectedText 'requires exactly 64 hexadecimal digits'
+    Invoke-ExpectedMatrixFailure -Arguments ($reject + @('--expect-sha256', $damagedDigest, '--expect-sha256', $wrong, $damaged)) `
+        -Label 'Repeated extraction digest' -ExpectedText 'extract accepts only one --expect-sha256 value'
+}
+
 # Purpose: Parse one `flitzzip_cli formats` line into structured metadata.
 # Inputs: `Line` is one machine-readable registry record.
 # Outputs: Returns a format object or throws when the CLI contract changes.
@@ -294,6 +681,175 @@ function ConvertFrom-FormatRegistryLine {
         CanExtract = ($Matches.extract -eq "true")
         GpuNative = ($Matches.gpu -eq "true")
         BundledNative = ($Matches.bundled -eq "true")
+    }
+}
+
+# Check one JSON document against the independently validated text registry.
+function Test-MatrixJsonCapability {
+    param(
+        [Parameter(Mandatory = $true)][string[]]$BaseRows,
+        [Parameter(Mandatory = $true)][string[]]$OperationRows
+    )
+
+    $lines = @(Invoke-FlitzZipMatrixCommand -Arguments @('formats', '--json') -Label 'JSON format catalog')
+    if ($lines.Count -ne 1) { throw 'Expected one JSON format catalog document.' }
+    $catalog = $lines[0] | ConvertFrom-Json
+    $version = $catalog.schema_version
+    if (($version -isnot [int] -and $version -isnot [long]) -or $version -ne 1 -or
+        $catalog.formats -isnot [array] -or $catalog.formats.Count -ne $BaseRows.Count) {
+        throw 'Unexpected JSON format catalog schema or size.'
+    }
+
+    for ($index = 0; $index -lt $BaseRows.Count; $index++) {
+        $text = ConvertFrom-FormatRegistryLine -Line $BaseRows[$index]
+        $row = $catalog.formats[$index]
+        if ($row.format -cne $text.Key -or $row.display -cne $text.Display -or $row.extensions -isnot [array] -or
+            ($row.extensions -join ',') -cne $text.Extensions) {
+            throw "Unexpected JSON format metadata for $($text.Key)."
+        }
+        $flags = [regex]::Matches($OperationRows[$index], ' (?<key>[a-z_]+)=(?<value>true|false)(?= |$)')
+        if ($flags.Count -ne 10) { throw "Unexpected flag count for $($text.Key)." }
+        foreach ($flag in $flags) {
+            $key = $flag.Groups['key'].Value
+            $expected = $flag.Groups['value'].Value -ceq 'true'
+            $value = $row.PSObject.Properties[$key].Value
+            if ($value -isnot [bool] -or $value -ne $expected) {
+                throw "Unexpected JSON format capability '$key' for $($text.Key)."
+            }
+        }
+    }
+}
+
+# Check one-file format detection, including binary signatures and literal option names.
+function Test-MatrixJsonIdentification {
+    param([Parameter(Mandatory = $true)][string]$Root)
+
+    New-Item -ItemType Directory -Path $Root | Out-Null
+    $catalog = (Invoke-FlitzZipMatrixCommand -Arguments @('formats', '--json') -Label 'Identification catalog') | ConvertFrom-Json
+    $zip = [byte[]]::new(22)
+    $zip[0], $zip[1], $zip[2], $zip[3] = 0x50, 0x4B, 0x05, 0x06
+    $unicode = [string][char]0x65E5 + [char]0x672C + ' sample.bin'
+    $cases = @(
+        @{ Name = $unicode; Key = 'zip'; Bytes = $zip },
+        @{ Name = 'misleading.rar'; Key = 'zip'; Bytes = $zip },
+        @{ Name = '--json'; Key = 'zip'; Bytes = $zip },
+        @{ Name = '--'; Key = 'zip'; Bytes = $zip },
+        @{ Name = 'recognized.bin'; Key = 'rar'; Bytes = [byte[]](0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00) },
+        @{ Name = 'split.SWM'; Key = 'swm'; Bytes = [byte[]]@() }
+    )
+    foreach ($case in $cases) {
+        [IO.File]::WriteAllBytes((Join-Path $Root $case.Name), $case.Bytes)
+        $arguments = @('identify', '--json')
+        if ($case.Name.StartsWith('--')) { $arguments += '--' }
+        $result = Invoke-MatrixProcess -FilePath $cli -Arguments ($arguments + $case.Name) -WorkingDirectory $Root
+        if ($result.ExitCode -ne 0 -or $result.Stderr -or $result.Output.Count -ne 1) {
+            throw "Expected one JSON identification result for $($case.Name)."
+        }
+        $detected = $result.Stdout | ConvertFrom-Json
+        $expected = $catalog.formats | Where-Object format -CEQ $case.Key
+        $version = $detected.schema_version
+        if (($version -isnot [int] -and $version -isnot [long]) -or $version -ne 1 -or
+            @($detected.PSObject.Properties).Count -ne (@($expected.PSObject.Properties).Count + 1)) {
+            throw "Unexpected identification schema for $($case.Name)."
+        }
+        foreach ($field in $expected.PSObject.Properties) {
+            $actual = $detected.PSObject.Properties[$field.Name]
+            if ($null -eq $actual -or (ConvertTo-Json -Compress -InputObject $actual.Value) -cne
+                (ConvertTo-Json -Compress -InputObject $field.Value)) {
+                throw "Unexpected identification field '$($field.Name)' for $($case.Name)."
+            }
+        }
+    }
+
+    $text = Invoke-FlitzZipMatrixCommand -Arguments @('identify', '--', '--json') -WorkingDirectory $Root -Label 'Literal text identification'
+    if ($text -cne 'format=zip display="ZIP (.zip)" can_create=true can_extract=true gpu_native=false bundled_native=true') {
+        throw 'Literal text identification changed its historical fields.'
+    }
+    [IO.File]::WriteAllText((Join-Path $Root 'unknown.bin'), 'ordinary file')
+    [IO.File]::WriteAllBytes((Join-Path $Root 'document.docx'), $zip)
+    foreach ($name in @('unknown.bin', 'document.docx')) {
+        $result = Invoke-MatrixProcess -FilePath $cli -Arguments @('identify', '--json', $name) -WorkingDirectory $Root
+        if ($result.ExitCode -ne 1 -or $result.Stdout -or !$result.Stderr.Contains("unable to detect archive format: $name")) {
+            throw "Unknown format detection must preserve its diagnostic for $name."
+        }
+    }
+    foreach ($invalid in @(@('--json'), @('--json', '--json'), @('--json', '--json', $unicode), @('--json', '--'), @('--json', $unicode, '--json'))) {
+        $result = Invoke-MatrixProcess -FilePath $cli -Arguments (@('identify') + $invalid) -WorkingDirectory $Root
+        if ($result.ExitCode -ne 2 -or $result.Stderr -or !$result.Stdout.Contains('Usage:')) {
+            throw "Invalid identify arguments must return usage with code 2: $invalid"
+        }
+    }
+}
+
+# Verify discovery against the format matrix's independent acceptance expectations.
+function Test-MatrixOperationCapability {
+    param([Parameter(Mandatory = $true)][string[]]$BaseRows)
+
+    $extended = @(Invoke-FlitzZipMatrixCommand -Arguments @('formats', '--operations') -Label 'archive operation capabilities')
+    if ($extended.Count -ne $BaseRows.Count) { throw 'Operation capability row count changed.' }
+    $inspect = @('flzip', 'zip', 'zipx', 'tar', 'tar.gz', 'tar.bz2', 'tar.xz', 'tar.lz', 'tar.zst',
+        'xar', 'cpio', 'cpio.gz', 'ar', 'deb', '7z', 'iso', 'rpm')
+    $verify = @('flzip', 'zip', 'zipx', '7z', 'gz', 'bz2', 'zst', 'xz', 'lz', 'z', 'lzma',
+        'tar', 'tar.gz', 'tar.bz2', 'tar.xz', 'tar.lz', 'tar.zst', 'cpio', 'cpio.gz', 'ar', 'deb', 'xar', 'rpm', 'iso')
+    $nameEncoding = @('ar', 'deb', 'cpio', 'cpio.gz', 'rpm')
+    $capabilityFields = ' can_inspect={0} can_verify={1} can_verify_after_write={2}' +
+        ' accepts_compression_level={3} extract_name_encoding={4} inspect_name_encoding={5}'
+    for ($index = 0; $index -lt $BaseRows.Count; $index++) {
+        $key = (ConvertFrom-FormatRegistryLine -Line $BaseRows[$index]).Key
+        $details = $capabilityFields -f ($key -in $inspect), ($key -in $verify),
+            (Test-MatrixWriteVerification -Key $key), (Test-MatrixLevelAwareFormat -Key $key),
+            ($key -in $nameEncoding), ($key -in $inspect -and $key -in $nameEncoding)
+        if ($extended[$index] -cne ($BaseRows[$index] + $details.ToLowerInvariant())) {
+            throw "Unexpected operation capabilities for $key."
+        }
+    }
+    Test-MatrixJsonCapability -BaseRows $BaseRows -OperationRows $extended
+}
+
+# Independent expectation for writers that verify private output before publication.
+function Test-MatrixWriteVerification {
+    param([string]$Key)
+    return $Key -in @('flzip', 'zip', 'tar', 'tar.gz', 'tar.bz2', 'tar.zst',
+        'cpio', 'cpio.gz', 'ar', 'gz', 'bz2', 'zst', 'z')
+}
+
+# Replacing an archive inside its source tree must keep later backups bounded to the selected files.
+function Test-MatrixRepeatedDirectoryBackup {
+    param([Parameter(Mandatory = $true)][string]$Root)
+
+    foreach ($format in @('flzip', 'zip', 'tar', 'tar.gz', 'tar.bz2', 'tar.zst', 'cpio', 'cpio.gz', 'ar')) {
+        $work = Join-Path $Root $format
+        $tree = Join-Path $work 'tree'
+        $sibling = Join-Path $tree 'nested'
+        New-Item -ItemType Directory -Force -Path $sibling | Out-Null
+        $name = "backup.$format"
+        $output = Join-Path $tree $name
+        [IO.File]::WriteAllText((Join-Path $tree 'payload.txt'), 'saved data')
+        [IO.File]::WriteAllText((Join-Path $sibling $name), 'different data')
+        $create = @('compress', '--format', $format, '--output', $output)
+        if ($format -eq 'flzip') { $create += '--force-cpu' }
+        foreach ($iteration in 1..2) {
+            Invoke-FlitzZipMatrixCommand -Arguments ($create + $tree) -Label "Directory backup $iteration for $format" | Out-Null
+            $lines = Invoke-FlitzZipMatrixCommand -Arguments @('inspect', '--json', $output) -Label "Inspect backup $iteration for $format"
+            $rows = ($lines | ConvertFrom-Json).members
+            $paths = @($rows | Where-Object kind -CEQ 'file' | ForEach-Object { $_.path })
+            if ($paths.Count -ne 2 -or $paths -cnotcontains 'tree/payload.txt' -or $paths -cnotcontains "tree/nested/$name") {
+                throw "$format included its own output or omitted a selected file on backup $iteration."
+            }
+        }
+        $restore = Join-Path $work 'restored'
+        $extract = @('extract', '--output', $restore)
+        if ($format -eq 'flzip') { $extract += '--force-cpu' }
+        Invoke-FlitzZipMatrixCommand -Arguments ($extract + $output) -Label "Restore repeated $format backup" | Out-Null
+        if ([IO.File]::ReadAllText((Join-Path $restore 'tree/payload.txt')) -cne 'saved data' -or
+            [IO.File]::ReadAllText((Join-Path $restore "tree/nested/$name")) -cne 'different data') {
+            throw "$format restored unexpected bytes from the repeated backup."
+        }
+        $before = (Get-FileHash -LiteralPath $output -Algorithm SHA256).Hash
+        Invoke-ExpectedMatrixFailure -Arguments ($create + $output) -Label "Explicit $format output used as a source" -ExpectedText 'archive output was explicitly selected as a source'
+        if ((Get-FileHash -LiteralPath $output -Algorithm SHA256).Hash -cne $before) {
+            throw "$format changed the previous archive after rejecting its explicit selection."
+        }
     }
 }
 
@@ -317,7 +873,7 @@ function Test-MatrixUnicodePath {
         if ($format -eq 'flzip') {
             $create += @('--force-cpu', '--verify-after-write')
             $extract += '--force-cpu'
-        } elseif ($format -eq 'zip') {
+        } elseif (Test-MatrixWriteVerification -Key $format) {
             $create += '--verify-after-write'
         }
         Invoke-FlitzZipMatrixCommand -Arguments ($create + $tree) -Label "Unicode create $format" | Out-Null
@@ -337,6 +893,19 @@ function Test-MatrixUnicodePath {
             Invoke-FlitzZipMatrixCommand -Arguments @('verify', '--force-cpu', $archive) -Label 'Unicode native verify' | Out-Null
         } elseif ($format -eq 'zip') {
             Invoke-FlitzZipMatrixCommand -Arguments @('verify', $archive) -Label 'Unicode ZIP verify' | Out-Null
+        }
+        $inventory = Invoke-FlitzZipMatrixCommand -Arguments @('inspect', $archive) -Label "Unicode inventory $format"
+        $entry = "$(Split-Path -Leaf $tree)/$(Split-Path -Leaf $nested)/$name"
+        $size = (Get-Item -LiteralPath (Join-Path $nested $name)).Length
+        $entryCount = if ($format -eq 'ar') { 1 } else { 3 }
+        if ($inventory.Count -ne ($entryCount + 1) -or
+            $inventory[0] -cnotmatch "^format=$([regex]::Escape($format)) metadata=validated payload=unchecked entries=$entryCount " -or
+            $inventory[-1] -cne "file`t$size`t$entry") {
+            throw "CLI Unicode archive inventory mismatch: $format"
+        }
+        $wrapped = $format.StartsWith('tar.') -or $format -eq 'cpio.gz'
+        if (($inventory[0] -cmatch ' compression_stream=validated$') -ne $wrapped) {
+            throw "CLI compression stream validation was misreported: $format"
         }
         Write-Output "format_matrix unicode_paths=$format status=passed verification=cli_roundtrip"
     }
@@ -377,6 +946,23 @@ function Test-MatrixLegacyName {
                 $destination = Join-Path $export "output-$format-$mode"
                 Invoke-FlitzZipMatrixCommand -Arguments @('extract', '--format', $mode, '--name-encoding', 'system', '--output', $destination, $inputArchive) -Label "Legacy $format mode=$mode" | Out-Null
                 Test-MatrixDirectoryMatch -ExpectedRoot (Join-Path $export 'expected') -ActualRoot $destination
+            }
+            $inventory = Invoke-FlitzZipMatrixCommand -Arguments @('inspect', '--name-encoding', 'system', $inputArchive) `
+                -Label "Legacy filename inventory $format"
+            $expectedRoot = Join-Path $export 'expected'
+            $expectedFiles = @(Get-ChildItem -LiteralPath $expectedRoot -Recurse -File | ForEach-Object {
+                $relative = (ConvertTo-MatrixRelativePath -Root $expectedRoot -Path $_.FullName).Replace('\', '/')
+                "file`t$($_.Length)`t$relative"
+            })
+            $actualFiles = @($inventory | Where-Object { $_ -clike "file`t*" })
+            if ($null -ne (Compare-Object -ReferenceObject $expectedFiles -DifferenceObject $actualFiles -CaseSensitive)) {
+                throw "CLI legacy filename inventory mismatch: $format"
+            }
+            $readback = Invoke-FlitzZipMatrixCommand -Arguments @('verify', '--json', '--name-encoding', 'system', $inputArchive) `
+                -Label "Legacy filename readback $format" | ConvertFrom-Json
+            $bytes = (Get-ChildItem -LiteralPath $expectedRoot -File -Recurse | Measure-Object -Property Length -Sum).Sum
+            if ($readback.format -cne $format -or $readback.readback -cne 'complete' -or $readback.decoded_bytes -ne $bytes) {
+                throw "CLI legacy filename readback mismatch: $format"
             }
             Write-Output "format_matrix legacy_names=$format status=passed verification=cli_fixture"
         }
@@ -622,6 +1208,38 @@ function Test-MatrixExtractOnlyFormat {
     if ((Get-MatrixIdentifiedFormat -Archive $archive) -ne $Format.Key) {
         throw "CLI identification disagrees with the $($Format.Key) fixture."
     }
+    if ($Format.Key -in @('tar.xz', 'tar.lz', 'xar', 'deb', '7z', 'iso', 'rpm')) {
+        $inventory = Invoke-FlitzZipMatrixCommand -Arguments @('inspect', $archive) -Label "Fixture inventory $($Format.Key)"
+        $expectedFiles = @(Get-ChildItem -LiteralPath $expected -Recurse -File | ForEach-Object {
+            $relative = (ConvertTo-MatrixRelativePath -Root $expected -Path $_.FullName).Replace('\', '/')
+            "file`t$($_.Length)`t$relative"
+        })
+        $actualFiles = @($inventory | Where-Object { $_ -clike "file`t*" })
+        if ($inventory[0] -cnotmatch '^format=\S+ metadata=validated payload=unchecked ' -or
+            ($inventory[0] -cmatch ' compression_stream=validated$') -ne ($Format.Key.StartsWith('tar.') -or $Format.Key -eq 'rpm') -or
+            $null -ne (Compare-Object -ReferenceObject $expectedFiles -DifferenceObject $actualFiles -CaseSensitive)) {
+            throw "CLI fixture inventory mismatch: $($Format.Key)"
+        }
+        $blockedInspection = Join-Path $export 'inspection-source-admission'
+        Test-MatrixSourceAdmission -Format "inspect-$($Format.Key)" -Archive $archive -OutputRoot $blockedInspection `
+            -Arguments @('inspect', '--output', $blockedInspection, $archive)
+    } elseif ($Format.Key -eq 'cab') {
+        Invoke-ExpectedMatrixFailure -Arguments @('inspect', $archive) `
+            -Label 'Unsupported archive inspection' -ExpectedText 'archive inspection is currently supported only'
+    }
+    if ($Format.Key -in @('7z', 'xz', 'lz', 'lzma', 'tar.xz', 'tar.lz', 'xar', 'rpm', 'iso')) {
+        $digest = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
+        $expectedBytes = (Get-ChildItem -LiteralPath $expected -Recurse -File | Measure-Object -Property Length -Sum).Sum
+        $verified = Invoke-FlitzZipMatrixCommand -Label "$($Format.Key) fixture readback" `
+            -Arguments @('verify', '--expect-sha256', $digest, $archive)
+        if ($verified -cnotcontains 'integrity_sha256_match=true' -or
+            $verified[-1] -cnotmatch "\boutput_bytes=$expectedBytes(?: |$)") {
+            throw "$($Format.Key) readback did not match the independent source digest and restored byte count."
+        }
+        $blockedVerification = Join-Path $export 'verification-source-admission'
+        Test-MatrixSourceAdmission -Format "verify-$($Format.Key)" -Archive $archive -OutputRoot $blockedVerification `
+            -Arguments @('verify', $archive)
+    }
     $blockedOutput = Join-Path $export 'source-admission-blocked'
     Test-MatrixSourceAdmission -Format $Format.Key -Archive $archive -OutputRoot $blockedOutput `
         -Arguments @('extract', '--format', $Format.Key, '--output', $blockedOutput, $archive)
@@ -668,14 +1286,21 @@ New-Item -ItemType Directory -Force -Path $work | Out-Null
 try {
     Test-MatrixCliArgumentRejection -Root (Join-Path $work 'argument-rejection')
     Test-MatrixCliLiteralPath -Root (Join-Path $work 'literal-paths')
+    Test-MatrixRepeatedDirectoryBackup -Root (Join-Path $work 'repeated-directory-backup')
     Test-MatrixCliInspection -Root (Join-Path $work 'inspections')
+    Test-MatrixJsonInspection -Root (Join-Path $work 'json-inspection')
+    Test-MatrixJsonVerification -Root (Join-Path $work 'json-verification')
+    Test-MatrixExpectedDigest -Root (Join-Path $work 'expected-digest')
+    Test-MatrixExpectedDigestExtraction -Root (Join-Path $work 'expected-digest-extraction')
     Test-MatrixUnicodePath -Root (Join-Path $work 'unicode')
     Test-MatrixLegacyName -Root (Join-Path $work 'legacy-names')
     $fixtures = Initialize-FormatMatrixFixture -Root (Join-Path $work "fixtures")
     $archives = Join-Path $work "archives"
     New-Item -ItemType Directory -Force -Path $archives | Out-Null
-    $formats = @(Invoke-FlitzZipMatrixCommand -Arguments @("formats") -Label "format registry" |
-        ForEach-Object { ConvertFrom-FormatRegistryLine -Line $_ })
+    $formatRows = @(Invoke-FlitzZipMatrixCommand -Arguments @('formats') -Label 'format registry')
+    Test-MatrixOperationCapability -BaseRows $formatRows
+    Test-MatrixJsonIdentification -Root (Join-Path $work 'json-identification')
+    $formats = @($formatRows | ForEach-Object { ConvertFrom-FormatRegistryLine -Line $_ })
 
     foreach ($format in $formats) {
         $token = ConvertTo-MatrixToken -Key $format.Key
@@ -696,7 +1321,7 @@ try {
             $createArgs = @("compress", "--format", $format.Key)
             if ($format.Key -eq "flzip") {
                 $createArgs += @("--force-cpu", "--verify-after-write")
-            } elseif ($format.Key -eq 'zip') {
+            } elseif (Test-MatrixWriteVerification -Key $format.Key) {
                 $createArgs += '--verify-after-write'
             }
             if (Test-MatrixLevelAwareFormat -Key $format.Key) {
@@ -709,8 +1334,12 @@ try {
             if ($detected -ne $format.Key) {
                 throw "Identify detected $detected for $archive; expected $($format.Key)"
             }
-            if ($format.Key -in @('flzip', 'zip')) {
-                Invoke-FlitzZipMatrixCommand -Arguments @('verify', $archive) -Label "verify $($format.Key)" | Out-Null
+            if (Test-MatrixWriteVerification -Key $format.Key) {
+                $readback = Invoke-FlitzZipMatrixCommand -Arguments @('verify', $archive) -Label "verify $($format.Key)"
+                if ($format.Key -in @('gz', 'bz2', 'zst', 'z') -and
+                    $readback[-1] -cnotmatch "\boutput_bytes=$((Get-Item -LiteralPath $source).Length)(?: |$)") {
+                    throw "$($format.Key) readback did not report the expected decoded bytes."
+                }
                 Invoke-ExpectedMatrixFailure -Arguments @('verify', '--not-a-real-option', $archive) `
                     -Label "unknown verify option $($format.Key)" -ExpectedText 'unknown verify argument'
                 Invoke-ExpectedMatrixFailure -Arguments @('verify', $archive, $archive) `
@@ -742,6 +1371,14 @@ try {
                     -ExpectedRoot $source `
                     -ActualRoot $expectedOutput `
                     -CompareDirectories (Test-MatrixDirectoryPreservingFormat -Key $format.Key)
+            }
+            if ($format.Key -eq 'z') {
+                $standardRoot = Join-Path $work 'unix-compress-explicit-standard'
+                Invoke-FlitzZipMatrixCommand -Arguments @('verify', '--z-alignment', 'standard', $archive) `
+                    -Label 'Explicit standard Unix Compress readback' | Out-Null
+                Invoke-FlitzZipMatrixCommand -Arguments @('extract', '--z-alignment', 'standard', '--output', $standardRoot, $archive) `
+                    -Label 'Explicit standard Unix Compress extraction' | Out-Null
+                Test-MatrixFileMatch -ExpectedFile $source -ActualFile (Join-Path $standardRoot (Split-Path -Leaf $source))
             }
 
             Invoke-ExpectedMatrixFailure `

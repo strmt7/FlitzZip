@@ -1,7 +1,10 @@
 #include "test_compat_fixture.hpp"
+#include "test_stream_progress.hpp"
 #include "test_util.hpp"
 
 #include "core/archive_format.hpp"
+#include "core/archive_inspection.hpp"
+#include "core/archive_operations.hpp"
 #include "core/resource_limits.hpp"
 #include "core/result.hpp"
 #include "xar/xar_adapter.hpp"
@@ -63,25 +66,29 @@ std::vector<unsigned char> zlib_compress(std::string_view text) {
     return output;
 }
 
-// Purpose: Write a complete XAR archive fixture.
-// Inputs: `archive` is the destination, `toc` is uncompressed XML, and `heap` is the archive heap.
-// Outputs: Creates or replaces the XAR file.
-void write_xar_fixture(const std::filesystem::path& archive, const std::string& toc,
-                       std::span<const unsigned char> heap, std::uint32_t checksum_algorithm = 0U) {
-    const auto compressed_toc = zlib_compress(toc);
+void write_xar_encoded_fixture(const std::filesystem::path& archive, std::span<const unsigned char> compressed_toc,
+                               std::uint64_t toc_size, std::span<const unsigned char> heap,
+                               std::uint32_t checksum_algorithm) {
     std::vector<unsigned char> bytes;
     bytes.reserve(28U + compressed_toc.size() + heap.size());
     append_be32(bytes, 0x78617221U);
     append_be16(bytes, 28U);
     append_be16(bytes, 1U);
     append_be64(bytes, static_cast<std::uint64_t>(compressed_toc.size()));
-    append_be64(bytes, static_cast<std::uint64_t>(toc.size()));
+    append_be64(bytes, toc_size);
     append_be32(bytes, checksum_algorithm);
     bytes.insert(bytes.end(), compressed_toc.begin(), compressed_toc.end());
     bytes.insert(bytes.end(), heap.begin(), heap.end());
 
     std::ofstream output(archive, std::ios::binary | std::ios::trunc);
     output.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+}
+
+// Assemble a complete archive using the fixture's XML and heap.
+void write_xar_fixture(const std::filesystem::path& archive, const std::string& toc,
+                       std::span<const unsigned char> heap, std::uint32_t checksum_algorithm = 0U) {
+    const auto compressed_toc = zlib_compress(toc);
+    write_xar_encoded_fixture(archive, compressed_toc, toc.size(), heap, checksum_algorithm);
 }
 
 // Purpose: Create a nested XAR fixture with one directory and one file.
@@ -142,6 +149,16 @@ stored_xar_entry(std::string_view name,
                  std::string_view data =
                      "<length>1</length><offset>0</offset><size>1</size><encoding style='application/octet-stream'/>") {
     return "<file><name>" + std::string(name) + "</name><type>file</type><data>" + std::string(data) + "</data></file>";
+}
+
+void write_xar_progress_fixture(const std::filesystem::path& archive, std::string_view payload, bool compressed) {
+    const auto encoded = compressed ? zlib_compress(payload) : std::vector<unsigned char>{};
+    const auto stored = std::span(reinterpret_cast<const unsigned char*>(payload.data()), payload.size());
+    const auto heap = compressed ? std::span<const unsigned char>(encoded) : stored;
+    const auto style = compressed ? "application/x-gzip" : "application/octet-stream";
+    const auto data = "<length>" + std::to_string(heap.size()) + "</length><offset>0</offset><size>" +
+                      std::to_string(payload.size()) + "</size><encoding style='" + style + "'/>";
+    write_xar_fixture(archive, "<xar><toc>" + stored_xar_entry("payload.bin", data) + "</toc></xar>", heap);
 }
 
 // Purpose: Require malformed metadata to fail before modifying an existing destination.
@@ -446,6 +463,16 @@ TEST_CASE(xar_extraction_reads_nested_zlib_payload) {
     REQUIRE_TRUE(info.bundled_native);
     REQUIRE_TRUE(!info.gpu_native);
 
+    const auto inventory = flitzzip::inspect_xar(archive);
+    REQUIRE_EQ(inventory.archive_bytes, std::filesystem::file_size(archive));
+    REQUIRE_EQ(inventory.declared_output_bytes, 10U);
+    REQUIRE_EQ(inventory.members.size(), 2U);
+    REQUIRE_EQ(inventory.members[0].path, "subdir/hello.txt");
+    REQUIRE_EQ(inventory.members[0].size, 10U);
+    REQUIRE_EQ(inventory.members[1].path, "subdir");
+    REQUIRE_TRUE(inventory.members[1].directory);
+    REQUIRE_TRUE(!inventory.compression_stream_validated);
+
     const auto output = root / "out";
     const auto stats = flitzzip::extract_xar(archive, output, false);
     REQUIRE_EQ(stats.entries, static_cast<std::uint64_t>(2));
@@ -624,8 +651,8 @@ TEST_CASE(xar_extraction_rejects_unsupported_encoding) {
     REQUIRE_EQ(count_regular_files(root / "out"), static_cast<std::uint64_t>(0));
 }
 
-// Purpose: Verify XAR archives declaring TOC checksum modes fail closed until checksum verification is implemented.
-// Inputs: A valid XAR body whose header declares SHA-1 TOC checksum metadata.
+// Purpose: Verify XAR archives declaring an unsupported TOC checksum mode fail closed.
+// Inputs: A valid XAR body whose header declares an unassigned TOC checksum mode.
 // Outputs: Throws `ArchiveError` before parsing or extracting archive entries.
 TEST_CASE(xar_extraction_rejects_unverified_toc_checksum_algorithm) {
     const auto root = test_temp_dir("xar-toc-checksum");
@@ -639,7 +666,7 @@ TEST_CASE(xar_extraction_rejects_unverified_toc_checksum_algorithm) {
                             std::to_string(payload.size()) + "</size></data></file></toc></xar>";
     write_xar_fixture(
         archive, toc,
-        std::span<const unsigned char>(reinterpret_cast<const unsigned char*>(payload.data()), payload.size()), 1U);
+        std::span<const unsigned char>(reinterpret_cast<const unsigned char*>(payload.data()), payload.size()), 5U);
 
     bool rejected = false;
     try {
@@ -650,6 +677,186 @@ TEST_CASE(xar_extraction_rejects_unverified_toc_checksum_algorithm) {
     REQUIRE_TRUE(rejected);
     REQUIRE_EQ(count_regular_files(root / "out"), static_cast<std::uint64_t>(0));
 }
+
+#ifdef _WIN32
+TEST_CASE(xar_checks_sha1_over_encoded_toc_before_admission) {
+    // Python zlib and hashlib generated this TOC and digest. Its file occupies
+    // heap bytes 0 through 4, while the declared checksum starts at byte 8.
+    constexpr std::array<unsigned char, 134> encoded{
+        0x78U, 0xDAU, 0x5DU, 0x8FU, 0x51U, 0x0AU, 0xC2U, 0x30U, 0x10U, 0x44U, 0xAFU, 0x22U, 0x3DU, 0x80U, 0x5BU,
+        0x85U, 0x82U, 0x1FU, 0xE3U, 0xDEU, 0x65U, 0x4DU, 0x37U, 0xA6U, 0x98U, 0x26U, 0xC5U, 0x44U, 0x68U, 0x3CU,
+        0xBDU, 0x36U, 0x6DU, 0xFDU, 0xF0U, 0xEFU, 0x31U, 0xECU, 0xF0U, 0x66U, 0x31U, 0xCBU, 0x93U, 0x91U, 0xA3U,
+        0x61U, 0x18U, 0xA7U, 0xE6U, 0x91U, 0x5EU, 0xE3U, 0x21U, 0xE5U, 0xE2U, 0xF5U, 0xDAU, 0x24U, 0x27U, 0xA7U,
+        0x86U, 0x11U, 0xADU, 0x4DU, 0x9AU, 0xF9U, 0x02U, 0xDAU, 0x08U, 0x69U, 0x78U, 0x2BU, 0x9FU, 0x5BU, 0x50U,
+        0x05U, 0xD0U, 0x5EU, 0x64U, 0xD8U, 0xC1U, 0x7FU, 0x83U, 0x20U, 0xA3U, 0xF2U, 0x24U, 0xC5U, 0x47U, 0xE9U,
+        0x8FU, 0xB7U, 0x21U, 0x80U, 0x6AU, 0x82U, 0x5CU, 0x26U, 0xE5U, 0xE5U, 0x04U, 0x54U, 0x11U, 0xBDU, 0x64U,
+        0x61U, 0x78U, 0x0DU, 0xF7U, 0xECU, 0xB8U, 0x03U, 0x6DU, 0xB4U, 0x2BU, 0xDBU, 0x3FU, 0x65U, 0xF7U, 0x33U,
+        0xAEU, 0x45U, 0x5AU, 0x75U, 0x54U, 0xD7U, 0xD3U, 0xF2U, 0xC8U, 0x07U, 0x68U, 0xE3U, 0x48U, 0x17U,
+    };
+    constexpr std::array<unsigned char, 28> heap{
+        'h',   'e',   'l',   'l',   'o',   0U,    0U,    0U,    0xD6U, 0x7BU, 0xA0U, 0x8FU, 0xE2U, 0x23U,
+        0xF5U, 0xA1U, 0xC8U, 0xC7U, 0xE9U, 0x15U, 0x2BU, 0x26U, 0x29U, 0xDCU, 0x63U, 0x8AU, 0xDCU, 0xD0U,
+    };
+    flitzzip_test::ScopedTestDirectory cleanup{test_temp_dir("xar-sha1-toc")};
+    const auto archive = cleanup.path / "archive.xar";
+    const auto output = cleanup.path / "out";
+    const auto file = output / "payload.bin";
+    write_xar_encoded_fixture(archive, encoded, 206U, heap, 1U);
+    const auto wire = read_text_file(archive);
+    unsigned checkpoints = 0;
+    const auto inventory = flitzzip::inspect_xar(archive, [&] { ++checkpoints; });
+    REQUIRE_EQ(inventory.members.size(), 1U);
+    REQUIRE_EQ(inventory.members.front().path, "payload.bin");
+    // The final checkpoint appends the single inventory row. Interrupt the
+    // preceding checksum checkpoint and confirm the exact source can be read again.
+    REQUIRE_TRUE(checkpoints >= 2U);
+    struct Interrupted {};
+    unsigned observed = 0;
+    bool cancelled = false;
+    try {
+        (void)flitzzip::inspect_xar(archive, [&] {
+            if (++observed == checkpoints - 1U) {
+                throw Interrupted{};
+            }
+        });
+    } catch (const Interrupted&) {
+        cancelled = true;
+    }
+    REQUIRE_TRUE(cancelled);
+    REQUIRE_EQ(read_text_file(archive), wire);
+    const auto verified = flitzzip::verify_xar(archive);
+    REQUIRE_EQ(verified.input_bytes, wire.size());
+    REQUIRE_EQ(verified.output_bytes, 5U);
+    REQUIRE_EQ(verified.entries, 1U);
+    (void)flitzzip::extract_xar(archive, output, false);
+    REQUIRE_EQ(read_text_file(file), "hello");
+
+    auto invalid_heap = heap;
+    invalid_heap.back() ^= 1U;
+    write_xar_encoded_fixture(archive, encoded, 206U, invalid_heap, 1U);
+    const auto require_mismatch = [](const auto& operation) {
+        bool rejected = false;
+        try {
+            operation();
+        } catch (const flitzzip::ArchiveError& error) {
+            rejected = std::string_view(error.what()).find("XAR TOC SHA-1 checksum mismatch") != std::string_view::npos;
+        }
+        REQUIRE_TRUE(rejected);
+    };
+    require_mismatch([&] { (void)flitzzip::inspect_xar(archive); });
+    require_mismatch([&] { (void)flitzzip::verify_xar(archive); });
+    require_mismatch([&] { (void)flitzzip::extract_xar(archive, output, true); });
+    REQUIRE_EQ(read_text_file(file), "hello");
+    write_xar_encoded_fixture(archive, encoded, 206U, heap, 1U);
+    REQUIRE_EQ(read_text_file(archive), wire);
+    REQUIRE_EQ(flitzzip::verify_xar(archive).entries, 1U);
+}
+
+TEST_CASE(xar_checks_both_file_digest_scopes_and_empty_members) {
+    // Python zlib encoded "hello". Independent hashlib values cover the
+    // encoded sequence, its decoded text and an empty stored member.
+    constexpr std::array<unsigned char, 13U> encoded{0x78U, 0xDAU, 0xCBU, 0x48U, 0xCDU, 0xC9U, 0xC9U,
+                                                     0x07U, 0x00U, 0x06U, 0x2CU, 0x02U, 0x15U};
+    constexpr std::string_view decoded_digest = "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824";
+    constexpr std::string_view data =
+        "<length>13</length><offset>0</offset><size>5</size><encoding style='application/x-gzip'/>"
+        "<archived-checksum style='sha512'>"
+        "5666560092ad5134519618d44bad69fb667a546d3d251082e28dc981475a56dbd81"
+        "d14072c5f36b3669c4347628264182e2382e553f5e49e01c7dda152409517"
+        "</archived-checksum>";
+    auto toc = "<xar><toc>" +
+               stored_xar_entry("payload.bin", std::string(data) + "<unarchived-checksum style='SHA256'>" +
+                                                   std::string(decoded_digest) + "</unarchived-checksum>") +
+               stored_xar_entry("empty.bin", "<length>0</length><offset>13</offset><size>0</size>"
+                                             "<archived-checksum style='none'/>"
+                                             "<extracted-checksum style='md5'>d41d8cd98f00b204e9800998ecf8427e"
+                                             "</extracted-checksum>") +
+               "</toc></xar>";
+    flitzzip_test::ScopedTestDirectory cleanup{test_temp_dir("xar-member-digests")};
+    const auto archive = cleanup.path / "archive.xar";
+    const auto output = cleanup.path / "out";
+    const auto restored = output / "payload.bin";
+    write_xar_fixture(archive, toc, encoded);
+    auto stats = flitzzip::verify_xar(archive);
+    REQUIRE_EQ(stats.output_bytes, 5U);
+    REQUIRE_EQ(stats.entries, 2U);
+    (void)flitzzip::extract_xar(archive, output, false);
+    REQUIRE_EQ(read_text_file(restored), "hello");
+    REQUIRE_EQ(std::filesystem::file_size(output / "empty.bin"), 0U);
+    const auto before = read_text_file(archive);
+    const auto digest_offset = toc.find(decoded_digest);
+    REQUIRE_TRUE(digest_offset != std::string::npos);
+    toc[digest_offset] = '3';
+    write_xar_fixture(archive, toc, encoded);
+    const auto inventory = flitzzip::inspect_xar(archive);
+    REQUIRE_EQ(inventory.members.size(), 2U);
+    REQUIRE_EQ(inventory.checked_member_payloads, 0U);
+    bool completed = false;
+    bool rejected = false;
+    try {
+        (void)flitzzip::verify_xar(archive, [&](const flitzzip::ProgressSnapshot& progress) {
+            completed = completed || progress.completed_entries != 0U;
+        });
+    } catch (const flitzzip::ArchiveError& error) {
+        rejected =
+            std::string_view(error.what()).find("XAR extracted payload checksum mismatch") != std::string_view::npos;
+    }
+    REQUIRE_TRUE(rejected);
+    REQUIRE_TRUE(!completed);
+    rejected = false;
+    try {
+        (void)flitzzip::extract_xar(archive, output, true);
+    } catch (const flitzzip::ArchiveError& error) {
+        rejected =
+            std::string_view(error.what()).find("XAR extracted payload checksum mismatch") != std::string_view::npos;
+    }
+    REQUIRE_TRUE(rejected);
+    REQUIRE_EQ(read_text_file(restored), "hello");
+    toc[digest_offset] = '2';
+    write_xar_fixture(archive, toc, encoded);
+    REQUIRE_EQ(read_text_file(archive), before);
+    REQUIRE_EQ(flitzzip::verify_xar(archive).entries, 2U);
+}
+
+TEST_CASE(xar_checks_sha512_toc_with_full_width_heap_digest) {
+    // Independent zlib-compressed XML declares a 64-byte SHA-512 digest
+    // at heap offset zero and a one-byte stored file immediately after it.
+    constexpr std::array<unsigned char, 128> encoded{
+        0x78U, 0xDAU, 0x55U, 0x8FU, 0xD1U, 0x0EU, 0x82U, 0x30U, 0x0CU, 0x45U, 0x7FU, 0xC5U, 0xF0U, 0x03U, 0x75U, 0x46U,
+        0x79U, 0xBAU, 0xF6U, 0x5FU, 0x96U, 0xD9U, 0x31U, 0xE2U, 0x00U, 0x63U, 0x6BU, 0x02U, 0x7EU, 0xBDU, 0x6EU, 0x80U,
+        0x89U, 0x4FU, 0x3DU, 0x69U, 0x73U, 0x7BU, 0x5AU, 0xCCU, 0xFEU, 0xC9U, 0xB0U, 0x29U, 0x30U, 0x42U, 0x92U, 0x70U,
+        0xD7U, 0xD7U, 0x70U, 0x50U, 0x5BU, 0xB2U, 0x5CU, 0x1BU, 0x4DU, 0xFEU, 0xE2U, 0x4EU, 0x0DU, 0x63U, 0x8AU, 0x51U,
+        0xC5U, 0xF8U, 0x08U, 0xDAU, 0x08U, 0xDAU, 0xBFU, 0x85U, 0xDBU, 0x33U, 0xA8U, 0x02U, 0x68U, 0x8FU, 0x32U, 0x62U,
+        0x9FU, 0xBFU, 0x8DU, 0xD1U, 0x0FU, 0xC2U, 0x33U, 0xA8U, 0x56U, 0xD8U, 0xF2U, 0x10U, 0x2EU, 0x03U, 0x50U, 0x45U,
+        0xDCU, 0xBCU, 0x79U, 0x46U, 0x96U, 0xB1U, 0xB3U, 0xC4U, 0x0EU, 0xB4U, 0xD1U, 0x2EU, 0x2AU, 0x8BU, 0xFFU, 0x4CU,
+        0xEEU, 0x27U, 0x5AU, 0x93U, 0xB4U, 0x5AU, 0xA8U, 0x9EU, 0x4DU, 0xE5U, 0x83U, 0x0FU, 0x16U, 0x1AU, 0x44U, 0xD7U,
+    };
+    constexpr std::array<unsigned char, 65> heap{
+        0xDFU, 0xA3U, 0x9FU, 0xFAU, 0x30U, 0xAEU, 0x76U, 0xAFU, 0x95U, 0x05U, 0xF1U, 0x66U, 0xDBU,
+        0xF6U, 0xFBU, 0x95U, 0xCBU, 0x65U, 0x58U, 0x92U, 0x35U, 0x2CU, 0xC3U, 0xA2U, 0xCDU, 0x7EU,
+        0x21U, 0x9FU, 0x23U, 0xD8U, 0x90U, 0x5BU, 0xEAU, 0x66U, 0x55U, 0xA4U, 0xA3U, 0x49U, 0x3EU,
+        0x55U, 0x7EU, 0xCCU, 0x1FU, 0x0AU, 0xFFU, 0xB4U, 0x56U, 0x38U, 0x5FU, 0x67U, 0xBAU, 0x47U,
+        0x56U, 0x71U, 0xA6U, 0x9BU, 0xB4U, 0x0DU, 0x51U, 0x0FU, 0x7FU, 0xB1U, 0x52U, 0xD3U, 0x78U,
+    };
+    flitzzip_test::ScopedTestDirectory cleanup{test_temp_dir("xar-sha512-toc")};
+    const auto archive = cleanup.path / "archive.xar";
+    write_xar_encoded_fixture(archive, encoded, 199U, heap, 4U);
+    const auto inventory = flitzzip::inspect_xar(archive);
+    REQUIRE_EQ(inventory.members.size(), 1U);
+    REQUIRE_EQ(inventory.members.front().path, "x");
+    REQUIRE_EQ(flitzzip::verify_xar(archive).output_bytes, 1U);
+    auto invalid_heap = heap;
+    invalid_heap[63] ^= 1U;
+    write_xar_encoded_fixture(archive, encoded, 199U, invalid_heap, 4U);
+    bool rejected = false;
+    try {
+        (void)flitzzip::verify_xar(archive);
+    } catch (const flitzzip::ArchiveError& error) {
+        rejected = std::string_view(error.what()).find("XAR TOC SHA-512 checksum mismatch") != std::string_view::npos;
+    }
+    REQUIRE_TRUE(rejected);
+}
+#endif
 
 // Purpose: Verify corrupt compressed XAR payloads are rejected before publication.
 // Inputs: A valid XAR fixture with one heap byte flipped.
@@ -669,6 +876,12 @@ TEST_CASE(xar_extraction_rejects_corrupt_zlib_payload_before_output) {
                             "</size>"
                             "<encoding style=\"application/x-gzip\"/></data></file></toc></xar>";
     write_xar_fixture(archive, toc, compressed_payload);
+
+    const auto inventory = flitzzip::inspect_xar(archive);
+    REQUIRE_EQ(inventory.members.size(), 1U);
+    REQUIRE_EQ(inventory.members[0].path, "payload.txt");
+    REQUIRE_EQ(inventory.members[0].size, payload.size());
+    REQUIRE_TRUE(!std::filesystem::exists(root / "out"));
 
     bool rejected = false;
     try {
@@ -707,17 +920,20 @@ void require_xar_archive_rejected(const std::filesystem::path& archive, const st
                                   std::string_view diagnostic) {
     std::filesystem::create_directories(destination);
     write_xar_bytes(destination / "file.txt", "retain");
-    unsigned callbacks = 0;
+    unsigned validation_callbacks = 0;
     bool rejected = false;
     try {
-        (void)flitzzip::extract_xar(archive, destination, true,
-                                    [&](const flitzzip::ProgressSnapshot&) { ++callbacks; });
+        (void)flitzzip::extract_xar(archive, destination, true, [&](const flitzzip::ProgressSnapshot& progress) {
+            REQUIRE_TRUE(flitzzip_test::is_prepublication_progress(progress));
+            REQUIRE_EQ(progress.note, "Validating");
+            ++validation_callbacks;
+        });
     } catch (const flitzzip::ArchiveError& error) {
         REQUIRE_TRUE(std::string_view(error.what()).find(diagnostic) != std::string_view::npos);
         rejected = true;
     }
     REQUIRE_TRUE(rejected);
-    REQUIRE_EQ(callbacks, 0U);
+    REQUIRE_TRUE(validation_callbacks > 0U);
     REQUIRE_EQ(read_text_file(destination / "file.txt"), "retain");
     REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(destination), std::filesystem::directory_iterator()),
                1);
@@ -727,7 +943,7 @@ void require_xar_archive_rejected(const std::filesystem::path& archive, const st
 
 // Purpose: Exercise binary XAR framing independently of XML and decompression error handling.
 // Inputs: A known-good stored entry and hostile header/TOC sizes, versions and checksum algorithms.
-// Outputs: Precise admission errors without filesystem or callback effects, followed by exact valid readback.
+// Outputs: Precise admission errors with validation-only progress, preserved files and exact valid readback.
 TEST_CASE(xar_binary_header_failure_matrix_preserves_destination) {
     const auto root = test_temp_dir("xar-binary-header-matrix");
     const auto archive = root / "header.xar";
@@ -761,6 +977,11 @@ TEST_CASE(xar_binary_header_failure_matrix_preserves_destination) {
         write_xar_bytes(archive, bytes);
         require_xar_archive_rejected(archive, output, mutation.diagnostic);
     }
+    auto padded = valid;
+    padded.insert(padded.size() - heap.size(), 1U, '\0');
+    set_xar_field(padded, 8U, 8U, padded.size() - 28U - heap.size());
+    write_xar_bytes(archive, padded);
+    require_xar_archive_rejected(archive, output, "inflate XAR TOC");
     write_xar_bytes(archive, valid);
     const auto stats = flitzzip::extract_xar(archive, output, true);
     REQUIRE_EQ(stats.output_bytes, 1U);
@@ -817,4 +1038,133 @@ TEST_CASE(xar_payload_validation_rejects_inexact_streams_before_output) {
             REQUIRE_EQ(read_text_file(output / "file.txt"), payload);
         }
     }
+}
+
+// The decoded TOC occupies several windows even though its stored payload is one byte.
+TEST_CASE(xar_extraction_cancels_during_toc_inflation) {
+    flitzzip_test::ScopedTestDirectory cleanup{test_temp_dir("xar-toc-validation-cancel")};
+    const auto archive = cleanup.path / "input.xar";
+    const auto output = cleanup.path / "output";
+    const std::array<unsigned char, 1> heap{'z'};
+    const auto toc =
+        "<xar><toc>" + std::string(4U * 65536U + 17U, ' ') + stored_xar_entry("payload.bin") + "</toc></xar>";
+    write_xar_fixture(archive, toc, heap);
+    flitzzip_test::require_stream_fixture_readback(archive, output, "z", flitzzip::extract_xar);
+    flitzzip_test::require_validation_cancellation(archive, output, "payload.bin", "z", flitzzip::extract_xar, 5U,
+                                                   "Validating");
+    std::filesystem::remove_all(cleanup.path);
+}
+
+// Caps the fixture below one MiB while exercising multiple stored reads and inflate output windows.
+TEST_CASE(xar_extraction_cancels_during_payload_prevalidation) {
+    for (const bool compressed : {false, true}) {
+        flitzzip_test::with_stream_cancellation_fixture(
+            compressed ? "xar-zlib-validation-cancel" : "xar-stored-validation-cancel",
+            [compressed](const auto& root, const auto& expected) {
+                const auto archive = root / "input.xar";
+                write_xar_progress_fixture(archive, expected, compressed);
+                return archive;
+            },
+            [](const auto& archive, const auto& output, const auto& expected) {
+                flitzzip_test::require_stream_fixture_readback(archive, output, expected, flitzzip::extract_xar);
+                // This checkpoint is beyond the phase and entry boundaries even for a single-file archive.
+                flitzzip_test::require_validation_cancellation(archive, output, "payload.bin", expected,
+                                                               flitzzip::extract_xar, 7U, "Validating");
+            });
+    }
+}
+
+// The read-only route shares all payload checkpoints and releases the source
+// after cancellation, including for stored members without a stream checksum.
+TEST_CASE(xar_readback_reports_only_complete_payloads) {
+    struct Interrupted {};
+    struct Observer {
+        bool cancel = false;
+        unsigned validating = 0;
+        flitzzip::ProgressSnapshot complete;
+        void operator()(const flitzzip::ProgressSnapshot& status) {
+            REQUIRE_EQ(status.operation, flitzzip::OperationKind::Verify);
+            if (status.note == "Validating") {
+                REQUIRE_EQ(status.processed_bytes, 0U);
+                REQUIRE_EQ(status.completed_entries, 0U);
+                if (++validating == 7U && cancel) {
+                    throw Interrupted{};
+                }
+            } else {
+                complete = status;
+            }
+        }
+    };
+    const auto verify = flitzzip::archive_verifier_for(flitzzip::ArchiveFormat::Xar);
+    REQUIRE_TRUE(verify != nullptr);
+    const std::string payload(3U * 65536U + 17U, 'x');
+    for (const bool compressed : {false, true}) {
+        flitzzip_test::ScopedTestDirectory cleanup{
+            test_temp_dir(compressed ? "xar-zlib-readback" : "xar-stored-readback")};
+        const auto archive = cleanup.path / "source.xar";
+        write_xar_progress_fixture(archive, payload, compressed);
+        const auto wire = read_text_file(archive);
+        const flitzzip::ProgressCallback cancelling = Observer{.cancel = true};
+        bool cancelled = false;
+        try {
+            (void)verify(archive, {}, cancelling);
+        } catch (const Interrupted&) {
+            cancelled = true;
+        }
+        REQUIRE_TRUE(cancelled);
+        REQUIRE_EQ(cancelling.target<Observer>()->validating, 7U);
+        REQUIRE_EQ(cancelling.target<Observer>()->complete.completed_entries, 0U);
+
+        const auto renamed = cleanup.path / "retry.xar";
+        std::filesystem::rename(archive, renamed);
+        const flitzzip::ProgressCallback retry = Observer{};
+        const auto stats = verify(renamed, {}, retry);
+        REQUIRE_EQ(stats.input_bytes, wire.size());
+        REQUIRE_EQ(stats.output_bytes, payload.size());
+        REQUIRE_EQ(stats.entries, 1U);
+        REQUIRE_TRUE(!stats.gpu_used);
+        REQUIRE_TRUE(retry.target<Observer>()->validating > 7U);
+        REQUIRE_EQ(retry.target<Observer>()->complete.completed_entries, 1U);
+        REQUIRE_EQ(retry.target<Observer>()->complete.processed_bytes, payload.size());
+        REQUIRE_EQ(read_text_file(renamed), wire);
+        REQUIRE_EQ(
+            std::distance(std::filesystem::directory_iterator(cleanup.path), std::filesystem::directory_iterator{}), 1);
+    }
+}
+
+// The observer can still interrupt after the file's final write and before the destination is replaced.
+TEST_CASE(xar_extraction_cancels_after_output_close_before_publish) {
+    flitzzip_test::ScopedTestDirectory cleanup{test_temp_dir("xar-before-publish-cancel")};
+    const auto archive = cleanup.path / "input.xar";
+    const auto output = cleanup.path / "output";
+    const auto target = output / "payload.bin";
+    std::filesystem::create_directory(output);
+    for (const auto size : {0U, 65536U + 17U}) {
+        const auto expected = flitzzip_test::stream_cancellation_payload(size);
+        write_xar_progress_fixture(archive, expected, false);
+        std::ofstream(target, std::ios::binary | std::ios::trunc) << "existing file";
+        unsigned full_snapshots = 0;
+        bool interrupted = false;
+        try {
+            (void)flitzzip::extract_xar(archive, output, true, [&](const auto& state) {
+                if (state.total_entries == 1U && state.completed_entries == 0U &&
+                    state.current_entry == "payload.bin" && state.processed_bytes == state.total_bytes &&
+                    ++full_snapshots == 2U) {
+                    throw flitzzip_test::SourceSessionInterrupted();
+                }
+            });
+        } catch (const flitzzip_test::SourceSessionInterrupted&) {
+            interrupted = true;
+        }
+        REQUIRE_TRUE(interrupted);
+        REQUIRE_EQ(read_text_file(target), "existing file");
+        REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(output), std::filesystem::directory_iterator{}),
+                   1);
+        DWORD error = ERROR_SUCCESS;
+        REQUIRE_TRUE(flitzzip_test::source_writer_available(archive, error));
+        const auto stats = flitzzip::extract_xar(archive, output, true);
+        REQUIRE_EQ(stats.output_bytes, expected.size());
+        REQUIRE_EQ(read_text_file(target), expected);
+    }
+    std::filesystem::remove_all(cleanup.path);
 }

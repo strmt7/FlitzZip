@@ -1,10 +1,13 @@
 #pragma once
 
+#include "core/progress.hpp"
+
 #include <cstddef>
 #include <cstdint>
 #include <span>
 #include <filesystem>
 #include <string>
+#include <string_view>
 
 namespace flitzzip {
 
@@ -29,10 +32,20 @@ struct IntegrityResult {
 };
 
 // Purpose: Optionally compute a file integrity hash.
-// Inputs: `path` is the existing file to hash and `mode` selects disabled or SHA-256 hashing.
+// Inputs: `path` is the existing file to hash and `mode` selects disabled or SHA-256 hashing. The optional
+// synchronous checkpoint runs before each bounded file read and can throw to cancel.
 // Outputs: Returns attempted/algorithm/digest data; throws `ArchiveError` when hashing is enabled and the file/provider
 // cannot be opened.
-IntegrityResult hash_file(const std::filesystem::path& path, IntegrityMode mode);
+IntegrityResult hash_file(const std::filesystem::path& path, IntegrityMode mode,
+                          const ProgressCheckpoint& checkpoint = {});
+
+// Validate the CLI's expected SHA-256 option and return the lowercase provider representation.
+std::string normalize_expected_sha256(std::string digest);
+
+// Hash a caller-pinned archive and return the verified digest. The expected digest is normalized ASCII hex.
+// A mismatch or cancelled read throws before the caller can use the archive.
+IntegrityResult require_matching_sha256(const std::filesystem::path& path, std::string_view expected,
+                                        const ProgressCheckpoint& checkpoint = {});
 
 // Purpose: Optionally compute a file or deterministic directory-tree integrity hash.
 // Inputs: `path` is an existing regular file or directory and `mode` selects disabled or SHA-256 hashing.

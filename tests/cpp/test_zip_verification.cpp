@@ -7,6 +7,7 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -186,6 +187,31 @@ TEST_CASE(zip_write_verification_cancellation_preserves_destination) {
     }
 }
 
+// Inspect complete ordered ZIP member metadata independently of the payload CRC.
+TEST_CASE(zip_inspection_reports_admitted_headers_without_decoding_payload) {
+    const auto root = test_temp_dir("zip-inventory");
+    const auto archive = root / "inventory.zipx";
+    const std::string payload_name = "folder/caf\xC3\xA9.txt";
+    write_verification_zip(archive, {{payload_name, "payload"}, {"folder/", ""}, {"empty.txt", ""}});
+    corrupt_verification_zip(archive, static_cast<std::streamoff>(30U + payload_name.size()));
+    const auto inventory = flitzzip::inspect_zip(archive);
+    REQUIRE_EQ(inventory.archive_bytes, std::filesystem::file_size(archive));
+    REQUIRE_EQ(inventory.declared_output_bytes, 7U);
+    REQUIRE_EQ(inventory.members.size(), 3U);
+    REQUIRE_EQ(inventory.members[0].path, payload_name);
+    REQUIRE_EQ(inventory.members[0].size, 7U);
+    REQUIRE_EQ(inventory.members[1].path, "folder");
+    REQUIRE_TRUE(inventory.members[1].directory);
+    REQUIRE_EQ(inventory.members[1].size, 0U);
+    REQUIRE_EQ(inventory.members[2].path, "empty.txt");
+    REQUIRE_TRUE(!inventory.members[2].directory);
+    REQUIRE_EQ(inventory.members[2].size, 0U);
+    require_zip_verification_rejected(archive);
+    corrupt_verification_zip(archive, static_cast<std::streamoff>(30U + payload_name.size()));
+    REQUIRE_EQ(flitzzip::verify_zip(archive).output_bytes, 7U);
+    std::filesystem::remove_all(root);
+}
+
 // Purpose: Validate local headers even when the member has no decoded payload.
 // Inputs: Otherwise valid empty-file and directory ZIPs with a corrupted local-header signature.
 // Outputs: Requires rejection without output; central-directory-only validation must not report success.
@@ -196,6 +222,14 @@ TEST_CASE(zip_verification_rejects_corrupt_empty_entry_headers) {
         write_verification_zip(archive, {{name, ""}});
         corrupt_verification_zip(archive, 0);
         require_zip_verification_rejected(archive);
+        bool rejected = false;
+        try {
+            (void)flitzzip::inspect_zip(archive);
+        } catch (const flitzzip::ArchiveError& error) {
+            rejected =
+                std::string_view(error.what()).find("ZIP entry headers failed verification") != std::string_view::npos;
+        }
+        REQUIRE_TRUE(rejected);
         std::filesystem::remove_all(root);
     }
 }

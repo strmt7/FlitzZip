@@ -9,12 +9,50 @@ import sys
 import tempfile
 import threading
 import unittest
+from contextlib import contextmanager
 from functools import partial
 from pathlib import Path
 from unittest.mock import patch
 
 from tools import native_build_provenance as provenance
+from tools.executable_path import executable_path
 from tools.native_build_provenance import canonical, capture_inputs, file_digest, input_path
+
+
+@contextmanager
+def directory_link(link: Path, target: Path):
+    """Own a real directory redirect for a test, including Windows without symlink privileges."""
+    if os.name == "nt":
+        with tempfile.TemporaryDirectory(prefix="flitzzip junction fixture ") as directory:
+            script = Path(directory) / "fixture.ps1"
+            script.write_text(
+                "param([string]$LinkPath,[string]$TargetPath)\n"
+                "New-Item -ItemType Junction -Path $LinkPath -Value $TargetPath -ErrorAction Stop | Out-Null\n",
+                encoding="utf-8",
+            )
+            subprocess.run(
+                [
+                    executable_path("powershell"),
+                    "-NoProfile",
+                    "-ExecutionPolicy",
+                    "Bypass",
+                    "-File",
+                    str(script),
+                    str(link),
+                    str(target),
+                ],
+                check=True,
+                capture_output=True,
+                timeout=10,
+            )
+        remove_link = link.rmdir
+    else:
+        link.symlink_to(target, target_is_directory=True)
+        remove_link = link.unlink
+    try:
+        yield
+    finally:
+        remove_link()
 
 
 class NativeBuildInputsTests(unittest.TestCase):
@@ -98,36 +136,12 @@ class NativeBuildInputsTests(unittest.TestCase):
         self.assertEqual(file_digest(input_path(self.root, "src/bounded.bin")), hashlib.sha256(content).hexdigest())
 
     # Purpose: Reject linked, nonregular and oversized inputs instead of hashing content outside the declared snapshot.
-    # Inputs: Private NTFS junction, directory and a small file exceeding an explicitly lowered admission bound.
-    # Outputs: Refusal leaves the real source untouched; the junction is removed without following its target.
-    @unittest.skipUnless(os.name == "nt", "Windows junction semantics")
+    # Inputs: Private directory link, directory and a small file exceeding an explicitly lowered admission bound.
+    # Outputs: Refusal leaves the real source untouched and cleanup removes only the link.
     def test_link_directory_and_extent_admission(self):
         alias = self.root / "src/alias"
-        script = self.root / "junction-fixture.ps1"
-        script.write_text(
-            "param([string]$LinkPath,[string]$TargetPath)\n"
-            "New-Item -ItemType Junction -Path $LinkPath -Value $TargetPath -ErrorAction Stop | Out-Null\n"
-        )
-        subprocess.run(
-            [
-                "powershell.exe",
-                "-NoProfile",
-                "-ExecutionPolicy",
-                "Bypass",
-                "-File",
-                str(script),
-                str(alias),
-                str(self.root / "docs"),
-            ],
-            check=True,
-            capture_output=True,
-            timeout=10,
-        )
-        try:
-            with self.assertRaisesRegex(ValueError, "links are not accepted"):
-                input_path(self.root, "src/alias")
-        finally:
-            os.rmdir(alias)
+        with directory_link(alias, self.root / "docs"), self.assertRaisesRegex(ValueError, "links are not accepted"):
+            input_path(self.root, "src/alias")
         with self.assertRaisesRegex(ValueError, "bounded regular file"):
             input_path(self.root, "src")
         with patch.object(provenance, "MAX_INPUT_BYTES", 4), self.assertRaisesRegex(ValueError, "bounded regular file"):

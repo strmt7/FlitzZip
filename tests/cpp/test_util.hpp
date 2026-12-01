@@ -1,7 +1,5 @@
 #pragma once
 
-#include "../../src/core/path_text.hpp"
-
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -10,8 +8,11 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#ifdef _WIN32
+#include "../../src/core/path_text.hpp"
 #include <windows.h>
 #include <winioctl.h>
+#endif
 
 using TestFunction = void (*)();
 enum class TestExecutionRole { Correctness, Measurement };
@@ -55,6 +56,7 @@ void register_test(std::string name, TestFunction fn, TestExecutionRole role = T
         }                                                                                                              \
     } while (false)
 
+#ifdef _WIN32
 // Purpose: Create a clean per-process temporary directory for one test.
 // Inputs: `name` is a stable test-specific label; `parent` defaults to the operating system's temporary root.
 // Outputs: Recreates the generated directory and returns an extended path usable beyond legacy Win32 limits.
@@ -159,3 +161,4 @@ inline void remove_test_directory_junction(const std::filesystem::path& junction
 }
 
 }  // namespace flitzzip_test
+#endif

@@ -1,4 +1,5 @@
 #include "core/archive.hpp"
+#include "core/archive_operations.hpp"
 #include "core/result.hpp"
 #include "test_flzip_helpers.hpp"
 #include "test_util.hpp"
@@ -210,6 +211,69 @@ TEST_CASE(flzip_write_verification_precedes_publication) {
     }
 }
 
+// Direct and registered creation must borrow the same mutable target through writing, readback, and cancellation.
+TEST_CASE(flzip_creation_preserves_original_stateful_observer) {
+    using flitzzip::OperationKind;
+    struct Interrupted {
+        OperationKind phase;
+    };
+    struct Observer {
+        OperationKind stop_at = OperationKind::Idle;
+        unsigned written = 0;
+        unsigned verified = 0;
+        void operator()(const flitzzip::ProgressSnapshot& snapshot) {
+            if (snapshot.operation == OperationKind::Compress) {
+                ++written;
+            } else if (snapshot.operation == OperationKind::Verify) {
+                ++verified;
+            }
+            if (snapshot.operation == stop_at) {
+                throw Interrupted{stop_at};
+            }
+        }
+    };
+    for (const bool routed : {false, true}) {
+        const auto root = test_temp_dir(routed ? "flzip-routed-observer" : "flzip-direct-observer");
+        const auto source = root / "source.txt";
+        const auto archive = root / "output.flzip";
+        const std::string payload = "source for stateful progress\n";
+        std::ofstream(source, std::ios::binary) << payload;
+        std::ofstream(archive, std::ios::binary) << "existing archive bytes";
+        auto options = verification_compress_options();
+        flitzzip::ProgressCallback callback = Observer{};
+        auto& observer = *callback.target<Observer>();
+        const auto create = [&] {
+            return routed ? flitzzip::create_archive_as(flitzzip::ArchiveFormat::FlitzZip, {source}, archive, options,
+                                                        callback)
+                          : flitzzip::compress_flzip({source}, archive, options, callback);
+        };
+        for (const auto phase : {OperationKind::Compress, OperationKind::Verify}) {
+            observer = {.stop_at = phase};
+            bool interrupted = false;
+            try {
+                (void)create();
+            } catch (const Interrupted& error) {
+                REQUIRE_EQ(error.phase, phase);
+                interrupted = true;
+            }
+            REQUIRE_TRUE(interrupted && observer.written != 0U);
+            REQUIRE_EQ(observer.verified != 0U, phase == OperationKind::Verify);
+            require_unpublished_verification(root, archive, true);
+        }
+        for (const bool checked : {false, true}) {
+            options.verify_after_write = checked;
+            observer = {};
+            REQUIRE_EQ(create().input_bytes, payload.size());
+            REQUIRE_TRUE(observer.written != 0U);
+            REQUIRE_EQ(observer.verified != 0U, checked);
+        }
+        flitzzip::ExtractOptions restore{.gpu_required = false, .force_cpu = true};
+        REQUIRE_EQ(flitzzip::extract_flzip(archive, root / "out", restore).entries, 1U);
+        REQUIRE_EQ(read_verification_fixture(root / "out" / source.filename()), payload);
+        std::filesystem::remove_all(root);
+    }
+}
+
 // Purpose: Preserve the destination when callers cancel at the start, middle, or completion of verification.
 // Inputs: A multi-window native source and new/replacement output paths, with an exception at each checkpoint.
 // Outputs: Requires the original callback exception, unchanged or absent final output, and complete staging cleanup.
@@ -233,7 +297,8 @@ TEST_CASE(flzip_write_verification_cancellation_preserves_destination) {
                         const bool at_start = snapshot.processed_bytes == 0;
                         const bool in_file =
                             snapshot.processed_bytes > 0 && snapshot.processed_bytes < snapshot.total_bytes;
-                        const bool at_end = snapshot.completed_entries == snapshot.total_entries;
+                        const bool at_end =
+                            snapshot.total_entries != 0U && snapshot.completed_entries == snapshot.total_entries;
                         if ((phase == 0 && at_start) || (phase == 1 && in_file) || (phase == 2 && at_end)) {
                             throw flitzzip::ArchiveError("test verification cancelled");
                         }
@@ -247,6 +312,75 @@ TEST_CASE(flzip_write_verification_cancellation_preserves_destination) {
             std::filesystem::remove_all(root);
         }
     }
+}
+
+// A valid multi-entry index must allow interruption during admission before extraction touches its destination.
+TEST_CASE(flzip_read_operations_cancel_during_metadata_preparation) {
+    using flitzzip::OperationKind;
+    const auto root = test_temp_dir("flzip-metadata-preparation");
+    const auto archive = root / "source.flzip";
+    const auto source = root / "tree";
+    const auto output = root / "out";
+    const auto target = output / "tree" / "data.txt";
+    const std::string payload = "metadata preparation fixture\n";
+    for (unsigned index = 0; index < 8U; ++index) {
+        std::filesystem::create_directories(source / ("dir-" + std::to_string(index)));
+    }
+    std::ofstream(source / "data.txt", std::ios::binary) << payload;
+    const auto created = flitzzip::compress_flzip({source}, archive, verification_compress_options());
+    REQUIRE_EQ(created.entries, 10U);
+    const flitzzip::ExtractOptions options{.gpu_required = false, .force_cpu = true, .overwrite = true};
+    const auto read = [&](OperationKind kind, const flitzzip::ProgressCallback& observer) {
+        return kind == OperationKind::Extract ? flitzzip::extract_flzip(archive, output, options, observer)
+                                              : flitzzip::verify_flzip(archive, options, observer);
+    };
+    struct Interrupted {};
+    struct Observer {
+        OperationKind kind;
+        unsigned calls = 0;
+        void operator()(const flitzzip::ProgressSnapshot& snapshot) {
+            REQUIRE_EQ(snapshot.operation, kind);
+            REQUIRE_EQ(snapshot.note, "Validating");
+            REQUIRE_EQ(snapshot.total_entries, 0U);
+            REQUIRE_EQ(snapshot.processed_bytes, 0U);
+            if (++calls == 3U) {
+                throw Interrupted{};
+            }
+        }
+    };
+    const auto cancel = [&](OperationKind kind) {
+        flitzzip::ProgressCallback observer = Observer{kind};
+        bool interrupted = false;
+        try {
+            (void)read(kind, observer);
+        } catch (const Interrupted&) {
+            interrupted = true;
+        }
+        REQUIRE_TRUE(interrupted);
+        REQUIRE_EQ(observer.target<Observer>()->calls, 3U);
+    };
+    cancel(OperationKind::Verify);
+    cancel(OperationKind::Extract);
+    REQUIRE_TRUE(!std::filesystem::exists(output));
+    std::filesystem::create_directories(target.parent_path());
+    std::ofstream(target, std::ios::binary) << "previous output";
+    cancel(OperationKind::Extract);
+    REQUIRE_EQ(read_verification_fixture(target), "previous output");
+    REQUIRE_EQ(
+        std::distance(std::filesystem::directory_iterator(target.parent_path()), std::filesystem::directory_iterator{}),
+        1);
+    for (const auto kind : {OperationKind::Verify, OperationKind::Extract}) {
+        flitzzip::ProgressSnapshot last;
+        const auto stats = read(kind, [&](const auto& snapshot) { last = snapshot; });
+        REQUIRE_EQ(stats.entries, created.entries);
+        REQUIRE_EQ(stats.input_bytes, created.output_bytes);
+        REQUIRE_EQ(stats.output_bytes, payload.size());
+        REQUIRE_EQ(last.operation, kind);
+        REQUIRE_EQ(last.completed_entries, created.entries);
+        REQUIRE_EQ(last.processed_bytes, payload.size());
+    }
+    REQUIRE_EQ(read_verification_fixture(target), payload);
+    std::filesystem::remove_all(root);
 }
 
 // Purpose: Let callers cancel native extraction between decode windows without exposing partial output.
@@ -380,6 +514,14 @@ TEST_CASE(flzip_verification_empty_archives_report_progress) {
         REQUIRE_EQ(snapshots.front().processed_bytes, 0U);
         REQUIRE_EQ(snapshots.back().completed_entries, index.entries.size());
         REQUIRE_EQ(snapshots.back().processed_bytes, snapshots.back().total_bytes);
+        snapshots.clear();
+        const auto extracted = flitzzip::extract_flzip(archive, root / "restored", options,
+                                                       [&](const auto& snapshot) { snapshots.push_back(snapshot); });
+        REQUIRE_TRUE(!snapshots.empty() && snapshots.back().note.empty());
+        REQUIRE_EQ(snapshots.back().operation, flitzzip::OperationKind::Extract);
+        REQUIRE_EQ(snapshots.back().completed_entries, extracted.entries);
+        REQUIRE_EQ(snapshots.back().processed_bytes, extracted.output_bytes);
+        std::filesystem::remove_all(root / "restored");
         bool cancelled = false;
         try {
             static_cast<void>(flitzzip::verify_flzip(

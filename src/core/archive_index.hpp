@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/archive_block_types.hpp"
+#include "core/progress.hpp"
 #include "core/resource_limits.hpp"
 
 #include <cstddef>
@@ -57,6 +58,11 @@ void write_archive_index(std::ostream& output, const ArchiveIndex& index);
 // Outputs: Parsed records or ArchiveError on malformed metadata. The archive reader separately validates the footer,
 // exact index consumption, payload extents, entry aggregates and paths before decoding or publication.
 ArchiveIndex read_archive_index(std::istream& input);
+
+// Parse exactly one index extent from the current input position without entering the following bytes.
+// Count checks use the declared extent. The synchronous checkpoint runs before each bounded input read.
+ArchiveIndex read_archive_index(std::istream& input, std::uint64_t index_size,
+                                const ProgressCheckpoint& checkpoint = {});
 
 // Purpose: Write a little-endian unsigned 16-bit integer to a binary stream.
 // Inputs: `output` is the destination stream and `value` is the integer to encode.

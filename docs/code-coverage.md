@@ -187,6 +187,11 @@ counters, optional phase presence and caller-owned stream failures. Shared outpu
 projection must preserve command help, field names, ordering and unit conversions.
 Component telemetry fixtures are not performance measurements; actual small CPU
 RAM and ZIP readback controls qualify their production consumers separately.
+The native collector also checks JSON archive inspection with an independently
+framed ZIP and both clear and blocked destinations. It requires the complete
+report, expected exit code, and unchanged caller files. The clear case also
+requires a digest independently computed over the fixture. The JSON input
+module is included in the scenario's source identity.
 
 Ordinary interaction regressions also check generated license headings, modal
 input isolation, scroll endpoints, fractional wheel input, drag cancellation and

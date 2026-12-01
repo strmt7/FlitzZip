@@ -346,6 +346,228 @@ void require_tar_fixture_rejected_by_both(const std::filesystem::path& archive, 
 
 }  // namespace
 
+// Inspect effective PAX fields in archive order. The filtered pass must also finish its wrapper.
+TEST_CASE(tar_inventory_uses_effective_paths_sizes_and_filter_finish) {
+    using flitzzip::ArchiveFormat;
+    const auto root = test_temp_dir("tar-inventory");
+    const auto tar = root / "input.tar";
+    const auto gz = root / "input.tgz";
+    {
+        const auto attributes = test_pax_record("path", "folder/caf\xC3\xA9.txt") + test_pax_record("size", "3");
+        std::ofstream output(tar, std::ios::binary);
+        append_tar_fixture_record(output, make_test_tar_header("folder/", '5', 0U));
+        append_tar_fixture_record(output, make_test_tar_header("PaxHeader", 'x', attributes.size()), attributes);
+        append_tar_fixture_record(output, make_test_tar_header("ignored", '0', 1U), "xyz");
+        append_tar_fixture_record(output, make_test_tar_header("empty.txt", '0', 0U));
+    }
+    (void)flitzzip::compress_gzip_file(tar, gz);
+    for (const bool filtered : {false, true}) {
+        const auto& archive = filtered ? gz : tar;
+        const auto format = filtered ? ArchiveFormat::TarGzip : ArchiveFormat::Tar;
+        const auto inventory = flitzzip::inspect_tar(archive, format);
+        REQUIRE_EQ(inventory.archive_bytes, std::filesystem::file_size(archive));
+        REQUIRE_EQ(inventory.declared_output_bytes, 3U);
+        REQUIRE_EQ(inventory.members.size(), 3U);
+        REQUIRE_EQ(inventory.members[0].path, "folder");
+        REQUIRE_TRUE(inventory.members[0].directory);
+        REQUIRE_EQ(inventory.members[1].path, "folder/caf\xC3\xA9.txt");
+        REQUIRE_EQ(inventory.members[1].size, 3U);
+        REQUIRE_EQ(inventory.members[2].path, "empty.txt");
+        REQUIRE_EQ(inventory.members[2].size, 0U);
+        REQUIRE_EQ(inventory.compression_stream_validated, filtered);
+    }
+    struct Interrupted {};
+    struct Observer {
+        unsigned checkpoints = 0;
+        void operator()(const flitzzip::ProgressSnapshot& snapshot) {
+            REQUIRE_EQ(snapshot.operation, flitzzip::OperationKind::Verify);
+            REQUIRE_EQ(snapshot.completed_entries, 0U);
+            if (++checkpoints == 4U) {
+                throw Interrupted{};
+            }
+        }
+    };
+    const flitzzip::ProgressCallback observer = Observer{};
+    bool cancelled = false;
+    try {
+        (void)flitzzip::verify_filtered_tar(gz, ArchiveFormat::TarGzip, observer);
+    } catch (const Interrupted&) {
+        cancelled = true;
+    }
+    REQUIRE_TRUE(cancelled);
+    REQUIRE_EQ(observer.target<Observer>()->checkpoints, 4U);
+    const auto retry = root / "retry.tgz";
+    std::filesystem::rename(gz, retry);
+    flitzzip::ProgressSnapshot completed;
+    const auto stats = flitzzip::verify_filtered_tar(retry, ArchiveFormat::TarGzip,
+                                                     [&](const auto& snapshot) { completed = snapshot; });
+    REQUIRE_EQ(stats.input_bytes, std::filesystem::file_size(retry));
+    REQUIRE_EQ(stats.output_bytes, 3U);
+    REQUIRE_EQ(stats.entries, 3U);
+    REQUIRE_EQ(completed.processed_bytes, stats.output_bytes);
+    REQUIRE_EQ(completed.completed_entries, stats.entries);
+
+    std::filesystem::resize_file(retry, std::filesystem::file_size(retry) - 1U);
+    for (const bool verify : {false, true}) {
+        bool rejected = false;
+        try {
+            if (verify) {
+                (void)flitzzip::verify_filtered_tar(retry, ArchiveFormat::TarGzip);
+            } else {
+                (void)flitzzip::inspect_tar(retry, ArchiveFormat::TarGzip);
+            }
+        } catch (const flitzzip::ArchiveError&) {
+            rejected = true;
+        }
+        REQUIRE_TRUE(rejected);
+    }
+    REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(root), std::filesystem::directory_iterator{}), 2);
+    std::filesystem::remove_all(root);
+}
+
+// Full readback observes ordinary member data and physical tail records.
+// Inventory of the same files can still seek directly to the next header.
+TEST_CASE(tar_plain_readback_reads_members_and_physical_tail) {
+    const auto root = test_temp_dir("tar-plain-readback");
+    const auto archive = root / "input.tar";
+    struct Interrupted {};
+    const auto observe = [&](std::size_t expected, std::size_t cancel_after = 0U) {
+        std::size_t calls = 0U;
+        flitzzip::ProgressSnapshot complete;
+        const auto stats = flitzzip::verify_tar(archive, flitzzip::ArchiveFormat::Tar, [&](const auto& snapshot) {
+            REQUIRE_EQ(snapshot.operation, flitzzip::OperationKind::Verify);
+            if (snapshot.note == "Validating") {
+                REQUIRE_EQ(snapshot.processed_bytes, 0U);
+                REQUIRE_EQ(snapshot.completed_entries, 0U);
+                if (++calls == cancel_after) {
+                    throw Interrupted{};
+                }
+            } else {
+                complete = snapshot;
+            }
+        });
+        REQUIRE_EQ(stats.input_bytes, std::filesystem::file_size(archive));
+        REQUIRE_EQ(stats.output_bytes, expected);
+        REQUIRE_EQ(complete.processed_bytes, expected);
+        REQUIRE_EQ(complete.completed_entries, 1U);
+        return calls;
+    };
+    const auto inventory_calls = [&] {
+        std::size_t count = 0U;
+        const auto inventory = flitzzip::inspect_tar(archive, flitzzip::ArchiveFormat::Tar, [&] { ++count; });
+        REQUIRE_EQ(inventory.members.size(), 1U);
+        return count;
+    };
+    write_one_entry_tar(archive, "payload.bin", '0', "a");
+    const auto small = observe(1U);
+    const auto indexed = inventory_calls();
+    const std::string payload(6U * 65536U + 1U, 'A');
+    write_one_entry_tar(archive, "payload.bin", '0', payload);
+    const auto large = observe(payload.size());
+    REQUIRE_TRUE(large >= small + 6U);
+    REQUIRE_EQ(inventory_calls(), indexed);
+    const auto end = std::filesystem::file_size(archive);
+    std::ofstream(archive, std::ios::binary | std::ios::app) << std::string(4U * 65536U, '\0');
+    bool interrupted = false;
+    try {
+        (void)observe(payload.size(), large + 2U);
+    } catch (const Interrupted&) {
+        interrupted = true;
+    }
+    REQUIRE_TRUE(interrupted);
+    REQUIRE_TRUE(observe(payload.size()) >= large + 4U);
+    std::filesystem::resize_file(archive, end - 1024U);
+    (void)observe(payload.size());
+    REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(root), std::filesystem::directory_iterator{}), 1);
+    std::filesystem::remove_all(root);
+}
+
+// Interrupt the final verification snapshot while the old archive is still
+// visible. A new run must keep write statistics and publish a readable TAR.
+TEST_CASE(tar_writers_verify_completed_private_output_before_replacement) {
+    using flitzzip::ArchiveFormat;
+    struct Interrupted {};
+    const auto root = test_temp_dir("tar-verify-before-publish");
+    const auto source = root / "input.txt";
+    const auto target = root / "archive";
+    const std::string payload(2U * 65536U + 7U, 'A');
+    std::ofstream(source, std::ios::binary) << payload;
+    for (auto format : {ArchiveFormat::Tar, ArchiveFormat::TarGzip, ArchiveFormat::TarBzip2, ArchiveFormat::TarZstd}) {
+        std::ofstream(target, std::ios::binary) << "prior";
+        bool cancelled = false;
+        try {
+            (void)flitzzip::create_tar_as(
+                format, {source}, target, {.verify_after_write = true}, [&](const auto& status) {
+                    if (status.operation == flitzzip::OperationKind::Verify && status.completed_entries == 1U) {
+                        REQUIRE_EQ(status.processed_bytes, payload.size());
+                        REQUIRE_EQ(std::filesystem::file_size(target), 5U);
+                        throw Interrupted{};
+                    }
+                });
+        } catch (const Interrupted&) {
+            cancelled = true;
+        }
+        REQUIRE_TRUE(cancelled);
+        std::string previous;
+        std::ifstream(target, std::ios::binary) >> previous;
+        REQUIRE_EQ(previous, "prior");
+        REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(root), std::filesystem::directory_iterator{}), 2);
+        const auto written = flitzzip::create_tar_as(format, {source}, target, {.verify_after_write = true});
+        const auto restored = flitzzip::verify_tar(target, format);
+        REQUIRE_EQ(written.entries, 1U);
+        REQUIRE_EQ(written.input_bytes, payload.size());
+        REQUIRE_EQ(written.output_bytes, std::filesystem::file_size(target));
+        REQUIRE_EQ(restored.output_bytes, payload.size());
+    }
+    std::filesystem::remove_all(root);
+}
+
+// A by-value observer must see its own validation and finish events through the original std::function target.
+TEST_CASE(tar_validation_and_finish_keep_the_original_observer) {
+    struct Interrupted {};
+    struct Observer {
+        bool cancel = false;
+        unsigned validation = 0;
+        unsigned finish = 0;
+        void operator()(const flitzzip::ProgressSnapshot& state) {
+            if (state.note == "Validating" && ++validation == 3U && cancel) {
+                throw Interrupted{};
+            }
+            if (state.note == "Finishing") {
+                ++finish;
+            }
+        }
+    };
+    const auto root = test_temp_dir("tar-stateful-observer");
+    const auto tar = root / "input.tar";
+    const auto gz = root / "input.tgz";
+    {
+        std::ofstream output(tar, std::ios::binary);
+        append_tar_fixture_record(output, make_test_tar_header("payload.txt", '0', 3U), "xyz");
+    }
+    (void)flitzzip::compress_gzip_file(tar, gz);
+    for (const bool filtered : {false, true}) {
+        const auto& archive = filtered ? gz : tar;
+        const auto destination = root / (filtered ? "filtered" : "plain");
+        const auto extract = filtered ? flitzzip::extract_tar_gzip : flitzzip::extract_tar;
+        const flitzzip::ProgressCallback cancelling = Observer{.cancel = true};
+        bool cancelled = false;
+        try {
+            (void)extract(archive, destination, false, cancelling);
+        } catch (const Interrupted&) {
+            cancelled = true;
+        }
+        REQUIRE_TRUE(cancelled);
+        REQUIRE_EQ(cancelling.target<Observer>()->validation, 3U);
+        REQUIRE_TRUE(!std::filesystem::exists(destination));
+        const flitzzip::ProgressCallback retry = Observer{};
+        REQUIRE_EQ(extract(archive, destination, false, retry).output_bytes, 3U);
+        REQUIRE_TRUE(retry.target<Observer>()->validation > 0U);
+        REQUIRE_EQ(retry.target<Observer>()->finish > 0U, filtered);
+    }
+    std::filesystem::remove_all(root);
+}
+
 // Purpose: Preserve the POSIX directory layout whose complete path occupies the USTAR prefix field.
 // Inputs: Empty name fields, short/full-width prefixes, plain/Gzip readers and a following ordinary file.
 // Outputs: Both readers create the exact directory and sibling file with consistent entry and byte counts.

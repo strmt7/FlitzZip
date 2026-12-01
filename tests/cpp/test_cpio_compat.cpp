@@ -5,6 +5,7 @@
 #include "test_archive_entry_progress.hpp"
 
 #include "core/archive_format.hpp"
+#include "core/archive_operations.hpp"
 #include "core/result.hpp"
 #include "cpio/cpio_adapter.hpp"
 #include "cpio/cpio_numeric.hpp"
@@ -186,6 +187,160 @@ TEST_CASE(cpio_extract_progress_reports_final_completed_entry) {
     }
 }
 
+// Keep the caller's own callback state through validation cancellation and filtered completion.
+TEST_CASE(cpio_validation_and_finish_keep_the_original_observer) {
+    struct Interrupted {};
+    struct Observer {
+        bool cancel = false;
+        unsigned validation = 0;
+        unsigned finish = 0;
+        void operator()(const flitzzip::ProgressSnapshot& state) {
+            if (state.note == "Validating" && ++validation == 3U && cancel) {
+                throw Interrupted{};
+            }
+            if (state.note == "Finishing") {
+                ++finish;
+            }
+        }
+    };
+    flitzzip_test::ScopedTestDirectory cleanup{test_temp_dir("cpio-stateful-observer")};
+    const auto cpio = cleanup.path / "input.cpio";
+    const auto gz = cleanup.path / "input.cpgz";
+    write_one_entry_cpio(cpio, "070701", "payload.txt", kTestCpioRegularMode, 1U, "read back", 0U);
+    (void)flitzzip::compress_gzip_file(cpio, gz);
+    for (const bool gzip : {false, true}) {
+        const auto destination = cleanup.path / (gzip ? "filtered" : "plain");
+        const auto extract = [&](const flitzzip::ProgressCallback& observer) {
+            return gzip ? flitzzip::extract_cpio_gzip(gz, destination, false, observer)
+                        : flitzzip::extract_cpio(cpio, destination, false, observer);
+        };
+        const flitzzip::ProgressCallback cancelling = Observer{.cancel = true};
+        bool cancelled = false;
+        try {
+            (void)extract(cancelling);
+        } catch (const Interrupted&) {
+            cancelled = true;
+        }
+        REQUIRE_TRUE(cancelled);
+        REQUIRE_EQ(cancelling.target<Observer>()->validation, 3U);
+        REQUIRE_TRUE(!std::filesystem::exists(destination));
+        const flitzzip::ProgressCallback retry = Observer{};
+        REQUIRE_EQ(extract(retry).output_bytes, 9U);
+        REQUIRE_TRUE(retry.target<Observer>()->validation > 0U);
+        REQUIRE_EQ(retry.target<Observer>()->finish > 0U, gzip);
+    }
+}
+
+// Verify the first pass with the same observer through cancellation and retry.
+TEST_CASE(cpio_gzip_readback_keeps_validation_and_completion_distinct) {
+    struct Interrupted {};
+    struct Observer {
+        bool cancel = false;
+        unsigned validating = 0;
+        flitzzip::ProgressSnapshot complete;
+        void operator()(const flitzzip::ProgressSnapshot& status) {
+            REQUIRE_EQ(status.operation, flitzzip::OperationKind::Verify);
+            if (status.note == "Validating") {
+                REQUIRE_EQ(status.processed_bytes, 0U);
+                REQUIRE_EQ(status.completed_entries, 0U);
+                if (++validating == 3U && cancel) {
+                    throw Interrupted{};
+                }
+            } else {
+                complete = status;
+            }
+        }
+    };
+    flitzzip_test::ScopedTestDirectory cleanup{test_temp_dir("cpio-gzip-readback")};
+    const auto cpio = cleanup.path / "source.cpio";
+    const auto gzip = cleanup.path / "source.cpgz";
+    const std::string payload(2U * 65536U + 17U, 'A');
+    write_one_entry_cpio(cpio, "070702", "payload.txt", kTestCpioRegularMode, 1U, payload,
+                         static_cast<std::uint32_t>(payload.size()) * 65U);
+    (void)flitzzip::compress_gzip_file(cpio, gzip);
+    const auto source_bytes = read_binary_file(gzip);
+    const auto verify = flitzzip::archive_verifier_for(flitzzip::ArchiveFormat::CpioGzip);
+    REQUIRE_TRUE(verify != nullptr);
+    const flitzzip::ProgressCallback cancelling = Observer{.cancel = true};
+    bool cancelled = false;
+    try {
+        (void)verify(gzip, {}, cancelling);
+    } catch (const Interrupted&) {
+        cancelled = true;
+    }
+    REQUIRE_TRUE(cancelled);
+    REQUIRE_EQ(cancelling.target<Observer>()->validating, 3U);
+    REQUIRE_EQ(cancelling.target<Observer>()->complete.completed_entries, 0U);
+    const auto renamed = cleanup.path / "retry.cpio.gz";
+    std::filesystem::rename(gzip, renamed);
+
+    const flitzzip::ProgressCallback retry = Observer{};
+    const auto stats = verify(renamed, {}, retry);
+    REQUIRE_EQ(stats.input_bytes, source_bytes.size());
+    REQUIRE_EQ(stats.output_bytes, payload.size());
+    REQUIRE_EQ(stats.entries, 1U);
+    REQUIRE_TRUE(!stats.gpu_used);
+    REQUIRE_TRUE(retry.target<Observer>()->validating > 3U);
+    REQUIRE_EQ(retry.target<Observer>()->complete.completed_entries, 1U);
+    REQUIRE_EQ(retry.target<Observer>()->complete.processed_bytes, payload.size());
+    REQUIRE_EQ(read_binary_file(renamed), source_bytes);
+    REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(cleanup.path), std::filesystem::directory_iterator{}),
+               2);
+}
+
+// An unchecked newc member and its trailer padding each require real read
+// windows. Keep the original callback and source through interruption and retry.
+TEST_CASE(cpio_plain_verification_reads_unchecked_payload_and_padding) {
+    flitzzip_test::ScopedTestDirectory cleanup{test_temp_dir("cpio-plain-readback")};
+    const auto source = cleanup.path / "source.cpio";
+    const auto verify = flitzzip::archive_verifier_for(flitzzip::ArchiveFormat::Cpio);
+    REQUIRE_TRUE(verify != nullptr);
+    struct Interrupted {};
+    auto verify_bytes = [&](std::size_t size, std::size_t stop_after = 0U) {
+        std::size_t validating = 0U;
+        bool completed = false;
+        const auto stats = verify(source, {}, [&](const auto& status) {
+            REQUIRE_EQ(status.operation, flitzzip::OperationKind::Verify);
+            if (status.note == "Validating") {
+                REQUIRE_TRUE(!completed);
+                REQUIRE_EQ(status.processed_bytes, 0U);
+                REQUIRE_EQ(status.completed_entries, 0U);
+                if (++validating == stop_after) {
+                    throw Interrupted{};
+                }
+            } else {
+                REQUIRE_TRUE(!completed);
+                REQUIRE_EQ(status.processed_bytes, size);
+                REQUIRE_EQ(status.completed_entries, 1U);
+                completed = true;
+            }
+        });
+        REQUIRE_TRUE(completed);
+        REQUIRE_EQ(stats.input_bytes, std::filesystem::file_size(source));
+        REQUIRE_EQ(stats.output_bytes, size);
+        return validating;
+    };
+    write_one_entry_cpio(source, "070701", "payload.txt", kTestCpioRegularMode, 1U, "a", 0U);
+    const auto small = verify_bytes(1U);
+    const std::string payload(6U * 65536U + 1U, 'A');
+    write_one_entry_cpio(source, "070701", "payload.txt", kTestCpioRegularMode, 1U, payload, 0U);
+    const auto large = verify_bytes(payload.size());
+    REQUIRE_TRUE(large >= small + 6U);
+    std::ofstream(source, std::ios::binary | std::ios::app) << std::string(3U * 65536U + 1U, '\0');
+    const auto bytes = read_binary_file(source);
+    bool interrupted = false;
+    try {
+        (void)verify_bytes(payload.size(), large + 2U);
+    } catch (const Interrupted&) {
+        interrupted = true;
+    }
+    REQUIRE_TRUE(interrupted);
+    REQUIRE_TRUE(verify_bytes(payload.size()) >= large + 3U);
+    REQUIRE_EQ(read_binary_file(source), bytes);
+    REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(cleanup.path), std::filesystem::directory_iterator{}),
+               1);
+}
+
 // Purpose: Check the production hex writer over every field width and unsigned boundary.
 // Inputs: Fixed literal oracles, powers of two and their neighbors, and 65,536 deterministic 32-bit values.
 // Outputs: Requires exactly eight uppercase ASCII bytes matching a separately constructed nibble oracle.
@@ -236,6 +391,9 @@ TEST_CASE(cpio_legacy_member_names_both_passes) {
     }
     const auto gzip = root / "fixture.cpio.gz";
     (void)flitzzip::compress_gzip_file({archive}, gzip);
+    const auto verify = flitzzip::archive_verifier_for(flitzzip::ArchiveFormat::CpioGzip);
+    REQUIRE_TRUE(verify != nullptr);
+    REQUIRE_EQ(verify(gzip, {.name_encoding = flitzzip::ArchivePathEncoding::HostCodePage}, {}).entries, 2U);
     for (const bool compressed : {false, true}) {
         const auto output = root / (compressed ? "gzip" : "plain");
         const auto stats =
@@ -524,6 +682,16 @@ TEST_CASE(cpio_crc_format_extracts_when_checksum_matches) {
         (void)flitzzip::compress_gzip_file(plain, wrapped);
         for (const bool compressed : {false, true}) {
             const auto output = root / (std::to_string(index) + (compressed ? "-gzip" : "-plain"));
+            const auto& archive = compressed ? wrapped : plain;
+            const auto inventory = flitzzip::inspect_cpio(archive, compressed, flitzzip::ArchivePathEncoding::Utf8);
+            REQUIRE_EQ(inventory.archive_bytes, std::filesystem::file_size(archive));
+            REQUIRE_EQ(inventory.members.size(), 1U);
+            REQUIRE_EQ(inventory.members.front().path, "payload.txt");
+            REQUIRE_EQ(inventory.members.front().size, payload.size());
+            REQUIRE_EQ(inventory.declared_output_bytes, payload.size());
+            REQUIRE_EQ(inventory.checked_member_payloads, 1U);
+            REQUIRE_EQ(inventory.compression_stream_validated, compressed);
+            REQUIRE_TRUE(!std::filesystem::exists(output));
             const auto stats = compressed ? flitzzip::extract_cpio_gzip(wrapped, output, false)
                                           : flitzzip::extract_cpio(plain, output, false);
             REQUIRE_EQ(stats.output_bytes, payload.size());
@@ -592,6 +760,14 @@ TEST_CASE(cpio_gzip_rejects_gzip_crc_mismatch_before_output) {
     write_binary_file(archive, bytes);
 
     const auto output = root / "out";
+    bool inspection_rejected = false;
+    try {
+        (void)flitzzip::inspect_cpio(archive, true, flitzzip::ArchivePathEncoding::Utf8);
+    } catch (const flitzzip::ArchiveError& error) {
+        inspection_rejected =
+            std::string_view(error.what()).find("Gzip CRC32 verification failed") != std::string_view::npos;
+    }
+    REQUIRE_TRUE(inspection_rejected);
     bool rejected = false;
     try {
         static_cast<void>(flitzzip::extract_cpio_gzip(archive, output, false));
@@ -706,4 +882,21 @@ TEST_CASE(cpio_metadata_mutation_matrix_covers_both_readers) {
     REQUIRE_EQ(flitzzip::extract_cpio_gzip(compressed, root / "out", true).output_bytes, 1U);
     REQUIRE_EQ(read_text_file(root / "out" / "payload.txt"), "z");
     std::filesystem::remove_all(root);
+}
+
+TEST_CASE(cpio_write_verification_precedes_replacement) {
+    for (const auto format : {flitzzip::ArchiveFormat::Cpio, flitzzip::ArchiveFormat::CpioGzip}) {
+        const auto create = [format](const std::vector<std::filesystem::path>& sources,
+                                     const std::filesystem::path& output, const flitzzip::CompressOptions& options,
+                                     const flitzzip::ProgressCallback& progress) {
+            return flitzzip::create_cpio_as(format, sources, output, options, progress);
+        };
+        const auto extract = [format](const auto& archive, const auto& output) {
+            if (format == flitzzip::ArchiveFormat::CpioGzip) {
+                return flitzzip::extract_cpio_gzip(archive, output, false);
+            }
+            return flitzzip::extract_cpio(archive, output, false);
+        };
+        flitzzip_test::require_container_write_readback("cpio-checked-write", 4U, create, extract);
+    }
 }

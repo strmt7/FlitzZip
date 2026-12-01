@@ -31,9 +31,12 @@ for qualification scope and known limitations.
 
 ## What it does
 
-- Create, extract and verify native FLZIP and supported ZIP archives.
-- Work with TAR variants, CPIO, AR, Gzip, Bzip2 and Zstandard; extract additional
-  formats including supported 7z, CAB, ISO, RPM and WIM subsets.
+- Create native FLZIP, ZIP, TAR variants and other compatibility archives. All
+  13 writers can read back the private output before replacing an existing file.
+- Inspect paths and preview destination conflicts before restoring. Use
+  `formats --json` or `identify --json` to see which operations a format supports.
+- Verify 24 formats without extracting files, including basic ISO 9660, AR and
+  Debian packages, TAR and CPIO variants, and legacy LZMA-Alone and Unix Compress.
 - Run native compression on a compatible AMD HIP GPU with explicit backend
   selection, progress, cancellation and operation history.
 - Reject malformed metadata, unsafe paths and accidental overwrites, with
@@ -42,6 +45,41 @@ for qualification scope and known limitations.
 The [format support matrix](docs/archive-format-support.md) lists exact
 create, extract and verification capabilities. Unsupported methods fail with
 an error. GPU acceleration applies to native FLZIP operations.
+
+## Get FlitzZip
+
+For the current development version, follow the Windows build guide. A published
+version has a portable ZIP and an MSI on GitHub Releases. The portable ZIP runs
+from its extracted folder. The MSI installs under Program Files.
+[Build from source](docs/development/building.md#build-and-run) · [GitHub Releases](https://github.com/strmt7/FlitzZip/releases) · [Installation guide](docs/installing.md)
+
+## Requirements
+
+FlitzZip targets **Windows 11 x64**. GPU operations additionally require a
+compatible AMD GPU and a driver providing the HIP runtime expected by the
+package. Check the [supported build targets](docs/release.md#gpu-targets) and
+[runtime prerequisites](docs/portability.md#runtime-prerequisites).
+
+Missing GPU prerequisites leave capability reporting and CPU functions usable.
+Neutron remains unavailable. Runtime and kernel payloads undergo explicit
+admission checks before GPU support is advertised.
+
+## Quick start
+
+From the repository root after a Windows build, archive the included license,
+check it and restore it into a new folder. Choose unused output names.
+
+```powershell
+$FlitzZip = '.\build\Release\flitzzip_cli.exe'
+& $FlitzZip compress --format zip --verify-after-write --output example.zip -- LICENSE
+& $FlitzZip verify --json -- example.zip
+& $FlitzZip extract --output restored -- example.zip
+```
+
+For a portable installation, point `$FlitzZip` to its `bin\flitzzip_cli.exe`
+and select a file from your own working folder. `help extract` lists restore
+options. Native FLZIP archives can be verified and restored with `--force-cpu`
+when the original GPU is unavailable. [CPU recovery example](docs/cli.md#create-and-restore-a-native-archive-on-the-cpu) · [Native GPU creation](docs/cli.md#create-and-restore-a-native-gpu-archive)
 
 ## Neutron star mode
 
@@ -57,50 +95,6 @@ See the [mode description](docs/neutron-star-mode-research.md) and
 [public-corpus results](docs/neutron-public-corpus-benchmark.md). Results depend
 on the workload; current evidence does not establish universal size superiority
 or a comparative GPU speedup.
-
-## Get FlitzZip
-
-Published packages are available from [GitHub Releases](https://github.com/strmt7/FlitzZip/releases).
-The release process produces a portable ZIP and an MSI containing the same
-HIP-enabled binaries, SHA-256 checksums and corresponding source.
-
-- **Portable:** extract the ZIP and run `bin\FlitzZip.exe`.
-- **Installer:** use the MSI for a standard Windows installation under
-  `Program Files`; administrator approval may be required.
-
-Candidate validation and permission to publish are separate steps. The current
-release procedure and acceptance criteria are in the [release guide](docs/release.md).
-
-## Requirements
-
-FlitzZip targets **Windows 11 x64**. GPU operations additionally require a
-compatible AMD GPU and a driver providing the HIP runtime expected by the
-package. Check the [supported build targets](docs/release.md#gpu-targets) and
-[runtime prerequisites](docs/portability.md#runtime-prerequisites).
-
-Missing GPU prerequisites leave capability reporting and CPU functions usable.
-Neutron remains unavailable. Runtime and kernel payloads undergo explicit
-admission checks before GPU support is advertised.
-
-## Quick start
-
-From the extracted portable directory, run these examples in PowerShell:
-
-```powershell
-.\bin\flitzzip_cli.exe compress --format zip --output "archive.zip" "path\to\folder"
-.\bin\flitzzip_cli.exe verify "archive.zip"
-.\bin\flitzzip_cli.exe extract --output "restored" "archive.zip"
-```
-
-For native GPU compression:
-
-```powershell
-.\bin\flitzzip_cli.exe compress --format flzip --require-gpu --verify-after-write --output "archive.flzip" "path\to\folder"
-```
-
-Use `.\bin\flitzzip_cli.exe --help` for command syntax. The
-[CLI guide](docs/cli.md) covers format selection, Neutron, verification,
-filename encoding and exit codes.
 
 ## Documentation
 

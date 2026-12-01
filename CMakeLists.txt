@@ -38,26 +38,7 @@ set(FLITZZIP_PACKAGE_VERSION
     "${PROJECT_VERSION}"
     CACHE STRING
           "Display version used in package filenames and app diagnostics")
-string(
-  CONCAT FLITZZIP_PACKAGE_VERSION_REGEX
-         "^(0|[1-9][0-9]*)\\."
-         "(0|[1-9][0-9]*)\\."
-         "(0|[1-9][0-9]*)"
-         "(-((0|[1-9][0-9]*|[A-Za-z-][0-9A-Za-z-]*)"
-         "(\\.(0|[1-9][0-9]*|[A-Za-z-][0-9A-Za-z-]*))*))?$")
-if(NOT FLITZZIP_PACKAGE_VERSION MATCHES "${FLITZZIP_PACKAGE_VERSION_REGEX}")
-  message(
-    FATAL_ERROR
-      "FLITZZIP_PACKAGE_VERSION must be SemVer without build metadata, "
-      "for example 0.1.0 or 0.1.0-beta.1.")
-endif()
-set(FLITZZIP_PACKAGE_VERSION_MAJOR "${CMAKE_MATCH_1}")
-set(FLITZZIP_PACKAGE_VERSION_MINOR "${CMAKE_MATCH_2}")
-set(FLITZZIP_PACKAGE_VERSION_PATCH "${CMAKE_MATCH_3}")
-string(
-  CONCAT FLITZZIP_PACKAGE_NUMERIC_VERSION "${FLITZZIP_PACKAGE_VERSION_MAJOR}."
-         "${FLITZZIP_PACKAGE_VERSION_MINOR}."
-         "${FLITZZIP_PACKAGE_VERSION_PATCH}")
+include(cmake/FlitzZipPackageVersion.cmake)
 string(CONCAT FLITZZIP_MSI_INSTALL_SCOPE_HELP
               "WiX MSI install scope: perMachine installs under Program Files "
               "and requires elevation; perUser installs under LocalAppData")
@@ -408,6 +389,8 @@ add_library(
   src/core/decoded_chunk.cpp
   src/core/archive_encode_batch.cpp
   src/core/archive_format.cpp
+  src/core/archive_inspection.cpp
+  src/core/archive_operations.cpp
   src/core/archive_blocks.cpp
   src/core/rans_block.cpp
   src/core/archive_index.cpp
@@ -993,6 +976,7 @@ if(FLITZZIP_BUILD_TESTS)
     tests/cpp/test_cli_statistics.cpp
     src/cli/memory_benchmark.cpp
     src/cli/memory_benchmark_source.cpp
+    tests/cpp/test_cpu_scheduling.cpp
     tests/cpp/test_worker_budget.cpp
     tests/cpp/test_windows_compatibility.cpp
     tests/cpp/test_gpu_block_batch.cpp

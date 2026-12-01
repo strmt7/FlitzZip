@@ -1,15 +1,17 @@
 #include "core/archive_index.hpp"
 
-#include "core/result.hpp"
+#include "core/archive_stream_progress.hpp"
 #include "core/resource_limit_checks.hpp"
+#include "core/result.hpp"
 
+#include <algorithm>
 #include <array>
 #include <istream>
 #include <limits>
 #include <optional>
 #include <ostream>
-#include <sstream>
 #include <streambuf>
+#include <utility>
 
 namespace flitzzip {
 namespace {
@@ -17,6 +19,45 @@ namespace {
 constexpr std::uint64_t kMinimumEntryMetadataBytes = 35U;
 constexpr std::uint64_t kMinimumBlockMetadataBytes = 18U;
 static_assert(kMaxArchivePathBytes <= std::numeric_limits<std::uint16_t>::max());
+
+// The parser owns only the current read window. The extent ends before the footer even when bytes follow it.
+class IndexReadBuffer final : public std::streambuf {
+  public:
+    IndexReadBuffer(std::istream& input, std::uint64_t size, const ProgressCheckpoint& checkpoint)
+        : input_(input), unread_bytes_(size), checkpoint_(checkpoint) {
+        auto* const begin = window_.data();
+        setg(begin, begin, begin);
+    }
+
+    [[nodiscard]] std::uint64_t remaining() const noexcept {
+        return unread_bytes_ + static_cast<std::uint64_t>(egptr() - gptr());
+    }
+
+  private:
+    int_type underflow() override {
+        if (gptr() != egptr()) {
+            return traits_type::to_int_type(*gptr());
+        }
+        if (unread_bytes_ == 0U) {
+            return traits_type::eof();
+        }
+        invoke_archive_checkpoint(checkpoint_);
+        const auto count = static_cast<std::streamsize>(std::min<std::uint64_t>(unread_bytes_, window_.size()));
+        auto* const begin = window_.data();
+        input_.read(begin, count);
+        if (!input_ || input_.gcount() != count) {
+            throw ArchiveError("archive index is truncated");
+        }
+        unread_bytes_ -= static_cast<std::uint64_t>(count);
+        setg(begin, begin, begin + count);
+        return traits_type::to_int_type(*gptr());
+    }
+
+    std::istream& input_;
+    std::uint64_t unread_bytes_;
+    const ProgressCheckpoint& checkpoint_;
+    std::array<char, 64U * 1024U> window_{};
+};
 
 // Purpose: Write an unsigned integer in little-endian byte order.
 // Inputs: `output` is an open binary stream and `value` is the integral value.
@@ -72,9 +113,9 @@ std::optional<std::uint64_t> stream_bytes_remaining(std::istream& input) {
 // Inputs: `input` is the seekable index stream, `count` is the declared record count, and `minimum_record_bytes` is the
 // smallest valid encoded record. Outputs: Returns normally when the count is plausible; throws `ArchiveError` before
 // any large reserve on impossible counts.
-void reject_count_exceeding_stream(std::istream& input, std::uint64_t count, std::uint64_t minimum_record_bytes,
-                                   const char* message) {
-    const auto remaining = stream_bytes_remaining(input);
+void reject_count_exceeding_stream(std::istream& input, const IndexReadBuffer* bounded, std::uint64_t count,
+                                   std::uint64_t minimum_record_bytes, const char* message) {
+    const auto remaining = bounded ? std::optional(bounded->remaining()) : stream_bytes_remaining(input);
     if (remaining.has_value() && count > (*remaining / minimum_record_bytes)) {
         throw ArchiveError(message);
     }
@@ -230,10 +271,10 @@ void write_archive_index(std::ostream& output, const ArchiveIndex& index) {
     }
 }
 
-// Purpose: Read and validate a serialized FLZIP archive index.
-// Inputs: `input` is positioned at the beginning of the serialized index.
-// Outputs: Returns parsed metadata or throws `ArchiveError` for malformed or unsupported indexes.
-ArchiveIndex read_archive_index(std::istream& input) {
+namespace {
+
+// Read the wire format once for both the standalone parser and the file's exact footer-admitted extent.
+ArchiveIndex parse_archive_index(std::istream& input, const IndexReadBuffer* bounded) {
     ArchiveIndex index;
     const auto magic = read_u32(input);
     if (magic != kFlitzZipMagic) {
@@ -246,7 +287,7 @@ ArchiveIndex read_archive_index(std::istream& input) {
     index.version = version;
     const auto entry_count = read_u32(input);
     validate_archive_index_entry_count(entry_count, "archive entry count is unreasonable");
-    reject_count_exceeding_stream(input, entry_count, kMinimumEntryMetadataBytes,
+    reject_count_exceeding_stream(input, bounded, entry_count, kMinimumEntryMetadataBytes,
                                   "archive entry count exceeds index size");
     index.entries.reserve(entry_count);
     std::uint64_t total_blocks = 0;
@@ -280,13 +321,34 @@ ArchiveIndex read_archive_index(std::istream& input) {
         total_blocks =
             checked_add_archive_index_blocks(total_blocks, block_count, "archive block count is unreasonable",
                                              "archive total block count is unreasonable");
-        reject_count_exceeding_stream(input, block_count, kMinimumBlockMetadataBytes,
+        reject_count_exceeding_stream(input, bounded, block_count, kMinimumBlockMetadataBytes,
                                       "archive block count exceeds index size");
         entry.blocks.reserve(block_count);
         for (std::uint32_t j = 0; j < block_count; ++j) {
             entry.blocks.push_back(read_block_descriptor(input, version));
         }
         index.entries.push_back(std::move(entry));
+    }
+    return index;
+}
+
+}  // namespace
+
+ArchiveIndex read_archive_index(std::istream& input) {
+    return parse_archive_index(input, nullptr);
+}
+
+ArchiveIndex read_archive_index(std::istream& input, std::uint64_t index_size, const ProgressCheckpoint& checkpoint) {
+    if (index_size > kMaxArchiveIndexBytes) {
+        throw ArchiveError("archive index exceeds FlitzZip resource limit");
+    }
+    IndexReadBuffer buffer(input, index_size, checkpoint);
+    std::istream index_stream(&buffer);
+    // Preserve the original callback or source exception if a refill throws inside the stream buffer.
+    index_stream.exceptions(std::ios::badbit);
+    auto index = parse_archive_index(index_stream, &buffer);
+    if (buffer.remaining() != 0U) {
+        throw ArchiveError("archive index contains trailing bytes");
     }
     return index;
 }

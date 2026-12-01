@@ -5,16 +5,27 @@
 #include "bzip2/bzip2_stream.hpp"
 #include "tar/tar_adapter.hpp"
 #include "core/archive_format.hpp"
+#include "core/archive_operations.hpp"
 #include "core/result.hpp"
 
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
+
+// Python bz2 level-one streams for the exact bytes "hello" and the empty string.
+constexpr std::array<unsigned char, 41> kHelloBzip2Member{
+    0x42U, 0x5AU, 0x68U, 0x31U, 0x31U, 0x41U, 0x59U, 0x26U, 0x53U, 0x59U, 0x19U, 0x31U, 0x65U, 0x3DU,
+    0x00U, 0x00U, 0x00U, 0x81U, 0x00U, 0x02U, 0x44U, 0xA0U, 0x00U, 0x21U, 0x9AU, 0x68U, 0x33U, 0x4DU,
+    0x07U, 0x33U, 0x8BU, 0xB9U, 0x22U, 0x9CU, 0x28U, 0x48U, 0x0CU, 0x98U, 0xB2U, 0x9EU, 0x80U};
+constexpr std::array<unsigned char, 14> kEmptyBzip2Member{0x42U, 0x5AU, 0x68U, 0x31U, 0x17U, 0x72U, 0x45U,
+                                                          0x38U, 0x50U, 0x90U, 0x00U, 0x00U, 0x00U, 0x00U};
 
 // Purpose: Write exact text bytes to a fixture file.
 // Inputs: `path` is the destination and `text` is the payload.
@@ -70,6 +81,94 @@ std::string mixed_payload(std::size_t bytes) {
 }
 
 }  // namespace
+
+// A bad middle checksum must prevent publication even after valid decoded bytes.
+TEST_CASE(bzip2_concatenated_members_require_each_checksum) {
+    const auto root = test_temp_dir("bzip2-member-checks");
+    const auto archive = root / "payload.bz2";
+    const auto output = root / "restore";
+    std::filesystem::create_directory(output);
+    const auto target = output / "payload";
+    write_text_file(target, "previous version");
+    std::vector<unsigned char> encoded(kHelloBzip2Member.begin(), kHelloBzip2Member.end());
+    encoded.insert(encoded.end(), kEmptyBzip2Member.begin(), kEmptyBzip2Member.end());
+    encoded.insert(encoded.end(), kHelloBzip2Member.begin(), kHelloBzip2Member.end());
+    auto damaged = encoded;
+    damaged[kHelloBzip2Member.size() + kEmptyBzip2Member.size() - 3U] ^= 0x80U;
+    write_binary_file(archive, damaged);
+    bool rejected = false;
+    try {
+        (void)flitzzip::extract_bzip2_file(archive, output, true);
+    } catch (const flitzzip::ArchiveError& error) {
+        REQUIRE_TRUE(std::string_view(error.what()).find("BZ_DATA_ERROR") != std::string_view::npos);
+        rejected = true;
+    }
+    REQUIRE_TRUE(rejected);
+    REQUIRE_EQ(read_text_file(target), "previous version");
+    REQUIRE_EQ(count_regular_files(output), 1U);
+
+    write_binary_file(archive, encoded);
+    const auto stats = flitzzip::extract_bzip2_file(archive, output, true);
+    REQUIRE_EQ(stats.input_bytes, encoded.size());
+    REQUIRE_EQ(stats.output_bytes, 10U);
+    REQUIRE_EQ(stats.entries, 1U);
+    REQUIRE_EQ(read_text_file(target), "hellohello");
+}
+
+// Empty members span the first compressed window before any decoded data.
+TEST_CASE(bzip2_empty_members_keep_readback_and_restore_cancellable) {
+    const auto root = test_temp_dir("bzip2-member-checkpoints");
+    const auto archive = root / "payload.bz2";
+    const auto output = root / "restore";
+    std::filesystem::create_directory(output);
+    const auto target = output / "payload";
+    write_text_file(target, "previous version");
+    std::vector<unsigned char> encoded;
+    for (unsigned index = 0U; index < 5100U; ++index) {
+        encoded.insert(encoded.end(), kEmptyBzip2Member.begin(), kEmptyBzip2Member.end());
+    }
+    encoded.insert(encoded.end(), kHelloBzip2Member.begin(), kHelloBzip2Member.end());
+    write_binary_file(archive, encoded);
+
+    struct Observer {
+        flitzzip::OperationKind operation;
+        unsigned stop_after;
+        unsigned calls = 0;
+        void operator()(const flitzzip::ProgressSnapshot& status) {
+            REQUIRE_EQ(status.operation, operation);
+            REQUIRE_EQ(status.processed_bytes, 0U);
+            REQUIRE_EQ(status.completed_entries, 0U);
+            if (++calls == stop_after) {
+                throw std::ios_base::failure("Bzip2 observer cancelled");
+            }
+        }
+    };
+    const auto verify = flitzzip::archive_verifier_for(flitzzip::ArchiveFormat::Bzip2);
+    REQUIRE_TRUE(verify != nullptr);
+    for (const auto operation : {flitzzip::OperationKind::Verify, flitzzip::OperationKind::Extract}) {
+        const auto verifying = operation == flitzzip::OperationKind::Verify;
+        const auto stop_after = verifying ? 2U : 3U;
+        const flitzzip::ProgressCallback observer = Observer{.operation = operation, .stop_after = stop_after};
+        bool cancelled = false;
+        try {
+            if (verifying) {
+                (void)verify(archive, {}, observer);
+            } else {
+                (void)flitzzip::extract_bzip2_file(archive, output, true, observer);
+            }
+        } catch (const std::ios_base::failure& error) {
+            REQUIRE_TRUE(std::string_view(error.what()).starts_with("Bzip2 observer cancelled"));
+            cancelled = true;
+        }
+        REQUIRE_TRUE(cancelled);
+        REQUIRE_EQ(observer.target<Observer>()->calls, stop_after);
+        REQUIRE_EQ(read_text_file(target), "previous version");
+        REQUIRE_EQ(count_regular_files(output), 1U);
+    }
+    REQUIRE_EQ(verify(archive, {}, {}).output_bytes, 5U);
+    REQUIRE_EQ(flitzzip::extract_bzip2_file(archive, output, true).output_bytes, 5U);
+    REQUIRE_EQ(read_text_file(target), "hello");
+}
 
 // Purpose: Verify native `.bz2` compatibility roundtrip over streaming-sized data.
 // Inputs: A deterministic regular file compressed and extracted through the Bzip2 adapter.

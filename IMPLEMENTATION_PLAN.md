@@ -9,6 +9,11 @@ Do not create a release or tag during development. The
 [coverage acceptance policy](docs/code-coverage.md#release-acceptance) govern
 acceptance; this plan does not replace or relax them.
 
+During the temporary GPU host outage, continue CPU and archive correctness,
+desktop verification, tooling and distribution work as available hosts permit.
+The maintainer owns GPU implementation and real-device validation. Development
+checkpoints can proceed before hardware qualification is complete.
+
 Read [agent instructions](AGENTS.md) before execution. Keep one current ignored
 continuation note with source identities, evidence paths and the next action.
 Completed chronological reports belong in local artifacts and Git history.
@@ -19,17 +24,18 @@ Completed chronological reports belong in local artifacts and Git history.
 published checks do not establish acceptance of accumulated unpublished changes
 or of a final distribution.
 
-The latest read-only GitHub assessment found one protected branch, `main`, no
-open pull requests, and eight successful Actions workflows for published commit
-[`dc1a5f0582b95bb389d658d9caef6f973e8b94fe`](https://github.com/strmt7/FlitzZip/commit/dc1a5f0582b95bb389d658d9caef6f973e8b94fe).
-That snapshot does not qualify later edits, establish current analyzer or
-vulnerability acceptance, or replace the final exact-commit audit. Refresh volatile
-service state at publication and final acceptance, not through repeated polling.
+The published development baseline is
+[`11396b5123505a4a1959173e1db2d0858c10dd6d`](https://github.com/strmt7/FlitzZip/commit/11396b5123505a4a1959173e1db2d0858c10dd6d).
+Eight of its nine push workflows succeeded, including Windows CI. Four valid
+path cases failed in the executable-receipt tests. The receipt repair distinguishes
+the selected checkout's spelling from links beneath it. The regression includes
+both absolute spellings, relative requests and rejection of an artifact link.
+Current Windows qualification remains pending. [Component-contracts run](https://github.com/strmt7/FlitzZip/actions/runs/43637762712)
 
 | Area | Established evidence | Remaining acceptance limit |
 | --- | --- | --- |
 | Archive operations | Scoped independent readback, malformed-input, publication, Unicode, cancellation and recovery regressions | Review the accumulated patch and qualify current format consumers |
-| Cancellation and completion | Adapter-specific original-failure, recovery and independent-format controls, plus current Release correctness-registry acceptance | Complete the registry-based boundary inventory and final package qualification |
+| Cancellation and completion | Registry [boundary inventory](docs/compatibility-stream-contracts.md#extraction-boundary-inventory), adapter-specific recovery and scoped Release correctness | Run current Windows consumers and qualify final packages |
 | Test execution identity | Executable-bound HIP receipts, full/component driver acceptance and real-file PowerShell controls reject stale, missing, mismatched and unqualified executables | Preserve source/tool/output binding; historical results retain their original narrower artifact scope |
 | HIP | Real-device correctness, cancellation, allocation/copy/dispatch cleanup and recovery controls for recorded inputs | Qualify affected current paths; compilation for six targets is not execution on every GPU |
 | Coverage | Scoped CPU, HIP host, GUI, tooling and shared-header evidence | Review changed zero-hit behavior and unmeasured sources using matching identities; no whole-repository coverage claim |
@@ -94,12 +100,12 @@ invented percentage, calendar estimate or universal absence-of-bugs claim.
    release green light only after all applicable criteria pass. Candidate
    qualification is not release-publication permission.
 
-Security scans, finding remediation, disposition renewal, Dependabot and fuzzing
-remain excluded from this agent's work. The last retained publication failure
-was `Affected review has stale source or scanner context: 10227`; it has not been
-rescanned in this round. Its separate owner must resolve it through existing
-policy for final candidate acceptance. Deferred work must never be reported as a
-passing scan, approval or release gate.
+Full security scans, finding remediation, disposition renewal, Dependabot and
+fuzzing remain separately owned. Retain the scoped publication preflight with
+pinned tools and supported process-tree limits. A retained publication failure
+was `Affected review has stale source or scanner context: 10227`. Its separate
+owner must resolve it through existing policy for final candidate acceptance.
+Record deferred checks separately from passing results.
 
 Benchmarks, corpus/size campaigns and performance-timing calculations remain held.
 Ordinary fixed correctness fixtures and product diagnostics may continue. A
@@ -136,7 +142,46 @@ Offline contracts must not silently rebuild native targets. Default broad
 commands can include measurements or scanners: inspect them before execution.
 Retain explicit omissions instead of creating a parallel passing framework.
 
+## Product priorities from the repository review
+
+A Windows user should be able to make a second backup, open it from Explorer,
+see what a restore would change and recover the files when the original GPU
+is unavailable. Those operations cross the shell, desktop queue, CLI, archive
+engine and installed package. Qualify the complete journey at the published
+entry points before enlarging the format or codec portfolio.
+
+Explorer already handles common archive formats. 7-Zip offers file management,
+shell integration and a command line. Restic documents destination dry runs and
+reading back repository data. For FlitzZip, the claim worth testing is whether
+its native and compatibility workflows consistently preserve the previous
+archive, explain their checks, and restore the selected data on supported Windows.
+[File Explorer](https://support.microsoft.com/en-us/windows/zip-and-unzip-files-8d28fa72-f2f9-712f-67df-f80cf89fd4e5) · [7-Zip](https://www.7-zip.org/) · [Restic restore](https://restic.readthedocs.io/en/stable/050_restore.html#dry-runs) · [Restic verification](https://restic.readthedocs.io/en/stable/045_working_with_repos.html)
+
+| Priority | User journey and implementation boundary | Evidence needed before candidate sign-off |
+| --- | --- | --- |
+| 1 | Run a backup twice to the same location. All directory writers use the creation manifest to exclude the previous output and its aliases. All writable formats support readback before replacement. | Compare member names, contents, input totals and the previous destination after interruption. Exercise repeated runs with a sibling file of the same name, an explicitly selected destination and an existing hard link. |
+| 2 | Open archives or folders from Explorer and continue from the desktop queue. Inspect the declared contents and see the conflicts in a chosen restore folder. | Check native launch arguments, Unicode, multiple paths and duplicate selection. Use the shared inventory for browsing and destination preview. Cover keyboard navigation, empty folders, an unrelated file and an actual conflict on Windows. |
+| 3 | Recover native data on another supported Windows machine using the CPU. Preserve progress and cancellation through metadata, writing, verification and restore. | Exercise the public CPU commands with a fixture written independently and a mixed-method archive. Compare source and restored bytes. Separately verify the supported Windows package on a host without an available GPU. |
+| 4 | Automate choosing a format and checking an archive. The registry, detector, inspector, verifier and command help describe different stages. | Compare catalog and detection JSON, retain literal filename handling and verify the advertised operations with external format readers. Metadata-only inspection must report that payloads remain unchecked. |
+| 5 | Install exactly the build that was tested. Preserve display-version spelling from configuration through the executable and package name. | Compare Python, CMake and PowerShell on prerelease identifiers and MSI's numeric bounds. Run the exact portable ZIP, MSI repair and upgrade on a disposable Windows machine. |
+| 6 | Establish workload-specific native compression benefits. | After the maintainer's device work, record end-to-end size, latency, throughput and memory on comparable supported configurations. Publish the corpus, settings, hardware and observed trade-offs with any performance claim. |
+
+The [archive workflow roadmap](docs/development/archive-workflow-roadmap.md)
+contains the implementation sequence and format-specific controls. The
+[release criteria](docs/release.md#acceptance-criteria) govern distribution.
+
 ## Next Coherent Round
+
+The [archive workflow roadmap](docs/development/archive-workflow-roadmap.md)
+ranks product work from public tool research and defines the verification for
+each delivery. Its read-only inventory and destination planning work share the
+existing archive admission and release gates below. Versioned inspection reports,
+expected source SHA-256 for extraction, and explicit overwrite previews have
+portable correctness evidence and Windows CLI scenarios. Exercise the native
+CPU paths through the current Windows component build before depending on these
+reports from desktop integrations or release tooling. Versioned verification
+reports record completion of the format reader and the requested source checks
+for automation consumers.
 
 The next round follows the remaining critical path rather than restarting every
 previous investigation. These are evidence milestones, not a release date or an
@@ -150,6 +195,13 @@ estimate of implementation completeness.
 | 4 | Complete separately owned final admission and hosted acceptance | Development increments are published on main with natural attribution; final candidate admission, required exact-SHA hosted checks and audit pass |
 | 5 | Present the candidate for maintainer inspection | Artifact/source identities, supported scope, remaining limitations and every acceptance result are reconciled; ask for green light without creating a release or tag |
 
+For native CPU checks, use the existing `-CpuOnlyValidation` Release build
+and receipt-bound component driver. Include the format matrix with exact
+FLZIP, ZIP and TAR.GZ restoration, expected-digest failures, and output
+preservation. Continue compatibility and desktop work on that evidence while
+the maintainer qualifies the required-HIP build and actual device.
+[CPU component verification](docs/targeted-verification.md#native-component-selection)
+
 N01's private extension work can proceed only after its prerequisites are met;
 public kind-14/version-12 emission stays inactive. N02's representative size and
 speed adoption evidence remains prohibited in the present round. Do not substitute
@@ -157,190 +209,39 @@ fixed correctness fixtures for that study, count it as complete, or make an
 unmeasured compression claim. Active release behavior must qualify independently
 of unfinished research.
 
+The detailed implementation and acceptance criteria live together in the [work package guide](docs/development/work-package-criteria.md). Read each affected package before implementation.
+
 ## Q01 And U01 — Candidate Review And User Experience
 
-1. Map the complete patch to production contracts: detection/formats, publication
-   and overwrite, CPU/HIP ownership, cancellation/scheduling, settings, GUI state,
-   installer and runtime loading. Separate confirmed defects, untested behavior,
-   retained incidents and optimization hypotheses.
-2. Batch meaningful boundary tests before coverage recollection. Use independent
-   bytes/readers, original-source failures or isolated mutations where needed.
-   Assert success, rejection, partial progress, first-error preservation, cleanup
-   and immediate reuse. Inspect sibling adapters, not just the observed format.
-3. Reconcile zero-hit lines and unmeasured sources by actual component. Keep CPU,
-   HIP host, GUI, tooling and device scopes separate. Repair missing critical tests
-   and invalid collection; review lower-risk gaps with concrete evidence. Never
-   fabricate hits, remove defensive code or suppress paths for a percentage.
-4. Review large modules by ownership and responsibility. Share common mechanisms
-   and remove proven orphans; preserve format-specific contracts and write batching.
-   Do not split files mechanically to satisfy a metric.
-5. Preserve external settings keys, unknown fields and append-only historical
-   fixtures under the [persistence contract](docs/development/persistence-and-upgrades.md).
-   Test migration, failed writes, recovery and supported skipped-version paths.
-   Do not promise compatibility with unknown future implementations.
-6. Check capability/settings gates, queues, create/extract/verify, cancellation and
-   persistence. Announce necessary GUI testing and review every capture; never
-   build or package while that GUI owns outputs.
-7. Keep README and user guides task-oriented, with developer material linked from
-   the [developer guide](docs/development/README.md). Review affected charts' units,
-   bounds/error bars, legends, data and source identities. Old plots and golden
-   renderer fixtures are not new measurements. Preserve canonical branding.
+Review changed archive, desktop, runtime and installation workflows. [Criteria](docs/development/work-package-criteria.md#q01-and-u01--candidate-review-and-user-experience)
 
 ## C01 — Complete-Size Effort Contracts
 
-Inventory each advertised writer's effort mapping, partition policy, resource
-budget, candidate order and tie rule. Distinguish block savings from complete
-framing, dictionaries, indexes and composition. Retain a lower effort's winning
-representation wherever identical format/resource constraints permit it. Do not
-pad output, degrade lower efforts or promise inverse-linear size on arbitrary data.
-Keep Neutron outside numeric progression.
-
-Existing native fixed-fixture regressions independently count complete framing,
-restore bytes and detect discarded lower-effort winners. They cover recorded
-block/worker policies, not all compatibility writers. Extend the deterministic
-matrix for an uncovered advertised contract or actual regression: empty/tiny,
-repeated, mixed and already-compressed data. Trace lost candidates, framing and
-accounting separately. Reuse work only with matching source, parameters, dictionary
-and decode contract; preserve bounds, cancellation and deterministic ties.
-Representative size and speed effectiveness remain N02 work.
+Compare complete archive sizes across numeric efforts. [Criteria](docs/development/work-package-criteria.md#c01--complete-size-effort-contracts)
 
 ## C02 — CPU Codec And Streaming Efficiency
 
-Use the registry and codec inventory to review every enabled reader and writer,
-including method-specific decoders. Do not add writers to extract-only formats.
-Record ownership, copies, allocations, retained capacity, checksum passes and
-publication/finish requirements for each selected mechanism.
-
-Native candidate ownership, shared Gzip/Bzip2/Zstandard/XZ/Lzip windows,
-TAR/CPIO/ZIP boundaries and stored/native-library cancellation have scoped repairs.
-Review remaining mechanisms against concrete hypotheses; an extra copy or large
-file alone does not establish a defect or end-to-end loss. Preserve batching and
-pinned source ownership. The LZMA dictionary-to-output path needs particular care
-before changing batching/termination. LZ4 already has a direct-buffer lane.
-
-RPM preparation now has original-source reproducers across all five supported
-payload routes: independent byte-validity controls pass while metadata, staging
-and decoded-window cancellation fail before repair. Separate regressions also
-reproduce missing final entry notifications in TAR/CPIO and their RPM consumer.
-The repair preserves buffer sizes, decoder finish checks and private cleanup;
-its complete affected cohort passes in Debug and Release. The first partial-window
-observation required correction from cached directory sizes to fresh active-file
-handle sizes. Retain those failed observations and their independent Windows
-control rather than treating them as production failures. Scope-specific coverage
-review and final candidate qualification remain separate requirements.
-
-Before package generation, reconcile preparation, bounded payload work, final
-validation and completion notifications against the format registry in one
-remaining-consumer inventory. Batch any demonstrated sibling defects and their
-tests; do not restart already qualified mechanisms without new evidence.
-
-Validate with independent readers and deterministic work/ownership controls:
-split boundaries, empty/truncated data, output capacity, allocation failure,
-cancellation, finish validation and reuse. Review instruction-set admission
-independently from codec policy. No machine-specific global flags or crash-based
-dispatch. A work-count reduction is not a measured speedup.
+Check CPU method selection, codec work and streaming archive operations. [Criteria](docs/development/work-package-criteria.md#c02--cpu-codec-and-streaming-efficiency)
 
 ## Approved Entropy Extension
 
-The [compact rANS design](docs/native-rans-extension.md) assigns version 12 and
-kind 14 to Neutron-only development. **Public archive admission and emission
-remain inactive.** Preserve versions 1–11 and efforts 1–9. Private qualification
-is not integrated archive or representative adoption qualification.
+The pending native entropy extension has separate correctness and adoption criteria. [Criteria](docs/development/work-package-criteria.md#approved-entropy-extension)
 
 ### N01 — Integrated Correctness Before Adoption
 
-| Batch | Boundary and next work | Required acceptance |
-| --- | --- | --- |
-| N01-A | Preserve qualified private HIP ABI/module admission and bounded segment decoder | Independent frames, real device dispatch, byte/CRC equality, missing/incompatible module rejection and lifetime/cancellation recovery |
-| N01-B | Preserve transition statistics, context projection and immutable counts across precision trials | Exact counts/resets, dispatch tails, disappearing contexts, overflow/underflow and corrupted correction rejection |
-| N01-C | Qualify connected GPU model normalization/construction/encoding and bounded host ownership | Exact model mass including singleton 65,536, deterministic ties/order, stream bounds, independent decode and failed-stage reuse |
-| N01-D | Integrate archive/version/composition readers, resource admission and materialization after current component acceptance | Versions 1–11 unchanged; inner kind/version checks; complete workspace accounting, readback and required parser/fuzz qualification |
-| N01-E | Integrate Neutron portfolio, lower bounds and winner ownership after reader qualification | Count all framing/model bytes; losing/tied trials preserve winner/version; numeric efforts unchanged; emission held pending N02 |
-
-Use canonical admitted payload/model views, not a second product parser. Preserve
-allocation/copy/submit/completion/release fault controls, child-attempt terminal
-state, bounded dispatch and rejection of partial statistics after cancellation.
-Do not reset predecessors at dispatch boundaries. Propagate minimum versions
-through recovered inner stages. N01-D's security/fuzz consumers remain with their
-separate owner; private success cannot waive them.
+Require integrated correctness before adopting the proposed format extension. [Criteria](docs/development/work-package-criteria.md#n01--integrated-correctness-before-adoption)
 
 ### N02 — Representative Effectiveness And Research
 
-Resume only when measurement is permitted and candidate correctness qualifies.
-Retain the [benchmark index](docs/benchmarks/README.md) and
-[public-corpus study](docs/neutron-public-corpus-benchmark.md) with actual source,
-workload, losses and limits. Neither establishes universal size superiority or
-comparative GPU speedup.
-
-Evaluate content-derived static byte-context partitions first, then bounded
-integer prediction and explicit match/residual modelling. Use retained
-[candidate research](docs/neutron-star-mode-research.md#deterministic-model-candidates)
-before another broad crawl. Consider GPU-suitable dictionary search, parsing,
-batched entropy work and lossless model-data representations. New runtime
-dependencies or additional public format assignments require reviewed approval.
-
-Use licensed independent workload classes, held-out files and RAM-only transport.
-Count all archive, model, dictionary and framing bytes; independently restore
-every result. Compare equal efforts and actual HIP execution. Separate complete
-size, descriptive timing and controlled CPU/GPU comparisons; include losses.
-A learned classifier may order trials but cannot discard a competitive candidate
-in a minimum-size mode without a proven bound. Count training/inference and
-decoder/model costs. Lossy quantization is not a lossless archive technique.
-Transfer Neutron work to numeric efforts only after proving both smaller complete
-output and faster execution under relevant supported policies.
+Evaluate representative workloads before making size or speed claims. [Criteria](docs/development/work-package-criteria.md#n02--representative-effectiveness-and-research)
 
 ## B00, B01, B02 And B03 — Build And Observation Contracts
 
-| ID | Preserved qualification | Reopen only for |
-| --- | --- | --- |
-| B00 | Resolver retains child status and both streams; nonzero, malformed, unavailable and deadline controls | Changed resolver/toolchain consumers or new failure; original hosted failure cause remains unconfirmed |
-| B01 | Generated probes preserve unchanged bytes/metadata and rebuild changed dependencies | Changed generation inputs or unnecessary work; no unverified compiled cache or unmeasured speed claim |
-| B02 | Counters-only mode propagates through host/HIP ownership and output consumers without optional event/query clocks | Changed consumers, timing-state errors, completion/cleanup failures or new counter mismatch |
-| B03 | Executable-bound receipts, full/component admission, CMake declaration contracts, stale/mismatched rejection and current HIP recovery | Changed build/receipt/execution consumers, changed executable declarations or a new artifact mismatch |
-
-Preserve not-requested, measured and incomplete timing states. Failed completion
-counts no completed launch; failed elapsed query retains actual work and
-unavailable timing. Fixed clocks and throwing optional event/query providers
-qualify counters-only behavior without performance calculations. Keep deadlines,
-completion waits, checked cleanup and real device admission. Default measured
-consumers remain registered and deferred when prohibited.
+Qualify build behavior, observation modes and executable identity. [Criteria](docs/development/work-package-criteria.md#b00-b01-b02-and-b03--build-and-observation-contracts)
 
 ## D01, R01 And T01 — Dependencies, Analysis And Portable Tools
 
-- **D01:** review runtimes, build tools, Actions and agent providers as separate
-  graphs at useful dependency boundaries. Capture official metadata, constraints,
-  provenance and licenses once per graph. Upgrade compatible pins after fresh/update
-  installed-consumer and recovery tests. Empty Dependabot results do not establish
-  freshness. Vulnerability work stays with the separate security owner this round.
-- **R01:** preserve source/analyzer acceptance and the exact governance baseline.
-  The last retained DeepSource state was quota exhaustion; current eligibility
-  was not rechecked here. On an actual provider/owner update, use the canonical
-  paginated inventory, reconcile counts and bind exact source/run/configuration.
-  No support request, payment, account move or analyzer reduction is authorized.
-- **T01:** use canonical launchers for mandatory Caveman, actual CocoIndex queries
-  and admitted Crawl4AI extraction. Preserve failures, receipts and checkout/provider
-  binding. Refresh indexes when navigation needs them; distinguish site refusals
-  from provider defects. Do not replace another task's registration or repeatedly
-  reinstall a qualified provider.
-- **Harness ownership:** preserve correctness roles, complete CTest role admission
-  and default measurement registration. Retain controls proving correctness-only
-  execution cannot start benchmarks. Bound owned children, pipes, output and cleanup;
-  leave unrelated host work untouched.
-
-Native test freshness is now part of the existing receipt and execution mechanism:
-CMake declares executable targets, version-two receipts bind default-built outputs,
-and component/full drivers request exact artifact admission before execution.
-Real-file tests cover stale/missing artifacts, target/path/configuration mismatch,
-excluded outputs, historical-receipt migration and both Windows PowerShell hosts.
-The CMake correctness contract verifies nested declarations, target/directory
-exclusions and actual tiny-build outputs without launching fixtures. Preserve
-tests-disabled build roles, incremental reuse after migration, default measurement
-registration and current full/component consumers. The live product build passed
-with matching broad-run output digests; fixture success alone cannot
-qualify future changes. The CLI uses one configuration option, rejects explicit
-mismatches and derives the current receipt configuration only when execution
-requests omit it. Earlier functional results remain scoped evidence of what ran
-with their original artifact binding.
+Maintain dependency, analysis and developer-tool contracts. [Criteria](docs/development/work-package-criteria.md#d01-r01-and-t01--dependencies-analysis-and-portable-tools)
 
 ## Batch Decisions And Resumption
 

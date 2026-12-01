@@ -109,7 +109,17 @@ selects at most 100 entries. The default outline output budget is 4,000 serializ
 characters. Python outlines use the syntax tree without importing or executing
 source; they include qualified names, decorators and exact line spans. Other
 files use Markdown headings; use exact `rg -n` symbols for other languages.
-An outline routes reading and does not establish review of the listed code.
+An outline routes reading and does not establish review of the listed code. For a known Project Map path, locate its literal spelling with
+`rg -n -F 'src/cli/' docs/agent-operating-guide.md`. Read the entire matching
+bullet, including wrapped lines, and every relevant dependency entry. Use the
+full Project Map for discovery or uncertain ownership. The Mission and other
+applicable domain sections still supply the engineering requirements.
+
+Use `outline <path> --match <text>` to find a topic or qualified Python name
+in one file. Matching is literal and case-insensitive. The filtered result
+retains source line numbers and reports both the matching and total entry counts.
+For example, `outline docs/development/archive-workflow-roadmap.md --match CPIO`
+returns only the CPIO headings. Follow the returned lines for the full decision.
 
 The reader returns exact numbered lines and a full-file SHA-256. ATX headings
 inside fenced examples are ignored; duplicate/missing headings are errors.
@@ -133,7 +143,11 @@ py -3 tools/agent_context.py read docs/agent-operating-guide.md --section "Git W
 
 Repeat reads of the same range and bytes within that explicit session return a
 short reference. Changed bytes, another range, another session, or `--force`
-return source again. A session means one retained model context, not a chat ID.
+return source again by default. Add `--reuse-covered` to a session read when
+the requested lines may lie inside earlier complete reads. A reference requires
+coverage of every requested line of the same file and SHA-256. A gap returns
+the ordinary numbered source. This works across text, C++, PowerShell and Python.
+A session means one retained model context, not a chat ID.
 After compaction, restart, handoff or uncertain retention, use a new session or
 `--force`; a filesystem cache cannot prove the model still remembers a read.
 Histories are bounded to 200 reads. No cache substitutes for tests or scanners.

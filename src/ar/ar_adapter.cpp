@@ -90,10 +90,14 @@ void read_exact(std::istream& input, char* buffer, std::size_t size, const char*
     }
 }
 
-// Purpose: Seek forward by an exact byte count in an AR file stream.
-// Inputs: `input` is a seekable archive stream, `size` is the byte count, and `label` names the region.
-// Outputs: Advances the stream or throws on truncation/seek failure.
-void skip_file_bytes(std::istream& input, std::uint64_t size, const char* label) {
+// Inventory and extraction may seek over validated extents. Verification
+// consumes the same bytes and padding in bounded windows on the pinned input.
+void advance_ar_bytes(std::istream& input, std::uint64_t size, const char* label, detail::ArScanMode mode,
+                      const ProgressCheckpoint& checkpoint) {
+    if (mode == detail::ArScanMode::ReadAll) {
+        consume_exact_stream_bytes(input, size, [](std::span<const char>) {}, label, checkpoint);
+        return;
+    }
     if (size == 0) {
         return;
     }
@@ -354,29 +358,31 @@ ArParsedMember parse_member_name_and_payload(std::istream& input, const ArRawHea
 
 // Purpose: Read a bounded GNU string-table member.
 // Inputs: `input` is positioned at the table payload and `size` is the table byte count.
-// Outputs: Returns table bytes or throws when the metadata is unreasonably large/truncated.
-std::string read_string_table(std::istream& input, std::uint64_t size) {
+// Outputs: Returns table bytes or throws on a truncated table or interrupted read.
+std::string read_string_table(std::istream& input, std::uint64_t size, const ProgressCheckpoint& checkpoint) {
     if (size > kMaxArStringTableBytes) {
         throw ArchiveError("AR GNU string table exceeds FlitzZip resource limits");
     }
     std::string table(static_cast<std::size_t>(size), '\0');
-    if (!table.empty()) {
-        read_exact(input, table.data(), table.size(), "AR GNU string table");
+    for (std::size_t offset = 0; offset < table.size();) {
+        invoke_archive_checkpoint(checkpoint);
+        const auto count = std::min(kArIoBufferBytes, table.size() - offset);
+        read_exact(input, table.data() + offset, count, "AR GNU string table");
+        offset += count;
     }
     return table;
 }
 
 // Purpose: Open the pinned filesystem archive and obtain its complete validated publication plan.
-// Inputs: archive_path is an existing regular archive and encoding selects member-name interpretation.
+// Inputs: The source pin supplies the path and extent. The encoding selects member names.
 // Outputs: Returns owned metadata or propagates open, extent, framing and validation failures.
-ArScanResult scan_ar(const std::filesystem::path& archive_path, ArchivePathEncoding encoding,
-                     const ProgressCheckpoint& checkpoint) {
-    const auto archive_size = regular_file_size(archive_path);
-    std::ifstream input(archive_path, std::ios::binary);
+ArScanResult scan_ar(const PinnedSourceFile& source, ArchivePathEncoding encoding, const ProgressCheckpoint& checkpoint,
+                     detail::ArScanMode mode = detail::ArScanMode::Index) {
+    std::ifstream input(source.path(), std::ios::binary);
     if (!input) {
-        throw ArchiveError("cannot open AR archive: " + path_diagnostic_utf8(archive_path));
+        throw ArchiveError("cannot open AR archive: " + path_diagnostic_utf8(source.path()));
     }
-    return detail::scan_ar_stream(input, archive_size, encoding, checkpoint);
+    return detail::scan_ar_stream(input, source.size(), encoding, checkpoint, mode);
 }
 
 // Purpose: Copy a validated AR file payload into a temporary output file.
@@ -426,6 +432,42 @@ void extract_ar_file_payload(std::ifstream& input, const ArEntryMetadata& entry,
     }
 }
 
+// Write regular files in manifest order and release the private output handle
+// before returning the number of serialized members. Directories have no AR records.
+std::uint64_t write_ar_file(const Manifest& manifest, const std::filesystem::path& staged,
+                            const std::filesystem::path& output_archive, const ProgressCallback& progress_callback) {
+    std::ofstream output(staged, std::ios::binary);
+    if (!output) {
+        throw ArchiveError("cannot create AR archive: " + path_diagnostic_utf8(output_archive));
+    }
+    write_ar_bytes(output, kArGlobalMagic.data(), kArGlobalMagic.size());
+
+    ProgressState progress;
+    progress.start(OperationKind::Compress, manifest.total_file_bytes, manifest.file_count);
+    std::uint64_t entries = 0;
+    for (const auto& entry : manifest.entries) {
+        if (entry.directory) {
+            continue;
+        }
+        progress.set_current(entry.archive_path);
+        publish_progress(progress, progress_callback);
+        const auto source_lock = lock_manifest_source(entry);
+        const auto header = make_bsd_ar_header(entry.archive_path, entry.size);
+        write_ar_bytes(output, header.data(), header.size());
+        write_ar_bytes(output, entry.archive_path.data(), entry.archive_path.size());
+        copy_file_to_ar(entry.source_path, output, entry.size, progress, progress_callback);
+        write_ar_bytes(output, "\n", static_cast<std::size_t>(ar_padding(entry.archive_path.size() + entry.size)));
+        progress.finish_entry();
+        ++entries;
+    }
+    output.close();
+    if (!output) {
+        throw ArchiveError("failed to finalize AR archive: " + path_diagnostic_utf8(output_archive));
+    }
+    publish_progress(progress, progress_callback);
+    return entries;
+}
+
 }  // namespace
 
 // Purpose: Validate the bounded archive stream through the same parser used by filesystem extraction.
@@ -433,7 +475,8 @@ void extract_ar_file_payload(std::ifstream& input, const ArEntryMetadata& entry,
 // Outputs: Returns owned metadata only after accounting for the complete extent; rejects premature EOF and I/O
 // failures.
 detail::ArScanResult detail::scan_ar_stream(std::istream& input, std::uint64_t archive_size,
-                                            ArchivePathEncoding encoding, const ProgressCheckpoint& checkpoint) {
+                                            ArchivePathEncoding encoding, const ProgressCheckpoint& checkpoint,
+                                            ArScanMode mode) {
     invoke_archive_checkpoint(checkpoint);
     std::array<char, 8> magic{};
     if (archive_size < magic.size()) {
@@ -469,7 +512,7 @@ detail::ArScanResult detail::scan_ar_stream(std::istream& input, std::uint64_t a
         }
         const auto member_end = validate_member_extent(member_start, raw.size, archive_size, "AR member");
         if (raw.name == "//") {
-            string_table = read_string_table(input, raw.size);
+            string_table = read_string_table(input, raw.size, checkpoint);
         } else {
             auto parsed = parse_member_name_and_payload(input, raw, string_table, member_count == 1U);
             auto& entry = parsed.entry;
@@ -486,14 +529,14 @@ detail::ArScanResult detail::scan_ar_stream(std::istream& input, std::uint64_t a
                 });
                 result.total_file_bytes =
                     checked_add_extracted_output_bytes(result.total_file_bytes, entry->size, "AR extracted payload");
-                result.entries.push_back(*entry);
+                result.entries.push_back(std::move(*entry));
             }
             if (consumed > raw.size) {
                 throw ArchiveError("AR member consumed more bytes than declared");
             }
-            skip_file_bytes(input, raw.size - consumed, "AR member payload");
+            advance_ar_bytes(input, raw.size - consumed, "AR member payload", mode, checkpoint);
         }
-        skip_file_bytes(input, ar_padding(raw.size), "AR member padding");
+        advance_ar_bytes(input, ar_padding(raw.size), "AR member padding", mode, checkpoint);
         offset = member_end;
     }
 
@@ -502,64 +545,64 @@ detail::ArScanResult detail::scan_ar_stream(std::istream& input, std::uint64_t a
     return result;
 }
 
-// Purpose: Create a Unix AR archive from regular-file inputs.
-// Inputs: `sources` are caller-selected filesystem inputs, `output_archive` is the destination, and
-// `progress_callback` receives synchronous progress snapshots.
-// Outputs: Writes the archive and returns statistics, or refuses a reserved leading name before staging any output.
-// Other unsafe sources and I/O failures also propagate explicitly.
-OperationStats compress_ar(const std::vector<std::filesystem::path>& sources,
-                           const std::filesystem::path& output_archive, const ProgressCallback& progress_callback) {
+ArchiveInventory inspect_ar(const std::filesystem::path& archive_path, ArchivePathEncoding encoding,
+                            const ProgressCheckpoint& checkpoint) {
+    validate_archive_name_encoding(encoding);
+    const auto source = pin_source_file(archive_path);
+    const auto scanned = scan_ar(source, encoding, checkpoint);
+    ArchiveInventory inventory{.archive_bytes = source.size(), .declared_output_bytes = scanned.total_file_bytes};
+    inventory.members.reserve(scanned.entries.size());
+    for (const auto& entry : scanned.entries) {
+        invoke_archive_checkpoint(checkpoint);
+        inventory.members.push_back({normalize_archive_path_key(entry.path), false, entry.size});
+    }
+    return inventory;
+}
+
+OperationStats verify_ar(const std::filesystem::path& archive_path, ArchivePathEncoding encoding,
+                         const ProgressCallback& progress_callback) {
+    validate_archive_name_encoding(encoding);
     const auto started = std::chrono::steady_clock::now();
-    const auto manifest = build_manifest(sources);
-    for (const auto& entry : manifest.entries) {
-        if (entry.directory) {
-            continue;
-        }
-        if (is_bsd_symbol_table_name(entry.archive_path)) {
-            throw ArchiveError(
-                "AR reserves this leading member name for symbol metadata; choose another archive format");
-        }
-        break;
+    const auto source = pin_source_file(archive_path);
+    const auto checkpoint = make_archive_verification_checkpoint(progress_callback);
+    const auto scanned = scan_ar(source, encoding, checkpoint, detail::ArScanMode::ReadAll);
+    OperationStats stats;
+    stats.input_bytes = source.size();
+    stats.output_bytes = scanned.total_file_bytes;
+    stats.entries = scanned.entries.size();
+    stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    publish_archive_verification_complete(progress_callback, stats.output_bytes, stats.entries);
+    return stats;
+}
+
+OperationStats create_ar_archive(const std::vector<std::filesystem::path>& sources,
+                                 const std::filesystem::path& output_archive, const CompressOptions& options,
+                                 const ProgressCallback& progress_callback) {
+    const auto started = std::chrono::steady_clock::now();
+    const auto manifest = build_creation_manifest(sources, output_archive);
+    const auto first = std::ranges::find(manifest.entries, false, &ManifestEntry::directory);
+    if (first != manifest.entries.end() && is_bsd_symbol_table_name(first->archive_path)) {
+        throw ArchiveError("AR reserves this leading member name for symbol metadata; choose another archive format");
     }
     FilePublishTransaction publication(output_archive);
-    std::ofstream output(publication.staging_path(), std::ios::binary);
-    if (!output) {
-        throw ArchiveError("cannot create AR archive: " + path_diagnostic_utf8(output_archive));
-    }
-    write_ar_bytes(output, kArGlobalMagic.data(), kArGlobalMagic.size());
-
-    ProgressState progress;
-    progress.start(OperationKind::Compress, manifest.total_file_bytes, manifest.file_count);
-    std::uint64_t entries = 0;
-    for (const auto& entry : manifest.entries) {
-        if (entry.directory) {
-            continue;
-        }
-        progress.set_current(entry.archive_path);
-        publish_progress(progress, progress_callback);
-        const auto source_lock = lock_manifest_source(entry);
-        const auto header = make_bsd_ar_header(entry.archive_path, entry.size);
-        write_ar_bytes(output, header.data(), header.size());
-        write_ar_bytes(output, entry.archive_path.data(), entry.archive_path.size());
-        copy_file_to_ar(entry.source_path, output, entry.size, progress, progress_callback);
-        write_ar_bytes(output, "\n", static_cast<std::size_t>(ar_padding(entry.archive_path.size() + entry.size)));
-        progress.finish_entry();
-        ++entries;
-    }
-    output.close();
-    if (!output) {
-        throw ArchiveError("failed to finalize AR archive: " + path_diagnostic_utf8(output_archive));
-    }
-    publish_progress(progress, progress_callback);
-    publication.commit(true);
-
     OperationStats stats;
+    stats.entries = write_ar_file(manifest, publication.staging_path(), output_archive, progress_callback);
     stats.input_bytes = manifest.total_file_bytes;
-    stats.output_bytes = regular_file_size(output_archive);
-    stats.entries = entries;
-    stats.gpu_used = false;
+    stats.output_bytes = regular_file_size(publication.staging_path());
+    if (options.verify_after_write) {
+        const auto verified = verify_ar(publication.staging_path(), ArchivePathEncoding::Utf8, progress_callback);
+        if (verified.output_bytes != stats.input_bytes || verified.entries != stats.entries) {
+            throw ArchiveError("AR write verification found different entry or file-byte counts");
+        }
+    }
+    publication.commit(true);
     stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
     return stats;
+}
+
+OperationStats compress_ar(const std::vector<std::filesystem::path>& sources,
+                           const std::filesystem::path& output_archive, const ProgressCallback& progress_callback) {
+    return create_ar_archive(sources, output_archive, {}, progress_callback);
 }
 
 // Purpose: Extract supported regular-file members from a Unix AR archive.
@@ -582,7 +625,7 @@ OperationStats extract_ar(const std::filesystem::path& archive_path, const std::
     const auto archive_source = pin_source_file(archive_path);
     // Scan is synchronous: borrow the original stateful observer, rather than cloning it.
     const auto validation_checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
-    const auto scanned = scan_ar(archive_source.path(), encoding, validation_checkpoint);
+    const auto scanned = scan_ar(archive_source, encoding, validation_checkpoint);
     create_verified_directories(destination);
 
     std::ifstream input(archive_source.path(), std::ios::binary);

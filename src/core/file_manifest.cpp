@@ -19,6 +19,8 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#else
+#include <sys/stat.h>
 #endif
 
 namespace flitzzip {
@@ -27,6 +29,7 @@ class ManifestSourceLockState {
   public:
 #ifdef _WIN32
     std::vector<windows_detail::HandleOwner> handles;
+    SourceFileIdentity identity;
 #endif
 };
 
@@ -59,6 +62,11 @@ void add_manifest_path_bytes(Manifest& manifest, std::string_view archive_path) 
         throw ArchiveError("source path metadata exceeds FlitzZip resource limits");
     }
     manifest.path_metadata_bytes += archive_path.size();
+}
+
+bool source_file_id_matches(const SourceFileIdentity& expected, const SourceFileIdentity& actual) noexcept {
+    return expected.available && actual.available && expected.volume_serial == actual.volume_serial &&
+           expected.file_id == actual.file_id;
 }
 
 #ifdef _WIN32
@@ -161,22 +169,102 @@ SourceFileIdentity open_locked_source(const std::filesystem::path& path, Manifes
     return identity;
 }
 
+// Read attributes without retaining a handle that could prevent later atomic replacement.
+SourceFileIdentity observed_target_identity(const std::filesystem::path& target) {
+    const auto text = windows_api_path(target);
+    const windows_detail::HandleOwner handle(
+        CreateFileW(text.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                    OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
+    if (handle.get() == INVALID_HANDLE_VALUE) {
+        const auto error = GetLastError();
+        if (error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND) {
+            return {};
+        }
+        throw SecurityError("cannot compare destination file identity: " + path_diagnostic_utf8(target) +
+                            " (Windows error " + std::to_string(error) + ")");
+    }
+    return source_identity_from_handle(handle.get());
+}
+
 // Purpose: Compare two source identity snapshots without pathname assumptions.
 // Inputs: `expected` comes from manifest construction and `actual` from the locked writer-time object.
 // Outputs: Returns true only when object, size, and write timestamp all match.
 bool source_identity_matches(const SourceFileIdentity& expected, const SourceFileIdentity& actual) {
-    return expected.available && actual.available && expected.volume_serial == actual.volume_serial &&
-           expected.file_id == actual.file_id && expected.size == actual.size &&
+    return source_file_id_matches(expected, actual) && expected.size == actual.size &&
            expected.last_write_time == actual.last_write_time;
 }
+#else
+// Use the device and inode for the portable writer's existing-output comparison as well as the byte tally.
+SourceFileIdentity observed_regular_identity(const std::filesystem::path& path) {
+    struct stat metadata{};
+    if (lstat(path.c_str(), &metadata) != 0 || !S_ISREG(metadata.st_mode) || metadata.st_size < 0) {
+        return {};
+    }
+    SourceFileIdentity identity;
+    identity.volume_serial = static_cast<std::uint64_t>(metadata.st_dev);
+    static_assert(sizeof(metadata.st_ino) <= sizeof(identity.file_id));
+    std::memcpy(identity.file_id.data(), &metadata.st_ino, sizeof(metadata.st_ino));
+    identity.size = static_cast<std::uint64_t>(metadata.st_size);
+    identity.available = true;
+    return identity;
+}
 #endif
+
+struct ManifestOutput {
+    std::filesystem::path path;
+    SourceFileIdentity identity;
+};
+
+// Output types other than regular files still follow the existing traversal and publication rules.
+ManifestOutput observe_manifest_output(const std::filesystem::path& output) {
+#ifdef _WIN32
+    ManifestOutput target{.path = std::filesystem::path(windows_api_path(output))};
+#else
+    ManifestOutput target{.path = std::filesystem::absolute(output).lexically_normal()};
+#endif
+    std::error_code error;
+    const auto status = std::filesystem::symlink_status(target.path, error);
+    if (error && error != std::errc::no_such_file_or_directory && error != std::errc::not_a_directory) {
+        throw ArchiveError("cannot inspect archive output: " + path_diagnostic_utf8(target.path));
+    }
+    if (std::filesystem::is_regular_file(status)) {
+#ifdef _WIN32
+        if (!is_reparse_point(target.path)) {
+            target.identity = observed_target_identity(target.path);
+        }
+#else
+        target.identity = observed_regular_identity(target.path);
+#endif
+    }
+    return target;
+}
+
+// A path containing a symlink followed by ".." can normalize to the output's spelling while naming a
+// different file. For a different spelling, compare the captured object or recheck the current output.
+bool matches_output_identity(const ManifestOutput& output, const std::filesystem::path& source,
+                             const SourceFileIdentity& identity) {
+    if (source_file_id_matches(output.identity, identity)) {
+        return true;
+    }
+    if (source.filename() != output.path.filename() || source.lexically_normal() != output.path) {
+        return false;
+    }
+    return source_file_id_matches(observe_manifest_output(output.path).identity, identity);
+}
+
+// A recursive visit can omit the output. An explicit input cannot be silently discarded.
+void reject_explicit_output(const std::filesystem::path& path, std::uint32_t depth) {
+    if (depth == 0) {
+        throw ArchiveError("archive output was explicitly selected as a source: " + path_diagnostic_utf8(path));
+    }
+}
 
 // Purpose: Recursively add one filesystem path to an archive manifest.
 // Inputs: `manifest` is mutated, `root_parent` is the base used for relative names, and `path` is the current
 // filesystem node. Outputs: Adds directory/file entries and byte totals; throws on symlinks, unsupported file types,
 // unsafe names, or filesystem errors.
 void add_path(Manifest& manifest, const std::filesystem::path& root_parent, const std::filesystem::path& path,
-              std::uint32_t depth) {
+              std::uint32_t depth, const ManifestOutput* output) {
     if (depth > kMaxSourceDirectoryDepth) {
         throw ArchiveError("source directory depth exceeds FlitzZip resource limits: " + path_diagnostic_utf8(path));
     }
@@ -218,7 +306,7 @@ void add_path(Manifest& manifest, const std::filesystem::path& root_parent, cons
         }
         std::ranges::sort(children);
         for (const auto& child : children) {
-            add_path(manifest, root_parent, child, depth + 1U);
+            add_path(manifest, root_parent, child, depth + 1U, output);
         }
         return;
     }
@@ -227,16 +315,24 @@ void add_path(Manifest& manifest, const std::filesystem::path& root_parent, cons
         throw SecurityError("refusing to archive non-regular file: " + path_diagnostic_utf8(path));
     }
 
+    if (output && path == output->path) {
+        reject_explicit_output(path, depth);
+        return;
+    }
+
     SourceFileIdentity identity;
 #ifdef _WIN32
     auto source_state = std::make_shared<ManifestSourceLockState>();
     identity = open_locked_source(path, *source_state);
 #else
-    identity.size = std::filesystem::file_size(path, ec);
-    identity.available = !ec;
+    identity = observed_regular_identity(path);
 #endif
     if (!identity.available)
         throw ArchiveError("cannot capture source file identity: " + path_diagnostic_utf8(path));
+    if (output && matches_output_identity(*output, path, identity)) {
+        reject_explicit_output(path, depth);
+        return;
+    }
     reject_manifest_entry_overflow(manifest, path);
     const auto archive_path = normalize_entry_name(relative);
     add_manifest_path_bytes(manifest, archive_path);
@@ -251,15 +347,15 @@ void add_path(Manifest& manifest, const std::filesystem::path& root_parent, cons
     ++manifest.file_count;
 }
 
-}  // namespace
-
 // Purpose: Convert source roots into deterministic bounded entries with captured regular-file identities.
 // Inputs: `sources` are user-selected paths; reparses and unsupported types are rejected.
 // Outputs: Returns sorted manifest metadata or throws before an unsafe or over-budget source is admitted.
-Manifest build_manifest(const std::vector<std::filesystem::path>& sources) {
+Manifest collect_manifest(const std::vector<std::filesystem::path>& sources,
+                          const std::filesystem::path* output_archive) {
     if (sources.empty()) {
         throw ArchiveError("at least one source path is required");
     }
+    const auto output = output_archive ? observe_manifest_output(*output_archive) : ManifestOutput{};
     Manifest manifest;
     for (const auto& source : sources) {
 #ifdef _WIN32
@@ -275,12 +371,23 @@ Manifest build_manifest(const std::vector<std::filesystem::path>& sources) {
             throw ArchiveError("source path does not exist: " + path_diagnostic_utf8(source));
         }
         const auto parent = absolute.parent_path();
-        add_path(manifest, parent, absolute, 0U);
+        add_path(manifest, parent, absolute, 0U, output_archive ? &output : nullptr);
     }
     std::ranges::sort(manifest.entries, [](const ManifestEntry& lhs, const ManifestEntry& rhs) {
         return lhs.archive_path < rhs.archive_path;
     });
     return manifest;
+}
+
+}  // namespace
+
+Manifest build_manifest(const std::vector<std::filesystem::path>& sources) {
+    return collect_manifest(sources, nullptr);
+}
+
+Manifest build_creation_manifest(const std::vector<std::filesystem::path>& sources,
+                                 const std::filesystem::path& output_archive) {
+    return collect_manifest(sources, &output_archive);
 }
 
 // Purpose: Pin and verify a regular source file before a format writer reopens its pathname.
@@ -297,6 +404,7 @@ ManifestSourceLock lock_manifest_source(const ManifestEntry& entry) {
         throw SecurityError("source file changed after manifest validation: " +
                             path_diagnostic_utf8(entry.source_path));
     }
+    state->identity = actual;
 #else
     std::error_code error;
     if (std::filesystem::file_size(entry.source_path, error) != entry.identity.size || error) {
@@ -317,6 +425,22 @@ PinnedSourceFile pin_source_file(const std::filesystem::path& path) {
     }
     const auto& entry = manifest.entries.front();
     return PinnedSourceFile(entry.source_path, entry.size, lock_manifest_source(entry));
+}
+
+bool PinnedSourceFile::refers_to_same_file(const std::filesystem::path& target) const {
+    if (!lock_.state_) {
+        throw SecurityError("source session is no longer active");
+    }
+#ifdef _WIN32
+    return source_file_id_matches(lock_.state_->identity, observed_target_identity(target));
+#else
+    std::error_code error;
+    const auto equivalent = std::filesystem::equivalent(path_, target, error);
+    if (error && error != std::errc::no_such_file_or_directory) {
+        throw SecurityError("cannot compare destination file identity: " + path_diagnostic_utf8(target));
+    }
+    return equivalent;
+#endif
 }
 
 }  // namespace flitzzip

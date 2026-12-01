@@ -1,22 +1,16 @@
 #include "bzip2/bzip2_adapter.hpp"
 
-#include "bzip2/bzip2_stream.hpp"
-#include "core/file_manifest.hpp"
+#include "core/archive_stream_progress.hpp"
 #include "core/file_publish.hpp"
 #include "core/path_safety.hpp"
-#include "core/stream_archive_path.hpp"
-#include "core/file_size.hpp"
-#include "core/resource_limit_checks.hpp"
 #include "core/result.hpp"
+#include "core/standalone_stream_writer.hpp"
+#include "core/stream_archive_path.hpp"
+#include "bzip2/bzip2_stream.hpp"
 
-#include <algorithm>
-#include <array>
 #include <chrono>
-#include <cctype>
 #include <cstdint>
 #include <fstream>
-#include <limits>
-#include <string>
 
 namespace flitzzip {
 namespace {
@@ -25,98 +19,32 @@ constexpr std::size_t kBzip2BufferBytes = 64U * 1024U;
 
 }  // namespace
 
-// Purpose: Create one `.bz2` stream from one regular file with bounded libbzip2 compression.
-// Inputs: `source_file` is the existing input, `output_archive` is the target, `compression_level` is 1-9, and
-// `progress_callback` receives snapshots. Outputs: Publishes a verified Bzip2 file and returns telemetry, or throws on
-// invalid input, overwrite risk, or stream failure.
+// Encode the admitted file with its usual window size and optionally verify the closed stream before replacement.
+OperationStats create_bzip2_archive(const std::vector<std::filesystem::path>& sources,
+                                    const std::filesystem::path& output_archive, const CompressOptions& options,
+                                    const ProgressCallback& progress_callback) {
+    const auto& source = detail::single_stream_source(sources, "Bzip2");
+    detail::validate_stream_compression_level(options.compression_level, "Bzip2");
+    return detail::write_standalone_stream<Bzip2InputStream, kBzip2BufferBytes>(
+        source, output_archive, "Bzip2", options.verify_after_write, progress_callback,
+        [&](const std::filesystem::path& staged, std::uint64_t) {
+            return Bzip2OutputStream(staged, options.compression_level);
+        });
+}
+
+// Preserve the regular-file creation API and its compression-level contract.
 OperationStats compress_bzip2_file(const std::filesystem::path& source_file,
                                    const std::filesystem::path& output_archive, int compression_level,
                                    const ProgressCallback& progress_callback) {
-    if (compression_level < kMinCompressionLevel || compression_level > kMaxCompressionLevel) {
-        throw ArchiveError("Bzip2 compression level must be between 1 and 9");
-    }
-    const auto started = std::chrono::steady_clock::now();
-    if (!std::filesystem::is_regular_file(source_file)) {
-        throw ArchiveError("Bzip2 compression requires one regular file: " + path_diagnostic_utf8(source_file));
-    }
-    std::error_code equivalent_error;
-    if (std::filesystem::exists(output_archive) &&
-        std::filesystem::equivalent(source_file, output_archive, equivalent_error) && !equivalent_error) {
-        throw SecurityError("refusing to overwrite the Bzip2 source file: " + path_diagnostic_utf8(output_archive));
-    }
-
-    const auto manifest = build_manifest({source_file});
-    const auto& source_entry = manifest.entries.front();
-    const auto source_lock = lock_manifest_source(source_entry);
-    const auto input_size = source_entry.size;
-    ProgressState progress;
-    progress.start(OperationKind::Compress, input_size, 1);
-    progress.set_current(path_diagnostic_utf8(source_file.filename()));
-    publish_progress(progress, progress_callback);
-
-    std::ifstream input(source_file, std::ios::binary);
-    if (!input) {
-        throw ArchiveError("cannot open Bzip2 source file: " + path_diagnostic_utf8(source_file));
-    }
-    const auto temporary = reserve_file_publish_target(output_archive);
-    bool temporary_active = true;
-    std::uint64_t output_size = 0;
-    try {
-        Bzip2OutputStream output(temporary.file, compression_level);
-        std::array<char, kBzip2BufferBytes> buffer{};
-        for (;;) {
-            input.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
-            const auto bytes_read = static_cast<std::size_t>(input.gcount());
-            if (bytes_read > 0U) {
-                output.write(buffer.data(), static_cast<std::streamsize>(bytes_read));
-                if (!output) {
-                    throw ArchiveError("failed to write Bzip2 archive: " + path_diagnostic_utf8(output_archive));
-                }
-                progress.add_bytes(bytes_read);
-                publish_progress(progress, progress_callback);
-            }
-            if (input.bad()) {
-                throw ArchiveError("failed to read Bzip2 source file: " + path_diagnostic_utf8(source_file));
-            }
-            if (input.eof()) {
-                break;
-            }
-        }
-        output.close();
-        output_size = output.output_bytes();
-        commit_verified_file(temporary, output_archive, true);
-        cleanup_file_publish_target(temporary);
-        temporary_active = false;
-    } catch (...) {
-        if (temporary_active) {
-            cleanup_file_publish_target(temporary);
-        }
-        throw;
-    }
-
-    progress.finish_entry();
-    publish_progress(progress, progress_callback);
-
-    OperationStats stats;
-    stats.input_bytes = input_size;
-    stats.output_bytes = output_size;
-    stats.entries = 1;
-    stats.gpu_used = false;
-    stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-    return stats;
+    return create_bzip2_archive({source_file}, output_archive, {.compression_level = compression_level},
+                                progress_callback);
 }
 
-// Purpose: Create one `.bz2` stream from an exactly one-item source list.
-// Inputs: `sources` must contain one regular file, `output_archive` is the target, `compression_level` is 1-9, and
-// `progress_callback` receives snapshots. Outputs: Returns compression telemetry or throws when the source contract or
-// writer fails.
+// Create one stream with the caller's compression level.
 OperationStats compress_bzip2(const std::vector<std::filesystem::path>& sources,
                               const std::filesystem::path& output_archive, int compression_level,
                               const ProgressCallback& progress_callback) {
-    if (sources.size() != 1U) {
-        throw ArchiveError("Bzip2 compatibility requires exactly one regular-file source");
-    }
-    return compress_bzip2_file(sources.front(), output_archive, compression_level, progress_callback);
+    return create_bzip2_archive(sources, output_archive, {.compression_level = compression_level}, progress_callback);
 }
 
 // Purpose: Decode a Bzip2 source held immutable through verified file publication.
@@ -126,7 +54,8 @@ OperationStats compress_bzip2(const std::vector<std::filesystem::path>& sources,
 OperationStats extract_bzip2_file(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                                   bool overwrite, const ProgressCallback& progress_callback) {
     const auto started = std::chrono::steady_clock::now();
-    Bzip2InputStream input(archive_path);
+    ProgressState progress;
+    Bzip2InputStream input(archive_path, make_archive_progress_checkpoint(progress, progress_callback));
     const auto archive_size = input.input_bytes();
     const auto entry_name = single_stream_entry_name(archive_path, {{".bz2", ""}});
     create_verified_directories(destination);
@@ -135,58 +64,43 @@ OperationStats extract_bzip2_file(const std::filesystem::path& archive_path, con
         throw SecurityError("refusing to overwrite existing Bzip2 extraction target: " + path_diagnostic_utf8(target));
     }
 
-    ProgressState progress;
     progress.start(OperationKind::Extract, archive_size, 1);
     progress.set_current(entry_name);
     publish_progress(progress, progress_callback);
 
-    const auto temporary = reserve_file_publish_target(target);
-    bool temporary_active = true;
-    std::uint64_t output_size = 0;
-    try {
-        std::ofstream output(temporary.file, std::ios::binary | std::ios::trunc);
-        if (!output) {
-            throw ArchiveError("cannot create Bzip2 extraction target: " + path_diagnostic_utf8(target));
-        }
+    FilePublishTransaction publication(target);
+    std::ofstream output(publication.staging_path(), std::ios::binary | std::ios::trunc);
+    if (!output) {
+        throw ArchiveError("cannot create Bzip2 extraction target: " + path_diagnostic_utf8(target));
+    }
 
-        for (;;) {
-            std::size_t bytes_read = 0U;
-            publish_progress(progress, progress_callback);
-            try {
-                bytes_read = input.transfer_to(output, kBzip2BufferBytes);
-            } catch (const std::ios_base::failure&) {
-                throw ArchiveError("failed to write Bzip2 extraction target: " + path_diagnostic_utf8(target));
-            }
-            if (bytes_read == 0U) {
+    for (;;) {
+        publish_progress(progress, progress_callback);
+        try {
+            if (input.transfer_to(output, kBzip2BufferBytes) == 0U) {
                 break;
             }
-            // The decoder bounds cumulative bytes before exposing this owned window.
-            output_size =
-                checked_add_extracted_output_bytes(output_size, static_cast<std::uint64_t>(bytes_read), "Bzip2 output");
+        } catch (const std::ios_base::failure&) {
+            if (output) {
+                throw;
+            }
+            throw ArchiveError("failed to write Bzip2 extraction target: " + path_diagnostic_utf8(target));
         }
-        input.finish();
-        progress.add_bytes(archive_size);
-
-        output.close();
-        if (!output) {
-            throw ArchiveError("failed to finalize Bzip2 extraction target: " + path_diagnostic_utf8(target));
-        }
-        publish_progress(progress, progress_callback);
-        commit_verified_file(temporary, target, overwrite);
-        cleanup_file_publish_target(temporary);
-        temporary_active = false;
-        progress.finish_entry();
-        publish_progress(progress, progress_callback);
-    } catch (...) {
-        if (temporary_active) {
-            cleanup_file_publish_target(temporary);
-        }
-        throw;
     }
+    input.finish();
+    progress.add_bytes(archive_size);
+    output.close();
+    if (!output) {
+        throw ArchiveError("failed to finalize Bzip2 extraction target: " + path_diagnostic_utf8(target));
+    }
+    publish_progress(progress, progress_callback);
+    publication.commit(overwrite);
+    progress.finish_entry();
+    publish_progress(progress, progress_callback);
 
     OperationStats stats;
     stats.input_bytes = archive_size;
-    stats.output_bytes = output_size;
+    stats.output_bytes = input.output_bytes();
     stats.entries = 1;
     stats.gpu_used = false;
     stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();

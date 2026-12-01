@@ -75,6 +75,8 @@ No optional Torch, cosine-model or transformer extra is requested. A cache
 override is available through `FLITZZIP_CRAWL4AI_HOME` or `--home <absolute-path>`;
 it must stay outside the source checkout. Browser downloads, package files and
 local Crawl4AI caches are installation data and are not committed or packaged.
+The launcher sets upstream `CRAWL4_AI_BASE_DIRECTORY` for its children so the
+crawler's database and cache live under the selected tool directory.
 The environment identity includes Python's version, the complete lock hash and
 the pinned Crawl4AI build and official NLTK distribution identities. Crawl4AI's
 repaired pure-Python wheel is built with pinned setuptools tooling in a separate

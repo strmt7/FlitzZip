@@ -17,6 +17,9 @@ OperationStats compress_zip(const std::vector<std::filesystem::path>& sources,
                             int compression_level = kDefaultCompressionLevel,
                             const ProgressCallback& progress_callback = {}, bool verify_after_write = false);
 
+// Return admitted central and local header metadata from a pinned ZIP or ZIPX without decoding payloads.
+ArchiveInventory inspect_zip(const std::filesystem::path& archive_path, const ProgressCheckpoint& checkpoint = {});
+
 // Purpose: Validate a ZIP archive without writing decompressed files.
 // Inputs: `archive_path` is untrusted ZIP input; `progress_callback` observes entries and bounded decoded windows.
 // Outputs: Returns verification statistics; throws on unsafe names, unsupported entries, malformed headers,

@@ -1,5 +1,7 @@
 #include "xar/xar_adapter.hpp"
+#include "xar/xar_checksum.hpp"
 
+#include "core/archive_stream_progress.hpp"
 #include "core/file_manifest.hpp"
 #include "core/file_publish.hpp"
 #include "core/path_safety.hpp"
@@ -19,6 +21,8 @@
 #include <fstream>
 #include <functional>
 #include <limits>
+#include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -39,7 +43,6 @@ constexpr std::uint32_t kMaxXarXmlDepth = kMaxArchivePathComponents + 32U;
 constexpr std::uint64_t kMaxXarXmlElements = static_cast<std::uint64_t>(kMaxArchiveEntries) * 32U;
 
 static_assert(kMaxXarTocBytes <= static_cast<std::uint64_t>(std::numeric_limits<std::size_t>::max()));
-static_assert(kMaxXarTocBytes <= static_cast<std::uint64_t>(std::numeric_limits<mz_ulong>::max()));
 
 enum class XarEncoding {
     Stored,
@@ -51,8 +54,20 @@ struct XarHeader {
     std::uint16_t version = 0;
     std::uint64_t toc_compressed_size = 0;
     std::uint64_t toc_uncompressed_size = 0;
-    std::uint32_t checksum_algorithm = 0;
+    xar_detail::ChecksumAlgorithm checksum_algorithm = xar_detail::ChecksumAlgorithm::None;
     std::uint64_t heap_offset = 0;
+};
+
+struct XarMemberChecksum {
+    xar_detail::ChecksumAlgorithm algorithm = xar_detail::ChecksumAlgorithm::None;
+    xar_detail::ChecksumDigest digest{};
+    bool declared = false;
+    bool has_value = false;
+};
+
+struct XarMemberChecksums {
+    XarMemberChecksum archived;
+    XarMemberChecksum extracted;
 };
 
 struct XarEntry {
@@ -62,6 +77,12 @@ struct XarEntry {
     std::uint64_t compressed_size = 0;
     std::uint64_t size = 0;
     XarEncoding encoding = XarEncoding::Stored;
+    std::unique_ptr<XarMemberChecksums> checksums{};
+};
+
+struct XarTocChecksum {
+    std::optional<std::uint64_t> offset;
+    std::optional<std::uint64_t> size;
 };
 
 struct XarMetadata {
@@ -69,6 +90,7 @@ struct XarMetadata {
     std::vector<XarEntry> entries;
     std::uint64_t total_file_bytes = 0;
     std::uint64_t path_metadata_bytes = 0;
+    std::optional<XarTocChecksum> toc_checksum;
 };
 
 struct XarFileContext {
@@ -87,6 +109,7 @@ struct XarFileContext {
     std::uint64_t size = 0;
     std::string encoding_style;
     bool has_encoding_style = false;
+    std::unique_ptr<XarMemberChecksums> checksums;
 };
 
 // Purpose: Return true for XML whitespace characters used in XAR TOCs.
@@ -262,48 +285,6 @@ std::uint64_t checked_add_u64(std::uint64_t lhs, std::uint64_t rhs, const char* 
     return lhs + rhs;
 }
 
-// Purpose: Read a bounded byte range from a stream.
-// Inputs: `input` is open, `offset`/`size` define the range, and `context` names diagnostics.
-// Outputs: Returns exactly `size` bytes or throws on seek/read/resource errors.
-std::vector<unsigned char> read_range(std::ifstream& input, std::uint64_t offset, std::uint64_t size,
-                                      const char* context) {
-    if (size > kMaxXarTocBytes) {
-        throw ArchiveError(std::string("XAR ") + context + " exceeds resource limits");
-    }
-    input.clear();
-    input.seekg(to_streamoff(offset, context), std::ios::beg);
-    if (!input) {
-        throw ArchiveError(std::string("failed to seek XAR ") + context);
-    }
-    std::vector<unsigned char> data(static_cast<std::size_t>(size));
-    if (!data.empty()) {
-        input.read(reinterpret_cast<char*>(data.data()), static_cast<std::streamsize>(data.size()));
-        if (static_cast<std::size_t>(input.gcount()) != data.size()) {
-            throw ArchiveError(std::string("XAR ") + context + " is truncated");
-        }
-    }
-    return data;
-}
-
-// Purpose: Inflate a bounded zlib buffer to an exact size.
-// Inputs: `compressed` is the zlib stream, `expected_size` is the required output size, and `context` names
-// diagnostics. Outputs: Returns exactly `expected_size` bytes or throws on decompression/resource errors.
-std::vector<unsigned char> inflate_zlib_buffer(std::span<const unsigned char> compressed, std::uint64_t expected_size,
-                                               const char* context) {
-    if (expected_size == 0U || expected_size > kMaxXarTocBytes) {
-        throw ArchiveError(std::string("XAR ") + context + " uncompressed size exceeds resource limits");
-    }
-    std::vector<unsigned char> output(static_cast<std::size_t>(expected_size));
-    auto output_size = static_cast<mz_ulong>(output.size());
-    auto input_size = static_cast<mz_ulong>(compressed.size());
-    const int status = mz_uncompress2(output.data(), &output_size, compressed.data(), &input_size);
-    if (status != MZ_OK || output_size != static_cast<mz_ulong>(output.size()) ||
-        input_size != static_cast<mz_ulong>(compressed.size())) {
-        throw ArchiveError(std::string("failed to inflate XAR ") + context);
-    }
-    return output;
-}
-
 // Purpose: Read and validate the fixed XAR binary header.
 // Inputs: `input` is open and `archive_size` is the full file size.
 // Outputs: Returns decoded header fields or throws on malformed metadata.
@@ -325,7 +306,7 @@ XarHeader read_xar_header(std::ifstream& input, std::uint64_t archive_size) {
     header.version = read_be16(bytes.data() + 6U);
     header.toc_compressed_size = read_be64(bytes.data() + 8U);
     header.toc_uncompressed_size = read_be64(bytes.data() + 16U);
-    header.checksum_algorithm = read_be32(bytes.data() + 24U);
+    const auto checksum_id = read_be32(bytes.data() + 24U);
     if (header.header_size < kXarHeaderBytes || header.header_size > archive_size) {
         throw ArchiveError("XAR header size is invalid");
     }
@@ -340,9 +321,10 @@ XarHeader read_xar_header(std::ifstream& input, std::uint64_t archive_size) {
     if (header.heap_offset > archive_size) {
         throw ArchiveError("XAR TOC extends beyond archive size");
     }
-    if (header.checksum_algorithm != 0U) {
-        throw ArchiveError("XAR TOC checksum algorithms are not yet supported");
+    if (checksum_id >= xar_detail::kChecksumInfo.size()) {
+        throw ArchiveError("XAR TOC checksum algorithms are limited to none, SHA-1, MD5, SHA-256, and SHA-512");
     }
+    header.checksum_algorithm = static_cast<xar_detail::ChecksumAlgorithm>(checksum_id);
     return header;
 }
 
@@ -372,6 +354,7 @@ std::string xml_tag_name(std::string_view tag) {
 // Inputs: `tag` is the text between `<` and `>`, and `name` is the attribute to read.
 // Outputs: Returns a decoded attribute value, or an empty string when absent.
 std::string xml_attribute(std::string_view tag, std::string_view name) {
+    std::optional<std::string_view> match;
     std::size_t index = 0;
     while (index < tag.size()) {
         while (index < tag.size() && (is_ascii_space(tag[index]) || tag[index] == '/')) {
@@ -406,10 +389,13 @@ std::string xml_attribute(std::string_view tag, std::string_view name) {
         const auto value = tag.substr(value_start, index - value_start);
         ++index;
         if (attr_name == name) {
-            return decode_xml_text(value);
+            if (match) {
+                throw ArchiveError("XAR TOC contains a duplicate XML attribute");
+            }
+            match = value;
         }
     }
-    return {};
+    return match ? decode_xml_text(*match) : std::string{};
 }
 
 // Purpose: Convert XAR's encoding style string to an implemented decoder.
@@ -482,7 +468,7 @@ void finalize_xar_file(std::vector<XarFileContext>& stack, XarMetadata& metadata
     if (metadata.entries.size() >= kMaxArchiveEntries) {
         throw ArchiveError("XAR archive contains too many entries");
     }
-    const auto& current = stack.back();
+    auto& current = stack.back();
     if (!current.has_name || current.path.empty()) {
         throw ArchiveError("XAR file entry is missing a name");
     }
@@ -503,6 +489,7 @@ void finalize_xar_file(std::vector<XarFileContext>& stack, XarMetadata& metadata
             .compressed_size = current.compressed_size,
             .size = current.size,
             .encoding = xar_encoding_from_style(current.encoding_style),
+            .checksums = std::move(current.checksums),
         });
     } else if (current.type == "symlink" || current.type == "hardlink") {
         throw SecurityError("XAR symbolic and hard links are not supported");
@@ -554,9 +541,11 @@ void apply_xar_text(std::string_view tag, std::string_view text, std::vector<Xar
 }
 
 // Purpose: Validate all XAR file payload byte ranges.
-// Inputs: `metadata` contains parsed entries and `archive_size` is the full file size.
+// Inputs: Parsed entries, full archive size and the validated TOC checksum position when present.
 // Outputs: Throws when any declared heap range is impossible or resource-exhaustive.
-void validate_xar_ranges(const XarMetadata& metadata, std::uint64_t archive_size) {
+void validate_xar_ranges(const XarMetadata& metadata, std::uint64_t archive_size,
+                         std::optional<std::uint64_t> toc_checksum_start) {
+    const auto digest_size = xar_detail::checksum_info(metadata.header.checksum_algorithm).size;
     for (const auto& entry : metadata.entries) {
         if (entry.directory) {
             continue;
@@ -565,6 +554,10 @@ void validate_xar_ranges(const XarMetadata& metadata, std::uint64_t archive_size
         const auto end = checked_add_u64(start, entry.compressed_size, "payload end");
         if (end > archive_size) {
             throw ArchiveError("XAR payload range extends beyond archive size: " + entry.path);
+        }
+        if (toc_checksum_start && entry.compressed_size != 0U && start < *toc_checksum_start + digest_size &&
+            end > *toc_checksum_start) {
+            throw ArchiveError("XAR payload overlaps its TOC checksum: " + entry.path);
         }
         if (entry.encoding == XarEncoding::Stored && entry.compressed_size != entry.size) {
             throw ArchiveError("XAR stored payload size does not match decoded length: " + entry.path);
@@ -580,7 +573,99 @@ struct XarTocParseState {
     std::uint64_t element_count = 0;
     bool saw_xar_root = false;
     bool saw_toc = false;
+    // The active checksum is a leaf owned by the current file context.
+    XarMemberChecksum* member_checksum = nullptr;
 };
+
+std::optional<xar_detail::ChecksumAlgorithm> parse_xar_checksum_style(std::string style) {
+    std::ranges::transform(style, style.begin(),
+                           [](char ch) { return ch >= 'A' && ch <= 'Z' ? static_cast<char>(ch - 'A' + 'a') : ch; });
+    using xar_detail::ChecksumAlgorithm;
+    if (style == "sha1" || style == "sha") {
+        return ChecksumAlgorithm::Sha1;
+    }
+    if (style == "md5") {
+        return ChecksumAlgorithm::Md5;
+    }
+    if (style == "sha256") {
+        return ChecksumAlgorithm::Sha256;
+    }
+    if (style == "sha512") {
+        return ChecksumAlgorithm::Sha512;
+    }
+    if (style == "none") {
+        return ChecksumAlgorithm::None;
+    }
+    return std::nullopt;
+}
+
+void open_xar_member_checksum(std::string_view tag, bool archived, bool self_closing, XarTocParseState& state) {
+    auto& checksums = state.file_stack.back().checksums;
+    if (!checksums) {
+        checksums = std::make_unique<XarMemberChecksums>();
+    }
+    auto& record = archived ? checksums->archived : checksums->extracted;
+    if (record.declared) {
+        throw ArchiveError("duplicate XAR file checksum declaration");
+    }
+    const auto style = xml_attribute(tag, "style");
+    const auto algorithm = parse_xar_checksum_style(style);
+    if (!algorithm) {
+        throw ArchiveError("unsupported XAR file checksum style: " + style);
+    }
+    record.algorithm = *algorithm;
+    record.declared = true;
+    if (!self_closing) {
+        state.member_checksum = &record;
+    } else if (record.algorithm != xar_detail::ChecksumAlgorithm::None) {
+        throw ArchiveError("missing XAR file checksum value");
+    }
+}
+
+void apply_xar_member_checksum_text(XarMemberChecksum& checksum, std::string_view text) {
+    const auto value = trim_ascii(text);
+    if (value.empty()) {
+        return;
+    }
+    const auto size = xar_detail::checksum_info(checksum.algorithm).size;
+    if (size == 0U || checksum.has_value || value.size() > kMaxXarScalarTextBytes) {
+        throw ArchiveError("invalid XAR file checksum text");
+    }
+    const auto hex = decode_xml_text(value);
+    if (hex.size() != size * 2U) {
+        throw ArchiveError("invalid XAR file checksum text");
+    }
+    for (std::size_t index = 0; index < size; ++index) {
+        const auto* start = hex.data() + index * 2U;
+        const auto* end = start + 2U;
+        const auto result = std::from_chars(start, end, checksum.digest[index], 16);
+        if (result.ec != std::errc{} || result.ptr != end) {
+            throw ArchiveError("invalid XAR file checksum text");
+        }
+    }
+    checksum.has_value = true;
+}
+
+bool in_xar_toc_checksum(const XarTocParseState& state) {
+    return state.metadata.toc_checksum && state.tag_stack.size() >= 3U && state.tag_stack[1] == "toc" &&
+           state.tag_stack[2] == "checksum";
+}
+
+void apply_xar_toc_checksum_text(XarTocParseState& state, std::string_view text) {
+    const auto& tag = state.tag_stack.back();
+    auto& checksum = *state.metadata.toc_checksum;
+    if (tag == "checksum") {
+        if (!trim_ascii(text).empty()) {
+            throw ArchiveError("XAR TOC checksum contains unexpected text");
+        }
+        return;
+    }
+    auto& field = tag == "offset" ? checksum.offset : checksum.size;
+    if (field || trim_ascii(text).size() > kMaxXarScalarTextBytes) {
+        throw ArchiveError("XAR TOC checksum extent is duplicate or oversized");
+    }
+    field = parse_decimal_u64(text, "TOC checksum extent");
+}
 
 // Purpose: Apply one bounded XML text interval to the active XAR element.
 // Inputs: `xml`, `start`, and `end` delimit text; `state` owns active tag/file context.
@@ -596,13 +681,22 @@ void consume_xar_toc_text(std::string_view xml, std::size_t start, std::size_t e
         }
         return;
     }
-    apply_xar_text(state.tag_stack.back(), text, state.file_stack, state.metadata);
+    if (state.member_checksum) {
+        apply_xar_member_checksum_text(*state.member_checksum, text);
+    } else if (in_xar_toc_checksum(state)) {
+        apply_xar_toc_checksum_text(state, text);
+    } else {
+        apply_xar_text(state.tag_stack.back(), text, state.file_stack, state.metadata);
+    }
 }
 
 // Purpose: Enforce the canonical XAR/TOC/file/data ownership hierarchy before mutating parser state.
 // Inputs: `name`/`self_closing` describe the opening element and `state` contains its current parent and root history.
 // Outputs: Records unique root/TOC admission or throws before misplaced identity/payload fields can be accepted.
 void validate_xar_toc_open_context(const std::string& name, bool self_closing, XarTocParseState& state) {
+    if (state.member_checksum) {
+        throw ArchiveError("XAR file checksum contains nested markup");
+    }
     if (state.tag_stack.empty()) {
         if (name != "xar" || state.saw_xar_root || self_closing) {
             throw ArchiveError("XAR TOC must contain one nonempty xar root element");
@@ -620,6 +714,16 @@ void validate_xar_toc_open_context(const std::string& name, bool self_closing, X
     }
     if (name == "xar" || name == "toc") {
         throw ArchiveError("XAR root and toc elements cannot be nested or repeated");
+    }
+    if (in_xar_toc_checksum(state)) {
+        if (parent != "checksum" || self_closing || (name != "offset" && name != "size")) {
+            throw ArchiveError("XAR TOC checksum has invalid extent metadata");
+        }
+        const auto& checksum = *state.metadata.toc_checksum;
+        if (name == "offset" ? checksum.offset.has_value() : checksum.size.has_value()) {
+            throw ArchiveError("XAR TOC checksum extent is duplicate");
+        }
+        return;
     }
     if (name == "file" && parent != "toc" && parent != "file") {
         throw ArchiveError("XAR file entry is outside toc/file ownership");
@@ -639,7 +743,18 @@ void close_xar_toc_tag(const std::string& name, XarTocParseState& state) {
     if (state.tag_stack.empty() || state.tag_stack.back() != name) {
         throw ArchiveError("XAR TOC contains mismatched XML tags");
     }
-    if (name == "file") {
+    if (state.member_checksum) {
+        if (state.member_checksum->algorithm != xar_detail::ChecksumAlgorithm::None &&
+            !state.member_checksum->has_value) {
+            throw ArchiveError("missing XAR file checksum value");
+        }
+        state.member_checksum = nullptr;
+    } else if (in_xar_toc_checksum(state)) {
+        const auto& checksum = *state.metadata.toc_checksum;
+        if ((name == "offset" && !checksum.offset) || (name == "size" && !checksum.size)) {
+            throw ArchiveError("XAR TOC checksum extent is empty");
+        }
+    } else if (name == "file") {
         finalize_xar_file(state.file_stack, state.metadata);
     } else if (name == "data") {
         if (state.file_stack.empty()) {
@@ -656,7 +771,14 @@ void close_xar_toc_tag(const std::string& name, XarTocParseState& state) {
 // Outputs: Pushes/finalizes bounded context or throws before invalid nesting or duplicate metadata is retained.
 void open_xar_toc_tag(std::string_view tag, const std::string& name, bool self_closing, XarTocParseState& state) {
     validate_xar_toc_open_context(name, self_closing, state);
-    if (name == "file") {
+    if (name == "checksum" && state.tag_stack.size() == 2U && state.tag_stack.back() == "toc" &&
+        state.metadata.header.checksum_algorithm != xar_detail::ChecksumAlgorithm::None) {
+        if (self_closing || state.metadata.toc_checksum ||
+            parse_xar_checksum_style(xml_attribute(tag, "style")) != state.metadata.header.checksum_algorithm) {
+            throw ArchiveError("XAR TOC checksum declaration is duplicate or invalid");
+        }
+        state.metadata.toc_checksum.emplace();
+    } else if (name == "file") {
         if (state.file_stack.size() >= kMaxArchivePathComponents ||
             state.metadata.entries.size() >= kMaxArchiveEntries) {
             throw ArchiveError("XAR file nesting or entry count exceeds FlitzZip limits");
@@ -677,6 +799,9 @@ void open_xar_toc_tag(std::string_view tag, const std::string& name, bool self_c
             throw ArchiveError("XAR TOC opens data outside a file entry");
         }
         state.file_stack.back().in_data = !self_closing;
+    } else if ((name == "archived-checksum" || name == "extracted-checksum" || name == "unarchived-checksum") &&
+               !state.tag_stack.empty() && state.tag_stack.back() == "data") {
+        open_xar_member_checksum(tag, name == "archived-checksum", self_closing, state);
     } else if (name == "encoding" && !state.file_stack.empty() && state.file_stack.back().in_data) {
         const auto style = xml_attribute(tag, "style");
         if (!style.empty()) {
@@ -773,27 +898,11 @@ XarMetadata parse_xar_toc(std::span<const unsigned char> toc_bytes, const XarHea
     return std::move(state.metadata);
 }
 
-// Purpose: Read and parse XAR metadata from disk.
-// Inputs: `archive_path` is the host archive path and `archive_size` is its full size.
-// Outputs: Returns decoded and validated metadata.
-XarMetadata read_xar_metadata(const std::filesystem::path& archive_path, std::uint64_t archive_size) {
-    std::ifstream input(archive_path, std::ios::binary);
-    if (!input) {
-        throw ArchiveError("cannot open XAR archive: " + path_diagnostic_utf8(archive_path));
-    }
-    const auto header = read_xar_header(input, archive_size);
-    const auto compressed_toc = read_range(input, header.header_size, header.toc_compressed_size, "TOC");
-    const auto toc = inflate_zlib_buffer(compressed_toc, header.toc_uncompressed_size, "TOC");
-    auto metadata = parse_xar_toc(toc, header);
-    validate_xar_ranges(metadata, archive_size);
-    return metadata;
-}
-
 // Purpose: Consume one stored XAR payload range.
-// Inputs: `input` is open, `start`/`size` define the payload, and `sink` receives bytes.
-// Outputs: Returns decoded bytes or throws on read/sink failure.
+// The synchronous checkpoint precedes each bounded read, and the sink borrows each nonempty decoded window.
 std::uint64_t process_stored_payload(std::ifstream& input, std::uint64_t start, std::uint64_t size,
-                                     const std::function<void(std::span<const unsigned char>)>& sink) {
+                                     const std::function<void(std::span<const unsigned char>)>& sink,
+                                     const ProgressCheckpoint& checkpoint) {
     input.clear();
     input.seekg(to_streamoff(start, "payload"), std::ios::beg);
     if (!input) {
@@ -803,6 +912,7 @@ std::uint64_t process_stored_payload(std::ifstream& input, std::uint64_t start, 
     std::uint64_t remaining = size;
     std::uint64_t decoded = 0;
     while (remaining > 0U) {
+        invoke_archive_checkpoint(checkpoint);
         const auto to_read = static_cast<std::size_t>(std::min<std::uint64_t>(buffer.size(), remaining));
         input.read(reinterpret_cast<char*>(buffer.data()), static_cast<std::streamsize>(to_read));
         if (static_cast<std::size_t>(input.gcount()) != to_read) {
@@ -815,105 +925,252 @@ std::uint64_t process_stored_payload(std::ifstream& input, std::uint64_t start, 
     return decoded;
 }
 
-// Purpose: Inflate and consume one zlib-compressed XAR payload range.
-// Inputs: `input` is open, `start`/`encoded_size` bound the compressed stream, `expected_size` is the required decoded
-// length, and `sink` receives decoded bytes. Outputs: Returns decoded bytes or throws on malformed streams, trailing
-// data, or sink failure.
-std::uint64_t process_zlib_payload(std::ifstream& input, std::uint64_t start, std::uint64_t encoded_size,
-                                   std::uint64_t expected_size,
-                                   const std::function<void(std::span<const unsigned char>)>& sink) {
+// Inflate one exact TOC or payload extent through bounded reads and borrowed output windows.
+// Call the synchronous checkpoint before each read or inflate step. Decoder state is released on every exit.
+std::uint64_t inflate_xar_range(std::ifstream& input, std::uint64_t start, std::uint64_t encoded_size,
+                                std::uint64_t expected_size, std::string_view section,
+                                const std::function<void(std::span<const unsigned char>)>& sink,
+                                const ProgressCheckpoint& checkpoint,
+                                xar_detail::ChecksumHasher* encoded_checksum = nullptr) {
+    const auto failure = [section](std::string_view reason) {
+        return ArchiveError("failed to inflate XAR " + std::string(section) + " (" + std::string(reason) + ")");
+    };
     input.clear();
-    input.seekg(to_streamoff(start, "payload"), std::ios::beg);
+    input.seekg(to_streamoff(start, "zlib stream"), std::ios::beg);
     if (!input) {
-        throw ArchiveError("failed to seek XAR zlib payload");
+        throw failure("seek failed");
     }
     mz_stream stream{};
     if (mz_inflateInit(&stream) != MZ_OK) {
-        throw ArchiveError("failed to initialize XAR zlib decoder");
+        throw failure("decoder initialization failed");
     }
-    bool stream_active = true;
+    struct InflaterCleanup {
+        mz_stream& stream;
+        ~InflaterCleanup() {
+            mz_inflateEnd(&stream);
+        }
+    } cleanup{stream};
     std::array<unsigned char, kXarBufferBytes> input_buffer{};
     std::array<unsigned char, kXarBufferBytes> output_buffer{};
     std::uint64_t remaining = encoded_size;
     std::uint64_t decoded = 0;
     int status = MZ_OK;
-    try {
-        while (remaining > 0U && status != MZ_STREAM_END) {
+    while (status != MZ_STREAM_END) {
+        invoke_archive_checkpoint(checkpoint);
+        if (stream.avail_in == 0U && remaining > 0U) {
             const auto to_read = static_cast<std::size_t>(std::min<std::uint64_t>(input_buffer.size(), remaining));
             input.read(reinterpret_cast<char*>(input_buffer.data()), static_cast<std::streamsize>(to_read));
             if (static_cast<std::size_t>(input.gcount()) != to_read) {
-                throw ArchiveError("XAR zlib payload is truncated");
+                throw failure("compressed input is truncated");
+            }
+            if (encoded_checksum) {
+                encoded_checksum->update(std::span(input_buffer).first(to_read));
             }
             remaining -= to_read;
             stream.next_in = input_buffer.data();
             stream.avail_in = static_cast<unsigned int>(to_read);
-            do {
-                stream.next_out = output_buffer.data();
-                stream.avail_out = static_cast<unsigned int>(output_buffer.size());
-                status = mz_inflate(&stream, MZ_NO_FLUSH);
-                if (status != MZ_OK && status != MZ_STREAM_END) {
-                    throw ArchiveError("XAR zlib payload failed to decompress");
-                }
-                const auto produced = output_buffer.size() - stream.avail_out;
-                if (produced > 0U) {
-                    decoded = checked_add_u64(decoded, produced, "zlib decoded bytes");
-                    if (decoded > expected_size) {
-                        throw ArchiveError("XAR zlib payload exceeds declared decoded length");
-                    }
-                    sink(std::span<const unsigned char>(output_buffer.data(), produced));
-                }
-            } while ((stream.avail_out == 0U || stream.avail_in > 0U) && status != MZ_STREAM_END);
         }
-        if (status != MZ_STREAM_END || stream.avail_in != 0U || remaining != 0U) {
-            throw ArchiveError("XAR zlib payload has trailing or incomplete compressed data");
+        const auto available = stream.avail_in;
+        stream.next_out = output_buffer.data();
+        stream.avail_out = static_cast<unsigned int>(output_buffer.size());
+        status = mz_inflate(&stream, MZ_NO_FLUSH);
+        if (status != MZ_OK && status != MZ_STREAM_END) {
+            throw failure("decoder rejected the stream");
         }
-        if (decoded != expected_size) {
-            throw ArchiveError("XAR zlib payload decoded length mismatch");
+        const auto produced = output_buffer.size() - stream.avail_out;
+        if (produced == 0U && stream.avail_in == available && status != MZ_STREAM_END) {
+            throw failure("decoder made no progress");
         }
-        mz_inflateEnd(&stream);
-        stream_active = false;
-    } catch (...) {
-        if (stream_active) {
-            mz_inflateEnd(&stream);
+        if (produced > 0U) {
+            decoded = checked_add_u64(decoded, produced, "zlib decoded bytes");
+            if (decoded > expected_size) {
+                throw failure("decoded length exceeds the declaration");
+            }
+            sink(std::span<const unsigned char>(output_buffer.data(), produced));
         }
-        throw;
+    }
+    if (stream.avail_in != 0U || remaining != 0U || decoded != expected_size) {
+        throw failure("compressed or decoded extent does not match the declaration");
     }
     return decoded;
 }
 
-// Purpose: Process one XAR file payload through validation or publication.
-// Inputs: `input` is open, `metadata` supplies heap base, `entry` describes one file, and `sink` receives decoded
-// bytes. Outputs: Returns decoded bytes or throws on malformed payloads.
-std::uint64_t process_xar_payload(std::ifstream& input, const XarMetadata& metadata, const XarEntry& entry,
-                                  const std::function<void(std::span<const unsigned char>)>& sink) {
-    const auto start = checked_add_u64(metadata.header.heap_offset, entry.offset, "payload start");
-    if (entry.encoding == XarEncoding::Stored) {
-        return process_stored_payload(input, start, entry.compressed_size, sink);
+std::uint64_t xar_toc_checksum_position(const XarMetadata& metadata, std::uint64_t archive_size) {
+    const auto& checksum = metadata.toc_checksum;
+    const auto size = xar_detail::checksum_info(metadata.header.checksum_algorithm).size;
+    if (!checksum || !checksum->offset || checksum->size != size) {
+        throw ArchiveError("XAR TOC checksum extent is missing or invalid");
     }
-    return process_zlib_payload(input, start, entry.compressed_size, entry.size, sink);
+    const auto start = checked_add_u64(metadata.header.heap_offset, *checksum->offset, "TOC checksum start");
+    if (start > archive_size || *checksum->size > archive_size - start) {
+        throw ArchiveError("XAR TOC checksum extends beyond archive size");
+    }
+    return start;
+}
+
+void require_xar_toc_checksum(std::ifstream& input, std::uint64_t start, xar_detail::ChecksumAlgorithm algorithm,
+                              xar_detail::ChecksumHasher& checksum) {
+    input.clear();
+    input.seekg(to_streamoff(start, "TOC checksum"), std::ios::beg);
+    xar_detail::ChecksumDigest stored{};
+    const auto& info = xar_detail::checksum_info(algorithm);
+    input.read(reinterpret_cast<char*>(stored.data()), static_cast<std::streamsize>(info.size));
+    if (!input || static_cast<std::size_t>(input.gcount()) != info.size) {
+        throw ArchiveError("failed to read XAR TOC checksum");
+    }
+    if (checksum.finish() != stored) {
+        throw ArchiveError("XAR TOC " + std::string(info.name) + " checksum mismatch");
+    }
+}
+
+// Read the pinned source's framed TOC. Only decoded XML is retained after inflation, and parsing starts after finish.
+XarMetadata read_xar_metadata(const std::filesystem::path& archive_path, std::uint64_t archive_size,
+                              const ProgressCheckpoint& checkpoint) {
+    std::ifstream input(archive_path, std::ios::binary);
+    if (!input) {
+        throw ArchiveError("cannot open XAR archive: " + path_diagnostic_utf8(archive_path));
+    }
+    const auto header = read_xar_header(input, archive_size);
+    std::optional<xar_detail::ChecksumHasher> checksum;
+    if (header.checksum_algorithm != xar_detail::ChecksumAlgorithm::None) {
+        checksum.emplace(header.checksum_algorithm);
+    }
+    std::vector<unsigned char> toc;
+    toc.reserve(static_cast<std::size_t>(header.toc_uncompressed_size));
+    const auto append_toc = [&](std::span<const unsigned char> bytes) {
+        toc.insert(toc.end(), bytes.begin(), bytes.end());
+    };
+    (void)inflate_xar_range(input, header.header_size, header.toc_compressed_size, header.toc_uncompressed_size, "TOC",
+                            append_toc, checkpoint, checksum ? &*checksum : nullptr);
+    invoke_archive_checkpoint(checkpoint);
+    auto metadata = parse_xar_toc(toc, header);
+    std::optional<std::uint64_t> checksum_start;
+    if (checksum) {
+        checksum_start = xar_toc_checksum_position(metadata, archive_size);
+    }
+    validate_xar_ranges(metadata, archive_size, checksum_start);
+    if (checksum) {
+        invoke_archive_checkpoint(checkpoint);
+        require_xar_toc_checksum(input, *checksum_start, header.checksum_algorithm, *checksum);
+    }
+    return metadata;
+}
+
+void require_xar_member_checksum(const xar_detail::ChecksumDigest& actual, const XarMemberChecksum& expected,
+                                 std::string_view scope, const XarEntry& entry) {
+    if (actual != expected.digest) {
+        throw ArchiveError("XAR " + std::string(scope) + " payload checksum mismatch: " + entry.path);
+    }
+}
+
+// Read one XAR file extent and validate any declared payload checksums before
+// returning. A caller that writes from the synchronous sink must stage output.
+std::uint64_t process_xar_payload(std::ifstream& input, const XarMetadata& metadata, const XarEntry& entry,
+                                  const std::function<void(std::span<const unsigned char>)>& sink,
+                                  const ProgressCheckpoint& checkpoint = {}) {
+    const auto start = checked_add_u64(metadata.header.heap_offset, entry.offset, "payload start");
+    const bool stored = entry.encoding == XarEncoding::Stored;
+    const auto read = [&](const std::function<void(std::span<const unsigned char>)>& consume,
+                          xar_detail::ChecksumHasher* encoded = nullptr) {
+        if (stored) {
+            return process_stored_payload(input, start, entry.compressed_size, consume, checkpoint);
+        }
+        return inflate_xar_range(input, start, entry.compressed_size, entry.size, "zlib payload", consume, checkpoint,
+                                 encoded);
+    };
+    if (!entry.checksums) {
+        return read(sink);
+    }
+    const auto& expected = *entry.checksums;
+    std::optional<xar_detail::ChecksumHasher> archived;
+    std::optional<xar_detail::ChecksumHasher> extracted;
+    if (expected.archived.has_value) {
+        archived.emplace(expected.archived.algorithm);
+    }
+    const bool same_stored_checksum = stored && archived && expected.archived.algorithm == expected.extracted.algorithm;
+    if (expected.extracted.has_value && !same_stored_checksum) {
+        extracted.emplace(expected.extracted.algorithm);
+    }
+    const auto consume = [&](std::span<const unsigned char> bytes) {
+        if (stored && archived) {
+            archived->update(bytes);
+        }
+        if (extracted) {
+            extracted->update(bytes);
+        }
+        sink(bytes);
+    };
+    const auto decoded = read(consume, archived ? &*archived : nullptr);
+    if (archived) {
+        const auto actual = archived->finish();
+        require_xar_member_checksum(actual, expected.archived, "archived", entry);
+        if (same_stored_checksum) {
+            require_xar_member_checksum(actual, expected.extracted, "extracted", entry);
+        }
+    }
+    if (extracted) {
+        require_xar_member_checksum(extracted->finish(), expected.extracted, "extracted", entry);
+    }
+    return decoded;
 }
 
 // Purpose: Validate every XAR file payload before destination writes start.
-// Inputs: `archive_path` is the XAR file and `metadata` is the parsed metadata table.
-// Outputs: Throws on decode, size, or trailing-data failures.
-void validate_xar_payloads(const std::filesystem::path& archive_path, const XarMetadata& metadata) {
+// Observe the borrowed checkpoint at entry and payload-window boundaries without publishing output counters.
+void validate_xar_payloads(const std::filesystem::path& archive_path, const XarMetadata& metadata,
+                           const ProgressCheckpoint& checkpoint) {
     std::ifstream input(archive_path, std::ios::binary);
     if (!input) {
         throw ArchiveError("cannot open XAR archive: " + path_diagnostic_utf8(archive_path));
     }
     const auto discard = [](std::span<const unsigned char>) {};
     for (const auto& entry : metadata.entries) {
+        invoke_archive_checkpoint(checkpoint);
         if (entry.directory) {
             continue;
         }
-        const auto decoded = process_xar_payload(input, metadata, entry, discard);
+        const auto decoded = process_xar_payload(input, metadata, entry, discard, checkpoint);
         if (decoded != entry.size) {
             throw ArchiveError("XAR payload size mismatch: " + entry.path);
         }
     }
 }
 
+XarMetadata validate_xar_contents(const PinnedSourceFile& source, const ProgressCheckpoint& checkpoint) {
+    invoke_archive_checkpoint(checkpoint);
+    auto metadata = read_xar_metadata(source.path(), source.size(), checkpoint);
+    validate_xar_payloads(source.path(), metadata, checkpoint);
+    invoke_archive_checkpoint(checkpoint);
+    return metadata;
+}
+
 }  // namespace
+
+ArchiveInventory inspect_xar(const std::filesystem::path& archive_path, const ProgressCheckpoint& checkpoint) {
+    const auto source = pin_source_file(archive_path);
+    invoke_archive_checkpoint(checkpoint);
+    auto metadata = read_xar_metadata(source.path(), source.size(), checkpoint);
+    ArchiveInventory inventory{.archive_bytes = source.size(), .declared_output_bytes = metadata.total_file_bytes};
+    inventory.members.reserve(metadata.entries.size());
+    for (auto& entry : metadata.entries) {
+        invoke_archive_checkpoint(checkpoint);
+        inventory.members.push_back({std::move(entry.path), entry.directory, entry.size});
+    }
+    return inventory;
+}
+
+OperationStats verify_xar(const std::filesystem::path& archive_path, const ProgressCallback& progress_callback) {
+    const auto started = std::chrono::steady_clock::now();
+    const auto source = pin_source_file(archive_path);
+    const auto checkpoint = make_archive_verification_checkpoint(progress_callback);
+    const auto metadata = validate_xar_contents(source, checkpoint);
+    OperationStats stats;
+    stats.input_bytes = source.size();
+    stats.output_bytes = metadata.total_file_bytes;
+    stats.entries = metadata.entries.size();
+    stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    publish_archive_verification_complete(progress_callback, stats.output_bytes, stats.entries);
+    return stats;
+}
 
 // Purpose: Extract the supported XAR subset after TOC and complete payload prevalidation.
 // Inputs: `archive_path`, `destination`, overwrite policy, and optional progress callback describe the operation.
@@ -923,8 +1180,8 @@ OperationStats extract_xar(const std::filesystem::path& archive_path, const std:
     const auto started = std::chrono::steady_clock::now();
     const auto archive_source = pin_source_file(archive_path);
     const auto archive_size = archive_source.size();
-    const auto metadata = read_xar_metadata(archive_source.path(), archive_size);
-    validate_xar_payloads(archive_source.path(), metadata);
+    const auto validation_checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
+    const auto metadata = validate_xar_contents(archive_source, validation_checkpoint);
 
     create_verified_directories(destination);
     ProgressState progress;
@@ -950,43 +1207,29 @@ OperationStats extract_xar(const std::filesystem::path& archive_path, const std:
             throw SecurityError("refusing to overwrite existing XAR extraction target: " +
                                 path_diagnostic_utf8(target));
         }
-        const auto temporary = reserve_file_publish_target(target);
-        bool temporary_active = true;
-        try {
-            std::ofstream output(temporary.file, std::ios::binary | std::ios::trunc);
-            if (!output) {
-                throw ArchiveError("failed to create temporary XAR extraction target: " + path_diagnostic_utf8(target));
-            }
-            const auto sink = [&](std::span<const unsigned char> bytes) {
-                if (!bytes.empty()) {
-                    output.write(reinterpret_cast<const char*>(bytes.data()),
-                                 static_cast<std::streamsize>(bytes.size()));
-                    if (!output) {
-                        throw ArchiveError("failed to write temporary XAR extraction target: " +
-                                           path_diagnostic_utf8(target));
-                    }
-                    progress.add_bytes(static_cast<std::uint64_t>(bytes.size()));
-                    publish_progress(progress, progress_callback);
-                }
-            };
-            const auto decoded = process_xar_payload(input, metadata, entry, sink);
-            if (decoded != entry.size) {
-                throw ArchiveError("XAR payload size mismatch: " + entry.path);
-            }
-            output.close();
-            if (!output) {
-                throw ArchiveError("failed to finalize temporary XAR extraction target: " +
-                                   path_diagnostic_utf8(target));
-            }
-            commit_verified_file(temporary, target, overwrite);
-            cleanup_file_publish_target(temporary);
-            temporary_active = false;
-        } catch (...) {
-            if (temporary_active) {
-                cleanup_file_publish_target(temporary);
-            }
-            throw;
+        FilePublishTransaction publication(target);
+        std::ofstream output(publication.staging_path(), std::ios::binary | std::ios::trunc);
+        if (!output) {
+            throw ArchiveError("failed to create temporary XAR extraction target: " + path_diagnostic_utf8(target));
         }
+        const auto sink = [&](std::span<const unsigned char> bytes) {
+            output.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+            if (!output) {
+                throw ArchiveError("failed to write temporary XAR extraction target: " + path_diagnostic_utf8(target));
+            }
+            progress.add_bytes(static_cast<std::uint64_t>(bytes.size()));
+            publish_progress(progress, progress_callback);
+        };
+        const auto decoded = process_xar_payload(input, metadata, entry, sink);
+        if (decoded != entry.size) {
+            throw ArchiveError("XAR payload size mismatch: " + entry.path);
+        }
+        output.close();
+        if (!output) {
+            throw ArchiveError("failed to finalize temporary XAR extraction target: " + path_diagnostic_utf8(target));
+        }
+        publish_progress(progress, progress_callback);
+        publication.commit(overwrite);
         progress.finish_entry();
         publish_progress(progress, progress_callback);
     }

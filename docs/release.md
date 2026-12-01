@@ -157,12 +157,11 @@ never reads a real user's predecessor settings.
   `ProductCode`, patch updates receive a different `ProductCode`, all scopes
   keep the same `UpgradeCode`, and per-user test MSIs do not collide with product
   per-machine MSIs.
-- Release smoke installs the MSI, verifies the installed CLI against the staged
-  binary, removes that owned executable, and repairs the same MSI. Repair must
-  restore the exact original bytes and pass dependency-check before uninstall.
-  This proves recovery through the shipped package rather than merely invoking
-  repair on an intact installation. This destructive control runs only in the
-  disposable release-validation runner.
+- The disposable release runner checks the installed files against the portable
+  ZIP and the installed CLI against the staged binary. It removes every declared
+  payload file before forcing repair with the same MSI. All declared files must
+  match their original lengths and SHA-256 digests, and the repaired CLI must
+  pass its dependency check before uninstall.
 
 For local coding and non-admin installer tests only, agents may build an
 explicit per-user MSI with `tools\build.ps1 -MsiInstallScope perUser`, then run
@@ -204,9 +203,12 @@ download paths to the repository.
 
 - `release_version`: SemVer product version without a `v` prefix or build
   metadata. Leave it empty to use the version declared in `CMakeLists.txt`.
-  Prerelease identifiers follow the [SemVer identifier rules](https://semver.org/#spec-item-9):
-  mixed identifiers such as `1beta` are valid; numeric identifiers such as
-  `01` are not.
+  With the default `create_msi=true`, use three numeric fields within the
+  Windows Installer limits of `255.255.65535`. Use `release_track=beta` for
+  a numeric beta release. A SemVer prerelease suffix requires both
+  `release_track=beta` and `create_msi=false`. A mixed identifier such as
+  `1beta` is valid. An all-numeric identifier such as `01` violates the
+  [SemVer identifier rules](https://semver.org/#spec-item-9).
 - `replace_existing`: replaces the existing release/tag when set to `true`.
   This is exceptional and must be used only when the current maintainer/user
   request explicitly asks to replace that specific version. The workflow builds,
@@ -279,15 +281,15 @@ The workflow performs:
   restored bytes, Unicode paths, aliases and overwrite failures for every
   supported format. A separate native SHA-256 roundtrip uses required HIP when
   hardware is available and explicitly selects the CPU reader/writer otherwise.
-- ZIP/MSI checksum generation.
+- SHA-256 sidecars for the portable ZIP, corresponding-source ZIP and optional MSI.
 - MSI creation and silent install/repair/uninstall smoke tests under the
   Program Files release install path when requested. Each MSI phase has a
   300-second stale-wait timeout so an unanswered installer or elevation prompt
   cannot block validation indefinitely.
 - Exact-SHA candidate artifact retention for fourteen days, including SHA-256
   sidecars, curated notes and build metadata. The publisher downloads those same
-  artifacts and checks both ZIP/MSI digests before creating a release, only when
-  `publish_release=true`.
+  artifacts and verifies each package against its sidecar before creating a
+  release, only when `publish_release=true`.
 
 Release notes must list the actual fixes, created assets, validation work, and
 known limitations for that release. Do not publish vague notes that hide what
@@ -297,7 +299,8 @@ before build-specific verification facts.
 
 ## Local MSI Tooling
 
-Install the pinned repo-local WiX CLI before local MSI packaging:
+The first WiX installation requires a .NET SDK. The hosted workflow uses SDK
+`8.0.427`. Install the pinned repo-local WiX CLI before local MSI packaging.
 
 ```powershell
 tools\install_wix.ps1
@@ -310,8 +313,10 @@ cache to the packaging operation and restores the caller's environment on
 success or failure. Local packaging and hosted qualification use the same
 installer and resolver. They pass the pinned UI assembly to CPack by absolute
 path, preserving its standard UI namespace without versionless extension lookup.
-Maintainer authorization is recorded in `AGENTS.md` for agents to accept EULAs required by pinned FlitzZip
-verification tooling. To package the MSI locally, set:
+The [agent operating guide](agent-operating-guide.md#non-negotiable-boundaries)
+records maintainer authorization to accept tooling EULAs needed for FlitzZip
+validation.
+Local MSI packaging uses these values.
 
 ```powershell
 Set-Item Env:FLITZZIP_ACCEPT_WIX_OSMF_EULA "wix7"
@@ -323,8 +328,10 @@ Then run:
 tools\package.ps1 -Configuration Release -CreateMsi
 ```
 
-That command packages the currently configured build. If the build was created
-with the default scope, the MSI installs under `C:\Program Files\FlitzZip` and
+Without `-PackageVersion`, the build and package scripts both use the project
+version in `CMakeLists.txt`. If you built with `-PackageVersion`, pass the same
+value to `tools\package.ps1`. Packaging checks it against the configured build.
+With the default scope, the MSI installs under `C:\Program Files\FlitzZip` and
 requires elevation. For a non-admin local MSI smoke, first configure with
 `tools\build.ps1 -Configuration Release -MsiInstallScope perUser`.
 

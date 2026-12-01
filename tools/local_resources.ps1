@@ -26,9 +26,14 @@ function Resolve-FlitzZipLocalMemoryBudget {
 
 # Purpose: Run this task's correctness/analysis work at cooperative Windows scheduling priority.
 # Inputs: Action is trusted repository work; it must not contain performance timing.
-# Outputs: Forwards action output/errors and restores only the calling process's original priority.
+# Outputs: Forwards action output/errors. Restores the caller's Windows priority and inherits priority on other hosts.
 function Invoke-FlitzZipBackgroundWork {
     param([Parameter(Mandatory = $true)][scriptblock]$Action)
+    if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
+        # An unprivileged Linux process may lower its priority and be unable to restore it.
+        & $Action
+        return
+    }
     $process = [Diagnostics.Process]::GetCurrentProcess()
     $original = $process.PriorityClass
     try {

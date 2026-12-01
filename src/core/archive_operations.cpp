@@ -1,0 +1,345 @@
+#include "core/archive_operations.hpp"
+
+#include "ar/ar_adapter.hpp"
+#include "arc/arc_adapter.hpp"
+#include "arj/arj_adapter.hpp"
+#include "base64/base64_adapter.hpp"
+#include "bzip2/bzip2_adapter.hpp"
+#include "bzip2/bzip2_stream.hpp"
+#include "cab/cab_adapter.hpp"
+#include "core/path_text.hpp"
+#include "core/result.hpp"
+#include "core/standalone_stream_verifier.hpp"
+#include "cpio/cpio_adapter.hpp"
+#include "gzip/gzip_adapter.hpp"
+#include "gzip/gzip_stream.hpp"
+#include "hqx/hqx_adapter.hpp"
+#include "iso/iso_adapter.hpp"
+#include "lha/lha_adapter.hpp"
+#include "lzip/lzip_adapter.hpp"
+#include "lzip/lzip_stream.hpp"
+#include "lzma/lzma_adapter.hpp"
+#include "macbinary/macbinary_adapter.hpp"
+#include "rpm/rpm_adapter.hpp"
+#include "sevenzip/sevenzip_adapter.hpp"
+#include "tar/tar_adapter.hpp"
+#include "uue/uue_adapter.hpp"
+#include "wim/wim_adapter.hpp"
+#include "xar/xar_adapter.hpp"
+#include "xxe/xxe_adapter.hpp"
+#include "xz/xz_adapter.hpp"
+#include "xz/xz_stream.hpp"
+#include "zip/zip_adapter.hpp"
+#include "zstd/zstd_adapter.hpp"
+#include "zstd/zstd_stream.hpp"
+
+#include <algorithm>
+#include <array>
+
+namespace flitzzip {
+namespace {
+
+using Path = std::filesystem::path;
+using Sources = std::vector<Path>;
+using Creator = OperationStats (*)(const Sources&, const Path&, const CompressOptions&, const ProgressCallback&);
+using Extractor = OperationStats (*)(const Path&, const Path&, const ArchiveExtractionOptions&,
+                                     const ProgressCallback&);
+using CompatExtractor = OperationStats (*)(const Path&, const Path&, bool, const ProgressCallback&);
+using EncodedExtractor = OperationStats (*)(const Path&, const Path&, bool, const ProgressCallback&,
+                                            ArchivePathEncoding);
+using CompatVerifier = OperationStats (*)(const Path&, const ProgressCallback&);
+using EncodedVerifier = OperationStats (*)(const Path&, ArchivePathEncoding, const ProgressCallback&);
+
+// Private output filenames carry no format suffix. Keep the chosen container
+// explicit for the writer and its subsequent readback.
+template <ArchiveFormat Format, auto Create>
+OperationStats create_container(const Sources& sources, const Path& output, const CompressOptions& options,
+                                const ProgressCallback& progress) {
+    return Create(Format, sources, output, options, progress);
+}
+
+// ZIP has its own verify-before-publication path.
+OperationStats create_zip(const Sources& sources, const Path& output, const CompressOptions& options,
+                          const ProgressCallback& progress) {
+    return compress_zip(sources, output, options.compression_level, progress, options.verify_after_write);
+}
+
+// Adapt the shared extraction policies to readers with and without a filename encoding option.
+template <CompatExtractor Extract>
+OperationStats extract_compat(const Path& archive, const Path& output, const ArchiveExtractionOptions& options,
+                              const ProgressCallback& progress) {
+    return Extract(archive, output, options.native.overwrite, progress);
+}
+
+template <EncodedExtractor Extract>
+OperationStats extract_encoded(const Path& archive, const Path& output, const ArchiveExtractionOptions& options,
+                               const ProgressCallback& progress) {
+    return Extract(archive, output, options.native.overwrite, progress, options.name_encoding);
+}
+
+// A format with two valid interpretations can use an explicit recovery choice.
+OperationStats extract_unix_compress(const Path& archive, const Path& output, const ArchiveExtractionOptions& options,
+                                     const ProgressCallback& progress) {
+    return extract_unix_compress_with_alignment(archive, output, options.native.overwrite,
+                                                options.unix_compress_alignment, progress);
+}
+
+OperationStats extract_native(const Path& archive, const Path& output, const ArchiveExtractionOptions& options,
+                              const ProgressCallback& progress) {
+    return extract_flzip(archive, output, options.native, progress);
+}
+
+template <CompatVerifier Verify>
+OperationStats verify_compat(const Path& archive, const ArchiveVerificationOptions&, const ProgressCallback& progress) {
+    return Verify(archive, progress);
+}
+
+template <ArchiveFormat Format>
+OperationStats verify_tar_route(const Path& archive, const ArchiveVerificationOptions&,
+                                const ProgressCallback& progress) {
+    return verify_tar(archive, Format, progress);
+}
+
+// Apply the same explicit recovery choice used for extracting a historical .Z stream.
+OperationStats verify_unix_compress_route(const Path& archive, const ArchiveVerificationOptions& options,
+                                          const ProgressCallback& progress) {
+    return verify_unix_compress(archive, options.unix_compress_alignment, progress);
+}
+
+OperationStats verify_native(const Path& archive, const ArchiveVerificationOptions& options,
+                             const ProgressCallback& progress) {
+    return verify_flzip(archive, options.native, progress);
+}
+
+template <EncodedVerifier Verify>
+OperationStats verify_encoded(const Path& archive, const ArchiveVerificationOptions& options,
+                              const ProgressCallback& progress) {
+    return Verify(archive, options.name_encoding, progress);
+}
+
+// Drain the reader's owned windows and complete its existing integrity checks without an output sink.
+template <class Reader>
+OperationStats verify_stream(const Path& archive, const ArchiveVerificationOptions&, const ProgressCallback& observer) {
+    return detail::verify_standalone_stream<Reader>(archive, observer);
+}
+
+struct ArchiveRoute {
+    ArchiveFormat format;
+    std::string_view label;
+    Extractor extract;
+    Creator create = nullptr;
+    bool accepts_compression_level = false;
+    std::string_view create_label{};
+    bool verify_after_write = false;
+    ArchiveVerifier verify = nullptr;
+};
+
+constexpr auto kArchiveRoutes = std::to_array<ArchiveRoute>({
+    {.format = ArchiveFormat::FlitzZip,
+     .label = {},
+     .extract = extract_native,
+     .create = compress_flzip,
+     .accepts_compression_level = true,
+     .verify_after_write = true,
+     .verify = verify_native},
+    {.format = ArchiveFormat::Zip,
+     .label = "ZIP/ZIPX",
+     .extract = extract_compat<extract_zip>,
+     .create = create_zip,
+     .accepts_compression_level = true,
+     .create_label = "ZIP",
+     .verify_after_write = true,
+     .verify = verify_compat<verify_zip>},
+    {.format = ArchiveFormat::Zipx,
+     .label = "ZIP/ZIPX",
+     .extract = extract_compat<extract_zip>,
+     .verify = verify_compat<verify_zip>},
+    {.format = ArchiveFormat::SevenZip,
+     .label = "7z",
+     .extract = extract_compat<extract_7z>,
+     .verify = verify_compat<verify_7z>},
+    {.format = ArchiveFormat::Tar,
+     .label = "TAR",
+     .extract = extract_compat<extract_tar>,
+     .create = create_container<ArchiveFormat::Tar, create_tar_as>,
+     .verify_after_write = true,
+     .verify = verify_tar_route<ArchiveFormat::Tar>},
+    {.format = ArchiveFormat::TarGzip,
+     .label = "TAR.GZ",
+     .extract = extract_compat<extract_tar_gzip>,
+     .create = create_container<ArchiveFormat::TarGzip, create_tar_as>,
+     .accepts_compression_level = true,
+     .verify_after_write = true,
+     .verify = verify_tar_route<ArchiveFormat::TarGzip>},
+    {.format = ArchiveFormat::TarBzip2,
+     .label = "TAR.BZ2",
+     .extract = extract_compat<extract_tar_bzip2>,
+     .create = create_container<ArchiveFormat::TarBzip2, create_tar_as>,
+     .accepts_compression_level = true,
+     .verify_after_write = true,
+     .verify = verify_tar_route<ArchiveFormat::TarBzip2>},
+    {.format = ArchiveFormat::TarXz,
+     .label = "TAR.XZ",
+     .extract = extract_compat<extract_tar_xz>,
+     .verify = verify_tar_route<ArchiveFormat::TarXz>},
+    {.format = ArchiveFormat::TarLzip,
+     .label = "TAR.LZ",
+     .extract = extract_compat<extract_tar_lzip>,
+     .verify = verify_tar_route<ArchiveFormat::TarLzip>},
+    {.format = ArchiveFormat::TarZstd,
+     .label = "TAR.ZST",
+     .extract = extract_compat<extract_tar_zstd>,
+     .create = create_container<ArchiveFormat::TarZstd, create_tar_as>,
+     .accepts_compression_level = true,
+     .verify_after_write = true,
+     .verify = verify_tar_route<ArchiveFormat::TarZstd>},
+    {.format = ArchiveFormat::Gzip,
+     .label = "Gzip",
+     .extract = extract_compat<extract_gzip_file>,
+     .create = create_gzip_archive,
+     .accepts_compression_level = true,
+     .verify_after_write = true,
+     .verify = verify_stream<GzipInputStream>},
+    {.format = ArchiveFormat::Bzip2,
+     .label = "Bzip2",
+     .extract = extract_compat<extract_bzip2_file>,
+     .create = create_bzip2_archive,
+     .accepts_compression_level = true,
+     .verify_after_write = true,
+     .verify = verify_stream<Bzip2InputStream>},
+    {.format = ArchiveFormat::Xz,
+     .label = "XZ",
+     .extract = extract_compat<extract_xz_file>,
+     .verify = verify_stream<XzInputStream>},
+    {.format = ArchiveFormat::Lzma,
+     .label = "LZMA",
+     .extract = extract_compat<extract_lzma_file>,
+     .verify = verify_compat<verify_lzma_file>},
+    {.format = ArchiveFormat::Lzip,
+     .label = "lzip",
+     .extract = extract_compat<extract_lzip_file>,
+     .verify = verify_stream<LzipInputStream>},
+    {.format = ArchiveFormat::Zstd,
+     .label = "Zstandard",
+     .extract = extract_compat<extract_zstd_file>,
+     .create = create_zstd_archive,
+     .accepts_compression_level = true,
+     .verify_after_write = true,
+     .verify = verify_stream<ZstdInputStream>},
+    {.format = ArchiveFormat::UnixCompress,
+     .label = "Unix Compress",
+     .extract = extract_unix_compress,
+     .create = create_unix_compress_archive,
+     .verify_after_write = true,
+     .verify = verify_unix_compress_route},
+    {ArchiveFormat::Base64, "Base64", extract_compat<extract_base64_file>},
+    {ArchiveFormat::Hqx, "HQX", extract_compat<extract_hqx_file>},
+    {ArchiveFormat::MacBinary, "MacBinary", extract_compat<extract_macbinary_file>},
+    {ArchiveFormat::Xxe, "XXE", extract_compat<extract_xxe_file>},
+    {ArchiveFormat::Uue, "UUE", extract_compat<extract_uue_file>},
+    {ArchiveFormat::Cab, "CAB", extract_compat<extract_cab>},
+    {.format = ArchiveFormat::Iso,
+     .label = "ISO",
+     .extract = extract_compat<extract_iso>,
+     .verify = verify_compat<verify_iso>},
+    {.format = ArchiveFormat::Cpio,
+     .label = "CPIO",
+     .extract = extract_encoded<extract_cpio>,
+     .create = create_container<ArchiveFormat::Cpio, create_cpio_as>,
+     .verify_after_write = true,
+     .verify = verify_encoded<verify_cpio>},
+    {.format = ArchiveFormat::CpioGzip,
+     .label = "CPIO.GZ",
+     .extract = extract_encoded<extract_cpio_gzip>,
+     .create = create_container<ArchiveFormat::CpioGzip, create_cpio_as>,
+     .accepts_compression_level = true,
+     .verify_after_write = true,
+     .verify = verify_encoded<verify_cpio_gzip>},
+    {.format = ArchiveFormat::Ar,
+     .label = "AR/DEB",
+     .extract = extract_encoded<extract_ar>,
+     .create = create_ar_archive,
+     .create_label = "AR",
+     .verify_after_write = true,
+     .verify = verify_encoded<verify_ar>},
+    {.format = ArchiveFormat::Deb,
+     .label = "AR/DEB",
+     .extract = extract_encoded<extract_ar>,
+     .verify = verify_encoded<verify_ar>},
+    {ArchiveFormat::Arj, "ARJ", extract_compat<extract_arj>},
+    {ArchiveFormat::Arc, "ARC", extract_compat<extract_arc>},
+    {.format = ArchiveFormat::Rpm,
+     .label = "RPM",
+     .extract = extract_encoded<extract_rpm>,
+     .verify = verify_encoded<verify_rpm>},
+    {ArchiveFormat::Lha, "LHA", extract_compat<extract_lha>},
+    {ArchiveFormat::Wim, "WIM", extract_compat<extract_wim>},
+    {.format = ArchiveFormat::Xar,
+     .label = "XAR",
+     .extract = extract_compat<extract_xar>,
+     .verify = verify_compat<verify_xar>},
+});
+
+// Resolve a concrete format or leave unsupported and synthetic format tokens unrouted.
+const ArchiveRoute* route_for(ArchiveFormat format) {
+    const auto match = std::ranges::find(kArchiveRoutes, format, &ArchiveRoute::format);
+    return match == kArchiveRoutes.end() ? nullptr : &*match;
+}
+
+}  // namespace
+
+ArchiveTuningSupport archive_tuning_support(ArchiveFormat format) {
+    const auto* route = route_for(format);
+    if (!route) {
+        return {};
+    }
+    auto label = route->create_label;
+    if (label.empty() && route->create) {
+        label = route->label;
+    }
+    return {.create_label = label,
+            .extract_label = route->label,
+            .accepts_compression_level = route->accepts_compression_level};
+}
+
+ArchiveOperationSupport archive_operation_support(ArchiveFormat format) {
+    const auto* route = route_for(format);
+    return {.inspect = archive_supports_inspection(format),
+            .verify = route && route->verify,
+            .verify_after_write = route && route->verify_after_write,
+            .create = route && route->create,
+            .extract = route && route->extract};
+}
+
+ArchiveVerifier archive_verifier_for(ArchiveFormat format) {
+    const auto* route = route_for(format);
+    return route ? route->verify : nullptr;
+}
+
+OperationStats create_archive_as(ArchiveFormat format, const Sources& sources, const Path& output,
+                                 const CompressOptions& options, const ProgressCallback& progress) {
+    const auto* route = route_for(format);
+    if (options.verify_after_write && (!route || !route->verify_after_write)) {
+        throw ArchiveError(
+            "verify-after-write requires a format marked can_verify_after_write=true in formats --operations");
+    }
+    if (route && route->create) {
+        return route->create(sources, output, options, progress);
+    }
+    throw ArchiveError(std::string("archive format recognized but not implemented for compression: ") +
+                       archive_format_info(format).key);
+}
+
+OperationStats extract_archive_as(ArchiveFormat format, const Path& archive, const Path& destination,
+                                  const ArchiveExtractionOptions& options, const ProgressCallback& progress) {
+    if (format == ArchiveFormat::Unknown) {
+        throw ArchiveError("unable to detect archive format: " + path_diagnostic_utf8(archive));
+    }
+    if (const auto* route = route_for(format)) {
+        return route->extract(archive, destination, options, progress);
+    }
+    throw ArchiveError(std::string("archive format recognized but not implemented for extraction: ") +
+                       archive_format_info(format).key);
+}
+
+}  // namespace flitzzip

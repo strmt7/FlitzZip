@@ -3,7 +3,6 @@
 #include "core/path_text.hpp"
 
 #include "core/file_manifest.hpp"
-#include "core/file_size.hpp"
 #include "core/file_publish.hpp"
 #include "core/path_safety.hpp"
 #include "core/resource_limit_checks.hpp"
@@ -43,6 +42,8 @@ constexpr std::uint8_t kIsoMultiExtentFlag = 0x80U;
 constexpr std::size_t kIsoMinimumDirectoryRecordBytes = 34U;
 constexpr std::size_t kIsoIoBufferBytes = 256U * 1024U;
 constexpr std::string_view kIsoStandardIdentifier = "CD001";
+
+enum class IsoScanMode { PrimaryTree, VerifySingleVolume };
 
 struct IsoDirectoryRecord {
     std::string name;
@@ -106,6 +107,15 @@ void read_exact(std::istream& input, char* buffer, std::size_t size, const char*
     if (input.gcount() != static_cast<std::streamsize>(size)) {
         throw ArchiveError(std::string(label) + " is truncated");
     }
+}
+
+// Open once while the caller owns the source pin. Scanning and payload reads share this stream.
+std::ifstream open_iso_image(const PinnedSourceFile& source) {
+    std::ifstream input(source.path(), std::ios::binary);
+    if (!input) {
+        throw ArchiveError("cannot open ISO image: " + path_diagnostic_utf8(source.path()));
+    }
+    return input;
 }
 
 // Purpose: Seek a file stream to a bounded ISO byte offset.
@@ -199,7 +209,8 @@ std::pair<std::string, bool> normalize_iso_identifier(std::span<const unsigned c
 // Purpose: Convert one ISO directory record into validated metadata.
 // Inputs: `record` is the raw record bytes and `label` identifies the parser context.
 // Outputs: Returns decoded record metadata, or throws on malformed/unsupported fields.
-IsoDirectoryRecord parse_iso_directory_record(std::span<const unsigned char> record, const char* label) {
+IsoDirectoryRecord parse_iso_directory_record(std::span<const unsigned char> record, const char* label,
+                                              IsoScanMode mode) {
     if (record.size() < kIsoMinimumDirectoryRecordBytes) {
         throw ArchiveError(std::string(label) + " record is too short");
     }
@@ -208,6 +219,10 @@ IsoDirectoryRecord parse_iso_directory_record(std::span<const unsigned char> rec
     }
     if (record[26] != 0U || record[27] != 0U) {
         throw ArchiveError("ISO interleaved files are not supported");
+    }
+    if (mode == IsoScanMode::VerifySingleVolume &&
+        parse_iso_both_endian_u16(record.data() + 28U, "record volume sequence number") != 1U) {
+        throw ArchiveError("ISO directory record refers to a different volume");
     }
     const auto name_length = static_cast<std::size_t>(record[32]);
     if (name_length == 0U || 33U + name_length > record.size()) {
@@ -243,15 +258,20 @@ std::uint64_t validate_iso_extent(std::uint32_t extent_sector, std::uint32_t dat
 // Inputs: `input` is the ISO stream, `extent_sector`/`data_length` describe the directory extent, and `archive_size`
 // bounds reads. Outputs: Returns the directory bytes or throws on truncation/resource-limit violations.
 std::vector<unsigned char> read_iso_directory_extent(std::ifstream& input, std::uint32_t extent_sector,
-                                                     std::uint32_t data_length, std::uint64_t archive_size) {
+                                                     std::uint32_t data_length, std::uint64_t archive_size,
+                                                     const ProgressCheckpoint& checkpoint) {
     if (data_length > kMaxArchiveIndexBytes) {
         throw ArchiveError("ISO directory extent exceeds FlitzZip metadata limits");
     }
     const auto offset = validate_iso_extent(extent_sector, data_length, archive_size);
     seek_iso_offset(input, offset, "ISO directory extent");
     std::vector<unsigned char> bytes(data_length);
-    if (!bytes.empty()) {
-        read_exact(input, reinterpret_cast<char*>(bytes.data()), bytes.size(), "ISO directory extent");
+    std::span<unsigned char> remaining(bytes);
+    while (!remaining.empty()) {
+        invoke_archive_checkpoint(checkpoint);
+        const auto count = std::min(remaining.size(), kIsoIoBufferBytes);
+        read_exact(input, reinterpret_cast<char*>(remaining.data()), count, "ISO directory extent");
+        remaining = remaining.subspan(count);
     }
     return bytes;
 }
@@ -305,7 +325,8 @@ void insert_iso_directory_extent(std::map<std::uint64_t, std::uint64_t>& extents
 // Purpose: Admit the basic ISO volume geometry and its Primary Volume Descriptor root directory.
 // Inputs: `input` is the ISO stream and `archive_size` is the image length.
 // Outputs: Returns the declared volume bound and root, or rejects unsupported geometry and malformed fields.
-IsoVolume read_iso_volume(std::ifstream& input, std::uint64_t archive_size, const ProgressCheckpoint& checkpoint) {
+IsoVolume read_iso_volume(std::ifstream& input, std::uint64_t archive_size, const ProgressCheckpoint& checkpoint,
+                          IsoScanMode mode) {
     std::array<unsigned char, kIsoSectorBytes> descriptor{};
     for (std::uint64_t ordinal = 0; ordinal < kIsoMaxVolumeDescriptors; ++ordinal) {
         invoke_archive_checkpoint(checkpoint);
@@ -332,13 +353,22 @@ IsoVolume read_iso_volume(std::ifstream& input, std::uint64_t archive_size, cons
             if (volume_bytes == 0U || volume_bytes > archive_size) {
                 throw ArchiveError("ISO declared volume size is empty or extends past the image");
             }
+            if (mode == IsoScanMode::VerifySingleVolume) {
+                if (offset + kIsoSectorBytes > volume_bytes) {
+                    throw ArchiveError("ISO primary volume descriptor lies outside the declared volume");
+                }
+                if (parse_iso_both_endian_u16(descriptor.data() + 120U, "volume set size") != 1U ||
+                    parse_iso_both_endian_u16(descriptor.data() + 124U, "volume sequence number") != 1U) {
+                    throw ArchiveError("ISO verification requires a single-volume image");
+                }
+            }
             const auto record_length = static_cast<std::size_t>(descriptor[kIsoDirectoryRecordRootOffset]);
             if (record_length == 0U) {
                 throw ArchiveError("ISO root directory record length is invalid");
             }
             auto root = parse_iso_directory_record(
                 std::span<const unsigned char>(descriptor.data() + kIsoDirectoryRecordRootOffset, record_length),
-                "ISO root directory");
+                "ISO root directory", mode);
             if (!root.directory) {
                 throw ArchiveError("ISO root directory record is not a directory");
             }
@@ -352,18 +382,13 @@ IsoVolume read_iso_volume(std::ifstream& input, std::uint64_t archive_size, cons
 }
 
 // Purpose: Scan a full ISO image and validate metadata before extraction.
-// Inputs: `archive_path` is the ISO file to parse.
+// Inputs: The pinned image stream, its measured length, an optional borrowed checkpoint and the scan mode.
 // Outputs: Returns trusted extraction metadata; throws on malformed records, unsafe paths, duplicates, or unsupported
 // layout.
-IsoScanResult scan_iso(const std::filesystem::path& archive_path, const ProgressCheckpoint& checkpoint) {
+IsoScanResult scan_iso(std::ifstream& input, std::uint64_t archive_size, const ProgressCheckpoint& checkpoint,
+                       IsoScanMode mode) {
     invoke_archive_checkpoint(checkpoint);
-    const auto archive_size = regular_file_size(archive_path);
-    std::ifstream input(archive_path, std::ios::binary);
-    if (!input) {
-        throw ArchiveError("cannot open ISO image: " + path_diagnostic_utf8(archive_path));
-    }
-
-    const auto volume = read_iso_volume(input, archive_size, checkpoint);
+    const auto volume = read_iso_volume(input, archive_size, checkpoint, mode);
     const auto& root = volume.root;
     validate_iso_extent(root.extent_sector, root.data_length, volume.bytes);
 
@@ -390,7 +415,7 @@ IsoScanResult scan_iso(const std::filesystem::path& archive_path, const Progress
             throw ArchiveError("ISO directory metadata work exceeds FlitzZip limits");
         }
         const auto bytes =
-            read_iso_directory_extent(input, directory.extent_sector, directory.data_length, volume.bytes);
+            read_iso_directory_extent(input, directory.extent_sector, directory.data_length, volume.bytes, checkpoint);
         std::size_t offset = 0;
         while (offset < bytes.size()) {
             invoke_archive_checkpoint(checkpoint);
@@ -404,7 +429,7 @@ IsoScanResult scan_iso(const std::filesystem::path& archive_path, const Progress
             }
             const auto record = parse_iso_directory_record(
                 std::span<const unsigned char>(bytes.data() + static_cast<std::ptrdiff_t>(offset), record_length),
-                "ISO directory");
+                "ISO directory", mode);
             offset += record_length;
             result.metadata_work_bytes = checked_add_iso_bytes(result.metadata_work_bytes, record_length,
                                                                "ISO directory record work byte count overflows");
@@ -417,7 +442,11 @@ IsoScanResult scan_iso(const std::filesystem::path& archive_path, const Progress
             if (result.entries.size() >= kMaxArchiveEntries) {
                 throw ArchiveError("ISO image contains too many entries");
             }
-            const auto payload_offset = validate_iso_extent(record.extent_sector, record.data_length, volume.bytes);
+            // Empty files occupy no sectors. Some ISO writers put a placeholder in their extent field.
+            const auto payload_offset =
+                !record.directory && record.data_length == 0U
+                    ? 0U
+                    : validate_iso_extent(record.extent_sector, record.data_length, volume.bytes);
             if (directory.depth >= kMaxArchivePathComponents) {
                 throw ArchiveError("ISO directory depth exceeds FlitzZip limits");
             }
@@ -463,7 +492,9 @@ IsoScanResult scan_iso(const std::filesystem::path& archive_path, const Progress
 // cancellation/failure without replacing the target.
 void extract_iso_file_payload(std::ifstream& input, const IsoEntryMetadata& entry, const std::filesystem::path& target,
                               bool overwrite, ProgressState& progress, const ProgressCallback& progress_callback) {
-    seek_iso_offset(input, entry.payload_offset, "ISO file payload");
+    if (entry.size != 0U) {
+        seek_iso_offset(input, entry.payload_offset, "ISO file payload");
+    }
 
     auto temporary_target = reserve_file_publish_target(target);
     try {
@@ -499,6 +530,48 @@ void extract_iso_file_payload(std::ifstream& input, const IsoEntryMetadata& entr
 
 }  // namespace
 
+ArchiveInventory inspect_iso(const std::filesystem::path& archive_path, const ProgressCheckpoint& checkpoint) {
+    const auto source = pin_source_file(archive_path);
+    auto input = open_iso_image(source);
+    auto scanned = scan_iso(input, source.size(), checkpoint, IsoScanMode::PrimaryTree);
+    ArchiveInventory inventory{.archive_bytes = source.size(), .declared_output_bytes = scanned.total_file_bytes};
+    inventory.members.reserve(scanned.entries.size());
+    for (auto& entry : scanned.entries) {
+        invoke_archive_checkpoint(checkpoint);
+        const auto original_bytes = entry.path.size();
+        const auto native = std::filesystem::path(normalize_archive_path_key(entry.path));
+        entry.path = normalize_entry_name(native);
+        validate_utf8_name(entry.path);
+        scanned.path_metadata_bytes = checked_add_archive_path_metadata_bytes(
+            scanned.path_metadata_bytes - original_bytes, entry.path.size(), "ISO inspection path metadata");
+        inventory.members.push_back({std::move(entry.path), entry.directory, entry.directory ? 0U : entry.size});
+    }
+    return inventory;
+}
+
+OperationStats verify_iso(const std::filesystem::path& archive_path, const ProgressCallback& progress_callback) {
+    const auto started = std::chrono::steady_clock::now();
+    const auto source = pin_source_file(archive_path);
+    auto input = open_iso_image(source);
+    const auto checkpoint = make_archive_verification_checkpoint(progress_callback);
+    OperationStats stats;
+    stats.input_bytes = source.size();
+    {
+        const auto scanned = scan_iso(input, stats.input_bytes, checkpoint, IsoScanMode::VerifySingleVolume);
+        stats.entries = scanned.entries.size();
+        stats.output_bytes = scanned.total_file_bytes;
+    }
+
+    // One sequential pass covers shared file extents, sector padding and any bytes beyond the declared volume.
+    // Basic ISO 9660 supplies no per-file checksum. Each name contributes its declared size to the logical total.
+    seek_iso_offset(input, 0U, "ISO image readback");
+    consume_exact_stream_bytes(
+        input, stats.input_bytes, [](std::span<const char>) {}, "ISO image readback", checkpoint);
+    stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    publish_archive_verification_complete(progress_callback, stats.output_bytes, stats.entries);
+    return stats;
+}
+
 // Purpose: Extract supported regular-file records from a basic ISO 9660 image.
 // Inputs: `archive_path` is untrusted image input, `destination` is the output root, `overwrite` controls final-file
 // replacement, and `progress_callback` receives synchronous progress snapshots.
@@ -510,13 +583,9 @@ OperationStats extract_iso(const std::filesystem::path& archive_path, const std:
     const auto archive_source = pin_source_file(archive_path);
     // Scan is synchronous: borrow the original stateful observer, rather than cloning it.
     const auto validation_checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
-    const auto scanned = scan_iso(archive_source.path(), validation_checkpoint);
+    auto input = open_iso_image(archive_source);
+    const auto scanned = scan_iso(input, archive_source.size(), validation_checkpoint, IsoScanMode::PrimaryTree);
     create_verified_directories(destination);
-
-    std::ifstream input(archive_source.path(), std::ios::binary);
-    if (!input) {
-        throw ArchiveError("cannot open ISO image: " + path_diagnostic_utf8(archive_path));
-    }
 
     ProgressState progress;
     progress.start(OperationKind::Extract, scanned.total_file_bytes, scanned.entries.size());

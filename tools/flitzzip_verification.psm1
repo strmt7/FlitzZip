@@ -345,7 +345,7 @@ function Get-FlitzZipVerificationScope {
     $touchesProductionSource = Test-FlitzZipAnyPath -Path $paths -Pattern @('^src/', '^CMakeLists\.txt$', '^cmake/', '^third_party/(?!upstream/)')
     $touchesArchiveParser = Test-FlitzZipAnyPath -Path $paths -Pattern @(
         '^src/(ar|arc|arj|base64|bzip2|cab|cpio|gzip|hqx|iso|lha|lzip|lzma|macbinary|rpm|sevenzip|tar|unix_compress|uue|wim|xar|xxe|xz|zip|zstd)/',
-        '^src/core/(archive|archive_format|archive_index|archive_name_encoding|file_manifest|file_publish|path_safety|result|progress)\.'
+        '^src/core/(archive|archive_format|archive_index|archive_inspection|archive_input_range|archive_name_encoding|archive_stream_progress|file_manifest|file_publish|path_safety|pinned_archive_input|result|progress)\.'
     )
     $touchesSecurityBoundary = $touchesArchiveParser -or (Test-FlitzZipAnyPath -Path $paths -Pattern @(
         '^fuzz/',
@@ -410,8 +410,8 @@ function Get-FlitzZipPersistenceContractDefinition {
            Command = (Get-FlitzZipVerificationCommand -Id 'settings-evolution-contracts' -Stage 'local' -Executable 'powershell' -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools/run_locked_python_tests.ps1', '-Modules', 'tools.test_settings_contract') -Reason 'persisted identities, immutable historical fixtures and direct migration paths must remain compatible') }
         @{ Pattern = @('^tools/(gui_settings_choices|test_gui_settings_choices|gui_smoke)\.ps1$')
            Command = (Get-FlitzZipVerificationCommand -Id 'gui-settings-choice-contracts' -Stage 'local' -Executable 'powershell' -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools/test_gui_settings_choices.ps1') -Reason 'native GUI gestures must use semantic profile identifiers and reject unknown values') }
-        @{ Pattern = @('^tools/(version|test_msi_version|package)\.ps1$', '^cmake/FlitzZipMsiVersion\.cmake$', '^CMakeLists\.txt$')
-           Command = (Get-FlitzZipVerificationCommand -Id 'msi-version-contracts' -Stage 'local' -Executable 'powershell' -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools/test_msi_version.ps1') -Reason 'public package ordering must match Windows Installer numeric ordering without silent suffix removal or overflow') }
+        @{ Pattern = @('^tools/(version|test_msi_version|package)\.ps1$', '^cmake/FlitzZip(Msi|Package)Version\.cmake$', '^tools/fixtures/package_version(\.cmake|_identity\.ps1)$', '^CMakeLists\.txt$')
+           Command = (Get-FlitzZipVerificationCommand -Id 'msi-version-contracts' -Stage 'local' -Executable 'powershell' -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools/test_msi_version.ps1') -Reason 'PowerShell and CMake must accept the same display versions and enforce numeric Windows Installer ordering and bounds') }
     )
 }
 
@@ -645,9 +645,17 @@ function Get-FlitzZipLocalVerificationCommand {
     if ($scope.touchesBrand -or $scope.fullEscalationRequired) {
         Add-FlitzZipVerificationCommand -List $local -Seen $seen -Command (Get-FlitzZipVerificationCommand -Id "brand-assets" -Stage "local" -Executable "powershell" -Arguments @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "tools/verify_brand_assets.ps1") -Reason "brand assets changed or broad verification requires logo single-source-of-truth validation")
     }
-    if ($scope.touchesArchiveParser -or $scope.fullEscalationRequired) {
-        Add-FlitzZipVerificationCommand -List $local -Seen $seen -Command (Get-FlitzZipVerificationCommand -Id "compatibility-interop-smoke" -Stage "local" -Executable "powershell" -Arguments @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "tools/compatibility_interop_smoke.ps1", "-Configuration", "Release") -Reason "compatibility archive changes must prove standard container outputs open in independent Windows readers")
-        Add-FlitzZipVerificationCommand -List $local -Seen $seen -Command (Get-FlitzZipVerificationCommand -Id "format-matrix-smoke" -Stage "local" -Executable "powershell" -Arguments @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "tools/format_matrix_smoke.ps1", "-Configuration", "Release") -Reason "archive format, CLI, parser, or broad changes must exercise every registered format's create/extract contract")
+    $touchesArchiveRouting = Test-FlitzZipAnyPath -Path $paths -Pattern @('^src/core/archive_operations\.(cpp|hpp)$')
+    $touchesArchiveCli = Test-FlitzZipAnyPath -Path $paths -Pattern @('^src/cli/(main\.cpp|(inspection_output|json_output|usage_output|verification_output)\.hpp)$')
+    $touchesInteropInput = Test-FlitzZipAnyPath -Path $paths -Pattern @(
+        '^tools/(compatibility_interop_smoke\.ps1|native_wire_interop\.py)$',
+        '^src/core/(archive_blocks\.(cpp|hpp)|archive_block_types\.hpp)$'
+    )
+    if ($scope.touchesArchiveParser -or $touchesArchiveRouting -or $touchesInteropInput -or $scope.fullEscalationRequired) {
+        Add-FlitzZipVerificationCommand -List $local -Seen $seen -Command (Get-FlitzZipVerificationCommand -Id "compatibility-interop-smoke" -Stage "local" -Executable "powershell" -Arguments @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "tools/compatibility_interop_smoke.ps1", "-Configuration", "Release") -Reason "archive changes must exercise independent standard container readers and the native CPU wire fixture")
+    }
+    if ($scope.touchesArchiveParser -or $touchesArchiveRouting -or $touchesArchiveCli -or $scope.fullEscalationRequired) {
+        Add-FlitzZipVerificationCommand -List $local -Seen $seen -Command (Get-FlitzZipVerificationCommand -Id "format-matrix-smoke" -Stage "local" -Executable "powershell" -Arguments @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "tools/format_matrix_smoke.ps1", "-Configuration", "Release") -Reason "archive format, routing, and CLI changes must exercise the registered operations and validation behavior")
     }
     if ($scope.touchesArchiveParser -or $scope.fullEscalationRequired -or (Test-FlitzZipAnyPath -Path $paths -Pattern @('^fuzz/', '^\.clusterfuzzlite/', '^tools/(fuzz|fuzz_resources)\.ps1$', '^tools/fuzz_memory\.py$'))) {
         Add-FlitzZipVerificationCommand -List $local -Seen $seen -Command (Get-FlitzZipVerificationCommand -Id "short-fuzz-smoke" -Stage "local" -Executable "powershell" -Arguments @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "tools/fuzz.ps1", "-Runs", "16") -Reason "archive parser or broad changes require a bounded sanitizer/fuzzer smoke")

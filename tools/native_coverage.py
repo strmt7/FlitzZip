@@ -19,6 +19,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, build_opener
 
+from tools.json_input import decode_json
 from tools.native_build_receipt import validate_current
 from tools.native_coverage_report import normalize_report
 
@@ -29,6 +30,7 @@ GUI_SCENARIO_TIMEOUT_SECONDS = 900
 SCENARIO_INPUTS = (
     "tools/native_coverage.py",
     "tools/native_coverage_report.py",
+    "tools/json_input.py",
     "tools/native-coverage-toolchain.json",
     "mcp/flitzzip_mcp.py",
     "tools/test_memory_benchmark_plan.ps1",
@@ -149,7 +151,7 @@ def cli_admission_cases(source: Path, destination: Path, zip_source: Path) -> li
         (
             ["verify", str(source), "--sha256", "--defender-scan"],
             1,
-            "read-only verify is currently supported only for FLZIP and ZIP",
+            "read-only verify is currently supported only for formats marked can_verify=true",
         ),
         (
             ["extract", str(source), "--output", str(destination)],
@@ -203,10 +205,8 @@ def cli_admission_cases(source: Path, destination: Path, zip_source: Path) -> li
     return cases
 
 
-# Purpose: Require complete process evidence and the expected failure before admitting a CLI rejection test.
-# Inputs: Native executable, case tuple and owned output directory. Outputs: Retained raw result or failure.
-def run_cli_admission_case(binary: Path, case: tuple[list[str], int, str | None], log: Path) -> None:
-    arguments, expected_exit, diagnostic = case
+# Invoke the native CLI with bounded capture and retain its exact arguments and result before assertions run.
+def capture_cli_case(binary: Path, arguments: list[str], log: Path) -> dict:
     result = process_owner().run_bounded_command(
         [str(binary), *arguments],
         timeout_seconds=20,
@@ -215,6 +215,14 @@ def run_cli_admission_case(binary: Path, case: tuple[list[str], int, str | None]
         working_directory=log.parent,
     )
     log.write_text(json.dumps({"arguments": arguments, "result": result}, indent=2) + "\n", encoding="utf-8")
+    return result
+
+
+# Purpose: Require complete process evidence and the expected failure before admitting a CLI rejection test.
+# Inputs: Native executable, case tuple and owned output directory. Outputs: Retained raw result or failure.
+def run_cli_admission_case(binary: Path, case: tuple[list[str], int, str | None], log: Path) -> None:
+    arguments, expected_exit, diagnostic = case
+    result = capture_cli_case(binary, arguments, log)
     if any(result[name] for name in ("timed_out", "output_truncated", "output_limit_exceeded")):
         raise RuntimeError(f"Incomplete CLI admission evidence: {log}")
     if result["exit_code"] != expected_exit or (diagnostic and diagnostic not in result["stderr"]):
@@ -223,6 +231,58 @@ def run_cli_admission_case(binary: Path, case: tuple[list[str], int, str | None]
         expected_exit == 2 and (result["stderr"] or result["stdout"].splitlines()[:2] != ["FlitzZip CLI", "Usage:"])
     ):
         raise RuntimeError(f"CLI rejection emitted unexpected output: {log}")
+
+
+def run_cli_inspection_contracts(
+    binary: Path, archive: Path, blocked_destination: Path, payload_bytes: int
+) -> list[str]:
+    """Run a native JSON inspection against a missing root and an occupied root.
+
+    The archive is an independent one-member ZIP and the occupied root is a
+    caller-owned file in the scenario directory. Each attempt retains its raw
+    process output. The caller verifies preservation of all fixture paths.
+    """
+    directory = archive.parent
+    expected_source = digest(archive)
+    logs = []
+    for label, destination, exit_code, root_status, member_status, source_sha256 in (
+        ("clear", directory / "inspect-absent", 0, "available", "available", expected_source),
+        ("blocked", blocked_destination, 1, "conflicting-type", "blocked-parent", None),
+    ):
+        log = directory / f"inspect-{label}.json"
+        arguments = ["inspect", "--json", "--output", str(destination)]
+        if source_sha256:
+            arguments.extend(["--expect-sha256", source_sha256.upper()])
+        result = capture_cli_case(binary, [*arguments, str(archive)], log)
+        if any(result[name] for name in ("timed_out", "output_truncated", "output_limit_exceeded")):
+            raise RuntimeError(f"Incomplete CLI inspection evidence: {log}")
+        if result["exit_code"] != exit_code or result["stderr"]:
+            raise RuntimeError(f"CLI inspection process contract failed: {log}")
+        expected = {
+            "schema_version": 1,
+            "format": "zip",
+            "metadata": "validated",
+            "payload": "unchecked",
+            "entries": 1,
+            "archive_bytes": archive.stat().st_size,
+            "declared_output_bytes": payload_bytes,
+            "checked_member_payloads": 0,
+            "compression_stream_validated": False,
+            "source_sha256": source_sha256,
+            "destination": {"root_status": root_status, "blocked_members": exit_code, "has_conflicts": bool(exit_code)},
+            "members": [
+                {"kind": "file", "path": "item.txt", "size": payload_bytes, "destination_status": member_status}
+            ],
+        }
+        try:
+            # Serialized comparison distinguishes booleans and integers and ignores JSON key order.
+            actual = json.dumps(decode_json(result["stdout"]), sort_keys=True)
+        except (ValueError, RecursionError) as error:
+            raise RuntimeError(f"Invalid CLI inspection JSON: {log}") from error
+        if actual != json.dumps(expected, sort_keys=True):
+            raise RuntimeError(f"CLI inspection report differs from the independent fixture: {log}")
+        logs.append(log.name)
+    return logs
 
 
 # Purpose: Exercise real CLI rejection and destination-preservation boundaries under the native collector.
@@ -238,9 +298,10 @@ def run_cli_admission(binary: Path, output: Path, *, hip_host: bool = False) -> 
         source: b"Independent CLI admission input\n",
         destination: b"Existing destination must survive failed admission.\n",
     }
+    zip_payload = b"Independent ZIP admission fixture\n"
     with io.BytesIO() as buffer:
         with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_STORED) as archive:
-            archive.writestr(zipfile.ZipInfo("item.txt", (1980, 1, 1, 0, 0, 0)), b"Independent ZIP admission fixture\n")
+            archive.writestr(zipfile.ZipInfo("item.txt", (1980, 1, 1, 0, 0, 0)), zip_payload)
         fixtures[zip_source] = buffer.getvalue()
     for path, expected in fixtures.items():
         with path.open("xb") as stream:
@@ -254,13 +315,16 @@ def run_cli_admission(binary: Path, output: Path, *, hip_host: bool = False) -> 
             {path.name for path in directory.iterdir()} != expected_files
         ):
             raise RuntimeError(f"Rejected CLI request changed caller files: {log}")
+    expected_files.update(run_cli_inspection_contracts(binary, zip_source, destination, len(zip_payload)))
     expected_files.update(run_cli_capability_contracts(binary, directory, hip_host))
     if hip_host:
         expected_files.update(run_cli_device_absence_contracts(binary, directory, source, destination))
     if any(path.read_bytes() != expected for path, expected in fixtures.items()) or (
         {path.name for path in directory.iterdir()} != expected_files
     ):
-        raise RuntimeError("CLI capability requests changed caller files or produced unexpected output files")
+        raise RuntimeError(
+            "CLI inspection or capability requests changed caller files or produced unexpected output files"
+        )
 
 
 # Purpose: Qualify explicit HIP no-device reporting and required-GPU refusal without altering the host driver.

@@ -1,8 +1,8 @@
 # Portability And Installation Model
 
-FlitzZip is portable across supported Windows hosts, not across GPU vendors.
-The supported runtime boundary is Windows x64 with an AMD GPU and an AMD driver
-that provides the HIP runtime required by the build.
+FlitzZip targets Windows 11 x64. CPU archive operations are available on
+supported hosts. GPU operations require a compatible AMD GPU and a driver
+that supplies the HIP runtime expected by the build.
 
 ## Product Packages
 
@@ -11,10 +11,10 @@ The portable ZIP and MSI are functionally identical:
 - Same HIP-enabled `FlitzZip.exe`.
 - Same HIP-enabled `flitzzip_cli.exe`.
 - Same security behavior, archive formats, and dependency manifest.
-- Same requirement for an AMD driver-provided HIP runtime.
+- Same AMD driver and HIP requirements for GPU execution.
 
-The portable ZIP avoids MSI registration and uninstall state. It does not avoid
-or remove GPU requirements.
+The portable ZIP runs from its extracted directory. The MSI also registers
+the installation with Windows.
 
 The product MSI defaults to per-machine installation under
 `C:\Program Files\FlitzZip`. Installing that MSI uses the standard Windows
@@ -33,12 +33,10 @@ default Program Files install path.
 
 ## Runtime Prerequisites
 
-Runtime hosts need:
-
-- Windows 11 x64.
-- A supported AMD GPU.
-- An AMD GPU driver that provides the HIP runtime DLL recorded in
-  `flitzzip-runtime-dependencies.json`.
+Use Windows 11 x64 for both CPU and GPU operations. For GPU execution, the
+AMD device must match a supported target and its driver must provide the HIP
+runtime DLL recorded in `flitzzip-runtime-dependencies.json`.
+[Supported GPU targets](release.md#gpu-targets)
 
 FlitzZip delay-loads the HIP runtime so missing prerequisites are reported by
 `flitzzip_cli.exe dependency-check` and the GUI AMD GPU page instead of a Windows

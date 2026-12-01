@@ -7,36 +7,13 @@
 #include "app/settings_json.hpp"
 #include "app/settings_storage.hpp"
 #include "app/settings_migration.hpp"
-#include "ar/ar_adapter.hpp"
-#include "arc/arc_adapter.hpp"
-#include "arj/arj_adapter.hpp"
-#include "base64/base64_adapter.hpp"
-#include "bzip2/bzip2_adapter.hpp"
-#include "cab/cab_adapter.hpp"
 #include "core/archive.hpp"
 #include "core/archive_format.hpp"
+#include "core/archive_name_encoding.hpp"
+#include "core/archive_operations.hpp"
 #include "core/com_task_string.hpp"
 #include "core/file_publish.hpp"
 #include "core/result.hpp"
-#include "cpio/cpio_adapter.hpp"
-#include "gzip/gzip_adapter.hpp"
-#include "hqx/hqx_adapter.hpp"
-#include "iso/iso_adapter.hpp"
-#include "lha/lha_adapter.hpp"
-#include "lzip/lzip_adapter.hpp"
-#include "lzma/lzma_adapter.hpp"
-#include "macbinary/macbinary_adapter.hpp"
-#include "rpm/rpm_adapter.hpp"
-#include "sevenzip/sevenzip_adapter.hpp"
-#include "tar/tar_adapter.hpp"
-#include "unix_compress/unix_compress_adapter.hpp"
-#include "uue/uue_adapter.hpp"
-#include "wim/wim_adapter.hpp"
-#include "xar/xar_adapter.hpp"
-#include "xxe/xxe_adapter.hpp"
-#include "xz/xz_adapter.hpp"
-#include "zip/zip_adapter.hpp"
-#include "zstd/zstd_adapter.hpp"
 
 #include <algorithm>
 #include <array>
@@ -223,20 +200,7 @@ bool compression_format_uses_flzip_tuning(ArchiveFormat format) {
 // Inputs: `format` is the current compression target format.
 // Outputs: Returns true for level-aware encoders and false for stored/text/container-only formats.
 bool compression_format_uses_level(ArchiveFormat format) {
-    switch (format) {
-    case ArchiveFormat::FlitzZip:
-    case ArchiveFormat::Zip:
-    case ArchiveFormat::TarGzip:
-    case ArchiveFormat::TarBzip2:
-    case ArchiveFormat::TarZstd:
-    case ArchiveFormat::Gzip:
-    case ArchiveFormat::Bzip2:
-    case ArchiveFormat::Zstd:
-    case ArchiveFormat::CpioGzip:
-        return true;
-    default:
-        return false;
-    }
+    return archive_tuning_support(format).accepts_compression_level;
 }
 
 // Purpose: Resolve the visible compression output filename.
@@ -270,61 +234,6 @@ std::filesystem::path extraction_output_path_for(const UiState& state) {
     return default_extraction_output_directory();
 }
 
-using CompatibilityExtractor = OperationStats (*)(const std::filesystem::path&, const std::filesystem::path&, bool,
-                                                  const ProgressCallback&);
-
-struct CompatibilityExtractionRoute {
-    ArchiveFormat format;
-    CompatibilityExtractor extractor;
-};
-
-// Purpose: Find the compatibility extraction adapter for a detected archive format.
-// Inputs: `archive_format` is the detected non-FLZIP format to route.
-// Outputs: Returns the matching adapter function, or null when the format has no extraction implementation.
-CompatibilityExtractor compatibility_extractor_for(ArchiveFormat archive_format) {
-    static constexpr std::array<CompatibilityExtractionRoute, 33> routes{{
-        {ArchiveFormat::Zip, extract_zip},
-        {ArchiveFormat::Zipx, extract_zip},
-        {ArchiveFormat::SevenZip, extract_7z},
-        {ArchiveFormat::Tar, extract_tar},
-        {ArchiveFormat::TarGzip, extract_tar_gzip},
-        {ArchiveFormat::TarBzip2, extract_tar_bzip2},
-        {ArchiveFormat::TarXz, extract_tar_xz},
-        {ArchiveFormat::TarLzip, extract_tar_lzip},
-        {ArchiveFormat::TarZstd, extract_tar_zstd},
-        {ArchiveFormat::Gzip, extract_gzip_file},
-        {ArchiveFormat::Bzip2, extract_bzip2_file},
-        {ArchiveFormat::Xz, extract_xz_file},
-        {ArchiveFormat::Lzma, extract_lzma_file},
-        {ArchiveFormat::Lzip, extract_lzip_file},
-        {ArchiveFormat::Zstd, extract_zstd_file},
-        {ArchiveFormat::UnixCompress, extract_unix_compress_file},
-        {ArchiveFormat::Base64, extract_base64_file},
-        {ArchiveFormat::Hqx, extract_hqx_file},
-        {ArchiveFormat::MacBinary, extract_macbinary_file},
-        {ArchiveFormat::Xxe, extract_xxe_file},
-        {ArchiveFormat::Uue, extract_uue_file},
-        {ArchiveFormat::Cab, extract_cab},
-        {ArchiveFormat::Iso, extract_iso},
-        {ArchiveFormat::Cpio, extract_cpio},
-        {ArchiveFormat::CpioGzip, extract_cpio_gzip},
-        {ArchiveFormat::Ar, extract_ar},
-        {ArchiveFormat::Deb, extract_ar},
-        {ArchiveFormat::Arj, extract_arj},
-        {ArchiveFormat::Arc, extract_arc},
-        {ArchiveFormat::Rpm, extract_rpm},
-        {ArchiveFormat::Lha, extract_lha},
-        {ArchiveFormat::Wim, extract_wim},
-        {ArchiveFormat::Xar, extract_xar},
-    }};
-
-    const auto match =
-        std::find_if(routes.begin(), routes.end(), [archive_format](const CompatibilityExtractionRoute& route) {
-            return route.format == archive_format;
-        });
-    return match == routes.end() ? nullptr : match->extractor;
-}
-
 // Purpose: Dispatch one detected archive to the matching extraction adapter.
 // Inputs: `archive_format` is the already detected format, `archive` is the input file, `output` is the extraction
 // root, `gpu_required` controls only FLZIP, `overwrite` controls existing targets, and `progress_callback` receives
@@ -334,34 +243,10 @@ OperationStats extract_detected_archive(ArchiveFormat archive_format, const std:
                                         const std::filesystem::path& output, bool gpu_required, bool overwrite,
                                         const ProgressCallback& progress_callback, ArchivePathEncoding name_encoding) {
     validate_archive_name_encoding(name_encoding);
-    switch (archive_format) {
-    case ArchiveFormat::Cpio:
-        return extract_cpio(archive, output, overwrite, progress_callback, name_encoding);
-    case ArchiveFormat::CpioGzip:
-        return extract_cpio_gzip(archive, output, overwrite, progress_callback, name_encoding);
-    case ArchiveFormat::Ar:
-    case ArchiveFormat::Deb:
-        return extract_ar(archive, output, overwrite, progress_callback, name_encoding);
-    case ArchiveFormat::Rpm:
-        return extract_rpm(archive, output, overwrite, progress_callback, name_encoding);
-    default:
-        break;
-    }
-    if (archive_format == ArchiveFormat::FlitzZip) {
-        ExtractOptions options;
-        options.gpu_required = gpu_required;
-        options.overwrite = overwrite;
-        return extract_flzip(archive, output, options, progress_callback);
-    }
-
-    if (archive_format == ArchiveFormat::Unknown) {
-        throw ArchiveError("unable to detect archive format: " + path_diagnostic_utf8(archive));
-    }
-    if (const auto extractor = compatibility_extractor_for(archive_format); extractor != nullptr) {
-        return extractor(archive, output, overwrite, progress_callback);
-    }
-    throw ArchiveError(std::string("archive format recognized but not implemented for extraction: ") +
-                       archive_format_info(archive_format).key);
+    return extract_archive_as(
+        archive_format, archive, output,
+        {.native = {.gpu_required = gpu_required, .overwrite = overwrite}, .name_encoding = name_encoding},
+        progress_callback);
 }
 
 // Purpose: Fully validate one detected archive without retaining extracted output.
@@ -370,13 +255,9 @@ OperationStats extract_detected_archive(ArchiveFormat archive_format, const std:
 OperationStats validate_detected_archive(ArchiveFormat archive_format, const std::filesystem::path& archive,
                                          bool gpu_required, const ProgressCallback& progress_callback,
                                          ArchivePathEncoding name_encoding) {
-    if (archive_format == ArchiveFormat::FlitzZip) {
-        ExtractOptions options;
-        options.gpu_required = gpu_required;
-        return verify_flzip(archive, options, progress_callback);
-    }
-    if (archive_format == ArchiveFormat::Zip || archive_format == ArchiveFormat::Zipx) {
-        return verify_zip(archive, progress_callback);
+    if (const auto verify = archive_verifier_for(archive_format)) {
+        return verify(archive, {.native = {.gpu_required = gpu_required}, .name_encoding = name_encoding},
+                      progress_callback);
     }
     DirectoryPublishTransaction discard(app_storage_directory() / "security-validation");
     return extract_detected_archive(archive_format, archive, discard.staging_directory(), gpu_required, true,
@@ -500,7 +381,7 @@ bool normalize_compression_selection(UiState& state) {
 // Purpose: Run the selected create backend for a GUI compression job.
 // Inputs: `sources`, `output`, `archive_format`, GPU options, `verify_after_write`, `block_size`, `compression_level`,
 // `compression_mode`, and a synchronous progress callback describe the job. Read-back verification is supported by
-// FLZIP and ZIP. Outputs: Returns backend telemetry or throws when the selected format cannot be created.
+// formats that support write verification. Outputs: Returns backend telemetry or throws on a refused option.
 OperationStats compress_gui_archive(const std::vector<std::filesystem::path>& sources,
                                     const std::filesystem::path& output, ArchiveFormat archive_format,
                                     bool gpu_required, bool verify_after_write, std::uint32_t block_size,
@@ -509,47 +390,13 @@ OperationStats compress_gui_archive(const std::vector<std::filesystem::path>& so
     if (compression_mode != NativeCompressionMode::Standard && archive_format != ArchiveFormat::FlitzZip) {
         throw ArchiveError("Neutron star mode is available only for FLZIP");
     }
-    if (verify_after_write && archive_format != ArchiveFormat::FlitzZip && archive_format != ArchiveFormat::Zip) {
-        throw ArchiveError("verify-after-write is currently supported only for FLZIP and ZIP");
-    }
-    switch (archive_format) {
-    case ArchiveFormat::FlitzZip: {
-        CompressOptions options;
-        options.gpu_required = gpu_required;
-        options.block_size = block_size;
-        options.compression_level = compression_level;
-        options.compression_mode = compression_mode;
-        options.verify_after_write = verify_after_write;
-        return compress_flzip(sources, output, options, progress_callback);
-    }
-    case ArchiveFormat::Zip:
-        return compress_zip(sources, output, compression_level, progress_callback, verify_after_write);
-    case ArchiveFormat::Tar:
-        return compress_tar(sources, output, progress_callback);
-    case ArchiveFormat::TarGzip:
-        return compress_tar_gzip(sources, output, compression_level, progress_callback);
-    case ArchiveFormat::TarBzip2:
-        return compress_tar_bzip2(sources, output, compression_level, progress_callback);
-    case ArchiveFormat::TarZstd:
-        return compress_tar_zstd(sources, output, compression_level, progress_callback);
-    case ArchiveFormat::Gzip:
-        return compress_gzip(sources, output, compression_level, progress_callback);
-    case ArchiveFormat::Bzip2:
-        return compress_bzip2(sources, output, compression_level, progress_callback);
-    case ArchiveFormat::Zstd:
-        return compress_zstd(sources, output, compression_level, progress_callback);
-    case ArchiveFormat::UnixCompress:
-        return compress_unix_compress(sources, output, progress_callback);
-    case ArchiveFormat::Cpio:
-        return compress_cpio(sources, output, progress_callback);
-    case ArchiveFormat::CpioGzip:
-        return compress_cpio_gzip(sources, output, compression_level, progress_callback);
-    case ArchiveFormat::Ar:
-        return compress_ar(sources, output, progress_callback);
-    default:
-        throw ArchiveError(std::string("archive format recognized but not implemented for compression: ") +
-                           archive_format_info(archive_format).key);
-    }
+    return create_archive_as(archive_format, sources, output,
+                             {.gpu_required = gpu_required,
+                              .block_size = block_size,
+                              .compression_level = compression_level,
+                              .compression_mode = compression_mode,
+                              .verify_after_write = verify_after_write},
+                             progress_callback);
 }
 
 // Purpose: Return the compression block-size labels shown in the Compress page.

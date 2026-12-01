@@ -491,6 +491,16 @@ SevenZipMetadata scan_7z_metadata(CSzArEx& database, const ProgressCheckpoint& c
     return metadata;
 }
 
+// Borrow a decoded member until the next SDK cache operation. Size must match the admitted directory metadata.
+std::span<const std::byte> checked_7z_payload(SevenZipArchive& archive, const SevenZipEntry& entry,
+                                              const ProgressCheckpoint& checkpoint) {
+    const auto payload = archive.extract_to_cache(entry.index, checkpoint);
+    if (payload.size() != entry.size) {
+        throw ArchiveError("7z decoder output size does not match validated metadata: " + entry.path);
+    }
+    return payload;
+}
+
 // Purpose: Validate every 7z file payload before destination writes start.
 // Inputs: `archive` owns the SDK state and `metadata` lists validated entries.
 // Outputs: Throws on decode/CRC failure or size mismatch.
@@ -501,10 +511,7 @@ void validate_7z_payloads(SevenZipArchive& archive, const SevenZipMetadata& meta
         if (entry.directory) {
             continue;
         }
-        const auto payload = archive.extract_to_cache(entry.index, checkpoint);
-        if (payload.size() != entry.size) {
-            throw ArchiveError("7z decoder output size does not match validated metadata: " + entry.path);
-        }
+        (void)checked_7z_payload(archive, entry, checkpoint);
     }
     archive.reset_cache();
 }
@@ -566,10 +573,7 @@ void extract_7z_payloads(SevenZipArchive& archive, const SevenZipMetadata& metad
             publish_progress(progress, progress_callback);
             continue;
         }
-        const auto payload = archive.extract_to_cache(entry.index, checkpoint);
-        if (payload.size() != entry.size) {
-            throw ArchiveError("7z decoder output size does not match validated metadata: " + entry.path);
-        }
+        const auto payload = checked_7z_payload(archive, entry, checkpoint);
         publish_7z_payload(destination, entry, payload, overwrite, progress, progress_callback);
         progress.finish_entry();
         publish_progress(progress, progress_callback);
@@ -577,6 +581,48 @@ void extract_7z_payloads(SevenZipArchive& archive, const SevenZipMetadata& metad
 }
 
 }  // namespace
+
+ArchiveInventory inspect_7z(const std::filesystem::path& archive_path, const ProgressCheckpoint& checkpoint) {
+    const auto source = pin_source_file(archive_path);
+    SevenZipArchive archive(source.path(), checkpoint);
+    auto metadata = scan_7z_metadata(archive.database(), checkpoint);
+    ArchiveInventory inventory{.archive_bytes = source.size(), .declared_output_bytes = metadata.total_file_bytes};
+    inventory.members.reserve(metadata.entries.size());
+    for (auto& entry : metadata.entries) {
+        invoke_archive_checkpoint(checkpoint);
+        inventory.members.push_back({std::move(entry.path), entry.directory, entry.size});
+    }
+    return inventory;
+}
+
+OperationStats verify_7z(const std::filesystem::path& archive_path, const ProgressCallback& progress_callback) {
+    const auto started = std::chrono::steady_clock::now();
+    const auto source = pin_source_file(archive_path);
+    const auto preparing = make_archive_phase_checkpoint(borrow_archive_progress_callback(std::cref(progress_callback)),
+                                                         {.operation = OperationKind::Verify, .note = "Validating"});
+    SevenZipArchive archive(source.path(), preparing);
+    const auto metadata = scan_7z_metadata(archive.database(), preparing);
+
+    ProgressState progress;
+    progress.start(OperationKind::Verify, metadata.total_file_bytes, metadata.entries.size());
+    const ProgressCheckpoint checkpoint = [&] { publish_progress(progress, progress_callback); };
+    invoke_archive_checkpoint(checkpoint);
+    for (const auto& entry : metadata.entries) {
+        progress.set_current(entry.path);
+        invoke_archive_checkpoint(checkpoint);
+        if (!entry.directory) {
+            progress.add_bytes(checked_7z_payload(archive, entry, checkpoint).size());
+        }
+        progress.finish_entry();
+        invoke_archive_checkpoint(checkpoint);
+    }
+    OperationStats stats;
+    stats.input_bytes = source.size();
+    stats.output_bytes = metadata.total_file_bytes;
+    stats.entries = static_cast<std::uint64_t>(metadata.entries.size());
+    stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    return stats;
+}
 
 // Purpose: Extract a 7z archive under one allocation budget after metadata and payload prevalidation.
 // Inputs: `archive_path`, `destination`, overwrite policy, and optional progress callback describe the operation.

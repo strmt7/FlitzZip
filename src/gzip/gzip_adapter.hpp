@@ -7,6 +7,12 @@
 
 namespace flitzzip {
 
+// Create a Gzip stream from one regular file. With verify_after_write enabled, the reader
+// checks the private stream and both byte counts before publishing. The same observer receives both phases.
+OperationStats create_gzip_archive(const std::vector<std::filesystem::path>& sources,
+                                   const std::filesystem::path& output_archive, const CompressOptions& options,
+                                   const ProgressCallback& progress_callback = {});
+
 // Purpose: Create a single-file Gzip stream with bounded in-process raw deflate.
 // Inputs: `source_file` is an existing regular file, `output_archive` is the destination `.gz`, `compression_level` is
 // a miniz 1-9 level, and `progress_callback` receives synchronous progress snapshots. Outputs: Returns operation
@@ -24,7 +30,7 @@ OperationStats compress_gzip(const std::vector<std::filesystem::path>& sources,
                              int compression_level = kDefaultCompressionLevel,
                              const ProgressCallback& progress_callback = {});
 
-// Purpose: Extract a single-member Gzip stream with CRC32/ISIZE verification before final publication.
+// Purpose: Extract concatenated Gzip members as one file with CRC32/ISIZE verification before final publication.
 // Inputs: `archive_path` is the `.gz` stream, `destination` is the extraction root, `overwrite` controls replacement,
 // and `progress_callback` receives synchronous progress snapshots. Outputs: Returns operation statistics; throws on
 // malformed Gzip data, checksum mismatch, unsafe output name, or refused overwrite.

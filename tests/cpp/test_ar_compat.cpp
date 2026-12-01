@@ -2,6 +2,7 @@
 #include "test_util.hpp"
 #include "test_legacy_name.hpp"
 #include "test_stream_progress.hpp"
+#include "test_archive_entry_progress.hpp"
 
 #include "ar/ar_adapter.hpp"
 #include "ar/ar_reader.hpp"
@@ -274,6 +275,67 @@ TEST_CASE(ar_extraction_validation_is_cancellable) {
     check_ar_extraction_cancellation(true);
 }
 
+// A GNU symbol index refers to the following member by absolute offset.
+// Both the index bytes and ordinary data must be read during verification.
+TEST_CASE(ar_readback_consumes_symbol_index_and_regular_file_windows) {
+    flitzzip_test::ScopedTestDirectory cleanup{test_temp_dir("ar-outer-readback")};
+    const auto archive = cleanup.path / "library.a";
+    auto write = [&](std::size_t symbol_length, std::size_t file_length) {
+        std::string table(8U, '\0');
+        table[3] = 1;
+        table.append(symbol_length, 's');
+        table.push_back('\0');
+        const auto offset = 8U + 60U + table.size() + table.size() % 2U;
+        for (unsigned i = 0U; i < 4U; ++i) {
+            table[4U + i] = static_cast<char>((offset >> ((3U - i) * 8U)) & 255U);
+        }
+        std::ofstream output(archive, std::ios::binary);
+        output << "!<arch>\n";
+        write_ar_member(output, "/", table);
+        write_ar_member(output, "one.o/", std::string(file_length, 'f'));
+        REQUIRE_TRUE(output.good());
+    };
+    struct Interrupted {};
+    auto read = [&](std::size_t file_length, std::size_t stop_after = 0U) {
+        std::size_t calls = 0U;
+        flitzzip::ProgressSnapshot complete;
+        const auto stats = flitzzip::verify_ar(archive, flitzzip::ArchivePathEncoding::Utf8, [&](const auto& status) {
+            REQUIRE_EQ(status.operation, flitzzip::OperationKind::Verify);
+            if (status.note == "Validating") {
+                REQUIRE_EQ(status.completed_entries, 0U);
+                REQUIRE_EQ(status.processed_bytes, 0U);
+                if (++calls == stop_after) {
+                    throw Interrupted{};
+                }
+            } else {
+                complete = status;
+            }
+        });
+        REQUIRE_EQ(stats.input_bytes, std::filesystem::file_size(archive));
+        REQUIRE_EQ(stats.entries, 1U);
+        REQUIRE_EQ(stats.output_bytes, file_length);
+        REQUIRE_EQ(complete.completed_entries, 1U);
+        REQUIRE_EQ(complete.processed_bytes, file_length);
+        return calls;
+    };
+    constexpr std::size_t large = 6U * 65536U + 1U;
+    write(1U, 1U);
+    const auto base = read(1U);
+    write(large, 1U);
+    REQUIRE_TRUE(read(1U) >= base + 6U);
+    write(1U, large);
+    bool interrupted = false;
+    try {
+        (void)read(large, base + 2U);
+    } catch (const Interrupted&) {
+        interrupted = true;
+    }
+    REQUIRE_TRUE(interrupted);
+    REQUIRE_TRUE(read(large) >= base + 6U);
+    REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(cleanup.path), std::filesystem::directory_iterator{}),
+               1);
+}
+
 TEST_CASE(ar_extraction_payload_windows_are_cancellable) {
     check_ar_extraction_cancellation(false);
 }
@@ -343,6 +405,38 @@ TEST_CASE(ar_reader_complete_stream_preserves_payload_extents) {
     REQUIRE_EQ(plan.entries[1].payload_offset, boundary + 60U);
     REQUIRE_EQ(bytes.substr(plan.entries[0].payload_offset, plan.entries[0].size), "abc");
     REQUIRE_EQ(bytes.substr(plan.entries[1].payload_offset, plan.entries[1].size), "defgh");
+}
+
+TEST_CASE(ar_reader_can_cancel_between_gnu_name_table_windows) {
+    std::ostringstream wire(std::ios::out | std::ios::binary);
+    wire << "!<arch>\n";
+    std::string table = "file.txt/\n";
+    for (std::size_t i = 0; i < 6000U; ++i) {
+        table += "unused-name-" + std::to_string(i) + "/\n";
+    }
+    write_ar_member(wire, "//", table);
+    write_ar_member(wire, "/0", "abc");
+    const auto bytes = wire.str();
+    std::istringstream input(bytes, std::ios::in | std::ios::binary);
+    struct Interrupted {};
+    std::size_t checkpoints = 0;
+    bool interrupted = false;
+    try {
+        (void)flitzzip::detail::scan_ar_stream(input, bytes.size(), flitzzip::ArchivePathEncoding::Utf8, [&] {
+            if (++checkpoints == 4U) {
+                throw Interrupted{};
+            }
+        });
+    } catch (const Interrupted&) {
+        interrupted = true;
+    }
+    REQUIRE_TRUE(interrupted);
+    REQUIRE_EQ(input.tellg(), std::streampos(68U + 64U * 1024U));
+    input.seekg(0);
+    const auto result = flitzzip::detail::scan_ar_stream(input, bytes.size(), flitzzip::ArchivePathEncoding::Utf8);
+    REQUIRE_EQ(result.entries.size(), 1U);
+    REQUIRE_EQ(result.entries.front().path, "file.txt");
+    REQUIRE_EQ(result.total_file_bytes, 3U);
 }
 
 // Purpose: Keep an exact complete extent independent of any subsequent read or underlying EOF probe.
@@ -510,6 +604,13 @@ TEST_CASE(ar_extracts_gnu_string_table_names) {
     write_gnu_long_name_ar_archive(archive);
 
     const auto output = root / "out";
+    const auto inventory = flitzzip::inspect_ar(archive, flitzzip::ArchivePathEncoding::Utf8);
+    REQUIRE_EQ(inventory.archive_bytes, std::filesystem::file_size(archive));
+    REQUIRE_EQ(inventory.members.size(), 1U);
+    REQUIRE_EQ(inventory.members.front().path, "dir/gnu-long-name.txt");
+    REQUIRE_EQ(inventory.members.front().size, 11U);
+    REQUIRE_EQ(inventory.declared_output_bytes, 11U);
+    REQUIRE_TRUE(!std::filesystem::exists(output));
     const auto stats = flitzzip::extract_ar(archive, output, false);
     REQUIRE_EQ(stats.entries, static_cast<std::uint64_t>(1));
     REQUIRE_EQ(read_text_file(output / "dir" / "gnu-long-name.txt"), "gnu payload");
@@ -1109,4 +1210,10 @@ TEST_CASE(ar_reader_position_failures_reject_incomplete_plans_and_allow_same_str
         REQUIRE_EQ(bytes.substr(recovered.entries[1].payload_offset, recovered.entries[1].size), "defgh");
         REQUIRE_EQ(input.tellg(), std::istream::pos_type(138));
     }
+}
+
+TEST_CASE(ar_write_verification_precedes_replacement) {
+    flitzzip_test::require_container_write_readback(
+        "ar-checked-write", 2U, flitzzip::create_ar_archive,
+        [](const auto& archive, const auto& output) { return flitzzip::extract_ar(archive, output, false); });
 }

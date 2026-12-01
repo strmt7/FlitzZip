@@ -16,11 +16,6 @@ namespace {
 
 constexpr std::size_t kArchiveProbeBytes = 0x8806U;
 
-struct ExtensionFormatMapping {
-    std::string_view extension;
-    ArchiveFormat format = ArchiveFormat::Unknown;
-};
-
 constexpr std::array<ArchiveFormatInfo, 38> kFormatRegistry{{
     {ArchiveFormat::Unknown, "unknown", "Unknown archive", "", false, false, false, false},
     {ArchiveFormat::Auto, "auto", "Automatic detection", "", false, true, false, false},
@@ -64,7 +59,7 @@ constexpr std::array<ArchiveFormatInfo, 38> kFormatRegistry{{
 
 constexpr ArchiveFormatExtensionInfo kUnknownExtensionInfo{};
 
-constexpr std::array<ArchiveFormatExtensionInfo, 48> kFormatExtensionRegistry{{
+constexpr auto kFormatExtensionRegistry = std::to_array<ArchiveFormatExtensionInfo>({
     {ArchiveFormat::FlitzZip, ".flzip", "FlitzZip (.flzip)", true, true},
     {ArchiveFormat::Zip, ".zip", "ZIP (.zip)", true, true},
     {ArchiveFormat::Zipx, ".zipx", "ZIPX (.zipx)", false, true},
@@ -113,47 +108,23 @@ constexpr std::array<ArchiveFormatExtensionInfo, 48> kFormatExtensionRegistry{{
     {ArchiveFormat::Xar, ".xar", "XAR (.xar)", false, true},
     {ArchiveFormat::Deb, ".deb", "Debian package (.deb)", false, true},
     {ArchiveFormat::Rpm, ".rpm", "RPM package (.rpm)", false, true},
-}};
+});
 
-constexpr std::array<ExtensionFormatMapping, 47> kExtensionFormats{{
-    {".flzip", ArchiveFormat::FlitzZip},   {".zip", ArchiveFormat::Zip},
-    {".zipx", ArchiveFormat::Zipx},        {".7z", ArchiveFormat::SevenZip},
-    {".rar", ArchiveFormat::Rar},          {".tar.gz", ArchiveFormat::TarGzip},
-    {".tgz", ArchiveFormat::TarGzip},      {".tar.bz2", ArchiveFormat::TarBzip2},
-    {".tbz", ArchiveFormat::TarBzip2},     {".tbz2", ArchiveFormat::TarBzip2},
-    {".tar.xz", ArchiveFormat::TarXz},     {".txz", ArchiveFormat::TarXz},
-    {".tar.lz", ArchiveFormat::TarLzip},   {".tlz", ArchiveFormat::TarLzip},
-    {".tar.zst", ArchiveFormat::TarZstd},  {".tzst", ArchiveFormat::TarZstd},
-    {".cpio.gz", ArchiveFormat::CpioGzip}, {".cpgz", ArchiveFormat::CpioGzip},
-    {".tar", ArchiveFormat::Tar},          {".gz", ArchiveFormat::Gzip},
-    {".z", ArchiveFormat::UnixCompress},   {".b64", ArchiveFormat::Base64},
-    {".bz2", ArchiveFormat::Bzip2},        {".xz", ArchiveFormat::Xz},
-    {".lzma", ArchiveFormat::Lzma},        {".lz", ArchiveFormat::Lzip},
-    {".zst", ArchiveFormat::Zstd},         {".zstd", ArchiveFormat::Zstd},
-    {".cab", ArchiveFormat::Cab},          {".iso", ArchiveFormat::Iso},
-    {".cpio", ArchiveFormat::Cpio},        {".ar", ArchiveFormat::Ar},
-    {".arj", ArchiveFormat::Arj},          {".arc", ArchiveFormat::Arc},
-    {".ark", ArchiveFormat::Arc},          {".hqx", ArchiveFormat::Hqx},
-    {".macbin", ArchiveFormat::MacBinary}, {".xxe", ArchiveFormat::Xxe},
-    {".uue", ArchiveFormat::Uue},          {".uu", ArchiveFormat::Uue},
-    {".lha", ArchiveFormat::Lha},          {".lzh", ArchiveFormat::Lha},
-    {".wim", ArchiveFormat::Wim},          {".swm", ArchiveFormat::SplitWim},
-    {".xar", ArchiveFormat::Xar},          {".deb", ArchiveFormat::Deb},
-    {".rpm", ArchiveFormat::Rpm},
-}};
+// Fold one ASCII letter in a narrow or native path character, preserving every other code unit.
+template <typename Character> constexpr Character ascii_lower_unit(Character character) noexcept {
+    return character >= 'A' && character <= 'Z' ? static_cast<Character>(character + ('a' - 'A')) : character;
+}
 
 // Purpose: Convert a string to lowercase ASCII for extension and token matching.
 // Inputs: `value` is an archive token or filename.
 // Outputs: Returns a lowercased copy with non-ASCII bytes preserved independently of the process locale.
 std::string ascii_lower(std::string value) {
-    std::ranges::transform(value, value.begin(), [](unsigned char ch) {
-        return static_cast<char>(ch >= 'A' && ch <= 'Z' ? ch + ('a' - 'A') : ch);
-    });
+    std::ranges::transform(value, value.begin(), ascii_lower_unit<char>);
     return value;
 }
 
 // Purpose: Match catalog ASCII suffixes directly against native filename units without encoding conversion.
-// Inputs: A native path and lowercase ASCII suffix; only ASCII A-Z in the compared tail are folded.
+// Inputs: A native path and catalog suffix; the comparison folds only ASCII A-Z.
 // Outputs: Returns true for a filename suffix; root-only and trailing-separator paths never match.
 bool has_ascii_filename_suffix(const std::filesystem::path& path, std::string_view suffix) noexcept {
     const auto& native = path.native();
@@ -162,11 +133,8 @@ bool has_ascii_filename_suffix(const std::filesystem::path& path, std::string_vi
     }
     const auto start = native.size() - suffix.size();
     for (std::size_t index = 0; index < suffix.size(); ++index) {
-        auto character = native[start + index];
-        if (character >= 'A' && character <= 'Z') {
-            character = static_cast<std::filesystem::path::value_type>(character + ('a' - 'A'));
-        }
-        if (character != static_cast<std::filesystem::path::value_type>(suffix[index])) {
+        const auto expected = static_cast<std::filesystem::path::value_type>(ascii_lower_unit(suffix[index]));
+        if (ascii_lower_unit(native[start + index]) != expected) {
             return false;
         }
     }
@@ -557,14 +525,18 @@ ArchiveFormat detect_by_magic(std::span<const unsigned char> bytes, const std::f
 
 // Purpose: Detect archive format from common single and compound extensions.
 // Inputs: `path` is the archive path being classified.
-// Outputs: Returns a recognized extension format or unknown.
+// Select the longest registered suffix. Generic `.bin` is a display alias for header-detected MacBinary.
 ArchiveFormat detect_by_extension(const std::filesystem::path& path) {
-    for (const auto& mapping : kExtensionFormats) {
-        if (has_ascii_filename_suffix(path, mapping.extension)) {
-            return mapping.format;
+    auto detected = ArchiveFormat::Unknown;
+    std::size_t longest = 0;
+    for (const auto& info : kFormatExtensionRegistry) {
+        const std::string_view suffix(info.extension);
+        if (suffix != ".bin" && suffix.size() > longest && has_ascii_filename_suffix(path, suffix)) {
+            detected = info.format;
+            longest = suffix.size();
         }
     }
-    return ArchiveFormat::Unknown;
+    return detected;
 }
 
 }  // namespace
@@ -593,9 +565,9 @@ const ArchiveFormatInfo& archive_format_info(ArchiveFormat format) {
 // Inputs: `extension` is a case-insensitive extension including its leading dot.
 // Outputs: Returns a registered row, or an unknown row when the extension is unsupported.
 const ArchiveFormatExtensionInfo& archive_format_extension_info_for_extension(std::string_view extension) {
-    const auto lowered = ascii_lower(std::string(extension));
     const auto it = std::ranges::find_if(kFormatExtensionRegistry, [&](const ArchiveFormatExtensionInfo& info) {
-        return ascii_lower(info.extension) == lowered;
+        return std::ranges::equal(extension, std::string_view(info.extension), {}, ascii_lower_unit<char>,
+                                  ascii_lower_unit<char>);
     });
     return it == kFormatExtensionRegistry.end() ? kUnknownExtensionInfo : *it;
 }
@@ -618,7 +590,7 @@ const ArchiveFormatExtensionInfo& archive_format_extension_info_for_path(Archive
         return kUnknownExtensionInfo;
     }
     for (const auto& info : kFormatExtensionRegistry) {
-        if (info.format == format && has_ascii_filename_suffix(archive_path, ascii_lower(info.extension))) {
+        if (info.format == format && has_ascii_filename_suffix(archive_path, info.extension)) {
             return info;
         }
     }

@@ -1,10 +1,9 @@
 #pragma once
 
 #include "app/input_limits.hpp"
+#include "app/ordinal_path_less.hpp"
 #include "core/archive_format.hpp"
 #include "core/result.hpp"
-
-#include <Windows.h>
 
 #include <filesystem>
 #include <map>
@@ -16,19 +15,6 @@
 
 namespace flitzzip::app {
 namespace extraction_detail {
-
-struct FolderNameLess {
-    // Purpose: Give batch destinations the same case-insensitive identity used by Windows path admission.
-    // Inputs: Nonempty, NUL-free folder components produced by the planner.
-    // Outputs: A strict ordinal ordering; failed platform comparison aborts planning before extraction.
-    bool operator()(const std::wstring& left, const std::wstring& right) const {
-        const int compared = CompareStringOrdinal(left.c_str(), -1, right.c_str(), -1, TRUE);
-        if (compared == 0) {
-            throw ArchiveError("extraction folder names cannot be compared safely on Windows");
-        }
-        return compared == CSTR_LESS_THAN;
-    }
-};
 
 // Purpose: Remove forbidden characters and trailing dots/spaces from a derived extraction component.
 // Inputs: A filename stem from a selected archive; no filesystem objects are created or opened.
@@ -105,7 +91,7 @@ extraction_outputs_for_archives(std::span<const std::filesystem::path> archives,
     constexpr std::size_t component_limit = 255U;
     std::vector<std::filesystem::path> outputs;
     outputs.reserve(archives.size());
-    std::map<std::wstring, std::size_t, extraction_detail::FolderNameLess> assigned;
+    std::map<std::wstring, std::size_t, OrdinalPathLess> assigned;
     for (const auto& archive : archives) {
         const auto base = extraction_detail::folder_base(archive);
         auto candidate = extraction_detail::fit_folder_component(base, component_limit);

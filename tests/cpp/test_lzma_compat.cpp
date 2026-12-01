@@ -161,6 +161,73 @@ std::uint64_t count_regular_files(const std::filesystem::path& root) {
 
 }  // namespace
 
+// SDK fixtures cover both optional endings and empty members. The liblzma fixture uses an unknown size and an end
+// marker.
+TEST_CASE(lzma_read_only_verification_checks_exact_stream_endings) {
+    const auto root = test_temp_dir("lzma-read-only-endings");
+    const auto archive = root / "source.bin";
+    const auto check = [&](const auto& bytes, std::uint64_t expected_size) {
+        write_fixture(archive, bytes);
+        bool completed = false;
+        const auto stats = flitzzip::verify_lzma_file(archive, [&](const auto& snapshot) {
+            REQUIRE_EQ(snapshot.operation, flitzzip::OperationKind::Verify);
+            if (snapshot.completed_entries == 1U) {
+                REQUIRE_EQ(snapshot.total_bytes, expected_size);
+                REQUIRE_EQ(snapshot.processed_bytes, expected_size);
+                completed = true;
+            }
+        });
+        REQUIRE_TRUE(completed);
+        REQUIRE_EQ(stats.entries, 1U);
+        REQUIRE_EQ(stats.input_bytes, bytes.size());
+        REQUIRE_EQ(stats.output_bytes, expected_size);
+
+        std::vector<unsigned char> trailing(bytes.begin(), bytes.end());
+        trailing.push_back(0U);
+        write_binary_file(archive, trailing);
+        bool rejected = false;
+        try {
+            (void)flitzzip::verify_lzma_file(archive,
+                                             [](const auto& snapshot) { REQUIRE_EQ(snapshot.completed_entries, 0U); });
+        } catch (const flitzzip::ArchiveError&) {
+            rejected = true;
+        }
+        REQUIRE_TRUE(rejected);
+        REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(root), std::filesystem::directory_iterator{}), 1);
+    };
+    check(kKnownMarkedLzma, 52U);
+    check(kKnownUnmarkedLzma, 52U);
+    check(kEmptyMarkedLzma, 0U);
+    check(kEmptyUnmarkedLzma, 0U);
+    check(kSingleFileLzmaFixture, std::string_view("Example LZMA fixture payload.\nSecond line.\n").size());
+}
+
+// Observe a partially decoded member, retain the original exception and retry the same pinned-source operation.
+TEST_CASE(lzma_read_only_verification_cancels_between_decoded_windows) {
+    const auto root = test_temp_dir("lzma-read-only-windows");
+    const auto archive = root / "payload.lzma";
+    write_fixture(archive, kBoundary131072UnmarkedLzma);
+    struct Interrupted {};
+    bool interrupted = false;
+    try {
+        (void)flitzzip::verify_lzma_file(archive, [](const auto& snapshot) {
+            REQUIRE_EQ(snapshot.operation, flitzzip::OperationKind::Verify);
+            if (snapshot.processed_bytes != 0U && snapshot.completed_entries == 0U) {
+                REQUIRE_EQ(snapshot.processed_bytes, 65536U);
+                throw Interrupted{};
+            }
+        });
+    } catch (const Interrupted&) {
+        interrupted = true;
+    }
+    REQUIRE_TRUE(interrupted);
+    REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(root), std::filesystem::directory_iterator{}), 1);
+    const auto stats = flitzzip::verify_lzma_file(archive);
+    REQUIRE_EQ(stats.output_bytes, 131072U);
+    REQUIRE_EQ(stats.input_bytes, kBoundary131072UnmarkedLzma.size());
+    REQUIRE_EQ(stats.entries, 1U);
+}
+
 // Purpose: Keep independently encoded LZMA input immutable through successful and interrupted public extraction.
 // Inputs: A small SDK-marked fixture and real Windows write-sharing probes; no source bytes are modified.
 // Outputs: Denied concurrent/active writers, exact decoded bytes and successful recovery with released source locks.

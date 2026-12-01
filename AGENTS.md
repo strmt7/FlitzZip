@@ -3,8 +3,7 @@
 This is the repository entry point. Detailed rules remain normative in
 [the operating guide](docs/agent-operating-guide.md); use the reading map below
 to load only the relevant sections. Moving a rule into the guide does not make
-it optional. Do not duplicate that guide into prompts, skills, or new policy
-files. Re-read instructions when they change or when the task enters a new
+it optional. Do not duplicate that guide into prompts, skills, or new policy files. Re-read instructions when they change or when the task enters a new
 domain, not after every unchanged checkpoint.
 
 ## Mission And Boundaries
@@ -74,79 +73,33 @@ the underlying format or product lineage.
 
 ## Required Reading
 
-Read `README.md`, `IMPLEMENTATION_PLAN.md`, and the relevant code before editing.
-Use headings to read the applicable sections of
-`docs/agent-operating-guide.md`, not the whole file by habit. For broad work or
-uncertain impact, read all applicable rows; never infer that a missing section
-means its rules do not apply.
+Read `README.md`, the active `IMPLEMENTATION_PLAN.md` and the relevant source before editing. Read the criteria for each affected work package. Use the table below to select exact headings in the [operating guide](docs/agent-operating-guide.md) and the linked domain material. Read every applicable row. Broad or uncertain changes require the complete **Non-Negotiable Boundaries** section and all affected domains.
 
 | Work | Required guide sections and domain documents |
 | --- | --- |
-| Any source change | Non-Negotiable Boundaries; Engineering Quality Baseline; Coding Standards; Required Function Documentation |
-| Locating modules or dependencies | Project Map; Mission for exact adapter and vendored-version boundaries |
-| GUI, state, input, drawing, settings | GUI Rules; `docs/debugging-strategy.md`; `docs/design.md`; persisted preferences also require `docs/development/persistence-and-upgrades.md` |
-| Archive formats, parsing, create/extract, overwrite | Mission; Security Rules; `docs/archive-format-support.md`; `docs/native-flzip-format.md` when native format/detection changes |
-| CPU/GPU performance, compression policy, benchmarks | Non-Negotiable Boundaries; Build And Test Commands; `docs/performance-block-size-validation.md`; `docs/compression-level-and-benchmark-suite.md`; `docs/gpu-accelerated-ui-and-codec-research.md` |
+| Any source change | Working Environment And Source Control; Verification And Source Use; Engineering Quality Baseline; Coding Standards; Required Function Documentation |
+| Installing pinned tools or accepting required tool agreements, changing product or upstream notices, their manifest or generator | Toolchain Agreements; Desktop Dialogs And License Notices for notices |
+| Locating modules or dependencies | Mission and the complete Project Map entries for the module and its dependencies. Read the full Project Map for discovery, cross-component work or uncertain ownership |
+| GUI, state, input, drawing, settings | Desktop Dialogs And License Notices; Desktop Debugging, Input And Branding; GUI Rules; `docs/debugging-strategy.md`; `docs/design.md`; persisted preferences also require `docs/development/persistence-and-upgrades.md` |
+| Archive formats, parsing, create/extract, overwrite | Format And Detection Boundaries; Mission; Security Rules; `docs/archive-format-support.md`; `docs/native-flzip-format.md` when native format/detection changes |
+| CPU/GPU performance, compression policy, benchmarks | Compression Backends And Performance; Build And Test Commands; `docs/performance-block-size-validation.md`; `docs/compression-level-and-benchmark-suite.md`; `docs/gpu-accelerated-ui-and-codec-research.md` |
 | Alternative GPU building blocks | Performance row plus `docs/compression-backend-evaluation.md` |
-| Tools, workflows, MCP, skills, agent routing | Non-Negotiable Boundaries; Security Rules; Git Workflow; `docs/engineering-learning-loop.md` |
+| Tools, workflows, MCP, skills, agent routing | Refactoring And Workflow Changes; Toolchain Agreements when accepting tool agreements; Security Rules; Git Workflow; `docs/engineering-learning-loop.md` |
 | DeepSource inventory and triage | `.agents/skills/flitzzip-security/SKILL.md`; `docs/security-code-scanning.md#retrieve-every-active-occurrence`; use `tools/deepsource_inventory.py`, requiring its complete source-matched manifest rather than a capped CLI export |
-| Installer, packaging, release, versioning | Non-Negotiable Boundaries; Security Rules; Git Workflow; `docs/release.md`; `docs/development/persistence-and-upgrades.md` |
-| Refactoring | `docs/refactoring-governance.md`; run `tools/refactor_audit.ps1` before broad cleanup |
-| Bug investigation, intermittent failures, coverage gaps | `.agents/skills/flitzzip-test-investigation/SKILL.md`; `docs/debugging-strategy.md#investigation-contract`; `docs/code-coverage.md#meaningful-tests` |
-| New archive-product behavior | `docs/product-behavior-audit.md` and the affected domain rows; do not copy reference code/UI |
-| Documentation only | The domain rules for claims being changed; do not load unrelated source domains |
+| Installer, packaging, release, versioning | Toolchain Agreements; Desktop Dialogs And License Notices for installer UI or notices; Security Rules; Git Workflow; `docs/release.md`; `docs/development/persistence-and-upgrades.md` |
+| Refactoring or automatic cleanup | Refactoring And Workflow Changes; `docs/refactoring-governance.md`; run `tools/refactor_audit.ps1` before broad cleanup |
+| Bug investigation, intermittent failures, coverage gaps | Desktop Debugging, Input And Branding for broad bug hunting or GUI issues; `.agents/skills/flitzzip-test-investigation/SKILL.md`; `docs/debugging-strategy.md#investigation-contract`; `docs/code-coverage.md#meaningful-tests` |
+| New archive-product behavior | Product Comparisons; `docs/product-behavior-audit.md` and the affected domain rows; do not copy reference code/UI |
+| Documentation only | The domain rules for claims being changed, including Desktop Debugging, Input And Branding for artwork and Refactoring And Workflow Changes for README logos or CI badges; do not load unrelated source domains |
 | Commit, push, final handoff | Git Workflow; Agent Workflow; `docs/targeted-verification.md` |
 
 ## Change And Verification Loop
 
-Inspect `git status --short`, then select and execute the actual affected
-contracts with `tools\verification_plan.ps1 -IncludeUntracked` and
-`tools\verify_changes.ps1 -IncludeUntracked`. Inspect command roles before
-execution; an offline contract must not silently rebuild native targets.
-[Targeted verification](docs/targeted-verification.md) defines scope, commands,
-source/tool/output identity checks and intermediate/final acceptance.
+Inspect `git status --short`. Run `tools\verification_plan.ps1 -IncludeUntracked` and `tools\verify_changes.ps1 -IncludeUntracked` for working-tree changes. Read command roles before execution. Offline contracts stay offline. Classify unknown paths, test the changed behavior and its direct callers, and use `-Full` when the impact warrants it. Record deferred checks explicitly. [Targeted verification](docs/targeted-verification.md)
 
-- Batch coherent changes and test their direct consumers. Unknown paths must
-  be classified first. A tooling edit, path count or failed focused test does
-  not justify unrelated native work. Use `-Full` only for established broad
-  impact; never replace required tests with narrower passing checks. Deferrals
-  remain deferred, never passed.
-- Apply the [coverage acceptance policy](docs/code-coverage.md#release-acceptance)
-  and [release criteria](docs/release.md#acceptance-criteria). Prioritize effective
-  tests for critical and changed behavior, review residual risk and preserve raw
-  coverage gaps. Do not turn a universal line percentage into a release gate.
-- Follow the guide's Engineering Quality Baseline, Coding Standards and Required
-  Function Documentation, including C++20/RAII, bounded ownership and concise
-  substantive API, ownership and behavior documentation, including vendor edits.
-  The changed-function size/complexity gate and documentation review are mandatory.
-  Unmodified dependency imports use the approved
-  [exact-source import proof](docs/refactoring-governance.md#verified-upstream-imports);
-  local adaptations keep the ordinary function gates and all scanner coverage.
-- Use the [learning loop](docs/engineering-learning-loop.md): repair the production
-  boundary, retain a reproducer, review sibling callers and add a recurrence guard.
-  Never evade analysis by relocating code, renaming primitives, suppressing rules,
-  removing regression coverage or reusing approval after source/location changes.
-  Historical ledgers are evidence only; individually proven false positives follow
-  the authorized [exact-source review](docs/security-source-remediation-redesign.md).
-- Local product builds and releases require HIP. Read Build And Test Commands
-  for the standard commands and pinned linter bootstrap. Changed format writers
-  require independent interoperability; routing/adapters require the format matrix;
-  GUI changes require all-page smoke and screenshot review.
-- Apply the guide's shared-host resource policy to all work. Development benchmarks
-  remain RAM-only (`memory_only=true`, `disk_write_bytes=0`); filesystem smoke is
-  capped at 64 MiB. Compare equal efforts, complete sizes and real HIP telemetry;
-  repeat noisy differences before making performance claims.
-- Use `-Checkpoint intermediate` while development continues. Sample the exact
-  pushed SHA once with `tools\wait_relevant_workflows.ps1 -Commit <sha> -Mode
-  opportunistic -IncludeLongRunning`, retain pending results and continue independent
-  work. This applies to workflow, verifier, MCP, skill and full-escalation changes;
-  it changes waiting, not coverage. Final review/release uses `-Checkpoint final`
-  and `-Mode final -FinalCommit`, including required post-push audits. A local pass,
-  push or PR closure cannot establish hosted acceptance.
-- Follow [release qualification](docs/release.md): x64, HIP, checksums, exact-package
-  installer smoke and source obligations. New releases use new versions by default;
-  replacement requires exact-version authorization and workflow acknowledgement.
-  Never delete the previous release before its replacement validates.
+- Apply the code, function-documentation, complexity and coverage requirements to each change, including local vendor adaptations. Unmodified imports require exact-source proof. Inspect siblings of a confirmed defect and retain a reproducer and recurrence guard. Preserve review scope when code moves. [Refactoring governance](docs/refactoring-governance.md#verified-upstream-imports) · [Learning loop](docs/engineering-learning-loop.md) · [Exact-source reviews](docs/security-source-remediation-redesign.md) · [Coverage acceptance](docs/code-coverage.md#release-acceptance)
+- Run independent readers for writer changes, the format matrix for routing or adapter changes, and all-page GUI smoke and screenshot review for GUI changes. Follow the shared-host and RAM-only measurement rules. Compare equal efforts, complete archive sizes and real HIP telemetry. Repeat noisy differences before making performance claims. Product builds require HIP. [Build and test commands](docs/agent-operating-guide.md#build-and-test-commands)
+- Select `-Checkpoint intermediate` while development continues, sample the exact pushed SHA once and retain pending results. Use `-Checkpoint final` and the final wait and audit for handoff or release. Retain all locally required checks for both. Follow release criteria and exact-version replacement authorization. [Git workflow](docs/agent-operating-guide.md#git-workflow) · [Release qualification](docs/release.md#acceptance-criteria)
 
 ## Context And Token Efficiency
 

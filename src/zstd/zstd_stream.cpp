@@ -1,7 +1,7 @@
 #include "zstd/zstd_stream.hpp"
 
 #include "core/decoded_input_buffer.hpp"
-#include "core/file_manifest.hpp"
+#include "core/pinned_archive_input.hpp"
 #include "core/path_text.hpp"
 #include "core/resource_limit_checks.hpp"
 #include "core/result.hpp"
@@ -295,15 +295,9 @@ class ZstdOutputStream::Buffer final : public std::streambuf {
 
 class ZstdInputStream::Buffer final : public DecodedInputBuffer {
   public:
-    // Purpose: Open and initialize a bounded Zstandard decompression stream.
-    // Inputs: `archive_path` is a regular `.zst`/`.zstd` source admitted as immutable before runtime initialization.
-    // Outputs: Prepares the get area and decoder state, or throws on I/O/runtime failure.
-    explicit Buffer(const std::filesystem::path& archive_path)
-        : source_(pin_source_file(archive_path)), file_(source_.path(), std::ios::binary),
-          archive_size_(source_.size()), compressed_remaining_(archive_size_) {
-        if (!file_) {
-            throw ArchiveError("cannot open Zstandard stream: " + path_diagnostic_utf8(archive_path));
-        }
+    Buffer(const std::filesystem::path& archive_path, ProgressCheckpoint checkpoint,
+           std::optional<ArchiveInputRange> range)
+        : input_(archive_path, "Zstandard", std::move(checkpoint), range) {
         context_.reset(zstd_.create_decompression_stream());
         if (context_ == nullptr) {
             throw ArchiveError("failed to initialize Zstandard decompressor");
@@ -330,7 +324,7 @@ class ZstdInputStream::Buffer final : public DecodedInputBuffer {
     // Inputs: None.
     // Outputs: Returns the `.zst` file byte size.
     [[nodiscard]] std::uint64_t input_bytes() const {
-        return archive_size_;
+        return input_.size();
     }
 
     // Purpose: Report uncompressed byte count emitted by the decoder.
@@ -354,23 +348,6 @@ class ZstdInputStream::Buffer final : public DecodedInputBuffer {
     }
 
   private:
-    // Purpose: Load another bounded compressed input chunk when the decoder has consumed the current one.
-    // Inputs: None.
-    // Outputs: Updates the Zstandard input buffer; marks source completion after all file bytes are read.
-    void refill_input_if_needed() {
-        if (input_.pos != input_.size || compressed_remaining_ == 0U) {
-            return;
-        }
-        const auto to_read =
-            static_cast<std::size_t>(std::min<std::uint64_t>(input_buffer_.size(), compressed_remaining_));
-        file_.read(input_buffer_.data(), static_cast<std::streamsize>(to_read));
-        if (static_cast<std::size_t>(file_.gcount()) != to_read) {
-            throw ArchiveError("Zstandard compressed payload is truncated");
-        }
-        compressed_remaining_ -= to_read;
-        input_ = ZstdInputBuffer{input_buffer_.data(), to_read, 0U};
-    }
-
     // Purpose: Fill the get area with newly decompressed bytes or finish validation.
     // Inputs: None.
     // Outputs: Updates `setg` when bytes are produced; throws on malformed Zstandard payloads.
@@ -391,47 +368,39 @@ class ZstdInputStream::Buffer final : public DecodedInputBuffer {
     // Inputs: Buffered untrusted compressed bytes; called exclusively by fill_output.
     // Outputs: Exposes decoded output or throws; the caller permanently records every failure.
     void decode_output() {
-        if (finished_) {
-            return;
-        }
-        for (;;) {
-            refill_input_if_needed();
-            if (input_.pos == input_.size && compressed_remaining_ == 0U) {
-                if (frame_complete_) {
-                    finished_ = true;
-                    return;
-                }
-                throw ArchiveError("Zstandard stream ended before decoder completion");
+        while (!finished_) {
+            const auto compressed = input_.available();
+            if (compressed.empty() && frame_complete_) {
+                finished_ = true;
+                return;
             }
 
+            ZstdInputBuffer input{compressed.data(), compressed.size(), 0U};
             ZstdOutputBuffer output{output_buffer_.data(), output_buffer_.size(), 0U};
-            const auto status = zstd_.decompress_stream(context_.get(), &output, &input_);
+            const auto status = zstd_.decompress_stream(context_.get(), &output, &input);
             require_zstd_ok(zstd_, status, "Zstandard decompression failed");
-            if (status == 0U) {
-                frame_complete_ = true;
-            } else {
-                frame_complete_ = false;
-            }
+            input_.advance(input.pos);
+            frame_complete_ = status == 0U;
             if (output.pos > 0U) {
                 output_bytes_ = checked_add_extracted_output_bytes(output_bytes_, output.pos, "Zstandard output");
                 setg(output_buffer_.data(), output_buffer_.data(), output_buffer_.data() + output.pos);
                 return;
             }
+            // libzstd may still have decoded bytes after the last input byte.
+            // A positive hint with neither input nor output cannot finish it.
+            if (compressed.empty() && !frame_complete_) {
+                throw ArchiveError("Zstandard stream ended before decoder completion");
+            }
         }
     }
 
-    PinnedSourceFile source_;
-    std::ifstream file_;
+    PinnedArchiveInputWindow<kZstdStreamBufferBytes> input_;
     std::exception_ptr failure_;
     const ZstdRuntime& zstd_ = zstd_runtime();
-    std::uint64_t archive_size_ = 0;
     std::uint64_t output_bytes_ = 0;
-    std::uint64_t compressed_remaining_ = 0;
     std::unique_ptr<ZstdDecompressionStream, DecompressionContextDeleter> context_{nullptr, {&zstd_}};
-    ZstdInputBuffer input_{nullptr, 0U, 0U};
     bool frame_complete_ = false;
     bool finished_ = false;
-    std::array<char, kZstdStreamBufferBytes> input_buffer_{};
     std::array<char, kZstdStreamBufferBytes> output_buffer_{};
 };
 
@@ -494,11 +463,9 @@ std::uint32_t ZstdOutputStream::compression_workers() const {
     return buffer_->compression_workers();
 }
 
-// Purpose: Open a Zstandard decoder whose read errors always propagate to the caller.
-// Inputs: archive_path names untrusted compressed input.
-// Outputs: Installs the decoder with badbit exceptions; construction or decoding can throw ArchiveError.
-ZstdInputStream::ZstdInputStream(const std::filesystem::path& archive_path)
-    : std::istream(nullptr), buffer_(std::make_unique<Buffer>(archive_path)) {
+ZstdInputStream::ZstdInputStream(const std::filesystem::path& archive_path, ProgressCheckpoint checkpoint,
+                                 std::optional<ArchiveInputRange> range)
+    : std::istream(nullptr), buffer_(std::make_unique<Buffer>(archive_path, std::move(checkpoint), range)) {
     rdbuf(buffer_.get());
     exceptions(std::ios::badbit);
 }

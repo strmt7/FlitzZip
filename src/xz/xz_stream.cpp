@@ -1,19 +1,17 @@
 #include "xz/xz_stream.hpp"
 #include "core/decoded_input_buffer.hpp"
-#include "core/file_manifest.hpp"
-#include "core/path_text.hpp"
+#include "core/pinned_archive_input.hpp"
 
 #include "core/resource_limit_checks.hpp"
 #include "core/result.hpp"
 
-#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <exception>
-#include <fstream>
 #include <mutex>
 #include <streambuf>
 #include <string>
+#include <utility>
 
 extern "C" {
 #include "xz.h"
@@ -67,26 +65,14 @@ const char* xz_status_name(enum xz_ret status) {
 
 class XzInputStream::Buffer final : public DecodedInputBuffer {
   public:
-    // Purpose: Open a bounded Xz decoder and initialize its owned input/output buffers.
-    // Inputs: `archive_path` names untrusted regular input; immutable source admission precedes decoder allocation.
-    // Outputs: Creates decoding state or throws on open/initialization failure, without publishing files.
-    explicit Buffer(const std::filesystem::path& archive_path)
-        : source_(pin_source_file(archive_path)), input_(source_.path(), std::ios::binary),
-          archive_size_(source_.size()) {
-        if (!input_) {
-            throw ArchiveError("cannot open XZ stream: " + path_diagnostic_utf8(archive_path));
-        }
+    Buffer(const std::filesystem::path& archive_path, ProgressCheckpoint checkpoint,
+           std::optional<ArchiveInputRange> range)
+        : input_(archive_path, "XZ", std::move(checkpoint), range) {
         initialize_xz_tables();
         decoder_ = xz_dec_init(XZ_DYNALLOC, kXzMaxDictionaryBytes);
         if (decoder_ == nullptr) {
             throw ArchiveError("failed to initialize XZ decoder");
         }
-        buffer_.in = input_buffer_.data();
-        buffer_.in_pos = 0;
-        buffer_.in_size = 0;
-        buffer_.out = output_buffer_.data();
-        buffer_.out_pos = 0;
-        buffer_.out_size = output_buffer_.size();
         setg(reinterpret_cast<char*>(output_buffer_.data()), reinterpret_cast<char*>(output_buffer_.data()),
              reinterpret_cast<char*>(output_buffer_.data()));
     }
@@ -113,7 +99,7 @@ class XzInputStream::Buffer final : public DecodedInputBuffer {
     // Inputs: None.
     // Outputs: Returns the `.xz` file byte size.
     [[nodiscard]] std::uint64_t input_bytes() const {
-        return archive_size_;
+        return input_.size();
     }
 
     // Purpose: Report uncompressed byte count emitted by the decoder.
@@ -138,26 +124,6 @@ class XzInputStream::Buffer final : public DecodedInputBuffer {
     }
 
   private:
-    // Purpose: Load another bounded compressed input chunk when the decoder has consumed the current one.
-    // Inputs: None.
-    // Outputs: Updates the XZ input buffer; marks source completion after a real EOF read.
-    void refill_input_if_needed() {
-        if (source_finished_ || buffer_.in_pos != buffer_.in_size) {
-            return;
-        }
-        input_.read(reinterpret_cast<char*>(input_buffer_.data()), static_cast<std::streamsize>(input_buffer_.size()));
-        const auto bytes_read = static_cast<std::size_t>(input_.gcount());
-        if (input_.bad()) {
-            throw ArchiveError("failed to read XZ stream");
-        }
-        buffer_.in = input_buffer_.data();
-        buffer_.in_pos = 0;
-        buffer_.in_size = bytes_read;
-        if (bytes_read == 0U && input_.eof()) {
-            source_finished_ = true;
-        }
-    }
-
     // Purpose: Fill the get area with newly decompressed bytes or finish validation.
     // Inputs: None.
     // Outputs: Updates `setg` when bytes are produced; throws on malformed XZ payloads.
@@ -178,58 +144,43 @@ class XzInputStream::Buffer final : public DecodedInputBuffer {
     // Inputs: Buffered untrusted compressed bytes; called exclusively by fill_output.
     // Outputs: Exposes validated output or throws; the caller permanently records every failure.
     void decode_output() {
-        if (finished_) {
-            return;
-        }
-        for (;;) {
-            refill_input_if_needed();
-            buffer_.out = output_buffer_.data();
-            buffer_.out_pos = 0;
-            buffer_.out_size = output_buffer_.size();
-            const auto before_in = buffer_.in_pos;
-            const auto status = xz_dec_catrun(decoder_, &buffer_, source_finished_ ? 1 : 0);
+        while (!finished_) {
+            const auto bytes = input_.available();
+            xz_buf buffer{.in = bytes.data(),
+                          .in_pos = 0,
+                          .in_size = bytes.size(),
+                          .out = output_buffer_.data(),
+                          .out_pos = 0,
+                          .out_size = output_buffer_.size()};
+            const auto status = xz_dec_catrun(decoder_, &buffer, bytes.empty() ? 1 : 0);
+            input_.advance(buffer.in_pos);
             if (status != XZ_OK && status != XZ_STREAM_END) {
                 throw ArchiveError(std::string("XZ decompression failed: ") + xz_status_name(status));
             }
-            const auto consumed = buffer_.in_pos - before_in;
-            const auto produced = buffer_.out_pos;
-            if (produced > 0U) {
-                output_bytes_ = checked_add_extracted_output_bytes(output_bytes_, produced, "XZ output");
+            finished_ = status == XZ_STREAM_END;
+            if (buffer.out_pos > 0U) {
+                output_bytes_ = checked_add_extracted_output_bytes(output_bytes_, buffer.out_pos, "XZ output");
                 setg(reinterpret_cast<char*>(output_buffer_.data()), reinterpret_cast<char*>(output_buffer_.data()),
-                     reinterpret_cast<char*>(output_buffer_.data() + produced));
-                if (status == XZ_STREAM_END) {
-                    finished_ = true;
-                }
+                     reinterpret_cast<char*>(output_buffer_.data() + buffer.out_pos));
                 return;
             }
-            if (status == XZ_STREAM_END) {
-                finished_ = true;
-                return;
-            }
-            if (consumed == 0U && source_finished_) {
+            if (!finished_ && bytes.empty()) {
                 throw ArchiveError("XZ stream ended before decoder completion");
             }
         }
     }
 
-    PinnedSourceFile source_;
-    std::ifstream input_;
+    PinnedArchiveInputWindow<kXzStreamBufferBytes> input_;
     std::exception_ptr failure_;
-    std::uint64_t archive_size_ = 0;
     std::uint64_t output_bytes_ = 0;
     struct xz_dec* decoder_ = nullptr;
-    struct xz_buf buffer_{};
-    bool source_finished_ = false;
     bool finished_ = false;
-    std::array<std::uint8_t, kXzStreamBufferBytes> input_buffer_{};
     std::array<std::uint8_t, kXzStreamBufferBytes> output_buffer_{};
 };
 
-// Purpose: Open an XZ decoder whose read errors always propagate to the caller.
-// Inputs: archive_path names untrusted compressed input.
-// Outputs: Installs the decoder with badbit exceptions; construction or decoding can throw ArchiveError.
-XzInputStream::XzInputStream(const std::filesystem::path& archive_path)
-    : std::istream(nullptr), buffer_(std::make_unique<Buffer>(archive_path)) {
+XzInputStream::XzInputStream(const std::filesystem::path& archive_path, ProgressCheckpoint checkpoint,
+                             std::optional<ArchiveInputRange> range)
+    : std::istream(nullptr), buffer_(std::make_unique<Buffer>(archive_path, std::move(checkpoint), range)) {
     rdbuf(buffer_.get());
     exceptions(std::ios::badbit);
 }

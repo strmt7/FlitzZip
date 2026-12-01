@@ -296,11 +296,11 @@ TEST_CASE(gui_compression_routing_rejects_invalid_combinations_before_io) {
         "Neutron star mode is available only for FLZIP");
     require_archive_error(
         [&] {
-            (void)flitzzip::app::compress_gui_archive(sources, output, flitzzip::ArchiveFormat::Tar, false, true,
+            (void)flitzzip::app::compress_gui_archive(sources, output, flitzzip::ArchiveFormat::TarXz, false, true,
                                                       flitzzip::kDefaultArchiveBlockBytes, 5,
                                                       flitzzip::NativeCompressionMode::Standard, progress);
         },
-        "verify-after-write is currently supported only for FLZIP and ZIP");
+        "verify-after-write requires a format marked can_verify_after_write=true in formats --operations");
     require_archive_error(
         [&] {
             (void)flitzzip::app::compress_gui_archive(sources, output, flitzzip::ArchiveFormat::Rar, false, false,

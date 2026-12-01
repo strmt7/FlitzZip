@@ -7,7 +7,12 @@ containing spaces:
 ```powershell
 $FlitzZip = (Resolve-Path ".\bin\flitzzip_cli.exe").Path
 & $FlitzZip --help
+& $FlitzZip help extract
 ```
+
+Use `help <command>` or `<command> --help` to see that command's options.
+The archive commands also show a working example. Help can run before you
+have an archive or an available device.
 
 For a source build, use `.\build\Release\flitzzip_cli.exe` in the assignment
 instead. Input and output paths below are examples; quote paths containing
@@ -16,8 +21,9 @@ failure and `2` when a missing or unknown command prints usage.
 
 Archive commands reject unknown options before writing output. For a filename
 beginning with `--`, put `--` after all options and before the input paths, for
-example `& $FlitzZip verify --sha256 -- "--archive.zip"`. Extraction and
-verification each accept exactly one archive, including after this separator.
+example `& $FlitzZip verify --sha256 -- "--archive.zip"`. Identification, extraction,
+inspection and verification each accept exactly one archive, including after
+this separator.
 
 ## Check readiness and inspect archives
 
@@ -25,12 +31,160 @@ verification each accept exactly one archive, including after this separator.
 & $FlitzZip dependency-check
 & $FlitzZip gpu-info
 & $FlitzZip formats
+& $FlitzZip formats --operations
+& $FlitzZip formats --json
 & $FlitzZip identify "archive.tar"
+& $FlitzZip identify --json -- "--backup.tgz"
+& $FlitzZip inspect "archive.zip"
 ```
 
 `dependency-check` checks runtime prerequisites; `gpu-info` reports the HIP
-backend. `formats` lists the build's create/extract capabilities, while
-`identify` detects an archive's format without extracting it.
+backend. `formats` lists the build's create/extract capabilities.
+`formats --operations` appends `can_inspect`, `can_verify`,
+`can_verify_after_write`, `accepts_compression_level`, `extract_name_encoding`
+and `inspect_name_encoding` to each format row. `identify` detects an
+archive's format without extracting it.
+
+`formats --json` returns one UTF-8 document with `schema_version` set to 1
+and a `formats` array. The objects use the same fields as the extended text
+rows, with an `extensions` array of listed suffixes and boolean capability
+values. Use `format` as the key to match results from `inspect --json` and
+`verify --json`. The catalog describes built-in support, so `gpu_native`
+is a format capability. Use `gpu-info` to check the current device.
+
+`identify --json` returns one UTF-8 object with `schema_version` set to 1
+and the same fields as the detected format's catalog row. A recognized RAR
+file, for example, returns `format` set to `rar` and `can_extract` set to
+`false`. Identification uses signatures and filename hints. A recognized
+suffix can produce a result even when a file is missing. When `can_verify`
+is true, use `verify` to read back the archive. Unknown input returns exit
+code `1` with a diagnostic on stderr and empty stdout. Put `--json` before
+the path. Use `--` before a literal filename such as `--json`.
+
+```powershell
+$archive = ".\downloaded-archive"
+$format = & $FlitzZip identify --json -- $archive | ConvertFrom-Json
+if ($LASTEXITCODE -eq 0 -and $format.can_verify) {
+    & $FlitzZip verify -- $archive
+}
+```
+
+`inspect` lists the admitted contents of FLZIP, ZIP, supported ZIPX, XAR, AR,
+DEB, CPIO, CPIO.GZ, supported RPM payloads, 7z, basic ISO 9660 and the TAR
+family, including TAR.GZ, TAR.BZ2, TAR.XZ, TAR.LZ and TAR.ZST. The summary shows
+the archive size, entry count and declared decoded size. Each following UTF-8
+line contains the member kind, declared decoded bytes and normalized relative
+path, separated by tabs, in the reader's order. Directory rows report zero
+bytes. The default payload status is
+`payload=unchecked`. Use `verify` for decoded data readback on formats marked
+`can_verify=true` by `formats --operations`.
+
+Plain TAR uses header metadata and file extents. Inspection of a compressed
+TAR also consumes the compression stream once and validates its framing and
+any checks supported by that reader. It adds `compression_stream=validated`
+when that pass completes. This field describes the wrapper. Individual TAR
+files have no stored payload checksums.
+
+XAR inspection admits the table of contents and file extents for the supported
+subset. It verifies the compressed table of contents when the header declares
+SHA-1, MD5, SHA-256 or SHA-512. Nested file rows can precede their directory
+row. File payloads are read during verification and extraction.
+[XAR format support](archive-format-support.md#xar-security-contract)
+
+7z inspection reads the bounded archive database, including compressed
+headers, and checks member names, declared sizes and attributes. Member
+payloads and their CRCs are checked during extraction.
+
+ISO inspection validates primary-volume records and declared extents without
+mounting the image. Reported paths follow the native names used for extraction.
+The directory scan leaves file payloads unchecked.
+
+AR inspection omits symbol tables and GNU filename tables. For a DEB package,
+it lists outer AR members such as `debian-binary`, `control.tar.*`, and
+`data.tar.*`. It leaves the inner archives intact. CPIO inspection checks each
+`070702` file's stored unsigned byte sum and reports `payload=member-checks`
+with `checked_member_payloads` when those checks complete. CPIO.GZ also
+validates the Gzip wrapper in the same scan. RPM inspection lists its CPIO
+payload and completes the compression wrapper when one is present.
+
+AR, DEB, CPIO, CPIO.GZ and RPM accept `inspect --name-encoding utf8|system`, with
+UTF-8 by default. Choose `system` for unmarked names written in the Windows
+ANSI code page used by this machine.
+
+To check a restore directory before writing, run
+
+```powershell
+& $FlitzZip inspect --output "restored" "archive.zip"
+```
+
+The summary adds `destination_root` and `blocked_members`. A fourth column
+shows each member's destination state. `available` and `existing-directory`
+are clear under the default policy. `existing-file`, `conflicting-type`,
+`blocked-parent`, and `reparse-point` explain why a path is blocked. Known
+conflicts return `1` with the report. An inaccessible path fails with a
+diagnostic. Checking a missing destination creates nothing. The report
+describes current path occupancy. Extraction checks the destination again
+before it publishes files.
+
+Add `--overwrite` to preview the explicit replacement policy. The report
+marks an existing regular file at a file member's destination as
+`replace-existing-file` and counts it in `replacement_members`. Directories
+in the wrong place, occupied parents and reparse points still block the plan.
+A target that refers to the source archive, including a hard link, is reported
+as `source-archive` and counted as blocked. The preview leaves the existing
+files intact. Extraction checks permissions, file sharing and path state
+before publication.
+
+For scripts, request a versioned UTF-8 JSON document.
+
+```powershell
+(& $FlitzZip inspect --json --output "restored" "archive.zip" | ConvertFrom-Json).members |
+    Where-Object destination_status -eq "existing-file"
+```
+
+Schema version 1 reports `format`, `metadata`, `payload`, `entries`,
+`archive_bytes`, `declared_output_bytes`, `checked_member_payloads` and
+`compression_stream_validated`, plus `source_sha256` for the expected-digest
+check. Each item in `members` has `kind`, `path`,
+`size` and `destination_status`. With `--output`, `destination` contains
+`root_status`, `blocked_members` and `has_conflicts`. With `--overwrite`, that
+object also contains `replacement_members`. The destination fields are
+`null` when no destination was checked. Read byte counts with a JSON consumer
+that preserves 64-bit integers if exact large values matter.
+
+Native FLZIP reports two additional fields. `wire_version` is the version
+stored in the index and footer. `block_methods` lists each stored top-level
+method as `{"id":0,"blocks":2}`, in ascending numeric ID order. That example
+means the index declares two raw blocks. Empty files and directories have no
+block descriptors. Inspection leaves decoded payload checks to `verify`.
+[Native wire method IDs](native-flzip-format.md#block-methods-in-inspection)
+
+Exit code `0` means the inspection completed with no reported conflict.
+Known destination conflicts return `1` with a complete document. An archive
+or destination admission failure returns a diagnostic on stderr and leaves
+stdout empty.
+
+Use `inspect --expect-sha256 <64-hex-digits>` to require a known digest before
+inventory admission and destination checks. The option accepts both hex cases
+and works for every format that supports inspection. A match reports the
+lowercase digest in `source_sha256`. JSON reports `null` when the check was
+omitted. A mismatch leaves stdout empty. The digest check describes the
+source file bytes, while the payload and compression fields describe the
+inspection reader's own validation.
+
+## Create and restore a native archive on the CPU
+
+From the portable package on Windows, use `--force-cpu` to create, check and
+restore a native archive. The first command verifies the private archive
+before replacing the destination. The third checks the saved archive and
+returns `"readback":"complete"` and `"gpu_used":false` in JSON.
+
+```powershell
+& $FlitzZip compress --format flzip --force-cpu --verify-after-write --output "archive.flzip" "path\to\folder"
+& $FlitzZip inspect --json "archive.flzip"
+& $FlitzZip verify --json --force-cpu "archive.flzip"
+& $FlitzZip extract --force-cpu --output "restored" "archive.flzip"
+```
 
 ## Create and restore a native GPU archive
 
@@ -45,6 +199,107 @@ method fail explicitly. `--verify-after-write` adds an archive read-back pass;
 `verify` checks an existing archive. `--sha256` additionally hashes the selected
 path; a hash alone does not establish authenticity. Extraction detects the
 format automatically and refuses accidental overwrite by default.
+
+Use `verify --expect-sha256` when you have an expected digest from a trusted
+source. Supply its 64 hexadecimal digits in either case. FlitzZip hashes the
+same archive it will verify and stops on a mismatch before decoding the
+payload. A successful command prints `integrity_sha256_match=true` along with
+the normal readback statistics. The option works with every format marked
+`can_verify=true` by `formats --operations`. For 7z, FlitzZip decodes each
+regular member and checks its length and any CRC supplied by the archive.
+Standalone Gzip, Bzip2, Zstandard, XZ and lzip readers check stream completion
+and the format checks supported by the decoder. Verification creates no
+extracted files. Zstandard checks every frame's content checksum when present.
+
+For a basic single-volume ISO 9660 image, verification checks the primary
+directory tree and reads the entire image. Two file names can share one
+physical extent. Both contribute to the decoded byte total. A trusted
+`--expect-sha256` can check the image contents, which carry no per-file checksum.
+
+For LZMA-Alone (`.lzma`), verification checks the complete stream and any
+decoded length stored in its header. Unknown-size streams require an end
+marker. Known-size streams may include or omit it. The format stores no checksum.
+
+For Unix Compress (`.Z`), verification decodes the selected LZW layout through the
+end of the stream. A header-only stream represents one empty file. The format
+stores neither a payload checksum nor an uncompressed length. A trusted
+`--expect-sha256` can establish the identity of the complete source archive.
+
+For plain TAR, verification checks headers and reads every member, record
+padding and the physical tail. Ordinary TAR headers carry a metadata checksum.
+Use an expected SHA-256 to compare file contents and the rest of the archive
+against a trusted digest. TAR.GZ, TAR.BZ2, TAR.XZ, TAR.LZ and TAR.ZST also
+read the wrapper to completion and check its available integrity fields.
+A Zstandard frame can omit its content checksum.
+
+When creating TAR, TAR.GZ, TAR.BZ2, TAR.ZST, CPIO, CPIO.GZ or AR, use
+`--verify-after-write` to
+read back the completed private output and compare entry and byte counts with
+the write. Gzip, Bzip2 and Zstandard writers also compare the physical
+stream length and decoded length before replacing the destination. The Unix
+Compress writer uses its known standard layout to check both lengths, including
+for an empty source.
+
+For plain CPIO (`.cpio`) and Gzip-wrapped CPIO (`.cpio.gz` and `.cpgz`),
+verification reads the entire input, validates metadata and paths, and checks
+each available `070702` member sum. The `070701` format carries no file
+checksum. CPIO.GZ also verifies all Gzip trailers. Both accept
+`verify --name-encoding utf8|system`, with UTF-8 by default. Choose `system`
+for unmarked names encoded in the machine's Windows ANSI code page.
+
+AR and Debian package verification checks the outer member framing and reads
+all stored bytes, including symbol and long-name tables. The counts cover
+regular members. For a Debian package, `control.tar.*` and `data.tar.*` each
+count as one file. Their contents can be verified separately after extraction.
+AR has no per-file checksum. Supply `--expect-sha256` to check archive identity.
+Both formats accept `--name-encoding utf8|system` for their outer member names.
+
+Supported RPM packages use the same CPIO path and member checks. Verification
+reads the stored or compressed payload directly from the package, and
+`--name-encoding utf8|system` applies to its CPIO member names. The report
+describes payload readback. Signature trust belongs to the package manager.
+
+For supported XAR, verification checks the table of contents, including any
+declared digest, and reads every stored or zlib-compressed file.
+It checks file lengths, zlib stream integrity and any declared SHA-1, MD5,
+SHA-256 or SHA-512 file digests. `--expect-sha256` can check the entire archive
+against a trusted digest.
+
+Use `verify --json` when a script needs one machine-readable result.
+
+```powershell
+& $FlitzZip verify --json --sha256 "archive.zip"
+```
+
+Schema version 1 reports `format`, `readback`, `entries`, `archive_bytes`,
+`decoded_bytes`, and `gpu_used`. `readback` is `complete` once the format's
+verification pass succeeds. Byte counts are integers. Use a JSON reader that
+preserves 64-bit counts for large archives.
+
+`source_sha256` contains the lowercase digest when requested, otherwise it is
+`null`. `source_sha256_match` is `true` after a successful expected-digest
+comparison and `null` when the digest was only calculated or was omitted.
+`defender_scan` is `clean` after a successful requested scan and `null` when
+omitted. A failed requested check writes a diagnostic to stderr and leaves
+stdout empty. Run `verify` to get the text status report.
+
+Use the same digest with `extract --expect-sha256` to check a source archive
+before creating, staging or replacing output files. This option works for
+every extractable format. A mismatch leaves stdout empty and the destination
+untouched. Successful extraction prints `integrity_sha256_match=true` and
+the lowercase source digest. Adding `--sha256` also reports an output-tree
+digest using the same single source hash pass.
+
+With `extract --validate-before-publish`, FlitzZip stages the archive and
+checks the final paths before starting the merge. A file-versus-directory
+conflict, a reparse point or a target that refers to the source archive stops
+the merge. Each final file is published atomically. Later filesystem changes
+can still interrupt the merge.
+
+When backing up a directory to an archive inside that directory, FlitzZip
+omits the previous output and any hard links to it. Other files with the same
+name in different directories are included. Explicitly selecting the output
+file or a hard link to it as a source fails before the archive is replaced.
 
 ## Work with compatibility formats
 
@@ -63,15 +318,21 @@ when necessary, for example `--format macbinary`. The
 alias and method limit, including extraction-only formats. Compatibility
 adapters run on the CPU and do not use native FLZIP GPU tuning options.
 
+If `.Z` verification or extraction reports ambiguous alignment, use `--z-alignment` with the
+layout you can establish from the file's origin. Use `standard` for a standard
+Unix Compress stream or `flitzzip-legacy` for a stream created by an affected
+FlitzZip prerelease build. [Recovery commands](troubleshooting.md#unix-compress-reports-ambiguous-alignment)
+
 ## Commands and options
 
 | Command | Purpose |
 | --- | --- |
 | `--help`, `--version` | Show syntax or build version. |
 | `dependency-check`, `gpu-info` | Check prerequisites and HIP availability. |
-| `formats`, `identify <archive>` | Inspect supported capabilities or detect a file's format. |
+| `formats`, `identify [--json] [--] <archive>` | Inspect supported capabilities or detect a file's format. |
 | `compress`, `extract` | Create an archive or restore its contents. |
-| `verify <archive>` | Validate FLZIP, ZIP or supported ZIPX contents. |
+| `verify <archive>` | Read back an archive and check the integrity fields its format supplies. See `can_verify` in `formats --json` for current support. |
+| `inspect [--output directory] <archive>` | List admitted members and declared sizes. Optionally check restore destination conflicts. |
 | `gpu-diagnostic` | Run a bounded HIP diagnostic workload. |
 | `memory-benchmark`, `benchmark-suite` | Measure native RAM-only workloads; see [benchmark guide](benchmarks/README.md). |
 
@@ -80,13 +341,15 @@ adapters run on the CPU and do not use native FLZIP GPU tuning options.
 | `--output <path>` | Required destination for compression or extraction. |
 | `--format <name>` | Select creation format or override extraction auto-detection. |
 | `--compression-level <1-9>` | Native FLZIP and CPU ZIP, Gzip, Bzip2, Zstandard, TAR.GZ, TAR.BZ2, TAR.ZST and CPIO.GZ writers. Uncompressed TAR, CPIO, AR and fixed-policy Unix Compress reject it. |
-| `--require-gpu`, `--force-cpu` | Native FLZIP only; mutually exclusive. Use forced CPU for diagnostics or comparisons. |
+| `--require-gpu`, `--force-cpu` | Choose one native FLZIP backend. Use forced CPU for recovery, diagnostics or controlled comparisons. |
 | `--workers`, `--inflight`, `--block-size-kib` | Native operation controls; consult `--help` for each command's accepted options and ranges. |
-| `--verify-after-write` | FLZIP or ZIP creation; adds post-write archive validation. |
-| `--overwrite` | Extraction only; explicitly allow replacement of existing files. |
-| `--validate-before-publish` | Extraction; validate through the guarded publication path before finalizing output. |
+| `--verify-after-write` | Read back the private archive before replacement. See `can_verify_after_write` in `formats --json`. |
+| `--overwrite` | Allow replacement during extraction or preview that policy with `inspect --output`. |
+| `--validate-before-publish` | Stage extraction and check destination conflicts before publishing final files. |
 | `--sha256`, `--defender-scan` | Optional integrity hashing or bounded Microsoft Defender checks; additional passes are explicit. |
-| `--name-encoding utf8\|system` | Compatibility extraction filename decoding; format-specific restrictions apply. |
+| `--expect-sha256 <64-hex-digits>` | Require a matching source digest before inspection, payload verification, or restoration. |
+| `--name-encoding utf8\|system` | Decode unmarked member names for supported compatibility extraction and inspection formats. |
+| `--z-alignment standard\|flitzzip-legacy` | Select the bit packing used to verify or extract an ambiguous `.Z` stream. |
 
 Recognized but unsupported formats or methods fail explicitly. Full command
 syntax comes from `& $FlitzZip --help`; native format semantics and CPU/GPU

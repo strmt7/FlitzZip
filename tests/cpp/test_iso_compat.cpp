@@ -147,12 +147,11 @@ void write_iso_descriptors(std::vector<unsigned char>& image, const std::vector<
     image[pvd_offset] = 1U;
     std::copy_n("CD001", 5, image.begin() + static_cast<std::ptrdiff_t>(pvd_offset + 1U));
     image[pvd_offset + 6U] = 1U;
-    put_both_endian_u32(
-        std::span<unsigned char>(image.data() + static_cast<std::ptrdiff_t>(pvd_offset), kTestIsoSectorBytes), 80U,
-        static_cast<std::uint32_t>(image.size() / kTestIsoSectorBytes));
-    put_both_endian_u16(
-        std::span<unsigned char>(image.data() + static_cast<std::ptrdiff_t>(pvd_offset), kTestIsoSectorBytes), 128U,
-        kTestIsoSectorBytes);
+    const auto descriptor = std::span<unsigned char>(image).subspan(pvd_offset, kTestIsoSectorBytes);
+    put_both_endian_u32(descriptor, 80U, static_cast<std::uint32_t>(image.size() / kTestIsoSectorBytes));
+    put_both_endian_u16(descriptor, 120U, 1U);
+    put_both_endian_u16(descriptor, 124U, 1U);
+    put_both_endian_u16(descriptor, 128U, kTestIsoSectorBytes);
     std::copy(root_record.begin(), root_record.end(), image.begin() + static_cast<std::ptrdiff_t>(pvd_offset + 156U));
 
     const auto terminator_offset = sector_offset(kTestIsoTerminatorSector);
@@ -282,6 +281,46 @@ TEST_CASE(iso_extraction_reads_basic_iso9660_files_and_directories) {
     flitzzip_test::export_compat_fixture(archive, output);
 }
 
+// Interrupt primary-volume inspection, then inventory the same file after releasing the source session.
+TEST_CASE(iso_inspection_reports_primary_records_and_releases_source) {
+    const auto root = test_temp_dir("iso-inspection");
+    const auto archive = root / "sample.iso";
+    write_iso_fixture(archive, IsoFixtureMode::Good);
+    struct Interrupted {};
+    unsigned checkpoints = 0;
+    bool cancelled = false;
+    try {
+        (void)flitzzip::inspect_iso(archive, [&] {
+            if (++checkpoints == 3U) {
+                throw Interrupted{};
+            }
+        });
+    } catch (const Interrupted&) {
+        cancelled = true;
+    }
+    REQUIRE_TRUE(cancelled);
+    REQUIRE_EQ(checkpoints, 3U);
+
+    const auto moved = root / "retry.iso";
+    std::filesystem::rename(archive, moved);
+    const auto inventory = flitzzip::inspect_iso(moved);
+    const auto root_bytes = std::string_view("root payload\n").size();
+    const auto nested_bytes = std::string_view("nested payload\n").size();
+    REQUIRE_EQ(inventory.archive_bytes, std::filesystem::file_size(moved));
+    REQUIRE_EQ(inventory.declared_output_bytes, root_bytes + nested_bytes);
+    REQUIRE_EQ(inventory.checked_member_payloads, 0U);
+    REQUIRE_EQ(inventory.members.size(), 3U);
+    REQUIRE_EQ(inventory.members[0].path, "DIR");
+    REQUIRE_TRUE(inventory.members[0].directory);
+    REQUIRE_EQ(inventory.members[0].size, 0U);
+    REQUIRE_EQ(inventory.members[1].path, "ROOT.TXT");
+    REQUIRE_EQ(inventory.members[1].size, root_bytes);
+    REQUIRE_EQ(inventory.members[2].path, "DIR/README");
+    REQUIRE_EQ(inventory.members[2].size, nested_bytes);
+    REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(root), std::filesystem::directory_iterator{}), 1);
+    std::filesystem::remove_all(root);
+}
+
 // Purpose: Verify ISO extraction refuses overwriting existing files unless explicitly allowed.
 // Inputs: A valid ISO file entry and a preexisting output file of the same name.
 // Outputs: Throws if extraction overwrites while `overwrite` is false.
@@ -303,7 +342,7 @@ TEST_CASE(iso_extraction_refuses_overwrite_by_default) {
     REQUIRE_EQ(read_text_file(output / "ROOT.TXT"), "old");
 }
 
-// Purpose: Verify ISO extraction rejects extents that would read past the image before publishing output.
+// Purpose: Verify ISO inspection and extraction reject extents that would read past the image.
 // Inputs: A handcrafted ISO with one file record pointing past EOF.
 // Outputs: Throws without writing regular files to the destination tree.
 TEST_CASE(iso_extraction_rejects_truncated_file_extent_before_output) {
@@ -311,6 +350,13 @@ TEST_CASE(iso_extraction_rejects_truncated_file_extent_before_output) {
     const auto archive = root / "bad.iso";
     write_iso_fixture(archive, IsoFixtureMode::TruncatedFileExtent);
 
+    bool inspection_rejected = false;
+    try {
+        (void)flitzzip::inspect_iso(archive);
+    } catch (const flitzzip::ArchiveError&) {
+        inspection_rejected = true;
+    }
+    REQUIRE_TRUE(inspection_rejected);
     bool rejected = false;
     try {
         static_cast<void>(flitzzip::extract_iso(archive, root / "out", false));
@@ -619,6 +665,30 @@ TEST_CASE(iso_partial_directory_overlap_and_empty_extent_preserve_destination) {
                                                "ISO directory extent is empty");
 }
 
+// Some ISO writers assign an unused sector to a regular file whose declared size is zero.
+TEST_CASE(iso_empty_file_ignores_placeholder_extent) {
+    const auto root = test_temp_dir("iso-empty-file-extent");
+    const auto archive = root / "input.iso";
+    auto bytes = iso_boundary_fixture(archive);
+    constexpr std::size_t root_file_record = 20U * 2048U + 104U;
+    put_both_endian_u32(bytes, root_file_record + 2U, 0xFFFFFFF0U);
+    put_both_endian_u32(bytes, root_file_record + 10U, 0U);
+    write_iso_boundary_bytes(archive, bytes);
+
+    const auto inventory = flitzzip::inspect_iso(archive);
+    REQUIRE_EQ(inventory.members.size(), 3U);
+    REQUIRE_EQ(inventory.members[1].path, "ROOT.TXT");
+    REQUIRE_TRUE(!inventory.members[1].directory);
+    REQUIRE_EQ(inventory.members[1].size, 0U);
+    const auto output = root / "out";
+    REQUIRE_TRUE(!std::filesystem::exists(output));
+    const auto stats = flitzzip::extract_iso(archive, output, false);
+    REQUIRE_EQ(stats.output_bytes, std::string_view("nested payload\n").size());
+    REQUIRE_EQ(std::filesystem::file_size(output / "ROOT.TXT"), 0U);
+    REQUIRE_EQ(read_text_file(output / "DIR" / "README"), "nested payload\n");
+    std::filesystem::remove_all(root);
+}
+
 // Purpose: Reject identifiers emptied by numeric-version/trailing-dot normalization while preserving nonnumeric
 // suffixes. Inputs: Independent canonical member records for FILE;A, ;1 and .;1, replacing only the final root file
 // record. Outputs: FILE;A keeps exact name/bytes; empty normalized names cannot publish, and complete original bytes
@@ -658,4 +728,137 @@ TEST_CASE(iso_normalized_empty_identifiers_reject_and_nonnumeric_versions_preser
         require_iso_admission_failure_and_recovery(archive, root / std::to_string(index++), with_identifier(name),
                                                    original, "ISO identifier normalizes to an empty name");
     }
+}
+
+namespace {
+
+// Count verification checkpoints while checking the public observer and exact logical and physical totals.
+// The fixture contains one directory and two files sharing the same start sector.
+unsigned observe_iso_readback(const std::filesystem::path& archive, std::uint64_t logical_bytes) {
+    unsigned checkpoints = 0;
+    bool complete = false;
+    const auto stats = flitzzip::verify_iso(archive, [&](const flitzzip::ProgressSnapshot& progress) {
+        REQUIRE_TRUE(!complete);
+        REQUIRE_EQ(progress.operation, flitzzip::OperationKind::Verify);
+        if (progress.note == "Validating") {
+            ++checkpoints;
+            REQUIRE_EQ(progress.total_bytes, 0U);
+            REQUIRE_EQ(progress.processed_bytes, 0U);
+            REQUIRE_EQ(progress.total_entries, 0U);
+            REQUIRE_EQ(progress.completed_entries, 0U);
+        } else {
+            complete = true;
+            REQUIRE_EQ(progress.total_bytes, logical_bytes);
+            REQUIRE_EQ(progress.processed_bytes, logical_bytes);
+            REQUIRE_EQ(progress.total_entries, 3U);
+            REQUIRE_EQ(progress.completed_entries, 3U);
+        }
+    });
+    REQUIRE_TRUE(complete);
+    REQUIRE_TRUE(checkpoints != 0U);
+    REQUIRE_EQ(stats.input_bytes, std::filesystem::file_size(archive));
+    REQUIRE_EQ(stats.output_bytes, logical_bytes);
+    REQUIRE_EQ(stats.entries, 3U);
+    REQUIRE_TRUE(!stats.gpu_used);
+    return checkpoints;
+}
+
+// A rejected primary tree must only have published indeterminate validation snapshots.
+void require_iso_verify_metadata_failure(const std::filesystem::path& archive, std::string_view diagnostic) {
+    bool rejected = false;
+    try {
+        (void)flitzzip::verify_iso(archive, [](const flitzzip::ProgressSnapshot& progress) {
+            REQUIRE_EQ(progress.operation, flitzzip::OperationKind::Verify);
+            REQUIRE_EQ(progress.note, "Validating");
+            REQUIRE_EQ(progress.completed_entries, 0U);
+        });
+    } catch (const flitzzip::ArchiveError& error) {
+        REQUIRE_TRUE(std::string_view(error.what()).find(diagnostic) != std::string_view::npos);
+        rejected = true;
+    }
+    REQUIRE_TRUE(rejected);
+}
+
+}  // namespace
+
+// Both named files use one multi-window extent. Adding a trailer does not change either file's logical size.
+TEST_CASE(iso_verify_reads_shared_extents_once_and_reaches_the_physical_tail) {
+    const flitzzip_test::ScopedTestDirectory root{test_temp_dir("iso-verify-shared-tail")};
+    const auto archive = root.path / "shared.iso";
+    auto header = iso_boundary_fixture(archive);
+    constexpr std::uint32_t payload_sector = 24U;
+    constexpr std::uint32_t payload_bytes = 12U * 65536U + 17U;
+    constexpr std::uint32_t volume_sectors =
+        payload_sector + (payload_bytes + kTestIsoSectorBytes - 1U) / kTestIsoSectorBytes;
+    const auto volume_bytes = sector_offset(volume_sectors);
+    put_both_endian_u32(header, sector_offset(kTestIsoPvdSector) + 80U, volume_sectors);
+    const auto root_file = sector_offset(kTestIsoRootSector) + 104U;
+    const auto nested_file = sector_offset(kTestIsoDirSector) + 68U;
+    for (const auto offset : {root_file, nested_file}) {
+        put_both_endian_u32(header, offset + 2U, payload_sector);
+        put_both_endian_u32(header, offset + 10U, 0U);
+    }
+    write_iso_boundary_bytes(archive, header);
+    std::filesystem::resize_file(archive, volume_bytes);
+    const auto empty_file_checkpoints = observe_iso_readback(archive, 0U);
+
+    put_both_endian_u32(header, root_file + 10U, payload_bytes);
+    put_both_endian_u32(header, nested_file + 10U, payload_bytes);
+    write_iso_boundary_bytes(archive, header);
+    std::filesystem::resize_file(archive, volume_bytes);
+    constexpr auto logical_bytes = 2ULL * payload_bytes;
+    const auto shared_checkpoints = observe_iso_readback(archive, logical_bytes);
+    REQUIRE_EQ(shared_checkpoints, empty_file_checkpoints);
+
+    std::filesystem::resize_file(archive, volume_bytes + 8U * 65536U + 1U);
+    struct TailInterrupted {};
+    unsigned calls = 0;
+    bool interrupted = false;
+    try {
+        (void)flitzzip::verify_iso(archive, [&](const flitzzip::ProgressSnapshot& progress) {
+            REQUIRE_EQ(progress.note, "Validating");
+            if (++calls == shared_checkpoints + 2U) {
+                throw TailInterrupted{};
+            }
+        });
+    } catch (const TailInterrupted&) {
+        interrupted = true;
+    }
+    REQUIRE_TRUE(interrupted);
+    const auto renamed = root.path / "retry.iso";
+    std::filesystem::rename(archive, renamed);
+    REQUIRE_TRUE(observe_iso_readback(renamed, logical_bytes) > shared_checkpoints + 2U);
+    REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(root.path), std::filesystem::directory_iterator{}), 1);
+    std::filesystem::remove_all(root.path);
+}
+
+// Volume membership is recorded twice in the PVD and in every directory record, including the root and dot entries.
+TEST_CASE(iso_verify_requires_a_single_local_volume_and_releases_the_source_on_rejection) {
+    const flitzzip_test::ScopedTestDirectory root{test_temp_dir("iso-verify-volume")};
+    const auto archive = root.path / "volume.iso";
+    const auto original = iso_boundary_fixture(archive);
+    const auto pvd = sector_offset(kTestIsoPvdSector);
+    const auto root_extent = sector_offset(kTestIsoRootSector);
+    for (const auto offset : {pvd + 120U, pvd + 124U, pvd + 156U + 28U, root_extent + 28U, root_extent + 34U + 28U,
+                              root_extent + 104U + 28U, sector_offset(kTestIsoDirSector) + 68U + 28U}) {
+        auto bytes = original;
+        put_both_endian_u16(bytes, offset, 2U);
+        write_iso_boundary_bytes(archive, bytes);
+        require_iso_verify_metadata_failure(archive, offset < pvd + 156U ? "single-volume" : "different volume");
+        REQUIRE_EQ(flitzzip::inspect_iso(archive).members.size(), 3U);
+        bytes[offset + 3U] = 1U;
+        write_iso_boundary_bytes(archive, bytes);
+        require_iso_verify_metadata_failure(archive, "both-endian field mismatch");
+    }
+    auto outside_volume = original;
+    put_both_endian_u32(outside_volume, pvd + 80U, kTestIsoPvdSector);
+    write_iso_boundary_bytes(archive, outside_volume);
+    require_iso_verify_metadata_failure(archive, "primary volume descriptor lies outside");
+    write_iso_boundary_bytes(archive, original);
+    const auto stats = flitzzip::verify_iso(archive);
+    REQUIRE_EQ(stats.entries, 3U);
+    REQUIRE_EQ(stats.output_bytes,
+               std::string_view("root payload\n").size() + std::string_view("nested payload\n").size());
+    REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(root.path), std::filesystem::directory_iterator{}), 1);
+    std::filesystem::remove_all(root.path);
 }

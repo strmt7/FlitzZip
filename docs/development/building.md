@@ -29,16 +29,60 @@ The CLI is `build\Release\flitzzip_cli.exe`. Close the built GUI before rebuildi
 or packaging. A fresh build directory selects an installed supported Visual
 Studio generator; an existing build retains its configured generator.
 
-For a coherent change, select its actual checks:
+Use the intermediate checks below for changes in the working tree.
 
 ```powershell
-tools\verification_plan.ps1 -IncludeUntracked
+tools\verification_plan.ps1 -IncludeUntracked -Checkpoint intermediate
 tools\verify_changes.ps1 -IncludeUntracked -Checkpoint intermediate
 ```
 
-Follow [targeted verification](../targeted-verification.md) for committed ranges,
-final checkpoints and hosted acceptance. A tool-only contract must not silently
-rebuild native targets. Format, GUI and codec changes retain their real consumers.
+For a clean checkout of committed work, set `$base` to the last accepted commit.
+Use the same base and head for planning and verification.
+
+```powershell
+tools\verification_plan.ps1 -BaseRef $base -HeadRef HEAD -Checkpoint intermediate
+tools\verify_changes.ps1 -BaseRef $base -HeadRef HEAD -Checkpoint intermediate
+```
+
+See [targeted verification](../targeted-verification.md) for final checkpoints
+and hosted acceptance. A tool-only contract must not silently rebuild native
+targets. Format, GUI and codec changes retain their real consumers.
+
+### Restore a development checkpoint
+
+To resume from an incremental Git bundle, use a fresh FlitzZip checkout.
+Set `$bundle` to the downloaded file's absolute path. Copy its SHA-256
+(`$bundleHash`), published base commit (`$base`), advertised ref (`$ref`) and
+expected tip commit (`$tip`) from the handoff. A shallow checkout missing the
+base can fetch it with `git fetch --no-tags --depth=1 origin $base`.
+
+```powershell
+if ((Get-FileHash -LiteralPath $bundle -Algorithm SHA256 -ErrorAction Stop).Hash -ne $bundleHash) {
+    throw 'The bundle checksum differs from the handoff.'
+}
+git bundle verify $bundle
+if ($LASTEXITCODE -ne 0) { throw 'Git could not verify the bundle and its prerequisites.' }
+git fetch --no-tags $bundle $ref
+if ($LASTEXITCODE -ne 0) { throw 'Git could not fetch the checkpoint.' }
+$commit = git rev-parse FETCH_HEAD
+if ($LASTEXITCODE -ne 0 -or $commit -ne $tip) { throw 'Unexpected checkpoint commit.' }
+git switch --detach $commit
+```
+
+Use the committed-range commands above with the same `$base` to select checks
+for the entire recovered checkpoint. See the [Git bundle manual](https://git-scm.com/docs/git-bundle).
+
+## CPU scheduling tests on a development host
+
+With CMake 3.24 or newer and a C++20 compiler, run the four worker-budget and
+parallel-range cases on a host with C++ thread support. The Windows native
+suite runs the same test bodies.
+
+```sh
+cmake -S tests/portable -B build/cpu-scheduling -DCMAKE_BUILD_TYPE=Release
+cmake --build build/cpu-scheduling --config Release
+ctest --test-dir build/cpu-scheduling -C Release --output-on-failure --no-tests=error
+```
 
 ## Broad native qualification
 

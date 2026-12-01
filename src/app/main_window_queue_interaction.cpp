@@ -1,4 +1,5 @@
 #include "app/main_window_impl.hpp"
+#include "app/startup_queue.hpp"
 #include "app/table_columns.hpp"
 
 #ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
@@ -155,6 +156,37 @@ void MainWindow::reset_security_review_locked() {
     state_.security_payload_integrity = SecurityCheckState::NotRun;
     state_.security_sha256 = SecurityCheckState::NotRun;
     state_.security_defender = SecurityCheckState::NotRun;
+}
+
+// A shortcut without operands keeps its usual page and status. Explorer selections reuse the Queue's existing
+// mutation and repaint path. No archive job starts during startup.
+void MainWindow::apply_startup_paths(const wchar_t* command_line) {
+    try {
+        const auto arguments = startup_path_arguments(command_line);
+        if (arguments.empty()) {
+            return;
+        }
+        std::vector<std::filesystem::path> existing;
+        {
+            std::lock_guard lock(mutex_);
+            existing = state_.queued_paths;
+        }
+        auto additions = select_startup_queue_paths(arguments, existing);
+        set_page(Page::Queue);
+        if (!additions.empty()) {
+            (void)append_queued_paths(std::move(additions), "Opened items added to the Queue");
+            return;
+        }
+        std::lock_guard lock(mutex_);
+        state_.status = "Opened items are already in the Queue";
+    } catch (const std::exception& error) {
+        {
+            std::lock_guard lock(mutex_);
+            state_.status = std::string("Could not add startup items: ") + error.what();
+        }
+        append_log_entry(LogSeverity::Warning, "Could not add startup items to the Queue");
+    }
+    request_repaint();
 }
 
 // Purpose: Append filesystem paths to the Queue through one shared mutation path.

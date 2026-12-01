@@ -363,3 +363,17 @@ TEST_CASE(cli_statistics_help_lists_public_commands_without_executing_them) {
     }
     REQUIRE_TRUE(text.find("FlitzZip CLI", 1) == std::string::npos);
 }
+
+// Render topic help from the same command syntax used in the complete listing.
+// Unsupported topics leave the stream available for the caller's usage diagnostic.
+TEST_CASE(cli_help_topic_prints_only_the_requested_command) {
+    std::ostringstream topic;
+    REQUIRE_TRUE(flitzzip::cli::print_command_usage(topic, "extract"));
+    const auto text = topic.str();
+    REQUIRE_TRUE(text.find("flitzzip_cli extract --output restored -- backup.zip") != std::string::npos);
+    REQUIRE_TRUE(text.find("--validate-before-publish") != std::string::npos);
+    REQUIRE_TRUE(text.find("flitzzip_cli compress") == std::string::npos);
+    REQUIRE_TRUE(text.find("memory-benchmark") == std::string::npos);
+    REQUIRE_TRUE(!flitzzip::cli::print_command_usage(topic, "unrecognized"));
+    REQUIRE_EQ(topic.str(), text);
+}

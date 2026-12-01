@@ -61,6 +61,49 @@ template <typename T> struct SourceHandleFailingAllocator {
 
 }  // namespace
 
+// A replacement archive and its aliases are omitted before counters are charged.
+// The generic manifest still includes these regular files for other callers.
+TEST_CASE(creation_manifest_excludes_only_its_recursive_output) {
+    const auto root = test_temp_dir("manifest-output");
+    const auto tree = root / "tree";
+    const auto sibling = tree / "nested";
+    const auto output = tree / "backup.tar";
+    std::filesystem::create_directories(sibling);
+    std::ofstream(output, std::ios::binary) << "previous";
+    std::ofstream(sibling / "backup.tar", std::ios::binary) << "copy";
+    std::ofstream(tree / "payload.txt", std::ios::binary) << "payload";
+    const auto alias = tree / "different-name";
+    std::error_code alias_error;
+    std::filesystem::create_hard_link(output, alias, alias_error);
+
+    const auto archive = flitzzip::build_creation_manifest({tree}, output);
+    REQUIRE_EQ(archive.entries.size(), 4U);
+    REQUIRE_EQ(archive.file_count, 2U);
+    REQUIRE_EQ(archive.total_file_bytes, 11U);
+    REQUIRE_EQ(archive.entries[2].archive_path, std::string("tree/nested/backup.tar"));
+    REQUIRE_EQ(archive.entries[3].archive_path, std::string("tree/payload.txt"));
+    std::uint64_t name_bytes = 0;
+    for (const auto& entry : archive.entries)
+        name_bytes += entry.archive_path.size();
+    REQUIRE_EQ(archive.path_metadata_bytes, name_bytes);
+
+    REQUIRE_EQ(flitzzip::build_manifest({tree}).file_count, alias_error ? 3U : 4U);
+    std::vector<std::filesystem::path> collisions{output, sibling / ".." / "backup.tar"};
+    if (!alias_error)
+        collisions.push_back(alias);
+    for (const auto& explicit_source : collisions) {
+        bool refused = false;
+        try {
+            (void)flitzzip::build_creation_manifest({tree / "payload.txt", explicit_source}, output);
+        } catch (const flitzzip::ArchiveError& error) {
+            refused = std::string(error.what()).find("archive output was explicitly selected as a source") !=
+                      std::string::npos;
+        }
+        REQUIRE_TRUE(refused);
+    }
+    REQUIRE_EQ(flitzzip::pin_source_file(output).size(), 8U);
+}
+
 // Purpose: Reject embedded NUL before Windows path resolution can select a truncated source name.
 // Inputs: An existing ordinary file followed by a NUL and extra filename text in the native path value.
 // Outputs: Fails manifest construction rather than reading the existing prefix file.

@@ -1,0 +1,216 @@
+#include "core/archive_inspection.hpp"
+
+#include "ar/ar_adapter.hpp"
+#include "core/archive.hpp"
+#include "core/archive_stream_progress.hpp"
+#include "core/file_manifest.hpp"
+#include "core/integrity.hpp"
+#include "core/path_safety.hpp"
+#include "core/path_text.hpp"
+#include "core/result.hpp"
+#include "cpio/cpio_adapter.hpp"
+#include "iso/iso_adapter.hpp"
+#include "rpm/rpm_adapter.hpp"
+#include "sevenzip/sevenzip_adapter.hpp"
+#include "tar/tar_adapter.hpp"
+#include "xar/xar_adapter.hpp"
+#include "zip/zip_adapter.hpp"
+
+#include <utility>
+
+namespace flitzzip {
+namespace {
+
+enum class InventoryReader { None, FlitzZip, Zip, Tar, Xar, Cpio, Ar, SevenZip, Iso, Rpm };
+
+InventoryReader inventory_reader_for(ArchiveFormat format) noexcept {
+    switch (format) {
+    case ArchiveFormat::FlitzZip:
+        return InventoryReader::FlitzZip;
+    case ArchiveFormat::Zip:
+    case ArchiveFormat::Zipx:
+        return InventoryReader::Zip;
+    case ArchiveFormat::Tar:
+    case ArchiveFormat::TarGzip:
+    case ArchiveFormat::TarBzip2:
+    case ArchiveFormat::TarXz:
+    case ArchiveFormat::TarLzip:
+    case ArchiveFormat::TarZstd:
+        return InventoryReader::Tar;
+    case ArchiveFormat::Xar:
+        return InventoryReader::Xar;
+    case ArchiveFormat::Cpio:
+    case ArchiveFormat::CpioGzip:
+        return InventoryReader::Cpio;
+    case ArchiveFormat::Ar:
+    case ArchiveFormat::Deb:
+        return InventoryReader::Ar;
+    case ArchiveFormat::SevenZip:
+        return InventoryReader::SevenZip;
+    case ArchiveFormat::Iso:
+        return InventoryReader::Iso;
+    case ArchiveFormat::Rpm:
+        return InventoryReader::Rpm;
+    default:
+        return InventoryReader::None;
+    }
+}
+
+// Read the admitted inventory while the caller retains the pin used for detection.
+ArchiveInventory read_archive_inventory(const std::filesystem::path& path, ArchiveFormat format,
+                                        ArchivePathEncoding encoding, const ProgressCheckpoint& checkpoint) {
+    switch (inventory_reader_for(format)) {
+    case InventoryReader::FlitzZip:
+        return inspect_flzip(path, checkpoint);
+    case InventoryReader::Zip:
+        return inspect_zip(path, checkpoint);
+    case InventoryReader::Tar:
+        return inspect_tar(path, format, checkpoint);
+    case InventoryReader::Xar:
+        return inspect_xar(path, checkpoint);
+    case InventoryReader::Cpio:
+        return inspect_cpio(path, format == ArchiveFormat::CpioGzip, encoding, checkpoint);
+    case InventoryReader::Ar:
+        return inspect_ar(path, encoding, checkpoint);
+    case InventoryReader::SevenZip:
+        return inspect_7z(path, checkpoint);
+    case InventoryReader::Iso:
+        return inspect_iso(path, checkpoint);
+    case InventoryReader::Rpm:
+        return inspect_rpm(path, encoding, checkpoint);
+    case InventoryReader::None:
+        break;
+    }
+    throw ArchiveError("archive inspection is currently supported only for formats marked can_inspect=true in "
+                       "formats --operations");
+}
+
+DestinationStatus inspect_target(PathObject object, bool directory) {
+    switch (object) {
+    case PathObject::Missing:
+        return DestinationStatus::Available;
+    case PathObject::Directory:
+        return directory ? DestinationStatus::ExistingDirectory : DestinationStatus::ConflictingType;
+    case PathObject::File:
+        return directory ? DestinationStatus::ConflictingType : DestinationStatus::ExistingFile;
+    case PathObject::ReparsePoint:
+        return DestinationStatus::ReparsePoint;
+    case PathObject::Other:
+        return DestinationStatus::ConflictingType;
+    }
+    throw ArchiveError("unknown destination object kind");
+}
+
+// `base` is an observed directory, and `relative` uses validated components. Stop before a linked or blocked parent.
+DestinationStatus inspect_relative_target(std::filesystem::path base, const std::filesystem::path& relative,
+                                          bool directory, const ProgressCheckpoint& checkpoint) {
+    for (const auto& component : relative.parent_path()) {
+        base /= component;
+        invoke_archive_checkpoint(checkpoint);
+        const auto object = inspect_path_object(base);
+        if (object == PathObject::Missing) {
+            return DestinationStatus::Available;
+        }
+        if (object == PathObject::ReparsePoint) {
+            return DestinationStatus::ReparsePoint;
+        }
+        if (object != PathObject::Directory) {
+            return DestinationStatus::BlockedParent;
+        }
+    }
+    if (!relative.filename().empty()) {
+        base /= relative.filename();
+    }
+    invoke_archive_checkpoint(checkpoint);
+    return inspect_target(inspect_path_object(base), directory);
+}
+
+}  // namespace
+
+bool archive_supports_inspection(ArchiveFormat format) noexcept {
+    return inventory_reader_for(format) != InventoryReader::None;
+}
+
+ArchiveDestinationPlan plan_archive_destination(const ArchiveInventory& inventory,
+                                                const std::filesystem::path& destination,
+                                                const ProgressCheckpoint& checkpoint, bool overwrite,
+                                                const PinnedSourceFile* source) {
+    if (destination.empty()) {
+        throw ArchiveError("inspect requires a nonempty destination path");
+    }
+#ifdef _WIN32
+    const auto absolute = windows_regular_path(std::filesystem::path(windows_api_path(destination)));
+#else
+    const auto absolute = std::filesystem::absolute(destination).lexically_normal();
+#endif
+    const auto volume_root = absolute.root_path();
+    invoke_archive_checkpoint(checkpoint);
+    if (inspect_path_object(volume_root) != PathObject::Directory) {
+        throw ArchiveError("cannot inspect destination volume root: " + path_diagnostic_utf8(volume_root));
+    }
+    ArchiveDestinationPlan plan;
+    if (overwrite) {
+        plan.replacement_members = 0;
+    }
+    const auto relative_root = absolute.relative_path();
+    const auto root_target = relative_root.has_filename() ? relative_root : relative_root.parent_path();
+    plan.root = inspect_relative_target(volume_root, root_target, true, checkpoint);
+    plan.members.reserve(inventory.members.size());
+    for (const auto& member : inventory.members) {
+        invoke_archive_checkpoint(checkpoint);
+        auto status = plan.root;
+        if (status == DestinationStatus::ExistingDirectory) {
+            const auto key = normalize_archive_path_key(member.path);
+            const auto relative = std::filesystem::path(std::u8string(key.begin(), key.end()));
+            status = inspect_relative_target(absolute, relative, member.directory, checkpoint);
+            if (overwrite && status == DestinationStatus::ExistingFile) {
+                status = source && source->refers_to_same_file(absolute / relative)
+                             ? DestinationStatus::SourceArchive
+                             : DestinationStatus::ReplaceExistingFile;
+            }
+        } else if (status == DestinationStatus::ConflictingType) {
+            status = DestinationStatus::BlockedParent;
+        }
+        if (status == DestinationStatus::ReplaceExistingFile) {
+            ++*plan.replacement_members;
+        } else if (status != DestinationStatus::Available && status != DestinationStatus::ExistingDirectory) {
+            ++plan.blocked_members;
+        }
+        plan.members.push_back(status);
+    }
+    return plan;
+}
+
+ArchiveInspection inspect_archive(const std::filesystem::path& archive_path, const ArchiveInspectionOptions& options,
+                                  const ProgressCheckpoint& checkpoint) {
+    if (options.overwrite && !options.destination) {
+        throw ArchiveError("inspect --overwrite requires --output");
+    }
+    const auto expected =
+        options.expected_sha256 ? std::optional(normalize_expected_sha256(*options.expected_sha256)) : std::nullopt;
+    const auto source = pin_source_file(archive_path);
+    invoke_archive_checkpoint(checkpoint);
+    const auto format = detect_archive_format(source.path());
+    if (format == ArchiveFormat::Unknown) {
+        throw ArchiveError("unable to detect archive format: " + path_diagnostic_utf8(source.path()));
+    }
+    if (options.name_encoding && !archive_format_info(format).supports_name_encoding) {
+        throw ArchiveError("--name-encoding is supported only for AR, DEB, CPIO, and CPIO.GZ inspection");
+    }
+    std::optional<std::string> source_sha256;
+    if (expected && archive_supports_inspection(format)) {
+        source_sha256 = require_matching_sha256(source.path(), *expected, checkpoint).hex_digest;
+    }
+    auto inventory = read_archive_inventory(source.path(), format,
+                                            options.name_encoding.value_or(ArchivePathEncoding::Utf8), checkpoint);
+    auto plan = options.destination ? std::optional(plan_archive_destination(inventory, *options.destination,
+                                                                             checkpoint, options.overwrite, &source))
+                                    : std::nullopt;
+    invoke_archive_checkpoint(checkpoint);
+    return {.format = format,
+            .inventory = std::move(inventory),
+            .destination = std::move(plan),
+            .source_sha256 = std::move(source_sha256)};
+}
+
+}  // namespace flitzzip

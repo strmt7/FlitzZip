@@ -40,7 +40,6 @@ struct TarHeaderName {
     std::string prefix;
 };
 
-using detail::extract_validated_tar_stream;
 using detail::scan_tar_stream;
 using detail::TarEntryMetadata;
 using detail::TarScanResult;
@@ -325,6 +324,16 @@ bool is_zero_block(const std::array<char, kTarBlockSize>& header) {
     return std::ranges::all_of(header, [](char ch) { return ch == '\0'; });
 }
 
+// A file-backed scanner may ask for the remaining physical bytes. Its position
+// must stay inside the captured extent even if it is reading sequentially.
+std::uint64_t remaining_tar_file_bytes(std::istream& input, std::uint64_t extent) {
+    const auto position = input.tellg();
+    if (position < 0 || static_cast<std::uint64_t>(position) > extent) {
+        throw ArchiveError("TAR stream has no valid archive-bounded offset");
+    }
+    return extent - static_cast<std::uint64_t>(position);
+}
+
 // Purpose: Distinguish a complete TAR header, supported clean termination and an input failure in both passes.
 // Inputs: A readable borrowed stream, writable header storage and optional independently known absolute extent.
 // Outputs: Returns true for a nonzero header or false for a zero block/clean EOF; throws before admitting a short
@@ -336,11 +345,7 @@ bool read_tar_header(std::istream& input, std::array<char, kTarBlockSize>& heade
     }
     std::optional<std::uint64_t> remaining;
     if (archive_size) {
-        const auto position = input.tellg();
-        if (position < 0 || static_cast<std::uint64_t>(position) > *archive_size) {
-            throw ArchiveError("TAR header has no valid archive-bounded offset");
-        }
-        remaining = *archive_size - static_cast<std::uint64_t>(position);
+        remaining = remaining_tar_file_bytes(input, *archive_size);
     }
     input.read(header.data(), static_cast<std::streamsize>(header.size()));
     if (input.bad() || (input.fail() && !input.eof())) {
@@ -660,7 +665,7 @@ detail::TarScanResult detail::scan_tar_stream(std::istream& input, bool seekable
     for (;;) {
         invoke_archive_checkpoint(checkpoint);
         std::array<char, kTarBlockSize> header{};
-        if (!read_tar_header(input, header, seekable ? archive_size : std::nullopt)) {
+        if (!read_tar_header(input, header, archive_size)) {
             break;
         }
         validate_tar_checksum(header);
@@ -720,15 +725,61 @@ detail::TarScanResult detail::scan_tar_stream(std::istream& input, bool seekable
 
 namespace {
 
+enum class TarFileScan { Index, ReadAll };
+
 // Purpose: Scan a seekable TAR file and validate metadata before any extraction writes occur.
-// Inputs: `archive_path` is the TAR file to scan.
+// Inputs: `source` holds the TAR file and its exact extent for the duration of the scan.
 // Outputs: Returns validated entry metadata and total file bytes; throws on malformed or unsafe TAR records.
-TarScanResult scan_tar(const std::filesystem::path& archive_path, const ProgressCheckpoint& checkpoint = {}) {
-    std::ifstream input(archive_path, std::ios::binary);
+TarScanResult scan_tar(const PinnedSourceFile& source, const ProgressCheckpoint& checkpoint,
+                       TarFileScan mode = TarFileScan::Index) {
+    std::ifstream input(source.path(), std::ios::binary);
     if (!input) {
-        throw ArchiveError("cannot open TAR archive: " + path_diagnostic_utf8(archive_path));
+        throw ArchiveError("cannot open TAR archive: " + path_diagnostic_utf8(source.path()));
     }
-    return scan_tar_stream(input, true, regular_file_size(archive_path), checkpoint);
+    auto scanned = scan_tar_stream(input, mode == TarFileScan::Index, source.size(), checkpoint);
+    if (mode == TarFileScan::ReadAll && !input.eof()) {
+        discard_stream_bytes(input, remaining_tar_file_bytes(input, source.size()), "TAR trailing records", checkpoint);
+    }
+    return scanned;
+}
+
+// Complete the first pass before the reader is destroyed. Its caller owns the source pin across any later reads.
+template <class Reader>
+TarScanResult scan_filtered_tar(const PinnedSourceFile& source, const ProgressCheckpoint& checkpoint) {
+    auto input = open_archive_stream<Reader>(source.path(), checkpoint);
+    auto scanned = scan_tar_stream(input, false, std::nullopt, checkpoint);
+    finish_archive_stream(input, checkpoint);
+    return scanned;
+}
+
+TarScanResult scan_tar_archive(const PinnedSourceFile& source, ArchiveFormat format,
+                               const ProgressCheckpoint& checkpoint, TarFileScan plain_mode = TarFileScan::Index) {
+    switch (format) {
+    case ArchiveFormat::Tar:
+        return scan_tar(source, checkpoint, plain_mode);
+    case ArchiveFormat::TarGzip:
+        return scan_filtered_tar<GzipInputStream>(source, checkpoint);
+    case ArchiveFormat::TarBzip2:
+        return scan_filtered_tar<Bzip2InputStream>(source, checkpoint);
+    case ArchiveFormat::TarXz:
+        return scan_filtered_tar<XzInputStream>(source, checkpoint);
+    case ArchiveFormat::TarLzip:
+        return scan_filtered_tar<LzipInputStream>(source, checkpoint);
+    case ArchiveFormat::TarZstd:
+        return scan_filtered_tar<ZstdInputStream>(source, checkpoint);
+    default:
+        throw ArchiveError("not a supported TAR format");
+    }
+}
+
+// Convert a normalized path as extraction does. A PAX BINARY path uses the host filesystem's narrow encoding.
+std::string tar_inventory_path(const TarEntryMetadata& entry) {
+    auto key = normalize_archive_path_key(entry.path);
+    if (entry.encoding == ArchivePathEncoding::Utf8) {
+        return key;
+    }
+    const auto utf8 = std::filesystem::path(key).generic_u8string();
+    return std::string(utf8.begin(), utf8.end());
 }
 
 // Purpose: Copy one already-positioned TAR payload from a stream to a verified temporary file.
@@ -791,20 +842,12 @@ void require_matching_scanned_entry(const TarEntryMetadata& actual, const TarEnt
     }
 }
 
-}  // namespace
-
-// Purpose: Extract a non-seekable TAR stream after a separate validation pass has succeeded.
-// Inputs: `input` is positioned at the TAR start, `scanned` is the validated metadata, `destination` is the extraction
-// root, and `overwrite` controls replacement. Outputs: Restores entries into `destination` while re-checking
-// second-pass metadata against `scanned`.
-void detail::extract_validated_tar_stream(std::istream& input, const TarScanResult& scanned,
-                                          const std::filesystem::path& destination, bool overwrite,
-                                          const ProgressCallback& progress_callback) {
-    ProgressState progress;
-    progress.start(OperationKind::Extract, scanned.total_file_bytes, scanned.entries.size());
-    const ProgressCheckpoint checkpoint =
-        progress_callback ? ProgressCheckpoint([&] { publish_progress(progress, progress_callback); })
-                          : ProgressCheckpoint{};
+// Restore against the first pass. The caller's progress state may also be
+// observed while the filter reads input that produces no decoded record bytes.
+void extract_tar_stream_entries(std::istream& input, const TarScanResult& scanned,
+                                const std::filesystem::path& destination, bool overwrite, ProgressState& progress,
+                                const ProgressCallback& progress_callback) {
+    const auto checkpoint = make_archive_progress_checkpoint(progress, progress_callback);
     TarExtensionState extensions;
     std::uint64_t metadata_bytes = 0;
     std::size_t entry_index = 0;
@@ -854,8 +897,6 @@ void detail::extract_validated_tar_stream(std::istream& input, const TarScanResu
         throw ArchiveError("TAR stream ended before all validated entries were extracted");
     }
 }
-
-namespace {
 
 // Purpose: Copy one scanned TAR file payload to a verified temporary file.
 // Inputs: `input` is the archive stream, `entry` supplies size and offset, and `target` is the final extraction path.
@@ -935,108 +976,178 @@ TarWriteStats write_tar_stream(const Manifest& manifest, std::ostream& output,
     };
 }
 
-}  // namespace
-
-// Purpose: Create a standards-compatible TAR archive from files and directories.
-// Inputs: `sources` are existing paths, `output_archive` is the TAR target, and `progress_callback` receives updates.
-// Outputs: Snapshots sources before creating output, then returns telemetry or throws on source/path/write failures.
-OperationStats compress_tar(const std::vector<std::filesystem::path>& sources,
-                            const std::filesystem::path& output_archive, const ProgressCallback& progress_callback) {
+// Use the same completed first pass for every filter, then decode again only for publication.
+template <class Reader>
+OperationStats extract_filtered_tar(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
+                                    bool overwrite, const ProgressCallback& progress_callback) {
     const auto started = std::chrono::steady_clock::now();
-    const auto manifest = build_manifest(sources);
-    FilePublishTransaction publication(output_archive);
-    std::ofstream output(publication.staging_path(), std::ios::binary);
-    if (!output) {
-        throw ArchiveError("cannot create TAR archive: " + path_diagnostic_utf8(output_archive));
-    }
-    const auto write_stats = write_tar_stream(manifest, output, progress_callback);
-    output.close();
-    if (!output) {
-        throw ArchiveError("failed to finalize TAR archive: " + path_diagnostic_utf8(output_archive));
-    }
-    publication.commit(true);
+    const auto source = pin_source_file(archive_path);
+    const auto observer = borrow_archive_progress_callback(std::cref(progress_callback));
+    const auto validation_checkpoint = make_archive_validation_checkpoint(observer);
+    invoke_archive_checkpoint(validation_checkpoint);
+    const auto scanned = scan_filtered_tar<Reader>(source, validation_checkpoint);
+    create_verified_directories(destination);
+
+    ProgressState progress;
+    progress.start(OperationKind::Extract, scanned.total_file_bytes, scanned.entries.size());
+    const auto read_checkpoint = make_archive_progress_checkpoint(progress, progress_callback);
+    auto extract_input = open_archive_stream<Reader>(source.path(), read_checkpoint);
+    extract_tar_stream_entries(extract_input, scanned, destination, overwrite, progress, progress_callback);
+    finish_archive_stream(
+        extract_input, make_archive_finishing_checkpoint(observer, scanned.total_file_bytes, scanned.entries.size()));
 
     OperationStats stats;
-    stats.input_bytes = write_stats.input_bytes;
-    stats.output_bytes = regular_file_size(output_archive);
-    stats.entries = write_stats.entries;
+    stats.input_bytes = extract_input.input_bytes();
+    stats.output_bytes = scanned.total_file_bytes;
+    stats.entries = scanned.entries.size();
     stats.gpu_used = false;
     stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
     return stats;
 }
 
-// Purpose: Create a TAR.GZ stream from files/directories with bounded in-process Gzip compression.
-// Inputs: `sources`, `output_archive`, `compression_level`, and `progress_callback` define the archive run.
-// Outputs: Snapshots sources before creating output, then returns telemetry or throws on source/TAR/Gzip failures.
+// Capture the manifest before reserving output so the private staging file cannot
+// enter a source tree. Release the writer before reopening it for readback.
+template <class Open>
+OperationStats create_tar_output(ArchiveFormat format, const std::vector<std::filesystem::path>& sources,
+                                 const std::filesystem::path& output_archive, bool verify_after_write,
+                                 const ProgressCallback& progress, Open open) {
+    const auto started = std::chrono::steady_clock::now();
+    const auto manifest = build_creation_manifest(sources, output_archive);
+    const auto serialized_size = format == ArchiveFormat::TarZstd ? tar_stream_size(manifest) : 0U;
+    FilePublishTransaction publication(output_archive);
+    OperationStats stats;
+    {
+        auto output = open(publication.staging_path(), serialized_size);
+        if (!output) {
+            throw ArchiveError("cannot create TAR archive: " + path_diagnostic_utf8(output_archive));
+        }
+        const auto written = write_tar_stream(manifest, output, progress);
+        output.close();
+        if (!output) {
+            throw ArchiveError("failed to finalize TAR archive: " + path_diagnostic_utf8(output_archive));
+        }
+        stats.input_bytes = written.input_bytes;
+        stats.entries = written.entries;
+        if constexpr (requires { output.output_bytes(); }) {
+            stats.output_bytes = output.output_bytes();
+        } else {
+            stats.output_bytes = regular_file_size(publication.staging_path());
+        }
+        if constexpr (requires { output.compression_workers(); }) {
+            stats.workers = output.compression_workers();
+        }
+    }
+    if (verify_after_write) {
+        const auto verified = verify_tar(publication.staging_path(), format, progress);
+        if (verified.input_bytes != stats.output_bytes || verified.output_bytes != stats.input_bytes ||
+            verified.entries != stats.entries) {
+            throw ArchiveError("TAR readback totals differ from the written archive");
+        }
+    }
+    publication.commit(true);
+    stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    return stats;
+}
+
+}  // namespace
+
+void detail::extract_validated_tar_stream(std::istream& input, const TarScanResult& scanned,
+                                          const std::filesystem::path& destination, bool overwrite,
+                                          const ProgressCallback& progress_callback) {
+    ProgressState progress;
+    progress.start(OperationKind::Extract, scanned.total_file_bytes, scanned.entries.size());
+    extract_tar_stream_entries(input, scanned, destination, overwrite, progress, progress_callback);
+}
+
+ArchiveInventory inspect_tar(const std::filesystem::path& archive_path, ArchiveFormat format,
+                             const ProgressCheckpoint& checkpoint) {
+    const auto source = pin_source_file(archive_path);
+    invoke_archive_checkpoint(checkpoint);
+    auto scanned = scan_tar_archive(source, format, checkpoint);
+    ArchiveInventory inventory{.archive_bytes = source.size(),
+                               .declared_output_bytes = scanned.total_file_bytes,
+                               .compression_stream_validated = format != ArchiveFormat::Tar};
+    inventory.members.reserve(scanned.entries.size());
+    for (auto& entry : scanned.entries) {
+        invoke_archive_checkpoint(checkpoint);
+        entry.path = tar_inventory_path(entry);
+        inventory.members.push_back({std::move(entry.path), entry.directory, entry.size});
+    }
+    return inventory;
+}
+
+OperationStats verify_tar(const std::filesystem::path& archive_path, ArchiveFormat format,
+                          const ProgressCallback& progress_callback) {
+    const auto started = std::chrono::steady_clock::now();
+    const auto source = pin_source_file(archive_path);
+    const auto checkpoint = make_archive_verification_checkpoint(progress_callback);
+    invoke_archive_checkpoint(checkpoint);
+    const auto scanned = scan_tar_archive(source, format, checkpoint, TarFileScan::ReadAll);
+    OperationStats stats;
+    stats.input_bytes = source.size();
+    stats.output_bytes = scanned.total_file_bytes;
+    stats.entries = scanned.entries.size();
+    stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    publish_archive_verification_complete(progress_callback, stats.output_bytes, stats.entries);
+    return stats;
+}
+
+OperationStats verify_filtered_tar(const std::filesystem::path& archive_path, ArchiveFormat format,
+                                   const ProgressCallback& progress_callback) {
+    if (format == ArchiveFormat::Tar) {
+        throw ArchiveError("TAR verification requires a supported compression wrapper");
+    }
+    return verify_tar(archive_path, format, progress_callback);
+}
+
+OperationStats create_tar_as(ArchiveFormat format, const std::vector<std::filesystem::path>& sources,
+                             const std::filesystem::path& output_archive, const CompressOptions& options,
+                             const ProgressCallback& progress) {
+    const auto write = [&](auto open) {
+        return create_tar_output(format, sources, output_archive, options.verify_after_write, progress, open);
+    };
+    switch (format) {
+    case ArchiveFormat::Tar:
+        return write([](const auto& path, std::uint64_t) { return std::ofstream(path, std::ios::binary); });
+    case ArchiveFormat::TarGzip:
+        return write(
+            [&](const auto& path, std::uint64_t) { return GzipOutputStream(path, options.compression_level); });
+    case ArchiveFormat::TarBzip2:
+        return write(
+            [&](const auto& path, std::uint64_t) { return Bzip2OutputStream(path, options.compression_level); });
+    case ArchiveFormat::TarZstd:
+        return write([&](const auto& path, std::uint64_t size) {
+            return ZstdOutputStream(path, options.compression_level, size);
+        });
+    default:
+        throw ArchiveError("unsupported TAR creation format");
+    }
+}
+
+OperationStats compress_tar(const std::vector<std::filesystem::path>& sources,
+                            const std::filesystem::path& output_archive, const ProgressCallback& progress_callback) {
+    return create_tar_as(ArchiveFormat::Tar, sources, output_archive, {}, progress_callback);
+}
+
 OperationStats compress_tar_gzip(const std::vector<std::filesystem::path>& sources,
                                  const std::filesystem::path& output_archive, int compression_level,
                                  const ProgressCallback& progress_callback) {
-    const auto started = std::chrono::steady_clock::now();
-    const auto manifest = build_manifest(sources);
-    FilePublishTransaction publication(output_archive);
-    GzipOutputStream output(publication.staging_path(), compression_level);
-    const auto write_stats = write_tar_stream(manifest, output, progress_callback);
-    output.close();
-    const auto output_bytes = output.output_bytes();
-    publication.commit(true);
-
-    OperationStats stats;
-    stats.input_bytes = write_stats.input_bytes;
-    stats.output_bytes = output_bytes;
-    stats.entries = write_stats.entries;
-    stats.gpu_used = false;
-    stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-    return stats;
+    return create_tar_as(ArchiveFormat::TarGzip, sources, output_archive, {.compression_level = compression_level},
+                         progress_callback);
 }
 
-// Purpose: Create a TAR.BZ2 stream from files/directories with bounded in-process Bzip2 compression.
-// Inputs: `sources`, `output_archive`, `compression_level`, and `progress_callback` define the archive run.
-// Outputs: Snapshots sources before creating output, then returns telemetry or throws on source/TAR/Bzip2 failures.
 OperationStats compress_tar_bzip2(const std::vector<std::filesystem::path>& sources,
                                   const std::filesystem::path& output_archive, int compression_level,
                                   const ProgressCallback& progress_callback) {
-    const auto started = std::chrono::steady_clock::now();
-    const auto manifest = build_manifest(sources);
-    FilePublishTransaction publication(output_archive);
-    Bzip2OutputStream output(publication.staging_path(), compression_level);
-    const auto write_stats = write_tar_stream(manifest, output, progress_callback);
-    output.close();
-    const auto output_bytes = output.output_bytes();
-    publication.commit(true);
-
-    OperationStats stats;
-    stats.input_bytes = write_stats.input_bytes;
-    stats.output_bytes = output_bytes;
-    stats.entries = write_stats.entries;
-    stats.gpu_used = false;
-    stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-    return stats;
+    return create_tar_as(ArchiveFormat::TarBzip2, sources, output_archive, {.compression_level = compression_level},
+                         progress_callback);
 }
 
-// Purpose: Create a TAR.ZST stream from files/directories with bounded app-local Zstandard compression.
-// Inputs: `sources`, `output_archive`, `compression_level`, and `progress_callback` define the archive run.
-// Outputs: Sizes codec workspace from exact serialized bytes, writes the archive, and returns telemetry or throws.
 OperationStats compress_tar_zstd(const std::vector<std::filesystem::path>& sources,
                                  const std::filesystem::path& output_archive, int compression_level,
                                  const ProgressCallback& progress_callback) {
-    const auto started = std::chrono::steady_clock::now();
-    const auto manifest = build_manifest(sources);
-    const auto serialized_size = tar_stream_size(manifest);
-    FilePublishTransaction publication(output_archive);
-    ZstdOutputStream output(publication.staging_path(), compression_level, serialized_size);
-    const auto write_stats = write_tar_stream(manifest, output, progress_callback);
-    output.close();
-    const auto output_bytes = output.output_bytes();
-    publication.commit(true);
-
-    OperationStats stats;
-    stats.input_bytes = write_stats.input_bytes;
-    stats.output_bytes = output_bytes;
-    stats.workers = output.compression_workers();
-    stats.entries = write_stats.entries;
-    stats.gpu_used = false;
-    stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-    return stats;
+    return create_tar_as(ArchiveFormat::TarZstd, sources, output_archive, {.compression_level = compression_level},
+                         progress_callback);
 }
 
 // Purpose: Extract a validated TAR archive into a destination directory.
@@ -1046,9 +1157,9 @@ OperationStats extract_tar(const std::filesystem::path& archive_path, const std:
                            bool overwrite, const ProgressCallback& progress_callback) {
     const auto started = std::chrono::steady_clock::now();
     const auto archive_source = pin_source_file(archive_path);
-    const auto validation_checkpoint = make_archive_validation_checkpoint(progress_callback);
+    const auto validation_checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
     invoke_archive_checkpoint(validation_checkpoint);
-    const auto scanned = scan_tar(archive_source.path(), validation_checkpoint);
+    const auto scanned = scan_tar(archive_source, validation_checkpoint);
     create_verified_directories(destination);
 
     std::ifstream input(archive_source.path(), std::ios::binary);
@@ -1086,27 +1197,7 @@ OperationStats extract_tar(const std::filesystem::path& archive_path, const std:
 // Outputs: Publishes validated files/directories and returns telemetry, or throws on Gzip/TAR failures.
 OperationStats extract_tar_gzip(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                                 bool overwrite, const ProgressCallback& progress_callback) {
-    const auto started = std::chrono::steady_clock::now();
-    const auto archive_source = pin_source_file(archive_path);
-    const auto validation_checkpoint = make_archive_validation_checkpoint(progress_callback);
-    invoke_archive_checkpoint(validation_checkpoint);
-    GzipInputStream scan_input(archive_source.path());
-    const auto scanned = scan_tar_stream(scan_input, false, std::nullopt, validation_checkpoint);
-    finish_archive_stream(scan_input, validation_checkpoint);
-    create_verified_directories(destination);
-
-    GzipInputStream extract_input(archive_source.path());
-    extract_validated_tar_stream(extract_input, scanned, destination, overwrite, progress_callback);
-    finish_archive_stream(extract_input, make_archive_finishing_checkpoint(progress_callback, scanned.total_file_bytes,
-                                                                           scanned.entries.size()));
-
-    OperationStats stats;
-    stats.input_bytes = extract_input.input_bytes();
-    stats.output_bytes = scanned.total_file_bytes;
-    stats.entries = scanned.entries.size();
-    stats.gpu_used = false;
-    stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-    return stats;
+    return extract_filtered_tar<GzipInputStream>(archive_path, destination, overwrite, progress_callback);
 }
 
 // Purpose: Extract a validated TAR.BZ2 stream using the in-process Bzip2 reader.
@@ -1114,27 +1205,7 @@ OperationStats extract_tar_gzip(const std::filesystem::path& archive_path, const
 // Outputs: Publishes validated files/directories and returns telemetry, or throws on Bzip2/TAR failures.
 OperationStats extract_tar_bzip2(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                                  bool overwrite, const ProgressCallback& progress_callback) {
-    const auto started = std::chrono::steady_clock::now();
-    const auto archive_source = pin_source_file(archive_path);
-    const auto validation_checkpoint = make_archive_validation_checkpoint(progress_callback);
-    invoke_archive_checkpoint(validation_checkpoint);
-    Bzip2InputStream scan_input(archive_source.path());
-    const auto scanned = scan_tar_stream(scan_input, false, std::nullopt, validation_checkpoint);
-    finish_archive_stream(scan_input, validation_checkpoint);
-    create_verified_directories(destination);
-
-    Bzip2InputStream extract_input(archive_source.path());
-    extract_validated_tar_stream(extract_input, scanned, destination, overwrite, progress_callback);
-    finish_archive_stream(extract_input, make_archive_finishing_checkpoint(progress_callback, scanned.total_file_bytes,
-                                                                           scanned.entries.size()));
-
-    OperationStats stats;
-    stats.input_bytes = extract_input.input_bytes();
-    stats.output_bytes = scanned.total_file_bytes;
-    stats.entries = scanned.entries.size();
-    stats.gpu_used = false;
-    stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-    return stats;
+    return extract_filtered_tar<Bzip2InputStream>(archive_path, destination, overwrite, progress_callback);
 }
 
 // Purpose: Extract an XZ-compressed TAR stream with two-pass TAR metadata validation.
@@ -1143,27 +1214,7 @@ OperationStats extract_tar_bzip2(const std::filesystem::path& archive_path, cons
 // throws for malformed XZ/TAR data, unsafe paths, refused overwrite, or publication failures.
 OperationStats extract_tar_xz(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                               bool overwrite, const ProgressCallback& progress_callback) {
-    const auto started = std::chrono::steady_clock::now();
-    const auto archive_source = pin_source_file(archive_path);
-    const auto validation_checkpoint = make_archive_validation_checkpoint(progress_callback);
-    invoke_archive_checkpoint(validation_checkpoint);
-    XzInputStream scan_input(archive_source.path());
-    const auto scanned = scan_tar_stream(scan_input, false, std::nullopt, validation_checkpoint);
-    finish_archive_stream(scan_input, validation_checkpoint);
-    create_verified_directories(destination);
-
-    XzInputStream extract_input(archive_source.path());
-    extract_validated_tar_stream(extract_input, scanned, destination, overwrite, progress_callback);
-    finish_archive_stream(extract_input, make_archive_finishing_checkpoint(progress_callback, scanned.total_file_bytes,
-                                                                           scanned.entries.size()));
-
-    OperationStats stats;
-    stats.input_bytes = extract_input.input_bytes();
-    stats.output_bytes = scanned.total_file_bytes;
-    stats.entries = scanned.entries.size();
-    stats.gpu_used = false;
-    stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-    return stats;
+    return extract_filtered_tar<XzInputStream>(archive_path, destination, overwrite, progress_callback);
 }
 
 // Purpose: Extract a lzip-compressed TAR stream with two-pass TAR metadata validation.
@@ -1172,27 +1223,7 @@ OperationStats extract_tar_xz(const std::filesystem::path& archive_path, const s
 // throws for malformed lzip/TAR data, unsafe paths, refused overwrite, or publication failures.
 OperationStats extract_tar_lzip(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                                 bool overwrite, const ProgressCallback& progress_callback) {
-    const auto started = std::chrono::steady_clock::now();
-    const auto archive_source = pin_source_file(archive_path);
-    const auto validation_checkpoint = make_archive_validation_checkpoint(progress_callback);
-    invoke_archive_checkpoint(validation_checkpoint);
-    LzipInputStream scan_input(archive_source.path());
-    const auto scanned = scan_tar_stream(scan_input, false, std::nullopt, validation_checkpoint);
-    finish_archive_stream(scan_input, validation_checkpoint);
-    create_verified_directories(destination);
-
-    LzipInputStream extract_input(archive_source.path());
-    extract_validated_tar_stream(extract_input, scanned, destination, overwrite, progress_callback);
-    finish_archive_stream(extract_input, make_archive_finishing_checkpoint(progress_callback, scanned.total_file_bytes,
-                                                                           scanned.entries.size()));
-
-    OperationStats stats;
-    stats.input_bytes = extract_input.input_bytes();
-    stats.output_bytes = scanned.total_file_bytes;
-    stats.entries = scanned.entries.size();
-    stats.gpu_used = false;
-    stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-    return stats;
+    return extract_filtered_tar<LzipInputStream>(archive_path, destination, overwrite, progress_callback);
 }
 
 // Purpose: Extract a validated TAR.ZST stream using the app-local Zstandard reader.
@@ -1200,27 +1231,7 @@ OperationStats extract_tar_lzip(const std::filesystem::path& archive_path, const
 // Outputs: Publishes validated files/directories and returns telemetry, or throws on Zstandard/TAR failures.
 OperationStats extract_tar_zstd(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                                 bool overwrite, const ProgressCallback& progress_callback) {
-    const auto started = std::chrono::steady_clock::now();
-    const auto archive_source = pin_source_file(archive_path);
-    const auto validation_checkpoint = make_archive_validation_checkpoint(progress_callback);
-    invoke_archive_checkpoint(validation_checkpoint);
-    ZstdInputStream scan_input(archive_source.path());
-    const auto scanned = scan_tar_stream(scan_input, false, std::nullopt, validation_checkpoint);
-    finish_archive_stream(scan_input, validation_checkpoint);
-    create_verified_directories(destination);
-
-    ZstdInputStream extract_input(archive_source.path());
-    extract_validated_tar_stream(extract_input, scanned, destination, overwrite, progress_callback);
-    finish_archive_stream(extract_input, make_archive_finishing_checkpoint(progress_callback, scanned.total_file_bytes,
-                                                                           scanned.entries.size()));
-
-    OperationStats stats;
-    stats.input_bytes = extract_input.input_bytes();
-    stats.output_bytes = scanned.total_file_bytes;
-    stats.entries = scanned.entries.size();
-    stats.gpu_used = false;
-    stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-    return stats;
+    return extract_filtered_tar<ZstdInputStream>(archive_path, destination, overwrite, progress_callback);
 }
 
 }  // namespace flitzzip

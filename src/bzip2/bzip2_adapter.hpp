@@ -7,6 +7,12 @@
 
 namespace flitzzip {
 
+// Create a Bzip2 stream from one regular file. With verify_after_write enabled, the reader
+// checks the private stream and both byte counts before publishing. The same observer receives both phases.
+OperationStats create_bzip2_archive(const std::vector<std::filesystem::path>& sources,
+                                    const std::filesystem::path& output_archive, const CompressOptions& options,
+                                    const ProgressCallback& progress_callback = {});
+
 // Purpose: Create a single-file Bzip2 `.bz2` stream with bounded in-process libbzip2.
 // Inputs: `source_file` is an existing regular file, `output_archive` is the destination `.bz2`, `compression_level` is
 // a libbzip2 1-9 block-size level, and `progress_callback` receives synchronous progress snapshots. Outputs: Returns
@@ -26,7 +32,7 @@ OperationStats compress_bzip2(const std::vector<std::filesystem::path>& sources,
                               int compression_level = kDefaultCompressionLevel,
                               const ProgressCallback& progress_callback = {});
 
-// Purpose: Extract a single-member Bzip2 `.bz2` stream with path-safe publication.
+// Purpose: Extract concatenated Bzip2 members as one file with path-safe publication.
 // Inputs: `archive_path` is the `.bz2` stream, `destination` is the extraction root, `overwrite` controls replacement,
 // and `progress_callback` receives synchronous progress snapshots. Outputs: Returns operation statistics; throws on
 // malformed Bzip2 data, unsafe output name, refused overwrite, or verified-file publication failures.

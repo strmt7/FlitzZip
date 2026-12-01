@@ -31,7 +31,16 @@ class AgentContextTests(unittest.TestCase):
     @staticmethod
     def read_args(**changes):
         """Purpose: Select test extent. Inputs: option overrides. Outputs: ordinary CLI-equivalent namespace."""
-        values = dict(path="guide.md", section="Selected", start=1, end=None, max_chars=8000, session=None, force=False)
+        values = dict(
+            path="guide.md",
+            section="Selected",
+            start=1,
+            end=None,
+            max_chars=8000,
+            session=None,
+            force=False,
+            reuse_covered=False,
+        )
         return argparse.Namespace(**(values | changes))
 
     def note_args(self, **changes):
@@ -93,6 +102,28 @@ class AgentContextTests(unittest.TestCase):
             context.write_state(self.root, name, {"schema": 1, "reads": reads})
             with self.subTest(reads=type(reads).__name__), self.assertRaisesRegex(ValueError, message):
                 context.read_window(self.root, args)
+
+    def test_covered_reads_require_contiguous_complete_ranges_in_one_context(self):
+        """Overlapping reads can refer back only to complete lines of the same path and bytes."""
+        self.source.write_text("".join(f"line {number}\n" for number in range(1, 10)), encoding="utf-8")
+        read = ["read", "guide.md", "--session", "one", "--reuse-covered"]
+        self.assertEqual(self.invoke(["read", "guide.md", "--reuse-covered"])[0], 2)
+        for start, end in [(5, 7), (1, 3)]:
+            self.assertEqual(self.invoke([*read, "--start", str(start), "--end", str(end)])[1]["status"], "complete")
+        window = [*read, "--start", "2", "--end", "6"]
+        partial = self.invoke([*window, "--max-chars", "10"])[1]
+        self.assertEqual(partial["status"], "partial")
+        self.assertEqual(self.invoke([*window, "--max-chars", "10"])[1], partial)
+        self.assertEqual(self.invoke([*read, "--start", "4", "--end", "4"])[1]["status"], "complete")
+        reused = self.invoke(window)[1]
+        self.assertEqual(
+            (reused["status"], reused["content"], reused["unread"]), ("unchanged_in_explicit_session", "", None)
+        )
+        self.assertEqual(self.invoke([*window, "--force"])[1]["status"], "complete")
+        (self.root / "other.md").write_bytes(self.source.read_bytes())
+        self.assertEqual(self.invoke([*window[:1], "other.md", *window[2:]])[1]["status"], "complete")
+        self.source.write_text(self.source.read_text() + "new bytes\n", encoding="utf-8")
+        self.assertEqual(self.invoke(window)[1]["status"], "complete")
 
     def test_long_line_returns_zero_content_and_entire_unread_range(self):
         """Purpose: Bound indivisible source lines.
@@ -686,6 +717,20 @@ class AgentContextTests(unittest.TestCase):
         self.assertEqual(self.invoke(["outline", "guide.md", "--offset", "76"])[0], 2)
         self.source.write_text("## " + "H" * 1000 + "\n", encoding="utf-8")
         self.assertEqual(self.invoke(["outline", "guide.md", "--max-chars", "512"])[0], 2)
+
+    def test_outline_match_filters_qualified_names_and_pages_only_matches(self):
+        """Literal Unicode matching preserves source order, spans and the unfiltered entry count."""
+        self.source.write_text("# Straße\n## Other\n## straße intro\n", encoding="utf-8")
+        command = ["outline", "guide.md", "--match", "STRASSE", "--limit", "1"]
+        first = self.invoke(command)[1]
+        last = self.invoke([*command, "--offset", str(first["next_offset"])])[1]
+        self.assertEqual((first["count"], first["total_count"], last["next_offset"]), (2, 3, None))
+        self.assertEqual([first["headings"][0]["start"], last["headings"][0]["start"]], [1, 3])
+        self.assertEqual(first["sha256"], last["sha256"])
+        self.assertEqual(self.invoke(["outline", "guide.md", "--match", "absent"])[1]["count"], 0)
+        (self.root / "code.py").write_text("class Outer:\n    def method(self): pass\n", encoding="utf-8")
+        result = self.invoke(["outline", "code.py", "--match", "ER.M"])[1]
+        self.assertEqual([item["name"] for item in result["symbols"]], ["Outer.method"])
 
 
 if __name__ == "__main__":

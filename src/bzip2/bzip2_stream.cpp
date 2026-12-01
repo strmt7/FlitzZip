@@ -1,8 +1,8 @@
 #include "bzip2/bzip2_stream.hpp"
 
 #include "core/decoded_input_buffer.hpp"
-#include "core/file_manifest.hpp"
 #include "core/path_text.hpp"
+#include "core/pinned_archive_input.hpp"
 #include "core/resource_limit_checks.hpp"
 #include "core/result.hpp"
 
@@ -15,6 +15,7 @@
 #include <limits>
 #include <streambuf>
 #include <string>
+#include <utility>
 
 #include "bzlib.h"
 
@@ -247,21 +248,10 @@ class Bzip2OutputStream::Buffer final : public std::streambuf {
 
 class Bzip2InputStream::Buffer final : public DecodedInputBuffer {
   public:
-    // Purpose: Open a bounded Bzip2 decoder and initialize its owned input/output buffers.
-    // Inputs: `archive_path` names untrusted regular input; immutable source admission precedes decoder allocation.
-    // Outputs: Creates decoding state or throws on open/initialization failure, without publishing files.
-    explicit Buffer(const std::filesystem::path& archive_path)
-        : source_(pin_source_file(archive_path)), input_(source_.path(), std::ios::binary),
-          archive_size_(source_.size()) {
-        if (!input_) {
-            throw ArchiveError("cannot open Bzip2 stream: " + path_diagnostic_utf8(archive_path));
-        }
-        const auto status = BZ2_bzDecompressInit(&stream_, kBzip2Verbosity, 0);
-        if (status != BZ_OK) {
-            throw ArchiveError(std::string("failed to initialize Bzip2 decompressor: ") + bzip2_status_name(status));
-        }
-        stream_active_ = true;
-        compressed_remaining_ = archive_size_;
+    Buffer(const std::filesystem::path& archive_path, ProgressCheckpoint checkpoint,
+           std::optional<ArchiveInputRange> range)
+        : input_(archive_path, "Bzip2", std::move(checkpoint), range) {
+        start_member();
         setg(output_buffer_.data(), output_buffer_.data(), output_buffer_.data());
     }
 
@@ -285,7 +275,7 @@ class Bzip2InputStream::Buffer final : public DecodedInputBuffer {
     // Inputs: None.
     // Outputs: Returns the `.bz2` file byte size.
     [[nodiscard]] std::uint64_t input_bytes() const {
-        return archive_size_;
+        return input_.size();
     }
 
     // Purpose: Report uncompressed bytes produced by the inflater.
@@ -325,77 +315,65 @@ class Bzip2InputStream::Buffer final : public DecodedInputBuffer {
         }
     }
 
-    // Purpose: Advance the Bzip2 decoder only while no previous error has occurred.
-    // Inputs: Buffered untrusted compressed bytes; called exclusively by fill_output.
-    // Outputs: Exposes validated output or throws; the caller permanently records every failure.
+    // Keep unread bytes in the same window when libbzip2 completes a member.
+    // The following member opens only after this one's output is consumed.
     void decode_output() {
-        if (finished_) {
-            return;
-        }
-        while (true) {
-            if (stream_.avail_in == 0U && compressed_remaining_ > 0U) {
-                const auto to_read =
-                    static_cast<std::size_t>(std::min<std::uint64_t>(input_buffer_.size(), compressed_remaining_));
-                input_.read(reinterpret_cast<char*>(input_buffer_.data()), static_cast<std::streamsize>(to_read));
-                if (static_cast<std::size_t>(input_.gcount()) != to_read) {
-                    throw ArchiveError("Bzip2 compressed payload is truncated");
-                }
-                compressed_remaining_ -= to_read;
-                stream_.next_in = reinterpret_cast<char*>(input_buffer_.data());
-                stream_.avail_in = static_cast<unsigned int>(to_read);
-            }
-            if (stream_.avail_in == 0U && compressed_remaining_ == 0U) {
-                throw ArchiveError("Bzip2 compressed payload ended before stream completion");
+        while (!finished_) {
+            if (!stream_active_) {
+                start_member();
             }
 
+            const auto compressed = input_.available();
+            stream_.next_in = reinterpret_cast<char*>(compressed.data());
+            stream_.avail_in = static_cast<unsigned int>(compressed.size());
             stream_.next_out = output_buffer_.data();
             stream_.avail_out = static_cast<unsigned int>(output_buffer_.size());
             const auto status = BZ2_bzDecompress(&stream_);
+            const auto consumed = compressed.size() - stream_.avail_in;
+            input_.advance(consumed);
+            stream_.next_in = nullptr;
+            stream_.avail_in = 0;
             if (status != BZ_OK && status != BZ_STREAM_END) {
                 throw ArchiveError(std::string("Bzip2 decompression failed: ") + bzip2_status_name(status));
             }
             const auto produced = output_buffer_.size() - stream_.avail_out;
             if (status == BZ_STREAM_END) {
-                if (stream_.avail_in != 0U || compressed_remaining_ != 0U) {
-                    throw ArchiveError("Bzip2 stream contains trailing compressed data");
-                }
-                finish_stream();
+                end_member();
+                finished_ = input_.remaining() == 0U;
             }
             if (produced > 0U) {
                 output_bytes_ = checked_add_extracted_output_bytes(output_bytes_, produced, "Bzip2 output");
                 setg(output_buffer_.data(), output_buffer_.data(), output_buffer_.data() + produced);
                 return;
             }
-            if (finished_) {
-                return;
+            if (status == BZ_OK && consumed == 0U) {
+                throw ArchiveError("Bzip2 compressed payload ended before stream completion");
             }
         }
     }
 
-    // Purpose: End libbzip2 state after a complete stream.
-    // Inputs: None.
-    // Outputs: Marks the stream finished or throws if cleanup fails.
-    void finish_stream() {
-        if (stream_active_) {
-            const auto end_status = BZ2_bzDecompressEnd(&stream_);
-            stream_active_ = false;
-            if (end_status != BZ_OK) {
-                throw ArchiveError(std::string("failed to finalize Bzip2 decompressor: ") +
-                                   bzip2_status_name(end_status));
-            }
+    void start_member() {
+        stream_ = {};
+        const auto status = BZ2_bzDecompressInit(&stream_, kBzip2Verbosity, 0);
+        if (status != BZ_OK) {
+            throw ArchiveError(std::string("failed to initialize Bzip2 decompressor: ") + bzip2_status_name(status));
         }
-        finished_ = true;
+        stream_active_ = true;
     }
 
-    PinnedSourceFile source_;
-    std::ifstream input_;
+    void end_member() {
+        const auto status = BZ2_bzDecompressEnd(&stream_);
+        stream_active_ = false;
+        if (status != BZ_OK) {
+            throw ArchiveError(std::string("failed to finalize Bzip2 decompressor: ") + bzip2_status_name(status));
+        }
+    }
+
+    PinnedArchiveInputWindow<> input_;
     std::exception_ptr failure_;
     bz_stream stream_{};
     bool stream_active_ = false;
     bool finished_ = false;
-    std::uint64_t archive_size_ = 0;
-    std::uint64_t compressed_remaining_ = 0;
-    std::array<unsigned char, kBzip2StreamBufferBytes> input_buffer_{};
     std::array<char, kBzip2StreamBufferBytes> output_buffer_{};
     std::uint64_t output_bytes_ = 0;
 };
@@ -438,11 +416,9 @@ std::uint64_t Bzip2OutputStream::output_bytes() const {
     return buffer_->output_bytes();
 }
 
-// Purpose: Open a Bzip2 decoder whose read errors always propagate to the caller.
-// Inputs: archive_path names untrusted compressed input.
-// Outputs: Installs the decoder with badbit exceptions; construction or decoding can throw ArchiveError.
-Bzip2InputStream::Bzip2InputStream(const std::filesystem::path& archive_path)
-    : std::istream(nullptr), buffer_(std::make_unique<Buffer>(archive_path)) {
+Bzip2InputStream::Bzip2InputStream(const std::filesystem::path& archive_path, ProgressCheckpoint checkpoint,
+                                   std::optional<ArchiveInputRange> range)
+    : std::istream(nullptr), buffer_(std::make_unique<Buffer>(archive_path, std::move(checkpoint), range)) {
     rdbuf(buffer_.get());
     exceptions(std::ios::badbit);
 }

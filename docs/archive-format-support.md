@@ -181,6 +181,11 @@ already real archive/package formats in FlitzZip's matrix.
 
 ## Current Product Matrix
 
+The table covers creation and extraction. For inspection, read-only
+verification, write verification and filename-encoding options, run
+`flitzzip_cli formats --operations` or read the same catalog with
+`flitzzip_cli formats --json`.
+
 | Format | Create | Extract | Status | Backend |
 | --- | --- | --- | --- | --- |
 | `.flzip` | Yes | Yes | Native GPU-first product format | FlitzZip AMD HIP codec |
@@ -194,7 +199,7 @@ already real archive/package formats in FlitzZip's matrix.
 | `.gz` | Yes | Yes | Single-file compatibility stream | vendored miniz 3.1.2 raw deflate |
 | `.bz2` | Yes | Yes | Single-file compatibility stream | vendored libbzip2 1.0.8 |
 | `.xz` | No | Yes | Extract-only single-file compatibility stream | vendored XZ Embedded |
-| `.lzma` | No | Yes | Extract-only single-file legacy LZMA-Alone stream | vendored LZMA SDK 26.06 decoder with FlitzZip path/publish pipeline |
+| `.lzma` | No | Yes | Single-file legacy LZMA-Alone stream with read-only verification | vendored LZMA SDK 26.06 decoder with FlitzZip path/publish pipeline |
 | `.lz` | No | Yes | Extract-only single-file lzip stream | native lzip wrapper checks over vendored LZMA SDK 26.06 decoder |
 | `.Z` | Yes | Yes | Single-file compatibility stream | native bounded Unix Compress LZW adapter |
 | `.b64` | No | Yes | Extract-only single-file legacy transfer stream | native bounded Base64 adapter with strict padding and optional wrapper-header validation |
@@ -209,7 +214,7 @@ already real archive/package formats in FlitzZip's matrix.
 | `.iso` | No | Yes | Extract-only compatibility format | native basic ISO 9660 adapter |
 | `.rpm` | No | Yes | Extract-only compatibility format | native RPM package adapter over CPIO payloads |
 | `.cab` | No | Yes | Extract-only compatibility format | native CAB metadata scanner plus Windows FDI |
-| `.7z` | No | Yes | Extract-only compatibility format | vendored LZMA SDK 26.06 ANSI-C decoder |
+| `.7z` | No | Yes | Compatibility format with inspection and read-only verification | vendored LZMA SDK 26.06 ANSI-C decoder |
 | `.lha`, `.lzh` | No | Yes | Extract-only compatibility format | vendored Lhasa 0.6.0 decoder with FlitzZip path/publish pipeline |
 | `.wim` | No | Yes | Extract-only standalone WIM compatibility format | bundled app-local wimlib 1.14.5 runtime with FlitzZip path/publish pipeline |
 | `.swm` | No | No | Recognized split-WIM part | rejected until multipart reference handling is implemented and tested |
@@ -239,19 +244,23 @@ container records through the miniz ZIP reader. ZIPX archives that require
 compression methods outside the vendored backend fail explicitly instead of
 being reinterpreted as native FLZIP or silently decoded by a host utility.
 
-Gzip support is intentionally single-file when used as `.gz`. It does not
-represent a multi-entry archive, and extraction derives the output filename
-from the `.gz` archive path rather than trusting optional embedded original-name
-metadata. TAR+Gzip support is multi-entry because the TAR stream supplies the
-entry table; FlitzZip validates that TAR stream in one decompression pass before
-extracting in a second pass.
+Standalone `.gz` extraction writes one file named from the archive path.
+FlitzZip joins concatenated Gzip members in order and validates each member's
+CRC32, decoded size and header checksum when present. Optional original names
+have no effect on the output path. Gzip creation writes one member. TAR.GZ and
+CPIO.GZ take their directory entries from the decoded TAR or CPIO stream,
+including when a record spans Gzip member boundaries.
 
-Bzip2 support is intentionally single-file when used as `.bz2`. TAR+Bzip2
-support is multi-entry because the TAR stream supplies the entry table.
-FlitzZip validates the decompressed TAR metadata in one Bzip2 pass before
-extracting in a second pass. Single-member `.bz2` extraction rejects trailing
-compressed data; concatenated `.bz2` members require a deliberate future product
-decision and tests.
+Standalone Gzip, Bzip2, Zstandard, XZ and lzip also support `verify`. The command
+drains the same decoder to its validated end and reports the decoded byte count.
+The five compressed TAR variants verify through their first metadata and
+wrapper pass. The reported byte count covers regular file data. Integrity
+checks follow the wrapper, including checksums when supplied by the format.
+
+Standalone `.bz2` extraction writes one file named from the archive path.
+Successive Bzip2 members are decoded in order, and each member's checksums are
+validated. Bzip2 creation writes one member. TAR.BZ2 uses the decoded TAR entry
+table and validates the complete stream before its extraction pass.
 
 XZ support is extract-only in this increment. Single-file `.xz` extraction uses
 the archive filename to derive one safe output path and supports concatenated XZ
@@ -260,13 +269,12 @@ through the native TAR scanner, so all TAR paths are validated before output is
 published. XZ creation remains disabled until FlitzZip has a vetted in-process
 encoder path that passes the same dependency and scanner gates.
 
-LZMA support is extract-only for legacy LZMA-Alone `.lzma` streams. It is a
-single-file stream format, not a multi-entry archive, so extraction derives the
-output filename from the `.lzma` archive path. The LZMA-Alone format has no
-embedded checksum; FlitzZip verifies the decoder state, declared output size
-when present, dictionary/resource limits, and final output publication, while
-the optional SHA-256 integrity mode remains the strong end-to-end archive-file
-check.
+FlitzZip extracts and verifies legacy LZMA-Alone `.lzma` streams. Extraction
+derives the single output filename from the archive path. Readback uses the
+same bounded decoder, counts all decoded bytes and checks the stream ending.
+An unknown decoded size requires an end marker. A known size can use a marked
+or markerless ending. The format has no embedded checksum. A trusted expected
+SHA-256 can verify the identity of the full archive.
 
 Lzip support is extract-only. Single-file `.lz` extraction derives one safe
 output path from the archive filename. The lzip wrapper is validated around the
@@ -287,9 +295,13 @@ second pass.
 
 Unix Compress support is intentionally single-file when used as `.Z`.
 FlitzZip writes block-mode 16-bit `.Z` streams and extracts valid block-mode or
-non-block-mode streams with declared widths from 9 through 16 bits. Extraction
-derives the output filename from the `.Z` archive path and never treats `.Z` as a
-directory archive.
+non-block-mode streams with declared widths from 9 through 16 bits. Code groups
+align relative to the start of the active width segment. The reader also supports
+the earlier FlitzZip writer's absolute alignment. When both interpretations pass
+validation, verification and extraction require [explicit layout selection](troubleshooting.md#unix-compress-reports-ambiguous-alignment).
+Verification reads and counts the decoded stream without creating a file. The
+format has no built-in payload checksum or decoded length. Extraction derives
+the single output filename from the archive path.
 
 Base64 support is extract-only when used as `.b64`. FlitzZip accepts a bounded
 `begin-base64` wrapper so the original file name can be validated on extraction,
@@ -359,9 +371,9 @@ CPIO.GZ support treats `.cpio.gz` and `.cpgz` as Gzip-filtered CPIO streams.
 The extension receives compound-format priority over generic `.gz` detection so
 the CLI and GUI route it to the archive adapter instead of the single-file Gzip
 path. Extraction performs one decompression pass to validate the complete inner
-CPIO entry set and Gzip trailer, then a second decompression pass to publish only
-the validated entries. FlitzZip does not stage a full decoded CPIO archive on
-disk.
+CPIO entry set and all Gzip trailers, then a second decompression pass to publish
+the validated entries. Verification uses just the first pass, without staging
+any decoded data on disk.
 
 AR support covers Unix archive files with the global `!<arch>` magic. Creation
 writes BSD long-name members so nested paths are preserved without a separate
@@ -400,13 +412,16 @@ bounded AR adapter. It does not install packages, execute maintainer scripts, or
 silently unpack nested `control.tar.*` or `data.tar.*` members into the
 destination. Nested package inspection needs a separate UI and security policy.
 
-RPM support is intentionally extract-only. FlitzZip parses the RPM lead,
-signature header, package header, and payload metadata in process, accepts only
-CPIO payload format, and supports `none`, Gzip, Bzip2, XZ, and Zstandard payload
-compression through existing bounded stream adapters. It never installs
-packages, executes scripts, or trusts package metadata as an extraction path;
-the decoded CPIO payload is passed through the native CPIO adapter before files
-are published.
+FlitzZip inspects, verifies and extracts supported RPM packages. It parses the
+lead, signature header, package header and payload metadata in process. Supported
+payloads are CPIO streams stored directly or compressed with Gzip, Bzip2, XZ or
+Zstandard. Inspection and verification read the payload from the pinned package
+and complete CPIO and wrapper validation without temporary payload files.
+Extraction validates stored CPIO in place and restores files from their package
+offsets. Compressed extraction finishes the decoder into one private CPIO file.
+Both paths use the native CPIO checks before publication.
+These are archive operations on package contents. Package installation, scripts
+and signature trust belong to the package manager.
 
 CAB support is intentionally extract-only. FlitzZip parses the cabinet header,
 folder table, file records, and declared data-block extents before invoking the
@@ -417,13 +432,12 @@ The CAB UTF-8 attribute controls filename decoding; unmarked names retain Window
 legacy code-page semantics. Invalid UTF-8 and collisions between decoded names
 are rejected before publication.
 
-7z support is intentionally extract-only. FlitzZip embeds the public-domain
-LZMA SDK 26.06 ANSI-C decoder and does not call `7z.exe`, PowerShell,
-or other host archive tools from product code. Archive filenames are converted
-from SDK UTF-16 metadata, normalized, validated archive-wide, and decoded twice:
-one validation pass verifies payload CRC/size before destination writes, then
-the publish pass writes only approved regular files and directories. Encrypted
-or unsupported 7z methods fail explicitly.
+FlitzZip uses the public-domain LZMA SDK 26.06 ANSI-C decoder in process for
+7z inspection, verification and extraction. It normalizes filenames from SDK
+UTF-16 metadata and validates the whole path set. `verify` decodes files under
+the existing allocation budget and checks their declared sizes and available
+CRCs. Extraction runs the same checks before a second pass publishes files and
+directories. Encrypted and unsupported 7z methods fail explicitly.
 
 ARJ support is intentionally extract-only and limited to stored regular-file
 and directory entries. The native parser validates the `0x60 0xEA` header id,
@@ -450,14 +464,13 @@ Symlinks are rejected, and decoded parent-directory path components are
 preserved so the FlitzZip validator can reject malicious entries instead of
 accepting rewritten paths.
 
-XAR support is intentionally extract-only and limited to the verified subset
-implemented in `src/xar/`: archives with header checksum algorithm `none`,
-zlib-compressed TOCs, directory entries, regular files, and stored or
-zlib-compressed file payloads. FlitzZip does not call `xar`, `libarchive`,
-PowerShell, or host shell handlers. Archives declaring TOC checksum modes,
-signatures, symlinks, hard links, special files, Bzip2/LZMA/XZ heap encodings,
-or arbitrary digest styles fail closed until the adapter implements and tests
-those exact variants.
+FlitzZip inspects, verifies and extracts XAR v1 archives with a
+zlib-compressed table of contents, directories, and stored or zlib-compressed
+regular files. The table of contents can use none, SHA-1, MD5, SHA-256 or
+SHA-512. Inspection checks its declared digest. Verification and extraction
+also check any declared digests for archived and decoded file bytes.
+Publisher signature verification is outside the supported operations.
+[XAR reader details](#xar-security-contract)
 
 WIM support is intentionally extract-only and limited to standalone `.wim`
 images through the bundled app-local wimlib 1.14.5 runtime. FlitzZip does not
@@ -503,6 +516,13 @@ passes use the same interpretation. Payload bounds and byte totals use the
 effective size, including zero, rather than the superseded USTAR field. These
 rules follow the [POSIX PAX format](https://pubs.opengroup.org/onlinepubs/9799919799/utilities/pax.html#tag_20_94_13_03).
 
+The read-only `inspect` command uses the same scan for the six TAR formats.
+It shows each effective path and file size and can check a candidate output
+directory. Plain TAR skips over bounded file extents. Filtered TAR inspection
+completes one scan through the existing compression reader, including its
+finish checks. TAR extraction reopens the filter only after that scan's
+reader has released its storage. [Command-line guide](cli.md#check-readiness-and-inspect-archives)
+
 The supported subset rejects duplicate extraction fields within one PAX header,
 empty local extraction attributes, malformed record framing and local extensions
 without a following entry. GNU, Schily and Solaris sparse metadata is rejected
@@ -540,6 +560,12 @@ passes must finish with valid Gzip trailers, the second pass must match the
 metadata already accepted by the validation pass, and compressed CPIO must not
 be treated as a generic single-file Gzip extraction.
 
+Read-only inspection uses the same initial parser for both CPIO formats. It
+reports completed `070702` member checks and Gzip wrapper validation separately.
+Both inspection and extraction can decode unmarked names with
+`--name-encoding utf8|system`. CPIO.GZ verification accepts the same encoding
+choice and completes the first pass without a restore destination.
+
 ```mermaid
 flowchart TD
     A["Open CPIO or CPIO.GZ archive"] --> B{"Gzip wrapper?"}
@@ -571,6 +597,9 @@ The scanner accounts for member headers and padded extents against the pinned
 archive size. Premature physical EOF cannot turn a valid prefix into a complete
 publication plan. It rejects a partial next-header extent before reading outside
 that bound and stops at the exact complete extent without an extra EOF probe.
+GNU string tables use bounded 64 KiB reads with a checkpoint before each
+window. Read-only inspection lists regular AR or DEB outer members using
+the same extent checks and name decoding.
 
 The archive member-count ceiling includes symbol and string-table records,
 including zero-byte metadata. Skipped metadata cannot bypass the parser-work
@@ -669,19 +698,21 @@ The RPM path is a format-specific route into the CPIO adapter:
    descriptor with bounded header-entry and header-store sizes.
 2. Accept only CPIO payloads and explicitly supported payload compression.
 3. Reject mismatches between declared payload compression and payload magic.
-4. Decode the payload into a private temporary file and route it through the
-   CPIO adapter, so all package paths are validated before output.
-5. Cap compressed and decoded temporary payload spooling before disk usage can
-   grow without bound.
-6. Remove known temporary payload files on success and failure.
+4. Read the bounded payload directly from the pinned package. For stored
+   CPIO, read the complete tail and retain the member offsets. For compressed
+   CPIO, finish the outer decoder into one private file.
+5. Apply the encoded and decoded payload limits. Validate all CPIO paths
+   before publishing files. Release private storage when extraction ends.
 
 ```mermaid
 flowchart TD
     A["Open RPM package"] --> B["Validate RPM lead and headers"]
     B --> C["Resolve CPIO payload compression"]
     C --> D{"Supported payload?"}
-    D -->|"yes"| E["Decode payload to private CPIO temp file"]
+    D -->|"stored"| S["Scan the CPIO tail and retain package offsets"]
+    D -->|"compressed"| E["Decode package extent into one private CPIO file"]
     E --> F["Use CPIO scanner and path validation"]
+    S --> F
     F --> G["Publish verified files"]
     D -->|"no"| H["Reject package"]
 ```
@@ -726,6 +757,12 @@ The 7z path uses the official LZMA SDK 26.06 decoder in process:
 4. Decode all regular-file payloads once for CRC/size validation.
 5. Reset the decoder cache, then publish only approved directories and regular
    files through the standard private temporary-file path.
+
+Read-only inspection uses the same bounded input, database and metadata
+checks as extraction's first three steps. It reports normalized UTF-8 paths
+and declared byte counts for members that pass the attribute checks. The SDK
+can decompress headers during inspection. Member data remains unchecked until
+extraction. [Command-line guide](cli.md#check-readiness-and-inspect-archives)
 
 ```mermaid
 flowchart TD
@@ -783,35 +820,47 @@ eXtensible ARchiver files:
 1. Validate the binary `xar!` header, version, TOC sizes, heap offset, and
    checksum mode before parsing XML.
 2. Inflate the TOC with miniz and parse only the metadata fields required for
-   directories, regular files, payload offsets, payload sizes, and payload
-   encoding styles.
-3. Reject TOC comments, DTDs, declarations, links, hard links, special files,
+   directories, regular files, payload extents, encoding styles and checksum
+   declarations.
+3. Accept the XAR v1 TOC modes none, SHA-1, MD5, SHA-256 and SHA-512.
+   When a checksum is declared, check that its heap extent is separate from
+   file data and compare it with the compressed TOC digest before admitting
+   metadata.
+4. Reject TOC comments, DTDs, declarations, links, hard links, special files,
    unsupported payload encodings, duplicate paths, traversal, and file/child
    conflicts before output.
-4. Decode every file payload once before destination writes start, then reopen
+5. Decode every file payload once before destination writes start, then reopen
    and publish only verified regular files through the standard temporary-file
    path.
-5. Fail closed on declared TOC checksum algorithms until checksum verification
-   is implemented for that exact XAR variant.
+
+`inspect` completes the header, table of contents and range checks above and
+returns the admitted directory and file metadata without opening their
+payload ranges. It uses the same checksum-mode admission as extraction.
+[Command-line guide](cli.md#check-readiness-and-inspect-archives)
+
+`verify` runs the complete first pass without creating a destination. It
+checks the exact stored and decoded lengths, the zlib stream checksum, and
+declared SHA-1, MD5, SHA-256 or SHA-512 digests for archived and decoded
+file data. Members may omit digests. Use a trusted expected SHA-256 to check
+the full source file.
 
 XML filename text preserves whitespace and decoded entities. Leading spaces in
-valid names remain intact; trailing spaces and control characters are rejected
-by the Windows path policy. Only numeric and type fields trim surrounding
-formatting whitespace. An unsafe filename must never become acceptable through
-trimming or another silent rename.
+valid names remain intact. The Windows path policy rejects trailing spaces and
+control characters. Numeric, type and digest text can contain surrounding
+formatting whitespace.
 
 ```mermaid
 flowchart TD
     A["Open XAR archive"] --> B["Validate header and TOC bounds"]
-    B --> C{"Checksum mode none?"}
+    B --> C{"Standard TOC checksum mode?"}
     C -->|"no"| G["Reject archive"]
     C -->|"yes"| D["Inflate and parse bounded XML TOC"]
-    D --> E["Validate paths, entry kinds, sizes, and heap ranges"]
-    E --> F["Validation decode pass for payloads"]
+    D --> E["Validate TOC checksum, paths, and extents"]
+    E --> F["Decode and check declared file digests"]
     F --> H["Publish directories and verified files"]
     D -->|"invalid TOC"| G
     E -->|"invalid metadata"| G
-    F -->|"decode or size failure"| G
+    F -->|"decode, size, or checksum failure"| G
 ```
 
 ## WIM Security Contract
@@ -1017,15 +1066,15 @@ same publication rules as the other stream adapters:
    from the archive path.
 2. `.tar.bz2`/`.tbz`/`.tbz2` routes through the native TAR scanner, so all TAR
    paths are validated before any extraction output is published.
-3. Corrupt Bzip2 streams, truncated streams, and trailing single-member data are
-   rejected before final file publication.
+3. Each Bzip2 member must finish with valid checksums. Truncation and bytes
+   outside valid members fail before final file publication.
 4. Output is copied through private temporary files and committed only after the
    stream and metadata validation paths finish.
 
 ```mermaid
 flowchart TD
     A["Open Bzip2 stream"] --> B{"Single-file .bz2 or TAR.BZ2?"}
-    B -->|".bz2"| C["Decode one libbzip2 stream"]
+    B -->|".bz2"| C["Decode and validate all Bzip2 members"]
     C --> D["Publish one safe output file"]
     B -->|".tar.bz2"| E["Pass 1: decode and scan TAR metadata"]
     E --> F["Validate all TAR paths and entry kinds"]
@@ -1130,6 +1179,9 @@ and follows the same publication rules as the other stream adapters:
    decompression starts.
 5. Malformed streams and trailing garbage are rejected before final file
    publication.
+6. Standalone verification reads the complete frame sequence without writing
+   output. Skippable frames add no decoded bytes. Content checksums are
+   validated when present.
 
 ```mermaid
 flowchart TD
@@ -1151,12 +1203,23 @@ The ISO path is a native, read-only parser for basic ISO 9660 directory records:
 3. Every extracted path goes through the same FlitzZip path-safety and
    archive-wide collision checks as ZIP, TAR, CPIO, and AR.
 4. The supported profile uses 2,048-byte logical blocks. Both endian copies of
-   block and volume sizes must agree; every extent must fit within the declared
-   volume and the physical image. Extended-attribute, interleaved and multi-extent
+   block and volume sizes must agree. Directory and nonempty file extents must
+   fit within the declared volume and the physical image. Empty regular files
+   have no payload extent. Extended-attribute, interleaved and multi-extent
    records are rejected before publication. Their offsets and record semantics
    are not implemented by this reader.
 5. Rock Ridge, Joliet, UDF, boot catalog metadata, and filesystem attributes
    are not exposed as implemented features by this adapter.
+
+Read-only inspection uses the same primary-volume scan and reports file
+extents as declared sizes. Names use extraction's native decoding and are
+validated as UTF-8 before the report. The member payload status is unchecked.
+
+`verify` checks the primary directory tree of a single-volume ISO and reads the
+entire physical image, including padding and bytes after the declared volume.
+Each named file contributes its declared size to the decoded total. Names can
+share a physical extent. Basic ISO 9660 has no per-file content checksum.
+[Command-line guide](cli.md#check-readiness-and-inspect-archives)
 
 ```mermaid
 flowchart TD
@@ -1185,9 +1248,9 @@ compressed-method extraction, deeper ZIPX method coverage, historical XXEncode
 count/CRC trailer support, additional single-file legacy transfer encodings,
 lzip creation only after a vetted in-process
 encoder exists, and the remaining recognized-only legacy/container formats after
-backend selection and licensing review. XAR checksum/signature validation is
-also a future hardening increment before FlitzZip can claim broad XAR
-compatibility. Write support for RAR is not planned because the common RAR
+backend selection and licensing review. Additional XAR encodings and publisher
+signature verification require separate implementation and fixtures. Write support
+for RAR is not planned because the common RAR
 creation tooling is not a permissive open format writer suitable for this repo.
 7z creation also remains disabled until a vetted in-process writer path passes
 the same gates.

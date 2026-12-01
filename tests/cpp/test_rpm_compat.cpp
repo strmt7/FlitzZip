@@ -5,6 +5,8 @@
 #include "test_rpm_cancellation_fixtures.hpp"
 
 #include "core/archive_format.hpp"
+#include "core/archive_operations.hpp"
+#include "core/path_text.hpp"
 #include "core/result.hpp"
 #include "core/windows_handle.hpp"
 #include "cpio/cpio_adapter.hpp"
@@ -250,6 +252,15 @@ TEST_CASE(rpm_member_names_encoding_forwarding) {
             REQUIRE_EQ(stats.entries, 1U);
             REQUIRE_EQ(read_text_file(output / expected), "rpm");
             REQUIRE_EQ(count_regular_files(output), 1U);
+            const auto encoding =
+                system ? flitzzip::ArchivePathEncoding::HostCodePage : flitzzip::ArchivePathEncoding::Utf8;
+            const auto inventory = flitzzip::inspect_rpm(archive, encoding);
+            REQUIRE_EQ(inventory.members.size(), 1U);
+            REQUIRE_EQ(inventory.members[0].path, flitzzip::path_diagnostic_utf8(expected));
+            REQUIRE_EQ(inventory.compression_stream_validated, compressed);
+            const auto verify = flitzzip::archive_verifier_for(flitzzip::ArchiveFormat::Rpm);
+            REQUIRE_TRUE(verify != nullptr);
+            REQUIRE_EQ(verify(archive, {.name_encoding = encoding}, {}).output_bytes, 3U);
             if (system && compressed) {
                 flitzzip_test::export_compat_fixture(archive, output);
             }
@@ -556,6 +567,18 @@ TEST_CASE(rpm_independent_compressed_payloads_and_aliases_round_trip) {
             REQUIRE_EQ(metadata.compression, fixture.compression);
             REQUIRE_EQ(metadata.size, fixture.bytes.size());
             REQUIRE_EQ(metadata.offset + metadata.size, std::filesystem::file_size(archive));
+            const auto inventory = flitzzip::inspect_rpm(archive, flitzzip::ArchivePathEncoding::Utf8);
+            REQUIRE_EQ(inventory.archive_bytes, std::filesystem::file_size(archive));
+            REQUIRE_EQ(inventory.declared_output_bytes, 3U);
+            REQUIRE_TRUE(inventory.compression_stream_validated);
+            REQUIRE_EQ(inventory.members.size(), 1U);
+            REQUIRE_EQ(inventory.members[0].path, "alpha.txt");
+            const auto readback = flitzzip::verify_rpm(archive, flitzzip::ArchivePathEncoding::Utf8);
+            REQUIRE_EQ(readback.entries, 1U);
+            REQUIRE_EQ(readback.output_bytes, 3U);
+            REQUIRE_EQ(readback.input_bytes, inventory.archive_bytes);
+            REQUIRE_TRUE(!readback.gpu_used);
+            REQUIRE_TRUE(!std::filesystem::exists(destination));
             const auto stats = flitzzip::extract_rpm(archive, destination, false);
             REQUIRE_EQ(stats.entries, 1U);
             REQUIRE_EQ(stats.output_bytes, 3U);
@@ -567,6 +590,58 @@ TEST_CASE(rpm_independent_compressed_payloads_and_aliases_round_trip) {
                 1);
         }
     }
+}
+
+// Interrupt the last validation checkpoint and reuse the exact same source bytes.
+TEST_CASE(rpm_readback_keeps_caller_cancellation_and_releases_the_source) {
+    flitzzip_test::ScopedTestDirectory cleanup{test_temp_dir("rpm-readback-cancel")};
+    const auto payload = cleanup.path / "payload.gz";
+    const auto archive = cleanup.path / "package.rpm";
+    write_rpm_bytes(payload, kIndependentRpmGzip);
+    write_rpm_fixture(archive, payload, "gzip");
+    const auto original = read_binary_file(archive);
+
+    struct Interrupted {};
+    struct Observer {
+        unsigned stop_after = 0;
+        unsigned validating = 0;
+        unsigned completed = 0;
+        void operator()(const flitzzip::ProgressSnapshot& status) {
+            REQUIRE_EQ(status.operation, flitzzip::OperationKind::Verify);
+            if (status.note == "Validating") {
+                REQUIRE_EQ(status.processed_bytes, 0U);
+                REQUIRE_EQ(status.completed_entries, 0U);
+                if (++validating == stop_after) {
+                    throw Interrupted{};
+                }
+            } else {
+                REQUIRE_EQ(status.processed_bytes, 3U);
+                REQUIRE_EQ(status.completed_entries, 1U);
+                ++completed;
+            }
+        }
+    };
+    const auto verify = flitzzip::archive_verifier_for(flitzzip::ArchiveFormat::Rpm);
+    REQUIRE_TRUE(verify != nullptr);
+    const flitzzip::ProgressCallback control = Observer{};
+    REQUIRE_EQ(verify(archive, {}, control).output_bytes, 3U);
+    const auto checkpoints = control.target<Observer>()->validating;
+    REQUIRE_TRUE(checkpoints > 1U);
+    REQUIRE_EQ(control.target<Observer>()->completed, 1U);
+    const flitzzip::ProgressCallback cancelling = Observer{.stop_after = checkpoints};
+    bool cancelled = false;
+    try {
+        (void)verify(archive, {}, cancelling);
+    } catch (const Interrupted&) {
+        cancelled = true;
+    }
+    REQUIRE_TRUE(cancelled);
+    REQUIRE_EQ(cancelling.target<Observer>()->completed, 0U);
+    const auto retry = cleanup.path / "retry.rpm";
+    std::filesystem::rename(archive, retry);
+    REQUIRE_EQ(read_binary_file(retry), original);
+    REQUIRE_EQ(verify(retry, {}, {}).output_bytes, 3U);
+    REQUIRE_EQ(count_regular_files(cleanup.path), 2U);
 }
 
 // Purpose: Reject truncated compressed RPM tails before publication and permit a valid subsequent decode.
@@ -754,9 +829,9 @@ std::uint64_t active_rpm_payload_size(const std::filesystem::path& path) {
     return static_cast<std::uint64_t>(size.QuadPart);
 }
 
-// Observe actual partial private staging bytes, rather than assuming a callback
-// count means useful work occurred. Source and target identities survive abort.
-void require_rpm_partial_preparation(std::string_view method, bool decoding) {
+// Cancel only after observing actual partial CPIO staging bytes. Verify there
+// is no compressed companion file and that source and target survive abort.
+void require_rpm_partial_preparation(std::string_view method) {
     flitzzip_test::ScopedTestDirectory cleanup{test_temp_dir("rpm-preparation-window")};
     const auto fixture = make_rpm_preparation_fixture(cleanup.path, method);
     const auto output = cleanup.path / "output";
@@ -769,31 +844,29 @@ void require_rpm_partial_preparation(std::string_view method, bool decoding) {
         }
         struct Observer {
             std::filesystem::path root;
-            std::string_view phase;
-            std::string_view filename;
             std::uint64_t full_size;
             std::size_t interruptions = 0U;
 
             void operator()(const flitzzip::ProgressSnapshot& snapshot) {
-                if (snapshot.note != phase) {
+                if (snapshot.note != "Decoding RPM payload") {
                     return;
                 }
                 REQUIRE_TRUE(flitzzip_test::is_prepublication_progress(snapshot));
                 for (const auto& file : std::filesystem::recursive_directory_iterator(root)) {
-                    if (file.is_regular_file() && file.path().filename() == filename) {
-                        const auto bytes = active_rpm_payload_size(file.path());
-                        if (bytes > 0U && bytes < full_size) {
-                            ++interruptions;
-                            throw flitzzip_test::SourceSessionInterrupted();
-                        }
+                    const auto name = file.path().filename();
+                    REQUIRE_TRUE(name != "payload.compressed");
+                    if (name != "payload.tmp" || !file.is_regular_file()) {
+                        continue;
+                    }
+                    const auto bytes = active_rpm_payload_size(file.path());
+                    if (bytes > 0U && bytes < full_size) {
+                        ++interruptions;
+                        throw flitzzip_test::SourceSessionInterrupted();
                     }
                 }
             }
         };
-        const flitzzip::ProgressCallback callback =
-            Observer{output, decoding ? "Decoding RPM payload" : "Preparing RPM payload",
-                     decoding || method == "none" ? "payload.tmp" : "payload.compressed",
-                     decoding ? fixture.decoded_bytes : fixture.encoded_bytes};
+        const flitzzip::ProgressCallback callback = Observer{output, fixture.decoded_bytes};
         bool interrupted = false;
         try {
             (void)kRpmExtract(fixture.archive, output, true, callback);
@@ -853,7 +926,7 @@ TEST_CASE(rpm_metadata_preparation_is_cancellable) {
     require_rpm_phase_cancellation("none", "Reading RPM metadata", 5U);
 }
 
-TEST_CASE(rpm_plain_staging_is_cancellable) {
+TEST_CASE(rpm_stored_preparation_is_cancellable) {
     require_rpm_phase_cancellation("none", "Preparing RPM payload");
 }
 TEST_CASE(rpm_gzip_staging_is_cancellable) {
@@ -869,23 +942,49 @@ TEST_CASE(rpm_zstd_staging_is_cancellable) {
     require_rpm_phase_cancellation("zstd", "Preparing RPM payload");
 }
 
-TEST_CASE(rpm_plain_staging_windows_are_cancellable) {
-    require_rpm_partial_preparation("none", false);
-}
-TEST_CASE(rpm_zstd_staging_windows_are_cancellable) {
-    require_rpm_partial_preparation("zstd", false);
+// Vary file data and trailer padding separately. Both must be read from the
+// package before even the destination directory is created.
+TEST_CASE(rpm_stored_validation_reads_pinned_windows_without_spooling) {
+    flitzzip_test::ScopedTestDirectory cleanup{test_temp_dir("rpm-stored-validation")};
+    const auto large = make_rpm_preparation_fixture(cleanup.path, "none");
+    const auto small = cleanup.path / "small.rpm";
+    const auto cpio = cleanup.path / "small.cpio";
+    write_rpm_name_payload(cpio, "payload.bin", "short");
+    write_rpm_fixture(small, cpio, "none");
+    const auto observe = [&](const auto& archive, const char* directory, std::string_view expected) {
+        const auto output = cleanup.path / directory;
+        std::size_t calls = 0;
+        const auto stats = kRpmExtract(archive, output, false, [&](const auto& snapshot) {
+            if (snapshot.note == "Validating") {
+                REQUIRE_TRUE(flitzzip_test::is_prepublication_progress(snapshot));
+                REQUIRE_TRUE(!std::filesystem::exists(output));
+                ++calls;
+            }
+        });
+        REQUIRE_EQ(stats.input_bytes, std::filesystem::file_size(archive));
+        REQUIRE_EQ(stats.output_bytes, expected.size());
+        REQUIRE_EQ(read_text_file(output / "payload.bin"), expected);
+        return calls;
+    };
+    const auto base_calls = observe(small, "small-output", "short");
+    REQUIRE_TRUE(base_calls > 0U);
+    REQUIRE_TRUE(observe(large.archive, "large-output", large.expected) >= base_calls + 3U);
+    std::ofstream(small, std::ios::binary | std::ios::app) << std::string(3U * 65536U + 3U, '\0');
+    REQUIRE_TRUE(observe(small, "padded-output", "short") >= base_calls + 3U);
+    flitzzip_test::require_validation_cancellation(large.archive, cleanup.path / "cancelled", "payload.bin",
+                                                   large.expected, kRpmExtract, base_calls + 2U, "Validating");
 }
 TEST_CASE(rpm_gzip_decoding_windows_are_cancellable) {
-    require_rpm_partial_preparation("gzip", true);
+    require_rpm_partial_preparation("gzip");
 }
 TEST_CASE(rpm_bzip2_decoding_windows_are_cancellable) {
-    require_rpm_partial_preparation("bzip2", true);
+    require_rpm_partial_preparation("bzip2");
 }
 TEST_CASE(rpm_xz_decoding_windows_are_cancellable) {
-    require_rpm_partial_preparation("xz", true);
+    require_rpm_partial_preparation("xz");
 }
 TEST_CASE(rpm_zstd_decoding_windows_are_cancellable) {
-    require_rpm_partial_preparation("zstd", true);
+    require_rpm_partial_preparation("zstd");
 }
 
 TEST_CASE(rpm_publication_windows_preserve_staging_cleanup) {

@@ -7,9 +7,11 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cstdint>
 #include <span>
 #include <cwctype>
 #include <string_view>
+#include <system_error>
 #include <vector>
 
 #ifdef _WIN32
@@ -140,6 +142,71 @@ bool is_archive_path_descendant(const ArchiveCollisionKey& child, const ArchiveC
 }
 
 }  // namespace
+
+PathObject inspect_path_object(const std::filesystem::path& path) {
+#ifdef _WIN32
+    const auto attributes = GetFileAttributesW(windows_api_path(path).c_str());
+    if (attributes == INVALID_FILE_ATTRIBUTES) {
+        const auto error = GetLastError();
+        if (error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND) {
+            return PathObject::Missing;
+        }
+        throw ArchiveError("cannot inspect destination path: " + path_diagnostic_utf8(path) + " (Windows error " +
+                           std::to_string(error) + ")");
+    }
+    if ((attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0U) {
+        return PathObject::ReparsePoint;
+    }
+    if ((attributes & FILE_ATTRIBUTE_DIRECTORY) != 0U) {
+        return PathObject::Directory;
+    }
+    return PathObject::File;
+#else
+    std::error_code error;
+    const auto status = std::filesystem::symlink_status(path, error);
+    if (error == std::errc::no_such_file_or_directory || status.type() == std::filesystem::file_type::not_found) {
+        return PathObject::Missing;
+    }
+    if (error) {
+        throw ArchiveError("cannot inspect destination path: " + path_diagnostic_utf8(path) + ": " + error.message());
+    }
+    if (std::filesystem::is_symlink(status)) {
+        return PathObject::ReparsePoint;
+    }
+    if (std::filesystem::is_directory(status)) {
+        return PathObject::Directory;
+    }
+    return std::filesystem::is_regular_file(status) ? PathObject::File : PathObject::Other;
+#endif
+}
+
+void validate_utf8_name(std::string_view text) {
+    for (std::size_t offset = 0; offset < text.size();) {
+        const auto first = static_cast<unsigned char>(text[offset++]);
+        if (first < 0x80U) {
+            continue;
+        }
+        const unsigned length = first >= 0xc2U && first <= 0xdfU   ? 2U
+                                : first >= 0xe0U && first <= 0xefU ? 3U
+                                : first >= 0xf0U && first <= 0xf4U ? 4U
+                                                                   : 0U;
+        if (length == 0U || text.size() - offset < length - 1U) {
+            throw ArchiveError("archive member name is not valid UTF-8");
+        }
+        std::uint32_t scalar = first & (0x7fU >> length);
+        for (unsigned index = 1; index < length; ++index) {
+            const auto next = static_cast<unsigned char>(text[offset++]);
+            if ((next & 0xc0U) != 0x80U) {
+                throw ArchiveError("archive member name is not valid UTF-8");
+            }
+            scalar = (scalar << 6U) | (next & 0x3fU);
+        }
+        const std::uint32_t minimum = length == 2U ? 0x80U : length == 3U ? 0x800U : 0x10000U;
+        if (scalar < minimum || scalar > 0x10ffffU || (scalar >= 0xd800U && scalar <= 0xdfffU)) {
+            throw ArchiveError("archive member name is not valid UTF-8");
+        }
+    }
+}
 
 // Purpose: Resolve one untrusted archive path below a destination root without following escaping parent reparses.
 // Inputs: `destination_root` is the extraction root, including ordinary Windows path aliases;

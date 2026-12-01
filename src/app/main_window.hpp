@@ -53,9 +53,9 @@ class MainWindow {
     ~MainWindow();
 
     // Purpose: Register and show the native Win32 FlitzZip window.
-    // Inputs: `instance` is the process HINSTANCE and `show_command` is the Windows show mode from `wWinMain`.
+    // Inputs: Process instance, show mode, and optional complete Windows command line borrowed during startup.
     // Outputs: Runs the message loop and returns the process exit code.
-    int run(HINSTANCE instance, int show_command);
+    int run(HINSTANCE instance, int show_command, const wchar_t* command_line = nullptr);
 
   private:
     // Purpose: Fit normal window bounds to the current monitor work area without enabling user resizing.
@@ -1013,6 +1013,9 @@ class MainWindow {
     // Inputs: `paths` are selected or dropped filesystem paths and `status` is the visible status after success.
     // Outputs: Returns the number of nonempty paths appended, updates selection/scroll state, and repaints on success.
     std::size_t append_queued_paths(std::vector<std::filesystem::path> paths, std::string status);
+
+    // Admit command-line paths after the Queue and settings have been initialized.
+    void apply_startup_paths(const wchar_t* command_line);
 
     // Purpose: Test whether a copied Queue state has at least one checked row.
     // Inputs: `state` is a stable UI snapshot with queue paths and checkbox flags.

@@ -180,6 +180,28 @@ def source_window(text: str, section: str | None, start: int, end: int | None) -
     return start, last
 
 
+def covered_range(reads: list, record: dict) -> bool:
+    """Check whether complete reads of these exact source bytes cover every requested line."""
+    next_line = record["start"]
+    spans = sorted(
+        (item["start"], item["end"])
+        for item in reads
+        if isinstance(item, dict)
+        and item.get("path") == record["path"]
+        and item.get("sha256") == record["sha256"]
+        and type(item.get("start")) is int
+        and type(item.get("end")) is int
+        and 1 <= item["start"] <= item["end"]
+    )
+    for start, end in spans:
+        if start > next_line:
+            break
+        next_line = max(next_line, end + 1)
+        if next_line > record["end"]:
+            return True
+    return False
+
+
 def read_window(root: Path, args: argparse.Namespace) -> dict:
     """Purpose: Reduce repeated context.
     Inputs: source/window/budget/explicit session.
@@ -193,7 +215,7 @@ def read_window(root: Path, args: argparse.Namespace) -> dict:
     reads = state.get("reads", [])
     if not isinstance(reads, list) or len(reads) > 200:
         raise ValueError("invalid/oversized read history; use a new session")
-    if cache_name and not args.force and record in reads:
+    if cache_name and not args.force and (record in reads or (args.reuse_covered and covered_range(reads, record))):
         return {**record, "status": "unchanged_in_explicit_session", "content": "", "unread": None}
     selected = text.splitlines(keepends=True)[start - 1 : end]
     emitted = []
@@ -400,6 +422,11 @@ def source_outline(root: Path, args: argparse.Namespace) -> dict:
     text, digest = read_source(root, args.path)
     key = "symbols" if Path(args.path).suffix in (".py", ".pyi") else "headings"
     entries = python_symbols(text) if key == "symbols" else headings(text)
+    total = len(entries)
+    if args.match is not None:
+        label = "name" if key == "symbols" else "title"
+        query = args.match.casefold()
+        entries = [entry for entry in entries if query in entry[label].casefold()]
     if args.offset > len(entries):
         raise ValueError("outline offset exceeds its entry count")
     result = {
@@ -410,6 +437,8 @@ def source_outline(root: Path, args: argparse.Namespace) -> dict:
         key: [],
         "next_offset": args.offset if args.offset < len(entries) else None,
     }
+    if args.match is not None:
+        result.update(match=args.match, total_count=total)
     for index, entry in enumerate(entries[args.offset : args.offset + args.limit], args.offset):
         candidate = {
             **result,
@@ -534,6 +563,8 @@ def _dispatch_command(root: Path, args: argparse.Namespace) -> dict:
     elif args.action == "read":
         if not 1 <= args.max_chars <= 32000 or (args.section and (args.start != 1 or args.end is not None)):
             raise ValueError("read needs a 1-32000 character budget and either section or line bounds")
+        if args.reuse_covered and not args.session:
+            raise ValueError("--reuse-covered requires an explicit --session")
         result = read_window(root, args)
     elif args.action == "remember":
         if not 1 <= args.expires_hours <= 168:
@@ -554,6 +585,7 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("startup")
     outline = commands.add_parser("outline")
     outline.add_argument("path")
+    outline.add_argument("--match", help="show headings or qualified Python names containing this literal text")
     report = commands.add_parser("json")
     report.add_argument("path")
     report.add_argument("--pointer", default="")
@@ -569,6 +601,7 @@ def main(argv: list[str] | None = None) -> int:
     read.add_argument("--end", type=int)
     read.add_argument("--max-chars", type=int, default=8000)
     read.add_argument("--session")
+    read.add_argument("--reuse-covered", action="store_true", help="reuse completed overlapping reads in this session")
     read.add_argument("--force", action="store_true")
     save = commands.add_parser("remember")
     save.add_argument("key")

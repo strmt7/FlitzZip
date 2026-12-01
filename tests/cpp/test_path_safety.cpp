@@ -1,4 +1,6 @@
 #include "core/file_publish.hpp"
+#include "core/archive_inspection.hpp"
+#include "core/file_manifest.hpp"
 #include "core/windows_directory.hpp"
 #include <memory>
 #include "core/path_safety.hpp"
@@ -797,6 +799,159 @@ TEST_CASE(path_safety_rejects_existing_reparse_parent_escape) {
     std::filesystem::remove_all(outside);
 }
 
+// Preview both extraction policies using read-only checks on the target tree.
+TEST_CASE(archive_destination_plan_reports_conflicts_without_writing) {
+    using flitzzip::DestinationStatus;
+    const auto root = test_temp_dir("archive-destination-plan");
+    const auto destination = root / "restore";
+    const flitzzip::ArchiveInventory inventory{.members = {{"keep", true},
+                                                           {"keep/new.txt", false, 1U},
+                                                           {"already.txt", false, 2U},
+                                                           {"directory-as-file", false, 3U},
+                                                           {"occupied-parent/child", false, 4U}}};
+    const auto missing = flitzzip::plan_archive_destination(inventory, destination);
+    REQUIRE_TRUE(!missing.has_conflicts());
+    REQUIRE_TRUE(missing.root == DestinationStatus::Available);
+    REQUIRE_TRUE(
+        std::ranges::all_of(missing.members, [](auto state) { return state == DestinationStatus::Available; }));
+    REQUIRE_TRUE(!std::filesystem::exists(destination));
+
+    struct Interrupted {};
+    unsigned checkpoints = 0;
+    bool cancelled = false;
+    try {
+        (void)flitzzip::plan_archive_destination(inventory, destination, [&] {
+            if (++checkpoints == 2U) {
+                throw Interrupted{};
+            }
+        });
+    } catch (const Interrupted&) {
+        cancelled = true;
+    }
+    REQUIRE_TRUE(cancelled);
+    REQUIRE_EQ(checkpoints, 2U);
+    REQUIRE_TRUE(!std::filesystem::exists(destination));
+
+    std::filesystem::create_directories(destination / "keep");
+    std::filesystem::create_directory(destination / "directory-as-file");
+    const auto existing = destination / "already.txt";
+    std::ofstream(existing, std::ios::binary) << "original";
+    std::ofstream(destination / "occupied-parent", std::ios::binary) << "occupied parent";
+    const auto plan = flitzzip::plan_archive_destination(inventory, destination);
+    REQUIRE_TRUE(plan.root == DestinationStatus::ExistingDirectory);
+    REQUIRE_TRUE(plan.has_conflicts());
+    REQUIRE_EQ(plan.blocked_members, 3U);
+    REQUIRE_TRUE(!plan.replacement_members);
+    REQUIRE_TRUE(plan.members == std::vector({DestinationStatus::ExistingDirectory, DestinationStatus::Available,
+                                              DestinationStatus::ExistingFile, DestinationStatus::ConflictingType,
+                                              DestinationStatus::BlockedParent}));
+    const auto overwrite = flitzzip::plan_archive_destination(inventory, destination, {}, true);
+    REQUIRE_TRUE(overwrite.has_conflicts());
+    REQUIRE_EQ(overwrite.blocked_members, 2U);
+    REQUIRE_TRUE(overwrite.replacement_members == 1U);
+    REQUIRE_TRUE(overwrite.members ==
+                 std::vector({DestinationStatus::ExistingDirectory, DestinationStatus::Available,
+                              DestinationStatus::ReplaceExistingFile, DestinationStatus::ConflictingType,
+                              DestinationStatus::BlockedParent}));
+    REQUIRE_TRUE(std::filesystem::is_empty(destination / "keep"));
+    REQUIRE_TRUE(std::filesystem::is_empty(destination / "directory-as-file"));
+    {
+        std::ifstream input(existing, std::ios::binary);
+        REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(input), {}), "original");
+    }
+    const auto blocked_empty = flitzzip::plan_archive_destination({}, existing, {}, true);
+    REQUIRE_TRUE(blocked_empty.root == DestinationStatus::ConflictingType);
+    REQUIRE_TRUE(blocked_empty.has_conflicts());
+    REQUIRE_EQ(blocked_empty.blocked_members, 0U);
+    REQUIRE_TRUE(blocked_empty.replacement_members == 0U);
+    std::filesystem::remove_all(root);
+}
+
+// Refuse replacement of the pinned input and its hard link before publishing earlier staged files.
+TEST_CASE(extraction_preview_and_staging_protect_source_archive_identity) {
+    using flitzzip::DestinationStatus;
+    const auto root = test_temp_dir("protect-source-archive");
+    const auto source_path = root / "z-source.zip";
+    const auto linked = root / "z-linked.zip";
+    const auto copied = root / "z-copy.zip";
+    constexpr std::string_view original = "caller archive bytes";
+    std::ofstream(source_path, std::ios::binary) << original;
+    std::filesystem::create_hard_link(source_path, linked);
+    std::filesystem::copy_file(source_path, copied);
+
+    {
+        const auto source = flitzzip::pin_source_file(source_path);
+        const auto observed = flitzzip::plan_archive_destination(
+            {.members = {{"z-source.zip"}, {"z-linked.zip"}, {"z-copy.zip"}}}, root, {}, true, &source);
+        REQUIRE_TRUE(observed.has_conflicts());
+        REQUIRE_EQ(observed.blocked_members, 2U);
+        REQUIRE_TRUE(observed.replacement_members == 1U);
+        REQUIRE_TRUE(observed.members ==
+                     std::vector({DestinationStatus::SourceArchive, DestinationStatus::SourceArchive,
+                                  DestinationStatus::ReplaceExistingFile}));
+
+        for (const auto& conflict : {source_path, linked}) {
+            std::filesystem::path staging;
+            bool rejected = false;
+            try {
+                flitzzip::extract_with_publication(
+                    {.destination = root, .overwrite = true, .validate_before_publish = true, .source = &source},
+                    [&](const auto& directory, bool overwrite) {
+                        REQUIRE_TRUE(!overwrite);
+                        staging = directory;
+                        std::ofstream(directory / "a-created.txt", std::ios::binary) << "first";
+                        std::ofstream(directory / conflict.filename(), std::ios::binary) << "second";
+                    });
+            } catch (const flitzzip::SecurityError& error) {
+                REQUIRE_TRUE(std::string_view(error.what()).find("is the source archive") != std::string_view::npos);
+                rejected = true;
+            }
+            REQUIRE_TRUE(rejected);
+            REQUIRE_TRUE(!staging.empty() && !std::filesystem::exists(staging));
+            REQUIRE_TRUE(!std::filesystem::exists(root / "a-created.txt"));
+            for (const auto& path : {source_path, linked, copied}) {
+                std::ifstream input(path, std::ios::binary);
+                REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(input), {}), original);
+            }
+        }
+
+        flitzzip::extract_with_publication(
+            {.destination = root, .overwrite = true, .validate_before_publish = true, .source = &source},
+            [&](const auto& directory, bool) {
+                std::ofstream(directory / "a-created.txt", std::ios::binary) << "first";
+                std::ofstream(directory / copied.filename(), std::ios::binary) << "replacement";
+            });
+        std::ifstream input(copied, std::ios::binary);
+        REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(input), {}), "replacement");
+        REQUIRE_TRUE(std::filesystem::exists(root / "a-created.txt"));
+        REQUIRE_EQ(std::filesystem::hard_link_count(source_path), 2U);
+    }
+    std::filesystem::remove_all(root);
+}
+
+// A junction is a conflict both as a target and as an ancestor of a planned file.
+TEST_CASE(archive_destination_plan_does_not_follow_junctions) {
+    using flitzzip::DestinationStatus;
+    const auto root = test_temp_dir("archive-destination-reparse");
+    const auto outside = test_temp_dir("archive-destination-outside");
+    const auto junction = root / "linked";
+    REQUIRE_TRUE(flitzzip_test::try_create_test_directory_junction(junction, outside));
+    const auto plan = flitzzip::plan_archive_destination({.members = {{"linked", true}, {"linked/new.txt", false, 1U}}},
+                                                         root, {}, true);
+    const auto linked_root = flitzzip::plan_archive_destination({.members = {{"new.txt"}}}, junction, {}, true);
+    flitzzip_test::remove_test_directory_junction(junction);
+    REQUIRE_EQ(plan.blocked_members, 2U);
+    REQUIRE_TRUE(plan.replacement_members == 0U);
+    REQUIRE_TRUE(plan.members[0] == DestinationStatus::ReparsePoint);
+    REQUIRE_TRUE(plan.members[1] == DestinationStatus::ReparsePoint);
+    REQUIRE_TRUE(linked_root.root == DestinationStatus::ReparsePoint);
+    REQUIRE_TRUE(linked_root.has_conflicts());
+    REQUIRE_TRUE(linked_root.replacement_members == 0U);
+    REQUIRE_TRUE(std::filesystem::is_empty(outside));
+    std::filesystem::remove_all(root);
+    std::filesystem::remove_all(outside);
+}
+
 // Purpose: Verify archive path key normalization collapses harmless separators and current-directory components.
 // Inputs: A path with redundant separators and `.` components.
 // Outputs: Throws if the normalized key is not the deterministic archive key used for collision checks.
@@ -956,6 +1111,53 @@ TEST_CASE(directory_publish_preflights_overwrite_conflicts) {
     std::ifstream input(destination / "b.txt", std::ios::binary);
     REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()),
                std::string("existing"));
+}
+
+// An incompatible existing target must leave every earlier member staged and allow a clean retry.
+TEST_CASE(directory_publish_preflights_file_directory_conflicts) {
+    for (const bool existing_directory : {false, true}) {
+        const auto root = test_temp_dir(existing_directory ? "publish-overwrite-directory" : "publish-overwrite-file");
+        const auto destination = root / "output";
+        const auto target = destination / "z-conflict";
+        std::filesystem::create_directories(existing_directory ? target : destination);
+        const auto original = existing_directory ? target / "original.txt" : target;
+        std::ofstream(original, std::ios::binary) << "original data";
+        const flitzzip::ExtractionPublicationOptions options{
+            .destination = destination, .overwrite = true, .validate_before_publish = true};
+        const auto stage = [existing_directory](const std::filesystem::path& directory, bool overwrite) {
+            REQUIRE_TRUE(!overwrite);
+            std::filesystem::create_directory(directory / "a-created");
+            std::ofstream(directory / "a-created" / "new.txt", std::ios::binary) << "first member";
+            const auto conflict = directory / "z-conflict";
+            if (!existing_directory) {
+                std::filesystem::create_directory(conflict);
+            }
+            std::ofstream(existing_directory ? conflict : conflict / "new.txt", std::ios::binary) << "second member";
+        };
+
+        bool rejected = false;
+        try {
+            flitzzip::extract_with_publication(options, stage);
+        } catch (const flitzzip::SecurityError& error) {
+            REQUIRE_TRUE(std::string_view(error.what()).find("publication target has conflicting type") !=
+                         std::string_view::npos);
+            rejected = true;
+        }
+        REQUIRE_TRUE(rejected);
+        REQUIRE_TRUE(!std::filesystem::exists(destination / "a-created"));
+        REQUIRE_EQ(
+            std::distance(std::filesystem::directory_iterator(destination), std::filesystem::directory_iterator{}), 1);
+        const auto saved = root / "saved";
+        std::filesystem::rename(target, saved);
+        flitzzip::extract_with_publication(options, stage);
+        REQUIRE_TRUE(std::filesystem::is_regular_file(destination / "a-created" / "new.txt"));
+        REQUIRE_TRUE(std::filesystem::is_regular_file(existing_directory ? target : target / "new.txt"));
+        {
+            std::ifstream input(existing_directory ? saved / "original.txt" : saved, std::ios::binary);
+            REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(input), {}), "original data");
+        }
+        std::filesystem::remove_all(root);
+    }
 }
 
 // Purpose: Preserve single-stream suffix semantics without interpreting Unicode bytes as ANSI text.

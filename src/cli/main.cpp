@@ -1,43 +1,23 @@
+#include "cli/format_output.hpp"
+#include "cli/inspection_output.hpp"
 #include "cli/usage_output.hpp"
 #include "cli/statistics_output.hpp"
+#include "cli/verification_output.hpp"
 #include "cli/memory_benchmark.hpp"
 #include "cli/memory_benchmark_source.hpp"
 #include "core/host_memory_budget.hpp"
-#include "ar/ar_adapter.hpp"
-#include "arc/arc_adapter.hpp"
-#include "arj/arj_adapter.hpp"
-#include "base64/base64_adapter.hpp"
-#include "bzip2/bzip2_adapter.hpp"
-#include "cab/cab_adapter.hpp"
 #include "core/archive.hpp"
 #include "core/archive_format.hpp"
+#include "core/archive_name_encoding.hpp"
+#include "core/archive_operations.hpp"
 #include "core/checksum.hpp"
-#include "cpio/cpio_adapter.hpp"
 #include "core/defender_scan.hpp"
 #include "core/file_manifest.hpp"
 #include "core/file_publish.hpp"
 #include "core/integrity.hpp"
 #include "core/path_text.hpp"
 #include "core/result.hpp"
-#include "gzip/gzip_adapter.hpp"
 #include "gpu/gpu_codec.hpp"
-#include "hqx/hqx_adapter.hpp"
-#include "iso/iso_adapter.hpp"
-#include "lha/lha_adapter.hpp"
-#include "lzip/lzip_adapter.hpp"
-#include "lzma/lzma_adapter.hpp"
-#include "macbinary/macbinary_adapter.hpp"
-#include "rpm/rpm_adapter.hpp"
-#include "sevenzip/sevenzip_adapter.hpp"
-#include "tar/tar_adapter.hpp"
-#include "unix_compress/unix_compress_adapter.hpp"
-#include "uue/uue_adapter.hpp"
-#include "wim/wim_adapter.hpp"
-#include "xar/xar_adapter.hpp"
-#include "xxe/xxe_adapter.hpp"
-#include "xz/xz_adapter.hpp"
-#include "zstd/zstd_adapter.hpp"
-#include "zip/zip_adapter.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -53,6 +33,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 #include <vector>
 #include <windows.h>
 #include <fcntl.h>
@@ -91,23 +72,6 @@ std::filesystem::path cli_path_argument(const std::string& argument) {
     return std::filesystem::path(std::u8string(argument.begin(), argument.end()));
 }
 
-// Purpose: Print the archive formats that FlitzZip recognizes and whether each is implemented.
-// Inputs: None.
-// Outputs: Writes one parseable line per real archive format.
-void print_format_registry() {
-    for (const auto& info : flitzzip::archive_format_registry()) {
-        if (info.format == flitzzip::ArchiveFormat::Unknown || info.format == flitzzip::ArchiveFormat::Auto) {
-            continue;
-        }
-        std::cout << "format=" << info.key << " display=\"" << info.display_name << "\""
-                  << " extensions=\"" << info.extensions << "\""
-                  << " can_create=" << (info.can_create ? "true" : "false")
-                  << " can_extract=" << (info.can_extract ? "true" : "false")
-                  << " gpu_native=" << (info.gpu_native ? "true" : "false")
-                  << " bundled_native=" << (info.bundled_native ? "true" : "false") << "\n";
-    }
-}
-
 // Purpose: Resolve a CLI format token and optional auto-detection into one concrete archive format.
 // Inputs: `format_token` is the user token, `archive_path` is used only for `auto`, and `allow_auto` gates
 // auto-detection. Outputs: Returns a concrete format; throws `ArchiveError` for unknown tokens or unsupported
@@ -144,11 +108,8 @@ void reject_unsupported_cli_format(flitzzip::ArchiveFormat format, std::string_v
     }
 }
 
-// Purpose: Print SHA-256 integrity data for a file or directory target.
-// Inputs: `path` is an existing file or directory and `key_prefix` scopes the stable key/value names.
-// Outputs: Writes algorithm, target type, digest, and counter lines to stdout; throws if hashing fails.
-void print_integrity_hash(const std::filesystem::path& path, std::string_view key_prefix = "integrity") {
-    const auto hash = flitzzip::hash_path(path, flitzzip::IntegrityMode::Sha256);
+// Print the stable key/value report for a completed integrity check.
+void print_integrity_result(const flitzzip::IntegrityResult& hash, std::string_view key_prefix = "integrity") {
     std::cout << key_prefix << "_algorithm=" << hash.algorithm << "\n";
     std::cout << key_prefix << "_target=" << hash.target << "\n";
     std::cout << key_prefix << "_sha256=" << hash.hex_digest << "\n";
@@ -157,19 +118,26 @@ void print_integrity_hash(const std::filesystem::path& path, std::string_view ke
     std::cout << key_prefix << "_directories=" << hash.directories_hashed << "\n";
 }
 
-// Purpose: Run and print an opt-in Microsoft Defender scan result.
-// Inputs: `path` is the target file or directory and `block_if_detected` controls whether a non-clean attempted scan
-// aborts the operation. Outputs: Writes scan state to stdout; throws `SecurityError` when Defender reports a scanned
-// target is not clean or times out and blocking is requested.
-void print_defender_scan(const std::filesystem::path& path, bool block_if_detected) {
+void print_integrity_hash(const std::filesystem::path& path, std::string_view key_prefix = "integrity") {
+    print_integrity_result(flitzzip::hash_path(path, flitzzip::IntegrityMode::Sha256), key_prefix);
+}
+
+void print_expected_sha256_match(const flitzzip::IntegrityResult& hash) {
+    print_integrity_result(hash);
+    std::cout << "integrity_sha256_match=true\n";
+}
+
+// Require a clean Defender result. Text commands receive diagnostics before
+// enforcement. A JSON command can leave stdout untouched until completion.
+void require_defender_scan(const std::filesystem::path& path, std::ostream* summary = &std::cout) {
     const auto scan = flitzzip::scan_with_windows_defender(path, flitzzip::DefenderScanMode::FullPath);
-    std::cout << "defender_attempted=" << (scan.attempted ? "true" : "false") << "\n";
-    std::cout << "defender_clean=" << (scan.clean ? "true" : "false") << "\n";
-    std::cout << "defender_timed_out=" << (scan.timed_out ? "true" : "false") << "\n";
-    std::cout << "defender_exit_code=" << scan.exit_code << "\n";
-    if (block_if_detected) {
-        flitzzip::require_clean_defender_scan(scan, path);
+    if (summary) {
+        *summary << "defender_attempted=" << (scan.attempted ? "true" : "false") << "\n";
+        *summary << "defender_clean=" << (scan.clean ? "true" : "false") << "\n";
+        *summary << "defender_timed_out=" << (scan.timed_out ? "true" : "false") << "\n";
+        *summary << "defender_exit_code=" << scan.exit_code << "\n";
     }
+    flitzzip::require_clean_defender_scan(scan, path);
 }
 
 // Purpose: Print AMD HIP dependency state in a stable machine-readable format.
@@ -240,6 +208,15 @@ std::string require_arg(const std::vector<std::string>& args, std::size_t& index
     }
     ++index;
     return args[index];
+}
+
+// Consume one expected archive digest while preserving the command-specific duplicate diagnostic.
+void read_expected_sha256_option(const std::vector<std::string>& args, std::size_t& index,
+                                 std::optional<std::string>& expected) {
+    if (expected) {
+        throw flitzzip::ArchiveError(args.front() + " accepts only one --expect-sha256 value");
+    }
+    expected = flitzzip::normalize_expected_sha256(require_arg(args, index, "--expect-sha256"));
 }
 
 // Purpose: Parse an unsigned 32-bit tuning argument.
@@ -316,6 +293,7 @@ struct CliExtractCommand {
     std::string format = "auto";
     flitzzip::ArchivePathEncoding name_encoding = flitzzip::ArchivePathEncoding::Utf8;
     bool name_encoding_requested = false;
+    flitzzip::UnixCompressAlignment z_alignment = flitzzip::UnixCompressAlignment::Automatic;
     bool require_gpu = false;
     bool force_cpu = false;
     std::uint32_t workers = 0;
@@ -325,11 +303,15 @@ struct CliExtractCommand {
     bool sha256 = false;
     bool defender_scan = false;
     bool validate_before_publish = false;
+    std::optional<std::string> expected_sha256;
     std::filesystem::path output;
     std::filesystem::path archive;
 };
 
 struct CliVerifyCommand {
+    flitzzip::UnixCompressAlignment z_alignment = flitzzip::UnixCompressAlignment::Automatic;
+    std::optional<flitzzip::ArchivePathEncoding> name_encoding;
+    bool json = false;
     bool require_gpu = false;
     bool force_cpu = false;
     std::uint32_t workers = 0;
@@ -337,6 +319,7 @@ struct CliVerifyCommand {
     bool flzip_tuning_requested = false;
     bool sha256 = false;
     bool defender_scan = false;
+    std::optional<std::string> expected_sha256;
     std::filesystem::path archive;
 };
 
@@ -435,71 +418,25 @@ flitzzip::OperationStats compress_by_format(flitzzip::ArchiveFormat archive_form
     if (command.neutron_star && archive_format != flitzzip::ArchiveFormat::FlitzZip) {
         throw flitzzip::ArchiveError("Neutron star mode is available only for native FLZIP creation");
     }
-    if (command.verify_after_write && archive_format != flitzzip::ArchiveFormat::FlitzZip &&
-        archive_format != flitzzip::ArchiveFormat::Zip) {
-        throw flitzzip::ArchiveError("verify-after-write is currently supported only for FLZIP and ZIP");
-    }
-    switch (archive_format) {
-    case flitzzip::ArchiveFormat::FlitzZip: {
-        flitzzip::CompressOptions options;
-        options.gpu_required = command.require_gpu;
-        options.force_cpu = command.force_cpu;
-        options.worker_count = command.workers;
-        options.max_inflight_chunks = command.inflight;
-        options.block_size = command.block_size;
-        options.compression_level = command.compression_level;
-        options.compression_mode = command.neutron_star ? flitzzip::NativeCompressionMode::NeutronStar
-                                                        : flitzzip::NativeCompressionMode::Standard;
-        options.verify_after_write = command.verify_after_write;
-        return flitzzip::compress_flzip(command.sources, command.output, options);
-    }
-    case flitzzip::ArchiveFormat::Zip:
-        reject_compat_create_tuning("ZIP", command.require_gpu, command.force_cpu, command.flzip_tuning_requested);
-        return flitzzip::compress_zip(command.sources, command.output, command.compression_level, {},
-                                      command.verify_after_write);
-    case flitzzip::ArchiveFormat::Tar:
-        reject_compat_create_tuning("TAR", command.require_gpu, command.force_cpu, command.flzip_tuning_requested);
-        reject_compat_compression_level("TAR", command.compression_level_requested);
-        return flitzzip::compress_tar(command.sources, command.output);
-    case flitzzip::ArchiveFormat::TarGzip:
-        reject_compat_create_tuning("TAR.GZ", command.require_gpu, command.force_cpu, command.flzip_tuning_requested);
-        return flitzzip::compress_tar_gzip(command.sources, command.output, command.compression_level);
-    case flitzzip::ArchiveFormat::TarBzip2:
-        reject_compat_create_tuning("TAR.BZ2", command.require_gpu, command.force_cpu, command.flzip_tuning_requested);
-        return flitzzip::compress_tar_bzip2(command.sources, command.output, command.compression_level);
-    case flitzzip::ArchiveFormat::TarZstd:
-        reject_compat_create_tuning("TAR.ZST", command.require_gpu, command.force_cpu, command.flzip_tuning_requested);
-        return flitzzip::compress_tar_zstd(command.sources, command.output, command.compression_level);
-    case flitzzip::ArchiveFormat::Gzip:
-        reject_compat_create_tuning("Gzip", command.require_gpu, command.force_cpu, command.flzip_tuning_requested);
-        return flitzzip::compress_gzip(command.sources, command.output, command.compression_level);
-    case flitzzip::ArchiveFormat::Bzip2:
-        reject_compat_create_tuning("Bzip2", command.require_gpu, command.force_cpu, command.flzip_tuning_requested);
-        return flitzzip::compress_bzip2(command.sources, command.output, command.compression_level);
-    case flitzzip::ArchiveFormat::Zstd:
-        reject_compat_create_tuning("Zstandard", command.require_gpu, command.force_cpu,
+    const auto tuning = flitzzip::archive_tuning_support(archive_format);
+    if (!tuning.create_label.empty()) {
+        reject_compat_create_tuning(tuning.create_label, command.require_gpu, command.force_cpu,
                                     command.flzip_tuning_requested);
-        return flitzzip::compress_zstd(command.sources, command.output, command.compression_level);
-    case flitzzip::ArchiveFormat::UnixCompress:
-        reject_compat_create_tuning("Unix Compress", command.require_gpu, command.force_cpu,
-                                    command.flzip_tuning_requested);
-        reject_compat_compression_level("Unix Compress", command.compression_level_requested);
-        return flitzzip::compress_unix_compress(command.sources, command.output);
-    case flitzzip::ArchiveFormat::Cpio:
-        reject_compat_create_tuning("CPIO", command.require_gpu, command.force_cpu, command.flzip_tuning_requested);
-        reject_compat_compression_level("CPIO", command.compression_level_requested);
-        return flitzzip::compress_cpio(command.sources, command.output);
-    case flitzzip::ArchiveFormat::CpioGzip:
-        reject_compat_create_tuning("CPIO.GZ", command.require_gpu, command.force_cpu, command.flzip_tuning_requested);
-        return flitzzip::compress_cpio_gzip(command.sources, command.output, command.compression_level);
-    case flitzzip::ArchiveFormat::Ar:
-        reject_compat_create_tuning("AR", command.require_gpu, command.force_cpu, command.flzip_tuning_requested);
-        reject_compat_compression_level("AR", command.compression_level_requested);
-        return flitzzip::compress_ar(command.sources, command.output);
-    default:
-        throw flitzzip::ArchiveError(std::string("archive format recognized but not implemented for compression: ") +
-                                     flitzzip::archive_format_info(archive_format).key);
+        if (!tuning.accepts_compression_level) {
+            reject_compat_compression_level(tuning.create_label, command.compression_level_requested);
+        }
     }
+    flitzzip::CompressOptions options;
+    options.gpu_required = command.require_gpu;
+    options.force_cpu = command.force_cpu;
+    options.worker_count = command.workers;
+    options.max_inflight_chunks = command.inflight;
+    options.block_size = command.block_size;
+    options.compression_level = command.compression_level;
+    options.compression_mode =
+        command.neutron_star ? flitzzip::NativeCompressionMode::NeutronStar : flitzzip::NativeCompressionMode::Standard;
+    options.verify_after_write = command.verify_after_write;
+    return flitzzip::create_archive_as(archive_format, command.sources, command.output, options);
 }
 
 // Purpose: Execute the `compress` CLI command.
@@ -521,7 +458,7 @@ int run_compress_command(const std::vector<std::string>& args) {
     if (command.defender_scan || command.sha256) {
         const auto archive_source = flitzzip::pin_source_file(command.output);
         if (command.defender_scan) {
-            print_defender_scan(archive_source.path(), true);
+            require_defender_scan(archive_source.path());
         }
         if (command.sha256) {
             print_integrity_hash(archive_source.path());
@@ -529,6 +466,16 @@ int run_compress_command(const std::vector<std::string>& args) {
     }
     flitzzip::cli::print_operation_stats(std::cout, stats);
     return 0;
+}
+
+flitzzip::UnixCompressAlignment parse_unix_compress_alignment(std::string_view choice) {
+    if (choice == "standard") {
+        return flitzzip::UnixCompressAlignment::Standard;
+    }
+    if (choice == "flitzzip-legacy") {
+        return flitzzip::UnixCompressAlignment::FlitzZipLegacy;
+    }
+    throw flitzzip::ArchiveError("--z-alignment expects standard or flitzzip-legacy");
 }
 
 // Purpose: Parse `extract` command options without running filesystem operations.
@@ -548,6 +495,8 @@ CliExtractCommand parse_extract_command(const std::vector<std::string>& args) {
         } else if (args[i] == "--name-encoding") {
             command.name_encoding = flitzzip::parse_archive_name_encoding(require_arg(args, i, "--name-encoding"));
             command.name_encoding_requested = true;
+        } else if (args[i] == "--z-alignment") {
+            command.z_alignment = parse_unix_compress_alignment(require_arg(args, i, "--z-alignment"));
         } else if (args[i] == "--output") {
             command.output = cli_path_argument(require_arg(args, i, "--output"));
         } else if (args[i] == "--require-gpu") {
@@ -566,6 +515,8 @@ CliExtractCommand parse_extract_command(const std::vector<std::string>& args) {
             command.validate_before_publish = true;
         } else if (args[i] == "--sha256") {
             command.sha256 = true;
+        } else if (args[i] == "--expect-sha256") {
+            read_expected_sha256_option(args, i, command.expected_sha256);
         } else if (args[i] == "--defender-scan") {
             command.defender_scan = true;
         } else {
@@ -581,159 +532,23 @@ CliExtractCommand parse_extract_command(const std::vector<std::string>& args) {
     return command;
 }
 
-// Purpose: Reject FLZIP-only extraction tuning on a compatibility backend.
-// Inputs: `label` names the backend family and `command` carries parsed GPU/tuning flags.
-// Outputs: Returns normally when compatibility extraction is untuned; throws `ArchiveError` otherwise.
-void reject_extract_tuning(std::string_view label, const CliExtractCommand& command) {
-    reject_compat_extract_tuning(label, command.require_gpu, command.force_cpu, command.flzip_tuning_requested);
-}
-
-// Purpose: Run native FLZIP extraction from parsed CLI options.
-// Inputs: `command` contains archive path, output directory, overwrite policy, and FLZIP tuning flags.
-// Outputs: Returns operation statistics from `extract_flzip`.
-flitzzip::OperationStats extract_native_flzip(const CliExtractCommand& command) {
-    flitzzip::ExtractOptions options;
-    options.gpu_required = command.require_gpu;
-    options.force_cpu = command.force_cpu;
-    options.overwrite = command.overwrite;
-    options.worker_count = command.workers;
-    options.max_inflight_chunks = command.inflight;
-    return flitzzip::extract_flzip(command.archive, command.output, options);
-}
-
-// Purpose: Run ZIP, TAR, and single-stream compatibility extraction routes.
-// Inputs: `archive_format` is concrete and `command` contains paths plus overwrite policy.
-// Outputs: Returns operation statistics when the format belongs to this group; otherwise returns empty.
-std::optional<flitzzip::OperationStats> extract_stream_or_tar_format(flitzzip::ArchiveFormat archive_format,
-                                                                     const CliExtractCommand& command) {
-    switch (archive_format) {
-    case flitzzip::ArchiveFormat::Zip:
-    case flitzzip::ArchiveFormat::Zipx:
-        reject_extract_tuning("ZIP/ZIPX", command);
-        return flitzzip::extract_zip(command.archive, command.output, command.overwrite);
-    case flitzzip::ArchiveFormat::SevenZip:
-        reject_extract_tuning("7z", command);
-        return flitzzip::extract_7z(command.archive, command.output, command.overwrite);
-    case flitzzip::ArchiveFormat::Tar:
-        reject_extract_tuning("TAR", command);
-        return flitzzip::extract_tar(command.archive, command.output, command.overwrite);
-    case flitzzip::ArchiveFormat::TarGzip:
-        reject_extract_tuning("TAR.GZ", command);
-        return flitzzip::extract_tar_gzip(command.archive, command.output, command.overwrite);
-    case flitzzip::ArchiveFormat::TarBzip2:
-        reject_extract_tuning("TAR.BZ2", command);
-        return flitzzip::extract_tar_bzip2(command.archive, command.output, command.overwrite);
-    case flitzzip::ArchiveFormat::TarXz:
-        reject_extract_tuning("TAR.XZ", command);
-        return flitzzip::extract_tar_xz(command.archive, command.output, command.overwrite);
-    case flitzzip::ArchiveFormat::TarLzip:
-        reject_extract_tuning("TAR.LZ", command);
-        return flitzzip::extract_tar_lzip(command.archive, command.output, command.overwrite);
-    case flitzzip::ArchiveFormat::TarZstd:
-        reject_extract_tuning("TAR.ZST", command);
-        return flitzzip::extract_tar_zstd(command.archive, command.output, command.overwrite);
-    case flitzzip::ArchiveFormat::Gzip:
-        reject_extract_tuning("Gzip", command);
-        return flitzzip::extract_gzip_file(command.archive, command.output, command.overwrite);
-    case flitzzip::ArchiveFormat::Bzip2:
-        reject_extract_tuning("Bzip2", command);
-        return flitzzip::extract_bzip2_file(command.archive, command.output, command.overwrite);
-    case flitzzip::ArchiveFormat::Xz:
-        reject_extract_tuning("XZ", command);
-        return flitzzip::extract_xz_file(command.archive, command.output, command.overwrite);
-    case flitzzip::ArchiveFormat::Lzma:
-        reject_extract_tuning("LZMA", command);
-        return flitzzip::extract_lzma_file(command.archive, command.output, command.overwrite);
-    case flitzzip::ArchiveFormat::Lzip:
-        reject_extract_tuning("lzip", command);
-        return flitzzip::extract_lzip_file(command.archive, command.output, command.overwrite);
-    case flitzzip::ArchiveFormat::Zstd:
-        reject_extract_tuning("Zstandard", command);
-        return flitzzip::extract_zstd_file(command.archive, command.output, command.overwrite);
-    case flitzzip::ArchiveFormat::UnixCompress:
-        reject_extract_tuning("Unix Compress", command);
-        return flitzzip::extract_unix_compress_file(command.archive, command.output, command.overwrite);
-    case flitzzip::ArchiveFormat::Base64:
-        reject_extract_tuning("Base64", command);
-        return flitzzip::extract_base64_file(command.archive, command.output, command.overwrite);
-    case flitzzip::ArchiveFormat::Hqx:
-        reject_extract_tuning("HQX", command);
-        return flitzzip::extract_hqx_file(command.archive, command.output, command.overwrite);
-    case flitzzip::ArchiveFormat::MacBinary:
-        reject_extract_tuning("MacBinary", command);
-        return flitzzip::extract_macbinary_file(command.archive, command.output, command.overwrite);
-    case flitzzip::ArchiveFormat::Xxe:
-        reject_extract_tuning("XXE", command);
-        return flitzzip::extract_xxe_file(command.archive, command.output, command.overwrite);
-    case flitzzip::ArchiveFormat::Uue:
-        reject_extract_tuning("UUE", command);
-        return flitzzip::extract_uue_file(command.archive, command.output, command.overwrite);
-    default:
-        return std::nullopt;
-    }
-}
-
-// Purpose: Run package/container compatibility extraction routes.
-// Inputs: `archive_format` is concrete and `command` contains paths plus overwrite policy.
-// Outputs: Returns operation statistics when the format belongs to this group; otherwise returns empty.
-std::optional<flitzzip::OperationStats> extract_container_format(flitzzip::ArchiveFormat archive_format,
-                                                                 const CliExtractCommand& command) {
-    switch (archive_format) {
-    case flitzzip::ArchiveFormat::Cab:
-        reject_extract_tuning("CAB", command);
-        return flitzzip::extract_cab(command.archive, command.output, command.overwrite);
-    case flitzzip::ArchiveFormat::Iso:
-        reject_extract_tuning("ISO", command);
-        return flitzzip::extract_iso(command.archive, command.output, command.overwrite);
-    case flitzzip::ArchiveFormat::Cpio:
-        reject_extract_tuning("CPIO", command);
-        return flitzzip::extract_cpio(command.archive, command.output, command.overwrite, {}, command.name_encoding);
-    case flitzzip::ArchiveFormat::CpioGzip:
-        reject_extract_tuning("CPIO.GZ", command);
-        return flitzzip::extract_cpio_gzip(command.archive, command.output, command.overwrite, {},
-                                           command.name_encoding);
-    case flitzzip::ArchiveFormat::Ar:
-    case flitzzip::ArchiveFormat::Deb:
-        reject_extract_tuning("AR/DEB", command);
-        return flitzzip::extract_ar(command.archive, command.output, command.overwrite, {}, command.name_encoding);
-    case flitzzip::ArchiveFormat::Arj:
-        reject_extract_tuning("ARJ", command);
-        return flitzzip::extract_arj(command.archive, command.output, command.overwrite);
-    case flitzzip::ArchiveFormat::Arc:
-        reject_extract_tuning("ARC", command);
-        return flitzzip::extract_arc(command.archive, command.output, command.overwrite);
-    case flitzzip::ArchiveFormat::Rpm:
-        reject_extract_tuning("RPM", command);
-        return flitzzip::extract_rpm(command.archive, command.output, command.overwrite, {}, command.name_encoding);
-    case flitzzip::ArchiveFormat::Lha:
-        reject_extract_tuning("LHA", command);
-        return flitzzip::extract_lha(command.archive, command.output, command.overwrite);
-    case flitzzip::ArchiveFormat::Wim:
-        reject_extract_tuning("WIM", command);
-        return flitzzip::extract_wim(command.archive, command.output, command.overwrite);
-    case flitzzip::ArchiveFormat::Xar:
-        reject_extract_tuning("XAR", command);
-        return flitzzip::extract_xar(command.archive, command.output, command.overwrite);
-    default:
-        return std::nullopt;
-    }
-}
-
 // Purpose: Run the selected extract backend after command-line validation.
-// Inputs: `archive_format` is concrete and `command` contains parsed extraction options.
-// Outputs: Returns operation statistics; throws for unsupported formats or backend errors.
+// Inputs: Concrete format, parsed native or compatibility options and caller-selected publication path.
+// Outputs: Returns operation statistics; throws for invalid tuning or backend failure.
 flitzzip::OperationStats extract_by_format(flitzzip::ArchiveFormat archive_format, const CliExtractCommand& command) {
-    if (archive_format == flitzzip::ArchiveFormat::FlitzZip) {
-        return extract_native_flzip(command);
+    const auto tuning = flitzzip::archive_tuning_support(archive_format);
+    if (!tuning.extract_label.empty()) {
+        reject_compat_extract_tuning(tuning.extract_label, command.require_gpu, command.force_cpu,
+                                     command.flzip_tuning_requested);
     }
-    if (auto result = extract_stream_or_tar_format(archive_format, command); result.has_value()) {
-        return *result;
-    }
-    if (auto result = extract_container_format(archive_format, command); result.has_value()) {
-        return *result;
-    }
-    throw flitzzip::ArchiveError(std::string("archive format recognized but not implemented for extraction: ") +
-                                 flitzzip::archive_format_info(archive_format).key);
+    return flitzzip::extract_archive_as(archive_format, command.archive, command.output,
+                                        {.native = {.gpu_required = command.require_gpu,
+                                                    .force_cpu = command.force_cpu,
+                                                    .overwrite = command.overwrite,
+                                                    .worker_count = command.workers,
+                                                    .max_inflight_chunks = command.inflight},
+                                         .name_encoding = command.name_encoding,
+                                         .unix_compress_alignment = command.z_alignment});
 }
 
 // Purpose: Execute the `extract` CLI command.
@@ -750,26 +565,34 @@ int run_extract_command(const std::vector<std::string>& args) {
     }
     const auto archive_source = flitzzip::pin_source_file(command.archive);
     command.archive = archive_source.path();
-    if (command.sha256) {
+    std::optional<flitzzip::IntegrityResult> matched_hash;
+    if (command.expected_sha256) {
+        matched_hash = flitzzip::require_matching_sha256(archive_source.path(), *command.expected_sha256);
+    } else if (command.sha256) {
         print_integrity_hash(archive_source.path());
     }
     if (command.defender_scan) {
-        print_defender_scan(archive_source.path(), true);
+        require_defender_scan(archive_source.path());
     }
     const auto archive_format = resolve_cli_archive_format(command.format, archive_source.path(), true);
     reject_unsupported_cli_format(archive_format, "extract");
     if (command.name_encoding_requested && !flitzzip::archive_format_info(archive_format).supports_name_encoding) {
         throw flitzzip::ArchiveError("--name-encoding is supported only for CPIO, CPIO.GZ, AR, DEB, and RPM");
     }
+    if (command.z_alignment != flitzzip::UnixCompressAlignment::Automatic &&
+        archive_format != flitzzip::ArchiveFormat::UnixCompress) {
+        throw flitzzip::ArchiveError("--z-alignment is supported only for Unix Compress (.Z)");
+    }
     flitzzip::OperationStats stats;
     const auto extraction_start = std::chrono::steady_clock::now();
     std::function<void(const std::filesystem::path&)> inspect_output;
     if (command.defender_scan)
-        inspect_output = [](const auto& directory) { print_defender_scan(directory, true); };
+        inspect_output = [](const auto& directory) { require_defender_scan(directory); };
     flitzzip::extract_with_publication(
         {.destination = command.output,
          .overwrite = command.overwrite,
-         .validate_before_publish = command.validate_before_publish},
+         .validate_before_publish = command.validate_before_publish,
+         .source = &archive_source},
         [&](const auto& directory, bool overwrite) {
             auto extraction = command;
             extraction.output = directory;
@@ -778,6 +601,9 @@ int run_extract_command(const std::vector<std::string>& args) {
         },
         inspect_output);
     stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - extraction_start).count();
+    if (matched_hash) {
+        print_expected_sha256_match(*matched_hash);
+    }
     flitzzip::cli::print_operation_stats(std::cout, stats);
     if (command.sha256) {
         print_integrity_hash(command.output, "output_integrity");
@@ -985,6 +811,8 @@ CliVerifyCommand parse_verify_command(const std::vector<std::string>& args) {
             }
             command.archive = cli_path_argument(args[i + 1]);
             break;
+        } else if (args[i] == "--json") {
+            command.json = true;
         } else if (args[i] == "--require-gpu") {
             command.require_gpu = true;
         } else if (args[i] == "--force-cpu") {
@@ -997,8 +825,20 @@ CliVerifyCommand parse_verify_command(const std::vector<std::string>& args) {
             command.flzip_tuning_requested = true;
         } else if (args[i] == "--sha256") {
             command.sha256 = true;
+        } else if (args[i] == "--expect-sha256") {
+            read_expected_sha256_option(args, i, command.expected_sha256);
         } else if (args[i] == "--defender-scan") {
             command.defender_scan = true;
+        } else if (args[i] == "--z-alignment") {
+            if (command.z_alignment != flitzzip::UnixCompressAlignment::Automatic) {
+                throw flitzzip::ArchiveError("verify accepts only one --z-alignment");
+            }
+            command.z_alignment = parse_unix_compress_alignment(require_arg(args, i, "--z-alignment"));
+        } else if (args[i] == "--name-encoding") {
+            if (command.name_encoding) {
+                throw flitzzip::ArchiveError("verify accepts only one --name-encoding");
+            }
+            command.name_encoding = flitzzip::parse_archive_name_encoding(require_arg(args, i, "--name-encoding"));
         } else if (args[i].starts_with("--")) {
             throw flitzzip::ArchiveError("unknown verify argument: " + args[i]);
         } else {
@@ -1011,12 +851,15 @@ CliVerifyCommand parse_verify_command(const std::vector<std::string>& args) {
     return command;
 }
 
-// Purpose: Execute read-only verification for native FLZIP and supported ZIP archives.
+// Purpose: Execute read-only verification through the selected format's verifier.
 // Inputs: `args` is the full argument vector beginning with `verify`; GPU/worker flags apply only to FLZIP.
 // Outputs: Reports completion only after all requested checks succeed on one pinned source; errors fail the command.
 int run_verify_command(const std::vector<std::string>& args) {
-    auto command = parse_verify_command(args);
+    const auto command = parse_verify_command(args);
     if (command.archive.empty()) {
+        if (command.json) {
+            throw flitzzip::ArchiveError("verify --json accepts exactly one archive");
+        }
         flitzzip::cli::print_usage(std::cout);
         return 2;
     }
@@ -1024,29 +867,156 @@ int run_verify_command(const std::vector<std::string>& args) {
         throw flitzzip::GpuError("--require-gpu and --force-cpu are mutually exclusive");
     }
     const auto archive_source = flitzzip::pin_source_file(command.archive);
-    command.archive = archive_source.path();
-    const auto format = flitzzip::detect_archive_format(command.archive);
-    flitzzip::OperationStats stats;
-    if (format == flitzzip::ArchiveFormat::Zip || format == flitzzip::ArchiveFormat::Zipx) {
-        reject_compat_extract_tuning("ZIP", command.require_gpu, command.force_cpu, command.flzip_tuning_requested);
-        stats = flitzzip::verify_zip(command.archive);
-    } else if (format == flitzzip::ArchiveFormat::FlitzZip) {
-        flitzzip::ExtractOptions options;
-        options.gpu_required = command.require_gpu;
-        options.force_cpu = command.force_cpu;
-        options.worker_count = command.workers;
-        options.max_inflight_chunks = command.inflight;
-        stats = flitzzip::verify_flzip(command.archive, options);
-    } else {
-        throw flitzzip::ArchiveError("read-only verify is currently supported only for FLZIP and ZIP");
+    const auto& archive = archive_source.path();
+    const auto format = flitzzip::detect_archive_format(archive);
+    const auto verify = flitzzip::archive_verifier_for(format);
+    if (!verify) {
+        throw flitzzip::ArchiveError(
+            "read-only verify is currently supported only for formats marked can_verify=true in formats --operations");
     }
-    if (command.sha256) {
-        print_integrity_hash(command.archive);
+    if (command.z_alignment != flitzzip::UnixCompressAlignment::Automatic &&
+        format != flitzzip::ArchiveFormat::UnixCompress) {
+        throw flitzzip::ArchiveError("--z-alignment is supported only for Unix Compress (.Z)");
+    }
+    if (command.name_encoding && !flitzzip::archive_format_info(format).supports_name_encoding) {
+        throw flitzzip::ArchiveError("--name-encoding is not supported for verification of this archive format");
+    }
+    if (format != flitzzip::ArchiveFormat::FlitzZip) {
+        const auto label = format == flitzzip::ArchiveFormat::Zip || format == flitzzip::ArchiveFormat::Zipx
+                               ? std::string_view("ZIP")
+                               : flitzzip::archive_tuning_support(format).extract_label;
+        reject_compat_extract_tuning(label, command.require_gpu, command.force_cpu, command.flzip_tuning_requested);
+    }
+
+    std::optional<flitzzip::IntegrityResult> source_hash;
+    if (command.expected_sha256) {
+        source_hash = flitzzip::require_matching_sha256(archive, *command.expected_sha256);
+    }
+
+    const flitzzip::ArchiveVerificationOptions options{
+        .native = {.gpu_required = command.require_gpu,
+                   .force_cpu = command.force_cpu,
+                   .worker_count = command.workers,
+                   .max_inflight_chunks = command.inflight},
+        .name_encoding = command.name_encoding.value_or(flitzzip::ArchivePathEncoding::Utf8),
+        .unix_compress_alignment = command.z_alignment};
+    const auto stats = verify(archive, options, {});
+    if (command.sha256 && !source_hash) {
+        source_hash = flitzzip::hash_path(archive, flitzzip::IntegrityMode::Sha256);
+    }
+    if (!command.json && source_hash) {
+        if (command.expected_sha256) {
+            print_expected_sha256_match(*source_hash);
+        } else {
+            print_integrity_result(*source_hash);
+        }
     }
     if (command.defender_scan) {
-        print_defender_scan(command.archive, true);
+        require_defender_scan(archive, command.json ? nullptr : &std::cout);
     }
-    flitzzip::cli::print_operation_stats(std::cout, stats);
+    if (command.json) {
+        flitzzip::cli::print_verification_json(std::cout,
+                                               {.format = format,
+                                                .stats = stats,
+                                                .source_hash = std::move(source_hash),
+                                                .expected_digest_checked = command.expected_sha256.has_value(),
+                                                .defender_scan_completed = command.defender_scan});
+        if (!std::cout.flush()) {
+            throw flitzzip::ArchiveError("failed to write archive verification report");
+        }
+    } else {
+        flitzzip::cli::print_operation_stats(std::cout, stats);
+    }
+    return 0;
+}
+
+struct CliInspectCommand {
+    std::filesystem::path archive;
+    flitzzip::ArchiveInspectionOptions options;
+    bool json = false;
+};
+
+CliInspectCommand parse_inspect_command(const std::vector<std::string>& args) {
+    CliInspectCommand command;
+    bool archive_seen = false;
+    for (std::size_t i = 1; i < args.size(); ++i) {
+        if (args[i] == "--") {
+            if (archive_seen || args.size() - i != 2U) {
+                throw flitzzip::ArchiveError("inspect accepts exactly one archive");
+            }
+            command.archive = cli_path_argument(args[i + 1U]);
+            break;
+        } else if (args[i] == "--json") {
+            command.json = true;
+        } else if (args[i] == "--output") {
+            if (command.options.destination) {
+                throw flitzzip::ArchiveError("inspect accepts only one --output destination");
+            }
+            command.options.destination = cli_path_argument(require_arg(args, i, "--output"));
+            if (command.options.destination->empty()) {
+                throw flitzzip::ArchiveError("inspect requires a nonempty destination path");
+            }
+        } else if (args[i] == "--overwrite") {
+            command.options.overwrite = true;
+        } else if (args[i] == "--expect-sha256") {
+            read_expected_sha256_option(args, i, command.options.expected_sha256);
+        } else if (args[i] == "--name-encoding") {
+            if (command.options.name_encoding) {
+                throw flitzzip::ArchiveError("inspect accepts only one --name-encoding");
+            }
+            command.options.name_encoding =
+                flitzzip::parse_archive_name_encoding(require_arg(args, i, "--name-encoding"));
+        } else {
+            if (args[i].starts_with("--")) {
+                throw flitzzip::ArchiveError("unknown inspect argument: " + args[i]);
+            }
+            if (archive_seen) {
+                throw flitzzip::ArchiveError("inspect accepts exactly one archive");
+            }
+            command.archive = cli_path_argument(args[i]);
+            archive_seen = true;
+        }
+    }
+    if (command.archive.empty()) {
+        throw flitzzip::ArchiveError("inspect accepts exactly one archive");
+    }
+    return command;
+}
+
+// Read the entire admitted inventory and requested destination snapshot before reporting any rows.
+int run_inspect_command(const std::vector<std::string>& args) {
+    if (args.size() == 1U) {
+        flitzzip::cli::print_usage(std::cout);
+        return 2;
+    }
+    const auto command = parse_inspect_command(args);
+    const auto inspection = flitzzip::inspect_archive(command.archive, command.options);
+    if (command.json) {
+        flitzzip::cli::print_inspection_json(std::cout, inspection);
+    } else {
+        flitzzip::cli::print_inspection_text(std::cout, inspection);
+    }
+    if (!std::cout.flush()) {
+        throw flitzzip::ArchiveError("failed to write archive inventory");
+    }
+    return inspection.destination && inspection.destination->has_conflicts() ? 1 : 0;
+}
+
+// Identify one path using the same detector for text and structured output.
+// A literal separator allows filenames such as --json. Invalid command shapes use exit code 2.
+int run_identify_command(const std::vector<std::string>& args) {
+    const bool json = args.size() > 1U && args[1] == "--json";
+    std::size_t operand = json ? 2U : 1U;
+    const bool literal = operand < args.size() && args[operand] == "--";
+    if (literal) {
+        ++operand;
+    }
+    if (args.size() != operand + 1U || (!literal && args[operand] == "--json")) {
+        flitzzip::cli::print_usage(std::cout);
+        return 2;
+    }
+    const auto format = resolve_cli_archive_format("auto", cli_path_argument(args[operand]), true);
+    flitzzip::cli::print_identified_format(std::cout, flitzzip::archive_format_info(format), json);
     return 0;
 }
 
@@ -1054,6 +1024,13 @@ int run_verify_command(const std::vector<std::string>& args) {
 // Inputs: `args` is the full argument vector beginning with an informational command.
 // Outputs: Returns the command exit code or `std::nullopt` when `args[0]` is not informational.
 std::optional<int> run_info_command(const std::vector<std::string>& args) {
+    if (args[0] == "help" || (args.size() == 2 && args[1] == "--help")) {
+        if (args.size() == 2 && flitzzip::cli::print_command_usage(std::cout, args[0] == "help" ? args[1] : args[0])) {
+            return 0;
+        }
+        flitzzip::cli::print_usage(std::cout);
+        return args.size() == 1 ? 0 : 2;
+    }
     if (args[0] == "--help" || args[0] == "--version") {
         if (args.size() != 1) {
             flitzzip::cli::print_usage(std::cout);
@@ -1093,26 +1070,21 @@ std::optional<int> run_info_command(const std::vector<std::string>& args) {
         return code;
     }
     if (args[0] == "formats") {
-        if (args.size() != 1) {
+        using flitzzip::cli::FormatRegistryOutput;
+        auto style = FormatRegistryOutput::Text;
+        if (args.size() == 2 && args[1] == "--operations") {
+            style = FormatRegistryOutput::Operations;
+        } else if (args.size() == 2 && args[1] == "--json") {
+            style = FormatRegistryOutput::Json;
+        } else if (args.size() != 1) {
             flitzzip::cli::print_usage(std::cout);
             return 2;
         }
-        print_format_registry();
+        flitzzip::cli::print_format_registry(std::cout, style);
         return 0;
     }
     if (args[0] == "identify") {
-        if (args.size() != 2) {
-            flitzzip::cli::print_usage(std::cout);
-            return 2;
-        }
-        const auto format = resolve_cli_archive_format("auto", cli_path_argument(args[1]), true);
-        const auto& info = flitzzip::archive_format_info(format);
-        std::cout << "format=" << info.key << " display=\"" << info.display_name << "\""
-                  << " can_create=" << (info.can_create ? "true" : "false")
-                  << " can_extract=" << (info.can_extract ? "true" : "false")
-                  << " gpu_native=" << (info.gpu_native ? "true" : "false")
-                  << " bundled_native=" << (info.bundled_native ? "true" : "false") << "\n";
-        return 0;
+        return run_identify_command(args);
     }
     return std::nullopt;
 }
@@ -1162,6 +1134,9 @@ int run_cli_command(const std::vector<std::string>& args) {
     }
     if (args[0] == "verify") {
         return run_verify_command(args);
+    }
+    if (args[0] == "inspect") {
+        return run_inspect_command(args);
     }
     flitzzip::cli::print_usage(std::cout);
     return 2;

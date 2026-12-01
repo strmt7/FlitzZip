@@ -309,6 +309,39 @@ Assert-Selector (Test-RequiredCommand -Plan $archivePlan -Id "short-fuzz-smoke")
 Assert-Selector (-not (Test-Workflow -Plan $archivePlan -Name "fuzzing")) "archive parser changes must not block normal waits on fuzzing"
 Assert-Selector (-not (Test-LongRunningWorkflow -Plan $archivePlan -Name "fuzzing")) "ZIP is not compiled by the hosted fuzz build and must not start unrelated sanitizer jobs"
 
+foreach ($interopInput in @('tools/compatibility_interop_smoke.ps1', 'tools/native_wire_interop.py',
+        'src/core/archive_blocks.cpp', 'src/core/archive_blocks.hpp', 'src/core/archive_block_types.hpp')) {
+    $interopPlan = Get-FlitzZipVerificationPlan -ChangedPath @($interopInput) -Checkpoint intermediate
+    Assert-Selector (Test-RequiredCommand -Plan $interopPlan -Id 'compatibility-interop-smoke') "interop inputs must run their smoke: $interopInput"
+}
+
+# Shared archive workflow inputs must reach the matrix locally and on the hosted build.
+$archiveWorkflowInputs = [ordered]@{
+    'src/core/archive_inspection.cpp' = 'parser'
+    'src/core/archive_inspection.hpp' = 'parser'
+    'src/core/archive_stream_progress.hpp' = 'parser'
+    'src/core/pinned_archive_input.hpp' = 'parser'
+    'src/core/archive_input_range.hpp' = 'parser'
+    'src/core/archive_operations.cpp' = 'routing'
+    'src/core/archive_operations.hpp' = 'routing'
+    'src/cli/main.cpp' = 'cli'
+    'src/cli/inspection_output.hpp' = 'cli'
+    'src/cli/json_output.hpp' = 'cli'
+    'src/cli/verification_output.hpp' = 'cli'
+    'src/cli/usage_output.hpp' = 'cli'
+}
+foreach ($path in $archiveWorkflowInputs.Keys) {
+    $expectedInterop = $archiveWorkflowInputs[$path] -ne 'cli'
+    $expectedParser = $archiveWorkflowInputs[$path] -eq 'parser'
+    $archiveWorkflow = Get-FlitzZipVerificationPlan -ChangedPath @($path) -Checkpoint intermediate
+    Assert-Selector (Test-RequiredCommand -Plan $archiveWorkflow -Id 'format-matrix-smoke') "archive workflow inputs require the format matrix: $path"
+    Assert-Selector ((Test-RequiredCommand -Plan $archiveWorkflow -Id 'compatibility-interop-smoke') -eq $expectedInterop) "archive readers and routing require independent interoperability: $path"
+    Assert-Selector ((Test-RequiredCommand -Plan $archiveWorkflow -Id 'short-fuzz-smoke') -eq $expectedParser) "archive reader inputs retain their short fuzz check: $path"
+    Assert-Selector (Test-Workflow -Plan $archiveWorkflow -Name 'windows-ci') "archive workflow inputs require the hosted Windows run: $path"
+    $hostedArchiveWorkflow = Get-FlitzZipHostedNativePlan -Paths @($path) -Configuration Release
+    Assert-Selector ($hostedArchiveWorkflow.build -and $hostedArchiveWorkflow.formatMatrix) "hosted matrix keeps its native build producer: $path"
+}
+
 $guiPlan = Get-FlitzZipVerificationPlan -ChangedPath @("src/app/main_window.cpp")
 Assert-Selector (Test-RequiredCommand -Plan $guiPlan -Id "gui-smoke") "GUI changes must run GUI smoke"
 Assert-Selector (Test-Workflow -Plan $guiPlan -Name "windows-ci") "GUI changes must wait for windows-ci"
@@ -896,8 +929,11 @@ foreach ($path in @('resources/settings/settings-v4.schema.json', 'tests/fixture
     Assert-Selector (Test-RequiredCommand -Plan $profilePlan -Id 'settings-evolution-contracts') 'profile contract inputs must execute compatibility tests'
     Assert-Selector (Test-OwnedWorkflowPathFilter -Workflow 'component-contracts' -Path $path) 'hosted compatibility contracts must include schema and history fixtures'
 }
-$versionPlan = Get-FlitzZipVerificationPlan -ChangedPath @('cmake/FlitzZipMsiVersion.cmake') -Checkpoint intermediate
-Assert-Selector (Test-RequiredCommand -Plan $versionPlan -Id 'msi-version-contracts') 'native MSI ordering policy requires its independent boundary controls'
+foreach ($path in @('cmake/FlitzZipMsiVersion.cmake', 'cmake/FlitzZipPackageVersion.cmake',
+        'tools/fixtures/package_version.cmake', 'tools/fixtures/package_version_identity.ps1')) {
+    $versionPlan = Get-FlitzZipVerificationPlan -ChangedPath @($path) -Checkpoint intermediate
+    Assert-Selector (Test-RequiredCommand -Plan $versionPlan -Id 'msi-version-contracts') "package version parsing and MSI ordering require their boundary controls: $path"
+}
 $installerPlan = Get-FlitzZipVerificationPlan -ChangedPath @('tests/installer/lifecycle/fail_upgrade.c') -Checkpoint intermediate
 Assert-Selector (Test-RequiredCommand -Plan $installerPlan -Id 'installer-authoring-contracts') 'installer fixture code requires actual compiled protocol controls'
 Assert-Selector (-not (Test-RequiredCommand -Plan $installerPlan -Id 'unit-tests')) 'separate installer fixture code must not select unrelated product tests'

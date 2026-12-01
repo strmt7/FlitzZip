@@ -29,6 +29,9 @@ explicit:
   its declared records, without trailing bytes. Entry payload windows remain
   entirely before the index. The directory flag is exactly zero or one.
   Readers reject inconsistent framing before creating extraction outputs.
+  The file reader consumes this extent through one reusable 64 KiB window.
+  It checks entry and block counts against the remaining extent before
+  reserving their record storage. Inspection can cancel before each refill.
 - Archive path bytes are UTF-8. Extraction converts them explicitly to native
   Windows paths, independent of the host ANSI code page. This preserves the
   existing index encoding and does not require a format-version change.
@@ -146,6 +149,56 @@ header admission. Codec bodies, recovered compound payloads and CRCs still
 require their normal downstream validation. Any extension admitting a newer
 inner kind must preserve admission of that kind before dispatch, including
 after a compound intermediate has been recovered.
+
+## Wire layout
+
+Versions 1–11 use the following packed records. Integers are unsigned and
+little-endian. Field widths in parentheses, stored sizes and offsets are in
+bytes. Read the footer to locate the index. The writer places member payloads
+before the index.
+
+| Record | Fields in physical order |
+| --- | --- |
+| Index header (12 bytes) | ASCII `SUZP` (4), version (4), entry count (4). |
+| Entry path | UTF-8 byte length (2), then exactly that many path bytes. |
+| Entry metadata (33 bytes) | Directory flag (1), decoded size (8), absolute payload offset (8), payload size (8), decoded CRC-32 (4), block count (4). |
+| Block descriptor (18 bytes) | Method ID (1), fill byte (1), decoded size (4), encoded offset relative to the entry payload (8), encoded size (4). |
+| Footer (24 bytes) | ASCII `SUZF` (4), version (4), absolute index offset (8), index size (8). |
+
+Each entry's descriptors immediately follow its metadata. Files use directory
+flag 0 and directories use 1. The writer emits zero size, CRC and block
+count for empty files and directories. The CRC-32 uses zlib's `crc32`
+conventions over the complete decoded file in block order. Each Fill descriptor
+repeats its fill byte and consumes zero encoded bytes. The other CPU methods
+use contiguous encoded extents within the member payload.
+
+To check the CPU writer on a Windows developer build, run
+`tools\compatibility_interop_smoke.ps1 -Configuration Release`. Its native
+fixture uses the public CLI to create a version-six archive with Raw, Fill,
+zlib-wrapped Deflate and Zstandard blocks, UTF-8 paths, an empty file and an
+empty directory. A Python check reads the wire fields, decodes each block and
+compares its bytes and the complete file CRCs with the known fixture. It uses
+64-bit Python's zlib module and the upstream frame API in the x64 build's
+`libzstd.dll`.
+
+## Block methods in inspection
+
+`inspect --json` reports the declared index and footer version in
+`wire_version`. Each `block_methods` item contains a numeric wire `id` and
+the number of top-level block descriptors with that ID across all entries.
+The list contains only methods present in the archive and is empty when the
+archive has no blocks. A compound or byte-plane block contributes one count
+for its outer method. Its inner stages belong to the payload.
+
+| ID | Method | ID | Method |
+| --- | --- | --- | --- |
+| 0 | Raw | 7 | Sparse pattern |
+| 1 | Fill | 8 | CPU Zstandard |
+| 2 | zlib-wrapped Deflate | 9 | Long sparse pattern |
+| 3 | Pattern | 10 | Huffman |
+| 4 | Static prefix | 11 | Compound |
+| 5 | Adaptive prefix | 12 | Byte plane |
+| 6 | Dictionary | 13 | Byte-plane contexts |
 
 ## Detection
 

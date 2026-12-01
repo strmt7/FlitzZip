@@ -9,11 +9,12 @@ affected component. End-user documentation is indexed [one level up](../README.m
 | Select and run checks | [Targeted verification](../targeted-verification.md), [test investigation](../debugging-strategy.md) |
 | Design tests and review gaps | [Coverage acceptance and meaningful tests](../code-coverage.md), [HIP device measurement](hip-device-coverage.md) |
 | Change archive behavior | [Format support](../archive-format-support.md), [native specification](../native-flzip-format.md), [stream contracts](../compatibility-stream-contracts.md) |
+| Plan archive workflows | [Archive workflow roadmap](archive-workflow-roadmap.md) |
 | Change GUI behavior | [Design](../design.md), [product behavior](../product-behavior-audit.md) |
 | Refactor or learn from a defect | [Refactoring governance](../refactoring-governance.md), [engineering learning loop](../engineering-learning-loop.md) |
 | Measure performance | [Benchmark index](../benchmarks/README.md), [comparison methodology](../comparative-benchmark-methodology.md) |
 | Review source and dependencies | [Security scanning](../security-code-scanning.md), [source remediation](../security-source-remediation-redesign.md) |
-| Qualify a release | [Release process](../release.md), [candidate scope](../beta-readiness.md), [implementation plan](../../IMPLEMENTATION_PLAN.md) |
+| Qualify a release | [Release process](../release.md), [candidate scope](../beta-readiness.md), [implementation plan](../../IMPLEMENTATION_PLAN.md), [work package criteria](work-package-criteria.md) |
 | Change saved preferences or upgrade behavior | [Persistence and upgrade compatibility](persistence-and-upgrades.md) |
 | Use development research tools | [Crawl4AI](../crawl4ai.md), [context and code search](../development-context.md), [MCP](../../mcp/README.md) |
 | Check provenance and obligations | [Third-party software](../third-party.md), [benchmark permissions](../benchmark-permissions.md) |
