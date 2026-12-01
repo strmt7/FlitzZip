@@ -247,23 +247,36 @@ passed GPU qualification on a hosted runner without hardware.
 
 ### Correctness And Measurement Roles
 
-The ordinary native driver retains its complete CTest registry and measured
-corpus/controller integration. When local measurement is explicitly held, use:
+The ordinary native driver runs the complete CTest registry and measured
+corpus/controller integration. For a HIP-enabled build with an available device,
+run correctness without measurements with the following command.
 
 ```powershell
 tools\test.ps1 -Configuration Release -CorrectnessOnly
 ```
 
-This path first requires current HIP-enabled build identities and actual HIP
-readiness. It admits the complete CTest inventory before selecting suites labelled
-`correctness`, then runs the native registry with `--correctness-only`, followed by
-the existing CLI, kernel-boundary and planning contracts. It visibly defers the
-measured corpus/controller integration. It does not change the verifier's default
-`unit-tests` command or qualify deferred measurement gates. HIP readiness is
-checked again after native execution. CTest suites need exactly one execution
-role: `correctness`, `measurement` or the canonical `mixed-native` registry.
-Unclassified, ambiguous or unsupported mixed suites fail admission. Other labels
-may describe components; they do not supply an execution role.
+For a CPU-only build, run the same correctness selection explicitly.
+
+```powershell
+tools\build.ps1 -Configuration Release -CpuOnlyValidation
+tools\test.ps1 -Configuration Release -CorrectnessOnly -CpuOnlyValidation
+```
+
+Both modes bind the test runner, CLI and CTest executables to the same current
+build receipt. CPU mode requires HIP OFF in that receipt. The CLI must report
+`hip_compiled=false` and `available=false` with exit 1 before and after the
+correctness suites. The HIP-enabled invocation requires a ready device at both
+checks. CPU results cover behavior available in a CPU build. Device execution
+still needs its own qualification.
+
+The driver admits the complete CTest inventory, executes the suites labelled
+`correctness`, then runs the full native registry with `--correctness-only`.
+It keeps CLI and planning checks in both modes and the kernel-boundary check in
+HIP-enabled builds. Deferred measurement suites and the measured corpus/controller
+integration are reported. CTest suites need exactly one execution role among
+`correctness`, `measurement` and the canonical `mixed-native` registry.
+Unclassified, ambiguous or unsupported mixed suites fail admission. Suites can
+carry additional component labels.
 
 Native registrations default to correctness. A test that executes a successful
 benchmark pipeline must declare `TestExecutionRole::Measurement` as its second

@@ -355,7 +355,8 @@ function Test-MatrixJsonInspection {
     }
 
     $destination = Join-Path $Root 'restore'
-    $inspect = @('inspect', '--json', '--output', $destination, '--', $archive)
+    $destinationArgs = @('--output', $destination, '--', $archive)
+    $inspect = @('inspect', '--json') + $destinationArgs
     $clear = Invoke-MatrixProcess -FilePath $cli -Arguments $inspect
     $available = ConvertFrom-Json -InputObject $clear.Stdout
     if ($clear.ExitCode -ne 0 -or $clear.Stderr -or (Test-Path -LiteralPath $destination) -or
@@ -375,6 +376,14 @@ function Test-MatrixJsonInspection {
         throw 'JSON inspection must report conflicts without replacing any file.'
     }
 
+    $summary = Invoke-MatrixProcess -FilePath $cli -Arguments (@('inspect', '--json', '--summary') + $destinationArgs)
+    $compact = ConvertFrom-Json -InputObject $summary.Stdout
+    if ($summary.ExitCode -ne $blocked.ExitCode -or $summary.Stderr -or $compact.members_omitted -ne $true -or
+        $compact.PSObject.Properties.Name -ccontains 'members' -or $compact.entries -ne $conflicts.entries -or
+        $compact.destination.blocked_members -ne 1 -or $compact.destination.has_conflicts -ne $true) {
+        throw 'Summary inspection must check every destination and omit only the member listing.'
+    }
+
     $replacement = @('--overwrite', '--output', $destination, '--', $archive)
     $preview = Invoke-MatrixProcess -FilePath $cli -Arguments (@('inspect', '--json') + $replacement)
     $plan = ConvertFrom-Json -InputObject $preview.Stdout
@@ -388,6 +397,11 @@ function Test-MatrixJsonInspection {
     if ($text.ExitCode -ne 0 -or $text.Stderr -or $text.Output[0] -cnotmatch 'blocked_members=0 replacement_members=1$' -or
         $text.Output[1] -cne ("file`t4`t" + $name + "`treplace-existing-file")) {
         throw 'Text and JSON overwrite previews must agree.'
+    }
+    $textSummary = Invoke-MatrixProcess -FilePath $cli -Arguments (@('inspect', '--summary') + $replacement)
+    if ($textSummary.ExitCode -ne 0 -or $textSummary.Stderr -or $textSummary.Output.Count -ne 1 -or
+        $textSummary.Output[0] -cne $text.Output[0]) {
+        throw 'Text summary must report the complete overwrite decision in one line.'
     }
     $blockedRoot = Invoke-MatrixProcess -FilePath $cli `
         -Arguments @('inspect', '--json', '--overwrite', '--output', $collision, '--', $archive)
@@ -1335,7 +1349,7 @@ try {
                 throw "Identify detected $detected for $archive; expected $($format.Key)"
             }
             if (Test-MatrixWriteVerification -Key $format.Key) {
-                $readback = Invoke-FlitzZipMatrixCommand -Arguments @('verify', $archive) -Label "verify $($format.Key)"
+                $readback = @(Invoke-FlitzZipMatrixCommand -Arguments @('verify', $archive) -Label "verify $($format.Key)")
                 if ($format.Key -in @('gz', 'bz2', 'zst', 'z') -and
                     $readback[-1] -cnotmatch "\boutput_bytes=$((Get-Item -LiteralPath $source).Length)(?: |$)") {
                     throw "$($format.Key) readback did not report the expected decoded bytes."

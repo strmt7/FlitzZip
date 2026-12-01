@@ -256,6 +256,7 @@ function Get-FlitzZipNativeExecutionSelection {
 # Outputs: Requires actual HIP readiness normally, or rejects any HIP backend in declared CPU-only validation.
 function Assert-FlitzZipNativeSelectionHip {
     param([Parameter(Mandatory = $true)][string]$Cli, [switch]$CpuOnlyValidation)
+    $PSNativeCommandUseErrorActionPreference = $false
     $info = @(& $Cli gpu-info)
     if ($CpuOnlyValidation.IsPresent) {
         if ($LASTEXITCODE -ne 1 -or $info -notcontains 'hip_compiled=false' -or $info -notcontains 'available=false') {
@@ -328,7 +329,8 @@ function Get-FlitzZipNativeExecutionAdmission {
 function Assert-FlitzZipCTestExecutableAdmission {
     param([Parameter(Mandatory = $true)]$Inventory,
           [string]$Root = (Split-Path -Parent $PSScriptRoot),
-          [ValidateSet('', 'Debug', 'Release', 'RelWithDebInfo')][string]$Configuration = '')
+          [ValidateSet('', 'Debug', 'Release', 'RelWithDebInfo')][string]$Configuration = '',
+          [string]$ExpectedReceiptSha256 = '')
     $binaryPrefix = [IO.Path]::GetFullPath((Join-Path $Root 'build')).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
     $artifacts = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($suite in $Inventory.tests) {
@@ -346,6 +348,9 @@ function Assert-FlitzZipCTestExecutableAdmission {
     if ($Configuration) { $arguments += @('--configuration', $Configuration) }
     foreach ($path in @($artifacts | Sort-Object)) { $arguments += @('--artifact', $path) }
     $admitted = Invoke-FlitzZipNativeReceiptAdmission -Arguments $arguments
+    if ($ExpectedReceiptSha256 -and $admitted.receipt_sha256 -cne $ExpectedReceiptSha256) {
+        throw 'CTest and direct native executables require the same build receipt.'
+    }
     if (@($admitted.executables).Count -ne $artifacts.Count) { throw 'CTest executable admission is incomplete.' }
 }
 

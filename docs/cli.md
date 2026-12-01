@@ -135,7 +135,17 @@ as `source-archive` and counted as blocked. The preview leaves the existing
 files intact. Extraction checks permissions, file sharing and path state
 before publication.
 
-For scripts, request a versioned UTF-8 JSON document.
+Use `--summary` to check a large inventory without printing individual paths.
+Text output contains just the summary line. JSON keeps the archive totals,
+validation details and destination counts, omits the `members` array and sets
+`members_omitted` to `true`. For example, the following command checks the
+entire destination and returns exit code 1 if any member is blocked.
+
+```powershell
+& $FlitzZip inspect --json --summary --output "restored" -- "archive.zip"
+```
+
+For the full member list, request a versioned UTF-8 JSON document.
 
 ```powershell
 (& $FlitzZip inspect --json --output "restored" "archive.zip" | ConvertFrom-Json).members |

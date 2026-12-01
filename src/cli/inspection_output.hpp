@@ -90,7 +90,8 @@ inline void write_json_member(std::ostream& output, const ArchiveMemberInfo& mem
 }  // namespace detail
 
 // Write the established summary and tab-delimited rows from a fully admitted inspection result.
-inline void print_inspection_text(std::ostream& output, const ArchiveInspection& inspection) {
+inline void print_inspection_text(std::ostream& output, const ArchiveInspection& inspection,
+                                  bool summary_only = false) {
     const auto& [format, inventory, plan, source_sha256] = inspection;
     output << "format=" << archive_format_info(format).key
            << " metadata=validated payload=" << detail::payload_status_text(inventory)
@@ -113,6 +114,9 @@ inline void print_inspection_text(std::ostream& output, const ArchiveInspection&
         }
     }
     output << '\n';
+    if (summary_only) {
+        return;
+    }
     for (std::size_t i = 0; i < inventory.members.size(); ++i) {
         const auto& member = inventory.members[i];
         output << (member.directory ? "directory" : "file") << '\t' << member.size << '\t' << member.path;
@@ -124,7 +128,8 @@ inline void print_inspection_text(std::ostream& output, const ArchiveInspection&
 }
 
 // Write one UTF-8 schema-versioned document. The caller supplies an admitted inventory and flushes the stream.
-inline void print_inspection_json(std::ostream& output, const ArchiveInspection& inspection) {
+inline void print_inspection_json(std::ostream& output, const ArchiveInspection& inspection,
+                                  bool summary_only = false) {
     const auto& [format, inventory, plan, source_sha256] = inspection;
     output << R"({"schema_version":1,"format":)";
     detail::write_json_string(output, archive_format_info(format).key);
@@ -150,6 +155,10 @@ inline void print_inspection_json(std::ostream& output, const ArchiveInspection&
     }
     output << R"(,"destination":)";
     detail::write_json_destination(output, plan);
+    if (summary_only) {
+        output << R"(,"members_omitted":true})" << '\n';
+        return;
+    }
     output << R"(,"members":[)";
     for (std::size_t i = 0; i < inventory.members.size(); ++i) {
         if (i != 0) {

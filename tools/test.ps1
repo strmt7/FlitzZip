@@ -1,10 +1,14 @@
 param(
     [ValidateSet("Debug", "Release", "RelWithDebInfo")]
     [string]$Configuration = "Release",
-    [switch]$CorrectnessOnly
+    [switch]$CorrectnessOnly,
+    [switch]$CpuOnlyValidation
 )
 
 $ErrorActionPreference = "Stop"
+if ($CpuOnlyValidation.IsPresent -and -not $CorrectnessOnly.IsPresent) {
+    throw '-CpuOnlyValidation requires -CorrectnessOnly for the broad native test driver.'
+}
 $repo = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "version.ps1")
 . (Join-Path $PSScriptRoot "cmake_toolchain.ps1")
@@ -18,16 +22,18 @@ $testRunner = Join-Path $build "$Configuration/flitzzip_tests.exe"
 $cli = Join-Path $build "$Configuration/flitzzip_cli.exe"
 . (Join-Path $PSScriptRoot 'native_test_selection.ps1')
 $admission = Get-FlitzZipNativeExecutionAdmission -TestRunner $testRunner -Cli $cli -RequireCli `
-    -Configuration $Configuration -RequireHip:$CorrectnessOnly
+    -Configuration $Configuration -RequireHip:($CorrectnessOnly.IsPresent -and -not $CpuOnlyValidation.IsPresent)
+if ($CpuOnlyValidation.IsPresent) { Assert-FlitzZipCpuValidationReceipt -Receipt $admission.Receipt }
 $testRunner = $admission.TestRunner
 $cli = $admission.Cli
 Write-Output "Native execution receipt: $($admission.Receipt.receipt_sha256)."
 $ctestInventory = @(& $ctestExe --test-dir $build -C $Configuration --show-only=json-v1 --stop-on-failure)
 if ($LASTEXITCODE -ne 0) { throw 'CTest inventory failed.' }
 $inventory = ($ctestInventory -join [Environment]::NewLine) | ConvertFrom-Json
-Assert-FlitzZipCTestExecutableAdmission -Inventory $inventory -Root $repo -Configuration $Configuration
+Assert-FlitzZipCTestExecutableAdmission -Inventory $inventory -Root $repo -Configuration $Configuration `
+    -ExpectedReceiptSha256 $admission.Receipt.receipt_sha256
 if ($CorrectnessOnly.IsPresent) {
-    Assert-FlitzZipNativeSelectionHip -Cli $cli
+    Assert-FlitzZipNativeSelectionHip -Cli $cli -CpuOnlyValidation:$CpuOnlyValidation
     Assert-FlitzZipCTestExecutionInventory -Inventory $inventory
     foreach ($suite in $inventory.tests) {
         $labels = @($suite.properties | Where-Object name -CEQ 'LABELS' | ForEach-Object { $_.value })
@@ -37,12 +43,10 @@ if ($CorrectnessOnly.IsPresent) {
     if ($LASTEXITCODE -ne 0) { throw "Correctness-only CTest failed with exit code $LASTEXITCODE." }
     & $testRunner --correctness-only
     if ($LASTEXITCODE -ne 0) { throw "Correctness-only native registry failed with exit code $LASTEXITCODE." }
-    Assert-FlitzZipNativeSelectionHip -Cli $cli
+    Assert-FlitzZipNativeSelectionHip -Cli $cli -CpuOnlyValidation:$CpuOnlyValidation
 } else {
     & $ctestExe --test-dir $build -C $Configuration --interactive-debug-mode 0 --output-on-failure --stop-on-failure
-}
-if ($LASTEXITCODE -ne 0) {
-    throw "Native tests failed with exit code $LASTEXITCODE."
+    if ($LASTEXITCODE -ne 0) { throw "Native tests failed with exit code $LASTEXITCODE." }
 }
 
 foreach ($arguments in @(
@@ -107,4 +111,8 @@ foreach ($invalidVersion in @("01.0.0", "0.1.0+build.1", "v0.1.0", "latest")) {
     if ($acceptedInvalidVersion) {
         throw "Invalid package version was accepted by tools/version.ps1: $invalidVersion"
     }
+}
+
+if ($CpuOnlyValidation.IsPresent) {
+    Write-Output 'CPU-only correctness passed. Physical GPU qualification remains pending.'
 }

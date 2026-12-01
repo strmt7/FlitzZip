@@ -47,7 +47,7 @@ inline constexpr auto kUsageTopics = std::to_array<UsageTopic>({
      "[--z-alignment standard|flitzzip-legacy] <archive>\n",
      "flitzzip_cli extract --output restored -- backup.zip"},
     {"inspect",
-     "  flitzzip_cli inspect [--json] [--output <directory> [--overwrite]] [--name-encoding utf8|system] "
+     "  flitzzip_cli inspect [--json] [--summary] [--output <directory> [--overwrite]] [--name-encoding utf8|system] "
      "[--expect-sha256 <64-hex-digits>] [--] <archive>\n",
      "flitzzip_cli inspect --json --output restored -- backup.zip"},
     {"verify",

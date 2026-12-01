@@ -934,6 +934,7 @@ struct CliInspectCommand {
     std::filesystem::path archive;
     flitzzip::ArchiveInspectionOptions options;
     bool json = false;
+    bool summary_only = false;
 };
 
 CliInspectCommand parse_inspect_command(const std::vector<std::string>& args) {
@@ -948,6 +949,8 @@ CliInspectCommand parse_inspect_command(const std::vector<std::string>& args) {
             break;
         } else if (args[i] == "--json") {
             command.json = true;
+        } else if (args[i] == "--summary") {
+            command.summary_only = true;
         } else if (args[i] == "--output") {
             if (command.options.destination) {
                 throw flitzzip::ArchiveError("inspect accepts only one --output destination");
@@ -992,9 +995,9 @@ int run_inspect_command(const std::vector<std::string>& args) {
     const auto command = parse_inspect_command(args);
     const auto inspection = flitzzip::inspect_archive(command.archive, command.options);
     if (command.json) {
-        flitzzip::cli::print_inspection_json(std::cout, inspection);
+        flitzzip::cli::print_inspection_json(std::cout, inspection, command.summary_only);
     } else {
-        flitzzip::cli::print_inspection_text(std::cout, inspection);
+        flitzzip::cli::print_inspection_text(std::cout, inspection, command.summary_only);
     }
     if (!std::cout.flush()) {
         throw flitzzip::ArchiveError("failed to write archive inventory");
