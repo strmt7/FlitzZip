@@ -52,6 +52,10 @@ against these layout requirements and the prior executable's actual appearance.
   bounded member/path data across the selection and reports any display limit.
   Close it with Back or Escape. Queue or destination changes during inspection
   discard the stale result. Extraction checks current paths again.
+- Windows accessibility clients can invoke Preview and Back, read each retained
+  archive or member, and select a row. Its full name, kind, size and destination
+  status match the painted details. Keyboard and mouse selection emit focus and
+  selection events. Closing the preview disconnects its previous children.
 - Batch extraction plans all per-archive directories before writing. Names that
   compare equal under Windows ordinal case-insensitive comparison receive
   distinct numeric suffixes, including Unicode case pairs and existing suffixed

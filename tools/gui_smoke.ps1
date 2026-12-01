@@ -1781,33 +1781,70 @@ function Assert-OverwriteDestination {
     }
 }
 
-# Inspect the same archive with and without a matching destination file. Compare the selected member's visible
-# status cell and preserve both the source bytes and the occupied file. The fixture owns the destination.
+# Read the public UI Automation tree from the separate smoke process. The archive fixture has one member.
+function Wait-GuiPreviewElement {
+    param([IntPtr]$Handle, [string]$Name, [string]$Member, [string]$DestinationState)
+    $deadline = [DateTime]::UtcNow.AddSeconds(15)
+    $lastNames = @()
+    do {
+        try {
+            $root = [Windows.Automation.AutomationElement]::FromHandle($Handle)
+            $elements = $root.FindAll([Windows.Automation.TreeScope]::Subtree, [Windows.Automation.Condition]::TrueCondition)
+            $lastNames = [Collections.Generic.List[string]]::new()
+            foreach ($element in $elements) {
+                $label = $element.Current.Name
+                if (($Name -and $label -ceq $Name) -or ($Member -and $label -and
+                    $label.Contains("$Member  /  File  /  ") -and $label.EndsWith("  /  $DestinationState"))) {
+                    return $element
+                }
+                $lastNames.Add($label)
+            }
+        } catch [Windows.Automation.ElementNotAvailableException] {
+            # The page transition disconnected the previous element. Reacquire the current tree.
+            $lastNames = @('previous view disconnected')
+        }
+        Start-Sleep -Milliseconds 80
+    } while ([DateTime]::UtcNow -lt $deadline)
+    throw "Accessible preview element '$Name$Member $DestinationState' was missing. Observed: $($lastNames -join ', ')"
+}
+
+# Open Preview through its accessible button at the fitted window size. Check its public name and actual rendered row.
 function Test-GuiRestorePreview {
     param([IntPtr]$Handle, [int]$Dpi, [string]$Archive, [string]$Source, [string]$Destination,
-          [string]$SettingsPath, [string]$BasePath, [string]$Extension)
-    $log = Join-Path (Split-Path -Parent $SettingsPath) 'flitzzip.log'
-    $target = Join-Path $Destination (Split-Path -Leaf $Source)
+          [string]$BasePath, [string]$Extension, [hashtable]$CaptureSize)
+    Add-Type -AssemblyName UIAutomationClient
+    Add-Type -AssemblyName UIAutomationTypes
+    $leaf = Split-Path -Leaf $Source
+    $target = Join-Path $Destination $leaf
     if (Test-Path -LiteralPath $target) { throw 'Preview smoke requires a fresh destination fixture.' }
     $archiveHash = (Get-FileHash -LiteralPath $Archive).Hash
-    $length = (Get-Item -LiteralPath $log).Length
     Invoke-FileDrop -Handle $Handle -Dpi $Dpi -Paths @($Archive)
-    Wait-GuiLogEvent -Path $log -PreviousLength $length -Message 'Shell drop added 1 queued item(s)'
     Invoke-SidebarClick -Handle $Handle -Dpi $Dpi -PageIndex 2 -Synchronous
-    Invoke-ClientClick -Handle $Handle -Dpi $Dpi -DesignX 820 -DesignY 154 -Synchronous
-    $offset = Get-ClientCaptureOffset -Handle $Handle
+    Invoke-ClientClick -Handle $Handle -Dpi $Dpi -DesignX ([int]($CaptureSize.ExpectedDesignWidth * 0.75)) -DesignY 154 -Synchronous
     $digests = @()
+    $windowRect = New-Object FlitzZipNativeUi+RECT
+    if (-not [FlitzZipNativeUi]::GetWindowRect($Handle, [ref]$windowRect)) { throw 'Cannot locate the preview window.' }
     try {
-        foreach ($state in @('New', 'Existing')) {
-            if ($state -eq 'Existing') { [IO.File]::WriteAllText($target, 'Keep these bytes.') }
-            $length = (Get-Item -LiteralPath $log).Length
-            Invoke-ClientClick -Handle $Handle -Dpi $Dpi -DesignX 990 -DesignY 666 -Synchronous
-            Wait-GuiLogEvent -Path $log -PreviousLength $length -Message 'Inspect: completed'
+        foreach ($state in @('New', 'File exists')) {
+            if ($state -ne 'New') { [IO.File]::WriteAllText($target, 'Keep these bytes.') }
+            $button = Wait-GuiPreviewElement -Handle $Handle -Name 'Preview'
+            $invoke = $null
+            if ($button.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$invoke)) {
+                $invoke.Invoke()
+            } else {
+                $button.GetCurrentPattern([Windows.Automation.LegacyIAccessiblePattern]::Pattern).DoDefaultAction()
+            }
+            $member = Wait-GuiPreviewElement -Handle $Handle -Member $leaf -DestinationState $state
             Invoke-ClientKey -Handle $Handle -VirtualKey 0x23
-            $path = "${BasePath}-Restore-Preview-$state$Extension"
-            Save-FlitzZipScreenshot -Handle $Handle -Path $path
-            $digests += Get-GuiTextBodyDigest -Path $path -Dpi $Dpi -Offset $offset -Left 952 -Top 180 -Right 1140 -Bottom 205
+            $bounds = $member.Current.BoundingRectangle
+            if ($bounds.IsEmpty -or $bounds.Width -le 0 -or $bounds.Height -le 0) { throw 'Selected member has no visible bounds.' }
+            $suffix = if ($state -eq 'New') { 'New' } else { 'Existing' }
+            $path = "${BasePath}-Restore-Preview-$suffix$Extension"
+            Save-FlitzZipScreenshot -Handle $Handle -Path $path @CaptureSize
+            $digests += Get-GuiTextBodyDigest -Path $path -Dpi 96 -Offset @{ X = -$windowRect.Left; Y = -$windowRect.Top } `
+                -Left ([int]$bounds.Left) -Top ([int]$bounds.Top) -Right ([int]$bounds.Right) -Bottom ([int]$bounds.Bottom)
             Invoke-ClientKey -Handle $Handle -VirtualKey 0x1B
+            [void](Wait-GuiPreviewElement -Handle $Handle -Name 'Preview')
             if ($state -eq 'New' -and (Test-Path -LiteralPath $target)) { throw 'Preview created an output file.' }
         }
         if ($digests[0] -ceq $digests[1] -or [IO.File]::ReadAllText($target) -cne 'Keep these bytes.' -or
@@ -2138,6 +2175,21 @@ try {
     Assert-FixedWindowStyle -Handle $windowHandle
     Assert-WindowWorkAreaFit -Handle $windowHandle -Dpi $windowDpi
     Assert-WindowWorkAreaFit -Handle $windowHandle -Dpi $windowDpi -ExerciseEvents
+    if ($RestorePreviewOnly) {
+        $client = New-Object FlitzZipNativeUi+RECT
+        if (-not [FlitzZipNativeUi]::GetClientRect($windowHandle, [ref]$client)) { throw 'Cannot measure the fitted client.' }
+        $captureSize = @{
+            ExpectedDesignWidth = [int][Math]::Round($client.Right * 96.0 / $windowDpi)
+            ExpectedDesignHeight = [int][Math]::Round($client.Bottom * 96.0 / $windowDpi)
+        }
+        Write-Information "Restore preview client $($client.Right) x $($client.Bottom) at $windowDpi DPI." -InformationAction Continue
+        $basePath = Join-Path (Split-Path -Parent $ScreenshotPath) ([IO.Path]::GetFileNameWithoutExtension($ScreenshotPath))
+        $extension = [IO.Path]::GetExtension($ScreenshotPath)
+        Save-FlitzZipScreenshot -Handle $windowHandle -Path $ScreenshotPath @captureSize
+        Test-GuiRestorePreview -Handle $windowHandle -Dpi $windowDpi -Archive $smokeArchive -Source $smokeInput `
+            -Destination $smokeDestination -BasePath $basePath -Extension $extension -CaptureSize $captureSize
+        return
+    }
     [void](Invoke-SmokeClientResize -Handle $windowHandle -Dpi $windowDpi -Width 1200 -Height 760)
     # The smoke observes Debug events. Configure isolated test settings explicitly, never product defaults.
     Set-GuiSmokeLogLevel -Handle $windowHandle -Dpi $windowDpi -SettingsPath $smokeSettingsFile -Index 2
@@ -2148,11 +2200,6 @@ try {
     $extension = [System.IO.Path]::GetExtension($ScreenshotPath)
     $captures += Save-FlitzZipScreenshot -Handle $windowHandle -Path $ScreenshotPath
 
-    if ($RestorePreviewOnly) {
-        $captures += Test-GuiRestorePreview -Handle $windowHandle -Dpi $windowDpi -Archive $smokeArchive -Source $smokeInput -Destination $smokeDestination -SettingsPath $smokeSettingsFile -BasePath $basePath -Extension $extension
-        $captures | Format-Table -AutoSize
-        return
-    }
 
     if ($StatusFeedbackOnly) {
         Invoke-SidebarClick -Handle $windowHandle -Dpi $windowDpi -PageIndex 6 -Synchronous

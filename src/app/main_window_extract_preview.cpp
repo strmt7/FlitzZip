@@ -61,6 +61,29 @@ std::wstring group_status(const ExtractPreviewArchive& group) {
 
 }  // namespace
 
+// The painted details and accessible name describe the same complete path, byte count and destination state.
+std::wstring extract_preview_row_description(const ExtractPreview& view, std::size_t row) {
+    const auto& group = view.archive_at_row(row);
+    const auto local = static_cast<std::size_t>(row) - group.first_row;
+    std::wstring detail = group.source.wstring() + L"  →  " + group.destination.wstring() + L"\n";
+    if (local == 0) {
+        detail += group_status(group);
+        if (group.inspection) {
+            const auto& inventory = group.inspection->inventory;
+            detail += L"  /  Member payload checks: " + std::to_wstring(inventory.checked_member_payloads);
+            if (inventory.compression_stream_validated) {
+                detail += L"  /  Compression stream checked";
+            }
+        }
+    } else {
+        const auto& entry = group.inspection->inventory.members[local - 1];
+        detail += widen(entry.path) + (entry.directory ? L"  /  Folder  /  " : L"  /  File  /  ") +
+                  std::to_wstring(entry.size) + L" bytes  /  ";
+        detail += destination_label(group.inspection->destination->members[local - 1]);
+    }
+    return detail;
+}
+
 // Capture the same queue and destination used by extraction. Only the matching request may publish a view.
 void MainWindow::start_extract_preview() {
     ExtractJobRequest request;
@@ -122,6 +145,91 @@ RECT MainWindow::extract_preview_rows_rect(const RECT& content) const {
 RECT MainWindow::extract_preview_scroll_track(const RECT& rows) const {
     return {rows.right - scale(kQueueScrollbarWidth) - scale(5), rows.top + scale(3), rows.right - scale(5),
             rows.bottom - scale(3)};
+}
+
+// Copy the same bounded inventory used by painting. Screen-reader requests and WinEvents never hold the UI lock.
+void MainWindow::update_preview_accessibility(bool notify) {
+    if (notify && !preview_accessibility_.has_listener()) {
+        return;
+    }
+    AccessiblePreviewLayout layout;
+    {
+        std::lock_guard lock(mutex_);
+        if (state_.page == Page::Extract && !state_.extract_overwrite_prompt_visible &&
+            !state_.license_notices_dialog_visible) {
+            layout.preview = state_.extract_preview;
+            layout.available = layout.preview || can_start_extract(state_);
+            layout.first_row = state_.preview_first_row;
+            layout.selected_row = state_.preview_row;
+        }
+    }
+    if (layout.available) {
+        const auto content = content_rect();
+        const auto controls = extract_layout(content);
+        layout.button = layout.preview ? controls.start : controls.stop;
+        layout.rows = extract_preview_rows_rect(content);
+        layout.row_height = scale(kPreviewRowHeight);
+        layout.visible_rows = visible_preview_rows(layout.rows, layout.row_height);
+        if (layout.preview) {
+            const auto count = static_cast<int>(layout.preview->row_count);
+            layout.first_row = std::clamp(layout.first_row, 0, std::max(0, count - layout.visible_rows));
+            if (count > layout.visible_rows) {
+                layout.rows.right = extract_preview_scroll_track(layout.rows).left - scale(3);
+            }
+        }
+        GetClientRect(hwnd_, &layout.client);
+        for (auto* rect : {&layout.client, &layout.button, &layout.rows}) {
+            MapWindowPoints(hwnd_, nullptr, reinterpret_cast<POINT*>(rect), 2);
+        }
+        layout.focused_child = -1;
+        if (GetFocus() == hwnd_) {
+            const std::array targets{
+                FocusTarget{layout.preview ? FocusTargetKind::ExtractPreviewClose : FocusTargetKind::ExtractPreviewOpen,
+                            {}},
+                FocusTarget{FocusTargetKind::ExtractPreviewRows, {}}};
+            const auto focus = keyboard_focus_.position(targets);
+            if (focus == 0) {
+                layout.focused_child = PreviewAccessibility::button_child;
+            } else if (focus == 1 && layout.preview) {
+                layout.focused_child = PreviewAccessibility::first_row_child + layout.selected_row;
+            } else {
+                layout.focused_child = 0;
+            }
+        }
+    }
+    preview_accessibility_.update(hwnd_, std::move(layout), notify);
+}
+
+// Marshal accessible actions onto the window thread and recheck the active page before using its real controls.
+void MainWindow::route_preview_accessibility_action(WPARAM generation, LPARAM child) {
+    update_preview_accessibility(false);
+    const auto action = preview_accessibility_.action(generation, child);
+    if (!action) {
+        return;
+    }
+    bool preview_open;
+    int selected;
+    {
+        std::lock_guard lock(mutex_);
+        preview_open = static_cast<bool>(state_.extract_preview);
+        selected = state_.preview_row;
+    }
+    if (action->focus) {
+        SetFocus(hwnd_);
+    }
+    if (action->row >= 0) {
+        move_extract_preview_row(action->row - selected, false, action->focus);
+    } else if (action->invoke) {
+        if (preview_open) {
+            close_extract_preview();
+        } else {
+            start_extract_preview();
+        }
+    } else {
+        keyboard_focus_.select(
+            {preview_open ? FocusTargetKind::ExtractPreviewClose : FocusTargetKind::ExtractPreviewOpen, {}});
+        request_repaint();
+    }
 }
 
 // Project a hovered path without copying rows, reading files or measuring text under the window lock.
@@ -219,29 +327,12 @@ void MainWindow::draw_extract_preview(HDC dc, const RECT& rect, const UiState& s
     if (count == 0) {
         return;
     }
-    const auto& group = view.archive_at_row(state.preview_row);
-    const auto local = static_cast<std::size_t>(state.preview_row) - group.first_row;
-    std::wstring detail = group.source.wstring() + L"  →  " + group.destination.wstring() + L"\n";
-    if (local == 0) {
-        detail += group_status(group);
-        if (group.inspection) {
-            const auto& inventory = group.inspection->inventory;
-            detail += L"  /  Member payload checks: " + std::to_wstring(inventory.checked_member_payloads);
-            if (inventory.compression_stream_validated) {
-                detail += L"  /  Compression stream checked";
-            }
-        }
-    } else {
-        const auto& entry = group.inspection->inventory.members[local - 1];
-        detail += widen(entry.path) + (entry.directory ? L"  /  Folder  /  " : L"  /  File  /  ") +
-                  std::to_wstring(entry.size) + L" bytes  /  ";
-        detail += destination_label(group.inspection->destination->members[local - 1]);
-    }
+    const auto detail = extract_preview_row_description(view, state.preview_row);
     const RECT details{rows.left + scale(6), rows.bottom + scale(4), layout.start.left - scale(10), layout.area.bottom};
     draw_text(dc, details, detail, kText, DT_LEFT | DT_TOP | DT_WORDBREAK | DT_END_ELLIPSIS | DT_NOPREFIX);
 }
 
-void MainWindow::move_extract_preview_row(int offset, bool scroll_view) {
+void MainWindow::move_extract_preview_row(int offset, bool scroll_view, bool focus_rows) {
     const auto rows = extract_preview_rows_rect(content_rect());
     const int visible = visible_preview_rows(rows, scale(kPreviewRowHeight));
     {
@@ -259,7 +350,9 @@ void MainWindow::move_extract_preview_row(int offset, bool scroll_view) {
             row = std::clamp(row + offset, 0, last);
             first = std::clamp(first, std::max(0, row + 1 - visible), row);
         }
-        keyboard_focus_.select({FocusTargetKind::ExtractPreviewRows, {}});
+        if (focus_rows) {
+            keyboard_focus_.select({FocusTargetKind::ExtractPreviewRows, {}});
+        }
     }
     request_repaint();
 }

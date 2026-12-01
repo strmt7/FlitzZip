@@ -3,6 +3,9 @@
 #include "cpio/cpio_adapter.hpp"
 #include "zip/zip_adapter.hpp"
 
+#include <oleacc.h>
+#include <wrl/client.h>
+
 namespace {
 
 using namespace flitzzip_test::native_window;
@@ -293,6 +296,95 @@ TEST_CASE(main_window_extract_preview_rechecks_destination_without_writing) {
     REQUIRE_EQ(read_native_fixture(target), "preserve this file");
     REQUIRE_EQ(read_native_fixture(flitzzip::app::settings_file_path()), settings);
     ui.finish(2, 2);
+    fence.require_detached();
+}
+
+// Query the public Windows accessibility interface from a separate apartment. Old child IDs cannot operate a new view.
+TEST_CASE(main_window_extract_preview_accessible_members_and_actions) {
+    struct Apartment {
+        HRESULT status = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        ~Apartment() {
+            if (SUCCEEDED(status)) {
+                CoUninitialize();
+            }
+        }
+    } apartment;
+    REQUIRE_TRUE(SUCCEEDED(apartment.status) || apartment.status == RPC_E_CHANGED_MODE);
+    NativeQueueFence fence;
+    VisualSession ui;
+    fence.attach(ui.window);
+    const auto archive = create_native_extraction_archive(ui.fixture);
+    const auto target = ui.fixture.output / L"source.txt";
+    std::ofstream(target, std::ios::binary) << "original destination";
+    prepare_native_extraction(ui.window, {archive});
+    ReleaseOnExit release(ui.launcher.released);
+    auto entered = ui.launcher.entered.get_future();
+    auto client = [&] {
+        Microsoft::WRL::ComPtr<IAccessible> object;
+        REQUIRE_EQ(AccessibleObjectFromWindow(ui.window, OBJID_CLIENT, IID_IAccessible,
+                                              reinterpret_cast<void**>(object.GetAddressOf())),
+                   S_OK);
+        return object;
+    };
+    const auto child = [](LONG number) {
+        VARIANT id{};
+        id.vt = VT_I4;
+        id.lVal = number;
+        return id;
+    };
+    const auto name = [&](IAccessible* object, LONG number) {
+        BSTR value = nullptr;
+        REQUIRE_EQ(object->get_accName(child(number), &value), S_OK);
+        const std::wstring result(value, SysStringLen(value));
+        SysFreeString(value);
+        return result;
+    };
+    auto form = client();
+    REQUIRE_EQ(name(form.Get(), 1), L"Preview");
+    REQUIRE_EQ(form->accDoDefaultAction(child(1)), S_OK);
+    REQUIRE_TRUE(entered.wait_for(10s) == std::future_status::ready);
+    release.release();
+    require_native_observation([&] { return ui.launcher.completed.load() == 1; },
+                               "accessible Preview did not open the archive");
+    fence.drain(ui.window);
+    auto contents = client();
+    LONG count = 0;
+    REQUIRE_EQ(contents->get_accChildCount(&count), S_OK);
+    REQUIRE_EQ(count, 3L);
+    REQUIRE_EQ(name(contents.Get(), 1), L"Back");
+    REQUIRE_TRUE(name(contents.Get(), 2).find(archive.filename().wstring()) != std::wstring::npos);
+    const auto member_name = name(contents.Get(), 3);
+    for (const auto* expected : {L"source.txt", L"File", L"bytes", L"File exists"}) {
+        REQUIRE_TRUE(member_name.find(expected) != std::wstring::npos);
+    }
+    REQUIRE_TRUE(FAILED(form->accDoDefaultAction(child(1))));
+    REQUIRE_EQ(contents->accSelect(SELFLAG_TAKEFOCUS | SELFLAG_TAKESELECTION, child(3)), S_OK);
+    const auto deadline = std::chrono::steady_clock::now() + 10s;
+    VARIANT selection{};
+    do {
+        VariantClear(&selection);
+        REQUIRE_EQ(contents->get_accSelection(&selection), S_OK);
+        if (selection.vt == VT_I4 && selection.lVal == 3) {
+            break;
+        }
+        std::this_thread::sleep_for(10ms);
+    } while (std::chrono::steady_clock::now() < deadline);
+    REQUIRE_TRUE(selection.vt == VT_I4 && selection.lVal == 3);
+    LONG x, y, width, height;
+    REQUIRE_EQ(contents->accLocation(&x, &y, &width, &height, child(3)), S_OK);
+    REQUIRE_TRUE(width > 0 && height > 0);
+    VARIANT hit{};
+    REQUIRE_EQ(contents->accHitTest(x + width / 2, y + height / 2, &hit), S_OK);
+    REQUIRE_TRUE(hit.vt == VT_I4 && hit.lVal == 3);
+    REQUIRE_EQ(contents->accSelect(SELFLAG_TAKESELECTION | SELFLAG_ADDSELECTION, child(3)), E_INVALIDARG);
+    REQUIRE_EQ(contents->accSelect(SELFLAG_TAKESELECTION, child(1)), E_INVALIDARG);
+    BSTR invalid = nullptr;
+    REQUIRE_EQ(contents->get_accName(child(count + 1), &invalid), E_INVALIDARG);
+    ui.key(VK_ESCAPE);
+    REQUIRE_EQ(name(client().Get(), 1), L"Preview");
+    REQUIRE_TRUE(FAILED(contents->accDoDefaultAction(child(1))));
+    REQUIRE_EQ(read_native_fixture(target), "original destination");
+    ui.finish(1, 1);
     fence.require_detached();
 }
 

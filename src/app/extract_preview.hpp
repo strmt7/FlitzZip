@@ -23,6 +23,9 @@ struct ExtractPreview {
     [[nodiscard]] const ExtractPreviewArchive& archive_at_row(std::size_t row) const;
 };
 
+// Describe a retained row for both the painted details and assistive clients.
+std::wstring extract_preview_row_description(const ExtractPreview& view, std::size_t row);
+
 // Scan captured sources in extraction order without creating a destination. Each source receives its actual
 // batch output and a separate outcome. The synchronous checkpoint can interrupt any source or the whole batch.
 // Retain at most one archive's supported entry and path-byte budgets across the visible batch. Group totals,

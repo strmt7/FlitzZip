@@ -55,7 +55,7 @@ jobs:
         shell: pwsh
         run: tools/test_cpu_distribution.ps1 -DisposableMachine
       - name: Exercise the desktop restore preview
-        shell: pwsh
+        shell: powershell
         run: tools/gui_smoke.ps1 -Configuration Release -RestorePreviewOnly -ScreenshotPath out/desktop-preview/Queue.png
       - name: Retain transaction logs and package digests
         if: always() && hashFiles('out/cpu-distribution-*/*.log', 'out/cpu-distribution-*/result.json') != ''

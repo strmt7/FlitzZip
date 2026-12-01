@@ -914,6 +914,8 @@ output names in extraction order, including suffixes such as `report (2)`. Unsup
 failed inventories stay visible under their source. Preview runs on the owned background
 worker, accepts Stop and publishes only a result that still matches the selection and
 settings. The view retains a bounded number of paths while reporting full group totals.
+Windows accessibility clients can enumerate those same rows, select a member and read
+its complete path and destination state. Each new inspection has distinct child identities.
 
 With **Ask before overwriting**, an unrelated file in a fully inspected destination permits
 restoration. A real match opens a default-Cancel prompt with the first matching path and

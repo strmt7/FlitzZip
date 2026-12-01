@@ -191,6 +191,24 @@ LRESULT CALLBACK MainWindow::window_proc(HWND hwnd, UINT message, WPARAM wparam,
 // Outputs: Returns the Win32 message result for handled or defaulted messages.
 LRESULT MainWindow::handle_message(UINT message, WPARAM wparam, LPARAM lparam) {
     switch (message) {
+    case WM_GETOBJECT:
+        if (static_cast<LONG>(lparam) == OBJID_CLIENT) {
+            update_preview_accessibility(false);
+            if (const auto result = preview_accessibility_.object(hwnd_, wparam)) {
+                return *result;
+            }
+        }
+        return DefWindowProcW(hwnd_, message, wparam, lparam);
+    case PreviewAccessibility::action_message:
+        route_preview_accessibility_action(wparam, lparam);
+        return 0;
+    case WM_SETFOCUS:
+    case WM_KILLFOCUS:
+    case WM_MOVE:
+        if (preview_accessibility_.has_listener()) {
+            request_repaint();
+        }
+        return DefWindowProcW(hwnd_, message, wparam, lparam);
     case WM_DISPLAYCHANGE:
         back_buffer_.reset();
         fit_window_to_work_area();
@@ -270,11 +288,13 @@ LRESULT MainWindow::handle_message(UINT message, WPARAM wparam, LPARAM lparam) {
         show_pending_extract_overwrite_prompt();
         open_pending_operation_destination();
         show_pending_operation_summary();
+        update_preview_accessibility(true);
         InvalidateRect(hwnd_, nullptr, FALSE);
         return 0;
     case WM_TIMER:
         return handle_timer(wparam);
     case WM_DESTROY:
+        preview_accessibility_.update(hwnd_, {}, false);
         return handle_destroy();
     default:
         return DefWindowProcW(hwnd_, message, wparam, lparam);
