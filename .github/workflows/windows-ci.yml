@@ -76,7 +76,8 @@ jobs:
   build-test:
     name: Build and test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    # The Debug job includes a bounded 45-minute debugger collection after compilation and native tests.
+    timeout-minutes: ${{ matrix.coverage && 65 || 30 }}
     permissions:
       contents: read
       id-token: write # Codecov authenticates this repository's measured report using GitHub OIDC.

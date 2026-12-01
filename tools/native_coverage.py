@@ -25,7 +25,8 @@ from tools.native_coverage_report import normalize_report
 
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = ROOT / "tools/native-coverage-toolchain.json"
-BASE_COLLECTION_TIMEOUT_SECONDS = 900
+FORMAT_MATRIX_TIMEOUT_SECONDS = 30 * 60
+BASE_COLLECTION_TIMEOUT_SECONDS = FORMAT_MATRIX_TIMEOUT_SECONDS + 15 * 60
 GUI_SCENARIO_TIMEOUT_SECONDS = 900
 SCENARIO_INPUTS = (
     "tools/native_coverage.py",
@@ -134,7 +135,11 @@ def cli_admission_cases(source: Path, destination: Path, zip_source: Path) -> li
         ([*create, "--neutron-star", "--force-cpu"], 1, "excludes --force-cpu"),
         ([*create, "--neutron-star", "--compression-level", "8"], 1, "requires compression level 9"),
         ([*create, "--neutron-star"], 1, "available only for native FLZIP creation"),
-        ([*create, "--format", "tar", "--verify-after-write"], 1, "supported only for FLZIP and ZIP"),
+        (
+            ["compress", "--format", "tar", "--verify-after-write", "--output", str(source), str(source)],
+            1,
+            "archive output was explicitly selected as a source",
+        ),
         (["extract", "--unknown"], 1, "unknown extract argument"),
         (["verify", "--unknown"], 1, "unknown verify argument"),
         (["benchmark-suite", "--unknown"], 1, "unknown benchmark-suite argument"),
@@ -654,9 +659,11 @@ def run_scenarios(output: Path, hip_host: bool = False, include_gui: bool = Fals
     for name, arguments in scenarios:
         # Full suites launch many instrumented processes; retain the collector's
         # overall deadline and each matrix command's independent timeout.
-        timeout = 900 if name in {"registry", "cli-formats"} else 300
-        if name == "gui":
-            timeout = GUI_SCENARIO_TIMEOUT_SECONDS
+        timeout = {
+            "registry": 900,
+            "cli-formats": FORMAT_MATRIX_TIMEOUT_SECONDS,
+            "gui": GUI_SCENARIO_TIMEOUT_SECONDS,
+        }.get(name, 300)
         run_checked(arguments, timeout, output / f"{name}-process.json")
     run_cli_admission(binary / "flitzzip_cli.exe", output, hip_host=hip_host)
 

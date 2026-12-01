@@ -144,10 +144,11 @@ overflowing input. A reached watchdog deadline is logged before orderly close.
 A smoke failure or a changed helper invalidates collection. Before a new attempt, the collector
 moves previous reports into an ignored local `previous-measurement-*` directory.
 A failed retry must not leave an older qualifying summary at the current path.
-The native/CLI collection keeps its 900-second outer deadline. Selecting GUI
-adds that stage's 900-second budget, giving the combined transaction a bounded
-1,800-second outer deadline. Individual scenario deadlines remain unchanged;
-timeouts and incomplete runs still fail qualification.
+The debugger has 45 minutes for native and CLI collection. The instrumented format
+matrix has 30 minutes inside that budget. The native registry has 15 minutes and
+the smaller scenarios have five minutes each. Individual matrix commands retain
+their own deadlines. Selecting GUI adds its 15-minute budget. Timed-out or
+incomplete evidence fails qualification.
 The full smoke also opens real Windows multi-file and folder dialogs without
 selection-result overrides. It checks spaced and Unicode paths, cancellation
 with a populated filename field, unchanged Queue rendering, and a GUI-created

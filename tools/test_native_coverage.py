@@ -979,8 +979,7 @@ class CoverageTests(unittest.TestCase):
                         self.assertEqual(call.args[0][0], "powershell.exe")
                         self.assertEqual(call.args[0][-2:], ["-Configuration", "Debug"])
                     if failure_at == 5:
-                        self.assertEqual(run.call_args_list[-1].args[1], run.call_args_list[0].args[1])
-                        self.assertGreater(run.call_args_list[-1].args[1], run.call_args_list[-2].args[1])
+                        self.assertEqual([call.args[1] for call in run.call_args_list], [900, 300, 300, 300, 300, 1800])
             before["recipe"]["FLITZZIP_ENABLE_HIP"] = "ON"
             with patch.object(collector, "run_checked") as run, self.assertRaisesRegex(ValueError, "HIP OFF"):
                 collector.run_scenarios(self.root)
@@ -1053,10 +1052,10 @@ class CoverageTests(unittest.TestCase):
     # Outputs: The outer deadline is explicit, bounded and mode-specific; the actual stage flags remain intact.
     def test_gui_collection_adds_its_stage_budget(self):
         for hip_host, include_gui, expected_timeout in (
-            (False, False, 900),
-            (True, False, 900),
-            (False, True, 1800),
-            (True, True, 1800),
+            (False, False, 2700),
+            (True, False, 2700),
+            (False, True, 3600),
+            (True, True, 3600),
         ):
             with (
                 self.subTest(hip_host=hip_host, include_gui=include_gui),
