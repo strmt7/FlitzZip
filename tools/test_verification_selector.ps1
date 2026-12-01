@@ -718,6 +718,14 @@ Assert-Selector (Test-RequiredCommand -Plan $packagingPlan -Id "msi-identity-smo
 Assert-Selector (Test-RequiredCommand -Plan $packagingPlan -Id "package-smoke") "packaging changes must run package smoke"
 Assert-Selector (Test-Workflow -Plan $packagingPlan -Name "windows-ci") "packaging changes must wait for windows-ci"
 
+foreach ($path in @('CMakeLists.txt', 'tools/test_cpu_distribution.ps1', 'tools/package_runtime.ps1',
+        'tools/version.ps1', 'cmake/flitzzip_wix_patch.xml', '.github/workflows/cpu-package-validation.yml', 'docs/cli.md')) {
+    $packagePlan = Get-FlitzZipVerificationPlan -ChangedPath @($path)
+    $expected = $path -ne 'docs/cli.md'
+    Assert-Selector ((Test-Workflow -Plan $packagePlan -Name 'cpu-package-validation') -eq $expected) "route actual CPU package inputs: $path"
+    Assert-Selector ((Test-OwnedWorkflowPathFilter -Workflow 'cpu-package-validation' -Path $path) -eq $expected) "CPU package event range: $path"
+}
+
 $mcpPlan = Get-FlitzZipVerificationPlan -ChangedPath @("mcp/flitzzip_mcp.py")
 foreach ($agentToolPath in @("tools/agent_context.py", "tools/test_agent_context.py", "tools/atomic_file.py", "tools/test_atomic_file.py", "tools/cocoindex_agent_search.py", "tools/test_cocoindex_agent_search.py", "tools/requirements/cocoindex-code.in", "tools/requirements/cocoindex-code.txt", "tools/requirements/requirements-cocoindex-code.in", "tools/requirements/requirements-cocoindex-code.txt")) {
     $agentToolPlan = Get-FlitzZipVerificationPlan -ChangedPath @($agentToolPath)

@@ -184,3 +184,28 @@ Each phase checks package ownership, product registration, feature choices and
 independent user data, including an archive in the chosen install directory. Every future
 release must pass both this protocol matrix and the exact-package smoke before
 publication. Retain logs and package/source identities with qualification evidence.
+
+## Rehearsing the CPU distribution
+
+The development workflow builds the actual application with CPU validation enabled and
+runs the complete correctness driver. It then builds the internal portable ZIP and
+per-machine MSI from the same CMake installation. On its fresh Windows runner it performs
+two backups beneath the source directory, restores through three copies of the CLI, and
+compares paths and bytes against an independent fixture. The three consumers are the
+unpacked portable CLI, the installed CLI and the CLI restored by MSI repair. A ZIP
+created by .NET provides a second producer. Both archives include an empty file, an
+empty directory and binary content at a Unicode path. [CPU package validation](https://github.com/strmt7/FlitzZip/actions/workflows/cpu-package-validation.yml) · [.NET ZIP creation](https://learn.microsoft.com/en-us/dotnet/api/system.io.compression.zipfile.createfromdirectory)
+
+Packaging changes select this job automatically. For other source changes, run the
+workflow on `main`. Its evidence contains the source commit, both package digests, CLI
+digest, declared payload count, the install/repair/uninstall logs and desktop preview
+captures. Look for an occupied-file refusal after each restore, a repaired CLI with the
+portable payload's exact bytes, and the unrelated sentinel after removal. The
+disposable-machine script can also exercise packages already built by the repository.
+
+```powershell
+tools/test_cpu_distribution.ps1 -DisposableMachine
+```
+
+The maintainer repeats the package checks on the final HIP-enabled distribution. Its
+binary digests and physical-device evidence belong to the candidate acceptance record.

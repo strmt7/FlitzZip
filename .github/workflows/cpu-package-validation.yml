@@ -1,0 +1,70 @@
+name: cpu-package-validation
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: &package-inputs
+      - .github/workflows/cpu-package-validation.yml
+      - tools/test_cpu_distribution.ps1
+      - CMakeLists.txt
+      - tools/version.ps1
+      - tools/package.ps1
+      - tools/package_runtime.ps1
+      - tools/msi_database.psm1
+      - tools/msi_process.psm1
+      - cmake/FlitzZipMsiVersion.cmake
+      - cmake/flitzzip_wix_patch.xml
+      - cmake/flitzzip_desktop_shortcut.wxs
+  pull_request:
+    branches: [main]
+    paths: *package-inputs
+
+permissions:
+  contents: read
+
+jobs:
+  restore:
+    name: Restore using the portable and installed CPU packages
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Build internal CPU validation binaries
+        shell: pwsh
+        run: tools/build.ps1 -Configuration Release -CpuOnlyValidation -MsiInstallScope perMachine
+      - name: Run CPU correctness with the build receipt
+        shell: pwsh
+        run: tools/test.ps1 -Configuration Release -CorrectnessOnly -CpuOnlyValidation
+      - name: Set up the WiX runtime
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '8.0.427'
+      - name: Create the validation ZIP and MSI
+        shell: pwsh
+        env:
+          # Repository authorization for pinned validation tooling is recorded in the operating guide.
+          FLITZZIP_ACCEPT_WIX_OSMF_EULA: wix7
+        run: |
+          tools/install_wix.ps1
+          tools/package.ps1 -Configuration Release -AllowCpuValidationPackage -CreateMsi
+      - name: Restore from both packages, repair and uninstall
+        shell: pwsh
+        run: tools/test_cpu_distribution.ps1 -DisposableMachine
+      - name: Exercise the desktop restore preview
+        shell: pwsh
+        run: tools/gui_smoke.ps1 -Configuration Release -RestorePreviewOnly -ScreenshotPath out/desktop-preview/Queue.png
+      - name: Retain transaction logs and package digests
+        if: always() && hashFiles('out/cpu-distribution-*/*.log', 'out/cpu-distribution-*/result.json') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cpu-distribution-evidence-${{ github.sha }}
+          path: |
+            out/cpu-distribution-*/*.log
+            out/cpu-distribution-*/result.json
+            out/desktop-preview/*.png
+          retention-days: 7
+          if-no-files-found: error

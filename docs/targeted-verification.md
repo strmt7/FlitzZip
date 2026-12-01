@@ -406,6 +406,12 @@ brand verification, short local fuzz smoke, and package smoke. RAM-only
 benchmark sweeps stay manual unless a performance claim or tuning decision is
 being made.
 
+The CPU distribution workflow rehearses portable and installed recovery on a fresh
+Windows VM. Its focused desktop check can also run against a local Release build with
+`tools/gui_smoke.ps1 -Configuration Release -RestorePreviewOnly`. It opens the application,
+compares the same member's New and occupied states, and saves both screenshots.
+[Package evidence and commands](development/persistence-and-upgrades.md#rehearsing-the-cpu-distribution)
+
 ## Format Matrix Evidence
 
 `tools/format_matrix_smoke.ps1` reads the built CLI registry and tests each

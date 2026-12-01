@@ -763,6 +763,10 @@ function Get-FlitzZipVerificationPlan {
         @("component-contracts", (@($local | Where-Object { Test-FlitzZipToolContractCommand -Command $_ }).Count -gt 0)),
         @("lint", ($scope.touchesLintSurface -or $scope.touchesWorkflow -or $scope.touchesVerification -or $scope.fullEscalationRequired)),
         @("benchmark-graph", ($touchesBenchmarkGraph -or $scope.fullEscalationRequired -or (Test-FlitzZipAnyPath -Path $paths -Pattern @('^\.github/workflows/benchmark-graph\.yml$', '^tools/(native_build_(provenance|receipt)|test_native_build_(provenance|receipt))\.py$')))),
+        @('cpu-package-validation', (Test-FlitzZipAnyPath -Path $paths -Pattern @(
+            '^\.github/workflows/cpu-package-validation\.yml$', '^CMakeLists\.txt$',
+            '^tools/(package|package_runtime|test_cpu_distribution|version)\.ps1$', '^tools/msi_(database|process)\.psm1$',
+            '^cmake/(FlitzZipMsiVersion\.cmake|flitzzip_wix_patch\.xml|flitzzip_desktop_shortcut\.wxs)$'))),
         @('windows-ci', $hostedNative.windows),
         @('rocm-qualification', $hostedNative.rocm),
         @("security", ($scope.touchesCpp -or $scope.touchesProductionSource -or $scope.touchesSecurityBoundary -or $scope.touchesWorkflow -or $scope.touchesPackaging -or $scope.touchesVerification -or $scope.fullEscalationRequired)),
