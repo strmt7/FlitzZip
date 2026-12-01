@@ -219,6 +219,7 @@ std::size_t MainWindow::append_queued_paths(std::vector<std::filesystem::path> p
                 ++added;
             }
             if (added > 0U) {
+                state_.extract_preview.reset();
                 queue_metadata_.synchronize(state_.queued_paths);
                 reset_security_review_locked();
                 normalize_queue_selection_locked();

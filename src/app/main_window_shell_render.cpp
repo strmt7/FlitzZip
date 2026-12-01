@@ -197,14 +197,12 @@ void MainWindow::draw_extract_overwrite_prompt(HDC dc, const RECT& rect, const U
 
     SelectObject(dc, tiny_font_);
     const RECT message{modal.left + scale(24), modal.top + scale(68), modal.right - scale(24), modal.top + scale(122)};
-    draw_text(dc, message,
-              L"The extraction destination already contains items, or FlitzZip cannot prove it is empty. Continue only "
-              L"if archive entries may replace existing files when their paths conflict.",
-              kMuted, DT_LEFT | DT_TOP | DT_WORDBREAK);
+    draw_text(dc, message, state.extract_overwrite_prompt.message, kMuted, DT_LEFT | DT_TOP | DT_WORDBREAK);
 
     const RECT destination{modal.left + scale(24), modal.top + scale(132), modal.right - scale(24),
                            modal.top + scale(186)};
-    draw_field(dc, destination, L"Destination", state.extract_overwrite_prompt_destination, false, true);
+    draw_field(dc, destination, state.extract_overwrite_prompt.names_file ? L"First matching file" : L"Destination",
+               state.extract_overwrite_prompt.target, false, true);
 
     const auto buttons = extract_overwrite_prompt_buttons(modal);
     draw_button(dc, buttons[0], L"Allow overwrite", true);

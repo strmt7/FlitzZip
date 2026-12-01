@@ -168,9 +168,15 @@ void MainWindow::add_compress_focus_targets(std::vector<FocusTarget>& targets, c
 void MainWindow::add_extract_focus_targets(std::vector<FocusTarget>& targets, const RECT& content,
                                            const UiState& state) const {
     const auto layout = extract_layout(content);
+    if (state.extract_preview) {
+        append_focus_target(targets, FocusTargetKind::ExtractPreviewRows, extract_preview_rows_rect(content));
+        append_focus_target(targets, FocusTargetKind::ExtractPreviewClose, layout.start);
+        return;
+    }
     if (state.active_operation == OperationKind::Extract) {
         append_focus_target(targets, FocusTargetKind::ExtractStop, layout.stop);
     } else if (can_start_extract(state)) {
+        append_focus_target(targets, FocusTargetKind::ExtractPreviewOpen, layout.stop);
         append_focus_target(targets, FocusTargetKind::ExtractStart, layout.start);
     }
     append_focus_target(targets, FocusTargetKind::ExtractDestination, layout.destination);
@@ -240,6 +246,9 @@ bool MainWindow::activate_focus_target(const FocusTarget& target, WPARAM key) {
             return true;
         }
         return false;
+    }
+    if (target.kind == FocusTargetKind::ExtractPreviewRows) {
+        return true;
     }
     if (target.kind == FocusTargetKind::AboutLicenses) {
         show_license_notices_dialog();
@@ -418,6 +427,9 @@ LRESULT MainWindow::handle_key_down(WPARAM wparam, LPARAM) {
     }
     if (overwrite_modal_visible) {
         return handle_extract_overwrite_prompt_key(wparam) ? 0 : 0;
+    }
+    if (handle_extract_preview_key(wparam)) {
+        return 0;
     }
     if (wparam == VK_ESCAPE) {
         close_active_dropdown();

@@ -30,6 +30,8 @@ LRESULT MainWindow::handle_mouse_move(LPARAM lparam) {
         update_queue_column_resize(mouse_position_.x);
     } else if (primary_mouse_down_ && history_column_resize_separator_ >= 0) {
         update_history_column_resize(mouse_position_.x);
+    } else if (primary_mouse_down_ && preview_drag_offset_ >= 0) {
+        update_extract_preview_scroll_drag(mouse_position_.y);
     } else if (primary_mouse_down_ && queue_scroll_dragging_) {
         update_queue_scroll_drag(mouse_position_.y);
     } else if (primary_mouse_down_ && history_scroll_dragging_) {
@@ -100,6 +102,7 @@ LRESULT MainWindow::handle_mouse_leave() {
     mouse_inside_client_ = false;
     if (!mouse_capture_active_) {
         primary_mouse_down_ = false;
+        preview_drag_offset_ = -1;
     }
     mouse_tracking_ = false;
     KillTimer(hwnd_, kTextTooltipTimer);
@@ -274,6 +277,9 @@ std::optional<MainWindow::TextTooltipSource> MainWindow::field_text_tooltip_sour
         archive_field = layout.archive_name;
         destination_field = layout.destination;
     } else if (state.page == Page::Extract) {
+        if (state.extract_preview) {
+            return extract_preview_tooltip(state, content);
+        }
         const auto layout = extract_layout(content);
         archive_field = layout.archive;
         destination_field = layout.destination;
@@ -395,6 +401,7 @@ LRESULT MainWindow::handle_primary_mouse_down(LPARAM lparam) {
 LRESULT MainWindow::handle_primary_mouse_up(LPARAM lparam) {
     mouse_position_ = POINT{GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam)};
     primary_mouse_down_ = false;
+    preview_drag_offset_ = -1;
     const bool deferred_command_released = release_deferred_mouse_command(mouse_position_);
     if (mouse_capture_active_) {
         ReleaseCapture();
@@ -474,6 +481,7 @@ void MainWindow::run_deferred_mouse_command() {
 // Outputs: Clears pressed/capture flags and returns the handled Win32 result.
 LRESULT MainWindow::handle_capture_changed() {
     primary_mouse_down_ = false;
+    preview_drag_offset_ = -1;
     mouse_capture_active_ = false;
     pending_mouse_command_ = DeferredMouseCommand::None;
     pending_mouse_command_rect_ = RECT{};
@@ -497,6 +505,15 @@ LRESULT MainWindow::handle_mouse_wheel(WPARAM wparam, LPARAM lparam) {
     {
         std::lock_guard lock(mutex_);
         state = state_;
+    }
+    if (state.extract_preview && contains_point(extract_preview_rows_rect(content_rect()), point.x, point.y)) {
+        preview_wheel_delta_remainder_ += GET_WHEEL_DELTA_WPARAM(wparam);
+        const int steps = preview_wheel_delta_remainder_ / WHEEL_DELTA;
+        preview_wheel_delta_remainder_ %= WHEEL_DELTA;
+        if (steps != 0) {
+            move_extract_preview_row(-3 * steps, true);
+        }
+        return 0;
     }
     if (state.license_notices_dialog_visible) {
         const int delta = GET_WHEEL_DELTA_WPARAM(wparam);

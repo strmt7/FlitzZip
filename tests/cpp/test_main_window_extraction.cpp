@@ -1,4 +1,5 @@
 #include "native_window_visual_fixture.hpp"
+#include "native_window_queue_fence.hpp"
 #include "cpio/cpio_adapter.hpp"
 #include "zip/zip_adapter.hpp"
 
@@ -88,57 +89,74 @@ std::array<RECT, 2> native_overwrite_actions(HWND window) {
 // Inputs: Real ZIP, pre-existing destination bytes, keyboard and mouse modal actions and a gated native extraction.
 // Outputs: No work before approval, exact decoded bytes afterward, unrelated files intact and retry asks again.
 TEST_CASE(main_window_extract_confirmation_cancel_retry_preserves_existing_files) {
-    ControllerFixture fixture;
+    ControllerFixture fixture(false, true);
     const auto archive = create_native_extraction_archive(fixture);
     const auto target = fixture.output / L"source.txt";
     const auto sentinel = fixture.output / L"unrelated.txt";
     std::ofstream(target, std::ios::binary) << "existing user data";
     std::ofstream(sentinel, std::ios::binary) << "preserve unrelated file";
     GatedLauncher launcher;
+    NativeQueueFence fence;
     auto entered = launcher.entered.get_future();
-    auto completed = launcher.first_completed.get_future();
     HiddenController controller(launcher);
     ReleaseOnExit release(launcher.released);
     const auto window = controller.wait_window();
+    fence.attach(window);
     const auto layout = prepare_native_extraction(window, {archive});
     const auto settings = read_native_fixture(flitzzip::app::settings_file_path());
     RECT client{};
     REQUIRE_TRUE(GetClientRect(window, &client) != FALSE);
     QueueCapture frame(client.right, client.bottom);
-    for (const auto cancel_key : {VK_RETURN, VK_ESCAPE}) {
+    unsigned jobs = 0;
+    unsigned prompts = 0;
+    const auto wait_job = [&] {
+        ++jobs;
+        const auto diagnostic = "extraction job " + std::to_string(jobs) + " did not finish (" +
+                                std::to_string(launcher.attempts.load()) + " admitted)";
+        require_native_observation([&] { return launcher.completed.load() == jobs; }, diagnostic.c_str());
+        fence.drain(window);
+        REQUIRE_EQ(launcher.attempts.load(), jobs);
+    };
+    const auto open_prompt = [&] {
         click_native_control(window, layout.start);
+        if (jobs == 0) {
+            REQUIRE_TRUE(entered.wait_for(3s) == std::future_status::ready);
+            HiddenController::send(window, WM_NULL);
+            REQUIRE_EQ(read_native_fixture(target), "existing user data");
+            release.release();
+        }
+        wait_job();
+        require_native_log_count("Extract: awaiting overwrite approval", ++prompts);
+    };
+    for (const auto cancel_key : {VK_RETURN, VK_ESCAPE}) {
+        open_prompt();
         click_native_navigation(window, 6);
         HiddenController::send(window, WM_KEYDOWN, cancel_key);
         require_native_navigation_selection(window, frame.dc(), 2);
-        REQUIRE_EQ(launcher.attempts.load(), 0U);
+        REQUIRE_EQ(launcher.attempts.load(), jobs);
         REQUIRE_EQ(read_native_fixture(target), "existing user data");
     }
-    click_native_control(window, layout.start);
+    open_prompt();
     HiddenController::send(window, WM_KEYDOWN, VK_LEFT);
     HiddenController::send(window, WM_KEYDOWN, VK_RETURN);
-    REQUIRE_TRUE(entered.wait_for(3s) == std::future_status::ready);
-    REQUIRE_EQ(launcher.attempts.load(), 1U);
-    REQUIRE_EQ(read_native_fixture(target), "existing user data");
-    release.release();
-    REQUIRE_TRUE(completed.wait_for(5s) == std::future_status::ready);
-    HiddenController::send(window, WM_TIMER, flitzzip::app::kClockTimer);
+    wait_job();
     REQUIRE_EQ(read_native_fixture(target), "controller ownership fixture\n");
     REQUIRE_EQ(read_native_fixture(sentinel), "preserve unrelated file");
-    click_native_control(window, layout.start);
+    require_native_navigation_selection(window, frame.dc(), 4);
+    click_native_navigation(window, 2);
+    open_prompt();
     HiddenController::send(window, WM_KEYDOWN, VK_RETURN);
-    REQUIRE_EQ(launcher.attempts.load(), 1U);
+    REQUIRE_EQ(launcher.attempts.load(), jobs);
     REQUIRE_EQ(read_native_fixture(flitzzip::app::settings_file_path()), settings);
 
     const auto actions = native_overwrite_actions(window);
-    click_native_control(window, layout.start);
+    open_prompt();
     click_native_control(window, actions[1]);
-    REQUIRE_EQ(launcher.attempts.load(), 1U);
+    REQUIRE_EQ(launcher.attempts.load(), jobs);
     REQUIRE_EQ(read_native_fixture(target), "controller ownership fixture\n");
-    click_native_control(window, layout.start);
+    open_prompt();
     click_native_control(window, actions[0]);
-    require_native_observation([&] { return launcher.completed.load() == 2U; },
-                               "mouse-approved extraction did not finish");
-    HiddenController::send(window, WM_TIMER, flitzzip::app::kClockTimer);
+    wait_job();
     REQUIRE_EQ(read_native_fixture(target), "controller ownership fixture\n");
     REQUIRE_EQ(read_native_fixture(sentinel), "preserve unrelated file");
     REQUIRE_EQ(read_native_fixture(flitzzip::app::settings_file_path()), settings);
@@ -146,6 +164,43 @@ TEST_CASE(main_window_extract_confirmation_cancel_retry_preserves_existing_files
     controller.require_closed();
     REQUIRE_TRUE(!launcher.release_timed_out.load());
     REQUIRE_EQ(read_native_fixture(fixture.input), "controller ownership fixture\n");
+}
+
+// Purpose: Allow Stop while Ask before overwriting is checking a captured request.
+// Inputs: A gated worker, existing ZIP member and the real Extract Stop button.
+// Outputs: No prompt or file change after Stop; a fresh attempt checks again and offers explicit approval.
+TEST_CASE(main_window_extract_stop_before_destination_review_can_retry) {
+    ControllerFixture fixture(false, true);
+    const auto archive = create_native_extraction_archive(fixture);
+    const auto target = fixture.output / L"source.txt";
+    std::ofstream(target, std::ios::binary) << "keep existing file";
+    GatedLauncher launcher;
+    NativeQueueFence fence;
+    auto entered = launcher.entered.get_future();
+    HiddenController controller(launcher);
+    ReleaseOnExit release(launcher.released);
+    const auto window = controller.wait_window();
+    fence.attach(window);
+    const auto layout = prepare_native_extraction(window, {archive});
+    click_native_control(window, layout.start);
+    REQUIRE_TRUE(entered.wait_for(3s) == std::future_status::ready);
+    click_native_control(window, layout.stop);
+    release.release();
+    require_native_observation([&] { return launcher.completed.load() == 1U; }, "stopped review did not finish");
+    fence.drain(window);
+    REQUIRE_EQ(read_native_fixture(target), "keep existing file");
+    require_native_log_count("Extract: awaiting overwrite approval", 0U);
+    require_native_log_count("Extract: stopped", 1U);
+    click_native_navigation(window, 2);
+    click_native_control(window, layout.start);
+    require_native_observation([&] { return launcher.completed.load() == 2U; }, "retry review did not finish");
+    fence.drain(window);
+    require_native_log_count("Extract: awaiting overwrite approval", 1U);
+    HiddenController::send(window, WM_KEYDOWN, VK_ESCAPE);
+    REQUIRE_EQ(read_native_fixture(target), "keep existing file");
+    HiddenController::send(window, WM_CLOSE);
+    controller.require_closed();
+    REQUIRE_TRUE(!launcher.release_timed_out.load());
 }
 
 // Purpose: Bind visible Extract controls to the actual overwrite policy without persisting unapplied choices.
@@ -201,6 +256,46 @@ TEST_CASE(main_window_extract_controls_drive_overwrite_without_prompt) {
     ui.finish(1, 1);
 }
 
+// Inspect a real ZIP twice and observe its member row changing after a file appears in the destination.
+// Preview, row navigation and dismissal leave the fixture and the previously captured settings intact.
+TEST_CASE(main_window_extract_preview_rechecks_destination_without_writing) {
+    NativeQueueFence fence;
+    VisualSession ui;
+    fence.attach(ui.window);
+    const auto archive = create_native_extraction_archive(ui.fixture);
+    const auto target = ui.fixture.output / L"source.txt";
+    const auto layout = prepare_native_extraction(ui.window, {archive});
+    const auto settings = read_native_fixture(flitzzip::app::settings_file_path());
+    const auto width = layout.area.right - layout.area.left;
+    const int status_column = width >= ui.px(560) ? 79 : 64;
+    const RECT member_status{layout.area.left + width * status_column / 100, layout.area.top + ui.px(76) + ui.px(28),
+                             layout.area.right, layout.area.top + ui.px(76) + 2 * ui.px(28)};
+    ReleaseOnExit release(ui.launcher.released);
+    release.release();
+    const auto preview = [&](unsigned attempt) {
+        click_native_control(ui.window, layout.stop);
+        require_native_observation([&] { return ui.launcher.completed.load() == attempt; },
+                                   "archive contents preview did not complete");
+        fence.drain(ui.window);
+        return ui.pixels(member_status);
+    };
+    const auto available = preview(1);
+    REQUIRE_TRUE(!std::filesystem::exists(target));
+    ui.key(VK_END);
+    REQUIRE_TRUE(ui.pixels(member_status) != available);
+    ui.key(VK_HOME);
+    REQUIRE_EQ(ui.pixels(member_status), available);
+    ui.key(VK_ESCAPE);
+    std::ofstream(target, std::ios::binary) << "preserve this file";
+    const auto occupied = preview(2);
+    REQUIRE_TRUE(occupied != available);
+    click_native_control(ui.window, layout.start);
+    REQUIRE_EQ(read_native_fixture(target), "preserve this file");
+    REQUIRE_EQ(read_native_fixture(flitzzip::app::settings_file_path()), settings);
+    ui.finish(2, 2);
+    fence.require_detached();
+}
+
 // Purpose: Offer explicit member-name encoding only for an archive format that supports it.
 // Inputs: One real CPIO source through Queue admission and native Extract dropdown interaction.
 // Outputs: Both supported labels render exactly, and selection returns to UTF-8 without launching work.
@@ -237,17 +332,24 @@ TEST_CASE(main_window_extract_batch_preserves_same_named_archive_contents) {
     HiddenController controller(launcher);
     ReleaseOnExit release(launcher.released);
     const auto window = controller.wait_window();
+    const auto occupied = fixture.output / L"sample";
+    std::filesystem::create_directory(occupied);
+    const auto sentinel = occupied / L"unrelated.txt";
+    std::ofstream(sentinel, std::ios::binary) << "keep unrelated file";
     const auto layout = prepare_native_extraction(window, {first_archive, second_archive});
     click_native_control(window, layout.start);
     REQUIRE_TRUE(entered.wait_for(3s) == std::future_status::ready);
     REQUIRE_EQ(launcher.attempts.load(), 1U);
-    REQUIRE_TRUE(std::filesystem::is_empty(fixture.output));
+    REQUIRE_TRUE(!std::filesystem::exists(occupied / L"source.txt"));
+    REQUIRE_TRUE(!std::filesystem::exists(fixture.output / L"sample (2)"));
     release.release();
     REQUIRE_TRUE(completed.wait_for(5s) == std::future_status::ready);
     HiddenController::send(window, WM_TIMER, flitzzip::app::kClockTimer);
     REQUIRE_EQ(read_native_fixture(fixture.output / L"sample" / L"source.txt"), "controller ownership fixture\n");
     REQUIRE_EQ(read_native_fixture(fixture.output / L"sample (2)" / L"source.txt"), "different archive payload\n");
     REQUIRE_TRUE(!std::filesystem::exists(fixture.output / L"source.txt"));
+    REQUIRE_EQ(read_native_fixture(sentinel), "keep unrelated file");
+    require_native_log_count("Extract: awaiting overwrite approval", 0U);
     HiddenController::send(window, WM_CLOSE);
     controller.require_closed();
     REQUIRE_TRUE(!launcher.release_timed_out.load());

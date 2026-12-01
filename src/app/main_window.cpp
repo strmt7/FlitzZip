@@ -267,6 +267,7 @@ LRESULT MainWindow::handle_message(UINT message, WPARAM wparam, LPARAM lparam) {
             return 0;
         }
         consume_worker_failure();
+        show_pending_extract_overwrite_prompt();
         open_pending_operation_destination();
         show_pending_operation_summary();
         InvalidateRect(hwnd_, nullptr, FALSE);

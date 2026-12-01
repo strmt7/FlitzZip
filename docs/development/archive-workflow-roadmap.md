@@ -905,38 +905,26 @@ and restore on a supported Windows installation.
 
 ## Desktop inventory and restore preview
 
-With one unrelated file in a destination, the desktop overwrite predicate requested
-confirmation. The CLI preview for the same directory and an eight-entry archive reported zero
-blocked members. Explorer lets users open a compressed folder to see individual items. The
-proposed desktop journey starts with the archives checked in the Queue.
-[Microsoft compressed-folder guide](https://support.microsoft.com/en-us/windows/experience/storage-filemanagement/zip-and-unzip-files)
+The Extract page now lists the checked archives before restoring them. Windows Explorer's
+compressed-folder browser motivated the comparison. FlitzZip also shows each member's
+destination status and the checks the reader completed. [Microsoft compressed-folder guide](https://support.microsoft.com/en-us/windows/experience/storage-filemanagement/zip-and-unzip-files)
 
-1. Add **Preview contents** to Extract. Share `extract_layout` between `draw_extract_page`,
-   `handle_extract_click` and `add_extract_focus_targets`. Reuse Queue and History visible-row
-   scrolling for path, kind, declared bytes and destination status. Group rows under their
-   source archive and actual destination. Show the inventory reader’s reported payload and
-   wrapper checks.
-2. Capture checked archives in extraction order, destination, name encoding and overwrite
-   choice as `start_extract` does. Call `extraction_outputs_for_archives` once for the entire
-   selection so a single archive uses the selected root and batch names such as `report (2)`
-   match restoration. Use `archive_supports_inspection` and `inspect_archive` per archive.
-   Mark unsupported or failed inspections individually so a mixed batch cannot appear
-   conflict-free.
-3. Use `run_job` and its owned `BackgroundJob` for scanning. Forward Stop and close through
-   inspection checkpoints. Publish one immutable result to the window thread, render only
-   visible rows and discard stale results after selection or settings changes. Preview creates
-   no destination. Start extraction explicitly and repeat admission against the current files.
-4. Show root conflicts separately. Existing directories can be reused. An existing regular
-   file blocks the default policy and becomes a named replacement under explicit overwrite. A
-   blocked parent, type conflict or source-archive alias stays blocked. Show the named
-   replacements before confirming. Skip replacement confirmation for an unrelated file in a
-   fully checked batch. Keep the existing conservative confirmation for uninspectable inputs.
-5. Before exposing the action, compare CLI and desktop rows on native Windows for empty and
-   unrelated destinations, actual replacements, blocked parents, source aliases, mixed-format
-   batches, colliding archive names and changes after preview. Exercise keyboard and
-   screen-reader navigation, long Unicode paths, scaled rendering, a large inventory, Stop,
-   close during inspection and retry. Verify caller files and missing destinations remain
-   untouched.
+The desktop and CLI use the same inventory and destination rules. The desktop assigns batch
+output names in extraction order, including suffixes such as `report (2)`. Unsupported or
+failed inventories stay visible under their source. Preview runs on the owned background
+worker, accepts Stop and publishes only a result that still matches the selection and
+settings. The view retains a bounded number of paths while reporting full group totals.
+
+With **Ask before overwriting**, an unrelated file in a fully inspected destination permits
+restoration. A real match opens a default-Cancel prompt with the first matching path and
+the number of replacements. An occupied destination whose archive cannot be listed keeps
+the conservative prompt. A blocked parent, type conflict or source alias stops the operation.
+Starting extraction repeats admission against the current filesystem.
+
+For supported Windows qualification, compare CLI results with the displayed rows, exercise
+keyboard and screen-reader navigation, scaled rendering, long names, large inventories,
+Stop, close and retry. The acceptance procedure and environment are in the
+[release implementation plan](release-implementation-plan.md#2-make-the-restore-decision-accurate-on-the-desktop).
 
 ## Delivery order
 

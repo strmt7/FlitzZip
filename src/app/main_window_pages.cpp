@@ -288,6 +288,10 @@ void MainWindow::draw_compress_page(HDC dc, const RECT& rect, const UiState& sta
 // Inputs: `dc` is the target, `rect` is the content area, and `state` contains opt-in settings.
 // Outputs: Renders archive/destination fields, overwrite policy, integrity toggles, and start control.
 void MainWindow::draw_extract_page(HDC dc, const RECT& rect, const UiState& state) {
+    if (state.extract_preview) {
+        draw_extract_preview(dc, rect, state);
+        return;
+    }
     const auto layout = extract_layout(rect);
     const RECT area = layout.area;
     SelectObject(dc, title_font_);
@@ -296,6 +300,8 @@ void MainWindow::draw_extract_page(HDC dc, const RECT& rect, const UiState& stat
     const bool can_start = can_start_extract(state);
     if (active_extract) {
         draw_button(dc, layout.stop, L"Stop", false);
+    } else {
+        draw_button_state(dc, layout.stop, L"Preview", false, can_start);
     }
     draw_button_state(dc, layout.start, active_extract ? L"Running..." : L"Start", true, can_start);
     draw_operation_progress_bar(dc,

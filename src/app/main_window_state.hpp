@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -91,6 +92,9 @@ enum class FocusTargetKind {
     CompressIntegrityHash,
     CompressDefenderScan,
     ExtractStart,
+    ExtractPreviewOpen,
+    ExtractPreviewRows,
+    ExtractPreviewClose,
     ExtractStop,
     ExtractDestination,
     ExtractOverwrite,
@@ -179,7 +183,18 @@ struct AppSettings {
     bool verify_after_write_opt_in = false;
 };
 
+struct ExtractOverwritePrompt {
+    std::wstring message;
+    std::wstring target;
+    bool names_file = false;
+};
+
+struct ExtractPreview;
+
 struct UiState {
+    std::shared_ptr<const ExtractPreview> extract_preview;
+    int preview_row = 0;
+    int preview_first_row = 0;
     Page page = Page::Queue;
     std::vector<std::filesystem::path> queued_paths;
     std::vector<bool> queued_enabled;
@@ -227,7 +242,7 @@ struct UiState {
     bool extract_overwrite_prompt_visible = false;
     bool license_notices_dialog_visible = false;
     bool operation_cancel_requested = false;
-    std::wstring extract_overwrite_prompt_destination;
+    ExtractOverwritePrompt extract_overwrite_prompt;
     DropdownId active_dropdown = DropdownId::None;
 };
 

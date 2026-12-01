@@ -836,6 +836,8 @@ if(FLITZZIP_BUILD_GUI AND WIN32)
     src/app/queue_drop_target.cpp
     src/app/main_window_dropdowns.cpp
     src/app/main_window_extract_jobs.cpp
+    src/app/main_window_extract_preview.cpp
+    src/app/extract_preview.cpp
     src/app/main_window_focus.cpp
     src/app/main_window_folder_size.cpp
     src/app/folder_size.cpp
@@ -1047,6 +1049,7 @@ if(FLITZZIP_BUILD_TESTS)
       PRIVATE tests/cpp/test_main_window_lifecycle.cpp
               tests/cpp/test_main_window_settings.cpp
               tests/cpp/test_main_window_extraction.cpp
+              tests/cpp/test_extract_preview.cpp
               tests/cpp/test_main_window_licenses.cpp
               tests/cpp/test_main_window_queue_controls.cpp
               tests/cpp/test_main_window_history_controls.cpp

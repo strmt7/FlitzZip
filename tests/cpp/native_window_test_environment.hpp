@@ -283,7 +283,7 @@ class ControllerFixture final {
 
     // Purpose: Isolate every settings, log and archive write from real user data.
     // Inputs: Existing documented smoke redirect and an owned temporary root. Outputs: Small CPU ZIP fixture.
-    explicit ControllerFixture(bool integrity = false) {
+    explicit ControllerFixture(bool integrity = false, bool show_summary = false) {
         temp_.set(root.c_str());
         tmp_.set(root.c_str());
         redirect_.set(L"1");
@@ -297,7 +297,7 @@ class ControllerFixture final {
         settings.gpu_required = false;
         settings.integrity_hash_opt_in = integrity;
         settings.compression_format_index = 1;
-        settings.show_operation_summary = false;
+        settings.show_operation_summary = show_summary;
         settings.log_level_index = 2;
         flitzzip::app::ensure_app_storage();
         flitzzip::app::write_settings_file(flitzzip::app::settings_file_path(), settings,

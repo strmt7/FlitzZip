@@ -149,6 +149,9 @@ std::string operation_for_job_label(std::string_view label) {
     if (label.starts_with("Compress")) {
         return "Compress";
     }
+    if (label.starts_with("Inspect")) {
+        return "Inspect";
+    }
     if (label.starts_with("Extract")) {
         return "Extract";
     }

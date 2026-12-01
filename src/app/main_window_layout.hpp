@@ -44,6 +44,7 @@ struct HistoryColumnLayout {
 
 struct ExtractJobRequest {
     std::vector<std::filesystem::path> archives;
+    std::vector<std::filesystem::path> outputs;
     std::filesystem::path output;
     bool gpu_required = true;
     bool overwrite = false;

@@ -54,8 +54,17 @@ Add the archive to the Queue, open **Extract**, choose the destination and start
 the operation. FlitzZip detects supported formats automatically. Batch extraction
 uses separate destination directories and resolves conflicting archive names.
 
-The default overwrite policy asks before replacing existing files. Review the
-destination and replacement choice. Malformed metadata, unsafe paths and
+Choose **Preview** to see the checked archives and the folders where their
+members would go. Select a row to see its source, destination and file size.
+Use the mouse wheel, scrollbar or arrow keys to browse. Home and End move to
+the first or last row. **Back** or Escape returns to Extract. Preview leaves
+the destination untouched. Formats without an inventory reader say so in
+their own row.
+
+The default overwrite policy shows how many known files would be replaced and
+names the first one. A destination containing only unrelated files can proceed
+without confirmation. An occupied destination for a format that cannot list
+its members still asks for permission. Malformed metadata, unsafe paths and
 unsupported methods produce an error. A failed operation can still require
 checking its reported per-file result; do not infer success from a partially
 populated destination.

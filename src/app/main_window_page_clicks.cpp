@@ -204,8 +204,15 @@ bool MainWindow::handle_extract_click(const RECT& content, int x, int y) {
         std::lock_guard lock(mutex_);
         state = state_;
     }
-    if (state.active_operation == OperationKind::Extract && contains_point(layout.stop, x, y)) {
-        request_stop_operation();
+    if (state.extract_preview) {
+        return handle_extract_preview_click(content, x, y);
+    }
+    if (contains_point(layout.stop, x, y)) {
+        if (state.active_operation == OperationKind::Extract) {
+            request_stop_operation();
+        } else if (can_start_extract(state)) {
+            start_extract_preview();
+        }
         return true;
     }
     if (contains_point(layout.start, x, y)) {

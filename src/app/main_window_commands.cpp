@@ -149,6 +149,7 @@ void MainWindow::set_page(Page page) {
             text_tooltip_text_.clear();
             KillTimer(hwnd_, kTextTooltipTimer);
         } else {
+            state_.extract_preview.reset();
             state_.page = page;
             state_.active_dropdown = DropdownId::None;
             dropdown_keyboard_index_ = -1;
@@ -224,6 +225,7 @@ void MainWindow::add_folder() {
 void MainWindow::clear_queue() {
     {
         std::lock_guard lock(mutex_);
+        state_.extract_preview.reset();
         state_.queued_paths.clear();
         keyboard_focus_ = KeyboardFocus{};
         state_.queued_enabled.clear();

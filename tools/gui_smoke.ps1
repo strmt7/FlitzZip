@@ -6,6 +6,7 @@ param(
     [switch]$OperationSummaryOnly,
     [switch]$HoverOnly,
     [switch]$StatusFeedbackOnly,
+    [switch]$RestorePreviewOnly,
     [ValidateRange(1, 3600)][int]$ScenarioTimeoutSeconds = 900
 )
 
@@ -1780,6 +1781,56 @@ function Assert-OverwriteDestination {
     }
 }
 
+# Inspect the same archive with and without a matching destination file. Compare the selected member's visible
+# status cell and preserve both the source bytes and the occupied file. The fixture owns the destination.
+function Test-GuiRestorePreview {
+    param([IntPtr]$Handle, [int]$Dpi, [string]$Archive, [string]$Source, [string]$Destination,
+          [string]$SettingsPath, [string]$BasePath, [string]$Extension)
+    $log = Join-Path (Split-Path -Parent $SettingsPath) 'flitzzip.log'
+    $target = Join-Path $Destination (Split-Path -Leaf $Source)
+    if (Test-Path -LiteralPath $target) { throw 'Preview smoke requires a fresh destination fixture.' }
+    $archiveHash = (Get-FileHash -LiteralPath $Archive).Hash
+    $length = (Get-Item -LiteralPath $log).Length
+    Invoke-FileDrop -Handle $Handle -Dpi $Dpi -Paths @($Archive)
+    Wait-GuiLogEvent -Path $log -PreviousLength $length -Message 'Shell drop added 1 queued item(s)'
+    Invoke-SidebarClick -Handle $Handle -Dpi $Dpi -PageIndex 2 -Synchronous
+    Invoke-ClientClick -Handle $Handle -Dpi $Dpi -DesignX 820 -DesignY 154 -Synchronous
+    $offset = Get-ClientCaptureOffset -Handle $Handle
+    $digests = @()
+    try {
+        foreach ($state in @('New', 'Existing')) {
+            if ($state -eq 'Existing') { [IO.File]::WriteAllText($target, 'Keep these bytes.') }
+            $length = (Get-Item -LiteralPath $log).Length
+            Invoke-ClientClick -Handle $Handle -Dpi $Dpi -DesignX 990 -DesignY 666 -Synchronous
+            Wait-GuiLogEvent -Path $log -PreviousLength $length -Message 'Inspect: completed'
+            Invoke-ClientKey -Handle $Handle -VirtualKey 0x23
+            $path = "${BasePath}-Restore-Preview-$state$Extension"
+            Save-FlitzZipScreenshot -Handle $Handle -Path $path
+            $digests += Get-GuiTextBodyDigest -Path $path -Dpi $Dpi -Offset $offset -Left 952 -Top 180 -Right 1140 -Bottom 205
+            Invoke-ClientKey -Handle $Handle -VirtualKey 0x1B
+            if ($state -eq 'New' -and (Test-Path -LiteralPath $target)) { throw 'Preview created an output file.' }
+        }
+        if ($digests[0] -ceq $digests[1] -or [IO.File]::ReadAllText($target) -cne 'Keep these bytes.' -or
+            (Get-FileHash -LiteralPath $Archive).Hash -cne $archiveHash) {
+            throw 'The preview must display the changed member status and preserve caller bytes.'
+        }
+    } finally {
+        if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Force }
+    }
+}
+
+# Purpose: Start Extract and observe the asynchronous destination decision before sending the next input.
+# Inputs: Owned window, its log, and the expected completion or visible approval prompt.
+# Outputs: Returns after the new job produces the requested event, or fails within the smoke deadline.
+function Invoke-SmokeExtractAndWait {
+    param([IntPtr]$Handle, [int]$Dpi, [string]$LogPath,
+          [ValidateSet('awaiting overwrite approval', 'completed')][string]$Expected)
+
+    $length = (Get-Item -LiteralPath $LogPath).Length
+    Invoke-ClientClick -Handle $Handle -Dpi $Dpi -DesignX 1090 -DesignY 666 -Synchronous
+    Wait-GuiLogEvent -Path $LogPath -PreviousLength $length -Message "Extract: $Expected"
+}
+
 # Purpose: Qualify native overwrite keyboard cancellation, modal isolation, navigation and per-job approval.
 # Inputs: Extract page with Ask policy and one archive; isolated destination/source/settings and capture paths.
 # Outputs: Returns captures; proves cancellation preserves bytes and approval affects only its job.
@@ -1793,15 +1844,16 @@ function Assert-KeyboardOverwriteConfirmation {
     $sourceHash = (Get-FileHash -LiteralPath $SourcePath).Hash
     $sentinelHash = (Get-FileHash -LiteralPath (Join-Path $Directory 'existing-output.txt')).Hash
     if ($beforeHash -ceq $sourceHash) { throw 'Overwrite fixture must differ from the archive payload.' }
+    $log = Join-Path (Split-Path -Parent $SettingsPath) 'flitzzip.log'
     $frame = @{ Handle = $Handle; Dpi = $Dpi }
     foreach ($key in @(0x0D, 0x20, 0x1B)) {
-        Invoke-ClientClick -Handle $Handle -Dpi $Dpi -DesignX 1090 -DesignY 666 -Synchronous
+        Invoke-SmokeExtractAndWait @frame -LogPath $log -Expected 'awaiting overwrite approval'
         Assert-OverwriteKeyboardFrame @frame -Focus Cancel -Path "${BasePath}-Overwrite-Key-$key-Open$Extension"
         Invoke-ClientKey -Handle $Handle -VirtualKey $key
         Assert-OverwriteKeyboardFrame @frame -Focus Closed -Path "${BasePath}-Overwrite-Key-$key-Closed$Extension"
         Assert-OverwriteDestination -Directory $Directory -PayloadHash $beforeHash -SentinelHash $sentinelHash
     }
-    Invoke-ClientClick -Handle $Handle -Dpi $Dpi -DesignX 1090 -DesignY 666 -Synchronous
+    Invoke-SmokeExtractAndWait @frame -LogPath $log -Expected 'awaiting overwrite approval'
     Invoke-ClientKey -Handle $Handle -VirtualKey 0x41
     Invoke-SidebarClick -Handle $Handle -Dpi $Dpi -PageIndex 0 -Synchronous
     Assert-OverwriteKeyboardFrame @frame -Focus Cancel -Path "${BasePath}-Overwrite-Isolated$Extension"
@@ -1814,9 +1866,8 @@ function Assert-KeyboardOverwriteConfirmation {
     Invoke-ClientKey -Handle $Handle -VirtualKey 0x1B
     Assert-OverwriteKeyboardFrame @frame -Focus Closed -Path "${BasePath}-Overwrite-Navigation-Cancelled$Extension"
     Assert-OverwriteDestination -Directory $Directory -PayloadHash $beforeHash -SentinelHash $sentinelHash
-    $log = Join-Path (Split-Path -Parent $SettingsPath) 'flitzzip.log'
     foreach ($key in @(0x0D, 0x20)) {
-        Invoke-ClientClick -Handle $Handle -Dpi $Dpi -DesignX 1090 -DesignY 666 -Synchronous
+        Invoke-SmokeExtractAndWait @frame -LogPath $log -Expected 'awaiting overwrite approval'
         Assert-OverwriteKeyboardFrame @frame -Focus Cancel -Path "${BasePath}-Overwrite-Approval-$key-Open$Extension"
         Invoke-ClientKey -Handle $Handle -VirtualKey 0x09
         Assert-OverwriteKeyboardFrame @frame -Focus Allow -Path "${BasePath}-Overwrite-Approval-$key-Focused$Extension"
@@ -1827,7 +1878,7 @@ function Assert-KeyboardOverwriteConfirmation {
         Assert-OverwriteKeyboardFrame @frame -Focus Closed -Path "${BasePath}-Overwrite-Approval-$key-Complete$Extension"
         Assert-OverwriteDestination -Directory $Directory -PayloadHash $sourceHash -SentinelHash $sentinelHash
         # A new job must ask again, default to Cancel, and retain the previous successful output.
-        Invoke-ClientClick -Handle $Handle -Dpi $Dpi -DesignX 1090 -DesignY 666 -Synchronous
+        Invoke-SmokeExtractAndWait @frame -LogPath $log -Expected 'awaiting overwrite approval'
         Assert-OverwriteKeyboardFrame @frame -Focus Cancel -Path "${BasePath}-Overwrite-Approval-$key-Reopened$Extension"
         Invoke-ClientKey -Handle $Handle -VirtualKey 0x0D
         Assert-OverwriteKeyboardFrame @frame -Focus Closed -Path "${BasePath}-Overwrite-Approval-$key-Rejected$Extension"
@@ -2051,7 +2102,7 @@ $process = $null
 $windowHandle = [IntPtr]::Zero
 try {
     $nativePickerCaptures = @()
-    if (-not $CompactOnly -and -not $OperationSummaryOnly -and -not $HoverOnly -and -not $StatusFeedbackOnly) {
+    if (-not $CompactOnly -and -not $OperationSummaryOnly -and -not $HoverOnly -and -not $StatusFeedbackOnly -and -not $RestorePreviewOnly) {
         Assert-PublicationSettingsMigration -Exe $exe -SettingsPath $smokeSettingsFile
         $nativeBasePath = Join-Path (Split-Path -Parent $ScreenshotPath) ([IO.Path]::GetFileNameWithoutExtension($ScreenshotPath))
         $nativeExtension = [IO.Path]::GetExtension($ScreenshotPath)
@@ -2096,6 +2147,12 @@ try {
     $basePath = Join-Path (Split-Path -Parent $ScreenshotPath) ([System.IO.Path]::GetFileNameWithoutExtension($ScreenshotPath))
     $extension = [System.IO.Path]::GetExtension($ScreenshotPath)
     $captures += Save-FlitzZipScreenshot -Handle $windowHandle -Path $ScreenshotPath
+
+    if ($RestorePreviewOnly) {
+        $captures += Test-GuiRestorePreview -Handle $windowHandle -Dpi $windowDpi -Archive $smokeArchive -Source $smokeInput -Destination $smokeDestination -SettingsPath $smokeSettingsFile -BasePath $basePath -Extension $extension
+        $captures | Format-Table -AutoSize
+        return
+    }
 
     if ($StatusFeedbackOnly) {
         Invoke-SidebarClick -Handle $windowHandle -Dpi $windowDpi -PageIndex 6 -Synchronous
@@ -2386,17 +2443,20 @@ try {
     New-Item -ItemType Directory -Force -Path $extractOutput | Out-Null
     Set-Content -LiteralPath (Join-Path $extractOutput "existing-output.txt") -Value "Existing extraction output" -NoNewline
     $captures += Invoke-DropdownExercise -Handle $windowHandle -Dpi $windowDpi -Name "Extract-Overwrite-Ask" -OpenX 900 -OpenY 225 -SelectX 900 -SelectY 266 -MenuLeft 657 -MenuTop 250 -MenuRight 1158 -MenuBottom 318 -BasePath $basePath -Extension $extension
-    Invoke-ClientClick -Handle $windowHandle -Dpi $windowDpi -DesignX 1090 -DesignY 666
-    Start-Sleep -Milliseconds 250
+    $extractLog = Join-Path (Split-Path -Parent $smokeSettingsFile) 'flitzzip.log'
+    $extractFrame = @{ Handle = $windowHandle; Dpi = $windowDpi; LogPath = $extractLog }
+    $payloadHash = (Get-FileHash -LiteralPath $smokeInput).Hash
+    $sentinelHash = (Get-FileHash -LiteralPath (Join-Path $extractOutput 'existing-output.txt')).Hash
+    Invoke-SmokeExtractAndWait @extractFrame -Expected 'completed'
+    Assert-OverwriteDestination -Directory $extractOutput -PayloadHash $payloadHash -SentinelHash $sentinelHash
+    Invoke-SidebarClick -Handle $windowHandle -Dpi $windowDpi -PageIndex 2 -Synchronous
+    Invoke-SmokeExtractAndWait @extractFrame -Expected 'awaiting overwrite approval'
     $overwritePromptPath = "${basePath}-Extract-OverwritePrompt$extension"
     $captures += Save-FlitzZipScreenshot -Handle $windowHandle -Path $overwritePromptPath
     $offset = Get-ClientCaptureOffset -Handle $windowHandle
     Assert-DesignRectHasDetail -Path $overwritePromptPath -Dpi $windowDpi -Left 290 -Top 250 -Right 910 -Bottom 510 -ClientOffsetX $offset.X -ClientOffsetY $offset.Y -MinUniqueColors 8
     $captures += Assert-CompactOverwritePrompt -Handle $windowHandle -Dpi $windowDpi -BasePath $basePath -Extension $extension
-    if (@(Get-ChildItem -LiteralPath $extractOutput -File).Count -ne 1 -or
-        (Get-Content -Raw -LiteralPath (Join-Path $extractOutput 'existing-output.txt')) -cne 'Existing extraction output') {
-        throw 'Cancelling compact overwrite confirmation modified the destination.'
-    }
+    Assert-OverwriteDestination -Directory $extractOutput -PayloadHash $payloadHash -SentinelHash $sentinelHash
     $captures += Assert-KeyboardOverwriteConfirmation -Handle $windowHandle -Dpi $windowDpi -Directory $extractOutput -SourcePath $smokeInput -SettingsPath $smokeSettingsFile -BasePath $basePath -Extension $extension
     Start-Sleep -Milliseconds 300
     $captures += Invoke-DropdownExercise -Handle $windowHandle -Dpi $windowDpi -Name "Extract-Overwrite-Revert" -OpenX 900 -OpenY 225 -SelectX 900 -SelectY 300 -MenuLeft 657 -MenuTop 250 -MenuRight 1158 -MenuBottom 318 -BasePath $basePath -Extension $extension

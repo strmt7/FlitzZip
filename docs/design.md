@@ -39,7 +39,19 @@ against these layout requirements and the prior executable's actual appearance.
 - Settings that can change security behavior are explicit toggles.
 - Microsoft Defender scanning and SHA-256 hashing remain off until the user opts
   in.
-- Overwrite remains off by default.
+- Overwrite remains off by default. On Extract, **Ask before overwriting** checks
+  the selected archives' actual destination folders on the background worker.
+  Unrelated files and reusable directories do not prompt. For a known match,
+  the dialog gives the number of matching files and shows the first path.
+  A format without an inventory reader asks for permission when its output
+  folder contains items or cannot be confirmed empty. A blocked root or member stops the checked batch before writing.
+  Approval applies to that extraction only.
+- Extract's **Preview** reads the selected archives on the owned worker.
+  Each archive has a row for its actual batch destination, and its visible
+  member rows report the same destination states as the CLI. The view retains
+  bounded member/path data across the selection and reports any display limit.
+  Close it with Back or Escape. Queue or destination changes during inspection
+  discard the stale result. Extraction checks current paths again.
 - Batch extraction plans all per-archive directories before writing. Names that
   compare equal under Windows ordinal case-insensitive comparison receive
   distinct numeric suffixes, including Unicode case pairs and existing suffixed

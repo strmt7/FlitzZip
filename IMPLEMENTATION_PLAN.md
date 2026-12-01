@@ -154,14 +154,14 @@ owns format-specific design and the desktop inventory contract.
 1. Correct demonstrated failures from the published Windows CPU run and run
    the affected native and tooling consumers against the original change range.
    [Windows qualification](docs/development/release-implementation-plan.md#1-get-current-windows-cpu-evidence)
-2. Reuse the CLI's read-only destination decisions in the desktop confirmation
-   and contents view. Exercise an unrelated file, a real replacement, a blocked
-   parent, Stop and a retry. [Desktop work](docs/development/release-implementation-plan.md#2-make-the-restore-decision-accurate-on-the-desktop)
+2. Qualify the desktop contents view and named overwrite confirmation together
+   on Windows 11 with scaled rendering, assistive technology, Stop and retry.
+   [Desktop acceptance](docs/development/release-implementation-plan.md#2-make-the-restore-decision-accurate-on-the-desktop)
 3. Qualify public FLZIP, ZIP, TAR and stream operations from a staged CPU CLI.
    Match the preexisting output and restored data to independent manifests.
    [Archive acceptance](docs/development/release-implementation-plan.md#3-prove-backup-and-restore-through-public-commands)
-4. Use a disposable Windows VM for fixture MSI transactions. Build and verify
-   the actual portable/MSI pair when candidate inputs settle.
+4. The disposable Windows fixture MSI transactions passed. Rehearse the full
+   product payload on a CPU build and repeat with the final portable/MSI pair.
    [Distribution and installer steps](docs/development/release-implementation-plan.md#4-qualify-installation-on-a-disposable-windows-host)
 
 N01's private extension work can proceed only after its prerequisites are met;

@@ -1199,11 +1199,22 @@ class MainWindow {
     // Inputs: None; reads queued paths from UI state.
     // Outputs: Launches a worker thread or no-ops when the queue is empty or another worker is running.
     void start_extract();
+    void start_extract_preview();
+    void close_extract_preview();
+    void draw_extract_preview(HDC dc, const RECT& rect, const UiState& state);
+    [[nodiscard]] RECT extract_preview_rows_rect(const RECT& content) const;
+    [[nodiscard]] RECT extract_preview_scroll_track(const RECT& rows) const;
+    [[nodiscard]] std::optional<TextTooltipSource> extract_preview_tooltip(const UiState& state,
+                                                                           const RECT& content) const;
+    void update_extract_preview_scroll_drag(int y);
+    [[nodiscard]] RECT row_scrollbar_thumb(const RECT& track, std::size_t count, int max_offset, int first) const;
+    bool handle_extract_preview_click(const RECT& content, int x, int y);
+    bool handle_extract_preview_key(WPARAM key);
+    void move_extract_preview_row(int offset, bool scroll_view);
 
-    // Purpose: Open the FlitzZip-owned overwrite confirmation modal for a pending extract job.
-    // Inputs: `request` is the fully captured job request to run if the user continues.
-    // Outputs: Stores the pending job, updates modal UI state, clears progress, and queues repaint.
-    void show_extract_overwrite_prompt(ExtractJobRequest request);
+    // Purpose: Present a worker's destination review after its thread finishes.
+    // Inputs: Window thread and the captured request. Outputs: A one-job modal, or a cancelled pending extraction.
+    void show_pending_extract_overwrite_prompt();
 
     // Purpose: Cancel the pending overwrite confirmation.
     // Inputs: None.
@@ -1221,13 +1232,15 @@ class MainWindow {
     void launch_extract_job(ExtractJobRequest request);
 
     // Purpose: Run an archive operation on a single background worker.
-    // Inputs: `job` is the work closure, `label` is busy text, and `destination_to_open` is a captured optional folder.
-    // Outputs: Updates status/history/progress and queues repaints; catches worker exceptions into UI state.
+    // Inputs: Captured work, busy label and optional output. A worker-side ready_to_run may stage a UI decision.
+    // Outputs: A staged decision pauses before writes and success reporting; ordinary terminal work publishes once.
     void run_job(std::function<void()> job, std::string label, OperationKind operation,
-                 std::filesystem::path destination_to_open = {});
+                 std::filesystem::path destination_to_open = {}, std::function<bool()> ready_to_run = {});
 
-    // Purpose: Execute an admitted operation. Inputs: captured work/category/preferences. Outputs: Worker result state.
-    void execute_job(const std::function<void()>& job, const std::string& failure_operation, bool show_summary);
+    // Purpose: Execute admitted work after its optional preflight. Inputs: Captured work and presentation policy.
+    // Outputs: Publishes a terminal result or leaves a staged decision for the window thread after retirement.
+    void execute_job(const std::function<void()>& job, const std::string& failure_operation, bool show_summary,
+                     const std::function<bool()>& ready_to_run);
 
     // Purpose: Restore failed worker state. Inputs: original exception. Outputs: Idle state and visible diagnostic.
     void report_worker_failure(std::exception_ptr failure);
@@ -1445,6 +1458,8 @@ class MainWindow {
     int queue_scroll_drag_start_y_ = 0;
     int queue_scroll_drag_start_offset_ = 0;
     int queue_wheel_delta_remainder_ = 0;
+    int preview_wheel_delta_remainder_ = 0;
+    int preview_drag_offset_ = -1;
     bool queue_scroll_dragging_ = false;
     mutable QueueMetadataCache queue_metadata_;
     std::mutex folder_size_mutex_;
@@ -1509,8 +1524,11 @@ class MainWindow {
     int license_notices_scroll_pixels_ = 0;
     DeferredMouseCommand pending_mouse_command_ = DeferredMouseCommand::None;
     DeferredMouseCommand delayed_mouse_command_ = DeferredMouseCommand::None;
-    ExtractJobRequest pending_extract_job_{};
-    bool pending_extract_job_active_ = false;
+    struct PendingExtractJob {
+        ExtractJobRequest request;
+        ExtractOverwritePrompt prompt;
+    };
+    std::optional<PendingExtractJob> pending_extract_job_;
     std::atomic_bool operation_cancel_requested_ = false;
     bool ole_initialized_ = false;
     QueueDropTarget* drop_target_ = nullptr;

@@ -1,11 +1,13 @@
 #include "app/main_window_impl.hpp"
 
+#include "app/extract_preflight.hpp"
 #include "app/extraction_destinations.hpp"
 #include "app/log_policy.hpp"
 #include "app/history_publication.hpp"
 #include "core/path_text.hpp"
 
 #include <cmath>
+#include <memory>
 
 #ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
 #define DWMWA_USE_IMMERSIVE_DARK_MODE 20
@@ -25,24 +27,35 @@
 
 namespace flitzzip::app {
 
-// Purpose: Open the FlitzZip-owned overwrite confirmation modal for a pending extract job.
-// Inputs: `request` is the fully captured job request to run if the user continues.
-// Outputs: Stores the pending job, updates modal UI state, clears progress, and queues repaint.
-void MainWindow::show_extract_overwrite_prompt(ExtractJobRequest request) {
+// Purpose: Consume the completed destination review on the window thread.
+// Inputs: The worker retains the captured request for one approval and makes no writes while it is pending.
+// Outputs: Shows the existing default-Cancel dialog, or discards a review stopped before the message arrived.
+void MainWindow::show_pending_extract_overwrite_prompt() {
+    if (worker_.running()) {
+        return;
+    }
     {
         std::lock_guard lock(mutex_);
-        pending_extract_job_ = std::move(request);
-        pending_extract_job_active_ = true;
+        if (!pending_extract_job_ || state_.extract_overwrite_prompt_visible) {
+            return;
+        }
+        state_.active_operation = OperationKind::Idle;
+        state_.operation_cancel_requested = false;
+        state_.progress = {};
+        state_.progress_visible_until = {};
+        if (operation_cancel_requested_.exchange(false)) {
+            pending_extract_job_.reset();
+            state_.status = "Extraction cancelled before overwriting";
+            return;
+        }
+        state_.extract_overwrite_prompt = std::move(pending_extract_job_->prompt);
         modal_focus_index_ = 1;
         state_.active_dropdown = DropdownId::None;
         state_.extract_overwrite_prompt_visible = true;
-        state_.extract_overwrite_prompt_destination = pending_extract_job_.output.wstring();
         state_.status = "Confirm overwrite policy";
-        state_.progress = {};
-        state_.progress_visible_until = {};
     }
     KillTimer(hwnd_, kProgressHoldTimer);
-    request_repaint();
+    append_operation_log(LogSeverity::Information, "Extract", "awaiting overwrite approval");
 }
 
 // Purpose: Cancel the pending overwrite confirmation.
@@ -51,10 +64,9 @@ void MainWindow::show_extract_overwrite_prompt(ExtractJobRequest request) {
 void MainWindow::cancel_extract_overwrite_prompt() {
     {
         std::lock_guard lock(mutex_);
-        pending_extract_job_ = {};
-        pending_extract_job_active_ = false;
+        pending_extract_job_.reset();
         state_.extract_overwrite_prompt_visible = false;
-        state_.extract_overwrite_prompt_destination.clear();
+        state_.extract_overwrite_prompt = {};
         state_.status = "Extraction cancelled before overwriting";
         state_.progress = {};
         state_.progress_visible_until = {};
@@ -70,15 +82,14 @@ void MainWindow::continue_extract_overwrite_prompt() {
     ExtractJobRequest request;
     {
         std::lock_guard lock(mutex_);
-        if (!pending_extract_job_active_) {
+        if (!pending_extract_job_ || !state_.extract_overwrite_prompt_visible) {
             return;
         }
-        request = pending_extract_job_;
+        request = std::move(pending_extract_job_->request);
         request.overwrite = true;
-        pending_extract_job_ = {};
-        pending_extract_job_active_ = false;
+        pending_extract_job_.reset();
         state_.extract_overwrite_prompt_visible = false;
-        state_.extract_overwrite_prompt_destination.clear();
+        state_.extract_overwrite_prompt = {};
         state_.status = "Overwrite approved for this extraction";
     }
     request_repaint();
@@ -86,17 +97,43 @@ void MainWindow::continue_extract_overwrite_prompt() {
 }
 
 // Purpose: Launch a captured extraction job on the background worker.
-// Inputs: `request` contains archive, destination, GPU, security, and overwrite choices.
+// Inputs: The captured source, output and extraction policies; allocated batch paths survive a request for approval.
 // Outputs: Starts the worker, captures publication policy, updates progress/history/status, and runs requested scans.
-void MainWindow::launch_extract_job(ExtractJobRequest request) {
+void MainWindow::launch_extract_job(ExtractJobRequest captured) {
     const auto destination_to_open =
-        operation_destination_path(OperationKind::Extract, request.output, false, request.open_destination);
+        operation_destination_path(OperationKind::Extract, captured.output, false, captured.open_destination);
+    const auto shared_request = std::make_shared<ExtractJobRequest>(std::move(captured));
+    auto ready_to_run = [this, shared_request] {
+        auto& request = *shared_request;
+        if (request.outputs.empty()) {
+            request.outputs = extraction_outputs_for_archives(request.archives, request.output);
+        }
+        if (request.overwrite) {
+            return true;
+        }
+        publish_progress_snapshot_or_cancel({.operation = OperationKind::Extract, .note = "Checking destination"});
+        auto review = review_extract_destinations(request.archives, request.outputs, request.name_encoding, [this] {
+            if (operation_cancel_requested_.load()) {
+                throw ArchiveError("operation cancelled");
+            }
+        });
+        if (!review.needs_confirmation()) {
+            return true;
+        }
+        const bool names_file = !review.first_replacement.empty();
+        ExtractOverwritePrompt prompt{review.explanation(),
+                                      (names_file ? review.first_replacement : review.unlisted_destination).wstring(),
+                                      names_file};
+        std::lock_guard lock(mutex_);
+        pending_extract_job_.emplace(PendingExtractJob{std::move(request), std::move(prompt)});
+        return false;
+    };
     run_job(
-        [this, request = std::move(request)] {
-            const auto outputs = extraction_outputs_for_archives(request.archives, request.output);
+        [this, shared_request] {
+            const auto& request = *shared_request;
             for (std::size_t index = 0; index < request.archives.size(); ++index) {
                 const auto& archive = request.archives[index];
-                const auto& output = outputs[index];
+                const auto& output = request.outputs[index];
                 const auto archive_source = pin_source_file(archive);
                 if (request.integrity) {
                     const auto hash = hash_path(archive_source.path(), IntegrityMode::Sha256);
@@ -156,7 +193,7 @@ void MainWindow::launch_extract_job(ExtractJobRequest request) {
                 }
             }
         },
-        "Extracting", OperationKind::Extract, destination_to_open);
+        "Extracting", OperationKind::Extract, destination_to_open, std::move(ready_to_run));
 }
 
 // Purpose: Start a background extraction job from the current GUI queue.
@@ -190,10 +227,6 @@ void MainWindow::start_extract() {
     if (request.output.empty()) {
         request.output = default_extraction_output_directory();
     }
-    if (!request.overwrite && extraction_destination_needs_confirmation(request.output)) {
-        show_extract_overwrite_prompt(std::move(request));
-        return;
-    }
     launch_extract_job(std::move(request));
 }
 
@@ -201,11 +234,17 @@ void MainWindow::start_extract() {
 // Inputs: job, busy label, operation kind and optional destination are captured for this operation.
 // Outputs: Starts at most one worker; preparation, launch and completion failures restore idle admission.
 void MainWindow::run_job(std::function<void()> job, std::string label, OperationKind operation,
-                         std::filesystem::path destination_to_open) {
+                         std::filesystem::path destination_to_open, std::function<bool()> ready_to_run) {
     if (window_close_requested_ || worker_.running()) {
         return;
     }
     consume_worker_failure();
+    {
+        std::lock_guard lock(mutex_);
+        if (pending_extract_job_) {
+            return;
+        }
+    }
     // Prepare emergency error text before taking admission; reporting must remain possible if allocation fails.
     std::string failure_status = "Error: operation worker could not prepare or publish its result";
     worker_failure_status_.swap(failure_status);
@@ -221,7 +260,8 @@ void MainWindow::run_job(std::function<void()> job, std::string label, Operation
                     operation_destination_.begin(std::move(destination_to_open));
                     state_.status = label;
                     state_.progress = {};
-                    state_.progress.operation = operation;
+                    // A read-only preview has no transfer counters to display or retain after it completes.
+                    state_.progress.operation = failure_operation == "Inspect" ? OperationKind::Idle : operation;
                     state_.active_operation = operation;
                     state_.operation_cancel_requested = false;
                     state_.smoothed_time_remaining_seconds = -1.0;
@@ -238,8 +278,8 @@ void MainWindow::run_job(std::function<void()> job, std::string label, Operation
                 append_operation_log(LogSeverity::Information, failure_operation, "started");
                 KillTimer(hwnd_, kProgressHoldTimer);
             },
-            [this, job = std::move(job), failure_operation, show_summary] {
-                execute_job(job, failure_operation, show_summary);
+            [this, job = std::move(job), failure_operation, show_summary, ready_to_run = std::move(ready_to_run)] {
+                execute_job(job, failure_operation, show_summary, ready_to_run);
             },
             [this]() noexcept { request_repaint(); });
         if (result == BackgroundJob::StartResult::Failed) {
@@ -252,14 +292,23 @@ void MainWindow::run_job(std::function<void()> job, std::string label, Operation
 }
 
 // Purpose: Execute and publish an admitted archive operation while the worker owns admission.
-// Inputs: job and category belong to the worker; show_summary is the captured applied preference.
+// Inputs: Captured work, category and summary preference; ready_to_run may transfer the request to the controller.
 // Outputs: Publishes ordinary success/failure; unexpected reporting failures propagate to BackgroundJob supervision.
-void MainWindow::execute_job(const std::function<void()>& job, const std::string& failure_operation,
-                             bool show_summary) {
+void MainWindow::execute_job(const std::function<void()>& job, const std::string& failure_operation, bool show_summary,
+                             const std::function<bool()>& ready_to_run) {
     bool completed = false;
     bool cancelled = false;
     std::string failure_text;
     try {
+        if (ready_to_run) {
+            if (!ready_to_run()) {
+                // The UI consumes the staged request after this worker retires. Nothing has been extracted.
+                return;
+            }
+            if (operation_cancel_requested_.load()) {
+                throw ArchiveError("operation cancelled");
+            }
+        }
         job();
         if (operation_cancel_requested_.load()) {
             throw ArchiveError("operation cancelled");
@@ -321,6 +370,7 @@ void MainWindow::report_worker_failure(std::exception_ptr failure) {
     }
     {
         std::lock_guard lock(mutex_);
+        pending_extract_job_.reset();
         state_.status.swap(diagnostic.empty() ? worker_failure_status_ : diagnostic);
         for (auto* check : {&state_.security_archive_paths, &state_.security_payload_integrity, &state_.security_sha256,
                             &state_.security_defender}) {
@@ -420,7 +470,7 @@ void MainWindow::request_stop_operation() {
     bool requested = false;
     {
         std::lock_guard lock(mutex_);
-        if (state_.active_operation == OperationKind::Idle || !worker_.running()) {
+        if (state_.active_operation == OperationKind::Idle || (!worker_.running() && !pending_extract_job_)) {
             return;
         }
         if (state_.active_operation == OperationKind::Compress) {
@@ -431,6 +481,7 @@ void MainWindow::request_stop_operation() {
             operation = "Security";
         }
         operation_cancel_requested_.store(true);
+        state_.extract_preview.reset();
         state_.operation_cancel_requested = true;
         state_.progress.cancel_requested = true;
         state_.status = "Stopping...";

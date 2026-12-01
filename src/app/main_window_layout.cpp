@@ -255,40 +255,32 @@ RECT MainWindow::history_scrollbar_track_rect(const RECT& table) const {
 // Inputs: `table` is the full table and `row_count` is the number of queued entries.
 // Outputs: Returns an empty rectangle when no scrollbar is required.
 RECT MainWindow::queue_scrollbar_thumb_rect(const RECT& table, std::size_t row_count) const {
-    const int max_offset = queue_max_scroll_offset(table, row_count);
-    if (max_offset <= 0 || row_count == 0U) {
-        return RECT{};
-    }
-    const RECT track = queue_scrollbar_track_rect(table);
-    const int track_height = std::max(1, static_cast<int>(track.bottom - track.top));
-    const int visible_rows = std::max(1, queue_visible_row_count(table));
-    const int rows = static_cast<int>(std::min<std::size_t>(row_count, static_cast<std::size_t>(INT_MAX)));
-    const int min_thumb = scale(32);
-    const int thumb_height =
-        std::clamp((track_height * visible_rows) / std::max(visible_rows, rows), min_thumb, track_height);
-    const int travel = std::max(0, track_height - thumb_height);
-    const int top = track.top + (travel * std::clamp(queue_scroll_first_row_, 0, max_offset)) / max_offset;
-    return RECT{track.left, top, track.right, top + thumb_height};
+    return row_scrollbar_thumb(queue_scrollbar_track_rect(table), row_count, queue_max_scroll_offset(table, row_count),
+                               queue_scroll_first_row_);
 }
 
 // Purpose: Return the History scrollbar thumb for the current scroll position.
 // Inputs: `table` is the full table and `row_count` is the filtered history entry count.
 // Outputs: Returns an empty rectangle when no scrollbar is required.
 RECT MainWindow::history_scrollbar_thumb_rect(const RECT& table, std::size_t row_count) const {
-    const int max_offset = history_max_scroll_offset(table, row_count);
-    if (max_offset <= 0 || row_count == 0U) {
-        return RECT{};
+    return row_scrollbar_thumb(history_scrollbar_track_rect(table), row_count,
+                               history_max_scroll_offset(table, row_count), history_scroll_first_row_);
+}
+
+// Map a bounded viewport to row indices. Widen the products for large archives and high-DPI displays.
+RECT MainWindow::row_scrollbar_thumb(const RECT& track, std::size_t count, int max_offset, int first) const {
+    if (max_offset <= 0 || count == 0 || track.bottom <= track.top || track.right <= track.left) {
+        return {};
     }
-    const RECT track = history_scrollbar_track_rect(table);
-    const int track_height = std::max(1, static_cast<int>(track.bottom - track.top));
-    const int visible_rows = std::max(1, history_visible_row_count(table));
-    const int rows = static_cast<int>(std::min<std::size_t>(row_count, static_cast<std::size_t>(INT_MAX)));
-    const int min_thumb = scale(32);
-    const int thumb_height =
-        std::clamp((track_height * visible_rows) / std::max(visible_rows, rows), min_thumb, track_height);
-    const int travel = std::max(0, track_height - thumb_height);
-    const int top = track.top + (travel * std::clamp(history_scroll_first_row_, 0, max_offset)) / max_offset;
-    return RECT{track.left, top, track.right, top + thumb_height};
+    const int height = static_cast<int>(track.bottom - track.top);
+    const auto rows = static_cast<int>(std::min<std::size_t>(count, INT_MAX));
+    const auto visible = std::clamp(rows - max_offset, 1, rows);
+    const auto minimum = std::min(scale(32), height);
+    const auto thumb =
+        std::clamp(static_cast<int>(static_cast<std::int64_t>(height) * visible / rows), minimum, height);
+    const auto travel = static_cast<std::int64_t>(height - thumb);
+    const auto top = track.top + static_cast<LONG>(travel * std::clamp(first, 0, max_offset) / max_offset);
+    return {track.left, top, track.right, top + thumb};
 }
 
 // Purpose: Move the Queue table by a row delta.
