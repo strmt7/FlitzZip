@@ -20,21 +20,20 @@ Completed chronological reports belong in local artifacts and Git history.
 
 ## Current Assessment
 
-**The repository is not yet release-qualified.** Component repairs and successful
-published checks do not establish acceptance of accumulated unpublished changes
-or of a final distribution.
+Development commit [023708b](https://github.com/strmt7/FlitzZip/commit/023708bc2d72e6e5b1fa8bc4d2d574f8f4e41d2f)
+published the CPU archive and recovery changes on December 1, 2026. All 13
+writers completed a byte-exact public CLI round trip under Wine. The supported
+MSVC, interactive Windows 11, distribution and physical-device checks have
+their own acceptance criteria.
 
-The published development baseline is
-[`11396b5123505a4a1959173e1db2d0858c10dd6d`](https://github.com/strmt7/FlitzZip/commit/11396b5123505a4a1959173e1db2d0858c10dd6d).
-Eight of its nine push workflows succeeded, including Windows CI. Four valid
-path cases failed in the executable-receipt tests. The receipt repair distinguishes
-the selected checkout's spelling from links beneath it. The regression includes
-both absolute spellings, relative requests and rejection of an artifact link.
-Current Windows qualification remains pending. [Component-contracts run](https://github.com/strmt7/FlitzZip/actions/runs/43637762712)
+The [detailed release implementation plan](docs/development/release-implementation-plan.md)
+records the source identity, test scope, first hosted failure, implementation
+steps, commands and exit criteria. The tables here retain the wider candidate
+requirements.
 
 | Area | Established evidence | Remaining acceptance limit |
 | --- | --- | --- |
-| Archive operations | Scoped independent readback, malformed-input, publication, Unicode, cancellation and recovery regressions | Review the accumulated patch and qualify current format consumers |
+| Archive operations | Scoped independent readback, malformed-input, publication, Unicode, cancellation and recovery regressions | Qualify the published format consumers on supported Windows and in the distribution |
 | Cancellation and completion | Registry [boundary inventory](docs/compatibility-stream-contracts.md#extraction-boundary-inventory), adapter-specific recovery and scoped Release correctness | Run current Windows consumers and qualify final packages |
 | Test execution identity | Executable-bound HIP receipts, full/component driver acceptance and real-file PowerShell controls reject stale, missing, mismatched and unqualified executables | Preserve source/tool/output binding; historical results retain their original narrower artifact scope |
 | HIP | Real-device correctness, cancellation, allocation/copy/dispatch cleanup and recovery controls for recorded inputs | Qualify affected current paths; compilation for six targets is not execution on every GPU |
@@ -42,7 +41,7 @@ Current Windows qualification remains pending. [Component-contracts run](https:/
 | Distribution | Earlier ZIP/MSI parity and portable readback passed | Current production edits make those artifacts historical; rebuild once source settles |
 | Installer | Authoring, version, location and recovery contracts have executable controls | Actual current install, repair, skipped-version upgrade, rollback and uninstall need a disposable Windows host |
 | User experience | Earlier frontend Neutron admission/readback and reviewed captures passed | Final candidate journeys and affected pages require matching evidence |
-| Analysis | Required gates and accepted governance observations remain defined | Security work is separately owned and deferred; retained publication admission is unresolved |
+| Analysis | Required gates and accepted governance observations remain defined | The separate owner must reconcile the candidate admission evidence |
 | Neutron | GPU-only behavior separate from efforts 1–9; private compact entropy components have independent controls | Public kind-14/version-12 emission remains inactive; integration and representative adoption evidence incomplete |
 | Efficiency | Scoped ownership, bounded streaming and deterministic work-count improvements | No new comparative speed or broad compression superiority established |
 
@@ -144,63 +143,26 @@ Retain explicit omissions instead of creating a parallel passing framework.
 
 ## Product priorities from the repository review
 
-A Windows user should be able to make a second backup, open it from Explorer,
-see what a restore would change and recover the files when the original GPU
-is unavailable. Those operations cross the shell, desktop queue, CLI, archive
-engine and installed package. Qualify the complete journey at the published
-entry points before enlarging the format or codec portfolio.
-
-Explorer already handles common archive formats. 7-Zip offers file management,
-shell integration and a command line. Restic documents destination dry runs and
-reading back repository data. For FlitzZip, the claim worth testing is whether
-its native and compatibility workflows consistently preserve the previous
-archive, explain their checks, and restore the selected data on supported Windows.
-[File Explorer](https://support.microsoft.com/en-us/windows/zip-and-unzip-files-8d28fa72-f2f9-712f-67df-f80cf89fd4e5) · [7-Zip](https://www.7-zip.org/) · [Restic restore](https://restic.readthedocs.io/en/stable/050_restore.html#dry-runs) · [Restic verification](https://restic.readthedocs.io/en/stable/045_working_with_repos.html)
-
-| Priority | User journey and implementation boundary | Evidence needed before candidate sign-off |
-| --- | --- | --- |
-| 1 | Run a backup twice to the same location. All directory writers use the creation manifest to exclude the previous output and its aliases. All writable formats support readback before replacement. | Compare member names, contents, input totals and the previous destination after interruption. Exercise repeated runs with a sibling file of the same name, an explicitly selected destination and an existing hard link. |
-| 2 | Open archives or folders from Explorer and continue from the desktop queue. Inspect the declared contents and see the conflicts in a chosen restore folder. | Check native launch arguments, Unicode, multiple paths and duplicate selection. Use the shared inventory for browsing and destination preview. Cover keyboard navigation, empty folders, an unrelated file and an actual conflict on Windows. |
-| 3 | Recover native data on another supported Windows machine using the CPU. Preserve progress and cancellation through metadata, writing, verification and restore. | Exercise the public CPU commands with a fixture written independently and a mixed-method archive. Compare source and restored bytes. Separately verify the supported Windows package on a host without an available GPU. |
-| 4 | Automate choosing a format and checking an archive. The registry, detector, inspector, verifier and command help describe different stages. | Compare catalog and detection JSON, retain literal filename handling and verify the advertised operations with external format readers. Metadata-only inspection must report that payloads remain unchecked. |
-| 5 | Install exactly the build that was tested. Preserve display-version spelling from configuration through the executable and package name. | Compare Python, CMake and PowerShell on prerelease identifiers and MSI's numeric bounds. Run the exact portable ZIP, MSI repair and upgrade on a disposable Windows machine. |
-| 6 | Establish workload-specific native compression benefits. | After the maintainer's device work, record end-to-end size, latency, throughput and memory on comparable supported configurations. Publish the corpus, settings, hardware and observed trade-offs with any performance claim. |
-
+Prioritize an accurate restore decision, a repeatable verified backup and CPU
+recovery from the distributed product. The [delivery plan](docs/development/release-implementation-plan.md)
+orders the work and gives each step a fixture, an owner and an observable result.
 The [archive workflow roadmap](docs/development/archive-workflow-roadmap.md)
-contains the implementation sequence and format-specific controls. The
-[release criteria](docs/release.md#acceptance-criteria) govern distribution.
+owns format-specific design and the desktop inventory contract.
 
 ## Next Coherent Round
 
-The [archive workflow roadmap](docs/development/archive-workflow-roadmap.md)
-ranks product work from public tool research and defines the verification for
-each delivery. Its read-only inventory and destination planning work share the
-existing archive admission and release gates below. Versioned inspection reports,
-expected source SHA-256 for extraction, and explicit overwrite previews have
-portable correctness evidence and Windows CLI scenarios. Exercise the native
-CPU paths through the current Windows component build before depending on these
-reports from desktop integrations or release tooling. Versioned verification
-reports record completion of the format reader and the requested source checks
-for automation consumers.
-
-The next round follows the remaining critical path rather than restarting every
-previous investigation. These are evidence milestones, not a release date or an
-estimate of implementation completeness.
-
-| Priority | Batch and dependency | Concrete completion condition |
-| --- | --- | --- |
-| 1 | Reconcile Q01/C02 against the format registry and accumulated patch | One inventory connects each affected operation's preparation, payload, finish, notification and publication boundaries to current regressions or an explicit gap; demonstrated defects receive grouped root-cause repairs |
-| 2 | Qualify critical behavior and coverage using that inventory | Reuse the matching native/CTest results; complete remaining independent format consumers, real HIP and affected GUI journeys; investigate changed critical zero-hit behavior |
-| 3 | Freeze one candidate and qualify its distribution | ZIP/MSI payload parity, checksums, runtime admission, notices and corresponding source match; a disposable Windows host passes install, repair, supported direct/skipped-version upgrade, rollback, downgrade rejection and uninstall |
-| 4 | Complete separately owned final admission and hosted acceptance | Development increments are published on main with natural attribution; final candidate admission, required exact-SHA hosted checks and audit pass |
-| 5 | Present the candidate for maintainer inspection | Artifact/source identities, supported scope, remaining limitations and every acceptance result are reconciled; ask for green light without creating a release or tag |
-
-For native CPU checks, use the existing `-CpuOnlyValidation` Release build
-and receipt-bound component driver. Include the format matrix with exact
-FLZIP, ZIP and TAR.GZ restoration, expected-digest failures, and output
-preservation. Continue compatibility and desktop work on that evidence while
-the maintainer qualifies the required-HIP build and actual device.
-[CPU component verification](docs/targeted-verification.md#native-component-selection)
+1. Correct demonstrated failures from the published Windows CPU run and run
+   the affected native and tooling consumers against the original change range.
+   [Windows qualification](docs/development/release-implementation-plan.md#1-get-current-windows-cpu-evidence)
+2. Reuse the CLI's read-only destination decisions in the desktop confirmation
+   and contents view. Exercise an unrelated file, a real replacement, a blocked
+   parent, Stop and a retry. [Desktop work](docs/development/release-implementation-plan.md#2-make-the-restore-decision-accurate-on-the-desktop)
+3. Qualify public FLZIP, ZIP, TAR and stream operations from a staged CPU CLI.
+   Match the preexisting output and restored data to independent manifests.
+   [Archive acceptance](docs/development/release-implementation-plan.md#3-prove-backup-and-restore-through-public-commands)
+4. Use a disposable Windows VM for fixture MSI transactions. Build and verify
+   the actual portable/MSI pair when candidate inputs settle.
+   [Distribution and installer steps](docs/development/release-implementation-plan.md#4-qualify-installation-on-a-disposable-windows-host)
 
 N01's private extension work can proceed only after its prerequisites are met;
 public kind-14/version-12 emission stays inactive. N02's representative size and

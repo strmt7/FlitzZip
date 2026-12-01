@@ -9,6 +9,7 @@ affected component. End-user documentation is indexed [one level up](../README.m
 | Select and run checks | [Targeted verification](../targeted-verification.md), [test investigation](../debugging-strategy.md) |
 | Design tests and review gaps | [Coverage acceptance and meaningful tests](../code-coverage.md), [HIP device measurement](hip-device-coverage.md) |
 | Change archive behavior | [Format support](../archive-format-support.md), [native specification](../native-flzip-format.md), [stream contracts](../compatibility-stream-contracts.md) |
+| Find current release status and implement the next step | [Published evidence, ordered work and acceptance checks](release-implementation-plan.md) |
 | Plan archive workflows | [Archive workflow roadmap](archive-workflow-roadmap.md) |
 | Change GUI behavior | [Design](../design.md), [product behavior](../product-behavior-audit.md) |
 | Refactor or learn from a defect | [Refactoring governance](../refactoring-governance.md), [engineering learning loop](../engineering-learning-loop.md) |
