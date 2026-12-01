@@ -9,6 +9,7 @@ on:
       - tests/zstd/**
       - tests/cmake/precompiled_headers/**
       - tests/cpp/**
+      - tests/portable/**
       - tests/installer/**
       - tests/cmake/test_zstd*.cmake
       - mcp/**
@@ -24,6 +25,9 @@ on:
       - resources/settings/**
       - tests/fixtures/settings/**
       - src/cli/**
+      - src/core/parallel_ranges.hpp
+      - src/core/path_text.hpp
+      - src/core/worker_budget.hpp
       - .github/workflows/component-contracts.yml
       - .github/workflows/zstd-sanitizers.yml
       - .github/workflows/windows-ci.yml
@@ -50,6 +54,11 @@ on:
   pull_request:
     paths: *contract-inputs
   workflow_dispatch:
+    inputs:
+      installer_lifecycle_only:
+        description: Run only installer transactions on a disposable Windows VM
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -61,7 +70,10 @@ concurrency:
 jobs:
   tool-contracts:
     name: Test changed development mechanisms
+    if: github.event_name != 'workflow_dispatch' || !inputs.installer_lifecycle_only
     runs-on: windows-2022
+    outputs:
+      installer_lifecycle: ${{ steps.contracts.outputs.installer_lifecycle }}
     timeout-minutes: 15
     steps:
       - name: Checkout comparison history
@@ -110,3 +122,34 @@ jobs:
         run: |
           python -B tools/crawl4ai_tool.py check-lock
           if ($LASTEXITCODE -ne 0) { throw 'The research dependency lock cannot be resolved.' }
+
+  installer-lifecycle:
+    name: Exercise Windows Installer transactions
+    needs: tool-contracts
+    if: >-
+      always() && !cancelled() && (inputs.installer_lifecycle_only ||
+      needs.tool-contracts.outputs.installer_lifecycle == 'true')
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up the WiX runtime
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '8.0.427'
+      - name: Install, upgrade, repair and remove the protocol fixtures
+        shell: pwsh
+        run: tools/test_installer_lifecycle.ps1 -Full -DisposableMachine
+      - name: Retain transaction evidence
+        if: always() && hashFiles('out/installer-lifecycle-*/*.log', 'out/installer-lifecycle-*/result.json') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer-transactions-${{ github.sha }}
+          path: |
+            out/installer-lifecycle-*/*.log
+            out/installer-lifecycle-*/result.json
+          if-no-files-found: error
+          retention-days: 7

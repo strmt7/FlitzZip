@@ -404,7 +404,8 @@ function Get-FlitzZipVerificationScope {
 # Inputs: None. Outputs: Canonical path rules and their non-installing command descriptors.
 function Get-FlitzZipPersistenceContractDefinition {
     return @(
-        @{ Pattern = @('^tools/msi_(database|process)\.psm1$', '^tools/test_installer_lifecycle\.ps1$', '^tests/installer/', '^cmake/(flitzzip_desktop_shortcut\.wxs|flitzzip_wix_patch\.xml|FlitzZipMsiVersion\.cmake)$', '^CMakeLists\.txt$')
+        @{ Pattern = @('^tools/msi_(database|process)\.psm1$', '^tools/(test_installer_lifecycle|install_wix|package_runtime|version|cmake_toolchain)\.ps1$',
+                '^tools/cmake-toolchain\.sha256$', '^tests/installer/', '^cmake/(flitzzip_desktop_shortcut\.wxs|flitzzip_wix_patch\.xml|FlitzZipMsiVersion\.cmake)$', '^CMakeLists\.txt$')
            Command = (Get-FlitzZipVerificationCommand -Id 'installer-authoring-contracts' -Stage 'local' -Executable 'pwsh' -Arguments @('-NoProfile', '-File', 'tools/test_installer_lifecycle.ps1') -Reason 'compile only small installer protocol fixtures and inspect their MSI tables/mutation controls; never build or install the product') }
         @{ Pattern = @('^tools/(executable_path|test_executable_path)\.py$', '^tools/(settings_contract|test_settings_contract)\.py$', '^resources/settings/', '^tests/fixtures/settings/', '^src/app/settings_(json|profile|migration)\.', '^src/app/main_window_archive_support\.cpp$', '^\.github/requirements/requirements-contracts\.(in|txt)$')
            Command = (Get-FlitzZipVerificationCommand -Id 'settings-evolution-contracts' -Stage 'local' -Executable 'powershell' -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools/run_locked_python_tests.ps1', '-Modules', 'tools.test_settings_contract') -Reason 'persisted identities, immutable historical fixtures and direct migration paths must remain compatible') }
@@ -486,6 +487,10 @@ function Get-FlitzZipToolVerificationCommand {
            Command = (Get-FlitzZipVerificationCommand -Id 'cpp-security-plan-tests' -Stage 'local' -Executable 'py' -Arguments @('-3', '-B', '-m', 'unittest', 'tools.test_cpp_security_plan') -Reason 'C++ analysis routing must retain the whole native/query closure, complete Git ranges and unconditional scheduled/manual scans without rebuilding unchanged inputs') }
         @{ Pattern = @('^tools/', '^\.github/workflows/(windows-ci|rocm-qualification)\.yml$', '^\.github/codecov\.yml$')
            Command = (Get-FlitzZipVerificationCommand -Id 'native-ci-contracts' -Stage 'local' -Executable 'powershell' -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools/test_native_ci.ps1') -Reason 'tool additions and edits must retain complete native producer/event-filter parity; the offline routing contracts do not build or measure the product') }
+        @{ Pattern = @('^CMakeLists\.txt$', '^tests/portable/', '^src/core/(parallel_ranges|path_text|worker_budget)\.hpp$',
+               '^tests/cpp/(test_cpu_scheduling\.cpp|test_main\.cpp|test_util\.hpp)$', '^tools/(test_cpu_scheduling|native_test_selection|cmake_toolchain)\.ps1$',
+               '^tools/cmake-toolchain\.sha256$', '^\.github/workflows/component-contracts\.yml$')
+           Command = (Get-FlitzZipVerificationCommand -Id 'cpu-scheduling-tests' -Stage 'local' -Executable 'pwsh' -Arguments @('-NoProfile', '-File', 'tools/test_cpu_scheduling.ps1') -Reason 'build the standalone CPU target and exercise every worker-budget and parallel-range case registered in the Windows suite') }
         @{ Pattern = @('^tests/cpp/test_main\.cpp$', '^tools/test_native_runner\.ps1$')
            Command = (Get-FlitzZipVerificationCommand -Id 'native-runner-contracts' -Stage 'local' -Executable 'powershell' -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools/test_native_runner.ps1') -Reason 'the exact production test runner must preserve default/substring selection and reject invalid exact filters') }
         @{ Pattern = @('^tools/(native_test_selection|native_component_tests|test_native_selection)\.ps1$', '^tools/flitzzip_verification\.psm1$', '^CMakeLists\.txt$', '^tests/cpp/.*\.(cpp|hpp)$')

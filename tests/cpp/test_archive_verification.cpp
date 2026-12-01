@@ -339,10 +339,7 @@ TEST_CASE(flzip_read_operations_cancel_during_metadata_preparation) {
         OperationKind kind;
         unsigned calls = 0;
         void operator()(const flitzzip::ProgressSnapshot& snapshot) {
-            REQUIRE_EQ(snapshot.operation, kind);
-            REQUIRE_EQ(snapshot.note, "Validating");
-            REQUIRE_EQ(snapshot.total_entries, 0U);
-            REQUIRE_EQ(snapshot.processed_bytes, 0U);
+            flitzzip_test::require_native_validation_progress(snapshot, kind);
             if (++calls == 3U) {
                 throw Interrupted{};
             }

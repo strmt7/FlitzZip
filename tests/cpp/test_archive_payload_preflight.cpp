@@ -169,11 +169,16 @@ TEST_CASE(flzip_payload_preflight_rejects_later_bad_headers_before_decode_or_pub
         for (const bool hip : {false, true}) {
             const flitzzip::ExtractOptions options{.gpu_required = hip, .force_cpu = !hip};
             const auto destination = directory.path / (std::to_string(serial++) + "-output");
-            std::uint32_t callbacks = 0;
-            const auto progress = [&](const flitzzip::ProgressSnapshot&) { ++callbacks; };
-            require_archive_rejection([&] { (void)flitzzip::verify_flzip(archive, options, progress); });
-            require_archive_rejection([&] { (void)flitzzip::extract_flzip(archive, destination, options, progress); });
-            REQUIRE_EQ(callbacks, 0U);
+            require_archive_rejection([&] {
+                (void)flitzzip::verify_flzip(archive, options, [](const auto& snapshot) {
+                    flitzzip_test::require_native_validation_progress(snapshot, flitzzip::OperationKind::Verify);
+                });
+            });
+            require_archive_rejection([&] {
+                (void)flitzzip::extract_flzip(archive, destination, options, [](const auto& snapshot) {
+                    flitzzip_test::require_native_validation_progress(snapshot, flitzzip::OperationKind::Extract);
+                });
+            });
             REQUIRE_TRUE(!std::filesystem::exists(destination));
         }
     }

@@ -405,6 +405,16 @@ function Test-InstalledPayloadParity {
         Remove-Item -LiteralPath (Join-Path $installed.stage $name) -Force
     }
     Assert-RuntimeRejected -Action { Assert-FlitzZipInstalledPayload -PackageRoot $installed.stage -Payload $payload }
+    Assert-FlitzZipUninstalledPayload -PackageRoot $installed.stage -Payload $payload
+    Assert-FlitzZipUninstalledPayload -PackageRoot (Join-Path $installed.work 'removed-directory') -Payload $payload
+    foreach ($name in @('bin/app.exe', $installed.documentName, 'empty.dat')) {
+        $path = Join-Path $installed.stage $name
+        Copy-Item -LiteralPath (Join-Path $source.stage $name) -Destination $path
+        Assert-RuntimeRejected -ExpectedMessage "MSI uninstall left a package-owned file: $name" -Action {
+            Assert-FlitzZipUninstalledPayload -PackageRoot $installed.stage -Payload $payload
+        }
+        Remove-Item -LiteralPath $path -Force
+    }
     foreach ($name in $payload.get_Keys()) {
         Copy-Item -LiteralPath (Join-Path $source.stage $name) -Destination (Join-Path $installed.stage $name) -Force
     }

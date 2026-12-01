@@ -18,6 +18,19 @@ namespace flitzzip_test {
 
 inline constexpr std::uint32_t kTestFooterMagic = 0x465A5553;  // SUZF
 
+// A preparation checkpoint may report the operation before an entry or payload is admitted.
+// The phase label and zero byte/entry counters distinguish it from actual decoding progress.
+inline void require_native_validation_progress(const flitzzip::ProgressSnapshot& snapshot,
+                                               flitzzip::OperationKind operation) {
+    REQUIRE_EQ(snapshot.operation, operation);
+    REQUIRE_EQ(snapshot.note, "Validating");
+    REQUIRE_TRUE(snapshot.current_entry.empty());
+    REQUIRE_EQ(snapshot.processed_bytes, 0U);
+    REQUIRE_EQ(snapshot.total_bytes, 0U);
+    REQUIRE_EQ(snapshot.completed_entries, 0U);
+    REQUIRE_EQ(snapshot.total_entries, 0U);
+}
+
 // Own only a directory acquired from test_temp_dir, including assertion paths.
 // Normal completion must remove it explicitly so cleanup errors fail the test;
 // unwinding preserves the original failure and reports any cleanup error.

@@ -68,22 +68,36 @@ function New-NativeDriverFixture {
     [IO.File]::WriteAllText((Join-Path $tools 'cmake_toolchain.ps1'), @'
 function Find-CMake { param([string]$RepoRoot); return (Join-Path $RepoRoot 'build/Release/cmake.exe') }
 '@)
-    [IO.File]::WriteAllText((Join-Path $tools 'version.ps1'), @'
-function Read-FlitzZipCMakeCacheValue {
-    param([string]$BuildRoot, [string]$Name)
-    if ($Name -eq 'FLITZZIP_ENABLE_HIP') { return 'ON' }
-    return '1.2.3'
-}
-function Assert-FlitzZipPackageVersionMatchesBuild { param([string]$BuildRoot, [string]$PackageVersion) }
-function Resolve-FlitzZipPackageVersion { param([string]$RepoRoot, [string]$RequestedVersion); throw 'Invalid fixture version' }
-'@)
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'version.ps1') -Destination $tools
+    Set-Content -LiteralPath (Join-Path $Root 'build/CMakeCache.txt') -Value @(
+        'FLITZZIP_PACKAGE_VERSION:STRING=1.2.3', 'FLITZZIP_ENABLE_HIP:BOOL=ON')
+    Set-Content -LiteralPath (Join-Path $Root 'build/CPackConfig.cmake') -Value @(
+        'set(CPACK_PACKAGE_FILE_NAME "FlitzZip-1.2.3-win64")', 'set(CPACK_PACKAGE_VERSION "1.2.3")')
     [IO.File]::WriteAllText((Join-Path $tools 'native_build_receipt.py'), @'
-import os, pathlib, sys
+import argparse, json, os, pathlib, sys
+
 with pathlib.Path(os.environ['FLITZZIP_DRIVER_FIXTURE_LOG']).open('a') as output:
     output.write('receipt\t' + '\t'.join(sys.argv[1:]) + '\n')
-if os.environ.get('FLITZZIP_DRIVER_FIXTURE_FAILURE') == 'receipt':
+failure = os.environ.get('FLITZZIP_DRIVER_FIXTURE_FAILURE')
+if failure == 'receipt':
     raise SystemExit(9)
-print('{}')
+parser = argparse.ArgumentParser()
+parser.add_argument('operation', choices=['validate-execution'])
+parser.add_argument('--root', type=pathlib.Path, required=True)
+parser.add_argument('--configuration', choices=['Release'], required=True)
+parser.add_argument('--artifact', action='append', type=pathlib.Path, required=True)
+parser.add_argument('--target', action='append', default=[])
+parser.add_argument('--require-hip', action='store_true')
+args = parser.parse_args()
+executables = []
+for artifact in args.artifact:
+    relative = artifact.relative_to(args.root)
+    if relative.parent != pathlib.Path('build/Release') or artifact.name not in ('flitzzip_tests.exe', 'flitzzip_cli.exe'):
+        raise SystemExit(8)
+    executables.append({'target': artifact.stem, 'path': relative.as_posix()})
+if (failure == 'receipt-incomplete' and args.target) or (failure == 'ctest-receipt' and not args.target):
+    executables.pop()
+print(json.dumps({'receipt_sha256': 'recording-fixture', 'executables': executables}))
 '@)
 }
 
@@ -91,6 +105,19 @@ function Assert-NativeDriverCase {
     param([string]$Root, [switch]$CorrectnessOnly, [string]$Failure = '')
     $log = Join-Path $Root 'commands.log'
     [IO.File]::WriteAllText($log, '')
+    $bin = Join-Path $Root 'build/Release'
+    $testExe = Join-Path $bin 'flitzzip_tests.exe'
+    $cliExe = Join-Path $bin 'flitzzip_cli.exe'
+    $role = if ($Failure -eq 'inventory-role') { 'unknown' } else { 'correctness' }
+    # The CTest inventory contains two build-owned executables, including one reused by two suites.
+    $labels = [ordered]@{ flitzzip_tests = 'mixed-native'; fixture = $role; measured = 'measurement' }
+    $suites = @(foreach ($name in $labels.Keys) {
+        $executable = if ($name -eq 'flitzzip_tests') { $testExe } else { $cliExe }
+        @{ name = $name; command = @($executable)
+            properties = @(@{ name = 'LABELS'; value = @($labels[$name]) }) }
+    })
+    $inventory = @{ kind = 'ctestInfo'; version = @{ major = 1; minor = 0 }; tests = $suites }
+    [IO.File]::WriteAllText((Join-Path $Root 'ctest.json'), ($inventory | ConvertTo-Json -Depth 8 -Compress))
     $oldLog = $env:FLITZZIP_DRIVER_FIXTURE_LOG
     $oldFailure = $env:FLITZZIP_DRIVER_FIXTURE_FAILURE
     try {
@@ -111,8 +138,10 @@ function Assert-NativeDriverCase {
     $corpus = @($commands | Where-Object { $_ -ceq 'test_memory_benchmark_corpus' })
     if ($Failure) {
         if ($result.exit_code -eq 0 -or $corpus.Count -or $commands -contains 'test_memory_benchmark_plan' -or
-            ($Failure -in @('receipt', 'gpu-info', 'ctest-inventory', 'inventory-role') -and $ctest.Count) -or
-            ($Failure -in @('ctest', 'ctest-inventory', 'inventory-role') -and $runner.Count)) {
+            ($Failure -in @('receipt', 'receipt-incomplete', 'ctest-receipt', 'gpu-info', 'ctest-inventory', 'inventory-role') -and $ctest.Count) -or
+            ($Failure -in @('receipt', 'receipt-incomplete') -and $inventoryQueries.Count) -or
+            ($Failure -eq 'ctest-receipt' -and ($inventoryQueries.Count -ne 1 -or $receipts.Count -ne 2)) -or
+            ($Failure -in @('ctest', 'ctest-inventory', 'ctest-receipt', 'inventory-role') -and $runner.Count)) {
             throw "Native driver lost failure isolation: $Failure; $($result.stdout) $($result.stderr)"
         }
         return
@@ -125,15 +154,24 @@ function Assert-NativeDriverCase {
         @($commands | Where-Object { $_ -ceq "flitzzip_cli`t--help" }).Count -ne 1) {
         throw "Native driver lost required consumers: $($result.stdout) $($result.stderr)"
     }
+    $receiptPrefix = "receipt`tvalidate-execution`t--root`t$Root"
+    $direct = "$receiptPrefix`t--target`tflitzzip_tests`t--artifact`t$testExe`t--target`tflitzzip_cli`t--artifact`t$cliExe"
+    if ($CorrectnessOnly.IsPresent) { $direct += "`t--require-hip" }
+    $configuration = "`t--configuration`tRelease"
+    $ctestReceipt = "$receiptPrefix$configuration`t--artifact`t$cliExe`t--artifact`t$testExe"
+    if ($receipts.Count -ne 2 -or $receipts[0] -cne ($direct + $configuration) -or
+        $receipts[1] -cne $ctestReceipt -or $inventoryQueries.Count -ne 1) {
+        throw 'Native driver lost receipt admission for direct or CTest executable paths.'
+    }
     if ($CorrectnessOnly.IsPresent) {
-        if ($runner.Count -ne 1 -or $receipts.Count -ne 1 -or $receipts[0] -notmatch '\t--require-hip$' -or
-            $ctest[0] -notmatch '\t-L\t\^correctness\$$' -or $inventoryQueries.Count -ne 1 -or $corpus.Count -or
+        if ($runner.Count -ne 1 -or
+            $ctest[0] -notmatch '\t-L\t\^correctness\$$' -or $corpus.Count -or
             @($commands | Where-Object { $_ -ceq "flitzzip_cli`tgpu-info" }).Count -ne 2 -or
             $result.stdout -notmatch 'DEFERRED CTest measurement suite: measured' -or
             $result.stdout -notmatch 'DEFERRED: measured corpus/controller integration') {
             throw 'Correctness-only driver lost admission, exact CTest separation or explicit measurement deferral.'
         }
-    } elseif ($runner.Count -or $receipts.Count -or $inventoryQueries.Count -or $ctest[0] -match '\t-L\t' -or $corpus.Count -ne 1) {
+    } elseif ($runner.Count -or $ctest[0] -match '\t-L\t' -or $corpus.Count -ne 1) {
         throw 'Default native driver must retain full CTest and measured corpus/controller integration.'
     }
 }
@@ -230,11 +268,9 @@ int main(int argc, char** argv) {
         for (int i = 1; i < argc; ++i) {
             if (std::string_view(argv[i]) != "--show-only=json-v1") { continue; }
             if (failure != nullptr && std::string_view(failure) == "ctest-inventory") { return 9; }
-            const auto role = failure != nullptr && std::string_view(failure) == "inventory-role" ? "unknown" : "correctness";
-            std::cout << R"({"kind":"ctestInfo","version":{"major":1,"minor":0},"tests":[)"
-                << R"({"name":"flitzzip_tests","properties":[{"name":"LABELS","value":["mixed-native"]}]},)"
-                << R"({"name":"fixture","properties":[{"name":"LABELS","value":[")" << role << R"("]}]},)"
-                << R"({"name":"measured","properties":[{"name":"LABELS","value":["measurement"]}]}]})";
+            std::ifstream inventory(std::filesystem::path(path).parent_path() / "ctest.json");
+            if (!inventory) { return 7; }
+            std::cout << inventory.rdbuf();
             return 0;
         }
         return failure != nullptr && std::string_view(failure) == "ctest" ? 9 : 0;
@@ -336,7 +372,7 @@ target_compile_features(driver_probe PRIVATE cxx_std_20)
     Assert-NativeDriverCase -Root $driverRoot
     Assert-NativeDriverCase -Root $driverRoot -CorrectnessOnly
     Assert-NativeDriverCase -Root $driverRoot -Failure 'ctest'
-    foreach ($failure in @('receipt', 'gpu-info', 'ctest-inventory', 'inventory-role', 'ctest', 'flitzzip_tests', 'gpu-after')) {
+    foreach ($failure in @('receipt', 'receipt-incomplete', 'ctest-receipt', 'gpu-info', 'ctest-inventory', 'inventory-role', 'ctest', 'flitzzip_tests', 'gpu-after')) {
         Assert-NativeDriverCase -Root $driverRoot -CorrectnessOnly -Failure $failure
     }
     Assert-NativeDriverMutationRejected -Root $driverRoot

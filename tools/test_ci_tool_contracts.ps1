@@ -106,6 +106,23 @@ foreach ($path in @('README.md', 'src/gpu/hip_kernels.hip.cpp', 'tests/cpp/test_
 $fixtureRoot = Join-Path ([IO.Path]::GetTempPath()) ("flitzzip-ci-ancestry-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $fixtureRoot | Out-Null
 try {
+    $output = Join-Path $fixtureRoot 'actions-output.txt'
+    foreach ($case in @(
+            @{ Path = 'tests/installer/lifecycle/CMakeLists.txt'; Selected = 'true' },
+            @{ Path = 'cmake/flitzzip_wix_patch.xml'; Selected = 'true' },
+            @{ Path = 'tools/package_runtime.ps1'; Selected = 'true' },
+            @{ Path = 'tools/install_wix.ps1'; Selected = 'true' },
+            @{ Path = 'tools/cmake-toolchain.sha256'; Selected = 'true' },
+            @{ Path = '.github/workflows/component-contracts.yml'; Selected = 'true' },
+            @{ Path = 'src/core/checksum.cpp'; Selected = 'false' },
+            @{ Path = 'tools/test_package_runtime.ps1'; Selected = 'false' })) {
+        [IO.File]::WriteAllText($output, '')
+        $null = & $runner -ChangedPath $case.Path -PlanOnly -GitHubOutput $output
+        $signal = @(Get-Content -LiteralPath $output | Where-Object { $_ -like 'installer_lifecycle=*' })
+        if ($signal.Count -ne 1 -or $signal[0] -cne "installer_lifecycle=$($case.Selected)") {
+            throw "Wrong disposable installer qualification selection for $($case.Path)."
+        }
+    }
     & git -C $fixtureRoot init --quiet
     & git -C $fixtureRoot config user.name 'Contract Fixture'
     & git -C $fixtureRoot config user.email 'fixture@example.invalid'

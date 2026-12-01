@@ -219,6 +219,21 @@ foreach ($testPath in @('tests/cpp/test_zip_compat.cpp', 'tests/cpp/test_archive
         Assert-Selector (-not (Test-RequiredCommand -Plan $testOnlyPlan -Id $id)) "test-only edits must not select unrelated product work: $testPath / $id"
     }
 }
+foreach ($path in @('src/core/worker_budget.hpp', 'src/core/parallel_ranges.hpp', 'src/core/path_text.hpp',
+        'tests/portable/CMakeLists.txt', 'tests/cpp/test_cpu_scheduling.cpp', 'tests/cpp/test_main.cpp',
+        'tests/cpp/test_util.hpp', 'CMakeLists.txt', 'tools/test_cpu_scheduling.ps1',
+        'tools/native_test_selection.ps1', 'tools/cmake_toolchain.ps1', 'tools/cmake-toolchain.sha256',
+        '.github/workflows/component-contracts.yml')) {
+    $plan = Get-FlitzZipVerificationPlan -ChangedPath @($path)
+    $command = @($plan.requiredLocalCommands | Where-Object id -CEQ 'cpu-scheduling-tests')
+    Assert-Selector ($command.Count -eq 1 -and (Test-FlitzZipToolContractCommand -Command $command[0])) "local and hosted verification must run the scheduler cases for $path"
+    Assert-Selector ((Test-Workflow -Plan $plan -Name 'component-contracts') -and
+        (Test-OwnedWorkflowPathFilter -Workflow 'component-contracts' -Path $path)) "hosted push and PR filters must admit scheduler input $path"
+}
+foreach ($path in @('src/core/checksum.cpp', 'tests/cpp/test_zip_compat.cpp', 'docs/development/building.md')) {
+    $plan = Get-FlitzZipVerificationPlan -ChangedPath @($path)
+    Assert-Selector (-not (Test-RequiredCommand -Plan $plan -Id 'cpu-scheduling-tests')) "unrelated changes must not run scheduler tests for $path"
+}
 $nativeToolPlan = Get-FlitzZipVerificationPlan -ChangedPath @('tools/native_test_selection.ps1', 'tools/native_component_tests.ps1')
 foreach ($oraclePath in @('tools/rans_model_oracle.py', 'tools/test_rans_model_oracle.py', 'tests/cpp/rans_model_fixtures.hpp')) {
     $oraclePlan = Get-FlitzZipVerificationPlan -ChangedPath @($oraclePath) -Checkpoint intermediate

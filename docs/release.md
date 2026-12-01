@@ -56,7 +56,9 @@ is captured before installation; CPack's later install-manifest paths cannot
 redefine it. Files outside installer ownership are left untouched. Runtime
 admission remains a separate check. On the disposable release host, the repair
 control removes only the freshly installed package's declared files, then requires
-forced repair to restore every file before running the repaired CLI.
+forced repair to restore every file before running the repaired CLI. After
+uninstall, the same ZIP inventory identifies every path that must be absent.
+Unmanaged files may keep the installation directory present.
 
 ## GPU Targets
 

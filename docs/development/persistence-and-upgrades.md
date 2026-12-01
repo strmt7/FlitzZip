@@ -164,7 +164,11 @@ feature tree and shortcut components, then inspects their compiled MSI tables.
 The fixture payloads are labelled test data, not executable FlitzZip packages.
 The separate actual-package smoke verifies production binaries and repair.
 
-The existing release workflow also runs:
+The `component-contracts` workflow runs the installed fixture matrix on a fresh
+`windows-2022` VM when installer inputs change. To run only this job for a
+development commit, select its ref in **Run workflow** and enable
+`installer_lifecycle_only`. The job retains transaction logs and a result with
+the source commit and fixture hashes. The release workflow runs the same command.
 
 ```powershell
 tools/test_installer_lifecycle.ps1 -Full -DisposableMachine
@@ -174,8 +178,9 @@ Run this mode only on a disposable elevated Windows VM/hosted runner with no
 related installed product. Never run it on a development or customer machine.
 It performs fresh install, a direct large version jump, sequential upgrades,
 downgrade rejection, a deliberately failed deferred upgrade with rollback,
-authorized same-version replacement, missing-file repair and uninstall. Assert
-exact payloads, obsolete-file removal, one product registration, retained feature
-choices and unchanged independent user data after each phase. Every future
+authorized same-version replacement, missing-file repair and uninstall. It
+also uninstalls the old fixture directly while its obsolete file is present.
+Each phase checks package ownership, product registration, feature choices and
+independent user data, including an archive in the chosen install directory. Every future
 release must pass both this protocol matrix and the exact-package smoke before
 publication. Retain logs and package/source identities with qualification evidence.

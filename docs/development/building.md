@@ -76,7 +76,9 @@ for the entire recovered checkpoint. See the [Git bundle manual](https://git-scm
 
 With CMake 3.24 or newer and a C++20 compiler, run the four worker-budget and
 parallel-range cases on a host with C++ thread support. The Windows native
-suite runs the same test bodies.
+suite runs the same test bodies. Changes to the scheduling code, test sources
+or CMake registration also run these cases in targeted verification and the
+hosted component-contracts job.
 
 ```sh
 cmake -S tests/portable -B build/cpu-scheduling -DCMAKE_BUILD_TYPE=Release

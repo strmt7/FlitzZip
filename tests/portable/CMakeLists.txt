@@ -10,6 +10,9 @@ target_compile_features(flitzzip_cpu_scheduling_tests PRIVATE cxx_std_20)
 set_property(TARGET flitzzip_cpu_scheduling_tests PROPERTY CXX_EXTENSIONS OFF)
 target_compile_definitions(flitzzip_cpu_scheduling_tests
                            PRIVATE FLITZZIP_ENABLE_HIP=0)
+if(WIN32)
+  target_compile_definitions(flitzzip_cpu_scheduling_tests PRIVATE NOMINMAX)
+endif()
 target_include_directories(flitzzip_cpu_scheduling_tests PRIVATE ../../src)
 target_link_libraries(flitzzip_cpu_scheduling_tests PRIVATE Threads::Threads)
 

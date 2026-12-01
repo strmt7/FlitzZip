@@ -431,9 +431,7 @@ jobs:
                     -Arguments @("/x", $msi, "/qn", "/norestart", "/L*v", $uninstallLog) `
                     -LogPath $uninstallLog `
                     -TimeoutSeconds 300
-                  if (Test-Path -LiteralPath $expectedCli) {
-                      throw "Installed CLI remained after MSI uninstall at $expectedCli."
-                  }
+                  Assert-FlitzZipUninstalledPayload -PackageRoot $installedRoot -Payload $portablePayload
                   $global:LASTEXITCODE = 0
               }
           }

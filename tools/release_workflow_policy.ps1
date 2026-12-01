@@ -167,8 +167,8 @@ function Assert-ReleasePortableSmoke {
     }
 }
 
-# Both installer phases must verify the complete portable payload before running
-# installed binaries. A CLI-only repair control does not cover the other files.
+# Install and repair must verify the complete portable payload before executing
+# installed binaries. Uninstall must remove that same declared file set.
 function Assert-ReleaseInstalledPayloadSmoke {
     param([Parameter(Mandatory = $true)][string]$RepoRoot)
     $text = Get-Content -LiteralPath (Join-Path $RepoRoot '.github/workflows/release.yml') -Raw
@@ -178,6 +178,9 @@ function Assert-ReleaseInstalledPayloadSmoke {
     $check = 'Assert-FlitzZipInstalledPayload -PackageRoot $installedRoot -Payload $portablePayload'
     $install = $body.IndexOf('-Phase "MSI install"', [StringComparison]::Ordinal)
     $repair = $body.IndexOf('-Phase "MSI repair"', [StringComparison]::Ordinal)
+    $uninstall = $body.IndexOf('-Phase "MSI uninstall"', [StringComparison]::Ordinal)
+    $removed = $body.IndexOf('Assert-FlitzZipUninstalledPayload -PackageRoot $installedRoot -Payload $portablePayload',
+        [StringComparison]::Ordinal)
     $remove = $body.IndexOf('Remove-Item -LiteralPath (Join-Path $installedRoot $name) -Force', [StringComparison]::Ordinal)
     $first = $body.IndexOf($check, [StringComparison]::Ordinal)
     $last = $body.LastIndexOf($check, [StringComparison]::Ordinal)
@@ -186,10 +189,10 @@ function Assert-ReleaseInstalledPayloadSmoke {
         -not $body.Contains('foreach ($name in $portablePayload.get_Keys())') -or
         $body.IndexOf($snapshot, [StringComparison]::Ordinal) -ge $install -or
         $install -lt 0 -or $first -le $install -or $first -ge $repair -or $last -le $repair -or
-        $remove -le $first -or $remove -ge $repair -or
+        $remove -le $first -or $remove -ge $repair -or $uninstall -le $last -or $removed -le $uninstall -or
         $body.IndexOf('$dependency =', [StringComparison]::Ordinal) -le $first -or
         $body.IndexOf('$repairDependency =', [StringComparison]::Ordinal) -le $last) {
-        throw 'MSI install and repair must each verify all portable payload bytes before execution.'
+        throw 'MSI install, repair and uninstall must each verify the complete portable payload at the correct phase.'
     }
 }
 

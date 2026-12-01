@@ -6,7 +6,7 @@ $report = Join-Path $root "out/workflow-status/$testCommit.json"
 $state = @{
     Commit = $testCommit; LookupCount = 0; ApiFailure = $false
     Malformed = $false; WrongCommit = $false; Conclusion = ''
-    Missing = $false; CompleteAfterLookup = 0; AllowSleep = $false
+    NoPages = $false; Missing = $false; CompleteAfterLookup = 0; AllowSleep = $false
     Sleeps = [Collections.Generic.List[int]]::new()
 }
 
@@ -18,9 +18,14 @@ $githubStub = {
     $global:LASTEXITCODE = 0
     if ($Arguments -contains '.full_name') { return 'example/FlitzZip' }
     ++$state.LookupCount
-    if ($state.ApiFailure) { $global:LASTEXITCODE = 1; return 'test: API unavailable' }
-    if ($state.Malformed) { return '[{}]' }
-    if ($state.Missing) { return '[{"workflow_runs":[]}]' }
+    if ($Arguments -contains '--slurp') { $global:LASTEXITCODE = 1; return 'unknown flag: --slurp' }
+    if ($Arguments -notcontains '--paginate' -or $Arguments -notcontains '@json') { throw 'Expected one JSON object per API page.' }
+    if ($state.NoPages) { return }
+    $first = @{ id = 2; name = 'docs'; head_sha = $state.Commit; status = 'completed'; conclusion = 'success' }
+    ConvertTo-Json -InputObject @{ workflow_runs = @($first) } -Depth 4 -Compress
+    if ($state.ApiFailure) { $global:LASTEXITCODE = 1; return 'test: API unavailable after the first page' }
+    if ($state.Malformed) { return '{"workflow_runs":{}}' }
+    if ($state.Missing) { return '{"workflow_runs":[]}' }
     $sha = if ($state.WrongCommit) { '0' * 40 } else { $state.Commit }
     $conclusion = if ($state.CompleteAfterLookup -gt 0 -and $state.LookupCount -ge $state.CompleteAfterLookup) {
         'success'
@@ -30,7 +35,7 @@ $githubStub = {
         status = if ($conclusion) { 'completed' } else { 'in_progress' }
         conclusion = $conclusion; html_url = 'https://example.test/run/1'; updated_at = '2026-10-01T00:00:00Z'
     }
-    return ConvertTo-Json -InputObject @(@{ workflow_runs = @() }, @{ workflow_runs = @($run) }) -Depth 5
+    ConvertTo-Json -InputObject @{ workflow_runs = @($run) } -Depth 4 -Compress
 }.GetNewClosure()
 Set-Item -Path function:gh -Value $githubStub
 
@@ -77,6 +82,7 @@ try {
         'running checks and the audit must remain pending'
     Assert-Checkpoint ($pending.commit -eq $testCommit -and $pending.status.running[0] -eq 'lint:in_progress') `
         'snapshot must preserve exact-SHA running evidence'
+    Assert-Checkpoint (($pending.runs.workflowName -join ',') -eq 'docs,lint') 'snapshot must include runs from both API pages'
     $state.Missing = $true
     & $waiter @arguments | Out-Null
     $missing = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
@@ -98,6 +104,9 @@ try {
     $state.ApiFailure = $true
     Assert-CheckpointFailure '*GitHub Actions run lookup failed*test: API unavailable*' $arguments
     $state.ApiFailure = $false
+    $state.NoPages = $true
+    Assert-CheckpointFailure '*no valid response pages*' $arguments
+    $state.NoPages = $false
     $state.Malformed = $true
     Assert-CheckpointFailure '*response lacks workflow_runs*' $arguments
     $state.Malformed = $false

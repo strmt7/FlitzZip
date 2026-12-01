@@ -57,6 +57,9 @@ $plan = Get-FlitzZipVerificationPlan -ChangedPath $ChangedPath -BaseRef $BaseRef
 if ($GitHubOutput) {
     $needsResolution = (Test-FlitzZipResearchLockChange -Paths $plan.scope.paths).ToString().ToLowerInvariant()
     Add-Content -LiteralPath $GitHubOutput -Value "research_lock_changed=$needsResolution" -Encoding utf8
+    $needsInstaller = 'installer-authoring-contracts' -in $plan.requiredLocalCommands.id -or
+        '.github/workflows/component-contracts.yml' -in $plan.scope.paths
+    Add-Content -LiteralPath $GitHubOutput -Value ('installer_lifecycle=' + $needsInstaller.ToString().ToLowerInvariant()) -Encoding utf8
 }
 # The dedicated lint/security lanes own their policy scans. This lane runs
 # actual offline mechanism contracts, never product builds or measurements.

@@ -325,11 +325,11 @@ bool is_zero_block(const std::array<char, kTarBlockSize>& header) {
 }
 
 // A file-backed scanner may ask for the remaining physical bytes. Its position
-// must stay inside the captured extent even if it is reading sequentially.
-std::uint64_t remaining_tar_file_bytes(std::istream& input, std::uint64_t extent) {
+// must stay inside the captured extent. Identify the current section if the position is unavailable.
+std::uint64_t remaining_tar_file_bytes(std::istream& input, std::uint64_t extent, const char* section) {
     const auto position = input.tellg();
     if (position < 0 || static_cast<std::uint64_t>(position) > extent) {
-        throw ArchiveError("TAR stream has no valid archive-bounded offset");
+        throw ArchiveError(std::string(section) + " has no valid archive-bounded offset");
     }
     return extent - static_cast<std::uint64_t>(position);
 }
@@ -345,7 +345,7 @@ bool read_tar_header(std::istream& input, std::array<char, kTarBlockSize>& heade
     }
     std::optional<std::uint64_t> remaining;
     if (archive_size) {
-        remaining = remaining_tar_file_bytes(input, *archive_size);
+        remaining = remaining_tar_file_bytes(input, *archive_size, "TAR header");
     }
     input.read(header.data(), static_cast<std::streamsize>(header.size()));
     if (input.bad() || (input.fail() && !input.eof())) {
@@ -738,7 +738,8 @@ TarScanResult scan_tar(const PinnedSourceFile& source, const ProgressCheckpoint&
     }
     auto scanned = scan_tar_stream(input, mode == TarFileScan::Index, source.size(), checkpoint);
     if (mode == TarFileScan::ReadAll && !input.eof()) {
-        discard_stream_bytes(input, remaining_tar_file_bytes(input, source.size()), "TAR trailing records", checkpoint);
+        const auto remaining = remaining_tar_file_bytes(input, source.size(), "TAR stream");
+        discard_stream_bytes(input, remaining, "TAR trailing records", checkpoint);
     }
     return scanned;
 }

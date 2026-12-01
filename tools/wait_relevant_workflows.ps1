@@ -71,16 +71,16 @@ function Get-WorkflowRunForCommit {
         [Parameter(Mandatory = $true)][string]$Commit
     )
 
-    $json = & gh api --paginate --slurp -H "Accept: application/vnd.github+json" "/repos/$Repository/actions/runs?head_sha=$Commit&per_page=100" 2>&1
+    # gh emits one compact JSON object per page, including empty workflow lists.
+    $pages = @(& gh api --paginate --jq '@json' -H "Accept: application/vnd.github+json" "/repos/$Repository/actions/runs?head_sha=$Commit&per_page=100" 2>&1)
     if ($LASTEXITCODE -ne 0) {
-        $detail = (@($json) | Select-Object -First 3) -join " "
+        $detail = $pages | Select-Object -Last 1
         throw "GitHub Actions run lookup failed for $Repository@$Commit. Stop instead of polling stale/missing status. gh output: $detail"
     }
-    $response = $json | ConvertFrom-Json
-    $pages = @($response)
     if ($pages.Count -eq 0) { throw 'GitHub Actions returned no valid response pages.' }
-    $normalizedRuns = foreach ($page in $pages) {
-        if ($null -eq $page.workflow_runs) { throw 'GitHub Actions response lacks workflow_runs.' }
+    $normalizedRuns = foreach ($line in $pages) {
+        $page = ConvertFrom-Json -InputObject $line
+        if ($page.workflow_runs -isnot [array]) { throw 'GitHub Actions response lacks workflow_runs array.' }
         foreach ($run in $page.workflow_runs) {
             if ($run.head_sha -ne $Commit -or -not $run.id -or -not $run.name -or -not $run.status) {
                 throw 'GitHub Actions returned invalid or wrong-commit workflow evidence.'

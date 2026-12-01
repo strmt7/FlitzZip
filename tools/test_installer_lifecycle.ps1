@@ -207,6 +207,7 @@ function Assert-LifecycleState {
             ($package.product -ne $Current.product -and $state -ne -1)) { throw 'Product registration state is inconsistent.' }
     }
     $payload = Join-Path $install 'bin/FlitzZip.exe'
+    $obsolete = Join-Path $install 'bin/obsolete-owned.txt'
     if ($Current) {
         if ((Get-FileHash -LiteralPath $payload).Hash -ne (Get-FileHash -LiteralPath $Current.payload).Hash) {
             throw 'Installed payload differs from the intended package bytes.'
@@ -215,15 +216,14 @@ function Assert-LifecycleState {
             (Get-MsiRegistrationState -ProductCode $Current.product -Feature StartMenuShortcutFeature) -ne 3) {
             throw 'Major upgrade did not preserve optional feature choices.'
         }
-        $obsolete = Join-Path $install 'bin/obsolete-owned.txt'
         if ($Current.name -eq 'old' -and
             (-not (Test-Path -LiteralPath $obsolete) -or [IO.File]::ReadAllText($obsolete) -cne "old package owned this file`n")) {
             throw 'Old-version fixture did not install the independently expected obsolete payload.'
         }
-        if ($Current.name -ne 'old' -and (Test-Path -LiteralPath $obsolete)) {
-            throw 'Upgrade left an obsolete package-owned file behind.'
-        }
     } elseif (Test-Path -LiteralPath $payload) { throw 'Uninstall left a package-owned payload behind.' }
+    if ($Current.name -ne 'old' -and (Test-Path -LiteralPath $obsolete)) {
+        throw 'A lifecycle phase left an obsolete package-owned file behind.'
+    }
     if ((Test-Path -LiteralPath $desktopShortcut) -or
         ([bool](Test-Path -LiteralPath $menuShortcut) -ne [bool]$Current)) {
         throw 'Installer shortcut files disagree with the retained feature choices.'
@@ -290,6 +290,12 @@ function Test-LifecycleStateOracle {
     }
     $registration = @()
     Remove-Item -LiteralPath $payload, $menuShortcut
+    [IO.File]::WriteAllText($obsolete, 'left after uninstall')
+    $rejected = $false
+    try { Assert-LifecycleState -Current $null -Packages $packages -Layout $layout }
+    catch { $rejected = $_.Exception.Message -ceq 'A lifecycle phase left an obsolete package-owned file behind.' }
+    if (-not $rejected) { throw 'Lifecycle state oracle accepted an obsolete file after uninstall.' }
+    Remove-Item -LiteralPath $obsolete
     Assert-LifecycleState -Current $null -Packages $packages -Layout $layout
 }
 
@@ -315,9 +321,16 @@ function Test-InstalledLifecycle {
     }
     $layout = @{ InstallDirectory = $install; DesktopShortcut = $desktopShortcut; MenuShortcut = $menuShortcut
         Sentinels = $sentinels }
+    $unmanaged = Join-Path $install 'user-owned.flzip'
     $choices = @("INSTALL_ROOT=$install", 'ADDLOCAL=ProductFeature,StartMenuShortcutFeature', 'REMOVE=DesktopShortcutFeature')
     try {
         Invoke-LifecycleMsi -Package $old -Phase fresh-old -Extra $choices
+        Assert-LifecycleState -Current $old -Packages $Packages -Layout $layout
+        [IO.File]::WriteAllText($unmanaged, 'user archive beside installed files')
+        $sentinels[$unmanaged] = (Get-FileHash -LiteralPath $unmanaged).Hash
+        Invoke-LifecycleMsi -Package $old -Phase uninstall-old -Verb '/x'
+        Assert-LifecycleState -Current $null -Packages $Packages -Layout $layout
+        Invoke-LifecycleMsi -Package $old -Phase install-before-direct-upgrade -Extra $choices
         Assert-LifecycleState -Current $old -Packages $Packages -Layout $layout
         Invoke-LifecycleMsi -Package $new -Phase direct-skipped-upgrade
         Assert-LifecycleState -Current $new -Packages $Packages -Layout $layout
@@ -333,6 +346,7 @@ function Test-InstalledLifecycle {
         Invoke-LifecycleMsi -Package $replacement -Phase uninstall-direct -Verb '/x'
         Assert-LifecycleState -Current $null -Packages $Packages -Layout $layout
         Invoke-LifecycleMsi -Package $old -Phase reinstall-old -Extra $choices
+        Assert-LifecycleState -Current $old -Packages $Packages -Layout $layout
         Invoke-LifecycleMsi -Package $middle -Phase sequential-middle
         Assert-LifecycleState -Current $middle -Packages $Packages -Layout $layout
         Invoke-LifecycleMsi -Package $new -Phase sequential-new
@@ -345,6 +359,7 @@ function Test-InstalledLifecycle {
                 Invoke-LifecycleMsi -Package $package -Phase ("cleanup-" + $package.name) -Verb '/x'
             }
         }
+        if (Test-Path -LiteralPath $unmanaged) { Remove-Item -LiteralPath $unmanaged -Force }
         # This directory was absent and was created only by this explicit disposable-machine test.
         $expectedProfile = [IO.Path]::GetFullPath((Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'FlitzZip'))
         if ([IO.Path]::GetFullPath($profileDirectory) -cne $expectedProfile -or

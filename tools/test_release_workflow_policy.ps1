@@ -108,6 +108,9 @@ try {
             @('$portablePayload = Get-FlitzZipPortablePayload', '$portablePayload = Get-Content'),
             @('Assert-FlitzZipInstalledPayload -PackageRoot $installedRoot -Payload $portablePayload',
                 'Write-Output ''CLI-only check'''),
+            @('Assert-FlitzZipUninstalledPayload -PackageRoot $installedRoot -Payload $portablePayload',
+                'Test-Path -LiteralPath $expectedCli'),
+            @('-Phase "MSI uninstall"', '-Phase "unverified removal"'),
             @('foreach ($name in $portablePayload.get_Keys())', 'foreach ($name in $portablePayload.Keys)'),
             @('$installedRoot = Split-Path -Parent (Split-Path -Parent $expectedCli)', '$installedRoot = $PWD'))) {
         Assert-ReleasePolicyMutation -FixtureRoot $fixtureRoot -Path $workflow -Original $mutation[0] `

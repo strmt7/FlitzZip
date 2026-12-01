@@ -109,6 +109,19 @@ function Assert-FlitzZipInstalledPayload {
     }
 }
 
+# After a successful uninstall, each path from the independently captured ZIP
+# must be absent. The installation root and unrelated user files may remain.
+function Assert-FlitzZipUninstalledPayload {
+    param([Parameter(Mandatory = $true)][string]$PackageRoot,
+        [Parameter(Mandatory = $true)][Collections.Generic.Dictionary[string, object]]$Payload)
+    $ErrorActionPreference = 'Stop'
+    foreach ($name in $Payload.get_Keys()) {
+        if (Test-Path -LiteralPath (Join-Path $PackageRoot $name)) {
+            throw "MSI uninstall left a package-owned file: $name"
+        }
+    }
+}
+
 # Write the exact installed-file snapshot, including hidden files, through the
 # existing ZIP implementation. Only relative archive names enter the artifact;
 # diagnostics and any other files outside the snapshot cannot become payload.
