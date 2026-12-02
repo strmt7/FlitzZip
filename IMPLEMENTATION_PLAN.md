@@ -15,24 +15,24 @@ Completed chronological reports belong in local artifacts and Git history.
 
 ## Current Assessment
 
-The latest complete CPU qualification tested `9cec44b` on 2 December 2026. Its portable and installed programs ran with CPU fallback. The implementation plan gives the architecture decisions, fixtures, commands and remaining acceptance steps. [Qualified source](https://github.com/strmt7/FlitzZip/commit/9cec44b9ffd23eaaf66661a8ed023fd1baf840fd) · [Detailed plan](docs/development/release-implementation-plan.md)
+The portable ZIP and MSI were rebuilt and tested from `35979ca` on 2 December 2026 with the revised manuals. All native build inputs match the Windows Debug coverage source `9cec44b`. The two trees differ in ten Markdown files. [Packaged source](https://github.com/strmt7/FlitzZip/commit/35979ca193a96010a57bc6e8687af009693a8425) · [Detailed plan](docs/development/release-implementation-plan.md)
 
 | Area | Evidence from the product and its consumers |
 | --- | --- |
-| Windows correctness | The CPU package job passed 1,483 native cases, all 8 CTest suites and the 36-format public matrix. Windows 2025 Release passed its selected tests. The Debug build, CPU tests and coverage succeeded. Its separately owned repository policy step failed. [Package job](https://github.com/strmt7/FlitzZip/actions/runs/46880862713/job/143459217042) · [Release job](https://github.com/strmt7/FlitzZip/actions/runs/46880863135/job/143459219336) · [Debug job](https://github.com/strmt7/FlitzZip/actions/runs/46880863135/job/143459218605) |
-| Desktop recovery | Queue exposes both file pickers and every page to Windows accessibility. The portable smoke opened and cancelled the real Windows shell dialogs, navigated to Extract and checked the named destination, member state, cancellation and approved recovery. Native tests verified that Stop preserves an existing target, retry writes the expected bytes and fractional coordinates hit the correct control on a negative virtual screen. The artifact includes 12 captures of all eight pages and restore decisions at a 1,008 × 689 client size and 96 DPI. [Package receipt and captures](https://github.com/strmt7/FlitzZip/actions/runs/46880862713/artifacts/15604022681) |
+| Windows correctness | The CPU package job passed 1,483 native cases, all 8 CTest suites and the 36-format public matrix. Windows 2025 Release passed all nine CTest suites on `9cec44b`. The Debug build, CPU tests and coverage succeeded. Its separately owned repository policy step failed. [Package job](https://github.com/strmt7/FlitzZip/actions/runs/46887876828/job/143483729852) · [Release job](https://github.com/strmt7/FlitzZip/actions/runs/46880863135/job/143459219336) · [Debug job](https://github.com/strmt7/FlitzZip/actions/runs/46880863135/job/143459218605) |
+| Desktop recovery | Queue exposes both file pickers and every page to Windows accessibility. The portable smoke opened and cancelled the real Windows shell dialogs, navigated to Extract and checked the named destination, member state, cancellation and approved recovery. Native tests verified that Stop preserves an existing target, retry writes the expected bytes and fractional coordinates hit the correct control on a negative virtual screen. The installed manuals link to the current plan and contributor instructions on GitHub. A staged installation resolved all 12 previously broken links to those two documents and all 37 relative links in the README, CLI guide and user guide. The artifact includes 12 captures of all eight pages and restore decisions at a 1,008 × 689 client size and 96 DPI. [Package receipt and captures](https://github.com/strmt7/FlitzZip/actions/runs/46887876828/artifacts/15609385793) |
 | Archive interoperability | The packaged CLI restored an independently authored extensionless Zstandard stream with leading metadata. A separate public Win64 comparison restored 19 of 19 valid inputs and rejected both ambiguous controls. Earlier qualification covered all 13 writers, 42 independent readbacks across 12 compatibility writers and repeat backups with nine directory writers. A 2,048-member ZIP produced a 341-byte summary. LZMA verification removed 131,073 bytes of copying in its fixed comparison. [Archive procedures](docs/development/release-implementation-plan.md#3-prove-backup-and-restore-through-public-commands) · [LZMA contract](docs/compatibility-stream-contracts.md#extraction-boundary-inventory) |
-| Installation | All 136 declared files matched. Portable, installed and repaired CLIs recovered a repeated FLZIP backup and an independent ZIP. FLZIP wire versions 1 and 6 passed independent byte checks. Start Menu launch worked before and after repair. Uninstall preserved the preferences and unrelated user file. A separate fixture exercised 13 installer transactions, including rollback, upgrades and downgrade refusal. [Distribution procedure](docs/development/persistence-and-upgrades.md#rehearsing-the-cpu-distribution) · [Transaction logs](https://github.com/strmt7/FlitzZip/actions/runs/46777091856/artifacts/15554513264) |
-| Source and architecture | The corresponding-source ZIP matched all 1,227 tracked files byte for byte. The full tree contains 377,463 physical text lines. The CPU product index covers 48,610 lines across 238 files. All 235 eligible native sources and headers reached a Windows-target compiler, and all 200 product and test translation units passed. [Source review](docs/development/release-implementation-plan.md#source-review-and-architecture) |
+| Installation | All 136 declared files matched. Portable, installed and repaired CLIs recovered a repeated FLZIP backup and an independent ZIP. FLZIP wire versions 1 and 6 passed independent byte checks. Start Menu launch worked before and after repair. Uninstall preserved the preferences and unrelated user file. On the same commit, a fresh disposable Windows VM passed all 13 installer fixture transactions, including rollback, upgrades and downgrade refusal. [Distribution procedure](docs/development/persistence-and-upgrades.md#rehearsing-the-cpu-distribution) · [Transaction logs](https://github.com/strmt7/FlitzZip/actions/runs/46887884757/artifacts/15607498437) |
+| Source and architecture | The corresponding-source ZIP matched all 1,227 tracked files in `35979ca` byte for byte. The full tree contains 377,463 physical text lines. The CPU product index covers 48,610 lines across 238 files. All 235 eligible native sources and headers reached a Windows-target compiler, and all 200 product and test translation units passed. [Source review](docs/development/release-implementation-plan.md#source-review-and-architecture) |
 | Debug coverage | The CPU tests executed 22,517 of 24,929 measured executable lines across 198 files. For `11396b5..9cec44b`, 3,754 of 4,332 mapped changed lines ran. The report lists 96 unmeasured sources. 24 changed files were absent and 6 had no mapped changed line. Interactive GUI-host and device collection have separate scopes. [Coverage artifact](https://github.com/strmt7/FlitzZip/actions/runs/46880863135/artifacts/15602544366) · [Reproduce the comparison](docs/code-coverage.md#review-a-candidate-range) |
 
 | Internal CPU artifact | SHA-256 |
 | --- | --- |
-| Portable ZIP | `c0cd96a472145f6dc60b6474c8a2875c0f1c25be33c4eebcffe9b62cd409a0d3` |
-| Per-machine MSI | `e10f161d01a63ec3c5a2461ce8c08b4606ec4a6d50000d123f23f635e28afd55` |
-| Portable GUI | `cba4c1c3bb50e3857aef5782eaf4ca3b778a36db88595ff2142a9f23c6178541` |
-| Portable CLI | `1d10877df041d678d5f7804b7b4b2e52905c5e3777437e762b36a2c40b2e99fb` |
-| Corresponding-source ZIP | `86f6893cb8bdb5fa0e4eb893560a6b285b93f63542f2e8114720df39f04a5e63` |
+| Portable ZIP | `f96591cb7713872da1013a893acf733602cb284bc05c58a0260f59a20602bd7d` |
+| Per-machine MSI | `754376bfc4672c12129d529196c6f63fcf8fc448c25f445bba43fdb947c8b3c7` |
+| Portable GUI | `46fe20578e30d0ad2997a77e13ece1d58db4e219bea67419b206296f3d86feb7` |
+| Portable CLI | `0754d2b9ed94318cd8ee4a6dd7be0f8f3dc76562aaae256c187b63dea4d0ba7a` |
+| Corresponding-source ZIP | `4036f09c96476fc4c85d568405eadea522dbac12d1b93be178cd5814b6689cd8` |
 
 For a later candidate, find its CPU package run by full commit ID. Compare the receipt’s `sourceCommit` and binaries with the selected artifacts. Use the original comparison base and downloaded GitHub metadata with `tools.coverage_delta`. Its default output contains totals and missing scopes. Add `--details` to locate individual uncovered lines. Historical receipts qualify their recorded inputs. [Coverage procedure](docs/code-coverage.md#review-a-candidate-range)
 
@@ -77,16 +77,12 @@ owns format-specific design and the desktop inventory contract.
 
 ## Next Coherent Round
 
-1. For a new source change, select the affected Windows CPU commands and
-   replay any regression through the same public consumer. Retain the package,
-   format-matrix and coverage receipts for that source.
-   [Windows qualification](docs/development/release-implementation-plan.md#1-get-current-windows-cpu-evidence)
-2. Complete the interactive Windows 11 session. Record exactly what Narrator
+1. Complete the interactive Windows 11 session. Record exactly what Narrator
    announces for a new file, existing file and overwrite decision. Cancel,
    retry, restore and move the window between differently scaled monitors.
    [Desktop procedure](docs/development/release-implementation-plan.md#interactive-windows-11-procedure)
-3. Once the maintainer selects the candidate, rerun public recovery, exact
-   distribution checks and the installer lifecycle against its paired artifacts.
+2. For any further source change, reproduce the affected behavior through its public consumer, rerun the selected CPU tests and record the coverage gaps. [Windows qualification](docs/development/release-implementation-plan.md#1-get-current-windows-cpu-evidence)
+3. When the maintainer selects the candidate, match its source and package digests to the receipts. Repeat the affected recovery, installer and source checks for a changed artifact.
    [Archive acceptance](docs/development/release-implementation-plan.md#3-prove-backup-and-restore-through-public-commands) · [Installer acceptance](docs/development/release-implementation-plan.md#4-qualify-installation-on-a-disposable-windows-host)
 4. The maintainer qualifies the physical AMD hardware and obtains the separately
    owned acceptance evidence before deciding whether to publish.
