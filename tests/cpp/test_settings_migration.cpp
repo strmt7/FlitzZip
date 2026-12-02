@@ -127,6 +127,13 @@ TEST_CASE(settings_storage_serializes_racing_writers) {
     const auto current = root / "settings-v4.json";
     const flitzzip::app::AppSettings baseline;
     const std::optional<std::string> revision = flitzzip::app::write_settings_file(current, baseline, std::nullopt);
+    const auto backup = std::filesystem::path(current.wstring() + L".bak");
+    REQUIRE_EQ(flitzzip::app::write_settings_file(current, baseline, revision, &baseline), *revision);
+    REQUIRE_TRUE(!std::filesystem::exists(backup));
+
+    std::array drafts{baseline, baseline};
+    drafts[0].overwrite = !baseline.overwrite;
+    drafts[1].show_operation_summary = !baseline.show_operation_summary;
     std::barrier ready(3);
     std::array<bool, 2> won{};
     std::array<std::exception_ptr, 2> failures{};
@@ -135,10 +142,7 @@ TEST_CASE(settings_storage_serializes_racing_writers) {
         workers[index] = std::thread([&, index] {
             ready.arrive_and_wait();
             try {
-                auto draft = baseline;
-                draft.overwrite = index == 0;
-                draft.show_operation_summary = index == 1;
-                static_cast<void>(flitzzip::app::write_settings_file(current, draft, revision, &baseline));
+                static_cast<void>(flitzzip::app::write_settings_file(current, drafts[index], revision, &baseline));
                 won[index] = true;
             } catch (const flitzzip::ArchiveError& error) {
                 const std::string_view reason = error.what();
@@ -159,9 +163,9 @@ TEST_CASE(settings_storage_serializes_racing_writers) {
             std::rethrow_exception(failure);
     REQUIRE_EQ(static_cast<int>(won[0]) + static_cast<int>(won[1]), 1);
     const auto saved = flitzzip::app::read_settings_file(current);
-    REQUIRE_EQ(saved.overwrite, won[0]);
-    REQUIRE_EQ(saved.show_operation_summary, won[1]);
-    REQUIRE_EQ(read_settings_fixture(current.wstring() + L".bak"), *revision);
+    REQUIRE_EQ(saved.overwrite != baseline.overwrite, won[0]);
+    REQUIRE_EQ(saved.show_operation_summary != baseline.show_operation_summary, won[1]);
+    REQUIRE_EQ(read_settings_fixture(backup), *revision);
     std::filesystem::remove_all(root);
 }
 
