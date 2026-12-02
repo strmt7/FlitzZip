@@ -18,6 +18,8 @@ on:
       - src/app/keyboard_focus.hpp
       - src/app/navigation_rail.hpp
       - src/app/main_window*
+      - src/core/archive_format.*
+      - tests/cpp/test_archive_format.cpp
       - tests/cpp/test_main_window_extraction.cpp
       - CMakeLists.txt
       - tools/version.ps1

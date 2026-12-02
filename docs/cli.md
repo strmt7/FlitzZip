@@ -61,6 +61,11 @@ is true, use `verify` to read back the archive. Unknown input returns exit
 code `1` with a diagnostic on stderr and empty stdout. Put `--json` before
 the path. Use `--` before a literal filename such as `--json`.
 
+An extensionless Zstandard stream can start with one or more skippable
+metadata frames. FlitzZip recognizes it when the first ordinary Zstandard
+frame signature fits in the initial file probe. LZ4 shares the metadata
+frame identifiers, so those bytes alone cannot identify the codec.
+
 ```powershell
 $archive = ".\downloaded-archive"
 $format = & $FlitzZip identify --json -- $archive | ConvertFrom-Json

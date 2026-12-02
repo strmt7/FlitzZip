@@ -743,9 +743,13 @@ function Test-MatrixJsonIdentification {
     $zip = [byte[]]::new(22)
     $zip[0], $zip[1], $zip[2], $zip[3] = 0x50, 0x4B, 0x05, 0x06
     $unicode = [string][char]0x65E5 + [char]0x672C + ' sample.bin'
+    # A shared skippable frame carries four metadata bytes. The ordinary Zstandard frame stores one literal 'a'.
+    $framed = [byte[]](0x5F, 0x2A, 0x4D, 0x18, 4, 0, 0, 0, 0x28, 0xB5, 0x2F, 0xFD,
+        0x28, 0xB5, 0x2F, 0xFD, 0x20, 1, 9, 0, 0, 0x61)
     $cases = @(
         @{ Name = $unicode; Key = 'zip'; Bytes = $zip },
         @{ Name = 'misleading.rar'; Key = 'zip'; Bytes = $zip },
+        @{ Name = 'metadata-stream'; Key = 'zst'; Bytes = $framed },
         @{ Name = '--json'; Key = 'zip'; Bytes = $zip },
         @{ Name = '--'; Key = 'zip'; Bytes = $zip },
         @{ Name = 'recognized.bin'; Key = 'rar'; Bytes = [byte[]](0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00) },
@@ -773,6 +777,16 @@ function Test-MatrixJsonIdentification {
                 throw "Unexpected identification field '$($field.Name)' for $($case.Name)."
             }
         }
+    }
+
+    $readback = Invoke-FlitzZipMatrixCommand -Arguments @('verify', '--json', 'metadata-stream') -WorkingDirectory $Root -Label 'Zstandard metadata frame readback' | ConvertFrom-Json
+    if ($readback.decoded_bytes -ne 1 -or $readback.archive_bytes -ne $framed.Length) {
+        throw 'Verification must count the stored literal and the complete framed stream.'
+    }
+    Invoke-FlitzZipMatrixCommand -Arguments @('extract', '--output', 'decoded', 'metadata-stream') -WorkingDirectory $Root -Label 'Extract renamed Zstandard stream' | Out-Null
+    $restored = @(Get-ChildItem -LiteralPath (Join-Path $Root 'decoded') -File -Recurse)
+    if ($restored.Count -ne 1 -or [BitConverter]::ToString([IO.File]::ReadAllBytes($restored[0].FullName)) -cne '61') {
+        throw 'The renamed Zstandard stream must restore exactly one literal a.'
     }
 
     $text = Invoke-FlitzZipMatrixCommand -Arguments @('identify', '--', '--json') -WorkingDirectory $Root -Label 'Literal text identification'

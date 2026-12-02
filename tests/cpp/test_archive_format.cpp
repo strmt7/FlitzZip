@@ -474,6 +474,44 @@ TEST_CASE(archive_format_transfer_encodings_are_extract_only) {
     REQUIRE_TRUE(uue.can_extract);
 }
 
+// RFC 8878 skippable frames may precede the first ordinary frame. LZ4 uses the same skippable identifiers.
+TEST_CASE(archive_format_recognizes_zstd_after_complete_skippable_frames) {
+    using flitzzip::ArchiveFormat;
+    const auto root = test_temp_dir("zstd-frame-prefix");
+    const auto file = root / "download";
+    constexpr std::array<unsigned char, 9> empty_zstd{0x28, 0xB5, 0x2F, 0xFD, 0x20, 0, 1, 0, 0};
+    std::vector<unsigned char> skipped;
+    for (unsigned char kind = 0x50; kind <= 0x5F; ++kind) {
+        skipped.insert(skipped.end(), {kind, 0x2A, 0x4D, 0x18, 4, 0, 0, 0, 0x28, 0xB5, 0x2F, 0xFD});
+    }
+    constexpr std::string_view text_marker = "\nbegin-base64 644 metadata\n";
+    skipped.insert(skipped.end(), {0x50, 0x2A, 0x4D, 0x18, static_cast<unsigned char>(text_marker.size()), 0, 0, 0});
+    skipped.insert(skipped.end(), text_marker.begin(), text_marker.end());
+    skipped.insert(skipped.end(), {0x5F, 0x2A, 0x4D, 0x18, 0, 0, 0, 0});
+    write_fixture(file, skipped);
+    REQUIRE_EQ(flitzzip::detect_archive_format(file), ArchiveFormat::Unknown);
+    auto lz4 = skipped;
+    lz4.insert(lz4.end(), {0x04, 0x22, 0x4D, 0x18});
+    write_fixture(file, lz4);
+    REQUIRE_EQ(flitzzip::detect_archive_format(file), ArchiveFormat::Unknown);
+    skipped.insert(skipped.end(), empty_zstd.begin(), empty_zstd.end());
+    write_fixture(file, skipped);
+    REQUIRE_EQ(flitzzip::detect_archive_format(file), ArchiveFormat::Zstd);
+    write_fixture(root / "backup.tar.zst", skipped);
+    REQUIRE_EQ(flitzzip::detect_archive_format(root / "backup.tar.zst"), ArchiveFormat::TarZstd);
+
+    write_fixture(file, std::array<unsigned char, 5>{0x54, 0x2A, 0x4D, 0x18, 0xFF});
+    REQUIRE_EQ(flitzzip::detect_archive_format(file), ArchiveFormat::Unknown);
+
+    std::vector<unsigned char> large{0x50, 0x2A, 0x4D, 0x18, 0, 0, 1, 0};
+    large.resize(8U + 65536U);
+    large.insert(large.end(), empty_zstd.begin(), empty_zstd.end());
+    write_fixture(file, large);
+    REQUIRE_EQ(flitzzip::detect_archive_format(file), ArchiveFormat::Unknown);
+    write_fixture(root / "known.zst", large);
+    REQUIRE_EQ(flitzzip::detect_archive_format(root / "known.zst"), ArchiveFormat::Zstd);
+}
+
 TEST_CASE(archive_format_prefers_compound_tar_extensions_over_stream_magic) {
     const auto root = test_temp_dir("archive-format-compound");
     write_fixture(root / "logs.tar.gz", std::array<unsigned char, 2>{0x1F, 0x8B});

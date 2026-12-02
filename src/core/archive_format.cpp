@@ -419,6 +419,24 @@ bool matches_signature_at(std::span<const unsigned char> bytes, std::size_t offs
     return std::equal(signature.begin(), signature.end(), bytes.begin() + static_cast<std::ptrdiff_t>(offset));
 }
 
+// Zstandard and LZ4 share these metadata frames. Return the prefix after the last complete frame,
+// or an empty span when a frame extends beyond the available probe.
+std::span<const unsigned char> skip_frame_metadata(std::span<const unsigned char> bytes) {
+    while (bytes.size() >= 4U && (bytes[0] & 0xF0U) == 0x50U && matches_signature_at(bytes, 1U, {0x2A, 0x4D, 0x18})) {
+        if (bytes.size() < 8U) {
+            return {};
+        }
+        const auto size = static_cast<std::uint32_t>(bytes[4]) | (static_cast<std::uint32_t>(bytes[5]) << 8U) |
+                          (static_cast<std::uint32_t>(bytes[6]) << 16U) | (static_cast<std::uint32_t>(bytes[7]) << 24U);
+        bytes = bytes.subspan(8U);
+        if (size > bytes.size()) {
+            return {};
+        }
+        bytes = bytes.subspan(size);
+    }
+    return bytes;
+}
+
 // Purpose: Detect single-stream compression and text-transfer formats with stable prefix markers.
 // Inputs: `bytes` contains a bounded prefix probe and `path` supplies compound extension context for lzip TAR wrappers.
 // Outputs: Returns a concrete single-stream format or unknown when no stream marker matches.
@@ -449,9 +467,6 @@ ArchiveFormat detect_stream_magic(std::span<const unsigned char> bytes, const st
                    ? ArchiveFormat::TarLzip
                    : ArchiveFormat::Lzip;
     }
-    if (starts_with_signature(bytes, {0x28, 0xB5, 0x2F, 0xFD})) {
-        return ArchiveFormat::Zstd;
-    }
     return ArchiveFormat::Unknown;
 }
 
@@ -459,6 +474,13 @@ ArchiveFormat detect_stream_magic(std::span<const unsigned char> bytes, const st
 // Inputs: `bytes` contains a bounded prefix probe and `path` supplies extension context for ambiguous container magics.
 // Outputs: Returns a detected format or unknown.
 ArchiveFormat detect_by_magic(std::span<const unsigned char> bytes, const std::filesystem::path& path) {
+    const auto frame = skip_frame_metadata(bytes);
+    if (starts_with_signature(frame, {0x28, 0xB5, 0x2F, 0xFD})) {
+        return ArchiveFormat::Zstd;
+    }
+    if (frame.size() != bytes.size()) {
+        return ArchiveFormat::Unknown;
+    }
     if (starts_with_signature(bytes, {'P', 'K', 0x03, 0x04}) || starts_with_signature(bytes, {'P', 'K', 0x05, 0x06}) ||
         starts_with_signature(bytes, {'P', 'K', 0x07, 0x08})) {
         return has_ascii_filename_suffix(path, ".zipx") ? ArchiveFormat::Zipx : ArchiveFormat::Zip;
