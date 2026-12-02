@@ -26,8 +26,8 @@ an ampersand disappearing from a named overwrite target. The shared Win32 text
 renderer now displays literal filenames. The original build failed the painted
 text comparison. The repaired build painted the complete filename, preserved
 existing bytes after Cancel, and restored the expected bytes after approval.
-A local Win64 replay verified default Cancel and keyboard retry at 96 and
-144 DPI. [Original shortcut run](https://github.com/strmt7/FlitzZip/actions/runs/46840194245/job/143318547827) ·
+A local Wine replay of the Win64 app verified default Cancel and keyboard retry
+at 96 and 144 DPI. [Original shortcut run](https://github.com/strmt7/FlitzZip/actions/runs/46840194245/job/143318547827) ·
 [Windows repair modes](https://learn.microsoft.com/en-us/windows/win32/msi/reinstallmode)
 
 C02 now counts LZMA-Alone verification output directly in the SDK dictionary.
@@ -45,7 +45,7 @@ Debug coverage exercised all 31 mapped executable lines in the adapter change.
 | Desktop | Native Windows UI Automation selected and enumerated the same member in Preview, checked New and File exists and the complete Unicode archive-to-destination label, then cancelled and approved a retry involving a literal ampersand. The restored bytes matched. Twelve captures cover all eight pages and the restore decisions at a 1,008 × 689 client size and 96 DPI. [Package receipt and desktop captures](https://github.com/strmt7/FlitzZip/actions/runs/46845410840/artifacts/15587846614) |
 | Distribution | All 136 declared files matched. Portable, installed and repaired CLIs restored the repeated FLZIP backup and an independently produced ZIP. FLZIP wire versions 1 and 6 passed independent byte checks. Both installed links targeted the packaged app, and the Start Menu link launched it before and after repair. Uninstall removed both links and preserved the preferences file and unrelated sentinel. A separate fixture passed 13 installer transactions including rollback, upgrades and downgrade refusal. [Fixture transaction logs](https://github.com/strmt7/FlitzZip/actions/runs/46777091856/artifacts/15554513264) |
 | Corresponding source | Verified all 1,223 materialized files against the exact Git source, including the pinned wimlib source and required notices. |
-| Debug coverage | The CPU collector on [`9beedc8`](https://github.com/strmt7/FlitzZip/commit/9beedc8e98bfb34f7dc92ba633d78466de2594d0) recorded 22,297 of 24,766 executable lines in 194 files. Across `11396b5..9beedc8`, 3,534 of 4,145 mapped changed lines ran. The report lists 98 unmeasured sources. It omits 26 changed source files, and 5 other changed files had no mapped changed line. GUI-host and device collection remain open. The separate repository policy step failed after coverage upload. [Policy result](https://github.com/strmt7/FlitzZip/actions/runs/46834401915) · [Source-bound coverage](https://github.com/strmt7/FlitzZip/actions/runs/46834401915/artifacts/15583885086) |
+| Debug coverage | The CPU collector recorded 22,323 of 24,766 executable lines in 194 files. Across `11396b5..af7baac`, 3,539 of 4,146 mapped changed lines ran, including the literal-text fix. The report lists 98 unmeasured sources. Its 26 missing changed files comprise 25 headers and the GUI entry point, which the portable desktop smoke exercises. 5 other changed files had no mapped changed line. Full GUI-host and device collection remain open. The repository policy step was skipped for this change. Its earlier failure remains with the separate owner. [Earlier policy result](https://github.com/strmt7/FlitzZip/actions/runs/46834401915) · [Source-bound coverage](https://github.com/strmt7/FlitzZip/actions/runs/46845410662/artifacts/15588231998) |
 
 | Internal CPU artifact | SHA-256 |
 | --- | --- |
