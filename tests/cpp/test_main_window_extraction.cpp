@@ -1,5 +1,6 @@
 #include "native_window_visual_fixture.hpp"
 #include "native_window_queue_fence.hpp"
+#include "app/extract_preview.hpp"
 #include "cpio/cpio_adapter.hpp"
 #include "zip/zip_adapter.hpp"
 
@@ -490,6 +491,83 @@ TEST_CASE(main_window_restore_automation_root_tracks_views_and_rejects_stale_act
     REQUIRE_EQ(cancel->GetPropertyValue(UIA_NamePropertyId, &name), static_cast<HRESULT>(UIA_E_ELEMENTNOTAVAILABLE));
     REQUIRE_TRUE(!PeekMessageW(&message, window.get(), RestoreAccessibility::action_message,
                                RestoreAccessibility::action_message, PM_REMOVE));
+}
+
+// Exercise the selection container through its public COM ABI, including off-screen rows and stale selection.
+TEST_CASE(main_window_restore_automation_returns_selected_simple_provider) {
+    using flitzzip::app::AccessibleRestoreLayout;
+    using flitzzip::app::ExtractPreview;
+    using flitzzip::app::RestoreAccessibility;
+    using flitzzip::app::RestoreActionTarget;
+    using Microsoft::WRL::ComPtr;
+    NativeAccessibilityApartment apartment;
+    const std::unique_ptr<std::remove_pointer_t<HWND>, decltype(&DestroyWindow)> window(
+        CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr), &DestroyWindow);
+    REQUIRE_TRUE(window != nullptr);
+    RestoreAccessibility server;
+    ComPtr<IRawElementProviderSimple> root = server.automation(window.get());
+    REQUIRE_TRUE(root != nullptr);
+    const auto preview = std::make_shared<ExtractPreview>();
+    preview->archives.resize(2);
+    preview->archives[1].first_row = 1;
+    preview->row_count = 2;
+    AccessibleRestoreLayout layout;
+    layout.available = true;
+    layout.preview = preview;
+    layout.rows = RECT{20, 40, 220, 60};
+    layout.row_height = 20;
+    layout.visible_rows = 1;
+    server.update(window.get(), layout, false);
+
+    ComPtr<IUnknown> pattern;
+    REQUIRE_EQ(root->GetPatternProvider(UIA_SelectionPatternId, pattern.GetAddressOf()), S_OK);
+    REQUIRE_TRUE(pattern != nullptr);
+    ComPtr<ISelectionProvider> selection;
+    REQUIRE_EQ(pattern.As(&selection), S_OK);
+    SAFEARRAY* raw_selection = nullptr;
+    REQUIRE_EQ(selection->GetSelection(&raw_selection), S_OK);
+    const std::unique_ptr<SAFEARRAY, decltype(&SafeArrayDestroy)> selected(raw_selection, &SafeArrayDestroy);
+    REQUIRE_TRUE(selected != nullptr);
+    LONG index = 0;
+    ComPtr<IUnknown> actual;
+    REQUIRE_EQ(SafeArrayGetElement(selected.get(), &index, actual.GetAddressOf()), S_OK);
+    REQUIRE_TRUE(actual != nullptr);
+    ComPtr<IRawElementProviderSimple> expected;
+    REQUIRE_EQ(actual.As(&expected), S_OK);
+    REQUIRE_TRUE(actual.Get() == static_cast<IUnknown*>(expected.Get()));
+
+    ComPtr<IRawElementProviderFragment> tree;
+    REQUIRE_EQ(root.As(&tree), S_OK);
+    ComPtr<IRawElementProviderFragment> last_row;
+    REQUIRE_EQ(tree->Navigate(NavigateDirection_LastChild, last_row.GetAddressOf()), S_OK);
+    REQUIRE_TRUE(last_row != nullptr);
+    UiaRect bounds{};
+    REQUIRE_EQ(last_row->get_BoundingRectangle(&bounds), S_OK);
+    REQUIRE_TRUE(bounds.height == 0);
+    ComPtr<IRawElementProviderSimple> row;
+    REQUIRE_EQ(last_row.As(&row), S_OK);
+    REQUIRE_EQ(row->GetPatternProvider(UIA_SelectionItemPatternId, pattern.ReleaseAndGetAddressOf()), S_OK);
+    REQUIRE_TRUE(pattern != nullptr);
+    ComPtr<ISelectionItemProvider> item;
+    REQUIRE_EQ(pattern.As(&item), S_OK);
+    REQUIRE_EQ(item->AddToSelection(), static_cast<HRESULT>(UIA_E_INVALIDOPERATION));
+    REQUIRE_EQ(item->Select(), S_OK);
+    MSG message{};
+    REQUIRE_TRUE(PeekMessageW(&message, window.get(), RestoreAccessibility::action_message,
+                              RestoreAccessibility::action_message, PM_REMOVE) != FALSE);
+    const auto action = server.action(message.wParam, message.lParam);
+    REQUIRE_TRUE(action && action->target == RestoreActionTarget::Member && action->row == 1);
+    layout.selected_row = 1;
+    layout.first_row = 1;
+    server.update(window.get(), layout, false);
+    BOOL is_selected = FALSE;
+    REQUIRE_EQ(item->get_IsSelected(&is_selected), S_OK);
+    REQUIRE_EQ(is_selected, TRUE);
+    REQUIRE_EQ(last_row->get_BoundingRectangle(&bounds), S_OK);
+    REQUIRE_TRUE(bounds.top == 40 && bounds.height == 20);
+    REQUIRE_EQ(item->RemoveFromSelection(), static_cast<HRESULT>(UIA_E_INVALIDOPERATION));
+    server.disconnect(window.get());
+    REQUIRE_EQ(item->Select(), static_cast<HRESULT>(UIA_E_ELEMENTNOTAVAILABLE));
 }
 
 // Explicit approval belongs to one named conflict. A stale Allow button cannot approve a later retry.

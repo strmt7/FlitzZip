@@ -1884,6 +1884,15 @@ function Test-GuiRestorePreview {
                 if ([DateTime]::UtcNow -ge $selectDeadline) { throw 'The preview member did not become selected.' }
                 Start-Sleep -Milliseconds 50
             }
+            $container = $selection.Current.SelectionContainer
+            $selectionPattern = $null
+            if (-not $container.TryGetCurrentPattern([Windows.Automation.SelectionPattern]::Pattern, [ref]$selectionPattern)) {
+                throw 'UI Automation did not expose the preview list selection.'
+            }
+            $selected = @($selectionPattern.Current.GetSelection())
+            if ($selected.Count -ne 1 -or -not $selected[0].Equals($member)) {
+                throw 'UI Automation returned a different selected preview member.'
+            }
             $bounds = $member.Current.BoundingRectangle
             if ($bounds.IsEmpty -or $bounds.Width -le 0 -or $bounds.Height -le 0) { throw 'Selected member has no visible bounds.' }
             $suffix = if ($state -eq 'New') { 'New' } else { 'Existing' }

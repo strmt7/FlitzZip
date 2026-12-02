@@ -357,12 +357,16 @@ class RestoreAutomation final : public IRawElementProviderSimple,
         if (FAILED(created)) {
             return created;
         }
+        ComPtr<IRawElementProviderSimple> selected;
+        if (const auto queried = item.As(&selected); FAILED(queried)) {
+            return queried;
+        }
         auto array = SafeArrayCreateVector(VT_UNKNOWN, 0, 1);
         if (!array) {
             return E_OUTOFMEMORY;
         }
         LONG index = 0;
-        const auto inserted = SafeArrayPutElement(array, &index, item.Get());
+        const auto inserted = SafeArrayPutElement(array, &index, selected.Get());
         if (FAILED(inserted)) {
             SafeArrayDestroy(array);
             return inserted;
