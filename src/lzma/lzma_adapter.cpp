@@ -128,7 +128,7 @@ class ScopedLzmaDecoder {
 
     // Purpose: Return the mutable SDK decoder state.
     // Inputs: None.
-    // Outputs: Returns a reference suitable for LzmaDec_DecodeToBuf.
+    // Outputs: Returns a reference for the SDK's buffered and dictionary decoders.
     CLzmaDec& get() {
         return decoder_;
     }
@@ -166,30 +166,57 @@ LzmaAloneHeader read_lzma_alone_header(PinnedArchiveInputWindow<>& input) {
     return parsed;
 }
 
-// Decode one LZMA-Alone payload into bounded, borrowed windows. A known size admits either SDK ending. An unknown
-// size requires an end marker. Successful completion accounts for the entire pinned extent before returning.
+// Count one window in the SDK's circular dictionary. Match DecodeToBuf's refill and finish boundaries
+// without copying the bytes into an output buffer that verification would discard.
+SRes count_lzma_window(CLzmaDec& decoder, std::span<const Byte> input, SizeT& consumed, SizeT& produced,
+                       ELzmaFinishMode finish, ELzmaStatus& status) {
+    const auto capacity = produced;
+    consumed = produced = 0;
+    do {
+        if (decoder.dicPos == decoder.dicBufSize) {
+            decoder.dicPos = 0;
+        }
+        const auto start = decoder.dicPos;
+        const auto room = std::min(capacity - produced, decoder.dicBufSize - start);
+        const auto mode = room == capacity - produced ? finish : LZMA_FINISH_ANY;
+        SizeT used = input.size() - consumed;
+        const auto result = LzmaDec_DecodeToDic(&decoder, start + room, input.data() + consumed, &used, mode, &status);
+        consumed += used;
+        const auto decoded = decoder.dicPos - start;
+        produced += decoded;
+        if (result != SZ_OK || decoded == 0U) {
+            return result;
+        }
+    } while (produced < capacity);
+    return SZ_OK;
+}
+
+// Decode one payload in bounded windows. An empty output span selects count-only verification. Extraction supplies
+// its normal write buffer. A known size admits either SDK ending, while an unknown size requires an end marker.
 template <class Consumer>
 std::uint64_t decode_lzma_stream(PinnedArchiveInputWindow<>& input, const LzmaAloneHeader& header,
-                                 const ProgressCheckpoint& checkpoint, Consumer consume) {
+                                 std::span<Byte> output, const ProgressCheckpoint& checkpoint, Consumer consume) {
     ScopedLzmaDecoder decoder(header.properties);
-    std::array<Byte, kLzmaOutputBufferBytes> output{};
+    const std::uint64_t window_size = output.empty() ? kLzmaOutputBufferBytes : output.size();
     const bool size_known = header.declared_size != kUnknownLzmaUncompressedSize;
     std::uint64_t output_size = 0;
     for (;;) {
         invoke_archive_checkpoint(checkpoint);
         const auto available = input.available();
-        const auto remaining = size_known ? header.declared_size - output_size : output.size();
-        SizeT produced = static_cast<SizeT>(std::min<std::uint64_t>(output.size(), remaining));
+        const auto remaining = size_known ? header.declared_size - output_size : window_size;
+        SizeT produced = static_cast<SizeT>(std::min(window_size, remaining));
         SizeT consumed = available.size();
         ELzmaStatus status = LZMA_STATUS_NOT_SPECIFIED;
-        const auto finish = size_known && remaining <= output.size() ? LZMA_FINISH_END : LZMA_FINISH_ANY;
-        throw_on_lzma_error(
-            LzmaDec_DecodeToBuf(&decoder.get(), output.data(), &produced, available.data(), &consumed, finish, &status),
-            "LZMA decode failed");
+        const auto finish = size_known && remaining <= window_size ? LZMA_FINISH_END : LZMA_FINISH_ANY;
+        const auto result = output.empty()
+                                ? count_lzma_window(decoder.get(), available, consumed, produced, finish, status)
+                                : LzmaDec_DecodeToBuf(&decoder.get(), output.data(), &produced, available.data(),
+                                                      &consumed, finish, &status);
+        throw_on_lzma_error(result, "LZMA decode failed");
         input.advance(consumed);
         if (produced > 0U) {
             checked_add_lzma_output_bytes(output_size, produced);
-            consume(std::span<const Byte>(output).first(produced));
+            consume(produced);
         }
 
         const bool ended_without_marker =
@@ -218,8 +245,9 @@ std::uint64_t decode_lzma_to_file(PinnedArchiveInputWindow<>& input, const LzmaA
     if (!output) {
         throw ArchiveError("cannot create LZMA extraction target: " + path_diagnostic_utf8(target));
     }
-    const auto size = decode_lzma_stream(input, header, checkpoint, [&](std::span<const Byte> bytes) {
-        output.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+    std::array<Byte, kLzmaOutputBufferBytes> buffer{};
+    const auto size = decode_lzma_stream(input, header, buffer, checkpoint, [&](SizeT bytes) {
+        output.write(reinterpret_cast<const char*>(buffer.data()), static_cast<std::streamsize>(bytes));
         if (!output) {
             throw ArchiveError("failed to write LZMA extraction target: " + path_diagnostic_utf8(target));
         }
@@ -244,8 +272,8 @@ OperationStats verify_lzma_file(const std::filesystem::path& archive_path, const
         progress.set_current(path_diagnostic_utf8(archive_path.filename()));
     }
     const auto checkpoint = make_archive_progress_checkpoint(progress, progress_callback);
-    const auto output_size = decode_lzma_stream(input, header, checkpoint,
-                                                [&](std::span<const Byte> bytes) { progress.add_bytes(bytes.size()); });
+    const auto output_size =
+        decode_lzma_stream(input, header, {}, checkpoint, [&](SizeT bytes) { progress.add_bytes(bytes); });
     publish_archive_verification_complete(progress_callback, output_size, 1U);
     OperationStats stats;
     stats.input_bytes = input.size();

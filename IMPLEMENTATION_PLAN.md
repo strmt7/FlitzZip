@@ -15,7 +15,7 @@ Completed chronological reports belong in local artifacts and Git history.
 
 ## Current Assessment
 
-The latest tested product source is
+The latest complete CPU distribution rehearsal tested
 [`7ec3c8f`](https://github.com/strmt7/FlitzZip/commit/7ec3c8fba06cfc2a978f365a52e044343857e4cb).
 The [detailed plan](docs/development/release-implementation-plan.md) records
 the implementation, test commands, criteria and owners. The root status
@@ -25,6 +25,13 @@ now allows CPU fallback through the persisted user setting. The final replay
 also checks the selected element returned by UI Automation and the exact arrow
 in the archive-to-destination label. [Initial desktop run](https://github.com/strmt7/FlitzZip/actions/runs/46777091722/job/143105315955) ·
 [MSVC source character set](https://learn.microsoft.com/en-us/cpp/build/reference/source-charset-set-source-character-set)
+
+A follow-up for C02 counts LZMA-Alone verification output directly in the
+decoder dictionary. The fixed Win64 comparison removed 131,073 bytes of copying
+from verification. Extraction kept the same buffer and restored identical
+bytes. The dedicated tests check dictionary wraps, both known-size endings,
+empty decoded streams and cancellation followed by retry.
+[Stream contracts](docs/compatibility-stream-contracts.md#extraction-boundary-inventory)
 
 | Area | Verified result |
 | --- | --- |

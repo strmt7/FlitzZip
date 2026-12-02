@@ -134,6 +134,13 @@ decoder through bounded windows and completes its original finish checks. The
 progress observer sees decoded bytes, an unknown decoded total, and one
 completed entry after validation succeeds.
 
+LZMA-Alone verification counts decoded bytes in the SDK dictionary and retains
+the 64 KiB progress cadence. Extraction still uses its 64 KiB write buffer.
+A fixed 131,073-byte Win64 fixture with a 4 KiB dictionary removed 131,073 bytes
+of copying from verification. Extraction kept three buffered writes and restored
+the exact bytes. Independent fixtures cover marked and unmarked endings, empty
+streams and exact window boundaries. [LZMA SDK](https://www.7-zip.org/sdk.html)
+
 Plain CPIO verification reads every file and the permitted padding through the
 end of the pinned source. CPIO.GZ verification uses the first extraction pass, including the selected
 member-name encoding, validation of all paths and `070702` payload sums, and Gzip

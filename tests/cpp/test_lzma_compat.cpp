@@ -444,6 +444,10 @@ TEST_CASE(lzma_known_size_completion_spans_output_buffers) {
             expected.append(pattern.substr(0, std::min<std::size_t>(pattern.size(), fixture.size - expected.size())));
         }
         write_binary_file(archive, fixture.bytes);
+        const auto verified = flitzzip::verify_lzma_file(archive);
+        REQUIRE_EQ(verified.input_bytes, fixture.bytes.size());
+        REQUIRE_EQ(verified.output_bytes, fixture.size);
+        REQUIRE_EQ(verified.entries, 1U);
         REQUIRE_EQ(flitzzip::extract_lzma_file(archive, output, true).output_bytes, fixture.size);
         REQUIRE_EQ(read_text_file(output / "payload"), expected);
         for (const auto declared : {fixture.size - 1U, fixture.size + 1U}) {
@@ -452,6 +456,13 @@ TEST_CASE(lzma_known_size_completion_spans_output_buffers) {
                 malformed[5U + byte] = static_cast<unsigned char>(declared >> (byte * 8U));
             }
             write_binary_file(archive, malformed);
+            bool verification_rejected = false;
+            try {
+                (void)flitzzip::verify_lzma_file(archive);
+            } catch (const flitzzip::ArchiveError&) {
+                verification_rejected = true;
+            }
+            REQUIRE_TRUE(verification_rejected);
             bool rejected = false;
             try {
                 (void)flitzzip::extract_lzma_file(archive, output, true);
