@@ -3,6 +3,7 @@
 #include "app/navigation_rail.hpp"
 
 #include <array>
+#include <climits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -17,6 +18,24 @@ struct ExtractOverwritePrompt;
 struct RestoreAccessibilityState;
 
 enum class AccessibleExtractForm { Hidden, Waiting, Ready, Running };
+
+// On Extract the three primary controls and the navigation rail precede the policy field and its two options.
+struct AccessibleOverwritePolicy {
+    static constexpr LONG field = 4 + kPageCount;
+    static constexpr LONG first_option = field + 1;
+    static constexpr LONG last_option = field + 2;
+    // Absolute requests let two clients expand or collapse the same field idempotently.
+    static constexpr LONG expand_request = LONG_MAX;
+    static constexpr LONG collapse_request = LONG_MAX - 1;
+    bool overwrite = false;
+    bool expanded = false;
+    RECT bounds{};
+    std::array<RECT, 2> options{};
+
+    [[nodiscard]] static bool is_option(LONG child) noexcept {
+        return child >= first_option && child <= last_option;
+    }
+};
 
 // Screen-coordinate projection of the GDI controls. The prompt snapshot identifies exactly one overwrite review.
 struct AccessibleRestoreLayout {
@@ -35,6 +54,7 @@ struct AccessibleRestoreLayout {
     std::optional<Page> page;
     NavigationRail navigation;
     std::optional<std::array<RECT, 2>> queue_inputs;
+    std::optional<AccessibleOverwritePolicy> policy;
     bool navigation_locked = false;
     AccessibleExtractForm form = AccessibleExtractForm::Hidden;
 
@@ -76,7 +96,11 @@ enum class RestoreActionTarget {
     Allow,
     Navigation,
     AddFiles,
-    AddFolder
+    AddFolder,
+    OverwriteField,
+    ExpandOverwrite,
+    CollapseOverwrite,
+    OverwriteOption
 };
 
 struct AccessibleRestoreAction {

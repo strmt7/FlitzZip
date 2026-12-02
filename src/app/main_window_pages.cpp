@@ -317,8 +317,7 @@ void MainWindow::draw_extract_page(HDC dc, const RECT& rect, const UiState& stat
     draw_field(dc, layout.destination, L"Destination", extraction_output_path_for(state).wstring(), false, true, true);
     const std::wstring detected_format = selected_extract_archive_format_text(selected_archives);
     draw_field(dc, layout.path_mode, L"Format", detected_format, false, detected_format != L"-");
-    draw_field(dc, layout.overwrite_policy, L"Overwrite policy",
-               state.overwrite ? L"Overwrite without asking" : L"Ask before overwriting", true);
+    draw_field(dc, layout.overwrite_policy, L"Overwrite policy", kOverwritePolicyOptions[state.overwrite], true);
     draw_field(dc, layout.name_encoding, L"Member name encoding", std::wstring(selected_name_encoding(state).label),
                true, extract_name_encoding_available(selected_archives));
 

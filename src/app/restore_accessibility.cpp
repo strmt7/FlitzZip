@@ -22,6 +22,8 @@ struct RestoreAccessibilityState {
     LONG announced_selection = 0;
     LONG announced_focus = 0;
     bool announced_prompt = false;
+    bool announced_expanded = false;
+    bool announced_overwrite = false;
     Microsoft::WRL::ComPtr<IRawElementProviderSimple> automation;
 };
 
@@ -39,6 +41,9 @@ LONG child_count(const AccessibleRestoreLayout& layout) {
     if (layout.preview) {
         return static_cast<LONG>(layout.preview->row_count) + 1;
     }
+    if (layout.policy) {
+        return AccessibleOverwritePolicy::last_option;
+    }
     if (layout.page) {
         return layout.navigation_child(Page::About) +
                (layout.queue_inputs ? static_cast<LONG>(layout.queue_inputs->size()) : 0L);
@@ -47,6 +52,9 @@ LONG child_count(const AccessibleRestoreLayout& layout) {
 }
 
 bool is_button(const AccessibleRestoreLayout& layout, LONG child) {
+    if (layout.policy && child >= AccessibleOverwritePolicy::field) {
+        return false;
+    }
     return layout.prompt ? child == RestoreAccessibility::prompt_allow || child == RestoreAccessibility::prompt_cancel
                          : child > CHILDID_SELF && (!layout.preview || child == kButton);
 }
@@ -70,6 +78,14 @@ RECT child_bounds(const AccessibleRestoreLayout& layout, LONG child) {
     }
     if (const auto input = layout.queue_input(child)) {
         return (*layout.queue_inputs)[*input];
+    }
+    if (layout.policy && child == AccessibleOverwritePolicy::field) {
+        return layout.policy->bounds;
+    }
+    if (layout.policy && AccessibleOverwritePolicy::is_option(child)) {
+        return layout.policy->expanded
+                   ? layout.policy->options[static_cast<std::size_t>(child - AccessibleOverwritePolicy::first_option)]
+                   : RECT{};
     }
     if (!layout.preview) {
         return layout.controls[static_cast<std::size_t>(child - 1)];
@@ -199,6 +215,14 @@ class RestoreAccessible final : public IAccessible {
             if (const auto input = view.queue_input(child)) {
                 return string_result(name, *input == 0 ? L"Add files" : L"Add folder");
             }
+            if (view.policy && child == AccessibleOverwritePolicy::field) {
+                return string_result(name, L"Overwrite policy");
+            }
+            if (view.policy && AccessibleOverwritePolicy::is_option(child)) {
+                return string_result(
+                    name,
+                    kOverwritePolicyOptions[static_cast<std::size_t>(child - AccessibleOverwritePolicy::first_option)]);
+            }
             if (view.prompt) {
                 switch (child) {
                 case CHILDID_SELF:
@@ -234,6 +258,10 @@ class RestoreAccessible final : public IAccessible {
     }
     HRESULT STDMETHODCALLTYPE get_accRole(VARIANT id, VARIANT* role) override {
         return query(id, [&](const auto& view, LONG child) {
+            if (view.policy && child >= AccessibleOverwritePolicy::field) {
+                return integer(role,
+                               child == AccessibleOverwritePolicy::field ? ROLE_SYSTEM_COMBOBOX : ROLE_SYSTEM_LISTITEM);
+            }
             if (view.prompt) {
                 if (child == CHILDID_SELF) {
                     return integer(role, ROLE_SYSTEM_DIALOG);
@@ -251,6 +279,21 @@ class RestoreAccessible final : public IAccessible {
             LONG flags = is_button(view, child) || is_member(view, child) ? STATE_SYSTEM_FOCUSABLE : 0;
             if (view.action_unavailable(child)) {
                 flags = STATE_SYSTEM_UNAVAILABLE;
+            }
+            if (view.policy && child == AccessibleOverwritePolicy::field) {
+                flags |= STATE_SYSTEM_FOCUSABLE | STATE_SYSTEM_HASPOPUP |
+                         (view.policy->expanded ? STATE_SYSTEM_EXPANDED : STATE_SYSTEM_COLLAPSED);
+            }
+            if (view.policy && AccessibleOverwritePolicy::is_option(child)) {
+                flags |= STATE_SYSTEM_SELECTABLE;
+                flags |= view.policy->expanded ? STATE_SYSTEM_FOCUSABLE : STATE_SYSTEM_INVISIBLE;
+                const auto bounds = child_bounds(view, child);
+                if (IsRectEmpty(&bounds)) {
+                    flags |= STATE_SYSTEM_OFFSCREEN;
+                }
+                if (child == AccessibleOverwritePolicy::first_option + view.policy->overwrite) {
+                    flags |= STATE_SYSTEM_SELECTED;
+                }
             }
             if (const auto page = view.child_page(child)) {
                 if (page == view.page) {
@@ -333,6 +376,15 @@ class RestoreAccessible final : public IAccessible {
             return S_FALSE;
         }
         if (!view->preview) {
+            if (view->policy) {
+                for (LONG child = AccessibleOverwritePolicy::last_option; child >= AccessibleOverwritePolicy::field;
+                     --child) {
+                    const auto bounds = child_bounds(*view, child);
+                    if (PtInRect(&bounds, point)) {
+                        return integer(result, child);
+                    }
+                }
+            }
             if (view->page) {
                 if (const auto page = view->navigation.hit(point)) {
                     return integer(result, view->navigation_child(*page));
@@ -396,6 +448,12 @@ class RestoreAccessible final : public IAccessible {
         }
         *name = nullptr;
         return query(id, [&](const auto& view, LONG child) {
+            if (view.policy && child == AccessibleOverwritePolicy::field) {
+                return string_result(name, view.policy->expanded ? L"Close" : L"Open");
+            }
+            if (view.policy && AccessibleOverwritePolicy::is_option(child)) {
+                return string_result(name, L"Select");
+            }
             return is_button(view, child) ? string_result(name, L"Press") : S_FALSE;
         });
     }
@@ -403,6 +461,13 @@ class RestoreAccessible final : public IAccessible {
         return query(id, [&](const auto& view, LONG child) {
             if (view.action_unavailable(child)) {
                 return E_ACCESSDENIED;
+            }
+            if (view.policy && child == AccessibleOverwritePolicy::field) {
+                return post(view.policy->expanded ? AccessibleOverwritePolicy::collapse_request
+                                                  : AccessibleOverwritePolicy::expand_request);
+            }
+            if (view.policy && AccessibleOverwritePolicy::is_option(child)) {
+                return post(-child);
             }
             return is_button(view, child) ? post(-child) : S_FALSE;
         });
@@ -414,6 +479,12 @@ class RestoreAccessible final : public IAccessible {
         return query(id, [&](const auto& view, LONG child) {
             if (view.action_unavailable(child)) {
                 return E_ACCESSDENIED;
+            }
+            if (view.policy && child == AccessibleOverwritePolicy::field) {
+                return flags == SELFLAG_TAKEFOCUS ? post(child) : E_INVALIDARG;
+            }
+            if (view.policy && AccessibleOverwritePolicy::is_option(child)) {
+                return post((flags & SELFLAG_TAKESELECTION) ? -child : child);
             }
             if ((!is_button(view, child) && !is_member(view, child)) ||
                 (!is_member(view, child) && (flags & SELFLAG_TAKESELECTION))) {
@@ -429,6 +500,9 @@ class RestoreAccessible final : public IAccessible {
         }
         *value = nullptr;
         return query(id, [&](const auto& view, LONG child) {
+            if (view.policy && child == AccessibleOverwritePolicy::field) {
+                return string_result(value, kOverwritePolicyOptions[view.policy->overwrite]);
+            }
             if (view.form != AccessibleExtractForm::Hidden && !view.prompt &&
                 child == RestoreAccessibility::form_destination) {
                 return string_result(value, view.destination.c_str());
@@ -442,6 +516,9 @@ class RestoreAccessible final : public IAccessible {
         }
         *value = nullptr;
         return query(id, [&](const auto& view, LONG child) {
+            if (view.policy && child == AccessibleOverwritePolicy::field) {
+                return string_result(value, L"Choose whether to ask before replacing existing files.");
+            }
             if (view.prompt && (child == CHILDID_SELF || is_button(view, child))) {
                 return string_result(value, prompt_description(*view.prompt).c_str());
             }
@@ -510,6 +587,9 @@ class RestoreAccessible final : public IAccessible {
 }  // namespace
 
 bool AccessibleRestoreLayout::action_unavailable(LONG id) const noexcept {
+    if (policy && AccessibleOverwritePolicy::is_option(id)) {
+        return !policy->expanded;
+    }
     if (const auto target = child_page(id)) {
         return navigation_locked && target != page;
     }
@@ -539,6 +619,7 @@ void RestoreAccessibility::update(HWND window, AccessibleRestoreLayout layout, b
     bool reordered = false;
     bool selected = false;
     bool focused = false;
+    OverwritePolicyChange policy;
     DWORD dialog_event = 0;
     const LONG focus = layout.focused_child;
     const LONG selection = kFirstRow + layout.selected_row;
@@ -547,6 +628,7 @@ void RestoreAccessibility::update(HWND window, AccessibleRestoreLayout layout, b
         const auto& prior = state_->layout;
         if (layout.page != prior.page || layout.form != prior.form ||
             layout.queue_inputs.has_value() != prior.queue_inputs.has_value() ||
+            layout.policy.has_value() != prior.policy.has_value() ||
             layout.navigation_locked != prior.navigation_locked || layout.preview != prior.preview ||
             layout.prompt != prior.prompt || layout.destination != prior.destination) {
             ++state_->generation;
@@ -554,6 +636,16 @@ void RestoreAccessibility::update(HWND window, AccessibleRestoreLayout layout, b
         state_->layout = std::move(layout);
         if (notify) {
             reordered = state_->announced_generation != state_->generation;
+            if (const auto& current = state_->layout.policy) {
+                if (!reordered && current->expanded != state_->announced_expanded) {
+                    policy.expanded = current->expanded;
+                }
+                if (!reordered && current->overwrite != state_->announced_overwrite) {
+                    policy.overwrite = current->overwrite;
+                }
+                state_->announced_expanded = current->expanded;
+                state_->announced_overwrite = current->overwrite;
+            }
             selected = state_->layout.preview && (reordered || selection != state_->announced_selection);
             focused = state_->layout.available() && focus > 0 && (reordered || focus != state_->announced_focus);
             const bool confirming = static_cast<bool>(state_->layout.prompt);
@@ -567,7 +659,16 @@ void RestoreAccessibility::update(HWND window, AccessibleRestoreLayout layout, b
         }
     }
     if (notify) {
-        notify_restore_automation(state_->automation.Get(), reordered, selected, focused);
+        notify_restore_automation(state_->automation.Get(), reordered, selected, focused, policy);
+        if (policy.expanded) {
+            NotifyWinEvent(EVENT_OBJECT_STATECHANGE, window, OBJID_CLIENT, AccessibleOverwritePolicy::field);
+            NotifyWinEvent(EVENT_OBJECT_REORDER, window, OBJID_CLIENT, AccessibleOverwritePolicy::field);
+        }
+        if (policy.overwrite) {
+            NotifyWinEvent(EVENT_OBJECT_VALUECHANGE, window, OBJID_CLIENT, AccessibleOverwritePolicy::field);
+            NotifyWinEvent(EVENT_OBJECT_SELECTION, window, OBJID_CLIENT,
+                           AccessibleOverwritePolicy::first_option + *policy.overwrite);
+        }
         if (dialog_event) {
             NotifyWinEvent(dialog_event, window, OBJID_CLIENT, CHILDID_SELF);
         }
@@ -595,6 +696,7 @@ RestoreClient current_restore_client(HWND window, const std::weak_ptr<RestoreAcc
             return {};
         }
         client.generation = state->generation;
+        client.has_overwrite_policy = state->layout.policy.has_value();
     }
     ComPtr<IAccessible> standard;
     if (SUCCEEDED(CreateStdAccessibleObject(window, OBJID_CLIENT, IID_IAccessible,
@@ -649,6 +751,15 @@ std::optional<AccessibleRestoreAction> RestoreAccessibility::action(WPARAM gener
         return {};
     }
     const auto& layout = state_->layout;
+    if (layout.policy &&
+        (child == AccessibleOverwritePolicy::expand_request || child == AccessibleOverwritePolicy::collapse_request)) {
+        const bool expand = child == AccessibleOverwritePolicy::expand_request;
+        if (expand == layout.policy->expanded) {
+            return {};
+        }
+        return AccessibleRestoreAction{expand ? RestoreActionTarget::ExpandOverwrite
+                                              : RestoreActionTarget::CollapseOverwrite};
+    }
     const LONG count = child_count(layout);
     if (child < -count || child == CHILDID_SELF || child > count) {
         return {};
@@ -656,6 +767,13 @@ std::optional<AccessibleRestoreAction> RestoreAccessibility::action(WPARAM gener
     const auto id = static_cast<LONG>(child < 0 ? -child : child);
     if (layout.action_unavailable(id)) {
         return {};
+    }
+    if (layout.policy && id == AccessibleOverwritePolicy::field) {
+        return AccessibleRestoreAction{RestoreActionTarget::OverwriteField};
+    }
+    if (layout.policy && AccessibleOverwritePolicy::is_option(id)) {
+        return AccessibleRestoreAction{RestoreActionTarget::OverwriteOption,
+                                       static_cast<int>(id - AccessibleOverwritePolicy::first_option), child < 0};
     }
     if (const auto page = layout.child_page(id)) {
         return AccessibleRestoreAction{RestoreActionTarget::Navigation, -1, child < 0, true, {}, *page};

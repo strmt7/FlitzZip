@@ -204,7 +204,6 @@ void MainWindow::draw_active_dropdown(HDC dc, const RECT& content, const UiState
     fill_round_rect(dc, menu, kPanel2, scale(4));
     stroke_rect(dc, menu, kAccent);
 
-    const int row_height = layout.row_height;
     const int selected = dropdown_selected_index(state, state.active_dropdown);
     const int keyboard_selected =
         dropdown_keyboard_index_ >= 0 && dropdown_keyboard_index_ < static_cast<int>(options.size())
@@ -213,8 +212,7 @@ void MainWindow::draw_active_dropdown(HDC dc, const RECT& content, const UiState
     SelectObject(dc, tiny_font_);
     for (int visible = 0; visible < layout.visible_rows; ++visible) {
         const int index = layout.first_row + visible;
-        const RECT row{menu.left + scale(1), layout.row_top + (visible * row_height), menu.right - scale(1),
-                       layout.row_top + ((visible + 1) * row_height)};
+        const RECT row = dropdown_option_rect(layout, index, scale(1));
         const bool is_selected = index == selected;
         const bool is_keyboard_selected = index == keyboard_selected;
         const COLORREF base = is_selected ? RGB(126, 24, 31) : ((index % 2 == 0) ? kPanel2 : kPanel);

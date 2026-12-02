@@ -1,17 +1,17 @@
 #include "native_window_visual_fixture.hpp"
+#include "native_accessibility_apartment.hpp"
 #include "native_window_queue_fence.hpp"
 #include "app/extract_preview.hpp"
 #include "cpio/cpio_adapter.hpp"
 #include "zip/zip_adapter.hpp"
 
 #include <oleacc.h>
-#include <uiautomation.h>
-#include <type_traits>
 #include <wrl/client.h>
 
 namespace {
 
 using namespace flitzzip_test::native_window;
+using flitzzip_test::NativeAccessibilityApartment;
 using namespace std::chrono_literals;
 
 // Observe asynchronous metadata through the actual Queue cells before using the selected inputs.
@@ -95,22 +95,6 @@ std::array<RECT, 2> native_overwrite_actions(HWND window) {
     const RECT allow{cancel.left - px(12) - px(142), cancel.top, cancel.left - px(12), cancel.bottom};
     return {allow, cancel};
 }
-
-// These clients use the system marshaler on the test thread, independently of the STA that owns the window.
-class NativeAccessibilityApartment {
-  public:
-    NativeAccessibilityApartment() : result_(CoInitializeEx(nullptr, COINIT_MULTITHREADED)) {
-        REQUIRE_TRUE(SUCCEEDED(result_) || result_ == RPC_E_CHANGED_MODE);
-    }
-    ~NativeAccessibilityApartment() {
-        if (SUCCEEDED(result_)) {
-            CoUninitialize();
-        }
-    }
-
-  private:
-    HRESULT result_;
-};
 
 Microsoft::WRL::ComPtr<IAccessible> accessible_client(HWND window) {
     Microsoft::WRL::ComPtr<IAccessible> result;
@@ -425,7 +409,7 @@ TEST_CASE(main_window_accessible_stop_preserves_destination_and_allows_retry) {
     REQUIRE_EQ(accessible_name(running.Get(), 1), L"Stop");
     LONG count = 0;
     REQUIRE_EQ(running->get_accChildCount(&count), S_OK);
-    REQUIRE_EQ(count, 3 + flitzzip::app::kPageCount);
+    REQUIRE_EQ(count, flitzzip::app::AccessibleOverwritePolicy::last_option);
     const auto hit_at_center = [&](const RECT& rect) {
         POINT center{(rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2};
         REQUIRE_TRUE(ClientToScreen(ui.window, &center));
@@ -614,266 +598,61 @@ TEST_CASE(main_window_extract_preview_accessible_members_and_actions) {
     fence.require_detached();
 }
 
-// Exercise the same native UI Automation root before a view exists, through a change, and after disconnection.
-TEST_CASE(main_window_restore_automation_root_tracks_views_and_rejects_stale_actions) {
-    using flitzzip::app::AccessibleRestoreLayout;
-    using flitzzip::app::RestoreAccessibility;
-    using flitzzip::app::RestoreActionTarget;
-    using Microsoft::WRL::ComPtr;
+// Choose an overwrite policy through the same public objects a screen reader uses, then read the restored file.
+TEST_CASE(main_window_accessible_overwrite_policy_controls_a_real_restore) {
     NativeAccessibilityApartment apartment;
-    const std::unique_ptr<std::remove_pointer_t<HWND>, decltype(&DestroyWindow)> window(
-        CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr), &DestroyWindow);
-    REQUIRE_TRUE(window != nullptr);
-    RestoreAccessibility server;
-    ComPtr<IRawElementProviderSimple> root = server.automation(window.get());
-    REQUIRE_TRUE(root != nullptr);
-    ComPtr<IRawElementProviderFragment> tree;
-    REQUIRE_EQ(root.As(&tree), S_OK);
-    ComPtr<IRawElementProviderFragment> child;
-    REQUIRE_EQ(tree->Navigate(NavigateDirection_FirstChild, child.GetAddressOf()), S_OK);
-    REQUIRE_TRUE(!child);
-
-    AccessibleRestoreLayout form;
-    form.form = flitzzip::app::AccessibleExtractForm::Waiting;
-    form.destination = L"chosen";
-    form.controls[2] = RECT{42, 64, 142, 84};
-    server.update(window.get(), form, false);
-    REQUIRE_EQ(tree->Navigate(NavigateDirection_FirstChild, child.GetAddressOf()), S_OK);
-    ComPtr<IRawElementProviderSimple> preview;
-    REQUIRE_EQ(child.As(&preview), S_OK);
-    for (const PROPERTYID property : {UIA_IsEnabledPropertyId, UIA_IsKeyboardFocusablePropertyId}) {
-        VARIANT flag{};
-        REQUIRE_EQ(preview->GetPropertyValue(property, &flag), S_OK);
-        REQUIRE_TRUE(flag.vt == VT_BOOL && flag.boolVal == VARIANT_FALSE);
+    NativeQueueFence fence;
+    VisualSession ui;
+    fence.attach(ui.window);
+    auto archive = create_native_extraction_archive(ui.fixture);
+    const auto target = ui.fixture.output / L"source.txt";
+    std::ofstream(target, std::ios::binary) << "previous contents";
+    const auto layout = prepare_native_extraction(ui.window, {archive});
+    ReleaseOnExit release(ui.launcher.released);
+    auto form = wait_accessible_root(ui.window, L"Extract");
+    LONG count = 0;
+    REQUIRE_EQ(form->get_accChildCount(&count), S_OK);
+    LONG field = 1;
+    while (field <= count && accessible_name(form.Get(), field) != L"Overwrite policy") {
+        ++field;
     }
-    REQUIRE_EQ(child->SetFocus(), static_cast<HRESULT>(UIA_E_ELEMENTNOTENABLED));
-    ComPtr<IUnknown> disabled_pattern;
-    REQUIRE_EQ(preview->GetPatternProvider(UIA_InvokePatternId, disabled_pattern.GetAddressOf()), S_OK);
-    ComPtr<IInvokeProvider> disabled;
-    REQUIRE_EQ(disabled_pattern.As(&disabled), S_OK);
-    REQUIRE_EQ(disabled->Invoke(), static_cast<HRESULT>(UIA_E_ELEMENTNOTENABLED));
-    child.Reset();
-    REQUIRE_EQ(tree->Navigate(NavigateDirection_LastChild, child.GetAddressOf()), S_OK);
-    REQUIRE_TRUE(child != nullptr);
-    ComPtr<IRawElementProviderSimple> destination;
-    REQUIRE_EQ(child.As(&destination), S_OK);
-    VARIANT name{};
-    REQUIRE_EQ(destination->GetPropertyValue(UIA_NamePropertyId, &name), S_OK);
-    const std::wstring label(name.bstrVal, SysStringLen(name.bstrVal));
-    VariantClear(&name);
-    REQUIRE_EQ(label, L"Destination: chosen");
-    UiaRect bounds{};
-    REQUIRE_EQ(child->get_BoundingRectangle(&bounds), S_OK);
-    REQUIRE_TRUE(bounds.left == 42 && bounds.top == 64 && bounds.width == 100 && bounds.height == 20);
-    ComPtr<IUnknown> pattern;
-    REQUIRE_EQ(destination->GetPatternProvider(UIA_InvokePatternId, pattern.GetAddressOf()), S_OK);
-    REQUIRE_TRUE(pattern != nullptr);
-    ComPtr<IInvokeProvider> invoke;
-    REQUIRE_EQ(pattern.As(&invoke), S_OK);
-    REQUIRE_EQ(invoke->Invoke(), S_OK);
-    MSG message{};
-    REQUIRE_TRUE(PeekMessageW(&message, window.get(), RestoreAccessibility::action_message,
-                              RestoreAccessibility::action_message, PM_REMOVE) != FALSE);
-    const auto action = server.action(message.wParam, message.lParam);
-    REQUIRE_TRUE(action && action->target == RestoreActionTarget::Destination && action->invoke);
-
-    form = {};
-    form.prompt =
-        std::make_shared<const flitzzip::app::ExtractOverwritePrompt>(L"1 existing file", L"chosen/file", true);
-    form.focused_child = RestoreAccessibility::prompt_cancel;
-    server.update(window.get(), form, false);
-    REQUIRE_EQ(invoke->Invoke(), static_cast<HRESULT>(UIA_E_ELEMENTNOTAVAILABLE));
-    ComPtr<IRawElementProviderFragmentRoot> fragment;
-    REQUIRE_EQ(root.As(&fragment), S_OK);
-    ComPtr<IRawElementProviderFragment> focus;
-    REQUIRE_EQ(fragment->GetFocus(focus.GetAddressOf()), S_OK);
-    REQUIRE_TRUE(focus != nullptr);
-    ComPtr<IRawElementProviderSimple> cancel;
-    REQUIRE_EQ(focus.As(&cancel), S_OK);
-    REQUIRE_EQ(cancel->GetPropertyValue(UIA_NamePropertyId, &name), S_OK);
-    const std::wstring focused_label(name.bstrVal, SysStringLen(name.bstrVal));
-    VariantClear(&name);
-    REQUIRE_EQ(focused_label, L"Cancel");
-    server.disconnect(window.get());
-    REQUIRE_EQ(cancel->GetPropertyValue(UIA_NamePropertyId, &name), static_cast<HRESULT>(UIA_E_ELEMENTNOTAVAILABLE));
-    REQUIRE_TRUE(!PeekMessageW(&message, window.get(), RestoreAccessibility::action_message,
-                               RestoreAccessibility::action_message, PM_REMOVE));
-}
-
-// Windows uses signed physical screen coordinates for monitors above or left of the primary display.
-TEST_CASE(main_window_automation_hit_test_agrees_with_fractional_negative_screen_bounds) {
-    using namespace flitzzip::app;
-    using Microsoft::WRL::ComPtr;
-    NativeAccessibilityApartment apartment;
-    const std::unique_ptr<std::remove_pointer_t<HWND>, decltype(&DestroyWindow)> window(
-        CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr), &DestroyWindow);
-    REQUIRE_TRUE(window != nullptr);
-    RestoreAccessibility server;
-    ComPtr<IRawElementProviderSimple> root = server.automation(window.get());
-    ComPtr<IRawElementProviderFragmentRoot> tree;
-    REQUIRE_EQ(root.As(&tree), S_OK);
-    AccessibleRestoreLayout layout;
-    layout.page = Page::About;
-    layout.client = {-250, -170, 350, 240};
-    layout.navigation = {{-180, -120, -80, 120}, 30};
-    server.update(window.get(), layout, false);
-    const auto at = [&](double x, double y) {
-        ComPtr<IRawElementProviderFragment> item;
-        REQUIRE_EQ(tree->ElementProviderFromPoint(x, y, item.GetAddressOf()), S_OK);
-        return item;
-    };
-    const auto require_bounds = [&](double x, double y, const RECT& expected) {
-        const auto item = at(x, y);
-        REQUIRE_TRUE(item != nullptr);
-        UiaRect bounds{};
-        REQUIRE_EQ(item->get_BoundingRectangle(&bounds), S_OK);
-        REQUIRE_EQ(bounds.left, expected.left);
-        REQUIRE_EQ(bounds.top, expected.top);
-        REQUIRE_EQ(bounds.width, expected.right - expected.left);
-        REQUIRE_EQ(bounds.height, expected.bottom - expected.top);
-    };
-    require_bounds(-80.5, -90.5, layout.navigation.button(Page::Queue));
-    require_bounds(-120.0, -90.0, layout.navigation.button(Page::Compress));
-    require_bounds(-180.25, -105.0, layout.client);
-    require_bounds(-80.0, -105.0, layout.client);
-    REQUIRE_TRUE(!at(-250.25, -105.0));
-    server.disconnect(window.get());
-}
-
-// An invocation posted before work starts cannot switch tabs later. A newly acquired locked button reports why.
-TEST_CASE(main_window_automation_navigation_tracks_operation_lock) {
-    using namespace flitzzip::app;
-    using Microsoft::WRL::ComPtr;
-    NativeAccessibilityApartment apartment;
-    const std::unique_ptr<std::remove_pointer_t<HWND>, decltype(&DestroyWindow)> window(
-        CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr), &DestroyWindow);
-    REQUIRE_TRUE(window != nullptr);
-    RestoreAccessibility server;
-    ComPtr<IRawElementProviderSimple> root = server.automation(window.get());
-    ComPtr<IRawElementProviderFragment> tree;
-    REQUIRE_EQ(root.As(&tree), S_OK);
-    AccessibleRestoreLayout layout;
-    layout.page = Page::Queue;
-    layout.navigation = {{10, 50, 90, 520}, 60};
-    server.update(window.get(), layout, false);
-    auto last_button = [&] {
-        ComPtr<IRawElementProviderFragment> last;
-        REQUIRE_EQ(tree->Navigate(NavigateDirection_LastChild, last.GetAddressOf()), S_OK);
-        REQUIRE_TRUE(last != nullptr);
-        ComPtr<IRawElementProviderSimple> button;
-        REQUIRE_EQ(last.As(&button), S_OK);
-        return button;
-    };
-    auto invoke = [](IRawElementProviderSimple* button) {
-        ComPtr<IUnknown> pattern;
-        REQUIRE_EQ(button->GetPatternProvider(UIA_InvokePatternId, pattern.GetAddressOf()), S_OK);
-        REQUIRE_TRUE(pattern != nullptr);
-        ComPtr<IInvokeProvider> action;
-        REQUIRE_EQ(pattern.As(&action), S_OK);
-        return action;
-    };
-    auto about = last_button();
-    auto original = invoke(about.Get());
-    REQUIRE_EQ(original->Invoke(), S_OK);
-    MSG message{};
-    REQUIRE_TRUE(PeekMessageW(&message, window.get(), RestoreAccessibility::action_message,
-                              RestoreAccessibility::action_message, PM_REMOVE) != FALSE);
-    layout.navigation_locked = true;
-    server.update(window.get(), layout, false);
-    REQUIRE_TRUE(!server.action(message.wParam, message.lParam));
-    REQUIRE_EQ(original->Invoke(), static_cast<HRESULT>(UIA_E_ELEMENTNOTAVAILABLE));
-    about = last_button();
-    VARIANT enabled{};
-    REQUIRE_EQ(about->GetPropertyValue(UIA_IsEnabledPropertyId, &enabled), S_OK);
-    REQUIRE_TRUE(enabled.vt == VT_BOOL && enabled.boolVal == VARIANT_FALSE);
-    REQUIRE_EQ(invoke(about.Get())->Invoke(), static_cast<HRESULT>(UIA_E_ELEMENTNOTENABLED));
-    REQUIRE_TRUE(!PeekMessageW(&message, window.get(), RestoreAccessibility::action_message,
-                               RestoreAccessibility::action_message, PM_REMOVE));
-    layout.navigation_locked = false;
-    server.update(window.get(), layout, false);
-    REQUIRE_EQ(invoke(last_button().Get())->Invoke(), S_OK);
-    REQUIRE_TRUE(PeekMessageW(&message, window.get(), RestoreAccessibility::action_message,
-                              RestoreAccessibility::action_message, PM_REMOVE) != FALSE);
-    const auto action = server.action(message.wParam, message.lParam);
-    REQUIRE_TRUE(action && action->target == RestoreActionTarget::Navigation && action->page == Page::About &&
-                 action->invoke);
-    server.disconnect(window.get());
-}
-
-// Exercise the selection container through its public COM ABI, including off-screen rows and stale selection.
-TEST_CASE(main_window_restore_automation_returns_selected_simple_provider) {
-    using flitzzip::app::AccessibleRestoreLayout;
-    using flitzzip::app::ExtractPreview;
-    using flitzzip::app::RestoreAccessibility;
-    using flitzzip::app::RestoreActionTarget;
-    using Microsoft::WRL::ComPtr;
-    NativeAccessibilityApartment apartment;
-    const std::unique_ptr<std::remove_pointer_t<HWND>, decltype(&DestroyWindow)> window(
-        CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr), &DestroyWindow);
-    REQUIRE_TRUE(window != nullptr);
-    RestoreAccessibility server;
-    ComPtr<IRawElementProviderSimple> root = server.automation(window.get());
-    REQUIRE_TRUE(root != nullptr);
-    const auto preview = std::make_shared<ExtractPreview>();
-    preview->archives.resize(2);
-    preview->archives[1].first_row = 1;
-    preview->row_count = 2;
-    AccessibleRestoreLayout layout;
-    layout.preview = preview;
-    layout.rows = RECT{20, 40, 220, 60};
-    layout.row_height = 20;
-    layout.visible_rows = 1;
-    server.update(window.get(), layout, false);
-
-    ComPtr<IUnknown> pattern;
-    REQUIRE_EQ(root->GetPatternProvider(UIA_SelectionPatternId, pattern.GetAddressOf()), S_OK);
-    REQUIRE_TRUE(pattern != nullptr);
-    ComPtr<ISelectionProvider> selection;
-    REQUIRE_EQ(pattern.As(&selection), S_OK);
-    SAFEARRAY* raw_selection = nullptr;
-    REQUIRE_EQ(selection->GetSelection(&raw_selection), S_OK);
-    const std::unique_ptr<SAFEARRAY, decltype(&SafeArrayDestroy)> selected(raw_selection, &SafeArrayDestroy);
-    REQUIRE_TRUE(selected != nullptr);
-    LONG index = 0;
-    ComPtr<IUnknown> actual;
-    REQUIRE_EQ(SafeArrayGetElement(selected.get(), &index, actual.GetAddressOf()), S_OK);
-    REQUIRE_TRUE(actual != nullptr);
-    ComPtr<IRawElementProviderSimple> expected;
-    REQUIRE_EQ(actual.As(&expected), S_OK);
-    REQUIRE_TRUE(actual.Get() == static_cast<IUnknown*>(expected.Get()));
-
-    ComPtr<IRawElementProviderFragment> tree;
-    REQUIRE_EQ(root.As(&tree), S_OK);
-    ComPtr<IRawElementProviderFragment> last_row;
-    REQUIRE_EQ(tree->Navigate(NavigateDirection_LastChild, last_row.GetAddressOf()), S_OK);
-    REQUIRE_TRUE(last_row != nullptr);
-    UiaRect bounds{};
-    REQUIRE_EQ(last_row->get_BoundingRectangle(&bounds), S_OK);
-    REQUIRE_TRUE(bounds.height == 0);
-    ComPtr<IRawElementProviderSimple> row;
-    REQUIRE_EQ(last_row.As(&row), S_OK);
-    REQUIRE_EQ(row->GetPatternProvider(UIA_SelectionItemPatternId, pattern.ReleaseAndGetAddressOf()), S_OK);
-    REQUIRE_TRUE(pattern != nullptr);
-    ComPtr<ISelectionItemProvider> item;
-    REQUIRE_EQ(pattern.As(&item), S_OK);
-    REQUIRE_EQ(item->AddToSelection(), static_cast<HRESULT>(UIA_E_INVALIDOPERATION));
-    REQUIRE_EQ(item->Select(), S_OK);
-    MSG message{};
-    REQUIRE_TRUE(PeekMessageW(&message, window.get(), RestoreAccessibility::action_message,
-                              RestoreAccessibility::action_message, PM_REMOVE) != FALSE);
-    const auto action = server.action(message.wParam, message.lParam);
-    REQUIRE_TRUE(action && action->target == RestoreActionTarget::Member && action->row == 1);
-    layout.selected_row = 1;
-    layout.first_row = 1;
-    server.update(window.get(), layout, false);
-    BOOL is_selected = FALSE;
-    REQUIRE_EQ(item->get_IsSelected(&is_selected), S_OK);
-    REQUIRE_EQ(is_selected, TRUE);
-    REQUIRE_EQ(last_row->get_BoundingRectangle(&bounds), S_OK);
-    REQUIRE_TRUE(bounds.top == 40 && bounds.height == 20);
-    REQUIRE_EQ(item->RemoveFromSelection(), static_cast<HRESULT>(UIA_E_INVALIDOPERATION));
-    server.disconnect(window.get());
-    REQUIRE_EQ(item->Select(), static_cast<HRESULT>(UIA_E_ELEMENTNOTAVAILABLE));
+    REQUIRE_TRUE(field <= count);
+    const auto id = accessible_child(field);
+    VARIANT role{};
+    REQUIRE_EQ(form->get_accRole(id, &role), S_OK);
+    REQUIRE_EQ(role.lVal, ROLE_SYSTEM_COMBOBOX);
+    REQUIRE_EQ(form->accDoDefaultAction(id), S_OK);
+    fence.drain(ui.window);
+    VARIANT state{};
+    REQUIRE_EQ(form->get_accState(id, &state), S_OK);
+    REQUIRE_TRUE((state.lVal & STATE_SYSTEM_EXPANDED) != 0);
+    const auto allow = accessible_child(field + 2);
+    REQUIRE_EQ(accessible_name(form.Get(), allow.lVal), L"Overwrite without asking");
+    LONG x, y, width, height;
+    REQUIRE_EQ(form->accLocation(&x, &y, &width, &height, allow), S_OK);
+    REQUIRE_TRUE(width > 0 && height > 0);
+    VARIANT hit{};
+    REQUIRE_EQ(form->accHitTest(x + width / 2, y + height / 2, &hit), S_OK);
+    REQUIRE_TRUE(hit.vt == VT_I4 && hit.lVal == allow.lVal);
+    REQUIRE_EQ(form->accSelect(SELFLAG_TAKESELECTION, allow), S_OK);
+    fence.drain(ui.window);
+    BSTR value = nullptr;
+    REQUIRE_EQ(form->get_accValue(id, &value), S_OK);
+    const std::wstring chosen(value, SysStringLen(value));
+    SysFreeString(value);
+    REQUIRE_EQ(chosen, L"Overwrite without asking");
+    REQUIRE_EQ(form->get_accState(id, &state), S_OK);
+    REQUIRE_TRUE((state.lVal & STATE_SYSTEM_COLLAPSED) != 0);
+    REQUIRE_EQ(form->accDoDefaultAction(allow), E_ACCESSDENIED);
+    ui.key(VK_TAB);
+    ui.require_field(layout.overwrite_policy, chosen, true);
+    REQUIRE_EQ(read_native_fixture(target), "previous contents");
+    release.release();
+    REQUIRE_EQ(form->accDoDefaultAction(accessible_child(2)), S_OK);
+    require_native_observation([&] { return ui.launcher.completed.load() == 1U; }, "restore did not finish");
+    REQUIRE_EQ(read_native_fixture(target), read_native_fixture(ui.fixture.input));
+    ui.finish(1, 1);
+    fence.require_detached();
 }
 
 // Approval names the same literal file in the painted field and the accessibility tree, and applies to one attempt.

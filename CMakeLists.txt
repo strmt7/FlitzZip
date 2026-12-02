@@ -1054,6 +1054,7 @@ if(FLITZZIP_BUILD_TESTS)
       PRIVATE tests/cpp/test_main_window_lifecycle.cpp
               tests/cpp/test_main_window_settings.cpp
               tests/cpp/test_main_window_extraction.cpp
+              tests/cpp/test_main_window_automation.cpp
               tests/cpp/test_extract_preview.cpp
               tests/cpp/test_main_window_licenses.cpp
               tests/cpp/test_main_window_queue_controls.cpp

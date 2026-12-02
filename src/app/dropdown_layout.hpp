@@ -54,6 +54,16 @@ inline DropdownLayout make_dropdown_layout(const RECT& anchor, const RECT& conte
     return layout;
 }
 
+// The painted row and its accessible bounds cover the same physical pixels, including in an upward-opening menu.
+inline RECT dropdown_option_rect(const DropdownLayout& layout, int index, int border) {
+    const int slot = index - layout.first_row;
+    if (slot < 0 || slot >= layout.visible_rows) {
+        return {};
+    }
+    const LONG top = layout.row_top + slot * layout.row_height;
+    return {layout.menu.left + border, top, layout.menu.right - border, top + layout.row_height};
+}
+
 // Purpose: Map a pointer to a visible option; inputs: shared layout and physical coordinates; outputs: index or -1.
 inline int dropdown_option_at(const DropdownLayout& layout, int x, int y) {
     if (x <= layout.menu.left || x >= layout.menu.right || y < layout.row_top || layout.row_height <= 0) {

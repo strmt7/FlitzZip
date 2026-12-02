@@ -899,7 +899,7 @@ std::vector<std::wstring> dropdown_options(DropdownId id, const UiState& state) 
             return options;
         }();
     case DropdownId::ExtractOverwrite:
-        return {L"Ask before overwriting", L"Overwrite without asking"};
+        return {kOverwritePolicyOptions.begin(), kOverwritePolicyOptions.end()};
     case DropdownId::ExtractNameEncoding: {
         std::vector<std::wstring> labels;
         for (const auto& choice : kArchiveNameEncodingChoices) {

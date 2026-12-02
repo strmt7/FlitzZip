@@ -16,12 +16,15 @@ on:
       - src/app/extract_preview.*
       - src/app/extract_preflight.hpp
       - src/app/keyboard_focus.hpp
+      - src/app/dropdown_layout.hpp
       - src/app/navigation_rail.hpp
       - src/app/queue_metadata.*
       - src/app/main_window*
       - src/core/archive_format.*
       - tests/cpp/test_archive_format.cpp
       - tests/cpp/test_main_window_extraction.cpp
+      - tests/cpp/test_main_window_automation.cpp
+      - tests/cpp/native_accessibility_apartment.hpp
       - tests/cpp/test_queue_metadata.cpp
       - CMakeLists.txt
       - tools/version.ps1

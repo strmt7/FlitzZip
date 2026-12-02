@@ -50,9 +50,11 @@ read the [measured results](neutron-public-corpus-benchmark.md) and
 
 ## Extract an archive
 
-Add the archive to the Queue, open **Extract**, choose the destination and start
-the operation. FlitzZip detects supported formats automatically. Batch extraction
-uses separate destination directories and resolves conflicting archive names.
+Choose a **Destination** on Extract before or after adding archives to the Queue.
+When several archive files are checked, **Checking selected archives...** means
+FlitzZip is still identifying which checked paths are files. Preview and Start
+become available together. Batch extraction uses separate destination
+directories and resolves conflicting archive names.
 
 To restore a FLZIP archive on a PC without a compatible AMD GPU, open
 **Settings**, turn off **Require AMD GPU acceleration**, then choose **Apply**.
@@ -64,6 +66,11 @@ Use the mouse wheel, scrollbar or arrow keys to browse. Home and End move to
 the first or last row. **Back** or Escape returns to Extract. Preview leaves
 the destination untouched. Formats without an inventory reader say so in
 their own row.
+
+**Overwrite policy** is a two-choice combo box. With a screen reader, expand
+the field, choose **Ask before overwriting** or **Overwrite without asking**,
+and read back the current selection before starting. Choosing a policy leaves
+the destination files untouched.
 
 The default overwrite policy shows how many known files would be replaced and
 names the first one. A destination containing only unrelated files can proceed

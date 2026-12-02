@@ -1876,6 +1876,44 @@ function Invoke-GuiRestoreButton {
     $invoke.Invoke()
 }
 
+# Exercise the packaged combo box across two changes and return to the default-Cancel recovery workflow.
+function Test-GuiOverwritePolicy {
+    param([IntPtr]$Handle)
+    $field = Wait-GuiPreviewElement -Handle $Handle -Name 'Overwrite policy'
+    if ($field.Current.ControlType -ne [Windows.Automation.ControlType]::ComboBox) {
+        throw 'Overwrite policy must be a Windows combo box.'
+    }
+    $expand = $field.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
+    $selection = $field.GetCurrentPattern([Windows.Automation.SelectionPattern]::Pattern)
+    $initial = @($selection.Current.GetSelection())
+    if ($initial.Count -ne 1 -or $initial[0].Current.Name -cne 'Ask before overwriting') {
+        throw 'The packaged profile did not start with the expected overwrite policy.'
+    }
+    foreach ($name in @('Overwrite without asking', 'Ask before overwriting')) {
+        $expand.Expand()
+        $condition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, $name)
+        $deadline = [DateTime]::UtcNow.AddSeconds(5)
+        do {
+            $item = $field.FindFirst([Windows.Automation.TreeScope]::Children, $condition)
+            if ($item) { break }
+            Start-Sleep -Milliseconds 50
+        } while ([DateTime]::UtcNow -lt $deadline)
+        if (-not $item -or $item.Current.BoundingRectangle.IsEmpty) { throw "Missing expanded option '$name'." }
+        $choice = $item.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern)
+        if (-not $field.Equals($choice.Current.SelectionContainer)) { throw "Wrong selection container for '$name'." }
+        $choice.Select()
+        $deadline = [DateTime]::UtcNow.AddSeconds(5)
+        do {
+            $current = @($selection.Current.GetSelection())
+            if ($current.Count -eq 1 -and $current[0].Current.Name -ceq $name -and
+                $expand.Current.ExpandCollapseState -eq [Windows.Automation.ExpandCollapseState]::Collapsed) { break }
+            if ([DateTime]::UtcNow -ge $deadline) { throw "The field did not retain '$name' after closing." }
+            Start-Sleep -Milliseconds 50
+        } while ($true)
+    }
+    Write-Information 'UI Automation selected both overwrite policies on the packaged Extract page.' -InformationAction Continue
+}
+
 # Open Preview through its accessible button at the fitted window size. Check its public name and actual rendered row.
 function Test-GuiRestorePreview {
     param([IntPtr]$Handle, [int]$ProcessId, [string]$Archive, [string]$Source, [string]$Destination,
@@ -1893,6 +1931,7 @@ function Test-GuiRestorePreview {
     Invoke-GuiRestoreButton -Handle $Handle -Name 'Extract'
     Invoke-GuiRestoreButton -Handle $Handle -Name 'Destination'
     [void](Wait-GuiPreviewElement -Handle $Handle -Name ('Destination: ' + $Destination))
+    Test-GuiOverwritePolicy -Handle $Handle
     $digests = @()
     $windowRect = New-Object FlitzZipNativeUi+RECT
     if (-not [FlitzZipNativeUi]::GetWindowRect($Handle, [ref]$windowRect)) { throw 'Cannot locate the preview window.' }

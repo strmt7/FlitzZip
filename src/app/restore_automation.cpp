@@ -1,4 +1,5 @@
 #include "app/restore_automation.hpp"
+#include "app/restore_accessibility.hpp"
 
 #include <atomic>
 #include <cmath>
@@ -36,6 +37,8 @@ CONTROLTYPEID control_type(LONG role) {
         return UIA_ListControlTypeId;
     case ROLE_SYSTEM_LISTITEM:
         return UIA_ListItemControlTypeId;
+    case ROLE_SYSTEM_COMBOBOX:
+        return UIA_ComboBoxControlTypeId;
     case ROLE_SYSTEM_DIALOG:
         return UIA_WindowControlTypeId;
     default:
@@ -48,6 +51,7 @@ class RestoreAutomation final : public IRawElementProviderSimple,
                                 public IRawElementProviderFragment,
                                 public IRawElementProviderFragmentRoot,
                                 public IInvokeProvider,
+                                public IExpandCollapseProvider,
                                 public ISelectionProvider,
                                 public ISelectionItemProvider {
   public:
@@ -69,7 +73,9 @@ class RestoreAutomation final : public IRawElementProviderSimple,
             *result = static_cast<IRawElementProviderFragmentRoot*>(this);
         } else if (child_ && iid == __uuidof(IInvokeProvider)) {
             *result = static_cast<IInvokeProvider*>(this);
-        } else if (!child_ && iid == __uuidof(ISelectionProvider)) {
+        } else if (is_policy_field() && iid == __uuidof(IExpandCollapseProvider)) {
+            *result = static_cast<IExpandCollapseProvider*>(this);
+        } else if ((!child_ || is_policy_field()) && iid == __uuidof(ISelectionProvider)) {
             *result = static_cast<ISelectionProvider*>(this);
         } else if (child_ && iid == __uuidof(ISelectionItemProvider)) {
             *result = static_cast<ISelectionItemProvider*>(this);
@@ -121,7 +127,10 @@ class RestoreAutomation final : public IRawElementProviderSimple,
             *result = static_cast<IInvokeProvider*>(this);
         } else if (pattern == UIA_SelectionItemPatternId && role.lVal == ROLE_SYSTEM_LISTITEM) {
             *result = static_cast<ISelectionItemProvider*>(this);
-        } else if (pattern == UIA_SelectionPatternId && role.lVal == ROLE_SYSTEM_LIST) {
+        } else if (pattern == UIA_ExpandCollapsePatternId && role.lVal == ROLE_SYSTEM_COMBOBOX) {
+            *result = static_cast<IExpandCollapseProvider*>(this);
+        } else if (pattern == UIA_SelectionPatternId &&
+                   (role.lVal == ROLE_SYSTEM_LIST || role.lVal == ROLE_SYSTEM_COMBOBOX)) {
             *result = static_cast<ISelectionProvider*>(this);
         }
         if (*result) {
@@ -142,6 +151,10 @@ class RestoreAutomation final : public IRawElementProviderSimple,
         if (property == UIA_NamePropertyId) {
             result->vt = VT_BSTR;
             return automation_status(current.object->get_accName(id, &result->bstrVal));
+        }
+        if (property == UIA_HelpTextPropertyId && is_policy_field()) {
+            result->vt = VT_BSTR;
+            return automation_status(current.object->get_accDescription(id, &result->bstrVal));
         }
         if (property == UIA_ControlTypePropertyId || property == UIA_IsDialogPropertyId) {
             VARIANT role{};
@@ -197,6 +210,40 @@ class RestoreAutomation final : public IRawElementProviderSimple,
         const auto status = current.object->get_accChildCount(&count);
         if (FAILED(status)) {
             return automation_status(status);
+        }
+        if (current.has_overwrite_policy) {
+            if (AccessibleOverwritePolicy::is_option(child_)) {
+                if (direction == NavigateDirection_Parent) {
+                    return make_child(current, AccessibleOverwritePolicy::field, result);
+                }
+                if ((direction == NavigateDirection_NextSibling && child_ == AccessibleOverwritePolicy::first_option) ||
+                    (direction == NavigateDirection_PreviousSibling &&
+                     child_ == AccessibleOverwritePolicy::last_option)) {
+                    VARIANT flags{};
+                    const auto read = current.object->get_accState(child_id(child_), &flags);
+                    if (FAILED(read)) {
+                        return automation_status(read);
+                    }
+                    if (!(flags.lVal & STATE_SYSTEM_INVISIBLE)) {
+                        return make_child(current, child_ + (direction == NavigateDirection_NextSibling ? 1 : -1),
+                                          result);
+                    }
+                }
+                return S_OK;
+            }
+            if (is_policy_field() &&
+                (direction == NavigateDirection_FirstChild || direction == NavigateDirection_LastChild)) {
+                ExpandCollapseState state;
+                const auto read = get_ExpandCollapseState(&state);
+                if (FAILED(read) || state != ExpandCollapseState_Expanded) {
+                    return read;
+                }
+                return make_child(current,
+                                  direction == NavigateDirection_FirstChild ? AccessibleOverwritePolicy::first_option
+                                                                            : AccessibleOverwritePolicy::last_option,
+                                  result);
+            }
+            count = AccessibleOverwritePolicy::field;
         }
         if (child_ && direction == NavigateDirection_Parent) {
             return root_.CopyTo(result);
@@ -310,6 +357,27 @@ class RestoreAutomation final : public IRawElementProviderSimple,
         return client_.object ? automation_status(client_.object->accDoDefaultAction(child_id(child_)))
                               : UIA_E_INVALIDOPERATION;
     }
+    HRESULT STDMETHODCALLTYPE Expand() override {
+        return set_policy_expanded(true);
+    }
+    HRESULT STDMETHODCALLTYPE Collapse() override {
+        return set_policy_expanded(false);
+    }
+    HRESULT STDMETHODCALLTYPE get_ExpandCollapseState(ExpandCollapseState* state) override {
+        if (!state) {
+            return E_POINTER;
+        }
+        *state = ExpandCollapseState_Collapsed;
+        if (!is_policy_field()) {
+            return UIA_E_INVALIDOPERATION;
+        }
+        VARIANT flags{};
+        const auto status = client_.object->get_accState(child_id(child_), &flags);
+        if (SUCCEEDED(status) && (flags.lVal & STATE_SYSTEM_EXPANDED)) {
+            *state = ExpandCollapseState_Expanded;
+        }
+        return automation_status(status);
+    }
     HRESULT STDMETHODCALLTYPE Select() override {
         return select(SELFLAG_TAKESELECTION);
     }
@@ -342,6 +410,17 @@ class RestoreAutomation final : public IRawElementProviderSimple,
         if (!result) {
             return E_POINTER;
         }
+        *result = nullptr;
+        if (client_.has_overwrite_policy && AccessibleOverwritePolicy::is_option(child_)) {
+            BOOL selected;
+            const auto status = get_IsSelected(&selected);
+            if (FAILED(status)) {
+                return status;
+            }
+            ComPtr<IRawElementProviderFragment> field;
+            const auto created = make_child(client_, AccessibleOverwritePolicy::field, field.GetAddressOf());
+            return FAILED(created) ? created : field.CopyTo(result);
+        }
         return root_node()->QueryInterface(IID_PPV_ARGS(result));
     }
     HRESULT STDMETHODCALLTYPE GetSelection(SAFEARRAY** result) override {
@@ -354,7 +433,15 @@ class RestoreAutomation final : public IRawElementProviderSimple,
             return S_OK;
         }
         VARIANT id{};
-        const auto status = current.object->get_accSelection(&id);
+        HRESULT status;
+        if (is_policy_field()) {
+            VARIANT flags{};
+            status = current.object->get_accState(child_id(AccessibleOverwritePolicy::first_option), &flags);
+            id = child_id((flags.lVal & STATE_SYSTEM_SELECTED) ? AccessibleOverwritePolicy::first_option
+                                                               : AccessibleOverwritePolicy::last_option);
+        } else {
+            status = current.object->get_accSelection(&id);
+        }
         if (status != S_OK || id.vt != VT_I4 || id.lVal <= 0) {
             return FAILED(status) ? automation_status(status) : S_OK;
         }
@@ -396,6 +483,20 @@ class RestoreAutomation final : public IRawElementProviderSimple,
     }
 
   private:
+    bool is_policy_field() const {
+        return client_.has_overwrite_policy && child_ == AccessibleOverwritePolicy::field;
+    }
+    // Send an absolute request even if another client has an opposite action waiting on the UI thread.
+    HRESULT set_policy_expanded(bool expand) {
+        ExpandCollapseState state;
+        const auto status = get_ExpandCollapseState(&state);
+        if (FAILED(status)) {
+            return status;
+        }
+        const auto request =
+            expand ? AccessibleOverwritePolicy::expand_request : AccessibleOverwritePolicy::collapse_request;
+        return PostMessageW(window_, RestoreAccessibility::action_message, client_.generation, request) ? S_OK : E_FAIL;
+    }
     RestoreAutomation* root_node() {
         return child_ ? root_.Get() : this;
     }
@@ -440,13 +541,50 @@ ComPtr<IRawElementProviderSimple> make_restore_automation(HWND window,
     return provider;
 }
 
-void notify_restore_automation(IRawElementProviderSimple* root, bool reordered, bool selected, bool focused) {
+// Publish policy changes on the field that owns the two choices, including the selected item after its popup closes.
+static void notify_overwrite_policy(IRawElementProviderSimple* root, const OverwritePolicyChange& change) {
+    if (!change.expanded && !change.overwrite) {
+        return;
+    }
+    ComPtr<IRawElementProviderFragment> tree, field;
+    ComPtr<IRawElementProviderSimple> control;
+    if (FAILED(root->QueryInterface(IID_PPV_ARGS(tree.GetAddressOf()))) ||
+        FAILED(tree->Navigate(NavigateDirection_LastChild, field.GetAddressOf())) || !field ||
+        FAILED(field.As(&control))) {
+        return;
+    }
+    if (change.expanded) {
+        const auto opened = child_id(ExpandCollapseState_Expanded);
+        const auto closed = child_id(ExpandCollapseState_Collapsed);
+        UiaRaiseAutomationPropertyChangedEvent(control.Get(), UIA_ExpandCollapseExpandCollapseStatePropertyId,
+                                               *change.expanded ? closed : opened, *change.expanded ? opened : closed);
+        UiaRaiseStructureChangedEvent(control.Get(), StructureChangeType_ChildrenInvalidated, nullptr, 0);
+    }
+    if (change.overwrite) {
+        ComPtr<ISelectionProvider> selection;
+        SAFEARRAY* items = nullptr;
+        if (SUCCEEDED(control.As(&selection)) && SUCCEEDED(selection->GetSelection(&items)) && items) {
+            LONG index = 0;
+            ComPtr<IUnknown> selected;
+            ComPtr<IRawElementProviderSimple> option;
+            if (SUCCEEDED(SafeArrayGetElement(items, &index, selected.GetAddressOf())) && selected &&
+                SUCCEEDED(selected.As(&option))) {
+                UiaRaiseAutomationEvent(option.Get(), UIA_SelectionItem_ElementSelectedEventId);
+            }
+            SafeArrayDestroy(items);
+        }
+    }
+}
+
+void notify_restore_automation(IRawElementProviderSimple* root, bool reordered, bool selected, bool focused,
+                               const OverwritePolicyChange& policy) {
     if (!root || !UiaClientsAreListening()) {
         return;
     }
     if (reordered) {
         UiaRaiseStructureChangedEvent(root, StructureChangeType_ChildrenInvalidated, nullptr, 0);
     }
+    notify_overwrite_policy(root, policy);
     ComPtr<IRawElementProviderFragmentRoot> fragment;
     ComPtr<IRawElementProviderFragment> item;
     if (focused && SUCCEEDED(root->QueryInterface(IID_PPV_ARGS(fragment.GetAddressOf()))) &&

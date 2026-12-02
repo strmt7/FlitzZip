@@ -4,6 +4,7 @@
 #include "core/progress.hpp"
 #include "core/resource_limits.hpp"
 
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
@@ -172,6 +173,8 @@ struct AppSettings {
     bool defender_scan_opt_in = false;
     bool verify_after_write_opt_in = false;
 };
+
+inline constexpr std::array kOverwritePolicyOptions{L"Ask before overwriting", L"Overwrite without asking"};
 
 struct ExtractOverwritePrompt {
     static constexpr wchar_t title[] = L"Confirm overwrite";

@@ -42,6 +42,19 @@ void MainWindow::project_extract_accessibility(AccessibleRestoreLayout& layout, 
     for (auto& rect : layout.controls) {
         to_screen(hwnd_, rect);
     }
+    auto& policy = *layout.policy;
+    policy.bounds = controls.overwrite_policy;
+    to_screen(hwnd_, policy.bounds);
+    if (policy.expanded) {
+        const auto popup =
+            dropdown_layout(DropdownId::ExtractOverwrite, content, static_cast<int>(policy.options.size()));
+        for (std::size_t i = 0; i < policy.options.size(); ++i) {
+            policy.options[i] = dropdown_option_rect(popup, static_cast<int>(i), scale(1));
+            if (!IsRectEmpty(&policy.options[i])) {
+                to_screen(hwnd_, policy.options[i]);
+            }
+        }
+    }
     if (has_focus) {
         const auto first = layout.form == AccessibleExtractForm::Running ? FocusTargetKind::ExtractStop
                                                                          : FocusTargetKind::ExtractPreviewOpen;
@@ -52,6 +65,11 @@ void MainWindow::project_extract_accessibility(AccessibleRestoreLayout& layout, 
             if (!layout.action_unavailable(child)) {
                 layout.focused_child = child;
             }
+        }
+        if (policy.expanded && dropdown_keyboard_index_ >= 0) {
+            layout.focused_child = AccessibleOverwritePolicy::first_option + dropdown_keyboard_index_;
+        } else if (keyboard_focus_.matches(FocusTargetKind::ExtractOverwrite, 0)) {
+            layout.focused_child = AccessibleOverwritePolicy::field;
         }
     }
 }
@@ -82,6 +100,8 @@ void MainWindow::update_restore_accessibility(bool notify) {
                             can_start_extract(state_) ? AccessibleExtractForm::Ready : AccessibleExtractForm::Waiting;
                     }
                     layout.destination = state_.destination_directory.wstring();
+                    layout.policy = AccessibleOverwritePolicy{state_.overwrite,
+                                                              state_.active_dropdown == DropdownId::ExtractOverwrite};
                 }
             }
             if (!layout.preview) {
@@ -121,7 +141,7 @@ void MainWindow::update_restore_accessibility(bool notify) {
                 layout.focused_child = layout.first_queue_input() + 1;
             }
         }
-        if (has_focus) {
+        if (has_focus && !(layout.policy && layout.policy->expanded)) {
             for (int index = 0; index < kPageCount; ++index) {
                 if (keyboard_focus_.matches(FocusTargetKind::Navigation, index)) {
                     layout.focused_child = layout.navigation_child(static_cast<Page>(index));
@@ -137,6 +157,33 @@ void MainWindow::update_restore_accessibility(bool notify) {
     restore_accessibility_.update(hwnd_, std::move(layout), notify);
 }
 
+// Route absolute expansion, focus and selection through the existing keyboard and pointer dropdown controller.
+bool MainWindow::route_overwrite_policy_action(const AccessibleRestoreAction& action) {
+    switch (action.target) {
+    case RestoreActionTarget::ExpandOverwrite:
+        open_dropdown(DropdownId::ExtractOverwrite);
+        break;
+    case RestoreActionTarget::CollapseOverwrite:
+        close_active_dropdown();
+        break;
+    case RestoreActionTarget::OverwriteOption:
+        if (action.invoke) {
+            select_dropdown_option(DropdownId::ExtractOverwrite, action.row);
+        } else {
+            dropdown_keyboard_index_ = action.row;
+            reveal_dropdown_selection(DropdownId::ExtractOverwrite);
+        }
+        break;
+    case RestoreActionTarget::OverwriteField:
+        break;
+    default:
+        return false;
+    }
+    keyboard_focus_.select({FocusTargetKind::ExtractOverwrite, {}});
+    request_repaint();
+    return true;
+}
+
 // Marshal accessible actions onto the window thread and recheck the active page before using its real controls.
 void MainWindow::route_restore_accessibility_action(WPARAM generation, LPARAM child) {
     update_restore_accessibility(false);
@@ -146,6 +193,9 @@ void MainWindow::route_restore_accessibility_action(WPARAM generation, LPARAM ch
     }
     if (action->focus) {
         SetFocus(hwnd_);
+    }
+    if (route_overwrite_policy_action(*action)) {
+        return;
     }
     if (action->target == RestoreActionTarget::AddFiles || action->target == RestoreActionTarget::AddFolder) {
         const bool files = action->target == RestoreActionTarget::AddFiles;
