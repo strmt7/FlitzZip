@@ -1,6 +1,7 @@
 #include "app/restore_automation.hpp"
 
 #include <atomic>
+#include <cmath>
 #include <cstdint>
 #include <limits>
 #include <new>
@@ -287,7 +288,9 @@ class RestoreAutomation final : public IRawElementProviderSimple,
             return S_OK;
         }
         VARIANT hit{};
-        const auto status = current.object->accHitTest(static_cast<LONG>(x), static_cast<LONG>(y), &hit);
+        // A physical pixel contains its left and top edges, including at negative screen coordinates.
+        const auto status =
+            current.object->accHitTest(static_cast<LONG>(std::floor(x)), static_cast<LONG>(std::floor(y)), &hit);
         return from_id(current, status, hit, result);
     }
     HRESULT STDMETHODCALLTYPE GetFocus(IRawElementProviderFragment** result) override {

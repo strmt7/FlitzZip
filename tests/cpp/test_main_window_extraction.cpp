@@ -599,6 +599,46 @@ TEST_CASE(main_window_restore_automation_root_tracks_views_and_rejects_stale_act
                                RestoreAccessibility::action_message, PM_REMOVE));
 }
 
+// Windows uses signed physical screen coordinates for monitors above or left of the primary display.
+TEST_CASE(main_window_automation_hit_test_agrees_with_fractional_negative_screen_bounds) {
+    using namespace flitzzip::app;
+    using Microsoft::WRL::ComPtr;
+    NativeAccessibilityApartment apartment;
+    const std::unique_ptr<std::remove_pointer_t<HWND>, decltype(&DestroyWindow)> window(
+        CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr), &DestroyWindow);
+    REQUIRE_TRUE(window != nullptr);
+    RestoreAccessibility server;
+    ComPtr<IRawElementProviderSimple> root = server.automation(window.get());
+    ComPtr<IRawElementProviderFragmentRoot> tree;
+    REQUIRE_EQ(root.As(&tree), S_OK);
+    AccessibleRestoreLayout layout;
+    layout.page = Page::About;
+    layout.client = {-250, -170, 350, 240};
+    layout.navigation = {{-180, -120, -80, 120}, 30};
+    server.update(window.get(), layout, false);
+    const auto at = [&](double x, double y) {
+        ComPtr<IRawElementProviderFragment> item;
+        REQUIRE_EQ(tree->ElementProviderFromPoint(x, y, item.GetAddressOf()), S_OK);
+        return item;
+    };
+    const auto require_bounds = [&](double x, double y, const RECT& expected) {
+        const auto item = at(x, y);
+        REQUIRE_TRUE(item != nullptr);
+        UiaRect bounds{};
+        REQUIRE_EQ(item->get_BoundingRectangle(&bounds), S_OK);
+        REQUIRE_EQ(bounds.left, expected.left);
+        REQUIRE_EQ(bounds.top, expected.top);
+        REQUIRE_EQ(bounds.width, expected.right - expected.left);
+        REQUIRE_EQ(bounds.height, expected.bottom - expected.top);
+    };
+    require_bounds(-80.5, -90.5, layout.navigation.button(Page::Queue));
+    require_bounds(-120.0, -90.0, layout.navigation.button(Page::Compress));
+    require_bounds(-180.25, -105.0, layout.client);
+    require_bounds(-80.0, -105.0, layout.client);
+    REQUIRE_TRUE(!at(-250.25, -105.0));
+    server.disconnect(window.get());
+}
+
 // An invocation posted before work starts cannot switch tabs later. A newly acquired locked button reports why.
 TEST_CASE(main_window_automation_navigation_tracks_operation_lock) {
     using namespace flitzzip::app;
