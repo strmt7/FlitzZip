@@ -1864,20 +1864,21 @@ function Wait-GuiPreviewElement {
     throw "Accessible element '$Name$Member$MatchingFile $DestinationState' was missing. UI Automation: $($lastNames -join ', '). MSAA: $native"
 }
 
-# Require the native UI Automation button pattern from the application running in its own process.
+# Invoke a named, enabled button through the packaged window's UI Automation provider.
 function Invoke-GuiRestoreButton {
     param([IntPtr]$Handle, [string]$Name)
     $button = Wait-GuiPreviewElement -Handle $Handle -Name $Name -Button
     $invoke = $null
-    if (-not $button.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$invoke)) {
-        throw "UI Automation did not expose Invoke on the '$Name' button."
+    if (-not $button.Current.IsEnabled -or
+        -not $button.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$invoke)) {
+        throw "UI Automation did not expose an enabled '$Name' button with Invoke."
     }
     $invoke.Invoke()
 }
 
 # Open Preview through its accessible button at the fitted window size. Check its public name and actual rendered row.
 function Test-GuiRestorePreview {
-    param([IntPtr]$Handle, [string]$Archive, [string]$Source, [string]$Destination,
+    param([IntPtr]$Handle, [int]$ProcessId, [string]$Archive, [string]$Source, [string]$Destination,
           [string]$BasePath, [string]$Extension, [hashtable]$CaptureSize)
     Initialize-GuiRestoreClient
     $leaf = Split-Path -Leaf $Source
@@ -1885,6 +1886,10 @@ function Test-GuiRestorePreview {
     $unrelated = Join-Path $Destination 'unrelated-restore-file.txt'
     if ((Test-Path -LiteralPath $target) -or (Test-Path -LiteralPath $unrelated)) { throw 'Restore smoke requires fresh fixture paths.' }
     $archiveHash = (Get-FileHash -LiteralPath $Archive).Hash
+    $openButton = { param($OwnerHandle, $Name) Invoke-GuiRestoreButton -Handle $OwnerHandle -Name $Name }
+    Invoke-NativePickerSelection -Handle $Handle -ProcessId $ProcessId -Selection $Archive -Cancel -OpenButton $openButton
+    Invoke-NativePickerSelection -Handle $Handle -ProcessId $ProcessId -Selection (Split-Path -LiteralPath $Archive) -Folder -Cancel -OpenButton $openButton
+    Write-Information 'Opened both Queue pickers through UI Automation and cancelled the owned shell dialogs.' -InformationAction Continue
     Invoke-GuiRestoreButton -Handle $Handle -Name 'Extract'
     Invoke-GuiRestoreButton -Handle $Handle -Name 'Destination'
     [void](Wait-GuiPreviewElement -Handle $Handle -Name ('Destination: ' + $Destination))
@@ -2237,8 +2242,13 @@ $previousSmokeShellOpen = [Environment]::GetEnvironmentVariable("FLITZZIP_GUI_SM
 $smokeCleanupTimeoutMs = 10000
 $smokeAutoCloseMs = Get-GuiSmokeWatchdogInterval -ScenarioTimeoutSeconds $ScenarioTimeoutSeconds -CleanupTimeoutMilliseconds $smokeCleanupTimeoutMs
 [Environment]::SetEnvironmentVariable("FLITZZIP_GUI_SMOKE_DESTINATION", $smokeDestination, "Process")
+$folderPickerSelection = (Resolve-Path -LiteralPath $smokeFolder).Path
+if ($RestorePreviewOnly) {
+    $queuePickerSelection = $null
+    $folderPickerSelection = $null
+}
 [Environment]::SetEnvironmentVariable("FLITZZIP_GUI_SMOKE_FILE_SELECTION", $queuePickerSelection, "Process")
-[Environment]::SetEnvironmentVariable("FLITZZIP_GUI_SMOKE_FOLDER_SELECTION", (Resolve-Path -LiteralPath $smokeFolder).Path, "Process")
+[Environment]::SetEnvironmentVariable("FLITZZIP_GUI_SMOKE_FOLDER_SELECTION", $folderPickerSelection, "Process")
 [Environment]::SetEnvironmentVariable("FLITZZIP_GUI_SMOKE_AUTO_CLOSE_MS", [string]$smokeAutoCloseMs, "Process")
 [Environment]::SetEnvironmentVariable("FLITZZIP_GUI_SMOKE_CLOSE_FILE", $smokeCloseFile, "Process")
 [Environment]::SetEnvironmentVariable("FLITZZIP_GUI_SMOKE_SETTINGS_REDIRECT", "1", "Process")
@@ -2309,7 +2319,7 @@ try {
     if ($RestorePreviewOnly) {
         Save-FlitzZipScreenshot -Handle $windowHandle -Path $ScreenshotPath @captureSize
         try {
-            Test-GuiRestorePreview -Handle $windowHandle -Archive $smokeArchive -Source $smokeInput `
+            Test-GuiRestorePreview -Handle $windowHandle -ProcessId $process.Id -Archive $smokeArchive -Source $smokeInput `
                 -Destination $smokeDestination -BasePath $basePath -Extension $extension -CaptureSize $captureSize
         } catch {
             $failure = $_

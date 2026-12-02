@@ -39,7 +39,11 @@ LONG child_count(const AccessibleRestoreLayout& layout) {
     if (layout.preview) {
         return static_cast<LONG>(layout.preview->row_count) + 1;
     }
-    return layout.page ? layout.navigation_child(Page::About) : layout.form_child_count();
+    if (layout.page) {
+        return layout.navigation_child(Page::About) +
+               (layout.queue_inputs ? static_cast<LONG>(layout.queue_inputs->size()) : 0L);
+    }
+    return layout.form_child_count();
 }
 
 bool is_button(const AccessibleRestoreLayout& layout, LONG child) {
@@ -69,6 +73,9 @@ RECT child_bounds(const AccessibleRestoreLayout& layout, LONG child) {
     }
     if (const auto page = layout.child_page(child)) {
         return layout.navigation.button(*page);
+    }
+    if (const auto input = layout.queue_input(child)) {
+        return (*layout.queue_inputs)[*input];
     }
     if (!layout.preview) {
         return layout.controls[static_cast<std::size_t>(child - 1)];
@@ -194,6 +201,9 @@ class RestoreAccessible final : public IAccessible {
         return query(id, [&](const auto& view, LONG child) {
             if (const auto page = view.child_page(child)) {
                 return string_result(name, kPageNames[static_cast<std::size_t>(*page)]);
+            }
+            if (const auto input = view.queue_input(child)) {
+                return string_result(name, *input == 0 ? L"Add files" : L"Add folder");
             }
             if (view.prompt) {
                 switch (child) {
@@ -331,6 +341,13 @@ class RestoreAccessible final : public IAccessible {
             if (view->page) {
                 if (const auto page = view->navigation.hit(point)) {
                     return integer(result, view->navigation_child(*page));
+                }
+            }
+            if (view->queue_inputs) {
+                for (std::size_t i = 0; i < view->queue_inputs->size(); ++i) {
+                    if (PtInRect(&(*view->queue_inputs)[i], point)) {
+                        return integer(result, view->first_queue_input() + static_cast<LONG>(i));
+                    }
                 }
             }
             const LONG count = view->prompt ? RestoreAccessibility::prompt_allow : view->form_child_count();
@@ -524,6 +541,7 @@ void RestoreAccessibility::update(HWND window, AccessibleRestoreLayout layout, b
         std::lock_guard lock(state_->mutex);
         const auto& prior = state_->layout;
         if (layout.page != prior.page || layout.form != prior.form ||
+            layout.queue_inputs.has_value() != prior.queue_inputs.has_value() ||
             layout.navigation_locked != prior.navigation_locked || layout.preview != prior.preview ||
             layout.prompt != prior.prompt || layout.destination != prior.destination) {
             ++state_->generation;
@@ -636,6 +654,10 @@ std::optional<AccessibleRestoreAction> RestoreAccessibility::action(WPARAM gener
             return {};
         }
         return AccessibleRestoreAction{RestoreActionTarget::Navigation, -1, child < 0, true, {}, *page};
+    }
+    if (const auto input = layout.queue_input(id)) {
+        return AccessibleRestoreAction{*input == 0 ? RestoreActionTarget::AddFiles : RestoreActionTarget::AddFolder, -1,
+                                       child < 0, true};
     }
     if (layout.prompt) {
         if (!is_button(layout, id)) {

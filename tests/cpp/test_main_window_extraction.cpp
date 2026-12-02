@@ -14,10 +14,10 @@ namespace {
 using namespace flitzzip_test::native_window;
 using namespace std::chrono_literals;
 
-// Purpose: Observe asynchronous Queue metadata before activating a control that depends on every archive's type.
-// Inputs: Owned Queue window with one or two visible archive rows. Outputs: Literal Archive text in every type cell.
-void require_native_extraction_rows(HWND window, std::size_t count) {
-    REQUIRE_TRUE(count > 0U && count <= 2U);
+// Observe asynchronous metadata through the actual Queue cells before using the selected inputs.
+// Compare the type text of each expected row in the owned window.
+void require_native_queue_types(HWND window, const std::vector<std::wstring_view>& types) {
+    REQUIRE_TRUE(!types.empty() && types.size() <= 2U);
     const auto dpi = GetDpiForWindow(window);
     const auto scale = [dpi](int value) { return MulDiv(value, static_cast<int>(dpi), 96); };
     RECT client{};
@@ -35,17 +35,17 @@ void require_native_extraction_rows(HWND window, std::size_t count) {
     do {
         HiddenController::send(window, WM_PRINTCLIENT, reinterpret_cast<WPARAM>(frame.dc()), PRF_CLIENT);
         bool complete = true;
-        for (std::size_t row = 0; row < count; ++row) {
+        for (std::size_t row = 0; row < types.size(); ++row) {
             auto cell = first_cell;
             OffsetRect(&cell, 0, scale(flitzzip::app::kQueueRowHeight) * static_cast<int>(row));
-            complete = native_cell_text_matches(frame.dc(), cell, dpi, L"Archive") && complete;
+            complete = native_cell_text_matches(frame.dc(), cell, dpi, types[row]) && complete;
         }
         if (complete) {
             return;
         }
         std::this_thread::sleep_for(10ms);
     } while (std::chrono::steady_clock::now() < deadline);
-    throw std::runtime_error("Archive rows were not ready for native extraction admission");
+    throw std::runtime_error("Queue rows did not display their expected types");
 }
 
 // Purpose: Reach the real extraction consumer through Queue admission, navigation and destination selection.
@@ -56,7 +56,7 @@ flitzzip::app::ExtractLayout prepare_native_extraction(HWND window,
     for (const auto& archive : archives) {
         ControllerFixture::queue_path(window, archive);
     }
-    require_native_extraction_rows(window, archives.size());
+    require_native_queue_types(window, std::vector<std::wstring_view>(archives.size(), L"Archive"));
     click_native_navigation(window, 2);
     const auto layout = flitzzip::app::make_extract_layout(native_content_rect(window), GetDpiForWindow(window));
     click_native_control(window, layout.destination);
@@ -166,16 +166,16 @@ TEST_CASE(main_window_accessible_navigation_opens_extract_and_rejects_stale_page
     fence.attach(ui.window);
     const auto archive = create_native_extraction_archive(ui.fixture);
     ControllerFixture::queue_path(ui.window, archive);
-    require_native_extraction_rows(ui.window, 1);
+    require_native_queue_types(ui.window, {L"Archive"});
     auto queue = wait_accessible_root(ui.window, L"Queue");
-    const std::array pages{L"Queue",   L"Compress", L"Extract",  L"Security",
-                           L"History", L"System",   L"Settings", L"About"};
+    const std::array buttons{L"Queue",  L"Compress", L"Extract", L"Security",  L"History",
+                             L"System", L"Settings", L"About",   L"Add files", L"Add folder"};
     LONG count = 0;
     REQUIRE_EQ(queue->get_accChildCount(&count), S_OK);
-    REQUIRE_EQ(count, static_cast<LONG>(pages.size()));
+    REQUIRE_EQ(count, static_cast<LONG>(buttons.size()));
     for (LONG index = 0; index < count; ++index) {
         const auto id = accessible_child(index + 1);
-        REQUIRE_EQ(accessible_name(queue.Get(), id.lVal), pages[index]);
+        REQUIRE_EQ(accessible_name(queue.Get(), id.lVal), buttons[index]);
         LONG x, y, width, height;
         REQUIRE_EQ(queue->accLocation(&x, &y, &width, &height, id), S_OK);
         REQUIRE_TRUE(width > 0 && height > 0);
@@ -191,6 +191,44 @@ TEST_CASE(main_window_accessible_navigation_opens_extract_and_rejects_stale_page
     REQUIRE_EQ(extract->accDoDefaultAction(accessible_child(4)), S_OK);
     (void)wait_accessible_root(ui.window, L"Queue");
     ui.finish();
+    fence.require_detached();
+}
+
+// A user who starts at an empty Queue can add their first archive or folder using Windows accessibility.
+TEST_CASE(main_window_accessible_queue_pickers_populate_the_painted_rows) {
+    NativeAccessibilityApartment apartment;
+    flitzzip_test::ScopedEnvironment selected_files(L"FLITZZIP_GUI_SMOKE_FILE_SELECTION");
+    flitzzip_test::ScopedEnvironment selected_folder(L"FLITZZIP_GUI_SMOKE_FOLDER_SELECTION");
+    NativeQueueFence fence;
+    VisualSession ui;
+    ReleaseOnExit release(ui.launcher.released);
+    auto scanning = ui.launcher.entered.get_future();
+    fence.attach(ui.window);
+    const auto archive = create_native_extraction_archive(ui.fixture);
+    const auto folder = ui.fixture.root / "picked-folder";
+    std::filesystem::create_directory(folder);
+    selected_files.set(archive.c_str());
+    selected_folder.set(folder.c_str());
+    auto queue = wait_accessible_root(ui.window, L"Queue");
+    const auto files = accessible_child(flitzzip::app::kPageCount + 1);
+    const auto folders = accessible_child(flitzzip::app::kPageCount + 2);
+    REQUIRE_EQ(accessible_name(queue.Get(), files.lVal), L"Add files");
+    REQUIRE_EQ(accessible_name(queue.Get(), folders.lVal), L"Add folder");
+    REQUIRE_EQ(queue->accDoDefaultAction(files), S_OK);
+    require_native_queue_types(ui.window, {L"Archive"});
+    REQUIRE_EQ(queue->accDoDefaultAction(folders), S_OK);
+    require_native_queue_types(ui.window, {L"Archive", L"Folder"});
+    require_native_observation(
+        [&] {
+            ui.paint();
+            return scanning.wait_for(0s) == std::future_status::ready;
+        },
+        "the queued folder did not start a size scan");
+    release.release();
+    REQUIRE_EQ(queue->accDoDefaultAction(accessible_child(3)), S_OK);
+    (void)wait_accessible_root(ui.window, L"Extract");
+    REQUIRE_TRUE(FAILED(queue->accDoDefaultAction(files)));
+    ui.finish(1, 1);
     fence.require_detached();
 }
 

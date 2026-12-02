@@ -53,7 +53,8 @@ against these layout requirements and the prior executable's actual appearance.
   Close it with Back or Escape. Queue or destination changes during inspection
   discard the stale result. Extraction checks current paths again.
 - Windows accessibility clients can open Extract directly from Queue through the
-  named navigation buttons. Each ordinary page exposes the same eight buttons
+  named navigation buttons. Add files and Add folder open the Queue pickers
+  through the same commands as the keyboard and pointer. Each ordinary page exposes the same eight buttons
   and their on-screen bounds. A running operation disables navigation to other
   pages. Preview and confirmations expose their own controls.
 - Windows accessibility clients can invoke Preview and Back, read each retained

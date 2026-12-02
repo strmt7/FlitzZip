@@ -34,6 +34,7 @@ struct AccessibleRestoreLayout {
     LONG focused_child = 0;
     std::optional<Page> page;
     NavigationRail navigation;
+    std::optional<std::array<RECT, 2>> queue_inputs;
     bool navigation_locked = false;
     AccessibleExtractForm form = AccessibleExtractForm::Hidden;
 
@@ -58,9 +59,30 @@ struct AccessibleRestoreLayout {
         const auto index = id - navigation_child(Page::Queue);
         return page && index >= 0 && index < kPageCount ? std::optional{static_cast<Page>(index)} : std::nullopt;
     }
+    // Queue input buttons follow the navigation rail in keyboard order.
+    [[nodiscard]] LONG first_queue_input() const noexcept {
+        return navigation_child(Page::About) + 1;
+    }
+    [[nodiscard]] std::optional<std::size_t> queue_input(LONG id) const noexcept {
+        const auto index = id - first_queue_input();
+        return queue_inputs && index >= 0 && static_cast<std::size_t>(index) < queue_inputs->size()
+                   ? std::optional{static_cast<std::size_t>(index)}
+                   : std::nullopt;
+    }
 };
 
-enum class RestoreActionTarget { PageButton, Member, Start, Stop, Destination, Cancel, Allow, Navigation };
+enum class RestoreActionTarget {
+    PageButton,
+    Member,
+    Start,
+    Stop,
+    Destination,
+    Cancel,
+    Allow,
+    Navigation,
+    AddFiles,
+    AddFolder
+};
 
 struct AccessibleRestoreAction {
     RestoreActionTarget target = RestoreActionTarget::PageButton;

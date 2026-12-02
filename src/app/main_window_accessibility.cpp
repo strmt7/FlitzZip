@@ -110,6 +110,18 @@ void MainWindow::update_restore_accessibility(bool notify) {
     if (layout.page) {
         layout.navigation = navigation_rail();
         to_screen(hwnd_, layout.navigation.bounds);
+        if (*layout.page == Page::Queue) {
+            const auto queue = queue_layout(content_rect());
+            layout.queue_inputs = std::array{queue.add_files, queue.add_folder};
+            for (auto& rect : *layout.queue_inputs) {
+                to_screen(hwnd_, rect);
+            }
+            if (has_focus && keyboard_focus_.matches(FocusTargetKind::QueueAddFiles, 0)) {
+                layout.focused_child = layout.first_queue_input();
+            } else if (has_focus && keyboard_focus_.matches(FocusTargetKind::QueueAddFolder, 0)) {
+                layout.focused_child = layout.first_queue_input() + 1;
+            }
+        }
         if (has_focus) {
             for (int index = 0; index < kPageCount; ++index) {
                 if (keyboard_focus_.matches(FocusTargetKind::Navigation, index)) {
@@ -135,6 +147,18 @@ void MainWindow::route_restore_accessibility_action(WPARAM generation, LPARAM ch
     }
     if (action->focus) {
         SetFocus(hwnd_);
+    }
+    if (action->target == RestoreActionTarget::AddFiles || action->target == RestoreActionTarget::AddFolder) {
+        const bool files = action->target == RestoreActionTarget::AddFiles;
+        const auto layout = queue_layout(content_rect());
+        const FocusTarget target{files ? FocusTargetKind::QueueAddFiles : FocusTargetKind::QueueAddFolder,
+                                 files ? layout.add_files : layout.add_folder};
+        keyboard_focus_.select(target);
+        if (action->invoke) {
+            activate_focus_target(target, VK_RETURN);
+        }
+        request_repaint();
+        return;
     }
     if (action->target == RestoreActionTarget::Navigation) {
         const FocusTarget target{FocusTargetKind::Navigation, {}, static_cast<int>(action->page)};

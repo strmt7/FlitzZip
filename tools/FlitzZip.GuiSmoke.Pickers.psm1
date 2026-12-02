@@ -99,13 +99,19 @@ function Wait-PickerInputControl {
 # Inputs: Handle/Dpi/ProcessId identify the owned GUI; Folder/Destination select the picker; Selection is an existing fixture path expression.
 # Outputs: Returns only after the dialog closes and restores its owner, or throws after a bounded wait.
 function Invoke-NativePickerSelection {
-    param([IntPtr]$Handle, [int]$Dpi, [int]$ProcessId, [string]$Selection, [switch]$Folder, [switch]$Destination, [switch]$Cancel)
+    param([IntPtr]$Handle, [int]$Dpi, [int]$ProcessId, [string]$Selection,
+          [switch]$Folder, [switch]$Destination, [switch]$Cancel, [scriptblock]$OpenButton)
     Assert-PickerWindowOwner -Handle $Handle -ProcessId $ProcessId -ClassName 'FlitzZipMainWindow'
     $isFolder = $Folder -or $Destination
-    $x = if ($Destination) { 820 } elseif ($Folder) { 1032 } else { 918 }
-    $y = if ($Destination) { 154 } else { 91 }
-    # A modal handler completes only after this controller dismisses its owned dialog.
-    Invoke-ClientClick -Handle $Handle -Dpi $Dpi -DesignX $x -DesignY $y -ModalLaunch
+    # The window must keep dispatching while the controller operates its owned modal dialog.
+    if ($OpenButton) {
+        $name = if ($Destination) { 'Destination' } elseif ($Folder) { 'Add folder' } else { 'Add files' }
+        & $OpenButton $Handle $name
+    } else {
+        $x = if ($Destination) { 820 } elseif ($Folder) { 1032 } else { 918 }
+        $y = if ($Destination) { 154 } else { 91 }
+        Invoke-ClientClick -Handle $Handle -Dpi $Dpi -DesignX $x -DesignY $y -ModalLaunch
+    }
     $deadline = [datetime]::UtcNow.AddSeconds(15)
     do {
         $popup = [FlitzZipPickerUi]::GetLastActivePopup($Handle)
@@ -254,4 +260,4 @@ function Assert-NativePickerQueue {
         $owned.Dispose()
     }
 }
-Export-ModuleMember -Function Assert-NativePickerQueue
+Export-ModuleMember -Function Assert-NativePickerQueue, Invoke-NativePickerSelection
