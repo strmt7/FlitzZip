@@ -389,6 +389,8 @@ TEST_CASE(main_window_extract_preview_accessible_members_and_actions) {
     REQUIRE_EQ(accessible_name(contents.Get(), 1), L"Back");
     REQUIRE_TRUE(accessible_name(contents.Get(), 2).find(archive.filename().wstring()) != std::wstring::npos);
     const auto member_name = accessible_name(contents.Get(), 3);
+    const auto source_separator = archive.filename().wstring() + L"  \u2192  ";
+    REQUIRE_TRUE(member_name.find(source_separator) != std::wstring::npos);
     for (const auto* expected : {L"source.txt", L"File", L"bytes", L"File exists"}) {
         REQUIRE_TRUE(member_name.find(expected) != std::wstring::npos);
     }

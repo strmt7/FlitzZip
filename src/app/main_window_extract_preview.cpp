@@ -65,7 +65,7 @@ std::wstring group_status(const ExtractPreviewArchive& group) {
 std::wstring extract_preview_row_description(const ExtractPreview& view, std::size_t row) {
     const auto& group = view.archive_at_row(row);
     const auto local = static_cast<std::size_t>(row) - group.first_row;
-    std::wstring detail = group.source.wstring() + L"  →  " + group.destination.wstring() + L"\n";
+    std::wstring detail = group.source.wstring() + L"  \u2192  " + group.destination.wstring() + L"\n";
     if (local == 0) {
         detail += group_status(group);
         if (group.inspection) {

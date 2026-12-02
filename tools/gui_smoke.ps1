@@ -1874,6 +1874,10 @@ function Test-GuiRestorePreview {
             if ($state -ne 'New') { [IO.File]::WriteAllText($target, 'Keep these bytes.') }
             Invoke-GuiRestoreButton -Handle $Handle -Name 'Preview'
             $member = Wait-GuiPreviewElement -Handle $Handle -Member $leaf -DestinationState $state
+            $route = [IO.Path]::GetFileName($Archive) + '  ' + [char]0x2192 + '  ' + $Destination
+            if ($member.Current.Name.IndexOf($route, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
+                throw 'The preview must identify the exact archive and destination with a readable separator.'
+            }
             $selection = $null
             if (-not $member.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern, [ref]$selection)) {
                 throw 'UI Automation did not expose selection on the preview member.'
