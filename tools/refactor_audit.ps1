@@ -28,6 +28,7 @@ $script:AuditMaxComplexityMarkers = $MaxComplexityMarkers
 $script:AuditChangedOnly = $ChangedOnly
 $script:AuditGitBase = $GitBase
 $script:AuditFailOnFindings = $FailOnFindings
+$script:CppLiteralPattern = '\b(?:u8|u|U|L)?R"(?<Raw>[^ ()\\\r\n]{0,16})\([\s\S]*?\)\k<Raw>"|"(?:\\.|[^"\\])*"|''(?:\\.|[^''\\])*'''
 $script:AuditCanonicalSources = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 
 # Classify only the complete, archive-proven LZ4 import. Local adaptations retain
@@ -223,10 +224,12 @@ function Get-ChangedLineRange {
     }
     $diff = Invoke-AuditGit -Arguments @("diff", "--unified=0", "--no-ext-diff", $Base, "--", $gitPath)
     $ranges = New-Object System.Collections.Generic.List[object]
+    $oldCode = $null
+    $isCpp = [IO.Path]::GetExtension($Path) -notin @('.ps1', '.psm1')
     $diffLines = @($diff.Output -split "\r?\n")
     for ($index = 0; $index -lt $diffLines.Count; ++$index) {
         $line = $diffLines[$index]
-        $match = [regex]::Match($line, "^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
+        $match = [regex]::Match($line, "^@@ -(?<old>\d+)(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
         if (-not $match.Success) {
             continue
         }
@@ -236,8 +239,20 @@ function Get-ChangedLineRange {
             # Comment-only removal belongs to the following contract/function. Code removal stays at
             # the preceding cursor, so deleting an entire function cannot implicate its unchanged neighbor.
             $commentsOnly = $true
+            $oldIndex = [int]$match.Groups['old'].Value - 1
             for ($next = $index + 1; $next -lt $diffLines.Count -and $diffLines[$next] -notmatch '^@@'; ++$next) {
-                if ($diffLines[$next].StartsWith('-') -and $diffLines[$next] -notmatch '^-\s*(//|/\*|\*|#|$)') {
+                if (-not $diffLines[$next].StartsWith('-')) { continue }
+                if ($null -eq $oldCode) {
+                    $blob = Invoke-AuditGit -Arguments @('cat-file', 'blob', ("${Base}:" + $gitPath))
+                    $withoutComments = if ($isCpp) {
+                        Get-CppUncommentedText -Text $blob.Output
+                    } else {
+                        (Get-PowerShellAuditProjection -Text $blob.Output).WithoutComments
+                    }
+                    $oldCode = @($withoutComments -split '\r?\n')
+                }
+                $removed = $oldCode[$oldIndex++]
+                if ($removed -notmatch '^\s*(#|$)') {
                     $commentsOnly = $false
                     break
                 }
@@ -332,27 +347,17 @@ function Measure-ComplexityMarker {
     return $count
 }
 
-# Purpose: Mask C/C++ comments and literals while preserving source lines and comment identities.
-# Inputs: Complete source text, including raw strings and multiline comments.
-# Outputs: Code-only lines and distinct comment line numbers for bounded function auditing.
-function Get-CppAuditProjection {
+# Mask real comments while preserving line boundaries and quoted literals, including raw strings.
+# A masked line retains the surrounding code, so trailing comments never make a statement part of the next contract.
+function Get-CppUncommentedText {
     param([string]$Text)
 
-    $pattern = '(?<Comment>/\*[\s\S]*?\*/|//[^\r\n]*)|\bR"(?<Raw>[^ ()\\\r\n]{0,16})\([\s\S]*?\)\k<Raw>"|"(?:\\.|[^"\\])*"|''(?:\\.|[^''\\])*'''
-    $commentLines = [System.Collections.Generic.HashSet[int]]::new()
-    foreach ($match in [regex]::Matches($Text, $pattern)) {
-        if (-not $match.Groups['Comment'].Success) { continue }
-        $startLine = ([regex]::Matches($Text.Substring(0, $match.Index), "`n")).Count
-        $length = ([regex]::Matches($match.Value, "`n")).Count + 1
-        for ($line = $startLine; $line -lt $startLine + $length; ++$line) {
-            $commentLines.Add($line) | Out-Null
-        }
-    }
-    $masked = [regex]::Replace($Text, $pattern, [Text.RegularExpressions.MatchEvaluator]{
+    $pattern = '(?<Comment>/\*[\s\S]*?\*/|//[^\r\n]*)|' + $script:CppLiteralPattern
+    return [regex]::Replace($Text, $pattern, [Text.RegularExpressions.MatchEvaluator]{
         param($match)
-        return [regex]::Replace($match.Value, '[^\r\n]', ' ')
+        if ($match.Groups['Comment'].Success) { return [regex]::Replace($match.Value, '[^\r\n]+', ' ') }
+        return $match.Value
     })
-    return [pscustomobject]@{ Lines = @($masked -split '\r?\n'); CommentLines = $commentLines }
 }
 
 # Purpose: Locate a constructor declaration across parenthesized and braced member initializers.
@@ -472,12 +477,12 @@ function Get-CppFunctionStart {
 # Inputs: Raw lines and signature start; preceding executable statements terminate the range.
 # Outputs: First contract/blank line index, bounded to the sixteen-line documentation window.
 function Get-CppContractStart {
-    param([string[]]$Lines, [int]$Index)
+    param([string[]]$Lines, [string[]]$WithoutComments, [int]$Index)
 
     $start = $Index
     for ($i = $Index - 1; $i -ge [Math]::Max(0, $Index - 16); --$i) {
         if ([string]::IsNullOrWhiteSpace($Lines[$i])) { continue }
-        if ($Lines[$i] -notmatch '^\s*(//|/\*|\*|#|$)') { break }
+        if ($WithoutComments[$i] -notmatch '^\s*(#|$)') { break }
         $start = $i
     }
     return $start
@@ -518,16 +523,20 @@ function Add-RefactorFinding {
 function Test-CppFile {
     param(
         [Parameter(Mandatory = $true)][string]$Path,
+        [AllowEmptyCollection()][AllowEmptyString()][string[]]$Lines,
         [Parameter(Mandatory = $true)][AllowEmptyCollection()][System.Collections.Generic.List[object]]$Findings
     )
 
-    $lines = [IO.File]::ReadAllLines($Path)
-    $projection = Get-CppAuditProjection -Text ([IO.File]::ReadAllText($Path))
-    $code = $projection.Lines
+    $text = Get-CppUncommentedText -Text ([string]::Join("`n", $Lines))
+    $withoutComments = @($text -split "`n")
+    $code = @([regex]::Replace($text, $script:CppLiteralPattern, [Text.RegularExpressions.MatchEvaluator]{
+        param($match)
+        return [regex]::Replace($match.Value, '[^\r\n]+', ' ')
+    }) -split "`n")
     for ($i = 0; $i -lt $lines.Count; ++$i) {
         $signatureStart = Get-CppFunctionStart -Lines $code -Index $i
         if ($signatureStart -lt 0) { continue }
-        $findingStart = (Get-CppContractStart -Lines $lines -Index $signatureStart) + 1
+        $findingStart = (Get-CppContractStart -Lines $Lines -WithoutComments $withoutComments -Index $signatureStart) + 1
         $depth = 0
         $body = New-Object System.Collections.Generic.List[string]
         for ($j = $i; $j -lt $lines.Count; ++$j) {
@@ -549,40 +558,51 @@ function Test-CppFile {
     }
 }
 
+# Use native token extents to mask only actual PowerShell comments. Preserve commands and quoted content on the same line.
+function Get-PowerShellAuditProjection {
+    param([string]$Text)
+
+    $tokens = $null
+    $errors = $null
+    $ast = [Management.Automation.Language.Parser]::ParseInput($Text, [ref]$tokens, [ref]$errors)
+    $withoutComments = [Text.StringBuilder]::new($Text.Length)
+    $offset = 0
+    foreach ($token in $tokens) {
+        if ($token.Kind -ne [Management.Automation.Language.TokenKind]::Comment) { continue }
+        $start = $token.Extent.StartOffset
+        [void]$withoutComments.Append($Text, $offset, $start - $offset)
+        [void]$withoutComments.Append([regex]::Replace($token.Text, '[^\r\n]+', ' '))
+        $offset = $token.Extent.EndOffset
+    }
+    [void]$withoutComments.Append($Text, $offset, $Text.Length - $offset)
+    return [pscustomobject]@{ Ast = $ast; Errors = $errors; WithoutComments = $withoutComments.ToString() }
+}
+
 # Purpose: Audit scripts and modules using native function and comment boundaries.
 # Inputs: Path is one PowerShell source and Findings is the mutable result list.
 # Outputs: Rejects syntax errors and records changed function size and complexity.
 function Test-PowerShellFile {
     param(
         [Parameter(Mandatory = $true)][string]$Path,
+        [AllowEmptyCollection()][AllowEmptyString()][string[]]$Lines,
         [Parameter(Mandatory = $true)][AllowEmptyCollection()][System.Collections.Generic.List[object]]$Findings
     )
-    $tokens = $null
-    $errors = $null
-    $ast = [Management.Automation.Language.Parser]::ParseFile($Path, [ref]$tokens, [ref]$errors)
-    if ($errors.Count) {
-        foreach ($parseError in $errors) {
+    $projection = Get-PowerShellAuditProjection -Text ([string]::Join("`n", $Lines))
+    if ($projection.Errors.Count) {
+        foreach ($parseError in $projection.Errors) {
             Add-RefactorFinding -Findings $Findings -Category 'invalid-syntax' -Path $Path -Line $parseError.Extent.StartLineNumber -EndLine $parseError.Extent.EndLineNumber -Detail $parseError.ErrorId
         }
         return
     }
-    $lines = [IO.File]::ReadAllLines($Path)
-    $commentLines = [System.Collections.Generic.HashSet[int]]::new()
-    foreach ($token in $tokens) {
-        if ($token.Kind -eq [Management.Automation.Language.TokenKind]::Comment) {
-            foreach ($line in ($token.Extent.StartLineNumber - 1)..($token.Extent.EndLineNumber - 1)) {
-                $commentLines.Add($line) | Out-Null
-            }
-        }
-    }
-    $functions = $ast.FindAll({ param($node)
+    $withoutComments = @($projection.WithoutComments -split "`n")
+    $functions = $projection.Ast.FindAll({ param($node)
         $node -is [Management.Automation.Language.FunctionDefinitionAst]
     }, $true)
     foreach ($function in $functions) {
         $first = $function.Extent.StartLineNumber - 1
         $last = $function.Extent.EndLineNumber - 1
         $contract = $first
-        while ($contract -gt 0 -and ([string]::IsNullOrWhiteSpace($lines[$contract - 1]) -or $commentLines.Contains($contract - 1))) { --$contract }
+        while ($contract -gt 0 -and [string]::IsNullOrWhiteSpace($withoutComments[$contract - 1])) { --$contract }
         $lineCount = $last - $first + 1
         $markers = Measure-ComplexityMarker -Lines $lines[$first..$last]
         if ($lineCount -gt $script:AuditMaxFunctionLines) {
@@ -616,9 +636,9 @@ foreach ($file in $files) {
         Add-RefactorFinding -Findings $findings -Category "large-file" -Path $file.FullName -Line 1 -Detail "$($lines.Count) lines"
     }
     if ($file.Extension -in @(".ps1", ".psm1")) {
-        Test-PowerShellFile -Path $file.FullName -Findings $findings
+        Test-PowerShellFile -Path $file.FullName -Lines $lines -Findings $findings
     } else {
-        Test-CppFile -Path $file.FullName -Findings $findings
+        Test-CppFile -Path $file.FullName -Lines $lines -Findings $findings
     }
 }
 

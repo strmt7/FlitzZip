@@ -140,6 +140,8 @@ try {
     $syntaxCases = @(
         @{ Name = 'vendor C with next-line braces'; Code = @('static int parse(', '    int value)', '{', '    return value;', '}'); Count = 1 },
         @{ Name = 'plain adjacent documentation'; Code = @('/* Returns the caller-owned value without mutation. */', 'int parse(int value) {', '    return value;', '}'); Count = 1 },
+        @{ Name = 'UTF-8 raw string hides quote-delimited fake function text'; Code = @('const auto text = u8R"tag("',
+            'int fake(int value) {', '    return value;', '}', '")tag";', 'int actual() { return 7; }'); Count = 1 },
         @{ Name = 'nested parameter parentheses'; Code = @('void parse(int count,', ' const std::function<void()>& callback) {', '    callback();', '}'); Count = 1 },
         @{ Name = 'template declaration'; Code = @('template <typename Stream>', 'void parse(Stream& input) {', '    input.read();', '}'); Count = 1 },
         @{ Name = 'constrained template'; Code = @('template <typename Number>', ' requires (sizeof(Number) == 8 || sizeof(Number) == 12)', 'int parse(Number value) {', '    return value;', '}'); Count = 1 },
@@ -201,6 +203,18 @@ try {
     Invoke-FixtureGit -GitArguments @('add', '--', $neighbor) | Out-Null
     Invoke-FixtureGit -GitArguments @('commit', '--quiet', '-m', 'fixture additional helper') | Out-Null
 
+    $prose = 'src/comment-scope.cpp'
+    $prefix = @('int previous() { return 7; }')
+    $block = @('/*', 'The caller retains the original buffer.', '*/')
+    Write-AuditFixture -RelativePath $prose -Lines ($prefix + $block + $shortFunction)
+    Invoke-FixtureGit -GitArguments @('add', '--', $prose) | Out-Null
+    Invoke-FixtureGit -GitArguments @('commit', '--quiet', '-m', 'fixture multiline prose') | Out-Null
+    Write-AuditFixture -RelativePath $prose -Lines ($prefix + @('/*', 'The caller retains all input bytes.', '*/') + $shortFunction)
+    Test-AuditCase -Name 'unprefixed block-comment edit belongs to the following function' -Options '-ChangedOnly' -Expected @($prose) -ExpectedLines @(2)
+    Write-AuditFixture -RelativePath $prose -Lines ($prefix + $shortFunction)
+    Test-AuditCase -Name 'deleting a prose block selects only its following function' -Options '-ChangedOnly' -Expected @($prose) -ExpectedLines @(2)
+    Write-AuditFixture -RelativePath $prose -Lines ($prefix + $block + $shortFunction)
+
     $header = 'src/attributed.hpp'
     Write-AuditFixture -RelativePath $header -Lines @('[[nodiscard]] int bounded()', '{', '    return 0;', '}')
     Test-AuditCase -Name 'inline header functions retain size auditing' -Options '-ChangedOnly' -Expected @($header)
@@ -218,7 +232,15 @@ try {
     Test-AuditCase -Name 'full audits retain PowerShell size findings' -FunctionLineLimit 120 -Expected @($modulePath)
     Write-AuditFixture -RelativePath $modulePath -Lines @('function Broken {')
     Test-AuditCase -Name 'malformed modules still fail' -Options '-ChangedOnly' -OtherFindings @("invalid-syntax:$modulePath")
-    Write-AuditFixture -RelativePath $modulePath -Lines $module
+    $prologue = @("'previous' | Out-Null # trailing comment")
+    $help = @('<#', 'The caller retains all input bytes.', '#>')
+    Write-AuditFixture -RelativePath $modulePath -Lines ($prologue + $help + $module)
+    Invoke-FixtureGit -GitArguments @('add', '--', $modulePath) | Out-Null
+    Invoke-FixtureGit -GitArguments @('commit', '--quiet', '-m', 'fixture PowerShell comment boundaries') | Out-Null
+    Write-AuditFixture -RelativePath $modulePath -Lines ($prologue + $module)
+    Test-AuditCase -Name 'deleted PowerShell block help belongs to the following function' -Options '-ChangedOnly' -Expected @($modulePath) -ExpectedLines @(2)
+    Write-AuditFixture -RelativePath $modulePath -Lines (@("'revised' | Out-Null # trailing comment") + $help + $module)
+    Test-AuditCase -Name 'an edited command with a trailing comment does not belong to the next function' -Options '-ChangedOnly'
 } finally {
     if (Test-Path -LiteralPath $fixture) {
         $resolved = [IO.Path]::GetFullPath((Get-Item -LiteralPath $fixture).FullName)

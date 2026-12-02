@@ -182,6 +182,12 @@ tools\refactor_audit.ps1
 
 The default audit reports large files, large functions, and selected complexity
 markers. It does not modify files or claim to judge documentation semantics.
+Changed-only mode associates edits inside an adjacent C++ or PowerShell block
+comment with its function. For a deletion it reads the comment boundaries at
+the comparison commit. A statement with a trailing comment ends the preceding
+range. Quoted examples, including prefixed C++ raw strings, retain their
+literal meaning during function discovery. [C++ comments](https://eel.is/c++draft/lex.comment) · [PowerShell comments](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_comments)
+
 Use `-FailOnFindings` only in a deliberate quality gate after existing findings
 have been triaged. Review public contracts and non-obvious invariants under the
 operating guide; no comment-density target or mandatory template applies.
