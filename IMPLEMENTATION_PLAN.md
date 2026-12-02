@@ -15,16 +15,20 @@ Completed chronological reports belong in local artifacts and Git history.
 
 ## Current Assessment
 
-The latest complete CPU distribution rehearsal tested
-[`5c34f7a`](https://github.com/strmt7/FlitzZip/commit/5c34f7a20e7ec34208f71067cd6b1454c08cf9dd).
-The [detailed plan](docs/development/release-implementation-plan.md) records
-the implementation, test commands, criteria and owners. The root status
-records the results from that product source. The earlier portable desktop run
-reached approval and then stopped because its profile required HIP. The test
-now allows CPU fallback through the persisted user setting. The final replay
-also checks the selected element returned by UI Automation and the exact arrow
-in the archive-to-destination label. [Initial desktop run](https://github.com/strmt7/FlitzZip/actions/runs/46777091722/job/143105315955) ·
-[MSVC source character set](https://learn.microsoft.com/en-us/cpp/build/reference/source-charset-set-source-character-set)
+The latest complete CPU distribution rehearsal tested `af7baac`. The CPU
+smoke sets the persisted fallback preference and runs the packaged binaries.
+[Source commit](https://github.com/strmt7/FlitzZip/commit/af7baac0b7d252544f997d4ea7ab73e40358d232) · [Detailed plan](docs/development/release-implementation-plan.md)
+
+The first shortcut rehearsal repaired the CLI using `/fa`. The MSI log showed
+`REINSTALLMODE=a`, which repairs files. The replay used `/fas` to recreate both
+missing links and launch the app again. A separate desktop regression reproduced
+an ampersand disappearing from a named overwrite target. The shared Win32 text
+renderer now displays literal filenames. The original build failed the painted
+text comparison. The repaired build painted the complete filename, preserved
+existing bytes after Cancel, and restored the expected bytes after approval.
+A local Win64 replay verified default Cancel and keyboard retry at 96 and
+144 DPI. [Original shortcut run](https://github.com/strmt7/FlitzZip/actions/runs/46840194245/job/143318547827) ·
+[Windows repair modes](https://learn.microsoft.com/en-us/windows/win32/msi/reinstallmode)
 
 C02 now counts LZMA-Alone verification output directly in the SDK dictionary.
 The fixed Win64 comparison removed 131,073 bytes of copying from verification.
@@ -34,26 +38,22 @@ selected fixtures, including an archive that crossed compressed input windows.
 Debug coverage exercised all 31 mapped executable lines in the adapter change.
 [Stream contracts](docs/compatibility-stream-contracts.md#extraction-boundary-inventory)
 
-A package rehearsal passed its format matrix, then Windows reported a nonempty
-temporary CPIO directory during cleanup. The retry handles that Windows I/O
-result during cleanup, preserves the consumer result and rechecks the owned
-directory before removal. The package result below comes from the full replay.
-[Original cleanup failure](https://github.com/strmt7/FlitzZip/actions/runs/46834433985/job/143299267967)
-
 | Area | Verified result |
 | --- | --- |
 | Archive operations | All 13 writers created, verified and restored exact file bytes through the Win64 CLI. The 12 compatibility writers passed 42 independent readbacks. Nine directory writers excluded their own output on repeat backup. Compact inspect emitted 341 bytes of JSON for a 2,048-member ZIP. [Archive evidence](docs/development/release-implementation-plan.md#3-prove-backup-and-restore-through-public-commands) |
-| Windows correctness | Hosted CPU validation passed 1,476 native cases, eight CTest suites and the 36-format packaged matrix. Windows 2025 Release passed 9 CTest suites. [CPU package job](https://github.com/strmt7/FlitzZip/actions/runs/46836611776/job/143306510446) · [Release job](https://github.com/strmt7/FlitzZip/actions/runs/46834401915/job/143299150526) |
-| Desktop | Native Windows UI Automation selected and enumerated the same preview member, checked New and File exists and the complete Unicode source-to-destination label, cancelled overwrite, approved a retry and restored exact bytes from the packaged GUI at a 1,008 × 689 client size. Four captures show the queue, both preview states and the named confirmation. [Desktop evidence](https://github.com/strmt7/FlitzZip/actions/runs/46836611776/artifacts/15582443905) |
-| Distribution | All 136 declared files matched. Portable, installed and repaired CLIs restored the repeated FLZIP backup and an independently produced ZIP. FLZIP wire versions 1 and 6 passed independent byte checks. Uninstall preserved an unrelated file. A separate disposable MSI fixture passed 13 transactions including rollback, upgrades and downgrade refusal. [Distribution receipt](https://github.com/strmt7/FlitzZip/actions/runs/46836611776/artifacts/15582443905) · [Installer logs](https://github.com/strmt7/FlitzZip/actions/runs/46777091856/artifacts/15554513264) |
+| Windows correctness | Hosted CPU validation passed 1,476 native cases, 8 CTest suites and the 36-format packaged matrix. Windows 2025 Release passed 9 CTest suites on the same source. [CPU package job](https://github.com/strmt7/FlitzZip/actions/runs/46845410840/job/143336307721) · [Release job](https://github.com/strmt7/FlitzZip/actions/runs/46845410662/job/143336309891) |
+| Desktop | Native Windows UI Automation selected and enumerated the same member in Preview, checked New and File exists and the complete Unicode archive-to-destination label, then cancelled and approved a retry involving a literal ampersand. The restored bytes matched. Twelve captures cover all eight pages and the restore decisions at a 1,008 × 689 client size and 96 DPI. [Package receipt and desktop captures](https://github.com/strmt7/FlitzZip/actions/runs/46845410840/artifacts/15587846614) |
+| Distribution | All 136 declared files matched. Portable, installed and repaired CLIs restored the repeated FLZIP backup and an independently produced ZIP. FLZIP wire versions 1 and 6 passed independent byte checks. Both installed links targeted the packaged app, and the Start Menu link launched it before and after repair. Uninstall removed both links and preserved the preferences file and unrelated sentinel. A separate fixture passed 13 installer transactions including rollback, upgrades and downgrade refusal. [Fixture transaction logs](https://github.com/strmt7/FlitzZip/actions/runs/46777091856/artifacts/15554513264) |
+| Corresponding source | Verified all 1,223 materialized files against the exact Git source, including the pinned wimlib source and required notices. |
 | Debug coverage | The CPU collector on [`9beedc8`](https://github.com/strmt7/FlitzZip/commit/9beedc8e98bfb34f7dc92ba633d78466de2594d0) recorded 22,297 of 24,766 executable lines in 194 files. Across `11396b5..9beedc8`, 3,534 of 4,145 mapped changed lines ran. The report lists 98 unmeasured sources. It omits 26 changed source files, and 5 other changed files had no mapped changed line. GUI-host and device collection remain open. The separate repository policy step failed after coverage upload. [Policy result](https://github.com/strmt7/FlitzZip/actions/runs/46834401915) · [Source-bound coverage](https://github.com/strmt7/FlitzZip/actions/runs/46834401915/artifacts/15583885086) |
 
 | Internal CPU artifact | SHA-256 |
 | --- | --- |
-| Portable ZIP | `5080ef226473cf661f6083422fe9e2d7c331c799a8e039acdc67e2b8cfab5f9c` |
-| Per-machine MSI | `170bb5c61e4a5961b8b43ae27d29fdc9ae04190dff31cd3b4cc2e27473e25cea` |
-| Portable GUI | `3f9241fb62a43d9db4b34bf2a878a6a44a1ab7a415195aaeaf6a08751b6d97f8` |
-| Portable CLI | `9c8a4d046c2372f07260f689a30ee660d66153e536c97b331cbc813992270d63` |
+| Portable ZIP | `c47a0dbccc6176a22b1edbbfcb224dce558f443f170bfd85de4cac08c1f3dcb7` |
+| Per-machine MSI | `92a25c937a2e1c39a25465d10c0349cd7eaa5df04da63db8ef11605b4d9614c7` |
+| Portable GUI | `7f91144909b822d73fe9c4aa8d255a15b2ae55ce534efb831245b2532d5d6542` |
+| Portable CLI | `61e2ff32c41845897ff874cf8600accd1a31996449c62c227322464f20b67c78` |
+| Corresponding-source ZIP | `7fe54868e45e884e8e9ef922dcef4418fe745e5f860445ff034b9056abe95dad` |
 
 To review a new candidate, find its package run by full commit ID and check the
 receipt's `sourceCommit` and executable digests. For coverage, intersect the
@@ -124,7 +124,7 @@ owns format-specific design and the desktop inventory contract.
 2. Complete the interactive Windows 11 session. Record exactly what Narrator
    announces for a new file, existing file and overwrite decision. Cancel,
    retry, restore and move the window between differently scaled monitors.
-   [Desktop procedure](docs/development/release-implementation-plan.md#2-make-the-restore-decision-accurate-on-the-desktop)
+   [Desktop procedure](docs/development/release-implementation-plan.md#interactive-windows-11-procedure)
 3. Once the maintainer selects the candidate, rerun public recovery, exact
    distribution checks and the installer lifecycle against its paired artifacts.
    [Archive acceptance](docs/development/release-implementation-plan.md#3-prove-backup-and-restore-through-public-commands) · [Installer acceptance](docs/development/release-implementation-plan.md#4-qualify-installation-on-a-disposable-windows-host)
