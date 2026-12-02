@@ -5,16 +5,16 @@ development tool for reading and crawling web pages. It is separate from the
 archive application and requires no cloud account, API key, external extraction
 service or public server. The [reviewed stable release](https://github.com/unclecode/crawl4ai/releases/tag/v0.9.5)
 is 0.9.5. Its source URL, complete byte length and SHA-256 are pinned in
-[the source recipe](../third_party/upstream/crawl4ai/0.9.5/build.json) and its
+[the source recipe](https://github.com/strmt7/FlitzZip/blob/main/third_party/upstream/crawl4ai/0.9.5/build.json) and its
 digest sidecar. The repaired wheel and dependency wheels have separate SHA-256
-pins in their own sidecars and [the installation lock](../tools/requirements/crawl4ai.txt).
+pins in their own sidecars and [the installation lock](https://github.com/strmt7/FlitzZip/blob/main/tools/requirements/crawl4ai.txt).
 The installer fetches the original source into an ignored local tool cache and
 verifies it before extraction, so the upstream archive is not committed to Git.
 The installed crawler is the explicitly identified `0.9.5+flitzzip.portable2`
 source build. It repairs the upstream HTTP download opener on Windows while
-preserving POSIX no-follow behavior. The [source builder](../tools/crawl4ai_source_build.py),
-[provenance](../third_party/upstream/crawl4ai/0.9.5/README.md) and
-[regressions](../tools/test_crawl4ai_source_build.py) define the current repair.
+preserving POSIX no-follow behavior. The [source builder](https://github.com/strmt7/FlitzZip/blob/main/tools/crawl4ai_source_build.py),
+[provenance](https://github.com/strmt7/FlitzZip/blob/main/third_party/upstream/crawl4ai/0.9.5/README.md) and
+[regressions](https://github.com/strmt7/FlitzZip/blob/main/tools/test_crawl4ai_source_build.py) define the current repair.
 NLTK uses the unmodified official stable `v3.10.4` asset, with unchanged
 package version `3.10.4`, to address the model-artifact sandbox advisory. See
 [dependency remediation](security-reviews/dependency-risk-acceptance.md).
@@ -82,7 +82,7 @@ the pinned Crawl4AI build and official NLTK distribution identities. Crawl4AI's
 repaired pure-Python wheel is built with pinned setuptools tooling in a separate
 external environment. NLTK's unmodified official stable GitHub release wheel is
 downloaded once into the external cache using its exact URL, size and SHA-256;
-see [distribution provenance](../third_party/upstream/nltk/README.md).
+see [distribution provenance](https://github.com/strmt7/FlitzZip/blob/main/third_party/upstream/nltk/README.md).
 Both wheels are admitted by exact digests before normal dependency installation.
 An API regression covers the source-built crawler's real HTTP download consumer.
 Its original published source archive, complete license and attribution remain
@@ -201,10 +201,10 @@ its inherited `model_dump_json()` does not in the pinned version.
 
 ## Dependency Maintenance
 
-[The input file](../tools/requirements/crawl4ai.in) declares the admitted crawler,
+[The input file](https://github.com/strmt7/FlitzZip/blob/main/tools/requirements/crawl4ai.in) declares the admitted crawler,
 official NLTK distribution and advisory floors. Its adjacent `.txt` file locks
 the complete dependency graph. Refresh with the reviewed uv version described
-in [tooling lock maintenance](../.github/requirements/README.md#refresh), passing
+in [tooling lock maintenance](https://github.com/strmt7/FlitzZip/blob/main/.github/requirements/README.md#refresh), passing
 `--find-links` for the exact wheel directory returned by
 `tools.crawl4ai_source_build.ensure_wheel`. Keep that directory outside the
 checkout and do not emit its host path into the lock.

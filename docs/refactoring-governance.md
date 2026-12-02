@@ -74,7 +74,7 @@ dispositions. It applies only to explicitly registered imports, currently LZ4's
 complete `lz4.c`, `lz4.h` and `LICENSE` set. A path under `third_party` grants no
 exemption by itself.
 
-The [import verifier](../tools/vendor_imports.py) checks the fixed publisher,
+The [import verifier](https://github.com/strmt7/FlitzZip/blob/main/tools/vendor_imports.py) checks the fixed publisher,
 versioned provenance path, exact `SHA256SUMS`, bounded archive expansion and every
 selected regular member before comparing the production text. Only Git
 line-ending normalization is permitted. All component files must match; any

@@ -295,7 +295,7 @@ Capability and codec-independence checks use ordinary archive operations with
 bounded fixtures and independent readback; planning stays explicitly plan-only.
 The kernel probe admits only its ordinary CLI verbs, with offline rejection
 controls in `tools/test_native_ci.ps1`. Kernel and format-matrix probes share
-the [Windows argument formatter](../tools/native_process_arguments.ps1) so paths,
+the [Windows argument formatter](https://github.com/strmt7/FlitzZip/blob/main/tools/native_process_arguments.ps1) so paths,
 empty arguments, quotes and trailing backslashes retain their native meaning.
 
 When the planner selects `tools/native_component_tests.ps1`, keep its exact

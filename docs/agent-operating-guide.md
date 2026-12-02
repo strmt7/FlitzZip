@@ -516,7 +516,7 @@ scope and provenance; skills contain reusable procedures rather than run counts.
   counters, admission or containment fail closed before command work. This is
   not a RAM guarantee for commands launched outside MCP, GPU VRAM, unrelated
   jobs or the server's bounded transport. Keep standalone tool limits and
-  admission checks; see [MCP memory containment](../mcp/README.md#memory-containment).
+  admission checks; see [MCP memory containment](https://github.com/strmt7/FlitzZip/blob/main/mcp/README.md#memory-containment).
 - Prefer `BelowNormal` priority for this task's long builds and analyses,
   including CodeQL, without CPU affinity or fixed CPU-rate caps. The local
   verifier lowers only its own process while invoking correctness children,
@@ -811,7 +811,7 @@ Historical source/hosted approval ledgers do not establish a fix and cannot
 admit an open report. Preserve full scanner coverage and raw results. Require
 an enforceable production contract, its direct-consumer regression and fresh
 analysis of the repaired bytes before claiming source closure. The maintainer's
-exact [governance baseline](../.github/scanner-governance-baseline.json) accepts
+exact [governance baseline](https://github.com/strmt7/FlitzZip/blob/main/.github/scanner-governance-baseline.json) accepts
 the identified CodeReview and CII Best Practices observations as passing.
 Reports remain visible. A separately authorized, individually proven false
 positive may use the [current exact-source review contract](security-source-remediation-redesign.md#acceptance-and-recurrence).

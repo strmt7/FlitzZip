@@ -84,7 +84,7 @@ Apply these requirements to every release candidate:
    Unmeasured hardware and missing measurement scopes remain visible; they do
    not become claims of universal execution or whole-repository coverage.
 
-The [Codecov configuration](../.github/codecov.yml) compares the uploaded native
+The [Codecov configuration](https://github.com/strmt7/FlitzZip/blob/main/.github/codecov.yml) compares the uploaded native
 CPU project report with its base without permitting a percentage drop. Its 90%
 patch target is advisory and helps prioritize review; direct behavior tests and
 the requirements above decide whether a gap is acceptable. The required Windows

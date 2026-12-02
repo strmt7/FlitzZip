@@ -92,7 +92,7 @@ A missing broker is never reported as a successful live network scan.
 ## Candidate Qualification
 
 The maintainer accepts the exact CodeReview and CII Best Practices observations
-in the [governance baseline](../.github/scanner-governance-baseline.json) as a
+in the [governance baseline](https://github.com/strmt7/FlitzZip/blob/main/.github/scanner-governance-baseline.json) as a
 pass. They remain visible in audit output and do not block release readiness.
 All other source, dependency and qualification requirements remain in force.
 

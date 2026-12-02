@@ -17,7 +17,7 @@ affected component. End-user documentation is indexed [one level up](../README.m
 | Review source and dependencies | [Security scanning](../security-code-scanning.md), [source remediation](../security-source-remediation-redesign.md) |
 | Qualify a release | [Release process](../release.md), [candidate scope](../beta-readiness.md), [implementation plan](https://github.com/strmt7/FlitzZip/blob/main/IMPLEMENTATION_PLAN.md), [work package criteria](work-package-criteria.md) |
 | Change saved preferences or upgrade behavior | [Persistence and upgrade compatibility](persistence-and-upgrades.md) |
-| Use development research tools | [Crawl4AI](../crawl4ai.md), [context and code search](../development-context.md), [MCP](../../mcp/README.md) |
+| Use development research tools | [Crawl4AI](../crawl4ai.md), [context and code search](../development-context.md), [MCP](https://github.com/strmt7/FlitzZip/blob/main/mcp/README.md) |
 | Check provenance and obligations | [Third-party software](../third-party.md), [benchmark permissions](../benchmark-permissions.md) |
 
 AI agents follow [AGENTS.md](https://github.com/strmt7/FlitzZip/blob/main/AGENTS.md) and its scoped reading map. The
