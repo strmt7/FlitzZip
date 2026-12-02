@@ -35,14 +35,6 @@ void MainWindow::project_extract_accessibility(AccessibleRestoreLayout& layout, 
         }
         return;
     }
-    if (layout.form == AccessibleExtractForm::Running) {
-        layout.controls[0] = controls.stop;
-        to_screen(hwnd_, layout.controls[0]);
-        if (has_focus && keyboard_focus_.matches(FocusTargetKind::ExtractStop, 0)) {
-            layout.focused_child = RestoreAccessibility::button_child;
-        }
-        return;
-    }
     layout.controls = {controls.stop, controls.start, controls.destination};
     if (layout.destination.empty()) {
         layout.destination = default_extraction_output_directory().wstring();
@@ -51,11 +43,15 @@ void MainWindow::project_extract_accessibility(AccessibleRestoreLayout& layout, 
         to_screen(hwnd_, rect);
     }
     if (has_focus) {
-        const std::array targets{FocusTarget{FocusTargetKind::ExtractPreviewOpen, {}},
-                                 FocusTarget{FocusTargetKind::ExtractStart, {}},
+        const auto first = layout.form == AccessibleExtractForm::Running ? FocusTargetKind::ExtractStop
+                                                                         : FocusTargetKind::ExtractPreviewOpen;
+        const std::array targets{FocusTarget{first, {}}, FocusTarget{FocusTargetKind::ExtractStart, {}},
                                  FocusTarget{FocusTargetKind::ExtractDestination, {}}};
         if (const auto focus = keyboard_focus_.position(targets)) {
-            layout.focused_child = static_cast<LONG>(*focus + 1);
+            const auto child = static_cast<LONG>(*focus + 1);
+            if (!layout.action_unavailable(child)) {
+                layout.focused_child = child;
+            }
         }
     }
 }
@@ -78,10 +74,13 @@ void MainWindow::update_restore_accessibility(bool notify) {
                 if (layout.preview) {
                     layout.first_row = state_.preview_first_row;
                     layout.selected_row = state_.preview_row;
-                } else if (state_.active_operation == OperationKind::Extract) {
-                    layout.form = AccessibleExtractForm::Running;
-                } else if (can_start_extract(state_)) {
-                    layout.form = AccessibleExtractForm::Ready;
+                } else {
+                    if (state_.active_operation == OperationKind::Extract) {
+                        layout.form = AccessibleExtractForm::Running;
+                    } else {
+                        layout.form =
+                            can_start_extract(state_) ? AccessibleExtractForm::Ready : AccessibleExtractForm::Waiting;
+                    }
                     layout.destination = state_.destination_directory.wstring();
                 }
             }

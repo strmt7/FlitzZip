@@ -139,14 +139,15 @@ std::wstring accessible_name(IAccessible* object, LONG number) {
     return result;
 }
 
-// A window can replace its client object between acquisition and reading the name. Wait for the requested live view.
-Microsoft::WRL::ComPtr<IAccessible> wait_accessible_root(HWND window, std::wstring_view expected) {
+// A window can replace its client object during a COM call. Return the live root publishing the requested name.
+Microsoft::WRL::ComPtr<IAccessible> wait_accessible_root(HWND window, std::wstring_view expected,
+                                                         LONG child = CHILDID_SELF) {
     Microsoft::WRL::ComPtr<IAccessible> object;
     require_native_observation(
         [&] {
             object = accessible_client(window);
             BSTR value = nullptr;
-            const HRESULT status = object->get_accName(accessible_child(CHILDID_SELF), &value);
+            const HRESULT status = object->get_accName(accessible_child(child), &value);
             const bool matches = status == S_OK && value && std::wstring_view(value, SysStringLen(value)) == expected;
             SysFreeString(value);
             REQUIRE_TRUE(status == S_OK || status == S_FALSE || status == CO_E_OBJNOTCONNECTED);
@@ -191,6 +192,49 @@ TEST_CASE(main_window_accessible_navigation_opens_extract_and_rejects_stale_page
     REQUIRE_EQ(extract->accDoDefaultAction(accessible_child(4)), S_OK);
     (void)wait_accessible_root(ui.window, L"Queue");
     ui.finish();
+    fence.require_detached();
+}
+
+// Configure the real destination from an empty Extract page, then restore a newly queued archive there.
+TEST_CASE(main_window_accessible_destination_precedes_archive_selection) {
+    using flitzzip::app::RestoreAccessibility;
+    NativeAccessibilityApartment apartment;
+    NativeQueueFence fence;
+    VisualSession ui;
+    ReleaseOnExit release(ui.launcher.released);
+    fence.attach(ui.window);
+    click_native_navigation(ui.window, 2);
+    auto empty = wait_accessible_root(ui.window, L"Extract");
+    const auto preview = accessible_child(RestoreAccessibility::button_child);
+    const auto start = accessible_child(RestoreAccessibility::form_start);
+    const auto destination = accessible_child(RestoreAccessibility::form_destination);
+    REQUIRE_EQ(accessible_name(empty.Get(), preview.lVal), L"Preview");
+    REQUIRE_EQ(accessible_name(empty.Get(), start.lVal), L"Start");
+    for (const auto& disabled : {preview, start}) {
+        VARIANT state{};
+        REQUIRE_EQ(empty->get_accState(disabled, &state), S_OK);
+        REQUIRE_TRUE((state.lVal & STATE_SYSTEM_UNAVAILABLE) != 0 && (state.lVal & STATE_SYSTEM_FOCUSABLE) == 0);
+        REQUIRE_EQ(empty->accDoDefaultAction(disabled), E_ACCESSDENIED);
+        REQUIRE_EQ(empty->accSelect(SELFLAG_TAKEFOCUS, disabled), E_ACCESSDENIED);
+    }
+    REQUIRE_EQ(empty->accDoDefaultAction(destination), S_OK);
+    auto configured = wait_accessible_root(ui.window, L"Destination: " + ui.fixture.output.wstring(), destination.lVal);
+    REQUIRE_EQ(ui.launcher.attempts.load(), 0U);
+    REQUIRE_EQ(configured->accDoDefaultAction(accessible_child(4)), S_OK);
+    (void)wait_accessible_root(ui.window, L"Queue");
+    const auto archive = create_native_extraction_archive(ui.fixture);
+    ControllerFixture::queue_path(ui.window, archive);
+    require_native_queue_types(ui.window, {L"Archive"});
+    click_native_navigation(ui.window, 2);
+    auto ready = wait_accessible_root(ui.window, L"Extract");
+    REQUIRE_EQ(accessible_name(ready.Get(), destination.lVal), L"Destination: " + ui.fixture.output.wstring());
+    REQUIRE_TRUE(FAILED(configured->accDoDefaultAction(start)));
+    release.release();
+    REQUIRE_EQ(ready->accDoDefaultAction(start), S_OK);
+    require_native_observation([&] { return ui.launcher.completed.load() == 1U; },
+                               "the configured restore did not finish");
+    REQUIRE_EQ(read_native_fixture(ui.fixture.output / L"source.txt"), read_native_fixture(ui.fixture.input));
+    ui.finish(1, 1);
     fence.require_detached();
 }
 
@@ -381,7 +425,7 @@ TEST_CASE(main_window_accessible_stop_preserves_destination_and_allows_retry) {
     REQUIRE_EQ(accessible_name(running.Get(), 1), L"Stop");
     LONG count = 0;
     REQUIRE_EQ(running->get_accChildCount(&count), S_OK);
-    REQUIRE_EQ(count, 1 + flitzzip::app::kPageCount);
+    REQUIRE_EQ(count, 3 + flitzzip::app::kPageCount);
     const auto hit_at_center = [&](const RECT& rect) {
         POINT center{(rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2};
         REQUIRE_TRUE(ClientToScreen(ui.window, &center));
@@ -391,7 +435,10 @@ TEST_CASE(main_window_accessible_stop_preserves_destination_and_allows_retry) {
         return hit.lVal;
     };
     REQUIRE_EQ(hit_at_center(layout.stop), 1L);
-    REQUIRE_EQ(hit_at_center(layout.start), CHILDID_SELF);
+    REQUIRE_EQ(hit_at_center(layout.start), 2L);
+    REQUIRE_EQ(accessible_name(running.Get(), 2), L"Running...");
+    REQUIRE_EQ(running->accDoDefaultAction(accessible_child(2)), E_ACCESSDENIED);
+    REQUIRE_EQ(hit_at_center(layout.destination), 3L);
     REQUIRE_TRUE(FAILED(form->accDoDefaultAction(accessible_child(2))));
     REQUIRE_EQ(running->accDoDefaultAction(accessible_child(1)), S_OK);
     fence.drain(ui.window);
@@ -587,10 +634,25 @@ TEST_CASE(main_window_restore_automation_root_tracks_views_and_rejects_stale_act
     REQUIRE_TRUE(!child);
 
     AccessibleRestoreLayout form;
-    form.form = flitzzip::app::AccessibleExtractForm::Ready;
+    form.form = flitzzip::app::AccessibleExtractForm::Waiting;
     form.destination = L"chosen";
     form.controls[2] = RECT{42, 64, 142, 84};
     server.update(window.get(), form, false);
+    REQUIRE_EQ(tree->Navigate(NavigateDirection_FirstChild, child.GetAddressOf()), S_OK);
+    ComPtr<IRawElementProviderSimple> preview;
+    REQUIRE_EQ(child.As(&preview), S_OK);
+    for (const PROPERTYID property : {UIA_IsEnabledPropertyId, UIA_IsKeyboardFocusablePropertyId}) {
+        VARIANT flag{};
+        REQUIRE_EQ(preview->GetPropertyValue(property, &flag), S_OK);
+        REQUIRE_TRUE(flag.vt == VT_BOOL && flag.boolVal == VARIANT_FALSE);
+    }
+    REQUIRE_EQ(child->SetFocus(), static_cast<HRESULT>(UIA_E_ELEMENTNOTENABLED));
+    ComPtr<IUnknown> disabled_pattern;
+    REQUIRE_EQ(preview->GetPatternProvider(UIA_InvokePatternId, disabled_pattern.GetAddressOf()), S_OK);
+    ComPtr<IInvokeProvider> disabled;
+    REQUIRE_EQ(disabled_pattern.As(&disabled), S_OK);
+    REQUIRE_EQ(disabled->Invoke(), static_cast<HRESULT>(UIA_E_ELEMENTNOTENABLED));
+    child.Reset();
     REQUIRE_EQ(tree->Navigate(NavigateDirection_LastChild, child.GetAddressOf()), S_OK);
     REQUIRE_TRUE(child != nullptr);
     ComPtr<IRawElementProviderSimple> destination;
@@ -615,6 +677,7 @@ TEST_CASE(main_window_restore_automation_root_tracks_views_and_rejects_stale_act
     const auto action = server.action(message.wParam, message.lParam);
     REQUIRE_TRUE(action && action->target == RestoreActionTarget::Destination && action->invoke);
 
+    form = {};
     form.prompt =
         std::make_shared<const flitzzip::app::ExtractOverwritePrompt>(L"1 existing file", L"chosen/file", true);
     form.focused_child = RestoreAccessibility::prompt_cancel;

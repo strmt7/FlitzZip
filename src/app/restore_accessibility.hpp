@@ -16,7 +16,7 @@ struct ExtractPreview;
 struct ExtractOverwritePrompt;
 struct RestoreAccessibilityState;
 
-enum class AccessibleExtractForm { Hidden, Ready, Running };
+enum class AccessibleExtractForm { Hidden, Waiting, Ready, Running };
 
 // Screen-coordinate projection of the GDI controls. The prompt snapshot identifies exactly one overwrite review.
 struct AccessibleRestoreLayout {
@@ -42,14 +42,7 @@ struct AccessibleRestoreLayout {
         return page || form != AccessibleExtractForm::Hidden || preview || prompt;
     }
     [[nodiscard]] LONG form_child_count() const noexcept {
-        switch (form) {
-        case AccessibleExtractForm::Ready:
-            return static_cast<LONG>(controls.size());
-        case AccessibleExtractForm::Running:
-            return 1;
-        default:
-            return 0;
-        }
+        return form == AccessibleExtractForm::Hidden ? 0 : static_cast<LONG>(controls.size());
     }
     // Keep existing form child IDs stable. Navigation occupies consecutive IDs on ordinary pages.
     [[nodiscard]] LONG navigation_child(Page target) const noexcept {
@@ -59,6 +52,8 @@ struct AccessibleRestoreLayout {
         const auto index = id - navigation_child(Page::Queue);
         return page && index >= 0 && index < kPageCount ? std::optional{static_cast<Page>(index)} : std::nullopt;
     }
+    // Report and enforce availability for the same visible controls, including when a posted action is delivered.
+    [[nodiscard]] bool action_unavailable(LONG id) const noexcept;
     // Queue input buttons follow the navigation rail in keyboard order.
     [[nodiscard]] LONG first_queue_input() const noexcept {
         return navigation_child(Page::About) + 1;

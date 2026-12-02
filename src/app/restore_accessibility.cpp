@@ -55,12 +55,6 @@ bool is_member(const AccessibleRestoreLayout& layout, LONG child) {
     return layout.preview && child >= kFirstRow;
 }
 
-// A running operation locks the other pages through every input route.
-bool navigation_unavailable(const AccessibleRestoreLayout& layout, LONG child) {
-    const auto page = layout.child_page(child);
-    return page && layout.navigation_locked && page != layout.page;
-}
-
 // Match the visible request, including the complete first file or the unlistable archive's destination.
 std::wstring prompt_description(const ExtractOverwritePrompt& prompt) {
     return prompt.message + L" " + prompt.target_label() + L": " + prompt.target;
@@ -220,10 +214,10 @@ class RestoreAccessible final : public IAccessible {
             if (view.form == AccessibleExtractForm::Running && child == kButton) {
                 return string_result(name, L"Stop");
             }
-            if (view.form == AccessibleExtractForm::Ready && child == RestoreAccessibility::form_start) {
-                return string_result(name, L"Start");
+            if (view.form != AccessibleExtractForm::Hidden && child == RestoreAccessibility::form_start) {
+                return string_result(name, view.form == AccessibleExtractForm::Running ? L"Running..." : L"Start");
             }
-            if (view.form == AccessibleExtractForm::Ready && child == RestoreAccessibility::form_destination) {
+            if (view.form != AccessibleExtractForm::Hidden && child == RestoreAccessibility::form_destination) {
                 return string_result(name, (L"Destination: " + view.destination).c_str());
             }
             if (child == CHILDID_SELF) {
@@ -255,11 +249,12 @@ class RestoreAccessible final : public IAccessible {
     HRESULT STDMETHODCALLTYPE get_accState(VARIANT id, VARIANT* state) override {
         return query(id, [&](const auto& view, LONG child) {
             LONG flags = is_button(view, child) || is_member(view, child) ? STATE_SYSTEM_FOCUSABLE : 0;
+            if (view.action_unavailable(child)) {
+                flags = STATE_SYSTEM_UNAVAILABLE;
+            }
             if (const auto page = view.child_page(child)) {
                 if (page == view.page) {
                     flags |= STATE_SYSTEM_PRESSED;
-                } else if (view.navigation_locked) {
-                    flags = STATE_SYSTEM_UNAVAILABLE;
                 }
                 const auto bounds = view.navigation.button(*page);
                 if (IsRectEmpty(&bounds)) {
@@ -406,7 +401,7 @@ class RestoreAccessible final : public IAccessible {
     }
     HRESULT STDMETHODCALLTYPE accDoDefaultAction(VARIANT id) override {
         return query(id, [&](const auto& view, LONG child) {
-            if (navigation_unavailable(view, child)) {
+            if (view.action_unavailable(child)) {
                 return E_ACCESSDENIED;
             }
             return is_button(view, child) ? post(-child) : S_FALSE;
@@ -417,7 +412,7 @@ class RestoreAccessible final : public IAccessible {
             return E_INVALIDARG;
         }
         return query(id, [&](const auto& view, LONG child) {
-            if (navigation_unavailable(view, child)) {
+            if (view.action_unavailable(child)) {
                 return E_ACCESSDENIED;
             }
             if ((!is_button(view, child) && !is_member(view, child)) ||
@@ -434,7 +429,7 @@ class RestoreAccessible final : public IAccessible {
         }
         *value = nullptr;
         return query(id, [&](const auto& view, LONG child) {
-            if (view.form == AccessibleExtractForm::Ready && !view.prompt &&
+            if (view.form != AccessibleExtractForm::Hidden && !view.prompt &&
                 child == RestoreAccessibility::form_destination) {
                 return string_result(value, view.destination.c_str());
             }
@@ -513,6 +508,16 @@ class RestoreAccessible final : public IAccessible {
 };
 
 }  // namespace
+
+bool AccessibleRestoreLayout::action_unavailable(LONG id) const noexcept {
+    if (const auto target = child_page(id)) {
+        return navigation_locked && target != page;
+    }
+    if (form == AccessibleExtractForm::Waiting) {
+        return id == RestoreAccessibility::button_child || id == RestoreAccessibility::form_start;
+    }
+    return form == AccessibleExtractForm::Running && id == RestoreAccessibility::form_start;
+}
 
 bool RestoreAccessibility::has_listener() const {
     return state_ || IsWinEventHookInstalled(EVENT_OBJECT_FOCUS) || IsWinEventHookInstalled(EVENT_OBJECT_REORDER) ||
@@ -649,10 +654,10 @@ std::optional<AccessibleRestoreAction> RestoreAccessibility::action(WPARAM gener
         return {};
     }
     const auto id = static_cast<LONG>(child < 0 ? -child : child);
+    if (layout.action_unavailable(id)) {
+        return {};
+    }
     if (const auto page = layout.child_page(id)) {
-        if (layout.navigation_locked && page != layout.page) {
-            return {};
-        }
         return AccessibleRestoreAction{RestoreActionTarget::Navigation, -1, child < 0, true, {}, *page};
     }
     if (const auto input = layout.queue_input(id)) {
@@ -667,10 +672,10 @@ std::optional<AccessibleRestoreAction> RestoreAccessibility::action(WPARAM gener
             id == RestoreAccessibility::prompt_cancel ? RestoreActionTarget::Cancel : RestoreActionTarget::Allow;
         return AccessibleRestoreAction{target, -1, child < 0, true, layout.prompt};
     }
-    if (layout.form == AccessibleExtractForm::Running) {
+    if (layout.form == AccessibleExtractForm::Running && id == kButton) {
         return AccessibleRestoreAction{RestoreActionTarget::Stop, -1, child < 0, true};
     }
-    if (layout.form == AccessibleExtractForm::Ready && id != kButton) {
+    if (layout.form != AccessibleExtractForm::Hidden && id != kButton) {
         const auto target =
             id == RestoreAccessibility::form_start ? RestoreActionTarget::Start : RestoreActionTarget::Destination;
         return AccessibleRestoreAction{target, -1, child < 0, true};
