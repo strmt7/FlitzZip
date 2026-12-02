@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/path_text.hpp"
+
 #include <filesystem>
 #include <stdexcept>
 #include <string>
@@ -21,7 +23,7 @@ inline void export_compat_fixture(const std::filesystem::path& archive, const st
         throw std::runtime_error("compatibility fixture export path exceeds environment limit");
     }
     root.resize(length);
-    const auto destination = std::filesystem::path(root);
+    const auto destination = std::filesystem::path(flitzzip::windows_api_path(root));
     const auto archives = destination / "archive";
     std::filesystem::create_directories(archives);
     std::filesystem::copy_file(archive, archives / archive.filename());

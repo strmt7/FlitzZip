@@ -1196,13 +1196,22 @@ TEST_CASE(tar_unmarked_ustar_and_gnu_names_follow_the_encoding_choice) {
             REQUIRE_EQ(inventory.members.size(), names.size());
             const auto checked = flitzzip::verify_tar(archive, format, {}, choice);
             REQUIRE_EQ(checked.output_bytes, 13U);
-            (void)flitzzip::extract_tar_as(format, archive, directory, false, {}, choice);
+            std::vector<std::string> reported_names;
+            const auto collect_name = [&](const flitzzip::ProgressSnapshot& snapshot) {
+                const auto& path = snapshot.current_entry;
+                if (!path.empty() && (reported_names.empty() || reported_names.back() != path)) {
+                    reported_names.push_back(path);
+                }
+            };
+            (void)flitzzip::extract_tar_as(format, archive, directory, false, collect_name, choice);
+            REQUIRE_EQ(reported_names.size(), names.size());
             for (std::size_t row = 0; row < names.size(); ++row) {
                 const bool utf8 = row == 2 || (row < 2 && choice == ArchivePathEncoding::Utf8);
                 const auto& raw = names[row];
                 const auto expected =
                     utf8 ? std::filesystem::path(std::u8string(raw.begin(), raw.end())) : std::filesystem::path(raw);
                 REQUIRE_EQ(inventory.members[row].path, flitzzip::path_diagnostic_utf8(expected));
+                REQUIRE_EQ(reported_names[row], inventory.members[row].path);
                 std::ifstream file(directory / expected, std::ios::binary);
                 REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(file), {}), payloads[row]);
             }

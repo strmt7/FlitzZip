@@ -792,14 +792,24 @@ TarScanResult scan_tar_archive(const PinnedSourceFile& source, ArchiveFormat for
         format, [&]<class Reader>() { return scan_filtered_tar<Reader>(source, checkpoint, unmarked_encoding); });
 }
 
-// Convert a normalized path as extraction does. A PAX BINARY path uses the host filesystem's narrow encoding.
-std::string tar_inventory_path(const TarEntryMetadata& entry) {
+// Format the admitted relative path for inventory and observers using the encoding chosen for extraction.
+std::string tar_member_path_utf8(const TarEntryMetadata& entry) {
     auto key = normalize_archive_path_key(entry.path);
     if (entry.encoding == ArchivePathEncoding::Utf8) {
         return key;
     }
     const auto utf8 = std::filesystem::path(key).generic_u8string();
     return std::string(utf8.begin(), utf8.end());
+}
+
+// Purpose: Report the filename a user will see on disk before publishing its contents.
+// Inputs: The admitted entry, its progress state and an optional synchronous observer.
+// Outputs: Notifies the observer with the inventory's UTF-8 name and propagates observer failures.
+void publish_tar_entry(const TarEntryMetadata& entry, ProgressState& progress, const ProgressCallback& callback) {
+    if (callback) {
+        progress.set_current(tar_member_path_utf8(entry));
+        publish_progress(progress, callback);
+    }
 }
 
 // Purpose: Copy one already-positioned TAR payload from a stream to a verified temporary file.
@@ -891,8 +901,7 @@ void extract_tar_stream_entries(std::istream& input, const TarScanResult& scanne
             actual.size = actual.directory ? 0 : size;
             const auto& expected = scanned.entries[entry_index];
             require_matching_scanned_entry(actual, expected);
-            progress.set_current(expected.path);
-            publish_progress(progress, progress_callback);
+            publish_tar_entry(expected, progress, progress_callback);
             const auto target = safe_join_archive_path(destination, expected.path, expected.encoding);
             if (expected.directory) {
                 create_verified_directories(target);
@@ -1092,7 +1101,7 @@ ArchiveInventory inspect_tar(const std::filesystem::path& archive_path, ArchiveF
     inventory.members.reserve(scanned.entries.size());
     for (auto& entry : scanned.entries) {
         invoke_archive_checkpoint(checkpoint);
-        entry.path = tar_inventory_path(entry);
+        entry.path = tar_member_path_utf8(entry);
         inventory.members.push_back({std::move(entry.path), entry.directory, entry.size});
     }
     return inventory;
@@ -1196,8 +1205,7 @@ OperationStats extract_plain_tar(const std::filesystem::path& archive_path, cons
     progress.start(OperationKind::Extract, scanned.total_file_bytes, scanned.entries.size());
 
     for (const auto& entry : scanned.entries) {
-        progress.set_current(entry.path);
-        publish_progress(progress, progress_callback);
+        publish_tar_entry(entry, progress, progress_callback);
         const auto target = safe_join_archive_path(destination, entry.path, entry.encoding);
         if (entry.directory) {
             create_verified_directories(target);
