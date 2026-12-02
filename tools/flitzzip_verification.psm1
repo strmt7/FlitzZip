@@ -767,7 +767,7 @@ function Get-FlitzZipVerificationPlan {
             '^\.github/workflows/cpu-package-validation\.yml$', '^CMakeLists\.txt$',
             '^src/app/(restore_accessibility|restore_automation|extract_preview)\.[^/]+$', '^src/app/(extract_preflight\.hpp|main_window[^/]*)$',
             '^tests/cpp/test_main_window_extraction\.cpp$', '^tools/native_wire_interop\.py$', '^tools/FlitzZip\.GuiSmoke\.[^/]+\.psm1$',
-            '^tools/(format_matrix_smoke|gui_smoke|package|package_runtime|test_cpu_distribution|version)\.ps1$', '^tools/msi_(database|process)\.psm1$',
+            '^tools/(format_matrix_smoke|gui_smoke|package|package_runtime|process_environment|test_cpu_distribution|version)\.ps1$', '^tools/msi_(database|process)\.psm1$',
             '^cmake/(FlitzZipMsiVersion\.cmake|flitzzip_wix_patch\.xml|flitzzip_desktop_shortcut\.wxs)$'))),
         @('windows-ci', $hostedNative.windows),
         @('rocm-qualification', $hostedNative.rocm),

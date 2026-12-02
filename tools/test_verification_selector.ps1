@@ -718,7 +718,7 @@ Assert-Selector (Test-RequiredCommand -Plan $packagingPlan -Id "msi-identity-smo
 Assert-Selector (Test-RequiredCommand -Plan $packagingPlan -Id "package-smoke") "packaging changes must run package smoke"
 Assert-Selector (Test-Workflow -Plan $packagingPlan -Name "windows-ci") "packaging changes must wait for windows-ci"
 
-foreach ($path in @('CMakeLists.txt', 'tools/test_cpu_distribution.ps1', 'tools/package_runtime.ps1',
+foreach ($path in @('CMakeLists.txt', 'tools/test_cpu_distribution.ps1', 'tools/package_runtime.ps1', 'tools/process_environment.ps1',
         'tools/gui_smoke.ps1', 'tools/FlitzZip.GuiSmoke.Ui.psm1', 'src/app/restore_accessibility.cpp', 'src/app/restore_automation.cpp', 'src/app/extract_preview.hpp', 'src/app/extract_preflight.hpp',
         'src/app/main_window_extract_jobs.cpp', 'src/app/main_window_focus.cpp', 'src/app/main_window_state.hpp',
         'tests/cpp/test_main_window_extraction.cpp', 'tools/native_wire_interop.py', 'tools/format_matrix_smoke.ps1',

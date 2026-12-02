@@ -10,6 +10,7 @@ $relativeNote = 'notes/' + [char]0x0394 + '.txt'
 . (Join-Path $PSScriptRoot 'version.ps1')
 . (Join-Path $PSScriptRoot 'package_runtime.ps1')
 . (Join-Path $PSScriptRoot 'native_test_selection.ps1')
+. (Join-Path $PSScriptRoot 'process_environment.ps1')
 Import-Module (Join-Path $PSScriptRoot 'msi_database.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'msi_process.psm1') -Force
 
@@ -66,10 +67,81 @@ function Invoke-DistributionMsi {
     Invoke-CheckedMsiExec -Phase $Phase -Arguments @($Verb, $msi, '/qn', '/norestart', '/L*v', $log) -LogPath $log
 }
 
+# Read the actual link files through Windows Shell. Feature state alone does not establish a usable target.
+function Assert-DistributionShortcut {
+    param([string]$ProductCode, [Collections.IDictionary]$Paths, [string]$Gui)
+    $bin = Split-Path -Parent $Gui
+    $shell = New-Object -ComObject WScript.Shell
+    try {
+        foreach ($feature in $Paths.Keys) {
+            $path = $Paths[$feature]
+            if ((Get-MsiRegistrationState -ProductCode $ProductCode -Feature $feature) -ne 3 -or
+                -not (Test-Path -LiteralPath $path -PathType Leaf)) {
+                throw "The product MSI did not install $feature and its shortcut."
+            }
+            $link = $shell.CreateShortcut($path)
+            try {
+                $target = [Environment]::ExpandEnvironmentVariables($link.TargetPath)
+                $directory = [Environment]::ExpandEnvironmentVariables($link.WorkingDirectory).TrimEnd([char[]]'\/')
+                if ($target -ine $Gui -or $directory -ine $bin -or $link.Arguments) {
+                    throw "$feature does not launch the installed FlitzZip GUI from its binary directory."
+                }
+            } finally { $null = [Runtime.InteropServices.Marshal]::FinalReleaseComObject($link) }
+        }
+    } finally { $null = [Runtime.InteropServices.Marshal]::FinalReleaseComObject($shell) }
+}
+
+# Open the actual .lnk through Windows Shell, observe the installed GUI, then close the owned process.
+function Test-DistributionShortcutLaunch {
+    param([string]$Shortcut, [string]$Gui, [string]$ProfileRoot)
+    $start = [Diagnostics.ProcessStartInfo]::new($Shortcut)
+    $start.UseShellExecute = $true
+    $expectedGui = $Gui
+    $settings = @{
+        TEMP = $ProfileRoot
+        TMP = $ProfileRoot
+        FLITZZIP_GUI_SMOKE_SETTINGS_REDIRECT = '1'
+        FLITZZIP_GUI_SMOKE_AUTO_CLOSE_MS = '30000'
+        FLITZZIP_GUI_SMOKE_CLOSE_FILE = $null
+    }
+    Invoke-FlitzZipProcessEnvironment -Settings $settings -Action {
+        $process = [Diagnostics.Process]::Start($start)
+        if (-not $process) { throw 'Opening the Start Menu shortcut did not create an application process.' }
+        try {
+            $wait = [Diagnostics.Stopwatch]::StartNew()
+            while (-not $process.HasExited -and $wait.ElapsedMilliseconds -lt 15000) {
+                $process.Refresh()
+                if ($process.MainWindowHandle -ne [IntPtr]::Zero) { break }
+                Start-Sleep -Milliseconds 100
+            }
+            if ($process.HasExited -or $process.MainWindowHandle -eq [IntPtr]::Zero -or
+                $process.MainModule.FileName -ine $expectedGui) {
+                throw 'The Start Menu shortcut did not show a window from the installed FlitzZip executable.'
+            }
+            if (-not $process.CloseMainWindow() -or -not $process.WaitForExit(10000) -or $process.ExitCode -ne 0) {
+                throw 'The installed desktop application did not close normally.'
+            }
+        } finally {
+            try {
+                if (-not $process.HasExited) {
+                    $process.Kill()
+                    if (-not $process.WaitForExit(5000)) { throw 'The owned shortcut launch did not terminate.' }
+                }
+            } finally { $process.Dispose() }
+        }
+    }
+}
+
 $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
 $installedRoot = Join-Path $env:ProgramFiles 'FlitzZip'
+$installedGui = Join-Path $installedRoot 'bin/FlitzZip.exe'
+$shortcuts = [ordered]@{
+    DesktopShortcutFeature = Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) 'FlitzZip.lnk'
+    StartMenuShortcutFeature = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'FlitzZip/FlitzZip.lnk'
+}
 if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) -or
-    @(Get-MsiRelatedProduct).Count -or (Test-Path -LiteralPath $installedRoot)) {
+    @(Get-MsiRelatedProduct).Count -or (Test-Path -LiteralPath $installedRoot) -or
+    @($shortcuts.Values | Where-Object { Test-Path -LiteralPath $_ }).Count) {
     throw 'CPU distribution validation requires an elevated, clean disposable machine.'
 }
 $version = Resolve-FlitzZipProjectVersion -RepoRoot $repo
@@ -83,6 +155,8 @@ $commit = git -C $repo rev-parse HEAD
 if ($LASTEXITCODE -ne 0 -or $commit -cnotmatch '^[0-9a-f]{40}$') { throw 'Cannot identify package source.' }
 $evidence = (New-Item -ItemType Directory -Path (Join-Path $repo ('out/cpu-distribution-' + [guid]::NewGuid().ToString('N')))).FullName
 $scratch = (New-Item -ItemType Directory -Path (Join-Path $evidence 'work')).FullName
+$profileRoot = (New-Item -ItemType Directory -Path (Join-Path $scratch 'gui-profile')).FullName
+$preferences = Join-Path $profileRoot 'FlitzZip/gui-smoke-settings.json'
 $source = Join-Path $scratch 'source'
 $null = New-Item -ItemType Directory -Path (Join-Path $source 'notes'), (Join-Path $source 'empty')
 [IO.File]::WriteAllBytes((Join-Path $source 'empty.bin'), [byte[]]@())
@@ -111,17 +185,28 @@ try {
     try {
         Invoke-DistributionMsi 'install' '/i'
         Test-DistributionRestore -PackageRoot $installedRoot -Phase 'installed'
+        Assert-DistributionShortcut -ProductCode $identity.ProductCode -Paths $shortcuts -Gui $installedGui
+        Test-DistributionShortcutLaunch -Shortcut $shortcuts.StartMenuShortcutFeature -Gui $installedGui -ProfileRoot $profileRoot
+        $preferencesHash = (Get-FileHash -LiteralPath $preferences).Hash.ToLowerInvariant()
         [IO.File]::WriteAllText($sentinel, 'Keep this file.')
-        # Force repair to reconstruct actual installed product bytes.
-        Remove-Item -LiteralPath (Join-Path $installedRoot 'bin/flitzzip_cli.exe') -Force
+        # Force repair to reconstruct the actual CLI and both package-owned Shell links.
+        Remove-Item -LiteralPath (@((Join-Path $installedRoot 'bin/flitzzip_cli.exe')) + @($shortcuts.Values)) -Force
         Invoke-DistributionMsi 'repair' '/fa'
         Test-DistributionRestore -PackageRoot $installedRoot -Phase 'repaired'
+        Assert-DistributionShortcut -ProductCode $identity.ProductCode -Paths $shortcuts -Gui $installedGui
+        Test-DistributionShortcutLaunch -Shortcut $shortcuts.StartMenuShortcutFeature -Gui $installedGui -ProfileRoot $profileRoot
+        if ((Get-FileHash -LiteralPath $preferences).Hash.ToLowerInvariant() -cne $preferencesHash) {
+            throw 'Repair or subsequent startup changed the existing preferences.'
+        }
+        Write-Output 'Installed and repaired Start Menu shortcuts launched the packaged desktop app.'
     } finally {
         if ((Get-MsiRegistrationState -ProductCode $identity.ProductCode) -eq 5) { Invoke-DistributionMsi 'uninstall' '/x' }
     }
     Assert-FlitzZipUninstalledPayload -PackageRoot $installedRoot -Payload $payload
-    if (@(Get-MsiRelatedProduct).Count -or [IO.File]::ReadAllText($sentinel) -cne 'Keep this file.') {
-        throw 'Uninstall changed the unrelated file or left the product registered.'
+    if (@(Get-MsiRelatedProduct).Count -or @($shortcuts.Values | Where-Object { Test-Path -LiteralPath $_ }).Count -or
+        [IO.File]::ReadAllText($sentinel) -cne 'Keep this file.' -or
+        (Get-FileHash -LiteralPath $preferences).Hash.ToLowerInvariant() -cne $preferencesHash) {
+        throw 'Uninstall kept installer-owned state or changed unrelated user data.'
     }
     [ordered]@{
         schema = 'flitzzip.cpu-distribution.v1'; sourceCommit = $commit; version = $version; passed = $true
@@ -133,6 +218,8 @@ try {
         fixtureSha256 = $fixtureHash.ToLowerInvariant(); nativeArchiveSha256 = (Get-FileHash -LiteralPath $nativeArchive).Hash.ToLowerInvariant()
         verifiedConsumers = @('portable', 'installed', 'repaired'); uninstalled = $true
         independentlyCheckedFlzipVersions = @(1, 6)
+        verifiedShortcutFeatures = @($shortcuts.Keys)
+        startMenuLaunches = @('installed', 'repaired'); userPreferencesSha256 = $preferencesHash
     } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $evidence 'result.json') -Encoding utf8
     Write-Output "CPU distribution validation passed. Evidence: $evidence"
 } finally {

@@ -21,6 +21,7 @@ on:
       - tools/version.ps1
       - tools/package.ps1
       - tools/package_runtime.ps1
+      - tools/process_environment.ps1
       - tools/msi_database.psm1
       - tools/msi_process.psm1
       - cmake/FlitzZipMsiVersion.cmake
