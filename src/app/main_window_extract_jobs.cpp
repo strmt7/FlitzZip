@@ -199,7 +199,7 @@ void MainWindow::launch_extract_job(ExtractJobRequest captured) {
 // no archive is selected. Native default-folder discovery runs after unlocking and before any job starts.
 void MainWindow::start_extract() {
     ExtractJobRequest request;
-    QueueArchiveReadiness selection;
+    QueueArchiveSelection selection;
     {
         std::lock_guard lock(mutex_);
         normalize_queue_selection_locked();
@@ -217,9 +217,13 @@ void MainWindow::start_extract() {
     if (request.archives.empty()) {
         {
             std::lock_guard lock(mutex_);
-            state_.status = selection == QueueArchiveReadiness::Pending
-                                ? "Checking selected archives"
-                                : "Select an archive before starting extraction";
+            if (selection.blocked()) {
+                state_.status = "Restore access to the archive or uncheck it in Queue";
+            } else {
+                state_.status = selection.readiness == QueueArchiveReadiness::Pending
+                                    ? "Checking selected archives"
+                                    : "Select an archive before starting extraction";
+            }
         }
         request_repaint();
         return;

@@ -222,6 +222,53 @@ TEST_CASE(main_window_accessible_destination_precedes_archive_selection) {
     fence.require_detached();
 }
 
+// A checked ZIP goes offline after both archives were admitted. The painted field and the public controls
+// identify it, and starting the recovered batch writes both original payloads to their own destinations.
+TEST_CASE(main_window_extract_missing_checked_archive_blocks_both_actions_until_recovery) {
+    using flitzzip::app::RestoreAccessibility;
+    NativeAccessibilityApartment apartment;
+    VisualSession ui;
+    ReleaseOnExit release(ui.launcher.released);
+    const auto first = create_native_extraction_archive(ui.fixture);
+    const auto second = ui.fixture.root / "peer.zip";
+    const auto offline = ui.fixture.root / "peer.offline";
+    std::filesystem::copy_file(first, second);
+    const auto form = prepare_native_extraction(ui.window, {first, second});
+    ui.require_field(form.archive, L"Multiple selected archives", false);
+    std::filesystem::rename(second, offline);
+    const auto reason = L"Missing archive \"" + flitzzip::windows_regular_path(second).wstring() +
+                        L"\". Restore it or uncheck it in Queue.";
+    ui.require_field(form.archive, reason, false, true, 10s);
+    auto blocked = wait_accessible_root(ui.window, L"Extract");
+    for (const LONG child : {RestoreAccessibility::button_child, RestoreAccessibility::form_start}) {
+        const auto id = accessible_child(child);
+        VARIANT state{};
+        REQUIRE_EQ(blocked->get_accState(id, &state), S_OK);
+        REQUIRE_TRUE((state.lVal & STATE_SYSTEM_UNAVAILABLE) != 0);
+        BSTR description = nullptr;
+        REQUIRE_EQ(blocked->get_accDescription(id, &description), S_OK);
+        const std::wstring spoken(description, SysStringLen(description));
+        SysFreeString(description);
+        REQUIRE_EQ(spoken, reason);
+        REQUIRE_EQ(blocked->accDoDefaultAction(id), E_ACCESSDENIED);
+    }
+    click_native_control(ui.window, form.stop);
+    click_native_control(ui.window, form.start);
+    REQUIRE_EQ(ui.launcher.attempts.load(), 0U);
+    REQUIRE_TRUE(std::filesystem::is_empty(ui.fixture.output));
+    std::filesystem::rename(offline, second);
+    ui.require_field(form.archive, L"Multiple selected archives", false, true, 10s);
+    auto ready = wait_accessible_root(ui.window, L"Extract");
+    release.release();
+    REQUIRE_EQ(ready->accDoDefaultAction(accessible_child(RestoreAccessibility::form_start)), S_OK);
+    require_native_observation([&] { return ui.launcher.completed.load() == 1U; }, "Recovered restore did not finish");
+    for (const auto& archive : {first, second}) {
+        REQUIRE_EQ(read_native_fixture(ui.fixture.output / archive.stem() / ui.fixture.input.filename()),
+                   read_native_fixture(ui.fixture.input));
+    }
+    ui.finish(1, 1);
+}
+
 // A user who starts at an empty Queue can add their first archive or folder using Windows accessibility.
 TEST_CASE(main_window_accessible_queue_pickers_populate_the_painted_rows) {
     NativeAccessibilityApartment apartment;

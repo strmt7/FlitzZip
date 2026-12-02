@@ -116,6 +116,7 @@ TEST_CASE(main_window_restore_automation_root_tracks_views_and_rejects_stale_act
 
     AccessibleRestoreLayout form;
     form.form = flitzzip::app::AccessibleExtractForm::Waiting;
+    form.action_help = L"Restore the missing archive.";
     form.destination = L"chosen";
     form.controls[2] = RECT{42, 64, 142, 84};
     fixture.server.update(fixture.window.get(), form, false);
@@ -127,6 +128,10 @@ TEST_CASE(main_window_restore_automation_root_tracks_views_and_rejects_stale_act
         REQUIRE_EQ(preview->GetPropertyValue(property, &flag), S_OK);
         REQUIRE_TRUE(flag.vt == VT_BOOL && flag.boolVal == VARIANT_FALSE);
     }
+    VARIANT help{};
+    REQUIRE_EQ(preview->GetPropertyValue(UIA_HelpTextPropertyId, &help), S_OK);
+    REQUIRE_TRUE(help.vt == VT_BSTR && std::wstring_view(help.bstrVal) == form.action_help);
+    VariantClear(&help);
     REQUIRE_EQ(child->SetFocus(), static_cast<HRESULT>(UIA_E_ELEMENTNOTENABLED));
     ComPtr<IUnknown> disabled_pattern;
     REQUIRE_EQ(preview->GetPatternProvider(UIA_InvokePatternId, disabled_pattern.GetAddressOf()), S_OK);
@@ -138,6 +143,8 @@ TEST_CASE(main_window_restore_automation_root_tracks_views_and_rejects_stale_act
     REQUIRE_TRUE(child != nullptr);
     ComPtr<IRawElementProviderSimple> destination;
     REQUIRE_EQ(child.As(&destination), S_OK);
+    REQUIRE_EQ(destination->GetPropertyValue(UIA_HelpTextPropertyId, &help), S_OK);
+    REQUIRE_EQ(help.vt, VT_EMPTY);
     VARIANT name{};
     REQUIRE_EQ(destination->GetPropertyValue(UIA_NamePropertyId, &name), S_OK);
     const std::wstring label(name.bstrVal, SysStringLen(name.bstrVal));

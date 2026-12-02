@@ -152,9 +152,12 @@ class RestoreAutomation final : public IRawElementProviderSimple,
             result->vt = VT_BSTR;
             return automation_status(current.object->get_accName(id, &result->bstrVal));
         }
-        if (property == UIA_HelpTextPropertyId && is_policy_field()) {
-            result->vt = VT_BSTR;
-            return automation_status(current.object->get_accDescription(id, &result->bstrVal));
+        if (property == UIA_HelpTextPropertyId) {
+            const auto status = current.object->get_accDescription(id, &result->bstrVal);
+            if (status == S_OK) {
+                result->vt = VT_BSTR;
+            }
+            return status == S_FALSE ? S_OK : automation_status(status);
         }
         if (property == UIA_ControlTypePropertyId || property == UIA_IsDialogPropertyId) {
             VARIANT role{};

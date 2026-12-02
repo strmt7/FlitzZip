@@ -35,7 +35,8 @@ public static string Describe(System.IntPtr window) {
 
 # Read the public UI Automation tree from the separate smoke process. The archive fixture has one member.
 function Wait-GuiPreviewElement {
-    param([IntPtr]$Handle, [string]$Name, [string]$Member, [string]$DestinationState, [string]$MatchingFile, [switch]$Button)
+    param([IntPtr]$Handle, [string]$Name, [string]$Member, [string]$DestinationState, [string]$MatchingFile, [switch]$Button,
+          [bool]$Enabled, [string]$HelpText)
     $deadline = [DateTime]::UtcNow.AddSeconds(15)
     $lastNames = @()
     do {
@@ -46,12 +47,14 @@ function Wait-GuiPreviewElement {
             foreach ($element in $elements) {
                 if ($Button -and $element.Current.ControlType -ne [Windows.Automation.ControlType]::Button) { continue }
                 $label = $element.Current.Name
+                $lastNames.Add($label)
+                if ($PSBoundParameters.ContainsKey('Enabled') -and $element.Current.IsEnabled -ne $Enabled) { continue }
+                if ($HelpText -and $element.Current.HelpText -ne $HelpText) { continue }
                 if (($Name -and $label -ceq $Name) -or ($Name -eq 'Destination' -and $label -and $label.StartsWith('Destination: ')) -or ($MatchingFile -and $label -and $label.Contains('1 existing file') -and
                     $label.IndexOf($MatchingFile, [StringComparison]::OrdinalIgnoreCase) -ge 0) -or ($Member -and $label -and
                     $label.Contains("$Member  /  File  /  ") -and $label.EndsWith("  /  $DestinationState"))) {
                     return $element
                 }
-                $lastNames.Add($label)
             }
         } catch [Windows.Automation.ElementNotAvailableException] {
             # The page transition disconnected the previous element. Reacquire the current tree.
@@ -113,6 +116,35 @@ function Test-GuiOverwritePolicy {
     Write-Information 'UI Automation selected both overwrite policies on the packaged Extract page.' -InformationAction Continue
 }
 
+# Lose a second checked archive after accepting it through the real file picker. An explicit uncheck admits the first.
+function Test-GuiMissingRestoreInput {
+    param([IntPtr]$Handle, [int]$ProcessId, [string]$Archive, [scriptblock]$OpenButton)
+    $peer = Join-Path ([IO.Path]::GetDirectoryName($Archive)) ('restore-peer-' + [Guid]::NewGuid().ToString('N') + [IO.Path]::GetExtension($Archive))
+    $offline = $peer + '.offline'
+    [IO.File]::Copy($Archive, $peer)
+    try {
+        Invoke-GuiRestoreButton -Handle $Handle -Name 'Queue'
+        Invoke-NativePickerSelection -Handle $Handle -ProcessId $ProcessId -Selection $peer -OpenButton $OpenButton
+        Invoke-GuiRestoreButton -Handle $Handle -Name 'Extract'
+        [void](Wait-GuiPreviewElement -Handle $Handle -Name 'Start' -Button -Enabled $true)
+        [IO.File]::Move($peer, $offline)
+        $reason = 'Missing archive "' + $peer + '". Restore it or uncheck it in Queue.'
+        foreach ($name in @('Preview', 'Start')) {
+            [void](Wait-GuiPreviewElement -Handle $Handle -Name $name -Button -Enabled $false -HelpText $reason)
+        }
+        Invoke-GuiRestoreButton -Handle $Handle -Name 'Queue'
+        [void](Wait-GuiPreviewElement -Handle $Handle -Name 'Add files' -Button)
+        Invoke-ClientKey -Handle $Handle -VirtualKey 0x23
+        Invoke-ClientKey -Handle $Handle -VirtualKey 0x20
+        Invoke-GuiRestoreButton -Handle $Handle -Name 'Extract'
+        [void](Wait-GuiPreviewElement -Handle $Handle -Name 'Start' -Button -Enabled $true)
+        Write-Information 'Both restore actions identified the missing checked archive. Unchecking it enabled the remaining input.' -InformationAction Continue
+    } finally {
+        [IO.File]::Delete($offline)
+        [IO.File]::Delete($peer)
+    }
+}
+
 # Open Preview through its accessible button at the fitted window size. Check its public name and actual rendered row.
 function Test-GuiRestorePreview {
     param([IntPtr]$Handle, [int]$ProcessId, [string]$Archive, [string]$Source, [string]$Destination,
@@ -147,6 +179,7 @@ function Test-GuiRestorePreview {
     Invoke-GuiRestoreButton -Handle $Handle -Name 'Extract'
     [void](Wait-GuiPreviewElement -Handle $Handle -Name ('Destination: ' + $Destination))
     Write-Information 'Configured the destination with no checked archive and retained it after reselecting the Explorer input.' -InformationAction Continue
+    Test-GuiMissingRestoreInput -Handle $Handle -ProcessId $ProcessId -Archive $Archive -OpenButton $openButton
     $digests = @()
     $windowRect = New-Object FlitzZipNativeUi+RECT
     if (-not [FlitzZipNativeUi]::GetWindowRect($Handle, [ref]$windowRect)) { throw 'Cannot locate the preview window.' }

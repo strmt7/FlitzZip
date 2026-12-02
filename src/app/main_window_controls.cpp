@@ -84,9 +84,9 @@ bool MainWindow::can_start_compress(const UiState& state) const {
 
 // Purpose: Return whether Extract can start from a copied UI snapshot.
 // Inputs: `state` is a stable UI snapshot with queue paths and enable flags.
-// Outputs: Returns true when at least one selected queue item can be treated as an archive and no operation is running.
+// Outputs: Returns true when idle with a complete checked archive batch.
 bool MainWindow::can_start_extract(const UiState& state) const {
-    return !operation_running(state) && assess_extract_selection(state) == QueueArchiveReadiness::Ready;
+    return !operation_running(state) && assess_extract_selection(state).readiness == QueueArchiveReadiness::Ready;
 }
 
 // Purpose: Return whether Security verification can start from a copied UI snapshot.

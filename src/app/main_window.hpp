@@ -864,7 +864,7 @@ class MainWindow {
     // Purpose: Collect selectable archives; inputs: UI snapshot; outputs: cached regular-file candidates, not open
     // authority.
     [[nodiscard]] std::vector<std::filesystem::path> selected_extract_archive_paths(const UiState& state) const;
-    [[nodiscard]] QueueArchiveReadiness
+    [[nodiscard]] QueueArchiveSelection
     assess_extract_selection(const UiState& state, std::vector<std::filesystem::path>* archives = nullptr) const;
 
     // Purpose: Enqueue one folder-size scan when the Queue first renders a folder.

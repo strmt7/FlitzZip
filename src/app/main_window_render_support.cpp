@@ -221,10 +221,17 @@ std::wstring detected_archive_format_text(const std::vector<std::filesystem::pat
     return widen(archive_format_extension_info_for_path(format, paths.front()).display_name);
 }
 
-// Show initial classification in progress before displaying the complete archive selection.
-std::wstring selected_extract_archive_text(const std::vector<std::filesystem::path>& archives,
-                                           QueueArchiveReadiness readiness) {
-    if (readiness == QueueArchiveReadiness::Pending) {
+// The painted field, tooltip and accessibility description identify the same first failing queue row.
+std::wstring selected_extract_archive_text(QueueArchiveSelection selection,
+                                           std::span<const std::filesystem::path> queue,
+                                           std::span<const std::filesystem::path> archives) {
+    if (selection.blocked()) {
+        const auto& path = queue[selection.blocked_index].native();
+        return selection.readiness == QueueArchiveReadiness::Missing
+                   ? L"Missing archive \"" + path + L"\". Restore it or uncheck it in Queue."
+                   : L"Cannot access archive \"" + path + L"\". Restore access or uncheck it in Queue.";
+    }
+    if (selection.readiness == QueueArchiveReadiness::Pending) {
         return L"Checking selected archives...";
     }
     if (archives.empty()) {

@@ -519,6 +519,9 @@ class RestoreAccessible final : public IAccessible {
             if (view.policy && child == AccessibleOverwritePolicy::field) {
                 return string_result(value, L"Choose whether to ask before replacing existing files.");
             }
+            if (!view.action_help.empty() && (child == kButton || child == RestoreAccessibility::form_start)) {
+                return string_result(value, view.action_help.c_str());
+            }
             if (view.prompt && (child == CHILDID_SELF || is_button(view, child))) {
                 return string_result(value, prompt_description(*view.prompt).c_str());
             }
@@ -630,7 +633,8 @@ void RestoreAccessibility::update(HWND window, AccessibleRestoreLayout layout, b
             layout.queue_inputs.has_value() != prior.queue_inputs.has_value() ||
             layout.policy.has_value() != prior.policy.has_value() ||
             layout.navigation_locked != prior.navigation_locked || layout.preview != prior.preview ||
-            layout.prompt != prior.prompt || layout.destination != prior.destination) {
+            layout.prompt != prior.prompt || layout.destination != prior.destination ||
+            layout.action_help != prior.action_help) {
             ++state_->generation;
         }
         state_->layout = std::move(layout);

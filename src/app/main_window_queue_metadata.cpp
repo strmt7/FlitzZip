@@ -30,7 +30,7 @@ std::vector<std::filesystem::path> MainWindow::selected_extract_archive_paths(co
 }
 
 // Use the same selection for user feedback and job admission without copying paths merely to enable buttons.
-QueueArchiveReadiness MainWindow::assess_extract_selection(const UiState& state,
+QueueArchiveSelection MainWindow::assess_extract_selection(const UiState& state,
                                                            std::vector<std::filesystem::path>* archives) const {
     return inspect_queue_archives(state.queued_paths, state.queued_enabled, queue_metadata_, archives);
 }

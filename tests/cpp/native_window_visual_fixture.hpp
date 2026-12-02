@@ -75,7 +75,8 @@ class VisualSession final {
 
     // Purpose: Recognize public field values independently of product state and formatting.
     // Inputs: Field geometry, literal value and select/enabled appearance. Outputs: Exact interior glyph equality.
-    void require_field(const RECT& field, std::wstring_view text, bool select = true, bool enabled = true) {
+    void require_field(const RECT& field, std::wstring_view text, bool select = true, bool enabled = true,
+                       std::chrono::milliseconds timeout = 3s) {
         const RECT cell{field.left + px(10), field.top + px(21), field.right - px(select ? 30 : 10),
                         field.bottom - px(1)};
         require_native_observation(
@@ -85,7 +86,7 @@ class VisualSession final {
                                                 enabled ? flitzzip::app::kText : flitzzip::app::kSubtle,
                                                 DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
             },
-            "Native field does not display the independently expected value");
+            "Native field does not display the independently expected value", timeout);
     }
 
     // Purpose: Deliver wheel input using the Win32 screen-coordinate contract without moving the user's cursor.

@@ -293,7 +293,7 @@ std::optional<MainWindow::TextTooltipSource> MainWindow::field_text_tooltip_sour
         }
         std::vector<std::filesystem::path> archives;
         const auto selection = assess_extract_selection(state, &archives);
-        return TextTooltipSource{archive_cell, selected_extract_archive_text(archives, selection)};
+        return TextTooltipSource{archive_cell, selected_extract_archive_text(selection, state.queued_paths, archives)};
     }
     const RECT destination_cell = field_value_cell(destination_field, false);
     if (!contains_point(destination_cell, mouse_position_.x, mouse_position_.y)) {

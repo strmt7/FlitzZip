@@ -21,9 +21,10 @@ namespace flitzzip_test::native_window {
 using namespace std::chrono_literals;
 
 // Purpose: Poll an observable condition without retrying input or work.
-// Inputs: Instance-local predicate and diagnostic. Outputs: Success within three seconds or a descriptive failure.
-template <class Predicate> void require_native_observation(Predicate&& observe, const char* diagnostic) {
-    const auto deadline = std::chrono::steady_clock::now() + 3s;
+// Inputs: Instance-local predicate, diagnostic and deadline budget. Outputs: Success or a bounded failure.
+template <class Predicate>
+void require_native_observation(Predicate&& observe, const char* diagnostic, std::chrono::milliseconds timeout = 3s) {
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
     do {
         if (observe()) {
             return;

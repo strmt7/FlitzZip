@@ -90,11 +90,21 @@ class QueueMetadataCache final {
     bool stopped_ = false;
 };
 
-enum class QueueArchiveReadiness { Empty, Pending, Ready };
+enum class QueueArchiveReadiness { Empty, Pending, Ready, Missing, Unavailable };
 
-// Schedule every checked archive candidate. Return ordered files only after all initial classifications finish.
+// The first checked archive with a known failure identifies the row the user can repair or uncheck.
+struct QueueArchiveSelection {
+    QueueArchiveReadiness readiness = QueueArchiveReadiness::Empty;
+    std::size_t blocked_index = 0;
+
+    [[nodiscard]] bool blocked() const noexcept {
+        return readiness == QueueArchiveReadiness::Missing || readiness == QueueArchiveReadiness::Unavailable;
+    }
+};
+
+// Schedule every checked archive candidate. Publish ordered files only when the whole selection is ready.
 // Callers that need only button availability omit the output vector.
-[[nodiscard]] QueueArchiveReadiness inspect_queue_archives(std::span<const std::filesystem::path> paths,
+[[nodiscard]] QueueArchiveSelection inspect_queue_archives(std::span<const std::filesystem::path> paths,
                                                            const std::vector<bool>& enabled, QueueMetadataCache& cache,
                                                            std::vector<std::filesystem::path>* archives = nullptr);
 

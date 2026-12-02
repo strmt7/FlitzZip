@@ -43,6 +43,7 @@ struct AccessibleRestoreLayout {
     std::shared_ptr<const ExtractOverwritePrompt> prompt;
     std::array<RECT, 3> controls{};
     std::wstring destination;
+    std::wstring action_help;
     RECT client{};
     RECT button{};
     RECT rows{};

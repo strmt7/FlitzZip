@@ -96,8 +96,14 @@ void MainWindow::update_restore_accessibility(bool notify) {
                     if (state_.active_operation == OperationKind::Extract) {
                         layout.form = AccessibleExtractForm::Running;
                     } else {
-                        layout.form =
-                            can_start_extract(state_) ? AccessibleExtractForm::Ready : AccessibleExtractForm::Waiting;
+                        const auto selection = assess_extract_selection(state_);
+                        const bool idle = !operation_running(state_);
+                        layout.form = idle && selection.readiness == QueueArchiveReadiness::Ready
+                                          ? AccessibleExtractForm::Ready
+                                          : AccessibleExtractForm::Waiting;
+                        if (idle && layout.form == AccessibleExtractForm::Waiting) {
+                            layout.action_help = selected_extract_archive_text(selection, state_.queued_paths);
+                        }
                     }
                     layout.destination = state_.destination_directory.wstring();
                     layout.policy = AccessibleOverwritePolicy{state_.overwrite,

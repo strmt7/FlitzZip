@@ -155,12 +155,12 @@ void QueueMetadataCache::run() {
     (void)SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_END);
 }
 
-// A pending first classification can still add a file to this batch. Prime the whole selection and withhold partial
-// results. Completed refreshes may update the display cache. Each job independently opens and validates its inputs.
-QueueArchiveReadiness inspect_queue_archives(std::span<const std::filesystem::path> paths,
+// Keep querying later candidates so their first read or recovery can complete while an earlier row is blocked.
+// Each job independently opens and validates the files after admission.
+QueueArchiveSelection inspect_queue_archives(std::span<const std::filesystem::path> paths,
                                              const std::vector<bool>& enabled, QueueMetadataCache& cache,
                                              std::vector<std::filesystem::path>* archives) {
-    auto readiness = QueueArchiveReadiness::Empty;
+    QueueArchiveSelection selection;
     if (archives) {
         archives->clear();
     }
@@ -173,19 +173,26 @@ QueueArchiveReadiness inspect_queue_archives(std::span<const std::filesystem::pa
             continue;
         }
         const auto kind = cache.get(path).kind;
-        if (kind == QueueFileKind::Pending) {
-            readiness = QueueArchiveReadiness::Pending;
-        } else if (kind == QueueFileKind::File && readiness != QueueArchiveReadiness::Pending) {
-            readiness = QueueArchiveReadiness::Ready;
+        if (selection.blocked()) {
+            continue;
+        }
+        if (kind == QueueFileKind::Missing || kind == QueueFileKind::Unavailable) {
+            selection = {kind == QueueFileKind::Missing ? QueueArchiveReadiness::Missing
+                                                        : QueueArchiveReadiness::Unavailable,
+                         index};
+        } else if (kind == QueueFileKind::Pending) {
+            selection.readiness = QueueArchiveReadiness::Pending;
+        } else if (kind == QueueFileKind::File && selection.readiness != QueueArchiveReadiness::Pending) {
+            selection.readiness = QueueArchiveReadiness::Ready;
             if (archives) {
                 archives->push_back(path);
             }
         }
     }
-    if (readiness == QueueArchiveReadiness::Pending && archives) {
+    if (archives && selection.readiness != QueueArchiveReadiness::Ready) {
         archives->clear();
     }
-    return readiness;
+    return selection;
 }
 
 }  // namespace flitzzip::app

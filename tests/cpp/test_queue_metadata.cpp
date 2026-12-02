@@ -241,9 +241,10 @@ TEST_CASE(queue_metadata_archive_candidates_preserve_ticks_order_and_regular_fil
     const std::filesystem::path paths[]{"second.flzip", "ignored.txt", "unchecked.zip", "directory.zip", "first.zip"};
     const std::vector<bool> enabled{true, true, false, true};
     cache.synchronize(paths);
-    await_metadata([&] { return inspect_queue_archives(paths, enabled, cache) == QueueArchiveReadiness::Ready; });
+    await_metadata(
+        [&] { return inspect_queue_archives(paths, enabled, cache).readiness == QueueArchiveReadiness::Ready; });
     std::vector<std::filesystem::path> actual;
-    REQUIRE_EQ(inspect_queue_archives(paths, enabled, cache, &actual), QueueArchiveReadiness::Ready);
+    REQUIRE_EQ(inspect_queue_archives(paths, enabled, cache, &actual).readiness, QueueArchiveReadiness::Ready);
     REQUIRE_EQ(actual.size(), 2U);
     REQUIRE_EQ(actual[0], paths[0]);
     REQUIRE_EQ(actual[1], paths[4]);
@@ -267,19 +268,65 @@ TEST_CASE(queue_metadata_never_offers_a_partial_batch_while_a_checked_archive_is
     ReleaseReadGate release_on_exit{gate};
     cache.synchronize(paths);
     const std::vector<bool> both{true, true};
-    REQUIRE_EQ(inspect_queue_archives(paths, both, cache), QueueArchiveReadiness::Pending);
+    REQUIRE_EQ(inspect_queue_archives(paths, both, cache).readiness, QueueArchiveReadiness::Pending);
     REQUIRE_TRUE(entered.wait_for(5s) == std::future_status::ready);
     std::vector<std::filesystem::path> archives{"previous.zip"};
-    REQUIRE_EQ(inspect_queue_archives(paths, both, cache, &archives), QueueArchiveReadiness::Pending);
+    REQUIRE_EQ(inspect_queue_archives(paths, both, cache, &archives).readiness, QueueArchiveReadiness::Pending);
     REQUIRE_TRUE(archives.empty());
-    REQUIRE_EQ(inspect_queue_archives(paths, {true, false}, cache, &archives), QueueArchiveReadiness::Ready);
+    REQUIRE_EQ(inspect_queue_archives(paths, {true, false}, cache, &archives).readiness, QueueArchiveReadiness::Ready);
     REQUIRE_EQ(archives, std::vector{paths[0]});
-    REQUIRE_EQ(inspect_queue_archives(paths, {false, false}, cache, &archives), QueueArchiveReadiness::Empty);
+    REQUIRE_EQ(inspect_queue_archives(paths, {false, false}, cache, &archives).readiness, QueueArchiveReadiness::Empty);
     REQUIRE_TRUE(archives.empty());
     gate.release();
-    await_metadata(
-        [&] { return inspect_queue_archives(paths, both, cache, &archives) == QueueArchiveReadiness::Ready; });
+    await_metadata([&] {
+        return inspect_queue_archives(paths, both, cache, &archives).readiness == QueueArchiveReadiness::Ready;
+    });
     REQUIRE_EQ(archives, (std::vector{paths[0], paths[1]}));
+}
+
+// A checked archive may disappear after intake, or its metadata lookup may fail. Neither can silently narrow a restore.
+TEST_CASE(queue_metadata_blocks_a_batch_until_missing_or_unavailable_archives_recover_or_are_unchecked) {
+    const auto root = test_temp_dir("queue-metadata-incomplete-batch");
+    const std::filesystem::path paths[]{root / "ready.zip", root / "gone.zip", root / "offline.zip"};
+    std::ofstream(paths[0]).put('a');
+    std::ofstream(paths[2]).put('c');
+    std::atomic_bool offline{true};
+    QueueMetadataCache cache([&](const auto& path) {
+        if (path == paths[2] && offline.load()) {
+            return QueueFileMetadata{QueueFileKind::Unavailable, {}};
+        }
+        return flitzzip::app::read_queue_file_metadata(path);
+    });
+    cache.synchronize(paths);
+    await_metadata([&] {
+        return cache.get(paths[0]).kind == QueueFileKind::File && cache.get(paths[1]).kind == QueueFileKind::Missing &&
+               cache.get(paths[2]).kind == QueueFileKind::Unavailable;
+    });
+
+    std::vector<std::filesystem::path> archives{paths[0]};
+    const auto missing = inspect_queue_archives(paths, {true, true, true}, cache, &archives);
+    REQUIRE_EQ(missing.readiness, QueueArchiveReadiness::Missing);
+    REQUIRE_EQ(missing.blocked_index, 1U);
+    REQUIRE_TRUE(archives.empty());
+    const auto unavailable = inspect_queue_archives(paths, {true, false, true}, cache, &archives);
+    REQUIRE_EQ(unavailable.readiness, QueueArchiveReadiness::Unavailable);
+    REQUIRE_EQ(unavailable.blocked_index, 2U);
+    REQUIRE_TRUE(archives.empty());
+    REQUIRE_EQ(inspect_queue_archives(paths, {true, false, false}, cache, &archives).readiness,
+               QueueArchiveReadiness::Ready);
+    REQUIRE_EQ(archives, (std::vector{paths[0]}));
+
+    std::ofstream(paths[1]).put('b');
+    offline.store(false);
+    const auto refresh = QueueMetadataCache::Clock::now() + 3s;
+    (void)cache.get(paths[1], refresh);
+    (void)cache.get(paths[2], refresh);
+    await_metadata([&] {
+        return cache.get(paths[1]).kind == QueueFileKind::File && cache.get(paths[2]).kind == QueueFileKind::File;
+    });
+    REQUIRE_EQ(inspect_queue_archives(paths, {true, true, true}, cache, &archives).readiness,
+               QueueArchiveReadiness::Ready);
+    REQUIRE_EQ(archives, (std::vector{paths[0], paths[1], paths[2]}));
 }
 
 TEST_CASE(queue_metadata_refresh_observes_real_resize_delete_and_recreation) {
