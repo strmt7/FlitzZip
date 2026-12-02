@@ -116,9 +116,19 @@ function Test-GuiOverwritePolicy {
     Write-Information 'UI Automation selected both overwrite policies on the packaged Extract page.' -InformationAction Continue
 }
 
+# Require both controls to expose the same live reason through the separate Windows automation client.
+function Assert-GuiRestoreActionsBlocked {
+    param([IntPtr]$Handle, [string]$HelpText)
+    Initialize-GuiRestoreClient
+    foreach ($name in @('Preview', 'Start')) {
+        [void](Wait-GuiPreviewElement -Handle $Handle -Name $name -Button -Enabled $false -HelpText $HelpText)
+    }
+}
+
 # Lose a second checked archive after accepting it through the real file picker. An explicit uncheck admits the first.
 function Test-GuiMissingRestoreInput {
-    param([IntPtr]$Handle, [int]$ProcessId, [string]$Archive, [scriptblock]$OpenButton)
+    param([IntPtr]$Handle, [int]$ProcessId, [string]$Archive, [scriptblock]$OpenButton,
+          [string]$ScreenshotPath, [hashtable]$CaptureSize)
     $peer = Join-Path ([IO.Path]::GetDirectoryName($Archive)) ('restore-peer-' + [Guid]::NewGuid().ToString('N') + [IO.Path]::GetExtension($Archive))
     $offline = $peer + '.offline'
     [IO.File]::Copy($Archive, $peer)
@@ -129,14 +139,11 @@ function Test-GuiMissingRestoreInput {
         [void](Wait-GuiPreviewElement -Handle $Handle -Name 'Start' -Button -Enabled $true)
         [IO.File]::Move($peer, $offline)
         $reason = 'Missing archive "' + $peer + '". Restore it or uncheck it in Queue.'
-        foreach ($name in @('Preview', 'Start')) {
-            [void](Wait-GuiPreviewElement -Handle $Handle -Name $name -Button -Enabled $false -HelpText $reason)
-        }
+        Assert-GuiRestoreActionsBlocked -Handle $Handle -HelpText $reason
         [void][IO.Directory]::CreateDirectory($peer)
         $folderReason = 'Archive is now a folder "' + $peer + '". Restore the file or uncheck it in Queue.'
-        foreach ($name in @('Preview', 'Start')) {
-            [void](Wait-GuiPreviewElement -Handle $Handle -Name $name -Button -Enabled $false -HelpText $folderReason)
-        }
+        Assert-GuiRestoreActionsBlocked -Handle $Handle -HelpText $folderReason
+        [void](Save-FlitzZipScreenshot -Handle $Handle -Path $ScreenshotPath @CaptureSize)
         Invoke-GuiRestoreButton -Handle $Handle -Name 'Queue'
         [void](Wait-GuiPreviewElement -Handle $Handle -Name 'Add files' -Button)
         Invoke-ClientKey -Handle $Handle -VirtualKey 0x23
@@ -185,7 +192,8 @@ function Test-GuiRestorePreview {
     Invoke-GuiRestoreButton -Handle $Handle -Name 'Extract'
     [void](Wait-GuiPreviewElement -Handle $Handle -Name ('Destination: ' + $Destination))
     Write-Information 'Configured the destination with no checked archive and retained it after reselecting the Explorer input.' -InformationAction Continue
-    Test-GuiMissingRestoreInput -Handle $Handle -ProcessId $ProcessId -Archive $Archive -OpenButton $openButton
+    Test-GuiMissingRestoreInput -Handle $Handle -ProcessId $ProcessId -Archive $Archive -OpenButton $openButton `
+        -ScreenshotPath "$BasePath-Blocked-Archive$Extension" -CaptureSize $CaptureSize
     $digests = @()
     $windowRect = New-Object FlitzZipNativeUi+RECT
     if (-not [FlitzZipNativeUi]::GetWindowRect($Handle, [ref]$windowRect)) { throw 'Cannot locate the preview window.' }
@@ -262,4 +270,4 @@ function Test-GuiRestorePreview {
     }
 }
 
-Export-ModuleMember -Function Test-GuiRestorePreview
+Export-ModuleMember -Function Test-GuiRestorePreview, Assert-GuiRestoreActionsBlocked

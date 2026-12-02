@@ -256,16 +256,6 @@ TEST_CASE(main_window_extract_missing_checked_archive_blocks_both_actions_until_
     require_blocked(L"Missing archive \"" + queued + L"\". Restore it or uncheck it in Queue.");
     std::filesystem::create_directory(second);
     require_blocked(L"Archive is now a folder \"" + queued + L"\". Restore the file or uncheck it in Queue.");
-    // A long recovery hint can be clipped in the field. Hover publishes the tooltip below it and leave removes it.
-    const RECT below{form.archive.left + ui.px(32), form.archive.bottom + ui.px(8), form.archive.left + ui.px(72),
-                     form.archive.bottom + ui.px(14)};
-    const auto background = ui.pixels(below);
-    HiddenController::send(ui.window, WM_MOUSEMOVE, 0,
-                           MAKELPARAM(form.archive.left + ui.px(25), form.archive.bottom - ui.px(8)));
-    HiddenController::send(ui.window, WM_TIMER, flitzzip::app::kTextTooltipTimer);
-    REQUIRE_TRUE(ui.pixels(below) != background);
-    HiddenController::send(ui.window, WM_MOUSELEAVE);
-    REQUIRE_EQ(ui.pixels(below), background);
     click_native_control(ui.window, form.stop);
     click_native_control(ui.window, form.start);
     REQUIRE_EQ(ui.launcher.attempts.load(), 0U);

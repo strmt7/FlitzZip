@@ -253,6 +253,16 @@ function Assert-GuiTextTooltip {
         Save-GuiHoverQueueReady -Handle $Handle -Dpi $Dpi -Prefix "$BasePath-Hover-Queue-Restored" -Extension $Extension
         Invoke-SidebarClick -Handle $Handle -Dpi $Dpi -PageIndex 2 -Synchronous
         Assert-GuiTooltipCycle -Handle $Handle -Dpi $Dpi -X 250 -Y 160 -Prefix "$BasePath-Hover-Extract-Archive" -Extension $Extension
+        # A real pointer over the visible window owns the hover timer and its native leave notifications.
+        $offline = $archive + '.' + [Guid]::NewGuid().ToString('N')
+        [IO.File]::Move($archive, $offline)
+        try {
+            [void][IO.Directory]::CreateDirectory($archive)
+            try {
+                Assert-GuiRestoreActionsBlocked -Handle $Handle -HelpText ('Archive is now a folder "' + $archive + '". Restore the file or uncheck it in Queue.')
+                Assert-GuiTooltipCycle -Handle $Handle -Dpi $Dpi -X 250 -Y 160 -Prefix "$BasePath-Hover-Extract-Blocked" -Extension $Extension
+            } finally { [IO.Directory]::Delete($archive) }
+        } finally { [IO.File]::Move($offline, $archive) }
         Invoke-SidebarClick -Handle $Handle -Dpi $Dpi -PageIndex 1 -Synchronous
         Invoke-ClientMove -Handle $Handle -Dpi $Dpi -DesignX 250 -DesignY 160
         Start-Sleep -Milliseconds 650
