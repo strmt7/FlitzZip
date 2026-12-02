@@ -221,14 +221,30 @@ function Invoke-FlitzZipPortableSmoke {
         Expand-Archive -LiteralPath $ArchivePath -DestinationPath $packageRoot -ErrorAction Stop
         & $Test $packageRoot $workspace
     } finally {
-        $owned = Get-Item -LiteralPath $workspace -Force -ErrorAction Stop
-        $resolved = [IO.Path]::GetFullPath($owned.FullName)
-        if ($resolved -cne [IO.Path]::GetFullPath($workspace) -or
-            [IO.Path]::GetDirectoryName($resolved) -cne [IO.Path]::GetDirectoryName($workspace) -or
-            ($owned.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-            throw 'Refusing redirected portable smoke workspace cleanup.'
+        $retryDelays = @(100, 250, 500, 1000)
+        for ($attempt = 0; ; ++$attempt) {
+            try {
+                $owned = Get-Item -LiteralPath $workspace -Force -ErrorAction Stop
+            } catch [System.Management.Automation.ItemNotFoundException] {
+                if ($attempt -gt 0) { break }
+                throw
+            }
+            $resolved = [IO.Path]::GetFullPath($owned.FullName)
+            if ($resolved -cne [IO.Path]::GetFullPath($workspace) -or
+                [IO.Path]::GetDirectoryName($resolved) -cne [IO.Path]::GetDirectoryName($workspace) -or
+                -not $owned.PSIsContainer -or ($owned.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                throw 'Refusing redirected portable smoke workspace cleanup.'
+            }
+            try {
+                Remove-Item -LiteralPath $resolved -Recurse -Force -ErrorAction Stop
+                break
+            } catch [IO.IOException] {
+                # Windows can briefly retain closed descendants. Retry directory-not-empty and file sharing errors.
+                $code = $_.Exception.HResult -band 0xFFFF
+                if ($attempt -ge $retryDelays.Count -or $code -notin @(32, 33, 145)) { throw }
+                Start-Sleep -Milliseconds $retryDelays[$attempt]
+            }
         }
-        Remove-Item -LiteralPath $resolved -Recurse -Force -ErrorAction Stop
     }
 }
 

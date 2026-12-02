@@ -484,6 +484,32 @@ function Test-PortableSmokeLifecycle {
     if ($state.calls -ne 3 -or (Test-Path -LiteralPath $state.workspace)) {
         throw 'Portable extraction could not recover after a failed archive.'
     }
+
+    $cleanup = [pscustomobject]@{ attempts = 0; failure = [IO.IOException]::new('directory not empty', -2147024751) }
+    function Invoke-PortableRemovalProbe {
+        [CmdletBinding()]
+        param([string]$LiteralPath, [switch]$Recurse, [switch]$Force)
+        if ($LiteralPath -ceq $state.workspace -and (++$cleanup.attempts) -le 2) {
+            throw $cleanup.failure
+        }
+        Microsoft.PowerShell.Management\Remove-Item @PSBoundParameters
+    }
+    Set-Alias -Name Remove-Item -Value Invoke-PortableRemovalProbe -Scope Local
+    $result = Invoke-FlitzZipPortableSmoke -ArchivePath $archive -WorkRoot $work -Test $consume -Confirm:$false
+    if ($result -cne 'consumer completed' -or $state.calls -ne 4 -or $cleanup.attempts -ne 3 -or
+        (Test-Path -LiteralPath $state.workspace)) {
+        throw 'Portable cleanup should retry transient removal without rerunning the consumer.'
+    }
+    $cleanup.attempts = 0
+    $cleanup.failure = [IO.IOException]::new('unrelated I/O failure', -2147024809)
+    Assert-RuntimeRejected -ExpectedMessage 'unrelated I/O failure' -Action {
+        Invoke-FlitzZipPortableSmoke -ArchivePath $archive -WorkRoot $work -Test $consume -Confirm:$false | Out-Null
+    }
+    if ($state.calls -ne 5 -or $cleanup.attempts -ne 1 -or
+        -not (Test-Path -LiteralPath $state.workspace -PathType Container)) {
+        throw 'An unrelated I/O failure should stop portable cleanup immediately.'
+    }
+    Microsoft.PowerShell.Management\Remove-Item -LiteralPath $state.workspace -Recurse -Force
 }
 
 try {
