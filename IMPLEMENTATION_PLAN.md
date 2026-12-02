@@ -15,59 +15,26 @@ Completed chronological reports belong in local artifacts and Git history.
 
 ## Current Assessment
 
-The latest complete CPU distribution rehearsal tested `af7baac`. The CPU
-smoke sets the persisted fallback preference and runs the packaged binaries.
-[Source commit](https://github.com/strmt7/FlitzZip/commit/af7baac0b7d252544f997d4ea7ab73e40358d232) · [Detailed plan](docs/development/release-implementation-plan.md)
+The latest complete CPU qualification tested `9cec44b` on 2 December 2026. Its portable and installed programs ran with CPU fallback. The implementation plan gives the architecture decisions, fixtures, commands and remaining acceptance steps. [Qualified source](https://github.com/strmt7/FlitzZip/commit/9cec44b9ffd23eaaf66661a8ed023fd1baf840fd) · [Detailed plan](docs/development/release-implementation-plan.md)
 
-The first shortcut rehearsal repaired the CLI using `/fa`. The MSI log showed
-`REINSTALLMODE=a`, which repairs files. The replay used `/fas` to recreate both
-missing links and launch the app again. A separate desktop regression reproduced
-an ampersand disappearing from a named overwrite target. The shared Win32 text
-renderer now displays literal filenames. The original build failed the painted
-text comparison. The repaired build painted the complete filename, preserved
-existing bytes after Cancel, and restored the expected bytes after approval.
-A local Wine replay of the Win64 app verified default Cancel and keyboard retry
-at 96 and 144 DPI. [Original shortcut run](https://github.com/strmt7/FlitzZip/actions/runs/46840194245/job/143318547827) ·
-[Windows repair modes](https://learn.microsoft.com/en-us/windows/win32/msi/reinstallmode)
-
-C02 now counts LZMA-Alone verification output directly in the SDK dictionary.
-The fixed Win64 comparison removed 131,073 bytes of copying from verification.
-Extraction kept the same buffer and restored identical bytes. Sixteen focused
-tests passed. The public CLI verified 14 independent streams and restored three
-selected fixtures, including an archive that crossed compressed input windows.
-Debug coverage exercised all 31 mapped executable lines in the adapter change.
-[Stream contracts](docs/compatibility-stream-contracts.md#extraction-boundary-inventory)
-
-| Area | Verified result |
+| Area | Evidence from the product and its consumers |
 | --- | --- |
-| Archive operations | All 13 writers created, verified and restored exact file bytes through the Win64 CLI. The 12 compatibility writers passed 42 independent readbacks. Nine directory writers excluded their own output on repeat backup. Compact inspect emitted 341 bytes of JSON for a 2,048-member ZIP. [Archive evidence](docs/development/release-implementation-plan.md#3-prove-backup-and-restore-through-public-commands) |
-| Windows correctness | Hosted CPU validation passed 1,476 native cases, 8 CTest suites and the 36-format packaged matrix. Windows 2025 Release passed 9 CTest suites on the same source. [CPU package job](https://github.com/strmt7/FlitzZip/actions/runs/46845410840/job/143336307721) · [Release job](https://github.com/strmt7/FlitzZip/actions/runs/46845410662/job/143336309891) |
-| Desktop | Native Windows UI Automation selected and enumerated the same member in Preview, checked New and File exists and the complete Unicode archive-to-destination label, then cancelled and approved a retry involving a literal ampersand. The restored bytes matched. Twelve captures cover all eight pages and the restore decisions at a 1,008 × 689 client size and 96 DPI. [Package receipt and desktop captures](https://github.com/strmt7/FlitzZip/actions/runs/46845410840/artifacts/15587846614) |
-| Distribution | All 136 declared files matched. Portable, installed and repaired CLIs restored the repeated FLZIP backup and an independently produced ZIP. FLZIP wire versions 1 and 6 passed independent byte checks. Both installed links targeted the packaged app, and the Start Menu link launched it before and after repair. Uninstall removed both links and preserved the preferences file and unrelated sentinel. A separate fixture passed 13 installer transactions including rollback, upgrades and downgrade refusal. [Fixture transaction logs](https://github.com/strmt7/FlitzZip/actions/runs/46777091856/artifacts/15554513264) |
-| Corresponding source | Verified all 1,223 materialized files against the exact Git source, including the pinned wimlib source and required notices. |
-| Debug coverage | The CPU collector recorded 22,323 of 24,766 executable lines in 194 files. Across `11396b5..af7baac`, 3,539 of 4,146 mapped changed lines ran, including the literal-text fix. The report lists 98 unmeasured sources. Its 26 missing changed files comprise 25 headers and the GUI entry point, which the portable desktop smoke exercises. 5 other changed files had no mapped changed line. Full GUI-host and device collection remain open. The repository policy step was skipped for this change. Its earlier failure remains with the separate owner. [Earlier policy result](https://github.com/strmt7/FlitzZip/actions/runs/46834401915) · [Source-bound coverage](https://github.com/strmt7/FlitzZip/actions/runs/46845410662/artifacts/15588231998) |
+| Windows correctness | The CPU package job passed 1,483 native cases, all 8 CTest suites and the 36-format public matrix. Windows 2025 Release passed its selected tests. The Debug build, CPU tests and coverage succeeded. Its separately owned repository policy step failed. [Package job](https://github.com/strmt7/FlitzZip/actions/runs/46880862713/job/143459217042) · [Release job](https://github.com/strmt7/FlitzZip/actions/runs/46880863135/job/143459219336) · [Debug job](https://github.com/strmt7/FlitzZip/actions/runs/46880863135/job/143459218605) |
+| Desktop recovery | Queue exposes both file pickers and every page to Windows accessibility. The portable smoke opened and cancelled the real Windows shell dialogs, navigated to Extract and checked the named destination, member state, cancellation and approved recovery. Native tests verified that Stop preserves an existing target, retry writes the expected bytes and fractional coordinates hit the correct control on a negative virtual screen. The artifact includes 12 captures of all eight pages and restore decisions at a 1,008 × 689 client size and 96 DPI. [Package receipt and captures](https://github.com/strmt7/FlitzZip/actions/runs/46880862713/artifacts/15604022681) |
+| Archive interoperability | The packaged CLI restored an independently authored extensionless Zstandard stream with leading metadata. A separate public Win64 comparison restored 19 of 19 valid inputs and rejected both ambiguous controls. Earlier qualification covered all 13 writers, 42 independent readbacks across 12 compatibility writers and repeat backups with nine directory writers. A 2,048-member ZIP produced a 341-byte summary. LZMA verification removed 131,073 bytes of copying in its fixed comparison. [Archive procedures](docs/development/release-implementation-plan.md#3-prove-backup-and-restore-through-public-commands) · [LZMA contract](docs/compatibility-stream-contracts.md#extraction-boundary-inventory) |
+| Installation | All 136 declared files matched. Portable, installed and repaired CLIs recovered a repeated FLZIP backup and an independent ZIP. FLZIP wire versions 1 and 6 passed independent byte checks. Start Menu launch worked before and after repair. Uninstall preserved the preferences and unrelated user file. A separate fixture exercised 13 installer transactions, including rollback, upgrades and downgrade refusal. [Distribution procedure](docs/development/persistence-and-upgrades.md#rehearsing-the-cpu-distribution) · [Transaction logs](https://github.com/strmt7/FlitzZip/actions/runs/46777091856/artifacts/15554513264) |
+| Source and architecture | The corresponding-source ZIP matched all 1,227 tracked files byte for byte. The full tree contains 377,463 physical text lines. The CPU product index covers 48,610 lines across 238 files. All 235 eligible native sources and headers reached a Windows-target compiler, and all 200 product and test translation units passed. [Source review](docs/development/release-implementation-plan.md#source-review-and-architecture) |
+| Debug coverage | The CPU tests executed 22,517 of 24,929 measured executable lines across 198 files. For `11396b5..9cec44b`, 3,754 of 4,332 mapped changed lines ran. The report lists 96 unmeasured sources. 24 changed files were absent and 6 had no mapped changed line. Interactive GUI-host and device collection have separate scopes. [Coverage artifact](https://github.com/strmt7/FlitzZip/actions/runs/46880863135/artifacts/15602544366) · [Reproduce the comparison](docs/code-coverage.md#review-a-candidate-range) |
 
 | Internal CPU artifact | SHA-256 |
 | --- | --- |
-| Portable ZIP | `c47a0dbccc6176a22b1edbbfcb224dce558f443f170bfd85de4cac08c1f3dcb7` |
-| Per-machine MSI | `92a25c937a2e1c39a25465d10c0349cd7eaa5df04da63db8ef11605b4d9614c7` |
-| Portable GUI | `7f91144909b822d73fe9c4aa8d255a15b2ae55ce534efb831245b2532d5d6542` |
-| Portable CLI | `61e2ff32c41845897ff874cf8600accd1a31996449c62c227322464f20b67c78` |
-| Corresponding-source ZIP | `7fe54868e45e884e8e9ef922dcef4418fe745e5f860445ff034b9056abe95dad` |
+| Portable ZIP | `c0cd96a472145f6dc60b6474c8a2875c0f1c25be33c4eebcffe9b62cd409a0d3` |
+| Per-machine MSI | `e10f161d01a63ec3c5a2461ce8c08b4606ec4a6d50000d123f23f635e28afd55` |
+| Portable GUI | `cba4c1c3bb50e3857aef5782eaf4ca3b778a36db88595ff2142a9f23c6178541` |
+| Portable CLI | `1d10877df041d678d5f7804b7b4b2e52905c5e3777437e762b36a2c40b2e99fb` |
+| Corresponding-source ZIP | `86f6893cb8bdb5fa0e4eb893560a6b285b93f63542f2e8114720df39f04a5e63` |
 
-To review a new candidate, find its package run by full commit ID and check the
-receipt's `sourceCommit` and executable digests. For coverage, intersect the
-new-side `src/` lines from `git diff --unified=0` over the complete range with
-`native.xml`. Use `summary.json` for the unmeasured-file list and binary
-identities. Keep unmapped lines outside the executable denominator.
-
-```powershell
-gh run list --workflow cpu-package-validation.yml --branch main --commit $source
-```
-
-Preserve the [streaming boundary inventory](docs/compatibility-stream-contracts.md#extraction-boundary-inventory)
-for archive edits. Earlier records retain the historical freeze and PowerShell 5
-analyzer crash. Compression and speed comparisons require a representative workload.
+For a later candidate, find its CPU package run by full commit ID. Compare the receipt’s `sourceCommit` and binaries with the selected artifacts. Use the original comparison base and downloaded GitHub metadata with `tools.coverage_delta`. Its default output contains totals and missing scopes. Add `--details` to locate individual uncovered lines. Historical receipts qualify their recorded inputs. [Coverage procedure](docs/code-coverage.md#review-a-candidate-range)
 
 ## Release Blockers
 
@@ -93,19 +60,12 @@ analyzer crash. Compression and speed comparisons require a representative workl
 
 ## Execution Order
 
-| Phase | Evidence to carry forward |
-| --- | --- |
-| Correct a defect on `main` | Original failing case, a sensitive regression control and the passing public consumer. |
-| Qualify the complete change | Exact source range, native registry, public format compatibility, affected desktop and coverage results. |
-| Test the distribution | Source and package digests, independent byte comparisons, disposable installer logs and evidence of preserved user files. |
-| Hand off the candidate | Verified GitHub identity, current hosted results, hardware and security owner decisions, then maintainer authorization. |
-
 Select the affected commands with the [verification planner](docs/targeted-verification.md).
-Keep the original comparison range when repairing a failure. Record measurement
-and security commands under their existing owners. A change to installed
-documentation also changes the payload. Earlier binary evidence applies to
-its recorded inputs. The [coverage policy](docs/code-coverage.md#release-acceptance)
-defines how to treat missing scopes.
+Keep the original comparison range when repairing a failure. Record the original
+regression, passing public consumer, source identity and executable digests.
+Rebuild the distribution when an installed manual changes. The
+[coverage policy](docs/code-coverage.md#release-acceptance) defines how to
+record missing scopes.
 
 ## Product priorities from the repository review
 
