@@ -383,14 +383,14 @@ void draw_graph_series(HDC dc, const RECT& rect, std::span<const double> values,
     });
 }
 
-// Purpose: Draw UTF-16 text with the currently selected font.
+// Purpose: Draw literal UTF-16 text with the currently selected font.
 // Inputs: `dc` is the target, `rect` is the layout box, `text` is display text, `color` is text color, and `format` is
 // DrawTextW flags. Outputs: Writes text into `dc` without mutating the caller's rectangle.
 void draw_text(HDC dc, const RECT& rect, std::wstring_view text, COLORREF color, UINT format) {
     SetBkMode(dc, TRANSPARENT);
     SetTextColor(dc, color);
     RECT copy = rect;
-    DrawTextW(dc, text.data(), static_cast<int>(text.size()), &copy, format);
+    DrawTextW(dc, text.data(), static_cast<int>(text.size()), &copy, format | DT_NOPREFIX);
 }
 
 // Purpose: Draw one graph-axis text label as a top-layer overlay.

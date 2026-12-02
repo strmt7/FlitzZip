@@ -82,7 +82,8 @@ class VisualSession final {
             [&] {
                 paint();
                 return native_cell_text_matches(frame.dc(), cell, GetDpiForWindow(window), text,
-                                                enabled ? flitzzip::app::kText : flitzzip::app::kSubtle);
+                                                enabled ? flitzzip::app::kText : flitzzip::app::kSubtle,
+                                                DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
             },
             "Native field does not display the independently expected value");
     }

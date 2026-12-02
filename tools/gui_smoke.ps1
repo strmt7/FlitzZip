@@ -2170,7 +2170,8 @@ function Assert-CompactFormLayout {
 $smokeRoot = Join-Path $repo "out\gui-smoke-work"
 $smokeDestination = Join-Path $smokeRoot ("FlitzZip-destination-" + [char]0x03A9)
 New-Item -ItemType Directory -Force -Path $smokeRoot | Out-Null
-$smokeInput = Join-Path $smokeRoot "drag-drop-input.txt"
+$smokeInputName = if ($RestorePreviewOnly) { 'report & r.txt' } else { 'drag-drop-input.txt' }
+$smokeInput = Join-Path $smokeRoot $smokeInputName
 $smokeFolder = Join-Path $smokeRoot "folder-input"
 $smokeArchive = Join-Path $smokeRoot "valid-input.flzip"
 $smokeCloseFile = Join-Path $smokeRoot "close.request"

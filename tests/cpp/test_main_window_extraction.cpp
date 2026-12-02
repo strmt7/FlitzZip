@@ -71,10 +71,9 @@ std::filesystem::path create_native_extraction_archive(const ControllerFixture& 
     return archive;
 }
 
-// Purpose: Locate the two visible overwrite actions without reading private modal state.
-// Inputs: Owned hidden HWND and its public DPI-scaled client/workspace geometry.
-// Outputs: Continue and Cancel hit rectangles in visual order.
-std::array<RECT, 2> native_overwrite_actions(HWND window) {
+// Purpose: Locate the painted confirmation without reading private modal state.
+// Inputs: Owned hidden HWND and its public DPI-scaled client/workspace geometry. Outputs: Dialog bounds.
+RECT native_overwrite_panel(HWND window) {
     RECT client{};
     REQUIRE_TRUE(GetClientRect(window, &client) != FALSE);
     const auto content = native_content_rect(window);
@@ -82,9 +81,17 @@ std::array<RECT, 2> native_overwrite_actions(HWND window) {
     const auto px = [dpi](int value) { return MulDiv(value, dpi, 96); };
     const int modal_left = content.left + (client.right - content.left - px(620)) / 2;
     const int modal_top = content.top + (content.bottom - content.top - px(258)) / 2;
-    const int modal_right = modal_left + px(620);
-    const int button_bottom = modal_top + px(258) - px(22);
-    const RECT cancel{modal_right - px(22) - px(110), button_bottom - px(36), modal_right - px(22), button_bottom};
+    return {modal_left, modal_top, modal_left + px(620), modal_top + px(258)};
+}
+
+// Purpose: Locate the two visible overwrite actions from the public dialog geometry.
+// Inputs: Owned hidden HWND. Outputs: Continue and Cancel hit rectangles in visual order.
+std::array<RECT, 2> native_overwrite_actions(HWND window) {
+    const auto modal = native_overwrite_panel(window);
+    const auto dpi = static_cast<int>(GetDpiForWindow(window));
+    const auto px = [dpi](int value) { return MulDiv(value, dpi, 96); };
+    const int button_bottom = modal.bottom - px(22);
+    const RECT cancel{modal.right - px(22) - px(110), button_bottom - px(36), modal.right - px(22), button_bottom};
     const RECT allow{cancel.left - px(12) - px(142), cancel.top, cancel.left - px(12), cancel.bottom};
     return {allow, cancel};
 }
@@ -572,14 +579,17 @@ TEST_CASE(main_window_restore_automation_returns_selected_simple_provider) {
     REQUIRE_EQ(item->Select(), static_cast<HRESULT>(UIA_E_ELEMENTNOTAVAILABLE));
 }
 
-// Explicit approval belongs to one named conflict. A stale Allow button cannot approve a later retry.
+// Approval names the same literal file in the painted field and the accessibility tree, and applies to one attempt.
 TEST_CASE(main_window_accessible_overwrite_confirmation_cancel_retry_and_allow) {
     NativeAccessibilityApartment apartment;
     NativeQueueFence fence;
     VisualSession ui;
     fence.attach(ui.window);
-    const auto archive = create_native_extraction_archive(ui.fixture);
-    const auto target = ui.fixture.output / L"source.txt";
+    const auto member = ui.fixture.root / L"report & r.txt";
+    std::filesystem::copy_file(ui.fixture.input, member);
+    const auto archive = ui.fixture.root / L"input.zip";
+    flitzzip::compress_zip({member}, archive);
+    const auto target = ui.fixture.output / member.filename();
     const auto unrelated = ui.fixture.output / L"unrelated.txt";
     std::ofstream(target, std::ios::binary) << "keep until approved";
     std::ofstream(unrelated, std::ios::binary) << "preserve unrelated file";
@@ -623,6 +633,9 @@ TEST_CASE(main_window_accessible_overwrite_confirmation_cancel_retry_and_allow) 
         return dialog;
     };
     auto first = prompt(1);
+    const auto panel = native_overwrite_panel(ui.window);
+    ui.require_field({panel.left + ui.px(24), panel.top + ui.px(132), panel.right - ui.px(24), panel.top + ui.px(186)},
+                     target.wstring(), false);
     REQUIRE_EQ(first->accDoDefaultAction(accessible_child(2)), S_OK);
     (void)wait_accessible_root(ui.window, L"Extract");
     REQUIRE_EQ(read_native_fixture(target), "keep until approved");

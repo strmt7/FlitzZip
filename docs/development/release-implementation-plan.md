@@ -4,30 +4,7 @@ The target is FlitzZip 0.8.0 for Windows 11 x64. A user should be able to make a
 
 ## Qualification record
 
-The current development target is a CPU-recoverable Windows archive. The maintainer selects the eventual HIP-enabled candidate and owns publication. The repository status links the latest tested source, package receipts and remaining approvals. GitHub-hosted tests run on Windows Server 2022. Interactive Windows 11 acceptance has a separate owner and procedure below. [Current status](https://github.com/strmt7/FlitzZip/blob/main/IMPLEMENTATION_PLAN.md#current-assessment) · [Hosted Windows package runs](https://github.com/strmt7/FlitzZip/actions/workflows/cpu-package-validation.yml?query=branch%3Amain)
-
-| User outcome | Completed verification | Acceptance still needed |
-| --- | --- | --- |
-| Make a second backup | All 13 public writers created, verified and restored exact file bytes through a Win64 CLI. The 12 compatibility writers passed 42 independent readbacks. Nine directory-capable writers excluded their existing output on a repeated backup. The catalog declared 36 formats, 47 suffixes, 34 extractors, 17 inventories and 24 direct verifiers. | Repeat the affected writer and an independent producer or reader when its wire representation changes. |
-| Know what a restore will change | The CLI and desktop share the destination decision. A separate Win64 process enumerated Back, the archive header and all 2,048 members. It selected the last member, read its entire name and destination state, then returned to Preview. Fifteen Win64 restore cases cover the model, native window and UI Automation provider. All eight pages rendered at 96 and 144 DPI. | Record actual Narrator speech and move a live window between differently scaled Windows 11 monitors. |
-| Choose whether to overwrite | The dialog names the first real match and initially focuses Cancel. A separate process cancelled, retried, rejected the obsolete Allow action and approved the new request. Only the matching file changed. A control observed two dialog starts and two ends. | Repeat the complete restore with Explorer and Narrator on Windows 11, including Stop and changing the destination between attempts. |
-| Recover on another CPU machine | The native wire check independently decodes six entries and 524,420 bytes, including Raw, Fill, DEFLATE and Zstandard. The portable CLI now checks and restores that archive and a frozen 103-byte version-one archive with a UTF-8 path. Win64 CPython 3.14.8 ran both cases against a freshly unpacked CLI and its actual libzstd DLL. | Run the same fixtures through the frozen candidate and bind the executables and bundled DLL to that source. |
-| Install, repair and remove the app | A supported Windows rehearsal compared 136 declared package files. Portable, installed and repaired CLIs restored a repeated FLZIP backup and an independently produced ZIP. Removing the CLI forced MSI repair to reconstruct it. Uninstall preserved an unrelated file. A separate installer fixture exercised 13 transactions, including direct/skipped upgrades, rollback and downgrade refusal. | Rehearse the final candidate's actual packages, record the corresponding source offer and confirm its target installation scope. |
-| Establish a release decision | Windows Debug and Release ran the native suite and CLI matrix. A measured Debug CPU report for `a332dfd` covered 21,945 of 24,270 executable lines in 193 files, with 97 source files outside that measurement. Codecov received the report. The later repository policy step failed and belongs to the separate security owner. | Qualify the physical AMD device, account for the affected coverage scopes and close the separately owned admission work on the chosen source. |
-
-### Published evidence
-
-| Checkpoint | Reproducible result |
-| --- | --- |
-| Archive integration | Development commit `023708b` integrated 153 paths. The original MSVC runs found a missing TAR-header diagnostic and an assertion that counted an early zero-byte validation callback as decoding. `f01de03` repaired both and corrected the fixture runner receipt. The hosted component and native tests then passed. [Integration](https://github.com/strmt7/FlitzZip/commit/023708bc2d72e6e5b1fa8bc4d2d574f8f4e41d2f) · [Windows tests](https://github.com/strmt7/FlitzZip/actions/runs/46751240296) · [Component contracts](https://github.com/strmt7/FlitzZip/actions/runs/46751240264/job/143014635918) |
-| Public commands and coverage | `0272ac0` fixed a single-line Gzip result in the PowerShell format matrix, added compact inspection and enabled full CPU correctness selection. `206cb3e` corrected an obsolete TAR expectation and gave instrumented consumers separate bounded deadlines. The rebuilt Debug collector completed on Windows. [Passing Release matrix](https://github.com/strmt7/FlitzZip/actions/runs/46756777890/job/143034389651) · [Coverage artifact](https://github.com/strmt7/FlitzZip/actions/runs/46767460882/artifacts/15552302867) |
-| Installer transactions | The disposable fixture produced install, repair, authorized replacement, upgrade, rollback, downgrade rejection and removal logs. Evidence ZIP SHA-256 `ee0c8db06d399d0c0dae1b9709150b9d83da76a77c38023e7091510b66fa2bba`. [Lifecycle job](https://github.com/strmt7/FlitzZip/actions/runs/46751240264/job/143017332718) · [Transaction logs](https://github.com/strmt7/FlitzZip/actions/runs/46751240264/artifacts/15542554495) |
-| Actual CPU distribution | The `90be1e3` package run passed 1,472 selected native cases and eight correctness CTest suites. Its ZIP SHA-256 was `8c7ede4072029bad4fb60cea58b4013236ed7887575bf5f8f607f7459423c7f0` and MSI SHA-256 was `81f7be71eb551bd6a87608c13b8252b373946012b20c35cc247da0f778551439`. The two-archive lifecycle and full packaged format matrix passed. The trailing desktop test exposed a screen-size assumption. [Package job](https://github.com/strmt7/FlitzZip/actions/runs/46762723739/job/143055256235) · [Hashed receipts and logs](https://github.com/strmt7/FlitzZip/actions/runs/46762723739/artifacts/15549341348) |
-| Desktop restoration | `c4b3bb4` added preview and real overwrite review. `a332dfd` exposed full inventory rows. `bc09e9e` exposed the destination and current overwrite decision and started the package smoke with an Explorer-style archive argument. At 1,008 by 689 pixels the packaged app reached Extract. MSAA returned the three expected actions. Managed UI Automation returned only the window title. The application now implements a native UI Automation fragment for the same controls, inventory and modal. [Restore source](https://github.com/strmt7/FlitzZip/commit/bc09e9ed17500d33cdca3a47f312f0d9155e528c) · [Windows desktop job](https://github.com/strmt7/FlitzZip/actions/runs/46772553754/job/143089560140) |
-
-On `bc09e9e`, all 1,474 selected CPU cases and eight correctness suites passed. The portable CLI passed the matrix for all 36 formats, and the MSI lifecycle passed. The subsequent desktop check recorded the native UI Automation discrepancy above. The received evidence ZIP matched SHA-256 `dd804ea7376b278a2c4845c4fe0e158f1c5bab5a6c5efe4408dcddc93fb90c0d`. [Receipt and screenshots](https://github.com/strmt7/FlitzZip/actions/runs/46772553754/artifacts/15554381244)
-
-GitHub retains development artifact downloads for seven days. The source commits, commands, job logs and recorded digests identify the inputs for a new run after an artifact expires. The public README quick start also passed a byte comparison after restoring the 35,156-byte repository license.
+The root status records the latest tested source, CPU qualification, package digests and outstanding approvals. GitHub-hosted tests run on Windows Server 2022. The interactive procedure below uses Windows 11. GitHub retains development artifacts for seven days. Save the relevant receipts before expiry or rerun their recorded commands at the same source. The earlier archive integration, installer and desktop qualification is available with its original job links and digests. [Current status](../../IMPLEMENTATION_PLAN.md#current-assessment) · [Hosted CPU runs](https://github.com/strmt7/FlitzZip/actions/workflows/cpu-package-validation.yml?query=branch%3Amain) · [Earlier qualification](https://github.com/strmt7/FlitzZip/blob/37ccd52191fef3c8a22a677daa6b5845fdb16557/docs/development/release-implementation-plan.md#qualification-record)
 
 ## 1. Get current Windows CPU evidence
 
@@ -58,13 +35,11 @@ GitHub retains development artifact downloads for seven days. The source commits
 2. Under **Ask before overwriting**, inspect supported inputs off the window thread. Treat an existing directory as reusable, name the file that would be replaced and report an occupied parent or incompatible type before extraction. Include the source archive's own path and hard-link aliases in the blocked cases. For an input without inventory support, keep the existing occupied-destination confirmation.
 3. Route a decision to the window thread. Keep Stop and close responsive during the scan. Verify that dismissing the modal preserves the existing files, focus returns to a usable control and a retry starts with fresh state. Exercise a destination that changes between the scan, the confirmation and the write. The extraction code must repeat its own admission checks.
 4. Extend the same information to a browsable contents view. Group members by source and actual batch destination, render only visible rows, support keyboard navigation and expose file kind, declared size and destination state. In a mixed selection, identify the individual input whose contents could not be enumerated. Changing the queue, encoding or destination invalidates prior results.
-5. Run the complete Explorer-to-restore journey on Windows 11. Use a Unicode path, two colliding names, an existing local file, multiple display scales and keyboard-only interaction. Capture the preview, the confirmation for a real replacement, Stop and a successful retry. Compare every restored file with its fixture and verify that unrelated files survive. [Desktop implementation details](archive-workflow-roadmap.md#desktop-inventory-and-restore-preview)
+5. Run the Windows 11 procedure below. Include two colliding archive names in a separate batch check. [Desktop implementation details](archive-workflow-roadmap.md#desktop-inventory-and-restore-preview)
 
-Before the accessibility repair, a separate Win64 process queried a visible 2,048-member preview with `AccessibleObjectFromWindow` and found zero children. The window now publishes Back, the archive header and each retained member as Windows accessibility children. A second process read all 2,050 child identities, looked up the last file's full path, five-byte size and occupied destination, selected it, hit-tested its on-screen bounds, and observed focus, selection and reorder events. Home selected the header. Back returned focus to Preview. Old member handles could not select anything after dismissal. The same row description supplies painted details and accessible names. [Microsoft child identifiers](https://learn.microsoft.com/en-us/windows/win32/winauto/simple-elements) · [WinEvents](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-notifywinevent) · [MSAA and UI Automation](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-msaa)
+### Automated desktop procedure
 
-Use the focused desktop smoke with the fitted window on hosted Windows. It queries UI Automation, invokes Preview, captures the selected row for a new and an occupied destination, and compares the rendered bytes and original files. On interactive Windows 11, record the words Narrator speaks for both outcomes. Check the overwrite prompt and return focus after Cancel. Move the window between monitors with different DPI settings and inspect clipped names and scrollbar hit targets at both scales. The current provider covers Destination, Start, Preview, Back, inventory rows and the overwrite dialog. Other painted settings and pages have their own acceptance work. [Windows UI Automation providers](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-serversideprovider) · [Window DPI](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getdpiforwindow)
-
-The confirmation previously presented zero children to a separate client while the named conflict was visible. The same client now sees the message and both buttons, with Cancel as the initial focus and default. An end-to-end Win64 test chose a destination, started twice, cancelled the first request, rejected its stale Allow button during the retry, then approved the current request. The restored file matched the archive and the unrelated sentinel survived. UI Automation supplied the element tree under Wine 10. Its pattern methods returned `E_NOTIMPL`, so the independent client invoked the advertised MSAA default actions. Two dialog starts and two ends were observed. On supported Windows, require the native UI Automation Invoke and SelectionItem patterns at the fitted client size. The root follows the live window. Each child retains its originating view and approval request. Direct provider checks cover the initially empty window, destination bounds and invocation, Cancel focus and disconnection. [Windows provider contract](https://learn.microsoft.com/en-us/windows/win32/api/uiautomationcoreapi/nf-uiautomationcoreapi-uiareturnrawelementprovider) [Windows object states](https://learn.microsoft.com/en-us/windows/win32/winauto/object-state-constants) · [Window events](https://learn.microsoft.com/en-us/windows/win32/winauto/event-constants)
+The focused smoke checks native UI Automation Invoke and SelectionItem at the fitted client size. It exercises Destination, Start, Preview, Back, inventory rows and the overwrite dialog. The independent 2,048-member test checks end-of-list navigation, the child identity for every member, the selected row's screen bounds and stale references after leaving Preview. Modal tests cover initial Cancel focus, two independent approval attempts and stale action rejection. [Windows UI Automation providers](https://learn.microsoft.com/en-us/windows/win32/winauto/uiauto-serversideprovider) · [Window events](https://learn.microsoft.com/en-us/windows/win32/winauto/event-constants)
 
 Run the native controls from the repository root with a matching Release build. The focused desktop test accepts the portable GUI executable and uses the CLI next to it to make one fixture. Run it in an interactive session.
 
@@ -74,8 +49,54 @@ Run the native controls from the repository root with a matching Release build. 
 & .\build\Release\flitzzip_tests.exe '=main_window_restore_automation_root_tracks_views_and_rejects_stale_actions'
 .\tools\gui_smoke.ps1 -Configuration Release -RestorePreviewOnly -ScreenshotPath out/desktop-preview/Queue.png
 # Exercise an extracted package from the same source.
-.\tools\gui_smoke.ps1 -RestorePreviewOnly -GuiExecutable $portableGui -ScreenshotPath out/portable-preview/Queue.png
+.\tools\gui_smoke.ps1 -RestorePreviewOnly -CaptureFittedPages -GuiExecutable $portableGui -ScreenshotPath out/portable-preview/Queue.png
 ```
+
+### Interactive Windows 11 procedure
+
+1. Use the candidate's actual GUI and record its SHA-256, Windows build, two display scales and where the app initially opened. Select two different scales, such as 100% and 150%. Start Windows Narrator and retain the exact spoken text or an audio capture for the controls below. [Display settings](https://support.microsoft.com/en-us/windows/hardware/display-graphics/change-your-screen-resolution-and-layout-in-windows) · [Narrator guide](https://support.microsoft.com/en-us/accessibility/windows/narrator/complete-guide-to-narrator) · [Per-monitor DPI](https://learn.microsoft.com/en-us/windows/win32/hidpi/high-dpi-desktop-application-development-on-windows)
+2. Create an independent ZIP and two owned destinations. Keep this PowerShell session open to compare hashes as you work.
+
+   ```powershell
+   $root = Join-Path ([IO.Path]::GetTempPath()) ('FlitzZip-desktop-' + [Guid]::NewGuid().ToString('N'))
+   $inputDir = Join-Path $root 'input'
+   $destination = Join-Path $root 'restore'
+   $alternate = Join-Path $root 'restore again'
+   New-Item -ItemType Directory -Path $inputDir, $destination, $alternate -ErrorAction Stop | Out-Null
+   $member = 'report ' + [char]0x00FC + ' & status.txt'
+   $payload = Join-Path $inputDir $member
+   $target = Join-Path $destination $member
+   $sentinel = Join-Path $destination 'unrelated.txt'
+   $archive = Join-Path $root 'restore sample.zip'
+   [IO.File]::WriteAllText($payload, 'Expected archive contents.')
+   [IO.File]::WriteAllText($sentinel, 'Unrelated fixture contents.')
+   Add-Type -AssemblyName System.IO.Compression.FileSystem
+   [IO.Compression.ZipFile]::CreateFromDirectory($inputDir, $archive)
+   $expected = (Get-FileHash -LiteralPath $payload).Hash
+   $sentinelHash = (Get-FileHash -LiteralPath $sentinel).Hash
+   $archiveHash = (Get-FileHash -LiteralPath $archive).Hash
+   ```
+
+3. Use File Explorer's **Open with** on `$archive`, then verify exactly one archive is checked in Queue. Open **Extract**, select `$destination` and choose **Ask before overwriting**. Reach **Preview** with Tab and activate it with Enter. Use End to select the member. Record the full member name, archive-to-destination label, `New` state and `Test-Path -LiteralPath $target` returning `False`.
+4. With Preview open, move the window to the other monitor and select the member again. Capture both views and check the same member, the correct destination, readable text and usable keyboard focus. Use a multi-entry archive for a separate scrollbar check at both scales. Escape should return to **Preview** on the Extract form.
+5. Create a collision and save the hash below. Reopen Preview and record the `File exists` announcement for the same member. Return to Extract and activate **Start**. Record the named replacement and initial **Cancel** focus. Press Enter to cancel. Compare the target with `$existing` and record where focus returns. Retry with Escape once, then choose **Allow overwrite** on a fresh attempt and compare the target with `$expected`.
+
+   ```powershell
+   [IO.File]::WriteAllText($target, 'Keep these bytes.')
+   $existing = (Get-FileHash -LiteralPath $target).Hash
+   ```
+
+6. Change the destination to `$alternate` and verify Preview reports that path and `New`. Restore there, compare the second file with `$expected`, and compare the primary destination's unrelated file and ZIP with `$sentinelHash` and `$archiveHash`. For a separate active-operation check, use a larger valid ZIP, activate **Stop** while the destination review is running and confirm a fresh Start evaluates the destination again. Record the archive and observed phase with any failure.
+
+   ```powershell
+   $other = Join-Path $alternate $member
+   if ((Get-FileHash -LiteralPath $target).Hash -cne $expected -or
+       (Get-FileHash -LiteralPath $other).Hash -cne $expected -or
+       (Get-FileHash -LiteralPath $sentinel).Hash -cne $sentinelHash -or
+       (Get-FileHash -LiteralPath $archive).Hash -cne $archiveHash) {
+       throw 'The restored files, ZIP or unrelated fixture failed the byte comparison.'
+   }
+   ```
 
 **Done when** the user can distinguish a new file, a replacement and a blocked path before writing, and the final restore respects the decision even when filesystem state changes.
 
@@ -99,8 +120,8 @@ Run the native controls from the repository root with a matching Release build. 
 
 1. Run `tools/test_installer_lifecycle.ps1` for compiled authoring. On the clean disposable runner run `tools/test_installer_lifecycle.ps1 -Full -DisposableMachine`. Exercise initial install, repair, direct and skipped-version upgrades, failed upgrade rollback, downgrade rejection and uninstall using the existing fixture sequence. Record product codes, selected path and the outcome of each transaction. [Major upgrades](https://learn.microsoft.com/en-us/windows/win32/msi/major-upgrades) · [Rollback](https://learn.microsoft.com/en-us/windows/win32/msi/rollback-installation)
 2. Check the installed file set and bytes after every transition. Include an obsolete file removed by the new package and an unrelated user-owned sentinel. After uninstall, inspect every declared package path. Include a negative control where a secondary owned file remains even though the CLI executable is gone. Keep the fixture result separate from the result for production payloads.
-3. When the source settles, produce the portable ZIP and MSI together through the documented packaging path. Compare each declared executable, DLL, manual, notice and source offer against the staging manifest. Compare public version spelling with the executable and filenames, and numeric MSI ordering with the supported upgrade policy. Record SHA-256 for both artifacts and their source. [Artifact contents](../release.md#release-artifacts) · [Version and settings compatibility](persistence-and-upgrades.md)
-4. Start the staged and installed products on a supported Windows machine with no available GPU. Run the CPU recovery fixture, inspect the reported capabilities and exercise repair and uninstall while preserving the unrelated sentinel. A user-facing package discrepancy reopens the packaging stage even if the build-directory binaries passed.
+3. When the source settles, produce the portable ZIP and MSI together through the documented packaging path. Compare each declared executable, DLL, manual and notice with the staging manifest. Compare public version spelling with the executable and filenames, and numeric MSI ordering with the supported upgrade policy. Run the corresponding-source step from the release workflow against the exact candidate commit. Record the inventories and SHA-256 of the portable ZIP, MSI and source ZIP. [Artifact contents](../release.md#release-artifacts) · [Version and settings compatibility](persistence-and-upgrades.md)
+4. Start the staged and installed products on a supported Windows machine with no available GPU. Run CPU recovery and inspect the reported capabilities. Verify both registered shortcuts, launch using the actual Start Menu link, remove the owned links and CLI, then verify `/fas` repair and launch again. After uninstall, compare both independent user-file and preference hashes and check the product's links are gone. A user-facing discrepancy reopens the packaging stage. [Distribution procedure](persistence-and-upgrades.md#rehearsing-the-cpu-distribution)
 
 **Done when** both actual distributions contain the declared files and the installer passes the transaction matrix on disposable Windows with the logs bound to those exact inputs.
 
