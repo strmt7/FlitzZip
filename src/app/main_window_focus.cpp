@@ -32,18 +32,13 @@ bool is_copy_accelerator(WPARAM key) {
 std::vector<FocusTarget> MainWindow::focus_targets_for(const RECT& content, const UiState& state) const {
     std::vector<FocusTarget> targets;
     targets.reserve(32);
-    RECT client{};
-    GetClientRect(hwnd_, &client);
-    const int item_height = scale(63);
-    const int nav_top = scale(kTopBar) + scale(10);
-    for (int index = 0; index < 8; ++index) {
-        if (operation_running(state) && static_cast<Page>(index) != state.page) {
+    const auto rail = navigation_rail();
+    for (int index = 0; index < kPageCount; ++index) {
+        const auto page = static_cast<Page>(index);
+        if (operation_running(state) && page != state.page) {
             continue;
         }
-        append_focus_target(targets, FocusTargetKind::Navigation,
-                            RECT{client.left, nav_top + (index * item_height), client.left + scale(kRailWidth),
-                                 nav_top + ((index + 1) * item_height)},
-                            index);
+        append_focus_target(targets, FocusTargetKind::Navigation, rail.button(page), index);
     }
     switch (state.page) {
     case Page::Queue:
@@ -230,7 +225,7 @@ bool MainWindow::move_keyboard_focus(int delta) {
 // Outputs: Executes the same command/toggle/dropdown path as mouse activation.
 bool MainWindow::activate_focus_target(const FocusTarget& target, WPARAM key) {
     if (target.kind == FocusTargetKind::Navigation) {
-        set_page(static_cast<Page>(std::clamp(target.index, 0, 7)));
+        set_page(static_cast<Page>(std::clamp(target.index, 0, kPageCount - 1)));
         return true;
     }
     if (target.kind == FocusTargetKind::QueueRow && key == VK_SPACE) {

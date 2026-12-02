@@ -263,15 +263,14 @@ void MainWindow::draw_top_bar(HDC dc, const RECT& rect) {
 void MainWindow::draw_navigation(HDC dc, const RECT& rect, const UiState& state) {
     fill_rect(dc, rect, kRail);
     draw_line(dc, rect.right - 1, rect.top, rect.right - 1, rect.bottom, kBorder);
-    const std::array<Page, 8> pages{
-        Page::Queue,   Page::Compress, Page::Extract,  Page::Security,
-        Page::History, Page::Gpu,      Page::Settings, Page::About,
-    };
+    const auto rail = navigation_rail();
     SelectObject(dc, tiny_font_);
-    const int item_height = scale(63);
-    int y = rect.top + scale(10);
-    for (const auto page : pages) {
-        RECT item{rect.left, y, rect.right, y + item_height};
+    for (int index = 0; index < kPageCount; ++index) {
+        const auto page = static_cast<Page>(index);
+        const auto item = rail.button(page);
+        if (IsRectEmpty(&item)) {
+            break;
+        }
         const bool active = state.page == page;
         const bool locked = operation_running(state) && !active;
         const bool hovered =
@@ -301,7 +300,6 @@ void MainWindow::draw_navigation(HDC dc, const RECT& rect, const UiState& state)
         }
         const COLORREF nav_color = active ? kText : locked ? RGB(73, 88, 93) : hovered ? RGB(198, 211, 215) : kMuted;
         draw_nav_icon(dc, page, icon, nav_color);
-        y += item_height;
     }
 }
 

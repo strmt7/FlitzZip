@@ -16,11 +16,16 @@ class KeyboardFocus {
     // Outputs: Returns the matching position, or no position when the control is no longer visible.
     std::optional<std::size_t> position(std::span<const FocusTarget> targets) const noexcept {
         for (std::size_t i = 0; i < targets.size(); ++i) {
-            if (targets[i].kind == kind_ && targets[i].index == index_) {
+            if (matches(targets[i].kind, targets[i].index)) {
                 return i;
             }
         }
         return std::nullopt;
+    }
+
+    // Compare identities without constructing a tab order or copying the page state.
+    [[nodiscard]] bool matches(FocusTargetKind kind, int index) const noexcept {
+        return kind == kind_ && index == index_;
     }
 
     // Purpose: Select a control by identity rather than its transient layout position.

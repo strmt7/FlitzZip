@@ -447,6 +447,8 @@ class MainWindow {
     // Inputs: `area` is the DPI-scaled page content area.
     // Outputs: Returns the shared title rectangle for every top-level page header.
     [[nodiscard]] RECT page_title_rect(const RECT& area) const;
+    // Return the DPI-scaled client bounds used by every navigation input and presentation path.
+    [[nodiscard]] NavigationRail navigation_rail() const;
 
     // Purpose: Return the History Clear History button rectangle with Restore Defaults-equivalent visual margins.
     // Inputs: `area` is the DPI-scaled page content area.

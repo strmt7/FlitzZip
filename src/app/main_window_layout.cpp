@@ -48,6 +48,12 @@ RECT MainWindow::primary_action_rect(const RECT& area) const {
     return RECT{area.right - scale(110), area.bottom - scale(54), area.right, area.bottom - scale(18)};
 }
 
+// The rail ends above the status bar and its first button begins below a ten-DIP gap.
+NavigationRail MainWindow::navigation_rail() const {
+    const auto content = content_rect();
+    return {{0, content.top + scale(10), content.left, content.bottom}, scale(63)};
+}
+
 // Purpose: Return the standard page-title text rectangle aligned to page action buttons.
 // Inputs: `area` is the DPI-scaled page content area.
 // Outputs: Returns the shared title rectangle for every top-level page header.

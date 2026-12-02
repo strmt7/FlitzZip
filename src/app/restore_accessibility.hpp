@@ -1,5 +1,7 @@
 #pragma once
 
+#include "app/navigation_rail.hpp"
+
 #include <array>
 #include <memory>
 #include <optional>
@@ -28,10 +30,25 @@ struct AccessibleRestoreLayout {
     int first_row = 0;
     int selected_row = 0;
     LONG focused_child = 0;
-    bool available = false;
+    std::optional<Page> page;
+    NavigationRail navigation;
+    bool navigation_locked = false;
+    bool form = false;
+
+    [[nodiscard]] bool available() const noexcept {
+        return page || form || preview || prompt;
+    }
+    // Keep existing form child IDs stable. Navigation occupies consecutive IDs on ordinary pages.
+    [[nodiscard]] LONG navigation_child(Page target) const noexcept {
+        return (form ? static_cast<LONG>(controls.size()) : 0L) + 1 + static_cast<LONG>(target);
+    }
+    [[nodiscard]] std::optional<Page> child_page(LONG id) const noexcept {
+        const auto index = id - navigation_child(Page::Queue);
+        return page && index >= 0 && index < kPageCount ? std::optional{static_cast<Page>(index)} : std::nullopt;
+    }
 };
 
-enum class RestoreActionTarget { PageButton, Member, Start, Destination, Cancel, Allow };
+enum class RestoreActionTarget { PageButton, Member, Start, Destination, Cancel, Allow, Navigation };
 
 struct AccessibleRestoreAction {
     RestoreActionTarget target = RestoreActionTarget::PageButton;
@@ -39,6 +56,7 @@ struct AccessibleRestoreAction {
     bool invoke = false;
     bool focus = true;
     std::shared_ptr<const ExtractOverwritePrompt> prompt;
+    Page page = Page::Queue;
 };
 
 class RestoreAccessibility {

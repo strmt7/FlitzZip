@@ -158,6 +158,55 @@ Microsoft::WRL::ComPtr<IAccessible> wait_accessible_root(HWND window, std::wstri
 
 }  // namespace
 
+// Opening an archive starts on Queue. The page buttons must work through the public Windows accessibility interface.
+TEST_CASE(main_window_accessible_navigation_opens_extract_and_rejects_stale_pages) {
+    NativeAccessibilityApartment apartment;
+    NativeQueueFence fence;
+    VisualSession ui;
+    fence.attach(ui.window);
+    const auto archive = create_native_extraction_archive(ui.fixture);
+    ControllerFixture::queue_path(ui.window, archive);
+    require_native_extraction_rows(ui.window, 1);
+    auto queue = wait_accessible_root(ui.window, L"Queue");
+    const std::array pages{L"Queue",   L"Compress", L"Extract",  L"Security",
+                           L"History", L"System",   L"Settings", L"About"};
+    LONG count = 0;
+    REQUIRE_EQ(queue->get_accChildCount(&count), S_OK);
+    REQUIRE_EQ(count, static_cast<LONG>(pages.size()));
+    for (LONG index = 0; index < count; ++index) {
+        const auto id = accessible_child(index + 1);
+        REQUIRE_EQ(accessible_name(queue.Get(), id.lVal), pages[index]);
+        LONG x, y, width, height;
+        REQUIRE_EQ(queue->accLocation(&x, &y, &width, &height, id), S_OK);
+        REQUIRE_TRUE(width > 0 && height > 0);
+        VARIANT hit{};
+        REQUIRE_EQ(queue->accHitTest(x + width / 2, y + height / 2, &hit), S_OK);
+        REQUIRE_TRUE(hit.vt == VT_I4 && hit.lVal == id.lVal);
+    }
+    REQUIRE_EQ(queue->accDoDefaultAction(accessible_child(3)), S_OK);
+    auto extract = wait_accessible_root(ui.window, L"Extract");
+    REQUIRE_EQ(accessible_name(extract.Get(), 1), L"Preview");
+    REQUIRE_EQ(accessible_name(extract.Get(), 4), L"Queue");
+    REQUIRE_TRUE(FAILED(queue->accDoDefaultAction(accessible_child(1))));
+    REQUIRE_EQ(extract->accDoDefaultAction(accessible_child(4)), S_OK);
+    (void)wait_accessible_root(ui.window, L"Queue");
+    ui.finish();
+    fence.require_detached();
+}
+
+// The unpainted strip above Queue is not a page button. Compare the real highlighted page after each click.
+TEST_CASE(main_window_navigation_gutter_keeps_active_page) {
+    VisualSession ui;
+    click_native_navigation(ui.window, 2);
+    require_native_navigation_selection(ui.window, ui.frame.dc(), 2);
+    const int first = ui.px(flitzzip::app::kTopBar) + ui.px(10);
+    click_native_point(ui.window, {ui.px(40), first - 1});
+    require_native_navigation_selection(ui.window, ui.frame.dc(), 2);
+    click_native_point(ui.window, {ui.px(40), first});
+    require_native_navigation_selection(ui.window, ui.frame.dc(), 0);
+    ui.finish();
+}
+
 // Purpose: Preserve existing files on cancelled confirmation and keep overwrite approval local to one operation.
 // Inputs: Real ZIP, pre-existing destination bytes, keyboard and mouse modal actions and a gated native extraction.
 // Outputs: No work before approval, exact decoded bytes afterward, unrelated files intact and retry asks again.
@@ -452,7 +501,7 @@ TEST_CASE(main_window_restore_automation_root_tracks_views_and_rejects_stale_act
     REQUIRE_TRUE(!child);
 
     AccessibleRestoreLayout form;
-    form.available = true;
+    form.form = true;
     form.destination = L"chosen";
     form.controls[2] = RECT{42, 64, 142, 84};
     server.update(window.get(), form, false);
@@ -502,6 +551,66 @@ TEST_CASE(main_window_restore_automation_root_tracks_views_and_rejects_stale_act
                                RestoreAccessibility::action_message, PM_REMOVE));
 }
 
+// An invocation posted before work starts cannot switch tabs later. A newly acquired locked button reports why.
+TEST_CASE(main_window_automation_navigation_tracks_operation_lock) {
+    using namespace flitzzip::app;
+    using Microsoft::WRL::ComPtr;
+    NativeAccessibilityApartment apartment;
+    const std::unique_ptr<std::remove_pointer_t<HWND>, decltype(&DestroyWindow)> window(
+        CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr), &DestroyWindow);
+    REQUIRE_TRUE(window != nullptr);
+    RestoreAccessibility server;
+    ComPtr<IRawElementProviderSimple> root = server.automation(window.get());
+    ComPtr<IRawElementProviderFragment> tree;
+    REQUIRE_EQ(root.As(&tree), S_OK);
+    AccessibleRestoreLayout layout;
+    layout.page = Page::Queue;
+    layout.navigation = {{10, 50, 90, 520}, 60};
+    server.update(window.get(), layout, false);
+    auto last_button = [&] {
+        ComPtr<IRawElementProviderFragment> last;
+        REQUIRE_EQ(tree->Navigate(NavigateDirection_LastChild, last.GetAddressOf()), S_OK);
+        REQUIRE_TRUE(last != nullptr);
+        ComPtr<IRawElementProviderSimple> button;
+        REQUIRE_EQ(last.As(&button), S_OK);
+        return button;
+    };
+    auto invoke = [](IRawElementProviderSimple* button) {
+        ComPtr<IUnknown> pattern;
+        REQUIRE_EQ(button->GetPatternProvider(UIA_InvokePatternId, pattern.GetAddressOf()), S_OK);
+        REQUIRE_TRUE(pattern != nullptr);
+        ComPtr<IInvokeProvider> action;
+        REQUIRE_EQ(pattern.As(&action), S_OK);
+        return action;
+    };
+    auto about = last_button();
+    auto original = invoke(about.Get());
+    REQUIRE_EQ(original->Invoke(), S_OK);
+    MSG message{};
+    REQUIRE_TRUE(PeekMessageW(&message, window.get(), RestoreAccessibility::action_message,
+                              RestoreAccessibility::action_message, PM_REMOVE) != FALSE);
+    layout.navigation_locked = true;
+    server.update(window.get(), layout, false);
+    REQUIRE_TRUE(!server.action(message.wParam, message.lParam));
+    REQUIRE_EQ(original->Invoke(), static_cast<HRESULT>(UIA_E_ELEMENTNOTAVAILABLE));
+    about = last_button();
+    VARIANT enabled{};
+    REQUIRE_EQ(about->GetPropertyValue(UIA_IsEnabledPropertyId, &enabled), S_OK);
+    REQUIRE_TRUE(enabled.vt == VT_BOOL && enabled.boolVal == VARIANT_FALSE);
+    REQUIRE_EQ(invoke(about.Get())->Invoke(), static_cast<HRESULT>(UIA_E_ELEMENTNOTENABLED));
+    REQUIRE_TRUE(!PeekMessageW(&message, window.get(), RestoreAccessibility::action_message,
+                               RestoreAccessibility::action_message, PM_REMOVE));
+    layout.navigation_locked = false;
+    server.update(window.get(), layout, false);
+    REQUIRE_EQ(invoke(last_button().Get())->Invoke(), S_OK);
+    REQUIRE_TRUE(PeekMessageW(&message, window.get(), RestoreAccessibility::action_message,
+                              RestoreAccessibility::action_message, PM_REMOVE) != FALSE);
+    const auto action = server.action(message.wParam, message.lParam);
+    REQUIRE_TRUE(action && action->target == RestoreActionTarget::Navigation && action->page == Page::About &&
+                 action->invoke);
+    server.disconnect(window.get());
+}
+
 // Exercise the selection container through its public COM ABI, including off-screen rows and stale selection.
 TEST_CASE(main_window_restore_automation_returns_selected_simple_provider) {
     using flitzzip::app::AccessibleRestoreLayout;
@@ -521,7 +630,6 @@ TEST_CASE(main_window_restore_automation_returns_selected_simple_provider) {
     preview->archives[1].first_row = 1;
     preview->row_count = 2;
     AccessibleRestoreLayout layout;
-    layout.available = true;
     layout.preview = preview;
     layout.rows = RECT{20, 40, 220, 60};
     layout.row_height = 20;

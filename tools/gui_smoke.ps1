@@ -1836,7 +1836,7 @@ public static string Describe(System.IntPtr window) {
 
 # Read the public UI Automation tree from the separate smoke process. The archive fixture has one member.
 function Wait-GuiPreviewElement {
-    param([IntPtr]$Handle, [string]$Name, [string]$Member, [string]$DestinationState, [string]$MatchingFile)
+    param([IntPtr]$Handle, [string]$Name, [string]$Member, [string]$DestinationState, [string]$MatchingFile, [switch]$Button)
     $deadline = [DateTime]::UtcNow.AddSeconds(15)
     $lastNames = @()
     do {
@@ -1845,6 +1845,7 @@ function Wait-GuiPreviewElement {
             $elements = $root.FindAll([Windows.Automation.TreeScope]::Subtree, [Windows.Automation.Condition]::TrueCondition)
             $lastNames = [Collections.Generic.List[string]]::new()
             foreach ($element in $elements) {
+                if ($Button -and $element.Current.ControlType -ne [Windows.Automation.ControlType]::Button) { continue }
                 $label = $element.Current.Name
                 if (($Name -and $label -ceq $Name) -or ($Name -eq 'Destination' -and $label -and $label.StartsWith('Destination: ')) -or ($MatchingFile -and $label -and $label.Contains('1 existing file') -and
                     $label.IndexOf($MatchingFile, [StringComparison]::OrdinalIgnoreCase) -ge 0) -or ($Member -and $label -and
@@ -1866,7 +1867,7 @@ function Wait-GuiPreviewElement {
 # Require the native UI Automation button pattern from the application running in its own process.
 function Invoke-GuiRestoreButton {
     param([IntPtr]$Handle, [string]$Name)
-    $button = Wait-GuiPreviewElement -Handle $Handle -Name $Name
+    $button = Wait-GuiPreviewElement -Handle $Handle -Name $Name -Button
     $invoke = $null
     if (-not $button.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$invoke)) {
         throw "UI Automation did not expose Invoke on the '$Name' button."
@@ -1876,7 +1877,7 @@ function Invoke-GuiRestoreButton {
 
 # Open Preview through its accessible button at the fitted window size. Check its public name and actual rendered row.
 function Test-GuiRestorePreview {
-    param([IntPtr]$Handle, [int]$Dpi, [string]$Archive, [string]$Source, [string]$Destination,
+    param([IntPtr]$Handle, [string]$Archive, [string]$Source, [string]$Destination,
           [string]$BasePath, [string]$Extension, [hashtable]$CaptureSize)
     Initialize-GuiRestoreClient
     $leaf = Split-Path -Leaf $Source
@@ -1884,7 +1885,7 @@ function Test-GuiRestorePreview {
     $unrelated = Join-Path $Destination 'unrelated-restore-file.txt'
     if ((Test-Path -LiteralPath $target) -or (Test-Path -LiteralPath $unrelated)) { throw 'Restore smoke requires fresh fixture paths.' }
     $archiveHash = (Get-FileHash -LiteralPath $Archive).Hash
-    Invoke-SidebarClick -Handle $Handle -Dpi $Dpi -PageIndex 2 -Synchronous
+    Invoke-GuiRestoreButton -Handle $Handle -Name 'Extract'
     Invoke-GuiRestoreButton -Handle $Handle -Name 'Destination'
     [void](Wait-GuiPreviewElement -Handle $Handle -Name ('Destination: ' + $Destination))
     $digests = @()
@@ -2308,7 +2309,7 @@ try {
     if ($RestorePreviewOnly) {
         Save-FlitzZipScreenshot -Handle $windowHandle -Path $ScreenshotPath @captureSize
         try {
-            Test-GuiRestorePreview -Handle $windowHandle -Dpi $windowDpi -Archive $smokeArchive -Source $smokeInput `
+            Test-GuiRestorePreview -Handle $windowHandle -Archive $smokeArchive -Source $smokeInput `
                 -Destination $smokeDestination -BasePath $basePath -Extension $extension -CaptureSize $captureSize
         } catch {
             $failure = $_

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "app/navigation_rail.hpp"
 #include "core/progress.hpp"
 #include "core/resource_limits.hpp"
 
@@ -19,17 +20,6 @@ constexpr int kDefaultCompressionBlockSizeIndex = 5;
 constexpr int kCompressionLevelOptionCount = kMaxCompressionLevel - kMinCompressionLevel + 1;
 constexpr int kDefaultCompressionLevelIndex = kDefaultCompressionLevel - kMinCompressionLevel;
 constexpr int kNeutronCompressionLevelIndex = kCompressionLevelOptionCount;
-
-enum class Page {
-    Queue,
-    Compress,
-    Extract,
-    Security,
-    History,
-    Gpu,
-    Settings,
-    About,
-};
 
 enum class SecurityCheckState {
     NotRun,

@@ -382,12 +382,9 @@ LRESULT MainWindow::handle_primary_mouse_down(LPARAM lparam) {
     if (y < top_bar) {
         close_active_dropdown();
     } else if (x < rail_width) {
-        const int nav_top = top_bar + scale(10);
-        const int item_height = scale(63);
-        const int item = item_height > 0 ? (y - nav_top) / item_height : -1;
-        if (item >= 0 && item < 8) {
+        if (const auto page = navigation_rail().hit({x, y})) {
             close_active_dropdown();
-            set_page(static_cast<Page>(item));
+            set_page(*page);
         }
     } else {
         (void)handle_content_click(x, y);

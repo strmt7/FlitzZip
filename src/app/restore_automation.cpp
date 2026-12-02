@@ -19,6 +19,9 @@ VARIANT child_id(LONG id) {
 }
 
 HRESULT automation_status(HRESULT status) {
+    if (status == E_ACCESSDENIED) {
+        return UIA_E_ELEMENTNOTENABLED;
+    }
     return status == CO_E_OBJNOTCONNECTED ? static_cast<HRESULT>(UIA_E_ELEMENTNOTAVAILABLE) : status;
 }
 

@@ -153,17 +153,24 @@ void MainWindow::update_restore_accessibility(bool notify) {
         return;
     }
     AccessibleRestoreLayout layout;
+    const bool has_focus = GetFocus() == hwnd_;
+    layout.focused_child = has_focus ? CHILDID_SELF : -1;
     {
         std::lock_guard lock(mutex_);
         if (state_.extract_overwrite_prompt) {
             layout.prompt = state_.extract_overwrite_prompt;
-            layout.available = true;
-        } else if (state_.page == Page::Extract && !state_.license_notices_dialog_visible) {
-            layout.preview = state_.extract_preview;
-            layout.available = layout.preview || can_start_extract(state_);
-            layout.first_row = state_.preview_first_row;
-            layout.selected_row = state_.preview_row;
-            if (layout.available && !layout.preview) {
+        } else if (!state_.license_notices_dialog_visible) {
+            if (state_.page == Page::Extract) {
+                layout.preview = state_.extract_preview;
+                layout.form = !layout.preview && can_start_extract(state_);
+                layout.first_row = state_.preview_first_row;
+                layout.selected_row = state_.preview_row;
+            }
+            if (!layout.preview) {
+                layout.page = state_.page;
+                layout.navigation_locked = state_.active_operation != OperationKind::Idle;
+            }
+            if (layout.form) {
                 layout.destination = state_.destination_directory.wstring();
             }
         }
@@ -177,10 +184,10 @@ void MainWindow::update_restore_accessibility(bool notify) {
         for (auto& rect : layout.controls) {
             MapWindowPoints(hwnd_, nullptr, reinterpret_cast<POINT*>(&rect), 2);
         }
-        layout.focused_child = GetFocus() != hwnd_ ? -1
-                                                   : (modal_focus_index_ == 0 ? RestoreAccessibility::prompt_allow
-                                                                              : RestoreAccessibility::prompt_cancel);
-    } else if (layout.available) {
+        layout.focused_child = !has_focus ? -1
+                                          : (modal_focus_index_ == 0 ? RestoreAccessibility::prompt_allow
+                                                                     : RestoreAccessibility::prompt_cancel);
+    } else if (layout.form || layout.preview) {
         const auto content = content_rect();
         const auto controls = extract_layout(content);
         layout.button = layout.preview ? controls.start : controls.stop;
@@ -207,7 +214,7 @@ void MainWindow::update_restore_accessibility(bool notify) {
             MapWindowPoints(hwnd_, nullptr, reinterpret_cast<POINT*>(rect), 2);
         }
         layout.focused_child = -1;
-        if (GetFocus() == hwnd_) {
+        if (has_focus) {
             const std::array targets{
                 FocusTarget{layout.preview ? FocusTargetKind::ExtractPreviewClose : FocusTargetKind::ExtractPreviewOpen,
                             {}},
@@ -223,7 +230,19 @@ void MainWindow::update_restore_accessibility(bool notify) {
             }
         }
     }
-    if (layout.available) {
+    if (layout.page) {
+        layout.navigation = navigation_rail();
+        MapWindowPoints(hwnd_, nullptr, reinterpret_cast<POINT*>(&layout.navigation.bounds), 2);
+        if (has_focus) {
+            for (int index = 0; index < kPageCount; ++index) {
+                if (keyboard_focus_.matches(FocusTargetKind::Navigation, index)) {
+                    layout.focused_child = layout.navigation_child(static_cast<Page>(index));
+                    break;
+                }
+            }
+        }
+    }
+    if (layout.available()) {
         GetClientRect(hwnd_, &layout.client);
         MapWindowPoints(hwnd_, nullptr, reinterpret_cast<POINT*>(&layout.client), 2);
     }
@@ -239,6 +258,15 @@ void MainWindow::route_restore_accessibility_action(WPARAM generation, LPARAM ch
     }
     if (action->focus) {
         SetFocus(hwnd_);
+    }
+    if (action->target == RestoreActionTarget::Navigation) {
+        const FocusTarget target{FocusTargetKind::Navigation, {}, static_cast<int>(action->page)};
+        if (action->invoke) {
+            activate_focus_target(target, VK_RETURN);
+        }
+        keyboard_focus_.select(target);
+        request_repaint();
+        return;
     }
     if (action->target == RestoreActionTarget::Cancel || action->target == RestoreActionTarget::Allow) {
         {
