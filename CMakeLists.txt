@@ -836,6 +836,7 @@ if(FLITZZIP_BUILD_GUI AND WIN32)
     src/app/queue_drop_target.cpp
     src/app/main_window_dropdowns.cpp
     src/app/main_window_extract_jobs.cpp
+    src/app/main_window_accessibility.cpp
     src/app/main_window_extract_preview.cpp
     src/app/restore_accessibility.cpp
     src/app/restore_automation.cpp

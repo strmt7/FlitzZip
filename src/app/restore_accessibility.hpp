@@ -16,6 +16,8 @@ struct ExtractPreview;
 struct ExtractOverwritePrompt;
 struct RestoreAccessibilityState;
 
+enum class AccessibleExtractForm { Hidden, Ready, Running };
+
 // Screen-coordinate projection of the GDI controls. The prompt snapshot identifies exactly one overwrite review.
 struct AccessibleRestoreLayout {
     std::shared_ptr<const ExtractPreview> preview;
@@ -33,14 +35,24 @@ struct AccessibleRestoreLayout {
     std::optional<Page> page;
     NavigationRail navigation;
     bool navigation_locked = false;
-    bool form = false;
+    AccessibleExtractForm form = AccessibleExtractForm::Hidden;
 
     [[nodiscard]] bool available() const noexcept {
-        return page || form || preview || prompt;
+        return page || form != AccessibleExtractForm::Hidden || preview || prompt;
+    }
+    [[nodiscard]] LONG form_child_count() const noexcept {
+        switch (form) {
+        case AccessibleExtractForm::Ready:
+            return static_cast<LONG>(controls.size());
+        case AccessibleExtractForm::Running:
+            return 1;
+        default:
+            return 0;
+        }
     }
     // Keep existing form child IDs stable. Navigation occupies consecutive IDs on ordinary pages.
     [[nodiscard]] LONG navigation_child(Page target) const noexcept {
-        return (form ? static_cast<LONG>(controls.size()) : 0L) + 1 + static_cast<LONG>(target);
+        return form_child_count() + 1 + static_cast<LONG>(target);
     }
     [[nodiscard]] std::optional<Page> child_page(LONG id) const noexcept {
         const auto index = id - navigation_child(Page::Queue);
@@ -48,7 +60,7 @@ struct AccessibleRestoreLayout {
     }
 };
 
-enum class RestoreActionTarget { PageButton, Member, Start, Destination, Cancel, Allow, Navigation };
+enum class RestoreActionTarget { PageButton, Member, Start, Stop, Destination, Cancel, Allow, Navigation };
 
 struct AccessibleRestoreAction {
     RestoreActionTarget target = RestoreActionTarget::PageButton;

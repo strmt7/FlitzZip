@@ -1,0 +1,206 @@
+#include "app/main_window_impl.hpp"
+
+#include "app/extract_preview.hpp"
+
+namespace flitzzip::app {
+namespace {
+
+// UI Automation and MSAA both report bounds in screen coordinates.
+void to_screen(HWND window, RECT& rect) {
+    MapWindowPoints(window, nullptr, reinterpret_cast<POINT*>(&rect), 2);
+}
+
+}  // namespace
+
+// Derive control geometry and focus from the same layout and keyboard target used for painting and input.
+void MainWindow::project_extract_accessibility(AccessibleRestoreLayout& layout, bool has_focus) const {
+    const auto content = content_rect();
+    const auto controls = extract_layout(content);
+    if (layout.preview) {
+        layout.button = controls.start;
+        layout.rows = extract_preview_rows_rect(content);
+        layout.row_height = scale(kPreviewRowHeight);
+        layout.visible_rows = visible_preview_rows(layout.rows, layout.row_height);
+        const auto count = static_cast<int>(layout.preview->row_count);
+        layout.first_row = std::clamp(layout.first_row, 0, std::max(0, count - layout.visible_rows));
+        if (count > layout.visible_rows) {
+            layout.rows.right = extract_preview_scroll_track(layout.rows).left - scale(3);
+        }
+        to_screen(hwnd_, layout.button);
+        to_screen(hwnd_, layout.rows);
+        if (has_focus && keyboard_focus_.matches(FocusTargetKind::ExtractPreviewClose, 0)) {
+            layout.focused_child = RestoreAccessibility::button_child;
+        } else if (has_focus && keyboard_focus_.matches(FocusTargetKind::ExtractPreviewRows, 0)) {
+            layout.focused_child = RestoreAccessibility::first_row_child + layout.selected_row;
+        }
+        return;
+    }
+    if (layout.form == AccessibleExtractForm::Running) {
+        layout.controls[0] = controls.stop;
+        to_screen(hwnd_, layout.controls[0]);
+        if (has_focus && keyboard_focus_.matches(FocusTargetKind::ExtractStop, 0)) {
+            layout.focused_child = RestoreAccessibility::button_child;
+        }
+        return;
+    }
+    layout.controls = {controls.stop, controls.start, controls.destination};
+    if (layout.destination.empty()) {
+        layout.destination = default_extraction_output_directory().wstring();
+    }
+    for (auto& rect : layout.controls) {
+        to_screen(hwnd_, rect);
+    }
+    if (has_focus) {
+        const std::array targets{FocusTarget{FocusTargetKind::ExtractPreviewOpen, {}},
+                                 FocusTarget{FocusTargetKind::ExtractStart, {}},
+                                 FocusTarget{FocusTargetKind::ExtractDestination, {}}};
+        if (const auto focus = keyboard_focus_.position(targets)) {
+            layout.focused_child = static_cast<LONG>(*focus + 1);
+        }
+    }
+}
+
+// Snapshot shared job state under the UI lock. Geometry, COM calls and notifications run after unlocking.
+void MainWindow::update_restore_accessibility(bool notify) {
+    if (notify && !restore_accessibility_.has_listener()) {
+        return;
+    }
+    AccessibleRestoreLayout layout;
+    const bool has_focus = GetFocus() == hwnd_;
+    layout.focused_child = has_focus ? CHILDID_SELF : -1;
+    {
+        std::lock_guard lock(mutex_);
+        if (state_.extract_overwrite_prompt) {
+            layout.prompt = state_.extract_overwrite_prompt;
+        } else if (!state_.license_notices_dialog_visible) {
+            if (state_.page == Page::Extract) {
+                layout.preview = state_.extract_preview;
+                if (layout.preview) {
+                    layout.first_row = state_.preview_first_row;
+                    layout.selected_row = state_.preview_row;
+                } else if (state_.active_operation == OperationKind::Extract) {
+                    layout.form = AccessibleExtractForm::Running;
+                } else if (can_start_extract(state_)) {
+                    layout.form = AccessibleExtractForm::Ready;
+                    layout.destination = state_.destination_directory.wstring();
+                }
+            }
+            if (!layout.preview) {
+                layout.page = state_.page;
+                layout.navigation_locked = state_.active_operation != OperationKind::Idle;
+            }
+        }
+    }
+    if (layout.prompt) {
+        const auto modal = extract_overwrite_prompt_rect(content_rect());
+        const auto buttons = extract_overwrite_prompt_buttons(modal);
+        layout.controls = {
+            RECT{modal.left + scale(24), modal.top + scale(68), modal.right - scale(24), modal.top + scale(186)},
+            buttons[1], buttons[0]};
+        for (auto& rect : layout.controls) {
+            to_screen(hwnd_, rect);
+        }
+        if (has_focus) {
+            layout.focused_child =
+                modal_focus_index_ == 0 ? RestoreAccessibility::prompt_allow : RestoreAccessibility::prompt_cancel;
+        }
+    } else if (layout.preview || layout.form != AccessibleExtractForm::Hidden) {
+        project_extract_accessibility(layout, has_focus);
+    }
+    if (layout.page) {
+        layout.navigation = navigation_rail();
+        to_screen(hwnd_, layout.navigation.bounds);
+        if (has_focus) {
+            for (int index = 0; index < kPageCount; ++index) {
+                if (keyboard_focus_.matches(FocusTargetKind::Navigation, index)) {
+                    layout.focused_child = layout.navigation_child(static_cast<Page>(index));
+                    break;
+                }
+            }
+        }
+    }
+    if (layout.available()) {
+        GetClientRect(hwnd_, &layout.client);
+        to_screen(hwnd_, layout.client);
+    }
+    restore_accessibility_.update(hwnd_, std::move(layout), notify);
+}
+
+// Marshal accessible actions onto the window thread and recheck the active page before using its real controls.
+void MainWindow::route_restore_accessibility_action(WPARAM generation, LPARAM child) {
+    update_restore_accessibility(false);
+    const auto action = restore_accessibility_.action(generation, child);
+    if (!action) {
+        return;
+    }
+    if (action->focus) {
+        SetFocus(hwnd_);
+    }
+    if (action->target == RestoreActionTarget::Navigation) {
+        const FocusTarget target{FocusTargetKind::Navigation, {}, static_cast<int>(action->page)};
+        if (action->invoke) {
+            activate_focus_target(target, VK_RETURN);
+        }
+        keyboard_focus_.select(target);
+        request_repaint();
+        return;
+    }
+    if (action->target == RestoreActionTarget::Cancel || action->target == RestoreActionTarget::Allow) {
+        {
+            std::lock_guard lock(mutex_);
+            if (state_.extract_overwrite_prompt != action->prompt) {
+                return;
+            }
+        }
+        modal_focus_index_ = action->target == RestoreActionTarget::Allow ? 0 : 1;
+        if (action->invoke) {
+            handle_extract_overwrite_prompt_key(VK_RETURN);
+        } else {
+            request_repaint();
+        }
+        return;
+    }
+    if (action->target == RestoreActionTarget::Stop) {
+        keyboard_focus_.select({FocusTargetKind::ExtractStop, {}});
+        if (action->invoke) {
+            request_stop_operation();
+        }
+        request_repaint();
+        return;
+    }
+    if (action->target == RestoreActionTarget::Start || action->target == RestoreActionTarget::Destination) {
+        const bool start = action->target == RestoreActionTarget::Start;
+        keyboard_focus_.select({start ? FocusTargetKind::ExtractStart : FocusTargetKind::ExtractDestination, {}});
+        if (action->invoke) {
+            if (start) {
+                start_extract();
+            } else {
+                choose_destination();
+            }
+        }
+        request_repaint();
+        return;
+    }
+    bool preview_open;
+    int selected;
+    {
+        std::lock_guard lock(mutex_);
+        preview_open = static_cast<bool>(state_.extract_preview);
+        selected = state_.preview_row;
+    }
+    if (action->target == RestoreActionTarget::Member) {
+        move_extract_preview_row(action->row - selected, false, action->focus);
+    } else if (action->invoke) {
+        if (preview_open) {
+            close_extract_preview();
+        } else {
+            start_extract_preview();
+        }
+    } else {
+        keyboard_focus_.select(
+            {preview_open ? FocusTargetKind::ExtractPreviewClose : FocusTargetKind::ExtractPreviewOpen, {}});
+        request_repaint();
+    }
+}
+
+}  // namespace flitzzip::app

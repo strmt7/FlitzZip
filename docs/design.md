@@ -61,7 +61,8 @@ against these layout requirements and the prior executable's actual appearance.
   status match the painted details. Keyboard and mouse selection emit focus and
   selection events. Closing the preview disconnects its previous children.
   On the Extract form, the Destination control reports the actual folder and Start runs
-  the usual destination check. The confirmation exposes the number of matches and
+  the usual destination check. During inspection or extraction the form exposes
+  Stop. Requests held across completion or cancellation expire. The confirmation exposes the number of matches and
   the full first path. Cancel initially has focus. Allow applies only to the
   displayed request, including when a client retains a button from an earlier dialog.
   The native UI Automation fragment and MSAA client share this view. Buttons

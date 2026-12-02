@@ -325,6 +325,54 @@ TEST_CASE(main_window_extract_stop_before_destination_review_can_retry) {
     REQUIRE_TRUE(!launcher.release_timed_out.load());
 }
 
+// The accessible Stop action must cancel only its running restore and leave the next operation free to finish.
+TEST_CASE(main_window_accessible_stop_preserves_destination_and_allows_retry) {
+    NativeAccessibilityApartment apartment;
+    NativeQueueFence fence;
+    VisualSession ui;
+    fence.attach(ui.window);
+    const auto archive = create_native_extraction_archive(ui.fixture);
+    const auto target = ui.fixture.output / L"source.txt";
+    const auto layout = prepare_native_extraction(ui.window, {archive});
+    auto form = wait_accessible_root(ui.window, L"Extract");
+    ReleaseOnExit release(ui.launcher.released);
+    auto entered = ui.launcher.entered.get_future();
+    REQUIRE_EQ(form->accDoDefaultAction(accessible_child(2)), S_OK);
+    REQUIRE_TRUE(entered.wait_for(3s) == std::future_status::ready);
+    auto running = wait_accessible_root(ui.window, L"Extract");
+    REQUIRE_EQ(accessible_name(running.Get(), 1), L"Stop");
+    LONG count = 0;
+    REQUIRE_EQ(running->get_accChildCount(&count), S_OK);
+    REQUIRE_EQ(count, 1 + flitzzip::app::kPageCount);
+    const auto hit_at_center = [&](const RECT& rect) {
+        POINT center{(rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2};
+        REQUIRE_TRUE(ClientToScreen(ui.window, &center));
+        VARIANT hit{};
+        REQUIRE_EQ(running->accHitTest(center.x, center.y, &hit), S_OK);
+        REQUIRE_EQ(hit.vt, VT_I4);
+        return hit.lVal;
+    };
+    REQUIRE_EQ(hit_at_center(layout.stop), 1L);
+    REQUIRE_EQ(hit_at_center(layout.start), CHILDID_SELF);
+    REQUIRE_TRUE(FAILED(form->accDoDefaultAction(accessible_child(2))));
+    REQUIRE_EQ(running->accDoDefaultAction(accessible_child(1)), S_OK);
+    fence.drain(ui.window);
+    require_native_log_count("Extract: stop requested", 1U);
+    release.release();
+    require_native_observation([&] { return ui.launcher.completed.load() == 1U; }, "accessible Stop did not finish");
+    fence.drain(ui.window);
+    REQUIRE_TRUE(!std::filesystem::exists(target));
+    REQUIRE_TRUE(FAILED(running->accDoDefaultAction(accessible_child(1))));
+    click_native_navigation(ui.window, 2);
+    form = wait_accessible_root(ui.window, L"Extract");
+    REQUIRE_EQ(accessible_name(form.Get(), 2), L"Start");
+    REQUIRE_EQ(form->accDoDefaultAction(accessible_child(2)), S_OK);
+    require_native_observation([&] { return ui.launcher.completed.load() == 2U; }, "retry after Stop did not finish");
+    REQUIRE_EQ(read_native_fixture(target), read_native_fixture(ui.fixture.input));
+    ui.finish(2, 2);
+    fence.require_detached();
+}
+
 // Purpose: Bind visible Extract controls to the actual overwrite policy without persisting unapplied choices.
 // Inputs: One real ZIP, an existing target, keyboard dropdown choice and native toggle clicks on a hidden window.
 // Outputs: Exact field/switch states, disabled ZIP encoding override, no prompt and exact target replacement.
@@ -501,7 +549,7 @@ TEST_CASE(main_window_restore_automation_root_tracks_views_and_rejects_stale_act
     REQUIRE_TRUE(!child);
 
     AccessibleRestoreLayout form;
-    form.form = true;
+    form.form = flitzzip::app::AccessibleExtractForm::Ready;
     form.destination = L"chosen";
     form.controls[2] = RECT{42, 64, 142, 84};
     server.update(window.get(), form, false);

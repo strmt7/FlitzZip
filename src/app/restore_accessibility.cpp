@@ -39,7 +39,7 @@ LONG child_count(const AccessibleRestoreLayout& layout) {
     if (layout.preview) {
         return static_cast<LONG>(layout.preview->row_count) + 1;
     }
-    return layout.page ? layout.navigation_child(Page::About) : RestoreAccessibility::form_destination;
+    return layout.page ? layout.navigation_child(Page::About) : layout.form_child_count();
 }
 
 bool is_button(const AccessibleRestoreLayout& layout, LONG child) {
@@ -207,10 +207,13 @@ class RestoreAccessible final : public IAccessible {
                     return string_result(name, prompt_description(*view.prompt).c_str());
                 }
             }
-            if (!view.preview && child == RestoreAccessibility::form_start) {
+            if (view.form == AccessibleExtractForm::Running && child == kButton) {
+                return string_result(name, L"Stop");
+            }
+            if (view.form == AccessibleExtractForm::Ready && child == RestoreAccessibility::form_start) {
                 return string_result(name, L"Start");
             }
-            if (!view.preview && child == RestoreAccessibility::form_destination) {
+            if (view.form == AccessibleExtractForm::Ready && child == RestoreAccessibility::form_destination) {
                 return string_result(name, (L"Destination: " + view.destination).c_str());
             }
             if (child == CHILDID_SELF) {
@@ -330,11 +333,10 @@ class RestoreAccessible final : public IAccessible {
                     return integer(result, view->navigation_child(*page));
                 }
             }
-            if (view->prompt || view->form) {
-                for (std::size_t i = 0; i < view->controls.size(); ++i) {
-                    if (PtInRect(&view->controls[i], point)) {
-                        return integer(result, static_cast<LONG>(i + 1));
-                    }
+            const LONG count = view->prompt ? RestoreAccessibility::prompt_allow : view->form_child_count();
+            for (LONG index = 0; index < count; ++index) {
+                if (PtInRect(&view->controls[static_cast<std::size_t>(index)], point)) {
+                    return integer(result, index + 1);
                 }
             }
             return integer(result, CHILDID_SELF);
@@ -415,7 +417,8 @@ class RestoreAccessible final : public IAccessible {
         }
         *value = nullptr;
         return query(id, [&](const auto& view, LONG child) {
-            if (view.form && !view.prompt && child == RestoreAccessibility::form_destination) {
+            if (view.form == AccessibleExtractForm::Ready && !view.prompt &&
+                child == RestoreAccessibility::form_destination) {
                 return string_result(value, view.destination.c_str());
             }
             return S_FALSE;
@@ -642,7 +645,10 @@ std::optional<AccessibleRestoreAction> RestoreAccessibility::action(WPARAM gener
             id == RestoreAccessibility::prompt_cancel ? RestoreActionTarget::Cancel : RestoreActionTarget::Allow;
         return AccessibleRestoreAction{target, -1, child < 0, true, layout.prompt};
     }
-    if (!layout.preview && id != kButton) {
+    if (layout.form == AccessibleExtractForm::Running) {
+        return AccessibleRestoreAction{RestoreActionTarget::Stop, -1, child < 0, true};
+    }
+    if (layout.form == AccessibleExtractForm::Ready && id != kButton) {
         const auto target =
             id == RestoreAccessibility::form_start ? RestoreActionTarget::Start : RestoreActionTarget::Destination;
         return AccessibleRestoreAction{target, -1, child < 0, true};

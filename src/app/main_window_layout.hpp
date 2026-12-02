@@ -2,6 +2,7 @@
 
 #include "core/archive_name_encoding.hpp"
 
+#include <algorithm>
 #include <array>
 #include <filesystem>
 #include <optional>
@@ -88,6 +89,12 @@ struct HistoryLayout {
     RECT table{};
     RECT details{};
 };
+
+inline constexpr int kPreviewRowHeight = 28;
+
+[[nodiscard]] inline int visible_preview_rows(const RECT& rows, int row_height) {
+    return std::max(1, static_cast<int>(rows.bottom - rows.top) / row_height);
+}
 
 struct ExtractLayout {
     RECT area{};

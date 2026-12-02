@@ -1205,6 +1205,7 @@ class MainWindow {
     void start_extract_preview();
     void close_extract_preview();
     void update_restore_accessibility(bool notify);
+    void project_extract_accessibility(AccessibleRestoreLayout& layout, bool has_focus) const;
     void route_restore_accessibility_action(WPARAM generation, LPARAM child);
     void draw_extract_preview(HDC dc, const RECT& rect, const UiState& state);
     [[nodiscard]] RECT extract_preview_rows_rect(const RECT& content) const;

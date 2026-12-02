@@ -16,6 +16,7 @@
 #include <limits>
 #include <string>
 #include <sys/stat.h>
+#include <sys/utime.h>
 #include <vector>
 #include <windows.h>
 
@@ -438,8 +439,10 @@ TEST_CASE(zip_extract_streaming_preserves_bytes_and_unicode_timestamp) {
     for (const auto& bytes : {std::string{}, zip_progress_fixture()}) {
         std::ofstream(source, std::ios::binary).write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
         const auto modified = std::chrono::sys_days{std::chrono::year{2000} / std::chrono::January / 1};
-        std::filesystem::last_write_time(source,
-                                         std::chrono::clock_cast<std::filesystem::file_time_type::clock>(modified));
+        const auto epoch_seconds =
+            std::chrono::duration_cast<std::chrono::seconds>(modified.time_since_epoch()).count();
+        struct __utimbuf64 times{epoch_seconds, epoch_seconds};
+        REQUIRE_EQ(_wutime64(source.c_str(), &times), 0);
         for (const auto effort : {0, 9}) {
             write_zip_file_reference(source, archive, effort);
             mz_zip_archive reader{};
@@ -449,6 +452,7 @@ TEST_CASE(zip_extract_streaming_preserves_bytes_and_unicode_timestamp) {
             const bool found = mz_zip_reader_file_stat(&reader, 0U, &metadata) != 0;
             const bool closed = mz_zip_reader_end(&reader) != 0;
             REQUIRE_TRUE(found && closed);
+            REQUIRE_EQ(metadata.m_time, epoch_seconds);
             std::uint64_t observed = 0;
             bool partial = false;
             const auto stats =

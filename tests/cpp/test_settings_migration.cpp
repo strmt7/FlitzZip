@@ -4,10 +4,12 @@
 #include "app/settings_storage.hpp"
 #include "app/main_window_support.hpp"
 
-#include <fstream>
 #include <array>
-#include <sstream>
 #include <barrier>
+#include <exception>
+#include <fstream>
+#include <sstream>
+#include <string_view>
 #include <thread>
 
 namespace {
@@ -138,8 +140,12 @@ TEST_CASE(settings_storage_serializes_racing_writers) {
                 draft.show_operation_summary = index == 1;
                 static_cast<void>(flitzzip::app::write_settings_file(current, draft, revision, &baseline));
                 won[index] = true;
-            } catch (const flitzzip::ArchiveError&) {
-                // A busy lock and a stale revision both require an explicit reload.
+            } catch (const flitzzip::ArchiveError& error) {
+                const std::string_view reason = error.what();
+                if (reason != "settings are busy or cannot be locked" &&
+                    !reason.starts_with("settings changed in another window")) {
+                    failures[index] = std::current_exception();
+                }
             } catch (...) {
                 failures[index] = std::current_exception();
             }
