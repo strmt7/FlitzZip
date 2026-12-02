@@ -411,6 +411,9 @@ Windows VM. Its focused desktop check can also run against a local Release build
 `tools/gui_smoke.ps1 -Configuration Release -RestorePreviewOnly`. It opens an Explorer-supplied archive, compares the same member's New and occupied states,
 and confirms the actual file through Windows accessibility. It saves the preview and
 confirmation screenshots and checks the restored bytes after cancellation and retry.
+Add `-CaptureFittedPages` to capture all eight pages at the startup work area.
+The check requires visible, distinct headings and returns the app to Queue
+before the restore exercise. The hosted run retains these page captures for review.
 [Package evidence and commands](development/persistence-and-upgrades.md#rehearsing-the-cpu-distribution)
 
 ## Format Matrix Evidence

@@ -191,7 +191,7 @@ try {
         [IO.File]::WriteAllText($sentinel, 'Keep this file.')
         # Force repair to reconstruct the actual CLI and both package-owned Shell links.
         Remove-Item -LiteralPath (@((Join-Path $installedRoot 'bin/flitzzip_cli.exe')) + @($shortcuts.Values)) -Force
-        Invoke-DistributionMsi 'repair' '/fa'
+        Invoke-DistributionMsi 'repair' '/fas'
         Test-DistributionRestore -PackageRoot $installedRoot -Phase 'repaired'
         Assert-DistributionShortcut -ProductCode $identity.ProductCode -Paths $shortcuts -Gui $installedGui
         Test-DistributionShortcutLaunch -Shortcut $shortcuts.StartMenuShortcutFeature -Gui $installedGui -ProfileRoot $profileRoot

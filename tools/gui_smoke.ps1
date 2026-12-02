@@ -7,6 +7,7 @@ param(
     [switch]$HoverOnly,
     [switch]$StatusFeedbackOnly,
     [switch]$RestorePreviewOnly,
+    [switch]$CaptureFittedPages,
     [ValidateRange(1, 3600)][int]$ScenarioTimeoutSeconds = 900,
     [string]$GuiExecutable = ""
 )
@@ -18,6 +19,7 @@ $repo = Split-Path -Parent $PSScriptRoot
 $exe = if ($GuiExecutable) { (Resolve-Path -LiteralPath $GuiExecutable).Path } else { Join-Path $repo "build\$Configuration\FlitzZip.exe" }
 if (-not (Test-Path -LiteralPath $exe -PathType Leaf)) { throw "FlitzZip.exe not found: $exe" }
 $fixtureCli = Join-Path (Split-Path -Parent $exe) 'flitzzip_cli.exe'
+$pageNames = @("Queue", "Compress", "Extract", "Security", "History", "System", "Settings", "About")
 if ([string]::IsNullOrWhiteSpace($ScreenshotPath)) {
     $ScreenshotPath = Join-Path $repo "out\gui-smoke-$Configuration.png"
 }
@@ -1558,6 +1560,25 @@ function Get-GuiTextBodyDigest {
     }
 }
 
+# Capture the shared page set at the window's fitted size without running page-specific operations.
+function Save-FittedGuiPageSet {
+    param([IntPtr]$Handle, [int]$Dpi, [string]$BasePath, [string]$Extension, [hashtable]$CaptureSize)
+    $offset = Get-ClientCaptureOffset -Handle $Handle
+    $heading = @{ Left = 112; Top = 75; Right = 295; Bottom = 116 }
+    $titles = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    for ($index = 0; $index -lt $pageNames.Count; ++$index) {
+        Invoke-SidebarClick -Handle $Handle -Dpi $Dpi -PageIndex $index -Synchronous
+        $name = $pageNames[$index]
+        $path = "${BasePath}-Fitted-$name$Extension"
+        Save-FlitzZipScreenshot -Handle $Handle -Path $path @CaptureSize
+        Assert-DesignRectHasDetail -Path $path -Dpi $Dpi -ClientOffsetX $offset.X -ClientOffsetY $offset.Y @heading
+        $digest = Get-GuiTextBodyDigest -Path $path -Dpi $Dpi -Offset $offset @heading
+        if (-not $titles.Add($digest)) { throw "$name repeated the rendered heading of an earlier page." }
+    }
+    Invoke-SidebarClick -Handle $Handle -Dpi $Dpi -PageIndex 0 -Synchronous
+    Write-Information "Captured $($titles.Count) distinct fitted desktop pages at $Dpi DPI." -InformationAction Continue
+}
+
 # Purpose: Wait for a visible text endpoint without repeating input or assuming animation completion from a delay.
 # Inputs: Handle/Dpi identify the owned window; Body/Offset select static text; ExpectedDigest is independently captured.
 # Outputs: Returns a matching capture or fails within a bounded observation loop, preserving the final mismatching image.
@@ -2269,16 +2290,21 @@ try {
     Assert-FixedWindowStyle -Handle $windowHandle
     Assert-WindowWorkAreaFit -Handle $windowHandle -Dpi $windowDpi
     Assert-WindowWorkAreaFit -Handle $windowHandle -Dpi $windowDpi -ExerciseEvents
-    if ($RestorePreviewOnly) {
+    if ($RestorePreviewOnly -or $CaptureFittedPages) {
         $client = New-Object FlitzZipNativeUi+RECT
         if (-not [FlitzZipNativeUi]::GetClientRect($windowHandle, [ref]$client)) { throw 'Cannot measure the fitted client.' }
         $captureSize = @{
             ExpectedDesignWidth = [int][Math]::Round($client.Right * 96.0 / $windowDpi)
             ExpectedDesignHeight = [int][Math]::Round($client.Bottom * 96.0 / $windowDpi)
         }
-        Write-Information "Restore preview client $($client.Right) x $($client.Bottom) at $windowDpi DPI." -InformationAction Continue
+        Write-Information "Fitted client $($client.Right) x $($client.Bottom) at $windowDpi DPI." -InformationAction Continue
         $basePath = Join-Path (Split-Path -Parent $ScreenshotPath) ([IO.Path]::GetFileNameWithoutExtension($ScreenshotPath))
         $extension = [IO.Path]::GetExtension($ScreenshotPath)
+    }
+    if ($CaptureFittedPages) {
+        Save-FittedGuiPageSet -Handle $windowHandle -Dpi $windowDpi -BasePath $basePath -Extension $extension -CaptureSize $captureSize
+    }
+    if ($RestorePreviewOnly) {
         Save-FlitzZipScreenshot -Handle $windowHandle -Path $ScreenshotPath @captureSize
         try {
             Test-GuiRestorePreview -Handle $windowHandle -Dpi $windowDpi -Archive $smokeArchive -Source $smokeInput `
@@ -2299,7 +2325,6 @@ try {
     Set-GuiSmokeLogLevel -Handle $windowHandle -Dpi $windowDpi -SettingsPath $smokeSettingsFile -Index 2
     Invoke-SidebarClick -Handle $windowHandle -Dpi $windowDpi -PageIndex 0 -Synchronous
     $captures = @($nativePickerCaptures)
-    $pageNames = @("Queue", "Compress", "Extract", "Security", "History", "System", "Settings", "About")
     $basePath = Join-Path (Split-Path -Parent $ScreenshotPath) ([System.IO.Path]::GetFileNameWithoutExtension($ScreenshotPath))
     $extension = [System.IO.Path]::GetExtension($ScreenshotPath)
     $captures += Save-FlitzZipScreenshot -Handle $windowHandle -Path $ScreenshotPath

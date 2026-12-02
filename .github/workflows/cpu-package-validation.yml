@@ -89,7 +89,7 @@ jobs:
               $gui = Join-Path $packageRoot 'bin/FlitzZip.exe'
               if ((Get-FileHash -LiteralPath $gui).Hash -ine $record.guiSha256) { throw 'Portable GUI digest changed.' }
               $smokeArguments = @(
-                  '-Configuration', 'Release', '-RestorePreviewOnly', '-GuiExecutable', $gui
+                  '-Configuration', 'Release', '-RestorePreviewOnly', '-CaptureFittedPages', '-GuiExecutable', $gui
                   '-ScreenshotPath', 'out/desktop-preview/Queue.png'
               )
               & powershell -NoProfile -ExecutionPolicy Bypass -File tools/gui_smoke.ps1 @smokeArguments

@@ -199,10 +199,10 @@ empty directory and binary content at a Unicode path. [CPU package validation](h
 The silent per-machine install selects both shortcut features. The rehearsal
 reads the actual Desktop and Start Menu links through Windows Shell, checks
 their executable and working directory, and launches the installed GUI from
-Start. It removes both links and the CLI before repair, then repeats the link
-checks and Start Menu launch. Uninstall must remove both links while preserving
-the app's test profile and the unrelated file under the install directory.
-[Windows Installer features](https://learn.microsoft.com/en-us/windows/win32/msi/feature-table) · [Windows Shell links](https://learn.microsoft.com/en-us/windows/win32/shell/links)
+Start. It removes both links and the CLI before repair with `msiexec /fas`,
+then repeats the link checks and Start Menu launch. Uninstall must remove both
+links and preserve the app's test profile and the unrelated installed file.
+[Windows Installer features](https://learn.microsoft.com/en-us/windows/win32/msi/feature-table) · [Repair modes](https://learn.microsoft.com/en-us/windows/win32/msi/reinstallmode) · [Windows Shell links](https://learn.microsoft.com/en-us/windows/win32/shell/links)
 
 The portable CLI also runs the 36-format public operation matrix. A separate
 64-bit Python process reads the native version-six wire records and verifies
