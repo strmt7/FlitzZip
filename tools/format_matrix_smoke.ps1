@@ -523,7 +523,7 @@ function Test-MatrixExpectedDigest {
         Invoke-FlitzZipMatrixCommand -Label "Expected digest fixture $format" `
             -Arguments (@('compress', '--format', $format, '--output', $archive) + $mode + $source) | Out-Null
         $digest = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
-        $encoding = if ($format -in @('cpio', 'cpio.gz', 'ar')) { @('--name-encoding', 'utf8') } else { @() }
+        $encoding = if (Test-MatrixNameEncoding -Key $format) { @('--name-encoding', 'utf8') } else { @() }
         $ok = Invoke-FlitzZipMatrixCommand -Label "Matching digest $format" `
             -Arguments (@('verify', '--sha256', '--expect-sha256', $digest.ToUpperInvariant()) +
                 $mode + $encoding + $archive)
@@ -819,19 +819,26 @@ function Test-MatrixOperationCapability {
         'xar', 'cpio', 'cpio.gz', 'ar', 'deb', '7z', 'iso', 'rpm')
     $verify = @('flzip', 'zip', 'zipx', '7z', 'gz', 'bz2', 'zst', 'xz', 'lz', 'z', 'lzma',
         'tar', 'tar.gz', 'tar.bz2', 'tar.xz', 'tar.lz', 'tar.zst', 'cpio', 'cpio.gz', 'ar', 'deb', 'xar', 'rpm', 'iso')
-    $nameEncoding = @('ar', 'deb', 'cpio', 'cpio.gz', 'rpm')
     $capabilityFields = ' can_inspect={0} can_verify={1} can_verify_after_write={2}' +
         ' accepts_compression_level={3} extract_name_encoding={4} inspect_name_encoding={5}'
     for ($index = 0; $index -lt $BaseRows.Count; $index++) {
         $key = (ConvertFrom-FormatRegistryLine -Line $BaseRows[$index]).Key
+        $nameEncoding = Test-MatrixNameEncoding -Key $key
         $details = $capabilityFields -f ($key -in $inspect), ($key -in $verify),
             (Test-MatrixWriteVerification -Key $key), (Test-MatrixLevelAwareFormat -Key $key),
-            ($key -in $nameEncoding), ($key -in $inspect -and $key -in $nameEncoding)
+            $nameEncoding, ($key -in $inspect -and $nameEncoding)
         if ($extended[$index] -cne ($BaseRows[$index] + $details.ToLowerInvariant())) {
             throw "Unexpected operation capabilities for $key."
         }
     }
     Test-MatrixJsonCapability -BaseRows $BaseRows -OperationRows $extended
+}
+
+# Purpose: Keep public encoding discovery and command checks tied to an independent format list.
+# Inputs: Registry key. Outputs: True for readers that accept a choice for unmarked member names.
+function Test-MatrixNameEncoding {
+    param([string]$Key)
+    return $Key -in @('tar', 'tar.gz', 'tar.bz2', 'tar.xz', 'tar.lz', 'tar.zst', 'ar', 'deb', 'cpio', 'cpio.gz', 'rpm')
 }
 
 # Independent expectation for writers that verify private output before publication.
@@ -910,7 +917,7 @@ function Test-MatrixUnicodePath {
         }
         Invoke-FlitzZipMatrixCommand -Arguments ($extract + $archive) -Label "Unicode extract $format" | Out-Null
         Test-MatrixDirectoryMatch -ExpectedRoot $tree -ActualRoot (Join-Path $destination (Split-Path -Leaf $tree))
-        if ($format -in @('cpio', 'cpio.gz', 'ar')) {
+        if (Test-MatrixNameEncoding -Key $format) {
             Invoke-FlitzZipMatrixCommand -Arguments ($extract + @('--overwrite', '--name-encoding', 'utf8', $archive)) -Label "Explicit UTF-8 $format" | Out-Null
             Test-MatrixDirectoryMatch -ExpectedRoot $tree -ActualRoot (Join-Path $destination (Split-Path -Leaf $tree))
         } else {
@@ -939,18 +946,19 @@ function Test-MatrixUnicodePath {
     }
 }
 
-# Purpose: Verify explicit legacy member decoding through real CLI routes, including package aliases.
-# Inputs: Root is a checked temporary workspace; native tests export independently verified ANSI fixtures.
-# Outputs: Requires identical filenames and payloads for AR, DEB, CPIO, CPIO.GZ, and RPM.
+# Purpose: Verify non-default member decoding through public inventory, verification and extraction.
+# Inputs: Native tests export expected files and independently built archives under Root.
+# Outputs: Exact filenames and bytes must match for both package aliases and Gzip wrappers.
 function Test-MatrixLegacyName {
     param([Parameter(Mandatory = $true)][string]$Root)
 
-    foreach ($family in @('ar', 'cpio', 'rpm')) {
+    foreach ($family in @('ar', 'cpio', 'rpm', 'tar')) {
         $export = Join-Path $Root $family
         $testName = switch ($family) {
             'ar' { 'ar_legacy_member_names_all_layouts' }
             'cpio' { 'cpio_legacy_member_names_both_passes' }
             'rpm' { 'rpm_member_names_encoding_forwarding' }
+            'tar' { 'tar_unmarked_ustar_and_gnu_names_follow_the_encoding_choice' }
         }
         $fixture = Invoke-MatrixProcess -FilePath $testRunner -Arguments @($testName) -FixtureRoot $export
         if ($fixture.ExitCode -ne 0) { throw "Legacy fixture failed: $($fixture.Output -join '`n')" }
@@ -960,22 +968,24 @@ function Test-MatrixLegacyName {
             'ar' { @('ar', 'deb') }
             'cpio' { @('cpio', 'cpio.gz') }
             'rpm' { @('rpm') }
+            'tar' { @('tar', 'tar.gz') }
         }
+        $encoding = if ($family -eq 'tar') { 'utf8' } else { 'system' }
         foreach ($format in $formats) {
             $inputArchive = $archive[0].FullName
-            if ($format -eq 'cpio.gz') {
-                $inputArchive = Join-Path $export 'fixture.cpio.gz'
-                Invoke-FlitzZipMatrixCommand -Arguments @('compress', '--format', 'gz', '--output', $inputArchive, $archive[0].FullName) -Label 'Legacy CPIO Gzip wrapper' | Out-Null
+            if ($format -in @('cpio.gz', 'tar.gz')) {
+                $inputArchive = Join-Path $export "fixture.$format"
+                Invoke-FlitzZipMatrixCommand -Arguments @('compress', '--format', 'gz', '--output', $inputArchive, $archive[0].FullName) -Label "$format Gzip wrapper" | Out-Null
             } elseif ($format -eq 'deb') {
                 $inputArchive = Join-Path $export 'fixture.deb'
                 Copy-Item -LiteralPath $archive[0].FullName -Destination $inputArchive
             }
             foreach ($mode in @($format, 'auto')) {
                 $destination = Join-Path $export "output-$format-$mode"
-                Invoke-FlitzZipMatrixCommand -Arguments @('extract', '--format', $mode, '--name-encoding', 'system', '--output', $destination, $inputArchive) -Label "Legacy $format mode=$mode" | Out-Null
+                Invoke-FlitzZipMatrixCommand -Arguments @('extract', '--format', $mode, '--name-encoding', $encoding, '--output', $destination, $inputArchive) -Label "Legacy $format mode=$mode" | Out-Null
                 Test-MatrixDirectoryMatch -ExpectedRoot (Join-Path $export 'expected') -ActualRoot $destination
             }
-            $inventory = Invoke-FlitzZipMatrixCommand -Arguments @('inspect', '--name-encoding', 'system', $inputArchive) `
+            $inventory = Invoke-FlitzZipMatrixCommand -Arguments @('inspect', '--name-encoding', $encoding, $inputArchive) `
                 -Label "Legacy filename inventory $format"
             $expectedRoot = Join-Path $export 'expected'
             $expectedFiles = @(Get-ChildItem -LiteralPath $expectedRoot -Recurse -File | ForEach-Object {
@@ -986,7 +996,7 @@ function Test-MatrixLegacyName {
             if ($null -ne (Compare-Object -ReferenceObject $expectedFiles -DifferenceObject $actualFiles -CaseSensitive)) {
                 throw "CLI legacy filename inventory mismatch: $format"
             }
-            $readback = Invoke-FlitzZipMatrixCommand -Arguments @('verify', '--json', '--name-encoding', 'system', $inputArchive) `
+            $readback = Invoke-FlitzZipMatrixCommand -Arguments @('verify', '--json', '--name-encoding', $encoding, $inputArchive) `
                 -Label "Legacy filename readback $format" | ConvertFrom-Json
             $bytes = (Get-ChildItem -LiteralPath $expectedRoot -File -Recurse | Measure-Object -Property Length -Sum).Sum
             if ($readback.format -cne $format -or $readback.readback -cne 'complete' -or $readback.decoded_bytes -ne $bytes) {

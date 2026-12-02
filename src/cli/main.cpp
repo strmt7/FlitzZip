@@ -291,8 +291,7 @@ struct CliCompressCommand {
 
 struct CliExtractCommand {
     std::string format = "auto";
-    flitzzip::ArchivePathEncoding name_encoding = flitzzip::ArchivePathEncoding::Utf8;
-    bool name_encoding_requested = false;
+    std::optional<flitzzip::ArchivePathEncoding> name_encoding;
     flitzzip::UnixCompressAlignment z_alignment = flitzzip::UnixCompressAlignment::Automatic;
     bool require_gpu = false;
     bool force_cpu = false;
@@ -494,7 +493,6 @@ CliExtractCommand parse_extract_command(const std::vector<std::string>& args) {
             command.format = require_arg(args, i, "--format");
         } else if (args[i] == "--name-encoding") {
             command.name_encoding = flitzzip::parse_archive_name_encoding(require_arg(args, i, "--name-encoding"));
-            command.name_encoding_requested = true;
         } else if (args[i] == "--z-alignment") {
             command.z_alignment = parse_unix_compress_alignment(require_arg(args, i, "--z-alignment"));
         } else if (args[i] == "--output") {
@@ -576,8 +574,9 @@ int run_extract_command(const std::vector<std::string>& args) {
     }
     const auto archive_format = resolve_cli_archive_format(command.format, archive_source.path(), true);
     reject_unsupported_cli_format(archive_format, "extract");
-    if (command.name_encoding_requested && !flitzzip::archive_format_info(archive_format).supports_name_encoding) {
-        throw flitzzip::ArchiveError("--name-encoding is supported only for CPIO, CPIO.GZ, AR, DEB, and RPM");
+    if (command.name_encoding && !flitzzip::archive_format_info(archive_format).supports_name_encoding) {
+        throw flitzzip::ArchiveError(
+            "--name-encoding is supported only for formats with selectable member name encoding");
     }
     if (command.z_alignment != flitzzip::UnixCompressAlignment::Automatic &&
         archive_format != flitzzip::ArchiveFormat::UnixCompress) {
@@ -893,13 +892,12 @@ int run_verify_command(const std::vector<std::string>& args) {
         source_hash = flitzzip::require_matching_sha256(archive, *command.expected_sha256);
     }
 
-    const flitzzip::ArchiveVerificationOptions options{
-        .native = {.gpu_required = command.require_gpu,
-                   .force_cpu = command.force_cpu,
-                   .worker_count = command.workers,
-                   .max_inflight_chunks = command.inflight},
-        .name_encoding = command.name_encoding.value_or(flitzzip::ArchivePathEncoding::Utf8),
-        .unix_compress_alignment = command.z_alignment};
+    const flitzzip::ArchiveVerificationOptions options{.native = {.gpu_required = command.require_gpu,
+                                                                  .force_cpu = command.force_cpu,
+                                                                  .worker_count = command.workers,
+                                                                  .max_inflight_chunks = command.inflight},
+                                                       .name_encoding = command.name_encoding,
+                                                       .unix_compress_alignment = command.z_alignment};
     const auto stats = verify(archive, options, {});
     if (command.sha256 && !source_hash) {
         source_hash = flitzzip::hash_path(archive, flitzzip::IntegrityMode::Sha256);

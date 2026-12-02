@@ -244,8 +244,11 @@ std::filesystem::path extraction_output_path_for(const UiState& state) {
 // or corrupt.
 OperationStats extract_detected_archive(ArchiveFormat archive_format, const std::filesystem::path& archive,
                                         const std::filesystem::path& output, bool gpu_required, bool overwrite,
-                                        const ProgressCallback& progress_callback, ArchivePathEncoding name_encoding) {
-    validate_archive_name_encoding(name_encoding);
+                                        const ProgressCallback& progress_callback,
+                                        std::optional<ArchivePathEncoding> name_encoding) {
+    if (name_encoding) {
+        validate_archive_name_encoding(*name_encoding);
+    }
     return extract_archive_as(
         archive_format, archive, output,
         {.native = {.gpu_required = gpu_required, .overwrite = overwrite}, .name_encoding = name_encoding},
@@ -257,7 +260,7 @@ OperationStats extract_detected_archive(ArchiveFormat archive_format, const std:
 // Outputs: Returns validation telemetry or throws on format, path, decode, checksum, or resource-limit failure.
 OperationStats validate_detected_archive(ArchiveFormat archive_format, const std::filesystem::path& archive,
                                          bool gpu_required, const ProgressCallback& progress_callback,
-                                         ArchivePathEncoding name_encoding) {
+                                         std::optional<ArchivePathEncoding> name_encoding) {
     if (const auto verify = archive_verifier_for(archive_format)) {
         return verify(archive, {.native = {.gpu_required = gpu_required}, .name_encoding = name_encoding},
                       progress_callback);
@@ -286,6 +289,15 @@ const ArchiveNameEncodingChoice& selected_name_encoding(const UiState& state) {
     const auto index =
         std::clamp(state.extract_name_encoding_index, 0, static_cast<int>(kArchiveNameEncodingChoices.size()) - 1);
     return kArchiveNameEncodingChoices[static_cast<std::size_t>(index)];
+}
+
+// Purpose: Preserve each format's default until a user chooses an encoding.
+// Inputs: The Extract selection. Outputs: An explicit policy or no override.
+std::optional<ArchivePathEncoding> extract_name_encoding_override(const UiState& state) {
+    if (state.extract_name_encoding_index < 0) {
+        return std::nullopt;
+    }
+    return selected_name_encoding(state).encoding;
 }
 
 // Purpose: Return the user-facing compression-level label.
@@ -816,6 +828,7 @@ std::vector<std::wstring> dropdown_options(DropdownId id, const UiState& state) 
         for (const auto& choice : kArchiveNameEncodingChoices) {
             labels.emplace_back(choice.label);
         }
+        labels.emplace_back(kFormatDefaultEncodingLabel);
         return labels;
     }
     case DropdownId::HistoryOperation:
@@ -863,7 +876,8 @@ int dropdown_selected_index(const UiState& state, DropdownId id) {
     case DropdownId::ExtractOverwrite:
         return state.overwrite ? 1 : 0;
     case DropdownId::ExtractNameEncoding:
-        return state.extract_name_encoding_index;
+        return state.extract_name_encoding_index < 0 ? static_cast<int>(kArchiveNameEncodingChoices.size())
+                                                     : state.extract_name_encoding_index;
     case DropdownId::HistoryOperation:
         return state.history_operation_filter_index;
     case DropdownId::HistoryStatus:

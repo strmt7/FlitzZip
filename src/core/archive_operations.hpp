@@ -5,6 +5,7 @@
 #include "core/path_safety.hpp"
 #include "unix_compress/unix_compress_adapter.hpp"
 
+#include <optional>
 #include <string_view>
 
 namespace flitzzip {
@@ -21,7 +22,7 @@ ArchiveTuningSupport archive_tuning_support(ArchiveFormat format);
 
 struct ArchiveVerificationOptions {
     ExtractOptions native;
-    ArchivePathEncoding name_encoding = ArchivePathEncoding::Utf8;
+    std::optional<ArchivePathEncoding> name_encoding;
     UnixCompressAlignment unix_compress_alignment = UnixCompressAlignment::Automatic;
 };
 
@@ -54,7 +55,7 @@ OperationStats create_archive_as(ArchiveFormat format, const std::vector<std::fi
 
 struct ArchiveExtractionOptions {
     ExtractOptions native;
-    ArchivePathEncoding name_encoding = ArchivePathEncoding::Utf8;
+    std::optional<ArchivePathEncoding> name_encoding;
     UnixCompressAlignment unix_compress_alignment = UnixCompressAlignment::Automatic;
 };
 

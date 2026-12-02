@@ -187,16 +187,19 @@ bool extract_name_encoding_available(std::span<const std::filesystem::path> arch
 // Inputs: A synchronized UI state snapshot.
 // Outputs: Returns the chosen policy, bounding a stale index to a valid option.
 const ArchiveNameEncodingChoice& selected_name_encoding(const UiState& state);
+// A mixed restore can use each format's default until an explicit selection applies to every eligible input.
+inline constexpr std::wstring_view kFormatDefaultEncodingLabel = L"Format default";
+std::optional<ArchivePathEncoding> extract_name_encoding_override(const UiState& state);
 OperationStats extract_detected_archive(ArchiveFormat archive_format, const std::filesystem::path& archive,
                                         const std::filesystem::path& output, bool gpu_required, bool overwrite,
                                         const ProgressCallback& progress_callback,
-                                        ArchivePathEncoding name_encoding = ArchivePathEncoding::Utf8);
+                                        std::optional<ArchivePathEncoding> name_encoding = std::nullopt);
 // Purpose: Fully validate one detected archive without retaining extracted output.
 // Inputs: `archive_format`, identity-pinned `archive`, GPU policy, and optional progress callback describe the run.
 // Outputs: Returns validation telemetry or throws on format, path, decode, checksum, or resource-limit failure.
 OperationStats validate_detected_archive(ArchiveFormat archive_format, const std::filesystem::path& archive,
                                          bool gpu_required, const ProgressCallback& progress_callback,
-                                         ArchivePathEncoding name_encoding = ArchivePathEncoding::Utf8);
+                                         std::optional<ArchivePathEncoding> name_encoding = std::nullopt);
 // Purpose: Label a compression row; inputs: signed UI index; outputs: normalized effort text 1-9.
 std::wstring compression_level_text(int index);
 std::wstring performance_update_speed_text(int seconds);

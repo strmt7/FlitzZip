@@ -2,26 +2,34 @@
 
 #include "core/archive.hpp"
 #include "core/archive_format.hpp"
+#include "core/archive_name_encoding.hpp"
 
 #include <filesystem>
 #include <vector>
 
 namespace flitzzip {
 
+// Unmarked USTAR fields and GNU long names traditionally use the host code page.
+// A PAX path keeps its declared charset independently of this fallback.
+inline constexpr auto kDefaultTarNameEncoding = ArchivePathEncoding::HostCodePage;
+
 // Inventory a pinned TAR or one of its supported filtered streams without creating output.
 // Checkpoints sample foreground metadata and filter work synchronously. Finish validates the compression stream.
 ArchiveInventory inspect_tar(const std::filesystem::path& archive_path, ArchiveFormat format,
-                             const ProgressCheckpoint& checkpoint = {});
+                             const ProgressCheckpoint& checkpoint = {},
+                             ArchivePathEncoding unmarked_encoding = kDefaultTarNameEncoding);
 
 // Read the complete pinned input and validate TAR headers, metadata and extent.
 // This also finishes the wrapper for each supported compressed TAR format.
 OperationStats verify_tar(const std::filesystem::path& archive_path, ArchiveFormat format,
-                          const ProgressCallback& progress_callback = {});
+                          const ProgressCallback& progress_callback = {},
+                          ArchivePathEncoding unmarked_encoding = kDefaultTarNameEncoding);
 
 // Verify TAR records and the compression wrapper in one pass. Accepts the five supported compressed TAR formats.
 // The original observer may cancel during scanning or finish, and completion follows all checks on the pinned input.
 OperationStats verify_filtered_tar(const std::filesystem::path& archive_path, ArchiveFormat format,
-                                   const ProgressCallback& progress_callback = {});
+                                   const ProgressCallback& progress_callback = {},
+                                   ArchivePathEncoding unmarked_encoding = kDefaultTarNameEncoding);
 
 // Create plain TAR, TAR.GZ, TAR.BZ2 or TAR.ZST from one manifest. The selected
 // level applies to compressed writers. Requested readback checks the private
@@ -67,6 +75,12 @@ OperationStats compress_tar_zstd(const std::vector<std::filesystem::path>& sourc
                                  const std::filesystem::path& output_archive,
                                  int compression_level = kDefaultCompressionLevel,
                                  const ProgressCallback& progress_callback = {});
+
+// Restore any supported TAR transport using one explicit unmarked-name policy in admission and extraction.
+// The legacy per-format entry points below retain their original callback signatures and default policy.
+OperationStats extract_tar_as(ArchiveFormat format, const std::filesystem::path& archive_path,
+                              const std::filesystem::path& destination, bool overwrite,
+                              const ProgressCallback& progress_callback, ArchivePathEncoding unmarked_encoding);
 
 // Purpose: Extract an uncompressed TAR archive with FlitzZip path-safety checks.
 // Inputs: `archive_path` is the TAR file, `destination` is the extraction root, `overwrite` allows existing targets

@@ -1,5 +1,6 @@
 #include "test_util.hpp"
 #include "test_path_diagnostic.hpp"
+#include "test_compat_fixture.hpp"
 
 #include "core/result.hpp"
 #include "core/resource_limits.hpp"
@@ -1156,6 +1157,60 @@ TEST_CASE(tar_pax_filename_encoding_contract) {
         REQUIRE_TRUE(std::filesystem::is_regular_file(destination / expected));
     }
     std::filesystem::remove_all(root);
+}
+
+// Purpose: Read the same raw names with either legacy interpretation while preserving PAX declarations.
+// Inputs: Independent USTAR, GNU long-name and PAX records in both a plain and Gzip-compressed archive.
+// Outputs: Both passes produce the selected filenames and exact payloads. The plain fixture also feeds the CLI matrix.
+TEST_CASE(tar_unmarked_ustar_and_gnu_names_follow_the_encoding_choice) {
+    using flitzzip::ArchivePathEncoding;
+    const auto root = test_temp_dir("tar-unmarked-name-choice");
+    const auto plain = root / "input.tar";
+    const auto gzip = root / "input.tar.gz";
+    const std::string leaf = "caf\xC3\xA9.txt";
+    const std::array names{"ustar-" + leaf, std::string(100, 'g') + leaf, "pax-" + leaf, "binary-" + leaf};
+    const std::array<std::string, 4> payloads{"U", "GNU", "PAX", "binary"};
+    {
+        std::ofstream out(plain, std::ios::binary);
+        const auto append = [&](const std::string& path, char type, const std::string& data) {
+            append_tar_fixture_record(out, make_test_tar_header(path, type, data.size()), data);
+        };
+        append(names[0], '0', payloads[0]);
+        append("LongLink", 'L', names[1] + '\0');
+        append("gnu-fallback", '0', payloads[1]);
+        append("PaxHeaders/text", 'x', test_pax_record("path", names[2]));
+        append("pax-fallback", '0', payloads[2]);
+        append("PaxHeaders/binary", 'x', test_pax_record("hdrcharset", "BINARY") + test_pax_record("path", names[3]));
+        append("binary-fallback", '0', payloads[3]);
+        const std::array<char, 1024> end{};
+        out.write(end.data(), end.size());
+        REQUIRE_TRUE(out.good());
+    }
+    (void)flitzzip::compress_gzip_file(plain, gzip);
+    for (const auto& archive : {plain, gzip}) {
+        const auto format = archive == plain ? flitzzip::ArchiveFormat::Tar : flitzzip::ArchiveFormat::TarGzip;
+        for (const auto choice : {ArchivePathEncoding::Utf8, ArchivePathEncoding::HostCodePage}) {
+            const auto directory =
+                root / (archive.filename().wstring() + (choice == ArchivePathEncoding::Utf8 ? L"-utf8" : L"-system"));
+            const auto inventory = flitzzip::inspect_tar(archive, format, {}, choice);
+            REQUIRE_EQ(inventory.members.size(), names.size());
+            const auto checked = flitzzip::verify_tar(archive, format, {}, choice);
+            REQUIRE_EQ(checked.output_bytes, 13U);
+            (void)flitzzip::extract_tar_as(format, archive, directory, false, {}, choice);
+            for (std::size_t row = 0; row < names.size(); ++row) {
+                const bool utf8 = row == 2 || (row < 2 && choice == ArchivePathEncoding::Utf8);
+                const auto& raw = names[row];
+                const auto expected =
+                    utf8 ? std::filesystem::path(std::u8string(raw.begin(), raw.end())) : std::filesystem::path(raw);
+                REQUIRE_EQ(inventory.members[row].path, flitzzip::path_diagnostic_utf8(expected));
+                std::ifstream file(directory / expected, std::ios::binary);
+                REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(file), {}), payloads[row]);
+            }
+            if (archive == plain && choice == ArchivePathEncoding::Utf8) {
+                flitzzip_test::export_compat_fixture(plain, directory);
+            }
+        }
+    }
 }
 
 TEST_CASE(tar_roundtrip_extracts_files_and_directories) {

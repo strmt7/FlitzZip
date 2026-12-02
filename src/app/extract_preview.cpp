@@ -54,8 +54,9 @@ const ExtractPreviewArchive& ExtractPreview::archive_at_row(std::size_t row) con
 }
 
 ExtractPreview preview_extract_archives(std::span<const std::filesystem::path> sources,
-                                        const std::filesystem::path& destination, ArchivePathEncoding encoding,
-                                        bool overwrite, const ProgressCheckpoint& checkpoint) {
+                                        const std::filesystem::path& destination,
+                                        std::optional<ArchivePathEncoding> encoding, bool overwrite,
+                                        const ProgressCheckpoint& checkpoint) {
     const auto outputs = extraction_outputs_for_archives(sources, destination);
     ExtractPreview preview;
     preview.archives.reserve(sources.size());

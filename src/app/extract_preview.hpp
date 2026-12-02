@@ -2,6 +2,7 @@
 
 #include "core/archive_inspection.hpp"
 
+#include <optional>
 #include <span>
 
 namespace flitzzip::app {
@@ -31,7 +32,8 @@ std::wstring extract_preview_row_description(const ExtractPreview& view, std::si
 // Retain at most one archive's supported entry and path-byte budgets across the visible batch. Group totals,
 // destination conflicts and validation evidence still describe each complete inventory.
 ExtractPreview preview_extract_archives(std::span<const std::filesystem::path> sources,
-                                        const std::filesystem::path& destination, ArchivePathEncoding encoding,
-                                        bool overwrite, const ProgressCheckpoint& checkpoint = {});
+                                        const std::filesystem::path& destination,
+                                        std::optional<ArchivePathEncoding> encoding, bool overwrite,
+                                        const ProgressCheckpoint& checkpoint = {});
 
 }  // namespace flitzzip::app

@@ -74,7 +74,17 @@ OperationStats extract_compat(const Path& archive, const Path& output, const Arc
 template <EncodedExtractor Extract>
 OperationStats extract_encoded(const Path& archive, const Path& output, const ArchiveExtractionOptions& options,
                                const ProgressCallback& progress) {
-    return Extract(archive, output, options.native.overwrite, progress, options.name_encoding);
+    return Extract(archive, output, options.native.overwrite, progress,
+                   options.name_encoding.value_or(ArchivePathEncoding::Utf8));
+}
+
+// Purpose: Apply the TAR default only after the registry selects its reader.
+// Inputs: Batch extraction options and the detected transport. Outputs: The adapter's completed statistics.
+template <ArchiveFormat Format>
+OperationStats extract_tar_route(const Path& archive, const Path& output, const ArchiveExtractionOptions& options,
+                                 const ProgressCallback& progress) {
+    return extract_tar_as(Format, archive, output, options.native.overwrite, progress,
+                          options.name_encoding.value_or(kDefaultTarNameEncoding));
 }
 
 // A format with two valid interpretations can use an explicit recovery choice.
@@ -95,9 +105,9 @@ OperationStats verify_compat(const Path& archive, const ArchiveVerificationOptio
 }
 
 template <ArchiveFormat Format>
-OperationStats verify_tar_route(const Path& archive, const ArchiveVerificationOptions&,
+OperationStats verify_tar_route(const Path& archive, const ArchiveVerificationOptions& options,
                                 const ProgressCallback& progress) {
-    return verify_tar(archive, Format, progress);
+    return verify_tar(archive, Format, progress, options.name_encoding.value_or(kDefaultTarNameEncoding));
 }
 
 // Apply the same explicit recovery choice used for extracting a historical .Z stream.
@@ -114,7 +124,7 @@ OperationStats verify_native(const Path& archive, const ArchiveVerificationOptio
 template <EncodedVerifier Verify>
 OperationStats verify_encoded(const Path& archive, const ArchiveVerificationOptions& options,
                               const ProgressCallback& progress) {
-    return Verify(archive, options.name_encoding, progress);
+    return Verify(archive, options.name_encoding.value_or(ArchivePathEncoding::Utf8), progress);
 }
 
 // Drain the reader's owned windows and complete its existing integrity checks without an output sink.
@@ -160,35 +170,35 @@ constexpr auto kArchiveRoutes = std::to_array<ArchiveRoute>({
      .verify = verify_compat<verify_7z>},
     {.format = ArchiveFormat::Tar,
      .label = "TAR",
-     .extract = extract_compat<extract_tar>,
+     .extract = extract_tar_route<ArchiveFormat::Tar>,
      .create = create_container<ArchiveFormat::Tar, create_tar_as>,
      .verify_after_write = true,
      .verify = verify_tar_route<ArchiveFormat::Tar>},
     {.format = ArchiveFormat::TarGzip,
      .label = "TAR.GZ",
-     .extract = extract_compat<extract_tar_gzip>,
+     .extract = extract_tar_route<ArchiveFormat::TarGzip>,
      .create = create_container<ArchiveFormat::TarGzip, create_tar_as>,
      .accepts_compression_level = true,
      .verify_after_write = true,
      .verify = verify_tar_route<ArchiveFormat::TarGzip>},
     {.format = ArchiveFormat::TarBzip2,
      .label = "TAR.BZ2",
-     .extract = extract_compat<extract_tar_bzip2>,
+     .extract = extract_tar_route<ArchiveFormat::TarBzip2>,
      .create = create_container<ArchiveFormat::TarBzip2, create_tar_as>,
      .accepts_compression_level = true,
      .verify_after_write = true,
      .verify = verify_tar_route<ArchiveFormat::TarBzip2>},
     {.format = ArchiveFormat::TarXz,
      .label = "TAR.XZ",
-     .extract = extract_compat<extract_tar_xz>,
+     .extract = extract_tar_route<ArchiveFormat::TarXz>,
      .verify = verify_tar_route<ArchiveFormat::TarXz>},
     {.format = ArchiveFormat::TarLzip,
      .label = "TAR.LZ",
-     .extract = extract_compat<extract_tar_lzip>,
+     .extract = extract_tar_route<ArchiveFormat::TarLzip>,
      .verify = verify_tar_route<ArchiveFormat::TarLzip>},
     {.format = ArchiveFormat::TarZstd,
      .label = "TAR.ZST",
-     .extract = extract_compat<extract_tar_zstd>,
+     .extract = extract_tar_route<ArchiveFormat::TarZstd>,
      .create = create_container<ArchiveFormat::TarZstd, create_tar_as>,
      .accepts_compression_level = true,
      .verify_after_write = true,

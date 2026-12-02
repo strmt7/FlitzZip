@@ -6,6 +6,7 @@
 #include "core/path_text.hpp"
 #include "core/result.hpp"
 
+#include <optional>
 #include <span>
 
 namespace flitzzip::app {
@@ -57,7 +58,7 @@ struct ExtractOverwriteReview {
 // Outputs: Known regular-file replacements and uncertain occupied roots; obstructed or unreadable plans fail.
 inline ExtractOverwriteReview review_extract_destinations(std::span<const std::filesystem::path> archives,
                                                           std::span<const std::filesystem::path> outputs,
-                                                          ArchivePathEncoding encoding,
+                                                          std::optional<ArchivePathEncoding> encoding,
                                                           const ProgressCheckpoint& checkpoint = {}) {
     if (archives.size() != outputs.size()) {
         throw ArchiveError("extraction destination count does not match the selected archives");

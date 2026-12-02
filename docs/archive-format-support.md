@@ -387,6 +387,14 @@ ordinary files with those basenames remain supported.
 The adapter supports regular-file members only because AR has no
 portable directory entry model.
 
+Plain TAR and the Gzip, Bzip2, XZ, Lzip and Zstandard TAR readers decode raw
+USTAR names and GNU long names using the current Windows ANSI code page by
+default. Select **UTF-8** in Extract or use `--name-encoding utf8` with
+`inspect`, `verify` and `extract` for raw names written in UTF-8. A PAX
+`path` takes precedence. It uses UTF-8 by default and the system encoding
+when its effective `hdrcharset` is `BINARY`. The filtered extraction pass
+uses the same choice as its initial inventory.
+
 CPIO, CPIO.GZ, AR, and the DEB/RPM wrapper routes default to strict UTF-8
 member names, matching FlitzZip's CPIO and AR writers. These containers do not
 provide a per-member encoding declaration in the supported layouts. For legacy

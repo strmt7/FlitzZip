@@ -53,7 +53,7 @@ struct ExtractJobRequest {
     bool defender = false;
     bool validate_before_publish = true;
     bool open_destination = false;
-    ArchivePathEncoding name_encoding = ArchivePathEncoding::Utf8;
+    std::optional<ArchivePathEncoding> name_encoding;
 };
 
 // Independent selected-drive measurements; an absent counter is never an observed idle rate.

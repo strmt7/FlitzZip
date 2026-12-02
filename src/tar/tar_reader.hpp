@@ -1,7 +1,6 @@
 #pragma once
 
-#include "core/archive_name_encoding.hpp"
-#include "core/archive.hpp"
+#include "tar/tar_adapter.hpp"
 
 #include <cstdint>
 #include <istream>
@@ -16,7 +15,7 @@ namespace flitzzip::detail {
 // Outputs: Describes a regular file or directory without retaining borrowed storage.
 struct TarEntryMetadata {
     std::string path;
-    ArchivePathEncoding encoding = ArchivePathEncoding::HostCodePage;
+    ArchivePathEncoding encoding = kDefaultTarNameEncoding;
     bool directory = false;
     std::uint64_t size = 0;
     std::uint64_t payload_offset = 0;
@@ -29,6 +28,7 @@ struct TarScanResult {
     std::vector<TarEntryMetadata> entries;
     std::uint64_t total_file_bytes = 0;
     std::uint64_t path_metadata_bytes = 0;
+    ArchivePathEncoding unmarked_encoding = kDefaultTarNameEncoding;
 };
 
 // Purpose: Validate TAR metadata through the same reader used by filesystem and filtered extraction.
@@ -39,7 +39,8 @@ struct TarScanResult {
 // before destination work starts.
 TarScanResult scan_tar_stream(std::istream& input, bool seekable,
                               std::optional<std::uint64_t> archive_size = std::nullopt,
-                              const ProgressCheckpoint& checkpoint = {});
+                              const ProgressCheckpoint& checkpoint = {},
+                              ArchivePathEncoding unmarked_encoding = kDefaultTarNameEncoding);
 
 // Purpose: Restore a filtered TAR stream while independently checking every record against its admitted plan.
 // Inputs: Borrowed input starts at zero; scanned came from scan_tar_stream; destination and overwrite select output.

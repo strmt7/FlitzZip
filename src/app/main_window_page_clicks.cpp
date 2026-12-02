@@ -396,7 +396,7 @@ void MainWindow::start_security_verify() {
         request_repaint();
         return;
     }
-    const auto name_encoding = selected_name_encoding(snapshot).encoding;
+    const auto name_encoding = extract_name_encoding_override(snapshot);
     run_job([this, sources, integrity, defender, gpu_required,
              name_encoding] { run_security_review(sources, integrity, defender, gpu_required, name_encoding); },
             "Verifying", OperationKind::Verify);
@@ -407,7 +407,7 @@ void MainWindow::start_security_verify() {
 // Outputs: Publishes UTF-8 progress/history and aggregate results; later failure preserves independently completed
 // checks.
 void MainWindow::run_security_review(const std::vector<std::filesystem::path>& sources, bool integrity, bool defender,
-                                     bool gpu_required, ArchivePathEncoding name_encoding) {
+                                     bool gpu_required, std::optional<ArchivePathEncoding> name_encoding) {
     ProgressState progress;
     progress.start(OperationKind::Verify, sources.size(), sources.size());
     auto publish = [this, &progress] { publish_progress_snapshot_or_cancel(progress.snapshot()); };

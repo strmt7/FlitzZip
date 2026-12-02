@@ -206,7 +206,7 @@ void MainWindow::start_extract() {
         selection = assess_extract_selection(state_, &request.archives);
         request.gpu_required = state_.gpu_required;
         request.overwrite = state_.overwrite;
-        request.name_encoding = selected_name_encoding(state_).encoding;
+        request.name_encoding = extract_name_encoding_override(state_);
         request.integrity = state_.integrity_hash_opt_in;
         request.defender = state_.defender_scan_opt_in;
         request.validate_before_publish = state_.validate_before_publish;

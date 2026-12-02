@@ -94,7 +94,7 @@ void apply_primary_dropdown_selection(UiState& state, DropdownId id, int option_
         break;
     case DropdownId::ExtractNameEncoding:
         state.extract_name_encoding_index =
-            std::clamp(option_index, 0, static_cast<int>(kArchiveNameEncodingChoices.size()) - 1);
+            option_index >= static_cast<int>(kArchiveNameEncodingChoices.size()) ? -1 : std::max(option_index, 0);
         state.status = "Member name encoding changed";
         break;
     case DropdownId::HistoryOperation:

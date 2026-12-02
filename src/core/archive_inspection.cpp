@@ -58,26 +58,28 @@ InventoryReader inventory_reader_for(ArchiveFormat format) noexcept {
 
 // Read the admitted inventory while the caller retains the pin used for detection.
 ArchiveInventory read_archive_inventory(const std::filesystem::path& path, ArchiveFormat format,
-                                        ArchivePathEncoding encoding, const ProgressCheckpoint& checkpoint) {
+                                        std::optional<ArchivePathEncoding> encoding,
+                                        const ProgressCheckpoint& checkpoint) {
     switch (inventory_reader_for(format)) {
     case InventoryReader::FlitzZip:
         return inspect_flzip(path, checkpoint);
     case InventoryReader::Zip:
         return inspect_zip(path, checkpoint);
     case InventoryReader::Tar:
-        return inspect_tar(path, format, checkpoint);
+        return inspect_tar(path, format, checkpoint, encoding.value_or(kDefaultTarNameEncoding));
     case InventoryReader::Xar:
         return inspect_xar(path, checkpoint);
     case InventoryReader::Cpio:
-        return inspect_cpio(path, format == ArchiveFormat::CpioGzip, encoding, checkpoint);
+        return inspect_cpio(path, format == ArchiveFormat::CpioGzip, encoding.value_or(ArchivePathEncoding::Utf8),
+                            checkpoint);
     case InventoryReader::Ar:
-        return inspect_ar(path, encoding, checkpoint);
+        return inspect_ar(path, encoding.value_or(ArchivePathEncoding::Utf8), checkpoint);
     case InventoryReader::SevenZip:
         return inspect_7z(path, checkpoint);
     case InventoryReader::Iso:
         return inspect_iso(path, checkpoint);
     case InventoryReader::Rpm:
-        return inspect_rpm(path, encoding, checkpoint);
+        return inspect_rpm(path, encoding.value_or(ArchivePathEncoding::Utf8), checkpoint);
     case InventoryReader::None:
         break;
     }
@@ -195,14 +197,13 @@ ArchiveInspection inspect_archive(const std::filesystem::path& archive_path, con
         throw ArchiveError("unable to detect archive format: " + path_diagnostic_utf8(source.path()));
     }
     if (options.name_encoding && !archive_format_info(format).supports_name_encoding) {
-        throw ArchiveError("--name-encoding is supported only for AR, DEB, CPIO, and CPIO.GZ inspection");
+        throw ArchiveError("--name-encoding is supported only for formats with selectable member name encoding");
     }
     std::optional<std::string> source_sha256;
     if (expected && archive_supports_inspection(format)) {
         source_sha256 = require_matching_sha256(source.path(), *expected, checkpoint).hex_digest;
     }
-    auto inventory = read_archive_inventory(source.path(), format,
-                                            options.name_encoding.value_or(ArchivePathEncoding::Utf8), checkpoint);
+    auto inventory = read_archive_inventory(source.path(), format, options.name_encoding, checkpoint);
     auto plan = options.destination ? std::optional(plan_archive_destination(inventory, *options.destination,
                                                                              checkpoint, options.overwrite, &source))
                                     : std::nullopt;

@@ -1853,7 +1853,7 @@ function Assert-LegacyNameExtraction {
     Invoke-FileDrop -Handle $Handle -Dpi $Dpi -Paths @($archives[0].FullName)
     Start-Sleep -Milliseconds 250
     Invoke-SidebarClick -Handle $Handle -Dpi $Dpi -PageIndex 2 -Synchronous
-    Invoke-DropdownExercise -Handle $Handle -Dpi $Dpi -Name 'Extract-NameEncoding-System' -OpenX 300 -OpenY 451 -SelectX 300 -SelectY 528 -MenuLeft 116 -MenuTop 478 -MenuRight 617 -MenuBottom 546 -BasePath $BasePath -Extension $Extension
+    Invoke-DropdownExercise -Handle $Handle -Dpi $Dpi -Name 'Extract-NameEncoding-System' -OpenX 300 -OpenY 451 -SelectX 300 -SelectY 528 -MenuLeft 116 -MenuTop 478 -MenuRight 617 -MenuBottom 580 -BasePath $BasePath -Extension $Extension
     $old = Invoke-SmokeClientResize -Handle $Handle -Dpi $Dpi -Width 960 -Height 600
     try {
         Save-FlitzZipScreenshot -Handle $Handle -Path "${BasePath}-Compact-NameEncoding$Extension" -ExpectedDesignWidth 960 -ExpectedDesignHeight 600
@@ -1877,7 +1877,7 @@ function Assert-LegacyNameExtraction {
         }
     }
     Invoke-ClientClick -Handle $Handle -Dpi $Dpi -DesignX 175 -DesignY 368 -Synchronous
-    Invoke-DropdownExercise -Handle $Handle -Dpi $Dpi -Name 'Extract-NameEncoding-UTF8' -OpenX 300 -OpenY 451 -SelectX 300 -SelectY 494 -MenuLeft 116 -MenuTop 478 -MenuRight 617 -MenuBottom 546 -BasePath $BasePath -Extension $Extension
+    Invoke-DropdownExercise -Handle $Handle -Dpi $Dpi -Name 'Extract-NameEncoding-UTF8' -OpenX 300 -OpenY 451 -SelectX 300 -SelectY 494 -MenuLeft 116 -MenuTop 478 -MenuRight 617 -MenuBottom 580 -BasePath $BasePath -Extension $Extension
 }
 
 # Purpose: Verify compact popup scrolling through real selection and persistence.

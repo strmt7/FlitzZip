@@ -2,12 +2,11 @@
 
 #include "core/archive_name_encoding.hpp"
 #include "core/archive_format.hpp"
-#include "ar/ar_adapter.hpp"
-#include "cpio/cpio_adapter.hpp"
-#include "rpm/rpm_adapter.hpp"
+#include "core/archive_operations.hpp"
 #include "core/resource_limits.hpp"
 #include "core/result.hpp"
 
+#include <algorithm>
 #include <array>
 #include <string>
 #include <string_view>
@@ -81,23 +80,22 @@ TEST_CASE(archive_name_encoding_limits_and_selection) {
 
 // Purpose: Keep CLI tokens and registry capabilities aligned without affecting declared-encoding formats.
 // Inputs: Every registered archive format and both shared encoding choices.
-// Outputs: Requires exact keys, five eligible formats, and refusal of unknown tokens.
+// Outputs: Requires exact keys, the eligible formats, and refusal of unknown tokens.
 TEST_CASE(archive_name_encoding_product_choices) {
     for (const auto& choice : flitzzip::kArchiveNameEncodingChoices) {
         REQUIRE_EQ(flitzzip::parse_archive_name_encoding(choice.key), choice.encoding);
     }
-    std::size_t enabled = 0;
+    using flitzzip::ArchiveFormat;
+    constexpr std::array supported{ArchiveFormat::Tar,      ArchiveFormat::TarGzip, ArchiveFormat::TarBzip2,
+                                   ArchiveFormat::TarXz,    ArchiveFormat::TarLzip, ArchiveFormat::TarZstd,
+                                   ArchiveFormat::Ar,       ArchiveFormat::Deb,     ArchiveFormat::Cpio,
+                                   ArchiveFormat::CpioGzip, ArchiveFormat::Rpm};
     for (const auto& format : flitzzip::archive_format_registry()) {
+        REQUIRE_EQ(format.supports_name_encoding, std::ranges::find(supported, format.format) != supported.end());
         if (format.supports_name_encoding) {
-            ++enabled;
             REQUIRE_TRUE(format.can_extract);
-            REQUIRE_TRUE(
-                format.format == flitzzip::ArchiveFormat::Cpio || format.format == flitzzip::ArchiveFormat::CpioGzip ||
-                format.format == flitzzip::ArchiveFormat::Ar || format.format == flitzzip::ArchiveFormat::Deb ||
-                format.format == flitzzip::ArchiveFormat::Rpm);
         }
     }
-    REQUIRE_EQ(enabled, 5U);
     bool rejected = false;
     try {
         (void)flitzzip::parse_archive_name_encoding("guess");
@@ -111,15 +109,15 @@ TEST_CASE(archive_name_encoding_product_choices) {
 // Inputs: Every eligible adapter, a missing input path, and an unsupported enum.
 // Outputs: Requires the encoding error instead of file-open errors and no destination creation.
 TEST_CASE(archive_name_encoding_invalid_option_precedes_io) {
-    using Extractor = flitzzip::OperationStats (*)(const std::filesystem::path&, const std::filesystem::path&, bool,
-                                                   const flitzzip::ProgressCallback&, flitzzip::ArchivePathEncoding);
-    const std::array<Extractor, 4> extractors{flitzzip::extract_ar, flitzzip::extract_cpio, flitzzip::extract_cpio_gzip,
-                                              flitzzip::extract_rpm};
     const auto root = test_temp_dir("invalid-name-encoding-option");
-    for (const auto extract : extractors) {
+    for (const auto& format : flitzzip::archive_format_registry()) {
+        if (!format.supports_name_encoding) {
+            continue;
+        }
         bool rejected = false;
         try {
-            (void)extract(root / "missing", root / "output", false, {}, static_cast<flitzzip::ArchivePathEncoding>(-1));
+            (void)flitzzip::extract_archive_as(format.format, root / "missing", root / "output",
+                                               {.name_encoding = static_cast<flitzzip::ArchivePathEncoding>(-1)});
         } catch (const flitzzip::ArchiveError& error) {
             REQUIRE_EQ(std::string(error.what()), "unsupported archive member name encoding");
             rejected = true;

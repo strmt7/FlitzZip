@@ -517,9 +517,9 @@ TEST_CASE(main_window_extract_controls_drive_overwrite_without_prompt) {
     require_field(layout.overwrite_policy, L"Ask before overwriting", "default overwrite policy");
     ui.choose_option(layout.overwrite_policy, 1);
     require_field(layout.overwrite_policy, L"Overwrite without asking", "selected overwrite policy");
-    require_field(layout.name_encoding, L"UTF-8", "ZIP member name encoding", false);
+    require_field(layout.name_encoding, L"Format default", "ZIP member name encoding", false);
     click_native_control(ui.window, layout.name_encoding);
-    require_field(layout.name_encoding, L"UTF-8", "disabled ZIP encoding override", false);
+    require_field(layout.name_encoding, L"Format default", "disabled ZIP encoding override", false);
 
     const std::array toggles{std::pair{layout.validate_before_publish, true},
                              std::pair{layout.open_destination_after_extract, false}, std::pair{layout.sha, false},
@@ -780,17 +780,19 @@ TEST_CASE(main_window_accessible_overwrite_confirmation_cancel_retry_and_allow) 
 
 // Purpose: Offer explicit member-name encoding only for an archive format that supports it.
 // Inputs: One real CPIO source through Queue admission and native Extract dropdown interaction.
-// Outputs: Both supported labels render exactly, and selection returns to UTF-8 without launching work.
+// Outputs: Both explicit encodings and the restored per-format default render without launching work.
 TEST_CASE(main_window_extract_name_encoding_enabled_for_cpio) {
     VisualSession ui;
     const auto archive = ui.fixture.root / L"input.cpio";
     flitzzip::compress_cpio({ui.fixture.input}, archive);
     const auto layout = prepare_native_extraction(ui.window, {archive});
-    ui.require_field(layout.name_encoding, L"UTF-8");
+    ui.require_field(layout.name_encoding, L"Format default");
     ui.choose_option(layout.name_encoding, 1);
     ui.require_field(layout.name_encoding, L"Windows ANSI");
     ui.choose_option(layout.name_encoding, 0);
     ui.require_field(layout.name_encoding, L"UTF-8");
+    ui.choose_option(layout.name_encoding, 2);
+    ui.require_field(layout.name_encoding, L"Format default");
     ui.finish();
 }
 

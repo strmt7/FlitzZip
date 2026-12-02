@@ -93,9 +93,9 @@ bool archive_supports_inspection(ArchiveFormat format) noexcept;
 
 // Select an inventory reader and optionally check destination occupancy while retaining the same pinned source.
 // The synchronous checkpoint can interrupt work before a result is returned. The operation creates no output.
-// Explicit filename encoding applies only to admitted formats with unmarked names. Their default is UTF-8.
-// An expected source digest applies to the same pinned file and is checked before inventory admission.
-// Overwrite requires a destination and adjusts the preview without performing any replacements.
+// Explicit filename encoding applies only to admitted formats with unmarked names. An absent selection uses the
+// format's existing default. An expected source digest applies to the same pinned file and is checked before inventory
+// admission. Overwrite requires a destination and adjusts the preview without performing any replacements.
 ArchiveInspection inspect_archive(const std::filesystem::path& archive_path,
                                   const ArchiveInspectionOptions& options = {},
                                   const ProgressCheckpoint& checkpoint = {});

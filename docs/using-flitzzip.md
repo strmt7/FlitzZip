@@ -76,6 +76,14 @@ the first or last row. **Back** or Escape returns to Extract. Preview leaves
 the destination untouched. Formats without an inventory reader say so in
 their own row.
 
+**Member name encoding** starts at **Format default**. FlitzZip uses Windows
+ANSI for unmarked TAR names and UTF-8 for AR, DEB, CPIO and RPM names, including
+their supported compressed variants. If a TAR from a UTF-8 system previews
+the wrong names, choose **UTF-8**, preview again, then start extraction. For an
+older CPIO or AR written in this PC's ANSI code page, choose **Windows ANSI**.
+Select **Format default** to restore each archive's own default in a mixed
+batch. TAR paths declared in PAX metadata keep their declared encoding.
+
 **Overwrite policy** is a two-choice combo box. With a screen reader, expand
 the field, choose **Ask before overwriting** or **Overwrite without asking**,
 and read back the current selection before starting. Choosing a policy leaves

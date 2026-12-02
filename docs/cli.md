@@ -112,9 +112,23 @@ with `checked_member_payloads` when those checks complete. CPIO.GZ also
 validates the Gzip wrapper in the same scan. RPM inspection lists its CPIO
 payload and completes the compression wrapper when one is present.
 
-AR, DEB, CPIO, CPIO.GZ and RPM accept `inspect --name-encoding utf8|system`, with
-UTF-8 by default. Choose `system` for unmarked names written in the Windows
-ANSI code page used by this machine.
+Use `--name-encoding utf8|system` with `inspect`, `verify` and `extract` when
+the source archive and Windows use different encodings for unmarked names.
+
+| Archive | Default for unmarked names |
+| --- | --- |
+| TAR, TAR.GZ, TAR.BZ2, TAR.XZ, TAR.LZ, TAR.ZST | Current Windows ANSI code page (`system`) |
+| AR, DEB, CPIO, CPIO.GZ, RPM | UTF-8 (`utf8`) |
+
+For an unmarked USTAR or GNU TAR written on a UTF-8 system, use the same choice
+from preview through restore. PAX `path` records retain their own encoding,
+including a declared `hdrcharset=BINARY`.
+
+```powershell
+& $FlitzZip inspect --json --name-encoding utf8 -- 'team.tar.gz'
+& $FlitzZip verify --json --name-encoding utf8 -- 'team.tar.gz'
+& $FlitzZip extract --name-encoding utf8 --output 'restored' -- 'team.tar.gz'
+```
 
 To check a restore directory before writing, run
 
@@ -363,7 +377,7 @@ FlitzZip prerelease build. [Recovery commands](troubleshooting.md#unix-compress-
 | `--validate-before-publish` | Stage extraction and check destination conflicts before publishing final files. |
 | `--sha256`, `--defender-scan` | Optional integrity hashing or bounded Microsoft Defender checks; additional passes are explicit. |
 | `--expect-sha256 <64-hex-digits>` | Require a matching source digest before inspection, payload verification, or restoration. |
-| `--name-encoding utf8\|system` | Decode unmarked member names for supported compatibility extraction and inspection formats. |
+| `--name-encoding utf8\|system` | Decode unmarked member names during inspection, verification and extraction for eligible formats. |
 | `--z-alignment standard\|flitzzip-legacy` | Select the bit packing used to verify or extract an ambiguous `.Z` stream. |
 
 Recognized but unsupported formats or methods fail explicitly. Full command

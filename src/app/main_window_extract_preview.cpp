@@ -88,7 +88,7 @@ void MainWindow::start_extract_preview() {
         }
         request.archives = selected_extract_archive_paths(state_);
         request.output = state_.destination_directory;
-        request.name_encoding = selected_name_encoding(state_).encoding;
+        request.name_encoding = extract_name_encoding_override(state_);
         request.overwrite = state_.overwrite;
     }
     if (request.archives.empty()) {
@@ -110,7 +110,7 @@ void MainWindow::start_extract_preview() {
             std::lock_guard lock(mutex_);
             if (!operation_cancel_requested_.load() && state_.page == Page::Extract &&
                 state_.destination_directory == request.output && state_.overwrite == request.overwrite &&
-                selected_name_encoding(state_).encoding == request.name_encoding &&
+                extract_name_encoding_override(state_) == request.name_encoding &&
                 selected_extract_archive_paths(state_) == request.archives) {
                 state_.extract_preview = std::move(result);
                 state_.preview_first_row = 0;

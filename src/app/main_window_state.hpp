@@ -232,7 +232,8 @@ struct UiState {
     bool prefer_flzip = true;
     bool gpu_required = true;
     bool overwrite = false;
-    int extract_name_encoding_index = 0;
+    // A negative value keeps each archive format's legacy default until the user chooses an encoding.
+    int extract_name_encoding_index = -1;
     bool integrity_hash_opt_in = false;
     bool defender_scan_opt_in = false;
     bool verify_after_write_opt_in = false;

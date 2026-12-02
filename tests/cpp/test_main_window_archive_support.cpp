@@ -232,7 +232,7 @@ TEST_CASE(gui_dropdown_contracts_share_production_state) {
     REQUIRE_EQ(levels.size(), 10U);
     REQUIRE_EQ(levels.back(), L"Neutron star mode");
     REQUIRE_EQ(flitzzip::app::dropdown_options(flitzzip::app::DropdownId::CompressBlockSize, state).size(), 7U);
-    REQUIRE_EQ(flitzzip::app::dropdown_options(flitzzip::app::DropdownId::ExtractNameEncoding, state).size(), 2U);
+    REQUIRE_EQ(flitzzip::app::dropdown_options(flitzzip::app::DropdownId::ExtractNameEncoding, state).size(), 3U);
     REQUIRE_EQ(flitzzip::app::dropdown_options(flitzzip::app::DropdownId::HistoryOperation, state).size(), 5U);
     REQUIRE_EQ(flitzzip::app::dropdown_options(flitzzip::app::DropdownId::HistoryStatus, state).size(), 3U);
     REQUIRE_EQ(flitzzip::app::dropdown_options(flitzzip::app::DropdownId::GpuUpdateSpeed, state).size(), 4U);
@@ -598,6 +598,11 @@ TEST_CASE(gui_dropdown_selection_and_name_encoding_are_bounded) {
     const std::array<std::filesystem::path, 1> utf8_only{L"archive.zip"};
     REQUIRE_TRUE(!flitzzip::app::extract_name_encoding_available(utf8_only));
 
+    flitzzip::app::UiState default_encoding;
+    REQUIRE_TRUE(!flitzzip::app::extract_name_encoding_override(default_encoding));
+    REQUIRE_EQ(flitzzip::app::dropdown_selected_index(default_encoding, flitzzip::app::DropdownId::ExtractNameEncoding),
+               2);
+    REQUIRE_EQ(flitzzip::app::extract_name_encoding_override(state), flitzzip::ArchivePathEncoding::HostCodePage);
     state.extract_name_encoding_index = -50;
     REQUIRE_EQ(flitzzip::app::selected_name_encoding(state).encoding, flitzzip::ArchivePathEncoding::Utf8);
     state.extract_name_encoding_index = 50;
