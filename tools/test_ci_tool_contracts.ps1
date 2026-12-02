@@ -51,6 +51,9 @@ foreach ($path in @('tests/cpp/test_sparse_pattern_block.cpp', 'tests/cpp/test_s
 Assert-CiContractPlan -Path 'tests/cpp/test_main.cpp' -Required @('native-runner-contracts')
 Assert-CiContractPlan -Path 'tools/native_ci.ps1' -Required @('native-ci-contracts')
 Assert-CiContractPlan -Path 'tools/native_coverage.py' -Required @('native-coverage-contracts')
+Assert-CiContractPlan -Path 'tools/coverage_delta.py' -Required @('native-coverage-contracts')
+Assert-CiContractPlan -Path 'tools/test_coverage_delta.py' -Required @('native-coverage-contracts')
+Assert-CiContractPlan -Path 'tools/native_build_provenance.py' -Required @('native-coverage-contracts')
 Assert-CiContractPlan -Path 'tools/native-coverage-toolchain.json' -Required @('native-coverage-contracts')
 Assert-CiContractPlan -Path 'tools/hip_coverage.py' -Required @('hip-coverage-contracts')
 foreach ($path in @('tools/hip_coverage_toolchain.py', 'tools/hip-coverage-toolchain.json')) {

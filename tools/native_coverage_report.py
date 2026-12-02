@@ -13,7 +13,11 @@ MAX_REPORT_BYTES = 32 * 1024 * 1024
 # Inputs: Owned report path. Outputs: Parsed tree; oversized, encoded or entity-bearing documents fail closed.
 def read_report(source: Path) -> ET.Element:
     with source.open("rb") as stream:
-        raw = stream.read(MAX_REPORT_BYTES + 1)
+        return parse_report(stream.read(MAX_REPORT_BYTES + 1))
+
+
+def parse_report(raw: bytes) -> ET.Element:
+    """Read bounded XML from either a local collector or its retained artifact."""
     if len(raw) > MAX_REPORT_BYTES:
         raise ValueError("Coverage XML exceeds the report contract")
     text = raw.decode("utf-8-sig")

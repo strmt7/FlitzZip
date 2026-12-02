@@ -28,6 +28,28 @@ passed independent kernel/helper controls. Product measurements must identify
 the selected real GPU workloads and their remaining behavior and measurement
 gaps. A measured host percentage does not establish device execution.
 
+## Review a candidate range
+
+Use the GitHub metadata and original ZIP for the same `native-cpu-coverage` artifact.
+The comparison uses its workflow commit, the two committed Git trees and the
+normalized report. It checks the materialized native inputs against the build fingerprint.
+For a pull request tested at a merge commit, pass that checkout to `--source`.
+A dirty checkout can be used. The output gives the complete
+and changed executable denominators, plus paths that need manual review.
+Add `--details` for the missed line numbers in each file. Duplicate class records
+for one line count once. Deleted files have their own list. [GitHub artifact metadata](https://docs.github.com/en/rest/actions/artifacts#get-an-artifact) · [Git diff](https://git-scm.com/docs/git-diff)
+
+In PowerShell 7.4 or newer, set `$artifactId` to the artifact ID and `$base` to
+the beginning of the candidate range. Run from a checkout containing both commits.
+
+```powershell
+$review = New-Item -ItemType Directory -Force out/coverage-review
+$endpoint = "repos/strmt7/FlitzZip/actions/artifacts/$artifactId"
+gh api $endpoint > "$review/artifact.json"
+gh api "$endpoint/zip" > "$review/coverage.zip"
+python -B -m tools.coverage_delta --base $base --artifact "$review/coverage.zip" --metadata "$review/artifact.json"
+```
+
 ## Release Acceptance
 
 Release qualification uses the [release acceptance criteria](release.md#acceptance-criteria).
