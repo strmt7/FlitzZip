@@ -16,7 +16,7 @@ Completed chronological reports belong in local artifacts and Git history.
 ## Current Assessment
 
 The latest complete CPU distribution rehearsal tested
-[`7ec3c8f`](https://github.com/strmt7/FlitzZip/commit/7ec3c8fba06cfc2a978f365a52e044343857e4cb).
+[`5c34f7a`](https://github.com/strmt7/FlitzZip/commit/5c34f7a20e7ec34208f71067cd6b1454c08cf9dd).
 The [detailed plan](docs/development/release-implementation-plan.md) records
 the implementation, test commands, criteria and owners. The root status
 records the results from that product source. The earlier portable desktop run
@@ -26,27 +26,34 @@ also checks the selected element returned by UI Automation and the exact arrow
 in the archive-to-destination label. [Initial desktop run](https://github.com/strmt7/FlitzZip/actions/runs/46777091722/job/143105315955) ·
 [MSVC source character set](https://learn.microsoft.com/en-us/cpp/build/reference/source-charset-set-source-character-set)
 
-A follow-up for C02 counts LZMA-Alone verification output directly in the
-decoder dictionary. The fixed Win64 comparison removed 131,073 bytes of copying
-from verification. Extraction kept the same buffer and restored identical
-bytes. The dedicated tests check dictionary wraps, both known-size endings,
-empty decoded streams and cancellation followed by retry.
+C02 now counts LZMA-Alone verification output directly in the SDK dictionary.
+The fixed Win64 comparison removed 131,073 bytes of copying from verification.
+Extraction kept the same buffer and restored identical bytes. Sixteen focused
+tests passed. The public CLI verified 14 independent streams and restored three
+selected fixtures, including an archive that crossed compressed input windows.
+Debug coverage exercised all 31 mapped executable lines in the adapter change.
 [Stream contracts](docs/compatibility-stream-contracts.md#extraction-boundary-inventory)
+
+A package rehearsal passed its format matrix, then Windows reported a nonempty
+temporary CPIO directory during cleanup. The retry handles that Windows I/O
+result during cleanup, preserves the consumer result and rechecks the owned
+directory before removal. The package result below comes from the full replay.
+[Original cleanup failure](https://github.com/strmt7/FlitzZip/actions/runs/46834433985/job/143299267967)
 
 | Area | Verified result |
 | --- | --- |
 | Archive operations | All 13 writers created, verified and restored exact file bytes through the Win64 CLI. The 12 compatibility writers passed 42 independent readbacks. Nine directory writers excluded their own output on repeat backup. Compact inspect emitted 341 bytes of JSON for a 2,048-member ZIP. [Archive evidence](docs/development/release-implementation-plan.md#3-prove-backup-and-restore-through-public-commands) |
-| Windows correctness | Hosted CPU validation passed 1,476 native cases, eight CTest suites and the 36-format packaged matrix. Windows 2025 Release passed 9 CTest suites. [CPU package job](https://github.com/strmt7/FlitzZip/actions/runs/46828691861/job/143280071513) · [Release job](https://github.com/strmt7/FlitzZip/actions/runs/46828691956/job/143280106866) |
-| Desktop | Native Windows UI Automation selected and enumerated the same preview member, checked New and File exists and the complete Unicode source-to-destination label, cancelled overwrite, approved a retry and restored exact bytes from the packaged GUI at a 1,008 × 689 client size. Four captures show the queue, both preview states and the named confirmation. [Desktop evidence](https://github.com/strmt7/FlitzZip/actions/runs/46828691861/artifacts/15579403976) |
-| Distribution | All 136 declared files matched. Portable, installed and repaired CLIs restored the repeated FLZIP backup and an independently produced ZIP. FLZIP wire versions 1 and 6 passed independent byte checks. Uninstall preserved an unrelated file. A separate disposable MSI fixture passed 13 transactions including rollback, upgrades and downgrade refusal. [Distribution receipt](https://github.com/strmt7/FlitzZip/actions/runs/46828691861/artifacts/15579403976) · [Installer logs](https://github.com/strmt7/FlitzZip/actions/runs/46777091856/artifacts/15554513264) |
-| Debug coverage | The CPU collector recorded 22,277 of 24,746 executable lines in 194 files. Across `11396b5..7ec3c8f`, 3,516 of 4,127 mapped changed lines ran. The report lists 98 unmeasured sources. It omits 26 changed source files, and 5 other changed files had no mapped changed line. GUI-host and device collection remain open. The latest Windows job skipped the separate policy step. Its earlier failure remains with the security owner. [Earlier policy result](https://github.com/strmt7/FlitzZip/actions/runs/46777091961/job/143105317091) · [Source-bound coverage](https://github.com/strmt7/FlitzZip/actions/runs/46828691956/artifacts/15581405317) |
+| Windows correctness | Hosted CPU validation passed 1,476 native cases, eight CTest suites and the 36-format packaged matrix. Windows 2025 Release passed 9 CTest suites. [CPU package job](https://github.com/strmt7/FlitzZip/actions/runs/46836611776/job/143306510446) · [Release job](https://github.com/strmt7/FlitzZip/actions/runs/46834401915/job/143299150526) |
+| Desktop | Native Windows UI Automation selected and enumerated the same preview member, checked New and File exists and the complete Unicode source-to-destination label, cancelled overwrite, approved a retry and restored exact bytes from the packaged GUI at a 1,008 × 689 client size. Four captures show the queue, both preview states and the named confirmation. [Desktop evidence](https://github.com/strmt7/FlitzZip/actions/runs/46836611776/artifacts/15582443905) |
+| Distribution | All 136 declared files matched. Portable, installed and repaired CLIs restored the repeated FLZIP backup and an independently produced ZIP. FLZIP wire versions 1 and 6 passed independent byte checks. Uninstall preserved an unrelated file. A separate disposable MSI fixture passed 13 transactions including rollback, upgrades and downgrade refusal. [Distribution receipt](https://github.com/strmt7/FlitzZip/actions/runs/46836611776/artifacts/15582443905) · [Installer logs](https://github.com/strmt7/FlitzZip/actions/runs/46777091856/artifacts/15554513264) |
+| Debug coverage | The CPU collector on [`9beedc8`](https://github.com/strmt7/FlitzZip/commit/9beedc8e98bfb34f7dc92ba633d78466de2594d0) recorded 22,297 of 24,766 executable lines in 194 files. Across `11396b5..9beedc8`, 3,534 of 4,145 mapped changed lines ran. The report lists 98 unmeasured sources. It omits 26 changed source files, and 5 other changed files had no mapped changed line. GUI-host and device collection remain open. The separate repository policy step failed after coverage upload. [Policy result](https://github.com/strmt7/FlitzZip/actions/runs/46834401915) · [Source-bound coverage](https://github.com/strmt7/FlitzZip/actions/runs/46834401915/artifacts/15583885086) |
 
 | Internal CPU artifact | SHA-256 |
 | --- | --- |
-| Portable ZIP | `7deda54e0da290944491fdcf15b27eec018a736a882d36efe1a7aaff73d79b2e` |
-| Per-machine MSI | `b841c9b6392ced8cc77a1aaa0642982ab04377e8f9141117cb4efafd944a6c3a` |
-| Portable GUI | `3e5445f5b1826f9df719d3a771f23c40e009f7594e709d08c66628e06d40710d` |
-| Portable CLI | `4d85be06f4bcc1d90d6e12a73b5a73c1160d8b5d1562f99a1b62d492d2a64997` |
+| Portable ZIP | `5080ef226473cf661f6083422fe9e2d7c331c799a8e039acdc67e2b8cfab5f9c` |
+| Per-machine MSI | `170bb5c61e4a5961b8b43ae27d29fdc9ae04190dff31cd3b4cc2e27473e25cea` |
+| Portable GUI | `3f9241fb62a43d9db4b34bf2a878a6a44a1ab7a415195aaeaf6a08751b6d97f8` |
+| Portable CLI | `9c8a4d046c2372f07260f689a30ee660d66153e536c97b331cbc813992270d63` |
 
 To review a new candidate, find its package run by full commit ID and check the
 receipt's `sourceCommit` and executable digests. For coverage, intersect the
@@ -137,7 +144,13 @@ Review changed archive, desktop, runtime and installation workflows. [Criteria](
 
 ## C01 — Complete-Size Effort Contracts
 
-Compare complete archive sizes across numeric efforts. [Criteria](docs/development/work-package-criteria.md#c01--complete-size-effort-contracts)
+Independent readers recovered all 360 compatibility outputs across five fixed
+fixtures, eight writers and levels 1–9. On a repeated 401,408-byte input, ZIP
+grew from 1,979 to 1,986 bytes and Gzip from 1,861 to 1,868 between levels 3 and
+4. Use these cases to check complete-size selection and count its extra encoder
+work before proposing a change. The user guide describes the existing effort
+contract. [Criteria](docs/development/work-package-criteria.md#c01--complete-size-effort-contracts) ·
+[Compression settings](docs/using-flitzzip.md#choose-compression-settings)
 
 ## C02 — CPU Codec And Streaming Efficiency
 
