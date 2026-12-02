@@ -266,7 +266,9 @@ std::wstring progress_time_remaining_text(const UiState& state);
 std::wstring local_time_text(std::chrono::system_clock::time_point time_point);
 std::wstring current_user_time_text();
 std::wstring detected_archive_format_text(const std::vector<std::filesystem::path>& paths);
-std::wstring selected_extract_archive_text(const std::vector<std::filesystem::path>& archives);
+enum class QueueArchiveReadiness;
+std::wstring selected_extract_archive_text(const std::vector<std::filesystem::path>& archives,
+                                           QueueArchiveReadiness readiness);
 std::wstring selected_extract_archive_format_text(const std::vector<std::filesystem::path>& archives);
 void fill_rect(HDC dc, const RECT& rect, COLORREF color);
 void fill_round_rect(HDC dc, const RECT& rect, COLORREF color, int radius);

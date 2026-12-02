@@ -2,6 +2,7 @@
 #include "test_util.hpp"
 
 #include <atomic>
+#include <deque>
 #include <fstream>
 #include <future>
 #include <iterator>
@@ -10,6 +11,8 @@
 #include <new>
 #include <system_error>
 
+using flitzzip::app::inspect_queue_archives;
+using flitzzip::app::QueueArchiveReadiness;
 using flitzzip::app::QueueFileKind;
 using flitzzip::app::QueueFileMetadata;
 using flitzzip::app::QueueMetadataCache;
@@ -238,13 +241,45 @@ TEST_CASE(queue_metadata_archive_candidates_preserve_ticks_order_and_regular_fil
     const std::filesystem::path paths[]{"second.flzip", "ignored.txt", "unchecked.zip", "directory.zip", "first.zip"};
     const std::vector<bool> enabled{true, true, false, true};
     cache.synchronize(paths);
-    using flitzzip::app::queue_archive_candidates;
-    await_metadata([&] { return queue_archive_candidates(paths, enabled, cache).size() == 2; });
-    const auto actual = queue_archive_candidates(paths, enabled, cache);
+    await_metadata([&] { return inspect_queue_archives(paths, enabled, cache) == QueueArchiveReadiness::Ready; });
+    std::vector<std::filesystem::path> actual;
+    REQUIRE_EQ(inspect_queue_archives(paths, enabled, cache, &actual), QueueArchiveReadiness::Ready);
+    REQUIRE_EQ(actual.size(), 2U);
     REQUIRE_EQ(actual[0], paths[0]);
     REQUIRE_EQ(actual[1], paths[4]);
     cache.stop();
     REQUIRE_EQ(reads.load(), 3);
+}
+
+// A fast first file must not start a batch while the metadata worker is still classifying another checked archive.
+TEST_CASE(queue_metadata_never_offers_a_partial_batch_while_a_checked_archive_is_pending) {
+    const std::filesystem::path paths[]{"first.zip", "later.zip"};
+    ReadGate gate;
+    std::promise<void> checking_second;
+    auto entered = checking_second.get_future();
+    QueueMetadataCache cache([&](const auto& path) {
+        if (path == paths[1]) {
+            checking_second.set_value();
+            gate.wait();
+        }
+        return QueueFileMetadata{QueueFileKind::File, 1};
+    });
+    ReleaseReadGate release_on_exit{gate};
+    cache.synchronize(paths);
+    const std::vector<bool> both{true, true};
+    REQUIRE_EQ(inspect_queue_archives(paths, both, cache), QueueArchiveReadiness::Pending);
+    REQUIRE_TRUE(entered.wait_for(5s) == std::future_status::ready);
+    std::vector<std::filesystem::path> archives{"previous.zip"};
+    REQUIRE_EQ(inspect_queue_archives(paths, both, cache, &archives), QueueArchiveReadiness::Pending);
+    REQUIRE_TRUE(archives.empty());
+    REQUIRE_EQ(inspect_queue_archives(paths, {true, false}, cache, &archives), QueueArchiveReadiness::Ready);
+    REQUIRE_EQ(archives, std::vector{paths[0]});
+    REQUIRE_EQ(inspect_queue_archives(paths, {false, false}, cache, &archives), QueueArchiveReadiness::Empty);
+    REQUIRE_TRUE(archives.empty());
+    gate.release();
+    await_metadata(
+        [&] { return inspect_queue_archives(paths, both, cache, &archives) == QueueArchiveReadiness::Ready; });
+    REQUIRE_EQ(archives, (std::vector{paths[0], paths[1]}));
 }
 
 TEST_CASE(queue_metadata_refresh_observes_real_resize_delete_and_recreation) {
@@ -625,6 +660,30 @@ TEST_CASE(queue_metadata_publication_allocation_failure_retains_idle_worker_with
 
 namespace {
 
+// Measure when this standard library's FIFO next asks its allocator for storage. Reproduce the two completed front
+// removals and retain at least 64 pending siblings. The actual cache must independently refuse the refresh.
+std::size_t pending_siblings_before_refresh_allocation() {
+    MetadataPendingResource resource;
+    std::pmr::deque<std::shared_ptr<void>> queue(&resource);
+    for (int index = 0; index < 2; ++index) {
+        queue.emplace_back();
+        queue.pop_front();
+    }
+    constexpr std::size_t minimum = 64;
+    for (std::size_t index = 0; index < minimum; ++index) {
+        queue.emplace_back();
+    }
+    resource.arm();
+    for (auto count = minimum; count < flitzzip::app::kMaxQueueItems - 2; ++count) {
+        try {
+            queue.emplace_back();
+        } catch (const std::bad_alloc&) {
+            return count;
+        }
+    }
+    throw std::runtime_error("No refresh allocation within the supported Queue capacity");
+}
+
 // Purpose: Refuse publication while an actual reader remains in flight, proving unrelated FIFO storage survives.
 // Inputs: Real cache/resource, existing 17-byte snapshot and controlled reader gate; all owners remain live.
 // Outputs: Unavailable without stale bytes, preserved 23-byte owner, exact missing-path FIFO and joined native work.
@@ -653,7 +712,7 @@ void exercise_metadata_refresh_publication_failure(QueueMetadataCache& cache, Me
 }  // namespace
 
 // Purpose: Clear previously published metadata on refresh publication refusal without damaging pending siblings.
-// Inputs: Real 17-byte snapshot, controlled in-flight reader, 64 bounded pending paths and an instance-owned resource.
+// Inputs: Real 17-byte snapshot, controlled in-flight reader, bounded pending siblings and an instance-owned resource.
 // Outputs: Failed snapshot becomes Unavailable, all sibling reads preserve FIFO, stop joins and destruction frees
 // storage.
 TEST_CASE(queue_metadata_refresh_publication_failure_does_not_present_stale_snapshot) {
@@ -665,7 +724,8 @@ TEST_CASE(queue_metadata_refresh_publication_failure_does_not_present_stale_snap
         std::ofstream(blocked, std::ios::binary) << std::string(23, 'b');
     }
     std::vector<std::filesystem::path> paths{snapshot, blocked};
-    for (unsigned index = 0; index < 64U; ++index) {
+    const auto pending_siblings = pending_siblings_before_refresh_allocation();
+    for (std::size_t index = 0; index < pending_siblings; ++index) {
         paths.push_back(root / ("waiting-" + std::to_string(index)));
     }
     MetadataPendingResource resource;

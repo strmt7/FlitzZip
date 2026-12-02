@@ -90,10 +90,12 @@ class QueueMetadataCache final {
     bool stopped_ = false;
 };
 
-// Purpose: Select archive candidates without I/O; inputs: paths, ticks, display cache; outputs: cached file paths in
-// order.
-std::vector<std::filesystem::path> queue_archive_candidates(std::span<const std::filesystem::path> paths,
-                                                            const std::vector<bool>& enabled,
-                                                            QueueMetadataCache& cache);
+enum class QueueArchiveReadiness { Empty, Pending, Ready };
+
+// Schedule every checked archive candidate. Return ordered files only after all initial classifications finish.
+// Callers that need only button availability omit the output vector.
+[[nodiscard]] QueueArchiveReadiness inspect_queue_archives(std::span<const std::filesystem::path> paths,
+                                                           const std::vector<bool>& enabled, QueueMetadataCache& cache,
+                                                           std::vector<std::filesystem::path>* archives = nullptr);
 
 }  // namespace flitzzip::app

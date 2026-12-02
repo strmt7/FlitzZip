@@ -170,6 +170,12 @@ queries on one lazy background-priority thread, never during painting or
 button eligibility checks. Archive jobs still open and validate their sources
 independently; a cached file classification is not authority to extract it.
 
+Extract shows **Checking selected archives...** while any checked archive
+candidate awaits its first classification. Preview and Start become available
+when the complete selection contains a regular archive file. Unchecking a
+pending row lets the user proceed with the remaining files. The archive field,
+keyboard controls and job capture use the same queue order.
+
 Membership is bounded by the 4,096-row Queue limit. Repeated requests for the
 same path share one pending read. Removed rows lose pending work, and an
 in-flight result cannot populate a later row with the same path. Existing

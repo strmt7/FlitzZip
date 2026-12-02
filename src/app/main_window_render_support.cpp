@@ -1,5 +1,6 @@
 #include "app/main_window_support.hpp"
 #include "app/graph_series.hpp"
+#include "app/queue_metadata.hpp"
 
 #include "core/archive_format.hpp"
 #include "flitzzip_brand_logo.hpp"
@@ -229,10 +230,12 @@ std::wstring detected_archive_format_text(const std::vector<std::filesystem::pat
     return widen(archive_format_extension_info_for_path(format, paths.front()).display_name);
 }
 
-// Purpose: Format the Extract page archive-path field for zero, one, or multiple selected archives.
-// Inputs: `archives` is the selected archive list returned by `selected_extract_archive_paths`.
-// Outputs: Returns muted placeholder text, the single path, or the fixed multiple-selection text.
-std::wstring selected_extract_archive_text(const std::vector<std::filesystem::path>& archives) {
+// Show initial classification in progress before displaying the complete archive selection.
+std::wstring selected_extract_archive_text(const std::vector<std::filesystem::path>& archives,
+                                           QueueArchiveReadiness readiness) {
+    if (readiness == QueueArchiveReadiness::Pending) {
+        return L"Checking selected archives...";
+    }
     if (archives.empty()) {
         return L"Select one or more archives from the queue";
     }

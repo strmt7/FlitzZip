@@ -297,7 +297,9 @@ void MainWindow::draw_extract_page(HDC dc, const RECT& rect, const UiState& stat
     SelectObject(dc, title_font_);
     draw_text(dc, page_title_rect(area), L"Extract", kText, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
     const bool active_extract = state.active_operation == OperationKind::Extract;
-    const bool can_start = can_start_extract(state);
+    std::vector<std::filesystem::path> selected_archives;
+    const auto selection = assess_extract_selection(state, &selected_archives);
+    const bool can_start = !operation_running(state) && selection == QueueArchiveReadiness::Ready;
     if (active_extract) {
         draw_button(dc, layout.stop, L"Stop", false);
     } else {
@@ -309,8 +311,7 @@ void MainWindow::draw_extract_page(HDC dc, const RECT& rect, const UiState& stat
                                      layout.start.bottom + scale(4) + scale(kOperationProgressHeight)},
                                 state, OperationKind::Extract);
 
-    const auto selected_archives = selected_extract_archive_paths(state);
-    const auto archive = selected_extract_archive_text(selected_archives);
+    const auto archive = selected_extract_archive_text(selected_archives, selection);
     draw_field(dc, layout.archive, L"Archive path", archive, false, true, false,
                selected_archives.empty() ? kMuted : CLR_INVALID);
     draw_field(dc, layout.destination, L"Destination", extraction_output_path_for(state).wstring(), false, true, true);

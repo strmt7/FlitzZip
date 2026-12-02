@@ -288,10 +288,12 @@ std::optional<MainWindow::TextTooltipSource> MainWindow::field_text_tooltip_sour
     }
     const RECT archive_cell = field_value_cell(archive_field, false);
     if (contains_point(archive_cell, mouse_position_.x, mouse_position_.y)) {
-        auto value = state.page == Page::Compress
-                         ? compression_output_filename_for(state)
-                         : selected_extract_archive_text(selected_extract_archive_paths(state));
-        return TextTooltipSource{archive_cell, std::move(value)};
+        if (state.page == Page::Compress) {
+            return TextTooltipSource{archive_cell, compression_output_filename_for(state)};
+        }
+        std::vector<std::filesystem::path> archives;
+        const auto selection = assess_extract_selection(state, &archives);
+        return TextTooltipSource{archive_cell, selected_extract_archive_text(archives, selection)};
     }
     const RECT destination_cell = field_value_cell(destination_field, false);
     if (!contains_point(destination_cell, mouse_position_.x, mouse_position_.y)) {

@@ -155,25 +155,37 @@ void QueueMetadataCache::run() {
     (void)SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_END);
 }
 
-// Purpose: Filter UI candidates by tick, extension, and cached type without blocking on the filesystem.
-// Inputs: paths and enabled are a stable UI snapshot; cache is display-only and may return stale or pending metadata.
-// Outputs: Returns cached regular-file candidates in order; callers must independently open and validate job inputs.
-std::vector<std::filesystem::path> queue_archive_candidates(std::span<const std::filesystem::path> paths,
-                                                            const std::vector<bool>& enabled,
-                                                            QueueMetadataCache& cache) {
-    std::vector<std::filesystem::path> archives;
-    archives.reserve(paths.size());
+// A pending first classification can still add a file to this batch. Prime the whole selection and withhold partial
+// results. Completed refreshes may update the display cache. Each job independently opens and validates its inputs.
+QueueArchiveReadiness inspect_queue_archives(std::span<const std::filesystem::path> paths,
+                                             const std::vector<bool>& enabled, QueueMetadataCache& cache,
+                                             std::vector<std::filesystem::path>* archives) {
+    auto readiness = QueueArchiveReadiness::Empty;
+    if (archives) {
+        archives->clear();
+    }
     for (std::size_t index = 0; index < paths.size(); ++index) {
         if (index < enabled.size() && !enabled[index]) {
             continue;
         }
         const auto& path = paths[index];
-        if (archive_format_info(detect_archive_format_by_extension(path)).can_extract &&
-            cache.get(path).kind == QueueFileKind::File) {
-            archives.push_back(path);
+        if (!archive_format_info(detect_archive_format_by_extension(path)).can_extract) {
+            continue;
+        }
+        const auto kind = cache.get(path).kind;
+        if (kind == QueueFileKind::Pending) {
+            readiness = QueueArchiveReadiness::Pending;
+        } else if (kind == QueueFileKind::File && readiness != QueueArchiveReadiness::Pending) {
+            readiness = QueueArchiveReadiness::Ready;
+            if (archives) {
+                archives->push_back(path);
+            }
         }
     }
-    return archives;
+    if (readiness == QueueArchiveReadiness::Pending && archives) {
+        archives->clear();
+    }
+    return readiness;
 }
 
 }  // namespace flitzzip::app

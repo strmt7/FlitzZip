@@ -168,9 +168,10 @@ void MainWindow::add_extract_focus_targets(std::vector<FocusTarget>& targets, co
         append_focus_target(targets, FocusTargetKind::ExtractPreviewClose, layout.start);
         return;
     }
+    const auto archives = selected_extract_archive_paths(state);
     if (state.active_operation == OperationKind::Extract) {
         append_focus_target(targets, FocusTargetKind::ExtractStop, layout.stop);
-    } else if (can_start_extract(state)) {
+    } else if (!operation_running(state) && !archives.empty()) {
         append_focus_target(targets, FocusTargetKind::ExtractPreviewOpen, layout.stop);
         append_focus_target(targets, FocusTargetKind::ExtractStart, layout.start);
     }
@@ -180,7 +181,7 @@ void MainWindow::add_extract_focus_targets(std::vector<FocusTarget>& targets, co
     append_focus_target(targets, FocusTargetKind::ExtractOpenDestination, layout.open_destination_after_extract);
     append_focus_target(targets, FocusTargetKind::ExtractIntegrityHash, layout.sha);
     append_focus_target(targets, FocusTargetKind::ExtractDefenderScan, layout.defender);
-    if (extract_name_encoding_available(selected_extract_archive_paths(state))) {
+    if (extract_name_encoding_available(archives)) {
         append_focus_target(targets, FocusTargetKind::ExtractNameEncoding, layout.name_encoding);
     }
 }
