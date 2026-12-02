@@ -47,6 +47,7 @@ GUI_SCENARIO_INPUTS = (
     "tools/FlitzZip.GuiSmoke.Ui.psm1",
     "tools/FlitzZip.GuiSmoke.Pickers.psm1",
     "tools/FlitzZip.GuiSmoke.Hover.psm1",
+    "tools/FlitzZip.GuiSmoke.Restore.psm1",
     "tools/process_environment.ps1",
 )
 

@@ -902,6 +902,7 @@ class CoverageTests(unittest.TestCase):
                 (True, "tools/FlitzZip.GuiSmoke.Ui.psm1"),
                 (True, "tools/FlitzZip.GuiSmoke.Pickers.psm1"),
                 (True, "tools/FlitzZip.GuiSmoke.Hover.psm1"),
+                (True, "tools/FlitzZip.GuiSmoke.Restore.psm1"),
                 (True, "tools/process_environment.ps1"),
             ):
                 target = self.root / name

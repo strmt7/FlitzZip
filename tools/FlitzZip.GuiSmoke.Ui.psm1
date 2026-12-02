@@ -874,4 +874,34 @@ function Invoke-DropdownExercise {
 }
 
 
-Export-ModuleMember -Function Get-GuiSmokeWatchdogInterval, Assert-DesignRectHasColor, Assert-DesignRectHasDetail, Assert-FixedWindowStyle, Assert-QueueEmptyMessageCentered, Assert-FlitzZipVisibleForCapture, Assert-VisualStructure, ConvertTo-MouseLParam, Get-ClientCaptureOffset, Get-SampledUniqueColorCount, Get-ValidatedScreenWindowCapture, Invoke-ClientClick, Invoke-ClientDrag, Invoke-ClientKey, Invoke-ClientMove, Invoke-ClientWheel, Invoke-DropdownExercise, Invoke-FileDrop, Invoke-SidebarClick, Request-FlitzZipRedraw, Save-FlitzZipScreenshot, Show-FlitzZipForeground, Test-ColorNear
+# Purpose: Fingerprint only a static text body, excluding clocks, tabs, borders and scrollbar hover.
+# Inputs: Path is a window capture; Dpi/Offset map the supplied client-DIP rectangle into that image.
+# Outputs: Returns the SHA-256 digest of its canonical pixel-format crop; invalid bounds fail.
+function Get-GuiTextBodyDigest {
+    param([string]$Path, [int]$Dpi, $Offset, [int]$Left, [int]$Top, [int]$Right, [int]$Bottom)
+
+    $scale = [double]$Dpi / 96.0
+    $rect = [Drawing.Rectangle]::FromLTRB(
+        $Offset.X + [int][Math]::Round($Left * $scale), $Offset.Y + [int][Math]::Round($Top * $scale),
+        $Offset.X + [int][Math]::Round($Right * $scale), $Offset.Y + [int][Math]::Round($Bottom * $scale))
+    $image = [Drawing.Bitmap]::new($Path)
+    $crop = $null
+    $stream = [IO.MemoryStream]::new()
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try {
+        if ($rect.Width -le 0 -or $rect.Height -le 0 -or $rect.Left -lt 0 -or $rect.Top -lt 0 -or
+            $rect.Right -gt $image.Width -or $rect.Bottom -gt $image.Height) {
+            throw 'GUI text-body comparison rectangle is outside the captured image.'
+        }
+        $crop = $image.Clone($rect, [Drawing.Imaging.PixelFormat]::Format32bppArgb)
+        $crop.Save($stream, [Drawing.Imaging.ImageFormat]::Png)
+        return [BitConverter]::ToString($sha.ComputeHash($stream.ToArray()))
+    } finally {
+        $sha.Dispose()
+        $stream.Dispose()
+        if ($crop) { $crop.Dispose() }
+        $image.Dispose()
+    }
+}
+
+Export-ModuleMember -Function Get-GuiTextBodyDigest, Get-GuiSmokeWatchdogInterval, Assert-DesignRectHasColor, Assert-DesignRectHasDetail, Assert-FixedWindowStyle, Assert-QueueEmptyMessageCentered, Assert-FlitzZipVisibleForCapture, Assert-VisualStructure, ConvertTo-MouseLParam, Get-ClientCaptureOffset, Get-SampledUniqueColorCount, Get-ValidatedScreenWindowCapture, Invoke-ClientClick, Invoke-ClientDrag, Invoke-ClientKey, Invoke-ClientMove, Invoke-ClientWheel, Invoke-DropdownExercise, Invoke-FileDrop, Invoke-SidebarClick, Request-FlitzZipRedraw, Save-FlitzZipScreenshot, Show-FlitzZipForeground, Test-ColorNear
