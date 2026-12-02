@@ -838,6 +838,7 @@ if(FLITZZIP_BUILD_GUI AND WIN32)
     src/app/main_window_extract_jobs.cpp
     src/app/main_window_extract_preview.cpp
     src/app/restore_accessibility.cpp
+    src/app/restore_automation.cpp
     src/app/extract_preview.cpp
     src/app/main_window_focus.cpp
     src/app/main_window_folder_size.cpp
@@ -872,6 +873,7 @@ if(FLITZZIP_BUILD_GUI AND WIN32)
            ole32
            oleaut32
            oleacc
+           uiautomationcore
            RuntimeObject
            gdiplus
            pdh

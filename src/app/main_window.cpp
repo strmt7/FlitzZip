@@ -1,5 +1,7 @@
 #include "app/main_window_impl.hpp"
 
+#include <uiautomation.h>
+
 #ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
 #define DWMWA_USE_IMMERSIVE_DARK_MODE 20
 #endif
@@ -192,9 +194,9 @@ LRESULT CALLBACK MainWindow::window_proc(HWND hwnd, UINT message, WPARAM wparam,
 LRESULT MainWindow::handle_message(UINT message, WPARAM wparam, LPARAM lparam) {
     switch (message) {
     case WM_GETOBJECT:
-        if (static_cast<LONG>(lparam) == OBJID_CLIENT) {
+        if (static_cast<LONG>(lparam) == OBJID_CLIENT || static_cast<LONG>(lparam) == UiaRootObjectId) {
             update_restore_accessibility(false);
-            if (const auto result = restore_accessibility_.object(hwnd_, wparam)) {
+            if (const auto result = restore_accessibility_.object(hwnd_, wparam, lparam)) {
                 return *result;
             }
         }
@@ -294,7 +296,7 @@ LRESULT MainWindow::handle_message(UINT message, WPARAM wparam, LPARAM lparam) {
     case WM_TIMER:
         return handle_timer(wparam);
     case WM_DESTROY:
-        restore_accessibility_.update(hwnd_, {}, false);
+        restore_accessibility_.disconnect(hwnd_);
         return handle_destroy();
     default:
         return DefWindowProcW(hwnd_, message, wparam, lparam);

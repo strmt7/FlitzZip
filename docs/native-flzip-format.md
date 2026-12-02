@@ -179,7 +179,12 @@ zlib-wrapped Deflate and Zstandard blocks, UTF-8 paths, an empty file and an
 empty directory. A Python check reads the wire fields, decodes each block and
 compares its bytes and the complete file CRCs with the known fixture. It uses
 64-bit Python's zlib module and the upstream frame API in the x64 build's
-`libzstd.dll`.
+`libzstd.dll`. The shipped CLI also inspects, verifies and restores the six
+entries with an independently calculated archive SHA-256. A frozen 103-byte
+version-one archive exercises the legacy reader with a UTF-8 filename and five
+known binary bytes. Both restores compare every path, directory and file to
+their respective manifests. The CPU package job runs both cases from its
+extracted portable ZIP. [Distribution procedure](development/persistence-and-upgrades.md#rehearsing-the-cpu-distribution)
 
 ## Block methods in inspection
 

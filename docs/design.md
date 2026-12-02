@@ -60,6 +60,8 @@ against these layout requirements and the prior executable's actual appearance.
   the usual destination check. The confirmation exposes the number of matches and
   the full first path. Cancel initially has focus. Allow applies only to the
   displayed request, including when a client retains a button from an earlier dialog.
+  The native UI Automation fragment and MSAA client share this view. Buttons
+  expose Invoke and inventory rows expose SelectionItem, including offscreen rows.
 - Batch extraction plans all per-archive directories before writing. Names that
   compare equal under Windows ordinal case-insensitive comparison receive
   distinct numeric suffixes, including Unicode case pairs and existing suffixed

@@ -201,8 +201,8 @@ void MainWindow::draw_extract_overwrite_prompt(HDC dc, const RECT& rect, const U
 
     const RECT destination{modal.left + scale(24), modal.top + scale(132), modal.right - scale(24),
                            modal.top + scale(186)};
-    draw_field(dc, destination, state.extract_overwrite_prompt->target_label(),
-               state.extract_overwrite_prompt->target, false, true);
+    draw_field(dc, destination, state.extract_overwrite_prompt->target_label(), state.extract_overwrite_prompt->target,
+               false, true);
 
     const auto buttons = extract_overwrite_prompt_buttons(modal);
     draw_button(dc, buttons[0], ExtractOverwritePrompt::allow, true);

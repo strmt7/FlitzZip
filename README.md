@@ -67,14 +67,18 @@ admission checks before GPU support is advertised.
 ## Quick start
 
 From the repository root after a Windows build, archive the included license,
-check it and restore it into a new folder. Choose unused output names.
+check it, preview its destination and restore it into a new folder. Choose unused output names.
 
 ```powershell
 $FlitzZip = '.\build\Release\flitzzip_cli.exe'
 & $FlitzZip compress --format zip --verify-after-write --output example.zip -- LICENSE
 & $FlitzZip verify --json -- example.zip
+& $FlitzZip inspect --summary --json --output restored -- example.zip
 & $FlitzZip extract --output restored -- example.zip
 ```
+
+In the desktop app, check an archive in **Queue** and choose **Extract → Preview**
+to see which files would be new or would replace existing files.
 
 For a portable installation, point `$FlitzZip` to its `bin\flitzzip_cli.exe`
 and select a file from your own working folder. `help extract` lists restore

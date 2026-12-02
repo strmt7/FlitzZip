@@ -1781,7 +1781,7 @@ function Assert-OverwriteDestination {
     }
 }
 
-# Use the platform MSAA client for diagnostics and for hosts that expose a button only through its default action.
+# Include the independent MSAA tree when diagnosing a native UI Automation failure.
 function Initialize-GuiRestoreClient {
     Add-Type -AssemblyName UIAutomationClient
     Add-Type -AssemblyName UIAutomationTypes
@@ -1810,19 +1810,6 @@ public static string Describe(System.IntPtr window) {
     } finally { System.Runtime.InteropServices.Marshal.ReleaseComObject(client); }
 }
 
-public static bool Press(System.IntPtr window, string name) {
-    var client = Open(window);
-    try {
-        for (int id = 1; id <= System.Math.Min(client.accChildCount, 5); ++id) {
-            var label = client.get_accName(id);
-            if (label != name && !(name == "Destination" && label != null && label.StartsWith("Destination: ", System.StringComparison.Ordinal))) continue;
-            if (System.Convert.ToInt32(client.get_accRole(id)) != 43 || client.get_accDefaultAction(id) != "Press") return false;
-            client.accDoDefaultAction(id);
-            return true;
-        }
-        return false;
-    } finally { System.Runtime.InteropServices.Marshal.ReleaseComObject(client); }
-}
 '@
 }
 
@@ -1855,18 +1842,15 @@ function Wait-GuiPreviewElement {
     throw "Accessible element '$Name$Member$MatchingFile $DestinationState' was missing. UI Automation: $($lastNames -join ', '). MSAA: $native"
 }
 
-# Invoke the actual advertised button pattern. The system MSAA bridge also exposes its legacy default action.
+# Require the native UI Automation button pattern from the application running in its own process.
 function Invoke-GuiRestoreButton {
     param([IntPtr]$Handle, [string]$Name)
     $button = Wait-GuiPreviewElement -Handle $Handle -Name $Name
     $invoke = $null
-    if ($button.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$invoke)) {
-        $invoke.Invoke()
-    } elseif ([FlitzZip.Smoke.RestoreClient]::Press($Handle, $Name)) {
-        Write-Information "Invoked '$Name' using its Windows accessibility default action." -InformationAction Continue
-    } else {
-        throw "The '$Name' button exposed no invokable Windows accessibility action."
+    if (-not $button.TryGetCurrentPattern([Windows.Automation.InvokePattern]::Pattern, [ref]$invoke)) {
+        throw "UI Automation did not expose Invoke on the '$Name' button."
     }
+    $invoke.Invoke()
 }
 
 # Open Preview through its accessible button at the fitted window size. Check its public name and actual rendered row.
@@ -1890,7 +1874,16 @@ function Test-GuiRestorePreview {
             if ($state -ne 'New') { [IO.File]::WriteAllText($target, 'Keep these bytes.') }
             Invoke-GuiRestoreButton -Handle $Handle -Name 'Preview'
             $member = Wait-GuiPreviewElement -Handle $Handle -Member $leaf -DestinationState $state
-            Invoke-ClientKey -Handle $Handle -VirtualKey 0x23
+            $selection = $null
+            if (-not $member.TryGetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern, [ref]$selection)) {
+                throw 'UI Automation did not expose selection on the preview member.'
+            }
+            if ($state -eq 'New') { $selection.Select() } else { Invoke-ClientKey -Handle $Handle -VirtualKey 0x23 }
+            $selectDeadline = [DateTime]::UtcNow.AddSeconds(5)
+            while (-not $selection.Current.IsSelected) {
+                if ([DateTime]::UtcNow -ge $selectDeadline) { throw 'The preview member did not become selected.' }
+                Start-Sleep -Milliseconds 50
+            }
             $bounds = $member.Current.BoundingRectangle
             if ($bounds.IsEmpty -or $bounds.Width -le 0 -or $bounds.Height -le 0) { throw 'Selected member has no visible bounds.' }
             $suffix = if ($state -eq 'New') { 'New' } else { 'Existing' }
@@ -1928,6 +1921,7 @@ function Test-GuiRestorePreview {
         if ([IO.File]::ReadAllText($unrelated) -cne 'Keep unrelated bytes.' -or (Get-FileHash -LiteralPath $Archive).Hash -cne $archiveHash) {
             throw 'The completed extraction changed unrelated data or its archive.'
         }
+        Write-Information 'UI Automation selected the preview member and invoked Destination, Preview, Start, Cancel and Allow. Restored bytes match.' -InformationAction Continue
     } finally {
         foreach ($owned in @($target, $unrelated)) {
             if (Test-Path -LiteralPath $owned) { Remove-Item -LiteralPath $owned -Force }

@@ -2,6 +2,7 @@
 
 #include "app/extract_preview.hpp"
 #include "app/main_window_state.hpp"
+#include "app/restore_automation.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -21,6 +22,7 @@ struct RestoreAccessibilityState {
     LONG announced_selection = 0;
     LONG announced_focus = 0;
     bool announced_prompt = false;
+    Microsoft::WRL::ComPtr<IRawElementProviderSimple> automation;
 };
 
 namespace {
@@ -494,6 +496,7 @@ void RestoreAccessibility::update(HWND window, AccessibleRestoreLayout layout, b
         }
     }
     if (notify) {
+        notify_restore_automation(state_->automation.Get(), reordered, selected, focused);
         if (dialog_event) {
             NotifyWinEvent(dialog_event, window, OBJID_CLIENT, CHILDID_SELF);
         }
@@ -509,29 +512,61 @@ void RestoreAccessibility::update(HWND window, AccessibleRestoreLayout layout, b
     }
 }
 
-std::optional<LRESULT> RestoreAccessibility::object(HWND window, WPARAM request) const {
-    if (!state_) {
+RestoreClient current_restore_client(HWND window, const std::weak_ptr<RestoreAccessibilityState>& owner) {
+    const auto state = owner.lock();
+    if (!state) {
         return {};
     }
-    ULONG_PTR generation;
+    RestoreClient client;
     {
-        std::lock_guard lock(state_->mutex);
-        if (!state_->layout.available) {
+        std::lock_guard lock(state->mutex);
+        if (!state->layout.available) {
             return {};
         }
-        generation = state_->generation;
+        client.generation = state->generation;
     }
     ComPtr<IAccessible> standard;
-    if (FAILED(CreateStdAccessibleObject(window, OBJID_CLIENT, IID_IAccessible,
-                                         reinterpret_cast<void**>(standard.GetAddressOf())))) {
-        return {};
+    if (SUCCEEDED(CreateStdAccessibleObject(window, OBJID_CLIENT, IID_IAccessible,
+                                            reinterpret_cast<void**>(standard.GetAddressOf())))) {
+        client.object.Attach(new (std::nothrow)
+                                 RestoreAccessible(window, state, client.generation, std::move(standard)));
     }
-    ComPtr<RestoreAccessible> provider;
-    provider.Attach(new (std::nothrow) RestoreAccessible(window, state_, generation, std::move(standard)));
-    if (!provider) {
-        return {};
+    return client;
+}
+
+IRawElementProviderSimple* RestoreAccessibility::automation(HWND window) {
+    if (!state_) {
+        try {
+            state_ = std::make_shared<RestoreAccessibilityState>();
+        } catch (const std::bad_alloc&) {
+            return nullptr;
+        }
     }
-    return LresultFromObject(IID_IAccessible, request, provider.Get());
+    if (!state_->automation) {
+        state_->automation = make_restore_automation(window, state_);
+    }
+    return state_->automation.Get();
+}
+
+std::optional<LRESULT> RestoreAccessibility::object(HWND window, WPARAM request, LPARAM object_id) {
+    if (static_cast<LONG>(object_id) == UiaRootObjectId) {
+        if (auto* provider = automation(window)) {
+            return UiaReturnRawElementProvider(window, request, object_id, provider);
+        }
+    } else if (static_cast<LONG>(object_id) == OBJID_CLIENT) {
+        const auto client = current_restore_client(window, state_);
+        if (client.object) {
+            return LresultFromObject(IID_IAccessible, request, client.object.Get());
+        }
+    }
+    return {};
+}
+
+void RestoreAccessibility::disconnect(HWND window) {
+    if (state_ && state_->automation) {
+        UiaReturnRawElementProvider(window, 0, 0, nullptr);
+    }
+    state_.reset();
 }
 
 std::optional<AccessibleRestoreAction> RestoreAccessibility::action(WPARAM generation, LPARAM child) const {

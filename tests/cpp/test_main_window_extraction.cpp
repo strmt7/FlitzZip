@@ -4,6 +4,8 @@
 #include "zip/zip_adapter.hpp"
 
 #include <oleacc.h>
+#include <uiautomation.h>
+#include <type_traits>
 #include <wrl/client.h>
 
 namespace {
@@ -418,6 +420,76 @@ TEST_CASE(main_window_extract_preview_accessible_members_and_actions) {
     REQUIRE_EQ(read_native_fixture(target), "original destination");
     ui.finish(1, 1);
     fence.require_detached();
+}
+
+// Exercise the same native UI Automation root before a view exists, through a change, and after disconnection.
+TEST_CASE(main_window_restore_automation_root_tracks_views_and_rejects_stale_actions) {
+    using flitzzip::app::AccessibleRestoreLayout;
+    using flitzzip::app::RestoreAccessibility;
+    using flitzzip::app::RestoreActionTarget;
+    using Microsoft::WRL::ComPtr;
+    NativeAccessibilityApartment apartment;
+    const std::unique_ptr<std::remove_pointer_t<HWND>, decltype(&DestroyWindow)> window(
+        CreateWindowExW(0, L"STATIC", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr), &DestroyWindow);
+    REQUIRE_TRUE(window != nullptr);
+    RestoreAccessibility server;
+    ComPtr<IRawElementProviderSimple> root = server.automation(window.get());
+    REQUIRE_TRUE(root != nullptr);
+    ComPtr<IRawElementProviderFragment> tree;
+    REQUIRE_EQ(root.As(&tree), S_OK);
+    ComPtr<IRawElementProviderFragment> child;
+    REQUIRE_EQ(tree->Navigate(NavigateDirection_FirstChild, child.GetAddressOf()), S_OK);
+    REQUIRE_TRUE(!child);
+
+    AccessibleRestoreLayout form;
+    form.available = true;
+    form.destination = L"chosen";
+    form.controls[2] = RECT{42, 64, 142, 84};
+    server.update(window.get(), form, false);
+    REQUIRE_EQ(tree->Navigate(NavigateDirection_LastChild, child.GetAddressOf()), S_OK);
+    REQUIRE_TRUE(child != nullptr);
+    ComPtr<IRawElementProviderSimple> destination;
+    REQUIRE_EQ(child.As(&destination), S_OK);
+    VARIANT name{};
+    REQUIRE_EQ(destination->GetPropertyValue(UIA_NamePropertyId, &name), S_OK);
+    const std::wstring label(name.bstrVal, SysStringLen(name.bstrVal));
+    VariantClear(&name);
+    REQUIRE_EQ(label, L"Destination: chosen");
+    UiaRect bounds{};
+    REQUIRE_EQ(child->get_BoundingRectangle(&bounds), S_OK);
+    REQUIRE_TRUE(bounds.left == 42 && bounds.top == 64 && bounds.width == 100 && bounds.height == 20);
+    ComPtr<IUnknown> pattern;
+    REQUIRE_EQ(destination->GetPatternProvider(UIA_InvokePatternId, pattern.GetAddressOf()), S_OK);
+    REQUIRE_TRUE(pattern != nullptr);
+    ComPtr<IInvokeProvider> invoke;
+    REQUIRE_EQ(pattern.As(&invoke), S_OK);
+    REQUIRE_EQ(invoke->Invoke(), S_OK);
+    MSG message{};
+    REQUIRE_TRUE(PeekMessageW(&message, window.get(), RestoreAccessibility::action_message,
+                              RestoreAccessibility::action_message, PM_REMOVE) != FALSE);
+    const auto action = server.action(message.wParam, message.lParam);
+    REQUIRE_TRUE(action && action->target == RestoreActionTarget::Destination && action->invoke);
+
+    form.prompt =
+        std::make_shared<const flitzzip::app::ExtractOverwritePrompt>(L"1 existing file", L"chosen/file", true);
+    form.focused_child = RestoreAccessibility::prompt_cancel;
+    server.update(window.get(), form, false);
+    REQUIRE_EQ(invoke->Invoke(), static_cast<HRESULT>(UIA_E_ELEMENTNOTAVAILABLE));
+    ComPtr<IRawElementProviderFragmentRoot> fragment;
+    REQUIRE_EQ(root.As(&fragment), S_OK);
+    ComPtr<IRawElementProviderFragment> focus;
+    REQUIRE_EQ(fragment->GetFocus(focus.GetAddressOf()), S_OK);
+    REQUIRE_TRUE(focus != nullptr);
+    ComPtr<IRawElementProviderSimple> cancel;
+    REQUIRE_EQ(focus.As(&cancel), S_OK);
+    REQUIRE_EQ(cancel->GetPropertyValue(UIA_NamePropertyId, &name), S_OK);
+    const std::wstring focused_label(name.bstrVal, SysStringLen(name.bstrVal));
+    VariantClear(&name);
+    REQUIRE_EQ(focused_label, L"Cancel");
+    server.disconnect(window.get());
+    REQUIRE_EQ(cancel->GetPropertyValue(UIA_NamePropertyId, &name), static_cast<HRESULT>(UIA_E_ELEMENTNOTAVAILABLE));
+    REQUIRE_TRUE(!PeekMessageW(&message, window.get(), RestoreAccessibility::action_message,
+                               RestoreAccessibility::action_message, PM_REMOVE));
 }
 
 // Explicit approval belongs to one named conflict. A stale Allow button cannot approve a later retry.

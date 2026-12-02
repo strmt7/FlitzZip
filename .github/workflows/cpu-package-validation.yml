@@ -8,7 +8,11 @@ on:
       - .github/workflows/cpu-package-validation.yml
       - tools/test_cpu_distribution.ps1
       - tools/gui_smoke.ps1
+      - tools/FlitzZip.GuiSmoke.*.psm1
+      - tools/native_wire_interop.py
+      - tools/format_matrix_smoke.ps1
       - src/app/restore_accessibility.*
+      - src/app/restore_automation.*
       - src/app/extract_preview.*
       - src/app/extract_preflight.hpp
       - src/app/main_window*
@@ -57,6 +61,11 @@ jobs:
         run: |
           tools/install_wix.ps1
           tools/package.ps1 -Configuration Release -AllowCpuValidationPackage -CreateMsi
+      - name: Set up the x64 Python interpreter for independent FLZIP readback
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14.8'
+          architecture: x64
       - name: Restore from both packages, repair and uninstall
         shell: pwsh
         run: tools/test_cpu_distribution.ps1 -DisposableMachine
@@ -68,6 +77,9 @@ jobs:
           $records = @(Get-ChildItem -Path 'out/cpu-distribution-*/result.json')
           if ($records.Count -ne 1) { throw 'Expected one source-bound CPU distribution receipt.' }
           $record = Get-Content -LiteralPath $records[0].FullName -Raw | ConvertFrom-Json
+          if ($record.schema -cne 'flitzzip.cpu-distribution.v1' -or $record.sourceCommit -cne $env:GITHUB_SHA -or !$record.passed) {
+              throw 'CPU distribution receipt belongs to a different source or an incomplete qualification.'
+          }
           $base = Get-FlitzZipPackageBase -PackageVersion $record.version
           $archive = Join-Path (Get-Location) "out/$base-portable.zip"
           if ((Get-FileHash -LiteralPath $archive).Hash -ine $record.portableSha256) { throw 'Portable ZIP digest changed.' }

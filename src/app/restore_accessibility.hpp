@@ -6,6 +6,8 @@
 #include <string>
 #include <windows.h>
 
+struct IRawElementProviderSimple;
+
 namespace flitzzip::app {
 
 struct ExtractPreview;
@@ -54,7 +56,10 @@ class RestoreAccessibility {
     // Publish a cheap projection on the UI thread and report changed children to accessibility clients.
     void update(HWND window, AccessibleRestoreLayout layout, bool notify);
     // Marshal the live client object for WM_GETOBJECT. An empty result requests the standard window provider.
-    std::optional<LRESULT> object(HWND window, WPARAM request) const;
+    std::optional<LRESULT> object(HWND window, WPARAM request, LPARAM object_id);
+    // The window owns one UI Automation root across page transitions.
+    IRawElementProviderSimple* automation(HWND window);
+    void disconnect(HWND window);
     // Resolve actions against the current inventory or the identity of the specific pending confirmation.
     std::optional<AccessibleRestoreAction> action(WPARAM generation, LPARAM child) const;
 

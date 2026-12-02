@@ -1,8 +1,10 @@
-"""Check the public CPU writer against one fixed FLZIP fixture, without using the product reader."""
+"""Independently decode the CPU writer's wire format and restore current and legacy FLZIP archives."""
 
 import argparse
 import ctypes
+import hashlib
 import io
+import json
 import struct
 import subprocess
 import tempfile
@@ -26,6 +28,16 @@ FIXTURE = {
     "input/空/empty-dir/": None,
     "input/空/mixed.bin": ((8, b"abcddcba" * (BLOCK_BYTES // 8)), (1, b"F" * BLOCK_BYTES), (2, b"abc" * 42 + b"a")),
 }
+
+# A hand-assembled version-one archive. Each line is a complete wire record or its payload.
+LEGACY_RAW = bytes.fromhex(
+    "000d0a80ff"  # File contents
+    "53555a500100000001000000"  # Index header, one entry
+    "0900636166c3a92e62696e"  # UTF-8 path café.bin
+    "00050000000000000000000000000000000500000000000000d0dd5e2f01000000"  # File metadata and CRC
+    "000005000000000000000000000005000000"  # One raw block
+    "53555a460100000005000000000000004a00000000000000"  # Footer
+)
 
 
 def open_zstd(library: Path) -> ctypes.CDLL:
@@ -125,23 +137,71 @@ def check_wire(wire: bytes, zstd: ctypes.CDLL) -> None:
         raise ValueError("fixture payload windows do not end at the index")
 
 
+def check_recovery(
+    cli: Path,
+    archive: Path,
+    destination: Path,
+    entries: dict[str, bytes | None],
+    version: int,
+    methods: tuple[int, ...],
+) -> None:
+    """Compare public inspection, CPU readback and the restored namespace with the fixed manifest."""
+    wire = archive.read_bytes()
+    inspection = json.loads(subprocess.check_output([cli, "inspect", "--summary", "--json", archive], timeout=120))
+    expected_methods = [{"id": method, "blocks": 1} for method in methods]
+    if inspection["wire_version"] != version or inspection["block_methods"] != expected_methods:
+        raise ValueError(f"unexpected wire version or block inventory in {archive.name}")
+    expected_size = sum(len(data) for data in entries.values() if data is not None)
+    if inspection["entries"] != len(entries) or inspection["declared_output_bytes"] != expected_size:
+        raise ValueError(f"unexpected entry count or declared size in {archive.name}")
+    report = json.loads(subprocess.check_output([cli, "verify", "--json", "--force-cpu", archive], timeout=120))
+    if report["readback"] != "complete" or report["gpu_used"] is not False or report["decoded_bytes"] != expected_size:
+        raise ValueError(f"incomplete CPU readback of {archive.name}")
+    digest = hashlib.sha256(wire).hexdigest()
+    subprocess.run(
+        [cli, "extract", "--force-cpu", "--expect-sha256", digest, "--output", destination, archive],
+        stdout=subprocess.DEVNULL,
+        check=True,
+        timeout=120,
+    )
+    paths = {
+        path.relative_to(destination).as_posix() + ("/" if path.is_dir() else "") for path in destination.rglob("*")
+    }
+    if paths != entries.keys():
+        raise ValueError(f"unexpected restored paths in {archive.name}")
+    for name, data in entries.items():
+        if data is not None and (destination / name).read_bytes() != data:
+            raise ValueError(f"restored file differs from fixture: {name}")
+    if archive.read_bytes() != wire:
+        raise ValueError(f"recovery changed {archive.name}")
+
+
 def run(cli: Path, work_root: Path | None, zstd: ctypes.CDLL) -> None:
-    """Run the public writer inside a private fixture directory and check its output before cleanup."""
+    """Qualify both directions in one private workspace, sharing the independent source manifest."""
     with tempfile.TemporaryDirectory(prefix="flitzzip-native-interop-", dir=work_root) as work:
         root = Path(work)
-        for name, blocks in FIXTURE.items():
+        entries = {
+            name: None if blocks is None else b"".join(data for _, data in blocks) for name, blocks in FIXTURE.items()
+        }
+        for name, data in entries.items():
             path = root / name
-            if blocks is None:
+            if data is None:
                 path.mkdir()
             else:
-                path.write_bytes(b"".join(data for _, data in blocks))
+                path.write_bytes(data)
         archive = root / "cpu.flzip"
         options = ["compress", "--format", "flzip", "--force-cpu", "--block-size-kib", str(BLOCK_BYTES // 1024)]
-        subprocess.run([cli, *options, "--output", archive, root / "input"], stdout=subprocess.DEVNULL, check=True)
+        subprocess.run(
+            [cli, *options, "--output", archive, root / "input"], stdout=subprocess.DEVNULL, check=True, timeout=120
+        )
         # The complete source is 513 KiB rounded up. Even storing every block raw fits with metadata in 1 MiB.
         if archive.stat().st_size > 1024 * 1024:
             raise ValueError("unexpected size for the fixed fixture")
         check_wire(archive.read_bytes(), zstd)
+        check_recovery(cli, archive, root / "restored", entries, 6, (0, 1, 2, 8))
+        legacy = root / "legacy.suzip"
+        legacy.write_bytes(LEGACY_RAW)
+        check_recovery(cli, legacy, root / "legacy-restored", {"café.bin": b"\x00\r\n\x80\xff"}, 1, (0,))
 
 
 def main() -> None:
@@ -154,6 +214,7 @@ def main() -> None:
     zstd = open_zstd(args.zstd_library or cli.with_name("libzstd.dll"))
     run(cli, args.work_root, zstd)
     print("compat_interop format=flzip wire_version=6 methods=0,1,2,8 status=passed")
+    print("compat_interop format=flzip wire_version=1 methods=0 status=passed")
 
 
 if __name__ == "__main__":

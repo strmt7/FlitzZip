@@ -119,7 +119,8 @@ void MainWindow::launch_extract_job(ExtractJobRequest captured) {
         }
         const bool names_file = !review.first_replacement.empty();
         const auto& target = names_file ? review.first_replacement : review.unlisted_destination;
-        auto prompt = std::make_shared<const ExtractOverwritePrompt>(review.explanation(), target.wstring(), names_file);
+        auto prompt =
+            std::make_shared<const ExtractOverwritePrompt>(review.explanation(), target.wstring(), names_file);
         std::lock_guard lock(mutex_);
         pending_extract_job_.emplace(PendingExtractJob{std::move(request), std::move(prompt)});
         return false;

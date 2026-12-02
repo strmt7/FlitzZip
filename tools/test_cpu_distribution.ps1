@@ -103,6 +103,9 @@ try {
             )
         }
         Test-DistributionRestore -PackageRoot $packageRoot -Phase 'portable'
+        $wireCheck = Join-Path $PSScriptRoot 'native_wire_interop.py'
+        & python -B $wireCheck --cli $cli --work-root $workspace | Tee-Object -FilePath (Join-Path $evidence 'native-wire.log')
+        if ($LASTEXITCODE -ne 0) { throw "Packaged FLZIP wire and recovery checks failed with exit code $LASTEXITCODE." }
         & (Join-Path $PSScriptRoot 'format_matrix_smoke.ps1') -Configuration Release -CliPath $cli -WorkRoot $workspace
     }
     try {
@@ -129,6 +132,7 @@ try {
         cliSha256 = $payload['bin/flitzzip_cli.exe'].sha256
         fixtureSha256 = $fixtureHash.ToLowerInvariant(); nativeArchiveSha256 = (Get-FileHash -LiteralPath $nativeArchive).Hash.ToLowerInvariant()
         verifiedConsumers = @('portable', 'installed', 'repaired'); uninstalled = $true
+        independentlyCheckedFlzipVersions = @(1, 6)
     } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $evidence 'result.json') -Encoding utf8
     Write-Output "CPU distribution validation passed. Evidence: $evidence"
 } finally {

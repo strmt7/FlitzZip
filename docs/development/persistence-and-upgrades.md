@@ -196,13 +196,21 @@ unpacked portable CLI, the installed CLI and the CLI restored by MSI repair. A Z
 created by .NET provides a second producer. Both archives include an empty file, an
 empty directory and binary content at a Unicode path. [CPU package validation](https://github.com/strmt7/FlitzZip/actions/workflows/cpu-package-validation.yml) · [.NET ZIP creation](https://learn.microsoft.com/en-us/dotnet/api/system.io.compression.zipfile.createfromdirectory)
 
+The portable CLI also runs the 36-format public operation matrix. A separate
+64-bit Python process reads the native version-six wire records and verifies
+each block against its fixture. The packaged CLI restores that archive and a
+frozen version-one archive. The evidence includes the versions and the
+independent check output. [Native wire fixture](../native-flzip-format.md#wire-layout)
+
 Packaging changes select this job automatically. For other source changes, run the
 workflow on `main`. Its evidence contains the source commit, both package digests, CLI
 and GUI digests, declared payload count, the install/repair/uninstall logs and desktop
 captures. The GUI rehearsal reopens the verified portable ZIP, checks its executable
-digest and launches that copy. Its sibling CLI creates the archive used by the desktop. Look for an occupied-file refusal after each restore, a repaired CLI with the
-portable payload's exact bytes, and the unrelated sentinel after removal. The
-disposable-machine script can also exercise packages already built by the repository.
+digest and launches that copy. Its sibling CLI creates the archive for Preview.
+Look for an occupied-file refusal after each restore, a repaired CLI with the
+portable payload's exact bytes and the unrelated sentinel after removal. To
+exercise an existing pair, use a disposable Windows host with x64 Python on
+`PATH` and the source-matched test runner for independent format fixtures.
 
 ```powershell
 tools/test_cpu_distribution.ps1 -DisposableMachine
