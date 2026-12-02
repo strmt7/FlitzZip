@@ -2,17 +2,12 @@
 
 ## Current Milestone
 
-Qualify a Windows 11 x64, HIP-enabled beta candidate, present its exact artifacts
-and limitations for maintainer review, then wait for permission to publish.
-Do not create a release or tag during development. The
-[release criteria](docs/release.md#acceptance-criteria) and
-[coverage acceptance policy](docs/code-coverage.md#release-acceptance) govern
-acceptance; this plan does not replace or relax them.
-
-During the temporary GPU host outage, continue CPU and archive correctness,
-desktop verification, tooling and distribution work as available hosts permit.
-The maintainer owns GPU implementation and real-device validation. Development
-checkpoints can proceed before hardware qualification is complete.
+Prepare FlitzZip 0.8.0 for Windows 11 x64. Development on `main` can qualify
+archive operations, desktop recovery and installation on the CPU while the
+maintainer's AMD machine is unavailable. The maintainer owns GPU implementation,
+real-device validation and the decision to tag or publish a HIP-enabled beta.
+[Release criteria](docs/release.md#acceptance-criteria) ·
+[Coverage acceptance](docs/code-coverage.md#release-acceptance)
 
 Read [agent instructions](AGENTS.md) before execution. Keep one current ignored
 continuation note with source identities, evidence paths and the next action.
@@ -20,126 +15,83 @@ Completed chronological reports belong in local artifacts and Git history.
 
 ## Current Assessment
 
-Development commit [023708b](https://github.com/strmt7/FlitzZip/commit/023708bc2d72e6e5b1fa8bc4d2d574f8f4e41d2f)
-published the CPU archive and recovery changes on December 1, 2026. All 13
-writers completed a byte-exact public CLI round trip under Wine. The supported
-MSVC, interactive Windows 11, distribution and physical-device checks have
-their own acceptance criteria.
+The latest tested product source is
+[`7ec3c8f`](https://github.com/strmt7/FlitzZip/commit/7ec3c8fba06cfc2a978f365a52e044343857e4cb).
+The [detailed plan](docs/development/release-implementation-plan.md) records
+the implementation, test commands, criteria and owners. The root status
+records the results from that product source. The earlier portable desktop run
+reached approval and then stopped because its profile required HIP. The test
+now allows CPU fallback through the persisted user setting. The final replay
+also checks the selected element returned by UI Automation and the exact arrow
+in the archive-to-destination label. [Initial desktop run](https://github.com/strmt7/FlitzZip/actions/runs/46777091722/job/143105315955) ·
+[MSVC source character set](https://learn.microsoft.com/en-us/cpp/build/reference/source-charset-set-source-character-set)
 
-The [detailed release implementation plan](docs/development/release-implementation-plan.md)
-records the source identity, test scope, first hosted failure, implementation
-steps, commands and exit criteria. The tables here retain the wider candidate
-requirements.
+| Area | Verified result |
+| --- | --- |
+| Archive operations | All 13 writers created, verified and restored exact file bytes through the Win64 CLI. The 12 compatibility writers passed 42 independent readbacks. Nine directory writers excluded their own output on repeat backup. Compact inspect emitted 341 bytes of JSON for a 2,048-member ZIP. [Archive evidence](docs/development/release-implementation-plan.md#3-prove-backup-and-restore-through-public-commands) |
+| Windows correctness | Hosted CPU validation passed 1,476 native cases, eight CTest suites and the 36-format packaged matrix. Windows 2025 Release passed 9 CTest suites. [CPU package job](https://github.com/strmt7/FlitzZip/actions/runs/46828691861/job/143280071513) · [Release job](https://github.com/strmt7/FlitzZip/actions/runs/46828691956/job/143280106866) |
+| Desktop | Native Windows UI Automation selected and enumerated the same preview member, checked New and File exists and the complete Unicode source-to-destination label, cancelled overwrite, approved a retry and restored exact bytes from the packaged GUI at a 1,008 × 689 client size. Four captures show the queue, both preview states and the named confirmation. [Desktop evidence](https://github.com/strmt7/FlitzZip/actions/runs/46828691861/artifacts/15579403976) |
+| Distribution | All 136 declared files matched. Portable, installed and repaired CLIs restored the repeated FLZIP backup and an independently produced ZIP. FLZIP wire versions 1 and 6 passed independent byte checks. Uninstall preserved an unrelated file. A separate disposable MSI fixture passed 13 transactions including rollback, upgrades and downgrade refusal. [Distribution receipt](https://github.com/strmt7/FlitzZip/actions/runs/46828691861/artifacts/15579403976) · [Installer logs](https://github.com/strmt7/FlitzZip/actions/runs/46777091856/artifacts/15554513264) |
+| Debug coverage | The CPU collector recorded 22,277 of 24,746 executable lines in 194 files. Across `11396b5..7ec3c8f`, 3,516 of 4,127 mapped changed lines ran. The report lists 98 unmeasured sources. It omits 26 changed source files, and 5 other changed files had no mapped changed line. GUI-host and device collection remain open. The latest Windows job skipped the separate policy step. Its earlier failure remains with the security owner. [Earlier policy result](https://github.com/strmt7/FlitzZip/actions/runs/46777091961/job/143105317091) · [Source-bound coverage](https://github.com/strmt7/FlitzZip/actions/runs/46828691956/artifacts/15581405317) |
 
-| Area | Established evidence | Remaining acceptance limit |
-| --- | --- | --- |
-| Archive operations | Scoped independent readback, malformed-input, publication, Unicode, cancellation and recovery regressions | Qualify the published format consumers on supported Windows and in the distribution |
-| Cancellation and completion | Registry [boundary inventory](docs/compatibility-stream-contracts.md#extraction-boundary-inventory), adapter-specific recovery and scoped Release correctness | Run current Windows consumers and qualify final packages |
-| Test execution identity | Executable-bound HIP receipts, full/component driver acceptance and real-file PowerShell controls reject stale, missing, mismatched and unqualified executables | Preserve source/tool/output binding; historical results retain their original narrower artifact scope |
-| HIP | Real-device correctness, cancellation, allocation/copy/dispatch cleanup and recovery controls for recorded inputs | Qualify affected current paths; compilation for six targets is not execution on every GPU |
-| Coverage | Scoped CPU, HIP host, GUI, tooling and shared-header evidence | Review changed zero-hit behavior and unmeasured sources using matching identities; no whole-repository coverage claim |
-| Distribution | Earlier ZIP/MSI parity and portable readback passed | Current production edits make those artifacts historical; rebuild once source settles |
-| Installer | Authoring, version, location and recovery contracts have executable controls | Actual current install, repair, skipped-version upgrade, rollback and uninstall need a disposable Windows host |
-| User experience | Earlier frontend Neutron admission/readback and reviewed captures passed | Final candidate journeys and affected pages require matching evidence |
-| Analysis | Required gates and accepted governance observations remain defined | The separate owner must reconcile the candidate admission evidence |
-| Neutron | GPU-only behavior separate from efforts 1–9; private compact entropy components have independent controls | Public kind-14/version-12 emission remains inactive; integration and representative adoption evidence incomplete |
-| Efficiency | Scoped ownership, bounded streaming and deterministic work-count improvements | No new comparative speed or broad compression superiority established |
+| Internal CPU artifact | SHA-256 |
+| --- | --- |
+| Portable ZIP | `7deda54e0da290944491fdcf15b27eec018a736a882d36efe1a7aaff73d79b2e` |
+| Per-machine MSI | `b841c9b6392ced8cc77a1aaa0642982ab04377e8f9141117cb4efafd944a6c3a` |
+| Portable GUI | `3e5445f5b1826f9df719d3a771f23c40e009f7594e709d08c66628e06d40710d` |
+| Portable CLI | `4d85be06f4bcc1d90d6e12a73b5a73c1160d8b5d1562f99a1b62d492d2a64997` |
 
-The [compatibility contracts](docs/compatibility-stream-contracts.md) describe
-qualified preparation, bounded payload, original-observer and publication
-mechanisms across the repaired adapters. RPM now samples metadata, staging and
-decoding while retaining decoder finish checks and CPIO publication. TAR/CPIO
-emit the missing final entry notification. Current direct tests cover all five
-RPM payload routes and the coupled TAR filters, CPIO, DEB, error and encoding
-consumers. Historical runs remain bound to their own source and assertion scope.
+To review a new candidate, find its package run by full commit ID and check the
+receipt's `sourceCommit` and executable digests. For coverage, intersect the
+new-side `src/` lines from `git diff --unified=0` over the complete range with
+`native.xml`. Use `summary.json` for the unmeasured-file list and binary
+identities. Keep unmapped lines outside the executable denominator.
 
-The preceding native qualification passed 1,367 correctness cases and eight
-selected CTest suites, explicitly deferring ten measurement cases and measured
-corpus integration. Executable admission passed 54 provenance/receipt regressions
-and focused live component/CTest checks. The subsequent transfer-stream repair
-passed its complete 67-case affected cohort, including independent frames,
-physical-byte counters, cancellation, cleanup and retry. Earlier broader results
-retain their own source identities; later changes require their actual consumers.
-These are scoped engineering results, not final candidate acceptance.
+```powershell
+gh run list --workflow cpu-package-validation.yml --branch main --commit $source
+```
 
-Retain distinct historical uncertainties: the original system freeze has no
-confirmed cause; the unreproduced concurrent dictionary-corruption investigation
-was closed as nonblocking by the maintainer with regressions retained. A new byte
-mismatch or hang reopens the affected gate. Later success and a suspected driver
-cause are not a diagnosis. An earlier PowerShell 5 analyzer crash also remains
-unexplained despite passing isolated and PowerShell 7 controls.
+Preserve the [streaming boundary inventory](docs/compatibility-stream-contracts.md#extraction-boundary-inventory)
+for archive edits. Earlier records retain the historical freeze and PowerShell 5
+analyzer crash. Compression and speed comparisons require a representative workload.
 
 ## Release Blockers
 
-Distance to release is measured by these unmet evidence milestones, not an
-invented percentage, calendar estimate or universal absence-of-bugs claim.
-
-1. **Review and freeze accumulated changes.** Complete Q01/U01, resolve demonstrated
-   defects and classify remaining critical behavior gaps. Select commands for the
-   complete intended range, including untracked files. Local evidence must match
-   its actual source, tools and outputs.
-2. **Complete current product qualification.** Run applicable correctness registry,
-   CTest suites, independent interoperability and format matrix, real-HIP consumers,
-   affected GUI journeys and required coverage review. Earlier full runs and current
-   component runs qualify their own scopes only. Benchmark- or scanner-coupled
-   commands remain deferred under current restrictions.
-3. **Qualify exact distribution and lifecycle.** Build portable ZIP and MSI from one
-   source, compare every declared payload and verify checksums, runtime admission,
-   notices and corresponding source. Exercise installation, repair, supported
-   direct/skipped-version upgrades, rollback, downgrade rejection and uninstall on
-   a disposable Windows host. Do not install fixtures on the developer machine.
-4. **Complete final admission and hosted acceptance.** Publish verified development
-   increments through the authenticated official GitHub connector on `main` and
-   verify contributor attribution and applicable hosted checks. Development
-   publication is separate from release qualification. The candidate still needs
-   separately owned security acceptance and the required exact-SHA post-push audit.
-   Older green workflows do not satisfy this milestone.
-5. **Present a qualified candidate for approval.** Supply artifact identities, source
-   offering, supported scope, test/coverage limitations and residual risks. Request
-   release green light only after all applicable criteria pass. Candidate
-   qualification is not release-publication permission.
-
-Full security scans, finding remediation, disposition renewal, Dependabot and
-fuzzing remain separately owned. Retain the scoped publication preflight with
-pinned tools and supported process-tree limits. A retained publication failure
-was `Affected review has stale source or scanner context: 10227`. Its separate
-owner must resolve it through existing policy for final candidate acceptance.
-Record deferred checks separately from passing results.
-
-Benchmarks, corpus/size campaigns and performance-timing calculations remain held.
-Ordinary fixed correctness fixtures and product diagnostics may continue. A
-required but prohibited check stays deferred, never passed. Preserve default
-measurement consumers and required final gates. The two accepted CodeReview and
-CII Best Practices observations remain a pass under the existing
-[governance baseline](.github/scanner-governance-baseline.json).
+1. **Freeze the candidate.** Record the source, complete comparison range,
+   runtime inputs, toolchain and executable identities. Review the affected
+   Q01/U01 user journeys and changed-line coverage, including every relevant
+   unmeasured file. [Qualification criteria](docs/development/work-package-criteria.md)
+2. **Finish interactive and hardware acceptance.** On Windows 11 record Explorer,
+   Narrator, keyboard focus, mixed-monitor DPI and restore decisions. The
+   maintainer runs real AMD/HIP correctness, failure recovery and device
+   coverage. Benchmarks and corpus studies require separate authorization.
+3. **Qualify the final artifacts.** Build the candidate ZIP and MSI together.
+   Compare the payload, notices, digests and corresponding source. Run the
+   portable recovery matrix and disposable installer lifecycle, including
+   repairs, upgrades, rollback and uninstall. [Distribution procedure](docs/development/persistence-and-upgrades.md#rehearsing-the-cpu-distribution)
+4. **Complete separately owned admission.** The security owner resolves the
+   affected repository policy failure and completes the required final-SHA
+   audit and security work. Maintain existing coverage and governance
+   criteria. [Release rules](docs/release.md#acceptance-criteria)
+5. **Present the decision.** Provide the maintainer with the tested package
+   identities, support scope, coverage, known limitations and remaining
+   risks. The maintainer authorizes a tag or publication.
 
 ## Execution Order
 
-Publish coherent verified engineering increments during these stages; do not
-withhold all development publication until release qualification is complete.
-Use the maintainer-authorized scope, retain explicit deferrals and preserve the
-standing safeguards. Final candidate acceptance covers the resulting exact SHA.
+| Phase | Evidence to carry forward |
+| --- | --- |
+| Correct a defect on `main` | Original failing case, a sensitive regression control and the passing public consumer. |
+| Qualify the complete change | Exact source range, native registry, public format compatibility, affected desktop and coverage results. |
+| Test the distribution | Source and package digests, independent byte comparisons, disposable installer logs and evidence of preserved user files. |
+| Hand off the candidate | Verified GitHub identity, current hosted results, hardware and security owner decisions, then maintainer authorization. |
 
-| Stage | Work | Exit evidence |
-| --- | --- | --- |
-| 1 | Finish coherent repairs and inspect siblings | Original failure, independent regression sensitivity, successful direct consumers and reviewed source diff |
-| 2 | Q01/U01: accumulated behavior, coverage and documentation review | Critical inventory reconciled; defects repaired; remaining gaps and affected journeys explicit |
-| 3 | Freeze inputs and prepare current engineering packages | Source/tool/output identities, exact ZIP/MSI parity and portable runtime/readback |
-| 4 | Disposable-host lifecycle and separately owned admission | Actual lifecycle logs and required owner acceptance; no prohibited check relabelled |
-| 5 | Publish admitted source and qualify final SHA | Natural contributor identity, required successful hosted checks and final audit |
-| 6 | Assemble final candidate and ask for green light | Every applicable criterion satisfied; concrete artifacts and limitations ready for inspection |
-
-Order dependencies by actual consumers. A source change invalidates affected
-binary evidence; documentation-only edits do not automatically invalidate unchanged
-codec execution. Final artifacts still need current docs and corresponding source.
-Do not rebuild, recollect coverage or rerun unchanged suites merely because a
-new development turn began.
-
-Use the existing [verification planner](docs/targeted-verification.md), inspect
-command roles and run admitted consumers through canonical bounded executors.
-Offline contracts must not silently rebuild native targets. Default broad
-commands can include measurements or scanners: inspect them before execution.
-Retain explicit omissions instead of creating a parallel passing framework.
+Select the affected commands with the [verification planner](docs/targeted-verification.md).
+Keep the original comparison range when repairing a failure. Record measurement
+and security commands under their existing owners. A change to installed
+documentation also changes the payload. Earlier binary evidence applies to
+its recorded inputs. The [coverage policy](docs/code-coverage.md#release-acceptance)
+defines how to treat missing scopes.
 
 ## Product priorities from the repository review
 
@@ -151,25 +103,24 @@ owns format-specific design and the desktop inventory contract.
 
 ## Next Coherent Round
 
-1. Correct demonstrated failures from the published Windows CPU run and run
-   the affected native and tooling consumers against the original change range.
+1. For a new source change, select the affected Windows CPU commands and
+   replay any regression through the same public consumer. Retain the package,
+   format-matrix and coverage receipts for that source.
    [Windows qualification](docs/development/release-implementation-plan.md#1-get-current-windows-cpu-evidence)
-2. Qualify the desktop contents view and named overwrite confirmation together
-   on Windows 11 with scaled rendering, assistive technology, Stop and retry.
-   [Desktop acceptance](docs/development/release-implementation-plan.md#2-make-the-restore-decision-accurate-on-the-desktop)
-3. Qualify public FLZIP, ZIP, TAR and stream operations from a staged CPU CLI.
-   Match the preexisting output and restored data to independent manifests.
-   [Archive acceptance](docs/development/release-implementation-plan.md#3-prove-backup-and-restore-through-public-commands)
-4. The disposable Windows fixture MSI transactions passed. Rehearse the full
-   product payload on a CPU build and repeat with the final portable/MSI pair.
-   [Distribution and installer steps](docs/development/release-implementation-plan.md#4-qualify-installation-on-a-disposable-windows-host)
+2. Complete the interactive Windows 11 session. Record exactly what Narrator
+   announces for a new file, existing file and overwrite decision. Cancel,
+   retry, restore and move the window between differently scaled monitors.
+   [Desktop procedure](docs/development/release-implementation-plan.md#2-make-the-restore-decision-accurate-on-the-desktop)
+3. Once the maintainer selects the candidate, rerun public recovery, exact
+   distribution checks and the installer lifecycle against its paired artifacts.
+   [Archive acceptance](docs/development/release-implementation-plan.md#3-prove-backup-and-restore-through-public-commands) · [Installer acceptance](docs/development/release-implementation-plan.md#4-qualify-installation-on-a-disposable-windows-host)
+4. The maintainer qualifies the physical AMD hardware and obtains the separately
+   owned acceptance evidence before deciding whether to publish.
+   [Handoff](docs/development/release-implementation-plan.md#5-keep-research-refactoring-and-handoff-inexpensive)
 
-N01's private extension work can proceed only after its prerequisites are met;
-public kind-14/version-12 emission stays inactive. N02's representative size and
-speed adoption evidence remains prohibited in the present round. Do not substitute
-fixed correctness fixtures for that study, count it as complete, or make an
-unmeasured compression claim. Active release behavior must qualify independently
-of unfinished research.
+N01 requires its private correctness prerequisites before public kind-14/version-12
+emission can be considered. N02 requires separate authorization for a representative
+size and speed study. Keep the current release on the documented wire format.
 
 The detailed implementation and acceptance criteria live together in the [work package guide](docs/development/work-package-criteria.md). Read each affected package before implementation.
 
@@ -207,15 +158,8 @@ Maintain dependency, analysis and developer-tool contracts. [Criteria](docs/deve
 
 ## Batch Decisions And Resumption
 
-Every coherent pass ends with one decision: retain a demonstrated repair or
-improvement with matching evidence; reject a hypothesis with evidence; or name
-its unmet prerequisite. Reopen only when source, consumer or external evidence
-changes. Research resolves named decisions; avoid speculative rewrite loops and
-repeated unchanged checks.
-
-N01/N02 and remaining C01/C02 work retain their scope. Inactive research does not
-make an existing representation defective, and release approval does not complete
-the broader optimization goal. A demonstrated defect interrupts the affected
-path; speculative opportunities do not reopen unrelated accepted contracts
-indefinitely. Reconcile this plan with actual candidate evidence and every
-applicable release criterion before final review.
+Keep a change when a relevant consumer demonstrates the repair or improvement.
+Record the outcome of a disproved hypothesis or the prerequisite for blocked work.
+Resume it when source, behavior or external evidence changes. Keep N01/N02 and
+remaining C01/C02 optimization research open under their own criteria. Use the
+candidate's actual receipts and the release criteria for the publication decision.
