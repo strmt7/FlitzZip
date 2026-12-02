@@ -2225,6 +2225,8 @@ try {
         Remove-Item -LiteralPath $smokeSettingsFile -Force -ErrorAction SilentlyContinue
     }
     if ($RestorePreviewOnly) {
+        # Enable CPU recovery in the redirected profile using the same persisted choice as Settings.
+        [IO.File]::WriteAllText($smokeSettingsFile, '{"schema":"flitzzip.settings.v4","gpuRequired":false}')
         # Explorer supplies its archive at process startup. A posted HDROP can arrive after synchronous navigation.
         $process = Start-Process -FilePath $exe -ArgumentList ('"' + $smokeArchive + '"') -PassThru
     } else {
@@ -2774,6 +2776,9 @@ try {
         Set-FlitzZipProcessEnvironmentValue -Name $name -Value $smokeEnvironment[$name] -Confirm:$false -WhatIf:$false
     }
     Remove-Item -LiteralPath $smokeCloseFile -Force -ErrorAction SilentlyContinue
+    if ($RestorePreviewOnly) {
+        Remove-Item -LiteralPath $smokeSettingsFile -Force -ErrorAction SilentlyContinue
+    }
     if ($cleanupFailure) {
         throw $cleanupFailure
     }

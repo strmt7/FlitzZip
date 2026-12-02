@@ -54,6 +54,10 @@ Add the archive to the Queue, open **Extract**, choose the destination and start
 the operation. FlitzZip detects supported formats automatically. Batch extraction
 uses separate destination directories and resolves conflicting archive names.
 
+To restore a FLZIP archive on a PC without a compatible AMD GPU, open
+**Settings**, turn off **Require AMD GPU acceleration**, then choose **Apply**.
+Return to **Extract** to use CPU fallback. Compatibility formats already use the CPU.
+
 Choose **Preview** to see the checked archives and the folders where their
 members would go. Select a row to see its source, destination and file size.
 Use the mouse wheel, scrollbar or arrow keys to browse. Home and End move to
