@@ -93,7 +93,8 @@ QueueFileMetadata QueueMetadataCache::get(const std::filesystem::path& path, Clo
         } catch (...) {
             // Native launch and strong queue insertion precede pending publication. A refusal makes this
             // row explicitly unavailable; other rows and any acquired idle worker remain owned.
-            entry->value = {QueueFileKind::Unavailable, {}};
+            entry->value.kind = QueueFileKind::Unavailable;
+            entry->value.bytes.reset();
             entry->admission_failed = true;
             return entry->value;
         }
@@ -144,6 +145,7 @@ void QueueMetadataCache::run() {
                 continue;
             }
             kind_changed = entry->value.kind != value.kind;
+            value.file_observed = entry->value.file_observed || value.kind == QueueFileKind::File;
             entry->value = value;
             entry->completed = Clock::now();
             entry->pending = false;
@@ -172,7 +174,8 @@ QueueArchiveSelection inspect_queue_archives(std::span<const std::filesystem::pa
         if (!archive_format_info(detect_archive_format_by_extension(path)).can_extract) {
             continue;
         }
-        const auto kind = cache.get(path).kind;
+        const auto metadata = cache.get(path);
+        const auto kind = metadata.kind;
         if (selection.blocked()) {
             continue;
         }
@@ -180,6 +183,8 @@ QueueArchiveSelection inspect_queue_archives(std::span<const std::filesystem::pa
             selection = {kind == QueueFileKind::Missing ? QueueArchiveReadiness::Missing
                                                         : QueueArchiveReadiness::Unavailable,
                          index};
+        } else if (kind == QueueFileKind::Directory && metadata.file_observed) {
+            selection = {QueueArchiveReadiness::ReplacedByDirectory, index};
         } else if (kind == QueueFileKind::Pending) {
             selection.readiness = QueueArchiveReadiness::Pending;
         } else if (kind == QueueFileKind::File && selection.readiness != QueueArchiveReadiness::Pending) {

@@ -227,6 +227,9 @@ std::wstring selected_extract_archive_text(QueueArchiveSelection selection,
                                            std::span<const std::filesystem::path> archives) {
     if (selection.blocked()) {
         const auto& path = queue[selection.blocked_index].native();
+        if (selection.readiness == QueueArchiveReadiness::ReplacedByDirectory) {
+            return L"Archive is now a folder \"" + path + L"\". Restore the file or uncheck it in Queue.";
+        }
         return selection.readiness == QueueArchiveReadiness::Missing
                    ? L"Missing archive \"" + path + L"\". Restore it or uncheck it in Queue."
                    : L"Cannot access archive \"" + path + L"\". Restore access or uncheck it in Queue.";

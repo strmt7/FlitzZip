@@ -329,6 +329,40 @@ TEST_CASE(queue_metadata_blocks_a_batch_until_missing_or_unavailable_archives_re
     REQUIRE_EQ(archives, (std::vector{paths[0], paths[1], paths[2]}));
 }
 
+// A row already admitted as a regular archive may be replaced by a folder while its Queue checkbox stays checked.
+TEST_CASE(queue_metadata_withholds_a_former_archive_replaced_by_a_folder) {
+    const auto root = test_temp_dir("queue-metadata-file-to-directory");
+    const std::filesystem::path paths[]{root / "first.zip", root / "second.zip", root / "ordinary-folder.zip"};
+    std::ofstream(paths[0]).put('a');
+    std::ofstream(paths[1]).put('b');
+    std::filesystem::create_directory(paths[2]);
+    QueueMetadataCache cache(flitzzip::app::read_queue_file_metadata);
+    cache.synchronize(paths);
+    std::vector<std::filesystem::path> selected;
+    const std::vector<bool> all{true, true, true};
+    await_metadata(
+        [&] { return inspect_queue_archives(paths, all, cache, &selected).readiness == QueueArchiveReadiness::Ready; });
+    REQUIRE_EQ(selected, (std::vector{paths[0], paths[1]}));
+    std::filesystem::rename(paths[1], root / "offline");
+    std::filesystem::create_directory(paths[1]);
+    (void)cache.get(paths[1], QueueMetadataCache::Clock::now() + 3s);
+    await_metadata([&] { return cache.get(paths[1]).kind == QueueFileKind::Directory; });
+    const auto changed = inspect_queue_archives(paths, all, cache, &selected);
+    REQUIRE_EQ(changed.readiness, QueueArchiveReadiness::ReplacedByDirectory);
+    REQUIRE_EQ(changed.blocked_index, 1U);
+    REQUIRE_TRUE(selected.empty());
+    REQUIRE_EQ(inspect_queue_archives(paths, {true, false, true}, cache, &selected).readiness,
+               QueueArchiveReadiness::Ready);
+    REQUIRE_EQ(selected, (std::vector{paths[0]}));
+
+    // Removing and re-adding the same path starts a new row lifetime. Its initial folder classification is ordinary.
+    cache.synchronize(std::span(paths).first(1));
+    cache.synchronize(paths);
+    await_metadata(
+        [&] { return inspect_queue_archives(paths, all, cache, &selected).readiness == QueueArchiveReadiness::Ready; });
+    REQUIRE_EQ(selected, (std::vector{paths[0]}));
+}
+
 TEST_CASE(queue_metadata_refresh_observes_real_resize_delete_and_recreation) {
     const auto root = test_temp_dir("queue-metadata-refresh");
     const std::filesystem::path paths[]{root / "input.zip"};
@@ -744,7 +778,7 @@ void exercise_metadata_refresh_publication_failure(QueueMetadataCache& cache, Me
     const auto unavailable = cache.get(snapshot, requested + 30s);
     resource.disarm();
     REQUIRE_TRUE(resource.refusals() > 0U);
-    REQUIRE_TRUE(unavailable.kind == QueueFileKind::Unavailable && !unavailable.bytes);
+    REQUIRE_TRUE(unavailable.kind == QueueFileKind::Unavailable && !unavailable.bytes && unavailable.file_observed);
     REQUIRE_TRUE(cache.get(snapshot, requested + 60s).kind == QueueFileKind::Unavailable);
     gate.release();
     REQUIRE_TRUE(gate_published.wait(5000));

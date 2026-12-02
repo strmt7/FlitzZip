@@ -29,6 +29,8 @@ enum class QueueFileKind { Pending, Missing, Unavailable, File, Directory };
 struct QueueFileMetadata {
     QueueFileKind kind = QueueFileKind::Pending;
     std::optional<std::uintmax_t> bytes;
+    // The cache retains this observation for the lifetime of the queued row, including during failed refreshes.
+    bool file_observed = false;
 };
 
 // Purpose: Read type and size on a worker; inputs: queued path; outputs: metadata only, with explicit errors.
@@ -90,7 +92,7 @@ class QueueMetadataCache final {
     bool stopped_ = false;
 };
 
-enum class QueueArchiveReadiness { Empty, Pending, Ready, Missing, Unavailable };
+enum class QueueArchiveReadiness { Empty, Pending, Ready, Missing, Unavailable, ReplacedByDirectory };
 
 // The first checked archive with a known failure identifies the row the user can repair or uncheck.
 struct QueueArchiveSelection {
@@ -98,7 +100,8 @@ struct QueueArchiveSelection {
     std::size_t blocked_index = 0;
 
     [[nodiscard]] bool blocked() const noexcept {
-        return readiness == QueueArchiveReadiness::Missing || readiness == QueueArchiveReadiness::Unavailable;
+        return readiness == QueueArchiveReadiness::Missing || readiness == QueueArchiveReadiness::Unavailable ||
+               readiness == QueueArchiveReadiness::ReplacedByDirectory;
     }
 };
 

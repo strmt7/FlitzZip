@@ -132,14 +132,20 @@ function Test-GuiMissingRestoreInput {
         foreach ($name in @('Preview', 'Start')) {
             [void](Wait-GuiPreviewElement -Handle $Handle -Name $name -Button -Enabled $false -HelpText $reason)
         }
+        [void][IO.Directory]::CreateDirectory($peer)
+        $folderReason = 'Archive is now a folder "' + $peer + '". Restore the file or uncheck it in Queue.'
+        foreach ($name in @('Preview', 'Start')) {
+            [void](Wait-GuiPreviewElement -Handle $Handle -Name $name -Button -Enabled $false -HelpText $folderReason)
+        }
         Invoke-GuiRestoreButton -Handle $Handle -Name 'Queue'
         [void](Wait-GuiPreviewElement -Handle $Handle -Name 'Add files' -Button)
         Invoke-ClientKey -Handle $Handle -VirtualKey 0x23
         Invoke-ClientKey -Handle $Handle -VirtualKey 0x20
         Invoke-GuiRestoreButton -Handle $Handle -Name 'Extract'
         [void](Wait-GuiPreviewElement -Handle $Handle -Name 'Start' -Button -Enabled $true)
-        Write-Information 'Both restore actions identified the missing checked archive. Unchecking it enabled the remaining input.' -InformationAction Continue
+        Write-Information 'Both restore actions identified the missing checked archive and its replacement folder. Unchecking it enabled the remaining input.' -InformationAction Continue
     } finally {
+        if ([IO.Directory]::Exists($peer)) { [IO.Directory]::Delete($peer) }
         [IO.File]::Delete($offline)
         [IO.File]::Delete($peer)
     }

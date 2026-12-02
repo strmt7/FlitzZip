@@ -230,32 +230,47 @@ TEST_CASE(main_window_extract_missing_checked_archive_blocks_both_actions_until_
     VisualSession ui;
     ReleaseOnExit release(ui.launcher.released);
     const auto first = create_native_extraction_archive(ui.fixture);
-    const auto second = ui.fixture.root / "peer.zip";
+    const auto second = ui.fixture.root / "regional-quarterly-reports-before-reconciliation.zip";
     const auto offline = ui.fixture.root / "peer.offline";
     std::filesystem::copy_file(first, second);
     const auto form = prepare_native_extraction(ui.window, {first, second});
     ui.require_field(form.archive, L"Multiple selected archives", false);
     std::filesystem::rename(second, offline);
-    const auto reason = L"Missing archive \"" + flitzzip::windows_regular_path(second).wstring() +
-                        L"\". Restore it or uncheck it in Queue.";
-    ui.require_field(form.archive, reason, false, true, 10s);
-    auto blocked = wait_accessible_root(ui.window, L"Extract");
-    for (const LONG child : {RestoreAccessibility::button_child, RestoreAccessibility::form_start}) {
-        const auto id = accessible_child(child);
-        VARIANT state{};
-        REQUIRE_EQ(blocked->get_accState(id, &state), S_OK);
-        REQUIRE_TRUE((state.lVal & STATE_SYSTEM_UNAVAILABLE) != 0);
-        BSTR description = nullptr;
-        REQUIRE_EQ(blocked->get_accDescription(id, &description), S_OK);
-        const std::wstring spoken(description, SysStringLen(description));
-        SysFreeString(description);
-        REQUIRE_EQ(spoken, reason);
-        REQUIRE_EQ(blocked->accDoDefaultAction(id), E_ACCESSDENIED);
-    }
+    const auto queued = flitzzip::windows_regular_path(second).wstring();
+    const auto require_blocked = [&](const std::wstring& reason) {
+        ui.require_field(form.archive, reason, false, true, 10s);
+        auto blocked = wait_accessible_root(ui.window, L"Extract");
+        for (const LONG child : {RestoreAccessibility::button_child, RestoreAccessibility::form_start}) {
+            const auto id = accessible_child(child);
+            VARIANT state{};
+            REQUIRE_EQ(blocked->get_accState(id, &state), S_OK);
+            REQUIRE_TRUE((state.lVal & STATE_SYSTEM_UNAVAILABLE) != 0);
+            BSTR description = nullptr;
+            REQUIRE_EQ(blocked->get_accDescription(id, &description), S_OK);
+            const std::wstring spoken(description, SysStringLen(description));
+            SysFreeString(description);
+            REQUIRE_EQ(spoken, reason);
+            REQUIRE_EQ(blocked->accDoDefaultAction(id), E_ACCESSDENIED);
+        }
+    };
+    require_blocked(L"Missing archive \"" + queued + L"\". Restore it or uncheck it in Queue.");
+    std::filesystem::create_directory(second);
+    require_blocked(L"Archive is now a folder \"" + queued + L"\". Restore the file or uncheck it in Queue.");
+    // A long recovery hint can be clipped in the field. Hover publishes the tooltip below it and leave removes it.
+    const RECT below{form.archive.left + ui.px(32), form.archive.bottom + ui.px(8), form.archive.left + ui.px(72),
+                     form.archive.bottom + ui.px(14)};
+    const auto background = ui.pixels(below);
+    HiddenController::send(ui.window, WM_MOUSEMOVE, 0,
+                           MAKELPARAM(form.archive.left + ui.px(25), form.archive.bottom - ui.px(8)));
+    HiddenController::send(ui.window, WM_TIMER, flitzzip::app::kTextTooltipTimer);
+    REQUIRE_TRUE(ui.pixels(below) != background);
+    HiddenController::send(ui.window, WM_MOUSELEAVE);
+    REQUIRE_EQ(ui.pixels(below), background);
     click_native_control(ui.window, form.stop);
     click_native_control(ui.window, form.start);
     REQUIRE_EQ(ui.launcher.attempts.load(), 0U);
     REQUIRE_TRUE(std::filesystem::is_empty(ui.fixture.output));
+    REQUIRE_TRUE(std::filesystem::remove(second));
     std::filesystem::rename(offline, second);
     ui.require_field(form.archive, L"Multiple selected archives", false, true, 10s);
     auto ready = wait_accessible_root(ui.window, L"Extract");

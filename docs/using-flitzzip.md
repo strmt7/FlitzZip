@@ -53,10 +53,12 @@ read the [measured results](neutron-public-corpus-benchmark.md) and
 Choose a **Destination** on Extract before or after adding archives to the Queue.
 When several archive files are checked, **Checking selected archives...** means
 FlitzZip is still identifying which checked paths are files. Preview and Start
-become available together. If a checked archive is missing or inaccessible,
-the Archive path field identifies it. Restore the file or its access to keep
-it in the batch, or uncheck its row in Queue to extract the others. Batch
-extraction uses separate destination directories and resolves conflicting archive names.
+become available together. If a checked archive disappears, its file attributes
+cannot be read, or a folder takes the place of a previously recognized file,
+the Archive path field identifies the affected input. Restore the file or its
+access to keep it in the batch, or uncheck its row in Queue to extract the others.
+Batch extraction uses separate destination directories and resolves conflicting
+archive names.
 
 The Queue recognizes archive candidates by filename extension. For a renamed
 or extensionless file, the CLI can identify the format from its contents.
