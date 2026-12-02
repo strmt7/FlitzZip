@@ -73,14 +73,15 @@ void MainWindow::apply_settings() {
         std::lock_guard lock(mutex_);
         draft = settings_from_state(state_);
     }
-    settings_revision_ = write_settings_file(settings_file_path(), draft, settings_revision_, &applied_settings_);
+    const auto path = settings_file_path();
+    settings_revision_ = write_settings_file(path, draft, settings_revision_, &applied_settings_);
     {
         std::lock_guard lock(mutex_);
         publish_applied_settings_locked(draft);
         state_.status = "Settings applied";
     }
     reset_performance_timer(applied_settings_.performance_update_seconds);
-    append_history_entry("Settings", "Settings", path_diagnostic_utf8(settings_file_path()), "Saved and applied", true);
+    append_history_entry("Settings", "Settings", path_diagnostic_utf8(path), "Saved and applied", true);
     append_log_entry(LogSeverity::Information, "Settings applied and saved");
 }
 

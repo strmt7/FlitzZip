@@ -829,6 +829,7 @@ if(FLITZZIP_BUILD_GUI AND WIN32)
     flitzzip_gui STATIC
     src/app/main_window.cpp
     src/app/main_window_archive_support.cpp
+    src/app/settings_file.cpp
     src/app/settings_json.cpp
     src/app/main_window_commands.cpp
     src/app/main_window_controls.cpp
@@ -1071,6 +1072,7 @@ if(FLITZZIP_BUILD_TESTS)
       flitzzip_test_objects
       PRIVATE src/app/queue_drop_target.cpp
               src/app/main_window_archive_support.cpp
+              src/app/settings_file.cpp
               src/app/main_window_startup_support.cpp
               src/app/settings_json.cpp
               src/app/text_format.cpp

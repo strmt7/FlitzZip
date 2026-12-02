@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <utility>
 
 #include <windows.h>
 #include <roapi.h>
@@ -122,6 +123,21 @@ std::size_t raw_json_value_end(std::string_view text, std::size_t begin) {
     throw ArchiveError("settings object has no complete member boundary");
 }
 
+// The OS already validated the complete object. Plain names need only UTF-8 conversion. Ask the same JSON parser
+// to interpret escaped names so that both spellings address the same member.
+std::wstring decoded_member_name(std::string_view token,
+                                 const winrt::Windows::Data::Json::IJsonObjectStatics& factory) {
+    if (token.find('\\') == std::string_view::npos) {
+        const auto name = token.substr(1, token.size() - 2);
+        return name.empty() ? std::wstring{} : decode_settings_utf8(name);
+    }
+    winrt::Windows::Data::Json::JsonObject key_object{nullptr};
+    if (!factory.TryParse(decode_settings_utf8("{" + std::string(token) + ":null}"), key_object)) {
+        throw ArchiveError("could not decode the settings member name");
+    }
+    return std::wstring(key_object.First().Current().Key());
+}
+
 // Purpose: Retain exact member bytes after OS grammar validation, including unknown large integers and subtrees.
 // Inputs: Complete bounded object and apartment-owned platform factory. Outputs: Decoded keys and raw members;
 // duplicate keys retain the last member, matching the platform's typed view. No COM object escapes this call.
@@ -155,17 +171,13 @@ capture_raw_members(std::string_view text, const winrt::Windows::Data::Json::IJs
         skip_json_space(text, position);
         if (position == text.size() || text[position++] != ':')
             throw ArchiveError("settings member has no value");
-        winrt::Windows::Data::Json::JsonObject key_object{nullptr};
-        const std::string key_document = "{" + std::string(text.substr(begin, key_end - begin)) + ":null}";
-        if (!factory.TryParse(decode_settings_utf8(key_document), key_object))
-            throw ArchiveError("could not decode the settings member name");
-        const std::wstring key(key_object.First().Current().Key());
+        auto key = decoded_member_name(text.substr(begin, key_end - begin), factory);
         const auto end = raw_json_value_end(text, position);
         auto member_end = end;
         while (member_end > begin && (text[member_end - 1] == ' ' || text[member_end - 1] == '\t' ||
                                       text[member_end - 1] == '\r' || text[member_end - 1] == '\n'))
             --member_end;
-        members.insert_or_assign(key, std::string(text.substr(begin, member_end - begin)));
+        members.insert_or_assign(std::move(key), std::string(text.substr(begin, member_end - begin)));
         position = end;
         if (position == text.size() || (text[position] != ',' && text[position] != '}'))
             throw ArchiveError("settings member boundary is invalid");

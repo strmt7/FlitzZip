@@ -5,7 +5,6 @@
 #include "app/log_policy.hpp"
 #include "app/log_retention.hpp"
 #include "app/settings_json.hpp"
-#include "app/settings_storage.hpp"
 #include "app/settings_migration.hpp"
 #include "core/archive.hpp"
 #include "core/archive_format.hpp"
@@ -547,27 +546,16 @@ AppSettings settings_from_state(const UiState& state) {
 // Inputs: `left` and `right` are validated snapshots.
 // Outputs: Returns true when every persisted setting matches.
 bool settings_equal(const AppSettings& left, const AppSettings& right) {
-    return left.compression_format_index == right.compression_format_index &&
-           left.compression_level_index == right.compression_level_index &&
-           left.compression_block_size_index == right.compression_block_size_index &&
-           left.log_level_index == right.log_level_index && left.log_retention_index == right.log_retention_index &&
-           left.performance_update_seconds == right.performance_update_seconds &&
-           left.open_destination_after_operation == right.open_destination_after_operation &&
-           left.show_operation_summary == right.show_operation_summary &&
-           left.validate_before_publish == right.validate_before_publish &&
-           left.open_destination_after_extract == right.open_destination_after_extract &&
-           left.gpu_required == right.gpu_required && left.overwrite == right.overwrite &&
-           left.integrity_hash_opt_in == right.integrity_hash_opt_in &&
-           left.defender_scan_opt_in == right.defender_scan_opt_in &&
-           left.verify_after_write_opt_in == right.verify_after_write_opt_in;
+    return left == right;
 }
 
-// Purpose: Parse a settings JSON document into a validated snapshot.
-// Inputs: `json` is the complete UTF-8 settings document.
-// Outputs: Returns typed/defaulted settings, preserving legacy effort/publication preferences and ignoring obsolete
-// keys. Rejects malformed documents before applying any field.
+// Parse the OS JSON object once, then use the same validated members for typed preferences and revision merging.
 AppSettings parse_settings_json(std::string_view json) {
-    const SettingsJson document(json);
+    return parse_settings_json(SettingsJson(json));
+}
+
+// Decode current and historical preferences from an already parsed document.
+AppSettings parse_settings_json(const SettingsJson& document) {
     const int schema = settings_schema_version(document);
     AppSettings settings;
     const bool migrate_format_rows = settings_uses_v1_format_rows(document);
@@ -773,74 +761,6 @@ void append_log_file_entry(const std::filesystem::path& path, LogSeverity severi
     if (!output) {
         throw ArchiveError("could not write FlitzZip log file");
     }
-}
-
-// Purpose: Read the exact per-user settings revision when it exists.
-// Inputs: `path` is the settings file location.
-// Outputs: Returns bounded bytes or nullopt only when absent; read errors throw.
-std::optional<std::string> read_settings_document(const std::filesystem::path& path) {
-    const auto native_path = std::filesystem::path(windows_api_path(path));
-    std::error_code ec;
-    const bool exists = std::filesystem::exists(native_path, ec);
-    if (ec) {
-        throw ArchiveError("could not inspect settings file");
-    }
-    if (!exists) {
-        const auto parent = native_path.parent_path();
-        if (!parent.empty()) {
-            const auto parent_status = std::filesystem::status(parent, ec);
-            if (ec && ec != std::errc::no_such_file_or_directory) {
-                throw ArchiveError("could not inspect settings file");
-            }
-            if (!ec && std::filesystem::exists(parent_status) && !std::filesystem::is_directory(parent_status)) {
-                throw ArchiveError("could not inspect settings file");
-            }
-        }
-        return std::nullopt;
-    }
-    std::ifstream input(native_path, std::ios::binary);
-    if (!input) {
-        throw ArchiveError("could not open settings file for reading");
-    }
-    return read_settings_json_text(input);
-}
-
-// Purpose: Decode a complete supported profile; absent files alone select defaults.
-// Inputs: Trusted settings path. Outputs: Typed settings or an I/O/schema error with no file changes.
-AppSettings read_settings_file(const std::filesystem::path& path) {
-    const auto document = read_settings_document(path);
-    return document ? parse_settings_json(*document) : AppSettings{};
-}
-
-// Purpose: Publish the per-user settings file through a private, verified file transaction.
-// Inputs: Trusted existing parent, snapshot and required expected revision (nullopt means absent), borrowed for this
-// call. Outputs: Complete published JSON; busy/stale/invalid saves preserve current data and the prior recovery copy.
-std::string write_settings_file(const std::filesystem::path& path, const AppSettings& settings,
-                                const std::optional<std::string>& expected_document, const AppSettings* baseline) {
-    const SettingsWriterLock lock(path);
-    const auto current = read_settings_document(path);
-    if (expected_document != current)
-        throw ArchiveError("settings changed in another window; reopen FlitzZip before applying changes");
-    const auto original = current ? current : read_settings_document(settings_read_path(path));
-    std::string json = settings_to_json(settings);
-    if (original) {
-        static_cast<void>(parse_settings_json(*original));
-        const SettingsJson original_document(*original);
-        if (baseline && original_document.string_equals(L"schema", current_settings_schema())) {
-            const SettingsJson baseline_document(settings_to_json(*baseline));
-            constexpr std::array<std::wstring_view, 4> compression_group{L"compressionFormat", L"compressionLevel",
-                                                                         L"neutronStarMode", L"gpuRequired"};
-            json = original_document.overlay(SettingsJson(json), &baseline_document, compression_group);
-        } else {
-            json = original_document.overlay(SettingsJson(json));
-        }
-    }
-    if (current && *current == json)
-        return json;
-    if (current)
-        publish_settings_json(path.wstring() + L".bak", *current);
-    publish_settings_json(path, json);
-    return json;
 }
 
 // Purpose: Return the visible history operation filter label.

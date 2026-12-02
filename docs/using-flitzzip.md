@@ -56,6 +56,11 @@ FlitzZip is still identifying which checked paths are files. Preview and Start
 become available together. Batch extraction uses separate destination
 directories and resolves conflicting archive names.
 
+The Queue recognizes archive candidates by filename extension. For a renamed
+or extensionless file, the CLI can identify the format from its contents.
+Use `identify --json --` with the path, then `extract --output` with the
+destination and archive. [CLI identification and recovery](cli.md)
+
 To restore a FLZIP archive on a PC without a compatible AMD GPU, open
 **Settings**, turn off **Require AMD GPU acceleration**, then choose **Apply**.
 Return to **Extract** to use CPU fallback. Compatibility formats already use the CPU.

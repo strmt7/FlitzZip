@@ -19,6 +19,9 @@ on:
       - src/app/dropdown_layout.hpp
       - src/app/navigation_rail.hpp
       - src/app/queue_metadata.*
+      - src/app/settings_file.cpp
+      - src/app/settings_json.*
+      - src/app/settings_storage.hpp
       - src/app/main_window*
       - src/core/archive_format.*
       - tests/cpp/test_archive_format.cpp
@@ -26,6 +29,7 @@ on:
       - tests/cpp/test_main_window_automation.cpp
       - tests/cpp/native_accessibility_apartment.hpp
       - tests/cpp/test_queue_metadata.cpp
+      - tests/cpp/test_settings_migration.cpp
       - CMakeLists.txt
       - tools/version.ps1
       - tools/package.ps1

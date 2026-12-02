@@ -79,6 +79,20 @@ TEST_CASE(settings_json_overlay_preserves_unknown_values_exactly) {
     REQUIRE_EQ(flitzzip::app::SettingsJson(merged).overlay(update), merged);
 }
 
+// Empty, literal UTF-8 and escaped names retain the platform's last-member semantics in lossless updates.
+TEST_CASE(settings_json_plain_and_escaped_unicode_names_share_one_member) {
+    using flitzzip::app::SettingsJson;
+    const std::string literal = "\xce\xa9\xf0\x9f\x9a\x80";
+    const SettingsJson original("{\"\":1,\"" + literal + "\":1,\"\\u03a9\\ud83d\\ude80\":2}");
+    const SettingsJson update("{\"\":3,\"" + literal + "\":4}");
+    const auto merged = original.overlay(update);
+    const SettingsJson result(merged);
+    REQUIRE_EQ(result.integer(L"", 0, 0, 9), 3);
+    REQUIRE_EQ(result.integer(L"\u03a9\U0001f680", 0, 0, 9), 4);
+    REQUIRE_TRUE(merged.find(literal) != std::string::npos);
+    REQUIRE_TRUE(merged.find("\\u03a9") == std::string::npos);
+}
+
 // Purpose: Preserve settings this reader cannot interpret unless their coupled preference group is explicitly changed.
 // Inputs: A persisted GPU preference, normalized runtime baseline and independent UI modifications.
 // Outputs: Unrelated changes preserve intent; a coupled change publishes the complete consistent group.

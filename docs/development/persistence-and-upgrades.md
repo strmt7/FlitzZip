@@ -61,8 +61,11 @@ and the [JSON Schema object contract](https://json-schema.org/understanding-json
 The decoder retains its 64 KiB and 64-container-depth limits; future schema work
 must evaluate these budgets explicitly rather than assuming unlimited storage.
 
-Startup does not rewrite a valid current-generation document. Apply changes only
-preferences that differ from the applied UI baseline. Runtime normalization,
+Startup preserves a valid current-generation document. Applying an unchanged
+draft preserves both the exact profile bytes and the previous recovery copy,
+including whitespace and extension data. The writer still checks the lock,
+expected on-disk revision and schema. An edited draft changes only preferences
+that differ from the applied UI baseline. Runtime normalization,
 such as a temporarily unavailable GPU, must not erase saved intent on an
 unrelated edit. Changes to format, compression level, Neutron selection or GPU
 requirement publish that entire coupled group consistently. Reset deliberately

@@ -172,6 +172,7 @@ struct AppSettings {
     bool integrity_hash_opt_in = false;
     bool defender_scan_opt_in = false;
     bool verify_after_write_opt_in = false;
+    bool operator==(const AppSettings&) const = default;
 };
 
 inline constexpr std::array kOverwritePolicyOptions{L"Ask before overwriting", L"Overwrite without asking"};

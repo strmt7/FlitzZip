@@ -165,6 +165,51 @@ TEST_CASE(settings_storage_serializes_racing_writers) {
     std::filesystem::remove_all(root);
 }
 
+// Applying an unchanged draft must preserve the exact revision and its existing recovery copy, even for sparse JSON.
+TEST_CASE(settings_storage_unchanged_apply_preserves_profile_and_recovery_bytes) {
+    using namespace flitzzip::app;
+    const auto root = test_temp_dir("settings-unchanged-apply");
+    const auto current = root / "settings-v4.json";
+    const auto backup = root / "settings-v4.json.bak";
+    const std::string original =
+        "{\r\n  \"schema\" : \"flitzzip.settings.v4\",\r\n  \"extension\" : {\"amount\": 9007199254740993}\r\n}\r\n";
+    const std::string recovery = "{\"previous\":true}\n";
+    std::ofstream(current, std::ios::binary) << original;
+    std::ofstream(backup, std::ios::binary) << recovery;
+    const auto baseline = read_settings_file(current);
+    REQUIRE_EQ(write_settings_file(current, baseline, original, &baseline), original);
+    REQUIRE_EQ(read_settings_fixture(current), original);
+    REQUIRE_EQ(read_settings_fixture(backup), recovery);
+
+    auto draft = baseline;
+    draft.show_operation_summary = !baseline.show_operation_summary;
+    const auto edited = write_settings_file(current, draft, original, &baseline);
+    REQUIRE_EQ(read_settings_fixture(backup), original);
+    REQUIRE_TRUE(edited.find("9007199254740993") != std::string::npos);
+    REQUIRE_TRUE(settings_equal(read_settings_file(current), draft));
+    bool stale = false;
+    try {
+        (void)write_settings_file(current, baseline, original, &baseline);
+    } catch (const flitzzip::ArchiveError& error) {
+        stale = std::string_view(error.what()).starts_with("settings changed in another window");
+    }
+    REQUIRE_TRUE(stale);
+    REQUIRE_EQ(read_settings_fixture(current), edited);
+    REQUIRE_EQ(read_settings_fixture(backup), original);
+
+    const std::string future = "{\"schema\":\"flitzzip.settings.v99\"}";
+    std::ofstream(current, std::ios::binary | std::ios::trunc) << future;
+    bool rejected = false;
+    try {
+        (void)write_settings_file(current, draft, future, &draft);
+    } catch (const flitzzip::ArchiveError&) {
+        rejected = true;
+    }
+    REQUIRE_TRUE(rejected);
+    REQUIRE_EQ(read_settings_fixture(current), future);
+    REQUIRE_EQ(read_settings_fixture(backup), original);
+}
+
 // Purpose: Require both writer admission and recovery publication before changing the current profile.
 // Inputs: A held writer lock and then a real OS handle denying backup replacement. Outputs: No damage; retry succeeds.
 TEST_CASE(settings_storage_recovers_after_lock_and_backup_failure) {
