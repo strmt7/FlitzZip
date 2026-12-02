@@ -118,7 +118,7 @@ Bug reports are most useful with a version, exact command or user action,
 expected result, observed result and a small reproducible input. See
 [CONTRIBUTING.md](CONTRIBUTING.md) for contributions, the
 [developer guide](docs/development/README.md) for building and testing, and
-[AGENTS.md](AGENTS.md) for AI-agent instructions.
+[AGENTS.md](https://github.com/strmt7/FlitzZip/blob/main/AGENTS.md) for AI-agent instructions.
 
 ## License
 

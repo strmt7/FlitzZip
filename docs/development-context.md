@@ -1,7 +1,7 @@
 # Development Context And Reusable Evidence
 
 This is a navigation and tooling guide, not another operating policy. Start with
-[AGENTS.md](../AGENTS.md) and its required-reading map. The
+[AGENTS.md](https://github.com/strmt7/FlitzZip/blob/main/AGENTS.md) and its required-reading map. The
 [operating guide](agent-operating-guide.md) remains normative. Keep public
 documentation, source contracts and commands in normal, precise language.
 
@@ -13,7 +13,7 @@ contract, not the application's user manual.
 
 | Question | Open next |
 | --- | --- |
-| Current development and unresolved work | [Implementation plan](../IMPLEMENTATION_PLAN.md), [beta readiness](beta-readiness.md), then exact current source and GitHub checks |
+| Current development and unresolved work | [Implementation plan](https://github.com/strmt7/FlitzZip/blob/main/IMPLEMENTATION_PLAN.md), [beta readiness](beta-readiness.md), then exact current source and GitHub checks |
 | Format capabilities and wire contracts | [format support](archive-format-support.md), [native format](native-flzip-format.md) |
 | GPU admission, codecs and timing | [GPU research](gpu-accelerated-ui-and-codec-research.md), [performance validation](performance-block-size-validation.md), exact `src/gpu` and `src/core` sources |
 | Comparison eligibility and results | [comparison methodology](comparative-benchmark-methodology.md), [benchmark index](compression-level-and-benchmark-suite.md) |

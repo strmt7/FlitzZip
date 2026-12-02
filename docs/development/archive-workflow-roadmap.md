@@ -942,7 +942,7 @@ Stop, close and retry. The acceptance procedure and environment are in the
 | 5 | Broaden supported inputs by validated use cases | Qualify the TAR family, supported XAR subset, CPIO variants, AR/DEB outer containers, 7z and basic ISO 9660. Run the existing CLI and GUI format routes through their shared backend. |
 | 6 | Demonstrate a native compression advantage for specific workloads | Finish the existing correctness and release gates first. Use representative comparisons when measurement is authorized, and publish testable results with workload and device scope. |
 
-The [implementation plan](../../IMPLEMENTATION_PLAN.md) continues to govern
+The [implementation plan](https://github.com/strmt7/FlitzZip/blob/main/IMPLEMENTATION_PLAN.md) continues to govern
 the Windows HIP beta and candidate distribution. The workflow work uses
 existing archive parsers and wire formats. Each new format or frontend consumer
 needs its own evidence before becoming a supported feature.

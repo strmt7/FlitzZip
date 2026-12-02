@@ -1,7 +1,7 @@
 # Work package implementation and acceptance criteria
 
 Read the criteria for each affected package alongside the current milestone,
-execution order and release blockers in the [implementation plan](../../IMPLEMENTATION_PLAN.md).
+execution order and release blockers in the [implementation plan](https://github.com/strmt7/FlitzZip/blob/main/IMPLEMENTATION_PLAN.md).
 Candidate review covers every applicable package.
 
 ## Q01 And U01 — Candidate Review And User Experience

@@ -40,4 +40,4 @@ Use the [security reporting policy](../SECURITY.md) for suspected vulnerabilitie
 Contributors and maintainers should start with the
 [developer guide](development/README.md) and [CONTRIBUTING.md](../CONTRIBUTING.md).
 Build internals, testing procedures, research tools and release automation are
-documented there. AI agents additionally follow [AGENTS.md](../AGENTS.md).
+documented there. AI agents additionally follow [AGENTS.md](https://github.com/strmt7/FlitzZip/blob/main/AGENTS.md).

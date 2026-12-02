@@ -21,7 +21,7 @@ Visual Studio tools and provision the pinned CMake and SDK automatically.
 `-HipPath` selects an existing or custom SDK; a global `HIP_PATH` is not required.
 Use a supported Python interpreter as documented by each provisioning tool.
 
-AI agents must read [AGENTS.md](AGENTS.md) and the relevant operating-guide
+AI agents must read [AGENTS.md](https://github.com/strmt7/FlitzZip/blob/main/AGENTS.md) and the relevant operating-guide
 sections before editing. Human contributors can use the
 [documentation index](docs/README.md) to find the affected domain contracts.
 

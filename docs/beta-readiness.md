@@ -5,12 +5,12 @@ A candidate build and its validation are separate from permission to publish.
 
 Evaluate the concrete candidate against the
 [release criteria](release.md#acceptance-criteria) and the
-[implementation plan](../IMPLEMENTATION_PLAN.md#release-blockers). Readiness
+[implementation plan](https://github.com/strmt7/FlitzZip/blob/main/IMPLEMENTATION_PLAN.md#release-blockers). Readiness
 requires current evidence for every applicable gate and review of residual risk.
 Permission to publish remains a separate maintainer decision.
 
 **The accumulated development changes are not yet a release-qualified candidate.**
-The [current assessment and next round](../IMPLEMENTATION_PLAN.md#next-coherent-round)
+The [current assessment and next round](https://github.com/strmt7/FlitzZip/blob/main/IMPLEMENTATION_PLAN.md#next-coherent-round)
 identify the unmet source, product, distribution, lifecycle and hosted acceptance
 milestones. Earlier successful builds and workflow runs do not qualify later edits.
 
