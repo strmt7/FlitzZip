@@ -15,6 +15,7 @@ on:
       - src/app/restore_automation.*
       - src/app/extract_preview.*
       - src/app/extract_preflight.hpp
+      - src/app/local_time.hpp
       - src/app/keyboard_focus.hpp
       - src/app/dropdown_layout.hpp
       - src/app/navigation_rail.hpp
@@ -29,6 +30,7 @@ on:
       - tests/cpp/test_main_window_automation.cpp
       - tests/cpp/native_accessibility_apartment.hpp
       - tests/cpp/test_queue_metadata.cpp
+      - tests/cpp/test_log_retention.cpp
       - tests/cpp/test_settings_migration.cpp
       - CMakeLists.txt
       - tools/version.ps1

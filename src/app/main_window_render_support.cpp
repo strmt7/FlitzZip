@@ -1,4 +1,5 @@
 #include "app/main_window_support.hpp"
+#include "app/local_time.hpp"
 #include "app/graph_series.hpp"
 #include "app/queue_metadata.hpp"
 
@@ -184,18 +185,8 @@ std::wstring progress_time_remaining_text(const UiState& state) {
 // Inputs: `time_point` is a system-clock value to present in the user's local timezone.
 // Outputs: Returns fixed 12-hour text as `H:MM:SS AM/PM` without a leading hour zero.
 std::wstring local_time_text(std::chrono::system_clock::time_point time_point) {
-    constexpr ULONGLONG kUnixEpochFiletimeTicks = 116444736000000000ULL;
-    const auto ticks_since_unix_epoch =
-        std::chrono::duration_cast<std::chrono::duration<long long, std::ratio<1, 10000000>>>(
-            time_point.time_since_epoch())
-            .count();
-    ULARGE_INTEGER utc_ticks{};
-    utc_ticks.QuadPart = static_cast<ULONGLONG>(ticks_since_unix_epoch) + kUnixEpochFiletimeTicks;
-    FILETIME utc_file_time{utc_ticks.LowPart, utc_ticks.HighPart};
-    FILETIME local_file_time{};
     SYSTEMTIME local_time{};
-    if (FileTimeToLocalFileTime(&utc_file_time, &local_file_time) == FALSE ||
-        FileTimeToSystemTime(&local_file_time, &local_time) == FALSE) {
+    if (!local_event_time(time_point, local_time)) {
         return L"-";
     }
     const int hour24 = std::clamp(static_cast<int>(local_time.wHour), 0, 23);

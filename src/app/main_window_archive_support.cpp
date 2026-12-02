@@ -1,4 +1,5 @@
 #include "app/main_window_support.hpp"
+#include "app/local_time.hpp"
 
 #include "core/path_text.hpp"
 
@@ -725,18 +726,8 @@ void ensure_app_storage() {
 // Inputs: `timestamp` is the event time.
 // Outputs: Returns a local timestamp string without host or account identifiers.
 std::string log_timestamp_text(std::chrono::system_clock::time_point timestamp) {
-    constexpr ULONGLONG kUnixEpochFiletimeTicks = 116444736000000000ULL;
-    const auto ticks_since_unix_epoch =
-        std::chrono::duration_cast<std::chrono::duration<long long, std::ratio<1, 10000000>>>(
-            timestamp.time_since_epoch())
-            .count();
-    ULARGE_INTEGER utc_ticks{};
-    utc_ticks.QuadPart = static_cast<ULONGLONG>(ticks_since_unix_epoch) + kUnixEpochFiletimeTicks;
-    FILETIME utc_file_time{utc_ticks.LowPart, utc_ticks.HighPart};
-    FILETIME local_file_time{};
     SYSTEMTIME local_time{};
-    if (FileTimeToLocalFileTime(&utc_file_time, &local_file_time) == FALSE ||
-        FileTimeToSystemTime(&local_file_time, &local_time) == FALSE) {
+    if (!local_event_time(timestamp, local_time)) {
         return "0000-00-00 00:00:00";
     }
     std::ostringstream text;

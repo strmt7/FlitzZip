@@ -106,7 +106,8 @@ reported as a failure. These options do not establish that every archive is safe
 The status bar reports operation progress. Cancellation requests stop work
 cooperatively and preserve the reported completion state; allow cleanup to finish
 before starting a replacement operation. **History** records successes, failures
-and the associated details.
+and the associated details. History and the persistent log display local time using
+the time-zone rules for the date of each event.
 
 Change preferences on **Settings**, then choose **Apply** to persist them.
 **Show operation summary** opens the relevant History result after an operation.
