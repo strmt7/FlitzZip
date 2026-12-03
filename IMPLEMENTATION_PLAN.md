@@ -207,9 +207,25 @@ Zstandard 1.6.0 encoded independent checksummed level-3 and level-5 frames using
 
 The 8 KiB dictionary saved 9.2% on the authored files and 33.2% on the generated JSON after paying for the entire dictionary. The single joined frame was smaller for both corpora and requires decoding through the relevant stream prefix. The 16 KiB and 32 KiB options saved less after overhead. With one cold dictionary read and 101 shuffled selection orders, median compressed-byte crossover arrived after 32 authored files and 48 generated JSON files. The opaque data model selected raw storage for every file and incurred the full dictionary cost. In a single-logical-CPU study, median training took 250 ms for authored files and 54 ms for generated JSON. Plain create-and-verify took 20 ms and 6 ms respectively. A complete archive comparison must count the member and dictionary indexes and metadata, and report training time alongside creation and restore time. The experiment used the library API.
 
-1. Build a separate CPU prototype that stores any shared dictionary in the archive, records the exact associated member ranges, and retains independent checksums. Restore individual members both with a cold dictionary read and after reuse. Check source identity, original bytes, minimum index reads and bounded memory in each case.
-2. Select dictionary use by net encoded size. Include raw fallback and dictionary-free frames, charge each dictionary and its index once, and require a measurable win after training time and complete archive bytes. Repeat on several real held-out organizations and extraction patterns before choosing a default.
-3. Compare against a solid archive at a matching time budget. Report independent small-file reads, sequential restoration, archive size, creation time and working memory. Keep the existing recovery path and format-version policy as acceptance controls. [Benchmark method](docs/comparative-benchmark-methodology.md) · [Native format contract](docs/native-flzip-format.md)
+#### Indexed archive prototype
+
+The CPU prototype writes a member index, UTF-8 names, member CRCs, a unit table and an optional embedded dictionary. It can retrieve selected members by name using positioned reads. Seven layouts were tested at all nine Zstandard levels on three public source trees, generated JSON and opaque inputs. Each of the 315 complete archive images reproduced the same digest across runs and restored every file. A separate Win64 reader with the app-local Zstandard 1.5.7 DLL independently matched 3,213 member names and byte sequences. [Zstandard stream interface](https://github.com/meta/zstd/blob/v1.6.0/lib/zstd.h) · [Libarchive 3.8.11 source](https://github.com/libarchive/libarchive/releases/tag/v3.8.11)
+
+Each level-5 layout cell gives complete archive bytes followed by median bytes requested by a fresh reader restoring one file. The measurements use one logical CPU and RAM-backed storage. The fresh reader pays for its header, index lookups and any dictionary bytes it uses.
+
+| Held-out corpus | Files | Independent | 8 KiB dictionary | 32 KiB groups | Solid |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| FlitzZip source | 209 | 532,755 / 2,063 | 484,986 / 10,109 | 494,515 / 8,240 | 416,379 / 176,619 |
+| Libarchive source | 187 | 370,631 / 2,009 | 246,054 / 9,472 | 261,209 / 5,871 | 184,865 / 115,013 |
+| Zstandard source | 63 | 115,952 / 1,488 | 104,569 / 9,454 | 99,228 / 8,384 | 87,037 / 45,393 |
+| Generated JSON | 300 | 150,545 / 812 | 106,781 / 8,829 | 89,355 / 5,304 | 85,007 / 41,348 |
+| Opaque data | 300 | 1,562,874 / 5,178 | 1,562,874 / 5,178 | 1,557,934 / 5,178 | 1,556,894 / 5,178 |
+
+At each corpus's measured independent level-5 create-and-verify time budget, a solid layout produced the smallest archive in the sweep. The independent layout read the fewest bytes for a fresh single-file request on the compressible controls. A reused dictionary lowered those reads from 2,039 to 1,893 bytes in FlitzZip source and from 1,985 to 1,256 in Libarchive source. For generated JSON, 16 KiB groups used 89,874 archive bytes and 2,738 fresh-read bytes, improving both measures over the dictionary. The opaque control selected raw storage with direct range reads and skipped the dictionary. The CPU budget includes creation and full readback with the dictionary already trained. Record training separately when evaluating one-off backups. [Benchmark method](docs/comparative-benchmark-methodology.md)
+
+1. Exercise independent frames and 16 to 32 KiB group targets on real recovery traces. Report 95th-percentile application read bytes, peak decoder allocation, time and complete archive size for one member, 32 unrelated members and sequential restore. Include large members and mixed content so a size target can be checked against actual group boundaries.
+2. Evaluate a shared dictionary where the same reader serves repeated requests. Charge the embedded bytes, training, first read and reuse separately. Compare against dictionary-free layouts at an equivalent create-and-verify budget, including archives dominated by data kept raw.
+3. Before choosing an archive layout, exercise selected-member recovery against the native index and format-version contract. Preserve exact legacy restoration, per-member verification, cancellation and destination behavior in the Windows Release replay. [Native format contract](docs/native-flzip-format.md) · [Recovery checks](docs/development/release-implementation-plan.md#3-prove-backup-and-restore-through-public-commands)
 
 ### DirectStorage 1.4 and Zstandard request sizes
 
