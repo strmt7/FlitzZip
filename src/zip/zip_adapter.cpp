@@ -152,21 +152,21 @@ ZipScanResult scan_zip_entries(mz_zip_archive& zip, const ProgressCheckpoint& ch
     return result;
 }
 
-// Borrow the pinned ZIP reader during inventory validation. After two successive
+// Borrow the pinned ZIP reader during inspection or verification. After two successive
 // local headers share an aligned window, retain one window for small reads there.
 // Sparse entries and requests crossing the window use the original callback.
-class ZipInspectionReads {
+class ZipReadWindow {
   public:
-    explicit ZipInspectionReads(mz_zip_archive& zip) noexcept
+    explicit ZipReadWindow(mz_zip_archive& zip) noexcept
         : zip_(zip), original_read_(zip.m_pRead), original_context_(zip.m_pIO_opaque) {
         zip_.m_pRead = read_cached;
         zip_.m_pIO_opaque = this;
     }
 
-    ZipInspectionReads(const ZipInspectionReads&) = delete;
-    ZipInspectionReads& operator=(const ZipInspectionReads&) = delete;
+    ZipReadWindow(const ZipReadWindow&) = delete;
+    ZipReadWindow& operator=(const ZipReadWindow&) = delete;
 
-    ~ZipInspectionReads() {
+    ~ZipReadWindow() {
         zip_.m_pRead = original_read_;
         zip_.m_pIO_opaque = original_context_;
     }
@@ -185,7 +185,7 @@ class ZipInspectionReads {
     static constexpr std::size_t window_bytes = 4U * 1024U;
 
     static std::size_t read_cached(void* context, mz_uint64 offset, void* output, std::size_t size) noexcept {
-        return static_cast<ZipInspectionReads*>(context)->read(offset, output, size);
+        return static_cast<ZipReadWindow*>(context)->read(offset, output, size);
     }
 
     std::size_t read(mz_uint64 offset, void* output, std::size_t size) noexcept {
@@ -225,11 +225,11 @@ class ZipInspectionReads {
 
 // Read the local-header contract used by ZIP verify and inventory.
 mz_zip_archive_file_stat checked_zip_entry_headers(mz_zip_archive& zip, mz_uint i, const std::string& path,
-                                                   ZipInspectionReads* inspection_reads = nullptr) {
+                                                   ZipReadWindow& read_window) {
     mz_zip_archive_file_stat stat{};
     const bool found = mz_zip_reader_file_stat(&zip, i, &stat) != 0;
-    if (found && inspection_reads) {
-        inspection_reads->begin_entry(stat.m_local_header_ofs);
+    if (found) {
+        read_window.begin_entry(stat.m_local_header_ofs);
     }
     if (!found || !mz_zip_validate_file(&zip, i, MZ_ZIP_FLAG_VALIDATE_HEADERS_ONLY)) {
         throw ArchiveError("ZIP entry headers failed verification: " + path);
@@ -455,11 +455,11 @@ ArchiveInventory inspect_zip(const std::filesystem::path& archive_path, const Pr
     auto scan = scan_zip_entries(zip, checkpoint);
     ArchiveInventory inventory{.archive_bytes = source.size(), .declared_output_bytes = scan.total_bytes};
     inventory.members.reserve(scan.paths.size());
-    ZipInspectionReads inspection_reads(zip);
+    ZipReadWindow read_window(zip);
     for (mz_uint i = 0; i < scan.paths.size(); ++i) {
         invoke_archive_checkpoint(checkpoint);
         auto& member = scan.paths[i];
-        const auto stat = checked_zip_entry_headers(zip, i, member.path, &inspection_reads);
+        const auto stat = checked_zip_entry_headers(zip, i, member.path, read_window);
         member.path = normalize_archive_path_key(member.path);
         inventory.members.push_back(
             {std::move(member.path), member.directory, member.directory ? 0U : stat.m_uncomp_size});
@@ -480,43 +480,35 @@ OperationStats verify_zip(const std::filesystem::path& requested_archive, const 
                                  MZ_ZIP_FLAG_DO_NOT_SORT_CENTRAL_DIRECTORY)) {
         throw ArchiveError("cannot open ZIP archive: " + path_diagnostic_utf8(archive_path));
     }
-    try {
-        const auto scan = scan_zip_entries(zip);
-        ProgressState progress;
-        progress.start(OperationKind::Verify, scan.total_bytes, scan.paths.size());
+    const std::unique_ptr<mz_zip_archive, decltype(&mz_zip_reader_end)> cleanup(&zip, mz_zip_reader_end);
+    const auto scan = scan_zip_entries(zip);
+    ProgressState progress;
+    progress.start(OperationKind::Verify, scan.total_bytes, scan.paths.size());
+    publish_progress(progress, progress_callback);
+    ZipReadWindow read_window(zip);
+    for (mz_uint i = 0; i < scan.paths.size(); ++i) {
+        const auto& entry = scan.paths[i];
+        progress.set_current(entry.path);
         publish_progress(progress, progress_callback);
-        for (mz_uint i = 0; i < scan.paths.size(); ++i) {
-            const auto& entry = scan.paths[i];
-            progress.set_current(entry.path);
-            publish_progress(progress, progress_callback);
-            const auto stat = checked_zip_entry_headers(zip, i, entry.path);
-            ZipDecodedOutput output{.progress = progress,
-                                    .callback = progress_callback,
-                                    .sink = nullptr,
-                                    .expected_bytes = stat.m_uncomp_size};
-            const bool decoded =
-                mz_zip_reader_extract_to_callback(&zip, i, consume_zip_decoded_output, &output, 0) != 0;
-            if (output.failure) {
-                std::rethrow_exception(output.failure);
-            }
-            if (!decoded || output.decoded_bytes != stat.m_uncomp_size ||
-                (stat.m_uncomp_size == 0 && stat.m_crc32 != 0)) {
-                throw ArchiveError("ZIP entry payload failed verification: " + entry.path);
-            }
-            progress.finish_entry();
-            publish_progress(progress, progress_callback);
+        const auto stat = checked_zip_entry_headers(zip, i, entry.path, read_window);
+        ZipDecodedOutput output{
+            .progress = progress, .callback = progress_callback, .sink = nullptr, .expected_bytes = stat.m_uncomp_size};
+        const bool decoded = mz_zip_reader_extract_to_callback(&zip, i, consume_zip_decoded_output, &output, 0) != 0;
+        if (output.failure) {
+            std::rethrow_exception(output.failure);
         }
-        OperationStats stats;
-        stats.input_bytes = archive_source.size();
-        stats.output_bytes = scan.total_bytes;
-        stats.entries = scan.paths.size();
-        stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-        mz_zip_reader_end(&zip);
-        return stats;
-    } catch (...) {
-        mz_zip_reader_end(&zip);
-        throw;
+        if (!decoded || output.decoded_bytes != stat.m_uncomp_size || (stat.m_uncomp_size == 0 && stat.m_crc32 != 0)) {
+            throw ArchiveError("ZIP entry payload failed verification: " + entry.path);
+        }
+        progress.finish_entry();
+        publish_progress(progress, progress_callback);
     }
+    OperationStats stats;
+    stats.input_bytes = archive_source.size();
+    stats.output_bytes = scan.total_bytes;
+    stats.entries = scan.paths.size();
+    stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    return stats;
 }
 
 // Purpose: Extract a standard ZIP archive with FlitzZip path safety and verified final-file publication.
