@@ -7,8 +7,11 @@
 
 namespace flitzzip {
 
-// Create a Zstandard stream from one regular file. With verify_after_write enabled, the reader
-// checks the private stream and both byte counts before publishing. The same observer receives both phases.
+// Purpose: Create a Zstandard stream from one regular file.
+// Inputs: `sources` supplies that file and `output_archive` is the final path. `options` supplies the numeric
+// effort and readback policy. `progress_callback` is borrowed for both phases.
+// Outputs: Returns completed statistics after publication. Requested readback compares the closed private stream
+// and both byte counts before replacement.
 OperationStats create_zstd_archive(const std::vector<std::filesystem::path>& sources,
                                    const std::filesystem::path& output_archive, const CompressOptions& options,
                                    const ProgressCallback& progress_callback = {});
@@ -25,7 +28,8 @@ OperationStats compress_zstd(const std::vector<std::filesystem::path>& sources,
 
 // Purpose: Extract a single-frame or concatenated-frame Zstandard stream to one safe output file.
 // Inputs: `archive_path` is the `.zst` stream, `destination` is the extraction root, `overwrite` controls replacement,
-// and `progress_callback` receives synchronous progress snapshots. Outputs: Returns operation statistics; throws on
+// and `progress_callback` receives synchronous progress snapshots.
+// Outputs: Returns operation statistics; throws on
 // malformed Zstandard data, unsafe output name, or refused overwrite.
 OperationStats extract_zstd_file(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                                  bool overwrite, const ProgressCallback& progress_callback = {});

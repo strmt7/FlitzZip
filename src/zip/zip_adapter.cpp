@@ -377,10 +377,6 @@ void write_zip_member(mz_zip_archive& zip, mz_uint index, const mz_zip_archive_f
 
 }  // namespace
 
-// Purpose: Create a standard ZIP archive from one or more source paths.
-// Inputs: `sources`, `output_archive`, `compression_level`, and `progress_callback` describe the run;
-// `verify_after_write` enables read-back of private output before publication.
-// Outputs: Publishes a ZIP and returns telemetry, or preserves the destination on prepublication failure/cancellation.
 OperationStats compress_zip(const std::vector<std::filesystem::path>& sources,
                             const std::filesystem::path& output_archive, int compression_level,
                             const ProgressCallback& progress_callback, bool verify_after_write) {
@@ -468,9 +464,6 @@ ArchiveInventory inspect_zip(const std::filesystem::path& archive_path, const Pr
     return inventory;
 }
 
-// Purpose: Validate ZIP metadata and decoded CRC/size without creating extraction files.
-// Inputs: `requested_archive` stays pinned throughout verification. The observer may cancel during metadata admission
-// and at bounded decode checkpoints. Outputs: Returns telemetry or propagates a format, decoder, or observer failure.
 OperationStats verify_zip(const std::filesystem::path& requested_archive, const ProgressCallback& progress_callback) {
     const auto started = std::chrono::steady_clock::now();
     const auto archive_source = pin_source_file(requested_archive);
@@ -513,10 +506,6 @@ OperationStats verify_zip(const std::filesystem::path& requested_archive, const 
     return stats;
 }
 
-// Purpose: Extract a standard ZIP archive with FlitzZip path safety and verified final-file publication.
-// Inputs: `requested_archive` stays pinned through publication; destination, overwrite and progress_callback select
-// extraction. Outputs: Restores verified ZIP entries into `destination` and returns operation telemetry, or throws on
-// validation failure.
 OperationStats extract_zip(const std::filesystem::path& requested_archive, const std::filesystem::path& destination,
                            bool overwrite, const ProgressCallback& progress_callback) {
     const auto started = std::chrono::steady_clock::now();

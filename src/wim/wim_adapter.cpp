@@ -669,9 +669,6 @@ void publish_wim_entries(const WimMetadata& metadata, const std::filesystem::pat
 
 }  // namespace
 
-// Purpose: Extract a standalone WIM through pinned input, bounded metadata, private staging, and verified publication.
-// Inputs: `archive_path`, `destination`, overwrite policy, and optional progress callback describe the operation.
-// Outputs: Returns extraction telemetry on Windows or throws without retaining unverified staged files.
 OperationStats extract_wim(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                            bool overwrite, const ProgressCallback& progress_callback) {
 #if defined(_WIN32)

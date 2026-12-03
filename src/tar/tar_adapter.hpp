@@ -13,120 +13,115 @@ namespace flitzzip {
 // A PAX path keeps its declared charset independently of this fallback.
 inline constexpr auto kDefaultTarNameEncoding = ArchivePathEncoding::HostCodePage;
 
-// Inventory a pinned TAR or one of its supported filtered streams without creating output.
-// Checkpoints sample foreground metadata and filter work synchronously. Finish validates the compression stream.
+// Purpose: Inspect a plain or supported compressed TAR without writing output.
+// Inputs: `archive_path` names the source and `format` selects the stream. `unmarked_encoding` applies to names
+// without a declared charset. Optional `checkpoint` may cancel metadata or wrapper processing.
+// Outputs: Returns admitted inventory metadata. Compressed inputs also complete wrapper validation.
 ArchiveInventory inspect_tar(const std::filesystem::path& archive_path, ArchiveFormat format,
                              const ProgressCheckpoint& checkpoint = {},
                              ArchivePathEncoding unmarked_encoding = kDefaultTarNameEncoding);
 
-// Read the complete pinned input and validate TAR headers, metadata and extent.
-// This also finishes the wrapper for each supported compressed TAR format.
+// Purpose: Read back a plain or supported compressed TAR.
+// Inputs: `archive_path`, `format`, and `unmarked_encoding` follow `inspect_tar`. Optional `progress_callback` may
+// cancel scanning and final verification.
+// Outputs: Returns completed byte and member counts after validating headers, payload extents, and any wrapper.
+// Archive, decoder, and callback failures throw.
 OperationStats verify_tar(const std::filesystem::path& archive_path, ArchiveFormat format,
                           const ProgressCallback& progress_callback = {},
                           ArchivePathEncoding unmarked_encoding = kDefaultTarNameEncoding);
 
-// Verify TAR records and the compression wrapper in one pass. Accepts the five supported compressed TAR formats.
-// The original observer may cancel during scanning or finish, and completion follows all checks on the pinned input.
+// Purpose: Read back one of the five supported compressed TAR transports.
+// Inputs: `archive_path`, `progress_callback`, and `unmarked_encoding` follow `verify_tar`. `format` selects a wrapper.
+// Outputs: Returns the same statistics as `verify_tar`. Plain TAR and unsupported wrappers throw.
 OperationStats verify_filtered_tar(const std::filesystem::path& archive_path, ArchiveFormat format,
                                    const ProgressCallback& progress_callback = {},
                                    ArchivePathEncoding unmarked_encoding = kDefaultTarNameEncoding);
 
-// Create plain TAR, TAR.GZ, TAR.BZ2 or TAR.ZST from one manifest. The selected
-// level applies to compressed writers. Requested readback checks the private
-// archive and its totals before replacement and borrows the original observer.
+// Purpose: Create plain TAR, TAR.GZ, TAR.BZ2, or TAR.ZST from one manifest.
+// Inputs: `format` selects the writer. `sources` supplies existing input roots and `output_archive` is the final path.
+// `options` carries readback policy and, for compressed writers, the numeric effort. `progress_callback` is optional.
+// Outputs: Returns archive statistics after publication. Requested readback verifies private bytes and manifest totals
+// before replacement. An earlier failure preserves the previous output.
 OperationStats create_tar_as(ArchiveFormat format, const std::vector<std::filesystem::path>& sources,
                              const std::filesystem::path& output_archive, const CompressOptions& options,
                              const ProgressCallback& progress_callback = {});
 
-// Purpose: Create an uncompressed POSIX TAR archive with FlitzZip source-path validation.
-// Inputs: `sources` are existing files/directories, `output_archive` is the destination TAR path, and
-// `progress_callback` receives synchronous progress snapshots. Outputs: Returns operation statistics; throws
-// `ArchiveError`/`SecurityError` on source, path, or TAR writer failures.
+// Purpose: Create plain TAR with the default write-verification policy.
+// Inputs: `sources`, `output_archive`, and `progress_callback` follow `create_tar_as`.
+// Outputs: Uses the publication and failure contract of `create_tar_as`.
 OperationStats compress_tar(const std::vector<std::filesystem::path>& sources,
                             const std::filesystem::path& output_archive,
                             const ProgressCallback& progress_callback = {});
 
-// Purpose: Create a Gzip-compressed POSIX TAR archive with in-process streaming compression.
-// Inputs: `sources` are existing files/directories, `output_archive` is the destination `.tar.gz`/`.tgz`,
-// `compression_level` is a miniz 1-9 level, and `progress_callback` receives synchronous progress snapshots. Outputs:
-// Returns operation statistics; throws `ArchiveError`/`SecurityError` on source, path, TAR writer, or Gzip writer
-// failures.
+// Purpose: Create TAR.GZ with the default write-verification policy.
+// Inputs: `sources`, `output_archive`, and `progress_callback` follow `create_tar_as`.
+// `compression_level` is a Miniz level from 1 to 9.
+// Outputs: Uses the publication and failure contract of `create_tar_as`.
 OperationStats compress_tar_gzip(const std::vector<std::filesystem::path>& sources,
                                  const std::filesystem::path& output_archive,
                                  int compression_level = kDefaultCompressionLevel,
                                  const ProgressCallback& progress_callback = {});
 
-// Purpose: Create a Bzip2-compressed POSIX TAR archive with in-process streaming compression.
-// Inputs: `sources` are existing files/directories, `output_archive` is the destination `.tar.bz2`/`.tbz2`,
-// `compression_level` is a libbzip2 1-9 block-size level, and `progress_callback` receives synchronous progress
-// snapshots. Outputs: Returns operation statistics; throws `ArchiveError`/`SecurityError` on source, path, TAR writer,
-// or Bzip2 writer failures.
+// Purpose: Create TAR.BZ2 with the default write-verification policy.
+// Inputs: `sources`, `output_archive`, and `progress_callback` follow `create_tar_as`.
+// `compression_level` is a libbzip2 block-size level from 1 to 9.
+// Outputs: Uses the publication and failure contract of `create_tar_as`.
 OperationStats compress_tar_bzip2(const std::vector<std::filesystem::path>& sources,
                                   const std::filesystem::path& output_archive,
                                   int compression_level = kDefaultCompressionLevel,
                                   const ProgressCallback& progress_callback = {});
 
-// Purpose: Create a Zstandard-compressed POSIX TAR archive with in-process streaming compression.
-// Inputs: `sources` are existing files/directories, `output_archive` is the destination `.tar.zst`/`.tzst`,
-// `compression_level` is a Zstandard compression level, and `progress_callback` receives synchronous progress
-// snapshots. Outputs: Returns operation statistics; throws `ArchiveError`/`SecurityError` on source, path, TAR writer,
-// or Zstandard writer failures.
+// Purpose: Create TAR.ZST with the default write-verification policy.
+// Inputs: `sources`, `output_archive`, and `progress_callback` follow `create_tar_as`.
+// `compression_level` is a product effort from 1 to 9.
+// Outputs: Uses the publication and failure contract of `create_tar_as`.
 OperationStats compress_tar_zstd(const std::vector<std::filesystem::path>& sources,
                                  const std::filesystem::path& output_archive,
                                  int compression_level = kDefaultCompressionLevel,
                                  const ProgressCallback& progress_callback = {});
 
-// Restore any supported TAR transport using one explicit unmarked-name policy in admission and extraction.
-// The legacy per-format entry points below retain their original callback signatures and default policy.
+// Purpose: Restore a plain or supported compressed TAR using one filename policy throughout.
+// Inputs: `format` selects the reader and `archive_path` names the source. `destination` and `overwrite` select
+// the output root and replacement policy. `progress_callback` may cancel. `unmarked_encoding` handles unmarked names.
+// Outputs: Returns extraction statistics. Previously published members can remain after a failure.
+// Compressed readers complete a validation pass before output writes start.
 OperationStats extract_tar_as(ArchiveFormat format, const std::filesystem::path& archive_path,
                               const std::filesystem::path& destination, bool overwrite,
                               const ProgressCallback& progress_callback, ArchivePathEncoding unmarked_encoding);
 
-// Purpose: Extract an uncompressed TAR archive with FlitzZip path-safety checks.
-// Inputs: `archive_path` is the TAR file, `destination` is the extraction root, `overwrite` allows existing targets
-// only when true, and `progress_callback` receives synchronous progress snapshots. Outputs: Returns operation
-// statistics; throws on malformed TAR data, unsafe entry paths, refused overwrite, or verified-file publication
-// failures.
+// Purpose: Restore plain TAR with the default policy for unmarked names.
+// Inputs: `archive_path`, `destination`, `overwrite`, and `progress_callback` follow `extract_tar_as`.
+// Outputs: Uses the publication and failure contract of `extract_tar_as`.
 OperationStats extract_tar(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                            bool overwrite, const ProgressCallback& progress_callback = {});
 
-// Purpose: Extract a Gzip-compressed POSIX TAR archive with two-pass stream validation.
-// Inputs: `archive_path` is the `.tar.gz`/`.tgz` file, `destination` is the extraction root, `overwrite` allows
-// existing targets only when true, and `progress_callback` receives synchronous progress snapshots. Outputs: Returns
-// operation statistics; throws on malformed Gzip/TAR data, unsafe entry paths, refused overwrite, or verified-file
-// publication failures.
+// Purpose: Restore TAR.GZ with the default policy for unmarked names.
+// Inputs: `archive_path`, `destination`, `overwrite`, and `progress_callback` follow `extract_tar_as`.
+// Outputs: Uses the publication and failure contract of `extract_tar_as`.
 OperationStats extract_tar_gzip(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                                 bool overwrite, const ProgressCallback& progress_callback = {});
 
-// Purpose: Extract a Bzip2-compressed POSIX TAR archive with two-pass stream validation.
-// Inputs: `archive_path` is the `.tar.bz2`/`.tbz2` file, `destination` is the extraction root, `overwrite` allows
-// existing targets only when true, and `progress_callback` receives synchronous progress snapshots. Outputs: Returns
-// operation statistics; throws on malformed Bzip2/TAR data, unsafe entry paths, refused overwrite, or verified-file
-// publication failures.
+// Purpose: Restore TAR.BZ2 with the default policy for unmarked names.
+// Inputs: `archive_path`, `destination`, `overwrite`, and `progress_callback` follow `extract_tar_as`.
+// Outputs: Uses the publication and failure contract of `extract_tar_as`.
 OperationStats extract_tar_bzip2(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                                  bool overwrite, const ProgressCallback& progress_callback = {});
 
-// Purpose: Extract an XZ-compressed POSIX TAR archive with two-pass stream validation.
-// Inputs: `archive_path` is the `.tar.xz`/`.txz` file, `destination` is the extraction root, `overwrite` allows
-// existing targets only when true, and `progress_callback` receives synchronous progress snapshots. Outputs: Returns
-// operation statistics; throws on malformed XZ/TAR data, unsafe entry paths, refused overwrite, or verified-file
-// publication failures.
+// Purpose: Restore TAR.XZ with the default policy for unmarked names.
+// Inputs: `archive_path`, `destination`, `overwrite`, and `progress_callback` follow `extract_tar_as`.
+// Outputs: Uses the publication and failure contract of `extract_tar_as`.
 OperationStats extract_tar_xz(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                               bool overwrite, const ProgressCallback& progress_callback = {});
 
-// Purpose: Extract a lzip-compressed POSIX TAR archive with two-pass stream validation.
-// Inputs: `archive_path` is the `.tar.lz`/`.tlz` file, `destination` is the extraction root, `overwrite` allows
-// existing targets only when true, and `progress_callback` receives synchronous progress snapshots. Outputs: Returns
-// operation statistics; throws on malformed lzip/TAR data, unsafe entry paths, refused overwrite, or verified-file
-// publication failures.
+// Purpose: Restore TAR.LZ with the default policy for unmarked names.
+// Inputs: `archive_path`, `destination`, `overwrite`, and `progress_callback` follow `extract_tar_as`.
+// Outputs: Uses the publication and failure contract of `extract_tar_as`.
 OperationStats extract_tar_lzip(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                                 bool overwrite, const ProgressCallback& progress_callback = {});
 
-// Purpose: Extract a Zstandard-compressed POSIX TAR archive with two-pass stream validation.
-// Inputs: `archive_path` is the `.tar.zst`/`.tzst` file, `destination` is the extraction root, `overwrite` allows
-// existing targets only when true, and `progress_callback` receives synchronous progress snapshots. Outputs: Returns
-// operation statistics; throws on malformed Zstandard/TAR data, unsafe entry paths, refused overwrite, or verified-file
-// publication failures.
+// Purpose: Restore TAR.ZST with the default policy for unmarked names.
+// Inputs: `archive_path`, `destination`, `overwrite`, and `progress_callback` follow `extract_tar_as`.
+// Outputs: Uses the publication and failure contract of `extract_tar_as`.
 OperationStats extract_tar_zstd(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                                 bool overwrite, const ProgressCallback& progress_callback = {});
 

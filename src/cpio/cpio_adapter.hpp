@@ -12,49 +12,65 @@ namespace flitzzip {
 
 class PinnedSourceFile;
 
-// Inspect plain or Gzip-wrapped CPIO using extraction's filename decoding and metadata admission. The optional
-// synchronous checkpoint runs during scans. The result reports the validated Gzip wrapper and checked 070702 files.
+// Purpose: Inspect plain or Gzip-wrapped CPIO without extracting.
+// Inputs: `archive_path` names the source, `gzip_wrapped` selects its transport, and `encoding` decodes unmarked
+// names. Optional `checkpoint` may cancel metadata or wrapper work.
+// Outputs: Returns admitted members, checked 070702 file counts, and the wrapper result for Gzip.
 ArchiveInventory inspect_cpio(const std::filesystem::path& archive_path, bool gzip_wrapped,
                               ArchivePathEncoding encoding, const ProgressCheckpoint& checkpoint = {});
 
-// Scan a borrowed decoded CPIO stream at its first record. The result describes
-// CPIO entries and member checks. The caller owns the source extent and any
-// compression wrapper and must complete its validation before reporting it.
+// Purpose: Inspect a decoded CPIO stream at its first record.
+// Inputs: `input` is a borrowed decoded stream positioned at the first header. `encoding` applies to unmarked
+// names. Optional `checkpoint` may cancel the scan.
+// Outputs: Returns CPIO member metadata and checks. The caller owns and validates the remaining source extent and
+// any wrapper before reporting complete readback.
 ArchiveInventory inspect_cpio_payload(std::istream& input, ArchivePathEncoding encoding,
                                       const ProgressCheckpoint& checkpoint = {});
 
-// Read the complete CPIO tail of a borrowed pinned source. The containing
-// format supplies the outer archive size and owns its progress callback.
+// Purpose: Read the complete CPIO tail of a pinned container.
+// Inputs: `source` is borrowed for this call and `offset` is a physical byte position of the first CPIO header.
+// `encoding` and `checkpoint` follow `inspect_cpio_payload`.
+// Outputs: Returns member metadata and checks. The caller supplies the outer archive size for its own report.
 ArchiveInventory inspect_cpio_payload_tail(const PinnedSourceFile& source, std::uint64_t offset,
                                            ArchivePathEncoding encoding, const ProgressCheckpoint& checkpoint);
 
-// Restore CPIO bytes from a borrowed pinned source at the given physical byte
-// offset. The complete tail, including padding, is read before publishing.
-// Progress is synchronous. Input bytes describe the entire source file.
+// Purpose: Validate and restore the complete CPIO tail of a pinned container.
+// Inputs: `source` is borrowed. `offset` is the first header’s physical byte offset. `destination`, `overwrite`,
+// `progress_callback`, and `encoding` control the restore.
+// Outputs: Returns restore statistics after validation of the tail and padding, then publication. `input_bytes`
+// describes the whole source file.
 OperationStats extract_cpio_payload_tail(const PinnedSourceFile& source, std::uint64_t offset,
                                          const std::filesystem::path& destination, bool overwrite,
                                          const ProgressCallback& progress_callback, ArchivePathEncoding encoding);
 
-// Read every byte of a plain CPIO archive, check newc metadata and available
-// member sums, and report completed file bytes and entries without extraction.
+// Purpose: Read back a plain CPIO archive without extraction.
+// Inputs: `archive_path` names the source, `encoding` decodes unmarked names, and optional `progress_callback` may
+// cancel.
+// Outputs: Returns completed file bytes and entry counts after reading the whole source and checking newc metadata
+// and available member sums.
 OperationStats verify_cpio(const std::filesystem::path& archive_path, ArchivePathEncoding encoding,
                            const ProgressCallback& progress_callback = {});
 
-// Read the complete pinned CPIO.GZ source and validate its paths, available
-// CPIO member sums and every Gzip trailer without creating extraction targets.
+// Purpose: Read back a Gzip-wrapped CPIO archive without extraction.
+// Inputs: `archive_path`, `encoding`, and `progress_callback` follow `verify_cpio`.
+// Outputs: Returns completed file bytes and entries after CPIO admission, member checks, and validation of every
+// Gzip trailer.
 OperationStats verify_cpio_gzip(const std::filesystem::path& archive_path, ArchivePathEncoding encoding,
                                 const ProgressCallback& progress_callback = {});
 
-// Create plain or Gzip-wrapped CPIO from a manifest captured before staging. Optional write verification reads
-// the closed private archive, checks the expected file bytes and entry totals, and precedes publication. Gzip uses
-// the requested compression level. The original progress observer may interrupt either phase synchronously.
+// Purpose: Create plain or Gzip-wrapped CPIO from a captured filesystem manifest.
+// Inputs: `format` selects the writer and `sources` supplies the input roots. `output_archive` is the final path.
+// `options` carries readback and Gzip effort. Optional `progress_callback` may cancel either phase.
+// Outputs: Returns archive statistics after publication. Requested readback checks the closed private archive and
+// expected totals before replacement.
 OperationStats create_cpio_as(ArchiveFormat format, const std::vector<std::filesystem::path>& sources,
                               const std::filesystem::path& output_archive, const CompressOptions& options,
                               const ProgressCallback& progress_callback = {});
 
 // Purpose: Create a portable SVR4 new ASCII CPIO archive from files/directories.
 // Inputs: `sources` are existing filesystem roots, `output_archive` is the destination `.cpio`, and `progress_callback`
-// receives synchronous progress snapshots. Outputs: Returns operation statistics; throws `ArchiveError`/`SecurityError`
+// receives synchronous progress snapshots.
+// Outputs: Returns operation statistics; throws `ArchiveError`/`SecurityError`
 // on source, path, or writer failures.
 OperationStats compress_cpio(const std::vector<std::filesystem::path>& sources,
                              const std::filesystem::path& output_archive,
@@ -62,9 +78,9 @@ OperationStats compress_cpio(const std::vector<std::filesystem::path>& sources,
 
 // Purpose: Create a Gzip-compressed SVR4 new ASCII CPIO archive from files/directories.
 // Inputs: `sources` are existing filesystem roots, `output_archive` is the destination `.cpio.gz`/`.cpgz`,
-// `compression_level` is a miniz 1-9 level, and `progress_callback` receives synchronous progress snapshots. Outputs:
-// Returns operation statistics; throws `ArchiveError`/`SecurityError` on source, path, CPIO writer, or Gzip writer
-// failures.
+// `compression_level` is a miniz 1-9 level, and `progress_callback` receives synchronous progress snapshots.
+// Outputs: Returns operation statistics; throws `ArchiveError`/`SecurityError` on source, path, CPIO writer, or Gzip
+// writer failures.
 OperationStats compress_cpio_gzip(const std::vector<std::filesystem::path>& sources,
                                   const std::filesystem::path& output_archive,
                                   int compression_level = kDefaultCompressionLevel,
@@ -72,7 +88,8 @@ OperationStats compress_cpio_gzip(const std::vector<std::filesystem::path>& sour
 
 // Purpose: Extract a SVR4 new ASCII CPIO archive with FlitzZip path-safety checks.
 // Inputs: `archive_path` is a `.cpio` file, `destination` is the extraction root, `overwrite` allows existing targets
-// only when true, and `progress_callback` receives synchronous progress snapshots. Outputs: Returns operation
+// only when true, and `progress_callback` receives synchronous progress snapshots.
+// Outputs: Returns operation
 // statistics; throws on malformed CPIO metadata, unsafe paths, special files, refused overwrite, or verified-file
 // publication failures.
 OperationStats extract_cpio(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
@@ -80,20 +97,23 @@ OperationStats extract_cpio(const std::filesystem::path& archive_path, const std
 
 // Purpose: Extract a Gzip-compressed SVR4 new ASCII CPIO archive with FlitzZip path-safety checks.
 // Inputs: `archive_path` is a `.cpio.gz`/`.cpgz` file, `destination` is the extraction root, `overwrite` allows
-// existing targets only when true, and `progress_callback` receives synchronous progress snapshots. Outputs: Returns
+// existing targets only when true, and `progress_callback` receives synchronous progress snapshots.
+// Outputs: Returns
 // operation statistics; throws on malformed Gzip/CPIO metadata, unsafe paths, special files, refused overwrite, or
 // verified-file publication failures.
 OperationStats extract_cpio_gzip(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                                  bool overwrite, const ProgressCallback& progress_callback = {});
 
 // Purpose: Extract CPIO with an explicit encoding for unmarked member names.
-// Inputs: Archive, destination, overwrite policy, progress callback, and the selected name encoding.
+// Inputs: `archive_path`, `destination`, `overwrite`, and `progress_callback` follow the default overload. `encoding`
+// selects how to decode unmarked member names.
 // Outputs: Returns extraction statistics or throws before publishing invalid metadata.
 OperationStats extract_cpio(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                             bool overwrite, const ProgressCallback& progress_callback, ArchivePathEncoding encoding);
 
 // Purpose: Extract CPIO.GZ using the same explicit name encoding in both stream passes.
-// Inputs: Archive, destination, overwrite policy, progress callback, and the selected name encoding.
+// Inputs: `archive_path`, `destination`, `overwrite`, and `progress_callback` follow the default overload. `encoding`
+// selects how to decode unmarked member names.
 // Outputs: Returns extraction statistics or throws on invalid or inconsistent metadata.
 OperationStats extract_cpio_gzip(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                                  bool overwrite, const ProgressCallback& progress_callback,

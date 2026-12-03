@@ -1240,56 +1240,36 @@ OperationStats extract_tar_as(ArchiveFormat format, const std::filesystem::path&
     });
 }
 
-// Purpose: Extract a validated TAR archive into a destination directory.
-// Inputs: `archive_path`, `destination`, `overwrite`, and `progress_callback` define the extraction run.
-// Outputs: Publishes validated files/directories and returns telemetry, or throws on unsafe or malformed entries.
 OperationStats extract_tar(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                            bool overwrite, const ProgressCallback& progress_callback) {
     return extract_tar_as(ArchiveFormat::Tar, archive_path, destination, overwrite, progress_callback,
                           kDefaultTarNameEncoding);
 }
 
-// Purpose: Extract a validated TAR.GZ stream using the in-process Gzip reader.
-// Inputs: `archive_path`, `destination`, `overwrite`, and `progress_callback` define the extraction run.
-// Outputs: Publishes validated files/directories and returns telemetry, or throws on Gzip/TAR failures.
 OperationStats extract_tar_gzip(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                                 bool overwrite, const ProgressCallback& progress_callback) {
     return extract_tar_as(ArchiveFormat::TarGzip, archive_path, destination, overwrite, progress_callback,
                           kDefaultTarNameEncoding);
 }
 
-// Purpose: Extract a validated TAR.BZ2 stream using the in-process Bzip2 reader.
-// Inputs: `archive_path`, `destination`, `overwrite`, and `progress_callback` define the extraction run.
-// Outputs: Publishes validated files/directories and returns telemetry, or throws on Bzip2/TAR failures.
 OperationStats extract_tar_bzip2(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                                  bool overwrite, const ProgressCallback& progress_callback) {
     return extract_tar_as(ArchiveFormat::TarBzip2, archive_path, destination, overwrite, progress_callback,
                           kDefaultTarNameEncoding);
 }
 
-// Purpose: Extract an XZ-compressed TAR stream with two-pass TAR metadata validation.
-// Inputs: `archive_path` is the compressed TAR source, `destination` is the output root, `overwrite` controls
-// replacement, and `progress_callback` receives synchronous progress snapshots. Outputs: Returns extraction telemetry;
-// throws for malformed XZ/TAR data, unsafe paths, refused overwrite, or publication failures.
 OperationStats extract_tar_xz(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                               bool overwrite, const ProgressCallback& progress_callback) {
     return extract_tar_as(ArchiveFormat::TarXz, archive_path, destination, overwrite, progress_callback,
                           kDefaultTarNameEncoding);
 }
 
-// Purpose: Extract a lzip-compressed TAR stream with two-pass TAR metadata validation.
-// Inputs: `archive_path` is the compressed TAR source, `destination` is the output root, `overwrite` controls
-// replacement, and `progress_callback` receives synchronous progress snapshots. Outputs: Returns extraction telemetry;
-// throws for malformed lzip/TAR data, unsafe paths, refused overwrite, or publication failures.
 OperationStats extract_tar_lzip(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                                 bool overwrite, const ProgressCallback& progress_callback) {
     return extract_tar_as(ArchiveFormat::TarLzip, archive_path, destination, overwrite, progress_callback,
                           kDefaultTarNameEncoding);
 }
 
-// Purpose: Extract a validated TAR.ZST stream using the app-local Zstandard reader.
-// Inputs: `archive_path`, `destination`, `overwrite`, and `progress_callback` define the extraction run.
-// Outputs: Publishes validated files/directories and returns telemetry, or throws on Zstandard/TAR failures.
 OperationStats extract_tar_zstd(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                                 bool overwrite, const ProgressCallback& progress_callback) {
     return extract_tar_as(ArchiveFormat::TarZstd, archive_path, destination, overwrite, progress_callback,

@@ -7,28 +7,31 @@
 
 namespace flitzzip {
 
-// Create a standard ZIP from existing files or directories at miniz level 1–9.
-// The synchronous observer sees completed entries after the private ZIP closes.
-// Optional readback then verifies that ZIP before publication. A prepublication
-// failure, including a callback exception, preserves the existing destination.
+// Purpose: Create a standard ZIP from filesystem inputs.
+// Inputs: `sources` supplies existing input roots and `output_archive` is the final file path. `compression_level`
+// is 1–9. Optional `progress_callback` can cancel before publication, including after the private ZIP closes.
+// `verify_after_write` requests readback of that private ZIP before replacement.
+// Outputs: Returns archive statistics after publication. An earlier failure preserves any existing archive.
 OperationStats compress_zip(const std::vector<std::filesystem::path>& sources,
                             const std::filesystem::path& output_archive,
                             int compression_level = kDefaultCompressionLevel,
                             const ProgressCallback& progress_callback = {}, bool verify_after_write = false);
 
-// Return admitted central and local header metadata from a pinned ZIP or ZIPX without decoding payloads.
+// Purpose: Read ZIP or ZIPX inventory metadata without decoding member payloads.
+// Inputs: `archive_path` names the source to pin and optional `checkpoint` may cancel metadata work.
+// Outputs: Returns admitted central and local header information. Reader and checkpoint failures propagate.
 ArchiveInventory inspect_zip(const std::filesystem::path& archive_path, const ProgressCheckpoint& checkpoint = {});
 
-// Validate ZIP metadata, decoded lengths and CRCs without creating extraction files.
-// The synchronous observer can cancel while preparing metadata or consuming bounded
-// decoded windows. Unsupported entries, invalid ZIP data and callback failures throw.
+// Purpose: Verify ZIP metadata, decoded member sizes, and CRCs without extracting.
+// Inputs: `archive_path` names the source. Optional `progress_callback` can cancel metadata or bounded decode work.
+// Outputs: Returns completed readback statistics. Archive, decoder, and observer failures throw.
 OperationStats verify_zip(const std::filesystem::path& archive_path, const ProgressCallback& progress_callback = {});
 
-// Extract verified ZIP members to `destination`. Replacing a regular file requires
-// `overwrite`. The synchronous observer can cancel during metadata and decoded
-// windows. The final snapshot counts members already published to this destination.
-// Archive, overwrite, publication and callback failures propagate. Previously
-// published members remain in the destination if a later step throws.
+// Purpose: Restore ZIP members with verification before publishing each file.
+// Inputs: `archive_path` names the source. `destination` is the restore root and `overwrite` controls regular-file
+// replacement. Optional `progress_callback` may cancel metadata admission or bounded decode work.
+// Outputs: Returns extraction statistics. The last snapshot reports members published to this root. Failures
+// propagate and any files already published can remain after a later failure.
 OperationStats extract_zip(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                            bool overwrite, const ProgressCallback& progress_callback = {});
 

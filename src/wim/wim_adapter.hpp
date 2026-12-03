@@ -6,11 +6,11 @@
 
 namespace flitzzip {
 
-// Purpose: Extract files from a standalone Windows Imaging WIM archive through the bundled wimlib runtime with FlitzZip
-// path-safety checks. Inputs: `archive_path` is a `.wim` archive, `destination` is the extraction root, `overwrite`
-// allows existing targets only when true, and `progress_callback` receives extraction progress snapshots. Outputs:
-// Returns operation statistics; throws on unavailable wimlib runtime, split WIMs, unsafe paths, unsupported WIM entry
-// kinds, resource-limit violations, refused overwrite, corrupt payloads, or verified-file publication failure.
+// Purpose: Restore a standalone WIM through the bundled wimlib runtime on Windows x64.
+// Inputs: `archive_path` names a standalone `.wim` file. `destination` is the restore root and `overwrite` controls
+// regular-file replacement. Optional `progress_callback` may cancel during metadata admission, staging, or publication.
+// Outputs: Returns statistics after restoring the admitted images. Every image is staged privately before files are
+// published. Runtime, archive, I/O, and callback failures throw and the private staging reservation is cleaned up.
 OperationStats extract_wim(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                            bool overwrite, const ProgressCallback& progress_callback = {});
 
