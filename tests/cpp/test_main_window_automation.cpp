@@ -39,7 +39,8 @@ TEST_CASE(main_window_automation_overwrite_combo_owns_choices_and_orders_absolut
     AccessibleRestoreLayout layout;
     layout.page = Page::Extract;
     layout.form = AccessibleExtractForm::Waiting;
-    layout.policy.emplace();
+    constexpr std::array<std::wstring_view, 2> choices{L"Ask before overwriting", L"Overwrite without asking"};
+    layout.combos[0] = AccessibleRestoreCombo{.label = L"Overwrite policy", .choices = choices};
     const auto publish = [&] { fixture.server.update(fixture.window.get(), layout, false); };
     publish();
     ComPtr<IRawElementProviderFragment> root, field, option;
@@ -63,12 +64,12 @@ TEST_CASE(main_window_automation_overwrite_combo_owns_choices_and_orders_absolut
     REQUIRE_EQ(dropdown->Expand(), S_OK);
     REQUIRE_EQ(dropdown->Collapse(), S_OK);
     const auto open = next_action();
-    REQUIRE_TRUE(open && open->target == RestoreActionTarget::ExpandOverwrite);
-    layout.policy->expanded = true;
+    REQUIRE_TRUE(open && open->target == RestoreActionTarget::ExpandCombo);
+    layout.combos[0]->expanded = true;
     publish();
     REQUIRE_TRUE(!next_action());
     const auto close = next_action();
-    REQUIRE_TRUE(close && close->target == RestoreActionTarget::CollapseOverwrite);
+    REQUIRE_TRUE(close && close->target == RestoreActionTarget::CollapseCombo);
     ExpandCollapseState state;
     REQUIRE_EQ(dropdown->get_ExpandCollapseState(&state), S_OK);
     REQUIRE_EQ(state, ExpandCollapseState_Expanded);
@@ -83,10 +84,9 @@ TEST_CASE(main_window_automation_overwrite_combo_owns_choices_and_orders_absolut
     REQUIRE_EQ(selected, FALSE);
     REQUIRE_EQ(choice->Select(), S_OK);
     const auto select = next_action();
-    REQUIRE_TRUE(select && select->target == RestoreActionTarget::OverwriteOption && select->row == 1 &&
-                 select->invoke);
-    layout.policy->expanded = false;
-    layout.policy->overwrite = true;
+    REQUIRE_TRUE(select && select->target == RestoreActionTarget::ComboOption && select->row == 1 && select->invoke);
+    layout.combos[0]->expanded = false;
+    layout.combos[0]->selected = 1;
     publish();
     REQUIRE_EQ(choice->get_IsSelected(&selected), S_OK);
     REQUIRE_EQ(selected, TRUE);
@@ -99,6 +99,77 @@ TEST_CASE(main_window_automation_overwrite_combo_owns_choices_and_orders_absolut
     publish();
     REQUIRE_TRUE(!next_action());
     REQUIRE_EQ(dropdown->Expand(), static_cast<HRESULT>(UIA_E_ELEMENTNOTAVAILABLE));
+}
+
+// Purpose: Test the independent encoding combo as a Windows selection control.
+// Inputs: Both Extract combos, an expanded three-choice menu and a disabled encoding field.
+// Outputs: Native navigation reaches each choice and refuses stale selection after availability changes.
+TEST_CASE(main_window_automation_encoding_combo_exposes_three_choices_and_disabled_state) {
+    using namespace flitzzip::app;
+    AutomationFixture fixture;
+    constexpr std::array<std::wstring_view, 2> overwrite_choices{L"Ask before overwriting",
+                                                                 L"Overwrite without asking"};
+    constexpr std::array<std::wstring_view, 3> encoding_choices{L"UTF-8", L"Windows ANSI", L"Format default"};
+    AccessibleRestoreLayout layout;
+    layout.page = Page::Extract;
+    layout.form = AccessibleExtractForm::Ready;
+    layout.combos[0] = AccessibleRestoreCombo{.label = L"Overwrite policy", .choices = overwrite_choices};
+    layout.combos[1] = AccessibleRestoreCombo{
+        .label = L"Member name encoding", .choices = encoding_choices, .selected = 2, .expanded = true};
+    const auto publish = [&] { fixture.server.update(fixture.window.get(), layout, false); };
+    publish();
+
+    ComPtr<IRawElementProviderFragment> root, encoding, overwrite, previous, option;
+    REQUIRE_EQ(fixture.root.As(&root), S_OK);
+    REQUIRE_EQ(root->Navigate(NavigateDirection_LastChild, encoding.GetAddressOf()), S_OK);
+    REQUIRE_TRUE(encoding);
+    REQUIRE_EQ(encoding->Navigate(NavigateDirection_PreviousSibling, overwrite.GetAddressOf()), S_OK);
+    REQUIRE_TRUE(overwrite);
+    REQUIRE_EQ(overwrite->Navigate(NavigateDirection_NextSibling, previous.GetAddressOf()), S_OK);
+    REQUIRE_TRUE(previous);
+    REQUIRE_EQ(previous->Navigate(NavigateDirection_FirstChild, option.GetAddressOf()), S_OK);
+    for (std::size_t row = 0; row < encoding_choices.size(); ++row) {
+        REQUIRE_TRUE(option);
+        ComPtr<IRawElementProviderSimple> item;
+        REQUIRE_EQ(option.As(&item), S_OK);
+        VARIANT name{};
+        REQUIRE_EQ(item->GetPropertyValue(UIA_NamePropertyId, &name), S_OK);
+        const std::wstring label(name.bstrVal, SysStringLen(name.bstrVal));
+        VariantClear(&name);
+        REQUIRE_EQ(label, encoding_choices[row]);
+        ComPtr<ISelectionItemProvider> choice;
+        REQUIRE_EQ(item.As(&choice), S_OK);
+        BOOL selected = FALSE;
+        REQUIRE_EQ(choice->get_IsSelected(&selected), S_OK);
+        REQUIRE_EQ(selected != FALSE, row == 2);
+        REQUIRE_EQ(option->Navigate(NavigateDirection_NextSibling, previous.ReleaseAndGetAddressOf()), S_OK);
+        option = std::move(previous);
+    }
+    REQUIRE_TRUE(!option);
+    ComPtr<IExpandCollapseProvider> dropdown;
+    REQUIRE_EQ(encoding.As(&dropdown), S_OK);
+    layout.combos[1]->expanded = false;
+    layout.combos[1]->enabled = false;
+    publish();
+    REQUIRE_EQ(dropdown->Expand(), static_cast<HRESULT>(UIA_E_ELEMENTNOTENABLED));
+
+    ComPtr<ISelectionProvider> selection_provider;
+    REQUIRE_EQ(encoding.As(&selection_provider), S_OK);
+    SAFEARRAY* selection = nullptr;
+    REQUIRE_EQ(selection_provider->GetSelection(&selection), S_OK);
+    const std::unique_ptr<SAFEARRAY, decltype(&SafeArrayDestroy)> selected(selection, &SafeArrayDestroy);
+    REQUIRE_TRUE(selected != nullptr);
+    LONG index = 0;
+    ComPtr<IUnknown> value;
+    REQUIRE_EQ(SafeArrayGetElement(selected.get(), &index, value.GetAddressOf()), S_OK);
+    ComPtr<IRawElementProviderSimple> named_value;
+    REQUIRE_EQ(value.As(&named_value), S_OK);
+    VARIANT name{};
+    REQUIRE_EQ(named_value->GetPropertyValue(UIA_NamePropertyId, &name), S_OK);
+    REQUIRE_EQ(name.vt, VT_BSTR);
+    const std::wstring label(name.bstrVal, SysStringLen(name.bstrVal));
+    VariantClear(&name);
+    REQUIRE_EQ(label, L"Format default");
 }
 
 // Exercise the same native UI Automation root before a view exists, through a change, and after disconnection.

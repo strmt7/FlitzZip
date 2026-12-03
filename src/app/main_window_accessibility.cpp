@@ -10,6 +10,10 @@ void to_screen(HWND window, RECT& rect) {
     MapWindowPoints(window, nullptr, reinterpret_cast<POINT*>(&rect), 2);
 }
 
+constexpr std::array kRestoreDropdowns{DropdownId::ExtractOverwrite, DropdownId::ExtractNameEncoding};
+constexpr std::array kRestoreDropdownFocus{FocusTargetKind::ExtractOverwrite, FocusTargetKind::ExtractNameEncoding};
+constexpr std::array<std::wstring_view, 2> kAccessibleOverwriteChoices{kOverwritePolicyOptions[0],
+                                                                       kOverwritePolicyOptions[1]};
 }  // namespace
 
 // Derive control geometry and focus from the same layout and keyboard target used for painting and input.
@@ -42,16 +46,19 @@ void MainWindow::project_extract_accessibility(AccessibleRestoreLayout& layout, 
     for (auto& rect : layout.controls) {
         to_screen(hwnd_, rect);
     }
-    auto& policy = *layout.policy;
-    policy.bounds = controls.overwrite_policy;
-    to_screen(hwnd_, policy.bounds);
-    if (policy.expanded) {
-        const auto popup =
-            dropdown_layout(DropdownId::ExtractOverwrite, content, static_cast<int>(policy.options.size()));
-        for (std::size_t i = 0; i < policy.options.size(); ++i) {
-            policy.options[i] = dropdown_option_rect(popup, static_cast<int>(i), scale(1));
-            if (!IsRectEmpty(&policy.options[i])) {
-                to_screen(hwnd_, policy.options[i]);
+    const std::array bounds{controls.overwrite_policy, controls.name_encoding};
+    for (std::size_t index = 0; index < layout.combos.size(); ++index) {
+        auto& combo = *layout.combos[index];
+        combo.bounds = bounds[index];
+        to_screen(hwnd_, combo.bounds);
+        if (!combo.expanded) {
+            continue;
+        }
+        const auto popup = dropdown_layout(kRestoreDropdowns[index], content, static_cast<int>(combo.choices.size()));
+        for (std::size_t row = 0; row < combo.choices.size(); ++row) {
+            combo.options[row] = dropdown_option_rect(popup, static_cast<int>(row), scale(1));
+            if (!IsRectEmpty(&combo.options[row])) {
+                to_screen(hwnd_, combo.options[row]);
             }
         }
     }
@@ -66,10 +73,13 @@ void MainWindow::project_extract_accessibility(AccessibleRestoreLayout& layout, 
                 layout.focused_child = child;
             }
         }
-        if (policy.expanded && dropdown_keyboard_index_ >= 0) {
-            layout.focused_child = AccessibleOverwritePolicy::first_option + dropdown_keyboard_index_;
-        } else if (keyboard_focus_.matches(FocusTargetKind::ExtractOverwrite, 0)) {
-            layout.focused_child = AccessibleOverwritePolicy::field;
+        for (std::size_t index = 0; index < layout.combos.size(); ++index) {
+            const auto& combo = *layout.combos[index];
+            if (combo.expanded && dropdown_keyboard_index_ >= 0) {
+                layout.focused_child = kRestoreComboIds[index].first_option() + dropdown_keyboard_index_;
+            } else if (combo.enabled && keyboard_focus_.matches(kRestoreDropdownFocus[index], 0)) {
+                layout.focused_child = kRestoreComboIds[index].field;
+            }
         }
     }
 }
@@ -93,10 +103,10 @@ void MainWindow::update_restore_accessibility(bool notify) {
                     layout.first_row = state_.preview_first_row;
                     layout.selected_row = state_.preview_row;
                 } else {
+                    const auto selection = assess_extract_selection(state_);
                     if (state_.active_operation == OperationKind::Extract) {
                         layout.form = AccessibleExtractForm::Running;
                     } else {
-                        const auto selection = assess_extract_selection(state_);
                         const bool idle = !operation_running(state_);
                         layout.form = idle && selection.readiness == QueueArchiveReadiness::Ready
                                           ? AccessibleExtractForm::Ready
@@ -106,8 +116,20 @@ void MainWindow::update_restore_accessibility(bool notify) {
                         }
                     }
                     layout.destination = state_.destination_directory.wstring();
-                    layout.policy = AccessibleOverwritePolicy{state_.overwrite,
-                                                              state_.active_dropdown == DropdownId::ExtractOverwrite};
+                    layout.combos[0] =
+                        AccessibleRestoreCombo{.label = L"Overwrite policy",
+                                               .description = L"Choose whether to ask before replacing existing files.",
+                                               .choices = kAccessibleOverwriteChoices,
+                                               .selected = state_.overwrite ? 1 : 0,
+                                               .expanded = state_.active_dropdown == DropdownId::ExtractOverwrite};
+                    const bool allow_encoding = selection.can_choose_name_encoding();
+                    layout.combos[1] = AccessibleRestoreCombo{
+                        .label = L"Member name encoding",
+                        .description = L"Choose how to decode member names in eligible archives.",
+                        .choices = kExtractNameEncodingLabels,
+                        .selected = dropdown_selected_index(state_, DropdownId::ExtractNameEncoding),
+                        .enabled = allow_encoding,
+                        .expanded = allow_encoding && state_.active_dropdown == DropdownId::ExtractNameEncoding};
                 }
             }
             if (!layout.preview) {
@@ -147,7 +169,8 @@ void MainWindow::update_restore_accessibility(bool notify) {
                 layout.focused_child = layout.first_queue_input() + 1;
             }
         }
-        if (has_focus && !(layout.policy && layout.policy->expanded)) {
+        if (has_focus &&
+            std::ranges::none_of(layout.combos, [](const auto& combo) { return combo && combo->expanded; })) {
             for (int index = 0; index < kPageCount; ++index) {
                 if (keyboard_focus_.matches(FocusTargetKind::Navigation, index)) {
                     layout.focused_child = layout.navigation_child(static_cast<Page>(index));
@@ -163,29 +186,46 @@ void MainWindow::update_restore_accessibility(bool notify) {
     restore_accessibility_.update(hwnd_, std::move(layout), notify);
 }
 
+// A metadata refresh can remove the format capability while the chooser is open.
+void MainWindow::dismiss_unavailable_encoding_dropdown() {
+    {
+        std::lock_guard lock(mutex_);
+        if (state_.active_dropdown != DropdownId::ExtractNameEncoding ||
+            assess_extract_selection(state_).can_choose_name_encoding()) {
+            return;
+        }
+    }
+    close_active_dropdown();
+    if (keyboard_focus_.matches(FocusTargetKind::ExtractNameEncoding, 0)) {
+        keyboard_focus_.select({FocusTargetKind::ExtractDestination, {}});
+    }
+}
+
 // Route absolute expansion, focus and selection through the existing keyboard and pointer dropdown controller.
-bool MainWindow::route_overwrite_policy_action(const AccessibleRestoreAction& action) {
+bool MainWindow::route_restore_combo_action(const AccessibleRestoreAction& action) {
+    const auto index = static_cast<std::size_t>(action.combo);
+    const auto dropdown = kRestoreDropdowns[index];
     switch (action.target) {
-    case RestoreActionTarget::ExpandOverwrite:
-        open_dropdown(DropdownId::ExtractOverwrite);
+    case RestoreActionTarget::ExpandCombo:
+        open_dropdown(dropdown);
         break;
-    case RestoreActionTarget::CollapseOverwrite:
+    case RestoreActionTarget::CollapseCombo:
         close_active_dropdown();
         break;
-    case RestoreActionTarget::OverwriteOption:
+    case RestoreActionTarget::ComboOption:
         if (action.invoke) {
-            select_dropdown_option(DropdownId::ExtractOverwrite, action.row);
+            select_dropdown_option(dropdown, action.row);
         } else {
             dropdown_keyboard_index_ = action.row;
-            reveal_dropdown_selection(DropdownId::ExtractOverwrite);
+            reveal_dropdown_selection(dropdown);
         }
         break;
-    case RestoreActionTarget::OverwriteField:
+    case RestoreActionTarget::ComboField:
         break;
     default:
         return false;
     }
-    keyboard_focus_.select({FocusTargetKind::ExtractOverwrite, {}});
+    keyboard_focus_.select({kRestoreDropdownFocus[index], {}});
     request_repaint();
     return true;
 }
@@ -200,7 +240,7 @@ void MainWindow::route_restore_accessibility_action(WPARAM generation, LPARAM ch
     if (action->focus) {
         SetFocus(hwnd_);
     }
-    if (route_overwrite_policy_action(*action)) {
+    if (route_restore_combo_action(*action)) {
         return;
     }
     if (action->target == RestoreActionTarget::AddFiles || action->target == RestoreActionTarget::AddFolder) {

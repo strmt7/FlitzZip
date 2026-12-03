@@ -461,7 +461,7 @@ TEST_CASE(main_window_accessible_stop_preserves_destination_and_allows_retry) {
     REQUIRE_EQ(accessible_name(running.Get(), 1), L"Stop");
     LONG count = 0;
     REQUIRE_EQ(running->get_accChildCount(&count), S_OK);
-    REQUIRE_EQ(count, flitzzip::app::AccessibleOverwritePolicy::last_option);
+    REQUIRE_EQ(count, flitzzip::app::kRestoreComboIds.back().last_option);
     const auto hit_at_center = [&](const RECT& rect) {
         POINT center{(rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2};
         REQUIRE_TRUE(ClientToScreen(ui.window, &center));

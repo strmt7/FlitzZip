@@ -183,8 +183,16 @@ ArchiveDestinationPlan plan_archive_destination(const ArchiveInventory& inventor
     return plan;
 }
 
-ArchiveInspection inspect_archive(const std::filesystem::path& archive_path, const ArchiveInspectionOptions& options,
-                                  const ProgressCheckpoint& checkpoint) {
+namespace {
+
+enum class InspectionRequirement { ListMembers, AllowUnlisted };
+
+// Purpose: Use one source session for format selection, optional digest and destination inspection.
+// Inputs: The source, caller policies and synchronous checkpoint. Outputs: The inventory or an admitted unlisted case.
+std::optional<ArchiveInspection> inspect_archive_with_requirement(const std::filesystem::path& archive_path,
+                                                                  const ArchiveInspectionOptions& options,
+                                                                  const ProgressCheckpoint& checkpoint,
+                                                                  InspectionRequirement requirement) {
     if (options.overwrite && !options.destination) {
         throw ArchiveError("inspect --overwrite requires --output");
     }
@@ -193,25 +201,45 @@ ArchiveInspection inspect_archive(const std::filesystem::path& archive_path, con
     const auto source = pin_source_file(archive_path);
     invoke_archive_checkpoint(checkpoint);
     const auto format = detect_archive_format(source.path());
+    if (requirement == InspectionRequirement::AllowUnlisted && !archive_supports_inspection(format)) {
+        return std::nullopt;
+    }
     if (format == ArchiveFormat::Unknown) {
         throw ArchiveError("unable to detect archive format: " + path_diagnostic_utf8(source.path()));
     }
-    if (options.name_encoding && !archive_format_info(format).supports_name_encoding) {
-        throw ArchiveError("--name-encoding is supported only for formats with selectable member name encoding");
+    auto name_encoding = options.name_encoding;
+    if (name_encoding && !archive_format_info(format).supports_name_encoding) {
+        if (requirement == InspectionRequirement::ListMembers) {
+            throw ArchiveError("--name-encoding is supported only for formats with selectable member name encoding");
+        }
+        name_encoding.reset();
     }
     std::optional<std::string> source_sha256;
     if (expected && archive_supports_inspection(format)) {
         source_sha256 = require_matching_sha256(source.path(), *expected, checkpoint).hex_digest;
     }
-    auto inventory = read_archive_inventory(source.path(), format, options.name_encoding, checkpoint);
+    auto inventory = read_archive_inventory(source.path(), format, name_encoding, checkpoint);
     auto plan = options.destination ? std::optional(plan_archive_destination(inventory, *options.destination,
                                                                              checkpoint, options.overwrite, &source))
                                     : std::nullopt;
     invoke_archive_checkpoint(checkpoint);
-    return {.format = format,
-            .inventory = std::move(inventory),
-            .destination = std::move(plan),
-            .source_sha256 = std::move(source_sha256)};
+    return ArchiveInspection{.format = format,
+                             .inventory = std::move(inventory),
+                             .destination = std::move(plan),
+                             .source_sha256 = std::move(source_sha256)};
+}
+
+}  // namespace
+
+ArchiveInspection inspect_archive(const std::filesystem::path& archive_path, const ArchiveInspectionOptions& options,
+                                  const ProgressCheckpoint& checkpoint) {
+    return *inspect_archive_with_requirement(archive_path, options, checkpoint, InspectionRequirement::ListMembers);
+}
+
+std::optional<ArchiveInspection> inspect_archive_if_supported(const std::filesystem::path& archive_path,
+                                                              const ArchiveInspectionOptions& options,
+                                                              const ProgressCheckpoint& checkpoint) {
+    return inspect_archive_with_requirement(archive_path, options, checkpoint, InspectionRequirement::AllowUnlisted);
 }
 
 }  // namespace flitzzip

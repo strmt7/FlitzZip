@@ -73,9 +73,9 @@ class RestoreAutomation final : public IRawElementProviderSimple,
             *result = static_cast<IRawElementProviderFragmentRoot*>(this);
         } else if (child_ && iid == __uuidof(IInvokeProvider)) {
             *result = static_cast<IInvokeProvider*>(this);
-        } else if (is_policy_field() && iid == __uuidof(IExpandCollapseProvider)) {
+        } else if (is_combo_field() && iid == __uuidof(IExpandCollapseProvider)) {
             *result = static_cast<IExpandCollapseProvider*>(this);
-        } else if ((!child_ || is_policy_field()) && iid == __uuidof(ISelectionProvider)) {
+        } else if ((!child_ || is_combo_field()) && iid == __uuidof(ISelectionProvider)) {
             *result = static_cast<ISelectionProvider*>(this);
         } else if (child_ && iid == __uuidof(ISelectionItemProvider)) {
             *result = static_cast<ISelectionItemProvider*>(this);
@@ -214,39 +214,48 @@ class RestoreAutomation final : public IRawElementProviderSimple,
         if (FAILED(status)) {
             return automation_status(status);
         }
-        if (current.has_overwrite_policy) {
-            if (AccessibleOverwritePolicy::is_option(child_)) {
+        if (const auto index = current.combo_for_child(child_)) {
+            const auto& ids = kRestoreComboIds[*index];
+            if (ids.is_option(child_)) {
                 if (direction == NavigateDirection_Parent) {
-                    return make_child(current, AccessibleOverwritePolicy::field, result);
+                    return make_child(current, ids.field, result);
                 }
-                if ((direction == NavigateDirection_NextSibling && child_ == AccessibleOverwritePolicy::first_option) ||
-                    (direction == NavigateDirection_PreviousSibling &&
-                     child_ == AccessibleOverwritePolicy::last_option)) {
+                const LONG next = child_ + (direction == NavigateDirection_NextSibling ? 1 : -1);
+                if ((direction == NavigateDirection_NextSibling || direction == NavigateDirection_PreviousSibling) &&
+                    ids.is_option(next)) {
                     VARIANT flags{};
                     const auto read = current.object->get_accState(child_id(child_), &flags);
                     if (FAILED(read)) {
                         return automation_status(read);
                     }
                     if (!(flags.lVal & STATE_SYSTEM_INVISIBLE)) {
-                        return make_child(current, child_ + (direction == NavigateDirection_NextSibling ? 1 : -1),
-                                          result);
+                        return make_child(current, next, result);
                     }
                 }
                 return S_OK;
             }
-            if (is_policy_field() &&
-                (direction == NavigateDirection_FirstChild || direction == NavigateDirection_LastChild)) {
+            if (direction == NavigateDirection_FirstChild || direction == NavigateDirection_LastChild) {
                 ExpandCollapseState state;
                 const auto read = get_ExpandCollapseState(&state);
                 if (FAILED(read) || state != ExpandCollapseState_Expanded) {
                     return read;
                 }
-                return make_child(current,
-                                  direction == NavigateDirection_FirstChild ? AccessibleOverwritePolicy::first_option
-                                                                            : AccessibleOverwritePolicy::last_option,
-                                  result);
+                return make_child(
+                    current, direction == NavigateDirection_FirstChild ? ids.first_option() : ids.last_option, result);
             }
-            count = AccessibleOverwritePolicy::field;
+            if (direction == NavigateDirection_NextSibling && *index + 1 < current.combos.size() &&
+                current.combos[*index + 1]) {
+                return make_child(current, kRestoreComboIds[*index + 1].field, result);
+            }
+            if (direction == NavigateDirection_PreviousSibling && *index > 0 && current.combos[*index - 1]) {
+                return make_child(current, kRestoreComboIds[*index - 1].field, result);
+            }
+        }
+        for (std::size_t index = current.combos.size(); index > 0; --index) {
+            if (current.combos[index - 1]) {
+                count = kRestoreComboIds[index - 1].field;
+                break;
+            }
         }
         if (child_ && direction == NavigateDirection_Parent) {
             return root_.CopyTo(result);
@@ -361,17 +370,17 @@ class RestoreAutomation final : public IRawElementProviderSimple,
                               : UIA_E_INVALIDOPERATION;
     }
     HRESULT STDMETHODCALLTYPE Expand() override {
-        return set_policy_expanded(true);
+        return set_combo_expanded(true);
     }
     HRESULT STDMETHODCALLTYPE Collapse() override {
-        return set_policy_expanded(false);
+        return set_combo_expanded(false);
     }
     HRESULT STDMETHODCALLTYPE get_ExpandCollapseState(ExpandCollapseState* state) override {
         if (!state) {
             return E_POINTER;
         }
         *state = ExpandCollapseState_Collapsed;
-        if (!is_policy_field()) {
+        if (!is_combo_field()) {
             return UIA_E_INVALIDOPERATION;
         }
         VARIANT flags{};
@@ -414,14 +423,14 @@ class RestoreAutomation final : public IRawElementProviderSimple,
             return E_POINTER;
         }
         *result = nullptr;
-        if (client_.has_overwrite_policy && AccessibleOverwritePolicy::is_option(child_)) {
+        if (const auto index = client_.combo_for_child(child_); index && kRestoreComboIds[*index].is_option(child_)) {
             BOOL selected;
             const auto status = get_IsSelected(&selected);
             if (FAILED(status)) {
                 return status;
             }
             ComPtr<IRawElementProviderFragment> field;
-            const auto created = make_child(client_, AccessibleOverwritePolicy::field, field.GetAddressOf());
+            const auto created = make_child(client_, kRestoreComboIds[*index].field, field.GetAddressOf());
             return FAILED(created) ? created : field.CopyTo(result);
         }
         return root_node()->QueryInterface(IID_PPV_ARGS(result));
@@ -437,11 +446,20 @@ class RestoreAutomation final : public IRawElementProviderSimple,
         }
         VARIANT id{};
         HRESULT status;
-        if (is_policy_field()) {
-            VARIANT flags{};
-            status = current.object->get_accState(child_id(AccessibleOverwritePolicy::first_option), &flags);
-            id = child_id((flags.lVal & STATE_SYSTEM_SELECTED) ? AccessibleOverwritePolicy::first_option
-                                                               : AccessibleOverwritePolicy::last_option);
+        if (is_combo_field()) {
+            const auto& ids = kRestoreComboIds[*current.combo_for_child(child_)];
+            for (LONG option = ids.first_option(); option <= ids.last_option; ++option) {
+                VARIANT flags{};
+                const auto read = current.object->get_accState(child_id(option), &flags);
+                if (FAILED(read)) {
+                    return automation_status(read);
+                }
+                if (flags.lVal & STATE_SYSTEM_SELECTED) {
+                    id = child_id(option);
+                    break;
+                }
+            }
+            status = S_OK;
         } else {
             status = current.object->get_accSelection(&id);
         }
@@ -486,18 +504,27 @@ class RestoreAutomation final : public IRawElementProviderSimple,
     }
 
   private:
-    bool is_policy_field() const {
-        return client_.has_overwrite_policy && child_ == AccessibleOverwritePolicy::field;
+    bool is_combo_field() const {
+        const auto index = client_.combo_for_child(child_);
+        return index && child_ == kRestoreComboIds[*index].field;
     }
     // Send an absolute request even if another client has an opposite action waiting on the UI thread.
-    HRESULT set_policy_expanded(bool expand) {
+    HRESULT set_combo_expanded(bool expand) {
         ExpandCollapseState state;
         const auto status = get_ExpandCollapseState(&state);
         if (FAILED(status)) {
             return status;
         }
-        const auto request =
-            expand ? AccessibleOverwritePolicy::expand_request : AccessibleOverwritePolicy::collapse_request;
+        VARIANT flags{};
+        const auto read = client_.object->get_accState(child_id(child_), &flags);
+        if (FAILED(read)) {
+            return automation_status(read);
+        }
+        if (flags.lVal & STATE_SYSTEM_UNAVAILABLE) {
+            return UIA_E_ELEMENTNOTENABLED;
+        }
+        const auto& ids = kRestoreComboIds[*client_.combo_for_child(child_)];
+        const auto request = expand ? ids.expand_request : ids.collapse_request();
         return PostMessageW(window_, RestoreAccessibility::action_message, client_.generation, request) ? S_OK : E_FAIL;
     }
     RestoreAutomation* root_node() {
@@ -544,17 +571,33 @@ ComPtr<IRawElementProviderSimple> make_restore_automation(HWND window,
     return provider;
 }
 
-// Publish policy changes on the field that owns the two choices, including the selected item after its popup closes.
-static void notify_overwrite_policy(IRawElementProviderSimple* root, const OverwritePolicyChange& change) {
-    if (!change.expanded && !change.overwrite) {
+// Publish changes on the field that owns the choices, even after its popup closes.
+static void notify_combo(IRawElementProviderSimple* root, const RestoreComboChange& change, bool last) {
+    if (!change.expanded && !change.selected && !change.enabled) {
         return;
     }
     ComPtr<IRawElementProviderFragment> tree, field;
-    ComPtr<IRawElementProviderSimple> control;
     if (FAILED(root->QueryInterface(IID_PPV_ARGS(tree.GetAddressOf()))) ||
-        FAILED(tree->Navigate(NavigateDirection_LastChild, field.GetAddressOf())) || !field ||
-        FAILED(field.As(&control))) {
+        FAILED(tree->Navigate(NavigateDirection_LastChild, field.GetAddressOf())) || !field) {
         return;
+    }
+    if (!last) {
+        ComPtr<IRawElementProviderFragment> previous;
+        if (FAILED(field->Navigate(NavigateDirection_PreviousSibling, previous.GetAddressOf())) || !previous) {
+            return;
+        }
+        field = std::move(previous);
+    }
+    ComPtr<IRawElementProviderSimple> control;
+    if (FAILED(field.As(&control))) {
+        return;
+    }
+    if (change.enabled) {
+        VARIANT previous{}, current{};
+        previous.vt = current.vt = VT_BOOL;
+        previous.boolVal = *change.enabled ? VARIANT_FALSE : VARIANT_TRUE;
+        current.boolVal = *change.enabled ? VARIANT_TRUE : VARIANT_FALSE;
+        UiaRaiseAutomationPropertyChangedEvent(control.Get(), UIA_IsEnabledPropertyId, previous, current);
     }
     if (change.expanded) {
         const auto opened = child_id(ExpandCollapseState_Expanded);
@@ -563,7 +606,7 @@ static void notify_overwrite_policy(IRawElementProviderSimple* root, const Overw
                                                *change.expanded ? closed : opened, *change.expanded ? opened : closed);
         UiaRaiseStructureChangedEvent(control.Get(), StructureChangeType_ChildrenInvalidated, nullptr, 0);
     }
-    if (change.overwrite) {
+    if (change.selected) {
         ComPtr<ISelectionProvider> selection;
         SAFEARRAY* items = nullptr;
         if (SUCCEEDED(control.As(&selection)) && SUCCEEDED(selection->GetSelection(&items)) && items) {
@@ -580,14 +623,16 @@ static void notify_overwrite_policy(IRawElementProviderSimple* root, const Overw
 }
 
 void notify_restore_automation(IRawElementProviderSimple* root, bool reordered, bool selected, bool focused,
-                               const OverwritePolicyChange& policy) {
+                               const std::array<RestoreComboChange, kRestoreComboIds.size()>& changes) {
     if (!root || !UiaClientsAreListening()) {
         return;
     }
     if (reordered) {
         UiaRaiseStructureChangedEvent(root, StructureChangeType_ChildrenInvalidated, nullptr, 0);
     }
-    notify_overwrite_policy(root, policy);
+    for (std::size_t index = 0; index < changes.size(); ++index) {
+        notify_combo(root, changes[index], index + 1 == changes.size() || !changes[index + 1].present);
+    }
     ComPtr<IRawElementProviderFragmentRoot> fragment;
     ComPtr<IRawElementProviderFragment> item;
     if (focused && SUCCEEDED(root->QueryInterface(IID_PPV_ARGS(fragment.GetAddressOf()))) &&

@@ -1,9 +1,12 @@
 #include "test_util.hpp"
 
+#include "app/extract_preflight.hpp"
 #include "app/extract_preview.hpp"
 #include "zip/zip_adapter.hpp"
 
+#include <array>
 #include <fstream>
+#include <optional>
 
 namespace {
 
@@ -46,6 +49,39 @@ TEST_CASE(extract_preview_groups_mixed_sources_under_their_actual_destinations) 
     REQUIRE_EQ(group.inspection->inventory.members.front().size, 5U);
     REQUIRE_TRUE(!group.inspection->inventory.members.front().directory);
     REQUIRE_EQ(group.inspection->destination->members.front(), flitzzip::DestinationStatus::Available);
+}
+
+// Purpose: Report a source that vanished after queue admission as a restore error.
+// Inputs: The selected path formerly contained a stream without an inventory reader.
+// Outputs: Preview and occupied-destination preflight report the same open failure without writing files.
+TEST_CASE(extract_preview_reports_a_missing_unlisted_source_as_an_error) {
+    const auto root = test_temp_dir("missing-unlisted-preview");
+    const auto archive = root / "plain.gz";
+    std::ofstream(archive, std::ios::binary).write("\x1f\x8b\x08", 3);
+    const auto destination = root / "restore";
+    const std::array sources{archive};
+    const auto present = flitzzip::app::preview_extract_archives(sources, destination, std::nullopt, false);
+    REQUIRE_TRUE(!present.archives.front().inspection && present.archives.front().error.empty());
+    std::filesystem::remove(archive);
+    const auto missing = flitzzip::app::preview_extract_archives(sources, destination, std::nullopt, false);
+    REQUIRE_EQ(missing.row_count, 1U);
+    REQUIRE_EQ(missing.archives.front().source, archive);
+    REQUIRE_TRUE(!missing.archives.front().inspection && !missing.archives.front().error.empty());
+    REQUIRE_TRUE(!std::filesystem::exists(destination));
+
+    std::filesystem::create_directory(destination);
+    const auto sentinel = destination / "keep.txt";
+    std::ofstream(sentinel) << "keep";
+    const std::array outputs{destination};
+    bool reported = false;
+    try {
+        (void)flitzzip::app::review_extract_destinations(sources, outputs, std::nullopt);
+    } catch (const flitzzip::ArchiveError& error) {
+        REQUIRE_EQ(std::string(error.what()), missing.archives.front().error);
+        reported = true;
+    }
+    REQUIRE_TRUE(reported);
+    REQUIRE_EQ(std::filesystem::file_size(sentinel), 4U);
 }
 
 TEST_CASE(extract_preview_rechecks_existing_files_and_propagates_one_shot_cancellation) {

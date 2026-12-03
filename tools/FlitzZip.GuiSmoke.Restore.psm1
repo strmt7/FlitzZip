@@ -78,6 +78,17 @@ function Invoke-GuiRestoreButton {
     $invoke.Invoke()
 }
 
+# Purpose: Verify the packaged encoding field remains discoverable when the checked archives use declared names.
+# Inputs: An Extract window with an empty selection or a ZIP. Outputs: Requires disabled native combo geometry.
+function Assert-GuiNameEncodingUnavailable {
+    param([IntPtr]$Handle)
+    $field = Wait-GuiPreviewElement -Handle $Handle -Name 'Member name encoding'
+    if ($field.Current.ControlType -ne [Windows.Automation.ControlType]::ComboBox -or
+        $field.Current.IsEnabled -or $field.Current.IsKeyboardFocusable -or $field.Current.BoundingRectangle.IsEmpty) {
+        throw 'Member name encoding must be a visible unavailable combo box for this selection.'
+    }
+}
+
 # Exercise the packaged combo box across two changes and return to the default-Cancel recovery workflow.
 function Test-GuiOverwritePolicy {
     param([IntPtr]$Handle)
@@ -182,6 +193,7 @@ function Test-GuiRestorePreview {
             throw "Without a checked archive, '$name' must be visible and unavailable."
         }
     }
+    Assert-GuiNameEncodingUnavailable -Handle $Handle
     Invoke-GuiRestoreButton -Handle $Handle -Name 'Destination'
     [void](Wait-GuiPreviewElement -Handle $Handle -Name ('Destination: ' + $Destination))
     Test-GuiOverwritePolicy -Handle $Handle
@@ -191,6 +203,7 @@ function Test-GuiRestorePreview {
     Invoke-ClientKey -Handle $Handle -VirtualKey 0x20
     Invoke-GuiRestoreButton -Handle $Handle -Name 'Extract'
     [void](Wait-GuiPreviewElement -Handle $Handle -Name ('Destination: ' + $Destination))
+    Assert-GuiNameEncodingUnavailable -Handle $Handle
     Write-Information 'Configured the destination with no checked archive and retained it after reselecting the Explorer input.' -InformationAction Continue
     Test-GuiMissingRestoreInput -Handle $Handle -ProcessId $ProcessId -Archive $Archive -OpenButton $openButton `
         -ScreenshotPath "$BasePath-Blocked-Archive$Extension" -CaptureSize $CaptureSize

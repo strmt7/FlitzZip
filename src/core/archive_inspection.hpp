@@ -100,4 +100,10 @@ ArchiveInspection inspect_archive(const std::filesystem::path& archive_path,
                                   const ArchiveInspectionOptions& options = {},
                                   const ProgressCheckpoint& checkpoint = {});
 
+// Allow batch preview to report a pinned source whose format has no inventory reader. Apply an explicit name
+// override only when the detected format supports it. A failure opening or inspecting the source still propagates.
+std::optional<ArchiveInspection> inspect_archive_if_supported(const std::filesystem::path& archive_path,
+                                                              const ArchiveInspectionOptions& options,
+                                                              const ProgressCheckpoint& checkpoint = {});
+
 }  // namespace flitzzip

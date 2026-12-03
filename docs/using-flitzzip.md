@@ -60,10 +60,10 @@ access to keep it in the batch, or uncheck its row in Queue to extract the other
 Batch extraction uses separate destination directories and resolves conflicting
 archive names.
 
-The Queue recognizes archive candidates by filename extension. For a renamed
-or extensionless file, the CLI can identify the format from its contents.
-Use `identify --json --` with the path, then `extract --output` with the
-destination and archive. [CLI identification and recovery](cli.md)
+The Queue admits archive candidates by filename extension. When the checked
+files share one detected format, Extract displays it. If the Queue does not
+recognize a renamed or extensionless file, use `identify --json --` with the
+path. Then use `extract --output` with the destination and archive. [CLI identification and recovery](cli.md)
 
 To restore a FLZIP archive on a PC without a compatible AMD GPU, open
 **Settings**, turn off **Require AMD GPU acceleration**, then choose **Apply**.
@@ -83,6 +83,8 @@ the wrong names, choose **UTF-8**, preview again, then start extraction. For an
 older CPIO or AR written in this PC's ANSI code page, choose **Windows ANSI**.
 Select **Format default** to restore each archive's own default in a mixed
 batch. TAR paths declared in PAX metadata keep their declared encoding.
+A screen reader can read the field and the current value. The field is
+unavailable while the checked selection has no eligible archive format.
 
 **Overwrite policy** is a two-choice combo box. With a screen reader, expand
 the field, choose **Ask before overwriting** or **Overwrite without asking**,

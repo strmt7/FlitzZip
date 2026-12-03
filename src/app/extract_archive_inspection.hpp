@@ -12,15 +12,8 @@ inline std::optional<ArchiveInspection> inspect_extract_archive(const std::files
                                                                 const std::filesystem::path& destination,
                                                                 std::optional<ArchivePathEncoding> encoding,
                                                                 bool overwrite, const ProgressCheckpoint& checkpoint) {
-    const auto format = detect_archive_format(source);
-    if (!archive_supports_inspection(format)) {
-        return std::nullopt;
-    }
-    ArchiveInspectionOptions options{.destination = destination, .overwrite = overwrite};
-    if (archive_format_info(format).supports_name_encoding) {
-        options.name_encoding = encoding;
-    }
-    return inspect_archive(source, options, checkpoint);
+    return inspect_archive_if_supported(
+        source, {.destination = destination, .name_encoding = encoding, .overwrite = overwrite}, checkpoint);
 }
 
 }  // namespace flitzzip::app

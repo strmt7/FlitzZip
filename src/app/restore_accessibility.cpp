@@ -22,8 +22,12 @@ struct RestoreAccessibilityState {
     LONG announced_selection = 0;
     LONG announced_focus = 0;
     bool announced_prompt = false;
-    bool announced_expanded = false;
-    bool announced_overwrite = false;
+    struct ComboState {
+        int selected = 0;
+        bool expanded = false;
+        bool enabled = true;
+    };
+    std::array<ComboState, kRestoreComboIds.size()> announced_combos;
     Microsoft::WRL::ComPtr<IRawElementProviderSimple> automation;
 };
 
@@ -41,8 +45,10 @@ LONG child_count(const AccessibleRestoreLayout& layout) {
     if (layout.preview) {
         return static_cast<LONG>(layout.preview->row_count) + 1;
     }
-    if (layout.policy) {
-        return AccessibleOverwritePolicy::last_option;
+    for (std::size_t index = layout.combos.size(); index > 0; --index) {
+        if (layout.combos[index - 1]) {
+            return kRestoreComboIds[index - 1].last_option;
+        }
     }
     if (layout.page) {
         return layout.navigation_child(Page::About) +
@@ -52,7 +58,7 @@ LONG child_count(const AccessibleRestoreLayout& layout) {
 }
 
 bool is_button(const AccessibleRestoreLayout& layout, LONG child) {
-    if (layout.policy && child >= AccessibleOverwritePolicy::field) {
+    if (layout.combo_for_child(child).has_value()) {
         return false;
     }
     return layout.prompt ? child == RestoreAccessibility::prompt_allow || child == RestoreAccessibility::prompt_cancel
@@ -79,13 +85,13 @@ RECT child_bounds(const AccessibleRestoreLayout& layout, LONG child) {
     if (const auto input = layout.queue_input(child)) {
         return (*layout.queue_inputs)[*input];
     }
-    if (layout.policy && child == AccessibleOverwritePolicy::field) {
-        return layout.policy->bounds;
-    }
-    if (layout.policy && AccessibleOverwritePolicy::is_option(child)) {
-        return layout.policy->expanded
-                   ? layout.policy->options[static_cast<std::size_t>(child - AccessibleOverwritePolicy::first_option)]
-                   : RECT{};
+    if (const auto index = layout.combo_for_child(child)) {
+        const auto& combo = *layout.combos[*index];
+        const auto& ids = kRestoreComboIds[*index];
+        if (child == ids.field) {
+            return combo.bounds;
+        }
+        return combo.expanded ? combo.options[static_cast<std::size_t>(child - ids.first_option())] : RECT{};
     }
     if (!layout.preview) {
         return layout.controls[static_cast<std::size_t>(child - 1)];
@@ -119,11 +125,11 @@ HRESULT absent(BSTR* value) {
     return S_FALSE;
 }
 
-HRESULT string_result(BSTR* value, const wchar_t* text) {
+HRESULT string_result(BSTR* value, std::wstring_view text) {
     if (!value) {
         return E_POINTER;
     }
-    *value = SysAllocString(text);
+    *value = SysAllocStringLen(text.data(), static_cast<UINT>(text.size()));
     return *value ? S_OK : E_OUTOFMEMORY;
 }
 
@@ -215,13 +221,12 @@ class RestoreAccessible final : public IAccessible {
             if (const auto input = view.queue_input(child)) {
                 return string_result(name, *input == 0 ? L"Add files" : L"Add folder");
             }
-            if (view.policy && child == AccessibleOverwritePolicy::field) {
-                return string_result(name, L"Overwrite policy");
-            }
-            if (view.policy && AccessibleOverwritePolicy::is_option(child)) {
-                return string_result(
-                    name,
-                    kOverwritePolicyOptions[static_cast<std::size_t>(child - AccessibleOverwritePolicy::first_option)]);
+            if (const auto index = view.combo_for_child(child)) {
+                const auto& combo = *view.combos[*index];
+                const auto& ids = kRestoreComboIds[*index];
+                return string_result(name, child == ids.field
+                                               ? combo.label
+                                               : combo.choices[static_cast<std::size_t>(child - ids.first_option())]);
             }
             if (view.prompt) {
                 switch (child) {
@@ -258,9 +263,9 @@ class RestoreAccessible final : public IAccessible {
     }
     HRESULT STDMETHODCALLTYPE get_accRole(VARIANT id, VARIANT* role) override {
         return query(id, [&](const auto& view, LONG child) {
-            if (view.policy && child >= AccessibleOverwritePolicy::field) {
+            if (const auto index = view.combo_for_child(child)) {
                 return integer(role,
-                               child == AccessibleOverwritePolicy::field ? ROLE_SYSTEM_COMBOBOX : ROLE_SYSTEM_LISTITEM);
+                               child == kRestoreComboIds[*index].field ? ROLE_SYSTEM_COMBOBOX : ROLE_SYSTEM_LISTITEM);
             }
             if (view.prompt) {
                 if (child == CHILDID_SELF) {
@@ -280,19 +285,24 @@ class RestoreAccessible final : public IAccessible {
             if (view.action_unavailable(child)) {
                 flags = STATE_SYSTEM_UNAVAILABLE;
             }
-            if (view.policy && child == AccessibleOverwritePolicy::field) {
-                flags |= STATE_SYSTEM_FOCUSABLE | STATE_SYSTEM_HASPOPUP |
-                         (view.policy->expanded ? STATE_SYSTEM_EXPANDED : STATE_SYSTEM_COLLAPSED);
-            }
-            if (view.policy && AccessibleOverwritePolicy::is_option(child)) {
-                flags |= STATE_SYSTEM_SELECTABLE;
-                flags |= view.policy->expanded ? STATE_SYSTEM_FOCUSABLE : STATE_SYSTEM_INVISIBLE;
-                const auto bounds = child_bounds(view, child);
-                if (IsRectEmpty(&bounds)) {
-                    flags |= STATE_SYSTEM_OFFSCREEN;
-                }
-                if (child == AccessibleOverwritePolicy::first_option + view.policy->overwrite) {
-                    flags |= STATE_SYSTEM_SELECTED;
+            if (const auto index = view.combo_for_child(child)) {
+                const auto& combo = *view.combos[*index];
+                const auto& ids = kRestoreComboIds[*index];
+                if (child == ids.field) {
+                    flags |= STATE_SYSTEM_HASPOPUP | (combo.expanded ? STATE_SYSTEM_EXPANDED : STATE_SYSTEM_COLLAPSED);
+                    if (combo.enabled) {
+                        flags |= STATE_SYSTEM_FOCUSABLE;
+                    }
+                } else {
+                    flags |= STATE_SYSTEM_SELECTABLE;
+                    flags |= combo.expanded ? STATE_SYSTEM_FOCUSABLE : STATE_SYSTEM_INVISIBLE;
+                    const auto bounds = child_bounds(view, child);
+                    if (IsRectEmpty(&bounds)) {
+                        flags |= STATE_SYSTEM_OFFSCREEN;
+                    }
+                    if (child == ids.first_option() + combo.selected) {
+                        flags |= STATE_SYSTEM_SELECTED;
+                    }
                 }
             }
             if (const auto page = view.child_page(child)) {
@@ -376,9 +386,13 @@ class RestoreAccessible final : public IAccessible {
             return S_FALSE;
         }
         if (!view->preview) {
-            if (view->policy) {
-                for (LONG child = AccessibleOverwritePolicy::last_option; child >= AccessibleOverwritePolicy::field;
-                     --child) {
+            for (std::size_t position = view->combos.size(); position > 0; --position) {
+                const auto index = position - 1;
+                if (!view->combos[index]) {
+                    continue;
+                }
+                const auto& ids = kRestoreComboIds[index];
+                for (LONG child = ids.last_option; child >= ids.field; --child) {
                     const auto bounds = child_bounds(*view, child);
                     if (PtInRect(&bounds, point)) {
                         return integer(result, child);
@@ -448,10 +462,10 @@ class RestoreAccessible final : public IAccessible {
         }
         *name = nullptr;
         return query(id, [&](const auto& view, LONG child) {
-            if (view.policy && child == AccessibleOverwritePolicy::field) {
-                return string_result(name, view.policy->expanded ? L"Close" : L"Open");
-            }
-            if (view.policy && AccessibleOverwritePolicy::is_option(child)) {
+            if (const auto index = view.combo_for_child(child)) {
+                if (child == kRestoreComboIds[*index].field) {
+                    return string_result(name, view.combos[*index]->expanded ? L"Close" : L"Open");
+                }
                 return string_result(name, L"Select");
             }
             return is_button(view, child) ? string_result(name, L"Press") : S_FALSE;
@@ -462,11 +476,11 @@ class RestoreAccessible final : public IAccessible {
             if (view.action_unavailable(child)) {
                 return E_ACCESSDENIED;
             }
-            if (view.policy && child == AccessibleOverwritePolicy::field) {
-                return post(view.policy->expanded ? AccessibleOverwritePolicy::collapse_request
-                                                  : AccessibleOverwritePolicy::expand_request);
-            }
-            if (view.policy && AccessibleOverwritePolicy::is_option(child)) {
+            if (const auto index = view.combo_for_child(child)) {
+                const auto& ids = kRestoreComboIds[*index];
+                if (child == ids.field) {
+                    return post(view.combos[*index]->expanded ? ids.collapse_request() : ids.expand_request);
+                }
                 return post(-child);
             }
             return is_button(view, child) ? post(-child) : S_FALSE;
@@ -480,10 +494,10 @@ class RestoreAccessible final : public IAccessible {
             if (view.action_unavailable(child)) {
                 return E_ACCESSDENIED;
             }
-            if (view.policy && child == AccessibleOverwritePolicy::field) {
-                return flags == SELFLAG_TAKEFOCUS ? post(child) : E_INVALIDARG;
-            }
-            if (view.policy && AccessibleOverwritePolicy::is_option(child)) {
+            if (const auto index = view.combo_for_child(child)) {
+                if (child == kRestoreComboIds[*index].field) {
+                    return flags == SELFLAG_TAKEFOCUS ? post(child) : E_INVALIDARG;
+                }
                 return post((flags & SELFLAG_TAKESELECTION) ? -child : child);
             }
             if ((!is_button(view, child) && !is_member(view, child)) ||
@@ -500,8 +514,9 @@ class RestoreAccessible final : public IAccessible {
         }
         *value = nullptr;
         return query(id, [&](const auto& view, LONG child) {
-            if (view.policy && child == AccessibleOverwritePolicy::field) {
-                return string_result(value, kOverwritePolicyOptions[view.policy->overwrite]);
+            if (const auto index = view.combo_for_child(child); index && child == kRestoreComboIds[*index].field) {
+                const auto& combo = *view.combos[*index];
+                return string_result(value, combo.choices[static_cast<std::size_t>(combo.selected)]);
             }
             if (view.form != AccessibleExtractForm::Hidden && !view.prompt &&
                 child == RestoreAccessibility::form_destination) {
@@ -516,8 +531,8 @@ class RestoreAccessible final : public IAccessible {
         }
         *value = nullptr;
         return query(id, [&](const auto& view, LONG child) {
-            if (view.policy && child == AccessibleOverwritePolicy::field) {
-                return string_result(value, L"Choose whether to ask before replacing existing files.");
+            if (const auto index = view.combo_for_child(child); index && child == kRestoreComboIds[*index].field) {
+                return string_result(value, view.combos[*index]->description);
             }
             if (!view.action_help.empty() && (child == kButton || child == RestoreAccessibility::form_start)) {
                 return string_result(value, view.action_help.c_str());
@@ -590,8 +605,9 @@ class RestoreAccessible final : public IAccessible {
 }  // namespace
 
 bool AccessibleRestoreLayout::action_unavailable(LONG id) const noexcept {
-    if (policy && AccessibleOverwritePolicy::is_option(id)) {
-        return !policy->expanded;
+    if (const auto index = combo_for_child(id)) {
+        const auto& combo = *combos[*index];
+        return !combo.enabled || (kRestoreComboIds[*index].is_option(id) && !combo.expanded);
     }
     if (const auto target = child_page(id)) {
         return navigation_locked && target != page;
@@ -622,7 +638,7 @@ void RestoreAccessibility::update(HWND window, AccessibleRestoreLayout layout, b
     bool reordered = false;
     bool selected = false;
     bool focused = false;
-    OverwritePolicyChange policy;
+    std::array<RestoreComboChange, kRestoreComboIds.size()> changes;
     DWORD dialog_event = 0;
     const LONG focus = layout.focused_child;
     const LONG selection = kFirstRow + layout.selected_row;
@@ -631,24 +647,29 @@ void RestoreAccessibility::update(HWND window, AccessibleRestoreLayout layout, b
         const auto& prior = state_->layout;
         if (layout.page != prior.page || layout.form != prior.form ||
             layout.queue_inputs.has_value() != prior.queue_inputs.has_value() ||
-            layout.policy.has_value() != prior.policy.has_value() ||
-            layout.navigation_locked != prior.navigation_locked || layout.preview != prior.preview ||
-            layout.prompt != prior.prompt || layout.destination != prior.destination ||
-            layout.action_help != prior.action_help) {
+            child_count(layout) != child_count(prior) || layout.navigation_locked != prior.navigation_locked ||
+            layout.preview != prior.preview || layout.prompt != prior.prompt ||
+            layout.destination != prior.destination || layout.action_help != prior.action_help) {
             ++state_->generation;
         }
         state_->layout = std::move(layout);
         if (notify) {
             reordered = state_->announced_generation != state_->generation;
-            if (const auto& current = state_->layout.policy) {
-                if (!reordered && current->expanded != state_->announced_expanded) {
-                    policy.expanded = current->expanded;
+            for (std::size_t index = 0; index < changes.size(); ++index) {
+                if (const auto& current = state_->layout.combos[index]) {
+                    changes[index].present = true;
+                    auto& announced = state_->announced_combos[index];
+                    if (!reordered && current->expanded != announced.expanded) {
+                        changes[index].expanded = current->expanded;
+                    }
+                    if (!reordered && current->selected != announced.selected) {
+                        changes[index].selected = current->selected;
+                    }
+                    if (!reordered && current->enabled != announced.enabled) {
+                        changes[index].enabled = current->enabled;
+                    }
+                    announced = {current->selected, current->expanded, current->enabled};
                 }
-                if (!reordered && current->overwrite != state_->announced_overwrite) {
-                    policy.overwrite = current->overwrite;
-                }
-                state_->announced_expanded = current->expanded;
-                state_->announced_overwrite = current->overwrite;
             }
             selected = state_->layout.preview && (reordered || selection != state_->announced_selection);
             focused = state_->layout.available() && focus > 0 && (reordered || focus != state_->announced_focus);
@@ -663,15 +684,20 @@ void RestoreAccessibility::update(HWND window, AccessibleRestoreLayout layout, b
         }
     }
     if (notify) {
-        notify_restore_automation(state_->automation.Get(), reordered, selected, focused, policy);
-        if (policy.expanded) {
-            NotifyWinEvent(EVENT_OBJECT_STATECHANGE, window, OBJID_CLIENT, AccessibleOverwritePolicy::field);
-            NotifyWinEvent(EVENT_OBJECT_REORDER, window, OBJID_CLIENT, AccessibleOverwritePolicy::field);
-        }
-        if (policy.overwrite) {
-            NotifyWinEvent(EVENT_OBJECT_VALUECHANGE, window, OBJID_CLIENT, AccessibleOverwritePolicy::field);
-            NotifyWinEvent(EVENT_OBJECT_SELECTION, window, OBJID_CLIENT,
-                           AccessibleOverwritePolicy::first_option + *policy.overwrite);
+        notify_restore_automation(state_->automation.Get(), reordered, selected, focused, changes);
+        for (std::size_t index = 0; index < changes.size(); ++index) {
+            const auto& change = changes[index];
+            const auto& ids = kRestoreComboIds[index];
+            if (change.expanded || change.enabled) {
+                NotifyWinEvent(EVENT_OBJECT_STATECHANGE, window, OBJID_CLIENT, ids.field);
+            }
+            if (change.expanded) {
+                NotifyWinEvent(EVENT_OBJECT_REORDER, window, OBJID_CLIENT, ids.field);
+            }
+            if (change.selected) {
+                NotifyWinEvent(EVENT_OBJECT_VALUECHANGE, window, OBJID_CLIENT, ids.field);
+                NotifyWinEvent(EVENT_OBJECT_SELECTION, window, OBJID_CLIENT, ids.first_option() + *change.selected);
+            }
         }
         if (dialog_event) {
             NotifyWinEvent(dialog_event, window, OBJID_CLIENT, CHILDID_SELF);
@@ -700,7 +726,9 @@ RestoreClient current_restore_client(HWND window, const std::weak_ptr<RestoreAcc
             return {};
         }
         client.generation = state->generation;
-        client.has_overwrite_policy = state->layout.policy.has_value();
+        for (std::size_t index = 0; index < client.combos.size(); ++index) {
+            client.combos[index] = state->layout.combos[index].has_value();
+        }
     }
     ComPtr<IAccessible> standard;
     if (SUCCEEDED(CreateStdAccessibleObject(window, OBJID_CLIENT, IID_IAccessible,
@@ -755,14 +783,19 @@ std::optional<AccessibleRestoreAction> RestoreAccessibility::action(WPARAM gener
         return {};
     }
     const auto& layout = state_->layout;
-    if (layout.policy &&
-        (child == AccessibleOverwritePolicy::expand_request || child == AccessibleOverwritePolicy::collapse_request)) {
-        const bool expand = child == AccessibleOverwritePolicy::expand_request;
-        if (expand == layout.policy->expanded) {
+    for (std::size_t index = 0; index < layout.combos.size(); ++index) {
+        const auto& ids = kRestoreComboIds[index];
+        const auto& combo = layout.combos[index];
+        const bool expand = child == ids.expand_request;
+        if (!expand && child != ids.collapse_request()) {
+            continue;
+        }
+        if (!combo || !combo->enabled || expand == combo->expanded) {
             return {};
         }
-        return AccessibleRestoreAction{expand ? RestoreActionTarget::ExpandOverwrite
-                                              : RestoreActionTarget::CollapseOverwrite};
+        return AccessibleRestoreAction{.target = expand ? RestoreActionTarget::ExpandCombo
+                                                        : RestoreActionTarget::CollapseCombo,
+                                       .combo = static_cast<RestoreComboKind>(index)};
     }
     const LONG count = child_count(layout);
     if (child < -count || child == CHILDID_SELF || child > count) {
@@ -772,12 +805,14 @@ std::optional<AccessibleRestoreAction> RestoreAccessibility::action(WPARAM gener
     if (layout.action_unavailable(id)) {
         return {};
     }
-    if (layout.policy && id == AccessibleOverwritePolicy::field) {
-        return AccessibleRestoreAction{RestoreActionTarget::OverwriteField};
-    }
-    if (layout.policy && AccessibleOverwritePolicy::is_option(id)) {
-        return AccessibleRestoreAction{RestoreActionTarget::OverwriteOption,
-                                       static_cast<int>(id - AccessibleOverwritePolicy::first_option), child < 0};
+    if (const auto index = layout.combo_for_child(id)) {
+        const auto& ids = kRestoreComboIds[*index];
+        const bool field = id == ids.field;
+        return AccessibleRestoreAction{.target =
+                                           field ? RestoreActionTarget::ComboField : RestoreActionTarget::ComboOption,
+                                       .row = field ? -1 : static_cast<int>(id - ids.first_option()),
+                                       .invoke = !field && child < 0,
+                                       .combo = static_cast<RestoreComboKind>(*index)};
     }
     if (const auto page = layout.child_page(id)) {
         return AccessibleRestoreAction{RestoreActionTarget::Navigation, -1, child < 0, true, {}, *page};

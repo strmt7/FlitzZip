@@ -290,6 +290,7 @@ LRESULT MainWindow::handle_message(UINT message, WPARAM wparam, LPARAM lparam) {
         show_pending_extract_overwrite_prompt();
         open_pending_operation_destination();
         show_pending_operation_summary();
+        dismiss_unavailable_encoding_dropdown();
         update_restore_accessibility(true);
         InvalidateRect(hwnd_, nullptr, FALSE);
         return 0;

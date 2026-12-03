@@ -811,14 +811,8 @@ std::vector<std::wstring> dropdown_options(DropdownId id, const UiState& state) 
         }();
     case DropdownId::ExtractOverwrite:
         return {kOverwritePolicyOptions.begin(), kOverwritePolicyOptions.end()};
-    case DropdownId::ExtractNameEncoding: {
-        std::vector<std::wstring> labels;
-        for (const auto& choice : kArchiveNameEncodingChoices) {
-            labels.emplace_back(choice.label);
-        }
-        labels.emplace_back(kFormatDefaultEncodingLabel);
-        return labels;
-    }
+    case DropdownId::ExtractNameEncoding:
+        return {kExtractNameEncodingLabels.begin(), kExtractNameEncodingLabels.end()};
     case DropdownId::HistoryOperation:
         return {history_operation_filter_text(0), history_operation_filter_text(1), history_operation_filter_text(2),
                 history_operation_filter_text(3), history_operation_filter_text(4)};
@@ -864,8 +858,10 @@ int dropdown_selected_index(const UiState& state, DropdownId id) {
     case DropdownId::ExtractOverwrite:
         return state.overwrite ? 1 : 0;
     case DropdownId::ExtractNameEncoding:
-        return state.extract_name_encoding_index < 0 ? static_cast<int>(kArchiveNameEncodingChoices.size())
-                                                     : state.extract_name_encoding_index;
+        return state.extract_name_encoding_index < 0
+                   ? static_cast<int>(kArchiveNameEncodingChoices.size())
+                   : std::min(state.extract_name_encoding_index,
+                              static_cast<int>(kArchiveNameEncodingChoices.size()) - 1);
     case DropdownId::HistoryOperation:
         return state.history_operation_filter_index;
     case DropdownId::HistoryStatus:

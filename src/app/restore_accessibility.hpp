@@ -6,7 +6,9 @@
 #include <climits>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
+#include <string_view>
 #include <windows.h>
 
 struct IRawElementProviderSimple;
@@ -19,22 +21,42 @@ struct RestoreAccessibilityState;
 
 enum class AccessibleExtractForm { Hidden, Waiting, Ready, Running };
 
-// On Extract the three primary controls and the navigation rail precede the policy field and its two options.
-struct AccessibleOverwritePolicy {
-    static constexpr LONG field = 4 + kPageCount;
-    static constexpr LONG first_option = field + 1;
-    static constexpr LONG last_option = field + 2;
-    // Absolute requests let two clients expand or collapse the same field idempotently.
-    static constexpr LONG expand_request = LONG_MAX;
-    static constexpr LONG collapse_request = LONG_MAX - 1;
-    bool overwrite = false;
+// The existing overwrite control keeps its child IDs. The encoding control follows it.
+enum class RestoreComboKind { Overwrite, NameEncoding };
+
+struct RestoreComboIds {
+    LONG field;
+    LONG last_option;
+    LONG expand_request;
+
+    [[nodiscard]] constexpr LONG first_option() const noexcept {
+        return field + 1;
+    }
+    [[nodiscard]] constexpr LONG collapse_request() const noexcept {
+        return expand_request - 1;
+    }
+    [[nodiscard]] constexpr bool is_option(LONG child) const noexcept {
+        return child >= first_option() && child <= last_option;
+    }
+    [[nodiscard]] constexpr bool contains(LONG child) const noexcept {
+        return child == field || is_option(child);
+    }
+};
+
+inline constexpr std::array kRestoreComboIds{
+    RestoreComboIds{4 + kPageCount, 6 + kPageCount, LONG_MAX},
+    RestoreComboIds{7 + kPageCount, 10 + kPageCount, LONG_MAX - 2},
+};
+
+struct AccessibleRestoreCombo {
+    std::wstring_view label;
+    std::wstring_view description;
+    std::span<const std::wstring_view> choices;
+    int selected = 0;
+    bool enabled = true;
     bool expanded = false;
     RECT bounds{};
-    std::array<RECT, 2> options{};
-
-    [[nodiscard]] static bool is_option(LONG child) noexcept {
-        return child >= first_option && child <= last_option;
-    }
+    std::array<RECT, 3> options{};
 };
 
 // Screen-coordinate projection of the GDI controls. The prompt snapshot identifies exactly one overwrite review.
@@ -55,7 +77,17 @@ struct AccessibleRestoreLayout {
     std::optional<Page> page;
     NavigationRail navigation;
     std::optional<std::array<RECT, 2>> queue_inputs;
-    std::optional<AccessibleOverwritePolicy> policy;
+    std::array<std::optional<AccessibleRestoreCombo>, kRestoreComboIds.size()> combos;
+
+    // Return the owning combo index for a visible field or one of its stable option IDs.
+    [[nodiscard]] std::optional<std::size_t> combo_for_child(LONG id) const noexcept {
+        for (std::size_t index = 0; index < combos.size(); ++index) {
+            if (combos[index] && kRestoreComboIds[index].contains(id)) {
+                return index;
+            }
+        }
+        return std::nullopt;
+    }
     bool navigation_locked = false;
     AccessibleExtractForm form = AccessibleExtractForm::Hidden;
 
@@ -98,10 +130,10 @@ enum class RestoreActionTarget {
     Navigation,
     AddFiles,
     AddFolder,
-    OverwriteField,
-    ExpandOverwrite,
-    CollapseOverwrite,
-    OverwriteOption
+    ComboField,
+    ExpandCombo,
+    CollapseCombo,
+    ComboOption
 };
 
 struct AccessibleRestoreAction {
@@ -111,6 +143,7 @@ struct AccessibleRestoreAction {
     bool focus = true;
     std::shared_ptr<const ExtractOverwritePrompt> prompt;
     Page page = Page::Queue;
+    RestoreComboKind combo = RestoreComboKind::Overwrite;
 };
 
 class RestoreAccessibility {

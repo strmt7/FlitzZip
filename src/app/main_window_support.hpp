@@ -185,6 +185,8 @@ std::filesystem::path extraction_output_path_for(const UiState& state);
 const ArchiveNameEncodingChoice& selected_name_encoding(const UiState& state);
 // A mixed restore can use each format's default until an explicit selection applies to every eligible input.
 inline constexpr std::wstring_view kFormatDefaultEncodingLabel = L"Format default";
+inline constexpr std::array kExtractNameEncodingLabels{
+    kArchiveNameEncodingChoices[0].label, kArchiveNameEncodingChoices[1].label, kFormatDefaultEncodingLabel};
 std::optional<ArchivePathEncoding> extract_name_encoding_override(const UiState& state);
 OperationStats extract_detected_archive(ArchiveFormat archive_format, const std::filesystem::path& archive,
                                         const std::filesystem::path& output, bool gpu_required, bool overwrite,
