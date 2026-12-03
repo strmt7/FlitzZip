@@ -171,6 +171,38 @@ TEST_CASE(wim_fixture_extracts_with_native_adapter) {
     flitzzip_test::export_compat_fixture(fixture, destination);
 }
 
+TEST_CASE(wim_copy_window_preserves_mixed_sizes_and_nested_names) {
+    flitzzip_test::ScopedTestDirectory root{test_temp_dir("wim-mixed-copy-windows")};
+    (void)flitzzip::extract_wim(wim_fixture_path("basic.wim"), root.path / "initialize", false);
+    const auto source = root.path / "source";
+    const auto nested = std::filesystem::path(L"folder-\u03a9");
+    const auto empty = nested / "00-empty.bin";
+    const auto large = nested / "10-large.bin";
+    const auto small = nested / L"20-small-\u65e5.bin";
+    const std::string large_bytes(2U * 256U * 1024U + 17U, 'L');
+    const std::string small_bytes("S\0tail", 6);
+    std::filesystem::create_directories(source / nested);
+    std::ofstream(source / empty, std::ios::binary).close();
+    std::ofstream(source / large, std::ios::binary) << large_bytes;
+    std::ofstream(source / small, std::ios::binary) << small_bytes;
+    const auto archive = root.path / "mixed.wim";
+    write_unicode_wim_fixture(source, archive, 1);
+    for (const bool staged : {false, true}) {
+        const auto output = root.path / (staged ? "staged" : "direct");
+        flitzzip::OperationStats stats;
+        flitzzip::extract_with_publication({.destination = output, .validate_before_publish = staged},
+                                           [&](const auto& directory, bool overwrite) {
+                                               stats = flitzzip::extract_wim(archive, directory, overwrite);
+                                           });
+        REQUIRE_EQ(stats.output_bytes, large_bytes.size() + small_bytes.size());
+        REQUIRE_EQ(std::filesystem::file_size(output / empty), 0U);
+        REQUIRE_EQ(read_text(output / large), large_bytes);
+        REQUIRE_EQ(read_text(output / small), small_bytes);
+        REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(output), std::filesystem::directory_iterator()),
+                   1);
+    }
+}
+
 // Purpose: Preserve UTF-16 WIM names in private staging and single/multiple-image publication.
 // Inputs: Tiny library-generated images with accented, CJK, supplementary, empty-file, and directory names.
 // Outputs: Checks exact payloads and names, explicit overwrite, and private staging cleanup.

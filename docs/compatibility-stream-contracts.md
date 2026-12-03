@@ -393,8 +393,9 @@ The reproduced CPIO/CPIO.GZ and AR Unicode defects remain open.
 The 7z and WIM readers already convert library-provided UTF-16 names to UTF-8.
 Their final filesystem joins now explicitly decode that UTF-8 rather than
 passing it through the host ANSI code page. WIM's private staged-file lookup
-uses typed UTF-8 paths too; single-image output remains unprefixed and
-multiple images retain their existing `image-N/` prefixes. XAR's existing XML
+joins the typed UTF-8 member path using native separators and preserves the
+staging root's extended-length Windows prefix. Single images extract directly
+under the destination, and multiple images use `image-N/` directories. XAR's existing XML
 UTF-8 names, including decoded character references, use the same explicit
 filesystem encoding. This does not add support for other XML encodings or
 change any legacy adapter's encoding policy.
@@ -452,9 +453,10 @@ split its state. Per-call SDK bindings are restored before their local progress
 owners expire, and WIM progress contexts outlive their native handles.
 
 CAB CRT transfers and copies from the existing 7z decoded cache use 64 KiB
-windows. WIM keeps its existing 256 KiB staging-copy windows. Successful payload
-writes advance the publication byte counter once. Final close and cancellation
-notification precede guarded file publication; entry completion follows it.
+windows. WIM reuses one 256 KiB buffer for staged payload copies and allocates
+it for the first nonempty payload. Successful payload writes advance the
+publication byte counter once. Final close and cancellation notification
+precede guarded file publication; entry completion follows it.
 Cancellation before publication preserves that target and removes private output.
 Earlier completed files can remain after a later interruption.
 

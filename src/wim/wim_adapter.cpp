@@ -563,8 +563,9 @@ WimMetadata scan_wim_metadata(const WimRuntime& runtime, const std::filesystem::
 // `normalize_archive_path_key`. Outputs: Returns a native-separated path below `root`; this function does not validate
 // untrusted input.
 std::filesystem::path join_normalized_path(const std::filesystem::path& root, const std::string& normalized_path) {
-    return (root / std::filesystem::path(std::u8string(normalized_path.begin(), normalized_path.end())))
-        .lexically_normal();
+    auto relative = std::filesystem::path(std::u8string(normalized_path.begin(), normalized_path.end()));
+    // The member path is already normalized. Preserve the staging root's extended Windows prefix.
+    return root / relative.make_preferred();
 }
 
 // Purpose: Reserve a private staging directory for a wimlib image apply operation.
@@ -574,68 +575,53 @@ ReservedFilePublishTarget reserve_wim_stage(const std::filesystem::path& destina
     return reserve_file_publish_target(destination / ".flitzzip-wim-stage");
 }
 
-// Purpose: Remove only the state-bound private WIM staging directory.
-// Inputs: `stage` is the reserved staging directory returned by `reserve_wim_stage`.
-// Outputs: Releases its locks and best-effort removes the private tree.
-void cleanup_wim_stage(const ReservedFilePublishTarget& stage) {
-    cleanup_file_publish_target(stage);
-}
-
 // Purpose: Copy one staged WIM payload through the standard verified publication path.
 // Inputs: `source` is the private staged file, `target` is the final safe output path, `expected_size` is the validated
-// file size, and `overwrite` controls replacement. Outputs: Publishes the file atomically or throws after cleaning the
-// temporary publication target.
+// file size, and `overwrite` controls replacement. The caller lends one buffer for successive payloads.
+// Outputs: Publishes the file atomically or throws after cleaning the temporary publication target.
 void publish_staged_wim_file(const std::filesystem::path& source, const std::filesystem::path& target,
-                             std::uint64_t expected_size, bool overwrite, ProgressState& progress,
-                             const ProgressCallback& progress_callback) {
+                             std::uint64_t expected_size, bool overwrite, std::vector<char>& buffer,
+                             ProgressState& progress, const ProgressCallback& progress_callback) {
     const auto staged_source = pin_source_file(source);
     if (staged_source.size() != expected_size) {
         throw ArchiveError("staged WIM payload size does not match validated metadata: " +
                            path_diagnostic_utf8(source));
     }
     const auto temporary = reserve_file_publish_target(target);
-    bool temporary_active = true;
-    try {
-        std::ifstream input(staged_source.path(), std::ios::binary);
-        if (!input) {
-            throw ArchiveError("failed to open staged WIM payload: " + path_diagnostic_utf8(source));
-        }
-        std::ofstream output(temporary.file, std::ios::binary);
-        if (!output) {
-            throw ArchiveError("failed to create temporary WIM extraction target: " + path_diagnostic_utf8(target));
-        }
-        std::vector<char> buffer(kWimCopyBufferBytes);
-        std::uint64_t copied = 0;
-        while (copied < expected_size) {
-            publish_progress(progress, progress_callback);
-            const auto remaining = expected_size - copied;
-            const auto requested = static_cast<std::size_t>(std::min<std::uint64_t>(remaining, buffer.size()));
-            input.read(buffer.data(), static_cast<std::streamsize>(requested));
-            const auto read = static_cast<std::size_t>(input.gcount());
-            if (read == 0U) {
-                throw ArchiveError("staged WIM payload ended early: " + path_diagnostic_utf8(source));
-            }
-            output.write(buffer.data(), static_cast<std::streamsize>(read));
-            if (!output) {
-                throw ArchiveError("failed to write temporary WIM extraction target: " + path_diagnostic_utf8(target));
-            }
-            copied += read;
-            progress.add_bytes(read);
-        }
-        output.close();
-        if (!output) {
-            throw ArchiveError("failed to finalize temporary WIM extraction target: " + path_diagnostic_utf8(target));
-        }
-        publish_progress(progress, progress_callback);
-        commit_verified_file(temporary, target, overwrite);
-        cleanup_file_publish_target(temporary);
-        temporary_active = false;
-    } catch (...) {
-        if (temporary_active) {
-            cleanup_file_publish_target(temporary);
-        }
-        throw;
+    std::ifstream input(staged_source.path(), std::ios::binary);
+    if (!input) {
+        throw ArchiveError("failed to open staged WIM payload: " + path_diagnostic_utf8(source));
     }
+    std::ofstream output(temporary.file, std::ios::binary);
+    if (!output) {
+        throw ArchiveError("failed to create temporary WIM extraction target: " + path_diagnostic_utf8(target));
+    }
+    if (expected_size != 0U && buffer.empty()) {
+        buffer.resize(kWimCopyBufferBytes);
+    }
+    std::uint64_t copied = 0;
+    while (copied < expected_size) {
+        publish_progress(progress, progress_callback);
+        const auto remaining = expected_size - copied;
+        const auto requested = static_cast<std::size_t>(std::min<std::uint64_t>(remaining, buffer.size()));
+        input.read(buffer.data(), static_cast<std::streamsize>(requested));
+        const auto read = static_cast<std::size_t>(input.gcount());
+        if (read == 0U) {
+            throw ArchiveError("staged WIM payload ended early: " + path_diagnostic_utf8(source));
+        }
+        output.write(buffer.data(), static_cast<std::streamsize>(read));
+        if (!output) {
+            throw ArchiveError("failed to write temporary WIM extraction target: " + path_diagnostic_utf8(target));
+        }
+        copied += read;
+        progress.add_bytes(read);
+    }
+    output.close();
+    if (!output) {
+        throw ArchiveError("failed to finalize temporary WIM extraction target: " + path_diagnostic_utf8(target));
+    }
+    publish_progress(progress, progress_callback);
+    commit_verified_file(temporary, target, overwrite);
 }
 
 // Purpose: Stage every WIM image through wimlib after metadata validation.
@@ -663,6 +649,7 @@ void publish_wim_entries(const WimMetadata& metadata, const std::filesystem::pat
                          const ProgressCallback& progress_callback) {
     ProgressState progress;
     progress.start(OperationKind::Extract, metadata.total_file_bytes, metadata.entries.size());
+    std::vector<char> buffer;
     for (const auto& entry : metadata.entries) {
         progress.set_current(entry.output_path);
         publish_progress(progress, progress_callback);
@@ -672,7 +659,7 @@ void publish_wim_entries(const WimMetadata& metadata, const std::filesystem::pat
         } else {
             const auto image_stage = stage / ("image-" + std::to_string(entry.image));
             const auto source = join_normalized_path(image_stage, entry.source_path);
-            publish_staged_wim_file(source, target, entry.size, overwrite, progress, progress_callback);
+            publish_staged_wim_file(source, target, entry.size, overwrite, buffer, progress, progress_callback);
         }
         progress.finish_entry();
         publish_progress(progress, progress_callback);
@@ -698,19 +685,11 @@ OperationStats extract_wim(const std::filesystem::path& archive_path, const std:
     const auto validation_checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
     const auto metadata = scan_wim_metadata(runtime, archive_source.path(), validation_checkpoint, native_progress);
     create_verified_directories(destination);
-    const auto stage = reserve_wim_stage(destination);
-    bool stage_active = true;
-    try {
+    {
+        const auto stage = reserve_wim_stage(destination);
         stage_wim_images(runtime, archive_source.path(), metadata, stage.directory, validation_checkpoint,
                          native_progress);
         publish_wim_entries(metadata, destination, stage.directory, overwrite, progress_callback);
-        cleanup_wim_stage(stage);
-        stage_active = false;
-    } catch (...) {
-        if (stage_active) {
-            cleanup_wim_stage(stage);
-        }
-        throw;
     }
 
     OperationStats stats;
