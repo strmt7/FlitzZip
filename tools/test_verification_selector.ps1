@@ -725,6 +725,7 @@ foreach ($path in @('CMakeLists.txt', 'tools/test_cpu_distribution.ps1', 'tools/
         'src/app/settings_file.cpp', 'src/app/settings_json.cpp', 'src/app/settings_json.hpp', 'src/app/settings_storage.hpp',
         'src/core/archive_format.cpp', 'src/core/archive_format.hpp', 'tests/cpp/test_archive_format.cpp',
         'src/core/archive_operations.cpp', 'src/core/archive_operations.hpp', 'src/core/file_publish.cpp', 'src/core/file_publish.hpp',
+        'src/core/file_manifest.cpp', 'src/core/file_manifest.hpp', 'tests/cpp/test_file_manifest.cpp',
         'src/core/integrity.cpp', 'src/core/integrity.hpp', 'tests/cpp/test_integrity.cpp',
         'src/cli/main.cpp', 'src/cli/format_output.hpp', 'src/cli/inspection_output.hpp', 'src/cli/json_output.hpp',
         'src/cli/statistics_output.hpp', 'src/cli/usage_output.hpp', 'src/cli/verification_output.hpp',

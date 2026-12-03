@@ -33,6 +33,7 @@ on:
       - src/cli/verification_output.hpp
       - src/core/archive_format.*
       - src/core/archive_operations.*
+      - src/core/file_manifest.*
       - src/core/file_publish.*
       - src/core/integrity.*
       - src/sevenzip/sevenzip_adapter.*
@@ -41,6 +42,7 @@ on:
       - third_party/lzma_sdk/C/7zDec.c
       - third_party/miniz/miniz_tinfl.*
       - tests/cpp/test_archive_format.cpp
+      - tests/cpp/test_file_manifest.cpp
       - tests/cpp/test_integrity.cpp
       - tests/cpp/test_main_window_extraction.cpp
       - tests/cpp/test_main_window_automation.cpp

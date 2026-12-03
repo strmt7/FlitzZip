@@ -105,16 +105,15 @@ HANDLE open_source_directory(const std::filesystem::path& directory) {
 }
 
 // Purpose: Open and pin every existing source-parent component from root to leaf.
-// Inputs: `parent` is the normalized absolute parent directory.
+// Inputs: `parent` is the normalized absolute parent in ordinary drive or UNC form.
 // Outputs: Returns ordered owned handles or closes partial state and throws.
 std::vector<windows_detail::HandleOwner> pin_source_parent_chain(const std::filesystem::path& parent) {
     std::vector<windows_detail::HandleOwner> handles;
-    const auto regular = windows_regular_path(parent);
-    auto current = regular.root_path();
+    auto current = parent.root_path();
     if (current.empty())
         throw SecurityError("source path has no absolute root");
     handles.push_back(windows_detail::HandleOwner(open_source_directory(current)));
-    for (const auto& component : regular.relative_path()) {
+    for (const auto& component : parent.relative_path()) {
         if (component.empty() || component == L".")
             continue;
         if (component == L"..")
@@ -154,7 +153,7 @@ SourceFileIdentity source_identity_from_handle(HANDLE handle) {
 // Inputs: `path` is a normalized absolute regular-file path and `state` receives all owned handles.
 // Outputs: Returns the file identity and appends its handle, or throws after cleaning state through RAII.
 SourceFileIdentity open_locked_source(const std::filesystem::path& path, ManifestSourceLockState& state) {
-    state.handles = pin_source_parent_chain(path.parent_path());
+    state.handles = pin_source_parent_chain(windows_regular_path(path).parent_path());
     const auto text = windows_api_path(path);
     windows_detail::HandleOwner handle(CreateFileW(text.c_str(), GENERIC_READ | FILE_READ_ATTRIBUTES, FILE_SHARE_READ,
                                                    nullptr, OPEN_EXISTING,
@@ -282,7 +281,10 @@ void add_path(Manifest& manifest, const std::filesystem::path& root_parent, cons
     }
 #endif
 
-    const auto relative = std::filesystem::relative(path, root_parent, ec);
+    // A standalone file's archive name is its basename, including when its parent is a drive root.
+    const auto relative = depth == 0U && std::filesystem::is_regular_file(status)
+                              ? path.filename()
+                              : std::filesystem::relative(path, root_parent, ec);
     if (ec) {
         throw ArchiveError("cannot create relative archive path: " + path_diagnostic_utf8(path));
     }
