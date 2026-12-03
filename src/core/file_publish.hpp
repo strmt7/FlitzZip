@@ -15,26 +15,26 @@ struct ReservedFilePublishTarget {
     std::shared_ptr<FilePublishReservationState> state;
 };
 
-// Purpose: Create and validate a directory chain without traversing Windows reparse points.
+// Purpose: Create a directory chain for archive output.
 // Inputs: `directory` is the absolute or relative directory path to create and validate.
-// Outputs: Creates missing directories or throws while the chain cannot be proven reparse-free.
+// Outputs: Creates missing directories or throws on failure. On Windows the chain is checked for reparse points.
 void create_verified_directories(const std::filesystem::path& directory);
 
 // Purpose: Reserve a private temporary file target beside a final output file.
 // Inputs: `target` is the final file path that will later receive verified bytes.
-// Outputs: Returns normalized native I/O paths with shared ownership; the last owner cleans abandoned staging.
-// Windows paths use extended-length form. Throws on reservation failure.
+// Outputs: Returns native I/O paths and a shared reservation. Windows paths use extended-length form. The last owner
+// cleans abandoned staging. A failed reservation throws.
 ReservedFilePublishTarget reserve_file_publish_target(const std::filesystem::path& target);
 
-// Purpose: Remove a reserved private publication tree after success or failure.
-// Inputs: `temporary` is the reserved temporary directory and payload path.
-// Outputs: Releases reservation locks and best-effort removes only the state-bound private tree.
+// Purpose: Release a private publication reservation after success or failure.
+// Inputs: `temporary` carries the original reservation state and its matching paths.
+// Outputs: Releases reservation locks and attempts private-tree cleanup. An inactive reservation is a no-op.
 void cleanup_file_publish_target(const ReservedFilePublishTarget& temporary);
 
 // Purpose: Publish a fully verified temporary file into its final path.
-// Inputs: `temporary` owns the verified payload and pinned parent, `target` is its reserved final path, and `overwrite`
-// controls replacement. Outputs: Atomically publishes the exact payload through the pinned parent chain, or throws
-// without deleting the caller-owned temporary tree.
+// Inputs: `temporary` holds the verified payload and reservation. `target` must resolve to its reserved final path.
+// `overwrite` controls replacement.
+// Outputs: Publishes the payload atomically or throws. The reservation retains responsibility for staging cleanup.
 void commit_verified_file(const ReservedFilePublishTarget& temporary, const std::filesystem::path& target,
                           bool overwrite);
 
@@ -46,6 +46,10 @@ class FilePublishTransaction {
     explicit FilePublishTransaction(const std::filesystem::path& target);
     FilePublishTransaction(const FilePublishTransaction&) = delete;
     FilePublishTransaction& operator=(const FilePublishTransaction&) = delete;
+
+    // Purpose: Release a file publication transaction.
+    // Inputs: Its current reservation state.
+    // Outputs: Attempts cleanup of any uncommitted staging.
     ~FilePublishTransaction();
 
     // Purpose: Return the private path to which the caller must write complete verified bytes.
@@ -55,7 +59,7 @@ class FilePublishTransaction {
 
     // Purpose: Atomically publish the staged file to its state-bound final target.
     // Inputs: `overwrite` controls whether an existing final file may be replaced.
-    // Outputs: Commits and cleans staging state, or throws while retaining destructor cleanup.
+    // Outputs: Publishes once and cleans staging. A failed commit leaves staging under the transaction's ownership.
     void commit(bool overwrite);
 
   private:
@@ -72,6 +76,10 @@ class DirectoryPublishTransaction {
     explicit DirectoryPublishTransaction(const std::filesystem::path& destination);
     DirectoryPublishTransaction(const DirectoryPublishTransaction&) = delete;
     DirectoryPublishTransaction& operator=(const DirectoryPublishTransaction&) = delete;
+
+    // Purpose: Release a directory publication transaction.
+    // Inputs: Its current reservation state.
+    // Outputs: Attempts cleanup of any unpublished private directory.
     ~DirectoryPublishTransaction();
 
     // Purpose: Return the private directory that archive adapters may populate.
@@ -80,13 +88,16 @@ class DirectoryPublishTransaction {
     // native separators; archive members must still go through `safe_join_archive_path` before I/O.
     [[nodiscard]] const std::filesystem::path& staging_directory() const noexcept;
 
-    // Test the exact staging-directory path while this transaction is unpublished.
+    // Purpose: Check that the supplied path is the active staging directory.
+    // Inputs: `directory` uses the spelling returned by `staging_directory`.
+    // Outputs: Returns true on an exact path comparison before publication. Performs no filesystem I/O.
     [[nodiscard]] bool owns_staging_directory(const std::filesystem::path& directory) const noexcept;
 
     // Purpose: Merge every verified staged directory and file into the final destination.
-    // Inputs: `overwrite` controls replacement. A borrowed `source` protects the pinned input from replacement.
-    // The optional checkpoint may cancel bounded work. Known conflicts fail before the merge. Publication is atomic
-    // per file. Failure after merging starts can leave earlier final files.
+    // Inputs: `overwrite` controls replacement. Optional `checkpoint` may cancel work. Optional borrowed `source`
+    // identifies the pinned archive that the merge must preserve.
+    // Outputs: Checks known conflicts before merging, publishes files atomically per file, and removes staging on
+    // success. Failure after the merge starts can leave prior files and directories in the destination.
     void publish(bool overwrite, const std::function<void()>& checkpoint = {},
                  const PinnedSourceFile* source = nullptr);
 
@@ -109,18 +120,21 @@ struct ExtractionDestination {
     const DirectoryPublishTransaction* staging = nullptr;
 };
 
-// Run an adapter once with its final or private destination. The destination
-// and any staging transaction are borrowed during the synchronous callback.
-// Inspection runs on complete private files. A checkpoint may cancel before
-// extraction or during publication. Failed extraction or inspection removes
-// private output. A borrowed source session protects the input during the
-// per-file merge, and the adapter retains its required checks.
+// Purpose: Run an extraction adapter with direct or private staged publication.
+// Inputs: `options` supplies the final root, overwrite policy, staging request, and optional source session. Required
+// `extract` borrows its directory and any transaction during the synchronous call. Optional `inspect` runs on complete
+// staged output and implies staging. Optional `checkpoint` may cancel before extraction, inspection, or merging.
+// Outputs: Runs the adapter once. In staged mode, publishes only after extraction and inspection succeed. Failures
+// propagate with reservation-owned private cleanup. Direct extraction and a started merge can leave earlier files.
 void extract_with_publication_context(const ExtractionPublicationOptions& options,
                                       const std::function<void(const ExtractionDestination&)>& extract,
                                       const std::function<void(const std::filesystem::path&)>& inspect = {},
                                       const std::function<void()>& checkpoint = {});
 
-// Adapt callers that only need the destination path and overwrite policy.
+// Purpose: Adapt a path-and-overwrite callback to `extract_with_publication_context`.
+// Inputs: `options`, `inspect`, and `checkpoint` follow the context overload. Required `extract` borrows its path and
+// receives the effective overwrite policy for its call.
+// Outputs: Preserves the same staging, publication, and failure behavior as the context overload.
 void extract_with_publication(const ExtractionPublicationOptions& options,
                               const std::function<void(const std::filesystem::path&, bool)>& extract,
                               const std::function<void(const std::filesystem::path&)>& inspect = {},

@@ -53,8 +53,9 @@ Do not remove guards, suppress findings or pad tests to improve a percentage.
 - Explain the problem, resulting behavior and validation a reviewer can repeat.
 - Preserve unrelated work and keep generated outputs, secrets, personal paths
   and host configuration out of commits.
-- Preserve C++20/RAII ownership, explicit backend policy and documented function
-  contracts. Follow [refactoring governance](docs/refactoring-governance.md).
+- Preserve C++20/RAII ownership and explicit backend policy. Put each function's
+  purpose, input constraints and output behavior at the declaration or module
+  boundary. [Function documentation](docs/agent-operating-guide.md#required-function-documentation) · [Refactoring governance](docs/refactoring-governance.md)
 - Keep pinned provenance and third-party licenses intact. New runtime
   dependencies require the approval defined in the operating guide.
 - Use RAM-only development benchmarks and report complete archive sizes,

@@ -30,45 +30,45 @@ struct ProgressSnapshot {
 
 class ProgressState {
   public:
-    // Purpose: Reset progress state for a new operation.
+    // Purpose: Reset the synchronized state and clock for a new operation.
     // Inputs: `operation` identifies the workflow, `total_bytes` is the expected byte count, and `total_entries` is the
-    // expected entry count. Outputs: Mutates internal counters and timestamps; does not throw unless string allocation
-    // fails.
+    // expected entry count. A producer can supply zero for an unknown total under its operation contract.
+    // Outputs: Clears prior counters, labels, and cancellation. Existing snapshots remain independent values.
     void start(OperationKind operation, std::uint64_t total_bytes, std::uint64_t total_entries);
 
-    // Purpose: Update the current archive entry label.
-    // Inputs: `entry` is a display/progress label copied into the state.
-    // Outputs: Mutates current-entry state for future snapshots.
+    // Purpose: Set the displayed archive entry.
+    // Inputs: `entry` is a display label transferred by value.
+    // Outputs: Updates subsequent snapshots and retains no reference to caller storage.
     void set_current(std::string entry);
 
-    // Purpose: Add processed byte count to the current operation.
-    // Inputs: `bytes` is the incremental byte count just completed.
-    // Outputs: Mutates processed byte state for future snapshots.
+    // Purpose: Count bytes completed by the current operation.
+    // Inputs: `bytes` is an increment. The cumulative count must fit in `std::uint64_t`.
+    // Outputs: Updates processed bytes without clamping to the expected total.
     void add_bytes(std::uint64_t bytes);
 
     // Purpose: Mark one archive entry complete.
-    // Inputs: None.
-    // Outputs: Increments completed-entry state for future snapshots.
+    // Inputs: No arguments. The cumulative count must fit in `std::uint64_t`.
+    // Outputs: Increments completed entries and leaves the expected total unchanged.
     void finish_entry();
 
-    // Purpose: Attach an informational note to progress.
-    // Inputs: `note` is copied into state and should not contain secrets.
-    // Outputs: Mutates note state for future snapshots.
+    // Purpose: Set the operation note shown to observers.
+    // Inputs: `note` is display text transferred by value.
+    // Outputs: Updates subsequent snapshots and retains no reference to caller storage.
     void set_note(std::string note);
 
-    // Purpose: Request cancellation from a producer or UI.
+    // Purpose: Request cooperative cancellation from a producer or the UI.
     // Inputs: None.
-    // Outputs: Sets the cancellation flag read by callers that poll progress.
+    // Outputs: Sets the flag until the next `start`. Workers observe cancellation at their checkpoints.
     void request_cancel();
 
-    // Purpose: Query whether cancellation has been requested.
+    // Purpose: Read the synchronized cancellation flag.
     // Inputs: None.
-    // Outputs: Returns the current cancellation flag.
+    // Outputs: Returns the flag as a value. Concurrent producer and UI calls are supported.
     [[nodiscard]] bool cancelled() const;
 
-    // Purpose: Capture a thread-safe immutable progress snapshot.
+    // Purpose: Read one consistent view of operation progress.
     // Inputs: None.
-    // Outputs: Returns counters, current entry, note, cancellation flag, and measured throughput.
+    // Outputs: Returns owned strings, counters, the cancellation flag, and elapsed-time average bytes per second.
     [[nodiscard]] ProgressSnapshot snapshot() const;
 
   private:
@@ -87,19 +87,20 @@ class ProgressState {
 using ProgressCallback = std::function<void(const ProgressSnapshot&)>;
 using ProgressCheckpoint = std::function<void()>;
 
-// Purpose: Preserve synchronous observer semantics when a costly codec also reports from worker threads.
-// Inputs: Optional observer whose copies belong to one operation.
-// Outputs: Returns shared serialized callback copies; no progress-state lock is held while invoking the observer.
+// Purpose: Serialize observer invocations across an operation's reporting threads.
+// Inputs: `callback` is optional and copied by value. Supply a borrowed forwarding callback to preserve its target.
+// Outputs: Returns an empty callback or a wrapper whose copies share a lock. Observer exceptions propagate.
 ProgressCallback serialize_progress_callback(const ProgressCallback& callback);
 
 // Purpose: Check operation cancellation between bounded codec launches without flooding progress observers.
-// Inputs: Operation-owned progress and observer; progress outlives every returned checkpoint copy.
-// Outputs: Returns a throwing checkpoint; callback failures cancel sibling work and propagate unchanged.
+// Inputs: `progress` outlives all returned copies. The checkpoint stores a copy of optional `callback`.
+// Outputs: Returns a checkpoint whose copies share a reporting clock with a 50 ms interval between report starts.
+// A cancellation flag throws `ArchiveError`. An observer exception sets the flag and propagates unchanged.
 ProgressCheckpoint make_cancellation_checkpoint(ProgressState& progress, const ProgressCallback& callback);
 
 // Purpose: Deliver a progress snapshot when a callback is present.
-// Inputs: `progress` is the state to snapshot and `callback` is optional.
-// Outputs: Invokes `callback` synchronously with a snapshot; no-op when callback is empty.
+// Inputs: `progress` is the state to snapshot. `callback` is optional and borrows the snapshot for the invocation.
+// Outputs: Invokes a present callback once on the current thread after releasing the state lock. Exceptions propagate.
 void publish_progress(const ProgressState& progress, const ProgressCallback& callback);
 
 }  // namespace flitzzip

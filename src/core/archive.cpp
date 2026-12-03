@@ -894,11 +894,6 @@ ArchiveInventory inspect_flzip(const std::filesystem::path& archive_path, const 
     return inventory;
 }
 
-// Purpose: Create a native FLZIP archive from validated filesystem sources.
-// Inputs: `sources` are input roots, `output_archive` is replaced, `options` controls CPU/GPU codec policy and resource
-// bounds, and `progress_callback` receives progress snapshots. Outputs: Writes the archive and returns operation
-// telemetry; optional read-back verification completes before publication. Throws without replacing the destination
-// on invalid inputs, resource limits, cancellation, codec/verification failure, or write failure.
 OperationStats compress_flzip(const std::vector<std::filesystem::path>& sources,
                               const std::filesystem::path& output_archive, const CompressOptions& options,
                               const ProgressCallback& callback) {
@@ -1010,10 +1005,6 @@ OperationStats compress_flzip(const std::vector<std::filesystem::path>& sources,
     return stats;
 }
 
-// Purpose: Extract a native FLZIP archive while publishing each file only after verification.
-// Inputs: `requested_archive` is pinned through publication; `destination`, `options` and `progress_callback` select
-// extraction. Outputs: Restores archive entries into `destination` and returns operation telemetry or throws on
-// validation or callback failure; each decoded window reports progress before its private output is published.
 OperationStats extract_flzip(const std::filesystem::path& requested_archive, const std::filesystem::path& destination,
                              const ExtractOptions& options, const ProgressCallback& progress_callback) {
     validate_archive_options(options.chunk_size, options.block_size, options.worker_count, options.max_inflight_chunks);
@@ -1123,11 +1114,6 @@ OperationStats extract_flzip(const std::filesystem::path& requested_archive, con
     return stats;
 }
 
-// Purpose: Verify a native FLZIP archive without publishing extraction output.
-// Inputs: `requested_archive` stays pinned throughout verification, `options` controls decode policy, and
-// `progress_callback` observes initialization, entries, and bounded decode windows; callback exceptions cancel the
-// operation. Outputs: Returns verification telemetry; throws on malformed metadata, decode failure, CRC mismatch, or
-// cancellation.
 OperationStats verify_flzip(const std::filesystem::path& requested_archive, const ExtractOptions& options,
                             const ProgressCallback& progress_callback) {
     validate_archive_options(options.chunk_size, options.block_size, options.worker_count, options.max_inflight_chunks);

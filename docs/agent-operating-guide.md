@@ -791,9 +791,13 @@ owned resources, mutation, cancellation, failure behavior and thread affinity.
 
 A self-explanatory private helper does not need a comment that repeats its
 signature. Use body comments to explain decisions, invariants and unusual
-algorithms. Existing useful comments may retain their current format; the
-literal labels Purpose, Inputs and Outputs are optional. Comment count, label
-presence and line coverage cannot establish that a contract is accurate.
+algorithms. For new or revised interfaces, prefer one purpose, then inputs and
+outputs in that order. Name arguments as they appear in the declaration. State
+units, defaults, required lifetimes and valid ranges under inputs. Describe the
+return value, visible effects and failure or cancellation behavior under
+outputs. Keep equivalent existing language conventions where they are clear.
+Comment count, label presence and line coverage alone cannot establish that a
+contract is accurate.
 
 For a changed boundary, review the declaration, implementation, callers and
 regression tests together. Record the behavior preserved or changed and the

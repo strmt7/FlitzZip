@@ -18,8 +18,9 @@ struct ArchiveTuningSupport {
     bool accepts_compression_level = false;
 };
 
-// Describe the existing compatibility diagnostics and whether the creator accepts a numeric compression level.
-// The diagnostic labels are empty for FLZIP, which admits native tuning independently.
+// Purpose: Look up command diagnostics and numeric compression-level support for a format.
+// Inputs: `format` is a concrete archive format.
+// Outputs: Returns compatibility labels and the writer's level capability. FLZIP has its own tuning contract.
 ArchiveTuningSupport archive_tuning_support(ArchiveFormat format);
 
 struct ArchiveVerificationOptions {
@@ -31,9 +32,10 @@ struct ArchiveVerificationOptions {
 using ArchiveVerifier = OperationStats (*)(const std::filesystem::path&, const ArchiveVerificationOptions&,
                                            const ProgressCallback&);
 
-// Select the read-only verifier without opening the archive. Null means the format has no dedicated verifier.
-// Compatibility verifiers use the selected name encoding where supported and invoke the original observer
-// synchronously. Native decode options apply to FLZIP.
+// Purpose: Select the dedicated read-only verifier.
+// Inputs: `format` is a concrete archive format.
+// Outputs: Returns the verifier or null. The verifier borrows the archive path, options, and observer for its call.
+// Native decode options apply to FLZIP. Compatibility verifiers use supported format-specific settings.
 ArchiveVerifier archive_verifier_for(ArchiveFormat format);
 
 struct ArchiveOperationSupport {
@@ -44,13 +46,16 @@ struct ArchiveOperationSupport {
     bool extract = false;
 };
 
-// Report executable operations for a concrete format without probing files or devices.
-// Unknown and Auto require format resolution before they have a route.
+// Purpose: Report the operations registered for a concrete archive format.
+// Inputs: `format` is the format to query. Resolve `Unknown` or `Auto` before dispatching an operation.
+// Outputs: Returns the built-in capability flags independently of files and devices.
 ArchiveOperationSupport archive_operation_support(ArchiveFormat format);
 
-// Create the explicitly selected format from filesystem sources. The frontend admits its own option syntax.
-// A request for unsupported write verification fails before filesystem work. The chosen writer receives the
-// supported compression options and the original synchronous observer.
+// Purpose: Create an archive using the writer registered for `format`.
+// Inputs: `sources` supplies existing input roots and `output` is the final path. `options` contains admitted writer
+// settings. `progress` is the original observer and remains alive until the operation returns.
+// Outputs: Returns the writer's completed statistics. Unsupported formats or write verification fail before I/O.
+// The selected writer owns publication, cancellation, and cleanup.
 OperationStats create_archive_as(ArchiveFormat format, const std::vector<std::filesystem::path>& sources,
                                  const std::filesystem::path& output, const CompressOptions& options,
                                  const ProgressCallback& progress = {});
@@ -63,8 +68,11 @@ struct ArchiveExtractionOptions {
     const DirectoryPublishTransaction* staging = nullptr;
 };
 
-// Extract a concrete format using the appropriate backend. All routes receive the caller's overwrite policy
-// and synchronous observer. Compatibility-only settings are used by the formats that support them.
+// Purpose: Restore an archive using the reader registered for `format`.
+// Inputs: `archive` is the input and `destination` is the reader's output root. `options` carries overwrite and
+// format-specific policy, including any active transaction for that exact root. `progress` is borrowed for the call.
+// Outputs: Returns the reader's completed statistics or propagates a refusal, decode failure, or observer exception.
+// The caller publishes an outer staging transaction after its validation finishes.
 OperationStats extract_archive_as(ArchiveFormat format, const std::filesystem::path& archive,
                                   const std::filesystem::path& destination, const ArchiveExtractionOptions& options,
                                   const ProgressCallback& progress = {});

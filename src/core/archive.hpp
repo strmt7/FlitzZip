@@ -44,6 +44,7 @@ struct OperationPhaseStats {
 };
 
 struct OperationStats {
+    // Archive adapters define the input and output byte counts for the selected operation.
     std::uint64_t input_bytes = 0;
     std::uint64_t output_bytes = 0;
     std::uint64_t entries = 0;
@@ -55,31 +56,33 @@ struct OperationStats {
     std::optional<OperationPhaseStats> phases;
 };
 
-// Return admitted index and fixed-header metadata from a pinned file without decoding payloads or using HIP.
+// Purpose: Inspect the native archive index and fixed headers without decoding payloads.
+// Inputs: `archive_path` names the source to pin. Optional `checkpoint` is borrowed for this call and may throw.
+// Outputs: Returns admitted member metadata and native wire methods. Source, metadata, and checkpoint failures throw.
 ArchiveInventory inspect_flzip(const std::filesystem::path& archive_path, const ProgressCheckpoint& checkpoint = {});
 
-// Purpose: Create a native FlitzZip `.flzip` archive from one or more files/directories.
-// Inputs: `sources` are existing roots, `output_archive` is the final destination, and `options` selects codec policy
-// and optional read-back verification. `progress_callback` observes both phases and may throw to cancel.
-// Outputs: Returns archive statistics after publication; failures before publication preserve an existing destination.
+// Purpose: Create a native FLZIP archive from filesystem inputs.
+// Inputs: `sources` supplies existing input roots and `output_archive` is the final file path. `options` selects codec
+// policy, resource limits, and optional readback. `progress_callback` may throw to cancel and must outlive the call.
+// Outputs: Returns archive statistics after publication. Requested readback finishes before replacing an existing
+// output. Admission, codec, I/O, and callback failures before publication preserve that output.
 OperationStats compress_flzip(const std::vector<std::filesystem::path>& sources,
                               const std::filesystem::path& output_archive, const CompressOptions& options,
                               const ProgressCallback& progress_callback = {});
 
-// Purpose: Extract a native FlitzZip `.flzip` archive into a destination directory.
-// Inputs: `archive_path` is the trusted archive file handle target, `destination` is the extraction root, `options`
-// controls overwrite/GPU/CPU behavior, and `progress_callback` can interrupt metadata validation before destination
-// creation, then receives determinate entry and byte progress. Outputs: Returns extraction
-// statistics; throws when archive metadata is invalid, CRC fails, path validation fails, overwrite is refused, or a
-// required GPU is unavailable.
+// Purpose: Restore and verify native FLZIP members before publishing each file.
+// Inputs: `archive_path` names the source and `destination` is the output root. `options` selects overwrite, decoding,
+// and resource limits. Optional `progress_callback` can interrupt metadata admission before destination creation and
+// bounded decode work afterward. The source remains pinned through publication.
+// Outputs: Returns extraction statistics or throws on invalid metadata, decode or CRC failure, I/O, or cancellation.
+// Files published before a later failure can remain. Callers that need a private first pass supply a staged root.
 OperationStats extract_flzip(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                              const ExtractOptions& options, const ProgressCallback& progress_callback = {});
 
-// Purpose: Validate a native FlitzZip `.flzip` archive without writing extracted files to disk.
-// Inputs: `archive_path` is the archive to read, `options` controls decode policy, and `progress_callback` receives
-// indeterminate metadata validation, entry, and bounded decode-window snapshots. Callback exceptions cancel
-// verification. Outputs: Returns verification statistics; throws on malformed metadata, invalid blocks, decode failure,
-// or CRC mismatch.
+// Purpose: Read back a native FLZIP archive without creating extracted files.
+// Inputs: `archive_path` names the source, which stays pinned for the call. `options` selects decode policy. Optional
+// `progress_callback` observes metadata preparation and bounded decode work, and may throw to cancel.
+// Outputs: Returns completed verification statistics. Metadata, decode, CRC, and callback failures propagate.
 OperationStats verify_flzip(const std::filesystem::path& archive_path, const ExtractOptions& options,
                             const ProgressCallback& progress_callback = {});
 

@@ -1,5 +1,31 @@
 # Compatibility Compression Stream Contracts
 
+## Operation routing and publication
+
+The CLI and desktop use the operation registry to select a format's writer,
+extractor or verifier. Capability queries describe the registered operations.
+The selected reader or writer admits the input, applies the supported options,
+and reports progress and byte counts in that operation's terms. [Operation registry](https://github.com/strmt7/FlitzZip/blob/main/src/core/archive_operations.hpp) · [Public capabilities](cli.md#check-readiness-and-inspect-archives)
+
+Inspection keeps one pinned source while detecting the format, comparing an
+optional expected SHA-256, reading metadata and checking an optional restore
+destination. A destination plan describes the observed state. Extraction checks
+the paths again when it writes. The batch preview can return an empty result for
+a format with no inventory reader. [Inspection interface](https://github.com/strmt7/FlitzZip/blob/main/src/core/archive_inspection.hpp)
+
+Direct extraction gives the adapter the final root and overwrite policy. Staged
+extraction gives the adapter a private root, performs any requested inspection
+there, then checks the final paths before merging. The private root and its
+transaction are borrowed for the synchronous adapter call. Failure before the
+merge preserves existing destination files. Each merged file is published
+atomically, so a later I/O error or cancellation can leave earlier files in
+place. [Publication interface](https://github.com/strmt7/FlitzZip/blob/main/src/core/file_publish.hpp)
+
+The operation owns its progress snapshots. Observers borrow a snapshot for the
+duration of a call. A checkpoint may throw to interrupt bounded work. When an
+adapter needs to copy the callback, a forwarding wrapper keeps the caller's
+original observer state. [Progress state](https://github.com/strmt7/FlitzZip/blob/main/src/core/progress.hpp) · [Stream checkpoints](https://github.com/strmt7/FlitzZip/blob/main/src/core/archive_stream_progress.hpp)
+
 ## Shared CPU Writers
 
 Zstandard streams with an exact size of at least 16 MiB use up to four

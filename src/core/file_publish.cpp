@@ -570,9 +570,6 @@ void publish_quarantine_file(const std::filesystem::path& source, const std::fil
 
 }  // namespace
 
-// Purpose: Create and validate a directory chain without traversing Windows reparse points.
-// Inputs: `directory` is the absolute or relative directory path to create and validate.
-// Outputs: Creates missing directories or throws while the chain cannot be proven reparse-free.
 void create_verified_directories(const std::filesystem::path& directory) {
     const auto absolute = normalized_absolute_path(directory);
 #ifdef _WIN32
@@ -584,9 +581,6 @@ void create_verified_directories(const std::filesystem::path& directory) {
 #endif
 }
 
-// Purpose: Reserve a private temporary file target beside a final output file.
-// Inputs: `target` is the final file path that will later receive verified bytes.
-// Outputs: Returns a state-bound private directory and payload path, or throws on reservation failure.
 ReservedFilePublishTarget reserve_file_publish_target(const std::filesystem::path& target) {
     const auto absolute_target = normalized_absolute_path(target);
     if (absolute_target.filename().empty()) {
@@ -614,9 +608,6 @@ ReservedFilePublishTarget reserve_file_publish_target(const std::filesystem::pat
     return ReservedFilePublishTarget{.directory = state->directory, .file = state->file, .state = std::move(state)};
 }
 
-// Purpose: Remove a reserved private publication tree after success or failure.
-// Inputs: `temporary` is the reserved temporary directory and payload path.
-// Outputs: Releases reservation locks and best-effort removes only the state-bound private tree.
 void cleanup_file_publish_target(const ReservedFilePublishTarget& temporary) {
     if (!temporary.state || !temporary.state->active || temporary.directory != temporary.state->directory ||
         temporary.file != temporary.state->file) {
@@ -625,10 +616,6 @@ void cleanup_file_publish_target(const ReservedFilePublishTarget& temporary) {
     temporary.state->cleanup();
 }
 
-// Purpose: Publish a fully verified temporary file into its final path.
-// Inputs: `temporary` owns the verified payload and pinned parent, `target` is its reserved final path, and `overwrite`
-// controls replacement. Outputs: Atomically publishes the exact payload through the pinned parent chain, or throws
-// without deleting the caller-owned temporary tree.
 void commit_verified_file(const ReservedFilePublishTarget& temporary, const std::filesystem::path& target,
                           bool overwrite) {
     if (!temporary.state || !temporary.state->active || temporary.directory != temporary.state->directory ||
@@ -655,31 +642,19 @@ void commit_verified_file(const ReservedFilePublishTarget& temporary, const std:
 #endif
 }
 
-// Purpose: Reserve a private staging file and pin the final target parent for one write transaction.
-// Inputs: `target` is the final output file path.
-// Outputs: Constructs an active transaction or throws before caller writes begin.
 FilePublishTransaction::FilePublishTransaction(const std::filesystem::path& target)
     : target_(normalized_absolute_path(target)), temporary_(reserve_file_publish_target(target_)) {}
 
-// Purpose: Clean an uncommitted private staging tree.
-// Inputs: The transaction's current state.
-// Outputs: Best-effort cleanup without throwing.
 FilePublishTransaction::~FilePublishTransaction() {
     if (!committed_) {
         cleanup_file_publish_target(temporary_);
     }
 }
 
-// Purpose: Return the private path to which the caller must write complete verified bytes.
-// Inputs: None.
-// Outputs: Returns a stable path valid until commit or destruction.
 const std::filesystem::path& FilePublishTransaction::staging_path() const noexcept {
     return temporary_.file;
 }
 
-// Purpose: Atomically publish the staged file to its state-bound final target.
-// Inputs: `overwrite` controls whether an existing final file may be replaced.
-// Outputs: Commits and cleans staging state, or throws while retaining destructor cleanup.
 void FilePublishTransaction::commit(bool overwrite) {
     if (committed_) {
         throw SecurityError("publication transaction is already committed");
@@ -689,25 +664,16 @@ void FilePublishTransaction::commit(bool overwrite) {
     committed_ = true;
 }
 
-// Purpose: Reserve a private extraction quarantine beneath a verified destination root.
-// Inputs: `destination` is the final directory into which clean files will be merged.
-// Outputs: Constructs an active transaction with a protected staging tree or throws before extraction starts.
 DirectoryPublishTransaction::DirectoryPublishTransaction(const std::filesystem::path& destination)
     : destination_(normalized_absolute_path(destination)),
       quarantine_(reserve_file_publish_target(destination_ / ".flitzzip-quarantine")) {}
 
-// Purpose: Remove unpublished quarantine bytes on every failure path.
-// Inputs: Uses this transaction's reservation.
-// Outputs: Best-effort removes only the state-bound private tree.
 DirectoryPublishTransaction::~DirectoryPublishTransaction() {
     if (!published_) {
         cleanup_file_publish_target(quarantine_);
     }
 }
 
-// Purpose: Return the private directory that archive adapters may populate.
-// Inputs: None.
-// Outputs: Returns a stable protected path valid until publish or destruction.
 const std::filesystem::path& DirectoryPublishTransaction::staging_directory() const noexcept {
     return quarantine_.directory;
 }
@@ -716,10 +682,6 @@ bool DirectoryPublishTransaction::owns_staging_directory(const std::filesystem::
     return !published_ && directory == quarantine_.directory;
 }
 
-// Purpose: Merge every verified staged directory and file into the final destination.
-// Inputs: Replacement policy, optional cancellation, and a borrowed pinned source during the merge.
-// Outputs: Publishes ordinary files atomically per file and removes staging. A failed merge may leave prior final
-// files.
 void DirectoryPublishTransaction::publish(bool overwrite, const std::function<void()>& checkpoint,
                                           const PinnedSourceFile* source) {
     if (published_) {
