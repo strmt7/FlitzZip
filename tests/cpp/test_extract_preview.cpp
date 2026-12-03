@@ -87,8 +87,12 @@ TEST_CASE(extract_preview_reports_a_missing_unlisted_source_as_an_error) {
 TEST_CASE(extract_preview_rechecks_existing_files_and_propagates_one_shot_cancellation) {
     const auto root = test_temp_dir("extract-preview-occupancy");
     const auto source = root / L"notes.txt";
+    const auto obstructed = root / L"obstructed.txt";
     std::ofstream(source, std::ios::binary) << "notes";
-    const std::vector<std::filesystem::path> sources{preview_zip(root, source)};
+    std::ofstream(obstructed, std::ios::binary) << "archive data";
+    const auto archive = root / L"report.zip";
+    flitzzip::compress_zip({source, obstructed}, archive);
+    const std::array sources{archive};
     const auto destination = root / L"restore";
     std::filesystem::create_directory(destination);
     std::ofstream(destination / L"unrelated", std::ios::binary) << "keep";
@@ -111,13 +115,24 @@ TEST_CASE(extract_preview_rechecks_existing_files_and_propagates_one_shot_cancel
     REQUIRE_TRUE(!clear.archives.front().inspection->destination->has_conflicts());
     const auto target = destination / source.filename();
     std::ofstream(target, std::ios::binary) << "keep";
+    const auto conflicting_folder = destination / obstructed.filename();
+    std::filesystem::create_directory(conflicting_folder);
     for (const bool overwrite : {false, true}) {
         const auto result = flitzzip::app::preview_extract_archives(sources, destination,
                                                                     flitzzip::ArchivePathEncoding::Utf8, overwrite);
-        const auto& plan = *result.archives.front().inspection->destination;
+        const auto& group = result.archives.front();
+        const auto& plan = *group.inspection->destination;
         REQUIRE_EQ(plan.root, flitzzip::DestinationStatus::ExistingDirectory);
+        REQUIRE_EQ(group.existing_files, overwrite ? 0U : 1U);
+        REQUIRE_EQ(plan.blocked_members, overwrite ? 1U : 2U);
         REQUIRE_EQ(plan.members.front(), overwrite ? flitzzip::DestinationStatus::ReplaceExistingFile
                                                    : flitzzip::DestinationStatus::ExistingFile);
+        REQUIRE_EQ(plan.members.back(), flitzzip::DestinationStatus::ConflictingType);
+        const auto description = flitzzip::app::extract_preview_row_description(result, group.first_row);
+        const auto expected = overwrite ? L"2 entries  /  Blocked: 1  /  Replacements: 1"
+                                        : L"2 entries  /  Blocked: 1  /  Existing files: 1";
+        REQUIRE_TRUE(description.find(expected) != std::wstring::npos);
         REQUIRE_EQ(std::filesystem::file_size(target), 4U);
+        REQUIRE_TRUE(std::filesystem::is_directory(conflicting_folder));
     }
 }

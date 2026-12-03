@@ -19,6 +19,7 @@ void retain_preview_members(ExtractPreviewArchive& group, std::size_t& remaining
     auto& inventory = group.inspection->inventory;
     auto& statuses = group.inspection->destination->members;
     group.total_members = inventory.members.size();
+    group.existing_files = static_cast<std::size_t>(std::ranges::count(statuses, DestinationStatus::ExistingFile));
     std::size_t retained = 0;
     while (retained < std::min(group.total_members, remaining_rows)) {
         if (retained % 1024 == 0) {

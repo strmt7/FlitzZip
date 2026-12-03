@@ -12,6 +12,7 @@ struct ExtractPreviewArchive {
     std::filesystem::path destination;
     std::size_t first_row = 0;
     std::size_t total_members = 0;
+    std::size_t existing_files = 0;
     std::optional<ArchiveInspection> inspection;
     std::string error;
 };

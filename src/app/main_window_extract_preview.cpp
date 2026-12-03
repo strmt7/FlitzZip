@@ -44,8 +44,12 @@ std::wstring group_status(const ExtractPreviewArchive& group) {
         result += L"  /  Destination: ";
         result += destination_label(plan.root);
     }
-    if (plan.blocked_members) {
-        result += L"  /  Blocked: " + std::to_wstring(plan.blocked_members);
+    const auto blocked = plan.blocked_members - group.existing_files;
+    if (blocked != 0) {
+        result += L"  /  Blocked: " + std::to_wstring(blocked);
+    }
+    if (group.existing_files != 0) {
+        result += L"  /  Existing files: " + std::to_wstring(group.existing_files);
     }
     if (plan.replacement_members.value_or(0) != 0) {
         result += L"  /  Replacements: " + std::to_wstring(*plan.replacement_members);

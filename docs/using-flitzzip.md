@@ -71,6 +71,7 @@ Return to **Extract** to use CPU fallback. Compatibility formats already use the
 
 Choose **Preview** to see the checked archives and the folders where their
 members would go. Select a row to see its source, destination and file size.
+The archive summary shows separate counts for existing files and blocked paths.
 Use the mouse wheel, scrollbar or arrow keys to browse. Home and End move to
 the first or last row. **Back** or Escape returns to Extract. Preview leaves
 the destination untouched. Formats without an inventory reader say so in
