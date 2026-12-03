@@ -725,6 +725,7 @@ foreach ($path in @('CMakeLists.txt', 'tools/test_cpu_distribution.ps1', 'tools/
         'src/app/settings_file.cpp', 'src/app/settings_json.cpp', 'src/app/settings_json.hpp', 'src/app/settings_storage.hpp',
         'src/core/archive_format.cpp', 'src/core/archive_format.hpp', 'tests/cpp/test_archive_format.cpp',
         'src/sevenzip/sevenzip_adapter.cpp', 'src/sevenzip/sevenzip_adapter.hpp', 'third_party/lzma_sdk/C/7zDec.c',
+        'src/zip/zip_adapter.cpp', 'src/zip/zip_adapter.hpp', 'tests/cpp/test_zip_compat.cpp',
         'third_party/miniz/miniz_tinfl.c', 'third_party/miniz/miniz_tinfl.h', 'tests/cpp/test_sevenzip_compat.cpp',
         'tests/cpp/test_main_window_extraction.cpp', 'tests/cpp/test_main_window_automation.cpp', 'tests/cpp/native_accessibility_apartment.hpp',
         'tests/cpp/test_queue_metadata.cpp', 'tests/cpp/test_log_retention.cpp', 'tests/cpp/test_settings_migration.cpp',

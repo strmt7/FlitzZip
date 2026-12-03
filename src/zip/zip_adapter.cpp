@@ -12,10 +12,12 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstring>
 #include <exception>
 #include <fstream>
 #include <limits>
 #include <memory>
+#include <new>
 #include <optional>
 #include <ostream>
 #include <string_view>
@@ -150,10 +152,86 @@ ZipScanResult scan_zip_entries(mz_zip_archive& zip, const ProgressCheckpoint& ch
     return result;
 }
 
+// Borrow the pinned ZIP reader during inventory validation. After two successive
+// local headers share an aligned window, retain one window for small reads there.
+// Sparse entries and requests crossing the window use the original callback.
+class ZipInspectionReads {
+  public:
+    explicit ZipInspectionReads(mz_zip_archive& zip) noexcept
+        : zip_(zip), original_read_(zip.m_pRead), original_context_(zip.m_pIO_opaque) {
+        zip_.m_pRead = read_cached;
+        zip_.m_pIO_opaque = this;
+    }
+
+    ZipInspectionReads(const ZipInspectionReads&) = delete;
+    ZipInspectionReads& operator=(const ZipInspectionReads&) = delete;
+
+    ~ZipInspectionReads() {
+        zip_.m_pRead = original_read_;
+        zip_.m_pIO_opaque = original_context_;
+    }
+
+    void begin_entry(mz_uint64 header_offset) noexcept {
+        const auto start = header_offset - header_offset % window_bytes;
+        active_ = header_window_ == start;
+        header_window_ = start;
+        if (active_ && !allocation_attempted_) {
+            allocation_attempted_ = true;
+            bytes_.reset(new (std::nothrow) unsigned char[window_bytes]);
+        }
+    }
+
+  private:
+    static constexpr std::size_t window_bytes = 4U * 1024U;
+
+    static std::size_t read_cached(void* context, mz_uint64 offset, void* output, std::size_t size) noexcept {
+        return static_cast<ZipInspectionReads*>(context)->read(offset, output, size);
+    }
+
+    std::size_t read(mz_uint64 offset, void* output, std::size_t size) noexcept {
+        if (size == 0) {
+            return 0;
+        }
+        if (!active_ || !bytes_ || offset >= zip_.m_archive_size || offset < *header_window_) {
+            return original_read_(original_context_, offset, output, size);
+        }
+        const auto within = offset - *header_window_;
+        if (within >= window_bytes || size > window_bytes - within) {
+            return original_read_(original_context_, offset, output, size);
+        }
+        if (loaded_window_ != header_window_) {
+            loaded_window_ = header_window_;
+            const auto length =
+                static_cast<std::size_t>(std::min<mz_uint64>(window_bytes, zip_.m_archive_size - *header_window_));
+            loaded_bytes_ = original_read_(original_context_, *header_window_, bytes_.get(), length);
+        }
+        if (within > loaded_bytes_ || size > loaded_bytes_ - within) {
+            return original_read_(original_context_, offset, output, size);
+        }
+        std::memcpy(output, bytes_.get() + static_cast<std::size_t>(within), size);
+        return size;
+    }
+
+    mz_zip_archive& zip_;
+    mz_file_read_func original_read_;
+    void* original_context_;
+    std::unique_ptr<unsigned char[]> bytes_;
+    std::optional<mz_uint64> header_window_;
+    std::optional<mz_uint64> loaded_window_;
+    std::size_t loaded_bytes_ = 0;
+    bool active_ = false;
+    bool allocation_attempted_ = false;
+};
+
 // Read the local-header contract used by ZIP verify and inventory.
-mz_zip_archive_file_stat checked_zip_entry_headers(mz_zip_archive& zip, mz_uint i, const std::string& path) {
+mz_zip_archive_file_stat checked_zip_entry_headers(mz_zip_archive& zip, mz_uint i, const std::string& path,
+                                                   ZipInspectionReads* inspection_reads = nullptr) {
     mz_zip_archive_file_stat stat{};
-    if (!mz_zip_reader_file_stat(&zip, i, &stat) || !mz_zip_validate_file(&zip, i, MZ_ZIP_FLAG_VALIDATE_HEADERS_ONLY)) {
+    const bool found = mz_zip_reader_file_stat(&zip, i, &stat) != 0;
+    if (found && inspection_reads) {
+        inspection_reads->begin_entry(stat.m_local_header_ofs);
+    }
+    if (!found || !mz_zip_validate_file(&zip, i, MZ_ZIP_FLAG_VALIDATE_HEADERS_ONLY)) {
         throw ArchiveError("ZIP entry headers failed verification: " + path);
     }
     return stat;
@@ -377,10 +455,11 @@ ArchiveInventory inspect_zip(const std::filesystem::path& archive_path, const Pr
     auto scan = scan_zip_entries(zip, checkpoint);
     ArchiveInventory inventory{.archive_bytes = source.size(), .declared_output_bytes = scan.total_bytes};
     inventory.members.reserve(scan.paths.size());
+    ZipInspectionReads inspection_reads(zip);
     for (mz_uint i = 0; i < scan.paths.size(); ++i) {
         invoke_archive_checkpoint(checkpoint);
         auto& member = scan.paths[i];
-        const auto stat = checked_zip_entry_headers(zip, i, member.path);
+        const auto stat = checked_zip_entry_headers(zip, i, member.path, &inspection_reads);
         member.path = normalize_archive_path_key(member.path);
         inventory.members.push_back(
             {std::move(member.path), member.directory, member.directory ? 0U : stat.m_uncomp_size});

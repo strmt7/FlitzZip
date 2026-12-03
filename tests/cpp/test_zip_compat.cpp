@@ -1,6 +1,7 @@
 #include "test_compat_fixture.hpp"
 #include "test_util.hpp"
 #include "core/archive_format.hpp"
+#include "core/path_text.hpp"
 #include "core/resource_limits.hpp"
 #include "zip/zip_adapter.hpp"
 #include "core/result.hpp"
@@ -12,8 +13,11 @@
 #include <cstdint>
 #include <cstring>
 #include <fstream>
+#include <iostream>
 #include <iterator>
 #include <limits>
+#include <memory>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -143,7 +147,8 @@ void set_zip_u16(std::array<unsigned char, 22>& record, std::size_t offset, std:
 // Purpose: Create a minimal stored ZIP with arbitrary raw entry names for hostile metadata tests.
 // Inputs: `archive` is the output ZIP path and `entries` are written verbatim as stored file entries.
 // Outputs: Writes a ZIP archive or throws through stream failure in the test body.
-void write_stored_zip_with_entries(const std::filesystem::path& archive, const std::vector<StoredZipEntry>& entries) {
+void write_stored_zip_with_entries(const std::filesystem::path& archive, const std::vector<StoredZipEntry>& entries,
+                                   bool reverse_directory = false) {
     std::ofstream out(archive, std::ios::binary | std::ios::trunc);
     struct CentralEntry {
         StoredZipEntry entry;
@@ -180,6 +185,9 @@ void write_stored_zip_with_entries(const std::filesystem::path& archive, const s
         });
     }
 
+    if (reverse_directory) {
+        std::ranges::reverse(central_entries);
+    }
     const auto central_offset = static_cast<std::uint32_t>(out.tellp());
     for (const auto& central_entry : central_entries) {
         const auto name_size = static_cast<std::uint16_t>(central_entry.entry.name.size());
@@ -544,6 +552,99 @@ TEST_CASE(zip_unicode_path_extra_field_matches_inventory_and_restore_names) {
     }
     REQUIRE_TRUE(!std::filesystem::exists(destination / "report-jp.txt"));
     flitzzip_test::export_compat_fixture(archive, destination);
+    std::filesystem::remove_all(root);
+}
+
+// Reverse central-directory order exercises backwards reads, and a member header
+// straddles the 64 KiB boundary. A subsequent inspection uses sparse local offsets.
+TEST_CASE(zip_inspection_preserves_order_across_read_windows) {
+    const auto root = test_temp_dir("zip-header-read-window");
+    const auto dense_archive = root / "dense-reversed.zip";
+    const auto sparse_archive = root / "sparse.zip";
+    constexpr std::size_t window = 64U * 1024U;
+    const std::string first_name = "prefix.bin";
+    std::vector<StoredZipEntry> dense{
+        {.name = first_name, .payload = std::string(window - 5U - 30U - first_name.size(), 'p')},
+    };
+    for (unsigned index = 0; index < 2048; ++index) {
+        dense.push_back({.name = "entry-" + std::to_string(index) + ".txt", .payload = "payload"});
+    }
+    write_stored_zip_with_entries(dense_archive, dense, true);
+
+    // Measure both routes in the same process, outside fixture creation and assertions.
+    // Win32 reports process read operations and bytes, including ordinary OS and CRT I/O.
+    auto read_counters = []() -> std::optional<IO_COUNTERS> {
+        IO_COUNTERS counters{};
+        if (GetProcessIoCounters(GetCurrentProcess(), &counters)) {
+            return counters;
+        }
+        return std::nullopt;
+    };
+    const auto baseline_begin = read_counters();
+    {
+        mz_zip_archive zip{};
+        const auto native_path = std::filesystem::path(flitzzip::windows_api_path(dense_archive)).u8string();
+        REQUIRE_TRUE(mz_zip_reader_init_file(&zip, reinterpret_cast<const char*>(native_path.c_str()),
+                                             MZ_ZIP_FLAG_DO_NOT_SORT_CENTRAL_DIRECTORY));
+        const std::unique_ptr<mz_zip_archive, decltype(&mz_zip_reader_end)> cleanup(&zip, mz_zip_reader_end);
+        REQUIRE_EQ(mz_zip_reader_get_num_files(&zip), dense.size());
+        for (mz_uint index = 0; index < dense.size(); ++index) {
+            REQUIRE_TRUE(mz_zip_validate_file(&zip, index, MZ_ZIP_FLAG_VALIDATE_HEADERS_ONLY));
+        }
+    }
+    const auto baseline_end = read_counters();
+    const auto inspection_begin = read_counters();
+    const auto inventory = flitzzip::inspect_zip(dense_archive);
+    const auto inspection_end = read_counters();
+    if (baseline_begin && baseline_end && inspection_begin && inspection_end &&
+        baseline_end->ReadOperationCount > baseline_begin->ReadOperationCount) {
+        std::cout << "zip_inspection_io entries=" << dense.size()
+                  << " baseline_reads=" << baseline_end->ReadOperationCount - baseline_begin->ReadOperationCount
+                  << " baseline_bytes=" << baseline_end->ReadTransferCount - baseline_begin->ReadTransferCount
+                  << " inspection_reads=" << inspection_end->ReadOperationCount - inspection_begin->ReadOperationCount
+                  << " inspection_bytes=" << inspection_end->ReadTransferCount - inspection_begin->ReadTransferCount
+                  << '\n';
+    } else {
+        std::cout << "zip_inspection_io=unavailable\n";
+    }
+
+    const auto expect_inventory = [](const flitzzip::ArchiveInventory& result,
+                                     const std::vector<StoredZipEntry>& entries) {
+        REQUIRE_EQ(result.members.size(), entries.size());
+        std::uint64_t total = 0;
+        for (std::size_t index = 0; index < entries.size(); ++index) {
+            REQUIRE_EQ(result.members[index].path, entries[index].name);
+            REQUIRE_EQ(result.members[index].size, entries[index].payload.size());
+            total += entries[index].payload.size();
+        }
+        REQUIRE_EQ(result.declared_output_bytes, total);
+    };
+    std::ranges::reverse(dense);
+    expect_inventory(inventory, dense);
+
+    std::size_t checkpoints = 0;
+    bool cancelled = false;
+    try {
+        // The metadata pass has one checkpoint per member. Interrupt in the later header pass.
+        (void)flitzzip::inspect_zip(dense_archive, [&] {
+            if (++checkpoints == dense.size() + 8U) {
+                throw std::runtime_error("stop ZIP inspection");
+            }
+        });
+    } catch (const std::runtime_error& error) {
+        cancelled = std::string_view(error.what()) == "stop ZIP inspection";
+    }
+    REQUIRE_TRUE(cancelled);
+    const auto reopened = root / "reopened.zip";
+    std::filesystem::rename(dense_archive, reopened);
+    expect_inventory(flitzzip::inspect_zip(reopened), dense);
+
+    std::vector<StoredZipEntry> sparse;
+    for (unsigned index = 0; index < 12; ++index) {
+        sparse.push_back({.name = "sparse-" + std::to_string(index) + ".bin", .payload = std::string(window, 's')});
+    }
+    write_stored_zip_with_entries(sparse_archive, sparse);
+    expect_inventory(flitzzip::inspect_zip(sparse_archive), sparse);
     std::filesystem::remove_all(root);
 }
 

@@ -26,6 +26,7 @@ on:
       - src/app/main_window*
       - src/core/archive_format.*
       - src/sevenzip/sevenzip_adapter.*
+      - src/zip/zip_adapter.*
       - third_party/lzma_sdk/C/7zDec.c
       - third_party/miniz/miniz_tinfl.*
       - tests/cpp/test_archive_format.cpp
@@ -36,6 +37,7 @@ on:
       - tests/cpp/test_log_retention.cpp
       - tests/cpp/test_settings_migration.cpp
       - tests/cpp/test_sevenzip_compat.cpp
+      - tests/cpp/test_zip_compat.cpp
       - CMakeLists.txt
       - tools/version.ps1
       - tools/package.ps1
