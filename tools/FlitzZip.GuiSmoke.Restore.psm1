@@ -30,6 +30,24 @@ public static string Describe(System.IntPtr window) {
     } finally { System.Runtime.InteropServices.Marshal.ReleaseComObject(client); }
 }
 
+public static void RequireCombo(System.IntPtr window, string name, string value, bool enabled, bool expanded) {
+    const int ComboBox = 0x2e, Unavailable = 0x1, Expanded = 0x200, Collapsed = 0x400;
+    var client = Open(window);
+    try {
+        int count = client.accChildCount;
+        for (int id = 1; id <= count; ++id) {
+            if (!System.String.Equals(client.get_accName(id), name, System.StringComparison.Ordinal)) continue;
+            int state = System.Convert.ToInt32(client.get_accState(id));
+            int expected = (enabled ? 0 : Unavailable) | (expanded ? Expanded : Collapsed);
+            if (System.Convert.ToInt32(client.get_accRole(id)) == ComboBox &&
+                (state & (Unavailable | Expanded | Collapsed)) == expected &&
+                System.String.Equals(client.get_accValue(id), value, System.StringComparison.Ordinal)) return;
+            throw new System.InvalidOperationException("MSAA reported the wrong role, state or value for '" + name + "'.");
+        }
+        throw new System.InvalidOperationException("MSAA did not expose '" + name + "'.");
+    } finally { System.Runtime.InteropServices.Marshal.ReleaseComObject(client); }
+}
+
 '@
 }
 
@@ -82,27 +100,35 @@ function Invoke-GuiRestoreButton {
 # Inputs: An Extract window with an empty selection or a ZIP. Outputs: Requires disabled native combo geometry.
 function Assert-GuiNameEncodingUnavailable {
     param([IntPtr]$Handle)
-    $field = Wait-GuiPreviewElement -Handle $Handle -Name 'Member name encoding'
+    $field = Wait-GuiPreviewElement -Handle $Handle -Name 'Member name encoding' -Enabled $false
     if ($field.Current.ControlType -ne [Windows.Automation.ControlType]::ComboBox -or
-        $field.Current.IsEnabled -or $field.Current.IsKeyboardFocusable -or $field.Current.BoundingRectangle.IsEmpty) {
+        $field.Current.IsKeyboardFocusable -or $field.Current.HasKeyboardFocus -or $field.Current.BoundingRectangle.IsEmpty) {
         throw 'Member name encoding must be a visible unavailable combo box for this selection.'
     }
+    $expand = $field.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
+    if ($expand.Current.ExpandCollapseState -ne [Windows.Automation.ExpandCollapseState]::Collapsed) {
+        throw 'The unavailable encoding field still exposes an open chooser.'
+    }
+    [FlitzZip.Smoke.RestoreClient]::RequireCombo($Handle, 'Member name encoding', 'Format default', $false, $false)
 }
 
-# Exercise the packaged combo box across two changes and return to the default-Cancel recovery workflow.
-function Test-GuiOverwritePolicy {
-    param([IntPtr]$Handle)
-    $field = Wait-GuiPreviewElement -Handle $Handle -Name 'Overwrite policy'
-    if ($field.Current.ControlType -ne [Windows.Automation.ControlType]::ComboBox) {
-        throw 'Overwrite policy must be a Windows combo box.'
+# Purpose: Exercise the packaged combo and compare UI Automation selection with the MSAA value.
+# Inputs: Window, field label, initial value and selection order. Outputs: The exercised UI Automation field.
+function Test-GuiRestoreCombo {
+    param([IntPtr]$Handle, [string]$Label, [string]$Initial, [string[]]$Choices)
+    $field = Wait-GuiPreviewElement -Handle $Handle -Name $Label -Enabled $true
+    if ($field.Current.ControlType -ne [Windows.Automation.ControlType]::ComboBox -or
+        -not $field.Current.IsKeyboardFocusable -or $field.Current.BoundingRectangle.IsEmpty) {
+        throw "'$Label' must be a visible, focusable Windows combo box."
     }
     $expand = $field.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
     $selection = $field.GetCurrentPattern([Windows.Automation.SelectionPattern]::Pattern)
-    $initial = @($selection.Current.GetSelection())
-    if ($initial.Count -ne 1 -or $initial[0].Current.Name -cne 'Ask before overwriting') {
-        throw 'The packaged profile did not start with the expected overwrite policy.'
+    $selected = @($selection.Current.GetSelection())
+    if ($selected.Count -ne 1 -or $selected[0].Current.Name -cne $Initial) {
+        throw "The packaged profile did not start with '$Initial' for '$Label'."
     }
-    foreach ($name in @('Overwrite without asking', 'Ask before overwriting')) {
+    [FlitzZip.Smoke.RestoreClient]::RequireCombo($Handle, $Label, $Initial, $true, $false)
+    foreach ($name in $Choices) {
         $expand.Expand()
         $condition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, $name)
         $deadline = [DateTime]::UtcNow.AddSeconds(5)
@@ -123,8 +149,9 @@ function Test-GuiOverwritePolicy {
             if ([DateTime]::UtcNow -ge $deadline) { throw "The field did not retain '$name' after closing." }
             Start-Sleep -Milliseconds 50
         } while ($true)
+        [FlitzZip.Smoke.RestoreClient]::RequireCombo($Handle, $Label, $name, $true, $false)
     }
-    Write-Information 'UI Automation selected both overwrite policies on the packaged Extract page.' -InformationAction Continue
+    return $field
 }
 
 # Require both controls to expose the same live reason through the separate Windows automation client.
@@ -136,18 +163,44 @@ function Assert-GuiRestoreActionsBlocked {
     }
 }
 
-# Lose a second checked archive after accepting it through the real file picker. An explicit uncheck admits the first.
+# Purpose: Close the encoding chooser when the Queue's checked TAR becomes a ZIP at the same path.
+# Inputs: Extract window and the two owned fixture paths. Outputs: Requires enabled choices and disabled replacement.
+function Test-GuiNameEncodingReplacement {
+    param([IntPtr]$Handle, [string]$Peer, [string]$Replacement)
+    $choices = @('Windows ANSI', 'UTF-8', 'Format default')
+    $field = Test-GuiRestoreCombo -Handle $Handle -Label 'Member name encoding' -Initial 'Format default' -Choices $choices
+    $expand = $field.GetCurrentPattern([Windows.Automation.ExpandCollapsePattern]::Pattern)
+    $expand.Expand()
+    $deadline = [DateTime]::UtcNow.AddSeconds(5)
+    while ($expand.Current.ExpandCollapseState -ne [Windows.Automation.ExpandCollapseState]::Expanded) {
+        if ([DateTime]::UtcNow -ge $deadline) { throw 'The encoding chooser did not reopen.' }
+        Start-Sleep -Milliseconds 50
+    }
+    [FlitzZip.Smoke.RestoreClient]::RequireCombo($Handle, 'Member name encoding', 'Format default', $true, $true)
+    [IO.File]::Replace($Replacement, $Peer, [NullString]::Value)
+    [void](Wait-GuiPreviewElement -Handle $Handle -Name 'Member name encoding' -Enabled $false)
+    [void](Wait-GuiPreviewElement -Handle $Handle -Name 'Start' -Button -Enabled $true)
+    Assert-GuiNameEncodingUnavailable -Handle $Handle
+    Write-Information 'UI Automation selected all three encoding values. UI Automation and MSAA confirmed that ZIP replacement closed and disabled the chooser.' -InformationAction Continue
+}
+
+# Lose a second checked archive accepted through the file picker. An explicit uncheck admits the first.
 function Test-GuiMissingRestoreInput {
-    param([IntPtr]$Handle, [int]$ProcessId, [string]$Archive, [scriptblock]$OpenButton,
+    param([IntPtr]$Handle, [int]$ProcessId, [string]$Source, [string]$FixtureCli, [scriptblock]$OpenButton,
           [string]$ScreenshotPath, [hashtable]$CaptureSize)
-    $peer = Join-Path ([IO.Path]::GetDirectoryName($Archive)) ('restore-peer-' + [Guid]::NewGuid().ToString('N') + [IO.Path]::GetExtension($Archive))
+    $peer = Join-Path ([IO.Path]::GetDirectoryName($Source)) ('restore-peer-' + [Guid]::NewGuid().ToString('N') + '.zip')
     $offline = $peer + '.offline'
-    [IO.File]::Copy($Archive, $peer)
+    $replacement = $peer + '.replacement.zip'
     try {
+        & $FixtureCli compress --format tar --output $peer $Source | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "Creating the renamed TAR fixture failed with exit code $LASTEXITCODE." }
+        & $FixtureCli compress --format zip --output $replacement $Source | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "Creating the ZIP replacement failed with exit code $LASTEXITCODE." }
         Invoke-GuiRestoreButton -Handle $Handle -Name 'Queue'
         Invoke-NativePickerSelection -Handle $Handle -ProcessId $ProcessId -Selection $peer -OpenButton $OpenButton
         Invoke-GuiRestoreButton -Handle $Handle -Name 'Extract'
         [void](Wait-GuiPreviewElement -Handle $Handle -Name 'Start' -Button -Enabled $true)
+        Test-GuiNameEncodingReplacement -Handle $Handle -Peer $peer -Replacement $replacement
         [IO.File]::Move($peer, $offline)
         $reason = 'Missing archive "' + $peer + '". Restore it or uncheck it in Queue.'
         Assert-GuiRestoreActionsBlocked -Handle $Handle -HelpText $reason
@@ -164,6 +217,7 @@ function Test-GuiMissingRestoreInput {
         Write-Information 'Both restore actions identified the missing checked archive and its replacement folder. Unchecking it enabled the remaining input.' -InformationAction Continue
     } finally {
         if ([IO.Directory]::Exists($peer)) { [IO.Directory]::Delete($peer) }
+        [IO.File]::Delete($replacement)
         [IO.File]::Delete($offline)
         [IO.File]::Delete($peer)
     }
@@ -171,7 +225,7 @@ function Test-GuiMissingRestoreInput {
 
 # Open Preview through its accessible button at the fitted window size. Check its public name and actual rendered row.
 function Test-GuiRestorePreview {
-    param([IntPtr]$Handle, [int]$ProcessId, [string]$Archive, [string]$Source, [string]$Destination,
+    param([IntPtr]$Handle, [int]$ProcessId, [string]$Archive, [string]$Source, [string]$FixtureCli, [string]$Destination,
           [string]$BasePath, [string]$Extension, [hashtable]$CaptureSize)
     Initialize-GuiRestoreClient
     $leaf = Split-Path -Leaf $Source
@@ -196,7 +250,9 @@ function Test-GuiRestorePreview {
     Assert-GuiNameEncodingUnavailable -Handle $Handle
     Invoke-GuiRestoreButton -Handle $Handle -Name 'Destination'
     [void](Wait-GuiPreviewElement -Handle $Handle -Name ('Destination: ' + $Destination))
-    Test-GuiOverwritePolicy -Handle $Handle
+    [void](Test-GuiRestoreCombo -Handle $Handle -Label 'Overwrite policy' -Initial 'Ask before overwriting' `
+        -Choices @('Overwrite without asking', 'Ask before overwriting'))
+    Write-Information 'UI Automation selected both overwrite policies on the packaged Extract page.' -InformationAction Continue
     Invoke-GuiRestoreButton -Handle $Handle -Name 'Queue'
     [void](Wait-GuiPreviewElement -Handle $Handle -Name 'Add files' -Button)
     Invoke-ClientKey -Handle $Handle -VirtualKey 0x23
@@ -205,7 +261,7 @@ function Test-GuiRestorePreview {
     [void](Wait-GuiPreviewElement -Handle $Handle -Name ('Destination: ' + $Destination))
     Assert-GuiNameEncodingUnavailable -Handle $Handle
     Write-Information 'Configured the destination with no checked archive and retained it after reselecting the Explorer input.' -InformationAction Continue
-    Test-GuiMissingRestoreInput -Handle $Handle -ProcessId $ProcessId -Archive $Archive -OpenButton $openButton `
+    Test-GuiMissingRestoreInput -Handle $Handle -ProcessId $ProcessId -Source $Source -FixtureCli $FixtureCli -OpenButton $openButton `
         -ScreenshotPath "$BasePath-Blocked-Archive$Extension" -CaptureSize $CaptureSize
     $digests = @()
     $windowRect = New-Object FlitzZipNativeUi+RECT

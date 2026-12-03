@@ -98,9 +98,9 @@ row. File payloads are read during verification and extraction.
 
 7z archives using Copy, LZMA, LZMA2, PPMd or Deflate can be verified and
 restored through the bundled decoder. Inspection reads the bounded 7z archive
-database, including compressed
-headers, and checks member names, declared sizes and attributes. Member
-payloads and their CRCs are checked during extraction.
+database, including compressed headers, and checks member names, declared
+sizes and attributes. Verification and extraction read member payloads and
+check available CRCs.
 
 ISO inspection validates primary-volume records and declared extents without
 mounting the image. Reported paths follow the native names used for extraction.

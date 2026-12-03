@@ -721,8 +721,14 @@ Assert-Selector (Test-Workflow -Plan $packagingPlan -Name "windows-ci") "packagi
 foreach ($path in @('CMakeLists.txt', 'tools/test_cpu_distribution.ps1', 'tools/package_runtime.ps1', 'tools/process_environment.ps1',
         'tools/gui_smoke.ps1', 'tools/FlitzZip.GuiSmoke.Ui.psm1', 'src/app/restore_accessibility.cpp', 'src/app/restore_automation.cpp', 'src/app/extract_preview.hpp', 'src/app/extract_preflight.hpp',
         'src/app/keyboard_focus.hpp', 'src/app/navigation_rail.hpp', 'src/app/main_window_extract_jobs.cpp', 'src/app/main_window_focus.cpp', 'src/app/main_window_state.hpp',
+        'src/app/dropdown_layout.hpp', 'src/app/local_time.hpp', 'src/app/queue_metadata.cpp', 'src/app/queue_metadata.hpp',
+        'src/app/settings_file.cpp', 'src/app/settings_json.cpp', 'src/app/settings_json.hpp', 'src/app/settings_storage.hpp',
         'src/core/archive_format.cpp', 'src/core/archive_format.hpp', 'tests/cpp/test_archive_format.cpp',
-        'tests/cpp/test_main_window_extraction.cpp', 'tools/native_wire_interop.py', 'tools/format_matrix_smoke.ps1',
+        'src/sevenzip/sevenzip_adapter.cpp', 'src/sevenzip/sevenzip_adapter.hpp', 'third_party/lzma_sdk/C/7zDec.c',
+        'third_party/miniz/miniz_tinfl.c', 'third_party/miniz/miniz_tinfl.h', 'tests/cpp/test_sevenzip_compat.cpp',
+        'tests/cpp/test_main_window_extraction.cpp', 'tests/cpp/test_main_window_automation.cpp', 'tests/cpp/native_accessibility_apartment.hpp',
+        'tests/cpp/test_queue_metadata.cpp', 'tests/cpp/test_log_retention.cpp', 'tests/cpp/test_settings_migration.cpp',
+        'tools/native_wire_interop.py', 'tools/format_matrix_smoke.ps1',
         'tools/version.ps1', 'cmake/flitzzip_wix_patch.xml', '.github/workflows/cpu-package-validation.yml', 'docs/cli.md')) {
     $packagePlan = Get-FlitzZipVerificationPlan -ChangedPath @($path)
     $expected = $path -ne 'docs/cli.md'

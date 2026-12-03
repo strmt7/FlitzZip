@@ -323,18 +323,6 @@ class SevenZipArchive {
         return std::span<const std::byte>(reinterpret_cast<const std::byte*>(out_buffer_ + offset), size);
     }
 
-    // Purpose: Reset the SDK solid-block cache between validation and extraction passes.
-    // Inputs: None.
-    // Outputs: Frees cached decoded blocks so a later pass starts from a clean state.
-    void reset_cache() {
-        if (out_buffer_ != nullptr) {
-            ISzAlloc_Free(&allocator_, out_buffer_);
-            out_buffer_ = nullptr;
-        }
-        out_buffer_size_ = 0;
-        block_index_ = 0xFFFFFFFFU;
-    }
-
   private:
     template <class Work> void call_sdk(const ProgressCheckpoint& checkpoint, const char* context, Work&& work) {
         ScopedSevenZipCheckpoint binding(file_state_, checkpoint);
@@ -503,7 +491,8 @@ std::span<const std::byte> checked_7z_payload(SevenZipArchive& archive, const Se
 
 // Purpose: Validate every 7z file payload before destination writes start.
 // Inputs: `archive` owns the SDK state and `metadata` lists validated entries.
-// Outputs: Throws on decode/CRC failure or size mismatch.
+// Outputs: Throws on decode/CRC failure or size mismatch. The same pinned archive
+// retains the SDK's single-folder cache for publication.
 void validate_7z_payloads(SevenZipArchive& archive, const SevenZipMetadata& metadata,
                           const ProgressCheckpoint& checkpoint) {
     for (const auto& entry : metadata.entries) {
@@ -513,7 +502,6 @@ void validate_7z_payloads(SevenZipArchive& archive, const SevenZipMetadata& meta
         }
         (void)checked_7z_payload(archive, entry, checkpoint);
     }
-    archive.reset_cache();
 }
 
 // Purpose: Write one decoded 7z payload through FlitzZip's atomic publication path.

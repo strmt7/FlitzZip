@@ -158,6 +158,10 @@ production resource changes retain their actual bounded sanitizer smoke.
 Fuzz dictionaries and options retain that sanitizer smoke and security checks;
 they do not change the product parser or require its format matrix. Every
 selected hosted native test or matrix consumer must retain its build producer.
+The CPU package workflow and the post-push verification plan both admit 7z
+adapter, decoder and exported fixture changes. They also agree on the Queue,
+accessibility and settings inputs used by the desktop package smoke. The
+selector self-test exercises both routes for each of those inputs.
 Content changes with timestamps no newer than the prior completed build or native outputs require
 clean compilation: copied or restored source must not qualify stale incremental
 objects. Ordinary newer edits retain incremental compilation. Deleted inputs also

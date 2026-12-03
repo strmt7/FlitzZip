@@ -214,7 +214,7 @@ verification, write verification and filename-encoding options, run
 | `.iso` | No | Yes | Extract-only compatibility format | native basic ISO 9660 adapter |
 | `.rpm` | No | Yes | Extract-only compatibility format | native RPM package adapter over CPIO payloads |
 | `.cab` | No | Yes | Extract-only compatibility format | native CAB metadata scanner plus Windows FDI |
-| `.7z` | No | Yes | Compatibility format with inspection and read-only verification | vendored LZMA SDK 26.06 ANSI-C decoder |
+| `.7z` | No | Yes | Compatibility format with inspection and read-only verification | vendored LZMA SDK 26.06 ANSI-C decoder and shared miniz raw Deflate |
 | `.lha`, `.lzh` | No | Yes | Extract-only compatibility format | vendored Lhasa 0.6.0 decoder with FlitzZip path/publish pipeline |
 | `.wim` | No | Yes | Extract-only standalone WIM compatibility format | bundled app-local wimlib 1.14.5 runtime with FlitzZip path/publish pipeline |
 | `.swm` | No | No | Recognized split-WIM part | rejected until multipart reference handling is implemented and tested |
@@ -763,22 +763,22 @@ The 7z path uses the official LZMA SDK 26.06 decoder in process:
 3. Cap total decoded output and SDK allocation growth before any destination
    writes.
 4. Decode all regular-file payloads once for CRC/size validation.
-5. Reset the decoder cache, then publish only approved directories and regular
-   files through the standard private temporary-file path.
+5. Publish only approved directories and regular files through the standard
+   private temporary-file path. Reuse the decoder's validated folder when it
+   matches the next member. The SDK still checks available member CRCs.
 
 Read-only inspection uses the same bounded input, database and metadata
 checks as extraction's first three steps. It reports normalized UTF-8 paths
 and declared byte counts for members that pass the attribute checks. The SDK
-can decompress headers during inspection. Member data remains unchecked until
-extraction. [Command-line guide](cli.md#check-readiness-and-inspect-archives)
+can decompress headers during inspection. Verification and extraction read
+member data. [Command-line guide](cli.md#check-readiness-and-inspect-archives)
 
 ```mermaid
 flowchart TD
     A["Open 7z archive"] --> B["Parse SDK metadata with bounded allocator"]
     B --> C["Validate names, paths, attributes, and totals"]
     C --> D["Validation decode pass with CRC checks"]
-    D --> E["Reset decoder cache"]
-    E --> F["Publish directories and verified files"]
+    D --> F["Publish directories and verified files using the SDK cache"]
     C -->|"unsafe or unsupported"| G["Reject archive"]
     D -->|"decode or CRC failure"| G
 ```

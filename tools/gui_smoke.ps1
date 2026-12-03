@@ -2123,8 +2123,9 @@ try {
     if ($RestorePreviewOnly) {
         Save-FlitzZipScreenshot -Handle $windowHandle -Path $ScreenshotPath @captureSize
         try {
-            Test-GuiRestorePreview -Handle $windowHandle -ProcessId $process.Id -Archive $smokeArchive -Source $smokeInput `
-                -Destination $smokeDestination -BasePath $basePath -Extension $extension -CaptureSize $captureSize
+            Test-GuiRestorePreview -Handle $windowHandle -ProcessId $process.Id -Archive $smokeArchive `
+                -Source $smokeInput -FixtureCli $fixtureCli -Destination $smokeDestination `
+                -BasePath $basePath -Extension $extension -CaptureSize $captureSize
         } catch {
             $failure = $_
             try {

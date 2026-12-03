@@ -458,6 +458,12 @@ notification precede guarded file publication; entry completion follows it.
 Cancellation before publication preserves that target and removes private output.
 Earlier completed files can remain after a later interruption.
 
+After 7z validates every member, the same pinned input and decoder retain the
+SDK's one decoded folder for publication. A typical solid archive can reuse that
+folder for its first member. The SDK still checks available member CRCs and
+replaces the cache on a different folder. The allocation budget applies across
+both phases.
+
 These are cooperative checkpoints. Individual library decode and operating-system
 calls are not forcibly interrupted. Decoder policies, allocation limits, checksum
 validation, format capabilities and source ownership remain in force. These
