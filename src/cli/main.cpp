@@ -30,6 +30,7 @@
 #include <iostream>
 #include <limits>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -70,6 +71,14 @@ std::string encode_cli_argument(std::wstring_view argument) {
 // Outputs: Returns the corresponding native path without changing its spelling or resolving it.
 std::filesystem::path cli_path_argument(const std::string& argument) {
     return std::filesystem::path(std::u8string(argument.begin(), argument.end()));
+}
+
+void assign_archive_argument(std::filesystem::path& archive, std::span<const std::string> operands,
+                             std::string_view command) {
+    if (!archive.empty() || operands.size() != 1U || operands.front().empty()) {
+        throw flitzzip::ArchiveError(std::string(command) + " accepts exactly one archive");
+    }
+    archive = cli_path_argument(operands.front());
 }
 
 // Purpose: Resolve a CLI format token and optional auto-detection into one concrete archive format.
@@ -484,10 +493,7 @@ CliExtractCommand parse_extract_command(const std::vector<std::string>& args) {
     CliExtractCommand command;
     for (std::size_t i = 1; i < args.size(); ++i) {
         if (args[i] == "--") {
-            if (!command.archive.empty() || args.size() - i != 2) {
-                throw flitzzip::ArchiveError("extract accepts exactly one archive");
-            }
-            command.archive = cli_path_argument(args[i + 1]);
+            assign_archive_argument(command.archive, std::span{args}.subspan(i + 1U), "extract");
             break;
         } else if (args[i] == "--format") {
             command.format = require_arg(args, i, "--format");
@@ -521,10 +527,7 @@ CliExtractCommand parse_extract_command(const std::vector<std::string>& args) {
             if (args[i].starts_with("--")) {
                 throw flitzzip::ArchiveError("unknown extract argument: " + args[i]);
             }
-            if (!command.archive.empty()) {
-                throw flitzzip::ArchiveError("extract accepts exactly one archive");
-            }
-            command.archive = cli_path_argument(args[i]);
+            assign_archive_argument(command.archive, std::span{args}.subspan(i, 1U), "extract");
         }
     }
     return command;
@@ -804,10 +807,7 @@ CliVerifyCommand parse_verify_command(const std::vector<std::string>& args) {
     CliVerifyCommand command;
     for (std::size_t i = 1; i < args.size(); ++i) {
         if (args[i] == "--") {
-            if (!command.archive.empty() || args.size() - i != 2) {
-                throw flitzzip::ArchiveError("verify accepts exactly one archive");
-            }
-            command.archive = cli_path_argument(args[i + 1]);
+            assign_archive_argument(command.archive, std::span{args}.subspan(i + 1U), "verify");
             break;
         } else if (args[i] == "--json") {
             command.json = true;
@@ -840,10 +840,7 @@ CliVerifyCommand parse_verify_command(const std::vector<std::string>& args) {
         } else if (args[i].starts_with("--")) {
             throw flitzzip::ArchiveError("unknown verify argument: " + args[i]);
         } else {
-            if (!command.archive.empty()) {
-                throw flitzzip::ArchiveError("verify accepts exactly one archive");
-            }
-            command.archive = cli_path_argument(args[i]);
+            assign_archive_argument(command.archive, std::span{args}.subspan(i, 1U), "verify");
         }
     }
     return command;
@@ -936,13 +933,9 @@ struct CliInspectCommand {
 
 CliInspectCommand parse_inspect_command(const std::vector<std::string>& args) {
     CliInspectCommand command;
-    bool archive_seen = false;
     for (std::size_t i = 1; i < args.size(); ++i) {
         if (args[i] == "--") {
-            if (archive_seen || args.size() - i != 2U) {
-                throw flitzzip::ArchiveError("inspect accepts exactly one archive");
-            }
-            command.archive = cli_path_argument(args[i + 1U]);
+            assign_archive_argument(command.archive, std::span{args}.subspan(i + 1U), "inspect");
             break;
         } else if (args[i] == "--json") {
             command.json = true;
@@ -970,11 +963,7 @@ CliInspectCommand parse_inspect_command(const std::vector<std::string>& args) {
             if (args[i].starts_with("--")) {
                 throw flitzzip::ArchiveError("unknown inspect argument: " + args[i]);
             }
-            if (archive_seen) {
-                throw flitzzip::ArchiveError("inspect accepts exactly one archive");
-            }
-            command.archive = cli_path_argument(args[i]);
-            archive_seen = true;
+            assign_archive_argument(command.archive, std::span{args}.subspan(i, 1U), "inspect");
         }
     }
     if (command.archive.empty()) {

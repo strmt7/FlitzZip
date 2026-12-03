@@ -280,16 +280,33 @@ function Test-MatrixCliLiteralPath {
         -Label 'Missing destination option value' -ExpectedText 'missing value for --output'
     Test-MatrixSourceAdmission -Format 'inspect-zip' -Archive $archive -OutputRoot $absent `
         -Arguments @('inspect', '--output', $absent, $archive)
-    foreach ($command in @('extract', 'verify')) {
-        foreach ($tail in @(@('--'), @('--', '--archive.zip', '--archive.zip'), @($archive, '--', '--archive.zip'))) {
-            Invoke-ExpectedMatrixFailure -WorkingDirectory $Root -Arguments (@($command) + $tail) `
+    $unexpectedExtraction = Join-Path $Root 'unexpected-empty-operand'
+    foreach ($command in @('extract', 'verify', 'inspect')) {
+        $commandArguments = @($command)
+        if ($command -eq 'extract') { $commandArguments += @('--output', $unexpectedExtraction) }
+        elseif ($command -eq 'verify') { $commandArguments += '--json' }
+        $invalidOperands = @(
+            @('--'),
+            @('--', '--archive.zip', '--archive.zip'),
+            @($archive, '--', '--archive.zip'),
+            @('', $archive),
+            @($archive, ''),
+            @('', '--', '--archive.zip'),
+            @('--', '')
+        )
+        foreach ($tail in $invalidOperands) {
+            Invoke-ExpectedMatrixFailure -WorkingDirectory $Root -Arguments ($commandArguments + $tail) `
                 -Label "Literal path count for $command" -ExpectedText "$command accepts exactly one archive"
         }
+    }
+    if (Test-Path -LiteralPath $unexpectedExtraction) {
+        throw 'An invalid archive argument created an extraction destination.'
     }
     if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne $archiveHash) {
         throw 'Verification or extraction modified its source archive.'
     }
     Write-Output 'cli_arguments literal_paths=passed independent_sha256=passed'
+    Write-Output 'cli_arguments nonempty_archive_operand=passed'
 }
 
 # Purpose: Qualify opt-in inspection and completion ordering on hosts with or without usable Microsoft Defender.
