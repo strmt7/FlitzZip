@@ -712,6 +712,10 @@ const std::filesystem::path& DirectoryPublishTransaction::staging_directory() co
     return quarantine_.directory;
 }
 
+bool DirectoryPublishTransaction::owns_staging_directory(const std::filesystem::path& directory) const noexcept {
+    return !published_ && directory == quarantine_.directory;
+}
+
 // Purpose: Merge every verified staged directory and file into the final destination.
 // Inputs: Replacement policy, optional cancellation, and a borrowed pinned source during the merge.
 // Outputs: Publishes ordinary files atomically per file and removes staging. A failed merge may leave prior final
@@ -750,31 +754,37 @@ void DirectoryPublishTransaction::publish(bool overwrite, const std::function<vo
     published_ = true;
 }
 
-// Purpose: Extract once with shared CLI/GUI private-publication and post-decode inspection semantics.
-// Inputs: `options` selects output policy; `extract` performs required adapter checks; optional `inspect` runs only on
-// private complete output and `checkpoint` may throw to cancel. Callbacks run synchronously and propagate exceptions.
-// Outputs: Calls the adapter once; failed decoding/inspection exposes no final files, while publication is per-file
-// atomic.
-void extract_with_publication(const ExtractionPublicationOptions& options,
-                              const std::function<void(const std::filesystem::path&, bool)>& extract,
-                              const std::function<void(const std::filesystem::path&)>& inspect,
-                              const std::function<void()>& checkpoint) {
+void extract_with_publication_context(const ExtractionPublicationOptions& options,
+                                      const std::function<void(const ExtractionDestination&)>& extract,
+                                      const std::function<void(const std::filesystem::path&)>& inspect,
+                                      const std::function<void()>& checkpoint) {
     if (!extract) {
         throw ArchiveError("extraction publication requires an archive adapter");
     }
     if (checkpoint)
         checkpoint();
     if (!options.validate_before_publish && !inspect) {
-        extract(options.destination, options.overwrite);
+        extract({.directory = options.destination, .overwrite = options.overwrite});
         return;
     }
     DirectoryPublishTransaction transaction(options.destination);
-    extract(transaction.staging_directory(), false);
+    extract({.directory = transaction.staging_directory(), .overwrite = false, .staging = &transaction});
     if (checkpoint)
         checkpoint();
     if (inspect)
         inspect(transaction.staging_directory());
     transaction.publish(options.overwrite, checkpoint, options.source);
+}
+
+void extract_with_publication(const ExtractionPublicationOptions& options,
+                              const std::function<void(const std::filesystem::path&, bool)>& extract,
+                              const std::function<void(const std::filesystem::path&)>& inspect,
+                              const std::function<void()>& checkpoint) {
+    std::function<void(const ExtractionDestination&)> writer;
+    if (extract) {
+        writer = [&extract](const ExtractionDestination& target) { extract(target.directory, target.overwrite); };
+    }
+    extract_with_publication_context(options, writer, inspect, checkpoint);
 }
 
 }  // namespace flitzzip

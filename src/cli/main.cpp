@@ -533,20 +533,22 @@ CliExtractCommand parse_extract_command(const std::vector<std::string>& args) {
 // Purpose: Run the selected extract backend after command-line validation.
 // Inputs: Concrete format, parsed native or compatibility options and caller-selected publication path.
 // Outputs: Returns operation statistics; throws for invalid tuning or backend failure.
-flitzzip::OperationStats extract_by_format(flitzzip::ArchiveFormat archive_format, const CliExtractCommand& command) {
+flitzzip::OperationStats extract_by_format(flitzzip::ArchiveFormat archive_format, const CliExtractCommand& command,
+                                           const flitzzip::ExtractionDestination& target) {
     const auto tuning = flitzzip::archive_tuning_support(archive_format);
     if (!tuning.extract_label.empty()) {
         reject_compat_extract_tuning(tuning.extract_label, command.require_gpu, command.force_cpu,
                                      command.flzip_tuning_requested);
     }
-    return flitzzip::extract_archive_as(archive_format, command.archive, command.output,
+    return flitzzip::extract_archive_as(archive_format, command.archive, target.directory,
                                         {.native = {.gpu_required = command.require_gpu,
                                                     .force_cpu = command.force_cpu,
-                                                    .overwrite = command.overwrite,
+                                                    .overwrite = target.overwrite,
                                                     .worker_count = command.workers,
                                                     .max_inflight_chunks = command.inflight},
                                          .name_encoding = command.name_encoding,
-                                         .unix_compress_alignment = command.z_alignment});
+                                         .unix_compress_alignment = command.z_alignment,
+                                         .staging = target.staging});
 }
 
 // Purpose: Execute the `extract` CLI command.
@@ -587,16 +589,13 @@ int run_extract_command(const std::vector<std::string>& args) {
     std::function<void(const std::filesystem::path&)> inspect_output;
     if (command.defender_scan)
         inspect_output = [](const auto& directory) { require_defender_scan(directory); };
-    flitzzip::extract_with_publication(
+    flitzzip::extract_with_publication_context(
         {.destination = command.output,
          .overwrite = command.overwrite,
          .validate_before_publish = command.validate_before_publish,
          .source = &archive_source},
-        [&](const auto& directory, bool overwrite) {
-            auto extraction = command;
-            extraction.output = directory;
-            extraction.overwrite = overwrite;
-            stats = extract_by_format(archive_format, extraction);
+        [&](const flitzzip::ExtractionDestination& target) {
+            stats = extract_by_format(archive_format, command, target);
         },
         inspect_output);
     stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - extraction_start).count();

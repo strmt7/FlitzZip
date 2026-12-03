@@ -612,17 +612,21 @@ OperationStats verify_7z(const std::filesystem::path& archive_path, const Progre
     return stats;
 }
 
-// Purpose: Extract a 7z archive under one allocation budget after metadata and payload prevalidation.
-// Inputs: `archive_path`, `destination`, overwrite policy, and optional progress callback describe the operation.
-// Outputs: Returns extraction telemetry or throws before retaining any unverified file.
-OperationStats extract_7z(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
-                          bool overwrite, const ProgressCallback& progress_callback) {
+namespace {
+
+enum class PayloadValidation { BeforeWriting, DuringWriting };
+
+OperationStats extract_7z_impl(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
+                               bool overwrite, PayloadValidation validation,
+                               const ProgressCallback& progress_callback) {
     const auto started = std::chrono::steady_clock::now();
     const auto archive_source = pin_source_file(archive_path);
     const auto validation_checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
     SevenZipArchive archive(archive_source.path(), validation_checkpoint);
     const auto metadata = scan_7z_metadata(archive.database(), validation_checkpoint);
-    validate_7z_payloads(archive, metadata, validation_checkpoint);
+    if (validation == PayloadValidation::BeforeWriting) {
+        validate_7z_payloads(archive, metadata, validation_checkpoint);
+    }
     create_verified_directories(destination);
     extract_7z_payloads(archive, metadata, destination, overwrite, progress_callback);
 
@@ -633,6 +637,22 @@ OperationStats extract_7z(const std::filesystem::path& archive_path, const std::
     stats.gpu_used = false;
     stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
     return stats;
+}
+
+}  // namespace
+
+OperationStats extract_7z(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
+                          bool overwrite, const ProgressCallback& progress_callback) {
+    return extract_7z_impl(archive_path, destination, overwrite, PayloadValidation::BeforeWriting, progress_callback);
+}
+
+OperationStats extract_7z_staged(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
+                                 const DirectoryPublishTransaction& staging,
+                                 const ProgressCallback& progress_callback) {
+    if (!staging.owns_staging_directory(destination)) {
+        throw ArchiveError("7z staging destination does not match an active publication transaction");
+    }
+    return extract_7z_impl(archive_path, destination, false, PayloadValidation::DuringWriting, progress_callback);
 }
 
 }  // namespace flitzzip

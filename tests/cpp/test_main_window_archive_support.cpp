@@ -1,7 +1,9 @@
 #include "test_environment.hpp"
+#include "test_sevenzip_unicode_fixture.hpp"
 #include "test_util.hpp"
 
 #include "app/main_window_support.hpp"
+#include "core/file_publish.hpp"
 #include "core/path_text.hpp"
 #include "core/result.hpp"
 
@@ -430,6 +432,44 @@ TEST_CASE(gui_compatibility_routing_round_trips_all_create_formats) {
     REQUIRE_EQ(
         flitzzip::app::validate_detected_archive(flitzzip::ArchiveFormat::Tar, tar_archive, false, {}).output_bytes,
         payload.size());
+    std::filesystem::remove_all(root);
+}
+
+TEST_CASE(gui_sevenzip_restores_through_private_publication) {
+    const auto root = test_temp_dir("gui-sevenzip-private-restore");
+    const auto archive = root / "example.7z";
+    const auto destination = root / "restored";
+    const auto relative = std::filesystem::path(L"caf\u00e9") / L"\u65e5\u672c-\U0001f680.txt";
+    {
+        std::ofstream output(archive, std::ios::binary);
+        const auto& fixture = flitzzip_test::kUnicodeSevenZipFixture;
+        output.write(reinterpret_cast<const char*>(fixture.data()), static_cast<std::streamsize>(fixture.size()));
+        REQUIRE_TRUE(output.good());
+    }
+
+    flitzzip::extract_with_publication_context(
+        {.destination = destination, .validate_before_publish = true},
+        [&](const flitzzip::ExtractionDestination& target) {
+            REQUIRE_TRUE(target.staging != nullptr);
+            require_archive_error(
+                [&] {
+                    (void)flitzzip::app::extract_detected_archive(flitzzip::ArchiveFormat::SevenZip, archive,
+                                                                  destination, false, false, {}, std::nullopt,
+                                                                  target.staging);
+                },
+                "7z staging destination does not match an active publication transaction");
+            const auto stats =
+                flitzzip::app::extract_detected_archive(flitzzip::ArchiveFormat::SevenZip, archive, target.directory,
+                                                        false, target.overwrite, {}, std::nullopt, target.staging);
+            REQUIRE_EQ(stats.entries, 4U);
+            REQUIRE_TRUE(std::filesystem::is_regular_file(target.directory / relative));
+            REQUIRE_TRUE(!std::filesystem::exists(destination / relative));
+        });
+    {
+        std::ifstream input(destination / relative, std::ios::binary);
+        REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(input), {}), "sevenzip unicode payload\n");
+    }
+    REQUIRE_TRUE(std::filesystem::is_directory(destination / L"empty-\u03a9"));
     std::filesystem::remove_all(root);
 }
 

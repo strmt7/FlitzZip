@@ -80,6 +80,9 @@ class DirectoryPublishTransaction {
     // native separators; archive members must still go through `safe_join_archive_path` before I/O.
     [[nodiscard]] const std::filesystem::path& staging_directory() const noexcept;
 
+    // Test the exact staging-directory path while this transaction is unpublished.
+    [[nodiscard]] bool owns_staging_directory(const std::filesystem::path& directory) const noexcept;
+
     // Purpose: Merge every verified staged directory and file into the final destination.
     // Inputs: `overwrite` controls replacement. A borrowed `source` protects the pinned input from replacement.
     // The optional checkpoint may cancel bounded work. Known conflicts fail before the merge. Publication is atomic
@@ -100,13 +103,24 @@ struct ExtractionPublicationOptions {
     const PinnedSourceFile* source = nullptr;
 };
 
-// Purpose: Run one adapter extraction, optionally withholding final files until all decoding and inspection succeed.
-// Inputs: `options` selects destination and publication policy; `extract` validates and writes into the supplied path
-// using the supplied overwrite policy. Optional `inspect` examines fully extracted private files; `checkpoint` may
-// throw to cancel before extraction or during publication. Callbacks run synchronously and are never retained.
-// Outputs: Calls `extract` once, stages when validation or inspection is requested, and removes private files on
-// failure. A source session, when provided, remains borrowed throughout and protects the input during staged
-// publication. Final publication is atomic per file. The adapter retains its required checks.
+struct ExtractionDestination {
+    const std::filesystem::path& directory;
+    bool overwrite = false;
+    const DirectoryPublishTransaction* staging = nullptr;
+};
+
+// Run an adapter once with its final or private destination. The destination
+// and any staging transaction are borrowed during the synchronous callback.
+// Inspection runs on complete private files. A checkpoint may cancel before
+// extraction or during publication. Failed extraction or inspection removes
+// private output. A borrowed source session protects the input during the
+// per-file merge, and the adapter retains its required checks.
+void extract_with_publication_context(const ExtractionPublicationOptions& options,
+                                      const std::function<void(const ExtractionDestination&)>& extract,
+                                      const std::function<void(const std::filesystem::path&)>& inspect = {},
+                                      const std::function<void()>& checkpoint = {});
+
+// Adapt callers that only need the destination path and overwrite policy.
 void extract_with_publication(const ExtractionPublicationOptions& options,
                               const std::function<void(const std::filesystem::path&, bool)>& extract,
                               const std::function<void(const std::filesystem::path&)>& inspect = {},

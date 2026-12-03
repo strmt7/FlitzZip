@@ -10,6 +10,8 @@
 
 namespace flitzzip {
 
+class DirectoryPublishTransaction;
+
 struct ArchiveTuningSupport {
     std::string_view create_label;
     std::string_view extract_label;
@@ -57,6 +59,8 @@ struct ArchiveExtractionOptions {
     ExtractOptions native;
     std::optional<ArchivePathEncoding> name_encoding;
     UnixCompressAlignment unix_compress_alignment = UnixCompressAlignment::Automatic;
+    // When present, the caller borrows the active transaction for this exact private output directory.
+    const DirectoryPublishTransaction* staging = nullptr;
 };
 
 // Extract a concrete format using the appropriate backend. All routes receive the caller's overwrite policy

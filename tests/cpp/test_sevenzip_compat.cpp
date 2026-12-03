@@ -4,6 +4,8 @@
 #include "test_util.hpp"
 
 #include "core/archive_format.hpp"
+#include "core/archive_operations.hpp"
+#include "core/file_publish.hpp"
 #include "core/checksum.hpp"
 #include "core/result.hpp"
 #include "core/resource_limits.hpp"
@@ -51,6 +53,22 @@ constexpr std::array<unsigned char, 207> kDeflateSevenZipFixture{
     0x00, 0x74, 0x00, 0x78, 0x00, 0x74, 0x00, 0x00, 0x00, 0x14, 0x0A, 0x01, 0x00, 0xDC, 0xE6, 0xC8, 0xED, 0x04, 0x83,
     0xDD, 0x01, 0x12, 0x0A, 0x01, 0x00, 0xDC, 0xE6, 0xC8, 0xED, 0x04, 0x83, 0xDD, 0x01, 0x13, 0x0A, 0x01, 0x00, 0x5E,
     0x21, 0xC8, 0xED, 0x04, 0x83, 0xDD, 0x01, 0x15, 0x06, 0x01, 0x00, 0x20, 0x80, 0x80, 0x81, 0x00, 0x00,
+};
+
+// 7-Zip 26.06 with -m0=Copy -ms=off -mhc=off and timestamps disabled.
+// first.bin and second.bin occupy separate folders.
+constexpr std::array<unsigned char, 200> kNonSolidSevenZipFixture{
+    0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C, 0x00, 0x04, 0xE3, 0xD4, 0x85, 0xC4, 0x3E, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x6A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x49, 0xD3, 0x94, 0x4A, 0x69, 0x6E, 0x64, 0x65, 0x70, 0x65,
+    0x6E, 0x64, 0x65, 0x6E, 0x74, 0x20, 0x66, 0x69, 0x72, 0x73, 0x74, 0x20, 0x66, 0x6F, 0x6C, 0x64, 0x65, 0x72, 0x20,
+    0x62, 0x79, 0x74, 0x65, 0x73, 0x73, 0x65, 0x63, 0x6F, 0x6E, 0x64, 0x20, 0x66, 0x6F, 0x6C, 0x64, 0x65, 0x72, 0x20,
+    0x70, 0x61, 0x79, 0x6C, 0x6F, 0x61, 0x64, 0x20, 0x74, 0x6F, 0x20, 0x72, 0x65, 0x73, 0x74, 0x6F, 0x72, 0x65, 0x01,
+    0x04, 0x06, 0x00, 0x02, 0x09, 0x1E, 0x20, 0x00, 0x07, 0x0B, 0x02, 0x00, 0x01, 0x01, 0x00, 0x01, 0x01, 0x00, 0x0C,
+    0x1E, 0x20, 0x00, 0x08, 0x0A, 0x01, 0x0B, 0xE9, 0x01, 0x90, 0x71, 0xCC, 0x7A, 0xD1, 0x00, 0x00, 0x05, 0x02, 0x19,
+    0x05, 0x00, 0x00, 0x00, 0x00, 0x00, 0x11, 0x2B, 0x00, 0x66, 0x00, 0x69, 0x00, 0x72, 0x00, 0x73, 0x00, 0x74, 0x00,
+    0x2E, 0x00, 0x62, 0x00, 0x69, 0x00, 0x6E, 0x00, 0x00, 0x00, 0x73, 0x00, 0x65, 0x00, 0x63, 0x00, 0x6F, 0x00, 0x6E,
+    0x00, 0x64, 0x00, 0x2E, 0x00, 0x62, 0x00, 0x69, 0x00, 0x6E, 0x00, 0x00, 0x00, 0x19, 0x00, 0x15, 0x0A, 0x01, 0x00,
+    0x20, 0x80, 0x80, 0x81, 0x20, 0x80, 0x80, 0x81, 0x00, 0x00,
 };
 
 // Purpose: Write an embedded 7z fixture to disk.
@@ -333,6 +351,90 @@ TEST_CASE(sevenzip_deflate_archive_lists_verifies_and_restores) {
     REQUIRE_EQ(restored.output_bytes, expected.size());
     REQUIRE_EQ(read_text_file(destination / "payload.txt"), expected);
     flitzzip_test::export_compat_fixture(archive, destination);
+}
+
+TEST_CASE(sevenzip_private_publication_discards_decoded_folders_on_cancellation) {
+    flitzzip_test::ScopedTestDirectory root{test_temp_dir("sevenzip-private-publication")};
+    const auto archive = root.path / "non-solid.7z";
+    write_7z_fixture(archive, kNonSolidSevenZipFixture);
+    const auto output = root.path / "restored";
+    const auto original = output / "first.bin";
+    const auto second = output / "second.bin";
+    constexpr std::string_view expected_first = "independent first folder bytes";
+    constexpr std::string_view expected_second = "second folder payload to restore";
+    std::filesystem::create_directory(output);
+    std::ofstream(original, std::ios::binary) << "previous bytes";
+    const auto original_time = std::filesystem::last_write_time(original);
+
+    const auto restore = [&](const std::filesystem::path& destination, bool staged,
+                             const flitzzip::ProgressCallback& observer) {
+        flitzzip::OperationStats stats;
+        flitzzip::extract_with_publication_context(
+            {.destination = destination, .overwrite = true, .validate_before_publish = staged},
+            [&](const flitzzip::ExtractionDestination& target) {
+                REQUIRE_EQ(target.staging != nullptr, staged);
+                stats = flitzzip::extract_archive_as(
+                    flitzzip::ArchiveFormat::SevenZip, archive, target.directory,
+                    {.native = {.overwrite = target.overwrite}, .staging = target.staging}, observer);
+            });
+        return stats;
+    };
+
+    struct Interrupted {};
+    bool cancelled = false;
+    try {
+        (void)restore(output, true, [&](const flitzzip::ProgressSnapshot& progress) {
+            if (progress.completed_entries == 1 && progress.processed_bytes > expected_first.size()) {
+                REQUIRE_EQ(progress.current_entry, "second.bin");
+                REQUIRE_EQ(read_text_file(original), "previous bytes");
+                REQUIRE_TRUE(!std::filesystem::exists(second));
+                throw Interrupted{};
+            }
+        });
+    } catch (const Interrupted&) {
+        cancelled = true;
+    }
+    REQUIRE_TRUE(cancelled);
+    REQUIRE_EQ(std::filesystem::last_write_time(original), original_time);
+    REQUIRE_EQ(read_text_file(original), "previous bytes");
+    REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(output), std::filesystem::directory_iterator()), 1);
+
+    const auto staged = restore(output, true, {});
+    REQUIRE_EQ(staged.entries, 2U);
+    REQUIRE_EQ(staged.output_bytes, expected_first.size() + expected_second.size());
+    REQUIRE_EQ(read_text_file(original), expected_first);
+    REQUIRE_EQ(read_text_file(second), expected_second);
+
+    const auto direct = root.path / "direct";
+    REQUIRE_EQ(restore(direct, false, {}).output_bytes, staged.output_bytes);
+    REQUIRE_EQ(read_text_file(direct / "first.bin"), expected_first);
+    REQUIRE_EQ(read_text_file(direct / "second.bin"), expected_second);
+}
+
+TEST_CASE(sevenzip_private_publication_requires_its_active_stage) {
+    flitzzip_test::ScopedTestDirectory root{test_temp_dir("sevenzip-active-stage")};
+    const auto archive = root.path / "non-solid.7z";
+    write_7z_fixture(archive, kNonSolidSevenZipFixture);
+    const auto destination = root.path / "restored";
+    flitzzip::DirectoryPublishTransaction transaction(destination);
+    const auto staging = transaction.staging_directory();
+    const auto require_refusal = [&](const std::filesystem::path& output) {
+        bool refused = false;
+        try {
+            (void)flitzzip::extract_7z_staged(archive, output, transaction);
+        } catch (const flitzzip::ArchiveError&) {
+            refused = true;
+        }
+        REQUIRE_TRUE(refused);
+    };
+
+    require_refusal(destination);
+    REQUIRE_TRUE(!std::filesystem::exists(destination / "first.bin"));
+    REQUIRE_EQ(flitzzip::extract_7z_staged(archive, staging, transaction).entries, 2U);
+    transaction.publish(false);
+    require_refusal(staging);
+    REQUIRE_TRUE(!std::filesystem::exists(staging));
+    REQUIRE_EQ(read_text_file(destination / "second.bin"), "second folder payload to restore");
 }
 
 // Interrupt metadata reads through the SDK callback and require the original exception and immediate reuse.

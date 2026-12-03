@@ -71,6 +71,14 @@ OperationStats extract_compat(const Path& archive, const Path& output, const Arc
     return Extract(archive, output, options.native.overwrite, progress);
 }
 
+OperationStats extract_7z_route(const Path& archive, const Path& output, const ArchiveExtractionOptions& options,
+                                const ProgressCallback& progress) {
+    if (options.staging != nullptr) {
+        return extract_7z_staged(archive, output, *options.staging, progress);
+    }
+    return extract_7z(archive, output, options.native.overwrite, progress);
+}
+
 template <EncodedExtractor Extract>
 OperationStats extract_encoded(const Path& archive, const Path& output, const ArchiveExtractionOptions& options,
                                const ProgressCallback& progress) {
@@ -164,10 +172,7 @@ constexpr auto kArchiveRoutes = std::to_array<ArchiveRoute>({
      .label = "ZIP/ZIPX",
      .extract = extract_compat<extract_zip>,
      .verify = verify_compat<verify_zip>},
-    {.format = ArchiveFormat::SevenZip,
-     .label = "7z",
-     .extract = extract_compat<extract_7z>,
-     .verify = verify_compat<verify_7z>},
+    {.format = ArchiveFormat::SevenZip, .label = "7z", .extract = extract_7z_route, .verify = verify_compat<verify_7z>},
     {.format = ArchiveFormat::Tar,
      .label = "TAR",
      .extract = extract_tar_route<ArchiveFormat::Tar>,

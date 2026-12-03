@@ -161,15 +161,15 @@ void MainWindow::launch_extract_job(ExtractJobRequest captured) {
                         require_clean_defender_scan(post_scan, output);
                     };
                 }
-                extract_with_publication(
+                extract_with_publication_context(
                     {.destination = output,
                      .overwrite = request.overwrite,
                      .validate_before_publish = request.validate_before_publish,
                      .source = &archive_source},
-                    [&](const auto& directory, bool overwrite) {
-                        stats = extract_detected_archive(archive_format, archive_source.path(), directory,
-                                                         request.gpu_required, overwrite, progress_callback,
-                                                         request.name_encoding);
+                    [&](const ExtractionDestination& target) {
+                        stats = extract_detected_archive(archive_format, archive_source.path(), target.directory,
+                                                         request.gpu_required, target.overwrite, progress_callback,
+                                                         request.name_encoding, target.staging);
                     },
                     inspect_output,
                     [this] {

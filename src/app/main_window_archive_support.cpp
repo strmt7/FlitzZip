@@ -245,14 +245,16 @@ std::filesystem::path extraction_output_path_for(const UiState& state) {
 OperationStats extract_detected_archive(ArchiveFormat archive_format, const std::filesystem::path& archive,
                                         const std::filesystem::path& output, bool gpu_required, bool overwrite,
                                         const ProgressCallback& progress_callback,
-                                        std::optional<ArchivePathEncoding> name_encoding) {
+                                        std::optional<ArchivePathEncoding> name_encoding,
+                                        const DirectoryPublishTransaction* staging) {
     if (name_encoding) {
         validate_archive_name_encoding(*name_encoding);
     }
-    return extract_archive_as(
-        archive_format, archive, output,
-        {.native = {.gpu_required = gpu_required, .overwrite = overwrite}, .name_encoding = name_encoding},
-        progress_callback);
+    return extract_archive_as(archive_format, archive, output,
+                              {.native = {.gpu_required = gpu_required, .overwrite = overwrite},
+                               .name_encoding = name_encoding,
+                               .staging = staging},
+                              progress_callback);
 }
 
 // Purpose: Fully validate one detected archive without retaining extracted output.

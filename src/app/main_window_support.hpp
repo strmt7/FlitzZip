@@ -27,6 +27,10 @@
 #include <objidl.h>
 #include <gdiplus.h>
 
+namespace flitzzip {
+class DirectoryPublishTransaction;
+}  // namespace flitzzip
+
 namespace flitzzip::app {
 
 // Purpose: Carry dropdown feedback without giving draft selection ownership of runtime side effects.
@@ -191,7 +195,8 @@ std::optional<ArchivePathEncoding> extract_name_encoding_override(const UiState&
 OperationStats extract_detected_archive(ArchiveFormat archive_format, const std::filesystem::path& archive,
                                         const std::filesystem::path& output, bool gpu_required, bool overwrite,
                                         const ProgressCallback& progress_callback,
-                                        std::optional<ArchivePathEncoding> name_encoding = std::nullopt);
+                                        std::optional<ArchivePathEncoding> name_encoding = std::nullopt,
+                                        const DirectoryPublishTransaction* staging = nullptr);
 // Purpose: Fully validate one detected archive without retaining extracted output.
 // Inputs: `archive_format`, identity-pinned `archive`, GPU policy, and optional progress callback describe the run.
 // Outputs: Returns validation telemetry or throws on format, path, decode, checksum, or resource-limit failure.

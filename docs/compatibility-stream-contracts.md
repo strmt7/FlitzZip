@@ -458,11 +458,17 @@ notification precede guarded file publication; entry completion follows it.
 Cancellation before publication preserves that target and removes private output.
 Earlier completed files can remain after a later interruption.
 
-After 7z validates every member, the same pinned input and decoder retain the
-SDK's one decoded folder for publication. A typical solid archive can reuse that
-folder for its first member. The SDK still checks available member CRCs and
-replaces the cache on a different folder. The allocation budget applies across
-both phases.
+Direct 7z extraction validates every regular member before writing destination
+files. The pinned input and decoder retain the SDK's last decoded folder, which
+a typical solid archive can reuse for its first published member. The allocation
+budget applies across both passes.
+
+With **Validate before publishing** or `--validate-before-publish`, the shared
+publication code passes the live private transaction to the 7z adapter. The
+adapter checks member lengths and available CRCs during extraction into that
+directory. The final merge starts after every member finishes. If decoding
+fails or an observer cancels extraction, the transaction removes the private
+files. The same bounded decoder serves the entire restore.
 
 These are cooperative checkpoints. Individual library decode and operating-system
 calls are not forcibly interrupted. Decoder policies, allocation limits, checksum
