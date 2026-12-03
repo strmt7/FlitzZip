@@ -372,7 +372,12 @@ Manifest collect_manifest(const std::vector<std::filesystem::path>& sources,
         if (!std::filesystem::exists(absolute)) {
             throw ArchiveError("source path does not exist: " + path_diagnostic_utf8(source));
         }
+#ifdef _WIN32
+        // Keep the drive-root separator when finding the base for archive names.
+        const std::filesystem::path parent(windows_api_path(windows_regular_path(absolute).parent_path()));
+#else
         const auto parent = absolute.parent_path();
+#endif
         add_path(manifest, parent, absolute, 0U, output_archive ? &output : nullptr);
     }
     std::ranges::sort(manifest.entries, [](const ManifestEntry& lhs, const ManifestEntry& rhs) {
