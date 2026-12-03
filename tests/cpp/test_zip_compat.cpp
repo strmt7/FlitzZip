@@ -1,6 +1,8 @@
+#include "test_archive_entry_progress.hpp"
 #include "test_compat_fixture.hpp"
 #include "test_util.hpp"
 #include "core/archive_format.hpp"
+#include "core/file_publish.hpp"
 #include "core/path_text.hpp"
 #include "core/resource_limits.hpp"
 #include "zip/zip_adapter.hpp"
@@ -29,6 +31,17 @@
 #include "miniz.h"
 
 namespace {
+
+void require_zip_completion(bool extracting) {
+    flitzzip_test::require_archive_entry_completion(
+        "zip-final-entry", extracting,
+        [](const auto& sources, const auto& archive, const auto& callback) {
+            return flitzzip::compress_zip(sources, archive, 5, callback);
+        },
+        [](const auto& archive, const auto& output, bool overwrite, const auto& callback) {
+            return flitzzip::extract_zip(archive, output, overwrite, callback);
+        });
+}
 
 // Purpose: Write a little-endian 16-bit ZIP field to a binary stream.
 // Inputs: `out` is the destination stream and `value` is the field value.
@@ -415,6 +428,94 @@ TEST_CASE(zip_create_streaming_preserves_pinned_file_bytes_all_efforts) {
     std::filesystem::remove_all(root);
 }
 
+TEST_CASE(zip_creation_reports_final_completed_entry) {
+    require_zip_completion(false);
+}
+
+TEST_CASE(zip_extraction_reports_final_completed_entry) {
+    require_zip_completion(true);
+}
+
+TEST_CASE(zip_creation_completion_preserves_previous_archive_if_interrupted) {
+    struct Stop {};
+    flitzzip_test::ScopedTestDirectory root{test_temp_dir("zip-final-entry-cancellation")};
+    const auto source = root.path / "empty";
+    const auto archive = root.path / "output.zip";
+    const std::string previous = "previous destination";
+    std::filesystem::create_directory(source);
+    std::ofstream(archive, std::ios::binary) << previous;
+    bool cancelled = false;
+    try {
+        (void)flitzzip::compress_zip(
+            {source}, archive, 5,
+            [&](const flitzzip::ProgressSnapshot& progress) {
+                if (progress.completed_entries == 1) {
+                    REQUIRE_EQ(progress.operation, flitzzip::OperationKind::Compress);
+                    REQUIRE_EQ(progress.processed_bytes, 0U);
+                    throw Stop{};
+                }
+            },
+            true);
+    } catch (const Stop&) {
+        cancelled = true;
+    }
+    REQUIRE_TRUE(cancelled);
+    {
+        std::ifstream input(archive, std::ios::binary);
+        REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(input), {}), previous);
+    }
+    REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(root.path), std::filesystem::directory_iterator()), 2);
+    const auto replaced = flitzzip::compress_zip({source}, archive, 5, {}, true);
+    REQUIRE_EQ(replaced.entries, 1U);
+    REQUIRE_EQ(flitzzip::verify_zip(archive).entries, 1U);
+}
+
+TEST_CASE(zip_metadata_progress_can_cancel_verification_and_extraction) {
+    struct Stop {};
+    struct Observer {
+        flitzzip::OperationKind expected;
+        unsigned validation_calls = 0;
+        void operator()(const flitzzip::ProgressSnapshot& progress) {
+            REQUIRE_EQ(progress.operation, expected);
+            if (progress.note == "Validating" && ++validation_calls == 4) {
+                REQUIRE_EQ(progress.processed_bytes, 0U);
+                REQUIRE_EQ(progress.completed_entries, 0U);
+                throw Stop{};
+            }
+        }
+    };
+    flitzzip_test::ScopedTestDirectory root{test_temp_dir("zip-preparation-cancellation")};
+    const auto source = root.path / "tree";
+    const auto archive = root.path / "input.zip";
+    const auto renamed = root.path / "renamed.zip";
+    std::filesystem::create_directory(source);
+    for (unsigned index = 0; index < 8; ++index) {
+        std::ofstream(source / (std::to_string(index) + ".txt")) << "ordinary payload";
+    }
+    const auto created = flitzzip::compress_zip({source}, archive);
+    for (const auto operation : {flitzzip::OperationKind::Verify, flitzzip::OperationKind::Extract}) {
+        const auto output = root.path / "restored";
+        flitzzip::ProgressCallback observer = Observer{.expected = operation};
+        bool cancelled = false;
+        try {
+            if (operation == flitzzip::OperationKind::Verify) {
+                (void)flitzzip::verify_zip(archive, observer);
+            } else {
+                (void)flitzzip::extract_zip(archive, output, false, observer);
+            }
+        } catch (const Stop&) {
+            cancelled = true;
+        }
+        REQUIRE_TRUE(cancelled);
+        REQUIRE_EQ(observer.target<Observer>()->validation_calls, 4U);
+        REQUIRE_TRUE(!std::filesystem::exists(output));
+        std::filesystem::rename(archive, renamed);
+        std::filesystem::rename(renamed, archive);
+    }
+    REQUIRE_EQ(flitzzip::verify_zip(archive).entries, created.entries);
+    REQUIRE_EQ(flitzzip::extract_zip(archive, root.path / "restored", false).entries, created.entries);
+}
+
 // Cancellation must reach decoded windows before a member replaces an existing
 // target, including the final output window. Archive locks must not survive it.
 TEST_CASE(zip_extract_progress_aborts_within_member_before_publication) {
@@ -455,6 +556,68 @@ TEST_CASE(zip_extract_progress_aborts_within_member_before_publication) {
     std::filesystem::remove_all(root);
 }
 
+TEST_CASE(zip_extraction_read_window_cancels_before_member_publication) {
+    flitzzip_test::ScopedTestDirectory cleanup{test_temp_dir("zip-extraction-read-window")};
+    const auto& root = cleanup.path;
+    const auto archive = root / "input.zip";
+    const auto reopened = root / "reopened.zip";
+    constexpr std::size_t member_size = 2048;
+    std::vector<std::filesystem::path> inputs;
+    for (unsigned index = 0; index < 8; ++index) {
+        const auto member = root / ("member-" + std::to_string(index) + ".txt");
+        std::ofstream(member, std::ios::binary) << std::string(member_size, static_cast<char>('a' + index));
+        inputs.push_back(member);
+    }
+    const auto written = flitzzip::compress_zip(inputs, archive);
+    REQUIRE_TRUE(written.output_bytes < 4U * 1024U);
+    for (const bool staged : {false, true}) {
+        const auto destination = root / (staged ? "staged" : "direct");
+        const auto target = destination / "member-3.txt";
+        std::filesystem::create_directory(destination);
+        std::ofstream(target, std::ios::binary) << "previous bytes";
+        const auto original_time = std::filesystem::last_write_time(target);
+        const auto count_items = [](const auto& directory) {
+            return std::distance(std::filesystem::directory_iterator(directory), std::filesystem::directory_iterator());
+        };
+        const auto original_root_count = count_items(root);
+        const auto restore = [&](const auto& input, const flitzzip::ProgressCallback& progress) {
+            flitzzip::OperationStats stats;
+            flitzzip::extract_with_publication(
+                {.destination = destination, .overwrite = true, .validate_before_publish = staged},
+                [&](const auto& output, bool overwrite) {
+                    stats = flitzzip::extract_zip(input, output, overwrite, progress);
+                });
+            return stats;
+        };
+
+        struct Stop {};
+        bool cancelled = false;
+        try {
+            (void)restore(archive, [&](const flitzzip::ProgressSnapshot& progress) {
+                if (progress.completed_entries == 3 && progress.processed_bytes > 3U * member_size) {
+                    REQUIRE_EQ(progress.current_entry, "member-3.txt");
+                    throw Stop{};
+                }
+            });
+        } catch (const Stop&) {
+            cancelled = true;
+        }
+        REQUIRE_TRUE(cancelled);
+        REQUIRE_EQ(read_zip_fixture(target), "previous bytes");
+        REQUIRE_EQ(std::filesystem::last_write_time(target), original_time);
+        REQUIRE_EQ(count_items(root), original_root_count);
+        REQUIRE_EQ(count_items(destination), staged ? 1 : 4);
+
+        std::filesystem::rename(archive, reopened);
+        REQUIRE_EQ(flitzzip::verify_zip(reopened).entries, inputs.size());
+        REQUIRE_EQ(restore(reopened, {}).entries, inputs.size());
+        for (const auto& member : inputs) {
+            REQUIRE_EQ(read_zip_fixture(destination / member.filename()), read_zip_fixture(member));
+        }
+        std::filesystem::rename(reopened, archive);
+    }
+}
+
 TEST_CASE(zip_extract_streaming_preserves_bytes_and_unicode_timestamp) {
     const auto root = test_temp_dir("zip-extract-stream-parity");
     const auto source = root / "source.bin";
@@ -482,6 +645,9 @@ TEST_CASE(zip_extract_streaming_preserves_bytes_and_unicode_timestamp) {
             bool partial = false;
             const auto stats =
                 flitzzip::extract_zip(archive, destination, true, [&](const flitzzip::ProgressSnapshot& snapshot) {
+                    if (snapshot.note == "Validating") {
+                        return;
+                    }
                     REQUIRE_EQ(snapshot.total_bytes, bytes.size());
                     REQUIRE_TRUE(snapshot.processed_bytes >= observed && snapshot.processed_bytes <= bytes.size());
                     REQUIRE_TRUE(snapshot.processed_bytes - observed <= 64U * 1024U);

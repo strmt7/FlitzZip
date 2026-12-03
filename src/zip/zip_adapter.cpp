@@ -113,9 +113,9 @@ std::string zip_full_entry_name(mz_zip_archive& zip, mz_uint index) {
 }
 
 // Purpose: Apply one metadata admission policy to ZIP extraction, inspection and read-only verification.
-// Inputs: `zip` is an initialized reader containing untrusted central-directory entries.
+// Inputs: `zip` is an initialized reader. A synchronous checkpoint may cancel before entry admission.
 // Outputs: Returns bounded decoded paths and byte totals, or throws before output on unsupported or unsafe metadata.
-ZipScanResult scan_zip_entries(mz_zip_archive& zip, const ProgressCheckpoint& checkpoint = {}) {
+ZipScanResult scan_zip_entries(mz_zip_archive& zip, const ProgressCheckpoint& checkpoint) {
     const auto file_count = mz_zip_reader_get_num_files(&zip);
     if (file_count > kMaxArchiveEntries) {
         throw ArchiveError("ZIP entry count exceeds FlitzZip resource limit");
@@ -152,9 +152,9 @@ ZipScanResult scan_zip_entries(mz_zip_archive& zip, const ProgressCheckpoint& ch
     return result;
 }
 
-// Borrow the pinned ZIP reader during inspection or verification. After two successive
-// local headers share an aligned window, retain one window for small reads there.
-// Sparse entries and requests crossing the window use the original callback.
+// Borrow the pinned ZIP reader for local header and payload reads. After two
+// successive local headers share an aligned window, retain it for small reads.
+// Extraction of a large packed member and reads crossing the window use the original callback.
 class ZipReadWindow {
   public:
     explicit ZipReadWindow(mz_zip_archive& zip) noexcept
@@ -171,9 +171,9 @@ class ZipReadWindow {
         zip_.m_pIO_opaque = original_context_;
     }
 
-    void begin_entry(mz_uint64 header_offset) noexcept {
+    void begin_entry(mz_uint64 header_offset, mz_uint64 packed_bytes = 0U) noexcept {
         const auto start = header_offset - header_offset % window_bytes;
-        active_ = header_window_ == start;
+        active_ = packed_bytes < window_bytes && header_window_ == start;
         header_window_ = start;
         if (active_ && !allocation_attempted_) {
             allocation_attempted_ = true;
@@ -422,6 +422,7 @@ OperationStats compress_zip(const std::vector<std::filesystem::path>& sources,
         if (!mz_zip_writer_end(&zip)) {
             throw ArchiveError("failed to close ZIP archive");
         }
+        publish_progress(progress, progress_callback);
         if (verify_after_write) {
             static_cast<void>(verify_zip(publication.staging_path(), progress_callback));
         }
@@ -468,20 +469,21 @@ ArchiveInventory inspect_zip(const std::filesystem::path& archive_path, const Pr
 }
 
 // Purpose: Validate ZIP metadata and decoded CRC/size without creating extraction files.
-// Inputs: `requested_archive` stays pinned throughout verification; `progress_callback` may cancel at bounded decode
-// checkpoints. Outputs: Returns verification telemetry or propagates a format, resource, path, decoder, or callback
-// failure.
+// Inputs: `requested_archive` stays pinned throughout verification. The observer may cancel during metadata admission
+// and at bounded decode checkpoints. Outputs: Returns telemetry or propagates a format, decoder, or observer failure.
 OperationStats verify_zip(const std::filesystem::path& requested_archive, const ProgressCallback& progress_callback) {
     const auto started = std::chrono::steady_clock::now();
     const auto archive_source = pin_source_file(requested_archive);
     const auto& archive_path = archive_source.path();
+    const auto preparing = make_archive_verification_checkpoint(progress_callback);
+    invoke_archive_checkpoint(preparing);
     mz_zip_archive zip{};
     if (!mz_zip_reader_init_file(&zip, zip_filesystem_path(archive_path).c_str(),
                                  MZ_ZIP_FLAG_DO_NOT_SORT_CENTRAL_DIRECTORY)) {
         throw ArchiveError("cannot open ZIP archive: " + path_diagnostic_utf8(archive_path));
     }
     const std::unique_ptr<mz_zip_archive, decltype(&mz_zip_reader_end)> cleanup(&zip, mz_zip_reader_end);
-    const auto scan = scan_zip_entries(zip);
+    const auto scan = scan_zip_entries(zip, preparing);
     ProgressState progress;
     progress.start(OperationKind::Verify, scan.total_bytes, scan.paths.size());
     publish_progress(progress, progress_callback);
@@ -520,67 +522,56 @@ OperationStats extract_zip(const std::filesystem::path& requested_archive, const
     const auto started = std::chrono::steady_clock::now();
     const auto archive_source = pin_source_file(requested_archive);
     const auto& archive_path = archive_source.path();
+    const auto preparing = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
+    invoke_archive_checkpoint(preparing);
     mz_zip_archive zip{};
     if (!mz_zip_reader_init_file(&zip, zip_filesystem_path(archive_path).c_str(),
                                  MZ_ZIP_FLAG_DO_NOT_SORT_CENTRAL_DIRECTORY)) {
         throw ArchiveError("cannot open ZIP archive: " + path_diagnostic_utf8(archive_path));
     }
-    try {
-        const auto scan = scan_zip_entries(zip);
-        const auto file_count = mz_zip_reader_get_num_files(&zip);
+    const std::unique_ptr<mz_zip_archive, decltype(&mz_zip_reader_end)> cleanup(&zip, mz_zip_reader_end);
+    const auto scan = scan_zip_entries(zip, preparing);
+    const auto file_count = mz_zip_reader_get_num_files(&zip);
 
-        create_verified_directories(destination);
-        ProgressState progress;
-        progress.start(OperationKind::Extract, scan.total_bytes, file_count);
+    create_verified_directories(destination);
+    ProgressState progress;
+    progress.start(OperationKind::Extract, scan.total_bytes, file_count);
 
-        for (mz_uint i = 0; i < file_count; ++i) {
-            mz_zip_archive_file_stat stat{};
-            if (!mz_zip_reader_file_stat(&zip, i, &stat)) {
-                throw ArchiveError("failed to read ZIP entry metadata");
-            }
-            const auto& name = scan.paths[i].path;
-            progress.set_current(name);
-            publish_progress(progress, progress_callback);
-            const auto target = safe_join_archive_path(destination, name, ArchivePathEncoding::Utf8);
-            if (mz_zip_reader_is_file_a_directory(&zip, i)) {
-                create_verified_directories(target);
-                progress.finish_entry();
-                continue;
-            }
-            if (!overwrite && std::filesystem::exists(target)) {
-                throw SecurityError("refusing to overwrite existing ZIP extraction target: " +
-                                    path_diagnostic_utf8(target));
-            }
-            // Miniz extracts to a private same-directory target first; only verified output is published.
-            const auto temporary_target = reserve_file_publish_target(target);
-            bool temporary_active = true;
-            try {
-                write_zip_member(zip, i, stat, temporary_target.file, progress, progress_callback);
-                commit_verified_file(temporary_target, target, overwrite);
-                cleanup_file_publish_target(temporary_target);
-                temporary_active = false;
-            } catch (...) {
-                if (temporary_active) {
-                    // Remove only FlitzZip's known temporary payload and its private directory.
-                    cleanup_file_publish_target(temporary_target);
-                }
-                throw;
-            }
-            progress.finish_entry();
+    ZipReadWindow read_window(zip);
+    for (mz_uint i = 0; i < file_count; ++i) {
+        mz_zip_archive_file_stat stat{};
+        if (!mz_zip_reader_file_stat(&zip, i, &stat)) {
+            throw ArchiveError("failed to read ZIP entry metadata");
         }
-        mz_zip_reader_end(&zip);
-
-        OperationStats stats;
-        stats.input_bytes = archive_source.size();
-        stats.output_bytes = scan.total_bytes;
-        stats.entries = file_count;
-        stats.gpu_used = false;
-        stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-        return stats;
-    } catch (...) {
-        mz_zip_reader_end(&zip);
-        throw;
+        const auto& name = scan.paths[i].path;
+        progress.set_current(name);
+        publish_progress(progress, progress_callback);
+        const auto target = safe_join_archive_path(destination, name, ArchivePathEncoding::Utf8);
+        if (mz_zip_reader_is_file_a_directory(&zip, i)) {
+            create_verified_directories(target);
+            progress.finish_entry();
+            continue;
+        }
+        if (!overwrite && std::filesystem::exists(target)) {
+            throw SecurityError("refusing to overwrite existing ZIP extraction target: " +
+                                path_diagnostic_utf8(target));
+        }
+        // Miniz extracts to a private same-directory target first; only verified output is published.
+        const auto temporary_target = reserve_file_publish_target(target);
+        read_window.begin_entry(stat.m_local_header_ofs, stat.m_comp_size);
+        write_zip_member(zip, i, stat, temporary_target.file, progress, progress_callback);
+        commit_verified_file(temporary_target, target, overwrite);
+        progress.finish_entry();
     }
+    publish_progress(progress, progress_callback);
+
+    OperationStats stats;
+    stats.input_bytes = archive_source.size();
+    stats.output_bytes = scan.total_bytes;
+    stats.entries = file_count;
+    stats.gpu_used = false;
+    stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    return stats;
 }
 
 }  // namespace flitzzip
