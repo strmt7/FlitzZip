@@ -64,7 +64,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: component-contracts-${{ github.ref }}
+  # Keep development checks running during installer-only replays.
+  group: component-contracts${{ inputs.installer_lifecycle_only && '-installer' || '' }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
