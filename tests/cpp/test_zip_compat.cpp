@@ -5,6 +5,7 @@
 #include "core/file_publish.hpp"
 #include "core/path_text.hpp"
 #include "core/resource_limits.hpp"
+#include "core/windows_handle.hpp"
 #include "zip/zip_adapter.hpp"
 #include "core/result.hpp"
 
@@ -426,6 +427,55 @@ TEST_CASE(zip_create_streaming_preserves_pinned_file_bytes_all_efforts) {
         }
     }
     std::filesystem::remove_all(root);
+}
+
+// Purpose: Verify ZIP directory entries keep the source folder modification times.
+// Inputs: A directory tree with two distinct, even-second dates and stable file contents.
+// Outputs: Requires matching ZIP directory metadata and identical output when staging inside the source tree.
+TEST_CASE(zip_creation_preserves_directory_timestamps) {
+    flitzzip_test::ScopedTestDirectory root{test_temp_dir("zip-directory-timestamps")};
+    const auto source = root.path / "source";
+    const auto nested = source / "empty";
+    std::filesystem::create_directories(nested);
+    std::ofstream(source / "payload.txt", std::ios::binary) << "payload";
+    const auto date = std::chrono::sys_days{std::chrono::year{2001} / std::chrono::January / 1};
+    const auto source_time = std::chrono::duration_cast<std::chrono::seconds>(date.time_since_epoch()).count();
+    const auto nested_time = source_time + std::chrono::days(1) / std::chrono::seconds(1);
+    const auto set_modified = [](const std::filesystem::path& path, std::uint64_t unix_seconds) {
+        constexpr std::uint64_t epoch_offset_seconds = 11644473600ULL;
+        constexpr std::uint64_t ticks_per_second = 10000000ULL;
+        ULARGE_INTEGER ticks{};
+        ticks.QuadPart = (unix_seconds + epoch_offset_seconds) * ticks_per_second;
+        const FILETIME modified{ticks.LowPart, ticks.HighPart};
+        const flitzzip::windows_detail::HandleOwner handle(
+            CreateFileW(path.c_str(), FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                        nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr));
+        REQUIRE_TRUE(handle.get() != INVALID_HANDLE_VALUE);
+        REQUIRE_TRUE(SetFileTime(handle.get(), nullptr, nullptr, &modified) != 0);
+    };
+    set_modified(nested, nested_time);
+    set_modified(source, source_time);
+
+    const auto archive = root.path / "first.zip";
+    const auto repeat = source / "second.zip";
+    REQUIRE_EQ(flitzzip::compress_zip({source}, archive, 5).entries, 3U);
+    REQUIRE_EQ(flitzzip::compress_zip({source}, repeat, 5).entries, 3U);
+
+    mz_zip_archive reader{};
+    const auto archive_path = archive.u8string();
+    REQUIRE_TRUE(mz_zip_reader_init_file(&reader, reinterpret_cast<const char*>(archive_path.c_str()), 0));
+    mz_zip_archive_file_stat source_info{};
+    mz_zip_archive_file_stat nested_info{};
+    const bool found_source = mz_zip_reader_file_stat(&reader, 0U, &source_info) != 0;
+    const bool found_nested = mz_zip_reader_file_stat(&reader, 1U, &nested_info) != 0;
+    const bool closed = mz_zip_reader_end(&reader) != 0;
+    REQUIRE_TRUE(found_source && found_nested && closed);
+    REQUIRE_EQ(std::string(source_info.m_filename), std::string("source/"));
+    REQUIRE_EQ(std::string(nested_info.m_filename), std::string("source/empty/"));
+    REQUIRE_TRUE(source_info.m_is_directory && nested_info.m_is_directory);
+    REQUIRE_EQ(source_info.m_time, source_time);
+    REQUIRE_EQ(nested_info.m_time, nested_time);
+    REQUIRE_EQ(read_zip_fixture(archive), read_zip_fixture(repeat));
 }
 
 TEST_CASE(zip_creation_reports_final_completed_entry) {

@@ -20,9 +20,11 @@
 #include <new>
 #include <optional>
 #include <ostream>
+#include <string>
 #include <string_view>
 #include <sys/stat.h>
 #include <sys/utime.h>
+#include <vector>
 #include <windows.h>
 
 #include "miniz.h"
@@ -277,24 +279,46 @@ std::size_t read_zip_compression(void* opaque, mz_uint64 offset, void* buffer, s
     }
 }
 
-// Preserve add_file's stat64 timestamp, flags and I/O partition while exposing
-// bounded progress/cancellation. The caller retains the manifest source lock.
-// Neither an observer exception nor an incomplete source can publish an entry.
+// Purpose: Read the source modification time in the representation used by miniz.
+// Inputs: `path` is an absolute Windows I/O path for a selected file or directory.
+// Outputs: Returns the modification time when metadata is available.
+std::optional<MZ_TIME_T> zip_source_modified_time(const std::wstring& path) {
+    struct __stat64 metadata{};
+    if (_wstat64(path.c_str(), &metadata) != 0) {
+        return std::nullopt;
+    }
+    return metadata.st_mtime;
+}
+
+// Purpose: Write a ZIP directory entry with its source modification time when available.
+// Inputs: `zip` is an open writer, `entry` is a selected directory, and `modified_time` was sampled before staging.
+// Outputs: Adds the directory marker or throws ArchiveError if miniz refuses it.
+void add_zip_directory(mz_zip_archive& zip, const ManifestEntry& entry, std::optional<MZ_TIME_T> modified_time) {
+    const auto name = entry.archive_path.ends_with('/') ? entry.archive_path : entry.archive_path + "/";
+    if (!mz_zip_writer_add_mem_ex_v2(&zip, name.c_str(), nullptr, 0, nullptr, 0, MZ_NO_COMPRESSION, 0, 0,
+                                     modified_time ? &*modified_time : nullptr, nullptr, 0, nullptr, 0)) {
+        throw ArchiveError("failed to add ZIP directory: " + entry.archive_path);
+    }
+}
+
+// Purpose: Write a pinned ZIP file with its source modification time and bounded progress.
+// Inputs: `zip` is the open writer, `entry` is locked by the caller, and `effort` is the ZIP compression level.
+// `progress` tracks the operation and `callback` can cancel during a read.
+// Outputs: Adds the complete file or throws on cancellation, metadata failure, or incomplete I/O.
 void add_zip_source(mz_zip_archive& zip, const ManifestEntry& entry, int effort, ProgressState& progress,
                     const ProgressCallback& callback) {
     const auto path = windows_api_path(entry.source_path);
-    struct __stat64 metadata{};
-    if (_wstat64(path.c_str(), &metadata) != 0) {
+    const auto modified_time = zip_source_modified_time(path);
+    if (!modified_time) {
         throw ArchiveError("cannot read ZIP source metadata: " + entry.archive_path);
     }
     std::ifstream source(std::filesystem::path(path), std::ios::binary);
     if (!source) {
         throw ArchiveError("cannot open ZIP source: " + entry.archive_path);
     }
-    const MZ_TIME_T modified_time = metadata.st_mtime;
     ZipCompressionInput input{source, progress, callback, entry.size};
     const auto added = mz_zip_writer_add_read_buf_callback(&zip, entry.archive_path.c_str(), read_zip_compression,
-                                                           &input, entry.size, &modified_time, nullptr, 0,
+                                                           &input, entry.size, &*modified_time, nullptr, 0,
                                                            static_cast<mz_uint>(effort), nullptr, 0, nullptr, 0);
     if (input.failure) {
         std::rethrow_exception(input.failure);
@@ -385,6 +409,15 @@ OperationStats compress_zip(const std::vector<std::filesystem::path>& sources,
     }
     const auto started = std::chrono::steady_clock::now();
     const auto manifest = build_creation_manifest(sources, output_archive);
+    // Reserving a ZIP inside its source tree can change the containing folder's timestamp.
+    std::vector<std::optional<MZ_TIME_T>> directory_times;
+    directory_times.reserve(manifest.entries.size() - static_cast<std::size_t>(manifest.file_count));
+    for (const auto& entry : manifest.entries) {
+        if (entry.directory) {
+            directory_times.push_back(zip_source_modified_time(windows_api_path(entry.source_path)));
+        }
+    }
+    auto next_directory_time = directory_times.cbegin();
     ProgressState progress;
     progress.start(OperationKind::Compress, manifest.total_file_bytes, manifest.entries.size());
 
@@ -400,10 +433,8 @@ OperationStats compress_zip(const std::vector<std::filesystem::path>& sources,
             progress.set_current(entry.archive_path);
             publish_progress(progress, progress_callback);
             if (entry.directory) {
-                const auto name = entry.archive_path.ends_with('/') ? entry.archive_path : entry.archive_path + "/";
-                if (!mz_zip_writer_add_mem(&zip, name.c_str(), nullptr, 0, MZ_NO_COMPRESSION)) {
-                    throw ArchiveError("failed to add ZIP directory: " + entry.archive_path);
-                }
+                add_zip_directory(zip, entry, *next_directory_time);
+                ++next_directory_time;
                 progress.finish_entry();
                 continue;
             }

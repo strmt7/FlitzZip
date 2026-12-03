@@ -100,6 +100,11 @@ The archive transaction then removes private output and preserves the existing
 destination. Source reads must match the pinned declared length; incomplete input
 cannot silently become a successful shorter entry.
 
+Directory modification times are sampled before temporary output is reserved,
+which can change source folder metadata for an archive written inside its input
+tree. ZIP directory entries record the sampled time at DOS timestamp precision.
+If the folder time is unavailable, Miniz records the current time.
+
 The writer retains the original file timestamp, compression flags, input
 partition and CRC policy. Complete ZIP byte-parity controls compare against
 Miniz's unchanged file interface at all nine efforts for empty and nonempty
