@@ -179,10 +179,6 @@ bool compression_format_uses_level(ArchiveFormat format);
 std::wstring compression_output_filename_for(const UiState& state);
 std::filesystem::path compression_output_path_for(const UiState& state);
 std::filesystem::path extraction_output_path_for(const UiState& state);
-// Purpose: Enable unmarked-name selection only when the queue includes an applicable archive.
-// Inputs: Selected archive paths from a synchronized queue snapshot.
-// Outputs: Returns true for CPIO, AR, or their supported package wrappers.
-bool extract_name_encoding_available(std::span<const std::filesystem::path> archives);
 // Purpose: Resolve the selected name encoding from shared product choices.
 // Inputs: A synchronized UI state snapshot.
 // Outputs: Returns the chosen policy, bounding a stale index to a valid option.
@@ -275,7 +271,6 @@ struct QueueArchiveSelection;
 std::wstring selected_extract_archive_text(QueueArchiveSelection selection,
                                            std::span<const std::filesystem::path> queue,
                                            std::span<const std::filesystem::path> archives = {});
-std::wstring selected_extract_archive_format_text(const std::vector<std::filesystem::path>& archives);
 void fill_rect(HDC dc, const RECT& rect, COLORREF color);
 void fill_round_rect(HDC dc, const RECT& rect, COLORREF color, int radius);
 void stroke_rect(HDC dc, const RECT& rect, COLORREF color);

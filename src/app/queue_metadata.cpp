@@ -1,5 +1,4 @@
 #include "app/queue_metadata.hpp"
-#include "core/archive_format.hpp"
 
 #include <windows.h>
 
@@ -27,6 +26,15 @@ QueueFileMetadata read_queue_file_metadata(const std::filesystem::path& path) {
     }
     const auto bytes = std::filesystem::file_size(path, ec);
     return {QueueFileKind::File, ec ? std::nullopt : std::optional<std::uintmax_t>(bytes)};
+}
+
+QueueFileMetadata read_queue_archive_metadata(const std::filesystem::path& path) {
+    auto metadata = read_queue_file_metadata(path);
+    if (metadata.kind == QueueFileKind::File &&
+        archive_format_info(detect_archive_format_by_extension(path)).can_extract) {
+        metadata.archive_format = detect_archive_format(path);
+    }
+    return metadata;
 }
 
 // Purpose: Store callbacks and borrowed admission boundaries without starting optional work.
@@ -95,6 +103,7 @@ QueueFileMetadata QueueMetadataCache::get(const std::filesystem::path& path, Clo
             // row explicitly unavailable; other rows and any acquired idle worker remain owned.
             entry->value.kind = QueueFileKind::Unavailable;
             entry->value.bytes.reset();
+            entry->value.archive_format.reset();
             entry->admission_failed = true;
             return entry->value;
         }
@@ -171,7 +180,8 @@ QueueArchiveSelection inspect_queue_archives(std::span<const std::filesystem::pa
             continue;
         }
         const auto& path = paths[index];
-        if (!archive_format_info(detect_archive_format_by_extension(path)).can_extract) {
+        const auto extension_format = detect_archive_format_by_extension(path);
+        if (!archive_format_info(extension_format).can_extract) {
             continue;
         }
         const auto metadata = cache.get(path);
@@ -188,14 +198,25 @@ QueueArchiveSelection inspect_queue_archives(std::span<const std::filesystem::pa
         } else if (kind == QueueFileKind::Pending) {
             selection.readiness = QueueArchiveReadiness::Pending;
         } else if (kind == QueueFileKind::File && selection.readiness != QueueArchiveReadiness::Pending) {
+            const auto format = metadata.archive_format.value_or(extension_format);
+            if (selection.readiness != QueueArchiveReadiness::Ready) {
+                selection.common_format = format;
+            } else if (selection.common_format != format) {
+                selection.common_format = ArchiveFormat::Unknown;
+            }
             selection.readiness = QueueArchiveReadiness::Ready;
+            selection.name_encoding_available =
+                selection.name_encoding_available || archive_format_info(format).supports_name_encoding;
             if (archives) {
                 archives->push_back(path);
             }
         }
     }
-    if (archives && selection.readiness != QueueArchiveReadiness::Ready) {
-        archives->clear();
+    if (selection.readiness != QueueArchiveReadiness::Ready) {
+        selection.common_format = ArchiveFormat::Unknown;
+        if (archives) {
+            archives->clear();
+        }
     }
     return selection;
 }

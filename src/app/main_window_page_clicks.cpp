@@ -230,7 +230,7 @@ bool MainWindow::handle_extract_click(const RECT& content, int x, int y) {
         return true;
     }
     if (contains_point(layout.name_encoding, x, y)) {
-        if (extract_name_encoding_available(selected_extract_archive_paths(state))) {
+        if (assess_extract_selection(state).can_choose_name_encoding()) {
             open_dropdown(DropdownId::ExtractNameEncoding);
         }
         return true;

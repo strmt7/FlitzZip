@@ -2,6 +2,7 @@
 
 #include "app/input_limits.hpp"
 #include "app/background_job.hpp"
+#include "core/archive_format.hpp"
 
 #include <chrono>
 #include <condition_variable>
@@ -31,10 +32,15 @@ struct QueueFileMetadata {
     std::optional<std::uintmax_t> bytes;
     // The cache retains this observation for the lifetime of the queued row, including during failed refreshes.
     bool file_observed = false;
+    std::optional<ArchiveFormat> archive_format = std::nullopt;
 };
 
 // Purpose: Read type and size on a worker; inputs: queued path; outputs: metadata only, with explicit errors.
 QueueFileMetadata read_queue_file_metadata(const std::filesystem::path& path);
+
+// Purpose: Cache the display format of a regular archive candidate on the Queue worker.
+// Inputs: The queued path. Outputs: The file metadata and a format hint for the Extract controls.
+QueueFileMetadata read_queue_archive_metadata(const std::filesystem::path& path);
 
 // Purpose: Keep display queries off the UI thread with one lazy worker and queue-lifetime ownership.
 // Inputs: Reader may block or throw; nonthrowing Notify runs outside the lock after a current result is published.
@@ -98,6 +104,13 @@ enum class QueueArchiveReadiness { Empty, Pending, Ready, Missing, Unavailable, 
 struct QueueArchiveSelection {
     QueueArchiveReadiness readiness = QueueArchiveReadiness::Empty;
     std::size_t blocked_index = 0;
+    bool name_encoding_available = false;
+    ArchiveFormat common_format = ArchiveFormat::Unknown;
+
+    // Derive control availability from the same observation that admits the checked batch.
+    [[nodiscard]] bool can_choose_name_encoding() const noexcept {
+        return readiness == QueueArchiveReadiness::Ready && name_encoding_available;
+    }
 
     [[nodiscard]] bool blocked() const noexcept {
         return readiness == QueueArchiveReadiness::Missing || readiness == QueueArchiveReadiness::Unavailable ||

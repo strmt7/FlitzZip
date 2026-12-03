@@ -593,11 +593,6 @@ TEST_CASE(gui_dropdown_selection_and_name_encoding_are_bounded) {
     const auto drive_index = flitzzip::app::normalize_io_drive_index(999);
     REQUIRE_EQ(flitzzip::app::io_drive_option_text(999), drives.empty() ? L"-" : drives[drive_index]);
 
-    const std::array<std::filesystem::path, 2> encoded_candidates{L"archive.ar", L"archive.zip"};
-    REQUIRE_TRUE(flitzzip::app::extract_name_encoding_available(encoded_candidates));
-    const std::array<std::filesystem::path, 1> utf8_only{L"archive.zip"};
-    REQUIRE_TRUE(!flitzzip::app::extract_name_encoding_available(utf8_only));
-
     flitzzip::app::UiState default_encoding;
     REQUIRE_TRUE(!flitzzip::app::extract_name_encoding_override(default_encoding));
     REQUIRE_EQ(flitzzip::app::dropdown_selected_index(default_encoding, flitzzip::app::DropdownId::ExtractNameEncoding),

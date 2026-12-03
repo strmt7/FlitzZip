@@ -270,18 +270,6 @@ OperationStats validate_detected_archive(ArchiveFormat archive_format, const std
                                     progress_callback, name_encoding);
 }
 
-// Purpose: Enable the filename-encoding control only for formats with unmarked names.
-// Inputs: Selected archive paths from a synchronized queue snapshot.
-// Outputs: Returns true when at least one selected archive supports the explicit encoding policy.
-bool extract_name_encoding_available(std::span<const std::filesystem::path> archives) {
-    for (const auto& archive : archives) {
-        if (archive_format_info(detect_archive_format(archive)).supports_name_encoding) {
-            return true;
-        }
-    }
-    return false;
-}
-
 // Purpose: Resolve a UI selection against the shared archive-name encoding choices.
 // Inputs: A UI state snapshot that may contain a stale selection index.
 // Outputs: Returns a supported choice with a bounded index.

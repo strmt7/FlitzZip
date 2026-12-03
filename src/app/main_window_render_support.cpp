@@ -246,25 +246,6 @@ std::wstring selected_extract_archive_text(QueueArchiveSelection selection,
     return L"Multiple selected archives";
 }
 
-// Purpose: Format the Extract page format field from selected archive extensions.
-// Inputs: `archives` is the selected archive list; every path must be classified cheaply by extension.
-// Outputs: Returns one extension display name when all selected archives share a format, otherwise `-`.
-std::wstring selected_extract_archive_format_text(const std::vector<std::filesystem::path>& archives) {
-    if (archives.empty()) {
-        return L"-";
-    }
-    const auto first_format = detect_archive_format_by_extension(archives.front());
-    if (!archive_format_info(first_format).can_extract) {
-        return L"-";
-    }
-    for (const auto& archive : archives) {
-        if (detect_archive_format_by_extension(archive) != first_format) {
-            return L"-";
-        }
-    }
-    return widen(archive_format_extension_info_for_path(first_format, archives.front()).display_name);
-}
-
 // Purpose: Fill a rectangle with one solid color.
 // Inputs: `dc` is the target device context, `rect` is in physical pixels, and `color` is a Win32 COLORREF.
 // Outputs: Writes pixels to `dc` and releases the temporary brush.

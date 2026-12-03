@@ -315,13 +315,17 @@ void MainWindow::draw_extract_page(HDC dc, const RECT& rect, const UiState& stat
     draw_field(dc, layout.archive, L"Archive path", archive, false, true, false,
                selected_archives.empty() && !selection.blocked() ? kMuted : CLR_INVALID);
     draw_field(dc, layout.destination, L"Destination", extraction_output_path_for(state).wstring(), false, true, true);
-    const std::wstring detected_format = selected_extract_archive_format_text(selected_archives);
+    const auto detected_format =
+        !selected_archives.empty() && selection.common_format != ArchiveFormat::Unknown
+            ? widen(archive_format_extension_info_for_path(selection.common_format, selected_archives.front())
+                        .display_name)
+            : L"-";
     draw_field(dc, layout.path_mode, L"Format", detected_format, false, detected_format != L"-");
     draw_field(dc, layout.overwrite_policy, L"Overwrite policy", kOverwritePolicyOptions[state.overwrite], true);
     const auto encoding_label =
         state.extract_name_encoding_index < 0 ? kFormatDefaultEncodingLabel : selected_name_encoding(state).label;
     draw_field(dc, layout.name_encoding, L"Member name encoding", std::wstring(encoding_label), true,
-               extract_name_encoding_available(selected_archives));
+               selection.can_choose_name_encoding());
 
     RECT checks = layout.checks;
     fill_round_rect(dc, checks, kPanel, scale(4));

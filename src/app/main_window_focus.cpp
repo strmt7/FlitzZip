@@ -168,10 +168,10 @@ void MainWindow::add_extract_focus_targets(std::vector<FocusTarget>& targets, co
         append_focus_target(targets, FocusTargetKind::ExtractPreviewClose, layout.start);
         return;
     }
-    const auto archives = selected_extract_archive_paths(state);
+    const auto selection = assess_extract_selection(state);
     if (state.active_operation == OperationKind::Extract) {
         append_focus_target(targets, FocusTargetKind::ExtractStop, layout.stop);
-    } else if (!operation_running(state) && !archives.empty()) {
+    } else if (!operation_running(state) && selection.readiness == QueueArchiveReadiness::Ready) {
         append_focus_target(targets, FocusTargetKind::ExtractPreviewOpen, layout.stop);
         append_focus_target(targets, FocusTargetKind::ExtractStart, layout.start);
     }
@@ -181,7 +181,7 @@ void MainWindow::add_extract_focus_targets(std::vector<FocusTarget>& targets, co
     append_focus_target(targets, FocusTargetKind::ExtractOpenDestination, layout.open_destination_after_extract);
     append_focus_target(targets, FocusTargetKind::ExtractIntegrityHash, layout.sha);
     append_focus_target(targets, FocusTargetKind::ExtractDefenderScan, layout.defender);
-    if (extract_name_encoding_available(archives)) {
+    if (selection.can_choose_name_encoding()) {
         append_focus_target(targets, FocusTargetKind::ExtractNameEncoding, layout.name_encoding);
     }
 }

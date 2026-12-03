@@ -25,7 +25,7 @@ namespace flitzzip::app {
 // Outputs: Initializes lazy metadata callbacks only; the native HWND is created by `run`.
 MainWindow::MainWindow(const JobThreadLauncher& launcher)
     : thread_launcher_(launcher), worker_(launcher),
-      queue_metadata_(read_queue_file_metadata, [this](const std::filesystem::path& path, bool kind_changed) {
+      queue_metadata_(read_queue_archive_metadata, [this](const std::filesystem::path& path, bool kind_changed) {
           if (kind_changed) {
               std::lock_guard lock(folder_size_mutex_);
               folder_size_cache_.invalidate(path);

@@ -1,5 +1,7 @@
 #include "app/queue_metadata.hpp"
 #include "test_util.hpp"
+#include "tar/tar_adapter.hpp"
+#include "zip/zip_adapter.hpp"
 
 #include <atomic>
 #include <deque>
@@ -250,6 +252,35 @@ TEST_CASE(queue_metadata_archive_candidates_preserve_ticks_order_and_regular_fil
     REQUIRE_EQ(actual[1], paths[4]);
     cache.stop();
     REQUIRE_EQ(reads.load(), 3);
+}
+
+// Purpose: Keep desktop encoding choices aligned with refreshed content detection.
+// Inputs: A TAR carrying a ZIP suffix, a real ZIP and a same-path archive replacement.
+// Outputs: Ready batches offer the selector only while a checked member supports it.
+TEST_CASE(queue_metadata_updates_encoding_choice_after_same_path_replacement) {
+    const auto root = test_temp_dir("queue-metadata-name-encoding");
+    const auto payload = root / "notes.txt";
+    std::ofstream(payload) << "archive detection";
+    const std::filesystem::path paths[]{root / "renamed.zip", root / "actual.zip"};
+    (void)flitzzip::compress_tar({payload}, paths[0]);
+    (void)flitzzip::compress_zip({payload}, paths[1]);
+    QueueMetadataCache cache(flitzzip::app::read_queue_archive_metadata);
+    cache.synchronize(paths);
+    const std::vector<bool> both{true, true};
+    await_metadata([&] { return inspect_queue_archives(paths, both, cache).can_choose_name_encoding(); });
+    REQUIRE_EQ(cache.get(paths[0]).archive_format, flitzzip::ArchiveFormat::Tar);
+    REQUIRE_EQ(inspect_queue_archives(paths, both, cache).common_format, flitzzip::ArchiveFormat::Unknown);
+    REQUIRE_EQ(inspect_queue_archives(paths, {true, false}, cache).common_format, flitzzip::ArchiveFormat::Tar);
+    REQUIRE_TRUE(!inspect_queue_archives(paths, {false, true}, cache).can_choose_name_encoding());
+
+    std::filesystem::remove(paths[0]);
+    std::filesystem::copy_file(paths[1], paths[0]);
+    (void)cache.get(paths[0], QueueMetadataCache::Clock::now() + 3s);
+    await_metadata([&] { return cache.get(paths[0]).archive_format == flitzzip::ArchiveFormat::Zip; });
+    const auto selection = inspect_queue_archives(paths, both, cache);
+    REQUIRE_EQ(selection.readiness, QueueArchiveReadiness::Ready);
+    REQUIRE_TRUE(!selection.can_choose_name_encoding());
+    REQUIRE_EQ(selection.common_format, flitzzip::ArchiveFormat::Zip);
 }
 
 // A fast first file must not start a batch while the metadata worker is still classifying another checked archive.
