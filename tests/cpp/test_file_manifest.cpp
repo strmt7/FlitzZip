@@ -111,13 +111,17 @@ TEST_CASE(creation_manifest_excludes_only_its_recursive_output) {
 TEST_CASE(creation_manifest_preserves_folder_name_with_terminal_separator) {
     const auto root = test_temp_dir("manifest-folder-spelling");
     const auto tree = root / "tree";
-    std::filesystem::create_directories(tree / "empty");
-    std::ofstream(tree / "payload.txt", std::ios::binary) << "payload";
+    const auto nested = tree / L"nested-\u03BB";
+    std::filesystem::create_directories(nested / "empty");
+    std::ofstream(nested / "payload.txt", std::ios::binary) << "payload";
     const auto ordinary = flitzzip::windows_regular_path(tree);
     const auto output = root / "archive.zip";
     const auto expected = flitzzip::build_creation_manifest({ordinary}, output);
-    REQUIRE_EQ(expected.entries.size(), 3U);
-    REQUIRE_EQ(expected.entries.front().archive_path, std::string("tree/"));
+    REQUIRE_EQ(expected.entries.size(), 4U);
+    REQUIRE_EQ(expected.entries[0].archive_path, std::string("tree/"));
+    REQUIRE_EQ(expected.entries[1].archive_path, std::string("tree/nested-\xCE\xBB/"));
+    REQUIRE_EQ(expected.entries[2].archive_path, std::string("tree/nested-\xCE\xBB/empty/"));
+    REQUIRE_EQ(expected.entries[3].archive_path, std::string("tree/nested-\xCE\xBB/payload.txt"));
 
     for (const auto& source : std::array{ordinary / "", ordinary / ".", tree / "", tree / "."}) {
         const auto actual = flitzzip::build_creation_manifest({source}, output);
@@ -138,7 +142,7 @@ TEST_CASE(creation_manifest_preserves_folder_name_with_terminal_separator) {
 
     bool refused = false;
     try {
-        static_cast<void>(flitzzip::build_creation_manifest({ordinary / "payload.txt" / ""}, output));
+        static_cast<void>(flitzzip::build_creation_manifest({nested / "payload.txt" / ""}, output));
     } catch (const flitzzip::Error&) {
         refused = true;
     }

@@ -260,10 +260,10 @@ void reject_explicit_output(const std::filesystem::path& path, std::uint32_t dep
 }
 
 // Purpose: Recursively add one filesystem path to an archive manifest.
-// Inputs: `manifest` is mutated, `root_parent` is the base used for relative names, and `path` is the current
-// filesystem node. Outputs: Adds directory/file entries and byte totals; throws on symlinks, unsupported file types,
-// unsafe names, or filesystem errors.
-void add_path(Manifest& manifest, const std::filesystem::path& root_parent, const std::filesystem::path& path,
+// Inputs: `manifest` receives entries. `path` is the filesystem node, `relative` is its enumerated archive name,
+// and `depth` is zero for an explicitly selected source with no supplied archive name. `output` is optional.
+// Outputs: Adds directory/file entries and byte totals, or throws on unsupported paths, names, or filesystem errors.
+void add_path(Manifest& manifest, const std::filesystem::path& path, std::filesystem::path relative,
               std::uint32_t depth, const ManifestOutput* output) {
     if (depth > kMaxSourceDirectoryDepth) {
         throw ArchiveError("source directory depth exceeds FlitzZip resource limits: " + path_diagnostic_utf8(path));
@@ -282,12 +282,21 @@ void add_path(Manifest& manifest, const std::filesystem::path& root_parent, cons
     }
 #endif
 
-    // A standalone file's archive name is its basename, including when its parent is a drive root.
-    const auto relative = depth == 0U && std::filesystem::is_regular_file(status)
-                              ? path.filename()
-                              : std::filesystem::relative(path, root_parent, ec);
-    if (ec) {
-        throw ArchiveError("cannot create relative archive path: " + path_diagnostic_utf8(path));
+    if (depth == 0U) {
+        if (std::filesystem::is_regular_file(status)) {
+            relative = path.filename();
+        } else {
+#ifdef _WIN32
+            // Keep the drive-root separator when finding the base for the selected folder's name.
+            const std::filesystem::path parent(windows_api_path(windows_regular_path(path).parent_path()));
+#else
+            const auto parent = path.parent_path();
+#endif
+            relative = std::filesystem::relative(path, parent, ec);
+            if (ec) {
+                throw ArchiveError("cannot create relative archive path: " + path_diagnostic_utf8(path));
+            }
+        }
     }
 
     if (std::filesystem::is_directory(status)) {
@@ -309,7 +318,7 @@ void add_path(Manifest& manifest, const std::filesystem::path& root_parent, cons
         }
         std::ranges::sort(children);
         for (const auto& child : children) {
-            add_path(manifest, root_parent, child, depth + 1U, output);
+            add_path(manifest, child, relative / child.filename(), depth + 1U, output);
         }
         return;
     }
@@ -363,14 +372,12 @@ Manifest collect_manifest(const std::vector<std::filesystem::path>& sources,
     for (const auto& source : sources) {
 #ifdef _WIN32
         auto absolute = std::filesystem::path(windows_api_path(source));
-        auto regular = windows_regular_path(absolute);
+        const auto regular = windows_regular_path(absolute);
         // Keep the folder's name when Windows normalization leaves a terminal separator.
         if (regular.has_relative_path() && !regular.has_filename()) {
-            auto named = regular.parent_path();
-            auto directory = std::filesystem::path(windows_api_path(named));
+            auto directory = std::filesystem::path(windows_api_path(regular.parent_path()));
             if (std::filesystem::is_directory(directory)) {
                 absolute = std::move(directory);
-                regular = std::move(named);
             }
         }
 #else
@@ -383,13 +390,7 @@ Manifest collect_manifest(const std::vector<std::filesystem::path>& sources,
         if (!std::filesystem::exists(absolute)) {
             throw ArchiveError("source path does not exist: " + path_diagnostic_utf8(source));
         }
-#ifdef _WIN32
-        // Keep the drive-root separator when finding the base for archive names.
-        const std::filesystem::path parent(windows_api_path(regular.parent_path()));
-#else
-        const auto parent = absolute.parent_path();
-#endif
-        add_path(manifest, parent, absolute, 0U, output_archive ? &output : nullptr);
+        add_path(manifest, absolute, {}, 0U, output_archive ? &output : nullptr);
     }
     std::ranges::sort(manifest.entries, [](const ManifestEntry& lhs, const ManifestEntry& rhs) {
         return lhs.archive_path < rhs.archive_path;
