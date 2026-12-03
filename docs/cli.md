@@ -319,8 +319,11 @@ Use the same digest with `extract --expect-sha256` to check a source archive
 before creating, staging or replacing output files. This option works for
 every extractable format. A mismatch leaves stdout empty and the destination
 untouched. Successful extraction prints `integrity_sha256_match=true` and
-the lowercase source digest. Adding `--sha256` also reports an output-tree
-digest using the same single source hash pass.
+the lowercase source digest. Adding `--sha256` keeps the single source hash pass
+and reports `output_integrity_sha256` after extraction. This digest covers the
+entire destination tree, including files that were already there and empty
+directories. Use fresh destinations when comparing the output digests of
+repeated restores.
 
 With `extract --validate-before-publish`, FlitzZip stages the archive and
 checks the final paths before starting the merge. A file-versus-directory

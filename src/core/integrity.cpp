@@ -364,14 +364,16 @@ std::string relative_integrity_key(const std::filesystem::path& root, const std:
 }
 
 // Purpose: Stream one exact locked regular file handle into a SHA-256 context.
-// Inputs: `hasher` receives bytes, `object` is a no-follow immutable handle, and result/budget receive counters.
-// Outputs: Hashes the complete initial object and throws if identity, size, timestamp, read, or work limits change.
+// Inputs: `hasher` receives bytes, `object` owns the locked file, and `result` and `budget` receive counters.
+// `buffer` is mutable scratch storage reused across files. The optional `checkpoint` runs before each read.
+// Outputs: Hashes only bytes returned by each read. Throws on cancellation, file changes, failures, or work limits.
 void hash_regular_file_contents(Sha256Hasher& hasher, IntegrityObject& object, IntegrityResult& result,
-                                IntegrityBudget& budget, const ProgressCheckpoint& checkpoint = {}) {
+                                IntegrityBudget& budget, std::vector<std::byte>& buffer,
+                                const ProgressCheckpoint& checkpoint = {}) {
     if ((object.state.attributes & FILE_ATTRIBUTE_DIRECTORY) != 0U) {
         throw ArchiveError("hash target is not a regular file");
     }
-    std::vector<std::byte> buffer(kIntegrityBufferBytes);
+    buffer.resize(kIntegrityBufferBytes);
     std::uint64_t read_total = 0;
     while (true) {
         if (checkpoint) {
@@ -452,6 +454,7 @@ struct IntegrityDirectoryFrame {
 // Outputs: Mutates the tree digest/counters and rejects reparses, races, unsupported objects, or excess work.
 void hash_directory_tree(Sha256Hasher& hasher, const std::filesystem::path& root, IntegrityObject root_object,
                          IntegrityResult& result, IntegrityBudget& budget) {
+    std::vector<std::byte> buffer;
     std::vector<IntegrityDirectoryFrame> frames;
     const auto lexical_root = windows_regular_path(root);
     auto root_children = enumerate_integrity_children(lexical_root, root, budget);
@@ -493,20 +496,21 @@ void hash_directory_tree(Sha256Hasher& hasher, const std::filesystem::path& root
         } else {
             const auto size = static_cast<std::uint64_t>(object.state.standard.EndOfFile.QuadPart);
             update_tree_record(hasher, "F", child.relative_path, size);
-            hash_regular_file_contents(hasher, object, result, budget);
+            hash_regular_file_contents(hasher, object, result, budget, buffer);
             ++result.files_hashed;
         }
     }
 }
 
 // Purpose: Hash one regular file with standard SHA-256 semantics.
-// Inputs: `object` is an already-opened regular file locked against mutation and replacement.
-// Outputs: Returns digest and counters; throws when the target cannot be read.
+// Inputs: `object` is an open, locked regular file. The optional `checkpoint` runs before each read.
+// Outputs: Returns the digest and counters. Throws on cancellation or when the target cannot be read completely.
 IntegrityResult hash_regular_file(IntegrityObject object, const ProgressCheckpoint& checkpoint = {}) {
     Sha256Hasher hasher;
     IntegrityBudget budget;
     IntegrityResult result{.attempted = true, .algorithm = "SHA-256", .target = "file"};
-    hash_regular_file_contents(hasher, object, result, budget, checkpoint);
+    std::vector<std::byte> buffer;
+    hash_regular_file_contents(hasher, object, result, budget, buffer, checkpoint);
     result.files_hashed = 1;
     result.hex_digest = hasher.finish_hex();
     return result;

@@ -361,6 +361,31 @@ TEST_CASE(integrity_hash_path_directory_is_deterministic_and_content_sensitive) 
     REQUIRE_EQ(changed.bytes_hashed, 11ULL);
 }
 
+// Purpose: Ensure a directory digest uses only the bytes read for each file.
+// Inputs: One file spanning three read windows, an empty file, and a short file.
+// Outputs: Requires the independent tree digest and exact byte and entry totals.
+TEST_CASE(integrity_directory_read_buffer_preserves_partial_and_empty_files) {
+    const auto tree = test_temp_dir("integrity-read-buffer");
+    const std::string large(2U * 1024U * 1024U + 19U, 'A');
+    {
+        std::ofstream out(tree / "a-large.bin", std::ios::binary);
+        out.write(large.data(), static_cast<std::streamsize>(large.size()));
+    }
+    {
+        std::ofstream out(tree / "b-empty.txt", std::ios::binary);
+    }
+    {
+        std::ofstream out(tree / "c-short.txt", std::ios::binary);
+        out << "short!";
+    }
+
+    const auto result = flitzzip::hash_path(tree, flitzzip::IntegrityMode::Sha256);
+    REQUIRE_EQ(result.hex_digest, std::string("54ce352476e3037b786f1e6f5ca9979aeb51fc6357bf6c62e56c5139713683e7"));
+    REQUIRE_EQ(result.bytes_hashed, 2097177ULL);
+    REQUIRE_EQ(result.files_hashed, 3ULL);
+    REQUIRE_EQ(result.directories_hashed, 1ULL);
+}
+
 // Purpose: Verify enabled path hashing rejects absent targets.
 // Inputs: A deliberately missing temporary path and `IntegrityMode::Sha256`.
 // Outputs: Throws if the missing target is not rejected as an archive error.
