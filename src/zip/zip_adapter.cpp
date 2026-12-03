@@ -12,7 +12,9 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdint>
 #include <cstring>
+#include <ctime>
 #include <exception>
 #include <fstream>
 #include <limits>
@@ -22,7 +24,6 @@
 #include <ostream>
 #include <string>
 #include <string_view>
-#include <sys/stat.h>
 #include <sys/utime.h>
 #include <vector>
 #include <windows.h>
@@ -279,15 +280,40 @@ std::size_t read_zip_compression(void* opaque, mz_uint64 offset, void* buffer, s
     }
 }
 
-// Purpose: Read the source modification time in the representation used by miniz.
+// Purpose: Read the source modification time and bound it to the ZIP DOS calendar.
 // Inputs: `path` is an absolute Windows I/O path for a selected file or directory.
-// Outputs: Returns the modification time when metadata is available.
+// Outputs: Returns a local-time-compatible epoch value when metadata is available.
 std::optional<MZ_TIME_T> zip_source_modified_time(const std::wstring& path) {
-    struct __stat64 metadata{};
-    if (_wstat64(path.c_str(), &metadata) != 0) {
+    WIN32_FILE_ATTRIBUTE_DATA metadata{};
+    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &metadata)) {
         return std::nullopt;
     }
-    return metadata.st_mtime;
+
+    constexpr std::uint64_t ticks_per_second = 10000000;
+    constexpr std::int64_t unix_epoch_offset = 11644473600;
+    constexpr int first_dos_year = 1980 - 1900;
+    constexpr int last_dos_year = 2107 - 1900;
+    ULARGE_INTEGER ticks{};
+    ticks.LowPart = metadata.ftLastWriteTime.dwLowDateTime;
+    ticks.HighPart = metadata.ftLastWriteTime.dwHighDateTime;
+    const MZ_TIME_T modified_time = static_cast<std::int64_t>(ticks.QuadPart / ticks_per_second) - unix_epoch_offset;
+    std::tm calendar{};
+    const bool converted = localtime_s(&calendar, &modified_time) == 0;
+    if (converted && calendar.tm_year >= first_dos_year && calendar.tm_year <= last_dos_year) {
+        return modified_time;
+    }
+
+    // Miniz encodes the timestamp in local time, including the two-second resolution.
+    const bool before_range = converted ? calendar.tm_year < first_dos_year : modified_time < 0;
+    std::tm boundary{};
+    boundary.tm_year = before_range ? first_dos_year : last_dos_year;
+    boundary.tm_mon = before_range ? 0 : 11;
+    boundary.tm_mday = before_range ? 1 : 31;
+    boundary.tm_hour = before_range ? 0 : 23;
+    boundary.tm_min = before_range ? 0 : 59;
+    boundary.tm_sec = before_range ? 0 : 58;
+    boundary.tm_isdst = -1;
+    return std::mktime(&boundary);
 }
 
 // Purpose: Write a ZIP directory entry with its source modification time when available.

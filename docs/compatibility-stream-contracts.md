@@ -105,8 +105,11 @@ which can change source folder metadata for an archive written inside its input
 tree. ZIP directory entries record the sampled time at DOS timestamp precision.
 If the folder time is unavailable, Miniz records the current time.
 
-The writer retains the original file timestamp, compression flags, input
-partition and CRC policy. Complete ZIP byte-parity controls compare against
+The writer records file and folder modification times in the local DOS calendar
+with two-second precision. Dates outside its range are set to the nearest
+endpoint, from January 1, 1980 at midnight to December 31, 2107 at 23:59:58.
+The writer retains the compression flags, input partition and CRC policy.
+Complete ZIP byte-parity controls compare against
 Miniz's unchanged file interface at all nine efforts for empty and nonempty
 sources. Separate cancellation controls check destination preservation, source
 handle release and temporary cleanup; independent readers qualify interoperability.

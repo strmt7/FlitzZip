@@ -15,6 +15,7 @@
 #include <cstdlib>
 #include <cstdint>
 #include <cstring>
+#include <ctime>
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -32,6 +33,22 @@
 #include "miniz.h"
 
 namespace {
+
+// Purpose: Set a ZIP fixture's modification time through the Windows file API.
+// Inputs: `path` names an existing file or directory and `unix_seconds` is a valid Windows timestamp.
+// Outputs: Updates the fixture's modification time or fails the test.
+void set_zip_fixture_modified_time(const std::filesystem::path& path, std::int64_t unix_seconds) {
+    constexpr std::int64_t epoch_offset_seconds = 11644473600;
+    constexpr std::uint64_t ticks_per_second = 10000000;
+    ULARGE_INTEGER ticks{};
+    ticks.QuadPart = static_cast<std::uint64_t>(unix_seconds + epoch_offset_seconds) * ticks_per_second;
+    const FILETIME modified{ticks.LowPart, ticks.HighPart};
+    const flitzzip::windows_detail::HandleOwner handle(
+        CreateFileW(path.c_str(), FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                    nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr));
+    REQUIRE_TRUE(handle.get() != INVALID_HANDLE_VALUE);
+    REQUIRE_TRUE(SetFileTime(handle.get(), nullptr, nullptr, &modified) != 0);
+}
 
 void require_zip_completion(bool extracting) {
     flitzzip_test::require_archive_entry_completion(
@@ -441,20 +458,8 @@ TEST_CASE(zip_creation_preserves_directory_timestamps) {
     const auto date = std::chrono::sys_days{std::chrono::year{2001} / std::chrono::January / 1};
     const auto source_time = std::chrono::duration_cast<std::chrono::seconds>(date.time_since_epoch()).count();
     const auto nested_time = source_time + std::chrono::days(1) / std::chrono::seconds(1);
-    const auto set_modified = [](const std::filesystem::path& path, std::uint64_t unix_seconds) {
-        constexpr std::uint64_t epoch_offset_seconds = 11644473600ULL;
-        constexpr std::uint64_t ticks_per_second = 10000000ULL;
-        ULARGE_INTEGER ticks{};
-        ticks.QuadPart = (unix_seconds + epoch_offset_seconds) * ticks_per_second;
-        const FILETIME modified{ticks.LowPart, ticks.HighPart};
-        const flitzzip::windows_detail::HandleOwner handle(
-            CreateFileW(path.c_str(), FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                        nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr));
-        REQUIRE_TRUE(handle.get() != INVALID_HANDLE_VALUE);
-        REQUIRE_TRUE(SetFileTime(handle.get(), nullptr, nullptr, &modified) != 0);
-    };
-    set_modified(nested, nested_time);
-    set_modified(source, source_time);
+    set_zip_fixture_modified_time(nested, nested_time);
+    set_zip_fixture_modified_time(source, source_time);
 
     const auto archive = root.path / "first.zip";
     const auto repeat = source / "second.zip";
@@ -476,6 +481,68 @@ TEST_CASE(zip_creation_preserves_directory_timestamps) {
     REQUIRE_EQ(source_info.m_time, source_time);
     REQUIRE_EQ(nested_info.m_time, nested_time);
     REQUIRE_EQ(read_zip_fixture(archive), read_zip_fixture(repeat));
+}
+
+// Purpose: Verify ZIP timestamps stay within the DOS calendar for both files and directories.
+// Inputs: Source entries dated before the Unix epoch, before 1980, in 2107, and after 2107.
+// Outputs: Requires out-of-range dates to use the nearest endpoint and the in-range date to survive.
+TEST_CASE(zip_creation_bounds_source_dates_to_dos_range) {
+    flitzzip_test::ScopedTestDirectory root{test_temp_dir("zip-dos-calendar")};
+    const auto source = root.path / "source";
+    const auto archive = root.path / "dates.zip";
+    const auto utc_fixture_time = [](int year) {
+        const auto date = std::chrono::sys_days{std::chrono::year{year} / std::chrono::July / 3};
+        return std::chrono::duration_cast<std::chrono::seconds>((date + std::chrono::hours{12}).time_since_epoch())
+            .count();
+    };
+    std::tm first{};
+    first.tm_year = 1980 - 1900;
+    first.tm_mday = 1;
+    first.tm_isdst = -1;
+    std::tm last{};
+    last.tm_year = 2107 - 1900;
+    last.tm_mon = 11;
+    last.tm_mday = 31;
+    last.tm_hour = 23;
+    last.tm_min = 59;
+    last.tm_sec = 58;
+    last.tm_isdst = -1;
+    const auto earliest = std::mktime(&first);
+    const auto latest = std::mktime(&last);
+    const std::array years{1965, 1975, 2107, 2120};
+    const std::array<std::int64_t, years.size()> expected{earliest, earliest, utc_fixture_time(2107), latest};
+    for (const auto year : years) {
+        const auto folder = source / std::to_string(year);
+        std::filesystem::create_directories(folder);
+        const auto file = folder / "payload.txt";
+        std::ofstream(file, std::ios::binary) << year;
+        set_zip_fixture_modified_time(file, utc_fixture_time(year));
+        set_zip_fixture_modified_time(folder, utc_fixture_time(year));
+    }
+
+    const auto entry_count = 1 + 2 * years.size();
+    REQUIRE_EQ(flitzzip::compress_zip({source}, archive, 5).entries, entry_count);
+    REQUIRE_EQ(flitzzip::verify_zip(archive).entries, entry_count);
+    mz_zip_archive reader{};
+    const auto archive_path = archive.u8string();
+    REQUIRE_TRUE(mz_zip_reader_init_file(&reader, reinterpret_cast<const char*>(archive_path.c_str()), 0));
+    std::array<mz_zip_archive_file_stat, 2 * years.size()> entries{};
+    bool found = true;
+    for (std::size_t index = 0; index < entries.size(); ++index) {
+        found &= mz_zip_reader_file_stat(&reader, static_cast<mz_uint>(index + 1), &entries[index]) != 0;
+    }
+    const bool closed = mz_zip_reader_end(&reader) != 0;
+    REQUIRE_TRUE(found && closed);
+    for (std::size_t index = 0; index < years.size(); ++index) {
+        const auto base = "source/" + std::to_string(years[index]) + "/";
+        const auto& directory = entries[2 * index];
+        const auto& file = entries[2 * index + 1];
+        REQUIRE_EQ(std::string(directory.m_filename), base);
+        REQUIRE_EQ(std::string(file.m_filename), base + "payload.txt");
+        REQUIRE_TRUE(directory.m_is_directory && !file.m_is_directory);
+        REQUIRE_EQ(directory.m_time, expected[index]);
+        REQUIRE_EQ(file.m_time, expected[index]);
+    }
 }
 
 TEST_CASE(zip_creation_reports_final_completed_entry) {
