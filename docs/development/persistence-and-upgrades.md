@@ -199,16 +199,17 @@ unpacked portable CLI, the installed CLI and the CLI restored by MSI repair. A Z
 created by .NET provides a second producer. Both archives include an empty file, an
 empty directory and binary content at a Unicode path. [CPU package validation](https://github.com/strmt7/FlitzZip/actions/workflows/cpu-package-validation.yml) · [.NET ZIP creation](https://learn.microsoft.com/en-us/dotnet/api/system.io.compression.zipfile.createfromdirectory)
 
-The receipt records the CLI guide's SHA-256 after checking the portable copy
-against the source checkout. The installed and repaired payload checks use that
-same ZIP snapshot. [CLI recovery rehearsal](../cli.md#rehearse-a-zip-recovery-before-replacing-files)
+The receipt records the SHA-256 of the CLI guide and the desktop acceptance
+guide after checking both portable copies against the source checkout. The
+installed and repaired payload checks use that same ZIP snapshot. [CLI recovery rehearsal](../cli.md#rehearse-a-zip-recovery-before-replacing-files) · [Desktop acceptance procedure](release-implementation-plan.md#interactive-windows-11-procedure)
 
 The silent per-machine install selects both shortcut features. The rehearsal
 reads the actual Desktop and Start Menu links through Windows Shell, checks
 their executable and working directory, and launches the installed GUI from
-Start. It removes both links and the CLI before repair with `msiexec /fas`,
-then repeats the link checks and Start Menu launch. Uninstall must remove both
-links and preserve the app's test profile and the unrelated installed file.
+Start. It removes both links, the CLI and both recovery guides before repair
+with `msiexec /fas`, then repeats the link checks and Start Menu launch.
+Uninstall must remove both links and preserve the app's test profile and the
+unrelated installed file.
 [Windows Installer features](https://learn.microsoft.com/en-us/windows/win32/msi/feature-table) · [Repair modes](https://learn.microsoft.com/en-us/windows/win32/msi/reinstallmode) · [Windows Shell links](https://learn.microsoft.com/en-us/windows/win32/shell/links)
 
 The portable CLI also runs the 36-format public operation matrix. Its working directory is removed after the check. The evidence artifact keeps the matrix transcript and the original failure diagnostic when it stops early. A separate

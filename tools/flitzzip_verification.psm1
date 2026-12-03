@@ -764,7 +764,8 @@ function Get-FlitzZipVerificationPlan {
         @("lint", ($scope.touchesLintSurface -or $scope.touchesWorkflow -or $scope.touchesVerification -or $scope.fullEscalationRequired)),
         @("benchmark-graph", ($touchesBenchmarkGraph -or $scope.fullEscalationRequired -or (Test-FlitzZipAnyPath -Path $paths -Pattern @('^\.github/workflows/benchmark-graph\.yml$', '^tools/(native_build_(provenance|receipt)|test_native_build_(provenance|receipt))\.py$')))),
         @('cpu-package-validation', (Test-FlitzZipAnyPath -Path $paths -Pattern @(
-            '^\.github/workflows/cpu-package-validation\.yml$', '^CMakeLists\.txt$', '^docs/cli\.md$',
+            '^\.github/workflows/cpu-package-validation\.yml$', '^CMakeLists\.txt$',
+            '^docs/(cli|development/release-implementation-plan)\.md$',
             '^src/app/(restore_accessibility|restore_automation|extract_preview|queue_metadata|settings_json)\.[^/]+$',
             '^src/app/(extract_preflight|local_time|keyboard_focus|dropdown_layout|navigation_rail|settings_storage)\.hpp$',
             '^src/app/(settings_file\.cpp|main_window[^/]*)$',

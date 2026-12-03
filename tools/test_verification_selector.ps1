@@ -735,7 +735,8 @@ foreach ($path in @('CMakeLists.txt', 'tools/test_cpu_distribution.ps1', 'tools/
         'tests/cpp/test_queue_metadata.cpp', 'tests/cpp/test_log_retention.cpp', 'tests/cpp/test_settings_migration.cpp',
         'tools/native_wire_interop.py', 'tools/format_matrix_smoke.ps1',
         'tools/build.ps1', 'tools/test.ps1', 'tools/install_wix.ps1', 'tools/version.ps1', 'cmake/flitzzip_wix_patch.xml',
-        '.github/workflows/cpu-package-validation.yml', 'docs/cli.md', 'docs/development-context.md',
+        '.github/workflows/cpu-package-validation.yml', 'docs/cli.md',
+        'docs/development/release-implementation-plan.md', 'docs/development-context.md',
         'src/cli/memory_benchmark.cpp', 'tools/agent_context.py')) {
     $packagePlan = Get-FlitzZipVerificationPlan -ChangedPath @($path)
     $expected = $path -notin @('docs/development-context.md', 'src/cli/memory_benchmark.cpp', 'tools/agent_context.py')

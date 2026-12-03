@@ -134,11 +134,17 @@ With Narrator running, visit Extract before checking any archive. Choose a desti
 
 3. First open an empty Queue from the Start Menu. Have Narrator locate **Add files** and **Add folder**, accept an owned input in each, and confirm the two rows. Close the app. Use File Explorer's **Open with** on `$archive` and verify exactly one archive is checked in Queue. Open **Extract**, select `$destination` and choose **Ask before overwriting**. Reach **Preview** with Tab and activate it with Enter. Use End to select the member. Record the full member name, archive-to-destination label, `New` state and `Test-Path -LiteralPath $target` returning `False`.
 4. With Preview open, move the window to a differently scaled monitor positioned left of or above the primary monitor. Select the same member again using Narrator and pointer input. Capture both views and check the same member, the correct destination, readable text and usable keyboard focus. Use a multi-entry archive for a separate scrollbar check at both scales. Escape should return to **Preview** on the Extract form.
-5. Create a collision and save the hash below. Reopen Preview and record the `File exists` announcement for the same member. Return to Extract and activate **Start**. Record the named replacement and initial **Cancel** focus. Press Enter to cancel. Compare the target with `$existing` and record where focus returns. Retry with Escape once, then choose **Allow overwrite** on a fresh attempt and compare the target with `$expected`.
+5. Create a collision and save its hash. Reopen Preview and record the `File exists` announcement for the same member. Return to Extract and activate **Start**. Record the named replacement and initial **Cancel** focus. Run the hash check below once after pressing Enter on **Cancel** and again after retrying with Escape. Record where focus returns each time. Choose **Allow overwrite** on a fresh attempt.
 
    ```powershell
    [IO.File]::WriteAllText($target, 'Keep these bytes.')
    $existing = (Get-FileHash -LiteralPath $target).Hash
+   ```
+
+   ```powershell
+   if ((Get-FileHash -LiteralPath $target -ErrorAction Stop).Hash -cne $existing) {
+       throw 'Cancelling changed the existing file.'
+   }
    ```
 
 6. Change the destination to `$alternate` and verify Preview reports that path and `New`. Restore there, compare the second file with `$expected`, and compare the primary destination's unrelated file and ZIP with `$sentinelHash` and `$archiveHash`. For a separate active-operation check, use a larger valid ZIP, activate **Stop** while the destination review is running and confirm a fresh Start evaluates the destination again. Record the archive and observed phase with any failure.
@@ -153,7 +159,37 @@ With Narrator running, visit Extract before checking any archive. Choose a desti
    }
    ```
 
-**Done when** the user can distinguish a new file, a replacement and a blocked path before writing, and the final restore respects the decision even when filesystem state changes.
+7. Leave the sample ZIP checked and create a directory where its member would be written in a fresh destination. Choose `$blockedDestination` and open Preview. At both display scales, record the archive's `Blocked: 1` count, the member's `Type conflict` state and the destination label. Close Preview and run the directory check. [Destination states](../using-flitzzip.md#extract-an-archive)
+
+   ```powershell
+   $blockedDestination = Join-Path $root 'blocked-restore'
+   $blockedTarget = Join-Path $blockedDestination $member
+   [void][IO.Directory]::CreateDirectory($blockedTarget)
+   ```
+
+   ```powershell
+   if (-not (Test-Path -LiteralPath $blockedTarget -PathType Container) -or
+       @(Get-ChildItem -LiteralPath $blockedTarget -Force -ErrorAction Stop).Count -ne 0) {
+       throw 'Preview changed the directory occupying the member path.'
+   }
+   ```
+
+8. For the Unicode Path ZIP case, set `FLITZZIP_TEST_FIXTURE_EXPORT` to an unused directory in a PowerShell session at the matching source checkout. Run `flitzzip_tests.exe '=zip_unicode_path_extra_field_matches_inventory_and_restore_names'` using its Release path. The test exports the ZIP under `archive` and its checked output under `expected`. Compare the displayed Japanese filename with `inspect --json`, then compare the restored filename and bytes with the export. Include a filename with an emoji when checking the list and details. Record the Windows build and installed fonts if the exact filenames restore but the display uses placeholders. [Windows 11 fonts](https://learn.microsoft.com/en-us/typography/fonts/windows_11_font_list)
+
+#### Record desktop acceptance
+
+Keep one record with the tested source revision, package and GUI SHA-256, Windows build, display scales, and monitor positions. For each row, record what Narrator spoke, what the app showed, and where focus landed. Attach both display captures and retain the PowerShell results. Record any mismatch with the tested input and action.
+
+| Checkpoint | Evidence to retain |
+| --- | --- |
+| Queue or Extract with no checked archive | Picker labels, unavailable actions and overwrite choices |
+| New member on each monitor | Member name, destination, status and focus after Escape |
+| Existing member and both cancel routes | Replacement name, initial focus, unchanged hash and returned focus |
+| Explicit Allow and second destination | Recovered hashes, unrelated file hash and source archive hash |
+| Blocked member on each monitor | Archive count, member conflict and unchanged directory |
+| Unicode Path and emoji | Displayed names, inventory names and restored bytes |
+
+The session passes when the user can distinguish new, existing and blocked members before writing, observed focus stays usable across the display boundary, and the final restore respects the recorded choice when filesystem state changes.
 
 ## 3. Prove backup and restore through public commands
 

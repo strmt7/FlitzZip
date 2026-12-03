@@ -51,6 +51,7 @@ on:
       - tests/cpp/test_zip_compat.cpp
       - CMakeLists.txt
       - docs/cli.md
+      - docs/development/release-implementation-plan.md
       - tools/build.ps1
       - tools/install_wix.ps1
       - tools/test.ps1

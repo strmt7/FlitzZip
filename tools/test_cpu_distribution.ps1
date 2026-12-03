@@ -151,10 +151,18 @@ $msi = Join-Path $repo "out/$base.msi"
 $identity = Assert-MsiUpgradeContract -Path $msi -ExpectedScope perMachine
 if ([string]::IsNullOrWhiteSpace($identity.ProductCode)) { throw 'Expected an MSI ProductCode.' }
 $payload = Get-FlitzZipPortablePayload -Path $portable
-$cliGuidePath = 'docs/cli.md'
-$cliGuideHash = (Get-FileHash -LiteralPath (Join-Path $repo $cliGuidePath)).Hash.ToLowerInvariant()
-if (!$payload.ContainsKey($cliGuidePath) -or $payload[$cliGuidePath].sha256 -cne $cliGuideHash) {
-    throw 'The packaged CLI guide must match this checkout.'
+$guidePaths = @{
+    cliGuideSha256 = 'docs/cli.md'
+    desktopGuideSha256 = 'docs/development/release-implementation-plan.md'
+}
+$guideHashes = @{}
+foreach ($key in $guidePaths.Keys) {
+    $path = $guidePaths[$key]
+    $hash = (Get-FileHash -LiteralPath (Join-Path $repo $path) -ErrorAction Stop).Hash.ToLowerInvariant()
+    if (!$payload.ContainsKey($path) -or $payload[$path].sha256 -cne $hash) {
+        throw "The packaged guide must match this checkout: $path"
+    }
+    $guideHashes[$key] = $hash
 }
 $commit = git -C $repo rev-parse HEAD
 if ($LASTEXITCODE -ne 0 -or $commit -cnotmatch '^[0-9a-f]{40}$') { throw 'Cannot identify package source.' }
@@ -201,8 +209,10 @@ try {
         Test-DistributionShortcutLaunch -Shortcut $shortcuts.StartMenuShortcutFeature -Gui $installedGui -ProfileRoot $profileRoot
         $preferencesHash = (Get-FileHash -LiteralPath $preferences).Hash.ToLowerInvariant()
         [IO.File]::WriteAllText($sentinel, 'Keep this file.')
-        # Force repair to reconstruct the actual CLI and both package-owned Shell links.
-        Remove-Item -LiteralPath (@((Join-Path $installedRoot 'bin/flitzzip_cli.exe')) + @($shortcuts.Values)) -Force
+        # Exercise repair of the CLI, both recovery guides and both Shell links.
+        $missingGuides = @($guidePaths.Values | ForEach-Object { Join-Path $installedRoot $_ })
+        Remove-Item -LiteralPath (@((Join-Path $installedRoot 'bin/flitzzip_cli.exe')) + $missingGuides +
+            @($shortcuts.Values)) -Force
         Invoke-DistributionMsi 'repair' '/fas'
         Test-DistributionRestore -PackageRoot $installedRoot -Phase 'repaired'
         Assert-DistributionShortcut -ProductCode $identity.ProductCode -Paths $shortcuts -Gui $installedGui
@@ -227,7 +237,8 @@ try {
         msiSha256 = (Get-FileHash -LiteralPath $msi).Hash.ToLowerInvariant()
         guiSha256 = $payload['bin/FlitzZip.exe'].sha256
         cliSha256 = $payload['bin/flitzzip_cli.exe'].sha256
-        cliGuideSha256 = $cliGuideHash
+        cliGuideSha256 = $guideHashes.cliGuideSha256
+        desktopGuideSha256 = $guideHashes.desktopGuideSha256
         fixtureSha256 = $fixtureHash.ToLowerInvariant(); nativeArchiveSha256 = (Get-FileHash -LiteralPath $nativeArchive).Hash.ToLowerInvariant()
         verifiedConsumers = @('portable', 'installed', 'repaired'); uninstalled = $true
         independentlyCheckedFlzipVersions = @(1, 6)
