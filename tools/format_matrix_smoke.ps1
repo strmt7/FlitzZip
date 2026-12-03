@@ -1222,12 +1222,12 @@ function Get-MatrixExtractOnlyTestName {
 }
 
 # Purpose: Prove an extract-only format through its fixture test and public CLI paths.
-# Inputs: Format is one registry row; Work is the caller-owned temporary matrix directory.
+# Inputs: A registry row, its owned matrix directory, and an optional independent fixture test.
 # Outputs: Checks direct and private publication, rejecting missing fixtures, byte/tree mismatches, or wrong overwrite behavior.
 function Test-MatrixExtractOnlyFormat {
-    param([Parameter(Mandatory = $true)]$Format, [string]$Work)
+    param([Parameter(Mandatory = $true)]$Format, [string]$Work, [string]$FixtureTest)
 
-    $name = Get-MatrixExtractOnlyTestName -Key $Format.Key
+    $name = if ($FixtureTest) { $FixtureTest } else { Get-MatrixExtractOnlyTestName -Key $Format.Key }
     if (-not $name) { throw "Extract-only format $($Format.Key) is missing a fixture test mapping." }
     $token = ConvertTo-MatrixToken -Key $Format.Key
     $export = Join-Path $Work "fixture-$token"
@@ -1516,6 +1516,10 @@ try {
                 -ExpectedText "recognized but not yet implemented for extract"
         } elseif (-not $format.CanCreate) {
             Test-MatrixExtractOnlyFormat -Format $format -Work $work
+            if ($format.Key -eq '7z') {
+                Test-MatrixExtractOnlyFormat -Format $format -Work (Join-Path $work 'deflate') `
+                    -FixtureTest 'sevenzip_deflate_archive_lists_verifies_and_restores'
+            }
         }
     }
 } finally {

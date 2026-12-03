@@ -207,7 +207,7 @@ then repeats the link checks and Start Menu launch. Uninstall must remove both
 links and preserve the app's test profile and the unrelated installed file.
 [Windows Installer features](https://learn.microsoft.com/en-us/windows/win32/msi/feature-table) · [Repair modes](https://learn.microsoft.com/en-us/windows/win32/msi/reinstallmode) · [Windows Shell links](https://learn.microsoft.com/en-us/windows/win32/shell/links)
 
-The portable CLI also runs the 36-format public operation matrix. A separate
+The portable CLI also runs the 36-format public operation matrix. Its working directory is removed after the check. The evidence artifact keeps the matrix transcript and the original failure diagnostic when it stops early. A separate
 64-bit Python process reads the native version-six wire records and verifies
 each block against its fixture. The packaged CLI restores that archive and a
 frozen version-one archive. The evidence includes the versions and the

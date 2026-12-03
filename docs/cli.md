@@ -96,7 +96,9 @@ SHA-1, MD5, SHA-256 or SHA-512. Nested file rows can precede their directory
 row. File payloads are read during verification and extraction.
 [XAR format support](archive-format-support.md#xar-security-contract)
 
-7z inspection reads the bounded archive database, including compressed
+7z archives using Copy, LZMA, LZMA2, PPMd or Deflate can be verified and
+restored through the bundled decoder. Inspection reads the bounded 7z archive
+database, including compressed
 headers, and checks member names, declared sizes and attributes. Member
 payloads and their CRCs are checked during extraction.
 

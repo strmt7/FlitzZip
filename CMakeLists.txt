@@ -98,14 +98,19 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 add_library(lz4 STATIC third_party/lz4/lz4.c)
 target_include_directories(lz4 PUBLIC third_party/lz4)
 
+# Share the raw Deflate decoder between miniz and the 7z SDK.
+add_library(miniz_inflate STATIC third_party/miniz/miniz_tinfl.c)
+target_include_directories(miniz_inflate PUBLIC third_party/miniz)
+target_compile_definitions(miniz_inflate PRIVATE _CRT_SECURE_NO_WARNINGS)
+
 add_library(
   miniz STATIC
   src/core/miniz_checksum.cpp third_party/miniz/miniz.c
-  third_party/miniz/miniz_tdef.c third_party/miniz/miniz_tinfl.c
+  third_party/miniz/miniz_tdef.c
   third_party/miniz/miniz_zip.c)
 target_include_directories(miniz PUBLIC third_party/miniz)
 target_include_directories(miniz PRIVATE src)
-target_link_libraries(miniz PRIVATE flitzzip_checksum)
+target_link_libraries(miniz PRIVATE flitzzip_checksum miniz_inflate)
 target_compile_definitions(
   miniz
   PRIVATE _CRT_SECURE_NO_WARNINGS USE_EXTERNAL_MZCRC
@@ -161,6 +166,7 @@ add_library(
   third_party/lzma_sdk/C/Ppmd7.c
   third_party/lzma_sdk/C/Ppmd7Dec.c)
 target_include_directories(lzma_sdk_7z PUBLIC third_party/lzma_sdk/C)
+target_link_libraries(lzma_sdk_7z PRIVATE miniz_inflate)
 target_compile_features(lzma_sdk_7z PRIVATE cxx_std_20)
 if(CMAKE_C_COMPILER_ID STREQUAL "MSVC" AND CMAKE_CXX_COMPILER_ID STREQUAL
                                            "MSVC")

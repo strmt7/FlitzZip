@@ -16,6 +16,7 @@
 #include "Delta.h"
 #include "LzmaDec.h"
 #include "Lzma2Dec.h"
+#include "miniz_tinfl.h"
 #ifdef Z7_PPMD_SUPPORT
 #include "Ppmd7.h"
 #endif
@@ -25,6 +26,7 @@
 #define k_LZMA2 0x21
 #endif
 #define k_LZMA  0x30101
+#define k_Deflate 0x40108
 #define k_BCJ2  0x303011B
 
 #if !defined(Z7_NO_METHODS_FILTERS)
@@ -333,12 +335,50 @@ static SRes SzDecodeCopy(UInt64 inSize, ILookInStreamPtr inStream, Byte *outBuff
   return SZ_OK;
 }
 
+/* Purpose: Decode the raw Deflate method from 7z's declared packed stream.
+ * Inputs: The bounded SDK input and its packed length, plus the decoder-owned output span.
+ * Outputs: Success requires the end marker and both exact lengths. The SDK handles folder CRCs. */
+static SRes SzDecodeDeflate(UInt64 inSize, ILookInStreamPtr inStream, Byte *outBuffer, SizeT outSize)
+{
+  tinfl_decompressor decoder;
+  Byte emptyOutput;
+  Byte *output = outSize ? outBuffer : &emptyOutput;
+  SizeT written = 0;
+  tinfl_init(&decoder);
+  for (;;)
+  {
+    const void *input;
+    size_t available = 1U << 18;
+    size_t produced = outSize - written;
+    mz_uint32 flags = TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF;
+    tinfl_status status;
+    if (available > inSize)
+      available = (size_t)inSize;
+    if (available == 0)
+      return SZ_ERROR_INPUT_EOF;
+    RINOK(ILookInStream_Look(inStream, &input, &available))
+    if (available == 0)
+      return SZ_ERROR_INPUT_EOF;
+    if (available < inSize)
+      flags |= TINFL_FLAG_HAS_MORE_INPUT;
+    status = tinfl_decompress(&decoder, (const Byte *)input, &available, output, output + written, &produced, flags);
+    RINOK(ILookInStream_Skip(inStream, available))
+    inSize -= available;
+    written += produced;
+    if (status == TINFL_STATUS_DONE)
+      return inSize == 0 && written == outSize ? SZ_OK : SZ_ERROR_DATA;
+    if (status != TINFL_STATUS_NEEDS_MORE_INPUT || available == 0)
+      return SZ_ERROR_DATA;
+  }
+}
+
 static BoolInt IS_MAIN_METHOD(UInt32 m)
 {
   switch (m)
   {
     case k_Copy:
     case k_LZMA:
+    case k_Deflate:
   #ifndef Z7_NO_METHOD_LZMA2
     case k_LZMA2:
   #endif
@@ -443,6 +483,125 @@ static SRes CheckSupportedFolder(const CSzFolder *f)
 
 
 
+/* Purpose: Decode one main coder from its packed span into the SDK output span.
+ * Inputs: Coder properties, positioned input, decoded size and allocator.
+ * Outputs: The codec's status or an unsupported-method error. */
+static SRes SzDecodeMainCoder(const CSzCoderInfo *coder, const Byte *propsData, UInt64 inSize,
+    ILookInStreamPtr inStream, Byte *outBuffer, SizeT outSize, ISzAllocPtr allocMain)
+{
+  switch (coder->MethodID)
+  {
+    case k_Copy:
+      if (inSize != outSize)
+        return SZ_ERROR_DATA;
+      return SzDecodeCopy(inSize, inStream, outBuffer);
+    case k_Deflate:
+      if (coder->PropsSize != 0)
+        return SZ_ERROR_UNSUPPORTED;
+      return SzDecodeDeflate(inSize, inStream, outBuffer, outSize);
+    case k_LZMA:
+      return SzDecodeLzma(propsData + coder->PropsOffset, coder->PropsSize, inSize, inStream, outBuffer, outSize, allocMain);
+#ifndef Z7_NO_METHOD_LZMA2
+    case k_LZMA2:
+      return SzDecodeLzma2(propsData + coder->PropsOffset, coder->PropsSize, inSize, inStream, outBuffer, outSize, allocMain);
+#endif
+#ifdef Z7_PPMD_SUPPORT
+    case k_PPMD:
+      return SzDecodePpmd(propsData + coder->PropsOffset, coder->PropsSize, inSize, inStream, outBuffer, outSize, allocMain);
+#endif
+    default:
+      return SZ_ERROR_UNSUPPORTED;
+  }
+}
+
+#if defined(Z7_USE_BRANCH_FILTER)
+/* Purpose: Apply the admitted final filter after the folder's packed data has decoded.
+ * Inputs: Filter properties and the exact decoded output span.
+ * Outputs: Transforms the buffer in place or reports an unsupported filter. */
+static SRes SzApplyFolderFilter(const CSzCoderInfo *coder, const Byte *propsData, Byte *outBuffer, SizeT outSize)
+{
+  /* Final filters mutate the decoded output buffer in place. */
+#if !defined(Z7_NO_METHODS_FILTERS)
+  if (coder->MethodID == k_Delta)
+  {
+    if (coder->PropsSize != 1)
+      return SZ_ERROR_UNSUPPORTED;
+    {
+      Byte state[DELTA_STATE_SIZE];
+      Delta_Init(state);
+      Delta_Decode(state, (unsigned)(propsData[coder->PropsOffset]) + 1, outBuffer, outSize);
+    }
+    return SZ_OK;
+  }
+#endif
+
+#ifdef Z7_USE_FILTER_ARM64
+  if (coder->MethodID == k_ARM64)
+  {
+    UInt32 pc = 0;
+    if (coder->PropsSize == 4)
+    {
+      pc = GetUi32(propsData + coder->PropsOffset);
+      if (pc & 3)
+        return SZ_ERROR_UNSUPPORTED;
+    }
+    else if (coder->PropsSize != 0)
+      return SZ_ERROR_UNSUPPORTED;
+    z7_BranchConv_ARM64_Dec(outBuffer, outSize, pc);
+    return SZ_OK;
+  }
+#endif
+
+#if !defined(Z7_NO_METHODS_FILTERS)
+  if (coder->MethodID == k_RISCV)
+  {
+    UInt32 pc = 0;
+    if (coder->PropsSize == 4)
+    {
+      pc = GetUi32(propsData + coder->PropsOffset);
+      if (pc & 1)
+        return SZ_ERROR_UNSUPPORTED;
+    }
+    else if (coder->PropsSize != 0)
+      return SZ_ERROR_UNSUPPORTED;
+    z7_BranchConv_RISCV_Dec(outBuffer, outSize, pc);
+    return SZ_OK;
+  }
+#endif
+
+#if !defined(Z7_NO_METHODS_FILTERS) || defined(Z7_USE_FILTER_ARMT)
+  {
+    if (coder->PropsSize != 0)
+      return SZ_ERROR_UNSUPPORTED;
+   #define CASE_BRA_CONV(isa) case k_ ## isa: Z7_BRANCH_CONV_DEC(isa)(outBuffer, outSize, 0); break;
+    switch (coder->MethodID)
+    {
+     #if !defined(Z7_NO_METHODS_FILTERS)
+      case k_BCJ:
+      {
+        UInt32 state = Z7_BRANCH_CONV_ST_X86_STATE_INIT_VAL;
+        z7_BranchConvSt_X86_Dec(outBuffer, outSize, 0, &state);
+        break;
+      }
+      case k_PPC: Z7_BRANCH_CONV_DEC_2(BranchConv_PPC)(outBuffer, outSize, 0); break;
+
+      CASE_BRA_CONV(IA64)
+      CASE_BRA_CONV(SPARC)
+      CASE_BRA_CONV(ARM)
+     #endif
+     #if !defined(Z7_NO_METHODS_FILTERS) || defined(Z7_USE_FILTER_ARMT)
+      CASE_BRA_CONV(ARMT)
+     #endif
+      default:
+        return SZ_ERROR_UNSUPPORTED;
+    }
+    return SZ_OK;
+  }
+#endif
+  return SZ_ERROR_UNSUPPORTED;
+}
+#endif
+
 static SRes SzFolder_Decode2(const CSzFolder *folder,
     const Byte *propsData,
     const UInt64 *unpackSizes,
@@ -502,31 +661,7 @@ static SRes SzFolder_Decode2(const CSzFolder *folder,
       inSize = packPositions[(size_t)si + 1] - offset;
       RINOK(LookInStream_SeekTo(inStream, startPos + offset))
 
-      if (coder->MethodID == k_Copy)
-      {
-        /* Copy and compression coders decode one packed span at a time. */
-        if (inSize != outSizeCur)
-          return SZ_ERROR_DATA;
-        RINOK(SzDecodeCopy(inSize, inStream, outBufCur))
-      }
-      else if (coder->MethodID == k_LZMA)
-      {
-        RINOK(SzDecodeLzma(propsData + coder->PropsOffset, coder->PropsSize, inSize, inStream, outBufCur, outSizeCur, allocMain))
-      }
-    #ifndef Z7_NO_METHOD_LZMA2
-      else if (coder->MethodID == k_LZMA2)
-      {
-        RINOK(SzDecodeLzma2(propsData + coder->PropsOffset, coder->PropsSize, inSize, inStream, outBufCur, outSizeCur, allocMain))
-      }
-    #endif
-    #ifdef Z7_PPMD_SUPPORT
-      else if (coder->MethodID == k_PPMD)
-      {
-        RINOK(SzDecodePpmd(propsData + coder->PropsOffset, coder->PropsSize, inSize, inStream, outBufCur, outSizeCur, allocMain))
-      }
-    #endif
-      else
-        return SZ_ERROR_UNSUPPORTED;
+      RINOK(SzDecodeMainCoder(coder, propsData, inSize, inStream, outBufCur, outSizeCur, allocMain))
     }
     else if (coder->MethodID == k_BCJ2)
     {
@@ -579,84 +714,7 @@ static SRes SzFolder_Decode2(const CSzFolder *folder,
 #if defined(Z7_USE_BRANCH_FILTER)
     else if (ci == 1)
     {
-      /* Final filters mutate the decoded output buffer in place. */
-#if !defined(Z7_NO_METHODS_FILTERS)
-      if (coder->MethodID == k_Delta)
-      {
-        if (coder->PropsSize != 1)
-          return SZ_ERROR_UNSUPPORTED;
-        {
-          Byte state[DELTA_STATE_SIZE];
-          Delta_Init(state);
-          Delta_Decode(state, (unsigned)(propsData[coder->PropsOffset]) + 1, outBuffer, outSize);
-        }
-        continue;
-      }
-#endif
-
-#ifdef Z7_USE_FILTER_ARM64
-      if (coder->MethodID == k_ARM64)
-      {
-        UInt32 pc = 0;
-        if (coder->PropsSize == 4)
-        {
-          pc = GetUi32(propsData + coder->PropsOffset);
-          if (pc & 3)
-            return SZ_ERROR_UNSUPPORTED;
-        }
-        else if (coder->PropsSize != 0)
-          return SZ_ERROR_UNSUPPORTED;
-        z7_BranchConv_ARM64_Dec(outBuffer, outSize, pc);
-        continue;
-      }
-#endif
-
-#if !defined(Z7_NO_METHODS_FILTERS)
-      if (coder->MethodID == k_RISCV)
-      {
-        UInt32 pc = 0;
-        if (coder->PropsSize == 4)
-        {
-          pc = GetUi32(propsData + coder->PropsOffset);
-          if (pc & 1)
-            return SZ_ERROR_UNSUPPORTED;
-        }
-        else if (coder->PropsSize != 0)
-          return SZ_ERROR_UNSUPPORTED;
-        z7_BranchConv_RISCV_Dec(outBuffer, outSize, pc);
-        continue;
-      }
-#endif
-
-#if !defined(Z7_NO_METHODS_FILTERS) || defined(Z7_USE_FILTER_ARMT)
-      {
-        if (coder->PropsSize != 0)
-          return SZ_ERROR_UNSUPPORTED;
-       #define CASE_BRA_CONV(isa) case k_ ## isa: Z7_BRANCH_CONV_DEC(isa)(outBuffer, outSize, 0); break;
-        switch (coder->MethodID)
-        {
-         #if !defined(Z7_NO_METHODS_FILTERS)
-          case k_BCJ:
-          {
-            UInt32 state = Z7_BRANCH_CONV_ST_X86_STATE_INIT_VAL;
-            z7_BranchConvSt_X86_Dec(outBuffer, outSize, 0, &state);
-            break;
-          }
-          case k_PPC: Z7_BRANCH_CONV_DEC_2(BranchConv_PPC)(outBuffer, outSize, 0); break;
-
-          CASE_BRA_CONV(IA64)
-          CASE_BRA_CONV(SPARC)
-          CASE_BRA_CONV(ARM)
-         #endif
-         #if !defined(Z7_NO_METHODS_FILTERS) || defined(Z7_USE_FILTER_ARMT)
-          CASE_BRA_CONV(ARMT)
-         #endif
-          default:
-            return SZ_ERROR_UNSUPPORTED;
-        }
-        continue;
-      }
-#endif
+      RINOK(SzApplyFolderFilter(coder, propsData, outBuffer, outSize))
     }
 #endif
     else

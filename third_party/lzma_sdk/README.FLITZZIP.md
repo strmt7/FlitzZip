@@ -21,6 +21,16 @@ the AMD HIP product path.
 
 ## Local Adaptations
 
+The local 7z decoder recognizes raw Deflate method `0x040108`. It uses the
+same miniz inflater as the ZIP and Gzip adapters and requires the complete
+packed stream to produce exactly the SDK's declared decoded length. CMake
+links the inflater separately from miniz's ZIP and checksum support so the
+SDK and ZIP reader can use one implementation. The fixture written by
+libarchive 3.8.11 exercises Deflate payload verification. The pinned SDK
+provenance archive retains the upstream decoder. The main-coder dispatch and
+the final branch-filter calls have separate functions. The folder loop still
+handles stream positioning and its BCJ2 intermediate buffers. [libarchive 3.8.11 writer](https://github.com/libarchive/libarchive/blob/v3.8.11/libarchive/archive_write_set_format_7zip.c)
+
 The PPMd free-list redistribution uses an explicit linked-list `while` traversal.
 It saves the next link before modifying a node's size class; node ordering,
 coalescing, allocation ownership and decoded bytes retain their existing semantics.

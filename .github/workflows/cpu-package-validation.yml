@@ -96,6 +96,7 @@ jobs:
           if ($record.schema -cne 'flitzzip.cpu-distribution.v1' -or $record.sourceCommit -cne $env:GITHUB_SHA -or !$record.passed) {
               throw 'CPU distribution receipt belongs to a different source or an incomplete qualification.'
           }
+          $desktopLog = Join-Path $records[0].Directory.FullName 'desktop-smoke.log'
           $base = Get-FlitzZipPackageBase -PackageVersion $record.version
           $archive = Join-Path (Get-Location) "out/$base-portable.zip"
           if ((Get-FileHash -LiteralPath $archive).Hash -ine $record.portableSha256) { throw 'Portable ZIP digest changed.' }
@@ -107,8 +108,13 @@ jobs:
                   '-Configuration', 'Release', '-RestorePreviewOnly', '-CaptureFittedPages', '-GuiExecutable', $gui
                   '-ScreenshotPath', 'out/desktop-preview/Queue.png'
               )
-              & powershell -NoProfile -ExecutionPolicy Bypass -File tools/gui_smoke.ps1 @smokeArguments
-              if ($LASTEXITCODE -ne 0) { throw "Portable desktop restore failed with exit code $LASTEXITCODE." }
+              & powershell -NoProfile -ExecutionPolicy Bypass -File tools/gui_smoke.ps1 @smokeArguments 2>&1 |
+                  Tee-Object -LiteralPath $desktopLog
+              if ($LASTEXITCODE -ne 0) {
+                  $diagnostic = "Portable desktop restore failed with exit code $LASTEXITCODE."
+                  Add-Content -LiteralPath $desktopLog -Value $diagnostic -ErrorAction Continue
+                  throw $diagnostic
+              }
           }
       - name: Retain transaction logs and package digests
         if: always() && hashFiles('out/cpu-distribution-*/*.log', 'out/cpu-distribution-*/result.json') != ''
