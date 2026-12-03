@@ -48,6 +48,12 @@ archive.
 - Upstream maintenance notes in comments were reworded so security scanners do
   not report incomplete-production-work markers.
 
+## Compatibility Changes
+
+- The ZIP reader exposes a borrowed view of the central extra bytes already in
+  memory. The FlitzZip adapter uses the Unicode Path field to recover names
+  from older ZIP writers without rereading the archive.
+
 ## Compression Changes
 
 - When a block would otherwise use dynamic Huffman coding, its exact dynamic

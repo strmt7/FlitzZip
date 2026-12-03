@@ -492,6 +492,15 @@ then stages each image in a private temporary directory and publishes only the
 validated regular files and directories through FlitzZip's verified output
 path.
 
+## ZIP Member Names
+
+Inspection, verification and extraction use the same filename for ZIP and
+supported ZIPX entries. The UTF-8 flag selects the stored UTF-8 name. An
+unflagged entry can supply its original UTF-8 name through the central
+directory's Unicode Path extra field. FlitzZip uses version 1 when the field's
+CRC-32 matches the stored filename. Other versions and stale checksums fall
+back to the stored name decoded as CP437. [ZIP APPNOTE](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT)
+
 ## ZIP-Container Alias Policy
 
 Several non-archive file types use ZIP internally. FlitzZip does not expose

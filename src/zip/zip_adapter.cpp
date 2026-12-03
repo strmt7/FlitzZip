@@ -16,7 +16,9 @@
 #include <fstream>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <ostream>
+#include <string_view>
 #include <sys/stat.h>
 #include <sys/utime.h>
 #include <windows.h>
@@ -34,12 +36,38 @@ std::string zip_filesystem_path(const std::filesystem::path& path) {
     return std::string(reinterpret_cast<const char*>(text.data()), text.size());
 }
 
-// Purpose: Decode ZIP's declared filename encoding before path validation and publication.
-// Inputs: The full, bounded central-directory filename and its general-purpose flags.
-// Outputs: Returns UTF-8 metadata using EFS when set or the standard CP437 encoding otherwise.
-std::string zip_entry_name(const std::string& name, mz_uint16 flags) {
-    constexpr mz_uint16 utf8_flag = 1U << 11U;
-    const bool utf8 = (flags & utf8_flag) != 0U;
+// Select a version 1 Unicode Path field only when its checksum still matches the stored filename.
+std::string_view zip_unicode_path(mz_zip_archive& zip, mz_uint index, std::string_view raw_name) {
+    constexpr mz_uint unicode_path_id = 0x7075;
+    constexpr mz_uint block_header_bytes = 4;
+    constexpr mz_uint version_and_crc_bytes = 5;
+    mz_uint remaining = 0;
+    const auto* field = flitzzip_mz_zip_reader_central_extra(&zip, index, &remaining);
+    std::optional<mz_ulong> name_crc;
+    while (remaining >= block_header_bytes) {
+        const auto id = MZ_READ_LE16(field);
+        const auto size = MZ_READ_LE16(field + 2);
+        field += block_header_bytes;
+        remaining -= block_header_bytes;
+        if (size > remaining) {
+            break;
+        }
+        if (id == unicode_path_id && size > version_and_crc_bytes && field[0] == 1) {
+            if (!name_crc) {
+                name_crc = mz_crc32(MZ_CRC32_INIT, reinterpret_cast<const mz_uint8*>(raw_name.data()), raw_name.size());
+            }
+            if (MZ_READ_LE32(field + 1) == *name_crc) {
+                return {reinterpret_cast<const char*>(field + version_and_crc_bytes), size - version_and_crc_bytes};
+            }
+        }
+        field += size;
+        remaining -= size;
+    }
+    return {};
+}
+
+// Decode an admitted central name using its selected encoding before path validation.
+std::string decode_zip_name(std::string_view name, bool utf8) {
     std::wstring decoded(name.size(), L'\0');
     const auto count =
         MultiByteToWideChar(utf8 ? CP_UTF8 : 437U, utf8 ? MB_ERR_INVALID_CHARS : 0U, name.data(),
@@ -105,7 +133,11 @@ ZipScanResult scan_zip_entries(mz_zip_archive& zip, const ProgressCheckpoint& ch
         if (!stat.m_is_directory) {
             result.total_bytes = checked_add_zip_bytes(result.total_bytes, stat.m_uncomp_size);
         }
-        auto name = zip_entry_name(zip_full_entry_name(zip, i), stat.m_bit_flag);
+        constexpr mz_uint16 utf8_flag = 1U << 11U;
+        const auto raw_name = zip_full_entry_name(zip, i);
+        const bool utf8 = (stat.m_bit_flag & utf8_flag) != 0U;
+        const auto unicode_path = utf8 ? std::string_view{} : zip_unicode_path(zip, i, raw_name);
+        auto name = unicode_path.empty() ? decode_zip_name(raw_name, utf8) : decode_zip_name(unicode_path, true);
         path_bytes = checked_add_archive_path_metadata_bytes(path_bytes, name.size(), "ZIP decoded filename metadata");
         result.paths.push_back({
             .path = std::move(name),

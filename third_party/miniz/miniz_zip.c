@@ -4872,6 +4872,23 @@ static int mz_stat64(const char *path, struct __stat64 *buffer)
         return mz_zip_file_stat_internal(pZip, file_index, mz_zip_get_cdh(pZip, file_index), pStat, NULL);
     }
 
+    const mz_uint8 *flitzzip_mz_zip_reader_central_extra(mz_zip_archive *pZip, mz_uint file_index, mz_uint *size)
+    {
+        const mz_uint8 *header;
+        if (!size)
+            return NULL;
+        *size = 0;
+        if (!pZip || pZip->m_zip_mode != MZ_ZIP_MODE_READING)
+            return NULL;
+        header = mz_zip_get_cdh(pZip, file_index);
+        if (!header)
+            return NULL;
+        *size = MZ_READ_LE16(header + MZ_ZIP_CDH_EXTRA_LEN_OFS);
+        if (!*size)
+            return NULL;
+        return header + MZ_ZIP_CENTRAL_DIR_HEADER_SIZE + MZ_READ_LE16(header + MZ_ZIP_CDH_FILENAME_LEN_OFS);
+    }
+
     mz_bool mz_zip_end(mz_zip_archive *pZip)
     {
         if (!pZip)

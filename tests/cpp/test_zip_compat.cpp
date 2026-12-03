@@ -14,7 +14,9 @@
 #include <fstream>
 #include <iterator>
 #include <limits>
+#include <sstream>
 #include <string>
+#include <string_view>
 #include <sys/stat.h>
 #include <sys/utime.h>
 #include <vector>
@@ -27,7 +29,7 @@ namespace {
 // Purpose: Write a little-endian 16-bit ZIP field to a binary stream.
 // Inputs: `out` is the destination stream and `value` is the field value.
 // Outputs: Appends two bytes to the stream.
-void zip_write_u16(std::ofstream& out, std::uint16_t value) {
+void zip_write_u16(std::ostream& out, std::uint16_t value) {
     const char bytes[] = {
         static_cast<char>(value & 0xFF),
         static_cast<char>((value >> 8) & 0xFF),
@@ -38,7 +40,7 @@ void zip_write_u16(std::ofstream& out, std::uint16_t value) {
 // Purpose: Write a little-endian 32-bit ZIP field to a binary stream.
 // Inputs: `out` is the destination stream and `value` is the field value.
 // Outputs: Appends four bytes to the stream.
-void zip_write_u32(std::ofstream& out, std::uint32_t value) {
+void zip_write_u32(std::ostream& out, std::uint32_t value) {
     const char bytes[] = {
         static_cast<char>(value & 0xFF),
         static_cast<char>((value >> 8) & 0xFF),
@@ -51,6 +53,8 @@ void zip_write_u32(std::ofstream& out, std::uint32_t value) {
 struct StoredZipEntry {
     std::string name;
     std::string payload;
+    std::string extra;
+    std::uint16_t flags = 0;
 };
 
 struct VirtualZipArchive {
@@ -157,7 +161,7 @@ void write_stored_zip_with_entries(const std::filesystem::path& archive, const s
 
         zip_write_u32(out, 0x04034B50U);
         zip_write_u16(out, 20);
-        zip_write_u16(out, 0);
+        zip_write_u16(out, entry.flags);
         zip_write_u16(out, 0);
         zip_write_u16(out, 0);
         zip_write_u16(out, 0);
@@ -165,8 +169,9 @@ void write_stored_zip_with_entries(const std::filesystem::path& archive, const s
         zip_write_u32(out, payload_size);
         zip_write_u32(out, payload_size);
         zip_write_u16(out, name_size);
-        zip_write_u16(out, 0);
+        zip_write_u16(out, static_cast<std::uint16_t>(entry.extra.size()));
         out.write(entry.name.data(), static_cast<std::streamsize>(entry.name.size()));
+        out.write(entry.extra.data(), static_cast<std::streamsize>(entry.extra.size()));
         out.write(entry.payload.data(), static_cast<std::streamsize>(entry.payload.size()));
         central_entries.push_back(CentralEntry{
             .entry = entry,
@@ -182,7 +187,7 @@ void write_stored_zip_with_entries(const std::filesystem::path& archive, const s
         zip_write_u32(out, 0x02014B50U);
         zip_write_u16(out, 20);
         zip_write_u16(out, 20);
-        zip_write_u16(out, 0);
+        zip_write_u16(out, central_entry.entry.flags);
         zip_write_u16(out, 0);
         zip_write_u16(out, 0);
         zip_write_u16(out, 0);
@@ -190,13 +195,14 @@ void write_stored_zip_with_entries(const std::filesystem::path& archive, const s
         zip_write_u32(out, payload_size);
         zip_write_u32(out, payload_size);
         zip_write_u16(out, name_size);
-        zip_write_u16(out, 0);
+        zip_write_u16(out, static_cast<std::uint16_t>(central_entry.entry.extra.size()));
         zip_write_u16(out, 0);
         zip_write_u16(out, 0);
         zip_write_u16(out, 0);
         zip_write_u32(out, 0);
         zip_write_u32(out, central_entry.local_offset);
         out.write(central_entry.entry.name.data(), static_cast<std::streamsize>(central_entry.entry.name.size()));
+        out.write(central_entry.entry.extra.data(), static_cast<std::streamsize>(central_entry.entry.extra.size()));
     }
 
     const auto central_size = static_cast<std::uint32_t>(static_cast<std::uint64_t>(out.tellp()) - central_offset);
@@ -216,6 +222,17 @@ void write_stored_zip_with_entries(const std::filesystem::path& archive, const s
 void write_stored_zip_with_name(const std::filesystem::path& archive, const std::string& entry_name,
                                 const std::string& payload) {
     write_stored_zip_with_entries(archive, {StoredZipEntry{.name = entry_name, .payload = payload}});
+}
+
+std::string unicode_path_extra(std::string_view legacy_name, std::string_view unicode_name, unsigned version = 1) {
+    std::ostringstream extra;
+    zip_write_u16(extra, 0x7075);
+    zip_write_u16(extra, static_cast<std::uint16_t>(5U + unicode_name.size()));
+    extra.put(static_cast<char>(version));
+    const auto crc = mz_crc32(MZ_CRC32_INIT, reinterpret_cast<const mz_uint8*>(legacy_name.data()), legacy_name.size());
+    zip_write_u32(extra, static_cast<std::uint32_t>(crc));
+    extra << unicode_name;
+    return extra.str();
 }
 
 // Purpose: Flip one byte in the local-file payload of a handcrafted stored ZIP.
@@ -488,6 +505,45 @@ TEST_CASE(zip_cp437_filename_roundtrip) {
     REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(restored), std::istreambuf_iterator<char>()),
                std::string("CP437 payload"));
     restored.close();
+    std::filesystem::remove_all(root);
+}
+
+// Match the path reported by inspection with the name written during restore for each supported encoding route.
+TEST_CASE(zip_unicode_path_extra_field_matches_inventory_and_restore_names) {
+    const auto root = test_temp_dir("zip-unicode-path");
+    const auto archive = root / "unicode-path.zip";
+    const std::string unicode_name = "r\xC3\xA9union-\xE6\x97\xA5\xE6\x9C\xAC.txt";
+    const std::string utf8_name = "explicit-\xC2\xB5.txt";
+    const std::string unrelated_extra{"\xFE\xCA\x01\x00\x00", 5};
+    const std::vector<StoredZipEntry> entries{
+        {.name = "report-jp.txt",
+         .payload = "unicode",
+         .extra = unrelated_extra + unicode_path_extra("report-jp.txt", unicode_name)},
+        {.name = "renamed.txt", .payload = "renamed", .extra = unicode_path_extra("older-name.txt", "older.txt")},
+        {.name = "caf\x82.txt", .payload = "legacy", .extra = unicode_path_extra("caf\x82.txt", "future.txt", 2)},
+        {.name = utf8_name,
+         .payload = "utf8",
+         .extra = unicode_path_extra(utf8_name, "conflicting.txt"),
+         .flags = 1U << 11U},
+    };
+    write_stored_zip_with_entries(archive, entries);
+
+    const std::array expected{unicode_name, std::string("renamed.txt"), std::string("caf\xC3\xA9.txt"), utf8_name};
+    const auto inventory = flitzzip::inspect_zip(archive);
+    REQUIRE_EQ(inventory.members.size(), expected.size());
+    const auto verified = flitzzip::verify_zip(archive);
+    REQUIRE_EQ(verified.entries, expected.size());
+    const auto destination = root / "restore";
+    (void)flitzzip::extract_zip(archive, destination, false);
+    for (std::size_t index = 0; index < expected.size(); ++index) {
+        REQUIRE_EQ(inventory.members[index].path, expected[index]);
+        const auto name = std::filesystem::path(std::u8string(expected[index].begin(), expected[index].end()));
+        std::ifstream restored(destination / name, std::ios::binary);
+        REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(restored), std::istreambuf_iterator<char>()),
+                   entries[index].payload);
+    }
+    REQUIRE_TRUE(!std::filesystem::exists(destination / "report-jp.txt"));
+    flitzzip_test::export_compat_fixture(archive, destination);
     std::filesystem::remove_all(root);
 }
 

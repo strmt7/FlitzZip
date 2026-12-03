@@ -1221,10 +1221,10 @@ function Get-MatrixExtractOnlyTestName {
     return $coverage[$Key]
 }
 
-# Purpose: Prove an extract-only format through its fixture test and public CLI paths.
+# Purpose: Exercise a restore fixture through its native test and public CLI paths.
 # Inputs: A registry row, its owned matrix directory, and an optional independent fixture test.
 # Outputs: Checks direct and private publication, rejecting missing fixtures, byte/tree mismatches, or wrong overwrite behavior.
-function Test-MatrixExtractOnlyFormat {
+function Test-MatrixRestoreFixture {
     param([Parameter(Mandatory = $true)]$Format, [string]$Work, [string]$FixtureTest)
 
     $name = if ($FixtureTest) { $FixtureTest } else { Get-MatrixExtractOnlyTestName -Key $Format.Key }
@@ -1246,7 +1246,7 @@ function Test-MatrixExtractOnlyFormat {
     if ((Get-MatrixIdentifiedFormat -Archive $archive) -ne $Format.Key) {
         throw "CLI identification disagrees with the $($Format.Key) fixture."
     }
-    if ($Format.Key -in @('tar.xz', 'tar.lz', 'xar', 'deb', '7z', 'iso', 'rpm')) {
+    if ($Format.Key -in @('zip', 'tar.xz', 'tar.lz', 'xar', 'deb', '7z', 'iso', 'rpm')) {
         $inventory = Invoke-FlitzZipMatrixCommand -Arguments @('inspect', $archive) -Label "Fixture inventory $($Format.Key)"
         $expectedFiles = @(Get-ChildItem -LiteralPath $expected -Recurse -File | ForEach-Object {
             $relative = (ConvertTo-MatrixRelativePath -Root $expected -Path $_.FullName).Replace('\', '/')
@@ -1265,7 +1265,7 @@ function Test-MatrixExtractOnlyFormat {
         Invoke-ExpectedMatrixFailure -Arguments @('inspect', $archive) `
             -Label 'Unsupported archive inspection' -ExpectedText 'archive inspection is currently supported only'
     }
-    if ($Format.Key -in @('7z', 'xz', 'lz', 'lzma', 'tar.xz', 'tar.lz', 'xar', 'rpm', 'iso')) {
+    if ($Format.Key -in @('zip', '7z', 'xz', 'lz', 'lzma', 'tar.xz', 'tar.lz', 'xar', 'rpm', 'iso')) {
         $digest = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
         $expectedBytes = (Get-ChildItem -LiteralPath $expected -Recurse -File | Measure-Object -Property Length -Sum).Sum
         $verified = Invoke-FlitzZipMatrixCommand -Label "$($Format.Key) fixture readback" `
@@ -1312,7 +1312,8 @@ function Test-MatrixExtractOnlyFormat {
         Invoke-FlitzZipMatrixCommand -Arguments @('extract', '--format', 'auto', '--output', $output, $aliasArchive) -Label "fixture alias $alias" | Out-Null
         Test-MatrixDirectoryMatch -ExpectedRoot $expected -ActualRoot $output
     }
-    Write-Output "format_matrix extract_only=$($Format.Key) status=passed verification=cli_fixture test=$name"
+    $kind = if ($Format.CanCreate) { 'fixture_restore' } else { 'extract_only' }
+    Write-Output "format_matrix ${kind}=$($Format.Key) status=passed verification=cli_fixture test=$name"
 }
 
 $rootPrefix = [System.IO.Path]::GetFullPath($WorkRoot).TrimEnd('\', '/') + [System.IO.Path]::DirectorySeparatorChar
@@ -1499,6 +1500,10 @@ try {
                 Write-Output "format_matrix compression_levels=$($format.Key) levels=1-9 status=passed verification=cli_roundtrip"
             }
 
+            if ($format.Key -eq 'zip') {
+                Test-MatrixRestoreFixture -Format $format -Work $work `
+                    -FixtureTest 'zip_unicode_path_extra_field_matches_inventory_and_restore_names'
+            }
             Write-Output "format_matrix create_extract=$($format.Key) status=passed archive_bytes=$((Get-Item -LiteralPath $archive).Length)"
         } else {
             Invoke-ExpectedMatrixFailure `
@@ -1515,9 +1520,9 @@ try {
                 -Label "unsupported extract $($format.Key)" `
                 -ExpectedText "recognized but not yet implemented for extract"
         } elseif (-not $format.CanCreate) {
-            Test-MatrixExtractOnlyFormat -Format $format -Work $work
+            Test-MatrixRestoreFixture -Format $format -Work $work
             if ($format.Key -eq '7z') {
-                Test-MatrixExtractOnlyFormat -Format $format -Work (Join-Path $work 'deflate') `
+                Test-MatrixRestoreFixture -Format $format -Work (Join-Path $work 'deflate') `
                     -FixtureTest 'sevenzip_deflate_archive_lists_verifies_and_restores'
             }
         }

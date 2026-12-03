@@ -272,6 +272,10 @@ extern "C"
     /* Returns the number of bytes written to pFilename, or if filename_buf_size is 0 this function returns the number of bytes needed to fully store the filename. */
     MINIZ_EXPORT mz_uint mz_zip_reader_get_filename(mz_zip_archive *pZip, mz_uint file_index, char *pFilename, mz_uint filename_buf_size);
 
+    /* FlitzZip extension. Borrows the entry's central extra bytes until the reader closes.
+       Returns NULL and sets size to zero for an invalid entry or an empty field. */
+    MINIZ_EXPORT const mz_uint8 *flitzzip_mz_zip_reader_central_extra(mz_zip_archive *pZip, mz_uint file_index, mz_uint *size);
+
     /* Attempts to locates a file in the archive's central directory. */
     /* Valid flags: MZ_ZIP_FLAG_CASE_SENSITIVE, MZ_ZIP_FLAG_IGNORE_PATH */
     /* Returns -1 if the file cannot be found. */
