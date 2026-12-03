@@ -572,7 +572,7 @@ int run_extract_command(const std::vector<std::string>& args) {
     if (command.expected_sha256) {
         matched_hash = flitzzip::require_matching_sha256(archive_source.path(), *command.expected_sha256);
     } else if (command.sha256) {
-        print_integrity_hash(archive_source.path());
+        print_integrity_result(flitzzip::hash_file(archive_source.path(), flitzzip::IntegrityMode::Sha256));
     }
     if (command.defender_scan) {
         require_defender_scan(archive_source.path());
@@ -896,7 +896,7 @@ int run_verify_command(const std::vector<std::string>& args) {
                                                        .unix_compress_alignment = command.z_alignment};
     const auto stats = verify(archive, options, {});
     if (command.sha256 && !source_hash) {
-        source_hash = flitzzip::hash_path(archive, flitzzip::IntegrityMode::Sha256);
+        source_hash = flitzzip::hash_file(archive, flitzzip::IntegrityMode::Sha256);
     }
     if (!command.json && source_hash) {
         if (command.expected_sha256) {

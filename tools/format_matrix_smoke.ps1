@@ -241,6 +241,12 @@ function Test-MatrixCliLiteralPath {
     $verification = Invoke-FlitzZipMatrixCommand -WorkingDirectory $Root -Label 'Literal path verification' `
         -Arguments @('verify', '--sha256', '--', '--archive.zip')
     if ($verification -cnotcontains "integrity_sha256=$archiveHash") { throw 'CLI SHA-256 disagrees with the independent digest.' }
+    $jsonVerification = Invoke-FlitzZipMatrixCommand -WorkingDirectory $Root -Label 'Literal path JSON verification' `
+        -Arguments @('verify', '--json', '--sha256', '--', '--archive.zip') | ConvertFrom-Json
+    if ($jsonVerification.source_sha256 -cne $archiveHash -or $jsonVerification.readback -cne 'complete' -or
+        $null -ne $jsonVerification.source_sha256_match -or $jsonVerification.entries -ne 2) {
+        throw 'CLI JSON verification did not report completed readback and the independent source digest.'
+    }
     foreach ($lines in @($creation, $verification)) {
         if ($lines[-1] -cnotmatch '^entries=2 ') { throw 'CLI completed before the requested integrity check finished.' }
     }
