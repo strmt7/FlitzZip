@@ -127,10 +127,6 @@ void print_integrity_result(const flitzzip::IntegrityResult& hash, std::string_v
     std::cout << key_prefix << "_directories=" << hash.directories_hashed << "\n";
 }
 
-void print_integrity_hash(const std::filesystem::path& path, std::string_view key_prefix = "integrity") {
-    print_integrity_result(flitzzip::hash_path(path, flitzzip::IntegrityMode::Sha256), key_prefix);
-}
-
 void print_expected_sha256_match(const flitzzip::IntegrityResult& hash) {
     print_integrity_result(hash);
     std::cout << "integrity_sha256_match=true\n";
@@ -469,7 +465,7 @@ int run_compress_command(const std::vector<std::string>& args) {
             require_defender_scan(archive_source.path());
         }
         if (command.sha256) {
-            print_integrity_hash(archive_source.path());
+            print_integrity_result(flitzzip::hash_file(archive_source.path(), flitzzip::IntegrityMode::Sha256));
         }
     }
     flitzzip::cli::print_operation_stats(std::cout, stats);
@@ -607,7 +603,8 @@ int run_extract_command(const std::vector<std::string>& args) {
     }
     flitzzip::cli::print_operation_stats(std::cout, stats);
     if (command.sha256) {
-        print_integrity_hash(command.output, "output_integrity");
+        print_integrity_result(flitzzip::hash_path(command.output, flitzzip::IntegrityMode::Sha256),
+                               "output_integrity");
     }
     return 0;
 }

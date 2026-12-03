@@ -240,7 +240,9 @@ function Test-MatrixCliLiteralPath {
     $archiveHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
     $verification = Invoke-FlitzZipMatrixCommand -WorkingDirectory $Root -Label 'Literal path verification' `
         -Arguments @('verify', '--sha256', '--', '--archive.zip')
-    if ($verification -cnotcontains "integrity_sha256=$archiveHash") { throw 'CLI SHA-256 disagrees with the independent digest.' }
+    if ($creation -cnotcontains "integrity_sha256=$archiveHash" -or $verification -cnotcontains "integrity_sha256=$archiveHash") {
+        throw 'CLI SHA-256 disagrees with the independent digest.'
+    }
     $jsonVerification = Invoke-FlitzZipMatrixCommand -WorkingDirectory $Root -Label 'Literal path JSON verification' `
         -Arguments @('verify', '--json', '--sha256', '--', '--archive.zip') | ConvertFrom-Json
     if ($jsonVerification.source_sha256 -cne $archiveHash -or $jsonVerification.readback -cne 'complete' -or
