@@ -1,10 +1,12 @@
 # Install FlitzZip
 
-FlitzZip targets Windows 11 x64. Published builds are listed on
-[GitHub Releases](https://github.com/strmt7/FlitzZip/releases). Choose the
-portable ZIP or MSI from the same release and read its known limitations.
-If no package is published, the [source build](development/building.md) is the
-available development path.
+FlitzZip targets Windows 11 x64. Choose the portable ZIP to run from an extracted
+folder or the MSI to install into Program Files. Both packages for a release
+contain the same application binaries. Read the release notes before installing.
+[GitHub Releases](https://github.com/strmt7/FlitzZip/releases)
+
+If the release has no downloadable package, use the source-build instructions
+for development. [Build FlitzZip](development/building.md)
 
 **Prerelease software:** keep original files and verify archives before using
 them as your only copy of important data.
@@ -23,44 +25,47 @@ The ROCm development SDK is needed to build FlitzZip, rather than to use an
 already-built package. Runtime installation details are in
 [portability and prerequisites](portability.md#runtime-prerequisites).
 
-## Portable ZIP
+## Verify the downloaded package
 
-1. Download the portable ZIP and its SHA-256 sidecar from the chosen release.
-2. Calculate the downloaded file's hash in PowerShell, replacing `<version>`
-   with the version you downloaded:
+1. Download the ZIP or MSI and the matching SHA-256 sidecar from the same release.
+2. Calculate the package hash in PowerShell. Use the actual filename of the ZIP
+   or MSI you downloaded.
 
    ```powershell
    Get-FileHash -Algorithm SHA256 -LiteralPath ".\FlitzZip-<version>-win64-portable.zip"
    ```
 
-3. Compare the result with the release's sidecar, then extract the complete ZIP
-   into a writable folder.
-4. Start `bin\FlitzZip.exe`. Keep the complete extracted directory structure,
-   including the accompanying libraries and runtime manifest.
-   `bin\flitzzip_cli.exe` provides the command-line interface.
+3. Compare the `Hash` value with the digest in the sidecar. If they differ, get
+   a fresh copy from the release before opening the package.
 
-A matching checksum detects changed download bytes. Publisher authenticity also
-depends on obtaining the package and checksum from the intended release source.
+A matching hash checks that the package bytes agree with the downloaded
+sidecar. Obtain both from the intended release source.
+
+## Portable ZIP
+
+Extract the complete ZIP into a writable folder and start `bin\FlitzZip.exe`.
+Keep the accompanying libraries and runtime manifest in their extracted locations.
+Use `bin\flitzzip_cli.exe` for command-line operations.
 
 ## MSI installer
 
-Download the MSI and its SHA-256 sidecar from the same release. Verify its hash,
-then run the MSI. The standard installation uses `Program Files` and may request
-Windows administrator approval. A desktop shortcut is optional.
+Run the verified MSI. The standard installation uses Program Files and can request
+Windows administrator approval. Choose the Desktop or Start Menu shortcuts you
+want during setup.
 
-Run the same MSI again to access its maintenance actions. Use Windows
-**Settings > Apps** to uninstall the MSI installation.
-To upgrade, close FlitzZip and run the newer MSI directly; intermediate releases
-are not required. Keep the installation scope unchanged. Setup rejects an older
-version when a newer one is installed. Repair uses the matching installed
-version's MSI and restores package-owned files.
+### Upgrade, repair or uninstall
+
+- **Upgrade** by closing FlitzZip and running the newer MSI in the same install
+  scope. You can skip intermediate releases. Setup rejects a downgrade.
+- **Repair** by reopening the MSI that matches the installed version and choosing
+  its repair action. This restores package-owned files.
+- **Uninstall** through **Settings > Apps** in Windows.
 
 Preferences and archives survive MSI repair, upgrade and uninstall. Preferences
 are shared with the portable application under the current user's Local AppData
 `FlitzZip` directory. A new profile generation preserves older profile files;
 the application migrates supported older settings when its new profile is
 absent. Removing a portable directory leaves those preferences intact.
-The portable ZIP and MSI contain the same HIP-enabled application binaries.
 For troubleshooting, retain the release version and any installer error before
 retrying.
 

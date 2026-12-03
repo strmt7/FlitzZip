@@ -60,8 +60,9 @@ inline void write_format_flags(std::ostream& output, const ArchiveFormatInfo& in
     write_format_flag(output, "bundled_native", info.bundled_native, json);
 }
 
-// A detected format has the same metadata and operation fields as its catalog row.
-// The caller supplies the surrounding JSON object and any document-level fields.
+// Purpose: Share the registry row fields with identification output.
+// Inputs: `output` is inside an open JSON object. `info` and `operations` describe the same format.
+// Outputs: Writes the format metadata and capability fields. The caller supplies the surrounding object.
 inline void write_format_json_fields(std::ostream& output, const ArchiveFormatInfo& info,
                                      const ArchiveOperationSupport& operations) {
     output << R"("format":)";
@@ -76,8 +77,9 @@ inline void write_format_json_fields(std::ostream& output, const ArchiveFormatIn
 
 }  // namespace detail
 
-// List concrete formats from the product registry without opening files or
-// probing devices. JSON includes operation support in one versioned document.
+// Purpose: Report the built-in format catalog without opening files or probing devices.
+// Inputs: `output` is a borrowed stream and `style` selects text, extended text, or JSON.
+// Outputs: Writes one row per concrete format. JSON wraps the rows in a schema-versioned document.
 inline void print_format_registry(std::ostream& output, FormatRegistryOutput style) {
     const bool json = style == FormatRegistryOutput::Json;
     if (json) {
@@ -112,7 +114,9 @@ inline void print_format_registry(std::ostream& output, FormatRegistryOutput sty
     }
 }
 
-// Report the selected format. The text line preserves the original identify fields.
+// Purpose: Report the format selected by identification.
+// Inputs: `output` is a borrowed stream, `info` is the format metadata, and `json` selects the output shape.
+// Outputs: Writes one newline-terminated text record or schema-versioned JSON object.
 inline void print_identified_format(std::ostream& output, const ArchiveFormatInfo& info, bool json) {
     const auto operations = archive_operation_support(info.format);
     if (json) {

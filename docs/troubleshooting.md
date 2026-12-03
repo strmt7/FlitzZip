@@ -53,14 +53,20 @@ checksum when available.
 
 ## Extraction or publication fails
 
-Check the destination, available storage, permissions, overwrite choice and
-whether another process holds the input or output open. Keep the original error;
-later successful reuse does not explain the earlier failure.
-
-Truncation, CRC mismatch, invalid metadata and unsafe paths indicate an archive
-that FlitzZip cannot accept. Obtain a complete trusted copy or use an independent
-compatible tool to diagnose the input. Do not rely on partial output as a
-successful extraction.
+1. Save the original error from History or the command's stderr. It identifies
+   whether the operation stopped at the source, destination or publication.
+2. Preview the intended destination. Check for an existing file, a folder at a
+   file's path or an occupied parent. If the paths are valid, check available
+   storage, permissions and whether another program holds the archive or target
+   open. [Destination preview](cli.md#check-readiness-and-inspect-archives)
+3. If you see truncation, a CRC mismatch or invalid metadata, test the archive
+   through its read-only verifier where supported. Compare its SHA-256 with a
+   trusted copy or obtain a complete replacement. Keep any earlier data until
+   the replacement restores successfully. [CLI verification](cli.md#commands-and-options)
+4. Retry into an empty directory with **Validate before publishing** in the
+   desktop app or `--validate-before-publish` on the CLI. After a successful
+   retry, compare the restored files with the original or saved manifest before
+   deciding which existing files to replace. [ZIP recovery rehearsal](cli.md#rehearse-a-zip-recovery-before-replacing-files)
 
 ## Compression is slow or the result is larger
 

@@ -5,7 +5,9 @@
 #include "test_util.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
 #include <locale>
 #include <map>
 #include <sstream>
@@ -376,4 +378,20 @@ TEST_CASE(cli_help_topic_prints_only_the_requested_command) {
     REQUIRE_TRUE(text.find("memory-benchmark") == std::string::npos);
     REQUIRE_TRUE(!flitzzip::cli::print_command_usage(topic, "unrecognized"));
     REQUIRE_EQ(topic.str(), text);
+}
+
+// Purpose: Direct per-command help to the capability catalog and document literal operands.
+// Inputs: The four archive topics and their expected catalog flags.
+// Outputs: Each synopsis names its flag and the operand delimiter.
+TEST_CASE(cli_archive_topics_point_to_current_format_capabilities) {
+    constexpr std::array topics{"compress", "extract", "inspect", "verify"};
+    constexpr std::array capabilities{"can_create=true", "can_extract=true", "can_inspect=true", "can_verify=true"};
+    for (std::size_t i = 0; i < topics.size(); ++i) {
+        std::ostringstream output;
+        REQUIRE_TRUE(flitzzip::cli::print_command_usage(output, topics[i]));
+        const auto text = output.str();
+        REQUIRE_TRUE(text.find("formats --operations") != std::string::npos);
+        REQUIRE_TRUE(text.find(capabilities[i]) != std::string::npos);
+        REQUIRE_TRUE(text.find("[--]") != std::string::npos);
+    }
 }

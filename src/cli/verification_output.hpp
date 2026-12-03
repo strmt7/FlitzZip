@@ -20,7 +20,9 @@ struct ArchiveVerificationReport {
     bool defender_scan_completed = false;
 };
 
-// Write one UTF-8 document after all requested verification has succeeded.
+// Purpose: Report completed readback and optional source checks in JSON.
+// Inputs: `output` is a borrowed stream and `report` describes one source after all requested checks succeed.
+// Outputs: Writes a newline-terminated schema version 1 object. Unrequested checks retain their null values.
 inline void print_verification_json(std::ostream& output, const ArchiveVerificationReport& report) {
     output << R"({"schema_version":1,"format":)";
     detail::write_json_string(output, archive_format_info(report.format).key);

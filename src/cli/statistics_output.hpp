@@ -8,14 +8,16 @@
 
 namespace flitzzip::cli {
 
-// Purpose: Share throughput conversion across ordinary CLI and RAM benchmark records.
-// Inputs: Processed byte count and elapsed seconds. Outputs: MiB/s for positive seconds, otherwise zero.
+// Purpose: Convert completed work to throughput in MiB per second.
+// Inputs: `bytes` is the processed count and `seconds` is the elapsed interval.
+// Outputs: Returns MiB per second for positive elapsed time, otherwise zero.
 inline double mib_per_second(std::uint64_t bytes, double seconds) {
     return seconds > 0.0 ? (static_cast<double>(bytes) / (1024.0 * 1024.0)) / seconds : 0.0;
 }
 
-// Purpose: Share complete-size and payload-size ratio calculations without changing zero-input behavior.
-// Inputs: Uncompressed and compressed byte counts. Outputs: Output/input, or zero for an empty input.
+// Purpose: Compute the output-to-input byte ratio.
+// Inputs: `input_bytes` is the denominator and `output_bytes` is the measured output size.
+// Outputs: Returns the ratio or zero for an empty input.
 inline double compression_ratio(std::uint64_t input_bytes, std::uint64_t output_bytes) {
     return input_bytes == 0 ? 0.0 : static_cast<double>(output_bytes) / static_cast<double>(input_bytes);
 }
@@ -36,9 +38,10 @@ inline void write_gpu_runtime_stats(std::ostream& output, const GpuRuntimeStats&
            << " gpu_sparse_pattern_blocks=" << stats.sparse_pattern_blocks << " gpu_timing_status=" << timing_status;
 }
 
-// Purpose: Write the stable ordinary archive-operation record through the same counters as RAM benchmarks.
-// Inputs: Borrowed output stream and completed operation statistics. Outputs: One newline-terminated record;
-// optional adapter phases remain presence-based, and stream failures propagate under the caller's policy.
+// Purpose: Render a completed archive operation's statistics.
+// Inputs: `output` is a borrowed stream and `stats` contains the adapter's completed counters and timings.
+// Outputs: Writes one newline-terminated record with phase values only when supplied. Stream failures follow the
+// caller's exception policy.
 inline void print_operation_stats(std::ostream& output, const OperationStats& stats) {
     output << "entries=" << stats.entries << " input_bytes=" << stats.input_bytes
            << " output_bytes=" << stats.output_bytes << " workers=" << stats.workers

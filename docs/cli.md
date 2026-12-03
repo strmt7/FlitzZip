@@ -12,7 +12,8 @@ $FlitzZip = (Resolve-Path ".\bin\flitzzip_cli.exe").Path
 
 Use `help <command>` or `<command> --help` to see that command's options.
 The archive commands also show a working example. Help can run before you
-have an archive or an available device.
+have an archive or an available device. To choose a format, use the `format`
+key from `formats --operations` and check its capability for the operation.
 
 For a source build, use `.\build\Release\flitzzip_cli.exe` in the assignment
 instead. Input and output paths below are examples; quote paths containing
@@ -22,7 +23,7 @@ failure and `2` when a missing or unknown command prints usage.
 Archive commands reject unknown options before writing output. For a filename
 beginning with `--`, put `--` after all options and before the input paths, for
 example `& $FlitzZip verify --sha256 -- "--archive.zip"`. Identification, extraction,
-inspection and verification each accept exactly one archive, including after
+inspection and verification each accept exactly one archive path, including after
 this separator.
 
 ## Check readiness and inspect archives

@@ -50,32 +50,40 @@ read the [measured results](neutron-public-corpus-benchmark.md) and
 
 ## Extract an archive
 
-Choose a **Destination** on Extract before or after adding archives to the Queue.
-When several archive files are checked, **Checking selected archives...** means
-FlitzZip is still identifying which checked paths are files. Preview and Start
-become available together. If a checked archive disappears, its file attributes
-cannot be read, or a folder takes the place of a previously recognized file,
-the Archive path field identifies the affected input. Restore the file or its
-access to keep it in the batch, or uncheck its row in Queue to extract the others.
-Batch extraction uses separate destination directories and resolves conflicting
-archive names.
+1. Add the archives to **Queue** and check the ones to restore.
+2. Open **Extract** and choose a **Destination**. A batch uses a separate
+   destination directory for each archive and resolves conflicting archive names.
+3. Choose **Preview**. Review the counts for existing files and blocked paths.
+   Select a row to see its source, destination and size. Use the scroll bar or
+   arrow keys to browse. Home and End move to the first or last row.
+4. Choose **Back** or press Escape. Review the overwrite policy and leave
+   **Validate before publishing** on to check each archive's complete staged
+   output before merging it into the destination.
+5. Choose **Start** and review the result in **History**. For a recovery
+   rehearsal, compare the restored filenames and bytes with the original files
+   or a saved manifest before using the results.
 
-The Queue admits archive candidates by filename extension. When the checked
-files share one detected format, Extract displays it. If the Queue does not
-recognize a renamed or extensionless file, use `identify --json --` with the
-path. Then use `extract --output` with the destination and archive. [CLI identification and recovery](cli.md)
+### Check the selected archives
+
+**Checking selected archives...** means FlitzZip is still checking the paths
+in the Queue. Preview and Start become available together. If a checked archive
+disappears, becomes inaccessible or is replaced by a folder, the **Archive
+path** field identifies it. Restore the file or uncheck its row to extract the
+other selected archives.
+
+The Queue selects archive candidates by filename extension. When the checked
+files share a detected format, Extract displays it. For a renamed or extensionless
+file that the Queue cannot select, use the CLI to identify and restore it.
+[Identify an archive and check its capabilities](cli.md#check-readiness-and-inspect-archives)
 
 To restore a FLZIP archive on a PC without a compatible AMD GPU, open
 **Settings**, turn off **Require AMD GPU acceleration**, then choose **Apply**.
 Return to **Extract** to use CPU fallback. Compatibility formats already use the CPU.
 
-Choose **Preview** to see the checked archives and the folders where their
-members would go. Select a row to see its source, destination and file size.
-The archive summary shows separate counts for existing files and blocked paths.
-Use the mouse wheel, scrollbar or arrow keys to browse. Home and End move to
-the first or last row. **Back** or Escape returns to Extract. Preview leaves
-the destination untouched. Formats without an inventory reader say so in
-their own row.
+### Review names and overwrite decisions
+
+Preview leaves the destination untouched. A format without an inventory reader
+shows that state in its own row.
 
 **Member name encoding** starts at **Format default**. FlitzZip uses Windows
 ANSI for unmarked TAR names and UTF-8 for AR, DEB, CPIO and RPM names, including
@@ -92,13 +100,17 @@ the field, choose **Ask before overwriting** or **Overwrite without asking**,
 and read back the current selection before starting. Choosing a policy leaves
 the destination files untouched.
 
-The default overwrite policy shows how many known files would be replaced and
-names the first one. A destination containing only unrelated files can proceed
-without confirmation. An occupied destination for a format that cannot list
-its members still asks for permission. Malformed metadata, unsafe paths and
-unsupported methods produce an error. A failed operation can still require
-checking its reported per-file result; do not infer success from a partially
-populated destination.
+The default overwrite policy shows the number of known matches and the path of
+the first matching file. A destination with only unrelated files can proceed
+without confirmation. An occupied destination still prompts when the reader
+cannot list its members. Choose an empty destination if you want to compare
+the restore before replacing files.
+
+With **Validate before publishing** on, extraction and validation finish in a
+private directory for each archive. The merge publishes one file at a time.
+Cancellation or an I/O failure during a merge can leave earlier files in place.
+In a batch, earlier archives can also finish before a later one fails.
+[Troubleshoot extraction or publication](troubleshooting.md#extraction-or-publication-fails)
 
 ## Verify and inspect a result
 

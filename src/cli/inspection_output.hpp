@@ -53,7 +53,9 @@ inline void write_json_destination(std::ostream& output, const std::optional<Arc
     output.put('}');
 }
 
-// Append the declared native version and its physically present methods to a schema-v1 inspection.
+// Purpose: Append FLZIP wire-version and method fields to an inspection object.
+// Inputs: `output` is inside an open JSON object. `info` describes the admitted native index.
+// Outputs: Writes the declared version and the supplied physical method counts in their existing order.
 inline void write_json_flzip_wire_info(std::ostream& output, const FlzipWireInfo& info) {
     output << R"(,"wire_version":)";
     write_json_count(output, info.wire_version);
@@ -72,6 +74,9 @@ inline void write_json_flzip_wire_info(std::ostream& output, const FlzipWireInfo
     output.put(']');
 }
 
+// Purpose: Render one admitted inventory member and its optional destination state.
+// Inputs: `output` is a borrowed stream. `member` is the item at `index` in the inventory paired with `plan`.
+// Outputs: Writes one JSON object. The destination status is null if there is no plan.
 inline void write_json_member(std::ostream& output, const ArchiveMemberInfo& member,
                               const std::optional<ArchiveDestinationPlan>& plan, std::size_t index) {
     output << R"({"kind":)" << (member.directory ? R"("directory")" : R"("file")") << R"(,"path":)";
@@ -89,7 +94,9 @@ inline void write_json_member(std::ostream& output, const ArchiveMemberInfo& mem
 
 }  // namespace detail
 
-// Write the established summary and tab-delimited rows from a fully admitted inspection result.
+// Purpose: Render a text inventory and optional destination summary.
+// Inputs: `output` is a borrowed stream, `inspection` is admitted, and `summary_only` controls the member rows.
+// Outputs: Writes a summary line and optional tab-delimited rows in inventory order.
 inline void print_inspection_text(std::ostream& output, const ArchiveInspection& inspection,
                                   bool summary_only = false) {
     const auto& [format, inventory, plan, source_sha256] = inspection;
@@ -127,7 +134,10 @@ inline void print_inspection_text(std::ostream& output, const ArchiveInspection&
     }
 }
 
-// Write one UTF-8 schema-versioned document. The caller supplies an admitted inventory and flushes the stream.
+// Purpose: Render an admitted inspection as one UTF-8 JSON document.
+// Inputs: `output` is a borrowed stream, `inspection` carries the complete inventory, and `summary_only` controls
+// whether to omit the member array.
+// Outputs: Writes schema version 1 and retains the complete totals in either view. The caller owns stream flushing.
 inline void print_inspection_json(std::ostream& output, const ArchiveInspection& inspection,
                                   bool summary_only = false) {
     const auto& [format, inventory, plan, source_sha256] = inspection;

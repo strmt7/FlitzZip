@@ -9,6 +9,8 @@ and support for common archive formats. Start with the guide for your task.
 - [Create, extract and verify archives](using-flitzzip.md): the graphical workflow,
   compression settings, Neutron star mode and operation history.
 - [Use the command line](cli.md): examples, options, filename encoding and exit codes.
+- [Rehearse ZIP recovery](cli.md#rehearse-a-zip-recovery-before-replacing-files):
+  verify the archive, preview conflicts and stage the restore.
 - [Troubleshoot a problem](troubleshooting.md): GPU availability, unsupported
   archives, output errors and useful diagnostics.
 
