@@ -151,6 +151,11 @@ $msi = Join-Path $repo "out/$base.msi"
 $identity = Assert-MsiUpgradeContract -Path $msi -ExpectedScope perMachine
 if ([string]::IsNullOrWhiteSpace($identity.ProductCode)) { throw 'Expected an MSI ProductCode.' }
 $payload = Get-FlitzZipPortablePayload -Path $portable
+$cliGuidePath = 'docs/cli.md'
+$cliGuideHash = (Get-FileHash -LiteralPath (Join-Path $repo $cliGuidePath)).Hash.ToLowerInvariant()
+if (!$payload.ContainsKey($cliGuidePath) -or $payload[$cliGuidePath].sha256 -cne $cliGuideHash) {
+    throw 'The packaged CLI guide must match this checkout.'
+}
 $commit = git -C $repo rev-parse HEAD
 if ($LASTEXITCODE -ne 0 -or $commit -cnotmatch '^[0-9a-f]{40}$') { throw 'Cannot identify package source.' }
 $evidence = (New-Item -ItemType Directory -Path (Join-Path $repo ('out/cpu-distribution-' + [guid]::NewGuid().ToString('N')))).FullName
@@ -222,6 +227,7 @@ try {
         msiSha256 = (Get-FileHash -LiteralPath $msi).Hash.ToLowerInvariant()
         guiSha256 = $payload['bin/FlitzZip.exe'].sha256
         cliSha256 = $payload['bin/flitzzip_cli.exe'].sha256
+        cliGuideSha256 = $cliGuideHash
         fixtureSha256 = $fixtureHash.ToLowerInvariant(); nativeArchiveSha256 = (Get-FileHash -LiteralPath $nativeArchive).Hash.ToLowerInvariant()
         verifiedConsumers = @('portable', 'installed', 'repaired'); uninstalled = $true
         independentlyCheckedFlzipVersions = @(1, 6)

@@ -24,8 +24,18 @@ on:
       - src/app/settings_json.*
       - src/app/settings_storage.hpp
       - src/app/main_window*
+      - src/cli/main.cpp
+      - src/cli/format_output.hpp
+      - src/cli/inspection_output.hpp
+      - src/cli/json_output.hpp
+      - src/cli/statistics_output.hpp
+      - src/cli/usage_output.hpp
+      - src/cli/verification_output.hpp
       - src/core/archive_format.*
+      - src/core/archive_operations.*
+      - src/core/file_publish.*
       - src/sevenzip/sevenzip_adapter.*
+      - src/wim/wim_adapter.*
       - src/zip/zip_adapter.*
       - third_party/lzma_sdk/C/7zDec.c
       - third_party/miniz/miniz_tinfl.*
@@ -37,8 +47,13 @@ on:
       - tests/cpp/test_log_retention.cpp
       - tests/cpp/test_settings_migration.cpp
       - tests/cpp/test_sevenzip_compat.cpp
+      - tests/cpp/test_wim_compat.cpp
       - tests/cpp/test_zip_compat.cpp
       - CMakeLists.txt
+      - docs/cli.md
+      - tools/build.ps1
+      - tools/install_wix.ps1
+      - tools/test.ps1
       - tools/version.ps1
       - tools/package.ps1
       - tools/package_runtime.ps1

@@ -121,7 +121,7 @@ regressions must not leave a reviewed cohort's expected inventory stale.
 
 | Change area | Required local verification | Relevant post-push workflows |
 | --- | --- | --- |
-| Docs only | changed-file hygiene, language lint | `lint` |
+| Docs only | changed-file hygiene, language lint | `lint`; the installed CLI guide also selects `cpu-package-validation` |
 | C++ source, tests, CMake | hygiene, language lint, Release build, affected native mechanism or full native driver, changed-code refactor audit | `lint`, `windows-ci`, `security` and its findings audit |
 | Archive parser, path safety, extraction publication | C++ checks plus external compatibility interop smoke, registry-wide format matrix smoke, security scan, and short fuzz smoke | `lint`, `windows-ci`, `security`; observe `fuzzing` |
 | Shared archive adapter routing | C++ checks plus external compatibility interop smoke and registry-wide format matrix smoke | `lint`, `windows-ci`, `security` and its findings audit. Observe `fuzzing` when selected. |
@@ -158,10 +158,13 @@ production resource changes retain their actual bounded sanitizer smoke.
 Fuzz dictionaries and options retain that sanitizer smoke and security checks;
 they do not change the product parser or require its format matrix. Every
 selected hosted native test or matrix consumer must retain its build producer.
-The CPU package workflow and the post-push verification plan both admit 7z
-adapter, decoder and exported fixture changes. They also agree on the Queue,
-accessibility and settings inputs used by the desktop package smoke. The
-selector self-test exercises both routes for each of those inputs.
+The CPU package workflow and the post-push verification plan both admit changes
+in the CLI archive commands, reports and installed guide, archive dispatch,
+file publication, the 7z, WIM and ZIP restore cases, and the scripts that build,
+test and install the package. They also agree on the Queue, accessibility and settings inputs used
+by desktop package smoke. The selector self-test exercises both routes and
+checks that benchmark-only implementation and context-tool changes skip this
+package job.
 Content changes with timestamps no newer than the prior completed build or native outputs require
 clean compilation: copied or restored source must not qualify stale incremental
 objects. Ordinary newer edits retain incremental compilation. Deleted inputs also

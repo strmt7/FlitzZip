@@ -199,6 +199,10 @@ unpacked portable CLI, the installed CLI and the CLI restored by MSI repair. A Z
 created by .NET provides a second producer. Both archives include an empty file, an
 empty directory and binary content at a Unicode path. [CPU package validation](https://github.com/strmt7/FlitzZip/actions/workflows/cpu-package-validation.yml) · [.NET ZIP creation](https://learn.microsoft.com/en-us/dotnet/api/system.io.compression.zipfile.createfromdirectory)
 
+The receipt records the CLI guide's SHA-256 after checking the portable copy
+against the source checkout. The installed and repaired payload checks use that
+same ZIP snapshot. [CLI recovery rehearsal](../cli.md#rehearse-a-zip-recovery-before-replacing-files)
+
 The silent per-machine install selects both shortcut features. The rehearsal
 reads the actual Desktop and Start Menu links through Windows Shell, checks
 their executable and working directory, and launches the installed GUI from

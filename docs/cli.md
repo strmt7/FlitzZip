@@ -332,6 +332,36 @@ omits the previous output and any hard links to it. Other files with the same
 name in different directories are included. Explicitly selecting the output
 file or a hard link to it as a source fails before the archive is replaced.
 
+### Rehearse a ZIP recovery before replacing files
+
+Save the expected archive SHA-256 separately from the ZIP. In this example,
+`backup.sha256` contains only the 64 hexadecimal digits recorded for `backup.zip`.
+Choose a destination and first verify the ZIP payload and inspect the planned
+restore. The following PowerShell sequence stops if any step fails.
+
+```powershell
+$archive = 'backup.zip'
+$destination = 'recovered'
+$expected = (Get-Content -LiteralPath 'backup.sha256' -Raw).Trim()
+
+$verification = & $FlitzZip verify --json --expect-sha256 $expected -- $archive
+if ($LASTEXITCODE -ne 0) { throw 'Archive verification failed.' }
+$verification | ConvertFrom-Json
+
+$preview = & $FlitzZip inspect --json --summary --expect-sha256 $expected --output $destination -- $archive
+$previewStatus = $LASTEXITCODE
+if ($preview) { ($preview | ConvertFrom-Json).destination }
+if ($previewStatus -ne 0) { throw 'The restore preview could not admit the destination.' }
+
+& $FlitzZip extract --validate-before-publish --expect-sha256 $expected --output $destination -- $archive
+if ($LASTEXITCODE -ne 0) { throw 'Restore failed.' }
+```
+
+If the preview shows blocked entries, inspect again without `--summary` to
+see their paths and reasons. Choose an empty destination or review the exact
+files before enabling `--overwrite` on both inspection and extraction. Compare
+restored paths and file hashes with the original manifest if you have one.
+
 ## Work with compatibility formats
 
 ```powershell

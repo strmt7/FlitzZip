@@ -724,15 +724,21 @@ foreach ($path in @('CMakeLists.txt', 'tools/test_cpu_distribution.ps1', 'tools/
         'src/app/dropdown_layout.hpp', 'src/app/local_time.hpp', 'src/app/queue_metadata.cpp', 'src/app/queue_metadata.hpp',
         'src/app/settings_file.cpp', 'src/app/settings_json.cpp', 'src/app/settings_json.hpp', 'src/app/settings_storage.hpp',
         'src/core/archive_format.cpp', 'src/core/archive_format.hpp', 'tests/cpp/test_archive_format.cpp',
+        'src/core/archive_operations.cpp', 'src/core/archive_operations.hpp', 'src/core/file_publish.cpp', 'src/core/file_publish.hpp',
+        'src/cli/main.cpp', 'src/cli/format_output.hpp', 'src/cli/inspection_output.hpp', 'src/cli/json_output.hpp',
+        'src/cli/statistics_output.hpp', 'src/cli/usage_output.hpp', 'src/cli/verification_output.hpp',
         'src/sevenzip/sevenzip_adapter.cpp', 'src/sevenzip/sevenzip_adapter.hpp', 'third_party/lzma_sdk/C/7zDec.c',
+        'src/wim/wim_adapter.cpp', 'src/wim/wim_adapter.hpp', 'tests/cpp/test_wim_compat.cpp',
         'src/zip/zip_adapter.cpp', 'src/zip/zip_adapter.hpp', 'tests/cpp/test_zip_compat.cpp',
         'third_party/miniz/miniz_tinfl.c', 'third_party/miniz/miniz_tinfl.h', 'tests/cpp/test_sevenzip_compat.cpp',
         'tests/cpp/test_main_window_extraction.cpp', 'tests/cpp/test_main_window_automation.cpp', 'tests/cpp/native_accessibility_apartment.hpp',
         'tests/cpp/test_queue_metadata.cpp', 'tests/cpp/test_log_retention.cpp', 'tests/cpp/test_settings_migration.cpp',
         'tools/native_wire_interop.py', 'tools/format_matrix_smoke.ps1',
-        'tools/version.ps1', 'cmake/flitzzip_wix_patch.xml', '.github/workflows/cpu-package-validation.yml', 'docs/cli.md')) {
+        'tools/build.ps1', 'tools/test.ps1', 'tools/install_wix.ps1', 'tools/version.ps1', 'cmake/flitzzip_wix_patch.xml',
+        '.github/workflows/cpu-package-validation.yml', 'docs/cli.md', 'docs/development-context.md',
+        'src/cli/memory_benchmark.cpp', 'tools/agent_context.py')) {
     $packagePlan = Get-FlitzZipVerificationPlan -ChangedPath @($path)
-    $expected = $path -ne 'docs/cli.md'
+    $expected = $path -notin @('docs/development-context.md', 'src/cli/memory_benchmark.cpp', 'tools/agent_context.py')
     Assert-Selector ((Test-Workflow -Plan $packagePlan -Name 'cpu-package-validation') -eq $expected) "route actual CPU package inputs: $path"
     Assert-Selector ((Test-OwnedWorkflowPathFilter -Workflow 'cpu-package-validation' -Path $path) -eq $expected) "CPU package event range: $path"
 }
