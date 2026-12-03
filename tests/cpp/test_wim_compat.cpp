@@ -138,6 +138,63 @@ TEST_CASE(wim_extraction_payload_windows_are_cancellable) {
                                                     });
 }
 
+// Purpose: Preserve the previous file when cancellation arrives at the last copy checkpoint.
+// Inputs: One multi-window WIM file and an occupied destination, with both publication policies exercised.
+// Outputs: Checks caller bytes and timestamp, private cleanup, source release and exact retry.
+TEST_CASE(wim_last_copy_checkpoint_precedes_publication) {
+    flitzzip_test::with_stream_cancellation_fixture(
+        "wim-cancel-last-copy", make_wim_cancellation_archive,
+        [](const auto& archive, const auto& output, const auto& expected) {
+            const auto original_archive = flitzzip_test::source_session_fixture_bytes(archive);
+            constexpr std::string_view original = "retain the previous file";
+            for (const bool staged : {false, true}) {
+                const auto destination = output / (staged ? "staged" : "direct");
+                const auto target = destination / "payload.bin";
+                std::filesystem::create_directories(destination);
+                std::ofstream(target, std::ios::binary) << original;
+                const auto original_time = std::filesystem::last_write_time(target);
+                const flitzzip::ExtractionPublicationOptions options{
+                    .destination = destination, .overwrite = true, .validate_before_publish = staged};
+                bool interrupted = false;
+                bool saw_copy_window = false;
+                try {
+                    flitzzip::extract_with_publication(options, [&](const auto& directory, bool overwrite) {
+                        (void)flitzzip::extract_wim(archive, directory, overwrite, [&](const auto& snapshot) {
+                            if (flitzzip_test::is_prepublication_progress(snapshot)) {
+                                return;
+                            }
+                            REQUIRE_EQ(snapshot.total_bytes, expected.size());
+                            REQUIRE_EQ(snapshot.completed_entries, 0U);
+                            if (snapshot.processed_bytes == expected.size()) {
+                                REQUIRE_TRUE(saw_copy_window);
+                                throw flitzzip_test::SourceSessionInterrupted();
+                            }
+                            saw_copy_window |= snapshot.processed_bytes > 0U;
+                        });
+                    });
+                } catch (const flitzzip_test::SourceSessionInterrupted&) {
+                    interrupted = true;
+                }
+                REQUIRE_TRUE(interrupted);
+                REQUIRE_EQ(read_text(target), original);
+                REQUIRE_EQ(std::filesystem::last_write_time(target), original_time);
+                REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(destination),
+                                         std::filesystem::directory_iterator{}),
+                           1);
+                DWORD error = ERROR_SUCCESS;
+                REQUIRE_TRUE(flitzzip_test::source_writer_available(archive, error));
+
+                flitzzip::extract_with_publication(options, [&](const auto& directory, bool overwrite) {
+                    const auto stats = flitzzip::extract_wim(archive, directory, overwrite);
+                    REQUIRE_EQ(stats.output_bytes, expected.size());
+                    REQUIRE_EQ(stats.entries, 1U);
+                });
+                REQUIRE_EQ(read_text(target), expected);
+                REQUIRE_EQ(flitzzip_test::source_session_fixture_bytes(archive), original_archive);
+            }
+        });
+}
+
 // Purpose: Qualify source ownership and destination refusal through the real WIM library and publication path.
 // Inputs: One tiny image from the pinned independent writer, active source/destination handles and cancellation.
 // Outputs: Exact read-back, denied mutation, unchanged caller bytes, no staging debris and valid subsequent reuse.
