@@ -253,10 +253,21 @@ function Test-MatrixCliLiteralPath {
         if ($lines[-1] -cnotmatch '^entries=2 ') { throw 'CLI completed before the requested integrity check finished.' }
     }
     $output = Join-Path $Root 'readback'
-    Invoke-FlitzZipMatrixCommand -WorkingDirectory $Root -Label 'Literal path extraction' `
-        -Arguments @('extract', '--output', $output, '--sha256', '--validate-before-publish', '--', '--archive.zip') | Out-Null
+    $restored = Invoke-FlitzZipMatrixCommand -WorkingDirectory $Root -Label 'Literal path extraction' `
+        -Arguments @('extract', '--output', $output, '--sha256', '--validate-before-publish', '--', '--archive.zip')
+    $alternate = [IO.Path]::GetFullPath((Join-Path $Root 'extended-readback'))
+    $extended = if ($alternate.StartsWith('\\?\')) { $alternate }
+        elseif ($alternate.StartsWith('\\')) { '\\?\UNC\' + $alternate.Substring(2) }
+        else { '\\?\' + $alternate }
+    $extendedRestore = Invoke-FlitzZipMatrixCommand -WorkingDirectory $Root -Label 'Extended path extraction' `
+        -Arguments @('extract', '--output', $extended, '--sha256', '--validate-before-publish', '--', '--archive.zip')
+    $outputDigest = @($restored | Where-Object { $_ -cmatch '^output_integrity_sha256=[0-9a-f]{64}$' })
+    if ($outputDigest.Count -ne 1 -or $extendedRestore -cnotcontains $outputDigest[0]) {
+        throw 'Extended restore did not report the same output directory digest.'
+    }
     foreach ($name in @('--output', 'space and trailing.txt')) {
         Test-MatrixFileMatch -ExpectedFile (Join-Path $Root $name) -ActualFile (Join-Path $output $name)
+        Test-MatrixFileMatch -ExpectedFile (Join-Path $Root $name) -ActualFile (Join-Path $alternate $name)
     }
     $inventory = Invoke-FlitzZipMatrixCommand -WorkingDirectory $Root -Label 'Literal path inventory' `
         -Arguments @('inspect', '--', '--archive.zip')

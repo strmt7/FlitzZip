@@ -3,6 +3,7 @@
 #include "core/checksum.hpp"
 #include "core/defender_scan.hpp"
 #include "core/integrity.hpp"
+#include "core/path_text.hpp"
 #include "core/result.hpp"
 #include "core/trusted_runtime.hpp"
 #include "gpu/gpu_codec.hpp"
@@ -340,7 +341,16 @@ TEST_CASE(integrity_hash_path_directory_is_deterministic_and_content_sensitive) 
     REQUIRE_EQ(first.bytes_hashed, 10ULL);
     REQUIRE_EQ(first.files_hashed, 2ULL);
     REQUIRE_EQ(first.directories_hashed, 2ULL);
+    REQUIRE_EQ(first.hex_digest, std::string("38b07a4b5bc321c43e31fc1392e6f1555a699f5788baa5e5d202b30e9525c5ed"));
     REQUIRE_EQ(first.hex_digest, second.hex_digest);
+#ifdef _WIN32
+    const auto extended = std::filesystem::path(flitzzip::windows_api_path(tree));
+    const auto extended_result = flitzzip::hash_path(extended, flitzzip::IntegrityMode::Sha256);
+    REQUIRE_EQ(extended_result.hex_digest, first.hex_digest);
+    REQUIRE_EQ(extended_result.bytes_hashed, first.bytes_hashed);
+    REQUIRE_EQ(extended_result.files_hashed, first.files_hashed);
+    REQUIRE_EQ(extended_result.directories_hashed, first.directories_hashed);
+#endif
 
     {
         std::ofstream out(nested / "a.txt", std::ios::binary | std::ios::trunc);

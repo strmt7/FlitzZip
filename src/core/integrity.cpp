@@ -347,10 +347,10 @@ struct IntegrityBudget {
 };
 
 // Purpose: Convert a path under a directory root to a stable lexical UTF-8 slash-separated key.
-// Inputs: `root` is the hashed directory root and `path` is a direct or nested descendant.
+// Inputs: `root` is the ordinary lexical root and `path` is an extended I/O path for a descendant.
 // Outputs: Returns a deterministic relative path without filesystem resolution or throws for escape/size violations.
 std::string relative_integrity_key(const std::filesystem::path& root, const std::filesystem::path& path) {
-    const auto relative = path.lexically_normal().lexically_relative(root);
+    const auto relative = windows_regular_path(path).lexically_relative(root);
     if (relative.empty() || relative.is_absolute()) {
         throw ArchiveError("cannot compute relative integrity path: " + path_diagnostic_utf8(path));
     }
@@ -415,7 +415,7 @@ struct IntegrityChild {
 };
 
 // Purpose: Enumerate and sort direct children while the exact directory remains locked against replacement.
-// Inputs: `root` and `directory` are normalized paths and `budget` receives cumulative entry/path work.
+// Inputs: `root` is the lexical base for keys, `directory` is an extended I/O path, and `budget` records work.
 // Outputs: Returns deterministic child records or throws on enumeration, fanout, metadata, or time limits.
 std::vector<IntegrityChild> enumerate_integrity_children(const std::filesystem::path& root,
                                                          const std::filesystem::path& directory,
@@ -453,7 +453,8 @@ struct IntegrityDirectoryFrame {
 void hash_directory_tree(Sha256Hasher& hasher, const std::filesystem::path& root, IntegrityObject root_object,
                          IntegrityResult& result, IntegrityBudget& budget) {
     std::vector<IntegrityDirectoryFrame> frames;
-    auto root_children = enumerate_integrity_children(root, root, budget);
+    const auto lexical_root = windows_regular_path(root);
+    auto root_children = enumerate_integrity_children(lexical_root, root, budget);
     frames.push_back(IntegrityDirectoryFrame{
         .path = root,
         .object = std::move(root_object),
@@ -481,7 +482,7 @@ void hash_directory_tree(Sha256Hasher& hasher, const std::filesystem::path& root
             }
             update_tree_record(hasher, "D", child.relative_path);
             ++result.directories_hashed;
-            auto children = enumerate_integrity_children(root, child.path, budget);
+            auto children = enumerate_integrity_children(lexical_root, child.path, budget);
             frames.push_back(IntegrityDirectoryFrame{
                 .path = child.path,
                 .object = std::move(object),
@@ -602,10 +603,13 @@ IntegrityResult hash_path(const std::filesystem::path& path, IntegrityMode mode)
 #ifndef _WIN32
     throw ArchiveError("SHA-256 integrity hashing is currently implemented through Windows CNG");
 #else
-    std::error_code error;
-    const auto absolute = std::filesystem::absolute(path, error).lexically_normal();
-    if (error) {
-        throw ArchiveError("cannot resolve hash target: " + error.message());
+    std::filesystem::path absolute;
+    try {
+        absolute = windows_api_path(path);
+    } catch (const std::filesystem::filesystem_error& error) {
+        throw ArchiveError("cannot resolve hash target: " + error.code().message());
+    } catch (const std::invalid_argument& error) {
+        throw ArchiveError("cannot resolve hash target: " + std::string(error.what()));
     }
     auto object = open_integrity_object(absolute);
     if ((object.state.attributes & FILE_ATTRIBUTE_DIRECTORY) != 0U) {
