@@ -4,6 +4,7 @@
 #include "core/windows_handle.hpp"
 #include "test_util.hpp"
 
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -102,6 +103,46 @@ TEST_CASE(creation_manifest_excludes_only_its_recursive_output) {
         REQUIRE_TRUE(refused);
     }
     REQUIRE_EQ(flitzzip::pin_source_file(output).size(), 8U);
+}
+
+// Purpose: Preserve archive names when a Windows source folder ends in a separator or dot component.
+// Inputs: Four equivalent folder path spellings and a regular file with a terminal separator.
+// Outputs: Requires identical folder entries, source paths, identities, and counters, and rejects the file spelling.
+TEST_CASE(creation_manifest_preserves_folder_name_with_terminal_separator) {
+    const auto root = test_temp_dir("manifest-folder-spelling");
+    const auto tree = root / "tree";
+    std::filesystem::create_directories(tree / "empty");
+    std::ofstream(tree / "payload.txt", std::ios::binary) << "payload";
+    const auto ordinary = flitzzip::windows_regular_path(tree);
+    const auto output = root / "archive.zip";
+    const auto expected = flitzzip::build_creation_manifest({ordinary}, output);
+    REQUIRE_EQ(expected.entries.size(), 3U);
+    REQUIRE_EQ(expected.entries.front().archive_path, std::string("tree/"));
+
+    for (const auto& source : std::array{ordinary / "", ordinary / ".", tree / "", tree / "."}) {
+        const auto actual = flitzzip::build_creation_manifest({source}, output);
+        REQUIRE_EQ(actual.entries.size(), expected.entries.size());
+        REQUIRE_EQ(actual.file_count, expected.file_count);
+        REQUIRE_EQ(actual.total_file_bytes, expected.total_file_bytes);
+        REQUIRE_EQ(actual.path_metadata_bytes, expected.path_metadata_bytes);
+        for (std::size_t index = 0; index < actual.entries.size(); ++index) {
+            const auto& entry = actual.entries[index];
+            const auto& baseline = expected.entries[index];
+            REQUIRE_EQ(entry.archive_path, baseline.archive_path);
+            REQUIRE_EQ(entry.source_path, baseline.source_path);
+            REQUIRE_EQ(entry.directory, baseline.directory);
+            REQUIRE_EQ(entry.size, baseline.size);
+            REQUIRE_EQ(entry.identity.file_id, baseline.identity.file_id);
+        }
+    }
+
+    bool refused = false;
+    try {
+        static_cast<void>(flitzzip::build_creation_manifest({ordinary / "payload.txt" / ""}, output));
+    } catch (const flitzzip::Error&) {
+        refused = true;
+    }
+    REQUIRE_TRUE(refused);
 }
 
 // Purpose: Reject embedded NUL before Windows path resolution can select a truncated source name.

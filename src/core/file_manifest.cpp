@@ -10,6 +10,7 @@
 #include <cstring>
 #include <limits>
 #include <memory>
+#include <utility>
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -361,7 +362,17 @@ Manifest collect_manifest(const std::vector<std::filesystem::path>& sources,
     Manifest manifest;
     for (const auto& source : sources) {
 #ifdef _WIN32
-        const auto absolute = std::filesystem::path(windows_api_path(source));
+        auto absolute = std::filesystem::path(windows_api_path(source));
+        auto regular = windows_regular_path(absolute);
+        // Keep the folder's name when Windows normalization leaves a terminal separator.
+        if (regular.has_relative_path() && !regular.has_filename()) {
+            auto named = regular.parent_path();
+            auto directory = std::filesystem::path(windows_api_path(named));
+            if (std::filesystem::is_directory(directory)) {
+                absolute = std::move(directory);
+                regular = std::move(named);
+            }
+        }
 #else
         std::error_code ec;
         const auto absolute = std::filesystem::absolute(source, ec);
@@ -374,7 +385,7 @@ Manifest collect_manifest(const std::vector<std::filesystem::path>& sources,
         }
 #ifdef _WIN32
         // Keep the drive-root separator when finding the base for archive names.
-        const std::filesystem::path parent(windows_api_path(windows_regular_path(absolute).parent_path()));
+        const std::filesystem::path parent(windows_api_path(regular.parent_path()));
 #else
         const auto parent = absolute.parent_path();
 #endif

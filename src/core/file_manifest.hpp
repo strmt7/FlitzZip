@@ -87,13 +87,15 @@ class PinnedSourceFile {
 
 // Purpose: Convert filesystem sources into deterministic archive entries.
 // Inputs: `sources` are user-selected files or directories; symlinks and unsupported file types are rejected.
+// On Windows, a named folder can end in a path separator or a terminal dot component.
 // Outputs: Returns sorted manifest metadata with normalized archive names; throws `ArchiveError` or `SecurityError` for
 // invalid sources.
 Manifest build_manifest(const std::vector<std::filesystem::path>& sources);
 
-// Build a directory-capable writer's manifest before reserving its staging file. An existing output and its
-// hard-link aliases are omitted during traversal. Selecting the output or one of its aliases explicitly fails.
-// Regular files with the same basename and a different identity remain eligible.
+// Purpose: Build a directory-capable writer's manifest before it reserves its staging file.
+// Inputs: `sources` follow the same path rules as build_manifest. `output_archive` names the intended destination.
+// Outputs: Returns sorted metadata with the previous output and its hard-link aliases omitted from recursive traversal.
+// An explicit selection of that output or an alias throws. Other files with the same basename remain eligible.
 Manifest build_creation_manifest(const std::vector<std::filesystem::path>& sources,
                                  const std::filesystem::path& output_archive);
 
