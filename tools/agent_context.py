@@ -140,6 +140,7 @@ def headings(text: str) -> list[Heading]:
     Outputs: heading spans with descendants, ignoring fenced examples.
     """
     result: list[Heading] = []
+    open_sections: list[Heading] = []
     fence = None
     lines = text.splitlines(keepends=True)
     for number, line in enumerate(lines, 1):
@@ -154,12 +155,12 @@ def headings(text: str) -> list[Heading]:
         match = re.match(r"^ {0,3}(#{1,6})[ \t]+(.+?)\s*$", line)
         if fence is None and match:
             title = re.sub(r"[ \t]+#+[ \t]*$", "", match.group(2))
-            result.append({"title": title, "level": len(match.group(1)), "start": number, "end": len(lines)})
-    for index, heading in enumerate(result):
-        heading["end"] = next(
-            (other["start"] - 1 for other in result[index + 1 :] if other["level"] <= heading["level"]),
-            len(lines),
-        )
+            level = len(match.group(1))
+            while open_sections and open_sections[-1]["level"] >= level:
+                open_sections.pop()["end"] = number - 1
+            heading: Heading = {"title": title, "level": level, "start": number, "end": len(lines)}
+            result.append(heading)
+            open_sections.append(heading)
     return result
 
 

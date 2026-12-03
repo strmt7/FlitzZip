@@ -65,6 +65,22 @@ class AgentContextTests(unittest.TestCase):
             ["Guide", "Selected", "Nested", "Other"],
         )
 
+    def test_heading_spans_close_all_descendants_when_levels_jump(self):
+        """Purpose: Preserve hierarchy across level jumps. Inputs: nested ATX headings. Outputs: exact spans."""
+        source = "# Guide\n### First\n###### Deep\ntext\n## Second\n### Child\n## Peer\n## Final\ntext\n"
+        self.assertEqual(
+            [(item["title"], item["start"], item["end"]) for item in context.headings(source)],
+            [
+                ("Guide", 1, 9),
+                ("First", 2, 4),
+                ("Deep", 3, 4),
+                ("Second", 5, 6),
+                ("Child", 6, 6),
+                ("Peer", 7, 7),
+                ("Final", 8, 9),
+            ],
+        )
+
     def test_partial_budget_reports_unread_and_never_enters_cache(self):
         """Purpose: Prevent false read coverage.
         Inputs: too-small budget/session.
