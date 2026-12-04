@@ -235,40 +235,104 @@ function ConvertTo-MatrixExtendedPath {
     return '\\?\' + $absolute
 }
 
-# Purpose: Exercise exact ZIP date restoration into a previously missing long destination.
-# Inputs: Root is an owned test directory for an independent ZIP and two restore destinations.
-# Outputs: Requires direct and staged CLI restores to preserve file bytes and explicit directory and file times.
-function Test-MatrixZipTimestampRestore {
-    param([string]$Root)
-    New-Item -ItemType Directory -Path $Root | Out-Null
-    $archive = Join-Path $Root 'dos-dates.zip'
+# Purpose: Write an independent stored ZIP fixture record with optional time metadata.
+# Inputs: Writer appends little-endian bytes. Member supplies the admitted name, payload, CRC and extra fields.
+# DosDateTime is the packed DOS timestamp. Central selects the indexed record for a written local header.
+# Outputs: Emits one local entry with payload or one central entry with the recorded offset.
+function Write-MatrixZipTimeFixtureRecord {
+    param([IO.BinaryWriter]$Writer, [hashtable]$Member, [uint32]$DosDateTime, [switch]$Central)
+    $name = if ($Member.Directory) { $Member.Name + '/' } else { $Member.Name }
+    $nameBytes = [Text.Encoding]::UTF8.GetBytes($name)
+    $extra = if ($Central) { ,$Member.CentralExtra } else { ,$Member.LocalExtra }
+    if ($Central) {
+        $Writer.Write([uint32]0x02014B50)
+        $Writer.Write([uint16]20)
+    } else {
+        $Writer.Write([uint32]0x04034B50)
+    }
+    $Writer.Write([uint16]20)
+    $Writer.Write([uint16]0x800)
+    $Writer.Write([uint16]0)
+    $Writer.Write($DosDateTime)
+    $Writer.Write([uint32]$Member.Crc)
+    $Writer.Write([uint32]$Member.Bytes.Length)
+    $Writer.Write([uint32]$Member.Bytes.Length)
+    $Writer.Write([uint16]$nameBytes.Length)
+    $Writer.Write([uint16]$extra.Length)
+    if ($Central) {
+        $Writer.Write([uint16]0)
+        $Writer.Write([uint16]0)
+        $Writer.Write([uint16]0)
+        $attributes = if ($Member.Directory) { 0x10 } else { 0 }
+        $Writer.Write([uint32]$attributes)
+        $Writer.Write([uint32]$Member.Offset)
+    }
+    $Writer.Write($nameBytes)
+    $Writer.Write([byte[]]$extra)
+    if (-not $Central) { $Writer.Write([byte[]]$Member.Bytes) }
+}
+
+# Purpose: Build a UTC ZIP fixture independently of the product writer.
+# Inputs: None. The fixture uses fixed UTC dates and a standard CRC-32 check string.
+# Outputs: Returns archive bytes, with local Extended Timestamp and central NTFS fields, and expected readbacks.
+function Get-MatrixZipUtcTimeFixture {
+    $dos = [DateTimeOffset]::new(2042, 1, 2, 3, 4, 6, [TimeSpan]::Zero)
+    $seconds = $dos.AddSeconds(1)
+    $precise = $dos.AddTicks(4567899)
+    $dosDate = (($dos.Year - 1980) -shl 9) -bor ($dos.Month -shl 5) -bor $dos.Day
+    $dosTime = ($dos.Hour -shl 11) -bor ($dos.Minute -shl 5) -bor ($dos.Second -shr 1)
+    $dosDateTime = [uint32](($dosDate -shl 16) -bor $dosTime)
+    $fileTime = [BitConverter]::GetBytes($precise.ToFileTime())
+    $unixSeconds = [BitConverter]::GetBytes([uint32]$seconds.ToUnixTimeSeconds())
+    [byte[]]$ntfs = @(10, 0, 32, 0, 0, 0, 0, 0, 1, 0, 24, 0) + $fileTime + [byte[]]::new(16)
+    [byte[]]$extended = @(0x55, 0x54, 5, 0, 1) + $unixSeconds
+    [byte[]]$empty = @()
+    # The standard CRC-32 check string gives both fixture files an independently known CRC.
+    $payload = [Text.Encoding]::ASCII.GetBytes('123456789')
     $files = @(
-        @{ Name = 'historic.dat'; Time = [DateTimeOffset]::new(1980, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
-            Bytes = [byte[]]@(0, 0x3C, 0xFF) }
-        @{ Name = "nested/future-$([char]0x4FDD)$([char]0x5B58).dat"; Time = [DateTimeOffset]::new(2107, 12, 31, 23, 59, 58, [TimeSpan]::Zero)
-            Bytes = [byte[]]@(0x5A, 0, 0xAC, 0xFF) }
+        @{ Name = "utc/future-$([char]0x4FDD)$([char]0x5B58).bin"; Directory = $false; Time = $seconds; Bytes = $payload
+            Crc = 3421780262; LocalExtra = $extended; CentralExtra = $empty }
+        @{ Name = 'utc/precise.bin'; Directory = $false; Time = $precise; Bytes = $payload
+            Crc = 3421780262; LocalExtra = $empty; CentralExtra = $ntfs }
     )
     $directories = @(
-        @{ Name = 'nested'; Time = $files[1].Time }
-        @{ Name = 'empty'; Time = $files[0].Time }
+        @{ Name = 'utc'; Directory = $true; Time = $precise; Bytes = $empty
+            Crc = 0; LocalExtra = $empty; CentralExtra = $ntfs }
+        @{ Name = 'empty-utc'; Directory = $true; Time = $seconds; Bytes = $empty
+            Crc = 0; LocalExtra = $extended; CentralExtra = $empty }
     )
-    Add-Type -AssemblyName System.IO.Compression
-    Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $zip = [IO.Compression.ZipFile]::Open($archive, [IO.Compression.ZipArchiveMode]::Create)
+    $stream = [IO.MemoryStream]::new()
+    $writer = [IO.BinaryWriter]::new($stream)
     try {
-        foreach ($file in $files) {
-            $entry = $zip.CreateEntry($file.Name, [IO.Compression.CompressionLevel]::Optimal)
-            $entry.LastWriteTime = $file.Time
-            $stream = $entry.Open()
-            try { $stream.Write($file.Bytes, 0, $file.Bytes.Length) }
-            finally { $stream.Dispose() }
+        $members = $files + $directories
+        foreach ($member in $members) {
+            $member['Offset'] = $stream.Position
+            Write-MatrixZipTimeFixtureRecord -Writer $writer -Member $member -DosDateTime $dosDateTime
         }
-        foreach ($directory in $directories) {
-            $entry = $zip.CreateEntry($directory.Name + '/')
-            $entry.LastWriteTime = $directory.Time
+        $centralOffset = $stream.Position
+        foreach ($member in $members) {
+            Write-MatrixZipTimeFixtureRecord -Writer $writer -Member $member -DosDateTime $dosDateTime -Central
         }
-    } finally { $zip.Dispose() }
+        $centralSize = $stream.Position - $centralOffset
+        $writer.Write([uint32]0x06054B50)
+        $writer.Write([uint16]0)
+        $writer.Write([uint16]0)
+        $writer.Write([uint16]$members.Count)
+        $writer.Write([uint16]$members.Count)
+        $writer.Write([uint32]$centralSize)
+        $writer.Write([uint32]$centralOffset)
+        $writer.Write([uint16]0)
+        $bytes = $stream.ToArray()
+    } finally { $writer.Dispose() }
+    return @{ Bytes = $bytes; Files = $files; Directories = $directories }
+}
 
+# Purpose: Restore one independent ZIP through both CLI publication modes.
+# Inputs: Root owns both new destinations, Archive is the fixture and Files and Directories contain expected metadata.
+# Outputs: Requires matching payloads and modification times at destinations of at least 320 UTF-16 units.
+function Test-MatrixZipTimeFixtureReadback {
+    param([string]$Root, [string]$Archive, [array]$Files, [array]$Directories)
+    New-Item -ItemType Directory -Path $Root | Out-Null
     # ZIP DOS dates are local. Fix the child CRT's timezone so raw DOS fields have exact UTC expectations.
     $previousTimeZone = $env:TZ
     try {
@@ -300,8 +364,51 @@ function Test-MatrixZipTimestampRestore {
             }
         }
     } finally { $env:TZ = $previousTimeZone }
+}
+
+# Purpose: Exercise legacy DOS and extended UTC ZIP dates at long Windows destinations.
+# Inputs: Root is a new matrix fixture directory for independent archives and restores.
+# Outputs: Requires exact bytes, file times and explicit directory times in both modes.
+function Test-MatrixZipTimestampRestore {
+    param([string]$Root)
+    New-Item -ItemType Directory -Path $Root | Out-Null
+    $archive = Join-Path $Root 'dos-dates.zip'
+    $files = @(
+        @{ Name = 'historic.dat'; Time = [DateTimeOffset]::new(1980, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
+            Bytes = [byte[]]@(0, 0x3C, 0xFF) }
+        @{ Name = "nested/future-$([char]0x4FDD)$([char]0x5B58).dat"; Time = [DateTimeOffset]::new(2107, 12, 31, 23, 59, 58, [TimeSpan]::Zero)
+            Bytes = [byte[]]@(0x5A, 0, 0xAC, 0xFF) }
+    )
+    $directories = @(
+        @{ Name = 'nested'; Time = $files[1].Time }
+        @{ Name = 'empty'; Time = $files[0].Time }
+    )
+    Add-Type -AssemblyName System.IO.Compression
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [IO.Compression.ZipFile]::Open($archive, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($file in $files) {
+            $entry = $zip.CreateEntry($file.Name, [IO.Compression.CompressionLevel]::Optimal)
+            $entry.LastWriteTime = $file.Time
+            $stream = $entry.Open()
+            try { $stream.Write($file.Bytes, 0, $file.Bytes.Length) }
+            finally { $stream.Dispose() }
+        }
+        foreach ($directory in $directories) {
+            $entry = $zip.CreateEntry($directory.Name + '/')
+            $entry.LastWriteTime = $directory.Time
+        }
+    } finally { $zip.Dispose() }
+    Test-MatrixZipTimeFixtureReadback -Root (Join-Path $Root 'dos') -Archive $archive -Files $files -Directories $directories
     Write-Output 'zip_timestamp_restore modes=2 readbacks=4 path_units_at_least=320 status=passed'
     Write-Output 'zip_directory_timestamp_restore modes=2 readbacks=4 path_units_at_least=320 status=passed'
+
+    $utcArchive = Join-Path $Root 'utc-dates.zipx'
+    $utc = Get-MatrixZipUtcTimeFixture
+    [IO.File]::WriteAllBytes($utcArchive, $utc.Bytes)
+    Test-MatrixZipTimeFixtureReadback -Root (Join-Path $Root 'utc') -Archive $utcArchive `
+        -Files $utc.Files -Directories $utc.Directories
+    Write-Output 'zip_utc_timestamp_restore modes=2 file_readbacks=4 directory_readbacks=4 path_units_at_least=320 status=passed'
 }
 
 # Purpose: Preserve literal option-shaped filenames through the standard end-of-options boundary.
