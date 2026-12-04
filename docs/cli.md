@@ -75,7 +75,7 @@ if ($LASTEXITCODE -eq 0 -and $format.can_verify) {
 }
 ```
 
-`inspect` lists the admitted contents of FLZIP, ZIP, supported ZIPX, XAR, AR,
+`inspect` lists the admitted contents of FLZIP, ZIP, supported ZIPX, CAB, XAR, AR,
 DEB, CPIO, CPIO.GZ, supported RPM payloads, 7z, basic ISO 9660 and the TAR
 family, including TAR.GZ, TAR.BZ2, TAR.XZ, TAR.LZ and TAR.ZST. The summary shows
 the archive size, entry count and declared decoded size. Each following UTF-8
@@ -106,6 +106,10 @@ check available CRCs.
 ISO inspection validates primary-volume records and declared extents without
 mounting the image. Reported paths follow the native names used for extraction.
 The directory scan leaves file payloads unchecked.
+
+CAB inspection reads the single-cabinet file and folder tables and validates
+the declared data-block extents. Member paths use the same filename encodings
+as restore. The preview leaves payload decompression to Windows during extraction.
 
 AR inspection omits symbol tables and GNU filename tables. For a DEB package,
 it lists outer AR members such as `debian-binary`, `control.tar.*`, and

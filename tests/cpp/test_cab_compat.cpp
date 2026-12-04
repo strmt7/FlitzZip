@@ -317,9 +317,9 @@ TEST_CASE(cab_restore_preserves_a_valid_dos_date) {
 #endif
 }
 
-// Purpose: Preserve CAB's declared UTF-8 filenames through metadata checks and Windows FDI publication.
+// Purpose: Preserve CAB's declared UTF-8 filenames through preview and Windows FDI publication.
 // Inputs: Independent CFFILE records with accented, Greek and supplementary Unicode names plus a legacy name.
-// Outputs: Requires exact native names and payloads, declared encodings and overwrite protection.
+// Outputs: Checks matching preview paths, decoded lengths, exact restored bytes and overwrite decisions.
 TEST_CASE(cab_declared_utf8_names_extract_without_code_page_loss) {
     const auto root = test_temp_dir("cab-utf8-declared");
     const auto archive = root / "unicode.cab";
@@ -331,10 +331,32 @@ TEST_CASE(cab_declared_utf8_names_extract_without_code_page_loss) {
     REQUIRE_EQ(metadata.entries[0].encoding, flitzzip::ArchivePathEncoding::Utf8);
     REQUIRE_EQ(metadata.entries[1].encoding, flitzzip::ArchivePathEncoding::HostCodePage);
     const auto output = root / "out";
+    const auto preview = flitzzip::inspect_archive(archive, {.destination = output});
+    REQUIRE_EQ(preview.format, flitzzip::ArchiveFormat::Cab);
+    REQUIRE_EQ(preview.inventory.archive_bytes, std::filesystem::file_size(archive));
+    REQUIRE_EQ(preview.inventory.declared_output_bytes, 29U);
+    REQUIRE_EQ(preview.inventory.checked_member_payloads, 0U);
+    REQUIRE_TRUE(!preview.inventory.compression_stream_validated);
+    REQUIRE_EQ(preview.inventory.members.size(), 2U);
+    REQUIRE_EQ(preview.inventory.members[0].path, name);
+    REQUIRE_EQ(preview.inventory.members[0].size, 15U);
+    REQUIRE_EQ(preview.inventory.members[1].path, "legacy.txt");
+    REQUIRE_EQ(preview.inventory.members[1].size, 14U);
+    REQUIRE_TRUE(preview.destination.has_value());
+    REQUIRE_EQ(preview.destination->blocked_members, 0U);
+    REQUIRE_TRUE(!std::filesystem::exists(output));
     const auto target = output / std::filesystem::path(u"caf\u00E9") / std::filesystem::path(u"\u03A9-\U0001F4E6.txt");
     REQUIRE_EQ(flitzzip::extract_cab(archive, output, false).entries, 2U);
     REQUIRE_EQ(read_text_file(target), "unicode payload");
     REQUIRE_EQ(read_text_file(output / "legacy.txt"), "legacy payload");
+    const auto occupied = flitzzip::inspect_archive(archive, {.destination = output});
+    REQUIRE_TRUE(occupied.destination.has_value());
+    REQUIRE_EQ(occupied.destination->blocked_members, 2U);
+    REQUIRE_EQ(occupied.destination->members[0], flitzzip::DestinationStatus::ExistingFile);
+    const auto replacement = flitzzip::inspect_archive(archive, {.destination = output, .overwrite = true});
+    REQUIRE_TRUE(replacement.destination.has_value());
+    REQUIRE_EQ(replacement.destination->replacement_members.value(), 2U);
+    REQUIRE_EQ(replacement.destination->members[0], flitzzip::DestinationStatus::ReplaceExistingFile);
     bool rejected = false;
     try {
         (void)flitzzip::extract_cab(archive, output, false);
@@ -349,7 +371,7 @@ TEST_CASE(cab_declared_utf8_names_extract_without_code_page_loss) {
 
 // Purpose: Keep differently declared CAB names distinct while rejecting aliases on UTF-8 system code pages.
 // Inputs: Identical raw filename bytes in UTF-8 and legacy records, interpreted independently by Win32.
-// Outputs: Requires both exact payloads under distinct decoded names, or rejects a decoded collision before output.
+// Outputs: Checks the distinct UTF-8 preview names and exact restored payloads, or rejects a decoded collision.
 TEST_CASE(cab_mixed_encodings_use_decoded_identity) {
     const auto root = test_temp_dir("cab-mixed-encodings");
     const auto archive = root / "mixed.cab";
@@ -372,6 +394,11 @@ TEST_CASE(cab_mixed_encodings_use_decoded_identity) {
         REQUIRE_TRUE(rejected);
         REQUIRE_EQ(count_regular_files(output), 0U);
     } else {
+        const auto inventory = flitzzip::inspect_cab(archive);
+        const auto expected_legacy_path = std::filesystem::path(legacy_name).generic_u8string();
+        REQUIRE_EQ(inventory.members.size(), 2U);
+        REQUIRE_EQ(inventory.members[0].path, name);
+        REQUIRE_EQ(inventory.members[1].path, std::string(expected_legacy_path.begin(), expected_legacy_path.end()));
         REQUIRE_EQ(flitzzip::extract_cab(archive, output, false).entries, 2U);
         REQUIRE_EQ(read_text_file(output / std::filesystem::path(u"\u00E9.txt")), "utf8");
         REQUIRE_EQ(read_text_file(output / legacy_name), "legacy");

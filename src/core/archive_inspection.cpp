@@ -1,6 +1,7 @@
 #include "core/archive_inspection.hpp"
 
 #include "ar/ar_adapter.hpp"
+#include "cab/cab_adapter.hpp"
 #include "core/archive.hpp"
 #include "core/archive_stream_progress.hpp"
 #include "core/file_manifest.hpp"
@@ -21,7 +22,7 @@
 namespace flitzzip {
 namespace {
 
-enum class InventoryReader { None, FlitzZip, Zip, Tar, Xar, Cpio, Ar, SevenZip, Iso, Rpm };
+enum class InventoryReader { None, FlitzZip, Zip, Tar, Xar, Cpio, Ar, SevenZip, Iso, Rpm, Cab };
 
 InventoryReader inventory_reader_for(ArchiveFormat format) noexcept {
     switch (format) {
@@ -51,6 +52,8 @@ InventoryReader inventory_reader_for(ArchiveFormat format) noexcept {
         return InventoryReader::Iso;
     case ArchiveFormat::Rpm:
         return InventoryReader::Rpm;
+    case ArchiveFormat::Cab:
+        return InventoryReader::Cab;
     default:
         return InventoryReader::None;
     }
@@ -80,6 +83,8 @@ ArchiveInventory read_archive_inventory(const std::filesystem::path& path, Archi
         return inspect_iso(path, checkpoint);
     case InventoryReader::Rpm:
         return inspect_rpm(path, encoding.value_or(ArchivePathEncoding::Utf8), checkpoint);
+    case InventoryReader::Cab:
+        return inspect_cab(path, checkpoint);
     case InventoryReader::None:
         break;
     }

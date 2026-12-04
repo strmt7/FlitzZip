@@ -8,6 +8,7 @@
 #include "core/path_safety.hpp"
 #include "core/path_text.hpp"
 #include "core/progress.hpp"
+#include "core/resource_limit_checks.hpp"
 #include "core/result.hpp"
 
 #include <algorithm>
@@ -504,6 +505,24 @@ void run_cab_fdi_pass(const std::filesystem::path& archive_path, const std::file
 #endif
 
 }  // namespace
+
+ArchiveInventory inspect_cab(const std::filesystem::path& archive_path, const ProgressCheckpoint& checkpoint) {
+    const auto source = pin_source_file(archive_path);
+    auto metadata = scan_cab_metadata(source.path(), checkpoint);
+    ArchiveInventory inventory{.archive_bytes = source.size(), .declared_output_bytes = metadata.total_file_bytes};
+    inventory.members.reserve(metadata.entries.size());
+    std::uint64_t path_bytes = 0;
+    for (auto& entry : metadata.entries) {
+        invoke_archive_checkpoint(checkpoint);
+        if (entry.encoding == ArchivePathEncoding::HostCodePage) {
+            entry.path = normalize_entry_name(std::filesystem::path(entry.path));
+            validate_utf8_name(entry.path);
+        }
+        path_bytes = checked_add_archive_path_metadata_bytes(path_bytes, entry.path.size(), "CAB inspection paths");
+        inventory.members.push_back({std::move(entry.path), false, entry.size});
+    }
+    return inventory;
+}
 
 // Purpose: Extract a validated CAB archive through the Windows FDI engine.
 // Inputs: `archive_path` is pinned for both passes; `destination` receives safe entries, `overwrite` controls existing

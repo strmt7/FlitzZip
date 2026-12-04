@@ -11,7 +11,9 @@ namespace flitzzip_test {
 template <typename Duration> std::filesystem::file_time_type filesystem_time(std::chrono::sys_time<Duration> instant) {
     using FileTime = std::filesystem::file_time_type;
 #if defined(_MSVC_STL_VERSION)
-    const auto converted = std::chrono::clock_cast<FileTime::clock>(instant);
+    // Apply the 1601 epoch shift at the native tick precision so fine durations cannot overflow during the conversion.
+    const auto native_precision = std::chrono::floor<FileTime::duration>(instant);
+    const auto converted = std::chrono::clock_cast<FileTime::clock>(native_precision);
 #else
     const auto converted = FileTime::clock::from_sys(instant);
 #endif

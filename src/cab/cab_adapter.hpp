@@ -6,6 +6,11 @@
 
 namespace flitzzip {
 
+// Purpose: List the regular files admitted by the CAB metadata reader.
+// Inputs: `archive_path` names a cabinet. The borrowed `checkpoint` may cancel synchronously.
+// Outputs: Returns UTF-8 paths, input size and declared output sizes. Payloads remain unchecked.
+ArchiveInventory inspect_cab(const std::filesystem::path& archive_path, const ProgressCheckpoint& checkpoint = {});
+
 // Purpose: Extract files from a CAB archive with FlitzZip path-safety checks.
 // Inputs: `archive_path` is a CAB archive, `destination` is the extraction root, `overwrite` allows existing targets
 // only when true, and `progress_callback` receives extraction progress snapshots.

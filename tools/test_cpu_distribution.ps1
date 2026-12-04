@@ -29,7 +29,35 @@ function Assert-RestoredTree {
     }
 }
 
-# Restore both archives through this consumer. An occupied last file must still be counted by compact inspection.
+# Purpose: Exercise packaged CAB preview and staged restore with an independently created cabinet.
+# Inputs: `Cli` identifies the package consumer and `Phase` names its private destination.
+# Outputs: Checks the source digest, declared member, exact restored bytes and read-only conflict result.
+function Test-DistributionCab {
+    param([string]$Cli, [string]$Phase)
+    $output = Join-Path $scratch "$Phase-cab"
+    $previewArgs = @('inspect', '--json', '--expect-sha256', $cabHash, '--output', $output, '--', $cabArchive)
+    $preview = & $Cli @previewArgs
+    if ($LASTEXITCODE -ne 0) { throw "CAB preview failed during $Phase." }
+    $report = $preview | ConvertFrom-Json
+    if ($report.format -cne 'cab' -or $report.payload -cne 'unchecked' -or $report.source_sha256 -cne $cabHash -or
+        $report.entries -ne 1 -or $report.members[0].path -cne $cabMember -or $report.members[0].size -ne 6 -or
+        $report.members[0].destination_status -cne 'available' -or (Test-Path -LiteralPath $output)) {
+        throw "CAB preview did not match the independent fixture during $Phase."
+    }
+    Invoke-FlitzZipPackageTool -FilePath $Cli -Operation 'Restore CAB' -Arguments @(
+        'extract', '--validate-before-publish', '--expect-sha256', $cabHash, '--output', $output, '--', $cabArchive
+    )
+    $preview = & $Cli @previewArgs
+    if ($LASTEXITCODE -ne 1) { throw "Occupied CAB restore should report a conflict during $Phase." }
+    $report = $preview | ConvertFrom-Json
+    if ($report.destination.blocked_members -ne 1 -or $report.members[0].destination_status -cne 'existing-file' -or
+        (Get-FileHash -LiteralPath (Join-Path $output $cabMember)).Hash -cne $fixtureHash) {
+        throw "CAB restore or conflict preview differed during $Phase."
+    }
+    Write-Output "Verified CAB preview and staged restore from the $Phase package."
+}
+
+# Restore the fixtures through this consumer. Compact inspection must count an occupied last file.
 function Test-DistributionRestore {
     param([string]$PackageRoot, [string]$Phase)
     $cli = Join-Path $PackageRoot 'bin/flitzzip_cli.exe'
@@ -56,6 +84,7 @@ function Test-DistributionRestore {
         }
         Assert-RestoredTree -Root $tree -ExpectedHash $fixtureHash
     }
+    Test-DistributionCab -Cli $cli -Phase $Phase
     # The expected conflict code must not become the calling workflow step's exit status.
     $global:LASTEXITCODE = 0
 }
@@ -178,6 +207,13 @@ $fixture = Join-Path $source $relativeNote
 $fixtureHash = (Get-FileHash -LiteralPath $fixture).Hash
 $standardZip = Join-Path $scratch 'independent.zip'
 [IO.Compression.ZipFile]::CreateFromDirectory($source, $standardZip)
+$cabMember = 'cab-data.bin'
+$cabSource = Join-Path $scratch $cabMember
+$cabArchive = Join-Path $scratch 'independent.cab'
+Copy-Item -LiteralPath $fixture -Destination $cabSource
+Invoke-FlitzZipPackageTool -FilePath (Join-Path $env:SystemRoot 'System32/makecab.exe') `
+    -Operation 'Create independent CAB' -Arguments @($cabSource, $cabArchive)
+$cabHash = (Get-FileHash -LiteralPath $cabArchive).Hash.ToLowerInvariant()
 $nativeArchive = Join-Path $source 'backup.flzip'
 $sentinel = Join-Path $installedRoot 'user-owned.txt'
 try {
@@ -240,6 +276,7 @@ try {
         cliGuideSha256 = $guideHashes.cliGuideSha256
         desktopGuideSha256 = $guideHashes.desktopGuideSha256
         fixtureSha256 = $fixtureHash.ToLowerInvariant(); nativeArchiveSha256 = (Get-FileHash -LiteralPath $nativeArchive).Hash.ToLowerInvariant()
+        cabArchiveSha256 = $cabHash
         verifiedConsumers = @('portable', 'installed', 'repaired'); uninstalled = $true
         independentlyCheckedFlzipVersions = @(1, 6)
         verifiedShortcutFeatures = @($shortcuts.Keys)
