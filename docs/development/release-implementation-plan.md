@@ -134,7 +134,7 @@ With Narrator running, visit Extract before checking any archive. Choose a desti
    ```
 
 3. First open an empty Queue from the Start Menu. Have Narrator locate **Add files** and **Add folder**, accept an owned input in each, and confirm the two rows. Close the app. Use File Explorer's **Open with** on `$archive` and verify exactly one archive is checked in Queue. Open **Extract**, select `$destination` and choose **Ask before overwriting**. Reach **Preview** with Tab and activate it with Enter. Use End to select the member. Record the full member name, archive-to-destination label, `New` state and `Test-Path -LiteralPath $target` returning `False`.
-4. With Preview open, move the window to a differently scaled monitor positioned left of or above the primary monitor. Select the same member again using Narrator and pointer input. Capture both views and check the same member, the correct destination, readable text and usable keyboard focus. Use a multi-entry archive for a separate scrollbar check at both scales. Escape should return to **Preview** on the Extract form.
+4. With Preview open, move the window to a differently scaled monitor positioned left of or above the primary monitor. Select the same member again using Narrator and pointer input. Capture both views and check the same member, the correct destination, readable text and usable keyboard focus. Escape should return to **Preview** on the Extract form. Use the [many-member fixture](#check-scrolling-and-stop-during-destination-review) for the separate scrollbar check.
 5. Create a collision and save its hash. Reopen Preview and record the `File exists` announcement for the same member. Return to Extract and activate **Start**. Record the named replacement and initial **Cancel** focus. Run the hash check below once after pressing Enter on **Cancel** and again after retrying with Escape. Record where focus returns each time. Choose **Allow overwrite** on a fresh attempt.
 
    ```powershell
@@ -148,7 +148,7 @@ With Narrator running, visit Extract before checking any archive. Choose a desti
    }
    ```
 
-6. Change the destination to `$alternate` and verify Preview reports that path and `New`. Restore there, compare the second file with `$expected`, and compare the primary destination's unrelated file and ZIP with `$sentinelHash` and `$archiveHash`. For a separate active-operation check, use a larger valid ZIP, activate **Stop** while the destination review is running and confirm a fresh Start evaluates the destination again. Record the archive and observed phase with any failure.
+6. Change the destination to `$alternate` and verify Preview reports that path and `New`. Restore there, compare the second file with `$expected`, and compare the primary destination's unrelated file and ZIP with `$sentinelHash` and `$archiveHash`.
 
    ```powershell
    $other = Join-Path $alternate $member
@@ -177,6 +177,50 @@ With Narrator running, visit Extract before checking any archive. Choose a desti
 
 8. For the Unicode Path ZIP case, set `FLITZZIP_TEST_FIXTURE_EXPORT` to an unused directory in a PowerShell session at the matching source checkout. Run `flitzzip_tests.exe '=zip_unicode_path_extra_field_matches_inventory_and_restore_names'` using its Release path. The test exports the ZIP under `archive` and its checked output under `expected`. Compare the displayed Japanese filename with `inspect --json`, then compare the restored filename and bytes with the export. Include a filename with an emoji when checking the list and details. Record the Windows build and installed fonts if the exact filenames restore but the display uses placeholders. [Windows 11 fonts](https://learn.microsoft.com/en-us/typography/fonts/windows_11_font_list)
 
+#### Check scrolling and Stop during destination review
+
+In the same PowerShell session, create a ZIP with 32,768 short files. The file count gives the destination review work to do, and each filename has an identifiable position in Preview.
+
+```powershell
+$reviewCount = 32768
+$reviewArchive = Join-Path $root 'destination review.zip'
+$reviewDestination = Join-Path $root 'review restore'
+$reviewFirst = 'review-00000 & status.txt'
+$reviewLast = 'review-{0:D5} & status.txt' -f ($reviewCount - 1)
+$reviewTarget = Join-Path $reviewDestination $reviewFirst
+[void][IO.Directory]::CreateDirectory($reviewDestination)
+[IO.File]::WriteAllText($reviewTarget, 'Keep these review bytes.')
+$reviewTargetHash = (Get-FileHash -LiteralPath $reviewTarget -ErrorAction Stop).Hash
+Add-Type -AssemblyName System.IO.Compression
+$zip = [IO.Compression.ZipFile]::Open($reviewArchive, [IO.Compression.ZipArchiveMode]::Create)
+try {
+    $bytes = [Text.Encoding]::UTF8.GetBytes('Destination review fixture.')
+    $stamp = [DateTimeOffset]::new(2024, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
+    for ($i = 0; $i -lt $reviewCount; ++$i) {
+        $name = 'review-{0:D5} & status.txt' -f $i
+        $entry = $zip.CreateEntry($name, [IO.Compression.CompressionLevel]::NoCompression)
+        $entry.LastWriteTime = $stamp
+        $stream = $entry.Open()
+        try { $stream.Write($bytes, 0, $bytes.Length) }
+        finally { $stream.Dispose() }
+    }
+} finally { $zip.Dispose() }
+$reviewArchiveHash = (Get-FileHash -LiteralPath $reviewArchive -ErrorAction Stop).Hash
+```
+
+1. Check only `$reviewArchive` in Queue. Choose `$reviewDestination` and **Ask before overwriting**. Open Preview. At both display scales, scroll by pointer, use Home then Down for the first member and End for the last. Confirm `$reviewFirst` reports `File exists`, `$reviewLast` reports `New`, and the member label stays readable. Save a capture from each display.
+2. Leave Preview and choose **Start**. Activate **Stop** while progress reads `Checking destination`. Wait for the operation to end and run the byte check below. If the overwrite prompt appears first, cancel it and retry. For a longer review, repeat fixture setup in a fresh `$root` with `$reviewCount = 65536`. Record the Stop attempt as inconclusive if every review finishes before Stop.
+3. After a successful Stop, choose **Start** again. Confirm the new overwrite prompt names `$reviewTarget` and gives initial focus to **Cancel**. Cancel it and run the same byte check. Record the observed phases and where focus returned after Stop and Cancel.
+
+```powershell
+$reviewEntries = @(Get-ChildItem -LiteralPath $reviewDestination -Force -ErrorAction Stop)
+if ($reviewEntries.Count -ne 1 -or $reviewEntries[0].Name -cne $reviewFirst -or
+    (Get-FileHash -LiteralPath $reviewTarget -ErrorAction Stop).Hash -cne $reviewTargetHash -or
+    (Get-FileHash -LiteralPath $reviewArchive -ErrorAction Stop).Hash -cne $reviewArchiveHash) {
+    throw 'Destination review changed the source ZIP or the destination contents.'
+}
+```
+
 #### Record desktop acceptance
 
 Keep one record with the tested source revision, package and GUI SHA-256, Windows build, display scales, and monitor positions. For each row, record what Narrator spoke, what the app showed, and where focus landed. Attach both display captures and retain the PowerShell results. Record any mismatch with the tested input and action.
@@ -189,6 +233,8 @@ Keep one record with the tested source revision, package and GUI SHA-256, Window
 | Explicit Allow and second destination | Recovered hashes, unrelated file hash and source archive hash |
 | Blocked member on each monitor | Archive count, member conflict and unchanged directory |
 | Unicode Path and emoji | Displayed names, inventory names and restored bytes |
+| Many-member Preview on each monitor | First and last names, states, scroll position and captures |
+| Stop during destination review and fresh Start | File count, archive hash, progress phase, unchanged destination and retry prompt |
 
 The session passes when the user can distinguish new, existing and blocked members before writing, observed focus stays usable across the display boundary, and the final restore respects the recorded choice when filesystem state changes.
 
