@@ -898,6 +898,55 @@ function Test-MatrixExpectedDigestExtraction {
         -Label 'Repeated extraction digest' -ExpectedText 'extract accepts only one --expect-sha256 value'
 }
 
+# Purpose: Exercise exact native member recovery through the packaged CLI.
+# Inputs: Root is an owned fixture directory; CLI output and the original source bytes are independent oracles.
+# Outputs: Requires one matching staged file and refusals that leave no staged or final output.
+function Test-MatrixNativeMemberExtraction {
+    param([string]$Root)
+    $source = Join-Path $Root 'tree'
+    $nested = Join-Path $source 'reports'
+    New-Item -ItemType Directory -Path $nested -Force | Out-Null
+    $filename = "caf$([char]0xE9) sales.csv"
+    $member = "tree/reports/$filename"
+    $selected = Join-Path $nested $filename
+    [IO.File]::WriteAllBytes($selected, [byte[]]@(10, 200, 39, 255))
+    [IO.File]::WriteAllText((Join-Path $source 'unrelated.txt'), 'unselected text')
+    $archive = Join-Path $Root 'capture.flzip'
+    Invoke-FlitzZipMatrixCommand -Label 'Create native member recovery fixture' `
+        -Arguments @('compress', '--force-cpu', '--output', $archive, '--', $source) | Out-Null
+    $inspection = Invoke-FlitzZipMatrixCommand -Label 'Inspect native member recovery fixture' `
+        -Arguments @('inspect', '--json', '--', $archive) | ConvertFrom-Json
+    $reported = @($inspection.members | Where-Object { $_.path -ceq $member -and $_.kind -ceq 'file' })
+    if ($reported.Count -ne 1) { throw 'Inspection must report the exact Unicode member path.' }
+
+    $output = Join-Path $Root 'selected'
+    $restore = @('extract', '--validate-before-publish', '--member', $reported[0].path, '--output', $output)
+    $result = Invoke-FlitzZipMatrixCommand -Label 'Restore a single inspected native member' `
+        -Arguments ($restore + @('--force-cpu', '--', $archive))
+    if ($result[-1] -cnotmatch '^entries=1 input_bytes=\d+ output_bytes=4 .+ scope=member$' -or
+        @(Get-ChildItem -LiteralPath $output -File -Recurse).Count -ne 1) {
+        throw 'Selective restore must report and publish only one four-byte member.'
+    }
+    Test-MatrixFileMatch -ExpectedFile $selected -ActualFile (Join-Path $output $member)
+
+    $absent = Join-Path $Root 'absent'
+    $reject = @('extract', '--validate-before-publish', '--output', $absent, '--member')
+    Invoke-ExpectedMatrixFailure -Arguments ($reject + @('tree/reports', $archive)) `
+        -Label 'Directory as member selector' -ExpectedText 'member is a directory'
+    Invoke-ExpectedMatrixFailure -Arguments ($reject + @($member.ToUpperInvariant(), $archive)) `
+        -Label 'Wrong case member selector' -ExpectedText 'member not found'
+    Invoke-ExpectedMatrixFailure -Arguments ($reject + @($member, '--member', $member, $archive)) `
+        -Label 'Repeated member selector' -ExpectedText '--member accepts one file per extraction'
+    $zip = Join-Path $Root 'capture.zip'
+    Invoke-FlitzZipMatrixCommand -Label 'Create ZIP member rejection fixture' `
+        -Arguments @('compress', '--format', 'zip', '--output', $zip, '--', $source) | Out-Null
+    Invoke-ExpectedMatrixFailure -Arguments ($reject + @($member, $zip)) `
+        -Label 'ZIP member selection' -ExpectedText '--member is supported only for native FLZIP extraction'
+    if ((Test-Path -LiteralPath $absent) -and @(Get-ChildItem -LiteralPath $absent -Force).Count) {
+        throw 'Rejected member selection must leave no staged or final output.'
+    }
+}
+
 # Purpose: Parse one `flitzzip_cli formats` line into structured metadata.
 # Inputs: `Line` is one machine-readable registry record.
 # Outputs: Returns a format object or throws when the CLI contract changes.
@@ -1593,6 +1642,7 @@ try {
     Test-MatrixJsonVerification -Root (Join-Path $work 'json-verification')
     Test-MatrixExpectedDigest -Root (Join-Path $work 'expected-digest')
     Test-MatrixExpectedDigestExtraction -Root (Join-Path $work 'expected-digest-extraction')
+    Test-MatrixNativeMemberExtraction -Root (Join-Path $work 'native-member-extraction')
     Test-MatrixUnicodePath -Root (Join-Path $work 'unicode')
     Test-MatrixLegacyName -Root (Join-Path $work 'legacy-names')
     $fixtures = Initialize-FormatMatrixFixture -Root (Join-Path $work "fixtures")

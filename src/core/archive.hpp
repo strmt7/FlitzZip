@@ -7,6 +7,7 @@
 
 #include <filesystem>
 #include <optional>
+#include <string_view>
 #include <vector>
 
 namespace flitzzip {
@@ -78,6 +79,15 @@ OperationStats compress_flzip(const std::vector<std::filesystem::path>& sources,
 // Files published before a later failure can remain. Callers that need a private first pass supply a staged root.
 OperationStats extract_flzip(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                              const ExtractOptions& options, const ProgressCallback& progress_callback = {});
+
+// Purpose: Restore one exact file from a native archive.
+// Inputs: `member` is the case-sensitive UTF-8 path reported by inspection. Source, output root, options and
+// optional observer follow the full extraction contract.
+// Outputs: Returns statistics for one published file. Admits the full index and checks the selected payload and CRC.
+// Throws for a missing member, a directory selector, or an extraction failure.
+OperationStats extract_flzip_member(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
+                                    std::string_view member, const ExtractOptions& options,
+                                    const ProgressCallback& progress_callback = {});
 
 // Purpose: Read back a native FLZIP archive without creating extracted files.
 // Inputs: `archive_path` names the source, which stays pinned for the call. `options` selects decode policy. Optional

@@ -2156,6 +2156,59 @@ TEST_CASE(flzip_verify_rejects_corrupt_payload) {
     std::filesystem::remove_all(root);
 }
 
+// Purpose: Restore one file even when an unrelated payload cannot pass its CRC.
+// Inputs: Independent raw fixture with a legacy path spelling and a changed byte in the unselected file.
+// Outputs: Selected output bytes and progress match the fixture. Full verification and wrong-case selection fail.
+TEST_CASE(flzip_extract_member_scopes_readback_and_progress) {
+    const auto root = test_temp_dir("flzip-member");
+    const auto archive = root / "archive.flzip";
+    const std::string payload = "selected payload";
+    write_raw_test_archive(archive, {{"unrelated.bin", "unrelated payload"}, {"nested\\report.txt", payload}});
+    {
+        std::fstream file(archive, std::ios::binary | std::ios::in | std::ios::out);
+        file.put('X');
+        file.close();
+        REQUIRE_TRUE(!file.fail());
+    }
+
+    const flitzzip::ExtractOptions options{.gpu_required = false, .force_cpu = true};
+    const auto output = root / "out";
+    flitzzip::ProgressSnapshot finished;
+    const auto stats = flitzzip::extract_flzip_member(archive, output, "nested/report.txt", options,
+                                                      [&](const auto& progress) { finished = progress; });
+    REQUIRE_EQ(stats.input_bytes, std::filesystem::file_size(archive));
+    REQUIRE_EQ(stats.output_bytes, payload.size());
+    REQUIRE_EQ(stats.entries, 1U);
+    REQUIRE_TRUE(!stats.gpu_used);
+    REQUIRE_EQ(finished.total_entries, 1U);
+    REQUIRE_EQ(finished.completed_entries, 1U);
+    REQUIRE_EQ(finished.total_bytes, payload.size());
+    REQUIRE_EQ(finished.processed_bytes, payload.size());
+    REQUIRE_EQ(count_regular_files(output), 1U);
+    std::ifstream restored(output / "nested" / "report.txt", std::ios::binary);
+    REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(restored), std::istreambuf_iterator<char>()), payload);
+    restored.close();
+
+    bool rejected = false;
+    try {
+        (void)flitzzip::verify_flzip(archive, options);
+    } catch (const flitzzip::ArchiveError& error) {
+        rejected = std::string_view(error.what()).find("CRC mismatch") != std::string_view::npos;
+    }
+    REQUIRE_TRUE(rejected);
+
+    rejected = false;
+    const auto absent = root / "absent";
+    try {
+        (void)flitzzip::extract_flzip_member(archive, absent, "nested/REPORT.TXT", options);
+    } catch (const flitzzip::ArchiveError& error) {
+        rejected = std::string_view(error.what()).find("member not found") != std::string_view::npos;
+    }
+    REQUIRE_TRUE(rejected);
+    REQUIRE_TRUE(!std::filesystem::exists(absent));
+    std::filesystem::remove_all(root);
+}
+
 // Purpose: Verify failed extraction removes decoded temporary data before publishing a final file.
 // Inputs: A raw-payload archive with one payload byte modified to force a CRC mismatch after decode.
 // Outputs: Throws if extraction succeeds or leaves a partial target file behind.

@@ -227,6 +227,24 @@ returns `"readback":"complete"` and `"gpu_used":false` in JSON.
 & $FlitzZip extract --force-cpu --output "restored" "archive.flzip"
 ```
 
+### Restore one file from a native archive
+
+Read the exact `members[].path` from `inspect --json`, then pass it to
+`extract --member`. The match is case-sensitive. Quote paths containing spaces.
+
+```powershell
+& $FlitzZip extract --force-cpu --member "folder/reports/sales.csv" --output "restored" -- "archive.flzip"
+```
+
+FlitzZip checks the full archive index, then reads and verifies the selected
+file's payload and CRC before publishing it at its archived relative path.
+Missing files and directory selectors fail. Unselected payloads are outside the
+readback scope. Use `verify` to check every payload. An explicit `--expect-sha256`
+or `--sha256` still reads the whole source archive to compute its digest.
+Overwrite and staged publication work as with a full restore. The extraction
+summary reports `scope=member`, one restored file and its decoded bytes.
+`input_bytes` reports the archive's size on disk.
+
 ## Create and restore a native GPU archive
 
 ```powershell
@@ -361,7 +379,7 @@ entire destination tree, including files that were already there and empty
 directories. Use fresh destinations when comparing the output digests of
 repeated restores.
 
-With `extract --validate-before-publish`, FlitzZip stages the archive and
+With `extract --validate-before-publish`, FlitzZip stages the selected output and
 checks the final paths before starting the merge. A file-versus-directory
 conflict, a reparse point or a target that refers to the source archive stops
 the merge. Each final file is published atomically. Later filesystem changes
@@ -446,6 +464,7 @@ FlitzZip prerelease build. [Recovery commands](troubleshooting.md#unix-compress-
 | `--workers`, `--inflight`, `--block-size-kib` | Native operation controls; consult `--help` for each command's accepted options and ranges. |
 | `--verify-after-write` | Read back the private archive before replacement. See `can_verify_after_write` in `formats --json`. |
 | `--overwrite` | Allow replacement during extraction or preview that policy with `inspect --output`. ZIP, ZIPX, the TAR family, 7z, WIM, CPIO, CPIO.GZ, RPM, ISO, XAR, LHA and ARJ also apply available archived modification times to existing explicit directory entries. |
+| `--member <archive-path>` | Restore one exact file from a native FLZIP archive. Find its case-sensitive archive path with `inspect --json`. |
 | `--validate-before-publish` | Stage extraction and check destination conflicts before publishing final files. |
 | `--sha256`, `--defender-scan` | Optional integrity hashing or bounded Microsoft Defender checks; additional passes are explicit. |
 | `--expect-sha256 <64-hex-digits>` | Require a matching source digest before inspection, payload verification, or restoration. |

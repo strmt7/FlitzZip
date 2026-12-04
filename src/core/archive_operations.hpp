@@ -66,6 +66,8 @@ struct ArchiveExtractionOptions {
     UnixCompressAlignment unix_compress_alignment = UnixCompressAlignment::Automatic;
     // The active transaction is borrowed for this exact private output directory and may receive adapter metadata.
     DirectoryPublishTransaction* staging = nullptr;
+    // Exact FLZIP file path, borrowed until extraction returns.
+    std::optional<std::string_view> member;
 };
 
 // Purpose: Restore an archive using the reader registered for `format`.

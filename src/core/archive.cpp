@@ -27,6 +27,7 @@
 #include <future>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -678,14 +679,15 @@ ArchiveValidationSummary validate_archive_index_metadata(const ArchiveIndex& ind
 // One counter for every value of the single-byte wire kind. Archive admission bounds the total to kMaxArchiveBlocks.
 using FlzipMethodCounts = std::array<std::uint32_t, 256>;
 
-// Admit all advertised composition stages before allocating codec work or publishing any entry.
-// Index and entry metadata must already be validated. Read at most 52 fixed bytes
-// per composition into reusable stack storage, never codec bodies or decoded data. Inspection can
-// collect the physical top-level methods in this same pass without opening additional payload windows.
-void validate_archive_payload_headers(std::ifstream& input, const ArchiveIndex& index, std::uint64_t archive_size,
-                                      const ProgressCheckpoint& checkpoint, FlzipMethodCounts* method_counts) {
+// Purpose: Admit composition stages before allocating decode work or publishing files.
+// Inputs: `entries` contains admitted metadata. `input`, `archive_size`, and `version` identify its source.
+// Outputs: Checks fixed headers and optionally fills `method_counts`. Reads at most 52 bytes per composition.
+void validate_archive_payload_headers(std::ifstream& input, std::span<const ArchiveEntry> entries,
+                                      std::uint64_t archive_size, std::uint32_t version,
+                                      const ProgressCheckpoint& checkpoint,
+                                      FlzipMethodCounts* method_counts = nullptr) {
     std::array<std::byte, kMaxEncodedBlockVersionPrefixBytes> prefix{};
-    for (const auto& entry : index.entries) {
+    for (const auto& entry : entries) {
         invoke_archive_checkpoint(checkpoint);
         for (std::size_t i = 0; i < entry.blocks.size(); ++i) {
             if (i % kBlockMetadataCheckpointStride == 0) {
@@ -702,7 +704,7 @@ void validate_archive_payload_headers(std::ifstream& input, const ArchiveIndex& 
             const auto offset = payload_window_offset(entry, archive_size, block.encoded_offset, block.encoded_len);
             const auto window = std::span(prefix).first(bytes);
             read_payload_at(input, offset, window);
-            if (minimum_archive_version_for_encoded_header(block, window) > index.version) {
+            if (minimum_archive_version_for_encoded_header(block, window) > version) {
                 throw ArchiveError("archive composition stage is not supported by its version");
             }
         }
@@ -714,15 +716,62 @@ struct ValidatedArchiveIndex {
     ArchiveValidationSummary validation;
 };
 
-// Native readers admit paths, extents and fixed headers before decoding or returning an inventory.
-// Return owned metadata and its matching resource summary; codec bodies remain unvalidated.
+// Purpose: Admit archive-wide paths, extents and block geometry.
+// Inputs: `input` is the open archive. `checkpoint` observes cancellable metadata work.
+// Outputs: Returns owned archive metadata and its resource summary. This pass reads index bytes.
+ValidatedArchiveIndex read_validated_index_metadata(std::ifstream& input, const ProgressCheckpoint& checkpoint) {
+    auto index = read_index_from_file(input, checkpoint);
+    const auto validation = validate_archive_index_metadata(index, checkpoint);
+    return {.index = std::move(index), .validation = validation};
+}
+
+// Purpose: Admit the full archive's metadata and fixed payload headers.
+// Inputs: `input` and `archive_size` identify the source. `checkpoint` observes cancellable work.
+// Outputs: Returns owned metadata and a resource summary, and optionally fills `method_counts`.
 ValidatedArchiveIndex read_validated_index_from_file(std::ifstream& input, std::uint64_t archive_size,
                                                      const ProgressCheckpoint& checkpoint = {},
                                                      FlzipMethodCounts* method_counts = nullptr) {
-    auto index = read_index_from_file(input, checkpoint);
-    const auto validation = validate_archive_index_metadata(index, checkpoint);
-    validate_archive_payload_headers(input, index, archive_size, checkpoint, method_counts);
-    return {.index = std::move(index), .validation = validation};
+    auto admitted = read_validated_index_metadata(input, checkpoint);
+    validate_archive_payload_headers(input, admitted.index.entries, archive_size, admitted.index.version, checkpoint,
+                                     method_counts);
+    return admitted;
+}
+
+// Purpose: Resolve one file by the case-sensitive archive path reported by inspection.
+// Inputs: `entries` borrows the admitted index. `member` is the requested UTF-8 archive path.
+// Outputs: Returns a borrowed entry or throws for a missing member or directory.
+const ArchiveEntry& find_archive_file(std::span<const ArchiveEntry> entries, std::string_view member,
+                                      const ProgressCheckpoint& checkpoint) {
+    const auto key = normalize_archive_path_key(std::string(member));
+    auto match = std::ranges::find(entries, key, &ArchiveEntry::path);
+    if (match == entries.end()) {
+        match = std::ranges::find_if(entries, [&](const ArchiveEntry& entry) {
+            invoke_archive_checkpoint(checkpoint);
+            return normalize_archive_path_key(entry.path) == key;
+        });
+    }
+    if (match == entries.end()) {
+        throw ArchiveError("archive member not found: " + key);
+    }
+    if (match->directory) {
+        throw ArchiveError("archive member is a directory: " + key);
+    }
+    return *match;
+}
+
+// Purpose: Size the decode window and progress totals for a selected file.
+// Inputs: `entry` is an admitted regular file. `checkpoint` observes descriptor traversal.
+// Outputs: Returns the file's decoded extent and its largest block size.
+ArchiveValidationSummary summarize_archive_file(const ArchiveEntry& entry, const ProgressCheckpoint& checkpoint) {
+    ArchiveValidationSummary summary{.total_uncompressed_bytes = entry.uncompressed_size};
+    for (std::size_t i = 0; i < entry.blocks.size(); ++i) {
+        if (i % kBlockMetadataCheckpointStride == 0) {
+            invoke_archive_checkpoint(checkpoint);
+        }
+        summary.largest_decoded_block_bytes =
+            std::max<std::uint64_t>(summary.largest_decoded_block_bytes, entry.blocks[i].uncompressed_len);
+    }
+    return summary;
 }
 
 // Purpose: Resolve the decode window used for memory budgeting and block grouping.
@@ -1005,8 +1054,14 @@ OperationStats compress_flzip(const std::vector<std::filesystem::path>& sources,
     return stats;
 }
 
-OperationStats extract_flzip(const std::filesystem::path& requested_archive, const std::filesystem::path& destination,
-                             const ExtractOptions& options, const ProgressCallback& progress_callback) {
+namespace {
+
+// Purpose: Restore all entries or one exact file through the same verified publication path.
+// Inputs: Archive source and output root, decode options, an optional file selector and a borrowed observer.
+// Outputs: Returns statistics for the restored entries and propagates admission, decode, or publication failures.
+OperationStats extract_flzip_impl(const std::filesystem::path& requested_archive,
+                                  const std::filesystem::path& destination, const ExtractOptions& options,
+                                  std::optional<std::string_view> member, const ProgressCallback& progress_callback) {
     validate_archive_options(options.chunk_size, options.block_size, options.worker_count, options.max_inflight_chunks);
     const auto gpu_telemetry = std::make_shared<GpuTelemetry>();
     const auto started = std::chrono::steady_clock::now();
@@ -1021,7 +1076,14 @@ OperationStats extract_flzip(const std::filesystem::path& requested_archive, con
     }
     const auto archive_size = archive_source.size();
     const auto preparation = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
-    auto [index, validation] = read_validated_index_from_file(input, archive_size, preparation);
+    auto [index, validation] = read_validated_index_metadata(input, preparation);
+    std::span<const ArchiveEntry> entries = index.entries;
+    if (member) {
+        const auto& file = find_archive_file(entries, *member, preparation);
+        entries = std::span(&file, 1);
+        validation = summarize_archive_file(file, preparation);
+    }
+    validate_archive_payload_headers(input, entries, archive_size, index.version, preparation);
     const auto decode_window_bytes = resolve_decode_window_bytes(options, validation);
     auto budget = resolve_pipeline_budget(decode_window_bytes, options.worker_count, options.max_inflight_chunks,
                                           nullptr, index.version >= 9U);
@@ -1032,15 +1094,15 @@ OperationStats extract_flzip(const std::filesystem::path& requested_archive, con
         make_owned_decode_pool(GpuCodecOptions{.require_gpu = options.gpu_required, .force_cpu = options.force_cpu});
     create_verified_directories(destination);
     ProgressState progress;
-    progress.start(OperationKind::Extract, validation.total_uncompressed_bytes, index.entries.size());
+    progress.start(OperationKind::Extract, validation.total_uncompressed_bytes, entries.size());
     OperationStats stats;
     stats.input_bytes = archive_size;
     stats.output_bytes = validation.total_uncompressed_bytes;
-    stats.entries = index.entries.size();
+    stats.entries = entries.size();
     stats.workers = budget.workers;
     stats.inflight_chunks = budget.inflight_chunks;
 
-    for (const auto& entry : index.entries) {
+    for (const auto& entry : entries) {
         // Directory entries are materialized directly; file entries follow the temp-publish path below.
         if (progress.cancelled()) {
             throw ArchiveError("operation cancelled");
@@ -1105,13 +1167,26 @@ OperationStats extract_flzip(const std::filesystem::path& requested_archive, con
         progress.finish_entry();
         publish_progress(progress, progress_callback);
     }
-    if (index.entries.empty()) {
+    if (entries.empty()) {
         publish_progress(progress, progress_callback);
     }
     decode_pool.reset();
     stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
     stats.gpu_runtime = snapshot_gpu_telemetry(*gpu_telemetry);
     return stats;
+}
+
+}  // namespace
+
+OperationStats extract_flzip(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
+                             const ExtractOptions& options, const ProgressCallback& progress_callback) {
+    return extract_flzip_impl(archive_path, destination, options, std::nullopt, progress_callback);
+}
+
+OperationStats extract_flzip_member(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
+                                    std::string_view member, const ExtractOptions& options,
+                                    const ProgressCallback& progress_callback) {
+    return extract_flzip_impl(archive_path, destination, options, member, progress_callback);
 }
 
 OperationStats verify_flzip(const std::filesystem::path& requested_archive, const ExtractOptions& options,

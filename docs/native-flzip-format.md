@@ -172,6 +172,13 @@ conventions over the complete decoded file in block order. Each Fill descriptor
 repeats its fill byte and consumes zero encoded bytes. The other CPU methods
 use contiguous encoded extents within the member payload.
 
+Selective restore uses the file's existing absolute payload offset and block
+descriptors. The reader admits archive-wide metadata and path relationships,
+then checks fixed payload headers, decodes blocks and compares the CRC for the
+selected file. This works with the existing wire versions. Full extraction,
+verification and inspection retain their archive-wide header checks.
+[Selective restore command](cli.md#restore-one-file-from-a-native-archive)
+
 To check the CPU writer on a Windows developer build, run
 `tools\compatibility_interop_smoke.ps1 -Configuration Release`. Its native
 fixture uses the public CLI to create a version-six archive with Raw, Fill,

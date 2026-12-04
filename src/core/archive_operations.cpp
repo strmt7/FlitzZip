@@ -119,6 +119,9 @@ OperationStats extract_unix_compress(const Path& archive, const Path& output, co
 
 OperationStats extract_native(const Path& archive, const Path& output, const ArchiveExtractionOptions& options,
                               const ProgressCallback& progress) {
+    if (options.member) {
+        return extract_flzip_member(archive, output, *options.member, options.native, progress);
+    }
     return extract_flzip(archive, output, options.native, progress);
 }
 
@@ -382,6 +385,9 @@ OperationStats extract_archive_as(ArchiveFormat format, const Path& archive, con
                                   const ArchiveExtractionOptions& options, const ProgressCallback& progress) {
     if (format == ArchiveFormat::Unknown) {
         throw ArchiveError("unable to detect archive format: " + path_diagnostic_utf8(archive));
+    }
+    if (options.member && format != ArchiveFormat::FlitzZip) {
+        throw ArchiveError("member selection is supported only for native FLZIP extraction");
     }
     if (const auto* route = route_for(format)) {
         return route->extract(archive, destination, options, progress);

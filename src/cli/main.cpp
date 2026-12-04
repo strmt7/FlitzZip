@@ -307,6 +307,7 @@ struct CliExtractCommand {
     bool sha256 = false;
     bool defender_scan = false;
     bool validate_before_publish = false;
+    std::optional<std::string> member;
     std::optional<std::string> expected_sha256;
     std::filesystem::path output;
     std::filesystem::path archive;
@@ -497,6 +498,14 @@ CliExtractCommand parse_extract_command(const std::vector<std::string>& args) {
             command.name_encoding = flitzzip::parse_archive_name_encoding(require_arg(args, i, "--name-encoding"));
         } else if (args[i] == "--z-alignment") {
             command.z_alignment = parse_unix_compress_alignment(require_arg(args, i, "--z-alignment"));
+        } else if (args[i] == "--member") {
+            if (command.member) {
+                throw flitzzip::ArchiveError("--member accepts one file per extraction");
+            }
+            command.member = require_arg(args, i, "--member");
+            if (command.member->empty()) {
+                throw flitzzip::ArchiveError("--member requires an archive file path");
+            }
         } else if (args[i] == "--output") {
             command.output = cli_path_argument(require_arg(args, i, "--output"));
         } else if (args[i] == "--require-gpu") {
@@ -547,7 +556,8 @@ flitzzip::OperationStats extract_by_format(flitzzip::ArchiveFormat archive_forma
                                                     .max_inflight_chunks = command.inflight},
                                          .name_encoding = command.name_encoding,
                                          .unix_compress_alignment = command.z_alignment,
-                                         .staging = target.staging});
+                                         .staging = target.staging,
+                                         .member = command.member});
 }
 
 // Purpose: Execute the `extract` CLI command.
@@ -575,6 +585,9 @@ int run_extract_command(const std::vector<std::string>& args) {
     }
     const auto archive_format = resolve_cli_archive_format(command.format, archive_source.path(), true);
     reject_unsupported_cli_format(archive_format, "extract");
+    if (command.member && archive_format != flitzzip::ArchiveFormat::FlitzZip) {
+        throw flitzzip::ArchiveError("--member is supported only for native FLZIP extraction");
+    }
     if (command.name_encoding && !flitzzip::archive_format_info(archive_format).supports_name_encoding) {
         throw flitzzip::ArchiveError(
             "--name-encoding is supported only for formats with selectable member name encoding");
@@ -601,7 +614,7 @@ int run_extract_command(const std::vector<std::string>& args) {
     if (matched_hash) {
         print_expected_sha256_match(*matched_hash);
     }
-    flitzzip::cli::print_operation_stats(std::cout, stats);
+    flitzzip::cli::print_operation_stats(std::cout, stats, command.member.has_value());
     if (command.sha256) {
         print_integrity_result(flitzzip::hash_path(command.output, flitzzip::IntegrityMode::Sha256),
                                "output_integrity");

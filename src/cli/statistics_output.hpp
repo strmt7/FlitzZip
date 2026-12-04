@@ -40,15 +40,21 @@ inline void write_gpu_runtime_stats(std::ostream& output, const GpuRuntimeStats&
 
 // Purpose: Render a completed archive operation's statistics.
 // Inputs: `output` is a borrowed stream and `stats` contains the adapter's completed counters and timings.
+// `member_only` marks a restore whose input byte count describes the full source archive.
 // Outputs: Writes one newline-terminated record with phase values only when supplied. Stream failures follow the
 // caller's exception policy.
-inline void print_operation_stats(std::ostream& output, const OperationStats& stats) {
+inline void print_operation_stats(std::ostream& output, const OperationStats& stats, bool member_only = false) {
     output << "entries=" << stats.entries << " input_bytes=" << stats.input_bytes
            << " output_bytes=" << stats.output_bytes << " workers=" << stats.workers
            << " inflight_chunks=" << stats.inflight_chunks;
     write_gpu_runtime_stats(output, stats.gpu_runtime, stats.gpu_used);
-    output << " seconds=" << stats.seconds << " throughput_mib_s=" << mib_per_second(stats.input_bytes, stats.seconds)
-           << " compression_ratio=" << compression_ratio(stats.input_bytes, stats.output_bytes);
+    output << " seconds=" << stats.seconds;
+    if (member_only) {
+        output << " scope=member";
+    } else {
+        output << " throughput_mib_s=" << mib_per_second(stats.input_bytes, stats.seconds)
+               << " compression_ratio=" << compression_ratio(stats.input_bytes, stats.output_bytes);
+    }
     if (stats.phases) {
         output << " setup_seconds=" << stats.phases->setup_seconds << " stream_seconds=" << stats.phases->stream_seconds
                << " publication_seconds=" << stats.phases->publication_seconds;
