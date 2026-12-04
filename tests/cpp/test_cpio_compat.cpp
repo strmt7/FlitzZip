@@ -3,6 +3,7 @@
 #include "test_legacy_name.hpp"
 #include "test_compat_fixture.hpp"
 #include "test_archive_entry_progress.hpp"
+#include "test_archive_time.hpp"
 
 #include "core/archive_format.hpp"
 #include "core/archive_operations.hpp"
@@ -921,9 +922,7 @@ TEST_CASE(cpio_restore_preserves_unsigned_modification_times) {
     }
     const auto wrapped = root / "input.cpio.gz";
     (void)flitzzip::compress_gzip_file(plain, wrapped);
-    const auto date = [](std::uint64_t time) {
-        return std::filesystem::file_time_type::clock::from_sys(sys_seconds{seconds{time}});
-    };
+    const auto date = [](std::uint64_t time) { return flitzzip_test::filesystem_time(sys_seconds{seconds{time}}); };
     for (const bool wrapped_input : {false, true}) {
         const auto format = wrapped_input ? flitzzip::ArchiveFormat::CpioGzip : flitzzip::ArchiveFormat::Cpio;
         for (const bool staged : {false, true}) {
@@ -966,9 +965,7 @@ TEST_CASE(cpio_creation_snapshots_representable_modification_times) {
     std::filesystem::create_directories(source / "empty");
     std::ofstream(source / "endpoint") << "last CPIO second";
     std::ofstream(source / "early") << "before epoch";
-    const auto date = [](std::int64_t time) {
-        return std::filesystem::file_time_type::clock::from_sys(sys_seconds{seconds{time}});
-    };
+    const auto date = [](std::int64_t time) { return flitzzip_test::filesystem_time(sys_seconds{seconds{time}}); };
     std::filesystem::last_write_time(source / "endpoint", date(0xFFFFFFFFLL));
     std::filesystem::last_write_time(source / "early", date(-1));
     std::filesystem::last_write_time(source / "empty", date(1672531200));

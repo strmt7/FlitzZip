@@ -1,4 +1,5 @@
 #include "test_compat_fixture.hpp"
+#include "test_archive_time.hpp"
 #include "test_util.hpp"
 #include "test_legacy_name.hpp"
 #include "test_stream_progress.hpp"
@@ -1236,9 +1237,7 @@ TEST_CASE(ar_restore_preserves_nonzero_modification_times) {
         write_ar_member(output, "zero.txt/", "deterministic");
         write_ar_member(output, "empty.txt/", "unspecified", "");
     }
-    const auto date = [](std::int64_t time) {
-        return std::filesystem::file_time_type::clock::from_sys(sys_seconds{seconds{time}});
-    };
+    const auto date = [](std::int64_t time) { return flitzzip_test::filesystem_time(sys_seconds{seconds{time}}); };
     for (const bool staged : {false, true}) {
         const auto destination = root / (staged ? "staged" : "direct");
         flitzzip::extract_with_publication_context(
