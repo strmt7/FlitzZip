@@ -288,6 +288,7 @@ struct CliCompressCommand {
     bool compression_level_requested = false;
     bool neutron_star = false;
     bool verify_after_write = false;
+    bool deduplicate = false;
     bool sha256 = false;
     bool defender_scan = false;
     std::filesystem::path output;
@@ -393,6 +394,8 @@ CliCompressCommand parse_compress_command(const std::vector<std::string>& args) 
             command.compression_level_requested = true;
         } else if (args[i] == "--verify-after-write") {
             command.verify_after_write = true;
+        } else if (args[i] == "--deduplicate") {
+            command.deduplicate = true;
         } else if (args[i] == "--neutron-star") {
             command.neutron_star = true;
         } else if (args[i] == "--sha256") {
@@ -441,6 +444,7 @@ flitzzip::OperationStats compress_by_format(flitzzip::ArchiveFormat archive_form
     options.compression_mode =
         command.neutron_star ? flitzzip::NativeCompressionMode::NeutronStar : flitzzip::NativeCompressionMode::Standard;
     options.verify_after_write = command.verify_after_write;
+    options.deduplicate = command.deduplicate;
     return flitzzip::create_archive_as(archive_format, command.sources, command.output, options);
 }
 

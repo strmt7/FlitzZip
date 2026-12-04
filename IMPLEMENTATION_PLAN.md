@@ -30,6 +30,13 @@ Smaller read and per-file buffers address measured I/O amplification. The
 comparison record includes the solid 7z result, faster peer formats, and a
 shared-extent wire feasibility test. [CPU performance work](docs/development/competitive-performance.md)
 
+The optional CPU FLZIP writer now reuses exact duplicate payloads under
+independently restorable paths. The verified Win64 output was 62.5% smaller
+on the repeated binary fixture and 42.5% smaller across three source
+snapshots than ordinary FLZIP. Distinct files produced identical archive
+bytes with reuse enabled and disabled. All three archives also passed full
+recovery with the earlier reader. [Sizes and peer controls](docs/development/competitive-performance.md#deduplicating-writer)
+
 The exact `09c4019` Windows CPU package passed 1,539 native cases, all eight CTest suites and all 36 format routes. The matrix checked WIM preview, digest-qualified WIM, ARC and ARJ verification, and refusal while a writer held each source. The portable, installed and repaired executables verified the pinned WIM. The package checked 137 payload files, both recovery manuals, installation, repair and uninstall, and retained 18 desktop captures from FLZIP and CAB recovery. The evidence ZIP has SHA-256 `87fd94b37d47b8d5a32bbf0b416e7bb6142b4c23f8116d0f2d889ed45a335d5a`. [Windows package job](https://github.com/strmt7/FlitzZip/actions/runs/47362883167/job/145144822569) · [Package evidence](https://github.com/strmt7/FlitzZip/actions/runs/47362883167/artifacts/15856454175)
 
 The separate `09c4019` Windows 2025 Release build passed nine CTest suites and all 36 format routes. The packaged CAB capture showed the occupied file in preview and the same target in the overwrite prompt with Cancel focused. [Windows Release job](https://github.com/strmt7/FlitzZip/actions/runs/47362882962/job/145144823599) · [Desktop captures](https://github.com/strmt7/FlitzZip/actions/runs/47362883167/artifacts/15856454175)

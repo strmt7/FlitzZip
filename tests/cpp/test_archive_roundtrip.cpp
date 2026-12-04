@@ -1314,6 +1314,67 @@ TEST_CASE(flzip_cpu_single_and_multiple_inflight_archives_match) {
     std::filesystem::remove_all(root);
 }
 
+// Purpose: Reuse only byte-identical file payloads while retaining independent paths and verification.
+// Inputs: Two identical files and a same-size near match whose middle byte differs.
+// Outputs: Checks extent reuse, exact saved bytes, and complete and selective recovery of the original contents.
+TEST_CASE(flzip_cpu_deduplication_reuses_only_exact_file_bytes) {
+    const auto root = test_temp_dir("flzip-deduplicate");
+    const auto source = root / "files";
+    std::filesystem::create_directories(source);
+    std::string original(8192U, '\0');
+    std::uint32_t state = 0x4DA1827BU;
+    for (auto& byte : original) {
+        state ^= state << 13U;
+        state ^= state >> 17U;
+        state ^= state << 5U;
+        byte = static_cast<char>(state & 255U);
+    }
+    auto other = original;
+    other[other.size() / 2U] ^= 1;
+    const std::array names{"first.bin", "near.bin", "repeat.bin"};
+    for (const auto* name : names) {
+        const auto& contents = std::string_view(name) == "near.bin" ? other : original;
+        std::ofstream(source / name, std::ios::binary)
+            .write(contents.data(), static_cast<std::streamsize>(contents.size()));
+    }
+    const auto normal = root / "normal.flzip";
+    const auto deduplicated = root / "deduplicated.flzip";
+    flitzzip::CompressOptions options{.gpu_required = false, .force_cpu = true, .verify_after_write = true};
+    const auto normal_stats = flitzzip::compress_flzip({source}, normal, options);
+    options.deduplicate = true;
+    const auto saved_stats = flitzzip::compress_flzip({source}, deduplicated, options);
+    REQUIRE_EQ(saved_stats.entries, normal_stats.entries);
+    REQUIRE_EQ(saved_stats.input_bytes, normal_stats.input_bytes);
+    const auto index = read_test_archive_index(deduplicated);
+    REQUIRE_EQ(index.entries.size(), 4U);
+    const auto& first = index.entries[1];
+    const auto& different = index.entries[2];
+    const auto& repeat = index.entries[3];
+    REQUIRE_TRUE(first.payload_size > 0U);
+    REQUIRE_TRUE(different.payload_offset != first.payload_offset);
+    REQUIRE_EQ(repeat.payload_offset, first.payload_offset);
+    REQUIRE_EQ(repeat.payload_size, first.payload_size);
+    REQUIRE_EQ(normal_stats.output_bytes, saved_stats.output_bytes + first.payload_size);
+    REQUIRE_EQ(index.version, read_test_archive_index(normal).version);
+
+    const flitzzip::ExtractOptions extraction{.gpu_required = false, .force_cpu = true};
+    const auto full = root / "full";
+    (void)flitzzip::extract_flzip(deduplicated, full, extraction);
+    for (const auto* name : names) {
+        std::ifstream file(full / "files" / name, std::ios::binary);
+        const auto& expected = std::string_view(name) == "near.bin" ? other : original;
+        REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(file), {}), expected);
+    }
+    const auto single = root / "single";
+    (void)flitzzip::extract_flzip_member(deduplicated, single, "files/repeat.bin", extraction);
+    REQUIRE_EQ(count_regular_files(single), 1U);
+    {
+        std::ifstream file(single / "files" / "repeat.bin", std::ios::binary);
+        REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(file), {}), original);
+    }
+    std::filesystem::remove_all(root);
+}
+
 // Derive complete native CPU frame bytes directly from the upstream codecs,
 // independently of FlitzZip's candidate selection, chunking and archive writer.
 // Uniform blocks have no payload; strict comparisons retain earlier ties. The

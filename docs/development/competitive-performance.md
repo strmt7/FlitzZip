@@ -81,6 +81,41 @@ This was a handwritten wire fixture. A production writer needs candidate
 memory or handle limits, exact content comparison, regression coverage and
 measured compression and restore costs on both duplicate and disjoint inputs.
 
+### Deduplicating writer
+
+`compress --force-cpu --deduplicate --verify-after-write` implements exact
+file reuse with a rolling cache of up to 1,024 candidates and 24 MiB. A
+sampled CRC pair filters candidates. The writer compares every byte before
+reusing an extent. An unchanged extent stays independently readable by
+every indexed path. Borg already documents content-defined chunking for
+similar files with insertions and deletions. The FLZIP writer uses whole
+files and the existing archive format. [CLI option](../cli.md#store-repeated-files-once) · [Borg chunking](https://borgbackup.readthedocs.io/en/stable/internals/data-structures.html#chunks)
+
+| Corpus | Ordinary FLZIP | Deduplicated FLZIP | ZIP | Solid 7z | Non-solid 7z |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Eight 1 MiB files, six with identical bytes | 8,389,624 B | 3,146,744 B | 8,390,932 B | 3,148,344 B | 8,389,439 B |
+| Eight distinct 1 MiB files | 8,389,624 B | 8,389,624 B | 8,390,932 B | 8,389,445 B | 8,389,453 B |
+| 267 files from three source snapshots | 638,267 B | 367,315 B | 640,152 B | 134,364 B | 591,267 B |
+
+The Win64 CPU writer and 7-Zip 26.06 produced these complete archive sizes
+in the RAM-backed Wine setup. Each FLZIP creation completed readback, and
+7-Zip tested each of its archives. All five outputs restored every path and
+matched the independent file manifest in each corpus. The older Win64 reader
+also verified and restored each deduplicated archive. A staged selective
+restore recovered one exact path in each new archive. The distinct input
+produced byte-identical FLZIP files with reuse enabled and disabled.
+
+The repeated binary case cut complete size by 62.5% versus ordinary FLZIP
+and ZIP, with a size close to solid 7z and independent file access. For the
+three source snapshots, deduplicated FLZIP was 42.6% smaller than ZIP and
+37.9% smaller than non-solid 7z. Solid 7z required 63.4% fewer bytes than the
+deduplicated FLZIP on that corpus. The source fixture used the
+`src/core`, `src/cli` and `src/zip` trees from `c1bef06`, `ce7cd80` and
+`7334956`. Its sorted path-and-SHA-256 manifest digest was
+`c36e0a22bb9dec4391b6a70aa8dbeb0eb4c3e218d43c60b9a111f63beb1d3b32`.
+Use paired creation times with full readback before making a speed claim
+for deduplication.
+
 ## Implementation and evidence order
 
 1. **Bound native CPU overhead.** Size per-file stream buffers to the file
@@ -103,14 +138,13 @@ measured compression and restore costs on both duplicate and disjoint inputs.
    startup, source admission and archive publication. For restoration use both
    a fresh root and a staged merge into an occupied root. Match outputs
    against the same path and SHA-256 manifest.
-4. **Evaluate shared data without losing file access.** Prototype reuse of
-   byte-identical file payloads using existing indexed extents. Require exact
-   comparison before reuse and a bounded candidate catalog. Compare against
-   solid and non-solid 7z on repeated snapshots and disjoint controls. Check
-   a prior supported FLZIP reader and add a versioned reader contract before
-   introducing any representation that the old reader cannot interpret.
-   Evaluate trained Zstandard dictionaries separately on held-out small,
-   related files, counting dictionary and framing overhead.
+4. **Measure the cache and related-file size tradeoff.** Vary independent
+   snapshot size, distance between duplicates and the fraction of unchanged
+   files. Record memory, elapsed verified creation and recovery of a late file.
+   Include small documents and one-byte changes. Evaluate trained Zstandard
+   dictionaries separately on held-out related files and count dictionary
+   and framing overhead. Check an older reader before introducing any
+   representation outside the current wire contract.
 5. **Confirm measured wins on Windows.** Retain commands, exact source and
    executable identities, signed-off corpus sources, full sizes and each
    timing sample. Repeat on fast storage and with a deliberately cold read

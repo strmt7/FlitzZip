@@ -227,6 +227,22 @@ returns `"readback":"complete"` and `"gpu_used":false` in JSON.
 & $FlitzZip extract --force-cpu --output "restored" "archive.flzip"
 ```
 
+### Store repeated files once
+
+Use `--deduplicate` for repeated files in CPU FLZIP backups. Each original
+path remains available for full or selective restore.
+
+```powershell
+& $FlitzZip compress --format flzip --force-cpu --deduplicate --verify-after-write --output "snapshots.flzip" -- "snapshots"
+```
+
+FlitzZip compares exact bytes against a bounded cache of recent files. The
+writer considers files from 4 KiB through 8 MiB that fit in one input chunk
+and retains up to 1,024 candidates and 24 MiB of source bytes. Once a candidate
+leaves the cache, another occurrence may be encoded again. Files with
+distinct bytes use the standard encoding path. Use this option for repeated
+content when the extra comparison and cache memory are acceptable.
+
 ### Restore one file from a native archive
 
 Read the exact `members[].path` from `inspect --json`, then pass it to
@@ -463,6 +479,7 @@ FlitzZip prerelease build. [Recovery commands](troubleshooting.md#unix-compress-
 | `--require-gpu`, `--force-cpu` | Choose one native FLZIP backend. Use forced CPU for recovery, diagnostics or controlled comparisons. |
 | `--workers`, `--inflight`, `--block-size-kib` | Native operation controls; consult `--help` for each command's accepted options and ranges. |
 | `--verify-after-write` | Read back the private archive before replacement. See `can_verify_after_write` in `formats --json`. |
+| `--deduplicate` | Reuse exact file contents from a bounded cache during forced-CPU FLZIP creation. |
 | `--overwrite` | Allow replacement during extraction or preview that policy with `inspect --output`. ZIP, ZIPX, the TAR family, 7z, WIM, CPIO, CPIO.GZ, RPM, ISO, XAR, LHA and ARJ also apply available archived modification times to existing explicit directory entries. |
 | `--member <archive-path>` | Restore one exact file from a native FLZIP archive. Find its case-sensitive archive path with `inspect --json`. |
 | `--validate-before-publish` | Stage extraction and check destination conflicts before publishing final files. |

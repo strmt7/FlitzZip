@@ -172,6 +172,13 @@ conventions over the complete decoded file in block order. Each Fill descriptor
 repeats its fill byte and consumes zero encoded bytes. The other CPU methods
 use contiguous encoded extents within the member payload.
 
+Two file entries may describe the same complete payload extent with identical
+decoded size, CRC and block descriptors. Each retains its own path and
+descriptor records. The CPU writer can emit such entries after an exact
+source-byte comparison. Existing index offsets identify the extent with the
+same wire version required by its encoded blocks. Verification still
+checks each file entry. [Deduplicating writer](cli.md#store-repeated-files-once)
+
 Selective restore uses the file's existing absolute payload offset and block
 descriptors. The reader admits archive-wide metadata and path relationships,
 then checks fixed payload headers, decodes blocks and compares the CRC for the

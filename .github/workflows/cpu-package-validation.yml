@@ -32,6 +32,7 @@ on:
       - src/cli/usage_output.hpp
       - src/cli/verification_output.hpp
       - src/core/archive.*
+      - src/core/archive_file_reuse.hpp
       - src/core/archive_format.*
       - src/core/archive_operations.*
       - src/core/file_manifest.*

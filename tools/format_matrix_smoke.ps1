@@ -947,6 +947,42 @@ function Test-MatrixNativeMemberExtraction {
     }
 }
 
+# Purpose: Verify the packaged CPU deduplicating writer and both option refusals.
+# Inputs: Root is an owned fixture directory; two separately created files contain identical random bytes.
+# Outputs: Requires smaller complete output, successful readback, both original paths and preserved bytes.
+function Test-MatrixNativeDeduplication {
+    param([string]$Root)
+    $source = Join-Path $Root 'tree'
+    New-Item -ItemType Directory -Path $source -Force | Out-Null
+    $payload = [byte[]]::new(32768)
+    [Random]::new(1827).NextBytes($payload)
+    foreach ($name in @('first.bin', 'second.bin')) {
+        [IO.File]::WriteAllBytes((Join-Path $source $name), $payload)
+    }
+    $normal = Join-Path $Root 'normal.flzip'
+    $deduplicated = Join-Path $Root 'deduplicated.flzip'
+    $create = @('compress', '--force-cpu', '--verify-after-write')
+    Invoke-FlitzZipMatrixCommand -Label 'Create non-deduplicated FLZIP' `
+        -Arguments ($create + @('--output', $normal, '--', $source)) | Out-Null
+    Invoke-FlitzZipMatrixCommand -Label 'Create deduplicated FLZIP' `
+        -Arguments ($create + @('--deduplicate', '--output', $deduplicated, '--', $source)) | Out-Null
+    if ((Get-Item -LiteralPath $deduplicated).Length -ge (Get-Item -LiteralPath $normal).Length) {
+        throw 'Two identical nonempty native files must produce a smaller deduplicated archive.'
+    }
+    $restored = Join-Path $Root 'restored'
+    Invoke-FlitzZipMatrixCommand -Label 'Restore a deduplicated FLZIP' `
+        -Arguments @('extract', '--force-cpu', '--output', $restored, '--', $deduplicated) | Out-Null
+    Test-MatrixDirectoryMatch -ExpectedRoot $source -ActualRoot (Join-Path $restored 'tree')
+
+    $rejected = Join-Path $Root 'rejected.flzip'
+    $options = @('compress', '--deduplicate', '--output', $rejected)
+    Invoke-ExpectedMatrixFailure -Arguments ($options + @('--format', 'zip', '--', $source)) `
+        -Label 'ZIP deduplication' -ExpectedText 'only for native FLZIP compression'
+    Invoke-ExpectedMatrixFailure -Arguments ($options + @('--', $source)) `
+        -Label 'Deduplication without CPU selection' -ExpectedText 'requires forced CPU compression'
+    if (Test-Path -LiteralPath $rejected) { throw 'Rejected deduplication must leave the archive absent.' }
+}
+
 # Purpose: Parse one `flitzzip_cli formats` line into structured metadata.
 # Inputs: `Line` is one machine-readable registry record.
 # Outputs: Returns a format object or throws when the CLI contract changes.
@@ -1643,6 +1679,7 @@ try {
     Test-MatrixExpectedDigest -Root (Join-Path $work 'expected-digest')
     Test-MatrixExpectedDigestExtraction -Root (Join-Path $work 'expected-digest-extraction')
     Test-MatrixNativeMemberExtraction -Root (Join-Path $work 'native-member-extraction')
+    Test-MatrixNativeDeduplication -Root (Join-Path $work 'native-deduplication')
     Test-MatrixUnicodePath -Root (Join-Path $work 'unicode')
     Test-MatrixLegacyName -Root (Join-Path $work 'legacy-names')
     $fixtures = Initialize-FormatMatrixFixture -Root (Join-Path $work "fixtures")

@@ -3,6 +3,7 @@
 #include "core/path_text.hpp"
 
 #include "core/archive_encode_batch.hpp"
+#include "core/archive_file_reuse.hpp"
 #include "core/archive_index.hpp"
 #include "core/archive_stream_progress.hpp"
 #include "core/byte_plane_block.hpp"
@@ -155,8 +156,10 @@ PipelineBudget resolve_pipeline_budget(std::uint64_t chunk_size, std::uint32_t r
                                           kArchiveEncodeBatchFiles * (sizeof(BlockDescriptor) + sizeof(std::uint32_t));
         }
     }
+    const auto reuse_reserve =
+        compression && compression->deduplicate ? kArchiveFileReuseBytes + kMaxReusableArchiveFileBytes : 0U;
     const auto memory_limited_inflight =
-        resolve_host_pipeline_inflight_limit(query_host_memory_snapshot(), chunk_size, 0, workspace);
+        resolve_host_pipeline_inflight_limit(query_host_memory_snapshot(), chunk_size, reuse_reserve, workspace);
     const auto automatic_inflight = std::min({workers, memory_limited_inflight, kMaxInflightArchiveChunks});
     const auto inflight = requested_inflight == 0 ? automatic_inflight : requested_inflight;
     if (inflight > memory_limited_inflight) {
@@ -846,17 +849,32 @@ EncodedArchiveChunk encode_archive_chunk(std::vector<std::byte> chunk, const Gpu
     return {.encoded = std::move(encoded), .crc32 = crc, .uncompressed_size = chunk_size};
 }
 
+// Purpose: Describe a previously encoded extent under the current file's own archive name.
+// Inputs: `original` is the index entry for an exact byte match and `entry` supplies the current file metadata.
+// Outputs: Copies the checked extent, CRC and block descriptors, and accounts for the new index records.
+void reuse_archive_payload(const ArchiveEntry& original, ArchiveEntry& entry, std::uint64_t& archive_block_count) {
+    if (original.blocks.size() > kMaxArchiveBlocks - archive_block_count) {
+        throw ArchiveError("archive requires too many total blocks");
+    }
+    entry.payload_offset = original.payload_offset;
+    entry.payload_size = original.payload_size;
+    entry.crc32 = original.crc32;
+    entry.blocks = original.blocks;
+    archive_block_count += entry.blocks.size();
+}
+
 // Purpose: Compress one regular manifest file into a FLZIP entry while keeping memory bounded.
 // Inputs: `manifest_entry` identifies the source file, `options` and `budget` bound chunking and concurrency,
 // `gpu_telemetry` receives HIP metrics, `output` receives payload bytes, `entry` receives metadata, `stats` records
 // telemetry, `archive_block_count` tracks global limits, and `progress_callback` receives progress. Outputs: Mutates
 // `entry`, `stats`, `archive_block_count`, `archive_version`, and archive payload; throws on read, encode, write, or
-// resource-limit failure.
+// resource-limit failure. For optional reuse, `index` holds previous entries and `reuse` owns candidate bytes.
 void compress_manifest_file_entry(const ManifestEntry& manifest_entry, const CompressOptions& options,
                                   const PipelineBudget& budget, const std::shared_ptr<GpuTelemetry>& gpu_telemetry,
                                   std::ofstream& output, ArchiveEntry& entry, OperationStats& stats,
                                   std::uint64_t& archive_block_count, std::uint32_t& archive_version,
-                                  ProgressState& progress, const ProgressCallback& progress_callback) {
+                                  ProgressState& progress, const ProgressCallback& progress_callback,
+                                  const ArchiveIndex& index, ArchiveFileReuse* reuse) {
     const auto source_lock = lock_manifest_source(manifest_entry);
     auto input_buffer = make_file_stream_buffer(manifest_entry.size);
     std::ifstream input;
@@ -884,6 +902,8 @@ void compress_manifest_file_entry(const ManifestEntry& manifest_entry, const Com
     std::uint64_t payload_written = 0;
     std::uint32_t crc = 0;
     const bool inline_encode = options.force_cpu && (entry_chunks == 1U || budget.inflight_chunks == 1U);
+    const bool reusable = reuse && entry_chunks == 1U && entry.uncompressed_size >= kMinArchiveBlockBytes &&
+                          entry.uncompressed_size <= kMaxReusableArchiveFileBytes;
     std::deque<std::future<EncodedArchiveChunk>> pending;
     const auto write_chunk = [&](const EncodedArchiveChunk& result) {
         write_encoded_chunk(result, entry, output, stats, payload_written, archive_block_count, archive_version, crc);
@@ -906,7 +926,20 @@ void compress_manifest_file_entry(const ManifestEntry& manifest_entry, const Com
         remaining -= chunk_bytes;
         progress.add_bytes(chunk_bytes);
         publish_progress(progress, progress_callback);
-        if (inline_encode) {
+        if (reusable) {
+            if (remaining != 0) {
+                throw ArchiveError("source file ended unexpectedly: " +
+                                   path_diagnostic_utf8(manifest_entry.source_path));
+            }
+            if (const auto previous = reuse->find(chunk)) {
+                reuse_archive_payload(index.entries[*previous], entry, archive_block_count);
+                return;
+            }
+            write_chunk(encode_archive_chunk(chunk, gpu_options));
+            if (payload_written != 0) {
+                reuse->remember(std::move(chunk), index.entries.size());
+            }
+        } else if (inline_encode) {
             write_chunk(encode_archive_chunk(std::move(chunk), gpu_options));
         } else if (pending.size() >= budget.inflight_chunks) {
             flush_one();
@@ -955,6 +988,9 @@ OperationStats compress_flzip(const std::vector<std::filesystem::path>& sources,
     validate_archive_options(options.chunk_size, options.block_size, options.worker_count, options.max_inflight_chunks);
     validate_native_compression_policy(options.compression_mode, options.compression_level, options.gpu_required,
                                        options.force_cpu);
+    if (options.deduplicate && !options.force_cpu) {
+        throw ArchiveError("FLZIP deduplication requires forced CPU compression");
+    }
     // Worker callbacks complete within this operation and forward to the caller's original stateful target.
     auto progress_callback = borrow_archive_progress_callback(std::cref(callback));
     if (options.compression_mode == NativeCompressionMode::NeutronStar) {
@@ -984,6 +1020,10 @@ OperationStats compress_flzip(const std::vector<std::filesystem::path>& sources,
     stats.workers = budget.workers;
     stats.inflight_chunks = budget.inflight_chunks;
     std::uint64_t archive_block_count = 0;
+    std::optional<ArchiveFileReuse> reuse;
+    if (options.deduplicate) {
+        reuse.emplace();
+    }
     std::size_t entry_index = 0;
     while (entry_index < manifest.entries.size()) {
         if (progress.cancelled()) {
@@ -1017,12 +1057,14 @@ OperationStats compress_flzip(const std::vector<std::filesystem::path>& sources,
         }
 
         compress_manifest_file_entry(manifest_entry, options, budget, gpu_telemetry, output, entry, stats,
-                                     archive_block_count, index.version, progress, progress_callback);
+                                     archive_block_count, index.version, progress, progress_callback, index,
+                                     reuse ? &*reuse : nullptr);
         index.entries.push_back(std::move(entry));
         progress.finish_entry();
         ++entry_index;
     }
 
+    reuse.reset();
     publish_progress(progress, progress_callback);
     index.index_offset = stream_position(output);
     write_archive_index(output, index);

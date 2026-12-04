@@ -22,6 +22,7 @@ struct CompressOptions {
     int compression_level = kDefaultCompressionLevel;
     NativeCompressionMode compression_mode = NativeCompressionMode::Standard;
     bool verify_after_write = false;
+    bool deduplicate = false;  // Opt-in exact content reuse for forced-CPU FLZIP writers.
 };
 
 struct ExtractOptions {
