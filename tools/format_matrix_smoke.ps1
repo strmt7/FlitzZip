@@ -248,6 +248,7 @@ function Test-MatrixZipTimestampRestore {
         @{ Name = "future-$([char]0x4FDD)$([char]0x5B58).dat"; Time = [DateTimeOffset]::new(2107, 12, 31, 23, 59, 58, [TimeSpan]::Zero)
             Bytes = [byte[]]@(0x5A, 0, 0xAC, 0xFF) }
     )
+    Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip = [IO.Compression.ZipFile]::Open($archive, [IO.Compression.ZipArchiveMode]::Create)
     try {
