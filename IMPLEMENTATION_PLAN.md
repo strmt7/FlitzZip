@@ -74,15 +74,29 @@ and the FLZIP and CAB desktop restore decisions from the portable package.
 In a separate `a15a91e` Windows 2025 Release run, all archive tests passed.
 The job reported one failure in 1,555 cases. A native Settings Apply
 click reached the one-second message-dispatch limit before the job started
-compression. The first run's trace identifies the timed-out call without
-identifying its cause. Recheck that exact configuration before release.
-[Windows Release run](https://github.com/strmt7/FlitzZip/actions/runs/47396456224/job/145263214507) · [Failure log](https://github.com/strmt7/FlitzZip/actions/runs/47396456224/artifacts/15876342128)
+compression. The same test passed on the Windows 2022 Release package
+build and on the Windows 2025 Release retry at that commit. The retry
+passed all nine CTest suites and all 36 format routes. The cause of the
+first timeout remains open. [First Windows Release run](https://github.com/strmt7/FlitzZip/actions/runs/47396456224/job/145263214507) · [Failure log](https://github.com/strmt7/FlitzZip/actions/runs/47396456224/artifacts/15876342128) · [Windows Release retry](https://github.com/strmt7/FlitzZip/actions/runs/47396456224/job/145281578478)
+
+The exact Windows Debug CPU run passed all nine CTest suites and recorded
+23,794 of 26,330 measured lines. All 10 measured lines changed for the
+automatic CPU path ran. Across the CPU archive work since `c1bef06`, the
+report exercised 331 of 344 measured changed lines. The subsequent
+repository-policy step failed separately. [Windows Debug run](https://github.com/strmt7/FlitzZip/actions/runs/47396456224/job/145263213821) · [Coverage evidence](https://github.com/strmt7/FlitzZip/actions/runs/47396456224/artifacts/15878106497)
 
 The optimized Win64 CLI completed verified backup on the repeated-snapshot
 and zero-filled disk-image fixtures in 0.147 s and 0.183 s under Wine.
 Solid 7z took 1.999 s and 3.562 s at similar archive sizes. The source-tree
 control favored solid 7z for size and ZIP for verified creation time.
 [Optimized peer results](docs/development/competitive-performance.md#verified-backup-and-complete-restore) · [Reproducible inputs](docs/development/competitive-performance.md#reproduce-the-workload-inputs)
+
+The latest CPU Release build restored one file from a 300-member project
+archive into an occupied destination in 0.124 s with staged publication.
+Full staged recovery took 1.984 s. The exact-member operation preserved
+the 22 other occupied paths and the separate sentinel. Full staging cost
+more than direct recovery on this control, so profile final publication
+on native Windows. [Occupied-destination measurements](docs/development/competitive-performance.md#restore-into-an-occupied-directory)
 
 CPU-only packages now use the same inline processing and direct readback
 path with automatic backend selection. On the 193-file Win64 Debug control

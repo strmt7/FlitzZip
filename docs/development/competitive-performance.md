@@ -298,6 +298,12 @@ also verified and restored each deduplicated archive. A staged selective
 restore recovered one exact path in each new archive. The distinct input
 produced byte-identical FLZIP files with reuse enabled and disabled.
 
+Separate Release controls crossed the cache limits with 25 distinct 1 MiB
+files and 1,025 distinct 4 KiB files. An independent index reader confirmed
+that each oldest duplicate received a new offset and each recent duplicate
+reused its original offset. All 27 and 1,027 restored files matched their
+source SHA-256 values.
+
 The repeated binary case cut complete size by 62.5% versus ordinary FLZIP
 and ZIP, with a size close to solid 7z and independent file access. For the
 three source snapshots, deduplicated FLZIP was 42.6% smaller than ZIP and
@@ -367,6 +373,28 @@ Each edited snapshot replaced a different 4 KiB section of a common
 1 MiB image. Ordinary and deduplicated FLZIP produced byte-identical
 archives. Solid 7z used 83% fewer bytes than FLZIP and restored faster.
 This control establishes a size target for any future related-file scheme.
+
+### Restore into an occupied directory
+
+Each sample used the same `a15a91e` Release CLI, one worker and the
+839,824-byte FLZIP project archive. The fresh destination for each sample
+contained 23 conflicting paths and an unrelated sentinel. Both publication
+policies preserved the sentinel and matched the original source hashes at
+every restored path. The exact-member requests preserved all 22 other
+conflicts. Both policies refused the occupied member before replacement
+when asked to restore it without `--overwrite`.
+
+| Recovery scope | Direct | Staged |
+| --- | ---: | ---: |
+| All 300 files | 0.774 s | 1.984 s |
+| `data/src/core/archive.cpp` | 0.119 s | 0.124 s |
+
+The seven-sample medians include startup and compare FlitzZip's two
+publication policies under Wine. Staged full restore commits individual
+files to the staging directory and then publishes them to the destination.
+Windows renames the staged payloads at the second step. Measure per-file
+flush and destination admission costs on native Windows before redesigning
+the merge. [Staged publication contract](../cli.md#rehearse-a-zip-recovery-before-replacing-files)
 
 ### Related-file storage feasibility
 
@@ -523,7 +551,11 @@ Record one warmup, seven shuffled passes and every sample's complete
 archive size and recovered-byte check. Time startup and wait for each
 process to exit. Perform independent file hashing after each timed restore.
 Record cold-storage and warm-cache runs separately with OS, CPU and
-storage details. [Comparative methodology](../comparative-benchmark-methodology.md)
+storage details. For an uncached recovery comparison on a dedicated test
+machine, use one recovery as the first archive access after each reboot.
+Rotate tool order between reboot groups, verify bytes after timing and
+retain the elapsed sample for each group. Capture process and archive-path
+I/O separately from elapsed runs. [Comparative methodology](../comparative-benchmark-methodology.md)
 
 ### Readback of shared extents
 
