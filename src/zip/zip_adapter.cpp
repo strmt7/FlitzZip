@@ -11,6 +11,8 @@
 #include "core/result.hpp"
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <chrono>
 #include <cstdint>
 #include <cstring>
@@ -22,6 +24,7 @@
 #include <new>
 #include <optional>
 #include <ostream>
+#include <span>
 #include <string>
 #include <string_view>
 #include <sys/utime.h>
@@ -123,10 +126,9 @@ std::string zip_full_entry_name(mz_zip_archive& zip, mz_uint index) {
 }
 
 // Purpose: Apply one metadata admission policy to ZIP extraction, inspection and read-only verification.
-// Inputs: `zip` is an initialized reader. `checkpoint` may cancel admission. `directory_timestamps` is optional.
-// Outputs: Returns bounded decoded paths and counts. On success the optional vector also contains explicit times.
-ZipScanResult scan_zip_entries(mz_zip_archive& zip, const ProgressCheckpoint& checkpoint,
-                               std::vector<ArchiveDirectoryTimestamp>* directory_timestamps = nullptr) {
+// Inputs: `zip` is an initialized reader. `checkpoint` may cancel admission.
+// Outputs: Returns bounded decoded paths and counts.
+ZipScanResult scan_zip_entries(mz_zip_archive& zip, const ProgressCheckpoint& checkpoint) {
     const auto file_count = mz_zip_reader_get_num_files(&zip);
     if (file_count > kMaxArchiveEntries) {
         throw ArchiveError("ZIP entry count exceeds FlitzZip resource limit");
@@ -152,13 +154,6 @@ ZipScanResult scan_zip_entries(mz_zip_archive& zip, const ProgressCheckpoint& ch
         const auto unicode_path = utf8 ? std::string_view{} : zip_unicode_path(zip, i, raw_name);
         auto name = unicode_path.empty() ? decode_zip_name(raw_name, utf8) : decode_zip_name(unicode_path, true);
         path_bytes = checked_add_archive_path_metadata_bytes(path_bytes, name.size(), "ZIP decoded filename metadata");
-        if (directory_timestamps && stat.m_is_directory) {
-            std::tm calendar{};
-            // An unset DOS date can be normalized by the CRT to a day before 1980.
-            if (localtime_s(&calendar, &stat.m_time) == 0 && zip_dos_year_in_range(calendar)) {
-                directory_timestamps->push_back({name, std::chrono::sys_seconds{std::chrono::seconds{stat.m_time}}});
-            }
-        }
         result.paths.push_back({
             .path = std::move(name),
             .directory = stat.m_is_directory != 0,
@@ -189,7 +184,12 @@ class ZipReadWindow {
         zip_.m_pIO_opaque = original_context_;
     }
 
-    void begin_entry(mz_uint64 header_offset, mz_uint64 packed_bytes = 0U) noexcept {
+    // Purpose: Choose which archive reads the current member can reuse.
+    // Inputs: `header_offset` and `packed_bytes` describe the local record. `retain_header` enables timestamp fallback.
+    // Outputs: Adjusts the read window and optionally remembers the fixed header when Miniz decodes the payload.
+    void begin_entry(mz_uint64 header_offset, mz_uint64 packed_bytes = 0U, bool retain_header = false) noexcept {
+        entry_header_ = retain_header ? std::optional{header_offset} : std::nullopt;
+        retained_header_ = false;
         const auto start = header_offset - header_offset % window_bytes;
         active_ = packed_bytes < window_bytes && header_window_ == start;
         header_window_ = start;
@@ -199,11 +199,44 @@ class ZipReadWindow {
         }
     }
 
+    // Purpose: Read the current member's optional local extra fields.
+    // Inputs: The current member was started with `retain_header`. The reader is still borrowed.
+    // Outputs: Returns a view valid until the next local-extra read, or an empty view when absent or unreadable.
+    std::span<const unsigned char> local_extra() {
+        const auto limit = std::min(zip_.m_archive_size, zip_.m_central_directory_file_ofs);
+        if (!entry_header_ || *entry_header_ > limit || local_header_.size() > limit - *entry_header_) {
+            return {};
+        }
+        if (!retained_header_ &&
+            read(*entry_header_, local_header_.data(), local_header_.size()) != local_header_.size()) {
+            return {};
+        }
+        if (MZ_READ_LE32(local_header_.data()) != 0x04034b50) {
+            return {};
+        }
+        const auto extra_length = MZ_READ_LE16(local_header_.data() + 28);
+        const auto header_length = local_header_.size() + MZ_READ_LE16(local_header_.data() + 26);
+        if (extra_length == 0 || header_length + extra_length > limit - *entry_header_) {
+            return {};
+        }
+        extra_.resize(extra_length);
+        if (read(*entry_header_ + header_length, extra_.data(), extra_.size()) != extra_.size()) {
+            return {};
+        }
+        return extra_;
+    }
+
   private:
     static constexpr std::size_t window_bytes = 4U * 1024U;
 
     static std::size_t read_cached(void* context, mz_uint64 offset, void* output, std::size_t size) noexcept {
-        return static_cast<ZipReadWindow*>(context)->read(offset, output, size);
+        auto& self = *static_cast<ZipReadWindow*>(context);
+        const auto count = self.read(offset, output, size);
+        if (self.entry_header_ == offset && size == self.local_header_.size() && count == size) {
+            std::memcpy(self.local_header_.data(), output, size);
+            self.retained_header_ = true;
+        }
+        return count;
     }
 
     std::size_t read(mz_uint64 offset, void* output, std::size_t size) noexcept {
@@ -236,10 +269,122 @@ class ZipReadWindow {
     std::unique_ptr<unsigned char[]> bytes_;
     std::optional<mz_uint64> header_window_;
     std::optional<mz_uint64> loaded_window_;
+    std::optional<mz_uint64> entry_header_;
+    std::array<unsigned char, 30> local_header_{};
+    std::vector<unsigned char> extra_;
     std::size_t loaded_bytes_ = 0;
     bool active_ = false;
     bool allocation_attempted_ = false;
+    bool retained_header_ = false;
 };
+
+struct ZipExtraTimes {
+    std::optional<ArchiveTimestamp> ntfs;
+    std::optional<std::uint32_t> extended;
+};
+
+// Purpose: Visit complete, length-prefixed ZIP extra records or NTFS attribute tags.
+// Inputs: `fields` holds borrowed little-endian records and `visit` accepts each ID and bounded body.
+// Outputs: Calls `visit` in record order, stopping at an incomplete record.
+template <typename Visitor> void visit_zip_extra_records(std::span<const unsigned char> fields, Visitor visit) {
+    constexpr std::size_t header_bytes = 4;
+    while (fields.size() >= header_bytes) {
+        const auto id = MZ_READ_LE16(fields.data());
+        const auto length = MZ_READ_LE16(fields.data() + 2);
+        fields = fields.subspan(header_bytes);
+        if (length > fields.size()) {
+            return;
+        }
+        visit(id, fields.first(length));
+        fields = fields.subspan(length);
+    }
+}
+
+std::optional<ArchiveTimestamp> read_zip_ntfs_time(std::span<const unsigned char> body) {
+    constexpr std::size_t reserved_bytes = 4;
+    constexpr std::size_t time_record_bytes = 24;
+    constexpr auto unix_epoch = 11644473600LL * 10'000'000;
+    std::optional<ArchiveTimestamp> result;
+    if (body.size() >= reserved_bytes) {
+        visit_zip_extra_records(body.subspan(reserved_bytes), [&](auto tag, auto data) {
+            if (tag != 1 || data.size() != time_record_bytes || result) {
+                return;
+            }
+            const auto ticks = MZ_READ_LE64(data.data());
+            if (ticks != 0 && ticks <= static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())) {
+                result = ArchiveTimestamp{ArchiveTimestamp::duration{static_cast<std::int64_t>(ticks) - unix_epoch}};
+            }
+        });
+    }
+    return result;
+}
+
+ZipExtraTimes read_zip_extra_times(std::span<const unsigned char> fields) {
+    ZipExtraTimes times;
+    visit_zip_extra_records(fields, [&](auto id, auto body) {
+        constexpr unsigned ntfs_id = 0x000a;
+        constexpr unsigned extended_id = 0x5455;
+        constexpr std::size_t extended_time_bytes = 5;
+        constexpr unsigned modification_flag = 1U;
+        if (id == ntfs_id && !times.ntfs) {
+            times.ntfs = read_zip_ntfs_time(body);
+        } else if (id == extended_id && !times.extended && body.size() >= extended_time_bytes &&
+                   (body[0] & modification_flag) != 0) {
+            times.extended = MZ_READ_LE32(body.data() + 1);
+        }
+    });
+    return times;
+}
+
+ZipExtraTimes zip_central_extra_times(mz_zip_archive& zip, mz_uint index) {
+    mz_uint size = 0;
+    const auto* fields = flitzzip_mz_zip_reader_central_extra(&zip, index, &size);
+    return fields ? read_zip_extra_times({fields, size}) : ZipExtraTimes{};
+}
+
+// Purpose: Recover the first available UTC modification time at the highest stored precision.
+// Inputs: `central` has the indexed fields, `reader` is positioned at the same member, and `dos` is its local
+// calendar value interpreted as Unix seconds by Miniz. For local fallback the reader must retain local headers.
+// Outputs: Returns NTFS ticks, Extended Timestamp seconds, or no UTC timestamp. Central fields win within a type.
+std::optional<ArchiveTimestamp> resolve_zip_extra_time(const ZipExtraTimes& central, ZipReadWindow& reader,
+                                                       MZ_TIME_T dos) {
+    if (central.ntfs) {
+        return central.ntfs;
+    }
+    const auto local = read_zip_extra_times(reader.local_extra());
+    if (local.ntfs) {
+        return local.ntfs;
+    }
+    const auto extended = central.extended ? central.extended : local.extended;
+    if (!extended) {
+        return std::nullopt;
+    }
+    const auto signed_seconds = std::bit_cast<std::int32_t>(*extended);
+    const auto unsigned_seconds = static_cast<std::int64_t>(*extended);
+    // Some writers use unsigned seconds past 2038. The DOS date must corroborate that interpretation
+    // within two days to allow for differing source and restore time zones.
+    constexpr auto tolerance = std::chrono::seconds{std::chrono::days{2}}.count();
+    const bool unsigned_time =
+        signed_seconds < 0 && dos >= unsigned_seconds - tolerance && dos <= unsigned_seconds + tolerance;
+    return ArchiveTimestamp{std::chrono::seconds{unsigned_time ? unsigned_seconds : signed_seconds}};
+}
+
+std::optional<ArchiveTimestamp> zip_directory_time(mz_zip_archive& zip, mz_uint index,
+                                                   const mz_zip_archive_file_stat& stat, ZipReadWindow& reader) {
+    const auto central = zip_central_extra_times(zip, index);
+    if (!central.ntfs) {
+        reader.begin_entry(stat.m_local_header_ofs, 0, true);
+    }
+    if (const auto utc = resolve_zip_extra_time(central, reader, stat.m_time)) {
+        return utc;
+    }
+    std::tm calendar{};
+    // An unset DOS date can be normalized by the CRT to a day before 1980.
+    if (localtime_s(&calendar, &stat.m_time) != 0 || !zip_dos_year_in_range(calendar)) {
+        return std::nullopt;
+    }
+    return ArchiveTimestamp{std::chrono::seconds{stat.m_time}};
+}
 
 // Read the local-header contract used by ZIP verify and inventory.
 mz_zip_archive_file_stat checked_zip_entry_headers(mz_zip_archive& zip, mz_uint i, const std::string& path,
@@ -409,9 +554,10 @@ std::size_t consume_zip_decoded_output(void* opaque, mz_uint64 offset, const voi
     }
 }
 
-// Decode only into a reserved private file. Close and check output before
-// restoring the archived timestamp through a wide path, then let the caller
-// perform its existing guarded publication. C/observer failures publish nothing.
+// Purpose: Decode a member into a reserved private file.
+// Inputs: `zip` and `index` select the member. `metadata` supplies its declared length. `temporary` is the
+// reserved output. `progress` tracks decoded bytes and `callback` can cancel before publication.
+// Outputs: Closes a complete decoded file or throws on decoder, output or observer failure.
 void write_zip_member(mz_zip_archive& zip, mz_uint index, const mz_zip_archive_file_stat& metadata,
                       const std::filesystem::path& temporary, ProgressState& progress,
                       const ProgressCallback& callback) {
@@ -432,10 +578,28 @@ void write_zip_member(mz_zip_archive& zip, mz_uint index, const mz_zip_archive_f
     if (!sink) {
         throw ArchiveError("failed to close private ZIP output");
     }
-    struct __utimbuf64 times{metadata.m_time, metadata.m_time};
-    if (_wutime64(temporary.c_str(), &times) != 0) {
-        throw ArchiveError("failed to restore ZIP entry timestamp");
+}
+
+// Purpose: Snapshot directory entries whose current times are governed by the destination filesystem.
+// Inputs: `output` specifies the destination and publication mode, `paths` holds admitted member paths in
+// archive order and `checkpoint` may cancel the preparation. The destination tree is still unmodified.
+// Outputs: Marks existing directory entries by index for a direct restore without overwrite.
+std::vector<bool> existing_zip_directories(const ExtractionDestination& output,
+                                           const std::vector<ArchivePathValidationEntry>& paths,
+                                           const ProgressCheckpoint& checkpoint) {
+    if (output.overwrite || output.staging || std::ranges::none_of(paths, &ArchivePathValidationEntry::directory) ||
+        inspect_path_object(output.directory) == PathObject::Missing) {
+        return {};
     }
+    std::vector<bool> existing(paths.size());
+    for (std::size_t i = 0; i < paths.size(); ++i) {
+        if (paths[i].directory) {
+            invoke_archive_checkpoint(checkpoint);
+            const auto directory = safe_join_archive_path(output.directory, paths[i].path, ArchivePathEncoding::Utf8);
+            existing[i] = inspect_path_object(directory) != PathObject::Missing;
+        }
+    }
+    return existing;
 }
 
 }  // namespace
@@ -601,14 +765,11 @@ OperationStats extract_zip_in_context(const std::filesystem::path& requested_arc
         throw ArchiveError("cannot open ZIP archive: " + path_diagnostic_utf8(archive_path));
     }
     const std::unique_ptr<mz_zip_archive, decltype(&mz_zip_reader_end)> cleanup(&zip, mz_zip_reader_end);
-    std::vector<ArchiveDirectoryTimestamp> directory_timestamps;
-    const auto scan = scan_zip_entries(zip, preparing, &directory_timestamps);
+    const auto scan = scan_zip_entries(zip, preparing);
     const auto file_count = mz_zip_reader_get_num_files(&zip);
 
-    if (!staging) {
-        prepare_archive_directory_timestamps(destination, directory_timestamps, overwrite,
-                                             [&] { invoke_archive_checkpoint(preparing); });
-    }
+    const auto existing_directories = existing_zip_directories(output, scan.paths, preparing);
+    std::vector<ArchiveDirectoryTimestamp> directory_timestamps;
     create_verified_directories(destination);
     ProgressState progress;
     progress.start(OperationKind::Extract, scan.total_bytes, file_count);
@@ -623,7 +784,12 @@ OperationStats extract_zip_in_context(const std::filesystem::path& requested_arc
         progress.set_current(name);
         publish_progress(progress, progress_callback);
         const auto target = safe_join_archive_path(destination, name, ArchivePathEncoding::Utf8);
-        if (mz_zip_reader_is_file_a_directory(&zip, i)) {
+        if (stat.m_is_directory) {
+            if (existing_directories.empty() || !existing_directories[i]) {
+                if (const auto time = zip_directory_time(zip, i, stat, read_window)) {
+                    directory_timestamps.push_back({name, *time});
+                }
+            }
             create_verified_directories(target);
             progress.finish_entry();
             continue;
@@ -634,9 +800,17 @@ OperationStats extract_zip_in_context(const std::filesystem::path& requested_arc
         }
         // Miniz extracts to a private same-directory target first; only verified output is published.
         const auto temporary_target = reserve_file_publish_target(target);
-        read_window.begin_entry(stat.m_local_header_ofs, stat.m_comp_size);
+        const auto central_times = zip_central_extra_times(zip, i);
+        read_window.begin_entry(stat.m_local_header_ofs, stat.m_comp_size, !central_times.ntfs);
         write_zip_member(zip, i, stat, temporary_target.file, progress, progress_callback);
-        commit_verified_file(temporary_target, target, overwrite);
+        const auto modified = resolve_zip_extra_time(central_times, read_window, stat.m_time);
+        if (!modified) {
+            struct __utimbuf64 times{stat.m_time, stat.m_time};
+            if (_wutime64(temporary_target.file.c_str(), &times) != 0) {
+                throw ArchiveError("failed to restore ZIP entry timestamp");
+            }
+        }
+        commit_verified_file(temporary_target, target, overwrite, modified);
         progress.finish_entry();
     }
     if (staging) {

@@ -229,7 +229,28 @@ The standalone reference selected the expected times for 66 file and directory r
 
 A producer trial used 128 files and 129 explicit directories dated 2024 and 2042. 7-Zip wrote central NTFS times for all 257 members. Libarchive and Info-ZIP each emitted Extended Timestamp fields for all 257. Their 128 entries from 2042 require the unsigned interpretation to recover the intended seconds. All three reference readers restored those 128 dates from each archive correctly. A signed-only interpretation places the same 32-bit values before 1970. [Info-ZIP extended fields](https://libzip.org/specifications/extrafld.txt) · [Libarchive range discussion](https://github.com/libarchive/libarchive/issues/3550)
 
-The 73-case C++ prototype keeps signed interpretation unless the unsigned value agrees with the DOS date within two days. The window accommodates the source and restore time-zone difference and the two-second DOS resolution. Its controls cover 2038, 2042, the last unsigned second in 2106, a signed date before 1970 and an unsupported unsigned interpretation when the DOS date gives no corroboration. Both GNU C++ and Win64 LLVM under Wine passed. The potential directory fallback would request 3,870 to 7,998 bytes of fixed local headers and extra fields in the 129-directory controls. The 7-Zip sample supplied central NTFS times for every directory. Measure actual archive I/O through the existing read window before integrating the fallback. [Request and throughput methodology](docs/comparative-benchmark-methodology.md)
+The 73-case C++ prototype keeps signed interpretation unless the unsigned value agrees with the DOS date within two days. The window accommodates the source and restore time-zone difference and the two-second DOS resolution. Its controls cover 2038, 2042, the last unsigned second in 2106, a signed date before 1970 and an unsupported unsigned interpretation when the DOS date gives no corroboration. Both GNU C++ and Win64 LLVM under Wine passed. The 129-directory controls have 3,870 to 7,998 bytes of fixed local headers and extra fields. The 7-Zip sample supplied central NTFS times for every directory. [Request and throughput methodology](docs/comparative-benchmark-methodology.md)
+
+The Win64 Miniz read trial measured calls and bytes returned by the underlying archive callback after loading the central directory. Checksums matched for every decoded payload. A separate pass over directory markers increased requests from 162,486 to 311,142 bytes in the dense DOS-only fixture, even when file decode reused its fixed headers. Resolving in extraction order let files and directories use the same read window.
+
+| ZIP control | Existing calls / bytes | Interleaved calls / bytes |
+| --- | ---: | ---: |
+| 256 flat DOS-only files | 61 / 67,750 | 61 / 67,750 |
+| 512 DOS-only folders and 512 files | 146 / 162,486 | 117 / 160,072 |
+| 128 DOS-only folders with 8,000-byte stored files | 256 / 1,027,840 | 384 / 1,031,680 |
+| 7-Zip 26.06 | 18 / 20,883 | 18 / 20,883 |
+| Libarchive 3.8.11 | 21 / 24,926 | 32 / 29,375 |
+| Info-ZIP | 22 / 24,955 | 29 / 25,184 |
+
+The reader resolves timestamps in extraction order. The existing read window captures the fixed header when Miniz decodes a nonempty member. Local fallback reuses that header and inspects only its declared optional bytes. The direct restore records which explicit directory targets existed before writing. The staged merge makes that decision before changing the final tree. Precise file timestamps use the verified publication handle, and explicit directories use the same 100-nanosecond representation after child publication. [ZIP restoration semantics](docs/compatibility-stream-contracts.md#zip-decoded-output-windows)
+
+The Win64 CLI under Wine restored 4,758 exact modification times and 2,370 exact file payloads in 30 runs. The runs used direct and staged publication, three reader time zones, actual archives from all three producers, and independent fixtures with conflicting or missing fields. All 29 focused tests passed. The new native regression checks exact FILETIME ticks for stored and empty files and explicit directories, including late dates, signed seconds and DOS fallback. [Native regression](tests/cpp/test_zip_compat.cpp)
+
+Separate process traces include reads from archive initialization and the Windows CRT buffer. The dense DOS-only control went from 162 reads and 700,997 bytes to 101 reads and 451,141 bytes. The flat and 7-Zip controls were identical. The spaced DOS-only control read 4,096 additional bytes. Libarchive and Info-ZIP each requested more archive data, with increases of 45,056 and 20,480 bytes respectively. These are byte and call counts for the tested layouts under Wine. Native Windows throughput is a separate measurement.
+
+1. Run Windows Release, Debug coverage and CPU package validation on the exact reader source. Include all existing format routes and the separate installed, portable and repaired restores.
+2. Extend the independent 320-unit Windows destination fixture to cover NTFS and Extended Timestamp data for files and directories alongside the existing DOS endpoint gates. Check the ZIPX dispatch path, overwrite, cancellation and retry.
+3. Measure native Windows throughput separately from archived read counts. Include folder-dense, flat, widely spaced and reordered controls, reporting elapsed time, archive layout and binary identity.
 
 ### Shared Zstandard dictionaries for selective small-file recovery
 

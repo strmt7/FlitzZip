@@ -124,13 +124,20 @@ writes advance progress within a member, and observer exceptions return through
 Miniz before the original exception is rethrown. No exception unwinds through C.
 
 The private output must decode completely, pass Miniz's existing CRC checks and
-close successfully. Its archived modification timestamp is restored through the
-Windows wide-character file API, including Unicode and extended-length paths.
-A timestamp failure is reported before publication. This repairs the narrow-path
-timestamp attempt whose error Miniz's file helper ignored.
+close successfully. ZIP and supported ZIPX methods restore the archived
+modification time through Windows wide-character file APIs, including Unicode
+and extended-length paths. A timestamp failure is reported before publication.
 
-Only then does the existing guarded per-file commit run. Cancellation or failure
-before that commit preserves the previous target's bytes and timestamp and cleans
+The reader prefers a valid NTFS modification timestamp at 100-nanosecond
+precision, then an Extended Timestamp at one-second precision, then the
+legacy two-second DOS local time. For each UTC field type, the central directory
+takes precedence over the local header. Invalid optional time records allow
+fallback. Extended seconds use signed 32-bit interpretation by default. When
+the high bit is set and the unsigned value agrees with the DOS date within two
+days, the reader uses the unsigned value to recover post-2038 archives.
+
+Cancellation or failure before the guarded per-file commit preserves the
+previous target's bytes and timestamp and cleans
 the reserved output. Earlier completed members can remain after a later failure;
 extraction is not an atomic directory replacement. Stored and Deflate, empty and
 nonempty members have byte, timestamp, progress and cancellation controls using

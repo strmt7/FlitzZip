@@ -574,6 +574,29 @@ void publish_quarantine_file(const std::filesystem::path& source, const std::fil
     transaction.commit(overwrite);
 }
 
+#ifdef _WIN32
+// Purpose: Convert an archived UTC instant to the Windows file time representation.
+// Inputs: `modified` measures 100 ns units from the Unix epoch.
+// Outputs: Returns a file time or throws when Windows cannot represent the instant.
+FILETIME archive_file_time(ArchiveTimestamp modified) {
+    constexpr auto unix_epoch = 11644473600LL * 10'000'000;
+    const auto ticks = modified.time_since_epoch().count();
+    if (ticks < -unix_epoch || ticks > std::numeric_limits<std::int64_t>::max() - unix_epoch) {
+        throw ArchiveError("archive timestamp is outside the Windows file time range");
+    }
+    const ULARGE_INTEGER encoded{.QuadPart = static_cast<ULONGLONG>(ticks + unix_epoch)};
+    return {encoded.LowPart, encoded.HighPart};
+}
+#else
+void write_archive_timestamp(const std::filesystem::path& path, ArchiveTimestamp modified) {
+    std::error_code error;
+    std::filesystem::last_write_time(path, std::chrono::file_clock::from_sys(modified), error);
+    if (error) {
+        throw ArchiveError("unable to restore archive timestamp: " + error.message());
+    }
+}
+#endif
+
 }  // namespace
 
 void create_verified_directories(const std::filesystem::path& directory) {
@@ -587,43 +610,21 @@ void create_verified_directories(const std::filesystem::path& directory) {
 #endif
 }
 
-void prepare_archive_directory_timestamps(const std::filesystem::path& root,
-                                          std::vector<ArchiveDirectoryTimestamp>& timestamps, bool overwrite,
+void restore_archive_directory_timestamps(const std::filesystem::path& root,
+                                          std::vector<ArchiveDirectoryTimestamp>& timestamps,
                                           const std::function<void()>& checkpoint) {
-    if (!timestamps.empty() && !overwrite && inspect_path_object(root) != PathObject::Missing) {
-        std::erase_if(timestamps, [&](const auto& entry) {
-            if (checkpoint)
-                checkpoint();
-            const auto target = safe_join_archive_path(root, entry.relative_path, ArchivePathEncoding::Utf8);
-            return inspect_path_object(target) != PathObject::Missing;
-        });
-    }
     const auto depth = [](const auto& entry) {
         const std::string_view name(entry.relative_path);
         const auto last = name.find_last_not_of("/\\");
         return std::ranges::count_if(name.substr(0, last + 1), [](char ch) { return ch == '/' || ch == '\\'; });
     };
     std::ranges::sort(timestamps, std::greater{}, depth);
-}
-
-void restore_archive_directory_timestamps(const std::filesystem::path& root,
-                                          const std::vector<ArchiveDirectoryTimestamp>& timestamps,
-                                          const std::function<void()>& checkpoint) {
     for (const auto& entry : timestamps) {
         if (checkpoint)
             checkpoint();
         const auto target = safe_join_archive_path(root, entry.relative_path, ArchivePathEncoding::Utf8);
 #ifdef _WIN32
-        constexpr std::int64_t epoch_seconds = 11'644'473'600;
-        constexpr std::int64_t ticks_per_second = 10'000'000;
-        constexpr auto first = -epoch_seconds;
-        constexpr auto last = std::numeric_limits<std::int64_t>::max() / ticks_per_second - epoch_seconds;
-        const auto seconds = entry.modified.time_since_epoch().count();
-        if (seconds < first || seconds > last) {
-            throw ArchiveError("directory timestamp is outside the Windows file time range: " + entry.relative_path);
-        }
-        const ULARGE_INTEGER ticks{.QuadPart = static_cast<ULONGLONG>(seconds + epoch_seconds) * ticks_per_second};
-        const FILETIME value{ticks.LowPart, ticks.HighPart};
+        const auto value = archive_file_time(entry.modified);
         const auto absolute = normalized_absolute_path(target);
         const ScopedDirectoryChain parents(absolute.parent_path());
         const ScopedHandle directory(windows_detail::open_directory_relative(
@@ -634,12 +635,7 @@ void restore_archive_directory_timestamps(const std::filesystem::path& root,
                                std::to_string(error) + ")");
         }
 #else
-        std::error_code error;
-        std::filesystem::last_write_time(target, std::chrono::file_clock::from_sys(entry.modified), error);
-        if (error) {
-            throw ArchiveError("unable to restore directory timestamp: " + entry.relative_path + ": " +
-                               error.message());
-        }
+        write_archive_timestamp(target, entry.modified);
 #endif
     }
 }
@@ -680,7 +676,7 @@ void cleanup_file_publish_target(const ReservedFilePublishTarget& temporary) {
 }
 
 void commit_verified_file(const ReservedFilePublishTarget& temporary, const std::filesystem::path& target,
-                          bool overwrite) {
+                          bool overwrite, std::optional<ArchiveTimestamp> modified) {
     if (!temporary.state || !temporary.state->active || temporary.directory != temporary.state->directory ||
         temporary.file != temporary.state->file || normalized_absolute_path(target) != temporary.state->target) {
         throw SecurityError("publication target does not match its reservation");
@@ -690,9 +686,19 @@ void commit_verified_file(const ReservedFilePublishTarget& temporary, const std:
     if (FlushFileBuffers(payload.get()) == 0) {
         throw ArchiveError("failed to flush verified publication payload");
     }
+    if (modified) {
+        const auto value = archive_file_time(*modified);
+        if (!SetFileTime(payload.get(), nullptr, nullptr, &value)) {
+            const auto error = GetLastError();
+            throw ArchiveError("unable to restore file timestamp (Windows error " + std::to_string(error) + ")");
+        }
+    }
     static_cast<void>(temporary.state->parent_handle());
     rename_payload_to_pinned_path(payload.get(), temporary.state->target, overwrite);
 #else
+    if (modified) {
+        write_archive_timestamp(temporary.file, *modified);
+    }
     if (overwrite) {
         std::filesystem::rename(temporary.file, temporary.state->target);
         return;
@@ -767,7 +773,14 @@ void DirectoryPublishTransaction::publish(bool overwrite, const std::function<vo
         const auto target = safe_join_archive_path(destination_, entry.relative_path, ArchivePathEncoding::Utf8);
         validate_quarantine_target(target, entry.directory, overwrite, source);
     }
-    prepare_archive_directory_timestamps(destination_, directory_timestamps_, overwrite, checkpoint);
+    if (!overwrite && !directory_timestamps_.empty() && inspect_path_object(destination_) != PathObject::Missing) {
+        std::erase_if(directory_timestamps_, [&](const auto& entry) {
+            if (checkpoint)
+                checkpoint();
+            const auto target = safe_join_archive_path(destination_, entry.relative_path, ArchivePathEncoding::Utf8);
+            return inspect_path_object(target) != PathObject::Missing;
+        });
+    }
     for (const auto& entry : entries) {
         if (checkpoint)
             checkpoint();

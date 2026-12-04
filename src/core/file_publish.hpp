@@ -1,9 +1,12 @@
 #pragma once
 
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <optional>
+#include <ratio>
 #include <string>
 #include <vector>
 
@@ -23,24 +26,19 @@ struct ReservedFilePublishTarget {
 // Outputs: Creates missing directories or throws on failure. On Windows the chain is checked for reparse points.
 void create_verified_directories(const std::filesystem::path& directory);
 
+using ArchiveTimestamp = std::chrono::sys_time<std::chrono::duration<std::int64_t, std::ratio<1, 10'000'000>>>;
+
 struct ArchiveDirectoryTimestamp {
     std::string relative_path;
-    std::chrono::sys_seconds modified;
+    ArchiveTimestamp modified;
 };
 
-// Purpose: Select explicit directory times before a restore creates or modifies the destination tree.
-// Inputs: `root` is the restore root. `timestamps` owns admitted UTF-8 member names and UTC modification times.
-// `overwrite` permits restoring the timestamp of an existing directory. `checkpoint` can cancel preparation.
-// Outputs: Removes existing targets when overwrite is off and orders remaining entries deepest first.
-void prepare_archive_directory_timestamps(const std::filesystem::path& root,
-                                          std::vector<ArchiveDirectoryTimestamp>& timestamps, bool overwrite,
-                                          const std::function<void()>& checkpoint = {});
-
 // Purpose: Restore selected directory times after publishing their descendants.
-// Inputs: `root` is the final restore root, `timestamps` is the prepared list, and `checkpoint` may cancel writes.
-// Outputs: Sets the modification time of each named directory or throws on the first failure.
+// Inputs: `root` is the final restore root, `timestamps` contains admitted names and UTC times in 100 ns units,
+// and `checkpoint` may cancel writes. Callers must select only directories eligible for metadata restoration.
+// Outputs: Orders `timestamps` deepest first and writes each directory's modification time or throws.
 void restore_archive_directory_timestamps(const std::filesystem::path& root,
-                                          const std::vector<ArchiveDirectoryTimestamp>& timestamps,
+                                          std::vector<ArchiveDirectoryTimestamp>& timestamps,
                                           const std::function<void()>& checkpoint = {});
 
 // Purpose: Reserve a private temporary file target beside a final output file.
@@ -56,10 +54,10 @@ void cleanup_file_publish_target(const ReservedFilePublishTarget& temporary);
 
 // Purpose: Publish a fully verified temporary file into its final path.
 // Inputs: `temporary` holds the verified payload and reservation. `target` must resolve to its reserved final path.
-// `overwrite` controls replacement.
+// `overwrite` controls replacement. Optional `modified` sets the payload's time in 100 ns units before publication.
 // Outputs: Publishes the payload atomically or throws. The reservation retains responsibility for staging cleanup.
 void commit_verified_file(const ReservedFilePublishTarget& temporary, const std::filesystem::path& target,
-                          bool overwrite);
+                          bool overwrite, std::optional<ArchiveTimestamp> modified = {});
 
 class FilePublishTransaction {
   public:

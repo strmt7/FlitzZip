@@ -416,6 +416,11 @@ FlitzZip prerelease build. [Recovery commands](troubleshooting.md#unix-compress-
 | `--name-encoding utf8\|system` | Decode unmarked member names during inspection, verification and extraction for eligible formats. |
 | `--z-alignment standard\|flitzzip-legacy` | Select the bit packing used to verify or extract an ambiguous `.Z` stream. |
 
+ZIP and supported ZIPX restores use the highest available modification-time
+precision. The [ZIP timestamp contract](compatibility-stream-contracts.md#zip-decoded-output-windows)
+describes UTC metadata precedence, DOS local-time fallback and when existing
+directory times are updated.
+
 Recognized but unsupported formats or methods fail explicitly. Full command
 syntax comes from `& $FlitzZip --help`; native format semantics and CPU/GPU
 limits are documented in the [FLZIP specification](native-flzip-format.md).

@@ -85,6 +85,35 @@ void zip_write_u32(std::ostream& out, std::uint32_t value) {
     out.write(bytes, sizeof(bytes));
 }
 
+std::string zip_ntfs_modification_field(std::uint64_t ticks) {
+    std::ostringstream bytes(std::ios::binary);
+    zip_write_u16(bytes, 0x000a);
+    zip_write_u16(bytes, 32);
+    zip_write_u32(bytes, 0);
+    zip_write_u16(bytes, 1);
+    zip_write_u16(bytes, 24);
+    zip_write_u32(bytes, static_cast<std::uint32_t>(ticks));
+    zip_write_u32(bytes, static_cast<std::uint32_t>(ticks >> 32U));
+    bytes << std::string(16, '\0');
+    return bytes.str();
+}
+
+std::string zip_extended_modification_field(std::uint32_t seconds) {
+    std::ostringstream bytes(std::ios::binary);
+    zip_write_u16(bytes, 0x5455);
+    zip_write_u16(bytes, 5);
+    bytes.put(1);
+    zip_write_u32(bytes, seconds);
+    return bytes.str();
+}
+
+std::uint64_t zip_fixture_modified_ticks(const std::filesystem::path& path) {
+    WIN32_FILE_ATTRIBUTE_DATA data{};
+    REQUIRE_TRUE(GetFileAttributesExW(flitzzip::windows_api_path(path).c_str(), GetFileExInfoStandard, &data) != 0);
+    const auto& time = data.ftLastWriteTime;
+    return static_cast<std::uint64_t>(time.dwHighDateTime) << 32U | time.dwLowDateTime;
+}
+
 struct StoredZipEntry {
     std::string name;
     std::string payload;
@@ -542,6 +571,75 @@ TEST_CASE(zip_restore_preserves_archive_directory_timestamps) {
         REQUIRE_EQ(std::filesystem::last_write_time(existing), expected[1]);
         REQUIRE_EQ(std::filesystem::last_write_time(merge / "tree"), expected[2]);
         REQUIRE_EQ(read_zip_fixture(sentinel), "unrelated");
+    }
+}
+
+// Purpose: Check that the selected ZIP modification time survives direct and staged file publication.
+// Inputs: Independently written ZIP fields with conflicting UTC times, DOS fallback and post-2038 seconds.
+// Outputs: Checks exact FILETIME ticks for files, empty files and explicit directories.
+TEST_CASE(zip_restore_selects_precise_utc_modification_times) {
+    flitzzip_test::ScopedTestDirectory root{test_temp_dir("zip-restore-utc-times")};
+    const auto archive = root.path / "times.zip";
+    constexpr auto ticks_per_second = 10'000'000ULL;
+    constexpr auto unix_epoch = 11644473600ULL * ticks_per_second;
+    constexpr auto dos_date = std::chrono::sys_days{std::chrono::year{2042} / std::chrono::January / 2};
+    auto dos_seconds = std::chrono::duration_cast<std::chrono::seconds>(dos_date.time_since_epoch()).count();
+    const auto dos_ticks = unix_epoch + static_cast<std::uint64_t>(dos_seconds) * ticks_per_second;
+    const auto extended_2042 = zip_extended_modification_field(static_cast<std::uint32_t>(dos_seconds + 1));
+    const auto extended_1969 = zip_extended_modification_field(0xffffffffU);
+    const auto ntfs_a = zip_ntfs_modification_field(dos_ticks + 123'457);
+    const auto ntfs_b = zip_ntfs_modification_field(dos_ticks + 123'459);
+    const auto missing_ntfs = zip_ntfs_modification_field(0);
+    struct Fixture {
+        const char* name;
+        std::string bytes;
+        std::string local;
+        std::string central;
+        std::uint64_t expected;
+    };
+    const std::array<Fixture, 6> members{{
+        {"outer/", {}, ntfs_b, ntfs_a, dos_ticks + 123'457},
+        {"outer/inner/", {}, ntfs_b, extended_2042, dos_ticks + 123'459},
+        {"outer/inner/large.bin", std::string(8192, 'z'), ntfs_a, extended_2042, dos_ticks + 123'457},
+        {"outer/empty.bin", {}, extended_1969, missing_ntfs, unix_epoch - ticks_per_second},
+        {"outer/extended.bin", "new", extended_1969, extended_2042, dos_ticks + ticks_per_second},
+        {"dos.bin", "legacy", missing_ntfs, missing_ntfs, dos_ticks},
+    }};
+    mz_zip_archive writer{};
+    const auto archive_name = archive.u8string();
+    REQUIRE_TRUE(mz_zip_writer_init_file(&writer, reinterpret_cast<const char*>(archive_name.c_str()), 0));
+    bool written = true;
+    for (const auto& member : members) {
+        written &= mz_zip_writer_add_mem_ex_v2(&writer, member.name, member.bytes.data(), member.bytes.size(), nullptr,
+                                               0, MZ_NO_COMPRESSION, 0, 0, &dos_seconds, member.local.data(),
+                                               static_cast<mz_uint>(member.local.size()), member.central.data(),
+                                               static_cast<mz_uint>(member.central.size())) != 0;
+    }
+    const bool finalized = written && mz_zip_writer_finalize_archive(&writer) != 0;
+    const bool closed = mz_zip_writer_end(&writer) != 0;
+    REQUIRE_TRUE(finalized && closed);
+    for (const bool staged : {false, true}) {
+        const auto output = root.path / (staged ? "staged" : "direct");
+        flitzzip::extract_with_publication_context(
+            {.destination = output, .validate_before_publish = staged},
+            [&](const flitzzip::ExtractionDestination& target) {
+                REQUIRE_EQ(flitzzip::extract_zip_in_context(archive, target).entries, members.size());
+            });
+        for (const auto& member : members) {
+            auto name = std::string_view(member.name);
+            const bool directory = name.ends_with('/');
+            if (directory) {
+                name.remove_suffix(1);
+            }
+            auto path = output / name;
+            path.make_preferred();
+            REQUIRE_EQ(zip_fixture_modified_ticks(path), member.expected);
+            if (directory) {
+                REQUIRE_TRUE(std::filesystem::is_directory(path));
+            } else {
+                REQUIRE_EQ(read_zip_fixture(path), member.bytes);
+            }
+        }
     }
 }
 
