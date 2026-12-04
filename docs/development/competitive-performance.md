@@ -99,6 +99,27 @@ Release timing remains a separate comparison. The public matrix covers
 exact, case-mismatched and directory paths for FLZIP, ZIP and ZIPX through
 staged publication. [ZIP and ZIPX CLI](../cli.md#work-with-compatibility-formats)
 
+### Large-directory path admission
+
+The path validator borrows the original diagnostic names, retains indexes
+already in ordinal order, and searches for descendants only in the contiguous
+range sharing a file's ordinal prefix. The Windows comparison still uses
+the system uppercase table. Existing tests confirmed Unicode case aliases
+and every ordering of a file parent, punctuation sibling and child.
+[Windows ordinal comparison](https://learn.microsoft.com/en-us/windows/win32/api/stringapiset/nf-stringapiset-comparestringordinal)
+
+| ZIP64 central directory order | Prior FlitzZip | Updated FlitzZip | 7-Zip |
+| --- | ---: | ---: | ---: |
+| Ascending | 0.624 s | 0.465 s | 0.153 s |
+| Reversed | 0.592 s | 0.488 s | 0.158 s |
+| Shuffled | 0.789 s | 0.629 s | 0.157 s |
+
+These are seven-sample medians from the same Win64 Debug and Wine setup.
+All runs recovered the same 262,144-byte file, and both FlitzZip builds read
+4,702,628 archive bytes in each order. The 300- and 512-file controls changed
+by at most 3 ms. Skipping unnecessary path work lowered ZIP64 wall time
+by 18–26%, with further latency to recover against the peer.
+
 ## CPU pipeline
 
 The Win64 Debug build at `7334956` used smaller buffers and ran forced-CPU

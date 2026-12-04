@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <cwctype>
@@ -15,7 +16,7 @@
 #include <vector>
 
 #ifdef _WIN32
-#include <Windows.h>
+#include <windows.h>
 #endif
 
 namespace flitzzip {
@@ -97,7 +98,7 @@ using ArchiveCollisionView = std::basic_string_view<ArchiveCollisionKey::value_t
 
 struct NormalizedArchivePath {
     ArchiveCollisionKey key;
-    std::string original_path;
+    std::string_view original_path;
     bool directory = false;
 };
 
@@ -319,25 +320,35 @@ void validate_archive_path_set(std::span<const ArchivePathValidationEntry> entri
             .directory = entry.directory,
         });
     }
-    std::sort(paths.begin(), paths.end(), [](const NormalizedArchivePath& lhs, const NormalizedArchivePath& rhs) {
+    const auto path_order = [](const NormalizedArchivePath& lhs, const NormalizedArchivePath& rhs) {
         return compare_archive_collision_keys(lhs.key, rhs.key) < 0;
-    });
+    };
+    if (!std::is_sorted(paths.begin(), paths.end(), path_order)) {
+        std::sort(paths.begin(), paths.end(), path_order);
+    }
     for (std::size_t i = 0; i < paths.size(); ++i) {
-        if (i > 0 && compare_archive_collision_keys(paths[i - 1].key, paths[i].key) == 0) {
-            throw SecurityError("archive contains duplicate entry path: " + paths[i].original_path);
+        const auto& path = paths[i];
+        if (i > 0 && compare_archive_collision_keys(paths[i - 1].key, path.key) == 0) {
+            throw SecurityError("archive contains duplicate entry path: " + std::string(path.original_path));
         }
-        if (!paths[i].directory) {
-            // Punctuation siblings can sort between a file and its first descendant.
-            auto prefix = paths[i].key;
-            prefix.push_back('/');
-            const auto child =
-                std::lower_bound(paths.begin(), paths.end(), prefix,
-                                 [](const NormalizedArchivePath& candidate, const ArchiveCollisionKey& key) {
-                                     return compare_archive_collision_keys(candidate.key, key) < 0;
-                                 });
-            if (child != paths.end() && is_archive_path_descendant(child->key, paths[i].key)) {
-                throw SecurityError("archive file entry conflicts with child entry: " + paths[i].original_path);
-            }
+        if (path.directory || i + 1U == paths.size()) {
+            continue;
+        }
+        const auto next = paths.begin() + static_cast<std::ptrdiff_t>(i + 1U);
+        // All potential descendants lie in the contiguous ordinal prefix range.
+        if (next->key.size() <= path.key.size() ||
+            compare_archive_collision_keys(ArchiveCollisionView(next->key).substr(0, path.key.size()), path.key) != 0) {
+            continue;
+        }
+        // Punctuation siblings can sort between a file and its first descendant.
+        auto prefix = path.key;
+        prefix.push_back('/');
+        const auto child = std::lower_bound(next, paths.end(), prefix,
+                                            [](const NormalizedArchivePath& candidate, const ArchiveCollisionKey& key) {
+                                                return compare_archive_collision_keys(candidate.key, key) < 0;
+                                            });
+        if (child != paths.end() && is_archive_path_descendant(child->key, path.key)) {
+            throw SecurityError("archive file entry conflicts with child entry: " + std::string(path.original_path));
         }
     }
 }

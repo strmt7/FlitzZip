@@ -34,10 +34,12 @@ on:
       - src/core/archive.*
       - src/core/archive_file_reuse.hpp
       - src/core/archive_format.*
+      - src/core/archive_member_selection.hpp
       - src/core/archive_operations.*
       - src/core/file_manifest.*
       - src/core/file_publish.*
       - src/core/integrity.*
+      - src/core/path_safety.*
       - src/cab/**
       - src/sevenzip/sevenzip_adapter.*
       - src/wim/wim_adapter.*
@@ -52,6 +54,7 @@ on:
       - tests/cpp/test_main_window_extraction.cpp
       - tests/cpp/test_main_window_automation.cpp
       - tests/cpp/native_accessibility_apartment.hpp
+      - tests/cpp/test_path_safety.cpp
       - tests/cpp/test_queue_metadata.cpp
       - tests/cpp/test_log_retention.cpp
       - tests/cpp/test_settings_migration.cpp
