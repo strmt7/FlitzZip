@@ -112,6 +112,11 @@ function Test-DistributionRestore {
     }
     Test-DistributionWim -Cli $cli -Phase $Phase
     Test-DistributionCab -Cli $cli -Phase $Phase
+    $wireCheck = Join-Path $PSScriptRoot 'native_wire_interop.py'
+    $wireLog = if ($Phase -eq 'portable') { 'native-wire.log' } else { "$Phase-native-wire.log" }
+    & python -B $wireCheck --cli $cli --work-root $scratch |
+        Tee-Object -FilePath (Join-Path $evidence $wireLog)
+    if ($LASTEXITCODE -ne 0) { throw "Packaged FLZIP wire and recovery checks failed during $Phase." }
     # The expected conflict code must not become the calling workflow step's exit status.
     $global:LASTEXITCODE = 0
 }
@@ -253,9 +258,6 @@ try {
             )
         }
         Test-DistributionRestore -PackageRoot $packageRoot -Phase 'portable'
-        $wireCheck = Join-Path $PSScriptRoot 'native_wire_interop.py'
-        & python -B $wireCheck --cli $cli --work-root $workspace | Tee-Object -FilePath (Join-Path $evidence 'native-wire.log')
-        if ($LASTEXITCODE -ne 0) { throw "Packaged FLZIP wire and recovery checks failed with exit code $LASTEXITCODE." }
         $matrixLog = Join-Path $evidence 'format-matrix.log'
         try {
             & (Join-Path $PSScriptRoot 'format_matrix_smoke.ps1') -Configuration Release -CliPath $cli -WorkRoot $workspace |

@@ -137,6 +137,18 @@ def check_wire(wire: bytes, zstd: ctypes.CDLL) -> None:
         raise ValueError("fixture payload windows do not end at the index")
 
 
+def assert_restored_tree(destination: Path, entries: dict[str, bytes | None]) -> None:
+    """Compare a restored directory against the expected complete namespace and file bytes."""
+    paths = {
+        path.relative_to(destination).as_posix() + ("/" if path.is_dir() else "") for path in destination.rglob("*")
+    }
+    if paths != entries.keys():
+        raise ValueError(f"unexpected restored paths in {destination.name}")
+    for name, data in entries.items():
+        if data is not None and (destination / name).read_bytes() != data:
+            raise ValueError(f"restored file differs from fixture: {name}")
+
+
 def check_recovery(
     cli: Path,
     archive: Path,
@@ -164,16 +176,41 @@ def check_recovery(
         check=True,
         timeout=120,
     )
-    paths = {
-        path.relative_to(destination).as_posix() + ("/" if path.is_dir() else "") for path in destination.rglob("*")
-    }
-    if paths != entries.keys():
-        raise ValueError(f"unexpected restored paths in {archive.name}")
-    for name, data in entries.items():
-        if data is not None and (destination / name).read_bytes() != data:
-            raise ValueError(f"restored file differs from fixture: {name}")
+    assert_restored_tree(destination, entries)
     if archive.read_bytes() != wire:
         raise ValueError(f"recovery changed {archive.name}")
+
+
+def check_selected_recovery(cli: Path, archive: Path, destination: Path, member: str, expected: bytes) -> None:
+    """Check selective staged refusal and retry against an occupied root and independently hashed input."""
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    target = destination / member
+    target.parent.mkdir(parents=True)
+    previous = b"previous file\n"
+    unrelated = b"keep this file\n"
+    target.write_bytes(previous)
+    (destination / "keep.txt").write_bytes(unrelated)
+    tree = {parent.as_posix() + "/": None for parent in Path(member).parents if parent != Path(".")}
+    occupied = tree | {member: previous, "keep.txt": unrelated}
+    restore = [cli, "extract", "--force-cpu", "--validate-before-publish", "--member", member, "--output", destination]
+    source = ["--expect-sha256", digest, "--", archive]
+
+    refusals = (
+        (source, b"overwrite"),
+        (["--overwrite", "--expect-sha256", "0" * 64, "--", archive], b"SHA-256 does not match"),
+    )
+    for flags, diagnostic in refusals:
+        refused = subprocess.run([*restore, *flags], check=False, capture_output=True, timeout=120)
+        if refused.returncode != 1 or diagnostic not in refused.stderr:
+            raise ValueError(f"expected {diagnostic!r} for {member}: {refused.stderr!r}")
+        assert_restored_tree(destination, occupied)
+
+    output = subprocess.check_output([*restore, "--overwrite", *source], timeout=120)
+    if not any(row.startswith(b"entries=1 ") and row.endswith(b" scope=member") for row in output.splitlines()):
+        raise ValueError(f"recovery did not report one selected member for {member}")
+    assert_restored_tree(destination, tree | {member: expected, "keep.txt": unrelated})
+    if hashlib.sha256(archive.read_bytes()).hexdigest() != digest:
+        raise ValueError(f"selective recovery changed {archive.name}")
 
 
 def run(cli: Path, work_root: Path | None, zstd: ctypes.CDLL) -> None:
@@ -199,9 +236,12 @@ def run(cli: Path, work_root: Path | None, zstd: ctypes.CDLL) -> None:
             raise ValueError("unexpected size for the fixed fixture")
         check_wire(archive.read_bytes(), zstd)
         check_recovery(cli, archive, root / "restored", entries, 6, (0, 1, 2, 8))
+        member = "input/空/mixed.bin"
+        check_selected_recovery(cli, archive, root / "selected", member, b"".join(data for _, data in FIXTURE[member]))
         legacy = root / "legacy.suzip"
         legacy.write_bytes(LEGACY_RAW)
         check_recovery(cli, legacy, root / "legacy-restored", {"café.bin": b"\x00\r\n\x80\xff"}, 1, (0,))
+        check_selected_recovery(cli, legacy, root / "legacy-selected", "café.bin", b"\x00\r\n\x80\xff")
 
 
 def main() -> None:
@@ -215,6 +255,7 @@ def main() -> None:
     run(cli, args.work_root, zstd)
     print("compat_interop format=flzip wire_version=6 methods=0,1,2,8 status=passed")
     print("compat_interop format=flzip wire_version=1 methods=0 status=passed")
+    print("compat_interop format=flzip staged_member_versions=1,6 status=passed")
 
 
 if __name__ == "__main__":

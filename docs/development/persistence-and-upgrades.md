@@ -215,11 +215,14 @@ Uninstall must remove both links and preserve the app's test profile and the
 unrelated installed file.
 [Windows Installer features](https://learn.microsoft.com/en-us/windows/win32/msi/feature-table) · [Repair modes](https://learn.microsoft.com/en-us/windows/win32/msi/reinstallmode) · [Windows Shell links](https://learn.microsoft.com/en-us/windows/win32/shell/links)
 
-The portable CLI also runs the 36-format public operation matrix. Its working directory is removed after the check. The evidence artifact keeps the matrix transcript and the original failure diagnostic when it stops early. A separate
-64-bit Python process reads the native version-six wire records and verifies
-each block against its fixture. The packaged CLI restores that archive and a
-frozen version-one archive. The evidence includes the versions and the
-independent check output. [Native wire fixture](../native-flzip-format.md#wire-layout)
+The portable CLI also runs the 36-format public operation matrix. The evidence
+artifact keeps the matrix transcript and the original failure diagnostic when
+it stops early. For each of the three CLI copies, a 64-bit Python process
+reads the version-six wire records and verifies each block against its fixture.
+Each CLI restores that archive and a frozen version-one archive. Its log also
+records digest-qualified, staged exact-member recovery for both versions.
+The check confirms that an overwrite refusal and an approved retry preserve
+the unrelated file and the original archive. [Native wire fixture](../native-flzip-format.md#wire-layout)
 
 Packaging changes select this job automatically. For other source changes, run the
 workflow on `main`. Its evidence contains the source commit, both package digests, CLI

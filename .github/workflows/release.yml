@@ -330,6 +330,8 @@ jobs:
               Assert-FlitzZipHipDependencyState -Output $dependency -ExitCode $dependencyExit
               $global:LASTEXITCODE = 0
               & tools/format_matrix_smoke.ps1 -Configuration Release -WorkRoot $env:RUNNER_TEMP -CliPath $cli
+              python -B tools/native_wire_interop.py --cli $cli --work-root $smokeRoot
+              if ($LASTEXITCODE -ne 0) { throw 'Packaged FLZIP wire and recovery checks failed.' }
 
               # Exercise packaged native SHA-256 separately from the shared CPU compatibility matrix.
               $root = Join-Path $smokeRoot 'native'
@@ -397,6 +399,8 @@ jobs:
               if ((Get-FileHash -LiteralPath $expectedCli -Algorithm SHA256).Hash -ne $expectedCliHash) {
                   throw 'Installed CLI differs from the staged release binary.'
               }
+              python -B tools/native_wire_interop.py --cli $expectedCli --work-root $env:RUNNER_TEMP
+              if ($LASTEXITCODE -ne 0) { throw 'Installed FLZIP wire and recovery checks failed.' }
               # Only this freshly installed package's declared files are removed.
               # Forced repair must restore every payload byte, not just its CLI.
               foreach ($name in $portablePayload.get_Keys()) {
@@ -423,6 +427,8 @@ jobs:
               } elseif ($repairDependencyExit -ne 0) {
                   throw "Repaired dependency check failed with exit code $repairDependencyExit."
               }
+              python -B tools/native_wire_interop.py --cli $expectedCli --work-root $env:RUNNER_TEMP
+              if ($LASTEXITCODE -ne 0) { throw 'Repaired FLZIP wire and recovery checks failed.' }
               $global:LASTEXITCODE = 0
           } finally {
               if ($installed) {
