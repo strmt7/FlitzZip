@@ -15,6 +15,19 @@ Completed chronological reports belong in local artifacts and Git history.
 
 ## Current Assessment
 
+The exact `6fd89be` Windows CPU replay passed 1,537 native cases, all eight packaged CTest suites and all 36 format routes. The ZIP64 fixture and LHA source-lock checks passed, and the portable, installed and repaired package consumers matched the expected restore bytes. The package checks covered 137 payload files, both installed recovery guides and 18 desktop captures. The Windows 2025 Release test job also passed. [CPU package job](https://github.com/strmt7/FlitzZip/actions/runs/47346798986/job/145088519733) · [Package evidence](https://github.com/strmt7/FlitzZip/actions/runs/47346798986/artifacts/15850525724) · [Native Release job](https://github.com/strmt7/FlitzZip/actions/runs/47346798941/job/145088519932)
+
+The `6fd89be` Windows Debug test and coverage job passed. The report exercised 23,492 of 26,015 measured first-party CPU lines. The ZIP64 change lives in vendored miniz and has direct fixture and package evidence. [Debug job](https://github.com/strmt7/FlitzZip/actions/runs/47346798941/job/145088520513) · [Coverage evidence](https://github.com/strmt7/FlitzZip/actions/runs/47346798941/artifacts/15850890606)
+
+The `6fd89be` installer rehearsal passed all 13 transactions across five authored packages, including skipped upgrades, failed-upgrade rollback, repair and uninstall. The separately generated corresponding-source ZIP matched all 1,235 tracked files after Git's checkout filters and passed the release source check. [Installer rehearsal](https://github.com/strmt7/FlitzZip/actions/runs/47349423172/job/145097625524) · [Installer evidence](https://github.com/strmt7/FlitzZip/actions/runs/47349423172/artifacts/15850302169)
+
+| `6fd89be` qualification output | SHA-256 |
+| --- | --- |
+| CPU validation ZIP | `e40064ab461a57f1aaa49c12fed6b0fa06a32c575e8cdbcde501ec3f8e26d3b3` |
+| CPU validation MSI | `fc4f75550eac766852390e3dc0b8cb991cc79080d8c566361646b7d9efe3238d` |
+| Original CPU package evidence | `438a6a0e1041c6911529b973cb6a4bc54b895e25aa488f32b26c6db32e55abd8` |
+| Corresponding-source ZIP | `88fcf6c458ea89181b96c93a631ae7febcc878f9127ce2d44d794c4cbdc8ac4f` |
+
 ZIP verification now handles small-member data descriptors when the archive needs ZIP64 for its central directory. The old CLI rejected the first member of a Python-written 65,536-file ZIP that Python and 7-Zip both read. The Win64 LLVM candidate verified all 65,536 files and 3,866,624 decoded bytes. A classic ZIP and a forced 64-bit member both passed the same readback. The 39 focused Win64 ZIP cases passed under Wine. [CLI verification contract](docs/cli.md#verify-an-archive-before-restoring-it) · [PKWARE APPNOTE §4.3.9](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT)
 
 The public `compress --verify-after-write` command also exercised automatic ZIP64 promotion at 65,536 input files. The preceding build refused its own staged ZIP and preserved the existing archive. The updated command published 65,536 files and the source directory. Python compared every payload and 7-Zip tested the complete archive. The packaged format matrix now replays the small-member ZIP64 fixture through public inspection, verification, direct restore and staged restore. [Archive recovery rehearsal](docs/cli.md#rehearse-a-zip-recovery-before-replacing-files)
@@ -197,7 +210,7 @@ Obtain the portable ZIP or MSI from the maintainer's release-candidate build for
 
 2. **Triage remaining evidence by changed behavior.** Reproduce the original comparison range with `python -B -m tools.coverage_delta` and its `--details` option. Map each affected outcome to a direct test, independent consumer or the outstanding desktop session. Preserve the uncovered path and line when a check remains open. If code changes, rerun the original journey and compare the replacement package and source identities. [Coverage procedure](docs/code-coverage.md#review-a-candidate-range)
 3. **Repeat the package checks for changed distribution inputs.** Preserve the expected SHA-256 values outside the build tree. On disposable Windows hosts repeat portable and installed restoration, repair, shortcut launch, upgrade rollback and uninstall. Compare the restored files and the user preferences. The current receipts qualify the source in the assessment table. [Distribution procedure](docs/development/persistence-and-upgrades.md#rehearsing-the-cpu-distribution)
-4. **Return separately owned work to its maintainers.** The AMD owner supplies device correctness, failure recovery and coverage on real hardware. The assigned policy owner confirms final-SHA checks and specialist admission. A package-layout audit checked 393 local links across 90 installed manuals. It found 19 source-only links in specialist manuals for their owners to qualify. The release maintainer reviews the candidate record before deciding whether to publish. [Release criteria](docs/release.md#acceptance-criteria)
+4. **Return separately owned work to its maintainers.** The AMD owner supplies device correctness, failure recovery and coverage on real hardware. The assigned policy owner confirms final-SHA checks and specialist admission. The `6fd89be` package-layout audit checked 397 local links across 91 packaged Markdown files. It found the same 19 source-only links in specialist manuals for their owners to qualify. The release maintainer uses the candidate record to decide when to publish. [Release criteria](docs/release.md#acceptance-criteria)
 
 ## Q01 And U01 — Candidate Review And User Experience
 
