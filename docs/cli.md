@@ -236,6 +236,8 @@ method fail explicitly. `--verify-after-write` adds an archive read-back pass;
 path; a hash alone does not establish authenticity. Extraction detects the
 format automatically and refuses accidental overwrite by default.
 
+## Verify an archive before restoring it
+
 Use `verify --expect-sha256` when you have an expected digest from a trusted
 source. Supply its 64 hexadecimal digits in either case. FlitzZip hashes the
 same archive it will verify and stops on a mismatch before decoding the
@@ -246,6 +248,11 @@ regular member and checks its length and any CRC supplied by the archive.
 Standalone Gzip, Bzip2, Zstandard, XZ and lzip readers check stream completion
 and the format checks supported by the decoder. Verification creates no
 extracted files. Zstandard checks every frame's content checksum when present.
+
+For LHA/LZH, verification checks the member paths and reads every regular file
+through the embedded Lhasa decoder. The result accounts for all admitted
+directory and file entries and counts the decoded file bytes. A decode, length,
+CRC or archive termination failure prevents a successful readback result.
 
 For a basic single-volume ISO 9660 image, verification checks the primary
 directory tree and reads the entire image. Two file names can share one

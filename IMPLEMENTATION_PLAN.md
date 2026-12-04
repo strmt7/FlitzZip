@@ -15,6 +15,8 @@ Completed chronological reports belong in local artifacts and Git history.
 
 ## Current Assessment
 
+LHA/LZH recovery now supports read-only `verify` through the same complete CRC and size validation used before extraction. The qualification covers both filename extensions, header levels 0 through 3, independent payload comparisons, and cancellation followed by retry. The installed Windows 11 procedure also supplies repeatable ZIPs for the scrollbar and destination-review Stop checks. [LHA qualification](docs/development/archive-qualification.md#lha-read-only-verification) · [Windows 11 fixture](docs/development/release-implementation-plan.md#check-scrolling-and-stop-during-destination-review)
+
 The Windows CPU package replay at `146b4f7` restored the stored CAB fixture
 through both direct and staged publication using a Unicode source path of
 429 UTF-16 units and output paths of 425 units. Each restore matched the

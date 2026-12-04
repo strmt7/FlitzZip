@@ -35,8 +35,8 @@ for qualification scope and known limitations.
   13 writers can read back the private output before replacing an existing file.
 - Inspect paths and preview destination conflicts before restoring. Use
   `formats --json` or `identify --json` to see which operations a format supports.
-- Verify 24 formats without extracting files, including basic ISO 9660, AR and
-  Debian packages, TAR and CPIO variants, and legacy LZMA-Alone and Unix Compress.
+- Verify archives without extracting files, including LHA/LZH, basic ISO 9660,
+  AR and Debian packages, TAR and CPIO variants, and legacy compression streams.
 - Run native compression on a compatible AMD HIP GPU with explicit backend
   selection, progress, cancellation and operation history.
 - Reject malformed metadata, unsafe paths and accidental overwrites, with

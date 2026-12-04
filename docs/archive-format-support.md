@@ -215,7 +215,7 @@ verification, write verification and filename-encoding options, run
 | `.rpm` | No | Yes | Extract-only compatibility format | native RPM package adapter over CPIO payloads |
 | `.cab` | No | Yes | Inspect, verify and extract single cabinets | native CAB metadata scanner plus Windows FDI |
 | `.7z` | No | Yes | Compatibility format with inspection and read-only verification | vendored LZMA SDK 26.06 ANSI-C decoder and shared miniz raw Deflate |
-| `.lha`, `.lzh` | No | Yes | Extract-only compatibility format | vendored Lhasa 0.6.0 decoder with FlitzZip path/publish pipeline |
+| `.lha`, `.lzh` | No | Yes | Verify and extract | vendored Lhasa 0.6.0 decoder with FlitzZip path/publish pipeline |
 | `.wim` | No | Yes | Extract-only standalone WIM compatibility format | bundled app-local wimlib 1.14.5 runtime with FlitzZip path/publish pipeline |
 | `.swm` | No | No | Recognized split-WIM part | rejected until multipart reference handling is implemented and tested |
 | `.xar` | No | Yes | Extract-only compatibility format | native bounded XAR subset parser over vendored miniz 3.1.2 zlib inflate |
@@ -465,10 +465,10 @@ checksum, archive-wide path set, and final `0x1A 0x00` end marker before
 destination writes. Compressed ARC methods 3 through 9 fail explicitly until a
 later increment adds a vetted decoder path and tests.
 
-LHA/LZH support is intentionally extract-only. FlitzZip embeds Lhasa 0.6.0 and
-does not call `lha.exe`, shell archive handlers, or other host tools. Lhasa is
-used for header decoding, payload decompression, and CRC/size verification
-only; FlitzZip performs the path validation and verified output publication.
+FlitzZip verifies and extracts LHA/LZH archives. The embedded Lhasa 0.6.0
+decoder reads the headers and checks each regular file's decoded size and CRC.
+Verification runs that readback without creating a destination. FlitzZip
+validates the complete member path set and owns publication during extraction.
 Symlinks are rejected, and decoded parent-directory path components are
 preserved so the FlitzZip validator can reject malicious entries instead of
 accepting rewritten paths.

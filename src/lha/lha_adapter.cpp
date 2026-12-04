@@ -254,9 +254,10 @@ bool check_lha_payload(LHAReader* reader, std::span<unsigned char> buffer, const
     return lha_reader_check(reader, nullptr, nullptr) != 0;
 }
 
-// Validate every member before destination writes. Source and checkpoint remain
-// borrowed throughout; preparation never reports published bytes or entries.
-LhaMetadata scan_lha_metadata(const PinnedSourceFile& source, const ProgressCheckpoint& checkpoint) {
+// Purpose: Read every member through the existing LHA length and CRC checks.
+// Inputs: `source` holds the archive identity and `checkpoint` may cancel synchronously during readback.
+// Outputs: Returns the validated metadata and decoded byte total. Validation never publishes files or progress totals.
+LhaMetadata validate_lha_contents(const PinnedSourceFile& source, const ProgressCheckpoint& checkpoint) {
     invoke_archive_checkpoint(checkpoint);
     LhaReaderSession session(source);
     LhaMetadata metadata;
@@ -404,6 +405,20 @@ void extract_lha_payloads(const PinnedSourceFile& source, const LhaMetadata& met
 
 }  // namespace
 
+OperationStats verify_lha(const std::filesystem::path& archive_path, const ProgressCallback& progress_callback) {
+    const auto started = std::chrono::steady_clock::now();
+    const auto source = pin_source_file(archive_path);
+    const auto checkpoint = make_archive_verification_checkpoint(progress_callback);
+    const auto metadata = validate_lha_contents(source, checkpoint);
+    OperationStats stats;
+    stats.input_bytes = source.size();
+    stats.output_bytes = metadata.total_file_bytes;
+    stats.entries = metadata.entries.size();
+    stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    publish_archive_verification_complete(progress_callback, stats.output_bytes, stats.entries);
+    return stats;
+}
+
 // Purpose: Extract an LHA/LZH archive through two identity-bound passes with repeated payload checks.
 // Inputs: `archive_path`, `destination`, overwrite policy, and optional progress callback describe the operation.
 // Outputs: Returns extraction telemetry or throws before retaining any unverified file.
@@ -421,7 +436,7 @@ OperationStats extract_lha_in_context(const std::filesystem::path& archive_path,
     }
     const auto archive_source = pin_source_file(archive_path);
     const auto checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
-    const auto metadata = scan_lha_metadata(archive_source, checkpoint);
+    const auto metadata = validate_lha_contents(archive_source, checkpoint);
     auto timestamps = collect_archive_directory_timestamps(metadata.entries, destination, &LhaEntry::path, checkpoint);
     create_verified_directories(destination.directory);
     extract_lha_payloads(archive_source, metadata, destination.directory, destination.overwrite, progress_callback);

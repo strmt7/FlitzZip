@@ -436,6 +436,59 @@ TEST_CASE(lha_extraction_payload_windows_are_cancellable) {
                                                     });
 }
 
+TEST_CASE(lha_verification_reports_readback_without_extracted_files) {
+    flitzzip_test::ScopedTestDirectory cleanup{test_temp_dir("lha-verify")};
+    const auto archive = cleanup.path / "nested.lzh";
+    write_lha_fixture(archive, kNestedLhaFixture);
+    const auto original = flitzzip_test::source_session_fixture_bytes(archive);
+    std::uint64_t completions = 0;
+    const auto stats = flitzzip::verify_lha(archive, [&](const auto& snapshot) {
+        REQUIRE_EQ(snapshot.operation, flitzzip::OperationKind::Verify);
+        if (snapshot.total_entries != 0U) {
+            REQUIRE_EQ(snapshot.completed_entries, 3U);
+            REQUIRE_EQ(snapshot.total_entries, 3U);
+            REQUIRE_EQ(snapshot.processed_bytes, 12U);
+            REQUIRE_EQ(snapshot.total_bytes, 12U);
+            ++completions;
+        }
+    });
+    REQUIRE_EQ(completions, 1U);
+    REQUIRE_EQ(stats.input_bytes, kNestedLhaFixture.size());
+    REQUIRE_EQ(stats.output_bytes, 12U);
+    REQUIRE_EQ(stats.entries, 3U);
+    REQUIRE_TRUE(!stats.gpu_used);
+    REQUIRE_EQ(flitzzip_test::source_session_fixture_bytes(archive), original);
+    REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(cleanup.path), std::filesystem::directory_iterator{}),
+               1);
+}
+
+TEST_CASE(lha_verification_cancels_and_can_reopen_source) {
+    flitzzip_test::with_stream_cancellation_fixture(
+        "lha-verify-cancel", make_lha_cancellation_fixture,
+        [](const auto& archive, const auto& output, const auto& expected) {
+            struct Cancelled {};
+            bool cancelled = false;
+            try {
+                (void)flitzzip::verify_lha(archive, [checkpoints = 0U](const auto& snapshot) mutable {
+                    REQUIRE_EQ(snapshot.operation, flitzzip::OperationKind::Verify);
+                    REQUIRE_EQ(snapshot.completed_entries, 0U);
+                    if (++checkpoints == 4U) {
+                        throw Cancelled{};
+                    }
+                });
+            } catch (const Cancelled&) {
+                cancelled = true;
+            }
+            REQUIRE_TRUE(cancelled);
+            const auto retry = archive.parent_path() / "retry.lha";
+            std::filesystem::rename(archive, retry);
+            const auto stats = flitzzip::verify_lha(retry);
+            REQUIRE_EQ(stats.entries, 1U);
+            REQUIRE_EQ(stats.output_bytes, expected.size());
+            REQUIRE_TRUE(!std::filesystem::exists(output));
+        });
+}
+
 // Purpose: Verify native `.lzh` extraction reads directories and a nested payload through Lhasa.
 // Inputs: An embedded LHA archive with `subdir/subdir2/hello.txt`.
 // Outputs: Throws if detection, registry state, extraction, or stats regress.
@@ -646,6 +699,14 @@ TEST_CASE(lha_extraction_rejects_corrupt_payload_crc_before_output) {
     auto bytes = std::vector<unsigned char>(kNestedLhaFixture.begin(), kNestedLhaFixture.end());
     bytes[196] ^= 0x01U;
     write_lha_fixture(archive, bytes);
+
+    bool verification_rejected = false;
+    try {
+        (void)flitzzip::verify_lha(archive);
+    } catch (const flitzzip::ArchiveError& error) {
+        verification_rejected = std::string_view(error.what()).starts_with("LHA payload CRC or size check failed");
+    }
+    REQUIRE_TRUE(verification_rejected);
 
     bool rejected = false;
     try {
