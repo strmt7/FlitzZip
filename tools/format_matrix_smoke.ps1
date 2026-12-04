@@ -224,6 +224,68 @@ function Test-MatrixCliArgumentRejection {
     Write-Output "cli_arguments rejection_cases=$($cases.Count + 11) status=passed"
 }
 
+# Purpose: Select the explicit Win32 path spelling used by a matrix destination fixture.
+# Inputs: Path is a filesystem path beneath the owned matrix workspace.
+# Outputs: Returns the absolute extended drive or UNC path.
+function ConvertTo-MatrixExtendedPath {
+    param([string]$Path)
+    $absolute = [IO.Path]::GetFullPath($Path)
+    if ($absolute.StartsWith('\\?\')) { return $absolute }
+    if ($absolute.StartsWith('\\')) { return '\\?\UNC\' + $absolute.Substring(2) }
+    return '\\?\' + $absolute
+}
+
+# Purpose: Exercise exact ZIP date restoration into a previously missing long destination.
+# Inputs: Root is an owned test directory for an independent ZIP and two restore destinations.
+# Outputs: Requires direct and staged CLI restores to preserve all fixture bytes and UTC timestamps.
+function Test-MatrixZipTimestampRestore {
+    param([string]$Root)
+    New-Item -ItemType Directory -Path $Root | Out-Null
+    $archive = Join-Path $Root 'dos-dates.zip'
+    $files = @(
+        @{ Name = 'historic.dat'; Time = [DateTimeOffset]::new(1980, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
+            Bytes = [byte[]]@(0, 0x3C, 0xFF) }
+        @{ Name = "future-$([char]0x4FDD)$([char]0x5B58).dat"; Time = [DateTimeOffset]::new(2107, 12, 31, 23, 59, 58, [TimeSpan]::Zero)
+            Bytes = [byte[]]@(0x5A, 0, 0xAC, 0xFF) }
+    )
+    $zip = [IO.Compression.ZipFile]::Open($archive, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($file in $files) {
+            $entry = $zip.CreateEntry($file.Name, [IO.Compression.CompressionLevel]::Optimal)
+            $entry.LastWriteTime = $file.Time
+            $stream = $entry.Open()
+            try { $stream.Write($file.Bytes, 0, $file.Bytes.Length) }
+            finally { $stream.Dispose() }
+        }
+    } finally { $zip.Dispose() }
+
+    # ZIP DOS dates are local. Fix the child CRT's timezone so raw DOS fields have exact UTC expectations.
+    $previousTimeZone = $env:TZ
+    try {
+        $env:TZ = 'UTC0'
+        foreach ($mode in @('direct', 'staged')) {
+            $destination = Join-Path $Root $mode
+            while ($destination.Length -lt 320) {
+                $destination = [IO.Path]::Combine($destination, 'restore-' + ('p' * 48))
+            }
+            $extended = ConvertTo-MatrixExtendedPath -Path $destination
+            if ([IO.Directory]::Exists($extended)) { throw "ZIP date fixture destination already exists: $mode" }
+            $options = if ($mode -eq 'staged') { @('--validate-before-publish') } else { @() }
+            Invoke-FlitzZipMatrixCommand -WorkingDirectory $Root -Label "ZIP timestamp restore ($mode)" `
+                -Arguments (@('extract', '--output', $extended) + $options + @('--', $archive)) | Out-Null
+            foreach ($file in $files) {
+                $restored = [IO.Path]::Combine($extended, $file.Name)
+                $bytes = [IO.File]::ReadAllBytes($restored)
+                if ([Convert]::ToHexString($bytes) -cne [Convert]::ToHexString($file.Bytes) -or
+                    [IO.File]::GetLastWriteTimeUtc($restored) -ne $file.Time.UtcDateTime) {
+                    throw "ZIP timestamp restore changed the payload or date for $($file.Name) ($mode)."
+                }
+            }
+        }
+    } finally { $env:TZ = $previousTimeZone }
+    Write-Output 'zip_timestamp_restore modes=2 readbacks=4 path_units_at_least=320 status=passed'
+}
+
 # Purpose: Preserve literal option-shaped filenames through the standard end-of-options boundary.
 # Inputs: Root is an owned fixture directory; two tiny files and one ZIP are created and read back independently.
 # Outputs: Compression, verification and extraction agree on positional arguments; extra archives remain rejected.
@@ -255,10 +317,8 @@ function Test-MatrixCliLiteralPath {
     $output = Join-Path $Root 'readback'
     $restored = Invoke-FlitzZipMatrixCommand -WorkingDirectory $Root -Label 'Literal path extraction' `
         -Arguments @('extract', '--output', $output, '--sha256', '--validate-before-publish', '--', '--archive.zip')
-    $alternate = [IO.Path]::GetFullPath((Join-Path $Root 'extended-readback'))
-    $extended = if ($alternate.StartsWith('\\?\')) { $alternate }
-        elseif ($alternate.StartsWith('\\')) { '\\?\UNC\' + $alternate.Substring(2) }
-        else { '\\?\' + $alternate }
+    $alternate = Join-Path $Root 'extended-readback'
+    $extended = ConvertTo-MatrixExtendedPath -Path $alternate
     $extendedRestore = Invoke-FlitzZipMatrixCommand -WorkingDirectory $Root -Label 'Extended path extraction' `
         -Arguments @('extract', '--output', $extended, '--sha256', '--validate-before-publish', '--', '--archive.zip')
     $outputDigest = @($restored | Where-Object { $_ -cmatch '^output_integrity_sha256=[0-9a-f]{64}$' })
@@ -1361,6 +1421,7 @@ New-Item -ItemType Directory -Force -Path $work | Out-Null
 try {
     Test-MatrixCliArgumentRejection -Root (Join-Path $work 'argument-rejection')
     Test-MatrixCliLiteralPath -Root (Join-Path $work 'literal-paths')
+    Test-MatrixZipTimestampRestore -Root (Join-Path $work 'zip-timestamps')
     Test-MatrixRepeatedDirectoryBackup -Root (Join-Path $work 'repeated-directory-backup')
     Test-MatrixCliInspection -Root (Join-Path $work 'inspections')
     Test-MatrixJsonInspection -Root (Join-Path $work 'json-inspection')
