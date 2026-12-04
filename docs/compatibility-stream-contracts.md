@@ -383,6 +383,27 @@ grew from 16,410 to 16,420 bytes. This deterministic size tradeoff is not host
 timing noise. The change materially reduces small-file codec allocation; it
 does not guarantee smaller output on every input or establish optimal ratios.
 
+## TAR Modification Times
+
+Plain TAR and the supported Gzip, Bzip2, XZ, Zstandard and Lzip wrappers
+restore UTC modification times from local PAX records, inherited global PAX
+records, and the archive header in that order. An empty local PAX time clears
+the inherited value for that member. The raw header supplies the fallback.
+Invalid optional timestamps are ignored. Whole-second USTAR octal and GNU
+signed base-256 fields are supported. PAX fractions retain up to 100-nanosecond
+precision. Extra fractional digits are truncated toward zero.
+
+The verified file handle receives its modification time before publication.
+Explicit directory entries receive their times after their children are
+published, even when the directory marker occurs later in the archive.
+Both direct and staged extraction use the same policy. Without `--overwrite`,
+the filesystem maintains the time of a pre-existing directory. With
+`--overwrite`, existing explicit directory entries receive archived times.
+Implicit parents use filesystem-generated times.
+
+FlitzZip's current TAR writer records the Unix epoch in its headers. Restoring
+an archive created by that writer applies the epoch time to its members.
+
 ## TAR Size And Filename Contracts
 
 TAR.ZST now supplies the exact serialized TAR size to the shared Zstandard

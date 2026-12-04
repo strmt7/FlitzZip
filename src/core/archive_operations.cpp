@@ -101,8 +101,9 @@ OperationStats extract_encoded(const Path& archive, const Path& output, const Ar
 template <ArchiveFormat Format>
 OperationStats extract_tar_route(const Path& archive, const Path& output, const ArchiveExtractionOptions& options,
                                  const ProgressCallback& progress) {
-    return extract_tar_as(Format, archive, output, options.native.overwrite, progress,
-                          options.name_encoding.value_or(kDefaultTarNameEncoding));
+    return extract_tar_in_context(
+        Format, archive, {.directory = output, .overwrite = options.native.overwrite, .staging = options.staging},
+        progress, options.name_encoding.value_or(kDefaultTarNameEncoding));
 }
 
 // A format with two valid interpretations can use an explicit recovery choice.

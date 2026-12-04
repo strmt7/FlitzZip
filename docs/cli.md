@@ -409,7 +409,7 @@ FlitzZip prerelease build. [Recovery commands](troubleshooting.md#unix-compress-
 | `--require-gpu`, `--force-cpu` | Choose one native FLZIP backend. Use forced CPU for recovery, diagnostics or controlled comparisons. |
 | `--workers`, `--inflight`, `--block-size-kib` | Native operation controls; consult `--help` for each command's accepted options and ranges. |
 | `--verify-after-write` | Read back the private archive before replacement. See `can_verify_after_write` in `formats --json`. |
-| `--overwrite` | Allow replacement during extraction or preview that policy with `inspect --output`. ZIP extraction also applies archived modification times to existing explicit directory entries. |
+| `--overwrite` | Allow replacement during extraction or preview that policy with `inspect --output`. ZIP and TAR-family extraction also apply archived modification times to existing explicit directory entries. |
 | `--validate-before-publish` | Stage extraction and check destination conflicts before publishing final files. |
 | `--sha256`, `--defender-scan` | Optional integrity hashing or bounded Microsoft Defender checks; additional passes are explicit. |
 | `--expect-sha256 <64-hex-digits>` | Require a matching source digest before inspection, payload verification, or restoration. |
@@ -420,6 +420,10 @@ ZIP and supported ZIPX restores use the highest available modification-time
 precision. The [ZIP timestamp contract](compatibility-stream-contracts.md#zip-decoded-output-windows)
 describes UTC metadata precedence, DOS local-time fallback and when existing
 directory times are updated.
+
+TAR and its supported compression wrappers restore modification times from
+PAX or TAR headers. The [TAR timestamp contract](compatibility-stream-contracts.md#tar-modification-times)
+describes precedence, precision and the policy for existing directories.
 
 Recognized but unsupported formats or methods fail explicitly. Full command
 syntax comes from `& $FlitzZip --help`; native format semantics and CPU/GPU

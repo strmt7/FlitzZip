@@ -1,4 +1,5 @@
 #include "tar/tar_adapter.hpp"
+#include "tar/tar_time.hpp"
 #include "core/archive_stream_progress.hpp"
 #include "tar/tar_reader.hpp"
 #include "tar/tar_header_fields.hpp"
@@ -58,6 +59,8 @@ struct PendingTarExtensions {
     std::optional<TarPathOverride> path;
     std::optional<ArchivePathEncoding> encoding;
     std::optional<std::uint64_t> size;
+    // An engaged outer value clears the global time when the inner value is absent.
+    std::optional<std::optional<ArchiveTimestamp>> modified;
 };
 
 struct TarExtensionState {
@@ -551,6 +554,14 @@ void parse_pax_payload(std::string_view payload, PendingTarExtensions& attribute
             key == "SUN.holesdata") {
             throw ArchiveError("sparse TAR PAX payloads are not supported");
         }
+        if (key == "mtime") {
+            if (value.empty()) {
+                attributes.modified.emplace();
+            } else if (const auto modified = tar_detail::pax_time(value)) {
+                attributes.modified.emplace(*modified);
+            }
+            continue;
+        }
         const auto field = key == "path" ? 0U : key == "size" ? 1U : key == "hdrcharset" ? 2U : 3U;
         if (field == seen.size()) {
             continue;
@@ -634,6 +645,8 @@ TarEntryMetadata resolve_tar_entry(const std::array<char, kTarBlockSize>& header
     const auto size = extensions.local.size ? extensions.local.size : extensions.global.size;
     entry.size = size ? *size : parse_tar_number(header, 124, 12, "size");
     entry.directory = typeflag == '5';
+    const auto& modified = extensions.local.modified ? extensions.local.modified : extensions.global.modified;
+    entry.modified = modified && *modified ? *modified : tar_detail::header_time(std::span(header).subspan<136, 12>());
     extensions.local = {};
     extensions.awaiting_entry = false;
     return entry;
@@ -802,6 +815,38 @@ std::string tar_member_path_utf8(const TarEntryMetadata& entry) {
     return std::string(utf8.begin(), utf8.end());
 }
 
+// Purpose: Collect explicit directory times before TAR extraction changes the destination tree.
+// Inputs: `scanned` is the admitted archive, `output` specifies publication policy, and `checkpoint` may cancel.
+// Outputs: Returns UTF-8 directory paths and archived UTC times, excluding existing direct targets without overwrite.
+std::vector<ArchiveDirectoryTimestamp> collect_tar_directory_timestamps(const TarScanResult& scanned,
+                                                                        const ExtractionDestination& output,
+                                                                        const ProgressCheckpoint& checkpoint) {
+    std::vector<ArchiveDirectoryTimestamp> timestamps;
+    for (const auto& entry : scanned.entries) {
+        if (entry.directory && entry.modified) {
+            invoke_archive_checkpoint(checkpoint);
+            timestamps.push_back({tar_member_path_utf8(entry), *entry.modified});
+        }
+    }
+    if (!output.staging && !output.overwrite) {
+        skip_existing_archive_directory_timestamps(output.directory, timestamps, checkpoint);
+    }
+    return timestamps;
+}
+
+// Purpose: Publish explicit directory dates after child payloads have been restored.
+// Inputs: `output` is the active extraction context, `timestamps` owns the eligible dates, and `checkpoint` may cancel.
+// Outputs: Restores times in direct mode or transfers them to the transaction for the final staged merge.
+void publish_tar_directory_timestamps(const ExtractionDestination& output,
+                                      std::vector<ArchiveDirectoryTimestamp> timestamps,
+                                      const ProgressCheckpoint& checkpoint) {
+    if (output.staging) {
+        output.staging->set_directory_timestamps(output.directory, std::move(timestamps));
+    } else {
+        restore_archive_directory_timestamps(output.directory, timestamps, checkpoint);
+    }
+}
+
 // Purpose: Report the filename a user will see on disk before publishing its contents.
 // Inputs: The admitted entry, its progress state and an optional synchronous observer.
 // Outputs: Notifies the observer with the inventory's UTF-8 name and propagates observer failures.
@@ -812,62 +857,62 @@ void publish_tar_entry(const TarEntryMetadata& entry, ProgressState& progress, c
     }
 }
 
-// Purpose: Copy one already-positioned TAR payload from a stream to a verified temporary file.
-// Inputs: `input` is positioned at payload start, `entry` supplies size/path, `target` is the final extraction path,
-// and `overwrite` controls replacement. Outputs: Publishes the verified file atomically and consumes payload padding,
-// or throws.
-void extract_tar_stream_file_payload(std::istream& input, const TarEntryMetadata& entry,
-                                     const std::filesystem::path& target, bool overwrite, ProgressState& progress,
-                                     const ProgressCallback& progress_callback) {
+enum class TarPayloadLocation { Indexed, Streamed };
+
+// Purpose: Publish one TAR file after copying its complete validated payload.
+// Inputs: Indexed input seeks to `entry.payload_offset`. Streamed input begins at the entry's payload and
+// consumes its padding. `target` is the final path, `overwrite` controls replacement, and `progress_callback` may
+// cancel. Outputs: Publishes the complete file with its archived modification time or throws. The reservation cleans
+// staging.
+void extract_tar_file_payload(std::istream& input, const TarEntryMetadata& entry, const std::filesystem::path& target,
+                              bool overwrite, ProgressState& progress, const ProgressCallback& progress_callback,
+                              TarPayloadLocation location) {
     if (!overwrite && std::filesystem::exists(target)) {
         throw SecurityError("refusing to overwrite existing TAR extraction target: " + path_diagnostic_utf8(target));
     }
     const auto temporary_target = reserve_file_publish_target(target);
-    bool temporary_active = true;
-    try {
-        std::ofstream output(temporary_target.file, std::ios::binary);
-        if (!output) {
-            throw ArchiveError("cannot create TAR extraction target: " + path_diagnostic_utf8(temporary_target.file));
-        }
-        std::array<char, kTarIoBufferBytes> buffer{};
-        std::uint64_t remaining = entry.size;
-        while (remaining > 0) {
-            const auto chunk = static_cast<std::size_t>(std::min<std::uint64_t>(remaining, buffer.size()));
-            input.read(buffer.data(), static_cast<std::streamsize>(chunk));
-            if (input.gcount() != static_cast<std::streamsize>(chunk)) {
-                throw ArchiveError("TAR payload is truncated");
-            }
-            write_bytes(output, buffer.data(), chunk);
-            remaining -= chunk;
-            progress.add_bytes(chunk);
-            publish_progress(progress, progress_callback);
-        }
-        const auto padding = tar_padding(entry.size);
-        if (padding > 0) {
-            discard_stream_bytes(input, padding, "TAR payload padding");
-        }
-        output.close();
-        if (!output) {
-            throw ArchiveError("failed to flush TAR extraction target: " + path_diagnostic_utf8(temporary_target.file));
-        }
-        publish_progress(progress, progress_callback);
-        commit_verified_file(temporary_target, target, overwrite);
-        cleanup_file_publish_target(temporary_target);
-        temporary_active = false;
-    } catch (...) {
-        if (temporary_active) {
-            cleanup_file_publish_target(temporary_target);
-        }
-        throw;
+    std::ofstream output(temporary_target.file, std::ios::binary);
+    if (!output) {
+        throw ArchiveError("cannot create TAR extraction target: " + path_diagnostic_utf8(temporary_target.file));
     }
+    if (location == TarPayloadLocation::Indexed) {
+        input.seekg(static_cast<std::streamoff>(entry.payload_offset), std::ios::beg);
+        if (!input) {
+            throw ArchiveError("TAR payload offset is invalid");
+        }
+    }
+    std::array<char, kTarIoBufferBytes> buffer{};
+    std::uint64_t remaining = entry.size;
+    while (remaining > 0) {
+        const auto chunk = static_cast<std::size_t>(std::min<std::uint64_t>(remaining, buffer.size()));
+        input.read(buffer.data(), static_cast<std::streamsize>(chunk));
+        if (input.gcount() != static_cast<std::streamsize>(chunk)) {
+            throw ArchiveError("TAR payload is truncated");
+        }
+        write_bytes(output, buffer.data(), chunk);
+        remaining -= chunk;
+        progress.add_bytes(chunk);
+        publish_progress(progress, progress_callback);
+    }
+    const auto padding = tar_padding(entry.size);
+    if (location == TarPayloadLocation::Streamed && padding > 0) {
+        discard_stream_bytes(input, padding, "TAR payload padding");
+    }
+    output.close();
+    if (!output) {
+        throw ArchiveError("failed to flush TAR extraction target: " + path_diagnostic_utf8(temporary_target.file));
+    }
+    publish_progress(progress, progress_callback);
+    commit_verified_file(temporary_target, target, overwrite, entry.modified);
 }
 
 // Purpose: Verify that a second-pass TAR record matches the first validated scan.
 // Inputs: `actual` is metadata read during extraction and `expected` is first-pass validated metadata.
-// Outputs: Returns normally when path, kind, and size match; throws on changed or inconsistent streams.
+// Outputs: Returns normally when path, kind, size and selected time match; throws on changed or inconsistent streams.
 void require_matching_scanned_entry(const TarEntryMetadata& actual, const TarEntryMetadata& expected) {
     if (actual.path != expected.path || actual.encoding != expected.encoding ||
-        actual.directory != expected.directory || actual.size != expected.size) {
+        actual.directory != expected.directory || actual.size != expected.size ||
+        actual.modified != expected.modified) {
         throw ArchiveError("TAR stream changed between validation and extraction passes");
     }
 }
@@ -908,7 +953,8 @@ void extract_tar_stream_entries(std::istream& input, const TarScanResult& scanne
                 skip_tar_payload(input, size, false);
                 progress.finish_entry();
             } else {
-                extract_tar_stream_file_payload(input, expected, target, overwrite, progress, progress_callback);
+                extract_tar_file_payload(input, expected, target, overwrite, progress, progress_callback,
+                                         TarPayloadLocation::Streamed);
                 progress.finish_entry();
             }
             ++entry_index;
@@ -924,54 +970,6 @@ void extract_tar_stream_entries(std::istream& input, const TarScanResult& scanne
     }
     if (extensions.awaiting_entry || entry_index != scanned.entries.size()) {
         throw ArchiveError("TAR stream ended before all validated entries were extracted");
-    }
-}
-
-// Purpose: Copy one scanned TAR file payload to a verified temporary file.
-// Inputs: `input` is the archive stream, `entry` supplies size and offset, and `target` is the final extraction path.
-// Outputs: Publishes the verified file atomically or throws; leaves no known temporary payload on failure.
-void extract_tar_file_payload(std::ifstream& input, const TarEntryMetadata& entry, const std::filesystem::path& target,
-                              bool overwrite, ProgressState& progress, const ProgressCallback& progress_callback) {
-    if (!overwrite && std::filesystem::exists(target)) {
-        throw SecurityError("refusing to overwrite existing TAR extraction target: " + path_diagnostic_utf8(target));
-    }
-    const auto temporary_target = reserve_file_publish_target(target);
-    bool temporary_active = true;
-    try {
-        std::ofstream output(temporary_target.file, std::ios::binary);
-        if (!output) {
-            throw ArchiveError("cannot create TAR extraction target: " + path_diagnostic_utf8(temporary_target.file));
-        }
-        input.seekg(static_cast<std::streamoff>(entry.payload_offset), std::ios::beg);
-        if (!input) {
-            throw ArchiveError("TAR payload offset is invalid");
-        }
-        std::array<char, kTarIoBufferBytes> buffer{};
-        std::uint64_t remaining = entry.size;
-        while (remaining > 0) {
-            const auto chunk = static_cast<std::size_t>(std::min<std::uint64_t>(remaining, buffer.size()));
-            input.read(buffer.data(), static_cast<std::streamsize>(chunk));
-            if (input.gcount() != static_cast<std::streamsize>(chunk)) {
-                throw ArchiveError("TAR payload is truncated");
-            }
-            write_bytes(output, buffer.data(), chunk);
-            remaining -= chunk;
-            progress.add_bytes(chunk);
-            publish_progress(progress, progress_callback);
-        }
-        output.close();
-        if (!output) {
-            throw ArchiveError("failed to flush TAR extraction target: " + path_diagnostic_utf8(temporary_target.file));
-        }
-        publish_progress(progress, progress_callback);
-        commit_verified_file(temporary_target, target, overwrite);
-        cleanup_file_publish_target(temporary_target);
-        temporary_active = false;
-    } catch (...) {
-        if (temporary_active) {
-            cleanup_file_publish_target(temporary_target);
-        }
-        throw;
     }
 }
 
@@ -1007,24 +1005,25 @@ TarWriteStats write_tar_stream(const Manifest& manifest, std::ostream& output,
 
 // Use the same completed first pass for every filter, then decode again only for publication.
 template <class Reader>
-OperationStats extract_filtered_tar(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
-                                    bool overwrite, const ProgressCallback& progress_callback,
-                                    ArchivePathEncoding unmarked_encoding) {
+OperationStats extract_filtered_tar(const std::filesystem::path& archive_path, const ExtractionDestination& output,
+                                    const ProgressCallback& progress_callback, ArchivePathEncoding unmarked_encoding) {
     const auto started = std::chrono::steady_clock::now();
     const auto source = pin_source_file(archive_path);
     const auto observer = borrow_archive_progress_callback(std::cref(progress_callback));
     const auto validation_checkpoint = make_archive_validation_checkpoint(observer);
     invoke_archive_checkpoint(validation_checkpoint);
     const auto scanned = scan_filtered_tar<Reader>(source, validation_checkpoint, unmarked_encoding);
-    create_verified_directories(destination);
+    auto timestamps = collect_tar_directory_timestamps(scanned, output, validation_checkpoint);
+    create_verified_directories(output.directory);
 
     ProgressState progress;
     progress.start(OperationKind::Extract, scanned.total_file_bytes, scanned.entries.size());
     const auto read_checkpoint = make_archive_progress_checkpoint(progress, progress_callback);
     auto extract_input = open_archive_stream<Reader>(source.path(), read_checkpoint);
-    extract_tar_stream_entries(extract_input, scanned, destination, overwrite, progress, progress_callback);
+    extract_tar_stream_entries(extract_input, scanned, output.directory, output.overwrite, progress, progress_callback);
     finish_archive_stream(
         extract_input, make_archive_finishing_checkpoint(observer, scanned.total_file_bytes, scanned.entries.size()));
+    publish_tar_directory_timestamps(output, std::move(timestamps), read_checkpoint);
 
     OperationStats stats;
     stats.input_bytes = extract_input.input_bytes();
@@ -1084,9 +1083,13 @@ OperationStats create_tar_output(ArchiveFormat format, const std::vector<std::fi
 void detail::extract_validated_tar_stream(std::istream& input, const TarScanResult& scanned,
                                           const std::filesystem::path& destination, bool overwrite,
                                           const ProgressCallback& progress_callback) {
+    const ExtractionDestination output{.directory = destination, .overwrite = overwrite};
     ProgressState progress;
     progress.start(OperationKind::Extract, scanned.total_file_bytes, scanned.entries.size());
+    const auto checkpoint = make_archive_progress_checkpoint(progress, progress_callback);
+    auto timestamps = collect_tar_directory_timestamps(scanned, output, checkpoint);
     extract_tar_stream_entries(input, scanned, destination, overwrite, progress, progress_callback);
+    publish_tar_directory_timestamps(output, std::move(timestamps), checkpoint);
 }
 
 ArchiveInventory inspect_tar(const std::filesystem::path& archive_path, ArchiveFormat format,
@@ -1185,17 +1188,17 @@ OperationStats compress_tar_zstd(const std::vector<std::filesystem::path>& sourc
 namespace {
 
 // Purpose: Extract a validated TAR archive into a destination directory.
-// Inputs: `archive_path`, `destination`, `overwrite`, and `progress_callback` define the extraction run.
+// Inputs: `archive_path`, `output`, `progress_callback`, and `unmarked_encoding` define the extraction run.
 // Outputs: Publishes validated files/directories and returns telemetry, or throws on unsafe or malformed entries.
-OperationStats extract_plain_tar(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
-                                 bool overwrite, const ProgressCallback& progress_callback,
-                                 ArchivePathEncoding unmarked_encoding) {
+OperationStats extract_plain_tar(const std::filesystem::path& archive_path, const ExtractionDestination& output,
+                                 const ProgressCallback& progress_callback, ArchivePathEncoding unmarked_encoding) {
     const auto started = std::chrono::steady_clock::now();
     const auto archive_source = pin_source_file(archive_path);
     const auto validation_checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
     invoke_archive_checkpoint(validation_checkpoint);
     const auto scanned = scan_tar(archive_source, validation_checkpoint, unmarked_encoding);
-    create_verified_directories(destination);
+    auto timestamps = collect_tar_directory_timestamps(scanned, output, validation_checkpoint);
+    create_verified_directories(output.directory);
 
     std::ifstream input(archive_source.path(), std::ios::binary);
     if (!input) {
@@ -1206,15 +1209,18 @@ OperationStats extract_plain_tar(const std::filesystem::path& archive_path, cons
 
     for (const auto& entry : scanned.entries) {
         publish_tar_entry(entry, progress, progress_callback);
-        const auto target = safe_join_archive_path(destination, entry.path, entry.encoding);
+        const auto target = safe_join_archive_path(output.directory, entry.path, entry.encoding);
         if (entry.directory) {
             create_verified_directories(target);
             progress.finish_entry();
             continue;
         }
-        extract_tar_file_payload(input, entry, target, overwrite, progress, progress_callback);
+        extract_tar_file_payload(input, entry, target, output.overwrite, progress, progress_callback,
+                                 TarPayloadLocation::Indexed);
         progress.finish_entry();
     }
+    publish_tar_directory_timestamps(output, std::move(timestamps),
+                                     make_archive_progress_checkpoint(progress, progress_callback));
     publish_progress(progress, progress_callback);
 
     OperationStats stats;
@@ -1231,12 +1237,22 @@ OperationStats extract_plain_tar(const std::filesystem::path& archive_path, cons
 OperationStats extract_tar_as(ArchiveFormat format, const std::filesystem::path& archive_path,
                               const std::filesystem::path& destination, bool overwrite,
                               const ProgressCallback& progress_callback, ArchivePathEncoding unmarked_encoding) {
+    return extract_tar_in_context(format, archive_path, {.directory = destination, .overwrite = overwrite},
+                                  progress_callback, unmarked_encoding);
+}
+
+OperationStats extract_tar_in_context(ArchiveFormat format, const std::filesystem::path& archive_path,
+                                      const ExtractionDestination& output, const ProgressCallback& progress_callback,
+                                      ArchivePathEncoding unmarked_encoding) {
+    if (output.staging && !output.staging->owns_staging_directory(output.directory)) {
+        throw ArchiveError("TAR restore requires its active extraction staging directory");
+    }
     validate_tar_name_encoding(unmarked_encoding);
     if (format == ArchiveFormat::Tar) {
-        return extract_plain_tar(archive_path, destination, overwrite, progress_callback, unmarked_encoding);
+        return extract_plain_tar(archive_path, output, progress_callback, unmarked_encoding);
     }
     return with_tar_filter(format, [&]<class Reader>() {
-        return extract_filtered_tar<Reader>(archive_path, destination, overwrite, progress_callback, unmarked_encoding);
+        return extract_filtered_tar<Reader>(archive_path, output, progress_callback, unmarked_encoding);
     });
 }
 

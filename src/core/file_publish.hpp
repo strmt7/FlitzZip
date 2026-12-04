@@ -33,6 +33,13 @@ struct ArchiveDirectoryTimestamp {
     ArchiveTimestamp modified;
 };
 
+// Purpose: Preserve the destination's metadata policy for existing explicit directory entries.
+// Inputs: `root` is the final restore root, `timestamps` owns admitted UTF-8 paths, and `checkpoint` may cancel.
+// Outputs: Removes existing targets before direct restoration or a staged merge without overwrite.
+void skip_existing_archive_directory_timestamps(const std::filesystem::path& root,
+                                                std::vector<ArchiveDirectoryTimestamp>& timestamps,
+                                                const std::function<void()>& checkpoint = {});
+
 // Purpose: Restore selected directory times after publishing their descendants.
 // Inputs: `root` is the final restore root, `timestamps` contains admitted names and UTC times in 100 ns units,
 // and `checkpoint` may cancel writes. Callers must select only directories eligible for metadata restoration.

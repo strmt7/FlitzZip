@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/file_publish.hpp"
 #include "tar/tar_adapter.hpp"
 
 #include <cstdint>
@@ -11,7 +12,7 @@
 namespace flitzzip::detail {
 
 // Purpose: Own one validated TAR entry independently of its input stream.
-// Inputs: Decoded path, name encoding, entry kind and bounded wire payload geometry.
+// Inputs: Decoded path, name encoding, entry kind, bounded payload geometry and optional UTC modification time.
 // Outputs: Describes a regular file or directory without retaining borrowed storage.
 struct TarEntryMetadata {
     std::string path;
@@ -19,6 +20,7 @@ struct TarEntryMetadata {
     bool directory = false;
     std::uint64_t size = 0;
     std::uint64_t payload_offset = 0;
+    std::optional<ArchiveTimestamp> modified = std::nullopt;
 };
 
 // Purpose: Retain the complete TAR publication plan before extraction begins.

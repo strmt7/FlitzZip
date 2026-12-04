@@ -581,7 +581,7 @@ void publish_quarantine_file(const std::filesystem::path& source, const std::fil
 FILETIME archive_file_time(ArchiveTimestamp modified) {
     constexpr auto unix_epoch = 11644473600LL * 10'000'000;
     const auto ticks = modified.time_since_epoch().count();
-    if (ticks < -unix_epoch || ticks > std::numeric_limits<std::int64_t>::max() - unix_epoch) {
+    if (ticks <= -unix_epoch || ticks > std::numeric_limits<std::int64_t>::max() - unix_epoch) {
         throw ArchiveError("archive timestamp is outside the Windows file time range");
     }
     const ULARGE_INTEGER encoded{.QuadPart = static_cast<ULONGLONG>(ticks + unix_epoch)};
@@ -608,6 +608,20 @@ void create_verified_directories(const std::filesystem::path& directory) {
 #else
     std::filesystem::create_directories(absolute);
 #endif
+}
+
+void skip_existing_archive_directory_timestamps(const std::filesystem::path& root,
+                                                std::vector<ArchiveDirectoryTimestamp>& timestamps,
+                                                const std::function<void()>& checkpoint) {
+    if (timestamps.empty() || inspect_path_object(root) == PathObject::Missing) {
+        return;
+    }
+    std::erase_if(timestamps, [&](const auto& entry) {
+        if (checkpoint)
+            checkpoint();
+        const auto target = safe_join_archive_path(root, entry.relative_path, ArchivePathEncoding::Utf8);
+        return inspect_path_object(target) != PathObject::Missing;
+    });
 }
 
 void restore_archive_directory_timestamps(const std::filesystem::path& root,
@@ -773,13 +787,8 @@ void DirectoryPublishTransaction::publish(bool overwrite, const std::function<vo
         const auto target = safe_join_archive_path(destination_, entry.relative_path, ArchivePathEncoding::Utf8);
         validate_quarantine_target(target, entry.directory, overwrite, source);
     }
-    if (!overwrite && !directory_timestamps_.empty() && inspect_path_object(destination_) != PathObject::Missing) {
-        std::erase_if(directory_timestamps_, [&](const auto& entry) {
-            if (checkpoint)
-                checkpoint();
-            const auto target = safe_join_archive_path(destination_, entry.relative_path, ArchivePathEncoding::Utf8);
-            return inspect_path_object(target) != PathObject::Missing;
-        });
+    if (!overwrite) {
+        skip_existing_archive_directory_timestamps(destination_, directory_timestamps_, checkpoint);
     }
     for (const auto& entry : entries) {
         if (checkpoint)

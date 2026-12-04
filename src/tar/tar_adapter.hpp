@@ -9,6 +9,8 @@
 
 namespace flitzzip {
 
+struct ExtractionDestination;
+
 // Unmarked USTAR fields and GNU long names traditionally use the host code page.
 // A PAX path keeps its declared charset independently of this fallback.
 inline constexpr auto kDefaultTarNameEncoding = ArchivePathEncoding::HostCodePage;
@@ -88,6 +90,15 @@ OperationStats compress_tar_zstd(const std::vector<std::filesystem::path>& sourc
 OperationStats extract_tar_as(ArchiveFormat format, const std::filesystem::path& archive_path,
                               const std::filesystem::path& destination, bool overwrite,
                               const ProgressCallback& progress_callback, ArchivePathEncoding unmarked_encoding);
+
+// Purpose: Restore TAR files and modification times through direct or staged publication.
+// Inputs: `format`, `archive_path`, `progress_callback`, and `unmarked_encoding` follow `extract_tar_as`.
+// `output` owns the destination policy and may borrow an active transaction for the private extraction root.
+// Outputs: Returns completed archive statistics. Applies directory times after direct restore or transfers them
+// to the active transaction for final publication. Propagates read, metadata and cancellation errors.
+OperationStats extract_tar_in_context(ArchiveFormat format, const std::filesystem::path& archive_path,
+                                      const ExtractionDestination& output, const ProgressCallback& progress_callback,
+                                      ArchivePathEncoding unmarked_encoding);
 
 // Purpose: Restore plain TAR with the default policy for unmarked names.
 // Inputs: `archive_path`, `destination`, `overwrite`, and `progress_callback` follow `extract_tar_as`.

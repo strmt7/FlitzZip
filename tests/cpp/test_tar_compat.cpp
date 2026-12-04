@@ -1,7 +1,9 @@
 #include "test_util.hpp"
 #include "test_path_diagnostic.hpp"
 #include "test_compat_fixture.hpp"
+#include "test_flzip_helpers.hpp"
 
+#include "core/archive_operations.hpp"
 #include "core/result.hpp"
 #include "core/resource_limits.hpp"
 #include "core/path_text.hpp"
@@ -22,6 +24,7 @@
 #include <string_view>
 #include <utility>
 #include <vector>
+#include <windows.h>
 
 namespace {
 
@@ -1467,6 +1470,10 @@ TEST_CASE(tar_stream_extract_rejects_changed_metadata_before_publication) {
     const auto pax = test_pax_record("path", "before.txt") + test_pax_record("hdrcharset", "ISO-IR 10646 2000 UTF-8");
     append_tar_fixture_record(metadata, make_test_tar_header("PaxHeaders/change", 'x', pax.size()), pax);
     changed.push_back(metadata.str() + original);
+    std::ostringstream time_override(std::ios::out | std::ios::binary);
+    const auto modified = test_pax_record("mtime", "2272244646.1234567");
+    append_tar_fixture_record(time_override, make_test_tar_header("PaxHeaders/time", 'x', modified.size()), modified);
+    changed.push_back(time_override.str() + original);
     for (std::size_t index = 0; index < changed.size(); ++index) {
         const auto destination = root / std::to_string(index);
         std::istringstream input(changed[index], std::ios::in | std::ios::binary);
@@ -1474,6 +1481,66 @@ TEST_CASE(tar_stream_extract_rejects_changed_metadata_before_publication) {
             destination, [&] { flitzzip::detail::extract_validated_tar_stream(input, plan, destination, false, {}); });
     }
     std::filesystem::remove_all(root);
+}
+
+// Purpose: Restore TAR modification times through direct extraction and the final staged merge.
+// Inputs: Independent local and global PAX mtime records, whole-second headers and late directory markers.
+// Outputs: Checks exact file bytes and UTC times, including a removed override and a negative fraction.
+TEST_CASE(tar_restore_applies_pax_and_header_modification_times) {
+    flitzzip_test::ScopedTestDirectory root{test_temp_dir("tar-archive-modification-time")};
+    const auto archive = root.path / "dates.tar";
+    {
+        std::ofstream output(archive, std::ios::binary);
+        const auto add_time = [&](char type, std::string_view time) {
+            const auto payload = test_pax_record("mtime", time);
+            append_tar_fixture_record(output, make_test_tar_header("PaxHeaders/modification", type, payload.size()),
+                                      payload);
+        };
+        add_time('g', "2272244646.1234567");
+        append_tar_fixture_record(output, make_test_tar_header("global.dat", '0', 3), "abc");
+        add_time('x', "-1.1234567");
+        append_tar_fixture_record(output, make_test_tar_header("tree/negative.dat", '0', 3), "xyz");
+        add_time('x', "");
+        append_tar_fixture_record(output, make_test_tar_header("empty", '5', 0));
+        add_time('x', "1e2");
+        append_tar_fixture_record(output, make_test_tar_header("tree/", '5', 0));
+        add_time('g', "");
+        append_tar_fixture_record(output, make_test_tar_header("epoch.dat", '0', 2), "ok");
+        output << std::string(1024, '\0');
+        REQUIRE_TRUE(output.good());
+    }
+
+    constexpr auto unix_epoch = 11644473600ULL * 10'000'000;
+    constexpr auto fractional = unix_epoch + 22722446461234567ULL;
+    const auto modified = [](const std::filesystem::path& path) {
+        WIN32_FILE_ATTRIBUTE_DATA data{};
+        const auto name = flitzzip::windows_api_path(path);
+        REQUIRE_TRUE(GetFileAttributesExW(name.c_str(), GetFileExInfoStandard, &data) != 0);
+        return static_cast<std::uint64_t>(data.ftLastWriteTime.dwHighDateTime) << 32U |
+               data.ftLastWriteTime.dwLowDateTime;
+    };
+    for (const bool staged : {false, true}) {
+        const auto output = root.path / (staged ? "staged" : "direct");
+        flitzzip::extract_with_publication_context(
+            {.destination = output, .validate_before_publish = staged},
+            [&](const flitzzip::ExtractionDestination& destination) {
+                const auto stats = flitzzip::extract_archive_as(
+                    flitzzip::ArchiveFormat::Tar, archive, destination.directory,
+                    {.native = {.overwrite = destination.overwrite}, .staging = destination.staging});
+                REQUIRE_EQ(stats.entries, 5U);
+            });
+        REQUIRE_EQ(modified(output / "global.dat"), fractional);
+        REQUIRE_EQ(modified(output / "tree"), fractional);
+        REQUIRE_EQ(modified(output / "tree" / "negative.dat"), unix_epoch - 11'234'567ULL);
+        REQUIRE_EQ(modified(output / "empty"), unix_epoch);
+        REQUIRE_EQ(modified(output / "epoch.dat"), unix_epoch);
+        for (const auto& [path, expected] :
+             std::array{std::pair{output / "global.dat", "abc"}, std::pair{output / "tree" / "negative.dat", "xyz"},
+                        std::pair{output / "epoch.dat", "ok"}}) {
+            std::ifstream input(path, std::ios::binary);
+            REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(input), {}), expected);
+        }
+    }
 }
 
 // Purpose: Reject a changed second-pass inventory before publication, including apparently clean end markers.
