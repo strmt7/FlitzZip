@@ -29,10 +29,6 @@
 #include <sstream>
 #include <utility>
 
-#ifdef _WIN32
-#include <windows.h>
-#endif
-
 namespace flitzzip {
 namespace {
 
@@ -984,46 +980,6 @@ void extract_tar_stream_entries(std::istream& input, const TarScanResult& scanne
     }
 }
 
-// Purpose: Obtain the selected source's modification time before reserving archive output.
-// Inputs: `entry` belongs to the validated manifest and already carries a regular file's locked timestamp.
-// Outputs: Returns its UTC time when representable. Throws if the source metadata cannot be read.
-std::optional<ArchiveTimestamp> read_tar_source_time(const ManifestEntry& entry) {
-#ifdef _WIN32
-    auto ticks = static_cast<std::uint64_t>(entry.identity.last_write_time);
-    if (entry.directory) {
-        WIN32_FILE_ATTRIBUTE_DATA metadata{};
-        const auto path = windows_api_path(entry.source_path);
-        if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &metadata)) {
-            throw ArchiveError("cannot read TAR source modification time: " + entry.archive_path);
-        }
-        const auto& time = metadata.ftLastWriteTime;
-        ticks = static_cast<std::uint64_t>(time.dwHighDateTime) << 32U | time.dwLowDateTime;
-    }
-    return archive_timestamp_from_windows_ticks(ticks);
-#else
-    std::error_code error;
-    const auto time = std::filesystem::last_write_time(entry.source_path, error);
-    if (error) {
-        throw ArchiveError("cannot read TAR source modification time: " + entry.archive_path);
-    }
-    return std::chrono::time_point_cast<ArchiveTimestamp::duration>(std::chrono::file_clock::to_sys(time));
-#endif
-}
-
-// Purpose: Capture the fixed modification-time metadata for TAR sizing and serialization.
-// Inputs: `manifest` owns the source entries. `checkpoint` may cancel before a metadata read.
-// Outputs: Returns one optional UTC time per entry in manifest order.
-std::vector<std::optional<ArchiveTimestamp>> collect_tar_source_times(const Manifest& manifest,
-                                                                      const ProgressCheckpoint& checkpoint) {
-    std::vector<std::optional<ArchiveTimestamp>> times;
-    times.reserve(manifest.entries.size());
-    for (const auto& entry : manifest.entries) {
-        invoke_archive_checkpoint(checkpoint);
-        times.push_back(read_tar_source_time(entry));
-    }
-    return times;
-}
-
 // Purpose: Write a TAR stream to any output stream using shared compatibility semantics.
 // Inputs: `manifest` fixes source entries and `times` supplies sampled dates in manifest order.
 // `output` receives TAR bytes and `progress_callback` receives synchronous snapshots.
@@ -1101,7 +1057,7 @@ OperationStats create_tar_output(ArchiveFormat format, const std::vector<std::fi
                                                                      .total_bytes = manifest.total_file_bytes,
                                                                      .total_entries = manifest.entries.size(),
                                                                      .note = "Reading source times"});
-    const auto times = collect_tar_source_times(manifest, checkpoint);
+    const auto times = collect_archive_source_timestamps(manifest, checkpoint);
     const auto serialized_size = format == ArchiveFormat::TarZstd ? tar_stream_size(manifest, times) : 0U;
     FilePublishTransaction publication(output_archive);
     OperationStats stats;

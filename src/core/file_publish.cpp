@@ -39,6 +39,32 @@ constexpr std::int64_t kUnixEpochInWindowsSeconds = 11644473600LL;
 constexpr auto kArchiveTicksPerSecond = ArchiveTimestamp::duration::period::den;
 constexpr auto kNanosecondsPerArchiveTick = std::nano::den / kArchiveTicksPerSecond;
 constexpr auto kWindowsEpochTicks = kUnixEpochInWindowsSeconds * kArchiveTicksPerSecond;
+
+// Purpose: Read a source modification time from its manifest identity or filesystem metadata.
+// Inputs: `entry` names an admitted source. Windows regular files already carry their pinned identity timestamp.
+// Outputs: Returns the representable UTC time or no value. Throws when a required metadata query fails.
+std::optional<ArchiveTimestamp> archive_source_timestamp(const ManifestEntry& entry) {
+#ifdef _WIN32
+    auto ticks = static_cast<std::uint64_t>(entry.identity.last_write_time);
+    if (entry.directory) {
+        WIN32_FILE_ATTRIBUTE_DATA metadata{};
+        const auto path = windows_api_path(entry.source_path);
+        if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &metadata)) {
+            throw ArchiveError("cannot read source modification time: " + entry.archive_path);
+        }
+        const auto& time = metadata.ftLastWriteTime;
+        ticks = static_cast<std::uint64_t>(time.dwHighDateTime) << 32U | time.dwLowDateTime;
+    }
+    return archive_timestamp_from_windows_ticks(ticks);
+#else
+    std::error_code error;
+    const auto time = std::filesystem::last_write_time(entry.source_path, error);
+    if (error) {
+        throw ArchiveError("cannot read source modification time: " + entry.archive_path);
+    }
+    return std::chrono::time_point_cast<ArchiveTimestamp::duration>(std::chrono::file_clock::to_sys(time));
+#endif
+}
 }  // namespace
 
 std::optional<ArchiveTimestamp> archive_timestamp_from_windows_ticks(std::uint64_t ticks) noexcept {
@@ -57,6 +83,19 @@ std::optional<ArchiveTimestamp> archive_timestamp_from_posix(std::int64_t second
     const auto ticks = static_cast<std::uint64_t>(seconds + kUnixEpochInWindowsSeconds) * kArchiveTicksPerSecond;
     return archive_timestamp_from_windows_ticks(ticks +
                                                 static_cast<std::uint64_t>(nanoseconds / kNanosecondsPerArchiveTick));
+}
+
+std::vector<std::optional<ArchiveTimestamp>>
+collect_archive_source_timestamps(const Manifest& manifest, const std::function<void()>& checkpoint) {
+    std::vector<std::optional<ArchiveTimestamp>> times;
+    times.reserve(manifest.entries.size());
+    for (const auto& entry : manifest.entries) {
+        if (checkpoint) {
+            checkpoint();
+        }
+        times.push_back(archive_source_timestamp(entry));
+    }
+    return times;
 }
 
 class FilePublishReservationState {

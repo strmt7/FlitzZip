@@ -14,10 +14,12 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <chrono>
 #include <fstream>
 #include <limits>
 #include <optional>
+#include <span>
 #include <sstream>
 #include <string_view>
 #include <utility>
@@ -44,6 +46,7 @@ struct CpioHeader {
     std::uint32_t filesize = 0;
     std::uint32_t namesize = 0;
     std::uint32_t check = 0;
+    std::optional<std::uint32_t> modification_seconds;
 };
 
 struct CpioEntryMetadata {
@@ -53,6 +56,7 @@ struct CpioEntryMetadata {
     std::uint64_t size = 0;
     std::uint64_t payload_offset = 0;
     std::uint32_t check = 0;
+    std::optional<ArchiveTimestamp> modified;
 };
 
 struct CpioStreamRecord {
@@ -67,6 +71,7 @@ struct CpioScanResult {
 };
 
 enum class CpioScanMode { Seekable, Streaming, SeekableReadAll };
+enum class CpioPayloadPosition { Indexed, AtPayload };
 
 // Purpose: Return the number of bytes needed to align a CPIO section.
 // Inputs: `size` is the current unaligned byte count.
@@ -155,25 +160,27 @@ void skip_cpio_payload_bytes(std::istream& input, std::uint64_t size, const char
 }
 
 // Purpose: Parse one eight-digit hexadecimal CPIO header field.
-// Inputs: `field` points to exactly eight ASCII hex digits and `name` labels diagnostics.
-// Outputs: Returns the decoded 32-bit value or throws on malformed input.
-std::uint32_t parse_cpio_hex_field(const char* field, const char* name) {
+// Inputs: `field` points to eight bytes with no whitespace.
+// Outputs: Returns the decoded unsigned value or no value for malformed input.
+std::optional<std::uint32_t> try_parse_cpio_hex_field(const char* field) {
     std::uint32_t value = 0;
-    for (std::size_t i = 0; i < 8U; ++i) {
-        const auto ch = static_cast<unsigned char>(field[i]);
-        std::uint32_t digit = 0;
-        if (ch >= '0' && ch <= '9') {
-            digit = ch - '0';
-        } else if (ch >= 'A' && ch <= 'F') {
-            digit = 10U + ch - 'A';
-        } else if (ch >= 'a' && ch <= 'f') {
-            digit = 10U + ch - 'a';
-        } else {
-            throw ArchiveError(std::string("malformed CPIO hex field: ") + name);
-        }
-        value = (value << 4U) | digit;
+    const auto end = field + 8U;
+    const auto parsed = std::from_chars(field, end, value, 16);
+    if (parsed.ec == std::errc{} && parsed.ptr == end) {
+        return value;
     }
-    return value;
+    return std::nullopt;
+}
+
+// Purpose: Read a required hexadecimal CPIO field.
+// Inputs: `field` points to eight bytes and `name` labels diagnostics.
+// Outputs: Returns the unsigned value or throws on malformed input.
+std::uint32_t parse_cpio_hex_field(const char* field, const char* name) {
+    const auto value = try_parse_cpio_hex_field(field);
+    if (!value) {
+        throw ArchiveError(std::string("malformed CPIO hex field: ") + name);
+    }
+    return *value;
 }
 
 // Purpose: Parse one SVR4 new ASCII CPIO header.
@@ -189,6 +196,7 @@ CpioHeader parse_cpio_header(const std::array<char, kCpioHeaderBytes>& header) {
     parsed.ino = parse_cpio_hex_field(header.data() + 6, "ino");
     parsed.mode = parse_cpio_hex_field(header.data() + 14, "mode");
     parsed.nlink = parse_cpio_hex_field(header.data() + 38, "nlink");
+    parsed.modification_seconds = try_parse_cpio_hex_field(header.data() + 46);
     parsed.filesize = parse_cpio_hex_field(header.data() + 54, "filesize");
     parsed.namesize = parse_cpio_hex_field(header.data() + 94, "namesize");
     parsed.check = parse_cpio_hex_field(header.data() + 102, "check");
@@ -205,8 +213,10 @@ void append_cpio_hex_field(std::string& output, std::uint32_t value) {
 
 // Purpose: Build one SVR4 new ASCII CPIO header.
 // Inputs: `path` is the entry name, `mode` is the CPIO mode bits, `size` is the payload size, and `ino` is a stable
-// archive ordinal. Outputs: Returns the 110-byte header string.
-std::string make_cpio_header(std::string_view path, std::uint32_t mode, std::uint32_t size, std::uint32_t ino) {
+// archive ordinal. `modified` is the unsigned Unix modification time in seconds.
+// Outputs: Returns the 110-byte header string.
+std::string make_cpio_header(std::string_view path, std::uint32_t mode, std::uint32_t size, std::uint32_t ino,
+                             std::uint32_t modified) {
     if (path.size() + 1U > kMaxCpioNameBytes) {
         throw ArchiveError("CPIO entry name is too long");
     }
@@ -218,7 +228,7 @@ std::string make_cpio_header(std::string_view path, std::uint32_t mode, std::uin
     append_cpio_hex_field(header, 0);
     append_cpio_hex_field(header, 0);
     append_cpio_hex_field(header, 1);
-    append_cpio_hex_field(header, 0);
+    append_cpio_hex_field(header, modified);
     append_cpio_hex_field(header, size);
     append_cpio_hex_field(header, 0);
     append_cpio_hex_field(header, 0);
@@ -233,11 +243,11 @@ std::string make_cpio_header(std::string_view path, std::uint32_t mode, std::uin
 }
 
 // Purpose: Write one CPIO entry header and name.
-// Inputs: `output` is the archive stream, `path` is the entry name, `mode`/`size`/`ino` are header fields.
+// Inputs: `output` is the archive stream and the remaining parameters supply the entry's CPIO header fields.
 // Outputs: Appends header/name/alignment padding or throws on writer failure.
 void write_cpio_entry_header(std::ostream& output, std::string_view path, std::uint32_t mode, std::uint32_t size,
-                             std::uint32_t ino) {
-    const auto header = make_cpio_header(path, mode, size, ino);
+                             std::uint32_t ino, std::uint32_t modified) {
+    const auto header = make_cpio_header(path, mode, size, ino, modified);
     write_cpio_bytes(output, header.data(), header.size());
     write_cpio_bytes(output, path.data(), path.size());
     const char nul = '\0';
@@ -276,12 +286,10 @@ std::uint32_t cpio_byte_sum(std::span<const char> bytes) {
     return sum;
 }
 
-// Purpose: Copy a validated seekable CPIO file payload into a temporary output file.
-// Inputs: `input` is the archive stream, `entry` is trusted scan metadata, `target` is the final path, and `overwrite`
-// controls replacement. Outputs: Publishes the verified file or throws without partially publishing target bytes.
-void extract_cpio_seekable_file_payload(std::ifstream& input, const CpioEntryMetadata& entry,
-                                        const std::filesystem::path& target, bool overwrite, ProgressState& progress,
-                                        const ProgressCallback& progress_callback) {
+// Purpose: Position the seekable reader at a validated CPIO payload.
+// Inputs: `input` is the seekable archive stream and `entry` supplies its validated offset.
+// Outputs: Positions the stream or throws before copying any file bytes.
+void seek_cpio_payload(std::istream& input, const CpioEntryMetadata& entry) {
     if (entry.payload_offset > static_cast<std::uint64_t>(std::numeric_limits<std::streamoff>::max())) {
         throw ArchiveError("CPIO payload offset is too large to seek safely");
     }
@@ -290,94 +298,57 @@ void extract_cpio_seekable_file_payload(std::ifstream& input, const CpioEntryMet
     if (!input) {
         throw ArchiveError("failed to seek CPIO payload");
     }
-
-    auto temporary_target = reserve_file_publish_target(target);
-    try {
-        std::ofstream output(temporary_target.file, std::ios::binary);
-        if (!output) {
-            throw ArchiveError("failed to create temporary extracted file: " + path_diagnostic_utf8(target));
-        }
-        std::array<char, kCpioIoBufferBytes> buffer{};
-        std::uint64_t remaining = entry.size;
-        std::uint32_t sum = 0;
-        while (remaining > 0) {
-            const auto chunk = static_cast<std::size_t>(std::min<std::uint64_t>(remaining, buffer.size()));
-            read_exact(input, buffer.data(), chunk, "CPIO file payload");
-            if (entry.crc) {
-                sum += cpio_byte_sum(std::span<const char>(buffer.data(), chunk));
-            }
-            output.write(buffer.data(), static_cast<std::streamsize>(chunk));
-            if (!output) {
-                throw ArchiveError("failed to write temporary extracted file: " + path_diagnostic_utf8(target));
-            }
-            remaining -= chunk;
-            progress.add_bytes(chunk);
-            publish_progress(progress, progress_callback);
-        }
-        if (entry.crc && sum != entry.check) {
-            throw ArchiveError("CPIO CRC entry checksum changed between validation and publication: " + entry.path);
-        }
-        output.close();
-        if (!output) {
-            throw ArchiveError("failed to finalize temporary extracted file: " + path_diagnostic_utf8(target));
-        }
-        publish_progress(progress, progress_callback);
-        commit_verified_file(temporary_target, target, overwrite);
-        cleanup_file_publish_target(temporary_target);
-    } catch (...) {
-        cleanup_file_publish_target(temporary_target);
-        throw;
-    }
 }
 
-// Purpose: Copy a validated stream CPIO file payload into a temporary output file.
-// Inputs: `input` is positioned at payload start, `entry` supplies trusted metadata, `target` is the final path, and
-// `overwrite` controls replacement. Outputs: Publishes the verified file atomically, consumes payload padding, and
-// throws without partially publishing target bytes.
-void extract_cpio_stream_file_payload(std::istream& input, const CpioEntryMetadata& entry,
-                                      const std::filesystem::path& target, bool overwrite, ProgressState& progress,
-                                      const ProgressCallback& progress_callback) {
-    if (!overwrite && std::filesystem::exists(target)) {
+// Purpose: Copy and verify a CPIO payload before publishing its bytes and modification time.
+// Inputs: `input` and `position` identify the payload. `entry` supplies its admitted metadata. `target` and
+// `overwrite` specify publication. `progress` and `progress_callback` report transfer and allow cancellation.
+// Outputs: Publishes the complete file or throws. Sequential input advances past the payload padding.
+void publish_cpio_file(std::istream& input, const CpioEntryMetadata& entry, const std::filesystem::path& target,
+                       bool overwrite, ProgressState& progress, const ProgressCallback& progress_callback,
+                       CpioPayloadPosition position) {
+    const bool sequential = position == CpioPayloadPosition::AtPayload;
+    if (!sequential) {
+        seek_cpio_payload(input, entry);
+    } else if (!overwrite && std::filesystem::exists(target)) {
         throw SecurityError("refusing to overwrite existing CPIO extraction target: " + path_diagnostic_utf8(target));
     }
-    auto temporary_target = reserve_file_publish_target(target);
-    std::uint32_t sum = 0;
-    try {
-        std::ofstream output(temporary_target.file, std::ios::binary);
-        if (!output) {
-            throw ArchiveError("failed to create temporary extracted file: " + path_diagnostic_utf8(target));
-        }
-        std::array<char, kCpioIoBufferBytes> buffer{};
-        std::uint64_t remaining = entry.size;
-        while (remaining > 0) {
-            const auto chunk = static_cast<std::size_t>(std::min<std::uint64_t>(remaining, buffer.size()));
-            read_exact(input, buffer.data(), chunk, "CPIO file payload");
-            if (entry.crc) {
-                sum += cpio_byte_sum(std::span<const char>(buffer.data(), chunk));
-            }
-            output.write(buffer.data(), static_cast<std::streamsize>(chunk));
-            if (!output) {
-                throw ArchiveError("failed to write temporary extracted file: " + path_diagnostic_utf8(target));
-            }
-            remaining -= chunk;
-            progress.add_bytes(chunk);
-            publish_progress(progress, progress_callback);
-        }
-        if (entry.crc && sum != entry.check) {
-            throw ArchiveError("CPIO CRC entry checksum mismatch: " + entry.path);
-        }
-        discard_stream_bytes(input, cpio_padding(entry.size), "CPIO file padding");
-        output.close();
-        if (!output) {
-            throw ArchiveError("failed to finalize temporary extracted file: " + path_diagnostic_utf8(target));
-        }
-        publish_progress(progress, progress_callback);
-        commit_verified_file(temporary_target, target, overwrite);
-        cleanup_file_publish_target(temporary_target);
-    } catch (...) {
-        cleanup_file_publish_target(temporary_target);
-        throw;
+    const auto temporary_target = reserve_file_publish_target(target);
+    std::ofstream output(temporary_target.file, std::ios::binary);
+    if (!output) {
+        throw ArchiveError("failed to create temporary extracted file: " + path_diagnostic_utf8(target));
     }
+    std::array<char, kCpioIoBufferBytes> buffer{};
+    std::uint64_t remaining = entry.size;
+    std::uint32_t sum = 0;
+    while (remaining > 0) {
+        const auto chunk = static_cast<std::size_t>(std::min<std::uint64_t>(remaining, buffer.size()));
+        read_exact(input, buffer.data(), chunk, "CPIO file payload");
+        if (entry.crc) {
+            sum += cpio_byte_sum(std::span<const char>(buffer.data(), chunk));
+        }
+        output.write(buffer.data(), static_cast<std::streamsize>(chunk));
+        if (!output) {
+            throw ArchiveError("failed to write temporary extracted file: " + path_diagnostic_utf8(target));
+        }
+        remaining -= chunk;
+        progress.add_bytes(chunk);
+        publish_progress(progress, progress_callback);
+    }
+    if (entry.crc && sum != entry.check) {
+        const auto* message = sequential ? "CPIO CRC entry checksum mismatch: "
+                                         : "CPIO CRC entry checksum changed between validation and publication: ";
+        throw ArchiveError(message + entry.path);
+    }
+    if (sequential) {
+        discard_stream_bytes(input, cpio_padding(entry.size), "CPIO file padding");
+    }
+    output.close();
+    if (!output) {
+        throw ArchiveError("failed to finalize temporary extracted file: " + path_diagnostic_utf8(target));
+    }
+    publish_progress(progress, progress_callback);
+    commit_verified_file(temporary_target, target, overwrite, entry.modified);
 }
 
 // Purpose: Read and checksum a CPIO CRC payload during validation.
@@ -441,7 +412,10 @@ CpioEntryMetadata decode_cpio_entry(const CpioStreamRecord& record, ArchivePathE
             .directory = directory,
             .crc = record.header.crc,
             .size = record.header.filesize,
-            .check = record.header.check};
+            .check = record.header.check,
+            .modified = record.header.modification_seconds
+                            ? archive_timestamp_from_posix(*record.header.modification_seconds, 0)
+                            : std::nullopt};
 }
 
 std::uint64_t cpio_stream_position(std::istream& input) {
@@ -555,10 +529,23 @@ CpioScanResult scan_cpio_gzip(const std::filesystem::path& archive_path, Archive
     return scanned;
 }
 
-// Purpose: Write a CPIO stream to any output stream using shared compatibility semantics.
-// Inputs: `manifest` fixes the source snapshot, `output` receives CPIO bytes, and `progress_callback` receives
-// synchronous snapshots. Writes all admitted members and the trailer, or throws on a source or output failure.
-void write_cpio_stream(const Manifest& manifest, std::ostream& output, const ProgressCallback& progress_callback) {
+// Purpose: Convert source metadata to the unsigned whole-second CPIO time field.
+// Inputs: `modified` is the captured source time, if available.
+// Outputs: Returns seconds since Unix epoch. Missing and out-of-range times use the legacy zero field.
+std::uint32_t cpio_source_modification_seconds(std::optional<ArchiveTimestamp> modified) {
+    if (!modified) {
+        return 0;
+    }
+    const auto time = std::chrono::floor<std::chrono::seconds>(*modified).time_since_epoch().count();
+    return time >= 0 && time <= std::numeric_limits<std::uint32_t>::max() ? static_cast<std::uint32_t>(time) : 0U;
+}
+
+// Purpose: Write plain CPIO bytes to a stream, with or without a compression wrapper.
+// Inputs: `manifest` fixes the source snapshot. `times` supplies dates in manifest order. `output` receives CPIO
+// bytes and `progress_callback` receives synchronous snapshots.
+// Outputs: Writes all admitted members and the trailer, or throws on source and output failures.
+void write_cpio_stream(const Manifest& manifest, std::span<const std::optional<ArchiveTimestamp>> times,
+                       std::ostream& output, const ProgressCallback& progress_callback) {
     ProgressState progress;
     progress.start(OperationKind::Compress, manifest.total_file_bytes, manifest.entries.size());
     std::uint32_t ino = 1;
@@ -571,9 +558,10 @@ void write_cpio_stream(const Manifest& manifest, std::ostream& output, const Pro
         const auto name = entry.directory && entry.archive_path.ends_with('/')
                               ? std::string_view(entry.archive_path).substr(0, entry.archive_path.size() - 1U)
                               : std::string_view(entry.archive_path);
+        const auto modified = cpio_source_modification_seconds(times[ino - 1U]);
         write_cpio_entry_header(output, name,
                                 entry.directory ? (kCpioDirectoryMode | 0755U) : (kCpioRegularMode | 0644U),
-                                entry.directory ? 0U : static_cast<std::uint32_t>(entry.size), ino++);
+                                entry.directory ? 0U : static_cast<std::uint32_t>(entry.size), ino++, modified);
         if (!entry.directory) {
             const auto source_lock = lock_manifest_source(entry);
             copy_file_to_cpio(entry.source_path, output, entry.size);
@@ -582,18 +570,20 @@ void write_cpio_stream(const Manifest& manifest, std::ostream& output, const Pro
         }
         progress.finish_entry();
     }
-    write_cpio_entry_header(output, kCpioTrailerName, 0, 0, ino);
+    write_cpio_entry_header(output, kCpioTrailerName, 0, 0, ino, 0);
     publish_progress(progress, progress_callback);
 }
 
-// Close and release the output stream before its caller pins the private file
-// for readback. The returned byte count always describes the archive on disk.
-std::uint64_t write_cpio_file(const Manifest& manifest, const FilePublishTransaction& publication,
-                              const std::filesystem::path& output_archive, bool gzip_wrapped, int compression_level,
-                              const ProgressCallback& progress_callback) {
+// Purpose: Serialize and close a private CPIO output before optional verification.
+// Inputs: `manifest` and `times` supply source metadata, `publication` owns the staging path, `output_archive`
+// labels errors, `gzip_wrapped` selects the transport, and `compression_level` and `progress_callback` configure it.
+// Outputs: Returns actual archive bytes on disk or throws before final publication.
+std::uint64_t write_cpio_file(const Manifest& manifest, std::span<const std::optional<ArchiveTimestamp>> times,
+                              const FilePublishTransaction& publication, const std::filesystem::path& output_archive,
+                              bool gzip_wrapped, int compression_level, const ProgressCallback& progress_callback) {
     if (gzip_wrapped) {
         GzipOutputStream output(publication.staging_path(), compression_level);
-        write_cpio_stream(manifest, output, progress_callback);
+        write_cpio_stream(manifest, times, output, progress_callback);
         output.close();
         return output.output_bytes();
     }
@@ -601,7 +591,7 @@ std::uint64_t write_cpio_file(const Manifest& manifest, const FilePublishTransac
     if (!output) {
         throw ArchiveError("cannot create CPIO archive: " + path_diagnostic_utf8(output_archive));
     }
-    write_cpio_stream(manifest, output, progress_callback);
+    write_cpio_stream(manifest, times, output, progress_callback);
     output.close();
     if (!output) {
         throw ArchiveError("failed to finalize CPIO archive: " + path_diagnostic_utf8(output_archive));
@@ -611,10 +601,10 @@ std::uint64_t write_cpio_file(const Manifest& manifest, const FilePublishTransac
 
 // Purpose: Verify that a second-pass CPIO record matches first-pass validated metadata.
 // Inputs: `actual` is metadata read during extraction and `expected` is first-pass validated metadata.
-// Outputs: Returns normally when path, kind, size, and CRC mode match; throws on changed streams.
+// Outputs: Returns normally when the publication metadata matches or throws on changed streams.
 void require_matching_scanned_cpio_entry(const CpioEntryMetadata& actual, const CpioEntryMetadata& expected) {
     if (actual.path != expected.path || actual.directory != expected.directory || actual.crc != expected.crc ||
-        actual.size != expected.size || actual.check != expected.check) {
+        actual.size != expected.size || actual.check != expected.check || actual.modified != expected.modified) {
         throw ArchiveError("CPIO stream changed between validation and extraction passes");
     }
 }
@@ -647,7 +637,8 @@ void extract_validated_cpio_stream(std::istream& input, const CpioScanResult& sc
             discard_stream_bytes(input, cpio_padding(expected.size), "CPIO file padding");
             progress.finish_entry();
         } else {
-            extract_cpio_stream_file_payload(input, expected, target, overwrite, progress, progress_callback);
+            publish_cpio_file(input, expected, target, overwrite, progress, progress_callback,
+                              CpioPayloadPosition::AtPayload);
             progress.finish_entry();
         }
         ++entry_index;
@@ -670,31 +661,66 @@ ArchiveInventory cpio_inventory(const CpioScanResult& scanned, const ProgressChe
     return inventory;
 }
 
-// Keep the source pinned and use the scanned offsets on the same input stream
-// for publication. An embedded payload requests full readback before output.
-OperationStats extract_seekable_cpio(const PinnedSourceFile& source, const std::filesystem::path& destination,
-                                     bool overwrite, const ProgressCallback& progress_callback,
-                                     ArchivePathEncoding encoding, std::optional<std::uint64_t> tail_offset) {
+// Purpose: Collect explicit directory times from admitted CPIO metadata before starting the restore.
+// Inputs: `scanned` owns the inventory, `output` supplies overwrite policy, and `checkpoint` may cancel.
+// Outputs: Returns eligible directory times for direct publication or the final staged merge.
+std::vector<ArchiveDirectoryTimestamp> cpio_directory_timestamps(const CpioScanResult& scanned,
+                                                                 const ExtractionDestination& output,
+                                                                 const ProgressCheckpoint& checkpoint) {
+    std::vector<ArchiveDirectoryTimestamp> timestamps;
+    for (const auto& entry : scanned.entries) {
+        if (entry.directory && entry.modified) {
+            invoke_archive_checkpoint(checkpoint);
+            timestamps.push_back({entry.path, *entry.modified});
+        }
+    }
+    if (!output.staging && !output.overwrite) {
+        skip_existing_archive_directory_timestamps(output.directory, timestamps, checkpoint);
+    }
+    return timestamps;
+}
+
+// Purpose: Validate the caller's staged CPIO publication context before creating destination entries.
+// Inputs: `output` supplies the destination and an optional borrowed transaction.
+// Outputs: Returns for direct extraction or a matching staged directory and throws otherwise.
+void require_cpio_destination(const ExtractionDestination& output) {
+    if (output.staging && !output.staging->owns_staging_directory(output.directory)) {
+        throw ArchiveError("CPIO restore requires its active extraction staging directory");
+    }
+}
+
+// Purpose: Validate seekable CPIO and publish the admitted payloads from the same pinned stream.
+// Inputs: `source` is the borrowed container, `output` supplies publication policy, and `encoding` decodes names.
+// `tail_offset` selects an embedded payload. `progress_callback` observes or cancels the restore.
+// Outputs: Returns statistics after publishing files and direct directory dates or handing dates to staging.
+OperationStats extract_seekable_cpio(const PinnedSourceFile& source, const ExtractionDestination& output,
+                                     const ProgressCallback& progress_callback, ArchivePathEncoding encoding,
+                                     std::optional<std::uint64_t> tail_offset) {
+    require_cpio_destination(output);
     const auto validation_checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
     invoke_archive_checkpoint(validation_checkpoint);
     auto input = open_cpio_file(source);
     const auto scanned = scan_seekable_cpio(input, source.size(), tail_offset, encoding, validation_checkpoint);
-    create_verified_directories(destination);
+    auto timestamps = cpio_directory_timestamps(scanned, output, validation_checkpoint);
+    create_verified_directories(output.directory);
 
     ProgressState progress;
     progress.start(OperationKind::Extract, scanned.total_file_bytes, scanned.entries.size());
     for (const auto& entry : scanned.entries) {
         progress.set_current(entry.path);
         publish_progress(progress, progress_callback);
-        const auto target = safe_join_archive_path(destination, entry.path, ArchivePathEncoding::Utf8);
+        const auto target = safe_join_archive_path(output.directory, entry.path, ArchivePathEncoding::Utf8);
         if (entry.directory) {
             create_verified_directories(target);
             progress.finish_entry();
             continue;
         }
-        extract_cpio_seekable_file_payload(input, entry, target, overwrite, progress, progress_callback);
+        publish_cpio_file(input, entry, target, output.overwrite, progress, progress_callback,
+                          CpioPayloadPosition::Indexed);
         progress.finish_entry();
     }
+    publish_archive_directory_timestamps(output, std::move(timestamps),
+                                         make_archive_progress_checkpoint(progress, progress_callback));
     publish_progress(progress, progress_callback);
 
     OperationStats stats;
@@ -768,12 +794,18 @@ OperationStats create_cpio_as(ArchiveFormat format, const std::vector<std::files
     }
     const auto started = std::chrono::steady_clock::now();
     const auto manifest = build_creation_manifest(sources, output_archive);
+    const auto observer = borrow_archive_progress_callback(std::cref(progress_callback));
+    const auto checkpoint = make_archive_phase_checkpoint(observer, {.operation = OperationKind::Compress,
+                                                                     .total_bytes = manifest.total_file_bytes,
+                                                                     .total_entries = manifest.entries.size(),
+                                                                     .note = "Reading source times"});
+    const auto times = collect_archive_source_timestamps(manifest, checkpoint);
     FilePublishTransaction publication(output_archive);
     OperationStats stats;
     stats.input_bytes = manifest.total_file_bytes;
     stats.entries = manifest.entries.size();
-    stats.output_bytes = write_cpio_file(manifest, publication, output_archive, gzip_wrapped, options.compression_level,
-                                         progress_callback);
+    stats.output_bytes = write_cpio_file(manifest, times, publication, output_archive, gzip_wrapped,
+                                         options.compression_level, progress_callback);
     if (options.verify_after_write) {
         const auto verified =
             verify_cpio_source(publication.staging_path(), gzip_wrapped, ArchivePathEncoding::Utf8, progress_callback);
@@ -812,11 +844,16 @@ OperationStats extract_cpio(const std::filesystem::path& archive_path, const std
 // Outputs: Returns operation statistics or throws on invalid metadata, encoding, or publication failure.
 OperationStats extract_cpio(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                             bool overwrite, const ProgressCallback& progress_callback, ArchivePathEncoding encoding) {
+    return extract_cpio_in_context(archive_path, {.directory = destination, .overwrite = overwrite}, progress_callback,
+                                   encoding);
+}
+
+OperationStats extract_cpio_in_context(const std::filesystem::path& archive_path, const ExtractionDestination& output,
+                                       const ProgressCallback& progress_callback, ArchivePathEncoding encoding) {
     validate_archive_name_encoding(encoding);
     const auto started = std::chrono::steady_clock::now();
     const auto archive_source = pin_source_file(archive_path);
-    auto stats =
-        extract_seekable_cpio(archive_source, destination, overwrite, progress_callback, encoding, std::nullopt);
+    auto stats = extract_seekable_cpio(archive_source, output, progress_callback, encoding, std::nullopt);
     stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
     return stats;
 }
@@ -824,8 +861,15 @@ OperationStats extract_cpio(const std::filesystem::path& archive_path, const std
 OperationStats extract_cpio_payload_tail(const PinnedSourceFile& source, std::uint64_t offset,
                                          const std::filesystem::path& destination, bool overwrite,
                                          const ProgressCallback& progress_callback, ArchivePathEncoding encoding) {
+    return extract_cpio_tail_in_context(source, offset, {.directory = destination, .overwrite = overwrite},
+                                        progress_callback, encoding);
+}
+
+OperationStats extract_cpio_tail_in_context(const PinnedSourceFile& source, std::uint64_t offset,
+                                            const ExtractionDestination& output,
+                                            const ProgressCallback& progress_callback, ArchivePathEncoding encoding) {
     validate_archive_name_encoding(encoding);
-    return extract_seekable_cpio(source, destination, overwrite, progress_callback, encoding, offset);
+    return extract_seekable_cpio(source, output, progress_callback, encoding, offset);
 }
 
 // Purpose: Extract a Gzip-compressed SVR4 new ASCII CPIO archive with two independent decompression passes.
@@ -843,6 +887,14 @@ OperationStats extract_cpio_gzip(const std::filesystem::path& archive_path, cons
 OperationStats extract_cpio_gzip(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                                  bool overwrite, const ProgressCallback& progress_callback,
                                  ArchivePathEncoding encoding) {
+    return extract_cpio_gzip_in_context(archive_path, {.directory = destination, .overwrite = overwrite},
+                                        progress_callback, encoding);
+}
+
+OperationStats extract_cpio_gzip_in_context(const std::filesystem::path& archive_path,
+                                            const ExtractionDestination& output,
+                                            const ProgressCallback& progress_callback, ArchivePathEncoding encoding) {
+    require_cpio_destination(output);
     validate_archive_name_encoding(encoding);
     const auto started = std::chrono::steady_clock::now();
     const auto archive_source = pin_source_file(archive_path);
@@ -850,16 +902,18 @@ OperationStats extract_cpio_gzip(const std::filesystem::path& archive_path, cons
     const auto validation_checkpoint = make_archive_validation_checkpoint(observer);
     invoke_archive_checkpoint(validation_checkpoint);
     const auto scanned = scan_cpio_gzip(archive_source.path(), encoding, validation_checkpoint);
-    create_verified_directories(destination);
+    auto timestamps = cpio_directory_timestamps(scanned, output, validation_checkpoint);
+    create_verified_directories(output.directory);
 
     ProgressState progress;
     progress.start(OperationKind::Extract, scanned.total_file_bytes, scanned.entries.size());
     const auto read_checkpoint = make_archive_progress_checkpoint(progress, progress_callback);
     auto extract_input = open_archive_stream<GzipInputStream>(archive_source.path(), read_checkpoint);
-    extract_validated_cpio_stream(extract_input, scanned, destination, overwrite, progress, progress_callback,
-                                  encoding);
-    finish_archive_stream(
-        extract_input, make_archive_finishing_checkpoint(observer, scanned.total_file_bytes, scanned.entries.size()));
+    extract_validated_cpio_stream(extract_input, scanned, output.directory, output.overwrite, progress,
+                                  progress_callback, encoding);
+    const auto finish = make_archive_finishing_checkpoint(observer, scanned.total_file_bytes, scanned.entries.size());
+    finish_archive_stream(extract_input, finish);
+    publish_archive_directory_timestamps(output, std::move(timestamps), finish);
 
     OperationStats stats;
     stats.input_bytes = extract_input.input_bytes();

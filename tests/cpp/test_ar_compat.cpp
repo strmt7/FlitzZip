@@ -7,11 +7,13 @@
 #include "ar/ar_adapter.hpp"
 #include "ar/ar_reader.hpp"
 #include "core/archive_format.hpp"
+#include "core/file_publish.hpp"
 #include "core/result.hpp"
 #include "core/resource_limits.hpp"
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
@@ -60,11 +62,11 @@ void put_ar_field(std::array<char, 60>& header, std::size_t offset, std::size_t 
 // Purpose: Build one AR member header for handcrafted fixtures.
 // Inputs: `name` is the raw 16-byte name field and `size` is the declared member size.
 // Outputs: Returns a complete 60-byte AR header.
-std::array<char, 60> make_ar_header(std::string_view name, std::uint64_t size) {
+std::array<char, 60> make_ar_header(std::string_view name, std::uint64_t size, std::string_view modified = "0") {
     std::array<char, 60> header{};
     std::fill(header.begin(), header.end(), ' ');
     put_ar_field(header, 0, 16, name);
-    put_ar_field(header, 16, 12, "0");
+    put_ar_field(header, 16, 12, modified);
     put_ar_field(header, 28, 6, "0");
     put_ar_field(header, 34, 6, "0");
     put_ar_field(header, 40, 8, "100644");
@@ -77,8 +79,9 @@ std::array<char, 60> make_ar_header(std::string_view name, std::uint64_t size) {
 // Purpose: Write one AR member with a raw header name.
 // Inputs: `output` is the archive stream, `name` is the header name, and `payload` is the member payload.
 // Outputs: Appends the member and even-byte padding when needed.
-void write_ar_member(std::ostream& output, std::string_view name, std::string_view payload) {
-    const auto header = make_ar_header(name, payload.size());
+void write_ar_member(std::ostream& output, std::string_view name, std::string_view payload,
+                     std::string_view modified = "0") {
+    const auto header = make_ar_header(name, payload.size(), modified);
     output.write(header.data(), static_cast<std::streamsize>(header.size()));
     output.write(payload.data(), static_cast<std::streamsize>(payload.size()));
     if ((payload.size() % 2U) != 0) {
@@ -1216,4 +1219,39 @@ TEST_CASE(ar_write_verification_precedes_replacement) {
     flitzzip_test::require_container_write_readback(
         "ar-checked-write", 2U, flitzzip::create_ar_archive,
         [](const auto& archive, const auto& output) { return flitzzip::extract_ar(archive, output, false); });
+}
+
+// Purpose: Verify AR modification times and its deterministic-zero convention.
+// Inputs: A valid archive with future, pre-epoch, deterministic-zero, and unavailable date fields.
+// Outputs: Both publication modes preserve the specified dates and use filesystem times for other files.
+TEST_CASE(ar_restore_preserves_nonzero_modification_times) {
+    using namespace std::chrono;
+    const auto root = test_temp_dir("ar-modification-times");
+    const auto path = root / "input.ar";
+    {
+        std::ofstream output(path, std::ios::binary);
+        output << "!<arch>\n";
+        write_ar_member(output, "future.txt/", "future", "2272244646");
+        write_ar_member(output, "early.txt/", "early", " -17");
+        write_ar_member(output, "zero.txt/", "deterministic");
+        write_ar_member(output, "empty.txt/", "unspecified", "");
+    }
+    const auto date = [](std::int64_t time) {
+        return std::filesystem::file_time_type::clock::from_sys(sys_seconds{seconds{time}});
+    };
+    for (const bool staged : {false, true}) {
+        const auto destination = root / (staged ? "staged" : "direct");
+        flitzzip::extract_with_publication_context(
+            {.destination = destination, .validate_before_publish = staged},
+            [&](const flitzzip::ExtractionDestination& target) {
+                REQUIRE_EQ(flitzzip::extract_ar(path, target.directory, target.overwrite).entries, 4U);
+            });
+        REQUIRE_EQ(std::filesystem::last_write_time(destination / "future.txt"), date(2272244646));
+        REQUIRE_EQ(std::filesystem::last_write_time(destination / "early.txt"), date(-17));
+        REQUIRE_TRUE(std::filesystem::last_write_time(destination / "zero.txt") > date(0));
+        REQUIRE_TRUE(std::filesystem::last_write_time(destination / "empty.txt") > date(0));
+        REQUIRE_EQ(read_text_file(destination / "future.txt"), "future");
+        REQUIRE_EQ(read_text_file(destination / "early.txt"), "early");
+    }
+    std::filesystem::remove_all(root);
 }

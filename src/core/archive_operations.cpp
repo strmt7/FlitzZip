@@ -89,6 +89,17 @@ OperationStats extract_encoded(const Path& archive, const Path& output, const Ar
                    options.name_encoding.value_or(ArchivePathEncoding::Utf8));
 }
 
+// Purpose: Route extraction with an explicit name encoding and the active directory publication context.
+// Inputs: `archive` and `output` select the restore paths. `options` defines publication and name decoding.
+// `progress` observes the operation and may cancel.
+// Outputs: Returns the selected adapter's statistics or propagates its failures.
+template <auto Extract>
+OperationStats extract_context_encoded(const Path& archive, const Path& output, const ArchiveExtractionOptions& options,
+                                       const ProgressCallback& progress) {
+    return Extract(archive, {.directory = output, .overwrite = options.native.overwrite, .staging = options.staging},
+                   progress, options.name_encoding.value_or(ArchivePathEncoding::Utf8));
+}
+
 // Purpose: Apply the TAR default only after the registry selects its reader.
 // Inputs: Batch extraction options and the detected transport. Outputs: The adapter's completed statistics.
 template <ArchiveFormat Format>
@@ -266,13 +277,13 @@ constexpr auto kArchiveRoutes = std::to_array<ArchiveRoute>({
      .verify = verify_compat<verify_iso>},
     {.format = ArchiveFormat::Cpio,
      .label = "CPIO",
-     .extract = extract_encoded<extract_cpio>,
+     .extract = extract_context_encoded<extract_cpio_in_context>,
      .create = create_container<ArchiveFormat::Cpio, create_cpio_as>,
      .verify_after_write = true,
      .verify = verify_encoded<verify_cpio>},
     {.format = ArchiveFormat::CpioGzip,
      .label = "CPIO.GZ",
-     .extract = extract_encoded<extract_cpio_gzip>,
+     .extract = extract_context_encoded<extract_cpio_gzip_in_context>,
      .create = create_container<ArchiveFormat::CpioGzip, create_cpio_as>,
      .accepts_compression_level = true,
      .verify_after_write = true,
@@ -292,7 +303,7 @@ constexpr auto kArchiveRoutes = std::to_array<ArchiveRoute>({
     {ArchiveFormat::Arc, "ARC", extract_compat<extract_arc>},
     {.format = ArchiveFormat::Rpm,
      .label = "RPM",
-     .extract = extract_encoded<extract_rpm>,
+     .extract = extract_context_encoded<extract_rpm_in_context>,
      .verify = verify_encoded<verify_rpm>},
     {ArchiveFormat::Lha, "LHA", extract_compat<extract_lha>},
     {ArchiveFormat::Wim, "WIM", extract_context_route<extract_wim_in_context>},

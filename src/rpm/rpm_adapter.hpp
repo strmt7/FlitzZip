@@ -7,6 +7,8 @@
 
 namespace flitzzip {
 
+struct ExtractionDestination;
+
 // Purpose: Inspect the CPIO payload in a pinned RPM package.
 // Inputs: `archive_path` names the package, `encoding` applies to CPIO names, and optional `checkpoint` may cancel
 // the scan.
@@ -36,5 +38,12 @@ OperationStats extract_rpm(const std::filesystem::path& archive_path, const std:
 // Outputs: Returns extraction statistics or throws on invalid encoding, metadata, or payload.
 OperationStats extract_rpm(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                            bool overwrite, const ProgressCallback& progress_callback, ArchivePathEncoding encoding);
+
+// Purpose: Restore an RPM's CPIO contents using the caller's directory publication context.
+// Inputs: `archive_path`, `progress_callback`, and `encoding` follow `extract_rpm`. `output` supplies the
+// destination, overwrite policy and optional active publication transaction.
+// Outputs: Returns extraction statistics and hands off explicit CPIO directory dates for final publication.
+OperationStats extract_rpm_in_context(const std::filesystem::path& archive_path, const ExtractionDestination& output,
+                                      const ProgressCallback& progress_callback, ArchivePathEncoding encoding);
 
 }  // namespace flitzzip

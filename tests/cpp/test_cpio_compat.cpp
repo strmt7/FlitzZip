@@ -6,6 +6,7 @@
 
 #include "core/archive_format.hpp"
 #include "core/archive_operations.hpp"
+#include "core/file_publish.hpp"
 #include "core/result.hpp"
 #include "cpio/cpio_adapter.hpp"
 #include "cpio/cpio_numeric.hpp"
@@ -14,6 +15,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -109,7 +111,7 @@ std::uint32_t cpio_payload_sum(std::string_view payload) {
 // Inputs: `output` is the archive stream and the remaining values define one CPIO entry.
 // Outputs: Appends a complete aligned CPIO entry.
 void write_cpio_entry(std::ofstream& output, std::string_view magic, std::string_view path, std::uint32_t mode,
-                      std::uint32_t nlink, std::string_view payload, std::uint32_t check) {
+                      std::uint32_t nlink, std::string_view payload, std::uint32_t check, std::uint32_t modified = 0) {
     std::string header;
     header.reserve(110U);
     header.append(magic);
@@ -118,7 +120,7 @@ void write_cpio_entry(std::ofstream& output, std::string_view magic, std::string
     append_test_cpio_hex(header, 0);
     append_test_cpio_hex(header, 0);
     append_test_cpio_hex(header, nlink);
-    append_test_cpio_hex(header, 0);
+    append_test_cpio_hex(header, modified);
     append_test_cpio_hex(header, static_cast<std::uint32_t>(payload.size()));
     append_test_cpio_hex(header, 0);
     append_test_cpio_hex(header, 0);
@@ -899,4 +901,94 @@ TEST_CASE(cpio_write_verification_precedes_replacement) {
         };
         flitzzip_test::require_container_write_readback("cpio-checked-write", 4U, create, extract);
     }
+}
+
+// Purpose: Check exact CPIO modification times in both publication modes and both transports.
+// Inputs: Independently authored CRC records with epoch and unsigned dates plus late explicit directories.
+// Outputs: Restores the archived dates and payloads, and honors overwrite policy for existing explicit directories.
+TEST_CASE(cpio_restore_preserves_unsigned_modification_times) {
+    using namespace std::chrono;
+    const auto root = test_temp_dir("cpio-unsigned-times");
+    const auto plain = root / "input.cpio";
+    constexpr auto directory_mode = 0040755U;
+    {
+        std::ofstream output(plain, std::ios::binary);
+        write_cpio_entry(output, "070702", "tree/end.txt", kTestCpioRegularMode, 1, "abc", 294, 0xFFFFFFFFU);
+        write_cpio_entry(output, "070702", "tree/epoch", kTestCpioRegularMode, 1, "", 0);
+        write_cpio_entry(output, "070701", "tree/empty", directory_mode, 1, "", 0, 0x80000000U);
+        write_cpio_entry(output, "070701", "tree", directory_mode, 1, "", 0, 1577836800U);
+        write_cpio_trailer(output);
+    }
+    const auto wrapped = root / "input.cpio.gz";
+    (void)flitzzip::compress_gzip_file(plain, wrapped);
+    const auto date = [](std::uint64_t time) {
+        return std::filesystem::file_time_type::clock::from_sys(sys_seconds{seconds{time}});
+    };
+    for (const bool wrapped_input : {false, true}) {
+        const auto format = wrapped_input ? flitzzip::ArchiveFormat::CpioGzip : flitzzip::ArchiveFormat::Cpio;
+        for (const bool staged : {false, true}) {
+            const auto destination = root / (std::to_string(wrapped_input) + std::to_string(staged));
+            const auto existing = destination / "tree" / "empty";
+            std::filesystem::create_directories(existing);
+            const auto original = date(631152000);
+            std::filesystem::last_write_time(existing, original);
+            const auto extract = [&](bool overwrite) {
+                flitzzip::extract_with_publication_context(
+                    {.destination = destination, .overwrite = overwrite, .validate_before_publish = staged},
+                    [&](const flitzzip::ExtractionDestination& target) {
+                        const auto stats = flitzzip::extract_archive_as(
+                            format, wrapped_input ? wrapped : plain, target.directory,
+                            {.native = {.overwrite = target.overwrite}, .staging = target.staging});
+                        REQUIRE_EQ(stats.output_bytes, 3U);
+                    });
+            };
+            extract(false);
+            REQUIRE_EQ(std::filesystem::last_write_time(existing), original);
+            extract(true);
+            REQUIRE_EQ(std::filesystem::last_write_time(existing), date(0x80000000ULL));
+            REQUIRE_EQ(std::filesystem::last_write_time(destination / "tree" / "end.txt"), date(0xFFFFFFFFULL));
+            REQUIRE_EQ(std::filesystem::last_write_time(destination / "tree" / "epoch"), date(0));
+            REQUIRE_EQ(std::filesystem::last_write_time(destination / "tree"), date(1577836800));
+            REQUIRE_EQ(read_text_file(destination / "tree" / "end.txt"), "abc");
+            REQUIRE_TRUE(read_text_file(destination / "tree" / "epoch").empty());
+        }
+    }
+    std::filesystem::remove_all(root);
+}
+
+// Purpose: Verify that CPIO creation snapshots source timestamps before reserving output.
+// Inputs: One tree with an unsigned endpoint date, a pre-epoch file, and distinct explicit directory dates.
+// Outputs: Both transports preserve representable dates and payloads and use the epoch fallback outside the range.
+TEST_CASE(cpio_creation_snapshots_representable_modification_times) {
+    using namespace std::chrono;
+    const auto root = test_temp_dir("cpio-source-times");
+    const auto source = root / "tree";
+    std::filesystem::create_directories(source / "empty");
+    std::ofstream(source / "endpoint") << "last CPIO second";
+    std::ofstream(source / "early") << "before epoch";
+    const auto date = [](std::int64_t time) {
+        return std::filesystem::file_time_type::clock::from_sys(sys_seconds{seconds{time}});
+    };
+    std::filesystem::last_write_time(source / "endpoint", date(0xFFFFFFFFLL));
+    std::filesystem::last_write_time(source / "early", date(-1));
+    std::filesystem::last_write_time(source / "empty", date(1672531200));
+    for (const bool wrapped : {false, true}) {
+        const auto name = wrapped ? "archive.cpio.gz" : "archive.cpio";
+        const auto archive = source / name;
+        const auto format = wrapped ? flitzzip::ArchiveFormat::CpioGzip : flitzzip::ArchiveFormat::Cpio;
+        std::filesystem::last_write_time(source, date(1577836800));
+        const auto stats = flitzzip::create_cpio_as(format, {source}, archive, {.verify_after_write = true});
+        REQUIRE_EQ(stats.entries, 4U);
+        const auto destination = root / (wrapped ? "wrapped" : "plain");
+        (void)flitzzip::extract_archive_as(format, archive, destination, {});
+        const auto restored = destination / "tree";
+        REQUIRE_EQ(std::filesystem::last_write_time(restored), date(1577836800));
+        REQUIRE_EQ(std::filesystem::last_write_time(restored / "empty"), date(1672531200));
+        REQUIRE_EQ(std::filesystem::last_write_time(restored / "endpoint"), date(0xFFFFFFFFLL));
+        REQUIRE_EQ(std::filesystem::last_write_time(restored / "early"), date(0));
+        REQUIRE_EQ(read_text_file(restored / "endpoint"), "last CPIO second");
+        REQUIRE_EQ(read_text_file(restored / "early"), "before epoch");
+        REQUIRE_TRUE(std::filesystem::remove(archive));
+    }
+    std::filesystem::remove_all(root);
 }

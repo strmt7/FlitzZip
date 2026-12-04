@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <istream>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -17,6 +18,7 @@ struct ArEntryMetadata {
     std::string path;
     std::uint64_t size = 0;
     std::uint64_t payload_offset = 0;
+    std::optional<std::int64_t> modification_seconds;
 };
 
 // Purpose: Retain the complete validated AR publication plan independently of the input stream.

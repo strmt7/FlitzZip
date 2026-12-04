@@ -14,6 +14,7 @@ namespace flitzzip {
 
 class FilePublishReservationState;
 class PinnedSourceFile;
+struct Manifest;
 
 struct ReservedFilePublishTarget {
     std::filesystem::path directory;
@@ -37,6 +38,12 @@ std::optional<ArchiveTimestamp> archive_timestamp_from_windows_ticks(std::uint64
 // Inputs: `seconds` measures Unix time and `nanoseconds` is the nonnegative fraction of that second.
 // Outputs: Returns a time at 100 ns precision or no value for an unrepresentable or invalid pair.
 std::optional<ArchiveTimestamp> archive_timestamp_from_posix(std::int64_t seconds, std::int32_t nanoseconds) noexcept;
+
+// Purpose: Capture source modification times before an archive writer reserves its output path.
+// Inputs: `manifest` owns the admitted source entries, and `checkpoint` may cancel before a metadata read.
+// Outputs: Returns one optional UTC time per manifest entry in the same order. Throws on metadata read failure.
+std::vector<std::optional<ArchiveTimestamp>>
+collect_archive_source_timestamps(const Manifest& manifest, const std::function<void()>& checkpoint = {});
 
 struct ArchiveDirectoryTimestamp {
     std::string relative_path;

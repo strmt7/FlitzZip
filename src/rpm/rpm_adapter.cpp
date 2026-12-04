@@ -184,6 +184,12 @@ OperationStats extract_rpm(const std::filesystem::path& archive_path, const std:
 // Outputs: Returns extraction statistics and cleans temporary payloads, including on failure.
 OperationStats extract_rpm(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                            bool overwrite, const ProgressCallback& progress_callback, ArchivePathEncoding encoding) {
+    return extract_rpm_in_context(archive_path, {.directory = destination, .overwrite = overwrite}, progress_callback,
+                                  encoding);
+}
+
+OperationStats extract_rpm_in_context(const std::filesystem::path& archive_path, const ExtractionDestination& output,
+                                      const ProgressCallback& progress_callback, ArchivePathEncoding encoding) {
     validate_archive_name_encoding(encoding);
     const auto started = std::chrono::steady_clock::now();
     const auto archive_source = pin_source_file(archive_path);
@@ -195,13 +201,12 @@ OperationStats extract_rpm(const std::filesystem::path& archive_path, const std:
     if (payload.compression == RpmPayloadCompression::None) {
         invoke_archive_checkpoint(preparing);
         require_rpm_payload_budget(payload.size, "RPM CPIO payload");
-        stats = extract_cpio_payload_tail(archive_source, payload.offset, destination, overwrite, progress_callback,
-                                          encoding);
+        stats = extract_cpio_tail_in_context(archive_source, payload.offset, output, progress_callback, encoding);
     } else {
-        create_verified_directories(destination);
-        const FilePublishTransaction temporary(destination / ".flitzzip-rpm-payload.cpio");
+        create_verified_directories(output.directory);
+        const FilePublishTransaction temporary(output.directory / ".flitzzip-rpm-payload.cpio");
         materialize_cpio_payload(archive_source.path(), payload, temporary.staging_path(), preparing, decoding);
-        stats = extract_cpio(temporary.staging_path(), destination, overwrite, progress_callback, encoding);
+        stats = extract_cpio_in_context(temporary.staging_path(), output, progress_callback, encoding);
     }
     stats.input_bytes = archive_source.size();
     stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();

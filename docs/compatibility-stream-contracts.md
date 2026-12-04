@@ -411,6 +411,27 @@ Its Zstandard frame keeps the existing size-omitted streaming representation.
 Older FlitzZip TAR writers recorded the Unix epoch. Restoring an archive
 created by those versions applies the stored epoch time to its members.
 
+## CPIO, RPM and AR Modification Times
+
+CPIO and CPIO.GZ use the unsigned 32-bit modification time in newc and CRC
+records. The range runs from the Unix epoch through 2106-02-07 06:28:15 UTC.
+Malformed time fields leave the system-assigned time. Supported RPM packages
+use the same CPIO rule for stored and compressed payloads. The Gzip extraction
+pass compares the selected date with its validation pass before publication.
+
+File times are applied before verified publication. Explicit directory times
+are applied after child files, including during a staged merge. Overwrite
+makes existing explicit directories eligible for the archived time.
+
+Plain and Gzip-wrapped CPIO creation capture source times before reserving
+output. They store whole seconds and write the epoch field for missing or
+out-of-range times. Earlier FlitzZip CPIO writers also wrote epoch fields.
+
+AR and DEB restore representable, nonzero signed decimal member dates. A
+zero field uses the filesystem time because deterministic AR producers also
+use it as a placeholder. AR creation writes deterministic zero
+dates. AR contains regular file members and carries no directory times.
+
 ## TAR Size And Filename Contracts
 
 TAR.ZST now supplies the exact serialized TAR size to the shared Zstandard

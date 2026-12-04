@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <chrono>
 #include <cstdio>
 #include <fstream>
@@ -43,6 +44,7 @@ constexpr std::uint64_t kMaxArDecimalField = 9'999'999'999ULL;
 struct ArRawHeader {
     std::string name;
     std::uint64_t size = 0;
+    std::optional<std::int64_t> modification_seconds;
 };
 
 // Purpose: Separate consumed name framing from the optional extractable member.
@@ -161,6 +163,25 @@ std::uint64_t parse_decimal_field(std::string_view field, const char* name) {
     return value;
 }
 
+// Purpose: Read optional AR modification time metadata without affecting payload admission.
+// Inputs: `field` is the fixed-width decimal date field with optional space padding.
+// Outputs: Returns Unix seconds or no value for an absent, malformed or deterministic-zero date.
+std::optional<std::int64_t> parse_ar_modification_seconds(std::string_view field) {
+    while (!field.empty() && field.front() == ' ') {
+        field.remove_prefix(1U);
+    }
+    while (!field.empty() && field.back() == ' ') {
+        field.remove_suffix(1U);
+    }
+    std::int64_t seconds = 0;
+    const auto end = field.data() + field.size();
+    const auto parsed = std::from_chars(field.data(), end, seconds);
+    if (parsed.ec == std::errc{} && parsed.ptr == end && seconds != 0) {
+        return seconds;
+    }
+    return std::nullopt;
+}
+
 // Purpose: Write one fixed-width AR header field.
 // Inputs: `header` is the mutable header, `offset`/`width` select the field, and `value` is ASCII metadata.
 // Outputs: Copies the value and leaves remaining bytes as spaces; throws when the value does not fit.
@@ -184,6 +205,7 @@ ArRawHeader read_ar_header(std::istream& input) {
     return ArRawHeader{
         .name = trim_right_spaces(std::string(header.data(), kArNameBytes)),
         .size = parse_decimal_field(std::string_view(header.data() + 48, 10U), "size"),
+        .modification_seconds = parse_ar_modification_seconds(std::string_view(header.data() + 16, 12U)),
     };
 }
 
@@ -352,6 +374,7 @@ ArParsedMember parse_member_name_and_payload(std::istream& input, const ArRawHea
                     .path = std::move(path),
                     .size = payload_size,
                     .payload_offset = payload_offset,
+                    .modification_seconds = raw.modification_seconds,
                 },
             .name_bytes = name_bytes};
 }
@@ -424,7 +447,9 @@ void extract_ar_file_payload(std::ifstream& input, const ArEntryMetadata& entry,
             throw ArchiveError("failed to finalize temporary extracted file: " + path_diagnostic_utf8(target));
         }
         publish_progress(progress, progress_callback);
-        commit_verified_file(temporary_target, target, overwrite);
+        const auto modified =
+            entry.modification_seconds ? archive_timestamp_from_posix(*entry.modification_seconds, 0) : std::nullopt;
+        commit_verified_file(temporary_target, target, overwrite, modified);
         cleanup_file_publish_target(temporary_target);
     } catch (...) {
         cleanup_file_publish_target(temporary_target);

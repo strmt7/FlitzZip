@@ -11,6 +11,7 @@
 namespace flitzzip {
 
 class PinnedSourceFile;
+struct ExtractionDestination;
 
 // Purpose: Inspect plain or Gzip-wrapped CPIO without extracting.
 // Inputs: `archive_path` names the source, `gzip_wrapped` selects its transport, and `encoding` decodes unmarked
@@ -42,6 +43,14 @@ ArchiveInventory inspect_cpio_payload_tail(const PinnedSourceFile& source, std::
 OperationStats extract_cpio_payload_tail(const PinnedSourceFile& source, std::uint64_t offset,
                                          const std::filesystem::path& destination, bool overwrite,
                                          const ProgressCallback& progress_callback, ArchivePathEncoding encoding);
+
+// Purpose: Restore an embedded CPIO tail with the caller's directory publication context.
+// Inputs: `source`, `offset`, `progress_callback`, and `encoding` follow `extract_cpio_payload_tail`.
+// `output` supplies the restore destination, overwrite policy and active staged publication when present.
+// Outputs: Returns payload statistics after publishing files and handing off explicit directory dates.
+OperationStats extract_cpio_tail_in_context(const PinnedSourceFile& source, std::uint64_t offset,
+                                            const ExtractionDestination& output,
+                                            const ProgressCallback& progress_callback, ArchivePathEncoding encoding);
 
 // Purpose: Read back a plain CPIO archive without extraction.
 // Inputs: `archive_path` names the source, `encoding` decodes unmarked names, and optional `progress_callback` may
@@ -118,5 +127,19 @@ OperationStats extract_cpio(const std::filesystem::path& archive_path, const std
 OperationStats extract_cpio_gzip(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                                  bool overwrite, const ProgressCallback& progress_callback,
                                  ArchivePathEncoding encoding);
+
+// Purpose: Restore plain CPIO with the caller's directory publication context.
+// Inputs: `archive_path`, `progress_callback`, and `encoding` follow `extract_cpio`.
+// `output` supplies the restore destination, overwrite policy and active staged publication when present.
+// Outputs: Returns statistics after publishing files and handing off explicit directory dates.
+OperationStats extract_cpio_in_context(const std::filesystem::path& archive_path, const ExtractionDestination& output,
+                                       const ProgressCallback& progress_callback, ArchivePathEncoding encoding);
+
+// Purpose: Restore Gzip-wrapped CPIO with the caller's directory publication context.
+// Inputs: `archive_path`, `output`, `progress_callback`, and `encoding` follow `extract_cpio_in_context`.
+// Outputs: Returns statistics after finishing the Gzip stream and handing off explicit directory dates.
+OperationStats extract_cpio_gzip_in_context(const std::filesystem::path& archive_path,
+                                            const ExtractionDestination& output,
+                                            const ProgressCallback& progress_callback, ArchivePathEncoding encoding);
 
 }  // namespace flitzzip
