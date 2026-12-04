@@ -1442,6 +1442,42 @@ function Get-MatrixExtractOnlyTestName {
     return $coverage[$Key]
 }
 
+# Purpose: Check CAB restore through the public CLI with deep Unicode Windows paths.
+# Inputs: Root owns the test paths. Archive and Expected supply the exported cabinet and its expected files.
+# Outputs: Checks both publication modes against the independent source digest and expected member bytes.
+function Test-MatrixCabExtendedPathReadback {
+    param([string]$Root, [string]$Archive, [string]$Expected)
+
+    $deep = [IO.Path]::GetFullPath($Root)
+    $component = 'restore-' + [char]0x03A9 + [char]::ConvertFromUtf32(0x1F4E6) + ('p' * 40)
+    while ($deep.Length -lt 412) {
+        $deep = [IO.Path]::Combine($deep, $component)
+    }
+    $extended = ConvertTo-MatrixExtendedPath -Path $deep
+    [void][IO.Directory]::CreateDirectory($extended)
+    $source = [IO.Path]::Combine($extended, 'source.cab')
+    [IO.File]::Copy($Archive, $source)
+    $digest = (Get-FileHash -LiteralPath $Archive -Algorithm SHA256).Hash
+    $files = @(Get-MatrixRelativeItem -Root $Expected -Kind File)
+    foreach ($mode in @('direct', 'staged')) {
+        $destination = [IO.Path]::Combine($extended, $mode)
+        $options = if ($mode -eq 'staged') { @('--validate-before-publish') } else { @() }
+        Invoke-FlitzZipMatrixCommand -Label "Extended CAB restore ($mode)" -Arguments (
+            @('extract', '--output', $destination, '--expect-sha256', $digest) + $options + @('--', $source)
+        ) | Out-Null
+        $restored = [IO.Directory]::GetFiles($destination, '*', [IO.SearchOption]::AllDirectories)
+        if ($restored.Length -ne $files.Count) { throw "Extended CAB restore changed the file count ($mode)." }
+        foreach ($file in $files) {
+            $expectedBytes = [IO.File]::ReadAllBytes([IO.Path]::Combine($Expected, $file))
+            $restoredBytes = [IO.File]::ReadAllBytes([IO.Path]::Combine($destination, $file))
+            if ([BitConverter]::ToString($expectedBytes) -cne [BitConverter]::ToString($restoredBytes)) {
+                throw "Extended CAB restore changed the contents of $file ($mode)."
+            }
+        }
+        Write-Output "format_matrix cab_extended_restore=$mode source_path_units=$($source.Length) destination_path_units=$($destination.Length) status=passed"
+    }
+}
+
 # Purpose: Exercise a restore fixture through its native test and public CLI paths.
 # Inputs: A registry row, its owned matrix directory, and an optional independent fixture test.
 # Outputs: Checks direct and private publication, rejecting missing fixtures, byte/tree mismatches, or wrong overwrite behavior.
@@ -1514,6 +1550,9 @@ function Test-MatrixRestoreFixture {
         if ($mode -ne 'auto') { $overwrite += '--validate-before-publish' }
         Invoke-FlitzZipMatrixCommand -Arguments $overwrite -Label "fixture overwrite $($Format.Key) mode=$mode" | Out-Null
         Test-MatrixDirectoryMatch -ExpectedRoot $expected -ActualRoot $output
+    }
+    if ($Format.Key -eq 'cab') {
+        Test-MatrixCabExtendedPathReadback -Root (Join-Path $export 'extended') -Archive $archive -Expected $expected
     }
     $sourceExtension = @($Format.Extensions -split ',' |
         Where-Object { $archive.EndsWith($_, [System.StringComparison]::OrdinalIgnoreCase) } |
