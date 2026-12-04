@@ -984,7 +984,7 @@ manufacture a clean scan. Individual authorizations belong in review records.
   loader, keep the decoder window cap, validate runtime version `10507`, keep
   FlitzZip-created frame checksums enabled, and reject malformed streams or
   trailing garbage before publishing output.
-- WIM compatibility is extract-only for standalone `.wim` archives through the
+- WIM inspection and extraction support standalone `.wim` archives through the
   bundled app-local wimlib 1.14.5 DLL. Do not call `wimlib-imagex.exe`, DISM,
   PowerShell, Explorer, or host WIM tools. Keep split `.swm` sets rejected until
   multipart reference handling has explicit tests. Validate every image path,

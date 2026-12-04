@@ -6,7 +6,14 @@
 
 namespace flitzzip {
 
+struct ArchiveInventory;
 struct ExtractionDestination;
+
+// Purpose: List the members of a standalone WIM at their eventual restore paths.
+// Inputs: `archive_path` names the source to pin. Optional `checkpoint` may cancel synchronously.
+// Outputs: Returns declared sizes and normalized paths, including image prefixes for multi-image WIMs.
+// Member payloads remain unchecked. Source, runtime, metadata and cancellation failures propagate.
+ArchiveInventory inspect_wim(const std::filesystem::path& archive_path, const ProgressCheckpoint& checkpoint = {});
 
 // Purpose: Restore a standalone WIM through the bundled wimlib runtime on Windows x64.
 // Inputs: `archive_path` names a standalone `.wim` file. `destination` is the restore root and `overwrite` controls

@@ -154,7 +154,7 @@ upstream source archive and checksum are stored under
 ## wimlib 1.14.5
 
 FlitzZip bundles the official wimlib release `1.14.5` Windows x64 runtime for
-extract-only standalone WIM compatibility.
+standalone WIM inspection and restoration.
 
 - Upstream: <https://wimlib.net/>
 - Release package: <https://wimlib.net/downloads/wimlib-1.14.5-windows-x86_64-bin.zip>

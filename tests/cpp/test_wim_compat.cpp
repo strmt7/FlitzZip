@@ -4,6 +4,7 @@
 #include "test_util.hpp"
 
 #include "core/archive_format.hpp"
+#include "core/archive_inspection.hpp"
 #include "core/archive_operations.hpp"
 #include "core/file_publish.hpp"
 #include "core/path_text.hpp"
@@ -20,6 +21,7 @@
 #pragma warning(pop)
 #endif
 
+#include <algorithm>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -316,9 +318,9 @@ TEST_CASE(wim_copy_window_preserves_mixed_sizes_and_nested_names) {
     }
 }
 
-// Purpose: Preserve UTF-16 WIM names in private staging and single/multiple-image publication.
+// Purpose: Match WIM preview paths to the restored single- and multi-image contents.
 // Inputs: Tiny library-generated images with accented, CJK, supplementary, empty-file, and directory names.
-// Outputs: Checks exact payloads and names, explicit overwrite, and private staging cleanup.
+// Outputs: Checks the read-only preview, exact restored names and bytes, and private staging cleanup.
 TEST_CASE(wim_unicode_names_extract_and_overwrite) {
     const auto root = test_temp_dir("wim-unicode") / L"\u65e5\u672c";
     std::filesystem::create_directories(root);
@@ -333,15 +335,32 @@ TEST_CASE(wim_unicode_names_extract_and_overwrite) {
         const auto archive = root / (L"archive-\u03a9-" + std::to_wstring(images) + L".wim");
         const auto output = root / (L"output-\u00e9-" + std::to_wstring(images));
         write_unicode_wim_fixture(source, archive, images);
+        const auto preview = flitzzip::inspect_archive(archive, {.destination = output});
+        REQUIRE_EQ(preview.format, flitzzip::ArchiveFormat::Wim);
+        REQUIRE_EQ(preview.inventory.members.size(), 4U * images);
+        REQUIRE_EQ(preview.inventory.declared_output_bytes, std::string_view("wim unicode payload\n").size() * images);
+        REQUIRE_EQ(preview.inventory.checked_member_payloads, 0U);
+        REQUIRE_TRUE(preview.destination.has_value());
+        REQUIRE_TRUE(!preview.destination->has_conflicts());
+        REQUIRE_TRUE(!std::filesystem::exists(output));
         const auto stats = flitzzip::extract_wim(archive, output, false);
         REQUIRE_EQ(stats.output_bytes, std::string_view("wim unicode payload\n").size() * images);
         for (int index = 1; index <= images; ++index) {
             const auto image_root = images == 1 ? output : output / ("image-" + std::to_string(index));
+            const auto key = (image_root / relative).lexically_relative(output).generic_u8string();
+            const auto listed = std::ranges::find(preview.inventory.members, std::string(key.begin(), key.end()),
+                                                  &flitzzip::ArchiveMemberInfo::path);
+            REQUIRE_TRUE(listed != preview.inventory.members.end());
+            REQUIRE_EQ(listed->size, std::string_view("wim unicode payload\n").size());
+            REQUIRE_TRUE(!listed->directory);
             REQUIRE_EQ(read_text(image_root / relative), "wim unicode payload\n");
             REQUIRE_TRUE(std::filesystem::is_directory(image_root / L"empty-\u03a9"));
             REQUIRE_EQ(std::filesystem::file_size(image_root / L"empty-\u00e9.txt"), 0U);
             std::ofstream(image_root / relative, std::ios::binary | std::ios::trunc) << "old";
         }
+        const auto occupied = flitzzip::inspect_archive(archive, {.destination = output});
+        REQUIRE_TRUE(occupied.destination.has_value());
+        REQUIRE_EQ(occupied.destination->blocked_members, static_cast<std::size_t>(images) * 2U);
         bool refused = false;
         try {
             (void)flitzzip::extract_wim(archive, output, false);
@@ -366,6 +385,34 @@ TEST_CASE(wim_unicode_names_extract_and_overwrite) {
         }
     }
     std::filesystem::remove_all(root);
+}
+
+// Purpose: Exercise cancellation in the native WIM iterator and reopen the same archive.
+// Inputs: One owned copy of the bundled WIM fixture and a throwing checkpoint.
+// Outputs: Requires the original cancellation and a complete inventory on retry.
+TEST_CASE(wim_inventory_cancellation_releases_source_for_retry) {
+    flitzzip_test::ScopedTestDirectory root{test_temp_dir("wim-inventory-retry")};
+    const auto source = root.path / "source.wim";
+    std::filesystem::copy_file(wim_fixture_path("basic.wim"), source);
+    struct Cancelled {};
+    unsigned checkpoints = 0;
+    bool cancelled = false;
+    try {
+        (void)flitzzip::inspect_wim(source, [&] {
+            if (++checkpoints == 3U) {
+                throw Cancelled{};
+            }
+        });
+    } catch (const Cancelled&) {
+        cancelled = true;
+    }
+    REQUIRE_TRUE(cancelled);
+    const auto retry = root.path / "retry.wim";
+    std::filesystem::rename(source, retry);
+    const auto inventory = flitzzip::inspect_wim(retry);
+    REQUIRE_EQ(inventory.archive_bytes, std::filesystem::file_size(retry));
+    REQUIRE_EQ(inventory.declared_output_bytes, 17U);
+    REQUIRE_EQ(inventory.checked_member_payloads, 0U);
 }
 
 // Purpose: Exercise nested WIM staging beyond legacy Win32 limits without machine-wide long-path opt-in.

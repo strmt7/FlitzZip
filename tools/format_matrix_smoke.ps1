@@ -1037,7 +1037,7 @@ function Test-MatrixOperationCapability {
     $extended = @(Invoke-FlitzZipMatrixCommand -Arguments @('formats', '--operations') -Label 'archive operation capabilities')
     if ($extended.Count -ne $BaseRows.Count) { throw 'Operation capability row count changed.' }
     $inspect = @('flzip', 'zip', 'zipx', 'tar', 'tar.gz', 'tar.bz2', 'tar.xz', 'tar.lz', 'tar.zst',
-        'xar', 'cpio', 'cpio.gz', 'ar', 'deb', '7z', 'iso', 'rpm', 'cab')
+        'xar', 'cpio', 'cpio.gz', 'ar', 'deb', '7z', 'iso', 'rpm', 'cab', 'wim')
     $verify = @('flzip', 'zip', 'zipx', '7z', 'gz', 'bz2', 'zst', 'xz', 'lz', 'z', 'lzma',
         'tar', 'tar.gz', 'tar.bz2', 'tar.xz', 'tar.lz', 'tar.zst', 'cpio', 'cpio.gz', 'ar', 'deb', 'xar', 'rpm', 'iso', 'cab', 'lha')
     $capabilityFields = ' can_inspect={0} can_verify={1} can_verify_after_write={2}' +
@@ -1503,7 +1503,7 @@ function Test-MatrixRestoreFixture {
     if ((Get-MatrixIdentifiedFormat -Archive $archive) -ne $Format.Key) {
         throw "CLI identification disagrees with the $($Format.Key) fixture."
     }
-    if ($Format.Key -in @('zip', 'tar.xz', 'tar.lz', 'xar', 'deb', '7z', 'iso', 'rpm', 'cab')) {
+    if ($Format.Key -in @('zip', 'tar.xz', 'tar.lz', 'xar', 'deb', '7z', 'iso', 'rpm', 'cab', 'wim')) {
         $inventory = Invoke-FlitzZipMatrixCommand -Arguments @('inspect', $archive) -Label "Fixture inventory $($Format.Key)"
         $expectedFiles = @(Get-ChildItem -LiteralPath $expected -Recurse -File | ForEach-Object {
             $relative = (ConvertTo-MatrixRelativePath -Root $expected -Path $_.FullName).Replace('\', '/')

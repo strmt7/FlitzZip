@@ -152,6 +152,11 @@ diagnostic. Checking a missing destination creates nothing. The report
 describes current path occupancy. Extraction checks the destination again
 before it publishes files.
 
+For standalone WIM archives, `inspect --output` lists the restore paths from
+every admitted image. A multi-image WIM lists members under `image-1`,
+`image-2`, and subsequent numbered directories. The report shows declared file
+sizes and destination occupancy. Member payloads are unchecked in preview.
+
 Add `--overwrite` to preview the explicit replacement policy. The report
 marks an existing regular file at a file member's destination as
 `replace-existing-file` and counts it in `replacement_members`. Directories

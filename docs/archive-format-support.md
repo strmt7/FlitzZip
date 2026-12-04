@@ -216,7 +216,7 @@ verification, write verification and filename-encoding options, run
 | `.cab` | No | Yes | Inspect, verify and extract single cabinets | native CAB metadata scanner plus Windows FDI |
 | `.7z` | No | Yes | Compatibility format with inspection and read-only verification | vendored LZMA SDK 26.06 ANSI-C decoder and shared miniz raw Deflate |
 | `.lha`, `.lzh` | No | Yes | Verify and extract | vendored Lhasa 0.6.0 decoder with FlitzZip path/publish pipeline |
-| `.wim` | No | Yes | Extract-only standalone WIM compatibility format | bundled app-local wimlib 1.14.5 runtime with FlitzZip path/publish pipeline |
+| `.wim` | No | Yes | Inspect and extract standalone WIM archives | bundled app-local wimlib 1.14.5 runtime with FlitzZip path/publish pipeline |
 | `.swm` | No | No | Recognized split-WIM part | rejected until multipart reference handling is implemented and tested |
 | `.xar` | No | Yes | Extract-only compatibility format | native bounded XAR subset parser over vendored miniz 3.1.2 zlib inflate |
 | `.rar` | No | No | Recognized only | pending read-only backend and licensing review |
@@ -481,8 +481,12 @@ also check any declared digests for archived and decoded file bytes.
 Publisher signature verification is outside the supported operations.
 [XAR reader details](#xar-security-contract)
 
-WIM support is intentionally extract-only and limited to standalone `.wim`
-images through the bundled app-local wimlib 1.14.5 runtime. FlitzZip does not
+FlitzZip inspects and extracts standalone `.wim` archives through the bundled
+app-local wimlib 1.14.5 runtime. Inspection validates the image trees and reports
+the paths and declared file sizes used by restore. File payloads remain
+unchecked during inspection. Single-image archives use paths relative to the
+destination. Multi-image archives prefix member paths with `image-1`,
+`image-2`, and so on. FlitzZip does not
 call `wimlib-imagex.exe`, DISM, PowerShell, Explorer, or host-installed WIM
 tools. `.swm` split-WIM parts are recognized for diagnostics but rejected by the
 standalone-open path until multipart reference handling is implemented with
