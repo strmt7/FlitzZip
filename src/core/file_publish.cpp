@@ -614,9 +614,6 @@ void restore_archive_directory_timestamps(const std::filesystem::path& root,
             checkpoint();
         const auto target = safe_join_archive_path(root, entry.relative_path, ArchivePathEncoding::Utf8);
 #ifdef _WIN32
-        const ScopedDirectoryChain chain(normalized_absolute_path(target));
-        const ScopedHandle handle(ReOpenFile(chain.leaf(), FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                                             FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT));
         constexpr std::int64_t epoch_seconds = 11'644'473'600;
         constexpr std::int64_t ticks_per_second = 10'000'000;
         constexpr auto first = -epoch_seconds;
@@ -627,7 +624,11 @@ void restore_archive_directory_timestamps(const std::filesystem::path& root,
         }
         const ULARGE_INTEGER ticks{.QuadPart = static_cast<ULONGLONG>(seconds + epoch_seconds) * ticks_per_second};
         const FILETIME value{ticks.LowPart, ticks.HighPart};
-        if (handle.get() == INVALID_HANDLE_VALUE || !SetFileTime(handle.get(), nullptr, nullptr, &value)) {
+        const auto absolute = normalized_absolute_path(target);
+        const ScopedDirectoryChain parents(absolute.parent_path());
+        const ScopedHandle directory(windows_detail::open_directory_relative(
+            parents.leaf(), absolute.filename().native(), windows_detail::DirectoryOpenMode::Existing, nullptr, true));
+        if (!SetFileTime(directory.get(), nullptr, nullptr, &value)) {
             const auto error = GetLastError();
             throw ArchiveError("unable to restore directory timestamp: " + entry.relative_path + " (Windows error " +
                                std::to_string(error) + ")");

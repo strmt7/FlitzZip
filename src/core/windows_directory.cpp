@@ -26,12 +26,8 @@ static ULONG directory_disposition(DirectoryOpenMode mode) {
     throw ArchiveError("invalid relative directory open mode");
 }
 
-// Purpose: Bind directory creation and admission to an existing handle instead of resolving its mutable path again.
-// Inputs: A synchronous parent handle, a single bounded UTF-16 component, creation mode and optional private DACL.
-// Outputs: Returns a new owned non-delete-sharing handle, rejects reparses, and reports only exclusive name
-// collisions as INVALID_HANDLE_VALUE. The synchronous NT operation completes before local name storage is released.
 HANDLE open_directory_relative(HANDLE parent, std::wstring_view component, DirectoryOpenMode mode,
-                               PSECURITY_DESCRIPTOR security_descriptor) {
+                               PSECURITY_DESCRIPTOR security_descriptor, bool write_attributes) {
     if (parent == nullptr || parent == INVALID_HANDLE_VALUE || component.empty() || component == L"." ||
         component == L".." || component.find_first_of(L"/\\:") != std::wstring_view::npos ||
         component.find(L'\0') != std::wstring_view::npos ||
@@ -49,17 +45,20 @@ HANDLE open_directory_relative(HANDLE parent, std::wstring_view component, Direc
     attributes.SecurityDescriptor = security_descriptor;
     IO_STATUS_BLOCK completion{};
     HANDLE raw = nullptr;
-    const auto status = NtCreateFile(
-        &raw, FILE_LIST_DIRECTORY | FILE_TRAVERSE | FILE_READ_ATTRIBUTES | SYNCHRONIZE, &attributes, &completion,
-        nullptr, FILE_ATTRIBUTE_DIRECTORY, FILE_SHARE_READ | FILE_SHARE_WRITE, directory_disposition(mode),
-        FILE_DIRECTORY_FILE | FILE_OPEN_REPARSE_POINT | FILE_SYNCHRONOUS_IO_NONALERT, nullptr, 0);
+    const ACCESS_MASK access = FILE_LIST_DIRECTORY | FILE_TRAVERSE | FILE_READ_ATTRIBUTES | SYNCHRONIZE |
+                               (write_attributes ? FILE_WRITE_ATTRIBUTES : 0);
+    const auto status =
+        NtCreateFile(&raw, access, &attributes, &completion, nullptr, FILE_ATTRIBUTE_DIRECTORY,
+                     FILE_SHARE_READ | FILE_SHARE_WRITE, directory_disposition(mode),
+                     FILE_DIRECTORY_FILE | FILE_OPEN_REPARSE_POINT | FILE_SYNCHRONOUS_IO_NONALERT, nullptr, 0);
     const auto error = status < 0 ? RtlNtStatusToDosError(status) : ERROR_SUCCESS;
     if (mode == DirectoryOpenMode::CreateNew && (error == ERROR_ALREADY_EXISTS || error == ERROR_FILE_EXISTS)) {
         return INVALID_HANDLE_VALUE;
     }
     if (status < 0) {
-        throw SecurityError("unable to open a relative output directory safely (Windows error " +
-                            std::to_string(error) + ")");
+        const auto operation = write_attributes ? "unable to open a relative directory for timestamp writes"
+                                                : "unable to open a relative output directory safely";
+        throw SecurityError(std::string(operation) + " (Windows error " + std::to_string(error) + ")");
     }
     std::unique_ptr<void, decltype(&CloseHandle)> handle(raw, &CloseHandle);
     FILE_ATTRIBUTE_TAG_INFO information{};
