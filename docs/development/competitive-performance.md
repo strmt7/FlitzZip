@@ -341,6 +341,190 @@ tree. ZIP won verified creation on that tree, and the peer formats
 restored the directory faster. These results describe RAM-backed Windows
 binaries under Wine.
 
+After automatic CPU scheduling landed, the `a15a91e` Win64 Release CLI
+repeated all three comparisons. Restore used automatic CPU selection.
+Verified creation still explicitly selected CPU for archive deduplication.
+Every complete archive size matched the earlier run, and all restored
+file hashes matched. The test binary had SHA-256
+`ad36b7ae3f778721ebe29f266a915f1d448c5dd3b63aaef45734138c15790e6a`.
+
+| Workload and format | Verified backup | Complete restore | Archive size |
+| --- | ---: | ---: | ---: |
+| Repeated snapshots, deduplicated FLZIP | 0.150 s | 0.125 s | 3,146,758 B |
+| Repeated snapshots, solid 7z | 1.722 s | 0.107 s | 3,148,282 B |
+| Repeated snapshots, ZIP | 0.400 s | 0.101 s | 8,390,960 B |
+| Disk image, FLZIP | 0.186 s | 0.143 s | 8,389,043 B |
+| Disk image, solid 7z | 3.277 s | 0.186 s | 8,395,228 B |
+| Disk image, ZIP | 0.979 s | 0.179 s | 8,435,531 B |
+| Project source, FLZIP | 0.731 s | 0.731 s | 839,824 B |
+| Project source, solid 7z | 1.122 s | 0.231 s | 470,732 B |
+| Project source, ZIP | 0.559 s | 0.229 s | 832,560 B |
+| Edited snapshots, deduplicated FLZIP | 0.157 s | 0.125 s | 6,292,324 B |
+| Edited snapshots, solid 7z | 1.210 s | 0.103 s | 1,075,102 B |
+| Edited snapshots, ZIP | 0.337 s | 0.097 s | 6,293,472 B |
+
+Each edited snapshot replaced a different 4 KiB section of a common
+1 MiB image. Ordinary and deduplicated FLZIP produced byte-identical
+archives. Solid 7z used 83% fewer bytes than FLZIP and restored faster.
+This control establishes a size target for any future related-file scheme.
+
+### Related-file storage feasibility
+
+A local prototype stored raw byte segments once and gave each file its
+own ordered list of segment references. The serialized layout charged
+each extent's offset, length and CRC, plus each file's name, size, CRC and
+32-bit reference list. It used byte equality when reusing a segment.
+Each of the 24 recovered files matched its independent SHA-256. The
+second fixture added one to six bytes at the edit to shift later offsets.
+
+| Fixture | Segments | Complete bytes | Index bytes |
+| --- | --- | ---: | ---: |
+| Same-length edits | Fixed 4 KiB | 1,083,766 | 10,614 |
+| Same-length edits | Content-defined 2–32 KiB | 1,176,784 | 5,102 |
+| Insertions | Fixed 4 KiB | 4,348,835 | 23,438 |
+| Insertions | Content-defined 2–32 KiB | 1,176,805 | 5,102 |
+
+Fixed boundaries came within 0.81% of solid 7z on the aligned edits. On
+the insertion fixture, shipping FLZIP used 6,292,345 bytes and solid 7z
+used 1,075,174. The content-defined prototype used 81% fewer bytes than
+shipping FLZIP and 9.5% more than solid 7z.
+The next experiment needs to include native writer and decoder costs,
+buffering, index validation and arbitrary held-out files. The prototype
+format is separate from the shipping FLZIP format.
+
+### Reproduce the workload inputs
+
+Run the following Python 3.11+ code from an empty scratch directory. It
+creates one `data` tree per workload and prints a SHA-256 digest of each
+sorted JSON file manifest. The same layout is used for both applications.
+The disk-image fixture uses ordinary file bytes, including zero-filled
+regions.
+
+```python
+from hashlib import file_digest, sha256
+import json
+import os
+from pathlib import Path
+from random import Random
+
+mib = 1024 * 1024
+snapshots = Path("snapshots/data")
+random = Random(137204)
+stable = random.randbytes(mib)
+for index in range(6):
+    folder = snapshots / f"snapshot-{index:02}"
+    folder.mkdir(parents=True)
+    (folder / "stable.bin").write_bytes(stable)
+    if index in (0, 5):
+        (folder / "changed.bin").write_bytes(random.randbytes(mib))
+
+disk = Path("disk/data")
+disk.mkdir(parents=True)
+with (disk / "disk-image.bin").open("wb") as stream:
+    stream.write(bytes(16 * mib))
+    stream.write(Random(137204).randbytes(8 * mib))
+    stream.write(bytes(16 * mib))
+(disk / "metadata.log").write_bytes(b"disks,capacity,offset,allocation state\n" * 25000)
+
+edited = Path("edited/data")
+random = Random(137204)
+base = random.randbytes(mib)
+for index in range(6):
+    folder = edited / f"snapshot-{index:02}"
+    folder.mkdir(parents=True)
+    offset = (index + 1) * 128 * 1024
+    updated = base[:offset] + random.randbytes(4096) + base[offset + 4096:]
+    (folder / "edited.bin").write_bytes(updated)
+
+logs = Path("logs/data")
+logs.mkdir(parents=True)
+random = Random(826009)
+events = ("start", "complete", "retry", "timeout", "submit", "read", "write")
+for index in range(48):
+    path = logs / f"run-{index:03}.log"
+    if index % 12 == 7:
+        path.write_bytes(random.randbytes(mib))
+        continue
+    with path.open("wb") as stream:
+        for record in range(10000):
+            event = events[random.randrange(7)]
+            line = (f"2026-03-08T{record % 24:02d}:{record % 60:02d}:00Z service=archive "
+                    f"node={random.randrange(200):03d} run={index:03d} record={record:05d} "
+                    f"status={event} elapsed_us={random.randrange(200000):06d} "
+                    f"request={random.getrandbits(44):011x}\n")
+            stream.write(line.encode("ascii"))
+
+for data in (snapshots, disk, edited, logs):
+    manifest = {}
+    for path in sorted(data.rglob("*"), reverse=True):
+        if data != logs:
+            os.utime(path, (1676400000, 1676400000))
+        if path.is_file():
+            with path.open("rb") as stream:
+                manifest[path.relative_to(data.parent).as_posix()] = file_digest(stream, "sha256").hexdigest()
+    if data != logs:
+        os.utime(data, (1676400000, 1676400000))
+    encoded = json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode()
+    print(data.parent, len(manifest), sha256(encoded).hexdigest())
+```
+
+| Workload | Files | Logical bytes | File manifest SHA-256 |
+| --- | ---: | ---: | --- |
+| Repeated snapshots | 8 | 8,388,608 | `183e0ed5859f73d75cd4e16964bcef0893de12105894a2e4f596bbe72dd10ed2` |
+| Disk image and metadata | 2 | 42,918,040 | `66681b7fd4b9a8d81d6b10407ee5e2e6c782c4e411f4af3b04436965b45392b4` |
+| Edited snapshots | 6 | 6,291,456 | `a85ee68a5910976001d62a1485601853332054e1b18207d5590a3ddad7abb675` |
+| Record logs | 48 | 56,427,966 | `a4c0158131c7f8b3440880a01e6f5f70de89b52a8fe91b7e0a7dbf9a189516a8` |
+| Project source | 300 | 3,107,825 | `ae70c4999e83c9a6de52c97b46b925f7c65e1876fb9d52ef547c78fcf9d8d33f` |
+
+For the insertion variant, replace `random.randbytes(4096)` in the edited
+snapshot loop with `random.randbytes(4096 + index + 1)`. It produces six
+files totaling 6,291,477 bytes with file manifest digest
+`94319dd2ba8b6f00c2252e42afb89c60f162c668a1c754f788a3e352e3abaab7`.
+
+For the project control, materialize the unmodified Git blobs under `src`
+at `c1bef06` into a fourth `data` directory. Set file and directory
+modification times to `1676400000` seconds since the Unix epoch, as for
+the disk image. Hash restored paths relative to their output root. Compare
+with the complete input manifest for full restore or the one requested
+path for member restore.
+
+### Repeat on native Windows
+
+From each fixture's parent directory, put the tools and output roots
+outside `data`. Set `$flitz` and `$seven` to the absolute executable paths.
+Use the Windows x64 7-Zip Extra 26.06 executable
+with SHA-256 `dd3757f31c97e33776f2590317d4fb12f2da075db3dbb1e3f94d0f2a01d84ffa`.
+The Win64 LLVM Release FlitzZip binary used here had SHA-256
+`c565e2a4796a3c7207d8ae2f875c560ddb2d9be6d2e2118a179372f8227f064a`.
+Record the actual binary identities for subsequent runs.
+
+```powershell
+& $flitz compress --force-cpu --workers 1 --verify-after-write --output capture.flzip -- data
+& $flitz compress --force-cpu --workers 1 --verify-after-write --deduplicate --output dedup.flzip -- data
+& $seven a -t7z -mx=5 -mmt=1 -ms=on candidate.7z data
+if ($LASTEXITCODE -ne 0) { throw "7-Zip creation failed" }
+& $seven t -mmt=1 candidate.7z
+if ($LASTEXITCODE -ne 0) { throw "7-Zip verification failed" }
+$candidate = [IO.File]::Open((Join-Path $PWD candidate.7z), 'Open', 'ReadWrite', 'None')
+try { $candidate.Flush($true) } finally { $candidate.Dispose() }
+Move-Item candidate.7z capture.7z -ErrorAction Stop
+& $flitz extract --force-cpu --workers 1 --output full -- capture.flzip
+& $flitz extract --force-cpu --workers 1 --member data/run-047.log --output picked -- capture.flzip
+& $seven x -spd -y -mmt=1 -opicked7 capture.7z data/run-047.log
+```
+
+For the peer verified-backup sample, include creation of a fresh candidate,
+testing, flushing the candidate to storage and renaming it to `capture.7z`
+within the same filesystem in the timed interval. For the other peer modes
+use `-ms=off` or `-tzip` without `-ms`. Use `x` without the member argument
+for full restore. The log fixture uses `data/run-000.log`,
+`data/run-024.log` and `data/run-047.log` for the three exact selections.
+Record one warmup, seven shuffled passes and every sample's complete
+archive size and recovered-byte check. Time startup and wait for each
+process to exit. Perform independent file hashing after each timed restore.
+Record cold-storage and warm-cache runs separately with OS, CPU and
+storage details. [Comparative methodology](../comparative-benchmark-methodology.md)
+
 ### Readback of shared extents
 
 Forced-CPU verification now reuses a completed check when the pinned source,
@@ -387,12 +571,27 @@ Release and measure verified creation as well as standalone verification.
    files. Record memory, elapsed verified creation and recovery of a late file.
    Include small documents and one-byte changes. Evaluate trained Zstandard
    dictionaries separately on held-out related files and count dictionary
-   and framing overhead. Check an older reader before introducing any
-   representation outside the current wire contract.
+   and framing overhead. Compare fixed-size and content-defined segments
+   on fixed-offset edits and on insertions that shift the remaining bytes.
+   Charge segment-index bytes and all source and reference reads, and
+   verify that an exact recovery touches only the selected file's segments.
+   Check an older reader before introducing any representation outside the
+   current wire contract.
 5. **Confirm measured wins on Windows.** Retain commands, exact source and
    executable identities, signed-off corpus sources, full sizes and each
    timing sample. Repeat on fast storage and with a deliberately cold read
    path. Check early and late selection, small and large files, warm and cold
-   reads, and an independent decode oracle. Publish the workloads where each
-   result holds and keep losses alongside wins.
+   reads, and an independent decode oracle. Compare at several settings on
+   the same time and memory budgets. Add reviewed peer tools through the
+   benchmark permission catalog, using the same inputs and publication
+   guarantees. Publish the workloads where each result holds and keep
+   losses alongside wins.
    [Dictionary research](../benchmark-research.md#indexed-archive-prototype) · [Fixture permissions](../benchmark-permissions.md)
+6. **Measure disk-image recovery on allocated storage.** Record allocation
+   and actual output writes for both the zero-filled image and a mostly
+   nonzero control. If they dominate restore time, try preserving block-aligned
+   zero ranges during private-file creation. Check leading and trailing zero
+   ranges, exact logical length, decoded CRC, volumes without sparse-file
+   support, cancellation and staged replacement. Compare final file hashes,
+   allocated bytes, elapsed time and peak working set. Keep the existing
+   materialization path for nonzero blocks and unsupported destinations.
