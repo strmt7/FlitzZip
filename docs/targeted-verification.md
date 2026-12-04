@@ -420,7 +420,10 @@ and confirms the actual file through Windows accessibility. It saves the preview
 confirmation screenshots and checks the restored bytes after cancellation and retry.
 Add `-CaptureFittedPages` to capture all eight pages at the startup work area.
 The check requires visible, distinct headings and returns the app to Queue
-before the restore exercise. The hosted run retains these page captures for review.
+before the restore exercise. Use `-RestorePreviewFormat Cab` with
+`-RestorePreviewOnly` to repeat the restore exercise with a Windows Makecab
+fixture. The hosted run retains the fitted pages from FLZIP and the
+format-specific preview and confirmation captures from both archives.
 [Package evidence and commands](development/persistence-and-upgrades.md#rehearsing-the-cpu-distribution)
 
 ## Format Matrix Evidence

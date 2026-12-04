@@ -9,10 +9,14 @@ param(
     [switch]$RestorePreviewOnly,
     [switch]$CaptureFittedPages,
     [ValidateRange(1, 3600)][int]$ScenarioTimeoutSeconds = 900,
-    [string]$GuiExecutable = ""
+    [string]$GuiExecutable = "",
+    [ValidateSet("FlitzZip", "Cab")][string]$RestorePreviewFormat = "FlitzZip"
 )
 
 $ErrorActionPreference = "Stop"
+if ($RestorePreviewFormat -eq "Cab" -and -not $RestorePreviewOnly) {
+    throw "-RestorePreviewFormat Cab requires -RestorePreviewOnly."
+}
 . (Join-Path $PSScriptRoot 'process_environment.ps1')
 . (Join-Path $PSScriptRoot 'gui_settings_choices.ps1')
 $repo = Split-Path -Parent $PSScriptRoot
@@ -1983,7 +1987,8 @@ New-Item -ItemType Directory -Force -Path $smokeRoot | Out-Null
 $smokeInputName = if ($RestorePreviewOnly) { 'report & r.txt' } else { 'drag-drop-input.txt' }
 $smokeInput = Join-Path $smokeRoot $smokeInputName
 $smokeFolder = Join-Path $smokeRoot "folder-input"
-$smokeArchive = Join-Path $smokeRoot "valid-input.flzip"
+$smokeArchiveName = if ($RestorePreviewFormat -eq "Cab") { 'valid-input.cab' } else { 'valid-input.flzip' }
+$smokeArchive = Join-Path $smokeRoot $smokeArchiveName
 $smokeCloseFile = Join-Path $smokeRoot "close.request"
 $smokeSettingsDir = Join-Path ([System.IO.Path]::GetTempPath()) "FlitzZip"
 $smokeSettingsFile = Join-Path $smokeSettingsDir "gui-smoke-settings.json"
@@ -1996,9 +2001,17 @@ if ($RestorePreviewOnly) {
 } else {
     Write-NeutronGuiFixture -Path $smokeInput
 }
-& $fixtureCli compress --format flzip --output $smokeArchive --force-cpu $smokeInput | Out-Null
+if ($RestorePreviewFormat -eq "Cab") {
+    $makecab = Join-Path $env:SystemRoot 'System32/makecab.exe'
+    & $makecab $smokeInput $smokeArchive | Out-Null
+} else {
+    & $fixtureCli compress --format flzip --output $smokeArchive --force-cpu $smokeInput | Out-Null
+}
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $smokeArchive -PathType Leaf)) {
-    throw "Creating the desktop archive fixture failed with exit code $LASTEXITCODE."
+    throw "Creating the $RestorePreviewFormat desktop archive fixture failed with exit code $LASTEXITCODE."
+}
+if ($RestorePreviewOnly) {
+    Write-Information "Restore preview fixture format: $RestorePreviewFormat." -InformationAction Continue
 }
 $queuePickerSelection = (Resolve-Path -LiteralPath $smokeInput).Path
 if (-not $RestorePreviewOnly) {

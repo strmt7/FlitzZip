@@ -122,7 +122,7 @@ jobs:
           if ($record.schema -cne 'flitzzip.cpu-distribution.v1' -or $record.sourceCommit -cne $env:GITHUB_SHA -or !$record.passed) {
               throw 'CPU distribution receipt belongs to a different source or an incomplete qualification.'
           }
-          $desktopLog = Join-Path $records[0].Directory.FullName 'desktop-smoke.log'
+          $desktopEvidenceRoot = $records[0].Directory.FullName
           $base = Get-FlitzZipPackageBase -PackageVersion $record.version
           $archive = Join-Path (Get-Location) "out/$base-portable.zip"
           if ((Get-FileHash -LiteralPath $archive).Hash -ine $record.portableSha256) { throw 'Portable ZIP digest changed.' }
@@ -130,16 +130,24 @@ jobs:
               param($packageRoot)
               $gui = Join-Path $packageRoot 'bin/FlitzZip.exe'
               if ((Get-FileHash -LiteralPath $gui).Hash -ine $record.guiSha256) { throw 'Portable GUI digest changed.' }
-              $smokeArguments = @(
-                  '-Configuration', 'Release', '-RestorePreviewOnly', '-CaptureFittedPages', '-GuiExecutable', $gui
-                  '-ScreenshotPath', 'out/desktop-preview/Queue.png'
-              )
-              & powershell -NoProfile -ExecutionPolicy Bypass -File tools/gui_smoke.ps1 @smokeArguments 2>&1 |
-                  Tee-Object -LiteralPath $desktopLog
-              if ($LASTEXITCODE -ne 0) {
-                  $diagnostic = "Portable desktop restore failed with exit code $LASTEXITCODE."
-                  Add-Content -LiteralPath $desktopLog -Value $diagnostic -ErrorAction Continue
-                  throw $diagnostic
+              foreach ($format in @('FlitzZip', 'Cab')) {
+                  $smokeArguments = @(
+                      '-Configuration', 'Release', '-RestorePreviewOnly', '-RestorePreviewFormat', $format, '-GuiExecutable', $gui
+                  )
+                  if ($format -eq 'FlitzZip') {
+                      $smokeArguments += @('-CaptureFittedPages', '-ScreenshotPath', 'out/desktop-preview/Queue.png')
+                      $desktopLog = Join-Path $desktopEvidenceRoot 'desktop-smoke.log'
+                  } else {
+                      $smokeArguments += @('-ScreenshotPath', 'out/desktop-preview/Cab-Queue.png')
+                      $desktopLog = Join-Path $desktopEvidenceRoot 'desktop-smoke-cab.log'
+                  }
+                  & powershell -NoProfile -ExecutionPolicy Bypass -File tools/gui_smoke.ps1 @smokeArguments 2>&1 |
+                      Tee-Object -LiteralPath $desktopLog
+                  if ($LASTEXITCODE -ne 0) {
+                      $diagnostic = "Portable desktop restore ($format) failed with exit code $LASTEXITCODE."
+                      Add-Content -LiteralPath $desktopLog -Value $diagnostic -ErrorAction Continue
+                      throw $diagnostic
+                  }
               }
           }
       - name: Retain transaction logs and package digests

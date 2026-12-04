@@ -82,7 +82,7 @@ Run the packaged recovery scenario from `tools/gui_smoke.ps1`. Its focused imple
 
 The message-window provider tests in `tests/cpp/test_main_window_automation.cpp` verify child identity, absolute expand and collapse requests, selection and stale actions. The real controller tests in `tests/cpp/test_main_window_extraction.cpp` drive the painted controls through Windows accessibility, restore a file and check that Stop permits a clean retry. The 2,048-member case exercises end-of-list navigation, visible bounds and a clipped filename tooltip. Windows 11 Narrator speech and physical mixed-monitor behavior remain interactive checks.
 
-Run the native controls from the repository root with a matching Release build. The focused desktop test accepts the portable GUI executable and uses the CLI next to it to make one fixture. Run it in an interactive session.
+Run the native controls from the repository root with a matching Release build. The focused desktop test accepts the portable GUI executable. Its default FLZIP case uses the CLI next to it. Its CAB case uses Windows Makecab and repeats the same preview, cancellation and overwrite checks. Run it in an interactive session.
 
 ```powershell
 & .\build\Release\flitzzip_tests.exe '=main_window_accessible_queue_pickers_populate_the_painted_rows'
@@ -103,6 +103,7 @@ Run the native controls from the repository root with a matching Release build. 
 .\tools\gui_smoke.ps1 -Configuration Release -RestorePreviewOnly -ScreenshotPath out/desktop-preview/Queue.png
 # Exercise an extracted package from the same source.
 .\tools\gui_smoke.ps1 -RestorePreviewOnly -CaptureFittedPages -GuiExecutable $portableGui -ScreenshotPath out/portable-preview/Queue.png
+.\tools\gui_smoke.ps1 -RestorePreviewOnly -RestorePreviewFormat Cab -GuiExecutable $portableGui -ScreenshotPath out/portable-preview/Cab-Queue.png
 ```
 
 ### Interactive Windows 11 procedure
