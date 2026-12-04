@@ -483,6 +483,69 @@ TEST_CASE(zip_creation_preserves_directory_timestamps) {
     REQUIRE_EQ(read_zip_fixture(archive), read_zip_fixture(repeat));
 }
 
+// Purpose: Check ZIP folder dates after direct and staged publication, including a late directory marker.
+// Inputs: A ZIP with a nested file, three explicit directories, and fresh or partially occupied destinations.
+// Outputs: Verifies exact file bytes and directory dates, including overwrite policy for an existing empty folder.
+TEST_CASE(zip_restore_preserves_archive_directory_timestamps) {
+    flitzzip_test::ScopedTestDirectory root{test_temp_dir("zip-restore-directory-timestamps")};
+    const auto archive = root.path / "dates.zip";
+    constexpr std::string_view payload = "known file bytes";
+    const std::array<const char*, 3> names{"tree/leaf/", "tree/empty/", "tree/"};
+    const std::array<MZ_TIME_T, names.size()> stamps{978307200, 1136073600, 1262304000};
+    mz_zip_archive writer{};
+    const auto archive_name = archive.u8string();
+    REQUIRE_TRUE(mz_zip_writer_init_file(&writer, reinterpret_cast<const char*>(archive_name.c_str()), 0));
+    bool written = mz_zip_writer_add_mem(&writer, "tree/leaf/payload.bin", payload.data(), payload.size(), 5) != 0;
+    for (std::size_t index = 0; index < names.size(); ++index) {
+        auto modified = stamps[index];
+        written &= mz_zip_writer_add_mem_ex_v2(&writer, names[index], nullptr, 0, nullptr, 0, MZ_NO_COMPRESSION, 0, 0,
+                                               &modified, nullptr, 0, nullptr, 0) != 0;
+    }
+    const bool finalized = written && mz_zip_writer_finalize_archive(&writer) != 0;
+    const bool closed = mz_zip_writer_end(&writer) != 0;
+    REQUIRE_TRUE(finalized && closed);
+
+    const auto reference = root.path / "reference";
+    std::filesystem::create_directory(reference);
+    std::array<std::filesystem::file_time_type, names.size()> expected{};
+    for (std::size_t index = 0; index < names.size(); ++index) {
+        set_zip_fixture_modified_time(reference, stamps[index]);
+        expected[index] = std::filesystem::last_write_time(reference);
+    }
+    const auto run = [&](const auto& destination, bool staged, bool overwrite) {
+        flitzzip::extract_with_publication_context(
+            {.destination = destination, .overwrite = overwrite, .validate_before_publish = staged},
+            [&](const flitzzip::ExtractionDestination& target) {
+                const auto result =
+                    flitzzip::extract_zip(archive, target.directory, target.overwrite, {}, target.staging);
+                REQUIRE_EQ(result.entries, 4U);
+            });
+        REQUIRE_EQ(read_zip_fixture(destination / "tree" / "leaf" / "payload.bin"), std::string(payload));
+        REQUIRE_EQ(std::filesystem::last_write_time(destination / "tree" / "leaf"), expected[0]);
+    };
+    for (const bool staged : {false, true}) {
+        const auto branch = root.path / (staged ? "staged" : "direct");
+        const auto fresh = branch / "fresh";
+        run(fresh, staged, false);
+        REQUIRE_EQ(std::filesystem::last_write_time(fresh / "tree" / "empty"), expected[1]);
+        REQUIRE_EQ(std::filesystem::last_write_time(fresh / "tree"), expected[2]);
+
+        const auto merge = branch / "merge";
+        const auto existing = merge / "tree" / "empty";
+        std::filesystem::create_directories(existing);
+        const auto sentinel = merge / "tree" / "keep.txt";
+        std::ofstream(sentinel, std::ios::binary) << "unrelated";
+        set_zip_fixture_modified_time(existing, 631152000);
+        const auto existing_time = std::filesystem::last_write_time(existing);
+        run(merge, staged, false);
+        REQUIRE_EQ(std::filesystem::last_write_time(existing), existing_time);
+        run(merge, staged, true);
+        REQUIRE_EQ(std::filesystem::last_write_time(existing), expected[1]);
+        REQUIRE_EQ(std::filesystem::last_write_time(merge / "tree"), expected[2]);
+        REQUIRE_EQ(read_zip_fixture(sentinel), "unrelated");
+    }
+}
+
 // Purpose: Verify ZIP timestamps stay within the DOS calendar for both files and directories.
 // Inputs: Source entries dated before the Unix epoch, before 1980, in 2107, and after 2107.
 // Outputs: Requires out-of-range dates to use the nearest endpoint and the in-range date to survive.

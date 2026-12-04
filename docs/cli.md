@@ -409,7 +409,7 @@ FlitzZip prerelease build. [Recovery commands](troubleshooting.md#unix-compress-
 | `--require-gpu`, `--force-cpu` | Choose one native FLZIP backend. Use forced CPU for recovery, diagnostics or controlled comparisons. |
 | `--workers`, `--inflight`, `--block-size-kib` | Native operation controls; consult `--help` for each command's accepted options and ranges. |
 | `--verify-after-write` | Read back the private archive before replacement. See `can_verify_after_write` in `formats --json`. |
-| `--overwrite` | Allow replacement during extraction or preview that policy with `inspect --output`. |
+| `--overwrite` | Allow replacement during extraction or preview that policy with `inspect --output`. ZIP extraction also applies archived modification times to existing explicit directory entries. |
 | `--validate-before-publish` | Stage extraction and check destination conflicts before publishing final files. |
 | `--sha256`, `--defender-scan` | Optional integrity hashing or bounded Microsoft Defender checks; additional passes are explicit. |
 | `--expect-sha256 <64-hex-digits>` | Require a matching source digest before inspection, payload verification, or restoration. |

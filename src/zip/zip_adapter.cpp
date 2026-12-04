@@ -33,6 +33,13 @@
 namespace flitzzip {
 namespace {
 
+constexpr int kFirstDosYear = 1980 - 1900;
+constexpr int kLastDosYear = 2107 - 1900;
+
+bool zip_dos_year_in_range(const std::tm& calendar) {
+    return calendar.tm_year >= kFirstDosYear && calendar.tm_year <= kLastDosYear;
+}
+
 // Purpose: Encode a native file path for miniz's UTF-8 Windows stdio boundary.
 // Inputs: `path` identifies a filesystem object and may exceed the legacy Windows path limit.
 // Outputs: Returns an absolute, extended-length UTF-8 path with native separators.
@@ -116,9 +123,10 @@ std::string zip_full_entry_name(mz_zip_archive& zip, mz_uint index) {
 }
 
 // Purpose: Apply one metadata admission policy to ZIP extraction, inspection and read-only verification.
-// Inputs: `zip` is an initialized reader. A synchronous checkpoint may cancel before entry admission.
-// Outputs: Returns bounded decoded paths and byte totals, or throws before output on unsupported or unsafe metadata.
-ZipScanResult scan_zip_entries(mz_zip_archive& zip, const ProgressCheckpoint& checkpoint) {
+// Inputs: `zip` is an initialized reader. `checkpoint` may cancel admission. `directory_timestamps` is optional.
+// Outputs: Returns bounded decoded paths and counts. On success the optional vector also contains explicit times.
+ZipScanResult scan_zip_entries(mz_zip_archive& zip, const ProgressCheckpoint& checkpoint,
+                               std::vector<ArchiveDirectoryTimestamp>* directory_timestamps = nullptr) {
     const auto file_count = mz_zip_reader_get_num_files(&zip);
     if (file_count > kMaxArchiveEntries) {
         throw ArchiveError("ZIP entry count exceeds FlitzZip resource limit");
@@ -144,6 +152,13 @@ ZipScanResult scan_zip_entries(mz_zip_archive& zip, const ProgressCheckpoint& ch
         const auto unicode_path = utf8 ? std::string_view{} : zip_unicode_path(zip, i, raw_name);
         auto name = unicode_path.empty() ? decode_zip_name(raw_name, utf8) : decode_zip_name(unicode_path, true);
         path_bytes = checked_add_archive_path_metadata_bytes(path_bytes, name.size(), "ZIP decoded filename metadata");
+        if (directory_timestamps && stat.m_is_directory) {
+            std::tm calendar{};
+            // An unset DOS date can be normalized by the CRT to a day before 1980.
+            if (localtime_s(&calendar, &stat.m_time) == 0 && zip_dos_year_in_range(calendar)) {
+                directory_timestamps->push_back({name, std::chrono::sys_seconds{std::chrono::seconds{stat.m_time}}});
+            }
+        }
         result.paths.push_back({
             .path = std::move(name),
             .directory = stat.m_is_directory != 0,
@@ -291,22 +306,20 @@ std::optional<MZ_TIME_T> zip_source_modified_time(const std::wstring& path) {
 
     constexpr std::uint64_t ticks_per_second = 10000000;
     constexpr std::int64_t unix_epoch_offset = 11644473600;
-    constexpr int first_dos_year = 1980 - 1900;
-    constexpr int last_dos_year = 2107 - 1900;
     ULARGE_INTEGER ticks{};
     ticks.LowPart = metadata.ftLastWriteTime.dwLowDateTime;
     ticks.HighPart = metadata.ftLastWriteTime.dwHighDateTime;
     const MZ_TIME_T modified_time = static_cast<std::int64_t>(ticks.QuadPart / ticks_per_second) - unix_epoch_offset;
     std::tm calendar{};
     const bool converted = localtime_s(&calendar, &modified_time) == 0;
-    if (converted && calendar.tm_year >= first_dos_year && calendar.tm_year <= last_dos_year) {
+    if (converted && zip_dos_year_in_range(calendar)) {
         return modified_time;
     }
 
     // Miniz encodes the timestamp in local time, including the two-second resolution.
-    const bool before_range = converted ? calendar.tm_year < first_dos_year : modified_time < 0;
+    const bool before_range = converted ? calendar.tm_year < kFirstDosYear : modified_time < 0;
     std::tm boundary{};
-    boundary.tm_year = before_range ? first_dos_year : last_dos_year;
+    boundary.tm_year = before_range ? kFirstDosYear : kLastDosYear;
     boundary.tm_mon = before_range ? 0 : 11;
     boundary.tm_mday = before_range ? 1 : 31;
     boundary.tm_hour = before_range ? 0 : 23;
@@ -564,7 +577,11 @@ OperationStats verify_zip(const std::filesystem::path& requested_archive, const 
 }
 
 OperationStats extract_zip(const std::filesystem::path& requested_archive, const std::filesystem::path& destination,
-                           bool overwrite, const ProgressCallback& progress_callback) {
+                           bool overwrite, const ProgressCallback& progress_callback,
+                           DirectoryPublishTransaction* staging) {
+    if (staging && !staging->owns_staging_directory(destination)) {
+        throw ArchiveError("ZIP restore requires its active extraction staging directory");
+    }
     const auto started = std::chrono::steady_clock::now();
     const auto archive_source = pin_source_file(requested_archive);
     const auto& archive_path = archive_source.path();
@@ -576,9 +593,14 @@ OperationStats extract_zip(const std::filesystem::path& requested_archive, const
         throw ArchiveError("cannot open ZIP archive: " + path_diagnostic_utf8(archive_path));
     }
     const std::unique_ptr<mz_zip_archive, decltype(&mz_zip_reader_end)> cleanup(&zip, mz_zip_reader_end);
-    const auto scan = scan_zip_entries(zip, preparing);
+    std::vector<ArchiveDirectoryTimestamp> directory_timestamps;
+    const auto scan = scan_zip_entries(zip, preparing, &directory_timestamps);
     const auto file_count = mz_zip_reader_get_num_files(&zip);
 
+    if (!staging) {
+        prepare_archive_directory_timestamps(destination, directory_timestamps, overwrite,
+                                             [&] { invoke_archive_checkpoint(preparing); });
+    }
     create_verified_directories(destination);
     ProgressState progress;
     progress.start(OperationKind::Extract, scan.total_bytes, file_count);
@@ -608,6 +630,12 @@ OperationStats extract_zip(const std::filesystem::path& requested_archive, const
         write_zip_member(zip, i, stat, temporary_target.file, progress, progress_callback);
         commit_verified_file(temporary_target, target, overwrite);
         progress.finish_entry();
+    }
+    if (staging) {
+        staging->set_directory_timestamps(destination, std::move(directory_timestamps));
+    } else {
+        restore_archive_directory_timestamps(destination, directory_timestamps,
+                                             [&] { publish_progress(progress, progress_callback); });
     }
     publish_progress(progress, progress_callback);
 

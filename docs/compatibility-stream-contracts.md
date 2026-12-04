@@ -136,6 +136,14 @@ extraction is not an atomic directory replacement. Stored and Deflate, empty and
 nonempty members have byte, timestamp, progress and cancellation controls using
 archives produced through the independent pinned file interface.
 
+ZIP restores the modification time of explicit directory entries after
+publishing their children. The staged adapter passes those times to the final
+merge. A merge applies archived times to new directories. With `--overwrite`,
+it also applies them to existing explicit directory entries. Without that option,
+the filesystem maintains an existing directory's time as children change.
+Implicit parent directories use filesystem-generated times. A directory
+timestamp failure can leave previously published files in place.
+
 ## Standalone Extraction Cancellation
 
 Standalone Gzip, Bzip2, Zstandard, XZ, Lzip and LZMA-Alone extraction report

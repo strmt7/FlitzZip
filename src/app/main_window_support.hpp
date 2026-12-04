@@ -196,7 +196,7 @@ OperationStats extract_detected_archive(ArchiveFormat archive_format, const std:
                                         const std::filesystem::path& output, bool gpu_required, bool overwrite,
                                         const ProgressCallback& progress_callback,
                                         std::optional<ArchivePathEncoding> name_encoding = std::nullopt,
-                                        const DirectoryPublishTransaction* staging = nullptr);
+                                        DirectoryPublishTransaction* staging = nullptr);
 // Purpose: Fully validate one detected archive without retaining extracted output.
 // Inputs: `archive_format`, identity-pinned `archive`, GPU policy, and optional progress callback describe the run.
 // Outputs: Returns validation telemetry or throws on format, path, decode, checksum, or resource-limit failure.

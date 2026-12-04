@@ -1,8 +1,11 @@
 #pragma once
 
+#include <chrono>
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <string>
+#include <vector>
 
 namespace flitzzip {
 
@@ -19,6 +22,26 @@ struct ReservedFilePublishTarget {
 // Inputs: `directory` is the absolute or relative directory path to create and validate.
 // Outputs: Creates missing directories or throws on failure. On Windows the chain is checked for reparse points.
 void create_verified_directories(const std::filesystem::path& directory);
+
+struct ArchiveDirectoryTimestamp {
+    std::string relative_path;
+    std::chrono::sys_seconds modified;
+};
+
+// Purpose: Select explicit directory times before a restore creates or modifies the destination tree.
+// Inputs: `root` is the restore root. `timestamps` owns admitted UTF-8 member names and UTC modification times.
+// `overwrite` permits restoring the timestamp of an existing directory. `checkpoint` can cancel preparation.
+// Outputs: Removes existing targets when overwrite is off and orders remaining entries deepest first.
+void prepare_archive_directory_timestamps(const std::filesystem::path& root,
+                                          std::vector<ArchiveDirectoryTimestamp>& timestamps, bool overwrite,
+                                          const std::function<void()>& checkpoint = {});
+
+// Purpose: Restore selected directory times after publishing their descendants.
+// Inputs: `root` is the final restore root, `timestamps` is the prepared list, and `checkpoint` may cancel writes.
+// Outputs: Sets the modification time of each named directory or throws on the first failure.
+void restore_archive_directory_timestamps(const std::filesystem::path& root,
+                                          const std::vector<ArchiveDirectoryTimestamp>& timestamps,
+                                          const std::function<void()>& checkpoint = {});
 
 // Purpose: Reserve a private temporary file target beside a final output file.
 // Inputs: `target` is the final file path that will later receive verified bytes.
@@ -93,17 +116,24 @@ class DirectoryPublishTransaction {
     // Outputs: Returns true on an exact path comparison before publication. Performs no filesystem I/O.
     [[nodiscard]] bool owns_staging_directory(const std::filesystem::path& directory) const noexcept;
 
+    // Purpose: Transfer explicit directory times from the archive adapter to final publication.
+    // Inputs: `directory` must be the active private root. `timestamps` supplies admitted UTF-8 paths and UTC times.
+    // Outputs: Stores the metadata for `publish` or rejects a mismatched private root.
+    void set_directory_timestamps(const std::filesystem::path& directory,
+                                  std::vector<ArchiveDirectoryTimestamp> timestamps);
+
     // Purpose: Merge every verified staged directory and file into the final destination.
     // Inputs: `overwrite` controls replacement. Optional `checkpoint` may cancel work. Optional borrowed `source`
     // identifies the pinned archive that the merge must preserve.
-    // Outputs: Checks known conflicts before merging, publishes files atomically per file, and removes staging on
-    // success. Failure after the merge starts can leave prior files and directories in the destination.
+    // Outputs: Checks known conflicts before merging, publishes files atomically per file, removes staging and
+    // restores registered directory times. Failure after merging starts can leave earlier members in place.
     void publish(bool overwrite, const std::function<void()>& checkpoint = {},
                  const PinnedSourceFile* source = nullptr);
 
   private:
     std::filesystem::path destination_;
     ReservedFilePublishTarget quarantine_;
+    std::vector<ArchiveDirectoryTimestamp> directory_timestamps_;
     bool published_ = false;
 };
 
@@ -117,7 +147,7 @@ struct ExtractionPublicationOptions {
 struct ExtractionDestination {
     const std::filesystem::path& directory;
     bool overwrite = false;
-    const DirectoryPublishTransaction* staging = nullptr;
+    DirectoryPublishTransaction* staging = nullptr;
 };
 
 // Purpose: Run an extraction adapter with direct or private staged publication.

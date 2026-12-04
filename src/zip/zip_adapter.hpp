@@ -7,6 +7,8 @@
 
 namespace flitzzip {
 
+class DirectoryPublishTransaction;
+
 // Purpose: Create a standard ZIP from filesystem inputs.
 // Inputs: `sources` supplies existing input roots and `output_archive` is the final file path. `compression_level`
 // is 1–9. Optional `progress_callback` can cancel before publication, including after the private ZIP closes.
@@ -29,10 +31,12 @@ OperationStats verify_zip(const std::filesystem::path& archive_path, const Progr
 
 // Purpose: Restore ZIP members with verification before publishing each file.
 // Inputs: `archive_path` names the source. `destination` is the restore root and `overwrite` controls regular-file
-// replacement. Optional `progress_callback` may cancel metadata admission or bounded decode work.
-// Outputs: Returns extraction statistics. The last snapshot reports members published to this root. Failures
-// propagate and any files already published can remain after a later failure.
+// replacement and explicit directory times on existing targets. `progress_callback` may cancel admission, decode or
+// metadata work. `staging` borrows the active publication transaction when `destination` is its private directory.
+// Outputs: Returns extraction statistics. Directory times are applied after restoring children, or handed to the
+// active transaction. Failure can leave files already published to the final destination.
 OperationStats extract_zip(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
-                           bool overwrite, const ProgressCallback& progress_callback = {});
+                           bool overwrite, const ProgressCallback& progress_callback = {},
+                           DirectoryPublishTransaction* staging = nullptr);
 
 }  // namespace flitzzip

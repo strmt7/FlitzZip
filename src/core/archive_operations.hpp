@@ -64,8 +64,8 @@ struct ArchiveExtractionOptions {
     ExtractOptions native;
     std::optional<ArchivePathEncoding> name_encoding;
     UnixCompressAlignment unix_compress_alignment = UnixCompressAlignment::Automatic;
-    // When present, the caller borrows the active transaction for this exact private output directory.
-    const DirectoryPublishTransaction* staging = nullptr;
+    // The active transaction is borrowed for this exact private output directory and may receive adapter metadata.
+    DirectoryPublishTransaction* staging = nullptr;
 };
 
 // Purpose: Restore an archive using the reader registered for `format`.

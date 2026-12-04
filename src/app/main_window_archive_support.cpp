@@ -239,14 +239,14 @@ std::filesystem::path extraction_output_path_for(const UiState& state) {
 
 // Purpose: Dispatch one detected archive to the matching extraction adapter.
 // Inputs: `archive_format` is the already detected format, `archive` is the input file, `output` is the extraction
-// root, `gpu_required` controls only FLZIP, `overwrite` controls existing targets, and `progress_callback` receives
-// progress updates. Outputs: Returns extraction statistics, or throws when the format is unknown, unsupported, unsafe,
-// or corrupt.
+// root, `gpu_required` controls FLZIP device use, `overwrite` controls existing targets, and `progress_callback`
+// receives updates. `name_encoding` overrides compatible readers. `staging` borrows the active private transaction.
+// Outputs: Returns extraction statistics or propagates archive, destination, or cancellation failures.
 OperationStats extract_detected_archive(ArchiveFormat archive_format, const std::filesystem::path& archive,
                                         const std::filesystem::path& output, bool gpu_required, bool overwrite,
                                         const ProgressCallback& progress_callback,
                                         std::optional<ArchivePathEncoding> name_encoding,
-                                        const DirectoryPublishTransaction* staging) {
+                                        DirectoryPublishTransaction* staging) {
     if (name_encoding) {
         validate_archive_name_encoding(*name_encoding);
     }

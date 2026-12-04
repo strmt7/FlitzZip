@@ -12,8 +12,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -403,6 +405,10 @@ class ScopedDirectoryChain {
             CloseHandle(*it);
     }
 
+    [[nodiscard]] HANDLE leaf() const noexcept {
+        return handles_.back();
+    }
+
   private:
     std::vector<HANDLE> handles_;
 };
@@ -581,6 +587,62 @@ void create_verified_directories(const std::filesystem::path& directory) {
 #endif
 }
 
+void prepare_archive_directory_timestamps(const std::filesystem::path& root,
+                                          std::vector<ArchiveDirectoryTimestamp>& timestamps, bool overwrite,
+                                          const std::function<void()>& checkpoint) {
+    if (!timestamps.empty() && !overwrite && inspect_path_object(root) != PathObject::Missing) {
+        std::erase_if(timestamps, [&](const auto& entry) {
+            if (checkpoint)
+                checkpoint();
+            const auto target = safe_join_archive_path(root, entry.relative_path, ArchivePathEncoding::Utf8);
+            return inspect_path_object(target) != PathObject::Missing;
+        });
+    }
+    const auto depth = [](const auto& entry) {
+        const std::string_view name(entry.relative_path);
+        const auto last = name.find_last_not_of("/\\");
+        return std::ranges::count_if(name.substr(0, last + 1), [](char ch) { return ch == '/' || ch == '\\'; });
+    };
+    std::ranges::sort(timestamps, std::greater{}, depth);
+}
+
+void restore_archive_directory_timestamps(const std::filesystem::path& root,
+                                          const std::vector<ArchiveDirectoryTimestamp>& timestamps,
+                                          const std::function<void()>& checkpoint) {
+    for (const auto& entry : timestamps) {
+        if (checkpoint)
+            checkpoint();
+        const auto target = safe_join_archive_path(root, entry.relative_path, ArchivePathEncoding::Utf8);
+#ifdef _WIN32
+        const ScopedDirectoryChain chain(normalized_absolute_path(target));
+        const ScopedHandle handle(ReOpenFile(chain.leaf(), FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                             FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT));
+        constexpr std::int64_t epoch_seconds = 11'644'473'600;
+        constexpr std::int64_t ticks_per_second = 10'000'000;
+        constexpr auto first = -epoch_seconds;
+        constexpr auto last = std::numeric_limits<std::int64_t>::max() / ticks_per_second - epoch_seconds;
+        const auto seconds = entry.modified.time_since_epoch().count();
+        if (seconds < first || seconds > last) {
+            throw ArchiveError("directory timestamp is outside the Windows file time range: " + entry.relative_path);
+        }
+        const ULARGE_INTEGER ticks{.QuadPart = static_cast<ULONGLONG>(seconds + epoch_seconds) * ticks_per_second};
+        const FILETIME value{ticks.LowPart, ticks.HighPart};
+        if (handle.get() == INVALID_HANDLE_VALUE || !SetFileTime(handle.get(), nullptr, nullptr, &value)) {
+            const auto error = GetLastError();
+            throw ArchiveError("unable to restore directory timestamp: " + entry.relative_path + " (Windows error " +
+                               std::to_string(error) + ")");
+        }
+#else
+        std::error_code error;
+        std::filesystem::last_write_time(target, std::chrono::file_clock::from_sys(entry.modified), error);
+        if (error) {
+            throw ArchiveError("unable to restore directory timestamp: " + entry.relative_path + ": " +
+                               error.message());
+        }
+#endif
+    }
+}
+
 ReservedFilePublishTarget reserve_file_publish_target(const std::filesystem::path& target) {
     const auto absolute_target = normalized_absolute_path(target);
     if (absolute_target.filename().empty()) {
@@ -682,6 +744,14 @@ bool DirectoryPublishTransaction::owns_staging_directory(const std::filesystem::
     return !published_ && directory == quarantine_.directory;
 }
 
+void DirectoryPublishTransaction::set_directory_timestamps(const std::filesystem::path& directory,
+                                                           std::vector<ArchiveDirectoryTimestamp> timestamps) {
+    if (!owns_staging_directory(directory)) {
+        throw ArchiveError("directory timestamps require their active extraction staging directory");
+    }
+    directory_timestamps_ = std::move(timestamps);
+}
+
 void DirectoryPublishTransaction::publish(bool overwrite, const std::function<void()>& checkpoint,
                                           const PinnedSourceFile* source) {
     if (published_) {
@@ -696,6 +766,7 @@ void DirectoryPublishTransaction::publish(bool overwrite, const std::function<vo
         const auto target = safe_join_archive_path(destination_, entry.relative_path, ArchivePathEncoding::Utf8);
         validate_quarantine_target(target, entry.directory, overwrite, source);
     }
+    prepare_archive_directory_timestamps(destination_, directory_timestamps_, overwrite, checkpoint);
     for (const auto& entry : entries) {
         if (checkpoint)
             checkpoint();
@@ -714,6 +785,7 @@ void DirectoryPublishTransaction::publish(bool overwrite, const std::function<vo
     }
     cleanup_file_publish_target(quarantine_);
     published_ = true;
+    restore_archive_directory_timestamps(destination_, directory_timestamps_, checkpoint);
 }
 
 void extract_with_publication_context(const ExtractionPublicationOptions& options,

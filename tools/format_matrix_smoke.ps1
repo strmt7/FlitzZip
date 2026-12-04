@@ -237,7 +237,7 @@ function ConvertTo-MatrixExtendedPath {
 
 # Purpose: Exercise exact ZIP date restoration into a previously missing long destination.
 # Inputs: Root is an owned test directory for an independent ZIP and two restore destinations.
-# Outputs: Requires direct and staged CLI restores to preserve all fixture bytes and UTC timestamps.
+# Outputs: Requires direct and staged CLI restores to preserve file bytes and explicit directory and file times.
 function Test-MatrixZipTimestampRestore {
     param([string]$Root)
     New-Item -ItemType Directory -Path $Root | Out-Null
@@ -245,8 +245,12 @@ function Test-MatrixZipTimestampRestore {
     $files = @(
         @{ Name = 'historic.dat'; Time = [DateTimeOffset]::new(1980, 1, 1, 0, 0, 0, [TimeSpan]::Zero)
             Bytes = [byte[]]@(0, 0x3C, 0xFF) }
-        @{ Name = "future-$([char]0x4FDD)$([char]0x5B58).dat"; Time = [DateTimeOffset]::new(2107, 12, 31, 23, 59, 58, [TimeSpan]::Zero)
+        @{ Name = "nested/future-$([char]0x4FDD)$([char]0x5B58).dat"; Time = [DateTimeOffset]::new(2107, 12, 31, 23, 59, 58, [TimeSpan]::Zero)
             Bytes = [byte[]]@(0x5A, 0, 0xAC, 0xFF) }
+    )
+    $directories = @(
+        @{ Name = 'nested'; Time = $files[1].Time }
+        @{ Name = 'empty'; Time = $files[0].Time }
     )
     Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -258,6 +262,10 @@ function Test-MatrixZipTimestampRestore {
             $stream = $entry.Open()
             try { $stream.Write($file.Bytes, 0, $file.Bytes.Length) }
             finally { $stream.Dispose() }
+        }
+        foreach ($directory in $directories) {
+            $entry = $zip.CreateEntry($directory.Name + '/')
+            $entry.LastWriteTime = $directory.Time
         }
     } finally { $zip.Dispose() }
 
@@ -276,16 +284,24 @@ function Test-MatrixZipTimestampRestore {
             Invoke-FlitzZipMatrixCommand -WorkingDirectory $Root -Label "ZIP timestamp restore ($mode)" `
                 -Arguments (@('extract', '--output', $extended) + $options + @('--', $archive)) | Out-Null
             foreach ($file in $files) {
-                $restored = [IO.Path]::Combine($extended, $file.Name)
+                $member = $file.Name.Replace('/', [IO.Path]::DirectorySeparatorChar)
+                $restored = [IO.Path]::Combine($extended, $member)
                 $bytes = [IO.File]::ReadAllBytes($restored)
                 if ([BitConverter]::ToString($bytes) -cne [BitConverter]::ToString($file.Bytes) -or
                     [IO.File]::GetLastWriteTimeUtc($restored) -ne $file.Time.UtcDateTime) {
                     throw "ZIP timestamp restore changed the payload or date for $($file.Name) ($mode)."
                 }
             }
+            foreach ($directory in $directories) {
+                $restored = [IO.Path]::Combine($extended, $directory.Name)
+                if ([IO.Directory]::GetLastWriteTimeUtc($restored) -ne $directory.Time.UtcDateTime) {
+                    throw "ZIP timestamp restore changed the date for directory $($directory.Name) ($mode)."
+                }
+            }
         }
     } finally { $env:TZ = $previousTimeZone }
     Write-Output 'zip_timestamp_restore modes=2 readbacks=4 path_units_at_least=320 status=passed'
+    Write-Output 'zip_directory_timestamp_restore modes=2 readbacks=4 path_units_at_least=320 status=passed'
 }
 
 # Purpose: Preserve literal option-shaped filenames through the standard end-of-options boundary.

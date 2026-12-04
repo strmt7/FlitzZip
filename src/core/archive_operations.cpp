@@ -71,6 +71,14 @@ OperationStats extract_compat(const Path& archive, const Path& output, const Arc
     return Extract(archive, output, options.native.overwrite, progress);
 }
 
+// Purpose: Route ZIP and ZIPX restores with the active directory timestamp transaction, if any.
+// Inputs: Archive and output paths, extraction policies and the borrowed progress observer.
+// Outputs: Returns the adapter statistics after readback or propagates its failures.
+OperationStats extract_zip_route(const Path& archive, const Path& output, const ArchiveExtractionOptions& options,
+                                 const ProgressCallback& progress) {
+    return extract_zip(archive, output, options.native.overwrite, progress, options.staging);
+}
+
 OperationStats extract_7z_route(const Path& archive, const Path& output, const ArchiveExtractionOptions& options,
                                 const ProgressCallback& progress) {
     if (options.staging != nullptr) {
@@ -162,7 +170,7 @@ constexpr auto kArchiveRoutes = std::to_array<ArchiveRoute>({
      .verify = verify_native},
     {.format = ArchiveFormat::Zip,
      .label = "ZIP/ZIPX",
-     .extract = extract_compat<extract_zip>,
+     .extract = extract_zip_route,
      .create = create_zip,
      .accepts_compression_level = true,
      .create_label = "ZIP",
@@ -170,7 +178,7 @@ constexpr auto kArchiveRoutes = std::to_array<ArchiveRoute>({
      .verify = verify_compat<verify_zip>},
     {.format = ArchiveFormat::Zipx,
      .label = "ZIP/ZIPX",
-     .extract = extract_compat<extract_zip>,
+     .extract = extract_zip_route,
      .verify = verify_compat<verify_zip>},
     {.format = ArchiveFormat::SevenZip, .label = "7z", .extract = extract_7z_route, .verify = verify_compat<verify_7z>},
     {.format = ArchiveFormat::Tar,
