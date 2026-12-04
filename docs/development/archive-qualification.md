@@ -135,3 +135,12 @@ Stored ARC and ARJ share the CAB local DOS conversion. FlitzZip matched both tim
 ## CAB restore preview
 
 CAB now uses its existing file and folder metadata reader for CLI inspection and the desktop restore preview. Names retain their declared UTF-8 or legacy Windows encoding through restore, and the preview reports the corresponding UTF-8 paths, sizes and destination states. It leaves compressed payloads unchecked. The Win64 CAB, ISO and XAR cohort passed 77 cases. Two independently written stored and MSZIP cabinets matched Libarchive 3.8.11 on six file payloads, including Unicode, nested and empty files. The CLI confirmed two absent destinations, two occupied-file refusals and two explicit overwrite previews before staged restore. The package workflow at `57561f8` covers CAB on the public format matrix and separately through the portable, installed and repaired package consumers. [CAB CLI contract](../cli.md#check-readiness-and-inspect-archives) · [Native CAB regression](https://github.com/strmt7/FlitzZip/blob/57561f8863ac60220c5ed9491d05cc85491ee065/tests/cpp/test_cab_compat.cpp) · [Hosted package replay](https://github.com/strmt7/FlitzZip/actions/runs/47314280540)
+
+The CAB reader tracks the filename position and the next data block offset from bytes it has already checked. This avoids repeated stream position queries while retaining the cabinet boundary and cancellation checks. Each measured cabinet contained 128 nested members across 32 KiB data blocks. The Win64 LLVM build under Wine restored all 128 payloads from each cabinet before and after the change. The updated build also passed all 77 native CAB, ISO and XAR cases.
+
+The measurements count bytes returned by successful `read` and `pread64` calls for the cabinet file in a RAM-backed Wine run. They describe I/O volume. Windows wall-clock performance needs a separate measurement.
+
+| Cabinet | Archive bytes | Preview bytes before → after | Digest preview bytes before → after | Staged restore bytes before → after |
+|---|---:|---:|---:|---:|
+| Stored | 8,395,692 | 13,156,445 → 1,622,109 | 21,552,137 → 10,017,801 | 30,007,523 → 18,473,187 |
+| MSZIP | 4,209,196 | 13,152,406 → 1,618,070 | 17,361,602 → 5,827,266 | 21,630,492 → 10,096,156 |

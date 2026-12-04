@@ -109,13 +109,14 @@ std::string read_cab_name(std::ifstream& input, std::uint64_t archive_limit) {
         throw ArchiveError("failed to read CAB filename offset");
     }
     const auto start = static_cast<std::uint64_t>(start_pos);
+    if (start >= archive_limit) {
+        throw ArchiveError("CAB filename extends past cabinet boundary");
+    }
+    // Each appended byte advances from the initial offset, so the name length tracks the current position.
+    const auto available = archive_limit - start;
     std::string name;
     while (true) {
-        const auto current_pos = input.tellg();
-        if (current_pos == std::istream::pos_type(-1)) {
-            throw ArchiveError("failed to read CAB filename position");
-        }
-        if (static_cast<std::uint64_t>(current_pos) >= archive_limit) {
+        if (name.size() >= available) {
             throw ArchiveError("CAB filename extends past cabinet boundary");
         }
         if (name.size() >= kMaxCabNameBytes) {
@@ -130,9 +131,6 @@ std::string read_cab_name(std::ifstream& input, std::uint64_t archive_limit) {
             return name;
         }
         name.push_back(ch);
-        if (checked_add_cab_bytes(start, name.size(), "CAB filename offset overflow") > archive_limit) {
-            throw ArchiveError("CAB filename extends past cabinet boundary");
-        }
     }
 }
 
@@ -213,34 +211,27 @@ void validate_cab_data_blocks(std::ifstream& input, const CabFolderRecord& folde
         return;
     }
 
-    seek_cab_offset(input, folder.data_offset, "CAB folder data");
+    auto block_header_offset = static_cast<std::uint64_t>(folder.data_offset);
+    seek_cab_offset(input, block_header_offset, "CAB folder data");
     for (std::uint16_t block_index = 0; block_index < folder.data_block_count; ++block_index) {
         invoke_archive_checkpoint(checkpoint);
-        const auto block_header_pos = input.tellg();
-        if (block_header_pos == std::istream::pos_type(-1)) {
-            throw ArchiveError("failed to read CAB data block offset");
-        }
-        const auto block_header_offset = static_cast<std::uint64_t>(block_header_pos);
-        if (checked_add_cab_bytes(block_header_offset, kCabDataBlockHeaderBytes, "CAB data block header overflow") >
-            archive_limit) {
+        const auto header_end =
+            checked_add_cab_bytes(block_header_offset, kCabDataBlockHeaderBytes, "CAB data block header overflow");
+        if (header_end > archive_limit) {
             throw ArchiveError("CAB data block header extends past cabinet boundary");
         }
 
         std::array<unsigned char, kCabDataBlockHeaderBytes> block{};
         read_exact(input, reinterpret_cast<char*>(block.data()), block.size(), "CAB data block header");
         const auto compressed_size = read_le16(block.data() + 4U);
-        const auto data_start_pos = input.tellg();
-        if (data_start_pos == std::istream::pos_type(-1)) {
-            throw ArchiveError("failed to read CAB data block payload offset");
-        }
-        const auto data_start = static_cast<std::uint64_t>(data_start_pos);
         const auto payload_start =
-            checked_add_cab_bytes(data_start, header.data_reserve_bytes, "CAB data reserve overflow");
+            checked_add_cab_bytes(header_end, header.data_reserve_bytes, "CAB data reserve overflow");
         const auto payload_end = checked_add_cab_bytes(payload_start, compressed_size, "CAB compressed data overflow");
         if (payload_end > archive_limit) {
             throw ArchiveError("CAB compressed data block extends past cabinet boundary");
         }
         seek_cab_offset(input, payload_end, "CAB next data block");
+        block_header_offset = payload_end;
     }
 }
 
