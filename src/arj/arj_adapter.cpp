@@ -18,6 +18,7 @@
 #include <fstream>
 #include <functional>
 #include <limits>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -47,6 +48,7 @@ struct ArjHeader {
     std::uint8_t flags = 0;
     std::uint8_t method = 0;
     std::uint8_t file_type = 0;
+    std::uint32_t dos_timestamp = 0;
     std::uint32_t compressed_size = 0;
     std::uint32_t original_size = 0;
     std::uint32_t data_crc = 0;
@@ -59,6 +61,7 @@ struct ArjEntryMetadata {
     std::uint32_t size = 0;
     std::uint32_t crc = 0;
     bool directory = false;
+    std::optional<ArchiveTimestamp> modified;
 };
 
 struct ArjScanResult {
@@ -240,6 +243,7 @@ ArjHeader read_arj_header(std::ifstream& input, std::uint64_t archive_size, cons
         .flags = header[4],
         .method = header[5],
         .file_type = header[6],
+        .dos_timestamp = read_le32(header.data() + 8U),
         .compressed_size = read_le32(header.data() + 12U),
         .original_size = read_le32(header.data() + 16U),
         .data_crc = read_le32(header.data() + 20U),
@@ -327,6 +331,8 @@ ArjEntryMetadata scan_arj_entry(std::ifstream& input, const ArjHeader& header, s
         .size = header.original_size,
         .crc = header.data_crc,
         .directory = directory,
+        .modified = archive_timestamp_from_local_dos(static_cast<std::uint16_t>(header.dos_timestamp >> 16U),
+                                                     static_cast<std::uint16_t>(header.dos_timestamp)),
     };
 }
 
@@ -410,7 +416,7 @@ void extract_arj_file_payload(std::ifstream& input, const ArjEntryMetadata& entr
             throw ArchiveError("failed to finalize temporary extracted file: " + path_diagnostic_utf8(target));
         }
         publish_progress(progress, progress_callback);
-        commit_verified_file(temporary_target, target, overwrite);
+        commit_verified_file(temporary_target, target, overwrite, entry.modified);
         cleanup_file_publish_target(temporary_target);
     } catch (...) {
         cleanup_file_publish_target(temporary_target);
@@ -425,13 +431,25 @@ void extract_arj_file_payload(std::ifstream& input, const ArjEntryMetadata& entr
 // Outputs: Returns extraction telemetry or throws before retaining any unverified file.
 OperationStats extract_arj(const std::filesystem::path& requested_archive, const std::filesystem::path& destination,
                            bool overwrite, const ProgressCallback& progress_callback) {
+    return extract_arj_in_context(requested_archive, {.directory = destination, .overwrite = overwrite},
+                                  progress_callback);
+}
+
+OperationStats extract_arj_in_context(const std::filesystem::path& requested_archive,
+                                      const ExtractionDestination& destination,
+                                      const ProgressCallback& progress_callback) {
     const auto started = std::chrono::steady_clock::now();
+    if (destination.staging && !destination.staging->owns_staging_directory(destination.directory)) {
+        throw ArchiveError("ARJ restore requires its active extraction staging directory");
+    }
     const auto archive_source = pin_source_file(requested_archive);
     const auto& archive_path = archive_source.path();
     // Scan is synchronous: borrow the original stateful observer, rather than cloning it.
     const auto validation_checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
     const auto scanned = scan_arj(archive_path, validation_checkpoint);
-    create_verified_directories(destination);
+    auto timestamps = collect_archive_directory_timestamps(scanned.entries, destination, &ArjEntryMetadata::path,
+                                                           validation_checkpoint);
+    create_verified_directories(destination.directory);
 
     std::ifstream input(archive_path, std::ios::binary);
     if (!input) {
@@ -443,15 +461,17 @@ OperationStats extract_arj(const std::filesystem::path& requested_archive, const
     for (const auto& entry : scanned.entries) {
         progress.set_current(entry.path);
         publish_progress(progress, progress_callback);
-        const auto target = safe_join_archive_path(destination, entry.path);
+        const auto target = safe_join_archive_path(destination.directory, entry.path);
         if (entry.directory) {
             create_verified_directories(target);
         } else {
-            extract_arj_file_payload(input, entry, target, overwrite, progress, progress_callback);
+            extract_arj_file_payload(input, entry, target, destination.overwrite, progress, progress_callback);
         }
         progress.finish_entry();
         publish_progress(progress, progress_callback);
     }
+    publish_archive_directory_timestamps(destination, std::move(timestamps),
+                                         make_archive_progress_checkpoint(progress, progress_callback));
 
     OperationStats stats;
     stats.input_bytes = archive_source.size();

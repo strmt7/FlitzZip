@@ -1,4 +1,5 @@
 #include "test_compat_fixture.hpp"
+#include "test_archive_time.hpp"
 #include "test_stream_progress.hpp"
 #include "test_source_session.hpp"
 #include "test_util.hpp"
@@ -7,12 +8,15 @@
 #include "cab/cab_file_descriptor.hpp"
 #include "cab/cab_format.hpp"
 #include "core/archive_format.hpp"
+#include "core/file_publish.hpp"
 #include "core/result.hpp"
 #include "core/path_text.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <ctime>
 #include <exception>
 #include <fcntl.h>
 #include <filesystem>
@@ -37,6 +41,8 @@ struct CabFixtureEntry {
     std::string name;
     std::string payload;
     std::uint16_t attributes = 0x20U;
+    std::uint16_t dos_date = 0;
+    std::uint16_t dos_time = 0;
 };
 
 struct CabObserverMarker {
@@ -170,8 +176,8 @@ void write_uncompressed_cab(const std::filesystem::path& archive, const std::vec
         append_le32(bytes, static_cast<std::uint32_t>(entry.payload.size()));
         append_le32(bytes, folder_offset);
         append_le16(bytes, 0U);
-        append_le16(bytes, 0U);
-        append_le16(bytes, 0U);
+        append_le16(bytes, entry.dos_date);
+        append_le16(bytes, entry.dos_time);
         append_le16(bytes, entry.attributes);
         append_cab_name(bytes, entry.name);
         folder_offset += static_cast<std::uint32_t>(entry.payload.size());
@@ -272,6 +278,43 @@ TEST_CASE(cab_extraction_reads_uncompressed_payload) {
     REQUIRE_EQ(stats.output_bytes, static_cast<std::uint64_t>(std::string_view("cab payload\n").size()));
     REQUIRE_EQ(read_text_file(output / "input" / "alpha.txt"), "cab payload\n");
     flitzzip_test::export_compat_fixture(archive, output);
+}
+
+// Purpose: Verify that CAB's last representable DOS date survives both publication modes.
+// Inputs: A valid DOS endpoint and an unspecified date in an independent uncompressed fixture.
+// Outputs: Restores the exact local endpoint as UTC and gives the unspecified record its filesystem time.
+TEST_CASE(cab_restore_preserves_a_valid_dos_date) {
+#ifdef _WIN32
+    using namespace std::chrono;
+    const auto root = test_temp_dir("cab-dos-times");
+    const auto archive = root / "input.cab";
+    constexpr auto date = static_cast<std::uint16_t>((127U << 9U) | (12U << 5U) | 31U);
+    constexpr auto time = static_cast<std::uint16_t>((23U << 11U) | (59U << 5U) | 29U);
+    write_uncompressed_cab(archive,
+                           {{.name = "last.txt", .payload = "last DOS time", .dos_date = date, .dos_time = time},
+                            {.name = "unset.txt", .payload = "filesystem time"}});
+    std::tm local{};
+    local.tm_year = 207;
+    local.tm_mon = 11;
+    local.tm_mday = 31;
+    local.tm_hour = 23;
+    local.tm_min = 59;
+    local.tm_sec = 58;
+    local.tm_isdst = -1;
+    const auto expected = flitzzip_test::filesystem_time(sys_seconds{seconds{std::mktime(&local)}});
+    for (const bool staged : {false, true}) {
+        const auto output = root / (staged ? "staged" : "direct");
+        flitzzip::extract_with_publication_context({.destination = output, .validate_before_publish = staged},
+                                                   [&](const flitzzip::ExtractionDestination& target) {
+                                                       (void)flitzzip::extract_cab(archive, target.directory,
+                                                                                   target.overwrite);
+                                                   });
+        REQUIRE_EQ(std::filesystem::last_write_time(output / "last.txt"), expected);
+        REQUIRE_TRUE(std::filesystem::last_write_time(output / "unset.txt") < expected);
+        REQUIRE_EQ(read_text_file(output / "last.txt"), "last DOS time");
+    }
+    std::filesystem::remove_all(root);
+#endif
 }
 
 // Purpose: Preserve CAB's declared UTF-8 filenames through metadata checks and Windows FDI publication.

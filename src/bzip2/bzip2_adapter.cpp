@@ -27,7 +27,7 @@ OperationStats create_bzip2_archive(const std::vector<std::filesystem::path>& so
     detail::validate_stream_compression_level(options.compression_level, "Bzip2");
     return detail::write_standalone_stream<Bzip2InputStream, kBzip2BufferBytes>(
         source, output_archive, "Bzip2", options.verify_after_write, progress_callback,
-        [&](const std::filesystem::path& staged, std::uint64_t) {
+        [&](const std::filesystem::path& staged, const PinnedSourceFile&) {
             return Bzip2OutputStream(staged, options.compression_level);
         });
 }

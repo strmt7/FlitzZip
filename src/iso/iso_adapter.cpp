@@ -19,6 +19,7 @@
 #include <iterator>
 #include <limits>
 #include <map>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -51,6 +52,7 @@ struct IsoDirectoryRecord {
     bool directory = false;
     std::uint32_t extent_sector = 0;
     std::uint32_t data_length = 0;
+    std::optional<ArchiveTimestamp> modified;
 };
 
 struct IsoVolume {
@@ -63,6 +65,7 @@ struct IsoEntryMetadata {
     bool directory = false;
     std::uint64_t payload_offset = 0;
     std::uint64_t size = 0;
+    std::optional<ArchiveTimestamp> modified;
 };
 
 struct IsoPendingDirectory {
@@ -206,6 +209,20 @@ std::pair<std::string, bool> normalize_iso_identifier(std::span<const unsigned c
     return {std::move(name), false};
 }
 
+// Purpose: Decode the primary ISO 9660 record's recording date and time.
+// Inputs: `date` contains 7 ECMA-119 calendar bytes, ending with a signed 15-minute GMT offset.
+// Outputs: Returns the corresponding UTC time or no value for unspecified or invalid dates.
+std::optional<ArchiveTimestamp> iso_recording_time(std::span<const unsigned char, 7> date) {
+    using namespace std::chrono;
+    const auto calendar = year{1900 + date[0]} / month{date[1]} / day{date[2]};
+    const auto offset = date[6] < 128 ? static_cast<int>(date[6]) : static_cast<int>(date[6]) - 256;
+    if (!calendar.ok() || date[3] > 23 || date[4] > 59 || date[5] > 59 || offset < -48 || offset > 52) {
+        return std::nullopt;
+    }
+    const auto utc = sys_days{calendar} + hours{date[3]} + minutes{date[4]} + seconds{date[5]} - minutes{15 * offset};
+    return archive_timestamp_from_posix(utc.time_since_epoch().count(), 0);
+}
+
 // Purpose: Convert one ISO directory record into validated metadata.
 // Inputs: `record` is the raw record bytes and `label` identifies the parser context.
 // Outputs: Returns decoded record metadata, or throws on malformed/unsupported fields.
@@ -239,6 +256,7 @@ IsoDirectoryRecord parse_iso_directory_record(std::span<const unsigned char> rec
         .directory = (flags & kIsoDirectoryFlag) != 0U,
         .extent_sector = parse_iso_both_endian_u32(record.data() + 2U, "extent sector"),
         .data_length = parse_iso_both_endian_u32(record.data() + 10U, "data length"),
+        .modified = iso_recording_time(record.subspan<18U, 7U>()),
     };
 }
 
@@ -464,6 +482,7 @@ IsoScanResult scan_iso(std::ifstream& input, std::uint64_t archive_size, const P
                 .directory = record.directory,
                 .payload_offset = payload_offset,
                 .size = record.data_length,
+                .modified = record.modified,
             });
             if (record.directory) {
                 insert_iso_directory_extent(directory_extents, record.extent_sector, record.data_length, volume.bytes);
@@ -520,7 +539,7 @@ void extract_iso_file_payload(std::ifstream& input, const IsoEntryMetadata& entr
             throw ArchiveError("failed to finalize temporary extracted file: " + path_diagnostic_utf8(target));
         }
         publish_progress(progress, progress_callback);
-        commit_verified_file(temporary_target, target, overwrite);
+        commit_verified_file(temporary_target, target, overwrite, entry.modified);
         cleanup_file_publish_target(temporary_target);
     } catch (...) {
         cleanup_file_publish_target(temporary_target);
@@ -579,30 +598,42 @@ OperationStats verify_iso(const std::filesystem::path& archive_path, const Progr
 // failure.
 OperationStats extract_iso(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                            bool overwrite, const ProgressCallback& progress_callback) {
+    return extract_iso_in_context(archive_path, {.directory = destination, .overwrite = overwrite}, progress_callback);
+}
+
+OperationStats extract_iso_in_context(const std::filesystem::path& archive_path, const ExtractionDestination& output,
+                                      const ProgressCallback& progress_callback) {
     const auto started = std::chrono::steady_clock::now();
+    if (output.staging && !output.staging->owns_staging_directory(output.directory)) {
+        throw ArchiveError("ISO restore requires its active extraction staging directory");
+    }
     const auto archive_source = pin_source_file(archive_path);
     // Scan is synchronous: borrow the original stateful observer, rather than cloning it.
     const auto validation_checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
     auto input = open_iso_image(archive_source);
     const auto scanned = scan_iso(input, archive_source.size(), validation_checkpoint, IsoScanMode::PrimaryTree);
-    create_verified_directories(destination);
+    auto timestamps =
+        collect_archive_directory_timestamps(scanned.entries, output, &IsoEntryMetadata::path, validation_checkpoint);
+    create_verified_directories(output.directory);
 
     ProgressState progress;
     progress.start(OperationKind::Extract, scanned.total_file_bytes, scanned.entries.size());
     for (const auto& entry : scanned.entries) {
         progress.set_current(entry.path);
         publish_progress(progress, progress_callback);
-        const auto target = safe_join_archive_path(destination, entry.path);
+        const auto target = safe_join_archive_path(output.directory, entry.path);
         if (entry.directory) {
             create_verified_directories(target);
             progress.finish_entry();
             publish_progress(progress, progress_callback);
             continue;
         }
-        extract_iso_file_payload(input, entry, target, overwrite, progress, progress_callback);
+        extract_iso_file_payload(input, entry, target, output.overwrite, progress, progress_callback);
         progress.finish_entry();
         publish_progress(progress, progress_callback);
     }
+    publish_archive_directory_timestamps(output, std::move(timestamps),
+                                         make_archive_progress_checkpoint(progress, progress_callback));
 
     OperationStats stats;
     stats.input_bytes = archive_source.size();

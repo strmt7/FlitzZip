@@ -1,15 +1,19 @@
 #include "test_compat_fixture.hpp"
+#include "test_archive_time.hpp"
 #include "test_util.hpp"
 #include "test_source_session.hpp"
 #include "test_stream_progress.hpp"
 
 #include "arc/arc_adapter.hpp"
 #include "core/archive_format.hpp"
+#include "core/file_publish.hpp"
 #include "core/result.hpp"
 
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -26,6 +30,8 @@ struct ArcFixtureEntry {
     std::vector<unsigned char> payload;
     std::uint8_t method = 2;
     std::optional<std::uint16_t> crc_override;
+    std::uint16_t dos_date = 0;
+    std::uint16_t dos_time = 0;
 };
 
 // Purpose: Append one little-endian 16-bit fixture field.
@@ -74,7 +80,7 @@ void append_arc_name(std::vector<unsigned char>& archive, const std::string& nam
 }
 
 // Purpose: Append one ARC entry header and payload.
-// Inputs: `archive` is the mutable fixture and `entry` supplies method, path, payload, and optional CRC override.
+// Inputs: `archive` is the mutable fixture, and `entry` supplies wire metadata and payload.
 // Outputs: Appends one complete ARC member.
 void append_arc_entry(std::vector<unsigned char>& archive, const ArcFixtureEntry& entry) {
     const auto size = static_cast<std::uint32_t>(entry.payload.size());
@@ -83,8 +89,8 @@ void append_arc_entry(std::vector<unsigned char>& archive, const ArcFixtureEntry
     archive.push_back(entry.method);
     append_arc_name(archive, entry.name);
     append_le32(archive, size);
-    append_le16(archive, 0);
-    append_le16(archive, 0);
+    append_le16(archive, entry.dos_date);
+    append_le16(archive, entry.dos_time);
     append_le16(archive, crc);
     if (entry.method != 1U) {
         append_le32(archive, size);
@@ -176,6 +182,38 @@ void check_arc_extraction_cancellation(bool validation) {
 }
 
 }  // namespace
+
+// Purpose: Check ARC's DOS dates for both stored header layouts and publication modes.
+// Inputs: Two valid members with distinct local dates and the same payload.
+// Outputs: Both modes restore the payload and the modification time of each member.
+TEST_CASE(arc_restore_preserves_dos_modification_times) {
+    using namespace std::chrono;
+    const auto root = test_temp_dir("arc-dos-times");
+    const auto archive = root / "input.arc";
+    constexpr auto date = static_cast<std::uint16_t>((62U << 9U) | (1U << 5U) | 1U);
+    write_binary_file(archive,
+                      make_arc_archive({{.name = "old.txt", .payload = {'X'}, .method = 1, .dos_date = date},
+                                        {.name = "new.txt", .payload = {'X'}, .dos_date = date, .dos_time = 1}}));
+    std::tm local{};
+    local.tm_year = 142;
+    local.tm_mday = 1;
+    local.tm_isdst = -1;
+    const auto midnight = sys_seconds{seconds{std::mktime(&local)}};
+    for (const bool staged : {false, true}) {
+        const auto output = root / (staged ? "staged" : "direct");
+        flitzzip::extract_with_publication_context({.destination = output, .validate_before_publish = staged},
+                                                   [&](const flitzzip::ExtractionDestination& target) {
+                                                       (void)flitzzip::extract_arc(archive, target.directory,
+                                                                                   target.overwrite);
+                                                   });
+        REQUIRE_EQ(std::filesystem::last_write_time(output / "old.txt"), flitzzip_test::filesystem_time(midnight));
+        REQUIRE_EQ(std::filesystem::last_write_time(output / "new.txt"),
+                   flitzzip_test::filesystem_time(midnight + seconds{2}));
+        REQUIRE_EQ(read_text_file(output / "old.txt"), "X");
+        REQUIRE_EQ(read_text_file(output / "new.txt"), "X");
+    }
+    std::filesystem::remove_all(root);
+}
 
 TEST_CASE(arc_extraction_validation_is_cancellable) {
     check_arc_extraction_cancellation(true);

@@ -39,6 +39,11 @@ std::optional<ArchiveTimestamp> archive_timestamp_from_windows_ticks(std::uint64
 // Outputs: Returns a time at 100 ns precision or no value for an unrepresentable or invalid pair.
 std::optional<ArchiveTimestamp> archive_timestamp_from_posix(std::int64_t seconds, std::int32_t nanoseconds) noexcept;
 
+// Purpose: Interpret an archived DOS date and time in the reader's local timezone.
+// Inputs: `date` and `time` are the packed 16-bit DOS fields, with two-second time resolution.
+// Outputs: Returns the corresponding UTC time or no value for an unspecified or invalid calendar value.
+std::optional<ArchiveTimestamp> archive_timestamp_from_local_dos(std::uint16_t date, std::uint16_t time);
+
 // Purpose: Capture source modification times before an archive writer reserves its output path.
 // Inputs: `manifest` owns the admitted source entries, and `checkpoint` may cancel before a metadata read.
 // Outputs: Returns one optional UTC time per manifest entry in the same order. Throws on metadata read failure.
@@ -107,6 +112,11 @@ class FilePublishTransaction {
     // Outputs: Publishes once and cleans staging. A failed commit leaves staging under the transaction's ownership.
     void commit(bool overwrite);
 
+    // Purpose: Publish a verified staged file with its archived modification time.
+    // Inputs: `overwrite` controls replacement. `modified` supplies the time when available.
+    // Outputs: Publishes once and cleans staging or retains ownership on failure.
+    void commit(bool overwrite, std::optional<ArchiveTimestamp> modified);
+
   private:
     std::filesystem::path target_;
     ReservedFilePublishTarget temporary_;
@@ -171,6 +181,29 @@ struct ExtractionDestination {
     bool overwrite = false;
     DirectoryPublishTransaction* staging = nullptr;
 };
+
+// Purpose: Collect archived directory dates before publishing children or merging staged output.
+// Inputs: `entries` supplies admitted entries with a directory flag and optional modification time. `path` returns
+// an entry's UTF-8 name. `output` supplies overwrite policy and `checkpoint` may cancel collection.
+// Outputs: Returns eligible directory dates for direct restoration or the final staged merge.
+template <typename Entry, typename PathProjection>
+std::vector<ArchiveDirectoryTimestamp>
+collect_archive_directory_timestamps(const std::vector<Entry>& entries, const ExtractionDestination& output,
+                                     PathProjection path, const std::function<void()>& checkpoint) {
+    std::vector<ArchiveDirectoryTimestamp> timestamps;
+    for (const auto& entry : entries) {
+        if (entry.directory && entry.modified) {
+            if (checkpoint) {
+                checkpoint();
+            }
+            timestamps.push_back({std::string{std::invoke(path, entry)}, *entry.modified});
+        }
+    }
+    if (!output.staging && !output.overwrite) {
+        skip_existing_archive_directory_timestamps(output.directory, timestamps, checkpoint);
+    }
+    return timestamps;
+}
 
 // Purpose: Publish explicit directory modification times once final child files are complete.
 // Inputs: `output` is the active extraction context, `timestamps` owns the eligible dates, and `checkpoint` may cancel.

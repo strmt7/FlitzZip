@@ -18,7 +18,9 @@
 #include <filesystem>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 
@@ -47,15 +49,12 @@ enum class CabFdiPass {
     Extract,
 };
 
-struct CabValidatedEntry {
-    std::uint64_t size = 0;
-};
-
-using CabEntryMap = std::map<std::pair<std::string, ArchivePathEncoding>, CabValidatedEntry>;
+using CabEntryMap = std::map<std::pair<std::string_view, ArchivePathEncoding>, const CabEntryInfo*>;
 
 struct CabOutputTarget {
     ReservedFilePublishTarget temporary;
     std::filesystem::path final_path;
+    std::optional<ArchiveTimestamp> modified;
     // Destruction closes the payload before the reservation removes its private tree.
     detail::CabFileDescriptor descriptor{};
 };
@@ -287,20 +286,21 @@ INT_PTR open_cab_discard_sink() {
 }
 
 // Purpose: Start extracting one validated CAB file to a private temporary file.
-// Inputs: `context` owns validation/extraction state, `path` is normalized and
-// `encoding` is the validated filename declaration. Outputs: Returns a tracked descriptor or -1;
-// all resources remain owned during allocation failure.
-INT_PTR open_cab_extract_target(CabFdiContext& context, const std::string& path, ArchivePathEncoding encoding) {
+// Inputs: `context` owns extraction state. `entry` supplies the admitted name, encoding and date.
+// Outputs: Returns a tracked descriptor or records the callback error and returns -1.
+INT_PTR open_cab_extract_target(CabFdiContext& context, const CabEntryInfo& entry) {
     try {
         if (cab_callback_failed(context)) {
             return -1;
         }
         if (context.progress_enabled) {
-            context.progress.set_current(path);
+            context.progress.set_current(entry.path);
             publish_cab_progress(context);
         }
-        const auto target = safe_join_archive_path(context.destination, path, encoding);
-        CabOutputTarget output{.temporary = reserve_file_publish_target(target), .final_path = target};
+        const auto target = safe_join_archive_path(context.destination, entry.path, entry.encoding);
+        CabOutputTarget output{.temporary = reserve_file_publish_target(target),
+                               .final_path = target,
+                               .modified = archive_timestamp_from_local_dos(entry.dos_date, entry.dos_time)};
         output.descriptor =
             detail::CabFileDescriptor(_wopen(output.temporary.file.wstring().c_str(),
                                              _O_WRONLY | _O_CREAT | _O_TRUNC | _O_BINARY, _S_IREAD | _S_IWRITE));
@@ -346,7 +346,7 @@ bool close_and_publish_cab_output(CabFdiContext& context, INT_PTR hf) {
             return false;
         }
         publish_cab_progress(context);
-        commit_verified_file(output.temporary, output.final_path, context.overwrite);
+        commit_verified_file(output.temporary, output.final_path, context.overwrite, output.modified);
         cleanup_file_publish_target(output.temporary);
         if (context.progress_enabled) {
             context.progress.finish_entry();
@@ -390,7 +390,7 @@ FNFDINOTIFY(cab_fdi_notify) {
                 set_cab_callback_error(*context, "CAB decompressor exposed an unvalidated path or encoding: " + path);
                 return -1;
             }
-            if (entry->second.size != size) {
+            if (entry->second->size != size) {
                 set_cab_callback_error(*context, "CAB decompressor size does not match validated metadata: " + path);
                 return -1;
             }
@@ -401,7 +401,7 @@ FNFDINOTIFY(cab_fdi_notify) {
                 }
                 return sink;
             }
-            return open_cab_extract_target(*context, path, encoding);
+            return open_cab_extract_target(*context, *entry->second);
         }
         case fdintCLOSE_FILE_INFO:
             return close_and_publish_cab_output(*context, pfdin->hf) ? TRUE : FALSE;
@@ -467,12 +467,12 @@ class ScopedFdiContext {
 };
 
 // Purpose: Build a lookup map from scanner-validated CAB entries.
-// Inputs: `metadata` contains prevalidated entries.
-// Outputs: Returns a path-and-encoding-to-size map used by FDI callbacks without conflating raw byte names.
+// Inputs: `metadata` owns the prevalidated entries and outlives the synchronous FDI pass.
+// Outputs: Returns a path-and-encoding map borrowing the admitted entries.
 CabEntryMap build_cab_entry_map(const CabMetadata& metadata) {
     CabEntryMap entries;
     for (const auto& entry : metadata.entries) {
-        entries.emplace(std::make_pair(entry.path, entry.encoding), CabValidatedEntry{.size = entry.size});
+        entries.emplace(std::make_pair(std::string_view{entry.path}, entry.encoding), &entry);
     }
     return entries;
 }

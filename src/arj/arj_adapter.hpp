@@ -6,6 +6,8 @@
 
 namespace flitzzip {
 
+struct ExtractionDestination;
+
 // Purpose: Extract a bounded ARJ archive subset with FlitzZip path-safety checks.
 // Inputs: `archive_path` is an `.arj` archive, `destination` is the extraction root, `overwrite` allows existing
 // targets only when true, and `progress_callback` receives synchronous progress snapshots.
@@ -14,5 +16,13 @@ namespace flitzzip {
 // overwrite, or verified-file publication failures.
 OperationStats extract_arj(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                            bool overwrite, const ProgressCallback& progress_callback = {});
+
+// Purpose: Restore stored ARJ entries and DOS modification dates through the selected publication context.
+// Inputs: `archive_path` and `progress_callback` follow `extract_arj`. `destination` supplies the path,
+// overwrite policy and active staged publication transaction when present.
+// Outputs: Returns completed archive statistics and hands off explicit directory dates for final publication.
+OperationStats extract_arj_in_context(const std::filesystem::path& archive_path,
+                                      const ExtractionDestination& destination,
+                                      const ProgressCallback& progress_callback);
 
 }  // namespace flitzzip

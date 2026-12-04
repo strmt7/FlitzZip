@@ -17,6 +17,7 @@
 #include <fstream>
 #include <functional>
 #include <limits>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -43,6 +44,7 @@ struct ArcHeader {
     std::uint32_t original_size = 0;
     std::uint16_t crc = 0;
     std::string name;
+    std::optional<ArchiveTimestamp> modified;
 };
 
 struct ArcEntryMetadata {
@@ -50,6 +52,7 @@ struct ArcEntryMetadata {
     std::uint64_t payload_offset = 0;
     std::uint32_t size = 0;
     std::uint16_t crc = 0;
+    std::optional<ArchiveTimestamp> modified;
 };
 
 struct ArcScanResult {
@@ -201,6 +204,7 @@ ArcHeader read_arc_header(std::ifstream& input, std::uint64_t archive_size) {
         .original_size = original_size,
         .crc = read_le16(rest.data() + 21U),
         .name = read_arc_name(std::span<const unsigned char, kArcNameBytes>(name_bytes)),
+        .modified = archive_timestamp_from_local_dos(read_le16(rest.data() + 17U), read_le16(rest.data() + 19U)),
     };
 }
 
@@ -275,6 +279,7 @@ ArcScanResult scan_arc(const std::filesystem::path& archive_path, const Progress
             .payload_offset = static_cast<std::uint64_t>(payload_pos),
             .size = header.original_size,
             .crc = header.crc,
+            .modified = header.modified,
         });
     }
 
@@ -327,7 +332,7 @@ void extract_arc_file_payload(std::ifstream& input, const ArcEntryMetadata& entr
             throw ArchiveError("failed to finalize temporary extracted file: " + path_diagnostic_utf8(target));
         }
         publish_progress(progress, progress_callback);
-        commit_verified_file(temporary_target, target, overwrite);
+        commit_verified_file(temporary_target, target, overwrite, entry.modified);
         cleanup_file_publish_target(temporary_target);
     } catch (...) {
         cleanup_file_publish_target(temporary_target);

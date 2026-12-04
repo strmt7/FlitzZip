@@ -437,21 +437,13 @@ std::size_t read_zip_compression(void* opaque, mz_uint64 offset, void* buffer, s
     }
 }
 
-// Purpose: Read the source modification time and bound it to the ZIP DOS calendar.
-// Inputs: `path` is an absolute Windows I/O path for a selected file or directory.
-// Outputs: Returns a local-time-compatible epoch value when metadata is available.
-std::optional<MZ_TIME_T> zip_source_modified_time(const std::wstring& path) {
-    WIN32_FILE_ATTRIBUTE_DATA metadata{};
-    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &metadata)) {
-        return std::nullopt;
-    }
-
+// Purpose: Bound a captured source modification time to the ZIP DOS calendar.
+// Inputs: `ticks` is the source's native Windows FILETIME value.
+// Outputs: Returns a Unix epoch value whose local calendar date fits the ZIP timestamp field.
+MZ_TIME_T zip_source_dos_time(std::uint64_t ticks) {
     constexpr std::uint64_t ticks_per_second = 10000000;
     constexpr std::int64_t unix_epoch_offset = 11644473600;
-    ULARGE_INTEGER ticks{};
-    ticks.LowPart = metadata.ftLastWriteTime.dwLowDateTime;
-    ticks.HighPart = metadata.ftLastWriteTime.dwHighDateTime;
-    const MZ_TIME_T modified_time = static_cast<std::int64_t>(ticks.QuadPart / ticks_per_second) - unix_epoch_offset;
+    const MZ_TIME_T modified_time = static_cast<std::int64_t>(ticks / ticks_per_second) - unix_epoch_offset;
     std::tm calendar{};
     const bool converted = localtime_s(&calendar, &modified_time) == 0;
     if (converted && zip_dos_year_in_range(calendar)) {
@@ -471,6 +463,18 @@ std::optional<MZ_TIME_T> zip_source_modified_time(const std::wstring& path) {
     return std::mktime(&boundary);
 }
 
+// Purpose: Capture a ZIP directory time before reserving the archive output.
+// Inputs: `path` is the absolute Windows I/O path to an admitted source directory.
+// Outputs: Returns its bounded local DOS timestamp when metadata is available.
+std::optional<MZ_TIME_T> zip_source_directory_time(const std::wstring& path) {
+    WIN32_FILE_ATTRIBUTE_DATA metadata{};
+    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &metadata)) {
+        return std::nullopt;
+    }
+    const auto& time = metadata.ftLastWriteTime;
+    return zip_source_dos_time(static_cast<std::uint64_t>(time.dwHighDateTime) << 32U | time.dwLowDateTime);
+}
+
 // Purpose: Write a ZIP directory entry with its source modification time when available.
 // Inputs: `zip` is an open writer, `entry` is a selected directory, and `modified_time` was sampled before staging.
 // Outputs: Adds the directory marker or throws ArchiveError if miniz refuses it.
@@ -483,23 +487,21 @@ void add_zip_directory(mz_zip_archive& zip, const ManifestEntry& entry, std::opt
 }
 
 // Purpose: Write a pinned ZIP file with its source modification time and bounded progress.
-// Inputs: `zip` is the open writer, `entry` is locked by the caller, and `effort` is the ZIP compression level.
+// Inputs: `zip` is the open writer, `entry` carries the timestamp verified by the caller's source lock, and
+// `effort` is the ZIP compression level.
 // `progress` tracks the operation and `callback` can cancel during a read.
-// Outputs: Adds the complete file or throws on cancellation, metadata failure, or incomplete I/O.
+// Outputs: Adds the complete file or throws on cancellation or incomplete I/O.
 void add_zip_source(mz_zip_archive& zip, const ManifestEntry& entry, int effort, ProgressState& progress,
                     const ProgressCallback& callback) {
     const auto path = windows_api_path(entry.source_path);
-    const auto modified_time = zip_source_modified_time(path);
-    if (!modified_time) {
-        throw ArchiveError("cannot read ZIP source metadata: " + entry.archive_path);
-    }
+    const auto modified_time = zip_source_dos_time(static_cast<std::uint64_t>(entry.identity.last_write_time));
     std::ifstream source(std::filesystem::path(path), std::ios::binary);
     if (!source) {
         throw ArchiveError("cannot open ZIP source: " + entry.archive_path);
     }
     ZipCompressionInput input{source, progress, callback, entry.size};
     const auto added = mz_zip_writer_add_read_buf_callback(&zip, entry.archive_path.c_str(), read_zip_compression,
-                                                           &input, entry.size, &*modified_time, nullptr, 0,
+                                                           &input, entry.size, &modified_time, nullptr, 0,
                                                            static_cast<mz_uint>(effort), nullptr, 0, nullptr, 0);
     if (input.failure) {
         std::rethrow_exception(input.failure);
@@ -614,7 +616,7 @@ OperationStats compress_zip(const std::vector<std::filesystem::path>& sources,
     directory_times.reserve(manifest.entries.size() - static_cast<std::size_t>(manifest.file_count));
     for (const auto& entry : manifest.entries) {
         if (entry.directory) {
-            directory_times.push_back(zip_source_modified_time(windows_api_path(entry.source_path)));
+            directory_times.push_back(zip_source_directory_time(windows_api_path(entry.source_path)));
         }
     }
     auto next_directory_time = directory_times.cbegin();

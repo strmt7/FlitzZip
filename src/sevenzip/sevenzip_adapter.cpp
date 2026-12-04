@@ -631,25 +631,6 @@ namespace {
 
 enum class PayloadValidation { BeforeWriting, DuringWriting };
 
-// Purpose: Collect explicit directory times before 7z extraction changes the destination tree.
-// Inputs: `metadata` lists admitted entries, `output` supplies publication policy, and `checkpoint` may cancel.
-// Outputs: Returns the eligible directory times for direct publication or the final staged merge.
-std::vector<ArchiveDirectoryTimestamp> sevenzip_directory_timestamps(const SevenZipMetadata& metadata,
-                                                                     const ExtractionDestination& output,
-                                                                     const ProgressCheckpoint& checkpoint) {
-    std::vector<ArchiveDirectoryTimestamp> timestamps;
-    for (const auto& entry : metadata.entries) {
-        if (entry.directory && entry.modified) {
-            invoke_archive_checkpoint(checkpoint);
-            timestamps.push_back({entry.path, *entry.modified});
-        }
-    }
-    if (!output.staging && !output.overwrite) {
-        skip_existing_archive_directory_timestamps(output.directory, timestamps, checkpoint);
-    }
-    return timestamps;
-}
-
 // Purpose: Extract 7z payloads and modification times using the selected validation policy.
 // Inputs: `archive_path` names the source, `output` supplies publication policy, `validation` selects when to
 // check decoded bytes, and `progress_callback` observes or cancels the operation.
@@ -664,7 +645,8 @@ OperationStats extract_7z_impl(const std::filesystem::path& archive_path, const 
     if (validation == PayloadValidation::BeforeWriting) {
         validate_7z_payloads(archive, metadata, validation_checkpoint);
     }
-    auto timestamps = sevenzip_directory_timestamps(metadata, output, validation_checkpoint);
+    auto timestamps =
+        collect_archive_directory_timestamps(metadata.entries, output, &SevenZipEntry::path, validation_checkpoint);
     create_verified_directories(output.directory);
     extract_7z_payloads(archive, metadata, output.directory, output.overwrite, progress_callback);
     const auto observer = borrow_archive_progress_callback(std::cref(progress_callback));

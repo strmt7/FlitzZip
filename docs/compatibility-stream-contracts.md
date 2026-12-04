@@ -432,6 +432,34 @@ zero field uses the filesystem time because deterministic AR producers also
 use it as a placeholder. AR creation writes deterministic zero
 dates. AR contains regular file members and carries no directory times.
 
+## ISO, CAB, XAR, LHA, ARC and ARJ Modification Times
+
+Basic ISO 9660 restores use the primary directory record's recording date.
+The seven-byte record supplies a signed offset from UTC in 15-minute units.
+An all-zero or invalid record uses the filesystem time. The destination root
+uses normal filesystem metadata.
+
+CAB, stored ARC and stored ARJ use their local DOS calendar and two-second time
+resolution. XAR uses a file or directory's whole-second UTC `mtime` field. LHA
+prefers a representable Windows FILETIME from its timestamp extension and
+otherwise uses the nonzero Unix seconds decoded by Lhasa.
+
+File dates are applied before verified publication. ISO, XAR, LHA and ARJ apply
+explicit directory dates after child publication, including during staged
+merges. Existing explicit directories are eligible with overwrite enabled.
+
+## Gzip Modification Times
+
+Standalone Gzip creation writes whole Unix seconds when the pinned source date
+falls from 1970-01-01 00:00:01 through 2106-02-07 06:28:15 UTC. Other sources
+produce the RFC 1952 zero field. TAR.GZ and CPIO.GZ carry member dates inside
+their archive stream and write an undated outer Gzip wrapper.
+
+Standalone extraction concatenates members into the selected output and uses
+the last nonzero member date after all headers, payloads and trailers validate.
+An undated sequence uses the filesystem time. The destination name follows
+the usual `.gz` suffix rule.
+
 ## TAR Size And Filename Contracts
 
 TAR.ZST now supplies the exact serialized TAR size to the shared Zstandard

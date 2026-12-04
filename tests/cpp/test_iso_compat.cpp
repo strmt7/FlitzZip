@@ -1,13 +1,17 @@
 #include "test_compat_fixture.hpp"
+#include "test_archive_time.hpp"
 #include "test_util.hpp"
 #include "test_stream_progress.hpp"
 
 #include "core/archive_format.hpp"
+#include "core/archive_operations.hpp"
+#include "core/file_publish.hpp"
 #include "core/result.hpp"
 #include "iso/iso_adapter.hpp"
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -99,10 +103,11 @@ void put_both_endian_u16(std::span<unsigned char> buffer, std::size_t offset, st
 
 // Purpose: Build one ISO 9660 directory record for handcrafted fixtures.
 // Inputs: `extent_sector`/`data_length` describe payload location, `flags` controls file/directory bits, and
-// `identifier` is the raw file identifier. Outputs: Returns a padded directory record ready for a directory extent or
-// PVD root field.
+// `identifier` is the raw file identifier and `recorded` holds the optional seven recording-time bytes.
+// Outputs: Returns a padded directory record for a directory extent or the PVD root field.
 std::vector<unsigned char> make_iso_record(std::uint32_t extent_sector, std::uint32_t data_length, std::uint8_t flags,
-                                           const std::vector<unsigned char>& identifier) {
+                                           const std::vector<unsigned char>& identifier,
+                                           const std::array<unsigned char, 7>& recorded = {}) {
     const auto raw_length = 33U + identifier.size();
     const auto record_length = raw_length + (raw_length % 2U == 0U ? 0U : 1U);
     REQUIRE_TRUE(record_length <= 255U);
@@ -110,6 +115,7 @@ std::vector<unsigned char> make_iso_record(std::uint32_t extent_sector, std::uin
     record[0] = static_cast<unsigned char>(record_length);
     put_both_endian_u32(std::span<unsigned char>(record.data(), record.size()), 2U, extent_sector);
     put_both_endian_u32(std::span<unsigned char>(record.data(), record.size()), 10U, data_length);
+    std::copy(recorded.begin(), recorded.end(), record.begin() + 18);
     record[25] = flags;
     record[26] = 0U;
     record[27] = 0U;
@@ -161,9 +167,9 @@ void write_iso_descriptors(std::vector<unsigned char>& image, const std::vector<
 }
 
 // Purpose: Write a compact ISO 9660 image fixture with optional malformed entry mode.
-// Inputs: `archive` is the output path and `mode` selects the metadata scenario.
+// Inputs: `archive` is the output path, `mode` selects the scenario, and `with_recording_times` sets two dates.
 // Outputs: Creates a complete fixture image on disk.
-void write_iso_fixture(const std::filesystem::path& archive, IsoFixtureMode mode) {
+void write_iso_fixture(const std::filesystem::path& archive, IsoFixtureMode mode, bool with_recording_times = false) {
     std::vector<unsigned char> image(32U * kTestIsoSectorBytes, 0);
     const std::string root_payload = "root payload\n";
     const std::string nested_payload = "nested payload\n";
@@ -191,10 +197,15 @@ void write_iso_fixture(const std::filesystem::path& archive, IsoFixtureMode mode
             image, kTestIsoRootSector, root_cursor,
             make_iso_record(kTestIsoRootSector, kTestIsoSectorBytes, 0x02U, iso_identifier("LOOP")));
     }
-    append_iso_directory_record(image, kTestIsoRootSector, root_cursor,
-                                make_iso_record(kTestIsoDirSector, kTestIsoSectorBytes, 0x02U, iso_identifier("DIR")));
-    append_iso_directory_record(image, kTestIsoRootSector, root_cursor,
-                                make_iso_record(root_file_sector, root_file_size, root_file_flags, root_file_name));
+    using Date = std::array<unsigned char, 7>;
+    const auto directory_date = with_recording_times ? Date{120, 1, 1, 0, 0, 0, 0} : Date{};
+    const auto file_date = with_recording_times ? Date{142, 1, 2, 0, 49, 6, 23} : Date{};
+    append_iso_directory_record(
+        image, kTestIsoRootSector, root_cursor,
+        make_iso_record(kTestIsoDirSector, kTestIsoSectorBytes, 0x02U, iso_identifier("DIR"), directory_date));
+    append_iso_directory_record(
+        image, kTestIsoRootSector, root_cursor,
+        make_iso_record(root_file_sector, root_file_size, root_file_flags, root_file_name, file_date));
 
     std::size_t dir_cursor = 0;
     append_iso_directory_record(image, kTestIsoDirSector, dir_cursor,
@@ -249,6 +260,32 @@ void check_iso_extraction_cancellation(bool validation) {
 }
 
 }  // namespace
+
+// Purpose: Verify that primary ISO recording dates survive both publication modes.
+// Inputs: Independently encoded UTC and UTC+05:45 dates plus an unspecified member date.
+// Outputs: Restores exact UTC file and directory times, with filesystem time for the unspecified date.
+TEST_CASE(iso_restore_preserves_primary_recording_times) {
+    using namespace std::chrono;
+    const auto root = test_temp_dir("iso-recording-times");
+    const auto archive = root / "input.iso";
+    write_iso_fixture(archive, IsoFixtureMode::Good, true);
+    const auto expected = [](std::int64_t time) { return flitzzip_test::filesystem_time(sys_seconds{seconds{time}}); };
+    for (const bool staged : {false, true}) {
+        const auto output = root / (staged ? "staged" : "direct");
+        flitzzip::extract_with_publication_context({.destination = output, .validate_before_publish = staged},
+                                                   [&](const flitzzip::ExtractionDestination& target) {
+                                                       (void)flitzzip::extract_archive_as(flitzzip::ArchiveFormat::Iso,
+                                                                                          archive, target.directory,
+                                                                                          {.staging = target.staging});
+                                                   });
+        REQUIRE_EQ(std::filesystem::last_write_time(output / "ROOT.TXT"), expected(2272215846));
+        REQUIRE_EQ(std::filesystem::last_write_time(output / "DIR"), expected(1577836800));
+        REQUIRE_TRUE(std::filesystem::last_write_time(output / "DIR" / "README") > expected(0));
+        REQUIRE_EQ(read_text_file(output / "ROOT.TXT"), "root payload\n");
+        REQUIRE_EQ(read_text_file(output / "DIR" / "README"), "nested payload\n");
+    }
+    std::filesystem::remove_all(root);
+}
 
 TEST_CASE(iso_extraction_validation_is_cancellable) {
     check_iso_extraction_cancellation(true);

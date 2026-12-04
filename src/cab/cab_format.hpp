@@ -14,6 +14,8 @@ struct CabEntryInfo {
     std::string path;
     std::uint64_t size = 0;
     ArchivePathEncoding encoding = ArchivePathEncoding::HostCodePage;
+    std::uint16_t dos_date = 0;
+    std::uint16_t dos_time = 0;
 };
 
 struct CabMetadata {

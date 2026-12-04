@@ -1,16 +1,21 @@
 #include "test_compat_fixture.hpp"
+#include "test_archive_time.hpp"
 #include "test_util.hpp"
 #include "test_source_session.hpp"
 #include "test_stream_progress.hpp"
 
 #include "arj/arj_adapter.hpp"
 #include "core/archive_format.hpp"
+#include "core/archive_operations.hpp"
 #include "core/checksum.hpp"
+#include "core/file_publish.hpp"
 #include "core/result.hpp"
 
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -27,6 +32,7 @@ struct ArjFixtureEntry {
     std::uint8_t method = 0;
     std::uint8_t file_type = 0;
     std::optional<std::uint32_t> crc_override;
+    std::uint32_t dos_timestamp = 0;
 };
 
 // Purpose: Append one little-endian 16-bit fixture field.
@@ -87,11 +93,11 @@ void append_arj_extension(std::vector<unsigned char>& archive, const std::vector
 }
 
 // Purpose: Build one ARJ basic header for tests.
-// Inputs: `name`, `method`, `file_type`, `compressed_size`, `original_size`, and `crc` are written into ARJ metadata
-// fields. Outputs: Returns a complete basic header payload for `append_arj_header`.
+// Inputs: The member name, compression method, type, sizes, CRC and optional packed DOS modification time.
+// Outputs: Returns a complete basic header payload for `append_arj_header`.
 std::vector<unsigned char> make_arj_basic_header(const std::string& name, std::uint8_t method, std::uint8_t file_type,
                                                  std::uint32_t compressed_size, std::uint32_t original_size,
-                                                 std::uint32_t crc) {
+                                                 std::uint32_t crc, std::uint32_t dos_timestamp = 0) {
     std::vector<unsigned char> header;
     header.reserve(32U + name.size());
     header.push_back(30);
@@ -102,7 +108,7 @@ std::vector<unsigned char> make_arj_basic_header(const std::string& name, std::u
     header.push_back(method);
     header.push_back(file_type);
     header.push_back(0);
-    append_le32(header, 0);
+    append_le32(header, dos_timestamp);
     append_le32(header, compressed_size);
     append_le32(header, original_size);
     append_le32(header, crc);
@@ -163,7 +169,8 @@ std::vector<unsigned char> make_arj_archive(const std::vector<ArjFixtureEntry>& 
     for (const auto& entry : entries) {
         const auto crc = entry.crc_override.value_or(fixture_crc32(entry.payload));
         const auto size = static_cast<std::uint32_t>(entry.payload.size());
-        append_arj_header(archive, make_arj_basic_header(entry.name, entry.method, entry.file_type, size, size, crc));
+        append_arj_header(archive, make_arj_basic_header(entry.name, entry.method, entry.file_type, size, size, crc,
+                                                         entry.dos_timestamp));
         archive.insert(archive.end(), entry.payload.begin(), entry.payload.end());
     }
     archive.push_back(0x60);
@@ -227,6 +234,37 @@ void check_arj_extraction_cancellation(bool validation) {
 }
 
 }  // namespace
+
+// Purpose: Check that ARJ file and explicit directory times survive both publication modes.
+// Inputs: A valid stored file followed by its parent directory's record and their distinct DOS times.
+// Outputs: Restores the same bytes and local date choices in direct and staged extraction.
+TEST_CASE(arj_restore_preserves_dos_modification_times) {
+    using namespace std::chrono;
+    const auto root = test_temp_dir("arj-dos-times");
+    const auto archive = root / "input.arj";
+    constexpr auto packed_date = ((62U << 9U) | (1U << 5U) | 1U) << 16U;
+    write_binary_file(
+        archive, make_arj_archive({{.name = "tree/file.txt", .payload = {'X'}, .dos_timestamp = packed_date + 1U},
+                                   {.name = "tree", .payload = {}, .file_type = 3, .dos_timestamp = packed_date}}));
+    std::tm local{};
+    local.tm_year = 142;
+    local.tm_mday = 1;
+    local.tm_isdst = -1;
+    const auto midnight = sys_seconds{seconds{std::mktime(&local)}};
+    for (const bool staged : {false, true}) {
+        const auto output = root / (staged ? "staged" : "direct");
+        flitzzip::extract_with_publication_context({.destination = output, .validate_before_publish = staged},
+                                                   [&](const flitzzip::ExtractionDestination& target) {
+                                                       (void)flitzzip::extract_arj_in_context(archive, target, {});
+                                                   });
+        const auto tree = output / "tree";
+        REQUIRE_EQ(std::filesystem::last_write_time(tree), flitzzip_test::filesystem_time(midnight));
+        REQUIRE_EQ(std::filesystem::last_write_time(tree / "file.txt"),
+                   flitzzip_test::filesystem_time(midnight + seconds{2}));
+        REQUIRE_EQ(read_text_file(tree / "file.txt"), "X");
+    }
+    std::filesystem::remove_all(root);
+}
 
 TEST_CASE(arj_extraction_validation_is_cancellable) {
     check_arj_extraction_cancellation(true);

@@ -446,6 +446,15 @@ PinnedSourceFile pin_source_file(const std::filesystem::path& path) {
     return PinnedSourceFile(entry.source_path, entry.size, lock_manifest_source(entry));
 }
 
+std::uint64_t PinnedSourceFile::windows_modification_ticks() const noexcept {
+#ifdef _WIN32
+    if (lock_.state_) {
+        return static_cast<std::uint64_t>(lock_.state_->identity.last_write_time);
+    }
+#endif
+    return 0;
+}
+
 bool PinnedSourceFile::refers_to_same_file(const std::filesystem::path& target) const {
     if (!lock_.state_) {
         throw SecurityError("source session is no longer active");

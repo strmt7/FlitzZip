@@ -1,8 +1,10 @@
 #include "test_util.hpp"
+#include "test_archive_time.hpp"
 
 #include "bzip2/bzip2_adapter.hpp"
 #include "core/archive_format.hpp"
 #include "core/archive_operations.hpp"
+#include "core/file_publish.hpp"
 #include "core/result.hpp"
 #include "core/standalone_stream_verifier.hpp"
 #include "gzip/gzip_adapter.hpp"
@@ -10,7 +12,9 @@
 #include "miniz.h"
 #include "zstd/zstd_adapter.hpp"
 
+#include <algorithm>
 #include <array>
+#include <chrono>
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -306,6 +310,44 @@ TEST_CASE(miniz_inflate_rejects_zero_bit_huffman_symbol_without_progress) {
     REQUIRE_EQ(status, MZ_DATA_ERROR);
     REQUIRE_EQ(stream.total_out, static_cast<mz_ulong>(0));
     REQUIRE_EQ(mz_inflateEnd(&stream), MZ_OK);
+}
+
+// Purpose: Verify standalone Gzip creation and concatenated extraction modification times.
+// Inputs: One pinned source at the unsigned 32-bit endpoint and independent members with different header dates.
+// Outputs: Checks the written MTIME bytes and restores the last nonzero date after all payloads validate.
+TEST_CASE(gzip_roundtrip_preserves_member_modification_times) {
+    using namespace std::chrono;
+    const auto root = test_temp_dir("gzip-member-times");
+    const auto source = root / "source.bin";
+    write_text_file(source, "sample");
+    const auto expected = flitzzip_test::filesystem_time(sys_seconds{seconds{0xFFFFFFFFLL}});
+    std::filesystem::last_write_time(source, expected);
+    const auto encoded = root / "source.bin.gz";
+    (void)flitzzip::create_gzip_archive({source}, encoded, {.verify_after_write = true});
+    const auto wire = read_binary_file(encoded);
+    for (std::size_t offset = 4; offset < 8; ++offset) {
+        REQUIRE_EQ(wire.at(offset), 0xFFU);
+    }
+    auto other = wire;
+    const std::array<unsigned char, 4> seconds_2000{0x80, 0x43, 0x6D, 0x38};
+    std::copy(seconds_2000.begin(), seconds_2000.end(), other.begin() + 4);
+    auto undated = wire;
+    std::fill_n(undated.begin() + 4, 4, 0U);
+    other.insert(other.end(), wire.begin(), wire.end());
+    other.insert(other.end(), undated.begin(), undated.end());
+    const auto archive = root / "joined.gz";
+    write_binary_file(archive, other);
+    for (const bool staged : {false, true}) {
+        const auto output = root / (staged ? "staged" : "direct");
+        flitzzip::extract_with_publication_context({.destination = output, .validate_before_publish = staged},
+                                                   [&](const flitzzip::ExtractionDestination& target) {
+                                                       (void)flitzzip::extract_gzip_file(archive, target.directory,
+                                                                                         target.overwrite);
+                                                   });
+        REQUIRE_EQ(read_text_file(output / "joined"), "samplesamplesample");
+        REQUIRE_EQ(std::filesystem::last_write_time(output / "joined"), expected);
+    }
+    std::filesystem::remove_all(root);
 }
 
 // Purpose: Verify native Gzip compatibility roundtrip for a regular file.

@@ -67,6 +67,11 @@ class PinnedSourceFile {
         return size_;
     }
 
+    // Purpose: Retrieve the Windows modification time verified by this source session.
+    // Inputs: None.
+    // Outputs: Returns the captured FILETIME ticks, or zero when no Windows source identity is available.
+    [[nodiscard]] std::uint64_t windows_modification_ticks() const noexcept;
+
     // Compare an observed regular target with this live source session. A missing target compares false.
     // On Windows, the final component is opened without following a reparse point. Other probe failures throw.
     [[nodiscard]] bool refers_to_same_file(const std::filesystem::path& target) const;

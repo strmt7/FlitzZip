@@ -73,9 +73,10 @@ void encode_standalone_input(std::ifstream& input, std::ostream& output, const s
     }
 }
 
-// Encode one pinned file using a single private output. The writer factory
-// receives its exact source size for codecs that accept a size hint.
-// Release the closed writer before reopening its file for optional readback.
+// Purpose: Encode a pinned source file and publish the completed stream.
+// Inputs: `source_file`, `target`, and `format` describe the operation. `verify_after_write` requests readback.
+// `observer` may cancel and `open_writer` receives the private output path and pinned source.
+// Outputs: Returns stream statistics after publication, or throws with the private output cleaned up.
 template <class Reader, std::size_t WindowBytes, class OpenWriter>
 OperationStats write_standalone_stream(const std::filesystem::path& source_file, const std::filesystem::path& target,
                                        const char* format, bool verify_after_write, const ProgressCallback& observer,
@@ -98,7 +99,7 @@ OperationStats write_standalone_stream(const std::filesystem::path& source_file,
     stats.entries = 1;
     Clock::time_point stream_started;
     {
-        auto output = open_writer(publication.staging_path(), source.size());
+        auto output = open_writer(publication.staging_path(), source);
         if constexpr (requires { output.compression_workers(); }) {
             stats.workers = output.compression_workers();
             stream_started = Clock::now();

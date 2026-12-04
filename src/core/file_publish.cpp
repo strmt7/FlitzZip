@@ -11,6 +11,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <ctime>
 #include <fstream>
 #include <limits>
 #include <memory>
@@ -83,6 +84,27 @@ std::optional<ArchiveTimestamp> archive_timestamp_from_posix(std::int64_t second
     const auto ticks = static_cast<std::uint64_t>(seconds + kUnixEpochInWindowsSeconds) * kArchiveTicksPerSecond;
     return archive_timestamp_from_windows_ticks(ticks +
                                                 static_cast<std::uint64_t>(nanoseconds / kNanosecondsPerArchiveTick));
+}
+
+std::optional<ArchiveTimestamp> archive_timestamp_from_local_dos(std::uint16_t date, std::uint16_t time) {
+    using namespace std::chrono;
+    const auto calendar = year{1980 + (date >> 9U)} / month{(date >> 5U) & 15U} / day{date & 31U};
+    const auto hour = time >> 11U;
+    const auto minute = (time >> 5U) & 63U;
+    const auto second = (time & 31U) * 2U;
+    if (!calendar.ok() || hour > 23 || minute > 59 || second > 59) {
+        return std::nullopt;
+    }
+    std::tm local{};
+    local.tm_year = static_cast<int>(calendar.year()) - 1900;
+    local.tm_mon = static_cast<int>(static_cast<unsigned>(calendar.month())) - 1;
+    local.tm_mday = static_cast<int>(static_cast<unsigned>(calendar.day()));
+    local.tm_hour = hour;
+    local.tm_min = static_cast<int>(minute);
+    local.tm_sec = static_cast<int>(second);
+    local.tm_isdst = -1;
+    const auto seconds = std::mktime(&local);
+    return seconds == -1 ? std::nullopt : archive_timestamp_from_posix(seconds, 0);
 }
 
 std::vector<std::optional<ArchiveTimestamp>>
@@ -802,10 +824,14 @@ const std::filesystem::path& FilePublishTransaction::staging_path() const noexce
 }
 
 void FilePublishTransaction::commit(bool overwrite) {
+    commit(overwrite, std::nullopt);
+}
+
+void FilePublishTransaction::commit(bool overwrite, std::optional<ArchiveTimestamp> modified) {
     if (committed_) {
         throw SecurityError("publication transaction is already committed");
     }
-    commit_verified_file(temporary_, target_, overwrite);
+    commit_verified_file(temporary_, target_, overwrite, modified);
     cleanup_file_publish_target(temporary_);
     committed_ = true;
 }

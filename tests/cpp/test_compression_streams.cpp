@@ -1,4 +1,5 @@
 #include "test_util.hpp"
+#include "test_archive_time.hpp"
 #include "test_stream_failure.hpp"
 #include "test_source_session.hpp"
 #include "test_stream_progress.hpp"
@@ -27,6 +28,8 @@
 #include "uue/uue_adapter.hpp"
 #include "xxe/xxe_adapter.hpp"
 #include "test_flzip_helpers.hpp"
+
+#include <chrono>
 
 #include <array>
 #include <algorithm>
@@ -1148,7 +1151,7 @@ TEST_CASE(compression_stream_source_truncation_is_terminal) {
 }
 
 // Purpose: Establish byte-for-byte equivalence between standalone Gzip and the stream used by container wrappers.
-// Inputs: Empty and mixed binary files at every supported effort; outputs are bounded temporary fixtures.
+// Inputs: Undated empty and mixed binary files at every supported effort. Outputs are bounded temporary fixtures.
 // Outputs: Requires complete encoded-byte identity and matching standalone telemetry before and after consolidation.
 TEST_CASE(compression_stream_gzip_adapter_wire_parity) {
     const auto root = test_temp_dir("gzip-adapter-stream-parity");
@@ -1160,6 +1163,7 @@ TEST_CASE(compression_stream_gzip_adapter_wire_parity) {
             file.write(input.data(), static_cast<std::streamsize>(input.size()));
             file.close();
         }
+        std::filesystem::last_write_time(source, flitzzip_test::filesystem_time(std::chrono::sys_seconds{}));
         for (int level = 1; level <= 9; ++level) {
             const auto archive = root / "standalone.gz";
             const auto stream = root / "stream.gz";

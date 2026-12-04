@@ -353,6 +353,8 @@ CabMetadata scan_cab_files(std::ifstream& input, const CabHeader& header, std::u
             .path = normalized,
             .size = file_size,
             .encoding = encoding,
+            .dos_date = read_le16(file.data() + 10U),
+            .dos_time = read_le16(file.data() + 12U),
         });
         result.total_file_bytes =
             checked_add_cab_bytes(result.total_file_bytes, file_size, "CAB uncompressed payload byte count overflow");

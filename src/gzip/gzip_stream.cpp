@@ -66,16 +66,23 @@ int gzip_compression_level(int compression_level) {
     return compression_level;
 }
 
-// Purpose: Write a little-endian 32-bit Gzip trailer field.
-// Inputs: `output` is the destination stream, `value` is the field, and `written` is updated.
-// Outputs: Appends four bytes or throws on stream failure.
-void write_gzip_le32(std::ofstream& output, std::uint32_t value, std::uint64_t& written) {
-    const std::array<unsigned char, 4> bytes{
+// Purpose: Encode a Gzip 32-bit header or trailer field.
+// Inputs: `value` is the unsigned field value.
+// Outputs: Returns four little-endian bytes.
+std::array<unsigned char, 4> gzip_le32_bytes(std::uint32_t value) {
+    return {
         static_cast<unsigned char>(value & 0xFFU),
         static_cast<unsigned char>((value >> 8U) & 0xFFU),
         static_cast<unsigned char>((value >> 16U) & 0xFFU),
         static_cast<unsigned char>((value >> 24U) & 0xFFU),
     };
+}
+
+// Purpose: Write a little-endian 32-bit Gzip trailer field.
+// Inputs: `output` is the destination stream, `value` is the field, and `written` is updated.
+// Outputs: Appends four bytes or throws on stream failure.
+void write_gzip_le32(std::ofstream& output, std::uint32_t value, std::uint64_t& written) {
+    const auto bytes = gzip_le32_bytes(value);
     write_counted(output, bytes.data(), bytes.size(), written);
 }
 
@@ -93,7 +100,10 @@ class GzipMemberHeader {
   public:
     explicit GzipMemberHeader(PinnedArchiveInputWindow<>& input) : input_(input) {}
 
-    void read() {
+    // Purpose: Read and validate one Gzip header and obtain its optional modification time.
+    // Inputs: The borrowed input is positioned at the member header.
+    // Outputs: Returns the unsigned MTIME field or throws on invalid framing.
+    std::uint32_t read() {
         std::array<unsigned char, kGzipHeaderBytes> header{};
         read_field(header, "truncated Gzip member header");
         if (header[0] != 0x1FU || header[1] != 0x8BU || header[2] != 8U) {
@@ -131,6 +141,7 @@ class GzipMemberHeader {
         if (input_.remaining() <= kGzipTrailerBytes) {
             throw ArchiveError("Gzip member has no compressed payload");
         }
+        return read_gzip_le32(header.data() + 4U);
     }
 
   private:
@@ -188,14 +199,17 @@ class GzipMemberHeader {
 class GzipOutputStream::Buffer final : public std::streambuf {
   public:
     // Purpose: Open a Gzip output file and initialize the raw-deflate encoder.
-    // Inputs: `output_path` is the destination and `compression_level` is validated as 1-9.
+    // Inputs: `output_path` is the destination, `compression_level` is validated as 1-9, and
+    // `modification_seconds` supplies the stored modification time.
     // Outputs: Creates the wrapper header and active compressor or throws on I/O/encoder failure.
-    explicit Buffer(const std::filesystem::path& output_path, int compression_level)
+    Buffer(const std::filesystem::path& output_path, int compression_level, std::uint32_t modification_seconds)
         : output_(output_path, std::ios::binary | std::ios::trunc) {
         if (!output_) {
             throw ArchiveError("cannot create Gzip stream: " + path_diagnostic_utf8(output_path));
         }
-        const std::array<unsigned char, 10> header{0x1F, 0x8B, 8U, 0U, 0U, 0U, 0U, 0U, 0U, 255U};
+        std::array<unsigned char, kGzipHeaderBytes> header{0x1F, 0x8B, 8U, 0U, 0U, 0U, 0U, 0U, 0U, 255U};
+        const auto timestamp = gzip_le32_bytes(modification_seconds);
+        std::copy(timestamp.begin(), timestamp.end(), header.begin() + 4);
         write_counted(output_, header.data(), header.size(), output_bytes_);
         if (mz_deflateInit2(&stream_, gzip_compression_level(compression_level), MZ_DEFLATED, -MZ_DEFAULT_WINDOW_BITS,
                             9, MZ_DEFAULT_STRATEGY) != MZ_OK) {
@@ -343,7 +357,7 @@ class GzipInputStream::Buffer final : public DecodedInputBuffer {
     Buffer(const std::filesystem::path& archive_path, ProgressCheckpoint checkpoint,
            std::optional<ArchiveInputRange> range)
         : input_(archive_path, "Gzip", std::move(checkpoint), range) {
-        GzipMemberHeader(input_).read();
+        modification_seconds_ = GzipMemberHeader(input_).read();
         first_payload_offset_ = input_.position();
         if (mz_inflateInit2(&stream_, -MZ_DEFAULT_WINDOW_BITS) != MZ_OK) {
             throw ArchiveError("failed to initialize Gzip decompressor");
@@ -379,6 +393,13 @@ class GzipInputStream::Buffer final : public DecodedInputBuffer {
 
     [[nodiscard]] std::uint64_t output_bytes() const {
         return output_bytes_;
+    }
+
+    // Purpose: Expose the selected timestamp once every member has passed its trailer checks.
+    // Inputs: The current reader state.
+    // Outputs: Returns the last nonzero time in seconds, or zero if unfinished or undated.
+    [[nodiscard]] std::uint32_t modification_seconds() const {
+        return finished_ ? modification_seconds_ : 0U;
     }
 
   protected:
@@ -470,7 +491,9 @@ class GzipInputStream::Buffer final : public DecodedInputBuffer {
             finished_ = true;
             return;
         }
-        GzipMemberHeader(input_).read();
+        if (const auto seconds = GzipMemberHeader(input_).read(); seconds != 0U) {
+            modification_seconds_ = seconds;
+        }
         if (mz_inflateReset(&stream_) != MZ_OK) {
             throw ArchiveError("failed to reset Gzip decompressor");
         }
@@ -483,6 +506,7 @@ class GzipInputStream::Buffer final : public DecodedInputBuffer {
     std::exception_ptr failure_;
     std::uint64_t first_payload_offset_ = 0;
     std::uint64_t member_start_output_ = 0;
+    std::uint32_t modification_seconds_ = 0;
     mz_stream stream_{};
     bool member_ended_ = false;
     bool finished_ = false;
@@ -495,9 +519,13 @@ class GzipInputStream::Buffer final : public DecodedInputBuffer {
 // Inputs: `output_path` is the target file and `compression_level` is the miniz 1-9 setting.
 // Outputs: Rejects invalid effort before opening the destination; otherwise installs an owned buffer or throws.
 GzipOutputStream::GzipOutputStream(const std::filesystem::path& output_path, int compression_level)
+    : GzipOutputStream(output_path, compression_level, 0U) {}
+
+GzipOutputStream::GzipOutputStream(const std::filesystem::path& output_path, int compression_level,
+                                   std::uint32_t modification_seconds)
     : std::ostream(nullptr) {
     (void)gzip_compression_level(compression_level);
-    buffer_ = std::make_unique<Buffer>(output_path, compression_level);
+    buffer_ = std::make_unique<Buffer>(output_path, compression_level, modification_seconds);
     rdbuf(buffer_.get());
 }
 
@@ -558,6 +586,10 @@ std::uint64_t GzipInputStream::input_bytes() const {
 // Outputs: Returns cumulative decoded bytes, not a checksum or validation guarantee.
 std::uint64_t GzipInputStream::output_bytes() const {
     return buffer_->output_bytes();
+}
+
+std::uint32_t GzipInputStream::modification_seconds() const {
+    return buffer_->modification_seconds();
 }
 
 std::uint64_t GzipInputStream::compressed_payload_bytes() const {

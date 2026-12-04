@@ -22,6 +22,12 @@ class GzipOutputStream final : public std::ostream {
   public:
     explicit GzipOutputStream(const std::filesystem::path& output_path,
                               int compression_level = kDefaultCompressionLevel);
+
+    // Purpose: Open a Gzip stream whose member can carry a source modification time.
+    // Inputs: `output_path` and `compression_level` select encoding. `modification_seconds` is the RFC 1952 field.
+    // Outputs: Installs the encoder and writes its header. A zero time marks an undated member.
+    GzipOutputStream(const std::filesystem::path& output_path, int compression_level,
+                     std::uint32_t modification_seconds);
     ~GzipOutputStream() override;
 
     GzipOutputStream(const GzipOutputStream&) = delete;
@@ -81,6 +87,11 @@ class GzipInputStream final : public std::istream {
 
     // Report cumulative decoded bytes, before each member's ISIZE reduction.
     [[nodiscard]] std::uint64_t output_bytes() const;
+
+    // Purpose: Report the last explicitly dated Gzip member after complete stream validation.
+    // Inputs: None. Call after `finish()` succeeds.
+    // Outputs: Returns Unix seconds from the last nonzero MTIME field, or zero when absent or unfinished.
+    [[nodiscard]] std::uint32_t modification_seconds() const;
 
     // Report the byte extent from the first payload to the final trailer. This
     // excludes the initial header and final trailer and includes any framing

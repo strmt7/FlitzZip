@@ -671,24 +671,6 @@ void publish_wim_entries(const WimMetadata& metadata, const std::filesystem::pat
     }
 }
 
-// Purpose: Collect explicit directory times before the WIM restore changes its destination.
-// Inputs: `metadata` owns the admitted entries, `output` supplies publication policy, and `checkpoint` may cancel.
-// Outputs: Returns eligible directory times. Existing direct destinations keep their filesystem time without overwrite.
-std::vector<ArchiveDirectoryTimestamp> wim_directory_timestamps(const WimMetadata& metadata,
-                                                                const ExtractionDestination& output,
-                                                                const ProgressCheckpoint& checkpoint) {
-    std::vector<ArchiveDirectoryTimestamp> times;
-    for (const auto& entry : metadata.entries) {
-        if (entry.directory && entry.modified) {
-            invoke_archive_checkpoint(checkpoint);
-            times.push_back({entry.output_path, *entry.modified});
-        }
-    }
-    if (!output.staging && !output.overwrite) {
-        skip_existing_archive_directory_timestamps(output.directory, times, checkpoint);
-    }
-    return times;
-}
 #endif
 
 }  // namespace
@@ -713,7 +695,8 @@ OperationStats extract_wim_in_context(const std::filesystem::path& archive_path,
     WimProgressObserver native_progress(progress_callback);
     const auto validation_checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
     const auto metadata = scan_wim_metadata(runtime, archive_source.path(), validation_checkpoint, native_progress);
-    auto timestamps = wim_directory_timestamps(metadata, output, validation_checkpoint);
+    auto timestamps =
+        collect_archive_directory_timestamps(metadata.entries, output, &WimEntry::output_path, validation_checkpoint);
     create_verified_directories(output.directory);
     {
         const auto stage = reserve_wim_stage(output.directory);

@@ -661,25 +661,6 @@ ArchiveInventory cpio_inventory(const CpioScanResult& scanned, const ProgressChe
     return inventory;
 }
 
-// Purpose: Collect explicit directory times from admitted CPIO metadata before starting the restore.
-// Inputs: `scanned` owns the inventory, `output` supplies overwrite policy, and `checkpoint` may cancel.
-// Outputs: Returns eligible directory times for direct publication or the final staged merge.
-std::vector<ArchiveDirectoryTimestamp> cpio_directory_timestamps(const CpioScanResult& scanned,
-                                                                 const ExtractionDestination& output,
-                                                                 const ProgressCheckpoint& checkpoint) {
-    std::vector<ArchiveDirectoryTimestamp> timestamps;
-    for (const auto& entry : scanned.entries) {
-        if (entry.directory && entry.modified) {
-            invoke_archive_checkpoint(checkpoint);
-            timestamps.push_back({entry.path, *entry.modified});
-        }
-    }
-    if (!output.staging && !output.overwrite) {
-        skip_existing_archive_directory_timestamps(output.directory, timestamps, checkpoint);
-    }
-    return timestamps;
-}
-
 // Purpose: Validate the caller's staged CPIO publication context before creating destination entries.
 // Inputs: `output` supplies the destination and an optional borrowed transaction.
 // Outputs: Returns for direct extraction or a matching staged directory and throws otherwise.
@@ -701,7 +682,8 @@ OperationStats extract_seekable_cpio(const PinnedSourceFile& source, const Extra
     invoke_archive_checkpoint(validation_checkpoint);
     auto input = open_cpio_file(source);
     const auto scanned = scan_seekable_cpio(input, source.size(), tail_offset, encoding, validation_checkpoint);
-    auto timestamps = cpio_directory_timestamps(scanned, output, validation_checkpoint);
+    auto timestamps =
+        collect_archive_directory_timestamps(scanned.entries, output, &CpioEntryMetadata::path, validation_checkpoint);
     create_verified_directories(output.directory);
 
     ProgressState progress;
@@ -902,7 +884,8 @@ OperationStats extract_cpio_gzip_in_context(const std::filesystem::path& archive
     const auto validation_checkpoint = make_archive_validation_checkpoint(observer);
     invoke_archive_checkpoint(validation_checkpoint);
     const auto scanned = scan_cpio_gzip(archive_source.path(), encoding, validation_checkpoint);
-    auto timestamps = cpio_directory_timestamps(scanned, output, validation_checkpoint);
+    auto timestamps =
+        collect_archive_directory_timestamps(scanned.entries, output, &CpioEntryMetadata::path, validation_checkpoint);
     create_verified_directories(output.directory);
 
     ProgressState progress;

@@ -1,10 +1,12 @@
 #include "test_compat_fixture.hpp"
+#include "test_archive_time.hpp"
 #include "test_stream_progress.hpp"
 #include "test_util.hpp"
 
 #include "core/archive_format.hpp"
 #include "core/archive_inspection.hpp"
 #include "core/archive_operations.hpp"
+#include "core/file_publish.hpp"
 #include "core/resource_limits.hpp"
 #include "core/result.hpp"
 #include "xar/xar_adapter.hpp"
@@ -12,6 +14,7 @@
 #include "miniz.h"
 
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -190,6 +193,38 @@ void require_xar_metadata_rejected(const std::filesystem::path& archive, const s
 }
 
 }  // namespace
+
+// Purpose: Verify that XAR UTC dates survive both publication modes.
+// Inputs: Independent XML with a pre-epoch file date, a future directory date and a file without a date.
+// Outputs: Preserves exact member times and payloads and uses the filesystem time for the undated member.
+TEST_CASE(xar_restore_preserves_explicit_utc_modification_times) {
+    using namespace std::chrono;
+    const auto root = test_temp_dir("xar-utc-times");
+    const auto archive = root / "input.xar";
+    const std::string toc = "<xar><toc><file><name>tree</name><type>directory</type><mtime>2042-01-01T19:04:06Z</mtime>"
+                            "<file><name>early.txt</name><type>file</type><mtime>1969-12-31T23:59:43Z</mtime>"
+                            "<data><length>1</length><offset>0</offset><size>1</size></data></file>"
+                            "<file><name>unset.txt</name><type>file</type>"
+                            "<data><length>1</length><offset>1</offset><size>1</size></data></file></file></toc></xar>";
+    const std::array<unsigned char, 2> heap{'a', 'b'};
+    write_xar_fixture(archive, toc, heap);
+    const auto expected = [](std::int64_t time) { return flitzzip_test::filesystem_time(sys_seconds{seconds{time}}); };
+    for (const bool staged : {false, true}) {
+        const auto output = root / (staged ? "staged" : "direct");
+        flitzzip::extract_with_publication_context({.destination = output, .validate_before_publish = staged},
+                                                   [&](const flitzzip::ExtractionDestination& target) {
+                                                       (void)flitzzip::extract_archive_as(flitzzip::ArchiveFormat::Xar,
+                                                                                          archive, target.directory,
+                                                                                          {.staging = target.staging});
+                                                   });
+        REQUIRE_EQ(std::filesystem::last_write_time(output / "tree"), expected(2272215846));
+        REQUIRE_EQ(std::filesystem::last_write_time(output / "tree" / "early.txt"), expected(-17));
+        REQUIRE_TRUE(std::filesystem::last_write_time(output / "tree" / "unset.txt") > expected(0));
+        REQUIRE_EQ(read_text_file(output / "tree" / "early.txt"), "a");
+        REQUIRE_EQ(read_text_file(output / "tree" / "unset.txt"), "b");
+    }
+    std::filesystem::remove_all(root);
+}
 
 // Purpose: Reject malformed entities and forbidden Unicode scalars before any filesystem publication.
 // Inputs: Empty, overflow, surrogate, out-of-range, unknown and unterminated XML references.

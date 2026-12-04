@@ -6,6 +6,8 @@
 
 namespace flitzzip {
 
+struct ExtractionDestination;
+
 // Purpose: Inventory an image’s primary ISO 9660 directory records.
 // Inputs: `archive_path` names the image to pin. Optional `checkpoint` may cancel metadata reads.
 // Outputs: Returns admitted directory entries, names, and extents. Use `verify_iso` to read payload extents.
@@ -25,5 +27,12 @@ OperationStats verify_iso(const std::filesystem::path& archive_path, const Progr
 // overwrite, or verified-file publication failures.
 OperationStats extract_iso(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                            bool overwrite, const ProgressCallback& progress_callback = {});
+
+// Purpose: Restore an ISO primary tree and its recording times using the selected publication context.
+// Inputs: `archive_path` and `progress_callback` follow `extract_iso`. `output` supplies the destination,
+// overwrite policy and active staged publication transaction when present.
+// Outputs: Returns completed archive statistics and hands off explicit directory dates for final publication.
+OperationStats extract_iso_in_context(const std::filesystem::path& archive_path, const ExtractionDestination& output,
+                                      const ProgressCallback& progress_callback);
 
 }  // namespace flitzzip

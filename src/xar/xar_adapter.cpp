@@ -78,6 +78,7 @@ struct XarEntry {
     std::uint64_t size = 0;
     XarEncoding encoding = XarEncoding::Stored;
     std::unique_ptr<XarMemberChecksums> checksums{};
+    std::optional<ArchiveTimestamp> modified;
 };
 
 struct XarTocChecksum {
@@ -110,6 +111,7 @@ struct XarFileContext {
     std::string encoding_style;
     bool has_encoding_style = false;
     std::unique_ptr<XarMemberChecksums> checksums;
+    std::optional<ArchiveTimestamp> modified;
 };
 
 // Purpose: Return true for XML whitespace characters used in XAR TOCs.
@@ -476,7 +478,7 @@ void finalize_xar_file(std::vector<XarFileContext>& stack, XarMetadata& metadata
     metadata.path_metadata_bytes = checked_add_archive_path_metadata_bytes(metadata.path_metadata_bytes, path.size(),
                                                                            "XAR retained entry path metadata");
     if (current.type == "directory") {
-        metadata.entries.push_back(XarEntry{.path = path, .directory = true});
+        metadata.entries.push_back(XarEntry{.path = path, .directory = true, .modified = current.modified});
     } else if (current.type == "file") {
         if (!current.has_offset || !current.has_size || !current.has_length) {
             throw ArchiveError("XAR file entry is missing data offset, size, or length");
@@ -490,6 +492,7 @@ void finalize_xar_file(std::vector<XarFileContext>& stack, XarMetadata& metadata
             .size = current.size,
             .encoding = xar_encoding_from_style(current.encoding_style),
             .checksums = std::move(current.checksums),
+            .modified = current.modified,
         });
     } else if (current.type == "symlink" || current.type == "hardlink") {
         throw SecurityError("XAR symbolic and hard links are not supported");
@@ -499,6 +502,35 @@ void finalize_xar_file(std::vector<XarFileContext>& stack, XarMetadata& metadata
         throw SecurityError("unsupported XAR file entry type: " + current.type);
     }
     stack.pop_back();
+}
+
+// Purpose: Decode the canonical UTC date used by a XAR member's mtime element.
+// Inputs: `text` is the optional XML text for YYYY-MM-DDTHH:MM:SSZ.
+// Outputs: Returns the representable UTC time or no value for an unspecified or invalid date.
+std::optional<ArchiveTimestamp> xar_modification_time(std::string_view text) {
+    const auto value = trim_ascii(text);
+    if (value.size() != 20U || value[4] != '-' || value[7] != '-' || value[10] != 'T' || value[13] != ':' ||
+        value[16] != ':' || value[19] != 'Z') {
+        return std::nullopt;
+    }
+    constexpr std::array offsets{0U, 5U, 8U, 11U, 14U, 17U};
+    std::array<unsigned, offsets.size()> fields{};
+    for (std::size_t index = 0; index < offsets.size(); ++index) {
+        const auto start = value.data() + offsets[index];
+        const auto end = start + (index == 0 ? 4U : 2U);
+        const auto parsed = std::from_chars(start, end, fields[index]);
+        if (parsed.ec != std::errc{} || parsed.ptr != end) {
+            return std::nullopt;
+        }
+    }
+    using namespace std::chrono;
+    const auto [y, m, d, hour, minute, second] = fields;
+    const auto calendar = year{static_cast<int>(y)} / month{m} / day{d};
+    if (!calendar.ok() || hour > 23U || minute > 59U || second > 59U) {
+        return std::nullopt;
+    }
+    const auto utc = sys_days{calendar} + hours{hour} + minutes{minute} + seconds{second};
+    return archive_timestamp_from_posix(utc.time_since_epoch().count(), 0);
 }
 
 // Purpose: Apply decoded XML text to the active XAR file context.
@@ -685,6 +717,12 @@ void consume_xar_toc_text(std::string_view xml, std::size_t start, std::size_t e
         apply_xar_member_checksum_text(*state.member_checksum, text);
     } else if (in_xar_toc_checksum(state)) {
         apply_xar_toc_checksum_text(state, text);
+    } else if (state.tag_stack.back() == "mtime" && state.tag_stack.size() >= 2U &&
+               state.tag_stack[state.tag_stack.size() - 2U] == "file" && !state.file_stack.empty()) {
+        auto& current = state.file_stack.back();
+        if (!current.modified) {
+            current.modified = xar_modification_time(text);
+        }
     } else {
         apply_xar_text(state.tag_stack.back(), text, state.file_stack, state.metadata);
     }
@@ -1172,18 +1210,26 @@ OperationStats verify_xar(const std::filesystem::path& archive_path, const Progr
     return stats;
 }
 
-// Purpose: Extract the supported XAR subset after TOC and complete payload prevalidation.
-// Inputs: `archive_path`, `destination`, overwrite policy, and optional progress callback describe the operation.
-// Outputs: Returns extraction telemetry or throws before retaining any unverified file.
 OperationStats extract_xar(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                            bool overwrite, const ProgressCallback& progress_callback) {
+    return extract_xar_in_context(archive_path, {.directory = destination, .overwrite = overwrite}, progress_callback);
+}
+
+OperationStats extract_xar_in_context(const std::filesystem::path& archive_path,
+                                      const ExtractionDestination& destination,
+                                      const ProgressCallback& progress_callback) {
     const auto started = std::chrono::steady_clock::now();
+    if (destination.staging && !destination.staging->owns_staging_directory(destination.directory)) {
+        throw ArchiveError("XAR restore requires its active extraction staging directory");
+    }
     const auto archive_source = pin_source_file(archive_path);
     const auto archive_size = archive_source.size();
     const auto validation_checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
     const auto metadata = validate_xar_contents(archive_source, validation_checkpoint);
 
-    create_verified_directories(destination);
+    auto timestamps =
+        collect_archive_directory_timestamps(metadata.entries, destination, &XarEntry::path, validation_checkpoint);
+    create_verified_directories(destination.directory);
     ProgressState progress;
     progress.start(OperationKind::Extract, metadata.total_file_bytes,
                    static_cast<std::uint64_t>(metadata.entries.size()));
@@ -1196,14 +1242,14 @@ OperationStats extract_xar(const std::filesystem::path& archive_path, const std:
     for (const auto& entry : metadata.entries) {
         progress.set_current(entry.path);
         publish_progress(progress, progress_callback);
-        const auto target = safe_join_archive_path(destination, entry.path, ArchivePathEncoding::Utf8);
+        const auto target = safe_join_archive_path(destination.directory, entry.path, ArchivePathEncoding::Utf8);
         if (entry.directory) {
             create_verified_directories(target);
             progress.finish_entry();
             publish_progress(progress, progress_callback);
             continue;
         }
-        if (!overwrite && std::filesystem::exists(target)) {
+        if (!destination.overwrite && std::filesystem::exists(target)) {
             throw SecurityError("refusing to overwrite existing XAR extraction target: " +
                                 path_diagnostic_utf8(target));
         }
@@ -1229,10 +1275,12 @@ OperationStats extract_xar(const std::filesystem::path& archive_path, const std:
             throw ArchiveError("failed to finalize temporary XAR extraction target: " + path_diagnostic_utf8(target));
         }
         publish_progress(progress, progress_callback);
-        publication.commit(overwrite);
+        publication.commit(destination.overwrite, entry.modified);
         progress.finish_entry();
         publish_progress(progress, progress_callback);
     }
+    publish_archive_directory_timestamps(destination, std::move(timestamps),
+                                         make_archive_progress_checkpoint(progress, progress_callback));
 
     OperationStats stats;
     stats.input_bytes = archive_size;

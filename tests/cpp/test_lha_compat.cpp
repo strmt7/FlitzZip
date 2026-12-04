@@ -1,8 +1,11 @@
 #include "test_compat_fixture.hpp"
+#include "test_archive_time.hpp"
 #include "test_util.hpp"
 #include "test_stream_progress.hpp"
 
 #include "core/archive_format.hpp"
+#include "core/archive_operations.hpp"
+#include "core/file_publish.hpp"
 #include "core/result.hpp"
 #include "core/resource_limits.hpp"
 #include "core/windows_handle.hpp"
@@ -10,6 +13,7 @@
 
 #include <array>
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -355,6 +359,50 @@ std::filesystem::path make_lha_cancellation_fixture(const std::filesystem::path&
 }
 
 }  // namespace
+
+// Purpose: Validate LHA Windows timestamp precedence and Unix fallback in both publication modes.
+// Inputs: Independently framed level-2 files with exact Unix seconds and optional 100 ns FILETIME metadata.
+// Outputs: Both modes restore the selected date and the complete payload.
+TEST_CASE(lha_restore_preserves_precise_modification_times) {
+    using namespace std::chrono;
+    const auto root = test_temp_dir("lha-modification-times");
+    constexpr std::int64_t fallback_seconds = 2272215846;
+    constexpr std::int64_t precise_seconds = 2272215847;
+    constexpr auto fraction = nanoseconds{123456700};
+    constexpr auto windows_ticks = (11644473600ULL + precise_seconds) * 10000000ULL + 1234567ULL;
+    for (const bool precise : {false, true}) {
+        auto member = stored_lha_member(2);
+        for (unsigned index = 0; index < 4U; ++index) {
+            member[15U + index] = static_cast<unsigned char>(fallback_seconds >> (index * 8U));
+        }
+        if (precise) {
+            member.insert(member.begin() + 35, 27, 0);
+            member[0] += 27;
+            member[35] = 27;
+            member[37] = 0x41;
+            for (unsigned index = 0; index < 8U; ++index) {
+                member[46U + index] = static_cast<unsigned char>(windows_ticks >> (index * 8U));
+            }
+        }
+        member.push_back(0);
+        const auto archive = root / "date.lzh";
+        write_lha_fixture(archive, member);
+        const auto expected =
+            sys_seconds{seconds{precise ? precise_seconds : fallback_seconds}} + (precise ? fraction : nanoseconds{0});
+        for (const bool staged : {false, true}) {
+            const auto output = root / (std::to_string(precise) + std::to_string(staged));
+            flitzzip::extract_with_publication_context({.destination = output, .validate_before_publish = staged},
+                                                       [&](const flitzzip::ExtractionDestination& target) {
+                                                           (void)flitzzip::extract_archive_as(
+                                                               flitzzip::ArchiveFormat::Lha, archive, target.directory,
+                                                               {.staging = target.staging});
+                                                       });
+            REQUIRE_EQ(read_text_file(output / "file.txt"), "hello world\n");
+            REQUIRE_EQ(std::filesystem::last_write_time(output / "file.txt"), flitzzip_test::filesystem_time(expected));
+        }
+    }
+    std::filesystem::remove_all(root);
+}
 
 // Independent stored framing covers empty and exact/tail transfer boundaries;
 // payload, progress totals and extraction telemetry must agree byte-for-byte.

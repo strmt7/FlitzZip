@@ -27,8 +27,8 @@ OperationStats create_zstd_archive(const std::vector<std::filesystem::path>& sou
     const auto& source = detail::single_stream_source(sources, "Zstandard");
     return detail::write_standalone_stream<ZstdInputStream, kZstdCopyBufferBytes>(
         source, output_archive, "Zstandard", options.verify_after_write, progress_callback,
-        [&](const std::filesystem::path& staged, std::uint64_t size) {
-            return ZstdOutputStream(staged, options.compression_level, size);
+        [&](const std::filesystem::path& staged, const PinnedSourceFile& pinned) {
+            return ZstdOutputStream(staged, options.compression_level, pinned.size());
         });
 }
 

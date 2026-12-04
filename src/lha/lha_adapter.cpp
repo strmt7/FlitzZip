@@ -16,6 +16,7 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <functional>
 #include <limits>
 #include <memory>
@@ -38,6 +39,7 @@ struct LhaEntry {
     std::string path;
     bool directory = false;
     std::uint64_t size = 0;
+    std::optional<ArchiveTimestamp> modified;
 };
 
 struct LhaMetadata {
@@ -184,6 +186,18 @@ bool lha_header_is_directory(const LHAFileHeader& header) {
     return std::strcmp(header.compress_method, LHA_COMPRESS_TYPE_DIR) == 0 && header.symlink_target == nullptr;
 }
 
+// Purpose: Select an LHA member's most precise modification time already decoded by Lhasa.
+// Inputs: `header` carries Unix seconds and optional Windows FILETIME metadata.
+// Outputs: Returns the representable precise time, falls back to nonzero Unix seconds, or returns no value.
+std::optional<ArchiveTimestamp> lha_modification_time(const LHAFileHeader& header) {
+    if ((header.extra_flags & LHA_FILE_WINDOWS_TIMESTAMPS) != 0U) {
+        if (const auto time = archive_timestamp_from_windows_ticks(header.win_modification_time)) {
+            return time;
+        }
+    }
+    return header.timestamp == 0 ? std::nullopt : archive_timestamp_from_posix(header.timestamp, 0);
+}
+
 // Purpose: Copy one required NUL-terminated Lhasa metadata string under an explicit byte bound.
 // Inputs: `value` is null or library-owned text, `max_bytes` is the permitted length, and `label` names diagnostics.
 // Outputs: Returns a bounded copy or throws without reading beyond `max_bytes + 1` bytes.
@@ -276,6 +290,7 @@ LhaMetadata scan_lha_metadata(const PinnedSourceFile& source, const ProgressChec
             .path = normalized_path,
             .directory = directory,
             .size = directory ? 0U : header->length,
+            .modified = lha_modification_time(*header),
         });
         validation_entries.push_back(ArchivePathValidationEntry{
             .path = normalized_path,
@@ -334,7 +349,7 @@ void publish_lha_payload(LHAReader* reader, const LhaEntry& entry, const std::fi
             throw ArchiveError("failed to finalize temporary LHA extraction target: " + path_diagnostic_utf8(target));
         }
         invoke_archive_checkpoint(checkpoint);
-        commit_verified_file(temporary, target, overwrite);
+        commit_verified_file(temporary, target, overwrite, entry.modified);
         cleanup_file_publish_target(temporary);
     } catch (...) {
         cleanup_file_publish_target(temporary);
@@ -366,7 +381,8 @@ void extract_lha_payloads(const PinnedSourceFile& source, const LhaMetadata& met
         }
         const auto& entry = metadata.entries[metadata_index++];
         const auto normalized_path = normalize_archive_path_key(lha_header_path(*header));
-        if (normalized_path != entry.path || lha_header_is_directory(*header) != entry.directory) {
+        if (normalized_path != entry.path || lha_header_is_directory(*header) != entry.directory ||
+            lha_modification_time(*header) != entry.modified) {
             throw ArchiveError("LHA extraction metadata changed between validation and write pass");
         }
 
@@ -393,12 +409,26 @@ void extract_lha_payloads(const PinnedSourceFile& source, const LhaMetadata& met
 // Outputs: Returns extraction telemetry or throws before retaining any unverified file.
 OperationStats extract_lha(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                            bool overwrite, const ProgressCallback& progress_callback) {
+    return extract_lha_in_context(archive_path, {.directory = destination, .overwrite = overwrite}, progress_callback);
+}
+
+OperationStats extract_lha_in_context(const std::filesystem::path& archive_path,
+                                      const ExtractionDestination& destination,
+                                      const ProgressCallback& progress_callback) {
     const auto started = std::chrono::steady_clock::now();
+    if (destination.staging && !destination.staging->owns_staging_directory(destination.directory)) {
+        throw ArchiveError("LHA restore requires its active extraction staging directory");
+    }
     const auto archive_source = pin_source_file(archive_path);
     const auto checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
     const auto metadata = scan_lha_metadata(archive_source, checkpoint);
-    create_verified_directories(destination);
-    extract_lha_payloads(archive_source, metadata, destination, overwrite, progress_callback);
+    auto timestamps = collect_archive_directory_timestamps(metadata.entries, destination, &LhaEntry::path, checkpoint);
+    create_verified_directories(destination.directory);
+    extract_lha_payloads(archive_source, metadata, destination.directory, destination.overwrite, progress_callback);
+    const auto observer = borrow_archive_progress_callback(std::cref(progress_callback));
+    publish_archive_directory_timestamps(
+        destination, std::move(timestamps),
+        make_archive_finishing_checkpoint(observer, metadata.total_file_bytes, metadata.entries.size()));
 
     OperationStats stats;
     stats.input_bytes = archive_source.size();

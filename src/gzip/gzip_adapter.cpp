@@ -11,11 +11,36 @@
 #include <chrono>
 #include <cstdint>
 #include <fstream>
+#include <limits>
+#include <optional>
 
 namespace flitzzip {
 namespace {
 
 constexpr std::size_t kGzipBufferBytes = 64U * 1024U;
+
+// Purpose: Obtain the representable MTIME value for a standalone Gzip source.
+// Inputs: `source` is the borrowed pinned regular file being compressed.
+// Outputs: Returns whole Unix seconds or zero when absent, unsupported, or outside the field's range.
+std::uint32_t gzip_source_modification_seconds(const PinnedSourceFile& source) {
+#ifdef _WIN32
+    const auto modified = archive_timestamp_from_windows_ticks(source.windows_modification_ticks());
+    if (!modified) {
+        return 0;
+    }
+    const auto utc = *modified;
+#else
+    std::error_code error;
+    const auto modified = std::filesystem::last_write_time(source.path(), error);
+    if (error) {
+        return 0;
+    }
+    const auto utc = std::chrono::file_clock::to_sys(modified);
+#endif
+    const auto seconds = std::chrono::floor<std::chrono::seconds>(utc).time_since_epoch().count();
+    return seconds > 0 && seconds <= std::numeric_limits<std::uint32_t>::max() ? static_cast<std::uint32_t>(seconds)
+                                                                               : 0U;
+}
 
 }  // namespace
 
@@ -27,8 +52,8 @@ OperationStats create_gzip_archive(const std::vector<std::filesystem::path>& sou
     detail::validate_stream_compression_level(options.compression_level, "Gzip");
     return detail::write_standalone_stream<GzipInputStream, kGzipBufferBytes>(
         source, output_archive, "Gzip", options.verify_after_write, progress_callback,
-        [&](const std::filesystem::path& staged, std::uint64_t) {
-            return GzipOutputStream(staged, options.compression_level);
+        [&](const std::filesystem::path& staged, const PinnedSourceFile& pinned) {
+            return GzipOutputStream(staged, options.compression_level, gzip_source_modification_seconds(pinned));
         });
 }
 
@@ -95,7 +120,8 @@ OperationStats extract_gzip_file(const std::filesystem::path& archive_path, cons
     if (!output) {
         throw ArchiveError("failed to finalize Gzip extraction target: " + path_diagnostic_utf8(target));
     }
-    publication.commit(overwrite);
+    const auto seconds = input.modification_seconds();
+    publication.commit(overwrite, seconds == 0 ? std::nullopt : archive_timestamp_from_posix(seconds, 0));
     progress.finish_entry();
     publish_progress(progress, progress_callback);
 
