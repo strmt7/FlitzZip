@@ -42,7 +42,7 @@ inline constexpr auto kUsageTopics = std::to_array<UsageTopic>({
      "[--z-alignment standard|flitzzip-legacy] [--] <archive>\n"
      "  Use formats --operations to find can_extract=true. Omit --format to detect the format automatically.\n"
      "  --member restores one FLZIP file by its case-sensitive path from inspect --json.\n",
-     "flitzzip_cli extract --member photos/scan.tif --output restored -- backup.flzip"},
+     "flitzzip_cli extract --output restored -- backup.zip"},
     {"inspect",
      "  flitzzip_cli inspect [--json] [--summary] [--output <directory> [--overwrite]] [--name-encoding utf8|system] "
      "[--expect-sha256 <64-hex-digits>] [--] <archive>\n"
