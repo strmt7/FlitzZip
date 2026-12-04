@@ -28,6 +28,16 @@ void create_verified_directories(const std::filesystem::path& directory);
 
 using ArchiveTimestamp = std::chrono::sys_time<std::chrono::duration<std::int64_t, std::ratio<1, 10'000'000>>>;
 
+// Purpose: Convert an archived Windows file time to a UTC modification time.
+// Inputs: `ticks` measures 100 ns units since 1601.
+// Outputs: Returns the representable instant. Zero and values outside the Windows time range have no time.
+std::optional<ArchiveTimestamp> archive_timestamp_from_windows_ticks(std::uint64_t ticks) noexcept;
+
+// Purpose: Convert a normalized POSIX seconds and nanoseconds pair to an archived Windows modification time.
+// Inputs: `seconds` measures Unix time and `nanoseconds` is the nonnegative fraction of that second.
+// Outputs: Returns a time at 100 ns precision or no value for an unrepresentable or invalid pair.
+std::optional<ArchiveTimestamp> archive_timestamp_from_posix(std::int64_t seconds, std::int32_t nanoseconds) noexcept;
+
 struct ArchiveDirectoryTimestamp {
     std::string relative_path;
     ArchiveTimestamp modified;
@@ -154,6 +164,13 @@ struct ExtractionDestination {
     bool overwrite = false;
     DirectoryPublishTransaction* staging = nullptr;
 };
+
+// Purpose: Publish explicit directory modification times once final child files are complete.
+// Inputs: `output` is the active extraction context, `timestamps` owns the eligible dates, and `checkpoint` may cancel.
+// Outputs: Restores times in direct mode or transfers them to the transaction for the final staged merge.
+void publish_archive_directory_timestamps(const ExtractionDestination& output,
+                                          std::vector<ArchiveDirectoryTimestamp> timestamps,
+                                          const std::function<void()>& checkpoint = {});
 
 // Purpose: Run an extraction adapter with direct or private staged publication.
 // Inputs: `options` supplies the final root, overwrite policy, staging request, and optional source session. Required

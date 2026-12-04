@@ -19,6 +19,7 @@
 #include <fstream>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -61,6 +62,7 @@ struct WimEntry {
     std::string output_path;
     bool directory = false;
     std::uint64_t size = 0;
+    std::optional<ArchiveTimestamp> modified;
 };
 
 struct WimMetadata {
@@ -484,6 +486,7 @@ void record_wim_entry(WimScanContext& context, const wimlib_dir_entry& entry) {
         .output_path = output_path,
         .directory = directory,
         .size = size,
+        .modified = archive_timestamp_from_posix(entry.last_write_time.tv_sec, entry.last_write_time.tv_nsec),
     });
     context.validation_entries->push_back(ArchivePathValidationEntry{
         .path = output_path,
@@ -576,12 +579,14 @@ ReservedFilePublishTarget reserve_wim_stage(const std::filesystem::path& destina
 }
 
 // Purpose: Copy one staged WIM payload through the standard verified publication path.
-// Inputs: `source` is the private staged file, `target` is the final safe output path, `expected_size` is the validated
-// file size, and `overwrite` controls replacement. The caller lends one buffer for successive payloads.
+// Inputs: `source` is the private staged file, `target` is the final safe output path, and `entry` supplies
+// the validated size and archived modification time. `overwrite` controls replacement. The caller lends
+// `buffer` for successive payloads. `progress` and `progress_callback` report transfer and allow cancellation.
 // Outputs: Publishes the file atomically or throws after cleaning the temporary publication target.
 void publish_staged_wim_file(const std::filesystem::path& source, const std::filesystem::path& target,
-                             std::uint64_t expected_size, bool overwrite, std::vector<char>& buffer,
-                             ProgressState& progress, const ProgressCallback& progress_callback) {
+                             const WimEntry& entry, bool overwrite, std::vector<char>& buffer, ProgressState& progress,
+                             const ProgressCallback& progress_callback) {
+    const auto expected_size = entry.size;
     const auto staged_source = pin_source_file(source);
     if (staged_source.size() != expected_size) {
         throw ArchiveError("staged WIM payload size does not match validated metadata: " +
@@ -621,7 +626,7 @@ void publish_staged_wim_file(const std::filesystem::path& source, const std::fil
         throw ArchiveError("failed to finalize temporary WIM extraction target: " + path_diagnostic_utf8(target));
     }
     publish_progress(progress, progress_callback);
-    commit_verified_file(temporary, target, overwrite);
+    commit_verified_file(temporary, target, overwrite, entry.modified);
 }
 
 // Purpose: Stage every WIM image through wimlib after metadata validation.
@@ -659,11 +664,30 @@ void publish_wim_entries(const WimMetadata& metadata, const std::filesystem::pat
         } else {
             const auto image_stage = stage / ("image-" + std::to_string(entry.image));
             const auto source = join_normalized_path(image_stage, entry.source_path);
-            publish_staged_wim_file(source, target, entry.size, overwrite, buffer, progress, progress_callback);
+            publish_staged_wim_file(source, target, entry, overwrite, buffer, progress, progress_callback);
         }
         progress.finish_entry();
         publish_progress(progress, progress_callback);
     }
+}
+
+// Purpose: Collect explicit directory times before the WIM restore changes its destination.
+// Inputs: `metadata` owns the admitted entries, `output` supplies publication policy, and `checkpoint` may cancel.
+// Outputs: Returns eligible directory times. Existing direct destinations keep their filesystem time without overwrite.
+std::vector<ArchiveDirectoryTimestamp> wim_directory_timestamps(const WimMetadata& metadata,
+                                                                const ExtractionDestination& output,
+                                                                const ProgressCheckpoint& checkpoint) {
+    std::vector<ArchiveDirectoryTimestamp> times;
+    for (const auto& entry : metadata.entries) {
+        if (entry.directory && entry.modified) {
+            invoke_archive_checkpoint(checkpoint);
+            times.push_back({entry.output_path, *entry.modified});
+        }
+    }
+    if (!output.staging && !output.overwrite) {
+        skip_existing_archive_directory_timestamps(output.directory, times, checkpoint);
+    }
+    return times;
 }
 #endif
 
@@ -671,8 +695,16 @@ void publish_wim_entries(const WimMetadata& metadata, const std::filesystem::pat
 
 OperationStats extract_wim(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                            bool overwrite, const ProgressCallback& progress_callback) {
+    return extract_wim_in_context(archive_path, {.directory = destination, .overwrite = overwrite}, progress_callback);
+}
+
+OperationStats extract_wim_in_context(const std::filesystem::path& archive_path, const ExtractionDestination& output,
+                                      const ProgressCallback& progress_callback) {
 #if defined(_WIN32)
     const auto started = std::chrono::steady_clock::now();
+    if (output.staging && !output.staging->owns_staging_directory(output.directory)) {
+        throw ArchiveError("WIM restore requires its active extraction staging directory");
+    }
     if (has_split_wim_extension(archive_path)) {
         throw ArchiveError("split WIM (.swm) extraction is not implemented yet; use a standalone .wim archive");
     }
@@ -681,13 +713,18 @@ OperationStats extract_wim(const std::filesystem::path& archive_path, const std:
     WimProgressObserver native_progress(progress_callback);
     const auto validation_checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
     const auto metadata = scan_wim_metadata(runtime, archive_source.path(), validation_checkpoint, native_progress);
-    create_verified_directories(destination);
+    auto timestamps = wim_directory_timestamps(metadata, output, validation_checkpoint);
+    create_verified_directories(output.directory);
     {
-        const auto stage = reserve_wim_stage(destination);
+        const auto stage = reserve_wim_stage(output.directory);
         stage_wim_images(runtime, archive_source.path(), metadata, stage.directory, validation_checkpoint,
                          native_progress);
-        publish_wim_entries(metadata, destination, stage.directory, overwrite, progress_callback);
+        publish_wim_entries(metadata, output.directory, stage.directory, output.overwrite, progress_callback);
     }
+    const auto observer = borrow_archive_progress_callback(std::cref(progress_callback));
+    publish_archive_directory_timestamps(
+        output, std::move(timestamps),
+        make_archive_finishing_checkpoint(observer, metadata.total_file_bytes, metadata.entries.size()));
 
     OperationStats stats;
     stats.input_bytes = archive_source.size();
@@ -698,8 +735,7 @@ OperationStats extract_wim(const std::filesystem::path& archive_path, const std:
     return stats;
 #else
     (void)archive_path;
-    (void)destination;
-    (void)overwrite;
+    (void)output;
     (void)progress_callback;
     throw ArchiveError("WIM extraction is available only in Windows x64 builds");
 #endif

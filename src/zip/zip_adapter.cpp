@@ -303,7 +303,6 @@ template <typename Visitor> void visit_zip_extra_records(std::span<const unsigne
 std::optional<ArchiveTimestamp> read_zip_ntfs_time(std::span<const unsigned char> body) {
     constexpr std::size_t reserved_bytes = 4;
     constexpr std::size_t time_record_bytes = 24;
-    constexpr auto unix_epoch = 11644473600LL * 10'000'000;
     std::optional<ArchiveTimestamp> result;
     if (body.size() >= reserved_bytes) {
         visit_zip_extra_records(body.subspan(reserved_bytes), [&](auto tag, auto data) {
@@ -311,9 +310,7 @@ std::optional<ArchiveTimestamp> read_zip_ntfs_time(std::span<const unsigned char
                 return;
             }
             const auto ticks = MZ_READ_LE64(data.data());
-            if (ticks != 0 && ticks <= static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())) {
-                result = ArchiveTimestamp{ArchiveTimestamp::duration{static_cast<std::int64_t>(ticks) - unix_epoch}};
-            }
+            result = archive_timestamp_from_windows_ticks(ticks);
         });
     }
     return result;
@@ -813,12 +810,8 @@ OperationStats extract_zip_in_context(const std::filesystem::path& requested_arc
         commit_verified_file(temporary_target, target, overwrite, modified);
         progress.finish_entry();
     }
-    if (staging) {
-        staging->set_directory_timestamps(destination, std::move(directory_timestamps));
-    } else {
-        restore_archive_directory_timestamps(destination, directory_timestamps,
-                                             [&] { publish_progress(progress, progress_callback); });
-    }
+    publish_archive_directory_timestamps(output, std::move(directory_timestamps),
+                                         [&] { publish_progress(progress, progress_callback); });
     publish_progress(progress, progress_callback);
 
     OperationStats stats;

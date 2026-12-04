@@ -4,9 +4,11 @@
 #include "test_util.hpp"
 
 #include "core/archive_format.hpp"
+#include "core/archive_operations.hpp"
 #include "core/file_publish.hpp"
 #include "core/path_text.hpp"
 #include "core/result.hpp"
+#include "core/windows_handle.hpp"
 #include "wim/wim_adapter.hpp"
 
 #if defined(_MSC_VER)
@@ -226,6 +228,60 @@ TEST_CASE(wim_fixture_extracts_with_native_adapter) {
     REQUIRE_EQ(read_text(destination / "root.txt"), std::string("wim-root"));
     REQUIRE_EQ(read_text(destination / "nested" / "hello.txt"), std::string("hello wim"));
     flitzzip_test::export_compat_fixture(fixture, destination);
+}
+
+// Purpose: Preserve WIM file and explicit directory times through public extraction.
+// Inputs: A library-written WIM with a fractional future file time and a pre-epoch directory time.
+// Outputs: Checks exact FILETIME ticks for both publication modes and the overwrite policy for an existing directory.
+TEST_CASE(wim_restore_preserves_file_and_directory_times) {
+    flitzzip_test::ScopedTestDirectory root{test_temp_dir("wim-modification-times")};
+    (void)flitzzip::extract_wim(wim_fixture_path("basic.wim"), root.path / "initialize", false);
+    const auto source = root.path / "source";
+    std::filesystem::create_directories(source / "empty");
+    std::ofstream(source / "data.bin", std::ios::binary) << "archived payload";
+    constexpr auto unix_epoch = 11644473600ULL * 10'000'000;
+    constexpr auto file_time = unix_epoch + 22722446461234567ULL;
+    constexpr auto dir_time = unix_epoch - 11'234'567ULL;
+    constexpr auto old_time = unix_epoch + 631152000ULL * 10'000'000;
+    const auto set_time = [](const std::filesystem::path& path, std::uint64_t ticks) {
+        const auto absolute = flitzzip::windows_api_path(path);
+        const flitzzip::windows_detail::HandleOwner handle(
+            CreateFileW(absolute.c_str(), FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                        nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr));
+        REQUIRE_TRUE(handle.get() != INVALID_HANDLE_VALUE);
+        const ULARGE_INTEGER encoded{.QuadPart = ticks};
+        const FILETIME time{encoded.LowPart, encoded.HighPart};
+        REQUIRE_TRUE(SetFileTime(handle.get(), nullptr, nullptr, &time) != 0);
+    };
+    const auto get_time = [](const std::filesystem::path& path) {
+        WIN32_FILE_ATTRIBUTE_DATA data{};
+        REQUIRE_TRUE(GetFileAttributesExW(flitzzip::windows_api_path(path).c_str(), GetFileExInfoStandard, &data));
+        return static_cast<std::uint64_t>(data.ftLastWriteTime.dwHighDateTime) << 32U |
+               data.ftLastWriteTime.dwLowDateTime;
+    };
+    set_time(source / "data.bin", file_time);
+    set_time(source / "empty", dir_time);
+    const auto archive = root.path / "dates.wim";
+    write_unicode_wim_fixture(source, archive, 1);
+    for (const bool staged : {false, true}) {
+        const auto output = root.path / (staged ? "staged" : "direct");
+        const auto empty = output / "empty";
+        std::filesystem::create_directories(empty);
+        set_time(empty, old_time);
+        for (const bool overwrite : {false, true}) {
+            flitzzip::extract_with_publication_context(
+                {.destination = output, .overwrite = overwrite, .validate_before_publish = staged},
+                [&](const flitzzip::ExtractionDestination& target) {
+                    auto stats = flitzzip::extract_archive_as(
+                        flitzzip::ArchiveFormat::Wim, archive, target.directory,
+                        {.native = {.overwrite = target.overwrite}, .staging = target.staging});
+                    REQUIRE_EQ(stats.entries, 2U);
+                });
+            REQUIRE_EQ(read_text(output / "data.bin"), "archived payload");
+            REQUIRE_EQ(get_time(output / "data.bin"), file_time);
+            REQUIRE_EQ(get_time(empty), overwrite ? dir_time : old_time);
+        }
+    }
 }
 
 TEST_CASE(wim_copy_window_preserves_mixed_sizes_and_nested_names) {

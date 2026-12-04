@@ -34,6 +34,31 @@
 
 namespace flitzzip {
 
+namespace {
+constexpr std::int64_t kUnixEpochInWindowsSeconds = 11644473600LL;
+constexpr auto kArchiveTicksPerSecond = ArchiveTimestamp::duration::period::den;
+constexpr auto kNanosecondsPerArchiveTick = std::nano::den / kArchiveTicksPerSecond;
+constexpr auto kWindowsEpochTicks = kUnixEpochInWindowsSeconds * kArchiveTicksPerSecond;
+}  // namespace
+
+std::optional<ArchiveTimestamp> archive_timestamp_from_windows_ticks(std::uint64_t ticks) noexcept {
+    if (ticks == 0 || ticks > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())) {
+        return std::nullopt;
+    }
+    return ArchiveTimestamp{ArchiveTimestamp::duration{static_cast<std::int64_t>(ticks) - kWindowsEpochTicks}};
+}
+
+std::optional<ArchiveTimestamp> archive_timestamp_from_posix(std::int64_t seconds, std::int32_t nanoseconds) noexcept {
+    constexpr auto latest =
+        std::numeric_limits<std::int64_t>::max() / kArchiveTicksPerSecond - kUnixEpochInWindowsSeconds;
+    if (seconds < -kUnixEpochInWindowsSeconds || seconds > latest || nanoseconds < 0 || nanoseconds >= std::nano::den) {
+        return std::nullopt;
+    }
+    const auto ticks = static_cast<std::uint64_t>(seconds + kUnixEpochInWindowsSeconds) * kArchiveTicksPerSecond;
+    return archive_timestamp_from_windows_ticks(ticks +
+                                                static_cast<std::uint64_t>(nanoseconds / kNanosecondsPerArchiveTick));
+}
+
 class FilePublishReservationState {
   public:
     std::filesystem::path target;
@@ -579,12 +604,11 @@ void publish_quarantine_file(const std::filesystem::path& source, const std::fil
 // Inputs: `modified` measures 100 ns units from the Unix epoch.
 // Outputs: Returns a file time or throws when Windows cannot represent the instant.
 FILETIME archive_file_time(ArchiveTimestamp modified) {
-    constexpr auto unix_epoch = 11644473600LL * 10'000'000;
     const auto ticks = modified.time_since_epoch().count();
-    if (ticks <= -unix_epoch || ticks > std::numeric_limits<std::int64_t>::max() - unix_epoch) {
+    if (ticks <= -kWindowsEpochTicks || ticks > std::numeric_limits<std::int64_t>::max() - kWindowsEpochTicks) {
         throw ArchiveError("archive timestamp is outside the Windows file time range");
     }
-    const ULARGE_INTEGER encoded{.QuadPart = static_cast<ULONGLONG>(ticks + unix_epoch)};
+    const ULARGE_INTEGER encoded{.QuadPart = static_cast<ULONGLONG>(ticks + kWindowsEpochTicks)};
     return {encoded.LowPart, encoded.HighPart};
 }
 #else
@@ -771,6 +795,16 @@ void DirectoryPublishTransaction::set_directory_timestamps(const std::filesystem
         throw ArchiveError("directory timestamps require their active extraction staging directory");
     }
     directory_timestamps_ = std::move(timestamps);
+}
+
+void publish_archive_directory_timestamps(const ExtractionDestination& output,
+                                          std::vector<ArchiveDirectoryTimestamp> timestamps,
+                                          const std::function<void()>& checkpoint) {
+    if (output.staging) {
+        output.staging->set_directory_timestamps(output.directory, std::move(timestamps));
+    } else {
+        restore_archive_directory_timestamps(output.directory, timestamps, checkpoint);
+    }
 }
 
 void DirectoryPublishTransaction::publish(bool overwrite, const std::function<void()>& checkpoint,

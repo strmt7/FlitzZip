@@ -7,6 +7,7 @@
 namespace flitzzip {
 
 class DirectoryPublishTransaction;
+struct ExtractionDestination;
 
 // Purpose: Inventory a 7z archive using the SDK's bounded metadata reader.
 // Inputs: `archive_path` names the archive to pin and optional `checkpoint` may cancel metadata work.
@@ -34,5 +35,13 @@ OperationStats extract_7z(const std::filesystem::path& archive_path, const std::
 OperationStats extract_7z_staged(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                                  const DirectoryPublishTransaction& staging,
                                  const ProgressCallback& progress_callback = {});
+
+// Purpose: Restore 7z payloads and modification times through direct or staged publication.
+// Inputs: `archive_path` names the source, `output` specifies the destination and transaction, and
+// `progress_callback` may cancel during validation or publication.
+// Outputs: Returns completed archive statistics. Applies explicit directory times after direct restore or
+// transfers them to the transaction. Staged extraction decodes payloads once.
+OperationStats extract_7z_in_context(const std::filesystem::path& archive_path, const ExtractionDestination& output,
+                                     const ProgressCallback& progress_callback);
 
 }  // namespace flitzzip

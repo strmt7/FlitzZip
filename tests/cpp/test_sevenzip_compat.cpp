@@ -7,9 +7,11 @@
 #include "core/archive_operations.hpp"
 #include "core/file_publish.hpp"
 #include "core/checksum.hpp"
+#include "core/path_text.hpp"
 #include "core/result.hpp"
 #include "core/resource_limits.hpp"
 #include "core/stream_position.hpp"
+#include "core/windows_handle.hpp"
 #include "sevenzip/sevenzip_adapter.hpp"
 
 #include <array>
@@ -24,6 +26,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include <windows.h>
 
 namespace {
 
@@ -326,6 +329,75 @@ TEST_CASE(sevenzip_extraction_reads_nested_payload) {
     REQUIRE_TRUE(!stats.gpu_used);
     REQUIRE_EQ(read_text_file(output / "nested" / "payload.txt"), "sevenzip payload");
     flitzzip_test::export_compat_fixture(archive, output);
+}
+
+// Purpose: Preserve the modification times explicitly present in a 7z FilesInfo record.
+// Inputs: An empty directory, a timed empty file and an empty file without a defined timestamp.
+// Outputs: Checks exact FILETIME ticks for direct and staged restore, including overwrite on an existing directory.
+TEST_CASE(sevenzip_restore_preserves_defined_modification_times) {
+    flitzzip_test::ScopedTestDirectory root{test_temp_dir("7z-modification-time")};
+    constexpr auto unix_epoch = 11644473600ULL * 10'000'000;
+    constexpr auto file_time = unix_epoch + 22722446461234567ULL;
+    constexpr auto dir_time = unix_epoch - 11'234'567ULL;
+    constexpr auto old_time = unix_epoch + 631152000ULL * 10'000'000;
+    const std::array<std::u16string_view, 3> names{u"empty", u"timed.bin", u"absent.bin"};
+    std::vector<unsigned char> name_field{0};
+    for (const auto name : names) {
+        for (const auto unit : name) {
+            name_field.push_back(static_cast<unsigned char>(unit & 0xFFU));
+            name_field.push_back(static_cast<unsigned char>(unit >> 8U));
+        }
+        name_field.insert(name_field.end(), {0, 0});
+    }
+    // FilesInfo has three empty streams. The second and third entries are regular empty files.
+    std::vector<unsigned char> metadata{1, 5, 3, 14, 1, 0xE0, 15, 1, 0x60, 17, 0xFF};
+    append_le64(metadata, name_field.size());
+    metadata.insert(metadata.end(), name_field.begin(), name_field.end());
+    // MTime contains a present-bit vector with dates for the first two entries only.
+    metadata.insert(metadata.end(), {20, 19, 0, 0xC0, 0});
+    append_le64(metadata, dir_time);
+    append_le64(metadata, file_time);
+    metadata.insert(metadata.end(), {0, 0});
+    const auto archive = root.path / "times.7z";
+    write_7z_fixture(archive, make_unencoded_7z(metadata));
+
+    const auto get_time = [](const std::filesystem::path& path) {
+        WIN32_FILE_ATTRIBUTE_DATA data{};
+        REQUIRE_TRUE(GetFileAttributesExW(flitzzip::windows_api_path(path).c_str(), GetFileExInfoStandard, &data));
+        return static_cast<std::uint64_t>(data.ftLastWriteTime.dwHighDateTime) << 32U |
+               data.ftLastWriteTime.dwLowDateTime;
+    };
+    for (const bool staged : {false, true}) {
+        const auto output = root.path / (staged ? "staged" : "direct");
+        const auto empty = output / "empty";
+        std::filesystem::create_directories(empty);
+        {
+            const auto path = flitzzip::windows_api_path(empty);
+            const flitzzip::windows_detail::HandleOwner handle(
+                CreateFileW(path.c_str(), FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                            nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr));
+            REQUIRE_TRUE(handle.get() != INVALID_HANDLE_VALUE);
+            const ULARGE_INTEGER encoded{.QuadPart = old_time};
+            const FILETIME time{encoded.LowPart, encoded.HighPart};
+            REQUIRE_TRUE(SetFileTime(handle.get(), nullptr, nullptr, &time) != 0);
+        }
+        for (const bool overwrite : {false, true}) {
+            flitzzip::extract_with_publication_context(
+                {.destination = output, .overwrite = overwrite, .validate_before_publish = staged},
+                [&](const flitzzip::ExtractionDestination& target) {
+                    const auto stats = flitzzip::extract_archive_as(
+                        flitzzip::ArchiveFormat::SevenZip, archive, target.directory,
+                        {.native = {.overwrite = target.overwrite}, .staging = target.staging});
+                    REQUIRE_EQ(stats.entries, names.size());
+                    REQUIRE_EQ(stats.output_bytes, 0U);
+                });
+            REQUIRE_EQ(std::filesystem::file_size(output / "timed.bin"), 0U);
+            REQUIRE_EQ(std::filesystem::file_size(output / "absent.bin"), 0U);
+            REQUIRE_EQ(get_time(output / "timed.bin"), file_time);
+            REQUIRE_TRUE(get_time(output / "absent.bin") != file_time);
+            REQUIRE_EQ(get_time(empty), overwrite ? dir_time : old_time);
+        }
+    }
 }
 
 // Purpose: Read a Deflate-coded 7z archive from an independent writer.

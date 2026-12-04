@@ -72,21 +72,14 @@ OperationStats extract_compat(const Path& archive, const Path& output, const Arc
     return Extract(archive, output, options.native.overwrite, progress);
 }
 
-// Purpose: Route ZIP and ZIPX restores with the active directory timestamp transaction, if any.
-// Inputs: Archive and output paths, extraction policies and the borrowed progress observer.
-// Outputs: Returns the adapter statistics after readback or propagates its failures.
-OperationStats extract_zip_route(const Path& archive, const Path& output, const ArchiveExtractionOptions& options,
-                                 const ProgressCallback& progress) {
-    return extract_zip_in_context(
-        archive, {.directory = output, .overwrite = options.native.overwrite, .staging = options.staging}, progress);
-}
-
-OperationStats extract_7z_route(const Path& archive, const Path& output, const ArchiveExtractionOptions& options,
-                                const ProgressCallback& progress) {
-    if (options.staging != nullptr) {
-        return extract_7z_staged(archive, output, *options.staging, progress);
-    }
-    return extract_7z(archive, output, options.native.overwrite, progress);
+// Purpose: Route extraction with the active directory timestamp transaction, if any.
+// Inputs: `archive` and `output` select the restore paths. `options` defines publication and `progress` observes it.
+// Outputs: Returns the selected adapter's statistics or propagates its failures.
+template <auto Extract>
+OperationStats extract_context_route(const Path& archive, const Path& output, const ArchiveExtractionOptions& options,
+                                     const ProgressCallback& progress) {
+    return Extract(archive, {.directory = output, .overwrite = options.native.overwrite, .staging = options.staging},
+                   progress);
 }
 
 template <EncodedExtractor Extract>
@@ -173,7 +166,7 @@ constexpr auto kArchiveRoutes = std::to_array<ArchiveRoute>({
      .verify = verify_native},
     {.format = ArchiveFormat::Zip,
      .label = "ZIP/ZIPX",
-     .extract = extract_zip_route,
+     .extract = extract_context_route<extract_zip_in_context>,
      .create = create_zip,
      .accepts_compression_level = true,
      .create_label = "ZIP",
@@ -181,9 +174,12 @@ constexpr auto kArchiveRoutes = std::to_array<ArchiveRoute>({
      .verify = verify_compat<verify_zip>},
     {.format = ArchiveFormat::Zipx,
      .label = "ZIP/ZIPX",
-     .extract = extract_zip_route,
+     .extract = extract_context_route<extract_zip_in_context>,
      .verify = verify_compat<verify_zip>},
-    {.format = ArchiveFormat::SevenZip, .label = "7z", .extract = extract_7z_route, .verify = verify_compat<verify_7z>},
+    {.format = ArchiveFormat::SevenZip,
+     .label = "7z",
+     .extract = extract_context_route<extract_7z_in_context>,
+     .verify = verify_compat<verify_7z>},
     {.format = ArchiveFormat::Tar,
      .label = "TAR",
      .extract = extract_tar_route<ArchiveFormat::Tar>,
@@ -299,7 +295,7 @@ constexpr auto kArchiveRoutes = std::to_array<ArchiveRoute>({
      .extract = extract_encoded<extract_rpm>,
      .verify = verify_encoded<verify_rpm>},
     {ArchiveFormat::Lha, "LHA", extract_compat<extract_lha>},
-    {ArchiveFormat::Wim, "WIM", extract_compat<extract_wim>},
+    {ArchiveFormat::Wim, "WIM", extract_context_route<extract_wim_in_context>},
     {.format = ArchiveFormat::Xar,
      .label = "XAR",
      .extract = extract_compat<extract_xar>,

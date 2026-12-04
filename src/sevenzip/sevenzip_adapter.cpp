@@ -22,6 +22,7 @@
 #include <fstream>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <type_traits>
@@ -48,6 +49,7 @@ struct SevenZipEntry {
     std::string path;
     bool directory = false;
     std::uint64_t size = 0;
+    std::optional<ArchiveTimestamp> modified;
 };
 
 struct SevenZipMetadata {
@@ -437,6 +439,18 @@ void reject_unsupported_7z_attributes(const CSzArEx& database, UInt32 index, boo
     }
 }
 
+// Purpose: Read a 7z entry's optional modification time.
+// Inputs: `database` is the parsed SDK archive and `index` selects an entry in that archive.
+// Outputs: Returns the defined, representable UTC time or no value.
+std::optional<ArchiveTimestamp> sevenzip_modification_time(const CSzArEx& database, UInt32 index) {
+    const auto& times = database.MTime;
+    if (!times.Vals || !SzBitWithVals_Check(&times, index)) {
+        return std::nullopt;
+    }
+    const auto& stamp = times.Vals[index];
+    return archive_timestamp_from_windows_ticks(static_cast<std::uint64_t>(stamp.High) << 32U | stamp.Low);
+}
+
 // Purpose: Build and validate FlitzZip metadata from a parsed 7z database.
 // Inputs: `database` is the parsed SDK archive.
 // Outputs: Returns all entries and total output size after archive-wide path validation.
@@ -467,6 +481,7 @@ SevenZipMetadata scan_7z_metadata(CSzArEx& database, const ProgressCheckpoint& c
             .path = normalized,
             .directory = directory,
             .size = static_cast<std::uint64_t>(size),
+            .modified = sevenzip_modification_time(database, index),
         });
         validation_entries.push_back(ArchivePathValidationEntry{
             .path = normalized,
@@ -533,7 +548,7 @@ void publish_7z_payload(const std::filesystem::path& destination, const SevenZip
             throw ArchiveError("failed to finalize temporary 7z extraction target: " + path_diagnostic_utf8(target));
         }
         publish_progress(progress, progress_callback);
-        commit_verified_file(temporary, target, overwrite);
+        commit_verified_file(temporary, target, overwrite, entry.modified);
         cleanup_file_publish_target(temporary);
     } catch (...) {
         cleanup_file_publish_target(temporary);
@@ -616,9 +631,31 @@ namespace {
 
 enum class PayloadValidation { BeforeWriting, DuringWriting };
 
-OperationStats extract_7z_impl(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
-                               bool overwrite, PayloadValidation validation,
-                               const ProgressCallback& progress_callback) {
+// Purpose: Collect explicit directory times before 7z extraction changes the destination tree.
+// Inputs: `metadata` lists admitted entries, `output` supplies publication policy, and `checkpoint` may cancel.
+// Outputs: Returns the eligible directory times for direct publication or the final staged merge.
+std::vector<ArchiveDirectoryTimestamp> sevenzip_directory_timestamps(const SevenZipMetadata& metadata,
+                                                                     const ExtractionDestination& output,
+                                                                     const ProgressCheckpoint& checkpoint) {
+    std::vector<ArchiveDirectoryTimestamp> timestamps;
+    for (const auto& entry : metadata.entries) {
+        if (entry.directory && entry.modified) {
+            invoke_archive_checkpoint(checkpoint);
+            timestamps.push_back({entry.path, *entry.modified});
+        }
+    }
+    if (!output.staging && !output.overwrite) {
+        skip_existing_archive_directory_timestamps(output.directory, timestamps, checkpoint);
+    }
+    return timestamps;
+}
+
+// Purpose: Extract 7z payloads and modification times using the selected validation policy.
+// Inputs: `archive_path` names the source, `output` supplies publication policy, `validation` selects when to
+// check decoded bytes, and `progress_callback` observes or cancels the operation.
+// Outputs: Returns statistics after payload publication and directory metadata handoff.
+OperationStats extract_7z_impl(const std::filesystem::path& archive_path, const ExtractionDestination& output,
+                               PayloadValidation validation, const ProgressCallback& progress_callback) {
     const auto started = std::chrono::steady_clock::now();
     const auto archive_source = pin_source_file(archive_path);
     const auto validation_checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
@@ -627,8 +664,13 @@ OperationStats extract_7z_impl(const std::filesystem::path& archive_path, const 
     if (validation == PayloadValidation::BeforeWriting) {
         validate_7z_payloads(archive, metadata, validation_checkpoint);
     }
-    create_verified_directories(destination);
-    extract_7z_payloads(archive, metadata, destination, overwrite, progress_callback);
+    auto timestamps = sevenzip_directory_timestamps(metadata, output, validation_checkpoint);
+    create_verified_directories(output.directory);
+    extract_7z_payloads(archive, metadata, output.directory, output.overwrite, progress_callback);
+    const auto observer = borrow_archive_progress_callback(std::cref(progress_callback));
+    publish_archive_directory_timestamps(
+        output, std::move(timestamps),
+        make_archive_finishing_checkpoint(observer, metadata.total_file_bytes, metadata.entries.size()));
 
     OperationStats stats;
     stats.input_bytes = archive_source.size();
@@ -643,7 +685,7 @@ OperationStats extract_7z_impl(const std::filesystem::path& archive_path, const 
 
 OperationStats extract_7z(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                           bool overwrite, const ProgressCallback& progress_callback) {
-    return extract_7z_impl(archive_path, destination, overwrite, PayloadValidation::BeforeWriting, progress_callback);
+    return extract_7z_in_context(archive_path, {.directory = destination, .overwrite = overwrite}, progress_callback);
 }
 
 OperationStats extract_7z_staged(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
@@ -652,7 +694,17 @@ OperationStats extract_7z_staged(const std::filesystem::path& archive_path, cons
     if (!staging.owns_staging_directory(destination)) {
         throw ArchiveError("7z staging destination does not match an active publication transaction");
     }
-    return extract_7z_impl(archive_path, destination, false, PayloadValidation::DuringWriting, progress_callback);
+    return extract_7z_impl(archive_path, {.directory = destination}, PayloadValidation::DuringWriting,
+                           progress_callback);
+}
+
+OperationStats extract_7z_in_context(const std::filesystem::path& archive_path, const ExtractionDestination& output,
+                                     const ProgressCallback& progress_callback) {
+    if (output.staging && !output.staging->owns_staging_directory(output.directory)) {
+        throw ArchiveError("7z staging destination does not match an active publication transaction");
+    }
+    const auto validation = output.staging ? PayloadValidation::DuringWriting : PayloadValidation::BeforeWriting;
+    return extract_7z_impl(archive_path, output, validation, progress_callback);
 }
 
 }  // namespace flitzzip

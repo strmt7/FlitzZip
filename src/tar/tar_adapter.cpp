@@ -858,19 +858,6 @@ std::vector<ArchiveDirectoryTimestamp> collect_tar_directory_timestamps(const Ta
     return timestamps;
 }
 
-// Purpose: Publish explicit directory dates after child payloads have been restored.
-// Inputs: `output` is the active extraction context, `timestamps` owns the eligible dates, and `checkpoint` may cancel.
-// Outputs: Restores times in direct mode or transfers them to the transaction for the final staged merge.
-void publish_tar_directory_timestamps(const ExtractionDestination& output,
-                                      std::vector<ArchiveDirectoryTimestamp> timestamps,
-                                      const ProgressCheckpoint& checkpoint) {
-    if (output.staging) {
-        output.staging->set_directory_timestamps(output.directory, std::move(timestamps));
-    } else {
-        restore_archive_directory_timestamps(output.directory, timestamps, checkpoint);
-    }
-}
-
 // Purpose: Report the filename a user will see on disk before publishing its contents.
 // Inputs: The admitted entry, its progress state and an optional synchronous observer.
 // Outputs: Notifies the observer with the inventory's UTF-8 name and propagates observer failures.
@@ -1012,11 +999,7 @@ std::optional<ArchiveTimestamp> read_tar_source_time(const ManifestEntry& entry)
         const auto& time = metadata.ftLastWriteTime;
         ticks = static_cast<std::uint64_t>(time.dwHighDateTime) << 32U | time.dwLowDateTime;
     }
-    if (ticks == 0 || ticks > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())) {
-        return std::nullopt;
-    }
-    return ArchiveTimestamp{ArchiveTimestamp::duration{static_cast<std::int64_t>(ticks) -
-                                                       static_cast<std::int64_t>(tar_detail::unix_epoch_ticks)}};
+    return archive_timestamp_from_windows_ticks(ticks);
 #else
     std::error_code error;
     const auto time = std::filesystem::last_write_time(entry.source_path, error);
@@ -1094,7 +1077,7 @@ OperationStats extract_filtered_tar(const std::filesystem::path& archive_path, c
     extract_tar_stream_entries(extract_input, scanned, output.directory, output.overwrite, progress, progress_callback);
     finish_archive_stream(
         extract_input, make_archive_finishing_checkpoint(observer, scanned.total_file_bytes, scanned.entries.size()));
-    publish_tar_directory_timestamps(output, std::move(timestamps), read_checkpoint);
+    publish_archive_directory_timestamps(output, std::move(timestamps), read_checkpoint);
 
     OperationStats stats;
     stats.input_bytes = extract_input.input_bytes();
@@ -1166,7 +1149,7 @@ void detail::extract_validated_tar_stream(std::istream& input, const TarScanResu
     const auto checkpoint = make_archive_progress_checkpoint(progress, progress_callback);
     auto timestamps = collect_tar_directory_timestamps(scanned, output, checkpoint);
     extract_tar_stream_entries(input, scanned, destination, overwrite, progress, progress_callback);
-    publish_tar_directory_timestamps(output, std::move(timestamps), checkpoint);
+    publish_archive_directory_timestamps(output, std::move(timestamps), checkpoint);
 }
 
 ArchiveInventory inspect_tar(const std::filesystem::path& archive_path, ArchiveFormat format,
@@ -1296,8 +1279,8 @@ OperationStats extract_plain_tar(const std::filesystem::path& archive_path, cons
                                  TarPayloadLocation::Indexed);
         progress.finish_entry();
     }
-    publish_tar_directory_timestamps(output, std::move(timestamps),
-                                     make_archive_progress_checkpoint(progress, progress_callback));
+    publish_archive_directory_timestamps(output, std::move(timestamps),
+                                         make_archive_progress_checkpoint(progress, progress_callback));
     publish_progress(progress, progress_callback);
 
     OperationStats stats;

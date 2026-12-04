@@ -462,8 +462,26 @@ roundtrips. The CLI format matrix adds Unicode process arguments and entry-name
 checks for FLZIP, ZIP, TAR, TAR.GZ, TAR.BZ2 and TAR.ZST. Independent Python ZIP
 decoding covers all nine writer efforts; independently produced unmarked ZIPs
 exercise all 128 high-byte CP437 values. These are correctness results, not
-compression-speed measurements or proof of Unicode support in every adapter.
-The reproduced CPIO/CPIO.GZ and AR Unicode defects remain open.
+compression-speed measurements. A later Win64 replay checked raw UTF-8 names
+with accented Latin, Japanese and supplementary characters in CPIO newc and
+CRC records, Gzip-wrapped variants, and BSD and GNU AR name layouts. Both
+publication modes restored the exact names and contents. Libarchive also read
+the exact names and contents from the FlitzZip CPIO, CPIO.GZ and AR writers.
+
+## 7z and WIM Modification Times
+
+7z uses the SDK's modification-time bitmap and FILETIME values. WIM uses
+wimlib's UTC modification times from the selected image entries. Both retain
+100 ns precision where the destination filesystem supports it. An entry with
+an absent or unrepresentable archived time uses its regular filesystem time.
+
+Each regular file receives its archived time before publication. Explicit
+directory entries receive their times deepest first after all children are
+published. Staged extraction applies these times during the final merge.
+Existing directories are eligible for archived times with overwrite enabled.
+An existing directory can also receive normal filesystem updates as its
+children change. The WIM restore root and generated `image-N/` prefixes use
+normal filesystem times.
 
 ## Extract-Only Unicode Boundaries
 
