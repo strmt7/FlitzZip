@@ -422,7 +422,8 @@ describes UTC metadata precedence, DOS local-time fallback and when existing
 directory times are updated.
 
 TAR and its supported compression wrappers restore modification times from
-PAX or TAR headers. The [TAR timestamp contract](compatibility-stream-contracts.md#tar-modification-times)
+PAX or TAR headers. The TAR writer preserves file and directory dates in its
+supported output formats. The [TAR timestamp contract](compatibility-stream-contracts.md#tar-modification-times)
 describes precedence, precision and the policy for existing directories.
 
 Recognized but unsupported formats or methods fail explicitly. Full command

@@ -401,8 +401,15 @@ the filesystem maintains the time of a pre-existing directory. With
 `--overwrite`, existing explicit directory entries receive archived times.
 Implicit parents use filesystem-generated times.
 
-FlitzZip's current TAR writer records the Unix epoch in its headers. Restoring
-an archive created by that writer applies the epoch time to its members.
+TAR creation samples source file and directory modification times before
+reserving the output. Whole seconds within the USTAR range use the original
+header field. Fractional and out-of-range times use local PAX records. A member
+that also needs a PAX path stores both records together. TAR.ZST uses the same
+sampled times when calculating the decoded length and serializing the TAR.
+Its Zstandard frame keeps the existing size-omitted streaming representation.
+
+Older FlitzZip TAR writers recorded the Unix epoch. Restoring an archive
+created by those versions applies the stored epoch time to its members.
 
 ## TAR Size And Filename Contracts
 

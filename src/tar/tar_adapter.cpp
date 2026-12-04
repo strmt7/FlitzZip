@@ -29,6 +29,10 @@
 #include <sstream>
 #include <utility>
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 namespace flitzzip {
 namespace {
 
@@ -182,9 +186,10 @@ std::optional<TarHeaderName> split_ustar_name(const std::string& path) {
 
 // Purpose: Build one TAR header block for a file, directory, or metadata payload.
 // Inputs: `path` is the header path, `typeflag` is the TAR entry type, `size` is payload size, and `mode` is the POSIX
-// mode bits. Outputs: Returns a complete checksummed 512-byte header block.
+// mode bits. `modified_seconds` is the representable whole-second USTAR time.
+// Outputs: Returns a complete checksummed 512-byte header block.
 std::array<char, kTarBlockSize> make_tar_header(const std::string& path, char typeflag, std::uint64_t size,
-                                                std::uint32_t mode) {
+                                                std::uint32_t mode, std::uint64_t modified_seconds = 0) {
     auto fields = split_ustar_name(path);
     if (!fields) {
         throw ArchiveError("TAR path exceeds USTAR header limits without PAX metadata: " + path);
@@ -196,7 +201,7 @@ std::array<char, kTarBlockSize> make_tar_header(const std::string& path, char ty
     tar_detail::put_tar_number(std::span(header).subspan<108, 8>(), 0);
     tar_detail::put_tar_number(std::span(header).subspan<116, 8>(), 0);
     tar_detail::put_tar_number(std::span(header).subspan<124, 12>(), size);
-    tar_detail::put_tar_number(std::span(header).subspan<136, 12>(), 0);
+    tar_detail::put_tar_number(std::span(header).subspan<136, 12>(), modified_seconds);
     header[156] = typeflag;
     tar_detail::put_tar_string(std::span(header).subspan<257, 6>(), "ustar");
     tar_detail::put_tar_string(std::span(header).subspan<263, 2>(), "00");
@@ -230,15 +235,13 @@ std::string make_pax_record(std::string_view key, std::string_view value) {
     }
 }
 
-// Purpose: Emit a PAX path override when a path cannot fit in USTAR name/prefix fields.
-// Inputs: `output` is the TAR stream, `path` is the full archive path, and `ordinal` makes the metadata name stable.
-// Outputs: Writes a PAX extended header and padded payload when needed.
-void write_pax_path_if_needed(std::ostream& output, const std::string& path, std::uint64_t ordinal) {
-    const bool ascii = std::ranges::all_of(path, [](unsigned char byte) { return byte < 0x80U; });
-    if (ascii && split_ustar_name(path).has_value()) {
+// Purpose: Emit the local PAX records accompanying one TAR member.
+// Inputs: `output` is the TAR stream, `payload` contains complete PAX records, and `ordinal` labels metadata.
+// Outputs: Writes a PAX extended header and padded payload when records are present.
+void write_pax_metadata(std::ostream& output, const std::string& payload, std::uint64_t ordinal) {
+    if (payload.empty()) {
         return;
     }
-    const auto payload = make_pax_record("path", path);
     const auto metadata_path = "PaxHeaders.X/flitzzip-" + std::to_string(ordinal);
     const auto header = make_tar_header(metadata_path, 'x', payload.size(), 0644);
     write_bytes(output, header.data(), header.size());
@@ -246,14 +249,34 @@ void write_pax_path_if_needed(std::ostream& output, const std::string& path, std
     write_tar_padding(output, payload.size());
 }
 
-// Purpose: Emit a TAR header that may rely on an immediately preceding PAX path override.
+// Purpose: Emit a TAR header and any local PAX path or timestamp records it needs.
 // Inputs: `output` is the TAR stream, `path` is the full archive path, `typeflag` and `size` define the entry, and
-// `ordinal` labels optional PAX metadata. Outputs: Writes one header and optional PAX metadata.
+// `ordinal` labels optional PAX metadata. `modified` is a UTC time captured before output staging.
+// Outputs: Writes one header and preserves precise or out-of-range times in local PAX metadata.
 void write_entry_header(std::ostream& output, const std::string& path, char typeflag, std::uint64_t size,
-                        std::uint64_t ordinal) {
-    write_pax_path_if_needed(output, path, ordinal);
-    const auto header_path = split_ustar_name(path).has_value() ? path : "flitzzip-pax-entry";
-    const auto header = make_tar_header(header_path, typeflag, size, typeflag == '5' ? 0755 : 0644);
+                        std::uint64_t ordinal, std::optional<ArchiveTimestamp> modified) {
+    const auto fits = split_ustar_name(path).has_value();
+    const auto ascii = std::ranges::all_of(path, [](unsigned char byte) { return byte < 0x80U; });
+    std::string metadata;
+    if (!fits || !ascii) {
+        metadata = make_pax_record("path", path);
+    }
+    std::uint64_t header_seconds = 0;
+    if (modified) {
+        constexpr auto latest_ustar = (1ULL << 33U) - 1U;
+        const auto whole = std::chrono::floor<std::chrono::seconds>(*modified);
+        const auto seconds = whole.time_since_epoch().count();
+        const bool fits_ustar = seconds >= 0 && static_cast<std::uint64_t>(seconds) <= latest_ustar;
+        if (fits_ustar) {
+            header_seconds = static_cast<std::uint64_t>(seconds);
+        }
+        if (!fits_ustar || whole != *modified) {
+            metadata += make_pax_record("mtime", tar_detail::pax_time_text(*modified));
+        }
+    }
+    write_pax_metadata(output, metadata, ordinal);
+    const auto header = make_tar_header(fits ? path : "flitzzip-pax-entry", typeflag, size,
+                                        typeflag == '5' ? 0755 : 0644, header_seconds);
     write_bytes(output, header.data(), header.size());
 }
 
@@ -309,16 +332,17 @@ class TarByteCounter final : public std::streambuf {
 };
 
 // Purpose: Derive exact TAR length using the production metadata serializer, without a payload-reading prepass.
-// Inputs: The same immutable source manifest later used to write the archive.
+// Inputs: The immutable source `manifest` and matching `times` later used to write the archive.
 // Outputs: Returns serialized size including PAX, padding, and footer, or throws on metadata/count errors.
-std::uint64_t tar_stream_size(const Manifest& manifest) {
+std::uint64_t tar_stream_size(const Manifest& manifest, std::span<const std::optional<ArchiveTimestamp>> times) {
     TarByteCounter counter;
     std::ostream metadata(&counter);
     metadata.exceptions(std::ios::badbit | std::ios::failbit);
     std::uint64_t ordinal = 0;
     for (const auto& entry : manifest.entries) {
         write_entry_header(metadata, entry.archive_path, entry.directory ? '5' : '0', entry.directory ? 0 : entry.size,
-                           ordinal++);
+                           ordinal, times[ordinal]);
+        ++ordinal;
         if (!entry.directory) {
             counter.add(entry.size);
             write_tar_padding(metadata, entry.size);
@@ -973,10 +997,56 @@ void extract_tar_stream_entries(std::istream& input, const TarScanResult& scanne
     }
 }
 
+// Purpose: Obtain the selected source's modification time before reserving archive output.
+// Inputs: `entry` belongs to the validated manifest and already carries a regular file's locked timestamp.
+// Outputs: Returns its UTC time when representable. Throws if the source metadata cannot be read.
+std::optional<ArchiveTimestamp> read_tar_source_time(const ManifestEntry& entry) {
+#ifdef _WIN32
+    auto ticks = static_cast<std::uint64_t>(entry.identity.last_write_time);
+    if (entry.directory) {
+        WIN32_FILE_ATTRIBUTE_DATA metadata{};
+        const auto path = windows_api_path(entry.source_path);
+        if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &metadata)) {
+            throw ArchiveError("cannot read TAR source modification time: " + entry.archive_path);
+        }
+        const auto& time = metadata.ftLastWriteTime;
+        ticks = static_cast<std::uint64_t>(time.dwHighDateTime) << 32U | time.dwLowDateTime;
+    }
+    if (ticks == 0 || ticks > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())) {
+        return std::nullopt;
+    }
+    return ArchiveTimestamp{ArchiveTimestamp::duration{static_cast<std::int64_t>(ticks) -
+                                                       static_cast<std::int64_t>(tar_detail::unix_epoch_ticks)}};
+#else
+    std::error_code error;
+    const auto time = std::filesystem::last_write_time(entry.source_path, error);
+    if (error) {
+        throw ArchiveError("cannot read TAR source modification time: " + entry.archive_path);
+    }
+    return std::chrono::time_point_cast<ArchiveTimestamp::duration>(std::chrono::file_clock::to_sys(time));
+#endif
+}
+
+// Purpose: Capture the fixed modification-time metadata for TAR sizing and serialization.
+// Inputs: `manifest` owns the source entries. `checkpoint` may cancel before a metadata read.
+// Outputs: Returns one optional UTC time per entry in manifest order.
+std::vector<std::optional<ArchiveTimestamp>> collect_tar_source_times(const Manifest& manifest,
+                                                                      const ProgressCheckpoint& checkpoint) {
+    std::vector<std::optional<ArchiveTimestamp>> times;
+    times.reserve(manifest.entries.size());
+    for (const auto& entry : manifest.entries) {
+        invoke_archive_checkpoint(checkpoint);
+        times.push_back(read_tar_source_time(entry));
+    }
+    return times;
+}
+
 // Purpose: Write a TAR stream to any output stream using shared compatibility semantics.
-// Inputs: `manifest` fixes source entries, `output` receives TAR bytes, and `progress_callback` receives
-// synchronous snapshots. Outputs: Returns uncompressed input byte/entry counts; throws on source/path/write failures.
+// Inputs: `manifest` fixes source entries and `times` supplies sampled dates in manifest order.
+// `output` receives TAR bytes and `progress_callback` receives synchronous snapshots.
+// Outputs: Returns uncompressed input byte and entry counts. Propagates source, path and write failures.
 TarWriteStats write_tar_stream(const Manifest& manifest, std::ostream& output,
+                               std::span<const std::optional<ArchiveTimestamp>> times,
                                const ProgressCallback& progress_callback) {
     ProgressState progress;
     progress.start(OperationKind::Compress, manifest.total_file_bytes, manifest.entries.size());
@@ -986,7 +1056,8 @@ TarWriteStats write_tar_stream(const Manifest& manifest, std::ostream& output,
         progress.set_current(entry.archive_path);
         publish_progress(progress, progress_callback);
         write_entry_header(output, entry.archive_path, entry.directory ? '5' : '0', entry.directory ? 0 : entry.size,
-                           ordinal++);
+                           ordinal, times[ordinal]);
+        ++ordinal;
         if (!entry.directory) {
             const auto source_lock = lock_manifest_source(entry);
             copy_file_to_tar(entry.source_path, output, entry.size);
@@ -1042,7 +1113,13 @@ OperationStats create_tar_output(ArchiveFormat format, const std::vector<std::fi
                                  const ProgressCallback& progress, Open open) {
     const auto started = std::chrono::steady_clock::now();
     const auto manifest = build_creation_manifest(sources, output_archive);
-    const auto serialized_size = format == ArchiveFormat::TarZstd ? tar_stream_size(manifest) : 0U;
+    const auto observer = borrow_archive_progress_callback(std::cref(progress));
+    const auto checkpoint = make_archive_phase_checkpoint(observer, {.operation = OperationKind::Compress,
+                                                                     .total_bytes = manifest.total_file_bytes,
+                                                                     .total_entries = manifest.entries.size(),
+                                                                     .note = "Reading source times"});
+    const auto times = collect_tar_source_times(manifest, checkpoint);
+    const auto serialized_size = format == ArchiveFormat::TarZstd ? tar_stream_size(manifest, times) : 0U;
     FilePublishTransaction publication(output_archive);
     OperationStats stats;
     {
@@ -1050,7 +1127,7 @@ OperationStats create_tar_output(ArchiveFormat format, const std::vector<std::fi
         if (!output) {
             throw ArchiveError("cannot create TAR archive: " + path_diagnostic_utf8(output_archive));
         }
-        const auto written = write_tar_stream(manifest, output, progress);
+        const auto written = write_tar_stream(manifest, output, times, progress);
         output.close();
         if (!output) {
             throw ArchiveError("failed to finalize TAR archive: " + path_diagnostic_utf8(output_archive));

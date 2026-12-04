@@ -7,12 +7,33 @@
 #include <limits>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 
 namespace flitzzip::tar_detail {
 
 inline constexpr std::uint64_t ticks_per_second = 10'000'000;
 inline constexpr std::uint64_t unix_epoch_ticks = 11644473600ULL * ticks_per_second;
+
+// Purpose: Format an exact UTC modification time for a POSIX PAX record.
+// Inputs: `modified` measures 100 ns units from the Unix epoch.
+// Outputs: Returns locale-independent decimal seconds with a fraction when needed.
+inline std::string pax_time_text(ArchiveTimestamp modified) {
+    const auto ticks = modified.time_since_epoch().count();
+    const auto encoded = static_cast<std::uint64_t>(ticks);
+    const auto magnitude = ticks < 0 ? 0U - encoded : encoded;
+    std::string value = ticks < 0 ? "-" : "";
+    value += std::to_string(magnitude / ticks_per_second);
+    const auto fraction = magnitude % ticks_per_second;
+    if (fraction) {
+        auto digits = std::to_string(ticks_per_second + fraction);
+        digits.erase(0, 1);
+        digits.erase(digits.find_last_not_of('0') + 1);
+        value.push_back('.');
+        value += digits;
+    }
+    return value;
+}
 
 // Purpose: Form a UTC timestamp within the Windows file time range.
 // Inputs: The absolute `seconds` and 100 ns `fraction` represent one signed decimal time.

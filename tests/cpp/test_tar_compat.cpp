@@ -7,6 +7,8 @@
 #include "core/result.hpp"
 #include "core/resource_limits.hpp"
 #include "core/path_text.hpp"
+#include "core/path_safety.hpp"
+#include "core/windows_handle.hpp"
 #include "gzip/gzip_adapter.hpp"
 #include "tar/tar_adapter.hpp"
 #include "tar/tar_reader.hpp"
@@ -1062,15 +1064,24 @@ void require_tar_writer_path_boundary(const std::filesystem::path& relative, boo
             }
             if (header[156] == 'x') {
                 REQUIRE_TRUE(!extended_path);
-                const std::string_view record(payload.data(), size);
-                const auto separator = record.find(' ');
-                REQUIRE_TRUE(separator != std::string_view::npos);
-                std::size_t declared_size = 0;
-                const auto parsed = std::from_chars(record.data(), record.data() + separator, declared_size);
-                REQUIRE_TRUE(parsed.ec == std::errc{} && parsed.ptr == record.data() + separator);
-                REQUIRE_EQ(declared_size, size);
-                REQUIRE_TRUE(record.substr(separator + 1U).starts_with("path=") && record.back() == '\n');
-                extended_path = std::string(record.substr(separator + 6U, size - separator - 7U));
+                std::string_view records(payload.data(), size);
+                while (!records.empty()) {
+                    const auto separator = records.find(' ');
+                    REQUIRE_TRUE(separator != std::string_view::npos);
+                    std::size_t declared_size = 0;
+                    const auto parsed = std::from_chars(records.data(), records.data() + separator, declared_size);
+                    REQUIRE_TRUE(parsed.ec == std::errc{} && parsed.ptr == records.data() + separator);
+                    REQUIRE_TRUE(declared_size > separator + 1 && declared_size <= records.size());
+                    REQUIRE_EQ(records[declared_size - 1], '\n');
+                    const auto body = records.substr(separator + 1, declared_size - separator - 2);
+                    if (body.starts_with("path=")) {
+                        REQUIRE_TRUE(!extended_path);
+                        extended_path = std::string(body.substr(5));
+                    } else {
+                        REQUIRE_TRUE(body.starts_with("mtime="));
+                    }
+                    records.remove_prefix(declared_size);
+                }
                 continue;
             }
             REQUIRE_TRUE(header[156] == '0' || header[156] == '5');
@@ -1540,6 +1551,56 @@ TEST_CASE(tar_restore_applies_pax_and_header_modification_times) {
             std::ifstream input(path, std::ios::binary);
             REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(input), {}), expected);
         }
+    }
+}
+
+// Purpose: Preserve source timestamps and complete archive bytes when TAR staging is inside the source tree.
+// Inputs: A file, two directories and exact positive and pre-epoch FILETIME values.
+// Outputs: Checks sampled timestamps and archive byte parity with staging outside the source tree.
+TEST_CASE(tar_creation_preserves_times_before_reserving_output) {
+    flitzzip_test::ScopedTestDirectory root{test_temp_dir("tar-source-modification-time")};
+    const auto source = root.path / "tree";
+    const auto child = source / "inner";
+    const auto file = child / "data.bin";
+    std::filesystem::create_directories(child);
+    std::ofstream(file, std::ios::binary) << "archive payload";
+
+    constexpr auto unix_epoch = 11644473600ULL * 10'000'000;
+    constexpr std::int64_t tree_time = 22722446461234567LL;
+    constexpr std::int64_t child_time = -11'234'567;
+    constexpr std::int64_t file_time = 15778368000000000LL;
+    const auto set_time = [&](const std::filesystem::path& path, std::int64_t ticks) {
+        const auto absolute = flitzzip::windows_api_path(path);
+        const flitzzip::windows_detail::HandleOwner handle(
+            CreateFileW(absolute.c_str(), FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                        nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr));
+        REQUIRE_TRUE(handle.get() != INVALID_HANDLE_VALUE);
+        const ULARGE_INTEGER encoded{.QuadPart =
+                                         static_cast<std::uint64_t>(static_cast<std::int64_t>(unix_epoch) + ticks)};
+        const FILETIME time{encoded.LowPart, encoded.HighPart};
+        REQUIRE_TRUE(SetFileTime(handle.get(), nullptr, nullptr, &time) != 0);
+    };
+    set_time(file, file_time);
+    set_time(child, child_time);
+    set_time(source, tree_time);
+
+    const auto outside = root.path / "outside.tar";
+    const auto inside = source / "inside.tar";
+    REQUIRE_EQ(flitzzip::compress_tar({source}, outside).entries, 3U);
+    REQUIRE_EQ(flitzzip::compress_tar({source}, inside).entries, 3U);
+    const auto read = [](const std::filesystem::path& archive) {
+        std::ifstream input(archive, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(input), {});
+    };
+    REQUIRE_EQ(read(outside), read(inside));
+    std::ifstream input(inside, std::ios::binary);
+    const auto scanned = flitzzip::detail::scan_tar_stream(input, false);
+    REQUIRE_EQ(scanned.entries.size(), 3U);
+    for (const auto& entry : scanned.entries) {
+        REQUIRE_TRUE(entry.modified.has_value());
+        const auto path = flitzzip::normalize_archive_path_key(entry.path);
+        const auto expected = path == "tree" ? tree_time : entry.directory ? child_time : file_time;
+        REQUIRE_EQ(entry.modified->time_since_epoch().count(), expected);
     }
 }
 
