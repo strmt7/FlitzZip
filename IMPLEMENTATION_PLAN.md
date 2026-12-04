@@ -30,12 +30,24 @@ Smaller read and per-file buffers address measured I/O amplification. The
 comparison record includes the solid 7z result, faster peer formats, and a
 shared-extent wire feasibility test. [CPU performance work](docs/development/competitive-performance.md)
 
+On the 193-file Win64 Debug control under Wine, the CPU pipeline change
+reduced verified backup from 10.613 s to 0.694 s and full restore from
+10.738 s to 0.594 s, with identical archive and recovered bytes. The
+32 MiB single-file control showed smaller gains. Native Windows Release
+measurements are pending. [Paired pipeline measurements](docs/development/competitive-performance.md#cpu-pipeline)
+
 The optional CPU FLZIP writer now reuses exact duplicate payloads under
 independently restorable paths. The verified Win64 output was 62.5% smaller
 on the repeated binary fixture and 42.5% smaller across three source
 snapshots than ordinary FLZIP. Distinct files produced identical archive
 bytes with reuse enabled and disabled. All three archives also passed full
 recovery with the earlier reader. [Sizes and peer controls](docs/development/competitive-performance.md#deduplicating-writer)
+
+Forced-CPU readback now avoids decoding the same admitted extent twice while
+checks are cached for the pinned source. Verification of a 48 MiB logical
+backup with three shared extents took 0.433 s instead of 1.383 s under Wine
+and read 75% fewer bytes. Both readers reported the same verified file
+counts and byte totals. [Shared-extent verification](docs/development/competitive-performance.md#readback-of-shared-extents)
 
 The exact `09c4019` Windows CPU package passed 1,539 native cases, all eight CTest suites and all 36 format routes. The matrix checked WIM preview, digest-qualified WIM, ARC and ARJ verification, and refusal while a writer held each source. The portable, installed and repaired executables verified the pinned WIM. The package checked 137 payload files, both recovery manuals, installation, repair and uninstall, and retained 18 desktop captures from FLZIP and CAB recovery. The evidence ZIP has SHA-256 `87fd94b37d47b8d5a32bbf0b416e7bb6142b4c23f8116d0f2d889ed45a335d5a`. [Windows package job](https://github.com/strmt7/FlitzZip/actions/runs/47362883167/job/145144822569) · [Package evidence](https://github.com/strmt7/FlitzZip/actions/runs/47362883167/artifacts/15856454175)
 

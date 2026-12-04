@@ -1,8 +1,10 @@
 #pragma once
 
+#include "core/archive_index.hpp"
 #include "core/checksum.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -16,6 +18,13 @@ namespace flitzzip {
 inline constexpr std::size_t kMaxReusableArchiveFileBytes = 8U * 1024U * 1024U;
 inline constexpr std::size_t kArchiveFileReuseBytes = 24U * 1024U * 1024U;
 inline constexpr std::size_t kArchiveFileReuseEntries = 1024U;
+
+// Purpose: Use the same payload-size and memory scope for writer reuse and verification caching.
+// Inputs: `bytes` is the declared uncompressed file size.
+// Outputs: Returns true when the file is in the CPU reuse size range.
+inline bool archive_file_reuse_size(std::uint64_t bytes) {
+    return bytes >= kMinArchiveBlockBytes && bytes <= kMaxReusableArchiveFileBytes;
+}
 
 class ArchiveFileReuse {
   public:
@@ -68,6 +77,45 @@ class ArchiveFileReuse {
 
     std::deque<Candidate> candidates_;
     std::size_t retained_ = 0;
+};
+
+class VerifiedArchiveFiles {
+  public:
+    // Purpose: Identify a file with exactly the decode inputs and CRC already verified for a pinned source.
+    // Inputs: `entry` belongs to the same admitted index as any cached entries.
+    // Outputs: Returns true only for the same nonempty extent, decoded size, complete descriptors and expected CRC.
+    [[nodiscard]] bool contains(const ArchiveEntry& entry) const {
+        const auto* verified = entries_[slot(entry.payload_offset)];
+        return verified && verified->payload_offset == entry.payload_offset &&
+               verified->payload_size == entry.payload_size && verified->uncompressed_size == entry.uncompressed_size &&
+               verified->crc32 == entry.crc32 && std::ranges::equal(verified->blocks, entry.blocks, same_block);
+    }
+
+    // Purpose: Record an entry only after a successful readback and CRC comparison.
+    // Inputs: `entry` is borrowed from the admitted index and must outlive the cache.
+    // Outputs: Replaces the slot for this physical extent; collisions can cause another decode.
+    void remember(const ArchiveEntry& entry) {
+        entries_[slot(entry.payload_offset)] = &entry;
+    }
+
+  private:
+    // Purpose: Spread aligned payload positions across the bounded cache.
+    // Inputs: `offset` is an absolute position in the pinned archive.
+    // Outputs: Returns a slot number below kArchiveFileReuseEntries.
+    static std::size_t slot(std::uint64_t offset) {
+        return static_cast<std::size_t>((offset ^ (offset >> 10U) ^ (offset >> 20U) ^ (offset >> 30U)) %
+                                        kArchiveFileReuseEntries);
+    }
+
+    // Purpose: Compare the full wire inputs to one decode block.
+    // Inputs: Two admitted descriptors from the same archive version.
+    // Outputs: Returns true when all decode-relevant fields match.
+    static bool same_block(const BlockDescriptor& a, const BlockDescriptor& b) {
+        return a.kind == b.kind && a.fill_value == b.fill_value && a.uncompressed_len == b.uncompressed_len &&
+               a.encoded_offset == b.encoded_offset && a.encoded_len == b.encoded_len;
+    }
+
+    std::array<const ArchiveEntry*, kArchiveFileReuseEntries> entries_{};
 };
 
 }  // namespace flitzzip

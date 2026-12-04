@@ -67,6 +67,51 @@ The source manifest digest was
 `a4c0158131c7f8b3440880a01e6f5f70de89b52a8fe91b7e0a7dbf9a189516a8`.
 The manifest is a sorted, compact JSON map from archive path to file SHA-256.
 
+On the held-out FLZIP source and documentation tree, 568 files occupied
+11,045,585 bytes before compression. One selected file took 0.315–0.365 s
+versus 30.751–31.127 s for the complete FLZIP restore in the same Debug setup.
+7-Zip's solid archive was smaller and recovered all three targets faster.
+For the latest target, FLZIP read 224,140 archive bytes versus 1,569,884
+from solid 7z. This control separates smaller reads from faster application
+recovery. The source was the `src`, `docs` and `tests/cpp` trees at
+`c1bef06`, excluding the locally edited RANS test.
+
+## CPU pipeline
+
+The Win64 Debug build at `7334956` used smaller buffers and ran forced-CPU
+work inline when the file fit in one window or the pipeline admitted one
+window. Compare with `ce7cd80` on 193 generated files totaling 1,196,931
+bytes. Three quarters of the nonempty files held structured text and one
+quarter held seeded random bytes. Both executables used four workers,
+default effort and block size, and the same RAM-backed Wine setup. Seven
+samples per operation alternated executable order after a shared warmup.
+Timing used a blocking process wait with an external timeout. Restore
+outputs matched the same SHA-256 manifest. The complete archive was exactly
+316,639 bytes in both builds, with digest
+`1b8f78d16b8af7084fcee9f4b67fd7b6a4600f6d545cec6186cc169a243baa44`.
+
+| Operation | Before median | After median | Before archive reads | After archive reads |
+| --- | ---: | ---: | ---: | ---: |
+| Create with readback | 10.613 s | 0.694 s | — | — |
+| Verify | 0.332 s | 0.170 s | 13,057,720 B | 11,318,823 B |
+| Restore all files | 10.738 s | 0.594 s | 30,366,619 B | 11,318,823 B |
+| Restore one file | 0.230 s | 0.122 s | 153,143 B | 24,381 B |
+
+The verified backup was 15.3 times as fast and the full restore was 18.1
+times as fast in this environment. Full restore read 63% fewer archive
+bytes. A separate trace observed one process thread creation in the new
+build versus 193 in the old full restore. Wine thread startup and Debug
+buffer initialization contribute to the elapsed difference. Retest on
+native Windows Release before attributing these speedups to the shipped
+application. The load average ranged from 1.17 to 1.54.
+[CPU pipeline change](https://github.com/strmt7/FlitzZip/commit/7334956f5d4b240d50737b3fd2d6c73a2a0506eb)
+
+A 32 MiB single-file control alternated 1 MiB repeated and distinct random
+regions. Median verified backup moved from 2.237 s to 2.012 s, verification
+from 0.910 s to 0.878 s, and full restore from 0.579 s to 0.514 s. Both
+readers made 17 archive reads totaling 20,973,884 bytes during restore.
+The byte-for-byte archive and restored file also matched in this control.
+
 ## Shared extent feasibility
 
 An independent version-one fixture represented six snapshots with a common
@@ -115,6 +160,25 @@ deduplicated FLZIP on that corpus. The source fixture used the
 `c36e0a22bb9dec4391b6a70aa8dbeb0eb4c3e218d43c60b9a111f63beb1d3b32`.
 Use paired creation times with full readback before making a speed claim
 for deduplication.
+
+### Readback of shared extents
+
+Forced-CPU verification now reuses a completed check when the pinned source,
+payload offset and length, decoded size, every block descriptor and expected
+CRC match. The cache holds up to 1,024 borrowed index entries and activates
+only when metadata lists a payload before the previous payload's end.
+An independent fixture changed the CRC on the later reference and verified
+that the reader reports the error against that path.
+
+The Win64 Debug comparison verified the same archive with both readers.
+Twelve 4 MiB files shared three physical payloads. The 12,583,816-byte
+archive reported 50,331,648 verified bytes and the same 13 entries in both
+builds. Seven alternating samples after warmup gave median wall times of
+1.383 s and 0.433 s. Archive reads fell from 50,333,550 to 12,584,814 bytes,
+a 75% reduction. The distinct-file control reported the same results and
+50,333,550 read bytes in both builds, with medians of 1.412 s and 1.361 s.
+These are RAM-backed Wine diagnostics. Repeat the comparison with Windows
+Release and measure verified creation as well as standalone verification.
 
 ## Implementation and evidence order
 

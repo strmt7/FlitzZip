@@ -1375,6 +1375,42 @@ TEST_CASE(flzip_cpu_deduplication_reuses_only_exact_file_bytes) {
     std::filesystem::remove_all(root);
 }
 
+// Purpose: Ensure a verified extent cannot satisfy another entry with a different expected CRC.
+// Inputs: Two raw-file descriptors for the same extent, then a different CRC on the later entry.
+// Outputs: Verification counts both matching files and attributes the CRC failure to the later path.
+TEST_CASE(flzip_cpu_shared_payload_verification_checks_each_declared_crc) {
+    const auto root = test_temp_dir("flzip-shared-verify");
+    const auto archive = root / "shared.flzip";
+    const std::string payload(8192U, 'x');
+    write_raw_test_archive(archive, {{"first.bin", payload}, {"later.bin", payload}});
+    auto index = read_test_archive_index(archive);
+    index.entries[1].payload_offset = index.entries[0].payload_offset;
+    const auto rewrite_index = [&] {
+        std::fstream file(archive, std::ios::binary | std::ios::in | std::ios::out);
+        file.seekp(static_cast<std::streamoff>(2U * payload.size()));
+        flitzzip::write_archive_index(file, index);
+        file.close();
+        REQUIRE_TRUE(!file.fail());
+    };
+    rewrite_index();
+
+    const flitzzip::ExtractOptions options{.gpu_required = false, .force_cpu = true};
+    const auto verified = flitzzip::verify_flzip(archive, options);
+    REQUIRE_EQ(verified.entries, 2U);
+    REQUIRE_EQ(verified.output_bytes, 2U * payload.size());
+    index.entries[1].crc32 ^= 1U;
+    rewrite_index();
+    bool rejected = false;
+    try {
+        (void)flitzzip::verify_flzip(archive, options);
+    } catch (const flitzzip::ArchiveError& error) {
+        rejected =
+            std::string_view(error.what()).find("CRC mismatch while verifying: later.bin") != std::string_view::npos;
+    }
+    REQUIRE_TRUE(rejected);
+    std::filesystem::remove_all(root);
+}
+
 // Derive complete native CPU frame bytes directly from the upstream codecs,
 // independently of FlitzZip's candidate selection, chunking and archive writer.
 // Uniform blocks have no payload; strict comparisons retain earlier ties. The

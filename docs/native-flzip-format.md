@@ -176,8 +176,10 @@ Two file entries may describe the same complete payload extent with identical
 decoded size, CRC and block descriptors. Each retains its own path and
 descriptor records. The CPU writer can emit such entries after an exact
 source-byte comparison. Existing index offsets identify the extent with the
-same wire version required by its encoded blocks. Verification still
-checks each file entry. [Deduplicating writer](cli.md#store-repeated-files-once)
+same wire version required by its encoded blocks. Forced-CPU verification
+can reuse a completed CRC check within the same pinned source when the
+extent, decoded size, all block descriptors and expected CRC match.
+[Deduplicating writer](cli.md#store-repeated-files-once)
 
 Selective restore uses the file's existing absolute payload offset and block
 descriptors. The reader admits archive-wide metadata and path relationships,

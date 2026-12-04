@@ -76,6 +76,7 @@ struct DecodeStreamResult {
 struct ArchiveValidationSummary {
     std::uint64_t total_uncompressed_bytes = 0;
     std::uint64_t largest_decoded_block_bytes = 1;
+    bool may_share_payloads = false;
 };
 
 // Purpose: Identify block kinds that carry bytes in the archive payload.
@@ -665,12 +666,13 @@ std::uint64_t validate_entry_metadata(const ArchiveEntry& entry, const ProgressC
 
 // Purpose: Validate an archive index and summarize decode memory requirements.
 // Inputs: `index` is parsed untrusted archive metadata from a FLZIP archive.
-// Outputs: Returns total decoded bytes and largest decoded block size; throws before any extraction output is created.
+// Outputs: Returns the decoded extent, largest block size and whether payloads may be shared.
 ArchiveValidationSummary validate_archive_index_metadata(const ArchiveIndex& index,
                                                          const ProgressCheckpoint& checkpoint) {
     ArchiveValidationSummary summary;
     std::vector<ArchivePathValidationEntry> path_entries;
     path_entries.reserve(index.entries.size());
+    std::uint64_t previous_payload_end = 0;
     for (const auto& entry : index.entries) {
         invoke_archive_checkpoint(checkpoint);
         summary.largest_decoded_block_bytes =
@@ -682,6 +684,10 @@ ArchiveValidationSummary validate_archive_index_metadata(const ArchiveIndex& ind
         });
         summary.total_uncompressed_bytes = checked_add_extracted_output_bytes(
             summary.total_uncompressed_bytes, entry.uncompressed_size, "archive uncompressed size");
+        if (entry.payload_size != 0) {
+            summary.may_share_payloads |= entry.payload_offset < previous_payload_end;
+            previous_payload_end = entry.payload_offset + entry.payload_size;
+        }
     }
     validate_archive_path_set(path_entries);
     return summary;
@@ -902,8 +908,7 @@ void compress_manifest_file_entry(const ManifestEntry& manifest_entry, const Com
     std::uint64_t payload_written = 0;
     std::uint32_t crc = 0;
     const bool inline_encode = options.force_cpu && (entry_chunks == 1U || budget.inflight_chunks == 1U);
-    const bool reusable = reuse && entry_chunks == 1U && entry.uncompressed_size >= kMinArchiveBlockBytes &&
-                          entry.uncompressed_size <= kMaxReusableArchiveFileBytes;
+    const bool reusable = reuse && entry_chunks == 1U && archive_file_reuse_size(entry.uncompressed_size);
     std::deque<std::future<EncodedArchiveChunk>> pending;
     const auto write_chunk = [&](const EncodedArchiveChunk& result) {
         write_encoded_chunk(result, entry, output, stats, payload_written, archive_block_count, archive_version, crc);
@@ -1266,10 +1271,22 @@ OperationStats verify_flzip(const std::filesystem::path& requested_archive, cons
     stats.workers = budget.workers;
     stats.inflight_chunks = budget.inflight_chunks;
     publish_progress(progress, progress_callback);
+    std::optional<VerifiedArchiveFiles> verified_files;
+    if (options.force_cpu && validation.may_share_payloads) {
+        verified_files.emplace();
+    }
     for (const auto& entry : index.entries) {
         progress.set_current(entry.path);
         publish_progress(progress, progress_callback);
         if (entry.directory) {
+            progress.finish_entry();
+            publish_progress(progress, progress_callback);
+            continue;
+        }
+        const bool cacheable =
+            verified_files && entry.payload_size != 0 && archive_file_reuse_size(entry.uncompressed_size);
+        if (cacheable && verified_files->contains(entry)) {
+            progress.add_bytes(entry.uncompressed_size);
             progress.finish_entry();
             publish_progress(progress, progress_callback);
             continue;
@@ -1289,6 +1306,9 @@ OperationStats verify_flzip(const std::filesystem::path& requested_archive, cons
                                                     });
         if (decoded.crc32 != entry.crc32) {
             throw ArchiveError("CRC mismatch while verifying: " + entry.path);
+        }
+        if (cacheable) {
+            verified_files->remember(entry);
         }
         stats.gpu_used = stats.gpu_used || decoded.gpu_used;
         progress.finish_entry();
