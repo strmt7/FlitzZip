@@ -8,6 +8,7 @@
 #include "cab/cab_file_descriptor.hpp"
 #include "cab/cab_format.hpp"
 #include "core/archive_format.hpp"
+#include "core/archive_operations.hpp"
 #include "core/file_publish.hpp"
 #include "core/result.hpp"
 #include "core/path_text.hpp"
@@ -278,6 +279,49 @@ TEST_CASE(cab_extraction_reads_uncompressed_payload) {
     REQUIRE_EQ(stats.output_bytes, static_cast<std::uint64_t>(std::string_view("cab payload\n").size()));
     REQUIRE_EQ(read_text_file(output / "input" / "alpha.txt"), "cab payload\n");
     flitzzip_test::export_compat_fixture(archive, output);
+}
+
+// Purpose: Qualify read-only CAB verification through the public operation registry.
+// Inputs: One multi-block cabinet with a nested payload and an empty file.
+// Outputs: Checks cancellation, verified counts, unchanged cabinet bytes and absence of extracted files.
+TEST_CASE(cab_verification_reads_every_member_without_output) {
+    const auto root = test_temp_dir("cab-readback");
+    const auto archive = root / "sample.cab";
+    const std::string payload(96U * 1024U, 'C');
+    write_uncompressed_cab(
+        archive, {{.name = "input\\alpha.bin", .payload = payload}, {.name = "input\\empty.bin", .payload = {}}});
+    const auto before = read_binary_file(archive);
+    REQUIRE_TRUE(flitzzip::archive_operation_support(flitzzip::ArchiveFormat::Cab).verify);
+    const auto verify = flitzzip::archive_verifier_for(flitzzip::ArchiveFormat::Cab);
+    REQUIRE_TRUE(verify != nullptr);
+
+    std::uint64_t validating_checkpoints = 0;
+    bool cancelled = false;
+    try {
+        (void)verify(archive, {}, [&](const flitzzip::ProgressSnapshot& progress) {
+            REQUIRE_EQ(progress.operation, flitzzip::OperationKind::Verify);
+            if (progress.note == "Validating" && ++validating_checkpoints == 3U) {
+                throw CabObserverMarker{19};
+            }
+        });
+    } catch (const CabObserverMarker& error) {
+        REQUIRE_EQ(error.value, 19);
+        cancelled = true;
+    }
+    REQUIRE_TRUE(cancelled);
+    REQUIRE_EQ(count_regular_files(root), 1U);
+
+    flitzzip::ProgressSnapshot completed;
+    const auto stats = verify(archive, {}, [&](const auto& progress) { completed = progress; });
+    REQUIRE_EQ(stats.input_bytes, before.size());
+    REQUIRE_EQ(stats.output_bytes, payload.size());
+    REQUIRE_EQ(stats.entries, 2U);
+    REQUIRE_TRUE(!stats.gpu_used);
+    REQUIRE_EQ(completed.operation, flitzzip::OperationKind::Verify);
+    REQUIRE_EQ(completed.processed_bytes, payload.size());
+    REQUIRE_EQ(completed.completed_entries, 2U);
+    REQUIRE_EQ(read_binary_file(archive), before);
+    REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(root), std::filesystem::directory_iterator()), 1);
 }
 
 // Purpose: Verify that CAB's last representable DOS date survives both publication modes.
@@ -634,6 +678,15 @@ TEST_CASE(cab_payload_failure_preserves_destination_and_recovers) {
         const auto metadata = flitzzip::scan_cab_metadata(archive);
         REQUIRE_EQ(metadata.entries.size(), 1U);
         REQUIRE_EQ(metadata.entries.front().size, entries.front().payload.size());
+        bool verification_rejected = false;
+        try {
+            (void)flitzzip::verify_cab(archive);
+        } catch (const flitzzip::ArchiveError& error) {
+            REQUIRE_TRUE(std::string_view(error.what()).find("CAB decompression failed (fdi_error=") !=
+                         std::string_view::npos);
+            verification_rejected = true;
+        }
+        REQUIRE_TRUE(verification_rejected);
         {
             std::ofstream target(destination / "file.txt", std::ios::binary | std::ios::trunc);
             target.exceptions(std::ios::badbit | std::ios::failbit);

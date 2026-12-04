@@ -399,7 +399,9 @@ FNFDINOTIFY(cab_fdi_notify) {
                 const auto sink = open_cab_discard_sink();
                 if (sink < 0) {
                     set_cab_callback_error(*context, "failed to open CAB validation sink");
+                    return -1;
                 }
+                context->entries.erase(entry);
                 return sink;
             }
             return open_cab_extract_target(*context, *entry->second);
@@ -460,6 +462,9 @@ class ScopedFdiContext {
         if (ok == FALSE) {
             throw ArchiveError(cab_fdi_error_message(error_));
         }
+        if (context->pass == CabFdiPass::Validate && !context->entries.empty()) {
+            throw ArchiveError("CAB decompressor did not validate every declared member");
+        }
     }
 
   private:
@@ -502,6 +507,15 @@ void run_cab_fdi_pass(const std::filesystem::path& archive_path, const std::file
     fdi.copy(context);
 }
 
+// Purpose: Read cabinet metadata and decode every admitted member without creating an output tree.
+// Inputs: `archive_path` is pinned by the caller and `checkpoint` polls the current operation for cancellation.
+// Outputs: Returns metadata after the Windows decoder accepts all members, or propagates a readback failure.
+CabMetadata decode_cab_without_output(const std::filesystem::path& archive_path, const ProgressCheckpoint& checkpoint) {
+    auto metadata = scan_cab_metadata(archive_path, checkpoint);
+    run_cab_fdi_pass(archive_path, {}, metadata, CabFdiPass::Validate, false, {}, checkpoint);
+    return metadata;
+}
+
 #endif
 
 }  // namespace
@@ -524,6 +538,26 @@ ArchiveInventory inspect_cab(const std::filesystem::path& archive_path, const Pr
     return inventory;
 }
 
+OperationStats verify_cab(const std::filesystem::path& archive_path, const ProgressCallback& progress_callback) {
+#ifndef _WIN32
+    (void)archive_path;
+    (void)progress_callback;
+    throw ArchiveError("CAB verification requires the Windows Cabinet API");
+#else
+    const auto started = std::chrono::steady_clock::now();
+    const auto source = pin_source_file(archive_path);
+    const auto metadata =
+        decode_cab_without_output(source.path(), make_archive_verification_checkpoint(progress_callback));
+    OperationStats stats;
+    stats.input_bytes = source.size();
+    stats.output_bytes = metadata.total_file_bytes;
+    stats.entries = static_cast<std::uint64_t>(metadata.entries.size());
+    stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    publish_archive_verification_complete(progress_callback, stats.output_bytes, stats.entries);
+    return stats;
+#endif
+}
+
 // Purpose: Extract a validated CAB archive through the Windows FDI engine.
 // Inputs: `archive_path` is pinned for both passes; `destination` receives safe entries, `overwrite` controls existing
 // output replacement, and `progress_callback` receives extraction progress.
@@ -541,10 +575,8 @@ OperationStats extract_cab(const std::filesystem::path& archive_path, const std:
     const auto started = std::chrono::steady_clock::now();
     const auto archive_source = pin_source_file(archive_path);
     const auto validation_checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
-    const auto metadata = scan_cab_metadata(archive_source.path(), validation_checkpoint);
+    const auto metadata = decode_cab_without_output(archive_source.path(), validation_checkpoint);
 
-    run_cab_fdi_pass(archive_source.path(), destination, metadata, CabFdiPass::Validate, overwrite, progress_callback,
-                     validation_checkpoint);
     create_verified_directories(destination);
 
     run_cab_fdi_pass(archive_source.path(), destination, metadata, CabFdiPass::Extract, overwrite, progress_callback,

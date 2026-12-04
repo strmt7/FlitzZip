@@ -213,7 +213,7 @@ verification, write verification and filename-encoding options, run
 | `.deb` | No | Yes | Extract-only compatibility format | native AR-based Debian outer-container adapter |
 | `.iso` | No | Yes | Extract-only compatibility format | native basic ISO 9660 adapter |
 | `.rpm` | No | Yes | Extract-only compatibility format | native RPM package adapter over CPIO payloads |
-| `.cab` | No | Yes | Inspect and extract single cabinets | native CAB metadata scanner plus Windows FDI |
+| `.cab` | No | Yes | Inspect, verify and extract single cabinets | native CAB metadata scanner plus Windows FDI |
 | `.7z` | No | Yes | Compatibility format with inspection and read-only verification | vendored LZMA SDK 26.06 ANSI-C decoder and shared miniz raw Deflate |
 | `.lha`, `.lzh` | No | Yes | Extract-only compatibility format | vendored Lhasa 0.6.0 decoder with FlitzZip path/publish pipeline |
 | `.wim` | No | Yes | Extract-only standalone WIM compatibility format | bundled app-local wimlib 1.14.5 runtime with FlitzZip path/publish pipeline |
@@ -431,15 +431,14 @@ Both paths use the native CPIO checks before publication.
 These are archive operations on package contents. Package installation, scripts
 and signature trust belong to the package manager.
 
-CAB inspection and extraction share the cabinet header, folder table, file
-records and declared data-block extent checks. Inspection reports regular files
-and declared sizes without decompressing data. Extraction uses the Windows
-Cabinet FDI engine. Spanned cabinet sets are rejected, every CAB member
-path is normalized and validated before output, and FDI may only publish files
-whose names, declared encodings and sizes match the prevalidated metadata table.
-The CAB UTF-8 attribute controls filename decoding; unmarked names retain Windows
-legacy code-page semantics. Invalid UTF-8 and collisions between decoded names
-are rejected before publication.
+CAB inspection, verification and extraction share the cabinet header, folder
+table, file record and data-block extent checks. Inspection reports regular
+files and declared sizes without decompressing data. Verification and extraction
+use Windows FDI to decode all declared members before any output is created.
+The decoder's member names, declared encodings and sizes must match the scanned
+metadata. Verification stops after this pass. Extraction runs a separate pass to
+publish the files. A cabinet must be self-contained. The CAB UTF-8 attribute
+controls filename decoding, and unmarked names use the Windows legacy code page.
 
 FlitzZip uses the public-domain LZMA SDK 26.06 ANSI-C decoder in process for
 7z inspection, verification and extraction. It normalizes filenames from SDK

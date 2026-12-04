@@ -109,7 +109,7 @@ The directory scan leaves file payloads unchecked.
 
 CAB inspection reads the single-cabinet file and folder tables and validates
 the declared data-block extents. Member paths use the same filename encodings
-as restore. The preview leaves payload decompression to Windows during extraction.
+as restore. Use `verify` to check the member payloads through the Windows decoder.
 
 AR inspection omits symbol tables and GNU filename tables. For a DEB package,
 it lists outer AR members such as `debian-binary`, `control.tar.*`, and
@@ -251,6 +251,11 @@ For a basic single-volume ISO 9660 image, verification checks the primary
 directory tree and reads the entire image. Two file names can share one
 physical extent. Both contribute to the decoded byte total. A trusted
 `--expect-sha256` can check the image contents, which carry no per-file checksum.
+
+For a single CAB, verification decodes every declared member through the
+Windows Cabinet API. It checks the block checksums handled by that decoder
+and creates no extracted files. Use `--expect-sha256` with an independently
+recorded digest to check the complete cabinet file.
 
 For LZMA-Alone (`.lzma`), verification checks the complete stream and any
 decoded length stored in its header. Unknown-size streams require an end

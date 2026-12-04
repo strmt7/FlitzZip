@@ -29,9 +29,9 @@ function Assert-RestoredTree {
     }
 }
 
-# Purpose: Exercise packaged CAB preview and staged restore with an independently created cabinet.
+# Purpose: Exercise packaged CAB preview, verification and staged restore with an independently created cabinet.
 # Inputs: `Cli` identifies the package consumer and `Phase` names its private destination.
-# Outputs: Checks the source digest, declared member, exact restored bytes and read-only conflict result.
+# Outputs: Checks the declared member, digest-qualified readback, exact restored bytes and read-only conflict result.
 function Test-DistributionCab {
     param([string]$Cli, [string]$Phase)
     $output = Join-Path $scratch "$Phase-cab"
@@ -44,6 +44,14 @@ function Test-DistributionCab {
         $report.members[0].destination_status -cne 'available' -or (Test-Path -LiteralPath $output)) {
         throw "CAB preview did not match the independent fixture during $Phase."
     }
+    $readback = & $Cli verify --json --expect-sha256 $cabHash -- $cabArchive
+    if ($LASTEXITCODE -ne 0) { throw "CAB verification failed during $Phase." }
+    $verified = $readback | ConvertFrom-Json
+    if ($verified.format -cne 'cab' -or $verified.readback -cne 'complete' -or $verified.entries -ne 1 -or
+        $verified.decoded_bytes -ne 6 -or $verified.source_sha256 -cne $cabHash -or
+        $verified.source_sha256_match -ne $true -or (Test-Path -LiteralPath $output)) {
+        throw "CAB verification did not match the independent fixture during $Phase."
+    }
     Invoke-FlitzZipPackageTool -FilePath $Cli -Operation 'Restore CAB' -Arguments @(
         'extract', '--validate-before-publish', '--expect-sha256', $cabHash, '--output', $output, '--', $cabArchive
     )
@@ -54,7 +62,7 @@ function Test-DistributionCab {
         (Get-FileHash -LiteralPath (Join-Path $output $cabMember)).Hash -cne $fixtureHash) {
         throw "CAB restore or conflict preview differed during $Phase."
     }
-    Write-Output "Verified CAB preview and staged restore from the $Phase package."
+    Write-Output "Verified CAB preview, readback and staged restore from the $Phase package."
 }
 
 # Restore the fixtures through this consumer. Compact inspection must count an occupied last file.

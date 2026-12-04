@@ -197,9 +197,9 @@ two backups beneath the source directory, restores through three copies of the C
 compares paths and bytes against an independent fixture. The three consumers are the
 unpacked portable CLI, the installed CLI and the CLI restored by MSI repair. A ZIP
 created by .NET provides a second producer. Both archives include an empty file, an
-empty directory and binary content at a Unicode path. Each consumer also previews
-and restores the binary fixture from a cabinet created by Windows Makecab. The
-rehearsal checks the CAB source digest, unchecked payload status, restored bytes
+empty directory and binary content at a Unicode path. Each consumer also previews,
+verifies and restores a cabinet created by Windows Makecab. The rehearsal checks
+the source digest, preview status, verified member and byte counts, restored bytes
 and the occupied destination report. [CPU package validation](https://github.com/strmt7/FlitzZip/actions/workflows/cpu-package-validation.yml) · [.NET ZIP creation](https://learn.microsoft.com/en-us/dotnet/api/system.io.compression.zipfile.createfromdirectory) · [Windows Makecab](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/makecab)
 
 The receipt records the SHA-256 of the CLI guide and the desktop acceptance

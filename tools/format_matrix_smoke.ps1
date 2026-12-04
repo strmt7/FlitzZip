@@ -1486,7 +1486,7 @@ function Test-MatrixRestoreFixture {
         Invoke-ExpectedMatrixFailure -Arguments @('inspect', $archive) `
             -Label 'Unsupported archive inspection' -ExpectedText 'archive inspection is currently supported only'
     }
-    if ($Format.Key -in @('zip', '7z', 'xz', 'lz', 'lzma', 'tar.xz', 'tar.lz', 'xar', 'rpm', 'iso')) {
+    if ($Format.Key -in @('zip', '7z', 'xz', 'lz', 'lzma', 'tar.xz', 'tar.lz', 'xar', 'rpm', 'iso', 'cab')) {
         $digest = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
         $expectedBytes = (Get-ChildItem -LiteralPath $expected -Recurse -File | Measure-Object -Property Length -Sum).Sum
         $verified = Invoke-FlitzZipMatrixCommand -Label "$($Format.Key) fixture readback" `
