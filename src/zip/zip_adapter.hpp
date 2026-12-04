@@ -7,7 +7,7 @@
 
 namespace flitzzip {
 
-class DirectoryPublishTransaction;
+struct ExtractionDestination;
 
 // Purpose: Create a standard ZIP from filesystem inputs.
 // Inputs: `sources` supplies existing input roots and `output_archive` is the final file path. `compression_level`
@@ -31,12 +31,18 @@ OperationStats verify_zip(const std::filesystem::path& archive_path, const Progr
 
 // Purpose: Restore ZIP members with verification before publishing each file.
 // Inputs: `archive_path` names the source. `destination` is the restore root and `overwrite` controls regular-file
-// replacement and explicit directory times on existing targets. `progress_callback` may cancel admission, decode or
-// metadata work. `staging` borrows the active publication transaction when `destination` is its private directory.
-// Outputs: Returns extraction statistics. Directory times are applied after restoring children, or handed to the
-// active transaction. Failure can leave files already published to the final destination.
+// replacement and explicit directory times on existing targets. `progress_callback` may cancel ongoing work.
+// Outputs: Returns extraction statistics. Directory times are applied after restoring children. Failure can leave
+// files already published to the final destination.
 OperationStats extract_zip(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
-                           bool overwrite, const ProgressCallback& progress_callback = {},
-                           DirectoryPublishTransaction* staging = nullptr);
+                           bool overwrite, const ProgressCallback& progress_callback = {});
+
+// Purpose: Restore ZIP members and pass their directory times to an active staged merge when supplied.
+// Inputs: `archive_path` names the source. `output` supplies the direct root or active staging directory and its
+// overwrite policy. Optional `progress_callback` follows the direct extraction contract.
+// Outputs: Returns extraction statistics and registers explicit directory times for a staged merge. Otherwise
+// applies them to the direct output. A mismatched private directory or failed restore throws.
+OperationStats extract_zip_in_context(const std::filesystem::path& archive_path, const ExtractionDestination& output,
+                                      const ProgressCallback& progress_callback = {});
 
 }  // namespace flitzzip

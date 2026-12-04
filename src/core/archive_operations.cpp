@@ -7,6 +7,7 @@
 #include "bzip2/bzip2_adapter.hpp"
 #include "bzip2/bzip2_stream.hpp"
 #include "cab/cab_adapter.hpp"
+#include "core/file_publish.hpp"
 #include "core/path_text.hpp"
 #include "core/result.hpp"
 #include "core/standalone_stream_verifier.hpp"
@@ -76,7 +77,8 @@ OperationStats extract_compat(const Path& archive, const Path& output, const Arc
 // Outputs: Returns the adapter statistics after readback or propagates its failures.
 OperationStats extract_zip_route(const Path& archive, const Path& output, const ArchiveExtractionOptions& options,
                                  const ProgressCallback& progress) {
-    return extract_zip(archive, output, options.native.overwrite, progress, options.staging);
+    return extract_zip_in_context(
+        archive, {.directory = output, .overwrite = options.native.overwrite, .staging = options.staging}, progress);
 }
 
 OperationStats extract_7z_route(const Path& archive, const Path& output, const ArchiveExtractionOptions& options,

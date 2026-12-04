@@ -516,8 +516,7 @@ TEST_CASE(zip_restore_preserves_archive_directory_timestamps) {
         flitzzip::extract_with_publication_context(
             {.destination = destination, .overwrite = overwrite, .validate_before_publish = staged},
             [&](const flitzzip::ExtractionDestination& target) {
-                const auto result =
-                    flitzzip::extract_zip(archive, target.directory, target.overwrite, {}, target.staging);
+                const auto result = flitzzip::extract_zip_in_context(archive, target);
                 REQUIRE_EQ(result.entries, 4U);
             });
         REQUIRE_EQ(read_zip_fixture(destination / "tree" / "leaf" / "payload.bin"), std::string(payload));

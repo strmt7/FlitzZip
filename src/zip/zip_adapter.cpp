@@ -577,8 +577,16 @@ OperationStats verify_zip(const std::filesystem::path& requested_archive, const 
 }
 
 OperationStats extract_zip(const std::filesystem::path& requested_archive, const std::filesystem::path& destination,
-                           bool overwrite, const ProgressCallback& progress_callback,
-                           DirectoryPublishTransaction* staging) {
+                           bool overwrite, const ProgressCallback& progress_callback) {
+    return extract_zip_in_context(requested_archive, {.directory = destination, .overwrite = overwrite},
+                                  progress_callback);
+}
+
+OperationStats extract_zip_in_context(const std::filesystem::path& requested_archive,
+                                      const ExtractionDestination& output, const ProgressCallback& progress_callback) {
+    const auto& destination = output.directory;
+    const bool overwrite = output.overwrite;
+    auto* const staging = output.staging;
     if (staging && !staging->owns_staging_directory(destination)) {
         throw ArchiveError("ZIP restore requires its active extraction staging directory");
     }
