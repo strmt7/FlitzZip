@@ -16,6 +16,11 @@ milestones. Earlier successful builds and workflow runs do not qualify later edi
 
 ## Product Evidence
 
+The `9993dbb` CPU package passed 1,545 native tests, all 36 format routes,
+portable and installed restore, MSI repair and uninstall, and the FLZIP
+and CAB desktop restore workflows. The receipt is bound to that revision.
+[Windows package job](https://github.com/strmt7/FlitzZip/actions/runs/47391988153/job/145247491178) · [CPU performance evidence](development/competitive-performance.md)
+
 The retained native qualification covers the main test registry, seven CTest suites,
 required-HIP and CPU readers across all seven block settings, binary benchmark
 input and the frontend's Neutron capability/settings gates. Local reuse requires

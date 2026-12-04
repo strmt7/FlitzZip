@@ -1457,6 +1457,12 @@ TEST_CASE(flzip_cpu_verifies_mixed_raw_and_fill_blocks) {
     const auto result = flitzzip::verify_flzip(archive, options);
     REQUIRE_EQ(result.entries, 1U);
     REQUIRE_EQ(result.output_bytes, expected.size());
+#if !FLITZZIP_ENABLE_HIP
+    const auto automatic = flitzzip::verify_flzip(archive, {.gpu_required = false});
+    REQUIRE_EQ(automatic.entries, result.entries);
+    REQUIRE_EQ(automatic.output_bytes, result.output_bytes);
+    REQUIRE_TRUE(!automatic.gpu_used);
+#endif
     const auto output = root / "restored";
     (void)flitzzip::extract_flzip(archive, output, options);
     {

@@ -76,6 +76,23 @@ from solid 7z. This control separates smaller reads from faster application
 recovery. The source was the `src`, `docs` and `tests/cpp` trees at
 `c1bef06`, excluding the locally edited RANS test.
 
+### Optimized native member recovery
+
+The Win64 LLVM Release CLI at `3d3370c` repeated both workloads with
+7-Zip 26.06. Both applications used one coding worker, seven alternating
+samples, an external timeout and an independent file hash after each
+restore. On the 48-file log fixture, selective FLZIP took 0.116, 0.112
+and 0.109 s for the first, middle and last files. Solid 7z took 0.098,
+0.283 and 0.472 s. FLZIP took 77% less time for the last file and read
+219,862 archive bytes versus 11,761,236. The ZIP and non-solid 7z
+medians ranged from 0.095 to 0.100 s. Complete FLZIP and solid 7z
+sizes were 13,446,291 and 11,760,212 bytes.
+
+On the 568-file held-out source tree, FLZIP's last-file recovery took
+0.105 s, solid 7z took 0.150 s, and ZIP took 0.087 s. FLZIP read 74,168
+bytes from its archive and restored the exact file. The full FLZIP
+restore took 1.226 s and matched the complete manifest.
+
 ## Same-archive ZIP and ZIP64 comparison
 
 Exact member recovery now uses the ZIP adapter's original decode, CRC,
@@ -127,6 +144,27 @@ medians from 0.486, 0.495 and 0.636 s to 0.416, 0.429 and 0.560 s,
 respectively. Archive read counts and every restored digest matched.
 Reserved Windows names, Unicode case aliases, normalization and
 punctuation-sibling cases passed their focused native checks.
+
+### Optimized CLI comparison
+
+The Win64 LLVM Release CLI at `3d3370c` and the previous Release CLI at
+`9993dbb` ran under Wine against the same ZIP64 fixtures and 7-Zip 26.06.
+The optimized CLI recovered every requested file with the same SHA-256
+and archive read counts as the previous build.
+
+| ZIP64 order | Previous FlitzZip Release | Current FlitzZip Release | 7-Zip |
+| --- | ---: | ---: | ---: |
+| Ascending | 0.195 s | 0.132 s | 0.151 s |
+| Reversed | 0.222 s | 0.142 s | 0.163 s |
+| Shuffled | 0.260 s | 0.186 s | 0.155 s |
+
+FlitzZip completed the ascending and reversed ZIP64 cases in about 13%
+less time than 7-Zip. 7-Zip stayed ahead on the shuffled control and the
+two smaller ZIPs. On the 300-file source case, the current CLI read
+79,673 archive bytes and 7-Zip read 164,304. Median recovery times were
+0.096 s and 0.085 s, respectively. These measurements include startup and
+use seven alternating samples, a fresh output directory and a blocking
+wait with an external timeout. [Source](https://github.com/strmt7/FlitzZip/commit/3d3370c8c43b8511f7c3e8ea8c8137fbe123529f)
 
 ## CPU pipeline
 
@@ -203,6 +241,25 @@ each archive. Each pair used seven alternating samples after warmup.
 | Sixty-four Fill blocks | 536,870,912 | 1,234 | 2.266 s | 0.109 s |
 | Interleaved Raw and Fill blocks | 100,663,296 | 50,331,946 | 2.122 s | 0.752 s |
 
+### Automatic CPU execution
+
+CPU-only builds use the CPU scheduling and readback optimizations with
+automatic backend selection. On the 193-file control, both Win64 Debug
+binaries ran under Wine without passing `--force-cpu`. Seven alternating
+samples after warmup confirmed identical archive bytes and restored file
+hashes. The comparison used `3d3370c` as the baseline.
+
+| Operation | Baseline median | Automatic CPU median |
+| --- | ---: | ---: |
+| Verified backup | 0.721 s | 0.647 s |
+| Verify | 0.278 s | 0.179 s |
+| Restore all files | 0.715 s | 0.593 s |
+| Restore one file | 0.118 s | 0.133 s |
+
+A separate full-restore trace recorded 193 `clone` calls in the baseline
+and one with automatic CPU scheduling. Native Windows wall-clock timing
+remains a separate measurement.
+
 ## Shared extent feasibility
 
 An independent version-one fixture represented six snapshots with a common
@@ -249,8 +306,40 @@ deduplicated FLZIP on that corpus. The source fixture used the
 `src/core`, `src/cli` and `src/zip` trees from `c1bef06`, `ce7cd80` and
 `7334956`. Its sorted path-and-SHA-256 manifest digest was
 `c36e0a22bb9dec4391b6a70aa8dbeb0eb4c3e218d43c60b9a111f63beb1d3b32`.
-Use paired creation times with full readback before making a speed claim
-for deduplication.
+
+### Verified backup and complete restore
+
+The Win64 LLVM Release CLI at `3d3370c` ran under Wine against 7-Zip
+26.06 using the same inputs and one coding worker. FLZIP creation used
+`--verify-after-write`. The 7-Zip sequence created a private archive at
+level 5, tested it, flushed it and renamed it within the same filesystem.
+Direct restore used a fresh root for each sample. Every restored file
+matched the independent source manifest. The comparison used seven
+alternating samples after warmup and timed application startup.
+
+| Workload and format | Verified backup | Complete restore | Archive size |
+| --- | ---: | ---: | ---: |
+| Repeated snapshots, deduplicated FLZIP | 0.147 s | 0.133 s | 3,146,758 B |
+| Repeated snapshots, solid 7z | 1.999 s | 0.107 s | 3,148,282 B |
+| Repeated snapshots, non-solid 7z | 1.056 s | 0.107 s | 8,389,400 B |
+| Repeated snapshots, ZIP | 0.398 s | 0.099 s | 8,390,960 B |
+| Large zero-filled regions, FLZIP | 0.183 s | 0.143 s | 8,389,043 B |
+| Large zero-filled regions, solid 7z | 3.562 s | 0.202 s | 8,395,228 B |
+| Large zero-filled regions, ZIP | 1.028 s | 0.177 s | 8,435,531 B |
+| 300 source files, ordinary FLZIP | 0.759 s | 0.725 s | 839,824 B |
+| 300 source files, solid 7z | 1.036 s | 0.228 s | 470,732 B |
+| 300 source files, ZIP | 0.564 s | 0.228 s | 832,560 B |
+
+Deduplicated FLZIP completed verified creation about 13.6 times as fast as
+solid 7z on six snapshots sharing the same 1 MiB file and two additional
+1 MiB files. The archive sizes were within 0.05% and FLZIP retained direct
+access to each file. On a 40 MiB disk-image fixture with 32 MiB of
+zero-filled regions and a separate metadata log, FLZIP completed verified
+creation 19.5 times as fast as solid 7z and full restore 29% sooner, with
+similar complete sizes. Solid 7z saved the most space on the source
+tree. ZIP won verified creation on that tree, and the peer formats
+restored the directory faster. These results describe RAM-backed Windows
+binaries under Wine.
 
 ### Readback of shared extents
 

@@ -187,7 +187,7 @@ format provides. For write verification and filename-encoding choices, query
 
 | Format | Create | Inspect | Verify | Extract | Backend |
 | --- | --- | --- | --- | --- | --- |
-| `.flzip` | Yes | Yes | Yes | Yes | FlitzZip AMD HIP codec |
+| `.flzip` | Yes | Yes | Yes | Yes | FlitzZip native CPU codec and optional AMD HIP backend |
 | `.zip` | Yes | Yes | Yes | Yes | vendored miniz 3.1.2 |
 | `.zipx` | No | Yes | Yes | Yes | vendored miniz 3.1.2 ZIP reader; unsupported ZIPX methods fail explicitly |
 | `.tar` | Yes | Yes | Yes | Yes | native bounded TAR adapter |
@@ -235,6 +235,10 @@ build\Release\flitzzip_cli.exe identify archive.tar
 with a clear "recognized but not yet implemented" error. FlitzZip does not
 silently shell out to external archive utilities and does not fall back between
 formats.
+
+FLZIP, ZIP and supported ZIPX accept `extract --member` for one exact file.
+Use the case-sensitive archive path from `inspect --json`.
+[CLI options](cli.md#commands-and-options)
 
 The `.zipx` extension is detected separately because users see it as a distinct
 archive family, but the current implementation routes only ZIP-compatible

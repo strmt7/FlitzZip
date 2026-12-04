@@ -219,6 +219,7 @@ From the portable package on Windows, use `--force-cpu` to create, check and
 restore a native archive. The first command verifies the private archive
 before replacing the destination. The third checks the saved archive and
 returns `"readback":"complete"` and `"gpu_used":false` in JSON.
+CPU-only builds use the CPU readback and restore paths automatically.
 
 ```powershell
 & $FlitzZip compress --format flzip --force-cpu --verify-after-write --output "archive.flzip" "path\to\folder"

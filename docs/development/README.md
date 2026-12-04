@@ -13,7 +13,7 @@ affected component. End-user documentation is indexed [one level up](../README.m
 | Plan and qualify archive workflows | [Archive workflow roadmap](archive-workflow-roadmap.md), [archive qualification records](archive-qualification.md) |
 | Change GUI behavior | [Design](../design.md), [product behavior](../product-behavior-audit.md) |
 | Refactor or learn from a defect | [Refactoring governance](../refactoring-governance.md), [engineering learning loop](../engineering-learning-loop.md) |
-| Measure performance | [Benchmark index](../benchmarks/README.md), [comparison methodology](../comparative-benchmark-methodology.md), [research results](../benchmark-research.md) |
+| Measure performance | [Benchmark index](../benchmarks/README.md), [comparison methodology](../comparative-benchmark-methodology.md), [CPU recovery and compression results](competitive-performance.md), [research results](../benchmark-research.md) |
 | Review source and dependencies | [Security scanning](../security-code-scanning.md), [source remediation](../security-source-remediation-redesign.md) |
 | Qualify a release | [Release process](../release.md), [candidate scope](../beta-readiness.md), [implementation plan](https://github.com/strmt7/FlitzZip/blob/main/IMPLEMENTATION_PLAN.md), [work package criteria](work-package-criteria.md) |
 | Change saved preferences or upgrade behavior | [Persistence and upgrade compatibility](persistence-and-upgrades.md) |

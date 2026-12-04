@@ -63,13 +63,18 @@ three identical shared ZIP archives, FlitzZip read fewer archive bytes
 while 7-Zip finished sooner. The 65,537-member ZIP64 control is the next
 metadata performance target. [Same-archive results](docs/development/competitive-performance.md#same-archive-zip-and-zip64-comparison)
 
-The exact `a41eae5` Windows CPU package passed 1,544 native tests, all eight
-CTest suites and all 36 format routes. It checked native member recovery,
-deduplicated archive restore, installer repair and uninstall, and the FLZIP
-and CAB desktop restore decisions from the portable package. This receipt
-covers the FLZIP readback changes. Subsequent ZIP and directory processing
-changes have their own qualification runs.
-[Windows package run](https://github.com/strmt7/FlitzZip/actions/runs/47390532555/job/145242350570) · [Package evidence](https://github.com/strmt7/FlitzZip/actions/runs/47390532555/artifacts/15872425497)
+The exact `9993dbb` Windows CPU package passed 1,545 native tests, all eight
+CTest suites and all 36 format routes. It exercised FLZIP, ZIP and ZIPX
+member recovery, deduplicated archives, installer repair and uninstall,
+and the FLZIP and CAB desktop restore decisions from the portable package.
+The later directory processing changes have separate qualification runs.
+[Windows package run](https://github.com/strmt7/FlitzZip/actions/runs/47391988153/job/145247491178) · [Package evidence](https://github.com/strmt7/FlitzZip/actions/runs/47391988153/artifacts/15869639502)
+
+The optimized Win64 CLI completed verified backup on the repeated-snapshot
+and zero-filled disk-image fixtures in 0.147 s and 0.183 s under Wine.
+Solid 7z took 1.999 s and 3.562 s at similar archive sizes. The source-tree
+control favored solid 7z for size and ZIP for verified creation time.
+[Optimized peer results](docs/development/competitive-performance.md#verified-backup-and-complete-restore)
 
 The exact `09c4019` Windows CPU package passed 1,539 native cases, all eight CTest suites and all 36 format routes. The matrix checked WIM preview, digest-qualified WIM, ARC and ARJ verification, and refusal while a writer held each source. The portable, installed and repaired executables verified the pinned WIM. The package checked 137 payload files, both recovery manuals, installation, repair and uninstall, and retained 18 desktop captures from FLZIP and CAB recovery. The evidence ZIP has SHA-256 `87fd94b37d47b8d5a32bbf0b416e7bb6142b4c23f8116d0f2d889ed45a335d5a`. [Windows package job](https://github.com/strmt7/FlitzZip/actions/runs/47362883167/job/145144822569) · [Package evidence](https://github.com/strmt7/FlitzZip/actions/runs/47362883167/artifacts/15856454175)
 

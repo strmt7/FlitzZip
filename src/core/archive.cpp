@@ -844,6 +844,13 @@ ArchiveValidationSummary summarize_archive_file(const ArchiveEntry& entry, const
     return summary;
 }
 
+// Purpose: Resolve whether native archive work can use CPU-only scheduling.
+// Inputs: `force_cpu` and `require_gpu` carry the requested backend policy. The build flag describes this binary.
+// Outputs: Returns true for forced CPU and automatic operations in CPU-only builds.
+bool cpu_only_archive_backend(bool force_cpu, bool require_gpu) {
+    return force_cpu || (!FLITZZIP_ENABLE_HIP && !require_gpu);
+}
+
 // Purpose: Resolve the decode window used for memory budgeting and block grouping.
 // Inputs: `options` contains the caller-requested chunk size and `summary` contains validated archive block
 // requirements. Outputs: Returns a window large enough for any single block while honoring larger caller chunk sizes.
@@ -960,7 +967,8 @@ void compress_manifest_file_entry(const ManifestEntry& manifest_entry, const Com
     std::uint64_t remaining = manifest_entry.size;
     std::uint64_t payload_written = 0;
     std::uint32_t crc = 0;
-    const bool inline_encode = options.force_cpu && (entry_chunks == 1U || budget.inflight_chunks == 1U);
+    const bool inline_encode = cpu_only_archive_backend(options.force_cpu, options.gpu_required) &&
+                               (entry_chunks == 1U || budget.inflight_chunks == 1U);
     const bool reusable = reuse && entry_chunks == 1U && archive_file_reuse_size(entry.uncompressed_size);
     std::deque<std::future<EncodedArchiveChunk>> pending;
     const auto write_chunk = [&](const EncodedArchiveChunk& result) {
@@ -1192,14 +1200,15 @@ OperationStats extract_flzip_impl(const std::filesystem::path& requested_archive
     }
     ArchivePayloadReader reader(input);
     validate_archive_payload_headers(reader, entries, archive_size, index.version, preparation);
+    const bool force_cpu = cpu_only_archive_backend(options.force_cpu, options.gpu_required);
     const auto decode_window_bytes = resolve_decode_window_bytes(options, validation);
     auto budget = resolve_pipeline_budget(decode_window_bytes, options.worker_count, options.max_inflight_chunks,
                                           nullptr, index.version >= 9U);
-    budget.inflight_chunks = resolve_owned_decode_inflight(
-        budget.inflight_chunks, static_cast<std::size_t>(decode_window_bytes),
-        GpuCodecOptions{.require_gpu = options.gpu_required, .force_cpu = options.force_cpu});
+    budget.inflight_chunks =
+        resolve_owned_decode_inflight(budget.inflight_chunks, static_cast<std::size_t>(decode_window_bytes),
+                                      GpuCodecOptions{.require_gpu = options.gpu_required, .force_cpu = force_cpu});
     auto decode_pool =
-        make_owned_decode_pool(GpuCodecOptions{.require_gpu = options.gpu_required, .force_cpu = options.force_cpu});
+        make_owned_decode_pool(GpuCodecOptions{.require_gpu = options.gpu_required, .force_cpu = force_cpu});
     create_verified_directories(destination);
     ProgressState progress;
     progress.start(OperationKind::Extract, validation.total_uncompressed_bytes, entries.size());
@@ -1230,7 +1239,7 @@ OperationStats extract_flzip_impl(const std::filesystem::path& requested_archive
         const auto entry_windows = count_decode_block_windows(entry.blocks, decode_window_bytes);
         const GpuCodecOptions gpu_options{
             .require_gpu = options.gpu_required,
-            .force_cpu = options.force_cpu,
+            .force_cpu = force_cpu,
             .block_size = options.block_size,
             .worker_count = resolve_codec_worker_count(budget, entry_windows),
             .telemetry = gpu_telemetry,
@@ -1315,6 +1324,7 @@ OperationStats verify_flzip(const std::filesystem::path& requested_archive, cons
     const auto preparation = make_archive_verification_checkpoint(progress_callback);
     ArchivePayloadReader reader(input);
     auto [index, validation] = read_validated_index_from_file(input, reader, archive_size, preparation);
+    const bool force_cpu = cpu_only_archive_backend(options.force_cpu, options.gpu_required);
     const auto decode_window_bytes = resolve_decode_window_bytes(options, validation);
     const auto budget = resolve_pipeline_budget(decode_window_bytes, options.worker_count, options.max_inflight_chunks,
                                                 nullptr, index.version >= 9U);
@@ -1328,7 +1338,7 @@ OperationStats verify_flzip(const std::filesystem::path& requested_archive, cons
     stats.inflight_chunks = budget.inflight_chunks;
     publish_progress(progress, progress_callback);
     std::optional<VerifiedArchiveFiles> verified_files;
-    if (options.force_cpu && validation.may_share_payloads) {
+    if (force_cpu && validation.may_share_payloads) {
         verified_files.emplace();
     }
     for (const auto& entry : index.entries) {
@@ -1350,7 +1360,7 @@ OperationStats verify_flzip(const std::filesystem::path& requested_archive, cons
         const auto entry_windows = count_decode_block_windows(entry.blocks, decode_window_bytes);
         const GpuCodecOptions gpu_options{
             .require_gpu = options.gpu_required,
-            .force_cpu = options.force_cpu,
+            .force_cpu = force_cpu,
             .block_size = options.block_size,
             .worker_count = resolve_codec_worker_count(budget, entry_windows),
             .telemetry = gpu_telemetry,

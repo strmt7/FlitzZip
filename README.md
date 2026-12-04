@@ -20,7 +20,7 @@
 A native Windows archive manager with AMD GPU acceleration, a graphical
 interface and a command-line tool.
 
-FlitzZip uses its versioned `.flzip` format for GPU compression and supports
+FlitzZip uses its versioned `.flzip` format for CPU and GPU compression and supports
 common archive formats through in-process CPU adapters. Archive creation,
 extraction and verification share explicit format capabilities and guarded
 file publication.
@@ -35,6 +35,10 @@ for qualification scope and known limitations.
   13 writers can read back the private output before replacing an existing file.
 - Inspect paths and preview destination conflicts before restoring. Use
   `formats --json` or `identify --json` to see which operations a format supports.
+- Restore one exact file from FLZIP, ZIP or supported ZIPX with
+  `extract --member`. [Selective restore](docs/cli.md#restore-one-file-from-a-native-archive)
+- Store repeated files once in a CPU FLZIP backup with
+  `compress --force-cpu --deduplicate`. [Deduplication](docs/cli.md#store-repeated-files-once)
 - Verify archives without extracting files, including LHA/LZH, basic ISO 9660,
   AR and Debian packages, TAR and CPIO variants, and legacy compression streams.
 - Run native compression on a compatible AMD HIP GPU with explicit backend
@@ -110,7 +114,7 @@ Start with the [documentation index](docs/README.md).
 | Install and use the application | [Installation](docs/installing.md), [graphical workflow](docs/using-flitzzip.md) |
 | Resolve an error | [Troubleshooting](docs/troubleshooting.md) |
 | Understand safety and report a vulnerability | [Security design](docs/security.md), [reporting policy](SECURITY.md) |
-| Assess performance claims | [Benchmark evidence](docs/benchmarks/README.md) |
+| Assess performance claims | [CPU comparisons](docs/development/competitive-performance.md), [benchmark index](docs/benchmarks/README.md) |
 
 ## Development and contributing
 
