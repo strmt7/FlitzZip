@@ -93,13 +93,9 @@ historical streams with two valid interpretations. XAR TOC and payload validatio
 use bounded windows with cancellation. XAR and `.Z` publication checkpoints have
 original-failure and retry controls.
 
-The registry describes 36 formats. In this source, 17 support inspection,
-24 support direct readback, 34 support extraction and all 13 writers can check
-their private output before publication. `formats --json` reports built-in
-capabilities. `identify --json` reports the matching row for a selected path.
-`inspect --json` returns the admitted inventory and optional destination preview.
-`verify --json` reports a completed readback with physical and decoded byte
-counts. The CLI and desktop use the same operation registry.
+Check the candidate's capabilities with `formats --json` and `identify --json`.
+Both report the operation registry used by the CLI and desktop. Exercise each
+changed route against the [CLI capability and report contracts](../cli.md#check-readiness-and-inspect-archives).
 
 Native FLZIP metadata reads use bounded windows. The TAR, CPIO, AR/DEB, RPM,
 XAR, ISO, 7z and standalone stream tests use independent producers or readers
