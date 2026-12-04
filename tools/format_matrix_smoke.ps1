@@ -248,6 +248,7 @@ function Test-MatrixZipTimestampRestore {
         @{ Name = "future-$([char]0x4FDD)$([char]0x5B58).dat"; Time = [DateTimeOffset]::new(2107, 12, 31, 23, 59, 58, [TimeSpan]::Zero)
             Bytes = [byte[]]@(0x5A, 0, 0xAC, 0xFF) }
     )
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
     $zip = [IO.Compression.ZipFile]::Open($archive, [IO.Compression.ZipArchiveMode]::Create)
     try {
         foreach ($file in $files) {
@@ -276,7 +277,7 @@ function Test-MatrixZipTimestampRestore {
             foreach ($file in $files) {
                 $restored = [IO.Path]::Combine($extended, $file.Name)
                 $bytes = [IO.File]::ReadAllBytes($restored)
-                if ([Convert]::ToHexString($bytes) -cne [Convert]::ToHexString($file.Bytes) -or
+                if ([BitConverter]::ToString($bytes) -cne [BitConverter]::ToString($file.Bytes) -or
                     [IO.File]::GetLastWriteTimeUtc($restored) -ne $file.Time.UtcDateTime) {
                     throw "ZIP timestamp restore changed the payload or date for $($file.Name) ($mode)."
                 }
