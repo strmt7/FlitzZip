@@ -15,6 +15,11 @@ struct ExtractionDestination;
 // Member payloads remain unchecked. Source, runtime, metadata and cancellation failures propagate.
 ArchiveInventory inspect_wim(const std::filesystem::path& archive_path, const ProgressCheckpoint& checkpoint = {});
 
+// Purpose: Read back every resource in a supported standalone WIM without extracting files.
+// Inputs: `archive_path` names the source to pin. Optional `progress_callback` may cancel synchronously.
+// Outputs: Returns logical member counts and bytes after metadata, optional integrity table, and resource checks.
+OperationStats verify_wim(const std::filesystem::path& archive_path, const ProgressCallback& progress_callback = {});
+
 // Purpose: Restore a standalone WIM through the bundled wimlib runtime on Windows x64.
 // Inputs: `archive_path` names a standalone `.wim` file. `destination` is the restore root and `overwrite` controls
 // regular-file replacement. Optional `progress_callback` may cancel during metadata admission, staging, or publication.

@@ -58,7 +58,7 @@ constexpr std::size_t kMaxWimTextUtf16Units = kMaxArchivePathBytes;
 constexpr std::uint32_t kExpectedWimlibVersionNumber = 1062917U;
 constexpr const wchar_t* kWimlibDllName = L"libwim-15.dll";
 
-enum class WimOpenMode { Inventory, Restore };
+enum class WimOpenMode { Inventory, CheckIntegrity };
 
 struct WimEntry {
     std::uint32_t image = 0;
@@ -133,7 +133,8 @@ std::string wide_to_utf8(const wchar_t* value) {
 // may cross wimlib's C ABI; retain the first one and rethrow after native return.
 class WimProgressObserver final {
   public:
-    explicit WimProgressObserver(const ProgressCallback& observer) noexcept : observer_(observer) {}
+    WimProgressObserver(const ProgressCallback& observer, OperationKind operation) noexcept
+        : observer_(observer), operation_(operation) {}
     WimProgressObserver(const WimProgressObserver&) = delete;
     WimProgressObserver& operator=(const WimProgressObserver&) = delete;
 
@@ -153,13 +154,14 @@ class WimProgressObserver final {
     }
 
   private:
-    static wimlib_progress_status notify(wimlib_progress_msg, wimlib_progress_info*, void* context) noexcept {
+    static wimlib_progress_status notify(wimlib_progress_msg message, wimlib_progress_info*, void* context) noexcept {
         auto& self = *static_cast<WimProgressObserver*>(context);
         if (self.failure_) {
             return WIMLIB_PROGRESS_STATUS_ABORT;
         }
         try {
-            self.observer_({.operation = OperationKind::Extract, .note = self.note_});
+            const auto* note = message == WIMLIB_PROGRESS_MSG_VERIFY_STREAMS ? "Verifying WIM resources" : self.note_;
+            self.observer_({.operation = self.operation_, .note = note});
             return WIMLIB_PROGRESS_STATUS_CONTINUE;
         } catch (...) {
             self.failure_ = std::current_exception();
@@ -168,6 +170,7 @@ class WimProgressObserver final {
     }
 
     const ProgressCallback& observer_;
+    const OperationKind operation_;
     const char* note_ = "Validating";
     std::exception_ptr failure_;
 };
@@ -179,6 +182,7 @@ class WimRuntime final {
     using IterateDirTreeFn = int (*)(WIMStruct*, int, const wimlib_tchar*, int, wimlib_iterate_dir_tree_callback_t,
                                      void*);
     using ExtractImageFn = int (*)(WIMStruct*, int, const wimlib_tchar*, int);
+    using VerifyWimFn = decltype(&wimlib_verify_wim);
     using FreeWimFn = void (*)(WIMStruct*);
     using ErrorStringFn = const wimlib_tchar* (*)(wimlib_error_code);
     using VersionNumberFn = std::uint32_t (*)();
@@ -193,6 +197,7 @@ class WimRuntime final {
         get_wim_info_ = load_required_symbol<GetWimInfoFn>("wimlib_get_wim_info");
         iterate_dir_tree_ = load_required_symbol<IterateDirTreeFn>("wimlib_iterate_dir_tree");
         extract_image_ = load_required_symbol<ExtractImageFn>("wimlib_extract_image");
+        verify_wim_ = load_required_symbol<VerifyWimFn>("wimlib_verify_wim");
         free_wim_ = load_required_symbol<FreeWimFn>("wimlib_free");
         get_error_string_ = load_required_symbol<ErrorStringFn>("wimlib_get_error_string");
         version_number_ = load_required_symbol<VersionNumberFn>("wimlib_get_version");
@@ -224,15 +229,15 @@ class WimRuntime final {
         }
     }
 
-    // Purpose: Open a standalone WIM for inventory or restore.
-    // Inputs: `archive_path` identifies the pinned source, `mode` selects integrity-table readback for restore,
+    // Purpose: Open a standalone WIM with an optional integrity-table check.
+    // Inputs: `archive_path` identifies the pinned source, `mode` selects integrity-table readback,
     // and `progress` must outlive the returned handle.
     // Outputs: Returns a raw WIM handle owned by the caller or throws with a wimlib diagnostic.
     [[nodiscard]] WIMStruct* open_wim(const std::filesystem::path& archive_path, WimOpenMode mode,
                                       WimProgressObserver& progress) const {
         WIMStruct* wim = nullptr;
-        const int flags =
-            WIMLIB_OPEN_FLAG_ERROR_IF_SPLIT | (mode == WimOpenMode::Restore ? WIMLIB_OPEN_FLAG_CHECK_INTEGRITY : 0);
+        const int flags = WIMLIB_OPEN_FLAG_ERROR_IF_SPLIT |
+                          (mode == WimOpenMode::CheckIntegrity ? WIMLIB_OPEN_FLAG_CHECK_INTEGRITY : 0);
         progress.set_phase("Validating");
         const int status =
             open_wim_(archive_path.wstring().c_str(), flags, &wim, progress.native_function(), &progress);
@@ -285,6 +290,17 @@ class WimRuntime final {
         }
     }
 
+    // Purpose: Decode and verify the WIM's resources without staging them.
+    // Inputs: `wim` is an open standalone handle and `progress` is its registered observer.
+    // Outputs: Checks resource hashes or propagates a callback or wimlib failure.
+    void verify_resources(WIMStruct* wim, WimProgressObserver& progress) const {
+        const int status = verify_wim_(wim, 0);
+        progress.rethrow_failure();
+        if (status != 0) {
+            throw ArchiveError("failed to verify WIM resources: " + error_message(status));
+        }
+    }
+
     // Purpose: Release an open WIM handle returned by this runtime.
     // Inputs: `wim` is null or a wimlib handle.
     // Outputs: Frees the handle; never throws.
@@ -320,6 +336,7 @@ class WimRuntime final {
     GetWimInfoFn get_wim_info_ = nullptr;
     IterateDirTreeFn iterate_dir_tree_ = nullptr;
     ExtractImageFn extract_image_ = nullptr;
+    VerifyWimFn verify_wim_ = nullptr;
     FreeWimFn free_wim_ = nullptr;
     ErrorStringFn get_error_string_ = nullptr;
     VersionNumberFn version_number_ = nullptr;
@@ -524,13 +541,9 @@ int wim_scan_callback(const wimlib_dir_entry* entry, void* user_context) noexcep
 }
 
 // Purpose: Scan all WIM images and validate their archive-wide restore paths.
-// Inputs: `runtime` dispatches wimlib calls, `archive_path` is pinned, and `mode` selects the open policy.
-// `checkpoint` and `progress` are borrowed synchronously for cancellation.
+// Inputs: `runtime` dispatches wimlib calls, `wim` owns the pinned archive handle, and `checkpoint` may cancel.
 // Outputs: Returns validated metadata or throws on malformed, unsupported, or unsafe archive contents.
-WimMetadata scan_wim_metadata(const WimRuntime& runtime, const std::filesystem::path& archive_path, WimOpenMode mode,
-                              const ProgressCheckpoint& checkpoint, WimProgressObserver& progress) {
-    invoke_archive_checkpoint(checkpoint);
-    WimHandle wim(runtime, runtime.open_wim(archive_path, mode, progress));
+WimMetadata scan_wim_metadata(const WimRuntime& runtime, const WimHandle& wim, const ProgressCheckpoint& checkpoint) {
     const auto info = runtime.info(wim.get());
     if (info.image_count == 0U) {
         throw ArchiveError("WIM archive contains no images");
@@ -637,13 +650,12 @@ void publish_staged_wim_file(const std::filesystem::path& source, const std::fil
 }
 
 // Purpose: Stage every WIM image through wimlib after metadata validation.
-// Inputs: `runtime`, `archive_path`, and `metadata` identify the archive and image count; `stage` is the private root.
+// Inputs: `runtime`, `wim`, and `metadata` identify the open archive and image count. `stage` is the private root,
+// `checkpoint` may cancel between images, and `progress` is the observer registered with the handle.
 // Outputs: Writes staged files below image-specific stage directories or throws on wimlib failure.
-void stage_wim_images(const WimRuntime& runtime, const std::filesystem::path& archive_path, const WimMetadata& metadata,
+void stage_wim_images(const WimRuntime& runtime, const WimHandle& wim, const WimMetadata& metadata,
                       const std::filesystem::path& stage, const ProgressCheckpoint& checkpoint,
                       WimProgressObserver& progress) {
-    invoke_archive_checkpoint(checkpoint);
-    WimHandle wim(runtime, runtime.open_wim(archive_path, WimOpenMode::Restore, progress));
     for (std::uint32_t image = 1; image <= metadata.image_count; ++image) {
         invoke_archive_checkpoint(checkpoint);
         const auto image_stage = stage / ("image-" + std::to_string(image));
@@ -688,10 +700,12 @@ ArchiveInventory inspect_wim(const std::filesystem::path& archive_path, const Pr
         throw ArchiveError("split WIM (.swm) inspection is not implemented yet; use a standalone .wim archive");
     }
     const auto source = pin_source_file(archive_path);
+    invoke_archive_checkpoint(checkpoint);
+    const auto& runtime = wim_runtime();
     const ProgressCallback observer;
-    WimProgressObserver native_progress(observer);
-    auto metadata =
-        scan_wim_metadata(wim_runtime(), source.path(), WimOpenMode::Inventory, checkpoint, native_progress);
+    WimProgressObserver native_progress(observer, OperationKind::Idle);
+    const WimHandle wim(runtime, runtime.open_wim(source.path(), WimOpenMode::Inventory, native_progress));
+    auto metadata = scan_wim_metadata(runtime, wim, checkpoint);
 
     ArchiveInventory inventory;
     inventory.archive_bytes = source.size();
@@ -706,6 +720,35 @@ ArchiveInventory inspect_wim(const std::filesystem::path& archive_path, const Pr
     (void)archive_path;
     (void)checkpoint;
     throw ArchiveError("WIM inspection is available only in Windows x64 builds");
+#endif
+}
+
+OperationStats verify_wim(const std::filesystem::path& archive_path, const ProgressCallback& progress_callback) {
+#if defined(_WIN32)
+    if (has_split_wim_extension(archive_path)) {
+        throw ArchiveError("split WIM (.swm) verification is not implemented yet; use a standalone .wim archive");
+    }
+    const auto started = std::chrono::steady_clock::now();
+    const auto source = pin_source_file(archive_path);
+    const auto checkpoint = make_archive_verification_checkpoint(progress_callback);
+    invoke_archive_checkpoint(checkpoint);
+    const auto& runtime = wim_runtime();
+    WimProgressObserver native_progress(progress_callback, OperationKind::Verify);
+    const WimHandle wim(runtime, runtime.open_wim(source.path(), WimOpenMode::CheckIntegrity, native_progress));
+    const auto metadata = scan_wim_metadata(runtime, wim, checkpoint);
+    runtime.verify_resources(wim.get(), native_progress);
+
+    OperationStats stats;
+    stats.input_bytes = source.size();
+    stats.output_bytes = metadata.total_file_bytes;
+    stats.entries = static_cast<std::uint64_t>(metadata.entries.size());
+    stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    publish_archive_verification_complete(progress_callback, stats.output_bytes, stats.entries);
+    return stats;
+#else
+    (void)archive_path;
+    (void)progress_callback;
+    throw ArchiveError("WIM verification is available only in Windows x64 builds");
 #endif
 }
 
@@ -726,17 +769,17 @@ OperationStats extract_wim_in_context(const std::filesystem::path& archive_path,
     }
     const auto archive_source = pin_source_file(archive_path);
     const auto& runtime = wim_runtime();
-    WimProgressObserver native_progress(progress_callback);
+    WimProgressObserver native_progress(progress_callback, OperationKind::Extract);
     const auto validation_checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
-    const auto metadata =
-        scan_wim_metadata(runtime, archive_source.path(), WimOpenMode::Restore, validation_checkpoint, native_progress);
+    invoke_archive_checkpoint(validation_checkpoint);
+    const WimHandle wim(runtime, runtime.open_wim(archive_source.path(), WimOpenMode::CheckIntegrity, native_progress));
+    const auto metadata = scan_wim_metadata(runtime, wim, validation_checkpoint);
     auto timestamps =
         collect_archive_directory_timestamps(metadata.entries, output, &WimEntry::output_path, validation_checkpoint);
     create_verified_directories(output.directory);
     {
         const auto stage = reserve_wim_stage(output.directory);
-        stage_wim_images(runtime, archive_source.path(), metadata, stage.directory, validation_checkpoint,
-                         native_progress);
+        stage_wim_images(runtime, wim, metadata, stage.directory, validation_checkpoint, native_progress);
         publish_wim_entries(metadata, output.directory, stage.directory, output.overwrite, progress_callback);
     }
     const auto observer = borrow_archive_progress_callback(std::cref(progress_callback));

@@ -259,6 +259,11 @@ decoded CRC. A ZIP64 central directory can accompany small members with 32-bit
 data descriptors. FlitzZip checks each descriptor against the recorded CRC and
 sizes.
 
+For a supported standalone WIM, verification checks every image's restore
+metadata, the whole-archive integrity table when present, and the decoded
+resource hashes. The result counts each admitted file at its restore path,
+even when several images share its stored resource.
+
 For LHA/LZH, verification checks the member paths and reads every regular file
 through the embedded Lhasa decoder. The result accounts for all admitted
 directory and file entries and counts the decoded file bytes. A decode, length,

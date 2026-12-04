@@ -138,6 +138,45 @@ Stored ARC and ARJ share the CAB local DOS conversion. FlitzZip matched both tim
 
 The Win64 CLI under Wine verified 18 published Lhasa fixtures across both advertised filename extensions. They cover header levels 0 through 3 and stored, LH5, LH6 and LH7 members. 7-Zip 26.06 supplied member counts, and both 7-Zip and Libarchive 3.8.11 supplied independent payload bytes. Both FlitzZip restore modes reproduced the preceding build's path spelling and matched the external payloads. For the OS/2 level-3 archive, 7-Zip rejected the header. The paired level-1 archive contains the same 7,004 compressed bytes and CRC, and its independent readback matched the level-3 restore. [Lhasa fixture provenance](https://github.com/fragglet/lhasa/releases/tag/v0.6.0) · [7-Zip release](https://github.com/ip7z/7zip/releases/tag/26.06) · [Libarchive release](https://github.com/libarchive/libarchive/releases/tag/v3.8.11)
 
+## Standalone WIM verification and restore
+
+The verifier uses the same admitted image trees as preview and restore. It
+checks the optional WIM integrity table and uses wimlib to decode and check
+the stored resource hashes in place. The compatibility catalog reports
+`can_inspect=true` and `can_verify=true` for standalone WIM. Member counts and
+decoded bytes describe the logical files and directories across all images.
+Storage can deduplicate identical files across images. [Wimlib verification](https://wimlib.net/man1/wimverify.html) · [Verification fields](../cli.md#verify-an-archive-before-restoring-it)
+
+1. Use wimlib-imagex 1.14.5 to capture uncompressed, XPRESS, LZX and solid LZMS
+   archives with `capture --check --no-acls`. Use `append` for the compressed
+   two-image cases. Include a shared one-megabyte file, separate Unicode
+   filenames or contents per image, an empty file and an empty directory.
+   Record the original relative paths, file hashes, lengths and archive hash.
+2. Compare `inspect --json`, `verify --json --expect-sha256 <digest>`,
+   wimlib-imagex verification and an independent 7-Zip test. Match the declared
+   and decoded byte totals and confirm that preview leaves payloads unchecked.
+   Verify that an incorrect expected digest fails before readback. For direct
+   and staged restore, match every output file byte for byte and use the
+   original archive digest to confirm the read-only workflow.
+3. Capture a second uncompressed archive with `--nocheck`. Identify one
+   unique raw copy of the large file and change one byte in a copy of the WIM.
+   Supply the changed archive's correct SHA-256. Preview still lists the
+   paths. Verification must reject the resource data without emitting a
+   completed JSON document. Repeat cancellation during resource verification
+   and confirm the same source can be moved and successfully verified again.
+4. On native Windows, run the focused WIM cases and the package format
+   matrix. The matrix checks the independent exported multi-image fixture
+   through public path preview, verification, source-lock refusal and both
+   publication modes. The portable, installed and repaired package consumers
+   also verify the standalone fixture using the DLL beside each CLI.
+   [Native WIM cases](https://github.com/strmt7/FlitzZip/blob/main/tests/cpp/test_wim_compat.cpp) · [Format matrix](https://github.com/strmt7/FlitzZip/blob/main/tools/format_matrix_smoke.ps1)
+
+Restore reuses the already open WIM after scanning its image trees. The
+Win64 LLVM CLI under Wine restored the same uncompressed 4,196,262-byte
+archive with 8,434,504 bytes read from the archive, down from 12,634,789
+at `24334e4`. Both restores matched the source manifest. The comparison
+counts successful archive reads for one integrity-table fixture. [Open and verify contract](https://wimlib.net/man1/wimverify.html)
+
 ## CAB restore preview
 
 CAB now uses its existing file and folder metadata reader for CLI inspection and the desktop restore preview. Names retain their declared UTF-8 or legacy Windows encoding through restore, and the preview reports the corresponding UTF-8 paths, sizes and destination states. It leaves compressed payloads unchecked. The Win64 CAB, ISO and XAR cohort passed 77 cases. Two independently written stored and MSZIP cabinets matched Libarchive 3.8.11 on six file payloads, including Unicode, nested and empty files. The CLI confirmed two absent destinations, two occupied-file refusals and two explicit overwrite previews before staged restore. The package workflow at `57561f8` covers CAB on the public format matrix and separately through the portable, installed and repaired package consumers. [CAB CLI contract](../cli.md#check-readiness-and-inspect-archives) · [Native CAB regression](https://github.com/strmt7/FlitzZip/blob/57561f8863ac60220c5ed9491d05cc85491ee065/tests/cpp/test_cab_compat.cpp) · [Hosted package replay](https://github.com/strmt7/FlitzZip/actions/runs/47314280540)

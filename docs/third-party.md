@@ -154,7 +154,7 @@ upstream source archive and checksum are stored under
 ## wimlib 1.14.5
 
 FlitzZip bundles the official wimlib release `1.14.5` Windows x64 runtime for
-standalone WIM inspection and restoration.
+standalone WIM inspection, verification and restoration.
 
 - Upstream: <https://wimlib.net/>
 - Release package: <https://wimlib.net/downloads/wimlib-1.14.5-windows-x86_64-bin.zip>
@@ -176,8 +176,9 @@ FlitzZip uses wimlib only through an app-local dynamically loaded
 handlers, or host-installed WIM utilities. CMake verifies the official runtime
 package, extracts only the runtime DLL into the build tree, verifies the DLL
 checksum, and copies the DLL beside each FlitzZip executable. The adapter opens
-WIM files read-only, rejects split WIM sets, validates all paths and unsupported
-entry kinds before staging, extracts into a private temporary directory, then
+WIM files read-only and rejects split WIM sets. Verification uses wimlib to
+check decompressed resource hashes. Restoration validates all paths and
+unsupported entry kinds, extracts into a private temporary directory, then
 publishes approved regular files through FlitzZip's verified temporary-file
 path.
 

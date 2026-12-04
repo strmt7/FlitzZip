@@ -65,6 +65,24 @@ function Test-DistributionCab {
     Write-Output "Verified CAB preview, readback and staged restore from the $Phase package."
 }
 
+# Purpose: Exercise WIM verification with the installed or portable app-local runtime.
+# Inputs: `Cli` identifies the package consumer and `Phase` labels its result.
+# Outputs: Checks the standalone fixture's source digest and independently known entry and byte counts.
+function Test-DistributionWim {
+    param([string]$Cli, [string]$Phase)
+    $archive = Join-Path $repo 'tests/fixtures/wim/basic.wim'
+    $digest = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+    $readback = & $Cli verify --json --expect-sha256 $digest -- $archive
+    if ($LASTEXITCODE -ne 0) { throw "WIM verification failed during $Phase." }
+    $verified = $readback | ConvertFrom-Json
+    if ($verified.format -cne 'wim' -or $verified.readback -cne 'complete' -or $verified.entries -ne 3 -or
+        $verified.decoded_bytes -ne 17 -or $verified.archive_bytes -ne (Get-Item -LiteralPath $archive).Length -or
+        $verified.source_sha256_match -ne $true -or $verified.source_sha256 -cne $digest) {
+        throw "WIM verification did not match the independent fixture during $Phase."
+    }
+    Write-Output "Verified WIM readback from the $Phase package."
+}
+
 # Restore the fixtures through this consumer. Compact inspection must count an occupied last file.
 function Test-DistributionRestore {
     param([string]$PackageRoot, [string]$Phase)
@@ -92,6 +110,7 @@ function Test-DistributionRestore {
         }
         Assert-RestoredTree -Root $tree -ExpectedHash $fixtureHash
     }
+    Test-DistributionWim -Cli $cli -Phase $Phase
     Test-DistributionCab -Cli $cli -Phase $Phase
     # The expected conflict code must not become the calling workflow step's exit status.
     $global:LASTEXITCODE = 0

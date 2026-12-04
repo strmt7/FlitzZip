@@ -343,6 +343,13 @@ TEST_CASE(wim_unicode_names_extract_and_overwrite) {
         REQUIRE_TRUE(preview.destination.has_value());
         REQUIRE_TRUE(!preview.destination->has_conflicts());
         REQUIRE_TRUE(!std::filesystem::exists(output));
+        const auto verify = flitzzip::archive_verifier_for(preview.format);
+        REQUIRE_TRUE(verify != nullptr);
+        const auto verified = verify(archive, {}, {});
+        REQUIRE_EQ(verified.entries, preview.inventory.members.size());
+        REQUIRE_EQ(verified.output_bytes, preview.inventory.declared_output_bytes);
+        REQUIRE_EQ(verified.input_bytes, std::filesystem::file_size(archive));
+        REQUIRE_TRUE(!std::filesystem::exists(output));
         const auto stats = flitzzip::extract_wim(archive, output, false);
         REQUIRE_EQ(stats.output_bytes, std::string_view("wim unicode payload\n").size() * images);
         for (int index = 1; index <= images; ++index) {
@@ -413,6 +420,38 @@ TEST_CASE(wim_inventory_cancellation_releases_source_for_retry) {
     REQUIRE_EQ(inventory.archive_bytes, std::filesystem::file_size(retry));
     REQUIRE_EQ(inventory.declared_output_bytes, 17U);
     REQUIRE_EQ(inventory.checked_member_payloads, 0U);
+}
+
+// Purpose: Preserve the observer's exception when the native WIM reader is verifying streams.
+// Inputs: One owned standalone WIM and an observer that cancels at the first verification resource notification.
+// Outputs: Checks the verification phase, original exception, source release and exact retry totals.
+TEST_CASE(wim_resource_verification_cancellation_releases_source_for_retry) {
+    flitzzip_test::ScopedTestDirectory root{test_temp_dir("wim-verification-retry")};
+    const auto source = root.path / "source.wim";
+    std::filesystem::copy_file(wim_fixture_path("basic.wim"), source);
+    struct Cancelled {};
+    bool cancelled = false;
+    try {
+        (void)flitzzip::verify_wim(source, [](const flitzzip::ProgressSnapshot& snapshot) {
+            REQUIRE_EQ(snapshot.operation, flitzzip::OperationKind::Verify);
+            if (snapshot.note == "Verifying WIM resources") {
+                throw Cancelled{};
+            }
+        });
+    } catch (const Cancelled&) {
+        cancelled = true;
+    }
+    REQUIRE_TRUE(cancelled);
+    const auto retry = root.path / "retry.wim";
+    std::filesystem::rename(source, retry);
+    flitzzip::ProgressSnapshot last;
+    const auto stats = flitzzip::verify_wim(retry, [&](const auto& snapshot) { last = snapshot; });
+    REQUIRE_TRUE(last.note.empty());
+    REQUIRE_EQ(stats.input_bytes, std::filesystem::file_size(retry));
+    REQUIRE_EQ(stats.entries, 3U);
+    REQUIRE_EQ(stats.output_bytes, 17U);
+    REQUIRE_EQ(last.completed_entries, stats.entries);
+    REQUIRE_EQ(last.processed_bytes, stats.output_bytes);
 }
 
 // Purpose: Exercise nested WIM staging beyond legacy Win32 limits without machine-wide long-path opt-in.
@@ -906,6 +945,15 @@ TEST_CASE(wim_corrupt_payload_fails_staging_and_preserves_destination) {
             require_wim_export<decltype(&wimlib_verify_wim)>(GetModuleHandleW(L"libwim-15.dll"), "wimlib_verify_wim");
         REQUIRE_EQ(verify(wim.get(), 0), WIMLIB_ERR_INVALID_RESOURCE_HASH);
     }
+    REQUIRE_EQ(flitzzip::inspect_wim(rejected_archive).declared_output_bytes, expected.size());
+    bool verification_rejected = false;
+    try {
+        (void)flitzzip::verify_wim(rejected_archive);
+    } catch (const flitzzip::ArchiveError& error) {
+        REQUIRE_TRUE(std::string_view(error.what()).find("failed to verify WIM resources") != std::string_view::npos);
+        verification_rejected = true;
+    }
+    REQUIRE_TRUE(verification_rejected);
     const auto destination = root / "out";
     std::filesystem::create_directory(destination);
     std::ofstream(destination / "payload.txt", std::ios::binary) << "preserve original payload";
