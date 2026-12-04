@@ -272,7 +272,7 @@ constexpr auto kArchiveRoutes = std::to_array<ArchiveRoute>({
     {ArchiveFormat::Uue, "UUE", extract_compat<extract_uue_file>},
     {.format = ArchiveFormat::Cab,
      .label = "CAB",
-     .extract = extract_compat<extract_cab>,
+     .extract = extract_context_route<extract_cab_in_context>,
      .verify = verify_compat<verify_cab>},
     {.format = ArchiveFormat::Iso,
      .label = "ISO",

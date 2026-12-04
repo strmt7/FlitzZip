@@ -6,6 +6,8 @@
 
 namespace flitzzip {
 
+struct ExtractionDestination;
+
 // Purpose: List the regular files admitted by the CAB metadata reader.
 // Inputs: `archive_path` names a cabinet. The borrowed `checkpoint` may cancel synchronously.
 // Outputs: Returns UTF-8 paths, input size and declared output sizes. Payloads remain unchecked.
@@ -24,5 +26,11 @@ OperationStats verify_cab(const std::filesystem::path& archive_path, const Progr
 // verified-file publication failure.
 OperationStats extract_cab(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                            bool overwrite, const ProgressCallback& progress_callback = {});
+
+// Purpose: Extract a CAB using the supplied direct or transaction-owned destination.
+// Inputs: `archive_path` names the source, `output` selects publication, and `progress_callback` may cancel.
+// Outputs: Returns completed readback and publication counts. An active staging transaction owns final publication.
+OperationStats extract_cab_in_context(const std::filesystem::path& archive_path, const ExtractionDestination& output,
+                                      const ProgressCallback& progress_callback = {});
 
 }  // namespace flitzzip

@@ -404,7 +404,11 @@ FNFDINOTIFY(cab_fdi_notify) {
                 context->entries.erase(entry);
                 return sink;
             }
-            return open_cab_extract_target(*context, *entry->second);
+            const auto target = open_cab_extract_target(*context, *entry->second);
+            if (target >= 0) {
+                context->entries.erase(entry);
+            }
+            return target;
         }
         case fdintCLOSE_FILE_INFO:
             return close_and_publish_cab_output(*context, pfdin->hf) ? TRUE : FALSE;
@@ -449,6 +453,7 @@ class ScopedFdiContext {
         char cabinet_name[] = "flitzzip-input.cab";
         char cabinet_path[] = "";
         const BOOL ok = FDICopy(handle_, cabinet_name, cabinet_path, 0, cab_fdi_notify, nullptr, context.get());
+        const bool completed_members = context->entries.empty() && context->outputs.empty();
         context->outputs.clear();
         if (context->callback_exception) {
             std::rethrow_exception(context->callback_exception);
@@ -462,8 +467,8 @@ class ScopedFdiContext {
         if (ok == FALSE) {
             throw ArchiveError(cab_fdi_error_message(error_));
         }
-        if (context->pass == CabFdiPass::Validate && !context->entries.empty()) {
-            throw ArchiveError("CAB decompressor did not validate every declared member");
+        if (!completed_members) {
+            throw ArchiveError("CAB decompressor did not complete every declared member");
         }
     }
 
@@ -565,22 +570,30 @@ OperationStats verify_cab(const std::filesystem::path& archive_path, const Progr
 // malformed CAB data, unsafe paths, source mutation admission, or I/O failures.
 OperationStats extract_cab(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                            bool overwrite, const ProgressCallback& progress_callback) {
+    return extract_cab_in_context(archive_path, {.directory = destination, .overwrite = overwrite}, progress_callback);
+}
+
+OperationStats extract_cab_in_context(const std::filesystem::path& archive_path, const ExtractionDestination& output,
+                                      const ProgressCallback& progress_callback) {
 #ifndef _WIN32
     (void)archive_path;
-    (void)destination;
-    (void)overwrite;
+    (void)output;
     (void)progress_callback;
     throw ArchiveError("CAB extraction requires the Windows Cabinet API");
 #else
     const auto started = std::chrono::steady_clock::now();
+    if (output.staging && !output.staging->owns_staging_directory(output.directory)) {
+        throw ArchiveError("CAB restore requires its active extraction staging directory");
+    }
     const auto archive_source = pin_source_file(archive_path);
     const auto validation_checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
-    const auto metadata = decode_cab_without_output(archive_source.path(), validation_checkpoint);
+    const auto metadata = output.staging ? scan_cab_metadata(archive_source.path(), validation_checkpoint)
+                                         : decode_cab_without_output(archive_source.path(), validation_checkpoint);
 
-    create_verified_directories(destination);
+    create_verified_directories(output.directory);
 
-    run_cab_fdi_pass(archive_source.path(), destination, metadata, CabFdiPass::Extract, overwrite, progress_callback,
-                     {});
+    run_cab_fdi_pass(archive_source.path(), output.directory, metadata, CabFdiPass::Extract, output.overwrite,
+                     progress_callback, {});
 
     OperationStats stats;
     stats.input_bytes = archive_source.size();

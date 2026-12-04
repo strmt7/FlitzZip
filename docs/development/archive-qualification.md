@@ -154,3 +154,21 @@ digest for each damaged cabinet, the decoder still rejected the bad block
 checksum. Libarchive reproduced all six original file payloads. The native
 cohort passed 78 cases, including all-member verification and cancellation
 followed by a successful retry. [CAB CLI contract](../cli.md#check-readiness-and-inspect-archives) · [Microsoft FDICopy](https://learn.microsoft.com/en-us/windows/win32/api/fdi/nf-fdi-fdicopy)
+
+The follow-up uses an unbuffered stream for sparse data-block headers and
+tracks offsets across the sequential file table. The staged restore decodes
+once into the owned transaction. It retains all metadata and decoder checks
+before the final merge. The native regression checks checksum failure and
+cancellation after staging one complete member. Both leave the original
+destination intact, remove staging and allow a successful retry.
+
+| Cabinet | Preview before → after | Readback before → after | Staged restore before → after | 7-Zip list / test / direct restore |
+|---|---:|---:|---:|---:|
+| Stored | 1,622,109 → 55,412 | 10,047,648 → 8,480,951 | 18,473,187 → 8,480,951 | 33,792 / 8,424,448 / 8,424,448 |
+| MSZIP | 1,618,070 → 55,412 | 5,857,113 → 4,294,455 | 10,096,156 → 4,294,455 | 33,792 / 4,237,952 / 4,237,952 |
+
+These are successful archive-file read bytes under Wine, with 128 identical
+members in each comparison. FlitzZip preview checks data block extents.
+7-Zip's plain list returns its inventory. The 7-Zip restore writes directly
+to its destination. Both tools produced the exact manifest. The test excluded
+whole-archive hashing and elapsed time. [7-Zip 26.06](https://github.com/ip7z/7zip/releases/tag/26.06)

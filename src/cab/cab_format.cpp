@@ -101,14 +101,9 @@ std::uint32_t read_le32(const unsigned char* bytes) {
 }
 
 // Purpose: Read a NUL-terminated CAB filename with a strict byte limit.
-// Inputs: `input` is positioned at the filename and `archive_limit` bounds reads.
+// Inputs: `input` is positioned at the filename's absolute `start` and `archive_limit` bounds reads.
 // Outputs: Returns the raw filename without the NUL terminator.
-std::string read_cab_name(std::ifstream& input, std::uint64_t archive_limit) {
-    const auto start_pos = input.tellg();
-    if (start_pos == std::istream::pos_type(-1)) {
-        throw ArchiveError("failed to read CAB filename offset");
-    }
-    const auto start = static_cast<std::uint64_t>(start_pos);
+std::string read_cab_name(std::ifstream& input, std::uint64_t start, std::uint64_t archive_limit) {
     if (start >= archive_limit) {
         throw ArchiveError("CAB filename extends past cabinet boundary");
     }
@@ -236,10 +231,11 @@ void validate_cab_data_blocks(std::ifstream& input, const CabFolderRecord& folde
 }
 
 // Purpose: Validate the CAB folder table before reading file records.
-// Inputs: `input` is positioned at the first folder, `header` is decoded metadata, and `archive_limit` is the declared
-// cabinet size. Outputs: Returns normally when folder records are bounded and non-spanning.
-void scan_cab_folders(std::ifstream& input, const CabHeader& header, std::uint64_t archive_limit,
-                      const ProgressCheckpoint& checkpoint) {
+// Inputs: `input` starts at the folder table. `block_headers` reads sparse data headers. `header` and `archive_limit`
+// bound both tables, and `checkpoint` may cancel.
+// Outputs: Returns normally when all folder and data block records are bounded and non-spanning.
+void scan_cab_folders(std::ifstream& input, std::ifstream& block_headers, const CabHeader& header,
+                      std::uint64_t archive_limit, const ProgressCheckpoint& checkpoint) {
     const auto record_size =
         checked_add_cab_bytes(kCabFolderRecordBytes, header.folder_reserve_bytes, "CAB folder record overflow");
     const auto table_bytes = checked_mul_cab_bytes(header.folder_count, record_size, "CAB folder table overflow");
@@ -295,7 +291,7 @@ void scan_cab_folders(std::ifstream& input, const CabHeader& header, std::uint64
     }
 
     for (const auto& folder : folders) {
-        validate_cab_data_blocks(input, folder, header, archive_limit, checkpoint);
+        validate_cab_data_blocks(block_headers, folder, header, archive_limit, checkpoint);
     }
 }
 
@@ -311,6 +307,7 @@ CabMetadata scan_cab_files(std::ifstream& input, const CabHeader& header, std::u
 
     CabMetadata result;
     std::vector<ArchivePathValidationEntry> validation_entries;
+    auto file_offset = static_cast<std::uint64_t>(header.coff_files);
     for (std::uint16_t index = 0; index < header.file_count; ++index) {
         invoke_archive_checkpoint(checkpoint);
         std::array<unsigned char, kCabFileRecordBytes> file{};
@@ -330,7 +327,9 @@ CabMetadata scan_cab_files(std::ifstream& input, const CabHeader& header, std::u
         }
 
         const auto encoding = cab_entry_path_encoding(read_le16(file.data() + 14U));
-        auto name = read_cab_name(input, archive_limit);
+        file_offset += file.size();
+        auto name = read_cab_name(input, file_offset, archive_limit);
+        file_offset += name.size() + 1U;
         if (encoding == ArchivePathEncoding::Utf8) {
             name = decode_archive_name(name, encoding);
         }
@@ -388,7 +387,18 @@ CabMetadata scan_cab_metadata(const std::filesystem::path& archive_path, const P
     }
     const auto header = read_cab_header(input, archive_size);
     const auto archive_limit = static_cast<std::uint64_t>(header.cb_cabinet);
-    scan_cab_folders(input, header, archive_limit, checkpoint);
+    // Keep the sequential tables buffered while reading only the sparse data block headers.
+    std::ifstream block_headers;
+    const bool configure_open_stream = block_headers.rdbuf()->pubsetbuf(nullptr, 0) == nullptr;
+    block_headers.open(archive_path, std::ios::binary);
+    if (!block_headers) {
+        throw ArchiveError("cannot open CAB block headers: " + path_diagnostic_utf8(archive_path));
+    }
+    // MSVC's filebuf accepts the setting only after its file is open.
+    if (configure_open_stream) {
+        block_headers.rdbuf()->pubsetbuf(nullptr, 0);
+    }
+    scan_cab_folders(input, block_headers, header, archive_limit, checkpoint);
     return scan_cab_files(input, header, archive_limit, checkpoint);
 }
 

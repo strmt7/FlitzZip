@@ -715,6 +715,65 @@ TEST_CASE(cab_payload_failure_preserves_destination_and_recovers) {
     }
 }
 
+// Purpose: Check staged CAB cleanup after a decoder failure or cancellation after the first completed member.
+// Inputs: A two-block cabinet, a copy with a bad checksum in the second block, and an occupied final destination.
+// Outputs: Checks private writes, unchanged final bytes, staging cleanup and an exact-byte retry.
+TEST_CASE(cab_staged_restore_preserves_destination_on_decoder_failure_and_cancellation) {
+    const auto root = test_temp_dir("cab-stage-late-failure");
+    const auto archive = root / "sample.cab";
+    const auto destination = root / "restored";
+    const auto occupied = destination / "first.bin";
+    const std::vector<CabFixtureEntry> entries{{.name = "first.bin", .payload = std::string(32768U, 'A')},
+                                               {.name = "second.bin", .payload = "late payload"}};
+    write_uncompressed_cab(archive, entries);
+    const auto original = read_binary_file(archive);
+    const auto first_block = cab_data_header_offset(entries);
+    const auto second_block = first_block + kCabDataHeaderBytes + entries.front().payload.size();
+    auto corrupt = original;
+    set_cab_field(corrupt, second_block, 4U, 0xFFFFFFFFU);
+    std::filesystem::create_directories(destination);
+    std::ofstream(occupied, std::ios::binary) << "retain";
+
+    for (const bool damaged : {true, false}) {
+        write_binary_file(archive, damaged ? corrupt : original);
+        std::filesystem::path staging;
+        {
+            flitzzip::DirectoryPublishTransaction transaction(destination);
+            staging = transaction.staging_directory();
+            bool stopped = false;
+            try {
+                (void)flitzzip::extract_archive_as(flitzzip::ArchiveFormat::Cab, archive, staging,
+                                                   {.staging = &transaction}, [&](const auto& progress) {
+                                                       if (!damaged && progress.completed_entries == 1U) {
+                                                           throw CabObserverMarker{23};
+                                                       }
+                                                   });
+            } catch (const flitzzip::ArchiveError& error) {
+                REQUIRE_TRUE(damaged);
+                REQUIRE_TRUE(std::string_view(error.what()).starts_with("CAB decompression failed"));
+                stopped = true;
+            } catch (const CabObserverMarker& error) {
+                REQUIRE_TRUE(!damaged);
+                REQUIRE_EQ(error.value, 23);
+                REQUIRE_EQ(read_text_file(staging / "first.bin"), entries.front().payload);
+                stopped = true;
+            }
+            REQUIRE_TRUE(stopped);
+            REQUIRE_EQ(read_text_file(occupied), "retain");
+            REQUIRE_TRUE(!std::filesystem::exists(destination / "second.bin"));
+        }
+        REQUIRE_TRUE(!std::filesystem::exists(staging));
+    }
+
+    flitzzip::DirectoryPublishTransaction retry(destination);
+    const auto stats = flitzzip::extract_archive_as(flitzzip::ArchiveFormat::Cab, archive, retry.staging_directory(),
+                                                    {.staging = &retry});
+    REQUIRE_EQ(stats.entries, entries.size());
+    retry.publish(true);
+    REQUIRE_EQ(read_text_file(occupied), entries.front().payload);
+    REQUIRE_EQ(read_text_file(destination / "second.bin"), entries.back().payload);
+}
+
 // Purpose: Exercise each binary CAB admission boundary independently of Windows decompression.
 // Inputs: Known-good stored fixture and hostile sizes, offsets, versions, counts and folder references.
 // Outputs: Each mutation rejects with the intended diagnostic before progress; the original still extracts.

@@ -433,11 +433,12 @@ and signature trust belong to the package manager.
 
 CAB inspection, verification and extraction share the cabinet header, folder
 table, file record and data-block extent checks. Inspection reports regular
-files and declared sizes without decompressing data. Verification and extraction
-use Windows FDI to decode all declared members before any output is created.
+files and declared sizes without decompressing data. Verification uses Windows
+FDI to decode all declared members without creating extracted files. Direct
+extraction performs that same readback before writing files. Staged extraction
+decodes once into its private destination and publishes after the pass succeeds.
 The decoder's member names, declared encodings and sizes must match the scanned
-metadata. Verification stops after this pass. Extraction runs a separate pass to
-publish the files. A cabinet must be self-contained. The CAB UTF-8 attribute
+metadata. A cabinet must be self-contained. The CAB UTF-8 attribute
 controls filename decoding, and unmarked names use the Windows legacy code page.
 
 FlitzZip uses the public-domain LZMA SDK 26.06 ANSI-C decoder in process for

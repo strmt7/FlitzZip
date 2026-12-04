@@ -729,6 +729,7 @@ foreach ($path in @('CMakeLists.txt', 'tools/test_cpu_distribution.ps1', 'tools/
         'src/core/integrity.cpp', 'src/core/integrity.hpp', 'tests/cpp/test_integrity.cpp',
         'src/cli/main.cpp', 'src/cli/format_output.hpp', 'src/cli/inspection_output.hpp', 'src/cli/json_output.hpp',
         'src/cli/statistics_output.hpp', 'src/cli/usage_output.hpp', 'src/cli/verification_output.hpp',
+        'src/cab/cab_adapter.cpp', 'src/cab/cab_format.cpp', 'src/cab/cab_file_descriptor.hpp', 'tests/cpp/test_cab_compat.cpp',
         'src/sevenzip/sevenzip_adapter.cpp', 'src/sevenzip/sevenzip_adapter.hpp', 'third_party/lzma_sdk/C/7zDec.c',
         'src/wim/wim_adapter.cpp', 'src/wim/wim_adapter.hpp', 'tests/cpp/test_wim_compat.cpp',
         'src/zip/zip_adapter.cpp', 'src/zip/zip_adapter.hpp', 'tests/cpp/test_zip_compat.cpp',
