@@ -309,27 +309,50 @@ std::uint64_t payload_window_offset(const ArchiveEntry& entry, std::uint64_t arc
     return offset;
 }
 
-// Read into caller-owned storage after payload_window_offset admitted the full window.
-// A short read fails; no partially read prefix is admitted or decoded.
-void read_payload_at(std::ifstream& input, std::uint64_t offset, std::span<std::byte> payload) {
-    input.seekg(static_cast<std::streamoff>(offset), std::ios::beg);
-    input.read(reinterpret_cast<char*>(payload.data()), static_cast<std::streamsize>(payload.size()));
-    if (static_cast<std::size_t>(input.gcount()) != payload.size()) {
-        throw ArchiveError("entry payload is truncated");
+class ArchivePayloadReader {
+  public:
+    // Purpose: Retain the logical position for a sequence of archive payload reads.
+    // Inputs: `input` is the borrowed stream. Finish direct metadata I/O before the first payload read.
+    // Outputs: Creates a reader with an unknown initial position.
+    explicit ArchivePayloadReader(std::ifstream& input) : input_(input) {}
+
+    ArchivePayloadReader(const ArchivePayloadReader&) = delete;
+    ArchivePayloadReader& operator=(const ArchivePayloadReader&) = delete;
+
+    // Purpose: Read a checked payload extent without seeking away from adjacent buffered bytes.
+    // Inputs: `offset` and `payload` describe an admitted window and its caller-owned destination.
+    // Outputs: Fills the window or throws on a short read. Empty windows leave the position unchanged.
+    void read(std::uint64_t offset, std::span<std::byte> payload) {
+        if (payload.empty()) {
+            return;
+        }
+        if (position_ != offset) {
+            input_.seekg(static_cast<std::streamoff>(offset), std::ios::beg);
+        }
+        input_.read(reinterpret_cast<char*>(payload.data()), static_cast<std::streamsize>(payload.size()));
+        if (static_cast<std::size_t>(input_.gcount()) != payload.size()) {
+            throw ArchiveError("entry payload is truncated");
+        }
+        position_ = offset + payload.size();
     }
-}
+
+  private:
+    std::ifstream& input_;
+    std::optional<std::uint64_t> position_;
+};
 
 // Return an owned bounded payload window; admission precedes its allocation.
-std::vector<std::byte> read_payload_window(std::ifstream& input, const ArchiveEntry& entry, std::uint64_t archive_size,
-                                           std::uint64_t relative_offset, std::uint64_t size) {
+std::vector<std::byte> read_payload_window(ArchivePayloadReader& reader, const ArchiveEntry& entry,
+                                           std::uint64_t archive_size, std::uint64_t relative_offset,
+                                           std::uint64_t size) {
     const auto offset = payload_window_offset(entry, archive_size, relative_offset, size);
     std::vector<std::byte> payload(static_cast<std::size_t>(size));
-    read_payload_at(input, offset, payload);
+    reader.read(offset, payload);
     return payload;
 }
 
 // Own one admitted payload and its window-relative block table before submitting it to a worker.
-ArchiveDecodeWindow read_entry_decode_window(std::ifstream& input, const ArchiveEntry& entry,
+ArchiveDecodeWindow read_entry_decode_window(ArchivePayloadReader& reader, const ArchiveEntry& entry,
                                              std::uint64_t archive_size, std::span<const BlockDescriptor> blocks,
                                              std::uint64_t decoded_size) {
     std::uint64_t payload_start = entry.payload_size;
@@ -343,7 +366,7 @@ ArchiveDecodeWindow read_entry_decode_window(std::ifstream& input, const Archive
     }
 
     const bool has_payload = payload_end > payload_start;
-    auto payload = read_payload_window(input, entry, archive_size, has_payload ? payload_start : 0U,
+    auto payload = read_payload_window(reader, entry, archive_size, has_payload ? payload_start : 0U,
                                        has_payload ? payload_end - payload_start : 0U);
     std::vector<BlockDescriptor> adjusted(blocks.begin(), blocks.end());
     for (auto& block : adjusted) {
@@ -356,9 +379,10 @@ ArchiveDecodeWindow read_entry_decode_window(std::ifstream& input, const Archive
 // each window until it is submitted. Each asynchronous result joins on unwinding, and the consumer's
 // borrowed result expires when its invocation returns.
 template <typename Decode, typename Consume>
-DecodeStreamResult stream_entry_windows(std::ifstream& input, const ArchiveEntry& entry, std::uint64_t archive_size,
-                                        std::uint64_t decode_window_bytes, const GpuCodecOptions& gpu_options,
-                                        const PipelineBudget& budget, Decode decode, Consume consume) {
+DecodeStreamResult stream_entry_windows(ArchivePayloadReader& reader, const ArchiveEntry& entry,
+                                        std::uint64_t archive_size, std::uint64_t decode_window_bytes,
+                                        const GpuCodecOptions& gpu_options, const PipelineBudget& budget, Decode decode,
+                                        Consume consume) {
     using Result = std::invoke_result_t<Decode, const ArchiveDecodeWindow&, const GpuCodecOptions&>;
     DecodeStreamResult stream_result;
     std::deque<std::future<Result>> pending;
@@ -377,7 +401,7 @@ DecodeStreamResult stream_entry_windows(std::ifstream& input, const ArchiveEntry
     const std::span blocks(entry.blocks);
     for (std::size_t first = 0; first < blocks.size();) {
         const auto range = resolve_decode_block_window(blocks, first, decode_window_bytes);
-        auto window = read_entry_decode_window(input, entry, archive_size, blocks.subspan(first, range.end - first),
+        auto window = read_entry_decode_window(reader, entry, archive_size, blocks.subspan(first, range.end - first),
                                                range.uncompressed_size);
         first = range.end;
         if (inline_decode) {
@@ -398,12 +422,12 @@ DecodeStreamResult stream_entry_windows(std::ifstream& input, const ArchiveEntry
 }
 
 // Deliver only completed decoded bytes to the extraction writer.
-DecodeStreamResult decode_entry_streaming(std::ifstream& input, const ArchiveEntry& entry, std::uint64_t archive_size,
-                                          std::uint64_t decode_window_bytes, const GpuCodecOptions& gpu_options,
-                                          const PipelineBudget& budget,
+DecodeStreamResult decode_entry_streaming(ArchivePayloadReader& reader, const ArchiveEntry& entry,
+                                          std::uint64_t archive_size, std::uint64_t decode_window_bytes,
+                                          const GpuCodecOptions& gpu_options, const PipelineBudget& budget,
                                           const std::function<void(std::span<const std::byte>)>& consume) {
     return stream_entry_windows(
-        input, entry, archive_size, decode_window_bytes, gpu_options, budget,
+        reader, entry, archive_size, decode_window_bytes, gpu_options, budget,
         [](const ArchiveDecodeWindow& window, const GpuCodecOptions& options) {
             return decode_owned_chunk(window.payload, window.blocks, static_cast<std::size_t>(window.decoded_size),
                                       options);
@@ -412,12 +436,12 @@ DecodeStreamResult decode_entry_streaming(std::ifstream& input, const ArchiveEnt
 }
 
 // Verify each window through its CRC consumer so required HIP verification need not download decoded bytes.
-DecodeStreamResult verify_entry_streaming(std::ifstream& input, const ArchiveEntry& entry, std::uint64_t archive_size,
-                                          std::uint64_t decode_window_bytes, const GpuCodecOptions& gpu_options,
-                                          const PipelineBudget& budget,
+DecodeStreamResult verify_entry_streaming(ArchivePayloadReader& reader, const ArchiveEntry& entry,
+                                          std::uint64_t archive_size, std::uint64_t decode_window_bytes,
+                                          const GpuCodecOptions& gpu_options, const PipelineBudget& budget,
                                           const std::function<void(std::uint64_t)>& consume_bytes) {
     return stream_entry_windows(
-        input, entry, archive_size, decode_window_bytes, gpu_options, budget,
+        reader, entry, archive_size, decode_window_bytes, gpu_options, budget,
         [](const ArchiveDecodeWindow& window, const GpuCodecOptions& options) {
             const auto crc = crc_decoded_chunk(window.payload, window.blocks, window.decoded_size, options);
             return DecodedCrcChunk{.crc32 = crc.crc32, .decoded_size = window.decoded_size, .gpu_used = crc.gpu_used};
@@ -697,9 +721,9 @@ ArchiveValidationSummary validate_archive_index_metadata(const ArchiveIndex& ind
 using FlzipMethodCounts = std::array<std::uint32_t, 256>;
 
 // Purpose: Admit composition stages before allocating decode work or publishing files.
-// Inputs: `entries` contains admitted metadata. `input`, `archive_size`, and `version` identify its source.
+// Inputs: `entries` contains admitted metadata. `reader`, `archive_size`, and `version` identify its source.
 // Outputs: Checks fixed headers and optionally fills `method_counts`. Reads at most 52 bytes per composition.
-void validate_archive_payload_headers(std::ifstream& input, std::span<const ArchiveEntry> entries,
+void validate_archive_payload_headers(ArchivePayloadReader& reader, std::span<const ArchiveEntry> entries,
                                       std::uint64_t archive_size, std::uint32_t version,
                                       const ProgressCheckpoint& checkpoint,
                                       FlzipMethodCounts* method_counts = nullptr) {
@@ -720,7 +744,7 @@ void validate_archive_payload_headers(std::ifstream& input, std::span<const Arch
             }
             const auto offset = payload_window_offset(entry, archive_size, block.encoded_offset, block.encoded_len);
             const auto window = std::span(prefix).first(bytes);
-            read_payload_at(input, offset, window);
+            reader.read(offset, window);
             if (minimum_archive_version_for_encoded_header(block, window) > version) {
                 throw ArchiveError("archive composition stage is not supported by its version");
             }
@@ -743,13 +767,14 @@ ValidatedArchiveIndex read_validated_index_metadata(std::ifstream& input, const 
 }
 
 // Purpose: Admit the full archive's metadata and fixed payload headers.
-// Inputs: `input` and `archive_size` identify the source. `checkpoint` observes cancellable work.
+// Inputs: `input` and `reader` share the open source of size `archive_size`. `checkpoint` observes cancellable work.
 // Outputs: Returns owned metadata and a resource summary, and optionally fills `method_counts`.
-ValidatedArchiveIndex read_validated_index_from_file(std::ifstream& input, std::uint64_t archive_size,
+ValidatedArchiveIndex read_validated_index_from_file(std::ifstream& input, ArchivePayloadReader& reader,
+                                                     std::uint64_t archive_size,
                                                      const ProgressCheckpoint& checkpoint = {},
                                                      FlzipMethodCounts* method_counts = nullptr) {
     auto admitted = read_validated_index_metadata(input, checkpoint);
-    validate_archive_payload_headers(input, admitted.index.entries, archive_size, admitted.index.version, checkpoint,
+    validate_archive_payload_headers(reader, admitted.index.entries, archive_size, admitted.index.version, checkpoint,
                                      method_counts);
     return admitted;
 }
@@ -967,7 +992,8 @@ ArchiveInventory inspect_flzip(const std::filesystem::path& archive_path, const 
         throw ArchiveError("cannot open archive: " + path_diagnostic_utf8(archive_path));
     }
     FlzipMethodCounts method_counts{};
-    auto [index, validation] = read_validated_index_from_file(input, source.size(), checkpoint, &method_counts);
+    ArchivePayloadReader reader(input);
+    auto [index, validation] = read_validated_index_from_file(input, reader, source.size(), checkpoint, &method_counts);
     invoke_archive_checkpoint(checkpoint);
     ArchiveInventory inventory{.archive_bytes = source.size(),
                                .declared_output_bytes = validation.total_uncompressed_bytes};
@@ -1136,7 +1162,8 @@ OperationStats extract_flzip_impl(const std::filesystem::path& requested_archive
         entries = std::span(&file, 1);
         validation = summarize_archive_file(file, preparation);
     }
-    validate_archive_payload_headers(input, entries, archive_size, index.version, preparation);
+    ArchivePayloadReader reader(input);
+    validate_archive_payload_headers(reader, entries, archive_size, index.version, preparation);
     const auto decode_window_bytes = resolve_decode_window_bytes(options, validation);
     auto budget = resolve_pipeline_budget(decode_window_bytes, options.worker_count, options.max_inflight_chunks,
                                           nullptr, index.version >= 9U);
@@ -1192,7 +1219,7 @@ OperationStats extract_flzip_impl(const std::filesystem::path& requested_archive
                                path_diagnostic_utf8(publication.staging_path()));
         }
         const auto decoded = decode_entry_streaming(
-            input, entry, archive_size, decode_window_bytes, gpu_options, budget,
+            reader, entry, archive_size, decode_window_bytes, gpu_options, budget,
             [&](std::span<const std::byte> bytes) {
                 output.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
                 if (!output) {
@@ -1258,7 +1285,8 @@ OperationStats verify_flzip(const std::filesystem::path& requested_archive, cons
     }
     const auto archive_size = archive_source.size();
     const auto preparation = make_archive_verification_checkpoint(progress_callback);
-    auto [index, validation] = read_validated_index_from_file(input, archive_size, preparation);
+    ArchivePayloadReader reader(input);
+    auto [index, validation] = read_validated_index_from_file(input, reader, archive_size, preparation);
     const auto decode_window_bytes = resolve_decode_window_bytes(options, validation);
     const auto budget = resolve_pipeline_budget(decode_window_bytes, options.worker_count, options.max_inflight_chunks,
                                                 nullptr, index.version >= 9U);
@@ -1299,7 +1327,7 @@ OperationStats verify_flzip(const std::filesystem::path& requested_archive, cons
             .worker_count = resolve_codec_worker_count(budget, entry_windows),
             .telemetry = gpu_telemetry,
         };
-        const auto decoded = verify_entry_streaming(input, entry, archive_size, decode_window_bytes, gpu_options,
+        const auto decoded = verify_entry_streaming(reader, entry, archive_size, decode_window_bytes, gpu_options,
                                                     budget, [&](std::uint64_t bytes) {
                                                         progress.add_bytes(bytes);
                                                         publish_progress(progress, progress_callback);

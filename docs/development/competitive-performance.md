@@ -112,6 +112,22 @@ from 0.910 s to 0.878 s, and full restore from 0.579 s to 0.514 s. Both
 readers made 17 archive reads totaling 20,973,884 bytes during restore.
 The byte-for-byte archive and restored file also matched in this control.
 
+### Adjacent payload reads
+
+The FLZIP payload reader now keeps the logical stream position and avoids a
+seek when the next admitted window begins there. An empty payload window
+leaves the stream position alone. Header reads, nonadjacent extents and
+selective recovery still seek when needed.
+
+On the same 193-file archive, full verification and restore each went from
+435 archive reads and 11,318,823 bytes to 23 reads and 336,924 bytes. The
+compressed archive contained 316,639 bytes. Median full restore moved from
+0.585 s to 0.535 s and verification was approximately 0.166 s in both
+builds. Single-member reads were unchanged at 24,381 bytes. Verified backup
+moved from 0.658 s to 0.689 s in this sample. The measured benefit here is
+the 97% reduction in archive read bytes. Repeat on cold Windows storage to
+measure the effect on first-read latency.
+
 ## Shared extent feasibility
 
 An independent version-one fixture represented six snapshots with a common
