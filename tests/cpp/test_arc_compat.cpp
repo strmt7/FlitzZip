@@ -6,6 +6,7 @@
 
 #include "arc/arc_adapter.hpp"
 #include "core/archive_format.hpp"
+#include "core/archive_operations.hpp"
 #include "core/file_publish.hpp"
 #include "core/result.hpp"
 
@@ -20,6 +21,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -241,6 +243,13 @@ TEST_CASE(arc_extracts_unpacked_files) {
     REQUIRE_TRUE(!info.can_create);
 
     const auto output = root / "out";
+    const auto verify = flitzzip::archive_verifier_for(flitzzip::ArchiveFormat::Arc);
+    REQUIRE_TRUE(verify != nullptr);
+    const auto verified = verify(archive, {}, {});
+    REQUIRE_EQ(verified.entries, 2U);
+    REQUIRE_EQ(verified.output_bytes, 8U);
+    REQUIRE_EQ(verified.input_bytes, std::filesystem::file_size(archive));
+    REQUIRE_TRUE(!std::filesystem::exists(output));
     const auto stats = flitzzip::extract_arc(archive, output, false);
     REQUIRE_EQ(stats.entries, static_cast<std::uint64_t>(2));
     REQUIRE_EQ(read_text_file(output / "hello.txt"), std::string("hello"));
@@ -353,7 +362,7 @@ TEST_CASE(arc_extract_rejects_compressed_methods_without_output) {
     std::filesystem::remove_all(root);
 }
 
-// Purpose: Verify ARC CRC mismatches fail before final output publication.
+// Purpose: Verify ARC CRC mismatches fail readback and prevent output publication.
 // Inputs: An unpacked ARC entry with a deliberately incorrect payload CRC.
 // Outputs: Throws if corrupt payload is extracted or leaves final files behind.
 TEST_CASE(arc_extract_rejects_payload_crc_mismatch_without_output) {
@@ -362,6 +371,15 @@ TEST_CASE(arc_extract_rejects_payload_crc_mismatch_without_output) {
     write_binary_file(
         archive,
         make_arc_archive({ArcFixtureEntry{.name = "bad.txt", .payload = {'b', 'a', 'd'}, .crc_override = 0x1234U}}));
+
+    bool verification_rejected = false;
+    try {
+        (void)flitzzip::verify_arc(archive);
+    } catch (const flitzzip::ArchiveError& error) {
+        REQUIRE_TRUE(std::string_view(error.what()).find("payload CRC mismatch") != std::string_view::npos);
+        verification_rejected = true;
+    }
+    REQUIRE_TRUE(verification_rejected);
 
     const auto output = root / "out";
     bool rejected = false;

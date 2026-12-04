@@ -8,6 +8,11 @@ namespace flitzzip {
 
 struct ExtractionDestination;
 
+// Purpose: Read back supported stored entries in a single-volume ARJ archive.
+// Inputs: `archive_path` names the source to pin. Optional `progress_callback` may cancel synchronously.
+// Outputs: Returns member counts and bytes after checking headers and stored payload CRCs.
+OperationStats verify_arj(const std::filesystem::path& archive_path, const ProgressCallback& progress_callback = {});
+
 // Purpose: Extract a bounded ARJ archive subset with FlitzZip path-safety checks.
 // Inputs: `archive_path` is an `.arj` archive, `destination` is the extraction root, `overwrite` allows existing
 // targets only when true, and `progress_callback` receives synchronous progress snapshots.

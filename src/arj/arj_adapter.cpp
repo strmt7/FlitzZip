@@ -3,7 +3,6 @@
 #include "core/path_text.hpp"
 
 #include "core/checksum.hpp"
-#include "core/file_size.hpp"
 #include "core/file_manifest.hpp"
 #include "core/file_publish.hpp"
 #include "core/path_safety.hpp"
@@ -337,12 +336,13 @@ ArjEntryMetadata scan_arj_entry(std::ifstream& input, const ArjHeader& header, s
 }
 
 // Purpose: Scan a full ARJ archive and validate metadata plus stored payload CRCs before extraction.
-// Inputs: `archive_path` is the ARJ file to parse.
+// Inputs: `source` pins the ARJ file. `checkpoint` may cancel during validation.
 // Outputs: Returns trusted extraction metadata; throws on malformed headers, unsafe paths, unsupported methods,
 // duplicates, or corrupt stored data.
-ArjScanResult scan_arj(const std::filesystem::path& archive_path, const ProgressCheckpoint& checkpoint) {
+ArjScanResult scan_arj(const PinnedSourceFile& source, const ProgressCheckpoint& checkpoint) {
     invoke_archive_checkpoint(checkpoint);
-    const auto archive_size = regular_file_size(archive_path);
+    const auto& archive_path = source.path();
+    const auto archive_size = source.size();
     std::ifstream input(archive_path, std::ios::binary);
     if (!input) {
         throw ArchiveError("cannot open ARJ archive: " + path_diagnostic_utf8(archive_path));
@@ -426,6 +426,19 @@ void extract_arj_file_payload(std::ifstream& input, const ArjEntryMetadata& entr
 
 }  // namespace
 
+OperationStats verify_arj(const std::filesystem::path& archive_path, const ProgressCallback& progress_callback) {
+    const auto started = std::chrono::steady_clock::now();
+    const auto source = pin_source_file(archive_path);
+    const auto scanned = scan_arj(source, make_archive_verification_checkpoint(progress_callback));
+    OperationStats stats;
+    stats.input_bytes = source.size();
+    stats.output_bytes = scanned.total_file_bytes;
+    stats.entries = static_cast<std::uint64_t>(scanned.entries.size());
+    stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    publish_archive_verification_complete(progress_callback, stats.output_bytes, stats.entries);
+    return stats;
+}
+
 // Purpose: Extract supported stored ARJ entries with repeated CRC validation and verified publication.
 // Inputs: `requested_archive` is pinned across both passes; destination, overwrite and progress_callback select output.
 // Outputs: Returns extraction telemetry or throws before retaining any unverified file.
@@ -446,7 +459,7 @@ OperationStats extract_arj_in_context(const std::filesystem::path& requested_arc
     const auto& archive_path = archive_source.path();
     // Scan is synchronous: borrow the original stateful observer, rather than cloning it.
     const auto validation_checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
-    const auto scanned = scan_arj(archive_path, validation_checkpoint);
+    const auto scanned = scan_arj(archive_source, validation_checkpoint);
     auto timestamps = collect_archive_directory_timestamps(scanned.entries, destination, &ArjEntryMetadata::path,
                                                            validation_checkpoint);
     create_verified_directories(destination.directory);

@@ -181,54 +181,53 @@ already real archive/package formats in FlitzZip's matrix.
 
 ## Current Product Matrix
 
-The table covers creation and extraction. For inspection, read-only
-verification, write verification and filename-encoding options, run
-`flitzzip_cli formats --operations` or read the same catalog with
-`flitzzip_cli formats --json`.
+The table lists public archive operations. Verify checks the fields that the
+format provides. For write verification and filename-encoding choices, query
+`flitzzip_cli formats --operations` or `flitzzip_cli formats --json`.
 
-| Format | Create | Extract | Status | Backend |
-| --- | --- | --- | --- | --- |
-| `.flzip` | Yes | Yes | Native GPU-first product format | FlitzZip AMD HIP codec |
-| `.zip` | Yes | Yes | Compatibility format | vendored miniz 3.1.2 |
-| `.zipx` | No | Yes | Extract-only for ZIP-compatible records and supported methods | vendored miniz 3.1.2 ZIP reader; unsupported ZIPX methods fail explicitly |
-| `.tar` | Yes | Yes | Compatibility format | native bounded TAR adapter |
-| `.tar.gz`, `.tgz` | Yes | Yes | Compatibility format | native TAR stream adapter over vendored miniz 3.1.2 raw deflate |
-| `.tar.bz2`, `.tbz`, `.tbz2` | Yes | Yes | Compatibility format | native TAR stream adapter over vendored libbzip2 1.0.8 |
-| `.tar.xz`, `.txz` | No | Yes | Extract-only compatibility format | native TAR stream adapter over vendored XZ Embedded |
-| `.tar.lz`, `.tlz` | No | Yes | Extract-only compatibility format | native TAR stream adapter over lzip wrapper checks and vendored LZMA SDK 26.06 |
-| `.gz` | Yes | Yes | Single-file compatibility stream | vendored miniz 3.1.2 raw deflate |
-| `.bz2` | Yes | Yes | Single-file compatibility stream | vendored libbzip2 1.0.8 |
-| `.xz` | No | Yes | Extract-only single-file compatibility stream | vendored XZ Embedded |
-| `.lzma` | No | Yes | Single-file legacy LZMA-Alone stream with read-only verification | vendored LZMA SDK 26.06 decoder with FlitzZip path/publish pipeline |
-| `.lz` | No | Yes | Extract-only single-file lzip stream | native lzip wrapper checks over vendored LZMA SDK 26.06 decoder |
-| `.Z` | Yes | Yes | Single-file compatibility stream | native bounded Unix Compress LZW adapter |
-| `.b64` | No | Yes | Extract-only single-file legacy transfer stream | native bounded Base64 adapter with strict padding and optional wrapper-header validation |
-| `.hqx` | No | Yes | Extract-only single-file legacy transfer stream | native bounded BinHex 4.0 adapter with strict HQX alphabet, RLE expansion, path-safe header names, and header/data/resource CRC validation |
-| `.macbin`, header-detected `.bin` | No | Yes | Extract-only single-file legacy transfer stream | native bounded MacBinary adapter with path-safe header names, data/resource extent validation, and MacBinary II/III header CRC validation |
-| `.xxe` | No | Yes | Extract-only single-file legacy transfer stream | native bounded common XXEncode adapter with strict alphabet and path-safe begin-line handling |
-| `.uue`, `.uu` | No | Yes | Extract-only single-file legacy transfer stream | native bounded UUencode adapter with path-safe begin-line handling |
-| `.cpio` | Yes | Yes | Compatibility format | native SVR4 new ASCII CPIO adapter |
-| `.cpio.gz`, `.cpgz` | Yes | Yes | Compatibility format | native CPIO stream adapter over vendored miniz 3.1.2 raw deflate |
-| `.ar` | Yes | Yes | Compatibility format | native Unix AR adapter |
-| `.deb` | No | Yes | Extract-only compatibility format | native AR-based Debian outer-container adapter |
-| `.iso` | No | Yes | Extract-only compatibility format | native basic ISO 9660 adapter |
-| `.rpm` | No | Yes | Extract-only compatibility format | native RPM package adapter over CPIO payloads |
-| `.cab` | No | Yes | Inspect, verify and extract single cabinets | native CAB metadata scanner plus Windows FDI |
-| `.7z` | No | Yes | Compatibility format with inspection and read-only verification | vendored LZMA SDK 26.06 ANSI-C decoder and shared miniz raw Deflate |
-| `.lha`, `.lzh` | No | Yes | Verify and extract | vendored Lhasa 0.6.0 decoder with FlitzZip path/publish pipeline |
-| `.wim` | No | Yes | Inspect, verify and extract standalone WIM archives | bundled app-local wimlib 1.14.5 runtime with FlitzZip path/publish pipeline |
-| `.swm` | No | No | Recognized split-WIM part | rejected until multipart reference handling is implemented and tested |
-| `.xar` | No | Yes | Extract-only compatibility format | native bounded XAR subset parser over vendored miniz 3.1.2 zlib inflate |
-| `.rar` | No | No | Recognized only | pending read-only backend and licensing review |
-| `.tar.zst`, `.tzst` | Yes | Yes | Compatibility format | native TAR stream adapter over bundled app-local libzstd 1.5.7 runtime |
-| `.zst`, `.zstd` | Yes | Yes | Single-file compatibility stream | bundled app-local libzstd 1.5.7 runtime |
-| `.arj` | No | Yes | Extract-only stored-entry compatibility format | native bounded ARJ adapter for stored regular files/directories; compressed methods fail explicitly |
-| `.arc`, `.ark` | No | Yes | Extract-only unpacked-entry compatibility format | native bounded SEA ARC adapter for method-1/method-2 regular files; compressed methods and unrelated `.arc` families fail explicitly |
+| Format | Create | Inspect | Verify | Extract | Backend |
+| --- | --- | --- | --- | --- | --- |
+| `.flzip` | Yes | Yes | Yes | Yes | FlitzZip AMD HIP codec |
+| `.zip` | Yes | Yes | Yes | Yes | vendored miniz 3.1.2 |
+| `.zipx` | No | Yes | Yes | Yes | vendored miniz 3.1.2 ZIP reader; unsupported ZIPX methods fail explicitly |
+| `.tar` | Yes | Yes | Yes | Yes | native bounded TAR adapter |
+| `.tar.gz`, `.tgz` | Yes | Yes | Yes | Yes | native TAR stream adapter over vendored miniz 3.1.2 raw deflate |
+| `.tar.bz2`, `.tbz`, `.tbz2` | Yes | Yes | Yes | Yes | native TAR stream adapter over vendored libbzip2 1.0.8 |
+| `.tar.xz`, `.txz` | No | Yes | Yes | Yes | native TAR stream adapter over vendored XZ Embedded |
+| `.tar.lz`, `.tlz` | No | Yes | Yes | Yes | native TAR stream adapter over lzip wrapper checks and vendored LZMA SDK 26.06 |
+| `.gz` | Yes | No | Yes | Yes | vendored miniz 3.1.2 raw deflate |
+| `.bz2` | Yes | No | Yes | Yes | vendored libbzip2 1.0.8 |
+| `.xz` | No | No | Yes | Yes | vendored XZ Embedded |
+| `.lzma` | No | No | Yes | Yes | vendored LZMA SDK 26.06 decoder with FlitzZip path/publish pipeline |
+| `.lz` | No | No | Yes | Yes | native lzip wrapper checks over vendored LZMA SDK 26.06 decoder |
+| `.Z` | Yes | No | Yes | Yes | native bounded Unix Compress LZW adapter |
+| `.b64` | No | No | No | Yes | native bounded Base64 adapter with strict padding and optional wrapper-header validation |
+| `.hqx` | No | No | No | Yes | native bounded BinHex 4.0 adapter with strict HQX alphabet, RLE expansion, path-safe header names, and header/data/resource CRC validation |
+| `.macbin`, header-detected `.bin` | No | No | No | Yes | native bounded MacBinary adapter with path-safe header names, data/resource extent validation, and MacBinary II/III header CRC validation |
+| `.xxe` | No | No | No | Yes | native bounded common XXEncode adapter with strict alphabet and path-safe begin-line handling |
+| `.uue`, `.uu` | No | No | No | Yes | native bounded UUencode adapter with path-safe begin-line handling |
+| `.cpio` | Yes | Yes | Yes | Yes | native SVR4 new ASCII CPIO adapter |
+| `.cpio.gz`, `.cpgz` | Yes | Yes | Yes | Yes | native CPIO stream adapter over vendored miniz 3.1.2 raw deflate |
+| `.ar` | Yes | Yes | Yes | Yes | native Unix AR adapter |
+| `.deb` | No | Yes | Yes | Yes | native AR-based Debian outer-container adapter |
+| `.iso` | No | Yes | Yes | Yes | native basic ISO 9660 adapter |
+| `.rpm` | No | Yes | Yes | Yes | native RPM package adapter over CPIO payloads |
+| `.cab` | No | Yes | Yes | Yes | native CAB metadata scanner plus Windows FDI |
+| `.7z` | No | Yes | Yes | Yes | vendored LZMA SDK 26.06 ANSI-C decoder and shared miniz raw Deflate |
+| `.lha`, `.lzh` | No | No | Yes | Yes | vendored Lhasa 0.6.0 decoder with FlitzZip path/publish pipeline |
+| `.wim` | No | Yes | Yes | Yes | bundled app-local wimlib 1.14.5 runtime with FlitzZip path/publish pipeline |
+| `.swm` | No | No | No | No | recognized split-WIM parts awaiting multipart reference handling |
+| `.xar` | No | Yes | Yes | Yes | native bounded XAR subset parser over vendored miniz 3.1.2 zlib inflate |
+| `.rar` | No | No | No | No | recognized RAR format awaiting a read-only backend |
+| `.tar.zst`, `.tzst` | Yes | Yes | Yes | Yes | native TAR stream adapter over bundled app-local libzstd 1.5.7 runtime |
+| `.zst`, `.zstd` | Yes | No | Yes | Yes | bundled app-local libzstd 1.5.7 runtime |
+| `.arj` | No | No | Yes | Yes | native bounded ARJ adapter for stored regular files/directories; compressed methods fail explicitly |
+| `.arc`, `.ark` | No | No | Yes | Yes | native bounded SEA ARC adapter for method-1/method-2 regular files; compressed methods and unrelated `.arc` families fail explicitly |
 
 The CLI exposes this matrix with:
 
 ```powershell
-build\Release\flitzzip_cli.exe formats
+build\Release\flitzzip_cli.exe formats --operations
 build\Release\flitzzip_cli.exe identify archive.tar
 ```
 
@@ -237,7 +236,6 @@ with a clear "recognized but not yet implemented" error. FlitzZip does not
 silently shell out to external archive utilities and does not fall back between
 formats.
 
-ZIPX support is intentionally extract-only and honest about backend coverage.
 The `.zipx` extension is detected separately because users see it as a distinct
 archive family, but the current implementation routes only ZIP-compatible
 container records through the miniz ZIP reader. ZIPX archives that require
@@ -262,7 +260,7 @@ Successive Bzip2 members are decoded in order, and each member's checksums are
 validated. Bzip2 creation writes one member. TAR.BZ2 uses the decoded TAR entry
 table and validates the complete stream before its extraction pass.
 
-XZ support is extract-only in this increment. Single-file `.xz` extraction uses
+Single-file `.xz` extraction uses
 the archive filename to derive one safe output path and supports concatenated XZ
 streams with CRC64 verification. `.tar.xz`/`.txz` routes the decoded stream
 through the native TAR scanner, so all TAR paths are validated before output is
@@ -276,7 +274,7 @@ An unknown decoded size requires an end marker. A known size can use a marked
 or markerless ending. The format has no embedded checksum. A trusted expected
 SHA-256 can verify the identity of the full archive.
 
-Lzip support is extract-only. Single-file `.lz` extraction derives one safe
+Single-file `.lz` extraction derives one safe
 output path from the archive filename. The lzip wrapper is validated around the
 vendored LZMA decoder: each member must use version 1, a valid coded dictionary
 size, an EOS-terminated LZMA stream, matching CRC32, matching uncompressed data
@@ -414,9 +412,8 @@ ANSI-misinterpreted filenames. AR byte offsets and CPIO padding use original
 encoded lengths; both CPIO.GZ passes use the same selected decoder. Portable
 test builds support UTF-8; Windows ANSI mode is unavailable off Windows.
 
-DEB support is intentionally extract-only. Debian package files are AR
-containers, so FlitzZip extracts the outer package members through the same
-bounded AR adapter. It does not install packages, execute maintainer scripts, or
+Debian package files are AR containers. FlitzZip inspects, verifies and
+extracts the outer package members through the same bounded AR adapter. It does not install packages, execute maintainer scripts, or
 silently unpack nested `control.tar.*` or `data.tar.*` members into the
 destination. Nested package inspection needs a separate UI and security policy.
 
@@ -448,17 +445,17 @@ the existing allocation budget and checks their declared sizes and available
 CRCs. Extraction runs the same checks before a second pass publishes files and
 directories. Encrypted and unsupported 7z methods fail explicitly.
 
-ARJ support is intentionally extract-only and limited to stored regular-file
-and directory entries. The native parser validates the `0x60 0xEA` header id,
+ARJ verification and extraction support stored regular-file and directory
+entries. The native parser validates the `0x60 0xEA` header id,
 the 2600-byte basic-header size limit, basic and extended header CRCs,
 member paths, entry counts, total decoded bytes, and stored payload CRCs before
 destination writes. Encrypted entries, multi-volume entries, compressed methods,
 volume labels, backup chapters, and SFX-prefixed header searching fail
 explicitly until a later increment adds a vetted decoder path and tests.
 
-SEA ARC/ARK support is intentionally extract-only and limited to the historical
-SEA ARC file family, not unrelated web-archive, game-resource, or FreeArc files
-that also use `.arc`. The native parser accepts only unpacked method 1 and
+SEA ARC/ARK verification and extraction support the historical SEA ARC
+file family. The reader distinguishes it from web-archive, game-resource and
+FreeArc files that also use `.arc`. The native parser accepts only unpacked method 1 and
 method 2 regular-file entries, validates the sequential `0x1A` header marker,
 fixed 13-byte member name field, declared payload extent, CRC-16/ARC payload
 checksum, archive-wide path set, and final `0x1A 0x00` end marker before

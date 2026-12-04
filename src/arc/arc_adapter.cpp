@@ -2,7 +2,6 @@
 #include "core/archive_stream_progress.hpp"
 #include "core/path_text.hpp"
 
-#include "core/file_size.hpp"
 #include "core/file_manifest.hpp"
 #include "core/file_publish.hpp"
 #include "core/path_safety.hpp"
@@ -238,12 +237,13 @@ void validate_unpacked_payload(std::ifstream& input, const ArcHeader& header, st
 }
 
 // Purpose: Scan a full SEA ARC archive and validate metadata plus unpacked payload CRCs before extraction.
-// Inputs: `archive_path` is the ARC/ARK file to parse.
+// Inputs: `source` pins the ARC/ARK file. `checkpoint` may cancel during validation.
 // Outputs: Returns trusted extraction metadata; throws on malformed headers, unsafe paths, unsupported methods,
 // duplicates, or corrupt stored data.
-ArcScanResult scan_arc(const std::filesystem::path& archive_path, const ProgressCheckpoint& checkpoint) {
+ArcScanResult scan_arc(const PinnedSourceFile& source, const ProgressCheckpoint& checkpoint) {
     invoke_archive_checkpoint(checkpoint);
-    const auto archive_size = regular_file_size(archive_path);
+    const auto& archive_path = source.path();
+    const auto archive_size = source.size();
     std::ifstream input(archive_path, std::ios::binary);
     if (!input) {
         throw ArchiveError("cannot open ARC archive: " + path_diagnostic_utf8(archive_path));
@@ -342,6 +342,19 @@ void extract_arc_file_payload(std::ifstream& input, const ArcEntryMetadata& entr
 
 }  // namespace
 
+OperationStats verify_arc(const std::filesystem::path& archive_path, const ProgressCallback& progress_callback) {
+    const auto started = std::chrono::steady_clock::now();
+    const auto source = pin_source_file(archive_path);
+    const auto scanned = scan_arc(source, make_archive_verification_checkpoint(progress_callback));
+    OperationStats stats;
+    stats.input_bytes = source.size();
+    stats.output_bytes = scanned.total_file_bytes;
+    stats.entries = static_cast<std::uint64_t>(scanned.entries.size());
+    stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    publish_archive_verification_complete(progress_callback, stats.output_bytes, stats.entries);
+    return stats;
+}
+
 // Purpose: Extract a bounded SEA ARC/ARK archive with second-pass CRC validation and verified publication.
 // Inputs: `requested_archive` is pinned across both passes; destination, overwrite and progress_callback select output.
 // Outputs: Returns extraction telemetry or throws before retaining any unverified file.
@@ -352,7 +365,7 @@ OperationStats extract_arc(const std::filesystem::path& requested_archive, const
     const auto& archive_path = archive_source.path();
     // Scan is synchronous: borrow the original stateful observer, rather than cloning it.
     const auto validation_checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
-    const auto scanned = scan_arc(archive_path, validation_checkpoint);
+    const auto scanned = scan_arc(archive_source, validation_checkpoint);
     create_verified_directories(destination);
 
     std::ifstream input(archive_path, std::ios::binary);

@@ -138,6 +138,34 @@ Stored ARC and ARJ share the CAB local DOS conversion. FlitzZip matched both tim
 
 The Win64 CLI under Wine verified 18 published Lhasa fixtures across both advertised filename extensions. They cover header levels 0 through 3 and stored, LH5, LH6 and LH7 members. 7-Zip 26.06 supplied member counts, and both 7-Zip and Libarchive 3.8.11 supplied independent payload bytes. Both FlitzZip restore modes reproduced the preceding build's path spelling and matched the external payloads. For the OS/2 level-3 archive, 7-Zip rejected the header. The paired level-1 archive contains the same 7,004 compressed bytes and CRC, and its independent readback matched the level-3 restore. [Lhasa fixture provenance](https://github.com/fragglet/lhasa/releases/tag/v0.6.0) · [7-Zip release](https://github.com/ip7z/7zip/releases/tag/26.06) · [Libarchive release](https://github.com/libarchive/libarchive/releases/tag/v3.8.11)
 
+## Stored ARC, ARK and ARJ verification
+
+The CLI checks SEA ARC unpacked methods 1 and 2 and ARJ stored method 0 using
+the same bounded scan as restore. This checks stored lengths and file CRCs
+without extracting member data. The ordinary ARC route also accepts the
+`.ark` alias. [CLI verification](../cli.md#verify-an-archive-before-restoring-it)
+
+1. Use ARC 5.21q with `arc as` to store two files, including one larger than
+   three 64 KiB windows. Copy the file to the `.ark` extension. For ARJ,
+   independently frame a main header, one directory, two method-0 files and
+   the terminator. The handcrafted ARC test fixture also covers method 1.
+   [ARC command reference](https://manpages.debian.org/trixie/arc/arc.1.en.html)
+2. Compare `verify --json --expect-sha256 <digest>` with ARC and 7-Zip
+   readback. Match the decoded byte totals and entry counts, including the
+   ARJ directory. Restore each fixture using both publication modes and
+   compare the complete output bytes and directory list.
+3. Change one byte within the stored payload and compute the changed archive's
+   SHA-256. The CLI must reject the file CRC when given that matching digest.
+   Supplying the original digest must fail at source identity. In both cases,
+   require an error and no completed JSON report. The Windows format matrix
+   also verifies refusal while a writer holds the source.
+   [7-Zip ARJ reader](https://github.com/ip7z/7zip/blob/26.06/CPP/7zip/Archive/ArjHandler.cpp)
+
+The Win64 LLVM replay under Wine passed all 24 focused tests and the public
+commands for both ARC extensions and ARJ. The independent readers agreed on the
+valid and corrupted controls. Both publication modes restored each file byte
+for byte and left the archives unchanged.
+
 ## Standalone WIM verification and restore
 
 The verifier uses the same admitted image trees as preview and restore. It

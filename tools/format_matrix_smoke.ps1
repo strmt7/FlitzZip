@@ -1039,7 +1039,8 @@ function Test-MatrixOperationCapability {
     $inspect = @('flzip', 'zip', 'zipx', 'tar', 'tar.gz', 'tar.bz2', 'tar.xz', 'tar.lz', 'tar.zst',
         'xar', 'cpio', 'cpio.gz', 'ar', 'deb', '7z', 'iso', 'rpm', 'cab', 'wim')
     $verify = @('flzip', 'zip', 'zipx', '7z', 'gz', 'bz2', 'zst', 'xz', 'lz', 'z', 'lzma',
-        'tar', 'tar.gz', 'tar.bz2', 'tar.xz', 'tar.lz', 'tar.zst', 'cpio', 'cpio.gz', 'ar', 'deb', 'xar', 'rpm', 'iso', 'cab', 'lha', 'wim')
+        'tar', 'tar.gz', 'tar.bz2', 'tar.xz', 'tar.lz', 'tar.zst', 'cpio', 'cpio.gz', 'ar', 'deb', 'xar', 'rpm', 'iso', 'cab',
+        'lha', 'wim', 'arc', 'arj')
     $capabilityFields = ' can_inspect={0} can_verify={1} can_verify_after_write={2}' +
         ' accepts_compression_level={3} extract_name_encoding={4} inspect_name_encoding={5}'
     for ($index = 0; $index -lt $BaseRows.Count; $index++) {
@@ -1522,7 +1523,7 @@ function Test-MatrixRestoreFixture {
         Invoke-ExpectedMatrixFailure -Arguments @('inspect', $archive) `
             -Label 'Unsupported archive inspection' -ExpectedText 'archive inspection is currently supported only'
     }
-    if ($Format.Key -in @('zip', '7z', 'xz', 'lz', 'lzma', 'tar.xz', 'tar.lz', 'xar', 'rpm', 'iso', 'cab', 'lha', 'wim')) {
+    if ($Format.Key -in @('zip', '7z', 'xz', 'lz', 'lzma', 'tar.xz', 'tar.lz', 'xar', 'rpm', 'iso', 'cab', 'lha', 'wim', 'arc', 'arj')) {
         $digest = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
         $expectedBytes = (Get-ChildItem -LiteralPath $expected -Recurse -File | Measure-Object -Property Length -Sum).Sum
         $verified = Invoke-FlitzZipMatrixCommand -Label "$($Format.Key) fixture readback" `

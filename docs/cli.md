@@ -269,6 +269,11 @@ through the embedded Lhasa decoder. The result accounts for all admitted
 directory and file entries and counts the decoded file bytes. A decode, length,
 CRC or archive termination failure prevents a successful readback result.
 
+For SEA ARC/ARK and single-volume ARJ, verification reuses the restore reader's
+header and payload checks. ARC supports unpacked methods 1 and 2. ARJ supports
+stored method 0 and supported directory entries. Verification checks the file
+CRCs without extracting files.
+
 For a basic single-volume ISO 9660 image, verification checks the primary
 directory tree and reads the entire image. Two file names can share one
 physical extent. Both contribute to the decoded byte total. A trusted

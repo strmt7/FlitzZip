@@ -887,41 +887,41 @@ manufacture a clean scan. Individual authorizations belong in review records.
 - AR compatibility is limited to regular-file members. Keep symbol-table and
   string-table metadata non-extracting, preserve nested paths through supported
   long-name variants, and validate all member names before output.
-- ARJ compatibility is extract-only and currently limited to stored regular
+- ARJ verification and extraction are limited to stored regular
   files and directories. Keep encrypted entries, multi-volume entries,
   compressed methods, labels, chapters, and SFX-prefixed scanning rejected until
   a dedicated decoder/security increment implements them with tests. Validate
   basic and extended header CRCs plus stored payload CRCs before destination
   writes, and publish output only through verified temporary paths.
-- SEA ARC/ARK compatibility is extract-only and currently limited to unpacked
+- SEA ARC/ARK verification and extraction are limited to unpacked
   method-1 and method-2 regular-file entries. Keep compressed methods,
   unrelated `.arc` formats, SFX-prefixed scanning, unsafe paths, duplicate
   paths, trailing bytes after the end marker, and corrupt CRC-16 payloads
   rejected until a dedicated decoder/security increment implements them with
   tests. Publish output only through verified temporary paths.
-- DEB compatibility is extraction-only and uses the native AR outer-container
+- DEB inspection, verification and extraction use the native AR outer-container
   path. Do not install packages, execute maintainer scripts, or silently unpack
   nested package payloads without a dedicated product requirement and tests.
-- RPM compatibility is extraction-only and uses the native RPM header scanner
+- RPM inspection, verification and extraction use the native RPM header scanner
   plus the native CPIO adapter for package payloads. Do not install packages,
   execute scripts, trust package names as extraction paths, or support payload
   formats other than CPIO without a dedicated requirement and tests. Keep
   compressed and decoded temporary payload spooling explicitly capped.
-- CAB compatibility is extraction-only and uses the native CAB metadata scanner
+- CAB inspection, verification and extraction use the native CAB metadata scanner
   plus Windows FDI for streaming decompression. Reject spanned cabinets, validate
   names and sizes before FDI output is accepted, and publish only through the
   verified temporary-file path.
-- 7z compatibility is extraction-only and uses the vendored LZMA SDK 26.06
+- 7z inspection, verification and extraction use the vendored LZMA SDK 26.06
   decoder in process. Keep SDK allocations bounded, reject unsafe paths and
   unsupported special-file attributes before output, validate payload CRC/size
   before publishing, and do not advertise 7z creation until a vetted
   in-process writer path is deliberately added with tests.
-- LHA/LZH compatibility is extraction-only and uses the vendored Lhasa 0.6.0
+- LHA/LZH verification and extraction use the vendored Lhasa 0.6.0
   decoder in process. Do not call Lhasa's archive helper, do not shell out to
   host `lha` tools, reject symbolic links and unsafe paths before output, run a
   full CRC/size validation pass before destination writes, and keep the
   upstream release archive unmodified under `third_party/upstream/lhasa/0.6.0/`.
-- XAR compatibility is extraction-only and uses the native bounded parser in
+- XAR inspection, verification and extraction use the native bounded parser in
   `src/xar/`. Check any declared TOC and member digests using the algorithms in
   the [format support matrix](archive-format-support.md#xar-security-contract). Reject signatures, links, hard links,
   special files, unsupported heap encodings, unsafe paths, and corrupt payloads
@@ -969,13 +969,13 @@ manufacture a clean scan. Individual authorizations belong in review records.
   single-member streams unless concatenated-member support is deliberately added
   with tests, and publish extraction output only through verified temporary
   paths.
-- XZ compatibility is extract-only for `.xz` and TAR-stream-only for
-  `.tar.xz`/`.txz`. Keep XZ Embedded in-process, keep the decoder memory cap,
-  reject unsupported filters/checks instead of skipping verification, and do not
+- XZ verification and extraction support standalone `.xz`. The TAR stream
+  reader also inspects `.tar.xz`/`.txz`. Keep XZ Embedded in-process and retain
+  the decoder memory cap. Reject unsupported filters and checks. Do not
   advertise XZ creation until an encoder path is deliberately added with tests.
-- Lzip compatibility is extract-only for `.lz` and TAR-stream-only for
-  `.tar.lz`/`.tlz`. Keep the lzip wrapper decoder in process over the vendored
-  LZMA SDK 26.06 decoder, validate version `1`, dictionary-size codes, EOS
+- Lzip verification and extraction support standalone `.lz`. The TAR stream
+  reader also inspects `.tar.lz`/`.tlz`. Keep the lzip wrapper decoder in process
+  over the vendored LZMA SDK 26.06 decoder. Validate version `1`, dictionary-size codes, EOS
   markers, CRC32, data size, and member size for every concatenated member,
   reject trailing non-member data and empty members before another member, and
   publish single-file output only through verified temporary paths.

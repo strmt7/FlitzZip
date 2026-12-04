@@ -22,6 +22,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -292,6 +293,13 @@ TEST_CASE(arj_extracts_stored_files_and_directories) {
     REQUIRE_TRUE(!info.can_create);
 
     const auto output = root / "out";
+    const auto verify = flitzzip::archive_verifier_for(flitzzip::ArchiveFormat::Arj);
+    REQUIRE_TRUE(verify != nullptr);
+    const auto verified = verify(archive, {}, {});
+    REQUIRE_EQ(verified.entries, 3U);
+    REQUIRE_EQ(verified.output_bytes, 9U);
+    REQUIRE_EQ(verified.input_bytes, std::filesystem::file_size(archive));
+    REQUIRE_TRUE(!std::filesystem::exists(output));
     const auto stats = flitzzip::extract_arj(archive, output, false);
     REQUIRE_EQ(stats.entries, static_cast<std::uint64_t>(3));
     REQUIRE_TRUE(std::filesystem::is_directory(output / "nested"));
@@ -374,7 +382,7 @@ TEST_CASE(arj_extract_rejects_compressed_methods_without_output) {
     std::filesystem::remove_all(root);
 }
 
-// Purpose: Verify ARJ CRC mismatches fail before final output publication.
+// Purpose: Verify ARJ CRC mismatches fail readback and prevent output publication.
 // Inputs: A stored ARJ entry with a deliberately incorrect payload CRC.
 // Outputs: Throws if corrupt payload is extracted or leaves final files behind.
 TEST_CASE(arj_extract_rejects_payload_crc_mismatch_without_output) {
@@ -382,6 +390,15 @@ TEST_CASE(arj_extract_rejects_payload_crc_mismatch_without_output) {
     const auto archive = root / "bad-crc.arj";
     write_binary_file(archive, make_arj_archive({ArjFixtureEntry{
                                    .name = "bad.txt", .payload = {'b', 'a', 'd'}, .crc_override = 0x12345678U}}));
+
+    bool verification_rejected = false;
+    try {
+        (void)flitzzip::verify_arj(archive);
+    } catch (const flitzzip::ArchiveError& error) {
+        REQUIRE_TRUE(std::string_view(error.what()).find("payload CRC mismatch") != std::string_view::npos);
+        verification_rejected = true;
+    }
+    REQUIRE_TRUE(verification_rejected);
 
     const auto output = root / "out";
     bool rejected = false;
