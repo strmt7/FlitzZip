@@ -15,6 +15,44 @@ Completed chronological reports belong in local artifacts and Git history.
 
 ## Current Assessment
 
+The December 4 candidate at `815c0e4` previews cabinets, verifies their payloads without creating output, and stages restoration with one decode. Direct restoration keeps its readback before writes. The Win64 LLVM build under Wine passed all 79 focused native cases. Four published valid stored, MSZIP, LZX and multi-folder cabinets supplied 13 members. Both the preceding and updated CLI passed 16 direct and staged restores against Libarchive 3.8.11 and 7-Zip 26.06. The candidate's corresponding-source ZIP matches all 1,235 tracked files by content and has SHA-256 `e0b5e7b82bea9de4ea2b82b7741c837a0a88c175ea1766765e675a94936438c0`. [Candidate source](https://github.com/strmt7/FlitzZip/commit/815c0e4ba871dc746bc49d0d512078dae35c75f0) · [CAB qualification](docs/development/archive-qualification.md#cab-restore-preview)
+
+The exact `815c0e4` Windows CPU package passed 1,534 native cases, all eight packaged CTest suites and all 36 format routes. The portable, installed and repaired CLI copies each previewed, verified and restored an independently made cabinet. The package checked 137 payload files, both Start Menu launches, repair, uninstall and both installed guide digests. The FLZIP and CAB desktop journeys retained 18 captures. The original evidence has SHA-256 `9882a508efca477137b3b1575603f2262313f1ac56f5b3b5a6dbc41dc2739ae7`. [Windows package job](https://github.com/strmt7/FlitzZip/actions/runs/47329110071/job/145027852829) · [Original package evidence](https://github.com/strmt7/FlitzZip/actions/runs/47329110071/artifacts/15837944083)
+
+| `815c0e4` distribution input or output | SHA-256 |
+| --- | --- |
+| Portable ZIP | `1de68e0e57e95376dddf3381ed231461c3b185aef4213272234a5fc21f5cbbc5` |
+| Per-machine MSI | `a054d5d20fbfbc82c3854923a93bac6b3d1ce375c484f1f79163b5db945a9287` |
+| Packaged CLI | `13b8372f9f36459873266f45864aa3aad6474fdc596c3b269d4b41a0b5ceb1b1` |
+| Packaged GUI | `e5dff411cf1f27a0415c0e7339661bc07174076322b17fbc5112b73315fb1028` |
+| Installed CLI guide | `7b83250cb9c41c55fdec97b10667399e4d5c8eb6ddf53a0bc76afee288391c09` |
+| Installed desktop acceptance guide | `d86273f2c29724f8126c144c538a811aea99339f0691f55f85e452b88714681d` |
+
+Windows Release at `815c0e4` passed nine CTest suites and all 36 CLI format
+routes. The matrix required CAB verification to refuse a source open for writing
+before reporting a verified result. The source bytes remained exact. The focused
+Win64 trial also exercised an unrelated staging directory and an inactive
+transaction, then confirmed exact publication by the valid transaction.
+[Windows Release job](https://github.com/strmt7/FlitzZip/actions/runs/47329110207/job/145027891426)
+
+Windows Debug passed its native tests and retained CPU coverage for `815c0e4`.
+The report exercised 23,479 of 26,002 measured lines, including 53 of the 58
+measured CAB lines changed since `6792bc5`. It exercised 726 of 793 measured
+changed lines from the broader `fadcef7` baseline. Independent Win64 probes
+covered the staging-directory mismatch and a CAB ending at the filename
+boundary. The three remaining measured CAB lines handle failure to open the
+discard sink, failure to open the block-header stream, and an incomplete
+successful decoder return. A separate repository-policy step failed after the
+coverage report was retained. [Windows Debug job](https://github.com/strmt7/FlitzZip/actions/runs/47329110207/job/145027891769) · [Coverage evidence](https://github.com/strmt7/FlitzZip/actions/runs/47329110207/artifacts/15840846340)
+
+The exact Windows package at `4c1303a` passed the CPU correctness driver, portable restoration, installation, repair and uninstall. Its retained CAB and FLZIP desktop journeys produced 18 captures. The CAB captures show the selected member marked **New**, marked **File exists**, and named in the overwrite confirmation. The evidence ZIP has SHA-256 `7e4aedc70a6cfb08fab3681ea4119f3398fbbdab0d3e7cb4d60ad3e5560ccf05`. [Windows package job](https://github.com/strmt7/FlitzZip/actions/runs/47324687058/job/145012703843) · [Original package evidence](https://github.com/strmt7/FlitzZip/actions/runs/47324687058/artifacts/15834779890)
+
+The Windows Release test step at `d09cbf2` passed. The native and packaged format matrices then detected the outdated CAB verification expectation. The portable package completed CAB preview, verification and staged restoration before that assertion. `de47394` corrects the independent expectation. The local replay reproduced the original assertion and checked all 36 fixed text and JSON rows. The separate Windows Installer run at `d09cbf2` passed all 13 transactions across five authored packages. [Native matrix failure](https://github.com/strmt7/FlitzZip/actions/runs/47325685411/job/145016293464) · [Packaged matrix failure](https://github.com/strmt7/FlitzZip/actions/runs/47325685592/job/145016148047) · [Matrix correction](https://github.com/strmt7/FlitzZip/commit/de47394e693a00e51bc82e44dc29545c1d42e37a) · [Installer evidence](https://github.com/strmt7/FlitzZip/actions/runs/47326087231/artifacts/15837705187)
+
+The corrected `de47394` Windows package passed all 36 format routes and the portable, installed and repaired CAB verification and restore commands. Both packaged desktop scenarios passed again. The verified evidence ZIP has SHA-256 `67cbfac7b2c97e13e2b7549ea057808642239919cb4fcfadbff4531f53a325e8`. [Corrected Windows package](https://github.com/strmt7/FlitzZip/actions/runs/47328030110/artifacts/15839711535)
+
+The installer replay passed all 13 transactions at `815c0e4` across five authored packages. The original evidence has SHA-256 `102171264cefd02c8015ff30e5c7b717990168e22ac38676fc477a65613c3392`. Keep the installer, package and native results with the desktop acceptance records. [Installer evidence](https://github.com/strmt7/FlitzZip/actions/runs/47329282613/artifacts/15838691774) · [Native tests](https://github.com/strmt7/FlitzZip/actions/runs/47329110207) · [Packaged CPU validation](https://github.com/strmt7/FlitzZip/actions/runs/47329110071)
+
 The December 4 Windows CPU package at `f5677e1` passed 1,532 native cases, all eight packaged CTest suites and all 36 format routes. Portable, installed and repaired CLI copies each previewed and restored an independently created CAB. Both Start Menu launches, repair, uninstall and the exact installed guide digests passed. The receipt checked 137 payload files and retained 13 desktop captures. The original evidence archive has SHA-256 `1a84f8020f4ac74148e4b2d1d436853afbda011d39b783817cf6d17ea5016b6b`. [CPU package job](https://github.com/strmt7/FlitzZip/actions/runs/47315729538/job/144982154472) · [Package evidence](https://github.com/strmt7/FlitzZip/actions/runs/47315729538/artifacts/15831951739)
 
 Windows Release at `57561f8` passed nine CTest suites and all 36 format routes. Windows Debug passed its test step. The native source and tool inputs at `57561f8` and `f5677e1` have the same digest, `090df5ea39a0737ad6642e67257a1d60241c38e8b0d788fd3ca435df0baebe97`. A separate Win64 syntax pass accepted all 202 eligible product and test translation units from `f5677e1`. [Windows Release](https://github.com/strmt7/FlitzZip/actions/runs/47314280473/job/144977236952) · [Windows Debug](https://github.com/strmt7/FlitzZip/actions/runs/47314280473/job/144977237229)
@@ -139,7 +177,7 @@ Obtain the portable ZIP or MSI from the maintainer's release-candidate build for
 
 2. **Triage remaining evidence by changed behavior.** Reproduce the original comparison range with `python -B -m tools.coverage_delta` and its `--details` option. Map each affected outcome to a direct test, independent consumer or the outstanding desktop session. Preserve the uncovered path and line when a check remains open. If code changes, rerun the original journey and compare the replacement package and source identities. [Coverage procedure](docs/code-coverage.md#review-a-candidate-range)
 3. **Repeat the package checks for changed distribution inputs.** Preserve the expected SHA-256 values outside the build tree. On disposable Windows hosts repeat portable and installed restoration, repair, shortcut launch, upgrade rollback and uninstall. Compare the restored files and the user preferences. The current receipts qualify the source in the assessment table. [Distribution procedure](docs/development/persistence-and-upgrades.md#rehearsing-the-cpu-distribution)
-4. **Return separately owned work to its maintainers.** The AMD owner supplies device correctness, failure recovery and coverage on real hardware. The assigned policy owner confirms final-SHA checks and specialist admission. Specialist documentation owners have 19 source-only references to qualify in the installed manuals. The release maintainer reviews the candidate record before deciding whether to publish. [Release criteria](docs/release.md#acceptance-criteria)
+4. **Return separately owned work to its maintainers.** The AMD owner supplies device correctness, failure recovery and coverage on real hardware. The assigned policy owner confirms final-SHA checks and specialist admission. A package-layout audit checked 393 local links across 90 installed manuals. It found 19 source-only links in specialist manuals for their owners to qualify. The release maintainer reviews the candidate record before deciding whether to publish. [Release criteria](docs/release.md#acceptance-criteria)
 
 ## Q01 And U01 — Candidate Review And User Experience
 
@@ -223,6 +261,17 @@ Preserve each format's representable dates through the shared publication contra
 
 `57561f8` uses the existing CAB metadata reader for CLI and desktop preview. It reports names and declared sizes with read-only destination decisions. The new package procedure also exercises a separate CAB producer with the portable, installed and repaired CLI. [CAB preview qualification](docs/development/archive-qualification.md#cab-restore-preview)
 
+1. Make a stored cabinet, an MSZIP cabinet and an LZX cabinet with an independent producer. Include a nested path, an empty file and files in different folders. Record the cabinet digest and the expected restored member digests outside the output tree. [Published Makecab fixture recipe](https://github.com/libarchive/libarchive/blob/v3.8.11/libarchive/test/test_read_format_cab.c)
+2. Run `inspect --json --output <owned-folder> --expect-sha256 <digest> -- <cabinet>`. Require the exact names, declared sizes, and available or existing-file decisions. Preserve the output folder and any occupied bytes. Then run `verify --json --expect-sha256 <digest> -- <cabinet>`. Require `readback=complete`, matching digest and exact entry and decoded-byte totals. [CLI contract](docs/cli.md#check-readiness-and-inspect-archives)
+3. Use a cabinet with a bad checksum and its own correct digest to confirm that decoding can fail even when the file identity matches. Check rollback with a previously occupied destination. Cancel a valid restore after the first complete member reaches private staging. Compare the original destination and require staging cleanup. Retry from the valid cabinet, confirm explicit overwrite and compare every restored file. The focused case is `cab_staged_restore_preserves_destination_on_decoder_failure_and_cancellation`. [Native contract](tests/cpp/test_cab_compat.cpp)
+4. Repeat CAB preview and verified restoration through the portable, installed and repaired CLI. Use the desktop's **Ask before overwriting** policy to check **New** and **File exists**, then cancel and retry one occupied-file replacement. Compare the target hash and a separate sentinel. Finish with the physical Windows 11 procedure on the actual candidate. [Package qualification](docs/development/persistence-and-upgrades.md#rehearsing-the-cpu-distribution) · [Desktop acceptance](docs/development/release-implementation-plan.md#interactive-windows-11-procedure)
+
+A Win64/Wine probe verified a published LZX cabinet at a Unicode input path of 412 UTF-16 units. Both publication modes restored its four files to a short destination. The preceding and current builds returned the same canonicalization error for the deep output directory under Wine and wrote no files there. Include the deep output case in the native Windows record before claiming CAB destination support at that length. [Windows path syntax](https://learn.microsoft.com/en-us/windows/win32/fileio/maximum-file-path-limitation)
+
+A separate 4,096-member Win64/Wine control compared stored and MSZIP cabinets containing small nested files and empty members. The candidate read 311,452 bytes during preview on each cabinet, down from about 16.8 MB in the preceding CLI. It verified all 4,096 members and their declared bytes. 7-Zip list read 295,936 and 272,785 bytes, respectively. These counts describe the two valid fixtures and their named archive I/O. [7-Zip comparison build](https://github.com/ip7z/7zip/releases/tag/26.06)
+
+With one logical CPU and RAM-backed fixtures under Wine, the median complete CLI preview took 217.6 → 207.3 ms for stored and 211.0 → 195.6 ms for MSZIP. The 128-member staged restore took 848.8 → 846.8 ms and 868.3 → 851.2 ms. Each cell used 12 measured process launches after warmup. The restore check compared every file after each run. Compare native Windows elapsed time and storage reads on the same fixtures before making an end-to-end throughput claim.
+
 ### Shared Zstandard dictionaries for selective small-file recovery
 
 The CPU prototype compared independent frames, shared dictionaries, small groups and solid layout across five corpora. An 8 KiB dictionary reduced stored bytes on authored source and generated records. Independent frames usually read less for a cold single-file request. Opaque inputs favored raw storage. The next comparison needs equivalent create-and-verify budgets, repeated requests and the native index contract. [Dictionary experiments](docs/benchmark-research.md#shared-zstandard-dictionaries-for-selective-small-file-recovery)
@@ -234,6 +283,10 @@ The indexed prototype independently verified 315 complete layouts and 3,213 memb
 ### DirectStorage 1.4 and Zstandard request sizes
 
 Microsoft ships DirectStorage 1.4 with CPU and GPU Zstandard decoding and recommends requests of up to 256 KiB. CPU tests show what those boundaries cost archive writers and what selective recovery can gain. In the 1 MiB midpoint trials, selected-file reads fell about 45% at the 95th percentile on project source and 25% on a held-out tree, including both indexes. The images grew about 2.6% and 0.03%, respectively. The pinned Windows CLI recovered all six dictionary-free window-boundary fixtures, a seekable 35-frame Zstandard stream and an independent eight-block XZ stream. Use the full evidence and decision criteria for further CPU work and maintainer-led device qualification. [DirectStorage and Zstandard research](docs/benchmark-research.md#directstorage-14-and-zstandard-request-sizes) · [XZ block and index format](https://tukaani.org/xz/xz-file-format.txt)
+
+The 0.8.0 candidate uses Zstandard 1.5.7. Stock 1.6.0 and the pinned sources produced the same sizes across 108 settings and recovered exact bytes in every measured pair. Median decoder times varied by setting. Complete application performance and the app-local runtime contracts are the adoption checks. [Win64 runtime results and adoption steps](docs/benchmark-research.md#win64-cpu-runtime-comparison)
+
+In the repeated one-shot workspace sweep, stock 1.6.0 used eight more encoder context bytes in every setting. The decoder context remained 95,984 bytes. The level-9 estimated encoder budget rose from 13,100,056 to 13,100,064 bytes. The application benchmark must also account for decoded-frame cache, input, output and worker buffers.
 
 ## Approved Entropy Extension
 
