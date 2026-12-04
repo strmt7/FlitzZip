@@ -25,25 +25,27 @@ namespace {
 // Purpose: Detect Windows-reserved device names in archive path components.
 // Inputs: `name` is a single path component and may include an extension.
 // Outputs: Returns true when the base name is reserved by Windows.
-bool is_windows_reserved_name(std::string name) {
-    const auto dot = name.find('.');
-    if (dot != std::string::npos) {
-        name.resize(dot);
+bool is_windows_reserved_name(std::string_view name) {
+    const auto base = name.substr(0, name.find('.'));
+    std::array<char, 5> uppercase{};
+    if (base.size() < 3U || base.size() > uppercase.size()) {
+        return false;
     }
-    std::transform(name.begin(), name.end(), name.begin(),
+    std::transform(base.begin(), base.end(), uppercase.begin(),
                    [](unsigned char ch) { return static_cast<char>(std::toupper(ch)); });
+    const std::string_view folded(uppercase.data(), base.size());
     static constexpr std::array reserved = {
         "CON",  "PRN",  "AUX",  "NUL",  "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7",
         "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
     };
-    if (std::find(reserved.begin(), reserved.end(), name) != reserved.end()) {
+    if (std::find(reserved.begin(), reserved.end(), folded) != reserved.end()) {
         return true;
     }
     static constexpr std::array<std::string_view, 3> superscript_digits = {"\xC2\xB9", "\xC2\xB2", "\xC2\xB3"};
-    if (!name.starts_with("COM") && !name.starts_with("LPT")) {
+    if (!folded.starts_with("COM") && !folded.starts_with("LPT")) {
         return false;
     }
-    const auto suffix = std::string_view(name).substr(3);
+    const auto suffix = folded.substr(3);
     return std::find(superscript_digits.begin(), superscript_digits.end(), suffix) != superscript_digits.end();
 }
 
@@ -57,7 +59,7 @@ bool has_drive_prefix(const std::string& path) {
 // Purpose: Detect Win32-disallowed control characters in one archive path component.
 // Inputs: `component` is an untrusted path component after separator splitting.
 // Outputs: Returns true when any byte is below ASCII space, including embedded NUL.
-bool contains_windows_control_character(const std::string& component) {
+bool contains_windows_control_character(std::string_view component) {
     return std::ranges::any_of(component, [](unsigned char ch) { return ch < 0x20U; });
 }
 
@@ -108,6 +110,10 @@ struct NormalizedArchivePath {
 ArchiveCollisionKey normalize_archive_collision_key(const std::string& path, ArchivePathEncoding encoding) {
     auto key = normalize_archive_path_key(path);
 #ifdef _WIN32
+    if (encoding == ArchivePathEncoding::Utf8 &&
+        std::ranges::all_of(key, [](unsigned char ch) { return ch < 0x80U; })) {
+        return std::wstring(key.begin(), key.end());
+    }
     const auto relative = encoding == ArchivePathEncoding::Utf8
                               ? std::filesystem::path(std::u8string(key.begin(), key.end()))
                               : std::filesystem::path(key);
@@ -256,11 +262,9 @@ std::string normalize_archive_path_key(const std::string& archive_path) {
     }
 
     std::string normalized;
-    std::string component;
     std::uint32_t component_count = 0;
-    auto flush_component = [&]() {
+    const auto append_component = [&](std::string_view component) {
         if (component.empty() || component == ".") {
-            component.clear();
             return;
         }
         if (component == "..") {
@@ -276,30 +280,31 @@ std::string normalize_archive_path_key(const std::string& archive_path) {
             throw SecurityError("archive entry component contains a Windows control character");
         }
         if (component.back() == ' ' || component.back() == '.') {
-            throw SecurityError("archive entry component has unsafe trailing characters: " + component);
+            throw SecurityError("archive entry component has unsafe trailing characters: " + std::string(component));
         }
-        if (component.find_first_of("<>:\"|?*") != std::string::npos) {
-            throw SecurityError("archive entry component contains Windows-invalid characters: " + component);
+        if (component.find_first_of("<>:\"|?*") != std::string_view::npos) {
+            throw SecurityError("archive entry component contains Windows-invalid characters: " +
+                                std::string(component));
         }
         if (is_windows_reserved_name(component)) {
-            throw SecurityError("archive entry component uses a reserved Windows name: " + component);
+            throw SecurityError("archive entry component uses a reserved Windows name: " + std::string(component));
         }
         if (!normalized.empty()) {
             normalized.push_back('/');
         }
         normalized.append(component);
         ++component_count;
-        component.clear();
     };
 
-    for (const char ch : archive_path) {
-        if (ch == '/' || ch == '\\') {
-            flush_component();
-        } else {
-            component.push_back(ch);
+    std::string_view remaining(archive_path);
+    while (!remaining.empty()) {
+        const auto separator = remaining.find_first_of("/\\");
+        append_component(remaining.substr(0, separator));
+        if (separator == std::string_view::npos) {
+            break;
         }
+        remaining.remove_prefix(separator + 1U);
     }
-    flush_component();
 
     if (normalized.empty()) {
         throw SecurityError("archive entry path normalizes to empty");

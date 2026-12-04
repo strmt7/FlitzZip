@@ -120,6 +120,14 @@ All runs recovered the same 262,144-byte file, and both FlitzZip builds read
 by at most 3 ms. Skipping unnecessary path work lowered ZIP64 wall time
 by 18–26%, with further latency to recover against the peer.
 
+The next pass checks path components as views and widens validated ASCII
+names directly into Windows ordinal keys. Non-ASCII names retain the
+existing decoding path. A separate paired run reduced the three ZIP64
+medians from 0.486, 0.495 and 0.636 s to 0.416, 0.429 and 0.560 s,
+respectively. Archive read counts and every restored digest matched.
+Reserved Windows names, Unicode case aliases, normalization and
+punctuation-sibling cases passed their focused native checks.
+
 ## CPU pipeline
 
 The Win64 Debug build at `7334956` used smaller buffers and ran forced-CPU

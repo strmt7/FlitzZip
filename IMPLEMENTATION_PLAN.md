@@ -63,12 +63,13 @@ three identical shared ZIP archives, FlitzZip read fewer archive bytes
 while 7-Zip finished sooner. The 65,537-member ZIP64 control is the next
 metadata performance target. [Same-archive results](docs/development/competitive-performance.md#same-archive-zip-and-zip64-comparison)
 
-The `364c8ea` Windows CPU build passed all eight CTest suites and 1,542
-native tests. The packaged format matrix stopped because its PowerShell
-check indexed a one-line record as a string. The check now captures an array
-and verifies the exact recovered file separately. The complete native
-package replay is pending on the corrected source.
-[Windows package run](https://github.com/strmt7/FlitzZip/actions/runs/47387259170/job/145230809092)
+The exact `a41eae5` Windows CPU package passed 1,544 native tests, all eight
+CTest suites and all 36 format routes. It checked native member recovery,
+deduplicated archive restore, installer repair and uninstall, and the FLZIP
+and CAB desktop restore decisions from the portable package. This receipt
+covers the FLZIP readback changes. Subsequent ZIP and directory processing
+changes have their own qualification runs.
+[Windows package run](https://github.com/strmt7/FlitzZip/actions/runs/47390532555/job/145242350570) · [Package evidence](https://github.com/strmt7/FlitzZip/actions/runs/47390532555/artifacts/15872425497)
 
 The exact `09c4019` Windows CPU package passed 1,539 native cases, all eight CTest suites and all 36 format routes. The matrix checked WIM preview, digest-qualified WIM, ARC and ARJ verification, and refusal while a writer held each source. The portable, installed and repaired executables verified the pinned WIM. The package checked 137 payload files, both recovery manuals, installation, repair and uninstall, and retained 18 desktop captures from FLZIP and CAB recovery. The evidence ZIP has SHA-256 `87fd94b37d47b8d5a32bbf0b416e7bb6142b4c23f8116d0f2d889ed45a335d5a`. [Windows package job](https://github.com/strmt7/FlitzZip/actions/runs/47362883167/job/145144822569) · [Package evidence](https://github.com/strmt7/FlitzZip/actions/runs/47362883167/artifacts/15856454175)
 
