@@ -1764,6 +1764,9 @@ try {
             if ($format.Key -eq 'zip') {
                 Test-MatrixRestoreFixture -Format $format -Work $work `
                     -FixtureTest 'zip_unicode_path_extra_field_matches_inventory_and_restore_names'
+                Test-MatrixRestoreFixture -Format $format -Work (Join-Path $work 'zip64-descriptors') `
+                    -FixtureTest 'zip64_verification_admits_small_members_with_32_bit_descriptors'
+                Write-Output 'format_matrix zip64_small_member_descriptors=passed'
             }
             Write-Output "format_matrix create_extract=$($format.Key) status=passed archive_bytes=$((Get-Item -LiteralPath $archive).Length)"
         } else {

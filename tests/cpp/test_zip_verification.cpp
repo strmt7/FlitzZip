@@ -2,6 +2,8 @@
 #include "core/path_text.hpp"
 #include "zip/zip_adapter.hpp"
 #include "miniz.h"
+#include "test_compat_fixture.hpp"
+#include "test_flzip_helpers.hpp"
 #include "test_util.hpp"
 
 #include <fstream>
@@ -14,14 +16,16 @@
 namespace {
 
 // Purpose: Create bounded stored ZIP fixtures independently of the production filesystem writer.
-// Inputs: `path` is test-owned output and `entries` supplies raw names and bytes; `flags` selects ZIP name encoding.
+// Inputs: `path` is test-owned, `entries` supplies names and bytes, `flags` selects member options,
+// and `archive_flags` controls archive-wide output options.
 // Outputs: Writes a complete ZIP or fails the test while releasing miniz state on all paths.
 void write_verification_zip(const std::filesystem::path& path,
-                            const std::vector<std::pair<std::string, std::string>>& entries, mz_uint flags = 0) {
+                            const std::vector<std::pair<std::string, std::string>>& entries, mz_uint flags = 0,
+                            mz_uint archive_flags = 0) {
     const auto utf8 = path.generic_u8string();
     const std::string filename(utf8.begin(), utf8.end());
     mz_zip_archive zip{};
-    REQUIRE_TRUE(mz_zip_writer_init_file(&zip, filename.c_str(), 0));
+    REQUIRE_TRUE(mz_zip_writer_init_file_v2(&zip, filename.c_str(), 0, archive_flags));
     try {
         for (const auto& [name, bytes] : entries) {
             REQUIRE_TRUE(mz_zip_writer_add_mem(&zip, name.c_str(), bytes.data(), bytes.size(), flags));
@@ -93,6 +97,27 @@ void require_zip_verification_rejected(const std::filesystem::path& archive) {
 }
 
 }  // namespace
+
+TEST_CASE(zip64_verification_admits_small_members_with_32_bit_descriptors) {
+    flitzzip_test::ScopedTestDirectory cleanup{test_temp_dir("zip64-member-descriptors")};
+    const auto archive = cleanup.path / "descriptors.zip";
+    const std::string expected = "Small members can use standard data descriptors.";
+    write_verification_zip(archive, {{"first.txt", expected}, {"empty.txt", ""}}, MZ_NO_COMPRESSION,
+                           MZ_ZIP_FLAG_WRITE_ZIP64);
+
+    const auto inventory = flitzzip::inspect_zip(archive);
+    REQUIRE_EQ(inventory.members.size(), 2U);
+    REQUIRE_EQ(inventory.members.front().size, expected.size());
+    const auto readback = flitzzip::verify_zip(archive);
+    REQUIRE_EQ(readback.entries, 2U);
+    REQUIRE_EQ(readback.output_bytes, expected.size());
+    const auto destination = cleanup.path / "restored";
+    const auto extracted = flitzzip::extract_zip(archive, destination, false);
+    REQUIRE_EQ(extracted.entries, 2U);
+    REQUIRE_EQ(read_zip_verification_file(destination / "first.txt"), expected);
+    REQUIRE_EQ(read_zip_verification_file(destination / "empty.txt"), "");
+    flitzzip_test::export_compat_fixture(archive, destination);
+}
 
 // Purpose: Validate ZIP creation before replacing output and exercise both optional verification states.
 // Inputs: A multi-window file, new/replacement archive paths, and verification enabled or disabled.

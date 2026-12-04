@@ -249,6 +249,11 @@ Standalone Gzip, Bzip2, Zstandard, XZ and lzip readers check stream completion
 and the format checks supported by the decoder. Verification creates no
 extracted files. Zstandard checks every frame's content checksum when present.
 
+ZIP verification checks every member's local header and each regular file's
+decoded CRC. A ZIP64 central directory can accompany small members with 32-bit
+data descriptors. FlitzZip checks each descriptor against the recorded CRC and
+sizes.
+
 For LHA/LZH, verification checks the member paths and reads every regular file
 through the embedded Lhasa decoder. The result accounts for all admitted
 directory and file entries and counts the decoded file bytes. A decode, length,

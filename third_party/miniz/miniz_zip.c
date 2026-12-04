@@ -2345,16 +2345,103 @@ static int mz_stat64(const char *path, struct __stat64 *buffer)
         return n;
     }
 
+    /* Purpose: Check a member data descriptor against the central directory.
+       Inputs: pZip owns the reader, offset names the first descriptor byte, file_stat contains resolved sizes,
+       and member_uses_zip64 records whether the member declares ZIP64 metadata.
+       Outputs: Returns true on a matching CRC and sizes, or records a read or validation failure. */
+    static mz_bool mz_zip_validate_data_descriptor(mz_zip_archive *pZip, mz_uint64 offset,
+                                                  const mz_zip_archive_file_stat *file_stat, mz_bool member_uses_zip64)
+    {
+        /* ZIP64 can describe the central-directory offset or entry count alone. Small members can retain
+           32-bit descriptors. Also accept writers that use 64-bit descriptors throughout a ZIP64 archive. */
+        const mz_bool allow_zip64 = member_uses_zip64 || pZip->m_pState->m_zip64;
+        const size_t size = allow_zip64 ? MZ_ZIP_DATA_DESCRIPTER_SIZE64 : MZ_ZIP_DATA_DESCRIPTER_SIZE32;
+        mz_uint8 descriptor[MZ_ZIP_DATA_DESCRIPTER_SIZE64];
+        const mz_uint8 *fields = descriptor;
+
+        if (pZip->m_pRead(pZip->m_pIO_opaque, offset, descriptor, size) != size)
+            return mz_zip_set_error(pZip, MZ_ZIP_FILE_READ_FAILED);
+
+        if (MZ_READ_LE32(fields) == MZ_ZIP_DATA_DESCRIPTOR_ID)
+            fields += sizeof(mz_uint32);
+        if (MZ_READ_LE32(fields) != file_stat->m_crc32)
+            return mz_zip_set_error(pZip, MZ_ZIP_VALIDATION_FAILED);
+        fields += sizeof(mz_uint32);
+
+        if (allow_zip64 && (MZ_READ_LE64(fields) == file_stat->m_comp_size) &&
+            (MZ_READ_LE64(fields + sizeof(mz_uint64)) == file_stat->m_uncomp_size))
+            return MZ_TRUE;
+        if (!member_uses_zip64 && (MZ_READ_LE32(fields) == file_stat->m_comp_size) &&
+            (MZ_READ_LE32(fields + sizeof(mz_uint32)) == file_stat->m_uncomp_size))
+            return MZ_TRUE;
+        return mz_zip_set_error(pZip, MZ_ZIP_VALIDATION_FAILED);
+    }
+
+    /* Purpose: Compare the complete local member name with its central-directory name.
+       Inputs: pZip owns the reader, offset names the local filename, name is the expected byte sequence,
+       and buffer provides length writable bytes.
+       Outputs: Returns true on a byte-for-byte match or records the read or validation failure. */
+    static mz_bool mz_zip_validate_local_name(mz_zip_archive *pZip, mz_uint64 offset, const mz_uint8 *name,
+                                              mz_uint32 length, void *buffer)
+    {
+        if (!length)
+            return MZ_TRUE;
+        if (pZip->m_pRead(pZip->m_pIO_opaque, offset, buffer, length) != length)
+            return mz_zip_set_error(pZip, MZ_ZIP_FILE_READ_FAILED);
+        if (memcmp(name, buffer, length) != 0)
+            return mz_zip_set_error(pZip, MZ_ZIP_VALIDATION_FAILED);
+        return MZ_TRUE;
+    }
+
+    /* Purpose: Resolve member sizes from a ZIP64 local extra field.
+       Inputs: pZip owns the reader, offset names the first local extra byte, and buffer holds length bytes.
+       Outputs: Sets comp_size, uncomp_size and found when ZIP64 sizes are present. Malformed fields and
+       short reads record an error. A complete extra field without ZIP64 sizes leaves the supplied values intact. */
+    static mz_bool mz_zip_read_local_zip64_sizes(mz_zip_archive *pZip, mz_uint64 offset, mz_uint32 length, void *buffer,
+                                                 mz_uint64 *comp_size, mz_uint64 *uncomp_size, mz_bool *found)
+    {
+        const mz_uint8 *field = (const mz_uint8 *)buffer;
+        if (pZip->m_pRead(pZip->m_pIO_opaque, offset, buffer, length) != length)
+            return mz_zip_set_error(pZip, MZ_ZIP_FILE_READ_FAILED);
+
+        while (length)
+        {
+            mz_uint32 field_id, field_data_size, field_total_size;
+            if (length < sizeof(mz_uint16) * 2)
+                return mz_zip_set_error(pZip, MZ_ZIP_INVALID_HEADER_OR_CORRUPTED);
+
+            field_id = MZ_READ_LE16(field);
+            field_data_size = MZ_READ_LE16(field + sizeof(mz_uint16));
+            field_total_size = field_data_size + sizeof(mz_uint16) * 2;
+            if (field_total_size > length)
+                return mz_zip_set_error(pZip, MZ_ZIP_INVALID_HEADER_OR_CORRUPTED);
+
+            if (field_id == MZ_ZIP64_EXTENDED_INFORMATION_FIELD_HEADER_ID)
+            {
+                const mz_uint8 *data = field + sizeof(mz_uint32);
+                if (field_data_size < sizeof(mz_uint64) * 2)
+                    return mz_zip_set_error(pZip, MZ_ZIP_INVALID_HEADER_OR_CORRUPTED);
+
+                *uncomp_size = MZ_READ_LE64(data);
+                *comp_size = MZ_READ_LE64(data + sizeof(mz_uint64));
+                *found = MZ_TRUE;
+                break;
+            }
+            field += field_total_size;
+            length -= field_total_size;
+        }
+        return MZ_TRUE;
+    }
+
     mz_bool mz_zip_validate_file(mz_zip_archive *pZip, mz_uint file_index, mz_uint flags)
     {
         mz_zip_archive_file_stat file_stat;
-        mz_zip_internal_state *pState;
         const mz_uint8 *pCentral_dir_header;
         mz_bool found_zip64_ext_data_in_cdir = MZ_FALSE;
         mz_bool found_zip64_ext_data_in_ldir = MZ_FALSE;
         mz_uint32 local_header_u32[(MZ_ZIP_LOCAL_DIR_HEADER_SIZE + sizeof(mz_uint32) - 1) / sizeof(mz_uint32)];
         mz_uint8 *pLocal_header = (mz_uint8 *)local_header_u32;
-        mz_uint64 local_header_ofs = 0;
+        mz_uint64 local_header_ofs, local_name_ofs, local_extra_ofs, descriptor_ofs;
         mz_uint32 local_header_filename_len, local_header_extra_len, local_header_crc32;
         mz_uint64 local_header_comp_size, local_header_uncomp_size;
         mz_uint32 uncomp_crc32 = MZ_CRC32_INIT;
@@ -2369,8 +2456,6 @@ static int mz_stat64(const char *path, struct __stat64 *buffer)
 
         if (file_index >= pZip->m_total_files)
             return mz_zip_set_error(pZip, MZ_ZIP_INVALID_PARAMETER);
-
-        pState = pZip->m_pState;
 
         pCentral_dir_header = mz_zip_get_cdh(pZip, file_index);
 
@@ -2407,7 +2492,10 @@ static int mz_stat64(const char *path, struct __stat64 *buffer)
         if (local_header_filename_len != MZ_READ_LE16(pCentral_dir_header + MZ_ZIP_CDH_FILENAME_LEN_OFS))
             return mz_zip_set_error(pZip, MZ_ZIP_INVALID_HEADER_OR_CORRUPTED);
 
-        if ((local_header_ofs + MZ_ZIP_LOCAL_DIR_HEADER_SIZE + local_header_filename_len + local_header_extra_len + file_stat.m_comp_size) > pZip->m_archive_size)
+        local_name_ofs = local_header_ofs + MZ_ZIP_LOCAL_DIR_HEADER_SIZE;
+        local_extra_ofs = local_name_ofs + local_header_filename_len;
+        descriptor_ofs = local_extra_ofs + local_header_extra_len + file_stat.m_comp_size;
+        if (descriptor_ofs > pZip->m_archive_size)
             return mz_zip_set_error(pZip, MZ_ZIP_INVALID_HEADER_OR_CORRUPTED);
 
         if (!mz_zip_array_resize(pZip, &file_data_array, MZ_MAX(local_header_filename_len, local_header_extra_len), MZ_FALSE))
@@ -2415,115 +2503,20 @@ static int mz_stat64(const char *path, struct __stat64 *buffer)
             mz_zip_set_error(pZip, MZ_ZIP_ALLOC_FAILED);
             goto handle_failure;
         }
+        if (!mz_zip_validate_local_name(pZip, local_name_ofs, pCentral_dir_header + MZ_ZIP_CENTRAL_DIR_HEADER_SIZE,
+                                        local_header_filename_len, file_data_array.m_p))
+            goto handle_failure;
+        if (local_header_extra_len && ((local_header_comp_size == MZ_UINT32_MAX) || (local_header_uncomp_size == MZ_UINT32_MAX)) &&
+            !mz_zip_read_local_zip64_sizes(pZip, local_extra_ofs, local_header_extra_len, file_data_array.m_p,
+                                           &local_header_comp_size, &local_header_uncomp_size, &found_zip64_ext_data_in_ldir))
+            goto handle_failure;
 
-        if (local_header_filename_len)
-        {
-            if (pZip->m_pRead(pZip->m_pIO_opaque, local_header_ofs + MZ_ZIP_LOCAL_DIR_HEADER_SIZE, file_data_array.m_p, local_header_filename_len) != local_header_filename_len)
-            {
-                mz_zip_set_error(pZip, MZ_ZIP_FILE_READ_FAILED);
-                goto handle_failure;
-            }
-
-            /* I've seen 1 archive that had the same pathname, but used backslashes in the local dir and forward slashes in the central dir. Do we care about this? For now, this case will fail validation. */
-            if (memcmp(pCentral_dir_header + MZ_ZIP_CENTRAL_DIR_HEADER_SIZE, file_data_array.m_p, local_header_filename_len) != 0)
-            {
-                mz_zip_set_error(pZip, MZ_ZIP_VALIDATION_FAILED);
-                goto handle_failure;
-            }
-        }
-
-        if ((local_header_extra_len) && ((local_header_comp_size == MZ_UINT32_MAX) || (local_header_uncomp_size == MZ_UINT32_MAX)))
-        {
-            mz_uint32 extra_size_remaining = local_header_extra_len;
-            const mz_uint8 *pExtra_data = (const mz_uint8 *)file_data_array.m_p;
-
-            if (pZip->m_pRead(pZip->m_pIO_opaque, local_header_ofs + MZ_ZIP_LOCAL_DIR_HEADER_SIZE + local_header_filename_len, file_data_array.m_p, local_header_extra_len) != local_header_extra_len)
-            {
-                mz_zip_set_error(pZip, MZ_ZIP_FILE_READ_FAILED);
-                goto handle_failure;
-            }
-
-            do
-            {
-                mz_uint32 field_id, field_data_size, field_total_size;
-
-                if (extra_size_remaining < (sizeof(mz_uint16) * 2))
-                {
-                    mz_zip_set_error(pZip, MZ_ZIP_INVALID_HEADER_OR_CORRUPTED);
-                    goto handle_failure;
-                }
-
-                field_id = MZ_READ_LE16(pExtra_data);
-                field_data_size = MZ_READ_LE16(pExtra_data + sizeof(mz_uint16));
-                field_total_size = field_data_size + sizeof(mz_uint16) * 2;
-
-                if (field_total_size > extra_size_remaining)
-                {
-                    mz_zip_set_error(pZip, MZ_ZIP_INVALID_HEADER_OR_CORRUPTED);
-                    goto handle_failure;
-                }
-
-                if (field_id == MZ_ZIP64_EXTENDED_INFORMATION_FIELD_HEADER_ID)
-                {
-                    const mz_uint8 *pSrc_field_data = pExtra_data + sizeof(mz_uint32);
-
-                    if (field_data_size < sizeof(mz_uint64) * 2)
-                    {
-                        mz_zip_set_error(pZip, MZ_ZIP_INVALID_HEADER_OR_CORRUPTED);
-                        goto handle_failure;
-                    }
-
-                    local_header_uncomp_size = MZ_READ_LE64(pSrc_field_data);
-                    local_header_comp_size = MZ_READ_LE64(pSrc_field_data + sizeof(mz_uint64));
-
-                    found_zip64_ext_data_in_ldir = MZ_TRUE;
-                    break;
-                }
-
-                pExtra_data += field_total_size;
-                extra_size_remaining -= field_total_size;
-            } while (extra_size_remaining);
-        }
-
-        /* Upstream limitation: local header extra data is not parsed when local_header_comp_size is 0xFFFFFFFF. */
-        /* I've seen zips in the wild with the data descriptor bit set, but proper local header values and bogus data descriptors */
+        /* Some writers set the descriptor flag while placing the CRC and sizes directly in the local header. */
         if ((has_data_descriptor) && (!local_header_comp_size) && (!local_header_crc32))
         {
-            mz_uint8 descriptor_buf[32];
-            mz_bool has_id;
-            const mz_uint8 *pSrc;
-            mz_uint32 file_crc32;
-            mz_uint64 comp_size = 0, uncomp_size = 0;
-
-            mz_uint32 num_descriptor_uint32s = ((pState->m_zip64) || (found_zip64_ext_data_in_ldir)) ? 6 : 4;
-
-            if (pZip->m_pRead(pZip->m_pIO_opaque, local_header_ofs + MZ_ZIP_LOCAL_DIR_HEADER_SIZE + local_header_filename_len + local_header_extra_len + file_stat.m_comp_size, descriptor_buf, sizeof(mz_uint32) * num_descriptor_uint32s) != (sizeof(mz_uint32) * num_descriptor_uint32s))
-            {
-                mz_zip_set_error(pZip, MZ_ZIP_FILE_READ_FAILED);
+            if (!mz_zip_validate_data_descriptor(pZip, descriptor_ofs, &file_stat,
+                                                 found_zip64_ext_data_in_cdir || found_zip64_ext_data_in_ldir))
                 goto handle_failure;
-            }
-
-            has_id = (MZ_READ_LE32(descriptor_buf) == MZ_ZIP_DATA_DESCRIPTOR_ID);
-            pSrc = has_id ? (descriptor_buf + sizeof(mz_uint32)) : descriptor_buf;
-
-            file_crc32 = MZ_READ_LE32(pSrc);
-
-            if ((pState->m_zip64) || (found_zip64_ext_data_in_ldir))
-            {
-                comp_size = MZ_READ_LE64(pSrc + sizeof(mz_uint32));
-                uncomp_size = MZ_READ_LE64(pSrc + sizeof(mz_uint32) + sizeof(mz_uint64));
-            }
-            else
-            {
-                comp_size = MZ_READ_LE32(pSrc + sizeof(mz_uint32));
-                uncomp_size = MZ_READ_LE32(pSrc + sizeof(mz_uint32) + sizeof(mz_uint32));
-            }
-
-            if ((file_crc32 != file_stat.m_crc32) || (comp_size != file_stat.m_comp_size) || (uncomp_size != file_stat.m_uncomp_size))
-            {
-                mz_zip_set_error(pZip, MZ_ZIP_VALIDATION_FAILED);
-                goto handle_failure;
-            }
         }
         else
         {

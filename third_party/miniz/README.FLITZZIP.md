@@ -50,6 +50,9 @@ archive.
 
 ## Compatibility Changes
 
+- ZIP64 archives can contain small entries with 32-bit data descriptors.
+  Verification checks the descriptor CRC and sizes against the central
+  directory and uses 64-bit sizes when the member declares ZIP64 metadata.
 - The ZIP reader exposes a borrowed view of the central extra bytes already in
   memory. The FlitzZip adapter uses the Unicode Path field to recover names
   from older ZIP writers without rereading the archive.
