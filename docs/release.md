@@ -290,10 +290,11 @@ The workflow performs:
   cannot block validation indefinitely.
 - Independent CPU FLZIP wire and recovery checks through the portable,
   installed and repaired executables. These cover a hand-built version-one
-  archive and a version-six CPU archive, full recovery, and a selective
-  staged restore that refuses an occupied file and a mismatched digest.
-  The approved retry replaces only the selected file. The archive and
-  unrelated destination files are checked against the original bytes.
+  archive, a version-six CPU archive, and independent frames for the
+  Neutron block layouts in versions nine through eleven. Full recovery is
+  checked for each fixture. Staged member recovery at versions one, six and
+  eleven refuses an occupied file and a mismatched digest. The approved
+  retry replaces only the selected file and preserves the original archive.
 - Exact-SHA candidate artifact retention for fourteen days, including SHA-256
   sidecars, curated notes and build metadata. The publisher downloads those same
   artifacts and verifies each package against its sidecar before creating a

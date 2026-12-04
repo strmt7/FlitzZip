@@ -260,6 +260,15 @@ A separate full-restore trace recorded 193 `clone` calls in the baseline
 and one with automatic CPU scheduling. Native Windows wall-clock timing
 remains a separate measurement.
 
+A broader Win64 Release correctness comparison used `3d3370c` in automatic
+mode and `a15a91e` in both automatic and forced CPU modes. Each variant used
+one worker and verified the archive before publication. The six controls
+contained 323 files and 50 directories across tiny and empty files, a
+project tree, repeated and edited snapshots, a zero-filled disk image, and
+previously compressed and incompressible data. Each control produced
+byte-identical archives in all three modes. Each restore matched the complete directory
+inventory and every source SHA-256. These runs checked parity without timing.
+
 ## Shared extent feasibility
 
 An independent version-one fixture represented six snapshots with a common

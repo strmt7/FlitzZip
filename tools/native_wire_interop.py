@@ -39,6 +39,36 @@ LEGACY_RAW = bytes.fromhex(
     "53555a460100000005000000000000004a00000000000000"  # Footer
 )
 
+# Independent CPU recovery fixtures for composition methods emitted by Neutron.
+# The version-eleven frame has a two-byte record and one nonrepeating tail byte.
+COMPOSITIONS = (
+    (9, 11, struct.pack("<BBBBI", 1, 3, ord("G"), 0, 1024), b"G" * 4096),
+    (10, 12, bytes((2, 1, ord("P"), 0)), b"P" * 4097),
+    (
+        11,
+        13,
+        bytes((2, 0, 0, 0))
+        + struct.pack("<BBI", 1, ord("A"), 0)
+        + struct.pack("<BBI", 0, 0, 2049)
+        + b"B" * 2048
+        + b"\x7f",
+        b"AB" * 2048 + b"\x7f",
+    ),
+)
+
+
+def write_composition_fixture(path: Path, member: str, version: int, method: int, frame: bytes, data: bytes) -> None:
+    """Frame one documented composition block and its independently calculated decoded CRC."""
+    name = member.encode("utf-8")
+    index = (
+        INDEX.pack(b"SUZP", version, 1)
+        + PATH_SIZE.pack(len(name))
+        + name
+        + ENTRY.pack(0, len(data), 0, len(frame), zlib.crc32(data), 1)
+        + BLOCK.pack(method, 0, len(data), 0, len(frame))
+    )
+    path.write_bytes(frame + index + FOOTER.pack(b"SUZF", version, len(frame), len(index)))
+
 
 def open_zstd(library: Path) -> ctypes.CDLL:
     """Bind the upstream frame and one-shot decode API from the explicitly chosen library."""
@@ -242,6 +272,13 @@ def run(cli: Path, work_root: Path | None, zstd: ctypes.CDLL) -> None:
         legacy.write_bytes(LEGACY_RAW)
         check_recovery(cli, legacy, root / "legacy-restored", {"café.bin": b"\x00\r\n\x80\xff"}, 1, (0,))
         check_selected_recovery(cli, legacy, root / "legacy-selected", "café.bin", b"\x00\r\n\x80\xff")
+        member = "records.bin"
+        for version, method, frame, data in COMPOSITIONS:
+            archive = root / f"composition-{version}.flzip"
+            write_composition_fixture(archive, member, version, method, frame, data)
+            check_recovery(cli, archive, root / f"composition-{version}", {member: data}, version, (method,))
+            if version == 11:
+                check_selected_recovery(cli, archive, root / "composition-selected", member, data)
 
 
 def main() -> None:
@@ -255,7 +292,9 @@ def main() -> None:
     run(cli, args.work_root, zstd)
     print("compat_interop format=flzip wire_version=6 methods=0,1,2,8 status=passed")
     print("compat_interop format=flzip wire_version=1 methods=0 status=passed")
-    print("compat_interop format=flzip staged_member_versions=1,6 status=passed")
+    for version, method, _, _ in COMPOSITIONS:
+        print(f"compat_interop format=flzip wire_version={version} methods={method} status=passed")
+    print("compat_interop format=flzip staged_member_versions=1,6,11 status=passed")
 
 
 if __name__ == "__main__":

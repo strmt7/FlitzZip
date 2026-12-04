@@ -307,7 +307,8 @@ try {
         fixtureSha256 = $fixtureHash.ToLowerInvariant(); nativeArchiveSha256 = (Get-FileHash -LiteralPath $nativeArchive).Hash.ToLowerInvariant()
         cabArchiveSha256 = $cabHash
         verifiedConsumers = @('portable', 'installed', 'repaired'); uninstalled = $true
-        independentlyCheckedFlzipVersions = @(1, 6)
+        independentlyCheckedFlzipVersions = @(1, 6, 9, 10, 11)
+        stagedMemberRecoveryVersions = @(1, 6, 11)
         verifiedShortcutFeatures = @($shortcuts.Keys)
         startMenuLaunches = @('installed', 'repaired'); userPreferencesSha256 = $preferencesHash
     } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $evidence 'result.json') -Encoding utf8

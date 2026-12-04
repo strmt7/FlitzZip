@@ -220,9 +220,12 @@ artifact keeps the matrix transcript and the original failure diagnostic when
 it stops early. For each of the three CLI copies, a 64-bit Python process
 reads the version-six wire records and verifies each block against its fixture.
 Each CLI restores that archive and a frozen version-one archive. Its log also
-records digest-qualified, staged exact-member recovery for both versions.
-The check confirms that an overwrite refusal and an approved retry preserve
-the unrelated file and the original archive. [Native wire fixture](../native-flzip-format.md#wire-layout)
+records CPU recovery of independently written versions nine, ten and eleven
+fixtures that use Neutron block layouts. Every recovered file matches the
+fixture's original bytes. The staged exact-member checks at versions one,
+six and eleven confirm that an overwrite refusal, a digest mismatch and an
+approved retry preserve the unrelated file and original archive.
+[Native wire fixture](../native-flzip-format.md#wire-layout)
 
 Packaging changes select this job automatically. For other source changes, run the
 workflow on `main`. Its evidence contains the source commit, both package digests, CLI
