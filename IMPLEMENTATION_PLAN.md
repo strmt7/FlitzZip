@@ -15,6 +15,47 @@ Completed chronological reports belong in local artifacts and Git history.
 
 ## Current Assessment
 
+### CPU release rehearsal
+
+Release validation now runs independent native recovery checks through the
+portable, installed and repaired executables. The checks cover versions one,
+six, nine, ten and eleven. For versions one, six and eleven, they recover an
+exact member into an occupied destination after refusing both an overwrite
+without permission and an incorrect expected archive digest. The approved
+retry preserves the original archive and an unrelated destination file.
+[Release validation](docs/release.md#validation) · [CPU distribution rehearsal](docs/development/persistence-and-upgrades.md#rehearsing-the-cpu-distribution)
+
+The `7c21057` Windows CPU package passed 1,545 native cases, all eight CTest
+suites, all 36 format routes and the new version-one and version-six recovery
+rehearsal through each of its three executable copies. Its MSI install, repair
+and uninstall and both portable desktop restore demonstrations passed.
+[Windows CPU package run](https://github.com/strmt7/FlitzZip/actions/runs/47407530242/job/145301964705) · [Package evidence](https://github.com/strmt7/FlitzZip/actions/runs/47407530242/artifacts/15880423202)
+
+The exact `7c21057` Windows installer protocol run passed fresh install,
+direct and sequential upgrades, downgrade refusal, rollback after a failed
+upgrade, same-version replacement, repair and uninstall. It exercised five
+authored fixture packages. The installer evidence ZIP has SHA-256
+`b10c5940523687cceb0f87eba38392b1164e92ae77d4e62ab8081963742dd4b9`.
+[Installer run](https://github.com/strmt7/FlitzZip/actions/runs/47407620322/job/145302285260) · [Installer evidence](https://github.com/strmt7/FlitzZip/actions/runs/47407620322/artifacts/15881255571)
+
+The `7c21057` corresponding-source ZIP matched all 1,238 tracked files
+after Git's line-ending materialization, including the pinned wimlib source
+archive. Its SHA-256 is
+`0d18f754c5c45f57631c2f8f7c5d876b6abea2bc5966eb93b7908355775d25e7`.
+Isolated CMake staging copied the exact 0.8.0 notes and the two recovery
+guides. Release metadata resolved tag `0.8.0` and found no matching remote
+tag at the time of the check. [Corresponding-source contract](docs/release.md#validation) · [Curated beta notes](docs/releases/0.8.0.md) · [Git archive commit identity](https://git-scm.com/docs/git-archive)
+
+The WiX acknowledgement repository variable still needs verification on
+the release account. GitHub returned HTTP 403, `Resource not accessible by
+integration`, to the repository variable read. The candidate workflow
+checks `WIX_OSMF_EULA_ID=wix7` when MSI creation is requested and validates
+the curated notes during metadata resolution, before downloading ROCm.
+The CPU and installer protocol workflows use their own documented validation setup.
+[Hosted release inputs](docs/release.md#repository-inputs)
+
+### Archive behavior and performance
+
 Native `extract --member` now restores one exact path from an existing FLZIP
 archive. The Win64 Debug CLI recovered a nested Unicode filename in direct and
 staged modes, verified the requested digest, preserved an occupied file on

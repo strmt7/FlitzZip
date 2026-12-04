@@ -18,6 +18,25 @@ function Assert-ReleaseWorkflowIdentity {
     }
 }
 
+# Purpose: Read the curated notes for the exact release version.
+# Inputs: RepoRoot is the source checkout; Version has passed the release metadata resolver.
+# Outputs: Returns trimmed Markdown or throws for a missing file or mismatched first heading.
+function Read-ReleaseNoteDocument {
+    param([Parameter(Mandatory = $true)][string]$RepoRoot,
+        [Parameter(Mandatory = $true)][string]$Version)
+
+    $path = Join-Path $RepoRoot "docs/releases/$Version.md"
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+        throw "Curated release notes are required: $path"
+    }
+    $notes = [string](Get-Content -LiteralPath $path -Raw -ErrorAction Stop)
+    $firstLine = ($notes -split '\r?\n', 2)[0]
+    if ($firstLine -cne "# FlitzZip $Version") {
+        throw "Release notes heading must match FlitzZip $Version."
+    }
+    return $notes.Trim()
+}
+
 # Purpose: Detect retired or untracked source directories before package staging on a clean checkout.
 # Inputs: RepoRoot contains root CMake install rules; optional TrackedPath supplies a fixture inventory.
 # Outputs: Throws unless each literal installed source directory contains an existing tracked file.
@@ -160,6 +179,7 @@ function Assert-ReleasePortableSmoke {
             'Invoke-FlitzZipPortableSmoke -ArchivePath $portable -WorkRoot $env:RUNNER_TEMP -Confirm:$false -Test {',
             'param($packageRoot, $smokeRoot)',
             '$cli = Join-Path $packageRoot ''bin/flitzzip_cli.exe''',
+            'python -B tools/native_wire_interop.py --cli $cli --work-root $smokeRoot',
             '$root = Join-Path $smokeRoot ''native''')) {
         if (-not $step.Groups['body'].Value.Contains($required)) {
             throw "Portable artifact qualification lost its extraction or consumer: $required"
@@ -184,6 +204,9 @@ function Assert-ReleaseInstalledPayloadSmoke {
     $remove = $body.IndexOf('Remove-Item -LiteralPath (Join-Path $installedRoot $name) -Force', [StringComparison]::Ordinal)
     $first = $body.IndexOf($check, [StringComparison]::Ordinal)
     $last = $body.LastIndexOf($check, [StringComparison]::Ordinal)
+    $readback = 'python -B tools/native_wire_interop.py --cli $expectedCli --work-root $env:RUNNER_TEMP'
+    $installedReadback = $body.IndexOf($readback, [StringComparison]::Ordinal)
+    $repairedReadback = $body.LastIndexOf($readback, [StringComparison]::Ordinal)
     if (-not $step.Success -or -not $body.Contains($snapshot) -or
         -not $body.Contains('$installedRoot = Split-Path -Parent (Split-Path -Parent $expectedCli)') -or
         -not $body.Contains('foreach ($name in $portablePayload.get_Keys())') -or
@@ -193,6 +216,10 @@ function Assert-ReleaseInstalledPayloadSmoke {
         $body.IndexOf('$dependency =', [StringComparison]::Ordinal) -le $first -or
         $body.IndexOf('$repairDependency =', [StringComparison]::Ordinal) -le $last) {
         throw 'MSI install, repair and uninstall must each verify the complete portable payload at the correct phase.'
+    }
+    if ($installedReadback -le $first -or $installedReadback -ge $remove -or
+        $repairedReadback -le $last -or $repairedReadback -ge $uninstall) {
+        throw 'MSI install and repair must exercise native recovery through the corresponding installed CLI.'
     }
 }
 

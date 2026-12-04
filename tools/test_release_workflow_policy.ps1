@@ -104,10 +104,21 @@ try {
         & $validator -RepoRoot $fixtureRoot
     }
     $workflow = '.github/workflows/release.yml'
+    $workflowText = Get-Content -LiteralPath (Join-Path $repoRoot $workflow) -Raw
+    $provision = $workflowText.IndexOf('- name: Provision complete ROCm Core SDK', [StringComparison]::Ordinal)
+    foreach ($preflight in @('Set repository variable WIX_OSMF_EULA_ID to wix7',
+            'Read-ReleaseNoteDocument -RepoRoot $PWD -Version $metadata.release_version')) {
+        $position = $workflowText.IndexOf($preflight, [StringComparison]::Ordinal)
+        if ($position -lt 0 -or $position -ge $provision) {
+            throw "Release prerequisite must be checked before SDK provisioning: $preflight"
+        }
+    }
     foreach ($mutation in @(
             @('$portablePayload = Get-FlitzZipPortablePayload', '$portablePayload = Get-Content'),
             @('Assert-FlitzZipInstalledPayload -PackageRoot $installedRoot -Payload $portablePayload',
                 'Write-Output ''CLI-only check'''),
+            @('python -B tools/native_wire_interop.py --cli $expectedCli --work-root $env:RUNNER_TEMP',
+                'Write-Output ''No installed recovery'''),
             @('Assert-FlitzZipUninstalledPayload -PackageRoot $installedRoot -Payload $portablePayload',
                 'Test-Path -LiteralPath $expectedCli'),
             @('-Phase "MSI uninstall"', '-Phase "unverified removal"'),
@@ -179,6 +190,24 @@ try {
     if (-not $missingRejected) { throw 'An absent packaged CLI must not substitute the development binary.' }
     New-Item -ItemType Directory -Path (Join-Path $fixtureRoot 'docs'), (Join-Path $fixtureRoot 'retired') -Force | Out-Null
     Set-Content -LiteralPath (Join-Path $fixtureRoot 'docs/current.md') -Value 'Current package documentation.'
+    $notesRoot = Join-Path $fixtureRoot 'docs/releases'
+    $null = New-Item -ItemType Directory -Path $notesRoot
+    $notesPath = Join-Path $notesRoot '0.8.0.md'
+    $validNotes = "# FlitzZip 0.8.0`n`nCandidate release notes."
+    Set-Content -LiteralPath $notesPath -Value $validNotes
+    if ((Read-ReleaseNoteDocument -RepoRoot $fixtureRoot -Version '0.8.0') -cne $validNotes) {
+        throw 'Curated release notes did not retain the approved content.'
+    }
+    foreach ($case in @(
+            @{ Version = '0.8.1'; Heading = $null; Error = 'Curated release notes are required:*' },
+            @{ Version = '0.8.0'; Heading = '# FlitzZip 0.7.0'; Error = 'Release notes heading must match*' },
+            @{ Version = '0.8.0'; Heading = ''; Error = 'Release notes heading must match*' })) {
+        if ($null -ne $case.Heading) { Set-Content -LiteralPath $notesPath -Value $case.Heading }
+        $rejected = $false
+        try { $null = Read-ReleaseNoteDocument -RepoRoot $fixtureRoot -Version $case.Version }
+        catch { $rejected = $_.Exception.Message -like $case.Error }
+        if (-not $rejected) { throw "Curated notes preflight missed $($case.Error)" }
+    }
     $fixtureCmake = Join-Path $fixtureRoot 'CMakeLists.txt'
     Set-Content -LiteralPath $fixtureCmake -Value 'install(DIRECTORY docs DESTINATION .)'
     Assert-ReleaseSourceDirectory -RepoRoot $fixtureRoot -TrackedPath @('docs/current.md')

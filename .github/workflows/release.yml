@@ -104,6 +104,7 @@ jobs:
       - name: Resolve release metadata
         env:
           GH_TOKEN: ${{ github.token }}
+          WIX_OSMF_EULA_ID: ${{ vars.WIX_OSMF_EULA_ID }}
         id: meta
         shell: pwsh
         run: |
@@ -157,6 +158,9 @@ jobs:
           if ($env:CREATE_MSI -notin @("true", "false")) {
               throw "create_msi must be true or false."
           }
+          if ($env:CREATE_MSI -eq "true" -and $env:WIX_OSMF_EULA_ID -ne "wix7") {
+              throw "Set repository variable WIX_OSMF_EULA_ID to wix7 after accepting the WiX v7 OSMF EULA."
+          }
           if ($env:ENABLE_HIP -notin @("true", "false")) {
               throw "enable_hip must be true or false."
           }
@@ -185,6 +189,8 @@ jobs:
           python @metadataArgs
           if ($LASTEXITCODE -ne 0) { throw 'Release metadata validation failed.' }
           $metadata = Get-Content -LiteralPath out\release-metadata.json -Raw | ConvertFrom-Json
+          . ./tools/release_workflow_policy.ps1
+          $null = Read-ReleaseNoteDocument -RepoRoot $PWD -Version $metadata.release_version
           if ($env:CREATE_MSI -eq 'true') {
               . ./tools/version.ps1
               $null = Assert-FlitzZipMsiPackageVersion -PackageVersion ([string]$metadata.package_version)
@@ -251,15 +257,10 @@ jobs:
           dotnet-version: "8.0.427"
 
       - name: Install WiX
-        env:
-          WIX_OSMF_EULA_ID: ${{ vars.WIX_OSMF_EULA_ID }}
         if: env.CREATE_MSI == 'true'
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          if ($env:WIX_OSMF_EULA_ID -ne "wix7") {
-              throw "Set repository variable WIX_OSMF_EULA_ID to wix7 after accepting the WiX v7 OSMF EULA."
-          }
           & tools/install_wix.ps1
           . tools/package_runtime.ps1
           $null = Resolve-FlitzZipWix -RepoRoot $PWD.Path
@@ -305,9 +306,6 @@ jobs:
               $packageArgs.AllowCpuValidationPackage = $true
           }
           if ($env:CREATE_MSI -eq "true") {
-              if ($env:WIX_OSMF_EULA_ID -ne "wix7") {
-                  throw "Set repository variable WIX_OSMF_EULA_ID to wix7 after accepting the WiX v7 OSMF EULA."
-              }
               $env:FLITZZIP_ACCEPT_WIX_OSMF_EULA = $env:WIX_OSMF_EULA_ID
               $packageArgs.CreateMsi = $true
           }
@@ -476,15 +474,8 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           $notes = Join-Path $PWD "out\release-notes.md"
-          $curatedPath = Join-Path $PWD "docs\releases\$env:RELEASE_VERSION.md"
-          if (-not (Test-Path -LiteralPath $curatedPath -PathType Leaf)) {
-              throw "Curated release notes are required: $curatedPath"
-          }
-          $firstLine = Get-Content -LiteralPath $curatedPath -TotalCount 1
-          if ($firstLine -ne "# FlitzZip $env:RELEASE_VERSION") {
-              throw "Release notes heading must match FlitzZip $env:RELEASE_VERSION."
-          }
-          $curatedNotes = (Get-Content -LiteralPath $curatedPath -Raw).Trim()
+          . ./tools/release_workflow_policy.ps1
+          $curatedNotes = Read-ReleaseNoteDocument -RepoRoot $PWD -Version $env:RELEASE_VERSION
           $hipLine = if ($env:ENABLE_HIP -eq "true") {
               "- AMD HIP enabled: yes, architecture $env:HIP_ARCH. The HIP runtime is supplied by the installed AMD GPU driver."
           } else {
