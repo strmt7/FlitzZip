@@ -25,11 +25,14 @@ without permission and an incorrect expected archive digest. The approved
 retry preserves the original archive and an unrelated destination file.
 [Release validation](docs/release.md#validation) · [CPU distribution rehearsal](docs/development/persistence-and-upgrades.md#rehearsing-the-cpu-distribution)
 
-The `7c21057` Windows CPU package passed 1,545 native cases, all eight CTest
-suites, all 36 format routes and the new version-one and version-six recovery
-rehearsal through each of its three executable copies. Its MSI install, repair
-and uninstall and both portable desktop restore demonstrations passed.
-[Windows CPU package run](https://github.com/strmt7/FlitzZip/actions/runs/47407530242/job/145301964705) · [Package evidence](https://github.com/strmt7/FlitzZip/actions/runs/47407530242/artifacts/15880423202)
+The `e06ac6e` Windows CPU package passed 1,545 native cases, all eight CTest
+suites, all 36 format routes and the five-version FLZIP rehearsal through
+all three executable copies. Its MSI install, repair and uninstall and both
+portable desktop restore demonstrations passed. The receipt covers 138
+payload files and preserves the three independent wire-check logs. Its
+evidence ZIP has SHA-256
+`3e03255a53b57b1f02537af848399867e64148f656821dc715f168e9b6bcbf73`.
+[Windows CPU package run](https://github.com/strmt7/FlitzZip/actions/runs/47408617596/job/145305801975) · [Package evidence](https://github.com/strmt7/FlitzZip/actions/runs/47408617596/artifacts/15880758535)
 
 The exact `7c21057` Windows installer protocol run passed fresh install,
 direct and sequential upgrades, downgrade refusal, rollback after a failed
@@ -38,21 +41,24 @@ authored fixture packages. The installer evidence ZIP has SHA-256
 `b10c5940523687cceb0f87eba38392b1164e92ae77d4e62ab8081963742dd4b9`.
 [Installer run](https://github.com/strmt7/FlitzZip/actions/runs/47407620322/job/145302285260) · [Installer evidence](https://github.com/strmt7/FlitzZip/actions/runs/47407620322/artifacts/15881255571)
 
-The `7c21057` corresponding-source ZIP matched all 1,238 tracked files
+The `e18b3a0` corresponding-source ZIP matched all 1,238 tracked files
 after Git's line-ending materialization, including the pinned wimlib source
 archive. Its SHA-256 is
-`0d18f754c5c45f57631c2f8f7c5d876b6abea2bc5966eb93b7908355775d25e7`.
+`9e0e790fb3e316409a3d4a306264bdfd2d0a5aa10b877712631d91f7097fa36d`.
 Isolated CMake staging copied the exact 0.8.0 notes and the two recovery
-guides. Release metadata resolved tag `0.8.0` and found no matching remote
-tag at the time of the check. [Corresponding-source contract](docs/release.md#validation) · [Curated beta notes](docs/releases/0.8.0.md) · [Git archive commit identity](https://git-scm.com/docs/git-archive)
+guides. It checked the ordinary installed manual links and section anchors.
+Release metadata resolved tag `0.8.0` and found no matching remote tag at
+the time of the check. [Corresponding-source contract](docs/release.md#validation) · [Curated beta notes](docs/releases/0.8.0.md) · [Git archive commit identity](https://git-scm.com/docs/git-archive)
 
 The WiX acknowledgement repository variable still needs verification on
 the release account. GitHub returned HTTP 403, `Resource not accessible by
 integration`, to the repository variable read. The candidate workflow
 checks `WIX_OSMF_EULA_ID=wix7` when MSI creation is requested and validates
 the curated notes during metadata resolution, before downloading ROCm.
-The CPU and installer protocol workflows use their own documented validation setup.
-[Hosted release inputs](docs/release.md#repository-inputs)
+The preflight passed with valid MSI inputs and with portable-only inputs.
+It refused a missing WiX acknowledgement, missing notes and a mismatched
+version heading. The Windows workflow contracts and lint also passed.
+[Hosted release inputs](docs/release.md#repository-inputs) · [Workflow contracts](https://github.com/strmt7/FlitzZip/actions/runs/47410169763/job/145311236769)
 
 ### Archive behavior and performance
 
@@ -234,8 +240,9 @@ The previous checkpoint retains the exact package digests, Windows Debug coverag
 ## Release Blockers
 
 1. **Windows 11 desktop acceptance.** The package exercises real Windows shell and accessibility interfaces. A person using Narrator and two physical displays at different scales must still complete the interactive procedure and record what the user actually hears and sees.
-2. **Hardware and specialist acceptance.** The maintainer owns real AMD/HIP correctness, failure recovery and device coverage. The assigned policy owner confirms the final repository checks and specialist audit. Each owner records their result against the final source and binaries.
-3. **Release decision.** The release maintainer reviews outstanding changed behaviors and the applicable coverage, package and platform evidence. A subsequent change to product or distribution inputs requires corresponding fresh evidence. [Release criteria](docs/release.md#acceptance-criteria) · [Coverage acceptance](docs/code-coverage.md#release-acceptance)
+2. **Hardware and performance acceptance.** The maintainer owns AMD/HIP correctness, failure recovery and device coverage. Run the representative high-end CPU and storage comparisons on native Windows before making corresponding release-performance claims. Record the source, binaries, backend, and workload for each result.
+3. **Release account and specialist checks.** Confirm the repository's WiX acknowledgement when building the MSI. The assigned policy owner confirms the final repository checks and specialist audit. Record these results against the actual candidate revision.
+4. **Exact release candidate.** Run the hosted release workflow with `publish_release=false` to qualify the HIP-enabled ZIP and MSI and retain the checksummed source offering. Review the retained artifacts, desktop acceptance and remaining evidence. The maintainer makes the publication decision for those exact bytes. [Release criteria](docs/release.md#acceptance-criteria) · [Coverage acceptance](docs/code-coverage.md#release-acceptance)
 
 ## Execution Order
 
