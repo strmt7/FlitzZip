@@ -15,7 +15,9 @@ Completed chronological reports belong in local artifacts and Git history.
 
 ## Current Assessment
 
-The latest packaged Windows CPU build is `9b3bff6`. It passed 1,516 native cases, all 8 CTest suites and all 36 format routes. Portable, installed and repaired restores passed. The package verified FLZIP v1 and v6 readback, both Start Menu shortcut launches, uninstall, and exact CLI and desktop guide digests. It checked 136 files and retained 13 desktop captures. The independent installer replay qualified 13 transactions across five packages at `256389f`. [Packaged source](https://github.com/strmt7/FlitzZip/commit/9b3bff67cd99c6a0e75d77ba50bb9701689817fe) · [CPU package job](https://github.com/strmt7/FlitzZip/actions/runs/47213960134) · [Package receipt](https://github.com/strmt7/FlitzZip/actions/runs/47213960134/artifacts/15780537587) · [Installer replay](https://github.com/strmt7/FlitzZip/actions/runs/47146466669/artifacts/15748457433)
+The latest packaged Windows CPU build is `cffc2bc`. It passed 1,516 native cases, all 8 CTest suites and all 36 format routes. Portable, installed and repaired restores passed. The package verified FLZIP v1 and v6 readback, both Start Menu shortcut launches, uninstall, and exact CLI and desktop guide digests. It checked 136 files and retained 13 desktop captures. The independent installer replay qualified 13 transactions across five packages at `256389f`. [Packaged source](https://github.com/strmt7/FlitzZip/commit/cffc2bc5c7221e4285e57bd35ae0afa68c361aec) · [CPU package job](https://github.com/strmt7/FlitzZip/actions/runs/47233547123) · [Package receipt](https://github.com/strmt7/FlitzZip/actions/runs/47233547123/artifacts/15789102776) · [Installer replay](https://github.com/strmt7/FlitzZip/actions/runs/47146466669/artifacts/15748457433)
+
+The packaged format matrix exercises direct and staged ZIP extraction into separate missing destinations of at least 320 UTF-16 units using the extended Windows path spelling. A .NET ZIP fixture supplies two binary files with dates at both DOS endpoints. All four readbacks matched the original bytes and expected UTC timestamp. A local mutation changed the future date by two seconds and the matrix assertion rejected it. Its shorter Win64/Wine replay passed. A standalone `std::filesystem` control returned error 234 for existing long roots in that runtime. The hosted MSVC package supplies the long-root evidence. [Matrix implementation](https://github.com/strmt7/FlitzZip/blob/cffc2bc5c7221e4285e57bd35ae0afa68c361aec/tools/format_matrix_smoke.ps1#L241) · [Windows path limits](https://learn.microsoft.com/en-us/windows/win32/fileio/maximum-file-path-limitation) · [.NET ZIP dates](https://learn.microsoft.com/en-us/dotnet/api/system.io.compression.ziparchiveentry.lastwritetime)
 
 Directory digest generation uses extended Win32 paths for I/O and ordinary relative names for digest records. Under Wine with Win64 LLVM, staged restoration to an extended destination wrote the correct bytes before the previous build failed while opening the destination for its digest. Both restored bytes and directory digests match after the repair. A separate probe checked directory and file digests at 323 and 329 UTF-16 code units against independent expected results. The native regression checks the tree digest against a fixed vector, and the packaged format matrix checks both destination spellings. A separate oversized-path probe exercised the path diagnostic and the disabled integrity control. [Destination path repair](https://github.com/strmt7/FlitzZip/commit/aa6ff60549339acd0df5ed4292b77fea9b5c07bf) · [Windows long paths](https://learn.microsoft.com/en-us/windows/win32/fileio/maximum-file-path-limitation)
 
@@ -31,15 +33,15 @@ Both Windows native test steps passed at `9b3bff6`. Debug exercised 23,000 of 25
 
 Twelve captured desktop pages and dialogs matched the preceding package outside the clock. The System page showed different live measurements. The packaged desktop exercised the three encoding choices. UI Automation and MSAA confirmed that the chooser closed and became disabled after ZIP replaced a selected TAR at the same path. The earlier Unicode ZIP preview found the exact destination name. Wine substituted placeholder glyphs for Japanese characters and the emoji. The native Windows 11 rendering check remains part of the interactive session. [Automated desktop procedure](docs/development/release-implementation-plan.md#automated-desktop-procedure) · [Interactive acceptance record](docs/development/release-implementation-plan.md#record-desktop-acceptance)
 
-| `9b3bff6` internal CPU artifact | SHA-256 |
+| `cffc2bc` internal CPU artifact | SHA-256 |
 | --- | --- |
-| Portable ZIP | `2a1b49664c5142edf2519b0160ea329c581be8cff9cde5f859d6e8aead424efc` |
-| Per-machine MSI | `0f71402c436f790101925deba9763229b9b9f337cd23ce87e62820a25b17ab3d` |
-| Portable GUI | `caed33c8488d2ed5aa29a491576d399730e389c430d9a50295bdadc67d33828a` |
-| Portable CLI | `66ac63742d79007481fd98594f040f102c2d41f119ad39a526c0f8f393a212b3` |
+| Portable ZIP | `76b54df838b21325d7c3c023411a3e7c75e44fe63bc71f2f73576addbb677863` |
+| Per-machine MSI | `bd9e57df882f73f6494406018144514e37e1143ff96b67dbeabd914d96db5856` |
+| Portable GUI | `10b4152886b99777afd883ddf911c339f6b48b1d171b8b5d29e2c959865c3bd4` |
+| Portable CLI | `555fcf6ab90d97e0c79280f0c1f48a801f467681ae86bdb2710d7857a9d49aed` |
 | CLI guide | `e719bd5fc9b1e0acff11c9963ee8b2f7c219ad4c610d59ad44f7d510a591efe1` |
 | Desktop acceptance guide | `acf64ca65afae9b969a2f5504ed0fad2b4602dd2d436e7ed0ec4a3d249181dca` |
-| Corresponding-source ZIP | `416e3574e877d326fe6344a49ba66d3bf0128b008ffc6a3502efcb5c1693054e` |
+| Corresponding-source ZIP | `5e6b2fba88e46f01c307f1aee0779d625869e22baa2cfe1cdf8a464eba7dc5cd` |
 
 ### Earlier CPU qualification
 
