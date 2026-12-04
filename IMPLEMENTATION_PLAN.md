@@ -49,6 +49,20 @@ backup with three shared extents took 0.433 s instead of 1.383 s under Wine
 and read 75% fewer bytes. Both readers reported the same verified file
 counts and byte totals. [Shared-extent verification](docs/development/competitive-performance.md#readback-of-shared-extents)
 
+Adjacent FLZIP windows now retain the input position between reads. The
+193-file control read 97% fewer archive bytes in both verify and restore.
+Direct CPU CRC calculation reduced verification of 512 MiB of logical Fill
+data from 2.266 s to 0.109 s under Wine. The two readers matched independent
+decoded CRCs for Raw, Fill and interleaved controls.
+[I/O and direct readback measurements](docs/development/competitive-performance.md#adjacent-payload-reads)
+
+The `364c8ea` Windows CPU build passed all eight CTest suites and 1,542
+native tests. The packaged format matrix stopped because its PowerShell
+check indexed a one-line record as a string. The check now captures an array
+and verifies the exact recovered file separately. The complete native
+package replay is pending on the corrected source.
+[Windows package run](https://github.com/strmt7/FlitzZip/actions/runs/47387259170/job/145230809092)
+
 The exact `09c4019` Windows CPU package passed 1,539 native cases, all eight CTest suites and all 36 format routes. The matrix checked WIM preview, digest-qualified WIM, ARC and ARJ verification, and refusal while a writer held each source. The portable, installed and repaired executables verified the pinned WIM. The package checked 137 payload files, both recovery manuals, installation, repair and uninstall, and retained 18 desktop captures from FLZIP and CAB recovery. The evidence ZIP has SHA-256 `87fd94b37d47b8d5a32bbf0b416e7bb6142b4c23f8116d0f2d889ed45a335d5a`. [Windows package job](https://github.com/strmt7/FlitzZip/actions/runs/47362883167/job/145144822569) · [Package evidence](https://github.com/strmt7/FlitzZip/actions/runs/47362883167/artifacts/15856454175)
 
 The separate `09c4019` Windows 2025 Release build passed nine CTest suites and all 36 format routes. The packaged CAB capture showed the occupied file in preview and the same target in the overwrite prompt with Cancel focused. [Windows Release job](https://github.com/strmt7/FlitzZip/actions/runs/47362882962/job/145144823599) · [Desktop captures](https://github.com/strmt7/FlitzZip/actions/runs/47362883167/artifacts/15856454175)

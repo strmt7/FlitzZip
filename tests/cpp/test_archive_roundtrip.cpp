@@ -1411,6 +1411,61 @@ TEST_CASE(flzip_cpu_shared_payload_verification_checks_each_declared_crc) {
     std::filesystem::remove_all(root);
 }
 
+// Purpose: Verify the byte order of stored and repeated data without materializing either fill run.
+// Inputs: Independent consecutive Raw, Fill, Raw and Fill descriptors with contrasting fill bytes and odd lengths.
+// Outputs: Requires the original logical CRC, entry count and restored bytes.
+TEST_CASE(flzip_cpu_verifies_mixed_raw_and_fill_blocks) {
+    const auto root = test_temp_dir("flzip-stored-crc");
+    const auto archive = root / "stored.flzip";
+    const std::string first = "bytes before the run";
+    const std::string second = "bytes between the runs";
+    constexpr std::uint8_t fill_value = 0xC7U;
+    constexpr std::uint32_t fill_size = 4103U;
+    constexpr std::uint32_t zero_size = 17011U;
+    const auto expected =
+        first + std::string(fill_size, static_cast<char>(fill_value)) + second + std::string(zero_size, '\0');
+    const auto first_size = static_cast<std::uint32_t>(first.size());
+    const auto second_size = static_cast<std::uint32_t>(second.size());
+    flitzzip::ArchiveEntry entry{
+        .path = "payload.bin",
+        .uncompressed_size = expected.size(),
+        .payload_size = first.size() + second.size(),
+        .crc32 = flitzzip::crc32(std::as_bytes(std::span(expected))),
+        .blocks =
+            {
+                {.kind = flitzzip::BlockKind::Raw, .uncompressed_len = first_size, .encoded_len = first_size},
+                {.kind = flitzzip::BlockKind::Fill, .fill_value = fill_value, .uncompressed_len = fill_size},
+                {.kind = flitzzip::BlockKind::Raw,
+                 .uncompressed_len = second_size,
+                 .encoded_offset = first_size,
+                 .encoded_len = second_size},
+                {.kind = flitzzip::BlockKind::Fill, .uncompressed_len = zero_size},
+            },
+    };
+    flitzzip::ArchiveIndex index;
+    index.index_offset = entry.payload_size;
+    index.entries.push_back(std::move(entry));
+    {
+        std::ofstream file(archive, std::ios::binary);
+        file << first << second;
+        flitzzip::write_archive_index(file, index);
+        const auto index_size = static_cast<std::uint64_t>(file.tellp()) - index.index_offset;
+        write_test_footer(file, index.index_offset, index_size, index.version);
+    }
+
+    const flitzzip::ExtractOptions options{.gpu_required = false, .force_cpu = true};
+    const auto result = flitzzip::verify_flzip(archive, options);
+    REQUIRE_EQ(result.entries, 1U);
+    REQUIRE_EQ(result.output_bytes, expected.size());
+    const auto output = root / "restored";
+    (void)flitzzip::extract_flzip(archive, output, options);
+    {
+        std::ifstream file(output / "payload.bin", std::ios::binary);
+        REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(file), {}), expected);
+    }
+    std::filesystem::remove_all(root);
+}
+
 // Derive complete native CPU frame bytes directly from the upstream codecs,
 // independently of FlitzZip's candidate selection, chunking and archive writer.
 // Uniform blocks have no payload; strict comparisons retain earlier ties. The

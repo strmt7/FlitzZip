@@ -921,9 +921,9 @@ function Test-MatrixNativeMemberExtraction {
 
     $output = Join-Path $Root 'selected'
     $restore = @('extract', '--validate-before-publish', '--member', $reported[0].path, '--output', $output)
-    $result = Invoke-FlitzZipMatrixCommand -Label 'Restore a single inspected native member' `
-        -Arguments ($restore + @('--force-cpu', '--', $archive))
-    if ($result[-1] -cnotmatch '^entries=1 input_bytes=\d+ output_bytes=4 .+ scope=member$' -or
+    $result = @(Invoke-FlitzZipMatrixCommand -Label 'Restore a single inspected native member' `
+        -Arguments ($restore + @('--force-cpu', '--', $archive)))
+    if ($result.Count -ne 1 -or $result[0] -cnotmatch '^entries=1 input_bytes=\d+ output_bytes=4 .+ scope=member$' -or
         @(Get-ChildItem -LiteralPath $output -File -Recurse).Count -ne 1) {
         throw 'Selective restore must report and publish only one four-byte member.'
     }

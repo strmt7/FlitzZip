@@ -128,6 +128,29 @@ moved from 0.658 s to 0.689 s in this sample. The measured benefit here is
 the 97% reduction in archive read bytes. Repeat on cold Windows storage to
 measure the effect on first-read latency.
 
+On the 32 MiB single-file control, archive reads stayed at 17 calls and
+20,973,884 bytes. Median full restore moved from 0.477 s to 0.488 s and
+verification from 0.819 s to 0.825 s. The optimization targets repeated
+buffered reads of adjacent members.
+
+### Direct verification of Raw and Fill data
+
+Forced-CPU readback can compute the decoded CRC for windows containing
+only Raw and Fill blocks directly. It feeds Raw bytes into the CRC in
+archive order and combines the CRC of each Fill run using successive
+powers of two. Other methods use the standard decode path.
+
+The Win64 Debug control verified three independently written version-one
+archives under Wine. Python's zlib module supplied the expected decoded
+CRC. Both executables returned the same complete verification report for
+each archive. Each pair used seven alternating samples after warmup.
+
+| Fixture | Logical bytes | Complete archive bytes | Before median | After median |
+| --- | ---: | ---: | ---: | ---: |
+| Six Raw blocks | 50,331,648 | 50,331,838 | 1.379 s | 0.766 s |
+| Sixty-four Fill blocks | 536,870,912 | 1,234 | 2.266 s | 0.109 s |
+| Interleaved Raw and Fill blocks | 100,663,296 | 50,331,946 | 2.122 s | 0.752 s |
+
 ## Shared extent feasibility
 
 An independent version-one fixture represented six snapshots with a common

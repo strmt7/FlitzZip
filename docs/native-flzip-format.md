@@ -181,6 +181,12 @@ can reuse a completed CRC check within the same pinned source when the
 extent, decoded size, all block descriptors and expected CRC match.
 [Deduplicating writer](cli.md#store-repeated-files-once)
 
+During forced-CPU readback, windows containing only Raw and Fill blocks
+use a direct decoded CRC calculation. Raw block bytes are checked in
+order. A Fill block contributes the CRC of its repeated byte and length
+without producing a decoded buffer. Full extraction materializes the
+requested bytes.
+
 Selective restore uses the file's existing absolute payload offset and block
 descriptors. The reader admits archive-wide metadata and path relationships,
 then checks fixed payload headers, decodes blocks and compares the CRC for the
