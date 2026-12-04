@@ -1,8 +1,8 @@
 # Benchmark Research And Adoption Decisions
 
-Reviewed 1 October 2026. This research informs the
-[measurement protocol](comparative-benchmark-methodology.md), not a claim
-that FlitzZip has already passed it. Licenses are evaluated separately in
+The October 1 and December 4, 2026 reviews inform the
+[measurement protocol](comparative-benchmark-methodology.md). Each measured
+result below identifies its corpus and execution path. Licenses are evaluated separately in
 [the permission matrix](benchmark-permissions.md). A reviewer's use of a
 tool or dataset does not grant this project the same rights.
 
@@ -97,6 +97,82 @@ correctness record. Cosmetic document/chart edits do not require new timing.
 Changes to the measured implementation, competitor stable release, inputs,
 threading, timer or material host configuration invalidate affected records.
 Permission review is refreshed independently and never inherited from a cache.
+
+## Shared Zstandard dictionaries for selective small-file recovery
+
+Zstandard 1.6.0 encoded independent checksummed level-3 and level-5 frames using dictionaries trained on disjoint samples. The authored source split deduplicated byte-identical inputs before partitioning by path hash. Structured JSON used separate seeds for training and evaluation. A 1.5.7 decoder recovered all evaluated bytes. The app-local Win64 1.5.7 DLL independently decoded 509 authored and structured dictionary frames with its standard library API. [Zstandard 1.6.0 small-file guidance](https://github.com/meta/zstd/blob/v1.6.0/README.md#small-data) · [Zstandard dictionary fields](https://www.rfc-editor.org/rfc/rfc8878.html#section-5) · [Pinned trainer interface](https://github.com/meta/zstd/blob/v1.6.0/lib/zdict.h)
+
+| Level-5 corpus | Held-out files | Independent with raw fallback (bytes) | Best member representation plus 8 KiB dictionary (bytes) | Joined frame (bytes) |
+| --- | ---: | ---: | ---: | ---: |
+| Authored repository files | 209 | 516,798 | 469,029 | 404,582 |
+| Generated JSON records | 300 | 131,621 | 87,857 | 72,063 |
+| Opaque data | 300 | 1,543,950 | 1,552,142 | 1,543,999 |
+
+The 8 KiB dictionary saved 9.2% on the authored files and 33.2% on the generated JSON after paying for the entire dictionary. The single joined frame was smaller for both corpora and requires decoding through the relevant stream prefix. The 16 KiB and 32 KiB options saved less after overhead. With one cold dictionary read and 101 shuffled selection orders, median compressed-byte crossover arrived after 32 authored files and 48 generated JSON files. The opaque data model selected raw storage for every file and incurred the full dictionary cost. In a single-logical-CPU study, median training took 250 ms for authored files and 54 ms for generated JSON. Plain create-and-verify took 20 ms and 6 ms respectively. A complete archive comparison must count the member and dictionary indexes and metadata, and report training time alongside creation and restore time. The experiment used the library API.
+
+### Indexed archive prototype
+
+The CPU prototype writes a member index, UTF-8 names, member CRCs, a unit table and an optional embedded dictionary. It can retrieve selected members by name using positioned reads. Seven layouts were tested at all nine Zstandard levels on three public source trees, generated JSON and opaque inputs. Each of the 315 complete archive images reproduced the same digest across runs and restored every file. A separate Win64 reader with the app-local Zstandard 1.5.7 DLL independently matched 3,213 member names and byte sequences. [Zstandard stream interface](https://github.com/meta/zstd/blob/v1.6.0/lib/zstd.h) · [Libarchive 3.8.11 source](https://github.com/libarchive/libarchive/releases/tag/v3.8.11)
+
+Each level-5 layout cell gives complete archive bytes followed by median bytes requested by a fresh reader restoring one file. The measurements use one logical CPU and RAM-backed storage. The fresh reader pays for its header, index lookups and any dictionary bytes it uses.
+
+| Held-out corpus | Files | Independent | 8 KiB dictionary | 32 KiB groups | Solid |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| FlitzZip source | 209 | 532,755 / 2,063 | 484,986 / 10,109 | 494,515 / 8,240 | 416,379 / 176,619 |
+| Libarchive source | 187 | 370,631 / 2,009 | 246,054 / 9,472 | 261,209 / 5,871 | 184,865 / 115,013 |
+| Zstandard source | 63 | 115,952 / 1,488 | 104,569 / 9,454 | 99,228 / 8,384 | 87,037 / 45,393 |
+| Generated JSON | 300 | 150,545 / 812 | 106,781 / 8,829 | 89,355 / 5,304 | 85,007 / 41,348 |
+| Opaque data | 300 | 1,562,874 / 5,178 | 1,562,874 / 5,178 | 1,557,934 / 5,178 | 1,556,894 / 5,178 |
+
+At each corpus's measured independent level-5 create-and-verify time budget, a solid layout produced the smallest archive in the sweep. The independent layout read the fewest bytes for a fresh single-file request on the compressible controls. A reused dictionary lowered those reads from 2,039 to 1,893 bytes in FlitzZip source and from 1,985 to 1,256 in Libarchive source. For generated JSON, 16 KiB groups used 89,874 archive bytes and 2,738 fresh-read bytes, improving both measures over the dictionary. The opaque control selected raw storage with direct range reads and skipped the dictionary. The CPU budget includes creation and full readback with the dictionary already trained. Record training separately when evaluating one-off backups. [Benchmark method](comparative-benchmark-methodology.md)
+
+1. Exercise independent frames and 16 to 32 KiB group targets on real recovery traces. Report 95th-percentile application read bytes, peak decoder allocation, time and complete archive size for one member, 32 unrelated members and sequential restore. Include large members and mixed content so a size target can be checked against actual group boundaries.
+2. Evaluate a shared dictionary where the same reader serves repeated requests. Charge the embedded bytes, training, first read and reuse separately. Compare against dictionary-free layouts at an equivalent create-and-verify budget, including archives dominated by data kept raw.
+3. Before choosing an archive layout, exercise selected-member recovery against the native index and format-version contract. Preserve exact legacy restoration, per-member verification, cancellation and destination behavior in the Windows Release replay. [Native format contract](native-flzip-format.md) · [Recovery checks](development/release-implementation-plan.md#3-prove-backup-and-restore-through-public-commands)
+
+## DirectStorage 1.4 and Zstandard request sizes
+
+Microsoft released DirectStorage 1.4 on December 1, 2026. A queue created with `CreateQueue1` can declare Zstandard. The shipping runtime can decode on the CPU or GPU, and `GetCompressionSupport` reports which path it exposes for a codec. Microsoft's guidance recommends requests of up to 256 KiB of uncompressed data. Zstandard uses one unit of GPU work per request, while GDeflate divides a request into independent 64 KiB tiles. The units give parallelism at the cost of cross-boundary matches. [Microsoft release](https://devblogs.microsoft.com/directx/directstorage-1-4-and-the-game-asset-conditioning-library-1-2-are-now-available/) · [Request-size guidance](https://github.com/microsoft/DirectStorage/blob/main/Docs/DeveloperGuidance.md#choosing-request-sizes-for-gpu-decompression) · [Runtime API and release notes](https://www.nuget.org/packages/Microsoft.Direct3D.DirectStorage/1.4.0)
+
+FlitzZip's current Zstandard writer produces a single checksummed frame. The CPU experiment compared a whole 8 MiB frame with independent 64, 128, 256, 512 and 1,024 KiB frames. Two x86-64 Release builds used Zstandard 1.5.7 and 1.6.0 with legacy-level-5 support enabled. The runs used levels 3, 5 and 9, six samples per version and setting, one logical CPU and both version orders. Output and input stayed in RAM during timing. Each version decoded the other's output exactly for all 108 setting pairs. Their compressed byte counts matched at each setting. [Current stream contract](compatibility-stream-contracts.md#shared-cpu-writers) · [Zstandard 1.6.0](https://github.com/meta/zstd/releases/tag/v1.6.0)
+
+| 8 MiB input at Zstandard level 5 | Whole frame | 256 KiB frames |
+| --- | ---: | ---: |
+| Source corpus from `256389f` | 1,730,279 bytes | 1,849,798 bytes |
+| Generated mixed records and noise | 1,713,702 bytes | 1,853,984 bytes |
+| Generated binary layouts | 163,578 bytes | 164,393 bytes |
+| Repeated text history control | 4,285 bytes | 114,298 bytes |
+| 384 KiB repeated binary history control | 393,968 bytes | 8,389,120 bytes |
+| Random input control | 8,388,810 bytes | 8,389,120 bytes |
+
+On the source corpus, measured CPU decode times were about 6 ms for both frame layouts. The two intentionally repetitive controls show what happens when most useful matches cross request boundaries. The rebuilt Win64 CLI read back and restored the byte-exact contents of both producers' 32-frame fixtures with its pinned runtime. The whole-frame default remains appropriate for the current standalone file contract. A seekable layout would need an index, a selective consumer and measurements that include its bytes. [Zstandard seekable format](https://github.com/meta/zstd/blob/dev/contrib/seekable_format/README.md)
+
+An independent 1.5.7 decoder also validated each of the 542 source ranges from 1.6.0 output at all six frame sizes. For 256 KiB frames, with a modeled 401-byte seek table charged to each request, the median single-range read was 55,097 compressed bytes and the 95th percentile was 100,132. A checksummed whole-frame decode requires all 1,730,279 bytes. This RAM-only calculation excludes member-index bytes and storage I/O. It measures selective recovery with per-range verification. Checking an expected SHA-256 for the entire archive still requires reading the entire archive. [Verification contract](cli.md#check-readiness-and-inspect-archives) · [Seek table layout](https://github.com/meta/zstd/blob/dev/contrib/seekable_format/zstd_seekable_compression_format.md)
+
+The December 2 Zstandard format revision clarifies that a back-reference offset can equal the decoding window and that a dictionary stops contributing once the decoded history reaches the window size. Both stock runtimes encoded four checksummed boundary fixtures and each ran all eight decodes, including the dictionary-to-history transition. All 16 comparisons recovered the exact bytes. The Win64 CLI also verified and restored all six dictionary-free fixtures through the staged path. [Zstandard format revision 0.4.6](https://github.com/meta/zstd/blob/dev/doc/zstd_compression_format.md#version-changes)
+
+A second CPU experiment varied seekable frame boundaries on an 8 MiB source corpus with 542 requested ranges. Both methods emitted standard seek tables and all trial images passed independent 1.5.7 readback. The 256 KiB fixed layout used 1,850,071 bytes and read 100,004 bytes at the 95th percentile, including the seek table. Adjusting boundaries within the same cap used 1,849,495 bytes and read 89,019 bytes at that percentile. The 1 MiB fixed layout used 1,789,794 bytes and read 314,366 bytes. Optimizing frame boundaries for the smallest 1 MiB layout used 1,783,023 bytes and read 272,626 bytes. With highly repetitive records the search selected the fixed maximum frame size. Exhaustive search evaluated 1,928 candidates per corpus and took 8.48 seconds on one logical CPU for source data. The figures describe archive bytes and modeled reads only. Member index bytes, storage latency and CPU verification time remain separate measurements. [Seekable format](https://github.com/meta/zstd/blob/dev/contrib/seekable_format/zstd_seekable_compression_format.md)
+
+A bounded search moved each 256 KiB boundary by at most one 64 KiB unit. Its size-only objective produced 1,848,857 bytes with a 96,997-byte 95th percentile read, evaluating 215 frames in 0.36 seconds. For 1 MiB, testing one possible midpoint per fixed frame produced 1,835,860 bytes and a 170,698-byte 95th percentile read, evaluating 24 frames in 0.12 seconds. That trades 2.6% more stored bytes than fixed 1 MiB framing for about 46% fewer modeled bytes at the 95th percentile. Both searches retained the fixed layouts on the repetitive control at these weights. The 36 bounded and control layouts passed independent byte-for-byte readback. The timings are single-run encode-and-search samples for this corpus. [Zstandard compression parameters](https://github.com/meta/zstd/blob/v1.6.0/lib/zstd.h)
+
+The selected-file follow-up emitted and decoded a compressed member index, read frame offsets from the emitted seek table, and decoded only intersecting frames with Zstandard 1.5.7. It verified all 542 source ranges and all 191 members of a held-out 30,223,486-byte tree of vendored sources, compressed dependencies and app resources from `2322680`. Four layouts per tree produced 2,932 exact selected-file results and eight exact whole-image decodes. Each cold request charges both serialized tables. [Held-out source tree](https://github.com/strmt7/FlitzZip/tree/2322680804be8dc1ce3de0a6b2eb0c4a12cdac88/third_party) · [Seek table layout](https://github.com/meta/zstd/blob/dev/contrib/seekable_format/zstd_seekable_compression_format.md)
+
+| Corpus at a 1 MiB cap | Fixed stored bytes | Midpoint stored bytes | Fixed 95th percentile read | Midpoint 95th percentile read |
+| --- | ---: | ---: | ---: | ---: |
+| Project source | 1,796,300 | 1,842,366 | 320,872 | 177,204 |
+| Held-out dependencies and resources | 27,865,508 | 27,873,616 | 2,093,987 | 1,569,801 |
+
+The compressed member indexes charged 6,506 and 2,321 bytes respectively. The midpoint added about 2.6% and 0.03% to each image and reduced 95th percentile compressed reads by about 45% and 25%. Results are from RAM and full-file requests for these two trees.
+
+For the same source corpus, separate CPU tool presets produced 1,899,202 bytes with Gzip 6, 1,444,306 with Bzip2 6, 1,345,112 with XZ 6, 1,730,885 with Zstandard 5 and 1,379,716 with 7z LZMA2 5. Every result decoded to the same input. These are complete container sizes at representative presets. Compare equal time budgets and end-to-end recovery before choosing a faster or smaller default. NanaZip's maintained 7-Zip ZS integration and Bandizip's archive test are public comparison routes. NVIDIA nvCOMP provides device-specific comparison codecs. Microsoft's GACL shuffle applies to data from supported texture formats. Its entropy-reduction modes trade away exact bytes and are unsuitable for lossless archive creation. [NanaZip releases](https://github.com/M2Team/NanaZip/releases) · [Bandizip archive test](https://en.bandisoft.com/bandizip/help/archive-test/) · [nvCOMP algorithms](https://docs.nvidia.com/cuda/nvcomp/) · [Microsoft GACL](https://devblogs.microsoft.com/directx/directstorage-1-4-and-the-game-asset-conditioning-library-1-2-are-now-available/)
+
+The EuroSys 2026 Invariant Bit Packing study reports faster transfers for typed model tensors using lossless packing and asynchronous PCIe transfers. Use those results to design a separately reported structured-data workload. Before admitting any specialized method, measure its selection overhead on conventional files and verify their exact recovery through the existing CPU reader. [Invariant Bit Packing study](https://doi.org/10.1145/3767295.3803595)
+
+1. Use real directory backups, already compressed media, structured data and short files. Compare complete archive sizes and independent recovered bytes. Test one large sequential restore and selected-member restores. Use the existing FLZIP index to select ranges, then compare byte amplification and peak memory for cold and warm runs. Measure whole-archive SHA-256 as a separate step when requested. [Native wire layout](native-flzip-format.md#wire-layout) · [Benchmark method](comparative-benchmark-methodology.md)
+2. Measure request sizes and in-flight limits on the maintainer's AMD hardware. Compare the CPU reader, HIP paths, and an external DirectStorage sample with equivalent decoded bytes. Record the actual runtime path, Windows build, driver and PCIe topology. Include source reads, upload, readback, verification, disk writes, and cancel-to-cleanup latency in separate columns. Report RAM-only and complete restore results separately. [AMD release guidance](https://gpuopen.com/learn/amd-directx12-agility-sdk-december-2026/) · [HIP asynchronous operations](https://rocm.docs.amd.com/projects/HIP/en/docs-10.1.0/how-to/hip_runtime_api/asynchronous.html) · [DirectStorage samples](https://github.com/microsoft/DirectStorage)
+3. Keep CPU recovery and the existing archive wire layouts as acceptance tests for any new scheduler. Require exact cancellation and overwrite behavior, bounded memory, and an end-to-end win on a declared workload before considering an additional backend. Compare complete archives and restores from published tool builds before making a comparative claim.
+4. Evaluate a Zstandard runtime update separately. Reproduce the app-local Windows build with legacy level 5, port the existing local adaptation where required, and run pinned legacy fixtures, streamed exact-size cases, and independent current and older readers. The stock Linux version comparison does not establish a Win64 upgrade benefit. [FlitzZip Zstandard build](https://github.com/strmt7/FlitzZip/blob/57561f8863ac60220c5ed9491d05cc85491ee065/cmake/ZstdLibrary.cmake) · [Pinned runtime tests](https://github.com/strmt7/FlitzZip/blob/57561f8863ac60220c5ed9491d05cc85491ee065/cmake/ZstdTests.cmake)
+5. Replay bounded boundary search against distinct request patterns on the same archives, including repeated hot files, sequential reads and byte ranges of larger files. Measure cold and warm storage reads, verification and an explicit encode budget. Compare both caps to fixed output and include a whole-frame fallback for data that relies on long matches. Use the existing native index and ordinary Windows restore contract before proposing any on-disk change.
 
 ## Access And Evidence Limits
 

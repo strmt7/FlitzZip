@@ -10,10 +10,10 @@ affected component. End-user documentation is indexed [one level up](../README.m
 | Design tests and review gaps | [Coverage acceptance and meaningful tests](../code-coverage.md), [HIP device measurement](hip-device-coverage.md) |
 | Change archive behavior | [Format support](../archive-format-support.md), [native specification](../native-flzip-format.md), [stream contracts](../compatibility-stream-contracts.md) |
 | Find current release status and implement the next step | [Published evidence, ordered work and acceptance checks](release-implementation-plan.md) |
-| Plan archive workflows | [Archive workflow roadmap](archive-workflow-roadmap.md) |
+| Plan and qualify archive workflows | [Archive workflow roadmap](archive-workflow-roadmap.md), [archive qualification records](archive-qualification.md) |
 | Change GUI behavior | [Design](../design.md), [product behavior](../product-behavior-audit.md) |
 | Refactor or learn from a defect | [Refactoring governance](../refactoring-governance.md), [engineering learning loop](../engineering-learning-loop.md) |
-| Measure performance | [Benchmark index](../benchmarks/README.md), [comparison methodology](../comparative-benchmark-methodology.md) |
+| Measure performance | [Benchmark index](../benchmarks/README.md), [comparison methodology](../comparative-benchmark-methodology.md), [research results](../benchmark-research.md) |
 | Review source and dependencies | [Security scanning](../security-code-scanning.md), [source remediation](../security-source-remediation-redesign.md) |
 | Qualify a release | [Release process](../release.md), [candidate scope](../beta-readiness.md), [implementation plan](https://github.com/strmt7/FlitzZip/blob/main/IMPLEMENTATION_PLAN.md), [work package criteria](work-package-criteria.md) |
 | Change saved preferences or upgrade behavior | [Persistence and upgrade compatibility](persistence-and-upgrades.md) |
