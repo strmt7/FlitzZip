@@ -1,0 +1,120 @@
+# CPU recovery and compression comparisons
+
+The current target is shorter time to recover a requested file, followed
+by faster verified backup and restore, and smaller archives at comparable
+creation time. Record complete archive bytes alongside time and recovered
+bytes. Keep CPU release qualification and benchmark evidence tied to their
+respective executables. [Comparative methodology](../comparative-benchmark-methodology.md)
+
+## Exact FLZIP recovery
+
+`extract --member` uses each FLZIP entry's independent payload extent and
+CRC. A successful restore admits the entire index and verifies the selected
+file. The existing archive layout supports direct access even when the file
+appears last. Solid 7z may have to decode earlier data in the same compression
+block. ZIP and non-solid 7z also support independent recovery.
+[FlitzZip CLI](../cli.md#restore-one-file-from-a-native-archive) · [7z format](https://www.7-zip.org/7z.html)
+
+### First comparison
+
+The Win64 LLVM Debug CLI at `ce7cd80` and the unmodified Windows x64 7-Zip
+26.06 Extra executable ran under the same Wine prefix on RAM-backed paths.
+The fixture contained 48 files and 56,427,966 bytes. Forty-four files contained
+10,000 generated structured log records each. Four files contained 1 MiB
+of seeded random bytes. The rotation used three targets, seven timed samples
+after a discarded warmup, a fresh destination every time and SHA-256
+comparison after timing. The load average during the rotation ranged from
+0.87 to 1.00. FlitzZip used forced CPU, default compression level and
+`--verify-after-write`. 7-Zip used level 5 and one coding thread for each
+archive, with `-ms=on` and `-ms=off` for the two 7z archives, and passed
+`7za t` for each output. Extraction used literal filenames and direct
+publication. The FLZIP full restore also matched the complete manifest.
+[Source](https://github.com/strmt7/FlitzZip/commit/ce7cd807eeb1125479333ea41a33185185c75ca9) · [7-Zip release](https://github.com/ip7z/7zip/releases/tag/26.06)
+
+| Archive and restore mode | Complete archive bytes | First file median | Middle file median | Last file median |
+| --- | ---: | ---: | ---: | ---: |
+| FLZIP, one file | 13,446,291 | 0.265 s | 0.267 s | 0.265 s |
+| FLZIP, entire archive | 13,446,291 | 3.272 s | 3.222 s | 3.172 s |
+| 7z solid, one file | 11,760,215 | 0.114 s | 0.315 s | 0.465 s |
+| 7z non-solid, one file | 11,507,739 | 0.114 s | 0.114 s | 0.114 s |
+| ZIP, one file | 12,231,827 | 0.114 s | 0.114 s | 0.114 s |
+
+| Restore mode | First file archive reads | Middle file archive reads | Last file archive reads |
+| --- | ---: | ---: | ---: |
+| FLZIP, one file | 4,201,174 B | 4,201,174 B | 219,985 B |
+| FLZIP, entire archive | 172,906,095 B | 172,906,095 B | 172,906,095 B |
+| 7z solid, one file | 1,050,362 B | 6,293,242 B | 11,761,239 B |
+| 7z non-solid, one file | 167,831 B | 168,974 B | 168,824 B |
+| ZIP, one file | 319,518 B | 319,542 B | 319,408 B |
+
+The broadest immediate benefit is recovery from an existing FLZIP archive
+in about a twelfth of the full restore time on this fixture. On the last
+file, FLZIP read 98% fewer archive bytes than solid 7z and took 43% less wall
+time. Both independently compressed peer formats won the timing across
+all three positions and every peer archive was smaller. The read totals were
+recorded in separate traces, include repeated buffered reads, and count
+successful process reads attributed to the archive path. The full FLZIP
+restore's repeated reads and the gap between its first and last selected
+read totals exposed over-read from its 4 MiB stream buffer. The original
+process timer used a polling wait, making fine differences near the shortest
+samples inconclusive. Use a blocking process wait with an external timeout
+for subsequent comparisons. Treat these numbers as diagnostic until a
+Windows Release build is measured on representative hardware.
+
+The tested CLI digest was
+`af9419efb63306aff9dc3cef8fb2d7e959bab3536fedfdd289b770dc8f1e3929`.
+The source manifest digest was
+`a4c0158131c7f8b3440880a01e6f5f70de89b52a8fe91b7e0a7dbf9a189516a8`.
+The manifest is a sorted, compact JSON map from archive path to file SHA-256.
+
+## Shared extent feasibility
+
+An independent version-one fixture represented six snapshots with a common
+1 MiB file and two different 1 MiB files. Eight inline payloads occupied
+8,389,238 bytes. Three payloads with the same eight index entries occupied
+3,146,358 bytes, a 62.5% reduction. The earlier Win64 CPU reader and
+`ce7cd80` both verified and restored all eight files. The selective reader
+also restored the last reference directly. SHA-256 of the shared-extent
+fixture was
+`696aa1dfb73a781aa6c35d12f492254046636aa059098628977b412cfe99b92f`.
+This was a handwritten wire fixture. A production writer needs candidate
+memory or handle limits, exact content comparison, regression coverage and
+measured compression and restore costs on both duplicate and disjoint inputs.
+
+## Implementation and evidence order
+
+1. **Bound native CPU overhead.** Size per-file stream buffers to the file
+   extent. Give whole-archive readers a bounded 64 KiB buffer and exact-member
+   recovery a 4 KiB buffer. On forced CPU, process a single file window inline
+   when no read and codec work can overlap. Use identical input, worker
+   count, block size, effort and output policy before and after the change.
+   Record complete wire parity, explicit serial and overlapped recovery,
+   archive read bytes, thread creation and end-to-end backup, verification and
+   restore time for small-file and large-file controls.
+2. **Compare one identical ZIP.** Keep ZIP central-directory admission and
+   route a selected index through the existing local-header, CRC, size,
+   timestamp and publication code. Check normalized names, ZIP64,
+   independently written ZIP and supported ZIPX, timestamps, empty files and
+   an unrelated damaged payload. Run exact-path recovery against the same
+   physical archive through FlitzZip and 7-Zip.
+3. **Measure complete verified backups.** Time
+   `compress --verify-after-write` and the peer's create followed by test,
+   capturing their explicit output and overwrite policies. Include application
+   startup, source admission and archive publication. For restoration use both
+   a fresh root and a staged merge into an occupied root. Match outputs
+   against the same path and SHA-256 manifest.
+4. **Evaluate shared data without losing file access.** Prototype reuse of
+   byte-identical file payloads using existing indexed extents. Require exact
+   comparison before reuse and a bounded candidate catalog. Compare against
+   solid and non-solid 7z on repeated snapshots and disjoint controls. Check
+   a prior supported FLZIP reader and add a versioned reader contract before
+   introducing any representation that the old reader cannot interpret.
+   Evaluate trained Zstandard dictionaries separately on held-out small,
+   related files, counting dictionary and framing overhead.
+5. **Confirm measured wins on Windows.** Retain commands, exact source and
+   executable identities, signed-off corpus sources, full sizes and each
+   timing sample. Repeat on fast storage and with a deliberately cold read
+   path. Check early and late selection, small and large files, warm and cold
+   reads, and an independent decode oracle. Publish the workloads where each
+   result holds and keep losses alongside wins.
+   [Dictionary research](../benchmark-research.md#indexed-archive-prototype) · [Fixture permissions](../benchmark-permissions.md)

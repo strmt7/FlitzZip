@@ -40,6 +40,8 @@ namespace flitzzip {
 namespace {
 
 constexpr std::size_t kFileStreamBufferBytes = 4U * 1024U * 1024U;
+constexpr std::size_t kSmallFileStreamBufferBytes = 4U * 1024U;
+constexpr std::size_t kArchiveReadBufferBytes = 64U * 1024U;
 constexpr std::size_t kBlockMetadataCheckpointStride = 4096U;
 
 struct PipelineBudget {
@@ -51,10 +53,6 @@ struct EncodedArchiveChunk {
     EncodedChunk encoded;
     std::uint32_t crc32 = 0;
     std::uint64_t uncompressed_size = 0;
-};
-
-struct PendingEncode {
-    std::future<EncodedArchiveChunk> result;
 };
 
 struct ArchiveDecodeWindow {
@@ -91,10 +89,11 @@ bool block_has_payload(BlockKind kind) {
 }
 
 // Purpose: Create a bounded file-stream buffer for high-throughput archive I/O.
-// Inputs: None.
+// Inputs: `extent` is the known byte count, or the maximum buffer size for an unknown extent.
 // Outputs: Returns a caller-owned buffer that must outlive the configured stream.
-std::vector<char> make_file_stream_buffer() {
-    return std::vector<char>(kFileStreamBufferBytes);
+std::vector<char> make_file_stream_buffer(std::uint64_t extent = kFileStreamBufferBytes) {
+    const auto size = std::clamp<std::uint64_t>(extent, kSmallFileStreamBufferBytes, kFileStreamBufferBytes);
+    return std::vector<char>(static_cast<std::size_t>(size));
 }
 
 // Purpose: Attach a caller-owned buffer before opening a file stream.
@@ -359,22 +358,31 @@ DecodeStreamResult stream_entry_windows(std::ifstream& input, const ArchiveEntry
     using Result = std::invoke_result_t<Decode, const ArchiveDecodeWindow&, const GpuCodecOptions&>;
     DecodeStreamResult stream_result;
     std::deque<std::future<Result>> pending;
-    const auto flush_one = [&] {
-        const auto decoded = pending.front().get();
-        pending.pop_front();
+    const auto consume_decoded = [&](const Result& decoded) {
         stream_result.gpu_used |= decoded.gpu_used;
         stream_result.crc32 = crc32_combine(stream_result.crc32, decoded.crc32, decoded.decoded_size);
         consume(decoded);
     };
+    const auto flush_one = [&] {
+        const auto decoded = pending.front().get();
+        pending.pop_front();
+        consume_decoded(decoded);
+    };
+    const bool inline_decode =
+        gpu_options.force_cpu && (entry.uncompressed_size <= decode_window_bytes || budget.inflight_chunks == 1U);
     const std::span blocks(entry.blocks);
     for (std::size_t first = 0; first < blocks.size();) {
         const auto range = resolve_decode_block_window(blocks, first, decode_window_bytes);
         auto window = read_entry_decode_window(input, entry, archive_size, blocks.subspan(first, range.end - first),
                                                range.uncompressed_size);
+        first = range.end;
+        if (inline_decode) {
+            consume_decoded(decode(window, gpu_options));
+            continue;
+        }
         pending.push_back(std::async(std::launch::async, [window = std::move(window), gpu_options, decode] {
             return decode(window, gpu_options);
         }));
-        first = range.end;
         if (pending.size() >= budget.inflight_chunks) {
             flush_one();
         }
@@ -791,22 +799,19 @@ void write_flzip_footer(std::ofstream& output, const ArchiveIndex& index) {
     write_u64(output, index.index_size);
 }
 
-// Purpose: Drain one completed encode task into the archive output stream and entry metadata.
-// Inputs: `pending` owns encode futures, `entry` receives block descriptors, `output` receives payload bytes, `stats`
-// records GPU use, `payload_written` and `archive_block_count` track bounded archive offsets, and `entry_name` labels
-// diagnostics; `archive_version` accumulates payload-aware minima before owners are released.
+// Purpose: Write one completed encode result into the archive output stream and entry metadata.
+// Inputs: `chunk_result` owns codec output, `entry` receives block descriptors and `output` receives payload bytes.
+// `stats` tracks backend use. The other references accumulate offsets, count, version and CRC.
 // Outputs: Mutates archive payload, entry blocks, version, CRC, counters, and stats; throws on failed writes or
 // block-count limits.
-void write_one_encoded_chunk(std::deque<PendingEncode>& pending, ArchiveEntry& entry, std::ofstream& output,
-                             OperationStats& stats, std::uint64_t& payload_written, std::uint64_t& archive_block_count,
-                             std::uint32_t& archive_version, std::uint32_t& crc, const std::string& entry_name) {
-    auto chunk_result = pending.front().result.get();
-    pending.pop_front();
-    auto& encoded = chunk_result.encoded;
+void write_encoded_chunk(const EncodedArchiveChunk& chunk_result, ArchiveEntry& entry, std::ofstream& output,
+                         OperationStats& stats, std::uint64_t& payload_written, std::uint64_t& archive_block_count,
+                         std::uint32_t& archive_version, std::uint32_t& crc) {
+    const auto& encoded = chunk_result.encoded;
     crc = crc32_combine(crc, chunk_result.crc32, chunk_result.uncompressed_size);
     stats.gpu_used = stats.gpu_used || encoded.gpu_used;
     if (encoded.blocks.size() > kMaxBlocksPerEntry - entry.blocks.size()) {
-        throw ArchiveError("file requires too many archive blocks: " + entry_name);
+        throw ArchiveError("file requires too many archive blocks: " + entry.path);
     }
     if (encoded.blocks.size() > kMaxArchiveBlocks - archive_block_count) {
         throw ArchiveError("archive requires too many total blocks");
@@ -828,27 +833,17 @@ void write_one_encoded_chunk(std::deque<PendingEncode>& pending, ArchiveEntry& e
     }
 }
 
-// Purpose: Queue one bounded source chunk for asynchronous native FLZIP encoding.
-// Inputs: `pending` receives the future, `chunk` owns uncompressed bytes, and `gpu_options` defines the CPU/GPU codec
-// policy. Outputs: Appends one future that returns encoded blocks, payload bytes, CRC, and decoded byte count.
-void enqueue_encode_chunk(std::deque<PendingEncode>& pending, std::vector<std::byte> chunk,
-                          const GpuCodecOptions& gpu_options) {
-    pending.push_back(PendingEncode{
-        .result = std::async(std::launch::async,
-                             [chunk = std::move(chunk), gpu_options]() {
-                                 const auto chunk_size = chunk.size();
-                                 auto encoded = encode_owned_chunk(std::move(chunk), gpu_options);
-                                 if (!encoded.source_crc32_available) {
-                                     throw ArchiveError("owned archive encode did not return a source CRC");
-                                 }
-                                 const auto chunk_crc = encoded.source_crc32;
-                                 return EncodedArchiveChunk{
-                                     .encoded = std::move(encoded),
-                                     .crc32 = chunk_crc,
-                                     .uncompressed_size = chunk_size,
-                                 };
-                             }),
-    });
+// Purpose: Encode one bounded FLZIP chunk and retain its source CRC.
+// Inputs: `chunk` transfers uncompressed bytes. `options` selects the codec and admitted worker count.
+// Outputs: Returns encoded blocks, payload bytes, CRC and decoded byte count or propagates a codec failure.
+EncodedArchiveChunk encode_archive_chunk(std::vector<std::byte> chunk, const GpuCodecOptions& options) {
+    const auto chunk_size = chunk.size();
+    auto encoded = encode_owned_chunk(std::move(chunk), options);
+    if (!encoded.source_crc32_available) {
+        throw ArchiveError("owned archive encode did not return a source CRC");
+    }
+    const auto crc = encoded.source_crc32;
+    return {.encoded = std::move(encoded), .crc32 = crc, .uncompressed_size = chunk_size};
 }
 
 // Purpose: Compress one regular manifest file into a FLZIP entry while keeping memory bounded.
@@ -863,7 +858,7 @@ void compress_manifest_file_entry(const ManifestEntry& manifest_entry, const Com
                                   std::uint64_t& archive_block_count, std::uint32_t& archive_version,
                                   ProgressState& progress, const ProgressCallback& progress_callback) {
     const auto source_lock = lock_manifest_source(manifest_entry);
-    auto input_buffer = make_file_stream_buffer();
+    auto input_buffer = make_file_stream_buffer(manifest_entry.size);
     std::ifstream input;
     configure_file_stream_buffer(input, input_buffer);
     input.open(manifest_entry.source_path, std::ios::binary);
@@ -888,7 +883,16 @@ void compress_manifest_file_entry(const ManifestEntry& manifest_entry, const Com
     std::uint64_t remaining = manifest_entry.size;
     std::uint64_t payload_written = 0;
     std::uint32_t crc = 0;
-    std::deque<PendingEncode> pending;
+    const bool inline_encode = options.force_cpu && (entry_chunks == 1U || budget.inflight_chunks == 1U);
+    std::deque<std::future<EncodedArchiveChunk>> pending;
+    const auto write_chunk = [&](const EncodedArchiveChunk& result) {
+        write_encoded_chunk(result, entry, output, stats, payload_written, archive_block_count, archive_version, crc);
+    };
+    const auto flush_one = [&] {
+        auto result = pending.front().get();
+        pending.pop_front();
+        write_chunk(result);
+    };
     while (remaining > 0) {
         const auto want = std::min<std::uint64_t>(remaining, options.chunk_size);
         auto chunk = read_file_chunk(input, want);
@@ -896,18 +900,20 @@ void compress_manifest_file_entry(const ManifestEntry& manifest_entry, const Com
             throw ArchiveError("source file ended unexpectedly: " + path_diagnostic_utf8(manifest_entry.source_path));
         }
         const auto chunk_bytes = chunk.size();
-        enqueue_encode_chunk(pending, std::move(chunk), gpu_options);
+        if (!inline_encode) {
+            pending.push_back(std::async(std::launch::async, encode_archive_chunk, std::move(chunk), gpu_options));
+        }
         remaining -= chunk_bytes;
         progress.add_bytes(chunk_bytes);
         publish_progress(progress, progress_callback);
-        if (pending.size() >= budget.inflight_chunks) {
-            write_one_encoded_chunk(pending, entry, output, stats, payload_written, archive_block_count,
-                                    archive_version, crc, manifest_entry.archive_path);
+        if (inline_encode) {
+            write_chunk(encode_archive_chunk(std::move(chunk), gpu_options));
+        } else if (pending.size() >= budget.inflight_chunks) {
+            flush_one();
         }
     }
     while (!pending.empty()) {
-        write_one_encoded_chunk(pending, entry, output, stats, payload_written, archive_block_count, archive_version,
-                                crc, manifest_entry.archive_path);
+        flush_one();
     }
     entry.payload_size = payload_written;
     entry.crc32 = crc;
@@ -1067,7 +1073,7 @@ OperationStats extract_flzip_impl(const std::filesystem::path& requested_archive
     const auto started = std::chrono::steady_clock::now();
     const auto archive_source = pin_source_file(requested_archive);
     const auto& archive_path = archive_source.path();
-    auto archive_input_buffer = make_file_stream_buffer();
+    auto archive_input_buffer = make_file_stream_buffer(member ? kSmallFileStreamBufferBytes : kArchiveReadBufferBytes);
     std::ifstream input;
     configure_file_stream_buffer(input, archive_input_buffer);
     input.open(archive_path, std::ios::binary);
@@ -1130,7 +1136,7 @@ OperationStats extract_flzip_impl(const std::filesystem::path& requested_archive
         };
         // Own the private target through buffer allocation, decoding and close. Publish only after CRC verification.
         FilePublishTransaction publication(target);
-        auto output_buffer = make_file_stream_buffer();
+        auto output_buffer = make_file_stream_buffer(entry.uncompressed_size);
         std::ofstream output;
         configure_file_stream_buffer(output, output_buffer);
         output.open(publication.staging_path(), std::ios::binary | std::ios::trunc);
@@ -1196,7 +1202,7 @@ OperationStats verify_flzip(const std::filesystem::path& requested_archive, cons
     const auto started = std::chrono::steady_clock::now();
     const auto archive_source = pin_source_file(requested_archive);
     const auto& archive_path = archive_source.path();
-    auto archive_input_buffer = make_file_stream_buffer();
+    auto archive_input_buffer = make_file_stream_buffer(kArchiveReadBufferBytes);
     std::ifstream input;
     configure_file_stream_buffer(input, archive_input_buffer);
     input.open(archive_path, std::ios::binary);

@@ -1259,6 +1259,61 @@ TEST_CASE(flzip_default_block_size_roundtrip) {
     std::filesystem::remove_all(root);
 }
 
+// Purpose: Ensure serial and overlapped CPU archive pipelines have identical wire output and recovery.
+// Inputs: A file with distinct windows and a short tail, compressed at two admitted in-flight depths.
+// Outputs: Requires wire parity, successful readback and original bytes from both restore schedules.
+TEST_CASE(flzip_cpu_single_and_multiple_inflight_archives_match) {
+    const auto root = test_temp_dir("flzip-cpu-pipeline");
+    const auto source = root / "payload.bin";
+    constexpr auto block_size = flitzzip::kMinArchiveBlockBytes;
+    std::string expected(block_size, 'a');
+    expected.append(block_size, 'b');
+    expected.append(block_size, 'c');
+    expected.append("short tail");
+    std::ofstream(source, std::ios::binary).write(expected.data(), static_cast<std::streamsize>(expected.size()));
+
+    std::string serial_wire;
+    for (const auto inflight : {1U, 2U}) {
+        const auto archive = root / (std::to_string(inflight) + ".flzip");
+        const auto output = root / std::to_string(inflight);
+        const flitzzip::CompressOptions compression{
+            .gpu_required = false,
+            .force_cpu = true,
+            .chunk_size = block_size,
+            .block_size = block_size,
+            .worker_count = 2,
+            .max_inflight_chunks = inflight,
+            .verify_after_write = true,
+        };
+        const auto created = flitzzip::compress_flzip({source}, archive, compression);
+        REQUIRE_EQ(created.inflight_chunks, inflight);
+        {
+            std::ifstream file(archive, std::ios::binary);
+            std::string wire(std::istreambuf_iterator<char>(file), {});
+            REQUIRE_TRUE(!wire.empty());
+            if (inflight == 1U) {
+                serial_wire = std::move(wire);
+            } else {
+                REQUIRE_EQ(wire, serial_wire);
+            }
+        }
+        const flitzzip::ExtractOptions extraction{
+            .gpu_required = false,
+            .force_cpu = true,
+            .chunk_size = block_size,
+            .block_size = block_size,
+            .worker_count = 2,
+            .max_inflight_chunks = inflight,
+        };
+        const auto restored = flitzzip::extract_flzip(archive, output, extraction);
+        REQUIRE_EQ(restored.output_bytes, expected.size());
+        REQUIRE_EQ(restored.inflight_chunks, inflight);
+        std::ifstream file(output / "payload.bin", std::ios::binary);
+        REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(file), {}), expected);
+    }
+    std::filesystem::remove_all(root);
+}
+
 // Derive complete native CPU frame bytes directly from the upstream codecs,
 // independently of FlitzZip's candidate selection, chunking and archive writer.
 // Uniform blocks have no payload; strict comparisons retain earlier ties. The

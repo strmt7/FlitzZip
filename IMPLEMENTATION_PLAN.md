@@ -23,6 +23,13 @@ also restored a healthy member from an archive whose unrelated payload failed
 full verification. The Windows package matrix exercises the new command.
 [Selective restore contract](docs/cli.md#restore-one-file-from-a-native-archive)
 
+Forced-CPU FLZIP now runs one-window files and pipelines with one admitted
+window in the calling thread. The Win64 Debug control produced identical
+archives across serial and overlapped settings and verified and restored both.
+Smaller read and per-file buffers address measured I/O amplification. The
+comparison record includes the solid 7z result, faster peer formats, and a
+shared-extent wire feasibility test. [CPU performance work](docs/development/competitive-performance.md)
+
 The exact `09c4019` Windows CPU package passed 1,539 native cases, all eight CTest suites and all 36 format routes. The matrix checked WIM preview, digest-qualified WIM, ARC and ARJ verification, and refusal while a writer held each source. The portable, installed and repaired executables verified the pinned WIM. The package checked 137 payload files, both recovery manuals, installation, repair and uninstall, and retained 18 desktop captures from FLZIP and CAB recovery. The evidence ZIP has SHA-256 `87fd94b37d47b8d5a32bbf0b416e7bb6142b4c23f8116d0f2d889ed45a335d5a`. [Windows package job](https://github.com/strmt7/FlitzZip/actions/runs/47362883167/job/145144822569) · [Package evidence](https://github.com/strmt7/FlitzZip/actions/runs/47362883167/artifacts/15856454175)
 
 The separate `09c4019` Windows 2025 Release build passed nine CTest suites and all 36 format routes. The packaged CAB capture showed the occupied file in preview and the same target in the overwrite prompt with Cancel focused. [Windows Release job](https://github.com/strmt7/FlitzZip/actions/runs/47362882962/job/145144823599) · [Desktop captures](https://github.com/strmt7/FlitzZip/actions/runs/47362883167/artifacts/15856454175)
@@ -220,7 +227,7 @@ Check CPU method selection, codec work and streaming archive operations. [Criter
    the time and space consumed by verification and staging. Compare whole
    archive size at similar creation time before changing native codec policy.
    Retain unfavorable cases and repeat successful results on native Windows.
-[Comparator scope](docs/comparative-benchmark-methodology.md)
+[Comparison results and implementation steps](docs/development/competitive-performance.md)
 
 `5437291` reduces ZIP inspection reads with one 4 KiB aligned window in the existing pinned file reader. The window activates when two successive local headers share it. The adapter delegates requests outside the window to the original callback and restores that callback before closing. A 64 KiB trial over-read the shuffled and paired controls. The 4 KiB implementation kept read call and byte counts unchanged on shuffled, sparse and paired controls. Win64 traces under Wine recorded 25,016 to 810 reads for 25,000 ascending headers, 2,064 to 62 for reversed directory order, and 70,018 to 2,242 for the ZIP64 control. All six inventory summaries matched the previous CLI. [ZIP format rules](https://pkware.cachefly.net/webdocs/casestudies/APPNOTE.TXT) · [Earlier read-window prototypes](https://github.com/strmt7/FlitzZip/blob/296f78e8077c172e883349aced6e1f8ca2024b5b/IMPLEMENTATION_PLAN.md#c02--cpu-codec-and-streaming-efficiency)
 
