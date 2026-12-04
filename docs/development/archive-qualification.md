@@ -144,3 +144,13 @@ The measurements count bytes returned by successful `read` and `pread64` calls f
 |---|---:|---:|---:|---:|
 | Stored | 8,395,692 | 13,156,445 → 1,622,109 | 21,552,137 → 10,017,801 | 30,007,523 → 18,473,187 |
 | MSZIP | 4,209,196 | 13,152,406 → 1,618,070 | 17,361,602 → 5,827,266 | 21,630,492 → 10,096,156 |
+
+`d09cbf2` exposes the same CAB decompression pass through the public
+`verify` operation. The decoder must reach every admitted member before
+verification completes. The Win64 CLI under Wine checked independent stored and
+MSZIP cabinets with three files each, including a nested UTF-8 name and an
+empty file. A wrong expected digest refused both cabinets. With a matching
+digest for each damaged cabinet, the decoder still rejected the bad block
+checksum. Libarchive reproduced all six original file payloads. The native
+cohort passed 78 cases, including all-member verification and cancellation
+followed by a successful retry. [CAB CLI contract](../cli.md#check-readiness-and-inspect-archives) · [Microsoft FDICopy](https://learn.microsoft.com/en-us/windows/win32/api/fdi/nf-fdi-fdicopy)

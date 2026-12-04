@@ -170,10 +170,34 @@ For the same source corpus, separate CPU tool presets produced 1,899,202 bytes w
 
 The EuroSys 2026 Invariant Bit Packing study reports faster transfers for typed model tensors using lossless packing and asynchronous PCIe transfers. Use those results to design a separately reported structured-data workload. Before admitting any specialized method, measure its selection overhead on conventional files and verify their exact recovery through the existing CPU reader. [Invariant Bit Packing study](https://doi.org/10.1145/3767295.3803595)
 
+### Win64 CPU runtime comparison
+
+The Win64 LLVM Release probe compared FlitzZip's pinned 1.5.7 source, stock
+1.5.7 and stock 1.6.0 with the portable decoder and legacy level 5. One logical
+CPU under Wine ran both version orders on six 8 MiB inputs, six frame sizes
+and levels 3, 5 and 9. Each archived image decoded through the other version
+before timing. All 2,592 timed encode-and-decode pairs recovered the exact
+original bytes. Compressed sizes matched in all 108 settings per comparison.
+
+The median of the per-setting 1.6.0 decode-time ratios was 0.960 against the
+pinned sources and 0.980 against stock 1.5.7. Median encode-time ratios were
+0.999 and 1.001, respectively. Some settings took longer to decode in 1.6.0.
+These are in-memory codec measurements from the portable build under Wine.
+Native Windows application throughput remains a separate measurement.
+
+Each DLL also decoded the published v0.5, v0.6 and v0.7 frames to the same
+239 exact bytes through a bounded streaming output buffer. The existing
+FlitzZip CLI verified and restored both Win64-encoded modern controls, each
+containing 8 MiB of data, with exact source and output digests. The release
+probe omitted the version resource from the standalone DLL. The product
+continues to use its pinned 1.5.7 runtime. [Zstandard 1.6.0 release](https://github.com/meta/zstd/releases/tag/v1.6.0) · [Legacy fixtures](https://github.com/meta/zstd/blob/v1.5.7/tests/legacy.c) · [FlitzZip runtime build](https://github.com/strmt7/FlitzZip/blob/d09cbf27ae2c5d0e45535fa7ab703b1092f15100/cmake/ZstdLibrary.cmake)
+
+### Adoption steps
+
 1. Use real directory backups, already compressed media, structured data and short files. Compare complete archive sizes and independent recovered bytes. Test one large sequential restore and selected-member restores. Use the existing FLZIP index to select ranges, then compare byte amplification and peak memory for cold and warm runs. Measure whole-archive SHA-256 as a separate step when requested. [Native wire layout](native-flzip-format.md#wire-layout) · [Benchmark method](comparative-benchmark-methodology.md)
 2. Measure request sizes and in-flight limits on the maintainer's AMD hardware. Compare the CPU reader, HIP paths, and an external DirectStorage sample with equivalent decoded bytes. Record the actual runtime path, Windows build, driver and PCIe topology. Include source reads, upload, readback, verification, disk writes, and cancel-to-cleanup latency in separate columns. Report RAM-only and complete restore results separately. [AMD release guidance](https://gpuopen.com/learn/amd-directx12-agility-sdk-december-2026/) · [HIP asynchronous operations](https://rocm.docs.amd.com/projects/HIP/en/docs-10.1.0/how-to/hip_runtime_api/asynchronous.html) · [DirectStorage samples](https://github.com/microsoft/DirectStorage)
 3. Keep CPU recovery and the existing archive wire layouts as acceptance tests for any new scheduler. Require exact cancellation and overwrite behavior, bounded memory, and an end-to-end win on a declared workload before considering an additional backend. Compare complete archives and restores from published tool builds before making a comparative claim.
-4. Evaluate a Zstandard runtime update separately. Reproduce the app-local Windows build with legacy level 5, port the existing local adaptation where required, and run pinned legacy fixtures, streamed exact-size cases, and independent current and older readers. The stock Linux version comparison does not establish a Win64 upgrade benefit. [FlitzZip Zstandard build](https://github.com/strmt7/FlitzZip/blob/57561f8863ac60220c5ed9491d05cc85491ee065/cmake/ZstdLibrary.cmake) · [Pinned runtime tests](https://github.com/strmt7/FlitzZip/blob/57561f8863ac60220c5ed9491d05cc85491ee065/cmake/ZstdTests.cmake)
+4. Evaluate a Zstandard runtime update through an isolated app-local Windows build. Port the local adaptations on the candidate and run the pinned legacy cases, streamed exact-size tests and independent current and older readers. Compare complete restored output and application throughput using the same build configuration. Keep the 1.5.7 package as the rollback control. [Pinned runtime tests](https://github.com/strmt7/FlitzZip/blob/d09cbf27ae2c5d0e45535fa7ab703b1092f15100/cmake/ZstdTests.cmake)
 5. Replay the sequential, partial and repeated request controls on representative user datasets with explicit encode and decoded-cache budgets. Measure cold and warm storage latency and verification separately from byte counts. Compare both caps to fixed output and include a whole-frame fallback for data that relies on long matches. Use the existing native index and ordinary Windows restore contract before proposing any on-disk change.
 
 ## Access And Evidence Limits
