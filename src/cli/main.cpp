@@ -589,8 +589,8 @@ int run_extract_command(const std::vector<std::string>& args) {
     }
     const auto archive_format = resolve_cli_archive_format(command.format, archive_source.path(), true);
     reject_unsupported_cli_format(archive_format, "extract");
-    if (command.member && archive_format != flitzzip::ArchiveFormat::FlitzZip) {
-        throw flitzzip::ArchiveError("--member is supported only for native FLZIP extraction");
+    if (command.member && !flitzzip::archive_operation_support(archive_format).extract_member) {
+        throw flitzzip::ArchiveError("--member requires FLZIP, ZIP, or supported ZIPX");
     }
     if (command.name_encoding && !flitzzip::archive_format_info(archive_format).supports_name_encoding) {
         throw flitzzip::ArchiveError(

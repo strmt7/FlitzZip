@@ -40,9 +40,9 @@ inline constexpr auto kUsageTopics = std::to_array<UsageTopic>({
      "  flitzzip_cli extract --format <name> --output <directory> [--overwrite] [--sha256] "
      "[--expect-sha256 <64-hex-digits>] [--defender-scan] [--validate-before-publish] [--name-encoding "
      "utf8|system] "
-     "[--z-alignment standard|flitzzip-legacy] [--] <archive>\n"
+     "[--member <archive-path>] [--z-alignment standard|flitzzip-legacy] [--] <archive>\n"
      "  Use formats --operations to find can_extract=true. Omit --format to detect the format automatically.\n"
-     "  --member restores one FLZIP file by its case-sensitive path from inspect --json.\n",
+     "  --member restores one FLZIP, ZIP, or supported ZIPX file by its case-sensitive path from inspect --json.\n",
      "flitzzip_cli extract --output restored -- backup.zip"},
     {"inspect",
      "  flitzzip_cli inspect [--json] [--summary] [--output <directory> [--overwrite]] [--name-encoding utf8|system] "

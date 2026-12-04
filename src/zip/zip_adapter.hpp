@@ -3,6 +3,7 @@
 #include "core/archive.hpp"
 
 #include <filesystem>
+#include <string_view>
 #include <vector>
 
 namespace flitzzip {
@@ -44,5 +45,12 @@ OperationStats extract_zip(const std::filesystem::path& archive_path, const std:
 // applies them to the direct output. A mismatched private directory or failed restore throws.
 OperationStats extract_zip_in_context(const std::filesystem::path& archive_path, const ExtractionDestination& output,
                                       const ProgressCallback& progress_callback = {});
+
+// Purpose: Restore one exact ZIP or supported ZIPX file through the normal verified publication route.
+// Inputs: `member` is the case-sensitive UTF-8 path from inspection. `output` specifies direct or staged publication.
+// Outputs: Returns statistics for one file. Metadata, missing member, CRC, I/O and observer failures propagate.
+OperationStats extract_zip_member_in_context(const std::filesystem::path& archive_path,
+                                             const ExtractionDestination& output, std::string_view member,
+                                             const ProgressCallback& progress_callback = {});
 
 }  // namespace flitzzip

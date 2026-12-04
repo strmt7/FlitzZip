@@ -898,10 +898,10 @@ function Test-MatrixExpectedDigestExtraction {
         -Label 'Repeated extraction digest' -ExpectedText 'extract accepts only one --expect-sha256 value'
 }
 
-# Purpose: Exercise exact native member recovery through the packaged CLI.
+# Purpose: Exercise exact FLZIP, ZIP and ZIPX member recovery through the packaged CLI.
 # Inputs: Root is an owned fixture directory; CLI output and the original source bytes are independent oracles.
-# Outputs: Requires one matching staged file and refusals that leave no staged or final output.
-function Test-MatrixNativeMemberExtraction {
+# Outputs: Requires one matching staged file per format and refusals that leave no staged or final output.
+function Test-MatrixMemberExtraction {
     param([string]$Root)
     $source = Join-Path $Root 'tree'
     $nested = Join-Path $source 'reports'
@@ -911,40 +911,52 @@ function Test-MatrixNativeMemberExtraction {
     $selected = Join-Path $nested $filename
     [IO.File]::WriteAllBytes($selected, [byte[]]@(10, 200, 39, 255))
     [IO.File]::WriteAllText((Join-Path $source 'unrelated.txt'), 'unselected text')
-    $archive = Join-Path $Root 'capture.flzip'
-    Invoke-FlitzZipMatrixCommand -Label 'Create native member recovery fixture' `
-        -Arguments @('compress', '--force-cpu', '--output', $archive, '--', $source) | Out-Null
-    $inspection = Invoke-FlitzZipMatrixCommand -Label 'Inspect native member recovery fixture' `
-        -Arguments @('inspect', '--json', '--', $archive) | ConvertFrom-Json
-    $reported = @($inspection.members | Where-Object { $_.path -ceq $member -and $_.kind -ceq 'file' })
-    if ($reported.Count -ne 1) { throw 'Inspection must report the exact Unicode member path.' }
 
-    $output = Join-Path $Root 'selected'
-    $restore = @('extract', '--validate-before-publish', '--member', $reported[0].path, '--output', $output)
-    $result = @(Invoke-FlitzZipMatrixCommand -Label 'Restore a single inspected native member' `
-        -Arguments ($restore + @('--force-cpu', '--', $archive)))
-    if ($result.Count -ne 1 -or $result[0] -cnotmatch '^entries=1 input_bytes=\d+ output_bytes=4 .+ scope=member$' -or
-        @(Get-ChildItem -LiteralPath $output -File -Recurse).Count -ne 1) {
-        throw 'Selective restore must report and publish only one four-byte member.'
-    }
-    Test-MatrixFileMatch -ExpectedFile $selected -ActualFile (Join-Path $output $member)
+    foreach ($format in @('flzip', 'zip', 'zipx')) {
+        $archive = Join-Path $Root "capture.$format"
+        $cpu = @()
+        if ($format -eq 'flzip') { $cpu = @('--force-cpu') }
+        if ($format -eq 'zipx') {
+            Copy-Item -LiteralPath (Join-Path $Root 'capture.zip') -Destination $archive
+        } else {
+            Invoke-FlitzZipMatrixCommand -Label "Create $format member recovery fixture" `
+                -Arguments (@('compress', '--format', $format, '--output', $archive) + $cpu + @('--', $source)) | Out-Null
+        }
+        $inspection = Invoke-FlitzZipMatrixCommand -Label "Inspect $format member recovery fixture" `
+            -Arguments @('inspect', '--json', '--', $archive) | ConvertFrom-Json
+        $reported = @($inspection.members | Where-Object { $_.path -ceq $member -and $_.kind -ceq 'file' })
+        if ($reported.Count -ne 1) { throw "Inspection must report the exact Unicode member path in $format." }
 
-    $absent = Join-Path $Root 'absent'
-    $reject = @('extract', '--validate-before-publish', '--output', $absent, '--member')
-    Invoke-ExpectedMatrixFailure -Arguments ($reject + @('tree/reports', $archive)) `
-        -Label 'Directory as member selector' -ExpectedText 'member is a directory'
-    Invoke-ExpectedMatrixFailure -Arguments ($reject + @($member.ToUpperInvariant(), $archive)) `
-        -Label 'Wrong case member selector' -ExpectedText 'member not found'
-    Invoke-ExpectedMatrixFailure -Arguments ($reject + @($member, '--member', $member, $archive)) `
-        -Label 'Repeated member selector' -ExpectedText '--member accepts one file per extraction'
-    $zip = Join-Path $Root 'capture.zip'
-    Invoke-FlitzZipMatrixCommand -Label 'Create ZIP member rejection fixture' `
-        -Arguments @('compress', '--format', 'zip', '--output', $zip, '--', $source) | Out-Null
-    Invoke-ExpectedMatrixFailure -Arguments ($reject + @($member, $zip)) `
-        -Label 'ZIP member selection' -ExpectedText '--member is supported only for native FLZIP extraction'
-    if ((Test-Path -LiteralPath $absent) -and @(Get-ChildItem -LiteralPath $absent -Force).Count) {
-        throw 'Rejected member selection must leave no staged or final output.'
+        $output = Join-Path $Root "selected-$format"
+        $restore = @('extract', '--validate-before-publish', '--member', $reported[0].path, '--output', $output)
+        $result = @(Invoke-FlitzZipMatrixCommand -Label "Restore a single inspected $format member" `
+            -Arguments ($restore + $cpu + @('--', $archive)))
+        if ($result.Count -ne 1 -or $result[0] -cnotmatch '^entries=1 input_bytes=\d+ output_bytes=4 .+ scope=member$' -or
+            @(Get-ChildItem -LiteralPath $output -File -Recurse).Count -ne 1) {
+            throw "Selective restore of $format must report and publish only one four-byte member."
+        }
+        Test-MatrixFileMatch -ExpectedFile $selected -ActualFile (Join-Path $output $member)
+
+        $absent = Join-Path $Root "absent-$format"
+        $reject = @('extract', '--validate-before-publish', '--output', $absent, '--member')
+        Invoke-ExpectedMatrixFailure -Arguments ($reject + @('tree/reports', $archive)) `
+            -Label "$format directory as member selector" -ExpectedText 'member is a directory'
+        Invoke-ExpectedMatrixFailure -Arguments ($reject + @($member.ToUpperInvariant(), $archive)) `
+            -Label "$format wrong case member selector" -ExpectedText 'member not found'
+        Invoke-ExpectedMatrixFailure -Arguments ($reject + @($member, '--member', $member, $archive)) `
+            -Label 'Repeated member selector' -ExpectedText '--member accepts one file per extraction'
+        if ((Test-Path -LiteralPath $absent) -and @(Get-ChildItem -LiteralPath $absent -Force).Count) {
+            throw 'Rejected member selection must leave no staged or final output.'
+        }
     }
+
+    $tar = Join-Path $Root 'capture.tar'
+    Invoke-FlitzZipMatrixCommand -Label 'Create TAR member rejection fixture' `
+        -Arguments @('compress', '--format', 'tar', '--output', $tar, '--', $source) | Out-Null
+    $absent = Join-Path $Root 'tar-absent'
+    Invoke-ExpectedMatrixFailure -Arguments @('extract', '--output', $absent, '--member', $member, $tar) `
+        -Label 'TAR member selection' -ExpectedText '--member requires FLZIP, ZIP, or supported ZIPX'
+    if (Test-Path -LiteralPath $absent) { throw 'Unsupported member selection must leave the destination absent.' }
 }
 
 # Purpose: Verify the packaged CPU deduplicating writer and both option refusals.
@@ -1678,7 +1690,7 @@ try {
     Test-MatrixJsonVerification -Root (Join-Path $work 'json-verification')
     Test-MatrixExpectedDigest -Root (Join-Path $work 'expected-digest')
     Test-MatrixExpectedDigestExtraction -Root (Join-Path $work 'expected-digest-extraction')
-    Test-MatrixNativeMemberExtraction -Root (Join-Path $work 'native-member-extraction')
+    Test-MatrixMemberExtraction -Root (Join-Path $work 'native-member-extraction')
     Test-MatrixNativeDeduplication -Root (Join-Path $work 'native-deduplication')
     Test-MatrixUnicodePath -Root (Join-Path $work 'unicode')
     Test-MatrixLegacyName -Root (Join-Path $work 'legacy-names')

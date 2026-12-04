@@ -56,6 +56,13 @@ data from 2.266 s to 0.109 s under Wine. The two readers matched independent
 decoded CRCs for Raw, Fill and interleaved controls.
 [I/O and direct readback measurements](docs/development/competitive-performance.md#adjacent-payload-reads)
 
+ZIP and supported ZIPX now share exact-member recovery with FLZIP. The
+Win64 test preserved the selected file's archived timestamp and recovered
+its exact bytes when an unrelated stored member failed verification. On
+three identical shared ZIP archives, FlitzZip read fewer archive bytes
+while 7-Zip finished sooner. The 65,537-member ZIP64 control is the next
+metadata performance target. [Same-archive results](docs/development/competitive-performance.md#same-archive-zip-and-zip64-comparison)
+
 The `364c8ea` Windows CPU build passed all eight CTest suites and 1,542
 native tests. The packaged format matrix stopped because its PowerShell
 check indexed a one-line record as a string. The check now captures an array

@@ -125,6 +125,19 @@ OperationStats extract_native(const Path& archive, const Path& output, const Arc
     return extract_flzip(archive, output, options.native, progress);
 }
 
+// Purpose: Restore all ZIP entries or one exact file through the active publication policy.
+// Inputs: `archive` and `output` identify the source and restore root. `options` carries selection and publication.
+// Outputs: Returns ZIP adapter statistics or propagates admission and restore failures.
+OperationStats extract_zip_route(const Path& archive, const Path& output, const ArchiveExtractionOptions& options,
+                                 const ProgressCallback& progress) {
+    if (options.member) {
+        return extract_zip_member_in_context(
+            archive, {.directory = output, .overwrite = options.native.overwrite, .staging = options.staging},
+            *options.member, progress);
+    }
+    return extract_context_route<extract_zip_in_context>(archive, output, options, progress);
+}
+
 template <CompatVerifier Verify>
 OperationStats verify_compat(const Path& archive, const ArchiveVerificationOptions&, const ProgressCallback& progress) {
     return Verify(archive, progress);
@@ -168,6 +181,7 @@ struct ArchiveRoute {
     std::string_view create_label{};
     bool verify_after_write = false;
     ArchiveVerifier verify = nullptr;
+    bool extract_member = false;
 };
 
 constexpr auto kArchiveRoutes = std::to_array<ArchiveRoute>({
@@ -177,19 +191,22 @@ constexpr auto kArchiveRoutes = std::to_array<ArchiveRoute>({
      .create = compress_flzip,
      .accepts_compression_level = true,
      .verify_after_write = true,
-     .verify = verify_native},
+     .verify = verify_native,
+     .extract_member = true},
     {.format = ArchiveFormat::Zip,
      .label = "ZIP/ZIPX",
-     .extract = extract_context_route<extract_zip_in_context>,
+     .extract = extract_zip_route,
      .create = create_zip,
      .accepts_compression_level = true,
      .create_label = "ZIP",
      .verify_after_write = true,
-     .verify = verify_compat<verify_zip>},
+     .verify = verify_compat<verify_zip>,
+     .extract_member = true},
     {.format = ArchiveFormat::Zipx,
      .label = "ZIP/ZIPX",
-     .extract = extract_context_route<extract_zip_in_context>,
-     .verify = verify_compat<verify_zip>},
+     .extract = extract_zip_route,
+     .verify = verify_compat<verify_zip>,
+     .extract_member = true},
     {.format = ArchiveFormat::SevenZip,
      .label = "7z",
      .extract = extract_context_route<extract_7z_in_context>,
@@ -359,7 +376,8 @@ ArchiveOperationSupport archive_operation_support(ArchiveFormat format) {
             .verify = route && route->verify,
             .verify_after_write = route && route->verify_after_write,
             .create = route && route->create,
-            .extract = route && route->extract};
+            .extract = route && route->extract,
+            .extract_member = route && route->extract_member};
 }
 
 ArchiveVerifier archive_verifier_for(ArchiveFormat format) {
@@ -389,10 +407,11 @@ OperationStats extract_archive_as(ArchiveFormat format, const Path& archive, con
     if (format == ArchiveFormat::Unknown) {
         throw ArchiveError("unable to detect archive format: " + path_diagnostic_utf8(archive));
     }
-    if (options.member && format != ArchiveFormat::FlitzZip) {
-        throw ArchiveError("member selection is supported only for native FLZIP extraction");
+    const auto* route = route_for(format);
+    if (options.member && (!route || !route->extract_member)) {
+        throw ArchiveError(std::string("member selection is unavailable for ") + archive_format_info(format).key);
     }
-    if (const auto* route = route_for(format)) {
+    if (route) {
         return route->extract(archive, destination, options, progress);
     }
     throw ArchiveError(std::string("archive format recognized but not implemented for extraction: ") +

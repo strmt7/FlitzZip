@@ -76,6 +76,29 @@ from solid 7z. This control separates smaller reads from faster application
 recovery. The source was the `src`, `docs` and `tests/cpp` trees at
 `c1bef06`, excluding the locally edited RANS test.
 
+## Same-archive ZIP and ZIP64 comparison
+
+Exact member recovery now uses the ZIP adapter's original decode, CRC,
+timestamp and publication code. The comparison used identical Python-written
+Deflate archives for both executables. Each timed request restored only the
+named file into a fresh root. An independent SHA-256 comparison confirmed
+the requested bytes. The Win64 Debug FlitzZip and Windows x64 7-Zip 26.06
+ran under Wine on RAM-backed paths with seven alternating samples after
+warmup.
+
+| ZIP input | Archive bytes | FlitzZip time | 7-Zip time | FlitzZip read bytes | 7-Zip read bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 512 generated records | 342,069 | 0.130 s | 0.088 s | 345,779 | 428,748 |
+| 300 files from the FlitzZip source tree | 837,401 | 0.111 s | 0.086 s | 79,673 | 164,304 |
+| 65,537 ZIP64 members | 10,289,086 | 0.589 s | 0.155 s | 4,702,628 | 4,785,499 |
+
+FlitzZip read fewer archive bytes in all three controls. 7-Zip completed
+the operation sooner in all three. The ZIP64 gap warrants investigation of
+central-directory path handling and process overhead. Native Windows
+Release timing remains a separate comparison. The public matrix covers
+exact, case-mismatched and directory paths for FLZIP, ZIP and ZIPX through
+staged publication. [ZIP and ZIPX CLI](../cli.md#work-with-compatibility-formats)
+
 ## CPU pipeline
 
 The Win64 Debug build at `7334956` used smaller buffers and ran forced-CPU
@@ -229,12 +252,12 @@ Release and measure verified creation as well as standalone verification.
    Record complete wire parity, explicit serial and overlapped recovery,
    archive read bytes, thread creation and end-to-end backup, verification and
    restore time for small-file and large-file controls.
-2. **Compare one identical ZIP.** Keep ZIP central-directory admission and
-   route a selected index through the existing local-header, CRC, size,
-   timestamp and publication code. Check normalized names, ZIP64,
-   independently written ZIP and supported ZIPX, timestamps, empty files and
-   an unrelated damaged payload. Run exact-path recovery against the same
-   physical archive through FlitzZip and 7-Zip.
+2. **Reduce metadata cost on large directories.** Use the same ZIP64
+   archive and inspect the cost of order checks, normalized paths and
+   file/descendant comparisons. Keep the existing Windows ordinal
+   comparison policy. Recheck sorted, reversed and shuffled valid
+   directories, Unicode names and punctuation siblings. Repeat the
+   same-archive timing with both the FlitzZip baseline and 7-Zip.
 3. **Measure complete verified backups.** Time
    `compress --verify-after-write` and the peer's create followed by test,
    capturing their explicit output and overwrite policies. Include application

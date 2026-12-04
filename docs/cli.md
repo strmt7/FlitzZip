@@ -445,6 +445,15 @@ restored paths and file hashes with the original manifest if you have one.
 & $FlitzZip extract --output "restored" "archive.7z"
 ```
 
+ZIP and supported ZIPX archives also accept `--member`. Use the exact
+file path from `inspect --json`. FlitzZip admits the central directory,
+then verifies and restores only the selected file and its archived
+modification time when available.
+
+```powershell
+& $FlitzZip extract --validate-before-publish --member "folder/reports/sales.csv" --output "restored" -- "archive.zip"
+```
+
 Choose `--format` when creating an archive. Folder/container formats such as
 ZIP and TAR variants differ from single-file streams such as Gzip, Bzip2 and
 Zstandard. Extraction normally needs no format flag; use an explicit format
@@ -481,7 +490,7 @@ FlitzZip prerelease build. [Recovery commands](troubleshooting.md#unix-compress-
 | `--verify-after-write` | Read back the private archive before replacement. See `can_verify_after_write` in `formats --json`. |
 | `--deduplicate` | Reuse exact file contents from a bounded cache during forced-CPU FLZIP creation. |
 | `--overwrite` | Allow replacement during extraction or preview that policy with `inspect --output`. ZIP, ZIPX, the TAR family, 7z, WIM, CPIO, CPIO.GZ, RPM, ISO, XAR, LHA and ARJ also apply available archived modification times to existing explicit directory entries. |
-| `--member <archive-path>` | Restore one exact file from a native FLZIP archive. Find its case-sensitive archive path with `inspect --json`. |
+| `--member <archive-path>` | Restore one exact file from FLZIP, ZIP or supported ZIPX. Find its case-sensitive path with `inspect --json`. |
 | `--validate-before-publish` | Stage extraction and check destination conflicts before publishing final files. |
 | `--sha256`, `--defender-scan` | Optional integrity hashing or bounded Microsoft Defender checks; additional passes are explicit. |
 | `--expect-sha256 <64-hex-digits>` | Require a matching source digest before inspection, payload verification, or restoration. |

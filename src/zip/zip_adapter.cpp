@@ -1,5 +1,6 @@
 #include "zip/zip_adapter.hpp"
 
+#include "core/archive_member_selection.hpp"
 #include "core/archive_stream_progress.hpp"
 #include "core/file_manifest.hpp"
 #include "core/file_size.hpp"
@@ -745,8 +746,36 @@ OperationStats extract_zip(const std::filesystem::path& requested_archive, const
                                   progress_callback);
 }
 
-OperationStats extract_zip_in_context(const std::filesystem::path& requested_archive,
-                                      const ExtractionDestination& output, const ProgressCallback& progress_callback) {
+namespace {
+
+struct ZipRestoreRange {
+    mz_uint first = 0;
+    mz_uint end = 0;
+    std::uint64_t total_bytes = 0;
+};
+
+// Purpose: Resolve the entries and progress total for a ZIP restore.
+// Inputs: `zip` and `scan` describe the admitted central directory. `member` optionally selects one file.
+// Outputs: Returns a contiguous archive-order range or throws if selection or metadata cannot be resolved.
+ZipRestoreRange zip_restore_range(mz_zip_archive& zip, const ZipScanResult& scan,
+                                  std::optional<std::string_view> member, const ProgressCheckpoint& checkpoint) {
+    if (!member) {
+        return {.end = mz_zip_reader_get_num_files(&zip), .total_bytes = scan.total_bytes};
+    }
+    const auto& file = find_archive_file(std::span<const ArchivePathValidationEntry>(scan.paths), *member, checkpoint);
+    const auto position = static_cast<mz_uint>(&file - scan.paths.data());
+    mz_zip_archive_file_stat stat{};
+    if (!mz_zip_reader_file_stat(&zip, position, &stat)) {
+        throw ArchiveError("failed to read ZIP entry metadata");
+    }
+    return {.first = position, .end = position + 1U, .total_bytes = stat.m_uncomp_size};
+}
+
+// Purpose: Restore ZIP entries through the same file and directory publication code.
+// Inputs: Pinned archive path, publication context, optional exact file selector and observer.
+// Outputs: Verifies the selected payloads before publication and returns statistics for the restored entries.
+OperationStats extract_zip_impl(const std::filesystem::path& requested_archive, const ExtractionDestination& output,
+                                std::optional<std::string_view> member, const ProgressCallback& progress_callback) {
     const auto& destination = output.directory;
     const bool overwrite = output.overwrite;
     auto* const staging = output.staging;
@@ -765,16 +794,18 @@ OperationStats extract_zip_in_context(const std::filesystem::path& requested_arc
     }
     const std::unique_ptr<mz_zip_archive, decltype(&mz_zip_reader_end)> cleanup(&zip, mz_zip_reader_end);
     const auto scan = scan_zip_entries(zip, preparing);
-    const auto file_count = mz_zip_reader_get_num_files(&zip);
+    const auto range = zip_restore_range(zip, scan, member, preparing);
+    const auto file_count = range.end - range.first;
 
-    const auto existing_directories = existing_zip_directories(output, scan.paths, preparing);
+    const auto existing_directories =
+        member ? std::vector<bool>{} : existing_zip_directories(output, scan.paths, preparing);
     std::vector<ArchiveDirectoryTimestamp> directory_timestamps;
     create_verified_directories(destination);
     ProgressState progress;
-    progress.start(OperationKind::Extract, scan.total_bytes, file_count);
+    progress.start(OperationKind::Extract, range.total_bytes, file_count);
 
     ZipReadWindow read_window(zip);
-    for (mz_uint i = 0; i < file_count; ++i) {
+    for (auto i = range.first; i < range.end; ++i) {
         mz_zip_archive_file_stat stat{};
         if (!mz_zip_reader_file_stat(&zip, i, &stat)) {
             throw ArchiveError("failed to read ZIP entry metadata");
@@ -818,11 +849,24 @@ OperationStats extract_zip_in_context(const std::filesystem::path& requested_arc
 
     OperationStats stats;
     stats.input_bytes = archive_source.size();
-    stats.output_bytes = scan.total_bytes;
+    stats.output_bytes = range.total_bytes;
     stats.entries = file_count;
     stats.gpu_used = false;
     stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
     return stats;
+}
+
+}  // namespace
+
+OperationStats extract_zip_in_context(const std::filesystem::path& archive_path, const ExtractionDestination& output,
+                                      const ProgressCallback& progress_callback) {
+    return extract_zip_impl(archive_path, output, std::nullopt, progress_callback);
+}
+
+OperationStats extract_zip_member_in_context(const std::filesystem::path& archive_path,
+                                             const ExtractionDestination& output, std::string_view member,
+                                             const ProgressCallback& progress_callback) {
+    return extract_zip_impl(archive_path, output, member, progress_callback);
 }
 
 }  // namespace flitzzip

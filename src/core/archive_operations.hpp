@@ -44,6 +44,7 @@ struct ArchiveOperationSupport {
     bool verify_after_write = false;
     bool create = false;
     bool extract = false;
+    bool extract_member = false;
 };
 
 // Purpose: Report the operations registered for a concrete archive format.
@@ -66,7 +67,7 @@ struct ArchiveExtractionOptions {
     UnixCompressAlignment unix_compress_alignment = UnixCompressAlignment::Automatic;
     // The active transaction is borrowed for this exact private output directory and may receive adapter metadata.
     DirectoryPublishTransaction* staging = nullptr;
-    // Exact FLZIP file path, borrowed until extraction returns.
+    // Exact file path from inspection, borrowed until extraction returns.
     std::optional<std::string_view> member;
 };
 

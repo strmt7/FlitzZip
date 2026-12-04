@@ -5,6 +5,7 @@
 #include "core/archive_encode_batch.hpp"
 #include "core/archive_file_reuse.hpp"
 #include "core/archive_index.hpp"
+#include "core/archive_member_selection.hpp"
 #include "core/archive_stream_progress.hpp"
 #include "core/byte_plane_block.hpp"
 #include "core/checksum.hpp"
@@ -826,28 +827,6 @@ ValidatedArchiveIndex read_validated_index_from_file(std::ifstream& input, Archi
     validate_archive_payload_headers(reader, admitted.index.entries, archive_size, admitted.index.version, checkpoint,
                                      method_counts);
     return admitted;
-}
-
-// Purpose: Resolve one file by the case-sensitive archive path reported by inspection.
-// Inputs: `entries` borrows the admitted index. `member` is the requested UTF-8 archive path.
-// Outputs: Returns a borrowed entry or throws for a missing member or directory.
-const ArchiveEntry& find_archive_file(std::span<const ArchiveEntry> entries, std::string_view member,
-                                      const ProgressCheckpoint& checkpoint) {
-    const auto key = normalize_archive_path_key(std::string(member));
-    auto match = std::ranges::find(entries, key, &ArchiveEntry::path);
-    if (match == entries.end()) {
-        match = std::ranges::find_if(entries, [&](const ArchiveEntry& entry) {
-            invoke_archive_checkpoint(checkpoint);
-            return normalize_archive_path_key(entry.path) == key;
-        });
-    }
-    if (match == entries.end()) {
-        throw ArchiveError("archive member not found: " + key);
-    }
-    if (match->directory) {
-        throw ArchiveError("archive member is a directory: " + key);
-    }
-    return *match;
 }
 
 // Purpose: Size the decode window and progress totals for a selected file.

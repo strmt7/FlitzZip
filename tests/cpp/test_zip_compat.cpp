@@ -1284,6 +1284,45 @@ TEST_CASE(zip_extract_rejects_overwrite_by_default) {
     std::filesystem::remove_all(root);
 }
 
+// Purpose: Recover one healthy ZIPX entry even when an unrelated stored file fails its CRC.
+// Inputs: An independent stored archive with a UTF-8 path and explicit modification time.
+// Outputs: Requires one matching file and timestamp. Whole verification must still detect the unrelated failure.
+TEST_CASE(zip_extract_member_checks_only_the_selected_payload) {
+    const auto root = test_temp_dir("zip-member");
+    const auto archive = root / "archive.zipx";
+    const std::string unrelated = "unrelated.bin";
+    const std::string member = "nested/caf\xC3\xA9.bin";
+    const std::string payload = "selected payload";
+    constexpr std::uint64_t modified_ticks = 133536180001234560ULL;
+    write_stored_zip_with_entries(
+        archive,
+        {{.name = unrelated, .payload = "irrelevant data"},
+         {.name = member, .payload = payload, .extra = zip_ntfs_modification_field(modified_ticks), .flags = 0x0800}});
+    corrupt_stored_zip_payload(archive, unrelated);
+    const auto output = root / "out";
+    const auto stats = flitzzip::extract_zip_member_in_context(archive, {.directory = output}, member);
+    REQUIRE_EQ(stats.entries, 1U);
+    REQUIRE_EQ(stats.output_bytes, payload.size());
+    REQUIRE_EQ(stats.input_bytes, std::filesystem::file_size(archive));
+    REQUIRE_EQ(count_regular_files(output), 1U);
+    const auto target = output / "nested" / std::filesystem::path(u8"caf\u00e9.bin");
+    REQUIRE_EQ(zip_fixture_modified_ticks(target), modified_ticks);
+    {
+        std::ifstream file(target, std::ios::binary);
+        REQUIRE_TRUE(file.is_open());
+        REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(file), {}), payload);
+    }
+
+    bool rejected = false;
+    try {
+        (void)flitzzip::verify_zip(archive);
+    } catch (const flitzzip::ArchiveError& error) {
+        rejected = std::string_view(error.what()).find(unrelated) != std::string_view::npos;
+    }
+    REQUIRE_TRUE(rejected);
+    std::filesystem::remove_all(root);
+}
+
 // Purpose: Verify failed ZIP extraction removes temporary data before publishing a final file.
 // Inputs: A stored ZIP with a corrupted payload byte that fails miniz CRC validation.
 // Outputs: Throws if extraction succeeds, leaves a partial file, or replaces an existing target.
