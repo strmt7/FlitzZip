@@ -1039,7 +1039,7 @@ function Test-MatrixOperationCapability {
     $inspect = @('flzip', 'zip', 'zipx', 'tar', 'tar.gz', 'tar.bz2', 'tar.xz', 'tar.lz', 'tar.zst',
         'xar', 'cpio', 'cpio.gz', 'ar', 'deb', '7z', 'iso', 'rpm', 'cab')
     $verify = @('flzip', 'zip', 'zipx', '7z', 'gz', 'bz2', 'zst', 'xz', 'lz', 'z', 'lzma',
-        'tar', 'tar.gz', 'tar.bz2', 'tar.xz', 'tar.lz', 'tar.zst', 'cpio', 'cpio.gz', 'ar', 'deb', 'xar', 'rpm', 'iso')
+        'tar', 'tar.gz', 'tar.bz2', 'tar.xz', 'tar.lz', 'tar.zst', 'cpio', 'cpio.gz', 'ar', 'deb', 'xar', 'rpm', 'iso', 'cab')
     $capabilityFields = ' can_inspect={0} can_verify={1} can_verify_after_write={2}' +
         ' accepts_compression_level={3} extract_name_encoding={4} inspect_name_encoding={5}'
     for ($index = 0; $index -lt $BaseRows.Count; $index++) {
