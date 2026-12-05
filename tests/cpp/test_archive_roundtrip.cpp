@@ -1628,6 +1628,59 @@ TEST_CASE(flzip_cpu_adjacent_block_reuse_preserves_complete_frames) {
     }
 }
 
+// Purpose: Preserve exact duplicate raw blocks after earlier compression compacts the input allocation.
+// Inputs: Mixed variable-sized fill, compressed, duplicate opaque and near-duplicate blocks at all efforts.
+// Outputs: Independent frame bytes, exact block offsets/CRCs and fully recovered source.
+TEST_CASE(flzip_cpu_batch_preserves_exact_compacted_raw_blocks) {
+    constexpr std::uint32_t extent = 65536U;
+    std::vector<std::byte> opaque(extent), compressed(extent);
+    std::uint32_t state = 0x81D4A35FU;
+    for (std::size_t i = 0U; i < opaque.size(); ++i) {
+        state ^= state << 13U;
+        state ^= state >> 17U;
+        state ^= state << 5U;
+        opaque[i] = static_cast<std::byte>(state & 255U);
+        compressed[i] = static_cast<std::byte>(i % 31U);
+    }
+    auto different = opaque;
+    different[extent / 4U] ^= std::byte{1U};
+    const std::vector<std::byte> fill(127U, std::byte{42U});
+    const std::vector<std::byte> tail(opaque.begin(), opaque.begin() + 127);
+    std::vector<std::byte> input;
+    std::vector<std::uint32_t> lengths;
+    for (const auto* block : std::array<const std::vector<std::byte>*, 9>{
+             &fill, &compressed, &opaque, &opaque, &different, &different, &compressed, &opaque, &tail}) {
+        lengths.push_back(static_cast<std::uint32_t>(block->size()));
+        input.insert(input.end(), block->begin(), block->end());
+    }
+    for (int effort = 1; effort <= 9; ++effort) {
+        const flitzzip::ArchiveCodecOptions options{.block_size = extent, .compression_level = effort};
+        const auto batch = flitzzip::encode_owned_block_batch_cpu(input, lengths, options);
+        REQUIRE_EQ(batch.encoded.blocks.size(), lengths.size());
+        REQUIRE_EQ(batch.block_crc32.size(), lengths.size());
+        std::size_t offset = 0U;
+        std::size_t encoded_offset = 0U;
+        bool discarded_lower_effort = false;
+        for (std::size_t i = 0U; i < lengths.size(); ++i) {
+            const auto block = std::span(input).subspan(offset, lengths[i]);
+            const auto frame = cpu_archive_effort_frame_oracle(block, effort, discarded_lower_effort);
+            const auto& descriptor = batch.encoded.blocks[i];
+            REQUIRE_EQ(descriptor.encoded_len, frame.size());
+            REQUIRE_EQ(descriptor.encoded_offset, encoded_offset);
+            REQUIRE_TRUE(
+                std::ranges::equal(frame, std::span(batch.encoded.payload).subspan(encoded_offset, frame.size())));
+            REQUIRE_EQ(batch.block_crc32[i], flitzzip::crc32(block));
+            offset += lengths[i];
+            encoded_offset += frame.size();
+        }
+        REQUIRE_EQ(batch.encoded.payload.size(), encoded_offset);
+        REQUIRE_EQ(batch.encoded.source_crc32, flitzzip::crc32(input));
+        std::vector<std::byte> decoded(input.size());
+        flitzzip::decode_chunk_cpu(batch.encoded.payload, batch.encoded.blocks, decoded, options);
+        REQUIRE_EQ(decoded, input);
+    }
+}
+
 // Purpose: Verify the frame-size proof and version-one pattern limit on longer motifs.
 // Inputs: Exact patterns at and above the proof boundary for four block geometries.
 // Outputs: Exact pattern payload when admitted, independent ordinary frame otherwise, and byte-exact recovery.

@@ -1176,3 +1176,35 @@ the repeated mixed case and independent opaque inputs. Separate
 loader, source admission, codec and publication costs; preserve all
 dependency, source and transactional publication guarantees. Do not
 change loader policy based on Wine-specific startup numbers.
+
+### Rejected in-place batch reuse extension
+
+The adjacent-block trial also considered the automatic CPU fallback's
+variable-length small-file batch: an earlier Raw result retains exact
+source bytes in the compacted output, whereas a compressed/fill result
+does not. The prototype reused only an adjacent Raw result after full
+equality. No forced-CPU batch policy, format or GPU code was changed.
+
+An isolated in-memory probe compared 120 matched 8 MiB batches with
+256 KiB or 1 MiB members, including duplicate, unique, near-duplicate,
+mixed and compressible controls. All decoded bytes, payload sizes and
+CRCs agreed. The 1 MiB duplicate case improved from 22.73 to 15.87 ms
+and mixed cases from 20.68 to 16.80 ms and 20.77 to 18.42 ms, with
+nonoverlapping observed ranges. All other probe ranges overlapped.
+
+Actual automatic-CPU archive creation, verification and previous-reader
+recovery covered 60 observations of 128-file trees with 256 KiB members
+and mixed lengths, plus 36 observations of 64-file holdouts with
+1 MiB members. Every complete old/new archive SHA-256 pair agreed.
+Actual process timing ranges overlapped in all eight cases. In
+particular the 128-file duplicate median was 375.7/380.6 ms,
+unique 397.7/447.3 ms and mixed 426.6/359.7 ms. The larger duplicate
+median was 386.0/362.3 ms, unique 395.8/416.6 ms and mixed
+325.4/308.6 ms. These results do not establish a reliable application
+gain and retain the unique-file losses.
+
+Do not adopt this extension before native hardware measurements;
+retain the existing in-place batch implementation and the new
+independent test covering compacted raw, compressed, fill, near-duplicate
+and unequal-length blocks at all efforts. Full raw samples and the
+discarded prototype remain in the adjacent-block evidence directory.

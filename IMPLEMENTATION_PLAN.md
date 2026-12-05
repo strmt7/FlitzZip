@@ -60,6 +60,10 @@ byte-identical; all six control timing ranges overlap. Ten Hyperfine
 version-only launches expose the separate Wine startup gap (95 vs
 12 ms). Repeat on native Windows with WPR before proposing loader changes.
 [Adjacent-block evidence](docs/development/competitive-performance.md#exact-adjacent-block-trial-reuse)
+The related in-place batch prototype improved isolated codec work but
+not the complete archive workflow across both real file-tree series.
+Retain the original batch path and its added independent regression test.
+[Batch trial evidence](docs/development/competitive-performance.md#rejected-in-place-batch-reuse-extension)
 
 The December 5 comparison used current 7-Zip 26.06, standalone Zstd 1.6.0,
 Hyperfine 2.0.0, DiskSpd 2.3 and fio 3.43. All 56 measured/preflight
@@ -91,6 +95,9 @@ portable, installed and repaired FLZIP checks covering six CPU wire
 methods, MSI repair/uninstall and the portable GUI rehearsal. It resolves
 the earlier package fixture's obsolete four-method expectation.
 [Exact hosted run](https://github.com/strmt7/FlitzZip/actions/runs/47502320700)
+The wider-motif candidate also completed its native Windows CPU package
+rehearsal successfully.
+[Wider-motif hosted run](https://github.com/strmt7/FlitzZip/actions/runs/47503158060)
 
 CPU package routing now agrees between the hosted workflow and the local
 verification planner across all 1,238 tracked paths. The planner previously
