@@ -120,10 +120,17 @@ patterns and repeated blocks, provision both ArchiveReaders and
 CurrentComparators and use the existing size tool:
 
 ```powershell
-tools\compare_format_sizes.ps1 -CurrentZstd -SizeKiB 16384,65536 `
-    -Profiles ExactPattern,SparsePattern,RepeatedBlock,NearBlock,Incompressible `
-    -Levels 1,2,3,4,5,6,7,8,9 -Formats flzip,zst
+tools\compare_format_sizes.ps1 -CurrentZstd -SizeKiB 16384 `
+    -Profiles ExactPattern -Levels 1,5 -Formats flzip,zst
 ```
+
+This example admits six creates/readbacks with a 400 MiB conservative
+write estimate. Select a single effort for 32 MiB inputs; the three
+rows per effort are native FLZIP, native Zst and standalone Zstd.
+The 512 MiB per-invocation write budget is unchanged. A 64 MiB input
+with both formats is refused even at one effort. Do not bypass the
+budget by automatically looping over every combination; select cases
+needed for a specific ratio comparison.
 
 The new profiles are opt-in. ExactPattern repeats a 64-byte motif;
 SparsePattern changes one byte every 512 KiB after offset 4096.

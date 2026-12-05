@@ -1182,15 +1182,35 @@ $comparisonAst = [Management.Automation.Language.Parser]::ParseFile(
 if ($parseErrors.Count -ne 0) { throw 'Comparison size script did not parse.' }
 $comparisonDefinitions = $comparisonAst.FindAll({ param($node)
     $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
-    $node.Name -in @('Get-ComparisonSourceBuffer', 'Get-ComparisonZstdLevel')
+    $node.Name -in @('Get-ComparisonSourceBuffer', 'Get-ComparisonZstdLevel', 'Get-ComparisonPlan')
 }, $false)
-if ($comparisonDefinitions.Count -ne 2) { throw 'Missing comparison fixture functions.' }
+if ($comparisonDefinitions.Count -ne 3) { throw 'Missing comparison fixture functions.' }
 foreach ($definition in $comparisonDefinitions) { . ([scriptblock]::Create($definition.Extent.Text)) }
 $mappedLevels = @(1, 2, 3, 4, 5, 9, 15, 19, 22)
 for ($effort = 1; $effort -le 9; $effort++) {
     if ((Get-ComparisonZstdLevel -Level $effort) -ne $mappedLevels[$effort - 1]) {
         throw "Unexpected standalone Zstandard mapping for effort $effort."
     }
+}
+$comparisonFormats = @(
+    [pscustomobject]@{ Key = 'flzip'; LevelAware = $true }
+    [pscustomobject]@{ Key = 'zst'; LevelAware = $true }
+)
+$comparisonPlan = Get-ComparisonPlan -FormatRows $comparisonFormats -SizeKiB @(16384) -ProfileCount 1 -LevelCount 2
+if ($comparisonPlan.cases_per_fixture -ne 6 -or $comparisonPlan.planned_bytes -ne 400MB -or -not $comparisonPlan.admitted) {
+    throw 'Unexpected bounded two-effort comparison footprint.'
+}
+$comparisonPlan = Get-ComparisonPlan -FormatRows $comparisonFormats -SizeKiB @(32768) -ProfileCount 1 -LevelCount 1
+if ($comparisonPlan.cases_per_fixture -ne 3 -or $comparisonPlan.planned_bytes -ne 416MB -or -not $comparisonPlan.admitted) {
+    throw 'Unexpected bounded 32 MiB comparison footprint.'
+}
+$comparisonPlan = Get-ComparisonPlan -FormatRows $comparisonFormats -SizeKiB @(65536) -ProfileCount 1 -LevelCount 1
+if ($comparisonPlan.planned_bytes -ne 832MB -or $comparisonPlan.admitted) {
+    throw 'Oversized comparison must be refused.'
+}
+$tarPlan = Get-ComparisonPlan -FormatRows @([pscustomobject]@{ Key = 'tar'; LevelAware = $false }) -SizeKiB @(1024) -ProfileCount 1 -LevelCount 9
+if ($tarPlan.cases_per_fixture -ne 3 -or $tarPlan.planned_bytes -ne 13MB -or -not $tarPlan.admitted) {
+    throw 'Level-independent TAR comparison must count both independent producers.'
 }
 $comparisonHash = [Security.Cryptography.SHA256]::Create()
 try {

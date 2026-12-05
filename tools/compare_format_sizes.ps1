@@ -1,6 +1,6 @@
 param(
     [string]$Configuration = 'Release',
-    [ValidateSet(4, 1024, 16384, 65536)][int[]]$SizeKiB = @(4, 1024),
+    [ValidateSet(4, 1024, 16384, 32768, 65536)][int[]]$SizeKiB = @(4, 1024),
     [ValidateSet('Text', 'SparseRecord', 'Incompressible', 'ExactPattern', 'SparsePattern', 'RepeatedBlock', 'NearBlock')][string[]]$Profiles = @('Text', 'SparseRecord', 'Incompressible'),
     [ValidateSet(1, 2, 3, 4, 5, 6, 7, 8, 9)][int[]]$Levels = @(5),
     [ValidateSet(256, 512, 1024, 2048, 4096, 8192, 16384)][int]$NativeBlockSizeKiB = 8192,
@@ -53,6 +53,29 @@ $formatRows = @(
     [pscustomobject]@{ Key = 'cpio.gz'; Extension = '.cpio.gz'; LevelAware = $true }
     [pscustomobject]@{ Key = 'ar'; Extension = '.ar'; LevelAware = $false }
 )
+
+# Purpose: Account for product and peer creates/readbacks before admitting a size-only matrix.
+# Inputs: Selected format rows, requested fixture sizes, profile count and effort count.
+# Outputs: Exact case count per fixture, conservative write footprint and budget decision.
+function Get-ComparisonPlan {
+    param([object[]]$FormatRows, [int[]]$SizeKiB, [int]$ProfileCount, [int]$LevelCount)
+    $nativeCases = 0
+    foreach ($format in $FormatRows) {
+        $nativeCases += if ($format.LevelAware) { $LevelCount } else { 1 }
+    }
+    $externalCases = @('zip', 'gz', 'bz2', 'zst' |
+        Where-Object { $_ -in $FormatRows.Key }).Count * $LevelCount
+    $externalCases += @('tar', 'tar', 'tar.gz', 'tar.bz2', 'tar.zst' |
+        Where-Object { $_ -in $FormatRows.Key }).Count
+    $cases = $nativeCases + $externalCases
+    $plannedBytes = [int64](($SizeKiB | Measure-Object -Sum).Sum) * 1KB * $ProfileCount *
+        (1 + 4 * $cases)
+    return @{
+        cases_per_fixture = $cases
+        planned_bytes = $plannedBytes
+        admitted = $plannedBytes -le 512MB
+    }
+}
 
 # Purpose: Run one native CLI without shell command construction or implicit success assumptions.
 # Inputs: Absolute executable path, argument array, working directory, and diagnostic label.
@@ -249,19 +272,10 @@ if ($Formats.Count -gt 0) {
     if ($unknown.Count -gt 0) { throw "Unknown or extract-only comparison formats: $($unknown -join ', ')" }
     $formatRows = @($formatRows | Where-Object { $_.Key -in $Formats })
 }
-$nativeCasesPerFixture = 0
-foreach ($format in $formatRows) {
-    $nativeCasesPerFixture += if ($format.LevelAware) { $Levels.Count } else { 1 }
-}
-$externalCasesPerFixture = @('zip', 'gz', 'bz2', 'zst' |
-    Where-Object { $_ -in $formatRows.Key }).Count * $Levels.Count
-$externalCasesPerFixture += @('tar', 'tar', 'tar.gz', 'tar.bz2', 'tar.zst' |
-    Where-Object { $_ -in $formatRows.Key }).Count
-$casesPerFixture = $nativeCasesPerFixture + $externalCasesPerFixture
-$plannedBytes = [int64](($SizeKiB | Measure-Object -Sum).Sum) * 1KB * $Profiles.Count *
-    (1 + 4 * $casesPerFixture)
-if ($plannedBytes -gt 512MB) {
-    throw 'Comparison plan exceeds the 512 MiB conservative filesystem-write budget; select fewer cases.'
+$plan = Get-ComparisonPlan -FormatRows $formatRows -SizeKiB $SizeKiB -ProfileCount $Profiles.Count -LevelCount $Levels.Count
+$casesPerFixture = $plan.cases_per_fixture
+if (-not $plan.admitted) {
+    throw "Comparison plan exceeds the 512 MiB conservative filesystem-write budget ($($plan.planned_bytes) bytes); select fewer cases."
 }
 if (-not $OutputJson) { $OutputJson = Join-Path $repo ('out\benchmarks\format-sizes-' + [guid]::NewGuid().ToString('N') + '.json') }
 $fullOutput = [IO.Path]::GetFullPath($OutputJson)
@@ -377,7 +391,7 @@ try {
         recorded_utc = (Get-Date).ToUniversalTime().ToString('o')
         source_commit = $commit
         source_dirty = $dirty
-        source_generator = 'compare_format_sizes.ps1/v2; deterministic .NET Random seed 912817; file timestamps 2000-01-01T00:00:00Z'
+        source_generator = 'compare_format_sizes.ps1/v3; deterministic .NET Random seed 912817; file timestamps 2000-01-01T00:00:00Z'
         tools = $tools
         cases = $results
     }
