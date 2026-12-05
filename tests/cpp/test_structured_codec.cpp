@@ -3,11 +3,15 @@
 #include "core/structured/structured_codec.hpp"
 #include "core/structured/structured_memory.hpp"
 #include "core/result.hpp"
+#include "zstd/zstd_runtime.hpp"
 #include "test_flzip_helpers.hpp"
 #include "test_util.hpp"
 #include "../../tools/research/structured_codec_tests.hpp"
 
+#include <array>
 #include <fstream>
+#include <memory>
+#include <utility>
 #include <iterator>
 
 namespace {
@@ -25,6 +29,77 @@ std::vector<std::byte> numeric_source(std::size_t extent) {
         }
     }
     return result;
+}
+
+// Purpose: Compare the pinned native and configured one-shot base frames and the two selector APIs.
+// Inputs: Stable source bytes and one valid native base effort.
+// Outputs: Exact checksum-only framing difference, equal structured candidate bytes and trial accounting.
+void require_native_reference_equivalence(std::span<const std::byte> source, int level) {
+    const auto& runtime = flitzzip::zstd_runtime();
+    const auto release = [&runtime](flitzzip::ZstdCompressionContext* context) {
+        runtime.free_compression_context(context);
+    };
+    using Context = std::unique_ptr<flitzzip::ZstdCompressionContext, decltype(release)>;
+    Context ordinary(runtime.create_compression_context(), release);
+    Context configured(runtime.create_compression_context(), release);
+    REQUIRE_TRUE(ordinary && configured);
+    const auto bound = runtime.block_compress_bound(source.size());
+    std::vector<std::byte> previous(bound), checksummed(bound);
+    std::size_t base = 0U, winner = source.size();
+    for (int effort = 1; effort <= level; ++effort) {
+        base = runtime.compress_block_with_context(ordinary.get(), previous.data(), previous.size(), source.data(),
+                                                   source.size(), effort);
+        REQUIRE_TRUE(!runtime.is_error(base));
+        winner = std::min(winner, base);
+    }
+    for (const auto [parameter, value] : std::array{std::pair{flitzzip::kZstdCompressionLevelParameter, level},
+                                                    std::pair{flitzzip::kZstdContentChecksumParameter, 1},
+                                                    std::pair{flitzzip::kZstdContentSizeParameter, 1}}) {
+        REQUIRE_TRUE(!runtime.is_error(runtime.set_compression_parameter(configured.get(), parameter, value)));
+    }
+    const auto size = runtime.compress_configured_block(configured.get(), checksummed.data(), checksummed.size(),
+                                                        source.data(), source.size());
+    REQUIRE_TRUE(!runtime.is_error(size));
+    REQUIRE_EQ(size, base + 4U);
+    REQUIRE_TRUE(base >= 5U);
+    REQUIRE_TRUE(std::ranges::equal(std::span(previous).first(4U), std::span(checksummed).first(4U)));
+    REQUIRE_EQ(previous[4] ^ checksummed[4], std::byte{4});
+    REQUIRE_TRUE(
+        std::ranges::equal(std::span(previous).subspan(5U, base - 5U), std::span(checksummed).subspan(5U, base - 5U)));
+    flitzzip::structured::StructuredCodecWorkspace codec(source.size(), level);
+    for (const auto policy :
+         {flitzzip::structured::Policy::PortfolioAdaptive, flitzzip::structured::Policy::PortfolioMarkers}) {
+        flitzzip::structured::Counters direct_counts, native_counts;
+        const auto direct = codec.select_compact_payload(source, policy, winner, direct_counts);
+        const auto native =
+            codec.select_compact_payload_from_native_reference(source, policy, winner, base, native_counts);
+        REQUIRE_EQ(native, direct);
+        REQUIRE_EQ(native_counts.screened_widths, direct_counts.screened_widths);
+        REQUIRE_EQ(native_counts.sample_frames, direct_counts.sample_frames);
+        REQUIRE_EQ(native_counts.full_trials, direct_counts.full_trials);
+        REQUIRE_EQ(native_counts.high_plain_trials, direct_counts.high_plain_trials);
+    }
+}
+
+// Purpose: Keep the source-sized checksum-only equivalence an executable pinned-runtime contract.
+// Inputs: Numeric and opaque sources at dictionary-size boundaries and base efforts one, five and nine.
+// Outputs: Every actual frame/selection pair retains its exact bytes; future runtime changes requalify the assumption.
+TEST_CASE(flzip_cpu_structured_native_base_reference_equivalence) {
+    for (const auto extent : {4096U, 16385U, 131073U, 1048576U}) {
+        const auto numeric = numeric_source(extent);
+        std::vector<std::byte> opaque(extent);
+        std::uint32_t state = 0xCAFEBABEU;
+        for (auto& value : opaque) {
+            state ^= state << 13U;
+            state ^= state >> 17U;
+            state ^= state << 5U;
+            value = static_cast<std::byte>(state & 255U);
+        }
+        for (const auto level : {1, 5, 9}) {
+            require_native_reference_equivalence(numeric, level);
+            require_native_reference_equivalence(opaque, level);
+        }
+    }
 }
 
 // Purpose: Run the shared exact coordinate and independent codec contracts in ordinary product testing.

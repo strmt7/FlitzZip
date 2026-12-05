@@ -294,9 +294,10 @@ std::vector<std::byte> try_deflate_block(std::span<const std::byte> block, int c
 
 // Purpose: Retain the smallest complete Zstandard frame across all policies admitted by the requested effort.
 // Inputs: A non-fill block, CPU policy (including optional maximum trials/checkpoint), exclusive context and scratch.
-// Outputs: Returns a frame smaller than raw or empty, retaining earlier ties; throws on runtime failure.
+// Outputs: Returns the strict winner or empty and reports the actual requested base frame size, even when it loses.
 std::vector<std::byte> try_zstd_block(std::span<const std::byte> block, const ArchiveCodecOptions& options,
-                                      ZstdCompressionContext* context, std::vector<std::byte>& trial) {
+                                      ZstdCompressionContext* context, std::vector<std::byte>& trial,
+                                      std::size_t& base_frame_bytes) {
     const auto& zstd = zstd_runtime();
     const auto bound = zstd.block_compress_bound(block.size());
     if (zstd.is_error(bound) || bound < block.size() ||
@@ -321,9 +322,10 @@ std::vector<std::byte> try_zstd_block(std::span<const std::byte> block, const Ar
         if (written < block.size() && (best.empty() || written < best.size())) {
             best.assign(trial.begin(), trial.begin() + static_cast<std::ptrdiff_t>(written));
         }
+        return written;
     };
     for (int effort = 1; effort <= options.compression_level; ++effort) {
-        consider(effort);
+        base_frame_bytes = consider(effort);
     }
     if (options.cpu_maximum) {
         consider(19);
@@ -356,7 +358,8 @@ struct CpuEncodeWorkspace {
 // Inputs: Stable eligible source, current native winner, admitted options and exclusive worker state.
 // Outputs: Replaces the winner only with a strictly smaller complete compact payload.
 void consider_structured_block(std::span<const std::byte> block, EncodedBlockWork& work,
-                               const ArchiveCodecOptions& options, CpuEncodeWorkspace& workspace) {
+                               const ArchiveCodecOptions& options, CpuEncodeWorkspace& workspace,
+                               std::size_t base_frame_bytes) {
     if (!workspace.structured_codec || workspace.structured_capacity < block.size()) {
         workspace.structured_codec.reset();
         workspace.structured_codec = std::make_unique<structured::StructuredCodecWorkspace>(
@@ -364,9 +367,9 @@ void consider_structured_block(std::span<const std::byte> block, EncodedBlockWor
         workspace.structured_capacity = block.size();
     }
     structured::Counters counters;
-    auto candidate = workspace.structured_codec->select_compact_payload(
+    auto candidate = workspace.structured_codec->select_compact_payload_from_native_reference(
         block, options.cpu_maximum ? structured::Policy::PortfolioMarkers : structured::Policy::PortfolioAdaptive,
-        work.descriptor.encoded_len, counters);
+        work.descriptor.encoded_len, base_frame_bytes, counters);
     if (candidate) {
         work.descriptor.kind = BlockKind::CpuStructured;
         work.descriptor.encoded_len = static_cast<std::uint32_t>(candidate->size());
@@ -425,8 +428,9 @@ EncodedBlockWork encode_cpu_block(std::span<const std::byte> block, const Archiv
             throw ArchiveError("Zstandard native compression context allocation failed");
         }
     }
+    std::size_t base_frame_bytes = 0U;
     auto compressed = use_zstd
-                          ? try_zstd_block(block, options, workspace.context.get(), workspace.trial)
+                          ? try_zstd_block(block, options, workspace.context.get(), workspace.trial, base_frame_bytes)
                           : try_deflate_block(block, options.compression_level, workspace.deflate, workspace.trial);
     if (!compressed.empty()) {
         work.descriptor.kind = use_zstd ? BlockKind::CpuZstd : BlockKind::Deflate;
@@ -434,7 +438,7 @@ EncodedBlockWork encode_cpu_block(std::span<const std::byte> block, const Archiv
         work.payload = std::move(compressed);
     }
     if (use_zstd && options.cpu_structured) {
-        consider_structured_block(block, work, options, workspace);
+        consider_structured_block(block, work, options, workspace, base_frame_bytes);
         if (options.cpu_lzma2) {
             auto candidate = select_native_lzma2_payload(block, work.descriptor.encoded_len, options.encode_checkpoint);
             if (candidate) {

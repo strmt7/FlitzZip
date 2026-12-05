@@ -483,6 +483,127 @@ Next:
    UI exposure remains a separate shared-options task. Do not
    treat this CPU-only checkpoint as physical HIP qualification.
 
+### Reuse the measured native base frame
+
+A native worker already evaluates every ordinary frame from level
+one through its base effort. The structured selector previously
+compressed the complete original block again at the base effort
+with a checksum and materialized the ordinary/raw FZC1 record,
+even when only a native structured candidate could be serialized.
+
+The pinned Zstd 1.5.7 source establishes the exact relationship.
+The simple dictionary-free compression entry point obtains
+source-sized parameters in no-attach-dictionary mode and calls
+the common compression-end path. The configured one-shot entry
+point automatically pledges that same source extent, resolves
+the same parameter mode and takes the direct compression-end
+shortcut with its full output bound. The checksum option changes
+the frame descriptor bit and appends the four-byte content
+checksum; it does not change its block compression body.
+[RFC 8878, Zstandard frame structure](https://www.rfc-editor.org/rfc/rfc8878.html#section-3.1.1)
+and the [pinned API manual](https://meta.github.io/zstd/doc/api_manual_latest.html)
+were checked through the repository research reader.
+
+The isolated Win64 equivalence probe
+`03b5afbbe3c95a4ecc3faa81461956ad78e3adc1a6d7331c3a54ecfd9c88d198`
+uses the same product runtime. It compares 75 actual source/effort
+configurations (101 independently framed blocks) and 135 synthetic
+boundary cases, covering numeric, opaque and literal text from
+4 KiB through 8 MiB at levels one, five and nine. All 236 complete
+frame pairs have identical magic, descriptor byte differing only
+by bit 2, identical compressed body and exactly four additional
+checksum bytes; all checksummed frames restore their exact source.
+
+The native writer now retains the actual requested base-level
+ordinary frame size even if a lower effort or a high ordinary
+frame wins. It supplies that measured size plus the four checksum
+bytes to the existing logical selector. The research raw tie rule
+still clamps that baseline to the source extent. Candidate
+screening, 3% admission, portfolio ordering and marker admission
+use exactly that logical baseline; they do not substitute the
+smaller native minimum or the high-effort result. The native
+ordinary winner remains the strict final compact payload ceiling.
+
+One shared record-selection state separates the logical size and
+subtype from owned bytes. Native selection has no materialized
+ordinary/raw baseline, eliminating both its full frame call and
+its unused record allocation. Actual structured winners retain
+the same record/body; the generic research path still materializes
+its exact ordinary record because it can serialize it. The
+direct product contract compares 24 numeric/opaque boundary and
+effort configurations through both APIs and all trial counters.
+Future runtime pins must requalify the checksum-only relation.
+The existing conservative workspace admission remains unchanged
+until its peak allocation bound is separately reevaluated.
+
+The first actual paired practical-profile study uses five
+alternating old/new verified creations on each of twelve
+source/effort combinations (120 complete archives). Every
+complete archive SHA-256 is identical. Median of the per-case
+creation medians improves by 17.33% internally and 11.37%
+in wall time. Eleven of twelve cases improve in both metrics;
+the level-one globe case is +1.0% internal / +0.9% wall with
+overlapping ranges. Six of 24 measured old/new ranges are
+disjoint in the favorable direction and none in the adverse
+direction.
+
+| Source / base effort | Internal verified creation median change | Wall median change |
+| --- | ---: | ---: |
+| Globe middle / 9 | -20.4% | -18.3% |
+| Household first f64 / 9 | -18.4% | -17.1% |
+| Air-quality CSV / 9 | -15.5% | -16.2% |
+| Battery JSON / 9 | -17.3% | -9.4% |
+| Project control / 9 | -17.2% | -10.7% |
+| Opaque control / 9 | -21.7% | -12.0% |
+| SQLite source / 9 | -17.3% | -13.4% |
+| Kennedy XLS / 9 | -23.2% | -16.2% |
+
+The 70 alternating standard-profile controls also reproduce
+their exact archive/source hashes. All 42 timing ranges
+overlap. Per-case median creation/verify/restore wall changes
+are +0.31% / -3.48% / +0.34%; internal changes are -3.61% /
+-1.28% / +0.55%. The opaque restore internal median remains
+noisy (+34.2%, wall +6.9%); the workbook create median is
++24.4% internally (+15.8% wall), with overlapping ranges.
+Do not claim a default performance improvement or extrapolate
+these development-host timings to physical Windows.
+
+The final product executable
+`f1146be11502bc8b01e4039c95860e10c267ff5a1f95f8af5db6a0e49af4678d`
+reproduces all 174 earlier ordinary/structured archive hashes
+and all 30 complete CPU portfolio hashes, with exact independent
+portfolio readback. All seven structured cases (including the
+new base-reference contract), five LZMA2 cases and the complete
+standard-library native interoperability fixtures pass. The final
+research executable `c7e6432a587d42235ef5943e3381ee8003f38c936ccd4ed4dc02814f701d83ca`
+reproduces all 681 earlier FZC1 hashes. No wire, subtype,
+candidate threshold or installed runtime dependency changes.
+
+#### Follow-up evidence and candidate direction
+
+- The [2026 Algorithmic Information Theory compression challenge](https://arxiv.org/abs/2606.17712)
+  evaluates 117 valid submissions with hidden heterogeneous
+  test data and bounded memory. Its ratio/time/Pareto results
+  motivate independent holdouts rather than optimizing only the
+  existing winning inputs. Retain separate matched size, creation,
+  verification and recovery measurements.
+- The [latest GPX preprint revision](https://arxiv.org/abs/2610.02236v5)
+  (November 16, 2026) describes GPU lag screening for headerless
+  interleaved 16-bit streams. It is not a CPU comparison or
+  proof of transfer to FlitzZip. A separate future CPU hypothesis
+  is reversible lag-aware numeric prediction, using our existing
+  exact sampling and strict complete-body selection. Evaluate
+  independently licensed real multichannel streams and adverse
+  ordinary controls before proposing any new subtype.
+- Keep the historical Silesia cohort on its existing permission
+  hold; do not silently use it for new benchmarks. Use the
+  reviewed licensed inputs and explicit source SHA-256 receipts,
+  with no payload redistribution.
+- Next extend the existing CPU checksum-only verification and
+  exact repeated-frame reuse to the new CPU methods, then check
+  real repeated and mixed archives against both earlier product
+  profiles. Preserve full/selected restoration and old wire bytes.
+
 ## Phase 5 — Release and physical-machine handoff
 
 Complete the current CPU package and native Windows 11 recovery

@@ -110,9 +110,17 @@ than the prior combined mode and strongest tested Zstd 1.6.0 19/22;
 nine structured controls retain exact earlier bytes. All 30
 actual archives restore through the product and independent
 Python decoder. [Native portfolio research](docs/development/alternate-ordinary-codec-research.md#pinned-sdk-and-native-portfolio-checkpoint)
-Next eliminate redundant structured baseline allocation and
-frame work where exact equivalence is proven, keep defaults
-unchanged and defer physical CPU/GPU qualification until the
+The native structured selector now reuses the exact measured
+base frame size and omits its redundant full-frame call and
+unused ordinary/raw record allocation. All 120 matched
+practical creates retain exact archive bytes; per-case
+median verified creation improves 17.3% internally and
+11.4% wall (11/12 workloads improve). Default controls
+show no confirmed broad regression.
+[Native reference reuse](docs/development/structured-profile-promotion.md#reuse-the-measured-native-base-frame)
+Next extend direct CPU CRC verification and repeat-frame
+recovery for both new methods, keep defaults unchanged
+and defer physical CPU/GPU qualification until the
 reference machine is available. [Reusable engine checkpoint](docs/development/structured-profile-promotion.md#reusable-engine-checkpoint)
 
 The optional non-installed research now materializes exact structured

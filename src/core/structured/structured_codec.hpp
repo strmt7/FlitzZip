@@ -92,6 +92,16 @@ class StructuredCodecWorkspace {
                                                                                std::size_t previous_stored_bytes,
                                                                                Counters& counters);
 
+    // Purpose: Select the same native compact portfolio without recompressing or copying the ordinary baseline.
+    // Inputs: Stable source, native adaptive/exhaustive policy, actual previous stored-size ceiling and
+    // actual unchecksummed native base-level Zstandard frame size, including losing base frames.
+    // Outputs: Strictly smaller owned compact payload or no replacement; preserves the existing logical selection.
+    // The pinned one-shot checksum size equivalence is covered by a direct native contract.
+    [[nodiscard]] std::optional<std::vector<std::byte>>
+    select_compact_payload_from_native_reference(std::span<const std::byte> source, Policy policy,
+                                                 std::size_t previous_stored_bytes,
+                                                 std::size_t ordinary_base_frame_bytes, Counters& counters);
+
     // Purpose: Restore one compact structured subtype/width/body without constructing an FZC1 record.
     // Inputs: Borrowed strictly smaller structured payload and its exact exclusive decoded output.
     // Outputs: Exact source bytes or throws on unsupported subtype, geometry or codec failure.

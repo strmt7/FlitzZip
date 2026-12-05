@@ -240,51 +240,67 @@ std::optional<Bytes> palette_record(View source, std::size_t baseline, SampleTri
     return std::nullopt;
 }
 
+// A logical prior winner can be represented by size/kind alone in the
+// native selector. Research retains its complete ordinary record because
+// it may actually serialize that record; structured candidates own theirs.
+struct RecordWinner {
+    std::size_t stored_bytes = 0U;
+    std::byte kind{};
+    Bytes record;
+
+    // Purpose: Replace the logical winner with a materialized complete record.
+    // Inputs: Owned FZC1 candidate already selected by strict size comparison.
+    // Outputs: Updates logical body size, subtype and exclusive record ownership.
+    void retain(Bytes candidate) {
+        stored_bytes = candidate.size() - kRecordBytes;
+        kind = candidate.front();
+        record = std::move(candidate);
+    }
+};
+
 // Purpose: Admit expensive high ordinary trials after the complete base decision.
-// Inputs: Exact ordinary payload extent and selected serialized base record.
-// Outputs: Adaptive high policy can skip only an existing structured winner
-// with at least 30% ordinary payload savings; exact maximum always tries both.
+// Inputs: Exact ordinary baseline, selected subtype and selected stored body extent.
+// Outputs: Adaptive high policy skips a structured winner saving at least 30%; exact maximum tries both.
+bool admit_high_ordinary_choice(Policy policy, std::size_t baseline, std::byte kind, std::size_t stored_bytes) {
+    if (!is_maximum_policy(policy)) {
+        return false;
+    }
+    return policy == Policy::PortfolioMaximum || kind <= std::byte{1} || stored_bytes * 10U > baseline * 7U;
+}
+
 bool admit_high_ordinary(Policy policy, std::size_t baseline, View record) {
     if (!is_maximum_policy(policy)) {
         return false;
     }
-    return policy == Policy::PortfolioMaximum || record[0] <= std::byte{1} ||
-           (record.size() - kRecordBytes) * 10U > baseline * 7U;
+    return admit_high_ordinary_choice(policy, baseline, record[0], record.size() - kRecordBytes);
 }
 
 // Purpose: Retain the exact minimum of the prior record and two high ordinary frames.
 // Inputs: Immutable source, exclusive codec at base structured effort and
-// current complete record; counters record actual high-effort ordinary calls.
-// Outputs: Replaces result only on strict complete-payload savings. Format
-// and earlier policy bytes remain unchanged; ties retain the prior record.
-void consider_high_ordinary(View source, CodecWorkspace& codec, Counters& counters, Bytes& result) {
+// current logical winner; counters record actual high-effort ordinary calls.
+// Outputs: Replaces result only on strict complete-payload savings; ties retain the previous result.
+void consider_high_ordinary(View source, CodecWorkspace& codec, Counters& counters, RecordWinner& result) {
     for (const auto level : {19, 22}) {
         const auto frame = codec.encode_high_ordinary(source, level);
         ++counters.high_plain_trials;
-        if (frame.size() < result.size() - kRecordBytes) {
-            result = make_record(source.size(), frame, {}, false);
+        if (frame.size() < result.stored_bytes) {
+            result.retain(make_record(source.size(), frame, {}, false));
         }
     }
 }
 
-// Purpose: Retain the baseline or a smaller exact transform representation.
-// Inputs: Nonempty source, explicit independent research policy and exclusive codec.
-// Outputs: Serialized record; sampled/decimal/hybrid trial at most one complete
-// transform and require at least 3% payload savings. Portfolio retains the
-// smaller hybrid-palette or text-mixed result. The extended portfolio also
-// compares the marker result. Maximum additionally compares two high-effort
-// ordinary frames. Oracle is numeric size research.
-Bytes encode_record_impl(View source, Policy policy, CodecWorkspace& codec, Counters& counters) {
-    const auto plain = codec.encode(source);
-    auto result = plain.size() < source.size() ? make_record(source.size(), plain, {}, false)
-                                               : make_record(source.size(), source, {}, true);
-    const auto baseline = result.size() - kRecordBytes;
+// Purpose: Evaluate the exact existing candidate policy against an admitted logical ordinary baseline.
+// Inputs: Nonempty source, explicit policy, reusable codec, counters and current logical winner.
+// Outputs: Retains the same strict candidate/tie ordering; materializes a record only for a selected representation.
+void consider_record_candidates(View source, Policy policy, CodecWorkspace& codec, Counters& counters,
+                                RecordWinner& result) {
+    const auto baseline = result.stored_bytes;
     const auto consider = [&](const ResearchCandidate& candidate) {
         if (const auto frame = encode_candidate_frame(source, candidate, codec)) {
             ++counters.full_trials;
-            if (frame->bytes.size() < result.size() - kRecordBytes &&
+            if (frame->bytes.size() < result.stored_bytes &&
                 (policy == Policy::Oracle || frame->bytes.size() * 100U <= baseline * 97U)) {
-                result = make_record_kind(source.size(), frame->bytes, frame->kind, frame->width);
+                result.retain(make_record_kind(source.size(), frame->bytes, frame->kind, frame->width));
             }
         }
     };
@@ -305,8 +321,8 @@ Bytes encode_record_impl(View source, Policy policy, CodecWorkspace& codec, Coun
         }
         if (is_palette_policy(policy) || is_portfolio_policy(policy)) {
             if (auto palette = palette_record(source, baseline, trials, codec, counters);
-                palette && palette->size() < result.size()) {
-                result = std::move(*palette);
+                palette && palette->size() - kRecordBytes < result.stored_bytes) {
+                result.retain(std::move(*palette));
             }
         }
     }
@@ -317,29 +333,57 @@ Bytes encode_record_impl(View source, Policy policy, CodecWorkspace& codec, Coun
                                                                     : LiteralPolicy::Mixed;
         if (const auto payload = encode_literal_payload(source, baseline * 97U / 100U, literal_policy, encode)) {
             ++counters.full_trials;
-            if (payload->size() < result.size() - kRecordBytes) {
-                result = make_record_kind(source.size(), *payload, kLiteralRecordKind, 0U);
+            if (payload->size() < result.stored_bytes) {
+                result.retain(make_record_kind(source.size(), *payload, kLiteralRecordKind, 0U));
             }
         }
     }
     // Practical adaptive admission retains an already selected structured
     // representation. Only ordinary/raw blocks need the extra marker family.
-    const auto marker_admitted = policy != Policy::PortfolioAdaptive || result[0] <= std::byte{1};
+    const auto marker_admitted = policy != Policy::PortfolioAdaptive || result.kind <= std::byte{1};
     if (is_marker_policy(policy) && marker_admitted) {
         const auto encode = [&codec](View input) { return codec.encode(input); };
         // A tighter complete-payload budget cannot lose a winning marker
         // record; it can skip numeric frames when the skeleton alone loses.
-        const auto budget = std::min(baseline * 97U / 100U, result.size() - kRecordBytes - 1U);
+        const auto budget = std::min(baseline * 97U / 100U, result.stored_bytes - 1U);
         if (const auto payload = encode_marker_payload(source, budget, encode)) {
             ++counters.full_trials;
-            result = make_record_kind(source.size(), *payload, kMarkerRecordKind, 0U);
+            result.retain(make_record_kind(source.size(), *payload, kMarkerRecordKind, 0U));
         }
     }
-    if (admit_high_ordinary(policy, baseline, result)) {
+    if (admit_high_ordinary_choice(policy, baseline, result.kind, result.stored_bytes)) {
         consider_high_ordinary(source, codec, counters, result);
     }
     codec.checkpoint();
-    return result;
+}
+
+// Purpose: Retain the complete prior research record or the exact smaller candidate.
+// Inputs: Nonempty source, explicit policy and exclusive codec.
+// Outputs: Owned FZC1 record; all previous research framing and candidate ordering remain identical.
+Bytes encode_record_impl(View source, Policy policy, CodecWorkspace& codec, Counters& counters) {
+    const auto plain = codec.encode(source);
+    RecordWinner result;
+    result.retain(plain.size() < source.size() ? make_record(source.size(), plain, {}, false)
+                                               : make_record(source.size(), source, {}, true));
+    consider_record_candidates(source, policy, codec, counters, result);
+    return std::move(result.record);
+}
+
+// Purpose: Reuse the already measured native base frame as the logical research ordinary baseline.
+// Inputs: Source, one explicit native structured policy and the actual unchecksummed base frame size.
+// Outputs: Materialized structured candidate only if it wins the same logical selection as before.
+Bytes select_record_from_native_reference(View source, Policy policy, CodecWorkspace& codec, Counters& counters,
+                                          std::size_t ordinary_base_frame_bytes) {
+    // The pinned Zstd one-shot paths share the source-sized parameters and
+    // compression body. Setting the checksum flag changes one header bit and
+    // appends exactly four bytes (RFC 8878). Preserve the prior raw tie rule.
+    constexpr std::size_t content_checksum_bytes = 4U;
+    const auto checksummed = ordinary_base_frame_bytes + content_checksum_bytes;
+    RecordWinner result{.stored_bytes = std::min(source.size(), checksummed),
+                        .kind = checksummed < source.size() ? std::byte{1} : std::byte{0}};
+    codec.checkpoint();
+    consider_record_candidates(source, policy, codec, counters, result);
+    return std::move(result.record);
 }
 
 // Purpose: Restore an admitted subtype/width and body into the exact output extent.
@@ -458,26 +502,60 @@ std::vector<std::byte> StructuredCodecWorkspace::encode_record(std::span<const s
     return structured_detail::encode_record_impl(source, policy, impl_->codec, counters);
 }
 
+namespace {
+
+// Purpose: Convert a selected complete structured record to its compact native body.
+// Inputs: An optional materialized record and strict previous native stored-size ceiling.
+// Outputs: Owned subtype/width/body, with no replacement on missing, ordinary, equal or larger results.
+std::optional<std::vector<std::byte>> compact_record_if_smaller(std::vector<std::byte> record,
+                                                                std::size_t previous_stored_bytes) {
+    constexpr auto compact_prefix = kCompactPrefixBytes;
+    constexpr auto omitted_lengths = kResearchRecordHeaderBytes - compact_prefix;
+    if (record.empty() || record[0] <= std::byte{1} || record.size() - omitted_lengths >= previous_stored_bytes) {
+        return std::nullopt;
+    }
+    record.erase(record.begin() + compact_prefix, record.begin() + kResearchRecordHeaderBytes);
+    return std::optional{std::move(record)};
+}
+
+// Purpose: Admit the actual native winner size and avoid unnecessary candidate work.
+// Inputs: Immutable source and previous stored extent. Outputs: True when a compact body might win.
+bool admit_compact_ceiling(std::span<const std::byte> source, std::size_t previous_stored_bytes) {
+    if (previous_stored_bytes > source.size()) {
+        throw std::invalid_argument("structured compact payload ceiling exceeds source extent");
+    }
+    return previous_stored_bytes > kCompactPrefixBytes;
+}
+
+}  // namespace
+
 std::optional<std::vector<std::byte>>
 StructuredCodecWorkspace::select_compact_payload(std::span<const std::byte> source, Policy policy,
                                                  std::size_t previous_stored_bytes, Counters& counters) {
     impl_->validate_encode(source, policy);
-    if (previous_stored_bytes > source.size()) {
-        throw std::invalid_argument("structured compact payload ceiling exceeds source extent");
-    }
-    constexpr auto compact_prefix = kCompactPrefixBytes;
-    constexpr auto omitted_lengths = kResearchRecordHeaderBytes - compact_prefix;
-    if (previous_stored_bytes <= compact_prefix) {
+    if (!admit_compact_ceiling(source, previous_stored_bytes)) {
         return std::nullopt;
     }
-    auto record = structured_detail::encode_record_impl(source, policy, impl_->codec, counters);
-    if (record[0] <= std::byte{1} || record.size() - omitted_lengths >= previous_stored_bytes) {
+    return compact_record_if_smaller(structured_detail::encode_record_impl(source, policy, impl_->codec, counters),
+                                     previous_stored_bytes);
+}
+
+std::optional<std::vector<std::byte>> StructuredCodecWorkspace::select_compact_payload_from_native_reference(
+    std::span<const std::byte> source, Policy policy, std::size_t previous_stored_bytes,
+    std::size_t ordinary_base_frame_bytes, Counters& counters) {
+    impl_->validate_encode(source, policy);
+    const auto& zstd = zstd_runtime();
+    const auto bound = zstd.block_compress_bound(source.size());
+    if ((policy != Policy::PortfolioAdaptive && policy != Policy::PortfolioMarkers) || zstd.is_error(bound) ||
+        ordinary_base_frame_bytes == 0U || ordinary_base_frame_bytes > bound) {
+        throw std::invalid_argument("structured native reference or policy differs");
+    }
+    if (!admit_compact_ceiling(source, previous_stored_bytes)) {
         return std::nullopt;
     }
-    // Retain the selected allocation and move its body over the redundant
-    // FZC1 decoded/stored lengths; no extra full-candidate buffer is needed.
-    record.erase(record.begin() + compact_prefix, record.begin() + kResearchRecordHeaderBytes);
-    return std::optional{std::move(record)};
+    return compact_record_if_smaller(structured_detail::select_record_from_native_reference(
+                                         source, policy, impl_->codec, counters, ordinary_base_frame_bytes),
+                                     previous_stored_bytes);
 }
 
 void StructuredCodecWorkspace::restore_compact_payload(std::span<const std::byte> payload,

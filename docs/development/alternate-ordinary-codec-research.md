@@ -169,9 +169,9 @@ times the preceding combined mode on the 21 winning files and
 1.92 times on the nine exact ties. Both profiles run at explicit
 base effort nine on one worker. This is not a matched repeated
 physical throughput qualification. The simpler native modes remain
-available with their prior exact output policy; upcoming work
-must reduce redundant base and candidate work without sacrificing
-the measured size and compatibility.
+available with their prior exact output policy; native base-frame reuse subsequently removes a redundant
+full-frame call and raw/ordinary allocation without sacrificing
+the measured size or compatibility. [Native reference reuse](structured-profile-promotion.md#reuse-the-measured-native-base-frame)
 
 ### Final native replay and compatibility guard
 
