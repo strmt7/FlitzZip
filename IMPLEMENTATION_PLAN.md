@@ -51,6 +51,16 @@ archive cases improved and ten controls remained byte-identical.
 All 342 archive readbacks and 216 memory-only records passed.
 [Wider motif evidence](docs/development/competitive-performance.md#wider-exact-and-sparse-record-motifs)
 
+Exact adjacent CPU block reuse now eliminates duplicate expensive trial
+compression without changing complete archive bytes. On 64 MiB controls,
+opaque repeated-block codec time fell from 111 to 37 ms, mixed repeated
+blocks from 650 to 132 ms, and the latter application median from 832 to
+293 ms (standalone Zstd: 260 ms). All eight baseline archive pairs are
+byte-identical; all six control timing ranges overlap. Ten Hyperfine
+version-only launches expose the separate Wine startup gap (95 vs
+12 ms). Repeat on native Windows with WPR before proposing loader changes.
+[Adjacent-block evidence](docs/development/competitive-performance.md#exact-adjacent-block-trial-reuse)
+
 The December 5 comparison used current 7-Zip 26.06, standalone Zstd 1.6.0,
 Hyperfine 2.0.0, DiskSpd 2.3 and fio 3.43. All 56 measured/preflight
 application readback checks matched. The 305-file ZIP and its single TAR
@@ -74,6 +84,13 @@ remain with the maintainer.
 [Detailed results and reproduction](docs/development/competitive-performance.md#december-5-cpu-application-and-storage-diagnostics)
 
 ### CPU release rehearsal
+
+A complete native Windows CPU package run for the sparse-pattern
+commit passed 1,549 native correctness cases, all eight CTest suites,
+portable, installed and repaired FLZIP checks covering six CPU wire
+methods, MSI repair/uninstall and the portable GUI rehearsal. It resolves
+the earlier package fixture's obsolete four-method expectation.
+[Exact hosted run](https://github.com/strmt7/FlitzZip/actions/runs/47502320700)
 
 CPU package routing now agrees between the hosted workflow and the local
 verification planner across all 1,238 tracked paths. The planner previously

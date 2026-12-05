@@ -145,7 +145,11 @@ Each CPU range lazily owns reusable Zstandard and miniz compressor states and
 one shared trial buffer. Deflate trials reset the full codec state and preserve
 the same zlib framing and effort flags as the independent fresh-stream wrapper;
 they do not allocate another compressor for each effort. Candidates
-are evaluated sequentially and only the winner is retained. At most four ranges
+are evaluated sequentially and only the winner is retained. Within an immutable
+chunk range, an adjacent equal block can reuse a previous ordinary trial
+winner after bounded probes and complete byte equality. This does not
+share on-wire payload extents or change CRCs, and it leaves the existing
+cheap fill/pattern paths and in-place batch compaction unchanged. At most four ranges
 run per chunk. This search costs additional CPU work, especially when no later
 policy improves the first frame; it is not a CPU speedup claim. Larger effort
 budgets cannot guarantee distinct sizes or monotonically increasing measured

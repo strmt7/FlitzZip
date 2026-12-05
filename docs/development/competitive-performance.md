@@ -1095,3 +1095,84 @@ The independent package fixture retains a deliberately longer
 six CPU-written methods. Actual Windows Python under Wine again
 passed the version 1/6/9/10/11 and staged-member checks. Raw evidence
 is retained locally in competitive-cpu/dec05-native-wide-pattern.
+
+## Exact adjacent-block trial reuse
+
+For immutable CPU chunk ranges, a previously completed Raw, Deflate or
+Zstandard result is reusable when the next source block has identical
+length and every byte matches. Bounded prefix/midpoint/tail comparisons
+reject common near-duplicates before a full equality check. No hash
+is accepted as equality, no work is shared between workers, and no
+payload extent is shared on disk. Cheap fill, exact pattern and sparse
+pattern results continue through their existing paths. In-place
+variable-length batch compaction is unchanged.
+
+The exact CPU Release candidate (SHA-256
+931ba8d21506ca3ecc039c5ed4ed2fa5154c3f9fb916fd972f700c87340dcc85)
+was compared to the committed wider-motif executable. Eight 64 MiB
+inputs used one CPU worker and 8 MiB blocks at effort 5. They consist
+of eight copies of one seeded opaque block, eight copies of the mixed
+TAR padded to a block with the opaque data, uniform and period-four
+controls, three near-duplicate layouts with one changing byte per
+block (tail, middle and quarter), and entirely independent opaque
+blocks. All 16 actual archives verified and restored with the prior
+reader; all eight complete old/new archive SHA-256 pairs matched.
+
+The production memory benchmark validated every original byte in 96
+CPU records, with one warmup and five measured alternating runs per
+build and zero workload disk writes. Median codec-encode worker time:
+
+| 64 MiB input | Previous (ms) | Current (ms) |
+| --- | ---: | ---: |
+| Repeated opaque | 111.02 | 37.40 |
+| Repeated mixed | 649.73 | 131.99 |
+| Repeated fill | 25.59 | 23.27 |
+| Repeated period four | 23.80 | 23.10 |
+| Near-duplicate tail | 101.35 | 100.00 |
+| Near-duplicate middle | 108.18 | 101.95 |
+| Near-duplicate quarter | 105.64 | 105.29 |
+| Unique opaque | 114.28 | 106.97 |
+
+The two ordinary repeated-block improvements have nonoverlapping
+ranges. All six control ranges overlap. The first trial reused all
+block kinds and had a slower nonoverlapping period-four result; that
+candidate was superseded rather than compromising the cheap paths.
+
+A separate five-workload application comparison with standalone Zstd 1.6.0
+validated 90 real archives. The product's complete bytes remained identical.
+
+| 64 MiB input | FLZIP bytes | Zstd bytes | Previous/current/peer create median (ms) |
+| --- | ---: | ---: | --- |
+| Repeated opaque | 67,109,098 | 67,110,414 | 265.2 / 209.0 / 73.5 |
+| Repeated mixed | 25,049,841 | 25,051,609 | 831.6 / 293.4 / 260.2 |
+| Near-duplicate tail | 67,109,098 | 67,110,414 | 374.0 / 349.9 / 88.6 |
+| Unique opaque | 67,109,096 | 67,110,414 | 275.0 / 330.6 / 86.8 |
+| Repeated fill | 232 | 2,071 | 166.4 / 160.5 / 48.8 |
+
+The repeated mixed workload's end-to-end median is much closer to
+standalone Zstd than before. The peer still wins all these short
+whole-process samples. Retain the higher unique-opaque candidate median;
+its observed range overlaps the baseline, as do the other controls.
+This is a computation-reuse improvement, not a new ratio or shared-block
+format claim.
+
+Hyperfine 2.0.0 also timed only `--version` on both executables with
+one warmup and ten samples under the same persistent Wine server.
+Median launch times were 94.72 ms for FlitzZip and 11.90 ms for Zstd.
+The product linker import list contains 19 DLL entries, including
+its C runtime and Windows archive/application interfaces, compared
+with two for the standalone peer. This supports separating process
+startup from codec work, but does not assign the difference to any
+one library or predict native Windows performance. Raw samples,
+commands, exact inputs and the first rejected candidate remain
+locally in competitive-cpu/dec05-native-block-reuse.
+
+Before considering any optional adapter-loading refactor, measure
+native Windows process lifetime, CPU initialization and module loads
+with [Windows Performance Recorder](https://learn.microsoft.com/en-us/windows-hardware/test/wpt/windows-performance-recorder)
+and Windows Performance Analyzer on the intended Release assembly.
+Compare a version-only command, warm and cold small Zstd operations,
+the repeated mixed case and independent opaque inputs. Separate
+loader, source admission, codec and publication costs; preserve all
+dependency, source and transactional publication guarantees. Do not
+change loader policy based on Wine-specific startup numbers.

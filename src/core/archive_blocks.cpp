@@ -953,6 +953,29 @@ bool block_kind_has_payload(BlockKind kind) {
            is_gpu_sparse_pattern_kind(kind);
 }
 
+// Purpose: Recognize adjacent identical immutable blocks without relying on a hash or sampled equality.
+// Inputs: Two bounded source extents with unchanged lifetime.
+// Outputs: True only after exact equality; bounded probes reject common near-duplicates early.
+bool equal_cpu_source_blocks(std::span<const std::byte> left, std::span<const std::byte> right) {
+    if (left.size() != right.size()) {
+        return false;
+    }
+    constexpr std::size_t probe_bytes = 64U;
+    const auto probe = std::min(left.size(), probe_bytes);
+    if (std::memcmp(left.data(), right.data(), probe) != 0) {
+        return false;
+    }
+    if (probe == left.size()) {
+        return true;
+    }
+    const auto tail = left.size() - probe;
+    if (std::memcmp(left.data() + tail, right.data() + tail, probe) != 0 ||
+        std::memcmp(left.data() + tail / 2U, right.data() + tail / 2U, probe) != 0) {
+        return false;
+    }
+    return std::memcmp(left.data(), right.data(), left.size()) == 0;
+}
+
 // Purpose: Encode a contiguous native CPU block range with bounded worker-owned codec state.
 // Inputs: Source bytes, fixed block size/level, disjoint result slots, and the selected index range.
 // Outputs: Fills each slot with a complete descriptor and optional compressed payload, or throws on codec failure.
@@ -962,7 +985,19 @@ static void encode_cpu_block_range(std::span<const std::byte> input, std::uint32
     for (std::size_t i = begin; i < end; ++i) {
         const auto pos = i * static_cast<std::size_t>(block_size);
         const auto len = static_cast<std::uint32_t>(std::min<std::size_t>(block_size, input.size() - pos));
-        block_work[i] = encode_cpu_block(input.subspan(pos, len), compression_level, workspace);
+        const auto block = input.subspan(pos, len);
+        // The source remains immutable until every worker has joined. Reuse
+        // expensive trial winners, but leave the cheap fill/pattern paths alone.
+        if (i > begin) {
+            const auto previous = block_work[i - 1U].descriptor.kind;
+            const bool previous_used_trials =
+                previous == BlockKind::Raw || previous == BlockKind::Deflate || previous == BlockKind::CpuZstd;
+            if (previous_used_trials && equal_cpu_source_blocks(input.subspan(pos - block_size, block_size), block)) {
+                block_work[i] = block_work[i - 1U];
+                continue;
+            }
+        }
+        block_work[i] = encode_cpu_block(block, compression_level, workspace);
     }
 }
 
