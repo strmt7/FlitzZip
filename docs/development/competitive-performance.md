@@ -46,6 +46,12 @@ beats tuned Zstd on two earthquake and two ocean observation inputs,
 including 47–50% smaller complete archives on the latter.
 [JSON research](marker-candidate-research.md)
 
+The independent [general-text representation trials](text-candidate-research.md)
+reject broad lexical, byte-context and line-dictionary adoption on real
+prose/source controls. A narrow binary context win does not persist on the
+independent workbook/database holdouts; all 21 native broader-corpus
+comparisons still favor the stronger Zstd size lane.
+
 ## Exact FLZIP recovery
 
 `extract --member` uses each FLZIP entry's independent payload extent and

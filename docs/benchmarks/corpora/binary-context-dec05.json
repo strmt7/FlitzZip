@@ -1,0 +1,137 @@
+{
+  "schema_version": 1,
+  "reviewed": "2026-12-05",
+  "scope": "Complete original members: all seven FY2017 historical XLS spreadsheets and two FY2027 XLSX spreadsheets within the predeclared 64 KiB\u20138 MiB range; UCI concrete workbook, released Chinook sample database and Canterbury original binary control. Exact original bytes only; no redistribution.",
+  "inputs": [
+    {
+      "name": "fy2027-hist11z3.xlsx",
+      "bytes": 81259,
+      "sha256": "de61d964e51d90b407bc61cc82aa586a9e55bf6d0cf259b09453af441bbe35ce",
+      "crc32": 174593749,
+      "url": "https://www.whitehouse.gov/wp-content/uploads/2026/04/hist_fy2027.zip",
+      "archive_sha256": "7a5033e6ef074e190442084a1af528fd459040a951e06659432f5bb4ec01ef9d",
+      "source_member": "hist11z3.xlsx",
+      "source": "US OMB historical budget tables",
+      "catalog": "https://www.whitehouse.gov/omb/information-resources/budget/historical-tables/"
+    },
+    {
+      "name": "fy2027-hist12z3.xlsx",
+      "bytes": 185200,
+      "sha256": "43aa30c0d39116909b990a93926540fd173bce4963f26ee3a0d28a6f900d974d",
+      "crc32": 1460023994,
+      "url": "https://www.whitehouse.gov/wp-content/uploads/2026/04/hist_fy2027.zip",
+      "archive_sha256": "7a5033e6ef074e190442084a1af528fd459040a951e06659432f5bb4ec01ef9d",
+      "source_member": "hist12z3.xlsx",
+      "source": "US OMB historical budget tables",
+      "catalog": "https://www.whitehouse.gov/omb/information-resources/budget/historical-tables/"
+    },
+    {
+      "name": "fy2017-hist02z4.xls",
+      "bytes": 68608,
+      "sha256": "bfe6f791f2e1afedd0acd372fb3a72d26d2bd483ea4a999800076c8544a2c41a",
+      "crc32": 92789414,
+      "url": "https://obamawhitehouse.archives.gov/sites/default/files/omb/budget/fy2017/assets/hist.zip",
+      "archive_sha256": "8110fe565d76e99c9b0f4d76ab9d3ac867e78101b0d59a8336b2782aa8696a52",
+      "source_member": "hist/hist02z4.xls",
+      "source": "US OMB historical budget tables",
+      "catalog": "https://obamawhitehouse.archives.gov/omb/budget/Historicals"
+    },
+    {
+      "name": "fy2017-hist03z2.xls",
+      "bytes": 91648,
+      "sha256": "0b79221551816915d70405b02ba1984da78f0fc089330f7a978b2999c4401454",
+      "crc32": 4226038874,
+      "url": "https://obamawhitehouse.archives.gov/sites/default/files/omb/budget/fy2017/assets/hist.zip",
+      "archive_sha256": "8110fe565d76e99c9b0f4d76ab9d3ac867e78101b0d59a8336b2782aa8696a52",
+      "source_member": "hist/hist03z2.xls",
+      "source": "US OMB historical budget tables",
+      "catalog": "https://obamawhitehouse.archives.gov/omb/budget/Historicals"
+    },
+    {
+      "name": "fy2017-hist05z1.xls",
+      "bytes": 79360,
+      "sha256": "dd8c8439dbbc18f6716f3408864dc3e5faa5016243a2a822820cafb7b8752861",
+      "crc32": 920336133,
+      "url": "https://obamawhitehouse.archives.gov/sites/default/files/omb/budget/fy2017/assets/hist.zip",
+      "archive_sha256": "8110fe565d76e99c9b0f4d76ab9d3ac867e78101b0d59a8336b2782aa8696a52",
+      "source_member": "hist/hist05z1.xls",
+      "source": "US OMB historical budget tables",
+      "catalog": "https://obamawhitehouse.archives.gov/omb/budget/Historicals"
+    },
+    {
+      "name": "fy2017-hist11z2.xls",
+      "bytes": 69632,
+      "sha256": "0a088adb37b8838ae2c8acd6d9ffd97e1a8f6b994b5d8769c48398026f51b95f",
+      "crc32": 980021130,
+      "url": "https://obamawhitehouse.archives.gov/sites/default/files/omb/budget/fy2017/assets/hist.zip",
+      "archive_sha256": "8110fe565d76e99c9b0f4d76ab9d3ac867e78101b0d59a8336b2782aa8696a52",
+      "source_member": "hist/hist11z2.xls",
+      "source": "US OMB historical budget tables",
+      "catalog": "https://obamawhitehouse.archives.gov/omb/budget/Historicals"
+    },
+    {
+      "name": "fy2017-hist11z3.xls",
+      "bytes": 185856,
+      "sha256": "1aede3ec41a114dc93357502c8856a25cd9fa5a3b849b19806729743cf4552fa",
+      "crc32": 2010991706,
+      "url": "https://obamawhitehouse.archives.gov/sites/default/files/omb/budget/fy2017/assets/hist.zip",
+      "archive_sha256": "8110fe565d76e99c9b0f4d76ab9d3ac867e78101b0d59a8336b2782aa8696a52",
+      "source_member": "hist/hist11z3.xls",
+      "source": "US OMB historical budget tables",
+      "catalog": "https://obamawhitehouse.archives.gov/omb/budget/Historicals"
+    },
+    {
+      "name": "fy2017-hist12z3.xls",
+      "bytes": 491008,
+      "sha256": "bef446d1471da8e4c22cb4b08bcd9124e28be05bc7b5d1e8b70ddca72d8b2260",
+      "crc32": 4103350428,
+      "url": "https://obamawhitehouse.archives.gov/sites/default/files/omb/budget/fy2017/assets/hist.zip",
+      "archive_sha256": "8110fe565d76e99c9b0f4d76ab9d3ac867e78101b0d59a8336b2782aa8696a52",
+      "source_member": "hist/hist12z3.xls",
+      "source": "US OMB historical budget tables",
+      "catalog": "https://obamawhitehouse.archives.gov/omb/budget/Historicals"
+    },
+    {
+      "name": "fy2017-hist13z1.xls",
+      "bytes": 116224,
+      "sha256": "a7b490fe70d9238981bd7faba8ec7fd12da395239cedcb970bdda65dc6dd0775",
+      "crc32": 3358212421,
+      "url": "https://obamawhitehouse.archives.gov/sites/default/files/omb/budget/fy2017/assets/hist.zip",
+      "archive_sha256": "8110fe565d76e99c9b0f4d76ab9d3ac867e78101b0d59a8336b2782aa8696a52",
+      "source_member": "hist/hist13z1.xls",
+      "source": "US OMB historical budget tables",
+      "catalog": "https://obamawhitehouse.archives.gov/omb/budget/Historicals"
+    },
+    {
+      "name": "Concrete_Data.xls",
+      "bytes": 124928,
+      "sha256": "710076c66b9ca3f8050e7942f3dcbdbe04013534daeb0077ffd3079a52d8e0c4",
+      "crc32": 63267090,
+      "url": "https://archive.ics.uci.edu/static/public/165/concrete+compressive+strength.zip",
+      "archive_sha256": "dad85d14de8aee4e07479daa774e6b569a313715b71a3b92c95a07cf91c2c9a7",
+      "source_member": "Concrete_Data.xls",
+      "source": "UCI Concrete Compressive Strength",
+      "license": "https://creativecommons.org/licenses/by/4.0/",
+      "catalog": "https://archive.ics.uci.edu/dataset/165/concrete-compressive-strength"
+    },
+    {
+      "name": "Chinook_Sqlite.sqlite",
+      "bytes": 1067008,
+      "sha256": "bdf635be69850bd3be09c9a2dbeef7ddfb80036bd3ef3381383cd03b61e4a61a",
+      "crc32": 1992462655,
+      "url": "https://github.com/lerocha/chinook-database/releases/download/v1.4.5/Chinook_Sqlite.sqlite",
+      "source": "Chinook sample database",
+      "license": "https://github.com/lerocha/chinook-database/blob/v1.4.5/LICENSE.md"
+    },
+    {
+      "name": "kennedy.xls",
+      "bytes": 1029744,
+      "sha256": "9af47239ca29dfe20e633f80bbbb9a4cc9783d0803d7b2b5626f42e4c3790420",
+      "crc32": 1139203212,
+      "url": "https://corpus.canterbury.ac.nz/resources/cantrbry.zip",
+      "source": "Canterbury Corpus original member",
+      "source_member": "kennedy.xls",
+      "catalog": "https://corpus.canterbury.ac.nz/descriptions/"
+    }
+  ]
+}

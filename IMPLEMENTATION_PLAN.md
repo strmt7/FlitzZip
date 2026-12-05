@@ -31,15 +31,15 @@ claim of general superiority over Zstd:
 | Ordinary unique inputs | No universal size or speed win; standalone Zstd remains faster in several comparisons. |
 
 The native hosted Windows CPU package qualification passed through
-[`c790ae26`](https://github.com/strmt7/FlitzZip/actions/runs/47549567804),
-including the independent non-installed MSVC marker research build
-and exact readback contracts. Product binary sources remain the
-qualified `ecd3b7c` version. The subsequent adaptive checkpoint
-`a4ddd124` has a separate native CPU package
-[run](https://github.com/strmt7/FlitzZip/actions/runs/47550889285).
-It passes the [lint](https://github.com/strmt7/FlitzZip/actions/runs/47550889290)
-and component contracts, including correction of the preceding
-Python formatter failure.
+[`a4ddd124`](https://github.com/strmt7/FlitzZip/actions/runs/47550889285),
+including the independent non-installed MSVC structured research
+build and exact readback contracts. Product binary sources remain
+the qualified `ecd3b7c` version. The compact-reader checkpoint
+`0d99a550` has a separate native CPU package
+[run](https://github.com/strmt7/FlitzZip/actions/runs/47552349431).
+It passes the [lint](https://github.com/strmt7/FlitzZip/actions/runs/47552349345)
+and component contracts. The earlier Python formatter failure was
+corrected and the subsequent hosted lint runs passed.
 The matched cloud correctness suite has no new failure names.
 The final hardware-dependent CPU performance, physical storage,
 GPU and maintainer release decisions remain separate from correctness.
@@ -453,6 +453,13 @@ experimental reference format merely to win one synthetic fixture.
    exact extended admission across seven cases. Qualify inverse
    working set, admission and full/selected recovery before adoption.
    [Digit-marker research](docs/development/marker-candidate-research.md)
+   The broader 21-file source/prose/workbook/database holdout
+   still favors stronger Zstd in complete actual sizes. Three
+   independent exact text/context trials and binary holdouts
+   do not justify new default codecs. Benchmark a separately
+   labeled maximum-ratio ordinary fallback without increasing
+   practical-profile effort.
+   [General text and binary trials](docs/development/text-candidate-research.md)
    Keep the remaining losses and
    ordinary text/binary controls, not just wins. [Literal and peer evidence](docs/development/literal-column-research.md)
 4. Advance a prototype only if it establishes a substantial complete
