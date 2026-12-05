@@ -110,7 +110,7 @@ class LimitedIndexOutput final : public std::streambuf {
 // Purpose: Select the version in an independently packed raw index without invoking the production writer.
 // Inputs: One readable version. Outputs: Exact small wire fixture with only the version byte changed.
 std::string index_wire_fixture(std::uint32_t version) {
-    REQUIRE_TRUE(version >= 1U && version <= 14U);
+    REQUIRE_TRUE(version >= flitzzip::kFlitzZipMinReadableVersion && version <= flitzzip::kFlitzZipMaxReadableVersion);
     std::string bytes(kIndexWire.begin(), kIndexWire.end());
     bytes[4] = static_cast<char>(version);
     return bytes;
@@ -359,7 +359,8 @@ TEST_CASE(flzip_index_forward_only_rejects_invalid_headers_and_resource_counts) 
 // Purpose: Keep unsupported format versions from modifying a caller's output stream.
 // Inputs: Caller-owned prefix and empty indexes with invalid versions. Outputs: Exact prefix preservation on error.
 TEST_CASE(flzip_index_writer_rejects_versions_before_output) {
-    for (const auto version : std::array{0U, 14U, std::numeric_limits<std::uint32_t>::max()}) {
+    for (const auto version :
+         std::array{0U, flitzzip::kFlitzZipMaxReadableVersion + 1U, std::numeric_limits<std::uint32_t>::max()}) {
         flitzzip::ArchiveIndex index;
         index.version = version;
         std::ostringstream output(std::ios::binary);
@@ -1192,7 +1193,7 @@ TEST_CASE(flzip_index_kind_version_admission_matches_published_wire_matrix) {
     for (std::uint32_t kind = 0; kind <= 255U; ++kind) {
         const auto minimum = kind < kWireMinimumVersions.size() ? kWireMinimumVersions[kind] : 0U;
         REQUIRE_EQ(flitzzip::minimum_archive_version_for_kind(static_cast<Kind>(kind)), minimum);
-        for (std::uint32_t version = 1; version <= 13U; ++version) {
+        for (std::uint32_t version = 1; version <= flitzzip::kFlitzZipMaxReadableVersion; ++version) {
             auto wire = index_wire_fixture(version);
             wire[50] = static_cast<char>(kind);
             if (kind == 3U) {
