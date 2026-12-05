@@ -15,6 +15,29 @@ Completed chronological reports belong in local artifacts and Git history.
 
 ## Current Assessment
 
+### CPU competitive diagnostics and hardware handoff
+
+The December 5 comparison used current 7-Zip 26.06, standalone Zstd 1.6.0,
+Hyperfine 2.0.0, DiskSpd 2.3 and fio 3.43. All 56 measured/preflight
+application readback checks matched. The 305-file ZIP and its single TAR
+input favor the peer tools on elapsed time; Zstd sizes are effectively
+equal. These short RAM-backed Wine measurements are diagnostic only.
+DiskSpd and fio successfully measured buffered RAM reads, not physical
+storage. The benchmark importer now checks exact Hyperfine 2 command
+identity, successful samples and units without altering the pinned GPU
+workflow.
+
+Before beta publication, run sustained native Windows compatibility and
+FLZIP comparisons on the intended hardware, splitting codec and publication
+costs, preserving exact recovery and including both winning and losing
+workloads. First establish native storage read baselines with owned files,
+then compare occupancy, few-large-file and many-small-file profiles with
+the same storage and CPU configuration. Do not replace a stable archive
+path based on short cloud samples; GPU and final hardware qualification
+remain with the maintainer.
+[Detailed results and reproduction](docs/development/competitive-performance.md#december-5-cpu-application-and-storage-diagnostics)
+
+
 ### CPU release rehearsal
 
 CPU package routing now agrees between the hosted workflow and the local

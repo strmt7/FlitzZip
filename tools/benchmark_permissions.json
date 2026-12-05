@@ -30,6 +30,95 @@
       "evidence": ["https://github.com/facebook/zstd/blob/v1.5.7/LICENSE"],
       "conditions": ["Use the official standalone CLI with its notices.", "Do not imply upstream endorsement or redistribute the comparator binary."]
     },
+    "Zstd 1.6.0 diagnostic": {
+      "reviewed_on": "2026-12-05",
+      "versions": [
+        "1.6.0"
+      ],
+      "binaries": {
+        "zstd.exe": "9bcb7c177aeac2cac5855683281af2dad59485bb45a43bea1e7716684ae2b408"
+      },
+      "execute": "allowed",
+      "publish_results": "allowed",
+      "redistribute": "hold",
+      "basis": "Upstream BSD-3-Clause option permits standalone execution and original measurements.",
+      "evidence": [
+        "https://github.com/facebook/zstd/blob/v1.6.0/LICENSE",
+        "https://github.com/facebook/zstd/releases/tag/v1.6.0"
+      ],
+      "conditions": [
+        "Use the exact official standalone binary and retain supplied notices.",
+        "Use only owned RAM-backed files for storage diagnostics; no raw devices.",
+        "Publish original measurements with environment limitations; do not bundle binaries or imply endorsement."
+      ]
+    },
+    "Hyperfine 2.0.0 diagnostic": {
+      "reviewed_on": "2026-12-05",
+      "versions": [
+        "2.0.0"
+      ],
+      "binaries": {
+        "hyperfine": "2f71a901d3f324c0f15b0fa726849f66db2a4931741bd6a5fcb3219fdf9f56dd"
+      },
+      "execute": "allowed",
+      "publish_results": "allowed",
+      "redistribute": "hold",
+      "basis": "MIT option permits standalone execution and original measurements.",
+      "evidence": [
+        "https://github.com/sharkdp/hyperfine/blob/v2.0.0/LICENSE-MIT",
+        "https://github.com/sharkdp/hyperfine/releases/tag/v2.0.0"
+      ],
+      "conditions": [
+        "Use the exact official standalone binary and retain supplied notices.",
+        "Use only owned RAM-backed files for storage diagnostics; no raw devices.",
+        "Publish original measurements with environment limitations; do not bundle binaries or imply endorsement."
+      ]
+    },
+    "DiskSpd diagnostic": {
+      "reviewed_on": "2026-12-05",
+      "versions": [
+        "2.3"
+      ],
+      "binaries": {
+        "diskspd.exe": "dd4e57e1e8ccaf5d6437938f8aab7f17e9a1e6d8fba8a093006b7cadf16faea2"
+      },
+      "execute": "allowed",
+      "publish_results": "allowed",
+      "redistribute": "prohibited",
+      "basis": "Official package EULA permits design, development and testing of programs; no results-publication restriction found. Software redistribution prohibited.",
+      "evidence": [
+        "https://github.com/microsoft/diskspd/releases/tag/v2.3",
+        "https://github.com/microsoft/diskspd/wiki"
+      ],
+      "conditions": [
+        "Use the exact official standalone binary and retain supplied notices.",
+        "Use only owned RAM-backed files for storage diagnostics; no raw devices.",
+        "Publish original measurements with environment limitations; do not bundle binaries or imply endorsement."
+      ]
+    },
+    "fio 3.43 cloud diagnostic": {
+      "reviewed_on": "2026-12-05",
+      "versions": [
+        "3.43"
+      ],
+      "binaries": {
+        "fio": "27bc18020dac7d075044afd1441866e84c4522a24db3cf1f156cb8eb0511c550"
+      },
+      "execute": "allowed",
+      "publish_results": "allowed",
+      "redistribute": "hold",
+      "basis": "GPL-2.0 source license permits local execution and original measurements. This pin is the exact locally built cloud diagnostic binary, not an official prebuilt release.",
+      "evidence": [
+        "https://github.com/axboe/fio/blob/fio-3.43/COPYING",
+        "https://github.com/axboe/fio/releases/tag/fio-3.43",
+        "https://fio.readthedocs.io/en/latest/fio_doc.html"
+      ],
+      "conditions": [
+        "Retain upstream source receipt, configure flags and binary hash; review any new build separately.",
+        "Use only owned RAM-backed files; no raw devices.",
+        "Publish original measurements with environment limits; do not distribute the binary."
+      ]
+    },
     "Bandizip": {
       "versions": ["7.46"],
       "edition": "Standard",

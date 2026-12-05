@@ -260,6 +260,67 @@ class ComparatorPreflightTests(unittest.TestCase):
                 comparison.tool_preflight({"FlitzZip": Path("not-executed.exe")})
             process.assert_not_called()
 
+    # Purpose: Keep diagnostic permissions separate from the original Windows comparison adapters.
+    # Inputs: Reviewed catalog subjects and deterministic diagnostic review date.
+    # Outputs: Exact execution/publication scope admitted; unrelated versions and redistribution refused.
+    def test_diagnostic_permission_scopes(self) -> None:
+        with patch.object(comparators, "datetime", wraps=datetime) as clock:
+            clock.now.return_value = datetime(2026, 12, 5, tzinfo=UTC)
+            for subject, version in (
+                ("Zstd 1.6.0 diagnostic", "1.6.0"),
+                ("Hyperfine 2.0.0 diagnostic", "2.0.0"),
+                ("DiskSpd diagnostic", "2.3"),
+                ("fio 3.43 cloud diagnostic", "3.43"),
+            ):
+                for action in ("execute", "publish_results"):
+                    comparators.require_permission(subject, action, version=version)
+                with self.assertRaises(ValueError):
+                    comparators.require_permission(subject, "execute", version="0.0")
+                with self.assertRaises(ValueError):
+                    comparators.require_permission(subject, "redistribute", version=version)
+            for subject, version in (("Zstd", "1.6.0"), ("Hyperfine", "2.0.0")):
+                with self.assertRaises(ValueError):
+                    comparators.require_permission(subject, "execute", version=version)
+
+    # Purpose: Admit exact Hyperfine 2 raw observations without treating the tool summary as measured data.
+    # Inputs: A synthetic export and controlled command, repetition, exit status and unit changes.
+    # Outputs: Ordered raw seconds or an explicit error; no subprocess is invoked.
+    def test_hyperfine_v2_samples(self) -> None:
+        commands = {"first": "tool a", "second": "tool b"}
+        results = [
+            {
+                "name": name,
+                "command": command,
+                "measurements": [
+                    {"exit_code": 0, "time_wall_clock": {"unit": "second", "value": value}} for value in (0.12, 0.18)
+                ],
+                "summary": {"time_wall_clock": {"mean": 999}},
+            }
+            for name, command in commands.items()
+        ]
+        self.assertEqual(
+            comparators.hyperfine_v2_samples(json.dumps({"results": results}), commands, 2),
+            {"first": [0.12, 0.18], "second": [0.12, 0.18]},
+        )
+        for invalid in (results[:1], results[::-1], [results[0], results[0]]):
+            with self.assertRaises(ValueError):
+                comparators.hyperfine_v2_samples(json.dumps({"results": invalid}), commands, 2)
+        for measurement in (
+            {"exit_code": 1, "time_wall_clock": {"unit": "second", "value": 1}},
+            {"exit_code": False, "time_wall_clock": {"unit": "second", "value": 1}},
+            {"exit_code": 0, "time_wall_clock": {"unit": "millisecond", "value": 1}},
+            {"exit_code": 0, "time_wall_clock": {"unit": "second", "value": True}},
+            {"exit_code": 0, "time_wall_clock": {"unit": "second", "value": 0}},
+            {"exit_code": 0, "time_wall_clock": {"unit": "second", "value": float("inf")}},
+        ):
+            changed = [{**results[0], "measurements": [measurement] * 2}, results[1]]
+            with self.assertRaises(ValueError):
+                comparators.hyperfine_v2_samples(json.dumps({"results": changed}), commands, 2)
+        with self.assertRaises(ValueError):
+            comparators.hyperfine_v2_samples(json.dumps({"results": results}), commands, 3)
+        with self.assertRaises(ValueError):
+            comparators.hyperfine_v2_samples(json.dumps({"results": results}), {**commands, "second": "other"}, 2)
+
     # Purpose: Keep short diagnostics out of sustained headline evidence without dropping raw samples.
     # Inputs: Valid sustained, short, undersampled, and malformed timing arrays.
     # Outputs: Eligibility is explicit; malformed samples fail instead of becoming zero.

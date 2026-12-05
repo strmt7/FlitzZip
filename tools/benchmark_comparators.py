@@ -220,6 +220,41 @@ def require_binary_identity(tool: str, executable: Path) -> dict:
     return hashes
 
 
+# Purpose: Extract independently measured Hyperfine 2 wall times without relying on its rounded summaries.
+# Inputs: JSON export, exact name-to-command mapping, and requested measured repetition count.
+# Outputs: Raw seconds per named command; missing, failed, reordered or inconsistent records are refused.
+def hyperfine_v2_samples(payload: str | bytes, commands: dict[str, str], runs: int) -> dict[str, list[float]]:
+    if not commands or type(runs) is not int or runs < 1:
+        raise ValueError("Hyperfine requires expected commands and a positive run count")
+    results = parse_metadata(payload).get("results")
+    if not isinstance(results, list) or len(results) != len(commands):
+        raise ValueError("Hyperfine result count does not match requested commands")
+    output = {}
+    for result, (name, command) in zip(results, commands.items(), strict=True):
+        if not isinstance(result, dict) or result.get("name") != name or result.get("command") != command:
+            raise ValueError("Hyperfine command identity does not match")
+        measurements = result.get("measurements")
+        if not isinstance(measurements, list) or len(measurements) != runs:
+            raise ValueError("Hyperfine repetition count does not match")
+        samples = []
+        for measurement in measurements:
+            if (
+                not isinstance(measurement, dict)
+                or type(measurement.get("exit_code")) is not int
+                or measurement["exit_code"] != 0
+            ):
+                raise ValueError("Hyperfine measured an unsuccessful command")
+            wall = measurement.get("time_wall_clock")
+            if not isinstance(wall, dict) or wall.get("unit") != "second":
+                raise ValueError("Hyperfine wall time must use seconds")
+            value = wall.get("value")
+            if type(value) not in (int, float) or not 0 < value < math.inf:
+                raise ValueError("Hyperfine wall time must be finite and positive")
+            samples.append(float(value))
+        output[name] = samples
+    return output
+
+
 # Purpose: Separate sustained operation evidence from short-file diagnostics without hiding samples.
 # Inputs: Tool results containing compression and extraction sample lists.
 # Outputs: Eligibility and explicit reasons; invalid samples raise ValueError.

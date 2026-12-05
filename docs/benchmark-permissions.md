@@ -49,6 +49,24 @@ the installed executable against the live stable release and the reviewed
 permission scope. A new release does not inherit clearance automatically.
 Beta builds, paid editions and new codec modules need separate review.
 
+## December 5 diagnostic-only additions
+
+The new separately scoped entries admit the official Windows Zstd 1.6.0,
+native Linux Hyperfine 2.0.0, Microsoft DiskSpd 2.3 and the locally compiled
+fio 3.43. Zstd uses the BSD-3-Clause license option; Hyperfine uses MIT.
+DiskSpd's package EULA permits program design, development and testing,
+with software redistribution prohibited. The fio source is GPL-2.0 and
+the local executable is pinned to the actual build, not a publisher
+binary. Storage runs use only owned RAM-backed files. Read the associated
+notices and retain exact source and executable receipts. No comparator
+binaries are shipped.
+
+These scopes do not renew or silently replace the older Windows benchmark
+bootstrap or its release-series permissions. The current native product
+Zstd dependency and pinned Neutron/Hyperfine workflow are unchanged.
+Review fresh versions and the appropriate platforms before changing
+those adapters. [Results and evidence](development/competitive-performance.md#december-5-cpu-application-and-storage-diagnostics).
+
 ## Corpora And Published Material
 
 - **Silesia: excluded from new runs and headline publication.** The

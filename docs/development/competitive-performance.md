@@ -636,3 +636,141 @@ Release and measure verified creation as well as standalone verification.
    support, cancellation and staged replacement. Compare final file hashes,
    allocated bytes, elapsed time and peak working set. Keep the existing
    materialization path for nonzero blocks and unsupported destinations.
+
+## December 5 CPU application and storage diagnostics
+
+The exact CPU-only Windows Release CLI from `6965e2c905d2b0e9da18159cb0103b92531c0b55`
+was compared with official 7-Zip 26.06 and Zstandard CLI 1.6.0 using
+Hyperfine 2.0.0. This supplements the native FLZIP verified-backup and
+late-member results above with ordinary interoperable formats, including
+unfavorable cases. The product remains linked to its existing Zstd 1.5.7
+runtime. The newer standalone CLI is a separate comparator.
+
+The environment was Linux/Wine on an AMD EPYC 9V74 cloud VM with five
+visible logical CPUs, a four-CPU cgroup quota and RAM-backed tmpfs for
+all archives and recovered files. Tests were sequential, with one warmup
+and five measured repetitions per command. Each creation went to an
+absent archive and each restoration to a fresh output directory. The
+measurements include CLI startup and ordinary product staging, but exclude
+the separate independent byte check. No verified-write switch, encryption,
+GPU, physical disk, cold-cache claim or background load control was used.
+All series are below the repository's one-second minimum per sample and
+ten-second minimum total for sustained headline timing.
+
+The ZIP input contained 305 files totaling 7,722,546 bytes: the complete
+302-file tracked `src` tree at the source commit, 2 MiB generated with
+Python `random.Random(1729).randbytes`, 65,536 copies of
+`flitzzip example data line 0123456789\n`, and a ZIP_DEFLATED archive of
+`src/cli/usage_output.hpp`. The Zstd input was a GNU-format TAR of the same
+files in sorted path order (7,956,480 bytes). TAR metadata is part of that
+exact byte stream. The recorded TAR SHA-256 was
+`1eeb9fa4e7d31726755dc117451f94000eec3547cbf1ab0c2058a58422ccef96`.
+The input manifest and TAR hash record SHA-256 was
+`31dd0ab9ac82fdc6e1504d299ae5889086978f643ebd3b19e06e988075fc94ee`.
+
+| Format and tool | Complete archive bytes | Create median (ms) | Restore median (ms) |
+| --- | ---: | ---: | ---: |
+| ZIP, FlitzZip | 2,961,496 | 777.73 | 795.54 |
+| ZIP, 7-Zip | 2,946,934 | 624.57 | 226.04 |
+| Zstd, FlitzZip | 2,699,184 | 150.62 | 152.42 |
+| Zstd, standalone 1.6.0 | 2,699,188 | 42.13 | 23.42 |
+
+Raw measured wall times in milliseconds, in execution order:
+
+| Format and tool | Create | Restore |
+| --- | --- | --- |
+| ZIP, FlitzZip | 777.73, 771.15, 734.69, 793.40, 831.05 | 795.54, 834.08, 842.93, 753.46, 793.00 |
+| ZIP, 7-Zip | 595.36, 632.21, 708.06, 624.57, 596.80 | 226.04, 213.56, 235.96, 229.17, 218.16 |
+| Zstd, FlitzZip | 154.10, 150.62, 138.46, 164.89, 140.84 | 213.89, 143.20, 155.43, 132.73, 152.42 |
+| Zstd, standalone | 42.85, 42.13, 41.24, 56.47, 39.28 | 28.59, 22.88, 26.18, 18.47, 23.42 |
+
+Use the same working directory and fresh destinations when reproducing:
+
+```text
+flitzzip_cli compress --format zip --compression-level 5 --output flitz-zip.zip -- tree
+7za a -tzip -mx=5 -mmt=1 peer-zip.zip tree
+flitzzip_cli extract --output restored -- flitz-zip.zip
+7za x -mmt=1 -y -orestored peer-zip.zip
+flitzzip_cli compress --format zst --compression-level 5 --output flitz-zst.zst -- mixed.tar
+zstd -5 --single-thread --check -q mixed.tar -o peer-zst.zst
+flitzzip_cli extract --output restored -- flitz-zst.zst
+zstd -d -q peer-zst.zst -o restored/mixed.tar
+```
+
+The product's Zstd effort 5 maps to codec level 5; the input is below the
+16 MiB automatic parallel-stream threshold. ZIP effort 5 and 7-Zip's
+`-mx=5` are application presets, not a guarantee of identical deflate
+parameters. Standalone Zstd supplies its own output filename; product
+standalone-stream recovery derives the name from the archive basename.
+Verify the recovered bytes under their respective names. The independent
+creation checks read all ZIP members with Python and ran 7-Zip's test,
+or tested and decoded Zstd with the standalone CLI; restoration matched
+the full expected inventory and SHA-256. All 56 checks (including the
+preflight and warmup) passed. FlitzZip also verified and restored both
+peer-created archives independently.
+
+The result supports compatibility and comparable Zstd size, but identifies
+standard-format latency as a real improvement target. On this workload the
+7-Zip archive was about 0.49% smaller, and both peers were faster in both
+directions. The four-byte Zstd difference is not a meaningful ratio
+advantage. Do not reduce transactional restore or source-publication
+guarantees to chase these short, Wine-sensitive differences. On native
+Windows measure phases separately (source enumeration, codec, temporary
+output, validation, metadata, publication), compare same library revisions,
+and retain many-file, few-large-file, already-compressed and occupied-root
+controls before changing shared code.
+
+### Independent storage checks
+
+Microsoft [DiskSpd 2.3](https://github.com/microsoft/diskspd/releases/tag/v2.3)
+ran a buffered synchronous sequential read on a generated 64 MiB file
+on tmpfs, via Wine, with one thread and one outstanding request:
+`diskspd -b1M -d2 -W0 -C0 -o1 -t1 -w0 -L -n storage.bin`.
+It returned 7,869.28 MiB/s, 0.126 ms mean latency, 0.113 ms median
+and 0.318 ms p99; zero write operations. This reads the small resident
+file repeatedly. It is not an NVMe, DirectStorage or hardware result.
+
+Native Linux [fio 3.43](https://github.com/axboe/fio/releases/tag/fio-3.43)
+was built from the upstream source with `./configure --disable-native`
+and `make -j1 fio`. Its read-only, buffered sync engine used one job,
+queue depth one, one 64 MiB pass per run, and five repetitions. The
+1 MiB sequential-read rates were 2,666.7, 3,764.7, 4,000.0, 5,333.3 and
+5,818.2 MiB/s (median 4,000). The 4 KiB random-read rates were 3,368.4,
+2,666.7, 2,666.7, 3,368.4 and 3,555.6 MiB/s (median 862,316 IOPS).
+Every job reported exact byte count and zero errors. The test file's
+SHA-256 remained unchanged. Commands:
+
+```sh
+fio --name=seqread --filename=storage.bin --readonly --ioengine=sync --iodepth=1 --numjobs=1 --size=64m --bs=1m --rw=read --direct=0 --allow_file_create=0 --output-format=json
+fio --name=randread --filename=storage.bin --readonly --ioengine=sync --iodepth=1 --numjobs=1 --size=64m --bs=4k --rw=randread --randseed=555 --direct=0 --allow_file_create=0 --output-format=json
+```
+
+These very short cached reads have different duration, OS and instrumentation
+from DiskSpd. Do not rank the two utilities or infer the storage bottleneck
+of a real Windows deployment from them. On the maintainer's PC, select
+an owned disposable file on the intended NTFS volume, reserve sufficient
+space, distinguish buffered and unbuffered runs, test sequential and random
+read at matched block sizes/queue depths, and sample idle and loaded cases.
+Use sustained durations and repeat, record firmware, OS, file system,
+volume free space and both latency percentiles and throughput. Compare
+complete archive creation and recovery on the same storage configuration.
+Follow [fio I/O depth and buffering documentation](https://fio.readthedocs.io/en/latest/fio_doc.html)
+and Microsoft's [DiskSpd documentation](https://github.com/microsoft/diskspd/wiki).
+No raw devices or physical-volume writes were used in this round.
+
+### Evidence custody
+
+The exact independently built product executable SHA-256 was
+`98f98a3666b7db6be0f06dae331ab04e4cda9bd07cfbaaae7dfd579610955bac`,
+with `libzstd.dll` `e0daae6fe29bd52779c4c9195f3e1f6b31bd4c9afb4029b34698f71109f1087e`
+and `libwim-15.dll` `ba853ee1e3fc5f5798581f02e8e066ba07a0a2375f0bf444fe981431fd508495`.
+Official comparator binaries and the exact locally built fio binary are
+individually pinned in [the permission catalog](../../tools/benchmark_permissions.json).
+The fio source tarball SHA-256 was
+`1310e32b6786a82219501ad383daeab43672f1e9c44a699168e39173e15cb39f`.
+The raw Hyperfine exports, independent check log, commands, manifest and
+storage results remain in the local evidence directory
+`competitive-cpu/dec05-application-storage`, not the shipping repository.
+The new Hyperfine v2 importer binds command identity and repetition count
+to each raw zero-exit measurement in seconds, ignoring rounded summaries.
+It leaves the existing pinned GPU benchmark workflow unchanged.
