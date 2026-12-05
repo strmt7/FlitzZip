@@ -1,7 +1,7 @@
 param(
     [string]$ToolRoot = '',
     [switch]$Offline,
-    [ValidateSet('ArchiveReaders', 'Hyperfine')][string]$Tool = 'ArchiveReaders'
+    [ValidateSet('ArchiveReaders', 'Hyperfine', 'CurrentComparators')][string]$Tool = 'ArchiveReaders'
 )
 
 # Purpose: Provision checksum-pinned independent archive readers or the benchmark timing driver.
@@ -170,6 +170,74 @@ function Initialize-Hyperfine {
     Assert-ComparisonHash -Path $exe -Expected $binaryHash -Label 'Hyperfine executable'
     [ordered]@{ tool = 'Hyperfine'; version = '1.20.0'; binary_sha256 = $binaryHash.ToLowerInvariant();
         archive_sha256 = $archiveHash.ToLowerInvariant() } | ConvertTo-Json -Compress
+}
+
+# Purpose: Provision a reviewed standalone ZIP distribution separately from historical compatibility tools.
+# Inputs: Owned root, official asset and file pins, offline policy, and optional pinned external notice.
+# Outputs: A verified versioned directory or a terminal error; no existing installation is replaced.
+function Initialize-CurrentComparisonZip {
+    param([string]$Root, [bool]$CacheOnly, [string]$DirectoryName, [string]$AssetUri,
+          [string]$ArchiveHash, [object[]]$Files, [string]$NoticeUri = '', [string]$NoticeHash = '')
+    $destination = Join-Path $Root $DirectoryName
+    if (Test-ComparisonInstallation -Root $destination -Files $Files -Label $DirectoryName) { return }
+    $cache = Join-Path $Root 'downloads'
+    Assert-ComparisonOwnedPath -Path $cache -Boundary $Root
+    New-Item -ItemType Directory -Force -Path $cache | Out-Null
+    $archive = Get-ComparisonAsset -Uri $AssetUri -Expected $ArchiveHash `
+        -Path (Join-Path $cache "$DirectoryName.zip") -CacheOnly $CacheOnly
+    $notice = ''
+    if ($NoticeUri) {
+        $notice = Get-ComparisonAsset -Uri $NoticeUri -Expected $NoticeHash `
+            -Path (Join-Path $cache "$DirectoryName-LICENSE") -CacheOnly $CacheOnly
+    }
+    $stage = Join-Path $Root ('current-comparison-stage-' + [guid]::NewGuid().ToString('N'))
+    Assert-ComparisonOwnedPath -Path $stage -Boundary $Root
+    New-Item -ItemType Directory -Path $stage | Out-Null
+    try {
+        Import-Module (Join-Path $PSHOME 'Modules/Microsoft.PowerShell.Archive/Microsoft.PowerShell.Archive.psd1') -ErrorAction Stop
+        Expand-Archive -LiteralPath $archive -DestinationPath $stage
+        $staged = Join-Path $stage $DirectoryName
+        Assert-ComparisonOwnedPath -Path $staged -Boundary $stage
+        if ($notice) {
+            $targetNotice = Join-Path $staged 'LICENSE'
+            Assert-ComparisonOwnedPath -Path $targetNotice -Boundary $staged
+            if (-not (Test-Path -LiteralPath $targetNotice)) {
+                Copy-Item -LiteralPath $notice -Destination $targetNotice
+            }
+        }
+        if (-not (Test-ComparisonInstallation -Root $staged -Files $Files -Label "Staged $DirectoryName")) {
+            throw "Staged comparator directory is missing: $DirectoryName"
+        }
+        if (Test-Path -LiteralPath $destination) { throw "Comparison installation already exists: $destination" }
+        Move-Item -LiteralPath $staged -Destination $destination
+    } finally {
+        Assert-ComparisonOwnedPath -Path $stage -Boundary $Root
+        Remove-Item -LiteralPath $stage -Recurse -Force
+    }
+}
+
+if ($Tool -eq 'CurrentComparators') {
+    $zstdFiles = @(
+        @('zstd.exe', '9BCB7C177AEAC2CAC5855683281AF2DAD59485BB45A43BEA1E7716684AE2B408'),
+        @('LICENSE', '7055266497633C9025B777C78EB7235AF13922117480ED5C674677ADC381C9D8')
+    )
+    Initialize-CurrentComparisonZip -Root $toolRoot -CacheOnly $Offline.IsPresent `
+        -DirectoryName 'zstd-v1.6.0-win64' `
+        -AssetUri 'https://github.com/meta/zstd/releases/download/v1.6.0/zstd-v1.6.0-win64.zip' `
+        -ArchiveHash 'D1B4337932739F4DCA65C9E98517D1DC6724D6F378DFFF2EBB0EAD81B9E6D4F2' `
+        -Files $zstdFiles -NoticeUri 'https://raw.githubusercontent.com/facebook/zstd/v1.6.0/LICENSE' `
+        -NoticeHash '7055266497633C9025B777C78EB7235AF13922117480ED5C674677ADC381C9D8'
+    $hyperfineFiles = @(
+        @('hyperfine.exe', 'E42ED192500A7191296B95D7B60D3A3466423535C7BA2B7D0E97AB389CFEC5CA'),
+        @('LICENSE-MIT', 'CFBB5C2181177E1ED57DD496001069D6CC068E8D90C1BCBC6D2D63CF439F4B50'),
+        @('LICENSE-APACHE', '1EB85FC97224598DAD1852B5D6483BBCF0AA8608790DCC657A5A2A761AE9C8C6')
+    )
+    Initialize-CurrentComparisonZip -Root $toolRoot -CacheOnly $Offline.IsPresent `
+        -DirectoryName 'hyperfine-v2.0.0-x86_64-pc-windows-msvc' `
+        -AssetUri 'https://github.com/sharkdp/hyperfine/releases/download/v2.0.0/hyperfine-v2.0.0-x86_64-pc-windows-msvc.zip' `
+        -ArchiveHash '3DEC51ACEE1060908E67948838D6BC0A7AACDE0774ACEBFA4AFB220DCF0BC078' -Files $hyperfineFiles
+    Write-Output "current_comparators status=verified root=$toolRoot"
+    return
 }
 
 if ($Tool -eq 'Hyperfine') {

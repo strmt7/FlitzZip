@@ -96,6 +96,25 @@ each case, and a new `--output` beneath ignored `out/benchmarks/`. This path is
 still a bounded filesystem diagnostic, not the large RAM-only throughput lane.
 No payload download, data duplication or trial software is implied.
 
+For the reviewed current stand-alone Windows comparators, run
+`tools\bootstrap_comparison_tools.ps1 -Tool CurrentComparators` (or
+add `-Offline` after filling the verified cache). Use
+`out/tools/zstd-v1.6.0-win64/zstd.exe` for the current Zstd comparison;
+`out/tools/hyperfine-v2.0.0-x86_64-pc-windows-msvc/hyperfine.exe` is
+the independent diagnostic timing driver. The separate default
+ArchiveReaders path retains the old bundled compatibility reader,
+and the Neutron timing driver does not change. Review live stable
+versions, current permission dates and binary identities before running.
+
+The Windows Hyperfine 2 export was independently exercised with the
+same official binary. Its direct-command parser requires Windows
+executable paths to be quoted (for example with Python's
+`shlex.join([str(executable), "--version"])`) when using `--shell none`.
+The raw-export importer in `tools/benchmark_comparators.py` checks the
+exact requested name/command pairs and zero-exit wall-time samples.
+Do not reuse the GPU timing driver's old export or package identity
+as evidence for the new diagnostic driver.
+
 The manifest has exactly `schema_version: 1`, `name`, `files` and `cases`.
 Each file has `name`, exact `bytes` and `sha256`, a catalog `subject`, a
 `source_url` matching that subject's reviewed evidence, and `transformation`

@@ -4,7 +4,7 @@
   "review_valid_days": 30,
   "subjects": {
     "7-Zip": {
-      "reviewed_on": "2026-11-09",
+      "reviewed_on": "2026-12-05",
       "versions": ["26.06"],
       "binaries": {
         "7za.exe": "dd3757f31c97e33776f2590317d4fb12f2da075db3dbb1e3f94d0f2a01d84ffa",
@@ -19,16 +19,17 @@
       "conditions": ["Use an unmodified official executable and its supplied notices.", "Publish original measurements, not copied vendor charts or artwork.", "Do not bundle comparator binaries with FlitzZip."]
     },
     "Zstd": {
-      "versions": ["1.5.7"],
+      "reviewed_on": "2026-12-05",
+      "versions": ["1.6.0"],
       "binaries": {
-        "zstd.exe": "8076aae03feac7c66b319579e82172eed168deed2a3f25e5e2d3c60f55e84111"
+        "zstd.exe": "9bcb7c177aeac2cac5855683281af2dad59485bb45a43bea1e7716684ae2b408"
       },
       "execute": "allowed",
       "publish_results": "allowed",
       "redistribute": "hold",
-      "basis": "BSD-3-Clause option in the upstream dual license; no endorsement rights are granted.",
-      "evidence": ["https://github.com/facebook/zstd/blob/v1.5.7/LICENSE"],
-      "conditions": ["Use the official standalone CLI with its notices.", "Do not imply upstream endorsement or redistribute the comparator binary."]
+      "basis": "BSD-3-Clause option in the upstream dual license; standalone application comparison only. This does not change the product's pinned Zstandard DLL.",
+      "evidence": ["https://github.com/facebook/zstd/blob/v1.6.0/LICENSE", "https://github.com/facebook/zstd/releases/tag/v1.6.0"],
+      "conditions": ["Use the exact official standalone CLI with its notices.", "Do not imply upstream endorsement or redistribute the comparator binary."]
     },
     "Zstd 1.6.0 diagnostic": {
       "reviewed_on": "2026-12-05",
@@ -72,6 +73,27 @@
         "Use the exact official standalone binary and retain supplied notices.",
         "Use only owned RAM-backed files for storage diagnostics; no raw devices.",
         "Publish original measurements with environment limitations; do not bundle binaries or imply endorsement."
+      ]
+    },
+    "Hyperfine 2.0.0 Windows diagnostic": {
+      "reviewed_on": "2026-12-05",
+      "versions": [
+        "2.0.0"
+      ],
+      "binaries": {
+        "hyperfine.exe": "e42ed192500a7191296b95d7b60d3a3466423535c7ba2b7d0e97ab389cfec5ca"
+      },
+      "execute": "allowed",
+      "publish_results": "allowed",
+      "redistribute": "hold",
+      "basis": "MIT license option, official Windows x64 timing driver; independent diagnostic scope only.",
+      "evidence": [
+        "https://github.com/sharkdp/hyperfine/blob/v2.0.0/LICENSE-MIT",
+        "https://github.com/sharkdp/hyperfine/releases/tag/v2.0.0"
+      ],
+      "conditions": [
+        "Use the exact official binary and retain both supplied notices.",
+        "Do not replace the pinned Neutron timing driver implicitly or bundle the comparator."
       ]
     },
     "DiskSpd diagnostic": {

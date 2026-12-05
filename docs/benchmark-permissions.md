@@ -1,6 +1,6 @@
 # Benchmark Permissions And Tool Selection
 
-Reviewed **1 October 2026**, with a public-corpus addendum on **5 October 2026**.
+Reviewed **1 October 2026**, with public-corpus and standalone-tool addenda through **5 December 2026**.
 This is an evidence-backed engineering review,
 not a legal opinion or a claim that all repository licensing is settled.
 Execution, publication of our own numeric measurements, redistribution of
@@ -29,9 +29,10 @@ It cannot substitute for FlitzZip application or GPU measurements.
 | Candidate | Execution / original numeric results | Decision and source |
 | --- | --- | --- |
 | 7-Zip 26.06 | Eligible with original notices | [LGPL/BSD/component terms](https://www.7-zip.org/license.txt); no RAR algorithm recreation. |
-| Zstd 1.5.7 | Eligible with original notices | [BSD option](https://github.com/facebook/zstd/blob/v1.5.7/LICENSE); no implied endorsement. |
+| Zstd 1.6.0 | Eligible with original notices | [BSD option](https://github.com/facebook/zstd/blob/v1.6.0/LICENSE); no implied endorsement. |
 | Bandizip 7.46 Standard | Eligible after verifying the edition | Controlling [Korean EULA](https://kr.bandisoft.com/bandizip/eula/eula.kr.pdf), sections 1(4), 2 and 11(4); commercial Standard use is permitted. No benchmark restriction was found. No software/manual/artwork redistribution is authorized here. |
-| Hyperfine 1.20.0 | Eligible, timing only | [MIT option](https://github.com/sharkdp/hyperfine/blob/v1.20.0/LICENSE-MIT); retain notices, do not bundle the tool. |
+| Hyperfine 1.20.0 | Historical pinned Neutron timing scope | [MIT option](https://github.com/sharkdp/hyperfine/blob/v1.20.0/LICENSE-MIT); review dates apply independently. |
+| Hyperfine 2.0.0 | Windows x64 and Linux x64 diagnostic timing | [MIT option](https://github.com/sharkdp/hyperfine/blob/v2.0.0/LICENSE-MIT); retain supplied notices, do not bundle the tool. |
 | lzbench 2.4 | Eligible, reviewed modules only | GPL harness plus separate codec terms; no all-codec preset. |
 | PeaZip 11.3.0 | Eligible, official package and ZIP/7z scope | [Official terms](https://peazip.github.io/peazip-tos-privacy.html) explicitly permit free professional and commercial use; retain [LGPL and component notices](https://github.com/peazip/PeaZip/blob/sources/LICENSE). No separately installed proprietary RAR/ACE plugins. |
 | NanaZip 7.0.1843.0 | Not in the active selection | [Multi-license policy](https://github.com/M2Team/NanaZip/blob/main/License.md) needs package-level review; use PeaZip instead for this round. Do not treat MIT as covering every component or its CC-BY-ND icons. |
@@ -49,11 +50,12 @@ the installed executable against the live stable release and the reviewed
 permission scope. A new release does not inherit clearance automatically.
 Beta builds, paid editions and new codec modules need separate review.
 
-## December 5 diagnostic-only additions
+## December 5 standalone comparison and diagnostic additions
 
-The new separately scoped entries admit the official Windows Zstd 1.6.0,
-native Linux Hyperfine 2.0.0, Microsoft DiskSpd 2.3 and the locally compiled
-fio 3.43. Zstd uses the BSD-3-Clause license option; Hyperfine uses MIT.
+The current standalone Zstd 1.6.0 and 7-Zip 26.06 comparison scope was
+reviewed on December 5. Separately scoped diagnostic entries admit native
+Linux and Windows x64 Hyperfine 2.0.0, Microsoft DiskSpd 2.3 and the locally
+compiled fio 3.43. Zstd uses the BSD-3-Clause license option; Hyperfine uses MIT.
 DiskSpd's package EULA permits program design, development and testing,
 with software redistribution prohibited. The fio source is GPL-2.0 and
 the local executable is pinned to the actual build, not a publisher
@@ -61,11 +63,13 @@ binary. Storage runs use only owned RAM-backed files. Read the associated
 notices and retain exact source and executable receipts. No comparator
 binaries are shipped.
 
-These scopes do not renew or silently replace the older Windows benchmark
-bootstrap or its release-series permissions. The current native product
-Zstd dependency and pinned Neutron/Hyperfine workflow are unchanged.
-Review fresh versions and the appropriate platforms before changing
-those adapters. [Results and evidence](development/competitive-performance.md#december-5-cpu-application-and-storage-diagnostics).
+The current standalone tools are provisioned separately with
+`tools\bootstrap_comparison_tools.ps1 -Tool CurrentComparators`. This
+does not replace the older compatibility-reader bootstrap, the product
+Zstd DLL or the pinned Neutron/Hyperfine 1.20.0 workflow. The general
+archive comparison admits the exact current Zstd 1.6.0 CLI. Older
+benchmark records remain historical evidence. Review any future version
+and its platform-specific package before changing the pins. [Results and evidence](development/competitive-performance.md#december-5-cpu-application-and-storage-diagnostics).
 
 ## Corpora And Published Material
 

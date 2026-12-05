@@ -260,7 +260,7 @@ class ComparatorPreflightTests(unittest.TestCase):
                 comparison.tool_preflight({"FlitzZip": Path("not-executed.exe")})
             process.assert_not_called()
 
-    # Purpose: Keep diagnostic permissions separate from the original Windows comparison adapters.
+    # Purpose: Admit the new standalone comparison and diagnostic scopes without altering historical timing drivers.
     # Inputs: Reviewed catalog subjects and deterministic diagnostic review date.
     # Outputs: Exact execution/publication scope admitted; unrelated versions and redistribution refused.
     def test_diagnostic_permission_scopes(self) -> None:
@@ -269,6 +269,8 @@ class ComparatorPreflightTests(unittest.TestCase):
             for subject, version in (
                 ("Zstd 1.6.0 diagnostic", "1.6.0"),
                 ("Hyperfine 2.0.0 diagnostic", "2.0.0"),
+                ("Hyperfine 2.0.0 Windows diagnostic", "2.0.0"),
+                ("Zstd", "1.6.0"),
                 ("DiskSpd diagnostic", "2.3"),
                 ("fio 3.43 cloud diagnostic", "3.43"),
             ):
@@ -278,7 +280,7 @@ class ComparatorPreflightTests(unittest.TestCase):
                     comparators.require_permission(subject, "execute", version="0.0")
                 with self.assertRaises(ValueError):
                     comparators.require_permission(subject, "redistribute", version=version)
-            for subject, version in (("Zstd", "1.6.0"), ("Hyperfine", "2.0.0")):
+            for subject, version in (("Zstd", "1.5.7"), ("Hyperfine", "2.0.0")):
                 with self.assertRaises(ValueError):
                     comparators.require_permission(subject, "execute", version=version)
 
@@ -353,6 +355,36 @@ class ComparisonBootstrapTestCase(unittest.TestCase):
         self.installer.write_bytes((corpus.ROOT / "tools/bootstrap_comparison_tools.ps1").read_bytes())
         self.output_root = self.fixture_root / "out"
         self.output_root.mkdir()
+
+
+class CurrentComparatorBootstrapTests(ComparisonBootstrapTestCase):
+    def test_offline_current_comparators_require_the_exact_cache(self) -> None:
+        """Purpose: Qualify current comparator offline admission.
+        Inputs: Missing, then incorrect, owned archive cache.
+        Outputs: Terminal refusal before extracting or launching any comparator.
+        """
+        arguments = [
+            "powershell",
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            str(self.installer),
+            "-Tool",
+            "CurrentComparators",
+            "-ToolRoot",
+            str(self.output_root / "tools"),
+            "-Offline",
+        ]
+        with self.assertRaisesRegex(ValueError, "Offline comparison asset is missing"):
+            corpus.run_process(arguments, None, 20)
+        downloads = self.output_root / "tools/downloads"
+        self.assertTrue(downloads.is_dir())
+        (downloads / "zstd-v1.6.0-win64.zip").write_bytes(b"inert incorrect distribution fixture")
+        with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+            corpus.run_process(arguments, None, 20)
+        self.assertFalse((self.output_root / "tools/zstd-v1.6.0-win64").exists())
+        self.assertFalse(list(self.output_root.rglob("*.exe")))
 
 
 class HyperfineBootstrapTests(ComparisonBootstrapTestCase):

@@ -65,6 +65,14 @@ not the complete archive workflow across both real file-tree series.
 Retain the original batch path and its added independent regression test.
 [Batch trial evidence](docs/development/competitive-performance.md#rejected-in-place-batch-reuse-extension)
 
+The current standalone comparator provisioner now supplies official
+Zstd 1.6.0 and Windows x64 Hyperfine 2.0.0 separately from the existing
+compatibility and Neutron tools. Both online and offline provisioning
+were exercised, including exact-cache refusal controls. Actual Windows
+Hyperfine under Wine confirmed the startup gap (90.51 vs 12.22 ms in
+five raw version-only samples). The product runtime is unchanged.
+[Current comparator procedure](docs/comparative-benchmark-methodology.md#replacement-input-manifest)
+
 The December 5 comparison used current 7-Zip 26.06, standalone Zstd 1.6.0,
 Hyperfine 2.0.0, DiskSpd 2.3 and fio 3.43. All 56 measured/preflight
 application readback checks matched. The 305-file ZIP and its single TAR
