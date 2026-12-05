@@ -39,6 +39,15 @@ enter its autotuning, scoring or comparison cohorts. Only a later independently
 qualified change proving both smaller archives and higher speed may transfer a
 Neutron improvement to a numeric effort.
 
+Native CPU maximum mode is also explicit and separate from ordinary
+effort cohorts. Use `--force-cpu --cpu-maximum` for native archive
+creation. The requested numeric effort 1–9 still defines the base
+portfolio (CLI default nine for this mode); two separately admitted ordinary
+Zstandard trials at levels 19
+and 22 can only reduce the frame size. Decoding uses the existing native
+block methods. It is not an extra numeric level, a GUI preference,
+a required-HIP mode or a standard memory-benchmark configuration.
+
 Level 5 is the default in `CompressOptions`, GPU codec options, the CLI, the
 GUI, and `tools\bench.ps1`. The GUI exposes every effort from 1 through 9.
 Settings store the actual effort rather than its dropdown row; legacy
@@ -141,6 +150,16 @@ not size-monotone: replacing the earlier parser with a stronger search can
 produce a larger frame. The nested selection prevents this growth for a fixed
 input and block partition without padding or weaker low-effort settings.
 
+In explicit CPU maximum mode, ordinary full blocks additionally compare
+complete single-threaded Zstandard frames at 19 and 22, with the same strict
+size rule. Earlier winners survive ties; uniform, proven lower-bound motif
+and sparse-pattern winners and short Deflate blocks retain the standard
+path. Exact repeat reuse still applies. A progress/cancellation checkpoint
+runs between trials; an individual upstream one-shot frame is not
+interruptible. No method tag, archive version, reader or normal-level
+benchmark identity changes. Do not compare its longer creation work
+against a standard effort as though the modes had equal cost.
+
 Each CPU range lazily owns reusable Zstandard and miniz compressor states and
 one shared trial buffer. Deflate trials reset the full codec state and preserve
 the same zlib framing and effort flags as the independent fresh-stream wrapper;
@@ -236,6 +255,16 @@ short-tail trial that can coexist with retained Zstandard storage. The
 covers all levels up to the requested maximum for dictionary-free,
 single-threaded one-shot calls. It excludes streaming. This experimental API
 is accepted only through the already version- and hash-pinned DLL.
+
+CPU maximum additionally bounds its two high-effort contexts using
+the pinned `ZSTD_getCParams` and `ZSTD_estimateCCtxSize_usingCParams`
+APIs. The 1.5.7 source-size tier and dictionary-free logarithm adjustment
+rules make the positive power-of-two endpoints and the actual last
+partial extent sufficient representatives up to the configured block
+ceiling. Take the maximum of these estimates and the unchanged ordinary
+level bound, not the sum: a single reusable context performs all trials
+sequentially. The same physical-RAM threshold applies. Re-evaluate the
+tier rule and actual retained context sizes when changing the pin.
 
 Optional-HIP small-file batches retain conservative CPU output, member/output
 overlap and batch-metadata allowances. The serial CPU batch encoder checksums each

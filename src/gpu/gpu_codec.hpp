@@ -141,11 +141,12 @@ struct GpuTelemetry {
 enum class NativeCompressionMode : std::uint8_t {
     Standard,
     NeutronStar,
+    CpuMaximum,
 };
 
 // Purpose: Admit native effort/mode policy before encoding, allocation or publication.
 // Inputs: Explicit mode, level and backend policy, including direct API calls.
-// Outputs: Rejects invalid modes and any Neutron request that could encode on CPU or use a weaker effort.
+// Outputs: Rejects invalid modes and requests incompatible with the explicitly selected backend.
 void validate_native_compression_policy(NativeCompressionMode mode, int level, bool require_gpu, bool force_cpu);
 
 struct GpuCodecOptions {
@@ -159,6 +160,11 @@ struct GpuCodecOptions {
     std::shared_ptr<GpuTelemetry> telemetry;
     std::shared_ptr<HipHostOutputPool> host_output_pool;
 };
+
+// Purpose: Derive the common CPU codec policy after backend selection.
+// Inputs: Live backend options, including their optional synchronous encode checkpoint.
+// Outputs: CPU options borrowing the checkpoint; the caller keeps options alive until all work joins.
+[[nodiscard]] ArchiveCodecOptions cpu_archive_codec_options(const GpuCodecOptions& options);
 
 struct GpuDiagnosticOptions {
     double seconds = 5.0;

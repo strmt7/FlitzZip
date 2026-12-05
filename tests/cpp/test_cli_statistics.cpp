@@ -360,7 +360,8 @@ TEST_CASE(cli_statistics_help_lists_public_commands_without_executing_them) {
     for (const auto required :
          {"flitzzip_cli --help", "flitzzip_cli --version", "flitzzip_cli gpu-info", "flitzzip_cli gpu-diagnostic",
           "flitzzip_cli dependency-check", "flitzzip_cli formats", "flitzzip_cli compress", "flitzzip_cli extract",
-          "flitzzip_cli verify", "--neutron-star", "--require-gpu", "--force-cpu", "--compression-level <1-9>"}) {
+          "flitzzip_cli verify", "--neutron-star", "--cpu-maximum", "--require-gpu", "--force-cpu",
+          "--compression-level <1-9>"}) {
         REQUIRE_TRUE(text.find(required) != std::string::npos);
     }
     REQUIRE_TRUE(text.find("FlitzZip CLI", 1) == std::string::npos);
@@ -379,6 +380,18 @@ TEST_CASE(cli_help_topic_prints_only_the_requested_command) {
     REQUIRE_TRUE(text.find("memory-benchmark") == std::string::npos);
     REQUIRE_TRUE(!flitzzip::cli::print_command_usage(topic, "unrecognized"));
     REQUIRE_EQ(topic.str(), text);
+}
+
+// Purpose: Keep the maximum creation option distinct from normal memory benchmark effort cohorts.
+// Inputs: Native compression and memory-benchmark topic requests.
+// Outputs: Compression documents the explicit CPU-only admission; benchmark does not advertise the option.
+TEST_CASE(cli_help_cpu_maximum_is_archive_creation_only) {
+    std::ostringstream compress;
+    std::ostringstream benchmark;
+    REQUIRE_TRUE(flitzzip::cli::print_command_usage(compress, "compress"));
+    REQUIRE_TRUE(flitzzip::cli::print_command_usage(benchmark, "memory-benchmark"));
+    REQUIRE_TRUE(compress.str().find("--cpu-maximum requires --force-cpu") != std::string::npos);
+    REQUIRE_TRUE(benchmark.str().find("--cpu-maximum") == std::string::npos);
 }
 
 // Purpose: Direct per-command help to the capability catalog and document literal operands.

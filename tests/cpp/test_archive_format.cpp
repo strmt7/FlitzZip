@@ -616,6 +616,30 @@ TEST_CASE(archive_format_native_suffix_boundaries_preserve_compound_and_excluded
 #endif
 }
 
+// Purpose: Reject an archive-only maximum policy at every non-native direct create route.
+// Inputs: Each registered non-FLZIP format, a forced-CPU maximum policy, and an empty source set.
+// Outputs: The policy diagnostic precedes backend dispatch or progress publication.
+TEST_CASE(archive_create_rejects_cpu_maximum_for_compatibility_formats) {
+    flitzzip::CompressOptions options;
+    options.force_cpu = true;
+    options.gpu_required = false;
+    options.compression_mode = flitzzip::NativeCompressionMode::CpuMaximum;
+    for (const auto& info : flitzzip::archive_format_registry()) {
+        if (info.format == flitzzip::ArchiveFormat::FlitzZip) {
+            continue;
+        }
+        bool rejected = false;
+        unsigned callbacks = 0U;
+        try {
+            (void)flitzzip::create_archive_as(info.format, {}, {}, options, [&](const auto&) { ++callbacks; });
+        } catch (const flitzzip::ArchiveError& error) {
+            rejected = std::string_view(error.what()) == "CPU maximum mode is available only for native FLZIP creation";
+        }
+        REQUIRE_TRUE(rejected);
+        REQUIRE_EQ(callbacks, 0U);
+    }
+}
+
 // Purpose: Preserve public magic, compound and native-footer precedence for files with exact native filename units.
 // Inputs: Owned tiny independent magic prefixes and existing native compatibility fixture, with three basename
 // controls. Outputs: ZIPX and excluded-container policy, compound precedence and native signature dominance; input

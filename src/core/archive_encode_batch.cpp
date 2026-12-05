@@ -132,7 +132,7 @@ void compress_manifest_batch(std::span<const ManifestEntry> entries, const Compr
                                   .worker_count = 1,
                                   .compression_level = options.compression_level,
                                   .compression_mode = options.compression_mode,
-                                  .encode_checkpoint = options.compression_mode == NativeCompressionMode::NeutronStar
+                                  .encode_checkpoint = options.compression_mode != NativeCompressionMode::Standard
                                                            ? make_cancellation_checkpoint(progress, callback)
                                                            : ProgressCheckpoint{},
                                   .telemetry = telemetry});

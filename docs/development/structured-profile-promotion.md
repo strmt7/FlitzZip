@@ -23,11 +23,42 @@ retain unfavorable controls rather than promise universal superiority.
 | Evidence | Status and interpretation |
 | --- | --- |
 | Existing product patterns, sparse motifs, repeated snapshots and selected recovery | Actual native CLI results and independent readbacks; see [CPU comparisons](competitive-performance.md). |
+| Native CPU maximum ordinary baseline | Actual existing-wire profile reduces 45 of 49 current level-nine archives, 10.1% aggregate. Structured maximum-adaptive still saves over 5% on 22 matching inputs, median 36.9% among those. Use both native maximum and standard as comparison lanes. [Evidence](cpu-maximum-profile.md) |
 | Numeric and lexical-table pressure | Actual FZC1 structured input files 27–48% smaller than stronger tested Zstd, with verified-create advantage against that high-effort lane; see [portfolio](portfolio-candidate-research.md). |
 | Irregular original JSON pressure | Actual earthquake and ocean observation inputs 9–10% and 47–50% smaller than strongest measured Zstd; verified creation also wins that high-effort lane. See [marker evidence](marker-candidate-research.md). |
 | Ordinary controls, Zstd level one, full restore | Zstd remains faster in measured comparisons; project TAR can favor stronger Zstd sizes. Keep these as acceptance controls. |
 | Strong-PC worker scaling, device/physical storage and working set | Deferred to native hardware; local Wine and hosted CPU correctness cannot establish these performance claims. |
 | Shipping profile or release | Not authorized by research evidence alone; maintainer decision after the following gates. |
+
+## Phase 0 — Isolate the reusable implementation
+
+1. Extract the research command parser and diagnostic/actual-file
+   drivers from the codec workspace. Use one canonical named policy
+   registry, explicit workspace ownership and a small exact
+   record encode/restore API. Keep all former FZC1 layouts and
+   admission decisions intact; repeat the complete archived SHA-256
+   matrix plus maximum/admission and independent-reader checks.
+2. Separate codec unit tests and research policy diagnostics from
+   the reusable record implementation. The production codec target
+   must not contain the scratch CLI, FZC1 file publication or
+   research self-test entry point. Keep the default install graph
+   unchanged during the extraction.
+3. Evaluate whether the pinned configured one-shot `ZSTD_compress2`
+   API can replace checksummed single-frame streaming in the
+   research owner without changing a single record byte. Measure
+   context memory and actual creation/recovery; retain streaming
+   if either exactness or broad performance is worse.
+4. Add a synchronous trial checkpoint to the reusable codec owner.
+   Bound cancellation at each frame or transform boundary; retain
+   existing serialized operation callbacks and disclose the latency
+   of a single uninterruptible frame.
+5. Enumerate actual per-worker allocations of numeric, decimal,
+   literal, palette and marker paths, including retained candidates,
+   compression and inverse contexts, raw/column buffers, token
+   arrays, frame capacities, and all simultaneously live
+   streams. Compare against the ordinary native maximum estimator.
+   Do not substitute the current research scratch counter for a
+   conservative product admission estimate.
 
 ## Phase 1 — Freeze the research comparison
 

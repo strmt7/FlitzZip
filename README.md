@@ -37,6 +37,8 @@ for qualification scope and known limitations.
   `formats --json` or `identify --json` to see which operations a format supports.
 - Restore one exact file from FLZIP, ZIP or supported ZIPX with
   `extract --member`. [Selective restore](docs/cli.md#restore-one-file-from-a-native-archive)
+- Opt into additional high-effort ordinary compression for CPU archives with
+  `compress --force-cpu --cpu-maximum`. [CPU maximum mode](docs/cli.md#trade-additional-cpu-time-for-smaller-native-archives)
 - Store repeated files once in a CPU FLZIP backup with
   `compress --force-cpu --deduplicate`; opt into a larger cache for large repeated files. [Deduplication](docs/cli.md#store-repeated-files-once)
 - Verify archives without extracting files, including LHA/LZH, basic ISO 9660,

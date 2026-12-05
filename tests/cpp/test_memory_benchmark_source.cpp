@@ -143,6 +143,15 @@ TEST_CASE(memory_benchmark_plan_rejects_invalid_geometry_before_execution) {
     std::vector<InvalidCase> cases;
     {
         Options options;
+        options.size_mib = 10240U;
+        options.force_cpu = true;
+        options.require_gpu = false;
+        options.compression_mode = flitzzip::NativeCompressionMode::CpuMaximum;
+        cases.push_back(
+            {options, "CPU maximum mode is an archive creation policy, not a standard memory benchmark cohort"});
+    }
+    {
+        Options options;
         options.size_mib = 1U;
         options.force_cpu = true;
         cases.push_back({options, "memory benchmark workload must be at least 10240 MiB (10 GiB)"});

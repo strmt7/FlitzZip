@@ -28,6 +28,7 @@ claim of general superiority over Zstd:
 | Real repeated text | 6,315,292 native bytes versus 6,363,758 best tested tuned Zstd; unique text size is effectively equal. |
 | Indexed selected recovery | 144 MiB member: 0.302 versus 1.783 s in the disclosed Zstd/USTAR workflow. |
 | Alternating compressed blocks | Native internal create about 3.3 times faster than its prior writer; direct verification beats the tuned peer on the alternating mixed/numeric cases, but the tuned peer uses fewer bytes. |
+| Native CPU maximum | 45 of 49 actual archives smaller than level nine, four exact size ties; 10.1% aggregate reduction, 39.2% largest saving. Creation costs materially more; 75 standard archive pairs remain byte-identical. |
 | Ordinary unique inputs | No universal size or speed win; standalone Zstd remains faster in several comparisons. |
 
 The native hosted Windows CPU package qualification passed through
@@ -37,17 +38,31 @@ build and exact readback contracts. Its component and
 [lint](https://github.com/strmt7/FlitzZip/actions/runs/47552349345)
 contracts also passed. The subsequent general-corpus documentation
 checkpoint `55e6f55c` passes its lint and component contracts.
-The exact maximum-ratio checkpoint `b3944721` passes lint and
-component contracts; its native CPU package
-[run](https://github.com/strmt7/FlitzZip/actions/runs/47556315232)
-is tracked separately. Product binary sources remain the qualified
-`ecd3b7c` version. The earlier Python formatter failure was corrected
-and subsequent hosted lint runs passed.
+The exact adaptive maximum research checkpoint `cf0d091c`
+passes native Windows CPU package
+[validation](https://github.com/strmt7/FlitzZip/actions/runs/47557999619),
+[lint](https://github.com/strmt7/FlitzZip/actions/runs/47557999646)
+and [component contracts](https://github.com/strmt7/FlitzZip/actions/runs/47557999628).
+The product now has a separate CPU maximum creation profile, verified
+on the cloud Win64 build against the prior qualified `ecd3b7c` binary.
+The exact new source checkpoint still needs its hosted CPU package run.
+The earlier Python formatter failure was corrected and subsequent
+hosted lint runs passed.
 The matched cloud correctness suite has no new failure names.
 The final hardware-dependent CPU performance, physical storage,
 GPU and maintainer release decisions remain separate from correctness.
 Use the detailed evidence below for the actual matching boundaries,
 control ranges and losing peer lanes.
+
+The native `--force-cpu --cpu-maximum` profile independently compares
+ordinary Zstd levels 19 and 22 with the existing requested base
+portfolio. It keeps the previous native wire, matches the previous
+reader on all 49 maximum archives, and preserves 75 exact standard
+archive pairs. Source-tier-aware workspace admission reduces the
+8 MiB high-profile worker estimate from about 740 MB to 136 MB
+without changing the host threshold. The new general archive sizes
+are close to strong Zstd; all 21 tested general 7z ultra archives
+remain smaller. [Actual CPU maximum profile](docs/development/cpu-maximum-profile.md)
 
 The optional non-installed research now materializes exact structured
 archives: six actual numeric/table sources are 27–48% smaller than
@@ -470,6 +485,15 @@ experimental reference format merely to win one synthetic fixture.
    every exact maximum archive hash and eliminates 234 of 368
    high-frame trials; future independent cases can still differ.
    [Maximum-ratio research](docs/development/maximum-ratio-research.md)
+   The native CPU maximum route now supplies an actual high ordinary
+   baseline without a format change. Compare future structured
+   candidates against both native maximum and tuned standalone peers;
+   22 structured scratch files still save over 5% against native
+   maximum (median 36.9% among those). Separate the reusable codec
+   owner from the research CLI, freeze its exact input/output contract,
+   account for all temporary allocations and qualify native versioned
+   integration before making an installed structured claim.
+   [CPU maximum](docs/development/cpu-maximum-profile.md)
    [General text and binary trials](docs/development/text-candidate-research.md)
    Keep the remaining losses and
    ordinary text/binary controls, not just wins. [Literal and peer evidence](docs/development/literal-column-research.md)

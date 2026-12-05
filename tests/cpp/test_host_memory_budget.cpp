@@ -299,6 +299,59 @@ TEST_CASE(host_memory_cpu_workspace_runtime_bound) {
     }
 }
 
+// Purpose: Admit high-ratio worker state before CPU maximum archive allocation.
+// Inputs: A full and a short native block plus actual retained level-19/22 contexts.
+// Outputs: Conservative maximum worker storage covers both pinned high-effort frames; short path remains unchanged.
+TEST_CASE(host_memory_cpu_maximum_workspace_covers_high_frames) {
+    const auto& runtime = flitzzip::zstd_runtime();
+    const auto release = [&runtime](flitzzip::ZstdCompressionContext* context) {
+        runtime.free_compression_context(context);
+    };
+    std::unique_ptr<flitzzip::ZstdCompressionContext, decltype(release)> context(runtime.create_compression_context(),
+                                                                                 release);
+    REQUIRE_TRUE(context != nullptr);
+    // Tier and logarithm boundaries, followed by a smaller frame in the same
+    // retained context. Cover both active and previously allocated workspace.
+    constexpr auto max_block = flitzzip::kMaxArchiveBlockBytes;
+    constexpr std::array<std::uint32_t, 11> extents{4096U,   16384U,   16385U,   131072U,   131073U, 262144U,
+                                                    262145U, 1048577U, 8388608U, max_block, 4096U};
+    const auto ceiling =
+        flitzzip::cpu_encode_workspace_estimate(max_block, {.block_size = max_block, .cpu_maximum = true}, 1U);
+    std::uint32_t largest_extent = 0U;
+    for (const auto bytes : extents) {
+        const auto maximum =
+            flitzzip::cpu_encode_workspace_estimate(bytes, {.block_size = bytes, .cpu_maximum = true}, 1U);
+        const auto standard = flitzzip::cpu_encode_workspace_estimate(bytes, {.block_size = bytes}, 1U);
+        for (const int level : {19, 22}) {
+            const auto estimate = runtime.estimate_bounded_block_workspace_bytes(level, bytes);
+            REQUIRE_TRUE(!runtime.is_error(estimate));
+            REQUIRE_TRUE(maximum.per_worker_bytes >= estimate);
+        }
+        REQUIRE_TRUE(maximum.per_worker_bytes < runtime.estimate_block_workspace_bytes(22));
+        REQUIRE_TRUE(maximum.per_worker_bytes >= standard.per_worker_bytes);
+        REQUIRE_EQ(maximum.per_window_bytes, standard.per_window_bytes);
+        std::vector<std::byte> source(bytes), encoded(runtime.block_compress_bound(bytes)), restored(bytes);
+        for (std::size_t i = 0U; i < bytes; ++i) {
+            source[i] = static_cast<std::byte>((i * 73U + i / 257U) & 255U);
+        }
+        for (const int level : {19, 22}) {
+            const auto written = runtime.compress_block_with_context(context.get(), encoded.data(), encoded.size(),
+                                                                     source.data(), source.size(), level);
+            REQUIRE_TRUE(!runtime.is_error(written));
+            REQUIRE_TRUE(ceiling.per_worker_bytes >= runtime.compression_workspace_bytes(context.get()));
+            if (bytes >= largest_extent) {
+                REQUIRE_TRUE(maximum.per_worker_bytes >= runtime.compression_workspace_bytes(context.get()));
+            }
+            const auto recovered = runtime.decompress_block(restored.data(), restored.size(), encoded.data(), written);
+            REQUIRE_EQ(recovered, bytes);
+            REQUIRE_EQ(restored, source);
+        }
+        largest_extent = std::max(largest_extent, bytes);
+    }
+    REQUIRE_EQ(flitzzip::cpu_encode_workspace_estimate(511U, {.cpu_maximum = true}, 1U).per_worker_bytes,
+               flitzzip::cpu_encode_workspace_estimate(511U, {}, 1U).per_worker_bytes);
+}
+
 // Purpose: Account for tiny Deflate-only windows and bounded maximum-size block metadata.
 // Inputs: Tiny windows, a maximum native window, and invalid estimator resource options.
 // Outputs: Requires zero codec overhead only below the framing threshold and bounded per-window fan-out.

@@ -159,7 +159,10 @@ PipelineBudget resolve_pipeline_budget(std::uint64_t chunk_size, std::uint32_t r
     }
     if (compression != nullptr && !compression->gpu_required) {
         workspace = cpu_encode_workspace_estimate(
-            chunk_size, {.block_size = compression->block_size, .compression_level = compression->compression_level},
+            chunk_size,
+            {.block_size = compression->block_size,
+             .compression_level = compression->compression_level,
+             .cpu_maximum = compression->compression_mode == NativeCompressionMode::CpuMaximum},
             workers);
         if (!compression->force_cpu) {
             // Independent-file CPU fallback retains batch output while encoding its next member.
@@ -1072,6 +1075,26 @@ bool compare_reuse_source(std::ifstream& input, const std::filesystem::path& sta
     return true;
 }
 
+// Purpose: Resolve one file's encode policy against the admitted aggregate pipeline budget.
+// Inputs: Create options, pipeline budget, file window count, telemetry and live progress observer.
+// Outputs: Backend options owning the optional trial checkpoint for the synchronous file operation.
+GpuCodecOptions make_file_encode_options(const CompressOptions& options, const PipelineBudget& budget,
+                                         std::uint64_t entry_chunks, const std::shared_ptr<GpuTelemetry>& gpu_telemetry,
+                                         ProgressState& progress, const ProgressCallback& progress_callback) {
+    return GpuCodecOptions{
+        .require_gpu = options.gpu_required,
+        .force_cpu = options.force_cpu,
+        .block_size = options.block_size,
+        .worker_count = resolve_codec_worker_count(budget, entry_chunks),
+        .compression_level = options.compression_level,
+        .compression_mode = options.compression_mode,
+        .encode_checkpoint = options.compression_mode != NativeCompressionMode::Standard
+                                 ? make_cancellation_checkpoint(progress, progress_callback)
+                                 : ProgressCheckpoint{},
+        .telemetry = gpu_telemetry,
+    };
+}
+
 // Purpose: Compress one regular manifest file into a FLZIP entry while keeping memory bounded.
 // Inputs: `manifest_entry` identifies the source file, `options` and `budget` bound chunking and concurrency,
 // `gpu_telemetry` receives HIP metrics, `output` receives payload bytes, `entry` receives metadata, `stats` records
@@ -1096,18 +1119,8 @@ void compress_manifest_file_entry(const ManifestEntry& manifest_entry, const Com
     }
 
     const auto entry_chunks = count_stream_windows(manifest_entry.size, options.chunk_size);
-    const GpuCodecOptions gpu_options{
-        .require_gpu = options.gpu_required,
-        .force_cpu = options.force_cpu,
-        .block_size = options.block_size,
-        .worker_count = resolve_codec_worker_count(budget, entry_chunks),
-        .compression_level = options.compression_level,
-        .compression_mode = options.compression_mode,
-        .encode_checkpoint = options.compression_mode == NativeCompressionMode::NeutronStar
-                                 ? make_cancellation_checkpoint(progress, progress_callback)
-                                 : ProgressCheckpoint{},
-        .telemetry = gpu_telemetry,
-    };
+    const auto gpu_options =
+        make_file_encode_options(options, budget, entry_chunks, gpu_telemetry, progress, progress_callback);
 
     std::uint64_t remaining = manifest_entry.size;
     std::uint64_t payload_written = 0;
@@ -1173,10 +1186,7 @@ void compress_manifest_file_entry(const ManifestEntry& manifest_entry, const Com
             }
             // Preserve the exact candidate without copying its input. For
             // all-raw output, reclaim the original allocation after writing.
-            const ArchiveCodecOptions cpu_options{.block_size = gpu_options.block_size,
-                                                  .worker_count = gpu_options.worker_count,
-                                                  .compression_level = gpu_options.compression_level};
-            auto snapshot = encode_snapshot_chunk_cpu(chunk, cpu_options);
+            auto snapshot = encode_snapshot_chunk_cpu(chunk, cpu_archive_codec_options(gpu_options));
             if (!snapshot.encoded.source_crc32_available) {
                 throw ArchiveError("retained snapshot encode did not return a source CRC");
             }
@@ -1210,6 +1220,27 @@ void compress_manifest_file_entry(const ManifestEntry& manifest_entry, const Com
     entry.crc32 = crc;
     if (stream_sample && payload_written != 0U) {
         stream_reuse->remember(*stream_sample, crc, index.entries.size());
+    }
+}
+
+// Purpose: Admit native creation geometry, backend and file-reuse policy before input or publication work.
+// Inputs: Caller-provided create options.
+// Outputs: Returns after validation or throws the existing specific policy diagnostic.
+void validate_native_create_options(const CompressOptions& options) {
+    validate_archive_options(options.chunk_size, options.block_size, options.worker_count, options.max_inflight_chunks);
+    validate_native_compression_policy(options.compression_mode, options.compression_level, options.gpu_required,
+                                       options.force_cpu);
+    if (options.deduplicate && !options.force_cpu) {
+        throw ArchiveError("FLZIP deduplication requires forced CPU compression");
+    }
+    if (options.deduplicate && options.gpu_required) {
+        throw GpuError("cannot require AMD HIP while forcing the CPU codec");
+    }
+    if (options.deduplication_cache_bytes != 0U && !options.deduplicate) {
+        throw ArchiveError("deduplication cache requires --deduplicate");
+    }
+    if (options.deduplicate_streaming && !options.deduplicate) {
+        throw ArchiveError("streaming deduplication requires --deduplicate");
     }
 }
 
@@ -1247,24 +1278,10 @@ ArchiveInventory inspect_flzip(const std::filesystem::path& archive_path, const 
 OperationStats compress_flzip(const std::vector<std::filesystem::path>& sources,
                               const std::filesystem::path& output_archive, const CompressOptions& options,
                               const ProgressCallback& callback) {
-    validate_archive_options(options.chunk_size, options.block_size, options.worker_count, options.max_inflight_chunks);
-    validate_native_compression_policy(options.compression_mode, options.compression_level, options.gpu_required,
-                                       options.force_cpu);
-    if (options.deduplicate && !options.force_cpu) {
-        throw ArchiveError("FLZIP deduplication requires forced CPU compression");
-    }
-    if (options.deduplicate && options.gpu_required) {
-        throw GpuError("cannot require AMD HIP while forcing the CPU codec");
-    }
-    if (options.deduplication_cache_bytes != 0U && !options.deduplicate) {
-        throw ArchiveError("deduplication cache requires --deduplicate");
-    }
-    if (options.deduplicate_streaming && !options.deduplicate) {
-        throw ArchiveError("streaming deduplication requires --deduplicate");
-    }
+    validate_native_create_options(options);
     // Worker callbacks complete within this operation and forward to the caller's original stateful target.
     auto progress_callback = borrow_archive_progress_callback(std::cref(callback));
-    if (options.compression_mode == NativeCompressionMode::NeutronStar) {
+    if (options.compression_mode != NativeCompressionMode::Standard) {
         progress_callback = serialize_progress_callback(progress_callback);
     }
     const auto budget =

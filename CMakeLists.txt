@@ -464,6 +464,10 @@ target_compile_definitions(
     FLITZZIP_WIMLIB_RUNTIME_DLL_SHA256="${FLITZZIP_WIMLIB_RUNTIME_DLL_SHA256}")
 if(WIN32)
   add_dependencies(flitzzip_core flitzzip_zstd_runtime_identity)
+  # The bounded high-effort estimate uses the exact pinned experimental C ABI.
+  set_property(
+    SOURCE src/zstd/zstd_runtime.cpp
+    APPEND PROPERTY INCLUDE_DIRECTORIES "${FLITZZIP_ZSTD_LIBRARY_DIR}")
   target_include_directories(
     flitzzip_core PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated/$<CONFIG>")
 else()

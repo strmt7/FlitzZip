@@ -2406,6 +2406,154 @@ std::vector<std::byte> cpu_archive_effort_fixture() {
     return input;
 }
 
+// Purpose: Derive maximum-admitted ordinary payload independently of the production context reuse.
+// Inputs: A block and requested base effort; motifs/fills/short Deflate retain the standard path.
+// Outputs: Exact smallest admitted frame, with the earlier representation winning ties.
+std::vector<std::byte> cpu_maximum_frame_oracle(std::span<const std::byte> block, int effort) {
+    bool discarded = false;
+    auto best = cpu_archive_effort_frame_oracle(block, effort, discarded);
+    if (block.size() < 4096U || best.empty() || short_pattern_oracle(block) != 0U) {
+        return best;
+    }
+    const auto& runtime = flitzzip::zstd_runtime();
+    std::vector<std::byte> trial(runtime.block_compress_bound(block.size()));
+    for (const int level : {19, 22}) {
+        const auto written = runtime.compress_block(trial.data(), trial.size(), block.data(), block.size(), level);
+        REQUIRE_TRUE(!runtime.is_error(written));
+        if (written < best.size()) {
+            best.assign(trial.begin(), trial.begin() + static_cast<std::ptrdiff_t>(written));
+        }
+    }
+    return best;
+}
+
+// Purpose: Exercise maximum selection across borrowed, retained snapshot and owned batch CPU encoders.
+// Inputs: Ordinary compressible/opaque blocks, fill, short motif tail and base efforts one and nine.
+// Outputs: Exact independent winning payload, source CRCs and ordinary CPU decoding in every ownership route.
+TEST_CASE(flzip_cpu_maximum_matches_independent_frame_winners) {
+    constexpr std::uint32_t block_bytes = 65536U;
+    const auto input = cpu_archive_effort_fixture();
+    constexpr std::array<std::uint32_t, 4> lengths{block_bytes, block_bytes, block_bytes, 511U};
+    for (const int effort : {1, 9}) {
+        std::vector<std::byte> expected;
+        std::size_t offset = 0U;
+        for (const auto length : lengths) {
+            const auto frame = cpu_maximum_frame_oracle(std::span(input).subspan(offset, length), effort);
+            expected.insert(expected.end(), frame.begin(), frame.end());
+            offset += length;
+        }
+        std::size_t checkpoints = 0U;
+        const flitzzip::ProgressCheckpoint checkpoint = [&] { ++checkpoints; };
+        const flitzzip::ArchiveCodecOptions options{.block_size = block_bytes,
+                                                    .compression_level = effort,
+                                                    .cpu_maximum = true,
+                                                    .encode_checkpoint = &checkpoint};
+        const auto ordinary = flitzzip::encode_chunk_cpu(input, options);
+        REQUIRE_EQ(checkpoints, 2U * (static_cast<std::size_t>(effort) + 3U));
+        auto snapshot_input = input;
+        const auto snapshot = flitzzip::encode_snapshot_chunk_cpu(snapshot_input, options);
+        const auto batch = flitzzip::encode_owned_block_batch_cpu(input, lengths, options);
+        REQUIRE_EQ(snapshot.encoded.source_crc32, flitzzip::crc32(input));
+        REQUIRE_EQ(batch.encoded.source_crc32, flitzzip::crc32(input));
+        for (const auto* encoded : {&ordinary, &snapshot.encoded, &batch.encoded}) {
+            REQUIRE_EQ(encoded->payload, expected);
+            REQUIRE_EQ(encoded->blocks.size(), lengths.size());
+            std::vector<std::byte> restored(input.size());
+            flitzzip::decode_chunk_cpu(encoded->payload, encoded->blocks, restored, {});
+            REQUIRE_EQ(restored, input);
+        }
+    }
+}
+
+// Purpose: Require explicit CPU-only routing and propagate cancellation between expensive frames.
+// Inputs: Every CPU maximum backend flag pair and a checkpoint rejecting the first high-effort trial.
+// Outputs: Only explicit CPU admission succeeds; checkpoint failure exits without returning an encoded chunk.
+TEST_CASE(flzip_cpu_maximum_requires_forced_cpu_and_propagates_checkpoint) {
+    using flitzzip::NativeCompressionMode;
+    for (const bool force_cpu : {false, true}) {
+        for (const bool require_gpu : {false, true}) {
+            bool admitted = false;
+            try {
+                flitzzip::validate_native_compression_policy(NativeCompressionMode::CpuMaximum, 9, require_gpu,
+                                                             force_cpu);
+                admitted = true;
+            } catch (const flitzzip::ArchiveError&) {
+            }
+            REQUIRE_EQ(admitted, force_cpu && !require_gpu);
+        }
+    }
+    const auto input = cpu_archive_effort_fixture();
+    unsigned checkpoints = 0U;
+    const flitzzip::ProgressCheckpoint checkpoint = [&] {
+        if (++checkpoints == 2U) {
+            throw flitzzip::ArchiveError("test maximum checkpoint");
+        }
+    };
+    bool cancelled = false;
+    try {
+        (void)flitzzip::encode_chunk_cpu(
+            std::span(input).first(65536U),
+            {.block_size = 65536U, .compression_level = 1, .cpu_maximum = true, .encode_checkpoint = &checkpoint});
+    } catch (const flitzzip::ArchiveError& error) {
+        cancelled = std::string_view(error.what()) == "test maximum checkpoint";
+    }
+    REQUIRE_TRUE(cancelled);
+    REQUIRE_EQ(checkpoints, 2U);
+}
+
+// Purpose: Exercise cancellation and recovery of a real maximum-mode native publication.
+// Inputs: An ordinary one-block source, an existing destination, and a callback failing at the trial checkpoint.
+// Outputs: The exact prior destination remains; a subsequent verified create publishes the winning frame.
+TEST_CASE(flzip_cpu_maximum_cancellation_preserves_destination) {
+    ScopedTestDirectory cleanup{test_temp_dir("cpu-maximum-cancel")};
+    const auto source = cleanup.path / "input.bin";
+    const auto archive = cleanup.path / "output.flzip";
+    const auto input = cpu_archive_effort_fixture();
+    constexpr std::uint32_t bytes = 65536U;
+    {
+        std::ofstream stream(source, std::ios::binary);
+        stream.write(reinterpret_cast<const char*>(input.data()), bytes);
+        REQUIRE_TRUE(stream.good());
+    }
+    std::ofstream(archive, std::ios::binary) << "prior archive";
+    flitzzip::CompressOptions options;
+    options.force_cpu = true;
+    options.gpu_required = false;
+    options.compression_mode = flitzzip::NativeCompressionMode::CpuMaximum;
+    options.compression_level = 1;
+    options.block_size = bytes;
+    options.chunk_size = bytes;
+    options.worker_count = 1U;
+    options.max_inflight_chunks = 1U;
+    options.verify_after_write = true;
+    unsigned full_read_callbacks = 0U;
+    bool cancelled = false;
+    try {
+        (void)flitzzip::compress_flzip({source}, archive, options, [&](const auto& progress) {
+            if (progress.processed_bytes == bytes && ++full_read_callbacks == 2U) {
+                throw flitzzip::ArchiveError("test maximum cancellation");
+            }
+        });
+    } catch (const flitzzip::ArchiveError& error) {
+        cancelled = std::string_view(error.what()) == "test maximum cancellation";
+    }
+    REQUIRE_TRUE(cancelled);
+    REQUIRE_EQ(full_read_callbacks, 2U);
+    {
+        std::ifstream saved(archive, std::ios::binary);
+        REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(saved), {}), "prior archive");
+    }
+    const auto stats = flitzzip::compress_flzip({source}, archive, options);
+    const auto expected = cpu_maximum_frame_oracle(std::span(input).first(bytes), 1);
+    REQUIRE_TRUE(!stats.gpu_used);
+    REQUIRE_EQ(stats.output_bytes, 12U + 24U + 35U + 9U + 18U + expected.size());
+    REQUIRE_EQ(std::filesystem::file_size(archive), stats.output_bytes);
+    std::ifstream saved(archive, std::ios::binary);
+    std::vector<std::byte> payload(expected.size());
+    saved.read(reinterpret_cast<char*>(payload.data()), static_cast<std::streamsize>(payload.size()));
+    REQUIRE_EQ(payload, expected);
+}
+
 // Compare actual complete archives with independent frame bytes and fixed wire
 // overhead at every effort, across two chunk/worker policies. Empty/tiny entries,
 // per-file block boundaries and exact restored bytes must survive both policies.

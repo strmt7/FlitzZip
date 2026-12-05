@@ -283,9 +283,9 @@ std::vector<std::byte> try_deflate_block(std::span<const std::byte> block, int c
 }
 
 // Purpose: Retain the smallest complete Zstandard frame across all policies admitted by the requested effort.
-// Inputs: One non-fill block, maximum effort 1-9, an exclusive worker context, and reusable trial storage.
+// Inputs: A non-fill block, CPU policy (including optional maximum trials/checkpoint), exclusive context and scratch.
 // Outputs: Returns a frame smaller than raw or empty, retaining earlier ties; throws on runtime failure.
-std::vector<std::byte> try_zstd_block(std::span<const std::byte> block, int compression_level,
+std::vector<std::byte> try_zstd_block(std::span<const std::byte> block, const ArchiveCodecOptions& options,
                                       ZstdCompressionContext* context, std::vector<std::byte>& trial) {
     const auto& zstd = zstd_runtime();
     const auto bound = zstd.block_compress_bound(block.size());
@@ -295,7 +295,10 @@ std::vector<std::byte> try_zstd_block(std::span<const std::byte> block, int comp
     }
     trial.resize(bound);
     std::vector<std::byte> best;
-    for (int effort = 1; effort <= compression_level; ++effort) {
+    const auto consider = [&](int effort) {
+        if (options.cpu_maximum && options.encode_checkpoint && *options.encode_checkpoint) {
+            (*options.encode_checkpoint)();
+        }
         const auto written =
             zstd.compress_block_with_context(context, trial.data(), trial.size(), block.data(), block.size(), effort);
         if (zstd.is_error(written)) {
@@ -306,6 +309,16 @@ std::vector<std::byte> try_zstd_block(std::span<const std::byte> block, int comp
         }
         if (written < block.size() && (best.empty() || written < best.size())) {
             best.assign(trial.begin(), trial.begin() + static_cast<std::ptrdiff_t>(written));
+        }
+    };
+    for (int effort = 1; effort <= options.compression_level; ++effort) {
+        consider(effort);
+    }
+    if (options.cpu_maximum) {
+        consider(19);
+        consider(22);
+        if (options.encode_checkpoint && *options.encode_checkpoint) {
+            (*options.encode_checkpoint)();
         }
     }
     return best;
@@ -326,10 +339,10 @@ struct CpuEncodeWorkspace {
     std::vector<std::byte> trial;
 };
 
-// block is a nonempty, validated source extent no larger than the native block
-// limit. The returned payload owns only a winning compressed frame; raw and fill
-// descriptors borrow no storage and leave publication to the caller.
-EncodedBlockWork encode_cpu_block(std::span<const std::byte> block, int compression_level,
+// Purpose: Select a native CPU block representation; preserve cheap exact motif paths.
+// Inputs: Validated nonempty extent, encode policy, and exclusive worker workspace.
+// Outputs: Descriptor plus owned winning payload, or a raw/fill descriptor without owned storage.
+EncodedBlockWork encode_cpu_block(std::span<const std::byte> block, const ArchiveCodecOptions& options,
                                   CpuEncodeWorkspace& workspace) {
     const auto len = static_cast<std::uint32_t>(block.size());
     EncodedBlockWork work{.descriptor = {
@@ -377,8 +390,9 @@ EncodedBlockWork encode_cpu_block(std::span<const std::byte> block, int compress
             throw ArchiveError("Zstandard native compression context allocation failed");
         }
     }
-    auto compressed = use_zstd ? try_zstd_block(block, compression_level, workspace.context.get(), workspace.trial)
-                               : try_deflate_block(block, compression_level, workspace.deflate, workspace.trial);
+    auto compressed = use_zstd
+                          ? try_zstd_block(block, options, workspace.context.get(), workspace.trial)
+                          : try_deflate_block(block, options.compression_level, workspace.deflate, workspace.trial);
     if (!compressed.empty()) {
         work.descriptor.kind = use_zstd ? BlockKind::CpuZstd : BlockKind::Deflate;
         work.descriptor.encoded_len = static_cast<std::uint32_t>(compressed.size());
@@ -954,7 +968,16 @@ HostPipelineWorkspace cpu_encode_workspace_estimate(std::uint64_t chunk_size, co
     std::uint64_t worker_bytes = largest_block > 8U ? sizeof(tdefl_compressor) : 0U;
     if (largest_block >= kMinArchiveBlockBytes) {
         const auto& zstd = zstd_runtime();
-        const auto context_bytes = zstd.estimate_block_workspace_bytes(options.compression_level);
+        auto context_bytes = zstd.estimate_block_workspace_bytes(options.compression_level);
+        if (options.cpu_maximum) {
+            for (const int effort : {19, 22}) {
+                const auto bound = zstd.estimate_bounded_block_workspace_bytes(effort, largest_block);
+                if (zstd.is_error(bound) || bound == 0U) {
+                    throw ArchiveError("Zstandard maximum block workspace estimate is invalid");
+                }
+                context_bytes = std::max(context_bytes, bound);
+            }
+        }
         const auto trial_bound = zstd.block_compress_bound(largest_block);
         if (zstd.is_error(context_bytes) || context_bytes == 0 || context_bytes > kMaxPipelineMemoryBytes ||
             zstd.is_error(trial_bound) || trial_bound < largest_block ||
@@ -1025,10 +1048,11 @@ bool block_kind_has_payload(BlockKind kind) {
 }
 
 // Purpose: Encode a contiguous native CPU block range with bounded worker-owned codec state.
-// Inputs: Source bytes, fixed block size/level, disjoint result slots, and the selected index range.
+// Inputs: Source bytes, CPU policy, disjoint result slots, and the selected index range.
 // Outputs: Fills each slot with a complete descriptor and optional compressed payload, or throws on codec failure.
-static void encode_cpu_block_range(std::span<const std::byte> input, std::uint32_t block_size, int compression_level,
+static void encode_cpu_block_range(std::span<const std::byte> input, const ArchiveCodecOptions& options,
                                    std::span<EncodedBlockWork> block_work, std::size_t begin, std::size_t end) {
+    const auto block_size = options.block_size;
     CpuEncodeWorkspace workspace;
     std::uint32_t second_misses = 0U;
     for (std::size_t i = begin; i < end; ++i) {
@@ -1049,7 +1073,7 @@ static void encode_cpu_block_range(std::span<const std::byte> input, std::uint32
             block_work[i] = block_work[*previous];
             continue;
         }
-        block_work[i] = encode_cpu_block(block, compression_level, workspace);
+        block_work[i] = encode_cpu_block(block, options, workspace);
     }
 }
 
@@ -1080,7 +1104,7 @@ static EncodedChunk encode_chunk_cpu_impl(std::span<const std::byte> input, std:
 
     // Bound concurrently retained Zstandard workspaces on smaller hosts.
     run_parallel_ranges(block_count, workers, [&](std::size_t begin, std::size_t end) {
-        encode_cpu_block_range(input, block_size, options.compression_level, block_work, begin, end);
+        encode_cpu_block_range(input, options, block_work, begin, end);
     });
 
     out.blocks.resize(block_count);
@@ -1185,7 +1209,7 @@ EncodedBlockBatch encode_owned_block_batch_cpu(std::vector<std::byte> input,
     std::size_t encoded_offset = 0;
     for (const auto length : block_lengths) {
         const auto source = std::span<const std::byte>(input).subspan(source_offset, length);
-        auto work = encode_cpu_block(source, options.compression_level, workspace);
+        auto work = encode_cpu_block(source, options, workspace);
         // Capture original bytes before a dense output prefix can overwrite this
         // block. Completed output never extends into the next unread block.
         const auto checksum = crc32(source);

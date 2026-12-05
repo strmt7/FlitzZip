@@ -387,6 +387,9 @@ ArchiveVerifier archive_verifier_for(ArchiveFormat format) {
 
 OperationStats create_archive_as(ArchiveFormat format, const Sources& sources, const Path& output,
                                  const CompressOptions& options, const ProgressCallback& progress) {
+    if (options.compression_mode == NativeCompressionMode::CpuMaximum && format != ArchiveFormat::FlitzZip) {
+        throw ArchiveError("CPU maximum mode is available only for native FLZIP creation");
+    }
     if ((options.deduplicate || options.deduplication_cache_bytes != 0U || options.deduplicate_streaming) &&
         format != ArchiveFormat::FlitzZip) {
         throw ArchiveError("deduplication is supported only for native FLZIP compression");

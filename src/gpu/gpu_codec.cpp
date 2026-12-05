@@ -44,17 +44,6 @@ void record_worker_duration(std::atomic<std::uint64_t>& counter, std::chrono::st
     }
 }
 
-// Purpose: Convert backend-selection options to CPU archive codec options.
-// Inputs: `options` contains GPU requirement flags plus shared codec tuning.
-// Outputs: Returns the CPU codec subset used for explicit CPU operations and known CPU-only compatibility routes.
-ArchiveCodecOptions archive_codec_options(const GpuCodecOptions& options) {
-    return ArchiveCodecOptions{
-        .block_size = options.block_size,
-        .worker_count = options.worker_count,
-        .compression_level = options.compression_level,
-    };
-}
-
 // Purpose: Validate backend-selection options before dispatching to CPU or AMD HIP.
 // Inputs: `options` supplies shared block size and compression effort.
 // Outputs: Returns normally for bounded settings; throws `ArchiveError` otherwise.
@@ -167,15 +156,32 @@ void publish_successful_gpu_attempt(const GpuCodecOptions& options,
 
 }  // namespace
 
+// Purpose: Convert backend-selection options to CPU archive codec options.
+// Inputs: `options` contains GPU requirement flags plus shared codec tuning.
+// Outputs: Returns CPU options borrowing the checkpoint while the source options remain live.
+ArchiveCodecOptions cpu_archive_codec_options(const GpuCodecOptions& options) {
+    return ArchiveCodecOptions{
+        .block_size = options.block_size,
+        .worker_count = options.worker_count,
+        .compression_level = options.compression_level,
+        .cpu_maximum = options.compression_mode == NativeCompressionMode::CpuMaximum,
+        .encode_checkpoint = &options.encode_checkpoint,
+    };
+}
+
 // Purpose: Enforce one native compression policy at archive, benchmark and direct-codec boundaries.
 // Inputs: Explicit mode, effort and CPU/HIP selection flags.
-// Outputs: Returns for supported policy; Neutron requires level nine and an available required-HIP backend.
+// Outputs: Returns for supported policy; CPU maximum requires explicit CPU, Neutron requires level nine and HIP.
 void validate_native_compression_policy(NativeCompressionMode mode, int level, bool require_gpu, bool force_cpu) {
     if (level < kMinCompressionLevel || level > kMaxCompressionLevel) {
         throw ArchiveError("codec compression level must be between 1 and 9");
     }
-    if (mode != NativeCompressionMode::Standard && mode != NativeCompressionMode::NeutronStar) {
+    if (mode != NativeCompressionMode::Standard && mode != NativeCompressionMode::NeutronStar &&
+        mode != NativeCompressionMode::CpuMaximum) {
         throw ArchiveError("unknown native compression mode");
+    }
+    if (mode == NativeCompressionMode::CpuMaximum && (!force_cpu || require_gpu)) {
+        throw ArchiveError("CPU maximum mode requires explicit CPU-only execution");
     }
     if (mode == NativeCompressionMode::NeutronStar) {
         if (level != kMaxCompressionLevel || !require_gpu || force_cpu) {
@@ -517,7 +523,7 @@ GpuDiagnosticResult run_gpu_diagnostic(const GpuDiagnosticOptions& options) {
 EncodedChunk encode_chunk(std::span<const std::byte> input, const GpuCodecOptions& options) {
     validate_gpu_codec_options(options);
     validate_codec_span_size(input.size(), "codec input");
-    const auto cpu_options = archive_codec_options(options);
+    const auto cpu_options = cpu_archive_codec_options(options);
 
     const bool use_hip = select_hip_codec(options);
 #if FLITZZIP_ENABLE_HIP
@@ -541,7 +547,7 @@ EncodedChunk encode_chunk(std::span<const std::byte> input, const GpuCodecOption
 EncodedChunk encode_owned_chunk(std::vector<std::byte> input, const GpuCodecOptions& options) {
     validate_gpu_codec_options(options);
     validate_codec_span_size(input.size(), "codec input");
-    const auto cpu_options = archive_codec_options(options);
+    const auto cpu_options = cpu_archive_codec_options(options);
 
     const bool use_hip = select_hip_codec(options);
 #if FLITZZIP_ENABLE_HIP
@@ -579,7 +585,7 @@ EncodedBlockBatch encode_owned_block_batch(std::vector<std::byte> input, std::sp
 #else
     (void)use_hip;
 #endif
-    return encode_owned_block_batch_cpu(std::move(input), block_lengths, archive_codec_options(options));
+    return encode_owned_block_batch_cpu(std::move(input), block_lengths, cpu_archive_codec_options(options));
 }
 
 // Purpose: Decode one native FLZIP chunk through HIP when allowed, otherwise through the CPU codec.
@@ -594,7 +600,7 @@ bool decode_chunk(std::span<const std::byte> payload, std::span<const BlockDescr
     if (blocks.size() > kMaxBlocksPerEntry) {
         throw ArchiveError("codec block table exceeds FlitzZip resource limit");
     }
-    const auto cpu_options = archive_codec_options(options);
+    const auto cpu_options = cpu_archive_codec_options(options);
 
     const bool use_hip = select_hip_codec(options, blocks);
 #if FLITZZIP_ENABLE_HIP
@@ -626,7 +632,7 @@ DecodedChunkCrc crc_decoded_chunk(std::span<const std::byte> payload, std::span<
     if (blocks.size() > kMaxBlocksPerEntry) {
         throw ArchiveError("codec block table exceeds FlitzZip resource limit");
     }
-    const auto cpu_options = archive_codec_options(options);
+    const auto cpu_options = cpu_archive_codec_options(options);
 
     const bool use_hip = select_hip_codec(options, blocks);
 #if FLITZZIP_ENABLE_HIP

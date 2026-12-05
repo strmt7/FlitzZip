@@ -287,6 +287,7 @@ struct CliCompressCommand {
     int compression_level = flitzzip::kDefaultCompressionLevel;
     bool compression_level_requested = false;
     bool neutron_star = false;
+    bool cpu_maximum = false;
     bool verify_after_write = false;
     bool deduplicate = false;
     std::uint32_t deduplication_cache_mib = 0;
@@ -407,6 +408,8 @@ CliCompressCommand parse_compress_command(const std::vector<std::string>& args) 
             command.deduplicate_streaming = true;
         } else if (args[i] == "--neutron-star") {
             command.neutron_star = true;
+        } else if (args[i] == "--cpu-maximum") {
+            command.cpu_maximum = true;
         } else if (args[i] == "--sha256") {
             command.sha256 = true;
         } else if (args[i] == "--defender-scan") {
@@ -423,6 +426,13 @@ CliCompressCommand parse_compress_command(const std::vector<std::string>& args) 
     if (command.deduplicate_streaming && !command.deduplicate) {
         throw flitzzip::ArchiveError("--deduplicate-streaming requires --deduplicate");
     }
+    if (command.cpu_maximum && (!command.force_cpu || command.require_gpu || command.neutron_star)) {
+        throw flitzzip::ArchiveError(
+            "--cpu-maximum requires --force-cpu and excludes --require-gpu and --neutron-star");
+    }
+    if (command.cpu_maximum && !command.compression_level_requested) {
+        command.compression_level = flitzzip::kMaxCompressionLevel;
+    }
     if (command.neutron_star) {
         if (command.force_cpu ||
             (command.compression_level_requested && command.compression_level != flitzzip::kMaxCompressionLevel)) {
@@ -438,6 +448,9 @@ CliCompressCommand parse_compress_command(const std::vector<std::string>& args) 
 // Inputs: `archive_format` is concrete and `command` contains parsed compression options, including optional read-back.
 // Outputs: Returns operation statistics; throws for unsupported formats or backend errors.
 flitzzip::OperationStats compress_by_format(flitzzip::ArchiveFormat archive_format, const CliCompressCommand& command) {
+    if (command.cpu_maximum && archive_format != flitzzip::ArchiveFormat::FlitzZip) {
+        throw flitzzip::ArchiveError("CPU maximum mode is available only for native FLZIP creation");
+    }
     if (command.neutron_star && archive_format != flitzzip::ArchiveFormat::FlitzZip) {
         throw flitzzip::ArchiveError("Neutron star mode is available only for native FLZIP creation");
     }
@@ -456,8 +469,11 @@ flitzzip::OperationStats compress_by_format(flitzzip::ArchiveFormat archive_form
     options.max_inflight_chunks = command.inflight;
     options.block_size = command.block_size;
     options.compression_level = command.compression_level;
-    options.compression_mode =
-        command.neutron_star ? flitzzip::NativeCompressionMode::NeutronStar : flitzzip::NativeCompressionMode::Standard;
+    if (command.cpu_maximum) {
+        options.compression_mode = flitzzip::NativeCompressionMode::CpuMaximum;
+    } else if (command.neutron_star) {
+        options.compression_mode = flitzzip::NativeCompressionMode::NeutronStar;
+    }
     options.verify_after_write = command.verify_after_write;
     options.deduplicate = command.deduplicate;
     options.deduplication_cache_bytes = static_cast<std::uint64_t>(command.deduplication_cache_mib) * 1024U * 1024U;

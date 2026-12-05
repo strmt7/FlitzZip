@@ -1,12 +1,17 @@
 #include "zstd/zstd_runtime.hpp"
 
 #include "core/result.hpp"
+#include "core/resource_limits.hpp"
+
+#include <algorithm>
 
 #include <sstream>
 #include <string>
 
 #if defined(_WIN32)
 #include "zstd_runtime_identity.hpp"
+#define ZSTD_STATIC_LINKING_ONLY
+#include <zstd.h>
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -120,6 +125,41 @@ std::size_t ZstdRuntime::compression_workspace_bytes(const ZstdCompressionContex
 // Outputs: Returns bytes covering levels up to that maximum, or a runtime error code.
 std::size_t ZstdRuntime::estimate_block_workspace_bytes(int maximum_level) const {
     return estimate_block_workspace_bytes_(maximum_level);
+}
+
+// Purpose: Bound a fixed high effort across all one-shot dictionary-free source extents.
+// Inputs: Level and inclusive maximum nonempty native block size.
+// Outputs: Returns the largest pinned parameter-dependent context estimate or a Zstandard error code.
+std::size_t ZstdRuntime::estimate_bounded_block_workspace_bytes(int level, std::size_t maximum_source_bytes) const {
+    if (level < 1 || level > 22 || maximum_source_bytes == 0 || maximum_source_bytes > kMaxArchiveBlockBytes) {
+        throw ArchiveError("bounded Zstandard workspace estimate is outside native limits");
+    }
+#if defined(_WIN32)
+    const auto module = module_.native_handle();
+    const auto get_params = load_required_symbol<decltype(&ZSTD_getCParams)>(module, "ZSTD_getCParams");
+    const auto estimate = load_required_symbol<decltype(&ZSTD_estimateCCtxSize_usingCParams)>(
+        module, "ZSTD_estimateCCtxSize_usingCParams");
+    // Pinned 1.5.7 ZSTD_getCParams_internal selects source tiers <=16, 128,
+    // 256 KiB and larger; dictionary-free ZSTD_adjustCParams_internal reduces
+    // logs using ceil(log2(sourceSize)), or the minimum log for tiny input.
+    // Each tier and log interval therefore has a representative at its upper
+    // power-of-two endpoint, or the actual ceiling for the last partial one.
+    // The upstream estimator bounds one-shot state for those parameters and
+    // accounts for both row-match finder configurations. Recheck on pin changes.
+    std::size_t largest = 0;
+    for (std::size_t extent = 1;; extent = std::min(extent * 2U, maximum_source_bytes)) {
+        const auto bytes = estimate(get_params(level, extent, 0U));
+        if (is_error(bytes) || bytes == 0U) {
+            return bytes;
+        }
+        largest = std::max(largest, bytes);
+        if (extent == maximum_source_bytes) {
+            return largest;
+        }
+    }
+#else
+    throw ArchiveError("bounded Zstandard workspace estimation requires the bundled Windows runtime");
+#endif
 }
 
 // Purpose: Advance one bounded Zstandard compression stream operation through the pinned runtime.

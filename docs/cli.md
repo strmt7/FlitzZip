@@ -228,6 +228,32 @@ CPU-only builds use the CPU readback and restore paths automatically.
 & $FlitzZip extract --force-cpu --output "restored" "archive.flzip"
 ```
 
+### Trade additional CPU time for smaller native archives
+
+For archival data where creation time matters less than size, explicitly
+select CPU maximum mode:
+
+```powershell
+& $FlitzZip compress --format flzip --force-cpu --cpu-maximum --compression-level 9 --workers 1 --verify-after-write --output "compact.flzip" -- "path\to\folder"
+```
+
+On ordinary blocks of at least 4 KiB, this keeps the smallest complete
+frame among the usual nested effort policies and Zstandard levels 19
+and 22. The CLI defaults the base effort to nine in this mode unless
+you explicitly request another level. Uniform, exact or sufficiently small sparse-pattern blocks,
+and short Deflate tails keep their existing policy. The native format
+and restoration requirements do not change; existing compatible
+FLZIP readers can verify and restore the result. No new reader flag
+is required.
+
+This opt-in profile can take considerably longer and consume more
+encoder memory. Start with a small worker count on limited-memory
+systems; the same host-RAM admission threshold still applies.
+It is not a guarantee of a smaller file than every other codec.
+The standard numeric-effort default and memory-benchmark cohorts
+are unchanged. The option requires forced CPU and excludes Neutron
+star and required-GPU creation.
+
 ### Store repeated files once
 
 Use `--deduplicate` for repeated files in CPU FLZIP backups. Each original
@@ -524,6 +550,7 @@ FlitzZip prerelease build. [Recovery commands](troubleshooting.md#unix-compress-
 | `--format <name>` | Select creation format or override extraction auto-detection. |
 | `--compression-level <1-9>` | Native FLZIP and CPU ZIP, Gzip, Bzip2, Zstandard, TAR.GZ, TAR.BZ2, TAR.ZST and CPIO.GZ writers. Uncompressed TAR, CPIO, AR and fixed-policy Unix Compress reject it. |
 | `--require-gpu`, `--force-cpu` | Choose one native FLZIP backend. Use forced CPU for recovery, diagnostics or controlled comparisons. |
+| `--cpu-maximum` | Native FLZIP creation with `--force-cpu`; independently trials Zstandard 19 and 22 in addition to the requested base effort. |
 | `--workers`, `--inflight`, `--block-size-kib` | Native operation controls; consult `--help` for each command's accepted options and ranges. |
 | `--verify-after-write` | Read back the private archive before replacement. See `can_verify_after_write` in `formats --json`. |
 | `--deduplicate` | Reuse exact file contents from a bounded cache during forced-CPU FLZIP creation. |

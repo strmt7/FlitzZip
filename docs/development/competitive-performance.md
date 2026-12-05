@@ -52,6 +52,22 @@ prose/source controls. A narrow binary context win does not persist on the
 independent workbook/database holdouts; all 21 native broader-corpus
 comparisons still favor the stronger Zstd size lane.
 
+## Native CPU maximum
+
+The explicit native `--force-cpu --cpu-maximum` creation profile
+now supplies an actual, no-wire-change high ordinary baseline.
+Across 49 independently restored files, 45 are smaller than
+standard level nine and four tie; 10.1% fewer total archive bytes
+and up to 39.2% individual savings. All 75 standard-policy
+old/new complete archives remain byte-identical. The higher
+creation work is deliberate: no default speed improvement or
+equal-cost peer advantage follows. On the 21 general inputs,
+the new complete native sizes approximately match strongest
+tested standalone Zstd, while actual 7z ultra remains smaller.
+The non-installed structured portfolio still saves over 5% on
+22 of the same files, with median 36.9% among those.
+[Full actual CPU maximum evidence and limitations](cpu-maximum-profile.md)
+
 ## Exact FLZIP recovery
 
 `extract --member` uses each FLZIP entry's independent payload extent and

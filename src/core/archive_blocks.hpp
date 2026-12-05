@@ -2,6 +2,7 @@
 
 #include "core/archive_block_types.hpp"
 #include "core/host_memory_budget.hpp"
+#include "core/progress.hpp"
 #include "core/resource_limits.hpp"
 
 #include <cstddef>
@@ -39,6 +40,10 @@ struct ArchiveCodecOptions {
     std::uint32_t block_size = kDefaultArchiveBlockBytes;
     std::uint32_t worker_count = 1;
     int compression_level = kDefaultCompressionLevel;
+    bool cpu_maximum = false;
+    // Optional borrowed callback; the synchronous caller owns it until workers join.
+    // Concurrent invocations must be supported by the caller.
+    const ProgressCheckpoint* encode_checkpoint = nullptr;
 };
 
 // Purpose: Enforce the shared native codec block-size interval at every direct CPU/HIP boundary.

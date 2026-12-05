@@ -81,6 +81,12 @@ class ZstdRuntime final {
     // The upstream estimate API is experimental; DLL identity and version validation are mandatory.
     [[nodiscard]] std::size_t estimate_block_workspace_bytes(int maximum_level) const;
 
+    // Purpose: Bound one specific one-shot effort over all nonempty extents through a native block ceiling.
+    // Inputs: Positive pinned Zstandard level and 1..16 MiB maximum source bytes; no dictionary or internal threads.
+    // Outputs: Returns the largest size-tier workspace estimate or a runtime error code; throws on invalid bounds.
+    // Experimental parameters are defined by the exact bundled header, not a separately maintained ABI mirror.
+    [[nodiscard]] std::size_t estimate_bounded_block_workspace_bytes(int level, std::size_t maximum_source_bytes) const;
+
     // Purpose: Compress one streaming chunk through the bundled runtime.
     // Inputs: `context`, `output`, `input`, and `directive` mirror the Zstandard stable C ABI.
     // Outputs: Returns remaining work or a Zstandard error code.
