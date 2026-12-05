@@ -75,6 +75,10 @@ five raw version-only samples). The product runtime is unchanged.
 The existing complete-size comparison now exposes opt-in exact/sparse
 64-byte motifs, repeated/near 8 MiB opaque blocks, all nine mapped Zstd
 efforts and the current standalone peer without changing its defaults.
+A 32 MiB single-effort matrix fits the unchanged 512 MiB conservative
+write limit; the 64 MiB paired case does not. The matrix admission and
+readback counts are independently exercised without writing fixtures.
+[Size-only reproduction](docs/comparative-benchmark-methodology.md#replacement-input-manifest)
 
 The December 5 comparison used current 7-Zip 26.06, standalone Zstd 1.6.0,
 Hyperfine 2.0.0, DiskSpd 2.3 and fio 3.43. All 56 measured/preflight
@@ -98,6 +102,34 @@ path based on short cloud samples; GPU and final hardware qualification
 remain with the maintainer.
 [Detailed results and reproduction](docs/development/competitive-performance.md#december-5-cpu-application-and-storage-diagnostics)
 
+#### Next native-machine competitive decisions
+
+1. Produce the ordinary CPU Release assembly and retain the exact build
+   receipt, executable hashes, peer versions, CPU/RAM configuration and
+   native block size. Do not use the cloud Win64 cross-build for claims.
+2. Record WPR traces for version-only invocation, small standard Zst,
+   opaque input, repeated mixed blocks and a representative large-file
+   create/extract. Compare cold and warmed runs; partition initialization,
+   source processing, codec work and verified publication. Change module
+   loading only if native evidence identifies a material cost and the
+   full portable/installed/repair lifecycle remains intact.
+3. Record complete bytes on bounded native FLZIP versus Zstd cases
+   (structured motifs, sparse changes, exact repeats, near repeats and
+   opaque controls). Compare independent licensed real inputs as well
+   as synthetic ones. Use the RAM-only memory benchmark for sustained
+   encoding and decoding speed across efforts, worker counts and block
+   sizes. Keep codec throughput distinct from application wall time.
+4. Compare complete ZIP and solid/non-solid 7z archives on mixed file
+   trees and selective restores. Retain input manifests, hashes, exact
+   command switches and observed variability. Separate complete-size,
+   selected-member and full-recovery results; no universal ratio claim.
+5. Accept a performance patch only after real readbacks and control
+   results support it. Do not trade unique/mixed input performance,
+   divergent archive bytes or metadata correctness for narrow wins.
+   Retain rejected variants as evidence, not default code. Complete the
+   maintainer-owned AMD/GPU, native high-end timing and release gates
+   before publishing.
+
 ### CPU release rehearsal
 
 A complete native Windows CPU package run for the sparse-pattern
@@ -109,6 +141,10 @@ the earlier package fixture's obsolete four-method expectation.
 The wider-motif candidate also completed its native Windows CPU package
 rehearsal successfully.
 [Wider-motif hosted run](https://github.com/strmt7/FlitzZip/actions/runs/47503158060)
+The last production CPU change (exact adjacent-block reuse) also passed
+the full native Windows package rehearsal; the later batch test and
+standalone comparator changes do not alter product runtime.
+[Adjacent-block hosted run](https://github.com/strmt7/FlitzZip/actions/runs/47504104701)
 
 CPU package routing now agrees between the hosted workflow and the local
 verification planner across all 1,238 tracked paths. The planner previously
