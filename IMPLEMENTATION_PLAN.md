@@ -17,6 +17,14 @@ Completed chronological reports belong in local artifacts and Git history.
 
 ### CPU release rehearsal
 
+CPU package routing now agrees between the hosted workflow and the local
+verification planner across all 1,238 tracked paths. The planner previously
+missed eight already-routed native archive, deduplication, exact-member,
+path-handling and test files. The selector test checks every tracked path
+admitted by the hosted filter and retains the existing excluded controls.
+121 tracked paths select CPU package validation. The full local selector
+self-test, refactor audit and lint passed.
+
 Release validation now runs independent native recovery checks through the
 portable, installed and repaired executables. The checks cover versions one,
 six, nine, ten and eleven. For versions one, six and eleven, they recover an

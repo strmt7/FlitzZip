@@ -718,11 +718,13 @@ Assert-Selector (Test-RequiredCommand -Plan $packagingPlan -Id "msi-identity-smo
 Assert-Selector (Test-RequiredCommand -Plan $packagingPlan -Id "package-smoke") "packaging changes must run package smoke"
 Assert-Selector (Test-Workflow -Plan $packagingPlan -Name "windows-ci") "packaging changes must wait for windows-ci"
 
-foreach ($path in @('CMakeLists.txt', 'tools/test_cpu_distribution.ps1', 'tools/package_runtime.ps1', 'tools/process_environment.ps1',
+$packageInputs = @('CMakeLists.txt', 'tools/test_cpu_distribution.ps1', 'tools/package_runtime.ps1', 'tools/process_environment.ps1',
         'tools/gui_smoke.ps1', 'tools/FlitzZip.GuiSmoke.Ui.psm1', 'src/app/restore_accessibility.cpp', 'src/app/restore_automation.cpp', 'src/app/extract_preview.hpp', 'src/app/extract_preflight.hpp',
         'src/app/keyboard_focus.hpp', 'src/app/navigation_rail.hpp', 'src/app/main_window_extract_jobs.cpp', 'src/app/main_window_focus.cpp', 'src/app/main_window_state.hpp',
         'src/app/dropdown_layout.hpp', 'src/app/local_time.hpp', 'src/app/queue_metadata.cpp', 'src/app/queue_metadata.hpp',
         'src/app/settings_file.cpp', 'src/app/settings_json.cpp', 'src/app/settings_json.hpp', 'src/app/settings_storage.hpp',
+        'src/core/archive.cpp', 'src/core/archive.hpp', 'src/core/archive_file_reuse.hpp', 'src/core/archive_member_selection.hpp',
+        'src/core/path_safety.cpp', 'src/core/path_safety.hpp', 'tests/cpp/test_archive_roundtrip.cpp', 'tests/cpp/test_path_safety.cpp',
         'src/core/archive_format.cpp', 'src/core/archive_format.hpp', 'tests/cpp/test_archive_format.cpp',
         'src/core/archive_operations.cpp', 'src/core/archive_operations.hpp', 'src/core/file_publish.cpp', 'src/core/file_publish.hpp',
         'src/core/file_manifest.cpp', 'src/core/file_manifest.hpp', 'tests/cpp/test_file_manifest.cpp',
@@ -740,7 +742,12 @@ foreach ($path in @('CMakeLists.txt', 'tools/test_cpu_distribution.ps1', 'tools/
         'tools/build.ps1', 'tools/test.ps1', 'tools/install_wix.ps1', 'tools/version.ps1', 'cmake/flitzzip_wix_patch.xml',
         '.github/workflows/cpu-package-validation.yml', 'docs/cli.md',
         'docs/development/release-implementation-plan.md', 'docs/development-context.md',
-        'src/cli/memory_benchmark.cpp', 'tools/agent_context.py')) {
+        'src/cli/memory_benchmark.cpp', 'tools/agent_context.py')
+# Every tracked input admitted by the hosted CPU package filter must also route through the local planner.
+$trackedPackagePaths = @(git -C (Split-Path -Parent $PSScriptRoot) -c core.quotepath=false ls-files)
+if ($LASTEXITCODE -ne 0) { throw 'Cannot inventory tracked CPU package inputs.' }
+$packageInputs += @($trackedPackagePaths | Where-Object { Test-OwnedWorkflowPathFilter -Workflow 'cpu-package-validation' -Path $_ })
+foreach ($path in ($packageInputs | Sort-Object -Unique)) {
     $packagePlan = Get-FlitzZipVerificationPlan -ChangedPath @($path)
     $expected = $path -notin @('docs/development-context.md', 'src/cli/memory_benchmark.cpp', 'tools/agent_context.py')
     Assert-Selector ((Test-Workflow -Plan $packagePlan -Name 'cpu-package-validation') -eq $expected) "route actual CPU package inputs: $path"
