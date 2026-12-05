@@ -270,3 +270,109 @@ build and install. Native MSVC and strong-machine results remain
 separate. All local scripts, exact peer logs, frame and probe descriptors
 and source receipts are retained with the research evidence; no datasets,
 archives or executables are added to Git.
+
+## Mixed decimal scales without changing spelling
+
+The fixed-scale policy declines columns whose canonical numbers use
+several fractional lengths (or stores the uncommon lengths as raw
+exceptions). A follow-up preserves the original fractional length as
+its own stream, sharing the numeric scale of the exactly normalized
+integer codes. For instance, `1`, `1.0`, `1.00` and `1.000` share the
+same common integer but recover distinct literal strings. This is
+integer normalization of the *intermediate*, not normalization of the
+original file.
+
+The sample histogram first determines whether there are at least two
+admitted canonical scales. Select the smallest common scale covering at
+least 95% of sampled values. Multiply each matching mantissa by the
+corresponding power of ten, after checking that its magnitude remains
+at most 2^52. Store a single original-scale byte per regular value after
+the packed common-integer planes. Values that cannot be normalized
+exactly, or require a rarer larger scale, remain raw exceptions; the
+full 95% admission threshold still applies. During inverse, the common
+integer must divide exactly by its recorded power of ten, and its
+original fractional length determines the output spelling. No float or
+locale-dependent conversion is involved.
+
+The separate `FZTV` scratch feasibility experiment uses the same exact
+13 original text and ordinary control sources and both levels 1/5,
+comparing an additional mixed-scale column frame only when the sample
+admits it. All 26 complete archives independently recover every byte.
+The four newly improved sources are:
+
+| Literal input | Earlier best fixed lexical FZTC | Best mixed lexical FZTV | Best Zstd | Best OpenZL |
+| --- | ---: | ---: | ---: | ---: |
+| Air-quality first | 374,850 | 317,479 | 608,153 | 439,591 |
+| Air-quality last | 372,545 | 318,082 | 607,794 | 439,679 |
+| Bike hour | 124,817 | 115,601 | 193,879 | 149,245 |
+| Bike day | 14,134 | 13,676 | 17,878 | 15,142 |
+
+The new representation improves the strongest fixed-scale result by
+3–15% on these four inputs; on the two station files the full archives
+are about 48% below best tested Zstd and 28% below OpenZL. The three
+household sources and all six ordinary controls stay at their previous
+sizes. This is a useful, independent adjustment for variable fractional
+lengths, not evidence for adopting a wider transform search by default.
+
+The native probe adds an explicit `text-mixed` policy, retaining the
+previous `text-numeric` fixed-scale policy exactly. Its stream kind two
+adds the scale byte stream to the existing compact lexical intermediate;
+kind one retains the original fixed representation. The shared sample
+implementation visits at most two compact candidates, one intermediate
+at a time, using one bounded histogram. Comparing the complete actual
+frame lengths is still mandatory; fixed and ordinary column frames
+remain available, and the outer 3% admission threshold is unchanged.
+
+### Verified native mixed-scale refinement
+
+The separate `text-mixed` diagnostic uses schema `v4`; plain, sampled,
+fixed-decimal and previous text policies retain their recorded schema and
+record choices. The first native mixed-scale comparison creates and
+independently reads 990 in-memory records across all 24 inputs, levels
+1/5, and the previous/new fixed policies and new mixed policy. A shared
+sample follow-up compares another 1,404 old/new cases including the
+previous plain, text, hybrid and fixed records. All byte readbacks,
+record descriptors for unchanged policies, modeled sizes and independent
+CRCs match. On the four additional ratio gains:
+
+| Literal input | Previous native fixed bytes (best 1/5) | Native mixed bytes (best 1/5) | Unshared/shared mixed level-five create (ms) | Unshared/shared restore + CRC (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Air-quality first | 375,000 | 317,629 | 98.46 / 95.10 | 21.43 / 21.59 |
+| Air-quality last | 372,695 | 318,232 | 96.35 / 91.16 | 21.33 / 23.05 |
+| Bike hour | 124,959 | 115,743 | 42.19 / 36.53 | 8.03 / 6.98 |
+| Bike day | 14,268 | 13,810 | 3.02 / 2.79 | 0.42 / 0.38 |
+
+The 96 initial paired fixed/mixed timing cases include one adverse
+disjoint range on ordinary household F64 level-one restore (22.059 to
+24.167 ms median) even though the encoded record uses the same ordinary
+path. An additional 120 readbacks with 11 timed pairs after warmup
+retest that case, its plain control and three mixed-policy real text
+cases. All ranges overlap in this repeat; the affected ordinary restore
+medians are 23.855/24.554 ms, ranges 21.367–28.029/21.718–30.723 ms;
+plain restore medians are 22.840/22.449 ms. Shared sampling reduces the
+median mixed creation cost in the repeated middle household, first air
+CSV and bike-hour cases (285.831/266.487, 62.873/58.339 and
+42.201/38.909 ms respectively), with overlapping ranges. All content
+checks pass. The new policy can still do more work than fixed-only
+selection, and restores remain slower than ordinary raw/Zstd. Preserve
+both explicit policies and their independent choices; do not infer a
+universal speed improvement from timing samples.
+
+The Win64 Release cross-build hashes are
+`99e9ab928c48d8a94e4bdb369eed1c9c391e9222ec077f1976011a487257d388`
+(unshared) and
+`154399bb9d6a8dc8be7b4f0afe98aa26a094b7e8852b0530016a42a78c9ac702`
+(shared), with the same pinned Zstd runtime. The final self-test adds
+independent mixed integer/scale coordinates, normalization-range and
+rare-scale exceptions, and shared candidate equivalence: 5,557 numeric,
+68 decimal, 25 numeric codec, 33 literal and seven literal codec checks.
+All 2,514 additional process readbacks are local research evidence,
+not product or strong-machine qualification.
+
+An independent host dual-build comparison also checks the unshared and
+shared transform intermediates themselves, not only the resulting frame
+lengths: 37 source blocks examined, 150 literal column streams and 105
+accepted compact intermediates totaling 20,292,171 bytes. Every layout,
+bitmap, exception stream, column byte and corresponding accepted
+intermediate is identical; each current inverse recovers its original
+literal column. The full scripts and exact receipts remain local.

@@ -127,6 +127,64 @@ void test_literal_columns() {
         check_lexical("4503599627370496", 0U, 8U, exceptions);
         checks += 4U;
     }
+    // Mixed lexical scale stream: all numerical values are 1, but the
+    // exact original fractional spelling varies from three digits to zero.
+    constexpr std::size_t mixed_count = 40U;
+    const std::array<std::string_view, 4> spellings{"1.000", "1.00", "1.0", "1"};
+    std::string mixed;
+    for (std::size_t row = 0; row < mixed_count; ++row) {
+        if (row != 0U) {
+            mixed.push_back('\n');
+        }
+        mixed += spellings[row % spellings.size()];
+    }
+    std::vector<std::byte> mixed_expected(6U + mixed_count * 3U);
+    mixed_expected[0] = std::byte{3};
+    mixed_expected[1] = std::byte{2};
+    // First common integer is 1000 => zigzag 2000 (0x07D0), all
+    // following modular differences are zero, then literal scale bytes.
+    mixed_expected[6U] = std::byte{0xd0};
+    mixed_expected[6U + mixed_count] = std::byte{0x07};
+    for (std::size_t row = 0; row < mixed_count; ++row) {
+        mixed_expected[6U + mixed_count * 2U + row] = static_cast<std::byte>(3U - row % 4U);
+    }
+    const auto mixed_payload = encode_lexical_column(mixed, mixed_count, LexicalMode::MixedScale);
+    require(!encode_lexical_column(mixed, mixed_count) && mixed_payload && *mixed_payload == mixed_expected &&
+                restore_lexical_column(*mixed_payload, mixed_count, mixed.size(), LexicalMode::MixedScale) == mixed,
+            "literal research mixed scale coordinate mismatch");
+    ++checks;
+    unsigned visits = 0U;
+    visit_lexical_candidates(mixed, mixed_count, true, [&](LexicalMode mode, std::span<const std::byte> payload) {
+        require(mode == LexicalMode::MixedScale && std::ranges::equal(payload, mixed_expected),
+                "literal research shared sample candidate differs");
+        ++visits;
+    });
+    require(visits == 1U, "literal research shared sample candidate count differs");
+    ++checks;
+    std::string varied;
+    const std::array<std::string_view, 4> values{"123.40", "123.4", "123", "123.456"};
+    for (std::size_t row = 0; row < 100U; ++row) {
+        if (row != 0U) {
+            varied.push_back('\n');
+        }
+        if (row == 11U) {
+            varied += "-0.00";
+        } else if (row == 22U) {
+            varied += "4503599627370496";  // Cannot normalize within the exact code range.
+        } else if (row == 33U) {
+            varied += "1.234567";  // Rare scale outside the admitted common scale.
+        } else if (row != 99U) {
+            if (row % 2U == 1U) {
+                varied.push_back('-');
+            }
+            varied += values[row % values.size()];
+        }
+    }
+    const auto varied_payload = encode_lexical_column(varied, 100U, LexicalMode::MixedScale);
+    require(varied_payload &&
+                restore_lexical_column(*varied_payload, 100U, varied.size(), LexicalMode::MixedScale) == varied,
+            "literal research mixed scale exceptional strings differ");
+    ++checks;
     require(!encode_lexical_column("-0.0\n+1.0\n001.0\n1e3", 4U), "literal research normalized a noncanonical string");
     ++checks;
     std::cout << "literal_column_exact_checks=" << checks << '\n';

@@ -42,13 +42,16 @@ constexpr std::array<NumericMode, 6> kModes{NumericMode::Shuffle,       NumericM
                                             NumericMode::XorShuffle,    NumericMode::BitPlane,
                                             NumericMode::DeltaBitPlane, NumericMode::XorBitPlane};
 
-enum class Policy { Plain, Sampled, Oracle, Decimal, Hybrid, Text, TextNumeric };
+enum class Policy { Plain, Sampled, Oracle, Decimal, Hybrid, Text, TextNumeric, TextMixed };
 
 bool is_text_policy(Policy policy) {
-    return policy == Policy::Text || policy == Policy::TextNumeric;
+    return policy == Policy::Text || policy == Policy::TextNumeric || policy == Policy::TextMixed;
 }
 
 std::string_view schema_for_policy(Policy policy) {
+    if (policy == Policy::TextMixed) {
+        return "flitzzip.numeric-cpu-probe.v4";
+    }
     if (is_text_policy(policy)) {
         return "flitzzip.numeric-cpu-probe.v3";
     }
@@ -370,8 +373,10 @@ Bytes encode_record(View source, Policy policy, CodecWorkspace& codec, Counters&
     };
     if (is_text_policy(policy)) {
         const auto encode = [&codec](View input) { return codec.encode(input); };
-        if (const auto payload =
-                encode_literal_payload(source, baseline * 97U / 100U, policy == Policy::TextNumeric, encode)) {
+        const auto literal_policy = policy == Policy::Text          ? LiteralPolicy::Columns
+                                    : policy == Policy::TextNumeric ? LiteralPolicy::Fixed
+                                                                    : LiteralPolicy::Mixed;
+        if (const auto payload = encode_literal_payload(source, baseline * 97U / 100U, literal_policy, encode)) {
             ++counters.full_trials;
             result = make_record_kind(source.size(), *payload, kLiteralRecordKind, 0U);
         }
@@ -506,16 +511,25 @@ void test_literal_codec() {
         if (row == 0U || row == 913U) {
             source += "irregular\n";
         } else {
-            source += "constant;" + std::to_string(row) + ".01;" + std::to_string(row % 97U) + ".00;\n";
+            constexpr std::array<std::string_view, 3> scales{".000;", ".00;", ".0;"};
+            source += "constant;" + std::to_string(row);
+            source += scales[row % scales.size()];
+            source += std::to_string(row % 97U) + ".00;\n";
         }
     }
     const auto input = std::as_bytes(std::span(source));
     const auto encode = [&codec](View bytes) { return codec.encode(bytes); };
     unsigned checks = 0;
-    for (const bool lexical : {false, true}) {
-        const auto payload = encode_literal_payload(input, input.size() - 1U, lexical, encode);
+    std::size_t fixed_bytes = 0U;
+    for (const auto policy : {LiteralPolicy::Columns, LiteralPolicy::Fixed, LiteralPolicy::Mixed}) {
+        const auto payload = encode_literal_payload(input, input.size() - 1U, policy, encode);
         if (!payload) {
             throw std::runtime_error("literal codec self-test lost its column record");
+        }
+        if (policy == LiteralPolicy::Fixed) {
+            fixed_bytes = payload->size();
+        } else if (policy == LiteralPolicy::Mixed && payload->size() >= fixed_bytes) {
+            throw std::runtime_error("literal codec self-test lost mixed-scale frame gain");
         }
         Bytes restored(input.size());
         const auto record = make_record_kind(input.size(), *payload, kLiteralRecordKind, 0U);
@@ -525,14 +539,17 @@ void test_literal_codec() {
         }
         ++checks;
         Counters counters;
-        const auto selected = encode_record(input, lexical ? Policy::TextNumeric : Policy::Text, codec, counters);
+        const auto lane = policy == LiteralPolicy::Columns ? Policy::Text
+                          : policy == LiteralPolicy::Fixed ? Policy::TextNumeric
+                                                           : Policy::TextMixed;
+        const auto selected = encode_record(input, lane, codec, counters);
         restore_record(selected, restored, codec);
         if (!std::ranges::equal(input, restored) || counters.full_trials > 1U || counters.sample_frames != 0U) {
             throw std::runtime_error("literal codec self-test bounded fallback differs");
         }
         ++checks;
     }
-    if (encode_literal_payload(input, 10U, true, encode)) {
+    if (encode_literal_payload(input, 10U, LiteralPolicy::Mixed, encode)) {
         throw std::runtime_error("literal codec self-test exceeded payload budget");
     }
     std::cout << "literal_codec_record_checks=" << checks + 1U << '\n';
@@ -646,13 +663,15 @@ Policy parse_policy(std::wstring_view text) {
                                   Pair{L"decimal", Policy::Decimal},
                                   Pair{L"hybrid", Policy::Hybrid},
                                   Pair{L"text", Policy::Text},
-                                  Pair{L"text-numeric", Policy::TextNumeric}};
+                                  Pair{L"text-numeric", Policy::TextNumeric},
+                                  Pair{L"text-mixed", Policy::TextMixed}};
     for (const auto& [name, policy] : policies) {
         if (text == name) {
             return policy;
         }
     }
-    throw std::invalid_argument("policy must be plain, sampled, oracle, decimal, hybrid, text or text-numeric");
+    throw std::invalid_argument(
+        "policy must be plain, sampled, oracle, decimal, hybrid, text, text-numeric or text-mixed");
 }
 
 }  // namespace
@@ -676,7 +695,7 @@ int wmain(int argc, wchar_t** argv) {
         }
         if (argc != 6) {
             std::cerr << "Usage: flitzzip_numeric_research INPUT MAX_MIB BLOCK_KIB ZSTD_LEVEL "
-                         "plain|sampled|oracle|decimal|hybrid|text|text-numeric\n"
+                         "plain|sampled|oracle|decimal|hybrid|text|text-numeric|text-mixed\n"
                       << "       flitzzip_numeric_research --self-test\n";
             return 2;
         }

@@ -14,13 +14,16 @@ namespace flitzzip::research {
 using ResearchFrameEncoder = std::function<std::span<const std::byte>(std::span<const std::byte>)>;
 using ResearchFrameDecoder = std::function<void(std::span<const std::byte>, std::span<std::byte>)>;
 
+enum class LiteralPolicy { Columns, Fixed, Mixed };
+
 // Purpose: Encode an admitted literal row/column partition as independent frames.
-// Inputs: Immutable block, maximum total stored payload, optional lexical
-// integers, and caller-owned codec callback. Source is at most 8 MiB.
+// Inputs: Immutable block, maximum total stored payload, column-only, fixed-scale or mixed-scale
+// lexical policy, and caller-owned codec callback. Source is at most 8 MiB.
 // Outputs: Actual serialized payload or no candidate when layout/size gates
 // fail. Every descriptor and exception byte is charged; not a product wire.
 [[nodiscard]] std::optional<std::vector<std::byte>> encode_literal_payload(std::span<const std::byte> source,
-                                                                           std::size_t payload_budget, bool lexical,
+                                                                           std::size_t payload_budget,
+                                                                           LiteralPolicy policy,
                                                                            const ResearchFrameEncoder& encode);
 
 // Purpose: Consume the serialized literal payload without encoder state.

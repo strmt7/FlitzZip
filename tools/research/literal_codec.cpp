@@ -17,6 +17,7 @@ constexpr std::size_t kLayoutBytes = 10U;
 constexpr std::size_t kStreamBytes = 13U;
 constexpr std::uint8_t kOrdinary = 0U;
 constexpr std::uint8_t kLexical = 1U;
+constexpr std::uint8_t kMixed = 2U;
 
 View bytes(std::string_view value) {
     return std::as_bytes(std::span(value));
@@ -40,20 +41,22 @@ struct StreamFrame {
     Bytes frame;
 };
 
-StreamFrame encode_stream(View source, std::size_t rows, bool lexical, const ResearchFrameEncoder& encode) {
+StreamFrame encode_stream(View source, std::size_t rows, LiteralPolicy policy, const ResearchFrameEncoder& encode) {
     StreamFrame result{kOrdinary, source.size(), source.size(), {}};
     if (source.empty()) {
         return result;
     }
     const auto baseline = encode(source);
     result.frame.assign(baseline.begin(), baseline.end());
-    if (lexical) {
-        if (const auto intermediate = encode_lexical_column(chars(source), rows)) {
-            const auto candidate = encode(*intermediate);
+    if (policy != LiteralPolicy::Columns) {
+        const auto consider = [&](LexicalMode mode, View intermediate) {
+            const auto candidate = encode(intermediate);
             if (candidate.size() < result.frame.size()) {
-                result = {kLexical, source.size(), intermediate->size(), Bytes(candidate.begin(), candidate.end())};
+                const auto kind = mode == LexicalMode::FixedScale ? kLexical : kMixed;
+                result = {kind, source.size(), intermediate.size(), Bytes(candidate.begin(), candidate.end())};
             }
-        }
+        };
+        visit_lexical_candidates(chars(source), rows, policy == LiteralPolicy::Mixed, consider);
     }
     return result;
 }
@@ -113,7 +116,7 @@ DecodedStream decode_stream(PayloadReader& reader, std::size_t budget, bool lexi
     const auto intermediate = reader.u32();
     const auto stored = reader.u32();
     if (literal > budget || (kind == kOrdinary && intermediate != literal) ||
-        (kind == kLexical && (!lexical || intermediate == 0U || intermediate >= literal)) || kind > kLexical ||
+        (kind != kOrdinary && (!lexical || intermediate == 0U || intermediate >= literal)) || kind > kMixed ||
         ((intermediate == 0U) != (stored == 0U))) {
         throw std::runtime_error("literal research stream metadata mismatch");
     }
@@ -129,8 +132,11 @@ std::string decode_text(PayloadReader& reader, std::size_t& budget, std::size_t 
                         const ResearchFrameDecoder& decode) {
     const auto stream = decode_stream(reader, budget, lexical, decode);
     budget -= stream.literal;
-    return stream.kind == kLexical ? restore_lexical_column(stream.decoded, rows, stream.literal)
-                                   : std::string(chars(stream.decoded));
+    if (stream.kind == kOrdinary) {
+        return std::string(chars(stream.decoded));
+    }
+    const auto mode = stream.kind == kMixed ? LexicalMode::MixedScale : LexicalMode::FixedScale;
+    return restore_lexical_column(stream.decoded, rows, stream.literal, mode);
 }
 
 LiteralColumns decode_layout(PayloadReader& reader) {
@@ -146,7 +152,7 @@ LiteralColumns decode_layout(PayloadReader& reader) {
 
 }  // namespace
 
-std::optional<Bytes> encode_literal_payload(View source, std::size_t payload_budget, bool lexical,
+std::optional<Bytes> encode_literal_payload(View source, std::size_t payload_budget, LiteralPolicy policy,
                                             const ResearchFrameEncoder& encode) {
     if (source.size() > kBlockBytes || payload_budget < kLayoutBytes + 4U * kStreamBytes ||
         payload_budget > source.size()) {
@@ -163,12 +169,13 @@ std::optional<Bytes> encode_literal_payload(View source, std::size_t payload_bud
     Bytes result{static_cast<std::byte>(layout->separator), static_cast<std::byte>(layout->fields)};
     append_u32(result, partition->rows);
     append_u32(result, partition->regular);
-    if (!append_stream(result, encode_stream(partition->bitmap, 0U, false, encode), payload_budget) ||
-        !append_stream(result, encode_stream(bytes(partition->exceptions), 0U, false, encode), payload_budget)) {
+    if (!append_stream(result, encode_stream(partition->bitmap, 0U, LiteralPolicy::Columns, encode), payload_budget) ||
+        !append_stream(result, encode_stream(bytes(partition->exceptions), 0U, LiteralPolicy::Columns, encode),
+                       payload_budget)) {
         return std::nullopt;
     }
     for (const auto& column : partition->columns) {
-        if (!append_stream(result, encode_stream(bytes(column), partition->regular, lexical, encode), payload_budget)) {
+        if (!append_stream(result, encode_stream(bytes(column), partition->regular, policy, encode), payload_budget)) {
             return std::nullopt;
         }
     }

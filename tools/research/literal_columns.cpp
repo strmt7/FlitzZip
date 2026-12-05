@@ -18,6 +18,7 @@ constexpr std::size_t kSample = 64U * 1024U;
 constexpr std::int64_t kMaxCode = std::int64_t{1} << 52U;
 constexpr std::array<char, 4> kSeparators{';', ',', '\t', '|'};
 constexpr std::size_t kLexicalHeader = 6U;
+constexpr std::array<std::int64_t, 7> kPowersTen{1, 10, 100, 1000, 10000, 100000, 1000000};
 using Bytes = std::vector<std::byte>;
 using ByteView = std::span<const std::byte>;
 using Histogram = std::array<std::array<std::size_t, kFields>, kSeparators.size()>;
@@ -222,25 +223,49 @@ std::optional<LexicalCode> parse_lexical(std::string_view value) {
     return LexicalCode{negative ? -code : code, static_cast<std::uint8_t>(fraction.size())};
 }
 
-std::optional<std::uint8_t> sample_scale(std::string_view values, std::size_t count) {
+struct ScaleSample {
     std::array<std::size_t, 7> histogram{};
-    const auto step = std::max<std::size_t>(1U, count / 4096U);
     std::size_t sampled = 0;
+};
+
+ScaleSample sample_scales(std::string_view values, std::size_t count) {
+    ScaleSample result;
+    const auto step = std::max<std::size_t>(1U, count / 4096U);
     TokenCursor cursor(values);
-    for (std::size_t row = 0; row < count && sampled < 4096U; ++row) {
+    for (std::size_t row = 0; row < count && result.sampled < 4096U; ++row) {
         const auto value = cursor.take();
         if (row % step == 0U) {
-            ++sampled;
+            ++result.sampled;
             if (const auto code = parse_lexical(value)) {
-                ++histogram[code->scale];
+                ++result.histogram[code->scale];
             }
         }
     }
-    const auto winner = std::ranges::max_element(histogram);
-    if (sampled == 0U || *winner * 100U < sampled * 95U) {
+    return result;
+}
+
+template <LexicalMode Mode> std::optional<std::uint8_t> choose_scale(const ScaleSample& sample) {
+    const auto& histogram = sample.histogram;
+    const auto sampled = sample.sampled;
+    if constexpr (Mode == LexicalMode::FixedScale) {
+        const auto winner = std::ranges::max_element(histogram);
+        if (sampled == 0U || *winner * 100U < sampled * 95U) {
+            return std::nullopt;
+        }
+        return static_cast<std::uint8_t>(winner - histogram.begin());
+    } else {
+        if (sampled == 0U || std::ranges::count_if(histogram, [](std::size_t n) { return n != 0U; }) < 2) {
+            return std::nullopt;
+        }
+        std::size_t cumulative = 0;
+        for (std::uint8_t scale = 0U; scale < histogram.size(); ++scale) {
+            cumulative += histogram[scale];
+            if (cumulative * 100U >= sampled * 95U) {
+                return scale == 0U ? std::nullopt : std::optional<std::uint8_t>{scale};
+            }
+        }
         return std::nullopt;
     }
-    return static_cast<std::uint8_t>(winner - histogram.begin());
 }
 
 std::uint8_t packed_width(std::int64_t low, std::int64_t high) {
@@ -296,6 +321,7 @@ void lexical_planes(ByteView source, std::span<std::byte> dest, std::uint8_t wid
 
 struct LexicalValues {
     std::vector<std::int64_t> codes;
+    Bytes scales;
     Bytes exceptions;
     std::string exception_text;
     std::size_t exception_count = 0;
@@ -303,18 +329,42 @@ struct LexicalValues {
     std::int64_t high = 0;
 };
 
+template <LexicalMode Mode>
+std::optional<std::int64_t> normalize_lexical(const LexicalCode& value, std::uint8_t scale) {
+    if constexpr (Mode == LexicalMode::FixedScale) {
+        return value.scale == scale ? std::optional{value.code} : std::nullopt;
+    } else {
+        if (value.scale > scale) {
+            return std::nullopt;
+        }
+        const auto factor = kPowersTen[scale - value.scale];
+        if (value.code < -kMaxCode / factor || value.code > kMaxCode / factor) {
+            return std::nullopt;
+        }
+        return value.code * factor;
+    }
+}
+
+template <LexicalMode Mode>
 std::optional<LexicalValues> collect_codes(std::string_view values, std::size_t count, std::uint8_t scale) {
     LexicalValues result;
     result.codes.reserve(count);
     result.exceptions.resize((count + 7U) / 8U);
+    if constexpr (Mode == LexicalMode::MixedScale) {
+        result.scales.reserve(count);
+    }
     TokenCursor cursor(values);
     for (std::size_t index = 0; index < count; ++index) {
         const auto value = cursor.take();
         const auto parsed = parse_lexical(value);
-        if (parsed && parsed->scale == scale) {
-            result.codes.push_back(parsed->code);
-            result.low = std::min(result.low, parsed->code);
-            result.high = std::max(result.high, parsed->code);
+        const auto code = parsed ? normalize_lexical<Mode>(*parsed, scale) : std::nullopt;
+        if constexpr (Mode == LexicalMode::MixedScale) {
+            result.scales.push_back(code ? static_cast<std::byte>(parsed->scale) : std::byte{0});
+        }
+        if (code) {
+            result.codes.push_back(*code);
+            result.low = std::min(result.low, *code);
+            result.high = std::max(result.high, *code);
         } else {
             set_bit(result.exceptions, index);
             append_token(result.exception_text, value, result.exception_count != 0U);
@@ -485,22 +535,22 @@ std::string restore_literal_columns(const LiteralColumns& partition, std::size_t
     return restored.finish();
 }
 
-std::optional<Bytes> encode_lexical_column(std::string_view values, std::size_t count) {
-    if (values.empty() || values.size() > kBlockBytes || count == 0U || count > kRows) {
-        return std::nullopt;
-    }
-    const auto scale = sample_scale(values, count);
+namespace {
+
+template <LexicalMode Mode>
+std::optional<Bytes> encode_lexical_impl(std::string_view values, std::size_t count, const ScaleSample& sample) {
+    const auto scale = choose_scale<Mode>(sample);
     if (!scale) {
         return std::nullopt;
     }
-    const auto selected = collect_codes(values, count, *scale);
+    const auto selected = collect_codes<Mode>(values, count, *scale);
     if (!selected) {
         return std::nullopt;
     }
     const auto width = packed_width(selected->low, selected->high);
     const auto extent = count * width;
     const auto mask_size = selected->exception_count != 0U ? selected->exceptions.size() : 0U;
-    const auto total = kLexicalHeader + extent + mask_size + selected->exception_text.size();
+    const auto total = kLexicalHeader + extent + selected->scales.size() + mask_size + selected->exception_text.size();
     if (total >= values.size()) {
         return std::nullopt;
     }
@@ -513,15 +563,20 @@ std::optional<Bytes> encode_lexical_column(std::string_view values, std::size_t 
     result[1] = static_cast<std::byte>(width);
     put_uint(std::span(result).subspan(2U, 4U), selected->exception_count);
     lexical_planes(packed, std::span(result).subspan(kLexicalHeader, extent), width, false);
+    const auto metadata = kLexicalHeader + extent;
+    if constexpr (Mode == LexicalMode::MixedScale) {
+        std::ranges::copy(selected->scales, result.begin() + static_cast<std::ptrdiff_t>(metadata));
+    }
     if (mask_size != 0U) {
-        auto out = std::span(result).subspan(kLexicalHeader + extent);
+        auto out = std::span(result).subspan(metadata + selected->scales.size());
         std::ranges::copy(selected->exceptions, out.begin());
         std::ranges::copy(std::as_bytes(std::span(selected->exception_text)), out.begin() + mask_size);
     }
     return result;
 }
 
-std::string restore_lexical_column(ByteView payload, std::size_t count, std::size_t literal_size) {
+template <LexicalMode Mode>
+std::string restore_lexical_impl(ByteView payload, std::size_t count, std::size_t literal_size) {
     if (literal_size > kBlockBytes || count == 0U || count > kRows || payload.size() < kLexicalHeader ||
         payload.size() >= literal_size) {
         throw std::runtime_error("literal research lexical payload extent mismatch");
@@ -530,16 +585,18 @@ std::string restore_lexical_column(ByteView payload, std::size_t count, std::siz
     const auto width = std::to_integer<std::uint8_t>(payload[1]);
     const auto exception_count = get_uint(payload.subspan(2U, 4U));
     const auto extent = count * width;
+    const auto scale_bytes = Mode == LexicalMode::MixedScale ? count : 0U;
+    const auto metadata = kLexicalHeader + extent + scale_bytes;
     const auto mask_size = exception_count != 0U ? (count + 7U) / 8U : 0U;
     if (scale > 6U || (width != 1U && width != 2U && width != 4U && width != 8U) || exception_count > count ||
-        kLexicalHeader + extent + mask_size > payload.size() ||
-        (mask_size == 0U && payload.size() != kLexicalHeader + extent)) {
+        metadata + mask_size > payload.size() || (mask_size == 0U && payload.size() != metadata)) {
         throw std::runtime_error("literal research lexical metadata mismatch");
     }
     Bytes packed(extent);
     lexical_planes(payload.subspan(kLexicalHeader, extent), packed, width, true);
-    const auto mask = payload.subspan(kLexicalHeader + extent, mask_size);
-    TokenCursor exceptions(byte_text(payload.subspan(kLexicalHeader + extent + mask_size)));
+    const auto scales = payload.subspan(kLexicalHeader + extent, scale_bytes);
+    const auto mask = payload.subspan(metadata, mask_size);
+    TokenCursor exceptions(byte_text(payload.subspan(metadata + mask_size)));
     LiteralWriter result(literal_size);
     std::array<char, 32> formatted{};
     std::size_t seen = 0;
@@ -548,14 +605,59 @@ std::string restore_lexical_column(ByteView payload, std::size_t count, std::siz
             result.append(exceptions.take(), i != 0U);
             ++seen;
         } else {
-            result.append(format_lexical(read_signed(ByteView(packed).subspan(i * width, width)), scale, formatted),
-                          i != 0U);
+            auto code = read_signed(ByteView(packed).subspan(i * width, width));
+            auto original_scale = scale;
+            if constexpr (Mode == LexicalMode::MixedScale) {
+                original_scale = std::to_integer<std::uint8_t>(scales[i]);
+                if (original_scale > scale) {
+                    throw std::runtime_error("literal research mixed scale outside admitted range");
+                }
+                const auto factor = kPowersTen[scale - original_scale];
+                if (code % factor != 0) {
+                    throw std::runtime_error("literal research mixed integer cannot recover original scale");
+                }
+                code /= factor;
+            }
+            result.append(format_lexical(code, original_scale, formatted), i != 0U);
         }
     }
     if (seen != exception_count || (mask_size != 0U && !exceptions.done())) {
         throw std::runtime_error("literal research lexical restore count mismatch");
     }
     return result.finish();
+}
+
+}  // namespace
+
+std::optional<Bytes> encode_lexical_column(std::string_view values, std::size_t count, LexicalMode mode) {
+    if (values.empty() || values.size() > kBlockBytes || count == 0U || count > kRows) {
+        return std::nullopt;
+    }
+    const auto sample = sample_scales(values, count);
+    return mode == LexicalMode::FixedScale ? encode_lexical_impl<LexicalMode::FixedScale>(values, count, sample)
+                                           : encode_lexical_impl<LexicalMode::MixedScale>(values, count, sample);
+}
+
+void visit_lexical_candidates(std::string_view values, std::size_t count, bool include_mixed,
+                              const LexicalCandidateConsumer& consume) {
+    if (values.empty() || values.size() > kBlockBytes || count == 0U || count > kRows) {
+        return;
+    }
+    const auto sample = sample_scales(values, count);
+    if (const auto fixed = encode_lexical_impl<LexicalMode::FixedScale>(values, count, sample)) {
+        consume(LexicalMode::FixedScale, *fixed);
+    }
+    if (include_mixed) {
+        if (const auto mixed = encode_lexical_impl<LexicalMode::MixedScale>(values, count, sample)) {
+            consume(LexicalMode::MixedScale, *mixed);
+        }
+    }
+}
+
+std::string restore_lexical_column(ByteView payload, std::size_t count, std::size_t literal_size, LexicalMode mode) {
+    return mode == LexicalMode::FixedScale
+               ? restore_lexical_impl<LexicalMode::FixedScale>(payload, count, literal_size)
+               : restore_lexical_impl<LexicalMode::MixedScale>(payload, count, literal_size);
 }
 
 }  // namespace flitzzip::research

@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -16,6 +17,8 @@ inline constexpr std::size_t kRows = 500000U;
 inline constexpr std::size_t kPositions = 3000000U;
 inline constexpr std::size_t kFields = 32U;
 }  // namespace literal_limits
+
+enum class LexicalMode : std::uint8_t { FixedScale, MixedScale };
 
 struct LiteralLayout {
     char separator;
@@ -55,17 +58,29 @@ struct LiteralColumns {
 // Outputs: Original bytes; throws if row/field accounting disagrees.
 [[nodiscard]] std::string restore_literal_columns(const LiteralColumns& partition, std::size_t source_size);
 
-// Purpose: Try exact canonical fixed-decimal text coding on a single column.
+// Purpose: Try exact canonical decimal text coding on a single column.
 // Inputs: Literal newline-separated values and their exact count (not a CSV
-// parser). Scale 0-6, no normalization; unrepresentable strings remain raw.
+// parser). Scale 0-6; mixed mode retains original scale per value and only
+// normalizes its exact integer code. Unrepresentable strings remain raw.
 // Outputs: A compact integer/delta-plane intermediate with raw exceptions if
 // at least 95% of sampled and full values qualify; otherwise no candidate.
-[[nodiscard]] std::optional<std::vector<std::byte>> encode_lexical_column(std::string_view values, std::size_t count);
+[[nodiscard]] std::optional<std::vector<std::byte>> encode_lexical_column(std::string_view values, std::size_t count,
+                                                                          LexicalMode mode = LexicalMode::FixedScale);
+
+// Purpose: Share one bounded scale sample between fixed and mixed candidates.
+// Inputs: Literal column/count, whether to also consider mixed scales, and
+// a synchronous consumer. Each borrowed intermediate expires on return.
+// Outputs: Visits at most two compact exact candidates in fixed/mixed order;
+// only one intermediate is alive at a time. No frame or archive state.
+using LexicalCandidateConsumer = std::function<void(LexicalMode, std::span<const std::byte>)>;
+void visit_lexical_candidates(std::string_view values, std::size_t count, bool include_mixed,
+                              const LexicalCandidateConsumer& consume);
 
 // Purpose: Restore lexical strings with exactly the original spelling.
-// Inputs: Just-created intermediate, exact value count and literal byte size.
+// Inputs: Just-created intermediate, exact value count, literal byte size
+// and its recorded fixed/mixed scale mode.
 // Outputs: Original newline-separated strings; throws on inconsistent extent.
 [[nodiscard]] std::string restore_lexical_column(std::span<const std::byte> payload, std::size_t count,
-                                                 std::size_t literal_size);
+                                                 std::size_t literal_size, LexicalMode mode = LexicalMode::FixedScale);
 
 }  // namespace flitzzip::research

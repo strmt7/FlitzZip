@@ -31,7 +31,7 @@ claim of general superiority over Zstd:
 | Ordinary unique inputs | No universal size or speed win; standalone Zstd remains faster in several comparisons. |
 
 The native hosted Windows CPU package qualification passed through
-[`1778111a`](https://github.com/strmt7/FlitzZip/actions/runs/47532607300),
+[`41b8a1a`](https://github.com/strmt7/FlitzZip/actions/runs/47535531812),
 including the independent non-installed MSVC research build and exact
 readback contracts. Product binary sources remain the qualified
 `ecd3b7c` version.
@@ -394,7 +394,10 @@ experimental reference format merely to win one synthetic fixture.
    beat best tested Zstd by 29–42% on the three household excerpts and two
    independent station CSVs, also beating the reviewed OpenZL v0.3.0 typed
    CSV profile by 4–23%. Both independently chosen transportation CSVs
-   also win (21–36% versus Zstd, 7–16% versus OpenZL). OpenZL defeats the
+   also win (21–36% versus Zstd, 7–16% versus OpenZL). A mixed-scale
+   lexical follow-up adds 3–15% size savings on the two station and two
+   transportation files while retaining all earlier fixed-policy sizes.
+   OpenZL defeats the
    native candidate on five of ten
    real binary arrays, including both ERSST grids. Keep those losses and
    ordinary text/binary controls, not just wins. [Literal and peer evidence](docs/development/literal-column-research.md)
@@ -466,7 +469,11 @@ experimental reference format merely to win one synthetic fixture.
    Ensure the existing default policy remains byte-identical and don't
    trade widespread speed for a narrow ratio improvement.
 3. Investigate inferred spatial prediction separately on real numeric
-   grid holdouts (and retain the structured-peer losses). Diagnose
+   grid holdouts (and retain the structured-peer losses). The first
+   schema-informed dual-axis oracle was rejected: a single 0.42% gain
+   does not warrant a separate predictor. Adaptive residual bit-width
+   packing and exponent-conditioned grouping also fail to deliver a
+   broadly useful win against the structured peer. Diagnose
    exact field-level gains before increasing text search complexity.
    Prefer compact integer/exception streams to expensive multi-pass
    or arbitrary grammar parsing; no claim of general CSV semantics.

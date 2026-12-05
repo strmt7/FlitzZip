@@ -468,3 +468,99 @@ Tiled executable SHA-256:
 Both use the same pinned Zstd 1.5.7 runtime under Wine. Complete paired
 transform and probe recordings and scripts are retained with local CPU
 research evidence; native MSVC and strong-machine timing remain distinct.
+
+### Rejected second-axis prediction oracle
+
+The [W3C PNG Third Edition filtering description](https://www.w3.org/TR/png-3/#9Filtering)
+provides an established example of exploiting left/above/upper-left
+neighbors in a reversible raster. An independent, research-only
+dual-difference/XOR experiment applied an adjacent predictor followed
+by a lagged predictor on the exact four earlier grid inputs, including
+schema-informed row lags 10,800 (GLOBE) and 180 (ERSST) and lag one
+as a control. Arithmetic is word-modular, and an inverse accumulates
+first the lagged and then the adjacent residuals. Byte and bit planes
+form independent checksummed frames. The scratch `FZSP` format charges
+the lag, predictor, extents, all frames and its file wrapper. Three
+hundred generated exact cases, 96 full candidate frame inversions and
+eight serialized archive readbacks all agree with the original bytes.
+
+| Input | Best existing native modeled bytes (1/5) | Best dual-axis scratch bytes (1/5) | Best OpenZL |
+| --- | ---: | ---: | ---: |
+| GLOBE middle | 852,874 | 863,270 | 807,420 |
+| GLOBE late | 4,460,444 | 4,597,884 | 4,853,217 |
+| ERSST 2001 | 325,585 | 326,768 | 297,467 |
+| ERSST 2024 | 332,767 | 331,372 | 301,544 |
+
+Despite providing the exact row geometry to the experimental oracle,
+only the fourth input slightly improves on the previous representation
+(0.42%), and OpenZL still wins there. Reject the extra predictor search;
+no automatic geometry detector or product implementation follows. This
+protects the broader speed/ratio tradeoff from a narrow marginal win.
+The original spatial correlation idea remains testable in other domains,
+but not at the cost of publishing a new wire for these results.
+
+### Rejected adaptive residual bit-width packing
+
+[Parquet's documented integer encodings](https://parquet.apache.org/docs/file-format/data-pages/encodings/)
+provide an established example of delta packing using smaller bit widths
+for groups. The independent `FZBP` feasibility oracle uses width-modular
+adjacent delta/zigzag or XOR, groups of 64/128/256 complete words, and an
+explicit bit-width byte per group. It tries both a stable width-bucket
+ordering and global bit planes that omit groups not needing that plane.
+Unused tails remain literal. The actual outer descriptor, headers,
+bit-width bytes, checksummed frame and filename are counted. The oracle
+is given the actual physical word width and may try all 12 plans, not
+an implementable automatic default. All 216 generated roundtrips,
+192 full frame trials and 12 complete scratch archives preserve the
+original bytes.
+
+| Input | Best existing native hybrid (1/5) | Best FZBP (1/5) |
+| --- | ---: | ---: |
+| GLOBE middle | 852,874 | 849,602 |
+| GLOBE late | 4,460,444 | 4,388,348 |
+| Household first voltage | 339,575 | 564,789 |
+| Household last voltage | 317,966 | 534,364 |
+| ERSST 2001 | 325,585 | 366,619 |
+| ERSST 2024 | 332,767 | 371,200 |
+
+The largest improvement is 1.6% on a terrain source where the earlier
+candidate already beats OpenZL. The middle terrain gain is 0.38% and
+OpenZL still wins; both voltage and both sea-temperature inputs are
+worse. Do not add per-group bit-width metadata or extra default search
+for these small, adverse-heavy results. No unconditional native variant
+or production wire follows.
+
+### Rejected exponent-conditioned grouping oracle
+
+[Typed Data Transformation (2025 preprint)](https://arxiv.org/abs/2506.18062)
+and [Adaptive Per-File Lossless Compression of Floating-Point Data (2024)](https://ieeexplore.ieee.org/document/10596378)
+reinforce the value of comparing reversible typed transforms rather than
+assuming a single fixed algorithm. Independently test exact IEEE word
+partitioning: split sign/exponent (9 or 12 bits) from fraction (23 or 52
+bits), without any floating arithmetic. Keep the original sign/exponent
+sequence and optionally stable-group fractions by that sequence; compare
+original-order planes, grouped raw planes, grouped modular delta/zigzag
+and grouped XOR. For restore, use the recorded sign/exponent stream to
+invert the original order. The scratch `FZEX` format charges both actual
+checksummed frames, layout descriptors, wrapper, plane padding and tails.
+All 96 generated checks, 96 actual candidate frame inversions and 16
+complete archives recover exactly the original bytes on eight real
+binary32/64 arrays. The oracle gets the actual physical word width.
+
+| Input | Best native hybrid (1/5) | Best FZEX (1/5) | Best OpenZL |
+| --- | ---: | ---: | ---: |
+| Household first F64 | 1,231,389 | 3,119,887 | 1,866,875 |
+| Household last F64 | 1,259,722 | 3,130,345 | 1,938,394 |
+| Household first voltage | 339,575 | 564,788 | 329,628 |
+| Household last voltage | 317,966 | 534,363 | 317,212 |
+| ERSST 2001 | 325,585 | 309,764 | 297,467 |
+| ERSST 2024 | 332,767 | 313,262 | 301,544 |
+| Air-quality first F64 | 290,653 | 491,652 | 411,547 |
+| Air-quality last F64 | 291,656 | 490,305 | 429,780 |
+
+The two sea-temperature grids improve by 4.9–5.9% against the earlier
+native candidate, but not against the stronger OpenZL peer. The six
+other arrays favor the existing native candidates (especially the exact
+decimal intermediate). The schema-informed stable sort and additional
+frames are not justified by this narrow gain. Retain the measured
+results and the strong-peer losses, not an unconditional extra transform.
