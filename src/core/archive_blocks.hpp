@@ -19,6 +19,13 @@ struct EncodedChunk {
     bool source_crc32_available = false;
 };
 
+// All-raw snapshots can transfer their original allocation into normal encoded payload ownership.
+// After writing, the caller may reclaim that allocation for the exact-file cache.
+struct EncodedSnapshotChunk {
+    EncodedChunk encoded;
+    bool source_transferred = false;
+};
+
 inline constexpr std::size_t kMaxEncodeBatchBlocks = 256;
 
 // One descriptor and finalized source CRC per independent block, in input order.
@@ -91,6 +98,11 @@ EncodedChunk encode_chunk_cpu(std::span<const std::byte> input, const ArchiveCod
 // Transfers the input allocation into an all-raw result; other representations release it on return.
 // No borrowed input survives the call. Invalid options or codec failures throw before publication.
 EncodedChunk encode_owned_chunk_cpu(std::vector<std::byte> input, const ArchiveCodecOptions& options);
+
+// Purpose: Encode a retained CPU source without an extra full-size copy.
+// Inputs: Caller-owned input vector and admitted CPU options.
+// Outputs: Normal encoded payload and source CRC; all-raw output transfers input, other results retain it.
+EncodedSnapshotChunk encode_snapshot_chunk_cpu(std::vector<std::byte>& input, const ArchiveCodecOptions& options);
 
 // Encode validated independent CPU frames with one serial, reusable codec workspace.
 // Validates options and exact block coverage before work. Returns individual and

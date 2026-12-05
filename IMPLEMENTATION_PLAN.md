@@ -178,6 +178,18 @@ cross-file delta representation to a separate design/qualification
 decision.
 [Large deduplication evidence](docs/development/competitive-performance.md#explicit-larger-exact-file-deduplication-cache)
 
+The exact-file cache now retains its source snapshot through CPU
+encoding instead of copying it first. All-raw results transfer
+the original allocation through the ordinary writer and reclaim it
+after the write. Across 60 verified creations and prior-reader
+restores, complete archive hashes match; the large opaque snapshot
+median is 0.835 to 0.693 s. All six application timing ranges overlap.
+The 288-record isolated comparison shows lower medians on all eight
+inputs, including 59.17 to 37.18 ms on repeated opaque data and
+129.78 to 107.74 ms on unique opaque data. The default non-deduplicating
+writer and existing host admission limits are unchanged.
+[Snapshot ownership evidence](docs/development/competitive-performance.md#retain-the-exact-file-snapshot-through-cpu-encoding)
+
 #### Next native-machine competitive decisions
 
 1. Produce the ordinary CPU Release assembly and retain the exact build

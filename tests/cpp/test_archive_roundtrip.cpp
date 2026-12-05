@@ -1552,6 +1552,16 @@ TEST_CASE(flzip_cpu_deduplication_explicit_cache_reuses_larger_files) {
     }
     REQUIRE_TRUE(rejected_cache_only);
     REQUIRE_TRUE(!std::filesystem::exists(rejected_archive));
+    auto conflicting_backend = options;
+    conflicting_backend.gpu_required = true;
+    bool rejected_conflicting_backend = false;
+    try {
+        (void)flitzzip::compress_flzip({source}, rejected_archive, conflicting_backend);
+    } catch (const flitzzip::GpuError&) {
+        rejected_conflicting_backend = true;
+    }
+    REQUIRE_TRUE(rejected_conflicting_backend);
+    REQUIRE_TRUE(!std::filesystem::exists(rejected_archive));
     const auto normal = root / "default.flzip";
     const auto expanded = root / "expanded.flzip";
     (void)flitzzip::compress_flzip({source}, normal, options);
@@ -1754,6 +1764,64 @@ TEST_CASE(flzip_cpu_short_patterns_use_existing_wire_encoding) {
                     flitzzip::decode_chunk_cpu(rejected.payload, rejected.blocks, decoded, options);
                     REQUIRE_EQ(decoded, mismatch);
                 }
+            }
+        }
+    }
+}
+
+// Purpose: Prove retained snapshot encoding preserves ordinary wire bytes without copying all-raw payloads.
+// Inputs: Raw, compressed, fill and mixed immutable data at several CPU efforts and worker counts.
+// Outputs: Exact descriptors, source CRC, payload and decoded bytes; only all-raw results transfer the source.
+TEST_CASE(flzip_cpu_retained_snapshot_encoding_matches_owned_frames) {
+    constexpr std::uint32_t block_bytes = 64U * 1024U;
+    std::vector<std::byte> raw(2U * block_bytes);
+    std::vector<std::byte> compressed(2U * block_bytes);
+    std::vector<std::byte> fill(2U * block_bytes, std::byte{51U});
+    std::uint32_t state = 0x831DC741U;
+    for (std::size_t i = 0U; i < raw.size(); ++i) {
+        state ^= state << 13U;
+        state ^= state >> 17U;
+        state ^= state << 5U;
+        raw[i] = static_cast<std::byte>(state & 255U);
+        compressed[i] = static_cast<std::byte>((i / 17U + i % 97U) % 251U);
+    }
+    auto mixed = raw;
+    std::copy_n(compressed.begin(), block_bytes, mixed.begin() + block_bytes);
+    for (const auto* input : {&raw, &compressed, &fill, &mixed}) {
+        const auto original = *input;
+        for (const auto effort : {1, 5, 9}) {
+            for (const auto workers : {1U, 2U, 4U}) {
+                const flitzzip::ArchiveCodecOptions options{
+                    .block_size = block_bytes, .worker_count = workers, .compression_level = effort};
+                const auto expected = flitzzip::encode_owned_chunk_cpu(*input, options);
+                auto retained = *input;
+                const auto* original_allocation = retained.data();
+                const auto actual = flitzzip::encode_snapshot_chunk_cpu(retained, options);
+                REQUIRE_EQ(actual.encoded.source_crc32, expected.source_crc32);
+                REQUIRE_TRUE(actual.encoded.source_crc32_available);
+                REQUIRE_EQ(actual.encoded.blocks.size(), expected.blocks.size());
+                for (std::size_t i = 0U; i < expected.blocks.size(); ++i) {
+                    const auto& lhs = actual.encoded.blocks[i];
+                    const auto& rhs = expected.blocks[i];
+                    REQUIRE_EQ(lhs.kind, rhs.kind);
+                    REQUIRE_EQ(lhs.fill_value, rhs.fill_value);
+                    REQUIRE_EQ(lhs.uncompressed_len, rhs.uncompressed_len);
+                    REQUIRE_EQ(lhs.encoded_offset, rhs.encoded_offset);
+                    REQUIRE_EQ(lhs.encoded_len, rhs.encoded_len);
+                }
+                if (input == &raw) {
+                    REQUIRE_TRUE(actual.source_transferred);
+                    REQUIRE_EQ(actual.encoded.payload.data(), original_allocation);
+                } else {
+                    REQUIRE_TRUE(!actual.source_transferred);
+                    REQUIRE_EQ(retained, original);
+                }
+                const auto payload = std::span<const std::byte>(actual.encoded.payload);
+                REQUIRE_TRUE(std::ranges::equal(payload, expected.payload));
+                std::vector<std::byte> decoded(input->size());
+                flitzzip::decode_chunk_cpu(payload, actual.encoded.blocks, decoded, options);
+                REQUIRE_EQ(decoded, original);
+                REQUIRE_EQ(*input, original);
             }
         }
     }

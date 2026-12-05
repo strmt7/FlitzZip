@@ -1678,3 +1678,75 @@ qualification; do not introduce a speculative wire change into this
 CPU release checkpoint. Full raw commands, exact source manifests,
 binary/archive identities and successful peer/readback observations
 remain locally in competitive-cpu/dec05-large-dedup-cache.
+
+### Retain the exact-file snapshot through CPU encoding
+
+An eligible CPU deduplication miss previously copied the entire source
+vector into the owned encoder to keep the original snapshot available
+for the cache. The retained-snapshot entry point uses the same CPU
+block worker and dense payload assembly with the caller's original
+vector. Only an all-raw result moves that allocation into the ordinary
+owned payload; after synchronous publication of the chunk, the cache
+reclaims it. Other results leave the original source available.
+The encoded bytes, descriptors, independently computed source CRC,
+cache eligibility and retention limits remain unchanged. Contradictory
+forced-CPU/required-HIP options still fail before writing. No GPU
+codec or ordinary non-deduplicating writer is changed.
+
+The first prototype borrowed a separate raw span through the archive
+writer, with 60 complete readbacks, 56 confirmation readbacks and
+288 isolated records. Although the prototype removed the same
+copy, it introduced a second general writer payload representation.
+The simpler allocation-transfer version replaces it and repeats
+the measurements; only that version is shipped.
+
+The final transfer comparison used the prior published writer,
+one worker, native effort five and verified creation, alternating
+order with one warmup and four recorded pairs per fixture. Every
+one of the 60 archives was independently restored by the prior
+reader with a complete SHA-256 tree comparison. All corresponding
+complete old/new archive hashes agree.
+
+| Tree | Prior median (s) | Transfer median (s) |
+| --- | ---: | ---: |
+| 256 MiB opaque repeat/near, 192 MiB cache | 0.835 | 0.693 |
+| 256 MiB opaque unique, 192 MiB cache | 1.648 | 1.238 |
+| Compressed repeat, 192 MiB cache | 1.966 | 1.967 |
+| Compressed unique, 192 MiB cache | 3.168 | 3.179 |
+| Small opaque duplicates, default cache | 0.280 | 0.282 |
+| Small opaque unique, default cache | 0.598 | 0.581 |
+
+All six wall-time and internal timing ranges overlap. Large opaque
+results are favorable but the unique control contains high-variance
+prior samples; the slightly higher compressed and small-duplicate
+medians are retained. The data does not establish a universal
+application speed improvement.
+
+A separate same-process comparison retains the input snapshot before
+timing each operation, excludes the fixture read, and compares the
+old by-value call against the new retained-vector call. It checks
+the complete payload, original source CRC, unchanged retained input
+or transferred pointer identity, and independently decoded bytes
+for every result. Three processes per fixture produced 288 records;
+the first pair in each process is excluded from the medians.
+
+| Input | Prior (ms) | Transfer (ms) |
+| --- | ---: | ---: |
+| Unique opaque | 129.78 | 107.74 |
+| Repeated opaque | 59.17 | 37.18 |
+| Repeated mixed | 140.69 | 117.15 |
+| Repeated fill | 43.48 | 21.53 |
+| Repeated four-byte record | 44.93 | 22.40 |
+| Repeated numeric | 206.05 | 181.69 |
+| Near numeric | 1269.84 | 1210.04 |
+| Unique numeric | 1158.62 | 1105.28 |
+
+All eight medians favor the transfer, with non-overlapping ranges
+for repeated opaque, mixed, fill and four-byte record inputs.
+The overlap on the other inputs and the application controls remains
+visible in the raw observations. Removing the input allocation
+and copy is an ownership property, not a measured process peak
+memory claim. The existing conservative memory admission is retained.
+Raw probes, complete archive identities, manifests, commands and the
+discarded prototype are retained locally in
+competitive-cpu/dec05-retained-snapshot-encode.

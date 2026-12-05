@@ -1039,9 +1039,22 @@ void compress_manifest_file_entry(const ManifestEntry& manifest_entry, const Com
                 reuse_archive_payload(index.entries[*previous], entry, archive_block_count);
                 return;
             }
-            write_chunk(encode_archive_chunk(chunk, gpu_options));
+            // Preserve the exact candidate without copying its input. For
+            // all-raw output, reclaim the original allocation after writing.
+            const ArchiveCodecOptions cpu_options{.block_size = gpu_options.block_size,
+                                                  .worker_count = gpu_options.worker_count,
+                                                  .compression_level = gpu_options.compression_level};
+            auto snapshot = encode_snapshot_chunk_cpu(chunk, cpu_options);
+            if (!snapshot.encoded.source_crc32_available) {
+                throw ArchiveError("retained snapshot encode did not return a source CRC");
+            }
+            const auto source_crc = snapshot.encoded.source_crc32;
+            EncodedArchiveChunk result{
+                .encoded = std::move(snapshot.encoded), .crc32 = source_crc, .uncompressed_size = chunk_bytes};
+            write_chunk(result);
             if (payload_written != 0) {
-                reuse->remember(std::move(chunk), index.entries.size());
+                reuse->remember(snapshot.source_transferred ? std::move(result.encoded.payload) : std::move(chunk),
+                                index.entries.size());
             }
         } else if (inline_encode) {
             write_chunk(encode_archive_chunk(std::move(chunk), gpu_options));
@@ -1095,6 +1108,9 @@ OperationStats compress_flzip(const std::vector<std::filesystem::path>& sources,
                                        options.force_cpu);
     if (options.deduplicate && !options.force_cpu) {
         throw ArchiveError("FLZIP deduplication requires forced CPU compression");
+    }
+    if (options.deduplicate && options.gpu_required) {
+        throw GpuError("cannot require AMD HIP while forcing the CPU codec");
     }
     if (options.deduplication_cache_bytes != 0U && !options.deduplicate) {
         throw ArchiveError("deduplication cache requires --deduplicate");

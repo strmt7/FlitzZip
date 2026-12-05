@@ -1020,15 +1020,19 @@ static void encode_cpu_block_range(std::span<const std::byte> input, std::uint32
     }
 }
 
-// owned_input, when present, owns exactly input and outlives every joined worker.
-// Its bytes are checksummed before an all-raw allocation is transferred; nothing
-// reads the borrowed span after that transfer. Borrowed callers retain their input.
+// Purpose: Encode a bounded source using ordinary, owned or retained-snapshot input.
+// Inputs: Live input span, optional matching vector owner, CPU options and optional transfer result flag.
+// Outputs: Exact descriptors and owned payload; an all-raw owned source may transfer its allocation.
+// All workers join before ownership transfer; compressed and ordinary borrowed inputs remain unchanged.
 static EncodedChunk encode_chunk_cpu_impl(std::span<const std::byte> input, std::vector<std::byte>* owned_input,
-                                          const ArchiveCodecOptions& options) {
+                                          const ArchiveCodecOptions& options, bool* source_transferred = nullptr) {
     validate_encode_options(options);
     validate_codec_span_size(input.size(), "codec input");
 
     EncodedChunk out;
+    if (source_transferred != nullptr) {
+        *source_transferred = false;
+    }
     if (owned_input != nullptr) {
         out.source_crc32 = crc32(input);
         out.source_crc32_available = true;
@@ -1076,6 +1080,9 @@ static EncodedChunk encode_chunk_cpu_impl(std::span<const std::byte> input, std:
     }
     if (all_raw) {
         if (owned_input != nullptr) {
+            if (source_transferred != nullptr) {
+                *source_transferred = true;
+            }
             out.payload = std::move(*owned_input);
             return out;
         }
@@ -1119,6 +1126,15 @@ EncodedChunk encode_chunk_cpu(std::span<const std::byte> input, const ArchiveCod
 
 EncodedChunk encode_owned_chunk_cpu(std::vector<std::byte> input, const ArchiveCodecOptions& options) {
     return encode_chunk_cpu_impl(input, &input, options);
+}
+
+// Purpose: Encode a cache-owned source and leave its snapshot available after writing.
+// Inputs: Caller-owned input vector and ordinary CPU codec options.
+// Outputs: Normal owned payload and source CRC; all-raw input transfers, compressed input stays live.
+EncodedSnapshotChunk encode_snapshot_chunk_cpu(std::vector<std::byte>& input, const ArchiveCodecOptions& options) {
+    bool source_transferred = false;
+    auto encoded = encode_chunk_cpu_impl(input, &input, options, &source_transferred);
+    return {.encoded = std::move(encoded), .source_transferred = source_transferred};
 }
 
 EncodedBlockBatch encode_owned_block_batch_cpu(std::vector<std::byte> input,
