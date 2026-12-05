@@ -115,6 +115,59 @@ class ArchiveFileReuse {
     std::size_t retained_ = 0;
 };
 
+// Sample checksums are only a shortlist; a candidate must match the full
+// source CRC and then compare every decoded byte before its extent is reused.
+struct ArchiveStreamSample {
+    std::uint64_t size = 0;
+    std::array<std::uint32_t, 3> crc{};
+
+    bool operator==(const ArchiveStreamSample&) const = default;
+};
+
+class ArchiveStreamReuse {
+  public:
+    // Purpose: Check whether an earlier large file warrants a full source checksum.
+    // Inputs: Current source size and three bounded sample CRCs.
+    // Outputs: True if a retained hint matches; this never establishes byte equality.
+    [[nodiscard]] bool has_sample(const ArchiveStreamSample& sample) const {
+        return std::ranges::any_of(std::span(entries_).first(count_),
+                                   [&](const Candidate& entry) { return entry.sample == sample; });
+    }
+
+    // Purpose: Select a bounded staged-archive candidate for exact comparison.
+    // Inputs: Current sample and independent full source CRC.
+    // Outputs: Most recently retained matching entry index or no candidate.
+    [[nodiscard]] std::optional<std::size_t> find(const ArchiveStreamSample& sample, std::uint32_t crc) const {
+        for (std::size_t i = 0U; i < count_; ++i) {
+            const auto slot = (next_ + entries_.size() - 1U - i) % entries_.size();
+            const auto& entry = entries_[slot];
+            if (entry.sample == sample && entry.crc == crc) {
+                return entry.index;
+            }
+        }
+        return std::nullopt;
+    }
+
+    // Purpose: Remember a newly completed physical archive extent.
+    // Inputs: Its source samples, actual encoded source CRC and index position.
+    // Outputs: Replaces the oldest hint at the fixed entry limit; no source bytes are retained.
+    void remember(const ArchiveStreamSample& sample, std::uint32_t crc, std::size_t index) {
+        entries_[next_] = {.sample = sample, .crc = crc, .index = index};
+        next_ = (next_ + 1U) % entries_.size();
+        count_ = std::min(count_ + 1U, entries_.size());
+    }
+
+  private:
+    struct Candidate {
+        ArchiveStreamSample sample;
+        std::uint32_t crc = 0;
+        std::size_t index = 0;
+    };
+    std::array<Candidate, kArchiveFileReuseEntries> entries_{};
+    std::size_t count_ = 0;
+    std::size_t next_ = 0;
+};
+
 class VerifiedArchiveFiles {
   public:
     // Purpose: Identify a file with exactly the decode inputs and CRC already verified for a pinned source.

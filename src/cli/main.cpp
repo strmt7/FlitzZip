@@ -290,6 +290,7 @@ struct CliCompressCommand {
     bool verify_after_write = false;
     bool deduplicate = false;
     std::uint32_t deduplication_cache_mib = 0;
+    bool deduplicate_streaming = false;
     bool sha256 = false;
     bool defender_scan = false;
     std::filesystem::path output;
@@ -402,6 +403,8 @@ CliCompressCommand parse_compress_command(const std::vector<std::string>& args) 
             if (command.deduplication_cache_mib == 0U) {
                 throw flitzzip::ArchiveError("deduplication cache must be between 24 and 384 MiB");
             }
+        } else if (args[i] == "--deduplicate-streaming") {
+            command.deduplicate_streaming = true;
         } else if (args[i] == "--neutron-star") {
             command.neutron_star = true;
         } else if (args[i] == "--sha256") {
@@ -416,6 +419,9 @@ CliCompressCommand parse_compress_command(const std::vector<std::string>& args) 
     }
     if (command.deduplication_cache_mib != 0U && !command.deduplicate) {
         throw flitzzip::ArchiveError("--deduplicate-cache-mib requires --deduplicate");
+    }
+    if (command.deduplicate_streaming && !command.deduplicate) {
+        throw flitzzip::ArchiveError("--deduplicate-streaming requires --deduplicate");
     }
     if (command.neutron_star) {
         if (command.force_cpu ||
@@ -455,6 +461,7 @@ flitzzip::OperationStats compress_by_format(flitzzip::ArchiveFormat archive_form
     options.verify_after_write = command.verify_after_write;
     options.deduplicate = command.deduplicate;
     options.deduplication_cache_bytes = static_cast<std::uint64_t>(command.deduplication_cache_mib) * 1024U * 1024U;
+    options.deduplicate_streaming = command.deduplicate_streaming;
     return flitzzip::create_archive_as(archive_format, command.sources, command.output, options);
 }
 

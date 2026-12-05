@@ -260,6 +260,27 @@ memory or an invalid setting is an error. The option requires both
 with an 8 MiB per-file limit. The same existing payload-sharing wire
 format and exact-byte comparison are used at every budget.
 
+To consider files beyond the in-memory snapshot limit (including files
+larger than one input chunk), explicitly enable streaming deduplication:
+
+```powershell
+& $FlitzZip compress --format flzip --force-cpu --deduplicate --deduplicate-streaming --verify-after-write --output "streamed-snapshots.flzip" -- "snapshots"
+```
+
+This option retains up to 1,024 additional file hints, not their contents.
+Size and three small samples shortlist a candidate. A full source CRC
+rejects ordinary near matches; FlitzZip then compares all source bytes
+with the earlier extent decoded from the private archive before reusing
+that extent. Neither a sample nor a CRC match establishes equality alone.
+The comparison retains only bounded native blocks, and the memory budget
+accounts for the hint table. All paths remain separately restorable by
+existing FLZIP readers. This works alongside an explicit cache budget.
+
+Streaming comparison can incur additional source reads, archive reads,
+and decoding, particularly for similar but distinct files. Use it for
+large repeated snapshots when reducing archive size is worth that
+tradeoff. It is off by default and does not implement delta compression.
+
 ### Restore one file from a native archive
 
 Read the exact `members[].path` from `inspect --json`, then pass it to
@@ -507,6 +528,7 @@ FlitzZip prerelease build. [Recovery commands](troubleshooting.md#unix-compress-
 | `--verify-after-write` | Read back the private archive before replacement. See `can_verify_after_write` in `formats --json`. |
 | `--deduplicate` | Reuse exact file contents from a bounded cache during forced-CPU FLZIP creation. |
 | `--deduplicate-cache-mib <24-384>` | Explicitly enlarge the CPU deduplication cache; requires `--deduplicate`. |
+| `--deduplicate-streaming` | Consider large exact duplicates outside the snapshot cache; requires `--deduplicate`. |
 | `--overwrite` | Allow replacement during extraction or preview that policy with `inspect --output`. ZIP, ZIPX, the TAR family, 7z, WIM, CPIO, CPIO.GZ, RPM, ISO, XAR, LHA and ARJ also apply available archived modification times to existing explicit directory entries. |
 | `--member <archive-path>` | Restore one exact file from FLZIP, ZIP or supported ZIPX. Find its case-sensitive path with `inspect --json`. |
 | `--validate-before-publish` | Stage extraction and check destination conflicts before publishing final files. |

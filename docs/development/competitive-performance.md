@@ -1854,3 +1854,133 @@ claims. The final focused suite passed 106 tests. Exact application
 commands, archive identities, source manifests, full phase samples
 and test/build logs remain locally in
 competitive-cpu/dec05-parallel-source-crc.
+
+### Streaming exact-file reuse beyond the snapshot cache
+
+The native archive index already represents an entire earlier physical
+extent under another independently recoverable name. The new explicit
+`--deduplicate-streaming` option extends that existing representation
+beyond the RAM snapshot eligibility, including files exceeding one
+input chunk. It introduces no new block method or archive version.
+
+The operation admits a fixed 1,024-entry catalog of file sizes, three
+64-byte sample CRCs, source CRCs and earlier index positions. A normal
+sample miss goes straight to encoding; a matching sample triggers an
+independent complete source CRC. Even a full CRC match is only a hint.
+The writer flushes its private output, reads the candidate's already
+written extent and compares every decoded block against the current
+source. Only complete byte equality shares the earlier payload.
+A nonmatch rewinds the input and encodes normally. The source lock is
+held during the comparison, not retained in the catalog after creation.
+The extra comparison holds at most one admitted native block in each
+of the encoded, decoded and source buffers, within the existing
+three-buffer pipeline envelope; the fixed catalog is separately
+included in memory admission. Speculative reads check cancellation
+without counting bytes twice. No original source data is retained in
+the streaming catalog.
+
+The verification cache also recognizes larger identical shared
+extents without retaining their source bytes. It keeps the existing
+maximum descriptor comparison count (32,768), and still requires
+matching complete descriptors, extent and expected CRC. Ordinary
+archives with no possible shared extent do not use that cache.
+
+This is deliberately not a new delta, content-defined chunking or
+cross-archive backup repository. The upstream
+[Zstd 1.6.0 command reference](https://github.com/meta/zstd/blob/v1.6.0/programs/zstd.1.md)
+describes configurable long-distance windows and their memory
+tradeoff; the
+[Borg documentation](https://borgbackup.readthedocs.io/en/stable/)
+and [restic backup guide](https://restic.readthedocs.io/en/stable/040_backup.html)
+describe different repository-based deduplication designs. Exact
+whole-file matching is not a unique invention. FlitzZip's practical
+distinction here is bounded, independently recoverable named
+extents in one self-contained, backward-compatible archive.
+
+The candidate and its prior published writer were compared on a
+144 MiB-per-file opaque repeat/near tree (432 MiB total), an
+independent 288 MiB unique tree, two 256 MiB compressed trees and
+small default-cache controls. The near file changes one byte outside
+all three samples, so the full checksum shortlist must distinguish
+it from the exact copy. All 72 actual verified creates were restored
+with the prior published reader and independently compared by
+complete SHA-256 manifests. A separate 144 MiB selected restore
+passed with that reader as well. One warmup and three recorded
+rounds alternate creation order.
+
+| Tree | Default bytes | Streaming bytes | Default median (s) | Streaming median (s) |
+| --- | ---: | ---: | ---: | ---: |
+| 432 MiB opaque repeat/near | 452,986,077 | 301,991,133 | 1.457 | 1.388 |
+| 288 MiB opaque unique | 301,990,741 | 301,990,741 | 1.329 | 1.039 |
+| Compressed repeat | 42,973,969 | 21,487,454 | 3.278 | 2.129 |
+| Compressed unique | 45,338,383 | 45,338,383 | 3.103 | 3.036 |
+| Small opaque duplicates | 1,053,981 | 1,053,981 | 0.300 | 0.332 |
+| Small opaque unique | 67,114,074 | 67,114,074 | 0.558 | 0.560 |
+
+The prior/current default-mode complete hashes match on every
+fixture. All streaming control hashes also match. Only the
+compressed-repeat timing ranges are disjoint; the raw repeat/near
+size reduction is proven while its elapsed-time ranges overlap.
+Keep the higher small-duplicate and unique control medians in the
+record; the explicit option may require more source and archive
+reads for near data. Native SSD/HDD timing and power/memory
+qualification are not inferred from the Wine/RAM observations.
+The focused suite passed 108 tests, including catalog eviction,
+mixed multi-chunk exact/near sources and full/selected readback.
+The packaged CPU matrix adds a real Windows 9 MiB repeat/near
+fixture beyond the default cache and explicit option refusals.
+
+The current official peer tools independently restored the same
+144 MiB repeat/near tree. Zstd 1.6.0 uses a deterministic named USTAR
+stream, level five, one coding thread and a frame checksum. 7-Zip
+26.06 uses a solid LZMA2 archive, level five and one coding thread.
+The tuned windows are explicit comparison lanes, not defaults.
+
+| Archive policy | Complete bytes |
+| --- | ---: |
+| FLZIP default exact cache | 452,986,077 |
+| FLZIP streaming exact reuse | 301,991,133 |
+| Zstd 1.6.0 default | 452,997,282 |
+| Zstd 1.6.0 `--long=27` | 452,997,282 |
+| Zstd 1.6.0 `--long=28` | 151,031,827 |
+| 7-Zip 26.06 level-five solid | 453,013,105 |
+| 7-Zip 26.06 level-five solid, `-md=128m` | 453,013,105 |
+
+Streaming reuse saves one complete 144 MiB native extent, about
+33% versus the default peers and the 128 MiB-window peers.
+The larger 256 MiB Zstd window matches both near and exact data
+and produces a substantially smaller archive than exact native
+reuse. All peer readbacks, including the larger decoder-window
+admission, matched. These are whole-container size comparisons,
+not matched speed claims; the peer single-run times and complete
+TAR/archive hashes are retained in raw evidence.
+
+A separate distant-repeat holdout replaces the middle 144 MiB
+near file with independently generated opaque bytes. The repeated
+file begins 288 MiB after its original, rather than having an
+adjacent near match. Eight more native verified creates and
+prior-reader complete restores pass. The two added peer
+archives also recover the exact named input manifest.
+
+| Archive policy | Complete bytes |
+| --- | ---: |
+| FLZIP default exact cache | 452,986,090 |
+| FLZIP streaming exact reuse | 301,991,146 |
+| Zstd 1.6.0 `--long=28` | 452,997,282 |
+| Zstd 1.6.0 `--long=29` | 302,014,575 |
+
+The streaming native median is 1.361 s versus its default
+1.573 s, with overlapping ranges. It saves about 33% over
+the 256 MiB peer window and is essentially equal in complete
+size to a 512 MiB peer window. The native proof has no
+distance-dependent source-content cache; the fixed hint table and
+bounded block comparison are structural resource properties,
+not measured process peak-memory or physical I/O claims.
+This holdout illustrates why exact whole-file reuse and solid
+long-distance compression are complementary. Near and partial
+references need a separate versioned representation; they are
+not implemented by this option.
+
+Full source manifests, binary/complete archive identities, native
+and peer commands, timing records and readback/build/test logs
+remain locally in competitive-cpu/dec05-streaming-dedup.

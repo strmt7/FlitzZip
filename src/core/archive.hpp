@@ -24,6 +24,7 @@ struct CompressOptions {
     bool verify_after_write = false;
     bool deduplicate = false;                     // Opt-in exact content reuse for forced-CPU FLZIP writers.
     std::uint64_t deduplication_cache_bytes = 0;  // Zero keeps the default admitted 24 MiB cache.
+    bool deduplicate_streaming = false;           // Opt-in staged comparison beyond RAM snapshot eligibility.
 };
 
 struct ExtractOptions {

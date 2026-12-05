@@ -208,6 +208,25 @@ timing ranges overlap. The one-worker and small-input checksum paths
 remain serial.
 [Source checksum evidence](docs/development/competitive-performance.md#parallel-independent-source-checksums-within-the-admitted-cpu-budget)
 
+Explicit streaming exact-file deduplication now extends reuse beyond
+the in-memory cache and one-chunk limit without a new wire version.
+It admits a fixed 1,024-entry hint table, uses sampled and full source
+CRCs only to shortlist, and proves equality against the earlier private
+archive extent one decoded block at a time. The ordinary path is unchanged.
+All 72 matched verified creations and prior-reader full restores pass,
+plus selected recovery of a 144 MiB shared entry. A 432 MiB repeat/near
+tree shrank from 452,986,077 to 301,991,133 bytes; the compressed
+repeat tree fell from 42,973,969 to 21,487,454 bytes and the verified
+create median from 3.278 to 2.129 s. All default and unique control
+archive hashes agree. Native Windows packaged streaming smoke and
+physical-storage measurements remain required before release.
+An unrelated-middle holdout confirms the same 144 MiB saving
+against Zstd's larger 256 MiB window; its 512 MiB-window archive
+is effectively equal in size. A 256 MiB-window peer beats native
+exact reuse on near data. Both winning and losing tuned lanes
+are retained, not generalized to all workloads.
+[Streaming reuse evidence](docs/development/competitive-performance.md#streaming-exact-file-reuse-beyond-the-snapshot-cache)
+
 #### Next native-machine competitive decisions
 
 1. Produce the ordinary CPU Release assembly and retain the exact build

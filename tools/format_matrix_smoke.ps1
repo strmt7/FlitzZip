@@ -959,9 +959,9 @@ function Test-MatrixMemberExtraction {
     if (Test-Path -LiteralPath $absent) { throw 'Unsupported member selection must leave the destination absent.' }
 }
 
-# Purpose: Verify the packaged CPU deduplicating writer and both option refusals.
-# Inputs: Root is an owned fixture directory; two separately created files contain identical random bytes.
-# Outputs: Requires smaller complete output, successful readback, both original paths and preserved bytes.
+# Purpose: Verify the packaged CPU snapshot and streaming deduplicating writers and option refusals.
+# Inputs: Owned fixture directory; small exact copies and larger exact/near copies beyond the default cache.
+# Outputs: Requires smaller complete archives, successful readback, original paths and preserved bytes.
 function Test-MatrixNativeDeduplication {
     param([string]$Root)
     $source = Join-Path $Root 'tree'
@@ -994,6 +994,29 @@ function Test-MatrixNativeDeduplication {
         throw 'A larger cache must preserve the complete archive for this default-eligible input.'
     }
 
+    $largeSource = Join-Path $Root 'large-tree'
+    New-Item -ItemType Directory -Path $largeSource -Force | Out-Null
+    $largePayload = [byte[]]::new(9MB)
+    [Random]::new(3531).NextBytes($largePayload)
+    [IO.File]::WriteAllBytes((Join-Path $largeSource 'a-first.bin'), $largePayload)
+    [IO.File]::WriteAllBytes((Join-Path $largeSource 'c-repeat.bin'), $largePayload)
+    $largePayload[1MB] = $largePayload[1MB] -bxor 1
+    [IO.File]::WriteAllBytes((Join-Path $largeSource 'b-near.bin'), $largePayload)
+    $largeNormal = Join-Path $Root 'large-normal.flzip'
+    $largeStreamed = Join-Path $Root 'large-streamed.flzip'
+    $largeCreate = $create + @('--deduplicate', '--workers', '1', '--compression-level', '1')
+    Invoke-FlitzZipMatrixCommand -Label 'Create beyond the default snapshot cache' `
+        -Arguments ($largeCreate + @('--output', $largeNormal, '--', $largeSource)) | Out-Null
+    Invoke-FlitzZipMatrixCommand -Label 'Create with streaming exact deduplication' `
+        -Arguments ($largeCreate + @('--deduplicate-streaming', '--output', $largeStreamed, '--', $largeSource)) | Out-Null
+    if ((Get-Item -LiteralPath $largeStreamed).Length -ge (Get-Item -LiteralPath $largeNormal).Length) {
+        throw 'Streaming deduplication must avoid the repeated extent beyond the default cache.'
+    }
+    $largeRestored = Join-Path $Root 'large-restored'
+    Invoke-FlitzZipMatrixCommand -Label 'Restore streaming deduplication archive' `
+        -Arguments @('extract', '--force-cpu', '--output', $largeRestored, '--', $largeStreamed) | Out-Null
+    Test-MatrixDirectoryMatch -ExpectedRoot $largeSource -ActualRoot (Join-Path $largeRestored 'large-tree')
+
     $rejected = Join-Path $Root 'rejected.flzip'
     $options = @('compress', '--deduplicate', '--output', $rejected)
     Invoke-ExpectedMatrixFailure -Arguments ($options + @('--format', 'zip', '--', $source)) `
@@ -1002,6 +1025,10 @@ function Test-MatrixNativeDeduplication {
         -Label 'Deduplication without CPU selection' -ExpectedText 'requires forced CPU compression'
     Invoke-ExpectedMatrixFailure -Arguments ($create + @('--deduplicate-cache-mib', '48', '--output', $rejected, '--', $source)) `
         -Label 'Cache without deduplication' -ExpectedText 'requires --deduplicate'
+    Invoke-ExpectedMatrixFailure -Arguments ($create + @('--deduplicate-streaming', '--output', $rejected, '--', $source)) `
+        -Label 'Streaming without deduplication' -ExpectedText 'requires --deduplicate'
+    Invoke-ExpectedMatrixFailure -Arguments ($options + @('--deduplicate-streaming', '--format', 'zip', '--', $source)) `
+        -Label 'Streaming ZIP deduplication' -ExpectedText 'only for native FLZIP compression'
     foreach ($invalid in @('0', '23', '385')) {
         Invoke-ExpectedMatrixFailure -Arguments ($create + @('--deduplicate', '--deduplicate-cache-mib', $invalid, '--output', $rejected, '--', $source)) `
             -Label "Invalid deduplication cache $invalid" -ExpectedText 'between 24 and 384 MiB'

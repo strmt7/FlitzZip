@@ -169,8 +169,10 @@ PipelineBudget resolve_pipeline_budget(std::uint64_t chunk_size, std::uint32_t r
     }
     const auto reuse_policy =
         resolve_archive_file_reuse_policy(compression ? compression->deduplication_cache_bytes : 0U);
-    const auto reuse_reserve =
-        compression && compression->deduplicate ? reuse_policy.cache_bytes + reuse_policy.max_file_bytes : 0U;
+    const auto reuse_reserve = compression && compression->deduplicate
+                                   ? reuse_policy.cache_bytes + reuse_policy.max_file_bytes +
+                                         (compression->deduplicate_streaming ? sizeof(ArchiveStreamReuse) : 0U)
+                                   : 0U;
     const auto memory_limited_inflight =
         resolve_host_pipeline_inflight_limit(query_host_memory_snapshot(), chunk_size, reuse_reserve, workspace);
     const auto automatic_inflight = std::min({workers, memory_limited_inflight, kMaxInflightArchiveChunks});
@@ -967,18 +969,111 @@ void reuse_archive_payload(const ArchiveEntry& original, ArchiveEntry& entry, st
     archive_block_count += entry.blocks.size();
 }
 
+// Purpose: Position the current regular source at an exact byte offset.
+// Inputs: Open source stream and a nonnegative file-relative offset.
+// Outputs: Leaves the stream positioned or throws on an unavailable extent.
+void seek_reuse_source(std::ifstream& input, std::uint64_t offset) {
+    if (offset > static_cast<std::uint64_t>(std::numeric_limits<std::streamoff>::max())) {
+        throw ArchiveError("deduplication source offset exceeds stream position range");
+    }
+    input.clear();
+    input.seekg(static_cast<std::streamoff>(offset), std::ios::beg);
+    if (!input) {
+        throw ArchiveError("cannot position deduplication source");
+    }
+}
+
+// Purpose: Shortlist large files without reading their complete contents twice on ordinary misses.
+// Inputs: Open source with an admitted size of at least one native minimum block.
+// Outputs: Three sample CRCs and size; restores the source to its beginning.
+ArchiveStreamSample sample_reuse_source(std::ifstream& input, std::uint64_t size) {
+    std::array<std::byte, 64> bytes;
+    const auto tail = size - bytes.size();
+    const std::array offsets{std::uint64_t{0U}, tail / 2U, tail};
+    ArchiveStreamSample sample{.size = size};
+    for (std::size_t i = 0U; i < offsets.size(); ++i) {
+        seek_reuse_source(input, offsets[i]);
+        input.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        if (static_cast<std::size_t>(input.gcount()) != bytes.size()) {
+            throw ArchiveError("deduplication source ended while sampling");
+        }
+        sample.crc[i] = crc32(bytes);
+    }
+    seek_reuse_source(input, 0U);
+    return sample;
+}
+
+// Purpose: Reject sampled near matches using the actual complete source checksum.
+// Inputs: Source at its beginning, exact extent, bounded block size and cancellation checkpoint.
+// Outputs: Independent source CRC; restores the input position without advancing published progress.
+std::uint32_t checksum_reuse_source(std::ifstream& input, std::uint64_t size, std::uint32_t block_size,
+                                    const ProgressCheckpoint& checkpoint) {
+    std::uint32_t crc = 0U;
+    while (size != 0U) {
+        invoke_archive_checkpoint(checkpoint);
+        const auto want = std::min<std::uint64_t>(size, block_size);
+        const auto chunk = read_file_chunk(input, want);
+        if (chunk.size() != want) {
+            throw ArchiveError("deduplication source ended while checksumming");
+        }
+        crc = crc32(chunk, crc);
+        size -= want;
+    }
+    seek_reuse_source(input, 0U);
+    return crc;
+}
+
+// Purpose: Establish complete byte equality with an earlier physical archive extent.
+// Inputs: Current source at its start, flushed private archive, earlier entry, and fixed CPU policy.
+// Outputs: True only after all source and decoded bytes match; rewinds on a mismatch.
+bool compare_reuse_source(std::ifstream& input, const std::filesystem::path& staging_path, std::uint64_t archive_size,
+                          const ArchiveEntry& original, std::uint32_t block_size,
+                          const ProgressCheckpoint& checkpoint) {
+    std::ifstream staged(staging_path, std::ios::binary);
+    if (!staged) {
+        throw ArchiveError("cannot read private archive for streaming deduplication");
+    }
+    ArchivePayloadReader reader(staged);
+    const GpuCodecOptions decode_options{.require_gpu = false, .force_cpu = true, .block_size = block_size};
+    auto remaining = original.uncompressed_size;
+    for (const auto& block : original.blocks) {
+        invoke_archive_checkpoint(checkpoint);
+        if (block.uncompressed_len == 0U || block.uncompressed_len > remaining || block.uncompressed_len > block_size) {
+            throw ArchiveError("streaming deduplication candidate has an invalid block extent");
+        }
+        auto window =
+            read_entry_decode_window(reader, original, archive_size, std::span(&block, 1U), block.uncompressed_len);
+        const auto decoded = restore_archive_window(window, decode_options);
+        const auto chunk = read_file_chunk(input, block.uncompressed_len);
+        if (chunk.size() != block.uncompressed_len) {
+            throw ArchiveError("deduplication source ended while comparing");
+        }
+        if (!std::ranges::equal(chunk, decoded.bytes())) {
+            seek_reuse_source(input, 0U);
+            return false;
+        }
+        remaining -= block.uncompressed_len;
+    }
+    if (remaining != 0U) {
+        throw ArchiveError("streaming deduplication candidate has an incomplete decoded extent");
+    }
+    return true;
+}
+
 // Purpose: Compress one regular manifest file into a FLZIP entry while keeping memory bounded.
 // Inputs: `manifest_entry` identifies the source file, `options` and `budget` bound chunking and concurrency,
 // `gpu_telemetry` receives HIP metrics, `output` receives payload bytes, `entry` receives metadata, `stats` records
 // telemetry, `archive_block_count` tracks global limits, and `progress_callback` receives progress. Outputs: Mutates
 // `entry`, `stats`, `archive_block_count`, `archive_version`, and archive payload; throws on read, encode, write, or
-// resource-limit failure. For optional reuse, `index` holds previous entries and `reuse` owns candidate bytes.
+// resource-limit failure. For optional reuse, `index` holds previous entries, `reuse` owns snapshots, and
+// `stream_reuse` holds bounded hints for the private archive at `staging_path`.
 void compress_manifest_file_entry(const ManifestEntry& manifest_entry, const CompressOptions& options,
                                   const PipelineBudget& budget, const std::shared_ptr<GpuTelemetry>& gpu_telemetry,
                                   std::ofstream& output, ArchiveEntry& entry, OperationStats& stats,
                                   std::uint64_t& archive_block_count, std::uint32_t& archive_version,
                                   ProgressState& progress, const ProgressCallback& progress_callback,
-                                  const ArchiveIndex& index, ArchiveFileReuse* reuse) {
+                                  const ArchiveIndex& index, ArchiveFileReuse* reuse, ArchiveStreamReuse* stream_reuse,
+                                  const std::filesystem::path& staging_path) {
     const auto source_lock = lock_manifest_source(manifest_entry);
     auto input_buffer = make_file_stream_buffer(manifest_entry.size);
     std::ifstream input;
@@ -1008,6 +1103,28 @@ void compress_manifest_file_entry(const ManifestEntry& manifest_entry, const Com
     const bool inline_encode = cpu_only_archive_backend(options.force_cpu, options.gpu_required) &&
                                (entry_chunks == 1U || budget.inflight_chunks == 1U);
     const bool reusable = reuse && entry_chunks == 1U && reuse->accepts(entry.uncompressed_size);
+    std::optional<ArchiveStreamSample> stream_sample;
+    if (stream_reuse && !reusable && entry.uncompressed_size >= kMinArchiveBlockBytes) {
+        const auto checkpoint = make_cancellation_checkpoint(progress, progress_callback);
+        stream_sample = sample_reuse_source(input, entry.uncompressed_size);
+        if (stream_reuse->has_sample(*stream_sample)) {
+            const auto source_crc =
+                checksum_reuse_source(input, entry.uncompressed_size, options.block_size, checkpoint);
+            if (const auto previous = stream_reuse->find(*stream_sample, source_crc)) {
+                output.flush();
+                if (!output) {
+                    throw ArchiveError("cannot flush private archive for streaming deduplication");
+                }
+                if (compare_reuse_source(input, staging_path, entry.payload_offset, index.entries[*previous],
+                                         options.block_size, checkpoint)) {
+                    progress.add_bytes(entry.uncompressed_size);
+                    publish_progress(progress, progress_callback);
+                    reuse_archive_payload(index.entries[*previous], entry, archive_block_count);
+                    return;
+                }
+            }
+        }
+    }
     std::deque<std::future<EncodedArchiveChunk>> pending;
     const auto write_chunk = [&](const EncodedArchiveChunk& result) {
         write_encoded_chunk(result, entry, output, stats, payload_written, archive_block_count, archive_version, crc);
@@ -1067,6 +1184,9 @@ void compress_manifest_file_entry(const ManifestEntry& manifest_entry, const Com
     }
     entry.payload_size = payload_written;
     entry.crc32 = crc;
+    if (stream_sample && payload_written != 0U) {
+        stream_reuse->remember(*stream_sample, crc, index.entries.size());
+    }
 }
 
 }  // namespace
@@ -1115,6 +1235,9 @@ OperationStats compress_flzip(const std::vector<std::filesystem::path>& sources,
     if (options.deduplication_cache_bytes != 0U && !options.deduplicate) {
         throw ArchiveError("deduplication cache requires --deduplicate");
     }
+    if (options.deduplicate_streaming && !options.deduplicate) {
+        throw ArchiveError("streaming deduplication requires --deduplicate");
+    }
     // Worker callbacks complete within this operation and forward to the caller's original stateful target.
     auto progress_callback = borrow_archive_progress_callback(std::cref(callback));
     if (options.compression_mode == NativeCompressionMode::NeutronStar) {
@@ -1145,8 +1268,12 @@ OperationStats compress_flzip(const std::vector<std::filesystem::path>& sources,
     stats.inflight_chunks = budget.inflight_chunks;
     std::uint64_t archive_block_count = 0;
     std::optional<ArchiveFileReuse> reuse;
+    std::unique_ptr<ArchiveStreamReuse> stream_reuse;
     if (options.deduplicate) {
         reuse.emplace(options.deduplication_cache_bytes);
+        if (options.deduplicate_streaming) {
+            stream_reuse = std::make_unique<ArchiveStreamReuse>();
+        }
     }
     std::size_t entry_index = 0;
     while (entry_index < manifest.entries.size()) {
@@ -1182,13 +1309,14 @@ OperationStats compress_flzip(const std::vector<std::filesystem::path>& sources,
 
         compress_manifest_file_entry(manifest_entry, options, budget, gpu_telemetry, output, entry, stats,
                                      archive_block_count, index.version, progress, progress_callback, index,
-                                     reuse ? &*reuse : nullptr);
+                                     reuse ? &*reuse : nullptr, stream_reuse.get(), publication.staging_path());
         index.entries.push_back(std::move(entry));
         progress.finish_entry();
         ++entry_index;
     }
 
     reuse.reset();
+    stream_reuse.reset();
     publish_progress(progress, progress_callback);
     index.index_offset = stream_position(output);
     write_archive_index(output, index);
@@ -1406,8 +1534,11 @@ OperationStats verify_flzip(const std::filesystem::path& requested_archive, cons
             publish_progress(progress, progress_callback);
             continue;
         }
+        // The cache retains descriptors, not source bytes. Keep the existing
+        // maximum comparison work while allowing larger shared extents.
         const bool cacheable = verified_files && entry.payload_size != 0 &&
-                               archive_file_reuse_size(entry.uncompressed_size, kMaxArchiveChunkBytes);
+                               entry.uncompressed_size >= kMinArchiveBlockBytes &&
+                               entry.blocks.size() <= kMaxArchiveChunkBytes / kMinArchiveBlockBytes;
         if (cacheable && verified_files->contains(entry)) {
             progress.add_bytes(entry.uncompressed_size);
             progress.finish_entry();
