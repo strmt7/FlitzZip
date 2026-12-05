@@ -1,7 +1,10 @@
 #pragma once
 
+#include "core/progress.hpp"
+
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -65,8 +68,9 @@ class StructuredCodecWorkspace {
     // Inputs: Positive admitted block extent, at most 8 MiB; optional base
     // effort 1–9 (plain reference additionally admits 10–22).
     // Outputs: Owned exclusive context(s); decoder-only allocates no encoder.
+    // A borrowed encode checkpoint must outlive the synchronous workspace use and must not reenter it.
     explicit StructuredCodecWorkspace(std::size_t block_bytes);
-    StructuredCodecWorkspace(std::size_t block_bytes, int level);
+    StructuredCodecWorkspace(std::size_t block_bytes, int level, const ProgressCheckpoint* checkpoint = nullptr);
     ~StructuredCodecWorkspace();
     StructuredCodecWorkspace(const StructuredCodecWorkspace&) = delete;
     StructuredCodecWorkspace& operator=(const StructuredCodecWorkspace&) = delete;
@@ -77,6 +81,20 @@ class StructuredCodecWorkspace {
     // updates completed sample, transform and high ordinary counts; throws on failure.
     [[nodiscard]] std::vector<std::byte> encode_record(std::span<const std::byte> source, Policy policy,
                                                        Counters& counters);
+
+    // Purpose: Select a compact structured subtype/width/body, excluding raw and ordinary frames.
+    // Inputs: Nonempty source, explicit policy, strict previous stored-size ceiling and completed trial counters.
+    // Outputs: Owned two-byte subtype/width prefix plus body only when strictly smaller than the ceiling.
+    // This is a reusable candidate interface, not a committed native archive version or method tag.
+    [[nodiscard]] std::optional<std::vector<std::byte>> select_compact_payload(std::span<const std::byte> source,
+                                                                               Policy policy,
+                                                                               std::size_t previous_stored_bytes,
+                                                                               Counters& counters);
+
+    // Purpose: Restore one compact structured subtype/width/body without constructing an FZC1 record.
+    // Inputs: Borrowed strictly smaller structured payload and its exact exclusive decoded output.
+    // Outputs: Exact source bytes or throws on unsupported subtype, geometry or codec failure.
+    void restore_compact_payload(std::span<const std::byte> payload, std::span<std::byte> output);
 
     // Purpose: Restore one complete independently serialized research record.
     // Inputs: Borrowed record and exclusive exactly sized output; no aliasing.

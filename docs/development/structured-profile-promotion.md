@@ -90,16 +90,116 @@ The default-off build contains no research target or install entry;
 the current product CLI retains SHA-256
 `8b8932903dcd98076c032c40aab93b568ce282c9cd3240f681584b6bb22fb845`.
 No product ratio or timing claim follows from this source-only
-separation. The remaining component-local palette/marker test
-helpers must also stay outside the installed codec when it moves
-to product sources. The configured one-shot follow-up retains all 681 earlier archive
+separation. The configured one-shot follow-up retains all 681 earlier archive
 hashes and lowers observed encoder context memory on every one of
 the 53 maximum-adaptive configurations. Clean matched actual
 timing and separate decoder-only repeats do not confirm a broad
 regression. [Configured frame evidence](maximum-ratio-research.md#configured-one-shot-frame-ownership)
-Continue with the compact native subtype/body interface,
-cancellation and conservative allocation accounting before
-assigning a native version or method tag.
+
+### Compact native candidate checkpoint
+
+The reusable selector now exposes a two-byte subtype/width
+prefix and the original encoded body, without the redundant
+FZC1 decoded/stored lengths. It retains the chosen allocation;
+raw/ordinary candidates and equal-size or larger results
+return no compact payload. A decoder-only owner directly
+restores the compact body through the shared exact subtype
+dispatch. No product version or method is reserved yet.
+
+A borrowed synchronous checkpoint runs before and after
+complete candidate frames and at completed selection. The
+high ordinary reference restores the base level before
+invoking an observer. The native contracts exercise 18
+explicit numeric bodies across all modes/widths, the existing
+decimal, three literal, palette and marker bodies, ten strict
+selection cases and four cancellation/reuse checks. Palette
+packed-count/frequency and marker coordinate tests now live
+in separate test translation units. The optional
+`flitzzip_structured_research_codec` static target contains
+only the reusable codec owners; the research CLI, policy
+presentation, file publication and all self-test entrypoints
+are separate.
+
+The optional `flitzzip_native_portfolio_research` executable
+uses this same target and the actual production CPU block
+encoder. It compares complete selected payloads under the
+existing per-block ordinary size budget, without writing an
+archive or assigning a new wire method. Cheap proven native
+motifs and short Deflate tails retain their existing path.
+Each selected compact body or native ordinary block is
+restored and the original bytes compared exactly.
+
+```powershell
+& $NativePortfolioProbe input.bin 128 8192 9 standard portfolio-adaptive
+& $NativePortfolioProbe input.bin 128 8192 9 maximum portfolio-markers
+```
+
+The measured Win64 probe SHA-256 is
+`e439f71da5adcc5e1425bd8db19ab58f83def0bd761ad451df6a51a94bb972f3`.
+The actual ordinary payload plus the modeled unchanged native
+single-file envelope matches the earlier actual product archive
+size at every one of 87 configurations. The new selected
+payloads are real encoded bytes and exact restored sources,
+but their enclosing native archive sizes remain modeled until
+the writer/reader are integrated.
+
+| Configuration | Smaller / total | Compact blocks / all blocks | Largest selected saving |
+| --- | ---: | ---: | ---: |
+| Standard, all earlier base/9 settings | 41 / 75 | 65 / 101 | 69.5% |
+| Standard level nine, distinct inputs | 22 / 49 | 34 / 62 | 64.1% |
+| Native maximum baseline, selected exact portfolio | 9 / 12 | 12 / 16 | 50.0% |
+
+The twelve maximum comparisons include ordinary/project,
+opaque and workbook controls; those three keep their
+existing maximum payloads. The nine structured wins have
+the same modeled complete size with standard nine adaptive
+selection as with maximum nine exhaustive selection.
+In the single-run in-memory probe, the latter consumes
+2.87–11.51 times the measured ordinary+compact+restore work
+for those nine files. This is a workload/effort tradeoff,
+not paired full-archive throughput. The best measured
+practical standard portfolio beats the actual prior native
+maximum size on 21 of 49 distinct inputs, ties two and loses
+26; the general losses need the separate maximum/ordinary
+alternative.
+
+| Exact source | Actual prior native maximum | Selected native envelope, modeled | Saving |
+| --- | ---: | ---: | ---: |
+| Globe middle | 1,169,466 | 767,391 | 34.4% |
+| Household first f64 | 2,096,819 | 1,206,082 | 42.5% |
+| ERSST 2001 | 400,730 | 290,119 | 27.6% |
+| Air-quality first f64 | 509,515 | 286,648 | 43.7% |
+| Air-quality first CSV | 608,259 | 305,767 | 49.7% |
+| Bike hour | 193,977 | 108,613 | 44.0% |
+| Battery JSON | 31,862 | 16,816 | 47.2% |
+| San Francisco JSON | 31,861 | 15,947 | 49.9% |
+
+The final shared-library research executable
+`2432ba947a6a603bac0d97251dc355d2ef5c3e8630c016595b2a49f4dbb830b5`
+reproduces all 681 previous complete FZC1 archive hashes,
+the 90-archive/45-case independent materialization driver
+and six historical boundary cases. With research disabled,
+all three optional targets are absent and the installed
+CLI remains byte-identical to the preceding build
+(`7b73aecfd7ad2db37c66497a3bfaffbaae8170d4541e96c5c586aeca303ee854`).
+
+The probe reports observed whole-process peak working set up
+to 87,457,792 bytes in standard and 202,903,552 in maximum
+comparisons under Wine. The native ordinary context is
+created and destroyed for each one-block probe; a real
+product worker can retain it alongside the structured owner.
+These observations are not an allocation bound. Next admit
+all simultaneously retained ordinary/structured buffers,
+source-sized candidate intermediates and fixed bounded
+sample/column/lane metadata, and account separately for
+structured inverse work at decode-worker fanout.
+
+The recent [alternate ordinary codec research](alternate-ordinary-codec-research.md)
+also establishes a complementary raw LZMA2 feasibility lane
+on general data. Keep the existing CPU maximum flag and wire
+intact; a new versioned structured/ordinary portfolio can
+combine candidates only after exact native encoder/decoder
+qualification.
 
 ## Phase 1 — Freeze the research comparison
 

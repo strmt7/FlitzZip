@@ -82,9 +82,14 @@ all 681 actual prior archive hashes; the default product binary is
 unchanged. Configured one-shot frames then retain all 681 exact
 archive hashes and reduce observed encoder context memory in all 53
 maximum-adaptive cases. Clean paired actual-file and decoder-only
-repeats have no confirmed broad timing regression. Continue with
-compact native structured payload selection/readback, cancellation
-and allocation admission. [Reusable engine checkpoint](docs/development/structured-profile-promotion.md#reusable-engine-checkpoint)
+repeats have no confirmed broad timing regression. The compact subtype/body and
+cooperative checkpoint contracts now pass, with a reusable
+codec target independent of scratch CLI and tests. An actual
+native payload probe validates the previous archive envelope
+on all 87 configurations and selects smaller compact bodies
+on 41 of 75 standard and nine of twelve maximum cases.
+Continue with conservative worker/decode admission and actual
+versioned native writer/reader integration. [Reusable engine checkpoint](docs/development/structured-profile-promotion.md#reusable-engine-checkpoint)
 
 The optional non-installed research now materializes exact structured
 archives: six actual numeric/table sources are 27–48% smaller than
@@ -517,6 +522,14 @@ experimental reference format merely to win one synthetic fixture.
    integration before making an installed structured claim.
    [CPU maximum](docs/development/cpu-maximum-profile.md)
    [General text and binary trials](docs/development/text-candidate-research.md)
+   The next raw LZMA2 feasibility tests all 21 independent general
+   sources and nine structured controls with exact restoration.
+   Its modeled wrapper is smaller than the strongest FZC1 ordinary
+   reference on all 21 general inputs (median 3.8%, max 25.8%),
+   but loses every structured control. Qualify the pinned native SDK
+   encoder as a separately admitted ordinary alternative, with no new
+   runtime dependency and no change to the existing CPU maximum wire.
+   [Alternate ordinary codec research](docs/development/alternate-ordinary-codec-research.md)
    Keep the remaining losses and
    ordinary text/binary controls, not just wins. [Literal and peer evidence](docs/development/literal-column-research.md)
 4. Advance a prototype only if it establishes a substantial complete

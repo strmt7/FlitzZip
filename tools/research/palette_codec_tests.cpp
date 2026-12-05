@@ -1,4 +1,5 @@
 #include "palette_codec.hpp"
+#include "palette_codec_detail.hpp"
 
 #include <algorithm>
 #include <array>
@@ -104,6 +105,53 @@ void test_palette_transforms() {
         ++checks;
     }
     std::cout << "palette_transform_exact_checks=" << checks << '\n';
+}
+
+// Purpose: Check packed token population counts across every supported palette size.
+// Inputs: None; complete and partial groups with every admitted token value.
+// Outputs: 128 exact counts compared to ordinary decoded token coordinates.
+void test_palette_packed_count() {
+    for (std::uint8_t count = 1U; count <= 16U; ++count) {
+        for (std::size_t tail = 1U; tail <= 8U; ++tail) {
+            Bytes tokens(24U + tail);
+            for (std::size_t i = 0; i < tokens.size(); ++i) {
+                tokens[i] = static_cast<std::byte>(i % (static_cast<std::size_t>(count) + 1U));
+            }
+            const auto packed = palette_detail::token_planes(tokens, count);
+            if (palette_detail::count_packed_dense(packed, tokens.size(), count) !=
+                palette_detail::count_raw_dense(tokens, count)) {
+                throw std::runtime_error("palette research packed dense count differs");
+            }
+        }
+    }
+}
+
+// Purpose: Check that wide-word frequency pruning retains the exact coverage boundary.
+// Inputs: None; deterministic unique and precisely 20-percent repeated words.
+// Outputs: Four exact pruning checks; throws if impossible or eligible samples are misclassified.
+void test_palette_frequency_pruning() {
+    const auto check = []<typename Word>() {
+        std::array<Word, 4096U> unique{};
+        constexpr auto multiplier = static_cast<Word>(0x9e3779b97f4a7c15ULL);
+        for (std::size_t i = 0; i < unique.size(); ++i) {
+            unique[i] = static_cast<Word>(i) * multiplier;
+        }
+        const std::array<View, 1> absent{std::as_bytes(std::span(unique))};
+        if (!palette_detail::top_values(absent, static_cast<std::uint8_t>(sizeof(Word))).empty()) {
+            throw std::runtime_error("palette research unique sample was not pruned");
+        }
+        std::array<Word, 400U> boundary{};
+        for (std::size_t i = 0; i < boundary.size(); ++i) {
+            boundary[i] = static_cast<Word>(i < 80U ? i / 5U : i);
+        }
+        const std::array<View, 1> exact{std::as_bytes(std::span(boundary))};
+        const auto top = palette_detail::top_values(exact, static_cast<std::uint8_t>(sizeof(Word)));
+        if (top.size() != 16U || std::ranges::any_of(top, [](palette_detail::Frequency f) { return f.count != 5U; })) {
+            throw std::runtime_error("palette research exact coverage boundary was lost");
+        }
+    };
+    check.operator()<std::uint32_t>();
+    check.operator()<std::uint64_t>();
 }
 
 }  // namespace flitzzip::research

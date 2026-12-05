@@ -1,4 +1,5 @@
 #include "marker_codec.hpp"
+#include "marker_codec_detail.hpp"
 #include "numeric_transform.hpp"
 
 #include "core/checksum.hpp"
@@ -13,27 +14,15 @@
 #include <utility>
 
 namespace flitzzip::research {
-namespace {
+namespace marker_detail {
 
-using Bytes = std::vector<std::byte>;
-using View = std::span<const std::byte>;
 constexpr std::size_t kMaxBlock = 8U * 1024U * 1024U;
 constexpr std::size_t kMaxRuns = 2000000U;
-constexpr std::size_t kDigits = 18U;
 constexpr std::size_t kBuckets = 1024U;
 constexpr std::size_t kContext = 12U;
 constexpr std::size_t kHeader = 1U + 5U * 4U + kDigits;
 constexpr std::size_t kSample = 32U * 1024U;
 static_assert(kDigits * kBuckets <= 65536U);
-using Markers = std::array<std::byte, kDigits>;
-using Positions = std::vector<std::size_t>;
-using MarkerWidths = std::array<std::uint8_t, 256U>;
-
-// The two grouping geometries share the same literal skeleton. The gap
-// geometry has two numeric predictors; the prefix geometry retains earlier
-// marker widths and punctuation across neighboring lexical fields.
-enum class Plan : std::uint8_t { GapDelta, GapBits, PrefixBits };
-
 bool prefix_plan(Plan plan) {
     return plan == Plan::PrefixBits;
 }
@@ -165,12 +154,6 @@ template <typename Consume> View visit_runs(View source, const Consume& consume)
     return source.subspan(previous);
 }
 
-struct Extents {
-    std::size_t runs = 0U;
-    std::size_t skeleton = 0U;
-    std::size_t numeric = 0U;
-};
-
 Extents measure_source(View source) {
     Extents result{0U, source.size(), 0U};
     visit_runs(source, [&](View, View run) {
@@ -191,10 +174,6 @@ std::uint64_t parse_digits(View digits) {
 
 // The original-order compact codes and skeleton are parsed once and reused
 // by both context geometries and all three numeric frame candidates.
-struct Streams {
-    Bytes skeleton;
-    Bytes codes;
-};
 
 Streams separate(View source, const Markers& markers, Extents extents) {
     Streams result{Bytes(extents.skeleton), Bytes(extents.numeric)};
@@ -235,14 +214,6 @@ template <typename Consume> View visit_markers(View skeleton, const MarkerWidths
     }
     return skeleton.subspan(previous);
 }
-
-struct Geometry {
-    Positions counts;
-    std::vector<std::uint16_t> lanes;
-    std::size_t runs = 0U;
-    std::size_t original = 0U;
-    std::size_t numeric = 0U;
-};
 
 Geometry measure_markers(View skeleton, const MarkerWidths& widths, Plan plan, std::size_t expected_runs) {
     Geometry result{Positions(lane_count(plan)), {}, 0U, skeleton.size(), 0U};
@@ -376,47 +347,9 @@ void restore_streams(View skeleton, View numeric, const MarkerWidths& widths, co
     std::ranges::copy(tail, output.begin() + output_pos);
 }
 
-}  // namespace
+}  // namespace marker_detail
 
-// Purpose: Verify literal markers, compact original codes and every native plan.
-// Inputs: None; exact padded digits and a long literal run.
-// Outputs: Four direct coordinate/inverse checks, independent of the selected frame.
-void test_marker_transform_contracts() {
-    std::string source;
-    for (unsigned row = 0U; row < 40U; ++row) {
-        source += "x01;y002;";
-    }
-    source += "123456789012345678901";
-    const auto input = std::as_bytes(std::span(source));
-    const auto markers = find_markers(input);
-    const auto extents = measure_source(input);
-    if (!markers || extents.runs != 80U || extents.numeric != 120U) {
-        throw std::runtime_error("marker research forward extent differs");
-    }
-    const auto streams = separate(input, *markers, extents);
-    constexpr std::array expected_skeleton{std::byte{'x'}, std::byte{1}, std::byte{';'},
-                                           std::byte{'y'}, std::byte{2}, std::byte{';'}};
-    constexpr std::array expected_codes{std::byte{1}, std::byte{2}, std::byte{0}};
-    if (!std::ranges::equal(View(streams.skeleton).first(expected_skeleton.size()), expected_skeleton) ||
-        !std::ranges::equal(View(streams.codes).first(expected_codes.size()), expected_codes) ||
-        !std::ranges::equal(View(streams.skeleton).last(21U), input.last(21U))) {
-        throw std::runtime_error("marker research forward coordinate differs");
-    }
-    const auto widths = marker_widths(*markers);
-    for (const auto plan : {Plan::GapDelta, Plan::GapBits, Plan::PrefixBits}) {
-        const auto geometry = measure_markers(streams.skeleton, widths, plan, extents.runs);
-        const auto grouped = group_codes(streams.codes, geometry, plan);
-        Bytes transformed(grouped.size());
-        Bytes inverse(grouped.size());
-        transform_groups(grouped, transformed, geometry.counts, plan, false);
-        transform_groups(transformed, inverse, geometry.counts, plan, true);
-        Bytes restored(input.size());
-        restore_streams(streams.skeleton, inverse, widths, geometry, plan, restored);
-        if (grouped != inverse || !std::ranges::equal(input, restored)) {
-            throw std::runtime_error("marker research plan coordinate readback differs");
-        }
-    }
-}
+using namespace marker_detail;
 
 std::optional<Bytes> encode_marker_payload(View source, std::size_t budget, const ResearchFrameEncoder& encode) {
     if (source.empty() || source.size() > kMaxBlock || budget <= kHeader || budget > source.size() ||

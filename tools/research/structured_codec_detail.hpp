@@ -62,8 +62,10 @@ class CodecWorkspace {
     // Purpose: Allocate the bounded encoder, transform and complete-frame trial storage.
     // Inputs: Admitted extent and pinned Zstandard effort.
     // Outputs: Exclusive encoder/decoder owner configured for checksummed independent frames.
-    CodecWorkspace(std::size_t block_bytes, int level) : CodecWorkspace(block_bytes) {
+    CodecWorkspace(std::size_t block_bytes, int level, const ProgressCheckpoint* checkpoint = nullptr)
+        : CodecWorkspace(block_bytes) {
         level_ = level;
+        checkpoint_ = checkpoint;
         context_.reset(zstd_runtime().create_compression_context());
         if (!context_) {
             throw std::runtime_error("numeric research encoder context allocation failed");
@@ -75,29 +77,23 @@ class CodecWorkspace {
         check(zstd_runtime().set_compression_parameter(context_.get(), kZstdContentSizeParameter, 1));
     }
 
-    // Purpose: Encode exactly one source or transformed sample into reusable storage.
-    // Inputs: Source is nonempty and at most the admitted block extent; selected
-    // transform determines the lossless permutation. The returned view borrows
-    // this workspace until the next encode call.
-    // Outputs: A complete checksummed Zstandard frame; throws on codec failure.
+    // Purpose: Encode one exact independent frame and cooperate at bounded trial boundaries.
+    // Inputs: Borrowed source and optional reversible transform; exclusive workspace.
+    // Outputs: Borrowed complete checksummed frame until the next encode; callback exceptions propagate.
     View encode(View source, NumericTransform selected = {}) {
-        if (!context_ || source.size() > block_capacity_) {
-            throw std::runtime_error("numeric research encoder workspace differs");
+        checkpoint();
+        const auto frame = encode_frame(source, selected);
+        checkpoint();
+        return frame;
+    }
+
+    // Purpose: Cooperate between complete candidate operations without changing codec state.
+    // Inputs: Optional borrowed synchronous observation/cancellation callback.
+    // Outputs: Returns when admitted; propagates the caller's exception.
+    void checkpoint() const {
+        if (checkpoint_ && *checkpoint_) {
+            (*checkpoint_)();
         }
-        auto input = source;
-        if (selected.mode != NumericMode::Plain) {
-            auto transformed = std::span(transformed_).first(source.size());
-            transform_numeric_bytes(source, transformed, selected);
-            input = transformed;
-        }
-        const auto& zstd = zstd_runtime();
-        const auto written =
-            zstd.compress_configured_block(context_.get(), trial_.data(), trial_.size(), input.data(), input.size());
-        check(written);
-        if (written == 0U || written > trial_.size()) {
-            throw std::runtime_error("numeric research frame did not finish within its bound");
-        }
-        return View(trial_).first(written);
     }
 
     // Purpose: Evaluate one stronger ordinary frame using the existing trial buffer.
@@ -110,11 +106,14 @@ class CodecWorkspace {
         if (!context_ || (level != 19 && level != 22)) {
             throw std::invalid_argument("maximum portfolio ordinary effort differs");
         }
+        checkpoint();
         const auto& zstd = zstd_runtime();
         check(zstd.set_compression_parameter(context_.get(), kZstdCompressionLevelParameter, level));
-        const auto frame = encode(source);
+        const auto frame = encode_frame(source, {});
         peak_high_workspace_ = std::max(peak_high_workspace_, zstd.compression_workspace_bytes(context_.get()));
         check(zstd.set_compression_parameter(context_.get(), kZstdCompressionLevelParameter, level_));
+        // Observers run only with the base effort restored.
+        checkpoint();
         return frame;
     }
 
@@ -157,6 +156,29 @@ class CodecWorkspace {
     }
 
   private:
+    // Purpose: Encode one complete configured frame without invoking observers mid-policy.
+    // Inputs: Borrowed source, optional transform, and live exclusive codec.
+    // Outputs: Borrowed frame until next encode; throws on upstream failure.
+    View encode_frame(View source, NumericTransform selected) {
+        if (!context_ || source.size() > block_capacity_) {
+            throw std::runtime_error("numeric research encoder workspace differs");
+        }
+        auto input = source;
+        if (selected.mode != NumericMode::Plain) {
+            auto transformed = std::span(transformed_).first(source.size());
+            transform_numeric_bytes(source, transformed, selected);
+            input = transformed;
+        }
+        const auto& zstd = zstd_runtime();
+        const auto written =
+            zstd.compress_configured_block(context_.get(), trial_.data(), trial_.size(), input.data(), input.size());
+        check(written);
+        if (written == 0U || written > trial_.size()) {
+            throw std::runtime_error("numeric research frame did not finish within its bound");
+        }
+        return View(trial_).first(written);
+    }
+
     // Purpose: Return exact inverse scratch within the admitted extent.
     // Inputs: Required decoded intermediate bytes. Outputs: Exclusive borrowed scratch or throws.
     std::span<std::byte> inverse_scratch(std::size_t bytes) {
@@ -209,6 +231,7 @@ class CodecWorkspace {
     }
 
     int level_ = 0;
+    const ProgressCheckpoint* checkpoint_ = nullptr;
     std::size_t peak_high_workspace_ = 0U;
     std::unique_ptr<ZstdCompressionContext, ContextOwner> context_;
     std::unique_ptr<ZstdDecompressionStream, DecoderOwner> decoder_;

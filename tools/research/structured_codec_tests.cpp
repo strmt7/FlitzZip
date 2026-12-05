@@ -24,6 +24,51 @@ namespace {
 
 using namespace structured_detail;
 
+// Purpose: Independently form the compact candidate from a complete research record.
+// Inputs: One checked record with a structured subtype.
+// Outputs: Two-byte subtype/width prefix followed by the original encoded body.
+Bytes compact_record(View record) {
+    Bytes compact{record[0], record[1]};
+    compact.insert(compact.end(), record.begin() + kRecordBytes, record.end());
+    return compact;
+}
+
+// Purpose: Exercise direct compact body restoration without an originating encoder or FZC1 lengths.
+// Inputs: An explicit structured record and its original source.
+// Outputs: Byte-exact restoration through a decoder-only workspace, or throws.
+void check_compact_record(View record, View source) {
+    const auto compact = compact_record(record);
+    if (compact.size() >= source.size()) {
+        throw std::runtime_error("compact body fixture is not strictly smaller");
+    }
+    StructuredCodecWorkspace decoder(source.size());
+    Bytes restored(source.size());
+    decoder.restore_compact_payload(compact, restored);
+    if (!std::ranges::equal(source, restored)) {
+        throw std::runtime_error("compact structured body readback differs");
+    }
+}
+
+// Purpose: Cover every numeric compact subtype and width with an independent explicit frame.
+// Inputs: Highly compressible nonuniform source, including an unaligned tail.
+// Outputs: Exact direct body restoration at each of six modes and three word widths.
+void test_compact_numeric_bodies() {
+    Bytes source(32771U);
+    for (std::size_t i = 0U; i < source.size(); ++i) {
+        source[i] = static_cast<std::byte>((i / 131U + i % 7U) & 15U);
+    }
+    CodecWorkspace encoder(source.size(), 1);
+    for (const auto width : kWidths) {
+        for (const auto mode : kModes) {
+            const NumericTransform transform{mode, width};
+            const auto frame = encoder.encode(source, transform);
+            const auto record = make_record(source.size(), frame, transform, false);
+            check_compact_record(record, source);
+        }
+    }
+    std::cout << "compact_numeric_body_checks=18\n";
+}
+
 // Purpose: Exercise actual pinned-runtime frames independently of sample selection.
 // Inputs: None; the local input contains opaque bytes, repeated high lanes and a tail.
 // Outputs: Tests every serialized mode, raw storage and the bounded sampled fallback.
@@ -76,6 +121,7 @@ void test_record_codec() {
         make_record_kind(decimal_view.size(), codec.encode(*intermediate), kDecimalRecordKind, 8U);
     Bytes decimal_restored(decimal_view.size());
     restore_record_impl(decimal_record, decimal_restored, codec);
+    check_compact_record(decimal_record, decimal_view);
     if (!std::ranges::equal(decimal_view, decimal_restored)) {
         throw std::runtime_error("decimal codec self-test frame readback differs");
     }
@@ -132,6 +178,7 @@ void test_literal_codec() {
         Bytes restored(input.size());
         const auto record = make_record_kind(input.size(), *payload, kLiteralRecordKind, 0U);
         restore_record_impl(record, restored, codec);
+        check_compact_record(record, input);
         if (!std::ranges::equal(input, restored)) {
             throw std::runtime_error("literal codec self-test frame readback differs");
         }
@@ -175,6 +222,7 @@ void test_palette_codec() {
     const auto record = make_record_kind(input.size(), *payload, kPaletteRecordKind, 2U);
     Bytes restored(input.size());
     restore_record_impl(record, restored, codec);
+    check_compact_record(record, input);
     if (input != restored) {
         throw std::runtime_error("palette codec self-test exact frame readback differs");
     }
@@ -296,6 +344,7 @@ void test_marker_codec() {
     Bytes restored(input.size());
     const auto record = make_record_kind(input.size(), *payload, kMarkerRecordKind, 0U);
     restore_record_impl(record, restored, codec);
+    check_compact_record(record, input);
     if (!std::ranges::equal(input, restored)) {
         throw std::runtime_error("marker codec self-test exact frame readback differs");
     }
@@ -332,6 +381,108 @@ void test_marker_codec() {
         throw std::runtime_error("marker codec self-test admitted full-byte opaque control");
     }
     std::cout << "marker_codec_record_checks=5\n";
+}
+
+// Purpose: Prove compact selection is a strict complete-payload improvement over the prior representation.
+// Inputs: Exact literal numeric fields, a shared base policy and three different size ceilings.
+// Outputs: Exact selected subtype/body, no equal-size or ordinary candidate, and exact decoder-only restoration.
+void test_compact_selection() {
+    std::string text;
+    for (unsigned row = 0U; row < 1024U; ++row) {
+        text += "time=" + std::to_string(1000000U + row) + ",voltage=0000" + std::to_string(row % 10U) +
+                ",reading=" + std::to_string(row % 47U) + ".00\n";
+    }
+    const auto source = std::as_bytes(std::span(text));
+    StructuredCodecWorkspace encoder(source.size(), 1);
+    Counters counts;
+    const auto record = encoder.encode_record(source, Policy::PortfolioMarkers, counts);
+    if (record[0] <= std::byte{1}) {
+        throw std::runtime_error("compact selection fixture lost its structured choice");
+    }
+    const auto expected = compact_record(record);
+    const auto winner = encoder.select_compact_payload(source, Policy::PortfolioMarkers, source.size(), counts);
+    const auto strict = encoder.select_compact_payload(source, Policy::PortfolioMarkers, expected.size() + 1U, counts);
+    if (!winner || *winner != expected || strict != winner ||
+        encoder.select_compact_payload(source, Policy::PortfolioMarkers, expected.size(), counts) ||
+        encoder.select_compact_payload(source, Policy::Plain, source.size(), counts) ||
+        encoder.select_compact_payload(source, Policy::PortfolioMarkers, 2U, counts)) {
+        throw std::runtime_error("compact complete-payload size rule differs");
+    }
+    StructuredCodecWorkspace decoder(source.size());
+    Bytes restored(source.size());
+    decoder.restore_compact_payload(*winner, restored);
+    if (!std::ranges::equal(source, restored)) {
+        throw std::runtime_error("compact selection decoded bytes differ");
+    }
+    const auto expect_invalid = [](const auto& action) {
+        try {
+            action();
+        } catch (const std::invalid_argument&) {
+            return;
+        }
+        throw std::runtime_error("compact payload contract accepted an invalid request");
+    };
+    expect_invalid(
+        [&] { (void)encoder.select_compact_payload(source, Policy::PortfolioMarkers, source.size() + 1U, counts); });
+    expect_invalid([&] { decoder.restore_compact_payload({}, restored); });
+    for (const auto kind : {std::byte{0}, std::byte{1}}) {
+        const std::array ordinary{kind, std::byte{0}, std::byte{1}};
+        expect_invalid([&] { decoder.restore_compact_payload(ordinary, restored); });
+    }
+    std::cout << "compact_selection_checks=10\n";
+}
+
+// Purpose: Propagate an observer failure without leaving the reusable high-effort context at the wrong level.
+// Inputs: Complete ordinary source, a failing synchronous observer and an independent base workspace.
+// Outputs: Cancellation at a completed high frame and exact base output on reuse; public callback failure propagates.
+void test_cooperative_codec_checkpoint() {
+    Bytes source(4096U);
+    for (std::size_t i = 0U; i < source.size(); ++i) {
+        source[i] = static_cast<std::byte>((i / 17U) & 255U);
+    }
+    bool cancel = true;
+    unsigned calls = 0U;
+    const ProgressCheckpoint checkpoint = [&] {
+        if (++calls == 2U && cancel) {
+            throw std::runtime_error("structured checkpoint cancelled");
+        }
+    };
+    CodecWorkspace interrupted(source.size(), 1, &checkpoint);
+    CodecWorkspace reference(source.size(), 1);
+    bool failed = false;
+    try {
+        (void)interrupted.encode_high_ordinary(source, 19);
+    } catch (const std::runtime_error& error) {
+        failed = std::string_view(error.what()) == "structured checkpoint cancelled";
+    }
+    if (!failed || calls != 2U) {
+        throw std::runtime_error("structured high checkpoint did not propagate");
+    }
+    cancel = false;
+    if (!std::ranges::equal(interrupted.encode(source), reference.encode(source))) {
+        throw std::runtime_error("structured checkpoint changed base effort");
+    }
+    cancel = true;
+    calls = 0U;
+    StructuredCodecWorkspace encoder(source.size(), 1, &checkpoint);
+    Counters counts;
+    failed = false;
+    try {
+        (void)encoder.encode_record(source, Policy::Plain, counts);
+    } catch (const std::runtime_error& error) {
+        failed = std::string_view(error.what()) == "structured checkpoint cancelled";
+    }
+    if (!failed || calls != 2U) {
+        throw std::runtime_error("structured public checkpoint did not propagate");
+    }
+    cancel = false;
+    StructuredCodecWorkspace independent(source.size(), 1);
+    Counters reference_counts;
+    if (encoder.encode_record(source, Policy::Plain, counts) !=
+        independent.encode_record(source, Policy::Plain, reference_counts)) {
+        throw std::runtime_error("structured callback changed complete record");
+    }
+    std::cout << "cooperative_codec_checkpoint_checks=4\n";
 }
 
 // Purpose: Check the exact high-ratio minimum and restoration of the base effort.
@@ -497,6 +648,9 @@ void run_structured_codec_selftests() {
     }
     std::cout << "policy_registry_checks=" << structured_detail::kPolicies.size() << '\n';
     test_reusable_workspace_contract();
+    test_compact_numeric_bodies();
+    test_compact_selection();
+    test_cooperative_codec_checkpoint();
     test_numeric_transforms();
     test_numeric_byte_codes();
     test_decimal_transforms();

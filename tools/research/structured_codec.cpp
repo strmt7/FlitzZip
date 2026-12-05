@@ -338,20 +338,15 @@ Bytes encode_record_impl(View source, Policy policy, CodecWorkspace& codec, Coun
     if (admit_high_ordinary(policy, baseline, result)) {
         consider_high_ordinary(source, codec, counters, result);
     }
+    codec.checkpoint();
     return result;
 }
 
-// Purpose: Independently consume the serialized in-memory record, not encoder state.
-// Inputs: Just-created research record and exact caller-owned output buffer.
-// Outputs: Restored bytes; descriptor and actual payload lengths must agree.
-void restore_record_impl(View record, std::span<std::byte> output, CodecWorkspace& codec) {
-    if (record.size() < kRecordBytes || get_u32(record, 2U) != output.size() ||
-        get_u32(record, 6U) != record.size() - kRecordBytes) {
-        throw std::runtime_error("research record geometry mismatch");
-    }
-    const auto kind = static_cast<unsigned>(record[0]);
-    const auto width = static_cast<std::uint8_t>(record[1]);
-    const auto payload = record.subspan(kRecordBytes);
+// Purpose: Restore an admitted subtype/width and body into the exact output extent.
+// Inputs: Complete body, subtype metadata, exclusive output and decoder workspace.
+// Outputs: Writes every output byte or raises the existing exact codec diagnostic.
+void restore_record_body(unsigned kind, std::uint8_t width, View payload, std::span<std::byte> output,
+                         CodecWorkspace& codec) {
     if (kind == 0U) {
         if (width != 0U || payload.size() != output.size()) {
             throw std::runtime_error("research raw record geometry mismatch");
@@ -382,6 +377,20 @@ void restore_record_impl(View record, std::span<std::byte> output, CodecWorkspac
         }
         codec.decode(payload, output, {static_cast<NumericMode>(kind - 1U), width});
     }
+}
+
+// Purpose: Independently consume one complete serialized research record.
+// Inputs: Borrowed research record and exact caller-owned output.
+// Outputs: Restored bytes; descriptor and actual payload lengths must agree.
+void restore_record_impl(View record, std::span<std::byte> output, CodecWorkspace& codec) {
+    if (record.size() < kRecordBytes || get_u32(record, 2U) != output.size() ||
+        get_u32(record, 6U) != record.size() - kRecordBytes) {
+        throw std::runtime_error("research record geometry mismatch");
+    }
+    const auto kind = static_cast<unsigned>(record[0]);
+    const auto width = static_cast<std::uint8_t>(record[1]);
+    const auto payload = record.subspan(kRecordBytes);
+    restore_record_body(kind, width, payload, output, codec);
 }
 
 }  // namespace structured_detail
@@ -417,9 +426,18 @@ int validate_workspace_effort(int level) {
 
 struct StructuredCodecWorkspace::Impl {
     explicit Impl(std::size_t block_bytes) : extent(validate_workspace_extent(block_bytes)), codec(extent) {}
-    Impl(std::size_t block_bytes, int requested_level)
+    Impl(std::size_t block_bytes, int requested_level, const ProgressCheckpoint* checkpoint)
         : extent(validate_workspace_extent(block_bytes)), level(validate_workspace_effort(requested_level)),
-          codec(extent, level) {}
+          codec(extent, level, checkpoint) {}
+
+    // Purpose: Validate one reusable encoder request independently of its envelope.
+    // Inputs: Borrowed source and named policy. Outputs: Returns or throws before codec work.
+    void validate_encode(std::span<const std::byte> source, Policy policy) const {
+        if (source.empty() || source.size() > extent || level == 0 || (level > 9 && policy != Policy::Plain) ||
+            !structured_detail::policy_descriptor(policy)) {
+            throw std::invalid_argument("structured codec encode request differs from its workspace policy");
+        }
+    }
     const std::size_t extent;
     const int level = 0;
     structured_detail::CodecWorkspace codec;
@@ -428,18 +446,51 @@ struct StructuredCodecWorkspace::Impl {
 StructuredCodecWorkspace::StructuredCodecWorkspace(std::size_t block_bytes)
     : impl_(std::make_unique<Impl>(block_bytes)) {}
 
-StructuredCodecWorkspace::StructuredCodecWorkspace(std::size_t block_bytes, int level)
-    : impl_(std::make_unique<Impl>(block_bytes, level)) {}
+StructuredCodecWorkspace::StructuredCodecWorkspace(std::size_t block_bytes, int level,
+                                                   const ProgressCheckpoint* checkpoint)
+    : impl_(std::make_unique<Impl>(block_bytes, level, checkpoint)) {}
 
 StructuredCodecWorkspace::~StructuredCodecWorkspace() = default;
 
 std::vector<std::byte> StructuredCodecWorkspace::encode_record(std::span<const std::byte> source, Policy policy,
                                                                Counters& counters) {
-    if (source.empty() || source.size() > impl_->extent || impl_->level == 0 ||
-        (impl_->level > 9 && policy != Policy::Plain) || !structured_detail::policy_descriptor(policy)) {
-        throw std::invalid_argument("structured codec encode request differs from its workspace policy");
-    }
+    impl_->validate_encode(source, policy);
     return structured_detail::encode_record_impl(source, policy, impl_->codec, counters);
+}
+
+std::optional<std::vector<std::byte>>
+StructuredCodecWorkspace::select_compact_payload(std::span<const std::byte> source, Policy policy,
+                                                 std::size_t previous_stored_bytes, Counters& counters) {
+    impl_->validate_encode(source, policy);
+    if (previous_stored_bytes > source.size()) {
+        throw std::invalid_argument("structured compact payload ceiling exceeds source extent");
+    }
+    constexpr std::size_t compact_prefix = 2U;
+    constexpr auto omitted_lengths = kResearchRecordHeaderBytes - compact_prefix;
+    if (previous_stored_bytes <= compact_prefix) {
+        return std::nullopt;
+    }
+    auto record = structured_detail::encode_record_impl(source, policy, impl_->codec, counters);
+    if (record[0] <= std::byte{1} || record.size() - omitted_lengths >= previous_stored_bytes) {
+        return std::nullopt;
+    }
+    // Retain the selected allocation and move its body over the redundant
+    // FZC1 decoded/stored lengths; no extra full-candidate buffer is needed.
+    record.erase(record.begin() + compact_prefix, record.begin() + kResearchRecordHeaderBytes);
+    return std::optional{std::move(record)};
+}
+
+void StructuredCodecWorkspace::restore_compact_payload(std::span<const std::byte> payload,
+                                                       std::span<std::byte> output) {
+    if (output.empty() || output.size() > impl_->extent || payload.size() < 3U || payload.size() >= output.size()) {
+        throw std::invalid_argument("structured compact payload geometry differs");
+    }
+    const auto kind = std::to_integer<unsigned>(payload[0]);
+    if (kind < 2U || kind > structured_detail::kMarkerRecordKind) {
+        throw std::invalid_argument("structured compact payload subtype differs");
+    }
+    structured_detail::restore_record_body(kind, std::to_integer<std::uint8_t>(payload[1]), payload.subspan(2U), output,
+                                           impl_->codec);
 }
 
 void StructuredCodecWorkspace::restore_record(std::span<const std::byte> record, std::span<std::byte> output) {

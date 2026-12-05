@@ -791,31 +791,54 @@ flitzzip_copy_wimlib_runtime(flitzzip_cli)
 install(TARGETS flitzzip_cli RUNTIME DESTINATION bin)
 
 if(FLITZZIP_BUILD_CPU_RESEARCH)
-  add_executable(flitzzip_numeric_research
-                 tools/research/numeric_probe.cpp
-                 tools/research/structured_codec.cpp
-                 tools/research/structured_codec_tests.cpp
-                 tools/research/structured_policy.cpp
-                 tools/research/numeric_transform.cpp
-                 tools/research/numeric_decimal.cpp
-                 tools/research/numeric_transform_tests.cpp
-                 tools/research/numeric_decimal_tests.cpp
-                 tools/research/literal_columns.cpp
-                 tools/research/literal_codec.cpp
-                 tools/research/literal_columns_tests.cpp
-                 tools/research/palette_codec.cpp
-                 tools/research/palette_codec_tests.cpp
-                 tools/research/marker_codec.cpp
-                 tools/research/scratch_archive.cpp)
-  target_link_libraries(flitzzip_numeric_research PRIVATE flitzzip_core)
-  flitzzip_copy_zstd_runtime(flitzzip_numeric_research)
-  if(MSVC)
-    target_compile_options(flitzzip_numeric_research
-                           PRIVATE /W4 /permissive- /EHsc)
-  else()
-    target_compile_options(flitzzip_numeric_research
-                           PRIVATE -Wall -Wextra -Wpedantic)
+  # Reusable codec objects contain no research CLI, scratch publication or
+  # test entry point. Both optional executables exercise this same owner.
+  add_library(
+    flitzzip_structured_research_codec STATIC
+    tools/research/structured_codec.cpp
+    tools/research/numeric_transform.cpp
+    tools/research/numeric_decimal.cpp
+    tools/research/literal_columns.cpp
+    tools/research/literal_codec.cpp
+    tools/research/palette_codec.cpp
+    tools/research/marker_codec.cpp)
+  target_link_libraries(flitzzip_structured_research_codec
+                        PRIVATE flitzzip_core)
+  add_executable(
+    flitzzip_numeric_research
+    tools/research/numeric_probe.cpp
+    tools/research/structured_codec_tests.cpp
+    tools/research/structured_policy.cpp
+    tools/research/numeric_transform_tests.cpp
+    tools/research/numeric_decimal_tests.cpp
+    tools/research/literal_columns_tests.cpp
+    tools/research/palette_codec_tests.cpp
+    tools/research/marker_codec_tests.cpp
+    tools/research/scratch_archive.cpp)
+  add_executable(flitzzip_native_portfolio_research
+                 tools/research/native_portfolio_probe.cpp
+                 tools/research/structured_policy.cpp)
+  foreach(research_target flitzzip_numeric_research
+                          flitzzip_native_portfolio_research)
+    target_link_libraries(
+      ${research_target} PRIVATE flitzzip_structured_research_codec
+                                 flitzzip_core)
+    flitzzip_copy_zstd_runtime(${research_target})
+  endforeach()
+  if(WIN32)
+    target_link_libraries(flitzzip_native_portfolio_research PRIVATE psapi)
   endif()
+  foreach(research_target flitzzip_structured_research_codec
+                          flitzzip_numeric_research
+                          flitzzip_native_portfolio_research)
+    if(MSVC)
+      target_compile_options(${research_target} PRIVATE /W4 /permissive-
+                                                         /EHsc)
+    else()
+      target_compile_options(${research_target}
+                             PRIVATE -Wall -Wextra -Wpedantic)
+    endif()
+  endforeach()
 endif()
 
 if(FLITZZIP_BUILD_GUI AND WIN32)

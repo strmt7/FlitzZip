@@ -1,4 +1,5 @@
 #include "palette_codec.hpp"
+#include "palette_codec_detail.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -8,10 +9,8 @@
 #include <utility>
 
 namespace flitzzip::research {
-namespace {
+namespace palette_detail {
 
-using Bytes = std::vector<std::byte>;
-using View = std::span<const std::byte>;
 constexpr std::size_t kBlockBytes = 8U * 1024U * 1024U;
 constexpr std::size_t kHeaderBytes = 11U;
 constexpr std::array<std::uint8_t, 3> kWidths{2U, 4U, 8U};
@@ -39,11 +38,6 @@ void append_uint(Bytes& output, std::uint64_t value, std::size_t width) {
         output.push_back(static_cast<std::byte>(value >> (8U * i)));
     }
 }
-
-struct Frequency {
-    std::uint64_t value;
-    std::size_t count;
-};
 
 bool more_frequent(const Frequency& a, const Frequency& b) {
     return a.count != b.count ? a.count > b.count : a.value < b.value;
@@ -432,53 +426,9 @@ void restore_words(View tokens, bool packed, std::uint8_t count, View dense, Vie
     }
 }
 
-}  // namespace
+}  // namespace palette_detail
 
-// Purpose: Check packed token population counts across every supported palette size.
-// Inputs: None; complete and partial groups with every admitted token value.
-// Outputs: 128 exact counts compared to ordinary decoded token coordinates.
-void test_palette_packed_count() {
-    for (std::uint8_t count = 1U; count <= 16U; ++count) {
-        for (std::size_t tail = 1U; tail <= 8U; ++tail) {
-            Bytes tokens(24U + tail);
-            for (std::size_t i = 0; i < tokens.size(); ++i) {
-                tokens[i] = static_cast<std::byte>(i % (static_cast<std::size_t>(count) + 1U));
-            }
-            const auto packed = token_planes(tokens, count);
-            if (count_packed_dense(packed, tokens.size(), count) != count_raw_dense(tokens, count)) {
-                throw std::runtime_error("palette research packed dense count differs");
-            }
-        }
-    }
-}
-
-// Purpose: Check that wide-word frequency pruning retains the exact coverage boundary.
-// Inputs: None; deterministic unique and precisely 20-percent repeated words.
-// Outputs: Four exact pruning checks; throws if impossible or eligible samples are misclassified.
-void test_palette_frequency_pruning() {
-    const auto check = []<typename Word>() {
-        std::array<Word, 4096U> unique{};
-        constexpr auto multiplier = static_cast<Word>(0x9e3779b97f4a7c15ULL);
-        for (std::size_t i = 0; i < unique.size(); ++i) {
-            unique[i] = static_cast<Word>(i) * multiplier;
-        }
-        const std::array<View, 1> absent{std::as_bytes(std::span(unique))};
-        if (!top_wide_values<Word>(absent).empty()) {
-            throw std::runtime_error("palette research unique sample was not pruned");
-        }
-        std::array<Word, 400U> boundary{};
-        for (std::size_t i = 0; i < boundary.size(); ++i) {
-            boundary[i] = static_cast<Word>(i < 80U ? i / 5U : i);
-        }
-        const std::array<View, 1> exact{std::as_bytes(std::span(boundary))};
-        const auto top = top_wide_values<Word>(exact);
-        if (top.size() != 16U || std::ranges::any_of(top, [](Frequency f) { return f.count != 5U; })) {
-            throw std::runtime_error("palette research exact coverage boundary was lost");
-        }
-    };
-    check.operator()<std::uint32_t>();
-    check.operator()<std::uint64_t>();
-}
+using namespace palette_detail;
 
 std::optional<PalettePlan> select_palette_plan(std::span<const View> samples,
                                                std::span<const std::size_t> ordinary_sizes,
