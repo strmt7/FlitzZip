@@ -37,9 +37,12 @@ build and exact readback contracts. Its component and
 [lint](https://github.com/strmt7/FlitzZip/actions/runs/47552349345)
 contracts also passed. The subsequent general-corpus documentation
 checkpoint `55e6f55c` passes its lint and component contracts.
-Product binary sources remain the qualified `ecd3b7c` version.
-The earlier Python formatter failure was corrected and subsequent
-hosted lint runs passed.
+The exact maximum-ratio checkpoint `b3944721` passes lint and
+component contracts; its native CPU package
+[run](https://github.com/strmt7/FlitzZip/actions/runs/47556315232)
+is tracked separately. Product binary sources remain the qualified
+`ecd3b7c` version. The earlier Python formatter failure was corrected
+and subsequent hosted lint runs passed.
 The matched cloud correctness suite has no new failure names.
 The final hardware-dependent CPU performance, physical storage,
 GPU and maintainer release decisions remain separate from correctness.
@@ -461,6 +464,11 @@ experimental reference format merely to win one synthetic fixture.
    practical-profile effort. The explicit v10 reference compares
    the exact extended portfolio with same-geometry ordinary
    levels 19 and 22, retaining the smallest per-block payload.
+   Its separate v11 high-admission experiment skips high frames
+   only after a structured record saves at least 30% against
+   base ordinary. Across 53 measured configurations it retains
+   every exact maximum archive hash and eliminates 234 of 368
+   high-frame trials; future independent cases can still differ.
    [Maximum-ratio research](docs/development/maximum-ratio-research.md)
    [General text and binary trials](docs/development/text-candidate-research.md)
    Keep the remaining losses and

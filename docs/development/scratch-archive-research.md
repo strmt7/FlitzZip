@@ -13,7 +13,8 @@ uses schema `v6` with the same actual-file record kinds.
 The [digit-marker research](marker-candidate-research.md) adds
 explicit v7/v8/v9 policies with kind 11, still only in the development
 reader/writer. The [maximum-ratio research](maximum-ratio-research.md)
-adds explicit v10 with two independent high ordinary references,
+adds explicit v10/v11 with two independent high ordinary references
+and a separate conservative high-admission policy,
 without changing record kinds or the installed format.
 
 ## Commands and exact format

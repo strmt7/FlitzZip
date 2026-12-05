@@ -30,7 +30,7 @@ def native_output(pin: measure.InputPin, crc: int, policy: str, **changes) -> st
         "archive_writes": 0,
         "verified": 1,
     }
-    if policy == "portfolio-max":
+    if policy in ("portfolio-max", "portfolio-max-adaptive"):
         fields["high_plain_trials"] = 2
     fields.update(changes)
     return "\n".join([f"record=1,0,0,{pin.bytes},{pin.bytes}", *(f"{k}={v}" for k, v in fields.items())]) + "\n"
@@ -213,6 +213,32 @@ class ResearchMeasurementTests(unittest.TestCase):
             records["portfolio-max"] = wrong
             with self.assertRaises(ValueError):
                 measure.check_maximum_records(records, high19, high22, "case/5")
+
+    def test_adaptive_maximum_exact_admission(self):
+        for count in (1, 3):
+            with self.assertRaises(ValueError):
+                measure.parse_probe(
+                    native_output(self.pin, 12, "portfolio-max-adaptive", high_plain_trials=count),
+                    self.pin,
+                    12,
+                    "portfolio-max-adaptive",
+                    64,
+                )
+        base = [[1, 9, 0, 128, 70], [2, 11, 0, 128, 71], [3, 0, 0, 128, 128]]
+        ordinary = [[1, 1, 0, 128, 100], [2, 1, 0, 128, 100], [3, 0, 0, 128, 128]]
+        high19 = [[1, 1, 0, 128, 60], [2, 1, 0, 128, 70], [3, 0, 0, 128, 128]]
+        high22 = [[1, 1, 0, 128, 60], [2, 1, 0, 128, 60], [3, 0, 0, 128, 128]]
+        records = {
+            "plain": ordinary,
+            "portfolio-markers": base,
+            "portfolio-max": [high19[0], high22[1], base[2]],
+            "portfolio-max-adaptive": [base[0], high22[1], base[2]],
+        }
+        self.assertEqual(measure.check_adaptive_maximum_records(records, high19, high22, "case/5"), 4)
+        for wrong in ([high19[0], high22[1], base[2]], base):
+            records["portfolio-max-adaptive"] = wrong
+            with self.assertRaises(ValueError):
+                measure.check_adaptive_maximum_records(records, high19, high22, "case/5")
 
     def test_actual_materialization_receipt_and_owned_cleanup(self):
         with tempfile.TemporaryDirectory() as directory:

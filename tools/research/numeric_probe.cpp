@@ -69,7 +69,8 @@ enum class Policy {
     Markers,
     PortfolioMarkers,
     PortfolioAdaptive,
-    PortfolioMaximum
+    PortfolioMaximum,
+    PortfolioMaximumAdaptive
 };
 
 bool is_text_policy(Policy policy) {
@@ -82,15 +83,22 @@ bool is_palette_policy(Policy policy) {
 
 bool is_portfolio_policy(Policy policy) {
     return policy == Policy::Portfolio || policy == Policy::PortfolioMarkers || policy == Policy::PortfolioAdaptive ||
-           policy == Policy::PortfolioMaximum;
+           policy == Policy::PortfolioMaximum || policy == Policy::PortfolioMaximumAdaptive;
 }
 
 bool is_marker_policy(Policy policy) {
     return policy == Policy::Markers || policy == Policy::PortfolioMarkers || policy == Policy::PortfolioAdaptive ||
-           policy == Policy::PortfolioMaximum;
+           policy == Policy::PortfolioMaximum || policy == Policy::PortfolioMaximumAdaptive;
+}
+
+bool is_maximum_policy(Policy policy) {
+    return policy == Policy::PortfolioMaximum || policy == Policy::PortfolioMaximumAdaptive;
 }
 
 std::string_view schema_for_policy(Policy policy) {
+    if (policy == Policy::PortfolioMaximumAdaptive) {
+        return "flitzzip.numeric-cpu-probe.v11";
+    }
     if (policy == Policy::PortfolioMaximum) {
         return "flitzzip.numeric-cpu-probe.v10";
     }
@@ -526,6 +534,18 @@ std::optional<Bytes> palette_record(View source, std::size_t baseline, SampleTri
     return std::nullopt;
 }
 
+// Purpose: Admit expensive high ordinary trials after the complete base decision.
+// Inputs: Exact ordinary payload extent and selected serialized base record.
+// Outputs: Adaptive high policy can skip only an existing structured winner
+// with at least 30% ordinary payload savings; exact maximum always tries both.
+bool admit_high_ordinary(Policy policy, std::size_t baseline, View record) {
+    if (!is_maximum_policy(policy)) {
+        return false;
+    }
+    return policy == Policy::PortfolioMaximum || record[0] <= std::byte{1} ||
+           (record.size() - kRecordBytes) * 10U > baseline * 7U;
+}
+
 // Purpose: Retain the exact minimum of the prior record and two high ordinary frames.
 // Inputs: Immutable source, exclusive codec at base structured effort and
 // current complete record; counters record actual high-effort ordinary calls.
@@ -609,7 +629,7 @@ Bytes encode_record(View source, Policy policy, CodecWorkspace& codec, Counters&
             result = make_record_kind(source.size(), *payload, kMarkerRecordKind, 0U);
         }
     }
-    if (policy == Policy::PortfolioMaximum) {
+    if (admit_high_ordinary(policy, baseline, result)) {
         consider_high_ordinary(source, codec, counters, result);
     }
     return result;
@@ -1004,6 +1024,19 @@ void test_maximum_portfolio() {
         const auto actual = encode_record(source, Policy::PortfolioMaximum, codec, maximum_counts);
         Bytes restored(source.size());
         restore_record(actual, restored, codec);
+        if (!std::ranges::equal(source, restored)) {
+            throw std::runtime_error("maximum portfolio source restoration differs");
+        }
+        Counters adaptive_counts;
+        const auto ordinary_record = encode_record(source, Policy::Plain, base, base_counts);
+        const auto admitted =
+            admit_high_ordinary(Policy::PortfolioMaximumAdaptive, ordinary_record.size() - kRecordBytes, prior);
+        const auto adaptive = encode_record(source, Policy::PortfolioMaximumAdaptive, codec, adaptive_counts);
+        if (adaptive != (admitted ? expected : prior) || adaptive_counts.high_plain_trials != (admitted ? 2U : 0U) ||
+            adaptive_counts.full_trials > 4U || adaptive_counts.sample_frames > 141U) {
+            throw std::runtime_error("adaptive maximum portfolio admission differs");
+        }
+        restore_record(adaptive, restored, codec);
         Counters after_counts;
         if (actual != expected || !std::ranges::equal(source, restored) || maximum_counts.high_plain_trials != 2U ||
             maximum_counts.full_trials > 4U || maximum_counts.sample_frames > 141U ||
@@ -1012,7 +1045,22 @@ void test_maximum_portfolio() {
             throw std::runtime_error("maximum portfolio exact minimum or context reuse differs");
         }
     }
-    std::cout << "maximum_portfolio_record_checks=3\n";
+    Bytes boundary(kRecordBytes + 70U);
+    boundary[0] = std::byte{kLiteralRecordKind};
+    if (admit_high_ordinary(Policy::PortfolioMaximumAdaptive, 100U, boundary) ||
+        !admit_high_ordinary(Policy::PortfolioMaximum, 100U, boundary)) {
+        throw std::runtime_error("maximum portfolio structured threshold differs");
+    }
+    boundary.resize(kRecordBytes + 71U);
+    if (!admit_high_ordinary(Policy::PortfolioMaximumAdaptive, 100U, boundary)) {
+        throw std::runtime_error("maximum portfolio threshold boundary differs");
+    }
+    boundary[0] = std::byte{1};
+    boundary.resize(kRecordBytes + 70U);
+    if (!admit_high_ordinary(Policy::PortfolioMaximumAdaptive, 100U, boundary)) {
+        throw std::runtime_error("maximum portfolio ordinary admission differs");
+    }
+    std::cout << "maximum_portfolio_record_checks=6\nmaximum_admission_boundary_checks=3\n";
 }
 
 // Purpose: Prove that fresh archive verification needs no compression workspace.
@@ -1132,7 +1180,7 @@ void probe_file(const std::filesystem::path& path, std::uint64_t max_bytes, std:
               << "screened_widths=" << summary.counters.screened_widths << '\n'
               << "sample_frames=" << summary.counters.sample_frames << '\n'
               << "full_transform_trials=" << summary.counters.full_trials << '\n';
-    if (policy == Policy::PortfolioMaximum) {
+    if (is_maximum_policy(policy)) {
         std::cout << "high_plain_trials=" << summary.counters.high_plain_trials << '\n';
     }
     std::cout << "archive_writes=0\nverified=1\n";
@@ -1165,7 +1213,8 @@ Policy parse_policy(std::wstring_view text) {
                                   Pair{L"markers", Policy::Markers},
                                   Pair{L"portfolio-markers", Policy::PortfolioMarkers},
                                   Pair{L"portfolio-adaptive", Policy::PortfolioAdaptive},
-                                  Pair{L"portfolio-max", Policy::PortfolioMaximum}};
+                                  Pair{L"portfolio-max", Policy::PortfolioMaximum},
+                                  Pair{L"portfolio-max-adaptive", Policy::PortfolioMaximumAdaptive}};
     for (const auto& [name, policy] : policies) {
         if (text == name) {
             return policy;
@@ -1173,7 +1222,7 @@ Policy parse_policy(std::wstring_view text) {
     }
     throw std::invalid_argument("policy must be plain, sampled, oracle, decimal, hybrid, text, text-numeric, "
                                 "text-mixed, palette, hybrid-palette, portfolio, markers, portfolio-markers, "
-                                "portfolio-adaptive or portfolio-max");
+                                "portfolio-adaptive, portfolio-max or portfolio-max-adaptive");
 }
 
 struct ProbeSettings {
@@ -1300,7 +1349,7 @@ int wmain(int argc, wchar_t** argv) {
             std::cerr
                 << "Usage: flitzzip_numeric_research INPUT MAX_MIB BLOCK_KIB ZSTD_LEVEL "
                    "plain|sampled|oracle|decimal|hybrid|text|text-numeric|text-mixed|palette|hybrid-palette|portfolio|"
-                   "markers|portfolio-markers\n"
+                   "markers|portfolio-markers|portfolio-adaptive|portfolio-max|portfolio-max-adaptive\n"
                 << "       flitzzip_numeric_research --self-test\n"
                 << "       flitzzip_numeric_research --write-scratch INPUT MAX_MIB BLOCK_KIB LEVEL POLICY OUTPUT\n"
                 << "       flitzzip_numeric_research --verify-scratch ARCHIVE MAX_MIB\n"

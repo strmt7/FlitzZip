@@ -82,7 +82,10 @@ profile. The previous portfolio is the ordinary structured
 reference; the extended marker portfolio is the exact tested
 structured ceiling. The separate [maximum-ratio reference](maximum-ratio-research.md)
 adds independent ordinary 19/22 frames at the same block geometry.
-It is not a practical-profile effort increase. The explicit v9 practical admission policy skips redundant marker
+Its separate v11 admission trial skips those high frames only when
+an existing structured record has at least 30% actual base-ordinary
+payload savings. It is not a practical-profile effort increase or a
+proof of equality with the exact v10 ceiling on all sources. The explicit v9 practical admission policy skips redundant marker
 work after a prior structured winner, deliberately retaining that
 winner. In the exact matrix it retains the original portfolio and
 all twelve JSON and eight mixed extended winners. It misses two
@@ -108,6 +111,20 @@ is already a different existing FLZIP method. Do not reuse those
 research IDs in the installed format. Reserve new method, header
 and minimum-version identities only through the maintainer's
 version decision and [native contract](../native-flzip-format.md).
+
+Prefer evaluating one new outer CPU-structured method with a
+small, explicitly versioned internal transform subtype over
+allocating a new top-level method for every FZC1 family. This
+is a proposed layout decision, not a reservation of method
+14 or version 12. The outer descriptor already owns original
+and encoded extents; its existing fill value should not be
+reinterpreted as an undocumented subtype. A fixed subtype
+prefix can identify numeric width/predictor, decimal, literal,
+palette or marker body, while each body retains its exact
+known-answer contract. Review its complete serialized cost
+against the actual product writer, including the new prefix.
+Keep the default writer's previous version and bytes even
+when the new reader is compiled in.
 
 1. Write a normative format specification: exact outer extent,
    transform subtype, physical word width, numeric/digit scale and
@@ -149,6 +166,22 @@ not an instruction to copy a research file verbatim into the core.
   check, deterministic tie and repeat-block reuse. Share contexts
   and scratch only within the admitted worker lifetime; account
   for all simultaneous transform buffers before worker admission.
+  The research geometry is 64 KiB–8 MiB; current native
+  block settings permit 4 KiB–16 MiB. Define the explicit
+  profile's actual supported range before admission.
+  Do not silently reinterpret a larger requested block or
+  an existing default; a distinct nested subblock layout
+  would require its own exact extent/version specification.
+  The measured high ordinary context can reach about 144 MB
+  per active worker, before transform/record/source buffers.
+  The adaptive high policy can skip that allocation on strongly
+  structured blocks, but worker admission must budget the
+  worst admitted high path, not the favorable average.
+  Add cancellation checkpoints between candidate frame trials
+  and before publication; measure the longest uninterruptible
+  high-frame call on native Windows. Keep the practical profile
+  responsive and separately bound high-ratio effort.
+
 - `src/core/decoded_chunk.cpp` and the CPU-only block consumers:
   decode the exact recorded subtype without running the encoder
   selector; recover into the caller-owned output or supported

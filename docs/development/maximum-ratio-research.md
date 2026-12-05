@@ -178,13 +178,13 @@ already the smaller exact base. Keep the practical v9
 separate, and qualify a conservative admission trial before
 considering a high-ratio product profile.
 
-A proposed admission experiment would skip high ordinary
-trials only when an existing structured record saves at
+At the v10 checkpoint, a proposed admission experiment would
+skip high ordinary trials only when an existing structured record saves at
 least 30% over its base ordinary payload. On the independent
 record receipts above, this would skip 117 of 184 positions
 with zero *predicted* lost bytes, retaining costly ordinary
 trials on all 21 broader-corpus inputs. This is an observation
-from the existing references, not an implemented or
+from the existing references, not then an implemented or
 independently qualified admission policy. The exact v10
 reference remains necessary to expose future adverse cases.
 
@@ -196,3 +196,153 @@ extent/name checks. The normal build still excludes the
 research target and its install entries; the default Win64
 CLI SHA-256 remains
 `40fee0c17d69897c0f1dcf4d3a6c65b6d5d2d5d42c596c7ebc42905c1652fb72`.
+
+## Conservative high-ratio admission (separate v11)
+
+The explicit `portfolio-max-adaptive` research policy retains
+the same exhaustive v8 base and high reference frame order.
+For each block, let `ordinary` be the actual stored payload of
+the base-effort ordinary or raw record; let `selected` be the
+complete selected exhaustive payload. Skip both high ordinary
+trials if and only if the selected kind is structured (2–11)
+and `selected * 10 <= ordinary * 7`. This integer comparison
+requires at least 30% actual ordinary-payload savings, including
+all structured payload metadata. It does not infer a datatype
+or use a filename. Raw and ordinary records always retain
+the two high trials. The threshold is fixed from the preceding
+structured studies before the native admission experiment.
+
+The earlier v10 exact maximum remains an independent size
+reference. This gate cannot expand the exhaustive v8 base,
+but it is deliberately **not** an exact proof that a stronger
+ordinary frame cannot beat a skipped structured record.
+Record any lost incremental high savings and retain the
+exact reference on every independent holdout. It is not a
+default policy, an installed FLZIP feature or a change to the
+practical v9 admission decision.
+
+Diagnostic schema v11 reports the actual even number of
+`high_plain_trials`, bounded by twice the record count.
+When the independent base ordinary, exhaustive and exact
+maximum lanes are measured, the driver checks the threshold
+on their actual per-record descriptors, the selected record
+and the exact admitted-frame count on every repetition.
+It also compares independent level-19/22 references when
+present. The native self-test checks both maximum policies,
+the reused base context and the precise threshold boundary
+at 70/100 versus 71/100 stored payload bytes.
+
+The admitted high frames still use the observed context
+budget described above. If every record skips, there is no
+high-effort context allocation; a mixed archive may still
+retain the largest admitted high context. High ordinary
+creation and full recovery require native Windows throughput
+and complete per-worker memory qualification, not just these
+development receipts.
+
+The native adaptive executable SHA-256 is
+`56e6a6f1fc26651d4ecda6f91618611a819a0742e84bdf9d987f3afb786f7ca8`.
+It passes all earlier exact coordinates, six direct maximum
+record checks and three admission-boundary checks. Ten
+standard-library tests and the native mixed-level measurement
+driver pass 90 diagnostics and 45 actual materialized archives.
+
+The separate native admission study repeats all 53 previous
+case/geometries. Each actual archive is independently verified
+and restored; a separate no-write diagnostic reports actual
+admitted high-frame counts and record descriptors. All 184
+record descriptors and payload hashes match the independent
+conditional expectation. **All 53 complete archive SHA-256
+values also match the exact v10 files.** This measured result
+does not establish universal equality with the exact reference.
+
+| Scope | Source-block positions | Skipped high comparisons | Actual high frame calls |
+| --- | ---: | ---: | ---: |
+| Earlier numeric/table/control | 37 | 27 | 20 |
+| Independent prose/code/workbook/database | 21 | 0 | 42 |
+| Original JSON | 4 | 2 | 4 |
+| Generated mixed geometries | 122 | 88 | 68 |
+| Total | 184 | 117 | 134 |
+
+The exact maximum would make 368 high ordinary frame calls.
+Adaptive eliminates 234 (63.6%) while retaining every measured
+complete byte identity. Seventeen cases skip every high
+comparison. In those cases the actual observed encoder
+context is much smaller; representative values:
+
+| Source | Exact maximum context bytes | Adaptive context bytes |
+| --- | ---: | ---: |
+| GLOBE middle | 144,179,863 | 1,369,625 |
+| GLOBE late | 144,179,863 | 5,498,393 |
+| Household first numeric array | 144,179,863 | 250,908 |
+| Household last original table | 144,179,863 | 5,498,393 |
+| Air-quality original CSV | 71,518,307 | 5,498,393 |
+| NOAA Battery original JSON | 18,889,257 | 3,939,755 |
+
+This is an observed exclusive codec-context reduction, not a
+total process or worker working-set bound. Cases still
+admitting high frames can reach the original maximum context.
+The independent ordinary and compressed controls remain,
+including the expensive raw fallback; no speculative
+incompressibility skip is introduced.
+
+### Matched actual verified creation and recovery
+
+The next paired 150-file comparison covers twelve independent
+case/geometries, including every admitted/skipped category.
+GLOBE late, household first numeric and opaque controls use
+four rotations (three timed pairs); the other nine use seven
+rotations (six timed pairs). One discarded warmup precedes
+each timed sequence. Each lane creates an actual complete
+archive, verifies it separately and restores the exact
+source. All complete archive digests match their independently
+measured exact maximum reference.
+
+| Source / block geometry | Exact maximum verified-create wall (ms) | Adaptive wall (ms) | Exact / adaptive |
+| --- | ---: | ---: | ---: |
+| GLOBE middle / 8 MiB | 2,766.2 | 185.1 | 14.95x |
+| GLOBE late / 8 MiB | 17,224.3 | 417.9 | 41.21x |
+| Household first numeric / 8 MiB | 16,672.7 | 200.9 | 83.01x |
+| Air-quality CSV / 8 MiB | 6,091.5 | 240.1 | 25.37x |
+| NOAA Battery / 8 MiB | 482.8 | 86.1 | 5.61x |
+| Mixed 0 / 1 MiB | 2,183.3 | 389.2 | 5.61x |
+| Mixed 0 / 64 KiB | 1,614.2 | 468.9 | 3.44x |
+| Project TAR / 8 MiB | 703.0 | 663.5 | 1.06x |
+| Opaque / 8 MiB | 6,614.1 | 6,641.9 | 1.00x |
+| Canterbury Excel / 8 MiB | 1,124.1 | 1,155.2 | 0.97x |
+| Canterbury world text / 8 MiB | 2,267.9 | 2,303.4 | 0.98x |
+| USGS 2023 / 8 MiB | 3,320.3 | 3,382.2 | 0.98x |
+
+All seven cases that avoid high trials have disjoint favorable
+verified-create internal **and** wall ranges. Their complete
+sizes are unchanged. The five cases that still admit high
+ordinary work have overlapping create ranges, including the
+adverse ordinary and opaque medians. Across all twelve case
+medians, verify changes by +0.4% internal/+0.5% wall and
+restore by +2.0%/+0.2%; no operation has a disjoint adverse
+range. The GLOBE late restore wall range is favorable, but
+the decoder is unchanged and this is not a claimed decoder
+optimization.
+
+This demonstrates a large practical reduction in the
+**exact maximum research policy's** unnecessary high effort
+on the measured structured and heterogeneous inputs. It
+does not guarantee the same speedup relative to standalone
+Zstd level one, which remains the low-latency control, or
+a new installed product profile. The earlier independently
+timed high-Zstd peer studies and known ordinary losses
+remain separate. The native strong-PC working-set, worker
+scaling, full and selected recovery, and product integration
+gates remain required.
+
+The unchanged-policy regression reproduces all 628 prior
+archive hashes (528 earlier corpus, 60 original JSON, 40
+mixed) and six extent/name cases. The final source also
+updates the diagnostic usage to list all explicit policies.
+That final executable SHA-256 is
+`96027518bbbbb8cc1ea22d20b822d7448d8ea77121adae28341dd094e6658a1b`;
+the native self-test and 90/45 mixed-level driver rerun pass.
+The timed executable above differs only by that subsequent
+usage correction. The normal build/install graph excludes
+the research target and the default Win64 CLI remains
+byte-identical.

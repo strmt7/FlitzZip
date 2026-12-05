@@ -32,6 +32,7 @@ SCHEMAS = {
     "portfolio-markers": 8,
     "portfolio-adaptive": 9,
     "portfolio-max": 10,
+    "portfolio-max-adaptive": 11,
 }
 TRIAL_BOUNDS = {
     "plain": (0, 0),
@@ -49,6 +50,7 @@ TRIAL_BOUNDS = {
     "portfolio-markers": (141, 4),
     "portfolio-adaptive": (141, 4),
     "portfolio-max": (141, 4),
+    "portfolio-max-adaptive": (141, 4),
 }
 RECORD_KINDS = {
     "plain": {0, 1},
@@ -66,6 +68,7 @@ RECORD_KINDS = {
     "portfolio-markers": set(range(12)),
     "portfolio-adaptive": set(range(12)),
     "portfolio-max": set(range(12)),
+    "portfolio-max-adaptive": set(range(12)),
 }
 INTEGER_FIELDS = {
     "decoded_bytes",
@@ -176,7 +179,9 @@ def verify_input(root: Path, pin: InputPin) -> Path:
 
 def parse_probe(stdout: str, pin: InputPin, source_crc: int, policy: str, block_kib: int) -> dict:
     """Validate every reported record extent, modeled size, CRC and policy accounting."""
-    integer_fields = INTEGER_FIELDS | ({"high_plain_trials"} if policy == "portfolio-max" else set())
+    integer_fields = INTEGER_FIELDS | (
+        {"high_plain_trials"} if policy in ("portfolio-max", "portfolio-max-adaptive") else set()
+    )
     values = {}
     blocks = []
     for line in stdout.splitlines():
@@ -235,6 +240,10 @@ def parse_probe(stdout: str, pin: InputPin, source_crc: int, policy: str, block_
         or values["full_transform_trials"] > full_bound * len(blocks)
         or values["screened_widths"] > 3 * len(blocks)
         or (policy == "portfolio-max" and values["high_plain_trials"] != 2 * len(blocks))
+        or (
+            policy == "portfolio-max-adaptive"
+            and (values["high_plain_trials"] > 2 * len(blocks) or values["high_plain_trials"] % 2)
+        )
     ):
         raise ValueError("native research candidate budget differs")
     return {**values, "blocks": blocks}
@@ -303,6 +312,38 @@ def check_maximum_records(records: dict, high19: list | None, high22: list | Non
         raise ValueError(f"maximum portfolio did not retain exact minimum: {case}")
 
 
+def check_adaptive_maximum_records(records: dict, high19: list | None, high22: list | None, case: str) -> int | None:
+    """Check structured-savings admission and return its independently expected high-frame count."""
+    selected = records.get("portfolio-max-adaptive")
+    if selected is None or "portfolio-markers" not in records:
+        return None
+    base = records["portfolio-markers"]
+    if any(a[4] > b[4] or (a[1] > 1 and a != b) for a, b in zip(selected, base, strict=True)):
+        raise ValueError(f"adaptive maximum expanded or changed structured base: {case}")
+    ordinary = records.get("plain")
+    if ordinary is None:
+        return None
+    maximum = records.get("portfolio-max")
+    high_frames = 0
+    for i, (result, prior, ordinary_record) in enumerate(zip(selected, base, ordinary, strict=True)):
+        admitted = prior[1] <= 1 or prior[4] * 10 > ordinary_record[4] * 7
+        if not admitted:
+            expected = prior
+        else:
+            high_frames += 2
+            if maximum is not None:
+                expected = maximum[i]
+            elif high19 is not None and high22 is not None:
+                expected = min(prior, high19[i], high22[i], key=lambda b: b[4])
+            else:
+                if any(result[4] > lane[i][4] for lane in (high19, high22) if lane is not None):
+                    raise ValueError(f"adaptive maximum expanded admitted reference: {case}/{i + 1}")
+                continue
+        if result != expected:
+            raise ValueError(f"adaptive maximum admission differs: {case}/{i + 1}")
+    return high_frames
+
+
 def verify_policy_relationships(groups: dict) -> None:
     """Check nonexpanding text policies and exact combined per-block minima when measured."""
     matrix = {}
@@ -323,9 +364,14 @@ def verify_policy_relationships(groups: dict) -> None:
         check_policy_minimum(lanes, "portfolio", "hybrid-palette", "text-mixed", identify)
         check_policy_minimum(lanes, "portfolio-markers", "portfolio", "markers", identify)
         check_adaptive_records(records, identify)
-        check_maximum_records(
-            records, matrix.get((case, 19), {}).get("plain"), matrix.get((case, 22), {}).get("plain"), identify
-        )
+        high19 = matrix.get((case, 19), {}).get("plain")
+        high22 = matrix.get((case, 22), {}).get("plain")
+        check_maximum_records(records, high19, high22, identify)
+        high_frames = check_adaptive_maximum_records(records, high19, high22, identify)
+        if high_frames is not None and any(
+            trial["high_plain_trials"] != high_frames for trial in groups[(case, level, "portfolio-max-adaptive")]
+        ):
+            raise ValueError(f"adaptive maximum actual high-frame count differs: {identify}")
 
 
 def summarize(trials: list[dict]) -> list[dict]:
