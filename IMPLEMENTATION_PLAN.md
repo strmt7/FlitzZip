@@ -25,7 +25,9 @@ equal. These short RAM-backed Wine measurements are diagnostic only.
 DiskSpd and fio successfully measured buffered RAM reads, not physical
 storage. The benchmark importer now checks exact Hyperfine 2 command
 identity, successful samples and units without altering the pinned GPU
-workflow.
+workflow. A paired 64 MiB control and the product phase telemetry identify
+whole-process overhead as a separate native Windows investigation; all 48
+additional operations passed independent byte checks.
 
 Before beta publication, run sustained native Windows compatibility and
 FLZIP comparisons on the intended hardware, splitting codec and publication
@@ -36,7 +38,6 @@ the same storage and CPU configuration. Do not replace a stable archive
 path based on short cloud samples; GPU and final hardware qualification
 remain with the maintainer.
 [Detailed results and reproduction](docs/development/competitive-performance.md#december-5-cpu-application-and-storage-diagnostics)
-
 
 ### CPU release rehearsal
 

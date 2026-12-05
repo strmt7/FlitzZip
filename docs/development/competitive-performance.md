@@ -720,6 +720,48 @@ output, validation, metadata, publication), compare same library revisions,
 and retain many-file, few-large-file, already-compressed and occupied-root
 controls before changing shared code.
 
+### Phase attribution and larger-stream control
+
+A second paired series retained existing product phase telemetry and used
+alternating tool order, one warmup and five measured repetitions. It
+used a task-owned persistent Wine server, temporary-file diagnostic capture
+and an external 120-second timeout per invocation to avoid Python's
+subprocess-wait polling artifacts. Its additional input was the exact
+mixed TAR above followed by seeded random bytes to 64 MiB
+(`random.Random(8191)`, 1 MiB generation chunks). Its SHA-256 was
+`9d66450391c6b5208012825e29ba83db96cc40637d3fb97fb705dc926d6b432f`.
+At this larger size, the product admits automatic Zstd stream workers
+and the peer uses `-T1` instead of `--single-thread`. This mostly
+incompressible control is intended to expose scaling, not represent
+a natural corpus.
+
+| Input and operation | FlitzZip process median (ms) | Product internal median (ms) | Setup (ms) | Stream (ms) | Publication (ms) | Zstd CLI process median (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Mixed TAR create | 145.10 | 42.93 | 12.05 | 30.51 | 0.88 | 43.13 |
+| Mixed TAR restore | 117.30 | 19.79 | 11.77 | 6.84 | 0.76 | 22.24 |
+| 64 MiB create | 201.57 | 98.66 | 14.08 | 83.30 | 0.96 | 102.73 |
+| 64 MiB restore | 149.64 | 49.99 | 11.94 | 35.95 | 0.96 | 67.07 |
+
+Phase medians are calculated separately and need not sum to the median
+internal operation time. The 64 MiB archive was 61,852,999 bytes from
+FlitzZip and 61,853,000 from Zstd. All 48 operations, including warmups,
+passed independent peer-decoded creation or restored-file SHA-256
+checks. Full samples and phase logs are retained locally, including the
+initial interrupted cold-Wine run and the polling-based preliminary run
+that was superseded to correct timing methodology.
+
+Publication consumed less than one millisecond at the median in each
+case, while the product's internal operation took substantially less than
+the entire process. The latter difference contains all work outside
+the adapter and the Wine/process wrapper; these measurements cannot
+assign that cost to one function or predict native Windows startup.
+At 64 MiB the internal product create time is close to the whole
+standalone-peer create time, and the full product process still loses.
+The next diagnostic should separate native CLI startup, dependency
+loading, source admission and operation telemetry on Windows. Do not
+remove transactional publication or redesign the codec based on this
+cached synthetic control.
+
 ### Independent storage checks
 
 Microsoft [DiskSpd 2.3](https://github.com/microsoft/diskspd/releases/tag/v2.3)
