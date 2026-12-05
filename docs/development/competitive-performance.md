@@ -1984,3 +1984,42 @@ not implemented by this option.
 Full source manifests, binary/complete archive identities, native
 and peer commands, timing records and readback/build/test logs
 remain locally in competitive-cpu/dec05-streaming-dedup.
+
+#### Selective recovery on the distant holdout
+
+The 301,991,146-byte native archive and 302,014,575-byte Zstd
+512 MiB-window USTAR archive represent the same complete 432 MiB
+tree. Both were prepared before timing. Each lane restores either
+the last 144 MiB member or the entire tree. The native CLI
+independently verifies and publishes each selected file from
+its indexed extent. The peer uses the official Windows Zstd
+decoder into a Python buffered USTAR iterator, writing only the
+requested members and draining the frame to successful checksum
+completion. Both destinations undergo exact SHA-256 tree comparison
+outside the timers. This measures two real recovery workflows;
+the Python/Wine pipe and direct native staged writes are different,
+so the results are not an isolated Zstd codec or equal-durability
+comparison.
+
+| Recovery | Native median (s) | Zstd/USTAR median (s) |
+| --- | ---: | ---: |
+| Selected last member | 0.302 | 1.783 |
+| Full tree | 0.636 | 2.193 |
+
+All 28 readbacks pass, with six recorded pairs after one warmup.
+Selected ranges are 0.273–0.601 s and 1.666–2.029 s; full ranges
+are 0.558–0.856 s and 2.074–2.893 s. The indexed native format
+can read only the selected physical extent whereas the solid
+Zstd stream traverses its preceding input. Repeat on native
+Windows with a matched TAR implementation and physical disks
+before publishing general product-speed claims.
+
+The complete current cross-build's 83 selected C++ test objects
+were rebuilt from the exact published product sources. A separate
+correctness-only run reported 1,236 tests with 21 failures; the
+same 21 test names failed in the 1,225-test matched Wine/SDK
+baseline, with no added or removed failure names. This is not a
+passing native Windows release gate. The actual hosted CPU package
+validation is required independently. Complete logs, failure-name
+comparison and selected-recovery commands are retained locally
+with the streaming reuse evidence.

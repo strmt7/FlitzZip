@@ -225,6 +225,14 @@ against Zstd's larger 256 MiB window; its 512 MiB-window archive
 is effectively equal in size. A 256 MiB-window peer beats native
 exact reuse on near data. Both winning and losing tuned lanes
 are retained, not generalized to all workloads.
+On the distant holdout the exact same selected 144 MiB file
+restored in 0.302 s from FLZIP versus 1.783 s through a Zstd
+512 MiB-window USTAR streaming pipeline; all 28 selected/full
+readbacks matched and the timing ranges were disjoint. This
+is a practical archive workflow comparison, not a pure codec
+speed claim. A complete rebuild of the 83 available cloud
+C++ objects ran 1,236 correctness tests with the same 21
+Wine/SDK failure names as the 1,225-test baseline.
 [Streaming reuse evidence](docs/development/competitive-performance.md#streaming-exact-file-reuse-beyond-the-snapshot-cache)
 
 #### Next native-machine competitive decisions
