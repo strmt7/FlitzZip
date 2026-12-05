@@ -1,4 +1,5 @@
 #include "numeric_transform.hpp"
+#include "numeric_decimal.hpp"
 
 #include "core/checksum.hpp"
 #include "zstd/zstd_runtime.hpp"
@@ -13,11 +14,13 @@
 #include <memory>
 #include <stdexcept>
 #include <string_view>
+#include <variant>
 #include <vector>
 
 namespace flitzzip::research {
 
 void test_numeric_transforms();
+void test_decimal_transforms();
 
 namespace {
 
@@ -28,12 +31,13 @@ constexpr std::size_t kMiB = 1024U * 1024U;
 constexpr std::size_t kRecordBytes = 10U;
 constexpr std::size_t kFileHeaderBytes = 22U;
 constexpr std::size_t kSampleBytes = 32U * 1024U;
+constexpr std::uint8_t kDecimalRecordKind = 8U;
 constexpr std::array<std::uint8_t, 3> kWidths{2U, 4U, 8U};
 constexpr std::array<NumericMode, 6> kModes{NumericMode::Shuffle,       NumericMode::DeltaShuffle,
                                             NumericMode::XorShuffle,    NumericMode::BitPlane,
                                             NumericMode::DeltaBitPlane, NumericMode::XorBitPlane};
 
-enum class Policy { Plain, Sampled, Oracle };
+enum class Policy { Plain, Sampled, Oracle, Decimal, Hybrid };
 
 struct Counters {
     std::size_t screened_widths = 0;
@@ -98,21 +102,24 @@ class CodecWorkspace {
     // admitted decoded extent and selected identifies the recorded transform.
     // Outputs: Writes every restored byte or throws; no prior frame is needed.
     void decode(View frame, std::span<std::byte> output, NumericTransform selected) {
-        const auto& zstd = zstd_runtime();
-        if (zstd.first_frame_size(frame.data(), frame.size()) != frame.size() ||
-            zstd.frame_content_size(frame.data(), frame.size()) != output.size()) {
-            throw std::runtime_error("numeric research frame extent differs from its record");
-        }
         auto target = selected.mode == NumericMode::Plain ? output : std::span(transformed_).first(output.size());
-        const auto written = zstd.decompress_block_with_context(decoder_.get(), target.data(), target.size(),
-                                                                frame.data(), frame.size());
-        check(written);
-        if (written != output.size()) {
-            throw std::runtime_error("numeric research decoded length mismatch");
-        }
+        decode_frame(frame, target);
         if (selected.mode != NumericMode::Plain) {
             transform_numeric_bytes(target, output, selected, true);
         }
+    }
+
+    // Purpose: Restore the smaller bit-verified decimal intermediate and its original bytes.
+    // Inputs: A just-created checksummed frame, original word width and exact output span.
+    // Outputs: Independent source reconstruction; the intermediate must fit the bounded scratch.
+    void decode_decimal(View frame, std::span<std::byte> output, std::uint8_t width) {
+        const auto intermediate = zstd_runtime().frame_content_size(frame.data(), frame.size());
+        if (intermediate == 0U || intermediate >= output.size() || intermediate > transformed_.size()) {
+            throw std::runtime_error("decimal research frame extent differs from its record");
+        }
+        auto target = std::span(transformed_).first(static_cast<std::size_t>(intermediate));
+        decode_frame(frame, target);
+        decode_decimal_payload(target, width, output);
     }
 
     [[nodiscard]] std::size_t workspace_bytes() const {
@@ -120,6 +127,20 @@ class CodecWorkspace {
     }
 
   private:
+    void decode_frame(View frame, std::span<std::byte> output) {
+        const auto& zstd = zstd_runtime();
+        if (zstd.first_frame_size(frame.data(), frame.size()) != frame.size() ||
+            zstd.frame_content_size(frame.data(), frame.size()) != output.size()) {
+            throw std::runtime_error("numeric research frame extent differs from its record");
+        }
+        const auto written = zstd.decompress_block_with_context(decoder_.get(), output.data(), output.size(),
+                                                                frame.data(), frame.size());
+        check(written);
+        if (written != output.size()) {
+            throw std::runtime_error("numeric research decoded length mismatch");
+        }
+    }
+
     static void check(std::size_t status) {
         if (zstd_runtime().is_error(status)) {
             throw std::runtime_error(zstd_runtime().error_name(status));
@@ -183,16 +204,62 @@ std::uint8_t choose_width(std::span<const View> samples, Counters& counters) {
     return 0;
 }
 
-// Purpose: Select at most one full transform trial from actual sampled frames.
-// Inputs: Source remains immutable; codec and counters are exclusive to this
-// operation. One screened width is tried, at most 18 transformed probes.
-// Outputs: Plain when no candidate saves at least 10% over plain sample frames
-// and wins a majority of windows; otherwise the smallest such sample candidate.
-NumericTransform select_transform(View source, CodecWorkspace& codec, Counters& counters) {
+using ResearchCandidate = std::variant<NumericTransform, DecimalPlan>;
+
+struct CandidateFrame {
+    View bytes;
+    std::uint8_t kind;
+    std::uint8_t width;
+};
+
+// Purpose: Produce one actual checksummed candidate frame without retaining full trial storage.
+// Inputs: Borrowed source, selected research candidate and exclusive codec workspace.
+// Outputs: Frame view valid until the next encode, or no candidate if the
+// decimal intermediate cannot fit the source extent.
+std::optional<CandidateFrame> encode_candidate_frame(View source, const ResearchCandidate& candidate,
+                                                     CodecWorkspace& codec) {
+    if (const auto* numeric = std::get_if<NumericTransform>(&candidate)) {
+        return CandidateFrame{codec.encode(source, *numeric),
+                              static_cast<std::uint8_t>(static_cast<unsigned>(numeric->mode) + 1U), numeric->width};
+    }
+    const auto& decimal = std::get<DecimalPlan>(candidate);
+    if (const auto intermediate = encode_decimal_payload(source, decimal)) {
+        return CandidateFrame{codec.encode(*intermediate), kDecimalRecordKind, decimal.width};
+    }
+    return std::nullopt;
+}
+
+// Purpose: Admit at most one width's six equal-length transforms and four decimal plans.
+// Inputs: Aligned samples, explicit research policy and accounting; no filename or schema hint.
+// Outputs: Ordered deterministic sample candidates; ordinary and oracle policies do not call this.
+std::vector<ResearchCandidate> sample_candidates(std::span<const View> samples, Policy policy, Counters& counters) {
+    std::vector<ResearchCandidate> result;
+    if (policy == Policy::Sampled || policy == Policy::Hybrid) {
+        if (const auto width = choose_width(samples, counters); width != 0U) {
+            for (const auto mode : kModes) {
+                result.emplace_back(NumericTransform{mode, width});
+            }
+        }
+    }
+    if (policy == Policy::Decimal || policy == Policy::Hybrid) {
+        for (const auto plan : decimal_candidates(samples)) {
+            result.emplace_back(plan);
+        }
+    }
+    return result;
+}
+
+// Purpose: Rank independent actual sample frames across the admitted transform families.
+// Inputs: Immutable source, explicit policy, exclusive codec and accounting.
+// Outputs: At most one full trial saving at least 10% in aggregate and winning
+// a majority of probes. Hybrid shares the baseline and caps sample frames
+// at 33 per block, not a product-level or unbounded search.
+std::optional<ResearchCandidate> select_candidate(View source, Policy policy, CodecWorkspace& codec,
+                                                  Counters& counters) {
     const auto samples = sample_windows(source);
-    const auto width = choose_width(samples, counters);
-    if (width == 0U) {
-        return {};
+    const auto candidates = sample_candidates(samples, policy, counters);
+    if (candidates.empty()) {
+        return std::nullopt;
     }
     std::array<std::size_t, 3> ordinary{};
     std::size_t baseline = 0;
@@ -201,22 +268,29 @@ NumericTransform select_transform(View source, CodecWorkspace& codec, Counters& 
         baseline += ordinary[index];
         ++counters.sample_frames;
     }
-    if (baseline < 256U) {
-        return {};
-    }
+    std::optional<ResearchCandidate> selected;
     auto best = baseline;
-    NumericTransform selected{};
-    for (const auto mode : kModes) {
-        const NumericTransform candidate{mode, width};
+    for (const auto& candidate : candidates) {
+        // Preserve the original equal-length selector's small-sample cutoff.
+        if (baseline < 256U && std::holds_alternative<NumericTransform>(candidate)) {
+            continue;
+        }
         std::size_t total = 0;
         std::size_t wins = 0;
+        bool admitted = true;
         for (std::size_t index = 0; index < samples.size(); ++index) {
-            const auto size = std::min(samples[index].size(), codec.encode(samples[index], candidate).size());
+            const auto frame = encode_candidate_frame(samples[index], candidate, codec);
+            if (!frame) {
+                admitted = false;
+                break;
+            }
+            const auto size = frame->kind == kDecimalRecordKind ? frame->bytes.size()
+                                                                : std::min(samples[index].size(), frame->bytes.size());
             total += size;
             wins += size < ordinary[index];
             ++counters.sample_frames;
         }
-        if (total < best && total * 10U <= baseline * 9U && wins > samples.size() / 2U) {
+        if (admitted && total < best && total * 10U <= baseline * 9U && wins > samples.size() / 2U) {
             best = total;
             selected = candidate;
         }
@@ -239,45 +313,51 @@ std::uint32_t get_u32(View record, std::size_t offset) {
 }
 
 // Purpose: Materialize a complete in-memory research record including descriptor.
-// Inputs: Source extent and final stored payload are bounded and remain borrowed.
-// Outputs: Owns a ten-byte descriptor and actual raw or checksummed frame bytes.
-Bytes make_record(std::size_t source_size, View payload, NumericTransform selected, bool raw) {
+// Inputs: Original source extent, stored payload, research kind and width.
+// Payload is bounded and remains borrowed. Outputs: Owns the ten-byte
+// descriptor and actual raw or checksummed frame bytes.
+Bytes make_record_kind(std::size_t source_size, View payload, std::uint8_t kind, std::uint8_t width) {
     Bytes result(kRecordBytes + payload.size());
-    result[0] = raw ? std::byte{0} : static_cast<std::byte>(static_cast<unsigned>(selected.mode) + 1U);
-    result[1] = static_cast<std::byte>(selected.width);
+    result[0] = static_cast<std::byte>(kind);
+    result[1] = static_cast<std::byte>(width);
     put_u32(result, 2U, static_cast<std::uint32_t>(source_size));
     put_u32(result, 6U, static_cast<std::uint32_t>(payload.size()));
     std::ranges::copy(payload, result.begin() + kRecordBytes);
     return result;
 }
 
+Bytes make_record(std::size_t source_size, View payload, NumericTransform selected, bool raw) {
+    const auto kind = raw ? 0U : static_cast<unsigned>(selected.mode) + 1U;
+    return make_record_kind(source_size, payload, static_cast<std::uint8_t>(kind), selected.width);
+}
+
 // Purpose: Retain the baseline or a smaller exact transform representation.
 // Inputs: Nonempty source, explicit independent research policy and exclusive codec.
-// Outputs: Serialized record; sampled policy tries at most one full transform,
-// requiring at least 3% payload savings. Oracle tries all modes for size context.
+// Outputs: Serialized record; sampled/decimal/hybrid trial at most one complete
+// transform and require at least 3% payload savings. Oracle is numeric size research.
 Bytes encode_record(View source, Policy policy, CodecWorkspace& codec, Counters& counters) {
     const auto plain = codec.encode(source);
     auto result = plain.size() < source.size() ? make_record(source.size(), plain, {}, false)
                                                : make_record(source.size(), source, {}, true);
     const auto baseline = result.size() - kRecordBytes;
-    const auto consider = [&](NumericTransform candidate) {
-        const auto frame = codec.encode(source, candidate);
-        ++counters.full_trials;
-        if (frame.size() < result.size() - kRecordBytes &&
-            (policy == Policy::Oracle || frame.size() * 100U <= baseline * 97U)) {
-            result = make_record(source.size(), frame, candidate, false);
+    const auto consider = [&](const ResearchCandidate& candidate) {
+        if (const auto frame = encode_candidate_frame(source, candidate, codec)) {
+            ++counters.full_trials;
+            if (frame->bytes.size() < result.size() - kRecordBytes &&
+                (policy == Policy::Oracle || frame->bytes.size() * 100U <= baseline * 97U)) {
+                result = make_record_kind(source.size(), frame->bytes, frame->kind, frame->width);
+            }
         }
     };
-    if (policy == Policy::Sampled && baseline >= 256U) {
-        const auto selected = select_transform(source, codec, counters);
-        if (selected.mode != NumericMode::Plain) {
-            consider(selected);
-        }
-    } else if (policy == Policy::Oracle) {
+    if (policy == Policy::Oracle) {
         for (const auto width : kWidths) {
             for (const auto mode : kModes) {
-                consider({mode, width});
+                consider(NumericTransform{mode, width});
             }
+        }
+    } else if (policy != Policy::Plain && baseline >= 256U) {
+        if (const auto selected = select_candidate(source, policy, codec, counters)) {
+            consider(*selected);
         }
     }
     return result;
@@ -299,6 +379,8 @@ void restore_record(View record, std::span<std::byte> output, CodecWorkspace& co
             throw std::runtime_error("research raw record geometry mismatch");
         }
         std::ranges::copy(payload, output.begin());
+    } else if (kind == kDecimalRecordKind) {
+        codec.decode_decimal(payload, output, width);
     } else {
         if (kind > static_cast<unsigned>(NumericMode::XorBitPlane) + 1U) {
             throw std::runtime_error("invalid research numeric kind");
@@ -345,6 +427,40 @@ void test_record_codec() {
         plain_counters.sample_frames != 0U) {
         throw std::runtime_error("numeric codec self-test violated bounded fallback");
     }
+    std::array<double, 2048> decimal_source{};
+    for (std::size_t index = 0; index < decimal_source.size(); ++index) {
+        const auto code = (index % 7U) * 10000U + (index / 7U * 17U) % 997U;
+        decimal_source[index] = static_cast<double>(code) / 10.0;
+    }
+    const auto decimal_view = std::as_bytes(std::span(decimal_source));
+    const auto intermediate = encode_decimal_payload(decimal_view, {8U, 1U, 7U});
+    if (!intermediate) {
+        throw std::runtime_error("decimal codec self-test lost compact intermediate");
+    }
+    const auto decimal_record =
+        make_record_kind(decimal_view.size(), codec.encode(*intermediate), kDecimalRecordKind, 8U);
+    Bytes decimal_restored(decimal_view.size());
+    restore_record(decimal_record, decimal_restored, codec);
+    if (!std::ranges::equal(decimal_view, decimal_restored)) {
+        throw std::runtime_error("decimal codec self-test frame readback differs");
+    }
+    ++checks;
+    Counters decimal_counters;
+    const auto decimal_selected = encode_record(decimal_view, Policy::Decimal, codec, decimal_counters);
+    restore_record(decimal_selected, decimal_restored, codec);
+    if (!std::ranges::equal(decimal_view, decimal_restored) || decimal_counters.full_trials > 1U ||
+        decimal_counters.sample_frames > 15U) {
+        throw std::runtime_error("decimal codec self-test violated exact bounded selection");
+    }
+    ++checks;
+    Counters hybrid_counters;
+    const auto hybrid = encode_record(decimal_view, Policy::Hybrid, codec, hybrid_counters);
+    restore_record(hybrid, decimal_restored, codec);
+    if (!std::ranges::equal(decimal_view, decimal_restored) || hybrid_counters.full_trials > 1U ||
+        hybrid_counters.sample_frames > 33U) {
+        throw std::runtime_error("hybrid codec self-test violated exact bounded selection");
+    }
+    ++checks;
     std::cout << "numeric_codec_record_checks=" << checks << '\n';
 }
 
@@ -421,7 +537,9 @@ void probe_file(const std::filesystem::path& path, std::uint64_t max_bytes, std:
         summary.original_crc != summary.restored_crc) {
         throw std::runtime_error("numeric research full-file extent or CRC differs");
     }
-    std::cout << std::setprecision(12) << "schema=flitzzip.numeric-cpu-probe.v1\n"
+    std::cout << std::setprecision(12)
+              << ((policy == Policy::Decimal || policy == Policy::Hybrid) ? "schema=flitzzip.numeric-cpu-probe.v2\n"
+                                                                          : "schema=flitzzip.numeric-cpu-probe.v1\n")
               << "decoded_bytes=" << summary.decoded_bytes << '\n'
               << "serialized_record_bytes=" << summary.record_bytes << '\n'
               << "modeled_file_bytes=" << summary.record_bytes + kFileHeaderBytes + name_bytes << '\n'
@@ -458,7 +576,13 @@ Policy parse_policy(std::wstring_view text) {
     if (text == L"oracle") {
         return Policy::Oracle;
     }
-    throw std::invalid_argument("policy must be plain, sampled or oracle");
+    if (text == L"decimal") {
+        return Policy::Decimal;
+    }
+    if (text == L"hybrid") {
+        return Policy::Hybrid;
+    }
+    throw std::invalid_argument("policy must be plain, sampled, oracle, decimal or hybrid");
 }
 
 }  // namespace
@@ -474,11 +598,13 @@ int wmain(int argc, wchar_t** argv) {
     try {
         if (argc == 2 && std::wstring_view(argv[1]) == L"--self-test") {
             test_numeric_transforms();
+            test_decimal_transforms();
             test_record_codec();
             return 0;
         }
         if (argc != 6) {
-            std::cerr << "Usage: flitzzip_numeric_research INPUT MAX_MIB BLOCK_KIB ZSTD_LEVEL plain|sampled|oracle\n"
+            std::cerr << "Usage: flitzzip_numeric_research INPUT MAX_MIB BLOCK_KIB ZSTD_LEVEL "
+                         "plain|sampled|oracle|decimal|hybrid\n"
                       << "       flitzzip_numeric_research --self-test\n";
             return 2;
         }
@@ -490,7 +616,7 @@ int wmain(int argc, wchar_t** argv) {
         if (max_mib < 1U || max_mib > 2048U || block_kib < 64U || block_kib > 8192U ||
             (block_kib & (block_kib - 1U)) != 0U || level < 1U || level > maximum_level) {
             throw std::invalid_argument("max MiB 1-2048, block KiB power-of-two 64-8192, "
-                                        "Zstd level 1-22 plain or 1-9 sampled/oracle required");
+                                        "Zstd level 1-22 plain or 1-9 sampled/oracle/decimal/hybrid required");
         }
         probe_file(std::filesystem::path(argv[1]), std::uint64_t{max_mib} * kMiB, block_kib * 1024U,
                    static_cast<int>(level), policy);

@@ -111,6 +111,10 @@ are tracked. The full local scripts and measurements are retained under `competi
 
 ## Numeric prediction and byte/bit planes
 
+For the later exact decimal-origin and interleaved-record candidate, see
+[the separate follow-up](decimal-candidate-research.md). The earlier
+negative household results here are deliberately retained.
+
 The [ASPLOS 2025 lossless scientific floating-point study](https://userweb.cs.txstate.edu/~burtscher/papers/asplos25.pdf),
 [typed data transformation preprint (2025)](https://arxiv.org/abs/2506.18062),
 and [VLDB 2025 cross-metric evaluation](https://www.vldb.org/pvldb/vol18/p4396-hishida.pdf)
@@ -263,6 +267,8 @@ product effort levels. For example:
 out\research-cpu\Release\flitzzip_numeric_research.exe input.bin 128 8192 1 sampled
 ```
 
+The later `decimal` and `hybrid` policies are documented in the
+[follow-up](decimal-candidate-research.md#native-development-implementation).
 The output includes record count, actual serialized record bytes, modeled
 file bytes, original/restored CRC, internal encode and restore-plus-CRC
 times, observed encoder workspace bytes and exact trial counts. Input

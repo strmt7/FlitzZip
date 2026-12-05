@@ -13,10 +13,12 @@ native streaming size for aligned changes, but tuned Zstd ties it and
 wins on shifted real data and source history. Do not change the existing
 wire for that result. Reversible numeric delta/byte and bit planes show
 substantial size gains on actual terrain and sea-temperature grids,
-including against high-effort Zstd, while ordinary and household controls
-favor the existing path. A bounded, opt-in development-only native
-probe now exists; it is not shipping compression or a native-machine
-throughput claim. [Exact research record and promotion gate](cpu-candidate-research.md)
+including against high-effort Zstd. The follow-up bit-verified decimal
+mapping and inferred channel lags address the old household-array losses
+and independently measured air-quality arrays, while ordinary/unique
+controls remain on their baseline. These bounded, non-installed native
+probes are not shipping compression or native-machine throughput claims.
+[Grid research](cpu-candidate-research.md) · [Decimal research and promotion gate](decimal-candidate-research.md)
 
 ## Exact FLZIP recovery
 

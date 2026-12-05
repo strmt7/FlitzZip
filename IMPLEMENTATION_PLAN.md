@@ -378,6 +378,14 @@ experimental reference format merely to win one synthetic fixture.
    delta and XOR, bounded sample selection and exact record readback.
    Existing FLZIP format, production CLI and default compression are
    unchanged. [Experiment and commands](docs/development/cpu-candidate-research.md)
+   A further bit-verified decimal-origin and inferred interleaved-lag
+   experiment addresses the earlier household losses and adds two
+   independent licensed air-quality site holdouts. Compact integer planes,
+   original exception words, exact bit reconstruction and bounded
+   shared sample selection are implemented only in the non-installed
+   probe. All ordinary/unique controls remain explicit. Do not deploy a
+   decimal wire without canonical cross-reader IEEE reconstruction and
+   native machine evidence. [Follow-up](docs/development/decimal-candidate-research.md)
 4. Advance a prototype only if it establishes a substantial complete
    archive advantage on independent real holdouts, not just a
    single repeated synthetic sequence. Record memory, creation,
@@ -397,7 +405,8 @@ experimental reference format merely to win one synthetic fixture.
    and fresh licensed independent binary holdouts; compare actual complete
    file bytes against Zstd default and tuned levels 1, 5, 9, 19 and 22.
    Keep derived arrays separate from literal input files and explicitly
-   preserve the adverse household and ordinary controls.
+   preserve the earlier equal-length household losses, new decimal-origin
+   comparisons and adverse ordinary controls.
 2. Measure sustained RAM-only native create and restore-plus-CRC,
    workspace and full process memory with independent record verification.
    Sweep 64 KiB through 8 MiB block sizes and ordinary application worker
@@ -412,8 +421,10 @@ experimental reference format merely to win one synthetic fixture.
    behavior remain unchanged. No file-extension or type guess is enough
    to activate the default path.
 4. If approved, specify a separate CPU transform block, exact width and
-   prediction metadata, original extent, reversible tail convention and
-   checksum semantics. Keep the existing GPU stage IDs and versions
+   prediction metadata, original and transformed extents, reversible tail
+   convention and checksum semantics. For decimal-origin records, define
+   exact integer ranges, scale/lag, exception bitmap/order, and canonical
+   round-to-nearest IEEE conversion across independently built readers. Keep the existing GPU stage IDs and versions
    unchanged. Define old-reader refusal/upgrade behavior before writing
    the new wire. Implement a serial CPU reader/writer with complete
    independent byte readbacks before worker integration; do not add
@@ -428,6 +439,16 @@ experimental reference format merely to win one synthetic fixture.
    timings remain the maintainer's gates; no release is authorized here.
 
 ### CPU release rehearsal
+
+The December 5 research-only checkpoint `c53e7fefca802368a6dc9cf16303ff03bb9b4709`
+passed the [exact hosted Windows CPU package validation](https://github.com/strmt7/FlitzZip/actions/runs/47528320258),
+including correctness, validation ZIP/MSI, independent readback,
+portable/installed restoration, repair/uninstall, portable GUI decisions
+and package digests. Its component, lint and benchmark-graph runs also
+passed. The normal build excludes the research target. The follow-up
+adds an independent native-MSVC research-contract build after package
+validation; this build does not mutate the qualified package tree or
+install any research executable.
 
 The December 5 exact product source `ecd3b7c005ea1aec57207c04cc31d281e0703f47`
 passed the [hosted Windows CPU package validation](https://github.com/strmt7/FlitzZip/actions/runs/47522945887):

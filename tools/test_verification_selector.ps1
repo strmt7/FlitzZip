@@ -739,6 +739,7 @@ $packageInputs = @('CMakeLists.txt', 'tools/test_cpu_distribution.ps1', 'tools/p
         'tests/cpp/test_main_window_extraction.cpp', 'tests/cpp/test_main_window_automation.cpp', 'tests/cpp/native_accessibility_apartment.hpp',
         'tests/cpp/test_queue_metadata.cpp', 'tests/cpp/test_log_retention.cpp', 'tests/cpp/test_settings_migration.cpp',
         'tools/native_wire_interop.py', 'tools/format_matrix_smoke.ps1',
+        'tools/research/numeric_probe.cpp', 'tools/research/numeric_decimal.hpp',
         'tools/build.ps1', 'tools/test.ps1', 'tools/install_wix.ps1', 'tools/version.ps1', 'cmake/flitzzip_wix_patch.xml',
         '.github/workflows/cpu-package-validation.yml', 'docs/cli.md',
         'docs/development/release-implementation-plan.md', 'docs/development-context.md',

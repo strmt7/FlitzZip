@@ -790,7 +790,9 @@ if(FLITZZIP_BUILD_CPU_RESEARCH)
   add_executable(flitzzip_numeric_research
                  tools/research/numeric_probe.cpp
                  tools/research/numeric_transform.cpp
-                 tools/research/numeric_transform_tests.cpp)
+                 tools/research/numeric_decimal.cpp
+                 tools/research/numeric_transform_tests.cpp
+                 tools/research/numeric_decimal_tests.cpp)
   target_link_libraries(flitzzip_numeric_research PRIVATE flitzzip_core)
   flitzzip_copy_zstd_runtime(flitzzip_numeric_research)
   if(MSVC)

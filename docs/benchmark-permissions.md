@@ -101,6 +101,15 @@ upgrade or permission to redistribute the comparator.
   official dataset, attribution, exact container/member pins and three
   disjoint complete-row excerpts. This supplies real measurements without
   treating one time series as a mixed-file workload. Payloads are not shipped.
+- **Beijing Multi-Site Air Quality: eligible independent measurement
+  holdout under CC BY 4.0**, reviewed December 5, 2026. Attribute Song
+  Chen (2017), [DOI 10.24432/C5RK5G](https://doi.org/10.24432/C5RK5G),
+  and [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+  The [official UCI dataset](https://archive.ics.uci.edu/dataset/501/beijing+multi+site+air+quality+data)
+  provides the twelve original site tables. The separate decimal study
+  derives eleven interleaved numeric columns from two named sites; no
+  corpus or derived payload is published. Exact input and attribution:
+  [decimal research](development/decimal-candidate-research.md#exact-sources-and-independent-holdout).
 - **NOAA GLOBE C10G and ERSST v5: eligible for local numeric research and
   original measurements**, reviewed December 5, 2026. GLOBE's unrestricted
   C10G tile is from the [NOAA download](https://www.ngdc.noaa.gov/mgg/topo/gltiles.html);

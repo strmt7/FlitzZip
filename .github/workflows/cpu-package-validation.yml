@@ -7,6 +7,7 @@ on:
     paths: &package-inputs
       - .github/workflows/cpu-package-validation.yml
       - tools/test_cpu_distribution.ps1
+      - tools/research/**
       - tools/gui_smoke.ps1
       - tools/FlitzZip.GuiSmoke.*.psm1
       - tools/native_wire_interop.py
@@ -169,3 +170,30 @@ jobs:
             out/desktop-preview/*.png
           retention-days: 7
           if-no-files-found: error
+      - name: Exercise non-installed CPU research on native MSVC
+        shell: pwsh
+        timeout-minutes: 20
+        run: |
+          # Keep this independent of the qualified package build and its receipt.
+          . ./tools/cmake_toolchain.ps1
+          . ./tools/build_parallelism.ps1
+          $repo = (Get-Location).Path
+          $researchBuild = Join-Path $env:RUNNER_TEMP 'flitzzip-cpu-research-contracts'
+          $cmake = Find-CMake -RepoRoot $repo
+          $generator = Find-CMakeGenerator -Requested 'Visual Studio 17 2022' -BuildRoot $researchBuild
+          & $cmake -S $repo -B $researchBuild -G $generator -A x64 `
+              -DFLITZZIP_ENABLE_HIP=OFF -DFLITZZIP_BUILD_GUI=OFF `
+              -DFLITZZIP_BUILD_TESTS=ON -DFLITZZIP_BUILD_CPU_RESEARCH=ON
+          if ($LASTEXITCODE -ne 0) { throw 'CPU research configure failed.' }
+          $jobs = Resolve-BuildParallelism
+          Invoke-FlitzZipParallelBuild -Jobs $jobs -Action {
+              & $cmake --build $researchBuild --config Release --target flitzzip_numeric_research --parallel $jobs
+              if ($LASTEXITCODE -ne 0) { throw 'CPU research target build failed.' }
+          }
+          $ctest = Join-Path (Split-Path -Parent $cmake) 'ctest.exe'
+          & $ctest --test-dir $researchBuild -C Release -R '^flitzzip_numeric_research_contracts$' `
+              --no-tests=error --output-on-failure
+          if ($LASTEXITCODE -ne 0) { throw 'CPU research exact readback contracts failed.' }
+          if (Select-String -LiteralPath (Join-Path $researchBuild 'cmake_install.cmake') -Pattern 'flitzzip_numeric_research' -Quiet) {
+              throw 'Research executable unexpectedly entered the install graph.'
+          }
