@@ -220,7 +220,7 @@ jobs:
               --probe (Join-Path $researchBuild 'Release\flitzzip_numeric_research.exe') `
               --manifest $measurementManifest --input-root $measurementInput --output $measurementReceipt `
               --policy plain --policy hybrid --policy palette --policy hybrid-palette `
-              --policy text --policy text-numeric --policy text-mixed `
+              --policy text --policy text-numeric --policy text-mixed --policy portfolio `
               --level 1 --repeats 1 --block-kib 64 --max-input-mib 1 --max-total-mib 1 --timeout-seconds 60 `
               --materialize-root $researchBuild --max-materialized-mib 1
           if ($LASTEXITCODE -ne 0) { throw 'Native CPU research receipt smoke failed.' }

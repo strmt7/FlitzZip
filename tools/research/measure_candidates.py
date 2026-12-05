@@ -27,6 +27,7 @@ SCHEMAS = {
     "text-mixed": 4,
     "palette": 5,
     "hybrid-palette": 5,
+    "portfolio": 6,
 }
 TRIAL_BOUNDS = {
     "plain": (0, 0),
@@ -38,7 +39,8 @@ TRIAL_BOUNDS = {
     "text-numeric": (0, 1),
     "text-mixed": (0, 1),
     "palette": (111, 1),
-    "hybrid-palette": (144, 2),
+    "hybrid-palette": (144, 2),  # Retain the v5 diagnostic bound for older probes.
+    "portfolio": (141, 3),
 }
 RECORD_KINDS = {
     "plain": {0, 1},
@@ -51,6 +53,7 @@ RECORD_KINDS = {
     "text-mixed": {0, 1, 9},
     "palette": {0, 1, 10},
     "hybrid-palette": set(range(9)) | {10},
+    "portfolio": set(range(11)),
 }
 INTEGER_FIELDS = {
     "decoded_bytes",
@@ -239,6 +242,15 @@ def verify_policy_relationships(groups: dict) -> None:
             for a, b, selected in zip(lanes["hybrid"], lanes["palette"], lanes["hybrid-palette"], strict=True)
         ):
             raise ValueError(f"combined policy did not retain the smaller per-block representation: {case}/{level}")
+        if "portfolio" in lanes:
+            for lane in ("plain", "hybrid-palette", "text-mixed"):
+                if lane in lanes and any(a > b for a, b in zip(lanes["portfolio"], lanes[lane], strict=True)):
+                    raise ValueError(f"portfolio expanded an independent candidate: {case}/{level}/{lane}")
+            if {"portfolio", "hybrid-palette", "text-mixed"} <= lanes.keys() and any(
+                selected != min(a, b)
+                for a, b, selected in zip(lanes["hybrid-palette"], lanes["text-mixed"], lanes["portfolio"], strict=True)
+            ):
+                raise ValueError(f"portfolio did not retain the smaller per-block representation: {case}/{level}")
 
 
 def summarize(trials: list[dict]) -> list[dict]:

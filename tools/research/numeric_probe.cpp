@@ -15,6 +15,7 @@
 #include <iomanip>
 #include <iostream>
 #include <memory>
+#include <numeric>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -46,7 +47,19 @@ constexpr std::array<NumericMode, 6> kModes{NumericMode::Shuffle,       NumericM
                                             NumericMode::XorShuffle,    NumericMode::BitPlane,
                                             NumericMode::DeltaBitPlane, NumericMode::XorBitPlane};
 
-enum class Policy { Plain, Sampled, Oracle, Decimal, Hybrid, Text, TextNumeric, TextMixed, Palette, HybridPalette };
+enum class Policy {
+    Plain,
+    Sampled,
+    Oracle,
+    Decimal,
+    Hybrid,
+    Text,
+    TextNumeric,
+    TextMixed,
+    Palette,
+    HybridPalette,
+    Portfolio
+};
 
 bool is_text_policy(Policy policy) {
     return policy == Policy::Text || policy == Policy::TextNumeric || policy == Policy::TextMixed;
@@ -57,6 +70,9 @@ bool is_palette_policy(Policy policy) {
 }
 
 std::string_view schema_for_policy(Policy policy) {
+    if (policy == Policy::Portfolio) {
+        return "flitzzip.numeric-cpu-probe.v6";
+    }
     if (is_palette_policy(policy)) {
         return "flitzzip.numeric-cpu-probe.v5";
     }
@@ -272,6 +288,43 @@ std::uint8_t choose_width(std::span<const View> samples, Counters& counters) {
     return 0;
 }
 
+// Share aligned windows and actual ordinary sample sizes between numeric and
+// palette selectors. Reuse the already-compressed full block for short inputs.
+class SampleTrials {
+  public:
+    SampleTrials(View source, std::size_t full_baseline)
+        : windows_(sample_windows(source)), full_baseline_(full_baseline) {}
+
+    [[nodiscard]] std::span<const View> windows() const noexcept {
+        return windows_;
+    }
+
+    // Purpose: Obtain ordinary compressed sample sizes, lazily and exactly once.
+    // Inputs: Exclusive codec and actual frame-trial accounting.
+    // Outputs: Borrowed cached stored sizes in window order; short complete
+    // blocks reuse the existing ordinary full-record decision without a trial.
+    std::span<const std::size_t> ordinary(CodecWorkspace& codec, Counters& counters) {
+        if (!measured_) {
+            if (windows_.size() == 1U) {
+                ordinary_[0] = full_baseline_;
+            } else {
+                for (std::size_t i = 0; i < windows_.size(); ++i) {
+                    ordinary_[i] = std::min(windows_[i].size(), codec.encode(windows_[i]).size());
+                    ++counters.sample_frames;
+                }
+            }
+            measured_ = true;
+        }
+        return std::span(ordinary_).first(windows_.size());
+    }
+
+  private:
+    std::vector<View> windows_;
+    std::size_t full_baseline_;
+    std::array<std::size_t, 3> ordinary_{};
+    bool measured_ = false;
+};
+
 using ResearchCandidate = std::variant<NumericTransform, DecimalPlan>;
 
 struct CandidateFrame {
@@ -318,24 +371,19 @@ std::vector<ResearchCandidate> sample_candidates(std::span<const View> samples, 
 }
 
 // Purpose: Rank independent actual sample frames across the admitted transform families.
-// Inputs: Immutable source, explicit policy, exclusive codec and accounting.
+// Inputs: Shared aligned sample trials, explicit policy, exclusive codec and accounting.
 // Outputs: At most one full trial saving at least 10% in aggregate and winning
 // a majority of probes. Hybrid shares the baseline and caps sample frames
 // at 33 per block, not a product-level or unbounded search.
-std::optional<ResearchCandidate> select_candidate(View source, Policy policy, CodecWorkspace& codec,
+std::optional<ResearchCandidate> select_candidate(SampleTrials& trials, Policy policy, CodecWorkspace& codec,
                                                   Counters& counters) {
-    const auto samples = sample_windows(source);
+    const auto samples = trials.windows();
     const auto candidates = sample_candidates(samples, policy, counters);
     if (candidates.empty()) {
         return std::nullopt;
     }
-    std::array<std::size_t, 3> ordinary{};
-    std::size_t baseline = 0;
-    for (std::size_t index = 0; index < samples.size(); ++index) {
-        ordinary[index] = std::min(samples[index].size(), codec.encode(samples[index]).size());
-        baseline += ordinary[index];
-        ++counters.sample_frames;
-    }
+    const auto ordinary = trials.ordinary(codec, counters);
+    const auto baseline = std::accumulate(ordinary.begin(), ordinary.end(), std::size_t{0});
     std::optional<ResearchCandidate> selected;
     auto best = baseline;
     for (const auto& candidate : candidates) {
@@ -400,21 +448,17 @@ Bytes make_record(std::size_t source_size, View payload, NumericTransform select
 }
 
 // Purpose: Evaluate at most one complete palette candidate after bounded samples.
-// Inputs: Original block, ordinary stored payload extent and exclusive codec.
+// Inputs: Original block, ordinary stored payload extent, shared samples and exclusive codec.
 // Outputs: Serialized palette record only when it saves at least 3% of the
 // ordinary payload; codec calls and completed trials are accounted separately.
-std::optional<Bytes> palette_record(View source, std::size_t baseline, CodecWorkspace& codec, Counters& counters) {
-    const auto samples = sample_windows(source);
-    std::array<std::size_t, 3> ordinary{};
-    for (std::size_t i = 0; i < samples.size(); ++i) {
-        ordinary[i] = std::min(samples[i].size(), codec.encode(samples[i]).size());
-        ++counters.sample_frames;
-    }
+std::optional<Bytes> palette_record(View source, std::size_t baseline, SampleTrials& trials, CodecWorkspace& codec,
+                                    Counters& counters) {
+    const auto samples = trials.windows();
+    const auto ordinary = trials.ordinary(codec, counters);
     const PaletteFrameEncoder encode = [&codec](View bytes, NumericTransform transform) {
         return codec.encode(bytes, transform);
     };
-    const auto selected =
-        select_palette_plan(samples, std::span(ordinary).first(samples.size()), encode, counters.sample_frames);
+    const auto selected = select_palette_plan(samples, ordinary, encode, counters.sample_frames);
     if (selected) {
         if (const auto payload = encode_palette_payload(source, *selected, encode)) {
             ++counters.full_trials;
@@ -429,7 +473,8 @@ std::optional<Bytes> palette_record(View source, std::size_t baseline, CodecWork
 // Purpose: Retain the baseline or a smaller exact transform representation.
 // Inputs: Nonempty source, explicit independent research policy and exclusive codec.
 // Outputs: Serialized record; sampled/decimal/hybrid trial at most one complete
-// transform and require at least 3% payload savings. Oracle is numeric size research.
+// transform and require at least 3% payload savings. Portfolio retains the
+// smaller hybrid-palette or text-mixed result for this block. Oracle is numeric size research.
 Bytes encode_record(View source, Policy policy, CodecWorkspace& codec, Counters& counters) {
     const auto plain = codec.encode(source);
     auto result = plain.size() < source.size() ? make_record(source.size(), plain, {}, false)
@@ -444,31 +489,38 @@ Bytes encode_record(View source, Policy policy, CodecWorkspace& codec, Counters&
             }
         }
     };
-    if (is_text_policy(policy)) {
+    if (policy == Policy::Oracle) {
+        for (const auto width : kWidths) {
+            for (const auto mode : kModes) {
+                consider(NumericTransform{mode, width});
+            }
+        }
+    } else if (policy != Policy::Plain && !is_text_policy(policy) && baseline >= 256U) {
+        SampleTrials trials(source, baseline);
+        if (policy != Policy::Palette) {
+            const auto numeric_policy =
+                policy == Policy::HybridPalette || policy == Policy::Portfolio ? Policy::Hybrid : policy;
+            if (const auto selected = select_candidate(trials, numeric_policy, codec, counters)) {
+                consider(*selected);
+            }
+        }
+        if (is_palette_policy(policy) || policy == Policy::Portfolio) {
+            if (auto palette = palette_record(source, baseline, trials, codec, counters);
+                palette && palette->size() < result.size()) {
+                result = std::move(*palette);
+            }
+        }
+    }
+    if (is_text_policy(policy) || policy == Policy::Portfolio) {
         const auto encode = [&codec](View input) { return codec.encode(input); };
         const auto literal_policy = policy == Policy::Text          ? LiteralPolicy::Columns
                                     : policy == Policy::TextNumeric ? LiteralPolicy::Fixed
                                                                     : LiteralPolicy::Mixed;
         if (const auto payload = encode_literal_payload(source, baseline * 97U / 100U, literal_policy, encode)) {
             ++counters.full_trials;
-            result = make_record_kind(source.size(), *payload, kLiteralRecordKind, 0U);
-        }
-    } else if (policy == Policy::Oracle) {
-        for (const auto width : kWidths) {
-            for (const auto mode : kModes) {
-                consider(NumericTransform{mode, width});
+            if (payload->size() < result.size() - kRecordBytes) {
+                result = make_record_kind(source.size(), *payload, kLiteralRecordKind, 0U);
             }
-        }
-    } else if (policy != Policy::Plain && policy != Policy::Palette && baseline >= 256U) {
-        const auto numeric_policy = policy == Policy::HybridPalette ? Policy::Hybrid : policy;
-        if (const auto selected = select_candidate(source, numeric_policy, codec, counters)) {
-            consider(*selected);
-        }
-    }
-    if (is_palette_policy(policy) && baseline >= 256U) {
-        if (auto palette = palette_record(source, baseline, codec, counters);
-            palette && palette->size() < result.size()) {
-            result = std::move(*palette);
         }
     }
     return result;
@@ -671,12 +723,90 @@ void test_palette_codec() {
         const auto selected = encode_record(input, policy, codec, counters);
         restore_record(selected, restored, codec);
         if (input != restored || counters.full_trials > (policy == Policy::Palette ? 1U : 2U) ||
-            counters.sample_frames > (policy == Policy::Palette ? 111U : 144U)) {
+            counters.sample_frames > (policy == Policy::Palette ? 111U : 141U)) {
             throw std::runtime_error("palette codec self-test violated exact bounded selection");
         }
         ++checks;
     }
     std::cout << "palette_codec_record_checks=" << checks << '\n';
+}
+
+// Purpose: Verify ordinary sample-frame reuse on short and multi-window blocks.
+// Inputs: None; exact input and one independent pinned-runtime workspace.
+// Outputs: Counts actual initial baseline calls and proves later requests reuse them.
+void test_shared_samples() {
+    constexpr std::size_t block_bytes = 128U * 1024U;
+    CodecWorkspace codec(block_bytes, 1);
+    Bytes input(block_bytes);
+    for (std::size_t i = 0; i < input.size(); ++i) {
+        input[i] = static_cast<std::byte>(i / 97U);
+    }
+    for (const auto length : {block_bytes / 2U, block_bytes}) {
+        const auto source = View(input).first(length);
+        const auto baseline = std::min(source.size(), codec.encode(source).size());
+        Counters counters;
+        SampleTrials samples(source, baseline);
+        const auto sizes = samples.ordinary(codec, counters);
+        const auto calls = length == block_bytes ? 3U : 0U;
+        if (counters.sample_frames != calls || !std::ranges::equal(sizes, samples.ordinary(codec, counters)) ||
+            counters.sample_frames != calls) {
+            throw std::runtime_error("shared ordinary research sample count differs");
+        }
+        for (std::size_t i = 0; i < sizes.size(); ++i) {
+            const auto sample = samples.windows()[i];
+            if (sizes[i] != std::min(sample.size(), codec.encode(sample).size())) {
+                throw std::runtime_error("shared ordinary research sample size differs");
+            }
+        }
+    }
+    std::cout << "shared_sample_checks=2\n";
+}
+
+// Purpose: Exercise the exact union of numeric/palette and mixed literal policies.
+// Inputs: None; deterministic binary, literal and opaque block controls.
+// Outputs: Exact restore and per-block minimum against both independent lanes.
+void test_portfolio_codec() {
+    constexpr std::size_t block_bytes = 128U * 1024U;
+    CodecWorkspace codec(block_bytes, 1);
+    std::vector<Bytes> inputs;
+    inputs.emplace_back(block_bytes);
+    for (std::size_t word = 0; word < block_bytes / 2U; ++word) {
+        const auto value = word % 3U == 0U ? 0x1234U : ((word * 17U) & 0xffffU);
+        inputs.back()[word * 2U] = static_cast<std::byte>(value);
+        inputs.back()[word * 2U + 1U] = static_cast<std::byte>(value >> 8U);
+    }
+    std::string table;
+    for (unsigned row = 0; row < 1000U; ++row) {
+        constexpr std::array<std::string_view, 3> scales{".000;", ".00;", ".0;"};
+        table += "constant;" + std::to_string(row);
+        table += scales[row % scales.size()];
+        table += std::to_string(row % 97U) + ".00;\n";
+    }
+    const auto literal = std::as_bytes(std::span(table));
+    inputs.emplace_back(literal.begin(), literal.end());
+    inputs.emplace_back(block_bytes);
+    std::uint32_t random = 1234567U;
+    for (auto& value : inputs.back()) {
+        random = random * 1664525U + 1013904223U;
+        value = static_cast<std::byte>(random >> 24U);
+    }
+    for (const auto& input : inputs) {
+        Counters numeric_counts;
+        Counters literal_counts;
+        Counters combined_counts;
+        const auto numeric = encode_record(input, Policy::HybridPalette, codec, numeric_counts);
+        const auto text = encode_record(input, Policy::TextMixed, codec, literal_counts);
+        const auto portfolio = encode_record(input, Policy::Portfolio, codec, combined_counts);
+        Bytes restored(input.size());
+        restore_record(portfolio, restored, codec);
+        const auto& expected = numeric.size() <= text.size() ? numeric : text;
+        if (restored != input || portfolio != expected || combined_counts.full_trials > 3U ||
+            combined_counts.full_trials != numeric_counts.full_trials + literal_counts.full_trials ||
+            combined_counts.sample_frames > 141U || combined_counts.sample_frames != numeric_counts.sample_frames) {
+            throw std::runtime_error("portfolio codec self-test violated exact bounded union");
+        }
+    }
+    std::cout << "portfolio_codec_record_checks=" << inputs.size() << '\n';
 }
 
 // Purpose: Prove that fresh archive verification needs no compression workspace.
@@ -821,14 +951,15 @@ Policy parse_policy(std::wstring_view text) {
                                   Pair{L"text-numeric", Policy::TextNumeric},
                                   Pair{L"text-mixed", Policy::TextMixed},
                                   Pair{L"palette", Policy::Palette},
-                                  Pair{L"hybrid-palette", Policy::HybridPalette}};
+                                  Pair{L"hybrid-palette", Policy::HybridPalette},
+                                  Pair{L"portfolio", Policy::Portfolio}};
     for (const auto& [name, policy] : policies) {
         if (text == name) {
             return policy;
         }
     }
     throw std::invalid_argument("policy must be plain, sampled, oracle, decimal, hybrid, text, text-numeric, "
-                                "text-mixed, palette or hybrid-palette");
+                                "text-mixed, palette, hybrid-palette or portfolio");
 }
 
 struct ProbeSettings {
@@ -921,6 +1052,8 @@ int wmain(int argc, wchar_t** argv) {
             test_literal_codec();
             test_palette_transforms();
             test_palette_codec();
+            test_shared_samples();
+            test_portfolio_codec();
             test_decode_only_workspace();
             return 0;
         }
@@ -941,7 +1074,7 @@ int wmain(int argc, wchar_t** argv) {
             command == L"--restore-scratch") {
             std::cerr
                 << "Usage: flitzzip_numeric_research INPUT MAX_MIB BLOCK_KIB ZSTD_LEVEL "
-                   "plain|sampled|oracle|decimal|hybrid|text|text-numeric|text-mixed|palette|hybrid-palette\n"
+                   "plain|sampled|oracle|decimal|hybrid|text|text-numeric|text-mixed|palette|hybrid-palette|portfolio\n"
                 << "       flitzzip_numeric_research --self-test\n"
                 << "       flitzzip_numeric_research --write-scratch INPUT MAX_MIB BLOCK_KIB LEVEL POLICY OUTPUT\n"
                 << "       flitzzip_numeric_research --verify-scratch ARCHIVE MAX_MIB\n"

@@ -414,6 +414,12 @@ experimental reference format merely to win one synthetic fixture.
    retained stream data and restore/verify time. Ordinary controls and
    the separate strong-PC qualification remain mandatory.
    [Actual research archives](docs/development/scratch-archive-research.md)
+   The explicit unified portfolio now selects the exact smaller
+   numeric/palette or literal record per block, using one ordinary
+   baseline and shared sample frames. Benchmark automatic dispatch
+   on heterogeneous sources and ordinary fallback before considering
+   a faster admission gate or an explicit installed policy.
+   [Unified portfolio](docs/development/portfolio-candidate-research.md)
    Keep the remaining losses and
    ordinary text/binary controls, not just wins. [Literal and peer evidence](docs/development/literal-column-research.md)
 4. Advance a prototype only if it establishes a substantial complete

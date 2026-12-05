@@ -125,6 +125,23 @@ class ResearchMeasurementTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             measure.summarize(trials)
 
+    def test_portfolio_requires_per_block_minimum_not_whole_file_minimum(self):
+        def groups(portfolio):
+            return {
+                ("mixed.bin", 1, lane): [{"blocks": [[1, 1, 0, 128, a], [2, 1, 0, 128, b]]}]
+                for lane, (a, b) in {
+                    "plain": (120, 120),
+                    "hybrid-palette": (50, 100),
+                    "text-mixed": (100, 40),
+                    "portfolio": portfolio,
+                }.items()
+            }
+
+        measure.verify_policy_relationships(groups((50, 40)))
+        for wrong in ((50, 100), (100, 40), (49, 40)):
+            with self.assertRaises(ValueError):
+                measure.verify_policy_relationships(groups(wrong))
+
     def test_actual_materialization_receipt_and_owned_cleanup(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

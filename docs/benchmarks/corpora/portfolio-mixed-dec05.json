@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "reviewed": "2026-12-05",
+  "scope": "Derived integration controls; concatenate exact first 8 MiB of three previously pinned sources in declared order. Not independent external holdouts; no payload redistribution.",
+  "input_manifests": [
+    "cpu-research-dec05.json",
+    "literal-research-dec05.json",
+    "household-power-source.json"
+  ],
+  "inputs": [
+    {
+      "name": "mixed-0.bin",
+      "bytes": 25165824,
+      "sha256": "5ffb3376c93ed851b7e00328060b194fad6e313fabf81650847b260e19ec88b9",
+      "components": [
+        {
+          "name": "globe-middle-i16.bin",
+          "source_sha256": "a2871bef7d207c6f729bdf86d4160a38010a920bd47b7c3f521379eace62f977",
+          "offset": 0,
+          "bytes": 8388608,
+          "extent_sha256": "55ec90512f9893a1dc038599dc24d8e37ce2d2b9925f405bc43efce579e70d9e"
+        },
+        {
+          "name": "corpus-first.txt",
+          "source_sha256": "89369af99a1428d8589bc63d9694810fd55f24c7ab8a891f8ee00bf640237fa0",
+          "offset": 0,
+          "bytes": 8388608,
+          "extent_sha256": "cbc2960118558fa7f1c2fa6cf1a54af6b788941a3d82e47d0289266203fc45b4"
+        },
+        {
+          "name": "opaque-control.bin",
+          "source_sha256": "6210773a52beb9972eb7d36ab7717d7ef647b903fdde2344f5f231e9187bc91e",
+          "offset": 0,
+          "bytes": 8388608,
+          "extent_sha256": "912371e7dfc7005d1221d6434cf7dce2df9472ea8b9768a8ce2d1880d701654e"
+        }
+      ]
+    },
+    {
+      "name": "mixed-1.bin",
+      "bytes": 25165824,
+      "sha256": "4ab4588dbe8fff2326887439da6679f5d6b85cc897fae25d85e1e3cfe18a07f2",
+      "components": [
+        {
+          "name": "opaque-control.bin",
+          "source_sha256": "6210773a52beb9972eb7d36ab7717d7ef647b903fdde2344f5f231e9187bc91e",
+          "offset": 0,
+          "bytes": 8388608,
+          "extent_sha256": "912371e7dfc7005d1221d6434cf7dce2df9472ea8b9768a8ce2d1880d701654e"
+        },
+        {
+          "name": "corpus-first.txt",
+          "source_sha256": "89369af99a1428d8589bc63d9694810fd55f24c7ab8a891f8ee00bf640237fa0",
+          "offset": 0,
+          "bytes": 8388608,
+          "extent_sha256": "cbc2960118558fa7f1c2fa6cf1a54af6b788941a3d82e47d0289266203fc45b4"
+        },
+        {
+          "name": "globe-middle-i16.bin",
+          "source_sha256": "a2871bef7d207c6f729bdf86d4160a38010a920bd47b7c3f521379eace62f977",
+          "offset": 0,
+          "bytes": 8388608,
+          "extent_sha256": "55ec90512f9893a1dc038599dc24d8e37ce2d2b9925f405bc43efce579e70d9e"
+        }
+      ]
+    },
+    {
+      "name": "mixed-2.bin",
+      "bytes": 25165824,
+      "sha256": "796da57959f3da156b708dc33557bcab093915ffcebc65f27b264da0a61de9f1",
+      "components": [
+        {
+          "name": "corpus-first.txt",
+          "source_sha256": "89369af99a1428d8589bc63d9694810fd55f24c7ab8a891f8ee00bf640237fa0",
+          "offset": 0,
+          "bytes": 8388608,
+          "extent_sha256": "cbc2960118558fa7f1c2fa6cf1a54af6b788941a3d82e47d0289266203fc45b4"
+        },
+        {
+          "name": "opaque-control.bin",
+          "source_sha256": "6210773a52beb9972eb7d36ab7717d7ef647b903fdde2344f5f231e9187bc91e",
+          "offset": 0,
+          "bytes": 8388608,
+          "extent_sha256": "912371e7dfc7005d1221d6434cf7dce2df9472ea8b9768a8ce2d1880d701654e"
+        },
+        {
+          "name": "globe-middle-i16.bin",
+          "source_sha256": "a2871bef7d207c6f729bdf86d4160a38010a920bd47b7c3f521379eace62f977",
+          "offset": 0,
+          "bytes": 8388608,
+          "extent_sha256": "55ec90512f9893a1dc038599dc24d8e37ce2d2b9925f405bc43efce579e70d9e"
+        }
+      ]
+    }
+  ]
+}

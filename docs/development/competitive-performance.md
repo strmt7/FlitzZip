@@ -36,6 +36,10 @@ high-effort Zstd on six real structured inputs, while ordinary level one
 and restore remain faster in Zstd. The compact row reader narrows the
 literal restore gap without changing any encoded bytes or the default
 product. [Actual research workflows](scratch-archive-research.md)
+The subsequent `portfolio` research policy combines the numeric/palette
+and literal lanes block by block, without user-supplied type hints and
+without changing previous archive bytes.
+[Exact portfolio](portfolio-candidate-research.md)
 
 ## Exact FLZIP recovery
 

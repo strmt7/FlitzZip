@@ -7,8 +7,9 @@ complete file wrapper. This development-only extension makes that
 accounting a real file, with independent serialized readback and a
 separate restore command. It is not a FLZIP version, installed feature,
 release candidate format or promise of reader compatibility. The normal
-positional probe still writes no archives and retains its exact `v1`–`v5`
-diagnostic outputs.
+positional probe still writes no archives and retains the earlier
+`v1`–`v5` diagnostic schemas. The later explicit [unified portfolio](portfolio-candidate-research.md)
+uses schema `v6` with the same actual-file record kinds.
 
 ## Commands and exact format
 

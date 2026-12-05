@@ -203,6 +203,9 @@ python tools/research/measure_candidates.py `
 
 For literal input research, use `literal-research-dec05.json` with
 `--policy plain --policy text --policy text-numeric --policy text-mixed`.
+For the exact unified portfolio comparison, add
+`--policy hybrid-palette --policy text-mixed --policy portfolio`
+as described in [the portfolio guide](portfolio-candidate-research.md).
 Use repeatable `--case NAME` to select only deliberately named inputs.
 The default geometry is 8 MiB, five measured rotations per lane after
 one warmup, with one process executing at a time. Explicitly choose
