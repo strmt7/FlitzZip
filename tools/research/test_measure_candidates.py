@@ -1,6 +1,7 @@
 """Deterministic local receipt, source identity and rotation contracts."""
 
 import json
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -123,6 +124,61 @@ class ResearchMeasurementTests(unittest.TestCase):
             trial["blocks"][0][-1] = 71
         with self.assertRaises(ValueError):
             measure.summarize(trials)
+
+    def test_actual_materialization_receipt_and_owned_cleanup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "table.csv"
+            raw = b"a,b\n1,2\n"
+            source.write_bytes(raw)
+            pin = measure.InputPin(source.name, len(raw), measure.sha256(source))
+            crc = measure.crc32(source)
+            probe = root / "probe.exe"
+            probe.write_bytes(b"fixture probe")
+            probe.with_name("libzstd.dll").write_bytes(b"fixture runtime")
+            manifest = root / "manifest.json"
+            manifest.write_text(json.dumps({"schema_version": 1, "inputs": [measure.asdict(pin)]}), encoding="utf-8")
+            name = source.name.encode("utf-8")
+            archive_bytes = struct.pack("<4sQIIH", b"FZC1", len(raw), crc, 1, len(name)) + name
+            archive_bytes += struct.pack("<BBII", 0, 0, len(raw), len(raw)) + raw
+
+            def invoke(path, args, timeout):
+                self.assertEqual(path, probe)
+                self.assertEqual(timeout, 60)
+                if args == ["--self-test"]:
+                    return "fixture-only checks=1\n", 0.1
+                if not args[0].startswith("--"):
+                    return native_output(pin, crc, args[-1]), 0.1
+                operation = args[0].removeprefix("--").removesuffix("-scratch")
+                if operation == "write":
+                    Path(args[-1]).write_bytes(archive_bytes)
+                elif operation == "restore":
+                    Path(args[-1]).write_bytes(raw)
+                fields = {
+                    "schema": "flitzzip.scratch-archive.v1",
+                    "operation": operation,
+                    "archive_bytes": len(archive_bytes),
+                    "decoded_bytes": len(raw),
+                    "records": 1,
+                    "original_crc32": crc,
+                    "elapsed_seconds": 0.01,
+                    "codec_scratch_bytes": 0,
+                    "encoder_workspace_bytes": 0,
+                    "verified": 1,
+                }
+                return "\n".join(f"{k}={v}" for k, v in fields.items()), 0.02
+
+            with mock.patch.object(measure, "invoke", side_effect=invoke):
+                receipt = measure.measure(probe, manifest, root, (), self.settings, root, 1)
+                self.assertEqual(len(receipt["materialized"]), 2)
+                self.assertTrue(receipt["materialization_enabled"])
+                for item in receipt["materialized"]:
+                    self.assertEqual(item["archive_bytes"], len(archive_bytes))
+                    self.assertEqual(item["restored_sha256"], pin.sha256)
+                    self.assertEqual(set(item["phases"]), {"write", "verify", "restore"})
+                with self.assertRaises(ValueError):
+                    measure.measure(probe, manifest, root, (), self.settings, root, 0)
+            self.assertFalse(list(root.glob("flitzzip-cpu-research-*")))
 
     def test_new_receipt_does_not_replace_prior_result(self):
         with tempfile.TemporaryDirectory() as directory:

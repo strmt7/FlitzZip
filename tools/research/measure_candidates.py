@@ -7,7 +7,9 @@ import hashlib
 import json
 import math
 import statistics
+import struct
 import subprocess
+import tempfile
 import time
 import zlib
 from dataclasses import asdict, dataclass
@@ -266,12 +268,156 @@ def summarize(trials: list[dict]) -> list[dict]:
     return result
 
 
-def measure(probe: Path, manifest: Path, root: Path, names: tuple[str, ...], settings: Settings) -> dict:
+def scratch_layout(archive: Path, pin: InputPin, source_crc: int, blocks: list[list[int]]) -> None:
+    """Independently consume actual FZC1 wrapper and record extents from the file."""
+    header = struct.Struct("<4sQIIH")
+    descriptor = struct.Struct("<BBII")
+    with archive.open("rb") as stream:
+        magic, decoded, crc, count, name_bytes = header.unpack(stream.read(header.size))
+        if (
+            magic != b"FZC1"
+            or decoded != pin.bytes
+            or crc != source_crc
+            or count != len(blocks)
+            or stream.read(name_bytes) != pin.name.encode("utf-8")
+        ):
+            raise ValueError("actual research archive wrapper differs from the measured source")
+        consumed = header.size + name_bytes
+        for _, kind, width, original, stored in blocks:
+            if descriptor.unpack(stream.read(descriptor.size)) != (kind, width, original, stored):
+                raise ValueError("actual research archive record differs from the measured descriptor")
+            if len(stream.read(stored)) != stored:
+                raise ValueError("actual research archive stored extent differs")
+            consumed += descriptor.size + stored
+        if stream.read(1) or consumed != archive.stat().st_size:
+            raise ValueError("actual research archive complete extent differs")
+
+
+def parse_scratch_report(stdout: str, operation: str, pin: InputPin, source_crc: int, trial: dict) -> dict:
+    """Check the separate actual-archive process receipt against measured records."""
+    fields = [line.split("=", 1) for line in stdout.splitlines()]
+    values = dict(fields)
+    if len(values) != len(fields):
+        raise ValueError("duplicate actual research archive report field")
+    expected = {
+        "schema": "flitzzip.scratch-archive.v1",
+        "operation": operation,
+        "archive_bytes": str(trial["modeled_file_bytes"]),
+        "decoded_bytes": str(pin.bytes),
+        "records": str(len(trial["blocks"])),
+        "original_crc32": str(source_crc),
+        "verified": "1",
+    }
+    elapsed = float(values.pop("elapsed_seconds"))
+    scratch = int(values.pop("codec_scratch_bytes"))
+    encoder = int(values.pop("encoder_workspace_bytes"))
+    if (
+        values != expected
+        or not math.isfinite(elapsed)
+        or elapsed < 0
+        or scratch < 0
+        or encoder < 0
+        or (operation != "write" and encoder != 0)
+    ):
+        raise ValueError("actual research archive process receipt differs")
+    return {
+        "elapsed_seconds": elapsed,
+        "codec_scratch_bytes": scratch,
+        "encoder_workspace_bytes": encoder,
+        "verified": True,
+    }
+
+
+def materialization_bound(pins: list[InputPin], settings: Settings) -> int:
+    """Upper-bound logical archive and reconstructed output bytes for one file per lane."""
+    block = settings.block_kib * 1024
+    per_lane = sum(
+        2 * pin.bytes + 22 + len(pin.name.encode("utf-8")) + 10 * ((pin.bytes + block - 1) // block) for pin in pins
+    )
+    return per_lane * len(settings.policies) * len(settings.levels)
+
+
+def materialize(
+    probe: Path,
+    root: Path,
+    scratch_root: Path,
+    pins: list[InputPin],
+    sources: list[dict],
+    trials: list[dict],
+    settings: Settings,
+) -> list[dict]:
+    """Write, verify and restore one actual file per case/level/policy in owned temporary storage."""
+    by_name = {pin.name: pin for pin in pins}
+    crc_by_name = {source["name"]: source["crc32"] for source in sources}
+    results = []
+    with tempfile.TemporaryDirectory(prefix="flitzzip-cpu-research-", dir=scratch_root) as directory:
+        archive = Path(directory) / "candidate.fzc1"
+        restored = Path(directory) / "restored.bin"
+        for trial in trials:
+            if trial["repetition"] != 0:
+                continue
+            pin = by_name[trial["case"]]
+            crc = crc_by_name[pin.name]
+            source = verify_input(root, pin)
+            commands = {
+                "write": [
+                    "--write-scratch",
+                    str(source),
+                    str(settings.max_input_mib),
+                    str(settings.block_kib),
+                    str(trial["level"]),
+                    trial["policy"],
+                    str(archive),
+                ],
+                "verify": ["--verify-scratch", str(archive), str(settings.max_input_mib)],
+                "restore": ["--restore-scratch", str(archive), str(settings.max_input_mib), str(restored)],
+            }
+            phases = {}
+            for operation, args in commands.items():
+                stdout, wall = invoke(probe, args, settings.timeout_seconds)
+                phases[operation] = {**parse_scratch_report(stdout, operation, pin, crc, trial), "wall_seconds": wall}
+                if operation == "write":
+                    scratch_layout(archive, pin, crc, trial["blocks"])
+            if restored.stat().st_size != pin.bytes or sha256(restored) != pin.sha256:
+                raise ValueError(f"actual research file restore differs: {pin.name}")
+            verify_input(root, pin)
+            results.append(
+                {
+                    "case": pin.name,
+                    "level": trial["level"],
+                    "policy": trial["policy"],
+                    "archive_bytes": archive.stat().st_size,
+                    "archive_sha256": sha256(archive),
+                    "restored_sha256": pin.sha256,
+                    "phases": phases,
+                    "verified": True,
+                }
+            )
+            archive.unlink()
+            restored.unlink()
+    return results
+
+
+def measure(
+    probe: Path,
+    manifest: Path,
+    root: Path,
+    names: tuple[str, ...],
+    settings: Settings,
+    materialize_root: Path | None = None,
+    max_materialized_mib: int = 4096,
+) -> dict:
     """Run a serial rotating matrix with exact source and runtime identities."""
     runtime = probe.with_name("libzstd.dll")
     if not probe.is_file() or not runtime.is_file():
         raise ValueError("probe and adjacent pinned libzstd.dll are required")
     pins = read_pins(manifest, names, settings)
+    if materialize_root is not None and (
+        not materialize_root.is_dir()
+        or not 1 <= max_materialized_mib <= 32768
+        or materialization_bound(pins, settings) > max_materialized_mib * MIB
+    ):
+        raise ValueError("actual research materialization exceeds admitted directory or total write extent")
     paths = [verify_input(root, pin) for pin in pins]
     identities = {"probe_sha256": sha256(probe), "runtime_sha256": sha256(runtime), "manifest_sha256": sha256(manifest)}
     selftest, _ = invoke(probe, ["--self-test"], settings.timeout_seconds)
@@ -299,6 +445,8 @@ def measure(probe: Path, manifest: Path, root: Path, names: tuple[str, ...], set
                         }
                     )
         verify_input(root, pin)
+    summary = summarize(trials)
+    actual = materialize(probe, root, materialize_root, pins, sources, trials, settings) if materialize_root else []
     if identities != {
         "probe_sha256": sha256(probe),
         "runtime_sha256": sha256(runtime),
@@ -307,13 +455,16 @@ def measure(probe: Path, manifest: Path, root: Path, names: tuple[str, ...], set
         raise ValueError("research executable, runtime or manifest changed during measurement")
     return {
         "schema_version": 1,
-        "scope": "non-installed CPU research; one process at a time; no archive writes or product throughput claim",
+        "scope": "non-installed CPU research; one process at a time; no product throughput claim",
+        "materialization_enabled": materialize_root is not None,
+        "max_materialized_mib": max_materialized_mib if materialize_root is not None else None,
         **identities,
         "selftest": selftest.splitlines(),
         "settings": asdict(settings),
         "sources": sources,
         "trials": trials,
-        "summary": summarize(trials),
+        "summary": summary,
+        "materialized": actual,
     }
 
 
@@ -365,18 +516,33 @@ def main() -> int:
     parser.add_argument("--max-input-mib", type=int, default=128)
     parser.add_argument("--max-total-mib", type=int, default=256)
     parser.add_argument("--timeout-seconds", type=int, default=180)
+    parser.add_argument(
+        "--materialize-root",
+        type=Path,
+        help="Optional existing directory for temporary actual FZC1 write/restore pairs",
+    )
+    parser.add_argument("--max-materialized-mib", type=int, default=4096)
     args = parser.parse_args()
     try:
         settings = parse_settings(args)
         if args.output.exists() or not args.output.parent.is_dir():
             raise ValueError("output must be a new file in an existing directory")
         receipt = measure(
-            args.probe.resolve(), args.manifest.resolve(), args.input_root.resolve(), tuple(args.case), settings
+            args.probe.resolve(),
+            args.manifest.resolve(),
+            args.input_root.resolve(),
+            tuple(args.case),
+            settings,
+            args.materialize_root.resolve() if args.materialize_root else None,
+            args.max_materialized_mib,
         )
         write_receipt(args.output, receipt)
-    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+    except (OSError, ValueError, KeyError, TypeError, struct.error, subprocess.SubprocessError) as error:
         parser.exit(1, f"CPU research measurement: {error}\n")
-    print(f"verified {len(receipt['trials'])} research invocations; receipt={args.output}")
+    print(
+        f"verified {len(receipt['trials'])} research invocations and {len(receipt['materialized'])} actual archives; "
+        f"receipt={args.output}"
+    )
     return 0
 
 

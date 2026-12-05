@@ -156,7 +156,8 @@ one shared sample baseline, evaluates at most 33 sample frames and only
 one full candidate per block. The native probe serializes records in
 memory and independently consumes them; `modeled_file_bytes` charges
 all record bytes plus the modeled 22-byte file wrapper and filename. It
-writes no archives. The Python actual serialized format is distinct.
+writes no archives in the positional diagnostic. The separate [actual FZC1
+research modes](scratch-archive-research.md) and Python scratch format are distinct.
 
 The new code has independent exact known payload bytes, signed zeros,
 multiple raw NaN/infinity/subnormal words, partial words and channel rows,

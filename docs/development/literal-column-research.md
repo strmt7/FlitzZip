@@ -155,7 +155,8 @@ All serialized bytes count toward the 3% payload admission threshold.
 A descriptor-only lower bound also avoids full layout partition work if
 the metadata alone could not beat the baseline. `modeled_file_bytes`
 charges the same 22-byte wrapper and filename as the numeric probe; no
-archives are written by this executable. This format is distinct from the
+archives are written by the positional probe. The separate [actual FZC1
+research modes](scratch-archive-research.md) are not a product format. This representation is distinct from the
 actual Python scratch format. Neither is a shipping FLZIP block kind.
 
 The native candidate measures the shape first, reserves actual column

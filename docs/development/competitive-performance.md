@@ -29,7 +29,11 @@ retain those controls. [Literal and structure-aware peer evidence](literal-colum
 The subsequent frequent-word palette and dense-residual candidate closes
 three of the stronger structured-peer grid losses while its explicit
 combined policy retains earlier numeric and decimal winners. It remains
-non-installed research. [Palette evidence](palette-candidate-research.md)
+non-installed research. [Palette evidence](palette-candidate-research.md) The actual
+non-installed FZC1 writer/recovery comparison closes the earlier modeled
+size gap: exact complete files and paired verified creation outperform
+high-effort Zstd on six real structured inputs, while ordinary level one
+and restore remain faster in Zstd. [Actual research workflows](scratch-archive-research.md)
 
 ## Exact FLZIP recovery
 

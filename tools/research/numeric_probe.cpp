@@ -1,5 +1,6 @@
 #include "numeric_transform.hpp"
 #include "palette_codec.hpp"
+#include "scratch_archive.hpp"
 #include "numeric_decimal.hpp"
 #include "literal_codec.hpp"
 
@@ -34,8 +35,8 @@ using Bytes = std::vector<std::byte>;
 using View = std::span<const std::byte>;
 using Clock = std::chrono::steady_clock;
 constexpr std::size_t kMiB = 1024U * 1024U;
-constexpr std::size_t kRecordBytes = 10U;
-constexpr std::size_t kFileHeaderBytes = 22U;
+constexpr std::size_t kRecordBytes = kResearchRecordHeaderBytes;
+constexpr std::size_t kFileHeaderBytes = kResearchFileHeaderBytes;
 constexpr std::size_t kSampleBytes = 32U * 1024U;
 constexpr std::uint8_t kDecimalRecordKind = 8U;
 constexpr std::uint8_t kLiteralRecordKind = 9U;
@@ -94,12 +95,22 @@ struct DecoderOwner {
 // length; only storage capacity survives across frames.
 class CodecWorkspace {
   public:
-    CodecWorkspace(std::size_t block_bytes, int level)
-        : context_(zstd_runtime().create_compression_context()), decoder_(zstd_runtime().create_decompression_stream()),
-          transformed_(block_bytes), trial_(frame_bound(block_bytes)) {
-        if (!context_ || !decoder_) {
-            throw std::runtime_error("numeric research codec context allocation failed");
+    // Decode-only workspaces do not allocate an encoder, its trial buffer
+    // or full transform scratch. Grow only the actual inverse extent needed.
+    explicit CodecWorkspace(std::size_t block_bytes)
+        : decoder_(zstd_runtime().create_decompression_stream()), block_capacity_(block_bytes) {
+        if (!decoder_) {
+            throw std::runtime_error("numeric research decoder context allocation failed");
         }
+    }
+
+    CodecWorkspace(std::size_t block_bytes, int level) : CodecWorkspace(block_bytes) {
+        context_.reset(zstd_runtime().create_compression_context());
+        if (!context_) {
+            throw std::runtime_error("numeric research encoder context allocation failed");
+        }
+        transformed_.resize(block_bytes);
+        trial_.resize(frame_bound(block_bytes));
         check(zstd_runtime().set_compression_parameter(context_.get(), kZstdCompressionLevelParameter, level));
         check(zstd_runtime().set_compression_parameter(context_.get(), kZstdContentChecksumParameter, 1));
         check(zstd_runtime().set_compression_parameter(context_.get(), kZstdContentSizeParameter, 1));
@@ -111,6 +122,9 @@ class CodecWorkspace {
     // this workspace until the next encode call.
     // Outputs: A complete checksummed Zstandard frame; throws on codec failure.
     View encode(View source, NumericTransform selected = {}) {
+        if (!context_ || source.size() > block_capacity_) {
+            throw std::runtime_error("numeric research encoder workspace differs");
+        }
         auto input = source;
         if (selected.mode != NumericMode::Plain) {
             auto transformed = std::span(transformed_).first(source.size());
@@ -134,7 +148,7 @@ class CodecWorkspace {
     // admitted decoded extent and selected identifies the recorded transform.
     // Outputs: Writes every restored byte or throws; no prior frame is needed.
     void decode(View frame, std::span<std::byte> output, NumericTransform selected) {
-        auto target = selected.mode == NumericMode::Plain ? output : std::span(transformed_).first(output.size());
+        auto target = selected.mode == NumericMode::Plain ? output : inverse_scratch(output.size());
         decode_frame(frame, target);
         if (selected.mode != NumericMode::Plain) {
             transform_numeric_bytes(target, output, selected, true);
@@ -146,19 +160,40 @@ class CodecWorkspace {
     // Outputs: Independent source reconstruction; the intermediate must fit the bounded scratch.
     void decode_decimal(View frame, std::span<std::byte> output, std::uint8_t width) {
         const auto intermediate = zstd_runtime().frame_content_size(frame.data(), frame.size());
-        if (intermediate == 0U || intermediate >= output.size() || intermediate > transformed_.size()) {
+        if (intermediate == 0U || intermediate >= output.size() || intermediate > block_capacity_) {
             throw std::runtime_error("decimal research frame extent differs from its record");
         }
-        auto target = std::span(transformed_).first(static_cast<std::size_t>(intermediate));
+        auto target = inverse_scratch(static_cast<std::size_t>(intermediate));
         decode_frame(frame, target);
         decode_decimal_payload(target, width, output);
     }
 
     [[nodiscard]] std::size_t workspace_bytes() const {
-        return zstd_runtime().compression_workspace_bytes(context_.get());
+        return context_ ? zstd_runtime().compression_workspace_bytes(context_.get()) : 0U;
+    }
+
+    [[nodiscard]] std::size_t scratch_bytes() const noexcept {
+        return transformed_.capacity() + trial_.capacity();
     }
 
   private:
+    std::span<std::byte> inverse_scratch(std::size_t bytes) {
+        if (bytes > block_capacity_) {
+            throw std::runtime_error("numeric research inverse extent exceeds its workspace");
+        }
+        if (transformed_.size() < bytes) {
+            // Exact replacement avoids geometric vector growth above the
+            // admitted block capacity when a later inverse is larger.
+            if (transformed_.capacity() < bytes) {
+                Bytes resized(bytes);
+                transformed_.swap(resized);
+            } else {
+                transformed_.resize(bytes);
+            }
+        }
+        return std::span(transformed_).first(bytes);
+    }
+
     void decode_frame(View frame, std::span<std::byte> output) {
         const auto& zstd = zstd_runtime();
         if (zstd.first_frame_size(frame.data(), frame.size()) != frame.size() ||
@@ -189,6 +224,7 @@ class CodecWorkspace {
     std::unique_ptr<ZstdDecompressionStream, DecoderOwner> decoder_;
     Bytes transformed_;
     Bytes trial_;
+    std::size_t block_capacity_;
 };
 
 // Purpose: Sample the beginning, middle and end without changing word alignment.
@@ -643,6 +679,37 @@ void test_palette_codec() {
     std::cout << "palette_codec_record_checks=" << checks << '\n';
 }
 
+// Purpose: Prove that fresh archive verification needs no compression workspace.
+// Inputs: None; actual ordinary and transformed frames from the pinned codec.
+// Outputs: Exact readback with lazy inverse storage and zero encoder workspace.
+void test_decode_only_workspace() {
+    constexpr std::size_t block_bytes = 64U * 1024U;
+    CodecWorkspace writer(block_bytes, 1);
+    CodecWorkspace reader(block_bytes);
+    Bytes input(4096U);
+    for (std::size_t i = 0U; i < input.size(); ++i) {
+        input[i] = static_cast<std::byte>(i / 4U);
+    }
+    const auto plain = make_record(input.size(), writer.encode(input), {}, false);
+    Bytes restored(input.size());
+    restore_record(plain, restored, reader);
+    if (input != restored || reader.scratch_bytes() != 0U || reader.workspace_bytes() != 0U) {
+        throw std::runtime_error("decode-only ordinary workspace differs");
+    }
+    const NumericTransform selected{NumericMode::DeltaBitPlane, 4U};
+    const auto transformed = make_record(input.size(), writer.encode(input, selected), selected, false);
+    restore_record(transformed, restored, reader);
+    if (input != restored || reader.scratch_bytes() < input.size() || reader.scratch_bytes() > block_bytes ||
+        reader.workspace_bytes() != 0U) {
+        throw std::runtime_error("decode-only transformed workspace differs");
+    }
+    restore_record(plain, restored, reader);
+    if (input != restored || reader.workspace_bytes() != 0U) {
+        throw std::runtime_error("decode-only repeated ordinary readback differs");
+    }
+    std::cout << "decode_only_workspace_checks=3\n";
+}
+
 struct Summary {
     double encode_seconds = 0;
     double restore_seconds = 0;
@@ -764,12 +831,83 @@ Policy parse_policy(std::wstring_view text) {
                                 "text-mixed, palette or hybrid-palette");
 }
 
+struct ProbeSettings {
+    std::uint64_t max_bytes;
+    std::size_t block_bytes;
+    int level;
+    Policy policy;
+};
+
+std::uint64_t parse_max_bytes(std::wstring_view text) {
+    const auto max_mib = parse_unsigned(text);
+    if (max_mib < 1U || max_mib > 2048U) {
+        throw std::invalid_argument("research maximum MiB must be 1-2048");
+    }
+    return std::uint64_t{max_mib} * kMiB;
+}
+
+ProbeSettings parse_probe_settings(wchar_t** args) {
+    const auto max_bytes = parse_max_bytes(args[0]);
+    const auto block_kib = parse_unsigned(args[1]);
+    const auto level = parse_unsigned(args[2]);
+    const auto policy = parse_policy(args[3]);
+    const auto maximum_level = policy == Policy::Plain ? 22U : 9U;
+    if (block_kib < 64U || block_kib > 8192U || (block_kib & (block_kib - 1U)) != 0U || level < 1U ||
+        level > maximum_level) {
+        throw std::invalid_argument(
+            "block KiB power-of-two 64-8192, Zstd level 1-22 plain or 1-9 other research policies required");
+    }
+    return {max_bytes, block_kib * 1024U, static_cast<int>(level), policy};
+}
+
+void print_scratch_report(std::string_view operation, const ScratchArchiveReport& report, const CodecWorkspace& codec,
+                          Clock::time_point start) {
+    const auto elapsed = std::chrono::duration<double>(Clock::now() - start).count();
+    std::cout << std::setprecision(12) << "schema=flitzzip.scratch-archive.v1\noperation=" << operation
+              << "\narchive_bytes=" << report.archive_bytes << "\ndecoded_bytes=" << report.decoded_bytes
+              << "\nrecords=" << report.records << "\noriginal_crc32=" << report.crc32
+              << "\nelapsed_seconds=" << elapsed << "\ncodec_scratch_bytes=" << codec.scratch_bytes()
+              << "\nencoder_workspace_bytes=" << codec.workspace_bytes() << "\nverified=1\n";
+}
+
+// Purpose: Materialize exactly the selected research records and read the actual file back.
+// Inputs: Explicit source/output paths and admitted native research settings.
+// Outputs: Verified FZC1 development file; ordinary product archives remain untouched.
+void write_scratch(const std::filesystem::path& input, const std::filesystem::path& output, ProbeSettings settings) {
+    const auto start = Clock::now();
+    CodecWorkspace codec(settings.block_bytes, settings.level);
+    Counters counters;
+    const ResearchRecordEncoder encode = [&](View bytes) {
+        return encode_record(bytes, settings.policy, codec, counters);
+    };
+    const ResearchRecordDecoder decode = [&](View record, std::span<std::byte> target) {
+        restore_record(record, target, codec);
+    };
+    const auto report = write_scratch_archive(input, output, settings.max_bytes, settings.block_bytes, encode, decode);
+    print_scratch_report("write", report, codec, start);
+}
+
+// Purpose: Verify or restore a just-created research file in a fresh process.
+// Inputs: Explicit archive path, original extent cap and optional new output path.
+// Outputs: Complete actual file readback; no production format accepted.
+void read_scratch(const std::filesystem::path& archive, std::uint64_t max_bytes,
+                  const std::optional<std::filesystem::path>& output) {
+    const auto start = Clock::now();
+    CodecWorkspace codec(kResearchMaxBlockBytes);
+    const ResearchRecordDecoder decode = [&](View record, std::span<std::byte> target) {
+        restore_record(record, target, codec);
+    };
+    const auto report = output ? restore_scratch_archive(archive, *output, max_bytes, decode)
+                               : verify_scratch_archive(archive, max_bytes, decode);
+    print_scratch_report(output ? "restore" : "verify", report, codec, start);
+}
+
 }  // namespace
 }  // namespace flitzzip::research
 
 // Purpose: Run an explicitly selected standalone CPU research lane.
 // Inputs: UTF-16 arguments (Windows CRT); positional input, maximum MiB,
-// block KiB, Zstd level and policy, or --self-test. No archive reader command.
+// block KiB, Zstd level and policy, --self-test, or explicit scratch-file modes.
 // Outputs: Exact roundtrip diagnostics on stdout and zero on success, nonzero
 // on invalid or failed work; never writes a FLZIP archive or release artifact.
 int wmain(int argc, wchar_t** argv) {
@@ -783,26 +921,36 @@ int wmain(int argc, wchar_t** argv) {
             test_literal_codec();
             test_palette_transforms();
             test_palette_codec();
+            test_decode_only_workspace();
             return 0;
         }
-        if (argc != 6) {
-            std::cerr << "Usage: flitzzip_numeric_research INPUT MAX_MIB BLOCK_KIB ZSTD_LEVEL "
-                         "plain|sampled|oracle|decimal|hybrid|text|text-numeric|text-mixed|palette|hybrid-palette\n"
-                      << "       flitzzip_numeric_research --self-test\n";
+        const auto command = argc > 1 ? std::wstring_view(argv[1]) : std::wstring_view{};
+        if (command == L"--write-scratch" && argc == 8) {
+            write_scratch(argv[2], argv[7], parse_probe_settings(argv + 3));
+            return 0;
+        }
+        if (command == L"--verify-scratch" && argc == 4) {
+            read_scratch(argv[2], parse_max_bytes(argv[3]), std::nullopt);
+            return 0;
+        }
+        if (command == L"--restore-scratch" && argc == 5) {
+            read_scratch(argv[2], parse_max_bytes(argv[3]), std::filesystem::path(argv[4]));
+            return 0;
+        }
+        if (argc != 6 || command == L"--write-scratch" || command == L"--verify-scratch" ||
+            command == L"--restore-scratch") {
+            std::cerr
+                << "Usage: flitzzip_numeric_research INPUT MAX_MIB BLOCK_KIB ZSTD_LEVEL "
+                   "plain|sampled|oracle|decimal|hybrid|text|text-numeric|text-mixed|palette|hybrid-palette\n"
+                << "       flitzzip_numeric_research --self-test\n"
+                << "       flitzzip_numeric_research --write-scratch INPUT MAX_MIB BLOCK_KIB LEVEL POLICY OUTPUT\n"
+                << "       flitzzip_numeric_research --verify-scratch ARCHIVE MAX_MIB\n"
+                << "       flitzzip_numeric_research --restore-scratch ARCHIVE MAX_MIB OUTPUT\n";
             return 2;
         }
-        const auto max_mib = parse_unsigned(argv[2]);
-        const auto block_kib = parse_unsigned(argv[3]);
-        const auto level = parse_unsigned(argv[4]);
-        const auto policy = parse_policy(argv[5]);
-        const auto maximum_level = policy == Policy::Plain ? 22U : 9U;
-        if (max_mib < 1U || max_mib > 2048U || block_kib < 64U || block_kib > 8192U ||
-            (block_kib & (block_kib - 1U)) != 0U || level < 1U || level > maximum_level) {
-            throw std::invalid_argument("max MiB 1-2048, block KiB power-of-two 64-8192, "
-                                        "Zstd level 1-22 plain or 1-9 other research policies required");
-        }
-        probe_file(std::filesystem::path(argv[1]), std::uint64_t{max_mib} * kMiB, block_kib * 1024U,
-                   static_cast<int>(level), policy);
+        const auto settings = parse_probe_settings(argv + 2);
+        probe_file(std::filesystem::path(argv[1]), settings.max_bytes, settings.block_bytes, settings.level,
+                   settings.policy);
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "numeric research: " << error.what() << '\n';

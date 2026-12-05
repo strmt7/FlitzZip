@@ -31,7 +31,7 @@ claim of general superiority over Zstd:
 | Ordinary unique inputs | No universal size or speed win; standalone Zstd remains faster in several comparisons. |
 
 The native hosted Windows CPU package qualification passed through
-[`b27586f9`](https://github.com/strmt7/FlitzZip/actions/runs/47537307136),
+[`65e445b7`](https://github.com/strmt7/FlitzZip/actions/runs/47539479943),
 including the independent non-installed MSVC research build and exact
 readback contracts. Product binary sources remain the qualified
 `ecd3b7c` version.
@@ -403,6 +403,13 @@ experimental reference format merely to win one synthetic fixture.
    palette research policy now addresses three of those grid losses while
    preserving the earlier hybrid candidates through actual per-block
    selection. [Palette research](docs/development/palette-candidate-research.md)
+   The separate actual FZC1 development writer/reader materializes the
+   modeled records; 336 native actual files and a second byte-identical
+   independent reader series pass. Actual verified creation on six real
+   structured sources is 2.3–55 times faster than high-effort Zstd while
+   producing 27–48% smaller complete archives. Ordinary level one and
+   restore still favor Zstd; this is not shipping performance.
+   [Actual research archives](docs/development/scratch-archive-research.md)
    Keep the remaining losses and
    ordinary text/binary controls, not just wins. [Literal and peer evidence](docs/development/literal-column-research.md)
 4. Advance a prototype only if it establishes a substantial complete
@@ -428,6 +435,9 @@ experimental reference format merely to win one synthetic fixture.
    comparisons and adverse ordinary controls.
 2. Measure sustained RAM-only native create and restore-plus-CRC,
    workspace and full process memory with independent record verification.
+   Use the standard-library driver with optional actual FZC1 materialization
+   for verified file sizes and whole-operation timing, keeping these
+   development files separate from installed FLZIP compatibility.
    Sweep 64 KiB through 8 MiB block sizes and ordinary application worker
    budgets; compare the eventual sample policy and plain baseline at the
    same achieved ratio, not only the same numeric level. Keep high-effort

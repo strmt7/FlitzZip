@@ -224,7 +224,7 @@ hardware timing and a versioned reader before deployment.
 `flitzzip_numeric_research` is an optional, non-installed C++20 target. It
 uses the product's existing identity-pinned Zstd runtime and CRC, without
 new runtime dependencies or changes to the production block kinds, CLI,
-archive readers or default compression. It writes no archives or source
+archive readers or default compression. The positional probe writes no archives or source
 changes. The probe reads an admitted regular file one block at a time and
 serializes an actual ten-byte descriptor plus raw or checksummed frame in
 memory. A separate record consumer restores it, checks every source byte

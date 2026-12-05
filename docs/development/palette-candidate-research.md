@@ -92,7 +92,8 @@ checksummed token frame, optional checksummed dense frame and original
 word tail. No dense frame is written when every word belongs to the
 palette. All payload bytes, the ten-byte outer descriptor, modeled file
 wrapper and filename are charged. The executable evaluates no external
-schema and writes no archive.
+schema in the positional diagnostic and writes no archive there. Separate
+[actual FZC1 research modes](scratch-archive-research.md) materialize these records.
 
 The sample frequency vector is bounded by the 96 KiB admitted sample
 extent. Only the sixteen most frequent runs are retained. A narrow
@@ -210,7 +211,9 @@ Run high-effort ordinary controls separately (`--policy plain --level 19
 --level 22`); increase the per-invocation `--timeout-seconds` for
 long-running inputs only, with the input and total extent limits intact.
 The driver requires a new output path and never replaces an existing
-receipt. It checks exact per-record and complete modeled size accounting,
+receipt. The no-write default can optionally be followed by
+[actual FZC1 materialization](scratch-archive-research.md#reproduce-actual-archives-and-independent-decoding).
+It checks exact per-record and complete modeled size accounting,
 source CRCs, policy trial bounds, repeat determinism, text size monotonicity
 and combined minima when those lanes are measured. It retains raw trials,
 warmup flags, internal encode/restore-CRC and whole-process wall time,
