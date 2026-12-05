@@ -223,13 +223,15 @@ void validate_archive_options(std::uint64_t chunk_size, std::uint32_t block_size
 }
 
 // Purpose: Read a bounded chunk from an input file.
-// Inputs: `input` is an open binary stream and `max_bytes` is the maximum byte count to allocate/read.
+// Inputs: `input` is an open binary stream, `max_bytes` is the maximum extent, and `buffer` may transfer
+// a previously completed source allocation.
 // Outputs: Returns the bytes read, possibly fewer at EOF; throws `ArchiveError` on read failure.
-std::vector<std::byte> read_file_chunk(std::ifstream& input, std::uint64_t max_bytes) {
+std::vector<std::byte> read_file_chunk(std::ifstream& input, std::uint64_t max_bytes,
+                                       std::vector<std::byte> buffer = {}) {
     if (max_bytes == 0 || max_bytes > kMaxArchiveChunkBytes) {
         throw ArchiveError("input chunk request exceeds FlitzZip resource limits");
     }
-    std::vector<std::byte> buffer(static_cast<std::size_t>(max_bytes));
+    buffer.resize(static_cast<std::size_t>(max_bytes));
     input.read(reinterpret_cast<char*>(buffer.data()), static_cast<std::streamsize>(buffer.size()));
     const auto got = input.gcount();
     if (got < 0) {
@@ -1017,10 +1019,11 @@ ArchiveStreamSample sample_reuse_source(std::ifstream& input, std::uint64_t size
 std::uint32_t checksum_reuse_source(std::ifstream& input, std::uint64_t size, std::uint32_t block_size,
                                     const ProgressCheckpoint& checkpoint) {
     std::uint32_t crc = 0U;
+    std::vector<std::byte> chunk;
     while (size != 0U) {
         invoke_archive_checkpoint(checkpoint);
         const auto want = std::min<std::uint64_t>(size, block_size);
-        const auto chunk = read_file_chunk(input, want);
+        chunk = read_file_chunk(input, want, std::move(chunk));
         if (chunk.size() != want) {
             throw ArchiveError("deduplication source ended while checksumming");
         }
@@ -1044,6 +1047,7 @@ bool compare_reuse_source(std::ifstream& input, const std::filesystem::path& sta
     ArchivePayloadReader reader(staged);
     const GpuCodecOptions decode_options{.require_gpu = false, .force_cpu = true, .block_size = block_size};
     auto remaining = original.uncompressed_size;
+    std::vector<std::byte> chunk;
     for (const auto& block : original.blocks) {
         invoke_archive_checkpoint(checkpoint);
         if (block.uncompressed_len == 0U || block.uncompressed_len > remaining || block.uncompressed_len > block_size) {
@@ -1052,7 +1056,7 @@ bool compare_reuse_source(std::ifstream& input, const std::filesystem::path& sta
         auto window =
             read_entry_decode_window(reader, original, archive_size, std::span(&block, 1U), block.uncompressed_len);
         const auto decoded = restore_archive_window(window, decode_options);
-        const auto chunk = read_file_chunk(input, block.uncompressed_len);
+        chunk = read_file_chunk(input, block.uncompressed_len, std::move(chunk));
         if (chunk.size() != block.uncompressed_len) {
             throw ArchiveError("deduplication source ended while comparing");
         }
@@ -1111,6 +1115,8 @@ void compress_manifest_file_entry(const ManifestEntry& manifest_entry, const Com
     const bool inline_encode = cpu_only_archive_backend(options.force_cpu, options.gpu_required) &&
                                (entry_chunks == 1U || budget.inflight_chunks == 1U);
     const bool reusable = reuse && entry_chunks == 1U && reuse->accepts(entry.uncompressed_size);
+    const bool recycle_source = inline_encode && entry_chunks > 1U && options.force_cpu && !options.gpu_required;
+    std::vector<std::byte> recycled_input;
     std::optional<ArchiveStreamSample> stream_sample;
     if (stream_reuse && !reusable && entry.uncompressed_size >= kMinArchiveBlockBytes) {
         const auto checkpoint = make_cancellation_checkpoint(progress, progress_callback);
@@ -1144,7 +1150,8 @@ void compress_manifest_file_entry(const ManifestEntry& manifest_entry, const Com
     };
     while (remaining > 0) {
         const auto want = std::min<std::uint64_t>(remaining, options.chunk_size);
-        auto chunk = read_file_chunk(input, want);
+        auto chunk =
+            recycle_source ? read_file_chunk(input, want, std::move(recycled_input)) : read_file_chunk(input, want);
         if (chunk.empty() && want != 0) {
             throw ArchiveError("source file ended unexpectedly: " + path_diagnostic_utf8(manifest_entry.source_path));
         }
@@ -1182,7 +1189,16 @@ void compress_manifest_file_entry(const ManifestEntry& manifest_entry, const Com
                                 index.entries.size());
             }
         } else if (inline_encode) {
-            write_chunk(encode_archive_chunk(std::move(chunk), gpu_options));
+            auto result = encode_archive_chunk(std::move(chunk), gpu_options);
+            write_chunk(result);
+            // Ordinary owned CPU encoding already transfers an all-raw
+            // input allocation into its payload. Reuse it for the next read,
+            // but leave compressed-source allocation lifetimes unchanged.
+            if (recycle_source && remaining != 0U && result.encoded.payload.size() == chunk_bytes &&
+                std::ranges::all_of(result.encoded.blocks,
+                                    [](const BlockDescriptor& block) { return block.kind == BlockKind::Raw; })) {
+                recycled_input = std::move(result.encoded.payload);
+            }
         } else if (pending.size() >= budget.inflight_chunks) {
             flush_one();
         }

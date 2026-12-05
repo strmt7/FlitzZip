@@ -2112,3 +2112,62 @@ passed. These are diagnostics, not sustained native-machine
 claims. Full paired samples, build/test logs, independent manifests
 and the direct probe are retained locally in
 competitive-cpu/dec05-parallel-restore-crc.
+
+### Recycle completed source allocations without extending compressed lifetimes
+
+A sequential forced-CPU multi-window source can reuse the
+ordinary owned encoder's all-raw payload allocation after the
+synchronous archive write, for the next source read. The first
+allocation retains the previous value initialization; subsequent
+reads overwrite already admitted storage. Compressed results
+release their original source before writing just as before.
+Only the explicit CPU, one-in-flight, multi-window route retains
+an allocation; queued and single-window operations are unchanged.
+The streaming exact-file checksum and comparison passes likewise
+reuse one bounded source buffer within each pass. No bytes are
+borrowed beyond their owner, and the existing memory reserve
+still covers the maximum source window.
+
+The first prototype retained all source allocations through
+encoding and writing. All 150 verified creations and independent
+prior-reader restores matched complete hashes, and the streaming
+raw snapshot internal median improved 0.752 to 0.685 s with
+disjoint ranges. However, the large mixed median rose from
+1.046 to 1.233 s (overlapping ranges), and retaining a compressed
+source through publication was unnecessarily complex. Replace
+that broader prototype with the simpler all-raw ownership
+recovery through the existing ordinary encoder.
+
+The final comparison repeats all 15 fixture/schedule conditions
+with one warmup and four recorded pairs. All 150 verified
+creations and prior-reader SHA-256 tree restores pass, and every
+complete old/new archive hash matches. Representative internal
+medians (seconds):
+
+| Input and schedule | Prior | Final |
+| --- | ---: | ---: |
+| 192 MiB raw, one worker/one window | 0.565 | 0.527 |
+| 192 MiB raw, four workers/one window | 0.402 | 0.388 |
+| 192 MiB raw, two workers/two windows | 0.430 | 0.440 |
+| Large mixed, one worker/one window | 1.088 | 1.116 |
+| Large mixed, two workers/two windows | 1.138 | 1.112 |
+| Large numeric, one worker/one window | 3.129 | 3.220 |
+| Large numeric, four workers/one window | 1.287 | 1.296 |
+| Large exact motifs | 0.173 | 0.170 |
+| Streaming opaque repeat/near tree | 0.825 | 0.769 |
+| Streaming compressed repeat tree | 2.124 | 1.994 |
+| Streaming compressed unique tree | 2.915 | 3.034 |
+| Small in-memory duplicate tree | 0.177 | 0.189 |
+
+The final compressed-repeat ranges are disjoint; all other
+final ranges overlap. The raw-window allocation reuse and
+streaming buffer retention have favorable medians without
+changing any complete bytes. Retain the higher numeric,
+compressed-unique, queued raw and small duplicate medians,
+rather than infer an across-the-board gain. The strengthened
+inline/queued unit test requires Raw, Fill and Zstd windows
+plus the short tail to produce identical complete archives
+and recovered bytes. All 108 focused tests pass.
+Full paired samples, source/archive identities, test/build logs
+and the discarded broader prototype remain locally in
+competitive-cpu/dec05-source-recycle.

@@ -1290,15 +1290,24 @@ TEST_CASE(flzip_default_block_size_roundtrip) {
 }
 
 // Purpose: Ensure serial and overlapped CPU archive pipelines have identical wire output and recovery.
-// Inputs: A file with distinct windows and a short tail, compressed at two admitted in-flight depths.
+// Inputs: Raw, fill, compressed windows and a short tail, compressed at two admitted in-flight depths.
 // Outputs: Requires wire parity, successful readback and original bytes from both restore schedules.
 TEST_CASE(flzip_cpu_single_and_multiple_inflight_archives_match) {
     const auto root = test_temp_dir("flzip-cpu-pipeline");
     const auto source = root / "payload.bin";
     constexpr auto block_size = flitzzip::kMinArchiveBlockBytes;
     std::string expected(block_size, 'a');
+    std::uint32_t state = 0xE16F8219U;
+    for (auto& byte : expected) {
+        state ^= state << 13U;
+        state ^= state >> 17U;
+        state ^= state << 5U;
+        byte = static_cast<char>(state & 255U);
+    }
     expected.append(block_size, 'b');
-    expected.append(block_size, 'c');
+    for (std::size_t i = 0U; i < block_size; ++i) {
+        expected.push_back(static_cast<char>(i % 31U));
+    }
     expected.append("short tail");
     std::ofstream(source, std::ios::binary).write(expected.data(), static_cast<std::streamsize>(expected.size()));
 
@@ -1317,6 +1326,11 @@ TEST_CASE(flzip_cpu_single_and_multiple_inflight_archives_match) {
         };
         const auto created = flitzzip::compress_flzip({source}, archive, compression);
         REQUIRE_EQ(created.inflight_chunks, inflight);
+        const auto index = read_test_archive_index(archive);
+        REQUIRE_EQ(index.entries.front().blocks.size(), 4U);
+        REQUIRE_EQ(index.entries.front().blocks[0].kind, flitzzip::BlockKind::Raw);
+        REQUIRE_EQ(index.entries.front().blocks[1].kind, flitzzip::BlockKind::Fill);
+        REQUIRE_EQ(index.entries.front().blocks[2].kind, flitzzip::BlockKind::CpuZstd);
         {
             std::ifstream file(archive, std::ios::binary);
             std::string wire(std::istreambuf_iterator<char>(file), {});

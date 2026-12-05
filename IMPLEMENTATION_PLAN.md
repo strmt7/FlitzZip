@@ -249,6 +249,19 @@ range remains recorded. The exact serial branch and existing
 GPU checksum policy are retained.
 [Restore checksum evidence](docs/development/competitive-performance.md#parallel-cpu-restore-and-contiguous-raw-checksums)
 
+Sequential forced-CPU encoding now recycles a completed all-raw
+payload allocation for the next source window, and streaming
+deduplication reuses its source buffer across each comparison pass.
+Compressed-source lifetimes, non-inline and one-window paths remain
+unchanged. Both 150-create series passed independent prior-reader
+restores and matching complete archive hashes. Final 192 MiB raw
+internal creation medians improve from 0.565 to 0.527 s at one
+worker and 0.402 to 0.388 at four; the compressed streaming-repeat
+median improves from 2.124 to 1.994 s with disjoint ranges.
+All other final ranges overlap, including the adverse numeric and
+compressed-unique medians.
+[Source allocation evidence](docs/development/competitive-performance.md#recycle-completed-source-allocations-without-extending-compressed-lifetimes)
+
 #### Next native-machine competitive decisions
 
 1. Produce the ordinary CPU Release assembly and retain the exact build
