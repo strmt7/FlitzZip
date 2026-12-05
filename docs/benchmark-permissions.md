@@ -101,6 +101,19 @@ upgrade or permission to redistribute the comparator.
   official dataset, attribution, exact container/member pins and three
   disjoint complete-row excerpts. This supplies real measurements without
   treating one time series as a mixed-file workload. Payloads are not shipped.
+- **NOAA GLOBE C10G and ERSST v5: eligible for local numeric research and
+  original measurements**, reviewed December 5, 2026. GLOBE's unrestricted
+  C10G tile is from the [NOAA download](https://www.ngdc.noaa.gov/mgg/topo/gltiles.html);
+  [metadata](https://www.ncei.noaa.gov/access/metadata/landing-page/bin/iso?id=gov.noaa.ngdc.mgg.dem%3A280)
+  describes public-domain NOAA production and attribution. Do not use the
+  restricted alternate tile. [ERSST metadata](https://www.ncei.noaa.gov/access/metadata/landing-page/bin/iso?id=gov.noaa.ncdc%3AC00927)
+  specifies the NOAA citation and associated paper, with no restriction on
+  the local numerical study. Original files and derived arrays are not
+  published or shipped; exact subset and attribution are in the
+  [numeric research record](development/cpu-candidate-research.md#real-inputs-and-controls).
+  The optional local preparation/diagnostic used system netCDF, NumPy 2.3.5
+  (BSD) and python-zstandard 0.25.0 (BSD-3-Clause), with local notices;
+  no dependency or comparator binary is added to the product.
 - **Canterbury: eligible for local lossless evaluation and original measurements.**
   Preserve the publisher's complete fixed corpus and attribution. The
   [source and acquisition contract](neutron-public-corpus-benchmark.md)

@@ -12,6 +12,8 @@ endif()
 option(FLITZZIP_ENABLE_HIP "Build AMD HIP acceleration backend" ON)
 option(FLITZZIP_BUILD_GUI "Build native Windows GUI" ON)
 option(FLITZZIP_BUILD_TESTS "Build C++ test binaries" ON)
+option(FLITZZIP_BUILD_CPU_RESEARCH
+       "Build non-installed CPU numeric research probe" OFF)
 set(FLITZZIP_HIP_COVERAGE_MANIFEST
     ""
     CACHE FILEPATH "Qualified development-only HIP profiling object manifest")
@@ -784,6 +786,22 @@ flitzzip_copy_zstd_runtime(flitzzip_cli)
 flitzzip_copy_wimlib_runtime(flitzzip_cli)
 install(TARGETS flitzzip_cli RUNTIME DESTINATION bin)
 
+if(FLITZZIP_BUILD_CPU_RESEARCH)
+  add_executable(flitzzip_numeric_research
+                 tools/research/numeric_probe.cpp
+                 tools/research/numeric_transform.cpp
+                 tools/research/numeric_transform_tests.cpp)
+  target_link_libraries(flitzzip_numeric_research PRIVATE flitzzip_core)
+  flitzzip_copy_zstd_runtime(flitzzip_numeric_research)
+  if(MSVC)
+    target_compile_options(flitzzip_numeric_research
+                           PRIVATE /W4 /permissive- /EHsc)
+  else()
+    target_compile_options(flitzzip_numeric_research
+                           PRIVATE -Wall -Wextra -Wpedantic)
+  endif()
+endif()
+
 if(FLITZZIP_BUILD_GUI AND WIN32)
   set(FLITZZIP_BRAND_LOGO_SVG
       "${CMAKE_CURRENT_SOURCE_DIR}/resources/brand/flitzzip-logo.svg")
@@ -926,6 +944,12 @@ endif()
 
 if(FLITZZIP_BUILD_TESTS)
   enable_testing()
+  if(TARGET flitzzip_numeric_research)
+    add_test(NAME flitzzip_numeric_research_contracts
+             COMMAND flitzzip_numeric_research --self-test)
+    set_tests_properties(flitzzip_numeric_research_contracts PROPERTIES LABELS
+                                                                   correctness)
+  endif()
   if(WIN32)
     # This optional target exercises the same production timing owner without
     # linking HIP or app dependencies.

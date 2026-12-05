@@ -357,13 +357,27 @@ experimental reference format merely to win one synthetic fixture.
    exact match proof, full metadata/reference costs and selected
    recovery read amplification. Measure a bounded partial-delta
    alternative separately. Reject hash-only equality and unbounded
-   source retention.
+   source retention. **December 5 result:** 72 complete scratch
+   archives, 48 native/peer archives and independent readbacks establish
+   the size/selected-read tradeoff. The aligned delta nearly halves native
+   streaming size but ties tuned Zstd; shifted text and real project
+   history favor the tuned or patch peer. Keep this rejected wire outside
+   the product. Future partial reuse needs finer references or a bounded
+   base dictionary and a separate changed-member recovery holdout.
 3. In a separate CPU prototype, evaluate reversible numeric
    byte-plane/shuffle and delta candidates against the best ordinary
    Zstd frames. Count complete headers and transformations, preserve
    exact original bytes and independent source CRC, and retain the
    ordinary frame when a candidate is not smaller. Do not repurpose
    existing GPU-named stage IDs to carry a new CPU codec contract.
+   **December 5 result:** the isolated reversible numeric experiment
+   improves actual terrain and sea-temperature grid sizes against
+   high-effort peers; it provides no general win on household binary
+   measurements or project data. A non-installed C++20 development
+   target now implements checked reversible byte/bit planes, modular
+   delta and XOR, bounded sample selection and exact record readback.
+   Existing FLZIP format, production CLI and default compression are
+   unchanged. [Experiment and commands](docs/development/cpu-candidate-research.md)
 4. Advance a prototype only if it establishes a substantial complete
    archive advantage on independent real holdouts, not just a
    single repeated synthetic sequence. Record memory, creation,
@@ -375,6 +389,43 @@ experimental reference format merely to win one synthetic fixture.
    interoperability, old-reader compatibility decision and migration
    story. Qualify CPU on native hardware before considering GPU
    integration; the maintainer decides when a new format or beta ships.
+
+**Numeric candidate promotion sequence (not release work yet):**
+
+1. Build the optional native research target on the strong PC. Use the
+   tracked [exact input manifests](docs/benchmarks/corpora/cpu-research-dec05.json)
+   and fresh licensed independent binary holdouts; compare actual complete
+   file bytes against Zstd default and tuned levels 1, 5, 9, 19 and 22.
+   Keep derived arrays separate from literal input files and explicitly
+   preserve the adverse household and ordinary controls.
+2. Measure sustained RAM-only native create and restore-plus-CRC,
+   workspace and full process memory with independent record verification.
+   Sweep 64 KiB through 8 MiB block sizes and ordinary application worker
+   budgets; compare the eventual sample policy and plain baseline at the
+   same achieved ratio, not only the same numeric level. Keep high-effort
+   peer frames and exact static/archive byte manifests. Profile the sample
+   gate, byte-plane and bit-transpose kernels before optimizing them.
+3. Decide whether an explicit structured-numeric creation policy can
+   justify a new version. It must retain ordinary native blocks when
+   no gain is measured and have an independently bounded per-worker
+   scratch estimate. Existing default archives and all older reader
+   behavior remain unchanged. No file-extension or type guess is enough
+   to activate the default path.
+4. If approved, specify a separate CPU transform block, exact width and
+   prediction metadata, original extent, reversible tail convention and
+   checksum semantics. Keep the existing GPU stage IDs and versions
+   unchanged. Define old-reader refusal/upgrade behavior before writing
+   the new wire. Implement a serial CPU reader/writer with complete
+   independent byte readbacks before worker integration; do not add
+   recursive transform chains or an implicit external dictionary.
+5. Integrate the explicit policy into native batch creation, extraction,
+   verify and exact-member recovery with ordinary-format interoperability
+   kept separate. Qualify original and transformed payloads, mixed
+   raw/fill/Zstd stages, worker ownership and cancellation, selective
+   and occupied-destination recovery, compatibility fixtures and package
+   lifecycle. Retain exact release-candidate CPU tests and controls before
+   any default decision. GPU development/qualification and strong-machine
+   timings remain the maintainer's gates; no release is authorized here.
 
 ### CPU release rehearsal
 

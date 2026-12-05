@@ -1,0 +1,519 @@
+{
+  "schema_version": 1,
+  "scope": "Local CPU compression research; original and derived bytes retained privately, no payload distribution",
+  "reviewed": "2026-12-05",
+  "product_source": "ecd3b7c005ea1aec57207c04cc31d281e0703f47",
+  "hash_basis": "SHA-256 of actual acquired/derived data, not publisher-signed digest",
+  "numeric_inputs": [
+    {
+      "name": "globe-middle-i16.bin",
+      "bytes": 16588800,
+      "sha256": "a2871bef7d207c6f729bdf86d4160a38010a920bd47b7c3f521379eace62f977",
+      "source": "NOAA GLOBE v1 C10G literal rows",
+      "width": 2,
+      "layout": "little-endian signed int16 row-major; 10800 columns",
+      "row_start": 1600,
+      "row_end_exclusive": 2368,
+      "member_sha256": "17ac57d9a2315d6aa1a60044d151025c788efc74ce124c884dae66362c0d87d2",
+      "archive_sha256": "cefce8580f0fcc1aff61fc569de9b1b4d761277afef7f2943af9c2dd80ef2d95",
+      "url": "https://www.ngdc.noaa.gov/mgg/topo/data/elev/c10g.zip"
+    },
+    {
+      "name": "globe-late-i16.bin",
+      "bytes": 16588800,
+      "sha256": "d3abd8875384510a2b9aff92b491e39c3d2fe8434e76f16a13dc4202ec9c8c8d",
+      "source": "NOAA GLOBE v1 C10G literal rows",
+      "width": 2,
+      "layout": "little-endian signed int16 row-major; 10800 columns",
+      "row_start": 3200,
+      "row_end_exclusive": 3968,
+      "member_sha256": "17ac57d9a2315d6aa1a60044d151025c788efc74ce124c884dae66362c0d87d2",
+      "archive_sha256": "cefce8580f0fcc1aff61fc569de9b1b4d761277afef7f2943af9c2dd80ef2d95",
+      "url": "https://www.ngdc.noaa.gov/mgg/topo/data/elev/c10g.zip"
+    },
+    {
+      "name": "household-first-f64.bin",
+      "bytes": 18363184,
+      "sha256": "83108ba1f2cb803b09bf76ef6a29d748f0fd4554ab0ad614d2c28b9ac643d078",
+      "source": "UCI household excerpt derived",
+      "width": 8,
+      "layout": "seven interleaved IEEE binary64 measurements per original row; missing=canonical NaN",
+      "original_sha256": "89369af99a1428d8589bc63d9694810fd55f24c7ab8a891f8ee00bf640237fa0"
+    },
+    {
+      "name": "household-first-voltage-f32.bin",
+      "bytes": 1311656,
+      "sha256": "8dc5a6c8cdbe0c2fa999fbf4ada42fc8c9e2347dd94c87ea92b1bc223e063e5b",
+      "source": "UCI household excerpt derived",
+      "width": 4,
+      "layout": "Voltage measurement IEEE binary32 per original row; missing=canonical NaN",
+      "original_sha256": "89369af99a1428d8589bc63d9694810fd55f24c7ab8a891f8ee00bf640237fa0"
+    },
+    {
+      "name": "household-last-f64.bin",
+      "bytes": 18571280,
+      "sha256": "9ba3d84d938fe2d9709b7d77c61cc5f1f3d029391914b5fee7f5abdeeb599da2",
+      "source": "UCI household excerpt derived",
+      "width": 8,
+      "layout": "seven interleaved IEEE binary64 measurements per original row; missing=canonical NaN",
+      "original_sha256": "b4b12151a16565680377c298138e12162e980ff9d64def805a5ae35e894ec9ff"
+    },
+    {
+      "name": "household-last-voltage-f32.bin",
+      "bytes": 1326520,
+      "sha256": "bcb7db4a6b94be396df7274f181c20721c41fdc039cd9a9b74e1757dfd4ad12c",
+      "source": "UCI household excerpt derived",
+      "width": 4,
+      "layout": "Voltage measurement IEEE binary32 per original row; missing=canonical NaN",
+      "original_sha256": "b4b12151a16565680377c298138e12162e980ff9d64def805a5ae35e894ec9ff"
+    },
+    {
+      "name": "ersst-2001-f32.bin",
+      "bytes": 768960,
+      "sha256": "17ec8ca176de5cdcbef7fe7f06e092d68426916fbcbd16f0727e722ae8d3dcce",
+      "source": "NOAA ERSST v5 sst grids",
+      "width": 4,
+      "layout": "NC_FLOAT sst in native dimension order, serialized LE IEEE binary32; missing IEEE value preserved",
+      "sources": [
+        {
+          "name": "ersst.v5.200101.nc",
+          "bytes": 134832,
+          "sha256": "4026a3852ec86730c2d304d9852a555e5b4c2a266e57550a0bb9ac4e63129274",
+          "shape": [
+            1,
+            1,
+            89,
+            180
+          ],
+          "url": "https://www.ncei.noaa.gov/pub/data/cmb/ersst/v5/netcdf/ersst.v5.200101.nc"
+        },
+        {
+          "name": "ersst.v5.200102.nc",
+          "bytes": 134832,
+          "sha256": "28aa238cffbe804b2ea2c03543f51f7e2c39c0a0b2d145789ccc8c73d222884c",
+          "shape": [
+            1,
+            1,
+            89,
+            180
+          ],
+          "url": "https://www.ncei.noaa.gov/pub/data/cmb/ersst/v5/netcdf/ersst.v5.200102.nc"
+        },
+        {
+          "name": "ersst.v5.200103.nc",
+          "bytes": 134832,
+          "sha256": "5e22ced34d4cd62d6aa8003bd57734ee5d5afd975b755d3afcd04edfe2d9e39d",
+          "shape": [
+            1,
+            1,
+            89,
+            180
+          ],
+          "url": "https://www.ncei.noaa.gov/pub/data/cmb/ersst/v5/netcdf/ersst.v5.200103.nc"
+        },
+        {
+          "name": "ersst.v5.200104.nc",
+          "bytes": 134832,
+          "sha256": "636df41469438e5d4e30405e9868bef1ebd6c5c52ac996f0f834456ae33d9f87",
+          "shape": [
+            1,
+            1,
+            89,
+            180
+          ],
+          "url": "https://www.ncei.noaa.gov/pub/data/cmb/ersst/v5/netcdf/ersst.v5.200104.nc"
+        },
+        {
+          "name": "ersst.v5.200105.nc",
+          "bytes": 134832,
+          "sha256": "454289c508f15f1f98203d3eeca323b3e1bef6e3c03d7f183d09734302a4a800",
+          "shape": [
+            1,
+            1,
+            89,
+            180
+          ],
+          "url": "https://www.ncei.noaa.gov/pub/data/cmb/ersst/v5/netcdf/ersst.v5.200105.nc"
+        },
+        {
+          "name": "ersst.v5.200106.nc",
+          "bytes": 134832,
+          "sha256": "92d8a72cfb723ed00c3d71609acd367f594935e61646d03497f5bb1dd813b51d",
+          "shape": [
+            1,
+            1,
+            89,
+            180
+          ],
+          "url": "https://www.ncei.noaa.gov/pub/data/cmb/ersst/v5/netcdf/ersst.v5.200106.nc"
+        },
+        {
+          "name": "ersst.v5.200107.nc",
+          "bytes": 134832,
+          "sha256": "9fe1a298fdfd0483af7527b7dcad643c0f03d070b305d59d2cbcc02f5a16e306",
+          "shape": [
+            1,
+            1,
+            89,
+            180
+          ],
+          "url": "https://www.ncei.noaa.gov/pub/data/cmb/ersst/v5/netcdf/ersst.v5.200107.nc"
+        },
+        {
+          "name": "ersst.v5.200108.nc",
+          "bytes": 134832,
+          "sha256": "15db2ef6f6443c2e06a52cb51f2bc8c54e9784a0bdb5c731bf66fce65aec4949",
+          "shape": [
+            1,
+            1,
+            89,
+            180
+          ],
+          "url": "https://www.ncei.noaa.gov/pub/data/cmb/ersst/v5/netcdf/ersst.v5.200108.nc"
+        },
+        {
+          "name": "ersst.v5.200109.nc",
+          "bytes": 134832,
+          "sha256": "07fd2564f4592b5ad6a48d58642851b480aaf2abff9dee616e1151cd5dcac442",
+          "shape": [
+            1,
+            1,
+            89,
+            180
+          ],
+          "url": "https://www.ncei.noaa.gov/pub/data/cmb/ersst/v5/netcdf/ersst.v5.200109.nc"
+        },
+        {
+          "name": "ersst.v5.200110.nc",
+          "bytes": 134832,
+          "sha256": "2df5bef69f1de63e62f1df90e527d55386f4cba959846d81dbe807efde77b140",
+          "shape": [
+            1,
+            1,
+            89,
+            180
+          ],
+          "url": "https://www.ncei.noaa.gov/pub/data/cmb/ersst/v5/netcdf/ersst.v5.200110.nc"
+        },
+        {
+          "name": "ersst.v5.200111.nc",
+          "bytes": 134832,
+          "sha256": "cb0eea3453961211ce60f0f4bb19de22549be7f1410a3fb91dd8da4f77575f33",
+          "shape": [
+            1,
+            1,
+            89,
+            180
+          ],
+          "url": "https://www.ncei.noaa.gov/pub/data/cmb/ersst/v5/netcdf/ersst.v5.200111.nc"
+        },
+        {
+          "name": "ersst.v5.200112.nc",
+          "bytes": 134832,
+          "sha256": "31b8c16a09a9c100cb46378c7b00eb2c6f3e80a4c47b77d3ac49d5c2c636b97c",
+          "shape": [
+            1,
+            1,
+            89,
+            180
+          ],
+          "url": "https://www.ncei.noaa.gov/pub/data/cmb/ersst/v5/netcdf/ersst.v5.200112.nc"
+        }
+      ]
+    },
+    {
+      "name": "ersst-2024-f32.bin",
+      "bytes": 768960,
+      "sha256": "dedf61bda89666ea1a45a0673be88c1cd5d7a07b081cdfb57d2f4797fcc14e6d",
+      "source": "NOAA ERSST v5 sst grids",
+      "width": 4,
+      "layout": "NC_FLOAT sst in native dimension order, serialized LE IEEE binary32; missing IEEE value preserved",
+      "sources": [
+        {
+          "name": "ersst.v5.202401.nc",
+          "bytes": 168249,
+          "sha256": "b78d09910d2b5509826a3c68b02212bb9780790ec174f760c7200a2e1fa0744a",
+          "shape": [
+            1,
+            1,
+            89,
+            180
+          ],
+          "url": "https://www.ncei.noaa.gov/pub/data/cmb/ersst/v5/netcdf/ersst.v5.202401.nc"
+        },
+        {
+          "name": "ersst.v5.202402.nc",
+          "bytes": 168249,
+          "sha256": "9a29ad1e1c8c3818777604cbce00c1cf94c390e99fda6c6b183cf9bfec442169",
+          "shape": [
+            1,
+            1,
+            89,
+            180
+          ],
+          "url": "https://www.ncei.noaa.gov/pub/data/cmb/ersst/v5/netcdf/ersst.v5.202402.nc"
+        },
+        {
+          "name": "ersst.v5.202403.nc",
+          "bytes": 168249,
+          "sha256": "ceb419a46065083a3a8726db9095ce6234df5655f45b5af850591824ffebbf76",
+          "shape": [
+            1,
+            1,
+            89,
+            180
+          ],
+          "url": "https://www.ncei.noaa.gov/pub/data/cmb/ersst/v5/netcdf/ersst.v5.202403.nc"
+        },
+        {
+          "name": "ersst.v5.202404.nc",
+          "bytes": 168249,
+          "sha256": "60ae42cb16b0b68b330e0b9a2857a260a7249b691e13d5a76cdc50682d820dda",
+          "shape": [
+            1,
+            1,
+            89,
+            180
+          ],
+          "url": "https://www.ncei.noaa.gov/pub/data/cmb/ersst/v5/netcdf/ersst.v5.202404.nc"
+        },
+        {
+          "name": "ersst.v5.202405.nc",
+          "bytes": 168249,
+          "sha256": "66881ef99cd058f9e63be2a738f30274635b3242e8169ab0c2b4eac90c95b9e1",
+          "shape": [
+            1,
+            1,
+            89,
+            180
+          ],
+          "url": "https://www.ncei.noaa.gov/pub/data/cmb/ersst/v5/netcdf/ersst.v5.202405.nc"
+        },
+        {
+          "name": "ersst.v5.202406.nc",
+          "bytes": 168249,
+          "sha256": "0c11d9ad57b8e7e4da800baf4d5d889124f5e36da2ce7c5348a03017133ee43d",
+          "shape": [
+            1,
+            1,
+            89,
+            180
+          ],
+          "url": "https://www.ncei.noaa.gov/pub/data/cmb/ersst/v5/netcdf/ersst.v5.202406.nc"
+        },
+        {
+          "name": "ersst.v5.202407.nc",
+          "bytes": 168249,
+          "sha256": "fd4581035ad7a88af2b696d384690e1b2b8c20dee541e5f93e2a4b763adbc683",
+          "shape": [
+            1,
+            1,
+            89,
+            180
+          ],
+          "url": "https://www.ncei.noaa.gov/pub/data/cmb/ersst/v5/netcdf/ersst.v5.202407.nc"
+        },
+        {
+          "name": "ersst.v5.202408.nc",
+          "bytes": 168249,
+          "sha256": "ad456f678acb23e5a11e1402662d21e6ad5383b1c044ccb69e74363b1bccb928",
+          "shape": [
+            1,
+            1,
+            89,
+            180
+          ],
+          "url": "https://www.ncei.noaa.gov/pub/data/cmb/ersst/v5/netcdf/ersst.v5.202408.nc"
+        },
+        {
+          "name": "ersst.v5.202409.nc",
+          "bytes": 168249,
+          "sha256": "3160b1678bda8f2b3b3ffd9e39f7f6cce0c5245ed00631ad5757f706e3aee45e",
+          "shape": [
+            1,
+            1,
+            89,
+            180
+          ],
+          "url": "https://www.ncei.noaa.gov/pub/data/cmb/ersst/v5/netcdf/ersst.v5.202409.nc"
+        },
+        {
+          "name": "ersst.v5.202410.nc",
+          "bytes": 168249,
+          "sha256": "32bc7af7e274f9810e990c2d8b4d41b329c93e5aea94b7e2788871bbfe11fcb3",
+          "shape": [
+            1,
+            1,
+            89,
+            180
+          ],
+          "url": "https://www.ncei.noaa.gov/pub/data/cmb/ersst/v5/netcdf/ersst.v5.202410.nc"
+        },
+        {
+          "name": "ersst.v5.202411.nc",
+          "bytes": 168249,
+          "sha256": "1ceb51dd44d389c8aeb6af9cec5247976ba1e333fcb23f328a1295f43fb61dca",
+          "shape": [
+            1,
+            1,
+            89,
+            180
+          ],
+          "url": "https://www.ncei.noaa.gov/pub/data/cmb/ersst/v5/netcdf/ersst.v5.202411.nc"
+        },
+        {
+          "name": "ersst.v5.202412.nc",
+          "bytes": 168249,
+          "sha256": "3fc74409e01df1dc4b99dc99c4dee08b93bb5f577bc95c9e6b3b8edf0f307388",
+          "shape": [
+            1,
+            1,
+            89,
+            180
+          ],
+          "url": "https://www.ncei.noaa.gov/pub/data/cmb/ersst/v5/netcdf/ersst.v5.202412.nc"
+        }
+      ]
+    },
+    {
+      "name": "project-control.tar",
+      "bytes": 1054720,
+      "sha256": "72c191241b408be0557bb84180b44d16910abd4a2ebebf0f1dda5a6cca27a599",
+      "source": "FlitzZip owned project reference",
+      "width": null
+    },
+    {
+      "name": "opaque-control.bin",
+      "bytes": 16777216,
+      "sha256": "6210773a52beb9972eb7d36ab7717d7ef647b903fdde2344f5f231e9187bc91e",
+      "source": "seeded independent opaque bytes",
+      "width": null,
+      "seed": 506199
+    },
+    {
+      "name": "ieee-tail.bin",
+      "bytes": 1048579,
+      "sha256": "5a62a9706941d12483cba517f6a9062e3745324a082c44e6557f9977cb3977c8",
+      "source": "synthetic exact-bit edge control",
+      "width": 8
+    },
+    {
+      "name": "corpus-first.txt",
+      "bytes": 20971465,
+      "sha256": "89369af99a1428d8589bc63d9694810fd55f24c7ab8a891f8ee00bf640237fa0",
+      "source": "literal UCI text control",
+      "width": null
+    },
+    {
+      "name": "compressed-control.zst",
+      "bytes": 213866,
+      "sha256": "5a0706c94f45015c01f5923ca777b0b7a8bceb477797059653c33116d8048e9e",
+      "source": "already compressed project control",
+      "width": null
+    }
+  ],
+  "subfile_input_cases": {
+    "household-shift": [
+      {
+        "name": "a.bin",
+        "bytes": 20971465,
+        "sha256": "89369af99a1428d8589bc63d9694810fd55f24c7ab8a891f8ee00bf640237fa0"
+      },
+      {
+        "name": "b.bin",
+        "bytes": 20962455,
+        "sha256": "9a065d25d7f9e8798d3b49dcc76297235fcdf61385f4dba2a00d40342d625caa"
+      },
+      {
+        "name": "c.bin",
+        "bytes": 20971465,
+        "sha256": "89369af99a1428d8589bc63d9694810fd55f24c7ab8a891f8ee00bf640237fa0"
+      }
+    ],
+    "household-unique": [
+      {
+        "name": "a.bin",
+        "bytes": 20971465,
+        "sha256": "89369af99a1428d8589bc63d9694810fd55f24c7ab8a891f8ee00bf640237fa0"
+      },
+      {
+        "name": "b.bin",
+        "bytes": 20971454,
+        "sha256": "5e64e486503fa281e866dc2d5d7d4414b68975d5a8246c1ef42e303170005179"
+      },
+      {
+        "name": "c.bin",
+        "bytes": 20971499,
+        "sha256": "b4b12151a16565680377c298138e12162e980ff9d64def805a5ae35e894ec9ff"
+      }
+    ],
+    "opaque-near": [
+      {
+        "name": "a.bin",
+        "bytes": 33554432,
+        "sha256": "7b9b05bf71d229ead9927970000cc75f147102367318ec1939bfb1ab3a015ec9"
+      },
+      {
+        "name": "b.bin",
+        "bytes": 33554432,
+        "sha256": "588d58b3b11fc70799fa5cae7125fe3883fe6048d9f09ebd54bb57bf3da8f439"
+      },
+      {
+        "name": "c.bin",
+        "bytes": 33554432,
+        "sha256": "7b9b05bf71d229ead9927970000cc75f147102367318ec1939bfb1ab3a015ec9"
+      }
+    ],
+    "opaque-shift": [
+      {
+        "name": "a.bin",
+        "bytes": 33554432,
+        "sha256": "7b9b05bf71d229ead9927970000cc75f147102367318ec1939bfb1ab3a015ec9"
+      },
+      {
+        "name": "b.bin",
+        "bytes": 33558528,
+        "sha256": "1a9bdc34b6308c7cb951a0bf16441d75fd14601f7ba7d8740fe25c2dcfea1b0a"
+      },
+      {
+        "name": "c.bin",
+        "bytes": 33554432,
+        "sha256": "7b9b05bf71d229ead9927970000cc75f147102367318ec1939bfb1ab3a015ec9"
+      }
+    ],
+    "opaque-unique": [
+      {
+        "name": "a.bin",
+        "bytes": 33554432,
+        "sha256": "7b9b05bf71d229ead9927970000cc75f147102367318ec1939bfb1ab3a015ec9"
+      },
+      {
+        "name": "b.bin",
+        "bytes": 33554432,
+        "sha256": "04a520eb5b7566cd55b77179cc334dec9e15622010e30090c1883c9347a86f49"
+      },
+      {
+        "name": "c.bin",
+        "bytes": 33554432,
+        "sha256": "e99769fd2035b97d30fb5ecbd6ef493b9ab2b01696e2b23a14789051809d9dee"
+      }
+    ],
+    "project-history": [
+      {
+        "name": "a.bin",
+        "bytes": 1003520,
+        "sha256": "336fecbc76f554b9b2de327c73b36d9c4800f40f986e7a69b63bf7e246325c15"
+      },
+      {
+        "name": "b.bin",
+        "bytes": 1034240,
+        "sha256": "5f28e3a09341f72610dfd0b4c20ed57fdb7b4eb0b1b949f6420cf2de255e7f12"
+      },
+      {
+        "name": "c.bin",
+        "bytes": 1054720,
+        "sha256": "72c191241b408be0557bb84180b44d16910abd4a2ebebf0f1dda5a6cca27a599"
+      }
+    ]
+  }
+}

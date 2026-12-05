@@ -6,6 +6,18 @@ creation time. Record complete archive bytes alongside time and recovered
 bytes. Keep CPU release qualification and benchmark evidence tied to their
 respective executables. [Comparative methodology](../comparative-benchmark-methodology.md)
 
+## Next codec architecture candidates
+
+The December 5 independent partial-reference comparison nearly halves
+native streaming size for aligned changes, but tuned Zstd ties it and
+wins on shifted real data and source history. Do not change the existing
+wire for that result. Reversible numeric delta/byte and bit planes show
+substantial size gains on actual terrain and sea-temperature grids,
+including against high-effort Zstd, while ordinary and household controls
+favor the existing path. A bounded, opt-in development-only native
+probe now exists; it is not shipping compression or a native-machine
+throughput claim. [Exact research record and promotion gate](cpu-candidate-research.md)
+
 ## Exact FLZIP recovery
 
 `extract --member` uses each FLZIP entry's independent payload extent and
