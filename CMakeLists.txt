@@ -13,7 +13,7 @@ option(FLITZZIP_ENABLE_HIP "Build AMD HIP acceleration backend" ON)
 option(FLITZZIP_BUILD_GUI "Build native Windows GUI" ON)
 option(FLITZZIP_BUILD_TESTS "Build C++ test binaries" ON)
 option(FLITZZIP_BUILD_CPU_RESEARCH
-       "Build non-installed CPU numeric research probe" OFF)
+       "Build non-installed CPU compression research probe" OFF)
 set(FLITZZIP_HIP_COVERAGE_MANIFEST
     ""
     CACHE FILEPATH "Qualified development-only HIP profiling object manifest")
@@ -792,7 +792,10 @@ if(FLITZZIP_BUILD_CPU_RESEARCH)
                  tools/research/numeric_transform.cpp
                  tools/research/numeric_decimal.cpp
                  tools/research/numeric_transform_tests.cpp
-                 tools/research/numeric_decimal_tests.cpp)
+                 tools/research/numeric_decimal_tests.cpp
+                 tools/research/literal_columns.cpp
+                 tools/research/literal_codec.cpp
+                 tools/research/literal_columns_tests.cpp)
   target_link_libraries(flitzzip_numeric_research PRIVATE flitzzip_core)
   flitzzip_copy_zstd_runtime(flitzzip_numeric_research)
   if(MSVC)

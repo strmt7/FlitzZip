@@ -31,7 +31,10 @@ claim of general superiority over Zstd:
 | Ordinary unique inputs | No universal size or speed win; standalone Zstd remains faster in several comparisons. |
 
 The native hosted Windows CPU package qualification passed through
-[`ecd3b7c`](https://github.com/strmt7/FlitzZip/actions/runs/47522945887).
+[`1778111a`](https://github.com/strmt7/FlitzZip/actions/runs/47532607300),
+including the independent non-installed MSVC research build and exact
+readback contracts. Product binary sources remain the qualified
+`ecd3b7c` version.
 The matched cloud correctness suite has no new failure names.
 The final hardware-dependent CPU performance, physical storage,
 GPU and maintainer release decisions remain separate from correctness.
@@ -386,6 +389,15 @@ experimental reference format merely to win one synthetic fixture.
    probe. All ordinary/unique controls remain explicit. Do not deploy a
    decimal wire without canonical cross-reader IEEE reconstruction and
    native machine evidence. [Follow-up](docs/development/decimal-candidate-research.md)
+   A literal-column follow-up preserves every original CSV byte rather than
+   comparing derived arrays to literal text. Actual complete scratch archives
+   beat best tested Zstd by 29–42% on the three household excerpts and two
+   independent station CSVs, also beating the reviewed OpenZL v0.3.0 typed
+   CSV profile by 4–23%. Both independently chosen transportation CSVs
+   also win (21–36% versus Zstd, 7–16% versus OpenZL). OpenZL defeats the
+   native candidate on five of ten
+   real binary arrays, including both ERSST grids. Keep those losses and
+   ordinary text/binary controls, not just wins. [Literal and peer evidence](docs/development/literal-column-research.md)
 4. Advance a prototype only if it establishes a substantial complete
    archive advantage on independent real holdouts, not just a
    single repeated synthetic sequence. Record memory, creation,
@@ -437,6 +449,35 @@ experimental reference format merely to win one synthetic fixture.
    lifecycle. Retain exact release-candidate CPU tests and controls before
    any default decision. GPU development/qualification and strong-machine
    timings remain the maintainer's gates; no release is authorized here.
+
+**Literal column candidate promotion sequence (development only):**
+
+1. Reproduce the five literal input comparisons and the independent
+   transportation-table holdout, ordinary documents and unique/mixed
+   controls with the exact optional native research target. Preserve the
+   original text bytes, not a normalized CSV parse. Compare OpenZL generic
+   and schema-hinted profiles and ordinary/tuned Zstd and 7-Zip; report all
+   adverse results. No product build or install dependency is added.
+2. Measure admitted and rejected layout/lexical selection cost, peak
+   working set, per-worker scratch, verified creation, full restore and
+   selected-file restore. Sweep block sizes 64 KiB through 8 MiB, row
+   length, encoding, separator, field count, irregular headers, quoted
+   separators, CRLF/LF, variable fractional scales and missing fields.
+   Ensure the existing default policy remains byte-identical and don't
+   trade widespread speed for a narrow ratio improvement.
+3. Investigate inferred spatial prediction separately on real numeric
+   grid holdouts (and retain the structured-peer losses). Diagnose
+   exact field-level gains before increasing text search complexity.
+   Prefer compact integer/exception streams to expensive multi-pass
+   or arbitrary grammar parsing; no claim of general CSV semantics.
+4. Only after native strong-machine data, decide whether an explicit CPU
+   policy can justify a versioned record. Specify separator/layout/row
+   count, independent stream extents and exact lexical spelling rules;
+   bounded original/intermediate/stored sizes, bitmap order, bytewise
+   CRC and old-reader refusal. Build an independent reader and fixture
+   matrix; retain ordinary blocks and no new default. Integrate verified
+   publication, cancellation, selective recovery and package qualification
+   in that order. Existing GPU stages and archive readers are unchanged.
 
 ### CPU release rehearsal
 

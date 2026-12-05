@@ -20,6 +20,12 @@ controls remain on their baseline. These bounded, non-installed native
 probes are not shipping compression or native-machine throughput claims.
 [Grid research](cpu-candidate-research.md) · [Decimal research and promotion gate](decimal-candidate-research.md)
 
+The next literal-column experiment operates on the original text, not
+converted arrays. Its actual complete scratch archives save 29–42% against
+best tested Zstd and 4–23% against strict typed OpenZL on five real inputs.
+The stronger OpenZL peer also defeats several earlier numeric candidates;
+retain those controls. [Literal and structure-aware peer evidence](literal-column-research.md)
+
 ## Exact FLZIP recovery
 
 `extract --member` uses each FLZIP entry's independent payload extent and

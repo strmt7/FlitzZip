@@ -78,7 +78,24 @@ notice, verify the DLL SHA-256, and keep its process-local identity
 separate from the pinned FlitzZip product runtime. It is not a runtime
 upgrade or permission to redistribute the comparator.
 
+The separate OpenZL v0.3.0 Win64 demo CLI is eligible for local
+structure-aware diagnostic comparisons under its [exact tagged BSD-3-Clause
+license](https://github.com/meta/openzl/blob/v0.3.0/LICENSE), reviewed
+December 5, 2026. The official release asset digest, strict profile
+commands, exact readbacks, adverse controls and results are in the
+[literal column research record](development/literal-column-research.md).
+Keep the original notice locally. This is not a managed product runtime,
+permission to ship a comparator or a guarantee of peer format stability.
+
 ## Corpora And Published Material
+
+- **Bike Sharing: eligible under CC BY 4.0.** Hadi Fanaee-T (2013),
+  *Bike Sharing*, UCI Machine Learning Repository,
+  [DOI 10.24432/C5W894](https://doi.org/10.24432/C5W894),
+  [official dataset and license](https://archive.ics.uci.edu/dataset/275/bike+sharing+dataset).
+  The two exact original CSV members are pinned in the
+  [literal research manifest](benchmarks/corpora/literal-research-dec05.json).
+  Only original measurements, identities and attribution are published.
 
 - **Silesia: excluded from new runs and headline publication.** The
   [author page](https://sun.aei.polsl.pl/~sdeor/index.php?page=silesia) supplies

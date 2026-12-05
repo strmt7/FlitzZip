@@ -1,5 +1,6 @@
 #include "numeric_transform.hpp"
 #include "numeric_decimal.hpp"
+#include "literal_codec.hpp"
 
 #include "core/checksum.hpp"
 #include "zstd/zstd_runtime.hpp"
@@ -13,7 +14,9 @@
 #include <iostream>
 #include <memory>
 #include <stdexcept>
+#include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -21,6 +24,7 @@ namespace flitzzip::research {
 
 void test_numeric_transforms();
 void test_decimal_transforms();
+void test_literal_columns();
 
 namespace {
 
@@ -32,12 +36,27 @@ constexpr std::size_t kRecordBytes = 10U;
 constexpr std::size_t kFileHeaderBytes = 22U;
 constexpr std::size_t kSampleBytes = 32U * 1024U;
 constexpr std::uint8_t kDecimalRecordKind = 8U;
+constexpr std::uint8_t kLiteralRecordKind = 9U;
 constexpr std::array<std::uint8_t, 3> kWidths{2U, 4U, 8U};
 constexpr std::array<NumericMode, 6> kModes{NumericMode::Shuffle,       NumericMode::DeltaShuffle,
                                             NumericMode::XorShuffle,    NumericMode::BitPlane,
                                             NumericMode::DeltaBitPlane, NumericMode::XorBitPlane};
 
-enum class Policy { Plain, Sampled, Oracle, Decimal, Hybrid };
+enum class Policy { Plain, Sampled, Oracle, Decimal, Hybrid, Text, TextNumeric };
+
+bool is_text_policy(Policy policy) {
+    return policy == Policy::Text || policy == Policy::TextNumeric;
+}
+
+std::string_view schema_for_policy(Policy policy) {
+    if (is_text_policy(policy)) {
+        return "flitzzip.numeric-cpu-probe.v3";
+    }
+    if (policy == Policy::Decimal || policy == Policy::Hybrid) {
+        return "flitzzip.numeric-cpu-probe.v2";
+    }
+    return "flitzzip.numeric-cpu-probe.v1";
+}
 
 struct Counters {
     std::size_t screened_widths = 0;
@@ -349,7 +368,14 @@ Bytes encode_record(View source, Policy policy, CodecWorkspace& codec, Counters&
             }
         }
     };
-    if (policy == Policy::Oracle) {
+    if (is_text_policy(policy)) {
+        const auto encode = [&codec](View input) { return codec.encode(input); };
+        if (const auto payload =
+                encode_literal_payload(source, baseline * 97U / 100U, policy == Policy::TextNumeric, encode)) {
+            ++counters.full_trials;
+            result = make_record_kind(source.size(), *payload, kLiteralRecordKind, 0U);
+        }
+    } else if (policy == Policy::Oracle) {
         for (const auto width : kWidths) {
             for (const auto mode : kModes) {
                 consider(NumericTransform{mode, width});
@@ -381,6 +407,12 @@ void restore_record(View record, std::span<std::byte> output, CodecWorkspace& co
         std::ranges::copy(payload, output.begin());
     } else if (kind == kDecimalRecordKind) {
         codec.decode_decimal(payload, output, width);
+    } else if (kind == kLiteralRecordKind) {
+        if (width != 0U) {
+            throw std::runtime_error("literal research record width must be zero");
+        }
+        const auto decode = [&codec](View frame, std::span<std::byte> target) { codec.decode(frame, target, {}); };
+        decode_literal_payload(payload, output, decode);
     } else {
         if (kind > static_cast<unsigned>(NumericMode::XorBitPlane) + 1U) {
             throw std::runtime_error("invalid research numeric kind");
@@ -464,6 +496,48 @@ void test_record_codec() {
     std::cout << "numeric_codec_record_checks=" << checks << '\n';
 }
 
+// Purpose: Exercise complete literal research records with the pinned codec.
+// Inputs: None; literal row geometry, lexical codes and raw row exceptions.
+// Outputs: Independent frame and record readback; ordinary fallback stays bounded.
+void test_literal_codec() {
+    CodecWorkspace codec(64U * 1024U, 1);
+    std::string source;
+    for (unsigned row = 0U; row < 1000U; ++row) {
+        if (row == 0U || row == 913U) {
+            source += "irregular\n";
+        } else {
+            source += "constant;" + std::to_string(row) + ".01;" + std::to_string(row % 97U) + ".00;\n";
+        }
+    }
+    const auto input = std::as_bytes(std::span(source));
+    const auto encode = [&codec](View bytes) { return codec.encode(bytes); };
+    unsigned checks = 0;
+    for (const bool lexical : {false, true}) {
+        const auto payload = encode_literal_payload(input, input.size() - 1U, lexical, encode);
+        if (!payload) {
+            throw std::runtime_error("literal codec self-test lost its column record");
+        }
+        Bytes restored(input.size());
+        const auto record = make_record_kind(input.size(), *payload, kLiteralRecordKind, 0U);
+        restore_record(record, restored, codec);
+        if (!std::ranges::equal(input, restored)) {
+            throw std::runtime_error("literal codec self-test frame readback differs");
+        }
+        ++checks;
+        Counters counters;
+        const auto selected = encode_record(input, lexical ? Policy::TextNumeric : Policy::Text, codec, counters);
+        restore_record(selected, restored, codec);
+        if (!std::ranges::equal(input, restored) || counters.full_trials > 1U || counters.sample_frames != 0U) {
+            throw std::runtime_error("literal codec self-test bounded fallback differs");
+        }
+        ++checks;
+    }
+    if (encode_literal_payload(input, 10U, true, encode)) {
+        throw std::runtime_error("literal codec self-test exceeded payload budget");
+    }
+    std::cout << "literal_codec_record_checks=" << checks + 1U << '\n';
+}
+
 struct Summary {
     double encode_seconds = 0;
     double restore_seconds = 0;
@@ -537,9 +611,7 @@ void probe_file(const std::filesystem::path& path, std::uint64_t max_bytes, std:
         summary.original_crc != summary.restored_crc) {
         throw std::runtime_error("numeric research full-file extent or CRC differs");
     }
-    std::cout << std::setprecision(12)
-              << ((policy == Policy::Decimal || policy == Policy::Hybrid) ? "schema=flitzzip.numeric-cpu-probe.v2\n"
-                                                                          : "schema=flitzzip.numeric-cpu-probe.v1\n")
+    std::cout << std::setprecision(12) << "schema=" << schema_for_policy(policy) << '\n'
               << "decoded_bytes=" << summary.decoded_bytes << '\n'
               << "serialized_record_bytes=" << summary.record_bytes << '\n'
               << "modeled_file_bytes=" << summary.record_bytes + kFileHeaderBytes + name_bytes << '\n'
@@ -567,22 +639,20 @@ unsigned parse_unsigned(std::wstring_view text) {
 }
 
 Policy parse_policy(std::wstring_view text) {
-    if (text == L"plain") {
-        return Policy::Plain;
+    using Pair = std::pair<std::wstring_view, Policy>;
+    constexpr std::array policies{Pair{L"plain", Policy::Plain},
+                                  Pair{L"sampled", Policy::Sampled},
+                                  Pair{L"oracle", Policy::Oracle},
+                                  Pair{L"decimal", Policy::Decimal},
+                                  Pair{L"hybrid", Policy::Hybrid},
+                                  Pair{L"text", Policy::Text},
+                                  Pair{L"text-numeric", Policy::TextNumeric}};
+    for (const auto& [name, policy] : policies) {
+        if (text == name) {
+            return policy;
+        }
     }
-    if (text == L"sampled") {
-        return Policy::Sampled;
-    }
-    if (text == L"oracle") {
-        return Policy::Oracle;
-    }
-    if (text == L"decimal") {
-        return Policy::Decimal;
-    }
-    if (text == L"hybrid") {
-        return Policy::Hybrid;
-    }
-    throw std::invalid_argument("policy must be plain, sampled, oracle, decimal or hybrid");
+    throw std::invalid_argument("policy must be plain, sampled, oracle, decimal, hybrid, text or text-numeric");
 }
 
 }  // namespace
@@ -600,11 +670,13 @@ int wmain(int argc, wchar_t** argv) {
             test_numeric_transforms();
             test_decimal_transforms();
             test_record_codec();
+            test_literal_columns();
+            test_literal_codec();
             return 0;
         }
         if (argc != 6) {
             std::cerr << "Usage: flitzzip_numeric_research INPUT MAX_MIB BLOCK_KIB ZSTD_LEVEL "
-                         "plain|sampled|oracle|decimal|hybrid\n"
+                         "plain|sampled|oracle|decimal|hybrid|text|text-numeric\n"
                       << "       flitzzip_numeric_research --self-test\n";
             return 2;
         }
@@ -616,7 +688,7 @@ int wmain(int argc, wchar_t** argv) {
         if (max_mib < 1U || max_mib > 2048U || block_kib < 64U || block_kib > 8192U ||
             (block_kib & (block_kib - 1U)) != 0U || level < 1U || level > maximum_level) {
             throw std::invalid_argument("max MiB 1-2048, block KiB power-of-two 64-8192, "
-                                        "Zstd level 1-22 plain or 1-9 sampled/oracle/decimal/hybrid required");
+                                        "Zstd level 1-22 plain or 1-9 other research policies required");
         }
         probe_file(std::filesystem::path(argv[1]), std::uint64_t{max_mib} * kMiB, block_kib * 1024U,
                    static_cast<int>(level), policy);

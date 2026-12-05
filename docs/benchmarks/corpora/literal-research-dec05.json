@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "reviewed": "2026-12-05",
+  "scope": "Literal original source bytes; no reformatting, conversion or payload distribution",
+  "source_contracts": {
+    "household": "household-power-source.json",
+    "air-quality": "cpu-research-dec05.json",
+    "bike-sharing-source": {
+      "title": "Bike Sharing",
+      "authors": "Hadi Fanaee-T (2013)",
+      "doi": "https://doi.org/10.24432/C5W894",
+      "license": "https://creativecommons.org/licenses/by/4.0/",
+      "url": "https://archive.ics.uci.edu/dataset/275/bike+sharing+dataset",
+      "download_url": "https://archive.ics.uci.edu/static/public/275/bike+sharing+dataset.zip",
+      "archive_bytes": 279992,
+      "archive_sha256": "b70182d0d0508e9abbb79306ce5c0cec34869000f8220175ac83d11dbe845401",
+      "selection": "Both original CSV members (hour and day), selected before comparison; exact ZIP CRC and source bytes checked."
+    },
+    "repo-source": {
+      "commit": "1778111a847f7e1d79494ab48b8033ffcf3e79af",
+      "selection": "Original git blobs of README, plan and existing numeric manifest, selected as ordinary text controls."
+    }
+  },
+  "inputs": [
+    {
+      "name": "corpus-first.txt",
+      "bytes": 20971465,
+      "sha256": "89369af99a1428d8589bc63d9694810fd55f24c7ab8a891f8ee00bf640237fa0",
+      "source": "literal UCI household excerpt",
+      "sep": ";"
+    },
+    {
+      "name": "corpus-middle.txt",
+      "bytes": 20971454,
+      "sha256": "5e64e486503fa281e866dc2d5d7d4414b68975d5a8246c1ef42e303170005179",
+      "source": "literal UCI household excerpt",
+      "sep": ";"
+    },
+    {
+      "name": "corpus-last.txt",
+      "bytes": 20971499,
+      "sha256": "b4b12151a16565680377c298138e12162e980ff9d64def805a5ae35e894ec9ff",
+      "source": "literal UCI household excerpt",
+      "sep": ";"
+    },
+    {
+      "name": "air-quality-first.csv",
+      "bytes": 2835916,
+      "sha256": "a94fbcfc71708b6ffdc033360163d91efb7f675e496f6b5860929aa96b96351b",
+      "source": "literal UCI air-quality CSV member",
+      "sep": ","
+    },
+    {
+      "name": "air-quality-last.csv",
+      "bytes": 2871076,
+      "sha256": "ab1d6a356d6997a45f6d657ad47de1e05a4a08d4a7015b38a329a90665ab74d0",
+      "source": "literal UCI air-quality CSV member",
+      "sep": ","
+    },
+    {
+      "name": "bike-hour.csv",
+      "bytes": 1156736,
+      "sha256": "e03de4ee4ef4dc376ac6e04bf829673c6269e8eba5c60fa121640fa2f829504f",
+      "source": "bike-sharing-source",
+      "member": "hour.csv"
+    },
+    {
+      "name": "bike-day.csv",
+      "bytes": 57569,
+      "sha256": "a6bcf826782d3c0fbfdcbeead17cd0884185a0dafe8ff10cd48a874ee7ba18be",
+      "source": "bike-sharing-source",
+      "member": "day.csv"
+    },
+    {
+      "name": "repo-readme.md",
+      "bytes": 8035,
+      "sha256": "1414d1598f8d06ad13c5a4d5d824857a55cd9a125d439d3deeaa7211bd9dce9d",
+      "source": "repo-source",
+      "member": "README.md"
+    },
+    {
+      "name": "repo-plan.md",
+      "bytes": 106961,
+      "sha256": "28d54bf7957ddbce29a65c9c38e468fd4a6148cbb863920d58fe2b2b56ea5dc3",
+      "source": "repo-source",
+      "member": "IMPLEMENTATION_PLAN.md"
+    },
+    {
+      "name": "repo-manifest.json",
+      "bytes": 19717,
+      "sha256": "2a96b87b4021f5a08a613e9cab1d13feadf23a7477822fa5a377627ab08d6c31",
+      "source": "repo-source",
+      "member": "docs/benchmarks/corpora/cpu-research-dec05.json"
+    }
+  ]
+}
