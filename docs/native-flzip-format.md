@@ -205,10 +205,17 @@ within the same pinned source when the extent, decoded size, all block
 descriptors and expected CRC match.
 [Deduplicating writer](cli.md#store-repeated-files-once)
 
-These readback paths use a direct decoded CRC calculation for windows
-containing only Raw and Fill blocks. Raw block bytes are checked in order.
-A Fill block contributes the CRC of its repeated byte and length without
-producing a decoded buffer. Full extraction materializes the requested bytes.
+Explicit CPU verification computes decoded CRCs without retaining a full
+output window when every block supports the direct checksum route.
+Raw bytes are hashed in place. Fill and exact motifs contribute combined
+CRCs without producing a decoded buffer. Deflate, Zstd, structured and
+LZMA2 payloads are decoded into one largest-block scratch allocation per
+worker range and hashed immediately. Their independent CRCs combine in
+decoded order. Exact complete Zstd, structured and LZMA2 frames may reuse
+an earlier CRC or decoded output in the same worker range, subject to the
+bounded nearby-frame policy. Full extraction materializes the requested
+bytes. These implementation choices do not change the stored CRC or wire
+version.
 
 Selective restore uses the file's existing absolute payload offset and block
 descriptors. The reader admits archive-wide metadata and path relationships,

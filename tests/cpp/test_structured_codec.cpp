@@ -1,5 +1,6 @@
 #include "core/archive.hpp"
 #include "core/archive_blocks.hpp"
+#include "core/checksum.hpp"
 #include "core/structured/structured_codec.hpp"
 #include "core/structured/structured_memory.hpp"
 #include "core/result.hpp"
@@ -133,9 +134,18 @@ TEST_CASE(flzip_cpu_structured_native_block_roundtrip) {
         REQUIRE_TRUE(encoded.payload.size() < ordinary.payload.size());
         REQUIRE_TRUE(flitzzip::block_table_contains_cpu_only(encoded.blocks));
         REQUIRE_TRUE(flitzzip::block_kind_has_payload(encoded.blocks[0].kind));
-        std::vector<std::byte> output(input.size());
-        flitzzip::decode_chunk_cpu(encoded.payload, encoded.blocks, output, options);
-        REQUIRE_EQ(output, input);
+        for (const auto workers : {1U, 2U}) {
+            options.worker_count = workers;
+            const auto crc = flitzzip::crc_ordinary_cpu_chunk(encoded.payload, encoded.blocks, input.size(), options);
+            REQUIRE_TRUE(crc.has_value());
+            REQUIRE_EQ(*crc, flitzzip::crc32(input));
+            std::vector<std::byte> output(input.size());
+            flitzzip::decode_chunk_cpu(encoded.payload, encoded.blocks, output, options);
+            REQUIRE_EQ(output, input);
+            std::ranges::fill(std::span(output).first(2U * block_bytes), std::byte{0});
+            flitzzip::decode_cpu_only_blocks_cpu(encoded.payload, encoded.blocks, output, options);
+            REQUIRE_EQ(output, input);
+        }
     }
 }
 

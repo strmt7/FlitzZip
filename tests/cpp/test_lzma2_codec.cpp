@@ -1,5 +1,6 @@
 #include "core/archive.hpp"
 #include "core/archive_blocks.hpp"
+#include "core/checksum.hpp"
 #include "core/lzma2_codec.hpp"
 #include "core/result.hpp"
 #include "test_flzip_helpers.hpp"
@@ -147,6 +148,58 @@ TEST_CASE(flzip_cpu_lzma2_portfolio_archive_roundtrip) {
         }
         std::ifstream restored(destination / "prose.txt", std::ios::binary);
         REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(restored), {}), text);
+    }
+}
+
+// Purpose: Exercise direct block CRCs and complete restoration of repeated mixed CPU frames.
+// Inputs: Two alternating independently compressed 512 KiB blocks, fill and a short raw tail.
+// Outputs: Exact combined CRC, complete recovery and CPU-only recovery within disjoint worker ranges.
+TEST_CASE(flzip_cpu_lzma2_repeated_mixed_frame_crc) {
+    constexpr std::uint32_t block_bytes = 512U * 1024U;
+    const auto prose = prose_fixture();
+    const std::string first = prose + prose.substr(0U, block_bytes - prose.size());
+    REQUIRE_EQ(first.size(), block_bytes);
+    std::string pair = first;
+    for (std::uint32_t i = 0; i < block_bytes / 4U; ++i) {
+        const auto word = i * 101U + (i / 97U) * 19U;
+        for (unsigned lane = 0; lane < 4U; ++lane) {
+            pair += static_cast<char>(word >> (lane * 8U));
+        }
+    }
+    std::string contents = pair + pair + pair + pair;
+    contents.append(block_bytes, 'Q');
+    contents.append("\x11\0\x17", 3U);
+    const auto input = std::as_bytes(std::span(contents));
+    flitzzip::ArchiveCodecOptions options{.block_size = block_bytes,
+                                          .worker_count = 1U,
+                                          .compression_level = 9,
+                                          .cpu_maximum = true,
+                                          .cpu_structured = true,
+                                          .cpu_lzma2 = true};
+    const auto encoded = flitzzip::encode_chunk_cpu(input, options);
+    REQUIRE_EQ(encoded.blocks.size(), 10U);
+    for (std::size_t i = 0; i < 8U; ++i) {
+        const auto& block = encoded.blocks[i];
+        const auto& reference = encoded.blocks[i % 2U];
+        REQUIRE_EQ(block.kind, i % 2U == 0U ? flitzzip::BlockKind::CpuLzma2 : flitzzip::BlockKind::CpuStructured);
+        REQUIRE_EQ(block.encoded_len, reference.encoded_len);
+        REQUIRE_TRUE(
+            std::ranges::equal(std::span(encoded.payload).subspan(block.encoded_offset, block.encoded_len),
+                               std::span(encoded.payload).subspan(reference.encoded_offset, reference.encoded_len)));
+    }
+    REQUIRE_EQ(encoded.blocks[8].kind, flitzzip::BlockKind::Fill);
+    REQUIRE_EQ(encoded.blocks[9].kind, flitzzip::BlockKind::Raw);
+    for (const auto workers : {1U, 2U, 4U}) {
+        options.worker_count = workers;
+        const auto crc = flitzzip::crc_ordinary_cpu_chunk(encoded.payload, encoded.blocks, input.size(), options);
+        REQUIRE_TRUE(crc.has_value());
+        REQUIRE_EQ(*crc, flitzzip::crc32(input));
+        std::vector<std::byte> output(input.size());
+        flitzzip::decode_chunk_cpu(encoded.payload, encoded.blocks, output, options);
+        REQUIRE_TRUE(std::ranges::equal(output, input));
+        std::ranges::fill(std::span(output).first(8U * block_bytes), std::byte{0});
+        flitzzip::decode_cpu_only_blocks_cpu(encoded.payload, encoded.blocks, output, options);
+        REQUIRE_TRUE(std::ranges::equal(output, input));
     }
 }
 

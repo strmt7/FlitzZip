@@ -599,10 +599,13 @@ candidate threshold or installed runtime dependency changes.
   hold; do not silently use it for new benchmarks. Use the
   reviewed licensed inputs and explicit source SHA-256 receipts,
   with no payload redistribution.
-- Next extend the existing CPU checksum-only verification and
-  exact repeated-frame reuse to the new CPU methods, then check
-  real repeated and mixed archives against both earlier product
-  profiles. Preserve full/selected restoration and old wire bytes.
+- The [direct structured and LZMA2 CPU readback checkpoint](competitive-performance.md#direct-structured-and-lzma2-cpu-readback)
+  extends checksum-only verification and exact repeated-frame
+  reuse to both native methods. Keep full/selected restoration
+  and old wire bytes in the regression matrix.
+- Compare the complete fixed Canterbury cohort and a separate
+  practical speed/size matrix with current Zstd and 7-Zip.
+  Distinguish exact native archive size from standalone frame size.
 
 ## Phase 5 — Release and physical-machine handoff
 

@@ -211,6 +211,12 @@ ranges also overlap; creation/verify/restore wall deltas are
 but retain the remaining restore deviation for physical-machine
 comparison. No broad default performance claim is made.
 
+The subsequent
+[direct readback checkpoint](competitive-performance.md#direct-structured-and-lzma2-cpu-readback)
+extends the checksum-only and bounded exact-frame reuse routes to
+the native LZMA2 and structured methods. These decoder changes
+preserve the encoder selection and all recorded wire bytes.
+
 ## Native candidate implementation and remaining acceptance gates
 
 1. Extract the exact pinned SDK 26.06 archive in an isolated

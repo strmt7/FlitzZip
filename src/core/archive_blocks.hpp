@@ -142,9 +142,9 @@ void decode_cpu_only_blocks_cpu(std::span<const std::byte> payload, std::span<co
 void decode_chunk_cpu(std::span<const std::byte> payload, std::span<const BlockDescriptor> blocks,
                       std::span<std::byte> output, const ArchiveCodecOptions& options);
 
-// Purpose: Verify ordinary native CPU frames without materializing a full decoded window.
+// Purpose: Verify supported native CPU frames without materializing a full decoded window.
 // Inputs: Bounded payload and block table, exact decoded byte count, and CPU worker options.
-// Outputs: Combined CRC or empty for a nonordinary method; invalid admitted CPU layouts/frames throw.
+// Outputs: Combined CRC or empty for an unsupported direct-CRC method; invalid admitted CPU layouts/frames throw.
 std::optional<std::uint32_t> crc_ordinary_cpu_chunk(std::span<const std::byte> payload,
                                                     std::span<const BlockDescriptor> blocks, std::size_t output_size,
                                                     const ArchiveCodecOptions& options);

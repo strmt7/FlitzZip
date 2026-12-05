@@ -878,12 +878,18 @@ static void materialize_byte_plane_cpu(std::span<const std::byte> encoded, const
     std::ranges::copy(std::span(transformed).subspan(tail_offset), output.subspan(tail_offset).begin());
 }
 
-// Purpose: Identify two identical, sufficiently compressed independent Zstandard frames.
-// Inputs: Previously validated payload and nearby block descriptors from the same worker range.
-// Outputs: True only when both frames decode to the same extent and all their encoded bytes agree.
-bool equal_reusable_zstd_frames(std::span<const std::byte> payload, const BlockDescriptor& previous,
-                                const BlockDescriptor& current, bool probe_quarters = false) {
-    return previous.kind == BlockKind::CpuZstd && current.kind == BlockKind::CpuZstd &&
+// Purpose: Identify independent CPU frames where exact encoded equality can avoid a complete decode.
+// Inputs: One admitted top-level encoding kind. Outputs: True for the independently framed full-block methods.
+bool reusable_cpu_frame_kind(BlockKind kind) noexcept {
+    return kind == BlockKind::CpuZstd || kind == BlockKind::CpuStructured || kind == BlockKind::CpuLzma2;
+}
+
+// Purpose: Identify two identical, sufficiently compressed native CPU frames.
+// Inputs: Previously validated payload and nearby descriptors from the same worker range.
+// Outputs: True only when method, decoded extent and all encoded bytes agree.
+bool equal_reusable_cpu_frames(std::span<const std::byte> payload, const BlockDescriptor& previous,
+                               const BlockDescriptor& current, bool probe_quarters = false) {
+    return previous.kind == current.kind && reusable_cpu_frame_kind(current.kind) &&
            previous.uncompressed_len == current.uncompressed_len &&
            current.encoded_len <= current.uncompressed_len / 2U &&
            equal_cpu_block_bytes(
@@ -902,6 +908,38 @@ void materialize_structured_block_cpu(std::span<const std::byte> encoded, std::s
     context->restore_compact_payload(encoded, output);
 }
 
+// Exclusive CPU decode state for one worker range. Only the decoder actually
+// selected by a recorded kind allocates context or inverse scratch.
+struct CpuDecodeWorkspace {
+    ZstdDecodeContext zstd;
+    std::unique_ptr<structured::StructuredCodecWorkspace> structured_codec;
+};
+
+// Purpose: Materialize one admitted CPU-only compressed block with the shared worker state.
+// Inputs: Stable payload, admitted descriptor, exact exclusive output and reusable range owner.
+// Outputs: All original bytes, or throws before CRC/publication on codec failure.
+void materialize_cpu_compressed_block(std::span<const std::byte> payload, const BlockDescriptor& block,
+                                      std::span<std::byte> output, CpuDecodeWorkspace& workspace) {
+    if (block.kind == BlockKind::Deflate) {
+        inflate_deflate_block(payload, block.encoded_offset, block.encoded_len, output);
+        return;
+    }
+    const auto encoded = payload.subspan(static_cast<std::size_t>(block.encoded_offset), block.encoded_len);
+    switch (block.kind) {
+    case BlockKind::CpuZstd:
+        materialize_zstd_block_cpu(encoded, output, workspace.zstd);
+        return;
+    case BlockKind::CpuStructured:
+        materialize_structured_block_cpu(encoded, output, workspace.structured_codec);
+        return;
+    case BlockKind::CpuLzma2:
+        restore_native_lzma2_payload(encoded, output);
+        return;
+    default:
+        throw ArchiveError("unsupported native CPU compressed block");
+    }
+}
+
 // Purpose: Copy, fill, inflate, or expand decoded blocks over a validated block table.
 // Inputs: `payload`, `blocks`, `offsets`, `output`, and `worker_count` describe bounded decode work.
 // Outputs: Writes decoded bytes into `output`.
@@ -909,8 +947,7 @@ void materialize_blocks_cpu(std::span<const std::byte> payload, std::span<const 
                             std::span<const std::size_t> offsets, std::span<std::byte> output,
                             std::uint32_t worker_count) {
     run_parallel_ranges(blocks.size(), worker_count, [&](std::size_t begin, std::size_t end) {
-        ZstdDecodeContext context;
-        std::unique_ptr<structured::StructuredCodecWorkspace> structured_context;
+        CpuDecodeWorkspace workspace;
         std::uint32_t second_misses = 0U;
         for (std::size_t i = begin; i < end; ++i) {
             const auto& block = blocks[i];
@@ -921,28 +958,20 @@ void materialize_blocks_cpu(std::span<const std::byte> payload, std::span<const 
             } else if (block.kind == BlockKind::Raw) {
                 std::copy_n(payload.data() + static_cast<std::size_t>(block.encoded_offset), len,
                             output.data() + out_pos);
-            } else if (block.kind == BlockKind::Deflate) {
-                inflate_deflate_block(payload, block.encoded_offset, block.encoded_len, output.subspan(out_pos, len));
-            } else if (block.kind == BlockKind::CpuZstd) {
-                const auto encoded = payload.subspan(static_cast<std::size_t>(block.encoded_offset), block.encoded_len);
-                // The entire table is validated before materialization. Within
-                // this worker's range, earlier output is already complete.
-                // Limit equality traffic to sufficiently compressed frames.
-                if (const auto previous = find_recent_cpu_block(begin, i, second_misses, [&](std::size_t candidate) {
-                        return equal_reusable_zstd_frames(payload, blocks[candidate], block, i - candidate > 1U);
-                    })) {
-                    std::copy_n(output.data() + offsets[*previous], len, output.data() + out_pos);
-                    continue;
+            } else if (is_cpu_compressed_kind(block.kind)) {
+                // The validated table and this disjoint worker range ensure
+                // a referenced earlier output is complete. Deflate tails
+                // retain their existing direct decode path.
+                if (reusable_cpu_frame_kind(block.kind)) {
+                    if (const auto previous =
+                            find_recent_cpu_block(begin, i, second_misses, [&](std::size_t candidate) {
+                                return equal_reusable_cpu_frames(payload, blocks[candidate], block, i - candidate > 1U);
+                            })) {
+                        std::copy_n(output.data() + offsets[*previous], len, output.data() + out_pos);
+                        continue;
+                    }
                 }
-                materialize_zstd_block_cpu(encoded, output.subspan(out_pos, len), context);
-            } else if (block.kind == BlockKind::CpuStructured) {
-                materialize_structured_block_cpu(
-                    payload.subspan(static_cast<std::size_t>(block.encoded_offset), block.encoded_len),
-                    output.subspan(out_pos, len), structured_context);
-            } else if (block.kind == BlockKind::CpuLzma2) {
-                restore_native_lzma2_payload(
-                    payload.subspan(static_cast<std::size_t>(block.encoded_offset), block.encoded_len),
-                    output.subspan(out_pos, len));
+                materialize_cpu_compressed_block(payload, block, output.subspan(out_pos, len), workspace);
             } else if (block.kind == BlockKind::Pattern) {
                 materialize_pattern_cpu(payload.subspan(static_cast<std::size_t>(block.encoded_offset),
                                                         static_cast<std::size_t>(block.encoded_len)),
@@ -1324,26 +1353,12 @@ void decode_cpu_only_blocks_cpu(std::span<const std::byte> payload, std::span<co
     }
     const auto offsets = validate_decode_blocks(payload, blocks, output.size());
     run_parallel_ranges(blocks.size(), options.worker_count, [&](std::size_t begin, std::size_t end) {
-        ZstdDecodeContext context;
-        std::unique_ptr<structured::StructuredCodecWorkspace> structured_context;
+        CpuDecodeWorkspace workspace;
         for (std::size_t i = begin; i < end; ++i) {
             const auto& block = blocks[i];
-            if (block.kind == BlockKind::Deflate) {
-                inflate_deflate_block(payload, block.encoded_offset, block.encoded_len,
-                                      output.subspan(offsets[i], static_cast<std::size_t>(block.uncompressed_len)));
-            } else if (block.kind == BlockKind::CpuZstd) {
-                materialize_zstd_block_cpu(payload.subspan(static_cast<std::size_t>(block.encoded_offset),
-                                                           static_cast<std::size_t>(block.encoded_len)),
-                                           output.subspan(offsets[i], static_cast<std::size_t>(block.uncompressed_len)),
-                                           context);
-            } else if (block.kind == BlockKind::CpuStructured) {
-                materialize_structured_block_cpu(
-                    payload.subspan(static_cast<std::size_t>(block.encoded_offset), block.encoded_len),
-                    output.subspan(offsets[i], block.uncompressed_len), structured_context);
-            } else if (block.kind == BlockKind::CpuLzma2) {
-                restore_native_lzma2_payload(
-                    payload.subspan(static_cast<std::size_t>(block.encoded_offset), block.encoded_len),
-                    output.subspan(offsets[i], block.uncompressed_len));
+            if (is_cpu_compressed_kind(block.kind)) {
+                materialize_cpu_compressed_block(payload, block, output.subspan(offsets[i], block.uncompressed_len),
+                                                 workspace);
             }
         }
     });
@@ -1367,8 +1382,8 @@ void decode_chunk_cpu(std::span<const std::byte> payload, std::span<const BlockD
 // Purpose: Identify frames whose logical CRC can be computed without the full-window decoder.
 // Inputs: One block descriptor. Outputs: True for ordinary CPU and proof-bounded sparse motif methods.
 static bool ordinary_crc_block(const BlockDescriptor& block) {
-    return block.kind == BlockKind::Raw || block.kind == BlockKind::Fill || block.kind == BlockKind::Deflate ||
-           block.kind == BlockKind::CpuZstd || block.kind == BlockKind::Pattern ||
+    return block.kind == BlockKind::Raw || block.kind == BlockKind::Fill || is_cpu_compressed_kind(block.kind) ||
+           block.kind == BlockKind::Pattern ||
            (block.kind == BlockKind::GpuSparsePattern &&
             block.encoded_len < minimum_cpu_trial_bytes(block.uncompressed_len));
 }
@@ -1406,12 +1421,12 @@ static std::uint32_t crc_sparse_pattern(std::span<const std::byte> payload, std:
 
 // Purpose: Compute independent ordinary block CRCs within one bounded worker range.
 // Inputs: Validated payload/table, disjoint checksum slots and this worker's contiguous indices.
-// Outputs: Stores each decoded CRC; reuses one exclusive scratch allocation and independent Zstd context.
+// Outputs: Stores each decoded CRC; reuses one exclusive scratch allocation and lazily selected CPU decoder.
 static void crc_ordinary_cpu_range(std::span<const std::byte> payload, std::span<const BlockDescriptor> blocks,
                                    std::span<std::uint32_t> checksums, std::size_t begin, std::size_t end) {
     std::size_t scratch_bytes = 0U;
     for (std::size_t i = begin; i < end; ++i) {
-        if (blocks[i].kind == BlockKind::Deflate || blocks[i].kind == BlockKind::CpuZstd) {
+        if (is_cpu_compressed_kind(blocks[i].kind)) {
             scratch_bytes = std::max(scratch_bytes, static_cast<std::size_t>(blocks[i].uncompressed_len));
         }
     }
@@ -1419,7 +1434,7 @@ static void crc_ordinary_cpu_range(std::span<const std::byte> payload, std::span
     if (scratch_bytes != 0U) {
         scratch = std::make_unique_for_overwrite<std::byte[]>(scratch_bytes);
     }
-    ZstdDecodeContext context;
+    CpuDecodeWorkspace workspace;
     std::uint32_t second_misses = 0U;
     for (std::size_t i = begin; i < end; ++i) {
         const auto& block = blocks[i];
@@ -1436,26 +1451,20 @@ static void crc_ordinary_cpu_range(std::span<const std::byte> payload, std::span
                 crc_sparse_pattern(payload.subspan(static_cast<std::size_t>(block.encoded_offset), block.encoded_len),
                                    block.uncompressed_len);
         } else if (const auto previous = find_recent_cpu_block(begin, i, second_misses, [&](std::size_t candidate) {
-                       return equal_reusable_zstd_frames(payload, blocks[candidate], block, i - candidate > 1U);
+                       return equal_reusable_cpu_frames(payload, blocks[candidate], block, i - candidate > 1U);
                    })) {
             checksums[i] = checksums[*previous];
         } else {
             const std::span decoded(scratch.get(), static_cast<std::size_t>(block.uncompressed_len));
-            if (block.kind == BlockKind::Deflate) {
-                inflate_deflate_block(payload, block.encoded_offset, block.encoded_len, decoded);
-            } else {
-                materialize_zstd_block_cpu(
-                    payload.subspan(static_cast<std::size_t>(block.encoded_offset), block.encoded_len), decoded,
-                    context);
-            }
+            materialize_cpu_compressed_block(payload, block, decoded, workspace);
             checksums[i] = crc32(decoded);
         }
     }
 }
 
-// Purpose: Verify ordinary native CPU frames without materializing a full decoded window.
+// Purpose: Verify supported native CPU frames without materializing a full decoded window.
 // Inputs: Bounded payload/table, exact decoded size and shared CPU worker options.
-// Outputs: Combined decoded CRC or empty for other methods; invalid ordinary frames throw.
+// Outputs: Combined decoded CRC or empty for other methods; invalid CPU frames throw.
 std::optional<std::uint32_t> crc_ordinary_cpu_chunk(std::span<const std::byte> payload,
                                                     std::span<const BlockDescriptor> blocks, std::size_t output_size,
                                                     const ArchiveCodecOptions& options) {

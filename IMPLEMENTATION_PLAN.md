@@ -118,10 +118,17 @@ median verified creation improves 17.3% internally and
 11.4% wall (11/12 workloads improve). Default controls
 show no confirmed broad regression.
 [Native reference reuse](docs/development/structured-profile-promotion.md#reuse-the-measured-native-base-frame)
-Next extend direct CPU CRC verification and repeat-frame
-recovery for both new methods, keep defaults unchanged
-and defer physical CPU/GPU qualification until the
-reference machine is available. [Reusable engine checkpoint](docs/development/structured-profile-promotion.md#reusable-engine-checkpoint)
+Direct CPU CRC verification and exact nearby-frame recovery
+now cover both new methods. All five actual archive cases
+restore exactly; three constructed repeat cases reduce median
+internal verify time 55–85%, with disjoint ranges. Record the
+unique and recovery adverse controls rather than claim a general
+speedup. [Direct readback checkpoint](docs/development/competitive-performance.md#direct-structured-and-lzma2-cpu-readback)
+Next run the complete fixed Canterbury cohort and a separate
+practical verified-create/restore matrix against current peers.
+Keep defaults unchanged and defer physical CPU/GPU qualification
+until the reference machine is available.
+[Reusable engine checkpoint](docs/development/structured-profile-promotion.md#reusable-engine-checkpoint)
 
 The optional non-installed research now materializes exact structured
 archives: six actual numeric/table sources are 27–48% smaller than

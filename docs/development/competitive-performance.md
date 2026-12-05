@@ -1495,6 +1495,9 @@ publication or archive format changes. Aggregate scratch stays below
 the full decoded extent, since each range's largest compressed block
 is no larger than its own decoded bytes.
 
+The later [structured and LZMA2 readback checkpoint](#direct-structured-and-lzma2-cpu-readback)
+extends this route to methods 14 and 15.
+
 The `07e8ebe` baseline and candidate verified real native archives
 from the same eight workloads used above; five included standalone
 Zstd 1.6.0 checksummed frames. The initial series covered 203 verify
@@ -2410,3 +2413,81 @@ or throughput claim follows. Full native/peer commands, source
 and archive identities, prior/current diagnostic DLL build logs
 and exact timing records remain locally in
 competitive-cpu/dec05-recent-block-reuse.
+
+### Direct structured and LZMA2 CPU readback
+
+Native methods 14 and 15 now share the existing direct CPU CRC route
+with Deflate and Zstd. Each worker lazily owns its selected decoder and
+one largest compressed-block scratch allocation. The sum of those scratch
+extents stays within the decoded window, and structured/LZMA2 decoder
+admission remains unchanged. Raw, Fill and exact motif paths remain
+unchanged. CRC composition follows descriptor order, with the same
+complete decoded-file CRC.
+
+Full CPU restoration and the direct CRC route also share the existing
+bounded two-result frame reuse policy across the three independent
+CPU codecs (Zstd, structured and LZMA2): require matching method,
+decoded length, encoded length at most half the decoded extent and
+complete encoded-byte equality, not just sampled agreement. The
+second-probe limit and range boundaries stay unchanged. Full recovery
+copies a completed decoded extent; checksum-only work reuses the
+completed block CRC. No new wire kind, runtime dependency or encoder
+policy is required.
+
+The five fixed actual-archive cases use the earlier exact source receipts:
+four repetitions of the first 8 MiB of the NOAA globe integer extent;
+eight repetitions of the first 1 MiB of the SQLite amalgamation excerpt;
+four alternating 512 KiB prefixes of those sources followed by one
+512 KiB fill and a three-byte raw tail; and complete World192 prose and
+UCI air-quality CSV extents as nonrepeated controls. These constructed
+repetition cases are deliberately targeted, not estimates of natural
+duplicate frequency. All three predeclared block-kind distributions
+match actual recorded frames (14-only, 15-only, and four each of 14/15
+plus Fill and Raw respectively). The prior and final writers produce
+identical complete archives; independent readers and every actual
+restore check original SHA-256. Five alternating pairs measure the
+same immutable archive at one CPU worker; an additional two-worker
+verify and restore confirms exact recovery in every case.
+
+| Source | Verify internal ms, prior / current | Verify wall ms | Restore internal ms | Restore wall ms |
+| --- | ---: | ---: | ---: | ---: |
+| Globe repeated | 65.9 / 24.4 | 161.0 / 124.4 | 112.6 / 120.0 | 214.7 / 208.7 |
+| SQLite repeated | 87.0 / 13.3 | 186.4 / 122.7 | 94.7 / 31.5 | 199.0 / 132.6 |
+| Mixed repeated | 35.2 / 15.9 | 133.6 / 116.6 | 42.6 / 28.3 | 140.7 / 126.6 |
+| World192 prose | 22.9 / 23.0 | 120.3 / 117.5 | 27.5 / 28.3 | 121.6 / 126.0 |
+| Air-quality CSV | 25.0 / 26.5 | 120.2 / 131.0 | 31.1 / 30.6 | 133.0 / 138.6 |
+
+All three repeated verification internal ranges are disjoint in
+the favorable direction (55–85% lower medians); the Globe and SQLite
+verify wall ranges and mixed restore internal ranges are also disjoint
+and favorable. The other fourteen ranges overlap. Retain the adverse
+Globe restoration internal median (+6.6%), World192 restoration
+(+2.9% internal, +3.6% wall), and the CSV verification (+6.2% internal,
++9.0% wall) and restore wall (+4.2%) controls. No broad unique-input
+or physical-Windows speed guarantee follows from these development
+measurements.
+
+A separate 70-run ordinary profile control (seven inputs, five
+alternating pairs per input) creates each archive with verification,
+verifies it separately and restores it with exact source hashing.
+All old/new archive hashes match, and all 42 per-case timing ranges
+overlap. Median of per-case wall median changes for verified creation,
+verify and restore is -2.37%, -3.56%, -2.69% respectively; the internal
+changes are -0.11%, -3.92%, -4.00%. Retain the small adverse opaque
+restore internal (+5.27%), battery create internal (+17.92%),
+and motif verify internal (+17.19%) medians despite overlapping ranges.
+This is a compatibility and observed-performance control, not a
+claim that ordinary CPU operation became faster.
+
+Final CLI SHA-256
+`0b06419a7fef75255c5ca96c7d45a5be8cb826fe247eec64ef3ac9c62695de9b`
+reproduces all 174 earlier ordinary/structured and 30 portfolio
+archive hashes; the latter also pass independent source readback.
+All seven structured, six LZMA2 and five selected ordinary CPU
+cases pass, including mixed repeated frames with one, two and four
+workers. Standard-library native interoperability passes through
+version thirteen. The separate research executable
+`1d729901c6c488953451d01c98f361a4b26969f61df2d702906ba636ad05ae4a`
+reproduces all 681 earlier exact FZC1 hashes. The default-off
+build exposes no optional research target and produces the identical
+CLI binary.
