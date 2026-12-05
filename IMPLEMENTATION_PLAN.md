@@ -114,6 +114,18 @@ policy, but plan native performance work around the full observed
 speed/size frontier rather than the same nominal effort alone.
 [Empirical holdout](docs/development/competitive-performance.md#empirical-household-power-holdout)
 
+Exact adjacent CPU Zstd frame restoration now reuses already completed
+output only after matching the complete frame and decoded length, inside
+one validated worker range. The one-worker repeated mixed decode median
+fell from 27.42 to 8.75 ms, repeated numeric from 62.24 to 12.00 ms,
+and four-worker repeated numeric from 25.33 to 14.42 ms. All 576
+isolated decoder readbacks and 213 actual archive restores passed.
+Old and new writers produce identical archives. All control timing
+ranges overlap; retain the higher opaque and near-data application
+medians and their follow-up results. Peer Zstd remains faster in short
+whole-process comparisons.
+[Decode reuse evidence](docs/development/competitive-performance.md#exact-adjacent-cpu-frame-restoration)
+
 #### Next native-machine competitive decisions
 
 1. Produce the ordinary CPU Release assembly and retain the exact build

@@ -1628,6 +1628,60 @@ TEST_CASE(flzip_cpu_adjacent_block_reuse_preserves_complete_frames) {
     }
 }
 
+// Purpose: Exercise exact reuse of independently compressed CPU frames within and across worker ranges.
+// Inputs: Repeated and distinct compressed frames, unequal extents, and intervening noncompressed blocks.
+// Outputs: Every worker geometry restores the independently generated source bytes.
+TEST_CASE(flzip_cpu_zstd_identical_frames_restore_in_worker_ranges) {
+    const auto& zstd = flitzzip::zstd_runtime();
+    constexpr std::size_t extent = 128U * 1024U;
+    std::vector<std::byte> first(extent);
+    for (std::size_t i = 0U; i < first.size(); ++i) {
+        first[i] = static_cast<std::byte>((i / 17U + i % 97U) % 251U);
+    }
+    auto different = first;
+    different[extent / 4U] ^= std::byte{1U};
+    std::vector<std::byte> shorter(first.begin(), first.begin() + 32787);
+    std::vector<std::byte> payload;
+    std::vector<std::byte> expected;
+    std::vector<flitzzip::BlockDescriptor> blocks;
+    // Purpose: Append one complete standard frame from the independent runtime entry point.
+    // Inputs: Exact original source span (nonempty and compressible).
+    // Outputs: Appends its descriptor, encoded bytes, and original output to the test tables.
+    const auto append_frame = [&](std::span<const std::byte> source) {
+        std::vector<std::byte> encoded(zstd.block_compress_bound(source.size()));
+        const auto written = zstd.compress_block(encoded.data(), encoded.size(), source.data(), source.size(), 1);
+        REQUIRE_TRUE(!zstd.is_error(written));
+        REQUIRE_TRUE(written <= source.size() / 2U);
+        blocks.push_back({.kind = flitzzip::BlockKind::CpuZstd,
+                          .uncompressed_len = static_cast<std::uint32_t>(source.size()),
+                          .encoded_offset = payload.size(),
+                          .encoded_len = static_cast<std::uint32_t>(written)});
+        payload.insert(payload.end(), encoded.begin(), encoded.begin() + static_cast<std::ptrdiff_t>(written));
+        expected.insert(expected.end(), source.begin(), source.end());
+    };
+    for (const auto* source : {&first, &first, &different, &different, &first, &shorter, &shorter}) {
+        append_frame(*source);
+    }
+    blocks.push_back({.kind = flitzzip::BlockKind::Fill, .fill_value = 91U, .uncompressed_len = 137U});
+    expected.insert(expected.end(), 137U, std::byte{91U});
+    append_frame(shorter);
+    append_frame(shorter);
+    // Independent same-length frames with different encoded bytes must not
+    // reuse the previous output merely because their descriptors agree.
+    std::vector<std::byte> uniform(extent, std::byte{13U});
+    append_frame(uniform);
+    const auto uniform_encoded_length = blocks.back().encoded_len;
+    std::ranges::fill(uniform, std::byte{14U});
+    append_frame(uniform);
+    REQUIRE_EQ(blocks.back().encoded_len, uniform_encoded_length);
+    append_frame(uniform);
+    for (const auto workers : {1U, 2U, 4U}) {
+        std::vector<std::byte> decoded(expected.size());
+        flitzzip::decode_chunk_cpu(payload, blocks, decoded, {.worker_count = workers});
+        REQUIRE_EQ(decoded, expected);
+    }
+}
+
 // Purpose: Preserve exact duplicate raw blocks after earlier compression compacts the input allocation.
 // Inputs: Mixed variable-sized fill, compressed, duplicate opaque and near-duplicate blocks at all efforts.
 // Outputs: Independent frame bytes, exact block offsets/CRCs and fully recovered source.

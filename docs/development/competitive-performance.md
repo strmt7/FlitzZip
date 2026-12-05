@@ -1262,3 +1262,85 @@ The exact binary hashes, acquisition metadata, failed wrapper logs
 and all raw measured/warmup records are retained locally under
 competitive-cpu/dec05-household-power. Repeat on native Windows before
 changing the codec trial policy. Never generalize from one time series.
+
+### Exact adjacent CPU frame restoration
+
+A separate CPU-only restoration candidate reuses the completed decoded
+extent of the immediately previous block in the same worker range.
+[RFC 8878, section 3.1](https://www.rfc-editor.org/rfc/rfc8878.html#section-3.1)
+defines independent Zstandard frames. FlitzZip admits every block's
+metadata before materializing its range. Equal native CPU Zstd kinds,
+decoded lengths and complete encoded byte sequences therefore reproduce
+the same output; the earlier frame has already passed the existing
+frame-size, content-size and decode checks. Sampled equality is never
+sufficient. Limit the comparison to frames at most half their decoded
+extent, and retain the existing decode path for other methods,
+mismatches and worker-range boundaries. The wire format, source CRC
+and verified file publication do not change.
+
+Win64 Release cross-builds at `91d4f29` and the candidate were compared
+under persistent Wine. The standalone decoder probe first compressed
+each input with product effort 5 and the default 8 MiB block size,
+then used the same preallocated output in both lanes. It timed only
+the production CPU decode, with full byte comparison after every
+warmup and measurement. Three alternating process pairs, one warmup
+and seven measured decodes per process, covered 576 readbacks.
+The fixture based on the first 8 MiB of the pinned UCI household-power
+excerpt deliberately repeats that same block eight times; the near
+control changes one quarter-position byte in each later block.
+The unique numeric control concatenates the three unmodified excerpts
+without repetition or padding. These transformed controls are separate
+from the earlier empirical study and retain its attribution.
+
+| Input | CPU workers | Previous decode ms | Candidate decode ms |
+| --- | ---: | ---: | ---: |
+| Repeated mixed | 1 | 27.42 | 8.75 |
+| Repeated mixed | 4 | 12.01 | 8.44 |
+| Repeated numeric | 1 | 62.24 | 12.00 |
+| Repeated numeric | 4 | 25.33 | 14.42 |
+| Near numeric | 1 | 62.00 | 62.25 |
+| Near numeric | 4 | 24.74 | 24.68 |
+| Unique numeric | 1 | 60.43 | 59.02 |
+| Unique numeric | 4 | 25.51 | 23.90 |
+| Repeated opaque | 1 | 4.20 | 4.26 |
+| Unique opaque | 1 | 4.27 | 4.52 |
+| Repeated fill | 1 | 2.38 | 2.33 |
+| Repeated four-byte motif | 1 | 4.09 | 4.31 |
+
+The one-worker repeated mixed and both repeated numeric ranges do not
+overlap; the four-worker mixed improvement and all control ranges
+overlap. The larger control medians are retained above.
+
+Actual application extraction covered 105 complete archive readbacks
+from seven inputs at one worker, including official standalone
+Zstd 1.6.0. Both native writer builds produced identical complete
+archive SHA-256 for each input. Both readers restored the same native
+archive into fresh directories; the peer restored its own level-five,
+single-threaded, checksummed Zstd archive. Each create/verify setup
+preceded timing, and all timed readbacks matched the original file SHA.
+Values below are medians of four measured restores after one warmup.
+
+| Input | Previous/current/peer extraction ms |
+| --- | --- |
+| Repeated mixed | 251.6 / 190.1 / 60.2 |
+| Repeated numeric | 254.0 / 199.9 / 109.5 |
+| Near numeric | 232.5 / 250.7 / 105.2 |
+| Unique numeric | 220.2 / 243.3 / 100.3 |
+| Repeated opaque | 191.9 / 202.0 / 43.4 |
+| Unique opaque | 184.5 / 222.1 / 40.0 |
+| Repeated four-byte motif | 165.6 / 165.3 / 41.6 |
+
+Repeat the potentially adverse controls rather than discard the first
+measurement. A separate eight-sample alternating application series
+with one warmup per lane and six inputs passed another 108 full
+readbacks. Previous/current medians were 203.7/221.9 ms for unique
+opaque, 198.2/205.7 for repeated opaque, 210.5/192.6 for repeated mixed,
+268.3/260.2 for near numeric, 256.1/255.2 for unique numeric and
+237.8/186.0 for repeated numeric. All second-series ranges overlap;
+no deterministic control regression was demonstrated. The first
+repeated mixed ranges do not overlap. Standalone Zstd remains faster
+end to end in every peer row. These RAM-backed cloud diagnostics do
+not establish native Windows hardware timing. The improvement is
+reuse of completed decode work, not a ratio or wire-format change.
+Raw samples, source hashes, build/fixture commands and probe source
+are retained in competitive-cpu/dec05-native-decode-reuse.

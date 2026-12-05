@@ -58,6 +58,29 @@ bool block_is_fill(std::span<const std::byte> bytes, std::uint8_t& value) {
     return bytes.size() == 1U || std::memcmp(bytes.data(), bytes.data() + 1U, bytes.size() - 1U) == 0;
 }
 
+// Purpose: Recognize adjacent identical immutable blocks without relying on a hash or sampled equality.
+// Inputs: Two nonempty bounded byte extents with unchanged lifetime.
+// Outputs: True only after exact equality; bounded probes reject common near-duplicates early.
+bool equal_cpu_block_bytes(std::span<const std::byte> left, std::span<const std::byte> right) {
+    if (left.size() != right.size()) {
+        return false;
+    }
+    constexpr std::size_t probe_bytes = 64U;
+    const auto probe = std::min(left.size(), probe_bytes);
+    if (std::memcmp(left.data(), right.data(), probe) != 0) {
+        return false;
+    }
+    if (probe == left.size()) {
+        return true;
+    }
+    const auto tail = left.size() - probe;
+    if (std::memcmp(left.data() + tail, right.data() + tail, probe) != 0 ||
+        std::memcmp(left.data() + tail / 2U, right.data() + tail / 2U, probe) != 0) {
+        return false;
+    }
+    return std::memcmp(left.data(), right.data(), left.size()) == 0;
+}
+
 // Purpose: Bound the smallest possible complete frame of the ordinary CPU trial codec.
 // Inputs: Validated, positive native block size.
 // Outputs: Header-only lower bound for Deflate or single-frame Zstandard.
@@ -760,6 +783,19 @@ static void materialize_byte_plane_cpu(std::span<const std::byte> encoded, const
     std::ranges::copy(std::span(transformed).subspan(tail_offset), output.subspan(tail_offset).begin());
 }
 
+// Purpose: Identify two identical, sufficiently compressed independent Zstandard frames.
+// Inputs: Previously validated payload and adjacent block descriptors from the same worker range.
+// Outputs: True only when both frames decode to the same extent and all their encoded bytes agree.
+bool equal_reusable_zstd_frames(std::span<const std::byte> payload, const BlockDescriptor& previous,
+                                const BlockDescriptor& current) {
+    return previous.kind == BlockKind::CpuZstd && current.kind == BlockKind::CpuZstd &&
+           previous.uncompressed_len == current.uncompressed_len &&
+           current.encoded_len <= current.uncompressed_len / 2U &&
+           equal_cpu_block_bytes(
+               payload.subspan(static_cast<std::size_t>(previous.encoded_offset), previous.encoded_len),
+               payload.subspan(static_cast<std::size_t>(current.encoded_offset), current.encoded_len));
+}
+
 // Purpose: Copy, fill, inflate, or expand decoded blocks over a validated block table.
 // Inputs: `payload`, `blocks`, `offsets`, `output`, and `worker_count` describe bounded decode work.
 // Outputs: Writes decoded bytes into `output`.
@@ -780,9 +816,15 @@ void materialize_blocks_cpu(std::span<const std::byte> payload, std::span<const 
             } else if (block.kind == BlockKind::Deflate) {
                 inflate_deflate_block(payload, block.encoded_offset, block.encoded_len, output.subspan(out_pos, len));
             } else if (block.kind == BlockKind::CpuZstd) {
-                materialize_zstd_block_cpu(payload.subspan(static_cast<std::size_t>(block.encoded_offset),
-                                                           static_cast<std::size_t>(block.encoded_len)),
-                                           output.subspan(out_pos, len), context);
+                const auto encoded = payload.subspan(static_cast<std::size_t>(block.encoded_offset), block.encoded_len);
+                // The entire table is validated before materialization. Within
+                // this worker's range, the previous output is already complete.
+                // Limit equality traffic to sufficiently compressed frames.
+                if (i > begin && equal_reusable_zstd_frames(payload, blocks[i - 1U], block)) {
+                    std::copy_n(output.data() + offsets[i - 1U], len, output.data() + out_pos);
+                    continue;
+                }
+                materialize_zstd_block_cpu(encoded, output.subspan(out_pos, len), context);
             } else if (block.kind == BlockKind::Pattern) {
                 materialize_pattern_cpu(payload.subspan(static_cast<std::size_t>(block.encoded_offset),
                                                         static_cast<std::size_t>(block.encoded_len)),
@@ -953,29 +995,6 @@ bool block_kind_has_payload(BlockKind kind) {
            is_gpu_sparse_pattern_kind(kind);
 }
 
-// Purpose: Recognize adjacent identical immutable blocks without relying on a hash or sampled equality.
-// Inputs: Two bounded source extents with unchanged lifetime.
-// Outputs: True only after exact equality; bounded probes reject common near-duplicates early.
-bool equal_cpu_source_blocks(std::span<const std::byte> left, std::span<const std::byte> right) {
-    if (left.size() != right.size()) {
-        return false;
-    }
-    constexpr std::size_t probe_bytes = 64U;
-    const auto probe = std::min(left.size(), probe_bytes);
-    if (std::memcmp(left.data(), right.data(), probe) != 0) {
-        return false;
-    }
-    if (probe == left.size()) {
-        return true;
-    }
-    const auto tail = left.size() - probe;
-    if (std::memcmp(left.data() + tail, right.data() + tail, probe) != 0 ||
-        std::memcmp(left.data() + tail / 2U, right.data() + tail / 2U, probe) != 0) {
-        return false;
-    }
-    return std::memcmp(left.data(), right.data(), left.size()) == 0;
-}
-
 // Purpose: Encode a contiguous native CPU block range with bounded worker-owned codec state.
 // Inputs: Source bytes, fixed block size/level, disjoint result slots, and the selected index range.
 // Outputs: Fills each slot with a complete descriptor and optional compressed payload, or throws on codec failure.
@@ -992,7 +1011,7 @@ static void encode_cpu_block_range(std::span<const std::byte> input, std::uint32
             const auto previous = block_work[i - 1U].descriptor.kind;
             const bool previous_used_trials =
                 previous == BlockKind::Raw || previous == BlockKind::Deflate || previous == BlockKind::CpuZstd;
-            if (previous_used_trials && equal_cpu_source_blocks(input.subspan(pos - block_size, block_size), block)) {
+            if (previous_used_trials && equal_cpu_block_bytes(input.subspan(pos - block_size, block_size), block)) {
                 block_work[i] = block_work[i - 1U];
                 continue;
             }
