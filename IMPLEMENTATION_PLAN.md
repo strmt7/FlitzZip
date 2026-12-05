@@ -262,6 +262,18 @@ All other final ranges overlap, including the adverse numeric and
 compressed-unique medians.
 [Source allocation evidence](docs/development/competitive-performance.md#recycle-completed-source-allocations-without-extending-compressed-lifetimes)
 
+An independently pinned real-data snapshot holdout uses the three
+licensed UCI household-power excerpts. Streaming reuse and an
+admitted 64 MiB memory cache produce the same 6,315,292-byte
+repeated-file archive (default: 9,487,814; best tested Zstd
+long-window: 6,363,758). All 48 native and eight peer readbacks
+match; unique archives are byte-identical across native policies.
+The RAM cache is faster for this eligible repeat, while streaming
+does not retain full source snapshots. Peer raw creation is faster
+than verified native creation and effort one already yields the
+same native size as effort five.
+[Real snapshot evidence](docs/development/competitive-performance.md#empirical-streaming-snapshot-holdout)
+
 #### Next native-machine competitive decisions
 
 1. Produce the ordinary CPU Release assembly and retain the exact build

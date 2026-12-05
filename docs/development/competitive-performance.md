@@ -2171,3 +2171,63 @@ and recovered bytes. All 108 focused tests pass.
 Full paired samples, source/archive identities, test/build logs
 and the discarded broader prototype remain locally in
 competitive-cpu/dec05-source-recycle.
+
+### Empirical streaming snapshot holdout
+
+The existing reviewed UCI household-power excerpts were rehashed
+against the acquisition manifest (three literal complete-row
+excerpts, 62,914,418 bytes). Credit Georges Hebrail and Alice
+Berard (2006), *Individual Household Electric Power Consumption*,
+UCI Machine Learning Repository,
+[DOI 10.24432/C58K54](https://doi.org/10.24432/C58K54),
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+The repeated tree copies the first excerpt under two separate
+names, with the unmodified middle excerpt between them. The
+unique tree instead uses the unmodified last excerpt. These
+are named snapshot copies, not representative independent
+datasets or newly licensed payloads. No source data is published.
+
+All 48 verified native creations (default 24 MiB cache, streaming
+and explicit 64 MiB cache, efforts one/five) were independently
+restored by the prior reader and fully SHA-256 compared. The
+eight Zstd 1.6.0 USTAR peers at levels one/five, default and
+`--long=27`, also recovered the complete named manifests. Native
+streaming and enlarged RAM-cache archive hashes match at every
+effort and source tree; all three native unique-policy hashes agree.
+
+| Tree / policy | Effort one bytes | Effort five bytes |
+| --- | ---: | ---: |
+| Repeat FLZIP default | 9,487,814 | 9,487,814 |
+| Repeat FLZIP streaming / RAM64 | 6,315,292 | 6,315,292 |
+| Repeat Zstd default | 9,488,236 | 10,016,317 |
+| Repeat Zstd long27 | 6,363,758 | 6,682,882 |
+| Unique FLZIP, all policies | 9,544,209 | 9,544,209 |
+| Unique Zstd default | 9,546,272 | 10,071,272 |
+| Unique Zstd long27 | 9,614,179 | 10,086,910 |
+
+On the repeated text tree native exact reuse saves about 33%
+against the default archive and is about 0.76% smaller than
+the best tested tuned peer. The unique native advantage against
+the best peer is only about 0.022%; it is not a broad ratio win.
+
+| Tree / effort | Default verified (s) | Streaming verified (s) | RAM64 verified (s) |
+| --- | ---: | ---: | ---: |
+| Repeat one | 0.446 | 0.405 | 0.366 |
+| Repeat five | 1.395 | 1.088 | 1.035 |
+| Unique one | 0.482 | 0.455 | 0.481 |
+| Unique five | 1.445 | 1.568 | 1.479 |
+
+One warmup and three recorded native rounds alternate lanes.
+Repeat effort-five streaming and RAM64 ranges are disjoint
+from default; streaming at effort one overlaps default; the
+RAM64 range is lower. Unique controls overlap, including the
+higher streaming effort-five median. RAM64 retains eligible
+full snapshots and is faster in this example; streaming trades
+additional reads for bounded block storage. The peer raw create
+samples are lower than verified native times and are not an
+equal workflow timing comparison. Native effort one already
+produces the same archive size as effort five. The prior
+empirical result is not overturned by the duplicate-tree result.
+Raw commands, complete manifests, attribution, current pinned
+binary identities and all 56 readbacks remain locally in
+competitive-cpu/dec05-household-streaming.
