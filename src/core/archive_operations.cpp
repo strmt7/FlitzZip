@@ -387,8 +387,11 @@ ArchiveVerifier archive_verifier_for(ArchiveFormat format) {
 
 OperationStats create_archive_as(ArchiveFormat format, const Sources& sources, const Path& output,
                                  const CompressOptions& options, const ProgressCallback& progress) {
-    if (options.deduplicate && format != ArchiveFormat::FlitzZip) {
+    if ((options.deduplicate || options.deduplication_cache_bytes != 0U) && format != ArchiveFormat::FlitzZip) {
         throw ArchiveError("deduplication is supported only for native FLZIP compression");
+    }
+    if (options.deduplication_cache_bytes != 0U && !options.deduplicate) {
+        throw ArchiveError("deduplication cache requires --deduplicate");
     }
     const auto* route = route_for(format);
     if (options.verify_after_write && (!route || !route->verify_after_write)) {

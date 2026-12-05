@@ -244,6 +244,22 @@ leaves the cache, another occurrence may be encoded again. Files with
 distinct bytes use the standard encoding path. Use this option for repeated
 content when the extra comparison and cache memory are acceptable.
 
+For larger repeated files, explicitly increase the admitted cache:
+
+```powershell
+& $FlitzZip compress --format flzip --force-cpu --deduplicate --deduplicate-cache-mib 192 --verify-after-write --output "large-snapshots.flzip" -- "snapshots"
+```
+
+The cache accepts an integral 24–384 MiB budget. One eligible file can
+use at most one third of it and must still fit one input chunk: 192 MiB
+allows files up to 64 MiB; 384 MiB allows up to 128 MiB with the default
+chunk size. The memory planner reserves the retained budget plus one
+maximum-size candidate before allowing compression work; insufficient
+memory or an invalid setting is an error. The option requires both
+`--deduplicate` and forced CPU native FLZIP. The default remains 24 MiB,
+with an 8 MiB per-file limit. The same existing payload-sharing wire
+format and exact-byte comparison are used at every budget.
+
 ### Restore one file from a native archive
 
 Read the exact `members[].path` from `inspect --json`, then pass it to
@@ -490,6 +506,7 @@ FlitzZip prerelease build. [Recovery commands](troubleshooting.md#unix-compress-
 | `--workers`, `--inflight`, `--block-size-kib` | Native operation controls; consult `--help` for each command's accepted options and ranges. |
 | `--verify-after-write` | Read back the private archive before replacement. See `can_verify_after_write` in `formats --json`. |
 | `--deduplicate` | Reuse exact file contents from a bounded cache during forced-CPU FLZIP creation. |
+| `--deduplicate-cache-mib <24-384>` | Explicitly enlarge the CPU deduplication cache; requires `--deduplicate`. |
 | `--overwrite` | Allow replacement during extraction or preview that policy with `inspect --output`. ZIP, ZIPX, the TAR family, 7z, WIM, CPIO, CPIO.GZ, RPM, ISO, XAR, LHA and ARJ also apply available archived modification times to existing explicit directory entries. |
 | `--member <archive-path>` | Restore one exact file from FLZIP, ZIP or supported ZIPX. Find its case-sensitive path with `inspect --json`. |
 | `--validate-before-publish` | Stage extraction and check destination conflicts before publishing final files. |

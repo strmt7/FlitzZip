@@ -26,11 +26,13 @@ inline constexpr auto kUsageTopics = std::to_array<UsageTopic>({
      "  flitzzip_cli compress --format flzip --output <archive> [--require-gpu|--force-cpu] [--workers <n>] "
      "[--inflight <n>] [--block-size-kib <KiB>]"
      " [--compression-level <1-9>] [--neutron-star] "
-     "[--verify-after-write] [--deduplicate] [--sha256] [--defender-scan] [--] <path>...\n"
+     "[--verify-after-write] [--deduplicate [--deduplicate-cache-mib <24-384>]] [--sha256] [--defender-scan] [--] "
+     "<path>...\n"
      "  flitzzip_cli compress --format <name> --output <archive> [--compression-level <1-9>] "
      "[--verify-after-write] [--sha256] [--defender-scan] [--] <path>...\n"
      "  Use formats --operations to find can_create=true and check effort and write verification support.\n"
-     "  --deduplicate reuses identical file data with --format flzip --force-cpu.\n",
+     "  --deduplicate reuses identical file data with --format flzip --force-cpu.\n"
+     "  --deduplicate-cache-mib expands the admitted cache; one file can use up to one third.\n",
      "flitzzip_cli compress --format zip --output backup.zip --verify-after-write -- folder", true},
     {"extract",
      "  flitzzip_cli extract --output <directory> [options] [--] <archive>\n"

@@ -1600,3 +1600,81 @@ hardware extraction or ordinary compressor throughput is faster.
 Raw data, both probe sources, complete binary/archive identities
 and all control observations remain locally in
 competitive-cpu/dec05-native-pattern-crc.
+
+### Explicit larger exact-file deduplication cache
+
+The existing opt-in CPU FLZIP writer keeps its 24 MiB retained cache,
+8 MiB per-file limit and 1,024 candidates by default. The new
+`--deduplicate-cache-mib` accepts integral 24–384 MiB values, only
+with `--deduplicate` and forced CPU native creation. The per-file
+limit is one third of the retained budget and still requires one
+complete input chunk. The host planner includes the retained budget
+plus one maximum-size source snapshot in its existing admission
+calculation. Verification's pointer-only shared-extent cache can
+recognize the larger valid writer extents without retaining decoded
+bytes. The wire version and exact source-byte comparison do not
+change. Older readers can restore the shared extents.
+
+The 256 MiB snapshot fixture consists of four 64 MiB files: a seeded
+opaque original, a copy with one quarter-position byte changed, and
+an exact repeat of each. The four-file unique control uses different
+previously generated opaque files of the same length. The prior
+`b1214b2` and current default deduplication writers and current
+192 MiB-cache writer ran one warmup and three alternating measured
+verified creates per lane. All 24 actual archives were recovered
+by the prior reader and four selected recoveries passed. Old and
+current default archive SHA-256 are identical in every row. The
+unique control also has identical complete bytes with the expanded
+cache; the repeat/near tree shares exactly two 64 MiB payloads.
+
+| Input | Previous/current default/expanded bytes | Previous/current default/expanded verified create ms |
+| --- | --- | --- |
+| Repeat/near snapshots | 268,436,355 / 268,436,355 / 134,218,627 | 913 / 900 / 622 |
+| Unique snapshots | 268,436,376 / 268,436,376 / 268,436,376 | 817 / 784 / 890 |
+
+The larger cache halves this repeated backup and lowers its verified
+create time. The unique control's larger-cache median is higher and
+its range overlaps the old default. This is an explicit memory/time
+tradeoff, not a new default for ordinary data. The default policy
+has not changed. Four real CLI invalid/missing-flag cases rejected
+before archive creation; the native unit suite also exercises
+cache limits, eviction, a 9 MiB exact/near set and both full and
+selected recovery.
+
+A maximum-bound holdout used two identical 128 MiB opaque files,
+one complete default input chunk each. With an explicit 384 MiB
+retained budget, the native archive was 134,218,482 bytes versus
+268,436,210 with the default. Both were fully restored by the prior
+reader; current verification and selected recovery also passed.
+This is a size and correctness observation, not a speed trial.
+
+Four independent peer archives of the same four-file repeat/near
+tree were created and recovered byte for byte. The deterministic
+USTAR stream retained every source name and byte for Zstd; the
+7-Zip runs archived the tree directly with a solid LZMA2 archive.
+Each peer used level 5 and one coding thread. The long-window and
+dictionary variants are explicitly stronger tuned comparisons, not
+the defaults. This is a complete-size comparison across different
+container formats; peer single create samples are retained locally,
+not used as matched application-speed claims.
+
+| Archive policy | Complete bytes |
+| --- | ---: |
+| FLZIP default deduplication | 268,436,355 |
+| FLZIP 192 MiB exact reuse | 134,218,627 |
+| Zstd 1.6.0 default, checksummed USTAR | 268,444,193 |
+| Zstd 1.6.0 `--long=27`, checksummed USTAR | 67,133,106 |
+| 7-Zip 26.06 level-five solid | 268,452,314 |
+| 7-Zip 26.06 level-five solid, `-md=128m` | 67,142,847 |
+
+The explicit native cache beats both default-size peer archives
+on exact repeats without changing the wire format. Both enlarged
+peer dictionaries find similarities between the near files and
+beat exact native reuse in this fixture. FlitzZip does not claim
+delta compression or cross-file similarity references. An eventual
+new partial-reference or delta format requires its own versioned
+reader, full old-reader/migration strategy and native performance
+qualification; do not introduce a speculative wire change into this
+CPU release checkpoint. Full raw commands, exact source manifests,
+binary/archive identities and successful peer/readback observations
+remain locally in competitive-cpu/dec05-large-dedup-cache.

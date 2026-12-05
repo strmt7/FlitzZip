@@ -167,8 +167,10 @@ PipelineBudget resolve_pipeline_budget(std::uint64_t chunk_size, std::uint32_t r
                                           kArchiveEncodeBatchFiles * (sizeof(BlockDescriptor) + sizeof(std::uint32_t));
         }
     }
+    const auto reuse_policy =
+        resolve_archive_file_reuse_policy(compression ? compression->deduplication_cache_bytes : 0U);
     const auto reuse_reserve =
-        compression && compression->deduplicate ? kArchiveFileReuseBytes + kMaxReusableArchiveFileBytes : 0U;
+        compression && compression->deduplicate ? reuse_policy.cache_bytes + reuse_policy.max_file_bytes : 0U;
     const auto memory_limited_inflight =
         resolve_host_pipeline_inflight_limit(query_host_memory_snapshot(), chunk_size, reuse_reserve, workspace);
     const auto automatic_inflight = std::min({workers, memory_limited_inflight, kMaxInflightArchiveChunks});
@@ -1005,7 +1007,7 @@ void compress_manifest_file_entry(const ManifestEntry& manifest_entry, const Com
     std::uint32_t crc = 0;
     const bool inline_encode = cpu_only_archive_backend(options.force_cpu, options.gpu_required) &&
                                (entry_chunks == 1U || budget.inflight_chunks == 1U);
-    const bool reusable = reuse && entry_chunks == 1U && archive_file_reuse_size(entry.uncompressed_size);
+    const bool reusable = reuse && entry_chunks == 1U && reuse->accepts(entry.uncompressed_size);
     std::deque<std::future<EncodedArchiveChunk>> pending;
     const auto write_chunk = [&](const EncodedArchiveChunk& result) {
         write_encoded_chunk(result, entry, output, stats, payload_written, archive_block_count, archive_version, crc);
@@ -1094,6 +1096,9 @@ OperationStats compress_flzip(const std::vector<std::filesystem::path>& sources,
     if (options.deduplicate && !options.force_cpu) {
         throw ArchiveError("FLZIP deduplication requires forced CPU compression");
     }
+    if (options.deduplication_cache_bytes != 0U && !options.deduplicate) {
+        throw ArchiveError("deduplication cache requires --deduplicate");
+    }
     // Worker callbacks complete within this operation and forward to the caller's original stateful target.
     auto progress_callback = borrow_archive_progress_callback(std::cref(callback));
     if (options.compression_mode == NativeCompressionMode::NeutronStar) {
@@ -1125,7 +1130,7 @@ OperationStats compress_flzip(const std::vector<std::filesystem::path>& sources,
     std::uint64_t archive_block_count = 0;
     std::optional<ArchiveFileReuse> reuse;
     if (options.deduplicate) {
-        reuse.emplace();
+        reuse.emplace(options.deduplication_cache_bytes);
     }
     std::size_t entry_index = 0;
     while (entry_index < manifest.entries.size()) {
@@ -1385,8 +1390,8 @@ OperationStats verify_flzip(const std::filesystem::path& requested_archive, cons
             publish_progress(progress, progress_callback);
             continue;
         }
-        const bool cacheable =
-            verified_files && entry.payload_size != 0 && archive_file_reuse_size(entry.uncompressed_size);
+        const bool cacheable = verified_files && entry.payload_size != 0 &&
+                               archive_file_reuse_size(entry.uncompressed_size, kMaxArchiveChunkBytes);
         if (cacheable && verified_files->contains(entry)) {
             progress.add_bytes(entry.uncompressed_size);
             progress.finish_entry();

@@ -1,5 +1,6 @@
 #include "core/archive_index.hpp"
 #include "core/archive.hpp"
+#include "core/archive_file_reuse.hpp"
 #include "core/checksum.hpp"
 #include "core/compound_block.hpp"
 #include "core/file_publish.hpp"
@@ -1471,6 +1472,119 @@ TEST_CASE(flzip_cpu_deduplication_reuses_only_exact_file_bytes) {
     std::filesystem::remove_all(root);
 }
 
+// Purpose: Enforce the same rolling byte limit for explicit larger content caches.
+// Inputs: Six distinct 9 MiB snapshots in a 48 MiB retained cache.
+// Outputs: The oldest snapshot is evicted while exact recent entries remain eligible.
+TEST_CASE(flzip_cpu_large_file_reuse_cache_preserves_eviction_order) {
+    constexpr std::size_t mib = 1024U * 1024U;
+    constexpr std::size_t extent = 9U * mib;
+    flitzzip::ArchiveFileReuse ordinary;
+    flitzzip::ArchiveFileReuse expanded(48U * mib);
+    REQUIRE_TRUE(!ordinary.accepts(extent));
+    REQUIRE_TRUE(expanded.accepts(extent));
+    for (std::size_t index = 0U; index < 6U; ++index) {
+        expanded.remember(std::vector<std::byte>(extent, static_cast<std::byte>(index)), index);
+    }
+    std::vector<std::byte> query(extent, std::byte{0U});
+    REQUIRE_TRUE(!expanded.find(query));
+    std::ranges::fill(query, std::byte{1U});
+    REQUIRE_EQ(expanded.find(query).value(), 1U);
+    std::ranges::fill(query, std::byte{5U});
+    REQUIRE_EQ(expanded.find(query).value(), 5U);
+}
+
+// Purpose: Preserve the default bounded cache while admitting explicit larger CPU backup candidates.
+// Inputs: Default and explicit budgets, plus three large source files including an exact and near duplicate.
+// Outputs: Exact payload sharing only when the larger policy is enabled; every recovery remains byte-exact.
+TEST_CASE(flzip_cpu_deduplication_explicit_cache_reuses_larger_files) {
+    constexpr std::uint64_t mib = 1024U * 1024U;
+    const auto defaults = flitzzip::resolve_archive_file_reuse_policy(0U);
+    REQUIRE_EQ(defaults.cache_bytes, 24U * mib);
+    REQUIRE_EQ(defaults.max_file_bytes, 8U * mib);
+    const auto maximum = flitzzip::resolve_archive_file_reuse_policy(384U * mib);
+    REQUIRE_EQ(maximum.cache_bytes, 384U * mib);
+    REQUIRE_EQ(maximum.max_file_bytes, flitzzip::kMaxArchiveChunkBytes);
+    for (const auto invalid : {23U * mib, 24U * mib + 1U, 385U * mib}) {
+        bool rejected = false;
+        try {
+            (void)flitzzip::resolve_archive_file_reuse_policy(invalid);
+        } catch (const flitzzip::ArchiveError&) {
+            rejected = true;
+        }
+        REQUIRE_TRUE(rejected);
+    }
+
+    const auto root = test_temp_dir("flzip-deduplicate-large");
+    const auto source = root / "tree";
+    std::filesystem::create_directories(source);
+    std::string original(9U * mib, '\0');
+    std::uint32_t state = 0x197AC3B5U;
+    for (auto& byte : original) {
+        state ^= state << 13U;
+        state ^= state >> 17U;
+        state ^= state << 5U;
+        byte = static_cast<char>(state & 255U);
+    }
+    auto near_duplicate = original;
+    near_duplicate[near_duplicate.size() / 4U] ^= 1;
+    const std::array<std::string_view, 3> names{"a-first.bin", "b-near.bin", "c-repeat.bin"};
+    for (std::size_t i = 0U; i < names.size(); ++i) {
+        const auto& contents = i == 1U ? near_duplicate : original;
+        std::ofstream(source / names[i], std::ios::binary)
+            .write(contents.data(), static_cast<std::streamsize>(contents.size()));
+    }
+    flitzzip::CompressOptions options{.gpu_required = false,
+                                      .force_cpu = true,
+                                      .worker_count = 1,
+                                      .max_inflight_chunks = 1,
+                                      .compression_level = 1,
+                                      .verify_after_write = true,
+                                      .deduplicate = true};
+    auto cache_only = options;
+    cache_only.deduplicate = false;
+    cache_only.deduplication_cache_bytes = 48U * mib;
+    const auto rejected_archive = root / "rejected.flzip";
+    bool rejected_cache_only = false;
+    try {
+        (void)flitzzip::compress_flzip({source}, rejected_archive, cache_only);
+    } catch (const flitzzip::ArchiveError&) {
+        rejected_cache_only = true;
+    }
+    REQUIRE_TRUE(rejected_cache_only);
+    REQUIRE_TRUE(!std::filesystem::exists(rejected_archive));
+    const auto normal = root / "default.flzip";
+    const auto expanded = root / "expanded.flzip";
+    (void)flitzzip::compress_flzip({source}, normal, options);
+    options.deduplication_cache_bytes = 48U * mib;
+    (void)flitzzip::compress_flzip({source}, expanded, options);
+    const auto default_index = read_test_archive_index(normal);
+    const auto expanded_index = read_test_archive_index(expanded);
+    REQUIRE_EQ(default_index.version, expanded_index.version);
+    REQUIRE_EQ(default_index.entries.size(), 4U);
+    REQUIRE_EQ(expanded_index.entries.size(), 4U);
+    REQUIRE_TRUE(default_index.entries[1].payload_offset != default_index.entries[3].payload_offset);
+    REQUIRE_EQ(expanded_index.entries[1].payload_offset, expanded_index.entries[3].payload_offset);
+    REQUIRE_TRUE(expanded_index.entries[1].payload_offset != expanded_index.entries[2].payload_offset);
+    REQUIRE_EQ(expanded_index.entries[1].payload_size, original.size());
+    REQUIRE_EQ(std::filesystem::file_size(normal) - std::filesystem::file_size(expanded), original.size());
+
+    const flitzzip::ExtractOptions extraction{.gpu_required = false, .force_cpu = true, .worker_count = 1};
+    (void)flitzzip::verify_flzip(expanded, extraction);
+    const auto output = root / "restored";
+    (void)flitzzip::extract_flzip(expanded, output, extraction);
+    for (std::size_t i = 0U; i < names.size(); ++i) {
+        std::ifstream file(output / "tree" / names[i], std::ios::binary);
+        REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(file), {}), i == 1U ? near_duplicate : original);
+    }
+    const auto selected = root / "selected";
+    (void)flitzzip::extract_flzip_member(expanded, selected, "tree/c-repeat.bin", extraction);
+    {
+        std::ifstream file(selected / "tree" / "c-repeat.bin", std::ios::binary);
+        REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(file), {}), original);
+    }
+    REQUIRE_TRUE(!std::filesystem::exists(selected / "tree" / "b-near.bin"));
+    std::filesystem::remove_all(root);
+}
 // Purpose: Ensure a verified extent cannot satisfy another entry with a different expected CRC.
 // Inputs: Two raw-file descriptors for the same extent, then a different CRC on the later entry.
 // Outputs: Verification counts both matching files and attributes the CRC failure to the later path.

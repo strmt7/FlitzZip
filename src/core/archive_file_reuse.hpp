@@ -2,6 +2,7 @@
 
 #include "core/archive_index.hpp"
 #include "core/checksum.hpp"
+#include "core/result.hpp"
 
 #include <algorithm>
 #include <array>
@@ -18,16 +19,50 @@ namespace flitzzip {
 inline constexpr std::size_t kMaxReusableArchiveFileBytes = 8U * 1024U * 1024U;
 inline constexpr std::size_t kArchiveFileReuseBytes = 24U * 1024U * 1024U;
 inline constexpr std::size_t kArchiveFileReuseEntries = 1024U;
+inline constexpr std::uint64_t kMaxArchiveFileReuseBytes = 3U * kMaxArchiveChunkBytes;
+inline constexpr std::uint64_t kArchiveFileReuseMiB = 1024U * 1024U;
 
-// Purpose: Use the same payload-size and memory scope for writer reuse and verification caching.
-// Inputs: `bytes` is the declared uncompressed file size.
-// Outputs: Returns true when the file is in the CPU reuse size range.
-inline bool archive_file_reuse_size(std::uint64_t bytes) {
-    return bytes >= kMinArchiveBlockBytes && bytes <= kMaxReusableArchiveFileBytes;
+struct ArchiveFileReusePolicy {
+    std::size_t cache_bytes = kArchiveFileReuseBytes;
+    std::size_t max_file_bytes = kMaxReusableArchiveFileBytes;
+};
+
+// Purpose: Resolve an explicit cache budget while preserving the default CPU deduplication limits.
+// Inputs: Zero selects the existing 24 MiB cache; otherwise an integral MiB budget from 24 to 384.
+// Outputs: Exact retained byte and per-file limits, or an ArchiveError for an invalid request.
+inline ArchiveFileReusePolicy resolve_archive_file_reuse_policy(std::uint64_t requested_bytes) {
+    if (requested_bytes == 0U) {
+        return {};
+    }
+    if (requested_bytes < kArchiveFileReuseBytes || requested_bytes > kMaxArchiveFileReuseBytes ||
+        requested_bytes % kArchiveFileReuseMiB != 0U) {
+        throw ArchiveError("deduplication cache must be between 24 and 384 MiB");
+    }
+    return {.cache_bytes = static_cast<std::size_t>(requested_bytes),
+            .max_file_bytes = static_cast<std::size_t>(requested_bytes / 3U)};
+}
+
+// Purpose: Test whether a file fits the selected bounded content-reuse policy.
+// Inputs: Declared uncompressed size and exact maximum eligible file extent.
+// Outputs: Returns true for the inclusive eligible byte range.
+inline bool archive_file_reuse_size(std::uint64_t bytes, std::uint64_t max_file_bytes) {
+    return bytes >= kMinArchiveBlockBytes && bytes <= max_file_bytes;
 }
 
 class ArchiveFileReuse {
   public:
+    // Purpose: Create an empty bounded candidate cache.
+    // Inputs: Requested cache bytes, or zero for the default.
+    // Outputs: No snapshot allocation until a candidate is remembered; invalid budget throws.
+    explicit ArchiveFileReuse(std::uint64_t requested_bytes = 0U)
+        : policy_(resolve_archive_file_reuse_policy(requested_bytes)) {}
+
+    // Purpose: Report whether a file is eligible for retaining one exact source snapshot.
+    // Inputs: Declared source byte count. Outputs: True within the current policy.
+    [[nodiscard]] bool accepts(std::uint64_t bytes) const {
+        return archive_file_reuse_size(bytes, policy_.max_file_bytes);
+    }
+
     // Purpose: Find a previously encoded file with exactly the same contents.
     // Inputs: `bytes` borrows the current source snapshot.
     // Outputs: Returns the earlier archive index position or an empty result.
@@ -43,15 +78,15 @@ class ArchiveFileReuse {
     }
 
     // Purpose: Retain a stable snapshot corresponding to a written payload extent.
-    // Inputs: `bytes` transfers an admitted snapshot no larger than kMaxReusableArchiveFileBytes.
+    // Inputs: `bytes` transfers a snapshot admitted by the operation policy.
     // `index` identifies the entry being written.
     // Outputs: Adds the snapshot, evicting older candidates to satisfy the byte and entry limits.
     void remember(std::vector<std::byte> bytes, std::size_t index) {
         const auto capacity = bytes.capacity();
-        if (capacity > kMaxReusableArchiveFileBytes) {
+        if (!accepts(bytes.size()) || capacity > policy_.max_file_bytes) {
             return;
         }
-        while (candidates_.size() == kArchiveFileReuseEntries || capacity > kArchiveFileReuseBytes - retained_) {
+        while (candidates_.size() == kArchiveFileReuseEntries || capacity > policy_.cache_bytes - retained_) {
             retained_ -= candidates_.front().bytes.capacity();
             candidates_.pop_front();
         }
@@ -75,6 +110,7 @@ class ArchiveFileReuse {
         return (static_cast<std::uint64_t>(crc32(bytes.first(length))) << 32U) | crc32(bytes.last(length));
     }
 
+    ArchiveFileReusePolicy policy_;
     std::deque<Candidate> candidates_;
     std::size_t retained_ = 0;
 };

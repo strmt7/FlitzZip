@@ -986,12 +986,26 @@ function Test-MatrixNativeDeduplication {
         -Arguments @('extract', '--force-cpu', '--output', $restored, '--', $deduplicated) | Out-Null
     Test-MatrixDirectoryMatch -ExpectedRoot $source -ActualRoot (Join-Path $restored 'tree')
 
+    $expanded = Join-Path $Root 'expanded-cache.flzip'
+    Invoke-FlitzZipMatrixCommand -Label 'Create with explicit deduplication cache' `
+        -Arguments ($create + @('--deduplicate', '--deduplicate-cache-mib', '48', '--output', $expanded, '--', $source)) | Out-Null
+    if ((Get-FileHash -LiteralPath $expanded -Algorithm SHA256).Hash -ne
+        (Get-FileHash -LiteralPath $deduplicated -Algorithm SHA256).Hash) {
+        throw 'A larger cache must preserve the complete archive for this default-eligible input.'
+    }
+
     $rejected = Join-Path $Root 'rejected.flzip'
     $options = @('compress', '--deduplicate', '--output', $rejected)
     Invoke-ExpectedMatrixFailure -Arguments ($options + @('--format', 'zip', '--', $source)) `
         -Label 'ZIP deduplication' -ExpectedText 'only for native FLZIP compression'
     Invoke-ExpectedMatrixFailure -Arguments ($options + @('--', $source)) `
         -Label 'Deduplication without CPU selection' -ExpectedText 'requires forced CPU compression'
+    Invoke-ExpectedMatrixFailure -Arguments ($create + @('--deduplicate-cache-mib', '48', '--output', $rejected, '--', $source)) `
+        -Label 'Cache without deduplication' -ExpectedText 'requires --deduplicate'
+    foreach ($invalid in @('0', '23', '385')) {
+        Invoke-ExpectedMatrixFailure -Arguments ($create + @('--deduplicate', '--deduplicate-cache-mib', $invalid, '--output', $rejected, '--', $source)) `
+            -Label "Invalid deduplication cache $invalid" -ExpectedText 'between 24 and 384 MiB'
+    }
     if (Test-Path -LiteralPath $rejected) { throw 'Rejected deduplication must leave the archive absent.' }
 }
 

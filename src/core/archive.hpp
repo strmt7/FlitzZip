@@ -22,7 +22,8 @@ struct CompressOptions {
     int compression_level = kDefaultCompressionLevel;
     NativeCompressionMode compression_mode = NativeCompressionMode::Standard;
     bool verify_after_write = false;
-    bool deduplicate = false;  // Opt-in exact content reuse for forced-CPU FLZIP writers.
+    bool deduplicate = false;                     // Opt-in exact content reuse for forced-CPU FLZIP writers.
+    std::uint64_t deduplication_cache_bytes = 0;  // Zero keeps the default admitted 24 MiB cache.
 };
 
 struct ExtractOptions {

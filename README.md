@@ -38,7 +38,7 @@ for qualification scope and known limitations.
 - Restore one exact file from FLZIP, ZIP or supported ZIPX with
   `extract --member`. [Selective restore](docs/cli.md#restore-one-file-from-a-native-archive)
 - Store repeated files once in a CPU FLZIP backup with
-  `compress --force-cpu --deduplicate`. [Deduplication](docs/cli.md#store-repeated-files-once)
+  `compress --force-cpu --deduplicate`; opt into a larger cache for large repeated files. [Deduplication](docs/cli.md#store-repeated-files-once)
 - Verify archives without extracting files, including LHA/LZH, basic ISO 9660,
   AR and Debian packages, TAR and CPIO variants, and legacy compression streams.
 - Run native compression on a compatible AMD HIP GPU with explicit backend

@@ -163,6 +163,21 @@ and edited BMP overlap. These are format-specific checksum capabilities,
 not whole-process or general-purpose compression superiority.
 [Motif CRC evidence](docs/development/competitive-performance.md#direct-crc-composition-for-exact-and-sparse-cpu-motifs)
 
+CPU FLZIP now supports an explicit 24–384 MiB exact-file reuse
+cache while keeping the default 24 MiB / 8 MiB-per-file policy.
+At 192 MiB a four-file 256 MiB repeated/near snapshot set shrank
+from 268,436,355 to 134,218,627 bytes and verified create from
+0.913 to 0.622 s. All 24 complete prior-reader restores and four
+selected restores passed; all default and unique control archive
+hashes agree. The larger-cache unique median is higher and the
+option remains explicit. The 384 MiB bound restores 128 MiB
+duplicates exactly. Default Zstd and 7-Zip archives are about
+268 MB, but both tuned long-window peers are about 67 MB on this
+near-data case. Preserve the wire format and defer any new
+cross-file delta representation to a separate design/qualification
+decision.
+[Large deduplication evidence](docs/development/competitive-performance.md#explicit-larger-exact-file-deduplication-cache)
+
 #### Next native-machine competitive decisions
 
 1. Produce the ordinary CPU Release assembly and retain the exact build
