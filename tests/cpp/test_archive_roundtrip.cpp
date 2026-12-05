@@ -1985,8 +1985,8 @@ TEST_CASE(flzip_cpu_owned_source_crc_matches_serial_on_large_worker_ranges) {
     }
 }
 
-// Purpose: Prove adjacent-block result reuse preserves the independent frame and worker geometry contracts.
-// Inputs: Repeated opaque, compressible and fill blocks, near-duplicates, a short tail and varied worker budgets.
+// Purpose: Prove bounded recent-block reuse preserves the independent frame and worker geometry contracts.
+// Inputs: Adjacent/alternating opaque and compressed blocks, near copies, fill, a short tail and varied workers.
 // Outputs: All archive payload bytes, relative offsets, source CRC and recovered bytes remain exact.
 TEST_CASE(flzip_cpu_adjacent_block_reuse_preserves_complete_frames) {
     constexpr std::uint32_t block_bytes = 65536U;
@@ -2001,9 +2001,12 @@ TEST_CASE(flzip_cpu_adjacent_block_reuse_preserves_complete_frames) {
     }
     auto near_duplicate = opaque;
     near_duplicate.back() ^= std::byte{1U};
+    auto near_compressible = compressible;
+    near_compressible[block_bytes / 4U] ^= std::byte{1U};
     std::vector<std::byte> input;
     for (const auto* block :
-         {&opaque, &opaque, &near_duplicate, &near_duplicate, &compressible, &compressible, &fill, &fill}) {
+         {&opaque, &opaque, &near_duplicate, &near_duplicate, &opaque, &near_duplicate, &opaque, &compressible,
+          &near_compressible, &compressible, &near_compressible, &fill, &compressible, &fill}) {
         input.insert(input.end(), block->begin(), block->end());
     }
     input.insert(input.end(), compressible.begin(), compressible.begin() + 127);
@@ -2022,7 +2025,7 @@ TEST_CASE(flzip_cpu_adjacent_block_reuse_preserves_complete_frames) {
             const auto encoded = flitzzip::encode_owned_chunk_cpu(input, options);
             REQUIRE_EQ(encoded.payload, expected);
             REQUIRE_EQ(encoded.source_crc32, flitzzip::crc32(input));
-            REQUIRE_EQ(encoded.blocks.size(), 9U);
+            REQUIRE_EQ(encoded.blocks.size(), (input.size() + block_bytes - 1U) / block_bytes);
             std::size_t encoded_offset = 0U;
             for (const auto& block : encoded.blocks) {
                 if (block.kind != flitzzip::BlockKind::Fill) {
@@ -2039,7 +2042,7 @@ TEST_CASE(flzip_cpu_adjacent_block_reuse_preserves_complete_frames) {
 }
 
 // Purpose: Exercise exact reuse of independently compressed CPU frames within and across worker ranges.
-// Inputs: Repeated and distinct compressed frames, unequal extents, and intervening noncompressed blocks.
+// Inputs: Adjacent/alternating distinct compressed frames, unequal extents and intervening stored blocks.
 // Outputs: Every worker geometry restores the independently generated source bytes.
 TEST_CASE(flzip_cpu_zstd_identical_frames_restore_in_worker_ranges) {
     const auto& zstd = flitzzip::zstd_runtime();
@@ -2069,7 +2072,8 @@ TEST_CASE(flzip_cpu_zstd_identical_frames_restore_in_worker_ranges) {
         payload.insert(payload.end(), encoded.begin(), encoded.begin() + static_cast<std::ptrdiff_t>(written));
         expected.insert(expected.end(), source.begin(), source.end());
     };
-    for (const auto* source : {&first, &first, &different, &different, &first, &shorter, &shorter}) {
+    for (const auto* source :
+         {&first, &first, &different, &different, &first, &different, &first, &shorter, &shorter}) {
         append_frame(*source);
     }
     blocks.push_back({.kind = flitzzip::BlockKind::Fill, .fill_value = 91U, .uncompressed_len = 137U});
@@ -2084,6 +2088,8 @@ TEST_CASE(flzip_cpu_zstd_identical_frames_restore_in_worker_ranges) {
     std::ranges::fill(uniform, std::byte{14U});
     append_frame(uniform);
     REQUIRE_EQ(blocks.back().encoded_len, uniform_encoded_length);
+    append_frame(uniform);
+    std::ranges::fill(uniform, std::byte{13U});
     append_frame(uniform);
     const std::array<std::byte, 5> raw{std::byte{1U}, std::byte{8U}, std::byte{42U}, std::byte{2U}, std::byte{7U}};
     blocks.push_back({.kind = flitzzip::BlockKind::Raw,

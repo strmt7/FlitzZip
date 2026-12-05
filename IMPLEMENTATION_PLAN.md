@@ -17,6 +17,27 @@ Completed chronological reports belong in local artifacts and Git history.
 
 ### CPU competitive diagnostics and hardware handoff
 
+The current practical CPU advantages are workload-specific, not a
+claim of general superiority over Zstd:
+
+| Surface | Observed result |
+| --- | --- |
+| Exact and sparse motifs | Period-three archive: 184 versus 3,122 Zstd bytes; direct native verification 0.021 versus 27.013 ms. |
+| Large exact snapshots | 432 MiB tree: 301,991,133 versus 452,997,282 default Zstd bytes; a larger peer window wins near-data ratio. |
+| Distant repeated snapshots | Native saves 33% versus Zstd's 256 MiB window and is essentially equal to its 512 MiB-window archive. |
+| Real repeated text | 6,315,292 native bytes versus 6,363,758 best tested tuned Zstd; unique text size is effectively equal. |
+| Indexed selected recovery | 144 MiB member: 0.302 versus 1.783 s in the disclosed Zstd/USTAR workflow. |
+| Alternating compressed blocks | Native internal create about 3.3 times faster than its prior writer; direct verification beats the tuned peer on the alternating mixed/numeric cases, but the tuned peer uses fewer bytes. |
+| Ordinary unique inputs | No universal size or speed win; standalone Zstd remains faster in several comparisons. |
+
+The native hosted Windows CPU package qualification passed through
+[`82136ec`](https://github.com/strmt7/FlitzZip/actions/runs/47520245238).
+The matched cloud correctness suite has no new failure names.
+The final hardware-dependent CPU performance, physical storage,
+GPU and maintainer release decisions remain separate from correctness.
+Use the detailed evidence below for the actual matching boundaries,
+control ranges and losing peer lanes.
+
 The native CPU writer now recognizes exact short patterns in the existing
 wire encoding. In a controlled comparison, the 32 MiB period-three input
 shrank from 3,292 to 184 archive bytes (standalone Zstd: 3,122) and a valid
@@ -273,6 +294,22 @@ does not retain full source snapshots. Peer raw creation is faster
 than verified native creation and effort one already yields the
 same native size as effort five.
 [Real snapshot evidence](docs/development/competitive-performance.md#empirical-streaming-snapshot-holdout)
+
+Bounded two-back CPU block reuse extends exact adjacent encoding,
+restoration and checksum shortcuts to alternating blocks. The second
+probe is disabled after two misses until a confirmed exact reuse.
+Across both application series, all 320 creates, 320 verifies and
+320 independent restores pass, with identical complete archive hashes.
+Final one-worker alternating mixed/numeric internal creation improves
+from 1,017.1/1,235.0 to 310.2/377.2 ms. Raw/Zstd mixed-window
+creation improves 711.6 to 293.9 ms. The two-series RAM results and
+486 exact prior/current same-process decoder checks retain all
+controls, including an adverse process-memory raw result not
+reproduced by the exact dual-build probe. The official Zstd DLL
+comparison confirms faster native verification of the alternating
+mixed and numeric tuned-window frames, while their peer archives
+remain smaller.
+[Recent-block evidence](docs/development/competitive-performance.md#bounded-two-back-exact-cpu-block-reuse)
 
 #### Next native-machine competitive decisions
 

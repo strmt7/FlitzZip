@@ -2231,3 +2231,120 @@ empirical result is not overturned by the duplicate-tree result.
 Raw commands, complete manifests, attribution, current pinned
 binary identities and all 56 readbacks remain locally in
 competitive-cpu/dec05-household-streaming.
+
+### Bounded two-back exact CPU block reuse
+
+The existing adjacent reuse policy can now consider one additional
+completed block in the same CPU worker range. Encoding requires
+complete immutable source equality and the same ordinary expensive
+trial eligibility. Zstd restoration and verification require the
+same decoded length, sufficiently compressed complete frame and
+exact equality of every encoded byte. A second-lookback candidate
+also probes the quarter regions before the full comparison.
+No sampled match is sufficient. Workers never borrow an unfinished
+or other worker's result, and source CRCs remain independently
+computed from actual source bytes.
+
+The initial prototype searched the second candidate throughout
+each range. The final design permits at most two failed second
+probes between confirmed exact reuses, so unique and near data
+cannot accumulate repeated extra full comparisons. An exact
+adjacent or two-back match resets the small miss budget. The
+adjacent path, fill and pattern methods and wire bytes remain
+unchanged. The strengthened independent frame tests include
+alternating/near inputs, equal-size distinct encoded frames,
+intervening stored blocks, worker boundaries and partial tails.
+
+The first and bounded-final application series each produce
+160 complete old/new archives, verify them and independently
+restore the same baseline archive. All 960 operations pass,
+and all corresponding complete archive hashes match. The
+final one-worker internal medians:
+
+| Input | Prior create (ms) | Final create (ms) | Prior verify (ms) | Final verify (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Alternating opaque | 183.5 | 193.2 | 54.1 | 51.8 |
+| Alternating mixed | 1017.1 | 310.2 | 91.9 | 42.5 |
+| Alternating numeric | 1235.0 | 377.2 | 99.5 | 45.7 |
+| Mixed Raw/Zstd blocks | 711.6 | 293.9 | 89.7 | 54.1 |
+| Three-cycle opaque | 177.6 | 160.8 | 53.8 | 57.0 |
+| Alternating near | 179.4 | 156.6 | 55.0 | 62.6 |
+| Unique opaque | 172.0 | 166.4 | 54.5 | 54.7 |
+| Near numeric | 1252.7 | 1253.2 | 105.1 | 102.8 |
+| Unique numeric | 1162.7 | 1204.8 | 96.1 | 102.7 |
+| UCI household excerpt | 370.8 | 398.3 | 43.4 | 51.1 |
+
+The final alternating mixed/numeric and mixed-kind create and
+verify ranges are disjoint. All other final application ranges,
+including every recovery and four-worker control, overlap.
+Preserve the adverse opaque-create, near-verify, unique-numeric
+and empirical medians. Final numeric restoration improves
+170.0 to 106.0 ms internally with overlapping ranges.
+
+Both RAM-only series validate every decoded byte in 280
+preloaded-source records. The final one-worker encode medians
+are 111.7 to 54.2 ms on alternating opaque, 933.9 to 274.0 on
+alternating mixed and 1231.4 to 330.8 on alternating numeric
+(disjoint ranges). The latter's final extract median improves
+117.0 to 67.2 ms, also disjoint. Both RAM-process series show
+an adverse four-worker alternating-opaque extraction range
+(initial 22.1 to 27.8 ms; final 22.0 to 27.0). No two-back
+candidate can arise in that two-block worker range.
+
+To investigate this control, the exact prior and final CPU
+core sources were built into two separate local diagnostic
+DLLs with identical compiler settings and the same wrapper.
+One process loads both, times decode plus actual output CRC
+into the same preallocated output buffer and compares every
+restored byte outside the timer. This is not a simulated
+decoder or a changed product DLL. All 486 checks pass:
+
+| Input / workers | Prior (ms) | Final (ms) |
+| --- | ---: | ---: |
+| Alternating opaque, four | 16.54 | 16.61 |
+| Unique opaque, four | 15.49 | 15.52 |
+| Repeated opaque, four | 15.28 | 14.77 |
+| Alternating mixed, one | 69.84 | 37.55 |
+| Alternating numeric, one | 86.68 | 42.94 |
+| Alternating mixed, four | 30.56 | 31.42 |
+| Near numeric, one | 86.48 | 87.57 |
+| Unique numeric, one | 81.03 | 80.85 |
+| Repeated mixed, one | 30.13 | 29.87 |
+
+The one-worker alternating mixed ranges are disjoint; all
+other direct ranges overlap, and the exact raw control does
+not reproduce the adverse RAM-process result. Retain both
+observations. The final 108-test focused suite passes.
+
+The final core was also compared against the independently
+reviewed unmodified official Zstd 1.6.0 DLL, using actual
+native archives and checksummed default and 32 MiB-window
+standalone frames of the same sources. Each process validates
+exact source bytes before alternating timed complete checksum
+verification; 600 records pass. These are same-process
+preloaded verification times, not create/extract application
+speed or equivalent representation size.
+
+| Input / peer policy | Native bytes | Peer bytes | Native verify (ms) | Peer verify (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Alternating opaque, default | 67,109,101 | 67,110,414 | 19.83 | 11.08 |
+| Alternating opaque, long25 | 67,109,101 | 16,782,990 | 19.51 | 20.96 |
+| Alternating mixed, default | 17,896,660 | 18,131,981 | 20.25 | 56.72 |
+| Alternating mixed, long25 | 17,896,660 | 4,539,027 | 19.59 | 31.56 |
+| Alternating numeric, default | 10,348,502 | 10,881,786 | 25.04 | 78.81 |
+| Alternating numeric, long25 | 10,348,502 | 2,729,218 | 24.24 | 38.44 |
+| Near numeric, default | 10,743,506 | 11,218,981 | 87.09 | 81.09 |
+| Unique numeric, default | 9,544,776 | 10,071,441 | 82.52 | 74.18 |
+| Repeated mixed, default | 25,049,841 | 25,051,609 | 10.31 | 34.98 |
+| UCI excerpt, default | 3,172,663 | 3,345,285 | 28.86 | 24.62 |
+
+The tuned mixed/numeric and repeated-mixed native verification
+ranges are disjoint; the default opaque peer range is lower.
+Other ranges overlap. Tuned peers match long-distance partial
+data and produce much smaller alternating archives; native
+exact-frame reuse avoids repeated CPU work without changing
+existing wire representations. No universal compression-ratio
+or throughput claim follows. Full native/peer commands, source
+and archive identities, prior/current diagnostic DLL build logs
+and exact timing records remain locally in
+competitive-cpu/dec05-recent-block-reuse.

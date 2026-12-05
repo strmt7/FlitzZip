@@ -58,10 +58,11 @@ bool block_is_fill(std::span<const std::byte> bytes, std::uint8_t& value) {
     return bytes.size() == 1U || std::memcmp(bytes.data(), bytes.data() + 1U, bytes.size() - 1U) == 0;
 }
 
-// Purpose: Recognize adjacent identical immutable blocks without relying on a hash or sampled equality.
-// Inputs: Two nonempty bounded byte extents with unchanged lifetime.
+// Purpose: Recognize identical immutable blocks without relying on a hash or sampled equality.
+// Inputs: Two nonempty bounded byte extents with unchanged lifetime; a second lookback may probe quarters.
 // Outputs: True only after exact equality; bounded probes reject common near-duplicates early.
-bool equal_cpu_block_bytes(std::span<const std::byte> left, std::span<const std::byte> right) {
+bool equal_cpu_block_bytes(std::span<const std::byte> left, std::span<const std::byte> right,
+                           bool probe_quarters = false) {
     if (left.size() != right.size()) {
         return false;
     }
@@ -78,7 +79,32 @@ bool equal_cpu_block_bytes(std::span<const std::byte> left, std::span<const std:
         std::memcmp(left.data() + tail / 2U, right.data() + tail / 2U, probe) != 0) {
         return false;
     }
+    if (probe_quarters && (std::memcmp(left.data() + tail / 4U, right.data() + tail / 4U, probe) != 0 ||
+                           std::memcmp(left.data() + tail - tail / 4U, right.data() + tail - tail / 4U, probe) != 0)) {
+        return false;
+    }
     return std::memcmp(left.data(), right.data(), left.size()) == 0;
+}
+
+// Purpose: Search a fixed two-result history within one CPU worker range.
+// Inputs: Range beginning, current index, second-probe miss budget and exact-match predicate.
+// Outputs: Most recent matching index or no result; never crosses a worker boundary.
+// At most two failed second probes are allowed between confirmed exact reuses.
+template <typename Matches>
+std::optional<std::size_t> find_recent_cpu_block(std::size_t begin, std::size_t current, std::uint32_t& second_misses,
+                                                 Matches matches) {
+    if (current > begin && matches(current - 1U)) {
+        second_misses = 0U;
+        return current - 1U;
+    }
+    if (current - begin > 1U && second_misses < 2U) {
+        if (matches(current - 2U)) {
+            second_misses = 0U;
+            return current - 2U;
+        }
+        ++second_misses;
+    }
+    return std::nullopt;
 }
 
 // Purpose: Bound the smallest possible complete frame of the ordinary CPU trial codec.
@@ -784,16 +810,16 @@ static void materialize_byte_plane_cpu(std::span<const std::byte> encoded, const
 }
 
 // Purpose: Identify two identical, sufficiently compressed independent Zstandard frames.
-// Inputs: Previously validated payload and adjacent block descriptors from the same worker range.
+// Inputs: Previously validated payload and nearby block descriptors from the same worker range.
 // Outputs: True only when both frames decode to the same extent and all their encoded bytes agree.
 bool equal_reusable_zstd_frames(std::span<const std::byte> payload, const BlockDescriptor& previous,
-                                const BlockDescriptor& current) {
+                                const BlockDescriptor& current, bool probe_quarters = false) {
     return previous.kind == BlockKind::CpuZstd && current.kind == BlockKind::CpuZstd &&
            previous.uncompressed_len == current.uncompressed_len &&
            current.encoded_len <= current.uncompressed_len / 2U &&
            equal_cpu_block_bytes(
                payload.subspan(static_cast<std::size_t>(previous.encoded_offset), previous.encoded_len),
-               payload.subspan(static_cast<std::size_t>(current.encoded_offset), current.encoded_len));
+               payload.subspan(static_cast<std::size_t>(current.encoded_offset), current.encoded_len), probe_quarters);
 }
 
 // Purpose: Copy, fill, inflate, or expand decoded blocks over a validated block table.
@@ -804,6 +830,7 @@ void materialize_blocks_cpu(std::span<const std::byte> payload, std::span<const 
                             std::uint32_t worker_count) {
     run_parallel_ranges(blocks.size(), worker_count, [&](std::size_t begin, std::size_t end) {
         ZstdDecodeContext context;
+        std::uint32_t second_misses = 0U;
         for (std::size_t i = begin; i < end; ++i) {
             const auto& block = blocks[i];
             const auto len = static_cast<std::size_t>(block.uncompressed_len);
@@ -818,10 +845,12 @@ void materialize_blocks_cpu(std::span<const std::byte> payload, std::span<const 
             } else if (block.kind == BlockKind::CpuZstd) {
                 const auto encoded = payload.subspan(static_cast<std::size_t>(block.encoded_offset), block.encoded_len);
                 // The entire table is validated before materialization. Within
-                // this worker's range, the previous output is already complete.
+                // this worker's range, earlier output is already complete.
                 // Limit equality traffic to sufficiently compressed frames.
-                if (i > begin && equal_reusable_zstd_frames(payload, blocks[i - 1U], block)) {
-                    std::copy_n(output.data() + offsets[i - 1U], len, output.data() + out_pos);
+                if (const auto previous = find_recent_cpu_block(begin, i, second_misses, [&](std::size_t candidate) {
+                        return equal_reusable_zstd_frames(payload, blocks[candidate], block, i - candidate > 1U);
+                    })) {
+                    std::copy_n(output.data() + offsets[*previous], len, output.data() + out_pos);
                     continue;
                 }
                 materialize_zstd_block_cpu(encoded, output.subspan(out_pos, len), context);
@@ -1001,20 +1030,24 @@ bool block_kind_has_payload(BlockKind kind) {
 static void encode_cpu_block_range(std::span<const std::byte> input, std::uint32_t block_size, int compression_level,
                                    std::span<EncodedBlockWork> block_work, std::size_t begin, std::size_t end) {
     CpuEncodeWorkspace workspace;
+    std::uint32_t second_misses = 0U;
     for (std::size_t i = begin; i < end; ++i) {
         const auto pos = i * static_cast<std::size_t>(block_size);
         const auto len = static_cast<std::uint32_t>(std::min<std::size_t>(block_size, input.size() - pos));
         const auto block = input.subspan(pos, len);
         // The source remains immutable until every worker has joined. Reuse
         // expensive trial winners, but leave the cheap fill/pattern paths alone.
-        if (i > begin) {
-            const auto previous = block_work[i - 1U].descriptor.kind;
-            const bool previous_used_trials =
-                previous == BlockKind::Raw || previous == BlockKind::Deflate || previous == BlockKind::CpuZstd;
-            if (previous_used_trials && equal_cpu_block_bytes(input.subspan(pos - block_size, block_size), block)) {
-                block_work[i] = block_work[i - 1U];
-                continue;
-            }
+        if (const auto previous = find_recent_cpu_block(begin, i, second_misses, [&](std::size_t candidate) {
+                const auto kind = block_work[candidate].descriptor.kind;
+                const bool previous_used_trials =
+                    kind == BlockKind::Raw || kind == BlockKind::Deflate || kind == BlockKind::CpuZstd;
+                return previous_used_trials &&
+                       equal_cpu_block_bytes(
+                           input.subspan(candidate * static_cast<std::size_t>(block_size), block_size), block,
+                           i - candidate > 1U);
+            })) {
+            block_work[i] = block_work[*previous];
+            continue;
         }
         block_work[i] = encode_cpu_block(block, compression_level, workspace);
     }
@@ -1287,6 +1320,7 @@ static void crc_ordinary_cpu_range(std::span<const std::byte> payload, std::span
         scratch = std::make_unique_for_overwrite<std::byte[]>(scratch_bytes);
     }
     ZstdDecodeContext context;
+    std::uint32_t second_misses = 0U;
     for (std::size_t i = begin; i < end; ++i) {
         const auto& block = blocks[i];
         if (block.kind == BlockKind::Fill) {
@@ -1301,8 +1335,10 @@ static void crc_ordinary_cpu_range(std::span<const std::byte> payload, std::span
             checksums[i] =
                 crc_sparse_pattern(payload.subspan(static_cast<std::size_t>(block.encoded_offset), block.encoded_len),
                                    block.uncompressed_len);
-        } else if (i > begin && equal_reusable_zstd_frames(payload, blocks[i - 1U], block)) {
-            checksums[i] = checksums[i - 1U];
+        } else if (const auto previous = find_recent_cpu_block(begin, i, second_misses, [&](std::size_t candidate) {
+                       return equal_reusable_zstd_frames(payload, blocks[candidate], block, i - candidate > 1U);
+                   })) {
+            checksums[i] = checksums[*previous];
         } else {
             const std::span decoded(scratch.get(), static_cast<std::size_t>(block.uncompressed_len));
             if (block.kind == BlockKind::Deflate) {
