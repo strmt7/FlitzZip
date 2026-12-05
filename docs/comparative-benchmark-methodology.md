@@ -144,6 +144,70 @@ algorithms. The command writes bounded diagnostic fixtures and
 archives; use RAM-only memory-benchmark for throughput and avoid
 unnecessary physical-drive writes.
 
+### Large streaming exact-reuse comparison
+
+The separate large-file tool reproduces the exact/near and exact/distant
+snapshot comparisons without changing the ordinary 64 MiB or size-matrix
+limits. It generates three named files per scenario: a seeded opaque
+file, either a one-byte near copy or an independent opaque file, then
+an exact copy of the first. It compares CPU FLZIP with its default exact
+cache and explicit streaming reuse, and standalone Zstd over a
+deterministic USTAR stream. Optional window logs 27–31 are distinct
+tuned peer lanes; they do not change the default peer.
+
+Plan before writing anything:
+
+```powershell
+python -m tools.run_streaming_dedup_comparison --file-mib 144 --scenario both `
+    --long-window 27 --long-window 28 --long-window 29 --repetitions 3 --plan-only
+```
+
+This example admits 48 creates, a 1,760 MiB peak scratch bound and a
+50,912 MiB conservative cumulative payload-write bound. The latter
+includes source creation, USTAR, every archive, complete restore and
+selected restore; it is not a measured device-write or wear estimate.
+It also reports the largest explicitly requested peer window (512 MiB
+here), not the peer's actual peak process memory. Choose that window
+against the available host RAM.
+Start with a 9 MiB smoke, both scenarios, one tuned window and one
+recorded round (1,404 MiB write bound) before running the larger matrix.
+Provide both explicit limits, an existing scratch directory, exact
+local executable paths and a new output JSON:
+
+```powershell
+python -m tools.run_streaming_dedup_comparison --file-mib 9 --scenario both `
+    --long-window 27 --repetitions 1 --scratch-limit-mib 256 --write-limit-mib 2048 `
+    --work-root out/benchmarks --output out/benchmarks/streaming-dedup-smoke.json `
+    --flitzzip (Resolve-Path build/Release/flitzzip_cli.exe).Path `
+    --zstd (Resolve-Path out/tools/zstd-v1.6.0-win64/zstd.exe).Path
+```
+
+Create the scratch directory first if necessary. The tool checks
+available storage and refuses a plan exceeding either explicit budget.
+Actual execution also uses the existing live stable-release, reviewed
+permission and exact official peer-binary preflight; plan-only does not
+require a network connection or either executable.
+It keeps one temporary scenario at a time and never overwrites a result.
+Each lane uses one coding thread and the same nominal requested level.
+Native verified creation includes its normal private readback; peer
+creation includes a separate complete frame check. Full and selected
+recovery use the native CLI versus a Zstd-to-Python USTAR streaming
+pipeline, draining the frame to checksum completion. Each timed
+operation has an independent exact named SHA-256 readback outside
+the timer. Alternate order, keep warmups and raw per-run observations,
+and report the actual workload boundary rather than pure codec speed
+or equivalent durability. The JSON records binary identities, commands,
+manifests, complete archive hashes, timings and diagnostic logs.
+
+Use the prior native build receipt and physical-storage/host telemetry
+for a release performance claim; this tool by itself is a diagnostic.
+The 9 MiB cloud workflow smoke exercised all 16 creates and 32 exact
+full/selected readbacks through the Win64 CPU binaries and official
+Zstd comparator using Wine process wrappers. The tracked native tool
+requires the direct reviewed executable identity, not a wrapper.
+See the [large-file evidence](development/competitive-performance.md#streaming-exact-file-reuse-beyond-the-snapshot-cache)
+for both winning and losing tuned 144 MiB cases.
+
 The manifest has exactly `schema_version: 1`, `name`, `files` and `cases`.
 Each file has `name`, exact `bytes` and `sha256`, a catalog `subject`, a
 `source_url` matching that subject's reviewed evidence, and `transformation`

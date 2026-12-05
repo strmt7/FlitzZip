@@ -283,6 +283,9 @@ compressed-unique medians.
    trees and selective restores. Retain input manifests, hashes, exact
    command switches and observed variability. Separate complete-size,
    selected-member and full-recovery results; no universal ratio claim.
+   Use the [admitted streaming-deduplication comparison](docs/comparative-benchmark-methodology.md#large-streaming-exact-reuse-comparison)
+   to repeat both near and unrelated-middle snapshot cases; inspect its
+   cumulative write plan before choosing large physical-storage runs.
 5. Accept a performance patch only after real readbacks and control
    results support it. Do not trade unique/mixed input performance,
    divergent archive bytes or metadata correctness for narrow wins.

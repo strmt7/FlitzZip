@@ -17,6 +17,7 @@ on:
       - docs/benchmark-research.md
       - resources/benchmarks/**
       - tools/run_archive_comparison.py
+      - tools/run_streaming_dedup_comparison.py
       - tools/benchmark_comparators.py
       - tools/benchmark_permissions.json
       - tools/test_benchmark_comparators.py
@@ -33,6 +34,7 @@ on:
       - tools/test_native_build_provenance.py
       - tools/test_native_build_receipt.py
       - tools/test_archive_comparison.py
+      - tools/test_streaming_dedup_comparison.py
       - tools/test_comparison_graph.py
       - tools/test_tradeoff_graph.py
       - tools/test_native_tradeoff_graph.py
@@ -67,6 +69,7 @@ jobs:
       - name: Test graph validation
         run: >-
           python -m unittest tools.test_benchmark_graph tools.test_archive_comparison tools.test_executable_path
+          tools.test_streaming_dedup_comparison
           tools.test_svg_graph
           tools.test_comparison_graph tools.test_tradeoff_graph tools.test_native_tradeoff_graph
           tools.test_benchmark_comparators tools.test_benchmark_cache
