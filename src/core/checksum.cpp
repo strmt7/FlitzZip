@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <future>
+#include <stdexcept>
 #include <vector>
 
 #include <limits>
@@ -66,23 +67,46 @@ std::uint32_t crc32_combine(std::uint32_t first_crc, std::uint32_t second_crc, s
     return crc ^ second_crc;
 }
 
-// Purpose: Extend a CRC by a run of identical bytes without allocating or iterating over the decoded run.
-// Inputs: `crc` is the prefix CRC, `value` is the repeated byte, and `count` is the decoded block length.
-// Outputs: Returns the CRC of the prefix followed by the run, using CRCs of successive powers of two.
-std::uint32_t crc32_append_fill(std::uint32_t crc, std::uint8_t value, std::uint32_t count) {
-    auto repeated = crc32(std::as_bytes(std::span(&value, 1)));
-    std::uint64_t length = 1;
-    while (count != 0) {
-        if ((count & 1U) != 0U) {
+// Purpose: Append repetitions of an independently hashed byte sequence.
+// Inputs: Prefix CRC, sequence CRC and positive byte length, and repetition count.
+// Outputs: Combined CRC without materializing repetitions; all products are caller-bounded.
+static std::uint32_t append_repeated_crc(std::uint32_t crc, std::uint32_t repeated, std::uint64_t length,
+                                         std::uint64_t repetitions) {
+    while (repetitions != 0U) {
+        if ((repetitions & 1U) != 0U) {
             crc = crc32_combine(crc, repeated, length);
         }
-        count >>= 1U;
-        if (count != 0) {
+        repetitions >>= 1U;
+        if (repetitions != 0U) {
             repeated = crc32_combine(repeated, repeated, length);
             length *= 2U;
         }
     }
     return crc;
+}
+
+// Purpose: Extend a CRC by a run of identical bytes without allocating or iterating over the decoded run.
+// Inputs: `crc` is the prefix CRC, `value` is the repeated byte, and `count` is the decoded block length.
+// Outputs: Returns the CRC of the prefix followed by the run, using CRCs of successive powers of two.
+std::uint32_t crc32_append_fill(std::uint32_t crc, std::uint8_t value, std::uint32_t count) {
+    return append_repeated_crc(crc, crc32(std::as_bytes(std::span(&value, 1))), 1U, count);
+}
+
+// Purpose: Extend a CRC by exactly count bytes from repeated copies of a motif.
+// Inputs: Finalized prefix CRC, nonempty motif when count is positive, and bounded decoded byte count.
+// Outputs: CRC of the logical repeated bytes, including a final partial motif, without allocating a run.
+std::uint32_t crc32_append_pattern(std::uint32_t crc, std::span<const std::byte> motif, std::uint32_t count) {
+    if (count == 0U) {
+        return crc;
+    }
+    if (motif.empty()) {
+        throw std::invalid_argument("CRC motif is empty");
+    }
+    if (count <= motif.size()) {
+        return crc32(motif.first(count), crc);
+    }
+    crc = append_repeated_crc(crc, crc32(motif), motif.size(), count / motif.size());
+    return crc32(motif.first(count % motif.size()), crc);
 }
 
 // Purpose: Hash independent large ranges and combine their finalized CRCs in byte order.

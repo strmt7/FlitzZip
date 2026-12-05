@@ -424,6 +424,32 @@ TEST_CASE(crc32_combine_matches_single_pass_crc) {
     }
 }
 
+// Purpose: Compare repeated-motif CRC composition with an independent bytewise polynomial oracle.
+// Inputs: Unequal motifs, seeded prefixes, zero/partial/full repetitions and non-power-of-two tails.
+// Outputs: Exact CRC for every logical byte sequence without requiring repeated-run allocation in production.
+TEST_CASE(crc32_pattern_append_matches_independent_oracle) {
+    for (const auto period : {1U, 2U, 3U, 7U, 17U, 64U, 257U, 16384U}) {
+        std::vector<std::byte> motif(period);
+        for (std::size_t i = 0U; i < motif.size(); ++i) {
+            motif[i] = static_cast<std::byte>((i * 37U + 19U) & 255U);
+        }
+        for (const auto count : {0U, 1U, period - 1U, period, period + 1U, period * 3U + 7U, 65537U}) {
+            std::vector<std::byte> decoded(count);
+            for (std::size_t i = 0U; i < decoded.size(); ++i) {
+                decoded[i] = motif[i % motif.size()];
+            }
+            for (const auto seed : {0U, 0x12345678U}) {
+                const auto expected = bitwise_crc32(decoded, seed);
+                REQUIRE_EQ(flitzzip::crc32_append_pattern(seed, motif, count), expected);
+                if (period == 1U) {
+                    REQUIRE_EQ(flitzzip::crc32_append_fill(seed, static_cast<std::uint8_t>(motif.front()), count),
+                               expected);
+                }
+            }
+        }
+    }
+}
+
 // Purpose: Verify every 64-bit length operator against independently built upstream zlib, including unsigned limits.
 // Inputs: Finalized CRCs 0x12345678/0x9ABCDEF0 and zlib 1.3.2 golden results for 2^0 through 2^63 bytes.
 // Outputs: Requires exact combination values under concurrent calls, mixed length bits, and preserved empty semantics.

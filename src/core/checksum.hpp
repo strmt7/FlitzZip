@@ -32,4 +32,9 @@ std::uint32_t crc32_combine(std::uint32_t first_crc, std::uint32_t second_crc, s
 // Outputs: Returns the concatenated CRC using checksums of successive powers of two.
 std::uint32_t crc32_append_fill(std::uint32_t crc, std::uint8_t value, std::uint32_t count);
 
+// Purpose: Extend an IEEE CRC by exactly count bytes from repeated copies of a motif.
+// Inputs: Finalized prefix CRC, nonempty motif when count is positive, and decoded byte count.
+// Outputs: Concatenated CRC including a partial motif; no repeated output allocation.
+std::uint32_t crc32_append_pattern(std::uint32_t crc, std::span<const std::byte> motif, std::uint32_t count);
+
 }  // namespace flitzzip

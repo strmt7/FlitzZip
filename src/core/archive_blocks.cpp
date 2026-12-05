@@ -1214,10 +1214,43 @@ void decode_chunk_cpu(std::span<const std::byte> payload, std::span<const BlockD
 }
 
 // Purpose: Identify frames whose logical CRC can be computed without the full-window decoder.
-// Inputs: One native block encoding kind. Outputs: True for Raw, Fill, Deflate or CpuZstd.
-static bool ordinary_crc_kind(BlockKind kind) {
-    return kind == BlockKind::Raw || kind == BlockKind::Fill || kind == BlockKind::Deflate ||
-           kind == BlockKind::CpuZstd;
+// Inputs: One block descriptor. Outputs: True for ordinary CPU and proof-bounded sparse motif methods.
+static bool ordinary_crc_block(const BlockDescriptor& block) {
+    return block.kind == BlockKind::Raw || block.kind == BlockKind::Fill || block.kind == BlockKind::Deflate ||
+           block.kind == BlockKind::CpuZstd || block.kind == BlockKind::Pattern ||
+           (block.kind == BlockKind::GpuSparsePattern &&
+            block.encoded_len < minimum_cpu_trial_bytes(block.uncompressed_len));
+}
+
+// Purpose: Append a logical part of a motif stream starting at any decoded byte offset.
+// Inputs: Prefix CRC, admitted nonempty motif, starting decoded offset and exact byte count.
+// Outputs: Appended CRC without materializing a decoded run.
+static std::uint32_t append_pattern_range_crc(std::uint32_t crc, std::span<const std::byte> motif, std::uint32_t offset,
+                                              std::uint32_t count) {
+    const auto phase = offset % motif.size();
+    if (phase != 0U) {
+        const auto prefix = std::min<std::size_t>(count, motif.size() - phase);
+        crc = crc32(motif.subspan(phase, prefix), crc);
+        count -= static_cast<std::uint32_t>(prefix);
+    }
+    return crc32_append_pattern(crc, motif, count);
+}
+
+// Purpose: Verify a bounded sparse motif directly in logical byte order.
+// Inputs: Existing canonical sparse payload and exact decoded extent.
+// Outputs: CRC of the motif with all sorted corrections; the same parser admits every patch.
+static std::uint32_t crc_sparse_pattern(std::span<const std::byte> payload, std::uint32_t decoded_size) {
+    const auto layout = parse_sparse_pattern_block(payload, decoded_size);
+    std::uint32_t cursor = 0U;
+    std::uint32_t crc = 0U;
+    for (std::size_t i = 0U; i < layout.patch_count; ++i) {
+        const auto patch_offset = i * kSparsePatternPatchBytes;
+        const auto position = read_sparse_u32(layout.patches, patch_offset);
+        crc = append_pattern_range_crc(crc, layout.motif, cursor, position - cursor);
+        crc = crc32(layout.patches.subspan(patch_offset + sizeof(std::uint32_t), 1U), crc);
+        cursor = position + 1U;
+    }
+    return append_pattern_range_crc(crc, layout.motif, cursor, decoded_size - cursor);
 }
 
 // Purpose: Compute independent ordinary block CRCs within one bounded worker range.
@@ -1242,6 +1275,14 @@ static void crc_ordinary_cpu_range(std::span<const std::byte> payload, std::span
             checksums[i] = crc32_append_fill(0U, block.fill_value, block.uncompressed_len);
         } else if (block.kind == BlockKind::Raw) {
             checksums[i] = crc32(payload.subspan(static_cast<std::size_t>(block.encoded_offset), block.encoded_len));
+        } else if (block.kind == BlockKind::Pattern) {
+            checksums[i] = crc32_append_pattern(
+                0U, payload.subspan(static_cast<std::size_t>(block.encoded_offset), block.encoded_len),
+                block.uncompressed_len);
+        } else if (block.kind == BlockKind::GpuSparsePattern) {
+            checksums[i] =
+                crc_sparse_pattern(payload.subspan(static_cast<std::size_t>(block.encoded_offset), block.encoded_len),
+                                   block.uncompressed_len);
         } else if (i > begin && equal_reusable_zstd_frames(payload, blocks[i - 1U], block)) {
             checksums[i] = checksums[i - 1U];
         } else {
@@ -1264,7 +1305,7 @@ static void crc_ordinary_cpu_range(std::span<const std::byte> payload, std::span
 std::optional<std::uint32_t> crc_ordinary_cpu_chunk(std::span<const std::byte> payload,
                                                     std::span<const BlockDescriptor> blocks, std::size_t output_size,
                                                     const ArchiveCodecOptions& options) {
-    if (!std::ranges::all_of(blocks, [](const BlockDescriptor& block) { return ordinary_crc_kind(block.kind); })) {
+    if (!std::ranges::all_of(blocks, ordinary_crc_block)) {
         return std::nullopt;
     }
     validate_decode_options(options);

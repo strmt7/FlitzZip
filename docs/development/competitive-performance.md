@@ -1520,3 +1520,83 @@ and apply the same limits to any published comparison. Full raw
 application/peer observations, source/complete archive identities
 and both small diagnostic probe sources remain locally under
 competitive-cpu/dec05-native-crc-window.
+
+### Direct CRC composition for exact and sparse CPU motifs
+
+The ordinary CPU verifier now computes an exact motif's logical CRC
+by combining repeated sequence checksums and the final partial
+motif. Sparse patterns use the same CRC composition for runs between
+their sorted corrections, preserving each original motif phase and
+hashing every replacement byte in its logical position. The sparse
+shortcut is admitted only for the ordinary version-five sparse kind
+when its encoded length is strictly below the same conservative
+frame-size floor used by the CPU writer. At the maximum 16 MiB block
+extent this bounds the payload below 390 bytes. Larger sparse,
+long-sparse and other legacy methods continue through the unchanged
+complete decoder. Both paths use the existing full metadata parser.
+An independent bitwise IEEE CRC oracle exercises unequal motif sizes,
+prefix seeds, partial repetitions and tails. A hand-formed valid
+8 MiB sparse block also exercises adjacent and final-byte corrections.
+The wire encoding and extraction path are unchanged.
+
+The previous `fe3c123` and candidate CPU applications verified native
+archives of eleven inputs, including six peer Zstd 1.6.0 comparisons
+with checksummed frames. One warmup and six alternating measured
+verifies per lane covered 196 operations. All 28 setup creates
+were independently recovered byte for byte; old/new complete native
+archives matched exactly. The following are internal verification
+and whole-process median milliseconds under persistent Wine.
+
+| Input | Previous/current internal ms | Previous/current/peer whole process ms |
+| --- | --- | --- |
+| Period three | 26.88 / 2.19 | 133.5 / 102.9 / 46.1 |
+| Fixed-record CSV | 7.28 / 2.17 | 110.3 / 109.8 / 16.9 |
+| 37 sparse corrections | 8.17 / 2.53 | 121.0 / 108.3 / 17.4 |
+| Flat-color BMP | 51.28 / 22.91 | 155.1 / 129.1 / 58.3 |
+| Edited-color BMP | 49.39 / 22.32 | 162.4 / 126.0 / 29.6 |
+| Repeated four-byte motif | 45.10 / 2.24 | 152.6 / 107.6 / 27.2 |
+| Over-budget 38 corrections | 18.67 / 18.77 | 128.5 / 130.1 / n/a |
+| Repeated fill | 2.09 / 2.72 | 102.2 / 111.6 / n/a |
+| Unique opaque | 48.26 / 47.39 | 156.5 / 155.4 / n/a |
+| Repeated mixed | 33.08 / 32.69 | 137.5 / 138.4 / n/a |
+| Unique numeric | 103.67 / 98.32 | 208.3 / 209.1 / n/a |
+
+All six motif internal ranges do not overlap; all five control
+ranges overlap. Retain the higher fill and over-budget medians.
+A separate 98-operation confirmation included an independently
+inspected four-block, 32 MiB mixed Pattern/Zstd/Sparse/Raw fixture
+(methods 3/8/7/0) and seven exact setup readbacks. Internal verify
+medians previous/current were 49.02/32.34 ms at one worker and
+59.92/42.41 at four. The one-worker ranges do not overlap.
+The other control medians were 2.21/2.41 ms for fill, 44.49/43.16
+for opaque, 96.87/92.88 for unique numeric, 32.55/33.11 for repeated
+mixed and 16.87/17.14 for over-budget sparse; ranges overlap.
+Every recorded operation passed. Standalone Zstd still wins the
+whole-process comparisons, which include unequal process startup.
+
+The same process-local, independently checked peer DLL protocol
+described above was repeated on the six motif inputs. Eighteen
+processes each performed exact initial byte comparisons and 20
+checksummed verifications (360 records). Both formats used their
+actual complete archive bytes at product effort/peer level 5.
+Native index loading and both input reads were outside timing.
+
+| Input | Native/Zstd archive bytes | Native/Zstd verify ms |
+| --- | --- | --- |
+| Period three | 184 / 3,122 | 0.0210 / 27.0127 |
+| Fixed-record CSV | 170 / 828 | 0.0022 / 1.7266 |
+| 37 sparse corrections | 299 / 815 | 0.0684 / 1.9534 |
+| Flat-color BMP | 1,048 / 4,717 | 9.9109 / 40.0727 |
+| Edited-color BMP | 1,190 / 4,787 | 10.2177 / 14.1649 |
+| Repeated four-byte motif | 267 / 6,251 | 0.0097 / 9.9826 |
+
+Five verification ranges do not overlap; the edited BMP ranges
+overlap. The very short motif timings are diagnostic absolute
+measurements, not stable universal speed multipliers. This is a
+format-specific integrity-check advantage: FlitzZip's exact motif
+and sparse correction representations permit verification without
+reconstructing all logical bytes. It is not a claim that native
+hardware extraction or ordinary compressor throughput is faster.
+Raw data, both probe sources, complete binary/archive identities
+and all control observations remain locally in
+competitive-cpu/dec05-native-pattern-crc.

@@ -220,7 +220,9 @@ TEST_CASE(flzip_sparse_pattern_cpu_reader_roundtrip) {
     const auto root = test_temp_dir("flzip-sparse-pattern-v5");
     const auto archive = root / "sparse.flzip";
     write_encoded_test_archive(archive, payload, decoded, flitzzip::BlockKind::GpuSparsePattern, 5U);
-    REQUIRE_EQ(read_test_archive_index(archive).version, 5U);
+    const auto index = read_test_archive_index(archive);
+    REQUIRE_EQ(index.version, 5U);
+    REQUIRE_TRUE(!flitzzip::crc_ordinary_cpu_chunk(payload, index.entries.front().blocks, decoded.size(), {}));
     for (const bool hip : {false, true}) {
         if (hip && !flitzzip::query_gpu_info().available) {
             continue;
@@ -1776,9 +1778,9 @@ TEST_CASE(flzip_cpu_zstd_identical_frames_restore_in_worker_ranges) {
         REQUIRE_TRUE(checksum.has_value());
         REQUIRE_EQ(*checksum, flitzzip::crc32(expected));
     }
-    const flitzzip::BlockDescriptor pattern{
-        .kind = flitzzip::BlockKind::Pattern, .uncompressed_len = 128U, .encoded_len = 3U};
-    REQUIRE_TRUE(!flitzzip::crc_ordinary_cpu_chunk(std::span(raw).first(3U), std::span(&pattern, 1U), 128U, {}));
+    const flitzzip::BlockDescriptor other{
+        .kind = flitzzip::BlockKind::GpuLongSparsePattern, .uncompressed_len = 128U, .encoded_len = 3U};
+    REQUIRE_TRUE(!flitzzip::crc_ordinary_cpu_chunk(std::span(raw).first(3U), std::span(&other, 1U), 128U, {}));
 }
 
 // Purpose: Preserve exact duplicate raw blocks after earlier compression compacts the input allocation.
@@ -1865,6 +1867,10 @@ TEST_CASE(flzip_cpu_pattern_extent_obeys_frame_floor_and_legacy_cap) {
                 std::vector<std::byte> decoded(input.size());
                 flitzzip::decode_chunk_cpu(encoded.payload, encoded.blocks, decoded, options);
                 REQUIRE_EQ(decoded, input);
+                const auto checksum =
+                    flitzzip::crc_ordinary_cpu_chunk(encoded.payload, encoded.blocks, input.size(), options);
+                REQUIRE_TRUE(checksum.has_value());
+                REQUIRE_EQ(*checksum, flitzzip::crc32(input));
             }
         }
     }
@@ -1916,9 +1922,54 @@ TEST_CASE(flzip_cpu_sparse_short_patterns_obey_frame_lower_bound) {
                 std::vector<std::byte> decoded(source.size());
                 flitzzip::decode_chunk_cpu(encoded.payload, encoded.blocks, decoded, options);
                 REQUIRE_EQ(decoded, source);
+                const auto checksum =
+                    flitzzip::crc_ordinary_cpu_chunk(encoded.payload, encoded.blocks, source.size(), options);
+                REQUIRE_TRUE(checksum.has_value());
+                REQUIRE_EQ(*checksum, flitzzip::crc32(source));
             }
         }
     }
+}
+
+// Purpose: Verify sparse motif CRC composition across adjacent corrections and the final partial motif.
+// Inputs: One independently formed existing sparse block with nonaligned, adjacent and final-byte patches.
+// Outputs: Direct verification CRC and ordinary CPU materialization match the original logical bytes.
+TEST_CASE(flzip_cpu_sparse_crc_matches_adjacent_and_tail_corrections) {
+    constexpr std::uint32_t size = 8U * 1024U * 1024U;
+    const std::array<std::uint32_t, 6> positions{64U, 65U, 66U, 512U * 1024U + 1U, size - 2U, size - 1U};
+    std::vector<std::byte> motif(17U);
+    std::vector<std::byte> expected(size);
+    std::vector<std::byte> payload;
+    for (std::size_t i = 0U; i < motif.size(); ++i) {
+        motif[i] = static_cast<std::byte>(i * 11U);
+    }
+    for (std::size_t i = 0U; i < expected.size(); ++i) {
+        expected[i] = motif[i % motif.size()];
+    }
+    // Purpose: Append a canonical little-endian test field. Inputs: One value.
+    // Outputs: Adds its four bytes to the owned sparse payload.
+    const auto append_u32 = [&](std::uint32_t value) {
+        for (std::size_t byte = 0U; byte < sizeof(value); ++byte) {
+            payload.push_back(static_cast<std::byte>((value >> (byte * 8U)) & 255U));
+        }
+    };
+    append_u32(static_cast<std::uint32_t>(motif.size()));
+    append_u32(static_cast<std::uint32_t>(positions.size()));
+    payload.insert(payload.end(), motif.begin(), motif.end());
+    for (const auto position : positions) {
+        expected[position] ^= std::byte{128U};
+        append_u32(position);
+        payload.push_back(expected[position]);
+    }
+    const flitzzip::BlockDescriptor block{.kind = flitzzip::BlockKind::GpuSparsePattern,
+                                          .uncompressed_len = size,
+                                          .encoded_len = static_cast<std::uint32_t>(payload.size())};
+    const auto checksum = flitzzip::crc_ordinary_cpu_chunk(payload, std::span(&block, 1U), size, {});
+    REQUIRE_TRUE(checksum.has_value());
+    REQUIRE_EQ(*checksum, flitzzip::crc32(expected));
+    std::vector<std::byte> decoded(size);
+    flitzzip::decode_chunk_cpu(payload, std::span(&block, 1U), decoded, {});
+    REQUIRE_EQ(decoded, expected);
 }
 
 // Purpose: Bound failed sparse hypotheses when a repeating prefix belongs to opaque data.

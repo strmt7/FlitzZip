@@ -151,6 +151,18 @@ and repeated numeric 13.63 versus 77.86 ms. Unique, near and mixed-kind
 peer medians remain lower; do not generalize the repetition wins.
 [CPU CRC evidence](docs/development/competitive-performance.md#verify-ordinary-cpu-blocks-without-a-full-decoded-window)
 
+Direct exact/sparse motif CRC composition further removes unnecessary
+materialization from CPU verification. Across 294 application operations,
+the 64 MiB four-byte motif verifies internally in 2.24 ms instead of
+45.10; the 32 MiB period-three case in 2.19 instead of 26.88.
+The independent same-process Zstd DLL protocol recorded 360 checks,
+including 0.021 ms native versus 27.013 ms peer on period three and
+9.91 versus 40.07 ms on the valid flat BMP. The ordinary/mixed/over-budget
+controls and their follow-up ranges overlap; retain the fill loss
+and edited BMP overlap. These are format-specific checksum capabilities,
+not whole-process or general-purpose compression superiority.
+[Motif CRC evidence](docs/development/competitive-performance.md#direct-crc-composition-for-exact-and-sparse-cpu-motifs)
+
 #### Next native-machine competitive decisions
 
 1. Produce the ordinary CPU Release assembly and retain the exact build
