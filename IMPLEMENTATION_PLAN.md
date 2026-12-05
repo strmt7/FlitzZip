@@ -138,6 +138,19 @@ near-neutral 64-file result. Standalone Zstd remains faster end to
 end in the two peer measurements.
 [Raw window evidence](docs/development/competitive-performance.md#transfer-ownership-of-contiguous-raw-cpu-restore-windows)
 
+Ordinary native CPU verification now decodes into worker-local scratch
+and combines independent CRCs without allocating a full decoded window.
+The nine compressed application internal timing ranges do not overlap:
+unique numeric improves 117.0 to 96.8 ms at one worker and 89.3 to
+55.4 at four; repeated numeric improves 71.5 to 32.0 ms. The two
+application series cover 315 successful verification/verified-create
+operations plus independent complete readbacks; control ranges overlap.
+In a separate 300-record same-process verification diagnostic against
+the official Zstd 1.6.0 DLL, repeated mixed is 9.69 versus 35.32 ms
+and repeated numeric 13.63 versus 77.86 ms. Unique, near and mixed-kind
+peer medians remain lower; do not generalize the repetition wins.
+[CPU CRC evidence](docs/development/competitive-performance.md#verify-ordinary-cpu-blocks-without-a-full-decoded-window)
+
 #### Next native-machine competitive decisions
 
 1. Produce the ordinary CPU Release assembly and retain the exact build

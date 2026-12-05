@@ -1743,11 +1743,42 @@ TEST_CASE(flzip_cpu_zstd_identical_frames_restore_in_worker_ranges) {
     append_frame(uniform);
     REQUIRE_EQ(blocks.back().encoded_len, uniform_encoded_length);
     append_frame(uniform);
+    const std::array<std::byte, 5> raw{std::byte{1U}, std::byte{8U}, std::byte{42U}, std::byte{2U}, std::byte{7U}};
+    blocks.push_back({.kind = flitzzip::BlockKind::Raw,
+                      .uncompressed_len = static_cast<std::uint32_t>(raw.size()),
+                      .encoded_offset = payload.size(),
+                      .encoded_len = static_cast<std::uint32_t>(raw.size())});
+    payload.insert(payload.end(), raw.begin(), raw.end());
+    expected.insert(expected.end(), raw.begin(), raw.end());
+    std::vector<std::byte> deflate_source(137U);
+    for (std::size_t i = 0; i < deflate_source.size(); ++i) {
+        deflate_source[i] = static_cast<std::byte>(i % 11U);
+    }
+    std::vector<std::byte> deflate(mz_compressBound(static_cast<mz_ulong>(deflate_source.size())));
+    auto deflate_bytes = static_cast<mz_ulong>(deflate.size());
+    REQUIRE_EQ(mz_compress2(reinterpret_cast<unsigned char*>(deflate.data()), &deflate_bytes,
+                            reinterpret_cast<const unsigned char*>(deflate_source.data()),
+                            static_cast<mz_ulong>(deflate_source.size()), 1),
+               MZ_OK);
+    REQUIRE_TRUE(deflate_bytes < deflate_source.size());
+    blocks.push_back({.kind = flitzzip::BlockKind::Deflate,
+                      .uncompressed_len = static_cast<std::uint32_t>(deflate_source.size()),
+                      .encoded_offset = payload.size(),
+                      .encoded_len = static_cast<std::uint32_t>(deflate_bytes)});
+    payload.insert(payload.end(), deflate.begin(), deflate.begin() + static_cast<std::ptrdiff_t>(deflate_bytes));
+    expected.insert(expected.end(), deflate_source.begin(), deflate_source.end());
     for (const auto workers : {1U, 2U, 4U}) {
         std::vector<std::byte> decoded(expected.size());
         flitzzip::decode_chunk_cpu(payload, blocks, decoded, {.worker_count = workers});
         REQUIRE_EQ(decoded, expected);
+        const auto checksum =
+            flitzzip::crc_ordinary_cpu_chunk(payload, blocks, expected.size(), {.worker_count = workers});
+        REQUIRE_TRUE(checksum.has_value());
+        REQUIRE_EQ(*checksum, flitzzip::crc32(expected));
     }
+    const flitzzip::BlockDescriptor pattern{
+        .kind = flitzzip::BlockKind::Pattern, .uncompressed_len = 128U, .encoded_len = 3U};
+    REQUIRE_TRUE(!flitzzip::crc_ordinary_cpu_chunk(std::span(raw).first(3U), std::span(&pattern, 1U), 128U, {}));
 }
 
 // Purpose: Preserve exact duplicate raw blocks after earlier compression compacts the input allocation.

@@ -723,10 +723,10 @@ void validate_payload_block_metadata(std::span<const std::byte> encoded, const B
 }
 
 // Purpose: Compute output offsets and validate block spans before parallel decode.
-// Inputs: `blocks`, `payload`, and `output` are caller-provided decode buffers.
+// Inputs: `blocks`, `payload`, and exact output size describe the caller-provided decode extent.
 // Outputs: Returns one output offset per block; throws on invalid bounds or codec metadata.
 std::vector<std::size_t> validate_decode_blocks(std::span<const std::byte> payload,
-                                                std::span<const BlockDescriptor> blocks, std::span<std::byte> output) {
+                                                std::span<const BlockDescriptor> blocks, std::size_t output_size) {
     std::vector<std::size_t> offsets(blocks.size());
     std::size_t out_pos = 0;
     for (std::size_t i = 0; i < blocks.size(); ++i) {
@@ -737,7 +737,7 @@ std::vector<std::size_t> validate_decode_blocks(std::span<const std::byte> paylo
         if (len == 0U || len > kMaxArchiveBlockBytes) {
             throw ArchiveError("decode block length is outside FlitzZip resource limits");
         }
-        if (out_pos > output.size() || len > output.size() - out_pos) {
+        if (out_pos > output_size || len > output_size - out_pos) {
             throw ArchiveError("decoded block exceeds output buffer");
         }
         if (block_kind_has_payload(block.kind)) {
@@ -756,7 +756,7 @@ std::vector<std::size_t> validate_decode_blocks(std::span<const std::byte> paylo
         }
         out_pos += len;
     }
-    if (out_pos != output.size()) {
+    if (out_pos != output_size) {
         throw ArchiveError("decoded size does not match expected output size");
     }
     return offsets;
@@ -1180,7 +1180,7 @@ void decode_cpu_only_blocks_cpu(std::span<const std::byte> payload, std::span<co
     if (blocks.size() > kMaxBlocksPerEntry) {
         throw ArchiveError("codec block table exceeds FlitzZip resource limit");
     }
-    const auto offsets = validate_decode_blocks(payload, blocks, output);
+    const auto offsets = validate_decode_blocks(payload, blocks, output.size());
     run_parallel_ranges(blocks.size(), options.worker_count, [&](std::size_t begin, std::size_t end) {
         ZstdDecodeContext context;
         for (std::size_t i = begin; i < end; ++i) {
@@ -1209,8 +1209,80 @@ void decode_chunk_cpu(std::span<const std::byte> payload, std::span<const BlockD
     if (blocks.size() > kMaxBlocksPerEntry) {
         throw ArchiveError("codec block table exceeds FlitzZip resource limit");
     }
-    const auto offsets = validate_decode_blocks(payload, blocks, output);
+    const auto offsets = validate_decode_blocks(payload, blocks, output.size());
     materialize_blocks_cpu(payload, blocks, offsets, output, options.worker_count);
+}
+
+// Purpose: Identify frames whose logical CRC can be computed without the full-window decoder.
+// Inputs: One native block encoding kind. Outputs: True for Raw, Fill, Deflate or CpuZstd.
+static bool ordinary_crc_kind(BlockKind kind) {
+    return kind == BlockKind::Raw || kind == BlockKind::Fill || kind == BlockKind::Deflate ||
+           kind == BlockKind::CpuZstd;
+}
+
+// Purpose: Compute independent ordinary block CRCs within one bounded worker range.
+// Inputs: Validated payload/table, disjoint checksum slots and this worker's contiguous indices.
+// Outputs: Stores each decoded CRC; reuses one exclusive scratch allocation and independent Zstd context.
+static void crc_ordinary_cpu_range(std::span<const std::byte> payload, std::span<const BlockDescriptor> blocks,
+                                   std::span<std::uint32_t> checksums, std::size_t begin, std::size_t end) {
+    std::size_t scratch_bytes = 0U;
+    for (std::size_t i = begin; i < end; ++i) {
+        if (blocks[i].kind == BlockKind::Deflate || blocks[i].kind == BlockKind::CpuZstd) {
+            scratch_bytes = std::max(scratch_bytes, static_cast<std::size_t>(blocks[i].uncompressed_len));
+        }
+    }
+    std::unique_ptr<std::byte[]> scratch;
+    if (scratch_bytes != 0U) {
+        scratch = std::make_unique_for_overwrite<std::byte[]>(scratch_bytes);
+    }
+    ZstdDecodeContext context;
+    for (std::size_t i = begin; i < end; ++i) {
+        const auto& block = blocks[i];
+        if (block.kind == BlockKind::Fill) {
+            checksums[i] = crc32_append_fill(0U, block.fill_value, block.uncompressed_len);
+        } else if (block.kind == BlockKind::Raw) {
+            checksums[i] = crc32(payload.subspan(static_cast<std::size_t>(block.encoded_offset), block.encoded_len));
+        } else if (i > begin && equal_reusable_zstd_frames(payload, blocks[i - 1U], block)) {
+            checksums[i] = checksums[i - 1U];
+        } else {
+            const std::span decoded(scratch.get(), static_cast<std::size_t>(block.uncompressed_len));
+            if (block.kind == BlockKind::Deflate) {
+                inflate_deflate_block(payload, block.encoded_offset, block.encoded_len, decoded);
+            } else {
+                materialize_zstd_block_cpu(
+                    payload.subspan(static_cast<std::size_t>(block.encoded_offset), block.encoded_len), decoded,
+                    context);
+            }
+            checksums[i] = crc32(decoded);
+        }
+    }
+}
+
+// Purpose: Verify ordinary native CPU frames without materializing a full decoded window.
+// Inputs: Bounded payload/table, exact decoded size and shared CPU worker options.
+// Outputs: Combined decoded CRC or empty for other methods; invalid ordinary frames throw.
+std::optional<std::uint32_t> crc_ordinary_cpu_chunk(std::span<const std::byte> payload,
+                                                    std::span<const BlockDescriptor> blocks, std::size_t output_size,
+                                                    const ArchiveCodecOptions& options) {
+    if (!std::ranges::all_of(blocks, [](const BlockDescriptor& block) { return ordinary_crc_kind(block.kind); })) {
+        return std::nullopt;
+    }
+    validate_decode_options(options);
+    validate_codec_span_size(payload.size(), "codec payload");
+    validate_codec_span_size(output_size, "codec output");
+    if (blocks.size() > kMaxBlocksPerEntry) {
+        throw ArchiveError("codec block table exceeds FlitzZip resource limit");
+    }
+    (void)validate_decode_blocks(payload, blocks, output_size);
+    std::vector<std::uint32_t> checksums(blocks.size());
+    run_parallel_ranges(blocks.size(), options.worker_count, [&](std::size_t begin, std::size_t end) {
+        crc_ordinary_cpu_range(payload, blocks, checksums, begin, end);
+    });
+    std::uint32_t combined = 0U;
+    for (std::size_t i = 0U; i < blocks.size(); ++i) {
+        combined = crc32_combine(combined, checksums[i], blocks[i].uncompressed_len);
+    }
+    return combined;
 }
 
 }  // namespace flitzzip

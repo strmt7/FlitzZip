@@ -53,6 +53,17 @@
         "Publish original measurements with environment limitations; do not bundle binaries or imply endorsement."
       ]
     },
+    "Zstd 1.6.0 library diagnostic": {
+      "reviewed_on": "2026-12-05",
+      "versions": ["1.6.0"],
+      "binaries": {"libzstd.dll": "b6b5dde0f586616b7962ea53e47473e90f22ec800c991b23357593e9410059e0"},
+      "execute": "allowed",
+      "publish_results": "allowed",
+      "redistribute": "hold",
+      "basis": "The upstream dual license includes a BSD-3-Clause option. The official Win64 DLL from the reviewed release package may be used for independent, process-local codec and checksum diagnostics; this is not product runtime replacement.",
+      "evidence": ["https://github.com/meta/zstd/releases/tag/v1.6.0", "https://github.com/facebook/zstd/blob/v1.6.0/LICENSE"],
+      "conditions": ["Use the unmodified DLL from the exact reviewed Win64 package and retain its license.", "Keep the standalone diagnostic separate from FlitzZip's pinned runtime; verify both binary identities.", "Publish only original bounded measurements; never bundle the comparator with FlitzZip."]
+    },
     "Hyperfine 2.0.0 diagnostic": {
       "reviewed_on": "2026-12-05",
       "versions": [

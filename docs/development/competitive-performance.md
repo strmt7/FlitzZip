@@ -1417,3 +1417,106 @@ archive test covers raw windows, mixed/fill fallback, an empty file,
 short tail, exact member selection, and both inline and queued
 schedules. Raw evidence and reproduction scripts remain locally in
 competitive-cpu/dec05-native-raw-window.
+
+### Verify ordinary CPU blocks without a full decoded window
+
+CPU verification of ordinary Raw, Fill, Deflate and Zstd blocks now
+uses one maximum-block scratch allocation per worker range. Each
+admitted compressed frame is decoded into that scratch and hashed
+immediately. Raw bytes are hashed in place and fill runs retain the
+existing logarithmic CRC calculation. An exact adjacent Zstd frame
+match can reuse its already verified CRC without copying or decoding
+output. All block span/metadata checks and complete frame checks
+remain in effect; the independent CRCs are combined in decoded byte
+order. Other methods retain the existing full decoder. No extraction
+publication or archive format changes. Aggregate scratch stays below
+the full decoded extent, since each range's largest compressed block
+is no larger than its own decoded bytes.
+
+The `07e8ebe` baseline and candidate verified real native archives
+from the same eight workloads used above; five included standalone
+Zstd 1.6.0 checksummed frames. The initial series covered 203 verify
+operations with one warmup and six measured alternating samples per
+lane. All 21 setup creates had independent SHA-256 readback, and each
+old/new complete native archive was byte-identical. The peer is
+included at one worker only. The following are internal verify
+and whole-process median milliseconds, not storage timings.
+
+| Input / workers | Previous/current internal ms | Previous/current/peer whole process ms |
+| --- | --- | --- |
+| Repeated mixed / 1 | 71.9 / 35.1 | 171.9 / 142.4 / 58.2 |
+| Repeated mixed / 4 | 74.2 / 38.9 | 180.7 / 140.5 / n/a |
+| Repeated numeric / 1 | 71.5 / 32.0 | 173.4 / 136.1 / 101.4 |
+| Repeated numeric / 4 | 69.3 / 39.9 | 175.6 / 147.1 / n/a |
+| Near numeric / 1 | 155.7 / 102.1 | 267.5 / 211.3 / 105.5 |
+| Unique numeric / 1 | 117.0 / 96.8 | 228.8 / 209.2 / 98.7 |
+| Unique numeric / 4 | 89.3 / 55.4 | 201.7 / 166.1 / n/a |
+| Mixed raw/Zstd / 1 | 107.4 / 83.8 | 210.8 / 187.9 / 72.4 |
+| Mixed raw/Zstd / 4 | 81.4 / 51.0 | 186.6 / 160.6 / n/a |
+| Unique opaque / 1 | 47.3 / 51.0 | 146.6 / 163.0 / n/a |
+| Repeated fill / 1 | 2.1 / 2.3 | 104.3 / 106.3 / n/a |
+| Repeated four-byte motif / 1 | 44.0 / 48.1 | 162.3 / 159.5 / n/a |
+
+All nine compressed internal timing ranges do not overlap; the
+raw/fill/pattern control ranges overlap. Keep their higher medians.
+Standalone Zstd still wins whole-process verification.
+
+A separate 112-operation confirmation used 56 verified creates
+(with complete old/new SHA parity and prior-reader exact recovery
+after each) and 56 verify calls on raw/fill/pattern and near-numeric
+controls. Previous/current internal verified-create medians were
+210.2/179.3 ms on repeated mixed, 269.0/244.6 on repeated numeric,
+1224.9/1235.8 on unique numeric and 797.5/786.2 on mixed raw/Zstd.
+The repeated numeric internal ranges do not overlap; the other
+create ranges overlap. The raw/fill/pattern/near verification
+medians were 52.3/51.7, 2.2/2.1, 44.3/48.7 and 153.1/106.5 ms.
+Their ranges overlap; retain the second higher pattern median.
+All source and complete archive checks passed.
+
+#### Same-process independent Zstd library comparison
+
+The official Win64 Zstd 1.6.0 package supplies an unmodified peer
+DLL with SHA-256
+`b6b5dde0f586616b7962ea53e47473e90f22ec800c991b23357593e9410059e0`.
+Its license and package hash were verified alongside the previously
+reviewed standalone CLI. The separate library diagnostic permission
+does not replace or link this DLL into the product. The probe loaded
+the peer under a separate filename and verified version 10600; the
+FlitzZip core still uses the pinned product 1.5.7 DLL.
+
+Both complete archives were produced by the actual CLI at effort/level
+5, one worker/thread. The peer uses `--check`. The diagnostic
+preloads source, native archive and peer frame, and parses the native
+index before timing. The native helper verifies the admitted payload
+and descriptors against the entry CRC. The peer uses its own streaming
+decoder with the recommended output buffer, verifies the frame
+checksum, checks complete input consumption and exact decoded extent.
+Every process first independently compares both decoded byte streams
+with the original; those comparisons are outside timing. Both timed
+lanes allocate their own decoder and scratch and verify their
+respective integrity checksum. IEEE CRC-32 and Zstd's frame checksum
+are different format mechanisms. No timed file I/O, index reading,
+process startup or output publication is represented here.
+
+Three independent processes per workload, one warmup and nine
+alternating measured verifications per lane, produced 300 successful
+verification records. All source and archive SHA-256 values are
+retained with the exact library identities and command vectors.
+
+| Input | FLZIP verify ms | Zstd 1.6.0 verify ms |
+| --- | ---: | ---: |
+| Repeated mixed | 9.69 | 35.32 |
+| Repeated numeric | 13.63 | 77.86 |
+| Near numeric | 85.20 | 79.46 |
+| Unique numeric | 80.45 | 72.51 |
+| Mixed raw/Zstd | 54.09 | 45.01 |
+
+The first two independent in-memory verification ranges do not
+overlap (3.65x and 5.71x faster native median); the other three ranges
+overlap and their peer medians are lower. This is a meaningful
+repeated-data verification capability, not universal superior
+compression or equal application speed. Repeat on physical Windows
+and apply the same limits to any published comparison. Full raw
+application/peer observations, source/complete archive identities
+and both small diagnostic probe sources remain locally under
+competitive-cpu/dec05-native-crc-window.

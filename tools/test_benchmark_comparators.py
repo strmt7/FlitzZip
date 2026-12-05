@@ -269,6 +269,7 @@ class ComparatorPreflightTests(unittest.TestCase):
             clock.now.return_value = datetime(2026, 12, 5, tzinfo=UTC)
             for subject, version in (
                 ("Zstd 1.6.0 diagnostic", "1.6.0"),
+                ("Zstd 1.6.0 library diagnostic", "1.6.0"),
                 ("Hyperfine 2.0.0 diagnostic", "2.0.0"),
                 ("Hyperfine 2.0.0 Windows diagnostic", "2.0.0"),
                 ("Zstd", "1.6.0"),

@@ -27,4 +27,9 @@ std::uint32_t crc32_parallel(std::span<const std::byte> bytes, std::uint32_t wor
 // Outputs: Returns the concatenated CRC without allocation or exceptions; zero length preserves `first_crc`.
 std::uint32_t crc32_combine(std::uint32_t first_crc, std::uint32_t second_crc, std::uint64_t second_len);
 
+// Purpose: Extend an IEEE CRC by a repeated byte without allocating a decoded run.
+// Inputs: Finalized prefix CRC, repeated value, and decoded byte count.
+// Outputs: Returns the concatenated CRC using checksums of successive powers of two.
+std::uint32_t crc32_append_fill(std::uint32_t crc, std::uint8_t value, std::uint32_t count);
+
 }  // namespace flitzzip

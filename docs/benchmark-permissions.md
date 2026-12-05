@@ -71,6 +71,13 @@ archive comparison admits the exact current Zstd 1.6.0 CLI. Older
 benchmark records remain historical evidence. Review any future version
 and its platform-specific package before changing the pins. [Results and evidence](development/competitive-performance.md#december-5-cpu-application-and-storage-diagnostics).
 
+The separate Zstd 1.6.0 library diagnostic permits local, in-process
+codec/checksum comparison with the unmodified Win64 DLL in the exact
+reviewed release ZIP. Retain the supplied BSD-3-Clause option and
+notice, verify the DLL SHA-256, and keep its process-local identity
+separate from the pinned FlitzZip product runtime. It is not a runtime
+upgrade or permission to redistribute the comparator.
+
 ## Corpora And Published Material
 
 - **Silesia: excluded from new runs and headline publication.** The

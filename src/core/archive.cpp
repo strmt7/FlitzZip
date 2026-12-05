@@ -483,25 +483,6 @@ DecodeStreamResult decode_entry_streaming(ArchivePayloadReader& reader, const Ar
                                 restore_archive_window, [&](const DecodedChunk& decoded) { consume(decoded.bytes()); });
 }
 
-// Purpose: Extend a CRC by a run of identical bytes without allocating or iterating over the decoded run.
-// Inputs: `crc` is the prefix CRC, `value` is the repeated byte, and `count` is the decoded block length.
-// Outputs: Returns the CRC of the prefix followed by the run, using CRCs of successive powers of two.
-std::uint32_t append_fill_crc(std::uint32_t crc, std::uint8_t value, std::uint32_t count) {
-    auto repeated = crc32(std::as_bytes(std::span(&value, 1)));
-    std::uint64_t length = 1;
-    while (count != 0) {
-        if ((count & 1U) != 0U) {
-            crc = crc32_combine(crc, repeated, length);
-        }
-        count >>= 1U;
-        if (count != 0) {
-            repeated = crc32_combine(repeated, repeated, length);
-            length *= 2U;
-        }
-    }
-    return crc;
-}
-
 // Purpose: Check a forced-CPU window directly when its bytes are raw or implied by fill descriptors.
 // Inputs: `window` contains owned payload and adjusted descriptors after full archive metadata admission.
 // Outputs: Returns the decoded CRC for raw and fill blocks, or an empty result for other methods.
@@ -517,7 +498,7 @@ std::optional<std::uint32_t> stored_archive_window_crc(const ArchiveDecodeWindow
     const auto payload = window.payload_bytes();
     for (const auto& block : window.blocks) {
         if (block.kind == BlockKind::Fill) {
-            crc = append_fill_crc(crc, block.fill_value, block.uncompressed_len);
+            crc = crc32_append_fill(crc, block.fill_value, block.uncompressed_len);
         } else {
             crc = crc32(payload.subspan(static_cast<std::size_t>(block.encoded_offset), block.encoded_len), crc);
         }
@@ -537,6 +518,14 @@ DecodeStreamResult verify_entry_streaming(ArchivePayloadReader& reader, const Ar
         [](const ArchiveDecodeWindow& window, const GpuCodecOptions& options) {
             if (options.force_cpu && !options.require_gpu) {
                 if (const auto crc = stored_archive_window_crc(window)) {
+                    return DecodedCrcChunk{.crc32 = *crc, .decoded_size = window.decoded_size};
+                }
+                const ArchiveCodecOptions cpu_options{.block_size = options.block_size,
+                                                      .worker_count = options.worker_count,
+                                                      .compression_level = options.compression_level};
+                if (const auto crc =
+                        crc_ordinary_cpu_chunk(window.payload_bytes(), window.blocks,
+                                               static_cast<std::size_t>(window.decoded_size), cpu_options)) {
                     return DecodedCrcChunk{.crc32 = *crc, .decoded_size = window.decoded_size};
                 }
             }

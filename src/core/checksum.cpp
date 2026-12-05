@@ -66,6 +66,25 @@ std::uint32_t crc32_combine(std::uint32_t first_crc, std::uint32_t second_crc, s
     return crc ^ second_crc;
 }
 
+// Purpose: Extend a CRC by a run of identical bytes without allocating or iterating over the decoded run.
+// Inputs: `crc` is the prefix CRC, `value` is the repeated byte, and `count` is the decoded block length.
+// Outputs: Returns the CRC of the prefix followed by the run, using CRCs of successive powers of two.
+std::uint32_t crc32_append_fill(std::uint32_t crc, std::uint8_t value, std::uint32_t count) {
+    auto repeated = crc32(std::as_bytes(std::span(&value, 1)));
+    std::uint64_t length = 1;
+    while (count != 0) {
+        if ((count & 1U) != 0U) {
+            crc = crc32_combine(crc, repeated, length);
+        }
+        count >>= 1U;
+        if (count != 0) {
+            repeated = crc32_combine(repeated, repeated, length);
+            length *= 2U;
+        }
+    }
+    return crc;
+}
+
 // Purpose: Hash independent large ranges and combine their finalized CRCs in byte order.
 // Inputs: bytes is stable borrowed output; workers bounds CPU tasks, with at least 8 MiB per admitted task.
 // Outputs: Returns the exact serial IEEE CRC; all asynchronous readers finish before borrowed storage can be released.

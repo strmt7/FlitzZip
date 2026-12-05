@@ -349,8 +349,11 @@ class ComparisonRunnerTests(unittest.TestCase):
                 with (
                     patch.object(comparison, "commands", side_effect=worker_commands),
                     patch.object(comparison, "run", wraps=comparison.run) as command,
-                    patch.object(comparison.time, "sleep") as pause,
+                    patch.object(comparison, "time", wraps=comparison.time) as clock,
                 ):
+                    # Patch only the controller's clock. POSIX subprocess waits
+                    # also use the global time module's sleep function.
+                    clock.sleep.return_value = None
                     if mode != "valid":
                         with self.assertRaisesRegex(RuntimeError, "missing archive|SHA-256 differs"):
                             comparison.measure_case(case, {}, corpus, 2, manifest, work, round_pause_ms=1)
@@ -378,8 +381,8 @@ class ComparisonRunnerTests(unittest.TestCase):
                                 "create-1-FlitzZip",
                             ],
                         )
-                        self.assertEqual(pause.call_count, 4)
-                        self.assertTrue(all(call.args == (0.001,) for call in pause.call_args_list))
+                        self.assertEqual(clock.sleep.call_count, 4)
+                        self.assertTrue(all(call.args == (0.001,) for call in clock.sleep.call_args_list))
                 self.assertEqual(list(work.iterdir()), [])
                 self.assertEqual((corpus / "sample.txt").read_bytes(), payload)
 
@@ -470,10 +473,11 @@ class ComparisonRunnerTests(unittest.TestCase):
                 )
             for end in (0.0, -1.0, float("inf"), float("nan")):
                 with (
-                    patch.object(comparison.time, "perf_counter", side_effect=[0.0, end]),
+                    patch.object(comparison, "time", wraps=comparison.time) as clock,
                     self.subTest(end=end),
                     self.assertRaisesRegex(RuntimeError, "wall-clock interval"),
                 ):
+                    clock.perf_counter.side_effect = [0.0, end]
                     comparison.run([sys.executable, "-c", "pass"], root)
             with (
                 patch.object(comparison.subprocess, "run", side_effect=subprocess.TimeoutExpired("unit", 120)),
