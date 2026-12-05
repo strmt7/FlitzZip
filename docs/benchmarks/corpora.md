@@ -4,6 +4,8 @@
 
 On 3 October 2026 the [official UCI source](https://archive.ics.uci.edu/dataset/235/individual+household+electric+power+consumption)
 identified actual household power measurements and CC BY 4.0 licensing.
+The publisher page was rechecked on 5 December 2026 and continues to
+identify the same dataset, creators, DOI and CC BY 4.0 license.
 Credit Georges Hebrail and Alice Berard (2006), *Individual Household Electric
 Power Consumption*, UCI Machine Learning Repository,
 [DOI 10.24432/C58K54](https://doi.org/10.24432/C58K54). Follow the

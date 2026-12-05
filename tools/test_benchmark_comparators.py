@@ -191,6 +191,7 @@ class ComparatorPreflightTests(unittest.TestCase):
         policy = Path(temporary.name) / "permissions.json"
         catalog = json.loads(comparators.PERMISSIONS_PATH.read_text(encoding="utf-8"))
         catalog["subjects"]["7-Zip"].update(reviewed_on="2026-10-25", versions=["26.05"])
+        catalog["subjects"]["HouseholdPower"]["reviewed_on"] = "2026-10-01"
         policy.write_text(json.dumps(catalog), encoding="utf-8")
         with (
             patch.object(comparators, "PERMISSIONS_PATH", policy),
@@ -280,6 +281,10 @@ class ComparatorPreflightTests(unittest.TestCase):
                     comparators.require_permission(subject, "execute", version="0.0")
                 with self.assertRaises(ValueError):
                     comparators.require_permission(subject, "redistribute", version=version)
+            for action in ("execute", "publish_results"):
+                comparators.require_permission("HouseholdPower", action)
+            with self.assertRaises(ValueError):
+                comparators.require_permission("HouseholdPower", "redistribute")
             for subject, version in (("Zstd", "1.5.7"), ("Hyperfine", "2.0.0")):
                 with self.assertRaises(ValueError):
                     comparators.require_permission(subject, "execute", version=version)

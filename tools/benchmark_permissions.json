@@ -215,6 +215,7 @@
       "conditions": ["Excluded from new runs and headline comparisons; use a separately licensed replacement instead.", "Never commit corpus payloads or assume medical-image redistribution rights."]
     },
     "HouseholdPower": {
+      "reviewed_on": "2026-12-05",
       "execute": "allowed",
       "publish_results": "allowed",
       "redistribute": "hold",

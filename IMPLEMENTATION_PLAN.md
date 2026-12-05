@@ -102,6 +102,18 @@ path based on short cloud samples; GPU and final hardware qualification
 remain with the maintainer.
 [Detailed results and reproduction](docs/development/competitive-performance.md#december-5-cpu-application-and-storage-diagnostics)
 
+An additional empirical holdout used the pinned, permission-reviewed
+three UCI household-power excerpts (62,914,418 bytes). All 72 source
+readbacks and matched old/new complete archives passed. All six old/new
+timing ranges overlap; the two higher candidate medians remain in the
+record. Native efforts 1 and 5 give identical sizes here, while peer
+level 5 gives larger outputs than peer level 1. The native size benefit
+against best tested peer level 1 is only 0.036–0.044%, and the peer
+wins application elapsed time. Preserve the monotone native effort
+policy, but plan native performance work around the full observed
+speed/size frontier rather than the same nominal effort alone.
+[Empirical holdout](docs/development/competitive-performance.md#empirical-household-power-holdout)
+
 #### Next native-machine competitive decisions
 
 1. Produce the ordinary CPU Release assembly and retain the exact build
@@ -145,6 +157,11 @@ The last production CPU change (exact adjacent-block reuse) also passed
 the full native Windows package rehearsal; the later batch test and
 standalone comparator changes do not alter product runtime.
 [Adjacent-block hosted run](https://github.com/strmt7/FlitzZip/actions/runs/47504104701)
+The subsequent test-only batch checkpoint passed its own complete native
+Windows package rehearsal, and the bounded size-matrix reporting
+contracts passed on hosted Windows.
+[Batch-regression hosted run](https://github.com/strmt7/FlitzZip/actions/runs/47505188250) ·
+[Reporting contracts](https://github.com/strmt7/FlitzZip/actions/runs/47506308746)
 
 CPU package routing now agrees between the hosted workflow and the local
 verification planner across all 1,238 tracked paths. The planner previously

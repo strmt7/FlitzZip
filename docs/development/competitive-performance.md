@@ -1208,3 +1208,57 @@ retain the existing in-place batch implementation and the new
 independent test covering compacted raw, compressed, fill, near-duplicate
 and unequal-length blocks at all efforts. Full raw samples and the
 discarded prototype remain in the adjacent-block evidence directory.
+
+### Empirical household-power holdout
+
+On December 5 the [UCI dataset and CC BY 4.0 terms](https://archive.ics.uci.edu/dataset/235/individual+household+electric+power+consumption)
+were rechecked. Credit Georges Hebrail and Alice Berard (2006),
+*Individual Household Electric Power Consumption*, UCI Machine Learning
+Repository, [DOI 10.24432/C58K54](https://doi.org/10.24432/C58K54),
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+The existing acquisition tool authenticated the complete official ZIP,
+member CRC and SHA-256 before selecting the three disjoint literal-row
+excerpts. Their total is 62,914,418 bytes. The selection, attribution and
+exact pins are in [the corpus contract](../benchmarks/corpora.md).
+No data payload is published.
+
+Each excerpt was compressed at efforts 1 and 5 by the old native CPU
+Release cross-build (`6965e2c`), the current production CPU cross-build
+(`4eaf856`) and the official standalone Zstd 1.6.0 at levels 1 and 5.
+The native CLI used forced CPU, one worker and its default block size;
+the peer used one coding thread and a frame checksum. One warmup and
+three alternating-order measured creates per lane used RAM-backed
+paths and a persistent Wine server. All 72 readbacks passed source
+SHA-256, including old-reader native verify/extraction. Every matched
+old/new complete FLZIP archive was byte-identical.
+
+| Excerpt | Effort | FLZIP bytes | Zstd bytes | Old/current/peer create median (ms) |
+| --- | ---: | ---: | ---: | --- |
+| First | 1 | 3,172,663 | 3,174,054 | 197.2 / 189.8 / 76.1 |
+| First | 5 | 3,172,663 | 3,345,285 | 541.2 / 535.8 / 179.3 |
+| Middle | 1 | 3,142,473 | 3,143,798 | 197.0 / 229.5 / 76.7 |
+| Middle | 5 | 3,142,473 | 3,324,039 | 527.2 / 497.4 / 154.5 |
+| Last | 1 | 3,229,057 | 3,230,222 | 203.5 / 200.4 / 83.3 |
+| Last | 5 | 3,229,057 | 3,400,935 | 522.9 / 539.8 / 160.0 |
+
+All six old/new timing ranges overlap; the higher middle-effort-one
+and last-effort-five candidate medians are retained. The native effort
+policy protects output size by retaining the smaller earlier complete
+frame, while the peer's level 5 creates a larger frame than level 1 on
+all three excerpts. Against the better peer level 1, native sizes are
+only 0.036–0.044% smaller. Standalone Zstd wins overall elapsed time
+in every row. This demonstrates the value and time cost of monotone
+effort selection, not a broad compression-ratio win. Do not increase
+effort merely to make an archive smaller on this workload: effort 1
+already produced the same native bytes as effort 5.
+
+The initial diagnostic wrapper using temporary-file capture and an
+external timeout aborted twice before the first completed row.
+The same native command succeeded directly; a fresh complete matrix
+using direct subprocess timing and bounded pipe capture succeeded.
+The aborted trials are retained separately, not treated as timing
+samples. This is not evidence of a native Windows application failure.
+The exact binary hashes, acquisition metadata, failed wrapper logs
+and all raw measured/warmup records are retained locally under
+competitive-cpu/dec05-household-power. Repeat on native Windows before
+changing the codec trial policy. Never generalize from one time series.
