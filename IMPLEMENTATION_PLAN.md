@@ -124,10 +124,22 @@ restore exactly; three constructed repeat cases reduce median
 internal verify time 55–85%, with disjoint ranges. Record the
 unique and recovery adverse controls rather than claim a general
 speedup. [Direct readback checkpoint](docs/development/competitive-performance.md#direct-structured-and-lzma2-cpu-readback)
-Next run the complete fixed Canterbury cohort and a separate
-practical verified-create/restore matrix against current peers.
-Keep defaults unchanged and defer physical CPU/GPU qualification
-until the reference machine is available.
+The complete Canterbury cohort now verifies all 154 real archives:
+eight of eleven native portfolio archives beat strongest tested
+Zstd, totaling 4.68% smaller; all eleven beat 7z LZMA2 ultra.
+The eight PPMd peer wins justify bounded raw-frame feasibility
+research rather than a blanket codec replacement.
+[Fixed Canterbury comparison](docs/development/alternate-ordinary-codec-research.md#complete-fixed-canterbury-holdout)
+The practical peer matrix now covers 216 exact real archives.
+All seven structured sources are 9.6–49.9% smaller and 16.4–86.7%
+lower in verified-create median wall time than their strongest
+measured Zstd lane. Preserve four ordinary size losses, every
+low-effort speed loss and slower complete native recovery.
+[Practical peer evidence](docs/development/structured-profile-promotion.md#actual-native-practical-profile-peer-comparison)
+The independent [lag/channel CPU research](docs/development/lag-channel-research.md)
+and bounded PPMd candidate are next. Keep defaults unchanged and
+defer physical CPU/GPU qualification until the reference machine
+is available.
 [Reusable engine checkpoint](docs/development/structured-profile-promotion.md#reusable-engine-checkpoint)
 
 The optional non-installed research now materializes exact structured

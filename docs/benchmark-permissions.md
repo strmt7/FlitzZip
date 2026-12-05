@@ -140,6 +140,20 @@ permission to ship a comparator or a guarantee of peer format stability.
   The optional local preparation/diagnostic used system netCDF, NumPy 2.3.5
   (BSD) and python-zstandard 0.25.0 (BSD-3-Clause), with local notices;
   no dependency or comparator binary is added to the product.
+- **BIDMC 1.0.0 public waveform bytes: eligible for local compression
+  evaluation and original numeric measurements**, reviewed December 5,
+  2026. The [publisher's data page](https://physionet.org/content/bidmc/1.0.0/)
+  admits public access under [ODC-BY 1.0](https://physionet.org/content/bidmc/view-license/1.0.0/).
+  The scope is only the 53 original public waveform `.dat` members and
+  their publisher SHA-256 manifest, never patient metadata or other
+  constituents. Attribute Pimentel, Johnson, Charlton and Clifton,
+  [DOI 10.13026/C2208R](https://doi.org/10.13026/C2208R), the
+  [original paper](https://doi.org/10.1109/TBME.2016.2613124) and
+  [PhysioNet](https://doi.org/10.1038/s44360-026-00096-z).
+  Only bounded inert-byte roundtrips in RAM and compression observations
+  are admitted; no medical analysis, interpretation, reidentification,
+  payload sharing or redistribution.
+  [Independent lag/channel plan](development/lag-channel-research.md).
 - **Canterbury: eligible for local lossless evaluation and original measurements.**
   Preserve the publisher's complete fixed corpus and attribution. The
   [source and acquisition contract](neutron-public-corpus-benchmark.md)

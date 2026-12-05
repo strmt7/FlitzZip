@@ -275,6 +275,7 @@ class ComparatorPreflightTests(unittest.TestCase):
                 ("Zstd", "1.6.0"),
                 ("DiskSpd diagnostic", "2.3"),
                 ("fio 3.43 cloud diagnostic", "3.43"),
+                ("BIDMCWaveforms", "1.0.0"),
             ):
                 for action in ("execute", "publish_results"):
                     comparators.require_permission(subject, action, version=version)

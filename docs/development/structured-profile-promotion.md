@@ -607,6 +607,68 @@ candidate threshold or installed runtime dependency changes.
   practical speed/size matrix with current Zstd and 7-Zip.
   Distinguish exact native archive size from standalone frame size.
 
+## Actual native practical-profile peer comparison
+
+A separate fixed twelve-source study uses the final native executable
+`0b06419a7fef75255c5ca96c7d45a5be8cb826fe247eec64ef3ac9c62695de9b`
+and the official Zstd 1.6.0 executable
+`9bcb7c177aeac2cac5855683281af2dad59485bb45a43bea1e7716684ae2b408`.
+Use native `--force-cpu --cpu-structured` levels 1 and 9, one worker,
+8 MiB blocks and `--verify-after-write`; use peer levels 1/5/19/22
+with `-T1`, `--ultra` at 22 and separately timed `-t`.
+The verified-create wall metric is native create with verification,
+or the sum of peer create and explicit verification process wall
+times. Full restore is another independent process for each lane.
+All input identities match the earlier source receipts. Three
+rotated/reversed repetitions per source and lane yield **216 exact
+archives and restorations**; all native archives pass the separate
+Python reader. All three archives within each lane are byte-identical.
+
+The [compact numerical and hash receipts](../benchmarks/data/cpu-native-peer-dec05.json)
+retain every lane and all three wall samples, including the low-effort
+and adverse controls. The following table selects the smallest
+complete native archive and smallest standalone Zstd frame per source
+(ties use the lower median verified-create wall time). The table gives
+actual sizes and median whole-process times on the development host,
+not physical Windows, disk or RAM-only codec timing.
+
+| Source | Native effort / bytes | Zstd effort / bytes | Verified create ms, native / Zstd | Restore ms, native / Zstd |
+| --- | ---: | ---: | ---: | ---: |
+| Globe integer | 9 / 767,391 | 22 / 1,157,264 | 922 / 2,085 | 162 / 37 |
+| Household float64 | 9 / 1,206,082 | 22 / 2,047,214 | 2,015 / 10,136 | 159 / 48 |
+| Air-quality CSV | 9 / 305,767 | 22 / 608,153 | 577 / 4,325 | 145 / 24 |
+| Bike-hour CSV | 9 / 108,613 | 22 / 193,879 | 302 / 460 | 116 / 17 |
+| 2023a GeoJSON | 9 / 270,670 | 22 / 299,249 | 457 / 1,746 | 121 / 20 |
+| Battery JSON | 9 / 16,816 | 19 / 31,758 | 200 / 239 | 106 / 17 |
+| San Francisco JSON | 1 / 15,903 | 19 / 31,751 | 125 / 217 | 111 / 16 |
+| Project TAR | 9 / 200,350 | 22 / 180,631 | 223 / 407 | 109 / 17 |
+| Opaque control | 1 / 16,777,341 | 22 / 16,777,613 | 176 / 3,340 | 124 / 29 |
+| SQLite C excerpt | 9 / 1,862,919 | 22 / 1,590,285 | 1,076 / 4,028 | 123 / 33 |
+| Kennedy workbook | 9 / 106,688 | 22 / 64,818 | 216 / 786 | 117 / 17 |
+| World192 prose | 9 / 535,408 | 19 / 503,859 | 459 / 1,006 | 122 / 16 |
+
+All seven structured inputs are **9.6–49.9% smaller** than their
+strongest measured Zstd lane and **16.4–86.7% lower** in verified-create
+median wall time. Six of their seven corresponding create ranges are
+disjoint in the favorable direction; Battery overlaps. Practical level
+one alone beats the peer's strongest size lane on six of those seven.
+Retain the San Francisco level-nine result (15,947 bytes, 44 larger
+than level one), the four general/workbook size losses and the negligible
+opaque-control size difference. The earlier explicit portfolio, not
+this practical profile, targets the general-data maximum-size goal.
+
+Every level-one Zstd create/verify lane is quicker than its native
+level-one counterpart in these wall measurements. Every selected
+native full restore is slower than its selected peer (3.3–7.5 times
+the peer median wall time). Process startup under Wine and the
+independent transform/CRC costs are not separated in those observations.
+Do not claim the practical mode is generally faster, universally
+smaller or native Windows-qualified. The next performance target is
+unique structured recovery and lower-effort creation, while preserving
+the exact size winners and default behavior. The separately measured
+[complete Canterbury comparison](alternate-ordinary-codec-research.md#complete-fixed-canterbury-holdout)
+covers additional general and small-file outcomes.
+
 ## Phase 5 — Release and physical-machine handoff
 
 Complete the current CPU package and native Windows 11 recovery

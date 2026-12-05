@@ -15,11 +15,19 @@ defines equal settings, complete container bytes, correctness and uncertainty.
 | [Neutron Govdocs1](data/neutron-govdocs1.json) | All 991 original thread0 files, one complete actual HIP pass, 1 MiB blocks |
 | [Canterbury standard formats](data/canterbury-standard-reference.json) | Fixed independent ZIP, gzip, bzip2 and XZ size references with RAM readback |
 | [Pythia14M standard formats](data/pythia-standard-reference.json) | Fixed complete-checkpoint size references with RAM readback |
+| [Native CPU peer development](data/cpu-native-peer-dec05.json) | Full Canterbury 154 sizes and 216 repeated native/Zstd application outcomes, exact readback |
 
 Neutron records preserve source, binary, corpus and tool identities, every
 observation and actual completion time. Payloads remain in RAM. Comparative
 timing remains unqualified. Standard-format records retain their original
 measurement identities; they are comparisons, not new runs of current source.
+
+The native CPU peer receipt is a separate December 5 development-host
+record, not physical Windows or HIP qualification. It preserves exact
+source and archive identities and the three verified-create, verify
+and restore wall samples for every measured lane. See the
+[complete small-corpus size results](../development/alternate-ordinary-codec-research.md#complete-fixed-canterbury-holdout)
+and [practical native peer comparison](../development/structured-profile-promotion.md#actual-native-practical-profile-peer-comparison).
 
 The Govdocs1 record covers the version-eleven context implementation and binds
 its comparison to the earlier complete pruning study. Nine files improve in

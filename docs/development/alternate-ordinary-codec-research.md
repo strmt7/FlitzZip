@@ -217,6 +217,64 @@ extends the checksum-only and bounded exact-frame reuse routes to
 the native LZMA2 and structured methods. These decoder changes
 preserve the encoder selection and all recorded wire bytes.
 
+## Complete fixed Canterbury holdout
+
+The [University of Canterbury](https://corpus.canterbury.ac.nz/descriptions/)
+supplies this original eleven-file corpus for lossless compression
+evaluation (Arnold and Bell, DCC 1997). The RAM-only publisher ZIP
+SHA-256 is
+`c44b686dfc137e74aba4db0540e5d6568cb09e270ba8f8411d2f9df24f39a1a6`.
+Use all eleven fixed, original lengths and bytes, including the
+six not used in the preceding selected Canterbury comparison.
+Treat the binary members as inert bytes; never execute or redistribute
+constituents. This is a small historical corpus, not a mixed modern
+workload or a truly unseen test of every candidate.
+
+The actual final native executable
+`0b06419a7fef75255c5ca96c7d45a5be8cb826fe247eec64ef3ac9c62695de9b`
+creates practical levels 1/5/9 and portfolio level 9 with one
+worker and 8 MiB blocks. Official Zstd 1.6.0 creates levels 1/5/9/19/22
+and 19/22 with `--long=27`; official 7-Zip 26.06 creates non-solid
+LZMA2 ultra and PPMd orders 8/12 with 64 MiB model memory, all at one
+worker. With all 14 lanes and 11 inputs, **154 complete archives**
+verify and restore exact source SHA-256; every native archive also
+passes the separate Python reader. This is a one-run size experiment,
+not an effort-matched, storage or timing claim.
+[All lane sizes and exact identities](../benchmarks/data/cpu-native-peer-dec05.json).
+
+| Original member | Native portfolio | Best Zstd | 7z LZMA2 ultra | Best 7z PPMd |
+| --- | ---: | ---: | ---: | ---: |
+| alice29.txt | 48,557 | 49,215 | 48,588 | 38,890 |
+| asyoulik.txt | 44,629 | 45,141 | 44,666 | 36,340 |
+| cp.html | 7,701 | 7,717 | 7,726 | 6,687 |
+| fields.c | 3,060 | 3,019 | 3,085 | 2,704 |
+| grammar.lsp | 1,322 | 1,215 | 1,365 | 1,237 |
+| kennedy.xls | 50,499 | 64,818 | 50,528 | 134,346 |
+| lcet10.txt | 119,475 | 121,340 | 119,592 | 96,254 |
+| plrabn12.txt | 165,625 | 167,442 | 165,653 | 133,119 |
+| ptt5 | 39,922 | 43,541 | 42,211 | 48,577 |
+| sum | 9,488 | 11,105 | 9,509 | 11,434 |
+| xargs.1 | 1,820 | 1,728 | 1,878 | 1,612 |
+
+The complete native portfolio totals 492,098 bytes versus the
+source-matched best Zstd 516,281 (4.68% smaller); eight of eleven
+individual archives win. Keep the three small-file losses.
+All eleven native archives are smaller than 7z LZMA2 ultra, but
+small container differences contribute to those gains. The best
+of the two PPMd lanes is smaller on eight of eleven and loses
+substantially on the other three. The four long prose members
+are 18.6–19.9% smaller in the PPMd peer. This supports an
+additional bounded probabilistic candidate for the explicit CPU
+portfolio, not replacing LZMA2 or the practical profile.
+
+Before considering a native method, evaluate actual raw 7z
+PPMd7 range frames from the already pinned SDK against the
+prior complete portfolio. Sweep a bounded model-memory/order
+set, prove exact consumed input and restored length, and compare
+all previous structured/binary controls as well as the full
+Canterbury set. The tiny-file metadata cost and the added
+creation/decode work remain explicit acceptance criteria.
+
 ## Native candidate implementation and remaining acceptance gates
 
 1. Extract the exact pinned SDK 26.06 archive in an isolated
