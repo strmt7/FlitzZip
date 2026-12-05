@@ -106,6 +106,13 @@ class ZstdRuntime final {
                                                           std::size_t capacity, const void* source,
                                                           std::size_t source_size, int level) const;
 
+    // Purpose: Encode one independent frame while preserving configured context parameters.
+    // Inputs: Exclusive context, complete source and destination capacities; no aliasing.
+    // Outputs: Complete one-shot frame size or pinned Zstandard error code.
+    [[nodiscard]] std::size_t compress_configured_block(ZstdCompressionContext* context, void* destination,
+                                                        std::size_t capacity, const void* source,
+                                                        std::size_t source_size) const;
+
     // Purpose: Bound one-shot frame output before allocating a caller-owned candidate buffer.
     // Inputs: Validated source byte length.
     // Outputs: Returns the maximum encoded byte count or a Zstandard error code.
@@ -178,6 +185,8 @@ class ZstdRuntime final {
     using CompressBlockFn = std::size_t (*)(void*, std::size_t, const void*, std::size_t, int);
     using CompressBlockWithContextFn = std::size_t (*)(ZstdCompressionContext*, void*, std::size_t, const void*,
                                                        std::size_t, int);
+    using CompressConfiguredBlockFn = std::size_t (*)(ZstdCompressionContext*, void*, std::size_t, const void*,
+                                                      std::size_t);
     using CompressBoundFn = std::size_t (*)(std::size_t);
     using DecompressBlockFn = std::size_t (*)(void*, std::size_t, const void*, std::size_t);
     using DecompressBlockWithContextFn = std::size_t (*)(ZstdDecompressionStream*, void*, std::size_t, const void*,
@@ -202,6 +211,7 @@ class ZstdRuntime final {
     CompressStreamFn compress_stream_ = nullptr;
     CompressBlockFn compress_block_ = nullptr;
     CompressBlockWithContextFn compress_block_with_context_ = nullptr;
+    CompressConfiguredBlockFn compress_configured_block_ = nullptr;
     CompressBoundFn block_compress_bound_ = nullptr;
     DecompressBlockFn decompress_block_ = nullptr;
     DecompressBlockWithContextFn decompress_block_with_context_ = nullptr;

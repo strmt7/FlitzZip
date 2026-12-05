@@ -59,6 +59,7 @@ ZstdRuntime::ZstdRuntime() : module_(load_trusted_app_local_runtime(kZstdDllName
     compress_stream_ = load_required_symbol<CompressStreamFn>(module, "ZSTD_compressStream2");
     compress_block_ = load_required_symbol<CompressBlockFn>(module, "ZSTD_compress");
     compress_block_with_context_ = load_required_symbol<CompressBlockWithContextFn>(module, "ZSTD_compressCCtx");
+    compress_configured_block_ = load_required_symbol<CompressConfiguredBlockFn>(module, "ZSTD_compress2");
     block_compress_bound_ = load_required_symbol<CompressBoundFn>(module, "ZSTD_compressBound");
     decompress_block_ = load_required_symbol<DecompressBlockFn>(module, "ZSTD_decompress");
     decompress_block_with_context_ = load_required_symbol<DecompressBlockWithContextFn>(module, "ZSTD_decompressDCtx");
@@ -185,6 +186,15 @@ std::size_t ZstdRuntime::compress_block_with_context(ZstdCompressionContext* con
                                                      std::size_t capacity, const void* source, std::size_t source_size,
                                                      int level) const {
     return compress_block_with_context_(context, destination, capacity, source, source_size, level);
+}
+
+// Purpose: Encode a complete configured frame through the pinned one-shot API.
+// Inputs: Exclusive context with persistent format/effort parameters and complete caller buffers.
+// Outputs: Frame bytes or runtime error; ZSTD_compress2 resets only session state.
+std::size_t ZstdRuntime::compress_configured_block(ZstdCompressionContext* context, void* destination,
+                                                   std::size_t capacity, const void* source,
+                                                   std::size_t source_size) const {
+    return compress_configured_block_(context, destination, capacity, source, source_size);
 }
 
 // Purpose: Query the pinned runtime for a safe one-shot output capacity.

@@ -352,6 +352,64 @@ TEST_CASE(host_memory_cpu_maximum_workspace_covers_high_frames) {
                flitzzip::cpu_encode_workspace_estimate(511U, {}, 1U).per_worker_bytes);
 }
 
+// Purpose: Compare configured one-shot frames to independent pledged streaming frames.
+// Inputs: Separate reusable contexts, five effort levels, checksummed content-size frames and varied extents.
+// Outputs: Exact frame bytes and restored sources, with the configured retained peak covered by one-shot admission.
+TEST_CASE(host_memory_zstd_configured_one_shot_preserves_stream_frames) {
+    const auto& runtime = flitzzip::zstd_runtime();
+    const auto release = [&runtime](flitzzip::ZstdCompressionContext* context) {
+        runtime.free_compression_context(context);
+    };
+    using Context = std::unique_ptr<flitzzip::ZstdCompressionContext, decltype(release)>;
+    Context streaming(runtime.create_compression_context(), release);
+    Context one_shot(runtime.create_compression_context(), release);
+    REQUIRE_TRUE(streaming != nullptr && one_shot != nullptr);
+    for (auto* context : {streaming.get(), one_shot.get()}) {
+        REQUIRE_TRUE(
+            !runtime.is_error(runtime.set_compression_parameter(context, flitzzip::kZstdContentChecksumParameter, 1)));
+        REQUIRE_TRUE(
+            !runtime.is_error(runtime.set_compression_parameter(context, flitzzip::kZstdContentSizeParameter, 1)));
+    }
+    constexpr std::array<std::size_t, 8> extents{0U, 1U, 31U, 4096U, 16385U, 262145U, 1048576U, 4097U};
+    std::size_t streaming_peak = 0U;
+    std::size_t one_shot_peak = 0U;
+    std::size_t bound = 0U;
+    for (const int level : {1, 5, 9, 19, 22}) {
+        bound = std::max(bound, runtime.estimate_bounded_block_workspace_bytes(level, 1048576U));
+        REQUIRE_TRUE(!runtime.is_error(bound));
+        for (auto* context : {streaming.get(), one_shot.get()}) {
+            REQUIRE_TRUE(!runtime.is_error(
+                runtime.set_compression_parameter(context, flitzzip::kZstdCompressionLevelParameter, level)));
+        }
+        for (const auto bytes : extents) {
+            std::vector<std::byte> source(bytes), restored(bytes);
+            std::uint32_t state = 0x8A31C4D7U;
+            for (std::size_t i = 0; i < bytes; ++i) {
+                state = state * 1664525U + 1013904223U;
+                source[i] = static_cast<std::byte>((i % 19U == 0U) ? (state >> 28U) : ((i / 97U) & 255U));
+            }
+            std::vector<std::byte> expected(runtime.block_compress_bound(bytes)), actual(expected.size());
+            REQUIRE_TRUE(!runtime.is_error(runtime.set_compression_source_size(streaming.get(), bytes)));
+            flitzzip::ZstdInputBuffer in{source.data(), source.size(), 0U};
+            flitzzip::ZstdOutputBuffer out{expected.data(), expected.size(), 0U};
+            REQUIRE_EQ(runtime.compress_stream(streaming.get(), &out, &in, flitzzip::ZstdEndDirective::End), 0U);
+            REQUIRE_EQ(in.pos, bytes);
+            const auto written = runtime.compress_configured_block(one_shot.get(), actual.data(), actual.size(),
+                                                                   source.data(), source.size());
+            REQUIRE_TRUE(!runtime.is_error(written));
+            REQUIRE_EQ(written, out.pos);
+            REQUIRE_TRUE(std::ranges::equal(std::span(actual).first(written), std::span(expected).first(out.pos)));
+            REQUIRE_EQ(runtime.frame_content_size(actual.data(), written), bytes);
+            REQUIRE_EQ(runtime.decompress_block(restored.data(), restored.size(), actual.data(), written), bytes);
+            REQUIRE_EQ(restored, source);
+            streaming_peak = std::max(streaming_peak, runtime.compression_workspace_bytes(streaming.get()));
+            one_shot_peak = std::max(one_shot_peak, runtime.compression_workspace_bytes(one_shot.get()));
+            REQUIRE_TRUE(one_shot_peak <= bound);
+        }
+    }
+    REQUIRE_TRUE(one_shot_peak <= streaming_peak);
+}
+
 // Purpose: Account for tiny Deflate-only windows and bounded maximum-size block metadata.
 // Inputs: Tiny windows, a maximum native window, and invalid estimator resource options.
 // Outputs: Requires zero codec overhead only below the framing threshold and bounded per-window fan-out.

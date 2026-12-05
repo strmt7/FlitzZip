@@ -91,15 +91,13 @@ class CodecWorkspace {
             input = transformed;
         }
         const auto& zstd = zstd_runtime();
-        check(zstd.set_compression_source_size(context_.get(), input.size()));
-        ZstdInputBuffer in{input.data(), input.size(), 0U};
-        ZstdOutputBuffer out{trial_.data(), trial_.size(), 0U};
-        const auto remaining = zstd.compress_stream(context_.get(), &out, &in, ZstdEndDirective::End);
-        check(remaining);
-        if (remaining != 0U || in.pos != input.size() || out.pos == 0U) {
+        const auto written =
+            zstd.compress_configured_block(context_.get(), trial_.data(), trial_.size(), input.data(), input.size());
+        check(written);
+        if (written == 0U || written > trial_.size()) {
             throw std::runtime_error("numeric research frame did not finish within its bound");
         }
-        return View(trial_).first(out.pos);
+        return View(trial_).first(written);
     }
 
     // Purpose: Evaluate one stronger ordinary frame using the existing trial buffer.

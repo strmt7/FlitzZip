@@ -346,3 +346,97 @@ The timed executable above differs only by that subsequent
 usage correction. The normal build/install graph excludes
 the research target and the default Win64 CLI remains
 byte-identical.
+
+## Configured one-shot frame ownership
+
+The reusable structured encoder previously pledged the exact source size
+and completed a single checksummed streaming call for each independent
+candidate. The pinned upstream
+[`ZSTD_compress2` implementation](https://github.com/meta/zstd/blob/v1.5.7/lib/compress/zstd_compress.c)
+resets only session state, temporarily enables stable input/output
+buffers and completes the complete source in one call. The same
+persistent checksum, content-size and effort parameters remain
+configured. This removes the streaming buffer allowance without
+changing the selected candidate or inverse.
+
+The configured one-shot Win64 research executable SHA-256 is
+`33bfe6ae72b3e5075e91691acaeb001dfe3c6aa0ebac8f6ce74a58bb0b54b850`.
+Against the separated streaming checkpoint
+`8e28536732e11ba6174a6bb2f6310ac20ac1fefe47b82d87bd80093c55ce34e4`,
+all 681 complete archive hashes remain exact: 528 earlier
+numeric/table/control, 60 original JSON, 40 mixed and 53
+maximum-adaptive configurations. The native self-tests, six boundary
+checks and 90-diagnostic/45-actual-file driver also pass.
+
+Every one of the 53 maximum-adaptive files has lower observed
+encoder-context storage, with a 7.97% median reduction. The
+largest absolute change is 8,651,265 bytes, from 144,179,863 to
+135,528,598 peak bytes. Globe middle falls from 1,369,625 to
+582,680 bytes, and the late globe sample from 5,498,393 to
+3,138,584. These are runtime-owned context bytes, not total
+working set or complete product admission.
+
+Initial matched timing had six disjoint adverse decode ranges.
+Investigation identified accumulated task-owned Wine service
+children left by earlier benchmark sessions. After the active
+run finished, 885 orphaned children belonging only to the
+dedicated benchmark prefix were stopped; available physical
+memory rose from 4,032,984 to 12,644,708 KiB. No unrelated host
+work or product memory-admission threshold changed. Subsequent
+sessions explicitly clean all their owned children.
+
+The clean matched repeat performs another 150 actual archives
+on the same 12 geometries and exact maximum-adaptive policy.
+All 72 per-case internal/wall creation, verification and
+restoration ranges overlap. Across-case median changes
+(configured versus streaming) are -1.05/-0.8% create,
+-1.85/-0.25% verify and -2.55/-3.05% restore. Two slow
+late-globe configured recovery samples still produce a large
+adverse median with overlapping ranges. A further same-immutable-
+archive decoder-only rotation (72 recorded verification/restoration
+observations across three sources) produces 12 overlapping ranges; the
+late-globe verify medians differ by +0.2/-0.6%, restore by
++8.4/+4.5%. Retain these unfavorable observations. The result
+establishes lower observed context memory with byte-identical
+frames and no confirmed broad timing change in this cloud sample,
+not a release-machine speedup.
+
+Use the configured one-shot owner for the next compact native
+body and cancellation experiments. Unlike streaming context
+storage, the configured one-shot frame is within the pinned
+one-shot sizing API contract. The future native profile still
+needs conservative accounting of every column, marker, palette,
+candidate and inverse allocation beyond the codec context.
+
+The shared runtime exposes the new pinned entry point without
+changing existing standard or CPU maximum product codec calls.
+A direct native contract compares 40 configured frames with
+independently pledged streaming contexts across five efforts
+(1, 5, 9, 19, 22) and eight extents including empty and short
+tails. All complete bytes and restored sources match, and the
+configured retained peak is admitted by the one-shot size bound.
+The existing native CPU workspace tests also pass.
+
+The default-off product build changes binary identity to
+`7b73aecfd7ad2db37c66497a3bfaffbaae8170d4541e96c5c586aeca303ee854`
+because the runtime function table now contains the additional
+export. On immutable source metadata, all 75 standard product
+old/new archive pairs and six selected explicit CPU maximum
+pairs retain exact complete SHA-256 digests. The previous product
+reader independently verifies and restores the six maximum
+archives. No installed structured representation is added.
+
+A cumulative clean-host standard-level-five comparison against
+the product binary preceding CPU maximum repeats seven workloads
+with seven old/new rotations (98 actual archives). All complete
+archive and restored hashes match, and all 42 internal/wall
+timing ranges overlap. Across-case medians are -1.1%, -2.6%,
+-1.4% wall for create/verify/restore and +1.2%, -1.8%, -1.0%
+internally. A further 72 actual archives retest opaque data,
+battery JSON and an exact motif (12 old/new rotations each);
+all 18 ranges overlap. The motif internal creation median
+reverses from +50.5% to -7.5%; opaque internal restore retains
+a +26.4% median but only +0.7% wall, with overlapping ranges.
+These retained observations do not establish a default
+regression or speedup. Native-machine performance remains a
+separate release gate.

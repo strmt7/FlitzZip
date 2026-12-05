@@ -92,9 +92,14 @@ the current product CLI retains SHA-256
 No product ratio or timing claim follows from this source-only
 separation. The remaining component-local palette/marker test
 helpers must also stay outside the installed codec when it moves
-to product sources. Continue with the configured one-shot experiment,
-compact native subtype/body interface, cancellation and conservative
-allocation accounting before assigning a native version or method tag.
+to product sources. The configured one-shot follow-up retains all 681 earlier archive
+hashes and lowers observed encoder context memory on every one of
+the 53 maximum-adaptive configurations. Clean matched actual
+timing and separate decoder-only repeats do not confirm a broad
+regression. [Configured frame evidence](maximum-ratio-research.md#configured-one-shot-frame-ownership)
+Continue with the compact native subtype/body interface,
+cancellation and conservative allocation accounting before
+assigning a native version or method tag.
 
 ## Phase 1 — Freeze the research comparison
 

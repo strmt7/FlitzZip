@@ -151,6 +151,11 @@ RAM admission; no bypass or selective removal of losing observations
 was used. These are no confirmed default timing regressions on this
 cloud sample, not proof of native-host equivalence. Repeat remaining
 opaque/workbook and other adverse medians on the real PC.
+The subsequent configured-runtime checkpoint includes a clean
+cloud repeat after removing accumulated task-owned Wine children:
+98 actual standard archives plus 72 adverse-median retests, with
+all complete hashes exact and every timing range overlapping.
+[Clean follow-up](maximum-ratio-research.md#configured-one-shot-frame-ownership)
 
 The genuine newer native ordinary mode closes much of the strong-Zstd
 size gap on general files. On 21 general holdouts, its complete archive

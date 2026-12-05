@@ -49,6 +49,14 @@ native Windows CPU package
 [lint](https://github.com/strmt7/FlitzZip/actions/runs/47561303884)
 and [component contracts](https://github.com/strmt7/FlitzZip/actions/runs/47561303876),
 with direct cloud Win64 old-reader comparisons against `ecd3b7c`.
+The subsequent separated structured engine checkpoint `0cf87c4`
+also passes native CPU package
+[validation](https://github.com/strmt7/FlitzZip/actions/runs/47563321342),
+[lint](https://github.com/strmt7/FlitzZip/actions/runs/47563321501)
+and [component contracts](https://github.com/strmt7/FlitzZip/actions/runs/47563321287).
+The configured runtime extension has exact 75 normal and six
+maximum native archive comparisons; its hosted package is the
+next source checkpoint.
 The earlier Python formatter failure was corrected and subsequent
 hosted lint runs passed.
 The matched cloud correctness suite has no new failure names.
@@ -71,8 +79,11 @@ The reusable structured research owner now separates command handling,
 policy metadata, record selection and readback, private context/sample
 ownership and independent native tests. Both extraction rounds retain
 all 681 actual prior archive hashes; the default product binary is
-unchanged. The next work is configured one-shot exact-frame validation,
-compact native structured payload selection/readback and cancellation
+unchanged. Configured one-shot frames then retain all 681 exact
+archive hashes and reduce observed encoder context memory in all 53
+maximum-adaptive cases. Clean paired actual-file and decoder-only
+repeats have no confirmed broad timing regression. Continue with
+compact native structured payload selection/readback, cancellation
 and allocation admission. [Reusable engine checkpoint](docs/development/structured-profile-promotion.md#reusable-engine-checkpoint)
 
 The optional non-installed research now materializes exact structured
