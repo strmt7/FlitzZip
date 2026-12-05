@@ -31,15 +31,27 @@ claim of general superiority over Zstd:
 | Ordinary unique inputs | No universal size or speed win; standalone Zstd remains faster in several comparisons. |
 
 The native hosted Windows CPU package qualification passed through
-[`65e445b7`](https://github.com/strmt7/FlitzZip/actions/runs/47539479943),
+[`e4fe4e62`](https://github.com/strmt7/FlitzZip/actions/runs/47547800466),
 including the independent non-installed MSVC research build and exact
 readback contracts. Product binary sources remain the qualified
-`ecd3b7c` version.
+`ecd3b7c` version. The subsequent marker research checkpoint
+`c790ae26` has a separate native CPU package
+[run](https://github.com/strmt7/FlitzZip/actions/runs/47549567804).
 The matched cloud correctness suite has no new failure names.
 The final hardware-dependent CPU performance, physical storage,
 GPU and maintainer release decisions remain separate from correctness.
 Use the detailed evidence below for the actual matching boundaries,
 control ranges and losing peer lanes.
+
+The optional non-installed research now materializes exact structured
+archives: six actual numeric/table sources are 27–48% smaller than
+stronger tested Zstd, four original JSON sources are 9–50% smaller,
+and verified creation beats those high-effort lanes. Low-effort
+Zstd and full restore still expose adverse performance. These are
+development-only FZC1 files, not installed FLZIP results. The
+[structured-profile promotion plan](docs/development/structured-profile-promotion.md)
+defines the native-machine, memory, version, integration and
+compatibility gates before any product adoption.
 
 The native CPU writer now recognizes exact short patterns in the existing
 wire encoding. In a controlled comparison, the 32 MiB period-three input
@@ -431,8 +443,12 @@ experimental reference format merely to win one synthetic fixture.
    spelling and literal byte. The independent original USGS/NOAA
    holdouts give actual complete files 9–10% and 47–50% smaller
    than tuned Zstd. Keep the original portfolio as a separate
-   reference and qualify marker creation, inverse working set,
-   admission time and full/selected recovery before adoption.
+   reference. Explicit adaptive admission retains all original
+   portfolio winners and all measured JSON/mixed extended wins;
+   it deliberately gives up two extra household level-one gains.
+   Its table verified creation is 24.5% lower internally than
+   exact extended admission across seven cases. Qualify inverse
+   working set, admission and full/selected recovery before adoption.
    [Digit-marker research](docs/development/marker-candidate-research.md)
    Keep the remaining losses and
    ordinary text/binary controls, not just wins. [Literal and peer evidence](docs/development/literal-column-research.md)

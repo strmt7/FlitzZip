@@ -5,8 +5,11 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
+#include <cstring>
 #include <cstdint>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 namespace flitzzip::research {
@@ -21,6 +24,7 @@ constexpr std::size_t kBuckets = 1024U;
 constexpr std::size_t kContext = 12U;
 constexpr std::size_t kHeader = 1U + 5U * 4U + kDigits;
 constexpr std::size_t kSample = 32U * 1024U;
+static_assert(kDigits * kBuckets <= 65536U);
 using Markers = std::array<std::byte, kDigits>;
 using Positions = std::vector<std::size_t>;
 using MarkerWidths = std::array<std::uint8_t, 256U>;
@@ -76,6 +80,30 @@ std::uint64_t get_uint(View bytes) {
         value |= std::to_integer<std::uint64_t>(bytes[i]) << (8U * i);
     }
     return value;
+}
+
+template <typename Word> std::uint64_t load_code(const std::byte* source) {
+    Word value;
+    std::memcpy(&value, source, sizeof(value));
+    return value;
+}
+
+std::uint64_t read_code(View bytes) {
+    if constexpr (std::endian::native == std::endian::little) {
+        switch (bytes.size()) {
+        case 1U:
+            return load_code<std::uint8_t>(bytes.data());
+        case 2U:
+            return load_code<std::uint16_t>(bytes.data());
+        case 4U:
+            return load_code<std::uint32_t>(bytes.data());
+        case 8U:
+            return load_code<std::uint64_t>(bytes.data());
+        default:
+            throw std::runtime_error("marker research code width differs");
+        }
+    }
+    return get_uint(bytes);
 }
 
 bool excessive_controls(View sample) {
@@ -210,16 +238,23 @@ template <typename Consume> View visit_markers(View skeleton, const MarkerWidths
 
 struct Geometry {
     Positions counts;
+    std::vector<std::uint16_t> lanes;
     std::size_t runs = 0U;
     std::size_t original = 0U;
     std::size_t numeric = 0U;
 };
 
-Geometry measure_markers(View skeleton, const MarkerWidths& widths, Plan plan) {
-    Geometry result{Positions(lane_count(plan)), 0U, skeleton.size(), 0U};
+Geometry measure_markers(View skeleton, const MarkerWidths& widths, Plan plan, std::size_t expected_runs) {
+    Geometry result{Positions(lane_count(plan)), {}, 0U, skeleton.size(), 0U};
+    result.lanes.reserve(expected_runs);
     visit_markers(skeleton, widths, [&](View gap, std::size_t digits, std::size_t marker) {
+        if (result.runs == expected_runs) {
+            throw std::runtime_error("marker research run count differs");
+        }
+        const auto index = lane(plan, skeleton, gap, marker, digits);
         ++result.runs;
-        ++result.counts[lane(plan, skeleton, gap, marker, digits)];
+        ++result.counts[index];
+        result.lanes.push_back(static_cast<std::uint16_t>(index));
         result.original += digits - 1U;
         result.numeric += storage_width(digits);
     });
@@ -236,17 +271,19 @@ Positions offsets(const Positions& counts, Plan plan) {
     return result;
 }
 
-Bytes group_codes(const Streams& streams, const MarkerWidths& widths, const Geometry& geometry, Plan plan) {
+Bytes group_codes(View codes, const Geometry& geometry, Plan plan) {
     Bytes result(geometry.numeric);
     auto positions = offsets(geometry.counts, plan);
     std::size_t code_pos = 0U;
-    visit_markers(streams.skeleton, widths, [&](View gap, std::size_t digits, std::size_t marker) {
-        const auto index = lane(plan, streams.skeleton, gap, marker, digits);
-        const auto width = storage_width(digits);
-        std::ranges::copy(View(streams.codes).subspan(code_pos, width), result.begin() + positions[index]);
+    for (const auto index : geometry.lanes) {
+        const auto width = lane_width(plan, index);
+        std::ranges::copy(codes.subspan(code_pos, width), result.begin() + positions[index]);
         code_pos += width;
         positions[index] += width;
-    });
+    }
+    if (code_pos != codes.size()) {
+        throw std::runtime_error("marker research original code extent differs");
+    }
     return result;
 }
 
@@ -277,9 +314,13 @@ struct NumericFrame {
 // Only numeric frames vary between the admitted candidates. The two gap
 // predictors reuse the identical grouped codes and lane counts.
 void consider_geometry(const Streams& streams, const MarkerWidths& widths, std::span<const Plan> plans,
-                       std::size_t budget, const ResearchFrameEncoder& encode, std::optional<NumericFrame>& best) {
-    const auto geometry = measure_markers(streams.skeleton, widths, plans.front());
-    const auto grouped = group_codes(streams, widths, geometry, plans.front());
+                       std::size_t runs, std::size_t budget, const ResearchFrameEncoder& encode,
+                       std::optional<NumericFrame>& best) {
+    const auto geometry = measure_markers(streams.skeleton, widths, plans.front(), runs);
+    if (geometry.runs != runs || geometry.numeric != streams.codes.size()) {
+        throw std::runtime_error("marker research grouped encoder extent differs");
+    }
+    const auto grouped = group_codes(streams.codes, geometry, plans.front());
     Bytes transformed(grouped.size());
     for (const auto plan : plans) {
         transform_groups(grouped, transformed, geometry.counts, plan, false);
@@ -290,9 +331,26 @@ void consider_geometry(const Streams& streams, const MarkerWidths& widths, std::
     }
 }
 
+constexpr auto decimal_pairs() {
+    std::array<std::array<std::byte, 2U>, 100U> pairs{};
+    for (std::size_t i = 0; i < pairs.size(); ++i) {
+        pairs[i] = {static_cast<std::byte>('0' + i / 10U), static_cast<std::byte>('0' + i % 10U)};
+    }
+    return pairs;
+}
+constexpr auto kDecimalPairs = decimal_pairs();
+
 void write_digits(std::uint64_t value, std::span<std::byte> digits) {
-    for (std::size_t i = digits.size(); i > 0U; --i) {
-        digits[i - 1U] = static_cast<std::byte>('0' + value % 10U);
+    auto position = digits.size();
+    while (position >= 2U) {
+        const auto& pair = kDecimalPairs[value % 100U];
+        position -= 2U;
+        digits[position] = pair[0];
+        digits[position + 1U] = pair[1];
+        value /= 100U;
+    }
+    if (position != 0U) {
+        digits[0] = static_cast<std::byte>('0' + value % 10U);
         value /= 10U;
     }
     if (value != 0U) {
@@ -304,12 +362,13 @@ void restore_streams(View skeleton, View numeric, const MarkerWidths& widths, co
                      std::span<std::byte> output) {
     auto positions = offsets(geometry.counts, plan);
     std::size_t output_pos = 0U;
-    const auto tail = visit_markers(skeleton, widths, [&](View gap, std::size_t digits, std::size_t marker) {
+    std::size_t run = 0U;
+    const auto tail = visit_markers(skeleton, widths, [&](View gap, std::size_t digits, std::size_t) {
         std::ranges::copy(gap, output.begin() + output_pos);
         output_pos += gap.size();
-        const auto index = lane(plan, skeleton, gap, marker, digits);
+        const auto index = geometry.lanes[run++];
         const auto width = storage_width(digits);
-        const auto value = get_uint(numeric.subspan(positions[index], width));
+        const auto value = read_code(numeric.subspan(positions[index], width));
         positions[index] += width;
         write_digits(value, output.subspan(output_pos, digits));
         output_pos += digits;
@@ -318,6 +377,46 @@ void restore_streams(View skeleton, View numeric, const MarkerWidths& widths, co
 }
 
 }  // namespace
+
+// Purpose: Verify literal markers, compact original codes and every native plan.
+// Inputs: None; exact padded digits and a long literal run.
+// Outputs: Four direct coordinate/inverse checks, independent of the selected frame.
+void test_marker_transform_contracts() {
+    std::string source;
+    for (unsigned row = 0U; row < 40U; ++row) {
+        source += "x01;y002;";
+    }
+    source += "123456789012345678901";
+    const auto input = std::as_bytes(std::span(source));
+    const auto markers = find_markers(input);
+    const auto extents = measure_source(input);
+    if (!markers || extents.runs != 80U || extents.numeric != 120U) {
+        throw std::runtime_error("marker research forward extent differs");
+    }
+    const auto streams = separate(input, *markers, extents);
+    constexpr std::array expected_skeleton{std::byte{'x'}, std::byte{1}, std::byte{';'},
+                                           std::byte{'y'}, std::byte{2}, std::byte{';'}};
+    constexpr std::array expected_codes{std::byte{1}, std::byte{2}, std::byte{0}};
+    if (!std::ranges::equal(View(streams.skeleton).first(expected_skeleton.size()), expected_skeleton) ||
+        !std::ranges::equal(View(streams.codes).first(expected_codes.size()), expected_codes) ||
+        !std::ranges::equal(View(streams.skeleton).last(21U), input.last(21U))) {
+        throw std::runtime_error("marker research forward coordinate differs");
+    }
+    const auto widths = marker_widths(*markers);
+    for (const auto plan : {Plan::GapDelta, Plan::GapBits, Plan::PrefixBits}) {
+        const auto geometry = measure_markers(streams.skeleton, widths, plan, extents.runs);
+        const auto grouped = group_codes(streams.codes, geometry, plan);
+        Bytes transformed(grouped.size());
+        Bytes inverse(grouped.size());
+        transform_groups(grouped, transformed, geometry.counts, plan, false);
+        transform_groups(transformed, inverse, geometry.counts, plan, true);
+        Bytes restored(input.size());
+        restore_streams(streams.skeleton, inverse, widths, geometry, plan, restored);
+        if (grouped != inverse || !std::ranges::equal(input, restored)) {
+            throw std::runtime_error("marker research plan coordinate readback differs");
+        }
+    }
+}
 
 std::optional<Bytes> encode_marker_payload(View source, std::size_t budget, const ResearchFrameEncoder& encode) {
     if (source.empty() || source.size() > kMaxBlock || budget <= kHeader || budget > source.size() ||
@@ -345,8 +444,8 @@ std::optional<Bytes> encode_marker_payload(View source, std::size_t budget, cons
     const std::array gap{Plan::GapDelta, Plan::GapBits};
     const std::array prefix{Plan::PrefixBits};
     const auto remaining = budget - result.size();
-    consider_geometry(streams, widths, gap, remaining, encode, best);
-    consider_geometry(streams, widths, prefix, remaining, encode, best);
+    consider_geometry(streams, widths, gap, extents.runs, remaining, encode, best);
+    consider_geometry(streams, widths, prefix, extents.runs, remaining, encode, best);
     if (!best) {
         return std::nullopt;
     }
@@ -380,7 +479,7 @@ void decode_marker_payload(View payload, std::span<std::byte> output, const Rese
     const auto widths = marker_widths(payload.subspan(21U, kDigits));
     Bytes skeleton_bytes(skeleton);
     decode(payload.subspan(kHeader, first), skeleton_bytes);
-    const auto geometry = measure_markers(skeleton_bytes, widths, plan);
+    const auto geometry = measure_markers(skeleton_bytes, widths, plan, runs);
     if (geometry.runs != runs || geometry.original != output.size() || geometry.numeric != numeric) {
         throw std::runtime_error("marker research reconstructed geometry differs");
     }

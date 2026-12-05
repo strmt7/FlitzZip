@@ -11,7 +11,7 @@ positional probe still writes no archives and retains the earlier
 `v1`–`v5` diagnostic schemas. The later explicit [unified portfolio](portfolio-candidate-research.md)
 uses schema `v6` with the same actual-file record kinds.
 The [digit-marker research](marker-candidate-research.md) adds
-explicit v7/v8 policies with kind 11, still only in the development
+explicit v7/v8/v9 policies with kind 11, still only in the development
 reader/writer.
 
 ## Commands and exact format

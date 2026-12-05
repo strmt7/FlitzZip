@@ -28,6 +28,7 @@ namespace flitzzip::research {
 
 void test_numeric_transforms();
 void test_numeric_byte_codes();
+void test_marker_transform_contracts();
 void test_decimal_transforms();
 void test_literal_columns();
 void test_palette_transforms();
@@ -64,7 +65,8 @@ enum class Policy {
     HybridPalette,
     Portfolio,
     Markers,
-    PortfolioMarkers
+    PortfolioMarkers,
+    PortfolioAdaptive
 };
 
 bool is_text_policy(Policy policy) {
@@ -76,14 +78,17 @@ bool is_palette_policy(Policy policy) {
 }
 
 bool is_portfolio_policy(Policy policy) {
-    return policy == Policy::Portfolio || policy == Policy::PortfolioMarkers;
+    return policy == Policy::Portfolio || policy == Policy::PortfolioMarkers || policy == Policy::PortfolioAdaptive;
 }
 
 bool is_marker_policy(Policy policy) {
-    return policy == Policy::Markers || policy == Policy::PortfolioMarkers;
+    return policy == Policy::Markers || policy == Policy::PortfolioMarkers || policy == Policy::PortfolioAdaptive;
 }
 
 std::string_view schema_for_policy(Policy policy) {
+    if (policy == Policy::PortfolioAdaptive) {
+        return "flitzzip.numeric-cpu-probe.v9";
+    }
     if (policy == Policy::PortfolioMarkers) {
         return "flitzzip.numeric-cpu-probe.v8";
     }
@@ -544,7 +549,10 @@ Bytes encode_record(View source, Policy policy, CodecWorkspace& codec, Counters&
             }
         }
     }
-    if (is_marker_policy(policy)) {
+    // Practical adaptive admission retains an already selected structured
+    // representation. Only ordinary/raw blocks need the extra marker family.
+    const auto marker_admitted = policy != Policy::PortfolioAdaptive || result[0] <= std::byte{1};
+    if (is_marker_policy(policy) && marker_admitted) {
         const auto encode = [&codec](View input) { return codec.encode(input); };
         // A tighter complete-payload budget cannot lose a winning marker
         // record; it can skip numeric frames when the skeleton alone loses.
@@ -887,6 +895,14 @@ void test_marker_codec() {
         combined_counts.full_trials > 4U || combined_counts.sample_frames > 141U) {
         throw std::runtime_error("marker codec self-test extended portfolio differs");
     }
+    Counters adaptive_counts;
+    const auto adaptive = encode_record(input, Policy::PortfolioAdaptive, codec, adaptive_counts);
+    const auto& adaptive_expected = old[0] <= std::byte{1} && marker.size() < old.size() ? marker : old;
+    restore_record(adaptive, restored, codec);
+    if (adaptive != adaptive_expected || !std::ranges::equal(input, restored) || adaptive_counts.full_trials > 4U ||
+        adaptive_counts.sample_frames > 141U) {
+        throw std::runtime_error("marker codec self-test adaptive admission differs");
+    }
     const std::string short_text = std::string(200U, 'x') + " one 123 and another 000000001";
     const auto short_bytes = std::as_bytes(std::span(short_text));
     if (encode_marker_payload(short_bytes, short_bytes.size(), encode)) {
@@ -899,7 +915,7 @@ void test_marker_codec() {
     if (encode_marker_payload(opaque, opaque.size(), encode)) {
         throw std::runtime_error("marker codec self-test admitted full-byte opaque control");
     }
-    std::cout << "marker_codec_record_checks=4\n";
+    std::cout << "marker_codec_record_checks=5\n";
 }
 
 // Purpose: Prove that fresh archive verification needs no compression workspace.
@@ -1047,14 +1063,16 @@ Policy parse_policy(std::wstring_view text) {
                                   Pair{L"hybrid-palette", Policy::HybridPalette},
                                   Pair{L"portfolio", Policy::Portfolio},
                                   Pair{L"markers", Policy::Markers},
-                                  Pair{L"portfolio-markers", Policy::PortfolioMarkers}};
+                                  Pair{L"portfolio-markers", Policy::PortfolioMarkers},
+                                  Pair{L"portfolio-adaptive", Policy::PortfolioAdaptive}};
     for (const auto& [name, policy] : policies) {
         if (text == name) {
             return policy;
         }
     }
-    throw std::invalid_argument("policy must be plain, sampled, oracle, decimal, hybrid, text, text-numeric, "
-                                "text-mixed, palette, hybrid-palette, portfolio, markers or portfolio-markers");
+    throw std::invalid_argument(
+        "policy must be plain, sampled, oracle, decimal, hybrid, text, text-numeric, "
+        "text-mixed, palette, hybrid-palette, portfolio, markers, portfolio-markers or portfolio-adaptive");
 }
 
 struct ProbeSettings {
@@ -1152,6 +1170,8 @@ int wmain(int argc, wchar_t** argv) {
             test_palette_codec();
             test_shared_samples();
             test_portfolio_codec();
+            test_marker_transform_contracts();
+            std::cout << "marker_transform_exact_checks=4\n";
             test_marker_codec();
             test_decode_only_workspace();
             return 0;

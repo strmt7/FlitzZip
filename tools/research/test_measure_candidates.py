@@ -150,6 +150,24 @@ class ResearchMeasurementTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 measure.check_policy_minimum(lanes, "portfolio-markers", "portfolio", "markers", "mixed.json/5")
 
+    def test_adaptive_only_replaces_ordinary_records(self):
+        literal = [1, 9, 0, 128, 40]
+        plain = [2, 1, 0, 128, 100]
+        raw = [3, 0, 0, 128, 128]
+        marker_literal = [1, 11, 0, 128, 30]
+        marker_plain = [2, 11, 0, 128, 25]
+        lanes = {
+            "portfolio": [literal, plain, raw],
+            "markers": [marker_literal, marker_plain, raw],
+            "portfolio-markers": [marker_literal, marker_plain, raw],
+            "portfolio-adaptive": [literal, marker_plain, raw],
+        }
+        measure.check_adaptive_records(lanes, "mixed.json/5")
+        for wrong in ([marker_literal, marker_plain, raw], [literal, plain, raw]):
+            lanes["portfolio-adaptive"] = wrong
+            with self.assertRaises(ValueError):
+                measure.check_adaptive_records(lanes, "mixed.json/5")
+
     def test_actual_materialization_receipt_and_owned_cleanup(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

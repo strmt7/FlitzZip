@@ -6,6 +6,12 @@ The target is FlitzZip 0.8.0 for Windows 11 x64. A user should be able to make a
 
 The status on GitHub records the latest tested source, CPU qualification, package digests and outstanding approvals. A source checkout also carries that record in its root `IMPLEMENTATION_PLAN.md`. The procedures below are available in the installed manual. GitHub-hosted tests run on Windows Server 2022. The interactive procedure below uses Windows 11. GitHub retains development artifacts for seven days. Save the relevant receipts before expiry or rerun their recorded commands at the same source. The earlier archive integration, installer and desktop qualification is available with its original job links and digests. [Current status](https://github.com/strmt7/FlitzZip/blob/main/IMPLEMENTATION_PLAN.md#current-assessment) · [Hosted CPU runs](https://github.com/strmt7/FlitzZip/actions/workflows/cpu-package-validation.yml?query=branch%3Amain) · [Earlier qualification](https://github.com/strmt7/FlitzZip/blob/37ccd52191fef3c8a22a677daa6b5845fdb16557/docs/development/release-implementation-plan.md#qualification-record)
 
+The separate non-installed compression research does not change the
+0.8.0 release format or default policy. Its exact structured and
+JSON comparison evidence, native-machine performance gates and
+versioned integration handoff are in the
+[structured-profile promotion plan](structured-profile-promotion.md).
+
 ## Source review and architecture
 
 The baseline source review used `9cec44b`. Its Git tree contains 1,227 tracked files and 377,463 physical lines of text, including tests, documentation, recorded benchmarks and third-party material. Of 297 files under `src/`, the review covered 238 CPU product files and 48,610 physical lines. The 59 paths reserved for specialist work have inventory entries. The line index records Git blob IDs, named functions, direct includes, compiler diagnostics and the Windows coverage result for each measured line. A function appearing in the index has not necessarily run. [Reviewed source](https://github.com/strmt7/FlitzZip/tree/9cec44b9ffd23eaaf66661a8ed023fd1baf840fd)

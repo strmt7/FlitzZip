@@ -30,6 +30,7 @@ SCHEMAS = {
     "portfolio": 6,
     "markers": 7,
     "portfolio-markers": 8,
+    "portfolio-adaptive": 9,
 }
 TRIAL_BOUNDS = {
     "plain": (0, 0),
@@ -45,6 +46,7 @@ TRIAL_BOUNDS = {
     "portfolio": (141, 3),
     "markers": (0, 1),
     "portfolio-markers": (141, 4),
+    "portfolio-adaptive": (141, 4),
 }
 RECORD_KINDS = {
     "plain": {0, 1},
@@ -60,6 +62,7 @@ RECORD_KINDS = {
     "portfolio": set(range(11)),
     "markers": {0, 1, 11},
     "portfolio-markers": set(range(12)),
+    "portfolio-adaptive": set(range(12)),
 }
 INTEGER_FIELDS = {
     "decoded_bytes",
@@ -237,18 +240,43 @@ def check_policy_minimum(lanes: dict, combined: str, first: str, second: str, ca
         if lane in lanes and any(a > b for a, b in zip(lanes[combined], lanes[lane], strict=True)):
             raise ValueError(f"{combined} expanded an independent candidate: {case}/{lane}")
     if {combined, first, second} <= lanes.keys() and any(
-        selected != min(a, b)
-        for a, b, selected in zip(lanes[first], lanes[second], lanes[combined], strict=True)
+        selected != min(a, b) for a, b, selected in zip(lanes[first], lanes[second], lanes[combined], strict=True)
     ):
         raise ValueError(f"{combined} did not retain the smaller per-block representation: {case}")
+
+
+def check_adaptive_records(lanes: dict, case: str) -> None:
+    """Check ordinary-only marker admission against independently measured record descriptors."""
+    if not {"portfolio", "portfolio-adaptive"} <= lanes.keys():
+        return
+    baseline = lanes["portfolio"]
+    adaptive = lanes["portfolio-adaptive"]
+    markers = lanes.get("markers")
+    for index, (old, selected) in enumerate(zip(baseline, adaptive, strict=True)):
+        if old[1] > 1:
+            expected = old
+        elif markers is not None:
+            candidate = markers[index]
+            expected = candidate if candidate[4] < old[4] else old
+        else:
+            if selected[4] > old[4] or (selected != old and selected[1] != 11):
+                raise ValueError(f"adaptive marker fallback differs: {case}/{index + 1}")
+            continue
+        if selected != expected:
+            raise ValueError(f"adaptive marker admission differs: {case}/{index + 1}")
+    if "portfolio-markers" in lanes and any(
+        a[4] < b[4] for a, b in zip(adaptive, lanes["portfolio-markers"], strict=True)
+    ):
+        raise ValueError(f"adaptive result is smaller than exact extended portfolio: {case}")
 
 
 def verify_policy_relationships(groups: dict) -> None:
     """Check nonexpanding text policies and exact combined per-block minima when measured."""
     matrix = {}
     for (case, level, policy), group in groups.items():
-        matrix.setdefault((case, level), {})[policy] = [block[4] for block in group[0]["blocks"]]
-    for (case, level), lanes in matrix.items():
+        matrix.setdefault((case, level), {})[policy] = group[0]["blocks"]
+    for (case, level), records in matrix.items():
+        lanes = {policy: [block[4] for block in blocks] for policy, blocks in records.items()}
         text_order = [policy for policy in ("plain", "text", "text-numeric", "text-mixed") if policy in lanes]
         for less, more in zip(text_order, text_order[1:], strict=False):
             if any(a > b for a, b in zip(lanes[more], lanes[less], strict=True)):
@@ -261,6 +289,7 @@ def verify_policy_relationships(groups: dict) -> None:
         check_policy_minimum(lanes, "hybrid-palette", "hybrid", "palette", identify)
         check_policy_minimum(lanes, "portfolio", "hybrid-palette", "text-mixed", identify)
         check_policy_minimum(lanes, "portfolio-markers", "portfolio", "markers", identify)
+        check_adaptive_records(records, identify)
 
 
 def summarize(trials: list[dict]) -> list[dict]:

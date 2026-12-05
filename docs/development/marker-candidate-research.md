@@ -318,20 +318,84 @@ exception to hide. No old policy is replaced, and the extended
 portfolio is an explicit exact-size reference only. Restore
 medians largely overlap; the new decoder still needs profiling.
 
-Next steps:
+## Practical adaptive admission and inverse work
 
-1. Preserve the exact extended reference and all prior policy bytes.
-   Measure a separate practical admission policy that evaluates
-   markers only if the preceding portfolio retains an ordinary or
-   raw record. This would avoid the demonstrated redundant table
-   work without weakening the original portfolio; explicitly retain
-   any lost incremental gains relative to the exact extended lane.
-2. Cache or eliminate repeated context scans and optimize fixed-width
-   digit restoration only after full actual-file and independent
-   reader regression tests. Measure both temporary code/skeleton
-   working set and whole-process recovery.
-3. Repeat selected and full create/restore across block sizes,
-   heterogeneous original inputs, structured peer profiles and
-   representative worker/storage budgets on native Windows.
-   Only then consider a versioned, explicitly selected installed
-   format profile with a separately reviewed migration contract.
+The exact extended reference and all prior policy bytes are retained.
+
+The new explicit `portfolio-adaptive` diagnostic v9 retains an
+already selected structured record (kind 2–10) and invokes the
+marker family only after a raw or ordinary record (kind 0/1).
+This is a deterministic admission decision, not a changed
+serializer or a statistical claim about all inputs. It cannot
+expand the original portfolio. Unlike v8, it may miss an additional
+marker win after a structured record. Both reference policies
+remain available. The measurement driver checks the admitted
+record descriptors against the measured independent families,
+including exact ties, at the same 141-sample/four-trial bounds.
+
+The inverse and encoder also cache one 16-bit lane index per
+admitted digit run. Grouping no longer rescans the skeleton and
+recomputes context CRCs; recovery uses the same lane order while
+copying literal fragments. The typed little-endian loads and
+200-byte decimal-pair table retain exact padded digit spelling,
+including width-one codes. The new lane allocation is bounded
+by 4,000,000 bytes, not included in the codec-scratch counter.
+The four original JSON inputs require 187,210–301,212 lane
+bytes each. Direct coordinate tests independently check the
+skeleton, original code stream and all three inverse plans.
+
+The new Win64 LLVM Release executable SHA-256 is
+`1a586796abcc157061de3623a4ee20955cd2363d25d9a311e290e48ebe0de637`.
+The actual regression matrix covers 528 earlier-corpus files,
+60 original JSON files and 40 generated mixed files. All
+480, 48 and 32 corresponding earlier archive hashes remain
+identical. Every newly admitted archive is verified, restored
+and compared independently to the source bytes. On the 48
+earlier-corpus cases, adaptive produces exactly the original
+portfolio archive; it deliberately foregoes the two household
+level-one incremental gains of 6,379 and 20,342 bytes from v8.
+On all twelve JSON and all eight mixed cases, v9 produces the
+exact same archive as v8. Six extent/name cases, eight
+standard-library tests, 66 no-write diagnostics and 33 actual
+materialized driver archives also pass.
+
+A separate exact-v8 comparison of the previous and new executable
+covers eight actual inputs (four original JSON, two household
+level-one winners, two four-kind mixtures), six pairs each with
+five timed observations per lane. Across their case medians,
+verified creation changes by +0.3% internal/+0.5% wall, verify
+by -7.6%/-6.2%, and restore by -5.7%/-2.3%. No operation has
+disjoint adverse or favorable ranges. These are modest measured
+changes under Wine, not a native throughput guarantee.
+
+A new 432-file actual three-way comparison on the same 24
+earlier cases uses the old marker executable's portfolio, the
+new full v8 reference and new v9. All archive and source digests
+match their corresponding matrix. Negative changes mean less
+verified creation time.
+
+| Scope | Adaptive vs original portfolio, internal / wall | Adaptive vs new extended, internal / wall |
+| --- | ---: | ---: |
+| All 24 | +1.9% / +1.4% | -4.8% / -2.7% |
+| Ten binary arrays | +0.4% / +0.7% | -3.4% / -2.7% |
+| Seven literal tables | +1.9% / +1.2% | -24.5% / -23.5% |
+| Seven ordinary controls | +6.9% / +2.5% | +7.2% / +2.2% |
+
+Adaptive creation has no disjoint adverse range against the
+original portfolio. Six table cases have disjoint favorable
+internal ranges versus v8; the previous redundant table work
+is avoided. Ordinary-control differences overlap and must not
+be called faster. Restore still needs additional optimization:
+median changes against the original portfolio are +5.6%
+internal/+2.4% wall, with one initially disjoint adverse
+sea-surface-temperature range. A separate 108-file repeat
+uses eleven timed observations per lane on both temperature
+inputs and one table. The initially adverse 2024 internal
+restore ranges now overlap (11.9–21.7 vs 13.8–20.7 ms),
+as do wall ranges (25.4–49.5 vs 32.9–53.7 ms). No repeated
+operation has a disjoint adverse range against the original
+portfolio. The practical reference is still explicit
+and not an installed default.
+
+The wider integration and exact hardware handoff are described in
+[structured CPU profile promotion](structured-profile-promotion.md).

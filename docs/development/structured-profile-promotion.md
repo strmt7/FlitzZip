@@ -1,0 +1,182 @@
+# Structured CPU profile: promotion plan and maintainer handoff
+
+## Current decision
+
+Do not silently install the experimental FZC1 codecs or replace the
+0.8.0 compression policy. The product's native FLZIP version contract,
+existing CPU recovery, required-HIP behavior and release artifacts
+stay on their qualified source. The research target is non-installed,
+and its explicit profiles and file wrapper are not product promises.
+
+The competitive direction is a distinct, explicitly selected
+structured CPU profile that can retain exact numeric, literal-table,
+digit-marker and ordinary representations within the same archive
+without a caller-provided schema. It should preserve the existing
+direct selected-file recovery, exact CRC, verification-before-
+publication and raw fallback. The current research demonstrates a
+meaningful size and high-effort verified-create advantage on real
+structured sources; it does not establish a general Zstd restore
+or arbitrary-file size advantage. No lossless coding scheme can
+reduce every possible input. Optimize representative workloads and
+retain unfavorable controls rather than promise universal superiority.
+
+| Evidence | Status and interpretation |
+| --- | --- |
+| Existing product patterns, sparse motifs, repeated snapshots and selected recovery | Actual native CLI results and independent readbacks; see [CPU comparisons](competitive-performance.md). |
+| Numeric and lexical-table pressure | Actual FZC1 structured input files 27–48% smaller than stronger tested Zstd, with verified-create advantage against that high-effort lane; see [portfolio](portfolio-candidate-research.md). |
+| Irregular original JSON pressure | Actual earthquake and ocean observation inputs 9–10% and 47–50% smaller than strongest measured Zstd; verified creation also wins that high-effort lane. See [marker evidence](marker-candidate-research.md). |
+| Ordinary controls, Zstd level one, full restore | Zstd remains faster in measured comparisons; project TAR can favor stronger Zstd sizes. Keep these as acceptance controls. |
+| Strong-PC worker scaling, device/physical storage and working set | Deferred to native hardware; local Wine and hosted CPU correctness cannot establish these performance claims. |
+| Shipping profile or release | Not authorized by research evidence alone; maintainer decision after the following gates. |
+
+## Phase 1 — Freeze the research comparison
+
+1. Record exact Git SHA, optional native research executable and
+   adjacent pinned Zstd runtime SHA-256, compiler, build configuration,
+   CPU topology, RAM and storage. Keep the installed CLI identity
+   separate. Build with the documented non-installed
+   `FLITZZIP_BUILD_CPU_RESEARCH=ON` option.
+2. Use the pinned
+   [numeric](../benchmarks/corpora/cpu-research-dec05.json),
+   [literal](../benchmarks/corpora/literal-research-dec05.json),
+   [JSON](../benchmarks/corpora/json-research-dec05.json) and
+   [mixed](../benchmarks/corpora/marker-mixed-dec05.json) manifests.
+   Include all original opaque, compressed and ordinary controls.
+   Acquire additional independent licensed workloads before tuning
+   a fixed policy. Do not regenerate or normalize original JSON,
+   decimal spellings, IEEE exceptional values or source bytes.
+3. Use the
+   [standard-library measurement driver](palette-candidate-research.md#reproduce-the-native-research-matrix)
+   to repeat actual archived sizes, record choices, verified creates
+   and independently verified restores. Sweep 64 KiB, 256 KiB,
+   1 MiB, 4 MiB and 8 MiB with practical worker budgets. Use
+   `--materialize-root` and preserve complete archive digests. Run
+   the independent reader as an additional byte comparison.
+4. Compare Zstd low/default and explicitly tuned stronger levels,
+   the existing native product baseline, and relevant typed and
+   generic OpenZL/7z lanes at equivalent achieved size or elapsed
+   work. Measure full and selected restore, not only codec loops.
+   Include process launch, source reads, checksum, staged validation
+   and publication in explicitly disclosed boundaries. Repeat
+   indistinguishable or adverse ranges; do not tune to one holdout.
+5. Record peak native Windows working set and committed/reserved
+   bytes, allocation lifetimes, actual kernel/codec work, thread
+   scaling, storage reads/writes and elapsed time. The existing
+   research codec-scratch counter omits local column, marker,
+   palette and source/output buffers. Measure complete per-worker
+   working set before estimating production concurrency.
+
+**Advance when:** substantial structured gains remain on independent
+workloads, ordinary fallback has no material uncontrolled regression,
+the practical profile's latency and memory fit a documented budget,
+and the exact reference remains available for comparison.
+
+## Phase 2 — Choose one practical policy, not a proliferation of settings
+
+The research exposes separate lanes to isolate causes. A product
+profile should not expose every prototype or infer a file type
+from an extension. Retain the established product baseline and
+choose at most an explicit practical structured profile and, if
+the measurements warrant it, a separately labeled high-ratio
+profile. The previous portfolio is the ordinary structured
+reference; the extended marker portfolio is the exact tested
+ceiling. The explicit v9 practical admission policy skips redundant marker
+work after a prior structured winner, deliberately retaining that
+winner. In the exact matrix it retains the original portfolio and
+all twelve JSON and eight mixed extended winners. It misses two
+additional household level-one savings versus v8; table verified
+creation is 24.5% lower internally than v8 across seven cases.
+Retain this disclosed tradeoff rather than claiming equality with
+the exact ceiling in all cases.
+
+Document the admission bounds, level/effort mapping and deterministic
+ties. Capture a per-block actual lower-risk baseline before trying
+a new candidate. The existing product CPU writer uses a nested
+Zstd/Deflate effort search, motifs and block reuse, not the research
+single-level ordinary frame. Measure against that actual writer
+and compare complete serialized record costs, including any new
+metadata. Never replace the product baseline merely because a
+research trial beats a different Zstd invocation.
+
+## Phase 3 — Specify a product version before writing it
+
+Current FLZIP declares versions 1–11 and outer method IDs 0–13.
+The research FZC1 IDs are separate; for example its marker kind 11
+is already a different existing FLZIP method. Do not reuse those
+research IDs in the installed format. Reserve new method, header
+and minimum-version identities only through the maintainer's
+version decision and [native contract](../native-flzip-format.md).
+
+1. Write a normative format specification: exact outer extent,
+   transform subtype, physical word width, numeric/digit scale and
+   exception semantics, lane/marker metadata, complete frame
+   extents, original byte count, checksums, and deterministic
+   tail convention. No inferred filename, floating rounding,
+   dictionary from an external source, or recursive composition
+   is required. Define the canonical IEEE reconstruction and the
+   literal digit spelling rules independently of the encoder.
+2. Keep each payload independently decodable. Use the existing
+   FLZIP index and direct block/member recovery, not the FZC1
+   wrapper in production. Define the minimum-version contract for
+   each new top-level method and fixed prefix. An older reader
+   must identify unsupported versions rather than misinterpret
+   a reserved kind. Old readable archives and old default writer
+   behavior remain unchanged.
+3. Design CPU-only classification and advertised capabilities with
+   the existing required-HIP refusal contract. Do not claim a
+   marker/column CPU transform is GPU compression. Device-stage
+   integration is separate maintainer-owned work.
+4. Produce independent known-answer fixtures and a versioned
+   interoperability reader for the new exact record layouts.
+   Agree on the admission/migration story before enabling any
+   writer path in a product package.
+
+## Phase 4 — Integrate within actual product boundaries
+
+The current exact source mapping is the development starting point,
+not an instruction to copy a research file verbatim into the core.
+
+- `src/core/archive_block_types.hpp` and
+  `src/core/archive_block_version.hpp`: define the approved
+  distinct kind/version and fixed-header admission contract.
+  Coordinate the existing index and inspection method inventory.
+- `src/core/archive_blocks.cpp` and its header: extend the
+  explicit CPU encoder decision next to `CpuEncodeWorkspace`,
+  `encode_cpu_block` and `cpu_encode_workspace_estimate`.
+  Preserve the existing ordinary candidate, exact smaller-payload
+  check, deterministic tie and repeat-block reuse. Share contexts
+  and scratch only within the admitted worker lifetime; account
+  for all simultaneous transform buffers before worker admission.
+- `src/core/decoded_chunk.cpp` and the CPU-only block consumers:
+  decode the exact recorded subtype without running the encoder
+  selector; recover into the caller-owned output or supported
+  direct CRC path. Preserve full and selected recovery,
+  block ordering and existing publication behavior.
+- Shared options and format registry: introduce only the explicitly
+  selected profile and its documented capability; keep existing
+  configuration defaults and persisted settings compatible.
+  UI and CLI should use the same shared option contract.
+- Existing archive verification, staged output and index paths:
+  preserve the matching source and recovered bytes, original
+  payload extents, CRC and overwrite/cancellation semantics.
+  Independent readers and the full earlier archive compatibility
+  matrix remain required before opening a product beta.
+
+The research implementations in `tools/research` provide exact
+reference coordinates and measured behavior, not installation
+instructions. Refactor shared pure transforms only when their
+product callers and memory lifetime have a clear owner. Reuse
+the pinned existing codec rather than introducing a new runtime
+dependency without the maintainer's separate approval.
+
+## Phase 5 — Release and physical-machine handoff
+
+Complete the current CPU package and native Windows 11 recovery
+procedures in the [release implementation plan](release-implementation-plan.md).
+Benchmark the integrated profile at matched size/time and storage
+boundaries, test previous archived versions and the new independent
+reader, and review the actual installation graph. Record any
+adverse cases and the exact profile in user documentation.
+The maintainer runs real AMD HIP qualification and decides if and
+when a changed format, explicit profile or release is authorized.
+No research checkpoint itself publishes a release or changes a tag.
