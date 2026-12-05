@@ -4,7 +4,7 @@
 #include <functional>
 #include <span>
 
-namespace flitzzip::research {
+namespace flitzzip::structured {
 
 // Each frame is independent and checksummed. The encoder's returned view
 // borrows its exclusive workspace until the next call. The decoder writes
@@ -12,4 +12,4 @@ namespace flitzzip::research {
 using ResearchFrameEncoder = std::function<std::span<const std::byte>(std::span<const std::byte>)>;
 using ResearchFrameDecoder = std::function<void(std::span<const std::byte>, std::span<std::byte>)>;
 
-}  // namespace flitzzip::research
+}  // namespace flitzzip::structured

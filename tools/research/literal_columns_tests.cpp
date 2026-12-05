@@ -1,4 +1,4 @@
-#include "literal_columns.hpp"
+#include "core/structured/literal_columns.hpp"
 
 #include <algorithm>
 #include <array>
@@ -7,6 +7,8 @@
 #include <utility>
 
 namespace flitzzip::research {
+
+using namespace flitzzip::structured;
 namespace {
 
 void require(bool value, const char* message) {

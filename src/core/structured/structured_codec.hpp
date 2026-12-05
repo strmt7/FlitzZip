@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/progress.hpp"
+#include "core/structured/structured_record.hpp"
 
 #include <cstddef>
 #include <memory>
@@ -10,9 +11,9 @@
 #include <string_view>
 #include <vector>
 
-namespace flitzzip::research {
+namespace flitzzip::structured {
 
-// Explicit non-installed structured research choices, not product levels.
+// Explicit reversible codec policies; native creation exposes two bounded portfolios.
 enum class Policy {
     Plain,
     Sampled,
@@ -60,7 +61,7 @@ struct Counters {
 // Outputs: True only for the exact and adaptive maximum portfolios.
 [[nodiscard]] bool is_maximum_policy(Policy policy) noexcept;
 
-// Exclusive, noncopyable research codec workspace. All records remain
+// Exclusive, noncopyable structured codec workspace. All records remain
 // independently decodable; only reusable memory and codec contexts persist.
 class StructuredCodecWorkspace {
   public:
@@ -85,7 +86,7 @@ class StructuredCodecWorkspace {
     // Purpose: Select a compact structured subtype/width/body, excluding raw and ordinary frames.
     // Inputs: Nonempty source, explicit policy, strict previous stored-size ceiling and completed trial counters.
     // Outputs: Owned two-byte subtype/width prefix plus body only when strictly smaller than the ceiling.
-    // This is a reusable candidate interface, not a committed native archive version or method tag.
+    // The caller owns the enclosing archive method, decoded length and stored length.
     [[nodiscard]] std::optional<std::vector<std::byte>> select_compact_payload(std::span<const std::byte> source,
                                                                                Policy policy,
                                                                                std::size_t previous_stored_bytes,
@@ -112,4 +113,4 @@ class StructuredCodecWorkspace {
     std::unique_ptr<Impl> impl_;
 };
 
-}  // namespace flitzzip::research
+}  // namespace flitzzip::structured

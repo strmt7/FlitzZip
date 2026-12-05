@@ -16,13 +16,14 @@ INDEX = struct.Struct("<4sII")
 PATH_SIZE = struct.Struct("<H")
 ENTRY = struct.Struct("<BQQQII")
 BLOCK = struct.Struct("<BBIQI")
+Fixture = dict[str, tuple[tuple[int, bytes], ...] | None]
 
 # Each real file lists its expected wire methods and the exact bytes for each block.
 # None marks a directory, while an empty tuple marks a zero-byte regular file.
 BLOCK_BYTES = 512 * 1024
 SPARSE_MOTIF = (b"abc" * (BLOCK_BYTES // 3 + 1))[:BLOCK_BYTES]
 SPARSE_DATA = SPARSE_MOTIF[: BLOCK_BYTES // 2] + b"Z" + SPARSE_MOTIF[BLOCK_BYTES // 2 + 1 :]
-FIXTURE = {
+FIXTURE: Fixture = {
     "input/": None,
     "input/00-café.bin": ((0, b"\x00\x01\xfe\x11\xe2"),),
     "input/empty.bin": (),
@@ -90,6 +91,45 @@ def open_zstd(library: Path) -> ctypes.CDLL:
     return zstd
 
 
+def decode_zstd_frame(encoded: bytes, size: int, zstd: ctypes.CDLL) -> bytes:
+    """Decode one exact Zstandard frame with the independently bound library."""
+    if zstd.ZSTD_findFrameCompressedSize(encoded, len(encoded)) != len(encoded):
+        raise ValueError("expected exactly one Zstandard frame")
+    if zstd.ZSTD_getFrameContentSize(encoded, len(encoded)) != size:
+        raise ValueError("unexpected Zstandard frame content size")
+    decoded = ctypes.create_string_buffer(size)
+    if zstd.ZSTD_decompress(decoded, size, encoded, len(encoded)) != size:
+        raise ValueError("Zstandard fixture frame failed to decode")
+    return decoded.raw
+
+
+def inverse_numeric(transformed: bytes, kind: int, width: int) -> bytes:
+    """Reverse the version-twelve numeric coordinate map with standard-library integers only."""
+    if kind not in range(2, 8) or width not in (2, 4, 8):
+        raise ValueError("unsupported numeric fixture subtype")
+    count = len(transformed) // width
+    if kind >= 5:
+        count = count // 8 * 8
+    extent = count * width
+    result = bytearray(extent)
+    previous = 0
+    mask = (1 << (width * 8)) - 1
+    for index in range(count):
+        if kind <= 4:
+            word = sum(transformed[lane * count + index] << (lane * 8) for lane in range(width))
+        else:
+            group, bit = divmod(index, 8)
+            groups = count // 8
+            word = sum(((transformed[lane * groups + group] >> bit) & 1) << lane for lane in range(width * 8))
+        if kind in (3, 6):
+            word = (previous + ((word >> 1) ^ -(word & 1))) & mask
+        elif kind in (4, 7):
+            word ^= previous
+        previous = word
+        result[index * width : (index + 1) * width] = word.to_bytes(width, "little")
+    return bytes(result) + transformed[extent:]
+
+
 def decode_cpu_block(method: int, fill: int, encoded: bytes, size: int, zstd: ctypes.CDLL) -> bytes:
     """Decode only a known fixture block. The caller supplies its expected output size from the source bytes."""
     if method == 0 and len(encoded) == size:
@@ -118,20 +158,18 @@ def decode_cpu_block(method: int, fill: int, encoded: bytes, size: int, zstd: ct
             previous = position
         return bytes(decoded)
     if method == 8 and 0 < len(encoded) < size:
-        if zstd.ZSTD_findFrameCompressedSize(encoded, len(encoded)) != len(encoded):
-            raise ValueError("expected exactly one Zstandard frame")
-        if zstd.ZSTD_getFrameContentSize(encoded, len(encoded)) != size:
-            raise ValueError("unexpected Zstandard frame content size")
-        decoded = ctypes.create_string_buffer(size)
-        if zstd.ZSTD_decompress(decoded, size, encoded, len(encoded)) == size:
-            return decoded.raw
+        return decode_zstd_frame(encoded, size, zstd)
+    if method == 14 and fill == 0 and 2 < len(encoded) < size:
+        kind, width = encoded[:2]
+        transformed = decode_zstd_frame(encoded[2:], size, zstd)
+        return inverse_numeric(transformed, kind, width)
     raise ValueError(f"invalid CPU fixture block for method {method}")
 
 
-def check_entry(name: str, index: io.BytesIO, payload: bytes, zstd: ctypes.CDLL) -> tuple[int, int]:
+def check_entry(name: str, index: io.BytesIO, payload: bytes, zstd: ctypes.CDLL, fixture: Fixture) -> tuple[int, int]:
     """Check each descriptor, independently decode it in memory and return the member's absolute payload window."""
     directory, size, start, stored, crc, count = ENTRY.unpack(index.read(ENTRY.size))
-    expected = FIXTURE[name]
+    expected = fixture[name]
     if directory != int(expected is None) or start + stored > len(payload):
         raise ValueError(f"invalid entry kind or absolute payload window for {name}")
     blocks = expected or ()
@@ -160,24 +198,24 @@ def check_entry(name: str, index: io.BytesIO, payload: bytes, zstd: ctypes.CDLL)
     return start, start + stored
 
 
-def check_wire(wire: bytes, zstd: ctypes.CDLL) -> None:
-    """Compare the complete writer-owned byte sequence against the fixed manifest and v6 layout."""
+def check_wire(wire: bytes, zstd: ctypes.CDLL, fixture: Fixture, expected_version: int) -> None:
+    """Compare the complete writer-owned bytes against the fixed manifest and native layout."""
     magic, version, offset, size = FOOTER.unpack(wire[-FOOTER.size :])
-    if (magic, version) != (b"SUZF", 6) or offset + size != len(wire) - FOOTER.size:
-        raise ValueError("unexpected v6 footer or index extent")
+    if (magic, version) != (b"SUZF", expected_version) or offset + size != len(wire) - FOOTER.size:
+        raise ValueError("unexpected native footer or index extent")
     index = io.BytesIO(wire[offset : offset + size])
-    if INDEX.unpack(index.read(INDEX.size)) != (b"SUZP", version, len(FIXTURE)):
+    if INDEX.unpack(index.read(INDEX.size)) != (b"SUZP", version, len(fixture)):
         raise ValueError("unexpected index magic, version or entry count")
     payload = wire[:offset]
     seen = set()
     windows = []
-    for _ in FIXTURE:
+    for _ in fixture:
         (name_size,) = PATH_SIZE.unpack(index.read(PATH_SIZE.size))
         name = index.read(name_size).decode("utf-8")
-        if name not in FIXTURE or name in seen:
+        if name not in fixture or name in seen:
             raise ValueError(f"unexpected or duplicate fixture path {name!r}")
         seen.add(name)
-        start, end = check_entry(name, index, payload, zstd)
+        start, end = check_entry(name, index, payload, zstd, fixture)
         if start != end:
             windows.append((start, end))
     if index.tell() != size:
@@ -267,6 +305,29 @@ def check_selected_recovery(cli: Path, archive: Path, destination: Path, member:
         raise ValueError(f"selective recovery changed {archive.name}")
 
 
+def check_structured_writer(cli: Path, root: Path, zstd: ctypes.CDLL) -> None:
+    """Create a real v12 numeric archive and an ordinary control, then independently recover it."""
+    member = "numeric.bin"
+    data = b"".join(struct.pack("<I", index * 101 + (index // 97) * 19) for index in range(16384))
+    source = root / member
+    source.write_bytes(data)
+    archive = root / "structured.flzip"
+    ordinary = root / "ordinary.flzip"
+    options = ["compress", "--force-cpu", "--workers", "1", "--block-size-kib", "256", "--compression-level", "5"]
+    for target, extra in ((ordinary, []), (archive, ["--cpu-structured"])):
+        subprocess.run(
+            [cli, *options, *extra, "--verify-after-write", "--output", target, source],
+            stdout=subprocess.DEVNULL,
+            check=True,
+            timeout=120,
+        )
+    if archive.stat().st_size >= ordinary.stat().st_size:
+        raise ValueError("structured writer did not improve the actual ordinary archive")
+    check_wire(archive.read_bytes(), zstd, {member: ((14, data),)}, 12)
+    check_recovery(cli, archive, root / "structured-restored", {member: data}, 12, (14,))
+    check_selected_recovery(cli, archive, root / "structured-selected", member, data)
+
+
 def run(cli: Path, work_root: Path | None, zstd: ctypes.CDLL) -> None:
     """Qualify both directions in one private workspace, sharing the independent source manifest."""
     with tempfile.TemporaryDirectory(prefix="flitzzip-native-interop-", dir=work_root) as work:
@@ -288,7 +349,7 @@ def run(cli: Path, work_root: Path | None, zstd: ctypes.CDLL) -> None:
         # Three full 512 KiB blocks plus short entries and metadata fit within 2 MiB even without compression.
         if archive.stat().st_size > 2 * 1024 * 1024:
             raise ValueError("unexpected size for the fixed fixture")
-        check_wire(archive.read_bytes(), zstd)
+        check_wire(archive.read_bytes(), zstd, FIXTURE, 6)
         check_recovery(cli, archive, root / "restored", entries, 6, (0, 1, 2, 3, 7, 8))
         member = "input/空/mixed.bin"
         check_selected_recovery(cli, archive, root / "selected", member, b"".join(data for _, data in FIXTURE[member]))
@@ -296,6 +357,7 @@ def run(cli: Path, work_root: Path | None, zstd: ctypes.CDLL) -> None:
         legacy.write_bytes(LEGACY_RAW)
         check_recovery(cli, legacy, root / "legacy-restored", {"café.bin": b"\x00\r\n\x80\xff"}, 1, (0,))
         check_selected_recovery(cli, legacy, root / "legacy-selected", "café.bin", b"\x00\r\n\x80\xff")
+        check_structured_writer(cli, root, zstd)
         member = "records.bin"
         for version, method, frame, data in COMPOSITIONS:
             archive = root / f"composition-{version}.flzip"
@@ -318,7 +380,8 @@ def main() -> None:
     print("compat_interop format=flzip wire_version=1 methods=0 status=passed")
     for version, method, _, _ in COMPOSITIONS:
         print(f"compat_interop format=flzip wire_version={version} methods={method} status=passed")
-    print("compat_interop format=flzip staged_member_versions=1,6,11 status=passed")
+    print("compat_interop format=flzip wire_version=12 methods=14 status=passed")
+    print("compat_interop format=flzip staged_member_versions=1,6,11,12 status=passed")
 
 
 if __name__ == "__main__":

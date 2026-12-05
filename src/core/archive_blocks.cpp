@@ -6,6 +6,9 @@
 #include "core/huffman_lookup.hpp"
 #include "core/parallel_ranges.hpp"
 #include "core/sparse_pattern_block.hpp"
+#include "core/structured/structured_block.hpp"
+#include "core/structured/structured_codec.hpp"
+#include "core/structured/structured_memory.hpp"
 
 #include "core/result.hpp"
 #include "zstd/zstd_runtime.hpp"
@@ -34,6 +37,9 @@ struct EncodedBlockWork {
 // Outputs: Returns normally for bounded settings; throws `ArchiveError` otherwise.
 void validate_encode_options(const ArchiveCodecOptions& options) {
     validate_codec_block_size(options.block_size);
+    if (options.cpu_structured && options.block_size > structured::kResearchMaxBlockBytes) {
+        throw ArchiveError("structured CPU mode requires blocks at most 8192 KiB");
+    }
     if (options.compression_level < kMinCompressionLevel || options.compression_level > kMaxCompressionLevel) {
         throw ArchiveError("codec compression level must be between 1 and 9");
     }
@@ -296,7 +302,8 @@ std::vector<std::byte> try_zstd_block(std::span<const std::byte> block, const Ar
     trial.resize(bound);
     std::vector<std::byte> best;
     const auto consider = [&](int effort) {
-        if (options.cpu_maximum && options.encode_checkpoint && *options.encode_checkpoint) {
+        if ((options.cpu_maximum || options.cpu_structured) && options.encode_checkpoint &&
+            *options.encode_checkpoint) {
             (*options.encode_checkpoint)();
         }
         const auto written =
@@ -337,7 +344,31 @@ struct CpuEncodeWorkspace {
     std::unique_ptr<ZstdCompressionContext, ZstdEncodeContextDeleter> context;
     std::unique_ptr<tdefl_compressor> deflate;
     std::vector<std::byte> trial;
+    std::unique_ptr<structured::StructuredCodecWorkspace> structured_codec;
+    std::size_t structured_capacity = 0;
 };
+
+// Purpose: Trial the explicit structured portfolio against the actual preceding native winner.
+// Inputs: Stable eligible source, current native winner, admitted options and exclusive worker state.
+// Outputs: Replaces the winner only with a strictly smaller complete compact payload.
+void consider_structured_block(std::span<const std::byte> block, EncodedBlockWork& work,
+                               const ArchiveCodecOptions& options, CpuEncodeWorkspace& workspace) {
+    if (!workspace.structured_codec || workspace.structured_capacity < block.size()) {
+        workspace.structured_codec.reset();
+        workspace.structured_codec = std::make_unique<structured::StructuredCodecWorkspace>(
+            block.size(), options.compression_level, options.encode_checkpoint);
+        workspace.structured_capacity = block.size();
+    }
+    structured::Counters counters;
+    auto candidate = workspace.structured_codec->select_compact_payload(
+        block, options.cpu_maximum ? structured::Policy::PortfolioMarkers : structured::Policy::PortfolioAdaptive,
+        work.descriptor.encoded_len, counters);
+    if (candidate) {
+        work.descriptor.kind = BlockKind::CpuStructured;
+        work.descriptor.encoded_len = static_cast<std::uint32_t>(candidate->size());
+        work.payload = std::move(*candidate);
+    }
+}
 
 // Purpose: Select a native CPU block representation; preserve cheap exact motif paths.
 // Inputs: Validated nonempty extent, encode policy, and exclusive worker workspace.
@@ -397,6 +428,9 @@ EncodedBlockWork encode_cpu_block(std::span<const std::byte> block, const Archiv
         work.descriptor.kind = use_zstd ? BlockKind::CpuZstd : BlockKind::Deflate;
         work.descriptor.encoded_len = static_cast<std::uint32_t>(compressed.size());
         work.payload = std::move(compressed);
+    }
+    if (use_zstd && options.cpu_structured) {
+        consider_structured_block(block, work, options, workspace);
     }
     return work;
 }
@@ -717,6 +751,9 @@ void validate_payload_block_metadata(std::span<const std::byte> encoded, const B
     if ((block.kind == BlockKind::Deflate || block.kind == BlockKind::CpuZstd) && encoded_len >= len) {
         throw ArchiveError("CPU-compressed block length is invalid");
     }
+    if (block.kind == BlockKind::CpuStructured) {
+        structured::validate_compact_header(block, encoded);
+    }
     if (block.kind == BlockKind::Pattern &&
         (encoded_len < 2 || encoded_len > kMaxGpuPatternBytes || encoded_len >= len)) {
         throw ArchiveError("GPU pattern block metadata is invalid");
@@ -836,6 +873,17 @@ bool equal_reusable_zstd_frames(std::span<const std::byte> payload, const BlockD
                payload.subspan(static_cast<std::size_t>(current.encoded_offset), current.encoded_len), probe_quarters);
 }
 
+// Purpose: Restore an admitted compact CPU payload with lazily retained inverse state.
+// Inputs: Borrowed exact payload/output and exclusive decoder-only owner for the current worker range.
+// Outputs: Writes original bytes; propagates codec failure before output publication.
+void materialize_structured_block_cpu(std::span<const std::byte> encoded, std::span<std::byte> output,
+                                      std::unique_ptr<structured::StructuredCodecWorkspace>& context) {
+    if (!context) {
+        context = std::make_unique<structured::StructuredCodecWorkspace>(structured::kResearchMaxBlockBytes);
+    }
+    context->restore_compact_payload(encoded, output);
+}
+
 // Purpose: Copy, fill, inflate, or expand decoded blocks over a validated block table.
 // Inputs: `payload`, `blocks`, `offsets`, `output`, and `worker_count` describe bounded decode work.
 // Outputs: Writes decoded bytes into `output`.
@@ -844,6 +892,7 @@ void materialize_blocks_cpu(std::span<const std::byte> payload, std::span<const 
                             std::uint32_t worker_count) {
     run_parallel_ranges(blocks.size(), worker_count, [&](std::size_t begin, std::size_t end) {
         ZstdDecodeContext context;
+        std::unique_ptr<structured::StructuredCodecWorkspace> structured_context;
         std::uint32_t second_misses = 0U;
         for (std::size_t i = begin; i < end; ++i) {
             const auto& block = blocks[i];
@@ -868,6 +917,10 @@ void materialize_blocks_cpu(std::span<const std::byte> payload, std::span<const 
                     continue;
                 }
                 materialize_zstd_block_cpu(encoded, output.subspan(out_pos, len), context);
+            } else if (block.kind == BlockKind::CpuStructured) {
+                materialize_structured_block_cpu(
+                    payload.subspan(static_cast<std::size_t>(block.encoded_offset), block.encoded_len),
+                    output.subspan(out_pos, len), structured_context);
             } else if (block.kind == BlockKind::Pattern) {
                 materialize_pattern_cpu(payload.subspan(static_cast<std::size_t>(block.encoded_offset),
                                                         static_cast<std::size_t>(block.encoded_len)),
@@ -986,6 +1039,9 @@ HostPipelineWorkspace cpu_encode_workspace_estimate(std::uint64_t chunk_size, co
         }
         // A final short Deflate block can coexist with the retained Zstandard context and trial.
         worker_bytes += context_bytes + trial_bound - largest_block + kMinArchiveBlockBytes;
+        if (options.cpu_structured) {
+            worker_bytes += structured::estimate_encode_workspace(largest_block, options.compression_level);
+        }
     }
     return HostPipelineWorkspace{
         .per_window_bytes = blocks * (sizeof(EncodedBlockWork) + sizeof(BlockDescriptor)),
@@ -1041,10 +1097,10 @@ std::uint64_t count_decode_block_windows(std::span<const BlockDescriptor> blocks
 // Outputs: Returns true for raw, CPU-compressed, and GPU-compressed payload blocks.
 bool block_kind_has_payload(BlockKind kind) {
     return kind == BlockKind::Raw || kind == BlockKind::Deflate || kind == BlockKind::CpuZstd ||
-           kind == BlockKind::Pattern || kind == BlockKind::GpuPrefix || kind == BlockKind::GpuAdaptivePrefix ||
-           kind == BlockKind::GpuHuffman || kind == BlockKind::GpuCompound || kind == BlockKind::GpuBytePlane ||
-           kind == BlockKind::GpuBytePlaneContexts || kind == BlockKind::GpuDictionary ||
-           is_gpu_sparse_pattern_kind(kind);
+           kind == BlockKind::CpuStructured || kind == BlockKind::Pattern || kind == BlockKind::GpuPrefix ||
+           kind == BlockKind::GpuAdaptivePrefix || kind == BlockKind::GpuHuffman || kind == BlockKind::GpuCompound ||
+           kind == BlockKind::GpuBytePlane || kind == BlockKind::GpuBytePlaneContexts ||
+           kind == BlockKind::GpuDictionary || is_gpu_sparse_pattern_kind(kind);
 }
 
 // Purpose: Encode a contiguous native CPU block range with bounded worker-owned codec state.
@@ -1063,8 +1119,8 @@ static void encode_cpu_block_range(std::span<const std::byte> input, const Archi
         // expensive trial winners, but leave the cheap fill/pattern paths alone.
         if (const auto previous = find_recent_cpu_block(begin, i, second_misses, [&](std::size_t candidate) {
                 const auto kind = block_work[candidate].descriptor.kind;
-                const bool previous_used_trials =
-                    kind == BlockKind::Raw || kind == BlockKind::Deflate || kind == BlockKind::CpuZstd;
+                const bool previous_used_trials = kind == BlockKind::Raw || kind == BlockKind::Deflate ||
+                                                  kind == BlockKind::CpuZstd || kind == BlockKind::CpuStructured;
                 return previous_used_trials &&
                        equal_cpu_block_bytes(
                            input.subspan(candidate * static_cast<std::size_t>(block_size), block_size), block,
@@ -1237,16 +1293,17 @@ EncodedBlockBatch encode_owned_block_batch_cpu(std::vector<std::byte> input,
 
 // Purpose: Report whether a decoded FLZIP block table needs CPU-only codec handling.
 // Inputs: `blocks` is a validated or soon-to-be-validated block descriptor table.
-// Outputs: Returns true when any block uses Deflate or Zstandard.
+// Outputs: Returns true when any block uses Deflate, Zstandard or the structured CPU codec.
 bool block_table_contains_cpu_only(std::span<const BlockDescriptor> blocks) {
     return std::ranges::any_of(blocks, [](const BlockDescriptor& block) {
-        return block.kind == BlockKind::Deflate || block.kind == BlockKind::CpuZstd;
+        return block.kind == BlockKind::Deflate || block.kind == BlockKind::CpuZstd ||
+               block.kind == BlockKind::CpuStructured;
     });
 }
 
 // Purpose: Decode only CPU-compressed blocks in a FLZIP chunk into an existing output buffer.
 // Inputs: `payload`, `blocks`, `output`, and `options` describe one archive chunk and CPU decode settings.
-// Outputs: Mutates `output` for Deflate/Zstandard blocks; throws on malformed metadata or codec failures.
+// Outputs: Mutates `output` for CPU-only compressed blocks; throws on malformed metadata or codec failures.
 void decode_cpu_only_blocks_cpu(std::span<const std::byte> payload, std::span<const BlockDescriptor> blocks,
                                 std::span<std::byte> output, const ArchiveCodecOptions& options) {
     validate_decode_options(options);
@@ -1258,6 +1315,7 @@ void decode_cpu_only_blocks_cpu(std::span<const std::byte> payload, std::span<co
     const auto offsets = validate_decode_blocks(payload, blocks, output.size());
     run_parallel_ranges(blocks.size(), options.worker_count, [&](std::size_t begin, std::size_t end) {
         ZstdDecodeContext context;
+        std::unique_ptr<structured::StructuredCodecWorkspace> structured_context;
         for (std::size_t i = begin; i < end; ++i) {
             const auto& block = blocks[i];
             if (block.kind == BlockKind::Deflate) {
@@ -1268,6 +1326,10 @@ void decode_cpu_only_blocks_cpu(std::span<const std::byte> payload, std::span<co
                                                            static_cast<std::size_t>(block.encoded_len)),
                                            output.subspan(offsets[i], static_cast<std::size_t>(block.uncompressed_len)),
                                            context);
+            } else if (block.kind == BlockKind::CpuStructured) {
+                materialize_structured_block_cpu(
+                    payload.subspan(static_cast<std::size_t>(block.encoded_offset), block.encoded_len),
+                    output.subspan(offsets[i], block.uncompressed_len), structured_context);
             }
         }
     });

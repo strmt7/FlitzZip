@@ -87,6 +87,10 @@ class ZstdRuntime final {
     // Experimental parameters are defined by the exact bundled header, not a separately maintained ABI mirror.
     [[nodiscard]] std::size_t estimate_bounded_block_workspace_bytes(int level, std::size_t maximum_source_bytes) const;
 
+    // Purpose: Bound one-shot, dictionary-free decoder context memory in the pinned runtime.
+    // Inputs: None. Outputs: Pinned runtime estimate or a Zstandard error code.
+    [[nodiscard]] std::size_t estimate_one_shot_decode_workspace_bytes() const;
+
     // Purpose: Compress one streaming chunk through the bundled runtime.
     // Inputs: `context`, `output`, `input`, and `directive` mirror the Zstandard stable C ABI.
     // Outputs: Returns remaining work or a Zstandard error code.

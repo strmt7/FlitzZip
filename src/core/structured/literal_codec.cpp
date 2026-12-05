@@ -7,7 +7,7 @@
 #include <string_view>
 #include <utility>
 
-namespace flitzzip::research {
+namespace flitzzip::structured {
 namespace {
 
 using Bytes = std::vector<std::byte>;
@@ -207,4 +207,4 @@ void decode_literal_payload(View payload, std::span<std::byte> output, const Res
                             std::move(columns), output);
 }
 
-}  // namespace flitzzip::research
+}  // namespace flitzzip::structured

@@ -7,7 +7,7 @@
 #include <span>
 #include <vector>
 
-namespace flitzzip::research {
+namespace flitzzip::structured {
 
 // Purpose: Encode exact digit spellings with a byte-literal marker skeleton.
 // Inputs: Borrowed block up to 8 MiB, actual stored payload budget and
@@ -25,4 +25,4 @@ namespace flitzzip::research {
 void decode_marker_payload(std::span<const std::byte> payload, std::span<std::byte> output,
                            const ResearchFrameDecoder& decode);
 
-}  // namespace flitzzip::research
+}  // namespace flitzzip::structured

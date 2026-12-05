@@ -3,6 +3,7 @@
 #include "core/archive_index.hpp"
 #include "core/byte_plane_block.hpp"
 #include "core/result.hpp"
+#include "core/structured/structured_block.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -22,6 +23,8 @@ inline constexpr std::size_t kMaxEncodedBlockVersionPrefixBytes =
 // Maximum prefix needed to inspect advertised child kinds; plain blocks need no payload read.
 inline constexpr std::size_t encoded_block_version_prefix_bytes(BlockKind kind) noexcept {
     switch (kind) {
+    case BlockKind::CpuStructured:
+        return structured::kCompactPrefixBytes;
     case BlockKind::GpuCompound:
         return kGpuCompoundHeaderBytes;
     case BlockKind::GpuBytePlane:
@@ -49,7 +52,9 @@ inline std::uint32_t minimum_archive_version_for_encoded_header(const BlockDescr
         }
         minimum = std::max(minimum, required);
     };
-    if (block.kind == BlockKind::GpuCompound) {
+    if (block.kind == BlockKind::CpuStructured) {
+        structured::validate_compact_header(block, prefix);
+    } else if (block.kind == BlockKind::GpuCompound) {
         const auto stages = parse_gpu_compound_header(prefix, block);
         include_stage(stages.inner);
         include_stage(stages.original);

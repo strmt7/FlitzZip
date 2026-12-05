@@ -10,7 +10,7 @@
 #include <span>
 #include <vector>
 
-namespace flitzzip::research {
+namespace flitzzip::structured {
 
 struct PalettePlan {
     std::uint8_t width;
@@ -50,4 +50,4 @@ encode_palette_payload(std::span<const std::byte> source, const PalettePlan& pla
 void decode_palette_payload(std::span<const std::byte> payload, std::uint8_t width, std::span<std::byte> output,
                             const PaletteFrameDecoder& decode);
 
-}  // namespace flitzzip::research
+}  // namespace flitzzip::structured

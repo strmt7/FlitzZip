@@ -8,7 +8,7 @@
 #include <vector>
 
 // Private exact coordinate interfaces, independently exercised by the research contracts.
-namespace flitzzip::research::marker_detail {
+namespace flitzzip::structured::marker_detail {
 
 using Bytes = std::vector<std::byte>;
 using View = std::span<const std::byte>;
@@ -80,4 +80,4 @@ void transform_groups(View source, std::span<std::byte> dest, const Positions& c
 void restore_streams(View skeleton, View numeric, const MarkerWidths& widths, const Geometry& geometry, Plan plan,
                      std::span<std::byte> output);
 
-}  // namespace flitzzip::research::marker_detail
+}  // namespace flitzzip::structured::marker_detail

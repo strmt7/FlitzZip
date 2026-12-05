@@ -120,6 +120,14 @@ explicit:
   window. Versions one through ten remain readable and preserve their layouts;
   older readers reject version eleven. The writer selects the lowest version
   required by the final block table.
+- Version 12 adds CPU-only exact structured blocks as kind 14, created only
+  by the explicitly forced CPU structured profile. The existing descriptor
+  carries its original and stored extents; the payload begins with subtype
+  and width bytes. Numeric coordinates, exact decimal and lexical integer
+  intermediates, palette words and marker digit streams use independently
+  framed Zstandard bodies. The complete payload must beat the actual ordinary
+  native winner. Earlier versions, standard creation and CPU maximum alone
+  retain their wire behavior. [Exact structured block contract](native-structured-block.md)
 - Entropy encoding compares a bounded nested portfolio of static, adaptive,
   and Huffman candidates by complete measured block payload. It packs only
   winning entropy tables and preserves baseline bytes on ties. Candidate
@@ -132,8 +140,8 @@ explicit:
   earlier frames on ties. Each CPU worker reuses its context and trial storage
   across the assigned block range; losing frames are never serialized. The reader requires one
   complete frame with an exact declared decoded size and rejects trailing
-  frames or bytes. Required-HIP decode and verification reject both CPU-only
-  compression kinds.
+  frames or bytes. Required-HIP decode and verification reject CPU-only
+  compression kinds, including structured blocks.
 - Required-GPU operations fail when the archive requires CPU-only block
   handling.
 - Extraction and verification validate metadata, payload windows, decoded sizes,
@@ -148,7 +156,8 @@ query is separate from full descriptor and codec validation; a known kind does
 not establish valid lengths or payload bytes. Before decode setup or extraction
 publication, the reader checks every composition's fixed header against its
 declared extent and archive version. It reads at most 52 bytes per composition
-into reusable storage; ordinary blocks need no payload read for this check.
+into reusable storage. Version-twelve structured blocks read only their
+two-byte subtype/width prefix; ordinary blocks need no payload read for this check.
 Writer inspection, reader preflight and complete-frame parsing share the same
 header admission. Codec bodies, recovered compound payloads and CRCs still
 require their normal downstream validation. Any extension admitting a newer
@@ -157,7 +166,7 @@ after a compound intermediate has been recovered.
 
 ## Wire layout
 
-Versions 1–11 use the following packed records. Integers are unsigned and
+Versions 1–12 use the following packed records. Integers are unsigned and
 little-endian. Field widths in parentheses, stored sizes and offsets are in
 bytes. Read the footer to locate the index. The writer places member payloads
 before the index.
@@ -231,6 +240,7 @@ for its outer method. Its inner stages belong to the payload.
 | 4 | Static prefix | 11 | Compound |
 | 5 | Adaptive prefix | 12 | Byte plane |
 | 6 | Dictionary | 13 | Byte-plane contexts |
+| 14 | CPU structured | | |
 
 ## Detection
 

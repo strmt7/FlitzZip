@@ -6,7 +6,7 @@
 #include <cstddef>
 #include <string_view>
 
-namespace flitzzip::research::structured_detail {
+namespace flitzzip::structured::structured_detail {
 
 struct PolicyDescriptor {
     std::wstring_view name;
@@ -54,4 +54,4 @@ static_assert([] {
     return true;
 }());
 
-}  // namespace flitzzip::research::structured_detail
+}  // namespace flitzzip::structured::structured_detail

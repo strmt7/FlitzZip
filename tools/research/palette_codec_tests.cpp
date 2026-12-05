@@ -1,5 +1,5 @@
-#include "palette_codec.hpp"
-#include "palette_codec_detail.hpp"
+#include "core/structured/palette_codec.hpp"
+#include "core/structured/palette_codec_detail.hpp"
 
 #include <algorithm>
 #include <array>
@@ -7,6 +7,8 @@
 #include <stdexcept>
 
 namespace flitzzip::research {
+
+using namespace flitzzip::structured;
 namespace {
 using Bytes = std::vector<std::byte>;
 using View = std::span<const std::byte>;

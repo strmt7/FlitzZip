@@ -7,7 +7,7 @@
 #include <cstring>
 #include <stdexcept>
 
-namespace flitzzip::research {
+namespace flitzzip::structured {
 namespace {
 
 static_assert(std::endian::native == std::endian::little);
@@ -288,4 +288,4 @@ double numeric_lane_information(std::span<const std::byte> sample, std::uint8_t 
     return std::max(0.0, entropy(combined, words * width) - lane_entropy / width);
 }
 
-}  // namespace flitzzip::research
+}  // namespace flitzzip::structured

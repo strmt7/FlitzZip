@@ -1,14 +1,16 @@
 #include "structured_codec_tests.hpp"
-#include "structured_codec_detail.hpp"
-#include "structured_policy_detail.hpp"
-#include "literal_codec.hpp"
-#include "marker_codec.hpp"
-#include "palette_codec.hpp"
+#include "core/structured/structured_codec_detail.hpp"
+#include "core/structured/structured_policy_detail.hpp"
+#include "core/structured/literal_codec.hpp"
+#include "core/structured/marker_codec.hpp"
+#include "core/structured/palette_codec.hpp"
 
 #include <iostream>
 #include <string>
 
 namespace flitzzip::research {
+
+using namespace flitzzip::structured;
 
 void test_numeric_transforms();
 void test_numeric_byte_codes();

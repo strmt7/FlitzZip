@@ -10,7 +10,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace flitzzip::research {
+namespace flitzzip::structured {
 namespace {
 
 using namespace literal_limits;
@@ -844,4 +844,4 @@ void restore_literal_streams(LiteralLayout layout, std::size_t rows, std::size_t
     }
 }
 
-}  // namespace flitzzip::research
+}  // namespace flitzzip::structured

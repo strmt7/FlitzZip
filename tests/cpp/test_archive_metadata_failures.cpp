@@ -26,7 +26,7 @@ using Path = std::filesystem::path;
 using Kind = flitzzip::BlockKind;
 
 // Published wire minima are independent of the implementation capability dispatch.
-constexpr std::array<std::uint32_t, 14> kWireMinimumVersions{1, 1, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
+constexpr std::array<std::uint32_t, 15> kWireMinimumVersions{1, 1, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
 
 // Independently packed little-endian index: one raw "bin" entry containing "foo".
 constexpr std::array<unsigned char, 68> kIndexWire{83, 85, 90, 80, 1, 0, 0, 0, 1,  0,   0,   0,   3, 0, 98, 105, 110,
@@ -110,7 +110,7 @@ class LimitedIndexOutput final : public std::streambuf {
 // Purpose: Select the version in an independently packed raw index without invoking the production writer.
 // Inputs: One readable version. Outputs: Exact small wire fixture with only the version byte changed.
 std::string index_wire_fixture(std::uint32_t version) {
-    REQUIRE_TRUE(version >= 1U && version <= 11U);
+    REQUIRE_TRUE(version >= 1U && version <= 12U);
     std::string bytes(kIndexWire.begin(), kIndexWire.end());
     bytes[4] = static_cast<char>(version);
     return bytes;
@@ -330,7 +330,7 @@ TEST_CASE(flzip_index_forward_only_rejects_invalid_headers_and_resource_counts) 
     const std::array cases{
         InvalidField{0U, 0U, "not a FlitzZip archive"},
         InvalidField{4U, 0U, "unsupported FlitzZip archive version"},
-        InvalidField{4U, 12U, "unsupported FlitzZip archive version"},
+        InvalidField{4U, 13U, "unsupported FlitzZip archive version"},
         InvalidField{4U, std::numeric_limits<std::uint32_t>::max(), "unsupported FlitzZip archive version"},
         InvalidField{8U, flitzzip::kMaxArchiveEntries + 1U, "archive entry count is unreasonable"},
         InvalidField{46U, flitzzip::kMaxBlocksPerEntry + 1U, "archive block count is unreasonable"},
@@ -359,7 +359,7 @@ TEST_CASE(flzip_index_forward_only_rejects_invalid_headers_and_resource_counts) 
 // Purpose: Keep unsupported format versions from modifying a caller's output stream.
 // Inputs: Caller-owned prefix and empty indexes with invalid versions. Outputs: Exact prefix preservation on error.
 TEST_CASE(flzip_index_writer_rejects_versions_before_output) {
-    for (const auto version : std::array{0U, 12U, std::numeric_limits<std::uint32_t>::max()}) {
+    for (const auto version : std::array{0U, 13U, std::numeric_limits<std::uint32_t>::max()}) {
         flitzzip::ArchiveIndex index;
         index.version = version;
         std::ostringstream output(std::ios::binary);
@@ -629,7 +629,7 @@ TEST_CASE(flzip_inspection_admits_metadata_without_decoding_payload) {
 TEST_CASE(flzip_metadata_positive_controls_cover_readable_versions) {
     MetadataFixture fixture("native-metadata-positive");
     const flitzzip::ExtractOptions options{.gpu_required = false, .force_cpu = true, .overwrite = true};
-    for (std::uint32_t version = 1; version <= 11; ++version) {
+    for (std::uint32_t version = 1; version <= 12; ++version) {
         write_metadata_fixture(fixture.archive, raw_control(), "foo", version);
         REQUIRE_EQ(flitzzip::verify_flzip(fixture.archive, options).entries, 1U);
         REQUIRE_EQ(flitzzip::extract_flzip(fixture.archive, fixture.destination, options).output_bytes, 3U);
@@ -645,7 +645,7 @@ TEST_CASE(flzip_metadata_positive_controls_cover_readable_versions) {
 TEST_CASE(flzip_deflate_frames_require_exact_consumption) {
     const std::string frame(kDeflateZeroFrame.begin(), kDeflateZeroFrame.end());
     const flitzzip::ExtractOptions options{.gpu_required = false, .force_cpu = true, .overwrite = true};
-    for (std::uint32_t version = 1; version <= 11; ++version) {
+    for (std::uint32_t version = 1; version <= 12; ++version) {
         MetadataFixture fixture("native-deflate-frame");
         auto entry = raw_control();
         entry.uncompressed_size = 1024;
@@ -1192,7 +1192,7 @@ TEST_CASE(flzip_index_kind_version_admission_matches_published_wire_matrix) {
     for (std::uint32_t kind = 0; kind <= 255U; ++kind) {
         const auto minimum = kind < kWireMinimumVersions.size() ? kWireMinimumVersions[kind] : 0U;
         REQUIRE_EQ(flitzzip::minimum_archive_version_for_kind(static_cast<Kind>(kind)), minimum);
-        for (std::uint32_t version = 1; version <= 11U; ++version) {
+        for (std::uint32_t version = 1; version <= 12U; ++version) {
             auto wire = index_wire_fixture(version);
             wire[50] = static_cast<char>(kind);
             if (kind == 3U) {

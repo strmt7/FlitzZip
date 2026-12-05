@@ -277,7 +277,7 @@ research trial beats a different Zstd invocation.
 
 ## Phase 3 — Specify a product version before writing it
 
-Current FLZIP declares versions 1–11 and outer method IDs 0–13.
+Before the structured integration, FLZIP declared versions 1–11 and outer method IDs 0–13.
 The research FZC1 IDs are separate; for example its marker kind 11
 is already a different existing FLZIP method. Do not reuse those
 research IDs in the installed format. Reserve new method, header
@@ -286,9 +286,9 @@ version decision and [native contract](../native-flzip-format.md).
 
 Prefer evaluating one new outer CPU-structured method with a
 small, explicitly versioned internal transform subtype over
-allocating a new top-level method for every FZC1 family. This
-is a proposed layout decision, not a reservation of method
-14 or version 12. The outer descriptor already owns original
+allocating a new top-level method for every FZC1 family. The explicit product integration uses outer method 14
+and version 12; its [exact native contract](../native-structured-block.md)
+specifies the reusable subtype layouts. The outer descriptor already owns original
 and encoded extents; its existing fill value should not be
 reinterpreted as an undocumented subtype. A fixed subtype
 prefix can identify numeric width/predictor, decimal, literal,
@@ -324,8 +324,9 @@ when the new reader is compiled in.
 
 ## Phase 4 — Integrate within actual product boundaries
 
-The current exact source mapping is the development starting point,
-not an instruction to copy a research file verbatim into the core.
+The existing transform modules have moved to `src/core/structured`
+and are shared directly by the product, test suite and optional
+research executables. The product phase qualifies the following boundaries.
 
 - `src/core/archive_block_types.hpp` and
   `src/core/archive_block_version.hpp`: define the approved
@@ -369,12 +370,118 @@ not an instruction to copy a research file verbatim into the core.
   Independent readers and the full earlier archive compatibility
   matrix remain required before opening a product beta.
 
-The research implementations in `tools/research` provide exact
-reference coordinates and measured behavior, not installation
-instructions. Refactor shared pure transforms only when their
-product callers and memory lifetime have a clear owner. Reuse
-the pinned existing codec rather than introducing a new runtime
-dependency without the maintainer's separate approval.
+The remaining research drivers in `tools/research` provide independent
+measurement, scratch publication and readback; all reusable transforms
+now live in the product core with explicit worker ownership. The product
+uses the existing pinned Zstandard runtime; no new runtime dependency
+is introduced.
+
+### Native product integration checkpoint
+
+The product CLI now admits `--force-cpu --cpu-structured` with
+the practical adaptive portfolio, and both explicit CPU switches
+with the exhaustive structured and maximum ordinary portfolio.
+The reusable transform sources are compiled once into the core;
+tests and optional research executables link the same owners.
+The existing unselected and CPU maximum-only methods do not
+change. Readers admit version twelve, kind 14 only when present,
+and classify it as CPU-only before selecting a backend. The
+writer still emits the lowest required version. Both directions
+account for additional simultaneously retained workspace before
+pipeline allocation. [Format and memory contract](../native-structured-block.md)
+
+The original integration build
+`d205f4b2b78c2a48fa29b771193864bf2b577d0addc4797d25e439aa4b6a63f6`
+writes all 87 previously modeled native archive configurations
+at their exact expected byte size. It independently restores
+every actual archive using the public product decoder and the
+Python subtype reader, checking source SHA-256 and complete
+file CRC. Eighty-one earlier standard/maximum archive hashes
+are unchanged; all 37 no-win structured archives exactly
+match their ordinary archive counterpart and the prior reader
+still verifies them. A previous reader rejects version twelve.
+The original corpus sources and peers remain unchanged.
+
+| Native cohort | Actual smaller | Exact ties | Aggregate savings | Median savings among wins |
+| --- | ---: | ---: | ---: | ---: |
+| Standard practical | 41 / 75 | 34 | 27,257,593 B (28.5%) | 54.7% |
+| Maximum exhaustive | 9 / 12 | 3 | 2,157,964 B (9.6%) | 43.7% |
+
+The actual high-effort structured archives retain the exact
+sizes in the earlier compact table. Practical level-nine
+selection produces those same sizes on all nine structured
+maximum winners; in the single-pass verified-create study,
+the corresponding prior native maximum ordinary route takes
+1.17–11.08 times as long as practical structured creation.
+These are observed development-host results, not a matched
+repeated physical-machine claim. The structured flag does add
+trial time compared with standard ordinary creation: median
+1.48 times verified-create wall on winning standard cases,
+1.14 times on ties, with one sample each. Maximum combined
+adds median 1.13 times on winning cases. The default remains
+unchanged, and memory and throughput comparisons must include
+controls rather than only the best structured results.
+
+Among the prior strong-Zstandard numeric comparison cohort,
+nine structured sources beat the smallest tested level-19/22
+default/long-window archive by 23.5–44.7%; the project and
+precompressed control are slightly larger, the short IEEE tail
+has proportionally larger native framing overhead, and opaque
+bytes are essentially tied. The four original JSON/GeoJSON
+sources beat the previous strong Zstd sizes by 9.1–49.9%,
+best tested generic/serial OpenZL sizes by 32.9–67.8%, and
+7-Zip level-nine by 10.4–47.1%. These are exact prior source
+cohorts, not universal codec superiority. In particular the
+independent general text and binary cohort still favors the
+strongest ordinary or alternate codec on many members.
+
+After source cleanup, the final Win64 product executable
+`f2f0a4dc3e7a357b4a7f547c811b385aa2be65c56ea5e27b943ef912fec616e6`
+reproduces all 174 complete ordinary/structured archive hashes
+across the 87 configurations. The final relocated research
+executable `85fff49359de53d7880639c54747938d7a76bf3acbb13b097ba8e97841335760`
+reproduces all 681 earlier complete FZC1 hashes. The six new native
+profile cases cover the shared component suite, both explicit
+efforts, repeated blocks and files, selective/full restore,
+cheap motifs, cancellation and additive memory admission.
+The standard-library interop run independently verifies actual
+numeric version twelve as well as versions one, six, nine, ten
+and eleven. A default-off configure has neither optional
+research executable in its target/install graph, and builds
+the identical final product CLI SHA-256.
+
+Seventy alternating actual standard archive operations (five
+old/new pairs on seven distinct control files) have identical
+archive and restored hashes. All 42 old/new timing ranges
+overlap. Across the seven case medians, verified creation /
+verify / restore wall changes are -2.81%, -0.30%, -1.34%;
+internal timing medians are +12.17%, +3.34%, +4.62%. The
+short exact motif internal creation difference is +30.9%
+(22.0 versus 28.7 ms), while wall time is effectively equal.
+The observations do not confirm a broad default regression;
+retain the adverse internal deviations for stronger hardware
+measurement. Do not claim a default speed improvement.
+
+Next:
+
+1. Preserve actual native archive hashes across source cleanup
+   and the optional research build; retain this corpus for
+   any candidate changes.
+2. Remove the redundant full base ordinary frame and raw winner
+   allocation in native structured selection only if exact
+   configured-frame size equivalence and identical admission
+   can be proven. Count every base/high/structured frame and
+   allocated buffer. Keep the ordinary and scratch modes exact.
+3. Evaluate the pinned LZMA SDK encoder on the earlier independent
+   general holdouts, including memory and creation/restore time;
+   its larger structured losses must never replace proven
+   structured winners.
+4. Measure matched native archive operations at multiple worker
+   counts on the reference machine, including mixed structured
+   and general data, memory pressure, cancel latency, selected
+   readback, and actual Windows 11 package/upgrade recovery.
+   UI exposure remains a separate shared-options task. Do not
+   treat this CPU-only checkpoint as physical HIP qualification.
 
 ## Phase 5 — Release and physical-machine handoff
 

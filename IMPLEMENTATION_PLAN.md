@@ -88,8 +88,26 @@ codec target independent of scratch CLI and tests. An actual
 native payload probe validates the previous archive envelope
 on all 87 configurations and selects smaller compact bodies
 on 41 of 75 standard and nine of twelve maximum cases.
-Continue with conservative worker/decode admission and actual
-versioned native writer/reader integration. [Reusable engine checkpoint](docs/development/structured-profile-promotion.md#reusable-engine-checkpoint)
+The product integration now exposes the explicit
+`--force-cpu --cpu-structured` option (and combination with
+`--cpu-maximum`), with version 12 only for winning structured
+blocks. All 87 actual archive sizes match the earlier compact
+payload model, and all 87 restore byte-for-byte through the
+product and an independent CPU reader. On the 75 standard
+configurations 41 are smaller, saving 27,257,593 aggregate
+bytes (28.5%); 34 retain exactly the previous archive bytes.
+Nine of twelve high-effort comparisons improve, median 43.7%
+among those nine, while the other three archive hashes remain
+unchanged. All nine high-effort structured winners have the
+same complete size using the practical level-nine profile.
+The existing standard and CPU maximum-only profiles remain
+compatible. [Exact format and admission](docs/native-structured-block.md)
+[Native structured evidence](docs/development/structured-profile-promotion.md#native-product-integration-checkpoint)
+Next eliminate redundant structured baseline allocation and
+frame work where exact equivalence is proven; qualify a
+complementary pinned ordinary LZMA2 implementation for the
+general-data losses. Keep defaults unchanged and defer physical
+CPU/GPU qualification until the reference machine is available. [Reusable engine checkpoint](docs/development/structured-profile-promotion.md#reusable-engine-checkpoint)
 
 The optional non-installed research now materializes exact structured
 archives: six actual numeric/table sources are 27–48% smaller than
@@ -518,8 +536,9 @@ experimental reference format merely to win one synthetic fixture.
    22 structured scratch files still save over 5% against native
    maximum (median 36.9% among those). Separate the reusable codec
    owner from the research CLI, freeze its exact input/output contract,
-   account for all temporary allocations and qualify native versioned
-   integration before making an installed structured claim.
+   account for all temporary allocations and retain the now-confirmed native
+   versioned integration evidence. Compare the actual profile against ordinary
+   high effort and selected structured peers before product release.
    [CPU maximum](docs/development/cpu-maximum-profile.md)
    [General text and binary trials](docs/development/text-candidate-research.md)
    The next raw LZMA2 feasibility tests all 21 independent general
@@ -537,7 +556,7 @@ experimental reference format merely to win one synthetic fixture.
    single repeated synthetic sequence. Record memory, creation,
    verification, full and selected recovery costs against both
    default and explicitly tuned peers. Keep the default path unchanged.
-5. Design a separate explicit versioned reader/writer only after that
+5. Retain the separate explicit versioned reader/writer only after that
    evidence: bounded extent/reference table, deterministic publication,
    exact decoded lengths and CRCs, independent reader and fixture
    interoperability, old-reader compatibility decision and migration

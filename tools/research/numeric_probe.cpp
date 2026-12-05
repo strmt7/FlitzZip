@@ -1,4 +1,4 @@
-#include "structured_codec.hpp"
+#include "core/structured/structured_codec.hpp"
 #include "structured_codec_tests.hpp"
 #include "scratch_archive.hpp"
 
@@ -17,6 +17,8 @@
 #include <vector>
 
 namespace flitzzip::research {
+
+using namespace flitzzip::structured;
 namespace {
 
 using Bytes = std::vector<std::byte>;

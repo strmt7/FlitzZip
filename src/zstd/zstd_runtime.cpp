@@ -163,6 +163,18 @@ std::size_t ZstdRuntime::estimate_bounded_block_workspace_bytes(int level, std::
 #endif
 }
 
+// Purpose: Obtain the pinned one-shot dictionary-free decoder context bound.
+// Inputs: None. Outputs: Runtime estimate or a Zstandard error code.
+std::size_t ZstdRuntime::estimate_one_shot_decode_workspace_bytes() const {
+#if defined(_WIN32)
+    const auto estimate =
+        load_required_symbol<decltype(&ZSTD_estimateDCtxSize)>(module_.native_handle(), "ZSTD_estimateDCtxSize");
+    return estimate();
+#else
+    throw ArchiveError("Zstandard decoder workspace estimation requires the bundled Windows runtime");
+#endif
+}
+
 // Purpose: Advance one bounded Zstandard compression stream operation through the pinned runtime.
 // Inputs: `context`, `output`, and `input` are caller-owned live buffers; `directive` selects continue or finalization.
 // Outputs: Returns the Zstandard status code and updates the input/output positions through the runtime ABI.

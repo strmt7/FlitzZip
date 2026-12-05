@@ -1,8 +1,8 @@
-#include "structured_policy_detail.hpp"
+#include "core/structured/structured_policy_detail.hpp"
 
 #include <stdexcept>
 
-namespace flitzzip::research {
+namespace flitzzip::structured {
 
 Policy parse_policy(std::wstring_view text) {
     for (const auto& descriptor : structured_detail::kPolicies) {
@@ -40,4 +40,4 @@ std::string_view schema_for_policy(Policy policy) {
     return schemas[descriptor->schema_version - 1U];
 }
 
-}  // namespace flitzzip::research
+}  // namespace flitzzip::structured

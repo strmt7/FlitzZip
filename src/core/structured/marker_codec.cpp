@@ -13,7 +13,7 @@
 #include <string>
 #include <utility>
 
-namespace flitzzip::research {
+namespace flitzzip::structured {
 namespace marker_detail {
 
 constexpr std::size_t kMaxBlock = 8U * 1024U * 1024U;
@@ -423,4 +423,4 @@ void decode_marker_payload(View payload, std::span<std::byte> output, const Rese
     restore_streams(skeleton_bytes, grouped, widths, geometry, plan, output);
 }
 
-}  // namespace flitzzip::research
+}  // namespace flitzzip::structured

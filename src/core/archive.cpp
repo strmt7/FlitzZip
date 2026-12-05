@@ -1,5 +1,6 @@
 #include "core/archive.hpp"
 #include "core/archive_block_version.hpp"
+#include "core/structured/structured_memory.hpp"
 #include "core/path_text.hpp"
 
 #include "core/archive_encode_batch.hpp"
@@ -86,6 +87,8 @@ struct DecodeStreamResult {
 struct ArchiveValidationSummary {
     std::uint64_t total_uncompressed_bytes = 0;
     std::uint64_t largest_decoded_block_bytes = 1;
+    std::uint64_t structured_decoded_bytes = 0;
+    std::uint32_t structured_blocks = 0;
     bool may_share_payloads = false;
 };
 
@@ -94,10 +97,10 @@ struct ArchiveValidationSummary {
 // Outputs: Returns true for block kinds whose `encoded_offset`/`encoded_len` reserve payload bytes.
 bool block_has_payload(BlockKind kind) {
     return kind == BlockKind::Raw || kind == BlockKind::Deflate || kind == BlockKind::CpuZstd ||
-           kind == BlockKind::Pattern || kind == BlockKind::GpuPrefix || kind == BlockKind::GpuAdaptivePrefix ||
-           kind == BlockKind::GpuHuffman || kind == BlockKind::GpuCompound || kind == BlockKind::GpuBytePlane ||
-           kind == BlockKind::GpuBytePlaneContexts || kind == BlockKind::GpuDictionary ||
-           is_gpu_sparse_pattern_kind(kind);
+           kind == BlockKind::CpuStructured || kind == BlockKind::Pattern || kind == BlockKind::GpuPrefix ||
+           kind == BlockKind::GpuAdaptivePrefix || kind == BlockKind::GpuHuffman || kind == BlockKind::GpuCompound ||
+           kind == BlockKind::GpuBytePlane || kind == BlockKind::GpuBytePlaneContexts ||
+           kind == BlockKind::GpuDictionary || is_gpu_sparse_pattern_kind(kind);
 }
 
 // Purpose: Create a bounded file-stream buffer for high-throughput archive I/O.
@@ -143,7 +146,8 @@ std::uint64_t count_stream_windows(std::uint64_t bytes, std::uint64_t window_byt
 // Outputs: Returns bounded concurrency or throws when one complete pipeline estimate cannot fit.
 PipelineBudget resolve_pipeline_budget(std::uint64_t chunk_size, std::uint32_t requested_workers,
                                        std::uint32_t requested_inflight, const CompressOptions* compression = nullptr,
-                                       bool composed_decode = false) {
+                                       bool composed_decode = false,
+                                       const ArchiveValidationSummary* validation = nullptr) {
     const auto hardware_threads = std::max(1U, std::thread::hardware_concurrency());
     const auto workers =
         requested_workers == 0 ? std::min<std::uint32_t>(hardware_threads, kMaxArchiveWorkers) : requested_workers;
@@ -151,6 +155,15 @@ PipelineBudget resolve_pipeline_budget(std::uint64_t chunk_size, std::uint32_t r
     if (composed_decode) {
         // Composed CPU workers' intermediates sum to at most their decoded window; HIP uses one at a time.
         workspace.per_window_bytes = chunk_size;
+    }
+    if (validation && validation->structured_blocks != 0U) {
+        // Each worker owns a disjoint block range and its largest retained
+        // inverse cannot exceed the total structured extent in that window.
+        workspace.per_window_bytes +=
+            structured::kDecodeBytesPerSourceByte * std::min(chunk_size, validation->structured_decoded_bytes);
+        workspace.per_worker_bytes = structured::estimate_decode_fixed_workspace();
+        workspace.aggregate_workers = std::min(workers, validation->structured_blocks);
+        workspace.workers_per_window = workspace.aggregate_workers;
     }
     if (compression != nullptr && compression->compression_mode == NativeCompressionMode::NeutronStar) {
         // Three window owners coexist with one transformed block and its bounded plain-codec trial portfolio.
@@ -162,7 +175,8 @@ PipelineBudget resolve_pipeline_budget(std::uint64_t chunk_size, std::uint32_t r
             chunk_size,
             {.block_size = compression->block_size,
              .compression_level = compression->compression_level,
-             .cpu_maximum = compression->compression_mode == NativeCompressionMode::CpuMaximum},
+             .cpu_maximum = native_mode_uses_cpu_maximum(compression->compression_mode),
+             .cpu_structured = native_mode_uses_cpu_structured(compression->compression_mode)},
             workers);
         if (!compression->force_cpu) {
             // Independent-file CPU fallback retains batch output while encoding its next member.
@@ -627,7 +641,8 @@ std::uint64_t gpu_dictionary_table_bytes(std::uint32_t decoded_len) {
 // Outputs: Returns normally for a supported non-empty bounded block; throws `ArchiveError` otherwise.
 void validate_block_header_metadata(const ArchiveEntry& entry, const BlockDescriptor& block) {
     if (block.kind != BlockKind::Raw && block.kind != BlockKind::Fill && block.kind != BlockKind::Deflate &&
-        block.kind != BlockKind::CpuZstd && block.kind != BlockKind::Pattern && block.kind != BlockKind::GpuPrefix &&
+        block.kind != BlockKind::CpuZstd && block.kind != BlockKind::CpuStructured &&
+        block.kind != BlockKind::Pattern && block.kind != BlockKind::GpuPrefix &&
         block.kind != BlockKind::GpuAdaptivePrefix && block.kind != BlockKind::GpuHuffman &&
         block.kind != BlockKind::GpuCompound && block.kind != BlockKind::GpuBytePlane &&
         block.kind != BlockKind::GpuBytePlaneContexts && block.kind != BlockKind::GpuDictionary &&
@@ -667,6 +682,33 @@ static std::uint64_t validate_byte_plane_payload_metadata(const ArchiveEntry& en
     return checked_add_u64(payload_cursor, block.encoded_len, "GPU byte-plane block payload size overflows");
 }
 
+// Purpose: Admit a CPU compression descriptor against its complete native payload window.
+// Inputs: Entry, CPU-compressed block and the dense payload cursor.
+// Outputs: Exact next payload cursor, preserving the format-specific diagnostics.
+std::uint64_t validate_cpu_compressed_payload_metadata(const ArchiveEntry& entry, const BlockDescriptor& block,
+                                                       std::uint64_t payload_cursor) {
+    switch (block.kind) {
+    case BlockKind::Deflate:
+        if (block.encoded_len == 0 || block.encoded_len >= block.uncompressed_len) {
+            throw ArchiveError("deflate block metadata is invalid");
+        }
+        require_dense_payload_offset(entry, block, payload_cursor, "deflate");
+        return checked_add_u64(payload_cursor, block.encoded_len, "deflate block payload size overflows");
+    case BlockKind::CpuZstd:
+        if (block.encoded_len == 0 || block.encoded_len >= block.uncompressed_len) {
+            throw ArchiveError("Zstandard block metadata is invalid");
+        }
+        require_dense_payload_offset(entry, block, payload_cursor, "Zstandard");
+        return checked_add_u64(payload_cursor, block.encoded_len, "Zstandard block payload size overflows");
+    case BlockKind::CpuStructured:
+        structured::validate_compact_descriptor(block);
+        require_dense_payload_offset(entry, block, payload_cursor, "structured CPU");
+        return checked_add_u64(payload_cursor, block.encoded_len, "structured CPU payload size overflows");
+    default:
+        throw ArchiveError("unsupported CPU compression kind");
+    }
+}
+
 // Purpose: Validate one block's payload-specific metadata and advance the dense payload cursor.
 // Inputs: `entry`, `block`, and `payload_cursor` describe one parsed block and the current payload byte position.
 // Outputs: Returns the next payload cursor; throws `ArchiveError` when metadata is inconsistent or oversized.
@@ -685,17 +727,9 @@ std::uint64_t validate_block_payload_metadata(const ArchiveEntry& entry, const B
         require_dense_payload_offset(entry, block, payload_cursor, "raw");
         return checked_add_u64(payload_cursor, block.encoded_len, "raw block payload size overflows");
     case BlockKind::Deflate:
-        if (block.encoded_len == 0 || block.encoded_len >= block.uncompressed_len) {
-            throw ArchiveError("deflate block metadata is invalid");
-        }
-        require_dense_payload_offset(entry, block, payload_cursor, "deflate");
-        return checked_add_u64(payload_cursor, block.encoded_len, "deflate block payload size overflows");
     case BlockKind::CpuZstd:
-        if (block.encoded_len == 0 || block.encoded_len >= block.uncompressed_len) {
-            throw ArchiveError("Zstandard block metadata is invalid");
-        }
-        require_dense_payload_offset(entry, block, payload_cursor, "Zstandard");
-        return checked_add_u64(payload_cursor, block.encoded_len, "Zstandard block payload size overflows");
+    case BlockKind::CpuStructured:
+        return validate_cpu_compressed_payload_metadata(entry, block, payload_cursor);
     case BlockKind::Pattern:
         if (block.encoded_len < 2 || block.encoded_len > kMaxGpuPatternBytes ||
             block.encoded_len >= block.uncompressed_len) {
@@ -758,10 +792,21 @@ std::uint64_t validate_block_payload_metadata(const ArchiveEntry& entry, const B
     throw ArchiveError("archive block has unknown encoding kind");
 }
 
+// Purpose: Accumulate actual structured extent and worker count for decode admission.
+// Inputs: One admitted descriptor and accumulating archive or selected-member summary.
+// Outputs: Counts only structured blocks; archive-wide descriptor limits bound the counters.
+void accumulate_structured_extent(const BlockDescriptor& block, ArchiveValidationSummary& summary) {
+    if (block.kind == BlockKind::CpuStructured) {
+        summary.structured_decoded_bytes += block.uncompressed_len;
+        ++summary.structured_blocks;
+    }
+}
+
 // Purpose: Validate archive entry metadata before decoding or extraction.
 // Inputs: `entry` is parsed archive metadata.
 // Outputs: Returns the largest decoded block length after checking all entry and block geometry.
-std::uint64_t validate_entry_metadata(const ArchiveEntry& entry, const ProgressCheckpoint& checkpoint) {
+std::uint64_t validate_entry_metadata(const ArchiveEntry& entry, const ProgressCheckpoint& checkpoint,
+                                      ArchiveValidationSummary& summary) {
     (void)normalize_archive_path_key(entry.path);
     if (entry.directory) {
         if (entry.uncompressed_size != 0 || entry.payload_size != 0 || !entry.blocks.empty()) {
@@ -779,6 +824,7 @@ std::uint64_t validate_entry_metadata(const ArchiveEntry& entry, const ProgressC
         const auto& block = entry.blocks[i];
         validate_block_header_metadata(entry, block);
         raw_payload_cursor = validate_block_payload_metadata(entry, block, raw_payload_cursor);
+        accumulate_structured_extent(block, summary);
         decoded_bytes = checked_add_u64(decoded_bytes, block.uncompressed_len, "entry block sizes overflow");
         largest_decoded_block = std::max<std::uint64_t>(largest_decoded_block, block.uncompressed_len);
     }
@@ -803,7 +849,7 @@ ArchiveValidationSummary validate_archive_index_metadata(const ArchiveIndex& ind
     for (const auto& entry : index.entries) {
         invoke_archive_checkpoint(checkpoint);
         summary.largest_decoded_block_bytes =
-            std::max(summary.largest_decoded_block_bytes, validate_entry_metadata(entry, checkpoint));
+            std::max(summary.largest_decoded_block_bytes, validate_entry_metadata(entry, checkpoint, summary));
         path_entries.push_back(ArchivePathValidationEntry{
             .path = entry.path,
             .directory = entry.directory,
@@ -893,6 +939,7 @@ ArchiveValidationSummary summarize_archive_file(const ArchiveEntry& entry, const
         }
         summary.largest_decoded_block_bytes =
             std::max<std::uint64_t>(summary.largest_decoded_block_bytes, entry.blocks[i].uncompressed_len);
+        accumulate_structured_extent(entry.blocks[i], summary);
     }
     return summary;
 }
@@ -1429,7 +1476,7 @@ OperationStats extract_flzip_impl(const std::filesystem::path& requested_archive
     const bool force_cpu = cpu_only_archive_backend(options.force_cpu, options.gpu_required);
     const auto decode_window_bytes = resolve_decode_window_bytes(options, validation);
     auto budget = resolve_pipeline_budget(decode_window_bytes, options.worker_count, options.max_inflight_chunks,
-                                          nullptr, index.version >= 9U);
+                                          nullptr, index.version >= 9U, &validation);
     budget.inflight_chunks =
         resolve_owned_decode_inflight(budget.inflight_chunks, static_cast<std::size_t>(decode_window_bytes),
                                       GpuCodecOptions{.require_gpu = options.gpu_required, .force_cpu = force_cpu});
@@ -1553,7 +1600,7 @@ OperationStats verify_flzip(const std::filesystem::path& requested_archive, cons
     const bool force_cpu = cpu_only_archive_backend(options.force_cpu, options.gpu_required);
     const auto decode_window_bytes = resolve_decode_window_bytes(options, validation);
     const auto budget = resolve_pipeline_budget(decode_window_bytes, options.worker_count, options.max_inflight_chunks,
-                                                nullptr, index.version >= 9U);
+                                                nullptr, index.version >= 9U, &validation);
     ProgressState progress;
     progress.start(OperationKind::Verify, validation.total_uncompressed_bytes, index.entries.size());
     OperationStats stats;

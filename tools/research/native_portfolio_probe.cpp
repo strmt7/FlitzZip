@@ -1,5 +1,5 @@
-#include "structured_codec.hpp"
-#include "structured_record.hpp"
+#include "core/structured/structured_codec.hpp"
+#include "core/structured/structured_record.hpp"
 
 #include "core/archive_blocks.hpp"
 #include "core/checksum.hpp"
@@ -22,6 +22,8 @@
 #endif
 
 namespace flitzzip::research {
+
+using namespace flitzzip::structured;
 namespace {
 
 using Clock = std::chrono::steady_clock;

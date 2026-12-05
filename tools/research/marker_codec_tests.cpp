@@ -1,4 +1,4 @@
-#include "marker_codec_detail.hpp"
+#include "core/structured/marker_codec_detail.hpp"
 
 #include <algorithm>
 #include <array>
@@ -6,6 +6,8 @@
 #include <string>
 
 namespace flitzzip::research {
+
+using namespace flitzzip::structured;
 
 using namespace marker_detail;
 

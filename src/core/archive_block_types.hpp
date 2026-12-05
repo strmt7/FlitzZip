@@ -19,6 +19,7 @@ enum class BlockKind : std::uint8_t {
     GpuCompound = 11,
     GpuBytePlane = 12,
     GpuBytePlaneContexts = 13,
+    CpuStructured = 14,
 };
 
 // First native version defining a wire kind; zero means unknown, never version one.
@@ -50,6 +51,8 @@ inline constexpr std::uint32_t minimum_archive_version_for_kind(BlockKind kind) 
         return 10U;
     case BlockKind::GpuBytePlaneContexts:
         return 11U;
+    case BlockKind::CpuStructured:
+        return 12U;
     }
     return 0U;
 }

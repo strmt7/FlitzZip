@@ -181,13 +181,19 @@ already real archive/package formats in FlitzZip's matrix.
 
 ## Current Product Matrix
 
+The explicit CPU structured profile writes version 12 only if an exact
+structured block wins. Earlier compatible archives remain readable;
+required-HIP operations refuse CPU-only blocks. See the
+[native format contract](native-flzip-format.md) and
+[structured block layout](native-structured-block.md).
+
 The table lists public archive operations. Verify checks the fields that the
 format provides. For write verification and filename-encoding choices, query
 `flitzzip_cli formats --operations` or `flitzzip_cli formats --json`.
 
 | Format | Create | Inspect | Verify | Extract | Backend |
 | --- | --- | --- | --- | --- | --- |
-| `.flzip` | Yes | Yes | Yes | Yes | FlitzZip native CPU codec and optional AMD HIP backend |
+| `.flzip` | Yes | Yes | Yes | Yes | FlitzZip native CPU codec (versions 1–12; opt-in structured version 12) and optional AMD HIP backend |
 | `.zip` | Yes | Yes | Yes | Yes | vendored miniz 3.1.2 |
 | `.zipx` | No | Yes | Yes | Yes | vendored miniz 3.1.2 ZIP reader; unsupported ZIPX methods fail explicitly |
 | `.tar` | Yes | Yes | Yes | Yes | native bounded TAR adapter |

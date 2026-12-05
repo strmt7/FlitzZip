@@ -142,7 +142,20 @@ enum class NativeCompressionMode : std::uint8_t {
     Standard,
     NeutronStar,
     CpuMaximum,
+    CpuStructured,
+    CpuStructuredMaximum,
 };
+
+// Purpose: Identify native CPU effort extensions independently of backend options.
+// Inputs: Explicit native compression mode. Outputs: True for the named CPU extension.
+inline constexpr bool native_mode_uses_cpu_maximum(NativeCompressionMode mode) noexcept {
+    return mode == NativeCompressionMode::CpuMaximum || mode == NativeCompressionMode::CpuStructuredMaximum;
+}
+// Purpose: Identify the explicit structured CPU extension.
+// Inputs: Explicit native compression mode. Outputs: True for either structured effort profile.
+inline constexpr bool native_mode_uses_cpu_structured(NativeCompressionMode mode) noexcept {
+    return mode == NativeCompressionMode::CpuStructured || mode == NativeCompressionMode::CpuStructuredMaximum;
+}
 
 // Purpose: Admit native effort/mode policy before encoding, allocation or publication.
 // Inputs: Explicit mode, level and backend policy, including direct API calls.

@@ -425,6 +425,7 @@ scope and provenance; skills contain reusable procedures rather than run counts.
 - `src/bzip2/`: Bzip2 compatibility streams and `.bz2` single-file adapter using vendored libbzip2 1.0.8.
 - `src/cab/`: Read-only CAB adapter with native metadata validation and Windows FDI streaming decompression.
 - `src/core/`: archive format, manifest, path safety, progress, Defender opt-in scan, SHA-256 integrity.
+- `src/core/structured/`: reusable exact numeric, decimal, literal, palette and marker block codecs, shared native and research framing and bounded worker workspace.
 - `src/cpio/`: CPIO and CPIO.GZ compatibility adapter for SVR4 new ASCII archives with two-pass path validation and verified file publication.
 - `src/gzip/`: Gzip compatibility streams using miniz raw deflate with CRC32/ISIZE verification.
 - `src/gpu/`: AMD HIP codecs and explicit CPU routing for forced CPU, absent HIP, or CPU-only archive blocks. Selected HIP failures propagate; required-HIP work never retries on CPU.

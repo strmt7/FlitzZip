@@ -387,8 +387,12 @@ ArchiveVerifier archive_verifier_for(ArchiveFormat format) {
 
 OperationStats create_archive_as(ArchiveFormat format, const Sources& sources, const Path& output,
                                  const CompressOptions& options, const ProgressCallback& progress) {
-    if (options.compression_mode == NativeCompressionMode::CpuMaximum && format != ArchiveFormat::FlitzZip) {
-        throw ArchiveError("CPU maximum mode is available only for native FLZIP creation");
+    if ((native_mode_uses_cpu_maximum(options.compression_mode) ||
+         native_mode_uses_cpu_structured(options.compression_mode)) &&
+        format != ArchiveFormat::FlitzZip) {
+        throw ArchiveError(native_mode_uses_cpu_structured(options.compression_mode)
+                               ? "CPU structured mode is available only for native FLZIP creation"
+                               : "CPU maximum mode is available only for native FLZIP creation");
     }
     if ((options.deduplicate || options.deduplication_cache_bytes != 0U || options.deduplicate_streaming) &&
         format != ArchiveFormat::FlitzZip) {

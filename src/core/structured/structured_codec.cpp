@@ -20,7 +20,7 @@
 #include <variant>
 #include <vector>
 
-namespace flitzzip::research {
+namespace flitzzip::structured {
 
 namespace structured_detail {
 
@@ -465,7 +465,7 @@ StructuredCodecWorkspace::select_compact_payload(std::span<const std::byte> sour
     if (previous_stored_bytes > source.size()) {
         throw std::invalid_argument("structured compact payload ceiling exceeds source extent");
     }
-    constexpr std::size_t compact_prefix = 2U;
+    constexpr auto compact_prefix = kCompactPrefixBytes;
     constexpr auto omitted_lengths = kResearchRecordHeaderBytes - compact_prefix;
     if (previous_stored_bytes <= compact_prefix) {
         return std::nullopt;
@@ -508,4 +508,4 @@ std::size_t StructuredCodecWorkspace::scratch_bytes() const noexcept {
     return impl_->codec.scratch_bytes();
 }
 
-}  // namespace flitzzip::research
+}  // namespace flitzzip::structured

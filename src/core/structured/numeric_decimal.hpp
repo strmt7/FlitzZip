@@ -6,7 +6,7 @@
 #include <span>
 #include <vector>
 
-namespace flitzzip::research {
+namespace flitzzip::structured {
 
 struct DecimalPlan {
     std::uint8_t width;
@@ -41,4 +41,4 @@ struct DecimalPlan {
 // tail; throws on inconsistent research geometry. No previous block needed.
 void decode_decimal_payload(std::span<const std::byte> payload, std::uint8_t width, std::span<std::byte> output);
 
-}  // namespace flitzzip::research
+}  // namespace flitzzip::structured

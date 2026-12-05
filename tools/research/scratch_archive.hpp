@@ -1,6 +1,6 @@
 #pragma once
 
-#include "structured_record.hpp"
+#include "core/structured/structured_record.hpp"
 
 #include <cstddef>
 #include <cstdint>

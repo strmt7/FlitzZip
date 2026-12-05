@@ -106,10 +106,8 @@ target_include_directories(miniz_inflate PUBLIC third_party/miniz)
 target_compile_definitions(miniz_inflate PRIVATE _CRT_SECURE_NO_WARNINGS)
 
 add_library(
-  miniz STATIC
-  src/core/miniz_checksum.cpp third_party/miniz/miniz.c
-  third_party/miniz/miniz_tdef.c
-  third_party/miniz/miniz_zip.c)
+  miniz STATIC src/core/miniz_checksum.cpp third_party/miniz/miniz.c
+               third_party/miniz/miniz_tdef.c third_party/miniz/miniz_zip.c)
 target_include_directories(miniz PUBLIC third_party/miniz)
 target_include_directories(miniz PRIVATE src)
 target_link_libraries(miniz PRIVATE flitzzip_checksum miniz_inflate)
@@ -400,6 +398,14 @@ add_library(
   src/core/archive_inspection.cpp
   src/core/archive_operations.cpp
   src/core/archive_blocks.cpp
+  src/core/structured/structured_codec.cpp
+  src/core/structured/structured_memory.cpp
+  src/core/structured/numeric_transform.cpp
+  src/core/structured/numeric_decimal.cpp
+  src/core/structured/literal_columns.cpp
+  src/core/structured/literal_codec.cpp
+  src/core/structured/palette_codec.cpp
+  src/core/structured/marker_codec.cpp
   src/core/rans_block.cpp
   src/core/archive_index.cpp
   src/core/defender_scan.cpp
@@ -467,7 +473,8 @@ if(WIN32)
   # The bounded high-effort estimate uses the exact pinned experimental C ABI.
   set_property(
     SOURCE src/zstd/zstd_runtime.cpp
-    APPEND PROPERTY INCLUDE_DIRECTORIES "${FLITZZIP_ZSTD_LIBRARY_DIR}")
+    APPEND
+    PROPERTY INCLUDE_DIRECTORIES "${FLITZZIP_ZSTD_LIBRARY_DIR}")
   target_include_directories(
     flitzzip_core PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated/$<CONFIG>")
 else()
@@ -791,19 +798,6 @@ flitzzip_copy_wimlib_runtime(flitzzip_cli)
 install(TARGETS flitzzip_cli RUNTIME DESTINATION bin)
 
 if(FLITZZIP_BUILD_CPU_RESEARCH)
-  # Reusable codec objects contain no research CLI, scratch publication or
-  # test entry point. Both optional executables exercise this same owner.
-  add_library(
-    flitzzip_structured_research_codec STATIC
-    tools/research/structured_codec.cpp
-    tools/research/numeric_transform.cpp
-    tools/research/numeric_decimal.cpp
-    tools/research/literal_columns.cpp
-    tools/research/literal_codec.cpp
-    tools/research/palette_codec.cpp
-    tools/research/marker_codec.cpp)
-  target_link_libraries(flitzzip_structured_research_codec
-                        PRIVATE flitzzip_core)
   add_executable(
     flitzzip_numeric_research
     tools/research/numeric_probe.cpp
@@ -815,28 +809,25 @@ if(FLITZZIP_BUILD_CPU_RESEARCH)
     tools/research/palette_codec_tests.cpp
     tools/research/marker_codec_tests.cpp
     tools/research/scratch_archive.cpp)
-  add_executable(flitzzip_native_portfolio_research
-                 tools/research/native_portfolio_probe.cpp
-                 tools/research/structured_policy.cpp)
+  add_executable(
+    flitzzip_native_portfolio_research tools/research/native_portfolio_probe.cpp
+                                       tools/research/structured_policy.cpp)
   foreach(research_target flitzzip_numeric_research
                           flitzzip_native_portfolio_research)
-    target_link_libraries(
-      ${research_target} PRIVATE flitzzip_structured_research_codec
-                                 flitzzip_core)
+    target_include_directories(${research_target} PRIVATE src/core/structured)
+    target_link_libraries(${research_target} PRIVATE flitzzip_core)
     flitzzip_copy_zstd_runtime(${research_target})
   endforeach()
   if(WIN32)
     target_link_libraries(flitzzip_native_portfolio_research PRIVATE psapi)
   endif()
-  foreach(research_target flitzzip_structured_research_codec
-                          flitzzip_numeric_research
+  foreach(research_target flitzzip_numeric_research
                           flitzzip_native_portfolio_research)
     if(MSVC)
-      target_compile_options(${research_target} PRIVATE /W4 /permissive-
-                                                         /EHsc)
+      target_compile_options(${research_target} PRIVATE /W4 /permissive- /EHsc)
     else()
-      target_compile_options(${research_target}
-                             PRIVATE -Wall -Wextra -Wpedantic)
+      target_compile_options(${research_target} PRIVATE -Wall -Wextra
+                                                        -Wpedantic)
     endif()
   endforeach()
 endif()
@@ -986,8 +977,8 @@ if(FLITZZIP_BUILD_TESTS)
   if(TARGET flitzzip_numeric_research)
     add_test(NAME flitzzip_numeric_research_contracts
              COMMAND flitzzip_numeric_research --self-test)
-    set_tests_properties(flitzzip_numeric_research_contracts PROPERTIES LABELS
-                                                                   correctness)
+    set_tests_properties(flitzzip_numeric_research_contracts
+                         PROPERTIES LABELS correctness)
   endif()
   if(WIN32)
     # This optional target exercises the same production timing owner without
@@ -1012,6 +1003,15 @@ if(FLITZZIP_BUILD_TESTS)
     flitzzip_test_objects OBJECT
     tests/cpp/test_main.cpp
     tests/cpp/test_archive_roundtrip.cpp
+    tests/cpp/test_structured_codec.cpp
+    tools/research/structured_codec_tests.cpp
+    tools/research/structured_policy.cpp
+    tools/research/numeric_transform_tests.cpp
+    tools/research/numeric_decimal_tests.cpp
+    tools/research/literal_columns_tests.cpp
+    tools/research/palette_codec_tests.cpp
+    tools/research/marker_codec_tests.cpp
+    tools/research/scratch_archive.cpp
     tests/cpp/test_compound_block.cpp
     tests/cpp/test_byte_plane_block.cpp
     tests/cpp/test_archive_verification.cpp

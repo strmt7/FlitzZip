@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <span>
 
-namespace flitzzip::research {
+namespace flitzzip::structured {
 
 // Research-only transformations. These values are not FLZIP block kinds.
 enum class NumericMode : std::uint8_t {
@@ -49,4 +49,4 @@ void transform_numeric_byte_codes(std::span<const std::byte> source, std::span<s
 // entropy and mean per-lane entropy. This is a heuristic, not a type detector.
 [[nodiscard]] double numeric_lane_information(std::span<const std::byte> sample, std::uint8_t width);
 
-}  // namespace flitzzip::research
+}  // namespace flitzzip::structured

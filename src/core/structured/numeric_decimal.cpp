@@ -13,7 +13,7 @@
 #include <emmintrin.h>
 #endif
 
-namespace flitzzip::research {
+namespace flitzzip::structured {
 namespace {
 
 using View = std::span<const std::byte>;
@@ -445,4 +445,4 @@ void decode_decimal_payload(View payload, std::uint8_t width, std::span<std::byt
     std::ranges::copy(payload.last(tail), output.last(tail).begin());
 }
 
-}  // namespace flitzzip::research
+}  // namespace flitzzip::structured

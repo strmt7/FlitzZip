@@ -12,6 +12,8 @@
 #include <string>
 
 namespace flitzzip::research {
+
+using namespace flitzzip::structured;
 namespace {
 
 using Bytes = std::vector<std::byte>;

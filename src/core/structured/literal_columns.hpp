@@ -9,7 +9,7 @@
 #include <string_view>
 #include <vector>
 
-namespace flitzzip::research {
+namespace flitzzip::structured {
 
 namespace literal_limits {
 inline constexpr std::size_t kBlockBytes = 8U * 1024U * 1024U;
@@ -106,4 +106,4 @@ void visit_lexical_candidates(std::string_view values, std::size_t count, bool i
 [[nodiscard]] std::string restore_lexical_column(std::span<const std::byte> payload, std::size_t count,
                                                  std::size_t literal_size, LexicalMode mode = LexicalMode::FixedScale);
 
-}  // namespace flitzzip::research
+}  // namespace flitzzip::structured

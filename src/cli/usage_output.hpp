@@ -25,7 +25,7 @@ inline constexpr auto kUsageTopics = std::to_array<UsageTopic>({
      "  flitzzip_cli compress --output <archive.flzip> [options] [--] <path>...\n"
      "  flitzzip_cli compress --format flzip --output <archive> [--require-gpu|--force-cpu] [--workers <n>] "
      "[--inflight <n>] [--block-size-kib <KiB>]"
-     " [--compression-level <1-9>] [--neutron-star|--cpu-maximum] "
+     " [--compression-level <1-9>] [--neutron-star|--cpu-maximum] [--cpu-structured] "
      "[--verify-after-write] [--deduplicate [--deduplicate-cache-mib <24-384>] [--deduplicate-streaming]] "
      "[--sha256] [--defender-scan] [--] "
      "<path>...\n"
@@ -33,6 +33,8 @@ inline constexpr auto kUsageTopics = std::to_array<UsageTopic>({
      "[--verify-after-write] [--sha256] [--defender-scan] [--] <path>...\n"
      "  Use formats --operations to find can_create=true and check effort and write verification support.\n"
      "  --cpu-maximum requires --force-cpu; also tries Zstandard 19 and 22 on ordinary blocks.\n"
+     "  --cpu-structured requires --force-cpu, blocks at most 8192 KiB; tries reversible structured codecs.\n"
+     "  Combine both CPU switches for exhaustive structured and high ordinary trials.\n"
      "  --deduplicate reuses identical file data with --format flzip --force-cpu.\n"
      "  --deduplicate-cache-mib expands the admitted cache; one file can use up to one third.\n"
      "  --deduplicate-streaming checks larger exact duplicates against the private archive.\n",

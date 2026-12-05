@@ -8,7 +8,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace flitzzip::research {
+namespace flitzzip::structured {
 namespace palette_detail {
 
 constexpr std::size_t kBlockBytes = 8U * 1024U * 1024U;
@@ -516,4 +516,4 @@ void decode_palette_payload(View payload, std::uint8_t width, std::span<std::byt
     std::ranges::copy(payload.last(tail), output.last(tail).begin());
 }
 
-}  // namespace flitzzip::research
+}  // namespace flitzzip::structured

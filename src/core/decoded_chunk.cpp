@@ -19,7 +19,8 @@ DecodedStorage allocate_decoded_storage(std::size_t size, std::span<const BlockD
                                         const GpuCodecOptions& options) {
     if (!options.force_cpu) {
         const auto cpu_only = std::ranges::any_of(blocks, [](const BlockDescriptor& block) {
-            return block.kind == BlockKind::Deflate || block.kind == BlockKind::CpuZstd;
+            return block.kind == BlockKind::Deflate || block.kind == BlockKind::CpuZstd ||
+                   block.kind == BlockKind::CpuStructured;
         });
         if (!cpu_only) {
             if (options.host_output_pool) {

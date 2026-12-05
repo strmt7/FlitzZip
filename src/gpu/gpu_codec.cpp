@@ -164,24 +164,27 @@ ArchiveCodecOptions cpu_archive_codec_options(const GpuCodecOptions& options) {
         .block_size = options.block_size,
         .worker_count = options.worker_count,
         .compression_level = options.compression_level,
-        .cpu_maximum = options.compression_mode == NativeCompressionMode::CpuMaximum,
+        .cpu_maximum = native_mode_uses_cpu_maximum(options.compression_mode),
+        .cpu_structured = native_mode_uses_cpu_structured(options.compression_mode),
         .encode_checkpoint = &options.encode_checkpoint,
     };
 }
 
 // Purpose: Enforce one native compression policy at archive, benchmark and direct-codec boundaries.
 // Inputs: Explicit mode, effort and CPU/HIP selection flags.
-// Outputs: Returns for supported policy; CPU maximum requires explicit CPU, Neutron requires level nine and HIP.
+// Outputs: Returns for supported policy; extended CPU modes require explicit CPU, Neutron requires level nine and HIP.
 void validate_native_compression_policy(NativeCompressionMode mode, int level, bool require_gpu, bool force_cpu) {
     if (level < kMinCompressionLevel || level > kMaxCompressionLevel) {
         throw ArchiveError("codec compression level must be between 1 and 9");
     }
     if (mode != NativeCompressionMode::Standard && mode != NativeCompressionMode::NeutronStar &&
-        mode != NativeCompressionMode::CpuMaximum) {
+        !native_mode_uses_cpu_maximum(mode) && !native_mode_uses_cpu_structured(mode)) {
         throw ArchiveError("unknown native compression mode");
     }
-    if (mode == NativeCompressionMode::CpuMaximum && (!force_cpu || require_gpu)) {
-        throw ArchiveError("CPU maximum mode requires explicit CPU-only execution");
+    if ((native_mode_uses_cpu_maximum(mode) || native_mode_uses_cpu_structured(mode)) && (!force_cpu || require_gpu)) {
+        throw ArchiveError(native_mode_uses_cpu_structured(mode)
+                               ? "CPU structured mode requires explicit CPU-only execution"
+                               : "CPU maximum mode requires explicit CPU-only execution");
     }
     if (mode == NativeCompressionMode::NeutronStar) {
         if (level != kMaxCompressionLevel || !require_gpu || force_cpu) {

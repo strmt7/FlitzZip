@@ -1,4 +1,4 @@
-#include "numeric_decimal.hpp"
+#include "core/structured/numeric_decimal.hpp"
 
 #include <algorithm>
 #include <array>
@@ -10,6 +10,8 @@
 #include <vector>
 
 namespace flitzzip::research {
+
+using namespace flitzzip::structured;
 namespace {
 
 using Bytes = std::vector<std::byte>;

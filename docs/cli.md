@@ -254,6 +254,30 @@ The standard numeric-effort default and memory-benchmark cohorts
 are unchanged. The option requires forced CPU and excludes Neutron
 star and required-GPU creation.
 
+### Compress structured data with reversible transforms
+
+For numeric measurements, CSV/tabular data, repetitive exact values
+and decimal-rich text, try the opt-in native CPU structured profile.
+
+```powershell
+& $FlitzZip compress --force-cpu --cpu-structured --compression-level 5 --workers 1 --verify-after-write --output "structured.flzip" -- "path\to\folder"
+```
+
+The profile tries sampled reversible numeric, decimal, literal column,
+palette and marker candidates. It retains the actual standard native
+winner unless a complete structured payload is strictly smaller.
+Combine `--cpu-maximum` for exhaustive structured search and the
+existing additional high ordinary efforts. These options require
+`--force-cpu`, native FLZIP creation and blocks at most 8192 KiB.
+The structured option alone keeps the normal base effort default;
+maximum mode still defaults to nine. A selected structured method
+requires a version-12-capable reader; no new option is needed to
+verify or extract it. An older reader remains compatible if no
+structured method is selected. Creation can take additional time
+and memory, and a smaller archive than ordinary Zstandard,
+7-Zip or another structured compressor is not universal.
+[Exact native layout and resource contract](native-structured-block.md)
+
 ### Store repeated files once
 
 Use `--deduplicate` for repeated files in CPU FLZIP backups. Each original
@@ -550,6 +574,7 @@ FlitzZip prerelease build. [Recovery commands](troubleshooting.md#unix-compress-
 | `--format <name>` | Select creation format or override extraction auto-detection. |
 | `--compression-level <1-9>` | Native FLZIP and CPU ZIP, Gzip, Bzip2, Zstandard, TAR.GZ, TAR.BZ2, TAR.ZST and CPIO.GZ writers. Uncompressed TAR, CPIO, AR and fixed-policy Unix Compress reject it. |
 | `--require-gpu`, `--force-cpu` | Choose one native FLZIP backend. Use forced CPU for recovery, diagnostics or controlled comparisons. |
+| `--cpu-structured` | Native FLZIP creation with `--force-cpu`; select strictly smaller exact structured block candidates, up to 8192 KiB. May combine with CPU maximum. |
 | `--cpu-maximum` | Native FLZIP creation with `--force-cpu`; independently trials Zstandard 19 and 22 in addition to the requested base effort. |
 | `--workers`, `--inflight`, `--block-size-kib` | Native operation controls; consult `--help` for each command's accepted options and ranges. |
 | `--verify-after-write` | Read back the private archive before replacement. See `can_verify_after_write` in `formats --json`. |

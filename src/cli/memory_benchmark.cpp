@@ -502,9 +502,12 @@ std::uint64_t validate_memory_benchmark_options(const MemoryBenchmarkOptions& op
         (corpus && options.profile != "Corpus")) {
         throw flitzzip::ArchiveError("unknown memory benchmark profile: " + options.profile);
     }
-    if (options.compression_mode == NativeCompressionMode::CpuMaximum) {
+    if (native_mode_uses_cpu_maximum(options.compression_mode) ||
+        native_mode_uses_cpu_structured(options.compression_mode)) {
         throw flitzzip::ArchiveError(
-            "CPU maximum mode is an archive creation policy, not a standard memory benchmark cohort");
+            native_mode_uses_cpu_structured(options.compression_mode)
+                ? "CPU structured mode is an archive creation policy, not a standard memory benchmark cohort"
+                : "CPU maximum mode is an archive creation policy, not a standard memory benchmark cohort");
     }
     flitzzip::validate_native_compression_policy(options.compression_mode, options.compression_level,
                                                  options.require_gpu, options.force_cpu);

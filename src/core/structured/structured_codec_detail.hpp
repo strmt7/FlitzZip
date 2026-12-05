@@ -17,7 +17,7 @@
 
 // Private implementation shared by the codec and its exact native contracts.
 // Not the public research command or future native archive API.
-namespace flitzzip::research::structured_detail {
+namespace flitzzip::structured::structured_detail {
 
 using Bytes = std::vector<std::byte>;
 using View = std::span<const std::byte>;
@@ -310,4 +310,4 @@ Bytes encode_record_impl(View source, Policy policy, CodecWorkspace& codec, Coun
 // Outputs: Exact restored bytes or a record/codec failure.
 void restore_record_impl(View record, std::span<std::byte> output, CodecWorkspace& codec);
 
-}  // namespace flitzzip::research::structured_detail
+}  // namespace flitzzip::structured::structured_detail

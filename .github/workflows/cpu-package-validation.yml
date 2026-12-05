@@ -33,6 +33,14 @@ on:
       - src/cli/usage_output.hpp
       - src/cli/verification_output.hpp
       - src/core/archive.*
+      - src/core/archive_blocks.*
+      - src/core/archive_block_types.hpp
+      - src/core/archive_block_version.hpp
+      - src/core/archive_index.*
+      - src/core/decoded_chunk.*
+      - src/core/structured/**
+      - src/zstd/zstd_runtime.*
+      - src/gpu/gpu_codec.*
       - src/core/archive_file_reuse.hpp
       - src/core/archive_format.*
       - src/core/archive_member_selection.hpp
@@ -49,6 +57,7 @@ on:
       - third_party/miniz/miniz_tinfl.*
       - tests/cpp/test_archive_format.cpp
       - tests/cpp/test_archive_roundtrip.cpp
+      - tests/cpp/test_structured_codec.cpp
       - tests/cpp/test_cab_compat.cpp
       - tests/cpp/test_file_manifest.cpp
       - tests/cpp/test_integrity.cpp
@@ -64,6 +73,8 @@ on:
       - tests/cpp/test_zip_compat.cpp
       - CMakeLists.txt
       - docs/cli.md
+      - docs/native-flzip-format.md
+      - docs/native-structured-block.md
       - docs/development/release-implementation-plan.md
       - tools/build.ps1
       - tools/install_wix.ps1
@@ -194,7 +205,7 @@ jobs:
           & $ctest --test-dir $researchBuild -C Release -R '^flitzzip_numeric_research_contracts$' `
               --no-tests=error --output-on-failure
           if ($LASTEXITCODE -ne 0) { throw 'CPU research exact readback contracts failed.' }
-          if (Select-String -LiteralPath (Join-Path $researchBuild 'cmake_install.cmake') -Pattern 'flitzzip_numeric_research' -Quiet) {
+          if (Select-String -LiteralPath (Join-Path $researchBuild 'cmake_install.cmake') -Pattern 'flitzzip_(numeric_research|native_portfolio_research)' -Quiet) {
               throw 'Research executable unexpectedly entered the install graph.'
           }
           python -m unittest tools.research.test_measure_candidates

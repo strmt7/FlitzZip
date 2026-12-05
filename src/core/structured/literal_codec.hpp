@@ -7,7 +7,7 @@
 #include <span>
 #include <vector>
 
-namespace flitzzip::research {
+namespace flitzzip::structured {
 
 enum class LiteralPolicy { Columns, Fixed, Mixed };
 
@@ -29,4 +29,4 @@ enum class LiteralPolicy { Columns, Fixed, Mixed };
 void decode_literal_payload(std::span<const std::byte> payload, std::span<std::byte> output,
                             const ResearchFrameDecoder& decode);
 
-}  // namespace flitzzip::research
+}  // namespace flitzzip::structured

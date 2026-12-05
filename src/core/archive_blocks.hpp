@@ -41,6 +41,7 @@ struct ArchiveCodecOptions {
     std::uint32_t worker_count = 1;
     int compression_level = kDefaultCompressionLevel;
     bool cpu_maximum = false;
+    bool cpu_structured = false;
     // Optional borrowed callback; the synchronous caller owns it until workers join.
     // Concurrent invocations must be supported by the caller.
     const ProgressCheckpoint* encode_checkpoint = nullptr;
@@ -121,7 +122,7 @@ EncodedBlockBatch encode_owned_block_batch_cpu(std::vector<std::byte> input,
 
 // Purpose: Detect whether a block table contains a CPU-only compression kind.
 // Inputs: `blocks` is a validated or soon-to-be-validated native FLZIP block table.
-// Outputs: Returns true when any block uses Deflate or Zstandard.
+// Outputs: Returns true when any block uses Deflate, Zstandard or the structured CPU codec.
 bool block_table_contains_cpu_only(std::span<const BlockDescriptor> blocks);
 
 // Purpose: Decode only CPU-compressed blocks into an already allocated decoded chunk buffer.

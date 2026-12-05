@@ -6,7 +6,7 @@
 #include <vector>
 
 // Private coordinate and frequency operations shared with independent native tests.
-namespace flitzzip::research::palette_detail {
+namespace flitzzip::structured::palette_detail {
 
 using Bytes = std::vector<std::byte>;
 using View = std::span<const std::byte>;
@@ -36,4 +36,4 @@ std::size_t count_raw_dense(View tokens, std::uint8_t count);
 // Outputs: Exact dense residual count including the final partial group.
 std::size_t count_packed_dense(View packed, std::size_t words, std::uint8_t count);
 
-}  // namespace flitzzip::research::palette_detail
+}  // namespace flitzzip::structured::palette_detail
