@@ -63,11 +63,11 @@ std::array<CompositionFixture, 3> composition_version_fixtures() {
 }  // namespace
 
 TEST_CASE(flzip_encoded_version_uses_independent_kind_matrix_and_owner_offsets) {
-    constexpr std::array<std::uint32_t, 14> minima{1U, 1U, 1U, 1U, 2U, 3U, 4U, 5U, 6U, 7U, 8U, 9U, 10U, 11U};
+    constexpr std::array<std::uint32_t, 16> minima{1U, 1U, 1U, 1U, 2U, 3U, 4U, 5U, 6U, 7U, 8U, 9U, 10U, 11U, 12U, 13U};
     const std::vector<std::byte> owner(300U, std::byte{0xA5});
     for (std::uint32_t kind = 0; kind <= 255U; ++kind) {
-        if (kind >= 11U && kind <= 13U) {
-            continue;  // Composition headers have separate independent fixtures.
+        if (kind >= 11U && kind <= 15U) {
+            continue;  // Fixed composition and CPU extension headers have separate fixtures.
         }
         for (const auto length : {2U, 256U, 257U}) {
             const BlockDescriptor block{.kind = static_cast<BlockKind>(kind),
@@ -84,6 +84,31 @@ TEST_CASE(flzip_encoded_version_uses_independent_kind_matrix_and_owner_offsets) 
                 REQUIRE_EQ(inspected.payload.size(), length);
             }
         }
+    }
+}
+
+// Purpose: Check the explicit CPU extension version floors with independent fixed headers.
+// Inputs: Version-twelve numeric subtype/width and version-thirteen dictionary property, at a nonzero owner offset.
+// Outputs: Shared writer/readback header admission reports the correct version and exact borrowed payload extent.
+TEST_CASE(flzip_encoded_version_reads_cpu_extension_prefixes_and_borrowed_extent) {
+    constexpr std::array kinds{BlockKind::CpuStructured, BlockKind::CpuLzma2};
+    constexpr std::array<std::size_t, 2> prefixes{2U, 1U};
+    for (std::size_t i = 0; i < kinds.size(); ++i) {
+        std::array<std::byte, 20> owner{};
+        if (i == 0U) {
+            owner[9] = std::byte{2};
+            owner[10] = std::byte{4};
+        }
+        const BlockDescriptor block{
+            .kind = kinds[i], .uncompressed_len = 4096U, .encoded_offset = 9U, .encoded_len = 5U};
+        const auto inspected = flitzzip::inspect_encoded_block_version(block, owner);
+        REQUIRE_EQ(inspected.minimum_version, 12U + i);
+        REQUIRE_EQ(inspected.payload.data(), owner.data() + 9U);
+        REQUIRE_EQ(inspected.payload.size(), 5U);
+        REQUIRE_EQ(flitzzip::encoded_block_version_prefix_bytes(kinds[i]), prefixes[i]);
+        REQUIRE_EQ(
+            flitzzip::minimum_archive_version_for_encoded_header(block, std::span(owner).subspan(9U, prefixes[i])),
+            12U + i);
     }
 }
 

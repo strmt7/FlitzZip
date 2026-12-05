@@ -289,6 +289,7 @@ struct CliCompressCommand {
     bool neutron_star = false;
     bool cpu_maximum = false;
     bool cpu_structured = false;
+    bool cpu_portfolio = false;
     bool verify_after_write = false;
     bool deduplicate = false;
     std::uint32_t deduplication_cache_mib = 0;
@@ -368,6 +369,13 @@ void reject_compat_extract_tuning(std::string_view label, bool require_gpu, bool
 // Inputs: Parsed command with requested CPU/HIP modes and base level.
 // Outputs: Updates only implied mode settings or throws before any archive operation.
 void finalize_compress_mode(CliCompressCommand& command) {
+    if (command.cpu_portfolio && (command.cpu_structured || command.cpu_maximum)) {
+        throw flitzzip::ArchiveError("--cpu-portfolio already includes --cpu-maximum and --cpu-structured");
+    }
+    if (command.cpu_portfolio && (!command.force_cpu || command.require_gpu || command.neutron_star)) {
+        throw flitzzip::ArchiveError(
+            "--cpu-portfolio requires --force-cpu and excludes --require-gpu and --neutron-star");
+    }
     if ((command.cpu_maximum || command.cpu_structured) &&
         (!command.force_cpu || command.require_gpu || command.neutron_star)) {
         throw flitzzip::ArchiveError(
@@ -375,7 +383,7 @@ void finalize_compress_mode(CliCompressCommand& command) {
                 ? "--cpu-structured requires --force-cpu and excludes --require-gpu and --neutron-star"
                 : "--cpu-maximum requires --force-cpu and excludes --require-gpu and --neutron-star");
     }
-    if (command.cpu_maximum && !command.compression_level_requested) {
+    if ((command.cpu_maximum || command.cpu_portfolio) && !command.compression_level_requested) {
         command.compression_level = flitzzip::kMaxCompressionLevel;
     }
     if (command.neutron_star) {
@@ -437,6 +445,8 @@ CliCompressCommand parse_compress_command(const std::vector<std::string>& args) 
             command.cpu_maximum = true;
         } else if (args[i] == "--cpu-structured") {
             command.cpu_structured = true;
+        } else if (args[i] == "--cpu-portfolio") {
+            command.cpu_portfolio = true;
         } else if (args[i] == "--sha256") {
             command.sha256 = true;
         } else if (args[i] == "--defender-scan") {
@@ -461,6 +471,9 @@ CliCompressCommand parse_compress_command(const std::vector<std::string>& args) 
 // Inputs: `archive_format` is concrete and `command` contains parsed compression options, including optional read-back.
 // Outputs: Returns operation statistics; throws for unsupported formats or backend errors.
 flitzzip::OperationStats compress_by_format(flitzzip::ArchiveFormat archive_format, const CliCompressCommand& command) {
+    if (command.cpu_portfolio && archive_format != flitzzip::ArchiveFormat::FlitzZip) {
+        throw flitzzip::ArchiveError("CPU portfolio mode is available only for native FLZIP creation");
+    }
     if ((command.cpu_maximum || command.cpu_structured) && archive_format != flitzzip::ArchiveFormat::FlitzZip) {
         throw flitzzip::ArchiveError(command.cpu_structured
                                          ? "CPU structured mode is available only for native FLZIP creation"
@@ -484,7 +497,9 @@ flitzzip::OperationStats compress_by_format(flitzzip::ArchiveFormat archive_form
     options.max_inflight_chunks = command.inflight;
     options.block_size = command.block_size;
     options.compression_level = command.compression_level;
-    if (command.cpu_structured) {
+    if (command.cpu_portfolio) {
+        options.compression_mode = flitzzip::NativeCompressionMode::CpuPortfolio;
+    } else if (command.cpu_structured) {
         options.compression_mode = command.cpu_maximum ? flitzzip::NativeCompressionMode::CpuStructuredMaximum
                                                        : flitzzip::NativeCompressionMode::CpuStructured;
     } else if (command.cpu_maximum) {

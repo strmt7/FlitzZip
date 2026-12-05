@@ -502,6 +502,10 @@ std::uint64_t validate_memory_benchmark_options(const MemoryBenchmarkOptions& op
         (corpus && options.profile != "Corpus")) {
         throw flitzzip::ArchiveError("unknown memory benchmark profile: " + options.profile);
     }
+    if (native_mode_uses_cpu_lzma2(options.compression_mode)) {
+        throw flitzzip::ArchiveError(
+            "CPU portfolio mode is an archive creation policy, not a standard memory benchmark cohort");
+    }
     if (native_mode_uses_cpu_maximum(options.compression_mode) ||
         native_mode_uses_cpu_structured(options.compression_mode)) {
         throw flitzzip::ArchiveError(

@@ -124,8 +124,12 @@ release `26.06` for extract-only 7z, LZMA-Alone, and lzip compatibility.
   archive
 
 FlitzZip uses this SDK for read-only `.7z`, `.lzma`, and `.lz` extraction and
-the `.tar.lz` stream adapter. It does not ship or execute SDK sample tools or
-call `7z.exe`, and does not use the SDK as a FLZIP codec or GPU path. The
+the `.tar.lz` stream adapter. Its explicit native CPU portfolio additionally
+builds the immutable single-threaded raw LZMA2 encoder subset from the
+verified original source archive via `cmake/Lzma2Encoder.cmake`. The same
+production decoder owns exact raw frame restoration. It does not ship or
+execute SDK sample tools, call `7z.exe`, create compatibility 7z files or
+use the SDK as a GPU path. The
 patched production copy is under `third_party/lzma_sdk/`, while the unmodified
 upstream archive and checksum are stored under
 `third_party/upstream/lzma-sdk/26.06/`. Earlier provenance remains in Git.

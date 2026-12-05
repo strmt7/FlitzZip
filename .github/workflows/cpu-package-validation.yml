@@ -39,6 +39,7 @@ on:
       - src/core/archive_index.*
       - src/core/decoded_chunk.*
       - src/core/structured/**
+      - src/core/lzma2_*
       - src/zstd/zstd_runtime.*
       - src/gpu/gpu_codec.*
       - src/core/archive_file_reuse.hpp
@@ -58,6 +59,7 @@ on:
       - tests/cpp/test_archive_format.cpp
       - tests/cpp/test_archive_roundtrip.cpp
       - tests/cpp/test_structured_codec.cpp
+      - tests/cpp/test_lzma2_codec.cpp
       - tests/cpp/test_cab_compat.cpp
       - tests/cpp/test_file_manifest.cpp
       - tests/cpp/test_integrity.cpp
@@ -75,6 +77,7 @@ on:
       - docs/cli.md
       - docs/native-flzip-format.md
       - docs/native-structured-block.md
+      - docs/native-lzma2-block.md
       - docs/development/release-implementation-plan.md
       - tools/build.ps1
       - tools/install_wix.ps1
@@ -85,6 +88,7 @@ on:
       - tools/process_environment.ps1
       - tools/msi_database.psm1
       - tools/msi_process.psm1
+      - cmake/Lzma2Encoder.cmake
       - cmake/FlitzZipMsiVersion.cmake
       - cmake/flitzzip_wix_patch.xml
       - cmake/flitzzip_desktop_shortcut.wxs

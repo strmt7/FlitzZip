@@ -1,6 +1,7 @@
 #include "core/archive.hpp"
 #include "core/archive_block_version.hpp"
 #include "core/structured/structured_memory.hpp"
+#include "core/lzma2_block.hpp"
 #include "core/path_text.hpp"
 
 #include "core/archive_encode_batch.hpp"
@@ -89,19 +90,9 @@ struct ArchiveValidationSummary {
     std::uint64_t largest_decoded_block_bytes = 1;
     std::uint64_t structured_decoded_bytes = 0;
     std::uint32_t structured_blocks = 0;
+    std::uint32_t lzma2_blocks = 0;
     bool may_share_payloads = false;
 };
-
-// Purpose: Identify block kinds that carry bytes in the archive payload.
-// Inputs: `kind` is a native FLZIP block encoding kind.
-// Outputs: Returns true for block kinds whose `encoded_offset`/`encoded_len` reserve payload bytes.
-bool block_has_payload(BlockKind kind) {
-    return kind == BlockKind::Raw || kind == BlockKind::Deflate || kind == BlockKind::CpuZstd ||
-           kind == BlockKind::CpuStructured || kind == BlockKind::Pattern || kind == BlockKind::GpuPrefix ||
-           kind == BlockKind::GpuAdaptivePrefix || kind == BlockKind::GpuHuffman || kind == BlockKind::GpuCompound ||
-           kind == BlockKind::GpuBytePlane || kind == BlockKind::GpuBytePlaneContexts ||
-           kind == BlockKind::GpuDictionary || is_gpu_sparse_pattern_kind(kind);
-}
 
 // Purpose: Create a bounded file-stream buffer for high-throughput archive I/O.
 // Inputs: `extent` is the known byte count, or the maximum buffer size for an unknown extent.
@@ -156,13 +147,18 @@ PipelineBudget resolve_pipeline_budget(std::uint64_t chunk_size, std::uint32_t r
         // Composed CPU workers' intermediates sum to at most their decoded window; HIP uses one at a time.
         workspace.per_window_bytes = chunk_size;
     }
-    if (validation && validation->structured_blocks != 0U) {
+    if (validation && (validation->structured_blocks != 0U || validation->lzma2_blocks != 0U)) {
         // Each worker owns a disjoint block range and its largest retained
         // inverse cannot exceed the total structured extent in that window.
         workspace.per_window_bytes +=
             structured::kDecodeBytesPerSourceByte * std::min(chunk_size, validation->structured_decoded_bytes);
-        workspace.per_worker_bytes = structured::estimate_decode_fixed_workspace();
-        workspace.aggregate_workers = std::min(workers, validation->structured_blocks);
+        if (validation->structured_blocks != 0U) {
+            workspace.per_worker_bytes = structured::estimate_decode_fixed_workspace();
+        }
+        if (validation->lzma2_blocks != 0U) {
+            workspace.per_worker_bytes += kNativeLzma2DecodeWorkspaceBytes;
+        }
+        workspace.aggregate_workers = std::min(workers, validation->structured_blocks + validation->lzma2_blocks);
         workspace.workers_per_window = workspace.aggregate_workers;
     }
     if (compression != nullptr && compression->compression_mode == NativeCompressionMode::NeutronStar) {
@@ -176,7 +172,8 @@ PipelineBudget resolve_pipeline_budget(std::uint64_t chunk_size, std::uint32_t r
             {.block_size = compression->block_size,
              .compression_level = compression->compression_level,
              .cpu_maximum = native_mode_uses_cpu_maximum(compression->compression_mode),
-             .cpu_structured = native_mode_uses_cpu_structured(compression->compression_mode)},
+             .cpu_structured = native_mode_uses_cpu_structured(compression->compression_mode),
+             .cpu_lzma2 = native_mode_uses_cpu_lzma2(compression->compression_mode)},
             workers);
         if (!compression->force_cpu) {
             // Independent-file CPU fallback retains batch output while encoding its next member.
@@ -395,7 +392,7 @@ ArchiveDecodeWindow read_entry_decode_window(ArchivePayloadReader& reader, const
     std::uint64_t payload_start = entry.payload_size;
     std::uint64_t payload_end = 0;
     for (const auto& block : blocks) {
-        if (block_has_payload(block.kind)) {
+        if (block_kind_has_payload(block.kind)) {
             payload_start = std::min(payload_start, block.encoded_offset);
             payload_end = std::max(
                 payload_end, checked_add_u64(block.encoded_offset, block.encoded_len, "block payload bounds overflow"));
@@ -407,7 +404,7 @@ ArchiveDecodeWindow read_entry_decode_window(ArchivePayloadReader& reader, const
     auto payload = read_payload_window(reader, entry, archive_size, has_payload ? payload_start : 0U, payload_size);
     std::vector<BlockDescriptor> adjusted(blocks.begin(), blocks.end());
     for (auto& block : adjusted) {
-        block.encoded_offset = block_has_payload(block.kind) ? block.encoded_offset - payload_start : 0U;
+        block.encoded_offset = block_kind_has_payload(block.kind) ? block.encoded_offset - payload_start : 0U;
     }
     return {std::move(payload), static_cast<std::size_t>(payload_size), std::move(adjusted), decoded_size};
 }
@@ -640,13 +637,7 @@ std::uint64_t gpu_dictionary_table_bytes(std::uint32_t decoded_len) {
 // Inputs: `entry` supplies the user-facing archive path and `block` is one parsed descriptor.
 // Outputs: Returns normally for a supported non-empty bounded block; throws `ArchiveError` otherwise.
 void validate_block_header_metadata(const ArchiveEntry& entry, const BlockDescriptor& block) {
-    if (block.kind != BlockKind::Raw && block.kind != BlockKind::Fill && block.kind != BlockKind::Deflate &&
-        block.kind != BlockKind::CpuZstd && block.kind != BlockKind::CpuStructured &&
-        block.kind != BlockKind::Pattern && block.kind != BlockKind::GpuPrefix &&
-        block.kind != BlockKind::GpuAdaptivePrefix && block.kind != BlockKind::GpuHuffman &&
-        block.kind != BlockKind::GpuCompound && block.kind != BlockKind::GpuBytePlane &&
-        block.kind != BlockKind::GpuBytePlaneContexts && block.kind != BlockKind::GpuDictionary &&
-        !is_gpu_sparse_pattern_kind(block.kind)) {
+    if (minimum_archive_version_for_kind(block.kind) == 0U) {
         throw ArchiveError("archive block has unknown encoding kind");
     }
     if (block.uncompressed_len == 0) {
@@ -700,6 +691,10 @@ std::uint64_t validate_cpu_compressed_payload_metadata(const ArchiveEntry& entry
         }
         require_dense_payload_offset(entry, block, payload_cursor, "Zstandard");
         return checked_add_u64(payload_cursor, block.encoded_len, "Zstandard block payload size overflows");
+    case BlockKind::CpuLzma2:
+        validate_native_lzma2_descriptor(block);
+        require_dense_payload_offset(entry, block, payload_cursor, "LZMA2");
+        return checked_add_u64(payload_cursor, block.encoded_len, "LZMA2 block payload size overflows");
     case BlockKind::CpuStructured:
         structured::validate_compact_descriptor(block);
         require_dense_payload_offset(entry, block, payload_cursor, "structured CPU");
@@ -729,6 +724,7 @@ std::uint64_t validate_block_payload_metadata(const ArchiveEntry& entry, const B
     case BlockKind::Deflate:
     case BlockKind::CpuZstd:
     case BlockKind::CpuStructured:
+    case BlockKind::CpuLzma2:
         return validate_cpu_compressed_payload_metadata(entry, block, payload_cursor);
     case BlockKind::Pattern:
         if (block.encoded_len < 2 || block.encoded_len > kMaxGpuPatternBytes ||
@@ -792,13 +788,15 @@ std::uint64_t validate_block_payload_metadata(const ArchiveEntry& entry, const B
     throw ArchiveError("archive block has unknown encoding kind");
 }
 
-// Purpose: Accumulate actual structured extent and worker count for decode admission.
+// Purpose: Accumulate exact CPU portfolio extent and worker counts for decode admission.
 // Inputs: One admitted descriptor and accumulating archive or selected-member summary.
-// Outputs: Counts only structured blocks; archive-wide descriptor limits bound the counters.
-void accumulate_structured_extent(const BlockDescriptor& block, ArchiveValidationSummary& summary) {
+// Outputs: Counts only structured/LZMA2 blocks; archive-wide descriptor limits bound the counters.
+void accumulate_cpu_archive_extent(const BlockDescriptor& block, ArchiveValidationSummary& summary) {
     if (block.kind == BlockKind::CpuStructured) {
         summary.structured_decoded_bytes += block.uncompressed_len;
         ++summary.structured_blocks;
+    } else if (block.kind == BlockKind::CpuLzma2) {
+        ++summary.lzma2_blocks;
     }
 }
 
@@ -824,7 +822,7 @@ std::uint64_t validate_entry_metadata(const ArchiveEntry& entry, const ProgressC
         const auto& block = entry.blocks[i];
         validate_block_header_metadata(entry, block);
         raw_payload_cursor = validate_block_payload_metadata(entry, block, raw_payload_cursor);
-        accumulate_structured_extent(block, summary);
+        accumulate_cpu_archive_extent(block, summary);
         decoded_bytes = checked_add_u64(decoded_bytes, block.uncompressed_len, "entry block sizes overflow");
         largest_decoded_block = std::max<std::uint64_t>(largest_decoded_block, block.uncompressed_len);
     }
@@ -939,7 +937,7 @@ ArchiveValidationSummary summarize_archive_file(const ArchiveEntry& entry, const
         }
         summary.largest_decoded_block_bytes =
             std::max<std::uint64_t>(summary.largest_decoded_block_bytes, entry.blocks[i].uncompressed_len);
-        accumulate_structured_extent(entry.blocks[i], summary);
+        accumulate_cpu_archive_extent(entry.blocks[i], summary);
     }
     return summary;
 }

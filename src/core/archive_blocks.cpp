@@ -9,6 +9,7 @@
 #include "core/structured/structured_block.hpp"
 #include "core/structured/structured_codec.hpp"
 #include "core/structured/structured_memory.hpp"
+#include "core/lzma2_block.hpp"
 
 #include "core/result.hpp"
 #include "zstd/zstd_runtime.hpp"
@@ -37,6 +38,9 @@ struct EncodedBlockWork {
 // Outputs: Returns normally for bounded settings; throws `ArchiveError` otherwise.
 void validate_encode_options(const ArchiveCodecOptions& options) {
     validate_codec_block_size(options.block_size);
+    if (options.cpu_lzma2 && (!options.cpu_maximum || !options.cpu_structured)) {
+        throw ArchiveError("native LZMA2 requires the complete CPU portfolio");
+    }
     if (options.cpu_structured && options.block_size > structured::kResearchMaxBlockBytes) {
         throw ArchiveError("structured CPU mode requires blocks at most 8192 KiB");
     }
@@ -431,6 +435,14 @@ EncodedBlockWork encode_cpu_block(std::span<const std::byte> block, const Archiv
     }
     if (use_zstd && options.cpu_structured) {
         consider_structured_block(block, work, options, workspace);
+        if (options.cpu_lzma2) {
+            auto candidate = select_native_lzma2_payload(block, work.descriptor.encoded_len, options.encode_checkpoint);
+            if (candidate) {
+                work.descriptor.kind = BlockKind::CpuLzma2;
+                work.descriptor.encoded_len = static_cast<std::uint32_t>(candidate->size());
+                work.payload = std::move(*candidate);
+            }
+        }
     }
     return work;
 }
@@ -753,6 +765,8 @@ void validate_payload_block_metadata(std::span<const std::byte> encoded, const B
     }
     if (block.kind == BlockKind::CpuStructured) {
         structured::validate_compact_header(block, encoded);
+    } else if (block.kind == BlockKind::CpuLzma2) {
+        validate_native_lzma2_header(block, encoded);
     }
     if (block.kind == BlockKind::Pattern &&
         (encoded_len < 2 || encoded_len > kMaxGpuPatternBytes || encoded_len >= len)) {
@@ -921,6 +935,10 @@ void materialize_blocks_cpu(std::span<const std::byte> payload, std::span<const 
                 materialize_structured_block_cpu(
                     payload.subspan(static_cast<std::size_t>(block.encoded_offset), block.encoded_len),
                     output.subspan(out_pos, len), structured_context);
+            } else if (block.kind == BlockKind::CpuLzma2) {
+                restore_native_lzma2_payload(
+                    payload.subspan(static_cast<std::size_t>(block.encoded_offset), block.encoded_len),
+                    output.subspan(out_pos, len));
             } else if (block.kind == BlockKind::Pattern) {
                 materialize_pattern_cpu(payload.subspan(static_cast<std::size_t>(block.encoded_offset),
                                                         static_cast<std::size_t>(block.encoded_len)),
@@ -1042,6 +1060,9 @@ HostPipelineWorkspace cpu_encode_workspace_estimate(std::uint64_t chunk_size, co
         if (options.cpu_structured) {
             worker_bytes += structured::estimate_encode_workspace(largest_block, options.compression_level);
         }
+        if (options.cpu_lzma2) {
+            worker_bytes += estimate_native_lzma2_encode_workspace(largest_block);
+        }
     }
     return HostPipelineWorkspace{
         .per_window_bytes = blocks * (sizeof(EncodedBlockWork) + sizeof(BlockDescriptor)),
@@ -1092,17 +1113,6 @@ std::uint64_t count_decode_block_windows(std::span<const BlockDescriptor> blocks
     return count;
 }
 
-// Purpose: Report whether a FLZIP block kind reserves bytes in the encoded payload window.
-// Inputs: `kind` is a native archive block encoding tag.
-// Outputs: Returns true for raw, CPU-compressed, and GPU-compressed payload blocks.
-bool block_kind_has_payload(BlockKind kind) {
-    return kind == BlockKind::Raw || kind == BlockKind::Deflate || kind == BlockKind::CpuZstd ||
-           kind == BlockKind::CpuStructured || kind == BlockKind::Pattern || kind == BlockKind::GpuPrefix ||
-           kind == BlockKind::GpuAdaptivePrefix || kind == BlockKind::GpuHuffman || kind == BlockKind::GpuCompound ||
-           kind == BlockKind::GpuBytePlane || kind == BlockKind::GpuBytePlaneContexts ||
-           kind == BlockKind::GpuDictionary || is_gpu_sparse_pattern_kind(kind);
-}
-
 // Purpose: Encode a contiguous native CPU block range with bounded worker-owned codec state.
 // Inputs: Source bytes, CPU policy, disjoint result slots, and the selected index range.
 // Outputs: Fills each slot with a complete descriptor and optional compressed payload, or throws on codec failure.
@@ -1119,8 +1129,7 @@ static void encode_cpu_block_range(std::span<const std::byte> input, const Archi
         // expensive trial winners, but leave the cheap fill/pattern paths alone.
         if (const auto previous = find_recent_cpu_block(begin, i, second_misses, [&](std::size_t candidate) {
                 const auto kind = block_work[candidate].descriptor.kind;
-                const bool previous_used_trials = kind == BlockKind::Raw || kind == BlockKind::Deflate ||
-                                                  kind == BlockKind::CpuZstd || kind == BlockKind::CpuStructured;
+                const bool previous_used_trials = kind == BlockKind::Raw || is_cpu_compressed_kind(kind);
                 return previous_used_trials &&
                        equal_cpu_block_bytes(
                            input.subspan(candidate * static_cast<std::size_t>(block_size), block_size), block,
@@ -1293,12 +1302,9 @@ EncodedBlockBatch encode_owned_block_batch_cpu(std::vector<std::byte> input,
 
 // Purpose: Report whether a decoded FLZIP block table needs CPU-only codec handling.
 // Inputs: `blocks` is a validated or soon-to-be-validated block descriptor table.
-// Outputs: Returns true when any block uses Deflate, Zstandard or the structured CPU codec.
+// Outputs: Returns true when any block uses a CPU-only compression method.
 bool block_table_contains_cpu_only(std::span<const BlockDescriptor> blocks) {
-    return std::ranges::any_of(blocks, [](const BlockDescriptor& block) {
-        return block.kind == BlockKind::Deflate || block.kind == BlockKind::CpuZstd ||
-               block.kind == BlockKind::CpuStructured;
-    });
+    return std::ranges::any_of(blocks, [](const BlockDescriptor& block) { return is_cpu_compressed_kind(block.kind); });
 }
 
 // Purpose: Decode only CPU-compressed blocks in a FLZIP chunk into an existing output buffer.
@@ -1330,6 +1336,10 @@ void decode_cpu_only_blocks_cpu(std::span<const std::byte> payload, std::span<co
                 materialize_structured_block_cpu(
                     payload.subspan(static_cast<std::size_t>(block.encoded_offset), block.encoded_len),
                     output.subspan(offsets[i], block.uncompressed_len), structured_context);
+            } else if (block.kind == BlockKind::CpuLzma2) {
+                restore_native_lzma2_payload(
+                    payload.subspan(static_cast<std::size_t>(block.encoded_offset), block.encoded_len),
+                    output.subspan(offsets[i], block.uncompressed_len));
             }
         }
     });

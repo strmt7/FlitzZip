@@ -103,11 +103,17 @@ same complete size using the practical level-nine profile.
 The existing standard and CPU maximum-only profiles remain
 compatible. [Exact format and admission](docs/native-structured-block.md)
 [Native structured evidence](docs/development/structured-profile-promotion.md#native-product-integration-checkpoint)
+The complementary pinned ordinary LZMA2 implementation now
+adds the explicit `--cpu-portfolio` mode (version 13 when
+selected). All 21 independent general archives are smaller
+than the prior combined mode and strongest tested Zstd 1.6.0 19/22;
+nine structured controls retain exact earlier bytes. All 30
+actual archives restore through the product and independent
+Python decoder. [Native portfolio research](docs/development/alternate-ordinary-codec-research.md#pinned-sdk-and-native-portfolio-checkpoint)
 Next eliminate redundant structured baseline allocation and
-frame work where exact equivalence is proven; qualify a
-complementary pinned ordinary LZMA2 implementation for the
-general-data losses. Keep defaults unchanged and defer physical
-CPU/GPU qualification until the reference machine is available. [Reusable engine checkpoint](docs/development/structured-profile-promotion.md#reusable-engine-checkpoint)
+frame work where exact equivalence is proven, keep defaults
+unchanged and defer physical CPU/GPU qualification until the
+reference machine is available. [Reusable engine checkpoint](docs/development/structured-profile-promotion.md#reusable-engine-checkpoint)
 
 The optional non-installed research now materializes exact structured
 archives: six actual numeric/table sources are 27–48% smaller than
@@ -545,9 +551,11 @@ experimental reference format merely to win one synthetic fixture.
    sources and nine structured controls with exact restoration.
    Its modeled wrapper is smaller than the strongest FZC1 ordinary
    reference on all 21 general inputs (median 3.8%, max 25.8%),
-   but loses every structured control. Qualify the pinned native SDK
-   encoder as a separately admitted ordinary alternative, with no new
-   runtime dependency and no change to the existing CPU maximum wire.
+   but loses every structured control. The pinned native SDK encoder now provides a separately admitted
+   ordinary alternative in the explicit complete CPU portfolio, with no
+   new runtime dependency and no change to the existing CPU maximum wire.
+   Actual archives beat the strongest tested Zstd on 21/21 general
+   inputs (median 3.76%) and keep the nine structured winners exact.
    [Alternate ordinary codec research](docs/development/alternate-ordinary-codec-research.md)
    Keep the remaining losses and
    ordinary text/binary controls, not just wins. [Literal and peer evidence](docs/development/literal-column-research.md)

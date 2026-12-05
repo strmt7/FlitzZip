@@ -144,17 +144,26 @@ enum class NativeCompressionMode : std::uint8_t {
     CpuMaximum,
     CpuStructured,
     CpuStructuredMaximum,
+    CpuPortfolio,
 };
 
 // Purpose: Identify native CPU effort extensions independently of backend options.
 // Inputs: Explicit native compression mode. Outputs: True for the named CPU extension.
 inline constexpr bool native_mode_uses_cpu_maximum(NativeCompressionMode mode) noexcept {
-    return mode == NativeCompressionMode::CpuMaximum || mode == NativeCompressionMode::CpuStructuredMaximum;
+    return mode == NativeCompressionMode::CpuMaximum || mode == NativeCompressionMode::CpuStructuredMaximum ||
+           mode == NativeCompressionMode::CpuPortfolio;
 }
 // Purpose: Identify the explicit structured CPU extension.
 // Inputs: Explicit native compression mode. Outputs: True for either structured effort profile.
 inline constexpr bool native_mode_uses_cpu_structured(NativeCompressionMode mode) noexcept {
-    return mode == NativeCompressionMode::CpuStructured || mode == NativeCompressionMode::CpuStructuredMaximum;
+    return mode == NativeCompressionMode::CpuStructured || mode == NativeCompressionMode::CpuStructuredMaximum ||
+           mode == NativeCompressionMode::CpuPortfolio;
+}
+
+// Purpose: Identify the explicit LZMA2-inclusive CPU portfolio.
+// Inputs: Explicit mode. Outputs: True only for the complete CPU portfolio.
+inline constexpr bool native_mode_uses_cpu_lzma2(NativeCompressionMode mode) noexcept {
+    return mode == NativeCompressionMode::CpuPortfolio;
 }
 
 // Purpose: Admit native effort/mode policy before encoding, allocation or publication.

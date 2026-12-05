@@ -278,6 +278,24 @@ and memory, and a smaller archive than ordinary Zstandard,
 7-Zip or another structured compressor is not universal.
 [Exact native layout and resource contract](native-structured-block.md)
 
+### Select the complete maximum CPU portfolio
+
+```powershell
+& $FlitzZip compress --force-cpu --cpu-portfolio --workers 1 --verify-after-write --output "portfolio.flzip" -- "path\to\folder"
+```
+
+This explicitly selects the combined maximum ordinary and
+structured choices plus a bounded raw LZMA2 candidate portfolio.
+It defaults the base effort to nine, requires blocks at most
+8192 KiB, and must not be combined with the two previous CPU
+profile flags because it already includes them. The strict
+per-block minimum retains earlier winners on ties and will not
+increase the selected stored payload compared with the same
+combined profile. This high-effort profile can take substantially
+more time and memory. A selected LZMA2 method needs a
+version-13-capable reader; if none wins, earlier archive
+versions remain usable. [Raw LZMA2 contract](native-lzma2-block.md)
+
 ### Store repeated files once
 
 Use `--deduplicate` for repeated files in CPU FLZIP backups. Each original
@@ -574,6 +592,7 @@ FlitzZip prerelease build. [Recovery commands](troubleshooting.md#unix-compress-
 | `--format <name>` | Select creation format or override extraction auto-detection. |
 | `--compression-level <1-9>` | Native FLZIP and CPU ZIP, Gzip, Bzip2, Zstandard, TAR.GZ, TAR.BZ2, TAR.ZST and CPIO.GZ writers. Uncompressed TAR, CPIO, AR and fixed-policy Unix Compress reject it. |
 | `--require-gpu`, `--force-cpu` | Choose one native FLZIP backend. Use forced CPU for recovery, diagnostics or controlled comparisons. |
+| `--cpu-portfolio` | Native FLZIP creation with `--force-cpu`; combined maximum/structured policy plus three bounded LZMA2 trials. |
 | `--cpu-structured` | Native FLZIP creation with `--force-cpu`; select strictly smaller exact structured block candidates, up to 8192 KiB. May combine with CPU maximum. |
 | `--cpu-maximum` | Native FLZIP creation with `--force-cpu`; independently trials Zstandard 19 and 22 in addition to the requested base effort. |
 | `--workers`, `--inflight`, `--block-size-kib` | Native operation controls; consult `--help` for each command's accepted options and ranges. |

@@ -194,6 +194,9 @@ else()
                                              -Wno-sign-conversion)
 endif()
 
+include(cmake/Lzma2Encoder.cmake)
+flitzzip_add_lzma2_encoder()
+
 add_library(flitzzip_checksum STATIC src/core/checksum.cpp)
 target_include_directories(flitzzip_checksum PUBLIC src)
 target_link_libraries(flitzzip_checksum PRIVATE lzma_sdk_7z)
@@ -455,6 +458,7 @@ target_include_directories(
 target_link_libraries(
   flitzzip_core
   PUBLIC flitzzip_checksum
+         flitzzip_lzma2_encoder
          miniz
          bzip2
          xz_embedded
@@ -1004,6 +1008,7 @@ if(FLITZZIP_BUILD_TESTS)
     tests/cpp/test_main.cpp
     tests/cpp/test_archive_roundtrip.cpp
     tests/cpp/test_structured_codec.cpp
+    tests/cpp/test_lzma2_codec.cpp
     tools/research/structured_codec_tests.cpp
     tools/research/structured_policy.cpp
     tools/research/numeric_transform_tests.cpp

@@ -3759,8 +3759,8 @@ TEST_CASE(flzip_index_block_kind_version_matrix) {
     std::ostringstream encoded(std::ios::binary);
     flitzzip::write_archive_index(encoded, index);
     const auto original = encoded.str();
-    constexpr std::array<unsigned int, 15> first_versions{1U, 1U, 1U, 1U, 2U,  3U,  4U, 5U,
-                                                          6U, 7U, 8U, 9U, 10U, 11U, 12U};
+    constexpr std::array<unsigned int, 16> first_versions{1U, 1U, 1U, 1U, 2U,  3U,  4U,  5U,
+                                                          6U, 7U, 8U, 9U, 10U, 11U, 12U, 13U};
     REQUIRE_EQ(first_versions.back(), flitzzip::kFlitzZipMaxReadableVersion);
     constexpr std::size_t kind_offset = 12U + 2U + 1U + 1U + 24U + 4U + 4U;
     REQUIRE_EQ(original.size(), kind_offset + 18U);

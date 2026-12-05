@@ -5,6 +5,7 @@ import ctypes
 import hashlib
 import io
 import json
+import lzma
 import struct
 import subprocess
 import tempfile
@@ -163,6 +164,19 @@ def decode_cpu_block(method: int, fill: int, encoded: bytes, size: int, zstd: ct
         kind, width = encoded[:2]
         transformed = decode_zstd_frame(encoded[2:], size, zstd)
         return inverse_numeric(transformed, kind, width)
+    if method == 15 and fill == 0 and 2 < len(encoded) < size:
+        property_value = encoded[0]
+        if property_value > 22:
+            raise ValueError("native LZMA2 property exceeds its block")
+        dictionary = (2 | (property_value & 1)) << (property_value // 2 + 11)
+        if dictionary > 1 << (size - 1).bit_length():
+            raise ValueError("native LZMA2 dictionary exceeds source geometry")
+        stream = lzma.LZMADecompressor(
+            format=lzma.FORMAT_RAW, filters=[{"id": lzma.FILTER_LZMA2, "dict_size": dictionary}]
+        )
+        decoded = stream.decompress(encoded[1:], max_length=size + 1)
+        if len(decoded) == size and stream.eof and not stream.unused_data:
+            return decoded
     raise ValueError(f"invalid CPU fixture block for method {method}")
 
 
@@ -328,6 +342,64 @@ def check_structured_writer(cli: Path, root: Path, zstd: ctypes.CDLL) -> None:
     check_selected_recovery(cli, archive, root / "structured-selected", member, data)
 
 
+def general_prose_fixture() -> bytes:
+    """Produce a bounded nonperiodic general-data fixture with a fixed recurring vocabulary."""
+    words = (
+        b"archive",
+        b"independent",
+        b"restore",
+        b"storage",
+        b"portable",
+        b"compression",
+        b"record",
+        b"stream",
+        b"source",
+        b"byte",
+        b"buffer",
+        b"policy",
+        b"window",
+        b"context",
+        b"memory",
+        b"exact",
+    )
+    state = 0x61E2FF39
+    result = bytearray()
+    for _ in range(4096):
+        result.extend(b"The ")
+        for _ in range(7):
+            state ^= state << 13
+            state ^= state >> 17
+            state ^= state << 5
+            state &= 0xFFFFFFFF
+            result.extend(words[state % len(words)])
+            result.extend(b" ")
+        result.extend(b"is retained in the ordered archive.\n")
+    return bytes(result)
+
+
+def check_lzma2_writer(cli: Path, root: Path, zstd: ctypes.CDLL) -> None:
+    """Create a real version-thirteen portfolio archive and independently decode its raw LZMA2 frame."""
+    member = "prose.txt"
+    data = general_prose_fixture()
+    source = root / member
+    source.write_bytes(data)
+    archive = root / "portfolio.flzip"
+    previous = root / "combined.flzip"
+    options = ["compress", "--force-cpu", "--workers", "1", "--block-size-kib", "512", "--compression-level", "9"]
+    for target, flags in ((previous, ["--cpu-maximum", "--cpu-structured"]), (archive, ["--cpu-portfolio"])):
+        subprocess.run(
+            [cli, *options, *flags, "--verify-after-write", "--output", target, source],
+            stdout=subprocess.DEVNULL,
+            check=True,
+            timeout=120,
+        )
+    if archive.stat().st_size >= previous.stat().st_size:
+        raise ValueError("complete CPU portfolio did not improve the general fixture")
+    check_wire(archive.read_bytes(), zstd, {member: ((15, data),)}, 13)
+    check_recovery(cli, archive, root / "lzma2-restored", {member: data}, 13, (15,))
+    check_selected_recovery(cli, archive, root / "lzma2-selected", member, data)
+
+
 def run(cli: Path, work_root: Path | None, zstd: ctypes.CDLL) -> None:
     """Qualify both directions in one private workspace, sharing the independent source manifest."""
     with tempfile.TemporaryDirectory(prefix="flitzzip-native-interop-", dir=work_root) as work:
@@ -358,6 +430,7 @@ def run(cli: Path, work_root: Path | None, zstd: ctypes.CDLL) -> None:
         check_recovery(cli, legacy, root / "legacy-restored", {"café.bin": b"\x00\r\n\x80\xff"}, 1, (0,))
         check_selected_recovery(cli, legacy, root / "legacy-selected", "café.bin", b"\x00\r\n\x80\xff")
         check_structured_writer(cli, root, zstd)
+        check_lzma2_writer(cli, root, zstd)
         member = "records.bin"
         for version, method, frame, data in COMPOSITIONS:
             archive = root / f"composition-{version}.flzip"
@@ -381,7 +454,8 @@ def main() -> None:
     for version, method, _, _ in COMPOSITIONS:
         print(f"compat_interop format=flzip wire_version={version} methods={method} status=passed")
     print("compat_interop format=flzip wire_version=12 methods=14 status=passed")
-    print("compat_interop format=flzip staged_member_versions=1,6,11,12 status=passed")
+    print("compat_interop format=flzip wire_version=13 methods=15 status=passed")
+    print("compat_interop format=flzip staged_member_versions=1,6,11,12,13 status=passed")
 
 
 if __name__ == "__main__":

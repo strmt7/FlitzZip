@@ -102,7 +102,116 @@ but must never displace the much smaller structured winners.
 The current `--cpu-maximum` product mode deliberately uses
 only the existing reader-compatible wire and remains intact.
 
-## Native candidate implementation and acceptance gate
+## Pinned SDK and native portfolio checkpoint
+
+The SDK 26.06 feasibility used the exact pinned archive and its original
+four encoder translation units, single-threaded, with the independent
+original SDK decoder. The isolated Win64 experiment
+`5416afe3fe894ca87c73367e7c16f1c1d85ba193dc9be964f9470e98ab74962b`
+materialized 90 property-prefixed raw frames on the same 30 sources.
+All restored exactly through the SDK and Python's independent raw
+LZMA2 reader. The best effort is ordinary SDK level six in five cases,
+level nine in seven, and level nine with 273 fast bytes / 512 match
+cycles in eighteen. Against the best prior actual native result, the
+modeled complete native candidate saves 0.76–26.68% on all 21 general
+inputs, median 3.78%, and loses on all nine structured controls.
+Maximum observed live SDK encoder allocation is 84,374,216 bytes,
+decoder allocation 28,560 bytes, and whole-process peak working set
+108,281,856 bytes under Wine. Observed maximum input progress gap
+is 1,002,620 bytes, not a real-time cancellation bound.
+
+The product now exposes `--force-cpu --cpu-portfolio`, a separate
+maximum-effort option incorporating the existing high ordinary and
+exhaustive structured profile plus those three LZMA2 candidates.
+The build verifies the existing archive identity and all selected
+original encoder/header member hashes, extracting them into the
+build directory. The existing bounded SDK allocator and existing
+production decoder are reused; the additional native method has
+version 13 and no separate runtime dependency.
+[Exact layout, cancellation and worker allowance](../native-lzma2-block.md)
+
+The first actual integrated Win64 executable
+`5f0182c39ed1c08a4403a02bd0e960442b3bd234e6705422d42a6a734affeffd`
+created, independently decoded, verified and restored all 30 original
+sources. The same combined maximum/structured mode reproduced the
+prior product archive SHA-256 on all 30. In all 21 newly smaller
+archives, the selected property and raw frame are byte-for-byte
+identical to the isolated SDK winner; the nine structured archives
+retain the exact preceding archive hashes and remain readable by the
+version-twelve-capable reader. An older reader rejects the new version.
+The implicit level-nine portfolio also reproduces explicit level nine.
+
+| Exact source | Prior native combined | Actual native portfolio | Saving |
+| --- | ---: | ---: | ---: |
+| Chinook SQLite | 323,602 | 237,256 | 26.7% |
+| Kennedy XLS | 64,914 | 50,499 | 22.2% |
+| OMB FY2017 table 12.3 | 69,031 | 50,891 | 26.3% |
+| SQLite amalgamation excerpt | 1,590,228 | 1,561,040 | 1.8% |
+| World192 text | 503,956 | 484,912 | 3.8% |
+| Battery JSON | 16,816 | 16,816 | 0% |
+| Air-quality CSV | 305,767 | 305,767 | 0% |
+
+Across the 21 independent general inputs the actual portfolio saves
+217,321 bytes, or 4.73% aggregate, median 3.78% among individual
+files. The exact source-matched strongest earlier standalone Zstd 1.6.0
+19/22 cohort (official binary SHA-256
+`9bcb7c177aeac2cac5855683281af2dad59485bb45a43bea1e7716684ae2b408`)
+loses on all 21 (0.75–26.65%, median 3.76%). The
+complete archives are also smaller than all 21 prior non-solid,
+single-threaded 7-Zip ultra archives, by only 0.015–0.782%,
+median 0.154%. This last difference is small and includes format
+metadata; do not interpret it as a large LZMA coding advantage or
+a universal commercial-archive superiority claim.
+
+This is explicitly a maximum-effort profile. In the single-pass
+actual native study, verified creation wall time is median 1.60
+times the preceding combined mode on the 21 winning files and
+1.92 times on the nine exact ties. Both profiles run at explicit
+base effort nine on one worker. This is not a matched repeated
+physical throughput qualification. The simpler native modes remain
+available with their prior exact output policy; upcoming work
+must reduce redundant base and candidate work without sacrificing
+the measured size and compatibility.
+
+### Final native replay and compatibility guard
+
+The final Win64 executable
+`ec6b125413dc4644c87ef813807877eb16e11d786d103e9b8bd4a25e57ecd6a4`
+reproduces all 30 actual portfolio archive hashes, including exact
+independent readback, and all 174 preceding ordinary/structured
+archive hashes on the earlier 87 configurations. With research
+disabled, the installed target graph excludes both optional
+executables and produces the identical product binary. The final
+research build `5cc7dcbc2f7b738e12a80c241855a3a0c5c3edad8530c78e0a8e77c73b3daf30`
+reproduces all 681 earlier FZC1 archive hashes.
+
+Five native LZMA2 cases cover exact payload/ties, C-ABI cancellation,
+additive workspace admission, full/selected publication and a mixed
+LZMA2/structured/fill/raw archive with exact deduplicated files.
+All six structured profile cases, the standard-library complete
+native interoperability fixtures and four independent version
+matrix/header checks also pass. The preceding hosted CPU package
+run (47570629673, 1,575 cases) failed one stale fixed kind inventory
+that still treated ID 14 as unknown. The matrix now includes
+both CPU extension IDs and independent exact prefix checks;
+the same failing case passes locally. Native hosted requalification
+remains required on the new commit.
+
+A paired default-profile control study (70 actual archives,
+seven sources, five alternating old/new pairs) reproduces every
+archive and restored hash. All 42 timing ranges overlap. Median
+of per-source creation/verify/restore wall changes is +2.69% /
++2.14% / -0.49%; internal changes are +3.98% / +3.55% /
+-2.81%. The opaque-control medians were substantially adverse
+in that first run. A second 12-pair confirmation uses the same
+immutable archive and source for each executable. Its six timing
+ranges also overlap; creation/verify/restore wall deltas are
+-6.64% / +1.67% / +9.69%, and internal deltas -8.22% /
++2.87% / +15.88%. The larger original deviations do not hold,
+but retain the remaining restore deviation for physical-machine
+comparison. No broad default performance claim is made.
+
+## Native candidate implementation and remaining acceptance gates
 
 1. Extract the exact pinned SDK 26.06 archive in an isolated
    research workspace, verify the tracked SHA-256 and original

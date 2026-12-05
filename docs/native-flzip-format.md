@@ -128,6 +128,14 @@ explicit:
   framed Zstandard bodies. The complete payload must beat the actual ordinary
   native winner. Earlier versions, standard creation and CPU maximum alone
   retain their wire behavior. [Exact structured block contract](native-structured-block.md)
+- Version 13 adds CPU-only raw LZMA2 blocks as kind 15, created only by the
+  explicit complete CPU portfolio. The existing descriptor bounds the
+  original and stored extents; a one-byte dictionary property precedes
+  exactly one raw LZMA2 stream with an end marker. The property is
+  source-bounded and the complete payload must beat every preceding
+  native ordinary/structured candidate. Earlier wire versions and
+  previous creation modes remain unchanged.
+  [Raw LZMA2 method contract](native-lzma2-block.md)
 - Entropy encoding compares a bounded nested portfolio of static, adaptive,
   and Huffman candidates by complete measured block payload. It packs only
   winning entropy tables and preserves baseline bytes on ties. Candidate
@@ -157,7 +165,8 @@ not establish valid lengths or payload bytes. Before decode setup or extraction
 publication, the reader checks every composition's fixed header against its
 declared extent and archive version. It reads at most 52 bytes per composition
 into reusable storage. Version-twelve structured blocks read only their
-two-byte subtype/width prefix; ordinary blocks need no payload read for this check.
+two-byte subtype/width prefix. Version-thirteen LZMA2 blocks read their
+one-byte dictionary property; ordinary blocks need no payload read for this check.
 Writer inspection, reader preflight and complete-frame parsing share the same
 header admission. Codec bodies, recovered compound payloads and CRCs still
 require their normal downstream validation. Any extension admitting a newer
@@ -166,7 +175,7 @@ after a compound intermediate has been recovered.
 
 ## Wire layout
 
-Versions 1–12 use the following packed records. Integers are unsigned and
+Versions 1–13 use the following packed records. Integers are unsigned and
 little-endian. Field widths in parentheses, stored sizes and offsets are in
 bytes. Read the footer to locate the index. The writer places member payloads
 before the index.
@@ -240,7 +249,7 @@ for its outer method. Its inner stages belong to the payload.
 | 4 | Static prefix | 11 | Compound |
 | 5 | Adaptive prefix | 12 | Byte plane |
 | 6 | Dictionary | 13 | Byte-plane contexts |
-| 14 | CPU structured | | |
+| 14 | CPU structured | 15 | CPU LZMA2 |
 
 ## Detection
 
@@ -288,8 +297,7 @@ flowchart TD
   pinned host storage does not change the selected codec backend.
 - Required-GPU `.flzip` compression may emit raw, fill, GPU-pattern, GPU
   static-prefix, GPU adaptive-prefix, GPU Huffman, GPU dictionary, GPU sparse-pattern, and
-  GPU long-sparse-pattern blocks, and Neutron-only GPU compound blocks. It must not emit CPU Deflate or Zstandard
-  blocks.
+  GPU long-sparse-pattern blocks, and Neutron-only GPU compound blocks. It must not emit CPU-only compressed blocks.
 - GPU static-prefix, adaptive-prefix, and Huffman blocks are native FLZIP blocks. They are
   not ZIP, Deflate, Zstandard, or a compatibility-format wrapper.
 - Keep native-format benchmark claims separate from compatibility-format claims.

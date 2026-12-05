@@ -21,7 +21,7 @@ def verify(archive: Path, source: Path, library: Path, max_mib: int = 128) -> di
     require(FOOTER.size <= archive.stat().st_size <= limit + MIB, "archive extent differs")
     wire = archive.read_bytes()
     magic, version, start, size = FOOTER.unpack_from(wire, len(wire) - FOOTER.size)
-    require(magic == b"SUZF" and 1 <= version <= 12 and start + size == len(wire) - FOOTER.size, "footer differs")
+    require(magic == b"SUZF" and 1 <= version <= 13 and start + size == len(wire) - FOOTER.size, "footer differs")
     index = io.BytesIO(wire[start : start + size])
     require(INDEX.unpack(index.read(INDEX.size)) == (b"SUZP", version, 1), "index differs")
     (name_bytes,) = PATH_SIZE.unpack(index.read(PATH_SIZE.size))
@@ -48,6 +48,7 @@ def verify(archive: Path, source: Path, library: Path, max_mib: int = 128) -> di
                 raw = decode(payload[2:], kind, width, extent)
                 subtypes[kind] += 1
             else:
+                require(method != 15 or version >= 13, "native LZMA2 version differs")
                 raw = decode_cpu_block(method, fill, payload, extent, zstd)
             require(len(raw) == extent and raw == original.read(extent), "independent native block differs")
             position += length

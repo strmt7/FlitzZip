@@ -18,10 +18,7 @@ namespace {
 DecodedStorage allocate_decoded_storage(std::size_t size, std::span<const BlockDescriptor> blocks,
                                         const GpuCodecOptions& options) {
     if (!options.force_cpu) {
-        const auto cpu_only = std::ranges::any_of(blocks, [](const BlockDescriptor& block) {
-            return block.kind == BlockKind::Deflate || block.kind == BlockKind::CpuZstd ||
-                   block.kind == BlockKind::CpuStructured;
-        });
+        const auto cpu_only = block_table_contains_cpu_only(blocks);
         if (!cpu_only) {
             if (options.host_output_pool) {
                 const auto buffer = options.host_output_pool->acquire(size);

@@ -42,6 +42,7 @@ struct ArchiveCodecOptions {
     int compression_level = kDefaultCompressionLevel;
     bool cpu_maximum = false;
     bool cpu_structured = false;
+    bool cpu_lzma2 = false;
     // Optional borrowed callback; the synchronous caller owns it until workers join.
     // Concurrent invocations must be supported by the caller.
     const ProgressCheckpoint* encode_checkpoint = nullptr;
@@ -90,7 +91,9 @@ std::uint64_t count_decode_block_windows(std::span<const BlockDescriptor> blocks
 // Purpose: Identify block kinds that carry bytes in the encoded payload stream.
 // Inputs: `kind` is a native FLZIP block kind.
 // Outputs: Returns true for raw, CPU-compressed, and GPU-compressed payload blocks.
-bool block_kind_has_payload(BlockKind kind);
+inline constexpr bool block_kind_has_payload(BlockKind kind) noexcept {
+    return kind != BlockKind::Fill && minimum_archive_version_for_kind(kind) != 0U;
+}
 
 // Purpose: Encode a chunk with the bounded CPU archive codec.
 // Inputs: `input` is uncompressed data and `options` controls block size, workers, and codec effort.
@@ -122,7 +125,7 @@ EncodedBlockBatch encode_owned_block_batch_cpu(std::vector<std::byte> input,
 
 // Purpose: Detect whether a block table contains a CPU-only compression kind.
 // Inputs: `blocks` is a validated or soon-to-be-validated native FLZIP block table.
-// Outputs: Returns true when any block uses Deflate, Zstandard or the structured CPU codec.
+// Outputs: Returns true when any block uses a CPU-only compression method.
 bool block_table_contains_cpu_only(std::span<const BlockDescriptor> blocks);
 
 // Purpose: Decode only CPU-compressed blocks into an already allocated decoded chunk buffer.

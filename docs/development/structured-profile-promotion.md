@@ -472,10 +472,10 @@ Next:
    configured-frame size equivalence and identical admission
    can be proven. Count every base/high/structured frame and
    allocated buffer. Keep the ordinary and scratch modes exact.
-3. Evaluate the pinned LZMA SDK encoder on the earlier independent
-   general holdouts, including memory and creation/restore time;
-   its larger structured losses must never replace proven
-   structured winners.
+3. Retain the now-qualified pinned SDK general holdout results and
+   continue reducing unnecessary work; the explicit complete CPU
+   portfolio improves all 21 general inputs without replacing any
+   of nine structured winners. [Native LZMA2 study](alternate-ordinary-codec-research.md#pinned-sdk-and-native-portfolio-checkpoint)
 4. Measure matched native archive operations at multiple worker
    counts on the reference machine, including mixed structured
    and general data, memory pressure, cancel latency, selected
