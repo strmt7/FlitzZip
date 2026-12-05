@@ -1176,4 +1176,57 @@ try {
     }
     Remove-Item -LiteralPath $resolvedArtifactRoot -Recurse -Force
 }
+# Qualify the opt-in comparative fixtures without writing workload files.
+$comparisonAst = [Management.Automation.Language.Parser]::ParseFile(
+    (Join-Path $PSScriptRoot 'compare_format_sizes.ps1'), [ref]$tokens, [ref]$parseErrors)
+if ($parseErrors.Count -ne 0) { throw 'Comparison size script did not parse.' }
+$comparisonDefinitions = $comparisonAst.FindAll({ param($node)
+    $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
+    $node.Name -in @('Get-ComparisonSourceBuffer', 'Get-ComparisonZstdLevel')
+}, $false)
+if ($comparisonDefinitions.Count -ne 2) { throw 'Missing comparison fixture functions.' }
+foreach ($definition in $comparisonDefinitions) { . ([scriptblock]::Create($definition.Extent.Text)) }
+$mappedLevels = @(1, 2, 3, 4, 5, 9, 15, 19, 22)
+for ($effort = 1; $effort -le 9; $effort++) {
+    if ((Get-ComparisonZstdLevel -Level $effort) -ne $mappedLevels[$effort - 1]) {
+        throw "Unexpected standalone Zstandard mapping for effort $effort."
+    }
+}
+$comparisonHash = [Security.Cryptography.SHA256]::Create()
+try {
+    $exact = Get-ComparisonSourceBuffer -Count 1MB -FixtureProfile ExactPattern
+    $sparse = Get-ComparisonSourceBuffer -Count 1MB -FixtureProfile SparsePattern
+    if ($exact.Length -ne 1MB -or $sparse.Length -ne 1MB -or $exact[63] -ne 63 -or $exact[64] -ne 0) {
+        throw 'Unexpected exact-pattern fixture extent or motif.'
+    }
+    foreach ($offset in @(4096, (4096 + 512KB))) {
+        if ($sparse[$offset] -ne ($exact[$offset] -bxor 128)) {
+            throw 'Sparse fixture missed a deterministic patch.'
+        }
+        $sparse[$offset] = $exact[$offset]
+    }
+    if ([Convert]::ToBase64String($comparisonHash.ComputeHash($sparse)) -cne
+        [Convert]::ToBase64String($comparisonHash.ComputeHash($exact))) {
+        throw 'Sparse fixture differs outside the expected patches.'
+    }
+    $repeated = Get-ComparisonSourceBuffer -Count 16MB -FixtureProfile RepeatedBlock
+    $first = [byte[]]::new(8MB)
+    $second = [byte[]]::new(8MB)
+    [Array]::Copy($repeated, 0, $first, 0, 8MB)
+    [Array]::Copy($repeated, 8MB, $second, 0, 8MB)
+    if ([Convert]::ToBase64String($comparisonHash.ComputeHash($first)) -cne
+        [Convert]::ToBase64String($comparisonHash.ComputeHash($second))) {
+        throw 'Repeated-block fixture does not contain identical full blocks.'
+    }
+    $near = Get-ComparisonSourceBuffer -Count 16MB -FixtureProfile NearBlock
+    if ($near[10MB] -ne ($repeated[10MB] -bxor 2)) { throw 'Near-block fixture missed its changed byte.' }
+    $near[10MB] = $repeated[10MB]
+    if ([Convert]::ToBase64String($comparisonHash.ComputeHash($near)) -cne
+        [Convert]::ToBase64String($comparisonHash.ComputeHash($repeated))) {
+        throw 'Near-block fixture differs outside the expected changed byte.'
+    }
+} finally {
+    $comparisonHash.Dispose()
+}
+
 Write-Output "benchmark_reporting status=passed"

@@ -115,6 +115,28 @@ exact requested name/command pairs and zero-exit wall-time samples.
 Do not reuse the GPU timing driver's old export or package identity
 as evidence for the new diagnostic driver.
 
+For a bounded synthetic complete-size comparison of the current native
+patterns and repeated blocks, provision both ArchiveReaders and
+CurrentComparators and use the existing size tool:
+
+```powershell
+tools\compare_format_sizes.ps1 -CurrentZstd -SizeKiB 16384,65536 `
+    -Profiles ExactPattern,SparsePattern,RepeatedBlock,NearBlock,Incompressible `
+    -Levels 1,2,3,4,5,6,7,8,9 -Formats flzip,zst
+```
+
+The new profiles are opt-in. ExactPattern repeats a 64-byte motif;
+SparsePattern changes one byte every 512 KiB after offset 4096.
+RepeatedBlock repeats one seeded 8 MiB opaque unit, while NearBlock
+changes a byte in each later unit. The latter two are meaningful at
+16 MiB or more. The source hashes and complete archive readbacks
+remain part of the existing size records. The Zstd peer uses the same
+mapped codec levels as the product's Zstd stream, including ultra 22
+at product effort 9. This does not make FLZIP and Zstd equal-effort
+algorithms. The command writes bounded diagnostic fixtures and
+archives; use RAM-only memory-benchmark for throughput and avoid
+unnecessary physical-drive writes.
+
 The manifest has exactly `schema_version: 1`, `name`, `files` and `cases`.
 Each file has `name`, exact `bytes` and `sha256`, a catalog `subject`, a
 `source_url` matching that subject's reviewed evidence, and `transformation`

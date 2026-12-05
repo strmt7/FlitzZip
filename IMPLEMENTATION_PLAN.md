@@ -72,6 +72,9 @@ were exercised, including exact-cache refusal controls. Actual Windows
 Hyperfine under Wine confirmed the startup gap (90.51 vs 12.22 ms in
 five raw version-only samples). The product runtime is unchanged.
 [Current comparator procedure](docs/comparative-benchmark-methodology.md#replacement-input-manifest)
+The existing complete-size comparison now exposes opt-in exact/sparse
+64-byte motifs, repeated/near 8 MiB opaque blocks, all nine mapped Zstd
+efforts and the current standalone peer without changing its defaults.
 
 The December 5 comparison used current 7-Zip 26.06, standalone Zstd 1.6.0,
 Hyperfine 2.0.0, DiskSpd 2.3 and fio 3.43. All 56 measured/preflight

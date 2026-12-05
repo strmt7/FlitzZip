@@ -1,12 +1,13 @@
 param(
     [string]$Configuration = 'Release',
     [ValidateSet(4, 1024, 16384, 65536)][int[]]$SizeKiB = @(4, 1024),
-    [ValidateSet('Text', 'SparseRecord', 'Incompressible')][string[]]$Profiles = @('Text', 'SparseRecord', 'Incompressible'),
-    [ValidateSet(1, 5, 9)][int[]]$Levels = @(5),
+    [ValidateSet('Text', 'SparseRecord', 'Incompressible', 'ExactPattern', 'SparsePattern', 'RepeatedBlock', 'NearBlock')][string[]]$Profiles = @('Text', 'SparseRecord', 'Incompressible'),
+    [ValidateSet(1, 2, 3, 4, 5, 6, 7, 8, 9)][int[]]$Levels = @(5),
     [ValidateSet(256, 512, 1024, 2048, 4096, 8192, 16384)][int]$NativeBlockSizeKiB = 8192,
     [string[]]$Formats = @(),
     [string]$OutputJson = '',
-    [string]$SevenZipPath = ''
+    [string]$SevenZipPath = '',
+    [switch]$CurrentZstd
 )
 
 # Purpose: Compare exact, verified archive sizes across writable formats and independent open-source tools.
@@ -18,11 +19,23 @@ $cli = Join-Path $repo "build\$Configuration\flitzzip_cli.exe"
 $sevenZip = if ($SevenZipPath) { [IO.Path]::GetFullPath($SevenZipPath) } else {
     Join-Path $repo 'out\tools\7zip-26.06\x64\7za.exe'
 }
-$zstd = Join-Path $repo 'out\tools\zstd-v1.5.7-win64\zstd.exe'
+$zstd = if ($CurrentZstd) { Join-Path $repo 'out\tools\zstd-v1.6.0-win64\zstd.exe' } else {
+    Join-Path $repo 'out\tools\zstd-v1.5.7-win64\zstd.exe'
+}
 $bsdtar = (Get-Command tar.exe -ErrorAction Stop).Source
 foreach ($tool in @($cli, $sevenZip, $zstd, $bsdtar)) {
     if (-not (Test-Path -LiteralPath $tool -PathType Leaf)) {
         throw "Comparison tool is unavailable: $tool. Run tools\bootstrap_comparison_tools.ps1 for pinned 7-Zip and Zstandard tools."
+    }
+}
+if ($CurrentZstd) {
+    $notice = Join-Path (Split-Path -Parent $zstd) 'LICENSE'
+    if ((Get-FileHash -LiteralPath $zstd -Algorithm SHA256).Hash -ne
+        '9BCB7C177AEAC2CAC5855683281AF2DAD59485BB45A43BEA1E7716684AE2B408' -or
+        -not (Test-Path -LiteralPath $notice -PathType Leaf) -or
+        (Get-FileHash -LiteralPath $notice -Algorithm SHA256).Hash -ne
+        '7055266497633C9025B777C78EB7235AF13922117480ED5C674677ADC381C9D8') {
+        throw 'Current standalone Zstandard executable or notice does not match the reviewed pin.'
     }
 }
 $formatRows = @(
@@ -59,11 +72,20 @@ function Invoke-ComparisonTool {
     }
 }
 
-# Purpose: Fill one at-most-64-MiB source file with a reproducible, explicitly named data shape.
-# Inputs: `Path`, byte `Count`, and `Profile` define the owned fixture.
-# Outputs: Writes exactly `Count` bytes with fixed file timestamps and returns its SHA-256 hash.
-function Initialize-ComparisonSource {
-    param([string]$Path, [int]$Count, [string]$FixtureProfile)
+# Purpose: Match the product's Zstandard backend effort for independent size comparisons.
+# Inputs: Product effort 1 through 9.
+# Outputs: Corresponding standalone Zstandard level, including the ultra range.
+function Get-ComparisonZstdLevel {
+    param([ValidateRange(1, 9)][int]$Level)
+    return @(1, 2, 3, 4, 5, 9, 15, 19, 22)[$Level - 1]
+}
+
+# Purpose: Produce a bounded deterministic input without touching the filesystem.
+# Inputs: Positive source byte count and an explicitly supported profile.
+# Outputs: Exactly Count source bytes, or throws on an unsupported declaration.
+function Get-ComparisonSourceBuffer {
+    param([int]$Count, [string]$FixtureProfile)
+    if ($Count -lt 1 -or $Count -gt 64MB) { throw 'Comparison fixture size is outside the supported range.' }
     $bytes = [byte[]]::new($Count)
     if ($FixtureProfile -eq 'Text') {
         $pattern = [Text.Encoding]::UTF8.GetBytes("FlitzZip comparative text corpus. Deterministic line with markup, paths, numbers 0123456789.`n")
@@ -79,9 +101,44 @@ function Initialize-ComparisonSource {
         for ($offset = 1024; $offset -lt $Count; $offset += $motif.Length) {
             $bytes[$offset] = $bytes[$offset] -bxor [byte](1 + [int]($offset / $motif.Length) % 255)
         }
-    } else {
+    } elseif ($FixtureProfile -eq 'Incompressible') {
         [Random]::new(912817).NextBytes($bytes)
+    } elseif ($FixtureProfile -in @('ExactPattern', 'SparsePattern', 'RepeatedBlock', 'NearBlock')) {
+        if ($FixtureProfile -in @('ExactPattern', 'SparsePattern')) {
+            $unit = [byte[]](0..63)
+        } else {
+            $unit = [byte[]]::new([Math]::Min(8MB, $Count))
+            [Random]::new(912817).NextBytes($unit)
+        }
+        $filled = [Math]::Min($unit.Length, $Count)
+        [Array]::Copy($unit, 0, $bytes, 0, $filled)
+        while ($filled -lt $Count) {
+            $copy = [Math]::Min($filled, $Count - $filled)
+            [Array]::Copy($bytes, 0, $bytes, $filled, $copy)
+            $filled += $copy
+        }
+        if ($FixtureProfile -eq 'SparsePattern') {
+            for ($offset = 4096; $offset -lt $Count; $offset += 512KB) {
+                $bytes[$offset] = [byte]($bytes[$offset] -bxor 128)
+            }
+        } elseif ($FixtureProfile -eq 'NearBlock') {
+            for ($start = 8MB; $start -lt $Count; $start += 8MB) {
+                $offset = $start + [Math]::Min(2MB, $Count - $start - 1)
+                $bytes[$offset] = [byte]($bytes[$offset] -bxor (1 + [int]($start / 8MB)))
+            }
+        }
+    } else {
+        throw "Unsupported comparison fixture profile: $FixtureProfile"
     }
+    return ,$bytes
+}
+
+# Purpose: Write one reproducible source with fixed timestamps.
+# Inputs: Owned source path, bounded byte count and selected fixture profile.
+# Outputs: Writes exactly Count bytes and returns their SHA-256 hash.
+function Initialize-ComparisonSource {
+    param([string]$Path, [int]$Count, [string]$FixtureProfile)
+    $bytes = Get-ComparisonSourceBuffer -Count $Count -FixtureProfile $FixtureProfile
     [IO.File]::WriteAllBytes($Path, $bytes)
     $hash = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
     $timestamp = [DateTime]::SpecifyKind([DateTime]::new(2000, 1, 1), [DateTimeKind]::Utc)
@@ -295,7 +352,7 @@ try {
             }
             if ('zst' -in $formatRows.Key) {
                 foreach ($level in $Levels) {
-                    $mapped = @{ 1 = 1; 5 = 5; 9 = 22 }[$level]
+                    $mapped = Get-ComparisonZstdLevel -Level $level
                     $create = @('-q', '-f')
                     if ($mapped -gt 19) { $create += '--ultra' }
                     $create += @("-$mapped", 'source.bin', '-o', '{archive}')
