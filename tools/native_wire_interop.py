@@ -19,14 +19,22 @@ BLOCK = struct.Struct("<BBIQI")
 
 # Each real file lists its expected wire methods and the exact bytes for each block.
 # None marks a directory, while an empty tuple marks a zero-byte regular file.
-BLOCK_BYTES = 256 * 1024
+BLOCK_BYTES = 512 * 1024
+SPARSE_MOTIF = (b"abc" * (BLOCK_BYTES // 3 + 1))[:BLOCK_BYTES]
+SPARSE_DATA = SPARSE_MOTIF[: BLOCK_BYTES // 2] + b"Z" + SPARSE_MOTIF[BLOCK_BYTES // 2 + 1 :]
 FIXTURE = {
     "input/": None,
     "input/00-café.bin": ((0, b"\x00\x01\xfe\x11\xe2"),),
     "input/empty.bin": (),
+    "input/pattern.bin": ((3, b"abc" * 42 + b"a"),),
+    "input/sparse.bin": ((7, SPARSE_DATA),),
     "input/空/": None,
     "input/空/empty-dir/": None,
-    "input/空/mixed.bin": ((8, b"abcddcba" * (BLOCK_BYTES // 8)), (1, b"F" * BLOCK_BYTES), (2, b"abc" * 42 + b"a")),
+    "input/空/mixed.bin": (
+        (8, b"abcddcba" * (BLOCK_BYTES // 8)),
+        (1, b"F" * BLOCK_BYTES),
+        (2, b"abcdefghijk" * 11 + b"abcdef"),
+    ),
 }
 
 # A hand-assembled version-one archive. Each line is a complete wire record or its payload.
@@ -93,6 +101,22 @@ def decode_cpu_block(method: int, fill: int, encoded: bytes, size: int, zstd: ct
         decoded = stream.decompress(encoded, size + 1)
         if stream.eof and not stream.unused_data and not stream.unconsumed_tail:
             return decoded
+    if method == 3 and 2 <= len(encoded) <= 256 and len(encoded) < size:
+        return (encoded * ((size + len(encoded) - 1) // len(encoded)))[:size]
+    if method == 7 and 8 < len(encoded) < size:
+        period, patches = struct.unpack_from("<II", encoded)
+        if not 2 <= period <= 16 * 1024 or period >= size or patches == 0 or len(encoded) != 8 + period + 5 * patches:
+            raise ValueError("unexpected sparse fixture layout")
+        motif = encoded[8 : 8 + period]
+        decoded = bytearray((motif * ((size + period - 1) // period))[:size])
+        previous = period - 1
+        for patch in range(patches):
+            position, value = struct.unpack_from("<IB", encoded, 8 + period + patch * 5)
+            if not previous < position < size or decoded[position] == value:
+                raise ValueError("unexpected sparse fixture patch")
+            decoded[position] = value
+            previous = position
+        return bytes(decoded)
     if method == 8 and 0 < len(encoded) < size:
         if zstd.ZSTD_findFrameCompressedSize(encoded, len(encoded)) != len(encoded):
             raise ValueError("expected exactly one Zstandard frame")
@@ -261,11 +285,11 @@ def run(cli: Path, work_root: Path | None, zstd: ctypes.CDLL) -> None:
         subprocess.run(
             [cli, *options, "--output", archive, root / "input"], stdout=subprocess.DEVNULL, check=True, timeout=120
         )
-        # The complete source is 513 KiB rounded up. Even storing every block raw fits with metadata in 1 MiB.
-        if archive.stat().st_size > 1024 * 1024:
+        # Three full 512 KiB blocks plus short entries and metadata fit within 2 MiB even without compression.
+        if archive.stat().st_size > 2 * 1024 * 1024:
             raise ValueError("unexpected size for the fixed fixture")
         check_wire(archive.read_bytes(), zstd)
-        check_recovery(cli, archive, root / "restored", entries, 6, (0, 1, 2, 8))
+        check_recovery(cli, archive, root / "restored", entries, 6, (0, 1, 2, 3, 7, 8))
         member = "input/空/mixed.bin"
         check_selected_recovery(cli, archive, root / "selected", member, b"".join(data for _, data in FIXTURE[member]))
         legacy = root / "legacy.suzip"
@@ -290,7 +314,7 @@ def main() -> None:
     cli = args.cli.resolve(strict=True)
     zstd = open_zstd(args.zstd_library or cli.with_name("libzstd.dll"))
     run(cli, args.work_root, zstd)
-    print("compat_interop format=flzip wire_version=6 methods=0,1,2,8 status=passed")
+    print("compat_interop format=flzip wire_version=6 methods=0,1,2,3,7,8 status=passed")
     print("compat_interop format=flzip wire_version=1 methods=0 status=passed")
     for version, method, _, _ in COMPOSITIONS:
         print(f"compat_interop format=flzip wire_version={version} methods={method} status=passed")

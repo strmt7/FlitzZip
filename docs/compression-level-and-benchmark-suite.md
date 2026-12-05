@@ -120,7 +120,16 @@ all trial compression only when the motif is strictly smaller than both
 the raw block and the minimum possible complete zlib (eight bytes) or
 [Zstandard](https://www.rfc-editor.org/rfc/rfc8878) (nine bytes) frame.
 The bounded prefix test is followed by a complete equality check. If it
-fails, the original search proceeds without weakening any codec effort.
+fails, the CPU can consider an exact sparse variant. RFC 8878 limits
+decoded Zstandard blocks to 128 KiB and requires a three-byte header per
+block plus at least six frame bytes. For input length N, a single frame
+therefore requires at least 6 + 3 × ceil(N / 131072) bytes, even ignoring
+all block content. The existing version-five sparse payload uses eight
+header bytes, the motif of p bytes and five bytes per differing position.
+Only when its complete size is strictly below both the frame lower bound
+and N can CPU creation skip the Zstandard trials. A period-aligned
+comparison stripe records every exact difference, stopping if the budget
+cannot hold the next patch. The original search handles all other inputs.
 
 Other non-uniform CPU blocks of at least 4 KiB use the pinned Zstandard
 runtime; shorter blocks use miniz Deflate. Both evaluate policies from effort one through

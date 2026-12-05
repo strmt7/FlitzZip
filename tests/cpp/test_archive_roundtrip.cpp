@@ -1570,6 +1570,81 @@ TEST_CASE(flzip_cpu_short_patterns_use_existing_wire_encoding) {
     }
 }
 
+// Purpose: Preserve exact codec winners when the sparse shortcut cannot prove a smaller representation.
+// Inputs: 512 KiB and 8 MiB motifs with patch counts below, at and above the Zstandard header-size bound.
+// Outputs: Canonical sparse payloads within the proven budget, exact fallback otherwise and lossless recovery.
+TEST_CASE(flzip_cpu_sparse_short_patterns_obey_frame_lower_bound) {
+    for (const auto size : {512U * 1024U, 8U * 1024U * 1024U}) {
+        const auto maximum_patches = size == 512U * 1024U ? 1U : 37U;
+        for (const auto count : {0U, 1U, maximum_patches, maximum_patches + 1U}) {
+            std::vector<std::byte> source(size);
+            for (std::size_t i = 0U; i < source.size(); ++i) {
+                source[i] = static_cast<std::byte>(i % 3U);
+            }
+            std::vector<std::uint32_t> positions;
+            for (std::uint32_t patch = 0U; patch < count; ++patch) {
+                const auto position = 64U + patch * ((size - 128U) / count);
+                positions.push_back(position);
+                source[position] = std::byte{0xFE};
+            }
+            for (const auto effort : {1, 5, 9}) {
+                const flitzzip::ArchiveCodecOptions options{.block_size = size, .compression_level = effort};
+                const auto encoded = flitzzip::encode_chunk_cpu(source, options);
+                REQUIRE_EQ(encoded.blocks.size(), 1U);
+                const auto& block = encoded.blocks.front();
+                if (count == 0U) {
+                    REQUIRE_EQ(block.kind, flitzzip::BlockKind::Pattern);
+                    REQUIRE_EQ(encoded.payload.size(), 3U);
+                } else if (count <= maximum_patches) {
+                    REQUIRE_EQ(block.kind, flitzzip::BlockKind::GpuSparsePattern);
+                    REQUIRE_EQ(encoded.payload.size(), 11U + 5U * count);
+                    const auto sparse = flitzzip::parse_sparse_pattern_block(encoded.payload, size);
+                    REQUIRE_EQ(sparse.motif.size(), 3U);
+                    REQUIRE_EQ(sparse.patch_count, count);
+                    for (std::size_t patch = 0U; patch < positions.size(); ++patch) {
+                        REQUIRE_EQ(flitzzip::read_sparse_u32(sparse.patches, patch * 5U), positions[patch]);
+                    }
+                    bool discarded_lower_effort = false;
+                    REQUIRE_TRUE(encoded.payload.size() <
+                                 cpu_archive_effort_frame_oracle(source, effort, discarded_lower_effort).size());
+                } else {
+                    REQUIRE_TRUE(block.kind != flitzzip::BlockKind::GpuSparsePattern);
+                    bool discarded_lower_effort = false;
+                    REQUIRE_EQ(encoded.payload,
+                               cpu_archive_effort_frame_oracle(source, effort, discarded_lower_effort));
+                }
+                std::vector<std::byte> decoded(source.size());
+                flitzzip::decode_chunk_cpu(encoded.payload, encoded.blocks, decoded, options);
+                REQUIRE_EQ(decoded, source);
+            }
+        }
+    }
+}
+
+// Purpose: Bound failed sparse hypotheses when a repeating prefix belongs to opaque data.
+// Inputs: A full 1 MiB block with a fourteen-byte short motif followed by deterministic opaque data.
+// Outputs: Original codec winner and exact recovery; no provisional sparse payload is published.
+TEST_CASE(flzip_cpu_sparse_short_pattern_dense_control) {
+    std::vector<std::byte> source(1024U * 1024U);
+    std::uint32_t state = 0x1759BA61U;
+    for (std::size_t i = 0U; i < source.size(); ++i) {
+        state ^= state << 13U;
+        state ^= state >> 17U;
+        state ^= state << 5U;
+        source[i] = static_cast<std::byte>(i < 14U ? i % 3U : state & 255U);
+    }
+    for (const auto effort : {1, 5, 9}) {
+        const flitzzip::ArchiveCodecOptions options{.block_size = 1024U * 1024U, .compression_level = effort};
+        const auto encoded = flitzzip::encode_chunk_cpu(source, options);
+        REQUIRE_TRUE(encoded.blocks.front().kind != flitzzip::BlockKind::GpuSparsePattern);
+        bool discarded_lower_effort = false;
+        REQUIRE_EQ(encoded.payload, cpu_archive_effort_frame_oracle(source, effort, discarded_lower_effort));
+        std::vector<std::byte> decoded(source.size());
+        flitzzip::decode_chunk_cpu(encoded.payload, encoded.blocks, decoded, options);
+        REQUIRE_EQ(decoded, source);
+    }
+}
+
 // Purpose: Exercise scratch growth and reuse across both CPU codecs with independently computed frame winners.
 // Inputs: Alternating short/full block sizes, compressible data, opaque data and exact patterns, at all nine efforts.
 // Outputs: Exact complete payload, per-block CRCs and decoded source; no unused trial bytes enter the archive.

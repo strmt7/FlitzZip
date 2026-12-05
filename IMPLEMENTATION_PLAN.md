@@ -32,6 +32,16 @@ benefit across random and opaque controls; the existing production
 workspace is retained. Its independent unequal-block oracle test remains.
 [Trial evidence](docs/development/competitive-performance.md#rejected-scratch-allocation-trial)
 
+The next CPU shortcut selects existing sparse motifs only when their
+complete payload beats a mathematical Zstandard frame-size floor.
+The 8 MiB 37-change control fell from 911 to 299 bytes (Zstd: 815)
+and the edited flat-color BMP from 5,060 to 1,190 (Zstd: 4,787).
+Eight controls remained byte-identical; 252 application readbacks
+and 180 RAM records including two 64 MiB holdouts passed.
+The independent package reader now covers both Pattern and Sparse
+pattern alongside Raw, Fill, Deflate and Zstd.
+[Sparse crossover evidence](docs/development/competitive-performance.md#native-cpu-sparse-pattern-crossover)
+
 The December 5 comparison used current 7-Zip 26.06, standalone Zstd 1.6.0,
 Hyperfine 2.0.0, DiskSpd 2.3 and fio 3.43. All 56 measured/preflight
 application readback checks matched. The 305-file ZIP and its single TAR

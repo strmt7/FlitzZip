@@ -42,8 +42,10 @@ explicit:
   actual execution backend. Version 2 adds GPU static-prefix blocks for low-entropy
   byte streams. Version 3 adds adaptive GPU-prefix blocks with bounded
   per-block codebooks for stronger required-HIP compression levels. Version 4
-  adds GPU dictionary blocks and longer pattern motifs. Version 5 adds GPU
-  sparse-pattern blocks. Version 6 adds CPU-only Zstandard frames as block kind
+  adds GPU dictionary blocks and longer pattern motifs. Version 5 adds
+  sparse-pattern blocks. CPU creation can emit the same kind when the
+  complete sparse payload provably beats the Zstandard frame lower bound;
+  the existing GPU decoder format is unchanged. Version 6 adds CPU-only Zstandard frames as block kind
   8. Version 7 adds GPU long-sparse-pattern blocks as kind 9, with motifs
   longer than 16 KiB and at most 1 MiB. Version 8 adds GPU Huffman blocks as
   kind 10. Each Huffman block stores a complete 4096-entry, two-byte-per-entry
@@ -200,8 +202,8 @@ verification and inspection retain their archive-wide header checks.
 To check the CPU writer on a Windows developer build, run
 `tools\compatibility_interop_smoke.ps1 -Configuration Release`. Its native
 fixture uses the public CLI to create a version-six archive with Raw, Fill,
-zlib-wrapped Deflate and Zstandard blocks, UTF-8 paths, an empty file and an
-empty directory. A Python check reads the wire fields, decodes each block and
+zlib-wrapped Deflate, Pattern, Sparse pattern and Zstandard blocks, UTF-8
+paths, an empty file and an empty directory. A Python check reads the wire fields, decodes each block and
 compares its bytes and the complete file CRCs with the known fixture. It uses
 64-bit Python's zlib module and the upstream frame API in the x64 build's
 `libzstd.dll`. The shipped CLI also inspects, verifies and restores the six

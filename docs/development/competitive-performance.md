@@ -937,3 +937,92 @@ pinned product DLL. For a later dictionary/grouped-archive experiment,
 compare independent complete archive sizes, index overhead, bounded
 dictionary lifetime and exact selective readback with both runtime
 versions before making a dependency or format decision.
+
+## Native CPU sparse-pattern crossover
+
+The short-pattern shortcut now also admits a sparse representation when
+its entire payload is provably smaller than any complete Zstandard frame
+for the same block. [RFC 8878 section 3.1.1.2.4](https://www.rfc-editor.org/rfc/rfc8878#section-3.1.1.2.4)
+bounds decoded blocks at 128 KiB; each block has a three-byte header
+and each frame at least six framing bytes. For N decoded bytes, the
+header-only lower bound is 6 + 3 × ceil(N / 131072). A native sparse
+payload costs 8 + p + 5q bytes for motif length p and q exact patches.
+The shortcut requires strict savings against both N and that lower
+bound. It counts every differing byte in order using a period-aligned
+4 KiB comparison stripe and stops when the next patch cannot fit.
+For an 8 MiB period-three input the strict limit permits 37 patches;
+38 must fall back to the original codec search. No heuristic size
+estimate, loss, GPU execution, new block method or version is involved.
+
+A separate Release candidate (SHA-256
+2a3fb4c4f5893c11c4f76ea1969330c065efa7e4ca901781dd33cea1f6901709)
+was compared with the previous short-pattern executable and standalone
+Zstd 1.6.0, on the same Wine/RAM/one-worker/8 MiB block/effort-five
+configuration. One warmup and five measured runs per tool, with
+alternating order, produced 252 byte-exact archive readbacks. The
+previous executable verified and restored every new archive.
+
+| Input | Previous FLZIP bytes | Sparse FLZIP bytes | Zstd bytes | Previous/current/peer create median (ms) |
+| --- | ---: | ---: | ---: | --- |
+| Last byte changed | 885 | 120 | 791 | 158.6 / 124.5 / 20.5 |
+| Middle byte changed | 888 | 122 | 793 | 134.1 / 126.8 / 21.6 |
+| Quarter byte changed | 889 | 123 | 793 | 128.8 / 133.0 / 20.0 |
+| 37 scattered changes | 911 | 299 | 815 | 139.9 / 127.7 / 20.8 |
+| 38 scattered changes | 897 | 897 | 801 | 134.7 / 135.1 / 19.9 |
+| 1,000 scattered changes | 899 | 899 | 801 | 139.1 / 141.3 / 23.2 |
+| 8 MiB zeros, one change | 388 | 119 | 288 | 149.3 / 121.8 / 21.5 |
+| Deceptive prefix, opaque remainder | 8,388,717 | 8,388,717 | 8,388,814 | 141.5 / 151.5 / 28.3 |
+| Edited flat-color BMP | 5,060 | 1,190 | 4,787 | 207.2 / 157.7 / 44.2 |
+| Random | 8,388,707 | 8,388,707 | 8,388,814 | 139.3 / 144.0 / 24.6 |
+| Mixed TAR | 2,699,146 | 2,699,146 | 2,699,188 | 233.2 / 197.4 / 45.5 |
+| Exact period three | 184 | 184 | 3,122 | 140.6 / 138.8 / 32.2 |
+| Fill | 97 | 97 | 279 | 129.6 / 120.1 / 20.6 |
+| Original flat-color BMP | 1,048 | 1,048 | 4,717 | 199.0 / 171.8 / 40.7 |
+
+Modified period-three controls are 8 MiB with changes spaced from offset
+64; the opaque prefix control has fourteen repeating bytes followed by
+seeded random bytes. The edited BMP adds four single-byte changes in
+each of five full pixel blocks of the valid flat-color image. It is a
+synthetic graphic, not a natural photo. Six inputs improved in complete
+archive size; all eight controls remained byte-identical to the
+previous build. Control wall-time ranges overlap. The standalone peer
+still wins end-to-end time in this short diagnostic.
+
+The production memory-only benchmark covered 13 of these inputs, with
+156 exact-source records, CPU-only execution and zero workload disk
+writes. Median codec-encode worker times (ms):
+
+| Input | Previous | Sparse |
+| --- | ---: | ---: |
+| Last change | 12.16 | 3.04 |
+| Middle change | 12.69 | 3.05 |
+| Quarter change | 12.44 | 3.33 |
+| 37 changes | 12.41 | 3.23 |
+| 38 changes | 12.64 | 12.79 |
+| 1,000 changes | 12.18 | 12.63 |
+| Zeros, one change | 16.77 | 3.10 |
+| Deceptive prefix | 16.92 | 20.04 |
+| Edited BMP | 51.28 | 26.99 |
+| Random | 17.30 | 16.98 |
+| Mixed TAR | 79.38 | 80.06 |
+| Exact period three | 12.48 | 12.14 |
+| Fill | 3.09 | 3.00 |
+
+Five sparse-input ranges did not overlap; the quarter-change and
+all control ranges overlap. Two additional 64 MiB holdouts repeated
+a deceptive prefix in every 8 MiB opaque block, or clustered 40
+changes near each period-three block's end. Twenty-four RAM records
+preserved identical archive sizes. Codec medians were 116.05/107.06 ms
+and 68.51/69.68 ms respectively; both ranges overlap. Retain the
+deceptive-prefix loss and these limits before native Windows timing.
+
+The package's independent Python wire reader now decodes both existing
+pattern types instead of assuming that CPU creation emits only four
+kinds. The fixed version-six fixture contains methods 0, 1, 2, 3, 7,
+and 8, preserving explicit Deflate and Zstandard controls. Actual
+Windows Python 3.14.8 under Wine passed all six methods and the
+legacy/composition and staged-member readbacks. This addresses the
+earlier hosted package-check method expectation. Source, command and
+raw records are retained locally in
+competitive-cpu/dec05-native-sparse-pattern. No GPU qualification or
+publication was performed.
