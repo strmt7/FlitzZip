@@ -1344,3 +1344,76 @@ not establish native Windows hardware timing. The improvement is
 reuse of completed decode work, not a ratio or wire-format change.
 Raw samples, source hashes, build/fixture commands and probe source
 are retained in competitive-cpu/dec05-native-decode-reuse.
+
+### Transfer ownership of contiguous raw CPU restore windows
+
+The CPU extraction pipeline now transfers its already-read heap payload
+into the completed decoded result when every block is raw, nonempty,
+bounded, contiguous and exactly covers the decoded extent. The entire
+entry has already passed the usual metadata admission. The new check
+also requires equal encoded/decoded sizes and exact window-relative
+offsets. Mixed, fill, pattern and compressed windows use the unchanged
+decoder. Backend selection, CRC calculation, ordered consumption,
+temporary-file publication and cancellation remain unchanged. The
+payload remains value-initialized before the exact read, isolating
+the copy-removal effect. A raw window avoids a second allocation of
+its full decoded size; this is an ownership property, not a measured
+process working-set reduction. Required-HIP dispatch is not changed.
+
+The application comparison used the previous `c833bbc` CPU reader,
+the candidate and (for two opaque inputs) official Zstd 1.6.0.
+All 126 real file readbacks passed. Each old/new native writer
+produced identical complete archive bytes. The independently parsed
+native index confirms all three opaque inputs consist entirely of raw
+blocks, while the mixed case alternates raw and native Zstd blocks.
+The 192 MiB multi-window fixture concatenates three existing seeded
+64 MiB opaque fixtures without changing bytes; it spans two default
+128 MiB decode windows. The remaining controls retain their original
+source identities. Timing used RAM-backed paths and one worker, with
+one warmup and six alternating measured extracts per lane.
+
+| Input | Previous/current whole process ms | Previous/current internal ms |
+| --- | --- | --- |
+| Unique opaque, 64 MiB | 198.3 / 166.2 | 87.7 / 63.6 |
+| Repeated opaque, 64 MiB | 199.1 / 177.3 | 92.7 / 67.9 |
+| Multi-window raw, 192 MiB | 378.2 / 309.9 | 260.4 / 200.7 |
+| Mixed raw/Zstd, 64 MiB | 247.7 / 231.2 | 129.2 / 121.6 |
+| Unique numeric | 258.3 / 238.7 | 142.4 / 132.3 |
+| Repeated mixed | 186.2 / 198.9 | 88.5 / 100.0 |
+| Repeated fill | 165.4 / 170.8 | 59.6 / 60.3 |
+| Repeated four-byte motif | 161.5 / 170.6 | 60.6 / 62.2 |
+
+The unique opaque internal ranges do not overlap; all other internal
+and whole-process ranges overlap. The higher repeated mixed/fill/motif
+medians remain in the record. Peer whole-process medians were 42.4 ms
+for unique opaque and 70.5 ms for multi-window raw, still faster than
+either product lane. The peer outputs were 67,110,414 and 201,331,214
+bytes versus 67,109,096 and 201,327,114 native bytes respectively.
+
+A separate 126-readback series alternated eight measured restores
+after one warmup, using the same native archives in both lanes.
+It also covered two workers/in-flight windows for 192 MiB and a
+64-file unique-opaque tree. All source manifests and archive hashes
+matched; no physical-storage throughput was inferred.
+
+| Input/workers | Previous/current whole process ms | Previous/current internal ms |
+| --- | --- | --- |
+| Unique opaque / 1 | 221.0 / 188.0 | 100.8 / 65.2 |
+| Multi-window raw / 1 | 392.2 / 295.0 | 270.1 / 189.6 |
+| Multi-window raw / 2 | 308.8 / 272.5 | 190.1 / 153.5 |
+| Mixed raw/Zstd / 1 | 262.5 / 276.9 | 139.4 / 160.7 |
+| Repeated mixed / 1 | 198.1 / 200.6 | 89.1 / 93.2 |
+| Unique numeric / 1 | 253.0 / 251.2 | 147.3 / 139.3 |
+| 64-file opaque tree / 1 | 346.4 / 348.4 | 249.1 / 238.8 |
+
+The two-worker multi-window internal ranges do not overlap. Other
+ranges overlap, including the mixed-window loss, which reverses the
+first series' mixed improvement. Keep the raw transfer because it
+eliminates materialization for whole admitted windows and reproduces
+the internal raw improvement across both series. Do not generalize
+the small-file or mixed effects, and repeat on physical Windows
+before making broad application-speed claims. The focused native
+archive test covers raw windows, mixed/fill fallback, an empty file,
+short tail, exact member selection, and both inline and queued
+schedules. Raw evidence and reproduction scripts remain locally in
+competitive-cpu/dec05-native-raw-window.

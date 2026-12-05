@@ -19,6 +19,7 @@
 #include "core/resource_limit_checks.hpp"
 #include "core/result.hpp"
 #include "core/sparse_pattern_block.hpp"
+#include "gpu/worker_phase_clock.hpp"
 
 #include <algorithm>
 #include <array>
@@ -58,9 +59,17 @@ struct EncodedArchiveChunk {
 };
 
 struct ArchiveDecodeWindow {
-    std::vector<std::byte> payload;
+    DecodedStorage payload;
+    std::size_t payload_size = 0;
     std::vector<BlockDescriptor> blocks;
     std::uint64_t decoded_size = 0;
+
+    // Purpose: Borrow the fully read payload while this window owns its allocation.
+    // Inputs: None.
+    // Outputs: Returns its exact byte extent, or empty if ownership was transferred.
+    [[nodiscard]] std::span<const std::byte> payload_bytes() const noexcept {
+        return payload ? std::span<const std::byte>(payload.get(), payload_size) : std::span<const std::byte>{};
+    }
 };
 
 struct DecodedCrcChunk {
@@ -342,13 +351,17 @@ class ArchivePayloadReader {
     std::optional<std::uint64_t> position_;
 };
 
-// Return an owned bounded payload window; admission precedes its allocation.
-std::vector<std::byte> read_payload_window(ArchivePayloadReader& reader, const ArchiveEntry& entry,
-                                           std::uint64_t archive_size, std::uint64_t relative_offset,
-                                           std::uint64_t size) {
+// Purpose: Read an admitted payload window into transferable heap ownership.
+// Inputs: Reader, admitted entry, archive size, relative byte offset and exact size.
+// Outputs: Fully read payload storage or an empty owner; a short read throws.
+DecodedStorage read_payload_window(ArchivePayloadReader& reader, const ArchiveEntry& entry, std::uint64_t archive_size,
+                                   std::uint64_t relative_offset, std::uint64_t size) {
     const auto offset = payload_window_offset(entry, archive_size, relative_offset, size);
-    std::vector<std::byte> payload(static_cast<std::size_t>(size));
-    reader.read(offset, payload);
+    if (size == 0U) {
+        return {};
+    }
+    DecodedStorage payload(new std::byte[static_cast<std::size_t>(size)]());
+    reader.read(offset, std::span(payload.get(), static_cast<std::size_t>(size)));
     return payload;
 }
 
@@ -367,13 +380,13 @@ ArchiveDecodeWindow read_entry_decode_window(ArchivePayloadReader& reader, const
     }
 
     const bool has_payload = payload_end > payload_start;
-    auto payload = read_payload_window(reader, entry, archive_size, has_payload ? payload_start : 0U,
-                                       has_payload ? payload_end - payload_start : 0U);
+    const auto payload_size = has_payload ? payload_end - payload_start : 0U;
+    auto payload = read_payload_window(reader, entry, archive_size, has_payload ? payload_start : 0U, payload_size);
     std::vector<BlockDescriptor> adjusted(blocks.begin(), blocks.end());
     for (auto& block : adjusted) {
         block.encoded_offset = block_has_payload(block.kind) ? block.encoded_offset - payload_start : 0U;
     }
-    return {std::move(payload), std::move(adjusted), decoded_size};
+    return {std::move(payload), static_cast<std::size_t>(payload_size), std::move(adjusted), decoded_size};
 }
 
 // Read bounded whole-block windows, then consume completed results in archive order. The producer owns
@@ -384,7 +397,7 @@ DecodeStreamResult stream_entry_windows(ArchivePayloadReader& reader, const Arch
                                         std::uint64_t archive_size, std::uint64_t decode_window_bytes,
                                         const GpuCodecOptions& gpu_options, const PipelineBudget& budget, Decode decode,
                                         Consume consume) {
-    using Result = std::invoke_result_t<Decode, const ArchiveDecodeWindow&, const GpuCodecOptions&>;
+    using Result = std::invoke_result_t<Decode, ArchiveDecodeWindow&, const GpuCodecOptions&>;
     DecodeStreamResult stream_result;
     std::deque<std::future<Result>> pending;
     const auto consume_decoded = [&](const Result& decoded) {
@@ -409,7 +422,7 @@ DecodeStreamResult stream_entry_windows(ArchivePayloadReader& reader, const Arch
             consume_decoded(decode(window, gpu_options));
             continue;
         }
-        pending.push_back(std::async(std::launch::async, [window = std::move(window), gpu_options, decode] {
+        pending.push_back(std::async(std::launch::async, [window = std::move(window), gpu_options, decode]() mutable {
             return decode(window, gpu_options);
         }));
         if (pending.size() >= budget.inflight_chunks) {
@@ -422,18 +435,52 @@ DecodeStreamResult stream_entry_windows(ArchivePayloadReader& reader, const Arch
     return stream_result;
 }
 
+// Purpose: Admit reuse of an already read raw payload as an exact decoded output window.
+// Inputs: Owned payload and its window-relative, previously admitted block descriptors.
+// Outputs: True only for nonempty contiguous raw blocks that cover the entire decoded extent.
+bool raw_window_is_contiguous(const ArchiveDecodeWindow& window) {
+    if (!window.payload || window.decoded_size != window.payload_size || window.decoded_size > kMaxArchiveChunkBytes ||
+        window.blocks.empty() || window.blocks.size() > kMaxBlocksPerEntry) {
+        return false;
+    }
+    std::size_t position = 0U;
+    for (const auto& block : window.blocks) {
+        if (block.kind != BlockKind::Raw || block.uncompressed_len == 0U ||
+            block.uncompressed_len > kMaxArchiveBlockBytes || block.encoded_len != block.uncompressed_len ||
+            block.encoded_offset != position || block.encoded_len > window.payload_size - position) {
+            return false;
+        }
+        position += block.encoded_len;
+    }
+    return position == window.payload_size;
+}
+
+// Purpose: Restore a window using the existing decode path or transfer its exact raw CPU payload.
+// Inputs: Window ownership and ordinary backend options; all metadata and read bounds have been admitted.
+// Outputs: Completed decoded storage and checksum; no output is published here.
+DecodedChunk restore_archive_window(ArchiveDecodeWindow& window, const GpuCodecOptions& options) {
+    if (options.force_cpu && !options.require_gpu && raw_window_is_contiguous(window)) {
+        validate_codec_block_size(options.block_size);
+        validate_native_compression_policy(options.compression_mode, options.compression_level, options.require_gpu,
+                                           options.force_cpu);
+        auto* telemetry = options.telemetry.get();
+        WorkerPhaseClock phase_clock{gpu_timing_requested(telemetry)};
+        const auto checksum = crc32(window.payload_bytes());
+        phase_clock.finish(
+            [&](auto elapsed) { record_owned_decode_stage_time(telemetry, OwnedDecodeStage::HostChecksum, elapsed); });
+        return {.storage = std::move(window.payload), .decoded_size = window.payload_size, .crc32 = checksum};
+    }
+    return decode_owned_chunk(window.payload_bytes(), window.blocks, static_cast<std::size_t>(window.decoded_size),
+                              options);
+}
+
 // Deliver only completed decoded bytes to the extraction writer.
 DecodeStreamResult decode_entry_streaming(ArchivePayloadReader& reader, const ArchiveEntry& entry,
                                           std::uint64_t archive_size, std::uint64_t decode_window_bytes,
                                           const GpuCodecOptions& gpu_options, const PipelineBudget& budget,
                                           const std::function<void(std::span<const std::byte>)>& consume) {
-    return stream_entry_windows(
-        reader, entry, archive_size, decode_window_bytes, gpu_options, budget,
-        [](const ArchiveDecodeWindow& window, const GpuCodecOptions& options) {
-            return decode_owned_chunk(window.payload, window.blocks, static_cast<std::size_t>(window.decoded_size),
-                                      options);
-        },
-        [&](const DecodedChunk& decoded) { consume(decoded.bytes()); });
+    return stream_entry_windows(reader, entry, archive_size, decode_window_bytes, gpu_options, budget,
+                                restore_archive_window, [&](const DecodedChunk& decoded) { consume(decoded.bytes()); });
 }
 
 // Purpose: Extend a CRC by a run of identical bytes without allocating or iterating over the decoded run.
@@ -467,7 +514,7 @@ std::optional<std::uint32_t> stored_archive_window_crc(const ArchiveDecodeWindow
     }
 
     std::uint32_t crc = 0;
-    const std::span<const std::byte> payload = window.payload;
+    const auto payload = window.payload_bytes();
     for (const auto& block : window.blocks) {
         if (block.kind == BlockKind::Fill) {
             crc = append_fill_crc(crc, block.fill_value, block.uncompressed_len);
@@ -493,7 +540,7 @@ DecodeStreamResult verify_entry_streaming(ArchivePayloadReader& reader, const Ar
                     return DecodedCrcChunk{.crc32 = *crc, .decoded_size = window.decoded_size};
                 }
             }
-            const auto crc = crc_decoded_chunk(window.payload, window.blocks, window.decoded_size, options);
+            const auto crc = crc_decoded_chunk(window.payload_bytes(), window.blocks, window.decoded_size, options);
             return DecodedCrcChunk{.crc32 = crc.crc32, .decoded_size = window.decoded_size, .gpu_used = crc.gpu_used};
         },
         [&](const DecodedCrcChunk& decoded) { consume_bytes(decoded.decoded_size); });

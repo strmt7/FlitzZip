@@ -126,6 +126,18 @@ medians and their follow-up results. Peer Zstd remains faster in short
 whole-process comparisons.
 [Decode reuse evidence](docs/development/competitive-performance.md#exact-adjacent-cpu-frame-restoration)
 
+Contiguous raw CPU restore windows now transfer the already admitted
+payload allocation into the completed decoded result instead of
+allocating a second full output buffer and copying it. CRC, ordered
+consumption and staged publication remain intact. Across two
+application series (252 readbacks), 64 MiB unique opaque internal
+restore fell from 87.7 to 63.6 ms and 100.8 to 65.2 ms; the 192 MiB
+two-worker internal restore fell from 190.1 to 153.5 ms. Control
+ranges overlap; retain the mixed-window adverse median and the
+near-neutral 64-file result. Standalone Zstd remains faster end to
+end in the two peer measurements.
+[Raw window evidence](docs/development/competitive-performance.md#transfer-ownership-of-contiguous-raw-cpu-restore-windows)
+
 #### Next native-machine competitive decisions
 
 1. Produce the ordinary CPU Release assembly and retain the exact build

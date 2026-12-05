@@ -1340,6 +1340,74 @@ TEST_CASE(flzip_cpu_single_and_multiple_inflight_archives_match) {
     std::filesystem::remove_all(root);
 }
 
+// Purpose: Exercise raw payload transfer and mixed decode fallback in the real extraction pipeline.
+// Inputs: Contiguous raw windows, a mixed fill/raw window, a short tail and an empty member.
+// Outputs: Full and selected recovery remain byte-exact with both inline and queued CPU schedules.
+TEST_CASE(flzip_cpu_raw_windows_preserve_full_and_selected_recovery) {
+    const auto root = test_temp_dir("flzip-raw-window-transfer");
+    const auto source = root / "payload.bin";
+    const auto empty = root / "empty.bin";
+    const auto archive = root / "mixed.flzip";
+    constexpr auto block_size = flitzzip::kMinArchiveBlockBytes;
+    std::string expected(4U * block_size + 127U, '\0');
+    std::uint32_t state = 0x4A8167B3U;
+    for (auto& byte : expected) {
+        state ^= state << 13U;
+        state ^= state >> 17U;
+        state ^= state << 5U;
+        byte = static_cast<char>(state & 255U);
+    }
+    std::fill_n(expected.begin() + 2U * block_size, block_size, 'F');
+    std::ofstream(source, std::ios::binary).write(expected.data(), static_cast<std::streamsize>(expected.size()));
+    std::ofstream(empty, std::ios::binary).close();
+    const flitzzip::CompressOptions compression{
+        .gpu_required = false,
+        .force_cpu = true,
+        .chunk_size = 2U * block_size,
+        .block_size = block_size,
+        .worker_count = 2,
+        .max_inflight_chunks = 2,
+        .verify_after_write = true,
+    };
+    (void)flitzzip::compress_flzip({source, empty}, archive, compression);
+    const auto index = read_test_archive_index(archive);
+    const auto entry = std::ranges::find_if(index.entries, [](const auto& item) { return item.path == "payload.bin"; });
+    REQUIRE_TRUE(entry != index.entries.end());
+    REQUIRE_EQ(entry->blocks.size(), 5U);
+    REQUIRE_EQ(entry->blocks[0].kind, flitzzip::BlockKind::Raw);
+    REQUIRE_EQ(entry->blocks[1].kind, flitzzip::BlockKind::Raw);
+    REQUIRE_EQ(entry->blocks[2].kind, flitzzip::BlockKind::Fill);
+    REQUIRE_EQ(entry->blocks[3].kind, flitzzip::BlockKind::Raw);
+    REQUIRE_EQ(entry->blocks[4].uncompressed_len, 127U);
+
+    for (const auto inflight : {1U, 2U}) {
+        const flitzzip::ExtractOptions extraction{
+            .gpu_required = false,
+            .force_cpu = true,
+            .chunk_size = 2U * block_size,
+            .block_size = block_size,
+            .worker_count = 2,
+            .max_inflight_chunks = inflight,
+        };
+        (void)flitzzip::verify_flzip(archive, extraction);
+        const auto output = root / ("all-" + std::to_string(inflight));
+        const auto restored = flitzzip::extract_flzip(archive, output, extraction);
+        REQUIRE_EQ(restored.output_bytes, expected.size());
+        REQUIRE_EQ(restored.inflight_chunks, inflight);
+        REQUIRE_TRUE(!restored.gpu_used);
+        REQUIRE_EQ(std::filesystem::file_size(output / "empty.bin"), 0U);
+        std::ifstream file(output / "payload.bin", std::ios::binary);
+        REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(file), {}), expected);
+        const auto selected = root / ("selected-" + std::to_string(inflight));
+        const auto selection = flitzzip::extract_flzip_member(archive, selected, "payload.bin", extraction);
+        REQUIRE_EQ(selection.output_bytes, expected.size());
+        REQUIRE_TRUE(!std::filesystem::exists(selected / "empty.bin"));
+        std::ifstream selected_file(selected / "payload.bin", std::ios::binary);
+        REQUIRE_EQ(std::string(std::istreambuf_iterator<char>(selected_file), {}), expected);
+    }
+    std::filesystem::remove_all(root);
+}
+
 // Purpose: Reuse only byte-identical file payloads while retaining independent paths and verification.
 // Inputs: Two identical files and a same-size near match whose middle byte differs.
 // Outputs: Checks extent reuse, exact saved bytes, and complete and selective recovery of the original contents.
