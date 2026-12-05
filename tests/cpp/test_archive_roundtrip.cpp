@@ -3761,7 +3761,9 @@ TEST_CASE(flzip_index_block_kind_version_matrix) {
     const auto original = encoded.str();
     constexpr std::array<unsigned int, 17> first_versions{1U, 1U, 1U, 1U,  2U,  3U,  4U,  5U, 6U,
                                                           7U, 8U, 9U, 10U, 11U, 12U, 13U, 14U};
-    REQUIRE_EQ(first_versions.back(), flitzzip::kFlitzZipMaxReadableVersion);
+    // A later archive version can add a structured subtype without adding a top-level kind.
+    REQUIRE_EQ(first_versions.back(), 14U);
+    REQUIRE_TRUE(flitzzip::kFlitzZipMaxReadableVersion >= first_versions.back());
     constexpr std::size_t kind_offset = 12U + 2U + 1U + 1U + 24U + 4U + 4U;
     REQUIRE_EQ(original.size(), kind_offset + 18U);
     for (std::uint32_t version = 1U; version <= flitzzip::kFlitzZipMaxReadableVersion; ++version) {

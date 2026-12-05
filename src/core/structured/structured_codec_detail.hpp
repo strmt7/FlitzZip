@@ -2,6 +2,7 @@
 
 #include "numeric_transform.hpp"
 #include "numeric_decimal.hpp"
+#include "lag16.hpp"
 #include "structured_codec.hpp"
 #include "structured_record.hpp"
 #include "zstd/zstd_runtime.hpp"
@@ -85,6 +86,28 @@ class CodecWorkspace {
         const auto frame = encode_frame(source, selected);
         checkpoint();
         return frame;
+    }
+
+    // Purpose: Encode one complete checksummed channel-lag frame in the existing reusable scratch.
+    // Inputs: Stable admitted source and selected lag. Outputs: Borrowed frame until the next encode.
+    View encode_lag16(View source, std::uint8_t lag) {
+        if (!context_ || source.size() > block_capacity_) {
+            throw std::runtime_error("lag-16 encoder workspace differs");
+        }
+        checkpoint();
+        auto transformed = std::span(transformed_).first(source.size());
+        transform_lag16(source, transformed, lag);
+        const auto frame = encode_frame(transformed, {});
+        checkpoint();
+        return frame;
+    }
+
+    // Purpose: Decode and invert one complete independent channel-lag frame.
+    // Inputs: Borrowed checksummed frame, exact output and recorded lag. Outputs: Reconstructed source bytes.
+    void decode_lag16(View frame, std::span<std::byte> output, std::uint8_t lag) {
+        auto target = inverse_scratch(output.size());
+        decode_frame(frame, target);
+        transform_lag16(target, output, lag, true);
     }
 
     // Purpose: Cooperate between complete candidate operations without changing codec state.

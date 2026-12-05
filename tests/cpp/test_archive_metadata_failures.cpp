@@ -330,7 +330,7 @@ TEST_CASE(flzip_index_forward_only_rejects_invalid_headers_and_resource_counts) 
     const std::array cases{
         InvalidField{0U, 0U, "not a FlitzZip archive"},
         InvalidField{4U, 0U, "unsupported FlitzZip archive version"},
-        InvalidField{4U, 14U, "unsupported FlitzZip archive version"},
+        InvalidField{4U, flitzzip::kFlitzZipMaxReadableVersion + 1U, "unsupported FlitzZip archive version"},
         InvalidField{4U, std::numeric_limits<std::uint32_t>::max(), "unsupported FlitzZip archive version"},
         InvalidField{8U, flitzzip::kMaxArchiveEntries + 1U, "archive entry count is unreasonable"},
         InvalidField{46U, flitzzip::kMaxBlocksPerEntry + 1U, "archive block count is unreasonable"},

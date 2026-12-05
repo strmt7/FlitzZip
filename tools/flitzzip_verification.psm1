@@ -777,7 +777,7 @@ function Get-FlitzZipVerificationPlan {
             '^src/cab/',
             '^src/(sevenzip/sevenzip_adapter|wim/wim_adapter|zip/zip_adapter)\.[^/]+$', '^third_party/lzma_sdk/C/7zDec\.c$', '^third_party/miniz/miniz_tinfl\.[^/]+$',
             '^tests/cpp/native_accessibility_apartment\.hpp$',
-            '^tests/cpp/test_(archive_format|archive_roundtrip|structured_codec|lzma2_codec|ppmd_codec|cab_compat|file_manifest|integrity|main_window_extraction|main_window_automation|path_safety|queue_metadata|log_retention|settings_migration|sevenzip_compat|wim_compat|zip_compat)\.cpp$',
+            '^tests/cpp/test_(archive_format|archive_roundtrip|archive_block_version|archive_metadata_failures|structured_codec|lag16|lzma2_codec|ppmd_codec|cab_compat|file_manifest|integrity|main_window_extraction|main_window_automation|path_safety|queue_metadata|log_retention|settings_migration|sevenzip_compat|wim_compat|zip_compat)\.cpp$',
             '^tools/native_wire_interop\.py$', '^tools/FlitzZip\.GuiSmoke\.[^/]+\.psm1$',
             '^tools/(build|format_matrix_smoke|gui_smoke|install_wix|package|package_runtime|process_environment|test|test_cpu_distribution|version)\.ps1$',
             '^tools/msi_(database|process)\.psm1$',

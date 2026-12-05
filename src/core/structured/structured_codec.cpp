@@ -558,12 +558,80 @@ std::optional<std::vector<std::byte>> StructuredCodecWorkspace::select_compact_p
                                      previous_stored_bytes);
 }
 
+// Purpose: Admit a full lag trial only when its aligned sample frames plausibly improve the actual incumbent.
+// Inputs: Original block, selected lag, preceding complete payload and exclusive codec.
+// Outputs: True for a bounded small full trial or a majority/aggregate sample improvement.
+static bool admit_lag16_full_trial(std::span<const std::byte> source, std::uint8_t lag,
+                                   std::size_t previous_stored_bytes, structured_detail::CodecWorkspace& codec,
+                                   Counters& counters) {
+    constexpr std::size_t sample_limit = 32768U;
+    const auto row_bytes = 2U * static_cast<std::size_t>(lag);
+    const auto sample_bytes = sample_limit / row_bytes * row_bytes;
+    if (source.size() <= 3U * sample_bytes) {
+        return true;
+    }
+    const auto last = (source.size() - sample_bytes) / row_bytes * row_bytes;
+    const auto middle = ((source.size() - sample_bytes) / 2U) / row_bytes * row_bytes;
+    const std::array starts{std::size_t{0}, middle, last};
+    const auto scaled_previous = static_cast<std::uint64_t>(previous_stored_bytes) * sample_bytes;
+    std::uint64_t stored = 0U;
+    unsigned wins = 0U;
+    for (const auto start : starts) {
+        const auto frame = codec.encode_lag16(source.subspan(start, sample_bytes), lag);
+        ++counters.sample_frames;
+        const auto payload = frame.size() + kLag16PrefixBytes;
+        stored += payload;
+        wins += 100ULL * payload * source.size() <= 95ULL * scaled_previous;
+    }
+    // One atypical header/content window may be worse; two windows must
+    // independently predict a 5% gain and the aggregate remains bounded.
+    return wins >= 2U && 100ULL * stored * source.size() <= 115ULL * scaled_previous * starts.size();
+}
+
+std::optional<std::vector<std::byte>>
+StructuredCodecWorkspace::select_native_lag16_payload(std::span<const std::byte> source,
+                                                      std::size_t previous_stored_bytes, Counters& counters) {
+    impl_->validate_encode(source, Policy::PortfolioAdaptive);
+    if (!admit_compact_ceiling(source, previous_stored_bytes) || previous_stored_bytes <= kLag16PrefixBytes) {
+        return std::nullopt;
+    }
+    const auto lag = select_lag16(source);
+    if (!lag || !admit_lag16_full_trial(source, *lag, previous_stored_bytes, impl_->codec, counters)) {
+        return std::nullopt;
+    }
+    const auto frame = impl_->codec.encode_lag16(source, *lag);
+    ++counters.full_trials;
+    const auto stored = frame.size() + kLag16PrefixBytes;
+    // A new required wire version is worthwhile only for a meaningful gain.
+    if (stored >= previous_stored_bytes || 100ULL * stored > 97ULL * previous_stored_bytes) {
+        return std::nullopt;
+    }
+    std::vector<std::byte> payload;
+    payload.reserve(stored);
+    payload.push_back(static_cast<std::byte>(kLag16CompactKind));
+    payload.push_back(std::byte{2});
+    payload.push_back(static_cast<std::byte>(*lag));
+    payload.insert(payload.end(), frame.begin(), frame.end());
+    return payload;
+}
+
 void StructuredCodecWorkspace::restore_compact_payload(std::span<const std::byte> payload,
                                                        std::span<std::byte> output) {
     if (output.empty() || output.size() > impl_->extent || payload.size() < 3U || payload.size() >= output.size()) {
         throw std::invalid_argument("structured compact payload geometry differs");
     }
     const auto kind = std::to_integer<unsigned>(payload[0]);
+    if (kind == kLag16CompactKind) {
+        if (payload.size() <= kLag16PrefixBytes || payload[1] != std::byte{2}) {
+            throw std::invalid_argument("structured lag-16 compact geometry differs");
+        }
+        const auto lag = std::to_integer<std::uint8_t>(payload[2]);
+        if (lag < 2U || lag > 32U) {
+            throw std::invalid_argument("structured lag-16 compact lag differs");
+        }
+        impl_->codec.decode_lag16(payload.subspan(kLag16PrefixBytes), output, lag);
+        return;
+    }
     if (kind < 2U || kind > structured_detail::kMarkerRecordKind) {
         throw std::invalid_argument("structured compact payload subtype differs");
     }

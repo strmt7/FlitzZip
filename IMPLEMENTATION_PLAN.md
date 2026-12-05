@@ -146,10 +146,27 @@ The full Canterbury native density profile is now 19.36% smaller than the
 best tested Zstd aggregate (10/11 wins) and 0.66% smaller than the
 source-matched best tested peer aggregate (9/11 wins).
 [Context-model checkpoint](docs/development/alternate-ordinary-codec-research.md#native-context-model-portfolio-checkpoint)
-The independent [lag/channel CPU research](docs/development/lag-channel-research.md)
-and practical unique-input decode optimization remain next.
-Keep defaults unchanged and defer physical CPU/GPU qualification
-until the reference machine is available.
+The independent lag/channel CPU research now has a real
+native kind-14/subtype-12 extension (version 15 on selection).
+All 53 public waveform originals restore exactly and match
+the frozen candidate prediction; 44/45 evaluation archives
+win against the strongest tested Zstd, 28.01% smaller in
+aggregate. Earlier 49 practical controls retain 48 exact
+archives and one 39.22% workbook improvement.
+[Frozen lag and actual native evidence](docs/development/lag-channel-research.md)
+The 168 matched practical peer observations include seven
+waveforms whose level-one native archives beat the strongest
+tested Zstd size by 5.07–39.46% and median verified-create
+wall time by 5.03–35.26%. Preserve the workbook size loss,
+level-five skipped loss, low-effort Zstd speed wins and all
+full recovery speed losses. All 681 earlier FZC1 and 72 prior
+portfolio/density archives retain exact bytes, and the 70
+standard profile regression runs have overlapping time
+ranges. Next measure complete multi-file workflow and
+reduce existing structured inverse costs with independent
+exact readback and adverse controls. Keep defaults unchanged
+and defer physical CPU/GPU qualification until the reference
+machine is available.
 [Reusable engine checkpoint](docs/development/structured-profile-promotion.md#reusable-engine-checkpoint)
 
 The optional non-installed research now materializes exact structured

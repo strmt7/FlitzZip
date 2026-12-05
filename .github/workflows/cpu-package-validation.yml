@@ -59,7 +59,10 @@ on:
       - third_party/miniz/miniz_tinfl.*
       - tests/cpp/test_archive_format.cpp
       - tests/cpp/test_archive_roundtrip.cpp
+      - tests/cpp/test_archive_block_version.cpp
+      - tests/cpp/test_archive_metadata_failures.cpp
       - tests/cpp/test_structured_codec.cpp
+      - tests/cpp/test_lag16.cpp
       - tests/cpp/test_lzma2_codec.cpp
       - tests/cpp/test_ppmd_codec.cpp
       - tests/cpp/test_cab_compat.cpp

@@ -102,6 +102,13 @@ class StructuredCodecWorkspace {
                                                  std::size_t previous_stored_bytes,
                                                  std::size_t ordinary_base_frame_bytes, Counters& counters);
 
+    // Purpose: Evaluate one native-only channel-lag candidate against the actual preceding winner.
+    // Inputs: Stable admitted source, complete incumbent payload size and accumulated counters.
+    // Outputs: A meaningful smaller native subtype-12 payload or no replacement; no FZC1 policy change.
+    [[nodiscard]] std::optional<std::vector<std::byte>> select_native_lag16_payload(std::span<const std::byte> source,
+                                                                                    std::size_t previous_stored_bytes,
+                                                                                    Counters& counters);
+
     // Purpose: Restore one compact structured subtype/width/body without constructing an FZC1 record.
     // Inputs: Borrowed strictly smaller structured payload and its exact exclusive decoded output.
     // Outputs: Exact source bytes or throws on unsupported subtype, geometry or codec failure.

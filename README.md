@@ -39,7 +39,7 @@ for qualification scope and known limitations.
   `extract --member`. [Selective restore](docs/cli.md#restore-one-file-from-a-native-archive)
 - Opt into additional high-effort ordinary compression for CPU archives with
   `compress --force-cpu --cpu-maximum`. [CPU maximum mode](docs/cli.md#trade-additional-cpu-time-for-smaller-native-archives)
-- Opt into reversible structured data compression with
+- Opt into reversible structured and interleaved numeric compression with
   `compress --force-cpu --cpu-structured`. [Structured mode](docs/cli.md#compress-structured-data-with-reversible-transforms)
 - Select the CPU maximum portfolio including complementary raw LZMA2
   with `compress --force-cpu --cpu-portfolio`. [CPU portfolio](docs/cli.md#select-the-complete-maximum-cpu-portfolio)

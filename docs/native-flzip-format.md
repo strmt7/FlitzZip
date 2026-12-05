@@ -142,6 +142,12 @@ explicit:
   raw range stream; model memory follows the decoded extent rather than
   another stored length. Earlier creation modes remain unchanged.
   [Exact PPMd method contract](native-ppmd-block.md)
+- Version 15 adds a native-only channel-lag 16-bit subtype (12) to
+  kind 14. Its width-two prefix and one-byte lag identify independently
+  predicted channel-major byte planes in a complete Zstandard frame.
+  The explicit CPU structured profiles select it only for a
+  meaningful actual payload gain; earlier subtypes and kinds retain
+  their original version floors. [Lag-16 layout](native-structured-block.md#channel-lag-integer-words-subtype-12-version-15)
 - Entropy encoding compares a bounded nested portfolio of static, adaptive,
   and Huffman candidates by complete measured block payload. It packs only
   winning entropy tables and preserves baseline bytes on ties. Candidate
@@ -171,7 +177,8 @@ not establish valid lengths or payload bytes. Before decode setup or extraction
 publication, the reader checks every composition's fixed header against its
 declared extent and archive version. It reads at most 52 bytes per composition
 into reusable storage. Version-twelve structured blocks read only their
-two-byte subtype/width prefix. Version-thirteen LZMA2 blocks read their
+two-byte subtype/width prefix, including the version-fifteen subtype
+floor. Version-thirteen LZMA2 blocks read their
 one-byte dictionary property, and version-fourteen PPMd blocks read their
 one-byte order. Ordinary blocks need no payload read for this check.
 Writer inspection, reader preflight and complete-frame parsing share the same
@@ -182,7 +189,7 @@ after a compound intermediate has been recovered.
 
 ## Wire layout
 
-Versions 1–14 use the following packed records. Integers are unsigned and
+Versions 1–15 use the following packed records. Integers are unsigned and
 little-endian. Field widths in parentheses, stored sizes and offsets are in
 bytes. Read the footer to locate the index. The writer places member payloads
 before the index.

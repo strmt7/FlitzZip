@@ -404,6 +404,7 @@ add_library(
   src/core/structured/structured_codec.cpp
   src/core/structured/structured_memory.cpp
   src/core/structured/numeric_transform.cpp
+  src/core/structured/lag16.cpp
   src/core/structured/numeric_decimal.cpp
   src/core/structured/literal_columns.cpp
   src/core/structured/literal_codec.cpp
@@ -1008,6 +1009,7 @@ if(FLITZZIP_BUILD_TESTS)
     tests/cpp/test_main.cpp
     tests/cpp/test_archive_roundtrip.cpp
     tests/cpp/test_structured_codec.cpp
+    tests/cpp/test_lag16.cpp
     tests/cpp/test_lzma2_codec.cpp
     tests/cpp/test_ppmd_codec.cpp
     tools/research/structured_codec_tests.cpp

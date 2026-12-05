@@ -427,6 +427,7 @@ scope and provenance; skills contain reusable procedures rather than run counts.
 - `src/core/`: archive format, manifest, path safety, progress, Defender opt-in scan, SHA-256 integrity.
 - `src/core/lzma2_codec.*`, `src/core/lzma2_block.hpp`: versioned raw LZMA2 CPU portfolio owner, exact frame readback and source-bounded SDK allocation; the four original encoder C sources are built from the pinned SDK archive via `cmake/NativeSdkEncoders.cmake`.
 - `src/core/ppmd_codec.*`, `src/core/ppmd_block.hpp`: kind-16 density-profile context-model owner, strict incumbent-ceiling trials, source-sized model memory and exact range readback; one pinned original encoder C source shares the same SDK build owner.
+- `src/core/structured/lag16.*`: native-only subtype-12 channel-major modular prediction, bounded lag screen and exact inverse; shares the existing structured frame owner.
 - `src/core/structured/`: reusable exact numeric, decimal, literal, palette and marker block codecs, shared native and research framing and bounded worker workspace.
 - `src/cpio/`: CPIO and CPIO.GZ compatibility adapter for SVR4 new ASCII archives with two-pass path validation and verified file publication.
 - `src/gzip/`: Gzip compatibility streams using miniz raw deflate with CRC32/ISIZE verification.

@@ -368,6 +368,16 @@ void retain_cpu_candidate(EncodedBlockWork& work, BlockKind kind, std::optional<
     }
 }
 
+// Purpose: Admit the lag-16 complement only for ordinary or simple numeric incumbent families.
+// Inputs: Completed native winner. Outputs: True without inspecting an unrelated codec body.
+bool lag16_incumbent_eligible(const EncodedBlockWork& work) noexcept {
+    if (work.descriptor.kind == BlockKind::Raw || work.descriptor.kind == BlockKind::CpuZstd) {
+        return true;
+    }
+    return work.descriptor.kind == BlockKind::CpuStructured && !work.payload.empty() &&
+           work.payload.front() >= std::byte{2} && work.payload.front() <= std::byte{7};
+}
+
 // Purpose: Trial the explicit structured portfolio against the actual preceding native winner.
 // Inputs: Stable eligible source, current native winner, admitted options and exclusive worker state.
 // Outputs: Replaces the winner only with a strictly smaller complete compact payload.
@@ -385,6 +395,11 @@ void consider_structured_block(std::span<const std::byte> block, EncodedBlockWor
         block, options.cpu_maximum ? structured::Policy::PortfolioMarkers : structured::Policy::PortfolioAdaptive,
         work.descriptor.encoded_len, base_frame_bytes, counters);
     retain_cpu_candidate(work, BlockKind::CpuStructured, std::move(candidate));
+    if (lag16_incumbent_eligible(work)) {
+        retain_cpu_candidate(
+            work, BlockKind::CpuStructured,
+            workspace.structured_codec->select_native_lag16_payload(block, work.descriptor.encoded_len, counters));
+    }
 }
 
 // Purpose: Select a native CPU block representation; preserve cheap exact motif paths.

@@ -270,9 +270,10 @@ Combine `--cpu-maximum` for exhaustive structured search and the
 existing additional high ordinary efforts. These options require
 `--force-cpu`, native FLZIP creation and blocks at most 8192 KiB.
 The structured option alone keeps the normal base effort default;
-maximum mode still defaults to nine. A selected structured method
-requires a version-12-capable reader; no new option is needed to
-verify or extract it. An older reader remains compatible if no
+maximum mode still defaults to nine. Ordinary structured subtypes
+require a version-12-capable reader; the new lag-aware interleaved
+16-bit subtype requires version 15. No new option is needed to
+verify or extract either. An older reader remains compatible if no
 structured method is selected. Creation can take additional time
 and memory, and a smaller archive than ordinary Zstandard,
 7-Zip or another structured compressor is not universal.

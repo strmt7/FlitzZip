@@ -59,6 +59,9 @@ inline std::uint32_t minimum_archive_version_for_encoded_header(const BlockDescr
     };
     if (block.kind == BlockKind::CpuStructured) {
         structured::validate_compact_header(block, prefix);
+        if (prefix[0] == static_cast<std::byte>(structured::kLag16CompactKind)) {
+            minimum = std::max(minimum, structured::kLag16MinimumVersion);
+        }
     } else if (block.kind == BlockKind::CpuLzma2) {
         validate_native_lzma2_header(block, prefix);
     } else if (block.kind == BlockKind::CpuPpmd) {

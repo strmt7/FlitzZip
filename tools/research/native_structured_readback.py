@@ -22,7 +22,7 @@ def verify(archive: Path, source: Path, library: Path, max_mib: int = 128, *, pp
     require(FOOTER.size <= archive.stat().st_size <= limit + MIB, "archive extent differs")
     wire = archive.read_bytes()
     magic, version, start, size = FOOTER.unpack_from(wire, len(wire) - FOOTER.size)
-    require(magic == b"SUZF" and 1 <= version <= 14 and start + size == len(wire) - FOOTER.size, "footer differs")
+    require(magic == b"SUZF" and 1 <= version <= 15 and start + size == len(wire) - FOOTER.size, "footer differs")
     index = io.BytesIO(wire[start : start + size])
     require(INDEX.unpack(index.read(INDEX.size)) == (b"SUZP", version, 1), "index differs")
     (name_bytes,) = PATH_SIZE.unpack(index.read(PATH_SIZE.size))
@@ -48,7 +48,11 @@ def verify(archive: Path, source: Path, library: Path, max_mib: int = 128, *, pp
                     version >= 12 and fill == 0 and 4096 <= extent <= 8 * MIB and 2 < length < extent, "kind 14 differs"
                 )
                 kind, width = payload[:2]
-                raw = decode(payload[2:], kind, width, extent)
+                if kind == 12:
+                    require(version >= 15 and width == 2, "native lag-16 subtype version differs")
+                    raw = decode_cpu_block(method, fill, payload, extent, zstd)
+                else:
+                    raw = decode(payload[2:], kind, width, extent)
                 subtypes[kind] += 1
             elif method == 16:
                 require(version >= 14 and fill == 0 and ppmd is not None, "native PPMd requires its separate reader")

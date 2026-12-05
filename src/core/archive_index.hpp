@@ -19,7 +19,7 @@ constexpr std::uint32_t kFlitzZipFooterMagic = 0x465A5553;  // SUZF
 constexpr std::uint64_t kFlitzZipFooterBytes = 2U * sizeof(std::uint32_t) + 2U * sizeof(std::uint64_t);
 constexpr std::uint32_t kFlitzZipMinReadableVersion = 1;
 constexpr std::uint32_t kFlitzZipVersion = 3;
-constexpr std::uint32_t kFlitzZipMaxReadableVersion = 14;
+constexpr std::uint32_t kFlitzZipMaxReadableVersion = 15;
 
 // Descriptor-only version requirement, including the version-four pattern bound.
 // Zero rejects an unknown kind. Nonzero is not full metadata/payload admission;

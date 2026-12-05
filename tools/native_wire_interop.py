@@ -131,6 +131,24 @@ def inverse_numeric(transformed: bytes, kind: int, width: int) -> bytes:
     return bytes(result) + transformed[extent:]
 
 
+def inverse_lag16(transformed: bytes, lag: int) -> bytes:
+    """Restore channel-major uint16 modular zigzag planes and the exact original partial row."""
+    if not 2 <= lag <= 32:
+        raise ValueError("native lag-16 extent differs")
+    rows = len(transformed) // (2 * lag)
+    words = rows * lag
+    output = bytearray(len(transformed))
+    for channel in range(lag):
+        previous = 0
+        base = channel * rows
+        for row in range(rows):
+            residual = transformed[base + row] | (transformed[words + base + row] << 8)
+            previous = (previous + ((residual >> 1) ^ -(residual & 1))) & 0xFFFF
+            struct.pack_into("<H", output, 2 * (row * lag + channel), previous)
+    output[2 * words :] = transformed[2 * words :]
+    return bytes(output)
+
+
 def decode_cpu_block(method: int, fill: int, encoded: bytes, size: int, zstd: ctypes.CDLL) -> bytes:
     """Decode only a known fixture block. The caller supplies its expected output size from the source bytes."""
     if method == 0 and len(encoded) == size:
@@ -162,6 +180,10 @@ def decode_cpu_block(method: int, fill: int, encoded: bytes, size: int, zstd: ct
         return decode_zstd_frame(encoded, size, zstd)
     if method == 14 and fill == 0 and 2 < len(encoded) < size:
         kind, width = encoded[:2]
+        if kind == 12:
+            if width != 2 or len(encoded) <= 3:
+                raise ValueError("native lag-16 prefix differs")
+            return inverse_lag16(decode_zstd_frame(encoded[3:], size, zstd), encoded[2])
         transformed = decode_zstd_frame(encoded[2:], size, zstd)
         return inverse_numeric(transformed, kind, width)
     if method == 15 and fill == 0 and 2 < len(encoded) < size:
@@ -400,6 +422,59 @@ def check_lzma2_writer(cli: Path, root: Path, zstd: ctypes.CDLL) -> None:
     check_selected_recovery(cli, archive, root / "lzma2-selected", member, data)
 
 
+def channel_fixture() -> bytes:
+    """Generate the exact independent five-channel modular source with a partial row."""
+    extent = 512 * 1024 + 3
+    state = 0x61E2FF39
+    values = [1111, 13111, 27111, 42111, 55111]
+    result = bytearray()
+    for index in range(extent // 2):
+        state ^= (state << 13) & 0xFFFFFFFF
+        state ^= state >> 17
+        state ^= (state << 5) & 0xFFFFFFFF
+        channel = index % len(values)
+        values[channel] = (values[channel] + state % 7 - 3) & 0xFFFF
+        result.extend(struct.pack("<H", values[channel]))
+    result.extend(bytes([23]) * (extent - len(result)))
+    return bytes(result)
+
+
+def check_lag16_writer(cli: Path, root: Path, zstd: ctypes.CDLL) -> None:
+    """Exercise the version-fifteen compact subtype and independent complete restoration."""
+    member = "channels.bin"
+    data = channel_fixture()
+    source = root / member
+    source.write_bytes(data)
+    archive = root / "lag16.flzip"
+    subprocess.run(
+        [
+            cli,
+            "compress",
+            "--force-cpu",
+            "--cpu-structured",
+            "--workers",
+            "1",
+            "--block-size-kib",
+            "1024",
+            "--compression-level",
+            "5",
+            "--verify-after-write",
+            "--output",
+            archive,
+            source,
+        ],
+        stdout=subprocess.DEVNULL,
+        check=True,
+        timeout=120,
+    )
+    wire = archive.read_bytes()
+    if wire[:3] != bytes([12, 2, 5]):
+        raise ValueError("native lag-16 candidate prefix differs")
+    check_wire(wire, zstd, {member: ((14, data),)}, 15)
+    check_recovery(cli, archive, root / "lag16-restored", {member: data}, 15, (14,))
+    check_selected_recovery(cli, archive, root / "lag16-selected", member, data)
+
+
 def conditional_fixture() -> bytes:
     """Generate the fixed original order-two source used by the isolated pinned SDK reference."""
     state = 0x61E2FF39
@@ -503,6 +578,7 @@ def run(cli: Path, work_root: Path | None, zstd: ctypes.CDLL) -> None:
         check_recovery(cli, legacy, root / "legacy-restored", {"café.bin": b"\x00\r\n\x80\xff"}, 1, (0,))
         check_selected_recovery(cli, legacy, root / "legacy-selected", "café.bin", b"\x00\r\n\x80\xff")
         check_structured_writer(cli, root, zstd)
+        check_lag16_writer(cli, root, zstd)
         check_lzma2_writer(cli, root, zstd)
         check_ppmd_writer(cli, root, zstd)
         member = "records.bin"
@@ -530,7 +606,8 @@ def main() -> None:
     print("compat_interop format=flzip wire_version=12 methods=14 status=passed")
     print("compat_interop format=flzip wire_version=13 methods=15 status=passed")
     print("compat_interop format=flzip wire_version=14 methods=16 status=passed")
-    print("compat_interop format=flzip staged_member_versions=1,6,11,12,13,14 status=passed")
+    print("compat_interop format=flzip wire_version=15 methods=14 subtype=12 status=passed")
+    print("compat_interop format=flzip staged_member_versions=1,6,11,12,13,14,15 status=passed")
 
 
 if __name__ == "__main__":

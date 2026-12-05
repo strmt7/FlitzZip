@@ -31,6 +31,12 @@ inline void validate_compact_header(const BlockDescriptor& block, std::span<cons
     }
     const auto kind = std::to_integer<unsigned>(prefix[0]);
     const auto width = std::to_integer<unsigned>(prefix[1]);
+    if (kind == kLag16CompactKind) {
+        if (width != 2U || block.encoded_len <= kLag16PrefixBytes) {
+            throw ArchiveError("structured lag-16 block geometry is invalid");
+        }
+        return;
+    }
     const bool numeric_width = width == 2U || width == 4U || width == 8U;
     if (!((kind >= 2U && kind <= 7U && numeric_width) || (kind == 8U && (width == 4U || width == 8U)) ||
           ((kind == 9U || kind == 11U) && width == 0U) || (kind == 10U && numeric_width))) {
