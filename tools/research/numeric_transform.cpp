@@ -256,6 +256,14 @@ void transform_numeric_bytes(std::span<const std::byte> source, std::span<std::b
     }
 }
 
+void transform_numeric_byte_codes(std::span<const std::byte> source, std::span<std::byte> destination, NumericMode mode,
+                                  bool inverse) {
+    if (source.size() != destination.size()) {
+        throw std::invalid_argument("numeric byte-code extents differ");
+    }
+    dispatch_mode<std::uint8_t>(source, destination, mode, inverse);
+}
+
 double numeric_lane_information(std::span<const std::byte> sample, std::uint8_t width) {
     if (width != 2U && width != 4U && width != 8U) {
         throw std::invalid_argument("invalid research numeric word width");

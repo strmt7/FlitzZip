@@ -10,6 +10,9 @@ release candidate format or promise of reader compatibility. The normal
 positional probe still writes no archives and retains the earlier
 `v1`–`v5` diagnostic schemas. The later explicit [unified portfolio](portfolio-candidate-research.md)
 uses schema `v6` with the same actual-file record kinds.
+The [digit-marker research](marker-candidate-research.md) adds
+explicit v7/v8 policies with kind 11, still only in the development
+reader/writer.
 
 ## Commands and exact format
 
@@ -69,6 +72,7 @@ the earlier development guides:
 | 8 | Compact bit-exact decimal integer channel planes, seven-byte decimal header, bitmap and original exception words, one checksummed frame |
 | 9 | Literal row/column header and independent ordinary/fixed/mixed lexical streams |
 | 10 | Exact frequent-word palette, token frame, optional dense frame and original partial-word tail |
+| 11 | Exact absent-byte digit-marker skeleton and grouped modular numeric planes, two independent frames |
 
 This header and these kinds are explicitly reserved to the research
 executable. Do not use them in the current product reader/writer or

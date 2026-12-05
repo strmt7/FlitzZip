@@ -798,6 +798,7 @@ if(FLITZZIP_BUILD_CPU_RESEARCH)
                  tools/research/literal_columns_tests.cpp
                  tools/research/palette_codec.cpp
                  tools/research/palette_codec_tests.cpp
+                 tools/research/marker_codec.cpp
                  tools/research/scratch_archive.cpp)
   target_link_libraries(flitzzip_numeric_research PRIVATE flitzzip_core)
   flitzzip_copy_zstd_runtime(flitzzip_numeric_research)

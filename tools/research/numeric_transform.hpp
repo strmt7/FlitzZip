@@ -34,6 +34,13 @@ struct NumericTransform {
 void transform_numeric_bytes(std::span<const std::byte> source, std::span<std::byte> destination,
                              NumericTransform transform, bool inverse = false);
 
+// Purpose: Transform internal one-byte numeric codes without widening them.
+// Inputs: Disjoint equal spans and explicit numeric mode. The same byte/bit
+// plane and complete-group rules apply as for ordinary numeric words.
+// Outputs: Exact reversible code stream; does not admit width-one outer records.
+void transform_numeric_byte_codes(std::span<const std::byte> source, std::span<std::byte> destination, NumericMode mode,
+                                  bool inverse = false);
+
 // Purpose: Estimate periodic byte-lane structure before expensive codec probes.
 // Inputs: Sample is a borrowed source slice aligned to the start of a word;
 // width is two, four or eight. At least 256 complete bytes are required for a

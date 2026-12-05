@@ -149,4 +149,28 @@ void test_numeric_transforms() {
     std::cout << "numeric_transform_coordinate_and_roundtrip_checks=" << checks << '\n';
 }
 
+// Purpose: Check internal width-one code streams independently of outer records.
+// Inputs: None; deterministic bytes across complete groups and partial tails.
+// Outputs: Exact forward coordinate and inverse comparisons for every mode.
+void test_numeric_byte_codes() {
+    constexpr std::array modes{NumericMode::Shuffle,  NumericMode::DeltaShuffle,  NumericMode::XorShuffle,
+                               NumericMode::BitPlane, NumericMode::DeltaBitPlane, NumericMode::XorBitPlane};
+    std::mt19937_64 random(91731U);
+    std::size_t checks = 0U;
+    for (const auto mode : modes) {
+        for (std::size_t length = 0U; length <= 257U; ++length) {
+            Bytes source(length);
+            std::ranges::generate(source, [&] { return static_cast<std::byte>(random()); });
+            Bytes transformed(length);
+            Bytes restored(length);
+            transform_numeric_byte_codes(source, transformed, mode);
+            require(transformed == reference_transform(source, {mode, 1U}), "numeric byte-code coordinates differ");
+            transform_numeric_byte_codes(transformed, restored, mode, true);
+            require(restored == source, "numeric byte-code readback differs");
+            ++checks;
+        }
+    }
+    std::cout << "numeric_byte_code_checks=" << checks << '\n';
+}
+
 }  // namespace flitzzip::research

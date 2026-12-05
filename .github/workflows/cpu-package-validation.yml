@@ -204,12 +204,19 @@ jobs:
           $source = Join-Path $measurementInput 'table.csv'
           $rows = (0..511 | ForEach-Object { "row;$_;$(($_ % 97)).00" }) -join "`n"
           [System.IO.File]::WriteAllText($source, $rows, [System.Text.UTF8Encoding]::new($false))
+          $jsonSource = Join-Path $measurementInput 'numeric-records.json'
+          $jsonRows = (0..1023 | ForEach-Object {
+              '{{"id":"{0:D8}","timestamp":"2024-01-01 00:{1:D2}","value":"{2:D4}","literal":"000"}}' -f $_, ($_ % 60), (($_ * 17) % 997)
+          }) -join ','
+          [System.IO.File]::WriteAllText($jsonSource, "[$jsonRows]", [System.Text.UTF8Encoding]::new($false))
           $pin = @{
               schema_version = 1
-              inputs = @(@{
-                  name = 'table.csv'
-                  bytes = (Get-Item -LiteralPath $source).Length
-                  sha256 = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant()
+              inputs = @($source, $jsonSource | ForEach-Object {
+                  @{
+                      name = (Get-Item -LiteralPath $_).Name
+                      bytes = (Get-Item -LiteralPath $_).Length
+                      sha256 = (Get-FileHash -LiteralPath $_ -Algorithm SHA256).Hash.ToLowerInvariant()
+                  }
               })
           }
           $measurementManifest = Join-Path $researchBuild 'measurement-manifest.json'
@@ -221,6 +228,7 @@ jobs:
               --manifest $measurementManifest --input-root $measurementInput --output $measurementReceipt `
               --policy plain --policy hybrid --policy palette --policy hybrid-palette `
               --policy text --policy text-numeric --policy text-mixed --policy portfolio `
+              --policy markers --policy portfolio-markers `
               --level 1 --repeats 1 --block-kib 64 --max-input-mib 1 --max-total-mib 1 --timeout-seconds 60 `
-              --materialize-root $researchBuild --max-materialized-mib 1
+              --materialize-root $researchBuild --max-materialized-mib 4
           if ($LASTEXITCODE -ne 0) { throw 'Native CPU research receipt smoke failed.' }

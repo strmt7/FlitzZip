@@ -28,6 +28,8 @@ SCHEMAS = {
     "palette": 5,
     "hybrid-palette": 5,
     "portfolio": 6,
+    "markers": 7,
+    "portfolio-markers": 8,
 }
 TRIAL_BOUNDS = {
     "plain": (0, 0),
@@ -41,6 +43,8 @@ TRIAL_BOUNDS = {
     "palette": (111, 1),
     "hybrid-palette": (144, 2),  # Retain the v5 diagnostic bound for older probes.
     "portfolio": (141, 3),
+    "markers": (0, 1),
+    "portfolio-markers": (141, 4),
 }
 RECORD_KINDS = {
     "plain": {0, 1},
@@ -54,6 +58,8 @@ RECORD_KINDS = {
     "palette": {0, 1, 10},
     "hybrid-palette": set(range(9)) | {10},
     "portfolio": set(range(11)),
+    "markers": {0, 1, 11},
+    "portfolio-markers": set(range(12)),
 }
 INTEGER_FIELDS = {
     "decoded_bytes",
@@ -168,7 +174,7 @@ def parse_probe(stdout: str, pin: InputPin, source_crc: int, policy: str, block_
             if (
                 index != len(blocks) + 1
                 or kind not in RECORD_KINDS[policy]
-                or width not in ((0,) if kind in (0, 1, 9) else (4, 8) if kind == 8 else (2, 4, 8))
+                or width not in ((0,) if kind in (0, 1, 9, 11) else (4, 8) if kind == 8 else (2, 4, 8))
                 or not 0 < stored <= decoded <= block_kib * 1024
                 or (kind == 0 and stored != decoded)
             ):
@@ -223,6 +229,20 @@ def invoke(probe: Path, args: list[str], timeout: int) -> tuple[str, float]:
     return completed.stdout, time.perf_counter() - start
 
 
+def check_policy_minimum(lanes: dict, combined: str, first: str, second: str, case: str) -> None:
+    """Require the exact smaller per-block representation when both families are measured."""
+    if combined not in lanes:
+        return
+    for lane in (first, second, "plain"):
+        if lane in lanes and any(a > b for a, b in zip(lanes[combined], lanes[lane], strict=True)):
+            raise ValueError(f"{combined} expanded an independent candidate: {case}/{lane}")
+    if {combined, first, second} <= lanes.keys() and any(
+        selected != min(a, b)
+        for a, b, selected in zip(lanes[first], lanes[second], lanes[combined], strict=True)
+    ):
+        raise ValueError(f"{combined} did not retain the smaller per-block representation: {case}")
+
+
 def verify_policy_relationships(groups: dict) -> None:
     """Check nonexpanding text policies and exact combined per-block minima when measured."""
     matrix = {}
@@ -233,24 +253,14 @@ def verify_policy_relationships(groups: dict) -> None:
         for less, more in zip(text_order, text_order[1:], strict=False):
             if any(a > b for a, b in zip(lanes[more], lanes[less], strict=True)):
                 raise ValueError(f"text policy expanded a prior candidate: {case}/{level}/{more}")
-        if "hybrid-palette" in lanes:
-            for lane in ("hybrid", "palette"):
-                if lane in lanes and any(a > b for a, b in zip(lanes["hybrid-palette"], lanes[lane], strict=True)):
-                    raise ValueError(f"combined policy expanded an independent candidate: {case}/{level}/{lane}")
-        if {"hybrid", "palette", "hybrid-palette"} <= lanes.keys() and any(
-            selected != min(a, b)
-            for a, b, selected in zip(lanes["hybrid"], lanes["palette"], lanes["hybrid-palette"], strict=True)
+        if {"markers", "plain"} <= lanes.keys() and any(
+            a > b for a, b in zip(lanes["markers"], lanes["plain"], strict=True)
         ):
-            raise ValueError(f"combined policy did not retain the smaller per-block representation: {case}/{level}")
-        if "portfolio" in lanes:
-            for lane in ("plain", "hybrid-palette", "text-mixed"):
-                if lane in lanes and any(a > b for a, b in zip(lanes["portfolio"], lanes[lane], strict=True)):
-                    raise ValueError(f"portfolio expanded an independent candidate: {case}/{level}/{lane}")
-            if {"portfolio", "hybrid-palette", "text-mixed"} <= lanes.keys() and any(
-                selected != min(a, b)
-                for a, b, selected in zip(lanes["hybrid-palette"], lanes["text-mixed"], lanes["portfolio"], strict=True)
-            ):
-                raise ValueError(f"portfolio did not retain the smaller per-block representation: {case}/{level}")
+            raise ValueError(f"marker policy expanded ordinary bytes: {case}/{level}")
+        identify = f"{case}/{level}"
+        check_policy_minimum(lanes, "hybrid-palette", "hybrid", "palette", identify)
+        check_policy_minimum(lanes, "portfolio", "hybrid-palette", "text-mixed", identify)
+        check_policy_minimum(lanes, "portfolio-markers", "portfolio", "markers", identify)
 
 
 def summarize(trials: list[dict]) -> list[dict]:

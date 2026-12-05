@@ -91,6 +91,9 @@ lane. Add a new `--materialize-root` receipt destination to verify actual
 files, as described in the [FZC1 research guide](scratch-archive-research.md).
 The ordinary shipping CLI, default setting, install artifacts and
 FLZIP reader/writer are unchanged.
+The later [digit-marker research](marker-candidate-research.md)
+adds a separate extended portfolio for irregular and single-line
+JSON while retaining this exact reference policy.
 
 ## Actual complete archives and heterogeneous regression controls
 

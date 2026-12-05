@@ -142,6 +142,14 @@ class ResearchMeasurementTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 measure.verify_policy_relationships(groups(wrong))
 
+    def test_marker_portfolio_minimum_and_plain_fallback(self):
+        lanes = {"plain": [120, 120], "portfolio": [35, 100], "markers": [110, 45], "portfolio-markers": [35, 45]}
+        measure.check_policy_minimum(lanes, "portfolio-markers", "portfolio", "markers", "mixed.json/5")
+        for wrong in ([35, 100], [110, 45], [34, 45]):
+            lanes["portfolio-markers"] = wrong
+            with self.assertRaises(ValueError):
+                measure.check_policy_minimum(lanes, "portfolio-markers", "portfolio", "markers", "mixed.json/5")
+
     def test_actual_materialization_receipt_and_owned_cleanup(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

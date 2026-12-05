@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "reviewed": "2026-12-05",
+  "scope": "Exact original public agency JSON responses, historical query windows; locally measured, no data redistribution. Digests identify acquired bytes, not publisher-signed immutable snapshots.",
+  "inputs": [
+    {
+      "name": "2023a.geojson",
+      "bytes": 3507119,
+      "sha256": "c8e60f4f04bd5c262dde023998659b2a2b53398b094b3c30274707a974cb6a42",
+      "crc32": 1715723491,
+      "url": "https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&starttime=2023-02-01&endtime=2023-04-01&minmagnitude=1.5&contributor=us&limit=6000&orderby=time-asc",
+      "features": 4919,
+      "lines": 4919,
+      "owner": "USGS Earthquake Hazards Program",
+      "api": "https://earthquake.usgs.gov/fdsnws/event/1/",
+      "rights": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "original_bytes": true
+    },
+    {
+      "name": "2024b.geojson",
+      "bytes": 3142040,
+      "sha256": "5f86120b90116b74d12b18cb82ced1d93689a4c1a9235f9517326504f4293008",
+      "crc32": 2688523519,
+      "url": "https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&starttime=2024-09-01&endtime=2024-11-01&minmagnitude=1.5&contributor=us&limit=6000&orderby=time-asc",
+      "features": 4385,
+      "lines": 4385,
+      "owner": "USGS Earthquake Hazards Program",
+      "api": "https://earthquake.usgs.gov/fdsnws/event/1/",
+      "rights": "https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits",
+      "original_bytes": true
+    },
+    {
+      "name": "battery-202409.json",
+      "bytes": 538514,
+      "sha256": "559620b4191cc6cf4938d61a08be1e616ef00b061bb3dbf5945c5c348d7c5703",
+      "crc32": 3062528216,
+      "url": "https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?begin_date=20240901&end_date=20240930&station=8518750&product=water_level&datum=MLLW&time_zone=gmt&units=metric&format=json&application=FlitzZipResearch",
+      "observations": 7200,
+      "lines": 1,
+      "owner": "NOAA Center for Operational Oceanographic Products and Services",
+      "api": "https://api.tidesandcurrents.noaa.gov/api/prod/",
+      "rights": "https://tidesandcurrents.noaa.gov/disclaimers.html",
+      "original_bytes": true
+    },
+    {
+      "name": "san-francisco-202301.json",
+      "bytes": 556733,
+      "sha256": "39c6df75a05e906f0ac301a5122f25fbbaffe41eb5c00f62a44417ca789bd5b4",
+      "crc32": 1039677801,
+      "url": "https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?begin_date=20230101&end_date=20230131&station=9414290&product=water_level&datum=MLLW&time_zone=gmt&units=metric&format=json&application=FlitzZipResearch",
+      "observations": 7440,
+      "lines": 1,
+      "owner": "NOAA Center for Operational Oceanographic Products and Services",
+      "api": "https://api.tidesandcurrents.noaa.gov/api/prod/",
+      "rights": "https://tidesandcurrents.noaa.gov/disclaimers.html",
+      "original_bytes": true
+    }
+  ]
+}

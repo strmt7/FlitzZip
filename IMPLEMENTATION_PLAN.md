@@ -426,6 +426,14 @@ experimental reference format merely to win one synthetic fixture.
    conservative frequency bound proves the palette cannot qualify.
    All earlier family and portfolio archives remain byte-identical.
    [Sample bound and measurements](docs/development/palette-candidate-research.md#exact-wide-word-sample-rejection)
+   A bounded digit-marker skeleton extends the exact portfolio to
+   irregular and single-line original JSON, retaining every digit
+   spelling and literal byte. The independent original USGS/NOAA
+   holdouts give actual complete files 9–10% and 47–50% smaller
+   than tuned Zstd. Keep the original portfolio as a separate
+   reference and qualify marker creation, inverse working set,
+   admission time and full/selected recovery before adoption.
+   [Digit-marker research](docs/development/marker-candidate-research.md)
    Keep the remaining losses and
    ordinary text/binary controls, not just wins. [Literal and peer evidence](docs/development/literal-column-research.md)
 4. Advance a prototype only if it establishes a substantial complete

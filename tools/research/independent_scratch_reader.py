@@ -9,8 +9,10 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import struct
 import zlib
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -22,6 +24,7 @@ RECORD = struct.Struct("<BBII")
 COLUMN_LAYOUT = struct.Struct("<BBII")
 COLUMN_STREAM = struct.Struct("<BIII")
 PALETTE_LAYOUT = struct.Struct("<BBBII")
+MARKER_LAYOUT = struct.Struct("<BIIIII18s")
 
 
 def require(condition: bool, message: str) -> None:
@@ -226,6 +229,83 @@ def palette(payload: bytes, width: int, decoded: int) -> bytes:
     return output.tobytes() + payload[pos:]
 
 
+def marker_word_width(digits: int) -> int:
+    """Return the exact unsigned physical width of an admitted decimal digit count."""
+    return 1 if digits <= 2 else 2 if digits <= 4 else 4 if digits <= 9 else 8
+
+
+def marker_lane(skeleton: bytes, position: int, previous: int, digits: int, plan: int) -> tuple[int, int]:
+    """Independently derive grouping coordinates from the literal skeleton alone."""
+    start = max(0 if plan == 2 else previous, position - 12)
+    context = zlib.crc32(skeleton[start:position]) & 1023
+    return (marker_word_width(digits) if plan == 2 else digits, context)
+
+
+def marker_entries(skeleton: bytes, markers: bytes):
+    """Visit each explicit marker and its original digit-width coordinate in order."""
+    widths = {value: index + 1 for index, value in enumerate(markers)}
+    regex = re.compile(rb"[" + re.escape(markers) + rb"]")
+    previous = 0
+    for match in regex.finditer(skeleton):
+        position = match.start()
+        digits = widths[match.group()[0]]
+        yield previous, position, digits
+        previous = position + 1
+
+
+def marker_numeric_lanes(skeleton: bytes, markers: bytes, numeric: bytes, plan: int, count: int, decoded: int):
+    """Measure group extents from markers and inverse independently ordered numeric planes."""
+    counts = Counter()
+    expanded = len(skeleton)
+    for previous, position, digits in marker_entries(skeleton, markers):
+        counts[marker_lane(skeleton, position, previous, digits, plan)] += 1
+        expanded += digits - 1
+    require(sum(counts.values()) == count and expanded == decoded, "marker decoded geometry differs")
+    lanes = {}
+    position = 0
+    for key, words in sorted(counts.items()):
+        width = key[0] if plan == 2 else marker_word_width(key[0])
+        extent = words * width
+        raw = inverse_numeric(numeric[position : position + extent], width, 3 if plan == 0 else 6)
+        require(len(raw) == extent, "marker grouped word extent differs")
+        lanes[key] = iter(np.frombuffer(raw, dtype=np.dtype(f"<u{width}")))
+        position += extent
+    require(position == len(numeric), "marker numeric extent differs")
+    return lanes
+
+
+def marker(payload: bytes, decoded: int) -> bytes:
+    """Recover an exact byte-marker skeleton and all original decimal spellings."""
+    plan, count, skeleton_size, numeric_size, first, second, markers = MARKER_LAYOUT.unpack_from(payload)
+    require(
+        plan in (0, 1, 2)
+        and 32 <= count <= min(2_000_000, skeleton_size, numeric_size)
+        and skeleton_size <= decoded
+        and numeric_size <= decoded
+        and first > 0
+        and second > 0
+        and MARKER_LAYOUT.size + first + second == len(payload)
+        and len(set(markers)) == 18,
+        "marker stream metadata differs",
+    )
+    start = MARKER_LAYOUT.size
+    skeleton = frame(payload[start : start + first], decoded, skeleton_size)
+    numeric = frame(payload[start + first :], decoded, numeric_size)
+    lanes = marker_numeric_lanes(skeleton, markers, numeric, plan, count, decoded)
+    result = bytearray()
+    tail = 0
+    for previous, position, digits in marker_entries(skeleton, markers):
+        result.extend(skeleton[previous:position])
+        code = int(next(lanes[marker_lane(skeleton, position, previous, digits, plan)]))
+        text = f"{code:0{digits}d}".encode("ascii")
+        require(len(text) == digits, "marker digit width differs")
+        result.extend(text)
+        tail = position + 1
+    result.extend(skeleton[tail:])
+    require(len(result) == decoded, "marker output extent differs")
+    return bytes(result)
+
+
 def decode(payload: bytes, kind: int, width: int, decoded: int) -> bytes:
     """Dispatch an actual FZC1 record without invoking the native research reader."""
     if kind == 0:
@@ -240,6 +320,9 @@ def decode(payload: bytes, kind: int, width: int, decoded: int) -> bytes:
         return literal(payload, decoded)
     if kind == 10:
         return palette(payload, width, decoded)
+    if kind == 11:
+        require(width == 0, "marker outer record width differs")
+        return marker(payload, decoded)
     raise ValueError("unexpected FZC1 research record kind")
 
 

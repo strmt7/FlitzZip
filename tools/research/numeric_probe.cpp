@@ -3,6 +3,7 @@
 #include "scratch_archive.hpp"
 #include "numeric_decimal.hpp"
 #include "literal_codec.hpp"
+#include "marker_codec.hpp"
 
 #include "core/checksum.hpp"
 #include "zstd/zstd_runtime.hpp"
@@ -26,6 +27,7 @@
 namespace flitzzip::research {
 
 void test_numeric_transforms();
+void test_numeric_byte_codes();
 void test_decimal_transforms();
 void test_literal_columns();
 void test_palette_transforms();
@@ -43,6 +45,7 @@ constexpr std::size_t kSampleBytes = 32U * 1024U;
 constexpr std::uint8_t kDecimalRecordKind = 8U;
 constexpr std::uint8_t kLiteralRecordKind = 9U;
 constexpr std::uint8_t kPaletteRecordKind = 10U;
+constexpr std::uint8_t kMarkerRecordKind = 11U;
 constexpr std::array<std::uint8_t, 3> kWidths{2U, 4U, 8U};
 constexpr std::array<NumericMode, 6> kModes{NumericMode::Shuffle,       NumericMode::DeltaShuffle,
                                             NumericMode::XorShuffle,    NumericMode::BitPlane,
@@ -59,7 +62,9 @@ enum class Policy {
     TextMixed,
     Palette,
     HybridPalette,
-    Portfolio
+    Portfolio,
+    Markers,
+    PortfolioMarkers
 };
 
 bool is_text_policy(Policy policy) {
@@ -70,7 +75,21 @@ bool is_palette_policy(Policy policy) {
     return policy == Policy::Palette || policy == Policy::HybridPalette;
 }
 
+bool is_portfolio_policy(Policy policy) {
+    return policy == Policy::Portfolio || policy == Policy::PortfolioMarkers;
+}
+
+bool is_marker_policy(Policy policy) {
+    return policy == Policy::Markers || policy == Policy::PortfolioMarkers;
+}
+
 std::string_view schema_for_policy(Policy policy) {
+    if (policy == Policy::PortfolioMarkers) {
+        return "flitzzip.numeric-cpu-probe.v8";
+    }
+    if (policy == Policy::Markers) {
+        return "flitzzip.numeric-cpu-probe.v7";
+    }
     if (policy == Policy::Portfolio) {
         return "flitzzip.numeric-cpu-probe.v6";
     }
@@ -475,7 +494,8 @@ std::optional<Bytes> palette_record(View source, std::size_t baseline, SampleTri
 // Inputs: Nonempty source, explicit independent research policy and exclusive codec.
 // Outputs: Serialized record; sampled/decimal/hybrid trial at most one complete
 // transform and require at least 3% payload savings. Portfolio retains the
-// smaller hybrid-palette or text-mixed result for this block. Oracle is numeric size research.
+// smaller hybrid-palette or text-mixed result. The extended portfolio also
+// compares the marker result. Oracle is numeric size research.
 Bytes encode_record(View source, Policy policy, CodecWorkspace& codec, Counters& counters) {
     const auto plain = codec.encode(source);
     auto result = plain.size() < source.size() ? make_record(source.size(), plain, {}, false)
@@ -496,23 +516,23 @@ Bytes encode_record(View source, Policy policy, CodecWorkspace& codec, Counters&
                 consider(NumericTransform{mode, width});
             }
         }
-    } else if (policy != Policy::Plain && !is_text_policy(policy) && baseline >= 256U) {
+    } else if (policy != Policy::Plain && policy != Policy::Markers && !is_text_policy(policy) && baseline >= 256U) {
         SampleTrials trials(source, baseline);
         if (policy != Policy::Palette) {
             const auto numeric_policy =
-                policy == Policy::HybridPalette || policy == Policy::Portfolio ? Policy::Hybrid : policy;
+                policy == Policy::HybridPalette || is_portfolio_policy(policy) ? Policy::Hybrid : policy;
             if (const auto selected = select_candidate(trials, numeric_policy, codec, counters)) {
                 consider(*selected);
             }
         }
-        if (is_palette_policy(policy) || policy == Policy::Portfolio) {
+        if (is_palette_policy(policy) || is_portfolio_policy(policy)) {
             if (auto palette = palette_record(source, baseline, trials, codec, counters);
                 palette && palette->size() < result.size()) {
                 result = std::move(*palette);
             }
         }
     }
-    if (is_text_policy(policy) || policy == Policy::Portfolio) {
+    if (is_text_policy(policy) || is_portfolio_policy(policy)) {
         const auto encode = [&codec](View input) { return codec.encode(input); };
         const auto literal_policy = policy == Policy::Text          ? LiteralPolicy::Columns
                                     : policy == Policy::TextNumeric ? LiteralPolicy::Fixed
@@ -522,6 +542,16 @@ Bytes encode_record(View source, Policy policy, CodecWorkspace& codec, Counters&
             if (payload->size() < result.size() - kRecordBytes) {
                 result = make_record_kind(source.size(), *payload, kLiteralRecordKind, 0U);
             }
+        }
+    }
+    if (is_marker_policy(policy)) {
+        const auto encode = [&codec](View input) { return codec.encode(input); };
+        // A tighter complete-payload budget cannot lose a winning marker
+        // record; it can skip numeric frames when the skeleton alone loses.
+        const auto budget = std::min(baseline * 97U / 100U, result.size() - kRecordBytes - 1U);
+        if (const auto payload = encode_marker_payload(source, budget, encode)) {
+            ++counters.full_trials;
+            result = make_record_kind(source.size(), *payload, kMarkerRecordKind, 0U);
         }
     }
     return result;
@@ -551,6 +581,12 @@ void restore_record(View record, std::span<std::byte> output, CodecWorkspace& co
         }
         const auto decode = [&codec](View frame, std::span<std::byte> target) { codec.decode(frame, target, {}); };
         decode_literal_payload(payload, output, decode);
+    } else if (kind == kMarkerRecordKind) {
+        if (width != 0U) {
+            throw std::runtime_error("marker research record width must be zero");
+        }
+        const auto decode = [&codec](View frame, std::span<std::byte> target) { codec.decode(frame, target, {}); };
+        decode_marker_payload(payload, output, decode);
     } else if (kind == kPaletteRecordKind) {
         const PaletteFrameDecoder decode = [&codec](View frame, std::span<std::byte> target, NumericTransform mode) {
             codec.decode(frame, target, mode);
@@ -810,6 +846,62 @@ void test_portfolio_codec() {
     std::cout << "portfolio_codec_record_checks=" << inputs.size() << '\n';
 }
 
+// Purpose: Check real marker frames, exact spelling and the extended portfolio.
+// Inputs: None; all 18 digit widths, leading zeros, long literals and raw bytes.
+// Outputs: Exact marker readback and smaller complete per-record selection.
+void test_marker_codec() {
+    constexpr std::size_t block_bytes = 128U * 1024U;
+    CodecWorkspace codec(block_bytes, 5);
+    std::string source;
+    for (std::size_t row = 0U; row < 512U; ++row) {
+        source += "{\"id\":\"";
+        const auto digits = row % 18U + 1U;
+        source.append(digits - 1U, '0');
+        source.push_back(static_cast<char>('0' + row % 10U));
+        source += "\",\"time\":\"2024-09-01 00:";
+        source += std::to_string(row % 60U);
+        source += "\",\"raw\":\"123456789012345678901234567890\",\"v\":-0.000}\r\n";
+    }
+    source.append("literal\0tail", 12U);
+    const auto input = std::as_bytes(std::span(source));
+    const auto encode = [&codec](View bytes) { return codec.encode(bytes); };
+    const auto payload = encode_marker_payload(input, input.size() - 1U, encode);
+    if (!payload) {
+        throw std::runtime_error("marker codec self-test lost exact candidate");
+    }
+    Bytes restored(input.size());
+    const auto record = make_record_kind(input.size(), *payload, kMarkerRecordKind, 0U);
+    restore_record(record, restored, codec);
+    if (!std::ranges::equal(input, restored)) {
+        throw std::runtime_error("marker codec self-test exact frame readback differs");
+    }
+    Counters old_counts;
+    Counters marker_counts;
+    Counters combined_counts;
+    const auto old = encode_record(input, Policy::Portfolio, codec, old_counts);
+    const auto marker = encode_record(input, Policy::Markers, codec, marker_counts);
+    const auto combined = encode_record(input, Policy::PortfolioMarkers, codec, combined_counts);
+    const auto& expected = old.size() <= marker.size() ? old : marker;
+    restore_record(combined, restored, codec);
+    if (combined != expected || !std::ranges::equal(input, restored) || marker_counts.full_trials > 1U ||
+        combined_counts.full_trials > 4U || combined_counts.sample_frames > 141U) {
+        throw std::runtime_error("marker codec self-test extended portfolio differs");
+    }
+    const std::string short_text = std::string(200U, 'x') + " one 123 and another 000000001";
+    const auto short_bytes = std::as_bytes(std::span(short_text));
+    if (encode_marker_payload(short_bytes, short_bytes.size(), encode)) {
+        throw std::runtime_error("marker codec self-test admitted a short run count");
+    }
+    Bytes opaque(4096U);
+    for (std::size_t i = 0; i < opaque.size(); ++i) {
+        opaque[i] = static_cast<std::byte>(i);
+    }
+    if (encode_marker_payload(opaque, opaque.size(), encode)) {
+        throw std::runtime_error("marker codec self-test admitted full-byte opaque control");
+    }
+    std::cout << "marker_codec_record_checks=4\n";
+}
+
 // Purpose: Prove that fresh archive verification needs no compression workspace.
 // Inputs: None; actual ordinary and transformed frames from the pinned codec.
 // Outputs: Exact readback with lazy inverse storage and zero encoder workspace.
@@ -953,14 +1045,16 @@ Policy parse_policy(std::wstring_view text) {
                                   Pair{L"text-mixed", Policy::TextMixed},
                                   Pair{L"palette", Policy::Palette},
                                   Pair{L"hybrid-palette", Policy::HybridPalette},
-                                  Pair{L"portfolio", Policy::Portfolio}};
+                                  Pair{L"portfolio", Policy::Portfolio},
+                                  Pair{L"markers", Policy::Markers},
+                                  Pair{L"portfolio-markers", Policy::PortfolioMarkers}};
     for (const auto& [name, policy] : policies) {
         if (text == name) {
             return policy;
         }
     }
     throw std::invalid_argument("policy must be plain, sampled, oracle, decimal, hybrid, text, text-numeric, "
-                                "text-mixed, palette, hybrid-palette or portfolio");
+                                "text-mixed, palette, hybrid-palette, portfolio, markers or portfolio-markers");
 }
 
 struct ProbeSettings {
@@ -1047,6 +1141,7 @@ int wmain(int argc, wchar_t** argv) {
     try {
         if (argc == 2 && std::wstring_view(argv[1]) == L"--self-test") {
             test_numeric_transforms();
+            test_numeric_byte_codes();
             test_decimal_transforms();
             test_record_codec();
             test_literal_columns();
@@ -1057,6 +1152,7 @@ int wmain(int argc, wchar_t** argv) {
             test_palette_codec();
             test_shared_samples();
             test_portfolio_codec();
+            test_marker_codec();
             test_decode_only_workspace();
             return 0;
         }
@@ -1077,7 +1173,8 @@ int wmain(int argc, wchar_t** argv) {
             command == L"--restore-scratch") {
             std::cerr
                 << "Usage: flitzzip_numeric_research INPUT MAX_MIB BLOCK_KIB ZSTD_LEVEL "
-                   "plain|sampled|oracle|decimal|hybrid|text|text-numeric|text-mixed|palette|hybrid-palette|portfolio\n"
+                   "plain|sampled|oracle|decimal|hybrid|text|text-numeric|text-mixed|palette|hybrid-palette|portfolio|"
+                   "markers|portfolio-markers\n"
                 << "       flitzzip_numeric_research --self-test\n"
                 << "       flitzzip_numeric_research --write-scratch INPUT MAX_MIB BLOCK_KIB LEVEL POLICY OUTPUT\n"
                 << "       flitzzip_numeric_research --verify-scratch ARCHIVE MAX_MIB\n"

@@ -40,6 +40,11 @@ The subsequent `portfolio` research policy combines the numeric/palette
 and literal lanes block by block, without user-supplied type hints and
 without changing previous archive bytes.
 [Exact portfolio](portfolio-candidate-research.md)
+The separate digit-marker skeleton retains exact original bytes of
+irregular and single-line JSON. The initial native actual evidence
+beats tuned Zstd on two earthquake and two ocean observation inputs,
+including 47–50% smaller complete archives on the latter.
+[JSON research](marker-candidate-research.md)
 
 ## Exact FLZIP recovery
 

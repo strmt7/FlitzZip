@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "reviewed": "2026-12-05",
+  "scope": "Derived four-kind integration controls, concatenating exact 1 MiB excerpts and one complete pinned NOAA JSON response. Not independent external inputs or payload redistribution.",
+  "input_manifests": [
+    "cpu-research-dec05.json",
+    "literal-research-dec05.json",
+    "json-research-dec05.json"
+  ],
+  "inputs": [
+    {
+      "name": "marker-mixed-0.bin",
+      "bytes": 3684242,
+      "sha256": "3a8e6ad18c7d661cfd660f961e0b0990452f6b14628bafdea216ff299f1ba3d8",
+      "components": [
+        {
+          "name": "globe-middle-i16.bin",
+          "source_sha256": "a2871bef7d207c6f729bdf86d4160a38010a920bd47b7c3f521379eace62f977",
+          "offset": 0,
+          "bytes": 1048576,
+          "extent_sha256": "2c852792137094ed0c65591eaf9ce340ca1b7f00aa0c6474458a34c7b1a9a5d1"
+        },
+        {
+          "name": "air-quality-first.csv",
+          "source_sha256": "a94fbcfc71708b6ffdc033360163d91efb7f675e496f6b5860929aa96b96351b",
+          "offset": 0,
+          "bytes": 1048576,
+          "extent_sha256": "b1ed1b4a72e7b24fd161006c52b8dee0f209dba74602dcf5e775c7c10cab8b58"
+        },
+        {
+          "name": "opaque-control.bin",
+          "source_sha256": "6210773a52beb9972eb7d36ab7717d7ef647b903fdde2344f5f231e9187bc91e",
+          "offset": 0,
+          "bytes": 1048576,
+          "extent_sha256": "cb12f5da51b5c0b6113f14f98e1aa7a6d3edda37315d164f6afd9da2e90d3067"
+        },
+        {
+          "name": "battery-202409.json",
+          "source_sha256": "559620b4191cc6cf4938d61a08be1e616ef00b061bb3dbf5945c5c348d7c5703",
+          "offset": 0,
+          "bytes": 538514,
+          "extent_sha256": "559620b4191cc6cf4938d61a08be1e616ef00b061bb3dbf5945c5c348d7c5703"
+        }
+      ]
+    },
+    {
+      "name": "marker-mixed-1.bin",
+      "bytes": 3702461,
+      "sha256": "c48933bc375926f89cad1db3a51ae8e62d69dcb007990f002f97b7f8e0866476",
+      "components": [
+        {
+          "name": "opaque-control.bin",
+          "source_sha256": "6210773a52beb9972eb7d36ab7717d7ef647b903fdde2344f5f231e9187bc91e",
+          "offset": 0,
+          "bytes": 1048576,
+          "extent_sha256": "cb12f5da51b5c0b6113f14f98e1aa7a6d3edda37315d164f6afd9da2e90d3067"
+        },
+        {
+          "name": "air-quality-first.csv",
+          "source_sha256": "a94fbcfc71708b6ffdc033360163d91efb7f675e496f6b5860929aa96b96351b",
+          "offset": 0,
+          "bytes": 1048576,
+          "extent_sha256": "b1ed1b4a72e7b24fd161006c52b8dee0f209dba74602dcf5e775c7c10cab8b58"
+        },
+        {
+          "name": "globe-middle-i16.bin",
+          "source_sha256": "a2871bef7d207c6f729bdf86d4160a38010a920bd47b7c3f521379eace62f977",
+          "offset": 0,
+          "bytes": 1048576,
+          "extent_sha256": "2c852792137094ed0c65591eaf9ce340ca1b7f00aa0c6474458a34c7b1a9a5d1"
+        },
+        {
+          "name": "san-francisco-202301.json",
+          "source_sha256": "39c6df75a05e906f0ac301a5122f25fbbaffe41eb5c00f62a44417ca789bd5b4",
+          "offset": 0,
+          "bytes": 556733,
+          "extent_sha256": "39c6df75a05e906f0ac301a5122f25fbbaffe41eb5c00f62a44417ca789bd5b4"
+        }
+      ]
+    }
+  ]
+}

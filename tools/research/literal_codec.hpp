@@ -1,18 +1,13 @@
 #pragma once
 
+#include "research_frame.hpp"
+
 #include <cstddef>
-#include <functional>
 #include <optional>
 #include <span>
 #include <vector>
 
 namespace flitzzip::research {
-
-// The encoder result is borrowed until the next call. Each frame is a
-// complete independent checksummed Zstandard frame. The decoder writes the
-// exact supplied extent; neither callback retains the passed spans.
-using ResearchFrameEncoder = std::function<std::span<const std::byte>(std::span<const std::byte>)>;
-using ResearchFrameDecoder = std::function<void(std::span<const std::byte>, std::span<std::byte>)>;
 
 enum class LiteralPolicy { Columns, Fixed, Mixed };
 
