@@ -223,7 +223,11 @@ TEST_CASE(gpu_block_batch_cpu_owned_raw_reuses_source) {
 TEST_CASE(gpu_block_batch_cpu_owned_representation_identity) {
     constexpr auto block_size = flitzzip::kMinArchiveBlockBytes;
     constexpr std::array<std::uint32_t, 6> lengths{block_size, block_size, block_size, block_size, block_size, 127U};
-    const auto mixed = batch_fixture(lengths);
+    auto mixed = batch_fixture(lengths);
+    // Retain a short Deflate control while another full block exercises Pattern.
+    for (std::size_t offset = mixed.size() - lengths.back(); offset < mixed.size(); ++offset) {
+        mixed[offset] = static_cast<std::byte>(offset % 11U);
+    }
     const std::vector<std::byte> fill(2U * block_size + 1U, std::byte{0xA7});
     for (const auto effort : {1, 5, 9}) {
         for (const auto workers : {0U, 3U, 64U}) {
@@ -237,7 +241,7 @@ TEST_CASE(gpu_block_batch_cpu_owned_representation_identity) {
             REQUIRE_EQ(filled.blocks.size(), 3U);
             const auto encoded = check_owned_cpu_identity(mixed, options);
             for (const auto kind : {flitzzip::BlockKind::Fill, flitzzip::BlockKind::Raw, flitzzip::BlockKind::CpuZstd,
-                                    flitzzip::BlockKind::Deflate}) {
+                                    flitzzip::BlockKind::Deflate, flitzzip::BlockKind::Pattern}) {
                 REQUIRE_TRUE(
                     std::ranges::any_of(encoded.blocks, [kind](const auto& block) { return block.kind == kind; }));
             }
@@ -266,7 +270,7 @@ TEST_CASE(gpu_block_batch_cpu_complete_frames_survive_payload_handoff) {
         std::vector<std::byte> source(layout.prefix_fills * block_size, std::byte{0xA7});
         for (std::uint32_t frame = 0; frame < layout.frames; ++frame) {
             for (std::uint32_t index = 0; index < layout.frame_bytes; ++index) {
-                source.push_back(static_cast<std::byte>((index + frame) % 7U));
+                source.push_back(static_cast<std::byte>((index + frame) % 17U));
             }
         }
         source.insert(source.end(), layout.suffix_fills * block_size, std::byte{0xB9});

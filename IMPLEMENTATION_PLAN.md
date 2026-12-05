@@ -17,6 +17,17 @@ Completed chronological reports belong in local artifacts and Git history.
 
 ### CPU competitive diagnostics and hardware handoff
 
+The native CPU writer now recognizes exact short patterns in the existing
+wire encoding. In a controlled comparison, the 32 MiB period-three input
+shrank from 3,292 to 184 archive bytes (standalone Zstd: 3,122) and a valid
+flat-color BMP shrank from 4,944 to 1,048 bytes (Zstd: 4,717). Seven
+non-pattern controls retained byte-identical complete old/new archives.
+The production RAM-only benchmark measured lower codec work on exact
+patterns and uniform blocks; control timing ranges overlap. All 198
+application readbacks and 108 memory-only records passed. Standalone Zstd
+still wins whole-process time in these short cloud measurements.
+[Pattern crossover evidence](docs/development/competitive-performance.md#native-cpu-short-pattern-crossover)
+
 The December 5 comparison used current 7-Zip 26.06, standalone Zstd 1.6.0,
 Hyperfine 2.0.0, DiskSpd 2.3 and fio 3.43. All 56 measured/preflight
 application readback checks matched. The 305-file ZIP and its single TAR

@@ -54,7 +54,38 @@ bool block_is_fill(std::span<const std::byte> bytes, std::uint8_t& value) {
         return true;
     }
     value = static_cast<std::uint8_t>(bytes.front());
-    return std::ranges::all_of(bytes, [&](std::byte byte) { return static_cast<std::uint8_t>(byte) == value; });
+    return bytes.size() == 1U || std::memcmp(bytes.data(), bytes.data() + 1U, bytes.size() - 1U) == 0;
+}
+
+// Purpose: Recognize a strictly smaller short-period representation before trial compression.
+// Inputs: One non-fill block; a full match is required, not just a sampled match.
+// Outputs: Returns a 2..7 byte period or zero; uses the existing version-one pattern encoding.
+std::size_t short_pattern_period(std::span<const std::byte> block) {
+    // A complete zlib stream requires at least eight bytes and a standard
+    // Zstandard frame at least nine. Periods below these bounds cannot lose
+    // against either trial codec. Require two full periods to beat raw bytes.
+    constexpr std::size_t max_period = 7U;
+    const auto sample_size = std::min(block.size(), 2U * max_period);
+    for (std::size_t period = 2U; period <= std::min(max_period, block.size() / 2U); ++period) {
+        if (block[period] != block.front() ||
+            std::memcmp(block.data(), block.data() + period, sample_size - period) != 0) {
+            continue;
+        }
+        if (sample_size == block.size()) {
+            return period;
+        }
+        // Reject common misleading prefixes at the middle and tail before
+        // one full comparison. Never scan the entire block for another period.
+        const auto matches_sample = [&](std::size_t offset) {
+            return std::memcmp(block.data() + offset, block.data() + offset + period, sample_size - period) == 0;
+        };
+        const auto tail = block.size() - sample_size;
+        if (!matches_sample(tail) || !matches_sample(tail / 2U)) {
+            return 0U;
+        }
+        return std::memcmp(block.data(), block.data() + period, block.size() - period) == 0 ? period : 0U;
+    }
+    return 0U;
 }
 
 // Reset a worker-owned compressor to the same zlib policy used by mz_compress2.
@@ -188,6 +219,12 @@ EncodedBlockWork encode_cpu_block(std::span<const std::byte> block, int compress
         work.descriptor.kind = BlockKind::Fill;
         work.descriptor.fill_value = fill;
         work.descriptor.encoded_len = 0;
+        return work;
+    }
+    if (const auto period = short_pattern_period(block); period != 0U) {
+        work.descriptor.kind = BlockKind::Pattern;
+        work.descriptor.encoded_len = static_cast<std::uint32_t>(period);
+        work.payload.assign(block.begin(), block.begin() + static_cast<std::ptrdiff_t>(period));
         return work;
     }
     const bool use_zstd = block.size() >= kMinArchiveBlockBytes;
@@ -912,7 +949,9 @@ static EncodedChunk encode_chunk_cpu_impl(std::span<const std::byte> input, std:
             if (descriptor.kind == BlockKind::Fill) {
                 continue;
             }
-            if (descriptor.kind == BlockKind::Deflate || descriptor.kind == BlockKind::CpuZstd) {
+            // Every non-raw payload is already owned by the block worker.
+            // Keep assembly independent of the selected compressed block kind.
+            if (descriptor.kind != BlockKind::Raw) {
                 std::copy(block_work[i].payload.begin(), block_work[i].payload.end(),
                           out.payload.begin() + static_cast<std::ptrdiff_t>(descriptor.encoded_offset));
                 continue;

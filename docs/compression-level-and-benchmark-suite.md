@@ -113,8 +113,17 @@ adaptive decoding and required-HIP semantics remain unchanged.
 
 ## Native CPU Blocks
 
-Non-uniform CPU blocks of at least 4 KiB use the pinned Zstandard runtime;
-shorter blocks use miniz Deflate. Both evaluate policies from effort one through
+CPU blocks first recognize uniform bytes and exact short patterns. A
+non-uniform block with at least two complete repetitions of a 2–7 byte
+motif can use the existing version-one pattern descriptor. This avoids
+all trial compression only when the motif is strictly smaller than both
+the raw block and the minimum possible complete zlib (eight bytes) or
+[Zstandard](https://www.rfc-editor.org/rfc/rfc8878) (nine bytes) frame.
+The bounded prefix test is followed by a complete equality check. If it
+fails, the original search proceeds without weakening any codec effort.
+
+Other non-uniform CPU blocks of at least 4 KiB use the pinned Zstandard
+runtime; shorter blocks use miniz Deflate. Both evaluate policies from effort one through
 the requested maximum and retain the smallest complete encoded result, with
 raw bytes as the baseline and earlier frames winning ties. Codec presets are
 not size-monotone: replacing the earlier parser with a stronger search can
@@ -137,7 +146,8 @@ on small files and final blocks. Its distinct-byte sample could not reject
 larger blocks: 512 samples contain at most 256 distinct values, always below
 the 85% threshold. The replacement uses actual encoded size, not that estimate.
 
-Inputs of at most eight bytes stay raw unless fill encoding wins first. The
+Inputs of at most eight bytes stay raw unless fill or short-pattern
+encoding wins first. The
 bound follows the six framing bytes in
 [RFC 1950](https://www.rfc-editor.org/rfc/rfc1950) plus the minimum two-byte
 Deflate block in [RFC 1951](https://www.rfc-editor.org/rfc/rfc1951). Trial

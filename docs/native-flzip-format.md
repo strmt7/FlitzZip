@@ -35,8 +35,11 @@ explicit:
 - Archive path bytes are UTF-8. Extraction converts them explicitly to native
   Windows paths, independent of the host ANSI code page. This preserves the
   existing index encoding and does not require a format-version change.
-- Version 1 block descriptors distinguish raw, deflate, fill, and GPU-pattern
-  materialized blocks. Version 2 adds GPU static-prefix blocks for low-entropy
+- Version 1 block descriptors distinguish raw, deflate, fill, and pattern
+  materialized blocks. CPU creation can select an exact 2–7 byte motif
+  without codec trials; this uses the same existing descriptor and bytes as
+  the HIP pattern encoding. Creation telemetry continues to identify the
+  actual execution backend. Version 2 adds GPU static-prefix blocks for low-entropy
   byte streams. Version 3 adds adaptive GPU-prefix blocks with bounded
   per-block codebooks for stronger required-HIP compression levels. Version 4
   adds GPU dictionary blocks and longer pattern motifs. Version 5 adds GPU

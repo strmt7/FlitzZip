@@ -816,3 +816,83 @@ storage results remain in the local evidence directory
 The new Hyperfine v2 importer binds command identity and repetition count
 to each raw zero-exit measurement in seconds, ignoring rounded summaries.
 It leaves the existing pinned GPU benchmark workflow unchanged.
+
+## Native CPU short-pattern crossover
+
+The CPU encoder now recognizes exact motifs of two through seven bytes.
+The smallest possible zlib and Zstandard frames are larger than those
+payloads, so the shortcut does not discard an earlier effort winner.
+The existing version-one pattern encoding and descriptor size are unchanged.
+Bounded prefix, midpoint and tail checks precede one full comparison.
+Failed comparisons fall back to the original complete codec search.
+
+The Win64 CPU Release comparison used the previous executable SHA-256
+98f98a3666b7db6be0f06dae331ab04e4cda9bd07cfbaaae7dfd579610955bac
+and candidate SHA-256
+ad2a4f79d6d3b4f9e5d08ca22627e4c925a109e403b75bc18d0a3468901b0641.
+Both used the same Zstd 1.5.7 DLL. The peer was standalone Zstd 1.6.0.
+All runs used the same cloud Wine 10.0 environment above, RAM-backed
+files, one CPU worker, native 8 MiB blocks, product effort 5 and peer
+`-5 --single-thread --check`. These are different complete archive
+formats with different metadata contracts.
+
+| Input | Previous FLZIP bytes | Current FLZIP bytes | Zstd bytes | Previous/current/peer create median (ms) |
+| --- | ---: | ---: | ---: | --- |
+| 8 MiB, period 2 | 879 | 102 | 786 | 129.9 / 114.2 / 18.9 |
+| 32 MiB + 1, period 3 | 3,292 | 184 | 3,122 | 173.3 / 142.0 / 33.5 |
+| 8 MiB + 13, period 7 | 915 | 138 | 807 | 132.4 / 120.9 / 20.4 |
+| 8 MiB, period 17 | 895 | 895 | 801 | 140.0 / 143.7 / 22.4 |
+| 8 MiB, uniform | 97 | 97 | 279 | 120.1 / 113.4 / 20.1 |
+| 8 MiB, changed last byte | 885 | 885 | 791 | 126.8 / 130.2 / 18.5 |
+| 8 MiB, changed middle byte | 888 | 888 | 793 | 132.0 / 132.0 / 20.3 |
+| 8 MiB, changed quarter byte | 889 | 889 | 793 | 135.5 / 137.3 / 20.7 |
+| 4096×4096 flat-color 24-bit BMP | 4,944 | 1,048 | 4,717 | 191.5 / 165.8 / 41.2 |
+| 8 MiB, seeded random | 8,388,707 | 8,388,707 | 8,388,814 | 131.5 / 130.1 / 24.4 |
+| Mixed source/opaque TAR above | 2,699,146 | 2,699,146 | 2,699,188 | 190.9 / 192.4 / 44.7 |
+
+The BMP is a generated valid uncompressed file (54-byte headers, no
+row padding, 50,331,648 pixel bytes), not a representative photo or
+natural image dataset. The first block contains the headers; later
+blocks have an exact color motif. The changed-byte controls have the
+same period-three source with one different byte at the named position.
+Random uses seed 401. Candidate archives were 77.8–94.1% smaller than
+standalone Zstd on the short periods and flat-color BMP. Seven controls
+had byte-identical complete FLZIP archives to the baseline. Standalone
+Zstd remained faster end to end and won size on the long-period and
+changed-byte controls.
+
+Each command had one warmup and five measured samples with reversed
+tool order on alternating iterations. All 198 archive readbacks passed;
+the previous FLZIP executable verified and restored every new FLZIP
+archive. Every control's old/new SHA-256 matched. Control wall-time
+ranges overlap; no sustained headline timing is qualified. The initial
+prefix-only experiment had a noisy near-pattern slowdown and was
+superseded by the midpoint/tail guard. Its results remain in local evidence.
+
+The production memory-only benchmark consumed the same exact inputs
+via `--source-file` and `--source-sha256` with one warmup and five
+alternating measured runs per build. All 108 records reported
+`memory_only=true`, `disk_write_bytes=0`, `gpu_used=false` and exact
+validated byte counts. Median codec-encode worker times in milliseconds:
+
+| Input | Previous | Current |
+| --- | ---: | ---: |
+| Period 2 | 11.94 | 3.06 |
+| Period 3 | 35.71 | 11.67 |
+| Flat-color BMP | 47.61 | 26.46 |
+| Uniform | 5.00 | 2.86 |
+| Changed last byte | 11.89 | 11.38 |
+| Changed middle byte | 11.61 | 11.51 |
+| Changed quarter byte | 12.14 | 11.92 |
+| Random | 16.62 | 18.01 |
+| Mixed TAR | 78.66 | 75.59 |
+
+The first four codec-time ranges do not overlap; the five remaining
+controls overlap. The random control's higher candidate median is
+retained. This supports a bounded pattern/fill improvement, not a
+general Zstd throughput win. On native Windows repeat with larger
+empirical workloads and measure whole-application time, memory and exact
+recovery before changing ordinary codec effort selection. No format
+version, GPU project setting or compressor DLL changed.
+Raw records, commands, source hashes and first-revision measurements are
+retained in local evidence directory competitive-cpu/dec05-native-short-pattern.

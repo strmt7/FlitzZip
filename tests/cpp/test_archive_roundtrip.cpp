@@ -753,9 +753,25 @@ TEST_CASE(flzip_late_crc_failure_respects_publication_policy) {
     }
 }
 
+// Purpose: Independently determine the admitted short pattern without using the encoder's prefix test.
+// Inputs: Complete source block.
+// Outputs: First exact period in the eligible domain, or zero.
+std::size_t short_pattern_oracle(std::span<const std::byte> input) {
+    for (std::size_t period = 2U; period <= 7U && 2U * period <= input.size(); ++period) {
+        bool matches = true;
+        for (std::size_t i = period; i < input.size(); ++i) {
+            matches &= input[i] == input[i % period];
+        }
+        if (matches) {
+            return period;
+        }
+    }
+    return 0U;
+}
+
 // Purpose: Compare native CPU blocks with actual codec sizes instead of a size heuristic.
 // Inputs: Periodic, random and repeated-history payloads through the short-block boundary at every effort.
-// Outputs: Requires the smallest admitted Raw/Deflate representation, stable ties, and lossless CPU decoding.
+// Outputs: Requires the smallest admitted Raw/Deflate/Pattern representation, stable ties, and lossless CPU decoding.
 TEST_CASE(flzip_cpu_short_blocks_use_smaller_deflate) {
     for (const auto size : {2U,  3U,  7U,   8U,   9U,   10U,  11U,  12U,   16U,   17U,   31U,   32U,
                             63U, 64U, 127U, 255U, 511U, 512U, 513U, 1024U, 2047U, 2048U, 4094U, 4095U}) {
@@ -790,12 +806,17 @@ TEST_CASE(flzip_cpu_short_blocks_use_smaller_deflate) {
                         reference.assign(trial.begin(), trial.begin() + static_cast<std::ptrdiff_t>(written));
                     }
                 }
+                const auto period = short_pattern_oracle(input);
+                if (period != 0U && period < reference.size()) {
+                    reference.assign(input.begin(), input.begin() + static_cast<std::ptrdiff_t>(period));
+                }
                 const bool smaller = reference.size() < input.size();
                 const auto encoded = flitzzip::encode_chunk(input, options);
                 REQUIRE_EQ(input, original);
                 REQUIRE_EQ(encoded.blocks.size(), 1U);
-                REQUIRE_EQ(encoded.blocks.front().kind,
-                           smaller ? flitzzip::BlockKind::Deflate : flitzzip::BlockKind::Raw);
+                REQUIRE_EQ(encoded.blocks.front().kind, period != 0U ? flitzzip::BlockKind::Pattern
+                                                        : smaller    ? flitzzip::BlockKind::Deflate
+                                                                     : flitzzip::BlockKind::Raw);
                 REQUIRE_EQ(encoded.payload, smaller ? reference : input);
                 REQUIRE_TRUE(!encoded.gpu_used);
                 std::vector<std::byte> decoded(input.size());
@@ -896,7 +917,7 @@ TEST_CASE(flzip_cpu_zstd_mixed_block_layout) {
     constexpr std::size_t block_size = flitzzip::kMinArchiveBlockBytes;
     std::vector<std::byte> input(block_size * 3U + 127U);
     for (std::size_t i = 0; i < block_size; ++i) {
-        input[i] = static_cast<std::byte>('a' + (i % 7U));
+        input[i] = static_cast<std::byte>('a' + (i % 17U));
     }
     std::uint32_t state = 0xB179E34DU;
     for (std::size_t i = block_size; i < block_size * 2U; ++i) {
@@ -908,7 +929,7 @@ TEST_CASE(flzip_cpu_zstd_mixed_block_layout) {
     std::fill(input.begin() + static_cast<std::ptrdiff_t>(block_size * 2U),
               input.begin() + static_cast<std::ptrdiff_t>(block_size * 3U), std::byte{'F'});
     for (std::size_t i = block_size * 3U; i < input.size(); ++i) {
-        input[i] = static_cast<std::byte>('a' + (i % 3U));
+        input[i] = static_cast<std::byte>('a' + (i % 11U));
     }
     for (const auto workers : {1U, 4U}) {
         flitzzip::GpuCodecOptions options;
@@ -1064,7 +1085,7 @@ TEST_CASE(flzip_cpu_zstd_archive_frame_validation) {
 TEST_CASE(flzip_legacy_deflate_archive_remains_readable) {
     const auto root = test_temp_dir("flzip-legacy-deflate");
     std::string decoded(127U, 'a');
-    for (std::size_t i = 0; i < decoded.size(); i += 3U) {
+    for (std::size_t i = 0; i < decoded.size(); i += 11U) {
         decoded[i] = 'b';
     }
     flitzzip::GpuCodecOptions codec;
@@ -1100,7 +1121,7 @@ TEST_CASE(flzip_cpu_short_tail_after_raw_block) {
         input[i] = static_cast<std::byte>(state & 255U);
     }
     for (std::size_t i = flitzzip::kMinArchiveBlockBytes; i < input.size(); ++i) {
-        input[i] = static_cast<std::byte>(i % 3U);
+        input[i] = static_cast<std::byte>(i % 11U);
     }
     for (const int level : {1, 5, 9}) {
         for (const auto workers : {1U, 2U, 4U}) {
@@ -1481,6 +1502,9 @@ std::vector<std::byte> cpu_archive_effort_frame_oracle(std::span<const std::byte
     if (input.empty() || std::ranges::all_of(input, [&](auto value) { return value == input.front(); })) {
         return {};
     }
+    if (const auto period = short_pattern_oracle(input); period != 0U) {
+        return {input.begin(), input.begin() + static_cast<std::ptrdiff_t>(period)};
+    }
     std::vector<std::byte> best(input.begin(), input.end());
     const auto& zstd = flitzzip::zstd_runtime();
     const bool full_block = input.size() >= 4096U;
@@ -1506,6 +1530,44 @@ std::vector<std::byte> cpu_archive_effort_frame_oracle(std::span<const std::byte
         }
     }
     return best;
+}
+
+// Purpose: Prove exact short patterns beat both codecs and false prefix matches retain normal compression.
+// Inputs: Every admitted motif length, nonmultiple tails, full blocks, and late-mismatch controls at all efforts.
+// Outputs: Exact pattern payloads, unchanged codec winners for mismatches, and byte-exact CPU recovery.
+TEST_CASE(flzip_cpu_short_patterns_use_existing_wire_encoding) {
+    for (std::size_t period = 2U; period <= 7U; ++period) {
+        for (const auto size :
+             {2U * period, 2U * period + 1U, std::size_t{127U}, std::size_t{4096U}, std::size_t{65537U}}) {
+            std::vector<std::byte> source(size);
+            for (std::size_t i = 0; i < source.size(); ++i) {
+                source[i] = static_cast<std::byte>(i % period);
+            }
+            for (int effort = 1; effort <= 9; ++effort) {
+                flitzzip::ArchiveCodecOptions options{.block_size = 128U * 1024U, .compression_level = effort};
+                const auto encoded = flitzzip::encode_chunk_cpu(source, options);
+                REQUIRE_EQ(encoded.blocks.size(), 1U);
+                REQUIRE_EQ(encoded.blocks.front().kind, flitzzip::BlockKind::Pattern);
+                REQUIRE_EQ(encoded.blocks.front().encoded_len, period);
+                REQUIRE_EQ(encoded.payload, std::vector<std::byte>(
+                                                source.begin(), source.begin() + static_cast<std::ptrdiff_t>(period)));
+                std::vector<std::byte> decoded(size);
+                flitzzip::decode_chunk_cpu(encoded.payload, encoded.blocks, decoded, options);
+                REQUIRE_EQ(decoded, source);
+                for (const auto position : {std::size_t{0U}, size / 2U, size - 1U}) {
+                    auto mismatch = source;
+                    mismatch[position] = std::byte{0xFE};
+                    const auto rejected = flitzzip::encode_chunk_cpu(mismatch, options);
+                    REQUIRE_TRUE(rejected.blocks.front().kind != flitzzip::BlockKind::Pattern);
+                    bool discarded_lower_effort = false;
+                    REQUIRE_EQ(rejected.payload,
+                               cpu_archive_effort_frame_oracle(mismatch, effort, discarded_lower_effort));
+                    flitzzip::decode_chunk_cpu(rejected.payload, rejected.blocks, decoded, options);
+                    REQUIRE_EQ(decoded, mismatch);
+                }
+            }
+        }
+    }
 }
 
 // One small fixed fixture crosses Zstandard, raw, fill and short Deflate frames.

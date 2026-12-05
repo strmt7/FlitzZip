@@ -20,7 +20,7 @@ TEST_CASE(cpu_codec_worker_geometry_preserves_encoded_bytes) {
         state ^= state >> 17U;
         state ^= state << 5U;
         const auto family = (i / block_size) % 3U;
-        input[i] = family == 0U ? std::byte{'F'} : static_cast<std::byte>(family == 1U ? i % 7U : state & 255U);
+        input[i] = family == 0U ? std::byte{'F'} : static_cast<std::byte>(family == 1U ? i % 17U : state & 255U);
     }
     flitzzip::ArchiveCodecOptions options{.block_size = block_size, .worker_count = 1U, .compression_level = 5};
     const auto baseline = flitzzip::encode_chunk_cpu(input, options);
