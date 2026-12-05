@@ -58,6 +58,29 @@ struct LiteralColumns {
 // Outputs: Original bytes; throws if row/field accounting disagrees.
 [[nodiscard]] std::string restore_literal_columns(const LiteralColumns& partition, std::size_t source_size);
 
+// Purpose: Reassemble literal rows directly into caller-owned decoded storage.
+// Inputs: Previously decoded partition and disjoint exact output span.
+// Outputs: Writes every original byte without a second full-block allocation;
+// throws if row/field or byte accounting differs.
+void restore_literal_columns_into(const LiteralColumns& partition, std::span<std::byte> output);
+
+// One decoded ordinary stream or compact lexical intermediate. The latter
+// keeps its exact original byte extent and the recorded spelling mode.
+struct LiteralDecodedStream {
+    std::vector<std::byte> bytes;
+    std::size_t literal_bytes;
+    std::optional<LexicalMode> lexical;
+};
+
+// Purpose: Reassemble rows without materializing then reparsing lexical strings.
+// Inputs: Admitted layout/counts, borrowed bitmap, owned decoded streams and
+// caller-owned exact output. Lexical streams retain compact codes/exceptions.
+// Outputs: Writes original bytes directly, checking each stream's token/byte
+// count; no reconstructed full column or second output block is allocated.
+void restore_literal_streams(LiteralLayout layout, std::size_t rows, std::size_t regular,
+                             std::span<const std::byte> bitmap, LiteralDecodedStream exceptions,
+                             std::vector<LiteralDecodedStream> columns, std::span<std::byte> output);
+
 // Purpose: Try exact canonical decimal text coding on a single column.
 // Inputs: Literal newline-separated values and their exact count (not a CSV
 // parser). Scale 0-6; mixed mode retains original scale per value and only

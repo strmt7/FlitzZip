@@ -33,7 +33,9 @@ non-installed research. [Palette evidence](palette-candidate-research.md) The ac
 non-installed FZC1 writer/recovery comparison closes the earlier modeled
 size gap: exact complete files and paired verified creation outperform
 high-effort Zstd on six real structured inputs, while ordinary level one
-and restore remain faster in Zstd. [Actual research workflows](scratch-archive-research.md)
+and restore remain faster in Zstd. The compact row reader narrows the
+literal restore gap without changing any encoded bytes or the default
+product. [Actual research workflows](scratch-archive-research.md)
 
 ## Exact FLZIP recovery
 

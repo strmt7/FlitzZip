@@ -409,6 +409,10 @@ experimental reference format merely to win one synthetic fixture.
    structured sources is 2.3–55 times faster than high-effort Zstd while
    producing 27–48% smaller complete archives. Ordinary level one and
    restore still favor Zstd; this is not shipping performance.
+   The direct/compact literal row decoder retains exact archive hashes,
+   removes a redundant full decoded block and reduces mixed lexical
+   retained stream data and restore/verify time. Ordinary controls and
+   the separate strong-PC qualification remain mandatory.
    [Actual research archives](docs/development/scratch-archive-research.md)
    Keep the remaining losses and
    ordinary text/binary controls, not just wins. [Literal and peer evidence](docs/development/literal-column-research.md)

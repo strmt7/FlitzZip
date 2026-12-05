@@ -183,6 +183,83 @@ the preflight-refined prior reader
 and final decoder-only reader/writer
 `30b374ffe2a2d2dea75c57e3fcf4452b7eefc4697baa72190f53c735853c0a53`.
 
+## Direct and compact literal row recovery
+
+The previous literal record reader reconstructed each lexical column into
+its original text, then split those strings again to assemble a second
+full decoded block and copy it to the caller. The follow-up writes into
+the existing exact decoded output span. Ordinary decoded streams are
+moved or borrowed, rather than copied to new strings. Fixed and mixed
+lexical streams retain only inverse packed integer codes, scale bytes and
+literal exceptions; one reusable 32-byte field buffer preserves canonical
+spelling as each row is assembled. The all-ordinary path uses the same
+direct delimiter cursor as before, without per-token lexical dispatch.
+The row, token, stream-byte, exception and original output extents still
+have to agree. No encoder or serialized record bytes change.
+
+Three incremental cross-builds (direct output, compact cursor, and
+compact with the ordinary-only fast path) each regenerated all 336
+actual files with the same archive SHA-256, including independent Python
+readback, native verify, separate native restore and six boundary cases.
+The final executable identity is
+`6da50e9901aa84950b28e3210142c0e3498445158e059ead54a21349cc520b8c`;
+the native transform self-test exercises 36 literal exact checks,
+including empty fields and mixed raw/fixed/mixed/exceptional rows.
+A test-only refactor subsequently separates geometry checks from lexical
+checks; the rebuilt executable
+`651a946314edf1dfdf3281e2e0a40678f9330a42d13afb4261a21fcdcd980e3b`
+passes all 36 checks, 70 representative complete archives and the six
+boundary cases with identical archive digests.
+
+Actual stream metadata across the seven real table sources (13 literal
+records at the best tested level per policy) measures the following
+logical retained stream data. This is neither allocator capacity nor
+whole-process residency; it excludes the unchanged row bitmap, decoder
+context, caller output and temporary transform input. The maximum final
+lexical intermediate is 554,096 bytes; only one such inverse input is
+transiently duplicated during initialization.
+
+| Policy | Reconstructed column/row bytes before | Compact retained bytes after | Change |
+| --- | ---: | ---: | ---: |
+| Ordinary columns | 69,835,565 | 69,835,565 | No extent change, no extra string copy |
+| Fixed lexical | 69,835,565 | 56,336,854 | 13,498,711 fewer |
+| Mixed lexical | 69,835,565 | 55,719,536 | 14,116,029 fewer |
+
+An additional full decoded block allocation and copy (up to 8 MiB) is
+avoided in every literal record. One 8 MiB household record retains
+2,033,087 fewer logical stream bytes even before that output-block
+saving. The whole-block scratch counter remains separate.
+
+The final 24-case paired study checks 576 operations against the prior
+decoder-only executable; exact files are shared, with six rotated pairs
+(five timed after warmup). The median of per-case verify/restore internal
+time changes on the 14 literal operations is -17.9%; whole-process time
+changes by -12.7%. For the 34 numeric, ordinary and opaque control
+operations the corresponding medians are +1.2% and +1.0%; no adverse
+range is disjoint. An additional 756-operation three-way rotation
+compares the published decoder, the intermediate direct-output decoder
+and final reader across seven sources, all three literal policies and
+both operations. Each restore matches the exact original SHA-256.
+
+| Policy | Final vs published internal median change | Final vs published wall median change | Internal medians improved |
+| --- | ---: | ---: | ---: |
+| Ordinary columns | -3.2% | -3.3% | 9 of 14 |
+| Fixed lexical | -15.1% | -7.2% | 13 of 14 |
+| Mixed lexical | -18.4% | -13.9% | 13 of 14 |
+
+The ordinary-only fast path addresses the first compact-cursor trial's
+adverse transport-file observations. No final published-baseline
+comparison has a disjoint adverse range; not all medians improve.
+The final mixed route beats the direct-only internal median in 12 of 14
+operations. One ordinary air-quality verify showed a disjoint wall
+regression against the intermediate direct-only build (not the published
+baseline). A separate 12-rotation repeat (11 timed) shows overlapping
+ranges and wall medians 58.44 ms direct versus 57.97 ms final.
+The earlier and final complete timings, including unfavorable
+medians, are retained locally. This is a RAM-backed Wine diagnostic,
+not a promise of native Windows speed, a universal Zstd restore win,
+or a change to the installed application.
+
 ## Reproduce actual archives and independent decoding
 
 The standard-library [measurement driver](palette-candidate-research.md#reproduce-the-native-research-matrix)

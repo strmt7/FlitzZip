@@ -6,9 +6,9 @@
 #include <bit>
 #include <charconv>
 #include <cstring>
-#include <utility>
 #include <limits>
 #include <stdexcept>
+#include <utility>
 
 namespace flitzzip::research {
 namespace {
@@ -125,7 +125,7 @@ void append_token(std::string& output, std::string_view token, bool separator) {
 // string terminator for each field. Bounds and exact final size still apply.
 class LiteralWriter {
   public:
-    explicit LiteralWriter(std::size_t size) : output_(size, '\0') {}
+    explicit LiteralWriter(std::span<char> output) : output_(output) {}
     void append(std::string_view value, bool newline = false) {
         if (value.size() + static_cast<std::size_t>(newline) > output_.size() - position_) {
             throw std::runtime_error("literal research output exceeds admitted extent");
@@ -144,17 +144,59 @@ class LiteralWriter {
         }
         output_[position_++] = value;
     }
-    std::string finish() {
+    void finish() const {
         if (position_ != output_.size()) {
             throw std::runtime_error("literal research decoded byte count mismatch");
         }
-        return std::move(output_);
     }
 
   private:
-    std::string output_;
+    std::span<char> output_;
     std::size_t position_ = 0;
 };
+
+// Shared row assembler: original string tokens and compact lexical cursor
+// tokens both borrow one field until the next take() call.
+template <typename Column, typename Exception>
+std::size_t write_rows(LiteralLayout layout, std::size_t rows, ByteView bitmap, Exception& raw,
+                       std::span<Column> columns, std::span<std::byte> output) {
+    LiteralWriter restored(std::span(reinterpret_cast<char*>(output.data()), output.size()));
+    std::size_t regular_seen = 0U;
+    for (std::size_t row = 0; row < rows; ++row) {
+        if (bitmap.empty() || test_bit(bitmap, row)) {
+            for (std::size_t i = 0; i < columns.size(); ++i) {
+                if (i != 0U) {
+                    restored.delimiter(layout.separator);
+                }
+                restored.append(columns[i].take(), i == 0U && row != 0U);
+            }
+            ++regular_seen;
+        } else {
+            restored.append(raw.take(), row != 0U);
+        }
+    }
+    restored.finish();
+    return regular_seen;
+}
+
+// All ordinary columns need only delimiter scanning and exact row accounting.
+void restore_raw_rows(LiteralLayout layout, std::size_t rows, std::size_t regular, ByteView bitmap, TokenCursor& raw,
+                      std::span<TokenCursor> columns, std::span<std::byte> output) {
+    if (write_rows(layout, rows, bitmap, raw, columns, output) != regular || (rows != regular && !raw.done()) ||
+        std::ranges::any_of(columns, [](const auto& col) { return !col.done(); })) {
+        throw std::runtime_error("literal research decoded row/byte count mismatch");
+    }
+}
+
+void validate_shape(LiteralLayout layout, std::size_t rows, std::size_t regular, std::size_t bitmap_size,
+                    std::size_t columns, std::size_t exception_bytes, std::size_t output_size) {
+    const bool exceptions = rows != regular;
+    if (output_size > kBlockBytes || !valid_layout(layout) || rows == 0U || rows > kRows ||
+        rows * layout.fields > kPositions || regular == 0U || regular > rows || columns != layout.fields ||
+        bitmap_size != (exceptions ? (rows + 7U) / 8U : 0U) || (!exceptions && exception_bytes != 0U)) {
+        throw std::runtime_error("literal research partition extent mismatch");
+    }
+}
 
 struct Shape {
     std::size_t rows = 0;
@@ -497,42 +539,24 @@ std::optional<LiteralColumns> partition_literal_columns(std::string_view source,
     return result;
 }
 
-std::string restore_literal_columns(const LiteralColumns& partition, std::size_t source_size) {
-    const auto layout = partition.layout;
-    const auto rows = partition.rows;
-    const auto regular = partition.regular;
-    const bool exceptions = rows != regular;
-    if (source_size > kBlockBytes || !valid_layout(layout) || rows == 0U || rows > kRows ||
-        rows * layout.fields > kPositions || regular == 0U || regular > rows ||
-        partition.columns.size() != layout.fields || partition.bitmap.size() != (exceptions ? (rows + 7U) / 8U : 0U) ||
-        (!exceptions && !partition.exceptions.empty())) {
-        throw std::runtime_error("literal research partition extent mismatch");
-    }
+void restore_literal_columns_into(const LiteralColumns& partition, std::span<std::byte> output) {
+    validate_shape(partition.layout, partition.rows, partition.regular, partition.bitmap.size(),
+                   partition.columns.size(), partition.exceptions.size(), output.size());
     std::vector<TokenCursor> columns;
     for (const auto& col : partition.columns) {
         columns.emplace_back(col);
     }
     TokenCursor raw(partition.exceptions);
-    LiteralWriter restored(source_size);
-    std::size_t regular_seen = 0;
-    for (std::size_t row = 0; row < rows; ++row) {
-        if (!exceptions || test_bit(partition.bitmap, row)) {
-            for (std::size_t i = 0; i < columns.size(); ++i) {
-                if (i != 0U) {
-                    restored.delimiter(layout.separator);
-                }
-                restored.append(columns[i].take(), i == 0U && row != 0U);
-            }
-            ++regular_seen;
-        } else {
-            restored.append(raw.take(), row != 0U);
-        }
+    restore_raw_rows(partition.layout, partition.rows, partition.regular, partition.bitmap, raw, columns, output);
+}
+
+std::string restore_literal_columns(const LiteralColumns& partition, std::size_t source_size) {
+    if (source_size > kBlockBytes) {
+        throw std::runtime_error("literal research output exceeds admitted extent");
     }
-    if (regular_seen != regular || (exceptions && !raw.done()) ||
-        std::ranges::any_of(columns, [](const auto& col) { return !col.done(); })) {
-        throw std::runtime_error("literal research decoded row/byte count mismatch");
-    }
-    return restored.finish();
+    std::string restored(source_size, '\0');
+    restore_literal_columns_into(partition, std::as_writable_bytes(std::span(restored)));
+    return restored;
 }
 
 namespace {
@@ -575,57 +599,130 @@ std::optional<Bytes> encode_lexical_impl(std::string_view values, std::size_t co
     return result;
 }
 
-template <LexicalMode Mode>
-std::string restore_lexical_impl(ByteView payload, std::size_t count, std::size_t literal_size) {
-    if (literal_size > kBlockBytes || count == 0U || count > kRows || payload.size() < kLexicalHeader ||
-        payload.size() >= literal_size) {
-        throw std::runtime_error("literal research lexical payload extent mismatch");
+TokenCursor ordinary_cursor(const LiteralDecodedStream& stream, std::size_t count) {
+    if (stream.lexical || count > kRows || stream.literal_bytes > kBlockBytes ||
+        stream.bytes.size() != stream.literal_bytes || (count == 0U && stream.literal_bytes != 0U)) {
+        throw std::runtime_error("literal research ordinary stream extent differs");
     }
-    const auto scale = std::to_integer<std::uint8_t>(payload[0]);
-    const auto width = std::to_integer<std::uint8_t>(payload[1]);
-    const auto exception_count = get_uint(payload.subspan(2U, 4U));
-    const auto extent = count * width;
-    const auto scale_bytes = Mode == LexicalMode::MixedScale ? count : 0U;
-    const auto metadata = kLexicalHeader + extent + scale_bytes;
-    const auto mask_size = exception_count != 0U ? (count + 7U) / 8U : 0U;
-    if (scale > 6U || (width != 1U && width != 2U && width != 4U && width != 8U) || exception_count > count ||
-        metadata + mask_size > payload.size() || (mask_size == 0U && payload.size() != metadata)) {
-        throw std::runtime_error("literal research lexical metadata mismatch");
-    }
-    Bytes packed(extent);
-    lexical_planes(payload.subspan(kLexicalHeader, extent), packed, width, true);
-    const auto scales = payload.subspan(kLexicalHeader + extent, scale_bytes);
-    const auto mask = payload.subspan(metadata, mask_size);
-    TokenCursor exceptions(byte_text(payload.subspan(metadata + mask_size)));
-    LiteralWriter result(literal_size);
-    std::array<char, 32> formatted{};
-    std::size_t seen = 0;
-    for (std::size_t i = 0; i < count; ++i) {
-        if (mask_size != 0U && test_bit(mask, i)) {
-            result.append(exceptions.take(), i != 0U);
-            ++seen;
+    return TokenCursor(byte_text(stream.bytes));
+}
+
+// A compact lexical cursor owns inverse integer codes and only the scale/
+// exception metadata, not a reconstructed column. Ordinary streams retain
+// their original decoded bytes. The per-token formatting buffer is reused.
+class DecodedTokens {
+  public:
+    DecodedTokens(LiteralDecodedStream stream, std::size_t count) : count_(count), literal_size_(stream.literal_bytes) {
+        if (stream.lexical) {
+            initialize_lexical(stream.bytes, *stream.lexical);
         } else {
-            auto code = read_signed(ByteView(packed).subspan(i * width, width));
-            auto original_scale = scale;
-            if constexpr (Mode == LexicalMode::MixedScale) {
-                original_scale = std::to_integer<std::uint8_t>(scales[i]);
-                if (original_scale > scale) {
-                    throw std::runtime_error("literal research mixed scale outside admitted range");
-                }
-                const auto factor = kPowersTen[scale - original_scale];
+            raw_.emplace(ordinary_cursor(stream, count_));
+            // Moving the standard-allocator vector preserves the borrowed bytes.
+            storage_ = std::move(stream.bytes);
+        }
+    }
+
+    DecodedTokens(ByteView payload, std::size_t count, std::size_t literal_size, LexicalMode mode)
+        : count_(count), literal_size_(literal_size) {
+        initialize_lexical(payload, mode);
+    }
+    DecodedTokens(const DecodedTokens&) = delete;
+    DecodedTokens& operator=(const DecodedTokens&) = delete;
+    DecodedTokens(DecodedTokens&&) noexcept = default;
+    DecodedTokens& operator=(DecodedTokens&&) noexcept = default;
+
+    std::string_view take() {
+        if (width_ == 0U) {
+            // The row assembler checks count; the literal bytes are already exact.
+            return raw_->take();
+        }
+        if (index_ == count_) {
+            throw std::runtime_error("literal research stream token count differs");
+        }
+        std::string_view value;
+        if (mask_size_ != 0U && test_bit(ByteView(storage_).subspan(scale_bytes_, mask_size_), index_)) {
+            value = raw_->take();
+            ++seen_;
+        } else {
+            value = lexical_token();
+        }
+        const auto bytes = value.size() + (index_ != 0U ? 1U : 0U);
+        if (bytes > literal_size_ - consumed_) {
+            throw std::runtime_error("literal research stream byte count exceeds declared extent");
+        }
+        consumed_ += bytes;
+        ++index_;
+        return value;
+    }
+
+    void finish() const {
+        const bool mismatch = width_ == 0U ? count_ != 0U && !raw_->done()
+                                           : index_ != count_ || consumed_ != literal_size_ ||
+                                                 seen_ != exception_count_ || (exception_count_ != 0U && !raw_->done());
+        if (mismatch) {
+            throw std::runtime_error("literal research restored stream count differs");
+        }
+    }
+
+  private:
+    void initialize_lexical(ByteView payload, LexicalMode mode) {
+        if (literal_size_ > kBlockBytes || count_ == 0U || count_ > kRows || payload.size() < kLexicalHeader ||
+            payload.size() >= literal_size_) {
+            throw std::runtime_error("literal research lexical payload extent mismatch");
+        }
+        scale_ = std::to_integer<std::uint8_t>(payload[0]);
+        width_ = std::to_integer<std::uint8_t>(payload[1]);
+        exception_count_ = static_cast<std::size_t>(get_uint(payload.subspan(2U, 4U)));
+        const auto extent = count_ * width_;
+        scale_bytes_ = mode == LexicalMode::MixedScale ? count_ : 0U;
+        mask_size_ = exception_count_ != 0U ? (count_ + 7U) / 8U : 0U;
+        const auto metadata = kLexicalHeader + extent + scale_bytes_;
+        if (scale_ > 6U || (width_ != 1U && width_ != 2U && width_ != 4U && width_ != 8U) ||
+            exception_count_ > count_ || metadata + mask_size_ > payload.size() ||
+            (mask_size_ == 0U && payload.size() != metadata)) {
+            throw std::runtime_error("literal research lexical metadata mismatch");
+        }
+        packed_.resize(extent);
+        lexical_planes(payload.subspan(kLexicalHeader, extent), packed_, width_, true);
+        const auto remaining = payload.subspan(kLexicalHeader + extent);
+        storage_.assign(remaining.begin(), remaining.end());
+        raw_.emplace(byte_text(ByteView(storage_).subspan(scale_bytes_ + mask_size_)));
+    }
+
+    std::string_view lexical_token() {
+        auto code = read_signed(ByteView(packed_).subspan(index_ * width_, width_));
+        auto original_scale = scale_;
+        if (scale_bytes_ != 0U) {
+            original_scale = std::to_integer<std::uint8_t>(storage_[index_]);
+            if (original_scale > scale_) {
+                throw std::runtime_error("literal research mixed scale outside admitted range");
+            }
+            if (original_scale != scale_) {
+                const auto factor = kPowersTen[scale_ - original_scale];
                 if (code % factor != 0) {
                     throw std::runtime_error("literal research mixed integer cannot recover original scale");
                 }
                 code /= factor;
             }
-            result.append(format_lexical(code, original_scale, formatted), i != 0U);
         }
+        return format_lexical(code, original_scale, formatted_);
     }
-    if (seen != exception_count || (mask_size != 0U && !exceptions.done())) {
-        throw std::runtime_error("literal research lexical restore count mismatch");
-    }
-    return result.finish();
-}
+
+    std::size_t count_;
+    std::size_t literal_size_;
+    std::size_t index_ = 0U;
+    std::size_t consumed_ = 0U;
+    std::uint8_t scale_ = 0U;
+    std::uint8_t width_ = 0U;
+    std::size_t scale_bytes_ = 0U;
+    std::size_t mask_size_ = 0U;
+    std::size_t exception_count_ = 0U;
+    std::size_t seen_ = 0U;
+    Bytes storage_;
+    Bytes packed_;
+    std::optional<TokenCursor> raw_;
+    std::array<char, 32> formatted_{};
+};
 
 }  // namespace
 
@@ -655,9 +752,48 @@ void visit_lexical_candidates(std::string_view values, std::size_t count, bool i
 }
 
 std::string restore_lexical_column(ByteView payload, std::size_t count, std::size_t literal_size, LexicalMode mode) {
-    return mode == LexicalMode::FixedScale
-               ? restore_lexical_impl<LexicalMode::FixedScale>(payload, count, literal_size)
-               : restore_lexical_impl<LexicalMode::MixedScale>(payload, count, literal_size);
+    DecodedTokens tokens(payload, count, literal_size, mode);
+    std::string restored(literal_size, '\0');
+    LiteralWriter output{std::span(restored)};
+    for (std::size_t i = 0; i < count; ++i) {
+        output.append(tokens.take(), i != 0U);
+    }
+    tokens.finish();
+    output.finish();
+    return restored;
+}
+
+void restore_literal_streams(LiteralLayout layout, std::size_t rows, std::size_t regular, ByteView bitmap,
+                             LiteralDecodedStream exceptions, std::vector<LiteralDecodedStream> columns,
+                             std::span<std::byte> output) {
+    validate_shape(layout, rows, regular, bitmap.size(), columns.size(), exceptions.literal_bytes, output.size());
+    if (exceptions.lexical) {
+        throw std::runtime_error("literal research row exceptions must remain ordinary");
+    }
+    auto raw = ordinary_cursor(exceptions, rows - regular);
+    if (std::ranges::none_of(columns, [](const auto& col) { return col.lexical.has_value(); })) {
+        std::vector<TokenCursor> cursors;
+        cursors.reserve(columns.size());
+        for (const auto& column : columns) {
+            cursors.push_back(ordinary_cursor(column, regular));
+        }
+        restore_raw_rows(layout, rows, regular, bitmap, raw, cursors, output);
+        return;
+    }
+    std::vector<DecodedTokens> cursors;
+    cursors.reserve(columns.size());
+    for (auto& column : columns) {
+        cursors.emplace_back(std::move(column), regular);
+    }
+    if (write_rows(layout, rows, bitmap, raw, std::span(cursors), output) != regular) {
+        throw std::runtime_error("literal research decoded regular-row count differs");
+    }
+    if (rows != regular && !raw.done()) {
+        throw std::runtime_error("literal research row exception count differs");
+    }
+    for (const auto& cursor : cursors) {
+        cursor.finish();
+    }
 }
 
 }  // namespace flitzzip::research

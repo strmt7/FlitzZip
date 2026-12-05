@@ -4,6 +4,7 @@
 #include <array>
 #include <iostream>
 #include <stdexcept>
+#include <utility>
 
 namespace flitzzip::research {
 namespace {
@@ -68,12 +69,55 @@ void check_lexical(std::string_view token, std::uint8_t scale, std::uint8_t widt
     require(restore_lexical_column(*payload, 100U, values.size()) == values, "literal research lexical bytes differ");
 }
 
-}  // namespace
+// Purpose: Exercise ordinary and mixed cursor row assembly.
+// Inputs: None; a fixed table with raw, fixed, mixed and exceptional tokens.
+// Outputs: Checks exact rows from both cursor paths; throws on mismatch.
+void check_compact_streams() {
+    std::string source;
+    constexpr std::array spellings{"123.000", "123.00", "123.0", "123"};
+    for (std::size_t row = 0; row < 140U; ++row) {
+        if (row == 0U || row == 71U) {
+            source += "irregular\n";
+            continue;
+        }
+        source += row % 2U == 0U ? "label;" : ";";
+        source += row == 23U ? "-0.00" : spellings[row % spellings.size()];
+        source += row == 92U ? ";\n" : ";17.50\n";
+    }
+    const auto partition = partition_literal_columns(source, {';', 3U});
+    require(partition && partition->regular == 138U, "literal research compact stream fixture differs");
+    const auto raw = [](std::string_view text) {
+        const auto bytes = std::as_bytes(std::span(text));
+        return LiteralDecodedStream{{bytes.begin(), bytes.end()}, text.size(), std::nullopt};
+    };
+    std::vector<LiteralDecodedStream> columns;
+    columns.push_back(raw(partition->columns[0]));
+    for (const auto mode : {LexicalMode::MixedScale, LexicalMode::FixedScale}) {
+        const auto& text = partition->columns[columns.size()];
+        auto packed = encode_lexical_column(text, partition->regular, mode);
+        require(packed.has_value(), "literal research compact stream fixture not admitted");
+        columns.push_back({std::move(*packed), text.size(), mode});
+    }
+    std::vector<std::byte> output(source.size(), std::byte{0xa7});
+    restore_literal_streams(partition->layout, partition->rows, partition->regular, partition->bitmap,
+                            raw(partition->exceptions), std::move(columns), output);
+    require(std::ranges::equal(output, std::as_bytes(std::span(source))),
+            "literal research compact stream row assembly differs");
+    columns.clear();
+    for (const auto& column : partition->columns) {
+        columns.push_back(raw(column));
+    }
+    std::ranges::fill(output, std::byte{0xa7});
+    restore_literal_streams(partition->layout, partition->rows, partition->regular, partition->bitmap,
+                            raw(partition->exceptions), std::move(columns), output);
+    require(std::ranges::equal(output, std::as_bytes(std::span(source))),
+            "literal research ordinary stream row assembly differs");
+}
 
-// Purpose: Check literal layout, independent field/exception recovery and exact lexical coding.
-// Inputs: None; fixed byte controls and all admitted delimiters and packed widths.
-// Outputs: Counts verified cases and throws on incorrect forward coordinates or readback.
-void test_literal_columns() {
+// Purpose: Check delimiter geometry, exact exceptions and ordinary fallback.
+// Inputs: None; deterministic literal rows and an opaque control.
+// Outputs: Count of independently checked coordinate cases.
+unsigned check_layout_cases() {
     unsigned checks = 0;
     for (const auto separator : {';', ',', '\t', '|'}) {
         for (const bool crlf : {false, true}) {
@@ -97,12 +141,27 @@ void test_literal_columns() {
                 restore_literal_columns(*coordinates, rows.size()) == rows,
             "literal research forward column coordinate mismatch");
     ++checks;
+    std::vector<std::byte> direct(rows.size(), std::byte{0xa7});
+    restore_literal_columns_into(*coordinates, direct);
+    require(std::ranges::equal(direct, std::as_bytes(std::span(rows))),
+            "literal research direct output differs from forward coordinates");
+    ++checks;
     std::string opaque;
     for (unsigned row = 0; row < 100U; ++row) {
         opaque.append("\0\0;\0\0\n", 6U);
     }
     require(!detect_literal_layout(opaque), "literal research text screen retained opaque control rows");
     ++checks;
+    return checks;
+}
+
+}  // namespace
+
+// Purpose: Check literal layout, independent field/exception recovery and exact lexical coding.
+// Inputs: None; fixed byte controls and all admitted delimiters and packed widths.
+// Outputs: Counts verified cases and throws on incorrect forward coordinates or readback.
+void test_literal_columns() {
+    unsigned checks = check_layout_cases();
     // Explicit coordinate check: code 1, -1, 2 => signed differences 1,-2,3.
     const std::string fixed = "0.01\n-0.01\n0.02";
     const auto exact = encode_lexical_column(fixed, 3U);
@@ -187,6 +246,8 @@ void test_literal_columns() {
     ++checks;
     require(!encode_lexical_column("-0.0\n+1.0\n001.0\n1e3", 4U), "literal research normalized a noncanonical string");
     ++checks;
+    check_compact_streams();
+    checks += 2U;
     std::cout << "literal_column_exact_checks=" << checks << '\n';
 }
 

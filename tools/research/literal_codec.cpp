@@ -128,15 +128,15 @@ DecodedStream decode_stream(PayloadReader& reader, std::size_t budget, bool lexi
     return {kind, literal, std::move(decoded)};
 }
 
-std::string decode_text(PayloadReader& reader, std::size_t& budget, std::size_t rows, bool lexical,
-                        const ResearchFrameDecoder& decode) {
-    const auto stream = decode_stream(reader, budget, lexical, decode);
+LiteralDecodedStream decode_column(PayloadReader& reader, std::size_t& budget, bool lexical,
+                                   const ResearchFrameDecoder& decode) {
+    auto stream = decode_stream(reader, budget, lexical, decode);
     budget -= stream.literal;
-    if (stream.kind == kOrdinary) {
-        return std::string(chars(stream.decoded));
+    std::optional<LexicalMode> mode;
+    if (stream.kind != kOrdinary) {
+        mode = stream.kind == kMixed ? LexicalMode::MixedScale : LexicalMode::FixedScale;
     }
-    const auto mode = stream.kind == kMixed ? LexicalMode::MixedScale : LexicalMode::FixedScale;
-    return restore_lexical_column(stream.decoded, rows, stream.literal, mode);
+    return {std::move(stream.decoded), stream.literal, mode};
 }
 
 LiteralColumns decode_layout(PayloadReader& reader) {
@@ -194,16 +194,17 @@ void decode_literal_payload(View payload, std::span<std::byte> output, const Res
     if (mask.literal != mask_size) {
         throw std::runtime_error("literal research bitmap extent mismatch");
     }
-    partition.bitmap = std::move(mask.decoded);
-    partition.exceptions = decode_text(reader, budget, partition.rows - partition.regular, false, decode);
+    auto exceptions = decode_column(reader, budget, false, decode);
+    std::vector<LiteralDecodedStream> columns;
+    columns.reserve(partition.layout.fields);
     for (std::size_t i = 0; i < partition.layout.fields; ++i) {
-        partition.columns.push_back(decode_text(reader, budget, partition.regular, true, decode));
+        columns.push_back(decode_column(reader, budget, true, decode));
     }
     if (!reader.done()) {
         throw std::runtime_error("literal research record has extra bytes");
     }
-    const auto restored = restore_literal_columns(partition, output.size());
-    std::ranges::copy(bytes(restored), output.begin());
+    restore_literal_streams(partition.layout, partition.rows, partition.regular, mask.decoded, std::move(exceptions),
+                            std::move(columns), output);
 }
 
 }  // namespace flitzzip::research
