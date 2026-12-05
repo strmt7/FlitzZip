@@ -31,7 +31,7 @@ claim of general superiority over Zstd:
 | Ordinary unique inputs | No universal size or speed win; standalone Zstd remains faster in several comparisons. |
 
 The native hosted Windows CPU package qualification passed through
-[`82136ec`](https://github.com/strmt7/FlitzZip/actions/runs/47520245238).
+[`ecd3b7c`](https://github.com/strmt7/FlitzZip/actions/runs/47522945887).
 The matched cloud correctness suite has no new failure names.
 The final hardware-dependent CPU performance, physical storage,
 GPU and maintainer release decisions remain separate from correctness.
@@ -342,7 +342,56 @@ remain smaller.
    maintainer-owned AMD/GPU, native high-end timing and release gates
    before publishing.
 
+#### Next versioned competitive architecture, after the baseline
+
+The remaining large ratio gap is partial/near repetition, not exact
+whole-file reuse. Do not convert the current release wire into an
+experimental reference format merely to win one synthetic fixture.
+
+1. Freeze the existing reader/writer baseline, the best tuned Zstd
+   windows and named source manifests. Include exact, near, shifted
+   and unrelated snapshots, ordinary unique files and independently
+   licensed real backup/structured data holdouts.
+2. Prototype a size-only subfile-reference catalog outside the
+   production wire: compare fixed-block and content-defined grouping,
+   exact match proof, full metadata/reference costs and selected
+   recovery read amplification. Measure a bounded partial-delta
+   alternative separately. Reject hash-only equality and unbounded
+   source retention.
+3. In a separate CPU prototype, evaluate reversible numeric
+   byte-plane/shuffle and delta candidates against the best ordinary
+   Zstd frames. Count complete headers and transformations, preserve
+   exact original bytes and independent source CRC, and retain the
+   ordinary frame when a candidate is not smaller. Do not repurpose
+   existing GPU-named stage IDs to carry a new CPU codec contract.
+4. Advance a prototype only if it establishes a substantial complete
+   archive advantage on independent real holdouts, not just a
+   single repeated synthetic sequence. Record memory, creation,
+   verification, full and selected recovery costs against both
+   default and explicitly tuned peers. Keep the default path unchanged.
+5. Design a separate explicit versioned reader/writer only after that
+   evidence: bounded extent/reference table, deterministic publication,
+   exact decoded lengths and CRCs, independent reader and fixture
+   interoperability, old-reader compatibility decision and migration
+   story. Qualify CPU on native hardware before considering GPU
+   integration; the maintainer decides when a new format or beta ships.
+
 ### CPU release rehearsal
+
+The December 5 exact product source `ecd3b7c005ea1aec57207c04cc31d281e0703f47`
+passed the [hosted Windows CPU package validation](https://github.com/strmt7/FlitzZip/actions/runs/47522945887):
+build receipt and CPU correctness, validation ZIP and MSI creation,
+independent FLZIP readback, portable and installed restore, repair,
+uninstall, portable GUI restore decisions and retained package digests.
+Its component and lint contracts passed. The final cross-build's
+1,236-test correctness-only suite retains the same 21 Wine/SDK
+failure names as the matched 1,225-test baseline; all 108 focused tests
+passed. The benchmark-tool graph workflow and 187-test local comparison
+suite (13 environment skips) passed independently. This qualifies the
+current CPU product source, not sustained physical-machine performance
+or the deferred GPU/security work. The subsequent handoff-only plan
+change leaves product source and wire bytes unchanged. No release was
+tagged or published.
 
 A complete native Windows CPU package run for the sparse-pattern
 commit passed 1,549 native correctness cases, all eight CTest suites,
