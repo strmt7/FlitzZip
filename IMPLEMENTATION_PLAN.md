@@ -27,6 +27,10 @@ patterns and uniform blocks; control timing ranges overlap. All 198
 application readbacks and 108 memory-only records passed. Standalone Zstd
 still wins whole-process time in these short cloud measurements.
 [Pattern crossover evidence](docs/development/competitive-performance.md#native-cpu-short-pattern-crossover)
+A separate trial-buffer allocation experiment did not establish a broad
+benefit across random and opaque controls; the existing production
+workspace is retained. Its independent unequal-block oracle test remains.
+[Trial evidence](docs/development/competitive-performance.md#rejected-scratch-allocation-trial)
 
 The December 5 comparison used current 7-Zip 26.06, standalone Zstd 1.6.0,
 Hyperfine 2.0.0, DiskSpd 2.3 and fio 3.43. All 56 measured/preflight

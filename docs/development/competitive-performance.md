@@ -896,3 +896,44 @@ recovery before changing ordinary codec effort selection. No format
 version, GPU project setting or compressor DLL changed.
 Raw records, commands, source hashes and first-revision measurements are
 retained in local evidence directory competitive-cpu/dec05-native-short-pattern.
+
+### Rejected scratch allocation trial
+
+A follow-up removed automatic initialization of the worker-owned codec
+trial buffer while retaining exact writable extents and the original
+codec search. The generated Release executable was compared with the
+committed short-pattern build across eight inputs, at block size 8 MiB
+and effort 5 and block size 256 KiB and effort 1. Both builds used one
+CPU worker. The test matrix included a 64 MiB mostly opaque control,
+mixed TAR, random bytes, near-periodic and long-period controls, a BMP,
+exact patterns and fill. All 32 complete archive readbacks matched and
+each of the 16 old/new archive SHA-256 pairs was identical. All 192
+memory-only benchmark records retained exact source validation and zero
+workload disk writes.
+
+The candidate improved the 8 MiB quarter-byte and period-17 codec-worker
+medians (11.96 to 9.62 ms and 11.62 to 9.45 ms), with nonoverlapping
+sample ranges. Other comparisons overlapped. In particular, random
+(16.94 to 19.02 ms) and 64 MiB opaque control (192.82 to 214.97 ms)
+medians increased. These are short cloud diagnostics; the later samples
+also overlapped a small research-tool invocation. Retain the original
+initialized vector workspace rather than adopting a workload-specific
+gain. The independent all-effort regression test for alternating
+short/full codec extents, CRCs and exact frame winners remains useful
+on the unchanged production path.
+
+The broader Windows-target cloud correctness comparison used identical
+Wine fixtures and test selection on both sides. Of 1,219 baseline and
+1,220 short-pattern candidate cases, exactly the same 21 cases failed,
+including Windows-only resource/path/sharing behavior; the added test
+passed. This is a matched non-regression diagnostic, not a replacement
+for the actual hosted Windows CPU package rehearsal.
+
+The current upstream [Zstandard 1.6.0 release](https://github.com/meta/zstd/releases/tag/v1.6.0)
+promotes frame-header and advanced dictionary APIs to stable interfaces.
+Its listed performance improvements include AArch64 and RISC-V paths.
+Do not extrapolate those changes to Windows x64 or silently replace the
+pinned product DLL. For a later dictionary/grouped-archive experiment,
+compare independent complete archive sizes, index overhead, bounded
+dictionary lifetime and exact selective readback with both runtime
+versions before making a dependency or format decision.

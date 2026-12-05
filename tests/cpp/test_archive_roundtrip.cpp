@@ -1570,6 +1570,52 @@ TEST_CASE(flzip_cpu_short_patterns_use_existing_wire_encoding) {
     }
 }
 
+// Purpose: Exercise scratch growth and reuse across both CPU codecs with independently computed frame winners.
+// Inputs: Alternating short/full block sizes, compressible data, opaque data and exact patterns, at all nine efforts.
+// Outputs: Exact complete payload, per-block CRCs and decoded source; no unused trial bytes enter the archive.
+TEST_CASE(flzip_cpu_trial_extents_preserve_independent_frame_winners) {
+    constexpr std::array<std::uint32_t, 10> lengths{31U, 4095U, 4096U, 65537U, 127U, 131072U, 511U, 8192U, 3U, 4096U};
+    std::vector<std::byte> input;
+    std::uint32_t state = 0xE413F57BU;
+    for (std::size_t block = 0U; block < lengths.size(); ++block) {
+        for (std::size_t i = 0U; i < lengths[block]; ++i) {
+            state ^= state << 13U;
+            state ^= state >> 17U;
+            state ^= state << 5U;
+            const auto value = block == 8U ? 42U : block == 9U ? i % 5U : block % 2U == 0U ? state & 15U : state & 255U;
+            input.push_back(static_cast<std::byte>(value));
+        }
+    }
+    for (int effort = 1; effort <= 9; ++effort) {
+        flitzzip::ArchiveCodecOptions options{.block_size = 256U * 1024U, .compression_level = effort};
+        const auto batch = flitzzip::encode_owned_block_batch_cpu(input, lengths, options);
+        REQUIRE_EQ(batch.encoded.blocks.size(), lengths.size());
+        REQUIRE_EQ(batch.block_crc32.size(), lengths.size());
+        std::size_t offset = 0U;
+        std::size_t encoded_offset = 0U;
+        bool discarded_lower_effort = false;
+        for (std::size_t i = 0U; i < lengths.size(); ++i) {
+            const auto block = std::span(input).subspan(offset, lengths[i]);
+            const auto expected = cpu_archive_effort_frame_oracle(block, effort, discarded_lower_effort);
+            const auto& descriptor = batch.encoded.blocks[i];
+            REQUIRE_EQ(descriptor.encoded_len, expected.size());
+            if (!expected.empty()) {
+                REQUIRE_EQ(descriptor.encoded_offset, encoded_offset);
+                REQUIRE_TRUE(std::ranges::equal(
+                    expected, std::span(batch.encoded.payload).subspan(encoded_offset, expected.size())));
+            }
+            REQUIRE_EQ(batch.block_crc32[i], flitzzip::crc32(block));
+            offset += lengths[i];
+            encoded_offset += expected.size();
+        }
+        REQUIRE_EQ(batch.encoded.payload.size(), encoded_offset);
+        REQUIRE_EQ(batch.encoded.source_crc32, flitzzip::crc32(input));
+        std::vector<std::byte> decoded(input.size());
+        flitzzip::decode_chunk_cpu(batch.encoded.payload, batch.encoded.blocks, decoded, options);
+        REQUIRE_EQ(decoded, input);
+    }
+}
+
 // One small fixed fixture crosses Zstandard, raw, fill and short Deflate frames.
 // No corpus selection, timing or performance claim is derived from these bytes.
 std::vector<std::byte> cpu_archive_effort_fixture() {
