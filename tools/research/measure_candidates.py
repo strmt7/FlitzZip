@@ -31,6 +31,7 @@ SCHEMAS = {
     "markers": 7,
     "portfolio-markers": 8,
     "portfolio-adaptive": 9,
+    "portfolio-max": 10,
 }
 TRIAL_BOUNDS = {
     "plain": (0, 0),
@@ -47,6 +48,7 @@ TRIAL_BOUNDS = {
     "markers": (0, 1),
     "portfolio-markers": (141, 4),
     "portfolio-adaptive": (141, 4),
+    "portfolio-max": (141, 4),
 }
 RECORD_KINDS = {
     "plain": {0, 1},
@@ -63,6 +65,7 @@ RECORD_KINDS = {
     "markers": {0, 1, 11},
     "portfolio-markers": set(range(12)),
     "portfolio-adaptive": set(range(12)),
+    "portfolio-max": set(range(12)),
 }
 INTEGER_FIELDS = {
     "decoded_bytes",
@@ -97,6 +100,16 @@ class Settings:
     max_input_mib: int
     max_total_mib: int
     timeout_seconds: int
+
+
+def policies_at_level(settings: Settings, level: int) -> tuple[str, ...]:
+    """Only the independent plain reference has native effort levels above nine."""
+    return settings.policies if level <= 9 else tuple(p for p in settings.policies if p == "plain")
+
+
+def trial_lanes(settings: Settings) -> int:
+    """Return the exact number of selected policy/effort lanes per input."""
+    return sum(len(policies_at_level(settings, level)) for level in settings.levels)
 
 
 def sha256(path: Path) -> str:
@@ -148,7 +161,7 @@ def read_pins(manifest: Path, names: tuple[str, ...], settings: Settings) -> lis
         raise ValueError("input exceeds the admitted per-file extent")
     if sum(pin.bytes for pin in pins) > settings.max_total_mib * MIB:
         raise ValueError("selected inputs exceed the admitted total extent")
-    if len(pins) * len(settings.policies) * len(settings.levels) * (settings.repeats + 1) > 10000:
+    if len(pins) * trial_lanes(settings) * (settings.repeats + 1) > 10000:
         raise ValueError("measurement matrix exceeds 10,000 invocations")
     return pins
 
@@ -163,6 +176,7 @@ def verify_input(root: Path, pin: InputPin) -> Path:
 
 def parse_probe(stdout: str, pin: InputPin, source_crc: int, policy: str, block_kib: int) -> dict:
     """Validate every reported record extent, modeled size, CRC and policy accounting."""
+    integer_fields = INTEGER_FIELDS | ({"high_plain_trials"} if policy == "portfolio-max" else set())
     values = {}
     blocks = []
     for line in stdout.splitlines():
@@ -188,7 +202,7 @@ def parse_probe(stdout: str, pin: InputPin, source_crc: int, policy: str, block_
             raise ValueError("duplicate native research field")
         if key == "schema":
             values[key] = value
-        elif key in INTEGER_FIELDS:
+        elif key in integer_fields:
             values[key] = int(value)
             if values[key] < 0:
                 raise ValueError("negative native research count")
@@ -198,7 +212,7 @@ def parse_probe(stdout: str, pin: InputPin, source_crc: int, policy: str, block_
                 raise ValueError("invalid native research timing")
         else:
             raise ValueError(f"unknown native research field: {key}")
-    if set(values) != INTEGER_FIELDS | TIME_FIELDS | {"schema"}:
+    if set(values) != integer_fields | TIME_FIELDS | {"schema"}:
         raise ValueError("native research summary fields are incomplete")
     stored_bytes = sum(block[4] + 10 for block in blocks)
     if (
@@ -220,6 +234,7 @@ def parse_probe(stdout: str, pin: InputPin, source_crc: int, policy: str, block_
         values["sample_frames"] > sample_bound * len(blocks)
         or values["full_transform_trials"] > full_bound * len(blocks)
         or values["screened_widths"] > 3 * len(blocks)
+        or (policy == "portfolio-max" and values["high_plain_trials"] != 2 * len(blocks))
     ):
         raise ValueError("native research candidate budget differs")
     return {**values, "blocks": blocks}
@@ -270,6 +285,24 @@ def check_adaptive_records(lanes: dict, case: str) -> None:
         raise ValueError(f"adaptive result is smaller than exact extended portfolio: {case}")
 
 
+def check_maximum_records(records: dict, high19: list | None, high22: list | None, case: str) -> None:
+    """Check the exact minimum of extended and independently measured high ordinary records."""
+    selected = records.get("portfolio-max")
+    if selected is None:
+        return
+    baseline = records.get("portfolio-markers")
+    available = [lane for lane in (baseline, high19, high22) if lane is not None]
+    for lane in available:
+        if any(a[4] > b[4] for a, b in zip(selected, lane, strict=True)):
+            raise ValueError(f"maximum portfolio expanded an independent record: {case}")
+    if baseline is not None and any(a[1] > 1 and a != b for a, b in zip(selected, baseline, strict=True)):
+        raise ValueError(f"maximum portfolio changed an existing structured record: {case}")
+    if len(available) == 3 and any(
+        a != min(refs, key=lambda x: x[4]) for a, *refs in zip(selected, *available, strict=True)
+    ):
+        raise ValueError(f"maximum portfolio did not retain exact minimum: {case}")
+
+
 def verify_policy_relationships(groups: dict) -> None:
     """Check nonexpanding text policies and exact combined per-block minima when measured."""
     matrix = {}
@@ -290,6 +323,9 @@ def verify_policy_relationships(groups: dict) -> None:
         check_policy_minimum(lanes, "portfolio", "hybrid-palette", "text-mixed", identify)
         check_policy_minimum(lanes, "portfolio-markers", "portfolio", "markers", identify)
         check_adaptive_records(records, identify)
+        check_maximum_records(
+            records, matrix.get((case, 19), {}).get("plain"), matrix.get((case, 22), {}).get("plain"), identify
+        )
 
 
 def summarize(trials: list[dict]) -> list[dict]:
@@ -385,7 +421,7 @@ def materialization_bound(pins: list[InputPin], settings: Settings) -> int:
     per_lane = sum(
         2 * pin.bytes + 22 + len(pin.name.encode("utf-8")) + 10 * ((pin.bytes + block - 1) // block) for pin in pins
     )
-    return per_lane * len(settings.policies) * len(settings.levels)
+    return per_lane * trial_lanes(settings)
 
 
 def materialize(
@@ -478,9 +514,10 @@ def measure(
         source_crc = crc32(path)
         sources.append({**asdict(pin), "crc32": source_crc})
         for level in settings.levels:
+            policies = policies_at_level(settings, level)
             for repetition in range(settings.repeats + 1):
-                shift = repetition % len(settings.policies)
-                rotated = settings.policies[shift:] + settings.policies[:shift]
+                shift = repetition % len(policies)
+                rotated = policies[shift:] + policies[:shift]
                 for policy in rotated:
                     args = [str(path), str(settings.max_input_mib), str(settings.block_kib), str(level), policy]
                     stdout, wall = invoke(probe, args, settings.timeout_seconds)
@@ -524,9 +561,11 @@ def parse_settings(args: argparse.Namespace) -> Settings:
     levels = tuple(args.level or (1, 5))
     policies = tuple(args.policy)
     if (
-        len(set(levels)) != len(levels)
+        not policies
+        or len(set(levels)) != len(levels)
         or len(set(policies)) != len(policies)
-        or any(not 1 <= level <= (22 if policies == ("plain",) else 9) for level in levels)
+        or any(not 1 <= level <= 22 or (level > 9 and "plain" not in policies) for level in levels)
+        or (policies != ("plain",) and all(level > 9 for level in levels))
         or not 1 <= args.repeats <= 25
         or not 64 <= args.block_kib <= 8192
         or args.block_kib & (args.block_kib - 1)
@@ -561,7 +600,9 @@ def main() -> int:
         parser.add_argument(f"--{flag}", required=True, type=Path)
     parser.add_argument("--case", action="append", default=[])
     parser.add_argument("--policy", action="append", choices=SCHEMAS, required=True)
-    parser.add_argument("--level", action="append", type=int)
+    parser.add_argument(
+        "--level", action="append", type=int, help="Levels 1–9 for all policies; 10–22 for plain reference only"
+    )
     parser.add_argument("--repeats", type=int, default=5)
     parser.add_argument("--block-kib", type=int, default=8192)
     parser.add_argument("--max-input-mib", type=int, default=128)

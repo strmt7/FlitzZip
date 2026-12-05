@@ -31,15 +31,15 @@ claim of general superiority over Zstd:
 | Ordinary unique inputs | No universal size or speed win; standalone Zstd remains faster in several comparisons. |
 
 The native hosted Windows CPU package qualification passed through
-[`a4ddd124`](https://github.com/strmt7/FlitzZip/actions/runs/47550889285),
+[`0d99a550`](https://github.com/strmt7/FlitzZip/actions/runs/47552349431),
 including the independent non-installed MSVC structured research
-build and exact readback contracts. Product binary sources remain
-the qualified `ecd3b7c` version. The compact-reader checkpoint
-`0d99a550` has a separate native CPU package
-[run](https://github.com/strmt7/FlitzZip/actions/runs/47552349431).
-It passes the [lint](https://github.com/strmt7/FlitzZip/actions/runs/47552349345)
-and component contracts. The earlier Python formatter failure was
-corrected and the subsequent hosted lint runs passed.
+build and exact readback contracts. Its component and
+[lint](https://github.com/strmt7/FlitzZip/actions/runs/47552349345)
+contracts also passed. The subsequent general-corpus documentation
+checkpoint `55e6f55c` passes its lint and component contracts.
+Product binary sources remain the qualified `ecd3b7c` version.
+The earlier Python formatter failure was corrected and subsequent
+hosted lint runs passed.
 The matched cloud correctness suite has no new failure names.
 The final hardware-dependent CPU performance, physical storage,
 GPU and maintainer release decisions remain separate from correctness.
@@ -458,7 +458,10 @@ experimental reference format merely to win one synthetic fixture.
    independent exact text/context trials and binary holdouts
    do not justify new default codecs. Benchmark a separately
    labeled maximum-ratio ordinary fallback without increasing
-   practical-profile effort.
+   practical-profile effort. The explicit v10 reference compares
+   the exact extended portfolio with same-geometry ordinary
+   levels 19 and 22, retaining the smallest per-block payload.
+   [Maximum-ratio research](docs/development/maximum-ratio-research.md)
    [General text and binary trials](docs/development/text-candidate-research.md)
    Keep the remaining losses and
    ordinary text/binary controls, not just wins. [Literal and peer evidence](docs/development/literal-column-research.md)

@@ -1,5 +1,6 @@
 """Deterministic local receipt, source identity and rotation contracts."""
 
+import argparse
 import json
 import struct
 import tempfile
@@ -29,6 +30,8 @@ def native_output(pin: measure.InputPin, crc: int, policy: str, **changes) -> st
         "archive_writes": 0,
         "verified": 1,
     }
+    if policy == "portfolio-max":
+        fields["high_plain_trials"] = 2
     fields.update(changes)
     return "\n".join([f"record=1,0,0,{pin.bytes},{pin.bytes}", *(f"{k}={v}" for k, v in fields.items())]) + "\n"
 
@@ -167,6 +170,49 @@ class ResearchMeasurementTests(unittest.TestCase):
             lanes["portfolio-adaptive"] = wrong
             with self.assertRaises(ValueError):
                 measure.check_adaptive_records(lanes, "mixed.json/5")
+
+    def test_maximum_reference_levels_and_exact_records(self):
+        settings = measure.Settings(("plain", "portfolio-markers", "portfolio-max"), (1, 5, 19, 22), 1, 64, 1, 1, 60)
+        self.assertEqual(measure.policies_at_level(settings, 19), ("plain",))
+        self.assertEqual(measure.trial_lanes(settings), 8)
+        args = argparse.Namespace(
+            policy=list(settings.policies),
+            level=list(settings.levels),
+            repeats=1,
+            block_kib=64,
+            max_input_mib=1,
+            max_total_mib=1,
+            timeout_seconds=60,
+        )
+        self.assertEqual(measure.parse_settings(args), settings)
+        for policies, levels in ((["portfolio-max"], [19]), (["plain", "portfolio-max"], [19, 22])):
+            args.policy, args.level = policies, levels
+            with self.assertRaises(ValueError):
+                measure.parse_settings(args)
+        self.assertEqual(
+            measure.parse_probe(native_output(self.pin, 12, "portfolio-max"), self.pin, 12, "portfolio-max", 64)[
+                "high_plain_trials"
+            ],
+            2,
+        )
+        for count in (0, 1, 3):
+            with self.assertRaises(ValueError):
+                measure.parse_probe(
+                    native_output(self.pin, 12, "portfolio-max", high_plain_trials=count),
+                    self.pin,
+                    12,
+                    "portfolio-max",
+                    64,
+                )
+        base = [[1, 9, 0, 128, 40], [2, 1, 0, 128, 100]]
+        high19 = [[1, 1, 0, 128, 80], [2, 1, 0, 128, 70]]
+        high22 = [[1, 1, 0, 128, 40], [2, 1, 0, 128, 60]]
+        records = {"portfolio-markers": base, "portfolio-max": [base[0], high22[1]]}
+        measure.check_maximum_records(records, high19, high22, "case/5")
+        for wrong in ([high22[0], high22[1]], [base[0], high19[1]]):
+            records["portfolio-max"] = wrong
+            with self.assertRaises(ValueError):
+                measure.check_maximum_records(records, high19, high22, "case/5")
 
     def test_actual_materialization_receipt_and_owned_cleanup(self):
         with tempfile.TemporaryDirectory() as directory:

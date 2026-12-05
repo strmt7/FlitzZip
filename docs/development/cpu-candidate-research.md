@@ -564,3 +564,61 @@ other arrays favor the existing native candidates (especially the exact
 decimal intermediate). The schema-informed stable sort and additional
 frames are not justified by this narrow gain. Retain the measured
 results and the strong-peer losses, not an unconditional extra transform.
+
+## Rejected broad byte-matrix inverse shortcut
+
+A portable byte-matrix transpose trial replaces the per-lane
+word assembly in the numerical bit-plane inverse. The width-two
+variant spreads four packed bytes into alternating 16-bit word
+positions; widths four/eight exchange matching row/column index
+bits in an eight-row unsigned-word matrix. The complete plane
+coordinates, prediction state and tail bytes remain unchanged.
+An initial encoder variant was slower on large wide words in
+the same-process GCC diagnostic. A later candidate retains every
+existing encoder and the one-byte internal path, changing only
+the width-two/four/eight inverse assembly.
+
+The Win64 LLVM Release research candidate digest is
+`069561fb0dd3f69ef31f7e4ba3a8ad6bb85f2476d8f5c3e49a2fe9422706246d`.
+It passes the native coordinate tests, 528 earlier-corpus, 60
+JSON and 40 mixed actual files with identical prior archive
+hashes and exact independent source restoration, and six
+extent/name cases. Correctness is not the deciding issue.
+
+The same 38-case, 456-file paired actual-operation comparison
+retains all archive and restored-source digests. Five timed
+pairs per case follow one discarded warmup. Across case
+medians, verified creation changes by -1.3% internal/-1.6% wall,
+verify by -0.2%/approximately 0%, and restore by +1.0%/+0.2%.
+Binary-array internal verify is -4.1%, but restore is +2.6%;
+palette-selected internal restore is -3.3% with overlapping
+ranges. One household-voltage create wall range is disjoint
+adverse (+6.3%); one bicycle-hour restore wall range is
+disjoint favorable (-19.7%). No broad actual recovery win
+emerges.
+
+To distinguish underlying transform work, a separate Win64
+LLVM executable
+`99a27f13d299c92cdb8d47e280dc990b6b366e5cc8897e31d26475d912cd96f1`
+links both exact source variants in separate namespaces. The
+preloaded-buffer comparison checks every output byte, uses
+all three bit-plane modes, four widths and 32 KiB, 1 MiB,
+4 MiB and 8 MiB extents, with six timed repetitions after
+one warmup. All 1,344 timed/warmup coordinates pass.
+
+| Word width | Median inverse change | Important range observations |
+| --- | ---: | --- |
+| One (unchanged internal path) | -0.6% | All ranges overlap. |
+| Two | -4.8% | Three disjoint favorable, no disjoint adverse. |
+| Four | -2.9% | Three disjoint adverse, one favorable. |
+| Eight | -27.4% | Large 4/8 MiB modes 25.7–30.2% lower with disjoint ranges; every 1 MiB mode is 8.0–13.4% slower with disjoint ranges. |
+
+The Linux standalone diagnostic was more favorable for the
+wide inverse, which does not override the actual Windows-target
+results. Retain the previous portable inverse. A future
+large-width-eight tiled specialization has a credible
+transform-loop opportunity, but must first demonstrate a
+useful actual-file gain across independent wide-array inputs,
+without extending the adverse smaller or width-four paths.
+The temporary source, exact coordinates and all timings
+remain local evidence; no candidate source is adopted.

@@ -68,7 +68,8 @@ enum class Policy {
     Portfolio,
     Markers,
     PortfolioMarkers,
-    PortfolioAdaptive
+    PortfolioAdaptive,
+    PortfolioMaximum
 };
 
 bool is_text_policy(Policy policy) {
@@ -80,14 +81,19 @@ bool is_palette_policy(Policy policy) {
 }
 
 bool is_portfolio_policy(Policy policy) {
-    return policy == Policy::Portfolio || policy == Policy::PortfolioMarkers || policy == Policy::PortfolioAdaptive;
+    return policy == Policy::Portfolio || policy == Policy::PortfolioMarkers || policy == Policy::PortfolioAdaptive ||
+           policy == Policy::PortfolioMaximum;
 }
 
 bool is_marker_policy(Policy policy) {
-    return policy == Policy::Markers || policy == Policy::PortfolioMarkers || policy == Policy::PortfolioAdaptive;
+    return policy == Policy::Markers || policy == Policy::PortfolioMarkers || policy == Policy::PortfolioAdaptive ||
+           policy == Policy::PortfolioMaximum;
 }
 
 std::string_view schema_for_policy(Policy policy) {
+    if (policy == Policy::PortfolioMaximum) {
+        return "flitzzip.numeric-cpu-probe.v10";
+    }
     if (policy == Policy::PortfolioAdaptive) {
         return "flitzzip.numeric-cpu-probe.v9";
     }
@@ -119,6 +125,7 @@ struct Counters {
     std::size_t screened_widths = 0;
     std::size_t sample_frames = 0;
     std::size_t full_trials = 0;
+    std::size_t high_plain_trials = 0;
 };
 
 struct ContextOwner {
@@ -148,6 +155,7 @@ class CodecWorkspace {
     }
 
     CodecWorkspace(std::size_t block_bytes, int level) : CodecWorkspace(block_bytes) {
+        level_ = level;
         context_.reset(zstd_runtime().create_compression_context());
         if (!context_) {
             throw std::runtime_error("numeric research encoder context allocation failed");
@@ -186,6 +194,24 @@ class CodecWorkspace {
         return View(trial_).first(out.pos);
     }
 
+    // Purpose: Evaluate one stronger ordinary frame using the existing trial buffer.
+    // Inputs: Borrowed source block and explicit Zstd level 19 or 22; this
+    // workspace owns the encoder and retains its original structured effort.
+    // Outputs: Borrowed frame until next encode; restores base effort on
+    // success and records observed high-effort context bytes. Failure aborts
+    // the research operation, as with other codec calls.
+    View encode_high_ordinary(View source, int level) {
+        if (!context_ || (level != 19 && level != 22)) {
+            throw std::invalid_argument("maximum portfolio ordinary effort differs");
+        }
+        const auto& zstd = zstd_runtime();
+        check(zstd.set_compression_parameter(context_.get(), kZstdCompressionLevelParameter, level));
+        const auto frame = encode(source);
+        peak_high_workspace_ = std::max(peak_high_workspace_, zstd.compression_workspace_bytes(context_.get()));
+        check(zstd.set_compression_parameter(context_.get(), kZstdCompressionLevelParameter, level_));
+        return frame;
+    }
+
     // Purpose: Restore one complete checksummed frame and invert its transform.
     // Inputs: Frame is borrowed from a research record; output is its exact
     // admitted decoded extent and selected identifies the recorded transform.
@@ -212,7 +238,8 @@ class CodecWorkspace {
     }
 
     [[nodiscard]] std::size_t workspace_bytes() const {
-        return context_ ? zstd_runtime().compression_workspace_bytes(context_.get()) : 0U;
+        return context_ ? std::max(peak_high_workspace_, zstd_runtime().compression_workspace_bytes(context_.get()))
+                        : 0U;
     }
 
     [[nodiscard]] std::size_t scratch_bytes() const noexcept {
@@ -263,6 +290,8 @@ class CodecWorkspace {
         return bound;
     }
 
+    int level_ = 0;
+    std::size_t peak_high_workspace_ = 0U;
     std::unique_ptr<ZstdCompressionContext, ContextOwner> context_;
     std::unique_ptr<ZstdDecompressionStream, DecoderOwner> decoder_;
     Bytes transformed_;
@@ -497,12 +526,28 @@ std::optional<Bytes> palette_record(View source, std::size_t baseline, SampleTri
     return std::nullopt;
 }
 
+// Purpose: Retain the exact minimum of the prior record and two high ordinary frames.
+// Inputs: Immutable source, exclusive codec at base structured effort and
+// current complete record; counters record actual high-effort ordinary calls.
+// Outputs: Replaces result only on strict complete-payload savings. Format
+// and earlier policy bytes remain unchanged; ties retain the prior record.
+void consider_high_ordinary(View source, CodecWorkspace& codec, Counters& counters, Bytes& result) {
+    for (const auto level : {19, 22}) {
+        const auto frame = codec.encode_high_ordinary(source, level);
+        ++counters.high_plain_trials;
+        if (frame.size() < result.size() - kRecordBytes) {
+            result = make_record(source.size(), frame, {}, false);
+        }
+    }
+}
+
 // Purpose: Retain the baseline or a smaller exact transform representation.
 // Inputs: Nonempty source, explicit independent research policy and exclusive codec.
 // Outputs: Serialized record; sampled/decimal/hybrid trial at most one complete
 // transform and require at least 3% payload savings. Portfolio retains the
 // smaller hybrid-palette or text-mixed result. The extended portfolio also
-// compares the marker result. Oracle is numeric size research.
+// compares the marker result. Maximum additionally compares two high-effort
+// ordinary frames. Oracle is numeric size research.
 Bytes encode_record(View source, Policy policy, CodecWorkspace& codec, Counters& counters) {
     const auto plain = codec.encode(source);
     auto result = plain.size() < source.size() ? make_record(source.size(), plain, {}, false)
@@ -563,6 +608,9 @@ Bytes encode_record(View source, Policy policy, CodecWorkspace& codec, Counters&
             ++counters.full_trials;
             result = make_record_kind(source.size(), *payload, kMarkerRecordKind, 0U);
         }
+    }
+    if (policy == Policy::PortfolioMaximum) {
+        consider_high_ordinary(source, codec, counters, result);
     }
     return result;
 }
@@ -920,6 +968,53 @@ void test_marker_codec() {
     std::cout << "marker_codec_record_checks=5\n";
 }
 
+// Purpose: Check the exact high-ratio minimum and restoration of the base effort.
+// Inputs: None; distinct structured, ordinary and full-byte sources.
+// Outputs: Three complete exact record comparisons and base-context reuse checks.
+void test_maximum_portfolio() {
+    constexpr std::size_t block = 64U * 1024U;
+    CodecWorkspace codec(block, 1);
+    CodecWorkspace base(block, 1);
+    CodecWorkspace high19(block, 19);
+    CodecWorkspace high22(block, 22);
+    std::string text;
+    for (std::size_t i = 0; i < 128U; ++i) {
+        text += "x=" + std::to_string(i) + ";y=000001;z=1.00\n";
+    }
+    Bytes ordinary(4096U);
+    Bytes opaque(4096U);
+    std::uint32_t state = 12345U;
+    for (std::size_t i = 0; i < opaque.size(); ++i) {
+        state = state * 1664525U + 1013904223U;
+        opaque[i] = static_cast<std::byte>(state >> 24U);
+        ordinary[i] = static_cast<std::byte>(state >> 28U);
+    }
+    for (const auto source : {View(std::as_bytes(std::span(text))), View(ordinary), View(opaque)}) {
+        Counters base_counts;
+        const auto prior = encode_record(source, Policy::PortfolioMarkers, base, base_counts);
+        auto expected = prior;
+        Counters high_counts;
+        for (auto* reference : {&high19, &high22}) {
+            const auto frame = encode_record(source, Policy::Plain, *reference, high_counts);
+            if (frame.size() < expected.size()) {
+                expected = frame;
+            }
+        }
+        Counters maximum_counts;
+        const auto actual = encode_record(source, Policy::PortfolioMaximum, codec, maximum_counts);
+        Bytes restored(source.size());
+        restore_record(actual, restored, codec);
+        Counters after_counts;
+        if (actual != expected || !std::ranges::equal(source, restored) || maximum_counts.high_plain_trials != 2U ||
+            maximum_counts.full_trials > 4U || maximum_counts.sample_frames > 141U ||
+            encode_record(source, Policy::PortfolioMarkers, codec, after_counts) != prior ||
+            after_counts.high_plain_trials != 0U) {
+            throw std::runtime_error("maximum portfolio exact minimum or context reuse differs");
+        }
+    }
+    std::cout << "maximum_portfolio_record_checks=3\n";
+}
+
 // Purpose: Prove that fresh archive verification needs no compression workspace.
 // Inputs: None; actual ordinary and transformed frames from the pinned codec.
 // Outputs: Exact readback with lazy inverse storage and zero encoder workspace.
@@ -1036,8 +1131,11 @@ void probe_file(const std::filesystem::path& path, std::uint64_t max_bytes, std:
               << "peak_observed_encoder_workspace_bytes=" << summary.peak_encoder_workspace << '\n'
               << "screened_widths=" << summary.counters.screened_widths << '\n'
               << "sample_frames=" << summary.counters.sample_frames << '\n'
-              << "full_transform_trials=" << summary.counters.full_trials << '\n'
-              << "archive_writes=0\nverified=1\n";
+              << "full_transform_trials=" << summary.counters.full_trials << '\n';
+    if (policy == Policy::PortfolioMaximum) {
+        std::cout << "high_plain_trials=" << summary.counters.high_plain_trials << '\n';
+    }
+    std::cout << "archive_writes=0\nverified=1\n";
 }
 
 unsigned parse_unsigned(std::wstring_view text) {
@@ -1066,15 +1164,16 @@ Policy parse_policy(std::wstring_view text) {
                                   Pair{L"portfolio", Policy::Portfolio},
                                   Pair{L"markers", Policy::Markers},
                                   Pair{L"portfolio-markers", Policy::PortfolioMarkers},
-                                  Pair{L"portfolio-adaptive", Policy::PortfolioAdaptive}};
+                                  Pair{L"portfolio-adaptive", Policy::PortfolioAdaptive},
+                                  Pair{L"portfolio-max", Policy::PortfolioMaximum}};
     for (const auto& [name, policy] : policies) {
         if (text == name) {
             return policy;
         }
     }
-    throw std::invalid_argument(
-        "policy must be plain, sampled, oracle, decimal, hybrid, text, text-numeric, "
-        "text-mixed, palette, hybrid-palette, portfolio, markers, portfolio-markers or portfolio-adaptive");
+    throw std::invalid_argument("policy must be plain, sampled, oracle, decimal, hybrid, text, text-numeric, "
+                                "text-mixed, palette, hybrid-palette, portfolio, markers, portfolio-markers, "
+                                "portfolio-adaptive or portfolio-max");
 }
 
 struct ProbeSettings {
@@ -1177,6 +1276,7 @@ int wmain(int argc, wchar_t** argv) {
             test_marker_transform_contracts();
             std::cout << "marker_transform_exact_checks=4\n";
             test_marker_codec();
+            test_maximum_portfolio();
             test_decode_only_workspace();
             test_scratch_record_readback();
             std::cout << "scratch_record_readback_checks=3\n";

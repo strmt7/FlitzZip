@@ -80,7 +80,9 @@ choose at most an explicit practical structured profile and, if
 the measurements warrant it, a separately labeled high-ratio
 profile. The previous portfolio is the ordinary structured
 reference; the extended marker portfolio is the exact tested
-ceiling. The explicit v9 practical admission policy skips redundant marker
+structured ceiling. The separate [maximum-ratio reference](maximum-ratio-research.md)
+adds independent ordinary 19/22 frames at the same block geometry.
+It is not a practical-profile effort increase. The explicit v9 practical admission policy skips redundant marker
 work after a prior structured winner, deliberately retaining that
 winner. In the exact matrix it retains the original portfolio and
 all twelve JSON and eight mixed extended winners. It misses two
