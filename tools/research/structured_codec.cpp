@@ -1,0 +1,460 @@
+#include "structured_codec_detail.hpp"
+#include "structured_policy_detail.hpp"
+#include "numeric_transform.hpp"
+#include "palette_codec.hpp"
+#include "numeric_decimal.hpp"
+#include "literal_codec.hpp"
+#include "marker_codec.hpp"
+
+#include "zstd/zstd_runtime.hpp"
+
+#include <algorithm>
+#include <array>
+#include <memory>
+#include <numeric>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <variant>
+#include <vector>
+
+namespace flitzzip::research {
+
+namespace structured_detail {
+
+// Purpose: Identify the literal-only and numeric-literal policies.
+// Inputs: One research policy. Outputs: True only for the named candidate family.
+bool is_text_policy(Policy policy) {
+    return policy == Policy::Text || policy == Policy::TextNumeric || policy == Policy::TextMixed;
+}
+
+// Purpose: Identify the palette-capable independent numeric policies.
+// Inputs: One research policy. Outputs: True only for the named candidate family.
+bool is_palette_policy(Policy policy) {
+    return policy == Policy::Palette || policy == Policy::HybridPalette;
+}
+
+// Purpose: Identify policies combining numeric/palette and literal candidates.
+// Inputs: One research policy. Outputs: True only for the named candidate family.
+bool is_portfolio_policy(Policy policy) {
+    return policy == Policy::Portfolio || policy == Policy::PortfolioMarkers || policy == Policy::PortfolioAdaptive ||
+           policy == Policy::PortfolioMaximum || policy == Policy::PortfolioMaximumAdaptive;
+}
+
+// Purpose: Identify policies that admit digit marker candidates.
+// Inputs: One research policy. Outputs: True only for the named candidate family.
+bool is_marker_policy(Policy policy) {
+    return policy == Policy::Markers || policy == Policy::PortfolioMarkers || policy == Policy::PortfolioAdaptive ||
+           policy == Policy::PortfolioMaximum || policy == Policy::PortfolioMaximumAdaptive;
+}
+
+// Purpose: Sample the beginning, middle and end without changing word alignment.
+// Inputs: One nonempty bounded source block; all returned views borrow it.
+// Outputs: Up to three disjoint 32 KiB windows, or one short complete block.
+std::vector<View> sample_windows(View source) {
+    if (source.size() <= 3U * kSampleBytes) {
+        return {source};
+    }
+    const auto last = (source.size() - kSampleBytes) / 8U * 8U;
+    const auto middle = last / 16U * 8U;
+    return {source.first(kSampleBytes), source.subspan(middle, kSampleBytes), source.subspan(last, kSampleBytes)};
+}
+
+// Purpose: Choose one statistically plausible word width before codec trials.
+// Inputs: Aligned samples and exclusive accounting; no filename/type hint.
+// Outputs: The smallest width capturing at least 90% of the strongest
+// admitted lane-information score, or zero. Require 0.12 bits/byte in a
+// majority of probes; repeated narrow lane structure should not cause all
+// its wider multiples to be compressed speculatively.
+std::uint8_t choose_width(std::span<const View> samples, Counters& counters) {
+    std::array<double, kWidths.size()> scores{};
+    for (std::size_t index = 0; index < kWidths.size(); ++index) {
+        double total = 0;
+        std::size_t wins = 0;
+        for (const auto sample : samples) {
+            const auto gain = numeric_lane_information(sample, kWidths[index]);
+            total += gain;
+            wins += gain >= 0.12;
+        }
+        if (wins > samples.size() / 2U) {
+            scores[index] = total;
+            ++counters.screened_widths;
+        }
+    }
+    const auto best = *std::ranges::max_element(scores);
+    if (best == 0.0) {
+        return 0;
+    }
+    for (std::size_t index = 0; index < kWidths.size(); ++index) {
+        if (scores[index] >= best * 0.9) {
+            return kWidths[index];
+        }
+    }
+    return 0;
+}
+
+using ResearchCandidate = std::variant<NumericTransform, DecimalPlan>;
+
+struct CandidateFrame {
+    View bytes;
+    std::uint8_t kind;
+    std::uint8_t width;
+};
+
+// Purpose: Produce one actual checksummed candidate frame without retaining full trial storage.
+// Inputs: Borrowed source, selected research candidate and exclusive codec workspace.
+// Outputs: Frame view valid until the next encode, or no candidate if the
+// decimal intermediate cannot fit the source extent.
+std::optional<CandidateFrame> encode_candidate_frame(View source, const ResearchCandidate& candidate,
+                                                     CodecWorkspace& codec) {
+    if (const auto* numeric = std::get_if<NumericTransform>(&candidate)) {
+        return CandidateFrame{codec.encode(source, *numeric),
+                              static_cast<std::uint8_t>(static_cast<unsigned>(numeric->mode) + 1U), numeric->width};
+    }
+    const auto& decimal = std::get<DecimalPlan>(candidate);
+    if (const auto intermediate = encode_decimal_payload(source, decimal)) {
+        return CandidateFrame{codec.encode(*intermediate), kDecimalRecordKind, decimal.width};
+    }
+    return std::nullopt;
+}
+
+// Purpose: Admit at most one width's six equal-length transforms and four decimal plans.
+// Inputs: Aligned samples, explicit research policy and accounting; no filename or schema hint.
+// Outputs: Ordered deterministic sample candidates; ordinary and oracle policies do not call this.
+std::vector<ResearchCandidate> sample_candidates(std::span<const View> samples, Policy policy, Counters& counters) {
+    std::vector<ResearchCandidate> result;
+    if (policy == Policy::Sampled || policy == Policy::Hybrid) {
+        if (const auto width = choose_width(samples, counters); width != 0U) {
+            for (const auto mode : kModes) {
+                result.emplace_back(NumericTransform{mode, width});
+            }
+        }
+    }
+    if (policy == Policy::Decimal || policy == Policy::Hybrid) {
+        for (const auto plan : decimal_candidates(samples)) {
+            result.emplace_back(plan);
+        }
+    }
+    return result;
+}
+
+// Purpose: Rank independent actual sample frames across the admitted transform families.
+// Inputs: Shared aligned sample trials, explicit policy, exclusive codec and accounting.
+// Outputs: At most one full trial saving at least 10% in aggregate and winning
+// a majority of probes. Hybrid shares the baseline and caps sample frames
+// at 33 per block, not a product-level or unbounded search.
+std::optional<ResearchCandidate> select_candidate(SampleTrials& trials, Policy policy, CodecWorkspace& codec,
+                                                  Counters& counters) {
+    const auto samples = trials.windows();
+    const auto candidates = sample_candidates(samples, policy, counters);
+    if (candidates.empty()) {
+        return std::nullopt;
+    }
+    const auto ordinary = trials.ordinary(codec, counters);
+    const auto baseline = std::accumulate(ordinary.begin(), ordinary.end(), std::size_t{0});
+    std::optional<ResearchCandidate> selected;
+    auto best = baseline;
+    for (const auto& candidate : candidates) {
+        // Preserve the original equal-length selector's small-sample cutoff.
+        if (baseline < 256U && std::holds_alternative<NumericTransform>(candidate)) {
+            continue;
+        }
+        std::size_t total = 0;
+        std::size_t wins = 0;
+        bool admitted = true;
+        for (std::size_t index = 0; index < samples.size(); ++index) {
+            const auto frame = encode_candidate_frame(samples[index], candidate, codec);
+            if (!frame) {
+                admitted = false;
+                break;
+            }
+            const auto size = frame->kind == kDecimalRecordKind ? frame->bytes.size()
+                                                                : std::min(samples[index].size(), frame->bytes.size());
+            total += size;
+            wins += size < ordinary[index];
+            ++counters.sample_frames;
+        }
+        if (admitted && total < best && total * 10U <= baseline * 9U && wins > samples.size() / 2U) {
+            best = total;
+            selected = candidate;
+        }
+    }
+    return selected;
+}
+
+void put_u32(std::span<std::byte> record, std::size_t offset, std::uint32_t value) {
+    for (std::size_t index = 0; index < 4U; ++index) {
+        record[offset + index] = static_cast<std::byte>(value >> (index * 8U));
+    }
+}
+
+std::uint32_t get_u32(View record, std::size_t offset) {
+    std::uint32_t value = 0;
+    for (std::size_t index = 0; index < 4U; ++index) {
+        value |= static_cast<std::uint32_t>(record[offset + index]) << (index * 8U);
+    }
+    return value;
+}
+
+// Purpose: Materialize a complete in-memory research record including descriptor.
+// Inputs: Original source extent, stored payload, research kind and width.
+// Payload is bounded and remains borrowed. Outputs: Owns the ten-byte
+// descriptor and actual raw or checksummed frame bytes.
+Bytes make_record_kind(std::size_t source_size, View payload, std::uint8_t kind, std::uint8_t width) {
+    Bytes result(kRecordBytes + payload.size());
+    result[0] = static_cast<std::byte>(kind);
+    result[1] = static_cast<std::byte>(width);
+    put_u32(result, 2U, static_cast<std::uint32_t>(source_size));
+    put_u32(result, 6U, static_cast<std::uint32_t>(payload.size()));
+    std::ranges::copy(payload, result.begin() + kRecordBytes);
+    return result;
+}
+
+Bytes make_record(std::size_t source_size, View payload, NumericTransform selected, bool raw) {
+    const auto kind = raw ? 0U : static_cast<unsigned>(selected.mode) + 1U;
+    return make_record_kind(source_size, payload, static_cast<std::uint8_t>(kind), selected.width);
+}
+
+// Purpose: Evaluate at most one complete palette candidate after bounded samples.
+// Inputs: Original block, ordinary stored payload extent, shared samples and exclusive codec.
+// Outputs: Serialized palette record only when it saves at least 3% of the
+// ordinary payload; codec calls and completed trials are accounted separately.
+std::optional<Bytes> palette_record(View source, std::size_t baseline, SampleTrials& trials, CodecWorkspace& codec,
+                                    Counters& counters) {
+    const auto samples = trials.windows();
+    const auto ordinary = trials.ordinary(codec, counters);
+    const PaletteFrameEncoder encode = [&codec](View bytes, NumericTransform transform) {
+        return codec.encode(bytes, transform);
+    };
+    const auto selected = select_palette_plan(samples, ordinary, encode, counters.sample_frames);
+    if (selected) {
+        if (const auto payload = encode_palette_payload(source, *selected, encode)) {
+            ++counters.full_trials;
+            if (payload->size() * 100U <= baseline * 97U) {
+                return make_record_kind(source.size(), *payload, kPaletteRecordKind, selected->width);
+            }
+        }
+    }
+    return std::nullopt;
+}
+
+// Purpose: Admit expensive high ordinary trials after the complete base decision.
+// Inputs: Exact ordinary payload extent and selected serialized base record.
+// Outputs: Adaptive high policy can skip only an existing structured winner
+// with at least 30% ordinary payload savings; exact maximum always tries both.
+bool admit_high_ordinary(Policy policy, std::size_t baseline, View record) {
+    if (!is_maximum_policy(policy)) {
+        return false;
+    }
+    return policy == Policy::PortfolioMaximum || record[0] <= std::byte{1} ||
+           (record.size() - kRecordBytes) * 10U > baseline * 7U;
+}
+
+// Purpose: Retain the exact minimum of the prior record and two high ordinary frames.
+// Inputs: Immutable source, exclusive codec at base structured effort and
+// current complete record; counters record actual high-effort ordinary calls.
+// Outputs: Replaces result only on strict complete-payload savings. Format
+// and earlier policy bytes remain unchanged; ties retain the prior record.
+void consider_high_ordinary(View source, CodecWorkspace& codec, Counters& counters, Bytes& result) {
+    for (const auto level : {19, 22}) {
+        const auto frame = codec.encode_high_ordinary(source, level);
+        ++counters.high_plain_trials;
+        if (frame.size() < result.size() - kRecordBytes) {
+            result = make_record(source.size(), frame, {}, false);
+        }
+    }
+}
+
+// Purpose: Retain the baseline or a smaller exact transform representation.
+// Inputs: Nonempty source, explicit independent research policy and exclusive codec.
+// Outputs: Serialized record; sampled/decimal/hybrid trial at most one complete
+// transform and require at least 3% payload savings. Portfolio retains the
+// smaller hybrid-palette or text-mixed result. The extended portfolio also
+// compares the marker result. Maximum additionally compares two high-effort
+// ordinary frames. Oracle is numeric size research.
+Bytes encode_record_impl(View source, Policy policy, CodecWorkspace& codec, Counters& counters) {
+    const auto plain = codec.encode(source);
+    auto result = plain.size() < source.size() ? make_record(source.size(), plain, {}, false)
+                                               : make_record(source.size(), source, {}, true);
+    const auto baseline = result.size() - kRecordBytes;
+    const auto consider = [&](const ResearchCandidate& candidate) {
+        if (const auto frame = encode_candidate_frame(source, candidate, codec)) {
+            ++counters.full_trials;
+            if (frame->bytes.size() < result.size() - kRecordBytes &&
+                (policy == Policy::Oracle || frame->bytes.size() * 100U <= baseline * 97U)) {
+                result = make_record_kind(source.size(), frame->bytes, frame->kind, frame->width);
+            }
+        }
+    };
+    if (policy == Policy::Oracle) {
+        for (const auto width : kWidths) {
+            for (const auto mode : kModes) {
+                consider(NumericTransform{mode, width});
+            }
+        }
+    } else if (policy != Policy::Plain && policy != Policy::Markers && !is_text_policy(policy) && baseline >= 256U) {
+        SampleTrials trials(source, baseline);
+        if (policy != Policy::Palette) {
+            const auto numeric_policy =
+                policy == Policy::HybridPalette || is_portfolio_policy(policy) ? Policy::Hybrid : policy;
+            if (const auto selected = select_candidate(trials, numeric_policy, codec, counters)) {
+                consider(*selected);
+            }
+        }
+        if (is_palette_policy(policy) || is_portfolio_policy(policy)) {
+            if (auto palette = palette_record(source, baseline, trials, codec, counters);
+                palette && palette->size() < result.size()) {
+                result = std::move(*palette);
+            }
+        }
+    }
+    if (is_text_policy(policy) || is_portfolio_policy(policy)) {
+        const auto encode = [&codec](View input) { return codec.encode(input); };
+        const auto literal_policy = policy == Policy::Text          ? LiteralPolicy::Columns
+                                    : policy == Policy::TextNumeric ? LiteralPolicy::Fixed
+                                                                    : LiteralPolicy::Mixed;
+        if (const auto payload = encode_literal_payload(source, baseline * 97U / 100U, literal_policy, encode)) {
+            ++counters.full_trials;
+            if (payload->size() < result.size() - kRecordBytes) {
+                result = make_record_kind(source.size(), *payload, kLiteralRecordKind, 0U);
+            }
+        }
+    }
+    // Practical adaptive admission retains an already selected structured
+    // representation. Only ordinary/raw blocks need the extra marker family.
+    const auto marker_admitted = policy != Policy::PortfolioAdaptive || result[0] <= std::byte{1};
+    if (is_marker_policy(policy) && marker_admitted) {
+        const auto encode = [&codec](View input) { return codec.encode(input); };
+        // A tighter complete-payload budget cannot lose a winning marker
+        // record; it can skip numeric frames when the skeleton alone loses.
+        const auto budget = std::min(baseline * 97U / 100U, result.size() - kRecordBytes - 1U);
+        if (const auto payload = encode_marker_payload(source, budget, encode)) {
+            ++counters.full_trials;
+            result = make_record_kind(source.size(), *payload, kMarkerRecordKind, 0U);
+        }
+    }
+    if (admit_high_ordinary(policy, baseline, result)) {
+        consider_high_ordinary(source, codec, counters, result);
+    }
+    return result;
+}
+
+// Purpose: Independently consume the serialized in-memory record, not encoder state.
+// Inputs: Just-created research record and exact caller-owned output buffer.
+// Outputs: Restored bytes; descriptor and actual payload lengths must agree.
+void restore_record_impl(View record, std::span<std::byte> output, CodecWorkspace& codec) {
+    if (record.size() < kRecordBytes || get_u32(record, 2U) != output.size() ||
+        get_u32(record, 6U) != record.size() - kRecordBytes) {
+        throw std::runtime_error("research record geometry mismatch");
+    }
+    const auto kind = static_cast<unsigned>(record[0]);
+    const auto width = static_cast<std::uint8_t>(record[1]);
+    const auto payload = record.subspan(kRecordBytes);
+    if (kind == 0U) {
+        if (width != 0U || payload.size() != output.size()) {
+            throw std::runtime_error("research raw record geometry mismatch");
+        }
+        std::ranges::copy(payload, output.begin());
+    } else if (kind == kDecimalRecordKind) {
+        codec.decode_decimal(payload, output, width);
+    } else if (kind == kLiteralRecordKind) {
+        if (width != 0U) {
+            throw std::runtime_error("literal research record width must be zero");
+        }
+        const auto decode = [&codec](View frame, std::span<std::byte> target) { codec.decode(frame, target, {}); };
+        decode_literal_payload(payload, output, decode);
+    } else if (kind == kMarkerRecordKind) {
+        if (width != 0U) {
+            throw std::runtime_error("marker research record width must be zero");
+        }
+        const auto decode = [&codec](View frame, std::span<std::byte> target) { codec.decode(frame, target, {}); };
+        decode_marker_payload(payload, output, decode);
+    } else if (kind == kPaletteRecordKind) {
+        const PaletteFrameDecoder decode = [&codec](View frame, std::span<std::byte> target, NumericTransform mode) {
+            codec.decode(frame, target, mode);
+        };
+        decode_palette_payload(payload, width, output, decode);
+    } else {
+        if (kind > static_cast<unsigned>(NumericMode::XorBitPlane) + 1U) {
+            throw std::runtime_error("invalid research numeric kind");
+        }
+        codec.decode(payload, output, {static_cast<NumericMode>(kind - 1U), width});
+    }
+}
+
+}  // namespace structured_detail
+
+bool is_maximum_policy(Policy policy) noexcept {
+    const auto* descriptor = structured_detail::policy_descriptor(policy);
+    return descriptor && descriptor->high_ordinary;
+}
+
+namespace {
+
+// Purpose: Bound a reusable research codec extent before allocating its workspace.
+// Inputs: Positive maximum record extent in bytes.
+// Outputs: Returns the admitted extent or throws invalid_argument.
+std::size_t validate_workspace_extent(std::size_t bytes) {
+    if (bytes == 0U || bytes > kResearchMaxBlockBytes) {
+        throw std::invalid_argument("structured codec workspace extent differs");
+    }
+    return bytes;
+}
+
+// Purpose: Admit a pinned research encoder effort before creating its context.
+// Inputs: Numeric level; only the plain policy may later use levels above nine.
+// Outputs: Returns an effort from one through 22 or throws invalid_argument.
+int validate_workspace_effort(int level) {
+    if (level < 1 || level > 22) {
+        throw std::invalid_argument("structured codec workspace effort differs");
+    }
+    return level;
+}
+
+}  // namespace
+
+struct StructuredCodecWorkspace::Impl {
+    explicit Impl(std::size_t block_bytes) : extent(validate_workspace_extent(block_bytes)), codec(extent) {}
+    Impl(std::size_t block_bytes, int requested_level)
+        : extent(validate_workspace_extent(block_bytes)), level(validate_workspace_effort(requested_level)),
+          codec(extent, level) {}
+    const std::size_t extent;
+    const int level = 0;
+    structured_detail::CodecWorkspace codec;
+};
+
+StructuredCodecWorkspace::StructuredCodecWorkspace(std::size_t block_bytes)
+    : impl_(std::make_unique<Impl>(block_bytes)) {}
+
+StructuredCodecWorkspace::StructuredCodecWorkspace(std::size_t block_bytes, int level)
+    : impl_(std::make_unique<Impl>(block_bytes, level)) {}
+
+StructuredCodecWorkspace::~StructuredCodecWorkspace() = default;
+
+std::vector<std::byte> StructuredCodecWorkspace::encode_record(std::span<const std::byte> source, Policy policy,
+                                                               Counters& counters) {
+    if (source.empty() || source.size() > impl_->extent || impl_->level == 0 ||
+        (impl_->level > 9 && policy != Policy::Plain) || !structured_detail::policy_descriptor(policy)) {
+        throw std::invalid_argument("structured codec encode request differs from its workspace policy");
+    }
+    return structured_detail::encode_record_impl(source, policy, impl_->codec, counters);
+}
+
+void StructuredCodecWorkspace::restore_record(std::span<const std::byte> record, std::span<std::byte> output) {
+    if (output.empty() || output.size() > impl_->extent || record.size() > output.size() + kResearchRecordHeaderBytes) {
+        throw std::invalid_argument("structured codec restore request differs from its workspace extent");
+    }
+    structured_detail::restore_record_impl(record, output, impl_->codec);
+}
+
+std::size_t StructuredCodecWorkspace::workspace_bytes() const {
+    return impl_->codec.workspace_bytes();
+}
+
+std::size_t StructuredCodecWorkspace::scratch_bytes() const noexcept {
+    return impl_->codec.scratch_bytes();
+}
+
+}  // namespace flitzzip::research

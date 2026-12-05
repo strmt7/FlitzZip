@@ -60,6 +60,42 @@ retain unfavorable controls rather than promise universal superiority.
    Do not substitute the current research scratch counter for a
    conservative product admission estimate.
 
+### Reusable engine checkpoint
+
+The first two extraction steps now have actual exact-file evidence.
+The previous 1,367-line experiment is divided by responsibility:
+
+| Module | Responsibility |
+| --- | --- |
+| `tools/research/numeric_probe.cpp` | 259-line Windows research CLI, explicit admitted geometry, diagnostics and scratch-file workflow. |
+| `structured_codec.cpp`, `structured_codec.hpp` | Complete record selection and readback, noncopyable exclusive workspace, validated extent/effort/policy boundary. |
+| `structured_codec_detail.hpp` | Private reusable context, sampling owner and exact internal record interfaces shared with native contracts. |
+| `structured_policy.cpp`, `structured_policy_detail.hpp` | Single 16-policy registry, eleven stable receipt schemas, high-trial accounting and canonical help. |
+| `structured_codec_tests.cpp`, `structured_codec_tests.hpp` | Independent frame and selection contracts, registry validation and 12 direct reusable-workspace cases. |
+| `structured_record.hpp`, `scratch_archive.hpp` | Shared record limit/prefix separate from development-only file publication. |
+
+The final separated Win64 research executable SHA-256 is
+`8e28536732e11ba6174a6bb2f6310ac20ac1fefe47b82d87bd80093c55ce34e4`.
+Both the initial workspace extraction and final test separation
+replayed all 528 earlier numeric/table/control archives, 60 original
+JSON archives, 40 mixed archives and 53 exact maximum-adaptive
+archives. Every final complete archive SHA-256 (681 total) matches
+its prior checkpoint, with exact verification and restoration.
+Both native materialization-driver runs produce 90 diagnostic trials
+and 45 actual files; six boundary checks and the native self-tests
+also pass. Explicit `--help` now returns success and the tested invalid
+argument retains a nonzero result.
+
+The default-off build contains no research target or install entry;
+the current product CLI retains SHA-256
+`8b8932903dcd98076c032c40aab93b568ce282c9cd3240f681584b6bb22fb845`.
+No product ratio or timing claim follows from this source-only
+separation. The remaining component-local palette/marker test
+helpers must also stay outside the installed codec when it moves
+to product sources. Continue with the configured one-shot experiment,
+compact native subtype/body interface, cancellation and conservative
+allocation accounting before assigning a native version or method tag.
+
 ## Phase 1 — Freeze the research comparison
 
 1. Record exact Git SHA, optional native research executable and

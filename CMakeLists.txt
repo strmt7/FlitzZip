@@ -793,6 +793,9 @@ install(TARGETS flitzzip_cli RUNTIME DESTINATION bin)
 if(FLITZZIP_BUILD_CPU_RESEARCH)
   add_executable(flitzzip_numeric_research
                  tools/research/numeric_probe.cpp
+                 tools/research/structured_codec.cpp
+                 tools/research/structured_codec_tests.cpp
+                 tools/research/structured_policy.cpp
                  tools/research/numeric_transform.cpp
                  tools/research/numeric_decimal.cpp
                  tools/research/numeric_transform_tests.cpp

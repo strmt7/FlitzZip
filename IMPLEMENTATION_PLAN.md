@@ -43,9 +43,12 @@ passes native Windows CPU package
 [validation](https://github.com/strmt7/FlitzZip/actions/runs/47557999619),
 [lint](https://github.com/strmt7/FlitzZip/actions/runs/47557999646)
 and [component contracts](https://github.com/strmt7/FlitzZip/actions/runs/47557999628).
-The product now has a separate CPU maximum creation profile, verified
-on the cloud Win64 build against the prior qualified `ecd3b7c` binary.
-The exact new source checkpoint still needs its hosted CPU package run.
+The product CPU maximum checkpoint `86e6a9cc` also passes
+native Windows CPU package
+[validation](https://github.com/strmt7/FlitzZip/actions/runs/47561303851),
+[lint](https://github.com/strmt7/FlitzZip/actions/runs/47561303884)
+and [component contracts](https://github.com/strmt7/FlitzZip/actions/runs/47561303876),
+with direct cloud Win64 old-reader comparisons against `ecd3b7c`.
 The earlier Python formatter failure was corrected and subsequent
 hosted lint runs passed.
 The matched cloud correctness suite has no new failure names.
@@ -63,6 +66,14 @@ archive pairs. Source-tier-aware workspace admission reduces the
 without changing the host threshold. The new general archive sizes
 are close to strong Zstd; all 21 tested general 7z ultra archives
 remain smaller. [Actual CPU maximum profile](docs/development/cpu-maximum-profile.md)
+
+The reusable structured research owner now separates command handling,
+policy metadata, record selection and readback, private context/sample
+ownership and independent native tests. Both extraction rounds retain
+all 681 actual prior archive hashes; the default product binary is
+unchanged. The next work is configured one-shot exact-frame validation,
+compact native structured payload selection/readback and cancellation
+and allocation admission. [Reusable engine checkpoint](docs/development/structured-profile-promotion.md#reusable-engine-checkpoint)
 
 The optional non-installed research now materializes exact structured
 archives: six actual numeric/table sources are 27–48% smaller than

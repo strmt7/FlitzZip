@@ -73,6 +73,12 @@ a conservative allocation estimate, not a physical RAM reservation.
 
 ## Verification
 
+Native Windows CPU package
+[validation](https://github.com/strmt7/FlitzZip/actions/runs/47561303851),
+[lint](https://github.com/strmt7/FlitzZip/actions/runs/47561303884)
+and [component contracts](https://github.com/strmt7/FlitzZip/actions/runs/47561303876)
+pass at exact source checkpoint `86e6a9cc`.
+
 The CPU cloud build uses the Win64 cross toolchain and Wine with the
 bundled runtime, with no GPU qualification. The previous product
 binary SHA-256 was

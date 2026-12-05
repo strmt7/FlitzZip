@@ -1,5 +1,7 @@
 #pragma once
 
+#include "structured_record.hpp"
+
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -10,8 +12,6 @@
 namespace flitzzip::research {
 
 inline constexpr std::size_t kResearchFileHeaderBytes = 22U;
-inline constexpr std::size_t kResearchRecordHeaderBytes = 10U;
-inline constexpr std::size_t kResearchMaxBlockBytes = 8U * 1024U * 1024U;
 
 using ResearchRecordEncoder = std::function<std::vector<std::byte>(std::span<const std::byte>)>;
 // Non-raw record decoding borrows the complete active serialized record and
