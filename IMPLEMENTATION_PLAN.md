@@ -218,8 +218,10 @@ plus selected recovery of a 144 MiB shared entry. A 432 MiB repeat/near
 tree shrank from 452,986,077 to 301,991,133 bytes; the compressed
 repeat tree fell from 42,973,969 to 21,487,454 bytes and the verified
 create median from 3.278 to 2.129 s. All default and unique control
-archive hashes agree. Native Windows packaged streaming smoke and
-physical-storage measurements remain required before release.
+archive hashes agree. The
+[native Windows CPU package run](https://github.com/strmt7/FlitzZip/actions/runs/47517110673)
+for `52f18d4` passed, including streaming smoke; physical-storage
+measurements remain required before release.
 An unrelated-middle holdout confirms the same 144 MiB saving
 against Zstd's larger 256 MiB window; its 512 MiB-window archive
 is effectively equal in size. A 256 MiB-window peer beats native
@@ -234,6 +236,18 @@ speed claim. A complete rebuild of the 83 available cloud
 C++ objects ran 1,236 correctness tests with the same 21
 Wine/SDK failure names as the 1,225-test baseline.
 [Streaming reuse evidence](docs/development/competitive-performance.md#streaming-exact-file-reuse-beyond-the-snapshot-cache)
+
+CPU restoration and contiguous raw verification now reuse the
+bounded independent parallel CRC routine after materialization.
+All 428 application verify/restore operations, 320 RAM-only
+validations and 672 isolated owned-decode checks pass. Four-worker
+raw restore improves from 80.8 to 70.1 ms, confirmed at 75.5 to
+63.0 ms; the final RAM-only repeated mixed median improves from
+39.3 to 24.3 ms. Single-worker application ranges and all isolated
+controls overlap, while an adverse one-worker opaque RAM-process
+range remains recorded. The exact serial branch and existing
+GPU checksum policy are retained.
+[Restore checksum evidence](docs/development/competitive-performance.md#parallel-cpu-restore-and-contiguous-raw-checksums)
 
 #### Next native-machine competitive decisions
 

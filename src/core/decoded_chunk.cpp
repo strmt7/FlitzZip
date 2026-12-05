@@ -106,7 +106,12 @@ DecodedChunk decode_owned_chunk(std::span<const std::byte> payload, std::span<co
     const auto gpu_used = decode_chunk(payload, blocks, output, options);
     phase_clock.finish(
         [&](auto elapsed) { record_owned_decode_stage_time(telemetry, OwnedDecodeStage::Materialization, elapsed); });
-    const auto checksum = gpu_used ? crc32_parallel(output, options.worker_count) : crc32(output);
+    // Materialization has joined before these independent checksum tasks.
+    // Keep the existing HIP policy; CPU work also respects its actual block count.
+    const auto checksum_workers =
+        gpu_used ? options.worker_count
+                 : static_cast<std::uint32_t>(std::min<std::size_t>(options.worker_count, blocks.size()));
+    const auto checksum = gpu_used || checksum_workers > 1U ? crc32_parallel(output, checksum_workers) : crc32(output);
     phase_clock.finish(
         [&](auto elapsed) { record_owned_decode_stage_time(telemetry, OwnedDecodeStage::HostChecksum, elapsed); });
     const auto& owner = storage.get_deleter();

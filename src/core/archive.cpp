@@ -469,7 +469,10 @@ DecodedChunk restore_archive_window(ArchiveDecodeWindow& window, const GpuCodecO
                                            options.force_cpu);
         auto* telemetry = options.telemetry.get();
         WorkerPhaseClock phase_clock{gpu_timing_requested(telemetry)};
-        const auto checksum = crc32(window.payload_bytes());
+        const auto workers =
+            static_cast<std::uint32_t>(std::min<std::size_t>(options.worker_count, window.blocks.size()));
+        const auto checksum =
+            workers > 1U ? crc32_parallel(window.payload_bytes(), workers) : crc32(window.payload_bytes());
         phase_clock.finish(
             [&](auto elapsed) { record_owned_decode_stage_time(telemetry, OwnedDecodeStage::HostChecksum, elapsed); });
         return {.storage = std::move(window.payload), .decoded_size = window.payload_size, .crc32 = checksum};
@@ -488,9 +491,14 @@ DecodeStreamResult decode_entry_streaming(ArchivePayloadReader& reader, const Ar
 }
 
 // Purpose: Check a forced-CPU window directly when its bytes are raw or implied by fill descriptors.
-// Inputs: `window` contains owned payload and adjusted descriptors after full archive metadata admission.
+// Inputs: `window` contains owned payload and adjusted descriptors after full archive metadata admission;
+// `workers` is the admitted per-window CPU limit.
 // Outputs: Returns the decoded CRC for raw and fill blocks, or an empty result for other methods.
-std::optional<std::uint32_t> stored_archive_window_crc(const ArchiveDecodeWindow& window) {
+std::optional<std::uint32_t> stored_archive_window_crc(const ArchiveDecodeWindow& window, std::uint32_t workers) {
+    const auto checksum_workers = static_cast<std::uint32_t>(std::min<std::size_t>(workers, window.blocks.size()));
+    if (checksum_workers > 1U && raw_window_is_contiguous(window)) {
+        return crc32_parallel(window.payload_bytes(), checksum_workers);
+    }
     const bool stored = std::ranges::all_of(window.blocks, [](const BlockDescriptor& block) {
         return block.kind == BlockKind::Raw || block.kind == BlockKind::Fill;
     });
@@ -521,7 +529,7 @@ DecodeStreamResult verify_entry_streaming(ArchivePayloadReader& reader, const Ar
         reader, entry, archive_size, decode_window_bytes, gpu_options, budget,
         [](const ArchiveDecodeWindow& window, const GpuCodecOptions& options) {
             if (options.force_cpu && !options.require_gpu) {
-                if (const auto crc = stored_archive_window_crc(window)) {
+                if (const auto crc = stored_archive_window_crc(window, options.worker_count)) {
                     return DecodedCrcChunk{.crc32 = *crc, .decoded_size = window.decoded_size};
                 }
                 const ArchiveCodecOptions cpu_options{.block_size = options.block_size,

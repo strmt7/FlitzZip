@@ -2,6 +2,7 @@
 #include "core/archive.hpp"
 #include "core/archive_file_reuse.hpp"
 #include "core/checksum.hpp"
+#include "core/decoded_chunk.hpp"
 #include "core/compound_block.hpp"
 #include "core/file_publish.hpp"
 #include "core/windows_handle.hpp"
@@ -1961,6 +1962,12 @@ TEST_CASE(flzip_cpu_owned_source_crc_matches_serial_on_large_worker_ranges) {
         REQUIRE_EQ(decoded, input);
         flitzzip::decode_chunk_cpu(snapshot.encoded.payload, snapshot.encoded.blocks, decoded, options);
         REQUIRE_EQ(decoded, input);
+        const flitzzip::GpuCodecOptions restore_options{
+            .require_gpu = false, .force_cpu = true, .block_size = block_bytes, .worker_count = workers};
+        const auto restored = flitzzip::decode_owned_chunk(owned.payload, owned.blocks, input.size(), restore_options);
+        REQUIRE_TRUE(!restored.gpu_used);
+        REQUIRE_EQ(restored.crc32, expected_crc);
+        REQUIRE_TRUE(std::ranges::equal(restored.bytes(), input));
     }
 }
 

@@ -2023,3 +2023,92 @@ passing native Windows release gate. The actual hosted CPU package
 validation is required independently. Complete logs, failure-name
 comparison and selected-recovery commands are retained locally
 with the streaming reuse evidence.
+
+### Parallel CPU restore and contiguous raw checksums
+
+Owned CPU output previously used a serial CRC after its materialization
+workers had joined. Restoration can now use the existing bounded
+independent checksum routine within the admitted worker and actual
+block count. It still hashes the actual completed bytes, joins all
+checksum tasks before returning ownership, and retains the original
+serial path for one worker or one block. The raw payload-transfer
+path uses the same rule. Contiguous all-raw verification also uses
+the independent range routine; the mixed Raw/Fill and motif
+verification paths are unchanged. The established GPU host
+checksum policy remains exactly as before. No wire change.
+
+The first and final candidate series use the same prior-created
+archives, alternating lane order. All 428 application operations
+(214 verifications and 214 independent complete restores) pass.
+The initial study records six pairs after warmup; the final
+confirmation records four. Representative internal medians:
+
+| Input and workers | Prior (ms) | Candidate (ms) |
+| --- | ---: | ---: |
+| Unique opaque verify, four | 55.3 | 45.8 |
+| Unique opaque restore, four | 80.8 | 70.1 |
+| Repeated opaque restore, four | 123.3 | 77.0 |
+| Mixed Raw/Zstd restore, four | 98.7 | 82.9 |
+| Unique numeric restore, four | 94.3 | 90.6 |
+| Unique opaque restore, one | 81.9 | 107.4 |
+| 192 MiB queued raw restore, two | 157.2 | 159.8 |
+| Confirmation unique opaque restore, four | 75.5 | 63.0 |
+| Confirmation repeated fill restore, four | 55.9 | 42.1 |
+| Confirmation unique opaque restore, one | 88.2 | 91.5 |
+
+The initial four-worker unique raw verify/restore and confirmed
+four-worker raw/fill restores have non-overlapping ranges.
+Other application ranges overlap, including the initial higher
+one-worker raw and queued medians. No control is discarded.
+
+Across the first and final RAM-only series, 320 exact preloaded
+source runs validate every decoded byte. The final four-worker
+extract phase shows these medians:
+
+| Input | Prior (ms) | Final (ms) |
+| --- | ---: | ---: |
+| Unique opaque | 34.2 | 22.1 |
+| Repeated opaque | 32.1 | 21.1 |
+| Repeated mixed | 39.3 | 24.3 |
+| Repeated fill | 30.5 | 20.1 |
+| Repeated four-byte record | 38.9 | 18.9 |
+| Repeated numeric | 42.7 | 39.3 |
+| Near numeric | 48.8 | 42.1 |
+| Unique numeric | 56.8 | 54.9 |
+
+Five four-worker ranges are disjoint. The initial one-worker
+fill RAM range was adverse; it overlaps in the final version.
+The final one-worker unique opaque RAM result is adverse
+(45.3 versus 53.9 ms, disjoint), and repeated opaque has an
+adverse median with overlapping ranges. These whole-process
+observations remain in the evidence.
+
+To isolate those controls, a separate same-process probe uses
+the exact same preloaded encoded blocks and ordinary CPU
+dispatch. It compares a reproduction of the prior heap-owned
+materialize/serial-CRC path against the final production owned
+decoder, including output allocation, and compares the actual
+decoded bytes and serial source CRC after every timed sample.
+Three processes per input/worker geometry produce 672 checks;
+the first pair per process is omitted.
+
+| Input | One worker prior/final (ms) | Four workers prior/final (ms) |
+| --- | ---: | ---: |
+| Unique opaque | 41.97 / 42.10 | 29.70 / 18.35 |
+| Repeated opaque | 41.65 / 41.55 | 32.14 / 20.61 |
+| Repeated mixed | 45.54 / 46.64 | 41.30 / 28.65 |
+| Repeated fill | 38.26 / 38.01 | 30.96 / 19.20 |
+| Repeated record | 38.22 / 38.08 | 30.12 / 19.08 |
+| Repeated numeric | 49.30 / 49.47 | 44.54 / 34.66 |
+| Near numeric | 105.02 / 104.37 | 54.56 / 42.90 |
+| Unique numeric | 98.56 / 98.50 | 56.23 / 49.69 |
+
+All same-process timing ranges overlap (including every one-worker
+control); all four-worker medians improve. The isolated one-worker
+raw results do not reproduce the RAM-process loss. The focused
+108-test suite passes, and the preceding streaming feature's
+[native Windows package run](https://github.com/strmt7/FlitzZip/actions/runs/47517110673)
+passed. These are diagnostics, not sustained native-machine
+claims. Full paired samples, build/test logs, independent manifests
+and the direct probe are retained locally in
+competitive-cpu/dec05-parallel-restore-crc.
