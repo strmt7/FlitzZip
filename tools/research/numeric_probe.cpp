@@ -1,4 +1,5 @@
 #include "numeric_transform.hpp"
+#include "palette_codec.hpp"
 #include "numeric_decimal.hpp"
 #include "literal_codec.hpp"
 
@@ -25,6 +26,7 @@ namespace flitzzip::research {
 void test_numeric_transforms();
 void test_decimal_transforms();
 void test_literal_columns();
+void test_palette_transforms();
 
 namespace {
 
@@ -37,18 +39,26 @@ constexpr std::size_t kFileHeaderBytes = 22U;
 constexpr std::size_t kSampleBytes = 32U * 1024U;
 constexpr std::uint8_t kDecimalRecordKind = 8U;
 constexpr std::uint8_t kLiteralRecordKind = 9U;
+constexpr std::uint8_t kPaletteRecordKind = 10U;
 constexpr std::array<std::uint8_t, 3> kWidths{2U, 4U, 8U};
 constexpr std::array<NumericMode, 6> kModes{NumericMode::Shuffle,       NumericMode::DeltaShuffle,
                                             NumericMode::XorShuffle,    NumericMode::BitPlane,
                                             NumericMode::DeltaBitPlane, NumericMode::XorBitPlane};
 
-enum class Policy { Plain, Sampled, Oracle, Decimal, Hybrid, Text, TextNumeric, TextMixed };
+enum class Policy { Plain, Sampled, Oracle, Decimal, Hybrid, Text, TextNumeric, TextMixed, Palette, HybridPalette };
 
 bool is_text_policy(Policy policy) {
     return policy == Policy::Text || policy == Policy::TextNumeric || policy == Policy::TextMixed;
 }
 
+bool is_palette_policy(Policy policy) {
+    return policy == Policy::Palette || policy == Policy::HybridPalette;
+}
+
 std::string_view schema_for_policy(Policy policy) {
+    if (is_palette_policy(policy)) {
+        return "flitzzip.numeric-cpu-probe.v5";
+    }
     if (policy == Policy::TextMixed) {
         return "flitzzip.numeric-cpu-probe.v4";
     }
@@ -353,6 +363,33 @@ Bytes make_record(std::size_t source_size, View payload, NumericTransform select
     return make_record_kind(source_size, payload, static_cast<std::uint8_t>(kind), selected.width);
 }
 
+// Purpose: Evaluate at most one complete palette candidate after bounded samples.
+// Inputs: Original block, ordinary stored payload extent and exclusive codec.
+// Outputs: Serialized palette record only when it saves at least 3% of the
+// ordinary payload; codec calls and completed trials are accounted separately.
+std::optional<Bytes> palette_record(View source, std::size_t baseline, CodecWorkspace& codec, Counters& counters) {
+    const auto samples = sample_windows(source);
+    std::array<std::size_t, 3> ordinary{};
+    for (std::size_t i = 0; i < samples.size(); ++i) {
+        ordinary[i] = std::min(samples[i].size(), codec.encode(samples[i]).size());
+        ++counters.sample_frames;
+    }
+    const PaletteFrameEncoder encode = [&codec](View bytes, NumericTransform transform) {
+        return codec.encode(bytes, transform);
+    };
+    const auto selected =
+        select_palette_plan(samples, std::span(ordinary).first(samples.size()), encode, counters.sample_frames);
+    if (selected) {
+        if (const auto payload = encode_palette_payload(source, *selected, encode)) {
+            ++counters.full_trials;
+            if (payload->size() * 100U <= baseline * 97U) {
+                return make_record_kind(source.size(), *payload, kPaletteRecordKind, selected->width);
+            }
+        }
+    }
+    return std::nullopt;
+}
+
 // Purpose: Retain the baseline or a smaller exact transform representation.
 // Inputs: Nonempty source, explicit independent research policy and exclusive codec.
 // Outputs: Serialized record; sampled/decimal/hybrid trial at most one complete
@@ -386,9 +423,16 @@ Bytes encode_record(View source, Policy policy, CodecWorkspace& codec, Counters&
                 consider(NumericTransform{mode, width});
             }
         }
-    } else if (policy != Policy::Plain && baseline >= 256U) {
-        if (const auto selected = select_candidate(source, policy, codec, counters)) {
+    } else if (policy != Policy::Plain && policy != Policy::Palette && baseline >= 256U) {
+        const auto numeric_policy = policy == Policy::HybridPalette ? Policy::Hybrid : policy;
+        if (const auto selected = select_candidate(source, numeric_policy, codec, counters)) {
             consider(*selected);
+        }
+    }
+    if (is_palette_policy(policy) && baseline >= 256U) {
+        if (auto palette = palette_record(source, baseline, codec, counters);
+            palette && palette->size() < result.size()) {
+            result = std::move(*palette);
         }
     }
     return result;
@@ -418,6 +462,11 @@ void restore_record(View record, std::span<std::byte> output, CodecWorkspace& co
         }
         const auto decode = [&codec](View frame, std::span<std::byte> target) { codec.decode(frame, target, {}); };
         decode_literal_payload(payload, output, decode);
+    } else if (kind == kPaletteRecordKind) {
+        const PaletteFrameDecoder decode = [&codec](View frame, std::span<std::byte> target, NumericTransform mode) {
+            codec.decode(frame, target, mode);
+        };
+        decode_palette_payload(payload, width, output, decode);
     } else {
         if (kind > static_cast<unsigned>(NumericMode::XorBitPlane) + 1U) {
             throw std::runtime_error("invalid research numeric kind");
@@ -555,6 +604,45 @@ void test_literal_codec() {
     std::cout << "literal_codec_record_checks=" << checks + 1U << '\n';
 }
 
+// Purpose: Check actual palette frame and selected-policy readbacks.
+// Inputs: None; deterministic repeated sentinel and changing dense words.
+// Outputs: Exact source recovery and bounded candidate calls with the pinned runtime.
+void test_palette_codec() {
+    CodecWorkspace codec(64U * 1024U, 1);
+    Bytes input(64U * 1024U - 1U);
+    for (std::size_t word = 0; word < input.size() / 2U; ++word) {
+        const auto value = word % 3U == 0U ? 0x1234U : ((word * 17U) & 0xffffU);
+        input[word * 2U] = static_cast<std::byte>(value);
+        input[word * 2U + 1U] = static_cast<std::byte>(value >> 8U);
+    }
+    input.back() = std::byte{0xa7};
+    const PaletteFrameEncoder encode = [&codec](View source, NumericTransform mode) {
+        return codec.encode(source, mode);
+    };
+    const auto payload = encode_palette_payload(input, {2U, 1U, NumericMode::DeltaBitPlane, {0x1234U}}, encode);
+    if (!payload) {
+        throw std::runtime_error("palette codec self-test lost admitted representation");
+    }
+    const auto record = make_record_kind(input.size(), *payload, kPaletteRecordKind, 2U);
+    Bytes restored(input.size());
+    restore_record(record, restored, codec);
+    if (input != restored) {
+        throw std::runtime_error("palette codec self-test exact frame readback differs");
+    }
+    unsigned checks = 1U;
+    for (const auto policy : {Policy::Palette, Policy::HybridPalette}) {
+        Counters counters;
+        const auto selected = encode_record(input, policy, codec, counters);
+        restore_record(selected, restored, codec);
+        if (input != restored || counters.full_trials > (policy == Policy::Palette ? 1U : 2U) ||
+            counters.sample_frames > (policy == Policy::Palette ? 111U : 144U)) {
+            throw std::runtime_error("palette codec self-test violated exact bounded selection");
+        }
+        ++checks;
+    }
+    std::cout << "palette_codec_record_checks=" << checks << '\n';
+}
+
 struct Summary {
     double encode_seconds = 0;
     double restore_seconds = 0;
@@ -664,14 +752,16 @@ Policy parse_policy(std::wstring_view text) {
                                   Pair{L"hybrid", Policy::Hybrid},
                                   Pair{L"text", Policy::Text},
                                   Pair{L"text-numeric", Policy::TextNumeric},
-                                  Pair{L"text-mixed", Policy::TextMixed}};
+                                  Pair{L"text-mixed", Policy::TextMixed},
+                                  Pair{L"palette", Policy::Palette},
+                                  Pair{L"hybrid-palette", Policy::HybridPalette}};
     for (const auto& [name, policy] : policies) {
         if (text == name) {
             return policy;
         }
     }
-    throw std::invalid_argument(
-        "policy must be plain, sampled, oracle, decimal, hybrid, text, text-numeric or text-mixed");
+    throw std::invalid_argument("policy must be plain, sampled, oracle, decimal, hybrid, text, text-numeric, "
+                                "text-mixed, palette or hybrid-palette");
 }
 
 }  // namespace
@@ -691,11 +781,13 @@ int wmain(int argc, wchar_t** argv) {
             test_record_codec();
             test_literal_columns();
             test_literal_codec();
+            test_palette_transforms();
+            test_palette_codec();
             return 0;
         }
         if (argc != 6) {
             std::cerr << "Usage: flitzzip_numeric_research INPUT MAX_MIB BLOCK_KIB ZSTD_LEVEL "
-                         "plain|sampled|oracle|decimal|hybrid|text|text-numeric|text-mixed\n"
+                         "plain|sampled|oracle|decimal|hybrid|text|text-numeric|text-mixed|palette|hybrid-palette\n"
                       << "       flitzzip_numeric_research --self-test\n";
             return 2;
         }

@@ -795,7 +795,9 @@ if(FLITZZIP_BUILD_CPU_RESEARCH)
                  tools/research/numeric_decimal_tests.cpp
                  tools/research/literal_columns.cpp
                  tools/research/literal_codec.cpp
-                 tools/research/literal_columns_tests.cpp)
+                 tools/research/literal_columns_tests.cpp
+                 tools/research/palette_codec.cpp
+                 tools/research/palette_codec_tests.cpp)
   target_link_libraries(flitzzip_numeric_research PRIVATE flitzzip_core)
   flitzzip_copy_zstd_runtime(flitzzip_numeric_research)
   if(MSVC)

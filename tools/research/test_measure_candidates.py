@@ -1,0 +1,142 @@
+"""Deterministic local receipt, source identity and rotation contracts."""
+
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from tools.research import measure_candidates as measure
+
+
+def native_output(pin: measure.InputPin, crc: int, policy: str, **changes) -> str:
+    """Model one actual raw record and the native diagnostic summary."""
+    fields = {
+        "schema": f"flitzzip.numeric-cpu-probe.v{measure.SCHEMAS[policy]}",
+        "decoded_bytes": pin.bytes,
+        "serialized_record_bytes": pin.bytes + 10,
+        "modeled_file_bytes": pin.bytes + 32 + len(pin.name.encode("utf-8")),
+        "records": 1,
+        "original_crc32": crc,
+        "restored_crc32": crc,
+        "encode_seconds": 0.002,
+        "restore_crc_seconds": 0.001,
+        "peak_observed_encoder_workspace_bytes": 4096,
+        "screened_widths": 0,
+        "sample_frames": 0,
+        "full_transform_trials": 0,
+        "archive_writes": 0,
+        "verified": 1,
+    }
+    fields.update(changes)
+    return "\n".join([f"record=1,0,0,{pin.bytes},{pin.bytes}", *(f"{k}={v}" for k, v in fields.items())]) + "\n"
+
+
+class ResearchMeasurementTests(unittest.TestCase):
+    def setUp(self):
+        self.pin = measure.InputPin("table.csv", 123, "a" * 64)
+        self.settings = measure.Settings(("plain", "text-mixed"), (1,), 2, 64, 1, 1, 60)
+
+    def test_native_record_and_policy_accounting(self):
+        for policy in measure.SCHEMAS:
+            with self.subTest(policy=policy):
+                result = measure.parse_probe(native_output(self.pin, 7, policy), self.pin, 7, policy, 64)
+                self.assertEqual(result["blocks"], [[1, 0, 0, 123, 123]])
+                self.assertEqual(result["modeled_file_bytes"], 164)
+        for changes in (
+            {"restored_crc32": 9},
+            {"serialized_record_bytes": 124},
+            {"modeled_file_bytes": 999},
+            {"sample_frames": 1},
+            {"full_transform_trials": 1},
+            {"encode_seconds": "nan"},
+            {"archive_writes": 1},
+            {"verified": 0},
+            {"schema": "unexpected"},
+        ):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                measure.parse_probe(native_output(self.pin, 7, "plain", **changes), self.pin, 7, "plain", 64)
+        wrong_record = native_output(self.pin, 7, "plain").replace("record=1,0,0,", "record=1,9,0,")
+        with self.assertRaises(ValueError):
+            measure.parse_probe(wrong_record, self.pin, 7, "plain", 64)
+
+    def test_pinned_source_and_serial_rotation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "table.csv"
+            source.write_bytes(b"a,b\n1,2\n")
+            pin = measure.InputPin(source.name, source.stat().st_size, measure.sha256(source))
+            probe = root / "probe.exe"
+            probe.write_bytes(b"fixture executable identity")
+            runtime = root / "libzstd.dll"
+            runtime.write_bytes(b"fixture runtime identity")
+            manifest = root / "manifest.json"
+            manifest.write_text(json.dumps({"schema_version": 1, "inputs": [measure.asdict(pin)]}), encoding="utf-8")
+            calls = []
+
+            def invoke(path, args, timeout):
+                self.assertEqual(path, probe)
+                self.assertEqual(timeout, 60)
+                if args == ["--self-test"]:
+                    return "fixture-only checks=1\n", 0.1
+                self.assertEqual(args[:-1], [str(source), "1", "64", "1"])
+                calls.append(args[-1])
+                return native_output(pin, measure.crc32(source), args[-1]), 0.1
+
+            with mock.patch.object(measure, "invoke", side_effect=invoke):
+                receipt = measure.measure(probe, manifest, root, (), self.settings)
+            self.assertEqual(calls, ["plain", "text-mixed", "text-mixed", "plain", "plain", "text-mixed"])
+            self.assertEqual(len(receipt["trials"]), 6)
+            self.assertEqual(len(receipt["summary"]), 2)
+            self.assertEqual(receipt["runtime_sha256"], measure.sha256(runtime))
+            self.assertEqual(receipt["sources"][0]["crc32"], measure.crc32(source))
+            self.assertEqual(measure.read_pins(manifest, (pin.name,), self.settings), [pin])
+            with self.assertRaises(ValueError):
+                measure.read_pins(manifest, ("missing.csv",), self.settings)
+            source.write_bytes(b"changed\n")
+            with self.assertRaises(ValueError):
+                measure.verify_input(root, pin)
+
+    def test_summary_excludes_warmup_and_checks_policy_minimum(self):
+        trials = []
+        for policy, stored in (("hybrid", 80), ("palette", 70), ("hybrid-palette", 70)):
+            for repetition, seconds in enumerate((99.0, 2.0, 4.0)):
+                trials.append(
+                    {
+                        "case": "one.bin",
+                        "level": 1,
+                        "policy": policy,
+                        "repetition": repetition,
+                        "blocks": [[1, 1, 0, 123, stored]],
+                        "modeled_file_bytes": stored + 39,
+                        "encode_seconds": seconds,
+                        "restore_crc_seconds": seconds,
+                        "wall_seconds": seconds,
+                    }
+                )
+        summary = measure.summarize(trials)
+        self.assertEqual(summary[0]["timings"]["wall_seconds"], {"median": 3.0, "min": 2.0, "max": 4.0})
+        trials[-1]["blocks"][0][-1] = 71
+        with self.assertRaises(ValueError):
+            measure.summarize(trials)
+        for trial in trials[-3:]:
+            trial["blocks"][0][-1] = 71
+        with self.assertRaises(ValueError):
+            measure.summarize(trials)
+
+    def test_new_receipt_does_not_replace_prior_result(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "receipt.json"
+            measure.write_receipt(output, {"completed": True})
+            previous = output.read_bytes()
+            with self.assertRaises(FileExistsError):
+                measure.write_receipt(output, {"completed": False})
+            self.assertEqual(output.read_bytes(), previous)
+            failed = output.with_name("incomplete.json")
+            with self.assertRaises(ValueError):
+                measure.write_receipt(failed, {"bad_timing": float("nan")})
+            self.assertFalse(failed.exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -26,6 +26,11 @@ best tested Zstd and 4–23% against strict typed OpenZL on five real inputs.
 The stronger OpenZL peer also defeats several earlier numeric candidates;
 retain those controls. [Literal and structure-aware peer evidence](literal-column-research.md)
 
+The subsequent frequent-word palette and dense-residual candidate closes
+three of the stronger structured-peer grid losses while its explicit
+combined policy retains earlier numeric and decimal winners. It remains
+non-installed research. [Palette evidence](palette-candidate-research.md)
+
 ## Exact FLZIP recovery
 
 `extract --member` uses each FLZIP entry's independent payload extent and

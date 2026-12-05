@@ -1,0 +1,384 @@
+"""Measure explicit, non-installed CPU compression candidates on pinned local bytes."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import statistics
+import subprocess
+import time
+import zlib
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+MIB = 1024 * 1024
+SCHEMAS = {
+    "plain": 1,
+    "sampled": 1,
+    "oracle": 1,
+    "decimal": 2,
+    "hybrid": 2,
+    "text": 3,
+    "text-numeric": 3,
+    "text-mixed": 4,
+    "palette": 5,
+    "hybrid-palette": 5,
+}
+TRIAL_BOUNDS = {
+    "plain": (0, 0),
+    "sampled": (21, 1),
+    "oracle": (0, 18),
+    "decimal": (15, 1),
+    "hybrid": (33, 1),
+    "text": (0, 1),
+    "text-numeric": (0, 1),
+    "text-mixed": (0, 1),
+    "palette": (111, 1),
+    "hybrid-palette": (144, 2),
+}
+RECORD_KINDS = {
+    "plain": {0, 1},
+    "sampled": set(range(8)),
+    "oracle": set(range(8)),
+    "decimal": {0, 1, 8},
+    "hybrid": set(range(9)),
+    "text": {0, 1, 9},
+    "text-numeric": {0, 1, 9},
+    "text-mixed": {0, 1, 9},
+    "palette": {0, 1, 10},
+    "hybrid-palette": set(range(9)) | {10},
+}
+INTEGER_FIELDS = {
+    "decoded_bytes",
+    "serialized_record_bytes",
+    "modeled_file_bytes",
+    "records",
+    "original_crc32",
+    "restored_crc32",
+    "peak_observed_encoder_workspace_bytes",
+    "screened_widths",
+    "sample_frames",
+    "full_transform_trials",
+    "archive_writes",
+    "verified",
+}
+TIME_FIELDS = {"encode_seconds", "restore_crc_seconds"}
+
+
+@dataclass(frozen=True)
+class InputPin:
+    name: str
+    bytes: int
+    sha256: str
+
+
+@dataclass(frozen=True)
+class Settings:
+    policies: tuple[str, ...]
+    levels: tuple[int, ...]
+    repeats: int
+    block_kib: int
+    max_input_mib: int
+    max_total_mib: int
+    timeout_seconds: int
+
+
+def sha256(path: Path) -> str:
+    """Return SHA-256 of a local file without loading its entire contents."""
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def crc32(path: Path) -> int:
+    """Return an independent streaming source CRC-32."""
+    value = 0
+    with path.open("rb") as stream:
+        while chunk := stream.read(MIB):
+            value = zlib.crc32(chunk, value)
+    return value
+
+
+def read_pins(manifest: Path, names: tuple[str, ...], settings: Settings) -> list[InputPin]:
+    """Admit exact named inputs and total extent from either tracked research manifest."""
+    data = json.loads(manifest.read_text(encoding="utf-8"))
+    if data.get("schema_version") != 1 or ("inputs" in data) == ("numeric_inputs" in data):
+        raise ValueError("expected one version-one literal or numeric research manifest")
+    rows = data.get("inputs", data.get("numeric_inputs"))
+    if not isinstance(rows, list) or not rows or len(rows) > 1000:
+        raise ValueError("research manifest input count is outside the admitted range")
+    pins = []
+    seen = set()
+    for row in rows:
+        name, size, digest = row["name"], row["bytes"], row["sha256"]
+        if (
+            not isinstance(name, str)
+            or not name
+            or name in {".", ".."}
+            or any(char in name for char in "/\\:")
+            or name in seen
+            or type(size) is not int
+            or size < 0
+            or not isinstance(digest, str)
+            or len(digest) != 64
+            or any(char not in "0123456789abcdef" for char in digest)
+        ):
+            raise ValueError("research input name, extent or SHA-256 differs from its contract")
+        seen.add(name)
+        if not names or name in names:
+            pins.append(InputPin(name, size, digest))
+    if names and (len(set(names)) != len(names) or set(names) != {pin.name for pin in pins}):
+        raise ValueError("selected input names must occur exactly once in the manifest")
+    if any(pin.bytes > settings.max_input_mib * MIB for pin in pins):
+        raise ValueError("input exceeds the admitted per-file extent")
+    if sum(pin.bytes for pin in pins) > settings.max_total_mib * MIB:
+        raise ValueError("selected inputs exceed the admitted total extent")
+    if len(pins) * len(settings.policies) * len(settings.levels) * (settings.repeats + 1) > 10000:
+        raise ValueError("measurement matrix exceeds 10,000 invocations")
+    return pins
+
+
+def verify_input(root: Path, pin: InputPin) -> Path:
+    """Check original source existence, exact extent and identity before or after use."""
+    path = root / pin.name
+    if not path.is_file() or path.stat().st_size != pin.bytes or sha256(path) != pin.sha256:
+        raise ValueError(f"source differs from pinned input: {pin.name}")
+    return path
+
+
+def parse_probe(stdout: str, pin: InputPin, source_crc: int, policy: str, block_kib: int) -> dict:
+    """Validate every reported record extent, modeled size, CRC and policy accounting."""
+    values = {}
+    blocks = []
+    for line in stdout.splitlines():
+        key, sep, value = line.partition("=")
+        if not sep:
+            raise ValueError("unexpected native research output")
+        if key == "record":
+            fields = [int(item) for item in value.split(",")]
+            if len(fields) != 5:
+                raise ValueError("research record descriptor has the wrong length")
+            index, kind, width, decoded, stored = fields
+            if (
+                index != len(blocks) + 1
+                or kind not in RECORD_KINDS[policy]
+                or width not in ((0,) if kind in (0, 1, 9) else (4, 8) if kind == 8 else (2, 4, 8))
+                or not 0 < stored <= decoded <= block_kib * 1024
+                or (kind == 0 and stored != decoded)
+            ):
+                raise ValueError("research record geometry differs")
+            blocks.append(fields)
+            continue
+        if key in values:
+            raise ValueError("duplicate native research field")
+        if key == "schema":
+            values[key] = value
+        elif key in INTEGER_FIELDS:
+            values[key] = int(value)
+            if values[key] < 0:
+                raise ValueError("negative native research count")
+        elif key in TIME_FIELDS:
+            values[key] = float(value)
+            if not math.isfinite(values[key]) or values[key] < 0:
+                raise ValueError("invalid native research timing")
+        else:
+            raise ValueError(f"unknown native research field: {key}")
+    if set(values) != INTEGER_FIELDS | TIME_FIELDS | {"schema"}:
+        raise ValueError("native research summary fields are incomplete")
+    stored_bytes = sum(block[4] + 10 for block in blocks)
+    if (
+        values["schema"] != f"flitzzip.numeric-cpu-probe.v{SCHEMAS[policy]}"
+        or values["records"] != len(blocks)
+        or values["decoded_bytes"] != pin.bytes
+        or sum(block[3] for block in blocks) != pin.bytes
+        or any(block[3] != block_kib * 1024 for block in blocks[:-1])
+        or values["serialized_record_bytes"] != stored_bytes
+        or values["modeled_file_bytes"] != stored_bytes + 22 + len(pin.name.encode("utf-8"))
+        or values["original_crc32"] != source_crc
+        or values["restored_crc32"] != source_crc
+        or values["verified"] != 1
+        or values["archive_writes"] != 0
+    ):
+        raise ValueError("native research source, record accounting or schema differs")
+    sample_bound, full_bound = TRIAL_BOUNDS[policy]
+    if (
+        values["sample_frames"] > sample_bound * len(blocks)
+        or values["full_transform_trials"] > full_bound * len(blocks)
+        or values["screened_widths"] > 3 * len(blocks)
+    ):
+        raise ValueError("native research candidate budget differs")
+    return {**values, "blocks": blocks}
+
+
+def invoke(probe: Path, args: list[str], timeout: int) -> tuple[str, float]:
+    """Run one synchronous native research process and retain its actual elapsed time."""
+    start = time.perf_counter()
+    completed = subprocess.run([str(probe), *args], check=True, capture_output=True, encoding="utf-8", timeout=timeout)
+    return completed.stdout, time.perf_counter() - start
+
+
+def verify_policy_relationships(groups: dict) -> None:
+    """Check nonexpanding text policies and exact combined per-block minima when measured."""
+    matrix = {}
+    for (case, level, policy), group in groups.items():
+        matrix.setdefault((case, level), {})[policy] = [block[4] for block in group[0]["blocks"]]
+    for (case, level), lanes in matrix.items():
+        text_order = [policy for policy in ("plain", "text", "text-numeric", "text-mixed") if policy in lanes]
+        for less, more in zip(text_order, text_order[1:], strict=False):
+            if any(a > b for a, b in zip(lanes[more], lanes[less], strict=True)):
+                raise ValueError(f"text policy expanded a prior candidate: {case}/{level}/{more}")
+        if "hybrid-palette" in lanes:
+            for lane in ("hybrid", "palette"):
+                if lane in lanes and any(a > b for a, b in zip(lanes["hybrid-palette"], lanes[lane], strict=True)):
+                    raise ValueError(f"combined policy expanded an independent candidate: {case}/{level}/{lane}")
+        if {"hybrid", "palette", "hybrid-palette"} <= lanes.keys() and any(
+            selected != min(a, b)
+            for a, b, selected in zip(lanes["hybrid"], lanes["palette"], lanes["hybrid-palette"], strict=True)
+        ):
+            raise ValueError(f"combined policy did not retain the smaller per-block representation: {case}/{level}")
+
+
+def summarize(trials: list[dict]) -> list[dict]:
+    """Require deterministic record choices; summarize measured trials only, not warmup."""
+    groups = {}
+    for trial in trials:
+        key = (trial["case"], trial["level"], trial["policy"])
+        groups.setdefault(key, []).append(trial)
+    verify_policy_relationships(groups)
+    result = []
+    for (case, level, policy), group in groups.items():
+        if any(t["blocks"] != group[0]["blocks"] for t in group):
+            raise ValueError(f"record choices changed across repeated runs: {case}/{level}/{policy}")
+        timings = {}
+        for key in (*sorted(TIME_FIELDS), "wall_seconds"):
+            observed = [trial[key] for trial in group if trial["repetition"] != 0]
+            timings[key] = {"median": statistics.median(observed), "min": min(observed), "max": max(observed)}
+        result.append(
+            {
+                "case": case,
+                "level": level,
+                "policy": policy,
+                "modeled_file_bytes": group[0]["modeled_file_bytes"],
+                "timings": timings,
+            }
+        )
+    return result
+
+
+def measure(probe: Path, manifest: Path, root: Path, names: tuple[str, ...], settings: Settings) -> dict:
+    """Run a serial rotating matrix with exact source and runtime identities."""
+    runtime = probe.with_name("libzstd.dll")
+    if not probe.is_file() or not runtime.is_file():
+        raise ValueError("probe and adjacent pinned libzstd.dll are required")
+    pins = read_pins(manifest, names, settings)
+    paths = [verify_input(root, pin) for pin in pins]
+    identities = {"probe_sha256": sha256(probe), "runtime_sha256": sha256(runtime), "manifest_sha256": sha256(manifest)}
+    selftest, _ = invoke(probe, ["--self-test"], settings.timeout_seconds)
+    sources = []
+    trials = []
+    for pin, path in zip(pins, paths, strict=True):
+        source_crc = crc32(path)
+        sources.append({**asdict(pin), "crc32": source_crc})
+        for level in settings.levels:
+            for repetition in range(settings.repeats + 1):
+                shift = repetition % len(settings.policies)
+                rotated = settings.policies[shift:] + settings.policies[:shift]
+                for policy in rotated:
+                    args = [str(path), str(settings.max_input_mib), str(settings.block_kib), str(level), policy]
+                    stdout, wall = invoke(probe, args, settings.timeout_seconds)
+                    trial = parse_probe(stdout, pin, source_crc, policy, settings.block_kib)
+                    trials.append(
+                        {
+                            "case": pin.name,
+                            "level": level,
+                            "policy": policy,
+                            "repetition": repetition,
+                            "wall_seconds": wall,
+                            **trial,
+                        }
+                    )
+        verify_input(root, pin)
+    if identities != {
+        "probe_sha256": sha256(probe),
+        "runtime_sha256": sha256(runtime),
+        "manifest_sha256": sha256(manifest),
+    }:
+        raise ValueError("research executable, runtime or manifest changed during measurement")
+    return {
+        "schema_version": 1,
+        "scope": "non-installed CPU research; one process at a time; no archive writes or product throughput claim",
+        **identities,
+        "selftest": selftest.splitlines(),
+        "settings": asdict(settings),
+        "sources": sources,
+        "trials": trials,
+        "summary": summarize(trials),
+    }
+
+
+def parse_settings(args: argparse.Namespace) -> Settings:
+    """Validate the explicit native geometry and bounded measurement settings."""
+    levels = tuple(args.level or (1, 5))
+    policies = tuple(args.policy)
+    if (
+        len(set(levels)) != len(levels)
+        or len(set(policies)) != len(policies)
+        or any(not 1 <= level <= (22 if policies == ("plain",) else 9) for level in levels)
+        or not 1 <= args.repeats <= 25
+        or not 64 <= args.block_kib <= 8192
+        or args.block_kib & (args.block_kib - 1)
+        or not 1 <= args.max_input_mib <= 2048
+        or not 1 <= args.max_total_mib <= 4096
+        or not 1 <= args.timeout_seconds <= 1800
+    ):
+        raise ValueError("invalid or duplicate explicit research settings")
+    return Settings(
+        policies, levels, args.repeats, args.block_kib, args.max_input_mib, args.max_total_mib, args.timeout_seconds
+    )
+
+
+def write_receipt(output: Path, receipt: dict) -> None:
+    """Write a new receipt only; remove only our own incomplete file on write failure."""
+    created = False
+    try:
+        with output.open("x", encoding="utf-8", newline="\n") as stream:
+            created = True
+            json.dump(receipt, stream, indent=2, allow_nan=False)
+            stream.write("\n")
+    except BaseException:
+        if created:
+            output.unlink(missing_ok=True)
+        raise
+
+
+def main() -> int:
+    """Create one new complete JSON receipt; never replace an existing observation."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    for flag in ("probe", "manifest", "input-root", "output"):
+        parser.add_argument(f"--{flag}", required=True, type=Path)
+    parser.add_argument("--case", action="append", default=[])
+    parser.add_argument("--policy", action="append", choices=SCHEMAS, required=True)
+    parser.add_argument("--level", action="append", type=int)
+    parser.add_argument("--repeats", type=int, default=5)
+    parser.add_argument("--block-kib", type=int, default=8192)
+    parser.add_argument("--max-input-mib", type=int, default=128)
+    parser.add_argument("--max-total-mib", type=int, default=256)
+    parser.add_argument("--timeout-seconds", type=int, default=180)
+    args = parser.parse_args()
+    try:
+        settings = parse_settings(args)
+        if args.output.exists() or not args.output.parent.is_dir():
+            raise ValueError("output must be a new file in an existing directory")
+        receipt = measure(
+            args.probe.resolve(), args.manifest.resolve(), args.input_root.resolve(), tuple(args.case), settings
+        )
+        write_receipt(args.output, receipt)
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
+        parser.exit(1, f"CPU research measurement: {error}\n")
+    print(f"verified {len(receipt['trials'])} research invocations; receipt={args.output}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

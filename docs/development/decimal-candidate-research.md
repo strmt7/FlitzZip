@@ -299,3 +299,23 @@ claimed to pass on the wrong platform.
    selected recovery, checksum publication, worker/memory admission and
    complete native CPU package lifecycle. No GPU work, product wire change
    or release is performed by this research checkpoint.
+
+### Rejected extra bit-plane layout for compact integer codes
+
+A later isolated `FZDB` oracle repacks the exact admitted decimal integer
+channel bytes as bit planes (complete groups of eight rows and unchanged
+row/word tails), retaining the same scale, integer width and original
+exceptions. Compare byte and bit planes at the established source scales
+and lags, charge all real frame and metadata bytes, and independently
+invert both. The 80 generated repacking checks, 72 actual candidate
+frame inversions and 12 complete scratch archives agree with their
+original bytes on the six real decimal-origin arrays.
+
+The bit-plane layout wins only the two voltage sources: 333,110 and
+314,803 complete bytes versus the earlier fixed-layout best scratch
+339,578 and 317,974. The first remains larger than OpenZL's 329,628 bytes;
+the second narrowly beats its 317,212 bytes. Neither interleaved household
+nor either air-quality array improves. A 1–2% specialized gain does not
+justify adding another default search and slower restore representation.
+Retain the exact control results instead of incorporating this extra
+layout into the native hybrid or production wire.

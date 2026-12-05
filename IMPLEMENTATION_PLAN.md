@@ -31,7 +31,7 @@ claim of general superiority over Zstd:
 | Ordinary unique inputs | No universal size or speed win; standalone Zstd remains faster in several comparisons. |
 
 The native hosted Windows CPU package qualification passed through
-[`41b8a1a`](https://github.com/strmt7/FlitzZip/actions/runs/47535531812),
+[`b27586f9`](https://github.com/strmt7/FlitzZip/actions/runs/47537307136),
 including the independent non-installed MSVC research build and exact
 readback contracts. Product binary sources remain the qualified
 `ecd3b7c` version.
@@ -399,7 +399,11 @@ experimental reference format merely to win one synthetic fixture.
    transportation files while retaining all earlier fixed-policy sizes.
    OpenZL defeats the
    native candidate on five of ten
-   real binary arrays, including both ERSST grids. Keep those losses and
+   real binary arrays, including both ERSST grids. A bounded frequent-word
+   palette research policy now addresses three of those grid losses while
+   preserving the earlier hybrid candidates through actual per-block
+   selection. [Palette research](docs/development/palette-candidate-research.md)
+   Keep the remaining losses and
    ordinary text/binary controls, not just wins. [Literal and peer evidence](docs/development/literal-column-research.md)
 4. Advance a prototype only if it establishes a substantial complete
    archive advantage on independent real holdouts, not just a
