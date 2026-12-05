@@ -169,16 +169,6 @@ std::uint64_t load_token_group(View bytes) {
     }
 }
 
-void write_token_group(std::span<std::byte> bytes, std::uint64_t value) {
-    if constexpr (std::endian::native == std::endian::little) {
-        std::memcpy(bytes.data(), &value, bytes.size());
-    } else {
-        for (std::size_t i = 0; i < bytes.size(); ++i) {
-            bytes[i] = static_cast<std::byte>(value >> (8U * i));
-        }
-    }
-}
-
 Bytes token_planes(View tokens, std::uint8_t count) {
     const auto bits = static_cast<std::size_t>(std::bit_width(static_cast<unsigned>(count)));
     const auto groups = (tokens.size() + 7U) / 8U;
@@ -196,19 +186,55 @@ Bytes token_planes(View tokens, std::uint8_t count) {
     return result;
 }
 
-Bytes restore_token_planes(View packed, std::size_t words, std::uint8_t count) {
+// Read one LSB-first group without allocating the expanded token stream.
+std::uint64_t expand_token_group(View packed, std::size_t groups, std::size_t group, std::size_t bits) {
+    std::uint64_t expanded = 0U;
+    for (std::size_t bit = 0; bit < bits; ++bit) {
+        expanded |= kExpandedTokens[std::to_integer<unsigned>(packed[bit * groups + group])] << bit;
+    }
+    return expanded;
+}
+
+std::size_t count_raw_dense(View tokens, std::uint8_t count) {
+    std::size_t dense = 0U;
+    for (const auto token : tokens) {
+        const auto value = std::to_integer<unsigned>(token);
+        if (value > count) {
+            throw std::runtime_error("palette research token differs");
+        }
+        dense += value == 0U ? 1U : 0U;
+    }
+    return dense;
+}
+
+// Count zero tokens directly in their planes; bitwise comparison to the
+// palette count preserves the existing token-range check on every real word.
+std::size_t count_packed_dense(View packed, std::size_t words, std::uint8_t count) {
     const auto bits = static_cast<std::size_t>(std::bit_width(static_cast<unsigned>(count)));
     const auto groups = (words + 7U) / 8U;
-    Bytes tokens(words);
+    std::size_t dense = 0U;
     for (std::size_t group = 0; group < groups; ++group) {
         const auto length = std::min<std::size_t>(8U, words - group * 8U);
-        std::uint64_t expanded = 0;
-        for (std::size_t bit = 0; bit < bits; ++bit) {
-            expanded |= kExpandedTokens[std::to_integer<unsigned>(packed[bit * groups + group])] << bit;
+        const auto valid = (1U << length) - 1U;
+        unsigned present = 0U;
+        unsigned equal = valid;
+        unsigned greater = 0U;
+        for (std::size_t bit = bits; bit-- > 0U;) {
+            const auto plane = std::to_integer<unsigned>(packed[bit * groups + group]);
+            present |= plane;
+            if ((count & (1U << bit)) != 0U) {
+                equal &= plane;
+            } else {
+                greater |= equal & plane;
+                equal &= ~plane;
+            }
         }
-        write_token_group(std::span(tokens).subspan(group * 8U, length), expanded);
+        if (greater != 0U) {
+            throw std::runtime_error("palette research token differs");
+        }
+        dense += length - std::popcount(present & valid);
     }
-    return tokens;
+    return dense;
 }
 
 struct Partition {
@@ -348,33 +374,83 @@ std::optional<PalettePlan> select_width(std::span<const View> samples, std::span
 }
 
 template <std::size_t Width>
+void restore_word(std::size_t token, View dense, View palette, std::span<std::byte> output, std::size_t word,
+                  std::size_t& dense_pos) {
+    if (token == 0U) {
+        std::memcpy(output.data() + word * Width, dense.data() + dense_pos, Width);
+        dense_pos += Width;
+    } else {
+        std::memcpy(output.data() + word * Width, palette.data() + (token - 1U) * Width, Width);
+    }
+}
+
+template <std::size_t Width>
 void restore_words_impl(View tokens, View dense, View palette, std::span<std::byte> output) {
-    std::size_t dense_pos = 0;
+    std::size_t dense_pos = 0U;
     for (std::size_t i = 0; i < tokens.size(); ++i) {
-        const auto token = std::to_integer<std::size_t>(tokens[i]);
-        if (token == 0U) {
-            std::memcpy(output.data() + i * Width, dense.data() + dense_pos, Width);
-            dense_pos += Width;
-        } else {
-            std::memcpy(output.data() + i * Width, palette.data() + (token - 1U) * Width, Width);
+        restore_word<Width>(std::to_integer<std::size_t>(tokens[i]), dense, palette, output, i, dense_pos);
+    }
+}
+
+template <std::size_t Width>
+void restore_packed_words(View packed, std::size_t words, std::uint8_t count, View dense, View palette,
+                          std::span<std::byte> output) {
+    const auto bits = static_cast<std::size_t>(std::bit_width(static_cast<unsigned>(count)));
+    const auto groups = (words + 7U) / 8U;
+    std::size_t dense_pos = 0U;
+    for (std::size_t group = 0; group < groups; ++group) {
+        const auto length = std::min<std::size_t>(8U, words - group * 8U);
+        auto expanded = expand_token_group(packed, groups, group, bits);
+        for (std::size_t row = 0; row < length; ++row) {
+            restore_word<Width>(expanded & 255U, dense, palette, output, group * 8U + row, dense_pos);
+            expanded >>= 8U;
         }
     }
 }
 
-void restore_words(View tokens, View dense, View palette, std::uint8_t width, std::span<std::byte> output) {
+template <std::size_t Width>
+void restore_words_typed(View tokens, bool packed, std::uint8_t count, View dense, View palette,
+                         std::span<std::byte> output) {
+    if (packed) {
+        restore_packed_words<Width>(tokens, output.size() / Width, count, dense, palette, output);
+    } else {
+        restore_words_impl<Width>(tokens, dense, palette, output);
+    }
+}
+
+void restore_words(View tokens, bool packed, std::uint8_t count, View dense, View palette, std::uint8_t width,
+                   std::span<std::byte> output) {
     switch (width) {
     case 2U:
-        return restore_words_impl<2U>(tokens, dense, palette, output);
+        return restore_words_typed<2U>(tokens, packed, count, dense, palette, output);
     case 4U:
-        return restore_words_impl<4U>(tokens, dense, palette, output);
+        return restore_words_typed<4U>(tokens, packed, count, dense, palette, output);
     case 8U:
-        return restore_words_impl<8U>(tokens, dense, palette, output);
+        return restore_words_typed<8U>(tokens, packed, count, dense, palette, output);
     default:
         throw std::invalid_argument("palette research word width differs");
     }
 }
 
 }  // namespace
+
+// Purpose: Check packed token population counts across every supported palette size.
+// Inputs: None; complete and partial groups with every admitted token value.
+// Outputs: 128 exact counts compared to ordinary decoded token coordinates.
+void test_palette_packed_count() {
+    for (std::uint8_t count = 1U; count <= 16U; ++count) {
+        for (std::size_t tail = 1U; tail <= 8U; ++tail) {
+            Bytes tokens(24U + tail);
+            for (std::size_t i = 0; i < tokens.size(); ++i) {
+                tokens[i] = static_cast<std::byte>(i % (static_cast<std::size_t>(count) + 1U));
+            }
+            const auto packed = token_planes(tokens, count);
+            if (count_packed_dense(packed, tokens.size(), count) != count_raw_dense(tokens, count)) {
+                throw std::runtime_error("palette research packed dense count differs");
+            }
+        }
+    }
+}
 
 // Purpose: Check that wide-word frequency pruning retains the exact coverage boundary.
 // Inputs: None; deterministic unique and precisely 20-percent repeated words.
@@ -478,17 +554,7 @@ void decode_palette_payload(View payload, std::uint8_t width, std::span<std::byt
     const auto data = payload.subspan(kHeaderBytes + palette_bytes);
     Bytes tokens(plane != 0U ? token_extent(words, count) : words);
     decode(data.first(tokens_stored), tokens, {});
-    if (plane != 0U) {
-        tokens = restore_token_planes(tokens, words, count);
-    }
-    std::size_t dense_words = 0U;
-    for (const auto token : tokens) {
-        const auto value = std::to_integer<unsigned>(token);
-        if (value > count) {
-            throw std::runtime_error("palette research token differs");
-        }
-        dense_words += value == 0U ? 1U : 0U;
-    }
+    const auto dense_words = plane != 0U ? count_packed_dense(tokens, words, count) : count_raw_dense(tokens, count);
     Bytes dense(dense_words * width);
     if (dense.empty() != (dense_stored == 0U)) {
         throw std::runtime_error("palette research dense extent differs");
@@ -496,7 +562,7 @@ void decode_palette_payload(View payload, std::uint8_t width, std::span<std::byt
     if (!dense.empty()) {
         decode(data.subspan(tokens_stored, dense_stored), dense, {mode, width});
     }
-    restore_words(tokens, dense, palette, width, output);
+    restore_words(tokens, plane != 0U, count, dense, palette, width, output);
     std::ranges::copy(payload.last(tail), output.last(tail).begin());
 }
 

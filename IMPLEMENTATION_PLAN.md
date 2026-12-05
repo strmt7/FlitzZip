@@ -31,12 +31,15 @@ claim of general superiority over Zstd:
 | Ordinary unique inputs | No universal size or speed win; standalone Zstd remains faster in several comparisons. |
 
 The native hosted Windows CPU package qualification passed through
-[`e4fe4e62`](https://github.com/strmt7/FlitzZip/actions/runs/47547800466),
-including the independent non-installed MSVC research build and exact
-readback contracts. Product binary sources remain the qualified
-`ecd3b7c` version. The subsequent marker research checkpoint
-`c790ae26` has a separate native CPU package
-[run](https://github.com/strmt7/FlitzZip/actions/runs/47549567804).
+[`c790ae26`](https://github.com/strmt7/FlitzZip/actions/runs/47549567804),
+including the independent non-installed MSVC marker research build
+and exact readback contracts. Product binary sources remain the
+qualified `ecd3b7c` version. The subsequent adaptive checkpoint
+`a4ddd124` has a separate native CPU package
+[run](https://github.com/strmt7/FlitzZip/actions/runs/47550889285).
+It passes the [lint](https://github.com/strmt7/FlitzZip/actions/runs/47550889290)
+and component contracts, including correction of the preceding
+Python formatter failure.
 The matched cloud correctness suite has no new failure names.
 The final hardware-dependent CPU performance, physical storage,
 GPU and maintainer release decisions remain separate from correctness.

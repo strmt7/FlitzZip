@@ -275,3 +275,12 @@ the literal-control repeat +8.7%. These overlapping ranges do not
 justify a restore claim. Keep the exact algorithmic work and sample
 storage reduction, not a universal speed assertion. The installed
 product and default build remain unchanged.
+
+## Compact packed-token readback
+
+The later [actual-file recovery refinement](scratch-archive-research.md#compact-actual-file-recovery-and-retained-decoder-storage)
+counts dense words directly in packed token planes and restores
+small token groups without an expanded full-block token vector.
+All earlier exact archive hashes remain unchanged. The memory
+reduction is deterministic; the paired timings and adverse controls
+are recorded separately in the actual-file evidence.

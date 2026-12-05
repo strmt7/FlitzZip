@@ -359,3 +359,80 @@ installed product performance or a high-end native-Windows result.
 Repeat equivalent boundaries with RAM-only and physical storage and
 process-memory evidence on the maintainer's CPU before considering a
 shipping high-ratio policy. Existing default release behavior is intact.
+
+## Compact actual-file recovery and retained decoder storage
+
+The actual FZC1 reader can restore kind-zero raw payloads directly
+into its caller-owned decoded block. It still accounts for the exact
+record extent, original bytes and complete source CRC; the raw
+decoder callback is no longer necessary for that file path. A wholly
+raw archive no longer needs a duplicate record-payload allocation
+(up to 8 MiB). A mixed archive retains only the largest previously
+encountered non-raw record and passes its active extent to the decoder.
+Later smaller records do not shrink and re-zero that retained storage.
+This is a buffer-lifetime change, not a new serialization or a change
+to publication/readback semantics.
+
+The palette reader now keeps a packed token frame in its original
+bit-plane layout. It counts zero tokens by combining the planes,
+then restores groups of up to eight tokens directly into the output.
+This removes the expanded token array, saving one byte per original
+complete word (up to 4 MiB with width two). The token-count comparison
+retains the previous admitted token values and ignores unused final
+group bits as before. The direct tests compare 128 exact packed/raw
+population coordinates (all 16 palette sizes and eight tail extents).
+
+Literal row encoding splits each candidate row once per pass into
+borrowed field views, instead of counting delimiters then splitting.
+It preserves the exact width, empty final fields, irregular rows
+and original exception representation. Lexical recovery uses typed
+little-endian signed loads, constant exact zero spellings and a
+one-value nonzero formatting cache. No lexical normalization or
+change to the fixed/mixed decimal stream occurs.
+
+The measured Win64 LLVM Release research executable SHA-256 is
+`927c0afe5b93d8fa33c40deb6d076b0b11e7ee2ee49ed1815c83425a14722f68`.
+The 528 earlier-corpus, 60 original JSON and 40 generated mixed
+actual files all reproduce their prior complete archive SHA-256
+and independently restored source bytes. Six extent/name cases
+still pass. The 456-file paired comparison covers all 24 earlier
+practical-policy cases, six additional ordinary/fixed lexical
+table policies, four JSON inputs and four heterogeneous mixed
+geometries. Six pairs give five measured observations per lane;
+all complete archive digests and independently restored source
+digests match. Relative changes below are medians across case
+medians, with negative values indicating less time.
+
+| Scope (cases) | Verified create, internal / wall | Verify, internal / wall | Restore, internal / wall |
+| --- | ---: | ---: | ---: |
+| All (38) | -1.2% / -1.4% | -0.6% / +1.3% | -0.3% / +0.7% |
+| Binary arrays (10) | -7.1% / -4.5% | -4.5% / -3.4% | -0.9% / -4.0% |
+| Literal tables (13) | -2.1% / +1.8% | +1.4% / +6.8% | -2.8% / +3.0% |
+| Ordinary controls (7) | +8.1% / +0.2% | +0.3% / +2.3% | -0.1% / -1.7% |
+| Original JSON (4) | +3.3% / +1.9% | +4.3% / +4.8% | +11.4% / +6.8% |
+| Mixed geometries (4) | -0.8% / +5.5% | -4.7% / -12.0% | +3.2% / -3.6% |
+| Palette-selected subset (3) | -0.6% / -2.4% | -8.0% / -4.0% | -0.3% / -4.8% |
+
+No initial verified-create or verify range is disjoint adverse.
+One small bicycle-day restore internal range is disjoint adverse.
+A 300-file repeat on 15 cases (all seven ordinary controls, all
+four JSON, two palette arrays and two tables) has nine timed
+observations per lane and no disjoint adverse range. Bicycle-day
+internal restore ranges overlap at 14.83–20.53 and 14.33–22.97
+ms. Overall repeat changes are -0.8%/-2.8% create, -0.2%/+2.2%
+verify and +2.8%/+2.0% restore (internal/wall). These changes target
+explicit allocation/lifetime reductions; the modest and sometimes
+adverse timing medians are not claims of broad native-machine
+speed improvements. Full native working-set measurement and
+product-profile qualification remain necessary.
+
+The final source adds three direct in-memory record-reader contract
+checks: raw bypass with no payload allocation or decoder invocation,
+first non-raw active extent, and smaller subsequent extent with
+retained storage. The resulting executable SHA-256 is
+`dd0be2ba4591df2957311d61fb9b1b7331c8bbc11db8854da256e5ffe9b4b586`.
+It passes the entire native self-test and repeats 132 exact actual
+archives on six representative sources across all eleven policies
+and two levels, six extent/name cases, 66 no-write diagnostics and
+33 driver-materialized archives. The timed executable above differs
+only by the subsequent direct contract test and interface comments.

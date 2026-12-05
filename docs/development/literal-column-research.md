@@ -377,3 +377,13 @@ accepted compact intermediates totaling 20,292,171 bytes. Every layout,
 bitmap, exception stream, column byte and corresponding accepted
 intermediate is identical; each current inverse recovers its original
 literal column. The full scripts and exact receipts remain local.
+
+## Subsequent row and lexical recovery refinement
+
+The [compact actual-file recovery study](scratch-archive-research.md#compact-actual-file-recovery-and-retained-decoder-storage)
+uses one delimiter split per row pass, fixed-width signed loads and
+exact repeated-value formatting reuse. Earlier ordinary, fixed
+and mixed lexical archives retain their complete byte identities.
+The measured tradeoffs do not justify claiming a general restore
+advantage over Zstd; the actual-file allocation reduction and
+comparison controls remain explicit.

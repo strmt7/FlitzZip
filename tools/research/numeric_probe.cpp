@@ -32,6 +32,8 @@ void test_marker_transform_contracts();
 void test_decimal_transforms();
 void test_literal_columns();
 void test_palette_transforms();
+void test_palette_packed_count();
+void test_scratch_record_readback();
 void test_palette_frequency_pruning();
 
 namespace {
@@ -1167,6 +1169,8 @@ int wmain(int argc, wchar_t** argv) {
             test_palette_transforms();
             test_palette_frequency_pruning();
             std::cout << "palette_frequency_bound_checks=4\n";
+            test_palette_packed_count();
+            std::cout << "palette_packed_count_checks=128\n";
             test_palette_codec();
             test_shared_samples();
             test_portfolio_codec();
@@ -1174,6 +1178,8 @@ int wmain(int argc, wchar_t** argv) {
             std::cout << "marker_transform_exact_checks=4\n";
             test_marker_codec();
             test_decode_only_workspace();
+            test_scratch_record_readback();
+            std::cout << "scratch_record_readback_checks=3\n";
             return 0;
         }
         const auto command = argc > 1 ? std::wstring_view(argv[1]) : std::wstring_view{};

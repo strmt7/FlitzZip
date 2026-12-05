@@ -93,8 +93,18 @@ bool valid_layout(LiteralLayout layout) {
            std::ranges::find(kSeparators, layout.separator) != kSeparators.end();
 }
 
-bool regular_row(std::string_view row, LiteralLayout layout) {
-    return static_cast<std::size_t>(std::ranges::count(row, layout.separator)) + 1U == layout.fields;
+// Purpose: Split a regular literal row in one delimiter scan.
+// Inputs: Borrowed row bytes, admitted layout and fixed field-view storage.
+// Outputs: True only for the exact field count; each view borrows the row.
+bool split_row(std::string_view row, LiteralLayout layout, std::span<std::string_view> fields) {
+    TokenCursor cursor(row);
+    for (auto& field : fields.first(layout.fields)) {
+        if (cursor.done()) {
+            return false;
+        }
+        field = cursor.take(layout.separator);
+    }
+    return cursor.done();
 }
 
 void set_bit(Bytes& mask, std::size_t index) {
@@ -208,16 +218,16 @@ struct Shape {
 std::optional<Shape> measure_shape(std::string_view source, LiteralLayout layout) {
     Shape shape;
     TokenCursor rows(source);
+    std::array<std::string_view, kFields> fields{};
     while (!rows.done()) {
         const auto row = rows.take();
         ++shape.rows;
         if (shape.rows > kRows || shape.rows * layout.fields > kPositions) {
             return std::nullopt;
         }
-        if (regular_row(row, layout)) {
-            TokenCursor fields(row);
+        if (split_row(row, layout, fields)) {
             for (std::size_t column = 0; column < layout.fields; ++column) {
-                shape.column_bytes[column] += fields.take(layout.separator).size() + (shape.regular != 0U ? 1U : 0U);
+                shape.column_bytes[column] += fields[column].size() + (shape.regular != 0U ? 1U : 0U);
             }
             ++shape.regular;
         } else {
@@ -334,12 +344,34 @@ std::uint64_t get_uint(ByteView source) {
     return value;
 }
 
+template <typename Word> std::int64_t load_signed(const std::byte* source) {
+    Word value;
+    std::memcpy(&value, source, sizeof(value));
+    return value;
+}
+
 std::int64_t read_signed(ByteView source) {
-    auto value = get_uint(source);
-    if (source.size() < 8U && (std::to_integer<unsigned>(source.back()) & 128U) != 0U) {
-        value |= std::numeric_limits<std::uint64_t>::max() << (8U * source.size());
+    if constexpr (std::endian::native == std::endian::little) {
+        // A fixed-width unaligned word load avoids a byte loop per field.
+        switch (source.size()) {
+        case 1U:
+            return load_signed<std::int8_t>(source.data());
+        case 2U:
+            return load_signed<std::int16_t>(source.data());
+        case 4U:
+            return load_signed<std::int32_t>(source.data());
+        case 8U:
+            return load_signed<std::int64_t>(source.data());
+        default:
+            throw std::runtime_error("literal research packed width differs");
+        }
+    } else {
+        auto value = get_uint(source);
+        if (source.size() < 8U && (std::to_integer<unsigned>(source.back()) & 128U) != 0U) {
+            value |= std::numeric_limits<std::uint64_t>::max() << (8U * source.size());
+        }
+        return std::bit_cast<std::int64_t>(value);
     }
-    return std::bit_cast<std::int64_t>(value);
 }
 
 void lexical_planes(ByteView source, std::span<std::byte> dest, std::uint8_t width, bool inverse) {
@@ -428,6 +460,10 @@ std::optional<LexicalValues> collect_codes(std::string_view values, std::size_t 
 std::string_view format_lexical(std::int64_t code, std::uint8_t scale, std::span<char, 32> output) {
     if (code < -kMaxCode || code > kMaxCode || scale > 6U) {
         throw std::runtime_error("literal research lexical code outside range");
+    }
+    if (code == 0) {
+        constexpr std::array<std::string_view, 7> zero{"0", "0.0", "0.00", "0.000", "0.0000", "0.00000", "0.000000"};
+        return zero[scale];
     }
     auto* begin = output.data();
     auto* next = begin;
@@ -518,17 +554,17 @@ std::optional<LiteralColumns> partition_literal_columns(std::string_view source,
         result.columns[i].reserve(shape->column_bytes[i]);
     }
     TokenCursor rows(source);
+    std::array<std::string_view, kFields> fields{};
     std::size_t row_index = 0;
     std::size_t regular = 0;
     while (!rows.done()) {
         const auto row = rows.take();
-        if (regular_row(row, layout)) {
+        if (split_row(row, layout, fields)) {
             if (!result.bitmap.empty()) {
                 set_bit(result.bitmap, row_index);
             }
-            TokenCursor fields(row);
-            for (auto& column : result.columns) {
-                append_token(column, fields.take(layout.separator), regular != 0U);
+            for (std::size_t i = 0; i < result.columns.size(); ++i) {
+                append_token(result.columns[i], fields[i], regular != 0U);
             }
             ++regular;
         } else {
@@ -705,7 +741,16 @@ class DecodedTokens {
                 code /= factor;
             }
         }
-        return format_lexical(code, original_scale, formatted_);
+        if (code != 0 && formatted_length_ != 0U && code == last_code_ && original_scale == last_scale_) {
+            return {formatted_.data(), formatted_length_};
+        }
+        const auto value = format_lexical(code, original_scale, formatted_);
+        if (code != 0) {
+            last_code_ = code;
+            last_scale_ = original_scale;
+            formatted_length_ = value.size();
+        }
+        return value;
     }
 
     std::size_t count_;
@@ -722,6 +767,9 @@ class DecodedTokens {
     Bytes packed_;
     std::optional<TokenCursor> raw_;
     std::array<char, 32> formatted_{};
+    std::int64_t last_code_ = 0;
+    std::size_t formatted_length_ = 0U;
+    std::uint8_t last_scale_ = 0U;
 };
 
 }  // namespace

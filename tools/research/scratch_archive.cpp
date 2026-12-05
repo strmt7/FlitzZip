@@ -7,6 +7,7 @@
 #include <array>
 #include <bit>
 #include <fstream>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 
@@ -148,6 +149,39 @@ void validate_encoded(View record, std::size_t decoded) {
     }
 }
 
+// Purpose: Read the serialized payload into reusable storage and restore its bytes.
+// Inputs: Checked record descriptor/extent, exclusive stream, decoded output and
+// retained record buffer. The ordinary raw record needs no duplicate buffer.
+// Outputs: Returns complete serialized byte extent and writes exact decoded bytes.
+std::size_t read_record_payload(std::istream& stream, View header, RecordExtent extent, Bytes& record,
+                                std::span<std::byte> decoded, const ResearchRecordDecoder& decode) {
+    if (header[0] == std::byte{0}) {
+        if (header[1] != std::byte{0} || extent.stored != extent.decoded) {
+            throw std::runtime_error("research scratch raw record geometry differs");
+        }
+        read_exact(stream, decoded);
+    } else {
+        const auto size = kResearchRecordHeaderBytes + extent.stored;
+        // Never shrink before a subsequent read: every retained byte will
+        // be overwritten, and only the active extent reaches the decoder.
+        if (record.size() < size) {
+            // Exact growth avoids retaining geometric capacity above the
+            // largest admitted record while preserving reusable storage.
+            if (record.capacity() < size) {
+                Bytes resized(size);
+                record.swap(resized);
+            } else {
+                record.resize(size);
+            }
+        }
+        auto active = std::span(record).first(size);
+        std::ranges::copy(header, active.begin());
+        read_exact(stream, active.subspan(kResearchRecordHeaderBytes));
+        decode(active, decoded);
+    }
+    return kResearchRecordHeaderBytes + extent.stored;
+}
+
 struct Readback {
     std::istream* expected = nullptr;
     std::ostream* output = nullptr;
@@ -182,9 +216,9 @@ ScratchArchiveReport read_archive(const std::filesystem::path& archive, std::uin
     std::size_t first_block = 0U;
     std::uint64_t consumed = kResearchFileHeaderBytes + header.name_bytes;
     for (std::uint32_t index = 0; index < header.records; ++index) {
-        record.resize(kResearchRecordHeaderBytes);
-        read_exact(stream, record);
-        const auto extent = record_extent(record);
+        std::array<std::byte, kResearchRecordHeaderBytes> raw_header{};
+        read_exact(stream, raw_header);
+        const auto extent = record_extent(raw_header);
         if (index == 0U) {
             first_block = extent.decoded;
         }
@@ -194,14 +228,14 @@ ScratchArchiveReport read_archive(const std::filesystem::path& archive, std::uin
             kResearchRecordHeaderBytes + extent.stored > archive_bytes - consumed) {
             throw std::runtime_error("research scratch block sequence differs");
         }
-        record.resize(kResearchRecordHeaderBytes + extent.stored);
-        read_exact(stream, std::span(record).subspan(kResearchRecordHeaderBytes));
-        decoded.resize(extent.decoded);
-        decode(record, decoded);
-        consume_decoded(decoded, readback, expected);
-        report.crc32 = crc32(decoded, report.crc32);
-        report.decoded_bytes += decoded.size();
-        consumed += record.size();
+        if (decoded.size() < extent.decoded) {
+            decoded.resize(extent.decoded);
+        }
+        auto active = std::span(decoded).first(extent.decoded);
+        consumed += read_record_payload(stream, raw_header, extent, record, active, decode);
+        consume_decoded(active, readback, expected);
+        report.crc32 = crc32(active, report.crc32);
+        report.decoded_bytes += active.size();
         ++report.records;
     }
     require_eof(stream);
@@ -253,6 +287,48 @@ ScratchArchiveReport encode_file(const std::filesystem::path& input, const std::
 }
 
 }  // namespace
+
+// Purpose: Verify direct raw and retained non-raw stream buffer coordinates.
+// Inputs: None; fixed record descriptors and in-memory positive payloads.
+// Outputs: Three successful extent/readback checks; decoder sees non-raw only.
+void test_scratch_record_readback() {
+    Bytes record;
+    std::array<std::byte, kResearchRecordHeaderBytes> header{};
+    put_uint(std::span(header).subspan(2U, 4U), 4U);
+    put_uint(std::span(header).subspan(6U, 4U), 4U);
+    Bytes output(4U);
+    std::size_t calls = 0U;
+    const ResearchRecordDecoder decode = [&](View encoded, std::span<std::byte> decoded) {
+        ++calls;
+        if (encoded.size() != kResearchRecordHeaderBytes + 2U + (calls == 1U ? 1U : 0U) ||
+            !std::ranges::equal(encoded.first(kResearchRecordHeaderBytes), header) || decoded.size() != 4U) {
+            throw std::runtime_error("research scratch retained record view differs");
+        }
+        std::ranges::fill(decoded, encoded[kResearchRecordHeaderBytes]);
+    };
+    std::istringstream raw("abcd");
+    if (read_record_payload(raw, header, record_extent(header), record, output, decode) !=
+            kResearchRecordHeaderBytes + 4U ||
+        calls != 0U || !record.empty() || !std::ranges::equal(output, std::as_bytes(std::span("abcd", 4U)))) {
+        throw std::runtime_error("research scratch direct raw readback differs");
+    }
+    header[0] = std::byte{1};
+    put_uint(std::span(header).subspan(6U, 4U), 3U);
+    std::istringstream first("xyz");
+    const auto first_extent = read_record_payload(first, header, record_extent(header), record, output, decode);
+    if (first_extent != kResearchRecordHeaderBytes + 3U ||
+        !std::ranges::all_of(output, [](auto b) { return b == std::byte{'x'}; })) {
+        throw std::runtime_error("research scratch initial record readback differs");
+    }
+    const auto retained = record.size();
+    put_uint(std::span(header).subspan(6U, 4U), 2U);
+    std::istringstream tail("qw");
+    const auto tail_extent = read_record_payload(tail, header, record_extent(header), record, output, decode);
+    if (tail_extent != kResearchRecordHeaderBytes + 2U || record.size() != retained || calls != 2U ||
+        !std::ranges::all_of(output, [](auto b) { return b == std::byte{'q'}; })) {
+        throw std::runtime_error("research scratch retained record readback differs");
+    }
+}
 
 ScratchArchiveReport write_scratch_archive(const std::filesystem::path& input, const std::filesystem::path& output,
                                            std::uint64_t max_bytes, std::size_t block_bytes,
