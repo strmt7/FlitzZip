@@ -42,6 +42,15 @@ The independent package reader now covers both Pattern and Sparse
 pattern alongside Raw, Fill, Deflate and Zstd.
 [Sparse crossover evidence](docs/development/competitive-performance.md#native-cpu-sparse-pattern-crossover)
 
+The wider-motif proof extends the native pattern path up to the
+existing 256-byte limit without changing the wire format or the
+previous short-prefix behavior. An 8 MiB fixed-record CSV now uses
+170 archive bytes versus 828 from standalone Zstd; a 16 MiB
+period-256 control uses 363 versus 1,815 bytes. Nine complete
+archive cases improved and ten controls remained byte-identical.
+All 342 archive readbacks and 216 memory-only records passed.
+[Wider motif evidence](docs/development/competitive-performance.md#wider-exact-and-sparse-record-motifs)
+
 The December 5 comparison used current 7-Zip 26.06, standalone Zstd 1.6.0,
 Hyperfine 2.0.0, DiskSpd 2.3 and fio 3.43. All 56 measured/preflight
 application readback checks matched. The 305-file ZIP and its single TAR

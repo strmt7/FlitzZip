@@ -1026,3 +1026,72 @@ earlier hosted package-check method expectation. Source, command and
 raw records are retained locally in
 competitive-cpu/dec05-native-sparse-pattern. No GPU qualification or
 publication was performed.
+
+## Wider exact and sparse record motifs
+
+The same header-size proof admits wider motifs without trial compression
+when the block is large enough. At 8 MiB the conservative header-only
+floor of 198 bytes admits periods through 197; at 16 MiB the
+version-one 256-byte maximum is reached. The original 2–7 byte probe
+runs first so widening the sample cannot discard a previously accepted
+sparse motif with early patches. All other candidates still use the
+original codec search. No extended pattern version is required.
+
+A third exact Win64 Release comparison (candidate SHA-256
+ebf6c8f6efa5b0c70f76bf44a7aaeef5cb3bf629bc9026846aa5ed16da4273ba)
+used the committed sparse candidate above and standalone Zstd 1.6.0.
+The same Wine and RAM-only setup, one CPU worker, effort 5, one
+warmup and five measured runs per lane covered nineteen inputs.
+The 256/257-period controls used 16 MiB blocks; all others used 8 MiB.
+All 342 real archive readbacks passed, with the previous executable
+independently restoring each candidate. Nine complete archives
+became smaller, and ten controls were byte-identical.
+
+| Input | Previous FLZIP bytes | Current FLZIP bytes | Zstd bytes |
+| --- | ---: | ---: | ---: |
+| 8 MiB, period 8 | 890 | 113 | 792 |
+| 8 MiB, period 17 | 900 | 123 | 801 |
+| 8 MiB, period 64 | 949 | 170 | 850 |
+| 8 MiB, period 128 | 1,014 | 235 | 914 |
+| 8 MiB, period 197 | 1,083 | 304 | 983 |
+| 8 MiB, period 198 (fallback) | 1,084 | 1,084 | 1,677 |
+| 16 MiB, period 256 | 1,911 | 363 | 1,815 |
+| 16 MiB, period 257 (fallback) | 1,912 | 1,912 | 1,816 |
+| 8 MiB, period 17 + 32 changes | 1,061 | 291 | 963 |
+| 8 MiB, period 64 + 16 changes | 1,036 | 258 | 937 |
+| 8 MiB, fixed-width CSV records | 927 | 170 | 828 |
+
+The byte-record inputs repeat the sequence of values 0 through p−1
+modulo 256. Sparse longer records change one byte per selected position
+after offset 4096. The CSV is an original generated set of repeating
+64-byte timestamp/device/measurement records, padded with spaces and a
+line ending. This is a structured synthetic workload, not a natural
+log corpus. The prior last-byte, 37/38-change, deceptive-prefix,
+random, mixed TAR, exact period-three and edited-BMP controls also
+retained byte-identical old/new archives. All end-to-end timing ranges
+overlap between product builds; standalone Zstd remains faster here.
+
+The production memory benchmark had 216 exact-source records with
+zero workload disk writes. Selected median codec-encode worker times:
+
+| Input | Previous (ms) | Current (ms) |
+| --- | ---: | ---: |
+| Period 8 | 12.09 | 2.91 |
+| Period 17 | 12.23 | 2.93 |
+| Period 64 | 12.64 | 3.09 |
+| Period 197 | 12.10 | 2.95 |
+| Period 198 fallback | 13.25 | 13.25 |
+| Period 256 | 28.10 | 6.00 |
+| Period 257 fallback | 22.12 | 24.55 |
+| Period 17 with changes | 12.19 | 4.15 |
+| Period 64 with changes | 12.99 | 3.14 |
+| Fixed-width CSV | 11.90 | 2.93 |
+
+The eight improved memory-measured motif ranges do not overlap;
+all retained controls overlap, including the higher period-257 and
+deceptive-prefix medians. No native sustained timing claim is made.
+The independent package fixture retains a deliberately longer
+36-byte Zstandard control at its 512 KiB block size and admits all
+six CPU-written methods. Actual Windows Python under Wine again
+passed the version 1/6/9/10/11 and staged-member checks. Raw evidence
+is retained locally in competitive-cpu/dec05-native-wide-pattern.

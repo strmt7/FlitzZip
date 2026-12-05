@@ -757,10 +757,15 @@ TEST_CASE(flzip_late_crc_failure_respects_publication_policy) {
 // Inputs: Complete source block.
 // Outputs: First exact period in the eligible domain, or zero.
 std::size_t short_pattern_oracle(std::span<const std::byte> input) {
-    for (std::size_t period = 2U; period <= 7U && 2U * period <= input.size(); ++period) {
+    const auto frame_floor = input.size() < 4096U ? 8U : 6U + 3U * ((input.size() + 131071U) / 131072U);
+    const auto maximum = std::min({std::size_t{256U}, frame_floor - 1U, input.size() / 2U});
+    for (std::size_t period = 2U; period <= maximum; ++period) {
         bool matches = true;
         for (std::size_t i = period; i < input.size(); ++i) {
-            matches &= input[i] == input[i % period];
+            if (input[i] != input[i % period]) {
+                matches = false;
+                break;
+            }
         }
         if (matches) {
             return period;
@@ -1565,6 +1570,42 @@ TEST_CASE(flzip_cpu_short_patterns_use_existing_wire_encoding) {
                     flitzzip::decode_chunk_cpu(rejected.payload, rejected.blocks, decoded, options);
                     REQUIRE_EQ(decoded, mismatch);
                 }
+            }
+        }
+    }
+}
+
+// Purpose: Verify the frame-size proof and version-one pattern limit on longer motifs.
+// Inputs: Exact patterns at and above the proof boundary for four block geometries.
+// Outputs: Exact pattern payload when admitted, independent ordinary frame otherwise, and byte-exact recovery.
+TEST_CASE(flzip_cpu_pattern_extent_obeys_frame_floor_and_legacy_cap) {
+    for (const auto& [size, maximum] : std::array<std::pair<std::uint32_t, std::uint32_t>, 4>{{
+             {256U * 1024U, 11U},
+             {512U * 1024U, 17U},
+             {8U * 1024U * 1024U, 197U},
+             {16U * 1024U * 1024U, 256U},
+         }}) {
+        for (const auto period : {maximum, maximum + 1U}) {
+            std::vector<std::byte> input(size);
+            for (std::size_t i = 0U; i < input.size(); ++i) {
+                input[i] = static_cast<std::byte>((i % period) & 255U);
+            }
+            for (const auto effort : {1, 5, 9}) {
+                const flitzzip::ArchiveCodecOptions options{.block_size = size, .compression_level = effort};
+                const auto encoded = flitzzip::encode_chunk_cpu(input, options);
+                REQUIRE_EQ(encoded.blocks.size(), 1U);
+                if (period == maximum) {
+                    REQUIRE_EQ(encoded.blocks.front().kind, flitzzip::BlockKind::Pattern);
+                    REQUIRE_EQ(encoded.payload.size(), period);
+                    REQUIRE_TRUE(std::ranges::equal(encoded.payload, std::span(input).first(period)));
+                } else {
+                    REQUIRE_TRUE(encoded.blocks.front().kind != flitzzip::BlockKind::Pattern);
+                    bool discarded_lower_effort = false;
+                    REQUIRE_EQ(encoded.payload, cpu_archive_effort_frame_oracle(input, effort, discarded_lower_effort));
+                }
+                std::vector<std::byte> decoded(input.size());
+                flitzzip::decode_chunk_cpu(encoded.payload, encoded.blocks, decoded, options);
+                REQUIRE_EQ(decoded, input);
             }
         }
     }

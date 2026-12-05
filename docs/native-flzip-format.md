@@ -36,17 +36,17 @@ explicit:
   Windows paths, independent of the host ANSI code page. This preserves the
   existing index encoding and does not require a format-version change.
 - Version 1 block descriptors distinguish raw, deflate, fill, and pattern
-  materialized blocks. CPU creation can select an exact 2–7 byte motif
-  without codec trials; this uses the same existing descriptor and bytes as
-  the HIP pattern encoding. Creation telemetry continues to identify the
+  materialized blocks. CPU creation can select an exact 2–256 byte motif
+  without codec trials when strictly below the applicable frame-size floor;
+  this uses the same existing descriptor and bytes as the HIP pattern encoding. Creation telemetry continues to identify the
   actual execution backend. Version 2 adds GPU static-prefix blocks for low-entropy
   byte streams. Version 3 adds adaptive GPU-prefix blocks with bounded
   per-block codebooks for stronger required-HIP compression levels. Version 4
   adds GPU dictionary blocks and longer pattern motifs. Version 5 adds
   sparse-pattern blocks. CPU creation can emit the same kind when the
   complete sparse payload provably beats the Zstandard frame lower bound;
-  the existing GPU decoder format is unchanged. Version 6 adds CPU-only Zstandard frames as block kind
-  8. Version 7 adds GPU long-sparse-pattern blocks as kind 9, with motifs
+  the existing GPU decoder format is unchanged. Version 6 adds CPU-only
+  Zstandard frames as block kind 8. Version 7 adds GPU long-sparse-pattern blocks as kind 9, with motifs
   longer than 16 KiB and at most 1 MiB. Version 8 adds GPU Huffman blocks as
   kind 10. Each Huffman block stores a complete 4096-entry, two-byte-per-entry
   decoder lookup (symbol then code width), followed by the existing 4 KiB

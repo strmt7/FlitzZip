@@ -113,14 +113,16 @@ adaptive decoding and required-HIP semantics remain unchanged.
 
 ## Native CPU Blocks
 
-CPU blocks first recognize uniform bytes and exact short patterns. A
-non-uniform block with at least two complete repetitions of a 2–7 byte
-motif can use the existing version-one pattern descriptor. This avoids
-all trial compression only when the motif is strictly smaller than both
-the raw block and the minimum possible complete zlib (eight bytes) or
-[Zstandard](https://www.rfc-editor.org/rfc/rfc8878) (nine bytes) frame.
-The bounded prefix test is followed by a complete equality check. If it
-fails, the CPU can consider an exact sparse variant. RFC 8878 limits
+CPU blocks first recognize uniform bytes and exact patterns. A
+non-uniform block with at least two complete repetitions of an eligible
+motif can use the existing version-one pattern descriptor. The motif
+must be strictly smaller than raw and the ordinary codec's minimum frame
+size. Short Deflate blocks admit periods 2–7; larger Zstandard blocks
+admit longer motifs up to the legacy 256-byte limit. The original
+2–7 byte probe runs first to retain its established sparse-prefix
+behavior. A wider bounded sample is only considered if it fails.
+Every exact choice requires a complete equality check. For sparse
+variants, [RFC 8878](https://www.rfc-editor.org/rfc/rfc8878) limits
 decoded Zstandard blocks to 128 KiB and requires a three-byte header per
 block plus at least six frame bytes. For input length N, a single frame
 therefore requires at least 6 + 3 × ceil(N / 131072) bytes, even ignoring

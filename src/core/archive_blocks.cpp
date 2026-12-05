@@ -58,21 +58,32 @@ bool block_is_fill(std::span<const std::byte> bytes, std::uint8_t& value) {
     return bytes.size() == 1U || std::memcmp(bytes.data(), bytes.data() + 1U, bytes.size() - 1U) == 0;
 }
 
+// Purpose: Bound the smallest possible complete frame of the ordinary CPU trial codec.
+// Inputs: Validated, positive native block size.
+// Outputs: Header-only lower bound for Deflate or single-frame Zstandard.
+std::size_t minimum_cpu_trial_bytes(std::size_t size) {
+    if (size < kMinArchiveBlockBytes) {
+        return 8U;  // Six zlib framing bytes and at least two Deflate bytes.
+    }
+    // RFC 8878 limits decoded blocks to 128 KiB and requires a 3-byte
+    // header per block plus at least 6 bytes of frame framing.
+    constexpr std::size_t zstd_block_bytes = 128U * 1024U;
+    return 6U + 3U * ((size + zstd_block_bytes - 1U) / zstd_block_bytes);
+}
+
 struct ShortPatternProbe {
     std::size_t period = 0U;
     bool exact = false;
 };
 
 // Purpose: Identify a short sampled motif and determine whether it covers the entire source.
-// Inputs: One non-fill block; the exact flag requires a complete comparison.
+// Inputs: One non-fill block and inclusive, proof-bounded period range.
 // Outputs: Eligible sampled period (zero when absent) and exact-match status.
-ShortPatternProbe probe_short_pattern(std::span<const std::byte> block) {
-    // A complete zlib stream requires at least eight bytes and a standard
-    // Zstandard frame at least nine. Periods below these bounds cannot lose
-    // against either trial codec. Require two full periods to beat raw bytes.
-    constexpr std::size_t max_period = 7U;
-    const auto sample_size = std::min(block.size(), 2U * max_period);
-    for (std::size_t period = 2U; period <= std::min(max_period, block.size() / 2U); ++period) {
+ShortPatternProbe probe_short_pattern(std::span<const std::byte> block, std::size_t minimum_period,
+                                      std::size_t maximum_period) {
+    const auto sample_size = std::min(block.size(), 2U * maximum_period);
+    const auto max_period = std::min(maximum_period, block.size() / 2U);
+    for (std::size_t period = minimum_period; period <= max_period; ++period) {
         if (block[period] != block.front() ||
             std::memcmp(block.data(), block.data() + period, sample_size - period) != 0) {
             continue;
@@ -104,15 +115,10 @@ void store_sparse_u32(std::span<std::byte> target, std::uint32_t value) {
 }
 
 // Purpose: Form a sparse short motif only when it is provably smaller than any complete Zstandard frame.
-// Inputs: Validated Zstandard-sized block and a sampled period of 2..7, matching its first motif.
+// Inputs: Validated Zstandard-sized block and a sampled version-one pattern period matching its first motif.
 // Outputs: Canonical existing sparse payload, or empty if exact patches exceed the strict size budget.
 std::vector<std::byte> try_sparse_short_pattern(std::span<const std::byte> block, std::size_t period) {
-    // RFC 8878: a frame has at least six framing bytes and each block
-    // has a three-byte header with at most 128 KiB of decoded data.
-    // Use headers only, deliberately ignoring the required content bytes.
-    constexpr std::size_t zstd_block_bytes = 128U * 1024U;
-    const auto minimum_frame = 6U + 3U * ((block.size() + zstd_block_bytes - 1U) / zstd_block_bytes);
-    const auto limit = std::min(minimum_frame, block.size()) - 1U;
+    const auto limit = std::min(minimum_cpu_trial_bytes(block.size()), block.size()) - 1U;
     const auto header_bytes = kSparsePatternHeaderBytes + period;
     if (block.size() < kMinArchiveBlockBytes || limit < header_bytes + kSparsePatternPatchBytes) {
         return {};
@@ -289,19 +295,31 @@ EncodedBlockWork encode_cpu_block(std::span<const std::byte> block, int compress
         work.descriptor.encoded_len = 0;
         return work;
     }
-    if (const auto pattern = probe_short_pattern(block); pattern.period != 0U) {
+    const auto retain_pattern = [&](ShortPatternProbe pattern) {
+        if (pattern.period == 0U) {
+            return false;
+        }
         if (pattern.exact) {
             work.descriptor.kind = BlockKind::Pattern;
             work.descriptor.encoded_len = static_cast<std::uint32_t>(pattern.period);
             work.payload.assign(block.begin(), block.begin() + static_cast<std::ptrdiff_t>(pattern.period));
-            return work;
+            return true;
         }
         if (auto sparse = try_sparse_short_pattern(block, pattern.period); !sparse.empty()) {
             work.descriptor.kind = BlockKind::GpuSparsePattern;
             work.descriptor.encoded_len = static_cast<std::uint32_t>(sparse.size());
             work.payload = std::move(sparse);
-            return work;
+            return true;
         }
+        return false;
+    };
+    // Preserve the short-prefix path, including sparse motifs with early
+    // patches. Only look for wider motifs after that original candidate fails.
+    const auto max_period =
+        std::min(static_cast<std::size_t>(kLegacyGpuPatternBytes), minimum_cpu_trial_bytes(block.size()) - 1U);
+    if (retain_pattern(probe_short_pattern(block, 2U, 7U)) ||
+        retain_pattern(probe_short_pattern(block, 8U, max_period))) {
+        return work;
     }
     const bool use_zstd = block.size() >= kMinArchiveBlockBytes;
     if (use_zstd && !workspace.context) {

@@ -700,7 +700,7 @@ TEST_CASE(owned_decoded_chunk_pinned_failure_and_cpu_only_policy) {
     constexpr std::size_t size = 1024U * 1024U;
     std::vector<std::byte> input(size);
     for (std::size_t index = 0; index < input.size(); ++index) {
-        input[index] = static_cast<std::byte>(index & 15U);
+        input[index] = static_cast<std::byte>(index % 31U);
     }
     flitzzip::GpuCodecOptions cpu;
     cpu.force_cpu = true;

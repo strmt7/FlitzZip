@@ -31,7 +31,7 @@ FIXTURE = {
     "input/空/": None,
     "input/空/empty-dir/": None,
     "input/空/mixed.bin": (
-        (8, b"abcddcba" * (BLOCK_BYTES // 8)),
+        (8, (b"abcdefghijklmnopqrstuvwxyz0123456789" * (BLOCK_BYTES // 36 + 1))[:BLOCK_BYTES]),
         (1, b"F" * BLOCK_BYTES),
         (2, b"abcdefghijk" * 11 + b"abcdef"),
     ),
