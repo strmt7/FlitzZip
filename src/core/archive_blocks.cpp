@@ -1033,20 +1033,22 @@ static EncodedChunk encode_chunk_cpu_impl(std::span<const std::byte> input, std:
     if (source_transferred != nullptr) {
         *source_transferred = false;
     }
-    if (owned_input != nullptr) {
-        out.source_crc32 = crc32(input);
-        out.source_crc32_available = true;
-    }
     const auto block_size = std::max<std::uint32_t>(1U, options.block_size);
     const auto block_count = (input.size() + block_size - 1U) / block_size;
+    const auto workers = static_cast<std::uint32_t>(
+        std::min<std::size_t>({block_count, options.worker_count, kMaxCpuEncodeWorkersPerWindow}));
+    if (owned_input != nullptr) {
+        // Complete independent source checksums before codec work and within
+        // the same admitted CPU worker ceiling.
+        out.source_crc32 = crc32_parallel(input, workers);
+        out.source_crc32_available = true;
+    }
     std::vector<EncodedBlockWork> block_work(block_count);
 
     // Bound concurrently retained Zstandard workspaces on smaller hosts.
-    run_parallel_ranges(block_count, std::min(options.worker_count, kMaxCpuEncodeWorkersPerWindow),
-                        [&](std::size_t begin, std::size_t end) {
-                            encode_cpu_block_range(input, block_size, options.compression_level, block_work, begin,
-                                                   end);
-                        });
+    run_parallel_ranges(block_count, workers, [&](std::size_t begin, std::size_t end) {
+        encode_cpu_block_range(input, block_size, options.compression_level, block_work, begin, end);
+    });
 
     out.blocks.resize(block_count);
     std::uint64_t encoded_offset = 0;

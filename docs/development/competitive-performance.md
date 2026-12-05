@@ -1786,3 +1786,71 @@ removing a redundant-looking initialization is inherently faster.
 The existing value initialization is retained. Exact commands,
 archive identities, manifests, samples and the temporary patch
 remain locally in competitive-cpu/dec05-payload-read-trial.
+
+### Parallel independent source checksums within the admitted CPU budget
+
+The owned CPU encoder previously checksummed its complete input
+serially before running the bounded parallel codec workers. It now
+uses the existing independent IEEE CRC range routine, capped by
+the exact codec worker ceiling (requested workers, block count,
+and the four-worker CPU encode bound). The CRC routine admits
+at least 8 MiB per task, joins every checksum task before codec work,
+and combines finalized CRCs in byte order. Small inputs and one
+worker still use the serial checksum. The source CRC remains
+independent of codec decisions, including exact adjacent trial
+reuse and the retained-source cache. There is no simultaneous
+checksum/codec worker oversubscription or wire change.
+
+The initial application comparison used one or four workers,
+one in-flight window, effort five, alternating order and four
+recorded pairs after one warmup. All 190 creates and independent
+prior-reader restores passed complete SHA-256 comparisons; every
+paired complete archive hash matched. The four-worker medians:
+
+| Input | Prior internal (ms) | Candidate internal (ms) |
+| --- | ---: | ---: |
+| Unique opaque | 145.3 | 131.5 |
+| Repeated opaque | 116.1 | 107.5 |
+| Repeated mixed | 219.7 | 220.8 |
+| Repeated numeric | 308.6 | 285.0 |
+| Near numeric | 525.9 | 451.4 |
+| Unique numeric | 419.6 | 407.9 |
+| Mixed Raw/Zstd | 312.8 | 271.0 |
+| Repeated fill | 67.7 | 48.3 |
+| Repeated four-byte record | 60.4 | 49.2 |
+
+Only the fill and four-byte-record internal ranges are disjoint.
+The other conditions overlap; retain the adverse repeated-mixed
+median, opaque wall-time overlap and the one-worker control
+variation. The final version additionally caps the checksum lanes
+by the actual block count, and adds a 32 MiB-plus-tail test with
+exact, near and fill blocks. Both owned and retained-snapshot
+encodes must match the independent serial source CRC and restore
+every byte at one, two and four workers.
+
+The final production RAM-only benchmark used exact preloaded
+SHA-256-identified inputs, one or four workers and one in-flight
+window. All 160 runs validate every decoded byte and report
+identical complete archive sizes. This table reports the four-worker
+codec encode phase, including source checksum but excluding corpus
+loading, from four recorded pairs after one warmup.
+
+| Input | Prior (ms) | Final (ms) |
+| --- | ---: | ---: |
+| Unique opaque | 77.5 | 65.5 |
+| Repeated opaque | 55.7 | 41.2 |
+| Repeated mixed | 152.4 | 153.7 |
+| Repeated fill | 25.6 | 14.6 |
+| Repeated four-byte record | 27.4 | 15.8 |
+| Repeated numeric | 243.3 | 238.8 |
+| Near numeric | 441.8 | 403.2 |
+| Unique numeric | 381.4 | 384.4 |
+
+The opaque-repeat, fill and record ranges are disjoint; all other
+ranges, including every one-worker control, overlap. Retain the
+higher repeated-mixed and unique-numeric medians. These are
+bounded cloud diagnostics, not sustained native-machine throughput
+claims. The final focused suite passed 106 tests. Exact application
+commands, archive identities, source manifests, full phase samples
+and test/build logs remain locally in
+competitive-cpu/dec05-parallel-source-crc.

@@ -1827,6 +1827,44 @@ TEST_CASE(flzip_cpu_retained_snapshot_encoding_matches_owned_frames) {
     }
 }
 
+// Purpose: Exercise independently combined source CRCs across admitted CPU encode worker ranges.
+// Inputs: Four large blocks with exact, near and fill content plus a partial tail; one to four workers.
+// Outputs: Both owned and retained-snapshot encodes match the serial source CRC and restore every byte.
+TEST_CASE(flzip_cpu_owned_source_crc_matches_serial_on_large_worker_ranges) {
+    constexpr auto block_bytes = flitzzip::kDefaultArchiveBlockBytes;
+    std::vector<std::byte> input(4U * block_bytes + 37U, std::byte{29U});
+    std::uint32_t state = 0x172C6B35U;
+    for (std::size_t i = 0U; i < block_bytes; ++i) {
+        state ^= state << 13U;
+        state ^= state >> 17U;
+        state ^= state << 5U;
+        input[i] = static_cast<std::byte>(state & 255U);
+    }
+    std::copy_n(input.begin(), block_bytes, input.begin() + block_bytes);
+    std::copy_n(input.begin(), block_bytes, input.begin() + 2U * block_bytes);
+    input[3U * block_bytes - 1U] ^= std::byte{1U};
+    const auto expected_crc = flitzzip::crc32(input);
+    for (const auto workers : {1U, 2U, 4U}) {
+        const flitzzip::ArchiveCodecOptions options{
+            .block_size = block_bytes, .worker_count = workers, .compression_level = 1};
+        const auto owned = flitzzip::encode_owned_chunk_cpu(input, options);
+        auto retained = input;
+        const auto snapshot = flitzzip::encode_snapshot_chunk_cpu(retained, options);
+        REQUIRE_TRUE(owned.source_crc32_available);
+        REQUIRE_TRUE(snapshot.encoded.source_crc32_available);
+        REQUIRE_EQ(owned.source_crc32, expected_crc);
+        REQUIRE_EQ(snapshot.encoded.source_crc32, expected_crc);
+        REQUIRE_TRUE(!snapshot.source_transferred);
+        REQUIRE_EQ(retained, input);
+        REQUIRE_EQ(snapshot.encoded.payload, owned.payload);
+        std::vector<std::byte> decoded(input.size());
+        flitzzip::decode_chunk_cpu(owned.payload, owned.blocks, decoded, options);
+        REQUIRE_EQ(decoded, input);
+        flitzzip::decode_chunk_cpu(snapshot.encoded.payload, snapshot.encoded.blocks, decoded, options);
+        REQUIRE_EQ(decoded, input);
+    }
+}
+
 // Purpose: Prove adjacent-block result reuse preserves the independent frame and worker geometry contracts.
 // Inputs: Repeated opaque, compressible and fill blocks, near-duplicates, a short tail and varied worker budgets.
 // Outputs: All archive payload bytes, relative offsets, source CRC and recovered bytes remain exact.

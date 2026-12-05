@@ -197,6 +197,17 @@ allocation trial passed 224 verify/restore operations but the
 general advantage, so no production change is carried forward.
 [Read-allocation trial](docs/development/competitive-performance.md#rejected-uninitialized-payload-read-allocation)
 
+Owned CPU encoding now calculates independent source CRCs within the
+same admitted worker limit as its codec phase, joining all checksum
+tasks before encoding. The final RAM-only comparison has 160 complete
+byte validations and the application series has 190 prior-reader
+restores with identical old/new archive hashes. Four-worker isolated
+medians improve from 55.7 to 41.2 ms on repeated opaque, 25.6 to
+14.6 ms on fill and 27.4 to 15.8 ms on four-byte records; the remaining
+timing ranges overlap. The one-worker and small-input checksum paths
+remain serial.
+[Source checksum evidence](docs/development/competitive-performance.md#parallel-independent-source-checksums-within-the-admitted-cpu-budget)
+
 #### Next native-machine competitive decisions
 
 1. Produce the ordinary CPU Release assembly and retain the exact build
