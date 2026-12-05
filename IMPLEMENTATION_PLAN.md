@@ -190,6 +190,13 @@ inputs, including 59.17 to 37.18 ms on repeated opaque data and
 writer and existing host admission limits are unchanged.
 [Snapshot ownership evidence](docs/development/competitive-performance.md#retain-the-exact-file-snapshot-through-cpu-encoding)
 
+Retain value initialization on archive payload reads. The exact-read
+allocation trial passed 224 verify/restore operations but the
+192 MiB queued opaque verification median rose from 98.7 to
+218.4 ms with disjoint timing ranges. There is no demonstrated
+general advantage, so no production change is carried forward.
+[Read-allocation trial](docs/development/competitive-performance.md#rejected-uninitialized-payload-read-allocation)
+
 #### Next native-machine competitive decisions
 
 1. Produce the ordinary CPU Release assembly and retain the exact build

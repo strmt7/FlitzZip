@@ -1750,3 +1750,39 @@ memory claim. The existing conservative memory admission is retained.
 Raw probes, complete archive identities, manifests, commands and the
 discarded prototype are retained locally in
 competitive-cpu/dec05-retained-snapshot-encode.
+
+### Rejected uninitialized payload read allocation
+
+A narrow allocation experiment removed value initialization from
+the owned payload window before an exact archive stream read.
+All bytes are overwritten or a short read throws before ownership
+can escape. The candidate passed 105 focused tests, plus all 224
+actual application operations (112 verifications and 112 independent
+complete restores). The paired operations use the same prior-created
+archive, with six recorded pairs after one warmup.
+
+However, avoiding the initial zeroing did not establish a broad
+benefit. The 192 MiB two-worker/two-window raw control is a clear
+regression; both 64 MiB unique opaque and the ordinary mixed and
+numeric controls also have higher internal medians.
+
+| Input and operation | Prior internal (ms) | Candidate internal (ms) |
+| --- | ---: | ---: |
+| Unique opaque verify | 46.0 | 56.6 |
+| Unique opaque restore | 68.2 | 80.5 |
+| 192 MiB queued raw verify | 98.7 | 218.4 |
+| 192 MiB queued raw restore | 191.3 | 421.9 |
+| Mixed Raw/Zstd verify | 98.0 | 99.6 |
+| Unique numeric verify, four workers | 57.6 | 59.8 |
+| Repeated mixed restore | 114.0 | 105.4 |
+| Small opaque file-tree restore | 253.8 | 296.3 |
+
+The queued verification ranges do not overlap
+(93.2–104.9 ms versus 210.6–237.5 ms). The other listed conditions
+have overlapping ranges. The initial allocation can affect page
+residency and read behavior; these Wine/RAM measurements do not
+establish the underlying native mechanism. Do not claim that
+removing a redundant-looking initialization is inherently faster.
+The existing value initialization is retained. Exact commands,
+archive identities, manifests, samples and the temporary patch
+remain locally in competitive-cpu/dec05-payload-read-trial.
