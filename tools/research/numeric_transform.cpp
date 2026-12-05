@@ -116,7 +116,7 @@ std::array<Word, 8> decode_bit_group(std::span<const std::byte> source, std::siz
 }
 
 template <typename Word, NumericMode Mode>
-void bit_planes(std::span<const std::byte> source, std::span<std::byte> destination, bool inverse) {
+void bit_planes_direct(std::span<const std::byte> source, std::span<std::byte> destination, bool inverse) {
     constexpr auto group_bytes = 8U * sizeof(Word);
     const auto groups = source.size() / group_bytes;
     Word previous = 0;
@@ -140,6 +140,63 @@ void bit_planes(std::span<const std::byte> source, std::span<std::byte> destinat
     // A partial group is not predicted or transposed. Keeping it byte-aligned
     // avoids hidden per-plane padding and makes the wire overhead exactly zero.
     std::ranges::copy(source.subspan(groups * group_bytes), destination.subspan(groups * group_bytes).begin());
+}
+
+template <typename Word, NumericMode Mode>
+void bit_planes_tiled(std::span<const std::byte> source, std::span<std::byte> destination, bool inverse) {
+    constexpr auto group_bytes = 8U * sizeof(Word);
+    constexpr std::size_t tile_groups = 64U;
+    const auto groups = source.size() / group_bytes;
+    Word previous = 0;
+    std::array<std::byte, tile_groups * group_bytes> storage{};
+    // Preserve the exact complete-plane layout. Compute a cache-sized tile
+    // first, then transfer each contiguous tile plane to its final location.
+    // Prediction state continues across tiles; only memory order changes.
+    for (std::size_t start = 0; start < groups; start += tile_groups) {
+        const auto count = std::min(tile_groups, groups - start);
+        auto tile = std::span(storage).first(count * group_bytes);
+        if (inverse) {
+            for (std::size_t plane = 0; plane < group_bytes; ++plane) {
+                std::ranges::copy(source.subspan(plane * groups + start, count),
+                                  tile.subspan(plane * count, count).begin());
+            }
+        }
+        for (std::size_t group = 0; group < count; ++group) {
+            const auto offset = (start + group) * group_bytes;
+            if (!inverse) {
+                std::array<Word, 8> residuals{};
+                for (std::size_t row = 0; row < residuals.size(); ++row) {
+                    residuals[row] =
+                        predict<Word, Mode>(read_word<Word>(source.data() + offset + row * sizeof(Word)), previous);
+                }
+                encode_bit_group(residuals, tile, count, group);
+            } else {
+                const auto residuals = decode_bit_group<Word>(tile, count, group);
+                for (std::size_t row = 0; row < residuals.size(); ++row) {
+                    write_word(destination.data() + offset + row * sizeof(Word),
+                               restore<Word, Mode>(residuals[row], previous));
+                }
+            }
+        }
+        if (!inverse) {
+            for (std::size_t plane = 0; plane < group_bytes; ++plane) {
+                std::ranges::copy(tile.subspan(plane * count, count),
+                                  destination.subspan(plane * groups + start, count).begin());
+            }
+        }
+    }
+    std::ranges::copy(source.subspan(groups * group_bytes), destination.subspan(groups * group_bytes).begin());
+}
+
+template <typename Word, NumericMode Mode>
+void bit_planes(std::span<const std::byte> source, std::span<std::byte> destination, bool inverse) {
+    // Small extents already fit the direct memory access pattern; avoid an
+    // extra tile copy unless a full large block can benefit from locality.
+    constexpr std::size_t kTiledMinimumBytes = 4U * 1024U * 1024U;
+    if (source.size() < kTiledMinimumBytes) {
+        return bit_planes_direct<Word, Mode>(source, destination, inverse);
+    }
+    return bit_planes_tiled<Word, Mode>(source, destination, inverse);
 }
 
 template <typename Word>

@@ -105,6 +105,25 @@ void test_numeric_transforms() {
             ++checks;
         }
     }
+    // Exercise the large-block tiled path against the independent forward
+    // coordinate oracle, including the exact dispatch boundary and a partial
+    // final tile/word group. This verifies the original wire ordering, not
+    // merely inverse agreement between two tiled functions.
+    constexpr std::size_t large_cutoff = 4U * 1024U * 1024U;
+    for (const auto width : {2U, 4U, 8U}) {
+        for (const auto mode : {NumericMode::BitPlane, NumericMode::DeltaBitPlane, NumericMode::XorBitPlane}) {
+            Bytes input(large_cutoff + width * 8U + 3U);
+            std::ranges::generate(input, [&] { return static_cast<std::byte>(random()); });
+            test_roundtrip(input, {mode, static_cast<std::uint8_t>(width)});
+            ++checks;
+        }
+    }
+    for (const auto length : {large_cutoff - 1U, large_cutoff}) {
+        Bytes input(length);
+        std::ranges::generate(input, [&] { return static_cast<std::byte>(random()); });
+        test_roundtrip(input, {NumericMode::DeltaBitPlane, 2U});
+        ++checks;
+    }
     // Explicit IEEE bit patterns: signed zeros, infinities, multiple NaNs and
     // subnormals. No values are interpreted as floating point by the transform.
     constexpr std::array<std::uint64_t, 8> ieee{0U,

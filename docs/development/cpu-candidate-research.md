@@ -424,3 +424,47 @@ An exact byte comparison of the equal-length executables finds only four
 changed bytes, belonging to the two PE linker timestamps (COFF header
 and debug directory); every other byte agrees. The optional research
 build does not change the default product code or release contents.
+
+### Cache-local large bit planes
+
+The same complete-plane byte layout permits a cache-local implementation:
+form 64 groups of eight words in a small stack tile and copy each plane
+contiguously into its final position, or reverse those reads for restore.
+The predictor's state continues across tiles. The initial unconditional
+candidate adversely affected some small inputs (up to 29% slower in the
+host transform-only diagnostic), so retain the original direct path below
+4 MiB. This threshold is a research setting, not a product default.
+
+In the Win64 LLVM Release dual-implementation diagnostic, 1,080 paired
+checks over widths 2/4/8, all three bit modes and multiple extents produced
+identical forward bytes and exact inverses. At 4 MiB, the median
+new/old forward-time ratios across each width were 0.47/0.25/0.21;
+inverse ratios were 0.38/0.39/0.42. At 8 MiB they were 0.46/0.29/0.24
+and 0.38/0.40/0.41. All tested large transform-only ranges improved;
+small blocks retained direct access, with minor timing variation. Eleven
+additional self-test checks compare independent forward coordinates at
+and around the dispatch boundary, including final partial tiles and words
+(5,557 numeric, 68 decimal and 25 codec checks in total).
+
+The separate 360-process hybrid probe comparison on all 15 pinned inputs
+preserved *every* record descriptor, modeled archive size and original
+CRC. Five timed pairs per case/level follow a warmup pair, with alternating
+lane order. For the GLOBE late source, median internal restore including
+CRC changed from 43.41 to 28.06 ms at level one (old range 39.51–46.57,
+new 27.03–32.53) and from 51.13 to 35.79 ms at level five (old range
+46.75–55.45, new 33.15–44.55). Creation ranges overlap. GLOBE middle and
+all other full-probe results are mixed or overlapping; for example, the
+opaque level-one restore and compressed level-one creation medians were
+slightly worse, despite not using the tiled path. These are not general
+application-speed claims. No default encoder, wire representation or
+GPU code is changed. Before choosing a production implementation, repeat
+both the small/large geometry sweep and mixed application comparison on
+the native strong CPU.
+
+Exact earlier hybrid executable SHA-256:
+`3fa22cb019e412daaec1bf3a233cc719e0c35fd399d10e173ef41e569f10362f`.
+Tiled executable SHA-256:
+`0674321e904594ffeb5afd356173596a168bb36b60bd792afb3d979a4cba1d0e`.
+Both use the same pinned Zstd 1.5.7 runtime under Wine. Complete paired
+transform and probe recordings and scripts are retained with local CPU
+research evidence; native MSVC and strong-machine timing remain distinct.
