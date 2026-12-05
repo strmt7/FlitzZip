@@ -192,6 +192,73 @@ the exact Win64 smoke runs 32 positional and 16 actual materialized
 cases on two pinned grid/transport inputs. The hosted CPU package
 workflow separately exercises the new policy under native MSVC.
 
+## Actual general-purpose peer comparison
+
+Repeat the eight earlier representative inputs with the **automatic
+portfolio**, without changing the selected level or bytes. The exact
+official Zstd 1.6.0 executable is
+`9bcb7c177aeac2cac5855683281af2dad59485bb45a43bea1e7716684ae2b408`;
+the reviewed OpenZL v0.3.0 Win64 CLI is
+`ed535417d2266661244a69d6eed9b7ec7f5800b982d1885db8f02006cb24ebcf`.
+OpenZL uses the recent official `--profile lz --strict` at levels 1
+and 7. This is separate from its stronger typed profiles in the
+earlier research. Zstd uses level 1 and the best previously tested
+level 19/22 default or long27 settings as indicated. All peer output
+files are independently restored, not compared using claimed ratios.
+
+Four rotating runs per lane (one warmup, three measured) create
+160 complete archives on the same RAM-backed Wine environment.
+The FZC1 verified-create timer includes staged decoding and bytewise
+source validation; the peer timer includes compression, a separate
+decode and restored SHA-256. A second fresh restore is timed for
+every archive, with its restored SHA-256 checked after timing.
+The additional Python FZC1 independent readback is outside the
+timer. Publication and loader boundaries differ, as described in
+[the actual-file guide](scratch-archive-research.md#actual-verified-creation-and-whole-process-restore-against-zstd).
+
+| Input | FZC1 | Zstd 1 | Stronger Zstd | OpenZL LZ 1 | OpenZL LZ 7 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| GLOBE middle | 773,133 | 1,429,167 | 1,156,742 | 1,486,380 | 1,260,840 |
+| Household first F64 | 1,231,389 | 3,110,764 | 2,046,949 | 3,344,072 | 2,729,133 |
+| ERSST 2001 | 291,272 | 407,746 | 401,758 | 414,086 | 408,091 |
+| Household first literal | 1,222,679 | 3,174,054 | 2,121,765 | 3,913,773 | 3,112,819 |
+| Air-quality first CSV | 317,629 | 761,377 | 608,153 | 802,297 | 727,266 |
+| Bike hour | 115,743 | 282,155 | 193,879 | 304,638 | 257,966 |
+| Project TAR | 213,821 | 253,513 | 180,589 | 261,807 | 207,003 |
+| Opaque | 16,777,276 | 16,777,614 | 16,777,613 | 16,777,242 | 16,777,242 |
+
+Complete bytes above include each codec's actual file framing. The
+structured inputs are 27–48% smaller than stronger Zstd and 29–61%
+smaller than generic OpenZL LZ 7. Project TAR loses to the stronger
+Zstd and OpenZL size lanes, and the opaque result is essentially tied.
+The faster specialist peer results in the earlier numeric and literal
+guides are not superseded.
+
+| Input / stronger Zstd setting | Verified-create medians, FZC1 / Zstd 1 / high / OpenZL 1 / 7 (ms) | Restore medians, same lane order (ms) |
+| --- | ---: | ---: |
+| GLOBE middle, 22 long27 | 175.32 / 85.62 / 2,104.40 / 161.76 / 269.55 | 74.75 / 32.51 / 45.06 / 51.77 / 55.16 |
+| Household first F64, 22 long27 | 257.85 / 145.18 / 10,575.76 / 284.01 / 549.07 | 83.00 / 47.28 / 52.63 / 101.29 / 210.27 |
+| ERSST 2001, 19 default | 65.82 / 37.31 / 157.17 / 71.14 / 76.77 | 36.90 / 19.19 / 19.23 / 32.03 / 36.30 |
+| Household first literal, 19 long27 | 621.19 / 179.13 / 17,404.00 / 325.24 / 607.41 | 142.60 / 55.45 / 82.97 / 120.02 / 86.42 |
+| Air-quality first CSV, 22 default | 170.32 / 55.14 / 4,063.50 / 90.64 / 168.39 | 49.88 / 27.28 / 26.94 / 42.71 / 38.50 |
+| Bike hour, 22 default | 105.09 / 44.02 / 437.36 / 80.45 / 119.02 | 43.03 / 24.91 / 23.71 / 39.58 / 40.58 |
+| Project TAR, 22 long27 | 72.66 / 48.12 / 501.35 / 86.91 / 103.42 | 37.58 / 23.21 / 26.36 / 43.93 / 36.27 |
+| Opaque, 19 long27 | 105.09 / 79.65 / 5,240.77 / 195.25 / 218.76 | 66.91 / 29.85 / 37.71 / 79.11 / 113.79 |
+
+On the six real structured inputs the automatic policy is 2.39–41.02
+times faster than the stronger Zstd verified-create lane, with
+disjoint ranges, and smaller complete files. Against generic OpenZL
+LZ 7 it wins four of six verified-create medians (three disjoint);
+the two literal-table adverse medians are near parity. All
+Zstd level-one create and both Zstd restore medians are still
+faster, and seven of eight high-effort Zstd restore ranges are
+disjoint. Against LZ 7 only household F64 and the opaque control
+have faster FZC1 restore medians; both disjoint. The current
+portfolio therefore improves real structured compression ratio and
+high-effort creation, not generic low-latency restore. The complete
+size and speed evidence remains development-only; repeat on native
+Windows with the same verification and storage boundaries.
+
 ## Next steps before an installed policy
 
 1. Preserve the exact union as the reference on all current sources,
@@ -200,10 +267,10 @@ workflow separately exercises the new policy under native MSVC.
    sampling only with a proven impossible-candidate bound or an
    independently measured explicit effort tradeoff. Keep the complete
    earlier record bytes and family minima unchanged.
-3. Repeat the complete application-like verified creation and restore
-   comparison with Zstd 1.6.0 low and high effort and OpenZL v0.3.0's
-   generic LZ profile. Retain high-effort size wins and low-effort
-   restore/creation losses alongside observed process memory.
+3. Extend the complete application-like verified creation and restore
+   comparison above to independent holdouts with matched effort and
+   process memory. Retain the high-effort size wins and low-effort
+   restore/creation losses, including the stronger typed OpenZL lanes.
 4. On the maintainer's native high-end CPU, sweep 64 KiB–8 MiB and
    representative worker/storage budgets on independent holdouts.
    Measure selected recovery, full create, verify, restore and

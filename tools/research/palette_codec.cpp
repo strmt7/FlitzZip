@@ -78,19 +78,43 @@ std::vector<Frequency> top_narrow_values(std::span<const View> samples) {
     return top;
 }
 
-// Keep the sorted top sixteen runs, not a node allocation per distinct word.
-std::vector<Frequency> top_values(std::span<const View> samples, std::uint8_t width) {
-    if (width == 2U) {
-        return top_narrow_values(samples);
+template <typename Word> Word load_word(const std::byte* source) {
+    // Native Windows x64 is little endian. Retain an explicit portable path.
+    if constexpr (std::endian::native == std::endian::little) {
+        Word value = 0;
+        std::memcpy(&value, source, sizeof(Word));
+        return value;
+    } else {
+        return static_cast<Word>(get_uint(View(source, sizeof(Word))));
     }
-    std::vector<std::uint64_t> values;
+}
+
+// Keep the sorted top sixteen runs, not a node allocation per distinct word.
+// Wide samples retain their actual word size rather than always widening to 64 bits.
+template <typename Word> std::vector<Frequency> top_wide_values(std::span<const View> samples) {
+    constexpr auto width = sizeof(Word);
+    std::vector<Word> values;
     const auto words = std::accumulate(samples.begin(), samples.end(), std::size_t{0},
-                                       [width](std::size_t n, View sample) { return n + sample.size() / width; });
+                                       [](std::size_t n, View sample) { return n + sample.size() / sizeof(Word); });
     values.reserve(words);
+    constexpr std::size_t bucket_bits = 10U;
+    std::array<std::uint32_t, 1U << bucket_bits> buckets{};
     for (const auto sample : samples) {
         for (std::size_t i = 0; i < sample.size() / width; ++i) {
-            values.push_back(get_uint(sample.subspan(i * width, width)));
+            const auto value = load_word<Word>(sample.data() + i * width);
+            values.push_back(value);
+            // Only a conservative upper bound, never a frequency estimate
+            // used by the final candidate. Collisions can only add counts.
+            const auto wide = static_cast<std::uint64_t>(value);
+            const auto mixed = (wide ^ (wide >> 32U)) * 0x9e3779b97f4a7c15ULL;
+            ++buckets[mixed >> (64U - bucket_bits)];
         }
+    }
+    // At most sixteen distinct words can cover the admitted 20% threshold.
+    // Each exact word count is no greater than its bucket count; if even
+    // sixteen copies of the largest bucket fall short, no palette can pass.
+    if (static_cast<std::size_t>(*std::ranges::max_element(buckets)) * kCounts.back() * 5U < words) {
+        return {};
     }
     std::ranges::sort(values);
     std::vector<Frequency> top;
@@ -104,6 +128,19 @@ std::vector<Frequency> top_values(std::span<const View> samples, std::uint8_t wi
         start = end;
     }
     return top;
+}
+
+std::vector<Frequency> top_values(std::span<const View> samples, std::uint8_t width) {
+    switch (width) {
+    case 2U:
+        return top_narrow_values(samples);
+    case 4U:
+        return top_wide_values<std::uint32_t>(samples);
+    case 8U:
+        return top_wide_values<std::uint64_t>(samples);
+    default:
+        throw std::invalid_argument("palette research sample word width differs");
+    }
 }
 
 std::size_t token_extent(std::size_t words, std::uint8_t count) {
@@ -172,17 +209,6 @@ Bytes restore_token_planes(View packed, std::size_t words, std::uint8_t count) {
         write_token_group(std::span(tokens).subspan(group * 8U, length), expanded);
     }
     return tokens;
-}
-
-template <typename Word> Word load_word(const std::byte* source) {
-    // Native Windows x64 is little endian. Retain an explicit portable path.
-    if constexpr (std::endian::native == std::endian::little) {
-        Word value = 0;
-        std::memcpy(&value, source, sizeof(Word));
-        return value;
-    } else {
-        return static_cast<Word>(get_uint(View(source, sizeof(Word))));
-    }
 }
 
 struct Partition {
@@ -349,6 +375,34 @@ void restore_words(View tokens, View dense, View palette, std::uint8_t width, st
 }
 
 }  // namespace
+
+// Purpose: Check that wide-word frequency pruning retains the exact coverage boundary.
+// Inputs: None; deterministic unique and precisely 20-percent repeated words.
+// Outputs: Four exact pruning checks; throws if impossible or eligible samples are misclassified.
+void test_palette_frequency_pruning() {
+    const auto check = []<typename Word>() {
+        std::array<Word, 4096U> unique{};
+        constexpr auto multiplier = static_cast<Word>(0x9e3779b97f4a7c15ULL);
+        for (std::size_t i = 0; i < unique.size(); ++i) {
+            unique[i] = static_cast<Word>(i) * multiplier;
+        }
+        const std::array<View, 1> absent{std::as_bytes(std::span(unique))};
+        if (!top_wide_values<Word>(absent).empty()) {
+            throw std::runtime_error("palette research unique sample was not pruned");
+        }
+        std::array<Word, 400U> boundary{};
+        for (std::size_t i = 0; i < boundary.size(); ++i) {
+            boundary[i] = static_cast<Word>(i < 80U ? i / 5U : i);
+        }
+        const std::array<View, 1> exact{std::as_bytes(std::span(boundary))};
+        const auto top = top_wide_values<Word>(exact);
+        if (top.size() != 16U || std::ranges::any_of(top, [](Frequency f) { return f.count != 5U; })) {
+            throw std::runtime_error("palette research exact coverage boundary was lost");
+        }
+    };
+    check.operator()<std::uint32_t>();
+    check.operator()<std::uint64_t>();
+}
 
 std::optional<PalettePlan> select_palette_plan(std::span<const View> samples,
                                                std::span<const std::size_t> ordinary_sizes,

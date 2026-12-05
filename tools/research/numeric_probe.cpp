@@ -29,6 +29,7 @@ void test_numeric_transforms();
 void test_decimal_transforms();
 void test_literal_columns();
 void test_palette_transforms();
+void test_palette_frequency_pruning();
 
 namespace {
 
@@ -1051,6 +1052,8 @@ int wmain(int argc, wchar_t** argv) {
             test_literal_columns();
             test_literal_codec();
             test_palette_transforms();
+            test_palette_frequency_pruning();
+            std::cout << "palette_frequency_bound_checks=4\n";
             test_palette_codec();
             test_shared_samples();
             test_portfolio_codec();

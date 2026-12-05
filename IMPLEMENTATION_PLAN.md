@@ -420,6 +420,12 @@ experimental reference format merely to win one synthetic fixture.
    on heterogeneous sources and ordinary fallback before considering
    a faster admission gate or an explicit installed policy.
    [Unified portfolio](docs/development/portfolio-candidate-research.md)
+   Its actual peer repeat also compares OpenZL v0.3.0 generic LZ,
+   with structured complete sizes 29–61% smaller than level 7.
+   Exact wide-word sample pruning avoids sorting only when a
+   conservative frequency bound proves the palette cannot qualify.
+   All earlier family and portfolio archives remain byte-identical.
+   [Sample bound and measurements](docs/development/palette-candidate-research.md#exact-wide-word-sample-rejection)
    Keep the remaining losses and
    ordinary text/binary controls, not just wins. [Literal and peer evidence](docs/development/literal-column-research.md)
 4. Advance a prototype only if it establishes a substantial complete

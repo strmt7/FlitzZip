@@ -229,3 +229,49 @@ sources (28 verified invocations, 14 summaries). The separate optional
 native MSVC package step runs the same Python contracts and direct
 native driver smoke with seven policies on a tiny owned fixture. No
 release package or existing installed application is modified.
+
+## Exact wide-word sample rejection
+
+The palette selector previously widened every 32-bit sample word to
+64 bits and sorted all wide-word samples to recover the top sixteen
+exact frequencies. The follow-up retains the actual 32/64-bit word
+type and counts each word in one of 1,024 bounded hash buckets during
+the same input pass. This is not an approximate top-word selector.
+An exact word's frequency is never greater than its bucket count,
+regardless of collisions. If sixteen times the largest bucket count
+is below one fifth of the sampled word count, no admitted palette
+can meet the existing 20% coverage gate. Only in that proven case
+does the selector skip sorting. Otherwise the same exact sort, count,
+tie-breaking and subsequent compressed-frame selection apply.
+
+This avoids sorting the unique wide-word controls and halves the
+32-bit sample vector extent (at most 96 KiB instead of 192 KiB), with
+a separate 4 KiB bucket array. The 64-bit sample vector extent is
+unchanged. These are logical allocations, not full process memory.
+Four native tests distinguish unique 32/64-bit samples from the
+exactly 20% coverage boundary; equality must not be pruned.
+
+The Win64 Release research executable
+`4f8e0d23a2db1c93149420eadc56b749350536bfff44afcd4df7c025a8e26432`
+regenerates all 384 published-policy actual archive SHA-256 values,
+including all portfolio files, plus the 48 heterogeneous archives
+and six boundary cases. Native verify, fresh restore and independent
+reader comparisons remain exact. Another 192 positional observations
+compare the actual descriptors, sample-frame, screened-width and
+full-trial counters, all identical before and after.
+
+The 576-file paired verified-create and restore comparison covers
+all 24 pinned inputs, both hybrid-palette and portfolio policies,
+six rotated pairs (five timed). Median per-input internal create
+changes are -1.0% for hybrid-palette and -1.8% for portfolio;
+whole-process changes are -1.9% and +0.8%. The seven ordinary
+hybrid-palette controls have a median internal create change of
+-6.4%; the seven literal controls initially show +7.9%. An additional
+168-file 12-pair repeat on the literal controls gives -1.6% internal
+and -0.1% wall create changes. No measured adverse timing range is
+disjoint in either series. Restore code is unchanged; some restore
+medians are worse, including portfolio whole-process +3.5% and
+the literal-control repeat +8.7%. These overlapping ranges do not
+justify a restore claim. Keep the exact algorithmic work and sample
+storage reduction, not a universal speed assertion. The installed
+product and default build remain unchanged.
