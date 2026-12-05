@@ -388,7 +388,9 @@ ArchiveVerifier archive_verifier_for(ArchiveFormat format) {
 OperationStats create_archive_as(ArchiveFormat format, const Sources& sources, const Path& output,
                                  const CompressOptions& options, const ProgressCallback& progress) {
     if (native_mode_uses_cpu_lzma2(options.compression_mode) && format != ArchiveFormat::FlitzZip) {
-        throw ArchiveError("CPU portfolio mode is available only for native FLZIP creation");
+        throw ArchiveError(native_mode_uses_cpu_ppmd(options.compression_mode)
+                               ? "CPU density mode is available only for native FLZIP creation"
+                               : "CPU portfolio mode is available only for native FLZIP creation");
     }
     if ((native_mode_uses_cpu_maximum(options.compression_mode) ||
          native_mode_uses_cpu_structured(options.compression_mode)) &&

@@ -240,7 +240,7 @@ worker. With all 14 lanes and 11 inputs, **154 complete archives**
 verify and restore exact source SHA-256; every native archive also
 passes the separate Python reader. This is a one-run size experiment,
 not an effort-matched, storage or timing claim.
-[All lane sizes and exact identities](../benchmarks/data/cpu-native-peer-dec05.json).
+[All lane sizes and exact identities](../benchmarks/cpu-native-peer-dec05.json).
 
 | Original member | Native portfolio | Best Zstd | 7z LZMA2 ultra | Best 7z PPMd |
 | --- | ---: | ---: | ---: | ---: |
@@ -274,6 +274,258 @@ set, prove exact consumed input and restored length, and compare
 all previous structured/binary controls as well as the full
 Canterbury set. The tiny-file metadata cost and the added
 creation/decode work remain explicit acceptance criteria.
+
+## Native context-model portfolio checkpoint
+
+The complete Canterbury results justified a complementary probabilistic
+model, not an indiscriminate replacement of the earlier LZMA2 or structured
+winners. The existing pinned SDK 26.06 source archive includes
+`C/Ppmd7Enc.c` (public-domain PPMdH with the 7z range coder), the existing
+production PPMd decoder and the exact original `DOC/7zFormat.txt`.
+The [official SDK source](https://www.7-zip.org/sdk.html) confirms that
+the raw 7z PPMd stream uses a known decoded extent and no end marker.
+The new native contract records only the order; memory follows the
+enclosing decoded extent. It does not copy an external archive format
+or ship a sample tool.
+
+### Actual bounded raw-frame feasibility
+
+The isolated original SDK executable
+`0f3b3dac2f04c82b89b4a9690fa2e4cda05f69e6cf7d6aa5d243decef04a9e49`
+evaluates **432 complete raw frames** on 36 distinct original-source
+extents: the earlier 30-source native portfolio plus the six additional
+complete Canterbury members. Orders 6/8/10/12 and model memory tiers
+4/16/64 MiB form twelve explicit configurations. Every frame consumes
+its exact range input, restores source bytes through the pinned decoder
+and passes a separately assembled valid single-file 7z wrapper with
+system libarchive 3.7.4. This independent library is a local diagnostic
+only (BSD-2-Clause, original system package notices, binary SHA-256
+`9b8d5d966c7544aeaef792c4a3568ee9ae58f807b9d71922754d024a59ff37b9`);
+no new installed dependency. The isolated complete sizes add the exact
+single-file native metadata and a two-byte order/memory property.
+The best PPMd candidate wins on eleven of the prior thirty (11.63%
+aggregate improvement with earlier winners retained) and eight of the
+eleven Canterbury cases (15.52% aggregate). Some binary candidates
+expand substantially relative to the prior winner.
+
+The bounded product hypothesis therefore fixes one model tier from
+decoded extent (4 MiB through 512 KiB, 16 MiB through 2 MiB, 64 MiB
+through 8 MiB), only four model orders and a distributed eight-window
+85% printable-byte screen. It skips unsupported short tails. The capped
+isolated executable
+`a521dabdaea85b4c4d00ca6f8859d2378ac68a4b9ba7685a48c53e213245b210`
+evaluates all 36 original sources with their actual preceding payload
+ceilings. Eighteen skip without a model allocation (including the
+3,721-byte grammar member). The admitted inputs execute 72 trials;
+21 stop before processing the complete source after exceeding the
+incumbent size. All fourteen winning frames exactly match the
+uncapped chosen-order raw frame hashes, with the memory tier implicit
+and only a one-byte order property. Every winner independently restores
+the original source. No timing claim compares the isolated Linux
+diagnostic to the Windows application.
+
+### Actual native product and complete peer sizes
+
+The product uses the same pinned encoder and existing production model
+decoder, a source-bounded model owner and strict incumbent-size
+selection. The only new native method is kind 16, requiring version 14.
+The ordinary, maximum-only and practical structured profiles neither
+run this trial nor require the new wire version. The density extension retains earlier payloads if the new candidate loses.
+
+The uncommitted integration candidate CLI
+`f165af81af7d8b561a56be9d8a5323e70d86360cd7654565bb2879ec342be56b`
+creates all 36 actual native archives with PPMd temporarily included
+in the complete CPU portfolio. All fourteen new payload hashes
+and complete sizes match the independently capped SDK prediction.
+All 22 other complete archive hashes match the previous version.
+Every archive passes product verification and exact full restoration
+and the separate independent reader. The prior version-thirteen
+reader verifies every unchanged archive and rejects each version-14
+winner. The standard-library interop fixture independently checks the
+pinned conditional-source payload and complete outer wire; actual
+full/selected recovery is covered by the CPU tests.
+
+| Source | Prior native portfolio bytes | Current native portfolio bytes |
+| --- | ---: | ---: |
+| Alice prose | 48,557 | 38,861 |
+| As You Like It | 44,629 | 36,294 |
+| Bible prose | 885,576 | 716,426 |
+| Technical prose | 119,475 | 96,523 |
+| Paradise Lost | 165,625 | 132,501 |
+| SQLite shell C | 252,314 | 218,710 |
+| SQLite amalgamation excerpt | 1,561,040 | 1,345,773 |
+| SQLite header | 143,579 | 115,027 |
+| World192 text | 484,912 | 379,171 |
+| 2023a GeoJSON | 270,670 | 218,585 |
+| 2024b GeoJSON | 247,406 | 199,923 |
+| Canterbury HTML | 7,701 | 6,662 |
+| Canterbury C | 3,060 | 2,664 |
+| Canterbury manual | 1,820 | 1,585 |
+
+The fourteen actual winners save **727,659 bytes**, with a median
+19.15% reduction and a maximum 21.81%, while all 22 other files retain
+the exact prior complete archives. The earlier thirty-source cohort
+improves from 6,261,280 to 5,535,291 bytes (11.59%). The full fixed
+Canterbury cohort improves from 492,098 to 416,321 bytes (15.40%).
+On the same eleven original inputs, this is **19.36% smaller than the
+source-matched best tested Zstd aggregate** (516,281 bytes), with ten
+individual wins. It is also 0.66% smaller than the sum of the
+source-matched best of all tested 7z and Zstd lanes (419,069 bytes),
+with nine individual wins. Keep the small grammar loss and the
+269-byte disadvantage against the best tested PPMd peer on technical
+prose; do not claim universal superiority or transfer these results
+to unrelated corpora. This is an explicit high-effort native
+portfolio rather than an effort-matched comparison.
+
+The standard and maximum-only/structured regression replays reproduce
+all 174 earlier complete native archive hashes. The integration-candidate separate
+research executable
+`83376949de54dd7d3ab525761ee7b2e8fde13bb0a693c0ddeda6f7c0b0cb0d9c`
+reproduces all 681 earlier FZC1 hashes. All four new PPMd, six LZMA2,
+seven structured and five selected independent version-matrix cases
+pass. Standard-library interop passes legacy through version fourteen;
+the default-off build exposes no optional research target and produces
+the identical integration-candidate executable.
+
+Ordinary profile controls create, verify and restore 70 exact old/new
+archives (seven inputs, five alternating pairs), all 42 per-case timing
+ranges overlap. The median of per-case wall median changes for creation,
+verify and restore is -1.78%, +1.36%, -1.58%; internal changes are
+-5.28%, +0.02%, +2.08%. The opaque-control internal restore median
+first appears adverse (+40.02%, wall +2.20%). A separate twelve-pair
+opaque-only recheck again has all six ranges overlapping; its wall
+changes are -4.07%, -0.84%, -5.49% and internal changes -6.21%,
+-3.17%, +0.55%. Retain the original noisy observation and the
+confirmation rather than claim a default speed improvement.
+
+### Measured density/restore tradeoff and profile decision
+
+The fixed matched high-effort series compares the previous native
+portfolio executable to that uncommitted integration candidate,
+three alternating pairs for each of eleven original inputs. All 66
+actual archives have their expected exact old/new hashes, verify
+and restore the complete source. The inputs include six PPMd winners,
+two printable controls where the candidate loses, and three binary
+controls. Whole-process medians in milliseconds:
+
+| Source | Verified create prior / candidate | Verify prior / candidate | Restore prior / candidate |
+| --- | ---: | ---: | ---: |
+| Alice prose | 348.3 / 386.2 | 127.2 / 119.4 | 108.2 / 106.9 |
+| Bible prose | 10,506.5 / 13,017.4 | 140.2 / 946.7 | 148.7 / 923.4 |
+| SQLite C excerpt | 21,223.2 / 25,510.2 | 173.9 / 1,306.8 | 172.4 / 1,142.1 |
+| World192 text | 4,820.0 / 5,939.0 | 131.4 / 399.9 | 133.2 / 366.3 |
+| 2023a GeoJSON | 6,837.4 / 7,227.5 | 130.2 / 235.3 | 131.8 / 225.8 |
+| Canterbury C | 136.5 / 126.3 | 96.6 / 95.3 | 102.5 / 104.7 |
+| Air-quality CSV | 13,629.9 / 14,705.3 | 139.5 / 137.7 | 134.5 / 140.5 |
+| Battery JSON | 976.6 / 969.4 | 119.8 / 118.9 | 126.7 / 123.6 |
+| Chinook SQLite | 1,327.7 / 1,348.7 | 111.8 / 123.7 | 122.9 / 114.1 |
+| Kennedy workbook | 2,495.9 / 2,599.9 | 101.0 / 115.5 | 107.4 / 119.7 |
+| ERSST float32 | 918.4 / 862.1 | 109.5 / 106.2 | 123.9 / 118.5 |
+
+For Bible, SQLite C and World192, both create and readback ranges
+are disjoint and adverse. The latter two larger prose/source
+controls recover in 2.75–6.62 times the prior wall median; Bible
+is 6.21 times. Internal medians are substantially more adverse.
+The GeoJSON verification/restore ranges are also disjoint and
+adverse; the printable CSV has a disjoint verified-creation
+slowdown despite unchanged size. Retain the adverse small-input
+internal and workbook verification controls too.
+
+**Decision:** the size savings justify an explicit
+`--cpu-density` profile, not a change to the existing
+`--cpu-portfolio` behavior. Ordinary, practical and previous
+maximum/portfolio choices stay available with their earlier
+wire and readback tradeoff. A user selects PPMd only when density
+matters more than fast restoration. Do not mistake these
+development-host times for physical Windows qualification.
+The final profile routing and exact archive replay below confirm
+this separation.
+
+### Final separate-profile qualification
+
+The final executable
+`db69418a2f7524dcaaf73061264ee6ac54fc84df0cb0294183074597a94e7f46`
+creates both profiles for every one of the 36 exact sources.
+The preceding `--cpu-portfolio` recreates all 36 original
+complete archive hashes (including the fourteen prospective
+PPMd winners), while `--cpu-density` recreates all 36 integration-
+candidate archive hashes. Thus the 14 measured size gains are
+available without changing the previously selected profile.
+Every density file verifies, restores through the product and
+the independent reader, and passes the earlier-reader version
+or unchanged-wire contract. The real CLI interop fixture also
+checks default density level nine, unchanged earlier portfolio
+wire, and incompatible CPU-profile/backend/format requests.
+
+The final admission shares only the maximum of the two
+sequential transient SDK owners. Their retained incumbent
+is one of the already admitted payload buffers, and each
+model is destroyed before the next starts. For the three
+PPMd model tiers the original LZMA2 encode bound dominates
+(24 times the covering dictionary plus fixed and trial
+allowance). Exact tier boundaries retain the prior encode
+worker admission. Decode retains the structured allowance
+and the larger transient SDK model rather than summing
+mutually exclusive allocations.
+
+The four PPMd, six original LZMA2, seven structured and
+five version-matrix cases pass on the final binary. All 174
+previous ordinary/structured complete archive hashes match.
+The final research executable
+`c216b2e0f355166951db84b57c17ab745035acce43f68be6884e70bf5220f538`
+reproduces all 681 earlier FZC1 hashes. The default-off build
+excludes the optional research target and matches the final
+CLI bytes. No GPU or physical Windows qualification is claimed.
+
+The final ordinary profile separately creates, verifies and
+restores seventy exact old/new archives. Forty-one of 42
+per-case timing ranges overlap; the World192 internal create
+median is +6.08% with separated ranges (wall +8.19%, overlapping).
+The final median of per-case wall changes is -0.02%, +2.45%,
++0.77% for creation, verify and restore; internal changes
+are +4.33%, +2.08%, -0.03%. The targeted twelve-pair
+World192 recheck has all six ranges overlapping, with wall
+changes +6.44%, -0.22%, +1.39% and internal +3.11%, -0.49%,
+-0.27%. Preserve both the original and remaining overlapping
+adverse observations; no general default speed gain is claimed.
+
+A separate final four-source, three-repetition routing study
+rotates the prior CPU portfolio, final CPU portfolio and final
+density profile. All 36 actual archives have their expected
+hashes, verify and restore exactly. Whole-process medians
+in milliseconds (prior portfolio / final portfolio / density):
+
+| Source | Verified create | Verify | Restore |
+| --- | ---: | ---: | ---: |
+| Alice prose | 323.0 / 352.1 / 465.0 | 105.2 / 111.8 / 121.1 | 120.2 / 107.2 / 120.3 |
+| World192 text | 5,194.3 / 5,517.0 / 6,521.9 | 126.4 / 122.2 / 420.8 | 133.9 / 134.6 / 396.7 |
+| Battery JSON | 1,003.8 / 1,032.4 / 999.3 | 116.5 / 130.0 / 131.0 | 126.3 / 125.3 / 126.2 |
+| Chinook SQLite | 1,287.0 / 1,366.3 / 1,418.4 | 116.3 / 135.8 / 125.2 | 118.1 / 121.4 / 117.9 |
+
+Among the four unchanged-profile controls, four of 24 timing
+ranges are separated adversely and one favorably. The final
+World192 density readback remains much slower than its final
+portfolio readback, confirming the need for explicitly separate
+choices. Exact wire preservation alone is not a guarantee of
+identical host timing.
+
+A further forty-run recheck of those four unchanged-profile
+cases uses five genuinely alternating old/new pairs per source.
+All archive hashes and restored source bytes remain exact,
+and all 24 observed timing ranges overlap. Median of per-case
+wall changes is -3.25%, +0.15%, +7.44%; internal changes are
+-2.87%, +2.23%, -0.20% for verified creation, verify and restore.
+Retain the adverse Battery restore (+11.22% wall, +16.42%
+internal) and Chinook restore (+18.30% wall, +2.46% internal)
+medians with overlapping ranges. An intermediate fixed-order
+diagnostic (not a properly alternating comparison) is retained
+in local evidence rather than used to support this conclusion.
+The observed earlier separated ranges do not persist in the
+alternating recheck; do not claim universal performance parity.
+
+[Compact exact size and timing receipts](../benchmarks/cpu-native-density-dec05.json).
+
+[Wire, memory and independent readback contract](../native-ppmd-block.md).
 
 ## Native candidate implementation and remaining acceptance gates
 

@@ -624,7 +624,7 @@ rotated/reversed repetitions per source and lane yield **216 exact
 archives and restorations**; all native archives pass the separate
 Python reader. All three archives within each lane are byte-identical.
 
-The [compact numerical and hash receipts](../benchmarks/data/cpu-native-peer-dec05.json)
+The [compact numerical and hash receipts](../benchmarks/cpu-native-peer-dec05.json)
 retain every lane and all three wall samples, including the low-effort
 and adverse controls. The following table selects the smallest
 complete native archive and smallest standalone Zstd frame per source

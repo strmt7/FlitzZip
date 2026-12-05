@@ -400,6 +400,79 @@ def check_lzma2_writer(cli: Path, root: Path, zstd: ctypes.CDLL) -> None:
     check_selected_recovery(cli, archive, root / "lzma2-selected", member, data)
 
 
+def conditional_fixture() -> bytes:
+    """Generate the fixed original order-two source used by the isolated pinned SDK reference."""
+    state = 0x61E2FF39
+    previous, current = 3, 11
+    result = bytearray()
+    for _ in range(512 * 1024):
+        state ^= (state << 13) & 0xFFFFFFFF
+        state ^= state >> 17
+        state ^= (state << 5) & 0xFFFFFFFF
+        next_value = (previous * 31 + current * 17 + (state & 3) * 5) % 26
+        result.append(ord("a") + next_value)
+        previous, current = current, next_value
+    return bytes(result)
+
+
+def check_ppmd_writer(cli: Path, root: Path, zstd: ctypes.CDLL) -> None:
+    """Compare the native writer with an independent known SDK frame and independently assembled wire."""
+    member = "markov.bin"
+    data = conditional_fixture()
+    source = root / member
+    source.write_bytes(data)
+    archive = root / "ppmd.flzip"
+    prior = root / "ppmd-prior-portfolio.flzip"
+    default = root / "ppmd-default-density.flzip"
+    options = ["compress", "--force-cpu", "--workers", "1", "--block-size-kib", "512", "--verify-after-write"]
+    for target, flags in (
+        (prior, ["--cpu-portfolio", "--compression-level", "9"]),
+        (archive, ["--cpu-density", "--compression-level", "9"]),
+        (default, ["--cpu-density"]),
+    ):
+        subprocess.run(
+            [cli, *options, *flags, "--output", target, source], stdout=subprocess.DEVNULL, check=True, timeout=120
+        )
+    check_wire(prior.read_bytes(), zstd, {member: ((15, data),)}, 13)
+    if (
+        hashlib.sha256(prior.read_bytes()).hexdigest()
+        != "d6a1d46c71f2bf60b1b6d9d5dc0d208c6d915d5b4520390de7b37e8e5bf96f2d"
+    ):
+        raise ValueError("preceding CPU portfolio wire differs")
+    if archive.stat().st_size >= prior.stat().st_size or default.read_bytes() != archive.read_bytes():
+        raise ValueError("density profile does not preserve prior mode and implied effort")
+    for invalid in (
+        ["--cpu-density"],
+        ["--force-cpu", "--cpu-density", "--cpu-portfolio"],
+        ["--force-cpu", "--cpu-density", "--cpu-maximum"],
+        ["--force-cpu", "--cpu-density", "--cpu-structured"],
+        ["--force-cpu", "--cpu-density", "--format", "zip"],
+    ):
+        target = root / "rejected-density.flzip"
+        result = subprocess.run(
+            [cli, "compress", *invalid, "--output", target, source],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+            timeout=120,
+        )
+        if result.returncode == 0 or target.exists():
+            raise ValueError("incompatible density request was admitted")
+    wire = archive.read_bytes()
+    magic, version, index_offset, _ = FOOTER.unpack_from(wire, len(wire) - FOOTER.size)
+    if (magic, version) != (b"SUZF", 14):
+        raise ValueError("native PPMd version differs")
+    frame = wire[:index_offset]
+    if hashlib.sha256(frame).hexdigest() != "722cbd87559fe7f8845c7a0ac9aaff7399d5aa3a4ee4106f71879e1bb297e555":
+        raise ValueError("native PPMd frame differs from isolated pinned SDK reference")
+    expected = root / "ppmd-expected.flzip"
+    write_composition_fixture(expected, member, 14, 16, frame, data)
+    if expected.read_bytes() != wire:
+        raise ValueError("native PPMd outer wire differs")
+    check_recovery(cli, archive, root / "ppmd-restored", {member: data}, 14, (16,))
+    check_selected_recovery(cli, archive, root / "ppmd-selected", member, data)
+
+
 def run(cli: Path, work_root: Path | None, zstd: ctypes.CDLL) -> None:
     """Qualify both directions in one private workspace, sharing the independent source manifest."""
     with tempfile.TemporaryDirectory(prefix="flitzzip-native-interop-", dir=work_root) as work:
@@ -431,6 +504,7 @@ def run(cli: Path, work_root: Path | None, zstd: ctypes.CDLL) -> None:
         check_selected_recovery(cli, legacy, root / "legacy-selected", "café.bin", b"\x00\r\n\x80\xff")
         check_structured_writer(cli, root, zstd)
         check_lzma2_writer(cli, root, zstd)
+        check_ppmd_writer(cli, root, zstd)
         member = "records.bin"
         for version, method, frame, data in COMPOSITIONS:
             archive = root / f"composition-{version}.flzip"
@@ -455,7 +529,8 @@ def main() -> None:
         print(f"compat_interop format=flzip wire_version={version} methods={method} status=passed")
     print("compat_interop format=flzip wire_version=12 methods=14 status=passed")
     print("compat_interop format=flzip wire_version=13 methods=15 status=passed")
-    print("compat_interop format=flzip staged_member_versions=1,6,11,12,13 status=passed")
+    print("compat_interop format=flzip wire_version=14 methods=16 status=passed")
+    print("compat_interop format=flzip staged_member_versions=1,6,11,12,13,14 status=passed")
 
 
 if __name__ == "__main__":

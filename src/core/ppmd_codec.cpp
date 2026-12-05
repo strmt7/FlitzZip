@@ -1,0 +1,210 @@
+#include "core/ppmd_codec.hpp"
+#include "core/ppmd_block.hpp"
+#include "lzma/bounded_sdk_allocator.hpp"
+
+#include "Ppmd7.h"
+
+#include <algorithm>
+#include <array>
+
+namespace flitzzip {
+namespace {
+
+constexpr std::uint64_t kModelFixedBytes = 1024U * 1024U;
+constexpr std::size_t kPpmdCheckpointBytes = 65536U;
+constexpr std::array<unsigned, 4> kPpmdOrders{6U, 8U, 10U, 12U};
+
+// Purpose: Charge the exact model memory tier and fixed callback/owner state.
+// Inputs: Admitted decoded byte count. Outputs: Hard allocator and fixed workspace bound.
+std::uint64_t model_workspace(std::size_t extent) {
+    return native_ppmd_model_bytes(extent) + kModelFixedBytes;
+}
+
+class PpmdModel {
+  public:
+    // Purpose: Own one SDK model and its bounded allocator for sequential independent trials.
+    // Inputs: Exact admitted decoded extent. Outputs: Fully allocated model or throws.
+    explicit PpmdModel(std::size_t extent) : allocator_(model_workspace(extent)) {
+        Ppmd7_Construct(&model_);
+        if (!Ppmd7_Alloc(&model_, native_ppmd_model_bytes(extent), &allocator_)) {
+            throw ArchiveError("native PPMd model allocation failed");
+        }
+    }
+    PpmdModel(const PpmdModel&) = delete;
+    PpmdModel& operator=(const PpmdModel&) = delete;
+    ~PpmdModel() {
+        Ppmd7_Free(&model_, &allocator_);
+    }
+
+    [[nodiscard]] CPpmd7& get() noexcept {
+        return model_;
+    }
+
+  private:
+    BoundedSdkAllocator allocator_;
+    CPpmd7 model_;
+};
+
+class PpmdRangeOutput final : public IByteOut {
+  public:
+    explicit PpmdRangeOutput(std::span<std::byte> destination) : IByteOut{write}, destination_(destination) {}
+    [[nodiscard]] auto size() const noexcept {
+        return size_;
+    }
+    [[nodiscard]] bool overflow() const noexcept {
+        return overflow_;
+    }
+
+  private:
+    // Purpose: Emit one bounded range byte without allocating or throwing across the C interface.
+    // Inputs: SDK stream and emitted byte. Outputs: Appends to the borrowed span or latches overflow.
+    static void write(IByteOutPtr stream, Byte value) noexcept {
+        auto& self = *const_cast<PpmdRangeOutput*>(static_cast<const PpmdRangeOutput*>(stream));
+        if (self.size_ == self.destination_.size()) {
+            self.overflow_ = true;
+        } else {
+            self.destination_[self.size_++] = static_cast<std::byte>(value);
+        }
+    }
+
+    std::span<std::byte> destination_;
+    std::size_t size_ = 0U;
+    bool overflow_ = false;
+};
+
+class PpmdRangeInput final : public IByteIn {
+  public:
+    explicit PpmdRangeInput(std::span<const std::byte> source) : IByteIn{read}, source_(source) {}
+    [[nodiscard]] bool exhausted() const noexcept {
+        return exhausted_;
+    }
+    [[nodiscard]] bool finished() const noexcept {
+        return !exhausted_ && position_ == source_.size();
+    }
+
+  private:
+    // Purpose: Supply a byte from an exact borrowed range stream.
+    // Inputs: SDK stream. Outputs: Next byte or a latched exhausted result, without crossing the C ABI.
+    static Byte read(IByteInPtr stream) noexcept {
+        auto& self = *const_cast<PpmdRangeInput*>(static_cast<const PpmdRangeInput*>(stream));
+        if (self.position_ == self.source_.size()) {
+            self.exhausted_ = true;
+            return 0U;
+        }
+        return std::to_integer<Byte>(self.source_[self.position_++]);
+    }
+
+    std::span<const std::byte> source_;
+    std::size_t position_ = 0U;
+    bool exhausted_ = false;
+};
+
+// Purpose: Limit context-model trials to a fixed, distributed byte-level text score.
+// Inputs: Stable admitted source. Outputs: True when at least 85% of eight 1 KiB samples are printable/whitespace.
+bool ppmd_trial_eligible(std::span<const std::byte> source) noexcept {
+    constexpr std::size_t sample_bytes = 1024U;
+    constexpr std::size_t windows = 8U;
+    std::size_t printable = 0U;
+    for (std::size_t i = 0; i < windows; ++i) {
+        const auto start = (source.size() - sample_bytes) * i / (windows - 1U);
+        for (const auto byte : source.subspan(start, sample_bytes)) {
+            const auto value = std::to_integer<unsigned>(byte);
+            printable += (value >= 32U && value <= 126U) || value == 9U || value == 10U || value == 13U;
+        }
+    }
+    return printable * 100U >= 85U * sample_bytes * windows;
+}
+
+// Purpose: Encode one complete PPMd range frame within the actual incumbent size ceiling.
+// Inputs: Reusable model, source, order, exclusive raw-frame span and borrowed checkpoint.
+// Outputs: Exact raw byte count or empty on overflow; only complete flushed frames can win.
+std::optional<std::size_t> encode_ppmd_trial(CPpmd7& model, std::span<const std::byte> source, unsigned order,
+                                             std::span<std::byte> destination, const ProgressCheckpoint* checkpoint) {
+    PpmdRangeOutput output(destination);
+    Ppmd7_Init(&model, order);
+    model.rc.enc.Stream = &output;
+    Ppmd7z_Init_RangeEnc(&model);
+    const auto* bytes = reinterpret_cast<const Byte*>(source.data());
+    for (std::size_t offset = 0; offset < source.size();) {
+        if (checkpoint && *checkpoint) {
+            (*checkpoint)();
+        }
+        const auto count = std::min(kPpmdCheckpointBytes, source.size() - offset);
+        Ppmd7z_EncodeSymbols(&model, bytes + offset, bytes + offset + count);
+        if (output.overflow()) {
+            return std::nullopt;
+        }
+        offset += count;
+    }
+    Ppmd7z_Flush_RangeEnc(&model);
+    return output.overflow() ? std::nullopt : std::optional{output.size()};
+}
+
+}  // namespace
+
+std::uint64_t estimate_native_ppmd_encode_workspace(std::size_t block_bytes) {
+    return model_workspace(block_bytes) + 2ULL * block_bytes;
+}
+
+std::uint64_t estimate_native_ppmd_decode_workspace(std::size_t block_bytes) {
+    return model_workspace(block_bytes);
+}
+
+std::optional<std::vector<std::byte>> select_native_ppmd_payload(std::span<const std::byte> source,
+                                                                 std::size_t previous_stored_bytes,
+                                                                 const ProgressCheckpoint* checkpoint) {
+    (void)native_ppmd_model_bytes(source.size());
+    if (previous_stored_bytes > source.size()) {
+        throw ArchiveError("native PPMd candidate ceiling exceeds source");
+    }
+    if (previous_stored_bytes <= kNativePpmdMinPayloadBytes || !ppmd_trial_eligible(source)) {
+        return std::nullopt;
+    }
+    PpmdModel owner(source.size());
+    std::vector<std::byte> trial(previous_stored_bytes - 1U);
+    std::optional<std::vector<std::byte>> best;
+    auto ceiling = previous_stored_bytes;
+    for (const auto order : kPpmdOrders) {
+        if (ceiling <= kNativePpmdMinPayloadBytes) {
+            break;
+        }
+        const auto raw =
+            encode_ppmd_trial(owner.get(), source, order, std::span(trial).subspan(1U, ceiling - 2U), checkpoint);
+        if (raw) {
+            trial.front() = static_cast<std::byte>(order);
+            ceiling = *raw + 1U;
+            best.emplace(trial.begin(), trial.begin() + static_cast<std::ptrdiff_t>(ceiling));
+        }
+    }
+    return best;
+}
+
+void restore_native_ppmd_payload(std::span<const std::byte> payload, std::span<std::byte> output) {
+    if (output.size() > kNativePpmdMaxBlockBytes || payload.size() > output.size()) {
+        throw ArchiveError("native PPMd payload extent is outside its limits");
+    }
+    const auto block = BlockDescriptor{.kind = BlockKind::CpuPpmd,
+                                       .uncompressed_len = static_cast<std::uint32_t>(output.size()),
+                                       .encoded_len = static_cast<std::uint32_t>(payload.size())};
+    validate_native_ppmd_header(block, payload);
+    PpmdModel owner(output.size());
+    auto& model = owner.get();
+    PpmdRangeInput input(payload.subspan(kNativePpmdPrefixBytes));
+    Ppmd7_Init(&model, std::to_integer<unsigned>(payload.front()));
+    model.rc.dec.Stream = &input;
+    if (!Ppmd7z_RangeDec_Init(&model.rc.dec) || input.exhausted()) {
+        throw ArchiveError("native PPMd range initialization failed");
+    }
+    for (auto& byte : output) {
+        const auto symbol = Ppmd7z_DecodeSymbol(&model);
+        if (input.exhausted() || symbol < 0 || symbol > 255) {
+            throw ArchiveError("native PPMd frame failed to restore");
+        }
+        byte = static_cast<std::byte>(symbol);
+    }
+    if (!input.finished() || !Ppmd7z_RangeDec_IsFinishedOK(&model.rc.dec)) {
+        throw ArchiveError("native PPMd frame extent differs");
+    }
+}
+
+}  // namespace flitzzip

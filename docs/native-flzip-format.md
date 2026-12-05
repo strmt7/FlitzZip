@@ -136,6 +136,12 @@ explicit:
   native ordinary/structured candidate. Earlier wire versions and
   previous creation modes remain unchanged.
   [Raw LZMA2 method contract](native-lzma2-block.md)
+- Version 14 adds CPU-only PPMd7z blocks as kind 16, selected only by the
+  explicit density-priority CPU profile and only when strictly smaller than
+  its actual preceding winner. The one-byte order prefix precedes a complete
+  raw range stream; model memory follows the decoded extent rather than
+  another stored length. Earlier creation modes remain unchanged.
+  [Exact PPMd method contract](native-ppmd-block.md)
 - Entropy encoding compares a bounded nested portfolio of static, adaptive,
   and Huffman candidates by complete measured block payload. It packs only
   winning entropy tables and preserves baseline bytes on ties. Candidate
@@ -166,7 +172,8 @@ publication, the reader checks every composition's fixed header against its
 declared extent and archive version. It reads at most 52 bytes per composition
 into reusable storage. Version-twelve structured blocks read only their
 two-byte subtype/width prefix. Version-thirteen LZMA2 blocks read their
-one-byte dictionary property; ordinary blocks need no payload read for this check.
+one-byte dictionary property, and version-fourteen PPMd blocks read their
+one-byte order. Ordinary blocks need no payload read for this check.
 Writer inspection, reader preflight and complete-frame parsing share the same
 header admission. Codec bodies, recovered compound payloads and CRCs still
 require their normal downstream validation. Any extension admitting a newer
@@ -175,7 +182,7 @@ after a compound intermediate has been recovered.
 
 ## Wire layout
 
-Versions 1–13 use the following packed records. Integers are unsigned and
+Versions 1–14 use the following packed records. Integers are unsigned and
 little-endian. Field widths in parentheses, stored sizes and offsets are in
 bytes. Read the footer to locate the index. The writer places member payloads
 before the index.
@@ -209,9 +216,9 @@ Explicit CPU verification computes decoded CRCs without retaining a full
 output window when every block supports the direct checksum route.
 Raw bytes are hashed in place. Fill and exact motifs contribute combined
 CRCs without producing a decoded buffer. Deflate, Zstd, structured and
-LZMA2 payloads are decoded into one largest-block scratch allocation per
+LZMA2 and PPMd payloads are decoded into one largest-block scratch allocation per
 worker range and hashed immediately. Their independent CRCs combine in
-decoded order. Exact complete Zstd, structured and LZMA2 frames may reuse
+decoded order. Exact complete Zstd, structured, LZMA2 and PPMd frames may reuse
 an earlier CRC or decoded output in the same worker range, subject to the
 bounded nearby-frame policy. Full extraction materializes the requested
 bytes. These implementation choices do not change the stored CRC or wire
@@ -257,6 +264,7 @@ for its outer method. Its inner stages belong to the payload.
 | 5 | Adaptive prefix | 12 | Byte plane |
 | 6 | Dictionary | 13 | Byte-plane contexts |
 | 14 | CPU structured | 15 | CPU LZMA2 |
+| 16 | CPU PPMd | | |
 
 ## Detection
 

@@ -1,7 +1,7 @@
-# Compile only the original single-threaded LZMA2 encoder members from the
+# Compile only the original single-threaded native encoder members from the
 # already pinned SDK. The existing production decoder/CPU-arch target remains
 # the only implementation of its symbols. No sample tool is built or shipped.
-set(FLITZZIP_LZMA2_ENCODER_MEMBERS
+set(FLITZZIP_NATIVE_SDK_ENCODER_MEMBERS
     "C/Lzma2Enc.c"
     "C/LzmaEnc.c"
     "C/LzFind.c"
@@ -16,8 +16,11 @@ set(FLITZZIP_LZMA2_ENCODER_MEMBERS
     "C/7zTypes.h"
     "C/7zWindows.h"
     "C/Lzma2Dec.h"
-    "C/LzmaDec.h")
-set(FLITZZIP_LZMA2_ENCODER_MEMBER_SHA256
+    "C/LzmaDec.h"
+    "C/Ppmd7Enc.c"
+    "C/Ppmd7.h"
+    "C/Ppmd.h")
+set(FLITZZIP_NATIVE_SDK_ENCODER_MEMBER_SHA256
     "dde44e4ec42bda44d595012bbf0d7de9c414f088a7d99b4b167cd36654a2f5f0"
     "ed1dd46205e3e55c39a2d3daaece5786492a11875150dc6df9dbf1101a244a50"
     "546a2732ef38443ff308f52fb48f9d910886de2a5331622657894617f17efd35"
@@ -32,16 +35,19 @@ set(FLITZZIP_LZMA2_ENCODER_MEMBER_SHA256
     "126c3ce886391042443fcc82764d26be7aacda2298588c6ec9bb7ce8c7b47732"
     "228be01470e87c8cee44ee2e6c1cc2a431ed26ec3a325edfbaa166b7ef4f492e"
     "9f91dc1124b0767ceb77dd084259899bd4bcf88182dba906cdd182ab674fe31c"
-    "3a3b0ece1ba58601a8265a421a91b9720b39ee92ce898fadecb22f052bc3011f")
+    "3a3b0ece1ba58601a8265a421a91b9720b39ee92ce898fadecb22f052bc3011f"
+    "621585e5317d0fc208d3e115e2bc6ae581db4101afedbc48adc03c5db41c1d45"
+    "dbb8572208a5670dd01be9121c3a65870ccc50d82b47dd959f5f811be7f0e459"
+    "0356e2eb0258e3723bf49355d97e52a712a9abfdda60f177410a406353e056dd")
 
 # Purpose: Check the exact extracted encoder source and header graph. Inputs:
 # Build-owned extraction root and output variable name. Outputs: TRUE only when
 # every selected regular source member has its pinned bytes.
-function(flitzzip_lzma2_encoder_members_match root result)
+function(flitzzip_native_sdk_encoder_members_match root result)
   set(matches TRUE)
   set(index 0)
-  foreach(name IN LISTS FLITZZIP_LZMA2_ENCODER_MEMBERS)
-    list(GET FLITZZIP_LZMA2_ENCODER_MEMBER_SHA256 ${index} expected)
+  foreach(name IN LISTS FLITZZIP_NATIVE_SDK_ENCODER_MEMBERS)
+    list(GET FLITZZIP_NATIVE_SDK_ENCODER_MEMBER_SHA256 ${index} expected)
     math(EXPR index "${index} + 1")
     if(NOT EXISTS "${root}/${name}")
       set(matches FALSE)
@@ -62,7 +68,7 @@ endfunction()
 # owner. Inputs: Existing pinned provenance directory and decoder target from
 # the main build. Outputs: A static encoder target; rejects a missing or altered
 # archive/member.
-function(flitzzip_add_lzma2_encoder)
+function(flitzzip_add_native_sdk_encoders)
   set(package_dir
       "${CMAKE_CURRENT_SOURCE_DIR}/third_party/upstream/lzma-sdk/26.06")
   set(package "${package_dir}/lzma2606.7z")
@@ -78,43 +84,47 @@ function(flitzzip_add_lzma2_encoder)
     message(FATAL_ERROR "LZMA SDK encoder provenance archive differs")
   endif()
   set(root "${CMAKE_CURRENT_BINARY_DIR}/lzma-sdk-26.06-encoder")
-  flitzzip_lzma2_encoder_members_match("${root}" matches)
+  flitzzip_native_sdk_encoder_members_match("${root}" matches)
   if(NOT matches)
     file(MAKE_DIRECTORY "${root}")
     execute_process(
       COMMAND "${CMAKE_COMMAND}" -E tar xf "${package}"
-              ${FLITZZIP_LZMA2_ENCODER_MEMBERS}
+              ${FLITZZIP_NATIVE_SDK_ENCODER_MEMBERS}
       WORKING_DIRECTORY "${root}"
       RESULT_VARIABLE extract_result)
     if(NOT extract_result EQUAL 0)
       message(FATAL_ERROR "LZMA SDK encoder member extraction failed")
     endif()
-    flitzzip_lzma2_encoder_members_match("${root}" matches)
+    flitzzip_native_sdk_encoder_members_match("${root}" matches)
     if(NOT matches)
       message(FATAL_ERROR "Extracted LZMA SDK encoder source graph differs")
     endif()
   endif()
   add_library(
-    flitzzip_lzma2_encoder STATIC
-    "${root}/C/Lzma2Enc.c" "${root}/C/LzmaEnc.c" "${root}/C/LzFind.c"
+    flitzzip_native_sdk_encoders STATIC
+    "${root}/C/Lzma2Enc.c"
+    "${root}/C/LzmaEnc.c"
+    "${root}/C/LzFind.c"
     "${root}/C/LzFindOpt.c"
-    "${CMAKE_CURRENT_SOURCE_DIR}/src/core/lzma2_codec.cpp")
+    "${root}/C/Ppmd7Enc.c"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/core/lzma2_codec.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/core/ppmd_codec.cpp")
   target_include_directories(
-    flitzzip_lzma2_encoder PRIVATE "${root}/C"
-                                   "${CMAKE_CURRENT_SOURCE_DIR}/src")
-  target_compile_features(flitzzip_lzma2_encoder PRIVATE cxx_std_20)
-  target_compile_definitions(flitzzip_lzma2_encoder
+    flitzzip_native_sdk_encoders PRIVATE "${root}/C"
+                                         "${CMAKE_CURRENT_SOURCE_DIR}/src")
+  target_compile_features(flitzzip_native_sdk_encoders PRIVATE cxx_std_20)
+  target_compile_definitions(flitzzip_native_sdk_encoders
                              PRIVATE Z7_ST _CRT_SECURE_NO_WARNINGS)
-  target_link_libraries(flitzzip_lzma2_encoder PRIVATE lzma_sdk_7z)
+  target_link_libraries(flitzzip_native_sdk_encoders PRIVATE lzma_sdk_7z)
   if(MSVC)
     target_compile_options(
-      flitzzip_lzma2_encoder
+      flitzzip_native_sdk_encoders
       PRIVATE /wd4244 /wd4267 /wd4334 $<$<COMPILE_LANGUAGE:CXX>:/W4>
               $<$<COMPILE_LANGUAGE:CXX>:/permissive->
               $<$<COMPILE_LANGUAGE:CXX>:/EHsc>)
   else()
     target_compile_options(
-      flitzzip_lzma2_encoder
+      flitzzip_native_sdk_encoders
       PRIVATE -Wno-conversion
               -Wno-sign-conversion
               $<$<COMPILE_LANGUAGE:CXX>:-Wall>

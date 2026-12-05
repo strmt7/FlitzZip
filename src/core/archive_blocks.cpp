@@ -10,6 +10,7 @@
 #include "core/structured/structured_codec.hpp"
 #include "core/structured/structured_memory.hpp"
 #include "core/lzma2_block.hpp"
+#include "core/ppmd_block.hpp"
 
 #include "core/result.hpp"
 #include "zstd/zstd_runtime.hpp"
@@ -40,6 +41,9 @@ void validate_encode_options(const ArchiveCodecOptions& options) {
     validate_codec_block_size(options.block_size);
     if (options.cpu_lzma2 && (!options.cpu_maximum || !options.cpu_structured)) {
         throw ArchiveError("native LZMA2 requires the complete CPU portfolio");
+    }
+    if (options.cpu_ppmd && !options.cpu_lzma2) {
+        throw ArchiveError("native PPMd requires the complete CPU density portfolio");
     }
     if (options.cpu_structured && options.block_size > structured::kResearchMaxBlockBytes) {
         throw ArchiveError("structured CPU mode requires blocks at most 8192 KiB");
@@ -354,6 +358,16 @@ struct CpuEncodeWorkspace {
     std::size_t structured_capacity = 0;
 };
 
+// Purpose: Retain an independently selected, strictly smaller complete CPU payload.
+// Inputs: Current native winner, selected method and optional owned candidate. Outputs: Updated winner or no change.
+void retain_cpu_candidate(EncodedBlockWork& work, BlockKind kind, std::optional<std::vector<std::byte>> candidate) {
+    if (candidate) {
+        work.descriptor.kind = kind;
+        work.descriptor.encoded_len = static_cast<std::uint32_t>(candidate->size());
+        work.payload = std::move(*candidate);
+    }
+}
+
 // Purpose: Trial the explicit structured portfolio against the actual preceding native winner.
 // Inputs: Stable eligible source, current native winner, admitted options and exclusive worker state.
 // Outputs: Replaces the winner only with a strictly smaller complete compact payload.
@@ -370,11 +384,7 @@ void consider_structured_block(std::span<const std::byte> block, EncodedBlockWor
     auto candidate = workspace.structured_codec->select_compact_payload_from_native_reference(
         block, options.cpu_maximum ? structured::Policy::PortfolioMarkers : structured::Policy::PortfolioAdaptive,
         work.descriptor.encoded_len, base_frame_bytes, counters);
-    if (candidate) {
-        work.descriptor.kind = BlockKind::CpuStructured;
-        work.descriptor.encoded_len = static_cast<std::uint32_t>(candidate->size());
-        work.payload = std::move(*candidate);
-    }
+    retain_cpu_candidate(work, BlockKind::CpuStructured, std::move(candidate));
 }
 
 // Purpose: Select a native CPU block representation; preserve cheap exact motif paths.
@@ -440,12 +450,14 @@ EncodedBlockWork encode_cpu_block(std::span<const std::byte> block, const Archiv
     if (use_zstd && options.cpu_structured) {
         consider_structured_block(block, work, options, workspace, base_frame_bytes);
         if (options.cpu_lzma2) {
-            auto candidate = select_native_lzma2_payload(block, work.descriptor.encoded_len, options.encode_checkpoint);
-            if (candidate) {
-                work.descriptor.kind = BlockKind::CpuLzma2;
-                work.descriptor.encoded_len = static_cast<std::uint32_t>(candidate->size());
-                work.payload = std::move(*candidate);
-            }
+            retain_cpu_candidate(
+                work, BlockKind::CpuLzma2,
+                select_native_lzma2_payload(block, work.descriptor.encoded_len, options.encode_checkpoint));
+        }
+        if (options.cpu_ppmd) {
+            retain_cpu_candidate(
+                work, BlockKind::CpuPpmd,
+                select_native_ppmd_payload(block, work.descriptor.encoded_len, options.encode_checkpoint));
         }
     }
     return work;
@@ -771,6 +783,8 @@ void validate_payload_block_metadata(std::span<const std::byte> encoded, const B
         structured::validate_compact_header(block, encoded);
     } else if (block.kind == BlockKind::CpuLzma2) {
         validate_native_lzma2_header(block, encoded);
+    } else if (block.kind == BlockKind::CpuPpmd) {
+        validate_native_ppmd_header(block, encoded);
     }
     if (block.kind == BlockKind::Pattern &&
         (encoded_len < 2 || encoded_len > kMaxGpuPatternBytes || encoded_len >= len)) {
@@ -881,7 +895,8 @@ static void materialize_byte_plane_cpu(std::span<const std::byte> encoded, const
 // Purpose: Identify independent CPU frames where exact encoded equality can avoid a complete decode.
 // Inputs: One admitted top-level encoding kind. Outputs: True for the independently framed full-block methods.
 bool reusable_cpu_frame_kind(BlockKind kind) noexcept {
-    return kind == BlockKind::CpuZstd || kind == BlockKind::CpuStructured || kind == BlockKind::CpuLzma2;
+    return kind == BlockKind::CpuZstd || kind == BlockKind::CpuStructured || kind == BlockKind::CpuLzma2 ||
+           kind == BlockKind::CpuPpmd;
 }
 
 // Purpose: Identify two identical, sufficiently compressed native CPU frames.
@@ -934,6 +949,9 @@ void materialize_cpu_compressed_block(std::span<const std::byte> payload, const 
         return;
     case BlockKind::CpuLzma2:
         restore_native_lzma2_payload(encoded, output);
+        return;
+    case BlockKind::CpuPpmd:
+        restore_native_ppmd_payload(encoded, output);
         return;
     default:
         throw ArchiveError("unsupported native CPU compressed block");
@@ -1094,7 +1112,13 @@ HostPipelineWorkspace cpu_encode_workspace_estimate(std::uint64_t chunk_size, co
             worker_bytes += structured::estimate_encode_workspace(largest_block, options.compression_level);
         }
         if (options.cpu_lzma2) {
-            worker_bytes += estimate_native_lzma2_encode_workspace(largest_block);
+            // SDK candidates are sequential. The retained incumbent is a
+            // single already-admitted payload; the two model owners never coexist.
+            auto sdk_worker_bytes = estimate_native_lzma2_encode_workspace(largest_block);
+            if (options.cpu_ppmd) {
+                sdk_worker_bytes = std::max(sdk_worker_bytes, estimate_native_ppmd_encode_workspace(largest_block));
+            }
+            worker_bytes += sdk_worker_bytes;
         }
     }
     return HostPipelineWorkspace{

@@ -294,7 +294,27 @@ increase the selected stored payload compared with the same
 combined profile. This high-effort profile can take substantially
 more time and memory. A selected LZMA2 method needs a
 version-13-capable reader; if none wins, earlier archive
-versions remain usable. [Raw LZMA2 contract](native-lzma2-block.md)
+versions remain usable. [Raw LZMA2 contract](native-lzma2-block.md).
+
+### Select the density-priority CPU profile
+
+```powershell
+& $FlitzZip compress --force-cpu --cpu-density --workers 1 --verify-after-write --output "density.flzip" -- "path\to\folder"
+```
+
+This explicitly includes all CPU portfolio candidates and adds a
+bounded context-model PPMd trial for text-like blocks. It defaults
+to level nine, requires blocks at most 8192 KiB and cannot be
+combined with the preceding CPU profile switches. It is a density
+choice, not a faster general profile: substantial size savings on
+long text may cost significantly more verification and restoration
+time. Choose the earlier `--cpu-portfolio` for its unchanged
+size/restore tradeoff, or the practical `--cpu-structured` profile
+for lower creation effort. A selected PPMd frame requires a
+version-14-capable reader; if no new candidate wins the prior
+archive bytes and required version remain unchanged.
+[Exact PPMd contract](native-ppmd-block.md) and
+[measured density tradeoff](development/alternate-ordinary-codec-research.md#native-context-model-portfolio-checkpoint).
 
 ### Store repeated files once
 
@@ -592,7 +612,8 @@ FlitzZip prerelease build. [Recovery commands](troubleshooting.md#unix-compress-
 | `--format <name>` | Select creation format or override extraction auto-detection. |
 | `--compression-level <1-9>` | Native FLZIP and CPU ZIP, Gzip, Bzip2, Zstandard, TAR.GZ, TAR.BZ2, TAR.ZST and CPIO.GZ writers. Uncompressed TAR, CPIO, AR and fixed-policy Unix Compress reject it. |
 | `--require-gpu`, `--force-cpu` | Choose one native FLZIP backend. Use forced CPU for recovery, diagnostics or controlled comparisons. |
-| `--cpu-portfolio` | Native FLZIP creation with `--force-cpu`; combined maximum/structured policy plus three bounded LZMA2 trials. |
+| `--cpu-portfolio` | Native FLZIP creation with `--force-cpu`; combined maximum/structured policy plus bounded LZMA2 trials.
+| `--cpu-density` | Native FLZIP with `--force-cpu`; adds text-screened PPMd to the CPU portfolio; readback may be substantially slower. |
 | `--cpu-structured` | Native FLZIP creation with `--force-cpu`; select strictly smaller exact structured block candidates, up to 8192 KiB. May combine with CPU maximum. |
 | `--cpu-maximum` | Native FLZIP creation with `--force-cpu`; independently trials Zstandard 19 and 22 in addition to the requested base effort. |
 | `--workers`, `--inflight`, `--block-size-kib` | Native operation controls; consult `--help` for each command's accepted options and ranges. |

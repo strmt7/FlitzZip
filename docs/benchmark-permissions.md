@@ -87,6 +87,13 @@ commands, exact readbacks, adverse controls and results are in the
 Keep the original notice locally. This is not a managed product runtime,
 permission to ship a comparator or a guarantee of peer format stability.
 
+The separate PPMd raw-frame readback study uses the unmodified installed
+libarchive 3.7.4 library under its BSD-2-Clause and component notices,
+not as a peer timing lane or shipped runtime. The exact local package
+copyright and [upstream license](https://github.com/libarchive/libarchive/blob/v3.7.4/COPYING)
+are retained. Its diagnostic-only executable/library identity is pinned
+in the permission catalog; redistribution remains held.
+
 ## Corpora And Published Material
 
 - **Bike Sharing: eligible under CC BY 4.0.** Hadi Fanaee-T (2013),
@@ -154,8 +161,12 @@ permission to ship a comparator or a guarantee of peer format stability.
   are admitted; no medical analysis, interpretation, reidentification,
   payload sharing or redistribution.
   [Independent lag/channel plan](development/lag-channel-research.md).
-- **Canterbury: eligible for local lossless evaluation and original measurements.**
-  Preserve the publisher's complete fixed corpus and attribution. The
+- **Canterbury: eligible for local lossless evaluation and original measurements,**
+  re-reviewed December 5, 2026. The publisher's
+  [purpose and descriptions](https://corpus.canterbury.ac.nz/purpose.html)
+  invite algorithm testing and explicitly distinguish this historical
+  corpus from comprehensive production-system comparisons.
+  Preserve its complete fixed corpus and attribution. The
   [source and acquisition contract](neutron-public-corpus-benchmark.md)
   records original members, hashes and the RAM-only transport. Payload
   redistribution remains held; the measured study does not distribute files.

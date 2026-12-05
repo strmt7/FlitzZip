@@ -234,6 +234,17 @@
       "evidence": ["https://archive.ics.uci.edu/dataset/235/individual+household+electric+power+consumption", "https://archive.ics.uci.edu/static/public/235/individual%2Bhousehold%2Belectric%2Bpower%2Bconsumption.zip", "https://doi.org/10.24432/C58K54", "https://creativecommons.org/licenses/by/4.0/", "https://creativecommons.org/licenses/by/4.0/legalcode.en"],
       "conditions": ["Attribute Georges Hebrail and Alice Berard (2006), Individual Household Electric Power Consumption, UCI, DOI 10.24432/C58K54 and CC-BY-4.0.", "Record exact source hashes, byte windows and complete-row trimming; preserve missing values and line endings without padding, cycling or generated substitution.", "Do not commit or ship dataset payloads. Publish original numerical measurements with attribution and selection limits; do not imply UCI or creator endorsement."]
     },
+    "libarchive 3.7.4 diagnostic": {
+      "reviewed_on": "2026-12-05",
+      "versions": ["3.7.4"],
+      "binaries": {"libarchive.so.13": "9b8d5d966c7544aeaef792c4a3568ee9ae58f807b9d71922754d024a59ff37b9"},
+      "execute": "allowed",
+      "publish_results": "allowed",
+      "redistribute": "hold",
+      "basis": "The installed libarchive3.7.4 system package retains its BSD-2-Clause and component notices. It is used only as a separate readback library for valid locally generated single-file 7z diagnostic wrappers, not an installed product backend or peer timing lane.",
+      "evidence": ["https://www.libarchive.org/", "https://github.com/libarchive/libarchive/blob/v3.7.4/COPYING", "local system package /usr/share/doc/libarchive13t64/copyright"],
+      "conditions": ["Keep the exact unmodified local library identity and package notices.", "Use valid inert-byte compression roundtrips and publish original numerical/hash observations only.", "Do not bundle or redistribute the diagnostic library or source corpus payloads."]
+    },
     "BIDMCWaveforms": {
       "reviewed_on": "2026-12-05",
       "versions": ["1.0.0"],
@@ -245,11 +256,12 @@
       "conditions": ["Attribute Pimentel, Johnson, Charlton and Clifton (2018), BIDMC PPG and Respiration Dataset 1.0.0, DOI 10.13026/C2208R, Pimentel et al. TBME DOI 10.1109/TBME.2016.2613124, and Pollard et al. PhysioNet Nature Health DOI 10.1038/s44360-026-00096-z; retain the ODC-BY 1.0 license link.", "Use only the original 53 public waveform .dat members; authenticate against the exact publisher SHA256SUMS manifest. Do not acquire clinical metadata, subject identifiers or other dataset files.", "Keep waveform payloads in bounded RAM; do not render, interpret, reidentify, disclose, execute or redistribute constituent data. Publish aggregate or file-level compression measurements and identities only; no medical inference or implied endorsement."]
     },
     "Canterbury": {
+      "reviewed_on": "2026-12-05",
       "execute": "allowed",
       "publish_results": "allowed",
       "redistribute": "hold",
       "basis": "University of Canterbury explicitly supplies this fixed eleven-file corpus for lossless compression evaluation. This admits local benchmarking and original measurements; it does not establish a blanket copyright license for embedded works or program code.",
-      "evidence": ["https://corpus.canterbury.ac.nz/purpose.html", "https://corpus.canterbury.ac.nz/descriptions/", "https://corpus.canterbury.ac.nz/resources/cantrbry.tar.gz"],
+      "evidence": ["https://corpus.canterbury.ac.nz/purpose.html", "https://corpus.canterbury.ac.nz/descriptions/", "https://corpus.canterbury.ac.nz/resources/cantrbry.tar.gz", "https://corpus.canterbury.ac.nz/resources/cantrbry.zip"],
       "conditions": ["Use the original fixed natural corpus with exact bytes and published file lengths; reject mirrors with normalized line endings.", "Attribute Arnold and Bell (1997), A corpus for the evaluation of lossless compression algorithms, DCC 1997.", "Keep payloads in RAM; do not execute constituents, copy embedded source into the product or commit/redistribute corpus files.", "Publish original numerical measurements and disclose corpus age and limited coverage; do not imply university endorsement."]
     },
     "Pythia14M": {

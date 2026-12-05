@@ -4,6 +4,7 @@
 #include "core/byte_plane_block.hpp"
 #include "core/result.hpp"
 #include "core/lzma2_block.hpp"
+#include "core/ppmd_block.hpp"
 #include "core/structured/structured_block.hpp"
 
 #include <algorithm>
@@ -27,6 +28,7 @@ inline constexpr std::size_t encoded_block_version_prefix_bytes(BlockKind kind) 
     case BlockKind::CpuStructured:
         return structured::kCompactPrefixBytes;
     case BlockKind::CpuLzma2:
+    case BlockKind::CpuPpmd:
         return 1U;
     case BlockKind::GpuCompound:
         return kGpuCompoundHeaderBytes;
@@ -59,6 +61,8 @@ inline std::uint32_t minimum_archive_version_for_encoded_header(const BlockDescr
         structured::validate_compact_header(block, prefix);
     } else if (block.kind == BlockKind::CpuLzma2) {
         validate_native_lzma2_header(block, prefix);
+    } else if (block.kind == BlockKind::CpuPpmd) {
+        validate_native_ppmd_header(block, prefix);
     } else if (block.kind == BlockKind::GpuCompound) {
         const auto stages = parse_gpu_compound_header(prefix, block);
         include_stage(stages.inner);

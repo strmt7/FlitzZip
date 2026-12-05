@@ -2,6 +2,7 @@
 #include "core/archive_block_version.hpp"
 #include "core/structured/structured_memory.hpp"
 #include "core/lzma2_block.hpp"
+#include "core/ppmd_block.hpp"
 #include "core/path_text.hpp"
 
 #include "core/archive_encode_batch.hpp"
@@ -91,6 +92,8 @@ struct ArchiveValidationSummary {
     std::uint64_t structured_decoded_bytes = 0;
     std::uint32_t structured_blocks = 0;
     std::uint32_t lzma2_blocks = 0;
+    std::uint32_t ppmd_blocks = 0;
+    std::uint32_t largest_ppmd_block_bytes = 0;
     bool may_share_payloads = false;
 };
 
@@ -147,7 +150,8 @@ PipelineBudget resolve_pipeline_budget(std::uint64_t chunk_size, std::uint32_t r
         // Composed CPU workers' intermediates sum to at most their decoded window; HIP uses one at a time.
         workspace.per_window_bytes = chunk_size;
     }
-    if (validation && (validation->structured_blocks != 0U || validation->lzma2_blocks != 0U)) {
+    if (validation &&
+        (validation->structured_blocks != 0U || validation->lzma2_blocks != 0U || validation->ppmd_blocks != 0U)) {
         // Each worker owns a disjoint block range and its largest retained
         // inverse cannot exceed the total structured extent in that window.
         workspace.per_window_bytes +=
@@ -155,10 +159,16 @@ PipelineBudget resolve_pipeline_budget(std::uint64_t chunk_size, std::uint32_t r
         if (validation->structured_blocks != 0U) {
             workspace.per_worker_bytes = structured::estimate_decode_fixed_workspace();
         }
-        if (validation->lzma2_blocks != 0U) {
-            workspace.per_worker_bytes += kNativeLzma2DecodeWorkspaceBytes;
+        // The independent SDK decoders release their transient owners before
+        // another block is decoded. Only the structured inverse can persist.
+        auto sdk_worker_bytes = validation->lzma2_blocks != 0U ? kNativeLzma2DecodeWorkspaceBytes : 0U;
+        if (validation->ppmd_blocks != 0U) {
+            sdk_worker_bytes =
+                std::max(sdk_worker_bytes, estimate_native_ppmd_decode_workspace(validation->largest_ppmd_block_bytes));
         }
-        workspace.aggregate_workers = std::min(workers, validation->structured_blocks + validation->lzma2_blocks);
+        workspace.per_worker_bytes += sdk_worker_bytes;
+        workspace.aggregate_workers =
+            std::min(workers, validation->structured_blocks + validation->lzma2_blocks + validation->ppmd_blocks);
         workspace.workers_per_window = workspace.aggregate_workers;
     }
     if (compression != nullptr && compression->compression_mode == NativeCompressionMode::NeutronStar) {
@@ -173,7 +183,8 @@ PipelineBudget resolve_pipeline_budget(std::uint64_t chunk_size, std::uint32_t r
              .compression_level = compression->compression_level,
              .cpu_maximum = native_mode_uses_cpu_maximum(compression->compression_mode),
              .cpu_structured = native_mode_uses_cpu_structured(compression->compression_mode),
-             .cpu_lzma2 = native_mode_uses_cpu_lzma2(compression->compression_mode)},
+             .cpu_lzma2 = native_mode_uses_cpu_lzma2(compression->compression_mode),
+             .cpu_ppmd = native_mode_uses_cpu_ppmd(compression->compression_mode)},
             workers);
         if (!compression->force_cpu) {
             // Independent-file CPU fallback retains batch output while encoding its next member.
@@ -695,6 +706,10 @@ std::uint64_t validate_cpu_compressed_payload_metadata(const ArchiveEntry& entry
         validate_native_lzma2_descriptor(block);
         require_dense_payload_offset(entry, block, payload_cursor, "LZMA2");
         return checked_add_u64(payload_cursor, block.encoded_len, "LZMA2 block payload size overflows");
+    case BlockKind::CpuPpmd:
+        validate_native_ppmd_descriptor(block);
+        require_dense_payload_offset(entry, block, payload_cursor, "PPMd");
+        return checked_add_u64(payload_cursor, block.encoded_len, "PPMd block payload size overflows");
     case BlockKind::CpuStructured:
         structured::validate_compact_descriptor(block);
         require_dense_payload_offset(entry, block, payload_cursor, "structured CPU");
@@ -725,6 +740,7 @@ std::uint64_t validate_block_payload_metadata(const ArchiveEntry& entry, const B
     case BlockKind::CpuZstd:
     case BlockKind::CpuStructured:
     case BlockKind::CpuLzma2:
+    case BlockKind::CpuPpmd:
         return validate_cpu_compressed_payload_metadata(entry, block, payload_cursor);
     case BlockKind::Pattern:
         if (block.encoded_len < 2 || block.encoded_len > kMaxGpuPatternBytes ||
@@ -790,13 +806,16 @@ std::uint64_t validate_block_payload_metadata(const ArchiveEntry& entry, const B
 
 // Purpose: Accumulate exact CPU portfolio extent and worker counts for decode admission.
 // Inputs: One admitted descriptor and accumulating archive or selected-member summary.
-// Outputs: Counts only structured/LZMA2 blocks; archive-wide descriptor limits bound the counters.
+// Outputs: Counts structured/LZMA2/PPMd blocks; archive-wide descriptor limits bound the counters.
 void accumulate_cpu_archive_extent(const BlockDescriptor& block, ArchiveValidationSummary& summary) {
     if (block.kind == BlockKind::CpuStructured) {
         summary.structured_decoded_bytes += block.uncompressed_len;
         ++summary.structured_blocks;
     } else if (block.kind == BlockKind::CpuLzma2) {
         ++summary.lzma2_blocks;
+    } else if (block.kind == BlockKind::CpuPpmd) {
+        ++summary.ppmd_blocks;
+        summary.largest_ppmd_block_bytes = std::max(summary.largest_ppmd_block_bytes, block.uncompressed_len);
     }
 }
 

@@ -21,6 +21,7 @@ enum class BlockKind : std::uint8_t {
     GpuBytePlaneContexts = 13,
     CpuStructured = 14,
     CpuLzma2 = 15,
+    CpuPpmd = 16,
 };
 
 // First native version defining a wire kind; zero means unknown, never version one.
@@ -56,6 +57,8 @@ inline constexpr std::uint32_t minimum_archive_version_for_kind(BlockKind kind) 
         return 12U;
     case BlockKind::CpuLzma2:
         return 13U;
+    case BlockKind::CpuPpmd:
+        return 14U;
     }
     return 0U;
 }
@@ -64,7 +67,7 @@ inline constexpr std::uint32_t minimum_archive_version_for_kind(BlockKind kind) 
 // Inputs: Native wire encoding kind. Outputs: True for every CPU-only compression method.
 inline constexpr bool is_cpu_compressed_kind(BlockKind kind) noexcept {
     return kind == BlockKind::Deflate || kind == BlockKind::CpuZstd || kind == BlockKind::CpuStructured ||
-           kind == BlockKind::CpuLzma2;
+           kind == BlockKind::CpuLzma2 || kind == BlockKind::CpuPpmd;
 }
 
 // Purpose: Group the two versioned sparse GPU encodings without conflating their period limits.

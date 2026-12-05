@@ -33,9 +33,10 @@ Python's standard-library raw LZMA2 decoder provides independent
 fixture and corpus readback.
 
 The existing [FLZIP index and footer](native-flzip-format.md)
-carry version 13 only if this method is selected. An older reader
-rejects that required version. When the portfolio does not select
-LZMA2, the earlier native bytes and minimum version remain unchanged.
+require at least version 13 when this method is selected. An older
+reader rejects that required version. When no LZMA2 candidate wins, the existing portfolio retains earlier
+native bytes and minimum version. The separate
+[density profile](native-ppmd-block.md) can additionally select PPMd.
 
 ## Explicit CPU portfolio
 

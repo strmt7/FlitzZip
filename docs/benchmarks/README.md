@@ -15,7 +15,8 @@ defines equal settings, complete container bytes, correctness and uncertainty.
 | [Neutron Govdocs1](data/neutron-govdocs1.json) | All 991 original thread0 files, one complete actual HIP pass, 1 MiB blocks |
 | [Canterbury standard formats](data/canterbury-standard-reference.json) | Fixed independent ZIP, gzip, bzip2 and XZ size references with RAM readback |
 | [Pythia14M standard formats](data/pythia-standard-reference.json) | Fixed complete-checkpoint size references with RAM readback |
-| [Native CPU peer development](data/cpu-native-peer-dec05.json) | Full Canterbury 154 sizes and 216 repeated native/Zstd application outcomes, exact readback |
+| [Native CPU peer development](cpu-native-peer-dec05.json) | Full Canterbury 154 sizes and 216 repeated native/Zstd application outcomes, exact readback |
+| [Native CPU density development](cpu-native-density-dec05.json) | 36 exact dual-profile sizes, 66 integration-candidate, 36 final routing and 40 portfolio recheck outcomes |
 
 Neutron records preserve source, binary, corpus and tool identities, every
 observation and actual completion time. Payloads remain in RAM. Comparative

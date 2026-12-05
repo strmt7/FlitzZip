@@ -43,6 +43,7 @@ struct ArchiveCodecOptions {
     bool cpu_maximum = false;
     bool cpu_structured = false;
     bool cpu_lzma2 = false;
+    bool cpu_ppmd = false;
     // Optional borrowed callback; the synchronous caller owns it until workers join.
     // Concurrent invocations must be supported by the caller.
     const ProgressCheckpoint* encode_checkpoint = nullptr;

@@ -167,6 +167,7 @@ ArchiveCodecOptions cpu_archive_codec_options(const GpuCodecOptions& options) {
         .cpu_maximum = native_mode_uses_cpu_maximum(options.compression_mode),
         .cpu_structured = native_mode_uses_cpu_structured(options.compression_mode),
         .cpu_lzma2 = native_mode_uses_cpu_lzma2(options.compression_mode),
+        .cpu_ppmd = native_mode_uses_cpu_ppmd(options.compression_mode),
         .encode_checkpoint = &options.encode_checkpoint,
     };
 }
@@ -183,7 +184,8 @@ void validate_native_compression_policy(NativeCompressionMode mode, int level, b
         throw ArchiveError("unknown native compression mode");
     }
     if (native_mode_uses_cpu_lzma2(mode) && (!force_cpu || require_gpu)) {
-        throw ArchiveError("CPU portfolio mode requires explicit CPU-only execution");
+        throw ArchiveError(native_mode_uses_cpu_ppmd(mode) ? "CPU density mode requires explicit CPU-only execution"
+                                                           : "CPU portfolio mode requires explicit CPU-only execution");
     }
     if ((native_mode_uses_cpu_maximum(mode) || native_mode_uses_cpu_structured(mode)) && (!force_cpu || require_gpu)) {
         throw ArchiveError(native_mode_uses_cpu_structured(mode)

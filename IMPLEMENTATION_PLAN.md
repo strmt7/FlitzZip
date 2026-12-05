@@ -136,10 +136,20 @@ lower in verified-create median wall time than their strongest
 measured Zstd lane. Preserve four ordinary size losses, every
 low-effort speed loss and slower complete native recovery.
 [Practical peer evidence](docs/development/structured-profile-promotion.md#actual-native-practical-profile-peer-comparison)
+The bounded PPMd context-model candidate now extends the
+separate explicit `--cpu-density` profile with kind 16/version 14,
+preserving the earlier CPU portfolio because long-text readback
+is substantially slower with this coder. All 432 raw feasibility
+frames and 36 actual native archives restore exactly; 14 win with
+19.15% median reduction, and the other 22 complete hashes are identical.
+The full Canterbury native density profile is now 19.36% smaller than the
+best tested Zstd aggregate (10/11 wins) and 0.66% smaller than the
+source-matched best tested peer aggregate (9/11 wins).
+[Context-model checkpoint](docs/development/alternate-ordinary-codec-research.md#native-context-model-portfolio-checkpoint)
 The independent [lag/channel CPU research](docs/development/lag-channel-research.md)
-and bounded PPMd candidate are next. Keep defaults unchanged and
-defer physical CPU/GPU qualification until the reference machine
-is available.
+and practical unique-input decode optimization remain next.
+Keep defaults unchanged and defer physical CPU/GPU qualification
+until the reference machine is available.
 [Reusable engine checkpoint](docs/development/structured-profile-promotion.md#reusable-engine-checkpoint)
 
 The optional non-installed research now materializes exact structured

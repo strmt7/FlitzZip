@@ -26,7 +26,7 @@ using Path = std::filesystem::path;
 using Kind = flitzzip::BlockKind;
 
 // Published wire minima are independent of the implementation capability dispatch.
-constexpr std::array<std::uint32_t, 16> kWireMinimumVersions{1, 1, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13};
+constexpr std::array<std::uint32_t, 17> kWireMinimumVersions{1, 1, 1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14};
 
 // Independently packed little-endian index: one raw "bin" entry containing "foo".
 constexpr std::array<unsigned char, 68> kIndexWire{83, 85, 90, 80, 1, 0, 0, 0, 1,  0,   0,   0,   3, 0, 98, 105, 110,
@@ -110,7 +110,7 @@ class LimitedIndexOutput final : public std::streambuf {
 // Purpose: Select the version in an independently packed raw index without invoking the production writer.
 // Inputs: One readable version. Outputs: Exact small wire fixture with only the version byte changed.
 std::string index_wire_fixture(std::uint32_t version) {
-    REQUIRE_TRUE(version >= 1U && version <= 13U);
+    REQUIRE_TRUE(version >= 1U && version <= 14U);
     std::string bytes(kIndexWire.begin(), kIndexWire.end());
     bytes[4] = static_cast<char>(version);
     return bytes;

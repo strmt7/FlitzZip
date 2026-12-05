@@ -276,6 +276,7 @@ class ComparatorPreflightTests(unittest.TestCase):
                 ("DiskSpd diagnostic", "2.3"),
                 ("fio 3.43 cloud diagnostic", "3.43"),
                 ("BIDMCWaveforms", "1.0.0"),
+                ("libarchive 3.7.4 diagnostic", "3.7.4"),
             ):
                 for action in ("execute", "publish_results"):
                     comparators.require_permission(subject, action, version=version)
@@ -285,8 +286,10 @@ class ComparatorPreflightTests(unittest.TestCase):
                     comparators.require_permission(subject, "redistribute", version=version)
             for action in ("execute", "publish_results"):
                 comparators.require_permission("HouseholdPower", action)
-            with self.assertRaises(ValueError):
-                comparators.require_permission("HouseholdPower", "redistribute")
+                comparators.require_permission("Canterbury", action)
+            for subject in ("HouseholdPower", "Canterbury"):
+                with self.assertRaises(ValueError):
+                    comparators.require_permission(subject, "redistribute")
             for subject, version in (("Zstd", "1.5.7"), ("Hyperfine", "2.0.0")):
                 with self.assertRaises(ValueError):
                     comparators.require_permission(subject, "execute", version=version)
