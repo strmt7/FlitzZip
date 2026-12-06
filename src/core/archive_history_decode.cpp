@@ -329,8 +329,8 @@ OperationStats read_history(std::istream& input, const AdmittedHistoryIndex& adm
     if (options.gpu_required) {
         throw ArchiveError("history archives require a CPU decoder");
     }
-    const auto preparation =
-        destination ? make_archive_validation_checkpoint(observer) : make_archive_verification_checkpoint(observer);
+    const auto preparation = destination ? make_borrowed_archive_validation_checkpoint(std::cref(observer))
+                                         : make_archive_verification_checkpoint(observer);
     const auto& index = admitted.index;
     const auto* selected = member ? &find_member(index, *member, preparation) : nullptr;
     admit_decode_memory(admitted, selected);

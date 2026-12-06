@@ -28,6 +28,7 @@ defines equal settings, complete container bytes, correctness and uncertainty.
 | [Native CPU prefix foundation](cpu-native-prefix-foundation-dec06.json) | 298 actual changed-member pairs, 596 independently exact native frames, nine exact prior folders and 70/120 profile controls |
 | [Direct CPU history reader](cpu-native-history-reader-dec06.json) | Raw/compressed independent version-18 fixtures, 17 focused tests, nine byte-exact prior folders and 70 exact native standard controls |
 | [Direct CPU history writer](cpu-native-history-writer-dec06.json) | 56 actual source-matched workflows, four additional Zstd patch peers, six independently exact version-18 archives, nine unchanged folders and 70/120 prior-profile controls |
+| [Exact history incumbent cutoff](cpu-native-history-cutoff-dec06.json) | 37 archive-identical actual runs, eight full/selected controls, 25.63–50.26% less real-history 4 MiB creation time, nine prior folders and 70/120 earlier profile controls |
 
 Neutron records preserve source, binary, corpus and tool identities, every
 observation and actual completion time. Payloads remain in RAM. Comparative

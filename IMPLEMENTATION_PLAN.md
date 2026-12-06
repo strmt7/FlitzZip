@@ -282,9 +282,11 @@ three real histories, native is 5.03–13.13% smaller than strongest
 measured Zstd and 2.69–11.15% smaller than solid 7z; 1 MiB reduces
 selected work with retained narrow 7z loss. Both opaque archives
 retain exact ordinary fallback bytes. Density creation and full
-restore are slower; next use the exact monotone incumbent-size
-lower bound to stop comparison after the candidate is proven
-smaller, then research a separate practical history policy.
+restore are slower. The exact monotone incumbent-size cutoff now
+retains all eight prior history images in 37 actual runs, with
+25.63–50.26% less 4 MiB verified creation time in matched real
+history measurements. Next research a separate practical history
+policy with faster prefix/slab choices and exact ordinary fallback.
 The unadjusted official Zstd 1.6 `--max` workspace estimate is
 16.005 GiB, beyond current available memory; defer that tier.
 No existing default or GPU changes.

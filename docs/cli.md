@@ -411,8 +411,10 @@ history candidate must save at least 1% and 1024 bytes over the
 actual ordinary archive before version 18 is selected.
 
 This explicit density profile can take substantially longer to create
-because it compares complete alternatives, and its larger slabs
-increase selected-file decoded work. Full CPU recovery visits each
+because it compares alternatives. It stops ordinary work early only
+when the already-written payload proves the complete history candidate
+must win; otherwise it completes the exact ordinary incumbent. Its
+larger slabs increase selected-file decoded work. Full CPU recovery visits each
 unique literal/reference only once and selected extraction follows
 only its own bounded chain. No older archive version, normal profile,
 or GPU route changes. [Version-18 contract](native-flzip-format.md#history-recipe-layout-version-18)

@@ -1424,11 +1424,13 @@ void validate_native_create_options(const CompressOptions& options) {
 
 // Purpose: Encode the admitted manifest in its stable order with independent, batch or packed payload ownership.
 // Inputs: Original manifest, resolved CPU/codec policy and exclusive private archive/progress state.
-// Outputs: Completed index entries and payload bytes; owns any operation-local reuse caches until all entries finish.
-void compress_manifest_entries(const Manifest& manifest, const CompressOptions& options, const PipelineBudget& budget,
+// Outputs: True for a completed ordinary payload; false when its monotone lower bound proves history wins.
+// Local reuse caches release on either return.
+bool compress_manifest_entries(const Manifest& manifest, const CompressOptions& options, const PipelineBudget& budget,
                                const std::shared_ptr<GpuTelemetry>& gpu_telemetry, std::ofstream& output,
                                ArchiveIndex& index, OperationStats& stats, ProgressState& progress,
-                               const ProgressCallback& progress_callback, const std::filesystem::path& staging_path) {
+                               const ProgressCallback& progress_callback, const std::filesystem::path& staging_path,
+                               std::optional<std::uint64_t> incumbent_minimum) {
     std::uint64_t archive_block_count = 0;
     std::optional<ArchiveFileReuse> reuse;
     std::unique_ptr<ArchiveStreamReuse> stream_reuse;
@@ -1442,6 +1444,11 @@ void compress_manifest_entries(const Manifest& manifest, const CompressOptions& 
     while (entry_index < manifest.entries.size()) {
         if (progress.cancelled()) {
             throw ArchiveError("operation cancelled");
+        }
+        // A complete history candidate is already available. Ordinary payload
+        // bytes can only grow and its index/footer are not yet written.
+        if (incumbent_minimum && stream_position(output) >= *incumbent_minimum) {
+            return false;
         }
         const auto remaining_entries = std::span(manifest.entries).subspan(entry_index);
         const auto packed_count = archive_packed_group_count(remaining_entries, options);
@@ -1487,6 +1494,7 @@ void compress_manifest_entries(const Manifest& manifest, const CompressOptions& 
 
     reuse.reset();
     stream_reuse.reset();
+    return true;
 }
 
 // Purpose: Construct an optional complete history archive before writing its exact ordinary incumbent.
@@ -1511,21 +1519,42 @@ prepare_history_candidate(const std::vector<std::string>& roots, const Manifest&
     return candidate;
 }
 
-// Purpose: Promote only a meaningful complete history size improvement over the actual ordinary incumbent.
-// Inputs: Candidate transaction and closed private ordinary archive. Outputs: Retains or replaces the private
-// incumbent.
-void promote_history_candidate(std::unique_ptr<FilePublishTransaction>& candidate,
+// Purpose: Derive the exact minimum incumbent satisfying both previous history promotion thresholds.
+// Inputs: Complete candidate archive extent (bounded to the history source and recipe limits).
+// Outputs: Smallest ordinary extent for which history saves at least 1% and 1024 bytes.
+std::uint64_t history_minimum_incumbent(std::uint64_t history_bytes) {
+    const auto percent = history_bytes / 99U + (history_bytes % 99U != 0U);
+    return history_bytes + std::max<std::uint64_t>(1024U, percent);
+}
+
+// Purpose: Promote the complete history candidate against the same exact incumbent size threshold.
+// Inputs: Candidate transaction and closed private ordinary payload/archive. Outputs: True if candidate replaces it.
+bool promote_history_candidate(std::unique_ptr<FilePublishTransaction>& candidate,
                                const std::filesystem::path& incumbent) {
     if (!candidate) {
-        return;
+        return false;
     }
     const auto ordinary_bytes = regular_file_size(incumbent);
     const auto history_bytes = regular_file_size(candidate->staging_path());
-    const auto minimum_saving = std::max<std::uint64_t>(1024U, (ordinary_bytes + 99U) / 100U);
-    if (ordinary_bytes >= minimum_saving && history_bytes <= ordinary_bytes - minimum_saving) {
+    const bool selected = ordinary_bytes >= history_minimum_incumbent(history_bytes);
+    if (selected) {
         candidate->commit(true);
     }
     candidate.reset();
+    return selected;
+}
+
+// Purpose: Complete original logical progress after the already complete history candidate is proven to win.
+// Inputs: Progress from the partial ordinary comparison and the original complete candidate.
+// Outputs: Exactly completed logical byte/member counters, without counting the same source twice.
+void complete_history_progress(ProgressState& progress, const ProgressCallback& observer) {
+    const auto snapshot = progress.snapshot();
+    progress.add_bytes(snapshot.total_bytes - snapshot.processed_bytes);
+    for (auto i = snapshot.completed_entries; i < snapshot.total_entries; ++i) {
+        progress.finish_entry();
+    }
+    progress.set_note("History candidate selected");
+    publish_progress(progress, observer);
 }
 
 }  // namespace
@@ -1607,16 +1636,23 @@ OperationStats compress_flzip(const std::vector<std::filesystem::path>& sources,
     stats.entries = manifest.entries.size();
     stats.workers = budget.workers;
     stats.inflight_chunks = budget.inflight_chunks;
-    compress_manifest_entries(manifest, options, budget, gpu_telemetry, output, index, stats, progress,
-                              progress_callback, publication.staging_path());
+    const auto incumbent_minimum =
+        history_candidate
+            ? std::optional(history_minimum_incumbent(regular_file_size(history_candidate->staging_path())))
+            : std::nullopt;
+    const bool ordinary_complete =
+        compress_manifest_entries(manifest, options, budget, gpu_telemetry, output, index, stats, progress,
+                                  progress_callback, publication.staging_path(), incumbent_minimum);
     publish_progress(progress, progress_callback);
-    index.index_offset = stream_position(output);
-    if (!options.compact_index ||
-        !try_write_compact_archive_index(output, index, make_cancellation_checkpoint(progress, progress_callback))) {
-        write_archive_index(output, index);
+    if (ordinary_complete) {
+        index.index_offset = stream_position(output);
+        if (!options.compact_index || !try_write_compact_archive_index(
+                                          output, index, make_cancellation_checkpoint(progress, progress_callback))) {
+            write_archive_index(output, index);
+        }
+        index.index_size = stream_position(output) - index.index_offset;
+        write_flzip_footer(output, index);
     }
-    index.index_size = stream_position(output) - index.index_offset;
-    write_flzip_footer(output, index);
     output.flush();
     if (!output) {
         throw ArchiveError("failed to finalize archive");
@@ -1625,7 +1661,13 @@ OperationStats compress_flzip(const std::vector<std::filesystem::path>& sources,
     if (!output) {
         throw ArchiveError("failed to close finalized archive");
     }
-    promote_history_candidate(history_candidate, publication.staging_path());
+    const bool history_selected = promote_history_candidate(history_candidate, publication.staging_path());
+    if (!ordinary_complete) {
+        if (!history_selected) {
+            throw ArchiveError("history incumbent lower bound differs");
+        }
+        complete_history_progress(progress, progress_callback);
+    }
     stats.output_bytes = regular_file_size(publication.staging_path());
     stats.gpu_runtime = snapshot_gpu_telemetry(*gpu_telemetry);
 

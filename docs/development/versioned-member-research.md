@@ -516,19 +516,55 @@ measured peers cover Zstd 1/5/19/22 and `--long=27` 5/19/22.
 [Official CLI implementation](https://github.com/meta/zstd/blob/v1.6.0/programs/zstdcli.c)
 and [official CLI options](https://github.com/meta/zstd/blob/v1.6.0/programs/zstd.1.md).
 
-### Next exact speed improvement
+### Exact incumbent cutoff checkpoint
 
 The complete history candidate already exists before ordinary comparison.
 When the ordinary payload alone reaches `H + max(1024, ceil(H/99))`,
 where `H` is the complete history candidate extent, the existing
 1%/1024-byte rule must select history regardless of any subsequent
-ordinary payload/index bytes. Stop only at a completed entry/group
-boundary, close the partial private incumbent and publish the complete
-candidate through normal readback. Retain exact archive SHA-256 and
-full fallback; qualify the optimization against the current product
-with matched timing, including opaque and tiny losing candidates.
-Then research a separate practical history policy with bounded lower
+ordinary payload/index bytes. The writer now stops only at a completed
+entry/group boundary, closes the partial private incumbent and publishes
+the complete candidate through normal readback. Otherwise it completes
+the previous ordinary archive and applies the exact same threshold.
+Logical progress completes from the already captured source snapshot
+without counting originals twice. A stateful selected-recovery observer
+is also borrowed across preparation and decode rather than copied.
+Neither change alters the recipe or payload.
+
+All 37 actual create/readback runs reproduce the earlier complete archive
+SHA-256 across both targets, and all eight new profiles recover their full
+and two selected originals exactly. The six version-18 archives again
+pass independent literal/target recovery. The threshold identity was
+checked at adjacent incumbent boundaries for 1,000,003 candidate extents.
+
+| History, slab target | Previous verified create | Cutoff verified create | Less wall time |
+| --- | ---: | ---: | ---: |
+| Authored, 4 MiB (one matched pair) | 145.828 s | 72.532 s | 50.26% |
+| Zstd source, 4 MiB (three matched pairs) | 50.136 s | 35.623 s | 28.95% |
+| LZ4 source, 4 MiB (three matched pairs) | 19.652 s | 14.616 s | 25.63% |
+| Authored, 1 MiB (earlier receipt) | 132.006 s | 66.110 s | 49.92% |
+| Zstd source, 1 MiB (earlier receipt) | 46.637 s | 33.275 s | 28.65% |
+| LZ4 source, 1 MiB (earlier receipt) | 19.388 s | 14.352 s | 25.97% |
+
+For the three-pair measurements, old/new ranges are disjoint in
+favor of the cutoff. Both opaque five-pair ranges overlap (4 MiB
+medians 0.695/0.721 s, 1 MiB 0.701/0.702 s); no speed claim for
+the exact opaque fallback. These are cloud development measurements,
+not physical reference-machine qualification. The density profile
+still costs more time than the strongest Zstd peer.
+
+All nine prior packed-plus-compact folders and 70 standard/120 practical
+controls retain their complete archive bytes and applicable independent
+recovery. Twenty of 21 ordinary timing ranges overlap; the remaining
+project-control verification range is lower for the new reader.
+All 24 practical timing ranges overlap. The optional research build
+on/off reproduces the exact CLI binary.
+[Cutoff development receipt](../benchmarks/cpu-native-history-cutoff-dec06.json).
+
+Next research a separate practical history policy with bounded lower
 prefix effort, faster literal slabs and its own exact ordinary incumbent.
+The same direct recipe should support a different existing CPU block
+portfolio without new wire methods or a density regression.
 
 ### 4. Acceptance gate
 

@@ -200,6 +200,36 @@ continues to use its pinned 1.5.7 runtime. [Zstandard 1.6.0 release](https://git
 4. Evaluate a Zstandard runtime update through an isolated app-local Windows build. Port the local adaptations on the candidate and run the pinned legacy cases, streamed exact-size tests and independent current and older readers. Compare complete restored output and application throughput using the same build configuration. Keep the 1.5.7 package as the rollback control. [Pinned runtime tests](https://github.com/strmt7/FlitzZip/blob/d09cbf27ae2c5d0e45535fa7ab703b1092f15100/cmake/ZstdTests.cmake)
 5. Replay the sequential, partial and repeated request controls on representative user datasets with explicit encode and decoded-cache budgets. Measure cold and warm storage latency and verification separately from byte counts. Compare both caps to fixed output and include a whole-frame fallback for data that relies on long matches. Use the existing native index and ordinary Windows restore contract before proposing any on-disk change.
 
+## December 6 format-aware CPU research direction
+
+The October 21, 2026 [Zstd prefilter proposal](https://github.com/meta/zstd/issues/4857)
+and its November 14 discussion distinguish reversible domain-specific
+preprocessing from the general Zstd bitstream. Participants describe
+workload-dependent branch and stride filters with measured fallback.
+This is a community proposal, not a released upstream capability or
+an independently reproduced performance result. FlitzZip already has
+explicit structured numeric candidates; do not copy the proposal's
+implementation or transfer its numbers.
+
+The [official LZMA SDK](https://www.7-zip.org/sdk.html) records the
+November 6, 2026 release 26.06 and earlier ARM64/RISC-V filter additions.
+The [XZ BCJ API](https://tukaani.org/xz/liblzma-api/bcj_8h.html) explains
+the reversible architecture-specific offset and alignment requirements.
+Use the already pinned SDK and actual complete CPU payloads to investigate
+whole-block and section-local branch filtering of genuine benign
+Windows executables, with independently checked inverses. Freeze held-out
+binary, text, numeric and opaque controls; compare actual current native
+portfolio and pinned Zstd frames at matched settings. Admit an explicit
+candidate only for complete measured savings and bounded decode work,
+not a general filter or default policy change. No GPU qualification or
+new runtime dependency is implied.
+
+All four primary research pages for the next round (including the
+[LoopDelta author publication](https://mingzhe-zhang.github.io/publications/tos2025))
+were read through the repository's Crawl4AI tool. LoopDelta motivates
+bounded earlier-history locality and read-aware reference selection;
+its backup-system results do not establish FlitzZip archive performance.
+
 ## Access And Evidence Limits
 
 PCMag and TechPowerUp returned `Blocked by robots.txt` through the text reader.

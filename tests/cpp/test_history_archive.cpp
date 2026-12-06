@@ -216,7 +216,17 @@ TEST_CASE(flzip_history_native_writer) {
     auto options = history_options();
     const auto baseline = compress_flzip(roots, incumbent, options);
     options.history = true;
-    const auto written = compress_flzip(roots, history, options);
+    bool selected_early = false;
+    ProgressSnapshot completed;
+    const auto written = compress_flzip(roots, history, options, [&](const ProgressSnapshot& snapshot) {
+        if (snapshot.operation == OperationKind::Compress) {
+            selected_early |= snapshot.note == "History candidate selected";
+            completed = snapshot;
+        }
+    });
+    REQUIRE_TRUE(selected_early);
+    REQUIRE_EQ(completed.total_bytes, completed.processed_bytes);
+    REQUIRE_EQ(completed.total_entries, completed.completed_entries);
     REQUIRE_TRUE(written.output_bytes + 1024U < baseline.output_bytes);
     const auto inspected = inspect_flzip(history);
     REQUIRE_EQ(inspected.flzip->wire_version, kFlitzZipHistoryVersion);
@@ -296,6 +306,28 @@ TEST_CASE(flzip_history_cancellation_preserves_destination) {
     }
     REQUIRE_TRUE(cancelled);
     REQUIRE_EQ(read_original(target), prior);
+}
+
+// Purpose: Preserve one stateful observer identity throughout history metadata and selected decode.
+// Inputs: Independent complete history fixture and mutable observation counter.
+// Outputs: Exact selected bytes and strictly increasing observer sequence without copied target state.
+TEST_CASE(flzip_history_selected_observer_identity) {
+    ScopedTestDirectory cleanup{test_temp_dir("flzip-history-observer")};
+    const auto fixture = make_fixture();
+    const auto archive = cleanup.path / "history.flzip";
+    write_fixture(fixture, archive);
+    std::vector<unsigned> observations;
+    ProgressCallback observer = [count = 0U, &observations](const ProgressSnapshot&) mutable {
+        observations.push_back(++count);
+    };
+    const ExtractOptions options{.gpu_required = false, .force_cpu = true};
+    const auto out = cleanup.path / "out";
+    extract_flzip_member(archive, out, "v3/file.bin", options, observer);
+    REQUIRE_EQ(read_original(out / "v3" / "file.bin"), fixture.originals[4]);
+    REQUIRE_TRUE(observations.size() > 1U);
+    for (std::size_t i = 0; i < observations.size(); ++i) {
+        REQUIRE_EQ(observations[i], i + 1U);
+    }
 }
 
 }  // namespace
