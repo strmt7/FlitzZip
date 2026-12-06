@@ -475,15 +475,15 @@ std::vector<HANDLE> pin_directory_chain(const std::filesystem::path& directory, 
 
 class ScopedDirectoryChain {
   public:
-    // Purpose: Pin existing source parents for a handle-bound move without creating missing directories.
-    // Inputs: `directory` is the normalized absolute parent of a private staged file.
-    // Outputs: Owns all parent locks or throws before the source file is opened.
-    explicit ScopedDirectoryChain(const std::filesystem::path& directory)
-        : handles_(pin_directory_chain(directory, false)) {}
+    // Purpose: Pin parent directories for a handle-bound move or timestamp restoration.
+    // Inputs: Normalized absolute parent; `create_missing` is true only for final output parents.
+    // Outputs: Owns all parent locks or throws before the file is opened.
+    explicit ScopedDirectoryChain(const std::filesystem::path& directory, bool create_missing = false)
+        : handles_(pin_directory_chain(directory, create_missing)) {}
     ScopedDirectoryChain(const ScopedDirectoryChain&) = delete;
     ScopedDirectoryChain& operator=(const ScopedDirectoryChain&) = delete;
 
-    // Purpose: Release source-parent locks after publication or failure.
+    // Purpose: Release parent-directory locks after publication or failure.
     // Inputs: The handles owned by this chain.
     // Outputs: Closes every owned handle once without throwing.
     ~ScopedDirectoryChain() {
@@ -590,6 +590,14 @@ void prepare_quarantine_payload(const std::filesystem::path& path) {
         throw ArchiveError("unable to normalize private quarantine payload attributes");
 }
 
+// Purpose: Flush the fully written payload before any final publication.
+// Inputs: Open verified writable payload. Outputs: Returns after flush or throws before moving final bytes.
+void flush_verified_payload(HANDLE payload) {
+    if (FlushFileBuffers(payload) == 0) {
+        throw ArchiveError("failed to flush verified publication payload");
+    }
+}
+
 // Purpose: Rename an open payload through a path whose complete parent chain remains pinned.
 // Inputs: `payload` is the exact staged file, `target` has pinned reparse-free parents, and `overwrite` controls
 // replacement. Outputs: Atomically moves the file or throws while all parent identities remain locked.
@@ -619,20 +627,21 @@ void rename_payload_to_pinned_path(HANDLE payload, const std::filesystem::path& 
 
 #endif
 
-// Purpose: Transfer one private quarantine file into a verified per-file publication transaction.
+// Purpose: Publish one complete file from the operation-owned extraction quarantine.
 // Inputs: `source` is a protected ordinary file, `target` is its validated final path, and `overwrite` is policy.
-// Outputs: Windows moves the exact file without copying payload bytes; other validation hosts copy boundedly.
-// Throws without exposing a partial target; Windows rejects linked files and holds both parent chains during moves.
+// Outputs: Windows flushes and moves the existing private file directly; other hosts copy boundedly.
+// All final file publication remains atomic and both Windows parent chains remain pinned during the move.
 void publish_quarantine_file(const std::filesystem::path& source, const std::filesystem::path& target, bool overwrite) {
-    FilePublishTransaction transaction(target);
 #ifdef _WIN32
-    {
-        const ScopedDirectoryChain source_parents(normalized_absolute_path(source).parent_path());
-        prepare_quarantine_payload(source);
-        ScopedHandle payload(open_verified_payload(source));
-        rename_payload_to_pinned_path(payload.get(), transaction.staging_path(), false);
-    }
+    const auto absolute_target = normalized_absolute_path(target);
+    const ScopedDirectoryChain target_parents(absolute_target.parent_path(), true);
+    const ScopedDirectoryChain source_parents(normalized_absolute_path(source).parent_path());
+    prepare_quarantine_payload(source);
+    ScopedHandle payload(open_verified_payload(source));
+    flush_verified_payload(payload.get());
+    rename_payload_to_pinned_path(payload.get(), absolute_target, overwrite);
 #else
+    FilePublishTransaction transaction(target);
     const auto pinned_source = pin_source_file(source);
     std::ifstream input(pinned_source.path(), std::ios::binary);
     std::ofstream output(transaction.staging_path(), std::ios::binary);
@@ -656,8 +665,8 @@ void publish_quarantine_file(const std::filesystem::path& source, const std::fil
     if (!output) {
         throw ArchiveError("cannot finalize extraction quarantine publication");
     }
-#endif
     transaction.commit(overwrite);
+#endif
 }
 
 #ifdef _WIN32
@@ -782,9 +791,7 @@ void commit_verified_file(const ReservedFilePublishTarget& temporary, const std:
     }
 #ifdef _WIN32
     ScopedHandle payload(open_verified_payload(temporary.file));
-    if (FlushFileBuffers(payload.get()) == 0) {
-        throw ArchiveError("failed to flush verified publication payload");
-    }
+    flush_verified_payload(payload.get());
     if (modified) {
         const auto value = archive_file_time(*modified);
         if (!SetFileTime(payload.get(), nullptr, nullptr, &value)) {

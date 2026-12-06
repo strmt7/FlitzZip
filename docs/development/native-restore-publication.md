@@ -103,25 +103,89 @@ successful hosted qualification of its original build.
 
 ## Stage 2: remove redundant final merge work
 
-The existing Windows final merge moves an already complete private
-file into another private per-file reservation, then opens, flushes and
-moves it again to the final path. The next independent checkpoint should:
+The Windows final merge formerly moved an already complete private file
+into another private per-file reservation, then opened, flushed and
+moved it again to the final path. It now normalizes the final path,
+pins both parent chains with the existing directory-chain owner,
+prepares and opens the original private file, flushes it and moves it
+directly into place. The ordinary direct file transaction shares the
+flush helper but retains its original reservation. The non-Windows
+bounded-copy route, preflight, overwrite, timestamp and cancellation
+contracts are unchanged.
 
-1. Keep the existing inventory, conflict preflight, directory creation,
-   overwrite policy, source identity and final per-file publication.
-2. Reuse the existing final and source parent ownership, ordinary file
-   validation, writable-attribute normalization, flush and verified
-   move. Avoid the intermediate private per-file reservation/move when
-   the source is already within the owned operation tree.
-3. Leave the non-Windows bounded-copy route and ordinary direct file
-   transaction unchanged. Keep final timestamp behavior.
-4. Repeat the same seven matched native restore cohorts. Add real ZIP,
-   TAR.ZST and 7z staged full restores, explicit empty directories,
-   archived modification times, occupied-root replacement and preserved
-   unrelated files. Use normal public restore paths and exact bytes.
-5. Require bounded cancellation, exact complete outputs and no material
-   practical regression on direct or compatibility controls before
-   publishing the checkpoint. Record every timing result, including losses.
+The corrected stage-1 executable is the comparator, not the earlier
+long-path-failing build. The new 196 actual matched native workloads
+all recover exact bytes, including selected originals. Each full
+comparison has three alternating samples; the wall time includes
+final publication.
+
+| Cohort / files | Direct, missing old → new | Direct, occupied old → new | Staged, missing old → new | Staged, occupied old → new |
+| --- | ---: | ---: | ---: | ---: |
+| Authored history / 2,474 | 5.999 → 6.193 s | 5.902 → 5.847 s | 15.082 → 13.002 s | 15.262 → 12.373 s |
+| Zstd history / 568 | 1.447 → 1.537 s | 1.589 → 1.477 s | 3.948 → 3.247 s | 3.825 → 3.124 s |
+| LZ4 history / 228 | 0.686 → 0.659 s | 0.620 → 0.610 s | 1.553 → 1.458 s | 1.694 → 1.461 s |
+| Opaque / 36 | 0.183 → 0.185 s | 0.211 → 0.184 s | 0.301 → 0.320 s | 0.366 → 0.286 s |
+| Authored folder / 847 | 2.982 → 2.859 s | 2.868 → 2.774 s | 6.052 → 5.685 s | 5.972 → 5.690 s |
+| Tiny opaque / 4,096 | 9.431 → 9.795 s | 9.366 → 9.553 s | 26.843 → 22.356 s | 25.102 → 22.463 s |
+| LZ4 folder / 71 | 0.405 → 0.375 s | 0.359 → 0.418 s | 0.648 → 0.600 s | 0.623 → 0.613 s |
+
+Thirteen of 14 staged medians improve, five with disjoint favorable
+ranges. Thirteen of 14 direct ranges overlap and the Zstd occupied
+comparison has a disjoint favorable range. The small opaque staged
+missing-root loss and LZ4 folder occupied direct loss both have
+overlapping ranges. These are development observations, not physical
+Windows storage qualification.
+
+The 56 actual compatibility restores independently check every file,
+archived modification times (within two seconds), empty directories
+and preservation of unrelated occupied-root files. All are exact.
+Each staged lane has three alternating samples per executable.
+
+| Cohort / format | Staged, missing old → new | Staged, occupied old → new |
+| --- | ---: | ---: |
+| Authored folder / ZIP | 5.875 → 5.584 s | 6.007 → 5.568 s |
+| Authored folder / TAR.ZST | 6.261 → 5.446 s | 6.097 → 5.760 s |
+| Authored folder / 7z | 6.813 → 5.881 s | 6.320 → 5.820 s |
+| Tiny opaque / TAR.ZST | 30.192 → 26.391 s | 29.278 → 25.720 s |
+
+All eight staged compatibility medians improve, seven with disjoint
+favorable ranges. All eight direct compatibility samples are exact;
+one per executable and cohort is insufficient for a timing claim.
+The ordinary-attribute and exact timestamp test passes. A
+separate exploratory read-only fixture produced the same prior and
+new Wine diagnostic, before publication; it is not evidence for a
+new regression or successful Windows read-only qualification. Retain
+physical Windows attribute/storage revalidation.
+
+Fifty additional alternating direct restores (five pairs per cohort)
+all match exact output and have overlapping wall ranges. The old → new
+medians are 5.927 → 5.688 s for authored history, 1.453 → 1.518 s
+for Zstd history, 0.811 → 0.722 s for LZ4 history,
+9.287 → 9.415 s for the tiny tree and 0.386 → 0.362 s for occupied
+LZ4 folder. There is no confirmed material direct regression.
+
+All eight existing density history archives and all nine packed/compact
+folders reproduce their previous complete SHA-256 and recover full and
+two selected originals through staged extraction and independent
+readback. The 70 ordinary and 120 structured practical controls retain
+their previous complete hashes. All 21 ordinary timing ranges overlap;
+23 of 24 practical ranges overlap, with the one disjoint wall-time
+comparison favorable (air-quality level nine, 0.586 → 0.536 s).
+All 36 focused tests (27 native, two publication and seven compatibility
+timestamp cases), independent prior/current wire and staged selected
+member fixtures pass. The optional CPU research switch produces
+identical CLI bytes and the probe is outside installation.
+[Complete development receipt](../benchmarks/cpu-direct-quarantine-merge-dec06.json).
+
+## Follow-up: measure residual final merge cost
+
+A bounded parent-pair session could reuse the existing directory
+pins for adjacent members with exactly the same source and target
+parents. The final inventory is sorted by relative path. Limit this
+to one pair, release before a different pair or cleanup, and leave
+per-file output checks, writable preparation, flush and rename
+unchanged. Only adopt it if matched complete native and compatibility
+workflows have a broad positive result without direct regressions.
 
 A later new-root whole-directory publication could remove substantially
 more per-file work, but it is a distinct contract: staging would need

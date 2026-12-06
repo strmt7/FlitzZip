@@ -317,6 +317,12 @@ the admitted Windows I/O path, with actual long private-member
 readback and the existing hosted full-merge gate. Corrective commit
 `c5ddcd0` passed the full hosted CPU package workflow; resume further
 publication changes independently.
+The final quarantine merge now flushes and moves each completed private
+file directly on Windows, with ordinary direct and non-Windows
+publication unchanged. All 196 matched native and 56 compatibility
+workflows recover exact bytes; 13/14 native and 8/8 compatibility
+staged medians improve with the previously qualified long-path
+correction retained. [Final merge evidence](docs/development/native-restore-publication.md#stage-2-remove-redundant-final-merge-work).
 Then evaluate bounded literal-layout and earlier-alias/renamed-base
 candidate policies using complete exact version-18 images, with
 existing default/practical/density bytes unchanged until measured

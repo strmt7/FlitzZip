@@ -4,6 +4,7 @@
 #include "test_util.hpp"
 
 #include <array>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -432,4 +433,38 @@ TEST_CASE(publication_state_final_rename_refusal_retains_live_owner_and_exact_pa
     require_publication_snapshot(sibling_target, sibling_key, "independently owned sibling");
     REQUIRE_TRUE(!std::filesystem::exists(sibling_stage.parent_path()));
     REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(root), std::filesystem::directory_iterator{}), 2);
+}
+
+// Purpose: Preserve ordinary staged output bytes, file dates and ordinary archived attributes.
+// Inputs: A complete private tree containing an archived regular file, an empty directory and occupied final root.
+// Outputs: Replaces the selected file, retains its exact recorded time, preserves unrelated bytes and removes staging.
+TEST_CASE(publication_state_staged_file_date_and_attributes) {
+    const auto root = test_temp_dir("publication-staged-metadata");
+    const auto destination = root / "destination";
+    std::filesystem::create_directories(destination / "nested");
+    const auto final_file = destination / "nested" / "file.txt";
+    std::ofstream(final_file, std::ios::binary) << "old complete bytes";
+    std::ofstream(destination / "keep.txt", std::ios::binary) << "unrelated";
+
+    flitzzip::DirectoryPublishTransaction transaction(destination);
+    const auto staging = transaction.staging_directory();
+    std::filesystem::create_directory(staging / "nested");
+    std::filesystem::create_directory(staging / "empty");
+    const auto private_file = staging / "nested" / "file.txt";
+    std::ofstream(private_file, std::ios::binary) << "new complete bytes";
+    const auto requested =
+        std::chrono::file_clock::from_sys(std::chrono::sys_seconds(std::chrono::seconds(1609459200)));
+    std::filesystem::last_write_time(private_file, requested);
+    const auto recorded = std::filesystem::last_write_time(private_file);
+    REQUIRE_TRUE(SetFileAttributesW(private_file.c_str(), FILE_ATTRIBUTE_ARCHIVE) != 0);
+
+    transaction.publish(true);
+    REQUIRE_EQ(publication_bytes(final_file), "new complete bytes");
+    REQUIRE_EQ(std::filesystem::last_write_time(final_file), recorded);
+    const auto attributes = GetFileAttributesW(final_file.c_str());
+    REQUIRE_TRUE(attributes != INVALID_FILE_ATTRIBUTES);
+    REQUIRE_TRUE((attributes & FILE_ATTRIBUTE_ARCHIVE) != 0U);
+    REQUIRE_EQ(publication_bytes(destination / "keep.txt"), "unrelated");
+    REQUIRE_TRUE(std::filesystem::is_directory(destination / "empty"));
+    REQUIRE_TRUE(!std::filesystem::exists(staging));
 }

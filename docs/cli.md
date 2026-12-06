@@ -648,7 +648,8 @@ conflict, a reparse point or a target that refers to the source archive stops
 the merge. Each final file is published atomically. Native FLZIP members
 are written into the existing private operation tree without an additional
 per-file staging reservation; their CRC and close checks remain required.
-Later filesystem changes can still interrupt the merge.
+On Windows, the final merge flushes and moves each completed private file
+directly into place. Later filesystem changes can still interrupt the merge.
 
 When backing up a directory to an archive inside that directory, FlitzZip
 omits the previous output and any hard links to it. Other files with the same
