@@ -26,6 +26,14 @@ struct FlzipBlockMethodCount {
     std::uint32_t blocks;
 };
 
+struct FlzipHistoryInfo {
+    std::uint32_t units = 0U;
+    std::uint32_t slabs = 0U;
+    std::uint32_t prefix_units = 0U;
+    std::uint32_t depth_two_units = 0U;
+    std::uint32_t duplicate_members = 0U;
+};
+
 // Only the admitted native index supplies these values. Counts include top-level descriptors
 // across all entries, in ascending physical method ID order.
 struct FlzipWireInfo {
@@ -36,6 +44,7 @@ struct FlzipWireInfo {
     std::uint32_t decoded_index_bytes = 0U;
     std::uint64_t stored_index_bytes = 0U;
     bool compact_index_lanes = false;
+    std::optional<FlzipHistoryInfo> history;
 };
 
 // Metadata admitted by the selected reader. Paths are normalized UTF-8 extraction keys in reader order.

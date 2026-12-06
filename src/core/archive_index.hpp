@@ -23,6 +23,7 @@ constexpr std::uint32_t kFlitzZipMinReadableVersion = 1;
 constexpr std::uint32_t kFlitzZipVersion = 3;
 constexpr std::uint32_t kFlitzZipPackedVersion = 16;
 constexpr std::uint32_t kFlitzZipCompactIndexVersion = 17;
+// Maximum ordinary SUZP/SUZC index version; SUZH uses its own reader.
 constexpr std::uint32_t kFlitzZipMaxReadableVersion = kFlitzZipCompactIndexVersion;
 constexpr std::size_t kArchiveIndexHeaderBytes = 12U;
 constexpr std::size_t kArchiveEntryFixedBytes = 35U;

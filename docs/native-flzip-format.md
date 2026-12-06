@@ -22,9 +22,10 @@ explicit:
 
 - The ordinary index starts with `SUZP` magic and a format version. Version 17
   stores that exact decoded index inside the bounded `SUZC` compact envelope.
+  Version 18 uses the separate direct history recipe `SUZH`.
 - The footer ends the archive with `SUZF` magic, the same version, index offset,
   and index size.
-- Each entry records a normalized archive path, directory flag, decoded size,
+- Each ordinary entry records a normalized archive path, directory flag, decoded size,
   payload window, CRC-32, and block descriptors.
 - The complete index ends immediately before the footer and contains exactly
   its declared records, without trailing bytes. Entry payload windows remain
@@ -169,6 +170,13 @@ explicit:
   Explicit CPU creation keeps the prior entire wire and version when the
   index is too small, too large, unprofitable or outside the memory budget.
   [Compact index layout](#compact-index-layout-version-17)
+- Version 18 reads a direct history recipe: literal slabs, exact original
+  units, at most two earlier-original prefix references, and original
+  member paths. It is CPU-only, and does not reinterpret the earlier
+  ordinary index or add a block method. At this development checkpoint
+  only the reader and internal recipe writer exist; the public creation
+  profile remains pending.
+  [History recipe layout](#history-recipe-layout-version-18)
 - Entropy encoding compares a bounded nested portfolio of static, adaptive,
   and Huffman candidates by complete measured block payload. It packs only
   winning entropy tables and preserves baseline bytes on ties. Candidate
@@ -212,7 +220,8 @@ after a compound intermediate has been recovered.
 
 Versions 1–16 use the following physical index records. Version 17
 encodes the same complete decoded records inside its compact envelope.
-Versions 16–17 permit the optional packed-entry extension. Integers are unsigned and
+Versions 16–17 permit the optional packed-entry extension. Version 18 has
+a separate recipe specified below. Integers are unsigned and
 little-endian. Field widths in parentheses, stored sizes and offsets are in
 bytes. Read the footer to locate the index. The writer places member payloads
 before the index.
@@ -393,6 +402,83 @@ the same bounded ordinary index parser. Selected recovery reads the
 complete compact index and only the selected member/group payload extent.
 No new block method or additional GPU computation is introduced.
 
+## History recipe layout (version 18)
+
+Version 18 is a self-contained CPU archive of original files, not a
+dependency on another archive or on external dictionaries. The ordinary
+24-byte `SUZF` footer uses version 18 and points to a separate index
+envelope beginning with `SUZH`. Physical payloads precede the index:
+all literal slab payloads in slab-table order, then all prefix frames
+in unit-table order. Their extents exactly cover the bytes before the
+index. The existing ordinary versions 1–17 are unchanged.
+
+The 20-byte envelope is:
+
+| Field | Bytes | Meaning |
+| --- | ---: | --- |
+| Magic | 4 | ASCII `SUZH` |
+| Version | 4 | 18 |
+| Representation | 4 | 0 raw recipe; 1 one complete checksummed Zstd frame |
+| Decoded recipe bytes | 4 | At least 24; at most 8 MiB |
+| CRC-32 | 4 | IEEE CRC of the complete decoded recipe |
+
+The remaining index bytes contain exactly the chosen representation;
+the compressed form is strictly smaller than the raw recipe. Its
+content size must equal the declared decoded recipe length. The
+24-byte decoded recipe header contains ASCII `SUHR`, version 18,
+literal slab target bytes (1 MiB or 4 MiB), original member count,
+unit count and slab count, each four bytes.
+
+Each slab record is 22 bytes:
+
+| Field | Bytes | Meaning |
+| --- | ---: | --- |
+| Physical offset | 8 | Absolute payload position |
+| Stored extent | 4 | Existing block payload bytes |
+| Decoded extent | 4 | Nonempty literal slab; at most 8 MiB |
+| CRC-32 | 4 | Complete decoded slab |
+| Method | 1 | Existing raw, fill, pattern, sparse or CPU codec ID |
+| Fill value | 1 | Zero except for the fill method |
+
+Each unit record is 28 bytes:
+
+| Field | Bytes | Meaning |
+| --- | ---: | --- |
+| Decoded extent | 4 | Exact original unit bytes, at most 8 MiB |
+| CRC-32 | 4 | Exact original unit |
+| Kind | 1 | 0 literal; 1 Zstd prefix frame |
+| Depth | 1 | 0 literal, 1 or 2 dependent |
+| Reserved | 2 | Zero |
+| Owner | 4 | Slab ordinal for literal; earlier unit ordinal for dependent |
+| Offset | 8 | Slab-relative decoded slice or absolute prefix payload |
+| Stored extent | 4 | Zero for literal; exact prefix frame bytes for dependent |
+
+A nonempty literal occupies a complete, disjoint slice of its slab.
+All literal slices together cover that slab exactly. A slab larger
+than its 1/4 MiB target contains just one larger original. An empty
+literal has zero length, CRC, depth, offset and stored extent, and
+owner `0xffffffff`. A dependent unit references a nonempty earlier
+unit of depth less than two; its own depth is exactly one greater.
+The complete checksummed Zstd frame is smaller than the original
+target and decodes against the complete verified earlier original.
+
+Finally each member record contains a two-byte UTF-8 path length,
+that many path bytes, and a four-byte unit ordinal; `0xffffffff`
+denotes a directory. Multiple original members can refer to one
+unit. All units have at least one original file member. The entire
+recipe contains exactly the declared records.
+
+Inspection reads the complete recipe and reports original member
+paths and counts without decoding payloads. Full recovery decodes
+one literal slab at a time, checks its CRC and each literal slice,
+then visits dependent units using their already verified earlier
+originals. Each unique unit is decoded once and aliases reuse those
+bytes unchanged. A selected original reads only its owning slab
+and up to two prefix frames, checks all preceding originals and
+publishes the exact selected file through the normal private file
+transaction. Required-GPU extraction/verification does not accept
+version 18. Existing CPU and automatic policies use the CPU route.
+
 ## Block methods in inspection
 
 `inspect --json` reports the declared index and footer version in
@@ -408,6 +494,10 @@ distinct stored groups. When present, `packed_members` and
 inspection retains its existing fields. When the compact index is present,
 `decoded_index_bytes`, `stored_index_bytes` and `index_representation`
 (`plain` or `lanes`) describe its physical metadata representation.
+Version 18 instead counts physical slab methods and reports
+`history_units`, `history_slabs`, `history_prefix_units`,
+`history_depth_two_units` and `history_duplicate_members`.
+A prefix unit is not a new block method; it is counted separately.
 
 | ID | Method | ID | Method |
 | --- | --- | --- | --- |
@@ -437,7 +527,7 @@ extension hints. A renamed native archive can be identified by:
 2. Verifying `SUZF` and a supported format version.
 3. Verifying that the declared index offset and size stay inside the file.
 4. Reading the index start and verifying `SUZP` for versions 1–16 or
-   `SUZC` for version 17.
+   `SUZC` for version 17 or `SUZH` for version 18.
 
 The detector does not parse the full index during classification. Full metadata
 validation remains in the archive reader so detection stays bounded and

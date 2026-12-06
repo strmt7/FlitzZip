@@ -412,6 +412,8 @@ add_library(
   src/core/structured/marker_codec.cpp
   src/core/rans_block.cpp
   src/core/archive_index.cpp
+  src/core/archive_history_index.cpp
+  src/core/archive_history_decode.cpp
   src/core/archive_index_codec.cpp
   src/core/archive_index_lanes.cpp
   src/core/defender_scan.cpp
@@ -1016,6 +1018,7 @@ if(FLITZZIP_BUILD_TESTS)
     tests/cpp/test_packed_archive.cpp
     tests/cpp/test_compact_index.cpp
     tests/cpp/test_zstd_prefix.cpp
+    tests/cpp/test_history_archive.cpp
     tests/cpp/test_lzma2_codec.cpp
     tests/cpp/test_ppmd_codec.cpp
     tools/research/structured_codec_tests.cpp

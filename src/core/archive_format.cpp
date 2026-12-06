@@ -1,6 +1,7 @@
 #include "core/archive_format.hpp"
 
 #include "core/archive_index.hpp"
+#include "core/archive_history_index.hpp"
 
 #include <algorithm>
 #include <array>
@@ -186,7 +187,7 @@ bool has_flzip_footer_signature(const std::filesystem::path& path) {
         const auto footer_magic = read_u32(input);
         const auto footer_version = read_u32(input);
         if (footer_magic != kFlitzZipFooterMagic || footer_version < kFlitzZipMinReadableVersion ||
-            footer_version > kFlitzZipMaxReadableVersion) {
+            footer_version > kFlitzZipHistoryVersion) {
             return false;
         }
         const auto index_offset = read_u64(input);
@@ -200,6 +201,9 @@ bool has_flzip_footer_signature(const std::filesystem::path& path) {
         }
         input.seekg(static_cast<std::streamoff>(index_offset), std::ios::beg);
         const auto magic = read_u32(input);
+        if (footer_version == kFlitzZipHistoryVersion) {
+            return index_size > kHistoryEnvelopeBytes && magic == kFlitzZipHistoryMagic;
+        }
         return footer_version == kFlitzZipCompactIndexVersion
                    ? index_size > kCompactIndexEnvelopeBytes && magic == kFlitzZipCompactIndexMagic
                    : magic == kFlitzZipMagic;

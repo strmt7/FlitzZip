@@ -1,0 +1,471 @@
+{
+  "scope": "CPU development checkpoint; direct history reader and internal recipe writer only. No public history source writer, no release, no physical Windows/CPU or GPU qualification.",
+  "prior": "d0614099b1a1df89050692f91f0d8a2690df3018",
+  "source_sha256": {
+    "CMakeLists.txt": "737f6db2eda9f9fe2f8e9bc20ecfdce6ce7892b6e788b75dac57a71d6674baa3",
+    "src/core/archive_history_index.cpp": "7a8cc559737bb9aa0a33a4c692acfb47ff2d51d7aec0b2c51fe1666fe9a28217",
+    "src/core/archive_history_index.hpp": "c50d939f352e06869f734187778e264e189522efececb558cdca602c91d10eac",
+    "src/core/archive_history_decode.cpp": "982b1db73fe954caceedfd6fc6a6fe485c62f848791b2d3cf9c67c6dc13d0d91",
+    "src/core/archive_history_decode.hpp": "87575d4aea8950b672e222ce9ea9f5b02894d6cec80cd715b42321913cd04637",
+    "src/core/archive.cpp": "01f984e6621f2929037e483906d40b0a6bdd4fd85fe9829d0c77df78f352b936",
+    "src/core/archive_format.cpp": "6c454b62e50e7ebe6ad7ac86ae877f99d7d4ca1c05efb82fb02aa232a7db6010",
+    "src/core/archive_index.hpp": "fa11736dd1efa6b8a972aa5a180a364133d6b357bacc133bef59f33a20598700",
+    "src/core/archive_inspection.hpp": "8d2fb19191242941c85e68f106e2cb1feb9fdf6c197bbb8c79b8f12413f36c0f",
+    "src/cli/inspection_output.hpp": "554e0c4237a2bf5909a4aef8fb7dd213fb43537d1677b41cff5e088ddf69c611",
+    "tests/cpp/test_history_archive.cpp": "9a80239c21e54bbe7dae48feb6cff3b6fe12b5291ac74d10b048bc81dd2027ad",
+    "tests/cpp/test_archive_roundtrip.cpp": "5a8dfc1744afaf9571bac750ca01ea8578538e0946d7ee3a8ab422e4fb8bbdf0",
+    "tools/native_wire_interop.py": "69174f86a7538c9511b2bb12d5fddcda102da2849c2bf51c679b492a6c6eb2c8"
+  },
+  "tested_cli_sha256": "af033fba975c7589db34a62916904666971ca18bbaa57e6ef40a2eddc7f30982",
+  "final_cli_sha256": "220fc5dc90a4a66784114931e9a9afd1edddfea7399ad74e80a6ac96aeb97d73",
+  "final_cli_normalized_sha256": "4b13ffe34c23c7863c33fe7b476ef74238ef220ef9d1b3231eb915d61c6d7a45",
+  "final_rebuild_difference": "Four bytes across PE file-header and debug-directory timestamps; all other bytes identical.",
+  "focused_test_sha256": "7f39348b1c855b4ce9431106f3bd842bb3c70d450db88b26b213ac94d2ca98bc",
+  "focused_tests": {
+    "history": 2,
+    "footer": 1,
+    "compact": 6,
+    "packed": 5,
+    "prefix": 3,
+    "failed": 0
+  },
+  "independent_wire": {
+    "versions": [
+      1,
+      6,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18
+    ],
+    "history_layouts": [
+      "raw",
+      "compressed"
+    ],
+    "history_units": 5,
+    "slabs": 1,
+    "prefix_units": 2,
+    "depth_two_units": 1,
+    "alias_members": 1,
+    "full_and_selected_exact": true
+  },
+  "ordinary_controls": {
+    "prior_executable_sha256": "0f4d1e970ed902a9a692d4cd97af23dcabe9393fcf91cdbd0d1cf848ebed87c2",
+    "runs": 70,
+    "archive_identity_and_complete_restore_exact": true,
+    "wall_range_order": [
+      "create_verified",
+      "verify",
+      "restore"
+    ],
+    "range_values": [
+      "minimum",
+      "median",
+      "maximum"
+    ],
+    "overlapping_ranges": 21,
+    "cases": [
+      {
+        "case": "project-control.tar",
+        "archive_bytes": 213874,
+        "sha256": "bed1ba395d6aa8aab99802ed1df35de7f1678c77c7250f090dd932ef4730dc28",
+        "wall_ranges": {
+          "old": [
+            [
+              0.153665,
+              0.155634,
+              0.276107
+            ],
+            [
+              0.11459,
+              0.123617,
+              0.15424
+            ],
+            [
+              0.12258,
+              0.126043,
+              0.127505
+            ]
+          ],
+          "new": [
+            [
+              0.149248,
+              0.159325,
+              0.206607
+            ],
+            [
+              0.110455,
+              0.126288,
+              0.148973
+            ],
+            [
+              0.114874,
+              0.120228,
+              0.1349
+            ]
+          ]
+        }
+      },
+      {
+        "case": "ersst-2001-f32.bin",
+        "archive_bytes": 402581,
+        "sha256": "3587a98c8a68d4f54b9e178ad4a1a6584b79ba94ae6ef1c2a8d8668c38b7aab5",
+        "wall_ranges": {
+          "old": [
+            [
+              0.136079,
+              0.149862,
+              0.161926
+            ],
+            [
+              0.110797,
+              0.122139,
+              0.175102
+            ],
+            [
+              0.110422,
+              0.116981,
+              0.134191
+            ]
+          ],
+          "new": [
+            [
+              0.141318,
+              0.14809,
+              0.194453
+            ],
+            [
+              0.110741,
+              0.114454,
+              0.115753
+            ],
+            [
+              0.117903,
+              0.121571,
+              0.128144
+            ]
+          ]
+        }
+      },
+      {
+        "case": "opaque-control.bin",
+        "archive_bytes": 16777341,
+        "sha256": "8988ab7c4c1432b20756ef853dea1bbcfd4abd224434726fee35ae063fa5403b",
+        "wall_ranges": {
+          "old": [
+            [
+              0.182553,
+              0.187875,
+              0.192173
+            ],
+            [
+              0.119736,
+              0.132649,
+              0.1707
+            ],
+            [
+              0.116638,
+              0.195195,
+              0.338158
+            ]
+          ],
+          "new": [
+            [
+              0.176402,
+              0.179333,
+              0.280603
+            ],
+            [
+              0.110594,
+              0.124114,
+              0.154659
+            ],
+            [
+              0.116732,
+              0.125422,
+              0.17393
+            ]
+          ]
+        }
+      },
+      {
+        "case": "world192.txt",
+        "archive_bytes": 608593,
+        "sha256": "0091883e95e1997ed743879d007245eba5735d80f78a57a4cfa1b24caeccc56d",
+        "wall_ranges": {
+          "old": [
+            [
+              0.1818,
+              0.188541,
+              0.207677
+            ],
+            [
+              0.110524,
+              0.116068,
+              0.121922
+            ],
+            [
+              0.112407,
+              0.114569,
+              0.125425
+            ]
+          ],
+          "new": [
+            [
+              0.180939,
+              0.185818,
+              0.276374
+            ],
+            [
+              0.108295,
+              0.120691,
+              0.173164
+            ],
+            [
+              0.109524,
+              0.120543,
+              0.142473
+            ]
+          ]
+        }
+      },
+      {
+        "case": "kennedy.xls",
+        "archive_bytes": 111021,
+        "sha256": "7044757c93455a75af2501b41bfa9cb7f762d143c22ca62299faba1d9d2390b3",
+        "wall_ranges": {
+          "old": [
+            [
+              0.122375,
+              0.124488,
+              0.147133
+            ],
+            [
+              0.106012,
+              0.116906,
+              0.176056
+            ],
+            [
+              0.105653,
+              0.115003,
+              0.134299
+            ]
+          ],
+          "new": [
+            [
+              0.12438,
+              0.138076,
+              0.166824
+            ],
+            [
+              0.101498,
+              0.105156,
+              0.201744
+            ],
+            [
+              0.106393,
+              0.10776,
+              0.133295
+            ]
+          ]
+        }
+      },
+      {
+        "case": "battery-202409.json",
+        "archive_bytes": 52861,
+        "sha256": "0c6c214ec0a7d1849cf3ac8053b711a0f9434b06b6a703500bc40e22baf033f2",
+        "wall_ranges": {
+          "old": [
+            [
+              0.114839,
+              0.118063,
+              0.190085
+            ],
+            [
+              0.100344,
+              0.105771,
+              0.121916
+            ],
+            [
+              0.102802,
+              0.111289,
+              0.129283
+            ]
+          ],
+          "new": [
+            [
+              0.114355,
+              0.118392,
+              0.137263
+            ],
+            [
+              0.102786,
+              0.111617,
+              0.116914
+            ],
+            [
+              0.103185,
+              0.105547,
+              0.111122
+            ]
+          ]
+        }
+      },
+      {
+        "case": "exact-motif.bin",
+        "archive_bytes": 107,
+        "sha256": "c95fe1bc0bc522fd11f1a78a45a87c094717962b940c7a1b5ef4bd8f2bef5199",
+        "wall_ranges": {
+          "old": [
+            [
+              0.118679,
+              0.124654,
+              0.216012
+            ],
+            [
+              0.090443,
+              0.092668,
+              0.103187
+            ],
+            [
+              0.110117,
+              0.116483,
+              0.133756
+            ]
+          ],
+          "new": [
+            [
+              0.117399,
+              0.126295,
+              0.269849
+            ],
+            [
+              0.092466,
+              0.096094,
+              0.129031
+            ],
+            [
+              0.108413,
+              0.112678,
+              0.133688
+            ]
+          ]
+        }
+      }
+    ]
+  },
+  "folder_controls": [
+    {
+      "case": "held-authored",
+      "source_sha256": "d9d6a9bd3d25ee3391a85ee65fe30aad172d0cde6f24ddf967a062440706c6e3",
+      "archive_bytes": 304707,
+      "archive_sha256": "d7a8973345489bf47d0f3dc4c7bb559ef6101d54df276c15bbb03499f370288f",
+      "level9_sha256": "d7a8973345489bf47d0f3dc4c7bb559ef6101d54df276c15bbb03499f370288f",
+      "full_exact": true,
+      "selected_count": 2,
+      "independent_exact": true
+    },
+    {
+      "case": "current-authored-full",
+      "source_sha256": "12dad86c0d4d1a9711a7cb6bca16dbe8b33846bf6d47cc6c2434598e7dda5afd",
+      "archive_bytes": 1662982,
+      "archive_sha256": "f3dfbedee82144e083f4f92fdb8f1ecabd89984707f49799c2dada1e3b68a95d",
+      "level9_sha256": "f3dfbedee82144e083f4f92fdb8f1ecabd89984707f49799c2dada1e3b68a95d",
+      "full_exact": true,
+      "selected_count": 2,
+      "independent_exact": true
+    },
+    {
+      "case": "libarchive-held",
+      "source_sha256": "a9bdb1add00819a91b69534bf03f9e9f59ba729de572b65976a92cda88b64198",
+      "archive_bytes": 135804,
+      "archive_sha256": "d80035243fe709776ad810069595678c4835470ef54e78ba6af7c58b9ae55f9c",
+      "level9_sha256": "d80035243fe709776ad810069595678c4835470ef54e78ba6af7c58b9ae55f9c",
+      "full_exact": true,
+      "selected_count": 2,
+      "independent_exact": true
+    },
+    {
+      "case": "zstd-held",
+      "source_sha256": "4e3e1cfb2c364984b0bd3b10b1dabb4be4d43394ad27206d232d057529ac85c2",
+      "archive_bytes": 68425,
+      "archive_sha256": "1b558a2aef97f681be6b1ec8a7afa6a7abc97dc592d2ab29e46919e43ddfad99",
+      "level9_sha256": "1b558a2aef97f681be6b1ec8a7afa6a7abc97dc592d2ab29e46919e43ddfad99",
+      "full_exact": true,
+      "selected_count": 2,
+      "independent_exact": true
+    },
+    {
+      "case": "generated-json",
+      "source_sha256": "67c741c4e2dd85dec4e6758756567c9b6823293636f7aa2589e8859eea3d36cc",
+      "archive_bytes": 55759,
+      "archive_sha256": "21377262510c696958ecaad707aa5ed850ebb3549358a0b60ba14ff2b34fef1a",
+      "level9_sha256": "21377262510c696958ecaad707aa5ed850ebb3549358a0b60ba14ff2b34fef1a",
+      "full_exact": true,
+      "selected_count": 2,
+      "independent_exact": true
+    },
+    {
+      "case": "opaque-control",
+      "source_sha256": "392630b2bd50a7346a87f59188450704c4cba3541e8469c259ed3301c381768e",
+      "archive_bytes": 1546081,
+      "archive_sha256": "5e27c57481405bea6febc4da41bc0535663278d211aec79473073d8a53dfd746",
+      "level9_sha256": "5e27c57481405bea6febc4da41bc0535663278d211aec79473073d8a53dfd746",
+      "full_exact": true,
+      "selected_count": 2,
+      "independent_exact": true
+    },
+    {
+      "case": "tiny-opaque-tree",
+      "source_sha256": "6e8c7cdcbf67c4204c00f547252c7e07544e1f049a64fce1f3e5bace89398125",
+      "archive_bytes": 410762,
+      "archive_sha256": "9283442f27144b51fe757251ab81fa70b1bb5fc10b255829706c16a661501c04",
+      "level9_sha256": "9283442f27144b51fe757251ab81fa70b1bb5fc10b255829706c16a661501c04",
+      "full_exact": true,
+      "selected_count": 2,
+      "independent_exact": true
+    },
+    {
+      "case": "lz4-full",
+      "source_sha256": "b9df5fd240c863462b576f72c8e12b8a16dddd310a0e8109ea10f943f1a0ce79",
+      "archive_bytes": 181671,
+      "archive_sha256": "49c8de49918062e265c261d41aee8d3309e165df02d266a4e6cb9cc8373c6ae1",
+      "level9_sha256": "49c8de49918062e265c261d41aee8d3309e165df02d266a4e6cb9cc8373c6ae1",
+      "full_exact": true,
+      "selected_count": 2,
+      "independent_exact": true
+    },
+    {
+      "case": "libarchive-full",
+      "source_sha256": "42b832604c90f656c03dc9677ecbf5dac16b5dd42e55def940c34df9067f56c9",
+      "archive_bytes": 900170,
+      "archive_sha256": "5f5dab1fcaf77669d13d0aa9e08c00ca8b87452a2f955087795a46003eaba086",
+      "level9_sha256": "5f5dab1fcaf77669d13d0aa9e08c00ca8b87452a2f955087795a46003eaba086",
+      "full_exact": true,
+      "selected_count": 2,
+      "independent_exact": true
+    }
+  ],
+  "static_checks": [
+    "clang-format",
+    "cmake-format",
+    "cmake-lint",
+    "ruff",
+    "Markdown",
+    "refactor audit",
+    "verification plan",
+    "PlanOnly",
+    "selector"
+  ],
+  "deferred": [
+    "public history creation and complete incumbent comparison",
+    "source history actual product size and performance gates",
+    "physical Windows CPU/GPU qualification"
+  ]
+}

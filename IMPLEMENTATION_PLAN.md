@@ -269,8 +269,11 @@ foundation is now implemented: 298 actual original pairs,
 and byte-identical to the distinct 1.6.0 research encoder.
 Nine actual prior folder hashes and 70/120 earlier profile
 controls remain exact with overlapping ranges. Continue
-direct native unit/slab recipe and source-spool integration;
-the public history option is not yet exposed.
+with the direct version-18 unit/slab recipe and public CPU
+inspection, verification, full and selected recovery. Both
+independent raw/compressed recipes recover exactly; 17 focused
+tests, nine prior folder hashes and 70 standard controls pass.
+The source-spool writer and public history option remain pending.
 No existing default or GPU changes.
 [History research and staged native implementation plan](docs/development/versioned-member-research.md)
 Keep defaults unchanged and defer physical CPU/GPU

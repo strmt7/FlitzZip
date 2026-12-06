@@ -404,6 +404,40 @@ archive is not the final native layout.
   ordinary versions 1–17 and never route history bytes to GPU
   decoding. Report actual history unit/reference/slab counts.
 
+### Native recipe and reader checkpoint
+
+The direct version-18 reader uses one `SUZH` envelope and the
+`SUHR` original-member recipe, with no nested archive or synthetic
+slab filenames. The record layout is specified in
+[the native format contract](../native-flzip-format.md#history-recipe-layout-version-18).
+The complete metadata reader is distinct from the ordinary index parser;
+the shared native footer is read once for both routes.
+
+Full recovery walks the literal slabs in physical order, checks their
+complete CRCs, and traverses earlier-original relationships from each
+verified literal. It retains one slab and at most two dependent original
+buffers, and materializes all aliases from the one verified unit. A
+selected file follows only its own bounded chain. The selected memory
+estimate uses its actual slab and prefix extents rather than unrelated
+members. Both paths use the existing private publication transaction.
+JSON inspection reports original unit, slab, prefix, depth-two and alias
+counts separately from ordinary methods.
+
+Independent raw and compressed version-18 fixtures now recover all
+originals, aliases, directory/empty entries and the exact staged
+two-hop selection. Seventeen focused history/footer/packed/compact/prefix
+tests pass, as do independent versions 1, 6 and 9–18. All nine frozen
+packed-plus-compact archives keep their earlier complete SHA-256,
+independent recovery and full/two selected originals. Seventy alternating
+standard create/readback/restore controls are byte-exact with all 21
+matched wall-time ranges overlapping.
+[Reader development receipt](../benchmarks/cpu-native-history-reader-dec06.json).
+
+The public writer is still pending: source-spool lifetime, exact source
+reuse, slab planning and complete incumbent comparison must be integrated
+before exposing the explicit history profile. No existing default writes
+version 18.
+
 ### 4. Acceptance gate
 
 Repeat all four original histories, both slab targets, independently

@@ -8,6 +8,7 @@
 #include "core/archive_encode_batch.hpp"
 #include "core/archive_file_reuse.hpp"
 #include "core/archive_index.hpp"
+#include "core/archive_history_decode.hpp"
 #include "core/archive_index_codec.hpp"
 #include "core/archive_member_selection.hpp"
 #include "core/archive_stream_progress.hpp"
@@ -298,11 +299,15 @@ std::uint64_t stream_position(std::istream& stream) {
     return static_cast<std::uint64_t>(pos);
 }
 
-// Purpose: Load the FlitzZip index referenced by the archive footer.
-// Inputs: `input` is an open binary archive stream.
-// Outputs: Returns the parsed index with offset/size populated; throws `ArchiveError` for missing or invalid footer
-// metadata.
-ArchiveIndex read_index_from_file(std::ifstream& input, const ProgressCheckpoint& checkpoint) {
+struct NativeFooter {
+    std::uint32_t version = 0U;
+    std::uint64_t index_offset = 0U;
+    std::uint64_t index_size = 0U;
+};
+
+// Purpose: Read the shared native footer and position the stream at its exact index.
+// Inputs: Pinned binary archive stream. Outputs: Admitted footer geometry including its version.
+NativeFooter read_native_footer(std::ifstream& input) {
     input.seekg(0, std::ios::end);
     const auto size = stream_position(input);
     if (size < kFlitzZipFooterBytes) {
@@ -314,7 +319,7 @@ ArchiveIndex read_index_from_file(std::ifstream& input, const ProgressCheckpoint
         throw ArchiveError("archive footer is missing");
     }
     const auto version = read_u32(input);
-    if (version < kFlitzZipMinReadableVersion || version > kFlitzZipMaxReadableVersion) {
+    if (version < kFlitzZipMinReadableVersion || version > kFlitzZipHistoryVersion) {
         throw ArchiveError("unsupported archive footer version");
     }
     const auto index_offset = read_u64(input);
@@ -327,6 +332,15 @@ ArchiveIndex read_index_from_file(std::ifstream& input, const ProgressCheckpoint
         throw ArchiveError("archive index does not end at footer");
     }
     input.seekg(static_cast<std::streamoff>(index_offset), std::ios::beg);
+    return {version, index_offset, index_size};
+}
+
+// Purpose: Load an ordinary FlitzZip index referenced by an already admitted footer.
+// Inputs: Stream positioned at the index, footer geometry and checkpoint.
+// Outputs: Parsed ordinary index with its physical offset and size.
+ArchiveIndex read_index_from_file(std::ifstream& input, const NativeFooter& footer,
+                                  const ProgressCheckpoint& checkpoint) {
+    const auto [version, index_offset, index_size] = footer;
     auto index = version == kFlitzZipCompactIndexVersion ? read_compact_archive_index(input, index_size, checkpoint)
                                                          : read_archive_index(input, index_size, checkpoint);
     if (index.version != version) {
@@ -1009,8 +1023,9 @@ struct ValidatedArchiveIndex {
 // Purpose: Admit archive-wide paths, extents and block geometry.
 // Inputs: `input` is the open archive. `checkpoint` observes cancellable metadata work.
 // Outputs: Returns owned archive metadata and its resource summary. This pass reads index bytes.
-ValidatedArchiveIndex read_validated_index_metadata(std::ifstream& input, const ProgressCheckpoint& checkpoint) {
-    auto index = read_index_from_file(input, checkpoint);
+ValidatedArchiveIndex read_validated_index_metadata(std::ifstream& input, const NativeFooter& footer,
+                                                    const ProgressCheckpoint& checkpoint) {
+    auto index = read_index_from_file(input, footer, checkpoint);
     const auto validation = validate_archive_index_metadata(index, checkpoint);
     return {.index = std::move(index), .validation = validation};
 }
@@ -1019,10 +1034,10 @@ ValidatedArchiveIndex read_validated_index_metadata(std::ifstream& input, const 
 // Inputs: `input` and `reader` share the open source of size `archive_size`. `checkpoint` observes cancellable work.
 // Outputs: Returns owned metadata and a resource summary, and optionally fills `method_counts`.
 ValidatedArchiveIndex read_validated_index_from_file(std::ifstream& input, ArchivePayloadReader& reader,
-                                                     std::uint64_t archive_size,
+                                                     std::uint64_t archive_size, const NativeFooter& footer,
                                                      const ProgressCheckpoint& checkpoint = {},
                                                      FlzipMethodCounts* method_counts = nullptr) {
-    auto admitted = read_validated_index_metadata(input, checkpoint);
+    auto admitted = read_validated_index_metadata(input, footer, checkpoint);
     validate_archive_payload_headers(reader, admitted.index.entries, archive_size, admitted.index.version, checkpoint,
                                      method_counts);
     return admitted;
@@ -1477,9 +1492,15 @@ ArchiveInventory inspect_flzip(const std::filesystem::path& archive_path, const 
     if (!input) {
         throw ArchiveError("cannot open archive: " + path_diagnostic_utf8(archive_path));
     }
+    const auto footer = read_native_footer(input);
+    if (footer.version == kFlitzZipHistoryVersion) {
+        return inspect_history(read_history_index(input, footer.index_offset, footer.index_size, checkpoint),
+                               source.size(), checkpoint);
+    }
     FlzipMethodCounts method_counts{};
     ArchivePayloadReader reader(input);
-    auto [index, validation] = read_validated_index_from_file(input, reader, source.size(), checkpoint, &method_counts);
+    auto [index, validation] =
+        read_validated_index_from_file(input, reader, source.size(), footer, checkpoint, &method_counts);
     invoke_archive_checkpoint(checkpoint);
     ArchiveInventory inventory{.archive_bytes = source.size(),
                                .declared_output_bytes = validation.total_uncompressed_bytes};
@@ -1649,7 +1670,14 @@ OperationStats extract_flzip_impl(const std::filesystem::path& requested_archive
     }
     const auto archive_size = archive_source.size();
     const auto preparation = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
-    auto [index, validation] = read_validated_index_metadata(input, preparation);
+    const auto footer = read_native_footer(input);
+    if (footer.version == kFlitzZipHistoryVersion) {
+        const auto admitted = read_history_index(input, footer.index_offset, footer.index_size, preparation);
+        auto stats = read_history(input, admitted, archive_size, options, destination, member, progress_callback);
+        stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+        return stats;
+    }
+    auto [index, validation] = read_validated_index_metadata(input, footer, preparation);
     std::span<const ArchiveEntry> entries = index.entries;
     if (member) {
         const auto& file = find_archive_file(entries, *member, preparation);
@@ -1752,8 +1780,16 @@ OperationStats verify_flzip(const std::filesystem::path& requested_archive, cons
     }
     const auto archive_size = archive_source.size();
     const auto preparation = make_archive_verification_checkpoint(progress_callback);
+    const auto footer = read_native_footer(input);
+    if (footer.version == kFlitzZipHistoryVersion) {
+        const auto admitted = read_history_index(input, footer.index_offset, footer.index_size, preparation);
+        auto stats =
+            read_history(input, admitted, archive_size, options, std::nullopt, std::nullopt, progress_callback);
+        stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+        return stats;
+    }
     ArchivePayloadReader reader(input);
-    auto [index, validation] = read_validated_index_from_file(input, reader, archive_size, preparation);
+    auto [index, validation] = read_validated_index_from_file(input, reader, archive_size, footer, preparation);
     if (options.gpu_required && validation.largest_packed_group_bytes != 0U) {
         throw ArchiveError("packed CPU groups require a CPU decoder");
     }

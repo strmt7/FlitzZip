@@ -1,4 +1,5 @@
 #include "core/archive_index.hpp"
+#include "core/archive_history_index.hpp"
 #include "core/archive.hpp"
 #include "core/archive_file_reuse.hpp"
 #include "core/checksum.hpp"
@@ -131,7 +132,7 @@ TEST_CASE(flzip_rejects_footer_index_version_mismatch) {
     const auto archive = root / ("version-" + std::to_string(flitzzip::kFlitzZipVersion) + ".flzip");
     const auto footer_version_offset = static_cast<std::streamoff>(std::filesystem::file_size(archive) - 20U);
     for (const auto invalid_version :
-         {flitzzip::kFlitzZipMinReadableVersion - 1U, flitzzip::kFlitzZipMaxReadableVersion + 1U}) {
+         {flitzzip::kFlitzZipMinReadableVersion - 1U, flitzzip::kFlitzZipHistoryVersion + 1U}) {
         {
             std::fstream file(archive, std::ios::binary | std::ios::in | std::ios::out);
             file.seekp(footer_version_offset, std::ios::beg);

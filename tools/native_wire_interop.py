@@ -597,13 +597,14 @@ def check_packed_fixture(cli: Path, root: Path, zstd: ctypes.CDLL) -> None:
     check_selected_recovery(cli, archive, root / "packed-selected", "nested/second.txt", second)
 
 
-def encode_index_fixture_frame(data: bytes, zstd: ctypes.CDLL) -> bytes:
-    """Create an independent checksummed frame using the public Zstandard encoder API."""
+def encode_index_fixture_frame(data: bytes, zstd: ctypes.CDLL, prefix: bytes = b"") -> bytes:
+    """Create an independent checksummed ordinary or prefix frame using the public Zstandard API."""
     signatures = (
         ("ZSTD_createCCtx", [], ctypes.c_void_p),
         ("ZSTD_freeCCtx", [ctypes.c_void_p], ctypes.c_size_t),
         ("ZSTD_CCtx_setParameter", [ctypes.c_void_p, ctypes.c_int, ctypes.c_int], ctypes.c_size_t),
         ("ZSTD_compressBound", [ctypes.c_size_t], ctypes.c_size_t),
+        ("ZSTD_CCtx_refPrefix", [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t], ctypes.c_size_t),
         (
             "ZSTD_compress2",
             [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t],
@@ -621,6 +622,8 @@ def encode_index_fixture_frame(data: bytes, zstd: ctypes.CDLL) -> bytes:
         for parameter, value in ((100, 3), (101, 23), (200, 1), (201, 1), (400, 0)):
             if zstd.ZSTD_isError(zstd.ZSTD_CCtx_setParameter(context, parameter, value)):
                 raise ValueError("independent compact index encoder parameter differs")
+        if prefix and zstd.ZSTD_isError(zstd.ZSTD_CCtx_refPrefix(context, prefix, len(prefix))):
+            raise ValueError("independent prefix reference differs")
         capacity = zstd.ZSTD_compressBound(len(data))
         output = ctypes.create_string_buffer(capacity)
         count = zstd.ZSTD_compress2(context, output, capacity, data, len(data))
@@ -707,6 +710,83 @@ def check_compact_index_fixtures(cli: Path, root: Path, zstd: ctypes.CDLL) -> No
         check_selected_recovery(cli, archive, root / f"compact-{layout}-selected", member, entries[member])
 
 
+def history_fixture(zstd: ctypes.CDLL) -> tuple[bytes, bytes, dict[str, bytes | None]]:
+    """Form exact original snapshots and a direct history recipe using independent wire records."""
+    state = 0x31415927
+    base = bytearray()
+    for _ in range(16384):
+        state ^= (state << 13) & 0xFFFFFFFF
+        state ^= state >> 17
+        state ^= (state << 5) & 0xFFFFFFFF
+        base.append(state & 255)
+    first = bytes(base)
+    note = b"independent literal history fixture"
+    base[7000:7128] = b"Q" * 128
+    second = bytes(base)
+    base[12000:12128] = b"X" * 128
+    third = bytes(base)
+    none = 0xFFFFFFFF
+    slab = first + note
+    payload = bytearray(slab)
+    units = [
+        struct.pack("<IIBBHIQI", len(first), zlib.crc32(first), 0, 0, 0, 0, 0, 0),
+        struct.pack("<IIBBHIQI", len(note), zlib.crc32(note), 0, 0, 0, 0, len(first), 0),
+        struct.pack("<IIBBHIQI", 0, 0, 0, 0, 0, none, 0, 0),
+    ]
+    for depth, owner, original, earlier in ((1, 0, second, first), (2, 3, third, second)):
+        frame = encode_index_fixture_frame(original, zstd, earlier)
+        if len(frame) >= len(original):
+            raise ValueError("independent history frame did not reduce its original")
+        units.append(
+            struct.pack("<IIBBHIQI", len(original), zlib.crc32(original), 1, depth, 0, owner, len(payload), len(frame))
+        )
+        payload.extend(frame)
+    members = (
+        ("v1/", none, None),
+        ("v1/data.bin", 0, first),
+        ("v1/note.txt", 1, note),
+        ("v2/", none, None),
+        ("v2/data.bin", 3, second),
+        ("v3/", none, None),
+        ("v3/data.bin", 4, third),
+        ("v3/alias.bin", 4, third),
+        ("v3/empty.txt", 2, b""),
+    )
+    recipe = bytearray(struct.pack("<4sIIIII", b"SUHR", 18, 4 * 1024 * 1024, len(members), len(units), 1))
+    recipe.extend(struct.pack("<QIIIBB", 0, len(slab), len(slab), zlib.crc32(slab), 0, 0))
+    recipe.extend(b"".join(units))
+    for name, ordinal, _ in members:
+        path = name.encode("utf-8")
+        recipe.extend(PATH_SIZE.pack(len(path)) + path + struct.pack("<I", ordinal))
+    return bytes(payload), bytes(recipe), {name: original for name, _, original in members}
+
+
+def check_history_fixtures(cli: Path, root: Path, zstd: ctypes.CDLL) -> None:
+    """Read independently formed raw and compressed history recipes, including two-hop selected recovery."""
+    payload, recipe, entries = history_fixture(zstd)
+    compressed = encode_index_fixture_frame(recipe, zstd)
+    if len(compressed) >= len(recipe) or decode_zstd_frame(compressed, len(recipe), zstd) != recipe:
+        raise ValueError("independent history recipe frame differs")
+    for representation, stored in enumerate((recipe, compressed)):
+        layout = ("raw", "compressed")[representation]
+        envelope = struct.pack("<4sIIII", b"SUZH", 18, representation, len(recipe), zlib.crc32(recipe)) + stored
+        archive = root / f"history-{layout}.data"
+        archive.write_bytes(payload + envelope + FOOTER.pack(b"SUZF", 18, len(payload), len(envelope)))
+        check_recovery(cli, archive, root / f"history-{layout}-restored", entries, 18, (0,))
+        report = json.loads(subprocess.check_output([cli, "inspect", "--summary", "--json", archive], timeout=120))
+        fields = (
+            "history_units",
+            "history_slabs",
+            "history_prefix_units",
+            "history_depth_two_units",
+            "history_duplicate_members",
+        )
+        if tuple(report.get(field) for field in fields) != (5, 1, 2, 1, 1):
+            raise ValueError("independent history inventory differs")
+        member = "v3/data.bin"
+        check_selected_recovery(cli, archive, root / f"history-{layout}-selected", member, entries[member])
+
+
 def run(cli: Path, work_root: Path | None, zstd: ctypes.CDLL) -> None:
     """Qualify both directions in one private workspace, sharing the independent source manifest."""
     with tempfile.TemporaryDirectory(prefix="flitzzip-native-interop-", dir=work_root) as work:
@@ -742,6 +822,7 @@ def run(cli: Path, work_root: Path | None, zstd: ctypes.CDLL) -> None:
         check_ppmd_writer(cli, root, zstd)
         check_packed_fixture(cli, root, zstd)
         check_compact_index_fixtures(cli, root, zstd)
+        check_history_fixtures(cli, root, zstd)
         member = "records.bin"
         for version, method, frame, data in COMPOSITIONS:
             archive = root / f"composition-{version}.flzip"
@@ -770,7 +851,8 @@ def main() -> None:
     print("compat_interop format=flzip wire_version=15 methods=14 subtype=12 status=passed")
     print("compat_interop format=flzip wire_version=16 packed_members=2 packed_groups=1 status=passed")
     print("compat_interop format=flzip wire_version=17 compact_index=plain,lanes status=passed")
-    print("compat_interop format=flzip staged_member_versions=1,6,11,12,13,14,15,16,17 status=passed")
+    print("compat_interop format=flzip wire_version=18 history_recipe=raw,compressed depth=2 status=passed")
+    print("compat_interop format=flzip staged_member_versions=1,6,11,12,13,14,15,16,17,18 status=passed")
 
 
 if __name__ == "__main__":

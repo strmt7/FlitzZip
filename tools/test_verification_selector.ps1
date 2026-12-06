@@ -739,7 +739,7 @@ $packageInputs = @('CMakeLists.txt', 'tools/test_cpu_distribution.ps1', 'tools/p
         'tests/cpp/test_main_window_extraction.cpp', 'tests/cpp/test_main_window_automation.cpp', 'tests/cpp/native_accessibility_apartment.hpp',
         'tests/cpp/test_queue_metadata.cpp', 'tests/cpp/test_log_retention.cpp', 'tests/cpp/test_settings_migration.cpp',
         'tools/native_wire_interop.py', 'tools/format_matrix_smoke.ps1',
-        'tools/research/numeric_probe.cpp', 'src/core/structured/numeric_decimal.hpp', 'tests/cpp/test_structured_codec.cpp', 'tests/cpp/test_lag16.cpp', 'tests/cpp/test_packed_archive.cpp', 'tests/cpp/test_compact_index.cpp', 'tests/cpp/test_zstd_prefix.cpp', 'src/zstd/zstd_prefix_codec.cpp', 'src/core/archive_index_codec.cpp', 'src/core/archive_index_lanes.cpp', 'src/core/archive_encode_batch.cpp', 'src/core/archive_inspection.hpp',
+        'tools/research/numeric_probe.cpp', 'src/core/structured/numeric_decimal.hpp', 'tests/cpp/test_structured_codec.cpp', 'tests/cpp/test_lag16.cpp', 'tests/cpp/test_packed_archive.cpp', 'tests/cpp/test_compact_index.cpp', 'tests/cpp/test_zstd_prefix.cpp', 'tests/cpp/test_history_archive.cpp', 'src/core/archive_history_index.cpp', 'src/core/archive_history_decode.cpp', 'src/zstd/zstd_prefix_codec.cpp', 'src/core/archive_index_codec.cpp', 'src/core/archive_index_lanes.cpp', 'src/core/archive_encode_batch.cpp', 'src/core/archive_inspection.hpp',
         'tests/cpp/test_archive_block_version.cpp', 'tests/cpp/test_archive_metadata_failures.cpp',
         'src/core/archive_block_version.hpp', 'src/zstd/zstd_runtime.cpp', 'docs/native-structured-block.md',
         'src/core/lzma2_codec.cpp', 'tests/cpp/test_lzma2_codec.cpp', 'cmake/NativeSdkEncoders.cmake', 'docs/native-lzma2-block.md',

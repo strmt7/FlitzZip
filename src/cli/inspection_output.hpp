@@ -80,6 +80,18 @@ inline void write_json_flzip_wire_info(std::ostream& output, const FlzipWireInfo
         output << R"(,"index_representation":)";
         write_json_string(output, info.compact_index_lanes ? "lanes" : "plain");
     }
+    if (info.history) {
+        output << R"(,"history_units":)";
+        write_json_count(output, info.history->units);
+        output << R"(,"history_slabs":)";
+        write_json_count(output, info.history->slabs);
+        output << R"(,"history_prefix_units":)";
+        write_json_count(output, info.history->prefix_units);
+        output << R"(,"history_depth_two_units":)";
+        write_json_count(output, info.history->depth_two_units);
+        output << R"(,"history_duplicate_members":)";
+        write_json_count(output, info.history->duplicate_members);
+    }
     if (info.packed_members != 0U) {
         output << R"(,"packed_members":)";
         write_json_count(output, info.packed_members);

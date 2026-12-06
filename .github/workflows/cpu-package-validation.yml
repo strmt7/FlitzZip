@@ -38,6 +38,8 @@ on:
       - src/core/archive_block_version.hpp
       - src/core/archive_index.*
       - src/core/archive_index_codec.*
+      - src/core/archive_history_index.*
+      - src/core/archive_history_decode.*
       - src/core/archive_index_lanes.*
       - src/core/archive_inspection.hpp
       - src/core/archive_encode_batch.*
@@ -71,6 +73,7 @@ on:
       - tests/cpp/test_packed_archive.cpp
       - tests/cpp/test_compact_index.cpp
       - tests/cpp/test_zstd_prefix.cpp
+      - tests/cpp/test_history_archive.cpp
       - tests/cpp/test_lzma2_codec.cpp
       - tests/cpp/test_ppmd_codec.cpp
       - tests/cpp/test_cab_compat.cpp
