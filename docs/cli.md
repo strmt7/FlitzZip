@@ -370,6 +370,12 @@ faster physical archive creation or recovery.
 [Version-17 layout](native-flzip-format.md#compact-index-layout-version-17)
 and [exact research](development/compact-index-research.md).
 
+On the nine frozen development folders, `--cpu-packed --compact-index
+--compression-level 1` recreated the exact effort-nine archives and
+reduced measured verified-create medians. Other inputs may differ;
+the density default remains effort nine.
+[Lower-effort evidence](development/compact-index-research.md#lower-numeric-effort-without-changing-these-archives).
+
 ### Store repeated files once
 
 Use `--deduplicate` for repeated files in CPU FLZIP backups. Each original

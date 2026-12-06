@@ -239,7 +239,13 @@ six existing density plus six packed folders remain exact.
 The 42 additional folder rechecks resolve all disjoint
 adverse ordinary ranges; standard70/practical120 have no
 disjoint adverse ranges. Retain narrow 7z margins and
-deferred physical performance qualification.
+deferred physical performance qualification. All eighteen
+lower-effort1/5 archives reproduce the exact effort-nine
+hashes on the nine frozen folders; 54 matched verified-create
+outcomes show lower level-one medians on all nine, five
+disjoint real-source ranges (7.08–11.48% wall reduction).
+Keep the density default nine and recommend explicit lower
+effort only with workload-specific verification.
 [Complete index research and promotion plan](docs/development/compact-index-research.md)
 Separately evaluate bounded earlier same-path literal
 references with exact deduplication on original multi-revision

@@ -23,6 +23,7 @@ defines equal settings, complete container bytes, correctness and uncertainty.
 | [Native CPU packed-density development](cpu-native-packed-dec06.json) | Six independently restored native trees, 90 matched peer outcomes, 36 rejected workspace trials, 72 + 56 folder regression outcomes and exact prior-profile replays |
 | [CPU compact-index research](cpu-compact-index-dec06.json) | Nine cohorts, 72 exact plain and 72 exact lane scratch images, 42 new actual complete long-window/ordinary peer workflows |
 | [Native CPU compact-index development](cpu-native-compact-index-dec06.json) | Eighteen exact actual archives, 108 matched option outcomes, 72 + 42 prior folder controls, exact native and research replays |
+| [Native packed/compact numeric effort](cpu-native-packed-effort-dec06.json) | Eighteen exact lower-effort archives and 54 alternating verified-create outcomes on all nine frozen folders |
 
 Neutron records preserve source, binary, corpus and tool identities, every
 observation and actual completion time. Payloads remain in RAM. Comparative

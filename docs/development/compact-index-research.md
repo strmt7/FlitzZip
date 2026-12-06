@@ -313,6 +313,39 @@ binds these exact identities, all eighteen actual archives, 108 matched
 optional-index outcomes, peer sizes, the prior-profile regression ranges,
 42 rechecks and exact replay counts.
 
+### Lower numeric effort without changing these archives
+
+All eighteen actual level-one and level-five packed-plus-compact
+archives on the same nine source fingerprints produce the exact
+previous level-nine archive hashes. Independent full original
+readback and native full/two selected restores pass for every
+lower-effort result. This is an observed property of these frozen
+folders, not an assumption that all numeric efforts are equivalent.
+
+A further 54 alternating one-worker verified-create outcomes
+compare level one and nine (three pairs per cohort). Every complete
+native archive hash remains identical:
+
+| Cohort | Level 1 median (s) | Level 9 median (s) | Wall reduction | Observed ranges |
+| --- | ---: | ---: | ---: | --- |
+| Authored holdout | 5.514 | 5.800 | 4.93% | Overlap |
+| Complete authored | 35.791 | 39.454 | 9.28% | Disjoint |
+| Libarchive holdout | 3.482 | 3.774 | 7.72% | Disjoint |
+| Zstd holdout | 1.189 | 1.344 | 11.48% | Disjoint |
+| Generated JSON | 1.806 | 1.812 | 0.34% | Overlap |
+| Opaque | 1.115 | 1.182 | 5.67% | Overlap |
+| Tiny opaque | 8.075 | 8.135 | 0.74% | Overlap |
+| LZ4 full source | 4.000 | 4.305 | 7.08% | Disjoint |
+| Libarchive full source | 23.059 | 25.380 | 9.15% | Disjoint |
+
+Both wall and internal medians improve on all nine; five real
+source-tree ranges are disjoint in both metrics. The local
+high-effort packed workflow still does not establish faster
+creation than ordinary Zstd. Users may explicitly select lower
+numeric effort, but retain level nine as the density default:
+other original files may select different codec candidates.
+[Complete effort receipt](../benchmarks/cpu-native-packed-effort-dec06.json).
+
 ### Physical-machine qualification handoff
 
 After the reference Windows machine becomes available:
