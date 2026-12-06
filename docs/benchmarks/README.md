@@ -25,6 +25,7 @@ defines equal settings, complete container bytes, correctness and uncertainty.
 | [Native CPU compact-index development](cpu-native-compact-index-dec06.json) | Eighteen exact actual archives, 108 matched option outcomes, 72 + 42 prior folder controls, exact native and research replays |
 | [Native packed/compact numeric effort](cpu-native-packed-effort-dec06.json) | Eighteen exact lower-effort archives and 54 alternating verified-create outcomes on all nine frozen folders |
 | [Bounded versioned-member CPU research](cpu-versioned-member-dec06.json) | Four complete histories, 32 exact prefix images and compact recipes, 56 actual peer archives, 44 exact actual packed-base hybrid images |
+| [Native CPU prefix foundation](cpu-native-prefix-foundation-dec06.json) | 298 actual changed-member pairs, 596 independently exact native frames, nine exact prior folders and 70/120 profile controls |
 
 Neutron records preserve source, binary, corpus and tool identities, every
 observation and actual completion time. Payloads remain in RAM. Comparative

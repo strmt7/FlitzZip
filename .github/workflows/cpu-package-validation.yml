@@ -46,6 +46,7 @@ on:
       - src/core/lzma2_*
       - src/core/ppmd_*
       - src/zstd/zstd_runtime.*
+      - src/zstd/zstd_prefix_codec.*
       - src/gpu/gpu_codec.*
       - src/core/archive_file_reuse.hpp
       - src/core/archive_format.*
@@ -69,6 +70,7 @@ on:
       - tests/cpp/test_lag16.cpp
       - tests/cpp/test_packed_archive.cpp
       - tests/cpp/test_compact_index.cpp
+      - tests/cpp/test_zstd_prefix.cpp
       - tests/cpp/test_lzma2_codec.cpp
       - tests/cpp/test_ppmd_codec.cpp
       - tests/cpp/test_cab_compat.cpp

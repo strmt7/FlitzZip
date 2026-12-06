@@ -70,6 +70,12 @@ class ZstdRuntime final {
     [[nodiscard]] std::size_t set_compression_source_size(ZstdCompressionContext* context,
                                                           unsigned long long bytes) const;
 
+    // Purpose: Reference one exact original prefix for the next independent frame.
+    // Inputs: Exclusive encoder and borrowed prefix bytes, retained through complete frame encoding.
+    // Outputs: Runtime status; a null/zero prefix explicitly clears the previous reference.
+    [[nodiscard]] std::size_t reference_compression_prefix(ZstdCompressionContext* context, const void* prefix,
+                                                           std::size_t bytes) const;
+
     // Purpose: Report memory owned by a live compression context using the stable runtime ABI.
     // Inputs: A live context; no concurrent compression may mutate it during this call.
     // Outputs: Returns context/workspace bytes, excluding wrapper and caller buffers.
@@ -161,6 +167,12 @@ class ZstdRuntime final {
     [[nodiscard]] std::size_t set_decompression_parameter(ZstdDecompressionStream* stream, int parameter,
                                                           int value) const;
 
+    // Purpose: Reference one exact original prefix for the next independent decoded frame.
+    // Inputs: Exclusive decoder and borrowed prefix bytes, retained through complete frame recovery.
+    // Outputs: Runtime status; a null/zero prefix explicitly clears the previous reference.
+    [[nodiscard]] std::size_t reference_decompression_prefix(ZstdDecompressionStream* stream, const void* prefix,
+                                                             std::size_t bytes) const;
+
     // Purpose: Decompress one streaming chunk through the bundled runtime.
     // Inputs: `stream`, `output`, and `input` mirror the Zstandard stable C ABI.
     // Outputs: Returns remaining frame work or a Zstandard error code.
@@ -182,6 +194,7 @@ class ZstdRuntime final {
     using FreeCompressionContextFn = std::size_t (*)(ZstdCompressionContext*);
     using SetCompressionParameterFn = std::size_t (*)(ZstdCompressionContext*, int, int);
     using SetCompressionSourceSizeFn = std::size_t (*)(ZstdCompressionContext*, unsigned long long);
+    using ReferenceCompressionPrefixFn = std::size_t (*)(ZstdCompressionContext*, const void*, std::size_t);
     using CompressionWorkspaceBytesFn = std::size_t (*)(const ZstdCompressionContext*);
     using EstimateBlockWorkspaceBytesFn = std::size_t (*)(int);
     using CompressStreamFn = std::size_t (*)(ZstdCompressionContext*, ZstdOutputBuffer*, ZstdInputBuffer*,
@@ -200,6 +213,7 @@ class ZstdRuntime final {
     using CreateDecompressionStreamFn = ZstdDecompressionStream* (*)();
     using FreeDecompressionStreamFn = std::size_t (*)(ZstdDecompressionStream*);
     using SetDecompressionParameterFn = std::size_t (*)(ZstdDecompressionStream*, int, int);
+    using ReferenceDecompressionPrefixFn = std::size_t (*)(ZstdDecompressionStream*, const void*, std::size_t);
     using DecompressStreamFn = std::size_t (*)(ZstdDecompressionStream*, ZstdOutputBuffer*, ZstdInputBuffer*);
     using IsErrorFn = unsigned int (*)(std::size_t);
     using GetErrorNameFn = const char* (*)(std::size_t);
@@ -210,6 +224,7 @@ class ZstdRuntime final {
     FreeCompressionContextFn free_compression_context_ = nullptr;
     SetCompressionParameterFn set_compression_parameter_ = nullptr;
     SetCompressionSourceSizeFn set_compression_source_size_ = nullptr;
+    ReferenceCompressionPrefixFn reference_compression_prefix_ = nullptr;
     CompressionWorkspaceBytesFn compression_workspace_bytes_ = nullptr;
     EstimateBlockWorkspaceBytesFn estimate_block_workspace_bytes_ = nullptr;
     CompressStreamFn compress_stream_ = nullptr;
@@ -224,6 +239,7 @@ class ZstdRuntime final {
     CreateDecompressionStreamFn create_decompression_stream_ = nullptr;
     FreeDecompressionStreamFn free_decompression_stream_ = nullptr;
     SetDecompressionParameterFn set_decompression_parameter_ = nullptr;
+    ReferenceDecompressionPrefixFn reference_decompression_prefix_ = nullptr;
     DecompressStreamFn decompress_stream_ = nullptr;
     IsErrorFn is_error_ = nullptr;
     GetErrorNameFn get_error_name_ = nullptr;

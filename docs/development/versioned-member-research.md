@@ -294,6 +294,45 @@ single scratch workflows do not prove faster creation than the
 strongest Zstd lanes. The new value is complete density plus
 bounded original-member recovery, not universal throughput.
 
+## Pinned native prefix foundation
+
+The reusable CPU prefix codec now binds the existing pinned
+Zstandard 1.5.7 runtime's stable prefix-reference operations.
+Exclusive encoder and decoder owners keep the original base
+borrowed only through one complete synchronous frame, explicitly
+clear it for ordinary frames, bound source/base/target extents to
+8 MiB, and preserve complete frame content size and checksum.
+The configured encoder uses one worker and an 8 MiB window.
+This is a reusable component only; the public native history
+wire and option are not exposed yet.
+
+An actual Win64 probe built against the product component encodes
+both ordinary and prefix frames at effort 22 for 298 eligible
+changed original pairs across all four frozen histories. Every one
+of the 596 actual frames independently decodes exactly with Zstd
+1.6.0. Every complete ordinary and prefix frame is also byte-identical
+to the corresponding independent 1.6.0 research encoder frame.
+
+| Cohort | Actual changed pairs | Exact ordinary frames | Exact prefix frames |
+| --- | ---: | ---: | ---: |
+| Authored history | 130 | 130 | 130 |
+| Zstd version history | 92 | 92 | 92 |
+| LZ4 version history | 52 | 52 | 52 |
+| Unique opaque | 24 | 24 | 24 |
+
+The three focused native prefix tests include an independently
+assembled 31-byte checksummed prefix frame, exact two-hop context
+reuse and workspace admission. The prior native version fixtures
+1–17, existing structured/packed/compact tests and staged selected
+recovery pass. All nine actual packed-plus-compact folder hashes
+remain exact, and the 70 standard and 120 practical prior-profile
+outcomes retain exact archive bytes and overlapping timing ranges.
+Optional research OFF and ON CLI builds are byte-identical.
+
+[Actual pinned-prefix foundation receipt](../benchmarks/cpu-native-prefix-foundation-dec06.json).
+The direct native history unit layout and source-spool operation
+remain the next implementation stages.
+
 ## Native history promotion plan
 
 The broad actual slab result justifies a separately explicit

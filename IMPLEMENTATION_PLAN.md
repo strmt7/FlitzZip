@@ -263,7 +263,15 @@ selected decoded/read amplification. Advance a separately
 explicit native history-density layout, bounded source
 spool, direct literal slabs and exact earlier-unit references,
 with exact ordinary fallback and actual pinned-runtime
-product/recovery gates. No existing default or GPU changes.
+product/recovery gates. The reusable pinned CPU prefix
+foundation is now implemented: 298 actual original pairs,
+596 actual ordinary/prefix frames, all independently exact
+and byte-identical to the distinct 1.6.0 research encoder.
+Nine actual prior folder hashes and 70/120 earlier profile
+controls remain exact with overlapping ranges. Continue
+direct native unit/slab recipe and source-spool integration;
+the public history option is not yet exposed.
+No existing default or GPU changes.
 [History research and staged native implementation plan](docs/development/versioned-member-research.md)
 Keep defaults unchanged and defer physical CPU/GPU
 qualification until the reference machine is available.

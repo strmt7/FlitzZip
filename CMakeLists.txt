@@ -451,6 +451,7 @@ add_library(
   src/xz/xz_stream.cpp
   src/zstd/zstd_adapter.cpp
   src/zstd/zstd_runtime.cpp
+  src/zstd/zstd_prefix_codec.cpp
   src/zstd/zstd_stream.cpp
   src/zip/zip_adapter.cpp)
 
@@ -1014,6 +1015,7 @@ if(FLITZZIP_BUILD_TESTS)
     tests/cpp/test_lag16.cpp
     tests/cpp/test_packed_archive.cpp
     tests/cpp/test_compact_index.cpp
+    tests/cpp/test_zstd_prefix.cpp
     tests/cpp/test_lzma2_codec.cpp
     tests/cpp/test_ppmd_codec.cpp
     tools/research/structured_codec_tests.cpp

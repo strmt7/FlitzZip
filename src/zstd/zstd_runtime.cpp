@@ -53,6 +53,7 @@ ZstdRuntime::ZstdRuntime() : module_(load_trusted_app_local_runtime(kZstdDllName
     set_compression_parameter_ = load_required_symbol<SetCompressionParameterFn>(module, "ZSTD_CCtx_setParameter");
     set_compression_source_size_ =
         load_required_symbol<SetCompressionSourceSizeFn>(module, "ZSTD_CCtx_setPledgedSrcSize");
+    reference_compression_prefix_ = load_required_symbol<ReferenceCompressionPrefixFn>(module, "ZSTD_CCtx_refPrefix");
     compression_workspace_bytes_ = load_required_symbol<CompressionWorkspaceBytesFn>(module, "ZSTD_sizeof_CCtx");
     estimate_block_workspace_bytes_ =
         load_required_symbol<EstimateBlockWorkspaceBytesFn>(module, "ZSTD_estimateCCtxSize");
@@ -68,6 +69,8 @@ ZstdRuntime::ZstdRuntime() : module_(load_trusted_app_local_runtime(kZstdDllName
     create_decompression_stream_ = load_required_symbol<CreateDecompressionStreamFn>(module, "ZSTD_createDStream");
     free_decompression_stream_ = load_required_symbol<FreeDecompressionStreamFn>(module, "ZSTD_freeDStream");
     set_decompression_parameter_ = load_required_symbol<SetDecompressionParameterFn>(module, "ZSTD_DCtx_setParameter");
+    reference_decompression_prefix_ =
+        load_required_symbol<ReferenceDecompressionPrefixFn>(module, "ZSTD_DCtx_refPrefix");
     decompress_stream_ = load_required_symbol<DecompressStreamFn>(module, "ZSTD_decompressStream");
     is_error_ = load_required_symbol<IsErrorFn>(module, "ZSTD_isError");
     get_error_name_ = load_required_symbol<GetErrorNameFn>(module, "ZSTD_getErrorName");
@@ -112,6 +115,14 @@ std::size_t ZstdRuntime::set_compression_parameter(ZstdCompressionContext* conte
 // Outputs: Returns a runtime status for caller validation.
 std::size_t ZstdRuntime::set_compression_source_size(ZstdCompressionContext* context, unsigned long long bytes) const {
     return set_compression_source_size_(context, bytes);
+}
+
+// Purpose: Attach borrowed exact prefix bytes to the next complete configured frame.
+// Inputs: Exclusive context, prefix pointer and extent. Outputs: Pinned runtime status.
+// The caller retains the prefix through the complete synchronous frame operation.
+std::size_t ZstdRuntime::reference_compression_prefix(ZstdCompressionContext* context, const void* prefix,
+                                                      std::size_t bytes) const {
+    return reference_compression_prefix_(context, prefix, bytes);
 }
 
 // Purpose: Query actual codec-owned compression workspace without process-wide memory noise.
@@ -262,6 +273,14 @@ void ZstdRuntime::free_decompression_stream(ZstdDecompressionStream* stream) con
 // Outputs: Returns runtime status; callers must check it before decoding untrusted data.
 std::size_t ZstdRuntime::set_decompression_parameter(ZstdDecompressionStream* stream, int parameter, int value) const {
     return set_decompression_parameter_(stream, parameter, value);
+}
+
+// Purpose: Attach borrowed exact prefix bytes to the next complete decoded frame.
+// Inputs: Exclusive context, prefix pointer and extent. Outputs: Pinned runtime status.
+// The caller retains the prefix through the complete synchronous frame operation.
+std::size_t ZstdRuntime::reference_decompression_prefix(ZstdDecompressionStream* stream, const void* prefix,
+                                                        std::size_t bytes) const {
+    return reference_decompression_prefix_(stream, prefix, bytes);
 }
 
 // Purpose: Advance one bounded Zstandard decompression operation through the pinned runtime.
