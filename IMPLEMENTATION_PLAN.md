@@ -247,12 +247,24 @@ disjoint real-source ranges (7.08–11.48% wall reduction).
 Keep the density default nine and recommend explicit lower
 effort only with workload-specific verification.
 [Complete index research and promotion plan](docs/development/compact-index-research.md)
-Separately evaluate bounded earlier same-path literal
-references with exact deduplication on original multi-revision
-source trees against actual long-window Zstd and existing
-native dedup/packed profiles. Require broad source-matched
-complete size and readback improvements before any new
-historical-reference product layout.
+The original-member history research now covers four
+frozen histories, 32 exact independent prefix images and
+compact recipes, 56 actual latest-native/long-window/solid
+peer workflows, and 44 actual packed-base hybrid images.
+Reject standalone per-file prefix framing (51.65–62.73%
+larger than strongest Zstd on real histories) and incomplete
+one-hop variants. The fixed bounded two-hop path-major
+literal-slab representation at 4 MiB beats strongest
+measured Zstd by 4.74–12.67% and solid 7z by 2.38–10.68%
+on all three real source histories. The 1 MiB variant
+beats Zstd on all three with smaller selected extents.
+Retain opaque wrapper losses and the larger slab's
+selected decoded/read amplification. Advance a separately
+explicit native history-density layout, bounded source
+spool, direct literal slabs and exact earlier-unit references,
+with exact ordinary fallback and actual pinned-runtime
+product/recovery gates. No existing default or GPU changes.
+[History research and staged native implementation plan](docs/development/versioned-member-research.md)
 Keep defaults unchanged and defer physical CPU/GPU
 qualification until the reference machine is available.
 [Reusable engine checkpoint](docs/development/structured-profile-promotion.md#reusable-engine-checkpoint)
