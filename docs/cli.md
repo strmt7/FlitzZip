@@ -376,6 +376,48 @@ reduced measured verified-create medians. Other inputs may differ;
 the density default remains effort nine.
 [Lower-effort evidence](development/compact-index-research.md#lower-numeric-effort-without-changing-these-archives).
 
+### Archive related snapshots with bounded CPU history
+
+Supply distinct snapshot directories in chronological order (oldest
+first). Each retains its original root name and complete namespace:
+
+```powershell
+& $FlitzZip compress --force-cpu --cpu-history --workers 1 --verify-after-write --output "history.flzip" -- "snapshots\v1" "snapshots\v2" "snapshots\v3"
+& $FlitzZip inspect --summary --json -- history.flzip
+& $FlitzZip extract --force-cpu --member "v3/path/to/file" --output restored -- history.flzip
+```
+
+`--cpu-history` includes packed CPU density and compact metadata as
+its exact incumbent. It requires 2–256 explicit directories with
+distinct archive root names, and excludes other CPU/GPU profiles
+and `--deduplicate`. The writer uses an operation-private bounded
+source spool, compares exact aliases byte-for-byte, and tests one
+earlier same-relative-path original per eligible changed file.
+Each prefix frame must save at least 3% against its actual ordinary
+frame/raw incumbent, with a maximum of two earlier-original hops.
+
+Literal originals are grouped in deterministic relative-path order;
+a resulting compressed slab contains complete original files, and
+an unprofitable shared raw slab is emitted as independent literals.
+The default slab target is 4 MiB. Use `--block-size-kib 1024` for the
+1 MiB target when cold selected-member recovery matters more than
+density. History has these two fixed slab targets: block sizes at or
+below 1024 KiB choose 1 MiB, larger values choose 4 MiB. The target is
+not a strict per-original limit; each original and single oversized
+slab is bounded to 8 MiB, the direct recipe to 8 MiB, and the total
+original extent to 2 GiB. Ineligible sources, insufficient workspace/disk,
+or negligible reference gains retain the exact ordinary profile. The complete
+history candidate must save at least 1% and 1024 bytes over the
+actual ordinary archive before version 18 is selected.
+
+This explicit density profile can take substantially longer to create
+because it compares complete alternatives, and its larger slabs
+increase selected-file decoded work. Full CPU recovery visits each
+unique literal/reference only once and selected extraction follows
+only its own bounded chain. No older archive version, normal profile,
+or GPU route changes. [Version-18 contract](native-flzip-format.md#history-recipe-layout-version-18)
+and [source-history research](development/versioned-member-research.md).
+
 ### Store repeated files once
 
 Use `--deduplicate` for repeated files in CPU FLZIP backups. Each original
@@ -675,6 +717,7 @@ FlitzZip prerelease build. [Recovery commands](troubleshooting.md#unix-compress-
 | `--cpu-portfolio` | Native FLZIP creation with `--force-cpu`; combined maximum/structured policy plus bounded LZMA2 trials.
 | `--cpu-density` | Native FLZIP with `--force-cpu`; adds text-screened PPMd to the CPU portfolio; readback may be substantially slower. |
 | `--cpu-packed` | Native FLZIP with `--force-cpu`; tries bounded common density groups with independent fallback; excludes deduplication. |
+| `--cpu-history` | Native FLZIP with `--force-cpu`; 2–256 chronological snapshot roots, bounded earlier-member references and exact packed+compact fallback. |
 | `--compact-index` | Native FLZIP with `--force-cpu`; tries bounded index metadata compression with exact prior fallback. |
 | `--cpu-structured` | Native FLZIP creation with `--force-cpu`; select strictly smaller exact structured block candidates, up to 8192 KiB. May combine with CPU maximum. |
 | `--cpu-maximum` | Native FLZIP creation with `--force-cpu`; independently trials Zstandard 19 and 22 in addition to the requested base effort. |

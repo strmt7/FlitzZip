@@ -170,12 +170,12 @@ explicit:
   Explicit CPU creation keeps the prior entire wire and version when the
   index is too small, too large, unprofitable or outside the memory budget.
   [Compact index layout](#compact-index-layout-version-17)
-- Version 18 reads a direct history recipe: literal slabs, exact original
+- Version 18 adds a direct history recipe: literal slabs, exact original
   units, at most two earlier-original prefix references, and original
   member paths. It is CPU-only, and does not reinterpret the earlier
-  ordinary index or add a block method. At this development checkpoint
-  only the reader and internal recipe writer exist; the public creation
-  profile remains pending.
+  ordinary index or add a block method. Explicit `--cpu-history` creation
+  retains the actual packed-plus-compact incumbent exactly unless its
+  complete candidate saves at least 1% and 1024 bytes.
   [History recipe layout](#history-recipe-layout-version-18)
 - Entropy encoding compares a bounded nested portfolio of static, adaptive,
   and Huffman candidates by complete measured block payload. It packs only

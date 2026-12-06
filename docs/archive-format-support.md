@@ -188,8 +188,9 @@ select PPMd requiring version 14. The explicit packed-density
 profile needs version 16 only when a bounded group wins. The explicit
 compact-index option needs version 17 only when its metadata representation
 wins; it composes with existing CPU profiles and exact deduplication.
-The separate version-18 history reader can recover direct original-member
-recipes; public creation of history archives remains pending.
+The separate version-18 CPU history profile stores ordered snapshot roots
+using literal slabs and bounded earlier-original references, retaining its
+complete packed-plus-compact incumbent when the history candidate does not win.
 Earlier compatible
 archives remain readable;
 required-HIP operations refuse CPU-only blocks. See the
@@ -204,7 +205,7 @@ format provides. For write verification and filename-encoding choices, query
 
 | Format | Create | Inspect | Verify | Extract | Backend |
 | --- | --- | --- | --- | --- | --- |
-| `.flzip` | Yes | Yes | Yes | Yes | FlitzZip native CPU codec (read versions 1–18; write versions 1–17; opt-in structured, LZMA2, PPMd, packed groups and compact index) and optional AMD HIP backend |
+| `.flzip` | Yes | Yes | Yes | Yes | FlitzZip native CPU codec (versions 1–18; opt-in structured, LZMA2, PPMd, packed groups, compact index and history) and optional AMD HIP backend |
 | `.zip` | Yes | Yes | Yes | Yes | vendored miniz 3.1.2 |
 | `.zipx` | No | Yes | Yes | Yes | vendored miniz 3.1.2 ZIP reader; unsupported ZIPX methods fail explicitly |
 | `.tar` | Yes | Yes | Yes | Yes | native bounded TAR adapter |

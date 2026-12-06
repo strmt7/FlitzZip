@@ -49,6 +49,10 @@ for qualification scope and known limitations.
 - Pack related small files with `compress --force-cpu --cpu-packed`;
   retain independent fallback and bounded verified selective recovery.
   [Packed density profile](docs/cli.md#pack-related-small-files-for-maximum-cpu-density)
+- Archive related snapshots with `compress --force-cpu --cpu-history`;
+  preserve original paths and try bounded earlier-original references with
+  an exact ordinary archive fallback.
+  [CPU history profile](docs/cli.md#archive-related-snapshots-with-bounded-cpu-history)
 - Reduce native folder metadata with `compress --force-cpu --compact-index`;
   combine with any explicit CPU profile or exact deduplication.
   [Compact index](docs/cli.md#compress-the-native-index)

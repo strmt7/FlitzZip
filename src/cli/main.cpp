@@ -292,6 +292,7 @@ struct CliCompressCommand {
     bool cpu_portfolio = false;
     bool cpu_density = false;
     bool cpu_packed = false;
+    bool cpu_history = false;
     bool compact_index = false;
     bool verify_after_write = false;
     bool deduplicate = false;
@@ -368,6 +369,22 @@ void reject_compat_extract_tuning(std::string_view label, bool require_gpu, bool
     }
 }
 
+// Purpose: Normalize the ordered-snapshot profile before existing packed CPU finalization.
+// Inputs: Parsed creation flags. Outputs: Enables the exact packed+compact incumbent or rejects incompatible choices.
+void finalize_history_compress_mode(CliCompressCommand& command) {
+    if (!command.cpu_history) {
+        return;
+    }
+    if (command.cpu_packed || command.cpu_density || command.cpu_portfolio || command.cpu_structured ||
+        command.cpu_maximum || command.neutron_star || command.deduplicate || command.require_gpu ||
+        !command.force_cpu) {
+        throw flitzzip::ArchiveError(
+            "--cpu-history requires --force-cpu and excludes other CPU/GPU modes and --deduplicate");
+    }
+    command.cpu_packed = true;
+    command.compact_index = true;
+}
+
 // Purpose: Admit an explicit packed density request before normal CPU profile finalization.
 // Inputs: Parsed creation flags. Outputs: Enables the existing density choices or rejects incompatible combinations.
 void finalize_packed_compress_mode(CliCompressCommand& command) {
@@ -386,6 +403,7 @@ void finalize_packed_compress_mode(CliCompressCommand& command) {
 // Inputs: Parsed command with requested CPU/HIP modes and base level.
 // Outputs: Updates only implied mode settings or throws before any archive operation.
 void finalize_compress_mode(CliCompressCommand& command) {
+    finalize_history_compress_mode(command);
     finalize_packed_compress_mode(command);
     if (command.compact_index && (!command.force_cpu || command.require_gpu || command.neutron_star)) {
         throw flitzzip::ArchiveError("--compact-index requires explicit CPU-only FLZIP creation");
@@ -479,6 +497,9 @@ CliCompressCommand parse_compress_command(const std::vector<std::string>& args) 
         } else if (args[i] == "--compact-index") {
             command.compact_index = true;
             command.flzip_tuning_requested = true;
+        } else if (args[i] == "--cpu-history") {
+            command.cpu_history = true;
+            command.flzip_tuning_requested = true;
         } else if (args[i] == "--cpu-packed") {
             command.cpu_packed = true;
             command.flzip_tuning_requested = true;
@@ -508,6 +529,9 @@ CliCompressCommand parse_compress_command(const std::vector<std::string>& args) 
 // Inputs: `archive_format` is concrete and `command` contains parsed compression options, including optional read-back.
 // Outputs: Returns operation statistics; throws for unsupported formats or backend errors.
 flitzzip::OperationStats compress_by_format(flitzzip::ArchiveFormat archive_format, const CliCompressCommand& command) {
+    if (command.cpu_history && archive_format != flitzzip::ArchiveFormat::FlitzZip) {
+        throw flitzzip::ArchiveError("CPU history mode is available only for native FLZIP creation");
+    }
     if (command.compact_index && archive_format != flitzzip::ArchiveFormat::FlitzZip) {
         throw flitzzip::ArchiveError("compact index is available only for native FLZIP creation");
     }
@@ -558,6 +582,7 @@ flitzzip::OperationStats compress_by_format(flitzzip::ArchiveFormat archive_form
     options.deduplicate = command.deduplicate;
     options.deduplication_cache_bytes = static_cast<std::uint64_t>(command.deduplication_cache_mib) * 1024U * 1024U;
     options.deduplicate_streaming = command.deduplicate_streaming;
+    options.history = command.cpu_history;
     options.pack_small_files = command.cpu_packed;
     options.compact_index = command.compact_index;
     return flitzzip::create_archive_as(archive_format, command.sources, command.output, options);

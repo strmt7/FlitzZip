@@ -771,7 +771,7 @@ function Get-FlitzZipVerificationPlan {
             '^src/app/(extract_preflight|local_time|keyboard_focus|dropdown_layout|navigation_rail|settings_storage)\.hpp$',
             '^src/app/(settings_file\.cpp|main_window[^/]*)$',
             '^src/cli/(main\.cpp|(format|inspection|json|statistics|usage|verification)_output\.hpp)$',
-            '^src/core/(archive|archive_blocks|archive_block_types|archive_block_version|archive_index|archive_index_codec|archive_index_lanes|archive_history_index|archive_history_decode|archive_inspection|archive_encode_batch|decoded_chunk|archive_format|archive_operations|file_manifest|file_publish|integrity|path_safety)\.[^/]+$',
+            '^src/core/(archive|archive_blocks|archive_block_types|archive_block_version|archive_index|archive_index_codec|archive_index_lanes|archive_history_index|archive_history_decode|archive_history_encode|archive_inspection|archive_encode_batch|decoded_chunk|archive_format|archive_operations|file_manifest|file_publish|integrity|path_safety)\.[^/]+$',
             '^src/core/structured/', '^src/core/(lzma2|ppmd)_[^/]+$', '^src/zstd/zstd_(runtime|prefix_codec)\.[^/]+$', '^src/gpu/gpu_codec\.[^/]+$',
             '^src/core/(archive_file_reuse|archive_member_selection)\.hpp$',
             '^src/cab/',

@@ -414,6 +414,7 @@ add_library(
   src/core/archive_index.cpp
   src/core/archive_history_index.cpp
   src/core/archive_history_decode.cpp
+  src/core/archive_history_encode.cpp
   src/core/archive_index_codec.cpp
   src/core/archive_index_lanes.cpp
   src/core/defender_scan.cpp

@@ -1,6 +1,7 @@
 #include "core/archive.hpp"
 #include "core/archive_history_index.hpp"
 #include "core/checksum.hpp"
+#include "core/result.hpp"
 #include "test_flzip_helpers.hpp"
 #include "test_util.hpp"
 #include "zstd/zstd_prefix_codec.hpp"
@@ -157,6 +158,144 @@ TEST_CASE(flzip_history_public_readers) {
     REQUIRE_EQ(one.entries, 1U);
     REQUIRE_EQ(read_original(selected / "v3" / "file.bin"), fixture.originals[4]);
     REQUIRE_TRUE(!std::filesystem::exists(selected / "v1"));
+}
+
+// Purpose: Generate one deterministic arbitrary-byte snapshot that cannot be cheaply encoded alone.
+// Inputs: Extent and seed. Outputs: Exact independent source bytes.
+std::string history_source(std::size_t size, std::uint32_t state) {
+    std::string data(size, '\0');
+    for (auto& byte : data) {
+        state ^= state << 13U;
+        state ^= state >> 17U;
+        state ^= state << 5U;
+        byte = static_cast<char>(state & 255U);
+    }
+    return data;
+}
+
+// Purpose: Materialize one test snapshot directory and exact original file.
+// Inputs: Directory path and data bytes. Outputs: Original file on disk.
+void write_snapshot(const std::filesystem::path& root, std::string_view data) {
+    std::filesystem::create_directories(root);
+    std::ofstream output(root / "data.bin", std::ios::binary);
+    output.write(data.data(), static_cast<std::streamsize>(data.size()));
+    output.close();
+    REQUIRE_TRUE(output.good());
+}
+
+// Purpose: Configure history's exact ordinary packed and compact density incumbent.
+// Inputs: None. Outputs: Explicit single-worker CPU creation with verified readback.
+CompressOptions history_options() {
+    CompressOptions options;
+    options.gpu_required = false;
+    options.force_cpu = true;
+    options.worker_count = 1U;
+    options.compression_mode = NativeCompressionMode::CpuDensity;
+    options.pack_small_files = true;
+    options.compact_index = true;
+    options.verify_after_write = true;
+    return options;
+}
+
+// Purpose: Create a real ordered history of independently generated changed originals.
+// Inputs: Three distinct roots in explicit nonlexical chronological order. Outputs: Smaller native history and exact
+// restore.
+TEST_CASE(flzip_history_native_writer) {
+    ScopedTestDirectory cleanup{test_temp_dir("flzip-history-writer")};
+    const std::vector<std::filesystem::path> roots{cleanup.path / "v2", cleanup.path / "v1", cleanup.path / "v3"};
+    const auto first = history_source(768U * 1024U, 1729U);
+    auto second = first;
+    std::fill(second.begin() + 10000, second.begin() + 10256, 'Q');
+    auto third = second;
+    std::fill(third.begin() + 20000, third.begin() + 20256, 'X');
+    write_snapshot(roots[0], first);
+    write_snapshot(roots[1], second);
+    write_snapshot(roots[2], third);
+    const auto incumbent = cleanup.path / "incumbent.flzip";
+    const auto history = cleanup.path / "history.flzip";
+    auto options = history_options();
+    const auto baseline = compress_flzip(roots, incumbent, options);
+    options.history = true;
+    const auto written = compress_flzip(roots, history, options);
+    REQUIRE_TRUE(written.output_bytes + 1024U < baseline.output_bytes);
+    const auto inspected = inspect_flzip(history);
+    REQUIRE_EQ(inspected.flzip->wire_version, kFlitzZipHistoryVersion);
+    REQUIRE_EQ(inspected.flzip->history->prefix_units, 2U);
+    REQUIRE_EQ(inspected.flzip->history->depth_two_units, 1U);
+    const ExtractOptions extract{.gpu_required = false, .force_cpu = true};
+    const auto out = cleanup.path / "restored";
+    extract_flzip(history, out, extract);
+    REQUIRE_EQ(read_original(out / "v2" / "data.bin"), first);
+    REQUIRE_EQ(read_original(out / "v1" / "data.bin"), second);
+    REQUIRE_EQ(read_original(out / "v3" / "data.bin"), third);
+    const auto repeated = cleanup.path / "repeat.flzip";
+    options.worker_count = 2U;
+    compress_flzip(roots, repeated, options);
+    REQUIRE_EQ(read_original(history), read_original(repeated));
+}
+
+// Purpose: Preserve complete ordinary incumbent bytes when unique opaque snapshots offer no real reference gain.
+// Inputs: Distinct small arbitrary originals. Outputs: Exact packed+compact fallback, including archive version.
+TEST_CASE(flzip_history_exact_fallback) {
+    ScopedTestDirectory cleanup{test_temp_dir("flzip-history-fallback")};
+    const std::vector<std::filesystem::path> roots{cleanup.path / "v1", cleanup.path / "v2"};
+    write_snapshot(roots[0], history_source(32768U, 1729U));
+    write_snapshot(roots[1], history_source(32768U, 314159U));
+    const auto incumbent = cleanup.path / "incumbent.flzip";
+    const auto history = cleanup.path / "history.flzip";
+    auto options = history_options();
+    compress_flzip(roots, incumbent, options);
+    options.history = true;
+    compress_flzip(roots, history, options);
+    REQUIRE_EQ(read_original(incumbent), read_original(history));
+    REQUIRE_TRUE(!inspect_flzip(history).flzip->history.has_value());
+}
+
+// Purpose: Keep the earlier complete archive when reference savings do not justify a separate wire.
+// Inputs: Two exact highly compressible original snapshots. Outputs: Byte-identical small ordinary fallback.
+TEST_CASE(flzip_history_small_candidate_fallback) {
+    ScopedTestDirectory cleanup{test_temp_dir("flzip-history-small-candidate")};
+    const std::vector<std::filesystem::path> roots{cleanup.path / "v1", cleanup.path / "v2"};
+    const std::string repeated(32768U, 'A');
+    for (const auto& root : roots) {
+        write_snapshot(root, repeated);
+    }
+    const auto incumbent = cleanup.path / "incumbent.flzip";
+    const auto history = cleanup.path / "history.flzip";
+    auto options = history_options();
+    const auto baseline = compress_flzip(roots, incumbent, options);
+    REQUIRE_TRUE(baseline.output_bytes < 1024U);
+    options.history = true;
+    compress_flzip(roots, history, options);
+    REQUIRE_EQ(read_original(incumbent), read_original(history));
+    REQUIRE_TRUE(!inspect_flzip(history).flzip->history.has_value());
+}
+
+// Purpose: Preserve an existing final archive when the optional historical candidate phase is cancelled.
+// Inputs: Two admitted source roots, prior complete destination bytes and a cancelling observer.
+// Outputs: Original destination remains byte-identical and the observer's exception propagates.
+TEST_CASE(flzip_history_cancellation_preserves_destination) {
+    ScopedTestDirectory cleanup{test_temp_dir("flzip-history-cancel")};
+    const std::vector<std::filesystem::path> roots{cleanup.path / "v1", cleanup.path / "v2"};
+    write_snapshot(roots[0], history_source(32768U, 1729U));
+    write_snapshot(roots[1], history_source(32768U, 314159U));
+    const auto target = cleanup.path / "history.flzip";
+    auto options = history_options();
+    compress_flzip(roots, target, options);
+    const auto prior = read_original(target);
+    options.history = true;
+    bool cancelled = false;
+    try {
+        compress_flzip(roots, target, options, [](const ProgressSnapshot& snapshot) {
+            if (snapshot.note == "Evaluating historical originals") {
+                throw ArchiveError("history test cancellation");
+            }
+        });
+    } catch (const ArchiveError& error) {
+        cancelled = std::string_view(error.what()) == "history test cancellation";
+    }
+    REQUIRE_TRUE(cancelled);
+    REQUIRE_EQ(read_original(target), prior);
 }
 
 }  // namespace

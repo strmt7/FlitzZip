@@ -9,6 +9,7 @@
 #include "core/archive_file_reuse.hpp"
 #include "core/archive_index.hpp"
 #include "core/archive_history_decode.hpp"
+#include "core/archive_history_encode.hpp"
 #include "core/archive_index_codec.hpp"
 #include "core/archive_member_selection.hpp"
 #include "core/archive_stream_progress.hpp"
@@ -1395,6 +1396,11 @@ void validate_native_create_options(const CompressOptions& options) {
     validate_archive_options(options.chunk_size, options.block_size, options.worker_count, options.max_inflight_chunks);
     validate_native_compression_policy(options.compression_mode, options.compression_level, options.gpu_required,
                                        options.force_cpu);
+    if (options.history &&
+        (!options.pack_small_files || !options.compact_index || !options.force_cpu || options.gpu_required ||
+         options.deduplicate || !native_mode_uses_cpu_ppmd(options.compression_mode))) {
+        throw ArchiveError("CPU history requires explicit packed density and compact index fallback");
+    }
     if (options.compact_index && (!options.force_cpu || options.gpu_required)) {
         throw ArchiveError("compact index requires explicit CPU-only FLZIP creation");
     }
@@ -1483,6 +1489,45 @@ void compress_manifest_entries(const Manifest& manifest, const CompressOptions& 
     stream_reuse.reset();
 }
 
+// Purpose: Construct an optional complete history archive before writing its exact ordinary incumbent.
+// Inputs: Admitted ordered source roots, manifest, CPU options and private parent output/progress.
+// Outputs: Retained candidate transaction or an empty owner; resource fallback writes no candidate bytes.
+std::unique_ptr<FilePublishTransaction>
+prepare_history_candidate(const std::vector<std::string>& roots, const Manifest& manifest,
+                          const CompressOptions& options, const std::filesystem::path& incumbent,
+                          ProgressState& progress, const ProgressCallback& observer) {
+    if (!options.history) {
+        return {};
+    }
+    progress.set_note("Evaluating historical originals");
+    publish_progress(progress, observer);
+    auto candidate = std::make_unique<FilePublishTransaction>(incumbent);
+    const auto checkpoint = make_cancellation_checkpoint(progress, observer);
+    if (!try_write_history_candidate(manifest, roots, options, candidate->staging_path(), checkpoint)) {
+        candidate.reset();
+    }
+    progress.set_note({});
+    publish_progress(progress, observer);
+    return candidate;
+}
+
+// Purpose: Promote only a meaningful complete history size improvement over the actual ordinary incumbent.
+// Inputs: Candidate transaction and closed private ordinary archive. Outputs: Retains or replaces the private
+// incumbent.
+void promote_history_candidate(std::unique_ptr<FilePublishTransaction>& candidate,
+                               const std::filesystem::path& incumbent) {
+    if (!candidate) {
+        return;
+    }
+    const auto ordinary_bytes = regular_file_size(incumbent);
+    const auto history_bytes = regular_file_size(candidate->staging_path());
+    const auto minimum_saving = std::max<std::uint64_t>(1024U, (ordinary_bytes + 99U) / 100U);
+    if (ordinary_bytes >= minimum_saving && history_bytes <= ordinary_bytes - minimum_saving) {
+        candidate->commit(true);
+    }
+    candidate.reset();
+}
+
 }  // namespace
 
 ArchiveInventory inspect_flzip(const std::filesystem::path& archive_path, const ProgressCheckpoint& checkpoint) {
@@ -1541,10 +1586,13 @@ OperationStats compress_flzip(const std::vector<std::filesystem::path>& sources,
     const auto gpu_telemetry = std::make_shared<GpuTelemetry>();
     const auto started = std::chrono::steady_clock::now();
     const auto manifest = build_creation_manifest(sources, output_archive);
+    const auto history_roots = options.history ? resolve_history_roots(sources, manifest) : std::vector<std::string>{};
     ProgressState progress;
     progress.start(OperationKind::Compress, manifest.total_file_bytes, manifest.entries.size());
 
     FilePublishTransaction publication(output_archive);
+    auto history_candidate = prepare_history_candidate(history_roots, manifest, options, publication.staging_path(),
+                                                       progress, progress_callback);
     auto archive_output_buffer = make_file_stream_buffer();
     std::ofstream output;
     configure_file_stream_buffer(output, archive_output_buffer);
@@ -1577,6 +1625,7 @@ OperationStats compress_flzip(const std::vector<std::filesystem::path>& sources,
     if (!output) {
         throw ArchiveError("failed to close finalized archive");
     }
+    promote_history_candidate(history_candidate, publication.staging_path());
     stats.output_bytes = regular_file_size(publication.staging_path());
     stats.gpu_runtime = snapshot_gpu_telemetry(*gpu_telemetry);
 

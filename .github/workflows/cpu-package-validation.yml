@@ -40,6 +40,7 @@ on:
       - src/core/archive_index_codec.*
       - src/core/archive_history_index.*
       - src/core/archive_history_decode.*
+      - src/core/archive_history_encode.*
       - src/core/archive_index_lanes.*
       - src/core/archive_inspection.hpp
       - src/core/archive_encode_batch.*

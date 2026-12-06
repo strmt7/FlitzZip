@@ -433,10 +433,102 @@ standard create/readback/restore controls are byte-exact with all 21
 matched wall-time ranges overlapping.
 [Reader development receipt](../benchmarks/cpu-native-history-reader-dec06.json).
 
-The public writer is still pending: source-spool lifetime, exact source
-reuse, slab planning and complete incumbent comparison must be integrated
-before exposing the explicit history profile. No existing default writes
-version 18.
+At the reader checkpoint the public writer was still pending. No existing
+default writes version 18.
+
+### Native writer checkpoint: actual complete archives
+
+The explicit `--cpu-history` writer now accepts 2–256 distinct snapshot
+directories in caller-supplied chronological order. It preserves original
+root names, spools source-locked exact originals privately, compares SHA-256
+shortlists by complete bytes, and tests the actual same-relative-path prefix
+frame against its ordinary frame/raw incumbent. The depth-two and 3% frame
+gain limits are unchanged. Literal slabs use the existing CPU density
+portfolio; a shared raw slab is split into independent raw originals.
+The total source extent is bounded to 2 GiB, each original to 8 MiB;
+recipe, disk and workspace admission retain ordinary fallback. A complete
+candidate must save at least 1% and 1024 bytes against the actual ordinary
+packed-plus-compact archive. No earlier ordinary profile is changed.
+
+The following are actual native product archives, not the earlier nested
+scratch images. The 56 source-matched workflows recreate the exact original
+histories with separate root arguments, and TAR/7z peers have the same
+root namespace (no extra `source/` wrapper). Every workflow restores the
+complete tree and two selected original files exactly. All six selected
+version-18 archives independently decode every literal slab and prefix
+frame against the original source bytes.
+
+| History | Native 4 MiB | Native 1 MiB | Strongest measured Zstd | Solid 7z |
+| --- | ---: | ---: | ---: | ---: |
+| Authored | 1,598,320 | 1,694,623 | 1,839,852 | 1,798,834 |
+| Zstd source | 792,097 | 832,974 | 852,965 | 830,587 |
+| LZ4 source | 318,607 | 325,923 | 335,471 | 327,404 |
+| Unique opaque | 1,182,657 | 1,182,657 | 1,181,398 | 1,180,370 |
+
+Four additional self-contained Zstd patch-reference peer archives use
+separate ordinary TAR snapshots, each actual strongest ordinary frame
+or `--patch-from` against the earlier original, and a complete bounded
+frame/CRC recipe. All four independently restore every original and two
+selected files. Their complete sizes are 1,839,794 / 853,303 / 335,957 /
+1,181,900 bytes, respectively; the three real 4 MiB native wins remain.
+This is an explicit application-level patch peer, not a claim that a
+bare Zstd frame is a multi-file archive.
+
+The 4 MiB native layout is 5.03–13.13% smaller than the strongest
+measured Zstd and 2.69–11.15% smaller than solid 7z on all three real
+source histories. The 1 MiB layout is 2.34–7.89% smaller than Zstd;
+retain its 0.29% Zstd-source solid-7z loss. Both opaque candidates retain
+the exact prior packed/compact complete bytes and version; their small
+peer losses remain explicit. The three real 4 MiB candidates contain
+130/92/52 prefix units and 1491/185/80 exact aliases, respectively.
+
+| History | 1 MiB selected p95 stored / decoded | 4 MiB selected p95 stored / decoded |
+| --- | ---: | ---: |
+| Authored | 202,997 / 1,055,875 | 553,821 / 4,181,085 |
+| Zstd source | 153,135 / 1,051,309 | 530,909 / 4,215,504 |
+| LZ4 source | 167,075 / 1,088,273 | 256,477 / 1,935,361 |
+
+These are exact logical cold extents, including complete index/footer
+and the bounded reference chain, not measured device reads. At 4 MiB,
+verified creation on the current cloud CPU took 143.585/50.173/19.531 s
+against the strongest Zstd's 9.295/4.698/1.433 s. Complete native restore
+took 6.806/1.870/0.670 s against 0.310/0.113/0.041 s for TAR+Zstd.
+This is a density/selected-recovery option, not a general speed win.
+
+Six focused history tests now cover independent metadata, public recovery,
+actual nonlexical chronological writing, one/two-worker identity, opaque
+and tiny candidate fallback, and cancellation before final publication.
+The nine previous packed-plus-compact folder archives retain their exact
+complete hashes and independent/full/two-selected recovery. All 70
+standard and 120 practical alternating profile controls retain their
+archive bytes; all 21 standard and 24 practical measured ranges overlap.
+The optional research build on/off produces the exact same CLI binary.
+[Native writer development receipt](../benchmarks/cpu-native-history-writer-dec06.json).
+
+The latest official Zstd 1.6.0 `--max` configuration sets the maximum
+window, hash/chain/search sizes and long-distance table. The pinned
+upstream static estimator reports 17,185,472,678 bytes for that
+unadjusted single-context configuration (16.005 GiB), above the
+available physical RAM at this checkpoint. This is a conservative
+configured estimate, not actual RSS for every source size. Defer the
+unbounded max tier to the reference machine; the reported strongest
+measured peers cover Zstd 1/5/19/22 and `--long=27` 5/19/22.
+[Official CLI implementation](https://github.com/meta/zstd/blob/v1.6.0/programs/zstdcli.c)
+and [official CLI options](https://github.com/meta/zstd/blob/v1.6.0/programs/zstd.1.md).
+
+### Next exact speed improvement
+
+The complete history candidate already exists before ordinary comparison.
+When the ordinary payload alone reaches `H + max(1024, ceil(H/99))`,
+where `H` is the complete history candidate extent, the existing
+1%/1024-byte rule must select history regardless of any subsequent
+ordinary payload/index bytes. Stop only at a completed entry/group
+boundary, close the partial private incumbent and publish the complete
+candidate through normal readback. Retain exact archive SHA-256 and
+full fallback; qualify the optimization against the current product
+with matched timing, including opaque and tiny losing candidates.
+Then research a separate practical history policy with bounded lower
+prefix effort, faster literal slabs and its own exact ordinary incumbent.
 
 ### 4. Acceptance gate
 

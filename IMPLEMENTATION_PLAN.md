@@ -273,7 +273,20 @@ with the direct version-18 unit/slab recipe and public CPU
 inspection, verification, full and selected recovery. Both
 independent raw/compressed recipes recover exactly; 17 focused
 tests, nine prior folder hashes and 70 standard controls pass.
-The source-spool writer and public history option remain pending.
+The public explicit `--cpu-history` source-spool writer now compares
+actual complete candidates against packed-plus-compact fallback.
+All 56 source-matched direct-root native/peer workflows, four complete
+Zstd patch-reference peers and six independent version-18 archives
+restore exactly. At 4 MiB on the
+three real histories, native is 5.03–13.13% smaller than strongest
+measured Zstd and 2.69–11.15% smaller than solid 7z; 1 MiB reduces
+selected work with retained narrow 7z loss. Both opaque archives
+retain exact ordinary fallback bytes. Density creation and full
+restore are slower; next use the exact monotone incumbent-size
+lower bound to stop comparison after the candidate is proven
+smaller, then research a separate practical history policy.
+The unadjusted official Zstd 1.6 `--max` workspace estimate is
+16.005 GiB, beyond current available memory; defer that tier.
 No existing default or GPU changes.
 [History research and staged native implementation plan](docs/development/versioned-member-research.md)
 Keep defaults unchanged and defer physical CPU/GPU
