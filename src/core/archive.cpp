@@ -94,6 +94,7 @@ struct ArchiveValidationSummary {
     std::uint32_t lzma2_blocks = 0;
     std::uint32_t ppmd_blocks = 0;
     std::uint32_t largest_ppmd_block_bytes = 0;
+    std::uint32_t largest_packed_group_bytes = 0;
     bool may_share_payloads = false;
 };
 
@@ -198,8 +199,16 @@ PipelineBudget resolve_pipeline_budget(std::uint64_t chunk_size, std::uint32_t r
                                    ? reuse_policy.cache_bytes + reuse_policy.max_file_bytes +
                                          (compression->deduplicate_streaming ? sizeof(ArchiveStreamReuse) : 0U)
                                    : 0U;
+    const auto packed_cache_reserve = validation ? validation->largest_packed_group_bytes : 0U;
+    // The group retains source bytes and independent payloads while its one CPU trial owns the normal codec window.
+    const auto packed_encode_reserve =
+        compression && compression->pack_small_files
+            ? 3ULL * std::min(compression->block_size, kMaxPackedGroupBytes) +
+                  kMaxPackedGroupEntries * (sizeof(ManifestSourceLock) + sizeof(EncodedChunk) + sizeof(BlockDescriptor))
+            : 0ULL;
     const auto memory_limited_inflight =
-        resolve_host_pipeline_inflight_limit(query_host_memory_snapshot(), chunk_size, reuse_reserve, workspace);
+        resolve_host_pipeline_inflight_limit(query_host_memory_snapshot(), chunk_size,
+                                             reuse_reserve + packed_cache_reserve + packed_encode_reserve, workspace);
     const auto automatic_inflight = std::min({workers, memory_limited_inflight, kMaxInflightArchiveChunks});
     const auto inflight = requested_inflight == 0 ? automatic_inflight : requested_inflight;
     if (inflight > memory_limited_inflight) {
@@ -508,11 +517,60 @@ DecodedChunk restore_archive_window(ArchiveDecodeWindow& window, const GpuCodecO
                               options);
 }
 
+// Retain one complete, CRC-verified group for its consecutive original file slices.
+class PackedDecodedGroup {
+  public:
+    // Purpose: Borrow an exact original member after the whole shared group has been decoded and verified.
+    // Inputs: Admitted packed entry, archive reader and CPU decode policy. Outputs: A view valid until the next group.
+    std::span<const std::byte> member(ArchivePayloadReader& reader, const ArchiveEntry& entry,
+                                      std::uint64_t archive_size, const GpuCodecOptions& options) {
+        const auto group = packed_group_identity(entry);
+        if (!identity_ || *identity_ != group) {
+            reset();
+            if (options.require_gpu) {
+                throw ArchiveError("packed CPU groups require a CPU decoder");
+            }
+            auto cpu_options = options;
+            cpu_options.force_cpu = true;
+            cpu_options.host_output_pool.reset();
+            auto window = read_entry_decode_window(reader, entry, archive_size, entry.blocks, group.decoded_bytes);
+            auto restored = restore_archive_window(window, cpu_options);
+            if (restored.decoded_size != group.decoded_bytes || restored.crc32 != group.crc32) {
+                throw ArchiveError("CRC mismatch while restoring packed group: " + entry.path);
+            }
+            decoded_ = std::move(restored);
+            identity_ = group;
+        }
+        return decoded_.bytes().subspan(entry.packed->slice_offset, static_cast<std::size_t>(entry.uncompressed_size));
+    }
+
+    // Purpose: Release the previous decoded group before unrelated file work.
+    // Inputs: None. Outputs: Removes all retained group bytes and identity.
+    void reset() noexcept {
+        decoded_ = {};
+        identity_.reset();
+    }
+
+  private:
+    std::optional<PackedGroupIdentity> identity_;
+    DecodedChunk decoded_;
+};
+
 // Deliver only completed decoded bytes to the extraction writer.
 DecodeStreamResult decode_entry_streaming(ArchivePayloadReader& reader, const ArchiveEntry& entry,
                                           std::uint64_t archive_size, std::uint64_t decode_window_bytes,
                                           const GpuCodecOptions& gpu_options, const PipelineBudget& budget,
+                                          PackedDecodedGroup& packed_group,
                                           const std::function<void(std::span<const std::byte>)>& consume) {
+    if (entry.packed) {
+        const auto bytes = packed_group.member(reader, entry, archive_size, gpu_options);
+        const auto checksum = crc32(bytes);
+        consume(bytes);
+        return {.crc32 = checksum};
+    }
+    if (entry.uncompressed_size != 0U) {
+        packed_group.reset();
+    }
     return stream_entry_windows(reader, entry, archive_size, decode_window_bytes, gpu_options, budget,
                                 restore_archive_window, [&](const DecodedChunk& decoded) { consume(decoded.bytes()); });
 }
@@ -551,7 +609,17 @@ std::optional<std::uint32_t> stored_archive_window_crc(const ArchiveDecodeWindow
 DecodeStreamResult verify_entry_streaming(ArchivePayloadReader& reader, const ArchiveEntry& entry,
                                           std::uint64_t archive_size, std::uint64_t decode_window_bytes,
                                           const GpuCodecOptions& gpu_options, const PipelineBudget& budget,
+                                          PackedDecodedGroup& packed_group,
                                           const std::function<void(std::uint64_t)>& consume_bytes) {
+    if (entry.packed) {
+        const auto bytes = packed_group.member(reader, entry, archive_size, gpu_options);
+        const auto checksum = crc32(bytes);
+        consume_bytes(bytes.size());
+        return {.crc32 = checksum};
+    }
+    if (entry.uncompressed_size != 0U) {
+        packed_group.reset();
+    }
     return stream_entry_windows(
         reader, entry, archive_size, decode_window_bytes, gpu_options, budget,
         [](const ArchiveDecodeWindow& window, const GpuCodecOptions& options) {
@@ -845,7 +913,11 @@ std::uint64_t validate_entry_metadata(const ArchiveEntry& entry, const ProgressC
         decoded_bytes = checked_add_u64(decoded_bytes, block.uncompressed_len, "entry block sizes overflow");
         largest_decoded_block = std::max<std::uint64_t>(largest_decoded_block, block.uncompressed_len);
     }
-    if (decoded_bytes != entry.uncompressed_size) {
+    if (entry.packed) {
+        validate_packed_member_geometry(entry);
+        summary.largest_packed_group_bytes =
+            std::max(summary.largest_packed_group_bytes, entry.blocks.front().uncompressed_len);
+    } else if (decoded_bytes != entry.uncompressed_size) {
         throw ArchiveError("entry block sizes do not match uncompressed size: " + entry.path);
     }
     if (raw_payload_cursor != entry.payload_size) {
@@ -894,8 +966,17 @@ void validate_archive_payload_headers(ArchivePayloadReader& reader, std::span<co
                                       const ProgressCheckpoint& checkpoint,
                                       FlzipMethodCounts* method_counts = nullptr) {
     std::array<std::byte, kMaxEncodedBlockVersionPrefixBytes> prefix{};
+    std::optional<PackedGroupIdentity> inspected_group;
     for (const auto& entry : entries) {
         invoke_archive_checkpoint(checkpoint);
+        bool already_inspected = false;
+        if (entry.packed) {
+            const auto group = packed_group_identity(entry);
+            already_inspected = inspected_group == group;
+            inspected_group = group;
+        } else if (entry.uncompressed_size != 0U) {
+            inspected_group.reset();
+        }
         for (std::size_t i = 0; i < entry.blocks.size(); ++i) {
             if (i % kBlockMetadataCheckpointStride == 0) {
                 invoke_archive_checkpoint(checkpoint);
@@ -905,7 +986,7 @@ void validate_archive_payload_headers(ArchivePayloadReader& reader, std::span<co
                 ++(*method_counts)[static_cast<std::uint8_t>(block.kind)];
             }
             const auto bytes = std::min<std::size_t>(encoded_block_version_prefix_bytes(block.kind), block.encoded_len);
-            if (bytes == 0U) {
+            if (bytes == 0U || already_inspected) {
                 continue;
             }
             const auto offset = payload_window_offset(entry, archive_size, block.encoded_offset, block.encoded_len);
@@ -950,6 +1031,9 @@ ValidatedArchiveIndex read_validated_index_from_file(std::ifstream& input, Archi
 // Outputs: Returns the file's decoded extent and its largest block size.
 ArchiveValidationSummary summarize_archive_file(const ArchiveEntry& entry, const ProgressCheckpoint& checkpoint) {
     ArchiveValidationSummary summary{.total_uncompressed_bytes = entry.uncompressed_size};
+    if (entry.packed) {
+        summary.largest_packed_group_bytes = entry.blocks.front().uncompressed_len;
+    }
     for (std::size_t i = 0; i < entry.blocks.size(); ++i) {
         if (i % kBlockMetadataCheckpointStride == 0) {
             invoke_archive_checkpoint(checkpoint);
@@ -1294,6 +1378,10 @@ void validate_native_create_options(const CompressOptions& options) {
     validate_archive_options(options.chunk_size, options.block_size, options.worker_count, options.max_inflight_chunks);
     validate_native_compression_policy(options.compression_mode, options.compression_level, options.gpu_required,
                                        options.force_cpu);
+    if (options.pack_small_files && (!options.force_cpu || options.gpu_required ||
+                                     !native_mode_uses_cpu_ppmd(options.compression_mode) || options.deduplicate)) {
+        throw ArchiveError("CPU packed mode requires CPU density and excludes deduplication");
+    }
     if (options.deduplicate && !options.force_cpu) {
         throw ArchiveError("FLZIP deduplication requires forced CPU compression");
     }
@@ -1306,6 +1394,73 @@ void validate_native_create_options(const CompressOptions& options) {
     if (options.deduplicate_streaming && !options.deduplicate) {
         throw ArchiveError("streaming deduplication requires --deduplicate");
     }
+}
+
+// Purpose: Encode the admitted manifest in its stable order with independent, batch or packed payload ownership.
+// Inputs: Original manifest, resolved CPU/codec policy and exclusive private archive/progress state.
+// Outputs: Completed index entries and payload bytes; owns any operation-local reuse caches until all entries finish.
+void compress_manifest_entries(const Manifest& manifest, const CompressOptions& options, const PipelineBudget& budget,
+                               const std::shared_ptr<GpuTelemetry>& gpu_telemetry, std::ofstream& output,
+                               ArchiveIndex& index, OperationStats& stats, ProgressState& progress,
+                               const ProgressCallback& progress_callback, const std::filesystem::path& staging_path) {
+    std::uint64_t archive_block_count = 0;
+    std::optional<ArchiveFileReuse> reuse;
+    std::unique_ptr<ArchiveStreamReuse> stream_reuse;
+    if (options.deduplicate) {
+        reuse.emplace(options.deduplication_cache_bytes);
+        if (options.deduplicate_streaming) {
+            stream_reuse = std::make_unique<ArchiveStreamReuse>();
+        }
+    }
+    std::size_t entry_index = 0;
+    while (entry_index < manifest.entries.size()) {
+        if (progress.cancelled()) {
+            throw ArchiveError("operation cancelled");
+        }
+        const auto remaining_entries = std::span(manifest.entries).subspan(entry_index);
+        const auto packed_count = archive_packed_group_count(remaining_entries, options);
+        if (packed_count != 0U) {
+            compress_manifest_packed_group(remaining_entries.first(packed_count), options, output, index,
+                                           archive_block_count, progress, progress_callback, gpu_telemetry);
+            entry_index += packed_count;
+            continue;
+        }
+        const auto batch_count = archive_encode_batch_count(remaining_entries, options);
+        if (batch_count != 0) {
+            compress_manifest_batch(remaining_entries.first(batch_count), options, output, index, stats,
+                                    archive_block_count, progress, progress_callback, gpu_telemetry);
+            entry_index += batch_count;
+            continue;
+        }
+        const auto& manifest_entry = manifest.entries[entry_index];
+        progress.set_current(manifest_entry.archive_path);
+        publish_progress(progress, progress_callback);
+
+        ArchiveEntry entry;
+        entry.path = manifest_entry.archive_path;
+        entry.directory = manifest_entry.directory;
+        entry.uncompressed_size = manifest_entry.size;
+        entry.payload_offset = stream_position(output);
+
+        // Directories are represented in the index only; they never carry
+        // payload blocks, CRCs, or archive data bytes.
+        if (manifest_entry.directory) {
+            index.entries.push_back(std::move(entry));
+            progress.finish_entry();
+            ++entry_index;
+            continue;
+        }
+
+        compress_manifest_file_entry(manifest_entry, options, budget, gpu_telemetry, output, entry, stats,
+                                     archive_block_count, index.version, progress, progress_callback, index,
+                                     reuse ? &*reuse : nullptr, stream_reuse.get(), staging_path);
+        index.entries.push_back(std::move(entry));
+        progress.finish_entry();
+        ++entry_index;
+    }
+
+    reuse.reset();
+    stream_reuse.reset();
 }
 
 }  // namespace
@@ -1333,6 +1488,10 @@ ArchiveInventory inspect_flzip(const std::filesystem::path& archive_path, const 
     inventory.members.reserve(index.entries.size());
     for (auto& entry : index.entries) {
         invoke_archive_checkpoint(checkpoint);
+        if (entry.packed) {
+            ++wire.packed_members;
+            wire.packed_groups += entry.packed->slice_offset == 0U;
+        }
         entry.path = normalize_archive_path_key(entry.path);
         inventory.members.push_back({std::move(entry.path), entry.directory, entry.uncompressed_size});
     }
@@ -1371,57 +1530,8 @@ OperationStats compress_flzip(const std::vector<std::filesystem::path>& sources,
     stats.entries = manifest.entries.size();
     stats.workers = budget.workers;
     stats.inflight_chunks = budget.inflight_chunks;
-    std::uint64_t archive_block_count = 0;
-    std::optional<ArchiveFileReuse> reuse;
-    std::unique_ptr<ArchiveStreamReuse> stream_reuse;
-    if (options.deduplicate) {
-        reuse.emplace(options.deduplication_cache_bytes);
-        if (options.deduplicate_streaming) {
-            stream_reuse = std::make_unique<ArchiveStreamReuse>();
-        }
-    }
-    std::size_t entry_index = 0;
-    while (entry_index < manifest.entries.size()) {
-        if (progress.cancelled()) {
-            throw ArchiveError("operation cancelled");
-        }
-        const auto remaining_entries = std::span(manifest.entries).subspan(entry_index);
-        const auto batch_count = archive_encode_batch_count(remaining_entries, options);
-        if (batch_count != 0) {
-            compress_manifest_batch(remaining_entries.first(batch_count), options, output, index, stats,
-                                    archive_block_count, progress, progress_callback, gpu_telemetry);
-            entry_index += batch_count;
-            continue;
-        }
-        const auto& manifest_entry = manifest.entries[entry_index];
-        progress.set_current(manifest_entry.archive_path);
-        publish_progress(progress, progress_callback);
-
-        ArchiveEntry entry;
-        entry.path = manifest_entry.archive_path;
-        entry.directory = manifest_entry.directory;
-        entry.uncompressed_size = manifest_entry.size;
-        entry.payload_offset = stream_position(output);
-
-        // Directories are represented in the index only; they never carry
-        // payload blocks, CRCs, or archive data bytes.
-        if (manifest_entry.directory) {
-            index.entries.push_back(std::move(entry));
-            progress.finish_entry();
-            ++entry_index;
-            continue;
-        }
-
-        compress_manifest_file_entry(manifest_entry, options, budget, gpu_telemetry, output, entry, stats,
-                                     archive_block_count, index.version, progress, progress_callback, index,
-                                     reuse ? &*reuse : nullptr, stream_reuse.get(), publication.staging_path());
-        index.entries.push_back(std::move(entry));
-        progress.finish_entry();
-        ++entry_index;
-    }
-
-    reuse.reset();
-    stream_reuse.reset();
+    compress_manifest_entries(manifest, options, budget, gpu_telemetry, output, index, stats, progress,
+                              progress_callback, publication.staging_path());
     publish_progress(progress, progress_callback);
     index.index_offset = stream_position(output);
     write_archive_index(output, index);
@@ -1461,6 +1571,53 @@ OperationStats compress_flzip(const std::vector<std::filesystem::path>& sources,
 
 namespace {
 
+// Purpose: Restore one admitted regular member through its own verified private publication.
+// Inputs: Exact entry, target, reader/codec budget, shared group cache and live progress observer.
+// Outputs: Publishes only the complete verified member and returns its CRC/backend result.
+DecodeStreamResult extract_regular_entry(ArchivePayloadReader& reader, const ArchiveEntry& entry,
+                                         std::uint64_t archive_size, std::uint64_t decode_window_bytes,
+                                         const GpuCodecOptions& gpu_options, const PipelineBudget& budget,
+                                         PackedDecodedGroup& packed_group, const std::filesystem::path& target,
+                                         bool overwrite, ProgressState& progress,
+                                         const ProgressCallback& progress_callback) {
+    // Own the private target through buffer allocation, decoding and close. Publish only after CRC verification.
+    FilePublishTransaction publication(target);
+    auto output_buffer = make_file_stream_buffer(entry.uncompressed_size);
+    std::ofstream output;
+    configure_file_stream_buffer(output, output_buffer);
+    output.open(publication.staging_path(), std::ios::binary | std::ios::trunc);
+    if (!output) {
+        throw ArchiveError("cannot create temporary extraction file: " +
+                           path_diagnostic_utf8(publication.staging_path()));
+    }
+    const auto decoded = decode_entry_streaming(
+        reader, entry, archive_size, decode_window_bytes, gpu_options, budget, packed_group,
+        [&](std::span<const std::byte> bytes) {
+            output.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+            if (!output) {
+                throw ArchiveError("failed to write temporary extraction file: " +
+                                   path_diagnostic_utf8(publication.staging_path()));
+            }
+            progress.add_bytes(bytes.size());
+            publish_progress(progress, progress_callback);
+        });
+    output.flush();
+    if (!output) {
+        throw ArchiveError("failed to write temporary extraction file: " +
+                           path_diagnostic_utf8(publication.staging_path()));
+    }
+    output.close();
+    if (!output) {
+        throw ArchiveError("failed to close temporary extraction file: " +
+                           path_diagnostic_utf8(publication.staging_path()));
+    }
+    if (decoded.crc32 != entry.crc32) {
+        throw ArchiveError("CRC mismatch while extracting: " + entry.path);
+    }
+    publication.commit(overwrite);
+    return decoded;
+}
+
 // Purpose: Restore all entries or one exact file through the same verified publication path.
 // Inputs: Archive source and output root, decode options, an optional file selector and a borrowed observer.
 // Outputs: Returns statistics for the restored entries and propagates admission, decode, or publication failures.
@@ -1490,6 +1647,9 @@ OperationStats extract_flzip_impl(const std::filesystem::path& requested_archive
     }
     ArchivePayloadReader reader(input);
     validate_archive_payload_headers(reader, entries, archive_size, index.version, preparation);
+    if (options.gpu_required && validation.largest_packed_group_bytes != 0U) {
+        throw ArchiveError("packed CPU groups require a CPU decoder");
+    }
     const bool force_cpu = cpu_only_archive_backend(options.force_cpu, options.gpu_required);
     const auto decode_window_bytes = resolve_decode_window_bytes(options, validation);
     auto budget = resolve_pipeline_budget(decode_window_bytes, options.worker_count, options.max_inflight_chunks,
@@ -1509,6 +1669,7 @@ OperationStats extract_flzip_impl(const std::filesystem::path& requested_archive
     stats.workers = budget.workers;
     stats.inflight_chunks = budget.inflight_chunks;
 
+    PackedDecodedGroup packed_group;
     for (const auto& entry : entries) {
         // Directory entries are materialized directly; file entries follow the temp-publish path below.
         if (progress.cancelled()) {
@@ -1535,41 +1696,9 @@ OperationStats extract_flzip_impl(const std::filesystem::path& requested_archive
             .telemetry = gpu_telemetry,
             .host_output_pool = decode_pool,
         };
-        // Own the private target through buffer allocation, decoding and close. Publish only after CRC verification.
-        FilePublishTransaction publication(target);
-        auto output_buffer = make_file_stream_buffer(entry.uncompressed_size);
-        std::ofstream output;
-        configure_file_stream_buffer(output, output_buffer);
-        output.open(publication.staging_path(), std::ios::binary | std::ios::trunc);
-        if (!output) {
-            throw ArchiveError("cannot create temporary extraction file: " +
-                               path_diagnostic_utf8(publication.staging_path()));
-        }
-        const auto decoded = decode_entry_streaming(
-            reader, entry, archive_size, decode_window_bytes, gpu_options, budget,
-            [&](std::span<const std::byte> bytes) {
-                output.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
-                if (!output) {
-                    throw ArchiveError("failed to write temporary extraction file: " +
-                                       path_diagnostic_utf8(publication.staging_path()));
-                }
-                progress.add_bytes(bytes.size());
-                publish_progress(progress, progress_callback);
-            });
-        output.flush();
-        if (!output) {
-            throw ArchiveError("failed to write temporary extraction file: " +
-                               path_diagnostic_utf8(publication.staging_path()));
-        }
-        output.close();
-        if (!output) {
-            throw ArchiveError("failed to close temporary extraction file: " +
-                               path_diagnostic_utf8(publication.staging_path()));
-        }
-        if (decoded.crc32 != entry.crc32) {
-            throw ArchiveError("CRC mismatch while extracting: " + entry.path);
-        }
-        publication.commit(options.overwrite);
+        const auto decoded =
+            extract_regular_entry(reader, entry, archive_size, decode_window_bytes, gpu_options, budget, packed_group,
+                                  target, options.overwrite, progress, progress_callback);
         stats.gpu_used = stats.gpu_used || decoded.gpu_used;
         progress.finish_entry();
         publish_progress(progress, progress_callback);
@@ -1614,6 +1743,9 @@ OperationStats verify_flzip(const std::filesystem::path& requested_archive, cons
     const auto preparation = make_archive_verification_checkpoint(progress_callback);
     ArchivePayloadReader reader(input);
     auto [index, validation] = read_validated_index_from_file(input, reader, archive_size, preparation);
+    if (options.gpu_required && validation.largest_packed_group_bytes != 0U) {
+        throw ArchiveError("packed CPU groups require a CPU decoder");
+    }
     const bool force_cpu = cpu_only_archive_backend(options.force_cpu, options.gpu_required);
     const auto decode_window_bytes = resolve_decode_window_bytes(options, validation);
     const auto budget = resolve_pipeline_budget(decode_window_bytes, options.worker_count, options.max_inflight_chunks,
@@ -1631,6 +1763,7 @@ OperationStats verify_flzip(const std::filesystem::path& requested_archive, cons
     if (force_cpu && validation.may_share_payloads) {
         verified_files.emplace();
     }
+    PackedDecodedGroup packed_group;
     for (const auto& entry : index.entries) {
         progress.set_current(entry.path);
         publish_progress(progress, progress_callback);
@@ -1641,7 +1774,7 @@ OperationStats verify_flzip(const std::filesystem::path& requested_archive, cons
         }
         // The cache retains descriptors, not source bytes. Keep the existing
         // maximum comparison work while allowing larger shared extents.
-        const bool cacheable = verified_files && entry.payload_size != 0 &&
+        const bool cacheable = verified_files && !entry.packed && entry.payload_size != 0 &&
                                entry.uncompressed_size >= kMinArchiveBlockBytes &&
                                entry.blocks.size() <= kMaxArchiveChunkBytes / kMinArchiveBlockBytes;
         if (cacheable && verified_files->contains(entry)) {
@@ -1659,7 +1792,7 @@ OperationStats verify_flzip(const std::filesystem::path& requested_archive, cons
             .telemetry = gpu_telemetry,
         };
         const auto decoded = verify_entry_streaming(reader, entry, archive_size, decode_window_bytes, gpu_options,
-                                                    budget, [&](std::uint64_t bytes) {
+                                                    budget, packed_group, [&](std::uint64_t bytes) {
                                                         progress.add_bytes(bytes);
                                                         publish_progress(progress, progress_callback);
                                                     });

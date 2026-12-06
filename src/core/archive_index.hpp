@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <iosfwd>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -19,7 +20,13 @@ constexpr std::uint32_t kFlitzZipFooterMagic = 0x465A5553;  // SUZF
 constexpr std::uint64_t kFlitzZipFooterBytes = 2U * sizeof(std::uint32_t) + 2U * sizeof(std::uint64_t);
 constexpr std::uint32_t kFlitzZipMinReadableVersion = 1;
 constexpr std::uint32_t kFlitzZipVersion = 3;
-constexpr std::uint32_t kFlitzZipMaxReadableVersion = 15;
+constexpr std::uint32_t kFlitzZipPackedVersion = 16;
+constexpr std::uint32_t kFlitzZipMaxReadableVersion = kFlitzZipPackedVersion;
+constexpr std::uint32_t kMaxPackedGroupBytes = 1024U * 1024U;
+constexpr std::uint32_t kMaxPackedGroupFiles = 256U;
+constexpr std::size_t kArchiveBlockDescriptorBytes = 2U + 2U * sizeof(std::uint32_t) + sizeof(std::uint64_t);
+constexpr std::size_t kPackedLeaderMetadataBytes = 2U * sizeof(std::uint32_t);
+constexpr std::size_t kPackedFollowerMetadataBytes = sizeof(std::uint32_t);
 
 // Descriptor-only version requirement, including the version-four pattern bound.
 // Zero rejects an unknown kind. Nonzero is not full metadata/payload admission;
@@ -31,6 +38,14 @@ inline constexpr std::uint32_t minimum_archive_version_for_block(const BlockDesc
     return minimum_archive_version_for_kind(block.kind);
 }
 
+// A file slice of one shared, fully checksummed decoded CPU group.
+struct PackedMember {
+    std::uint32_t slice_offset = 0U;
+    std::uint32_t group_crc32 = 0U;
+
+    bool operator==(const PackedMember&) const = default;
+};
+
 struct ArchiveEntry {
     std::string path;
     bool directory = false;
@@ -39,6 +54,7 @@ struct ArchiveEntry {
     std::uint64_t payload_size = 0;
     std::uint32_t crc32 = 0;
     std::vector<BlockDescriptor> blocks;
+    std::optional<PackedMember> packed = std::nullopt;
 };
 
 struct ArchiveIndex {
@@ -47,6 +63,25 @@ struct ArchiveIndex {
     std::uint64_t index_offset = 0;
     std::uint64_t index_size = 0;
 };
+
+// The shared stored extent and full decoded identity, independent of each file slice.
+struct PackedGroupIdentity {
+    std::uint64_t payload_offset = 0U;
+    std::uint64_t stored_bytes = 0U;
+    std::uint32_t decoded_bytes = 0U;
+    std::uint32_t crc32 = 0U;
+    BlockKind method = BlockKind::Raw;
+
+    bool operator==(const PackedGroupIdentity&) const = default;
+};
+
+// Purpose: Identify a previously admitted packed group for sequential validation and readback reuse.
+// Inputs: One packed entry with admitted geometry. Outputs: Identity shared by all of its member slices.
+PackedGroupIdentity packed_group_identity(const ArchiveEntry& entry) noexcept;
+
+// Purpose: Admit the geometry of one versioned packed member.
+// Inputs: Parsed or completed native entry. Outputs: Returns normally for ordinary or bounded packed entries.
+void validate_packed_member_geometry(const ArchiveEntry& entry);
 
 // Purpose: Serialize only the native index records, leaving footer framing to the archive writer.
 // Inputs: Caller-owned output positioned at the index start and bounded entry/block metadata.

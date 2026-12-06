@@ -46,6 +46,9 @@ for qualification scope and known limitations.
 - Choose `compress --force-cpu --cpu-density` to additionally try PPMd;
   smaller text archives can substantially increase readback time.
   [CPU density profile](docs/cli.md#select-the-density-priority-cpu-profile)
+- Pack related small files with `compress --force-cpu --cpu-packed`;
+  retain independent fallback and bounded verified selective recovery.
+  [Packed density profile](docs/cli.md#pack-related-small-files-for-maximum-cpu-density)
 - Store repeated files once in a CPU FLZIP backup with
   `compress --force-cpu --deduplicate`; opt into a larger cache for large repeated files. [Deduplication](docs/cli.md#store-repeated-files-once)
 - Verify archives without extracting files, including LHA/LZH, basic ISO 9660,

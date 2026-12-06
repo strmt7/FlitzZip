@@ -17,7 +17,7 @@ namespace flitzzip {
 namespace {
 
 constexpr std::uint64_t kMinimumEntryMetadataBytes = 35U;
-constexpr std::uint64_t kMinimumBlockMetadataBytes = 18U;
+constexpr std::uint64_t kMinimumBlockMetadataBytes = kArchiveBlockDescriptorBytes;
 static_assert(kMaxArchivePathBytes <= std::numeric_limits<std::uint16_t>::max());
 
 // The parser owns only the current read window. The extent ends before the footer even when bytes follow it.
@@ -121,6 +121,62 @@ void reject_count_exceeding_stream(std::istream& input, const IndexReadBuffer* b
     }
 }
 
+// Track one contiguous group across index-only directories and empty ordinary files.
+class PackedGroupTracker {
+  public:
+    // Purpose: Admit the next file slice without retaining an archive-wide decoded-group map.
+    // Inputs: One geometry-admitted index entry. Outputs: Advances or completes the active group.
+    void accept(const ArchiveEntry& entry) {
+        if (!entry.packed) {
+            if (!entry.directory && entry.uncompressed_size != 0U) {
+                finish();
+            }
+            return;
+        }
+        const auto group = packed_group_identity(entry);
+        if (!active_) {
+            active_ = group;
+            next_slice_ = 0U;
+            members_ = 0U;
+        }
+        if (*active_ != group || entry.packed->slice_offset != next_slice_ || members_ == kMaxPackedGroupFiles) {
+            throw ArchiveError("packed archive member sequence differs");
+        }
+        next_slice_ += static_cast<std::uint32_t>(entry.uncompressed_size);
+        ++members_;
+        if (next_slice_ == group.decoded_bytes) {
+            if (members_ < 2U) {
+                throw ArchiveError("packed archive group requires multiple members");
+            }
+            active_.reset();
+        }
+    }
+
+    // Purpose: Expand one compact follower from the active, bounded in-index group leader.
+    // Inputs: Follower entry and its explicit slice offset. Outputs: Original full descriptor and group CRC.
+    void expand_follower(ArchiveEntry& entry, std::uint32_t slice) const {
+        if (!active_ || slice == 0U) {
+            throw ArchiveError("packed archive follower has no active group");
+        }
+        entry.packed = PackedMember{slice, active_->crc32};
+        entry.blocks.push_back(
+            {active_->method, 0U, active_->decoded_bytes, 0U, static_cast<std::uint32_t>(active_->stored_bytes)});
+    }
+
+    // Purpose: Require the active group to have been covered by its complete ordered member sequence.
+    // Inputs: None. Outputs: Throws if an incomplete group would cross an ordinary file or the index end.
+    void finish() const {
+        if (active_) {
+            throw ArchiveError("packed archive member sequence is incomplete");
+        }
+    }
+
+  private:
+    std::optional<PackedGroupIdentity> active_;
+    std::uint32_t next_slice_ = 0U;
+    std::uint32_t members_ = 0U;
+};
+
 // Purpose: Reject archive-index shapes that would exceed bounded parser memory.
 // Inputs: `index` is the in-memory metadata tree about to be serialized.
 // Outputs: Returns normally for bounded indexes; throws `ArchiveError` before count truncation or oversized metadata
@@ -129,7 +185,13 @@ void reject_unbounded_index_shape(const ArchiveIndex& index) {
     validate_archive_index_entry_count(index.entries.size(), "archive entry count exceeds FlitzZip resource limit");
     std::uint64_t total_blocks = 0;
     std::uint64_t total_path_bytes = 0;
+    PackedGroupTracker packed_groups;
     for (const auto& entry : index.entries) {
+        if (entry.packed && index.version < kFlitzZipPackedVersion) {
+            throw ArchiveError("packed archive member is not supported by its version");
+        }
+        validate_packed_member_geometry(entry);
+        packed_groups.accept(entry);
         if (entry.path.size() > kMaxArchivePathBytes) {
             throw ArchiveError("archive path exceeds FlitzZip resource limit");
         }
@@ -139,6 +201,7 @@ void reject_unbounded_index_shape(const ArchiveIndex& index) {
                                                         "archive block count exceeds per-entry resource limit",
                                                         "archive block count exceeds total resource limit");
     }
+    packed_groups.finish();
 }
 
 }  // namespace
@@ -237,6 +300,32 @@ BlockDescriptor read_block_descriptor(std::istream& input, std::uint32_t version
 
 }  // namespace
 
+PackedGroupIdentity packed_group_identity(const ArchiveEntry& entry) noexcept {
+    const auto& block = entry.blocks.front();
+    return {.payload_offset = entry.payload_offset,
+            .stored_bytes = entry.payload_size,
+            .decoded_bytes = block.uncompressed_len,
+            .crc32 = entry.packed->group_crc32,
+            .method = block.kind};
+}
+
+void validate_packed_member_geometry(const ArchiveEntry& entry) {
+    if (!entry.packed) {
+        return;
+    }
+    if (entry.directory || entry.uncompressed_size == 0U || entry.blocks.size() != 1U) {
+        throw ArchiveError("packed archive member geometry differs");
+    }
+    const auto& block = entry.blocks.front();
+    if (!is_cpu_compressed_kind(block.kind) || block.fill_value != 0U || block.encoded_offset != 0U ||
+        block.uncompressed_len > kMaxPackedGroupBytes || block.encoded_len == 0U ||
+        block.encoded_len >= block.uncompressed_len || entry.payload_size != block.encoded_len ||
+        entry.uncompressed_size > block.uncompressed_len ||
+        entry.packed->slice_offset > block.uncompressed_len - entry.uncompressed_size) {
+        throw ArchiveError("packed archive member geometry differs");
+    }
+}
+
 // Purpose: Serialize a native index using only block kinds defined by its declared format version.
 // Inputs: `output` is an open binary stream and `index` contains bounded archive metadata.
 // Outputs: Writes the index or throws `ArchiveError` for invalid versions, kinds, or stream failures.
@@ -251,12 +340,20 @@ void write_archive_index(std::ostream& output, const ArchiveIndex& index) {
     for (const auto& entry : index.entries) {
         write_u16(output, static_cast<std::uint16_t>(entry.path.size()));
         output.write(entry.path.data(), static_cast<std::streamsize>(entry.path.size()));
-        output.put(entry.directory ? '\1' : '\0');
+        output.put(entry.packed ? '\2' : entry.directory ? '\1' : '\0');
         write_u64(output, entry.uncompressed_size);
         write_u64(output, entry.payload_offset);
         write_u64(output, entry.payload_size);
         write_u32(output, entry.crc32);
-        write_u32(output, static_cast<std::uint32_t>(entry.blocks.size()));
+        const bool packed_follower = entry.packed && entry.packed->slice_offset != 0U;
+        write_u32(output, packed_follower ? 0U : static_cast<std::uint32_t>(entry.blocks.size()));
+        if (entry.packed) {
+            write_u32(output, entry.packed->slice_offset);
+            if (packed_follower) {
+                continue;  // The active leader owns the complete shared descriptor and group CRC.
+            }
+            write_u32(output, entry.packed->group_crc32);
+        }
         for (const auto& block : entry.blocks) {
             if (!block_kind_supported_in_version(block.kind, index.version)) {
                 throw ArchiveError("archive block kind is not supported by its version");
@@ -292,6 +389,7 @@ ArchiveIndex parse_archive_index(std::istream& input, const IndexReadBuffer* bou
     index.entries.reserve(entry_count);
     std::uint64_t total_blocks = 0;
     std::uint64_t total_path_bytes = 0;
+    PackedGroupTracker packed_groups;
     for (std::uint32_t i = 0; i < entry_count; ++i) {
         const auto path_len = read_u16(input);
         if (path_len > kMaxArchivePathBytes) {
@@ -309,7 +407,8 @@ ArchiveIndex parse_archive_index(std::istream& input, const IndexReadBuffer* bou
         if (directory_flag == EOF) {
             throw ArchiveError("archive entry flags are truncated");
         }
-        if (directory_flag != 0 && directory_flag != 1) {
+        const bool packed = directory_flag == 2 && version >= kFlitzZipPackedVersion;
+        if (directory_flag != 0 && directory_flag != 1 && !packed) {
             throw ArchiveError("archive directory flag is invalid");
         }
         entry.directory = directory_flag == 1;
@@ -318,17 +417,32 @@ ArchiveIndex parse_archive_index(std::istream& input, const IndexReadBuffer* bou
         entry.payload_size = read_u64(input);
         entry.crc32 = read_u32(input);
         const auto block_count = read_u32(input);
+        if (packed) {
+            const auto slice = read_u32(input);
+            if (block_count == 0U) {
+                packed_groups.expand_follower(entry, slice);
+            } else if (block_count == 1U && slice == 0U) {
+                entry.packed = PackedMember{slice, read_u32(input)};
+            } else {
+                throw ArchiveError("packed archive leader or follower geometry differs");
+            }
+        }
+        // Count expanded follower descriptors against the same in-memory resource limit.
+        const auto admitted_blocks = packed ? 1U : block_count;
         total_blocks =
-            checked_add_archive_index_blocks(total_blocks, block_count, "archive block count is unreasonable",
+            checked_add_archive_index_blocks(total_blocks, admitted_blocks, "archive block count is unreasonable",
                                              "archive total block count is unreasonable");
         reject_count_exceeding_stream(input, bounded, block_count, kMinimumBlockMetadataBytes,
                                       "archive block count exceeds index size");
-        entry.blocks.reserve(block_count);
+        entry.blocks.reserve(admitted_blocks);
         for (std::uint32_t j = 0; j < block_count; ++j) {
             entry.blocks.push_back(read_block_descriptor(input, version));
         }
+        validate_packed_member_geometry(entry);
+        packed_groups.accept(entry);
         index.entries.push_back(std::move(entry));
     }
+    packed_groups.finish();
     return index;
 }
 

@@ -228,10 +228,11 @@ density/selective-read tradeoff, not universal superiority.
    decoded size and CRC plus an explicit slice offset into
    that group. The shared payload extent is identical
    for every reference. Prefer a version-16 packed-entry
-   flag in the native index, with explicit slice offset
-   and whole-group CRC fields and exactly one existing
-   CPU compressed block descriptor for the full group.
-   This retains the existing block-kind and GPU codec
+   flag in the native index, with an explicit slice offset,
+   whole-group CRC and exactly one existing CPU compressed
+   block descriptor in the leader. Compact followers retain
+   only their four-byte slice offset and inherit the active
+   leader's descriptor/CRC after index parsing. This retains the existing block-kind and GPU codec
    structures, and avoids overloading physical payload
    offsets. No recursive group links or external
    dictionaries. A new required version is emitted only
@@ -276,3 +277,151 @@ density/selective-read tradeoff, not universal superiority.
    speed loss and measure low-effort/default controls.
    Hosted CPU package and component checks are separate
    from the deferred physical Windows CPU/GPU qualification.
+
+## Actual native packed-density checkpoint
+
+The product implementation uses an explicit `--cpu-packed`
+route, with the existing CPU density codec policy and
+version-16 packed entry metadata. All prior profile flags,
+codec kinds and GPU backend structures are unchanged.
+The writer retains actual complete independent winners,
+including their exact descriptor costs, and only selects
+a shared CPU compressed group for at least 3% savings in
+the differing complete stored bytes. All-raw and cheap
+motif controls retain their independent representations.
+
+A prepublication refinement stores the full descriptor and
+group CRC once in the leader; each follower stores only
+its four-byte slice offset. Across all six actual cohorts,
+the compact layout retains every group/member selection and
+reduces the earlier prototype by exactly 22 bytes per
+follower. No previously released version is changed.
+
+| Cohort | Previous native density | Actual packed native | Best TAR+Zstd | Solid 7z | Groups / members |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Authored holdout | 454,264 | 317,823 | 355,056 | 346,628 | 2 / 209 |
+| Complete authored | 2,470,967 | 1,713,358 | 1,807,304 | 1,777,618 | 12 / 847 |
+| Libarchive holdout | 330,168 | 148,011 | 151,746 | 147,272 | 2 / 187 |
+| Zstd holdout | 103,294 | 73,264 | 77,443 | 73,930 | 1 / 63 |
+| Generated JSON | 154,238 | 72,235 | 63,141 | 62,585 | 2 / 300 |
+| Opaque | 1,568,414 | 1,568,414 | 1,550,825 | 1,546,310 | 0 / 0 |
+
+All six complete native archives independently restore from
+actual wire bytes; every product full restore and both fixed
+selected members match the original tree. Earlier readers
+reject the five version-16 archives, while the opaque archive
+keeps its exact prior whole-archive hash and remains readable.
+All four real source-tree archives beat the strongest tested
+Zstd complete size by 2.46–10.49%, with 29.07–55.17% savings
+over the previous native density profile. The Libarchive
+archive remains 0.50% larger than solid 7z; the generated
+JSON and opaque peer losses remain explicit. This is a
+density/selective-read result, not a guarantee of faster
+creation or recovery.
+
+The independently measured logical p95 selected stored
+extents, including the complete index/footer, are 195,207,
+241,797, 124,942 and 73,264 bytes for the four source-tree
+archives, respectively. On the complete authored tree the
+maximum decoded group is 1,048,067 bytes, compared with
+11,699,594 total original bytes. A single-group small
+archive still needs the entire group, so not every selected
+restore has a read-amplification advantage.
+
+The packed group reader checks its complete original group
+CRC before slicing, then checks each member's own CRC before
+normal file publication. Full verification/restoration keeps
+one operation-owned decoded group, avoiding repeated decode
+for its consecutive members. The separate logical read cost
+does not include physical storage latency or application
+startup. Actual timings are compared separately.
+
+### Rejected reused-workspace creation variant
+
+An isolated implementation reused the existing independent
+CPU block-batch workspace instead of creating each original
+member's density candidate in its own codec invocation.
+All 36 alternating actual verified-create outcomes (three
+pairs per cohort) produce the same complete compact native
+hashes, with independent exact restoration. However, the
+change is not a broad practical improvement: the authored
+tree medians fall by only 1.26% and 1.53% in wall time,
+while the opaque control increases 7.38% in wall and 5.88%
+in internal time, with disjoint measured ranges. The sampled
+process high-water RSS observations increase 0.26–2.52%
+across all six cohorts. These are local Wine process
+observations, not physical memory qualification.
+
+Retain the previous independent-candidate owner rather than
+promote an optimization that sacrifices the ordinary control
+for small, narrower gains. Both implementations remain
+exactly reversible; the batch trial does not change the
+chosen product wire or introduce a new dependency.
+
+### Actual repeated peer workflows
+
+The same six complete source fingerprints were used in 90
+rotated one-worker verified-create, independent verify and
+full/selected restore outcomes (three repetitions for each of
+five lanes). Every complete archive hash matches its earlier
+exact receipt; each full and both selected restores match the
+same original paths and bytes. The strongest size Zstd lane is
+level 22 except for the opaque control (level 5). TAR packing
+and Zstd verification are included in the verified-create peer
+wall time.
+
+| Cohort | Previous density create / restore (s) | Packed create / restore (s) | Best size Zstd create / restore (s) | Solid 7z create / restore (s) |
+| --- | ---: | ---: | ---: | ---: |
+| Authored holdout | 2.962 / 0.740 | 5.946 / 0.746 | 0.716 / 0.052 | 0.797 / 0.227 |
+| Complete authored | 19.270 / 2.975 | 38.692 / 2.817 | 7.056 / 0.129 | 6.282 / 0.488 |
+| Libarchive holdout | 2.068 / 0.665 | 3.789 / 0.651 | 0.580 / 0.035 | 0.663 / 0.181 |
+| Zstd holdout | 0.749 / 0.277 | 1.258 / 0.281 | 0.204 / 0.025 | 0.283 / 0.142 |
+| Generated JSON | 0.805 / 0.730 | 1.958 / 0.821 | 0.631 / 0.044 | 0.429 / 0.194 |
+| Opaque | 1.243 / 0.705 | 1.150 / 0.735 | 0.065 / 0.046 | 0.590 / 0.220 |
+
+The packed profile is explicitly a higher-density choice:
+neither creation nor full recovery outperforms the solid
+peers on these cohorts. The two selected restores also
+remain slower in actual observed wall time, despite the
+bounded logical byte extents. Retain all low-effort Zstd
+results, the additional creation cost versus independent
+density, and the opaque size fallback. No physical Windows
+storage or CPU speed claim follows from these local Wine
+measurements.
+
+### Exact prior-profile and repeatability gate
+
+The final compact implementation recreates all 329 distinct
+previously measured native configurations (348 earlier receipts),
+including ordinary, practical structured, maximum, portfolio
+and density choices, with the same complete archive hashes and
+exact original restoration. All 681 research FZC1 configurations
+also retain their exact bytes. The independently built literal
+native version-16 fixture, prior-version fixtures and staged
+selected recovery pass. Optional research OFF and ON builds
+produce identical CLI binaries; the tested and rebuilt CLI and
+research binaries differ only in PE COFF/debug timestamps.
+
+All 72 same-profile folder observations and six earlier
+density archives match their previous complete hashes and
+restore exactly. The initial folder measurements contain five
+disjoint adverse time ranges on three standard-profile lanes:
+authored holdout restore wall (+2.71%), full authored create
+wall/internal (+7.36%/+5.33%) and verify internal (+22.76%),
+and generated JSON verify wall (+9.00%). A separate 56-outcome
+alternating recheck covers every such lane plus the full
+structured folder control. All 24 recheck ranges overlap,
+including the five initially adverse measurements. The
+70 standard single-file and 120 practical creation outcomes
+also have overlapping ranges across all 42 and 24 respective
+metrics. Retain adverse medians and original observations;
+range overlap is not a proof of no performance difference.
+Do not retune ordinary paths based on these noisy local
+samples. Repeat on the physical reference machine.
+
+The [complete native packed development receipt](../benchmarks/cpu-native-packed-dec06.json)
+binds source identities, actual native/peer archive hashes,
+per-repetition timings, logical extent and independent readback
+evidence, rejected workspace trial, regression ranges and
+exact replay counts. This is not a physical Windows or GPU
+qualification receipt.

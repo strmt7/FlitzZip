@@ -27,7 +27,9 @@ explicit:
   payload window, CRC-32, and block descriptors.
 - The complete index ends immediately before the footer and contains exactly
   its declared records, without trailing bytes. Entry payload windows remain
-  entirely before the index. The directory flag is exactly zero or one.
+  entirely before the index. Versions 1–15 admit entry flags zero
+  (regular file) and one (directory); version 16 additionally admits
+  flag two for a packed regular file.
   Readers reject inconsistent framing before creating extraction outputs.
   The file reader consumes this extent through one reusable 64 KiB window.
   It checks entry and block counts against the remaining extent before
@@ -148,6 +150,16 @@ explicit:
   The explicit CPU structured profiles select it only for a
   meaningful actual payload gain; earlier subtypes and kinds retain
   their original version floors. [Lag-16 layout](native-structured-block.md#channel-lag-integer-words-subtype-12-version-15)
+- Version 16 adds bounded shared CPU packed entries, not a new block
+  method. An explicitly selected packed-density group stores one
+  existing CPU compressed block for the concatenated original file
+  bytes. Each original file retains its path, exact decoded size and
+  CRC; the group also stores its complete decoded CRC. A compact
+  leader/follower index sequence describes original member slices.
+  One operation-owned decoded group is reused across consecutive
+  full restores/verification; selected recovery decodes and checks
+  the entire group before checking its original member.
+  [Packed entry layout](#packed-entry-layout-version-16)
 - Entropy encoding compares a bounded nested portfolio of static, adaptive,
   and Huffman candidates by complete measured block payload. It packs only
   winning entropy tables and preserves baseline bytes on ties. Candidate
@@ -189,7 +201,8 @@ after a compound intermediate has been recovered.
 
 ## Wire layout
 
-Versions 1–15 use the following packed records. Integers are unsigned and
+Versions 1–16 use the following records; only version 16 introduces
+the optional packed-entry extension. Integers are unsigned and
 little-endian. Field widths in parentheses, stored sizes and offsets are in
 bytes. Read the footer to locate the index. The writer places member payloads
 before the index.
@@ -198,12 +211,15 @@ before the index.
 | --- | --- |
 | Index header (12 bytes) | ASCII `SUZP` (4), version (4), entry count (4). |
 | Entry path | UTF-8 byte length (2), then exactly that many path bytes. |
-| Entry metadata (33 bytes) | Directory flag (1), decoded size (8), absolute payload offset (8), payload size (8), decoded CRC-32 (4), block count (4). |
+| Entry metadata (33 bytes) | Entry flag (1), decoded size (8), absolute payload offset (8), payload size (8), decoded CRC-32 (4), block count (4). |
 | Block descriptor (18 bytes) | Method ID (1), fill byte (1), decoded size (4), encoded offset relative to the entry payload (8), encoded size (4). |
+| Packed leader extension (8 bytes, version 16) | Slice offset (4, always zero), complete group CRC-32 (4), then one ordinary block descriptor. |
+| Packed follower extension (4 bytes, version 16) | Original slice offset (4), no serialized descriptor; inherits the active leader's full descriptor and group CRC. |
 | Footer (24 bytes) | ASCII `SUZF` (4), version (4), absolute index offset (8), index size (8). |
 
-Each entry's descriptors immediately follow its metadata. Files use directory
-flag 0 and directories use 1. The writer emits zero size, CRC and block
+Ordinary entry descriptors immediately follow their metadata. Regular
+files use flag 0 and directories use 1. Version-16 packed entries
+use flag 2 and the extension described below. The writer emits zero size, CRC and block
 count for empty files and directories. The CRC-32 uses zlib's `crc32`
 conventions over the complete decoded file in block order. Each Fill descriptor
 repeats its fill byte and consumes zero encoded bytes. The other CPU methods
@@ -252,6 +268,51 @@ known binary bytes. Both restores compare every path, directory and file to
 their respective manifests. The CPU package job runs both cases from its
 extracted portable ZIP. [Distribution procedure](development/persistence-and-upgrades.md#rehearsing-the-cpu-distribution)
 
+## Packed entry layout (version 16)
+
+The explicit `--cpu-packed` route groups two to 256 nonempty
+original files into at most 1 MiB of concatenated decoded bytes.
+The writer also bounds the manifest range to 512 entries and
+the group to the selected block/chunk limits, leaving groups
+below 4 KiB, single or large members and unprofitable groups
+on the previous independent path. Directory and empty entries
+can occur between group members, and retain ordinary metadata.
+
+A packed leader has flag 2, original member decoded length and
+CRC, the absolute shared payload offset and complete stored
+length, serialized block count 1, zero slice offset, full
+group CRC and one descriptor. Its existing CPU compressed
+method is Deflate, Zstandard, structured, LZMA2 or PPMd.
+Descriptor decoded size is the whole group, encoded offset is
+zero, and encoded size is the complete stored payload length.
+Each packed follower repeats only its ordinary entry fields
+and flag 2, has serialized block count zero and stores its
+four-byte original slice offset. The active leader supplies
+its full descriptor and CRC; the parser counts the expanded
+descriptor against the existing in-memory block count bounds.
+No reference can recursively contain another packed group.
+
+The shared payload identity and successive slice offsets are
+consistent across the ordered sequence, covering its exact
+decoded extent. Index-only directories and empty files do not
+break the sequence. The group's complete stored payload is
+compared against actual independent density payloads and their
+descriptor bytes, including the leader/follower extensions.
+A group is selected only for at least 3% savings in these
+differing complete stored bytes. The prior independent
+representation wins on ties and ordinary fallback.
+
+The reader retains at most one complete decoded group, verifies
+the full group CRC and each original file CRC, and reuses the
+decoded owner for subsequent member slices. The full group
+extent and retained cache are included in decode memory
+admission. A selected member therefore needs the complete
+index and its group's payload, not unrelated groups. CPU
+packed entries require a CPU decoder; no GPU block or
+backend structure is changed. Version 16 is required only
+when a packed group actually wins. Ordinary previous wire
+versions and profile outputs remain unchanged.
+
 ## Block methods in inspection
 
 `inspect --json` reports the declared index and footer version in
@@ -260,6 +321,11 @@ the number of top-level block descriptors with that ID across all entries.
 The list contains only methods present in the archive and is empty when the
 archive has no blocks. A compound or byte-plane block contributes one count
 for its outer method. Its inner stages belong to the payload.
+For packed entries the parser expands each follower's descriptor,
+so these counts describe original member references, not physically
+distinct stored groups. When present, `packed_members` and
+`packed_groups` report those separate counts. Ordinary archive
+inspection retains its existing fields.
 
 | ID | Method | ID | Method |
 | --- | --- | --- | --- |

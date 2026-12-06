@@ -197,7 +197,10 @@ Native FLZIP reports two additional fields. `wire_version` is the version
 stored in the index and footer. `block_methods` lists each stored top-level
 method as `{"id":0,"blocks":2}`, in ascending numeric ID order. That example
 means the index declares two raw blocks. Empty files and directories have no
-block descriptors. Inspection leaves decoded payload checks to `verify`.
+block descriptors. A version-16 packed archive additionally reports
+`packed_members` and `packed_groups`; its method counts describe
+expanded original member descriptors, not distinct group payloads.
+Inspection leaves decoded payload checks to `verify`.
 [Native wire method IDs](native-flzip-format.md#block-methods-in-inspection)
 
 Exit code `0` means the inspection completed with no reported conflict.
@@ -316,6 +319,32 @@ version-14-capable reader; if no new candidate wins the prior
 archive bytes and required version remain unchanged.
 [Exact PPMd contract](native-ppmd-block.md) and
 [measured density tradeoff](development/alternate-ordinary-codec-research.md#native-context-model-portfolio-checkpoint).
+
+### Pack related small files for maximum CPU density
+
+```powershell
+& $FlitzZip compress --force-cpu --cpu-packed --workers 1 --verify-after-write --output "packed.flzip" -- "path\to\folder"
+```
+
+This explicit profile includes the CPU density candidates and
+also trials one bounded common payload for related consecutive
+small files. It defaults to effort nine, uses at most 1 MiB
+(decoded) per group and respects smaller block sizes. Up to 256
+nonempty members share a group; directory and empty-file names
+remain separately represented. The writer compares against every
+actual independent density winner and charges all additional
+group/index fields before selection. Unprofitable groups,
+opaque controls and single/large members retain the ordinary
+independent representation and its previous required version.
+
+`--cpu-packed` requires `--force-cpu` and cannot be combined
+with other CPU profile flags, GPU modes or `--deduplicate`.
+This is a density choice with extra creation trials; it does
+not imply faster creation or restoration. Full and selected
+recovery verify the complete group CRC and the original member
+CRC. A selected group needs a version-16-capable reader.
+[Exact packed layout](native-flzip-format.md#packed-entry-layout-version-16)
+and [complete cohort evidence](development/grouped-member-research.md).
 
 ### Store repeated files once
 
@@ -615,6 +644,7 @@ FlitzZip prerelease build. [Recovery commands](troubleshooting.md#unix-compress-
 | `--require-gpu`, `--force-cpu` | Choose one native FLZIP backend. Use forced CPU for recovery, diagnostics or controlled comparisons. |
 | `--cpu-portfolio` | Native FLZIP creation with `--force-cpu`; combined maximum/structured policy plus bounded LZMA2 trials.
 | `--cpu-density` | Native FLZIP with `--force-cpu`; adds text-screened PPMd to the CPU portfolio; readback may be substantially slower. |
+| `--cpu-packed` | Native FLZIP with `--force-cpu`; tries bounded common density groups with independent fallback; excludes deduplication. |
 | `--cpu-structured` | Native FLZIP creation with `--force-cpu`; select strictly smaller exact structured block candidates, up to 8192 KiB. May combine with CPU maximum. |
 | `--cpu-maximum` | Native FLZIP creation with `--force-cpu`; independently trials Zstandard 19 and 22 in addition to the requested base effort. |
 | `--workers`, `--inflight`, `--block-size-kib` | Native operation controls; consult `--help` for each command's accepted options and ranges. |

@@ -6,6 +6,35 @@ creation time. Record complete archive bytes alongside time and recovered
 bytes. Keep CPU release qualification and benchmark evidence tied to their
 respective executables. [Comparative methodology](../comparative-benchmark-methodology.md)
 
+## Current CPU competitive position
+
+Separate explicit native profiles preserve the ordinary defaults:
+
+- The structured profile has substantive advantages on original numeric,
+  table and JSON inputs without requiring source-specific type hints.
+  On the fixed 53-member public waveform folder the native level-five
+  archive is 28.0% smaller than the strongest tested TAR+Zstd and
+  17.7% smaller than solid 7z. Native level one also substantially
+  improves verified-create time against the strongest size Zstd lane;
+  low-effort Zstd creation and full restores remain faster.
+  [Exact lag/channel evidence](lag-channel-research.md)
+- The density profile improves general text: the complete Canterbury
+  aggregate is 19.36% smaller than strongest tested Zstd. The context
+  model incurs substantially more creation and restore work.
+  [Native ordinary-codec evidence](alternate-ordinary-codec-research.md)
+- The packed-density profile further reduces complete related small-file
+  source-tree archives by 29.07–55.17% versus independent native density
+  and 2.46–10.49% versus strongest tested TAR+Zstd on four real trees.
+  The complete 847-member authored tree is 1,713,358 bytes, with a
+  241,797-byte logical p95 selected extent including its index/footer.
+  Actual local creation and restore remain slower than the solid peers;
+  retain the generated JSON, opaque and narrow Libarchive 7z losses.
+  [Complete packed-member evidence](grouped-member-research.md)
+
+These are actual complete archives and exact original readback, not a
+universal speed or ratio claim. The results are development-host evidence;
+physical Windows CPU and GPU qualification remain separate gates.
+
 ## Next codec architecture candidates
 
 The December 5 independent partial-reference comparison nearly halves
@@ -70,11 +99,13 @@ The non-installed structured portfolio still saves over 5% on
 
 ## Exact FLZIP recovery
 
-`extract --member` uses each FLZIP entry's independent payload extent and
-CRC. A successful restore admits the entire index and verifies the selected
-file. The existing archive layout supports direct access even when the file
-appears last. Solid 7z may have to decode earlier data in the same compression
-block. ZIP and non-solid 7z also support independent recovery.
+`extract --member` uses the indexed member payload extent and CRC. An
+ordinary member has an independent payload; a packed version-16 member
+shares one bounded group of at most 1 MiB and verifies its complete group
+CRC before slicing and verifying the original member. A successful
+restore admits the entire index and verifies the requested file even
+when it appears last. Solid 7z may have to decode earlier data in the same
+compression block. ZIP and non-solid 7z also support independent recovery.
 [FlitzZip CLI](../cli.md#restore-one-file-from-a-native-archive) · [7z format](https://www.7-zip.org/7z.html)
 
 ### First comparison

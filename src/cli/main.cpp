@@ -291,6 +291,7 @@ struct CliCompressCommand {
     bool cpu_structured = false;
     bool cpu_portfolio = false;
     bool cpu_density = false;
+    bool cpu_packed = false;
     bool verify_after_write = false;
     bool deduplicate = false;
     std::uint32_t deduplication_cache_mib = 0;
@@ -366,10 +367,25 @@ void reject_compat_extract_tuning(std::string_view label, bool require_gpu, bool
     }
 }
 
+// Purpose: Admit an explicit packed density request before normal CPU profile finalization.
+// Inputs: Parsed creation flags. Outputs: Enables the existing density choices or rejects incompatible combinations.
+void finalize_packed_compress_mode(CliCompressCommand& command) {
+    if (command.cpu_packed) {
+        if (command.cpu_density || command.cpu_portfolio || command.cpu_structured || command.cpu_maximum) {
+            throw flitzzip::ArchiveError("--cpu-packed already includes all CPU density choices");
+        }
+        if (!command.force_cpu || command.require_gpu || command.neutron_star || command.deduplicate) {
+            throw flitzzip::ArchiveError("--cpu-packed requires --force-cpu and excludes GPU modes and --deduplicate");
+        }
+        command.cpu_density = true;
+    }
+}
+
 // Purpose: Normalize the explicit compression profile and reject incompatible backend flags.
 // Inputs: Parsed command with requested CPU/HIP modes and base level.
 // Outputs: Updates only implied mode settings or throws before any archive operation.
 void finalize_compress_mode(CliCompressCommand& command) {
+    finalize_packed_compress_mode(command);
     if (command.cpu_density && (command.cpu_portfolio || command.cpu_structured || command.cpu_maximum)) {
         throw flitzzip::ArchiveError(
             "--cpu-density already includes --cpu-portfolio, --cpu-maximum and --cpu-structured");
@@ -456,6 +472,9 @@ CliCompressCommand parse_compress_command(const std::vector<std::string>& args) 
             command.cpu_structured = true;
         } else if (args[i] == "--cpu-portfolio") {
             command.cpu_portfolio = true;
+        } else if (args[i] == "--cpu-packed") {
+            command.cpu_packed = true;
+            command.flzip_tuning_requested = true;
         } else if (args[i] == "--cpu-density") {
             command.cpu_density = true;
         } else if (args[i] == "--sha256") {
@@ -482,6 +501,9 @@ CliCompressCommand parse_compress_command(const std::vector<std::string>& args) 
 // Inputs: `archive_format` is concrete and `command` contains parsed compression options, including optional read-back.
 // Outputs: Returns operation statistics; throws for unsupported formats or backend errors.
 flitzzip::OperationStats compress_by_format(flitzzip::ArchiveFormat archive_format, const CliCompressCommand& command) {
+    if (command.cpu_packed && archive_format != flitzzip::ArchiveFormat::FlitzZip) {
+        throw flitzzip::ArchiveError("CPU packed mode is available only for native FLZIP creation");
+    }
     if ((command.cpu_portfolio || command.cpu_density) && archive_format != flitzzip::ArchiveFormat::FlitzZip) {
         throw flitzzip::ArchiveError(command.cpu_density
                                          ? "CPU density mode is available only for native FLZIP creation"
@@ -526,6 +548,7 @@ flitzzip::OperationStats compress_by_format(flitzzip::ArchiveFormat archive_form
     options.deduplicate = command.deduplicate;
     options.deduplication_cache_bytes = static_cast<std::uint64_t>(command.deduplication_cache_mib) * 1024U * 1024U;
     options.deduplicate_streaming = command.deduplicate_streaming;
+    options.pack_small_files = command.cpu_packed;
     return flitzzip::create_archive_as(archive_format, command.sources, command.output, options);
 }
 

@@ -1,6 +1,7 @@
 """Independent exact readback of actual single-file CPU FLZIP research comparisons."""
 
 import argparse
+import ctypes
 import hashlib
 import io
 import json
@@ -15,6 +16,39 @@ from tools.research.native_ppmd_readback import ArchiveReader
 MIB = 1024 * 1024
 
 
+def decode_native_block(
+    method: int,
+    fill: int,
+    payload: bytes,
+    expected: bytes,
+    version: int,
+    zstd: ctypes.CDLL,
+    ppmd: ArchiveReader | None,
+) -> tuple[bytes, int | None]:
+    """Decode an admitted actual CPU block independently and compare its complete original bytes."""
+    extent = len(expected)
+    kind = None
+    if method == 14:
+        require(
+            version >= 12 and fill == 0 and 4096 <= extent <= 8 * MIB and 2 < len(payload) < extent,
+            "kind 14 differs",
+        )
+        kind, width = payload[:2]
+        if kind == 12:
+            require(version >= 15 and width == 2, "native lag-16 subtype version differs")
+            raw = decode_cpu_block(method, fill, payload, extent, zstd)
+        else:
+            raw = decode(payload[2:], kind, width, extent)
+    elif method == 16:
+        require(version >= 14 and fill == 0 and ppmd is not None, "native PPMd requires its separate reader")
+        raw = ppmd.restore(payload, expected)
+    else:
+        require(method != 15 or version >= 13, "native LZMA2 version differs")
+        raw = decode_cpu_block(method, fill, payload, extent, zstd)
+    require(len(raw) == extent and raw == expected, "independent native block differs")
+    return raw, kind
+
+
 def verify(archive: Path, source: Path, library: Path, max_mib: int = 128, *, ppmd_library: Path | None = None) -> dict:
     """Compare every native block to its original bytes without invoking the FlitzZip decoder."""
     limit = max_mib * MIB
@@ -22,7 +56,7 @@ def verify(archive: Path, source: Path, library: Path, max_mib: int = 128, *, pp
     require(FOOTER.size <= archive.stat().st_size <= limit + MIB, "archive extent differs")
     wire = archive.read_bytes()
     magic, version, start, size = FOOTER.unpack_from(wire, len(wire) - FOOTER.size)
-    require(magic == b"SUZF" and 1 <= version <= 15 and start + size == len(wire) - FOOTER.size, "footer differs")
+    require(magic == b"SUZF" and 1 <= version <= 16 and start + size == len(wire) - FOOTER.size, "footer differs")
     index = io.BytesIO(wire[start : start + size])
     require(INDEX.unpack(index.read(INDEX.size)) == (b"SUZP", version, 1), "index differs")
     (name_bytes,) = PATH_SIZE.unpack(index.read(PATH_SIZE.size))
@@ -43,24 +77,10 @@ def verify(archive: Path, source: Path, library: Path, max_mib: int = 128, *, pp
             require(length <= stored - position and (method == 1 or relative == position), "payload extent differs")
             payload = wire[position : position + length]
             expected = original.read(extent)
-            if method == 14:
-                require(
-                    version >= 12 and fill == 0 and 4096 <= extent <= 8 * MIB and 2 < length < extent, "kind 14 differs"
-                )
-                kind, width = payload[:2]
-                if kind == 12:
-                    require(version >= 15 and width == 2, "native lag-16 subtype version differs")
-                    raw = decode_cpu_block(method, fill, payload, extent, zstd)
-                else:
-                    raw = decode(payload[2:], kind, width, extent)
+            require(len(expected) == extent, "original block extent differs")
+            raw, kind = decode_native_block(method, fill, payload, expected, version, zstd, ppmd)
+            if kind is not None:
                 subtypes[kind] += 1
-            elif method == 16:
-                require(version >= 14 and fill == 0 and ppmd is not None, "native PPMd requires its separate reader")
-                raw = ppmd.restore(payload, expected)
-            else:
-                require(method != 15 or version >= 13, "native LZMA2 version differs")
-                raw = decode_cpu_block(method, fill, payload, extent, zstd)
-            require(len(raw) == extent and raw == expected, "independent native block differs")
             position += length
             total += extent
             checksum = zlib.crc32(raw, checksum)

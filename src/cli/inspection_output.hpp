@@ -72,6 +72,12 @@ inline void write_json_flzip_wire_info(std::ostream& output, const FlzipWireInfo
         output.put('}');
     }
     output.put(']');
+    if (info.packed_members != 0U) {
+        output << R"(,"packed_members":)";
+        write_json_count(output, info.packed_members);
+        output << R"(,"packed_groups":)";
+        write_json_count(output, info.packed_groups);
+    }
 }
 
 // Purpose: Render one admitted inventory member and its optional destination state.

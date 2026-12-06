@@ -552,9 +552,9 @@ TEST_CASE(flzip_index_framing_rejects_payload_metadata_aliases) {
     }
 }
 
-// Purpose: Keep the wire directory flag boolean instead of accepting unknown values as directories.
-// Inputs: Independent empty-entry bytes covering every flag value and readable version.
-// Outputs: Only zero and one parse; hostile flags also fail public verify/extract without destination changes.
+// Purpose: Preserve version-aware native entry flag meanings instead of accepting unknown flags.
+// Inputs: Independent empty-entry bytes covering ordinary and unknown flag values and readable versions.
+// Outputs: Only ordinary zero/one parse here; version-16 packed flag has its separate complete fixture.
 TEST_CASE(flzip_index_framing_requires_boolean_directory_flags) {
     using namespace flitzzip;
     MetadataFixture fixture("directory-flag");
@@ -573,6 +573,9 @@ TEST_CASE(flzip_index_framing_requires_boolean_directory_flags) {
         write_u32(wire, 0U);
         auto index_bytes = wire.str();
         for (unsigned flag = 0; flag <= 255; ++flag) {
+            if (flag == 2U && version >= kFlitzZipPackedVersion) {
+                continue;  // A complete packed record has extra metadata and is tested independently.
+            }
             index_bytes[25] = static_cast<char>(flag);
             std::istringstream input(index_bytes, std::ios::binary);
             bool rejected = false;

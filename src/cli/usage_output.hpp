@@ -25,7 +25,8 @@ inline constexpr auto kUsageTopics = std::to_array<UsageTopic>({
      "  flitzzip_cli compress --output <archive.flzip> [options] [--] <path>...\n"
      "  flitzzip_cli compress --format flzip --output <archive> [--require-gpu|--force-cpu] [--workers <n>] "
      "[--inflight <n>] [--block-size-kib <KiB>]"
-     " [--compression-level <1-9>] [--neutron-star|--cpu-maximum|--cpu-portfolio|--cpu-density] [--cpu-structured] "
+     " [--compression-level <1-9>] [--neutron-star|--cpu-maximum|--cpu-portfolio|--cpu-density|--cpu-packed] "
+     "[--cpu-structured] "
      "[--verify-after-write] [--deduplicate [--deduplicate-cache-mib <24-384>] [--deduplicate-streaming]] "
      "[--sha256] [--defender-scan] [--] "
      "<path>...\n"
@@ -37,6 +38,7 @@ inline constexpr auto kUsageTopics = std::to_array<UsageTopic>({
      "  Combine both CPU switches for exhaustive structured and high ordinary trials.\n"
      "  --cpu-portfolio requires --force-cpu and includes those choices plus bounded raw LZMA2.\n"
      "  --cpu-density additionally tries text-screened PPMd; readback may be substantially slower.\n"
+     "  --cpu-packed tries bounded small-file density groups; requires --force-cpu, excludes --deduplicate.\n"
      "  --deduplicate reuses identical file data with --format flzip --force-cpu.\n"
      "  --deduplicate-cache-mib expands the admitted cache; one file can use up to one third.\n"
      "  --deduplicate-streaming checks larger exact duplicates against the private archive.\n",

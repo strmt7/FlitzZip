@@ -185,12 +185,41 @@ path layouts. The simpler 1 MiB density-group scratch wins
 against strongest tested Zstd on all four real source trees
 (2.43–10.95% smaller), with 30.40–55.16% savings over the
 current native density archives and bounded selected readback.
-Retain generated JSON/opaque losses and the narrow Libarchive
-7z loss. Advance a separate optional packed-density entry
-layout with existing CPU block codecs, exact per-member
-fallback, verified whole-group recovery, bounded decoded
-cache and explicit version 16 only on actual selection.
+The actual explicit `--cpu-packed` product now uses existing
+CPU codecs, exact independent member fallback, verified
+whole-group recovery, a bounded decoded cache and version 16
+only on real selection. Compact leader/follower metadata
+saves 22 bytes per follower versus the initial native layout.
+All six complete native archives restore independently and
+through full and selected product operations. The four real
+source trees beat strongest tested Zstd by 2.46–10.49% and
+previous native density by 29.07–55.17%; the complete
+847-member tree is 1,713,358 bytes with a logical p95
+selected extent of 241,797 bytes. Retain the generated JSON,
+opaque and narrow Libarchive 7z losses. Opaque fallback
+preserves the prior density archive exactly. Reject the
+reused-workspace candidate: despite exact archive hashes,
+it regresses opaque verified-create performance for small
+source-only gains. No prior profile changes by default.
+The 90 repeated peer workflows confirm the size gains but
+retain slower creation, full and selected recovery wall time.
+All 329 prior native configurations, 681 research archives,
+six ordinary density folders and 72 ordinary folder outcomes
+remain exact. Recheck all initially disjoint adverse folder
+ranges (56 additional exact outcomes); every recheck range,
+all 70 standard controls and all 120 practical controls
+overlap. Physical timing remains unqualified.
 [Detailed implementation and evidence](docs/development/grouped-member-research.md)
+Next, measure complete native index-only compression on
+the frozen packed and ordinary source/opaque folders plus
+independent full upstream trees, including the full envelope
+and exact independent reconstruction. Separately evaluate
+bounded earlier same-path literal references with exact
+deduplication on original multi-revision source trees against
+actual long-window Zstd and existing native dedup/packed
+profiles. Require broad source-matched complete size and
+readback improvements before any new product layout; neither
+candidate is yet a product feature.
 Keep defaults unchanged and defer physical CPU/GPU
 qualification until the reference machine is available.
 [Reusable engine checkpoint](docs/development/structured-profile-promotion.md#reusable-engine-checkpoint)

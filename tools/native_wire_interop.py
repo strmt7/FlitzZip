@@ -284,13 +284,19 @@ def check_recovery(
     entries: dict[str, bytes | None],
     version: int,
     methods: tuple[int, ...],
+    packed_counts: tuple[int, int] | None = None,
 ) -> None:
     """Compare public inspection, CPU readback and the restored namespace with the fixed manifest."""
     wire = archive.read_bytes()
     inspection = json.loads(subprocess.check_output([cli, "inspect", "--summary", "--json", archive], timeout=120))
-    expected_methods = [{"id": method, "blocks": 1} for method in methods]
+    expected_methods = [{"id": method, "blocks": methods.count(method)} for method in sorted(set(methods))]
     if inspection["wire_version"] != version or inspection["block_methods"] != expected_methods:
         raise ValueError(f"unexpected wire version or block inventory in {archive.name}")
+    if (
+        packed_counts is not None
+        and (inspection.get("packed_members"), inspection.get("packed_groups")) != packed_counts
+    ):
+        raise ValueError("native packed-member inventory differs")
     expected_size = sum(len(data) for data in entries.values() if data is not None)
     if inspection["entries"] != len(entries) or inspection["declared_output_bytes"] != expected_size:
         raise ValueError(f"unexpected entry count or declared size in {archive.name}")
@@ -548,6 +554,49 @@ def check_ppmd_writer(cli: Path, root: Path, zstd: ctypes.CDLL) -> None:
     check_selected_recovery(cli, archive, root / "ppmd-selected", member, data)
 
 
+def check_packed_fixture(cli: Path, root: Path, zstd: ctypes.CDLL) -> None:
+    """Read an independently assembled version-16 group with directory and empty-file interleaving."""
+    first = b"alpha: related exact text in one group\n" * 128 + b"first-tail"
+    second = b"beta: related exact text in one group\n" * 160 + b"second-tail"
+    group = first + second
+    frame = bytes.fromhex(
+        "28b52ffd64552a750200f403616c7068613a2072656c61746564206578616374207465787420696e206f6e652067726f"
+        "75700a66697273742d7461696c6265747365636f6e642d7461696c03100597977ac024ffad46f54ff6d4b5fc"
+    )
+    if decode_zstd_frame(frame, len(group), zstd) != group:
+        raise ValueError("independent packed group source differs")
+
+    def row(name: str, data: bytes, flag: int, offset: int = 0) -> bytes:
+        """Construct the explicit index fields without using the product writer."""
+        path = name.encode("utf-8")
+        packed = flag == 2
+        leader = packed and offset == 0
+        result = PATH_SIZE.pack(len(path)) + path
+        result += ENTRY.pack(
+            flag, len(data), 0 if packed else len(frame), len(frame) if packed else 0, zlib.crc32(data), int(leader)
+        )
+        if packed:
+            result += struct.pack("<I", offset)
+        if leader:
+            result += struct.pack("<I", zlib.crc32(group))
+            result += BLOCK.pack(8, 0, len(group), 0, len(frame))
+        return result
+
+    index = INDEX.pack(b"SUZP", 16, 4) + b"".join(
+        (
+            row("first.txt", first, 2),
+            row("nested/", b"", 1),
+            row("nested/empty.txt", b"", 0),
+            row("nested/second.txt", second, 2, len(first)),
+        )
+    )
+    archive = root / "packed-independent.flzip"
+    archive.write_bytes(frame + index + FOOTER.pack(b"SUZF", 16, len(frame), len(index)))
+    entries = {"first.txt": first, "nested/": None, "nested/empty.txt": b"", "nested/second.txt": second}
+    check_recovery(cli, archive, root / "packed-restored", entries, 16, (8, 8), (2, 1))
+    check_selected_recovery(cli, archive, root / "packed-selected", "nested/second.txt", second)
+
+
 def run(cli: Path, work_root: Path | None, zstd: ctypes.CDLL) -> None:
     """Qualify both directions in one private workspace, sharing the independent source manifest."""
     with tempfile.TemporaryDirectory(prefix="flitzzip-native-interop-", dir=work_root) as work:
@@ -581,6 +630,7 @@ def run(cli: Path, work_root: Path | None, zstd: ctypes.CDLL) -> None:
         check_lag16_writer(cli, root, zstd)
         check_lzma2_writer(cli, root, zstd)
         check_ppmd_writer(cli, root, zstd)
+        check_packed_fixture(cli, root, zstd)
         member = "records.bin"
         for version, method, frame, data in COMPOSITIONS:
             archive = root / f"composition-{version}.flzip"
@@ -607,7 +657,8 @@ def main() -> None:
     print("compat_interop format=flzip wire_version=13 methods=15 status=passed")
     print("compat_interop format=flzip wire_version=14 methods=16 status=passed")
     print("compat_interop format=flzip wire_version=15 methods=14 subtype=12 status=passed")
-    print("compat_interop format=flzip staged_member_versions=1,6,11,12,13,14,15 status=passed")
+    print("compat_interop format=flzip wire_version=16 packed_members=2 packed_groups=1 status=passed")
+    print("compat_interop format=flzip staged_member_versions=1,6,11,12,13,14,15,16 status=passed")
 
 
 if __name__ == "__main__":

@@ -1010,6 +1010,7 @@ if(FLITZZIP_BUILD_TESTS)
     tests/cpp/test_archive_roundtrip.cpp
     tests/cpp/test_structured_codec.cpp
     tests/cpp/test_lag16.cpp
+    tests/cpp/test_packed_archive.cpp
     tests/cpp/test_lzma2_codec.cpp
     tests/cpp/test_ppmd_codec.cpp
     tools/research/structured_codec_tests.cpp
