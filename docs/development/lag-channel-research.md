@@ -256,3 +256,53 @@ a 6.55% wall and 14.59% internal adverse observation.
 This does not establish a regression-free timing result on
 every future input, but the bounded selection controls
 ordinary measured overhead without sacrificing old payloads.
+
+### Complete multi-file workflow
+
+A subsequent actual one-worker comparison creates one complete
+archive of all 53 original waveform files (34,200,570 source
+bytes) rather than adding isolated per-file observations.
+Every full restore has the exact source tree; selected recovery
+of the winning bidmc27 and skipped level-five bidmc38 members
+also returns the exact file. Three rotated repetitions per
+lane retain identical archives and identical source-file bytes.
+For standalone Zstd, the measured workflow includes deterministic
+USTAR packing, Zstd creation and test; full or selected restore
+includes decoding the TAR and extracting the requested files.
+The eligible 7-Zip 26.06 comparator uses one worker and solid
+ultra 7z. Native creation includes its normal verified write.
+
+| Complete lane | Archive bytes | Verified create (s) | Full restore (s) | Selected 27 (s) | Selected 38 (s) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Prior native level 5 | 24,853,719 | 2.205 | 0.346 | 0.119 | 0.111 |
+| Current native level 1 | 16,895,632 | 0.819 | 0.354 | 0.117 | 0.120 |
+| Current native level 5 | 15,353,979 | 2.567 | 0.368 | 0.153 | 0.112 |
+| TAR + Zstd level 1 | 31,451,678 | 0.206 | 0.086 | 0.067 | 0.070 |
+| TAR + Zstd level 5 | 24,998,635 | 0.509 | 0.096 | 0.076 | 0.073 |
+| TAR + Zstd level 19 | 21,343,522 | 14.732 | 0.131 | 0.101 | 0.098 |
+| TAR + Zstd level 22 | 21,323,684 | 14.624 | 0.146 | 0.136 | 0.132 |
+| Solid 7z ultra | 18,644,814 | 17.898 | 0.764 | 0.408 | 0.749 |
+
+Median elapsed time includes startup and the respective workflows.
+Level five is 28.00% smaller than the smallest tested TAR +
+Zstd archive and 17.65% smaller than solid 7z. Level one
+is 20.77% smaller than that Zstd archive and 9.38% smaller
+than solid 7z. Its median verified creation is 94.40%
+shorter than the smallest Zstd lane, with disjoint observed
+ranges. Both current native lanes create faster than the
+strongest size lanes; the low-effort Zstd rows remain
+substantially faster, and Zstd full restore remains faster.
+Native selected retrieval avoids decoding other member
+payloads, but process startup means it is not universally
+faster than a small TAR decode. Native both full and selected
+recoveries are markedly faster than solid 7z in this workload.
+The compact receipt includes every raw measurement, archive
+identity and the TAR identity. This fixed public-data result
+does not generalize to arbitrary audio, enterprise backups,
+or physical storage/GPU throughput.
+
+The hosted CPU package validation for the integrated lag checkpoint
+([run 47584435460](https://github.com/strmt7/FlitzZip/actions/runs/47584435460)),
+component contracts and lint completed successfully. This
+includes native MSVC CPU research and the CPU package restore
+workflow, not physical device throughput or GPU qualification.

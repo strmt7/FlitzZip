@@ -17,7 +17,8 @@ defines equal settings, complete container bytes, correctness and uncertainty.
 | [Pythia14M standard formats](data/pythia-standard-reference.json) | Fixed complete-checkpoint size references with RAM readback |
 | [Native CPU peer development](cpu-native-peer-dec05.json) | Full Canterbury 154 sizes and 216 repeated native/Zstd application outcomes, exact readback |
 | [Native CPU density development](cpu-native-density-dec05.json) | 36 exact dual-profile sizes, 66 integration-candidate, 36 final routing and 40 portfolio recheck outcomes |
-| [Native CPU lag/channel development](cpu-native-lag16-dec05.json) | All 53 fixed waveform and 49 earlier control archive outcomes, eight actual repeated peer comparisons |
+| [Native CPU lag/channel development](cpu-native-lag16-dec05.json) | All 53 fixed waveform and 49 earlier control archive outcomes, eight actual repeated peer comparisons and the 24 complete-folder outcomes |
+| [Native CPU decimal inverse development](cpu-native-decimal-inverse-dec05.json) | 76 paired exact inverse cases, 180 native readback outcomes and ten complete folder runs |
 
 Neutron records preserve source, binary, corpus and tool identities, every
 observation and actual completion time. Payloads remain in RAM. Comparative

@@ -65,6 +65,44 @@ template <typename Float, typename UInt> std::size_t check_exception_words(std::
     return checks;
 }
 
+// Purpose: Exercise dense and sparse exception maps across complete and partial bitmap bytes.
+// Inputs: Exact original precision, integer magnitude and expected packed width.
+// Outputs: Count of exact restoration cases covering modular wrap and incomplete rows/tails.
+template <typename Float, typename UInt>
+std::size_t check_bitmap_patterns(std::int64_t magnitude, std::uint8_t integer_width) {
+    std::size_t checks = 0U;
+    for (const auto count : {257U, 264U}) {
+        for (const auto step : {0U, 2U, 7U, 31U}) {
+            // A compact wide code cannot carry half its words as raw exceptions.
+            if (step == 2U && integer_width * 2U >= sizeof(Float)) {
+                continue;
+            }
+            std::vector<UInt> words(count);
+            for (std::size_t index = 0U; index < words.size(); ++index) {
+                const auto value = index % 2U == 0U ? magnitude : -magnitude;
+                words[index] = std::bit_cast<UInt>(static_cast<Float>(value));
+                if (step != 0U && (index % step == 0U || index == words.size() - 1U)) {
+                    words[index] = UInt{1} << (sizeof(UInt) * 8U - 1U);
+                }
+            }
+            for (const auto lag : {1U, 7U, 16U}) {
+                const auto raw = std::as_bytes(std::span(words));
+                Bytes source(raw.begin(), raw.end());
+                source.push_back(std::byte{0xB9});
+                const DecimalPlan plan{static_cast<std::uint8_t>(sizeof(Float)), 0U, static_cast<std::uint8_t>(lag)};
+                const auto payload = encode_decimal_payload(source, plan);
+                require_decimal(payload && (*payload)[1] == static_cast<std::byte>(integer_width),
+                                "decimal bitmap test packed width differs");
+                Bytes restored(source.size());
+                decode_decimal_payload(*payload, plan.width, restored);
+                require_decimal(restored == source, "decimal bitmap exception traversal differs");
+                ++checks;
+            }
+        }
+    }
+    return checks;
+}
+
 void check_lag_selection(std::uint8_t lag) {
     std::vector<double> words(4096U);
     for (std::size_t index = 0; index < words.size(); ++index) {
@@ -93,6 +131,11 @@ void test_decimal_transforms() {
                                                              0x7F800003U, 1U,          0x3F800001U, 0xFFFFFFFFU};
     auto checks = 1U + check_exception_words<double, std::uint64_t>(double_exceptions) +
                   check_exception_words<float, std::uint32_t>(single_exceptions);
+    checks += check_bitmap_patterns<float, std::uint32_t>(100, 1U) +
+              check_bitmap_patterns<float, std::uint32_t>(30000, 2U) +
+              check_bitmap_patterns<double, std::uint64_t>(100, 1U) +
+              check_bitmap_patterns<double, std::uint64_t>(30000, 2U) +
+              check_bitmap_patterns<double, std::uint64_t>(1000000000, 4U);
     for (const auto magnitude : {100.0, 1000.0, 1000000.0}) {
         std::array<double, 32> words{};
         for (std::size_t index = 0; index < words.size(); ++index) {

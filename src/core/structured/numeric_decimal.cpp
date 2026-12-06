@@ -8,6 +8,7 @@
 #include <cstring>
 #include <limits>
 #include <stdexcept>
+#include <type_traits>
 
 #if defined(_M_X64) || defined(__x86_64__)
 #include <emmintrin.h>
@@ -290,63 +291,106 @@ void write_integer_planes(std::span<const std::int64_t> values, std::span<std::b
     }
 }
 
-std::int64_t sign_extend(std::uint64_t word, std::uint8_t width) {
-    const auto mask = word_mask(width);
-    const auto sign = std::uint64_t{1} << (width * 8U - 1U);
-    return std::bit_cast<std::int64_t>((word & sign) != 0U ? word | ~mask : word);
+// Purpose: Reconstruct one exact signed integer word at the recorded original floating precision.
+// Inputs: Exclusive output, modular unsigned code and admitted scale. Outputs: Exact original bit pattern.
+template <typename Word, typename Float> void restore_decimal_word(std::byte* output, Word word, double scale) {
+    const auto integer = std::bit_cast<std::make_signed_t<Word>>(word);
+    const auto value = static_cast<Float>(static_cast<double>(integer) / scale);
+    std::memcpy(output, &value, sizeof(value));
 }
 
-void restore_value(std::span<std::byte> output, std::int64_t integer, double scale) {
-    const auto value = static_cast<double>(integer) / scale;
-    if (output.size() == 4U) {
-        const auto single = static_cast<float>(value);
-        std::memcpy(output.data(), &single, sizeof(single));
-    } else {
-        std::memcpy(output.data(), &value, sizeof(value));
-    }
-}
-
-void read_integer_planes(View input, std::span<std::byte> output, DecimalPlan plan, std::uint8_t width) {
-    const auto count = output.size() / plan.width;
+// Purpose: Invert known packed integer planes without a per-word width dispatch.
+// Inputs: Admitted intermediate, exact output, channel plan and compile-time integer/float widths.
+// Outputs: Restored original words with the same modular predictor and IEEE division.
+template <typename Word, typename Float>
+void read_integer_planes_typed(View input, std::span<std::byte> output, DecimalPlan plan) {
+    constexpr auto width = sizeof(Word);
+    constexpr auto original_width = sizeof(Float);
+    const auto count = output.size() / original_width;
     const auto rows = count / plan.lag;
-    const auto mask = word_mask(width);
     const auto scale = kScales[plan.exponent];
     for (std::size_t channel = 0; channel < plan.lag; ++channel) {
-        std::uint64_t previous = 0;
+        Word previous = 0U;
+        std::array<const std::byte*, width> planes{};
+        for (std::size_t lane = 0; lane < width; ++lane) {
+            planes[lane] = input.data() + (channel * width + lane) * rows;
+        }
+        auto destination = channel * original_width;
+        const auto stride = plan.lag * original_width;
         for (std::size_t row = 0; row < rows; ++row) {
-            std::uint64_t residual = 0;
+            std::uint64_t residual = 0U;
             for (std::size_t lane = 0; lane < width; ++lane) {
-                residual |= static_cast<std::uint64_t>(input[(channel * width + lane) * rows + row]) << (lane * 8U);
+                residual |= static_cast<std::uint64_t>(planes[lane][row]) << (lane * 8U);
             }
-            const auto word = (previous + unzigzag(residual)) & mask;
-            const auto index = row * plan.lag + channel;
-            restore_value(output.subspan(index * plan.width, plan.width), sign_extend(word, width), scale);
-            previous = word;
+            previous = static_cast<Word>(static_cast<std::uint64_t>(previous) + unzigzag(residual));
+            restore_decimal_word<Word, Float>(output.data() + destination, previous, scale);
+            destination += stride;
         }
     }
     for (auto index = rows * plan.lag; index < count; ++index) {
-        const auto word = get_word(input.subspan(index * width, width));
-        restore_value(output.subspan(index * plan.width, plan.width), sign_extend(word, width), scale);
+        const auto word = static_cast<Word>(get_word(input.subspan(index * width, width)));
+        restore_decimal_word<Word, Float>(output.data() + index * original_width, word, scale);
     }
 }
 
-// Purpose: Restore original exceptional words in bitmap order, independently
-// of the compact integer plane. Inputs: Exact bitmap, exception payload and
-// word-aligned output. Outputs: Overrides each exceptional original bit pattern.
-void restore_exceptions(View bitmap, View exceptions, std::span<std::byte> output, std::uint8_t width) {
-    std::size_t position = 0;
-    for (std::size_t index = 0; index < output.size() / width; ++index) {
-        if (exception_at(bitmap, index)) {
-            if (exceptions.size() - position < width) {
+// Purpose: Resolve original floating precision once per intermediate.
+// Inputs: Exact integer planes, exclusive output and admitted plan. Outputs: Restored floating words.
+template <typename Word>
+void read_integer_planes_for_output(View input, std::span<std::byte> output, DecimalPlan plan) {
+    if (plan.width == 4U) {
+        return read_integer_planes_typed<Word, float>(input, output, plan);
+    }
+    return read_integer_planes_typed<Word, double>(input, output, plan);
+}
+
+// Purpose: Resolve packed integer width once instead of dispatching per word.
+// Inputs: Exact integer planes, exclusive output and admitted widths. Outputs: Restored floating words.
+void read_integer_planes(View input, std::span<std::byte> output, DecimalPlan plan, std::uint8_t width) {
+    switch (width) {
+    case 1U:
+        return read_integer_planes_for_output<std::uint8_t>(input, output, plan);
+    case 2U:
+        return read_integer_planes_for_output<std::uint16_t>(input, output, plan);
+    case 4U:
+        return read_integer_planes_for_output<std::uint32_t>(input, output, plan);
+    default:
+        return read_integer_planes_for_output<std::uint64_t>(input, output, plan);
+    }
+}
+
+// Purpose: Restore exact exceptional words while skipping bitmap byte runs without exceptions.
+// Inputs: Admitted bitmap, original words and exact output. Outputs: Original exceptional bit patterns in bitmap order.
+template <std::size_t Width> void restore_exception_words(View bitmap, View exceptions, std::span<std::byte> output) {
+    const auto count = output.size() / Width;
+    std::size_t position = 0U;
+    for (std::size_t byte = 0U; byte < bitmap.size(); ++byte) {
+        auto bits = std::to_integer<unsigned>(bitmap[byte]);
+        // The old word-wise traversal ignores padding beyond the final complete word.
+        if (byte == bitmap.size() - 1U && count % 8U != 0U) {
+            bits &= (1U << (count % 8U)) - 1U;
+        }
+        while (bits != 0U) {
+            if (exceptions.size() - position < Width) {
                 throw std::runtime_error("decimal research exception bitmap differs from count");
             }
-            std::ranges::copy(exceptions.subspan(position, width), output.subspan(index * width, width).begin());
-            position += width;
+            const auto index = byte * 8U + static_cast<std::size_t>(std::countr_zero(bits));
+            std::memcpy(output.data() + index * Width, exceptions.data() + position, Width);
+            position += Width;
+            bits &= bits - 1U;
         }
     }
     if (position != exceptions.size()) {
         throw std::runtime_error("decimal research exception count differs from bitmap");
     }
+}
+
+// Purpose: Resolve exact exception word width once for bitmap traversal.
+// Inputs: Admitted bitmap, exception words, exclusive output and width. Outputs: Restored exception bits.
+void restore_exceptions(View bitmap, View exceptions, std::span<std::byte> output, std::uint8_t width) {
+    if (width == 4U) {
+        return restore_exception_words<4U>(bitmap, exceptions, output);
+    }
+    return restore_exception_words<8U>(bitmap, exceptions, output);
 }
 
 }  // namespace

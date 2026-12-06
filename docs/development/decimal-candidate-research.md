@@ -320,3 +320,106 @@ nor either air-quality array improves. A 1–2% specialized gain does not
 justify adding another default search and slower restore representation.
 Retain the exact control results instead of incorporating this extra
 layout into the native hybrid or production wire.
+
+## Native decimal inverse refinement
+
+After the earlier native subtype-8 integration, separately measure
+the inverse of exact real native payloads before changing its
+implementation. The input is ten distinct intermediates extracted
+from 18 complete native archive configurations: six household f64
+blocks, two interleaved air-quality f64 blocks and two household
+voltage f32 blocks. Every source, archive, original block and
+intermediate is hash-pinned; no data payload is published.
+
+The first diagnostic replaces the dynamic integer-width and float
+precision loop with compile-time dispatch at the block boundary,
+hoists the byte-plane addresses out of the row loop and retains the
+same signed modular word reconstruction and IEEE binary64 division.
+The second skips empty exception-map bytes and restores set bits in
+ascending word order with compile-time word-copy width. Partial
+bitmap bytes, incomplete channel rows, trailing source bytes,
+negative zero and raw exceptional words retain their exact meaning.
+There is no reciprocal multiplication, approximate conversion,
+new allocator, input policy, dependency or wire change.
+
+Three independent before/after in-process measurements use nine
+alternating pairs, preallocated output, explicit original-byte
+comparison on each call and the same optimized scalar build
+configuration. The direct combined comparison covers the ten
+actual intermediates, 30 exact generated packed-width/lag cases
+and 36 additional valid exception-density cases from zero to
+60%. These are development-host inverse measurements, not
+end-to-end throughput or physical Windows qualification.
+
+| Diagnostic | Cases | Median inverse-time reduction | Disjoint favorable ranges |
+| --- | ---: | ---: | ---: |
+| Typed inverse against prior scalar (actual) | 10 | 41.92% | 7 |
+| Sparse bitmap against typed inverse (actual) | 10 | 22.36% | 3 |
+| Combined against prior scalar (actual) | 10 | 55.36% | 9 |
+| Combined, generated width/lag | 30 | 46.24% | 24 |
+| Combined, generated exception density | 36 | 48.39% | 30 |
+
+All direct combined per-case medians improve (actual
+47.27–57.43%). The intermediate bitmap-only experiment retains
+four small overlapping adverse no-exception medians; the final
+direct comparison includes those cases rather than multiplying
+two diagnostic gains. The normal component contract adds 108
+valid exact checks for all compact packed-width/float combinations,
+sparse and dense maps, final-byte and full-byte bitmap geometry,
+modular wrap, row boundaries and source tails.
+
+### Actual native readback
+
+The final Windows x64 executable preserves all 18 tested prior
+native archive hashes with 36 verified creations, then completes
+180 alternating verify/full-restore observations (five pairs per
+source and effort). The 12 configurations containing decimal
+records improve median internal verification by 12.61% and
+internal restoration by 5.53% across case medians. Five
+verification comparisons and one restore comparison have
+disjoint favorable internal ranges. Median wall improvements
+are 2.79% and 2.32%. The six non-decimal control configurations
+have overlapping old/new ranges for all operations, including
+an adverse 16.33% internal restore median; no favorable
+qualifier is inferred solely from overlapping measurements.
+
+A complete six-member native archive of the actual decimal
+sources (45,743,904 original bytes) retains its exact archive
+hash over ten alternating application runs. Every full and
+selected-member restore is exact. Internal full restore falls
+from 0.19098 to 0.11138 seconds at the median (41.68%), with
+disjoint observed ranges. Median full restore wall falls
+26.70%; internal verify and selected recovery fall 18.31%
+and 26.86%, respectively, with overlapping observed ranges.
+The verified-create wall difference is only 1.44%.
+
+The [compact development receipt](../benchmarks/cpu-native-decimal-inverse-dec05.json)
+retains the complete archive identities and measured arrays.
+The measurements are local RAM-backed development observations,
+including native application overhead, not sustained physical
+machine qualification. No input format or default profile changes.
+
+The separate 70 standard-profile verified-create, verify and
+restore controls retain every prior archive hash; all 42
+wall/internal ranges overlap (median changes −0.59% and
+−0.26%). All 120 practical-profile creation observations
+also retain exact hashes, with overlapping ranges in all
+24 comparisons. Preserve their median wall/internal changes
+of +2.05% and +0.24% and adverse individual medians up to
++10.88% and +10.08% rather than claiming an unobserved
+improvement on ordinary inputs.
+
+The final native replay consolidates 348 earlier receipts into
+329 unique source/profile/effort configurations, including
+ordinary, structured, waveform, mixed controls, portfolio and
+density. Every verified creation has the exact preceding whole
+archive hash; every full product restore has the original
+source hash. Disabling the optional CPU research targets leaves
+the rebuilt product executable byte-identical.
+
+All 681 previously materialized FZC1 research archives also
+retain their exact whole-archive hashes. The native structured
+component and lag/channel contracts pass with the new inverse.
+The independent standard-library wire and selected-member
+fixtures also pass for all measured legacy and current
+versions through version 15.

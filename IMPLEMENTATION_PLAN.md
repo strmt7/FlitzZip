@@ -162,9 +162,25 @@ level-five skipped loss, low-effort Zstd speed wins and all
 full recovery speed losses. All 681 earlier FZC1 and 72 prior
 portfolio/density archives retain exact bytes, and the 70
 standard profile regression runs have overlapping time
-ranges. Next measure complete multi-file workflow and
-reduce existing structured inverse costs with independent
-exact readback and adverse controls. Keep defaults unchanged
+ranges. The complete 53-member workflow (24 exact outcomes)
+now produces 15,353,979 native level-five bytes versus
+21,323,684 for the strongest TAR+Zstd and 18,644,814 for
+solid ultra 7z. Native level one is 20.77% smaller and
+94.40% lower in median verified-create wall than the smallest
+tested Zstd archive. Retain the substantially faster low-effort
+Zstd creation and full recovery outcomes.
+The subtype-eight decimal inverse now uses typed integer
+planes and sparse bitmap traversal, preserving wire bytes
+and exact IEEE reconstruction. All 76 direct paired inverse
+cases improve; the ten actual intermediates improve median
+inverse time 55.36%. The six-file actual native folder
+restores 41.68% faster internally at the median, with
+disjoint observed ranges and all archive bytes unchanged.
+[Decimal inverse evidence](docs/development/decimal-candidate-research.md#native-decimal-inverse-refinement)
+Next revisit bounded grouping of related small members with
+complete-frame verified selective recovery, exact metadata
+cost, frozen independent controls and repeated request
+budgets before any wire proposal. Keep defaults unchanged
 and defer physical CPU/GPU qualification until the reference
 machine is available.
 [Reusable engine checkpoint](docs/development/structured-profile-promotion.md#reusable-engine-checkpoint)
