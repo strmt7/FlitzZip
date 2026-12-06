@@ -291,9 +291,16 @@ no-reference fallbacks, and all six density archive hashes unchanged.
 Prefix effort 9 with standard slab effort 9 cuts candidate-only
 creation 84.09–89.04% and stays 9.37–10.45% smaller than measured
 long-window Zstd 5, but remains larger than strongest-size Zstd.
-Qualify this fixed practical policy as a separate complete product
-workflow with exact streaming-dedup+compact fallback; do not change
-density. Measure private-root full-restore publication next.
+The separate `--cpu-history-fast` complete product workflow now has
+48 actual matched level-5/level-1 runs with exact practical candidates
+and ordinary fallback. At 4 MiB, the three real practical archives are
+49.83–61.33% smaller than their own standard streaming-dedup+compact
+incumbents and verified creation is 90.22–94.04% lower than earlier
+density cutoff, 23.67–54.77% lower than strongest-size Zstd, at the
+retained 14.03–19.65% size tradeoff. All eight effort-1/5 hashes exact;
+default effort 5 remains. Eight density archives, nine earlier folders
+and 70/120 ordinary controls remain byte-exact, with all 21/24 timing
+ranges overlapping. Measure private-root full-restore publication next.
 The unadjusted official Zstd 1.6 `--max` workspace estimate is
 16.005 GiB, beyond current available memory; defer that tier.
 No existing default or GPU changes.

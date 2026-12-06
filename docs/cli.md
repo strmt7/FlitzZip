@@ -420,6 +420,23 @@ only its own bounded chain. No older archive version, normal profile,
 or GPU route changes. [Version-18 contract](native-flzip-format.md#history-recipe-layout-version-18)
 and [source-history research](development/versioned-member-research.md).
 
+For a faster explicit history tradeoff, use `--cpu-history-fast`:
+
+```powershell
+& $FlitzZip compress --force-cpu --cpu-history-fast --workers 1 --verify-after-write --output "history-fast.flzip" -- "snapshots\v1" "snapshots\v2" "snapshots\v3"
+```
+
+This separate profile uses prefix effort 9 and standard CPU slab effort 9
+instead of density's higher-effort portfolio. Its exact incumbent is
+ordinary standard CPU `--deduplicate --deduplicate-streaming --compact-index`,
+with the requested numeric compression effort (default 5). It retains
+the same source, slab, recipe and reference bounds, threshold and
+version-18 reader. It also requires `--force-cpu` and excludes other
+CPU/GPU modes and explicit deduplication switches. The density option
+and ordinary profiles are unchanged.
+The faster profile trades stored size for lower creation effort; it
+does not promise the strongest compression on every workload.
+
 ### Store repeated files once
 
 Use `--deduplicate` for repeated files in CPU FLZIP backups. Each original
@@ -720,6 +737,7 @@ FlitzZip prerelease build. [Recovery commands](troubleshooting.md#unix-compress-
 | `--cpu-density` | Native FLZIP with `--force-cpu`; adds text-screened PPMd to the CPU portfolio; readback may be substantially slower. |
 | `--cpu-packed` | Native FLZIP with `--force-cpu`; tries bounded common density groups with independent fallback; excludes deduplication. |
 | `--cpu-history` | Native FLZIP with `--force-cpu`; 2–256 chronological snapshot roots, bounded earlier-member references and exact packed+compact fallback. |
+| `--cpu-history-fast` | Native FLZIP with `--force-cpu`; faster standard history slabs, exact streaming-dedup+compact fallback and the same snapshot/recovery bounds. |
 | `--compact-index` | Native FLZIP with `--force-cpu`; tries bounded index metadata compression with exact prior fallback. |
 | `--cpu-structured` | Native FLZIP creation with `--force-cpu`; select strictly smaller exact structured block candidates, up to 8192 KiB. May combine with CPU maximum. |
 | `--cpu-maximum` | Native FLZIP creation with `--force-cpu`; independently trials Zstandard 19 and 22 in addition to the requested base effort. |

@@ -12,6 +12,8 @@
 
 namespace flitzzip {
 
+enum class NativeHistoryProfile { Density, Practical };
+
 struct CompressOptions {
     bool gpu_required = true;
     bool force_cpu = false;
@@ -26,8 +28,9 @@ struct CompressOptions {
     std::uint64_t deduplication_cache_bytes = 0;  // Zero keeps the default admitted 24 MiB cache.
     bool deduplicate_streaming = false;           // Opt-in staged comparison beyond RAM snapshot eligibility.
     bool pack_small_files = false;                // Opt-in bounded CPU density groups with exact independent fallback.
-    bool history = false;                         // Explicit ordered-snapshot density; exact packed incumbent.
-    bool compact_index = false;                   // Opt-in bounded CPU metadata compression, preserving prior fallback.
+    NativeHistoryProfile history_profile = NativeHistoryProfile::Density;  // Used only for explicit history creation.
+    bool history = false;        // Explicit ordered snapshots; exact profile-specific incumbent.
+    bool compact_index = false;  // Opt-in bounded CPU metadata compression, preserving prior fallback.
 };
 
 struct ExtractOptions {

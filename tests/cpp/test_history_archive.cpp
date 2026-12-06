@@ -330,4 +330,69 @@ TEST_CASE(flzip_history_selected_observer_identity) {
     }
 }
 
+// Purpose: Configure the exact ordinary practical history incumbent.
+// Inputs: None. Outputs: Standard CPU streaming deduplication and compact metadata with readback.
+CompressOptions practical_history_options() {
+    CompressOptions options;
+    options.force_cpu = true;
+    options.gpu_required = false;
+    options.worker_count = 1U;
+    options.deduplicate = true;
+    options.deduplicate_streaming = true;
+    options.compact_index = true;
+    options.verify_after_write = true;
+    return options;
+}
+
+// Purpose: Create a real practical history with the same bounded original-member recipe.
+// Inputs: Three related arbitrary-byte originals. Outputs: Smaller verified history and exact selected target.
+TEST_CASE(flzip_history_practical_writer) {
+    ScopedTestDirectory cleanup{test_temp_dir("flzip-history-practical")};
+    const std::vector<std::filesystem::path> roots{cleanup.path / "v1", cleanup.path / "v2", cleanup.path / "v3"};
+    const auto first = history_source(768U * 1024U, 1729U);
+    auto second = first;
+    std::fill(second.begin() + 10000, second.begin() + 10256, 'Q');
+    auto third = second;
+    std::fill(third.begin() + 20000, third.begin() + 20256, 'X');
+    write_snapshot(roots[0], first);
+    write_snapshot(roots[1], second);
+    write_snapshot(roots[2], third);
+    const auto incumbent = cleanup.path / "incumbent.flzip";
+    const auto history = cleanup.path / "practical.flzip";
+    auto options = practical_history_options();
+    const auto baseline = compress_flzip(roots, incumbent, options);
+    options.history = true;
+    options.history_profile = NativeHistoryProfile::Practical;
+    const auto result = compress_flzip(roots, history, options);
+    REQUIRE_TRUE(result.output_bytes + 1024U < baseline.output_bytes);
+    const auto inspected = inspect_flzip(history);
+    REQUIRE_EQ(inspected.flzip->wire_version, kFlitzZipHistoryVersion);
+    REQUIRE_EQ(inspected.flzip->history->prefix_units, 2U);
+    REQUIRE_EQ(inspected.flzip->history->depth_two_units, 1U);
+    const ExtractOptions extract{.gpu_required = false, .force_cpu = true};
+    const auto out = cleanup.path / "out";
+    extract_flzip_member(history, out, "v3/data.bin", extract);
+    REQUIRE_EQ(read_original(out / "v3" / "data.bin"), third);
+}
+
+// Purpose: Retain the exact practical ordinary route for opaque and tiny losing candidates.
+// Inputs: Distinct opaque originals, then two identical fill originals. Outputs: Exact incumbent bytes in both cases.
+TEST_CASE(flzip_history_practical_exact_fallback) {
+    ScopedTestDirectory cleanup{test_temp_dir("flzip-history-practical-fallback")};
+    const std::vector<std::filesystem::path> roots{cleanup.path / "v1", cleanup.path / "v2"};
+    const auto incumbent = cleanup.path / "incumbent.flzip";
+    const auto history = cleanup.path / "practical.flzip";
+    for (const auto repeated : {false, true}) {
+        write_snapshot(roots[0], repeated ? std::string(32768U, 'A') : history_source(32768U, 1729U));
+        write_snapshot(roots[1], repeated ? std::string(32768U, 'A') : history_source(32768U, 314159U));
+        auto options = practical_history_options();
+        compress_flzip(roots, incumbent, options);
+        options.history = true;
+        options.history_profile = NativeHistoryProfile::Practical;
+        compress_flzip(roots, history, options);
+        REQUIRE_EQ(read_original(incumbent), read_original(history));
+        REQUIRE_TRUE(!inspect_flzip(history).flzip->history.has_value());
+    }
+}
+
 }  // namespace

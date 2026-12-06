@@ -51,7 +51,8 @@ for qualification scope and known limitations.
   [Packed density profile](docs/cli.md#pack-related-small-files-for-maximum-cpu-density)
 - Archive related snapshots with `compress --force-cpu --cpu-history`;
   preserve original paths and try bounded earlier-original references with
-  an exact ordinary archive fallback.
+  an exact ordinary archive fallback. Use `--cpu-history-fast` for a
+  lower-creation-effort tradeoff with the same bounded original recovery.
   [CPU history profile](docs/cli.md#archive-related-snapshots-with-bounded-cpu-history)
 - Reduce native folder metadata with `compress --force-cpu --compact-index`;
   combine with any explicit CPU profile or exact deduplication.

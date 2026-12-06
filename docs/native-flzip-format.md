@@ -175,7 +175,9 @@ explicit:
   member paths. It is CPU-only, and does not reinterpret the earlier
   ordinary index or add a block method. Explicit `--cpu-history` creation
   retains the actual packed-plus-compact incumbent exactly unless its
-  complete candidate saves at least 1% and 1024 bytes.
+  complete candidate saves at least 1% and 1024 bytes. The separate
+  `--cpu-history-fast` uses the same wire and threshold with an ordinary
+  standard streaming-deduplication/compact-index incumbent.
   [History recipe layout](#history-recipe-layout-version-18)
 - Entropy encoding compares a bounded nested portfolio of static, adaptive,
   and Huffman candidates by complete measured block payload. It packs only

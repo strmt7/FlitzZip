@@ -293,6 +293,7 @@ struct CliCompressCommand {
     bool cpu_density = false;
     bool cpu_packed = false;
     bool cpu_history = false;
+    bool cpu_history_fast = false;
     bool compact_index = false;
     bool verify_after_write = false;
     bool deduplicate = false;
@@ -369,20 +370,28 @@ void reject_compat_extract_tuning(std::string_view label, bool require_gpu, bool
     }
 }
 
-// Purpose: Normalize the ordered-snapshot profile before existing packed CPU finalization.
-// Inputs: Parsed creation flags. Outputs: Enables the exact packed+compact incumbent or rejects incompatible choices.
+// Purpose: Normalize the explicit ordered-snapshot profiles before normal CPU finalization.
+// Inputs: Parsed creation flags. Outputs: Enables the exact profile-specific incumbent or rejects incompatible choices.
 void finalize_history_compress_mode(CliCompressCommand& command) {
-    if (!command.cpu_history) {
+    if (!command.cpu_history && !command.cpu_history_fast) {
         return;
+    }
+    if (command.cpu_history && command.cpu_history_fast) {
+        throw flitzzip::ArchiveError("--cpu-history and --cpu-history-fast are separate profiles");
     }
     if (command.cpu_packed || command.cpu_density || command.cpu_portfolio || command.cpu_structured ||
         command.cpu_maximum || command.neutron_star || command.deduplicate || command.require_gpu ||
         !command.force_cpu) {
         throw flitzzip::ArchiveError(
-            "--cpu-history requires --force-cpu and excludes other CPU/GPU modes and --deduplicate");
+            "CPU history requires --force-cpu and excludes other CPU/GPU modes and --deduplicate");
     }
-    command.cpu_packed = true;
     command.compact_index = true;
+    if (command.cpu_history_fast) {
+        command.deduplicate = true;
+        command.deduplicate_streaming = true;
+    } else {
+        command.cpu_packed = true;
+    }
 }
 
 // Purpose: Admit an explicit packed density request before normal CPU profile finalization.
@@ -497,6 +506,9 @@ CliCompressCommand parse_compress_command(const std::vector<std::string>& args) 
         } else if (args[i] == "--compact-index") {
             command.compact_index = true;
             command.flzip_tuning_requested = true;
+        } else if (args[i] == "--cpu-history-fast") {
+            command.cpu_history_fast = true;
+            command.flzip_tuning_requested = true;
         } else if (args[i] == "--cpu-history") {
             command.cpu_history = true;
             command.flzip_tuning_requested = true;
@@ -529,7 +541,7 @@ CliCompressCommand parse_compress_command(const std::vector<std::string>& args) 
 // Inputs: `archive_format` is concrete and `command` contains parsed compression options, including optional read-back.
 // Outputs: Returns operation statistics; throws for unsupported formats or backend errors.
 flitzzip::OperationStats compress_by_format(flitzzip::ArchiveFormat archive_format, const CliCompressCommand& command) {
-    if (command.cpu_history && archive_format != flitzzip::ArchiveFormat::FlitzZip) {
+    if ((command.cpu_history || command.cpu_history_fast) && archive_format != flitzzip::ArchiveFormat::FlitzZip) {
         throw flitzzip::ArchiveError("CPU history mode is available only for native FLZIP creation");
     }
     if (command.compact_index && archive_format != flitzzip::ArchiveFormat::FlitzZip) {
@@ -582,7 +594,9 @@ flitzzip::OperationStats compress_by_format(flitzzip::ArchiveFormat archive_form
     options.deduplicate = command.deduplicate;
     options.deduplication_cache_bytes = static_cast<std::uint64_t>(command.deduplication_cache_mib) * 1024U * 1024U;
     options.deduplicate_streaming = command.deduplicate_streaming;
-    options.history = command.cpu_history;
+    options.history = command.cpu_history || command.cpu_history_fast;
+    options.history_profile =
+        command.cpu_history_fast ? flitzzip::NativeHistoryProfile::Practical : flitzzip::NativeHistoryProfile::Density;
     options.pack_small_files = command.cpu_packed;
     options.compact_index = command.compact_index;
     return flitzzip::create_archive_as(archive_format, command.sources, command.output, options);

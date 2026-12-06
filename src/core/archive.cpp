@@ -1389,6 +1389,28 @@ void compress_manifest_file_entry(const ManifestEntry& manifest_entry, const Com
     }
 }
 
+// Purpose: Admit one explicit history profile and its exact ordinary incumbent.
+// Inputs: Validated create options. Outputs: Returns for the declared CPU-only profile or throws.
+void validate_history_create_options(const CompressOptions& options) {
+    if (!options.force_cpu || options.gpu_required || !options.compact_index) {
+        throw ArchiveError("CPU history requires explicit CPU-only compression and compact index fallback");
+    }
+    switch (options.history_profile) {
+    case NativeHistoryProfile::Practical:
+        if (options.pack_small_files || !options.deduplicate || !options.deduplicate_streaming ||
+            options.compression_mode != NativeCompressionMode::Standard) {
+            throw ArchiveError("practical CPU history requires standard streaming deduplication fallback");
+        }
+        return;
+    case NativeHistoryProfile::Density:
+        if (!options.pack_small_files || options.deduplicate || !native_mode_uses_cpu_ppmd(options.compression_mode)) {
+            throw ArchiveError("CPU history requires explicit packed density and compact index fallback");
+        }
+        return;
+    }
+    throw ArchiveError("unknown CPU history profile");
+}
+
 // Purpose: Admit native creation geometry, backend and file-reuse policy before input or publication work.
 // Inputs: Caller-provided create options.
 // Outputs: Returns after validation or throws the existing specific policy diagnostic.
@@ -1396,10 +1418,10 @@ void validate_native_create_options(const CompressOptions& options) {
     validate_archive_options(options.chunk_size, options.block_size, options.worker_count, options.max_inflight_chunks);
     validate_native_compression_policy(options.compression_mode, options.compression_level, options.gpu_required,
                                        options.force_cpu);
-    if (options.history &&
-        (!options.pack_small_files || !options.compact_index || !options.force_cpu || options.gpu_required ||
-         options.deduplicate || !native_mode_uses_cpu_ppmd(options.compression_mode))) {
-        throw ArchiveError("CPU history requires explicit packed density and compact index fallback");
+    if (options.history) {
+        validate_history_create_options(options);
+    } else if (options.history_profile != NativeHistoryProfile::Density) {
+        throw ArchiveError("history profile requires explicit CPU history creation");
     }
     if (options.compact_index && (!options.force_cpu || options.gpu_required)) {
         throw ArchiveError("compact index requires explicit CPU-only FLZIP creation");
@@ -1511,7 +1533,11 @@ prepare_history_candidate(const std::vector<std::string>& roots, const Manifest&
     publish_progress(progress, observer);
     auto candidate = std::make_unique<FilePublishTransaction>(incumbent);
     const auto checkpoint = make_cancellation_checkpoint(progress, observer);
-    if (!try_write_history_candidate(manifest, roots, options, candidate->staging_path(), checkpoint)) {
+    const auto policy =
+        options.history_profile == NativeHistoryProfile::Practical
+            ? HistoryCandidatePolicy{.prefix_effort = 9, .slab_mode = NativeCompressionMode::Standard, .slab_effort = 9}
+            : HistoryCandidatePolicy{};
+    if (!try_write_history_candidate(manifest, roots, options, candidate->staging_path(), checkpoint, policy)) {
         candidate.reset();
     }
     progress.set_note({});

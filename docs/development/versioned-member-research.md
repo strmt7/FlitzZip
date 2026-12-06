@@ -618,15 +618,60 @@ and 24 practical timing ranges overlap. The optional probe stays
 outside the install graph; CLI bytes are identical with research on/off.
 [Complete policy research receipt](../benchmarks/cpu-native-history-policy-dec06.json).
 
-Next qualify the fixed practical policy as a separate explicit product
-choice with its own exact ordinary standard streaming-deduplication and
-compact-index incumbent. Measure complete verified creation including
-that comparison, retain opaque and losing fallback bytes, and preserve
-every density archive. Full native restore remains dominated by
-many-small-file publication even for cheap Zstd literal slabs; measure
-the existing private-root staged restore contract before considering a
-separate publication optimization. No new product profile is exposed
-by this research checkpoint alone.
+### Practical product checkpoint
+
+The separate `--cpu-history-fast` profile now uses the selected fixed
+prefix-9/standard-9 candidate, and its own exact ordinary standard CPU
+streaming-deduplication plus compact-index incumbent. It uses the same
+monotone complete-size threshold, private publication, version-18
+reader and source/recovery bounds. The earlier density/default profile
+policies remain unchanged.
+
+The 32 actual level-5 ordinary/practical runs and 16 additional level-1
+runs use the same four direct-root source histories and both slab
+targets. The six real practical archives exactly match the independent
+candidate hashes; every first complete profile restores all originals
+and two selected files exactly. The opaque cases retain the exact
+matching ordinary archive. Creation includes source locks/spool,
+ordinary comparison/cutoff and full readback, not just candidate codec
+time.
+
+| History, 4 MiB | Practical bytes | Ordinary incumbent bytes | Practical verified-create median | Earlier density cutoff median | Strongest-size Zstd verified create |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Authored | 2,201,439 | 4,387,563 | 7.095 s | 72.532 s | 9.295 s |
+| Zstd source | 992,903 | 2,378,078 | 2.125 s | 35.623 s | 4.698 s |
+| LZ4 source | 382,543 | 989,286 | 0.893 s | 14.616 s | 1.433 s |
+
+The three practical 4 MiB archives are 49.83–61.33% smaller than
+their own exact ordinary incumbents. Complete verified creation is
+90.22–94.04% lower than the earlier density-cutoff measurements and
+23.67–54.77% lower than the strongest-size Zstd measurements. The
+practical archives are still 14.03–19.65% larger than those strongest
+size peers; versus measured long-window Zstd level 5, they are
+9.37–10.45% smaller but take longer to create. Preserve both the
+density and practical tradeoffs, not a universal speed/ratio claim.
+
+At 1 MiB, complete practical verified creation took 7.077 / 2.296 /
+0.959 s, with the smaller selected-recovery extents documented in
+the candidate study. Both numeric efforts recreated all eight
+complete practical archive hashes; the level-1 creation samples have
+mixed timing, so the default remains level 5 for the ordinary fallback.
+The opaque history-fast fallback is exactly 1,182,657 bytes, with a
+small additional planning-time cost (4 MiB medians 0.211 s ordinary,
+0.231 s practical). No ordinary default pays that cost.
+
+The eight actual density archives, nine prior packed-plus-compact
+folders, and all 70/120 ordinary profile control outcomes retain their
+exact earlier archive hashes. All 21 ordinary and 24 practical timing
+ranges overlap. The 24 focused tests and independent prior/version-18
+wire readbacks pass, and optional research on/off produces identical
+CLI bytes.
+[Complete practical product receipt](../benchmarks/cpu-native-history-practical-dec06.json).
+
+Full native restore remains dominated by many-small-file publication
+even for cheap Zstd literal slabs. Measure the existing private-root
+staged restore contract and exact publication ownership before
+considering a separate restore optimization.
 
 ### 4. Acceptance gate
 

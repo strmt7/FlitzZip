@@ -191,6 +191,8 @@ wins; it composes with existing CPU profiles and exact deduplication.
 The separate version-18 CPU history profile stores ordered snapshot roots
 using literal slabs and bounded earlier-original references, retaining its
 complete packed-plus-compact incumbent when the history candidate does not win.
+The separate practical history profile uses faster standard slabs and its
+own exact streaming-deduplication/compact-index incumbent.
 Earlier compatible
 archives remain readable;
 required-HIP operations refuse CPU-only blocks. See the
