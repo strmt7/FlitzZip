@@ -182,6 +182,34 @@ struct ExtractionDestination {
     DirectoryPublishTransaction* staging = nullptr;
 };
 
+// Purpose: Validate an adapter's borrowed private-root context before materializing any entries.
+// Inputs: Active output context. Outputs: Accepts direct output or its matching active private root; otherwise throws.
+void validate_extraction_destination(const ExtractionDestination& output);
+
+// One file's verified output within either direct or operation-owned staged extraction.
+class ExtractionFileTransaction {
+  public:
+    // Purpose: Prepare the admitted member's output path.
+    // Inputs: Borrowed extraction context and admitted UTF-8 member name.
+    // Outputs: Reserves a direct file transaction or prepares a path within the private operation tree.
+    ExtractionFileTransaction(const ExtractionDestination& output, const std::string& member);
+    ExtractionFileTransaction(const ExtractionFileTransaction&) = delete;
+    ExtractionFileTransaction& operator=(const ExtractionFileTransaction&) = delete;
+
+    // Purpose: Return the path to populate and close before completing a member.
+    // Inputs: None. Outputs: Stable native output path for the lifetime of this transaction.
+    [[nodiscard]] const std::filesystem::path& output_path() const noexcept;
+
+    // Purpose: Complete one fully verified and closed member.
+    // Inputs: None. Outputs: Publishes direct output, or leaves completed bytes in the outer private tree.
+    void commit();
+
+  private:
+    std::filesystem::path target_;
+    bool overwrite_;
+    std::optional<FilePublishTransaction> publication_;
+};
+
 // Purpose: Collect archived directory dates before publishing children or merging staged output.
 // Inputs: `entries` supplies admitted entries with a directory flag and optional modification time. `path` returns
 // an entry's UTF-8 name. `output` supplies overwrite policy and `checkpoint` may cancel collection.

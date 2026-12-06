@@ -854,6 +854,36 @@ bool DirectoryPublishTransaction::owns_staging_directory(const std::filesystem::
     return !published_ && directory == quarantine_.directory;
 }
 
+void validate_extraction_destination(const ExtractionDestination& output) {
+    if (output.staging && (output.overwrite || !output.staging->owns_staging_directory(output.directory))) {
+        throw ArchiveError("extraction output must use its active private directory without overwrite");
+    }
+}
+
+ExtractionFileTransaction::ExtractionFileTransaction(const ExtractionDestination& output, const std::string& member)
+    : overwrite_(output.overwrite) {
+    validate_extraction_destination(output);
+    target_ = safe_join_archive_path(output.directory, member, ArchivePathEncoding::Utf8);
+    if (!overwrite_ && std::filesystem::exists(target_)) {
+        throw SecurityError("refusing to overwrite existing file: " + path_diagnostic_utf8(target_));
+    }
+    if (output.staging) {
+        create_verified_directories(target_.parent_path());
+    } else {
+        publication_.emplace(target_);
+    }
+}
+
+const std::filesystem::path& ExtractionFileTransaction::output_path() const noexcept {
+    return publication_ ? publication_->staging_path() : target_;
+}
+
+void ExtractionFileTransaction::commit() {
+    if (publication_) {
+        publication_->commit(overwrite_);
+    }
+}
+
 void DirectoryPublishTransaction::set_directory_timestamps(const std::filesystem::path& directory,
                                                            std::vector<ArchiveDirectoryTimestamp> timestamps) {
     if (!owns_staging_directory(directory)) {

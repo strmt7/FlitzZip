@@ -1,6 +1,8 @@
 #include "core/archive.hpp"
 #include "core/archive_history_index.hpp"
+#include "core/archive_operations.hpp"
 #include "core/checksum.hpp"
+#include "core/file_publish.hpp"
 #include "core/result.hpp"
 #include "test_flzip_helpers.hpp"
 #include "test_util.hpp"
@@ -393,6 +395,124 @@ TEST_CASE(flzip_history_practical_exact_fallback) {
         REQUIRE_EQ(read_original(incumbent), read_original(history));
         REQUIRE_TRUE(!inspect_flzip(history).flzip->history.has_value());
     }
+}
+
+// Purpose: Exercise the public archive registry with its borrowed directory publication context.
+// Inputs: Archive and private/direct context, optional selected file, observer. Outputs: Actual native restore stats.
+OperationStats restore_context(const std::filesystem::path& archive, const ExtractionDestination& output,
+                               std::optional<std::string_view> member = {}, const ProgressCallback& observer = {}) {
+    return extract_archive_as(ArchiveFormat::FlitzZip, archive, output.directory,
+                              {.native = {.gpu_required = false, .force_cpu = true, .overwrite = output.overwrite},
+                               .staging = output.staging,
+                               .member = member},
+                              observer);
+}
+
+// Purpose: Exercise both native wire families using complete staged output and ordinary overwrite semantics.
+// Inputs: Exact originals, selected file and existing destination. Outputs: Verified private tree, selected/full
+// final files, explicit directory and unrelated original preserved.
+void check_staged_restore(const std::filesystem::path& archive, const std::filesystem::path& root,
+                          const std::vector<std::pair<std::string, std::string>>& files,
+                          std::string_view explicit_directory) {
+    const auto destination = root / "full";
+    const auto member = files.front().first;
+    const auto existing = destination / std::filesystem::path(member).make_preferred();
+    std::filesystem::create_directories(existing.parent_path());
+    std::ofstream(existing, std::ios::binary) << "previous";
+    std::ofstream(destination / "unrelated.txt", std::ios::binary) << "unrelated";
+    std::size_t observations = 0;
+    extract_with_publication_context(
+        {.destination = destination, .overwrite = true, .validate_before_publish = true},
+        [&](const ExtractionDestination& output) { restore_context(archive, output); },
+        [&](const auto& private_root) {
+            ++observations;
+            REQUIRE_EQ(read_original(existing), "previous");
+            REQUIRE_TRUE(std::filesystem::is_directory(private_root /
+                                                       std::filesystem::path(explicit_directory).make_preferred()));
+            for (const auto& [name, data] : files) {
+                REQUIRE_EQ(read_original(private_root / std::filesystem::path(name).make_preferred()), data);
+            }
+        });
+    REQUIRE_EQ(observations, 1U);
+    for (const auto& [name, data] : files) {
+        REQUIRE_EQ(read_original(destination / std::filesystem::path(name).make_preferred()), data);
+    }
+    REQUIRE_EQ(read_original(destination / "unrelated.txt"), "unrelated");
+    REQUIRE_TRUE(
+        std::filesystem::is_directory(destination / std::filesystem::path(explicit_directory).make_preferred()));
+
+    const auto selected = root / "selected";
+    extract_with_publication_context(
+        {.destination = selected, .validate_before_publish = true},
+        [&](const ExtractionDestination& output) { REQUIRE_EQ(restore_context(archive, output, member).entries, 1U); });
+    REQUIRE_EQ(read_original(selected / std::filesystem::path(member).make_preferred()), files.front().second);
+    std::size_t count = 0;
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(selected)) {
+        count += entry.is_regular_file() ? 1U : 0U;
+    }
+    REQUIRE_EQ(count, 1U);
+}
+
+// Purpose: Cancel a staged native restore after some original bytes were processed.
+// Inputs: Complete archive with ordinary files, existing independent output and cancellation observer.
+// Outputs: Existing output remains unchanged and unpublished private work is cleaned.
+void check_staged_cancellation(const std::filesystem::path& archive, const std::filesystem::path& destination) {
+    std::filesystem::create_directories(destination);
+    std::ofstream(destination / "keep.txt", std::ios::binary) << "existing";
+    bool cancelled = false;
+    try {
+        extract_with_publication_context(
+            {.destination = destination, .overwrite = true, .validate_before_publish = true},
+            [&](const ExtractionDestination& output) {
+                restore_context(archive, output, {}, [](const ProgressSnapshot& snapshot) {
+                    if (snapshot.operation == OperationKind::Extract && snapshot.processed_bytes > 0U) {
+                        throw ArchiveError("staged restore test cancellation");
+                    }
+                });
+            });
+    } catch (const ArchiveError& error) {
+        cancelled = std::string_view(error.what()) == "staged restore test cancellation";
+    }
+    REQUIRE_TRUE(cancelled);
+    REQUIRE_EQ(read_original(destination / "keep.txt"), "existing");
+    REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(destination), std::filesystem::directory_iterator{}),
+               1);
+}
+
+// Purpose: Restore complete and selected history members through the private-root registry path.
+// Inputs: Literal, prefix, duplicate and empty originals. Outputs: Exact full/selected and cancellation contracts.
+TEST_CASE(flzip_history_staged_restore) {
+    ScopedTestDirectory cleanup{test_temp_dir("history-staged-restore")};
+    const auto fixture = make_fixture();
+    const auto archive = cleanup.path / "history.flzip";
+    write_fixture(fixture, archive);
+    std::vector<std::pair<std::string, std::string>> files;
+    for (const auto& member : fixture.index.members) {
+        if (!member.directory()) {
+            files.emplace_back(member.path, fixture.originals[member.unit]);
+        }
+    }
+    const auto two_hop = std::ranges::find_if(files, [](const auto& file) { return file.first == "v3/file.bin"; });
+    REQUIRE_TRUE(two_hop != files.end());
+    std::rotate(files.begin(), two_hop, std::next(two_hop));
+    check_staged_restore(archive, cleanup.path, files, "v1");
+    check_staged_cancellation(archive, cleanup.path / "cancelled");
+}
+
+// Purpose: Restore complete and selected ordinary packed/native members via the same staged context.
+// Inputs: Actual packed/compact archive, ordinary file, empty file and explicit empty directory.
+// Outputs: Exact full/selected and cancellation contracts without changing direct archive layout.
+TEST_CASE(flzip_ordinary_staged_restore) {
+    ScopedTestDirectory cleanup{test_temp_dir("ordinary-staged-restore")};
+    const auto source = cleanup.path / "source";
+    const auto data = history_source(32768U, 723U);
+    write_snapshot(source, data);
+    std::filesystem::create_directory(source / "empty-dir");
+    std::ofstream(source / "empty", std::ios::binary);
+    const auto archive = cleanup.path / "ordinary.flzip";
+    compress_flzip({source}, archive, history_options());
+    check_staged_restore(archive, cleanup.path, {{"source/data.bin", data}, {"source/empty", ""}}, "source/empty-dir");
+    check_staged_cancellation(archive, cleanup.path / "cancelled");
 }
 
 }  // namespace

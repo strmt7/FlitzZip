@@ -117,12 +117,17 @@ OperationStats extract_unix_compress(const Path& archive, const Path& output, co
                                                 options.unix_compress_alignment, progress);
 }
 
+// Purpose: Restore native FLZIP members through the active directory publication context.
+// Inputs: Source/output paths, native options and borrowed transaction, optional member, and progress observer.
+// Outputs: Full or selected native restore statistics; admission, I/O and callback failures propagate.
 OperationStats extract_native(const Path& archive, const Path& output, const ArchiveExtractionOptions& options,
                               const ProgressCallback& progress) {
+    const ExtractionDestination destination{
+        .directory = output, .overwrite = options.native.overwrite, .staging = options.staging};
     if (options.member) {
-        return extract_flzip_member(archive, output, *options.member, options.native, progress);
+        return extract_flzip_member_in_context(archive, destination, *options.member, options.native, progress);
     }
-    return extract_flzip(archive, output, options.native, progress);
+    return extract_flzip_in_context(archive, destination, options.native, progress);
 }
 
 // Purpose: Restore all ZIP entries or one exact file through the active publication policy.

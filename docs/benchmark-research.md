@@ -230,6 +230,76 @@ were read through the repository's Crawl4AI tool. LoopDelta motivates
 bounded earlier-history locality and read-aware reference selection;
 its backup-system results do not establish FlitzZip archive performance.
 
+### Bounded layout and historical base selection
+
+Huang et al., [Similarity-Aware Client-Side Reordering](https://arxiv.org/abs/2611.22847v1)
+(November 17, 2026 preprint), describe grouping similar blocks within
+bounded compression windows and periodically selecting layouts with
+small actual samples. Their SkyFS/OpenZFS measurements report up to
+42.9% less physical storage than the logical-order baseline, not a
+complete archive comparison. Native history already separates logical
+member identity from slab offsets, so investigate a bounded alternative
+literal order (extension/directory class or lightweight content affinity).
+Compare complete version-18 images using the existing path-major order,
+identical prefix units, both slab limits and exact independent recovery.
+No new wire fields or universal gain are assumed.
+
+Li et al., [Cross-Backup First](https://doi.org/10.3390/electronics15204712)
+(October 14, 2026, *Electronics* 15(20), 4712), prioritize prior-version
+base chunks over same-backup matches in a deduplicated backup system.
+Their 1.87× upper-end ratio improvement is relative to their own
+Destor pipeline, not FlitzZip or standalone Zstd. Investigate a small
+bounded earlier-original shortlist for renamed members and paths
+previously bound to exact aliases. Preserve current actual frame
+comparison, earlier-epoch order and depth-two recovery limit. Use
+renamed and non-renamed real and opaque histories separately; do not
+increase ordinary work or change existing profile output without
+complete measured evidence.
+
+Du et al., [STC: Reversible Digit-Context Decomposition](https://arxiv.org/abs/2606.03570v3)
+(June 15, 2026 revision), report a 2,629,561-byte reduction on enwik9
+relative to their own unsplit BWT component coder. This independently
+motivates testing bounded literal BWT candidates and typed side lanes;
+it does not establish comparative archive results. The current native
+typed decimal transformations are independent implementations. Start
+with the existing pinned codec dependencies and exact complete images;
+keep all losses and do not add another dependency solely for one corpus.
+
+The SkyFS paper and STC abstract were retrieved through Crawl4AI on
+December 6. The MDPI primary text was available through web search,
+but its direct Crawl4AI request returned Access Denied; no attempt was
+made to circumvent that restriction.
+
+### Additional versioned-archive peer
+
+The [original ZPAQ documentation](https://mattmahoney.net/dc/zpaqdoc.html)
+describes fragment deduplication and journaled versions. The maintained
+[Zpaqfranz 66.1 release](https://github.com/fcorbelli/zpaqfranz/releases/tag/66.1)
+was published December 2, 2026. GitHub's release metadata identifies its
+standard Win64 executable as 9,610,240 bytes, SHA-256
+`773188182970c438b8f1bf9d70875117788c315ebd48c6032a95579463dfc850`.
+The November 20 upstream [LDM change](https://github.com/meta/zstd/pull/5010)
+and November 28–30 [version discussion](https://github.com/meta/zstd/issues/5061)
+explain why long-distance matching can produce different bytes in 1.6.0.
+Upstream confirms determinism for the same version and parameters,
+not across releases, and continued frame compatibility. The measured
+examples include both slight size improvements and losses. Do not
+transfer these effects to bounded native frames without actual evidence.
+
+The release notes describe its Zstd 1.6.0 update and long-window
+`-m8l` (default) and `-m86l` configurations, as well as traditional
+`-m1` through `-m5`. This is a relevant stronger functional peer for
+history archives, not a measured result or code to copy. Acquire the exact published asset
+only in the comparator workspace, verify its digest, and compare
+complete self-contained archives containing all frozen snapshot roots
+with one worker, practical and density effort (including its default
+and stronger Zstd-backed configurations), full and selected
+independent readback. If comparing incremental journal versions, charge
+all bytes and recover every version separately. Keep unfavorable results
+and defer high-effort resource-bound lanes to the reference machine.
+The original author manual, current release notes and both upstream
+Zstd discussion pages were retrieved through Crawl4AI on December 6.
+
 ## Access And Evidence Limits
 
 PCMag and TechPowerUp returned `Blocked by robots.txt` through the text reader.

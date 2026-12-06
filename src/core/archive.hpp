@@ -12,6 +12,8 @@
 
 namespace flitzzip {
 
+struct ExtractionDestination;
+
 enum class NativeHistoryProfile { Density, Practical };
 
 struct CompressOptions {
@@ -97,6 +99,20 @@ OperationStats extract_flzip(const std::filesystem::path& archive_path, const st
 OperationStats extract_flzip_member(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                                     std::string_view member, const ExtractOptions& options,
                                     const ProgressCallback& progress_callback = {});
+
+// Purpose: Restore and verify all native members under the active directory publication context.
+// Inputs: Pinned-source path, borrowed output context, decode options and optional observer.
+// Outputs: Same statistics as direct extraction; an outer private root retains ownership until its caller publishes.
+OperationStats extract_flzip_in_context(const std::filesystem::path& archive_path, const ExtractionDestination& output,
+                                        const ExtractOptions& options, const ProgressCallback& progress_callback = {});
+
+// Purpose: Restore one exact native file under the active directory publication context.
+// Inputs: Same context as full extraction and the exact case-sensitive UTF-8 member key.
+// Outputs: Completed selected-member extraction statistics or the existing admission/restore failure.
+OperationStats extract_flzip_member_in_context(const std::filesystem::path& archive_path,
+                                               const ExtractionDestination& output, std::string_view member,
+                                               const ExtractOptions& options,
+                                               const ProgressCallback& progress_callback = {});
 
 // Purpose: Read back a native FLZIP archive without creating extracted files.
 // Inputs: `archive_path` names the source, which stays pinned for the call. `options` selects decode policy. Optional

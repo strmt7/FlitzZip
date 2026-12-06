@@ -645,8 +645,10 @@ repeated restores.
 With `extract --validate-before-publish`, FlitzZip stages the selected output and
 checks the final paths before starting the merge. A file-versus-directory
 conflict, a reparse point or a target that refers to the source archive stops
-the merge. Each final file is published atomically. Later filesystem changes
-can still interrupt the merge.
+the merge. Each final file is published atomically. Native FLZIP members
+are written into the existing private operation tree without an additional
+per-file staging reservation; their CRC and close checks remain required.
+Later filesystem changes can still interrupt the merge.
 
 When backing up a directory to an archive inside that directory, FlitzZip
 omits the previous output and any hard links to it. Other files with the same

@@ -31,6 +31,7 @@ defines equal settings, complete container bytes, correctness and uncertainty.
 | [Exact history incumbent cutoff](cpu-native-history-cutoff-dec06.json) | 37 archive-identical actual runs, eight full/selected controls, 25.63–50.26% less real-history 4 MiB creation time, nine prior folders and 70/120 earlier profile controls |
 | [Native history candidate policy research](cpu-native-history-policy-dec06.json) | 48 complete policy trials, 36 independently exact formed archives, 12 opaque no-candidate results, eight exact product density archives, nine folders and 70/120 controls |
 | [Native practical history product](cpu-native-history-practical-dec06.json) | 48 complete exact history/incumbent workflows, eight unchanged density products, nine folders and 70/120 ordinary profile controls |
+| [Native staged restore publication](cpu-native-staged-restore-dec06.json) | 98 baseline, 196 matched and 30 repeated direct restore workflows, eight density archives, nine folders and 70/120 ordinary control runs, exact output |
 
 Neutron records preserve source, binary, corpus and tool identities, every
 observation and actual completion time. Payloads remain in RAM. Comparative

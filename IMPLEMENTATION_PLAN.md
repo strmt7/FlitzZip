@@ -300,7 +300,21 @@ density cutoff, 23.67–54.77% lower than strongest-size Zstd, at the
 retained 14.03–19.65% size tradeoff. All eight effort-1/5 hashes exact;
 default effort 5 remains. Eight density archives, nine earlier folders
 and 70/120 ordinary controls remain byte-exact, with all 21/24 timing
-ranges overlapping. Measure private-root full-restore publication next.
+ranges overlapping. Native staged restoration now writes into its
+existing operation-owned private tree rather than reserving a second
+per-file staging target. All 98 actual baseline and 196 matched
+restores are exact; 13 of 14 staged medians improve and all 14 direct
+full-restore ranges overlap. Thirty additional direct controls have
+exact output and overlapping ranges, with nearly equal largest-history
+medians. Eight density archives, nine earlier folders and 70/120
+ordinary controls remain byte-exact; all 21/24 control timing ranges
+overlap. Retain adverse samples and separately
+measure final merge work with native and compatibility formats.
+[Restore publication checkpoint and next steps](docs/development/native-restore-publication.md).
+Then evaluate bounded literal-layout and earlier-alias/renamed-base
+candidate policies using complete exact version-18 images, with
+existing default/practical/density bytes unchanged until measured
+promotion. [Recent primary research](docs/benchmark-research.md#bounded-layout-and-historical-base-selection).
 The unadjusted official Zstd 1.6 `--max` workspace estimate is
 16.005 GiB, beyond current available memory; defer that tier.
 No existing default or GPU changes.

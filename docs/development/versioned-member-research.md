@@ -668,10 +668,15 @@ wire readbacks pass, and optional research on/off produces identical
 CLI bytes.
 [Complete practical product receipt](../benchmarks/cpu-native-history-practical-dec06.json).
 
-Full native restore remains dominated by many-small-file publication
-even for cheap Zstd literal slabs. Measure the existing private-root
-staged restore contract and exact publication ownership before
-considering a separate restore optimization.
+Full native restore remains dominated by many-small-file publication.
+The [staged restore checkpoint](native-restore-publication.md) now
+retains 98 exact baseline and 196 exact matched restore outcomes
+using the existing operation-owned private root. The next independent
+step removes redundant final merge work while retaining ordinary
+direct extraction and compatibility behavior. Follow the
+[bounded layout and earlier-base research](../benchmark-research.md#bounded-layout-and-historical-base-selection)
+after the restore checkpoint; compare complete version-18 images
+before modifying any compression policy.
 
 ### 4. Acceptance gate
 

@@ -1720,24 +1720,23 @@ OperationStats compress_flzip(const std::vector<std::filesystem::path>& sources,
 
 namespace {
 
-// Purpose: Restore one admitted regular member through its own verified private publication.
-// Inputs: Exact entry, target, reader/codec budget, shared group cache and live progress observer.
-// Outputs: Publishes only the complete verified member and returns its CRC/backend result.
+// Purpose: Restore one admitted regular member under the active extraction output transaction.
+// Inputs: Exact entry, output context, reader/codec budget, shared group cache and live progress observer.
+// Outputs: Completes only the verified member and returns its CRC/backend result.
 DecodeStreamResult extract_regular_entry(ArchivePayloadReader& reader, const ArchiveEntry& entry,
                                          std::uint64_t archive_size, std::uint64_t decode_window_bytes,
                                          const GpuCodecOptions& gpu_options, const PipelineBudget& budget,
-                                         PackedDecodedGroup& packed_group, const std::filesystem::path& target,
-                                         bool overwrite, ProgressState& progress,
-                                         const ProgressCallback& progress_callback) {
-    // Own the private target through buffer allocation, decoding and close. Publish only after CRC verification.
-    FilePublishTransaction publication(target);
+                                         PackedDecodedGroup& packed_group, const ExtractionDestination& destination,
+                                         ProgressState& progress, const ProgressCallback& progress_callback) {
+    // Own output through buffer allocation, decoding and close. Complete only after CRC verification.
+    ExtractionFileTransaction publication(destination, entry.path);
     auto output_buffer = make_file_stream_buffer(entry.uncompressed_size);
     std::ofstream output;
     configure_file_stream_buffer(output, output_buffer);
-    output.open(publication.staging_path(), std::ios::binary | std::ios::trunc);
+    output.open(publication.output_path(), std::ios::binary | std::ios::trunc);
     if (!output) {
         throw ArchiveError("cannot create temporary extraction file: " +
-                           path_diagnostic_utf8(publication.staging_path()));
+                           path_diagnostic_utf8(publication.output_path()));
     }
     const auto decoded = decode_entry_streaming(
         reader, entry, archive_size, decode_window_bytes, gpu_options, budget, packed_group,
@@ -1745,7 +1744,7 @@ DecodeStreamResult extract_regular_entry(ArchivePayloadReader& reader, const Arc
             output.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
             if (!output) {
                 throw ArchiveError("failed to write temporary extraction file: " +
-                                   path_diagnostic_utf8(publication.staging_path()));
+                                   path_diagnostic_utf8(publication.output_path()));
             }
             progress.add_bytes(bytes.size());
             publish_progress(progress, progress_callback);
@@ -1753,26 +1752,28 @@ DecodeStreamResult extract_regular_entry(ArchivePayloadReader& reader, const Arc
     output.flush();
     if (!output) {
         throw ArchiveError("failed to write temporary extraction file: " +
-                           path_diagnostic_utf8(publication.staging_path()));
+                           path_diagnostic_utf8(publication.output_path()));
     }
     output.close();
     if (!output) {
         throw ArchiveError("failed to close temporary extraction file: " +
-                           path_diagnostic_utf8(publication.staging_path()));
+                           path_diagnostic_utf8(publication.output_path()));
     }
     if (decoded.crc32 != entry.crc32) {
         throw ArchiveError("CRC mismatch while extracting: " + entry.path);
     }
-    publication.commit(overwrite);
+    publication.commit();
     return decoded;
 }
 
 // Purpose: Restore all entries or one exact file through the same verified publication path.
 // Inputs: Archive source and output root, decode options, an optional file selector and a borrowed observer.
 // Outputs: Returns statistics for the restored entries and propagates admission, decode, or publication failures.
-OperationStats extract_flzip_impl(const std::filesystem::path& requested_archive,
-                                  const std::filesystem::path& destination, const ExtractOptions& options,
-                                  std::optional<std::string_view> member, const ProgressCallback& progress_callback) {
+OperationStats extract_flzip_impl(const std::filesystem::path& requested_archive, const ExtractionDestination& output,
+                                  const ExtractOptions& options, std::optional<std::string_view> member,
+                                  const ProgressCallback& progress_callback) {
+    validate_extraction_destination(output);
+    const auto& destination = output.directory;
     validate_archive_options(options.chunk_size, options.block_size, options.worker_count, options.max_inflight_chunks);
     const auto gpu_telemetry = std::make_shared<GpuTelemetry>();
     const auto started = std::chrono::steady_clock::now();
@@ -1790,7 +1791,7 @@ OperationStats extract_flzip_impl(const std::filesystem::path& requested_archive
     const auto footer = read_native_footer(input);
     if (footer.version == kFlitzZipHistoryVersion) {
         const auto admitted = read_history_index(input, footer.index_offset, footer.index_size, preparation);
-        auto stats = read_history(input, admitted, archive_size, options, destination, member, progress_callback);
+        auto stats = read_history(input, admitted, archive_size, options, &output, member, progress_callback);
         stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
         return stats;
     }
@@ -1833,15 +1834,11 @@ OperationStats extract_flzip_impl(const std::filesystem::path& requested_archive
         }
         progress.set_current(entry.path);
         publish_progress(progress, progress_callback);
-        const auto target = safe_join_archive_path(destination, entry.path, ArchivePathEncoding::Utf8);
         if (entry.directory) {
-            create_verified_directories(target);
+            create_verified_directories(safe_join_archive_path(destination, entry.path, ArchivePathEncoding::Utf8));
             progress.finish_entry();
             publish_progress(progress, progress_callback);
             continue;
-        }
-        if (!options.overwrite && std::filesystem::exists(target)) {
-            throw SecurityError("refusing to overwrite existing file: " + path_diagnostic_utf8(target));
         }
         const auto entry_windows = count_decode_block_windows(entry.blocks, decode_window_bytes);
         const GpuCodecOptions gpu_options{
@@ -1852,9 +1849,8 @@ OperationStats extract_flzip_impl(const std::filesystem::path& requested_archive
             .telemetry = gpu_telemetry,
             .host_output_pool = decode_pool,
         };
-        const auto decoded =
-            extract_regular_entry(reader, entry, archive_size, decode_window_bytes, gpu_options, budget, packed_group,
-                                  target, options.overwrite, progress, progress_callback);
+        const auto decoded = extract_regular_entry(reader, entry, archive_size, decode_window_bytes, gpu_options,
+                                                   budget, packed_group, output, progress, progress_callback);
         stats.gpu_used = stats.gpu_used || decoded.gpu_used;
         progress.finish_entry();
         publish_progress(progress, progress_callback);
@@ -1872,13 +1868,27 @@ OperationStats extract_flzip_impl(const std::filesystem::path& requested_archive
 
 OperationStats extract_flzip(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                              const ExtractOptions& options, const ProgressCallback& progress_callback) {
-    return extract_flzip_impl(archive_path, destination, options, std::nullopt, progress_callback);
+    return extract_flzip_in_context(archive_path, {.directory = destination, .overwrite = options.overwrite}, options,
+                                    progress_callback);
 }
 
 OperationStats extract_flzip_member(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
                                     std::string_view member, const ExtractOptions& options,
                                     const ProgressCallback& progress_callback) {
-    return extract_flzip_impl(archive_path, destination, options, member, progress_callback);
+    return extract_flzip_member_in_context(archive_path, {.directory = destination, .overwrite = options.overwrite},
+                                           member, options, progress_callback);
+}
+
+OperationStats extract_flzip_in_context(const std::filesystem::path& archive_path, const ExtractionDestination& output,
+                                        const ExtractOptions& options, const ProgressCallback& progress_callback) {
+    return extract_flzip_impl(archive_path, output, options, std::nullopt, progress_callback);
+}
+
+OperationStats extract_flzip_member_in_context(const std::filesystem::path& archive_path,
+                                               const ExtractionDestination& output, std::string_view member,
+                                               const ExtractOptions& options,
+                                               const ProgressCallback& progress_callback) {
+    return extract_flzip_impl(archive_path, output, options, member, progress_callback);
 }
 
 OperationStats verify_flzip(const std::filesystem::path& requested_archive, const ExtractOptions& options,
@@ -1900,8 +1910,7 @@ OperationStats verify_flzip(const std::filesystem::path& requested_archive, cons
     const auto footer = read_native_footer(input);
     if (footer.version == kFlitzZipHistoryVersion) {
         const auto admitted = read_history_index(input, footer.index_offset, footer.index_size, preparation);
-        auto stats =
-            read_history(input, admitted, archive_size, options, std::nullopt, std::nullopt, progress_callback);
+        auto stats = read_history(input, admitted, archive_size, options, nullptr, std::nullopt, progress_callback);
         stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
         return stats;
     }

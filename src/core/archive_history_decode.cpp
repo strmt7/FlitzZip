@@ -226,15 +226,11 @@ const HistoryMember& find_member(const HistoryIndex& index, std::string_view sel
 }
 
 // Purpose: Publish one previously CRC-verified original to its exact destination.
-// Inputs: Member, stable bytes, extraction root and overwrite policy. Outputs: Complete restored file or exception.
+// Inputs: Member, stable bytes and output context. Outputs: Complete restored file or exception.
 void publish_member(const HistoryMember& member, std::span<const std::byte> bytes,
-                    const std::filesystem::path& destination, bool overwrite) {
-    const auto target = safe_join_archive_path(destination, member.path, ArchivePathEncoding::Utf8);
-    if (!overwrite && std::filesystem::exists(target)) {
-        throw SecurityError("refusing to overwrite existing file: " + path_diagnostic_utf8(target));
-    }
-    FilePublishTransaction publication(target);
-    std::ofstream output(publication.staging_path(), std::ios::binary | std::ios::trunc);
+                    const ExtractionDestination& destination) {
+    ExtractionFileTransaction publication(destination, member.path);
+    std::ofstream output(publication.output_path(), std::ios::binary | std::ios::trunc);
     if (!output) {
         throw ArchiveError("cannot create temporary history extraction file");
     }
@@ -245,21 +241,22 @@ void publish_member(const HistoryMember& member, std::span<const std::byte> byte
     if (!output) {
         throw ArchiveError("failed to close temporary history extraction file");
     }
-    publication.commit(overwrite);
+    publication.commit();
 }
 
 // Purpose: Restore a file when requested and report original logical member progress.
 // Inputs: Verified original member, optional destination, and operation state. Outputs: One completed logical member.
 void finish_member(const HistoryMember& member, std::span<const std::byte> bytes,
-                   const std::optional<std::filesystem::path>& destination, bool overwrite, ProgressState& progress,
+                   const ExtractionDestination* destination, ProgressState& progress,
                    const ProgressCallback& observer) {
     progress.set_current(member.path);
     publish_progress(progress, observer);
     if (destination) {
         if (member.directory()) {
-            create_verified_directories(safe_join_archive_path(*destination, member.path, ArchivePathEncoding::Utf8));
+            create_verified_directories(
+                safe_join_archive_path(destination->directory, member.path, ArchivePathEncoding::Utf8));
         } else {
-            publish_member(member, bytes, *destination, overwrite);
+            publish_member(member, bytes, *destination);
         }
     }
     progress.add_bytes(bytes.size());
@@ -324,7 +321,7 @@ ArchiveInventory inspect_history(AdmittedHistoryIndex admitted, std::uint64_t ar
 }
 
 OperationStats read_history(std::istream& input, const AdmittedHistoryIndex& admitted, std::uint64_t archive_bytes,
-                            const ExtractOptions& options, const std::optional<std::filesystem::path>& destination,
+                            const ExtractOptions& options, const ExtractionDestination* destination,
                             std::optional<std::string_view> member, const ProgressCallback& observer) {
     if (options.gpu_required) {
         throw ArchiveError("history archives require a CPU decoder");
@@ -342,10 +339,10 @@ OperationStats read_history(std::istream& input, const AdmittedHistoryIndex& adm
     const auto checkpoint = make_archive_progress_checkpoint(progress, observer);
     HistoryDecoder decoder(input, index, checkpoint);
     if (destination) {
-        create_verified_directories(*destination);
+        create_verified_directories(destination->directory);
     }
     const auto complete = [&](const HistoryMember& entry, std::span<const std::byte> original) {
-        finish_member(entry, original, destination, options.overwrite, progress, observer);
+        finish_member(entry, original, destination, progress, observer);
     };
     if (selected) {
         decoder.selected(selected->unit,
