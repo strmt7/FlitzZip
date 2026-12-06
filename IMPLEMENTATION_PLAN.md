@@ -320,6 +320,15 @@ Then evaluate bounded literal-layout and earlier-alias/renamed-base
 candidate policies using complete exact version-18 images, with
 existing default/practical/density bytes unchanged until measured
 promotion. [Recent primary research](docs/benchmark-research.md#bounded-layout-and-historical-base-selection).
+The additional Zpaqfranz 66.1 peer now has 20 exact complete workflows.
+Native practical is 17.61–19.00% smaller than its default on real
+histories, but native density remains 7.18–17.98% larger than the peer's
+method 5. Earlier native full/selected
+density recovery has a large timing advantage over method 5, with
+physical and matched timing deferred. Retain both size/speed losses.
+First measure the existing hybrid prefix/density slab policy grid;
+then alternate placement and earlier-base research.
+[Stronger peer and policy plan](docs/development/versioned-member-research.md#stronger-versioned-archive-peer).
 The unadjusted official Zstd 1.6 `--max` workspace estimate is
 16.005 GiB, beyond current available memory; defer that tier.
 No existing default or GPU changes.

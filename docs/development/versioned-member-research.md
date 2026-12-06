@@ -678,6 +678,60 @@ direct extraction and compatibility behavior. Follow the
 after the restore checkpoint; compare complete version-18 images
 before modifying any compression policy.
 
+### Stronger versioned-archive peer
+
+The exact official Zpaqfranz 66.1 Win64 release asset (December 2,
+2026) was acquired in the comparator workspace and checked against
+its published SHA-256. Its default `-m8l` uses Zstd 1.6.0 with
+fragment deduplication. The 20 actual direct-root archives use
+`-m8l`, `-m86l`, `-m1`, `-m3`, and `-m5`, one worker, all
+four frozen histories, and no external base. Each passes the peer's
+complete test readback and exact full/two-selected original SHA-256
+tree comparison. The peer retains journal and file-time/attribute
+metadata; native history's comparison contract is exact original
+paths and bytes, not identical metadata features.
+
+| History | Native practical bytes | Zpaqfranz default bytes | Native density bytes | Zpaqfranz method 5 bytes | Strongest measured Zstd bytes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Authored | 2,201,439 | 2,717,877 | 1,598,320 | 1,491,291 | 1,839,852 |
+| Zstd source | 992,903 | 1,205,447 | 792,097 | 677,436 | 852,965 |
+| LZ4 source | 382,543 | 464,290 | 318,607 | 270,043 | 335,471 |
+| Opaque | 1,182,657 | 1,185,351 | 1,182,657 | 1,185,736 | 1,181,398 |
+
+The three real practical archives are 17.61–19.00% smaller
+than the Zstd-backed default peer. Its verified creation samples
+are faster (1.382 / 0.630 / 0.480 s) than the earlier native practical
+medians (7.095 / 2.125 / 0.893 s). Native density remains 7.18–17.98%
+larger than the peer's method 5, despite beating the strongest tested
+standalone Zstd and 7z on these histories. Retain these ratio losses.
+The opaque fallback remains exact and is narrowly smaller than
+the peer's best size, but still larger than the strongest tested
+standalone Zstd and 7z.
+
+The high-density peer's full-restore observations were 36.637 /
+24.590 / 9.358 s, versus earlier native density 6.806 / 1.870 /
+0.670 s. Its two selected files took 11.408 / 31.101 s,
+18.581 / 15.476 s, and 7.486 / 2.625 s respectively; the earlier
+native density files took 0.570 / 0.814 s, 0.535 / 0.196 s,
+and 0.235 / 0.296 s. These are meaningful recovery opportunities
+but different development runs, not contemporaneous matched timing
+or physical Windows qualification. Keep both complete archive
+and selective-recovery measurements.
+
+Before adding another codec or wire method, independently vary
+the existing prefix and density slab efforts in the non-installed
+probe. Compare the two prior baselines and six hybrid policies
+(5/Density1, 9/Density1, 9/Density5, 9/Density9,
+19/Density1, and 9/Portfolio1) on all four histories and both slab
+targets. Require complete candidate bytes, independent full and
+selected readback, actual verified-create cost, and unchanged
+existing profile hashes. Only a material new size/time tradeoff
+can justify another explicit product policy. Then measure
+alternative literal placement and earlier-original base lookup
+without changing the version-18 recipe.
+
+[Complete Zpaqfranz peer receipt](../benchmarks/cpu-native-history-zpaqfranz-peer-dec06.json).
+
 ### 4. Acceptance gate
 
 Repeat all four original histories, both slab targets, independently

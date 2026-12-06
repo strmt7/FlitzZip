@@ -289,12 +289,12 @@ transfer these effects to bounded native frames without actual evidence.
 The release notes describe its Zstd 1.6.0 update and long-window
 `-m8l` (default) and `-m86l` configurations, as well as traditional
 `-m1` through `-m5`. This is a relevant stronger functional peer for
-history archives, not a measured result or code to copy. Acquire the exact published asset
-only in the comparator workspace, verify its digest, and compare
-complete self-contained archives containing all frozen snapshot roots
-with one worker, practical and density effort (including its default
-and stronger Zstd-backed configurations), full and selected
-independent readback. If comparing incremental journal versions, charge
+history archives, not code to copy. The exact published asset has
+now been acquired and verified in the comparator workspace. All 20
+actual complete direct-root archives, its default and stronger
+Zstd-backed configurations plus traditional methods, pass the
+complete test and exact full/two-selected readback.
+[Actual peer evidence](development/versioned-member-research.md#stronger-versioned-archive-peer). If comparing incremental journal versions, charge
 all bytes and recover every version separately. Keep unfavorable results
 and defer high-effort resource-bound lanes to the reference machine.
 The original author manual, current release notes and both upstream
