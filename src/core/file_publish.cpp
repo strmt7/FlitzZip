@@ -864,6 +864,10 @@ ExtractionFileTransaction::ExtractionFileTransaction(const ExtractionDestination
     : overwrite_(output.overwrite) {
     validate_extraction_destination(output);
     target_ = safe_join_archive_path(output.directory, member, ArchivePathEncoding::Utf8);
+    if (output.staging) {
+        // Filesystem canonicalization can return a regular Windows path; retain native long-path spelling for I/O.
+        target_ = normalized_absolute_path(target_);
+    }
     if (!overwrite_ && std::filesystem::exists(target_)) {
         throw SecurityError("refusing to overwrite existing file: " + path_diagnostic_utf8(target_));
     }

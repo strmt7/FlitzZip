@@ -74,6 +74,30 @@ staged selected-member fixtures pass. Optional CPU research on/off
 produces identical CLI bytes.
 [Complete development receipt](../benchmarks/cpu-native-staged-restore-dec06.json).
 
+### Hosted Windows long-path correction
+
+The packaged Windows restore check for the first staged checkpoint
+(`1ade113`, run `47616578536`) reached a matched-digest native
+overwrite restore whose private member pathname exceeded the ordinary
+Win32 path limit. The filesystem canonicalization result had lost the
+extended-length spelling that the former per-file reservation supplied.
+The staged output transaction now restores the native absolute spelling
+before existence checks, directory creation and stream opening. The
+direct path and final merge remain unchanged.
+
+The focused regression exercises both ordinary native and two-hop
+history full/selected private output at extended-length member paths,
+checks the native spelling and reads back exact bytes. Wine's separate
+very-long-root canonicalization and final directory relativization
+limits prevent it from qualifying that full long-path merge; the
+existing hosted package matched-digest test remains the end-to-end
+Windows gate. All 27 focused tests, independent prior/current native
+wire fixtures, three matched-digest normal final restores and 21
+staged frozen-cohort outcomes pass locally with exact archive/readback
+hashes. [Correction receipt](../benchmarks/cpu-native-staged-long-path-dec06.json).
+Retain the earlier performance receipt as development evidence, not
+successful hosted qualification of its original build.
+
 ## Stage 2: remove redundant final merge work
 
 The existing Windows final merge moves an already complete private

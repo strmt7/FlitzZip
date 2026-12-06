@@ -1,0 +1,351 @@
+{
+  "scope": "Narrow native staged output pathname correction after real hosted Windows failure; no archive wire, direct restore or final merge change. Development Wine private extended path and normal final-merge readback, hosted full Windows gate pending.",
+  "prior": "1ade113a6ae1abc5baf93af96a52a08835b25649",
+  "hosted_prior_failure": {
+    "run": 47616578536,
+    "step": "Restore from both packages, repair and uninstall",
+    "case": "matched-digest native staged overwrite",
+    "diagnostic": "cannot create temporary extraction file",
+    "member_path_units": 272,
+    "private_root_units": 260,
+    "final_root_units": 220
+  },
+  "source_sha256": {
+    "src/core/file_publish.cpp": "212582b94a00655d2df9b3c12aeaa278b2228d853eb305dc01996440fcbe811d",
+    "tests/cpp/test_history_archive.cpp": "32d90edc6999343dc16cfa9b3e887501c0d2a9b4966054e478ac73aaf0928519"
+  },
+  "cli_sha256": "62150ba4a8e42d2707b38abb327a5ae3924ad812139e89d79095c6ce482307f1",
+  "test_sha256": "ccb8fe1282bb5c2648e8fd02f730ad8f05b047f236d42647878d78dda0238bc8",
+  "focused_tests": 27,
+  "failed": 0,
+  "extended_private_test": {
+    "ordinary_full_selected": true,
+    "history_two_hop_full_selected": true,
+    "native_extended_spelling_checked": true,
+    "member_paths_exceed_ordinary_win32_limit": true,
+    "exact_private_bytes": true
+  },
+  "independent_wire_versions": [
+    1,
+    6,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18
+  ],
+  "independent_staged_member_versions": [
+    1,
+    6,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18
+  ],
+  "actual_matched_digest_cli": [
+    {
+      "case": "ordinary matched overwrite",
+      "destination_units": 45,
+      "member": null,
+      "overwrite": true,
+      "full_exact": true,
+      "archive_sha256": "9157af4c918df8688275c687d2796aa3918d35520992797e77be7803e1ce9d62"
+    },
+    {
+      "case": "history full",
+      "destination_units": 42,
+      "member": null,
+      "overwrite": false,
+      "full_exact": true,
+      "archive_sha256": "594b92862185a38744086fce0c19a590714ed767a7d8dbb32aade86fbff308f7"
+    },
+    {
+      "case": "history selected",
+      "destination_units": 41,
+      "member": "v03/pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp.txt",
+      "overwrite": false,
+      "full_exact": true,
+      "archive_sha256": "594b92862185a38744086fce0c19a590714ed767a7d8dbb32aade86fbff308f7"
+    }
+  ],
+  "frozen_staged_workflows": 21,
+  "cases": [
+    {
+      "cohort": "authored-history",
+      "archive_sha256": "faaa225508594517a1738a8552dfaa5a9d850641b9373ebc6e522289883dbd01",
+      "archive_bytes": 2201439,
+      "files": 2474,
+      "original_bytes": 34138211,
+      "records": [
+        {
+          "exe": "product-native-staged-longpath.exe",
+          "staged": true,
+          "layout": "absent",
+          "rep": 0,
+          "wall": 14.210314925992861,
+          "internal": 14.1035,
+          "exact": true
+        },
+        {
+          "exe": "product-native-staged-longpath.exe",
+          "staged": true,
+          "layout": "occupied",
+          "rep": 0,
+          "wall": 16.04913806199329,
+          "internal": 15.9205,
+          "exact": true
+        },
+        {
+          "exe": "product-native-staged-longpath.exe",
+          "staged": true,
+          "layout": "selected",
+          "rep": 0,
+          "wall": 0.1637401299958583,
+          "internal": 0.0414063,
+          "exact": true
+        }
+      ],
+      "source_sha256": "96309bf7ba030bb5ff774a22c2e12679586000c913ec8ffe5eff443fcd29cfef"
+    },
+    {
+      "cohort": "zstd-version-history",
+      "archive_sha256": "9c777366260f9fc538e70647b05cb1e6322240ea2b27e007bbec663bd9c20776",
+      "archive_bytes": 992903,
+      "files": 568,
+      "original_bytes": 11106020,
+      "records": [
+        {
+          "exe": "product-native-staged-longpath.exe",
+          "staged": true,
+          "layout": "absent",
+          "rep": 0,
+          "wall": 3.9445207490061875,
+          "internal": 3.82297,
+          "exact": true
+        },
+        {
+          "exe": "product-native-staged-longpath.exe",
+          "staged": true,
+          "layout": "occupied",
+          "rep": 0,
+          "wall": 4.220256921995315,
+          "internal": 4.09807,
+          "exact": true
+        },
+        {
+          "exe": "product-native-staged-longpath.exe",
+          "staged": true,
+          "layout": "selected",
+          "rep": 0,
+          "wall": 0.19791357300709933,
+          "internal": 0.0410597,
+          "exact": true
+        }
+      ],
+      "source_sha256": "3f71418c5cde69d47e379abb36d4c1cea9f37aa6b25d3d421bf19183582e27b2"
+    },
+    {
+      "cohort": "lz4-version-history",
+      "archive_sha256": "2b20e46a7c9484f77299f086a453dca44e7629ddbb1c165cf1e5cce6e9b6c05d",
+      "archive_bytes": 382543,
+      "files": 228,
+      "original_bytes": 4548867,
+      "records": [
+        {
+          "exe": "product-native-staged-longpath.exe",
+          "staged": true,
+          "layout": "absent",
+          "rep": 0,
+          "wall": 1.755418262007879,
+          "internal": 1.66234,
+          "exact": true
+        },
+        {
+          "exe": "product-native-staged-longpath.exe",
+          "staged": true,
+          "layout": "occupied",
+          "rep": 0,
+          "wall": 1.9481730030092876,
+          "internal": 1.83016,
+          "exact": true
+        },
+        {
+          "exe": "product-native-staged-longpath.exe",
+          "staged": true,
+          "layout": "selected",
+          "rep": 0,
+          "wall": 0.12970913499884773,
+          "internal": 0.0266882,
+          "exact": true
+        }
+      ],
+      "source_sha256": "e5594b8166437bb5d9321452c7df0dae9e54be3ad3e5430ebe885db07db853f2"
+    },
+    {
+      "cohort": "opaque-unique",
+      "archive_sha256": "7b35df840d160e02b1c27d60da9082f8a8fe5d4266cbb5a42b1e762a3d0d8ac7",
+      "archive_bytes": 1182657,
+      "files": 36,
+      "original_bytes": 1179846,
+      "records": [
+        {
+          "exe": "product-native-staged-longpath.exe",
+          "staged": true,
+          "layout": "absent",
+          "rep": 0,
+          "wall": 0.32698013199842535,
+          "internal": 0.223263,
+          "exact": true
+        },
+        {
+          "exe": "product-native-staged-longpath.exe",
+          "staged": true,
+          "layout": "occupied",
+          "rep": 0,
+          "wall": 0.3906128329981584,
+          "internal": 0.285026,
+          "exact": true
+        },
+        {
+          "exe": "product-native-staged-longpath.exe",
+          "staged": true,
+          "layout": "selected",
+          "rep": 0,
+          "wall": 0.12117402600415517,
+          "internal": 0.0182674,
+          "exact": true
+        }
+      ],
+      "source_sha256": "0b129abdfed4325901d3bfcc07b58ffbfcf4b86905eafb5ad2e0677783115777"
+    },
+    {
+      "cohort": "current-authored-full",
+      "archive_sha256": "f3dfbedee82144e083f4f92fdb8f1ecabd89984707f49799c2dada1e3b68a95d",
+      "archive_bytes": 1662982,
+      "files": 847,
+      "original_bytes": 11699594,
+      "records": [
+        {
+          "exe": "product-native-staged-longpath.exe",
+          "staged": true,
+          "layout": "absent",
+          "rep": 0,
+          "wall": 5.6295290580019355,
+          "internal": 5.48858,
+          "exact": true
+        },
+        {
+          "exe": "product-native-staged-longpath.exe",
+          "staged": true,
+          "layout": "occupied",
+          "rep": 0,
+          "wall": 5.976290691003669,
+          "internal": 5.85824,
+          "exact": true
+        },
+        {
+          "exe": "product-native-staged-longpath.exe",
+          "staged": true,
+          "layout": "selected",
+          "rep": 0,
+          "wall": 0.19772213300166186,
+          "internal": 0.0999016,
+          "exact": true
+        }
+      ],
+      "source_sha256": "12dad86c0d4d1a9711a7cb6bca16dbe8b33846bf6d47cc6c2434598e7dda5afd"
+    },
+    {
+      "cohort": "tiny-opaque-tree",
+      "archive_sha256": "9283442f27144b51fe757251ab81fa70b1bb5fc10b255829706c16a661501c04",
+      "archive_bytes": 410762,
+      "files": 4096,
+      "original_bytes": 391664,
+      "records": [
+        {
+          "exe": "product-native-staged-longpath.exe",
+          "staged": true,
+          "layout": "absent",
+          "rep": 0,
+          "wall": 25.9452320959972,
+          "internal": 25.81,
+          "exact": true
+        },
+        {
+          "exe": "product-native-staged-longpath.exe",
+          "staged": true,
+          "layout": "occupied",
+          "rep": 0,
+          "wall": 27.011929009007872,
+          "internal": 26.8758,
+          "exact": true
+        },
+        {
+          "exe": "product-native-staged-longpath.exe",
+          "staged": true,
+          "layout": "selected",
+          "rep": 0,
+          "wall": 0.17019880100269802,
+          "internal": 0.0422349,
+          "exact": true
+        }
+      ],
+      "source_sha256": "6e8c7cdcbf67c4204c00f547252c7e07544e1f049a64fce1f3e5bace89398125"
+    },
+    {
+      "cohort": "lz4-full",
+      "archive_sha256": "49c8de49918062e265c261d41aee8d3309e165df02d266a4e6cb9cc8373c6ae1",
+      "archive_bytes": 181671,
+      "files": 71,
+      "original_bytes": 1194701,
+      "records": [
+        {
+          "exe": "product-native-staged-longpath.exe",
+          "staged": true,
+          "layout": "absent",
+          "rep": 0,
+          "wall": 0.6923456500080647,
+          "internal": 0.586261,
+          "exact": true
+        },
+        {
+          "exe": "product-native-staged-longpath.exe",
+          "staged": true,
+          "layout": "occupied",
+          "rep": 0,
+          "wall": 0.6844157570012612,
+          "internal": 0.577301,
+          "exact": true
+        },
+        {
+          "exe": "product-native-staged-longpath.exe",
+          "staged": true,
+          "layout": "selected",
+          "rep": 0,
+          "wall": 0.25436915800673887,
+          "internal": 0.145692,
+          "exact": true
+        }
+      ],
+      "source_sha256": "b9df5fd240c863462b576f72c8e12b8a16dddd310a0e8109ea10f943f1a0ce79"
+    }
+  ],
+  "development_limits": [
+    "Wine very-long root canonicalization reports More data available",
+    "Wine long final merge reports quarantine entry cannot be relativized; unchanged filesystem helpers; full hosted Windows test remains gate"
+  ],
+  "deferred": [
+    "hosted actual Windows matched-digest long staged final merge",
+    "independent final merge performance checkpoint",
+    "physical Windows CPU/GPU qualification"
+  ]
+}

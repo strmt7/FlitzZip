@@ -311,6 +311,11 @@ ordinary controls remain byte-exact; all 21/24 control timing ranges
 overlap. Retain adverse samples and separately
 measure final merge work with native and compatibility formats.
 [Restore publication checkpoint and next steps](docs/development/native-restore-publication.md).
+The first hosted package restore exposed lost extended-length path
+spelling for a staged native member. The narrow correction preserves
+the admitted Windows I/O path, with actual long private-member
+readback and the existing hosted full-merge gate. Requalify before
+promoting further publication changes.
 Then evaluate bounded literal-layout and earlier-alias/renamed-base
 candidate policies using complete exact version-18 images, with
 existing default/practical/density bytes unchanged until measured

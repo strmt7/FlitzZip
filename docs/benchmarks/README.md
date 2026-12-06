@@ -32,6 +32,7 @@ defines equal settings, complete container bytes, correctness and uncertainty.
 | [Native history candidate policy research](cpu-native-history-policy-dec06.json) | 48 complete policy trials, 36 independently exact formed archives, 12 opaque no-candidate results, eight exact product density archives, nine folders and 70/120 controls |
 | [Native practical history product](cpu-native-history-practical-dec06.json) | 48 complete exact history/incumbent workflows, eight unchanged density products, nine folders and 70/120 ordinary profile controls |
 | [Native staged restore publication](cpu-native-staged-restore-dec06.json) | 98 baseline, 196 matched and 30 repeated direct restore workflows, eight density archives, nine folders and 70/120 ordinary control runs, exact output |
+| [Native staged long-path correction](cpu-native-staged-long-path-dec06.json) | Hosted Windows failure correction, four extended private-member readbacks, three matched-digest CLI and 21 frozen staged restore outcomes |
 
 Neutron records preserve source, binary, corpus and tool identities, every
 observation and actual completion time. Payloads remain in RAM. Comparative

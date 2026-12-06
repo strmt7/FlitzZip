@@ -515,4 +515,52 @@ TEST_CASE(flzip_ordinary_staged_restore) {
     check_staged_cancellation(archive, cleanup.path / "cancelled");
 }
 
+// Purpose: Materialize complete and selected originals at extended-length private output paths.
+// Inputs: Actual native archive, owned root, exact member key and expected bytes.
+// Outputs: Verifies the native staged adapter's pathname and exact private bytes before final directory merge.
+void check_long_staged_restore(const std::filesystem::path& archive, std::filesystem::path root,
+                               std::string_view member, const std::string& expected) {
+    // Keep the private root canonicalizable on development hosts while the actual member crosses MAX_PATH.
+    while (root.native().size() < 204U) {
+        const auto count = std::min<std::size_t>(64U, 204U - root.native().size());
+        root /= std::string(count, 'a');
+    }
+    const auto relative = std::filesystem::path(member).make_preferred();
+    for (const bool selected : {false, true}) {
+        DirectoryPublishTransaction transaction(root / (selected ? "one" : "full"));
+        const ExtractionDestination output{.directory = transaction.staging_directory(), .staging = &transaction};
+        REQUIRE_TRUE((output.directory / relative).native().size() > 264U);
+        {
+            const ExtractionFileTransaction path_probe(output, std::string(member));
+            REQUIRE_TRUE(path_probe.output_path().native().starts_with(LR"(\\?\)"));
+        }
+        const auto stats = restore_context(archive, output, selected ? std::optional(member) : std::nullopt);
+        if (selected) {
+            REQUIRE_EQ(stats.entries, 1U);
+        }
+        REQUIRE_EQ(read_original(output.directory / relative), expected);
+    }
+}
+
+// Purpose: Keep the operation-owned output path usable beyond the ordinary Win32 path limit.
+// Inputs: Actual ordinary packed archive and independent two-hop native history fixture.
+// Outputs: Exact full and selected private staged bytes in both native wire families.
+TEST_CASE(flzip_staged_restore_extended_destination) {
+    ScopedTestDirectory cleanup{test_temp_dir("native-staged-extended-destination")};
+    const auto filename = std::string(64U, 'p') + ".bin";
+    const auto source = cleanup.path / filename;
+    const auto data = history_source(32768U, 1729U);
+    std::ofstream(source, std::ios::binary).write(data.data(), static_cast<std::streamsize>(data.size()));
+    const auto ordinary = cleanup.path / "ordinary.flzip";
+    compress_flzip({source}, ordinary, history_options());
+    check_long_staged_restore(ordinary, cleanup.path / "ordinary-root", filename, data);
+
+    auto fixture = make_fixture();
+    const auto history = cleanup.path / "history.flzip";
+    const auto member = "v3/" + filename;
+    fixture.index.members[4].path = member;
+    write_fixture(fixture, history);
+    check_long_staged_restore(history, cleanup.path / "history-root", member, fixture.originals[4]);
+}
+
 }  // namespace
