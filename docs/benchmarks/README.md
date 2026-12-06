@@ -19,6 +19,7 @@ defines equal settings, complete container bytes, correctness and uncertainty.
 | [Native CPU density development](cpu-native-density-dec05.json) | 36 exact dual-profile sizes, 66 integration-candidate, 36 final routing and 40 portfolio recheck outcomes |
 | [Native CPU lag/channel development](cpu-native-lag16-dec05.json) | All 53 fixed waveform and 49 earlier control archive outcomes, eight actual repeated peer comparisons and the 24 complete-folder outcomes |
 | [Native CPU decimal inverse development](cpu-native-decimal-inverse-dec05.json) | 76 paired exact inverse cases, 180 native readback outcomes and ten complete folder runs |
+| [Bounded CPU grouped-member development](cpu-grouped-member-dec06.json) | Six cohorts, 270 indexed lab images, 162 actual application outcomes and 36 complete grouped native scratch images |
 
 Neutron records preserve source, binary, corpus and tool identities, every
 observation and actual completion time. Payloads remain in RAM. Comparative

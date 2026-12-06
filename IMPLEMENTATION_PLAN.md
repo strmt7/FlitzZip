@@ -177,12 +177,22 @@ inverse time 55.36%. The six-file actual native folder
 restores 41.68% faster internally at the median, with
 disjoint observed ranges and all archive bytes unchanged.
 [Decimal inverse evidence](docs/development/decimal-candidate-research.md#native-decimal-inverse-refinement)
-Next revisit bounded grouping of related small members with
-complete-frame verified selective recovery, exact metadata
-cost, frozen independent controls and repeated request
-budgets before any wire proposal. Keep defaults unchanged
-and defer physical CPU/GPU qualification until the reference
-machine is available.
+The bounded related-member study now covers six complete
+cohorts, 270 exact indexed lab images, 162 actual application
+outcomes and 36 complete FZGP scratch images using current
+native codecs. Reject the expensive similarity and adaptive
+path layouts. The simpler 1 MiB density-group scratch wins
+against strongest tested Zstd on all four real source trees
+(2.43–10.95% smaller), with 30.40–55.16% savings over the
+current native density archives and bounded selected readback.
+Retain generated JSON/opaque losses and the narrow Libarchive
+7z loss. Advance a separate optional packed-density entry
+layout with existing CPU block codecs, exact per-member
+fallback, verified whole-group recovery, bounded decoded
+cache and explicit version 16 only on actual selection.
+[Detailed implementation and evidence](docs/development/grouped-member-research.md)
+Keep defaults unchanged and defer physical CPU/GPU
+qualification until the reference machine is available.
 [Reusable engine checkpoint](docs/development/structured-profile-promotion.md#reusable-engine-checkpoint)
 
 The optional non-installed research now materializes exact structured
