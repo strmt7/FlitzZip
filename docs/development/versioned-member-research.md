@@ -566,6 +566,68 @@ prefix effort, faster literal slabs and its own exact ordinary incumbent.
 The same direct recipe should support a different existing CPU block
 portfolio without new wire methods or a density regression.
 
+### Practical candidate policy research
+
+The non-installed `flitzzip_history_candidate_research` executable now
+uses the same product source locks, source spool, actual prefix frames,
+literal slabs, direct recipe writer and complete native readback. It
+does not perform the ordinary incumbent comparison. Its explicit policy
+input leaves the product's density default at prefix effort 22 and slab
+density effort 9. The optional build is outside the install graph.
+
+For an explicitly configured `FLITZZIP_BUILD_CPU_RESEARCH=ON` Windows
+build, measure a candidate separately from its later product comparison:
+
+```powershell
+& .\build\Release\flitzzip_history_candidate_research.exe 9 standard 9 8192 candidate.flzip snapshots\v1 snapshots\v2
+```
+
+The arguments are prefix effort, existing slab codec policy, slab effort,
+block target in KiB, unused output path and chronological snapshot roots.
+The probe writes and verifies a complete version-18 candidate only when
+its bounded reference planner admits one; otherwise it reports no candidate.
+
+Six policies compare prefix/ordinary slab efforts 5/1, 9/5, 9/9,
+9/structured-5, 19/portfolio-5 and 22/density-9 across the same four
+histories and both slab targets. All 36 formed complete candidates
+independently recover every original and through the public full/two
+selected reader. All 12 opaque no-reference trials form no candidate.
+The six default density candidates reproduce the exact existing
+product archive SHA-256.
+
+| History, 4 MiB | Prefix 9 / standard 9 bytes | Candidate verified create | Density bytes / candidate time | Zstd long 5 bytes |
+| --- | ---: | ---: | ---: | ---: |
+| Authored | 2,201,439 | 5.704 s | 1,598,320 / 36.166 s | 2,458,255 |
+| Zstd source | 992,903 | 1.597 s | 792,097 / 14.580 s | 1,103,530 |
+| LZ4 source | 382,543 | 0.755 s | 318,607 / 4.744 s | 422,070 |
+
+The fixed prefix-9/standard-9 policy reduces candidate-only verified
+creation by 84.09–89.04% versus density and is 9.37–10.45% smaller than
+the measured long-window Zstd level 5. Its complete images remain
+14.03–19.65% larger than the strongest measured Zstd size configuration;
+do not claim a universal ratio improvement. At 1 MiB, the same policy
+stores 2,294,663 / 1,054,030 / 406,050 bytes, retaining smaller cold
+selected extents. The heavier portfolio trials approach but do not
+broadly beat the strongest Zstd size peer, and cost substantially more
+time. Retain all six policy receipts.
+
+All eight actual product density workflows after the internal policy
+refactor, nine prior packed-plus-compact folders and 70/120 ordinary
+profile controls retain their complete archive hashes; all 21 ordinary
+and 24 practical timing ranges overlap. The optional probe stays
+outside the install graph; CLI bytes are identical with research on/off.
+[Complete policy research receipt](../benchmarks/cpu-native-history-policy-dec06.json).
+
+Next qualify the fixed practical policy as a separate explicit product
+choice with its own exact ordinary standard streaming-deduplication and
+compact-index incumbent. Measure complete verified creation including
+that comparison, retain opaque and losing fallback bytes, and preserve
+every density archive. Full native restore remains dominated by
+many-small-file publication even for cheap Zstd literal slabs; measure
+the existing private-root staged restore contract before considering a
+separate publication optimization. No new product profile is exposed
+by this research checkpoint alone.
+
 ### 4. Acceptance gate
 
 Repeat all four original histories, both slab targets, independently

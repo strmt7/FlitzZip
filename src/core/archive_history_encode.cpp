@@ -13,7 +13,6 @@
 
 #include <algorithm>
 #include <fstream>
-#include <numeric>
 #include <optional>
 #include <span>
 #include <tuple>
@@ -26,8 +25,6 @@ namespace {
 constexpr std::uint64_t kMaximumHistorySourceBytes = 2ULL * 1024U * 1024U * 1024U;
 constexpr std::uint64_t kMinimumHistoryReferenceSavings = 4096U;
 constexpr std::size_t kMaximumSnapshotRoots = 256U;
-constexpr int kHistoryPrefixEffort = 22;
-constexpr int kHistorySlabEffort = 9;
 
 // Purpose: Identify an explicit directory root rather than a nested manifest entry.
 // Inputs: Manifest entry. Outputs: True only for a root directory with a single original archive component.
@@ -70,24 +67,25 @@ std::vector<OrderedFile> chronological_files(const Manifest& manifest, const std
     return files;
 }
 
-// Purpose: Configure the existing density block portfolio for one complete literal slab.
-// Inputs: Borrowed cancellation checkpoint. Outputs: CPU-only, single-worker fixed-effort codec policy.
-GpuCodecOptions slab_codec(const ProgressCheckpoint& checkpoint) {
+// Purpose: Configure the existing CPU block portfolio for one complete literal slab.
+// Inputs: Borrowed cancellation checkpoint and explicit policy. Outputs: CPU-only single-worker slab codec.
+GpuCodecOptions slab_codec(const ProgressCheckpoint& checkpoint, const HistoryCandidatePolicy& policy) {
     GpuCodecOptions options;
     options.require_gpu = false;
     options.force_cpu = true;
     options.block_size = static_cast<std::uint32_t>(kMaxZstdPrefixBytes);
     options.worker_count = 1U;
-    options.compression_level = kHistorySlabEffort;
-    options.compression_mode = NativeCompressionMode::CpuDensity;
+    options.compression_level = policy.slab_effort;
+    options.compression_mode = policy.slab_mode;
     options.encode_checkpoint = borrow_archive_checkpoint(checkpoint);
     return options;
 }
 
 // Purpose: Ensure the bounded source spool, candidate, recipe and sequential codec estimates fit.
-// Inputs: Admitted manifest, target literal slab size, private candidate pathname. Outputs: Eligibility for optional
-// work.
-bool history_eligible(const Manifest& manifest, std::uint32_t target, const std::filesystem::path& candidate) {
+// Inputs: Admitted manifest, target literal slab size, private candidate pathname and explicit codec policy.
+// Outputs: Eligibility for optional work.
+bool history_eligible(const Manifest& manifest, std::uint32_t target, const std::filesystem::path& candidate,
+                      const HistoryCandidatePolicy& policy) {
     if (manifest.total_file_bytes > kMaximumHistorySourceBytes ||
         manifest.path_metadata_bytes + 24ULL + 56ULL * manifest.entries.size() > kMaxHistoryRecipeBytes) {
         return false;
@@ -111,9 +109,9 @@ bool history_eligible(const Manifest& manifest, std::uint32_t target, const std:
     }
     const auto memory = safe_host_memory_growth_bytes(query_host_memory_snapshot());
     const auto metadata = 4ULL * (manifest.path_metadata_bytes + 128ULL * manifest.entries.size());
-    const auto prefix = native_prefix_encode_workspace(kHistoryPrefixEffort, largest) + 3ULL * largest;
+    const auto prefix = native_prefix_encode_workspace(policy.prefix_effort, largest) + 3ULL * largest;
     const auto slab = std::max<std::uint64_t>(target, largest);
-    const auto codec = slab_codec({});
+    const auto codec = slab_codec({}, policy);
     const auto workspace = cpu_encode_workspace_estimate(slab, cpu_archive_codec_options(codec), 1U);
     const auto slab_memory = 3ULL * slab + workspace.per_window_bytes + workspace.per_worker_bytes;
     return metadata + std::max(prefix, slab_memory) <= memory;
@@ -212,8 +210,9 @@ std::vector<std::byte> read_original(const ManifestEntry& entry) {
 class HistoryPlanner final {
   public:
     // Purpose: Construct an empty history planner for one literal target.
-    // Inputs: Stable spool and target size. Outputs: Empty unit and alias tables.
-    HistoryPlanner(HistorySpool& spool, std::uint32_t target) : spool_(spool) {
+    // Inputs: Stable spool, target size and prefix effort. Outputs: Empty unit and alias tables.
+    HistoryPlanner(HistorySpool& spool, std::uint32_t target, int prefix_effort)
+        : spool_(spool), prefix_effort_(prefix_effort) {
         plan_.index.slab_target = target;
     }
 
@@ -267,7 +266,7 @@ class HistoryPlanner final {
             return {};
         }
         if (!encoder_) {
-            encoder_.emplace(kHistoryPrefixEffort);
+            encoder_.emplace(prefix_effort_);
         }
         const auto ordinary_size = std::min(data.size(), encoder_->encode(data).size());
         const auto original = spool_.load(plan_.originals[base_id].raw_offset, extent);
@@ -308,6 +307,7 @@ class HistoryPlanner final {
     }
 
     HistorySpool& spool_;
+    int prefix_effort_;
     HistoryPlan plan_;
     std::optional<NativePrefixEncoder> encoder_;
     std::unordered_map<std::string, std::vector<std::uint32_t>> seen_;
@@ -339,9 +339,9 @@ void emit_slab(HistoryPlan& plan, std::ostream& output, std::uint64_t& cursor, c
     cursor += payload.size();
 }
 
-// Purpose: Encode a complete group using existing CPU density methods without storing unprofitable shared raw slabs.
-// Inputs: Literal bytes, original slice IDs and bounded CPU policy. Outputs: One compressed slab or individual raw
-// slabs.
+// Purpose: Encode a complete group using the requested existing CPU methods without storing unprofitable shared raw
+// slabs. Inputs: Literal bytes, original slice IDs and bounded CPU policy. Outputs: One compressed slab or individual
+// raw slabs.
 void encode_slab(HistoryPlan& plan, std::ostream& output, std::uint64_t& cursor, std::vector<std::byte> bytes,
                  std::span<const std::uint32_t> ids, const GpuCodecOptions& options) {
     const auto checksum = crc32(bytes);
@@ -383,11 +383,12 @@ std::vector<std::uint32_t> literal_order(const HistoryPlan& plan) {
 }
 
 // Purpose: Form complete literal slabs with original-boundary packing, including single larger originals.
-// Inputs: Plan, private spool/output and observer. Outputs: All slabs physically written and cursor advanced.
+// Inputs: Plan, private spool/output, observer and explicit slab policy. Outputs: All slabs written and cursor
+// advanced.
 void write_literal_slabs(HistoryPlan& plan, HistorySpool& spool, std::ostream& output, std::uint64_t& cursor,
-                         const ProgressCheckpoint& checkpoint) {
+                         const ProgressCheckpoint& checkpoint, const HistoryCandidatePolicy& policy) {
     const auto ids = literal_order(plan);
-    const auto options = slab_codec(checkpoint);
+    const auto options = slab_codec(checkpoint, policy);
     std::vector<std::byte> bytes;
     std::vector<std::uint32_t> group;
     const auto flush = [&] {
@@ -429,15 +430,15 @@ void write_prefix_units(HistoryPlan& plan, HistorySpool& spool, std::ostream& ou
 }
 
 // Purpose: Write all physical payloads, one direct recipe and the exact native footer.
-// Inputs: Completed plan, private spool, candidate path and observer. Outputs: Fully closed candidate archive.
+// Inputs: Completed plan, private spool, candidate path, observer and policy. Outputs: Fully closed candidate archive.
 void write_candidate(HistoryPlan& plan, HistorySpool& spool, const std::filesystem::path& candidate,
-                     const ProgressCheckpoint& checkpoint) {
+                     const ProgressCheckpoint& checkpoint, const HistoryCandidatePolicy& policy) {
     std::ofstream output(candidate, std::ios::binary | std::ios::trunc);
     if (!output) {
         throw ArchiveError("cannot open private history candidate");
     }
     std::uint64_t cursor = 0U;
-    write_literal_slabs(plan, spool, output, cursor, checkpoint);
+    write_literal_slabs(plan, spool, output, cursor, checkpoint, policy);
     write_prefix_units(plan, spool, output, cursor, checkpoint);
     plan.index.index_offset = cursor;
     write_history_index(output, plan.index, checkpoint);
@@ -485,18 +486,19 @@ std::vector<std::string> resolve_history_roots(const std::vector<std::filesystem
 
 bool try_write_history_candidate(const Manifest& manifest, const std::vector<std::string>& roots,
                                  const CompressOptions& options, const std::filesystem::path& candidate,
-                                 const ProgressCheckpoint& checkpoint) {
+                                 const ProgressCheckpoint& checkpoint, const HistoryCandidatePolicy& policy) {
+    validate_native_compression_policy(policy.slab_mode, policy.slab_effort, false, true);
     const auto target = options.block_size <= kHistorySmallSlabBytes ? kHistorySmallSlabBytes : kHistoryLargeSlabBytes;
-    if (!history_eligible(manifest, target, candidate)) {
+    if (!history_eligible(manifest, target, candidate, policy)) {
         return false;
     }
     const auto files = chronological_files(manifest, roots);
     HistorySpool spool(candidate);
-    auto plan = HistoryPlanner(spool, target).build(manifest, files, checkpoint);
+    auto plan = HistoryPlanner(spool, target, policy.prefix_effort).build(manifest, files, checkpoint);
     if (plan.estimated_reference_savings < kMinimumHistoryReferenceSavings) {
         return false;
     }
-    write_candidate(plan, spool, candidate, checkpoint);
+    write_candidate(plan, spool, candidate, checkpoint, policy);
     return true;
 }
 

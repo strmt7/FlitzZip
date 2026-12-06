@@ -220,14 +220,30 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'CPU research configure failed.' }
           $jobs = Resolve-BuildParallelism
           Invoke-FlitzZipParallelBuild -Jobs $jobs -Action {
-              & $cmake --build $researchBuild --config Release --target flitzzip_numeric_research --parallel $jobs
+              & $cmake --build $researchBuild --config Release --target flitzzip_numeric_research flitzzip_history_candidate_research --parallel $jobs
               if ($LASTEXITCODE -ne 0) { throw 'CPU research target build failed.' }
           }
           $ctest = Join-Path (Split-Path -Parent $cmake) 'ctest.exe'
           & $ctest --test-dir $researchBuild -C Release -R '^flitzzip_numeric_research_contracts$' `
               --no-tests=error --output-on-failure
           if ($LASTEXITCODE -ne 0) { throw 'CPU research exact readback contracts failed.' }
-          if (Select-String -LiteralPath (Join-Path $researchBuild 'cmake_install.cmake') -Pattern 'flitzzip_(numeric_research|native_portfolio_research)' -Quiet) {
+          $historyRoot = Join-Path $researchBuild 'history-candidate-input'
+          $historyFirst = Join-Path $historyRoot 'v1'
+          $historySecond = Join-Path $historyRoot 'v2'
+          New-Item -ItemType Directory -Path $historyFirst, $historySecond -Force | Out-Null
+          $historyBytes = New-Object byte[] 65536
+          [Random]::new(1729).NextBytes($historyBytes)
+          [System.IO.File]::WriteAllBytes((Join-Path $historyFirst 'record.bin'), $historyBytes)
+          $historyChanged = [byte[]]$historyBytes.Clone()
+          for ($i = 4096; $i -lt 4224; $i++) { $historyChanged[$i] = 81 }
+          [System.IO.File]::WriteAllBytes((Join-Path $historySecond 'record.bin'), $historyChanged)
+          $historyCandidate = Join-Path $historyRoot 'candidate.flzip'
+          & (Join-Path $researchBuild 'Release\flitzzip_history_candidate_research.exe') `
+              5 standard 1 1024 $historyCandidate $historyFirst $historySecond
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $historyCandidate -PathType Leaf)) {
+              throw 'Native CPU history candidate smoke failed.'
+          }
+          if (Select-String -LiteralPath (Join-Path $researchBuild 'cmake_install.cmake') -Pattern 'flitzzip_(numeric_research|native_portfolio_research|history_candidate_research)' -Quiet) {
               throw 'Research executable unexpectedly entered the install graph.'
           }
           python -m unittest tools.research.test_measure_candidates

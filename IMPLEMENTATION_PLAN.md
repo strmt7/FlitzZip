@@ -285,8 +285,15 @@ retain exact ordinary fallback bytes. Density creation and full
 restore are slower. The exact monotone incumbent-size cutoff now
 retains all eight prior history images in 37 actual runs, with
 25.63–50.26% less 4 MiB verified creation time in matched real
-history measurements. Next research a separate practical history
-policy with faster prefix/slab choices and exact ordinary fallback.
+history measurements. The optional complete native candidate probe
+now compares 48 policy trials: 36 exact formed candidates, 12 opaque
+no-reference fallbacks, and all six density archive hashes unchanged.
+Prefix effort 9 with standard slab effort 9 cuts candidate-only
+creation 84.09–89.04% and stays 9.37–10.45% smaller than measured
+long-window Zstd 5, but remains larger than strongest-size Zstd.
+Qualify this fixed practical policy as a separate complete product
+workflow with exact streaming-dedup+compact fallback; do not change
+density. Measure private-root full-restore publication next.
 The unadjusted official Zstd 1.6 `--max` workspace estimate is
 16.005 GiB, beyond current available memory; defer that tier.
 No existing default or GPU changes.

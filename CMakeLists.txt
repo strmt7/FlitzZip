@@ -823,8 +823,11 @@ if(FLITZZIP_BUILD_CPU_RESEARCH)
   add_executable(
     flitzzip_native_portfolio_research tools/research/native_portfolio_probe.cpp
                                        tools/research/structured_policy.cpp)
-  foreach(research_target flitzzip_numeric_research
-                          flitzzip_native_portfolio_research)
+  add_executable(flitzzip_history_candidate_research
+                 tools/research/history_candidate_probe.cpp)
+  foreach(research_target
+          flitzzip_numeric_research flitzzip_native_portfolio_research
+          flitzzip_history_candidate_research)
     target_include_directories(${research_target} PRIVATE src/core/structured)
     target_link_libraries(${research_target} PRIVATE flitzzip_core)
     flitzzip_copy_zstd_runtime(${research_target})
@@ -832,8 +835,9 @@ if(FLITZZIP_BUILD_CPU_RESEARCH)
   if(WIN32)
     target_link_libraries(flitzzip_native_portfolio_research PRIVATE psapi)
   endif()
-  foreach(research_target flitzzip_numeric_research
-                          flitzzip_native_portfolio_research)
+  foreach(research_target
+          flitzzip_numeric_research flitzzip_native_portfolio_research
+          flitzzip_history_candidate_research)
     if(MSVC)
       target_compile_options(${research_target} PRIVATE /W4 /permissive- /EHsc)
     else()
