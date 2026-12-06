@@ -1,0 +1,3628 @@
+{
+  "product_sha256": "bcf884744dee46493ed31369f9088a65fc94ceee2c51a708521ce3a95bbc4b98",
+  "encoder_sha256": "36b99e6cb29b140d709a4ddff6e7561e79a193c20c529e6d4ec67689edc697f9",
+  "decoder_sha256": "f58064745eb5a9df5508b4837327f8c3a6c0d62d6d01d0785403170bf946d3a7",
+  "original_lz4_sha256": "537512904744b35e232912055ccf8ec66d768639ff3abe5788d90d792ec5f48b",
+  "original_libarchive_sha256": "900fe9fc7237c2b04f090f3c3648de8fe597525771f5035016537ce2d667d12b",
+  "zstd_cli_sha256": "9bcb7c177aeac2cac5855683281af2dad59485bb45a43bea1e7716684ae2b408",
+  "sevenzip_sha256": "dd3757f31c97e33776f2590317d4fb12f2da075db3dbb1e3f94d0f2a01d84ffa",
+  "schema": "flitzzip-compact-index-research-v1",
+  "date": "2026-12-06",
+  "product_revision": "69c6e86b586e7cc0c92a4576c16bdeee6eac2569",
+  "qualification": "Development-only complete scratch images. One-worker RAM-backed Wine product recovery, distinct Linux Zstd producer and reader. No physical Windows CPU or GPU qualification.",
+  "plain_images": 72,
+  "lane_images": 72,
+  "new_peer_workflows": 42,
+  "policy": "fixed index effort nine, select lanes only for at least 3% additional complete stored-index savings; product wire not yet implemented",
+  "cases": [
+    {
+      "case": "held-authored",
+      "source_sha256": "d9d6a9bd3d25ee3391a85ee65fe30aad172d0cde6f24ddf967a062440706c6e3",
+      "tar_sha256": "3a2dd8a376354cabfc0ecc1e62599014a4b10e888710ffd3ca9742e8c128fab4",
+      "profiles": [
+        {
+          "profile": "standard",
+          "level": 5,
+          "index_level": 1,
+          "source_files": 209,
+          "source_bytes": 1724859,
+          "original_version": 6,
+          "entries": 250,
+          "original_archive_bytes": 535936,
+          "original_archive_sha256": "5df1966eb38027c83f2d1841e5b8f09a5ec1b10e39d05306eebf9ee652e5aa8a",
+          "index_bytes": 21517,
+          "compressed_index_bytes": 7758,
+          "scratch_bytes": 522177,
+          "scratch_sha256": "9ca1da495cb48e2f4bdc2572c62e11d7194e48318c35b20a00cab3131eb0258e",
+          "index_saving": 13759,
+          "index_encode_seconds": 0.00018050200014840811,
+          "index_decode_seconds": 0.0020400909997988492,
+          "lanes": {
+            "transformed_bytes": 8706,
+            "transformed_scratch_bytes": 519940,
+            "transformed_scratch_sha256": "d162e41ca864721ac3e54b211b873a1717be192ad608887851660c7cab54e8d2",
+            "transform_seconds": 0.0012498260039137676,
+            "index_encode_seconds": 0.00015334099589381367,
+            "index_decode_seconds": 0.002804292002110742
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "standard",
+          "level": 5,
+          "index_level": 3,
+          "source_files": 209,
+          "source_bytes": 1724859,
+          "original_version": 6,
+          "entries": 250,
+          "original_archive_bytes": 535936,
+          "original_archive_sha256": "5df1966eb38027c83f2d1841e5b8f09a5ec1b10e39d05306eebf9ee652e5aa8a",
+          "index_bytes": 21517,
+          "compressed_index_bytes": 7523,
+          "scratch_bytes": 521942,
+          "scratch_sha256": "ba4b9456dcc77b98fe3f946c2a6c2077b5c7105ad46c98661332076808c199df",
+          "index_saving": 13994,
+          "index_encode_seconds": 0.00021723800455220044,
+          "index_decode_seconds": 0.0009447159973205999,
+          "lanes": {
+            "transformed_bytes": 8706,
+            "transformed_scratch_bytes": 519792,
+            "transformed_scratch_sha256": "2539cba5647c21c46d9f3ce786f657dadc276b2f6189ab0c96380328dbf6a23f",
+            "transform_seconds": 0.0012498260039137676,
+            "index_encode_seconds": 6.916400161571801e-05,
+            "index_decode_seconds": 0.00407484000606928
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "standard",
+          "level": 5,
+          "index_level": 9,
+          "source_files": 209,
+          "source_bytes": 1724859,
+          "original_version": 6,
+          "entries": 250,
+          "original_archive_bytes": 535936,
+          "original_archive_sha256": "5df1966eb38027c83f2d1841e5b8f09a5ec1b10e39d05306eebf9ee652e5aa8a",
+          "index_bytes": 21517,
+          "compressed_index_bytes": 7173,
+          "scratch_bytes": 521592,
+          "scratch_sha256": "08262459c769303e37768118cf18e62f2d16d261024a29c054ac2ba74c2b9e22",
+          "index_saving": 14344,
+          "index_encode_seconds": 0.0005433199985418469,
+          "index_decode_seconds": 0.000313383003231138,
+          "lanes": {
+            "transformed_bytes": 8706,
+            "transformed_scratch_bytes": 519722,
+            "transformed_scratch_sha256": "3d90276d79b86a26829d201aff598a05669f56a8924e6a645c83635926b462dd",
+            "transform_seconds": 0.0012498260039137676,
+            "index_encode_seconds": 0.00024593200942035764,
+            "index_decode_seconds": 0.0009998289897339419
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "standard",
+          "level": 5,
+          "index_level": 19,
+          "source_files": 209,
+          "source_bytes": 1724859,
+          "original_version": 6,
+          "entries": 250,
+          "original_archive_bytes": 535936,
+          "original_archive_sha256": "5df1966eb38027c83f2d1841e5b8f09a5ec1b10e39d05306eebf9ee652e5aa8a",
+          "index_bytes": 21517,
+          "compressed_index_bytes": 6615,
+          "scratch_bytes": 521034,
+          "scratch_sha256": "d7f08e62f8cf7c9ba6ec09a27801ada961ea60c039f38d16236276746e3bca2e",
+          "index_saving": 14902,
+          "index_encode_seconds": 0.004171640001004562,
+          "index_decode_seconds": 0.0004974820039933547,
+          "lanes": {
+            "transformed_bytes": 8706,
+            "transformed_scratch_bytes": 519558,
+            "transformed_scratch_sha256": "4eca9d27ee4c9509d2ee48cc2f54c2832427849c4b090f404b2b0d296f970bb0",
+            "transform_seconds": 0.0012498260039137676,
+            "index_encode_seconds": 0.0008949509938247502,
+            "index_decode_seconds": 0.0009813719952944666
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "packed",
+          "level": 9,
+          "index_level": 1,
+          "source_files": 209,
+          "source_bytes": 1724859,
+          "original_version": 16,
+          "entries": 250,
+          "original_archive_bytes": 317823,
+          "original_archive_sha256": "92a443bd1e271966d8c88f11061e1b881f1b600627f36f147f95b81c7ea896bf",
+          "index_bytes": 18635,
+          "compressed_index_bytes": 6167,
+          "scratch_bytes": 305355,
+          "scratch_sha256": "d21fb458b73c9546493ea1934e87378a917ea892213870d7564160ecb6698a98",
+          "index_saving": 12468,
+          "index_encode_seconds": 0.00028662300610449165,
+          "index_decode_seconds": 0.0004688280023401603,
+          "lanes": {
+            "transformed_bytes": 8618,
+            "transformed_scratch_bytes": 305005,
+            "transformed_scratch_sha256": "c6a01f158e68a2b8e99bde31dd99dc97461f0db1c9e06dd24128a7d6eaff9f3e",
+            "transform_seconds": 0.0011550329945748672,
+            "index_encode_seconds": 0.00012201401113998145,
+            "index_decode_seconds": 0.001001640994218178
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "packed",
+          "level": 9,
+          "index_level": 3,
+          "source_files": 209,
+          "source_bytes": 1724859,
+          "original_version": 16,
+          "entries": 250,
+          "original_archive_bytes": 317823,
+          "original_archive_sha256": "92a443bd1e271966d8c88f11061e1b881f1b600627f36f147f95b81c7ea896bf",
+          "index_bytes": 18635,
+          "compressed_index_bytes": 5912,
+          "scratch_bytes": 305100,
+          "scratch_sha256": "6ff644bd2e90b504ecfd20454ad4db57bb56111af5b3333f13cbad417a01886c",
+          "index_saving": 12723,
+          "index_encode_seconds": 0.00017053699411917478,
+          "index_decode_seconds": 0.00017142799333669245,
+          "lanes": {
+            "transformed_bytes": 8618,
+            "transformed_scratch_bytes": 304851,
+            "transformed_scratch_sha256": "ff891c2c157dac7eb483c44d874b746a18b1684373d798a6d4e426f405d64fd9",
+            "transform_seconds": 0.0011550329945748672,
+            "index_encode_seconds": 6.491800013463944e-05,
+            "index_decode_seconds": 0.0008202180033549666
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "packed",
+          "level": 9,
+          "index_level": 9,
+          "source_files": 209,
+          "source_bytes": 1724859,
+          "original_version": 16,
+          "entries": 250,
+          "original_archive_bytes": 317823,
+          "original_archive_sha256": "92a443bd1e271966d8c88f11061e1b881f1b600627f36f147f95b81c7ea896bf",
+          "index_bytes": 18635,
+          "compressed_index_bytes": 5519,
+          "scratch_bytes": 304707,
+          "scratch_sha256": "2e6ffcf327f3ce2d66ad292c8a954183750e1d1e0305fe221408a9eeb160a2a5",
+          "index_saving": 13116,
+          "index_encode_seconds": 0.000375916002667509,
+          "index_decode_seconds": 0.0001506269909441471,
+          "lanes": {
+            "transformed_bytes": 8618,
+            "transformed_scratch_bytes": 304778,
+            "transformed_scratch_sha256": "63999ca629e1dae2ecfdb5d67fa46d07f399809b4fd0fefe144ddd293ce7db78",
+            "transform_seconds": 0.0011550329945748672,
+            "index_encode_seconds": 0.00021594599820673466,
+            "index_decode_seconds": 0.000804905008408241
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "plain"
+        },
+        {
+          "profile": "packed",
+          "level": 9,
+          "index_level": 19,
+          "source_files": 209,
+          "source_bytes": 1724859,
+          "original_version": 16,
+          "entries": 250,
+          "original_archive_bytes": 317823,
+          "original_archive_sha256": "92a443bd1e271966d8c88f11061e1b881f1b600627f36f147f95b81c7ea896bf",
+          "index_bytes": 18635,
+          "compressed_index_bytes": 5417,
+          "scratch_bytes": 304605,
+          "scratch_sha256": "ce4bc8407cf81d7187f27166470e7dfa07a42d0d3f2cad94f1541cef818ca21e",
+          "index_saving": 13218,
+          "index_encode_seconds": 0.0036712330038426444,
+          "index_decode_seconds": 0.000247693998971954,
+          "lanes": {
+            "transformed_bytes": 8618,
+            "transformed_scratch_bytes": 304631,
+            "transformed_scratch_sha256": "b1b4637a2a479d2290699f124e95ba183574259bf06a426e60fc31a3c01ace9e",
+            "transform_seconds": 0.0011550329945748672,
+            "index_encode_seconds": 0.0008760619966778904,
+            "index_decode_seconds": 0.0007839140016585588
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "plain"
+        }
+      ],
+      "peers": [
+        {
+          "lane": "zstd-tar",
+          "level": 1,
+          "archive_bytes": 492343,
+          "archive_sha256": "4d102c78b4491e3847460258c47e6e757f2a858dc1fbb0676271e75d10db3db8",
+          "prior_exact": true
+        },
+        {
+          "lane": "zstd-tar",
+          "level": 5,
+          "archive_bytes": 413256,
+          "archive_sha256": "86dd90f0650145ef730c40de1bed5d879e37430db79f0b0f19701c23bf06ef2d",
+          "prior_exact": true
+        },
+        {
+          "lane": "zstd-tar",
+          "level": 19,
+          "archive_bytes": 355489,
+          "archive_sha256": "646c2ed54fd797c48970c203bc6bd0d82ddb20ddaee100ef31d904a7d301d645",
+          "prior_exact": true
+        },
+        {
+          "lane": "zstd-tar",
+          "level": 22,
+          "archive_bytes": 355056,
+          "archive_sha256": "74651cb35f4ccd80b712ef378565b90e064fd41157dc924d910498207d2baeac",
+          "prior_exact": true
+        },
+        {
+          "lane": "7z-solid",
+          "level": 9,
+          "archive_bytes": 346628,
+          "archive_sha256": "873f08349d5ff6c86cb55cd05f93562ea9b7ba22343993a9af957002dd83e9b2",
+          "prior_exact": true
+        },
+        {
+          "lane": "zstd-long",
+          "level": 5,
+          "archive_bytes": 415102,
+          "archive_sha256": "b385405bdb0ed859a3a3b68bbe432a5a35b2004915deb824eab5811757297844",
+          "tar_pack_wall": 0.02276347900624387,
+          "create": {
+            "wall": 0.031053244005306624,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.013547644004574977,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.042912448989227414,
+            "internal": null
+          },
+          "verified_create_wall": 0.06736436701612547,
+          "selected": {
+            "source/.github/requirements/gitleaks-packaging.json": {
+              "wall": 0.02237227799196262,
+              "internal": null
+            },
+            "source/src/gpu/hip_dictionary_matcher.hip.cpp": {
+              "wall": 0.024706185999093577,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        },
+        {
+          "lane": "zstd-long",
+          "level": 19,
+          "archive_bytes": 355427,
+          "archive_sha256": "07946cea289c67fa0087f4e4235c44ca4cad405349ebee8931bf80fa682d635b",
+          "tar_pack_wall": 0.021757638998678885,
+          "create": {
+            "wall": 0.6146220509981504,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.017936060001375154,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.03633192401321139,
+            "internal": null
+          },
+          "verified_create_wall": 0.6543157499982044,
+          "selected": {
+            "source/.github/requirements/gitleaks-packaging.json": {
+              "wall": 0.022852431997307576,
+              "internal": null
+            },
+            "source/src/gpu/hip_dictionary_matcher.hip.cpp": {
+              "wall": 0.030523924986482598,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        },
+        {
+          "lane": "zstd-long",
+          "level": 22,
+          "archive_bytes": 354959,
+          "archive_sha256": "543244075e1784757327ba20547df89fe17b7cd344bd7fc11d6d9a826b3c837c",
+          "tar_pack_wall": 0.020891170992399566,
+          "create": {
+            "wall": 0.7540323209977942,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.030610514993895777,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.03946735800127499,
+            "internal": null
+          },
+          "verified_create_wall": 0.8055340069840895,
+          "selected": {
+            "source/.github/requirements/gitleaks-packaging.json": {
+              "wall": 0.02453024599526543,
+              "internal": null
+            },
+            "source/src/gpu/hip_dictionary_matcher.hip.cpp": {
+              "wall": 0.021829265999258496,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        }
+      ]
+    },
+    {
+      "case": "current-authored-full",
+      "source_sha256": "12dad86c0d4d1a9711a7cb6bca16dbe8b33846bf6d47cc6c2434598e7dda5afd",
+      "tar_sha256": "9bcd5569d0be8f7a5a220f1031adbf3f35592edba137642b7370bbf0a375ad1a",
+      "profiles": [
+        {
+          "profile": "standard",
+          "level": 5,
+          "index_level": 1,
+          "source_files": 847,
+          "source_bytes": 11699594,
+          "original_version": 6,
+          "entries": 895,
+          "original_archive_bytes": 3093685,
+          "original_archive_sha256": "58bc7c06996ef9038b53e7319cb078458a7439043ed84cdcdfca11bc554abc99",
+          "index_bytes": 79675,
+          "compressed_index_bytes": 25912,
+          "scratch_bytes": 3039922,
+          "scratch_sha256": "2e8d961074193c8397079192f55a8c5a1cbdd03d1217f8f4b8d3378c6ed02565",
+          "index_saving": 53763,
+          "index_encode_seconds": 0.00039553600072395056,
+          "index_decode_seconds": 0.012323021001066081,
+          "lanes": {
+            "transformed_bytes": 29994,
+            "transformed_scratch_bytes": 3031696,
+            "transformed_scratch_sha256": "3c36f39a81a17970f496dd161e0eb350f5f5c1b161e49c83c4a2aabb28b234eb",
+            "transform_seconds": 0.005412479993538,
+            "index_encode_seconds": 0.0002436380018480122,
+            "index_decode_seconds": 0.02534374300739728
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "standard",
+          "level": 5,
+          "index_level": 3,
+          "source_files": 847,
+          "source_bytes": 11699594,
+          "original_version": 6,
+          "entries": 895,
+          "original_archive_bytes": 3093685,
+          "original_archive_sha256": "58bc7c06996ef9038b53e7319cb078458a7439043ed84cdcdfca11bc554abc99",
+          "index_bytes": 79675,
+          "compressed_index_bytes": 25678,
+          "scratch_bytes": 3039688,
+          "scratch_sha256": "112028319a9d25a8f6802b3cb20cb6baf646e2b1827f0c73f5c46b6c8c8339cb",
+          "index_saving": 53997,
+          "index_encode_seconds": 0.0004192119959043339,
+          "index_decode_seconds": 0.010159958008443937,
+          "lanes": {
+            "transformed_bytes": 29994,
+            "transformed_scratch_bytes": 3031194,
+            "transformed_scratch_sha256": "9ee1466be0643db542d3ef215c18ccaaa7df9577ae621f8bf6b3b89df9f19d4f",
+            "transform_seconds": 0.005412479993538,
+            "index_encode_seconds": 0.00019051799608860165,
+            "index_decode_seconds": 0.02456022000114899
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "standard",
+          "level": 5,
+          "index_level": 9,
+          "source_files": 847,
+          "source_bytes": 11699594,
+          "original_version": 6,
+          "entries": 895,
+          "original_archive_bytes": 3093685,
+          "original_archive_sha256": "58bc7c06996ef9038b53e7319cb078458a7439043ed84cdcdfca11bc554abc99",
+          "index_bytes": 79675,
+          "compressed_index_bytes": 24106,
+          "scratch_bytes": 3038116,
+          "scratch_sha256": "d2ed0fba23d8e9db40cd9441db1feeb3a67821a66f0955b79179a463e64861c2",
+          "index_saving": 55569,
+          "index_encode_seconds": 0.0020076399960089475,
+          "index_decode_seconds": 0.0012230760039528832,
+          "lanes": {
+            "transformed_bytes": 29994,
+            "transformed_scratch_bytes": 3030591,
+            "transformed_scratch_sha256": "c8ae74de6a4ca9ae698355fb0c097a2027a1ef674badc89280f1790069b5a456",
+            "transform_seconds": 0.005412479993538,
+            "index_encode_seconds": 0.0004438499890966341,
+            "index_decode_seconds": 0.00384322099853307
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "standard",
+          "level": 5,
+          "index_level": 19,
+          "source_files": 847,
+          "source_bytes": 11699594,
+          "original_version": 6,
+          "entries": 895,
+          "original_archive_bytes": 3093685,
+          "original_archive_sha256": "58bc7c06996ef9038b53e7319cb078458a7439043ed84cdcdfca11bc554abc99",
+          "index_bytes": 79675,
+          "compressed_index_bytes": 21781,
+          "scratch_bytes": 3035791,
+          "scratch_sha256": "09cdffcefc5851fc880fe4cd8292a5c310b80ba89777d1ca5a9a6dc5299be877",
+          "index_saving": 57894,
+          "index_encode_seconds": 0.01732326199999079,
+          "index_decode_seconds": 0.0013234990037744865,
+          "lanes": {
+            "transformed_bytes": 29994,
+            "transformed_scratch_bytes": 3030218,
+            "transformed_scratch_sha256": "5f0322f3268e9243afe717c04ef754949372070fe9f7e694b20944972710d270",
+            "transform_seconds": 0.005412479993538,
+            "index_encode_seconds": 0.0033707469992805272,
+            "index_decode_seconds": 0.004089612993993796
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "packed",
+          "level": 9,
+          "index_level": 1,
+          "source_files": 847,
+          "source_bytes": 11699594,
+          "original_version": 16,
+          "entries": 895,
+          "original_archive_bytes": 1713358,
+          "original_archive_sha256": "bb6f0917be94ab468d4c62a607393cb7bc4cb9e33a2ccbf9717a5a1f6ef34ab8",
+          "index_bytes": 68081,
+          "compressed_index_bytes": 19644,
+          "scratch_bytes": 1664921,
+          "scratch_sha256": "bf708f4a5be2f03e10063984b446257fd25ff211a2d7ebd2dadf19b561e71c75",
+          "index_saving": 48437,
+          "index_encode_seconds": 0.0007363420008914545,
+          "index_decode_seconds": 0.001014119989122264,
+          "lanes": {
+            "transformed_bytes": 29507,
+            "transformed_scratch_bytes": 1663726,
+            "transformed_scratch_sha256": "121338a7817f8ee272b45ce99add5ddded16988df6d0c1f04c3d4c7f5e398909",
+            "transform_seconds": 0.004994959002942778,
+            "index_encode_seconds": 0.00016760299331508577,
+            "index_decode_seconds": 0.004068662005010992
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "packed",
+          "level": 9,
+          "index_level": 3,
+          "source_files": 847,
+          "source_bytes": 11699594,
+          "original_version": 16,
+          "entries": 895,
+          "original_archive_bytes": 1713358,
+          "original_archive_sha256": "bb6f0917be94ab468d4c62a607393cb7bc4cb9e33a2ccbf9717a5a1f6ef34ab8",
+          "index_bytes": 68081,
+          "compressed_index_bytes": 19197,
+          "scratch_bytes": 1664474,
+          "scratch_sha256": "5619d45ae69ec77283345361507853dc946a3437e4bf95b356b54f64701177c5",
+          "index_saving": 48884,
+          "index_encode_seconds": 0.0003150249976897612,
+          "index_decode_seconds": 0.0012496069975895807,
+          "lanes": {
+            "transformed_bytes": 29507,
+            "transformed_scratch_bytes": 1663265,
+            "transformed_scratch_sha256": "5609bb05810fadbc15c8ab0426c1dfbf92b90467ce0091d281cc996643ac2edd",
+            "transform_seconds": 0.004994959002942778,
+            "index_encode_seconds": 0.00012746200081892312,
+            "index_decode_seconds": 0.0032930110028246418
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "packed",
+          "level": 9,
+          "index_level": 9,
+          "source_files": 847,
+          "source_bytes": 11699594,
+          "original_version": 16,
+          "entries": 895,
+          "original_archive_bytes": 1713358,
+          "original_archive_sha256": "bb6f0917be94ab468d4c62a607393cb7bc4cb9e33a2ccbf9717a5a1f6ef34ab8",
+          "index_bytes": 68081,
+          "compressed_index_bytes": 17705,
+          "scratch_bytes": 1662982,
+          "scratch_sha256": "fef23b342079a596f11fe45c74bfa3c0d2ee64db5f97ad0e770f940a95b35014",
+          "index_saving": 50376,
+          "index_encode_seconds": 0.001228633991559036,
+          "index_decode_seconds": 0.0008094109944067895,
+          "lanes": {
+            "transformed_bytes": 29507,
+            "transformed_scratch_bytes": 1662637,
+            "transformed_scratch_sha256": "77eed215f2ee43c5e02a536ca3a059cfd3589e3beddb15ab1c3f4c91d68da3f2",
+            "transform_seconds": 0.004994959002942778,
+            "index_encode_seconds": 0.0004143859987379983,
+            "index_decode_seconds": 0.0029706339992117137
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "plain"
+        },
+        {
+          "profile": "packed",
+          "level": 9,
+          "index_level": 19,
+          "source_files": 847,
+          "source_bytes": 11699594,
+          "original_version": 16,
+          "entries": 895,
+          "original_archive_bytes": 1713358,
+          "original_archive_sha256": "bb6f0917be94ab468d4c62a607393cb7bc4cb9e33a2ccbf9717a5a1f6ef34ab8",
+          "index_bytes": 68081,
+          "compressed_index_bytes": 17296,
+          "scratch_bytes": 1662573,
+          "scratch_sha256": "4cd01cfc421755cd58b8ba29c9a4f0c9cda43a76f6779eb3e6c50c3dad25ee20",
+          "index_saving": 50785,
+          "index_encode_seconds": 0.024058319002506323,
+          "index_decode_seconds": 0.003803279993007891,
+          "lanes": {
+            "transformed_bytes": 29507,
+            "transformed_scratch_bytes": 1662298,
+            "transformed_scratch_sha256": "f05efec7aede360a738499b5712dd564b23abb12ad8c759d7264be4d0a0e5921",
+            "transform_seconds": 0.004994959002942778,
+            "index_encode_seconds": 0.004187149999779649,
+            "index_decode_seconds": 0.0030623220081906766
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "plain"
+        }
+      ],
+      "peers": [
+        {
+          "lane": "zstd-tar",
+          "level": 1,
+          "archive_bytes": 2899911,
+          "archive_sha256": "073f4cb3294abc89d71f690f69676f5c8c78805053a085975e6de15a0525ed5c",
+          "prior_exact": true
+        },
+        {
+          "lane": "zstd-tar",
+          "level": 5,
+          "archive_bytes": 2351919,
+          "archive_sha256": "20e325594c3aa320ad2c13f2f9d9cf79bc8c46d9c220f44a3f95fec76c000ff2",
+          "prior_exact": true
+        },
+        {
+          "lane": "zstd-tar",
+          "level": 19,
+          "archive_bytes": 1810228,
+          "archive_sha256": "cc5d9d9606cc9a91a5be32c12c5dc17f836c86ddfdda917b203ab4b4826616b9",
+          "prior_exact": true
+        },
+        {
+          "lane": "zstd-tar",
+          "level": 22,
+          "archive_bytes": 1807304,
+          "archive_sha256": "99e66318b0fc728af9cb3356c4fb49239e2a8a03d8cca14e13cae59a0bb9ca0a",
+          "prior_exact": true
+        },
+        {
+          "lane": "7z-solid",
+          "level": 9,
+          "archive_bytes": 1777618,
+          "archive_sha256": "5d3ff152d31a605df039d7d21a5eb73d4ec405ddcb44dff09fbdc9bb8200cfde",
+          "prior_exact": true
+        },
+        {
+          "lane": "zstd-long",
+          "level": 5,
+          "archive_bytes": 2366419,
+          "archive_sha256": "21f4a425edd2881832d0e62cec73ed46ae5b740077e19976299b28d6b1687c3a",
+          "tar_pack_wall": 0.10134673600259703,
+          "create": {
+            "wall": 0.12513734499225393,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.038072459006798454,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.147693900988088,
+            "internal": null
+          },
+          "verified_create_wall": 0.2645565400016494,
+          "selected": {
+            "source/cmake/ConfigureRuntimeDependencies.cmake": {
+              "wall": 0.05303967499639839,
+              "internal": null
+            },
+            "source/tests/cpp/rans_fixtures.hpp": {
+              "wall": 0.05860724802187178,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        },
+        {
+          "lane": "zstd-long",
+          "level": 19,
+          "archive_bytes": 1808711,
+          "archive_sha256": "306b590349d5529fc29d9808c1ef11686d6b2b61eb5dfcd132bf0ea33024ae21",
+          "tar_pack_wall": 0.08734373000334017,
+          "create": {
+            "wall": 5.691043016995536,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.04862549700192176,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.11549573199590668,
+            "internal": null
+          },
+          "verified_create_wall": 5.827012244000798,
+          "selected": {
+            "source/cmake/ConfigureRuntimeDependencies.cmake": {
+              "wall": 0.054482096995343454,
+              "internal": null
+            },
+            "source/tests/cpp/rans_fixtures.hpp": {
+              "wall": 0.04707372499979101,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        },
+        {
+          "lane": "zstd-long",
+          "level": 22,
+          "archive_bytes": 1806789,
+          "archive_sha256": "b6f988eb1eacb8bd854b4fcff4a4d6756303596ff3d4d9bbf077ebe81c54411b",
+          "tar_pack_wall": 0.0835962339915568,
+          "create": {
+            "wall": 7.523834838997573,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.048557621994405054,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.15243837700108998,
+            "internal": null
+          },
+          "verified_create_wall": 7.6559886949835345,
+          "selected": {
+            "source/cmake/ConfigureRuntimeDependencies.cmake": {
+              "wall": 0.04969437202089466,
+              "internal": null
+            },
+            "source/tests/cpp/rans_fixtures.hpp": {
+              "wall": 0.05099309298384469,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        }
+      ]
+    },
+    {
+      "case": "libarchive-held",
+      "source_sha256": "a9bdb1add00819a91b69534bf03f9e9f59ba729de572b65976a92cda88b64198",
+      "tar_sha256": "2e60eda89b039ab949ebaafffa68701dd7080dfafdd063cdce72e499ab510fed",
+      "profiles": [
+        {
+          "profile": "standard",
+          "level": 5,
+          "index_level": 1,
+          "source_files": 187,
+          "source_bytes": 1226235,
+          "original_version": 6,
+          "entries": 197,
+          "original_archive_bytes": 370576,
+          "original_archive_sha256": "4cceb054cb4b36ac327cdeb0b1fe67c61274fdb8fae20bb61b7106760950d722",
+          "index_bytes": 19071,
+          "compressed_index_bytes": 6138,
+          "scratch_bytes": 357643,
+          "scratch_sha256": "e61219b009380451013ec148dacfc91fe56b70695643043a54c6b23b30384c51",
+          "index_saving": 12933,
+          "index_encode_seconds": 0.00014480800018645823,
+          "index_decode_seconds": 0.0016813880065456033,
+          "lanes": {
+            "transformed_bytes": 6075,
+            "transformed_scratch_bytes": 355640,
+            "transformed_scratch_sha256": "da5f44e5b8ee3a43cd584a6a8626194bb7b44608576dc84bacc2f594c9236cfc",
+            "transform_seconds": 0.002617239995743148,
+            "index_encode_seconds": 0.00045220200263429433,
+            "index_decode_seconds": 0.0027613179991021752
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "standard",
+          "level": 5,
+          "index_level": 3,
+          "source_files": 187,
+          "source_bytes": 1226235,
+          "original_version": 6,
+          "entries": 197,
+          "original_archive_bytes": 370576,
+          "original_archive_sha256": "4cceb054cb4b36ac327cdeb0b1fe67c61274fdb8fae20bb61b7106760950d722",
+          "index_bytes": 19071,
+          "compressed_index_bytes": 6048,
+          "scratch_bytes": 357553,
+          "scratch_sha256": "f4f1d31915be1d100c4cba8552d09788927b42f53849b164c4b79a00c07c2c62",
+          "index_saving": 13023,
+          "index_encode_seconds": 0.00022418799926526845,
+          "index_decode_seconds": 0.0002960869896924123,
+          "lanes": {
+            "transformed_bytes": 6075,
+            "transformed_scratch_bytes": 355557,
+            "transformed_scratch_sha256": "d6353435249b0fcc5e05ad64beaf02910549ea416fa0ae889963e22a5a1e8ab3",
+            "transform_seconds": 0.002617239995743148,
+            "index_encode_seconds": 6.570899859070778e-05,
+            "index_decode_seconds": 0.0012967770016985014
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "standard",
+          "level": 5,
+          "index_level": 9,
+          "source_files": 187,
+          "source_bytes": 1226235,
+          "original_version": 6,
+          "entries": 197,
+          "original_archive_bytes": 370576,
+          "original_archive_sha256": "4cceb054cb4b36ac327cdeb0b1fe67c61274fdb8fae20bb61b7106760950d722",
+          "index_bytes": 19071,
+          "compressed_index_bytes": 5757,
+          "scratch_bytes": 357262,
+          "scratch_sha256": "ba9674fb3ce29d8e2ac81ac117b5b9790c06622efb6d3368a6018c4587531a0d",
+          "index_saving": 13314,
+          "index_encode_seconds": 0.0014690280077047646,
+          "index_decode_seconds": 0.0014113009965512902,
+          "lanes": {
+            "transformed_bytes": 6075,
+            "transformed_scratch_bytes": 355520,
+            "transformed_scratch_sha256": "be3512edf5434562748f57fe889490f185de692560d9bad7b54b0ae84aa5ff35",
+            "transform_seconds": 0.002617239995743148,
+            "index_encode_seconds": 0.000148734005051665,
+            "index_decode_seconds": 0.0007456650055246428
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "standard",
+          "level": 5,
+          "index_level": 19,
+          "source_files": 187,
+          "source_bytes": 1226235,
+          "original_version": 6,
+          "entries": 197,
+          "original_archive_bytes": 370576,
+          "original_archive_sha256": "4cceb054cb4b36ac327cdeb0b1fe67c61274fdb8fae20bb61b7106760950d722",
+          "index_bytes": 19071,
+          "compressed_index_bytes": 5186,
+          "scratch_bytes": 356691,
+          "scratch_sha256": "a650dbd717314b93d355c5212699b863f2ab1c508b0d62a4ef4e63d34bd08449",
+          "index_saving": 13885,
+          "index_encode_seconds": 0.004298957996070385,
+          "index_decode_seconds": 0.00024313700851053,
+          "lanes": {
+            "transformed_bytes": 6075,
+            "transformed_scratch_bytes": 355418,
+            "transformed_scratch_sha256": "39fbff3969e2cde4ae02a2f64734ec4f8304f148b11b05811f1edc518ec28473",
+            "transform_seconds": 0.002617239995743148,
+            "index_encode_seconds": 0.0010510869906283915,
+            "index_decode_seconds": 0.0013303680025273934
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "packed",
+          "level": 9,
+          "index_level": 1,
+          "source_files": 187,
+          "source_bytes": 1226235,
+          "original_version": 16,
+          "entries": 197,
+          "original_archive_bytes": 148011,
+          "original_archive_sha256": "0d4adcbd5f463cc08b6c457bec391b2c0a7aee9aaceb605b7995a9173bb2d8fd",
+          "index_bytes": 16497,
+          "compressed_index_bytes": 4793,
+          "scratch_bytes": 136307,
+          "scratch_sha256": "358e2a92508158972c9395ac472d2f5fa8e0630f39261638fe514588acd4cf68",
+          "index_saving": 11704,
+          "index_encode_seconds": 0.0007007280073594302,
+          "index_decode_seconds": 0.0006618789921049029,
+          "lanes": {
+            "transformed_bytes": 6010,
+            "transformed_scratch_bytes": 135870,
+            "transformed_scratch_sha256": "486b2e1961cfd3928cabc47ef7770c3a45a4e810a84f0d203db29b5473b35b70",
+            "transform_seconds": 0.001647426004637964,
+            "index_encode_seconds": 0.0003672440070658922,
+            "index_decode_seconds": 0.0008912449993658811
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "packed",
+          "level": 9,
+          "index_level": 3,
+          "source_files": 187,
+          "source_bytes": 1226235,
+          "original_version": 16,
+          "entries": 197,
+          "original_archive_bytes": 148011,
+          "original_archive_sha256": "0d4adcbd5f463cc08b6c457bec391b2c0a7aee9aaceb605b7995a9173bb2d8fd",
+          "index_bytes": 16497,
+          "compressed_index_bytes": 4716,
+          "scratch_bytes": 136230,
+          "scratch_sha256": "b02d269f2fa5c2b2d1c92f022814c0d82e8c861da5844a03d2ea362ce50da9b8",
+          "index_saving": 11781,
+          "index_encode_seconds": 0.00039160098822321743,
+          "index_decode_seconds": 0.0001294450048590079,
+          "lanes": {
+            "transformed_bytes": 6010,
+            "transformed_scratch_bytes": 135771,
+            "transformed_scratch_sha256": "dbcfe09c1e40a4c69f96b6b3a1c8ba9f58bc96221dedaf255e3c3e143d48a606",
+            "transform_seconds": 0.001647426004637964,
+            "index_encode_seconds": 9.630499698687345e-05,
+            "index_decode_seconds": 0.000788238990935497
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "packed",
+          "level": 9,
+          "index_level": 9,
+          "source_files": 187,
+          "source_bytes": 1226235,
+          "original_version": 16,
+          "entries": 197,
+          "original_archive_bytes": 148011,
+          "original_archive_sha256": "0d4adcbd5f463cc08b6c457bec391b2c0a7aee9aaceb605b7995a9173bb2d8fd",
+          "index_bytes": 16497,
+          "compressed_index_bytes": 4290,
+          "scratch_bytes": 135804,
+          "scratch_sha256": "6239e779786145899479bf82716b6192a037b558fc802a0bd2e7ffcad08a18e5",
+          "index_saving": 12207,
+          "index_encode_seconds": 0.00041423500806558877,
+          "index_decode_seconds": 0.00031500500335823745,
+          "lanes": {
+            "transformed_bytes": 6010,
+            "transformed_scratch_bytes": 135737,
+            "transformed_scratch_sha256": "b3e7208a2f68b04e754b363094602b8b33ebf12d2cb5c6cc65b13023d391ec8a",
+            "transform_seconds": 0.001647426004637964,
+            "index_encode_seconds": 0.0001395599974785,
+            "index_decode_seconds": 0.0007295810064533725
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "plain"
+        },
+        {
+          "profile": "packed",
+          "level": 9,
+          "index_level": 19,
+          "source_files": 187,
+          "source_bytes": 1226235,
+          "original_version": 16,
+          "entries": 197,
+          "original_archive_bytes": 148011,
+          "original_archive_sha256": "0d4adcbd5f463cc08b6c457bec391b2c0a7aee9aaceb605b7995a9173bb2d8fd",
+          "index_bytes": 16497,
+          "compressed_index_bytes": 4160,
+          "scratch_bytes": 135674,
+          "scratch_sha256": "9451f72f2bafeaf0dbf58bd466558f4217a73eac0ba7b56d5411c475e3dccaf2",
+          "index_saving": 12337,
+          "index_encode_seconds": 0.004100909995031543,
+          "index_decode_seconds": 0.00012939600856043398,
+          "lanes": {
+            "transformed_bytes": 6010,
+            "transformed_scratch_bytes": 135626,
+            "transformed_scratch_sha256": "32f1f4e4de5f4712e413ec48a86b94979d35cb183b2ccb42b36f365a4fc66673",
+            "transform_seconds": 0.001647426004637964,
+            "index_encode_seconds": 0.0006773320055799559,
+            "index_decode_seconds": 0.0006248529971344396
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "plain"
+        }
+      ],
+      "peers": [
+        {
+          "lane": "zstd-tar",
+          "level": 1,
+          "archive_bytes": 213214,
+          "archive_sha256": "516e4996580759f669366c79ec7e95e6c12a618b387a0ccbad10309c8ecb0a87",
+          "prior_exact": true
+        },
+        {
+          "lane": "zstd-tar",
+          "level": 5,
+          "archive_bytes": 178514,
+          "archive_sha256": "9d25f617701c339c08efad64482b08f64778b0cae042468bad9dcf4b2ccd7136",
+          "prior_exact": true
+        },
+        {
+          "lane": "zstd-tar",
+          "level": 19,
+          "archive_bytes": 152300,
+          "archive_sha256": "2f4725f282f161c118a9972f07700e01a35ad8d9cb8b727fd87f980901ce9492",
+          "prior_exact": true
+        },
+        {
+          "lane": "zstd-tar",
+          "level": 22,
+          "archive_bytes": 151746,
+          "archive_sha256": "c4a39972fbe91d5edb634ad9da068b504bd7dab55d1dba50261b2d22314d61e8",
+          "prior_exact": true
+        },
+        {
+          "lane": "7z-solid",
+          "level": 9,
+          "archive_bytes": 147272,
+          "archive_sha256": "a849efc02e77d1724805db9719c6835c4b853d6f27025585dea8dd936cce5db9",
+          "prior_exact": true
+        },
+        {
+          "lane": "zstd-long",
+          "level": 5,
+          "archive_bytes": 180281,
+          "archive_sha256": "dc7933d34df3ca0541c369b935b1a0a406ab850779a18336784217f2bfba02dc",
+          "tar_pack_wall": 0.01834103300643619,
+          "create": {
+            "wall": 0.02668802700645756,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.01573566099978052,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.037617828988004476,
+            "internal": null
+          },
+          "verified_create_wall": 0.06076472101267427,
+          "selected": {
+            "source/cat/bsdcat.c": {
+              "wall": 0.023411005997331813,
+              "internal": null
+            },
+            "source/libarchive/test/test_read_format_gtar_sparse_length.c": {
+              "wall": 0.0212579360086238,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        },
+        {
+          "lane": "zstd-long",
+          "level": 19,
+          "archive_bytes": 152248,
+          "archive_sha256": "72df20029f4a11f62d147ecbca7315444c05c9ee257acdc9b0e4e79054d3db14",
+          "tar_pack_wall": 0.017227883989107795,
+          "create": {
+            "wall": 0.368210212996928,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.01513103699835483,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.032902433013077825,
+            "internal": null
+          },
+          "verified_create_wall": 0.40056913398439065,
+          "selected": {
+            "source/cat/bsdcat.c": {
+              "wall": 0.01959453999006655,
+              "internal": null
+            },
+            "source/libarchive/test/test_read_format_gtar_sparse_length.c": {
+              "wall": 0.019620529987150803,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        },
+        {
+          "lane": "zstd-long",
+          "level": 22,
+          "archive_bytes": 151689,
+          "archive_sha256": "38aef4b5202836f0fee23d951a200aa3c62554c1bdc70fd34080436a2c89fbfb",
+          "tar_pack_wall": 0.016919759000302292,
+          "create": {
+            "wall": 0.6145485909946728,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.01651969899830874,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.034320172999287024,
+            "internal": null
+          },
+          "verified_create_wall": 0.6479880489932839,
+          "selected": {
+            "source/cat/bsdcat.c": {
+              "wall": 0.019643117993837222,
+              "internal": null
+            },
+            "source/libarchive/test/test_read_format_gtar_sparse_length.c": {
+              "wall": 0.019368444991414435,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        }
+      ]
+    },
+    {
+      "case": "zstd-held",
+      "source_sha256": "4e3e1cfb2c364984b0bd3b10b1dabb4be4d43394ad27206d232d057529ac85c2",
+      "tar_sha256": "4d9d012b01dbd7942cd19add58794bf07ff25d50f1ab2c181c3302a05b7e86cb",
+      "profiles": [
+        {
+          "profile": "standard",
+          "level": 5,
+          "index_level": 1,
+          "source_files": 63,
+          "source_bytes": 371771,
+          "original_version": 6,
+          "entries": 95,
+          "original_archive_bytes": 117857,
+          "original_archive_sha256": "a56d9189ed8b183909c10e5d8af5dd82c689e18f654d3af2329eaa6e13a0c6c5",
+          "index_bytes": 7589,
+          "compressed_index_bytes": 2605,
+          "scratch_bytes": 112873,
+          "scratch_sha256": "5d307231fbc8cfec05596ca2ceae198b68d523d026a66036be692f3023039175",
+          "index_saving": 4984,
+          "index_encode_seconds": 0.0001684540038695559,
+          "index_decode_seconds": 0.00010357600694987923,
+          "lanes": {
+            "transformed_bytes": 2706,
+            "transformed_scratch_bytes": 112114,
+            "transformed_scratch_sha256": "131f766f18e88652f76649ca4b7ec79d39955241266c676b737b39643c220b66",
+            "transform_seconds": 0.0005306710081640631,
+            "index_encode_seconds": 0.0001117490028264001,
+            "index_decode_seconds": 0.00043202200322411954
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "standard",
+          "level": 5,
+          "index_level": 3,
+          "source_files": 63,
+          "source_bytes": 371771,
+          "original_version": 6,
+          "entries": 95,
+          "original_archive_bytes": 117857,
+          "original_archive_sha256": "a56d9189ed8b183909c10e5d8af5dd82c689e18f654d3af2329eaa6e13a0c6c5",
+          "index_bytes": 7589,
+          "compressed_index_bytes": 2536,
+          "scratch_bytes": 112804,
+          "scratch_sha256": "90f18c957763fba89175f9c286943b4fea27a4e1b57e5a0ceaeb0f130ad1ae7f",
+          "index_saving": 5053,
+          "index_encode_seconds": 0.00027978299476671964,
+          "index_decode_seconds": 0.00024180499895010144,
+          "lanes": {
+            "transformed_bytes": 2706,
+            "transformed_scratch_bytes": 112088,
+            "transformed_scratch_sha256": "1bfc8e624d426bdd5b3ee81066239e68ea4ffc9abf5b5f1716792e6dc948d683",
+            "transform_seconds": 0.0005306710081640631,
+            "index_encode_seconds": 3.779699909500778e-05,
+            "index_decode_seconds": 0.0003571989946067333
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "standard",
+          "level": 5,
+          "index_level": 9,
+          "source_files": 63,
+          "source_bytes": 371771,
+          "original_version": 6,
+          "entries": 95,
+          "original_archive_bytes": 117857,
+          "original_archive_sha256": "a56d9189ed8b183909c10e5d8af5dd82c689e18f654d3af2329eaa6e13a0c6c5",
+          "index_bytes": 7589,
+          "compressed_index_bytes": 2423,
+          "scratch_bytes": 112691,
+          "scratch_sha256": "b92c178daf233d40b4a78c98f3d179f2b43135d9e367102a70db9c8233239f99",
+          "index_saving": 5166,
+          "index_encode_seconds": 0.00029057799838483334,
+          "index_decode_seconds": 8.541900024283677e-05,
+          "lanes": {
+            "transformed_bytes": 2706,
+            "transformed_scratch_bytes": 112077,
+            "transformed_scratch_sha256": "9fbc9b4c200055a130f5e42d15f3a86aba49547d4306d335eb59c55cdb6e4b3b",
+            "transform_seconds": 0.0005306710081640631,
+            "index_encode_seconds": 7.088700658641756e-05,
+            "index_decode_seconds": 0.00047045999963302165
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "standard",
+          "level": 5,
+          "index_level": 19,
+          "source_files": 63,
+          "source_bytes": 371771,
+          "original_version": 6,
+          "entries": 95,
+          "original_archive_bytes": 117857,
+          "original_archive_sha256": "a56d9189ed8b183909c10e5d8af5dd82c689e18f654d3af2329eaa6e13a0c6c5",
+          "index_bytes": 7589,
+          "compressed_index_bytes": 2241,
+          "scratch_bytes": 112509,
+          "scratch_sha256": "5bf741c228e5510fc6244dc7a2e2ce07154b886674caa22fc8933714fecdceb3",
+          "index_saving": 5348,
+          "index_encode_seconds": 0.0014231080131139606,
+          "index_decode_seconds": 8.388698915950954e-05,
+          "lanes": {
+            "transformed_bytes": 2706,
+            "transformed_scratch_bytes": 112033,
+            "transformed_scratch_sha256": "892c5f67a5bc359e20cd99e74c82468ada69730274a442804fe6aa51733c555c",
+            "transform_seconds": 0.0005306710081640631,
+            "index_encode_seconds": 0.00035359300090931356,
+            "index_decode_seconds": 0.00037249200977385044
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "packed",
+          "level": 9,
+          "index_level": 1,
+          "source_files": 63,
+          "source_bytes": 371771,
+          "original_version": 16,
+          "entries": 95,
+          "original_archive_bytes": 73264,
+          "original_archive_sha256": "8130841761f1b0abd79d7271bd60a030ddbe883054e88769ae0a018b7d91f454",
+          "index_bytes": 6729,
+          "compressed_index_bytes": 2108,
+          "scratch_bytes": 68643,
+          "scratch_sha256": "32ca7ffd656313bc9a3d9161d37e8f6833cf35089370b396472ef065d685b692",
+          "index_saving": 4621,
+          "index_encode_seconds": 0.00011581499711610377,
+          "index_decode_seconds": 0.0001536109921289608,
+          "lanes": {
+            "transformed_bytes": 2688,
+            "transformed_scratch_bytes": 68512,
+            "transformed_scratch_sha256": "b2dd3a877f4f1278bbbd05fa755bf35f0d3b92cc976aa91eee9d5085573b9d43",
+            "transform_seconds": 0.0005420989909907803,
+            "index_encode_seconds": 0.0001448580005671829,
+            "index_decode_seconds": 0.0003402639995329082
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "packed",
+          "level": 9,
+          "index_level": 3,
+          "source_files": 63,
+          "source_bytes": 371771,
+          "original_version": 16,
+          "entries": 95,
+          "original_archive_bytes": 73264,
+          "original_archive_sha256": "8130841761f1b0abd79d7271bd60a030ddbe883054e88769ae0a018b7d91f454",
+          "index_bytes": 6729,
+          "compressed_index_bytes": 2039,
+          "scratch_bytes": 68574,
+          "scratch_sha256": "f9e04514991dad657d8fa418c6f3be1be86c296ae464ff325c4af664c22a3855",
+          "index_saving": 4690,
+          "index_encode_seconds": 0.0001430460106348619,
+          "index_decode_seconds": 0.00013518400373868644,
+          "lanes": {
+            "transformed_bytes": 2688,
+            "transformed_scratch_bytes": 68484,
+            "transformed_scratch_sha256": "30a2a399edb248491b79d2694018eeb06c6371dc08639f4ae99e042ccee156e0",
+            "transform_seconds": 0.0005420989909907803,
+            "index_encode_seconds": 3.770699549932033e-05,
+            "index_decode_seconds": 0.00029853099840693176
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "packed",
+          "level": 9,
+          "index_level": 9,
+          "source_files": 63,
+          "source_bytes": 371771,
+          "original_version": 16,
+          "entries": 95,
+          "original_archive_bytes": 73264,
+          "original_archive_sha256": "8130841761f1b0abd79d7271bd60a030ddbe883054e88769ae0a018b7d91f454",
+          "index_bytes": 6729,
+          "compressed_index_bytes": 1890,
+          "scratch_bytes": 68425,
+          "scratch_sha256": "a92a0577e9a395c337350c4fddc767a94e20f5befc1e269f31966721ee218681",
+          "index_saving": 4839,
+          "index_encode_seconds": 0.0003040490119019523,
+          "index_decode_seconds": 6.641101208515465e-05,
+          "lanes": {
+            "transformed_bytes": 2688,
+            "transformed_scratch_bytes": 68470,
+            "transformed_scratch_sha256": "809982ab9d11533c0f7fc69a1ea768b7b46f3285177892c3d6f3a500e9425d56",
+            "transform_seconds": 0.0005420989909907803,
+            "index_encode_seconds": 7.181799446698278e-05,
+            "index_decode_seconds": 0.0002919609978562221
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "plain"
+        },
+        {
+          "profile": "packed",
+          "level": 9,
+          "index_level": 19,
+          "source_files": 63,
+          "source_bytes": 371771,
+          "original_version": 16,
+          "entries": 95,
+          "original_archive_bytes": 73264,
+          "original_archive_sha256": "8130841761f1b0abd79d7271bd60a030ddbe883054e88769ae0a018b7d91f454",
+          "index_bytes": 6729,
+          "compressed_index_bytes": 1858,
+          "scratch_bytes": 68393,
+          "scratch_sha256": "bef03047b67d0829fe97e136e105494fcbb1a7d57a86c6eab8f8d0ed83a51562",
+          "index_saving": 4871,
+          "index_encode_seconds": 0.0016504109953530133,
+          "index_decode_seconds": 0.00010468800610397011,
+          "lanes": {
+            "transformed_bytes": 2688,
+            "transformed_scratch_bytes": 68432,
+            "transformed_scratch_sha256": "4e177b76a5088329df52d98622a713a1ddf1c9e3ccfa27f3ff647fb7960900e6",
+            "transform_seconds": 0.0005420989909907803,
+            "index_encode_seconds": 0.00027196999872103333,
+            "index_decode_seconds": 0.0002954049996333197
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "plain"
+        }
+      ],
+      "peers": [
+        {
+          "lane": "zstd-tar",
+          "level": 1,
+          "archive_bytes": 100036,
+          "archive_sha256": "692a437daf6a64cea5dc2dd6690929232f7935609c71f1b0b98d03c6f44a640a",
+          "prior_exact": true
+        },
+        {
+          "lane": "zstd-tar",
+          "level": 5,
+          "archive_bytes": 86902,
+          "archive_sha256": "a539aebbd561efa91a8d8560574eae2ca3bd1b07d459edb2c6af8942f77b03d5",
+          "prior_exact": true
+        },
+        {
+          "lane": "zstd-tar",
+          "level": 19,
+          "archive_bytes": 77532,
+          "archive_sha256": "0c1b2110f66d627b4bdead0770b383a96a96eb777f016bd101b057e4208fd0ec",
+          "prior_exact": true
+        },
+        {
+          "lane": "zstd-tar",
+          "level": 22,
+          "archive_bytes": 77443,
+          "archive_sha256": "6a9d0ca0f2f3c9c10e7d239c849b64c7602d477557997d02917e999a4656a65c",
+          "prior_exact": true
+        },
+        {
+          "lane": "7z-solid",
+          "level": 9,
+          "archive_bytes": 73930,
+          "archive_sha256": "12df04f47e41caf29d035f81951ead1e665b198df95266b2d6013c70863e5e27",
+          "prior_exact": true
+        },
+        {
+          "lane": "zstd-long",
+          "level": 5,
+          "archive_bytes": 87448,
+          "archive_sha256": "231bbdf8deb7568e1e97eec8aaf214820cc9c4103a838563f59c6d9cbfe7cb4f",
+          "tar_pack_wall": 0.011286634995485656,
+          "create": {
+            "wall": 0.020253199996659532,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.013927682011853904,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.023106325999833643,
+            "internal": null
+          },
+          "verified_create_wall": 0.04546751700399909,
+          "selected": {
+            "source/contrib/externalSequenceProducer/main.c": {
+              "wall": 0.0163713590009138,
+              "internal": null
+            },
+            "source/lib/common/huf.h": {
+              "wall": 0.015244700000039302,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        },
+        {
+          "lane": "zstd-long",
+          "level": 19,
+          "archive_bytes": 77511,
+          "archive_sha256": "3a560343b8f88c7ea85033f63cdc63d722fe408831502d82e32dfb11e63bda91",
+          "tar_pack_wall": 0.008872200996847823,
+          "create": {
+            "wall": 0.11166862900427077,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.016089854994788766,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.023646481000469066,
+            "internal": null
+          },
+          "verified_create_wall": 0.13663068499590736,
+          "selected": {
+            "source/contrib/externalSequenceProducer/main.c": {
+              "wall": 0.015498484004638158,
+              "internal": null
+            },
+            "source/lib/common/huf.h": {
+              "wall": 0.02310566401865799,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        },
+        {
+          "lane": "zstd-long",
+          "level": 22,
+          "archive_bytes": 77373,
+          "archive_sha256": "7a286bc99a64b987679c398b954c6bae2584451a57012c1e13b9a1cfd2980755",
+          "tar_pack_wall": 0.008802777010714635,
+          "create": {
+            "wall": 0.2231007489899639,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.01541994400031399,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.03552759499871172,
+            "internal": null
+          },
+          "verified_create_wall": 0.24732347000099253,
+          "selected": {
+            "source/contrib/externalSequenceProducer/main.c": {
+              "wall": 0.016427655005827546,
+              "internal": null
+            },
+            "source/lib/common/huf.h": {
+              "wall": 0.01507217000471428,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        }
+      ]
+    },
+    {
+      "case": "generated-json",
+      "source_sha256": "67c741c4e2dd85dec4e6758756567c9b6823293636f7aa2589e8859eea3d36cc",
+      "tar_sha256": "158443683713a6f20fcbbed7a451d851dc4a890f897c48be9faf55c096820a4d",
+      "profiles": [
+        {
+          "profile": "standard",
+          "level": 5,
+          "index_level": 1,
+          "source_files": 300,
+          "source_bytes": 486979,
+          "original_version": 3,
+          "entries": 314,
+          "original_archive_bytes": 154421,
+          "original_archive_sha256": "32e22ca404f2475bce841f682e8a1531408ffc68c716ca9328f7af72d41927ee",
+          "index_bytes": 24427,
+          "compressed_index_bytes": 5368,
+          "scratch_bytes": 135362,
+          "scratch_sha256": "e39d94607dfa9c59c9467b50d6e1670aa9bacef23192506a65d3813c3e981fe6",
+          "index_saving": 19059,
+          "index_encode_seconds": 0.00016332700033672154,
+          "index_decode_seconds": 0.00015249999705702066,
+          "lanes": {
+            "transformed_bytes": 7822,
+            "transformed_scratch_bytes": 133401,
+            "transformed_scratch_sha256": "ba7df18de4ee3b1e04bd32450ece1c12b7893cc13c859d68d90849118546289d",
+            "transform_seconds": 0.0015127030055737123,
+            "index_encode_seconds": 0.00023012699966784567,
+            "index_decode_seconds": 0.0013646400038851425
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "standard",
+          "level": 5,
+          "index_level": 3,
+          "source_files": 300,
+          "source_bytes": 486979,
+          "original_version": 3,
+          "entries": 314,
+          "original_archive_bytes": 154421,
+          "original_archive_sha256": "32e22ca404f2475bce841f682e8a1531408ffc68c716ca9328f7af72d41927ee",
+          "index_bytes": 24427,
+          "compressed_index_bytes": 5788,
+          "scratch_bytes": 135782,
+          "scratch_sha256": "1d9263aca4a17c12d60789133bff97db4440135c707c424ca65263baa8d628a6",
+          "index_saving": 18639,
+          "index_encode_seconds": 0.0006369710026774555,
+          "index_decode_seconds": 0.0002776790061034262,
+          "lanes": {
+            "transformed_bytes": 7822,
+            "transformed_scratch_bytes": 133347,
+            "transformed_scratch_sha256": "8af8bed6a4a06de94598cdb2b5b9100699cf83d8ff390a76d80623ed27fb0c28",
+            "transform_seconds": 0.0015127030055737123,
+            "index_encode_seconds": 7.438199827447534e-05,
+            "index_decode_seconds": 0.001197015997604467
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "standard",
+          "level": 5,
+          "index_level": 9,
+          "source_files": 300,
+          "source_bytes": 486979,
+          "original_version": 3,
+          "entries": 314,
+          "original_archive_bytes": 154421,
+          "original_archive_sha256": "32e22ca404f2475bce841f682e8a1531408ffc68c716ca9328f7af72d41927ee",
+          "index_bytes": 24427,
+          "compressed_index_bytes": 5334,
+          "scratch_bytes": 135328,
+          "scratch_sha256": "22a2f40afa90b62ee51479d7c2372185f9420cc0da13283e43db5a9e3b0081a8",
+          "index_saving": 19093,
+          "index_encode_seconds": 0.0005715330044040456,
+          "index_decode_seconds": 0.0004654220101656392,
+          "lanes": {
+            "transformed_bytes": 7822,
+            "transformed_scratch_bytes": 133291,
+            "transformed_scratch_sha256": "2b4161c99abc4f92c80227e041daf6c7feb51d0c537ea332ef5f654b1b3141d4",
+            "transform_seconds": 0.0015127030055737123,
+            "index_encode_seconds": 0.0001410129916621372,
+            "index_decode_seconds": 0.0011999209964415058
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "standard",
+          "level": 5,
+          "index_level": 19,
+          "source_files": 300,
+          "source_bytes": 486979,
+          "original_version": 3,
+          "entries": 314,
+          "original_archive_bytes": 154421,
+          "original_archive_sha256": "32e22ca404f2475bce841f682e8a1531408ffc68c716ca9328f7af72d41927ee",
+          "index_bytes": 24427,
+          "compressed_index_bytes": 4795,
+          "scratch_bytes": 134789,
+          "scratch_sha256": "bc4594ab816597c8dd4aa0cc5be4bb157d41385a65efebd2cf094500ec506578",
+          "index_saving": 19632,
+          "index_encode_seconds": 0.0058589039981598035,
+          "index_decode_seconds": 0.0003447210037847981,
+          "lanes": {
+            "transformed_bytes": 7822,
+            "transformed_scratch_bytes": 133252,
+            "transformed_scratch_sha256": "e6325b372ead08ff7b658ec993924beabc8ad0a8a0636f1ac0cdba526bdd90c1",
+            "transform_seconds": 0.0015127030055737123,
+            "index_encode_seconds": 0.0018847339961212128,
+            "index_decode_seconds": 0.0011144319869345054
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "packed",
+          "level": 9,
+          "index_level": 1,
+          "source_files": 300,
+          "source_bytes": 486979,
+          "original_version": 16,
+          "entries": 314,
+          "original_archive_bytes": 72235,
+          "original_archive_sha256": "f1f6ff4ea19ba364b8785096bd6994c10f4fd05f829639279695f715da8ed3a0",
+          "index_bytes": 20271,
+          "compressed_index_bytes": 3702,
+          "scratch_bytes": 55666,
+          "scratch_sha256": "97adeed7507b3c3ac14dc06ecf525d1046804d552cbcf10612d492227b96a6e6",
+          "index_saving": 16569,
+          "index_encode_seconds": 0.00026708299992606044,
+          "index_decode_seconds": 0.00025084799563046545,
+          "lanes": {
+            "transformed_bytes": 7737,
+            "transformed_scratch_bytes": 55826,
+            "transformed_scratch_sha256": "54ae7a175b44adef6d8ce8b97fa959595d3409e3a5058c6ea2f7f740dc09d128",
+            "transform_seconds": 0.0018965819908771664,
+            "index_encode_seconds": 0.00011540499690454453,
+            "index_decode_seconds": 0.0011991799983661622
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "plain"
+        },
+        {
+          "profile": "packed",
+          "level": 9,
+          "index_level": 3,
+          "source_files": 300,
+          "source_bytes": 486979,
+          "original_version": 16,
+          "entries": 314,
+          "original_archive_bytes": 72235,
+          "original_archive_sha256": "f1f6ff4ea19ba364b8785096bd6994c10f4fd05f829639279695f715da8ed3a0",
+          "index_bytes": 20271,
+          "compressed_index_bytes": 4115,
+          "scratch_bytes": 56079,
+          "scratch_sha256": "4c89d5c8af513b47bceab9224cd2d9448afdf728ee46bf12011083868877ff79",
+          "index_saving": 16156,
+          "index_encode_seconds": 0.00031828999635763466,
+          "index_decode_seconds": 0.00014549899788107723,
+          "lanes": {
+            "transformed_bytes": 7737,
+            "transformed_scratch_bytes": 55748,
+            "transformed_scratch_sha256": "02343db01514492423446172d84aa728cc4ad794c6eaa2c695d40b30d246e9bc",
+            "transform_seconds": 0.0018965819908771664,
+            "index_encode_seconds": 5.4952994105406106e-05,
+            "index_decode_seconds": 0.0010852880077436566
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "packed",
+          "level": 9,
+          "index_level": 9,
+          "source_files": 300,
+          "source_bytes": 486979,
+          "original_version": 16,
+          "entries": 314,
+          "original_archive_bytes": 72235,
+          "original_archive_sha256": "f1f6ff4ea19ba364b8785096bd6994c10f4fd05f829639279695f715da8ed3a0",
+          "index_bytes": 20271,
+          "compressed_index_bytes": 3795,
+          "scratch_bytes": 55759,
+          "scratch_sha256": "cda4b6e4edf834aaf05a587719c6659b5da4b4676db2db4e5600bb0589fcc439",
+          "index_saving": 16476,
+          "index_encode_seconds": 0.000373504008166492,
+          "index_decode_seconds": 9.187900286633521e-05,
+          "lanes": {
+            "transformed_bytes": 7737,
+            "transformed_scratch_bytes": 55692,
+            "transformed_scratch_sha256": "825ed9f09e59dd2c30546242f7b0a4e12a6b5017c2af797f61c19202e8308620",
+            "transform_seconds": 0.0018965819908771664,
+            "index_encode_seconds": 0.00015057700511533767,
+            "index_decode_seconds": 0.00094358398928307
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "plain"
+        },
+        {
+          "profile": "packed",
+          "level": 9,
+          "index_level": 19,
+          "source_files": 300,
+          "source_bytes": 486979,
+          "original_version": 16,
+          "entries": 314,
+          "original_archive_bytes": 72235,
+          "original_archive_sha256": "f1f6ff4ea19ba364b8785096bd6994c10f4fd05f829639279695f715da8ed3a0",
+          "index_bytes": 20271,
+          "compressed_index_bytes": 3557,
+          "scratch_bytes": 55521,
+          "scratch_sha256": "00dfa2c36a486af79722c16d6c5cad2683e776e9db172a3f8c4d4d9a21702fc4",
+          "index_saving": 16714,
+          "index_encode_seconds": 0.004553802995360456,
+          "index_decode_seconds": 0.0001823659986257553,
+          "lanes": {
+            "transformed_bytes": 7737,
+            "transformed_scratch_bytes": 55641,
+            "transformed_scratch_sha256": "70bacb130877b9dcc888d91e9ae276af867cf01b9bb821a5abf02d0685617341",
+            "transform_seconds": 0.0018965819908771664,
+            "index_encode_seconds": 0.0021634349977830425,
+            "index_decode_seconds": 0.0011457889922894537
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "plain"
+        }
+      ],
+      "peers": [
+        {
+          "lane": "zstd-tar",
+          "level": 1,
+          "archive_bytes": 76721,
+          "archive_sha256": "eacf3b5dd7d785395c6f9bca66d1391dbc29187ef889d86180618681596e712e",
+          "prior_exact": true
+        },
+        {
+          "lane": "zstd-tar",
+          "level": 5,
+          "archive_bytes": 77401,
+          "archive_sha256": "af86b55a4c8ee94d7fab9022389176424d88f2d8e5e140aebf69dac45303261a",
+          "prior_exact": true
+        },
+        {
+          "lane": "zstd-tar",
+          "level": 19,
+          "archive_bytes": 63491,
+          "archive_sha256": "0834146702157dd89101d0c30e688d9601dd1e4d3e6112ff20b2919b63541180",
+          "prior_exact": true
+        },
+        {
+          "lane": "zstd-tar",
+          "level": 22,
+          "archive_bytes": 63141,
+          "archive_sha256": "26719fc9e08656d9100700043e7eed20276b85c1b7babbf9e8976b567b4b964b",
+          "prior_exact": true
+        },
+        {
+          "lane": "7z-solid",
+          "level": 9,
+          "archive_bytes": 62585,
+          "archive_sha256": "e4fe074bcdff1d934c80d25f37c0bd44504b7b583428328a544552a424f2adb9",
+          "prior_exact": true
+        },
+        {
+          "lane": "zstd-long",
+          "level": 5,
+          "archive_bytes": 78504,
+          "archive_sha256": "aeff73af438cfea6ddb9dcebdd17bd41a28ea7d1d88753f37a91f3c5f0d54b88",
+          "tar_pack_wall": 0.04539206200570334,
+          "create": {
+            "wall": 0.058834910989389755,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.01572463399497792,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.06275936600286514,
+            "internal": null
+          },
+          "verified_create_wall": 0.11995160699007101,
+          "selected": {
+            "source/events/00/0000.json": {
+              "wall": 0.026385924997157417,
+              "internal": null
+            },
+            "source/events/06/0150.json": {
+              "wall": 0.022836137999547645,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        },
+        {
+          "lane": "zstd-long",
+          "level": 19,
+          "archive_bytes": 63458,
+          "archive_sha256": "1078430f50fb207db949548985fa1511f2981fcdb977ed875f7312a73b5a7f59",
+          "tar_pack_wall": 0.030706496007042006,
+          "create": {
+            "wall": 0.29006968399335165,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.0169437430013204,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.041719697997905314,
+            "internal": null
+          },
+          "verified_create_wall": 0.33771992300171405,
+          "selected": {
+            "source/events/00/0000.json": {
+              "wall": 0.020462165004573762,
+              "internal": null
+            },
+            "source/events/06/0150.json": {
+              "wall": 0.01935391100414563,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        },
+        {
+          "lane": "zstd-long",
+          "level": 22,
+          "archive_bytes": 63122,
+          "archive_sha256": "4d12d8a22aa15de8a0674a04e9c0b05b0608633f58a20918bc091a7c644a958a",
+          "tar_pack_wall": 0.029126741996151395,
+          "create": {
+            "wall": 0.6425896139990073,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.012565054988954216,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.04208648399799131,
+            "internal": null
+          },
+          "verified_create_wall": 0.6842814109841129,
+          "selected": {
+            "source/events/00/0000.json": {
+              "wall": 0.025928410002961755,
+              "internal": null
+            },
+            "source/events/06/0150.json": {
+              "wall": 0.024440663008135743,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        }
+      ]
+    },
+    {
+      "case": "opaque-control",
+      "source_sha256": "392630b2bd50a7346a87f59188450704c4cba3541e8469c259ed3301c381768e",
+      "tar_sha256": "0d73bfeb77f2f6762c98a71720cc811719f0a4d6b12e0e5cd935b32a93a7b6db",
+      "profiles": [
+        {
+          "profile": "standard",
+          "level": 5,
+          "index_level": 1,
+          "source_files": 300,
+          "source_bytes": 1543950,
+          "original_version": 3,
+          "entries": 314,
+          "original_archive_bytes": 1568414,
+          "original_archive_sha256": "58604ea153782278fe325950200e89acae711d4bd4f9f95bd305e5cbc2471b24",
+          "index_bytes": 24440,
+          "compressed_index_bytes": 5867,
+          "scratch_bytes": 1549841,
+          "scratch_sha256": "5cb171a9a00ba9fe004d52c82aea108c33e70f34f673a06563baea613e76eb09",
+          "index_saving": 18573,
+          "index_encode_seconds": 0.000437509996118024,
+          "index_decode_seconds": 0.0025753969966899604,
+          "lanes": {
+            "transformed_bytes": 6923,
+            "transformed_scratch_bytes": 1546190,
+            "transformed_scratch_sha256": "9180df699631385bfd744f32985322356e6f11710e9e3d18f597509d926dd99b",
+            "transform_seconds": 0.0015760079986648634,
+            "index_encode_seconds": 0.00010438699973747134,
+            "index_decode_seconds": 0.002505982993170619
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "standard",
+          "level": 5,
+          "index_level": 3,
+          "source_files": 300,
+          "source_bytes": 1543950,
+          "original_version": 3,
+          "entries": 314,
+          "original_archive_bytes": 1568414,
+          "original_archive_sha256": "58604ea153782278fe325950200e89acae711d4bd4f9f95bd305e5cbc2471b24",
+          "index_bytes": 24440,
+          "compressed_index_bytes": 5659,
+          "scratch_bytes": 1549633,
+          "scratch_sha256": "5923fad52c2446d0e7b650d9dc6751a573c1d4c67d08c7bf72d208567789eb89",
+          "index_saving": 18781,
+          "index_encode_seconds": 0.00020963599672541022,
+          "index_decode_seconds": 0.0005967300094198436,
+          "lanes": {
+            "transformed_bytes": 6923,
+            "transformed_scratch_bytes": 1546138,
+            "transformed_scratch_sha256": "b862dc22d424631386a862ff0e05cec47c772771f02368a286ad2e76b74b3291",
+            "transform_seconds": 0.0015760079986648634,
+            "index_encode_seconds": 4.875400918535888e-05,
+            "index_decode_seconds": 0.0023688049986958504
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "standard",
+          "level": 5,
+          "index_level": 9,
+          "source_files": 300,
+          "source_bytes": 1543950,
+          "original_version": 3,
+          "entries": 314,
+          "original_archive_bytes": 1568414,
+          "original_archive_sha256": "58604ea153782278fe325950200e89acae711d4bd4f9f95bd305e5cbc2471b24",
+          "index_bytes": 24440,
+          "compressed_index_bytes": 5282,
+          "scratch_bytes": 1549256,
+          "scratch_sha256": "610b36bcdea9075511bda8dd968573b833fefe0b98214c2e9b0a9106cba03e4b",
+          "index_saving": 19158,
+          "index_encode_seconds": 0.0009911759989336133,
+          "index_decode_seconds": 0.002325049994396977,
+          "lanes": {
+            "transformed_bytes": 6923,
+            "transformed_scratch_bytes": 1546085,
+            "transformed_scratch_sha256": "2a9af1bd92c725f733d0fdfecb9dab37cd06597ed59b909b062120da6f339226",
+            "transform_seconds": 0.0015760079986648634,
+            "index_encode_seconds": 8.587000775150955e-05,
+            "index_decode_seconds": 0.00123058698954992
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "standard",
+          "level": 5,
+          "index_level": 19,
+          "source_files": 300,
+          "source_bytes": 1543950,
+          "original_version": 3,
+          "entries": 314,
+          "original_archive_bytes": 1568414,
+          "original_archive_sha256": "58604ea153782278fe325950200e89acae711d4bd4f9f95bd305e5cbc2471b24",
+          "index_bytes": 24440,
+          "compressed_index_bytes": 5210,
+          "scratch_bytes": 1549184,
+          "scratch_sha256": "6acb5a0dbcbcddb13efc53e2ed905ee5d98266848933975a7d2be74a6801f635",
+          "index_saving": 19230,
+          "index_encode_seconds": 0.004098525998415425,
+          "index_decode_seconds": 0.0008636830025352538,
+          "lanes": {
+            "transformed_bytes": 6923,
+            "transformed_scratch_bytes": 1546082,
+            "transformed_scratch_sha256": "7fe0a4cb9cfa0a74cc1e33f37bed707187ff6390fb13f1d2f4ffe987ae0d4f86",
+            "transform_seconds": 0.0015760079986648634,
+            "index_encode_seconds": 0.0014816059992881492,
+            "index_decode_seconds": 0.0012917400017613545
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "packed",
+          "level": 9,
+          "index_level": 1,
+          "source_files": 300,
+          "source_bytes": 1543950,
+          "original_version": 3,
+          "entries": 314,
+          "original_archive_bytes": 1568414,
+          "original_archive_sha256": "58604ea153782278fe325950200e89acae711d4bd4f9f95bd305e5cbc2471b24",
+          "index_bytes": 24440,
+          "compressed_index_bytes": 5867,
+          "scratch_bytes": 1549841,
+          "scratch_sha256": "5cb171a9a00ba9fe004d52c82aea108c33e70f34f673a06563baea613e76eb09",
+          "index_saving": 18573,
+          "index_encode_seconds": 0.00026481000531930476,
+          "index_decode_seconds": 0.0011890040041180328,
+          "lanes": {
+            "transformed_bytes": 6923,
+            "transformed_scratch_bytes": 1546190,
+            "transformed_scratch_sha256": "9180df699631385bfd744f32985322356e6f11710e9e3d18f597509d926dd99b",
+            "transform_seconds": 0.0019085210078628734,
+            "index_encode_seconds": 0.0005060040130047128,
+            "index_decode_seconds": 0.0037436399870784953
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "packed",
+          "level": 9,
+          "index_level": 3,
+          "source_files": 300,
+          "source_bytes": 1543950,
+          "original_version": 3,
+          "entries": 314,
+          "original_archive_bytes": 1568414,
+          "original_archive_sha256": "58604ea153782278fe325950200e89acae711d4bd4f9f95bd305e5cbc2471b24",
+          "index_bytes": 24440,
+          "compressed_index_bytes": 5659,
+          "scratch_bytes": 1549633,
+          "scratch_sha256": "5923fad52c2446d0e7b650d9dc6751a573c1d4c67d08c7bf72d208567789eb89",
+          "index_saving": 18781,
+          "index_encode_seconds": 0.0003535430005285889,
+          "index_decode_seconds": 0.0009983759955503047,
+          "lanes": {
+            "transformed_bytes": 6923,
+            "transformed_scratch_bytes": 1546138,
+            "transformed_scratch_sha256": "b862dc22d424631386a862ff0e05cec47c772771f02368a286ad2e76b74b3291",
+            "transform_seconds": 0.0019085210078628734,
+            "index_encode_seconds": 0.00011566499597392976,
+            "index_decode_seconds": 0.002585461988928728
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "packed",
+          "level": 9,
+          "index_level": 9,
+          "source_files": 300,
+          "source_bytes": 1543950,
+          "original_version": 3,
+          "entries": 314,
+          "original_archive_bytes": 1568414,
+          "original_archive_sha256": "58604ea153782278fe325950200e89acae711d4bd4f9f95bd305e5cbc2471b24",
+          "index_bytes": 24440,
+          "compressed_index_bytes": 5282,
+          "scratch_bytes": 1549256,
+          "scratch_sha256": "610b36bcdea9075511bda8dd968573b833fefe0b98214c2e9b0a9106cba03e4b",
+          "index_saving": 19158,
+          "index_encode_seconds": 0.0005467250011861324,
+          "index_decode_seconds": 0.00045299300109036267,
+          "lanes": {
+            "transformed_bytes": 6923,
+            "transformed_scratch_bytes": 1546085,
+            "transformed_scratch_sha256": "2a9af1bd92c725f733d0fdfecb9dab37cd06597ed59b909b062120da6f339226",
+            "transform_seconds": 0.0019085210078628734,
+            "index_encode_seconds": 8.950500341597944e-05,
+            "index_decode_seconds": 0.0021844370057806373
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "packed",
+          "level": 9,
+          "index_level": 19,
+          "source_files": 300,
+          "source_bytes": 1543950,
+          "original_version": 3,
+          "entries": 314,
+          "original_archive_bytes": 1568414,
+          "original_archive_sha256": "58604ea153782278fe325950200e89acae711d4bd4f9f95bd305e5cbc2471b24",
+          "index_bytes": 24440,
+          "compressed_index_bytes": 5210,
+          "scratch_bytes": 1549184,
+          "scratch_sha256": "6acb5a0dbcbcddb13efc53e2ed905ee5d98266848933975a7d2be74a6801f635",
+          "index_saving": 19230,
+          "index_encode_seconds": 0.004809007994481362,
+          "index_decode_seconds": 0.0014027069992152974,
+          "lanes": {
+            "transformed_bytes": 6923,
+            "transformed_scratch_bytes": 1546082,
+            "transformed_scratch_sha256": "7fe0a4cb9cfa0a74cc1e33f37bed707187ff6390fb13f1d2f4ffe987ae0d4f86",
+            "transform_seconds": 0.0019085210078628734,
+            "index_encode_seconds": 0.0014391630102181807,
+            "index_decode_seconds": 0.00127460400108248
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        }
+      ],
+      "peers": [
+        {
+          "lane": "zstd-tar",
+          "level": 1,
+          "archive_bytes": 1554869,
+          "archive_sha256": "1cbc7596741a6b815844500206f5829b2cad9f65b87872455430a5ec0f38933f",
+          "prior_exact": true
+        },
+        {
+          "lane": "zstd-tar",
+          "level": 5,
+          "archive_bytes": 1550825,
+          "archive_sha256": "accf6042442ccbb493730a1a1758b786be1b803d0de1b44198417ccd6a809f80",
+          "prior_exact": true
+        },
+        {
+          "lane": "zstd-tar",
+          "level": 19,
+          "archive_bytes": 1551569,
+          "archive_sha256": "acb7d0d407a6240cde456d8a2846cef3f849ca18682cbd10dfe88ff760f2cced",
+          "prior_exact": true
+        },
+        {
+          "lane": "zstd-tar",
+          "level": 22,
+          "archive_bytes": 1551282,
+          "archive_sha256": "bde2ba897eced38ecd54d9a0659fed4f8af5ee4a4a32af8af35c6c422153685a",
+          "prior_exact": true
+        },
+        {
+          "lane": "7z-solid",
+          "level": 9,
+          "archive_bytes": 1546310,
+          "archive_sha256": "0262a50b77cd55af44499f25ce183759359869d1a6ed5c81ce3fc5c29a786b65",
+          "prior_exact": true
+        },
+        {
+          "lane": "zstd-long",
+          "level": 5,
+          "archive_bytes": 1549811,
+          "archive_sha256": "f325a947c6fe324d6b565e0afdcfa30ffd33e65224e445171a74c53448379d46",
+          "tar_pack_wall": 0.05324213199492078,
+          "create": {
+            "wall": 0.05609862299752422,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.018869456005631946,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.04801537700404879,
+            "internal": null
+          },
+          "verified_create_wall": 0.12821021099807695,
+          "selected": {
+            "source/packets/00/0000.bin": {
+              "wall": 0.02939636999508366,
+              "internal": null
+            },
+            "source/packets/06/0150.bin": {
+              "wall": 0.027653122990159318,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        },
+        {
+          "lane": "zstd-long",
+          "level": 19,
+          "archive_bytes": 1551937,
+          "archive_sha256": "46ad20650765c435ad89b17c06a1fd45519dd7b302a5ce9792ca2d31d26e3384",
+          "tar_pack_wall": 0.02838526300911326,
+          "create": {
+            "wall": 0.34078194200992584,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.015533576006419025,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.04542691001552157,
+            "internal": null
+          },
+          "verified_create_wall": 0.3847007810254581,
+          "selected": {
+            "source/packets/00/0000.bin": {
+              "wall": 0.03374639499816112,
+              "internal": null
+            },
+            "source/packets/06/0150.bin": {
+              "wall": 0.03625384000770282,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        },
+        {
+          "lane": "zstd-long",
+          "level": 22,
+          "archive_bytes": 1551146,
+          "archive_sha256": "ef7e925a6afc8dba0f12a24a67bf9d83a3cd1aae46377e7ac9237860e1df78c9",
+          "tar_pack_wall": 0.0285442839958705,
+          "create": {
+            "wall": 0.528740508001647,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.017273420991841704,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.05083795600512531,
+            "internal": null
+          },
+          "verified_create_wall": 0.5745582129893592,
+          "selected": {
+            "source/packets/00/0000.bin": {
+              "wall": 0.024340901989489794,
+              "internal": null
+            },
+            "source/packets/06/0150.bin": {
+              "wall": 0.02661102700221818,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        }
+      ]
+    },
+    {
+      "case": "tiny-opaque-tree",
+      "source_sha256": "6e8c7cdcbf67c4204c00f547252c7e07544e1f049a64fce1f3e5bace89398125",
+      "tar_sha256": "7615b4bba94728929e867b92140d676c7156f9a2b73fd2da033f4108c9825f38",
+      "profiles": [
+        {
+          "profile": "standard",
+          "level": 5,
+          "index_level": 1,
+          "source_files": 4096,
+          "source_bytes": 391664,
+          "original_version": 3,
+          "entries": 4370,
+          "original_archive_bytes": 754317,
+          "original_archive_sha256": "a5af5dbb3388194f3f627832f65c6d3d351f9346bac75af517d43924f865fb8c",
+          "index_bytes": 362629,
+          "compressed_index_bytes": 62480,
+          "scratch_bytes": 454168,
+          "scratch_sha256": "047526c5192751973a90a800011419ca428011842c630c6e267509cdf9cf9a5f",
+          "index_saving": 300149,
+          "index_encode_seconds": 0.002063003004877828,
+          "index_decode_seconds": 0.002261853005620651,
+          "lanes": {
+            "transformed_bytes": 93406,
+            "transformed_scratch_bytes": 411506,
+            "transformed_scratch_sha256": "c795352d158c051561b445bea27c77d33ab8c0ce3f10ee794cd737edf1131a9b",
+            "transform_seconds": 0.024262751001515426,
+            "index_encode_seconds": 0.0005258940072963014,
+            "index_decode_seconds": 0.015028023000922985
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "standard",
+          "level": 5,
+          "index_level": 3,
+          "source_files": 4096,
+          "source_bytes": 391664,
+          "original_version": 3,
+          "entries": 4370,
+          "original_archive_bytes": 754317,
+          "original_archive_sha256": "a5af5dbb3388194f3f627832f65c6d3d351f9346bac75af517d43924f865fb8c",
+          "index_bytes": 362629,
+          "compressed_index_bytes": 59743,
+          "scratch_bytes": 451431,
+          "scratch_sha256": "7432abc62a8e102ff6abf05ecf295964c7e577c78895c123d9ad7a3c994a3174",
+          "index_saving": 302886,
+          "index_encode_seconds": 0.0015870850038481876,
+          "index_decode_seconds": 0.0033831359905889258,
+          "lanes": {
+            "transformed_bytes": 93406,
+            "transformed_scratch_bytes": 411339,
+            "transformed_scratch_sha256": "05c3b150baa3185db6ddb13e45ffdd42510534a81dcbbff3cbf7c04ed32da289",
+            "transform_seconds": 0.024262751001515426,
+            "index_encode_seconds": 0.0002436479990137741,
+            "index_decode_seconds": 0.014287133992183954
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "standard",
+          "level": 5,
+          "index_level": 9,
+          "source_files": 4096,
+          "source_bytes": 391664,
+          "original_version": 3,
+          "entries": 4370,
+          "original_archive_bytes": 754317,
+          "original_archive_sha256": "a5af5dbb3388194f3f627832f65c6d3d351f9346bac75af517d43924f865fb8c",
+          "index_bytes": 362629,
+          "compressed_index_bytes": 51450,
+          "scratch_bytes": 443138,
+          "scratch_sha256": "4d4760fe2f255f7947e45e0ed4e5003a2490101992f421cfa961648c2faf88dc",
+          "index_saving": 311179,
+          "index_encode_seconds": 0.01502387601067312,
+          "index_decode_seconds": 0.0008634030091343448,
+          "lanes": {
+            "transformed_bytes": 93406,
+            "transformed_scratch_bytes": 410766,
+            "transformed_scratch_sha256": "1b30cc48d6faaddafe37560b63dfe993a7c4c65a557798e707dc93992890405e",
+            "transform_seconds": 0.024262751001515426,
+            "index_encode_seconds": 0.0005112920043757185,
+            "index_decode_seconds": 0.01268617900495883
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "standard",
+          "level": 5,
+          "index_level": 19,
+          "source_files": 4096,
+          "source_bytes": 391664,
+          "original_version": 3,
+          "entries": 4370,
+          "original_archive_bytes": 754317,
+          "original_archive_sha256": "a5af5dbb3388194f3f627832f65c6d3d351f9346bac75af517d43924f865fb8c",
+          "index_bytes": 362629,
+          "compressed_index_bytes": 59414,
+          "scratch_bytes": 451102,
+          "scratch_sha256": "a6891724f7a7b3d4bc3977497a6193ebe21460ac15748edaf21d82ac95050cef",
+          "index_saving": 303215,
+          "index_encode_seconds": 0.10080333800578956,
+          "index_decode_seconds": 0.00101262801035773,
+          "lanes": {
+            "transformed_bytes": 93406,
+            "transformed_scratch_bytes": 410220,
+            "transformed_scratch_sha256": "368bac91f933e5c6e06342881ab01aa009a34847e01c16f8aa969618da18cafd",
+            "transform_seconds": 0.024262751001515426,
+            "index_encode_seconds": 0.020714696001959965,
+            "index_decode_seconds": 0.016910295002162457
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "packed",
+          "level": 9,
+          "index_level": 1,
+          "source_files": 4096,
+          "source_bytes": 391664,
+          "original_version": 3,
+          "entries": 4370,
+          "original_archive_bytes": 754317,
+          "original_archive_sha256": "a5af5dbb3388194f3f627832f65c6d3d351f9346bac75af517d43924f865fb8c",
+          "index_bytes": 362629,
+          "compressed_index_bytes": 62480,
+          "scratch_bytes": 454168,
+          "scratch_sha256": "047526c5192751973a90a800011419ca428011842c630c6e267509cdf9cf9a5f",
+          "index_saving": 300149,
+          "index_encode_seconds": 0.0016748369962442666,
+          "index_decode_seconds": 0.0019968129927292466,
+          "lanes": {
+            "transformed_bytes": 93406,
+            "transformed_scratch_bytes": 411506,
+            "transformed_scratch_sha256": "c795352d158c051561b445bea27c77d33ab8c0ce3f10ee794cd737edf1131a9b",
+            "transform_seconds": 0.021227792007266544,
+            "index_encode_seconds": 0.0003707890136865899,
+            "index_decode_seconds": 0.013280582003062591
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "packed",
+          "level": 9,
+          "index_level": 3,
+          "source_files": 4096,
+          "source_bytes": 391664,
+          "original_version": 3,
+          "entries": 4370,
+          "original_archive_bytes": 754317,
+          "original_archive_sha256": "a5af5dbb3388194f3f627832f65c6d3d351f9346bac75af517d43924f865fb8c",
+          "index_bytes": 362629,
+          "compressed_index_bytes": 59743,
+          "scratch_bytes": 451431,
+          "scratch_sha256": "7432abc62a8e102ff6abf05ecf295964c7e577c78895c123d9ad7a3c994a3174",
+          "index_saving": 302886,
+          "index_encode_seconds": 0.0016167909925570711,
+          "index_decode_seconds": 0.001468125992687419,
+          "lanes": {
+            "transformed_bytes": 93406,
+            "transformed_scratch_bytes": 411339,
+            "transformed_scratch_sha256": "05c3b150baa3185db6ddb13e45ffdd42510534a81dcbbff3cbf7c04ed32da289",
+            "transform_seconds": 0.021227792007266544,
+            "index_encode_seconds": 0.00019367200729902834,
+            "index_decode_seconds": 0.01254577400686685
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "packed",
+          "level": 9,
+          "index_level": 9,
+          "source_files": 4096,
+          "source_bytes": 391664,
+          "original_version": 3,
+          "entries": 4370,
+          "original_archive_bytes": 754317,
+          "original_archive_sha256": "a5af5dbb3388194f3f627832f65c6d3d351f9346bac75af517d43924f865fb8c",
+          "index_bytes": 362629,
+          "compressed_index_bytes": 51450,
+          "scratch_bytes": 443138,
+          "scratch_sha256": "4d4760fe2f255f7947e45e0ed4e5003a2490101992f421cfa961648c2faf88dc",
+          "index_saving": 311179,
+          "index_encode_seconds": 0.016559866999159567,
+          "index_decode_seconds": 0.0015908600034890696,
+          "lanes": {
+            "transformed_bytes": 93406,
+            "transformed_scratch_bytes": 410766,
+            "transformed_scratch_sha256": "1b30cc48d6faaddafe37560b63dfe993a7c4c65a557798e707dc93992890405e",
+            "transform_seconds": 0.021227792007266544,
+            "index_encode_seconds": 0.00046418099373113364,
+            "index_decode_seconds": 0.012618944005225785
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "packed",
+          "level": 9,
+          "index_level": 19,
+          "source_files": 4096,
+          "source_bytes": 391664,
+          "original_version": 3,
+          "entries": 4370,
+          "original_archive_bytes": 754317,
+          "original_archive_sha256": "a5af5dbb3388194f3f627832f65c6d3d351f9346bac75af517d43924f865fb8c",
+          "index_bytes": 362629,
+          "compressed_index_bytes": 59414,
+          "scratch_bytes": 451102,
+          "scratch_sha256": "a6891724f7a7b3d4bc3977497a6193ebe21460ac15748edaf21d82ac95050cef",
+          "index_saving": 303215,
+          "index_encode_seconds": 0.08052222299738787,
+          "index_decode_seconds": 0.0009602290083421394,
+          "lanes": {
+            "transformed_bytes": 93406,
+            "transformed_scratch_bytes": 410220,
+            "transformed_scratch_sha256": "368bac91f933e5c6e06342881ab01aa009a34847e01c16f8aa969618da18cafd",
+            "transform_seconds": 0.021227792007266544,
+            "index_encode_seconds": 0.020305779995396733,
+            "index_decode_seconds": 0.013146480996510945
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        }
+      ],
+      "peers": [
+        {
+          "lane": "zstd-tar",
+          "level": 1,
+          "archive_bytes": 443150,
+          "archive_sha256": "9672e8cf512eb7708e3bc8fca5bbee112dac781250083a8a5fe3eff7a314fefe",
+          "tar_pack_wall": 0.40482236100069713,
+          "create": {
+            "wall": 0.024950955994427204,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.015340921992901713,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.4272792919946369,
+            "internal": null
+          },
+          "verified_create_wall": 0.44511423898802605,
+          "selected": {
+            "source/tiny/00/00/item-00000.bin": {
+              "wall": 0.09675850099301897,
+              "internal": null
+            },
+            "source/tiny/08/00/item-02048.bin": {
+              "wall": 0.0869681159965694,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        },
+        {
+          "lane": "zstd-tar",
+          "level": 5,
+          "archive_bytes": 442521,
+          "archive_sha256": "3b5024190c22c39e84c4bf83d6033067156e967e9b7b3b0760eb1bc29403132a",
+          "tar_pack_wall": 0.43516461898980197,
+          "create": {
+            "wall": 0.06292463499994483,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.019543394999345765,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.4844124720111722,
+            "internal": null
+          },
+          "verified_create_wall": 0.5176326489890926,
+          "selected": {
+            "source/tiny/00/00/item-00000.bin": {
+              "wall": 0.08923976999358274,
+              "internal": null
+            },
+            "source/tiny/08/00/item-02048.bin": {
+              "wall": 0.1074405280087376,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        },
+        {
+          "lane": "zstd-tar",
+          "level": 19,
+          "archive_bytes": 435195,
+          "archive_sha256": "2918f3d90fbcf33584fabd26a1390b3920bb6c105f625c07d38498a4192ddc31",
+          "tar_pack_wall": 0.36389031799626537,
+          "create": {
+            "wall": 0.6945646439999109,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.017951732996152714,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.43301979699754156,
+            "internal": null
+          },
+          "verified_create_wall": 1.076406694992329,
+          "selected": {
+            "source/tiny/00/00/item-00000.bin": {
+              "wall": 0.09262847200443503,
+              "internal": null
+            },
+            "source/tiny/08/00/item-02048.bin": {
+              "wall": 0.09100261301500723,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        },
+        {
+          "lane": "zstd-tar",
+          "level": 22,
+          "archive_bytes": 424127,
+          "archive_sha256": "e1da490c84697d84f67e30761e5b5666ad8ce9e5d4746e09f4e6608e2b9171f1",
+          "tar_pack_wall": 0.39907424699049443,
+          "create": {
+            "wall": 6.766770742993685,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.03347130700421985,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.5907281010004226,
+            "internal": null
+          },
+          "verified_create_wall": 7.1993162969884,
+          "selected": {
+            "source/tiny/00/00/item-00000.bin": {
+              "wall": 0.10513621500285808,
+              "internal": null
+            },
+            "source/tiny/08/00/item-02048.bin": {
+              "wall": 0.08705559898226056,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        },
+        {
+          "lane": "zstd-long",
+          "level": 5,
+          "archive_bytes": 453606,
+          "archive_sha256": "f4db2da04f4876075de4cde7bfbc72d175c798742fe96103fa79e2dbf4a86a60",
+          "tar_pack_wall": 0.3710558460006723,
+          "create": {
+            "wall": 0.05020375100139063,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.022824227999080904,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.39484314700530376,
+            "internal": null
+          },
+          "verified_create_wall": 0.44408382500114385,
+          "selected": {
+            "source/tiny/00/00/item-00000.bin": {
+              "wall": 0.08588097601023037,
+              "internal": null
+            },
+            "source/tiny/08/00/item-02048.bin": {
+              "wall": 0.08793728801538236,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        },
+        {
+          "lane": "zstd-long",
+          "level": 19,
+          "archive_bytes": 435378,
+          "archive_sha256": "58fc4c588114bdfa019b2bf443e8ccd6b07595466cd696b4254948834f4b387f",
+          "tar_pack_wall": 0.4485462790034944,
+          "create": {
+            "wall": 0.8652794239897048,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.018468914000550285,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.42040488599741366,
+            "internal": null
+          },
+          "verified_create_wall": 1.3322946169937495,
+          "selected": {
+            "source/tiny/00/00/item-00000.bin": {
+              "wall": 0.09756848498363979,
+              "internal": null
+            },
+            "source/tiny/08/00/item-02048.bin": {
+              "wall": 0.08707587998651434,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        },
+        {
+          "lane": "zstd-long",
+          "level": 22,
+          "archive_bytes": 424064,
+          "archive_sha256": "1b2c61fbc12a7b340da19f91b0f5252d2728520465b437e983a940e1d1831714",
+          "tar_pack_wall": 0.435420278008678,
+          "create": {
+            "wall": 7.6103687940048985,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.0275329169962788,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.46794629900250584,
+            "internal": null
+          },
+          "verified_create_wall": 8.073321989009855,
+          "selected": {
+            "source/tiny/00/00/item-00000.bin": {
+              "wall": 0.11129113798961043,
+              "internal": null
+            },
+            "source/tiny/08/00/item-02048.bin": {
+              "wall": 0.09265978100302164,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        },
+        {
+          "lane": "7z-solid",
+          "level": 9,
+          "archive_bytes": 412328,
+          "archive_sha256": "7154b56df501b7a50bb9c6fb7564be0c924320c4ccde6b6b40cd24fb38c5731e",
+          "tar_pack_wall": 0,
+          "create": {
+            "wall": 1.8190088950068457,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.14011485899391118,
+            "internal": null
+          },
+          "restore": {
+            "wall": 1.5447969529923284,
+            "internal": null
+          },
+          "verified_create_wall": 1.959123754000757,
+          "selected": {
+            "source/tiny/00/00/item-00000.bin": {
+              "wall": 0.13799209200078622,
+              "internal": null
+            },
+            "source/tiny/08/00/item-02048.bin": {
+              "wall": 0.17905453300045338,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        }
+      ]
+    },
+    {
+      "case": "lz4-full",
+      "source_sha256": "b9df5fd240c863462b576f72c8e12b8a16dddd310a0e8109ea10f943f1a0ce79",
+      "tar_sha256": "1994fdcbb31c6f3e79d3c0c4716635b5989a3ed363c8bbac61f30398ca13bd9d",
+      "profiles": [
+        {
+          "profile": "standard",
+          "level": 5,
+          "index_level": 1,
+          "source_files": 71,
+          "source_bytes": 1194701,
+          "original_version": 6,
+          "entries": 82,
+          "original_archive_bytes": 319078,
+          "original_archive_sha256": "d02a111f490715fae67341f5cd625ee8cc07c2432384a5e696d766d1bc990d61",
+          "index_bytes": 6298,
+          "compressed_index_bytes": 2335,
+          "scratch_bytes": 315115,
+          "scratch_sha256": "f2d8c41bf6505e954f1afcf39b492ecef9c7d7f3387f62b72fa0529e8b7885b6",
+          "index_saving": 3963,
+          "index_encode_seconds": 0.0005961700080661103,
+          "index_decode_seconds": 0.00027406300068832934,
+          "lanes": {
+            "transformed_bytes": 2289,
+            "transformed_scratch_bytes": 314435,
+            "transformed_scratch_sha256": "c86d02c72f40921e17f74b49164eff74a6f21c1e93c25de98dd58c4b57136ac7",
+            "transform_seconds": 0.00046101601037662476,
+            "index_encode_seconds": 0.00016183400293812156,
+            "index_decode_seconds": 0.0014932440099073574
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "standard",
+          "level": 5,
+          "index_level": 3,
+          "source_files": 71,
+          "source_bytes": 1194701,
+          "original_version": 6,
+          "entries": 82,
+          "original_archive_bytes": 319078,
+          "original_archive_sha256": "d02a111f490715fae67341f5cd625ee8cc07c2432384a5e696d766d1bc990d61",
+          "index_bytes": 6298,
+          "compressed_index_bytes": 2290,
+          "scratch_bytes": 315070,
+          "scratch_sha256": "70346db46e5fced820edc6acff7746258fd2b9f7188507f09a85e4297d1c1aaf",
+          "index_saving": 4008,
+          "index_encode_seconds": 0.00015583500498905778,
+          "index_decode_seconds": 0.00027931100339628756,
+          "lanes": {
+            "transformed_bytes": 2289,
+            "transformed_scratch_bytes": 314429,
+            "transformed_scratch_sha256": "ac62799f0f3c4cd903bed02c0d93d18f28454e84a356751fcea7917e84f7cb5c",
+            "transform_seconds": 0.00046101601037662476,
+            "index_encode_seconds": 5.014600174035877e-05,
+            "index_decode_seconds": 0.0007592960027977824
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "standard",
+          "level": 5,
+          "index_level": 9,
+          "source_files": 71,
+          "source_bytes": 1194701,
+          "original_version": 6,
+          "entries": 82,
+          "original_archive_bytes": 319078,
+          "original_archive_sha256": "d02a111f490715fae67341f5cd625ee8cc07c2432384a5e696d766d1bc990d61",
+          "index_bytes": 6298,
+          "compressed_index_bytes": 2238,
+          "scratch_bytes": 315018,
+          "scratch_sha256": "b21d00f105b0e2851cf82c72e7ea63e8417d2edfbf06698bab43fc4f54f86cfe",
+          "index_saving": 4060,
+          "index_encode_seconds": 0.00025290199846494943,
+          "index_decode_seconds": 0.0001143830013461411,
+          "lanes": {
+            "transformed_bytes": 2289,
+            "transformed_scratch_bytes": 314411,
+            "transformed_scratch_sha256": "1e20d0ce92c1b80814ff1dc23f62adb09f7dbec165a957cba19987bc73794973",
+            "transform_seconds": 0.00046101601037662476,
+            "index_encode_seconds": 7.536300108768046e-05,
+            "index_decode_seconds": 0.00042776500049512833
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "standard",
+          "level": 5,
+          "index_level": 19,
+          "source_files": 71,
+          "source_bytes": 1194701,
+          "original_version": 6,
+          "entries": 82,
+          "original_archive_bytes": 319078,
+          "original_archive_sha256": "d02a111f490715fae67341f5cd625ee8cc07c2432384a5e696d766d1bc990d61",
+          "index_bytes": 6298,
+          "compressed_index_bytes": 2037,
+          "scratch_bytes": 314817,
+          "scratch_sha256": "a9ec7b94dc4c3d6a1d80f6afd8bc6c567f53ddb85656c8feb924565518d421b6",
+          "index_saving": 4261,
+          "index_encode_seconds": 0.0012741230020765215,
+          "index_decode_seconds": 0.0008218509901780635,
+          "lanes": {
+            "transformed_bytes": 2289,
+            "transformed_scratch_bytes": 314377,
+            "transformed_scratch_sha256": "19fb83bdafa622168487075f1afc808d27453a4be57dacb29dd64d2257328a11",
+            "transform_seconds": 0.00046101601037662476,
+            "index_encode_seconds": 0.0002982099977089092,
+            "index_decode_seconds": 0.0005349479906726629
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "packed",
+          "level": 9,
+          "index_level": 1,
+          "source_files": 71,
+          "source_bytes": 1194701,
+          "original_version": 16,
+          "entries": 82,
+          "original_archive_bytes": 185348,
+          "original_archive_sha256": "f5cc7a61bb733d759c8f04682e84956e9924125fe5f1dd71702bbd11166c48c9",
+          "index_bytes": 5348,
+          "compressed_index_bytes": 1811,
+          "scratch_bytes": 181811,
+          "scratch_sha256": "79a3ebe7f3da0ff3689d8fb72af9af244e9eb57ff6eb9c40b59cab1e25e3923c",
+          "index_saving": 3537,
+          "index_encode_seconds": 0.00011373200686648488,
+          "index_decode_seconds": 0.0003308189916424453,
+          "lanes": {
+            "transformed_bytes": 2262,
+            "transformed_scratch_bytes": 181756,
+            "transformed_scratch_sha256": "b01733adf36e7998868de8deb14c2ef4fae5b19f120dfacdf6a811199106f560",
+            "transform_seconds": 0.00041750099626369774,
+            "index_encode_seconds": 0.00022769399220123887,
+            "index_decode_seconds": 0.0004291580116841942
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "packed",
+          "level": 9,
+          "index_level": 3,
+          "source_files": 71,
+          "source_bytes": 1194701,
+          "original_version": 16,
+          "entries": 82,
+          "original_archive_bytes": 185348,
+          "original_archive_sha256": "f5cc7a61bb733d759c8f04682e84956e9924125fe5f1dd71702bbd11166c48c9",
+          "index_bytes": 5348,
+          "compressed_index_bytes": 1781,
+          "scratch_bytes": 181781,
+          "scratch_sha256": "a4dc934ad9d1389c873dde441b0307dd2285a0f70701a5441b6a44d439033ec1",
+          "index_saving": 3567,
+          "index_encode_seconds": 6.194399611558765e-05,
+          "index_decode_seconds": 9.513400436844677e-05,
+          "lanes": {
+            "transformed_bytes": 2262,
+            "transformed_scratch_bytes": 181755,
+            "transformed_scratch_sha256": "3e3fc9e21ba39d95cdfac69edaba2b0dac644864bf0b96ae5deb78684eae135c",
+            "transform_seconds": 0.00041750099626369774,
+            "index_encode_seconds": 4.2073996155522764e-05,
+            "index_decode_seconds": 0.0003695479972520843
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "plain"
+        },
+        {
+          "profile": "packed",
+          "level": 9,
+          "index_level": 9,
+          "source_files": 71,
+          "source_bytes": 1194701,
+          "original_version": 16,
+          "entries": 82,
+          "original_archive_bytes": 185348,
+          "original_archive_sha256": "f5cc7a61bb733d759c8f04682e84956e9924125fe5f1dd71702bbd11166c48c9",
+          "index_bytes": 5348,
+          "compressed_index_bytes": 1671,
+          "scratch_bytes": 181671,
+          "scratch_sha256": "268e12c1ba1bfdcf5fca668a536f14e0f4461753a46c2b1032c09e5b2cb83ed5",
+          "index_saving": 3677,
+          "index_encode_seconds": 0.0003245389962103218,
+          "index_decode_seconds": 0.00020360699272714555,
+          "lanes": {
+            "transformed_bytes": 2262,
+            "transformed_scratch_bytes": 181728,
+            "transformed_scratch_sha256": "c82b7593bed6aef4f2e1a3d24307a395c9404a0cf0b4f7e629ae23b089c6abad",
+            "transform_seconds": 0.00041750099626369774,
+            "index_encode_seconds": 6.616000609938055e-05,
+            "index_decode_seconds": 0.0003075239947065711
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "plain"
+        },
+        {
+          "profile": "packed",
+          "level": 9,
+          "index_level": 19,
+          "source_files": 71,
+          "source_bytes": 1194701,
+          "original_version": 16,
+          "entries": 82,
+          "original_archive_bytes": 185348,
+          "original_archive_sha256": "f5cc7a61bb733d759c8f04682e84956e9924125fe5f1dd71702bbd11166c48c9",
+          "index_bytes": 5348,
+          "compressed_index_bytes": 1638,
+          "scratch_bytes": 181638,
+          "scratch_sha256": "5500c1f319c7cfcf9a149abd62b0d984a1642341444eaa8e6c85bfd1177b7cdc",
+          "index_saving": 3710,
+          "index_encode_seconds": 0.0013658810057677329,
+          "index_decode_seconds": 0.00010295500396750867,
+          "lanes": {
+            "transformed_bytes": 2262,
+            "transformed_scratch_bytes": 181706,
+            "transformed_scratch_sha256": "d7f54010742d297b3a29b08c0de35038053ef0be0619d5b3c90f3b9dcbe4a380",
+            "transform_seconds": 0.00041750099626369774,
+            "index_encode_seconds": 0.0002364370011491701,
+            "index_decode_seconds": 0.00036468000325839967
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "plain"
+        }
+      ],
+      "peers": [
+        {
+          "lane": "zstd-tar",
+          "level": 1,
+          "archive_bytes": 292087,
+          "archive_sha256": "5eafdc1edc92092fa2d82e0f810847b8ccf85743a4d56eef78e9f64af3a3572b",
+          "tar_pack_wall": 0.008675611999933608,
+          "create": {
+            "wall": 0.021809345998917706,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.0199731329921633,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.023482635006075725,
+            "internal": null
+          },
+          "verified_create_wall": 0.050458090991014615,
+          "selected": {
+            "source/contrib/gen_manual/README.md": {
+              "wall": 0.019642243001726456,
+              "internal": null
+            },
+            "source/programs/bench.c": {
+              "wall": 0.02230283000972122,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        },
+        {
+          "lane": "zstd-tar",
+          "level": 5,
+          "archive_bytes": 244602,
+          "archive_sha256": "9f911b14e605050c5eddbe63933c8005328f2e211cf763446867445952024da3",
+          "tar_pack_wall": 0.007790938005200587,
+          "create": {
+            "wall": 0.027081317006377503,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.012088613992091268,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.020283132005715743,
+            "internal": null
+          },
+          "verified_create_wall": 0.04696086900366936,
+          "selected": {
+            "source/contrib/gen_manual/README.md": {
+              "wall": 0.01857935202133376,
+              "internal": null
+            },
+            "source/programs/bench.c": {
+              "wall": 0.018135214995709248,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        },
+        {
+          "lane": "zstd-tar",
+          "level": 19,
+          "archive_bytes": 207366,
+          "archive_sha256": "6d3fbf3af9b07528e58fadb9709adedf52b7a9ea9112414f6a397d2f60aa125d",
+          "tar_pack_wall": 0.007270043002790771,
+          "create": {
+            "wall": 0.3874133920035092,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.013705193996429443,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.0258934880112065,
+            "internal": null
+          },
+          "verified_create_wall": 0.40838862900272943,
+          "selected": {
+            "source/contrib/gen_manual/README.md": {
+              "wall": 0.022418844993808307,
+              "internal": null
+            },
+            "source/programs/bench.c": {
+              "wall": 0.019347811001352966,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        },
+        {
+          "lane": "zstd-tar",
+          "level": 22,
+          "archive_bytes": 207186,
+          "archive_sha256": "0e39396c6c89a4f290d6dc34f8d9c35f9f9211a43270e92c4e95021101be08a0",
+          "tar_pack_wall": 0.007585106999613345,
+          "create": {
+            "wall": 0.46226638100051787,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.012287916004424915,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.023356215009698644,
+            "internal": null
+          },
+          "verified_create_wall": 0.4821394040045561,
+          "selected": {
+            "source/contrib/gen_manual/README.md": {
+              "wall": 0.018179696999141015,
+              "internal": null
+            },
+            "source/programs/bench.c": {
+              "wall": 0.017521214016596787,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        },
+        {
+          "lane": "zstd-long",
+          "level": 5,
+          "archive_bytes": 246046,
+          "archive_sha256": "7fb0e100ff87af1a258ec377ea520e2512f7c55339964719a352b99c79f0f490",
+          "tar_pack_wall": 0.007190181000623852,
+          "create": {
+            "wall": 0.03363947500474751,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.015950679007801227,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.020101097004953772,
+            "internal": null
+          },
+          "verified_create_wall": 0.05678033501317259,
+          "selected": {
+            "source/contrib/gen_manual/README.md": {
+              "wall": 0.019134867994580418,
+              "internal": null
+            },
+            "source/programs/bench.c": {
+              "wall": 0.019048743997700512,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        },
+        {
+          "lane": "zstd-long",
+          "level": 19,
+          "archive_bytes": 207277,
+          "archive_sha256": "41842c7a5cd6dca286b36e52dafe596af4b9cc0c62dd4c12fe232ee16ef05b71",
+          "tar_pack_wall": 0.007537956000305712,
+          "create": {
+            "wall": 0.40183636400615796,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.014661177003290504,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.028075908005121164,
+            "internal": null
+          },
+          "verified_create_wall": 0.4240354970097542,
+          "selected": {
+            "source/contrib/gen_manual/README.md": {
+              "wall": 0.02062359100091271,
+              "internal": null
+            },
+            "source/programs/bench.c": {
+              "wall": 0.019832621997920796,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        },
+        {
+          "lane": "zstd-long",
+          "level": 22,
+          "archive_bytes": 207132,
+          "archive_sha256": "7a61c5e056d5cf45233b5eba2021815606bab95de5fe630fe588dfee051c00d0",
+          "tar_pack_wall": 0.00844565499573946,
+          "create": {
+            "wall": 0.5055865699978312,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.012363819987513125,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.02421037500607781,
+            "internal": null
+          },
+          "verified_create_wall": 0.5263960449810838,
+          "selected": {
+            "source/contrib/gen_manual/README.md": {
+              "wall": 0.017902674007928,
+              "internal": null
+            },
+            "source/programs/bench.c": {
+              "wall": 0.017307186004472896,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        },
+        {
+          "lane": "7z-solid",
+          "level": 9,
+          "archive_bytes": 202155,
+          "archive_sha256": "76624218a3931262e4d057d3204be1b809e3566670e78314a7c243d5ab531071",
+          "tar_pack_wall": 0,
+          "create": {
+            "wall": 0.40008872000908013,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.09630931199353654,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.13575292599853128,
+            "internal": null
+          },
+          "verified_create_wall": 0.4963980320026167,
+          "selected": {
+            "source/contrib/gen_manual/README.md": {
+              "wall": 0.08792565199837554,
+              "internal": null
+            },
+            "source/programs/bench.c": {
+              "wall": 0.0944659990054788,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        }
+      ]
+    },
+    {
+      "case": "libarchive-full",
+      "source_sha256": "42b832604c90f656c03dc9677ecbf5dac16b5dd42e55def940c34df9067f56c9",
+      "tar_sha256": "f3d1e126801404297c4c48b8c4117d6e67dfd8f5cc493c11b86b2dcd022b6983",
+      "profiles": [
+        {
+          "profile": "standard",
+          "level": 5,
+          "index_level": 1,
+          "source_files": 804,
+          "source_bytes": 8006057,
+          "original_version": 6,
+          "entries": 817,
+          "original_archive_bytes": 2132375,
+          "original_archive_sha256": "c3ce794704ce731129a46648497d0755186732cabd0e83789638fe9e179403d4",
+          "index_bytes": 79751,
+          "compressed_index_bytes": 23021,
+          "scratch_bytes": 2075645,
+          "scratch_sha256": "73a2fee7bcf2bd6e71e595215ff58b073d2a5c372c2c9d78928d1e5805c8a589",
+          "index_saving": 56730,
+          "index_encode_seconds": 0.00039908199687488377,
+          "index_decode_seconds": 0.001532021997263655,
+          "lanes": {
+            "transformed_bytes": 23479,
+            "transformed_scratch_bytes": 2067558,
+            "transformed_scratch_sha256": "16db036ef703512fe452717fe915c510fa2ee32c85bd8c8403593aaee9b27e23",
+            "transform_seconds": 0.005580784010817297,
+            "index_encode_seconds": 0.0002584100002422929,
+            "index_decode_seconds": 0.015310190996387973
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "standard",
+          "level": 5,
+          "index_level": 3,
+          "source_files": 804,
+          "source_bytes": 8006057,
+          "original_version": 6,
+          "entries": 817,
+          "original_archive_bytes": 2132375,
+          "original_archive_sha256": "c3ce794704ce731129a46648497d0755186732cabd0e83789638fe9e179403d4",
+          "index_bytes": 79751,
+          "compressed_index_bytes": 22938,
+          "scratch_bytes": 2075562,
+          "scratch_sha256": "6f0b2e760f06dc2ac49715e53cd0a2544a3a11f8bb26be649658e9b9fdd949d4",
+          "index_saving": 56813,
+          "index_encode_seconds": 0.0004833089915337041,
+          "index_decode_seconds": 0.0013493570004357025,
+          "lanes": {
+            "transformed_bytes": 23479,
+            "transformed_scratch_bytes": 2067301,
+            "transformed_scratch_sha256": "f42799fa2ac16a3dd69ae723d46439ec806fb0392dc9c980446b37a7cd805ce2",
+            "transform_seconds": 0.005580784010817297,
+            "index_encode_seconds": 0.00022961701324675232,
+            "index_decode_seconds": 0.011073827001382597
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "standard",
+          "level": 5,
+          "index_level": 9,
+          "source_files": 804,
+          "source_bytes": 8006057,
+          "original_version": 6,
+          "entries": 817,
+          "original_archive_bytes": 2132375,
+          "original_archive_sha256": "c3ce794704ce731129a46648497d0755186732cabd0e83789638fe9e179403d4",
+          "index_bytes": 79751,
+          "compressed_index_bytes": 21677,
+          "scratch_bytes": 2074301,
+          "scratch_sha256": "7ff2c7370ce15bed6b318c495197b73847b37850a44022b71a6a570b729a7480",
+          "index_saving": 58074,
+          "index_encode_seconds": 0.0015522329922532663,
+          "index_decode_seconds": 0.00063730200054124,
+          "lanes": {
+            "transformed_bytes": 23479,
+            "transformed_scratch_bytes": 2066799,
+            "transformed_scratch_sha256": "687e7774c547ff32e9a3a9c0feac3bc5e75bbf506f9be98d8c1a709fab297ef2",
+            "transform_seconds": 0.005580784010817297,
+            "index_encode_seconds": 0.0003099979949183762,
+            "index_decode_seconds": 0.0032616440003039315
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "standard",
+          "level": 5,
+          "index_level": 19,
+          "source_files": 804,
+          "source_bytes": 8006057,
+          "original_version": 6,
+          "entries": 817,
+          "original_archive_bytes": 2132375,
+          "original_archive_sha256": "c3ce794704ce731129a46648497d0755186732cabd0e83789638fe9e179403d4",
+          "index_bytes": 79751,
+          "compressed_index_bytes": 19345,
+          "scratch_bytes": 2071969,
+          "scratch_sha256": "1a22993855fddd98e981710a67a5147477c30243e7e87d353b712a39aac82cc7",
+          "index_saving": 60406,
+          "index_encode_seconds": 0.022040287993149832,
+          "index_decode_seconds": 0.002069875001325272,
+          "lanes": {
+            "transformed_bytes": 23479,
+            "transformed_scratch_bytes": 2066452,
+            "transformed_scratch_sha256": "e4ea6c4fbe39aa71d26d3d301baa4213429f0e15c06d4f84a3db30ac8741ad8f",
+            "transform_seconds": 0.005580784010817297,
+            "index_encode_seconds": 0.0023523909912910312,
+            "index_decode_seconds": 0.003325409008539282
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "packed",
+          "level": 9,
+          "index_level": 1,
+          "source_files": 804,
+          "source_bytes": 8006057,
+          "original_version": 16,
+          "entries": 817,
+          "original_archive_bytes": 953880,
+          "original_archive_sha256": "e406d5ba6e0e2baaf41ae075686e6761d92f45a9d31e51cfe23beeae1242606c",
+          "index_bytes": 68671,
+          "compressed_index_bytes": 17229,
+          "scratch_bytes": 902438,
+          "scratch_sha256": "fd64b9d72c8728ff1541cf2107eea50b975ef5c1b36a50348c174c2a22f14628",
+          "index_saving": 51442,
+          "index_encode_seconds": 0.000323489002767019,
+          "index_decode_seconds": 0.0008020210079848766,
+          "lanes": {
+            "transformed_bytes": 23224,
+            "transformed_scratch_bytes": 900934,
+            "transformed_scratch_sha256": "641bfa582a980c0dae55e43a260a8c2ff063c059eea939cbe60c26b78723931f",
+            "transform_seconds": 0.005700030000298284,
+            "index_encode_seconds": 0.00024860500707291067,
+            "index_decode_seconds": 0.004318858991609886
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "packed",
+          "level": 9,
+          "index_level": 3,
+          "source_files": 804,
+          "source_bytes": 8006057,
+          "original_version": 16,
+          "entries": 817,
+          "original_archive_bytes": 953880,
+          "original_archive_sha256": "e406d5ba6e0e2baaf41ae075686e6761d92f45a9d31e51cfe23beeae1242606c",
+          "index_bytes": 68671,
+          "compressed_index_bytes": 16931,
+          "scratch_bytes": 902140,
+          "scratch_sha256": "19d267eba51dd7afdb47e0b070eff25992603fda4949d14235bfff5f93785141",
+          "index_saving": 51740,
+          "index_encode_seconds": 0.000479304013424553,
+          "index_decode_seconds": 0.00037757999962195754,
+          "lanes": {
+            "transformed_bytes": 23224,
+            "transformed_scratch_bytes": 900678,
+            "transformed_scratch_sha256": "2e583f2fa114eb73fe3cb8c2f666c22fd394e04c488c174d55485fd1a052666e",
+            "transform_seconds": 0.005700030000298284,
+            "index_encode_seconds": 0.00011634500697255135,
+            "index_decode_seconds": 0.004139098004088737
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "packed",
+          "level": 9,
+          "index_level": 9,
+          "source_files": 804,
+          "source_bytes": 8006057,
+          "original_version": 16,
+          "entries": 817,
+          "original_archive_bytes": 953880,
+          "original_archive_sha256": "e406d5ba6e0e2baaf41ae075686e6761d92f45a9d31e51cfe23beeae1242606c",
+          "index_bytes": 68671,
+          "compressed_index_bytes": 15594,
+          "scratch_bytes": 900803,
+          "scratch_sha256": "767aa33ab183e41eca27b2261578b6f535dcc3a7f98b89a96e04e10cedfc3739",
+          "index_saving": 53077,
+          "index_encode_seconds": 0.0010152819886570796,
+          "index_decode_seconds": 0.0006422100123018026,
+          "lanes": {
+            "transformed_bytes": 23224,
+            "transformed_scratch_bytes": 900174,
+            "transformed_scratch_sha256": "005a798c0318943ea70e8f9c1dc92900b2a4038141523d6aaa028b7990f36e58",
+            "transform_seconds": 0.005700030000298284,
+            "index_encode_seconds": 0.00027264100208412856,
+            "index_decode_seconds": 0.0027408669993747026
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        },
+        {
+          "profile": "packed",
+          "level": 9,
+          "index_level": 19,
+          "source_files": 804,
+          "source_bytes": 8006057,
+          "original_version": 16,
+          "entries": 817,
+          "original_archive_bytes": 953880,
+          "original_archive_sha256": "e406d5ba6e0e2baaf41ae075686e6761d92f45a9d31e51cfe23beeae1242606c",
+          "index_bytes": 68671,
+          "compressed_index_bytes": 15224,
+          "scratch_bytes": 900433,
+          "scratch_sha256": "c5289af6bb9e0aca2c38feaddf450ef6195ce8267c1f7c6b44f5c0862cc24f46",
+          "index_saving": 53447,
+          "index_encode_seconds": 0.017827395990025252,
+          "index_decode_seconds": 0.0006596560124307871,
+          "lanes": {
+            "transformed_bytes": 23224,
+            "transformed_scratch_bytes": 899823,
+            "transformed_scratch_sha256": "bd71caeb98acbd677f79758b199f8dfd3a4ece4b4169f8d75bef15fbbc043239",
+            "transform_seconds": 0.005700030000298284,
+            "index_encode_seconds": 0.002890003001084551,
+            "index_decode_seconds": 0.0027086890040664002
+          },
+          "complete_exact_original_wire_and_full_selected": true,
+          "chosen_layout_at_this_effort": "lanes"
+        }
+      ],
+      "peers": [
+        {
+          "lane": "zstd-tar",
+          "level": 1,
+          "archive_bytes": 1475504,
+          "archive_sha256": "a51c08392df53f7b52f5dfa3b2da43f2f3dbaa635dc0a988c246fa899e793316",
+          "tar_pack_wall": 0.07849226400139742,
+          "create": {
+            "wall": 0.035512788002961315,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.02917365099710878,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.11107108398573473,
+            "internal": null
+          },
+          "verified_create_wall": 0.1431787030014675,
+          "selected": {
+            "source/cat/bsdcat.c": {
+              "wall": 0.046973545002401806,
+              "internal": null
+            },
+            "source/libarchive/test/test_read_format_cpio_odc.c": {
+              "wall": 0.04374492200440727,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        },
+        {
+          "lane": "zstd-tar",
+          "level": 5,
+          "archive_bytes": 1197376,
+          "archive_sha256": "48eb8b8477f2becdd0b78e8eb250bd261cc82d103279a92842bd787db47ca4da",
+          "tar_pack_wall": 0.07210542500251904,
+          "create": {
+            "wall": 0.07129583299683873,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.028913337999256328,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.10192937600368168,
+            "internal": null
+          },
+          "verified_create_wall": 0.1723145959986141,
+          "selected": {
+            "source/cat/bsdcat.c": {
+              "wall": 0.043180540000321344,
+              "internal": null
+            },
+            "source/libarchive/test/test_read_format_cpio_odc.c": {
+              "wall": 0.039485122993937694,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        },
+        {
+          "lane": "zstd-tar",
+          "level": 19,
+          "archive_bytes": 942302,
+          "archive_sha256": "0e9f8ed9e9bf9552a3e5bc6bae91b57e483776c77d1e844fda56ba6cc88c7107",
+          "tar_pack_wall": 0.11766691399679985,
+          "create": {
+            "wall": 2.8127795809996314,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.033045337986550294,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.1102573159878375,
+            "internal": null
+          },
+          "verified_create_wall": 2.9634918329829816,
+          "selected": {
+            "source/cat/bsdcat.c": {
+              "wall": 0.04298084900074173,
+              "internal": null
+            },
+            "source/libarchive/test/test_read_format_cpio_odc.c": {
+              "wall": 0.05219405400566757,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        },
+        {
+          "lane": "zstd-tar",
+          "level": 22,
+          "archive_bytes": 938932,
+          "archive_sha256": "96224e32ff63719c6eea4eaa0c05f5c73fc9aa4b366a0715d118ac7f88fa19d1",
+          "tar_pack_wall": 0.0771042300038971,
+          "create": {
+            "wall": 4.698198876998504,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.030632059002527967,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.10603142200852744,
+            "internal": null
+          },
+          "verified_create_wall": 4.805935166004929,
+          "selected": {
+            "source/cat/bsdcat.c": {
+              "wall": 0.055910608993144706,
+              "internal": null
+            },
+            "source/libarchive/test/test_read_format_cpio_odc.c": {
+              "wall": 0.04172946901235264,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        },
+        {
+          "lane": "zstd-long",
+          "level": 5,
+          "archive_bytes": 1197045,
+          "archive_sha256": "6487244052c35a0d3f51459c2dff4fea6df702f1cdc19ca435e45e3474cdbf29",
+          "tar_pack_wall": 0.07857274598791264,
+          "create": {
+            "wall": 0.0768473969947081,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.032629153996822424,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.09742208299576305,
+            "internal": null
+          },
+          "verified_create_wall": 0.18804929697944317,
+          "selected": {
+            "source/cat/bsdcat.c": {
+              "wall": 0.04239499699906446,
+              "internal": null
+            },
+            "source/libarchive/test/test_read_format_cpio_odc.c": {
+              "wall": 0.0432663960091304,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        },
+        {
+          "lane": "zstd-long",
+          "level": 19,
+          "archive_bytes": 941503,
+          "archive_sha256": "ed13fef40531d46a0169057fd056db70ca72593f755afa2490d852e6dba90098",
+          "tar_pack_wall": 0.07610892700904515,
+          "create": {
+            "wall": 3.14842084000702,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.03866435198870022,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.11283120799635071,
+            "internal": null
+          },
+          "verified_create_wall": 3.2631941190047655,
+          "selected": {
+            "source/cat/bsdcat.c": {
+              "wall": 0.04157186999509577,
+              "internal": null
+            },
+            "source/libarchive/test/test_read_format_cpio_odc.c": {
+              "wall": 0.04118641700188164,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        },
+        {
+          "lane": "zstd-long",
+          "level": 22,
+          "archive_bytes": 938604,
+          "archive_sha256": "08e6dcbbbc1ff5599bbb4bb72c2efcd928c188c07cb252450f47a6a0e581a40d",
+          "tar_pack_wall": 0.07884730599471368,
+          "create": {
+            "wall": 5.1251358590088785,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.03267259999120142,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.10165425499144476,
+            "internal": null
+          },
+          "verified_create_wall": 5.236655764994794,
+          "selected": {
+            "source/cat/bsdcat.c": {
+              "wall": 0.057750916996155865,
+              "internal": null
+            },
+            "source/libarchive/test/test_read_format_cpio_odc.c": {
+              "wall": 0.0405962569930125,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        },
+        {
+          "lane": "7z-solid",
+          "level": 9,
+          "archive_bytes": 914437,
+          "archive_sha256": "b924534f38ac4136583eb1063c6e1ab0f64ad2a3fe550e173f7f3b0719813750",
+          "tar_pack_wall": 0,
+          "create": {
+            "wall": 2.9604834740021033,
+            "internal": null
+          },
+          "verify": {
+            "wall": 0.14566918399941642,
+            "internal": null
+          },
+          "restore": {
+            "wall": 0.46844164301001,
+            "internal": null
+          },
+          "verified_create_wall": 3.1061526580015197,
+          "selected": {
+            "source/cat/bsdcat.c": {
+              "wall": 0.10024580500612501,
+              "internal": null
+            },
+            "source/libarchive/test/test_read_format_cpio_odc.c": {
+              "wall": 0.11997808600426652,
+              "internal": null
+            }
+          },
+          "full_exact": true
+        }
+      ]
+    }
+  ]
+}

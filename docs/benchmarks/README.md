@@ -21,6 +21,7 @@ defines equal settings, complete container bytes, correctness and uncertainty.
 | [Native CPU decimal inverse development](cpu-native-decimal-inverse-dec05.json) | 76 paired exact inverse cases, 180 native readback outcomes and ten complete folder runs |
 | [Bounded CPU grouped-member development](cpu-grouped-member-dec06.json) | Six cohorts, 270 indexed lab images, 162 actual application outcomes and 36 complete grouped native scratch images |
 | [Native CPU packed-density development](cpu-native-packed-dec06.json) | Six independently restored native trees, 90 matched peer outcomes, 36 rejected workspace trials, 72 + 56 folder regression outcomes and exact prior-profile replays |
+| [CPU compact-index research](cpu-compact-index-dec06.json) | Nine cohorts, 72 exact plain and 72 exact lane scratch images, 42 new actual complete long-window/ordinary peer workflows |
 
 Neutron records preserve source, binary, corpus and tool identities, every
 observation and actual completion time. Payloads remain in RAM. Comparative

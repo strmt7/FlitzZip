@@ -210,16 +210,29 @@ ranges (56 additional exact outcomes); every recheck range,
 all 70 standard controls and all 120 practical controls
 overlap. Physical timing remains unqualified.
 [Detailed implementation and evidence](docs/development/grouped-member-research.md)
-Next, measure complete native index-only compression on
-the frozen packed and ordinary source/opaque folders plus
-independent full upstream trees, including the full envelope
-and exact independent reconstruction. Separately evaluate
-bounded earlier same-path literal references with exact
-deduplication on original multi-revision source trees against
-actual long-window Zstd and existing native dedup/packed
-profiles. Require broad source-matched complete size and
-readback improvements before any new product layout; neither
-candidate is yet a product feature.
+The independent native index-only study now covers nine
+complete real/synthetic folder cohorts, 72 exact plain-frame
+and 72 exact metadata-lane scratch images, plus 42 actual
+long-window and new ordinary peer workflows. Fixed effort-nine
+plain index compression wins complete size on eight of nine
+against strongest Zstd. A bounded exact lane representation,
+selected only for another 3% stored-index reduction, makes
+the nine packed scratch archives smaller than all measured
+Zstd and solid 7z peers, including both opaque controls
+(narrow margins retained). It saves another 40.24% of
+aggregate stored index bytes versus plain frames. Advance an
+explicit CPU-only compact-index option, preserving prior wire
+when unselected, with a bounded 4 KiB–8 MiB index range,
+one configured pinned-runtime frame, exact original index
+recovery and optional lane inverse. Product qualification and
+the actual native size comparison remain required.
+[Complete index research and promotion plan](docs/development/compact-index-research.md)
+Separately evaluate bounded earlier same-path literal
+references with exact deduplication on original multi-revision
+source trees against actual long-window Zstd and existing
+native dedup/packed profiles. Require broad source-matched
+complete size and readback improvements before any new
+historical-reference product layout.
 Keep defaults unchanged and defer physical CPU/GPU
 qualification until the reference machine is available.
 [Reusable engine checkpoint](docs/development/structured-profile-promotion.md#reusable-engine-checkpoint)
