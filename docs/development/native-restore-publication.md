@@ -91,7 +91,10 @@ checks the native spelling and reads back exact bytes. Wine's separate
 very-long-root canonicalization and final directory relativization
 limits prevent it from qualifying that full long-path merge; the
 existing hosted package matched-digest test remains the end-to-end
-Windows gate. All 27 focused tests, independent prior/current native
+Windows gate. The corrective commit `c5ddcd0` passed that actual
+package step and the full hosted CPU workflow `47618856953`,
+including portable/installed restoration, GUI and non-installed
+research. All 27 focused tests, independent prior/current native
 wire fixtures, three matched-digest normal final restores and 21
 staged frozen-cohort outcomes pass locally with exact archive/readback
 hashes. [Correction receipt](../benchmarks/cpu-native-staged-long-path-dec06.json).

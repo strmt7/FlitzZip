@@ -314,8 +314,9 @@ measure final merge work with native and compatibility formats.
 The first hosted package restore exposed lost extended-length path
 spelling for a staged native member. The narrow correction preserves
 the admitted Windows I/O path, with actual long private-member
-readback and the existing hosted full-merge gate. Requalify before
-promoting further publication changes.
+readback and the existing hosted full-merge gate. Corrective commit
+`c5ddcd0` passed the full hosted CPU package workflow; resume further
+publication changes independently.
 Then evaluate bounded literal-layout and earlier-alias/renamed-base
 candidate policies using complete exact version-18 images, with
 existing default/practical/density bytes unchanged until measured
@@ -326,8 +327,12 @@ histories, but native density remains 7.18–17.98% larger than the peer's
 method 5. Earlier native full/selected
 density recovery has a large timing advantage over method 5, with
 physical and matched timing deferred. Retain both size/speed losses.
-First measure the existing hybrid prefix/density slab policy grid;
-then alternate placement and earlier-base research.
+The 64 actual hybrid policy workflows are now exact (48 formed,
+16 opaque no candidate; 12 prior baseline hashes exact). Fixed
+prefix9/density1/5/9 complete hashes match on all six lanes but
+timing is mixed, so no numeric hybrid promotion. Next compare
+standard slab + explicit PPMd trial subsets and exact exhaustive
+order, then alternate placement and earlier-base research.
 [Stronger peer and policy plan](docs/development/versioned-member-research.md#stronger-versioned-archive-peer).
 The unadjusted official Zstd 1.6 `--max` workspace estimate is
 16.005 GiB, beyond current available memory; defer that tier.

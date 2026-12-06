@@ -732,6 +732,45 @@ without changing the version-18 recipe.
 
 [Complete Zpaqfranz peer receipt](../benchmarks/cpu-native-history-zpaqfranz-peer-dec06.json).
 
+### Existing hybrid effort grid
+
+The 64 actual candidate-only workflows independently vary prefix
+and slab effort without changing the product or wire. All 48 formed
+archives recover complete and two selected originals independently
+and through the current reader; all 16 opaque trials form no candidate.
+The six practical and six density baseline hashes match exactly.
+
+| History / slab | Prefix 9 / standard 9 bytes / time | Prefix 9 / density 1 bytes / time | Prefix 19 / density 1 bytes / time | Prefix 22 / density 9 bytes / time |
+| --- | ---: | ---: | ---: | ---: |
+| Authored / 4 MiB | 2,201,439 / 6.097 s | 1,605,104 / 33.006 s | 1,598,369 / 31.833 s | 1,598,320 / 32.727 s |
+| Zstd / 4 MiB | 992,903 / 2.039 s | 800,927 / 13.129 s | 792,204 / 14.064 s | 792,097 / 14.963 s |
+| LZ4 / 4 MiB | 382,543 / 0.795 s | 324,842 / 4.353 s | 318,679 / 4.380 s | 318,607 / 5.021 s |
+| Authored / 1 MiB | 2,294,663 / 6.726 s | 1,701,424 / 24.626 s | 1,694,677 / 25.101 s | 1,694,623 / 26.310 s |
+| Zstd / 1 MiB | 1,054,030 / 1.734 s | 841,809 / 10.931 s | 833,078 / 12.612 s | 832,974 / 12.218 s |
+| LZ4 / 1 MiB | 406,050 / 0.717 s | 332,165 / 3.857 s | 325,992 / 4.159 s | 325,923 / 4.619 s |
+
+At fixed prefix effort 9, density slab efforts 1, 5 and 9
+produce identical complete archive SHA-256 values on all six formed
+lanes, with mixed timing. Prefix effort 19 nearly reproduces the
+density sizes but is not a broad practical speed improvement.
+The prefix-9/portfolio-1 candidate is also expensive: 26.476 /
+11.268 / 3.886 s at 4 MiB, with larger archives than the strongest
+measured standalone Zstd. Do not promote any numeric hybrid alone.
+
+The next high-value independent test is to avoid unnecessary
+full slab portfolio work for a text-like literal: use the existing
+standard CPU candidate as the actual byte ceiling and compare
+explicit one/two/four PPMd order trials. The existing exhaustive
+6/8/10/12 density selection and product policies remain unchanged.
+Also test descending exhaustive order with the same lowest-order
+internal tie preference and strict external incumbent gain, requiring
+byte-identical output before any general refactor. The history recipe
+already supports PPMd blocks, so no wire expansion or GPU change
+is needed. Compare complete native candidate and actual product
+fallback, not isolated codec sizes.
+
+[Complete hybrid policy receipt](../benchmarks/cpu-native-history-hybrid-policy-dec06.json).
+
 ### 4. Acceptance gate
 
 Repeat all four original histories, both slab targets, independently

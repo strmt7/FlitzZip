@@ -34,6 +34,7 @@ defines equal settings, complete container bytes, correctness and uncertainty.
 | [Native staged restore publication](cpu-native-staged-restore-dec06.json) | 98 baseline, 196 matched and 30 repeated direct restore workflows, eight density archives, nine folders and 70/120 ordinary control runs, exact output |
 | [Native staged long-path correction](cpu-native-staged-long-path-dec06.json) | Hosted Windows failure correction, four extended private-member readbacks, three matched-digest CLI and 21 frozen staged restore outcomes |
 | [Native history Zpaqfranz peer](cpu-native-history-zpaqfranz-peer-dec06.json) | 20 complete exact current-release journaled archive workflows, five methods, all four frozen histories and prior native/Zstd/7z comparisons |
+| [Native history hybrid policy research](cpu-native-history-hybrid-policy-dec06.json) | 64 actual existing codec policy trials, 48 independently exact formed archives, 16 opaque no-candidate results, both prior baseline hashes and six exact numeric-effort lanes |
 
 Neutron records preserve source, binary, corpus and tool identities, every
 observation and actual completion time. Payloads remain in RAM. Comparative
