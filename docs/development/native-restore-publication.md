@@ -183,8 +183,12 @@ API. The fixture now uses its existing private file's recorded clock
 value minus 48 hours, as in other Windows timestamp tests. It still
 requires exact preserved time after publication; no production source
 or archive behavior changes. The corrected timestamp, cancellation and
-extended native private-member tests pass locally. The corrected hosted
-package workflow is the subsequent CPU qualification gate.
+extended native private-member tests pass locally. Corrective commit
+`74e77de` passes the full manually dispatched hosted CPU package
+[workflow 47625873725](https://github.com/strmt7/FlitzZip/actions/runs/47625873725),
+including the actual portable/installed restoration and GUI/research
+checks. Lint and component contracts also pass. Physical Windows
+storage and performance qualification remain separate.
 
 ## Follow-up: measure residual final merge cost
 

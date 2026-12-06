@@ -8,10 +8,12 @@
 #include "core/file_publish.hpp"
 #include "core/host_memory_budget.hpp"
 #include "core/integrity.hpp"
+#include "core/ppmd_codec.hpp"
 #include "core/result.hpp"
 #include "zstd/zstd_prefix_codec.hpp"
 
 #include <algorithm>
+#include <array>
 #include <fstream>
 #include <optional>
 #include <span>
@@ -81,6 +83,28 @@ GpuCodecOptions slab_codec(const ProgressCheckpoint& checkpoint, const HistoryCa
     return options;
 }
 
+// Purpose: Borrow a fixed explicit PPMd trial subset for history research.
+// Inputs: Non-default research policy. Outputs: Admitted order sequence or ArchiveError.
+std::span<const unsigned> history_ppmd_orders(HistoryPpmdTrials policy) {
+    static constexpr std::array<unsigned, 4> ascending{6U, 8U, 10U, 12U};
+    static constexpr std::array<unsigned, 4> descending{12U, 10U, 8U, 6U};
+    static constexpr std::array<unsigned, 1> high{12U};
+    static constexpr std::array<unsigned, 2> high_pair{10U, 12U};
+    switch (policy) {
+    case HistoryPpmdTrials::AllAscending:
+        return ascending;
+    case HistoryPpmdTrials::AllDescending:
+        return descending;
+    case HistoryPpmdTrials::Order12:
+        return high;
+    case HistoryPpmdTrials::Orders10And12:
+        return high_pair;
+    case HistoryPpmdTrials::CodecDefault:
+        break;
+    }
+    throw ArchiveError("unknown explicit history PPMd policy");
+}
+
 // Purpose: Ensure the bounded source spool, candidate, recipe and sequential codec estimates fit.
 // Inputs: Admitted manifest, target literal slab size, private candidate pathname and explicit codec policy.
 // Outputs: Eligibility for optional work.
@@ -113,7 +137,9 @@ bool history_eligible(const Manifest& manifest, std::uint32_t target, const std:
     const auto slab = std::max<std::uint64_t>(target, largest);
     const auto codec = slab_codec({}, policy);
     const auto workspace = cpu_encode_workspace_estimate(slab, cpu_archive_codec_options(codec), 1U);
-    const auto slab_memory = 3ULL * slab + workspace.per_window_bytes + workspace.per_worker_bytes;
+    const auto explicit_ppmd =
+        policy.ppmd_trials == HistoryPpmdTrials::CodecDefault ? 0U : slab + estimate_native_ppmd_encode_workspace(slab);
+    const auto slab_memory = 3ULL * slab + workspace.per_window_bytes + workspace.per_worker_bytes + explicit_ppmd;
     return metadata + std::max(prefix, slab_memory) <= memory;
 }
 
@@ -339,13 +365,43 @@ void emit_slab(HistoryPlan& plan, std::ostream& output, std::uint64_t& cursor, c
     cursor += payload.size();
 }
 
+// Purpose: Encode one literal slab using ordinary policy or an explicitly measured PPMd subset.
+// Inputs: Owned bytes, existing CPU-only codec options and explicit trial selection.
+// Outputs: Complete ordinary or strictly smaller PPMd payload; research never changes the default path.
+EncodedChunk encode_history_slab(std::vector<std::byte> bytes, const GpuCodecOptions& options,
+                                 HistoryPpmdTrials policy) {
+    if (policy == HistoryPpmdTrials::CodecDefault) {
+        return encode_owned_chunk(std::move(bytes), options);
+    }
+    auto baseline = cpu_archive_codec_options(options);
+    baseline.cpu_ppmd = false;
+    auto encoded = encode_chunk_cpu(bytes, baseline);
+    if (encoded.blocks.size() != 1U || encoded.gpu_used) {
+        throw ArchiveError("history explicit PPMd slab codec geometry differs");
+    }
+    auto& block = encoded.blocks.front();
+    if (bytes.size() < kMinArchiveBlockBytes || block.kind == BlockKind::Fill || block.kind == BlockKind::Pattern ||
+        block.kind == BlockKind::GpuSparsePattern) {
+        return encoded;
+    }
+    auto candidate = select_native_ppmd_payload_with_orders(bytes, block.encoded_len, history_ppmd_orders(policy),
+                                                            baseline.encode_checkpoint);
+    if (candidate) {
+        block.kind = BlockKind::CpuPpmd;
+        block.fill_value = 0U;
+        block.encoded_len = static_cast<std::uint32_t>(candidate->size());
+        encoded.payload = std::move(*candidate);
+    }
+    return encoded;
+}
+
 // Purpose: Encode a complete group using the requested existing CPU methods without storing unprofitable shared raw
 // slabs. Inputs: Literal bytes, original slice IDs and bounded CPU policy. Outputs: One compressed slab or individual
 // raw slabs.
 void encode_slab(HistoryPlan& plan, std::ostream& output, std::uint64_t& cursor, std::vector<std::byte> bytes,
-                 std::span<const std::uint32_t> ids, const GpuCodecOptions& options) {
+                 std::span<const std::uint32_t> ids, const GpuCodecOptions& options, HistoryPpmdTrials ppmd_trials) {
     const auto checksum = crc32(bytes);
-    const auto encoded = encode_owned_chunk(std::move(bytes), options);
+    const auto encoded = encode_history_slab(std::move(bytes), options, ppmd_trials);
     if (encoded.blocks.size() != 1U || encoded.gpu_used) {
         throw ArchiveError("history literal slab codec geometry differs");
     }
@@ -394,7 +450,7 @@ void write_literal_slabs(HistoryPlan& plan, HistorySpool& spool, std::ostream& o
     const auto flush = [&] {
         if (!group.empty()) {
             invoke_archive_checkpoint(checkpoint);
-            encode_slab(plan, output, cursor, std::move(bytes), group, options);
+            encode_slab(plan, output, cursor, std::move(bytes), group, options, policy.ppmd_trials);
             bytes.clear();
             group.clear();
         }
@@ -488,6 +544,9 @@ bool try_write_history_candidate(const Manifest& manifest, const std::vector<std
                                  const CompressOptions& options, const std::filesystem::path& candidate,
                                  const ProgressCheckpoint& checkpoint, const HistoryCandidatePolicy& policy) {
     validate_native_compression_policy(policy.slab_mode, policy.slab_effort, false, true);
+    if (policy.ppmd_trials != HistoryPpmdTrials::CodecDefault) {
+        static_cast<void>(history_ppmd_orders(policy.ppmd_trials));
+    }
     const auto target = options.block_size <= kHistorySmallSlabBytes ? kHistorySmallSlabBytes : kHistoryLargeSlabBytes;
     if (!history_eligible(manifest, target, candidate, policy)) {
         return false;

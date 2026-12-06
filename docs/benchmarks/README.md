@@ -36,6 +36,7 @@ defines equal settings, complete container bytes, correctness and uncertainty.
 | [Direct final quarantine merge](cpu-direct-quarantine-merge-dec06.json) | 196 native, 56 ZIP/TAR.ZST/7z and 50 repeated direct restores, eight density archives, nine folders and 70/120 ordinary controls |
 | [Native history Zpaqfranz peer](cpu-native-history-zpaqfranz-peer-dec06.json) | 20 complete exact current-release journaled archive workflows, five methods, all four frozen histories and prior native/Zstd/7z comparisons |
 | [Native history hybrid policy research](cpu-native-history-hybrid-policy-dec06.json) | 64 actual existing codec policy trials, 48 independently exact formed archives, 16 opaque no-candidate results, both prior baseline hashes and six exact numeric-effort lanes |
+| [Native history PPMd trial policy](cpu-native-history-ppmd-policy-dec06.json) | 64 order-policy and 24 numeric-policy workflows, 66 independently exact formed archives, 22 opaque no-candidate outcomes, 8 density/9 folder and 70/120 controls |
 
 Neutron records preserve source, binary, corpus and tool identities, every
 observation and actual completion time. Payloads remain in RAM. Comparative

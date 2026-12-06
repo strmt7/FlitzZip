@@ -61,6 +61,27 @@ NativeCompressionMode slab_mode(std::wstring_view mode) {
     throw std::invalid_argument("history probe slab mode differs");
 }
 
+// Purpose: Resolve an optional explicit existing PPMd trial policy.
+// Inputs: Complete wide research argument. Outputs: Trial policy or invalid_argument.
+HistoryPpmdTrials ppmd_trials(std::wstring_view value) {
+    if (value == L"default") {
+        return HistoryPpmdTrials::CodecDefault;
+    }
+    if (value == L"ascending") {
+        return HistoryPpmdTrials::AllAscending;
+    }
+    if (value == L"descending") {
+        return HistoryPpmdTrials::AllDescending;
+    }
+    if (value == L"12") {
+        return HistoryPpmdTrials::Order12;
+    }
+    if (value == L"10-12") {
+        return HistoryPpmdTrials::Orders10And12;
+    }
+    throw std::invalid_argument("history probe PPMd trial policy differs");
+}
+
 // Purpose: Parse explicit bounded history candidate settings and chronological snapshot roots.
 // Inputs: Complete Windows UTF-16 command arguments. Outputs: Admitted probe request or invalid_argument.
 ProbeOptions parse_options(int argc, wchar_t** argv) {
@@ -73,7 +94,18 @@ ProbeOptions parse_options(int argc, wchar_t** argv) {
         throw std::invalid_argument("history probe requires 1024 or 8192 KiB block target");
     }
     options.output = argv[5];
-    for (int i = 6; i < argc; ++i) {
+    int first_root = 6;
+    if (std::wstring_view(argv[6]) == L"--ppmd-orders") {
+        if (argc < 10) {
+            throw std::invalid_argument("history probe PPMd orders require a value and two roots");
+        }
+        options.policy.ppmd_trials = ppmd_trials(argv[7]);
+        first_root = 8;
+    }
+    if (argc - first_root < 2 || argc - first_root > 256) {
+        throw std::invalid_argument("history probe requires 2-256 ordered roots");
+    }
+    for (int i = first_root; i < argc; ++i) {
         options.roots.emplace_back(argv[i]);
     }
     return options;
@@ -120,9 +152,10 @@ void run(const ProbeOptions& request) {
 int wmain(int argc, wchar_t** argv) {
     using namespace flitzzip::research;
     try {
-        if (argc < 8 || argc > 262) {
+        if (argc < 8 || argc > 264) {
             std::cerr << "Usage: flitzzip_history_candidate_research PREFIX_EFFORT "
-                         "standard|structured|portfolio|density SLAB_EFFORT BLOCK_KIB OUTPUT ROOT ROOT...\n";
+                         "standard|structured|portfolio|density SLAB_EFFORT BLOCK_KIB OUTPUT "
+                         "[--ppmd-orders default|ascending|descending|12|10-12] ROOT ROOT...\n";
             return 2;
         }
         run(parse_options(argc, argv));

@@ -324,8 +324,10 @@ workflows recover exact bytes; 13/14 native and 8/8 compatibility
 staged medians improve with the previously qualified long-path
 correction retained. [Final merge evidence](docs/development/native-restore-publication.md#stage-2-remove-redundant-final-merge-work).
 The first hosted build rejected the new timestamp test's file-clock
-conversion; use the existing filesystem clock-relative fixture pattern
-without production changes, then rerun the real Windows package gate.
+conversion; test-only correction `74e77de` uses the existing relative
+fixture pattern and passes the full hosted CPU package
+[workflow](https://github.com/strmt7/FlitzZip/actions/runs/47625873725),
+including actual portable/installed restoration.
 Then evaluate bounded literal-layout and earlier-alias/renamed-base
 candidate policies using complete exact version-18 images, with
 existing default/practical/density bytes unchanged until measured
@@ -341,7 +343,17 @@ The 64 actual hybrid policy workflows are now exact (48 formed,
 prefix9/density1/5/9 complete hashes match on all six lanes but
 timing is mixed, so no numeric hybrid promotion. Next compare
 standard slab + explicit PPMd trial subsets and exact exhaustive
-order, then alternate placement and earlier-base research.
+order. All 64 actual PPMd policy workflows are now exact; the 4 MiB
+single-order candidates are 2.22–12.76% smaller than strongest tested
+Zstd with 77–84% lower candidate creation time than density, retaining
+a 0.42–2.95% density size tradeoff. The two-order policy exactly
+matches exhaustive output on all six real lanes. The additional
+24 numeric policy trials preserve all six single-order archive hashes
+at slab effort one; five timing observations improve, one is adverse.
+Choose prefix9/standard1/order12 for the complete explicit product
+comparison, not a default change. All 8 density, 9 folder and 70/120
+ordinary controls remain exact, with 21/24 timing ranges overlapping. Then evaluate alternate placement, earlier-base,
+block-sorting and larger segmented-history research.
 [Stronger peer and policy plan](docs/development/versioned-member-research.md#stronger-versioned-archive-peer).
 The unadjusted official Zstd 1.6 `--max` workspace estimate is
 16.005 GiB, beyond current available memory; defer that tier.

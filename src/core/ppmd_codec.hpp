@@ -25,6 +25,14 @@ inline constexpr std::size_t kNativePpmdMaxBlockBytes = 8U * 1024U * 1024U;
 select_native_ppmd_payload(std::span<const std::byte> source, std::size_t previous_stored_bytes,
                            const ProgressCheckpoint* checkpoint = nullptr);
 
+// Purpose: Compare an explicit subset/order of the existing native PPMd trials for CPU research.
+// Inputs: Stable source, strict external incumbent ceiling, distinct admitted orders and optional checkpoint.
+// Outputs: Smallest complete order-prefixed payload, lowest order on an internal size tie, or no gain.
+[[nodiscard]] std::optional<std::vector<std::byte>>
+select_native_ppmd_payload_with_orders(std::span<const std::byte> source, std::size_t previous_stored_bytes,
+                                       std::span<const unsigned> orders,
+                                       const ProgressCheckpoint* checkpoint = nullptr);
+
 // Purpose: Restore exactly one native PPMd7z frame with source-bounded model memory.
 // Inputs: Order-prefixed payload and exclusive exactly sized output.
 // Outputs: Original bytes with exact consumed input and range completion; throws on codec failure.

@@ -243,6 +243,31 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $historyCandidate -PathType Leaf)) {
               throw 'Native CPU history candidate smoke failed.'
           }
+          $historyText = New-Object byte[] 65536
+          $historyRandom = [Random]::new(314159)
+          $previous = 3
+          $current = 11
+          for ($i = 0; $i -lt $historyText.Length; $i++) {
+              $next = ($previous * 31 + $current * 17 + $historyRandom.Next(4) * 5) % 26
+              $historyText[$i] = 97 + $next
+              $previous = $current
+              $current = $next
+          }
+          [System.IO.File]::WriteAllBytes((Join-Path $historyFirst 'conditional.txt'), $historyText)
+          [System.IO.File]::WriteAllBytes((Join-Path $historySecond 'conditional.txt'), $historyText)
+          $historyOrderHashes = @()
+          foreach ($order in @('ascending', 'descending')) {
+              $orderCandidate = Join-Path $historyRoot "candidate-$order.flzip"
+              & (Join-Path $researchBuild 'Release\flitzzip_history_candidate_research.exe') `
+                  9 standard 9 1024 $orderCandidate --ppmd-orders $order $historyFirst $historySecond
+              if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $orderCandidate -PathType Leaf)) {
+                  throw "Native CPU history PPMd $order smoke failed."
+              }
+              $historyOrderHashes += (Get-FileHash -Algorithm SHA256 -LiteralPath $orderCandidate).Hash
+          }
+          if ($historyOrderHashes[0] -cne $historyOrderHashes[1]) {
+              throw 'Native CPU history exhaustive PPMd order selection differs.'
+          }
           if (Select-String -LiteralPath (Join-Path $researchBuild 'cmake_install.cmake') -Pattern 'flitzzip_(numeric_research|native_portfolio_research|history_candidate_research)' -Quiet) {
               throw 'Research executable unexpectedly entered the install graph.'
           }

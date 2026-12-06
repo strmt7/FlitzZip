@@ -8,6 +8,7 @@
 #include "test_util.hpp"
 
 #include <algorithm>
+#include <array>
 #include <fstream>
 #include <utility>
 #include <iterator>
@@ -54,6 +55,49 @@ TEST_CASE(flzip_cpu_ppmd_exact_payload_and_strict_ties) {
         byte |= std::byte{0x80};
     }
     REQUIRE_TRUE(!flitzzip::select_native_ppmd_payload(source, source.size()).has_value());
+}
+
+// Purpose: Verify ordered PPMd research retains exact exhaustive selection and strict incumbent ties.
+// Inputs: Fixed printable source whose existing native winner is order six, descending exhaustive and high-only trials.
+// Outputs: Byte-identical exhaustive payload, no external tie replacement, and exact high-only readback if profitable.
+TEST_CASE(flzip_cpu_ppmd_explicit_trial_orders) {
+    const auto source = conditional_source(512U * 1024U);
+    const auto prior = flitzzip::select_native_ppmd_payload(source, source.size());
+    REQUIRE_TRUE(prior.has_value());
+    constexpr std::array<unsigned, 4> descending{12U, 10U, 8U, 6U};
+    const auto reordered = flitzzip::select_native_ppmd_payload_with_orders(source, source.size(), descending);
+    REQUIRE_TRUE(reordered.has_value());
+    REQUIRE_EQ(*reordered, *prior);
+    REQUIRE_TRUE(!flitzzip::select_native_ppmd_payload_with_orders(source, prior->size(), descending).has_value());
+    constexpr std::array<unsigned, 1> high{12U};
+    const auto subset = flitzzip::select_native_ppmd_payload_with_orders(source, source.size(), high);
+    if (subset) {
+        REQUIRE_TRUE(subset->size() >= prior->size());
+        std::vector<std::byte> restored(source.size());
+        flitzzip::restore_native_ppmd_payload(*subset, restored);
+        REQUIRE_EQ(restored, source);
+    }
+}
+
+// Purpose: Confirm that a later lower-order trial may replace an equal internal result, but not the external ceiling.
+// Inputs: A constant printable block and two admitted single-order trial sequences.
+// Outputs: Equal actual candidate extents, lowest-order selection in either execution order, and strict external tie.
+TEST_CASE(flzip_cpu_ppmd_order_tie_is_independent_of_execution_order) {
+    const std::vector<std::byte> source(flitzzip::kMinArchiveBlockBytes, std::byte{'a'});
+    constexpr std::array<unsigned, 1> low{6U};
+    constexpr std::array<unsigned, 1> high{12U};
+    constexpr std::array<unsigned, 2> ascending{6U, 12U};
+    constexpr std::array<unsigned, 2> descending{12U, 6U};
+    const auto a = flitzzip::select_native_ppmd_payload_with_orders(source, source.size(), low);
+    const auto b = flitzzip::select_native_ppmd_payload_with_orders(source, source.size(), high);
+    REQUIRE_TRUE(a.has_value());
+    REQUIRE_TRUE(b.has_value());
+    REQUIRE_EQ(a->size(), b->size());
+    const auto forward = flitzzip::select_native_ppmd_payload_with_orders(source, source.size(), ascending);
+    const auto reverse = flitzzip::select_native_ppmd_payload_with_orders(source, source.size(), descending);
+    REQUIRE_EQ(forward, a);
+    REQUIRE_EQ(reverse, a);
+    REQUIRE_TRUE(!flitzzip::select_native_ppmd_payload_with_orders(source, a->size(), descending).has_value());
 }
 
 // Purpose: Exercise cooperative cancellation at the bounded source chunk boundary.

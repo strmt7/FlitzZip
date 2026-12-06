@@ -150,9 +150,15 @@ std::uint64_t estimate_native_ppmd_decode_workspace(std::size_t block_bytes) {
     return model_workspace(block_bytes);
 }
 
-std::optional<std::vector<std::byte>> select_native_ppmd_payload(std::span<const std::byte> source,
-                                                                 std::size_t previous_stored_bytes,
-                                                                 const ProgressCheckpoint* checkpoint) {
+namespace {
+
+// Purpose: Select a complete PPMd candidate with strict incumbent gain and order-stable internal ties.
+// Inputs: Stable source, external ceiling, admitted trial sequence and checkpoint.
+// Outputs: Smallest complete payload with lowest-order tie selection, independent of trial execution order.
+std::optional<std::vector<std::byte>> select_ppmd_trials(std::span<const std::byte> source,
+                                                         std::size_t previous_stored_bytes,
+                                                         std::span<const unsigned> orders,
+                                                         const ProgressCheckpoint* checkpoint) {
     (void)native_ppmd_model_bytes(source.size());
     if (previous_stored_bytes > source.size()) {
         throw ArchiveError("native PPMd candidate ceiling exceeds source");
@@ -164,19 +170,47 @@ std::optional<std::vector<std::byte>> select_native_ppmd_payload(std::span<const
     std::vector<std::byte> trial(previous_stored_bytes - 1U);
     std::optional<std::vector<std::byte>> best;
     auto ceiling = previous_stored_bytes;
-    for (const auto order : kPpmdOrders) {
-        if (ceiling <= kNativePpmdMinPayloadBytes) {
-            break;
+    unsigned best_order = 0U;
+    for (const auto order : orders) {
+        const bool prefer_equal = best.has_value() && order < best_order;
+        if (ceiling <= kNativePpmdMinPayloadBytes && !prefer_equal) {
+            continue;
         }
+        const auto raw_limit = ceiling - (prefer_equal ? 1U : 2U);
         const auto raw =
-            encode_ppmd_trial(owner.get(), source, order, std::span(trial).subspan(1U, ceiling - 2U), checkpoint);
+            encode_ppmd_trial(owner.get(), source, order, std::span(trial).subspan(1U, raw_limit), checkpoint);
         if (raw) {
             trial.front() = static_cast<std::byte>(order);
             ceiling = *raw + 1U;
+            best_order = order;
             best.emplace(trial.begin(), trial.begin() + static_cast<std::ptrdiff_t>(ceiling));
         }
     }
     return best;
+}
+
+}  // namespace
+
+std::optional<std::vector<std::byte>> select_native_ppmd_payload(std::span<const std::byte> source,
+                                                                 std::size_t previous_stored_bytes,
+                                                                 const ProgressCheckpoint* checkpoint) {
+    return select_ppmd_trials(source, previous_stored_bytes, kPpmdOrders, checkpoint);
+}
+
+std::optional<std::vector<std::byte>> select_native_ppmd_payload_with_orders(std::span<const std::byte> source,
+                                                                             std::size_t previous_stored_bytes,
+                                                                             std::span<const unsigned> orders,
+                                                                             const ProgressCheckpoint* checkpoint) {
+    if (orders.empty() || orders.size() > kPpmdOrders.size()) {
+        throw ArchiveError("native PPMd trial count differs");
+    }
+    for (std::size_t i = 0U; i < orders.size(); ++i) {
+        if (!native_ppmd_order_valid(orders[i]) ||
+            std::ranges::find(orders.first(i), orders[i]) != orders.first(i).end()) {
+            throw ArchiveError("native PPMd trial order differs");
+        }
+    }
+    return select_ppmd_trials(source, previous_stored_bytes, orders, checkpoint);
 }
 
 void restore_native_ppmd_payload(std::span<const std::byte> payload, std::span<std::byte> output) {

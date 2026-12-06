@@ -5,11 +5,15 @@
 
 namespace flitzzip {
 
+// Explicit PPMd order research is independent of ordinary product codec selection.
+enum class HistoryPpmdTrials { CodecDefault, AllAscending, AllDescending, Order12, Orders10And12 };
+
 // Explicit research/product candidate settings; the density default is stable.
 struct HistoryCandidatePolicy {
     int prefix_effort = 22;
     NativeCompressionMode slab_mode = NativeCompressionMode::CpuDensity;
     int slab_effort = 9;
+    HistoryPpmdTrials ppmd_trials = HistoryPpmdTrials::CodecDefault;
 };
 
 // Purpose: Resolve explicitly ordered, distinct snapshot directory roots against the admitted manifest.

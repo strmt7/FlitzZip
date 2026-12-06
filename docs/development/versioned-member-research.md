@@ -771,6 +771,93 @@ fallback, not isolated codec sizes.
 
 [Complete hybrid policy receipt](../benchmarks/cpu-native-history-hybrid-policy-dec06.json).
 
+### Explicit existing PPMd slab trials
+
+The new non-installed candidate policy separates actual ordinary slab
+encoding from the optional PPMd search. The standard baseline omits the
+expensive structured/LZMA2 portfolio, then tries the existing PPMd
+encoder against the actual stored-byte ceiling. The current density
+baseline keeps its entire earlier portfolio. A strictly smaller complete
+frame is required to replace the external incumbent. Within PPMd trials,
+an equal-size later result may win only if it has the lower order, which
+preserves the original ascending exhaustive choice in descending
+execution. The independent order-prefix wire and existing reader do
+not change. Explicit additional workspace is charged conservatively.
+
+All 64 actual candidate workflows complete: 48 formed archives recover
+every original and two independently checked selected originals, and
+16 opaque trials form no candidate. The six practical baseline and
+both sets of six density baseline/exhaustive-descending archive hashes
+match their previous complete images. Standard ascending and descending
+are exact on all six formed lanes. Actual PPMd payloads record the
+selected order byte, not just the method identifier.
+
+| History / slab | Standard 9, no PPMd | Exhaustive PPMd | Order 12 only | Orders 10 + 12 | Prefix 19, order 12 | Density baseline |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Authored / 4 MiB | 2,201,439 / 6.009 s | 1,605,104 / 11.264 s | 1,605,104 / 8.212 s | 1,605,104 / 9.903 s | 1,598,369 / 10.717 s | 1,598,320 / 36.138 s |
+| Zstd / 4 MiB | 992,903 / 1.846 s | 800,927 / 3.697 s | 802,387 / 2.636 s | 800,927 / 3.259 s | 793,665 / 4.954 s | 792,097 / 16.122 s |
+| LZ4 / 4 MiB | 382,543 / 0.743 s | 324,842 / 1.255 s | 328,020 / 0.956 s | 324,842 / 1.049 s | 321,856 / 1.902 s | 318,607 / 4.819 s |
+| Authored / 1 MiB | 2,294,663 / 5.934 s | 1,701,424 / 9.844 s | 1,708,993 / 7.843 s | 1,701,424 / 9.052 s | 1,702,246 / 9.842 s | 1,694,623 / 28.308 s |
+| Zstd / 1 MiB | 1,054,030 / 1.865 s | 841,809 / 3.476 s | 841,809 / 2.563 s | 841,809 / 2.846 s | 833,078 / 4.132 s | 832,974 / 12.537 s |
+| LZ4 / 1 MiB | 406,050 / 0.777 s | 332,165 / 1.284 s | 332,391 / 1.052 s | 332,165 / 1.106 s | 326,226 / 1.754 s | 325,923 / 4.279 s |
+
+These are complete candidate archive bytes and verified candidate
+creation wall times, excluding the ordinary incumbent comparison.
+At 4 MiB, the single-order prefix-9 candidates are 2.22–12.76%
+smaller than the strongest tested complete Zstd archives, and 77–84%
+lower candidate creation time than density in this study. They are
+0.42–2.95% larger than density. The actual order-12-only candidate
+selects PPMd for all 25 literal slabs across the six real lanes.
+The two-order policy exactly reproduces the exhaustive complete
+archive on all six lanes, but costs more than the one-order policy.
+Descending exhaustive retains complete bytes, but has mixed timing;
+do not change default order. Prefix 19 recovers much of density's
+small remaining ratio advantage, but costs extra time.
+
+All eight prior density product archives and nine packed/compact
+folders reproduce their exact complete hashes with full and selected
+independent readback. All 70 ordinary and 120 practical profile
+control runs retain their previous archive hashes; all 21 ordinary
+and 24 practical timing ranges overlap. The 38 focused tests include
+an actual equal-length order-6/12 tie fixture, the independent
+exhaustive selection and strict external ceiling, existing CPU
+profiles and staged recovery. All prior/current wire and staged
+selected-member fixtures pass. Optional research on/off produces
+identical CLI bytes, with the probe excluded from installation.
+
+#### Lower ordinary slab effort
+
+The follow-up 24 actual candidate workflows produce 18 independently
+exact formed archives and six opaque no-candidate outcomes. At fixed
+prefix effort nine, reducing ordinary slab effort from nine to one
+reproduces all six single-order complete hashes; each literal slab
+still selects PPMd. Candidate creation changes from 8.212 to 7.294 s,
+2.636 to 3.442 s and 0.956 to 0.860 s at 4 MiB, and from 7.843 to
+6.901 s, 2.563 to 2.037 s and 1.052 to 0.948 s at 1 MiB
+(authored, Zstd and LZ4 respectively). Retain the unfavorable
+Zstd 4 MiB sample; this is not matched physical qualification.
+Prefix effort five likewise matches its complete slab-effort-1/9
+hashes on all six lanes, but its larger LZ4 1 MiB archive (337,223 B)
+loses to strongest tested Zstd (335,471 B). Do not select that policy.
+
+The next explicit complete product candidate is prefix nine,
+standard slab effort one, one PPMd order-12 trial. It preserves
+all six higher-effort single-order images and avoids the full
+portfolio. Require actual matched whole-product creation and
+exact ordinary fallback before adoption.
+[Complete PPMd policy receipt](../benchmarks/cpu-native-history-ppmd-policy-dec06.json).
+
+Before promotion, compare the actual complete explicit product
+against the existing ordinary standard streaming-dedup+compact
+incumbent, including its verified creation, full and selected recovery
+and exact whole-archive fallback. Keep the current fast and density
+settings and ordinary defaults unchanged. No new wire version is
+needed. Continue the independent alternate literal layout, eligible
+earlier-base and larger segmented-history studies, plus a block-sorting
+literal scratch comparison with the actual current external CPU
+libbsc release. Do not promote new wire or codecs solely from scratch
+size estimates.
+
 ### 4. Acceptance gate
 
 Repeat all four original histories, both slab targets, independently
