@@ -20,7 +20,8 @@ AMD HIP block pipeline without hiding non-portable side data or reducing the GPU
 path to a compatibility wrapper. The native format keeps those concerns
 explicit:
 
-- The index starts with `SUZP` magic and a format version.
+- The ordinary index starts with `SUZP` magic and a format version. Version 17
+  stores that exact decoded index inside the bounded `SUZC` compact envelope.
 - The footer ends the archive with `SUZF` magic, the same version, index offset,
   and index size.
 - Each entry records a normalized archive path, directory flag, decoded size,
@@ -28,10 +29,11 @@ explicit:
 - The complete index ends immediately before the footer and contains exactly
   its declared records, without trailing bytes. Entry payload windows remain
   entirely before the index. Versions 1–15 admit entry flags zero
-  (regular file) and one (directory); version 16 additionally admits
+  (regular file) and one (directory); versions 16–17 additionally admit
   flag two for a packed regular file.
   Readers reject inconsistent framing before creating extraction outputs.
-  The file reader consumes this extent through one reusable 64 KiB window.
+  The ordinary index parser consumes the exact extent through one reusable
+  64 KiB window. A compact index first reconstructs that ordinary extent.
   It checks entry and block counts against the remaining extent before
   reserving their record storage. Inspection can cancel before each refill.
 - Archive path bytes are UTF-8. Extraction converts them explicitly to native
@@ -160,6 +162,13 @@ explicit:
   full restores/verification; selected recovery decodes and checks
   the entire group before checking its original member.
   [Packed entry layout](#packed-entry-layout-version-16)
+- Version 17 optionally compresses only the native index. It retains
+  every existing entry and block representation, including packed leaders
+  and followers, and stores one bounded checksummed Zstd frame containing
+  either the exact index bytes or a reversible metadata-lane representation.
+  Explicit CPU creation keeps the prior entire wire and version when the
+  index is too small, too large, unprofitable or outside the memory budget.
+  [Compact index layout](#compact-index-layout-version-17)
 - Entropy encoding compares a bounded nested portfolio of static, adaptive,
   and Huffman candidates by complete measured block payload. It packs only
   winning entropy tables and preserves baseline bytes on ties. Candidate
@@ -201,8 +210,9 @@ after a compound intermediate has been recovered.
 
 ## Wire layout
 
-Versions 1–16 use the following records; only version 16 introduces
-the optional packed-entry extension. Integers are unsigned and
+Versions 1–16 use the following physical index records. Version 17
+encodes the same complete decoded records inside its compact envelope.
+Versions 16–17 permit the optional packed-entry extension. Integers are unsigned and
 little-endian. Field widths in parentheses, stored sizes and offsets are in
 bytes. Read the footer to locate the index. The writer places member payloads
 before the index.
@@ -213,12 +223,12 @@ before the index.
 | Entry path | UTF-8 byte length (2), then exactly that many path bytes. |
 | Entry metadata (33 bytes) | Entry flag (1), decoded size (8), absolute payload offset (8), payload size (8), decoded CRC-32 (4), block count (4). |
 | Block descriptor (18 bytes) | Method ID (1), fill byte (1), decoded size (4), encoded offset relative to the entry payload (8), encoded size (4). |
-| Packed leader extension (8 bytes, version 16) | Slice offset (4, always zero), complete group CRC-32 (4), then one ordinary block descriptor. |
-| Packed follower extension (4 bytes, version 16) | Original slice offset (4), no serialized descriptor; inherits the active leader's full descriptor and group CRC. |
+| Packed leader extension (8 bytes, versions 16–17) | Slice offset (4, always zero), complete group CRC-32 (4), then one ordinary block descriptor. |
+| Packed follower extension (4 bytes, versions 16–17) | Original slice offset (4), no serialized descriptor; inherits the active leader's full descriptor and group CRC. |
 | Footer (24 bytes) | ASCII `SUZF` (4), version (4), absolute index offset (8), index size (8). |
 
 Ordinary entry descriptors immediately follow their metadata. Regular
-files use flag 0 and directories use 1. Version-16 packed entries
+files use flag 0 and directories use 1. Version-16 and version-17 packed entries
 use flag 2 and the extension described below. The writer emits zero size, CRC and block
 count for empty files and directories. The CRC-32 uses zlib's `crc32`
 conventions over the complete decoded file in block order. Each Fill descriptor
@@ -309,9 +319,79 @@ extent and retained cache are included in decode memory
 admission. A selected member therefore needs the complete
 index and its group's payload, not unrelated groups. CPU
 packed entries require a CPU decoder; no GPU block or
-backend structure is changed. Version 16 is required only
-when a packed group actually wins. Ordinary previous wire
+backend structure is changed. A packed group requires at least
+version 16; a selected compact index additionally requires version 17.
+Ordinary previous wire
 versions and profile outputs remain unchanged.
+
+## Compact index layout (version 17)
+
+The explicit CPU `--compact-index` option operates only on the
+finished native metadata, leaving every original stored payload byte
+unchanged. The ordinary index and footer both declare version 17 when
+selected. Older archives retain their exact physical index representation
+and version; an earlier reader cannot read a selected compact index.
+
+| Compact index envelope field | Bytes | Meaning |
+| --- | ---: | --- |
+| Magic | 4 | ASCII `SUZC` |
+| Version | 4 | Unsigned little-endian 17 |
+| Representation | 4 | 0: exact ordinary index; 1: metadata lanes |
+| Decoded ordinary index size | 4 | Exact `SUZP` index extent, 4 KiB–8 MiB |
+| Frame content size | 4 | Exact decoded representation extent, at most 8 MiB |
+| Ordinary index CRC-32 | 4 | CRC of the complete decoded `SUZP` bytes |
+| Frame | Remaining index extent | One dictionary-free Zstandard frame |
+
+The footer's physical index size includes all 24 envelope bytes and the
+complete frame. Representation zero has equal ordinary and frame decoded
+extents. The compact writer uses fixed Zstd effort nine, one CPU worker,
+an 8 MiB maximum window, declared frame content size and frame checksum.
+It charges the full envelope and requires at least 10% and 1,024 bytes
+of complete index savings. It selects lanes only for at least another
+3% stored-index reduction versus the actual plain candidate. The older
+streaming index is retained if the candidate does not fit its bounded
+memory admission or profitability rules.
+
+### Metadata lanes
+
+Representation one starts with eight ASCII bytes `SUZL0001`, the exact
+12-byte original decoded `SUZP` header, and twelve unsigned little-endian
+32-bit lane lengths. The lanes follow in this fixed order:
+
+| Lane | Exact original fields and representation |
+| --- | --- |
+| 0 | Path prefix length, suffix length, literal suffix bytes |
+| 1 | Entry flag bytes |
+| 2 | Original member decoded sizes |
+| 3 | Signed absolute payload offset residuals |
+| 4 | Signed stored size minus original member size |
+| 5 | Exact member CRC-32 values (4 bytes each) |
+| 6 | Original serialized block counts |
+| 7 | Packed slice offsets, followed by exact 4-byte leader CRC when present |
+| 8 | Block method bytes |
+| 9 | Block fill bytes |
+| 10 | Signed descriptor decoded-size residuals |
+| 11 | Interleaved signed descriptor encoded-offset and stored-size residuals |
+
+Unsigned variable integers use the shortest base-128 little-endian
+representation: seven low bits per byte and a high continuation bit.
+Signed residuals map a nonnegative difference `d` to `2*d` and a
+negative difference to `2*abs(d)-1`, using the same variable integer.
+A path prefix is the exact common byte prefix with the preceding path
+(initially empty). The absolute payload offset predictor is the maximal
+preceding payload end (initially zero). Stored size predicts original
+member size. Descriptor decoded size predicts the remaining original
+member extent; its encoded offset predicts the cumulative prior stored
+descriptor sizes, and encoded length predicts that descriptor's decoded
+size. Packed followers retain their zero serialized block count and
+do not consume descriptor lanes. All reconstructed record bytes are
+identical to the ordinary version-17 writer's records.
+
+The reader bounds both decoded extents, decodes the complete single frame,
+reconstructs and verifies the entire ordinary index CRC, and then reuses
+the same bounded ordinary index parser. Selected recovery reads the
+complete compact index and only the selected member/group payload extent.
+No new block method or additional GPU computation is introduced.
 
 ## Block methods in inspection
 
@@ -325,7 +405,9 @@ For packed entries the parser expands each follower's descriptor,
 so these counts describe original member references, not physically
 distinct stored groups. When present, `packed_members` and
 `packed_groups` report those separate counts. Ordinary archive
-inspection retains its existing fields.
+inspection retains its existing fields. When the compact index is present,
+`decoded_index_bytes`, `stored_index_bytes` and `index_representation`
+(`plain` or `lanes`) describe its physical metadata representation.
 
 | ID | Method | ID | Method |
 | --- | --- | --- | --- |
@@ -354,7 +436,8 @@ extension hints. A renamed native archive can be identified by:
 1. Reading the final 24-byte footer.
 2. Verifying `SUZF` and a supported format version.
 3. Verifying that the declared index offset and size stay inside the file.
-4. Reading the index start and verifying `SUZP`.
+4. Reading the index start and verifying `SUZP` for versions 1–16 or
+   `SUZC` for version 17.
 
 The detector does not parse the full index during classification. Full metadata
 validation remains in the archive reader so detection stays bounded and

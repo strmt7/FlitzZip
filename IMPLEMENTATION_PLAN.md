@@ -220,12 +220,26 @@ selected only for another 3% stored-index reduction, makes
 the nine packed scratch archives smaller than all measured
 Zstd and solid 7z peers, including both opaque controls
 (narrow margins retained). It saves another 40.24% of
-aggregate stored index bytes versus plain frames. Advance an
-explicit CPU-only compact-index option, preserving prior wire
-when unselected, with a bounded 4 KiB–8 MiB index range,
-one configured pinned-runtime frame, exact original index
-recovery and optional lane inverse. Product qualification and
-the actual native size comparison remain required.
+aggregate stored index bytes versus plain frames. The actual explicit
+`--compact-index` CPU option now uses version 17 only when
+selected, a bounded 4 KiB–8 MiB index, one configured
+pinned-runtime frame, exact ordinary index recovery and
+optional lane inverse. All eighteen actual native archives
+independently reconstruct their complete previous wire and
+restore exact full/selected originals. All nine actual
+packed-plus-compact archives beat the strongest measured
+complete Zstd and solid 7z sizes. The real source-tree
+advantages versus Zstd are 4.09–14.16%, generated JSON
+11.66%, and tiny opaque 3.14%. The 108 matched optional
+index outcomes retain exact hashes and all full-restore
+ranges overlap; preserve the optional raw/opaque internal
+verification cost (roughly 10–20 ms). All 329 existing
+native and 681 research replays, 72 ordinary folders and
+six existing density plus six packed folders remain exact.
+The 42 additional folder rechecks resolve all disjoint
+adverse ordinary ranges; standard70/practical120 have no
+disjoint adverse ranges. Retain narrow 7z margins and
+deferred physical performance qualification.
 [Complete index research and promotion plan](docs/development/compact-index-research.md)
 Separately evaluate bounded earlier same-path literal
 references with exact deduplication on original multi-revision

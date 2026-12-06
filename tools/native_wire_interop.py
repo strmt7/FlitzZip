@@ -597,6 +597,116 @@ def check_packed_fixture(cli: Path, root: Path, zstd: ctypes.CDLL) -> None:
     check_selected_recovery(cli, archive, root / "packed-selected", "nested/second.txt", second)
 
 
+def encode_index_fixture_frame(data: bytes, zstd: ctypes.CDLL) -> bytes:
+    """Create an independent checksummed frame using the public Zstandard encoder API."""
+    signatures = (
+        ("ZSTD_createCCtx", [], ctypes.c_void_p),
+        ("ZSTD_freeCCtx", [ctypes.c_void_p], ctypes.c_size_t),
+        ("ZSTD_CCtx_setParameter", [ctypes.c_void_p, ctypes.c_int, ctypes.c_int], ctypes.c_size_t),
+        ("ZSTD_compressBound", [ctypes.c_size_t], ctypes.c_size_t),
+        (
+            "ZSTD_compress2",
+            [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t],
+            ctypes.c_size_t,
+        ),
+        ("ZSTD_isError", [ctypes.c_size_t], ctypes.c_uint),
+    )
+    for name, arguments, result in signatures:
+        function = getattr(zstd, name)
+        function.argtypes, function.restype = arguments, result
+    context = zstd.ZSTD_createCCtx()
+    if not context:
+        raise ValueError("independent compact index encoder allocation failed")
+    try:
+        for parameter, value in ((100, 3), (101, 23), (200, 1), (201, 1), (400, 0)):
+            if zstd.ZSTD_isError(zstd.ZSTD_CCtx_setParameter(context, parameter, value)):
+                raise ValueError("independent compact index encoder parameter differs")
+        capacity = zstd.ZSTD_compressBound(len(data))
+        output = ctypes.create_string_buffer(capacity)
+        count = zstd.ZSTD_compress2(context, output, capacity, data, len(data))
+        if zstd.ZSTD_isError(count):
+            raise ValueError("independent compact index frame encode failed")
+        return output.raw[:count]
+    finally:
+        zstd.ZSTD_freeCCtx(context)
+
+
+def compact_fixture_var(value: int) -> bytes:
+    """Form a canonical little-endian base-128 integer for the independent fixture."""
+    output = bytearray()
+    while value >= 128:
+        output.append((value & 127) | 128)
+        value >>= 7
+    output.append(value)
+    return bytes(output)
+
+
+def compact_fixture_indexes(entries: dict[str, bytes | None]) -> tuple[bytes, bytes, bytes]:
+    """Assemble exact ordinary and lane index records for sequential raw fixture members."""
+    payload = bytearray()
+    header = INDEX.pack(b"SUZP", 17, len(entries))
+    raw = bytearray(header)
+    lanes = [bytearray() for _ in range(12)]
+    previous = b""
+    for name, data in entries.items():
+        path = name.encode("utf-8")
+        content = data or b""
+        flag = int(data is None)
+        count = int(bool(content))
+        crc = zlib.crc32(content)
+        raw.extend(PATH_SIZE.pack(len(path)) + path)
+        raw.extend(ENTRY.pack(flag, len(content), len(payload), len(content), crc, count))
+        if count:
+            raw.extend(BLOCK.pack(0, 0, len(content), 0, len(content)))
+        prefix = next(
+            (i for i, (a, b) in enumerate(zip(path, previous, strict=False)) if a != b), min(len(path), len(previous))
+        )
+        lanes[0].extend(compact_fixture_var(prefix) + compact_fixture_var(len(path) - prefix) + path[prefix:])
+        lanes[1].append(flag)
+        lanes[2].extend(compact_fixture_var(len(content)))
+        lanes[3].append(0)  # Each original offset equals the previous complete physical extent.
+        lanes[4].append(0)  # The stored extent equals the original extent.
+        lanes[5].extend(struct.pack("<I", crc))
+        lanes[6].append(count)
+        if count:
+            lanes[8].append(0)
+            lanes[9].append(0)
+            lanes[10].append(0)
+            lanes[11].extend(b"\0\0")
+        previous = path
+        payload.extend(content)
+    transformed = b"SUZL0001" + header + struct.pack("<12I", *(len(lane) for lane in lanes)) + b"".join(lanes)
+    return bytes(payload), bytes(raw), transformed
+
+
+def check_compact_index_fixtures(cli: Path, root: Path, zstd: ctypes.CDLL) -> None:
+    """Read independent native version-17 plain and lane metadata with exact selected recovery."""
+    entries = {"folder/": None, "folder/empty.txt": b""}
+    entries.update({f"folder/member-{i:03d}.bin": f"original member {i}".encode() for i in range(96)})
+    payload, original, transformed = compact_fixture_indexes(entries)
+    for representation, decoded in enumerate((original, transformed)):
+        layout = "lanes" if representation else "plain"
+        frame = encode_index_fixture_frame(decoded, zstd)
+        if decode_zstd_frame(frame, len(decoded), zstd) != decoded:
+            raise ValueError("independent compact fixture frame differs")
+        envelope = struct.pack(
+            "<4sIIIII", b"SUZC", 17, representation, len(original), len(decoded), zlib.crc32(original)
+        )
+        stored = envelope + frame
+        archive = root / f"compact-{layout}.flzip"
+        archive.write_bytes(payload + stored + FOOTER.pack(b"SUZF", 17, len(payload), len(stored)))
+        check_recovery(cli, archive, root / f"compact-{layout}-restored", entries, 17, (0,) * 96)
+        inventory = json.loads(subprocess.check_output([cli, "inspect", "--summary", "--json", archive], timeout=120))
+        if (
+            inventory.get("index_representation") != layout
+            or inventory.get("decoded_index_bytes") != len(original)
+            or inventory.get("stored_index_bytes") != len(stored)
+        ):
+            raise ValueError("independent compact index inventory differs")
+        member = "folder/member-075.bin"
+        check_selected_recovery(cli, archive, root / f"compact-{layout}-selected", member, entries[member])
+
+
 def run(cli: Path, work_root: Path | None, zstd: ctypes.CDLL) -> None:
     """Qualify both directions in one private workspace, sharing the independent source manifest."""
     with tempfile.TemporaryDirectory(prefix="flitzzip-native-interop-", dir=work_root) as work:
@@ -631,6 +741,7 @@ def run(cli: Path, work_root: Path | None, zstd: ctypes.CDLL) -> None:
         check_lzma2_writer(cli, root, zstd)
         check_ppmd_writer(cli, root, zstd)
         check_packed_fixture(cli, root, zstd)
+        check_compact_index_fixtures(cli, root, zstd)
         member = "records.bin"
         for version, method, frame, data in COMPOSITIONS:
             archive = root / f"composition-{version}.flzip"
@@ -658,7 +769,8 @@ def main() -> None:
     print("compat_interop format=flzip wire_version=14 methods=16 status=passed")
     print("compat_interop format=flzip wire_version=15 methods=14 subtype=12 status=passed")
     print("compat_interop format=flzip wire_version=16 packed_members=2 packed_groups=1 status=passed")
-    print("compat_interop format=flzip staged_member_versions=1,6,11,12,13,14,15,16 status=passed")
+    print("compat_interop format=flzip wire_version=17 compact_index=plain,lanes status=passed")
+    print("compat_interop format=flzip staged_member_versions=1,6,11,12,13,14,15,16,17 status=passed")
 
 
 if __name__ == "__main__":

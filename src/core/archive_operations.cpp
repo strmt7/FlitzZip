@@ -387,6 +387,9 @@ ArchiveVerifier archive_verifier_for(ArchiveFormat format) {
 
 OperationStats create_archive_as(ArchiveFormat format, const Sources& sources, const Path& output,
                                  const CompressOptions& options, const ProgressCallback& progress) {
+    if (options.compact_index && format != ArchiveFormat::FlitzZip) {
+        throw ArchiveError("compact index is available only for native FLZIP creation");
+    }
     if (options.pack_small_files && format != ArchiveFormat::FlitzZip) {
         throw ArchiveError("CPU packed mode is available only for native FLZIP creation");
     }

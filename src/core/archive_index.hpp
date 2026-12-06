@@ -15,13 +15,20 @@
 namespace flitzzip {
 
 // Wire signatures are stable across the product/extension rename; existing archives need no conversion.
-constexpr std::uint32_t kFlitzZipMagic = 0x505A5553;        // SUZP
-constexpr std::uint32_t kFlitzZipFooterMagic = 0x465A5553;  // SUZF
+constexpr std::uint32_t kFlitzZipMagic = 0x505A5553;              // SUZP
+constexpr std::uint32_t kFlitzZipCompactIndexMagic = 0x435A5553;  // SUZC
+constexpr std::uint32_t kFlitzZipFooterMagic = 0x465A5553;        // SUZF
 constexpr std::uint64_t kFlitzZipFooterBytes = 2U * sizeof(std::uint32_t) + 2U * sizeof(std::uint64_t);
 constexpr std::uint32_t kFlitzZipMinReadableVersion = 1;
 constexpr std::uint32_t kFlitzZipVersion = 3;
 constexpr std::uint32_t kFlitzZipPackedVersion = 16;
-constexpr std::uint32_t kFlitzZipMaxReadableVersion = kFlitzZipPackedVersion;
+constexpr std::uint32_t kFlitzZipCompactIndexVersion = 17;
+constexpr std::uint32_t kFlitzZipMaxReadableVersion = kFlitzZipCompactIndexVersion;
+constexpr std::size_t kArchiveIndexHeaderBytes = 12U;
+constexpr std::size_t kArchiveEntryFixedBytes = 35U;
+constexpr std::size_t kCompactIndexEnvelopeBytes = 24U;
+constexpr std::size_t kMinCompactIndexBytes = 4096U;
+constexpr std::size_t kMaxCompactIndexBytes = 8U * 1024U * 1024U;
 constexpr std::uint32_t kMaxPackedGroupBytes = 1024U * 1024U;
 constexpr std::uint32_t kMaxPackedGroupFiles = 256U;
 constexpr std::size_t kArchiveBlockDescriptorBytes = 2U + 2U * sizeof(std::uint32_t) + sizeof(std::uint64_t);
@@ -62,6 +69,8 @@ struct ArchiveIndex {
     std::uint32_t version = kFlitzZipVersion;
     std::uint64_t index_offset = 0;
     std::uint64_t index_size = 0;
+    std::uint32_t decoded_index_size = 0U;
+    bool compact_index_lanes = false;
 };
 
 // The shared stored extent and full decoded identity, independent of each file slice.
@@ -87,6 +96,10 @@ void validate_packed_member_geometry(const ArchiveEntry& entry);
 // Inputs: Caller-owned output positioned at the index start and bounded entry/block metadata.
 // Outputs: Appends the index; rejects unsupported versions, block kinds, pattern bounds and failed writes.
 void write_archive_index(std::ostream& output, const ArchiveIndex& index);
+
+// Purpose: Serialize the exact decoded index for a selected outer format version without copying metadata.
+// Inputs: Ordinary index and explicit supported wire version. Outputs: Same native records with that header version.
+void write_archive_index(std::ostream& output, const ArchiveIndex& index, std::uint32_t version);
 
 // Purpose: Parse bounded native index records from their exact starting position.
 // Inputs: Caller-owned input positioned at the index magic; seeking is optional.

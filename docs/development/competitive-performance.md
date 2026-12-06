@@ -30,6 +30,14 @@ Separate explicit native profiles preserve the ordinary defaults:
   Actual local creation and restore remain slower than the solid peers;
   retain the generated JSON, opaque and narrow Libarchive 7z losses.
   [Complete packed-member evidence](grouped-member-research.md)
+- The separate compact-index option reduces metadata without changing
+  any stored payload bytes. With packed density it beats the strongest
+  measured complete Zstd (including long-window) and solid 7z sizes
+  on all nine frozen actual folder cohorts. The real source-tree
+  advantages versus Zstd are 4.09–14.16%; generated JSON saves
+  11.66% and the tiny opaque tree 3.14%. The larger opaque 7z
+  advantage is only 229 bytes; retain that narrow result.
+  [Exact compact-index evidence](compact-index-research.md)
 
 These are actual complete archives and exact original readback, not a
 universal speed or ratio claim. The results are development-host evidence;

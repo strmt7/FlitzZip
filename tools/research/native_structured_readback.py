@@ -11,6 +11,7 @@ from pathlib import Path
 
 from tools.native_wire_interop import BLOCK, ENTRY, FOOTER, INDEX, PATH_SIZE, decode_cpu_block, open_zstd
 from tools.research.independent_scratch_reader import decode, require
+from tools.research.native_index_readback import read_index_bytes
 from tools.research.native_ppmd_readback import ArchiveReader
 
 MIB = 1024 * 1024
@@ -55,9 +56,10 @@ def verify(archive: Path, source: Path, library: Path, max_mib: int = 128, *, pp
     require(1 <= max_mib <= 128 and 0 < source.stat().st_size <= limit, "source extent differs")
     require(FOOTER.size <= archive.stat().st_size <= limit + MIB, "archive extent differs")
     wire = archive.read_bytes()
-    magic, version, start, size = FOOTER.unpack_from(wire, len(wire) - FOOTER.size)
-    require(magic == b"SUZF" and 1 <= version <= 16 and start + size == len(wire) - FOOTER.size, "footer differs")
-    index = io.BytesIO(wire[start : start + size])
+    zstd = open_zstd(library)
+    version, start, raw_index, _ = read_index_bytes(wire, zstd)
+    size = len(raw_index)
+    index = io.BytesIO(raw_index)
     require(INDEX.unpack(index.read(INDEX.size)) == (b"SUZP", version, 1), "index differs")
     (name_bytes,) = PATH_SIZE.unpack(index.read(PATH_SIZE.size))
     name = index.read(name_bytes).decode("utf-8")
@@ -65,7 +67,6 @@ def verify(archive: Path, source: Path, library: Path, max_mib: int = 128, *, pp
     directory, decoded, offset, stored, crc, count = ENTRY.unpack(index.read(ENTRY.size))
     require(directory == 0 and decoded == source.stat().st_size and offset == 0 and stored == start, "entry differs")
     require(count <= (size - index.tell()) // BLOCK.size, "block count differs")
-    zstd = open_zstd(library)
     ppmd = ArchiveReader(ppmd_library) if ppmd_library else None
     methods: Counter[int] = Counter()
     subtypes: Counter[int] = Counter()

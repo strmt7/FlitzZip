@@ -342,9 +342,33 @@ with other CPU profile flags, GPU modes or `--deduplicate`.
 This is a density choice with extra creation trials; it does
 not imply faster creation or restoration. Full and selected
 recovery verify the complete group CRC and the original member
-CRC. A selected group needs a version-16-capable reader.
+CRC. A selected group needs at least a version-16-capable reader;
+selecting the separate compact index additionally requires version 17.
 [Exact packed layout](native-flzip-format.md#packed-entry-layout-version-16)
 and [complete cohort evidence](development/grouped-member-research.md).
+
+### Compress the native index
+
+```powershell
+& $FlitzZip compress --force-cpu --cpu-packed --compact-index --workers 1 --verify-after-write --output "compact.flzip" -- "path\to\folder"
+```
+
+The separate `--compact-index` option compares actual bounded metadata
+representations after all native payloads are written. It can be used
+with ordinary CPU creation, the structured/maximum/portfolio/density
+profiles, packed density, or exact deduplication. It retains every
+original path, size, CRC, block descriptor and payload byte. It requires
+`--force-cpu` and native FLZIP creation, and cannot be used with GPU modes.
+
+An index smaller than 4 KiB, larger than 8 MiB, outside the memory
+budget or without a meaningful complete size gain keeps its exact
+previous archive bytes and version. A selected compact index requires
+a version-17-capable reader; the complete original metadata is
+reconstructed before full or selected recovery. The optional CPU
+trials add creation and index readback work. They do not imply
+faster physical archive creation or recovery.
+[Version-17 layout](native-flzip-format.md#compact-index-layout-version-17)
+and [exact research](development/compact-index-research.md).
 
 ### Store repeated files once
 
@@ -645,6 +669,7 @@ FlitzZip prerelease build. [Recovery commands](troubleshooting.md#unix-compress-
 | `--cpu-portfolio` | Native FLZIP creation with `--force-cpu`; combined maximum/structured policy plus bounded LZMA2 trials.
 | `--cpu-density` | Native FLZIP with `--force-cpu`; adds text-screened PPMd to the CPU portfolio; readback may be substantially slower. |
 | `--cpu-packed` | Native FLZIP with `--force-cpu`; tries bounded common density groups with independent fallback; excludes deduplication. |
+| `--compact-index` | Native FLZIP with `--force-cpu`; tries bounded index metadata compression with exact prior fallback. |
 | `--cpu-structured` | Native FLZIP creation with `--force-cpu`; select strictly smaller exact structured block candidates, up to 8192 KiB. May combine with CPU maximum. |
 | `--cpu-maximum` | Native FLZIP creation with `--force-cpu`; independently trials Zstandard 19 and 22 in addition to the requested base effort. |
 | `--workers`, `--inflight`, `--block-size-kib` | Native operation controls; consult `--help` for each command's accepted options and ranges. |

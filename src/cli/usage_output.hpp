@@ -26,6 +26,7 @@ inline constexpr auto kUsageTopics = std::to_array<UsageTopic>({
      "  flitzzip_cli compress --format flzip --output <archive> [--require-gpu|--force-cpu] [--workers <n>] "
      "[--inflight <n>] [--block-size-kib <KiB>]"
      " [--compression-level <1-9>] [--neutron-star|--cpu-maximum|--cpu-portfolio|--cpu-density|--cpu-packed] "
+     "[--compact-index] "
      "[--cpu-structured] "
      "[--verify-after-write] [--deduplicate [--deduplicate-cache-mib <24-384>] [--deduplicate-streaming]] "
      "[--sha256] [--defender-scan] [--] "
@@ -39,6 +40,7 @@ inline constexpr auto kUsageTopics = std::to_array<UsageTopic>({
      "  --cpu-portfolio requires --force-cpu and includes those choices plus bounded raw LZMA2.\n"
      "  --cpu-density additionally tries text-screened PPMd; readback may be substantially slower.\n"
      "  --cpu-packed tries bounded small-file density groups; requires --force-cpu, excludes --deduplicate.\n"
+     "  --compact-index tries bounded CPU metadata compression; requires --force-cpu.\n"
      "  --deduplicate reuses identical file data with --format flzip --force-cpu.\n"
      "  --deduplicate-cache-mib expands the admitted cache; one file can use up to one third.\n"
      "  --deduplicate-streaming checks larger exact duplicates against the private archive.\n",

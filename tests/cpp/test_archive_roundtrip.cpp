@@ -114,15 +114,15 @@ void write_dictionary_test_archive(const std::filesystem::path& path, std::span<
 }  // namespace
 
 // Purpose: Require the native footer and index to declare the same readable format version.
-// Inputs: Raw archives at every readable version, followed by one archive with a changed footer version.
+// Inputs: Raw archives at every ordinary-index version, followed by one archive with a changed footer version.
 // Outputs: Valid archives verify and a version mismatch is rejected before payload decoding.
 TEST_CASE(flzip_rejects_footer_index_version_mismatch) {
     const auto root = test_temp_dir("flzip-version-consistency");
     flitzzip::ExtractOptions options;
     options.force_cpu = true;
     options.gpu_required = false;
-    for (std::uint32_t version = flitzzip::kFlitzZipMinReadableVersion;
-         version <= flitzzip::kFlitzZipMaxReadableVersion; ++version) {
+    for (std::uint32_t version = flitzzip::kFlitzZipMinReadableVersion; version <= flitzzip::kFlitzZipPackedVersion;
+         ++version) {
         const auto archive = root / ("version-" + std::to_string(version) + ".flzip");
         write_raw_test_archive(archive, {{"data.txt", "test payload"}}, version);
         REQUIRE_EQ(flitzzip::verify_flzip(archive, options).entries, 1U);

@@ -33,6 +33,9 @@ struct FlzipWireInfo {
     std::vector<FlzipBlockMethodCount> block_methods;
     std::uint32_t packed_members = 0U;
     std::uint32_t packed_groups = 0U;
+    std::uint32_t decoded_index_bytes = 0U;
+    std::uint64_t stored_index_bytes = 0U;
+    bool compact_index_lanes = false;
 };
 
 // Metadata admitted by the selected reader. Paths are normalized UTF-8 extraction keys in reader order.

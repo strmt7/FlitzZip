@@ -72,6 +72,14 @@ inline void write_json_flzip_wire_info(std::ostream& output, const FlzipWireInfo
         output.put('}');
     }
     output.put(']');
+    if (info.decoded_index_bytes != 0U) {
+        output << R"(,"decoded_index_bytes":)";
+        write_json_count(output, info.decoded_index_bytes);
+        output << R"(,"stored_index_bytes":)";
+        write_json_count(output, info.stored_index_bytes);
+        output << R"(,"index_representation":)";
+        write_json_string(output, info.compact_index_lanes ? "lanes" : "plain");
+    }
     if (info.packed_members != 0U) {
         output << R"(,"packed_members":)";
         write_json_count(output, info.packed_members);

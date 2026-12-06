@@ -199,7 +199,10 @@ bool has_flzip_footer_signature(const std::filesystem::path& path) {
             return false;
         }
         input.seekg(static_cast<std::streamoff>(index_offset), std::ios::beg);
-        return read_u32(input) == kFlitzZipMagic;
+        const auto magic = read_u32(input);
+        return footer_version == kFlitzZipCompactIndexVersion
+                   ? index_size > kCompactIndexEnvelopeBytes && magic == kFlitzZipCompactIndexMagic
+                   : magic == kFlitzZipMagic;
     } catch (const std::exception&) {
         return false;
     }

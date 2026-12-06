@@ -185,7 +185,9 @@ The explicit CPU structured profile requires version 12 for its earlier
 subtypes or version 15 for a selected channel-lag subtype. The complete CPU portfolio may select raw LZMA2
 requiring version 13. The separate density profile may additionally
 select PPMd requiring version 14. The explicit packed-density
-profile needs version 16 only when a bounded group wins.
+profile needs version 16 only when a bounded group wins. The explicit
+compact-index option needs version 17 only when its metadata representation
+wins; it composes with existing CPU profiles and exact deduplication.
 Earlier compatible
 archives remain readable;
 required-HIP operations refuse CPU-only blocks. See the
@@ -200,7 +202,7 @@ format provides. For write verification and filename-encoding choices, query
 
 | Format | Create | Inspect | Verify | Extract | Backend |
 | --- | --- | --- | --- | --- | --- |
-| `.flzip` | Yes | Yes | Yes | Yes | FlitzZip native CPU codec (versions 1–16; opt-in structured, LZMA2, PPMd and packed groups) and optional AMD HIP backend |
+| `.flzip` | Yes | Yes | Yes | Yes | FlitzZip native CPU codec (versions 1–17; opt-in structured, LZMA2, PPMd, packed groups and compact index) and optional AMD HIP backend |
 | `.zip` | Yes | Yes | Yes | Yes | vendored miniz 3.1.2 |
 | `.zipx` | No | Yes | Yes | Yes | vendored miniz 3.1.2 ZIP reader; unsupported ZIPX methods fail explicitly |
 | `.tar` | Yes | Yes | Yes | Yes | native bounded TAR adapter |

@@ -1,6 +1,7 @@
 """Exact independent complete-tree readback of actual native CPU packed archives."""
 
 import argparse
+import ctypes
 import hashlib
 import io
 import json
@@ -12,6 +13,7 @@ from pathlib import Path
 
 from tools.native_wire_interop import BLOCK, ENTRY, FOOTER, INDEX, PATH_SIZE, open_zstd
 from tools.research.independent_scratch_reader import require
+from tools.research.native_index_readback import read_index_bytes
 from tools.research.native_ppmd_readback import ArchiveReader
 from tools.research.native_structured_readback import decode_native_block
 
@@ -33,11 +35,11 @@ class Member:
     packed: tuple[int, int] | None
 
 
-def read_members(wire: bytes) -> tuple[int, int, list[Member]]:
+def read_members(wire: bytes, zstd: ctypes.CDLL | None = None) -> tuple[int, int, list[Member]]:
     """Return exact index version, index position and complete member records from a known archive."""
-    magic, version, start, size = FOOTER.unpack_from(wire, len(wire) - FOOTER.size)
-    require(magic == b"SUZF" and 1 <= version <= 16 and start + size == len(wire) - FOOTER.size, "footer differs")
-    index = io.BytesIO(wire[start : start + size])
+    version, start, raw_index, _ = read_index_bytes(wire, zstd)
+    size = len(raw_index)
+    index = io.BytesIO(raw_index)
     tag, index_version, count = INDEX.unpack(index.read(INDEX.size))
     require(tag == b"SUZP" and index_version == version, "index differs")
     members = []
@@ -47,7 +49,7 @@ def read_members(wire: bytes) -> tuple[int, int, list[Member]]:
         (length,) = PATH_SIZE.unpack(index.read(PATH_SIZE.size))
         name = index.read(length).decode("utf-8")
         flag, extent, offset, stored, crc, blocks = ENTRY.unpack(index.read(ENTRY.size))
-        require(flag in (0, 1) or (version == 16 and flag == 2), "entry flag differs")
+        require(flag in (0, 1) or (version >= 16 and flag == 2), "entry flag differs")
         packed = None
         follower = False
         if flag == 2:
@@ -161,8 +163,8 @@ def verify(archive: Path, source: Path, library: Path, ppmd_library: Path | None
     require(FOOTER.size <= archive.stat().st_size <= limit + 16 * MIB, "archive extent differs")
     original, directories = original_tree(source, limit)
     wire = archive.read_bytes()
-    version, start, members = read_members(wire)
     zstd = open_zstd(library)
+    version, start, members = read_members(wire, zstd)
     ppmd = ArchiveReader(ppmd_library) if ppmd_library else None
     names = set()
     groups: dict[tuple[int, int, int, int, int], list[Member]] = {}
@@ -192,7 +194,7 @@ def verify(archive: Path, source: Path, library: Path, ppmd_library: Path | None
     for identity, entries in groups.items():
         verify_group(identity, entries, original, wire, version, zstd, ppmd)
         methods[identity[3]] += 1
-    require(not groups or version == 16, "packed version differs")
+    require(not groups or version >= 16, "packed version differs")
     percentile = (95 * len(stored_reads) - 1) // 100 if stored_reads else 0
     return {
         "wire_version": version,

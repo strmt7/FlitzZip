@@ -16,7 +16,7 @@
 namespace flitzzip {
 namespace {
 
-constexpr std::uint64_t kMinimumEntryMetadataBytes = 35U;
+constexpr std::uint64_t kMinimumEntryMetadataBytes = kArchiveEntryFixedBytes;
 constexpr std::uint64_t kMinimumBlockMetadataBytes = kArchiveBlockDescriptorBytes;
 static_assert(kMaxArchivePathBytes <= std::numeric_limits<std::uint16_t>::max());
 
@@ -181,13 +181,13 @@ class PackedGroupTracker {
 // Inputs: `index` is the in-memory metadata tree about to be serialized.
 // Outputs: Returns normally for bounded indexes; throws `ArchiveError` before count truncation or oversized metadata
 // emission.
-void reject_unbounded_index_shape(const ArchiveIndex& index) {
+void reject_unbounded_index_shape(const ArchiveIndex& index, std::uint32_t version) {
     validate_archive_index_entry_count(index.entries.size(), "archive entry count exceeds FlitzZip resource limit");
     std::uint64_t total_blocks = 0;
     std::uint64_t total_path_bytes = 0;
     PackedGroupTracker packed_groups;
     for (const auto& entry : index.entries) {
-        if (entry.packed && index.version < kFlitzZipPackedVersion) {
+        if (entry.packed && version < kFlitzZipPackedVersion) {
             throw ArchiveError("packed archive member is not supported by its version");
         }
         validate_packed_member_geometry(entry);
@@ -330,12 +330,16 @@ void validate_packed_member_geometry(const ArchiveEntry& entry) {
 // Inputs: `output` is an open binary stream and `index` contains bounded archive metadata.
 // Outputs: Writes the index or throws `ArchiveError` for invalid versions, kinds, or stream failures.
 void write_archive_index(std::ostream& output, const ArchiveIndex& index) {
-    reject_unbounded_index_shape(index);
-    if (index.version < kFlitzZipMinReadableVersion || index.version > kFlitzZipMaxReadableVersion) {
+    write_archive_index(output, index, index.version);
+}
+
+void write_archive_index(std::ostream& output, const ArchiveIndex& index, std::uint32_t version) {
+    reject_unbounded_index_shape(index, version);
+    if (version < kFlitzZipMinReadableVersion || version > kFlitzZipMaxReadableVersion) {
         throw ArchiveError("unsupported FlitzZip archive version");
     }
     write_u32(output, kFlitzZipMagic);
-    write_u32(output, index.version);
+    write_u32(output, version);
     write_u32(output, static_cast<std::uint32_t>(index.entries.size()));
     for (const auto& entry : index.entries) {
         write_u16(output, static_cast<std::uint16_t>(entry.path.size()));
@@ -355,10 +359,10 @@ void write_archive_index(std::ostream& output, const ArchiveIndex& index) {
             write_u32(output, entry.packed->group_crc32);
         }
         for (const auto& block : entry.blocks) {
-            if (!block_kind_supported_in_version(block.kind, index.version)) {
+            if (!block_kind_supported_in_version(block.kind, version)) {
                 throw ArchiveError("archive block kind is not supported by its version");
             }
-            validate_pattern_version_bound(block, index.version);
+            validate_pattern_version_bound(block, version);
             output.put(static_cast<char>(block.kind));
             output.put(static_cast<char>(block.fill_value));
             write_u32(output, block.uncompressed_len);

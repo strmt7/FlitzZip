@@ -198,3 +198,146 @@ deduplication choices. No existing default or GPU backend changes.
   profiles, all earlier exact native and research receipts, and
   optional research OFF/ON identity. Hosted CPU/component checks
   do not replace deferred physical Windows qualification.
+
+## Actual native compact-index checkpoint
+
+The installed-format implementation introduces the separate
+`--compact-index` CPU option and native version 17 only on a selected
+compact representation. It uses the existing pinned product Zstd
+runtime, one configured frame and the same decoded ordinary index
+parser. The native envelope is 24 bytes for either representation.
+No payload codec, underlying compression mode or GPU source changes.
+
+All eighteen actual standard/packed native archives reproduce their
+original full archive digest after independent decoding of the new
+index and substitution of the earlier index/footer version. Thus every
+original member payload byte and metadata field is unchanged. Every
+actual native archive independently restores the complete original
+tree, passes native full and two selected recovery operations, and is
+rejected by the earlier reader. Both independent literal plain and lane
+version-17 fixtures also pass. Small, oversized and cancelled candidates
+preserve the previous stream; the ordinary single-member archive is
+byte-identical. Actual packed and exact deduplication compositions pass
+full/selected and repeatability tests.
+
+| Cohort | Prior packed | Actual packed + compact | Stored index | Layout | Logical p95 selected extent |
+| --- | ---: | ---: | ---: | --- | ---: |
+| Authored holdout | 317,823 | 304,707 | 5,519 | Plain | 182,091 |
+| Complete authored | 1,713,358 | 1,662,982 | 17,705 | Plain | 191,421 |
+| Libarchive holdout | 148,011 | 135,804 | 4,290 | Plain | 112,735 |
+| Zstd holdout | 73,264 | 68,425 | 1,890 | Plain | 68,425 |
+| Generated JSON | 72,235 | 55,759 | 3,795 | Plain | 47,638 |
+| Opaque | 1,568,414 | 1,546,081 | 2,107 | Lanes | 11,447 |
+| Tiny opaque tree | 754,317 | 410,762 | 19,074 | Lanes | 19,252 |
+| LZ4 full source | 185,348 | 181,671 | 1,671 | Plain | 158,280 |
+| Libarchive full source | 953,880 | 900,170 | 14,961 | Lanes | 154,215 |
+
+All nine **actual** packed-plus-compact archives beat the strongest
+measured complete Zstd and solid 7z sizes in the earlier table.
+The real source-tree advantages versus Zstd are 4.09–14.16%;
+generated JSON saves 11.66%, and the tiny opaque tree saves 3.14%.
+The larger opaque archive saves only 3,730 bytes versus best Zstd
+and 229 bytes versus 7z; the tiny opaque 7z advantage is 1,566 bytes.
+These narrow wins are not universal incompressible-data claims.
+
+The logical p95 extents include the complete stored compact index
+and footer plus the relevant member/group payload. No unrelated
+payload is needed for a selected member. For the 4,096-file tiny
+control, the full actual archive is 410,762 bytes while the p95
+selected extent is 19,252 bytes. These are exact stored logical
+extents, not physical I/O latency measurements.
+
+### Actual paired creation and recovery tradeoff
+
+All 108 alternating same-executable outcomes (nine cohorts, two
+existing payload profiles, three pairs each) reproduce the exact
+previous or compact archive hashes and restore the complete and two
+selected original members. Across all eighteen profile/cohort pairs,
+17 of 18 verified-create wall and internal time ranges overlap; the
+remaining disjoint ranges favor the compact option. All full-restore
+wall and internal ranges overlap. The extra index decoding still
+has a measurable optional verification cost:
+
+| Cohort / profile | Prior median internal verify (ms) | Compact median internal verify (ms) |
+| --- | ---: | ---: |
+| Generated JSON / standard | 4.209 | 14.119 |
+| Opaque / standard | 3.562 | 20.912 |
+| Opaque / packed | 3.333 | 16.669 |
+| Tiny opaque / standard | 7.623 | 28.129 |
+| Tiny opaque / packed | 8.400 | 19.286 |
+
+These five adverse internal ranges are disjoint; their marked
+percent changes start from very short prior native operations.
+The LZ4 packed verify wall range also moves from a 207.265 ms
+median to 279.358 ms. Retain these costs, including the runtime
+and bounded index inverse work, rather than claim universal faster
+verification from fewer stored bytes.
+
+For the full authored packed tree, the verified-create wall medians
+are 38.707 s before and 37.756 s with the compact option; full
+restore medians are 2.770 s and 2.711 s. For the tiny opaque packed
+tree, the corresponding create medians are 8.597 s and 8.312 s,
+and full restore medians 9.664 s and 9.107 s. Their ranges overlap.
+These are RAM-backed local Wine observations, not physical
+storage qualification or proof of speed equivalence. Keep the
+index option explicit and ordinary defaults unchanged.
+
+### Exact prior-profile and repeatability gate
+
+The final native implementation recreates all 329 distinct previously
+measured native configurations (348 preceding receipts) and all 681
+research FZC1 configurations with exact whole-archive hashes and
+original restoration. All 72 same-profile ordinary/structured folder
+observations, six previous density folders and six previous packed
+folders also match their complete prior hashes and exact full recovery.
+
+The initial ordinary folder comparison has two disjoint adverse
+opaque-standard create ranges (+5.18% wall and +5.95% internal).
+The separate 42-outcome alternating recheck includes that lane and both
+full authored ordinary/structured controls; all eighteen recheck ranges
+overlap. The 70 standard single-file outcomes have all 42 ranges
+overlapping; the 120 practical outcomes have 23 of 24 overlapping,
+with the remaining disjoint range favorable. Retain all initial
+observations, adverse medians and recheck ranges. No ordinary policy
+change or universal timing equivalence is inferred.
+
+The independent version-aware native fixtures include both compact
+representations and staged selected recovery, with preceding versions
+unchanged. Six focused compact tests, existing packed and structured
+tests and prior index contracts pass. The final rebuilt and tested CLI
+and research binaries differ only in their PE COFF/debug timestamps;
+optional research OFF and ON CLI builds have exactly identical bytes.
+
+The [actual native compact-index development receipt](../benchmarks/cpu-native-compact-index-dec06.json)
+binds these exact identities, all eighteen actual archives, 108 matched
+optional-index outcomes, peer sizes, the prior-profile regression ranges,
+42 rechecks and exact replay counts.
+
+### Physical-machine qualification handoff
+
+After the reference Windows machine becomes available:
+
+1. Build the exact committed source with the pinned MSVC toolchain and
+   package runtime DLLs. Record the executable/runtime identities and
+   repeat both independent version-17 fixtures and the exact prior
+   archive replay before measuring speed.
+2. Repeat the source-matched nine folder comparisons from the same
+   original fingerprints, including ordinary and packed creation with
+   and without the compact option, one worker and the supported host
+   worker settings. Record complete archive bytes, verified creation,
+   independent verification, full recovery and two fixed selected
+   recoveries; retain every timing observation and correctness check.
+3. Exercise metadata extents near 4 KiB and 8 MiB, larger indexes that
+   retain the ordinary streaming representation, nested tiny files,
+   exact deduplication and mixed packed/independent groups. Record
+   observed peak process memory separately from the admission estimate,
+   and retain memory-budget fallback and cancellation results.
+4. Use fixed local storage and documented cache state. Compare actual
+   selected read latency with the logical p95 extents; do not equate
+   logical byte savings with a measured storage speedup. Recheck the
+   optional raw/opaque verification costs and the ordinary profile
+   timing controls before considering any default change.
+
+This option needs no GPU qualification to establish its CPU metadata
+behavior. The separate physical GPU and overall release gates remain
+unchanged.

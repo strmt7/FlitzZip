@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/archive_index.hpp"
+#include "core/archive_index_codec.hpp"
 #include "core/archive.hpp"
 #include "test_util.hpp"
 
@@ -97,7 +98,9 @@ inline flitzzip::ArchiveIndex read_test_archive_index(const std::filesystem::pat
     file.read(index_bytes.data(), static_cast<std::streamsize>(index_bytes.size()));
     REQUIRE_EQ(static_cast<std::uint64_t>(file.gcount()), index_size);
     std::istringstream index_stream(index_bytes, std::ios::binary);
-    auto index = flitzzip::read_archive_index(index_stream);
+    auto index = version == flitzzip::kFlitzZipCompactIndexVersion
+                     ? flitzzip::read_compact_archive_index(index_stream, index_size, {})
+                     : flitzzip::read_archive_index(index_stream);
     REQUIRE_EQ(index.version, version);
     return index;
 }

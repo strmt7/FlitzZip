@@ -49,6 +49,9 @@ for qualification scope and known limitations.
 - Pack related small files with `compress --force-cpu --cpu-packed`;
   retain independent fallback and bounded verified selective recovery.
   [Packed density profile](docs/cli.md#pack-related-small-files-for-maximum-cpu-density)
+- Reduce native folder metadata with `compress --force-cpu --compact-index`;
+  combine with any explicit CPU profile or exact deduplication.
+  [Compact index](docs/cli.md#compress-the-native-index)
 - Store repeated files once in a CPU FLZIP backup with
   `compress --force-cpu --deduplicate`; opt into a larger cache for large repeated files. [Deduplication](docs/cli.md#store-repeated-files-once)
 - Verify archives without extracting files, including LHA/LZH, basic ISO 9660,

@@ -488,7 +488,7 @@ TEST_CASE(flzip_index_framing_rejects_unconsumed_and_overlapping_bytes) {
     using namespace flitzzip;
     MetadataFixture fixture("index-framing");
     const ExtractOptions options{.gpu_required = false, .force_cpu = true};
-    for (std::uint32_t version = 1; version <= kFlitzZipMaxReadableVersion; ++version) {
+    for (std::uint32_t version = 1; version <= kFlitzZipPackedVersion; ++version) {
         write_metadata_fixture(fixture.archive, raw_control(), "foo", version);
         std::string prefix;
         {
@@ -520,7 +520,7 @@ TEST_CASE(flzip_index_framing_rejects_unconsumed_and_overlapping_bytes) {
 TEST_CASE(flzip_index_framing_rejects_payload_metadata_aliases) {
     using namespace flitzzip;
     MetadataFixture fixture("payload-metadata-alias");
-    for (std::uint32_t version = 1; version <= kFlitzZipMaxReadableVersion; ++version) {
+    for (std::uint32_t version = 1; version <= kFlitzZipPackedVersion; ++version) {
         auto alias = raw_control();
         alias.uncompressed_size = 4;
         alias.payload_size = 4;
@@ -589,7 +589,8 @@ TEST_CASE(flzip_index_framing_requires_boolean_directory_flags) {
                 rejected = true;
             }
             REQUIRE_EQ(rejected, flag > 1U);
-            if (flag == 2U || flag == 255U) {
+            // The physical version-17 index is separately exercised with a complete compact envelope.
+            if (version <= kFlitzZipPackedVersion && (flag == 2U || flag == 255U)) {
                 write_index_framing_fixture(fixture.archive, index_bytes, 0U, index_bytes.size(), version);
                 require_metadata_rejection(fixture.archive, fixture.destination, "directory flag is invalid");
             }

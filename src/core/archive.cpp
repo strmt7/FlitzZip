@@ -8,6 +8,7 @@
 #include "core/archive_encode_batch.hpp"
 #include "core/archive_file_reuse.hpp"
 #include "core/archive_index.hpp"
+#include "core/archive_index_codec.hpp"
 #include "core/archive_member_selection.hpp"
 #include "core/archive_stream_progress.hpp"
 #include "core/byte_plane_block.hpp"
@@ -326,7 +327,8 @@ ArchiveIndex read_index_from_file(std::ifstream& input, const ProgressCheckpoint
         throw ArchiveError("archive index does not end at footer");
     }
     input.seekg(static_cast<std::streamoff>(index_offset), std::ios::beg);
-    auto index = read_archive_index(input, index_size, checkpoint);
+    auto index = version == kFlitzZipCompactIndexVersion ? read_compact_archive_index(input, index_size, checkpoint)
+                                                         : read_archive_index(input, index_size, checkpoint);
     if (index.version != version) {
         throw ArchiveError("archive footer and index versions differ");
     }
@@ -1378,6 +1380,9 @@ void validate_native_create_options(const CompressOptions& options) {
     validate_archive_options(options.chunk_size, options.block_size, options.worker_count, options.max_inflight_chunks);
     validate_native_compression_policy(options.compression_mode, options.compression_level, options.gpu_required,
                                        options.force_cpu);
+    if (options.compact_index && (!options.force_cpu || options.gpu_required)) {
+        throw ArchiveError("compact index requires explicit CPU-only FLZIP creation");
+    }
     if (options.pack_small_files && (!options.force_cpu || options.gpu_required ||
                                      !native_mode_uses_cpu_ppmd(options.compression_mode) || options.deduplicate)) {
         throw ArchiveError("CPU packed mode requires CPU density and excludes deduplication");
@@ -1480,6 +1485,9 @@ ArchiveInventory inspect_flzip(const std::filesystem::path& archive_path, const 
                                .declared_output_bytes = validation.total_uncompressed_bytes};
     auto& wire = inventory.flzip.emplace();
     wire.wire_version = index.version;
+    wire.decoded_index_bytes = index.decoded_index_size;
+    wire.stored_index_bytes = index.decoded_index_size == 0U ? 0U : index.index_size;
+    wire.compact_index_lanes = index.compact_index_lanes;
     for (std::size_t id = 0; id < method_counts.size(); ++id) {
         if (method_counts[id] != 0U) {
             wire.block_methods.push_back({static_cast<std::uint8_t>(id), method_counts[id]});
@@ -1534,7 +1542,10 @@ OperationStats compress_flzip(const std::vector<std::filesystem::path>& sources,
                               progress_callback, publication.staging_path());
     publish_progress(progress, progress_callback);
     index.index_offset = stream_position(output);
-    write_archive_index(output, index);
+    if (!options.compact_index ||
+        !try_write_compact_archive_index(output, index, make_cancellation_checkpoint(progress, progress_callback))) {
+        write_archive_index(output, index);
+    }
     index.index_size = stream_position(output) - index.index_offset;
     write_flzip_footer(output, index);
     output.flush();
