@@ -177,6 +177,15 @@ member fixtures pass. The optional CPU research switch produces
 identical CLI bytes and the probe is outside installation.
 [Complete development receipt](../benchmarks/cpu-direct-quarantine-merge-dec06.json).
 
+The initial hosted MSVC build of this checkpoint (`6171d79`, workflow
+`47625099698`) rejected the test fixture's C++20 file-clock conversion
+API. The fixture now uses its existing private file's recorded clock
+value minus 48 hours, as in other Windows timestamp tests. It still
+requires exact preserved time after publication; no production source
+or archive behavior changes. The corrected timestamp, cancellation and
+extended native private-member tests pass locally. The corrected hosted
+package workflow is the subsequent CPU qualification gate.
+
 ## Follow-up: measure residual final merge cost
 
 A bounded parent-pair session could reuse the existing directory

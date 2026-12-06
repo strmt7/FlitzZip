@@ -323,6 +323,9 @@ publication unchanged. All 196 matched native and 56 compatibility
 workflows recover exact bytes; 13/14 native and 8/8 compatibility
 staged medians improve with the previously qualified long-path
 correction retained. [Final merge evidence](docs/development/native-restore-publication.md#stage-2-remove-redundant-final-merge-work).
+The first hosted build rejected the new timestamp test's file-clock
+conversion; use the existing filesystem clock-relative fixture pattern
+without production changes, then rerun the real Windows package gate.
 Then evaluate bounded literal-layout and earlier-alias/renamed-base
 candidate policies using complete exact version-18 images, with
 existing default/practical/density bytes unchanged until measured

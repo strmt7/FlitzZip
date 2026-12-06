@@ -452,8 +452,7 @@ TEST_CASE(publication_state_staged_file_date_and_attributes) {
     std::filesystem::create_directory(staging / "empty");
     const auto private_file = staging / "nested" / "file.txt";
     std::ofstream(private_file, std::ios::binary) << "new complete bytes";
-    const auto requested =
-        std::chrono::file_clock::from_sys(std::chrono::sys_seconds(std::chrono::seconds(1609459200)));
+    const auto requested = std::filesystem::last_write_time(private_file) - std::chrono::hours(48);
     std::filesystem::last_write_time(private_file, requested);
     const auto recorded = std::filesystem::last_write_time(private_file);
     REQUIRE_TRUE(SetFileAttributesW(private_file.c_str(), FILE_ATTRIBUTE_ARCHIVE) != 0);
