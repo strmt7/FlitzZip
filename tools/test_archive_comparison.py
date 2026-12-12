@@ -340,7 +340,7 @@ class ComparisonRunnerTests(unittest.TestCase):
 
                 # Purpose: Substitute fixed unit workers only. Inputs: Controller command fields. Outputs: Safe argv.
                 def worker_commands(tool, _fmt, files, archive, target, _binaries, _level, mode=mode, script=script):
-                    common = [sys.executable, "-c", script]
+                    common = [sys.executable, "-B", "-c", script]
                     return (
                         [*common, "create", str(archive), str(target), mode, *files],
                         [*common, "extract", str(archive), str(target), mode, *files],
@@ -369,7 +369,14 @@ class ComparisonRunnerTests(unittest.TestCase):
                             self.assertEqual(len(result["extract_seconds"]), 2)
                             self.assertEqual(result["extract_reference_sha256"], record["extract_reference_sha256"])
                         self.assertEqual(command.call_count, 18)
-                        creates = [call.args[0][4] for call in command.call_args_list if call.args[0][3] == "create"]
+                        expected = [sys.executable, "-B", "-c", script]
+                        creates = []
+                        for call in command.call_args_list:
+                            argv = call.args[0]
+                            self.assertEqual(argv[: len(expected)], expected)
+                            action, archive, *_ = argv[len(expected) :]
+                            if action == "create":
+                                creates.append(archive)
                         self.assertEqual(
                             [Path(path).parent.name for path in creates],
                             [
@@ -465,11 +472,11 @@ class ComparisonRunnerTests(unittest.TestCase):
     def test_command_execution_and_wall_clock_contract(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            self.assertGreater(comparison.run([sys.executable, "-c", "pass"], root), 0)
-            self.assertEqual(comparison.run([sys.executable, "-c", "pass"], root, timed=False), 0)
+            self.assertGreater(comparison.run([sys.executable, "-B", "-c", "pass"], root), 0)
+            self.assertEqual(comparison.run([sys.executable, "-B", "-c", "pass"], root, timed=False), 0)
             with self.assertRaisesRegex(RuntimeError, "code 7.*"):
                 comparison.run(
-                    [sys.executable, "-c", "import sys;print('unit failure',file=sys.stderr);sys.exit(7)"], root
+                    [sys.executable, "-B", "-c", "import sys;print('unit failure',file=sys.stderr);sys.exit(7)"], root
                 )
             for end in (0.0, -1.0, float("inf"), float("nan")):
                 with (
@@ -478,7 +485,7 @@ class ComparisonRunnerTests(unittest.TestCase):
                     self.assertRaisesRegex(RuntimeError, "wall-clock interval"),
                 ):
                     clock.perf_counter.side_effect = [0.0, end]
-                    comparison.run([sys.executable, "-c", "pass"], root)
+                    comparison.run([sys.executable, "-B", "-c", "pass"], root)
             with (
                 patch.object(comparison.subprocess, "run", side_effect=subprocess.TimeoutExpired("unit", 120)),
                 self.assertRaises(subprocess.TimeoutExpired),
@@ -623,7 +630,7 @@ class ComparisonRunnerTests(unittest.TestCase):
     # Outputs: Help exits zero; missing input exits one with a diagnostic and no output publication.
     def test_cli_reports_input_failure_without_publication(self) -> None:
         output = comparison.ROOT / "out/benchmarks" / f"unit-cli-{uuid.uuid4().hex}.json"
-        command = [sys.executable, "-m", "tools.run_archive_comparison"]
+        command = [sys.executable, "-B", "-m", "tools.run_archive_comparison"]
         helped = subprocess.run([*command, "--help"], capture_output=True, text=True, timeout=15, check=False)
         self.assertEqual(helped.returncode, 0, helped.stderr)
         self.assertIn("--round-pause-ms", helped.stdout)
