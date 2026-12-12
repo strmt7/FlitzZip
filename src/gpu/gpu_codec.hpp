@@ -173,6 +173,11 @@ inline constexpr bool native_mode_uses_cpu_ppmd(NativeCompressionMode mode) noex
     return mode == NativeCompressionMode::CpuDensity;
 }
 
+// Purpose: Validate the backend pair even when metadata-only operations never reach a codec.
+// Inputs: The requested HIP requirement and explicit CPU override, not observed device state.
+// Outputs: Throws GpuError on a contradictory request without probing devices or selecting a fallback.
+void validate_native_backend_request(bool require_gpu, bool force_cpu);
+
 // Purpose: Admit native effort/mode policy before encoding, allocation or publication.
 // Inputs: Explicit mode, level and backend policy, including direct API calls.
 // Outputs: Rejects invalid modes and requests incompatible with the explicitly selected backend.
