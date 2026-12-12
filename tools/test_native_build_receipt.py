@@ -5,6 +5,7 @@ from __future__ import annotations
 import builtins
 import copy
 import hashlib
+import io
 import json
 import os
 import runpy
@@ -14,12 +15,191 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from tools import native_build_receipt as receipt
 from tools import test_native_build_provenance as input_fixtures
 from tools.executable_path import executable_path
 from tools.native_build_provenance import canonical
+
+
+class RuntimeCrossBindingTests(unittest.TestCase):
+    """In-memory receipt tests only: no compiler, checkout, filesystem fixtures or installer."""
+
+    root = Path("D:/fixture")
+    prefix = "build/Release/"
+    manifest = prefix + "flitzzip-runtime-dependencies.json"
+
+    def setUp(self):
+        self.rows = []
+        self.files = {self.prefix + "flitzzip-native-executables.json": b"declaration"}
+        self.targets = {}
+        for name in ("FlitzZip", "flitzzip_cli", "flitzzip_tests"):
+            self.targets[name] = self.prefix + name + ".exe"
+            self.files[self.targets[name]] = name.encode("ascii")
+        for name in ("libzstd.dll", "libwim-15.dll", "flitzzip_hip_kernels.dll"):
+            payload = name.encode("ascii")
+            self.files[self.prefix + name] = payload
+            self.rows.append({"name": name, "sha256": hashlib.sha256(payload).hexdigest()})
+        self.set_manifest(self.rows)
+        self.parsed = None
+        self.size_delta = 0
+        self.enterContext(patch.object(receipt, "executable_inventory", return_value=self.targets))
+        self.matches = self.enterContext(patch.object(Path, "glob", return_value=[]))
+        self.enterContext(patch.object(receipt, "input_path", side_effect=self.locate))
+        self.hashed = self.enterContext(
+            patch.object(receipt, "file_digest", side_effect=lambda f: hashlib.sha256(self.files[f.key]).hexdigest())
+        )
+
+    def set_manifest(self, rows):
+        self.files[self.manifest] = canonical({"packaged_runtime_files": rows}) + b"\n"
+
+    def locate(self, root, name):
+        self.assertEqual(root, self.root)
+        data = self.parsed if name == self.manifest and self.parsed is not None else self.files[name]
+        file = Mock(key=name)
+        file.stat.return_value.st_size = len(data) + (self.size_delta if name == self.manifest else 0)
+        file.read_bytes.return_value = data
+        file.open.side_effect = lambda mode: io.BytesIO(data)
+        return file
+
+    def snapshot(self):
+        return receipt.capture_outputs(self.root, "Release")
+
+    def test_exact_common_and_gpu_sets_preserve_output_inventory(self):
+        for count in (1, 2, 3):
+            self.set_manifest(self.rows[:count])
+            expected = {self.manifest, self.prefix + "flitzzip-native-executables.json", *self.targets.values()}
+            expected.update(self.prefix + row["name"] for row in self.rows[:count])
+            self.assertEqual(self.snapshot(), {key: hashlib.sha256(self.files[key]).hexdigest() for key in expected})
+        # Other build DLLs are still evidence, not permission to install them.
+        extra = self.prefix + "test-support.dll"
+        self.files[extra] = b"test-only"
+        self.matches.return_value = [self.root / extra]
+        self.assertEqual(self.snapshot()[extra], hashlib.sha256(b"test-only").hexdigest())
+
+    def test_same_length_mutation_in_each_declared_member(self):
+        for row in self.rows:
+            key = self.prefix + row["name"]
+            data = self.files[key]
+            self.files[key] = bytes([data[0] ^ 1]) + data[1:]
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "changed"):
+                self.snapshot()
+            self.files[key] = data
+
+    def test_raw_manifest_matches_parsed_observation(self):
+        self.parsed = self.files[self.manifest]
+        self.files[self.manifest] = self.parsed[:-1] + b" "
+        with self.assertRaisesRegex(ValueError, "changed"):
+            self.snapshot()
+
+    def test_bounds_checked_before_dll_hashing(self):
+        for delta in (-1, 1):
+            self.size_delta = delta
+            with self.subTest(delta=delta), self.assertRaisesRegex(ValueError, "changed"):
+                self.snapshot()
+        self.size_delta = 0
+        self.set_manifest([{"name": f"library-{i}.dll"} for i in range(254)])
+        with self.assertRaisesRegex(ValueError, "output inventory exceeds"):
+            self.snapshot()
+        self.hashed.assert_not_called()
+
+    def test_missing_ambiguous_or_malformed_claim_fails_before_output_hashing(self):
+        first = self.rows[0]
+        self.files[self.prefix + "Libzstd.dll"] = self.files[self.prefix + first["name"]]
+        for rows in (
+            [{"name": first["name"]}],
+            [first, first],
+            [first, {**first, "name": "Libzstd.dll"}],
+            [{**first, "Name": "other.dll"}],
+            [{**first, "SHA256": first["sha256"]}],
+            *[[{**first, "sha256": value}] for value in (None, True, 3, [], "a" * 63, "A" * 64, "f" * 64 + "\n")],
+        ):
+            self.set_manifest(rows)
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                self.snapshot()
+        self.hashed.assert_not_called()
+
+    def test_alias_and_duplicate_json_fields(self):
+        raw = self.files[self.manifest]
+        for added in (b'"Packaged_runtime_files":[],', b'"packaged_runtime_files":[],'):
+            self.files[self.manifest] = b"{" + added + raw[1:]
+            with self.subTest(added=added), self.assertRaises(ValueError):
+                self.snapshot()
+        self.files[self.manifest] = raw
+        self.files[self.prefix + "Libzstd.dll"] = self.files[self.prefix + "libzstd.dll"]
+        self.matches.return_value = [self.root / self.prefix / "Libzstd.dll"]
+        with self.assertRaises(ValueError):
+            self.snapshot()
+        self.hashed.assert_not_called()
+
+    def test_coherent_replacement_changes_both_hashes_and_does_not_inherit_the_prior_receipt(self):
+        old = self.snapshot()
+        member = self.prefix + "libwim-15.dll"
+        self.files[member] += b":new-certificate-bytes"
+        with self.assertRaisesRegex(ValueError, "changed"):
+            self.snapshot()
+        self.rows[1]["sha256"] = hashlib.sha256(self.files[member]).hexdigest()
+        self.set_manifest(self.rows)
+        new = self.snapshot()
+        self.assertEqual({key for key, digest in old.items() if new[key] != digest}, {self.manifest, member})
+        recipe = {"configuration": "Release", "FLITZZIP_ENABLE_HIP": "ON"}
+        cache = {"FLITZZIP_DEVELOPER_PWSH": "D:/fixture/pwsh.exe"}
+        previous = {
+            "transaction_id": "unit",
+            "status": "successful",
+            "recipe": recipe,
+            "schema_version": receipt.RECEIPT_SCHEMA_VERSION,
+            "inputs": {},
+            "outputs_sha256": old,
+        }
+        state = {
+            "transaction_id": "unit",
+            "status": "successful",
+            "receipt_sha256": "a" * 64,
+            "developer_pwsh_path_sha256": hashlib.sha256(b"D:/fixture/pwsh.exe").hexdigest(),
+        }
+        self.files[f"build/{receipt.LOCK}"] = b""
+        self.files[f"build/{receipt.RECEIPT}"] = canonical(previous)
+        self.files[f"build/{receipt.TRANSACTION}"] = canonical(state)
+        with (
+            patch.object(receipt, "validate_receipt", return_value=state["receipt_sha256"]),
+            patch.object(receipt, "configured_recipe", return_value=(recipe, cache)),
+            patch.object(receipt, "capture_inputs", return_value={}),
+            self.assertRaisesRegex(ValueError, "inputs or outputs changed"),
+        ):
+            receipt.validate_current(self.root, "Release", True)
+
+    def test_prepare_requests_clean_but_finish_cannot_publish_inconsistent_bytes(self):
+        recipe = {"configuration": "Release", "FLITZZIP_ENABLE_HIP": "ON"}
+        inputs = {"inputs_sha256": "a" * 64}
+        prior = {
+            "recipe": recipe,
+            "inputs": inputs,
+            "toolchain": {},
+            "outputs_sha256": self.snapshot(),
+            "status": "successful",
+            "kind": receipt.RECEIPT_KIND,
+        }
+        self.files[f"build/{receipt.RECEIPT}"] = canonical(prior)
+        self.files[self.prefix + "libwim-15.dll"] = b"stale"
+        state = {"configuration": "Release", "inputs": inputs}
+        cache = {"FLITZZIP_DEVELOPER_PWSH": "D:/fixture/pwsh.exe"}
+        with (
+            patch.object(Path, "exists", return_value=True),
+            patch.object(receipt, "pending", return_value=state),
+            patch.object(receipt, "configured_recipe", return_value=(recipe, cache)),
+            patch.object(receipt, "observe_toolchain", return_value={}),
+            patch.object(receipt, "capture_inputs", return_value=inputs),
+            patch.object(receipt, "validate_receipt"),
+            patch.object(receipt, "publish") as publish,
+        ):
+            self.assertTrue(receipt.prepare(self.root, "owner", self.root)["clean_first_required"])
+            publish.assert_called_once_with(self.root, receipt.TRANSACTION, state)
+            publish.reset_mock()
+            with self.assertRaisesRegex(ValueError, "changed"):
+                receipt.finish(self.root, "owner", self.root, True)
+            publish.assert_not_called()
 
 
 class NativeBuildReceiptTests(unittest.TestCase):
