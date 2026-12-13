@@ -107,7 +107,15 @@ build_lzma_sdk_objects() {
   local objects=()
   for source in "${LZMA_SDK_SOURCES[@]}"; do
     local object="$object_dir/$(basename "$source" .c).o"
-    "$CC" "${C_FLAGS[@]}" -std=c11 -Ithird_party/lzma_sdk/C -DZ7_EXTRACT_ONLY -DZ7_PPMD_SUPPORT \
+    local miniz_flags=()
+    if [[ "$source" == "third_party/lzma_sdk/C/7zDec.c" ]]; then
+      # Match miniz_tinfl.c's configuration before 7zDec.c includes the low-level header.
+      miniz_flags=(
+        -I"$MINIZ_SOURCE" -DFLITZZIP_MINIZ_FUZZ_ALLOCATOR=1 -DFUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION=1
+        -DMINIZ_NO_ZLIB_COMPATIBLE_NAMES -include "$MINIZ_SOURCE/miniz.h"
+      )
+    fi
+    "$CC" "${C_FLAGS[@]}" -std=c11 -Ithird_party/lzma_sdk/C "${miniz_flags[@]}" -DZ7_EXTRACT_ONLY -DZ7_PPMD_SUPPORT \
       -Wno-conversion -Wno-sign-conversion -c "$source" -o "$object"
     objects+=("$object")
   done
@@ -199,6 +207,9 @@ PATH_SAFETY_OBJECT="${CORE_OBJECTS[0]}"
 
 build_lzma_sdk_objects "$OUT/lzma-sdk-objects" > "$OUT/lzma-sdk-objects.list"
 mapfile -t LZMA_SDK_OBJECTS < "$OUT/lzma-sdk-objects.list"
+build_miniz_objects "$MINIZ_SOURCE" "$OUT/miniz-objects" > "$OUT/miniz-objects.list"
+mapfile -t MINIZ_OBJECTS < "$OUT/miniz-objects.list"
+LZMA_SDK_OBJECTS+=("$OUT/miniz-objects/miniz_tinfl.o")
 LZMA_CRC_OBJECTS=(
   "$OUT/lzma-sdk-objects/7zCrc.o"
   "$OUT/lzma-sdk-objects/7zCrcOpt.o"
@@ -266,8 +277,6 @@ mapfile -t LHASA_OBJECTS < "$OUT/lhasa-objects.list"
   -o "$OUT/flitzzip_lha_fuzzer" \
   "$LIB_FUZZING_ENGINE"
 
-build_miniz_objects "$MINIZ_SOURCE" "$OUT/miniz-objects" > "$OUT/miniz-objects.list"
-mapfile -t MINIZ_OBJECTS < "$OUT/miniz-objects.list"
 MINIZ_CRC_OBJECT="$OUT/flitzzip-miniz-checksum.o"
 "$CXX" "${CXX_FLAGS[@]}" "${COMMON_FLAGS[@]}" -I"$MINIZ_SOURCE" \
   -c src/core/miniz_checksum.cpp -o "$MINIZ_CRC_OBJECT"
