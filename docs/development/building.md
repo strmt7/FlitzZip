@@ -10,9 +10,9 @@ admit exact pinned dependencies rather than relying on a particular host layout.
 - CPython 3.13 or 3.14 for development provisioning.
 - A compatible AMD GPU and driver for actual HIP execution tests.
 
-The scripts provision the pinned CMake and complete ROCm SDK when absent.
-The first SDK download and extraction require substantial space; unchanged
-verified installations are reused. Use the
+The scripts provision pinned CMake and, for HIP builds, the complete ROCm SDK
+when absent. The first SDK download and extraction need substantial space.
+Verified installations are reused. Use the
 [ROCm guide](../rocm-toolchain.md) for an existing or custom SDK directory.
 `-HipPath` is explicit configuration; a global `HIP_PATH` is not required.
 
@@ -98,14 +98,17 @@ The native driver runs its registered CTest and CLI contracts. Required-HIP
 correctness needs a real admitted GPU. Build and measurement receipts bind the
 configuration, toolchain, relevant source and actual outputs.
 
-CPU-only builds are available for hosted and static-analysis roles:
+For HIP correctness without measured suites, add `-CorrectnessOnly` to the
+test command above. For local correctness on a machine without supported HIP,
+hosted CI or static analysis, select CPU-only validation on both commands:
 
 ```powershell
 tools\build.ps1 -Configuration Release -CpuOnlyValidation
-tools\test.ps1 -Configuration Release
+tools\test.ps1 -Configuration Release -CorrectnessOnly -CpuOnlyValidation
 ```
 
-They do not qualify device execution and are not product release packages.
+CPU-only builds do not qualify device execution and are not release packages.
+Neither correctness-only run replaces full qualification.
 Single-target HIP development builds likewise do not replace the portable
 [release target set](../release.md#gpu-targets).
 

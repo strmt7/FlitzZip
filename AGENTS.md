@@ -32,6 +32,9 @@ the underlying format or product lineage.
   under `third_party/upstream/**` are the only tracked archive exception.
 - Keep tokens out of remotes and config. Use short-lived authentication only
   for a single push. Never expose credentials in output or documents.
+- Run local builds and tests with the [documented tools](docs/agent-operating-guide.md#build-and-test-commands)
+  under normal host protections. Respect memory limits. Local verification does
+  not require release signing, a custom supervisor or research tools.
 - Do not stop, reconfigure, or interfere with unrelated host work. Defer only
   benchmark timing when substantial CPU/GPU/RAM/storage contention makes the
   measurement unreliable; ordinary correctness work need not wait for idle.
