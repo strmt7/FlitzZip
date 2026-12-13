@@ -600,6 +600,150 @@ def protocol_fixture(data: bytes) -> bytes:
     ).encode("ascii")
 
 
+class SizeOnlyContracts(unittest.TestCase):
+    """Offline size-controller tests: real observation slots, no corpus, native work or timers."""
+
+    def setUp(self) -> None:
+        """Replace external operations; leave the CLI router and telemetry parser intact."""
+        self.files = resident_fixture()
+        self.slots = memoryview(bytearray(len(self.files) * ipc.SLOT_BYTES))
+        self.descriptor = {"file_count": len(self.files), "runs": 1}
+        self.identity = {"inputs_sha256": "a" * 64, "receipt_sha256": "b" * 64}
+        self.output = io.StringIO()
+        self.launch = self.enterContext(mock.patch.object(corpus, "run_process", return_value=b""))
+        self.permission = self.enterContext(mock.patch.object(corpus, "require_permission"))
+        self.lease = self.enterContext(mock.patch.object(corpus, "hold_build"))
+        self.check = self.enterContext(mock.patch.object(corpus, "validate_current", return_value=self.identity))
+        self.prepare = self.enterContext(mock.patch.object(ipc, "prepare_session", return_value=self.descriptor))
+        self.enterContext(mock.patch.object(ipc, "open_session", return_value=(None, self.slots, None)))
+        self.enterContext(mock.patch.object(corpus, "resident_corpus", return_value=(self.files, {})))
+        self.enterContext(mock.patch.object(corpus, "admit_memory"))
+        self.enterContext(mock.patch.object(sys, "stdout", self.output))
+        for name in ("provision_hyperfine", "verify_hyperfine", "hyperfine_command"):
+            self.enterContext(mock.patch.object(corpus, name, side_effect=AssertionError(name)))
+
+    def publish(self, index: int, change: tuple[bytes, bytes] | None = None) -> bytes:
+        """Publish one synthetic native line, optionally mutating a single field."""
+        line = protocol_fixture(self.files[index]["data"])
+        line += b" entries=1 compression_level=9 block_size_bytes=262144\r\n"
+        if change:
+            self.assertIn(change[0], line)
+            line = line.replace(*change)
+        ipc.publish_observation(self.slots, index, line)
+        return line
+
+    def invoke(self, *flags: str) -> None:
+        """Drive normal argument parsing without a native or network operation."""
+        with mock.patch.object(sys, "argv", ["fixture", *flags]):
+            corpus.main()
+
+    def test_one_direct_worker_and_exact_evidence(self) -> None:
+        """Require one sterile launch and one size-only seal over complete, unmodified per-member evidence."""
+        lines = [self.publish(i).decode("ascii") for i in range(2)]
+        self.invoke("--size-only", "--file-timeout", "40", "--suite-timeout", "90")
+        self.permission.assert_called_once_with("Canterbury", "execute", version=None)
+        self.assertEqual(self.check.call_args_list, [mock.call(corpus.ROOT, "Release", True)] * 3)
+        self.lease.assert_called_once_with(mock.ANY, self.identity, size_only=True)
+        self.prepare.assert_called_once_with(mock.ANY, self.files, 1, corpus.admit_memory)
+        self.launch.assert_called_once_with(
+            [
+                sys.executable,
+                "-B",
+                "-m",
+                "tools.neutron_corpus_benchmark",
+                "--worker",
+                "--configuration",
+                "Release",
+                "--block-size-kib",
+                "256",
+                "--file-timeout",
+                "40",
+            ],
+            None,
+            90,
+            env=mock.ANY,
+        )
+        self.assertEqual(json.loads(self.launch.call_args.kwargs["env"][ipc.SESSION_ENV]), self.descriptor)
+        first, one, two, summary = map(json.loads, self.output.getvalue().splitlines())
+        self.assertEqual(first["corpus"], "Canterbury")
+        for index, row in enumerate((one, two)):
+            self.assertEqual(row["protocol"], lines[index])
+            self.assertEqual(row["stats"]["source_sha256"], self.files[index]["sha256"])
+            self.assertFalse(row["size_restore_qualified"])
+        self.assertEqual(summary["native_receipt_sha256"], self.identity["receipt_sha256"])
+        self.assertEqual(summary["observation_count"], 2)
+        self.assertEqual(summary["input_bytes"], 260)
+        self.assertEqual(summary["validated_bytes"], 260)
+        self.assertEqual(summary["payload_bytes"], 260)
+        self.assertEqual(summary["modeled_archive_bytes"], 478)
+        self.assertTrue(summary["size_restore_qualified"])
+        self.assertFalse(summary["physical_archive"])
+        for report in (one, two, summary):
+            self.assertEqual(report["execution_mode"], "size_only")
+            for key in ("timing_completed", "timing_qualified", "study_qualified"):
+                self.assertFalse(report[key])
+            self.assertFalse(any(key.startswith("hyperfine") for key in report))
+
+    def test_incomplete_or_changed_or_failed_never_qualifies(self) -> None:
+        """Keep the valid prefix without a success seal, even for failures after the final slot."""
+        self.publish(0)
+        for failure in ("partial", "receipt", "worker", "stdout", "release"):
+            with self.subTest(failure=failure):
+                if failure == "receipt":
+                    self.publish(1)
+                self.output.seek(0)
+                self.output.truncate()
+                final = {} if failure == "receipt" else self.identity
+                self.check.side_effect = [self.identity, self.identity, final]
+                self.launch.side_effect = ValueError("worker") if failure == "worker" else None
+                self.launch.return_value = b"extra" if failure == "stdout" else b""
+                if failure == "release":
+                    self.lease.side_effect = lambda stack, *_a, **_k: stack.callback(mock.Mock(side_effect=ValueError))
+                with self.assertRaises(ValueError):
+                    self.invoke("--size-only")
+                rows = [json.loads(line) for line in self.output.getvalue().splitlines()]
+                self.assertEqual(len(rows), 2 if failure == "partial" else 3)
+                for row in rows[1:]:
+                    self.assertFalse(row["size_restore_qualified"])
+                    self.assertFalse(row["timing_completed"])
+
+    def test_rejects_wrong_frame_coverage_and_settings(self) -> None:
+        """Refuse mismatched or noncanonical native evidence despite a complete slot count."""
+        for old, new in (
+            (b"archive_bytes=365", b"archive_bytes=256"),
+            (b"output_bytes=256", b"output_bytes=2_56"),
+            (b"validated_bytes=256", b"validated_bytes=255"),
+            (b"entries=1", b"entries=2"),
+            (b"compression_level=9", b"compression_level=8"),
+            (b"block_size_bytes=262144", b"block_size_bytes=524288"),
+            (b"gpu_timing_status=measured", b"gpu_timing_status=missing"),
+            (b"gpu_decode_chunks=1", b"gpu_decode_chunks=0"),
+        ):
+            with self.subTest(field=old):
+                self.slots[:] = bytes(len(self.slots))
+                self.publish(0, (old, new))
+                self.publish(1)
+                with self.assertRaises(ValueError):
+                    self.invoke("--size-only")
+        self.assertNotIn('"size_restore_qualified": true', self.output.getvalue())
+
+    def test_no_implicit_downgrade_or_mixed_modes(self) -> None:
+        """Require explicit opt-in and unchanged permissions; no retries as another role."""
+        self.permission.side_effect = [None, ValueError("timer permission")]
+        with self.assertRaisesRegex(ValueError, "timer permission"):
+            self.invoke()
+        self.assertEqual(self.permission.call_args, mock.call("Hyperfine", "execute", version="1.20.0"))
+        self.permission.side_effect = ValueError("corpus permission")
+        with self.assertRaisesRegex(ValueError, "corpus permission"):
+            self.invoke("--size-only")
+        for flags in (("--runs", "1"), ("--worker",)):
+            with mock.patch.object(sys, "stderr", io.StringIO()), self.assertRaises(SystemExit) as error:
+                self.invoke("--size-only", *flags)
+            self.assertEqual(error.exception.code, 2)
+        self.check.assert_not_called()
+        self.launch.assert_not_called()
+
+
 @unittest.skipUnless(os.name == "nt", "Windows native controller")
 class RamExchangeContracts(unittest.TestCase):
     """Purpose: Test real Windows IPC failure boundaries. Inputs: Owned tiny mappings. Outputs: Byte/lifetime

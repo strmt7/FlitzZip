@@ -1,4 +1,4 @@
-"""Feed reviewed public corpora from RAM into Neutron; Hyperfine owns repetition and timing."""
+"""Feed reviewed RAM corpora to Neutron once for size/readback or through the pinned repetition driver."""
 
 from __future__ import annotations
 
@@ -462,7 +462,7 @@ def parse_stats(payload: bytes, member: dict) -> dict[str, str]:
     return fields
 
 
-# Purpose: Adapt the native benchmark to a read-only resident corpus while Hyperfine owns repetitions.
+# Purpose: Adapt the native benchmark to one resident corpus pass per owned worker.
 # Inputs: Inherited bounded mapping descriptor, fixed native binary, block size and per-file deadline.
 # Outputs: Exact HIP observations in fixed RAM slots; no network, pickle or filesystem payload transport.
 def worker(descriptor: dict, cli: Path, block: int, timeout: int) -> None:
@@ -498,7 +498,7 @@ def worker(descriptor: dict, cli: Path, block: int, timeout: int) -> None:
 # Purpose: Hold immutable native output and build-transaction identities for an entire measurement batch.
 # Inputs: Validated receipt and ExitStack owning all Windows read-only, deny-write/delete handles.
 # Outputs: Prevents rebuilding or replacing measured outputs; acquisition failures unwind every owned handle.
-def hold_build(stack: ExitStack, receipt: dict) -> None:
+def hold_build(stack: ExitStack, receipt: dict, *, size_only: bool = False) -> None:
     library = ctypes.WinDLL("kernel32", use_last_error=True)
     create = library.CreateFileW
     create.argtypes = [
@@ -513,6 +513,7 @@ def hold_build(stack: ExitStack, receipt: dict) -> None:
     create.restype = ctypes.c_void_p
     close = library.CloseHandle
     close.argtypes = [ctypes.c_void_p]
+    timer_files = [] if size_only else [COMPARISON_BOOTSTRAP, HYPERFINE]
     names = list(receipt["receipt"]["outputs_sha256"]) + [
         "build/native-build.lock",
         "build/native-build-receipt.json",
@@ -520,8 +521,7 @@ def hold_build(stack: ExitStack, receipt: dict) -> None:
         "build/CMakeCache.txt",
         "tools/neutron_corpus_benchmark.py",
         "tools/neutron_corpus_ipc.py",
-        COMPARISON_BOOTSTRAP.relative_to(ROOT).as_posix(),
-        HYPERFINE.relative_to(ROOT).as_posix(),
+        *(path.relative_to(ROOT).as_posix() for path in timer_files),
         "mcp/flitzzip_mcp.py",
         "tools/benchmark_permissions.json",
         "docs/benchmarks/corpora/neutron-public-corpora.json",
@@ -557,6 +557,50 @@ def emit_observations(output: memoryview, descriptor: dict, files: list[dict]) -
         total["compress_seconds"] += float(row["stats"]["compress_seconds"])
         count += 1
     return count, totals
+
+
+def emit_size_prefix(output: memoryview, descriptor: dict, files: list[dict], block_kib: int) -> dict:
+    """Purpose: Preserve one pass of exact RAM evidence without aggregating time.
+    Inputs: Retired worker slots, member identities and requested block size.
+    Outputs: Unqualified rows and counters only; the controller must check completeness and release the lease.
+    """
+    admit_memory(16 * ipc.MAX_PROTOCOL)
+    report = {
+        "execution_mode": "size_only",
+        "study_qualified": False,
+        "size_restore_qualified": False,
+        "timing_completed": False,
+        "timing_qualified": False,
+        "memory_only": True,
+        "disk_write_bytes": 0,
+        "physical_archive": False,
+    }
+    totals = {
+        "observation_count": 0,
+        "input_bytes": 0,
+        "validated_bytes": 0,
+        "payload_bytes": 0,
+        "modeled_archive_bytes": 0,
+    }
+    for slot, row in enumerate(ipc.observations(output, descriptor, files, parse_stats, require_complete=False)):
+        stats = row["stats"]
+        for key in ("output_bytes", "archive_bytes", "gpu_encode_chunks", "gpu_decode_chunks", "gpu_kernel_launches"):
+            if not re.fullmatch(r"[1-9][0-9]*", stats[key]):
+                raise ValueError("Noncanonical native count in size-only pass")
+        if (
+            stats.get("entries") != "1"
+            or stats.get("compression_level") != "9"
+            or stats.get("block_size_bytes") != str(block_kib * 1024)
+            or int(stats["archive_bytes"]) <= int(stats["output_bytes"])
+        ):
+            raise ValueError("Neutron size-only geometry or modeled framing mismatch")
+        print(json.dumps({**report, "observation": slot + 1, "expected": len(files), **row}), flush=True)
+        totals["observation_count"] += 1
+        totals["input_bytes"] += int(stats["input_bytes"])
+        totals["validated_bytes"] += int(stats["validated_bytes"])
+        totals["payload_bytes"] += int(stats["output_bytes"])
+        totals["modeled_archive_bytes"] += int(stats["archive_bytes"])
+    return {**report, **totals}
 
 
 # Purpose: Serialize arguments for Hyperfine's shell_words parser while retaining direct process execution.
@@ -630,43 +674,75 @@ def resident_corpus(name: str, spec: dict) -> tuple[list[dict], dict]:
     return decoder(payload, spec)
 
 
-# Purpose: Run a complete public-corpus study with pinned Hyperfine, fixed residency and exact native qualification.
+# Purpose: Run one explicit size/readback pass or a pinned Hyperfine study with the same native admission.
 # Inputs: Reviewed preset, bounded repetitions/block size/deadlines and current successful HIP build.
-# Outputs: Raw observations, retained Hyperfine diagnostics and size qualification; timing stays unqualified.
+# Outputs: Native observations and role-specific qualification; neither mode qualifies comparative timing.
 def study(args: argparse.Namespace) -> None:
+    size_only = getattr(args, "size_only", False)
+    if size_only and args.runs != 1:
+        raise ValueError("Size-only requires exactly one pass")
     spec = json.loads(PINS.read_text(encoding="utf-8"))[args.corpus]
     require_permission(args.corpus, "execute", version=spec.get("revision"))
-    require_permission("Hyperfine", "execute", version="1.20.0")
+    if not size_only:
+        require_permission("Hyperfine", "execute", version="1.20.0")
     with ExitStack() as stack:
         before = validate_current(ROOT, args.configuration, True)
-        provisioning = provision_hyperfine()
-        hold_build(stack, before)
+        if size_only:
+            hold_build(stack, before, size_only=True)
+        else:
+            provisioning = provision_hyperfine()
+            hold_build(stack, before)
         if validate_current(ROOT, args.configuration, True) != before:
             raise ValueError("native identity changed while acquiring the measurement lease")
-        hyperfine_sha256 = verify_hyperfine(provisioning)
-        banner = run_process([str(HYPERFINE), "--version"], None, 10).decode("ascii").strip()
-        if banner != "hyperfine 1.20.0":
-            raise ValueError("Installed Hyperfine does not match the reviewed version")
+        if not size_only:
+            hyperfine_sha256 = verify_hyperfine(provisioning)
+            banner = run_process([str(HYPERFINE), "--version"], None, 10).decode("ascii").strip()
+            if banner != "hyperfine 1.20.0":
+                raise ValueError("Installed Hyperfine does not match the reviewed version")
         files, provenance = resident_corpus(args.corpus, spec)
         print(json.dumps({"corpus": args.corpus, **provenance}), flush=True)
         descriptor = ipc.prepare_session(stack, files, args.runs, admit_memory)
         _, output, _ = ipc.open_session(stack, descriptor)
         environment = {**os.environ, ipc.SESSION_ENV: json.dumps(descriptor)}
-        command = hyperfine_command(
-            [
-                sys.executable,
-                "-B",
-                "-m",
-                "tools.neutron_corpus_benchmark",
-                "--worker",
-                "--configuration",
-                args.configuration,
-                "--block-size-kib",
-                str(args.block_size_kib),
-                "--file-timeout",
-                str(args.file_timeout),
-            ]
-        )
+        arguments = [
+            sys.executable,
+            "-B",
+            "-m",
+            "tools.neutron_corpus_benchmark",
+            "--worker",
+            "--configuration",
+            args.configuration,
+            "--block-size-kib",
+            str(args.block_size_kib),
+            "--file-timeout",
+            str(args.file_timeout),
+        ]
+        if size_only:
+            try:
+                if run_process(arguments, None, args.suite_timeout, env=environment):
+                    raise ValueError("Unexpected output from the size-only worker")
+            finally:
+                evidence = emit_size_prefix(output, descriptor, files, args.block_size_kib)
+            if (
+                evidence["observation_count"] != len(files)
+                or validate_current(ROOT, args.configuration, True) != before
+            ):
+                raise ValueError("Incomplete size-only pass or changed native qualification")
+            stack.close()
+            print(
+                json.dumps(
+                    {
+                        **evidence,
+                        "corpus": args.corpus,
+                        "native_inputs_sha256": before["inputs_sha256"],
+                        "native_receipt_sha256": before["receipt_sha256"],
+                        "size_restore_qualified": True,
+                    }
+                ),
+                flush=True,
+            )
+            return
+        command = hyperfine_command(arguments)
         diagnostics: list[bytes] = []
         try:
             summary = run_process(
@@ -728,7 +804,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--corpus", choices=("Canterbury", "Govdocs1Thread0", "Pythia14M"), default="Canterbury")
     parser.add_argument("--configuration", choices=("Release", "Debug", "RelWithDebInfo"), default="Release")
-    parser.add_argument("--runs", type=int, choices=range(1, 11), default=3)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--runs", type=int, choices=range(1, 11), default=3)
+    mode.add_argument("--size-only", action="store_true", help="One RAM size/readback pass without Hyperfine")
     parser.add_argument("--block-size-kib", type=int, choices=(256, 512, 1024, 2048, 4096, 8192, 16384), default=256)
     parser.add_argument(
         "--file-timeout",
@@ -748,6 +826,10 @@ def main() -> None:
     )
     parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.size_only:
+        if args.worker:
+            parser.error("--size-only cannot be combined with --worker")
+        args.runs = 1
     if args.worker:
         descriptor = json.loads(os.environ[ipc.SESSION_ENV])
         worker(

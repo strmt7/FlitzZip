@@ -22,7 +22,8 @@ change-aware verifier for correctness checks before benchmarking.
 | Question | Existing controller and interpretation |
 | --- | --- |
 | Standard numeric effort CPU/HIP comparison | `tools/bench.ps1`; documented paired protocol, equal effort and applicable block-size matrix |
-| Neutron size or kernel improvement | `tools.neutron_corpus_benchmark`; licensed real corpora and required-HIP RAM transport |
+| Neutron size and restore | `tools.neutron_corpus_benchmark --size-only`; one licensed required-HIP RAM pass, modeled framing, no timing claim |
+| Neutron repetitions | Same controller with `--runs`; require the reviewed timer separately and qualify host isolation before speed claims |
 | Compatibility-format comparison | Existing archive-comparison tooling and its permission/independent-reader contracts |
 | Runtime, transfer or device fault | Corresponding diagnostic or focused correctness test; a diagnostic is not an application benchmark |
 

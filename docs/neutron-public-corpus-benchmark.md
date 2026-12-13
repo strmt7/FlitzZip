@@ -93,9 +93,37 @@ runtime, tensor selection, pickle deserialization or training code is used.
 
 ## Existing Tools And RAM Transport
 
-Use the installed reviewed Hyperfine 1.20.0 for repetitions and overall command
-timing. Its command adapter feeds the existing production `memory-benchmark`
-engine; it does not invent another compressor or timing/statistics engine.
+For an **offline controller check**, run this from the repository root with the
+reviewed Python interpreter. It uses synthetic RAM slots, not a download, an
+installed timer or a native process.
+
+```powershell
+python -B -m unittest -v tools.test_neutron_corpus_benchmark.SizeOnlyContracts
+```
+
+For **modeled size and bytewise restore**, use one explicit pass after corpus
+authorization, current HIP build verification and host admission:
+
+```powershell
+python -B -m tools.neutron_corpus_benchmark --corpus Canterbury --size-only
+```
+
+This acquires the approved corpus and launches the same RAM feeder once.
+It neither provisions nor invokes Hyperfine. Do not combine `--size-only` with
+`--runs`. Require normal completion and the final `execution_mode=size_only`,
+`size_restore_qualified=true` record. Check each retained native protocol,
+source SHA-256 and full validated byte count. The summary separates
+`payload_bytes` from `modeled_archive_bytes`: the latter adds the serialized
+index and footer for one virtual `memory-benchmark.bin` per input. The worker
+does not materialize a physical archive. Native durations are diagnostics:
+`study_qualified`, `timing_completed` and `timing_qualified` all stay false.
+A partial prefix or failure never qualifies a pass.
+
+For **repetitions**, the default path still requires separate current permission
+for the pinned Hyperfine 1.20.0 in addition to corpus authorization. A newer
+timer reviewed for a different role cannot satisfy this pin. Missing permission
+fails the request; there is no automatic switch to the size-only path.
+The adapter feeds the same production `memory-benchmark` engine.
 Successful timing-tool diagnostics are retained as text, original Base64 bytes
 and SHA-256. Native telemetry still rejects stderr, and all nonzero exits and
 bounded-output violations fail. Size qualification requires every expected
@@ -149,13 +177,9 @@ later study does not explain an earlier failure or establish a GPU speedup.
 
 ## Reporting And Limits
 
-After Hyperfine's owned workers finish, emit completed per-file native protocols
-from the retained RAM slots to stdout; collect the whole stream without truncating
-tool output. A completed study
-reports corpus/member hashes, exact input/payload/complete single-file archive
-bytes, Neutron mode, settings, actual HIP telemetry, bytewise validation and
-Hyperfine's summary. Aggregate complete archive sizes count one independent
-archive per natural file. They are not a measurement of one multi-entry archive.
+Keep the entire stdout stream, including the exact per-file RAM protocols.
+A completed repetition study also reports Hyperfine's summary. Each mode
+counts one modeled archive per original file, not a multi-entry archive.
 
 Failed studies emit their completed observation prefix with
 `study_qualified=false`; partial totals cannot qualify a complete corpus run.
