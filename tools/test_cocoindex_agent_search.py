@@ -78,6 +78,60 @@ class CocoIndexAgentSearchTests(unittest.TestCase):
                 search(base, query, 5, repo=base)
             self.assertEqual(marker.with_name(mirror.name + ".usage.json").read_text(), original)
 
+    def test_search_binds_every_hit_to_the_requested_path(self):
+        """Purpose: Reject unrelated hints before limiting results or recording search use.
+        Inputs: Fresh source and mock replies. Outputs: Broad hits and a filtered miss remain admissible."""
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            entries = [(name, base / name) for name in ("source.py", "other.py")]
+            for _, source in entries:
+                source.write_text("pass\n", encoding="utf-8")
+            mirror = paths(base, base)[1]
+            marker = base / "active" / (mirror.name + ".json")
+            marker.parent.mkdir()
+            marker.write_text(
+                json.dumps(
+                    {
+                        "source_digest": source_digest(entries),
+                        "config_digest": CONFIG_DIGEST,
+                        "cocoindex_code": agent_search.VERSION,
+                    }
+                ),
+                encoding="utf-8",
+            )
+            usage = marker.with_name(mirror.name + ".usage.json")
+            hit = dict(file_path="source.py", start_line=1, end_line=1, score=0.9, content="pass")
+            other = dict(hit, file_path="other.py")
+
+            def reply(*hits):
+                """Build a successful in-memory response for the given fixture hits."""
+                return subprocess.CompletedProcess([], 0, stdout=json.dumps({"success": True, "results": hits}))
+
+            with (
+                patch.object(agent_search, "tracked_files", return_value=entries),
+                patch.object(agent_search, "_run") as package,
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                package.return_value = reply(hit, other)
+                search(base, "broad", 2, repo=base)
+                self.assertEqual(json.loads(usage.read_bytes())["hit_count"], 2)
+                package.return_value = reply(hit)
+                search(base, "same file", 1, repo=base, path="./source.py")
+                self.assertEqual(json.loads(usage.read_bytes())["hit_count"], 1)
+                package.return_value = reply()
+                search(base, "miss", 1, repo=base, path="source.py")
+                original = usage.read_bytes()
+                self.assertEqual(json.loads(original)["hit_count"], 0)
+
+                for hits in ((other,), (dict(hit, file_path="Source.py"),), (hit, other)):
+                    with self.subTest(hits=hits), contextlib.redirect_stdout(io.StringIO()) as output:
+                        package.return_value = reply(*hits)
+                        with self.assertRaisesRegex(RuntimeError, "outside the requested path"):
+                            search(base, "exact", 1, repo=base, path="source.py")
+                        self.assertEqual(package.call_args.args[0][-3:], ["--path", "source.py", "exact"])
+                        self.assertEqual(output.getvalue(), "")
+                        self.assertEqual(usage.read_bytes(), original)
+
     def test_source_changed_during_search_cannot_record_current_use(self):
         """Purpose: Close the search freshness race.
         Inputs: source mutation during the package call. Outputs: explicit failure without a new receipt."""

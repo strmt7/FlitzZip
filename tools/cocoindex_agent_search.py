@@ -395,6 +395,10 @@ def search(base: Path, query: str, limit: int, repo: Path = ROOT, path: str | No
     output = _run(args + [query], cwd=mirror, timeout=180, env=_environment(base, config, runtime)).stdout
     payload = json.loads(output)
     hits = validate_search_results(payload, fetch)
+    if path and hits:
+        requested = relative_source_path(path).as_posix()
+        if any(hit["file_path"] != requested for hit in hits):
+            raise RuntimeError("CocoIndex returned a result outside the requested path")
     distinct = []
     seen = set()
     for hit in hits:
