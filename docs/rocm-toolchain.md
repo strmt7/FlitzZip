@@ -50,8 +50,12 @@ prefers the repository's pinned cache and then examines `HIP_PATH`. Direct CMake
 users can set `FLITZZIP_HIP_PATH`. That selected root controls host includes,
 import libraries, runtime metadata, every HIP compilation and every dependency
 scan. The build script passes it on each configure, preventing an older CMake
-cache from silently selecting a different SDK. CPU-only validation does not
-require ROCm and remains limited to hosted/static-analysis checks.
+cache from silently selecting a different SDK.
+
+[CPU-only correctness](development/building.md#broad-native-qualification)
+does not require ROCm. Select it explicitly on local machines without supported
+HIP, in hosted CI or for static analysis. It does not qualify HIP execution or
+replace release checks.
 
 ## Native Build Receipts
 
