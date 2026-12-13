@@ -50,6 +50,15 @@ def recipe() -> dict:
     return data
 
 
+class _RejectSourceRedirects(urllib.request.HTTPRedirectHandler):
+    """The recipe pins the asset itself, not a redirector."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        """Purpose: Prevent a second request. Inputs: Redirect. Outputs: Closed response and refusal."""
+        fp.close()
+        raise ValueError("Crawl4AI source redirect refused")
+
+
 def source_archive(home: Path | None = None, *, allow_download: bool = True) -> Path:
     """Purpose: Acquire pinned upstream source outside Git. Inputs: Tool cache. Outputs: Verified regular archive."""
     from tools.crawl4ai_tool import cache_home, installation_lock
@@ -73,7 +82,10 @@ def source_archive(home: Path | None = None, *, allow_download: bool = True) -> 
             with tempfile.NamedTemporaryFile(prefix="source-", suffix=".part", dir=directory, delete=False) as stage:
                 temporary = Path(stage.name)
                 request = urllib.request.Request(data["source_url"], headers={"Accept": "application/octet-stream"})
-                with urllib.request.urlopen(request, timeout=60) as response:
+                transport = urllib.request.build_opener(_RejectSourceRedirects())
+                with transport.open(request, timeout=60) as response:
+                    if response.status != 200 or response.url != data["source_url"]:
+                        raise ValueError("Crawl4AI source response differs from the pinned endpoint")
                     remaining = data["source_bytes"]
                     while chunk := response.read(min(65536, remaining + 1)):
                         remaining -= len(chunk)
