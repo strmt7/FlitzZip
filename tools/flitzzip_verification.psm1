@@ -462,6 +462,16 @@ function Get-FlitzZipScannerContractDefinition {
 # Outputs: Returns command descriptors without launching builds, tools or measurements.
 function Get-FlitzZipToolVerificationCommand {
     param([Parameter(Mandatory = $true)]$Scope, [string[]]$Paths)
+    # These exact metadata files are read by startup, not indexed by the code search tool.
+    $agentPolicy = '^\.agents/skills/(caveman|cocoindex-code-search|flitzzip-security)/agents/openai\.yaml\z'
+    $agentContract = if (-not $Scope.fullEscalationRequired -and $Paths.Count -gt 0 -and
+            @($Paths -cnotmatch $agentPolicy).Count -eq 0) {
+        Get-FlitzZipVerificationCommand -Id 'agent-startup-contracts' -Stage 'local' -Executable 'py' `
+            -Arguments @('-3', '-B', '-m', 'unittest', '-k', 'test_startup_', 'tools.test_agent_context') `
+            -Reason 'check explicit skill policy and startup routing without setting up a Git search fixture'
+    } else {
+        Get-FlitzZipVerificationCommand -Id "agent-context-contracts" -Stage "local" -Executable "py" -Arguments @("-3", "-m", "unittest", "tools.test_agent_context", "tools.test_cocoindex_agent_search") -Reason "optional skill routing, bounded source reads, note freshness and real semantic-routing receipts require executable contracts"
+    }
     $definitions = @(Get-FlitzZipPersistenceContractDefinition) + @(Get-FlitzZipVendorImportContractDefinition) + @(
         @{ Pattern = @('^tools/(rans_model_oracle|test_rans_model_oracle)\.py$', '^tests/cpp/rans_model_fixtures\.hpp$')
            Command = (Get-FlitzZipVerificationCommand -Id 'rans-model-oracle-contracts' -Stage 'local' -Executable 'py' -Arguments @('-3', '-B', '-m', 'unittest', 'tools.test_rans_model_oracle') -Reason 'GPU model goldens must remain reproducible from independent exact arithmetic on a fresh clone; corruption controls are offline and do not replace required-HIP qualification') }
@@ -543,8 +553,8 @@ function Get-FlitzZipToolVerificationCommand {
            Command = (Get-FlitzZipVerificationCommand -Id 'binary-corpus-transport-tests' -Stage 'local' -Executable 'powershell' -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools/test_binary_corpus_transport.ps1', '-AllRuntimes') -Reason 'binary corpus pipes must preserve exact bytes and restore ambient encoding under Windows PowerShell and PowerShell 7; this offline contract never builds or benchmarks') }
     ) + @(Get-FlitzZipScannerContractDefinition) + @(
         @{ Pattern = @('^tools/(executable_path|test_executable_path)\.py$', $Script:FlitzZipAgentToolPattern,
-            '^\.agents/skills/(caveman|cocoindex-code-search)/', '^\.agents/skills/flitzzip-security/agents/openai\.yaml$', '^AGENTS\.md$')
-           Command = (Get-FlitzZipVerificationCommand -Id "agent-context-contracts" -Stage "local" -Executable "py" -Arguments @("-3", "-m", "unittest", "tools.test_agent_context", "tools.test_cocoindex_agent_search") -Reason "optional skill routing, bounded source reads, note freshness and real semantic-routing receipts require executable contracts") }
+            '^\.agents/skills/(caveman|cocoindex-code-search)/', $agentPolicy, '^AGENTS\.md$')
+           Command = $agentContract }
         @{ Pattern = @('^tools/(crawl4ai_tool|crawl4ai_research|crawl4ai_source_build|test_crawl4ai_source_build|crawl4ai_download_opener|test_crawl4ai_downloads|test_crawl4ai_tool|json_input|python_wheel|nltk_distribution|test_nltk_distribution|test_nltk_model_security)\.py$', '^tools/(crawl4ai_sites\.json|requirements/(crawl4ai|python-build)\.(in|txt))$', '^third_party/upstream/(nltk|crawl4ai)/', '^docs/crawl4ai\.md$', '^docs/licenses/', '^AGENTS\.md$', '^mcp/flitzzip_mcp\.py$')
            Command = (Get-FlitzZipVerificationCommand -Id 'crawl4ai-contracts' -Stage 'local' -Executable 'powershell' -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools/run_locked_python_tests.ps1', '-Modules', 'tools.test_crawl4ai_tool') -Reason 'crawler integration must use upstream APIs, portable external installation and honest source-bound extraction results under a supported Python; contracts never install the crawler, launch browsers, crawl or build') }
         @{ Pattern = @('^tools/(crawl4ai_source_build|test_crawl4ai_source_build|crawl4ai_download_opener|test_crawl4ai_downloads|crawl4ai_tool|python_wheel|nltk_distribution)\.py$', '^tools/requirements/(crawl4ai|python-build)\.(in|txt)$', '^third_party/upstream/crawl4ai/')
