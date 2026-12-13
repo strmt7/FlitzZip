@@ -20,6 +20,7 @@ from urllib.request import Request
 from tools import benchmark_comparators as comparators
 from tools import neutron_corpus_benchmark as corpus
 from tools import run_archive_comparison as comparison
+from tools.executable_path import executable_path
 
 
 class ComparatorPreflightTests(unittest.TestCase):
@@ -395,6 +396,41 @@ class CurrentComparatorBootstrapTests(ComparisonBootstrapTestCase):
             corpus.run_process(arguments, None, 20)
         self.assertFalse((self.output_root / "tools/zstd-v1.6.0-win64").exists())
         self.assertFalse(list(self.output_root.rglob("*.exe")))
+
+    def test_standalone_offline_cache_selection(self) -> None:
+        """Probe only the requested cache with the unmodified installer.
+        Inputs: An unrelated corrupt ZIP and a missing, then corrupt, selected ZIP.
+        Outputs: Distinct failures before extraction. No network or comparator launch.
+        """
+        zstd = "zstd-v1.6.0-win64.zip"
+        timer = "hyperfine-v2.0.0-x86_64-pc-windows-msvc.zip"
+        shell = executable_path("pwsh.exe")
+        for tool, selected, other in (("CurrentZstd", zstd, timer), ("CurrentHyperfine", timer, zstd)):
+            with self.subTest(tool=tool):
+                root = self.output_root / tool
+                downloads = root / "downloads"
+                downloads.mkdir(parents=True)
+                (downloads / other).write_bytes(b"inert unrelated archive")
+                args = [
+                    shell,
+                    "-NoLogo",
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-File",
+                    str(self.installer),
+                    "-Tool",
+                    tool,
+                    "-ToolRoot",
+                    str(root),
+                    "-Offline",
+                ]
+                with self.assertRaisesRegex(ValueError, "Offline comparison asset is missing"):
+                    corpus.run_process(args, None, 20)
+                (downloads / selected).write_bytes(b"inert selected archive")
+                with self.assertRaisesRegex(ValueError, "Cached comparison asset SHA-256 mismatch"):
+                    corpus.run_process(args, None, 20)
+                self.assertEqual(set(root.iterdir()), {downloads})
+                self.assertEqual(set(downloads.iterdir()), {downloads / selected, downloads / other})
 
 
 class HyperfineBootstrapTests(ComparisonBootstrapTestCase):

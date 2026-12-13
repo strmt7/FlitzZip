@@ -1,12 +1,13 @@
 param(
     [string]$ToolRoot = '',
     [switch]$Offline,
-    [ValidateSet('ArchiveReaders', 'Hyperfine', 'CurrentComparators')][string]$Tool = 'ArchiveReaders'
+    [ValidateSet('ArchiveReaders', 'Hyperfine', 'CurrentComparators', 'CurrentZstd', 'CurrentHyperfine')]
+    [string]$Tool = 'ArchiveReaders'
 )
 
 # Purpose: Provision checksum-pinned independent archive readers or the benchmark timing driver.
-# Inputs: An optional repository-owned output root, tool selection and offline cache-only mode.
-# Outputs: Verified 7-Zip/Zstandard or Hyperfine executables under the ignored output tree.
+# Inputs: Optional owned output root, package selection and offline cache-only mode.
+# Outputs: Verify only the selected package(s). CurrentComparators keeps Zstd first, then Hyperfine.
 $ErrorActionPreference = 'Stop'
 # Resolve inbox modules from this interpreter, independent of inherited PSModulePath entries.
 Import-Module (Join-Path $PSHOME 'Modules/Microsoft.PowerShell.Utility/Microsoft.PowerShell.Utility.psd1') -ErrorAction Stop
@@ -216,7 +217,7 @@ function Initialize-CurrentComparisonZip {
     }
 }
 
-if ($Tool -eq 'CurrentComparators') {
+if ($Tool -eq 'CurrentComparators' -or $Tool -eq 'CurrentZstd') {
     $zstdFiles = @(
         @('zstd.exe', '9BCB7C177AEAC2CAC5855683281AF2DAD59485BB45A43BEA1E7716684AE2B408'),
         @('LICENSE', '7055266497633C9025B777C78EB7235AF13922117480ED5C674677ADC381C9D8')
@@ -227,6 +228,13 @@ if ($Tool -eq 'CurrentComparators') {
         -ArchiveHash 'D1B4337932739F4DCA65C9E98517D1DC6724D6F378DFFF2EBB0EAD81B9E6D4F2' `
         -Files $zstdFiles -NoticeUri 'https://raw.githubusercontent.com/facebook/zstd/v1.6.0/LICENSE' `
         -NoticeHash '7055266497633C9025B777C78EB7235AF13922117480ED5C674677ADC381C9D8'
+    if ($Tool -eq 'CurrentZstd') {
+        Write-Output "current_zstd status=verified root=$toolRoot"
+        return
+    }
+}
+
+if ($Tool -eq 'CurrentComparators' -or $Tool -eq 'CurrentHyperfine') {
     $hyperfineFiles = @(
         @('hyperfine.exe', 'E42ED192500A7191296B95D7B60D3A3466423535C7BA2B7D0E97AB389CFEC5CA'),
         @('LICENSE-MIT', 'CFBB5C2181177E1ED57DD496001069D6CC068E8D90C1BCBC6D2D63CF439F4B50'),
@@ -236,6 +244,10 @@ if ($Tool -eq 'CurrentComparators') {
         -DirectoryName 'hyperfine-v2.0.0-x86_64-pc-windows-msvc' `
         -AssetUri 'https://github.com/sharkdp/hyperfine/releases/download/v2.0.0/hyperfine-v2.0.0-x86_64-pc-windows-msvc.zip' `
         -ArchiveHash '3DEC51ACEE1060908E67948838D6BC0A7AACDE0774ACEBFA4AFB220DCF0BC078' -Files $hyperfineFiles
+    if ($Tool -eq 'CurrentHyperfine') {
+        Write-Output "current_hyperfine status=verified root=$toolRoot"
+        return
+    }
     Write-Output "current_comparators status=verified root=$toolRoot"
     return
 }
