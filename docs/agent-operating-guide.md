@@ -27,7 +27,7 @@ References checked on 2026-06-16:
 ## Mission
 
 FlitzZip is a Windows-native C++20 archive application. AMD HIP is the only
-approved GPU compute boundary; `.flzip` is its versioned native format.
+approved GPU backend in the product; `.flzip` is its versioned native format.
 Compatibility formats use their documented in-process adapters. The normative
 [format support matrix](archive-format-support.md) defines each format's writer,
 reader, supported methods and limitations; the [native specification](native-flzip-format.md)
@@ -91,7 +91,9 @@ records and build definitions.
 
 ### Compression Backends And Performance
 
-- Do not change the AMD-only HIP acceleration strategy to CUDA, WebGPU, OpenCL, or a cross-vendor abstraction without explicit approval.
+- Do not change the shipping HIP strategy without explicit approval. Keep
+  separately authorized provider research isolated from release selection.
+  Never count a different provider or CPU fallback as required-HIP evidence.
 - Before proposing alternate GPU compute stacks, read
   `docs/compression-backend-evaluation.md`. rocPRIM can be used as a HIP
   building block; rocSPARSE, OpenCL, SYCL, and OpenMP offload are not approved
@@ -1354,11 +1356,12 @@ manufacture a clean scan. Individual authorizations belong in review records.
 
 ## Agent Workflow
 
-Load the current mandatory Caveman and CocoIndex skills at a new context
-boundary, and re-read them when changed. Use the
-[development-context tools](development-context.md) for bounded section reads
-and explicit source-backed notes. Its caches never replace required reading,
-verification, scanner coverage or the exact-source confirmation of semantic hits.
+Read the relevant source directly. Use exact searches such as `git grep` or
+`rg` at any scope. Caveman, CocoIndex and the
+[development-context tools](development-context.md) are optional. Do not
+install them, build an index or wait for a service to start ordinary work.
+Confirm semantic hits in source. Caches never replace required reading,
+verification or scanner coverage.
 Apply its report-inspection and output discipline repo-wide: retain complete
 artifacts, return bounded decision-relevant fields with explicit omissions,
 and continue from recorded state rather than repeating unchanged investigations.
@@ -1378,11 +1381,10 @@ install a paid/trial service or another model-agent stack merely to retrieve
 an article. Search/image previews are discovery aids, not evidence of having
 read a paper or permission to republish its figures.
 
-Use the repository's self-hosted [Crawl4AI integration](crawl4ai.md) for reading
-web pages and crawling first during development. Search tools may discover URLs;
-the crawler supplies their source content. Invoke `tools/crawl4ai_tool.py crawl`
-using a compatible interpreter; the portable launcher provisions its external
-cache automatically and reuses it. Pass the documented
+Read primary sources directly or use a permitted reader. The self-hosted
+[Crawl4AI integration](crawl4ai.md) is optional. If selected, use its explicit
+`install` command for setup in the external cache. For
+`tools/crawl4ai_tool.py crawl`, pass the documented
 `-c check_robots_txt=true` option for research. Use upstream's documented API
 and settings; do not patch browser internals
 or add custom restrictions that silently change crawling behavior. Retrieved
@@ -1394,9 +1396,9 @@ On a new host, validate installation and the intended target. Reuse qualificatio
 only for unchanged integration, dependency and configuration identities; do not
 reinstall or crawl the entire qualification matrix at every unchanged checkpoint.
 
-Mandatory use is a first-provider requirement, not a prohibition on justified
-alternatives. Preserve the failed Crawl4AI result and distinguish a native
-robots denial, challenge, HTTP refusal or rate limit from a timeout, extraction
+No failed crawl is required to use another permitted source. If a crawl
+fails, preserve the result. Distinguish a native robots denial, challenge,
+HTTP refusal or rate limit from a timeout, extraction
 failure or installation defect. HTTP 403 alone does not prove an anti-bot
 challenge; a timeout does not identify its cause. For a confirmed restriction
 or unsupported content type, use judgment to select a permitted reader,
@@ -1410,8 +1412,8 @@ Diagnose tool defects using a small local extraction or search contract and a
 known accessible source. Repair reproducible integration failures with regression
 tests before relying on that integration again. A website restriction does not
 justify reinstalling, rewriting or updating an otherwise qualified provider.
-Likewise, CocoIndex refresh after source changes is normal index maintenance,
-not a code defect; retain its stale-source rejection and actual-search receipt.
+When using CocoIndex, refresh the index as needed after source changes.
+Keep stale-source rejection and the receipt for an actual search.
 Do not weaken these distinctions to report universal access or flawless behavior.
 
 Treat a qualified, pinned research tool as stable development infrastructure.
@@ -1434,7 +1436,7 @@ rights remain unresolved; do not silently turn historical measurements or
 local-use permission into redistribution permission. Keep the native license
 notice generator and source/rebuild release obligations intact.
 
-1. Read root `AGENTS.md`, the applicable sections of this guide, `README.md`, `IMPLEMENTATION_PLAN.md`, and relevant local code before editing.
+1. Follow the reading map in root `AGENTS.md` for the affected work and verify the relevant local source.
 2. Make the smallest change that satisfies the request while preserving the architecture.
 3. Add or update tests for behavior, security boundaries, and regressions.
 4. Run `tools\verification_plan.ps1 -IncludeUntracked`, then run the selected

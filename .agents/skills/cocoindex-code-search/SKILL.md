@@ -1,16 +1,17 @@
 ---
 name: cocoindex-code-search
-description: Route broad conceptual code searches through the pinned local index, then verify exact source.
-origin: adapted from strmt7/VulnerabilityScreener .agents/skills/cocoindex-code-search/SKILL.md
+description: Optional conceptual code search with a pinned local index and exact source verification.
+metadata:
+  origin: adapted from strmt7/VulnerabilityScreener .agents/skills/cocoindex-code-search/SKILL.md
 ---
 
 # CocoIndex Code Search
 
-Use CocoIndex before broad or fuzzy code navigation. Exact symbols, strings,
-counts and known small scopes use `rg` directly. This is a development aid,
-never scanner runtime or training data.
+CocoIndex is optional. Use direct source reads, `git grep` or `rg` at any
+scope. An index can suggest matches for broad or fuzzy queries; it is a
+development aid, never scanner runtime or training data.
 
-1. Follow the `AGENTS.md` reading map. Install only when absent with
+1. If choosing CocoIndex, follow the `AGENTS.md` reading map. Set up with
    `<python> tools/cocoindex_agent_search.py install`; create or refresh the
    index with `index` when its inputs change. First indexing may download the
    local embedding model and take minutes.
@@ -23,10 +24,8 @@ never scanner runtime or training data.
    and refine once. Never edit from a semantic hit alone.
 4. Use exact `--path` filters; wildcard filters are rejected by this wrapper's
    exact-path contract.
-   Otherwise route semantically, then narrow paths with `rg`.
-5. Preserve and disclose exact failures. Restore the tool before dependent broad
-   navigation; do not substitute `rg` for semantic search. Independent work and
-   exact reads of known files/symbols may continue.
+5. Report failures. Continue with exact search and direct reads if the index
+   is unavailable; do not report those as a semantic search.
 
 State stays in a computed external user cache; `AGENT_CODE_HOME` may specify an
 absolute override. The wrapper disables telemetry and uses CPU embeddings,
@@ -34,6 +33,5 @@ preserving HIP capacity. Do not rebuild a large index without relevant changes.
 
 Never overwrite another repository's `cocoindex-code` MCP registration or
 interfere with its state. The portable CLI is independent of shared registration.
-Load current skills with `tools/agent_context.py startup` at a new context
-boundary. Bounded document reads supplement, never replace, semantic routing
-and exact source confirmation.
+To read only this skill and its policy, use
+`tools/agent_context.py startup --only cocoindex-code-search`. Verify matches in source.

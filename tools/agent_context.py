@@ -22,6 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 MAX_FILE_BYTES = 1024 * 1024
 MAX_REPORT_BYTES = 16 * 1024 * 1024
 SKILLS = ("caveman", "cocoindex-code-search")
+STARTUP_ROUTES = (*SKILLS, "crawl4ai")
 KEY = re.compile(r"[a-z0-9][a-z0-9-]{0,63}\Z")
 
 
@@ -516,47 +517,81 @@ def recall(root: Path, key: str) -> dict:
     }
 
 
-def startup(root: Path) -> dict:
-    """Purpose: Expose mandatory skills and the authoritative research route.
-    Inputs: checkout.
-    Outputs: current instructions and source hashes; no installation or network activity.
+def skill_policies(root: Path, *, only: str | None = None) -> dict:
+    """Purpose: Check only the repository's fixed policy format, not arbitrary YAML.
+    Inputs: checkout. Outputs: local metadata hashes; no skill or scanner is invoked.
     """
-    agents, agents_hash = read_source(root, "AGENTS.md")
-    if not re.search(r"caveman\s+and\s+cocoindex\s+are\s+mandatory", agents, re.IGNORECASE):
-        raise ValueError("AGENTS.md must declare Caveman and CocoIndex mandatory")
-    instructions = []
-    for skill in SKILLS:
-        name = f".agents/skills/{skill}/SKILL.md"
-        if name not in agents:
-            raise ValueError("AGENTS.md must declare mandatory Caveman and CocoIndex routing")
-        text, digest = read_source(root, name)
-        instructions.append({"path": name, "sha256": digest, "instructions": text})
+    expected = hashlib.sha256(b"policy:\n  allow_implicit_invocation: false\n").hexdigest()
+    policies = {}
+    for skill in (*SKILLS, "flitzzip-security"):
+        if only is not None and only != skill:
+            continue
+        path = f".agents/skills/{skill}/agents/openai.yaml"
+        _, digest = read_source(root, path, max_bytes=256)
+        if digest != expected:
+            raise ValueError(f"expected explicit-only skill policy: {path}")
+        policies[skill] = {"path": path, "sha256": digest, "allow_implicit_invocation": False}
+    return policies
+
+
+def research_route(root: Path, agents: str, digest: str) -> dict:
+    """Purpose: Bind a declared research route. Inputs: entry point. Outputs: guidance and launcher identity."""
     research = re.findall(
         r"(?m)^- [^\n]*\[Crawl4AI research tool\]\(docs/crawl4ai\.md\)[^\n]*\n(?:[ \t]+[^\n]*\n)*", agents
     )
-    if len(research) != 1 or not research[0].startswith("- Use the self-hosted "):
-        raise ValueError("AGENTS.md must declare the mandatory self-hosted Crawl4AI research route")
+    if len(research) != 1:
+        raise ValueError("AGENTS.md must link the Crawl4AI research guide once")
     launcher = "tools/crawl4ai_tool.py"
     _, launcher_hash = read_source(root, launcher)
     return {
-        "skills": instructions,
-        "agents_sha256": agents_hash,
-        "research": {
-            "path": "AGENTS.md",
-            "sha256": agents_hash,
-            "instructions": research[0].rstrip(),
-            "launcher": launcher,
-            "launcher_sha256": launcher_hash,
-        },
-        "next": "Apply the AGENTS.md reading map; index/search for broad concepts, then verify exact source.",
-        "acceptance": "instruction_delivery_only_not_proof_of_model_behavior",
+        "path": "AGENTS.md",
+        "sha256": digest,
+        "instructions": research[0].rstrip(),
+        "launcher": launcher,
+        "launcher_sha256": launcher_hash,
     }
+
+
+def startup(root: Path, *, only: str | None = None) -> dict:
+    """Purpose: Expose one optional route, a manifest or the complete compatibility response.
+    Inputs: checkout and optional selector. Outputs: names or local text hashes, never installation or execution.
+    """
+    if only is not None and only not in ("manifest", *STARTUP_ROUTES):
+        raise ValueError("unknown startup route")
+    agents, agents_hash = read_source(root, "AGENTS.md")
+    if only == "manifest":
+        return {
+            "agents_sha256": agents_hash,
+            "routes": list(STARTUP_ROUTES),
+            "acceptance": "route_names_only_not_availability",
+        }
+    instructions = []
+    for skill in SKILLS:
+        if only is not None and skill != only:
+            continue
+        name = f".agents/skills/{skill}/SKILL.md"
+        if name not in agents:
+            if only is not None:
+                raise ValueError(f"AGENTS.md must link {name}")
+            raise ValueError("AGENTS.md must link both optional skill files")
+        text, digest = read_source(root, name)
+        instructions.append({"path": name, "sha256": digest, "instructions": text})
+    result = {
+        "skills": instructions,
+        "skill_policies": skill_policies(root, only=only),
+        "agents_sha256": agents_hash,
+    }
+    if only in (None, "crawl4ai"):
+        result["research"] = research_route(root, agents, agents_hash)
+    result["next"] = "Follow AGENTS.md. Use exact searches and direct source reads; research tools are optional."
+    result["acceptance"] = "instruction_delivery_only_not_proof_of_model_behavior"
+    return result
 
 
 def _dispatch_command(root: Path, args: argparse.Namespace) -> dict:
     """Admit operation-specific budgets and route one command without changing its output contract."""
     if args.action == "startup":
-        result = startup(root)
+        result = startup(root, only=args.only[0]) if args.only else startup(root)
     elif args.action in ("outline", "json"):
         if not 512 <= args.max_chars <= 32000 or not 1 <= args.limit <= 100 or args.offset < 0:
             raise ValueError("pages need 512-32000 characters, 1-100 items and a nonnegative offset")
@@ -583,7 +618,8 @@ def main(argv: list[str] | None = None) -> int:
     """
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
-    commands.add_parser("startup")
+    routes = commands.add_parser("startup", allow_abbrev=False)
+    routes.add_argument("--only", action="append", choices=("manifest", *STARTUP_ROUTES), help="read one route")
     outline = commands.add_parser("outline")
     outline.add_argument("path")
     outline.add_argument("--match", help="show headings or qualified Python names containing this literal text")
@@ -613,6 +649,8 @@ def main(argv: list[str] | None = None) -> int:
     retrieve = commands.add_parser("recall")
     retrieve.add_argument("key")
     args = parser.parse_args(argv)
+    if args.action == "startup" and args.only and len(args.only) != 1:
+        routes.error("select a single --only route")
     try:
         result = _dispatch_command(ROOT, args)
         print(json.dumps(result, ensure_ascii=True, separators=(",", ":")))

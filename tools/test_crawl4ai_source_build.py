@@ -32,9 +32,12 @@ class SourceContracts(unittest.TestCase):
                 patch.object(build.packaging, "expected_digest", return_value=digest),
                 patch.object(build.urllib.request, "urlopen", return_value=io.BytesIO(payload)) as download,
             ):
+                with self.assertRaisesRegex(ValueError, "Missing cached Crawl4AI source"):
+                    build.runtime_hashes(home)
+                download.assert_not_called()
                 archive = build.source_archive(home)
                 self.assertEqual(archive.read_bytes(), payload)
-                self.assertEqual(build.source_archive(home), archive)
+                self.assertEqual(build.source_archive(home, allow_download=False), archive)
                 download.assert_called_once()
             self.assertNotIn(build.ROOT, archive.parents)
 

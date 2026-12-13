@@ -50,7 +50,7 @@ def recipe() -> dict:
     return data
 
 
-def source_archive(home: Path | None = None) -> Path:
+def source_archive(home: Path | None = None, *, allow_download: bool = True) -> Path:
     """Purpose: Acquire pinned upstream source outside Git. Inputs: Tool cache. Outputs: Verified regular archive."""
     from tools.crawl4ai_tool import cache_home, installation_lock
 
@@ -66,6 +66,8 @@ def source_archive(home: Path | None = None) -> Path:
             if destination.stat().st_size != data["source_bytes"] or packaging.digest(destination) != expected:
                 raise ValueError("Crawl4AI cached source differs from pinned provenance")
             return destination
+        if not allow_download:
+            raise ValueError("Missing cached Crawl4AI source; run the explicit install command first")
         temporary = None
         try:
             with tempfile.NamedTemporaryFile(prefix="source-", suffix=".part", dir=directory, delete=False) as stage:
@@ -192,10 +194,10 @@ def patched_version(original: str, version: str) -> str:
     return original.replace('__version__ = "0.9.5"', f'__version__ = "{version}"')
 
 
-def runtime_hashes() -> dict[str, str]:
+def runtime_hashes(home: Path | None = None, *, allow_download: bool = False) -> dict[str, str]:
     """Purpose: Refuse changed installed repairs. Inputs: Source/local repair. Outputs: Exact runtime digests."""
     data = recipe()
-    with tarfile.open(source_archive(), "r:gz") as source:
+    with tarfile.open(source_archive(home, allow_download=allow_download), "r:gz") as source:
         strategy = source.extractfile("crawl4ai-0.9.5/crawl4ai/async_crawler_strategy.py").read().decode("utf-8")
         version = source.extractfile("crawl4ai-0.9.5/crawl4ai/__version__.py").read().decode("utf-8")
     files = {

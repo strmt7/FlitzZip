@@ -74,7 +74,7 @@ def verify_wheel(path: Path, data: dict) -> Path:
     return path
 
 
-def wheel_path(home: Path | None = None) -> Path:
+def wheel_path(home: Path | None = None, *, allow_download: bool = True) -> Path:
     """Purpose: Cache the official asset outside Git. Inputs: Optional tool home. Outputs: Verified wheel.
     Downloads use pip's normal HTTPS transport and hash admission; package installation still resolves dependencies.
     """
@@ -89,6 +89,8 @@ def wheel_path(home: Path | None = None) -> Path:
         destination = directory / data["filename"]
         if destination.exists() or destination.is_symlink():
             return verify_wheel(destination, data)
+        if not allow_download:
+            raise ValueError("Missing cached NLTK wheel; run the explicit install command first")
         with tempfile.TemporaryDirectory(prefix="download-", dir=directory) as temporary:
             stage = Path(temporary)
             requirements = stage / "asset.txt"
@@ -130,9 +132,9 @@ def identity() -> str:
     ).hexdigest()
 
 
-def runtime_source_sha256(home: Path | None = None) -> str:
+def runtime_source_sha256(home: Path | None = None, *, allow_download: bool = True) -> str:
     """Purpose: Bind installed runtime to upstream bytes. Inputs: Official wheel. Outputs: Canonical source digest."""
-    files = wheel_files(wheel_path(home))
+    files = wheel_files(wheel_path(home, allow_download=allow_download))
     hashes = {
         name: hashlib.sha256(contents.replace(b"\r\n", b"\n")).hexdigest()
         for name, contents in files.items()
