@@ -1,19 +1,20 @@
 ---
 name: caveman
-description: Mandatory lite compression for internal AI communication; preserve exact evidence, safety, and normal public prose.
-origin: adapted from ZMB-UZH/omero-docker-extended .agents/skills/caveman/SKILL.md
+description: Optional lite compression for internal AI communication; preserve evidence, safety and public prose.
+metadata:
+  origin: adapted from ZMB-UZH/omero-docker-extended .agents/skills/caveman/SKILL.md
 ---
 
 # caveman
 
-Apply lite compression to internal AI communication in every task. Reduce input
-volume first; public prose remains normal.
+When selected, apply lite compression to internal AI communication.
+Reduce input volume first; public prose remains normal.
 
 ## Route first
 
 - Follow the `AGENTS.md` reading map; do not load the whole skill catalog.
-- Run `tools/agent_context.py startup` once per new context, then use its bounded
-  `outline`, `read` and `json` operations. Follow
+- Use `tools/agent_context.py startup --only caveman` for this text and policy,
+  or use bounded `outline`, `read` and `json` operations for source. Follow
   [development context](../../../docs/development-context.md) for exact scopes,
   continuation notes and evidence reuse. After compaction or uncertain retention,
   use a new read session or `--force`; caches cannot prove retained knowledge.

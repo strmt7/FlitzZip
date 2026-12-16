@@ -219,19 +219,29 @@ class CrawlerContracts(unittest.TestCase):
             with self.assertRaises(subprocess.CalledProcessError):
                 tool.run([sys.executable, "-c", "raise SystemExit(7)"], dict(os.environ), 10)
 
-    def test_owned_timeout_and_exact_dependency_probe(self):
-        """Purpose: Bound lifetime and verify pins. Inputs: CPU child and metadata. Outputs: Deadline/version checks."""
+    def test_owned_timeout(self):
+        """Purpose: Bound child lifetime. Inputs: Sleeping CPU child. Outputs: Timeout recorded."""
         with self.assertRaises(subprocess.TimeoutExpired):
             tool.run_owned([sys.executable, "-c", "import time; time.sleep(30)"], dict(os.environ), 0.2)
+
+    def test_exact_dependency_probe_without_download(self):
+        """Purpose: Bind both digests. Inputs: Alternate cache and metadata stubs. Outputs: Exact offline probe."""
+        repair = {"crawl4ai/flitzzip_download.py": tool.text_identity(tool.ROOT / "tools/crawl4ai_download_opener.py")}
         with (
+            tempfile.TemporaryDirectory() as temp,
             patch.object(tool, "run") as child,
-            patch("tools.nltk_distribution.runtime_source_sha256", return_value=hashlib.sha256(b"fixture").hexdigest()),
+            patch("tools.crawl4ai_source_build.runtime_hashes", return_value=repair) as hashes,
+            patch(
+                "tools.nltk_distribution.runtime_source_sha256", return_value=hashlib.sha256(b"fixture").hexdigest()
+            ) as digest,
         ):
-            tool.verify_versions(Path(sys.executable), dict(os.environ))
+            home = Path(temp).resolve()
+            tool.verify_versions(Path(sys.executable), tool.tool_environment(home))
+            hashes.assert_called_once_with(home, allow_download=False)
+            digest.assert_called_once_with(home, allow_download=False)
             argv = child.call_args.args[0]
-            pins = tool.active_lock_pins(json.loads(argv[3]), argv[6])
-            self.assertEqual(pins["crawl4ai"], tool.VERSION)
-            self.assertEqual(pins["nltk"], "3.10.4")
+            self.assertEqual(json.loads(argv[3]), tool.lock_requirements(tool.LOCK.read_text(encoding="utf-8")))
+            self.assertEqual(argv[6], "3.10.4")
             self.assertIn("dependency_mismatches(json.loads(sys.argv[1]),sys.argv[4])", argv[2])
             self.assertIn("crawl4ai/flitzzip_download.py", json.loads(argv[4]))
             self.assertIn("verify_installed_runtime(sys.argv[3])", argv[2])
@@ -347,6 +357,7 @@ class CrawlerContracts(unittest.TestCase):
                     "tools.nltk_distribution.runtime_source_sha256",
                     return_value=hashlib.sha256(b"fixture").hexdigest(),
                 ),
+                patch("tools.crawl4ai_source_build.runtime_hashes", return_value={}),
                 patch("tools.crawl4ai_source_build.ensure_wheel", return_value=wheel),
                 patch.object(tool, "run") as run,
             ):
@@ -416,6 +427,7 @@ class CrawlerContracts(unittest.TestCase):
                         raise subprocess.CalledProcessError(1, command)
 
                 with (
+                    patch("tools.crawl4ai_source_build.runtime_hashes", return_value={}),
                     patch("tools.crawl4ai_source_build.ensure_wheel", return_value=directory / "crawl4ai.whl"),
                     patch("tools.nltk_distribution.wheel_path", return_value=directory / "nltk.whl"),
                     patch(
@@ -463,6 +475,7 @@ class CrawlerContracts(unittest.TestCase):
         self.assertEqual(len(entries), len(re.findall(r"^[\w-]+(?:==| @ )", text, re.M)))
         versions = tool.active_lock_pins(entries, "3.10.4")
         self.assertEqual(versions["crawl4ai"], tool.VERSION)
+        self.assertEqual(versions["nltk"], "3.10.4")
         self.assertNotIn("torch", versions)
         self.assertNotIn("sentence-transformers", versions)
         for environment in ({"sys_platform": "win32"}, {"sys_platform": "linux"}, {"sys_platform": "darwin"}):
@@ -537,17 +550,35 @@ class CrawlerContracts(unittest.TestCase):
         ):
             research.crawler()
 
-    def test_automatic_install_and_upstream_cli_passthrough(self):
+    def test_cold_research_commands_never_install(self):
+        """Purpose: Keep setup explicit. Inputs: Empty cache and CLI requests. Outputs: No environment or child."""
+        with tempfile.TemporaryDirectory() as temp:
+            for command in ("crawl", "doctor", "qualify"):
+                with (
+                    self.subTest(command=command),
+                    patch.object(tool.sys, "argv", ["crawler", "--home", temp, command]),
+                    patch.object(tool.venv, "EnvBuilder") as builder,
+                    patch.object(tool, "run") as setup,
+                    patch.object(tool, "run_source_python") as launch,
+                    self.assertRaisesRegex(ValueError, "explicit install"),
+                ):
+                    tool.main()
+                builder.assert_not_called()
+                setup.assert_not_called()
+                launch.assert_not_called()
+            self.assertEqual(list(Path(temp).iterdir()), [])
+
+    def test_existing_install_and_upstream_cli_passthrough(self):
         """Purpose: Use the official CLI transparently. Inputs: Mock setup/argv. Outputs: Exact forwarding/status."""
         python = Path(sys.executable)
         for arguments in (("https://docs.python.org/", "-o", "markdown", "-c", "check_robots_txt=true"), ("--help",)):
             with (
                 patch.object(tool.sys, "argv", ["crawler", "crawl", *arguments]),
-                patch.object(tool, "install", return_value=python) as setup,
+                patch.object(tool, "resolve_interpreter", return_value=python) as setup,
                 patch.object(tool, "run_source_python", return_value=7) as launch,
             ):
                 self.assertEqual(tool.main(), 7)
-                setup.assert_called_once()
+                setup.assert_called_once_with(tool.cache_home(), allow_install=False)
                 self.assertEqual(launch.call_args.args[0], [str(python), "-m", "crawl4ai.cli", "crawl", *arguments])
 
     def test_installation_reuse_and_failure_receipt(self):
@@ -571,7 +602,16 @@ class CrawlerContracts(unittest.TestCase):
             with patch.object(tool, "verify_versions") as verify, patch.object(tool, "run") as launch:
                 self.assertEqual(tool.install(home), python)
                 verify.assert_called_once()
+                self.assertEqual(tool.resolve_interpreter(home, allow_install=False), python)
+                verify.assert_called_with(python, tool.tool_environment(home), allow_download=False)
                 launch.assert_not_called()
+            receipt.write_text('{"lock_sha256":"stale"}', encoding="utf-8")
+            with (
+                patch("tools.nltk_distribution.wheel_path") as wheel,
+                self.assertRaisesRegex(ValueError, "explicit install"),
+            ):
+                tool.resolve_interpreter(home, allow_install=False)
+            wheel.assert_not_called()
             receipt.unlink()
             with (
                 patch.object(tool, "verify_versions"),
@@ -958,7 +998,7 @@ class CrawlerContracts(unittest.TestCase):
         self.assertEqual(json.loads(output.call_args.args[0])["python"], str(python))
         with (
             patch.object(tool.sys, "argv", ["crawler", "doctor"]),
-            patch.object(tool, "install", return_value=python),
+            patch.object(tool, "resolve_interpreter", return_value=python),
             patch.object(tool, "run") as check,
             patch.object(tool, "run_source_python", return_value=9) as launch,
         ):
@@ -1131,11 +1171,12 @@ class CrawlerContracts(unittest.TestCase):
                 patch.object(research, "ROOT", root),
                 patch.object(research, "text_identity", side_effect=identity),
                 patch.object(nltk_distribution, "SOURCE_ROOT", distribution.parent),
-                patch.object(nltk_distribution, "wheel_path", return_value=wheel),
+                patch.object(nltk_distribution, "wheel_path", return_value=wheel) as lookup,
                 patch.object(nltk_distribution, "digest", return_value="a" * 64),
                 patch.object(crawl4ai_source_build, "identity", return_value="b" * 64),
             ):
-                observed = research.source_identity()
+                observed = research.source_identity(root / "cache")
+            lookup.assert_called_once_with(root / "cache", allow_download=False)
             self.assertEqual(observed["third_party/nltk/distribution.json"], identity(distribution))
             self.assertEqual(observed["nltk_upstream_wheel"], "a" * 64)
             self.assertEqual(observed["crawl4ai_source_build"], "b" * 64)
@@ -1173,10 +1214,13 @@ class CrawlerContracts(unittest.TestCase):
                     patch.object(research, "SITES", manifest),
                     patch.object(research, "crawler", return_value=context),
                     patch.object(research, "fetch", AsyncMock(side_effect=retain)),
-                    patch.object(research, "source_identity", side_effect=identities),
+                    patch.object(research, "cache_home", return_value=root / "cache") as home,
+                    patch.object(research, "source_identity", side_effect=identities) as snapshot,
                     patch("builtins.print"),
                 ):
                     self.assertEqual(asyncio.run(research.execute(args)), expected)
+                home.assert_called_once_with()
+                self.assertEqual([entry.args for entry in snapshot.call_args_list], [(root / "cache",)] * 2)
                 record = json.loads(receipt.read_text(encoding="utf-8"))
                 self.assertEqual(record["qualified"], not expected)
                 self.assertEqual(record["successful_domains"], 20)

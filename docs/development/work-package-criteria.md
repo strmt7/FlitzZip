@@ -190,9 +190,9 @@ consumers remain registered and deferred when prohibited.
   was not rechecked here. On an actual provider/owner update, use the canonical
   paginated inventory, reconcile counts and bind exact source/run/configuration.
   No support request, payment, account move or analyzer reduction is authorized.
-- **T01:** use canonical launchers for mandatory Caveman, actual CocoIndex queries
-  and admitted Crawl4AI extraction. Preserve failures, receipts and checkout/provider
-  binding. Refresh indexes when navigation needs them; distinguish site refusals
+- **T01:** Caveman, CocoIndex and Crawl4AI are optional. When using these
+  aids, use their documented routes. Preserve failures, receipts and checkout/provider
+  binding for actual queries and crawls. Refresh stale indexes before use. Distinguish site refusals
   from provider defects. Do not replace another task's registration or repeatedly
   reinstall a qualified provider.
 - **Harness ownership:** preserve correctness roles, complete CTest role admission

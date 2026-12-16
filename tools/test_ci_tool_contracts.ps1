@@ -1,10 +1,12 @@
+param([switch]$AgentPlanOnly)
+
 $ErrorActionPreference = 'Stop'
 $runner = Join-Path $PSScriptRoot 'ci_tool_contracts.ps1'
 
 # Purpose: Check the actual CI projection using representative classified paths without executing its commands.
-# Inputs: Changed path and the required offline mechanism ids. Outputs: Fails on omissions or product admission.
+# Inputs: Paths and required IDs; PythonArgs checks the exact ID set and the first required ID's arguments.
 function Assert-CiContractPlan {
-    param([string]$Path, [string[]]$Required)
+    param([string[]]$Path, [string[]]$Required, [string[]]$PythonArgs = @())
     $json = @(& $runner -ChangedPath $Path -PlanOnly) -join [Environment]::NewLine
     $parsed = ConvertFrom-Json -InputObject $json
     $commands = @($parsed)
@@ -19,9 +21,36 @@ function Assert-CiContractPlan {
     if (@($ids | Sort-Object -Unique).Count -ne $ids.Count) {
         throw "CI projection repeats a contract for $Path"
     }
+    if ($PythonArgs.Count) {
+        if ($commands.Count -ne $Required.Count -or @($ids | Where-Object { $_ -cnotin $Required }).Count) {
+            throw "Wrong CI contract set for $Path"
+        }
+        $python = @($commands | Where-Object { $_.id -ceq $Required[0] })
+        if ($python.Count -ne 1 -or $python[0].executable -cne 'py' -or
+                $python[0].arguments.Count -ne $PythonArgs.Count -or
+                -not [string]::Equals(($python[0].arguments -join [char]0), ($PythonArgs -join [char]0),
+                    [StringComparison]::Ordinal)) {
+            throw "Wrong Python contract for $Path"
+        }
+    }
 }
 
-Assert-CiContractPlan -Path 'tools/cocoindex_agent_search.py' -Required @('agent-context-contracts')
+$agentPolicies = @('caveman', 'cocoindex-code-search', 'flitzzip-security') | ForEach-Object {
+    ".agents/skills/$_/agents/openai.yaml"
+}
+$startupArgs = @('-3', '-B', '-m', 'unittest', '-k', 'test_startup_', 'tools.test_agent_context')
+# All tools/ changes retain the native CI routing contract alongside the agent contract.
+$agentIds = @('agent-context-contracts', 'native-ci-contracts')
+$agentArgs = @('-3', '-m', 'unittest', 'tools.test_agent_context', 'tools.test_cocoindex_agent_search')
+foreach ($path in $agentPolicies) {
+    Assert-CiContractPlan -Path $path -Required 'agent-startup-contracts' -PythonArgs $startupArgs
+}
+Assert-CiContractPlan -Path $agentPolicies -Required 'agent-startup-contracts' -PythonArgs $startupArgs
+Assert-CiContractPlan -Path 'tools/cocoindex_agent_search.py' -Required $agentIds -PythonArgs $agentArgs
+foreach ($other in @('tools/agent_context.py', 'tools/requirements/requirements-cocoindex-code.txt')) {
+    Assert-CiContractPlan -Path ($agentPolicies + $other) -Required $agentIds -PythonArgs $agentArgs
+}
+if ($AgentPlanOnly) { Write-Output 'Agent CI policy plans passed.'; return }
 Assert-CiContractPlan -Path 'tools/package.ps1' -Required @('package-runtime-contracts', 'native-ci-contracts')
 Assert-CiContractPlan -Path 'tools/future_native_input.ps1' -Required @('native-ci-contracts')
 Assert-CiContractPlan -Path 'resources/settings/settings-v4.schema.json' -Required @('settings-evolution-contracts')

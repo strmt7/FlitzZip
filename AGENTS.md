@@ -9,7 +9,8 @@ domain, not after every unchanged checkpoint.
 ## Mission And Boundaries
 
 FlitzZip is a Windows-native C++20 archive application. AMD HIP is the only
-approved GPU compute boundary. `.flzip` is its versioned native format;
+approved GPU backend in the product. Separately authorized provider research
+does not qualify a shipping backend. `.flzip` is its versioned native format;
 compatibility formats use their documented in-process adapters. CPU fallback
 must never masquerade as required-HIP compression. Preserve format semantics
 and capability limits in `docs/archive-format-support.md` and
@@ -23,6 +24,9 @@ the underlying format or product lineage.
 
 - Use Windows-native PowerShell, CMake, MSVC, and optional HIP. Do not use WSL
   unless the maintainer explicitly requests it.
+- Track follow-up work in approved private notes or local files. Do not open
+  GitHub issues unless the maintainer explicitly asks. Fix verified root causes
+  rather than replacing implementation work with a ticket.
 - Preserve unrelated working-tree changes. Never use destructive Git commands
   without explicit authorization. Stage only intentional source/docs/config.
 - Develop and publish on `main`. Do not create development branches or pull
@@ -32,6 +36,9 @@ the underlying format or product lineage.
   under `third_party/upstream/**` are the only tracked archive exception.
 - Keep tokens out of remotes and config. Use short-lived authentication only
   for a single push. Never expose credentials in output or documents.
+- Run local builds and tests with the [documented tools](docs/agent-operating-guide.md#build-and-test-commands)
+  under normal host protections. Respect memory limits. Local verification does
+  not require release signing, a custom supervisor or research tools.
 - Do not stop, reconfigure, or interfere with unrelated host work. Defer only
   benchmark timing when substantial CPU/GPU/RAM/storage contention makes the
   measurement unreliable; ordinary correctness work need not wait for idle.
@@ -56,24 +63,23 @@ the underlying format or product lineage.
   the existing native rendering system; read the GUI rules before UI changes.
 - Do not launch the GUI for routine automated work. For requested UI work,
   announce the smoke test first and do not build/package while its GUI runs.
-- Caveman and CocoIndex are mandatory: apply
-  `.agents/skills/caveman/SKILL.md` to internal AI communication, and use
-  `.agents/skills/cocoindex-code-search/SKILL.md` first for broad conceptual
-  code navigation. Keep exact `rg` and direct source reads authoritative.
-  Neither skill changes product runtime behavior. Use the current skill files,
-  not an installed-tool assumption; [development context](docs/development-context.md)
-  explains bounded startup, actual-use evidence and freshness checks.
-- Use the self-hosted [Crawl4AI research tool](docs/crawl4ai.md) for web-page
-  reading and crawling first. Its portable launcher installs automatically when absent;
-  use documented upstream APIs and configuration, and retain access failures.
-  For a confirmed site restriction or unsupported content, use a permitted
-  alternative under the operating guide's research rules; mandatory use does
-  not require endless retries or conceal tool defects. Search remains available
-  for discovery. The guide defines evidence, diagnosis and access boundaries.
+- Caveman (`.agents/skills/caveman/SKILL.md`) and CocoIndex
+  (`.agents/skills/cocoindex-code-search/SKILL.md`) are optional aids. Use
+  direct source reads and exact searches to verify changes. See
+  [development context](docs/development-context.md).
+- The [Crawl4AI research tool](docs/crawl4ai.md) is optional. Read primary
+  sources directly or use a permitted reader. Respect access restrictions.
+  Do not install or start optional tools as a prerequisite for unrelated work.
 
 ## Required Reading
 
-Read `README.md`, the active `IMPLEMENTATION_PLAN.md` and the relevant source before editing. Read the criteria for each affected work package. Use the table below to select exact headings in the [operating guide](docs/agent-operating-guide.md) and the linked domain material. Read every applicable row. Broad or uncertain changes require the complete **Non-Negotiable Boundaries** section and all affected domains.
+For a focused lookup or typo, inspect the affected source and verify the changed
+claim or link. No startup tool or full project tour is required. For implementation
+work, read the relevant parts of `README.md`, `IMPLEMENTATION_PLAN.md`, the
+source and affected work-package criteria. Use every applicable row below to
+select [guide](docs/agent-operating-guide.md) sections and domain material.
+Broad or uncertain changes require the complete **Non-Negotiable Boundaries**
+section and all affected domains.
 
 | Work | Required guide sections and domain documents |
 | --- | --- |

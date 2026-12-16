@@ -63,13 +63,15 @@ binary. Storage runs use only owned RAM-backed files. Read the associated
 notices and retain exact source and executable receipts. No comparator
 binaries are shipped.
 
-The current standalone tools are provisioned separately with
-`tools\bootstrap_comparison_tools.ps1 -Tool CurrentComparators`. This
-does not replace the older compatibility-reader bootstrap, the product
-Zstd DLL or the pinned Neutron/Hyperfine 1.20.0 workflow. The general
-archive comparison admits the exact current Zstd 1.6.0 CLI. Older
-benchmark records remain historical evidence. Review any future version
-and its platform-specific package before changing the pins. [Results and evidence](development/competitive-performance.md#december-5-cpu-application-and-storage-diagnostics).
+Use `tools\bootstrap_comparison_tools.ps1 -Tool CurrentZstd` for the standalone
+Zstd 1.6.0 CLI, or `-Tool CurrentHyperfine` for the Hyperfine 2.0.0 diagnostic
+alone. `-Tool CurrentComparators` still provisions both, Zstd first. Add
+`-Offline` for verified local installations or cached assets only. Provisioning
+does not grant permission to run a tool or publish a result. The default
+compatibility readers, product Zstd DLL and pinned Neutron/Hyperfine 1.20.0
+workflow are unchanged. Older benchmark records remain historical evidence.
+Review any future version and its platform-specific package before changing
+the pins. [Results and evidence](development/competitive-performance.md#december-5-cpu-application-and-storage-diagnostics).
 
 The separate Zstd 1.6.0 library diagnostic permits local, in-process
 codec/checksum comparison with the unmodified Win64 DLL in the exact

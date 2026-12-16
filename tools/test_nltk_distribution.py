@@ -331,6 +331,9 @@ class DistributionTests(unittest.TestCase):
     def test_cache_download_is_hash_locked_atomic_and_reused(self):
         """Purpose: Protect first-use publication. Inputs: Cold cache and pip boundary. Outputs: Exact reuse."""
         self.cached.unlink()
+        with patch("tools.crawl4ai_tool.run") as transport, self.assertRaisesRegex(ValueError, "Missing cached NLTK"):
+            build.runtime_source_sha256(self.home, allow_download=False)
+        transport.assert_not_called()
 
         def download(command, env, timeout):
             """Purpose: Observe artifact-only transport. Inputs: Pip argv/env. Outputs: Owned inert asset."""
@@ -347,7 +350,7 @@ class DistributionTests(unittest.TestCase):
 
         with patch("tools.crawl4ai_tool.run", side_effect=download) as transport:
             self.assertEqual(build.wheel_path(self.home), self.cached)
-            self.assertEqual(build.wheel_path(self.home), self.cached)
+            self.assertEqual(build.wheel_path(self.home, allow_download=False), self.cached)
             self.assertEqual(transport.call_count, 1)
         self.assertFalse(list(self.cached.parent.glob("download-*")))
         self.cached.write_bytes(b"corrupt cache")

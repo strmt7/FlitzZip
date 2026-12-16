@@ -5,6 +5,7 @@ Adapted from strmt7/VulnerabilityScreener tests/test_cocoindex_agent_search.py (
 
 import contextlib
 import hashlib
+import importlib.util
 import io
 import json
 import math
@@ -22,7 +23,6 @@ from unittest.mock import patch
 from tools import atomic_file
 from tools import cocoindex_agent_search as agent_search
 from tools.cocoindex_agent_search import (
-    CONFIG_DIGEST,
     ROOT,
     home,
     paths,
@@ -35,6 +35,198 @@ from tools.cocoindex_agent_search import (
 
 
 class CocoIndexAgentSearchTests(unittest.TestCase):
+    @staticmethod
+    def _isolated_import(launcher: Path):
+        """Load the CLI module without dispatch; vary only that module's synthetic Python data."""
+        spec = importlib.util.spec_from_file_location("tools._coco_cache_fixture", agent_search.__file__)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module.sys = SimpleNamespace(
+            executable=str(launcher),
+            version=sys.version,
+            platform=sys.platform,
+            implementation=sys.implementation,
+            prefix=sys.prefix,
+            base_prefix=sys.base_prefix,
+        )
+        return module
+
+    @staticmethod
+    def _installed(venv: Path, module=agent_search) -> Path:
+        """Seed an inert CLI and a matching completion marker; never create or execute a real venv."""
+        command = module.ccc_path(venv)
+        command.parent.mkdir(parents=True)
+        command.write_bytes(b"inert CLI fixture")
+        (venv / ".flitzzip-install-complete").write_bytes((module.environment_identity() + "\n").encode("ascii"))
+        return command
+
+    def test_cache_is_scoped_to_launch_python(self):
+        """Hold the graph constant across independent imports, including same-path image replacement."""
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary)
+            launcher = base / "one.fixture"
+            other = base / "two.fixture"
+            launcher.write_bytes(b"first")
+            other.write_bytes(b"first")
+            initial = self._isolated_import(launcher)
+            expected = initial.paths(base)
+            self.assertEqual(expected, self._isolated_import(launcher).paths(base))
+            moved = self._isolated_import(other)
+            changed_version = self._isolated_import(launcher)
+            changed_version.sys.version += " changed build"
+            changed_abi = self._isolated_import(launcher)
+            changed_abi.EXTENSION_SUFFIXES = [".different"]
+            changed_prefix = self._isolated_import(launcher)
+            changed_prefix.sys.prefix += "-other"
+            changed_base = self._isolated_import(launcher)
+            changed_base.sys.base_prefix += "-other"
+            changed_platform = self._isolated_import(launcher)
+            changed_platform.sys.platform += "-other"
+            for field, different in (
+                ("location", moved),
+                ("build", changed_version),
+                ("abi", changed_abi),
+                ("prefix", changed_prefix),
+                ("base", changed_base),
+                ("platform", changed_platform),
+            ):
+                with self.subTest(field=field):
+                    for old, new in zip(expected, different.paths(base), strict=True):
+                        self.assertNotEqual(old, new)
+                    self.assertNotEqual(initial.config_digest(), different.config_digest())
+            launcher.write_bytes(b"replacement")
+            replaced = self._isolated_import(launcher)
+            self.assertNotEqual(expected[0], replaced.paths(base)[0])
+            self.assertNotEqual(initial.config_digest(), replaced.config_digest())
+            unsupported = self._isolated_import(Path("relative.fixture"))
+            with self.assertRaisesRegex(RuntimeError, "cannot identify"):
+                unsupported.paths(base)
+            with self.assertRaises(OSError):
+                self._isolated_import(base / "missing.fixture").paths(base)
+
+    def test_lock_only_install_is_a_read_only_miss(self):
+        """A pre-upgrade installation stays untouched and cannot start the CLI for a new interpreter."""
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary)
+            launcher = base / "launcher.fixture"
+            launcher.write_bytes(b"first")
+            current = self._isolated_import(launcher)
+            legacy = base / f"venv-{current.VERSION}-{current.DEPENDENCY_DIGEST[:16]}"
+            command = current.ccc_path(legacy)
+            command.parent.mkdir(parents=True)
+            command.write_bytes(b"old CLI")
+            marker = legacy / ".flitzzip-install-complete"
+            prior = (current.DEPENDENCY_DIGEST + "\n").encode("ascii")
+            marker.write_bytes(prior)
+            selected = current.paths(base)[0]
+            self.assertNotEqual(legacy, selected)
+            with patch.object(current, "_run") as run, patch.object(current, "tracked_files") as inventory:
+                with self.assertRaisesRegex(RuntimeError, "run install"):
+                    current.index(base)
+                with self.assertRaisesRegex(RuntimeError, "no active index"):
+                    current.search(base, "query", 1)
+                inventory.assert_not_called()
+                run.assert_not_called()
+            self.assertFalse(selected.exists())
+            self.assertEqual(marker.read_bytes(), prior)
+            self.assertEqual(command.read_bytes(), b"old CLI")
+
+    def test_cache_hit_and_miss_without_implicit_setup(self):
+        """Only the matching Python takes the version-only hit; misses and copied receipts never launch."""
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary)
+            launcher = base / "launcher.fixture"
+            launcher.write_bytes(b"first")
+            first = self._isolated_import(launcher)
+            old = first.paths(base)[0]
+            command = first.ccc_path(old)
+            command.parent.mkdir(parents=True)
+            command.write_bytes(b"inert CLI fixture")
+            exact = subprocess.CompletedProcess([], 0, stdout=first.VERSION + "\n")
+            with patch.object(first, "_run", return_value=exact) as setup, contextlib.redirect_stdout(io.StringIO()):
+                first.install(base)
+            self.assertEqual(setup.call_count, 4)
+            same = self._isolated_import(launcher)
+            with patch.object(same, "_run", return_value=exact) as run, contextlib.redirect_stdout(io.StringIO()):
+                same.install(base)
+            run.assert_called_once_with([str(command), "version"], timeout=30)
+            launcher.write_bytes(b"second")
+            changed = self._isolated_import(launcher)
+            fresh = changed.paths(base)[0]
+            self.assertNotEqual(old, fresh)
+            with patch.object(changed, "_run") as run, patch.object(changed, "tracked_files") as inventory:
+                with self.assertRaisesRegex(RuntimeError, "run install"):
+                    changed.index(base)
+                with self.assertRaisesRegex(RuntimeError, "no active index"):
+                    changed.search(base, "query", 1)
+                self.assertFalse(fresh.exists())
+                self._installed(fresh, first)
+                for action in (changed.install, changed.index):
+                    with self.assertRaisesRegex(RuntimeError, "identity mismatch"):
+                        action(base)
+                inventory.assert_not_called()
+                inventory.return_value = []
+                marker = base / "active" / (changed.paths(base)[1].name + ".json")
+                marker.parent.mkdir()
+                marker.write_text(
+                    json.dumps(
+                        {
+                            "source_digest": changed.source_digest([]),
+                            "config_digest": changed.config_digest(),
+                            "cocoindex_code": changed.VERSION,
+                        }
+                    ),
+                    encoding="utf-8",
+                )
+                with self.assertRaisesRegex(RuntimeError, "identity mismatch"):
+                    changed.search(base, "query", 1)
+                (fresh / ".flitzzip-install-complete").unlink()
+                with self.assertRaisesRegex(RuntimeError, "run install before searching"):
+                    changed.search(base, "query", 1)
+                run.assert_not_called()
+            self.assertEqual(command.read_bytes(), b"inert CLI fixture")
+
+    def test_completed_cache_without_cli_cannot_repair_itself(self):
+        """A positive receipt and absent CLI are inconsistent. Reject before any in-place repair or use."""
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary)
+            launcher = base / "launcher.fixture"
+            launcher.write_bytes(b"first")
+            current = self._isolated_import(launcher)
+            venv, mirror, _config, _runtime = current.paths(base)
+            venv.mkdir()
+            completion = venv / ".flitzzip-install-complete"
+            prior = (current.environment_identity() + "\n").encode("ascii")
+            completion.write_bytes(prior)
+            marker = base / "active" / (mirror.name + ".json")
+            marker.parent.mkdir()
+            marker.write_text(
+                json.dumps(
+                    {
+                        "source_digest": current.source_digest([]),
+                        "config_digest": current.config_digest(),
+                        "cocoindex_code": current.VERSION,
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with (
+                patch.object(current, "_run", side_effect=RuntimeError("unexpected process call")) as run,
+                patch.object(current, "tracked_files", return_value=[]),
+            ):
+                for action, args in (
+                    (current.install, (base,)),
+                    (current.index, (base,)),
+                    (current.search, (base, "query", 1)),
+                ):
+                    with self.subTest(action=action.__name__):
+                        with self.assertRaisesRegex(RuntimeError, "CLI is missing.*AGENT_CODE_HOME"):
+                            action(*args)
+                        run.assert_not_called()
+            self.assertEqual(list(venv.iterdir()), [completion])
+            self.assertEqual(completion.read_bytes(), prior)
+            self.assertFalse(marker.with_name(mirror.name + ".usage.json").exists())
+
     def test_successful_search_records_real_use_without_query_text(self):
         """Purpose: Prove routing receipt semantics.
         Inputs: fresh source/real wrapper/mock package.
@@ -45,12 +237,17 @@ class CocoIndexAgentSearchTests(unittest.TestCase):
             source.write_text("pass\n", encoding="utf-8")
             entries = [("source.py", source)]
             digest = source_digest(entries)
+            self._installed(paths(base, base)[0])
             mirror = paths(base, base)[1]
             marker = base / "active" / (mirror.name + ".json")
             marker.parent.mkdir()
             marker.write_text(
                 json.dumps(
-                    {"source_digest": digest, "config_digest": CONFIG_DIGEST, "cocoindex_code": agent_search.VERSION}
+                    {
+                        "source_digest": digest,
+                        "config_digest": agent_search.config_digest(),
+                        "cocoindex_code": agent_search.VERSION,
+                    }
                 ),
                 encoding="utf-8",
             )
@@ -78,6 +275,61 @@ class CocoIndexAgentSearchTests(unittest.TestCase):
                 search(base, query, 5, repo=base)
             self.assertEqual(marker.with_name(mirror.name + ".usage.json").read_text(), original)
 
+    def test_search_binds_every_hit_to_the_requested_path(self):
+        """Purpose: Reject unrelated hints before limiting results or recording search use.
+        Inputs: Fresh source and mock replies. Outputs: Broad hits and a filtered miss remain admissible."""
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            entries = [(name, base / name) for name in ("source.py", "other.py")]
+            for _, source in entries:
+                source.write_text("pass\n", encoding="utf-8")
+            self._installed(paths(base, base)[0])
+            mirror = paths(base, base)[1]
+            marker = base / "active" / (mirror.name + ".json")
+            marker.parent.mkdir()
+            marker.write_text(
+                json.dumps(
+                    {
+                        "source_digest": source_digest(entries),
+                        "config_digest": agent_search.config_digest(),
+                        "cocoindex_code": agent_search.VERSION,
+                    }
+                ),
+                encoding="utf-8",
+            )
+            usage = marker.with_name(mirror.name + ".usage.json")
+            hit = dict(file_path="source.py", start_line=1, end_line=1, score=0.9, content="pass")
+            other = dict(hit, file_path="other.py")
+
+            def reply(*hits):
+                """Build a successful in-memory response for the given fixture hits."""
+                return subprocess.CompletedProcess([], 0, stdout=json.dumps({"success": True, "results": hits}))
+
+            with (
+                patch.object(agent_search, "tracked_files", return_value=entries),
+                patch.object(agent_search, "_run") as package,
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                package.return_value = reply(hit, other)
+                search(base, "broad", 2, repo=base)
+                self.assertEqual(json.loads(usage.read_bytes())["hit_count"], 2)
+                package.return_value = reply(hit)
+                search(base, "same file", 1, repo=base, path="./source.py")
+                self.assertEqual(json.loads(usage.read_bytes())["hit_count"], 1)
+                package.return_value = reply()
+                search(base, "miss", 1, repo=base, path="source.py")
+                original = usage.read_bytes()
+                self.assertEqual(json.loads(original)["hit_count"], 0)
+
+                for hits in ((other,), (dict(hit, file_path="Source.py"),), (hit, other)):
+                    with self.subTest(hits=hits), contextlib.redirect_stdout(io.StringIO()) as output:
+                        package.return_value = reply(*hits)
+                        with self.assertRaisesRegex(RuntimeError, "outside the requested path"):
+                            search(base, "exact", 1, repo=base, path="source.py")
+                        self.assertEqual(package.call_args.args[0][-3:], ["--path", "source.py", "exact"])
+                        self.assertEqual(output.getvalue(), "")
+                        self.assertEqual(usage.read_bytes(), original)
+
     def test_source_changed_during_search_cannot_record_current_use(self):
         """Purpose: Close the search freshness race.
         Inputs: source mutation during the package call. Outputs: explicit failure without a new receipt."""
@@ -86,6 +338,7 @@ class CocoIndexAgentSearchTests(unittest.TestCase):
             source = base / "source.py"
             source.write_text("pass\n", encoding="utf-8")
             entries = [("source.py", source)]
+            self._installed(paths(base, base)[0])
             mirror = paths(base, base)[1]
             marker = base / "active" / (mirror.name + ".json")
             marker.parent.mkdir()
@@ -93,7 +346,7 @@ class CocoIndexAgentSearchTests(unittest.TestCase):
                 json.dumps(
                     {
                         "source_digest": source_digest(entries),
-                        "config_digest": CONFIG_DIGEST,
+                        "config_digest": agent_search.config_digest(),
                         "cocoindex_code": agent_search.VERSION,
                     }
                 ),
@@ -181,7 +434,7 @@ class CocoIndexAgentSearchTests(unittest.TestCase):
             base = Path(temp)
             self.assertNotEqual(paths(base, base / "a")[1], paths(base, base / "b")[1])
             environment, _mirror, _config, runtime = paths(base, base / "a")
-            tool = f"{agent_search.VERSION}-{agent_search.DEPENDENCY_DIGEST[:16]}"
+            tool = f"{agent_search.VERSION}-py-{agent_search.environment_identity()[:16]}"
             self.assertEqual(environment.name, f"venv-{tool}")
             self.assertEqual(runtime.parent.name, tool)
 
@@ -377,7 +630,7 @@ class CocoIndexAgentSearchTests(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()),
             ):
                 agent_search.install(base)
-            self.assertEqual(completion.read_text(encoding="utf-8").strip(), agent_search.DEPENDENCY_DIGEST)
+            self.assertEqual(completion.read_text(encoding="utf-8").strip(), agent_search.environment_identity())
             with (
                 patch.object(agent_search, "_run", return_value=exact) as run,
                 contextlib.redirect_stdout(io.StringIO()),
@@ -457,11 +710,7 @@ class CocoIndexAgentSearchTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             cached = root / "cached"
-            command = agent_search.ccc_path(paths(cached)[0])
-            command.parent.mkdir(parents=True)
-            command.write_bytes(b"inert CLI fixture")
-            completion = paths(cached)[0] / ".flitzzip-install-complete"
-            completion.write_text(agent_search.DEPENDENCY_DIGEST + "\n", encoding="utf-8")
+            command = self._installed(paths(cached)[0])
             exact = subprocess.CompletedProcess([], 0, stdout=agent_search.VERSION + "\n")
             with (
                 patch.object(agent_search, "_run", return_value=exact) as run,
@@ -557,9 +806,7 @@ class CocoIndexAgentSearchTests(unittest.TestCase):
 
             changed_global = root / "changed-global"
             venv, _mirror, config, _runtime = paths(changed_global, repo)
-            command = agent_search.ccc_path(venv)
-            command.parent.mkdir(parents=True)
-            command.write_bytes(b"CLI")
+            self._installed(venv)
             (config / "global_settings.yml").parent.mkdir(parents=True)
             (config / "global_settings.yml").write_text("changed", encoding="utf-8")
             with (
@@ -570,9 +817,7 @@ class CocoIndexAgentSearchTests(unittest.TestCase):
 
             changed_project = root / "changed-project"
             venv, mirror, _config, _runtime = paths(changed_project, repo)
-            command = agent_search.ccc_path(venv)
-            command.parent.mkdir(parents=True)
-            command.write_bytes(b"CLI")
+            self._installed(venv)
             project = mirror / ".cocoindex_code/settings.yml"
             project.parent.mkdir(parents=True)
             project.write_text("changed", encoding="utf-8")
@@ -584,9 +829,7 @@ class CocoIndexAgentSearchTests(unittest.TestCase):
 
             migrated = root / "migrated"
             venv, mirror, _config, _runtime = paths(migrated, repo)
-            command = agent_search.ccc_path(venv)
-            command.parent.mkdir(parents=True)
-            command.write_bytes(b"CLI")
+            self._installed(venv)
             project = mirror / ".cocoindex_code/settings.yml"
             project.parent.mkdir(parents=True)
             project.write_text(agent_search.PROJECT_SETTINGS_V1, encoding="utf-8")
@@ -606,9 +849,7 @@ class CocoIndexAgentSearchTests(unittest.TestCase):
 
             failed = root / "failed"
             venv, mirror, _config, _runtime = paths(failed, repo)
-            command = agent_search.ccc_path(venv)
-            command.parent.mkdir(parents=True)
-            command.write_bytes(b"CLI")
+            self._installed(venv)
             result = subprocess.CompletedProcess([], 0, stdout="Indexing: complete error: 1")
             with (
                 patch.object(agent_search, "tracked_files", return_value=entries),

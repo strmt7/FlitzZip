@@ -2988,6 +2988,81 @@ TEST_CASE(flzip_roundtrip_repetitive_and_randomish_files) {
     std::filesystem::remove_all(root);
 }
 
+namespace {
+
+// Purpose: Distinguish invalid option pairs from a failed device probe or late codec refusal.
+// Inputs: One native archive operation over a private fixture or a deliberately missing path.
+// Outputs: Requires the precise policy error before even a preparation checkpoint.
+void require_archive_backend_conflict(const auto& operation) {
+    const flitzzip::ProgressCallback unexpected = [](const flitzzip::ProgressSnapshot&) {
+        throw flitzzip::ArchiveError("conflicting backend reached archive preparation");
+    };
+    bool rejected = false;
+    try {
+        operation(unexpected);
+    } catch (const flitzzip::GpuError& error) {
+        REQUIRE_EQ(std::string_view(error.what()), "cannot require AMD HIP while forcing the CPU codec");
+        rejected = true;
+    }
+    REQUIRE_TRUE(rejected);
+}
+
+}  // namespace
+
+// Purpose: An empty directory bypasses all payload codecs; archive admission must still reject conflicting flags.
+// Inputs: The default required backend with only force_cpu changed, plus a caller-owned destination.
+// Outputs: The existing destination survives both the no-payload and missing-input requests.
+TEST_CASE(flzip_conflicting_backend_rejected_before_create) {
+    const auto root = test_temp_dir("flzip-backend-create");
+    const auto directory = root / "empty";
+    std::filesystem::create_directory(directory);
+    const auto archive = root / "prior.flzip";
+    const std::string sentinel = "prior archive";
+    std::ofstream(archive, std::ios::binary) << sentinel;
+    REQUIRE_EQ(flitzzip_test::source_session_fixture_bytes(archive), sentinel);
+    const flitzzip::CompressOptions conflict{.force_cpu = true};
+    REQUIRE_TRUE(conflict.gpu_required);
+    for (const auto& source : {directory, root / "missing"}) {
+        require_archive_backend_conflict(
+            [&](const auto& progress) { (void)flitzzip::compress_flzip({source}, archive, conflict, progress); });
+        REQUIRE_EQ(flitzzip_test::source_session_fixture_bytes(archive), sentinel);
+    }
+    std::filesystem::remove_all(root);
+}
+
+// Purpose: Verify, full extraction and one-member extraction must agree even without a single payload block.
+// Inputs: Real CPU-created archive of an empty directory and an empty file, and a missing-path precedence control.
+// Outputs: No contradictory request creates an output tree; a valid CPU request still restores the empty file.
+TEST_CASE(flzip_conflicting_backend_rejected_before_read) {
+    const auto root = test_temp_dir("flzip-backend-read");
+    const auto input = root / "input";
+    std::filesystem::create_directories(input / "empty");
+    std::ofstream(input / "zero.bin", std::ios::binary).close();
+    const auto archive = root / "zero.flzip";
+    const auto output = root / "out";
+    const flitzzip::CompressOptions create{.gpu_required = false, .force_cpu = true, .verify_after_write = true};
+    REQUIRE_TRUE(!flitzzip::compress_flzip({input}, archive, create).gpu_used);
+    const auto original = flitzzip_test::source_session_fixture_bytes(archive);
+    const flitzzip::ExtractOptions conflict{.force_cpu = true};
+    REQUIRE_TRUE(conflict.gpu_required);
+    for (const auto& source : {archive, root / "missing.flzip"}) {
+        require_archive_backend_conflict(
+            [&](const auto& progress) { (void)flitzzip::verify_flzip(source, conflict, progress); });
+        require_archive_backend_conflict(
+            [&](const auto& progress) { (void)flitzzip::extract_flzip(source, output, conflict, progress); });
+        REQUIRE_TRUE(!std::filesystem::exists(output));
+        require_archive_backend_conflict([&](const auto& progress) {
+            (void)flitzzip::extract_flzip_member(source, output, "input/zero.bin", conflict, progress);
+        });
+        REQUIRE_TRUE(!std::filesystem::exists(output));
+    }
+    REQUIRE_EQ(flitzzip_test::source_session_fixture_bytes(archive), original);
+    const flitzzip::ExtractOptions cpu{.gpu_required = false, .force_cpu = true};
+    REQUIRE_TRUE(!flitzzip::extract_flzip_member(archive, output, "input/zero.bin", cpu).gpu_used);
+    REQUIRE_EQ(std::filesystem::file_size(output / "input" / "zero.bin"), 0U);
+    std::filesystem::remove_all(root);
+}
+
 // Purpose: Verify `.flzip` preserves empty files and empty directories.
 // Inputs: A temporary source tree containing one empty file and one empty directory.
 // Outputs: Throws when extracted filesystem shape is incomplete.

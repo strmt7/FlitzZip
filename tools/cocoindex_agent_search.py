@@ -18,7 +18,8 @@ import shutil
 import subprocess
 import sys
 from datetime import UTC, datetime
-from functools import partial
+from functools import cache, partial
+from importlib.machinery import EXTENSION_SUFFIXES
 from pathlib import Path, PurePosixPath
 
 if __package__:
@@ -77,7 +78,37 @@ PROJECT_SETTINGS = (
     "  - 'third_party/**'\n"
     "  - '.cocoindex_code/**'\n  - '**/.cocoindex_code/**'\n"
 )
-CONFIG_DIGEST = hashlib.sha256((SETTINGS + PROJECT_SETTINGS + DEPENDENCY_DIGEST).encode("utf-8")).hexdigest()
+
+
+@cache
+def _python_identity() -> str:
+    """Fingerprint this launcher's location, bytes, build, ABI and prefixes once per CLI invocation."""
+    if not sys.executable or not Path(sys.executable).is_absolute():
+        raise RuntimeError("cannot identify CocoIndex launcher Python")
+    image = Path(sys.executable).resolve(strict=True)
+    with image.open("rb") as source:
+        digest = hashlib.file_digest(source, "sha256").hexdigest()
+    fields = (
+        str(image),
+        digest,
+        sys.implementation.name,
+        sys.version,
+        sys.platform,
+        EXTENSION_SUFFIXES,
+        sys.prefix,
+        sys.base_prefix,
+    )
+    return hashlib.sha256(json.dumps(fields, ensure_ascii=True).encode("ascii")).hexdigest()
+
+
+def environment_identity() -> str:
+    """Bind the installation receipt to the full CLI, dependency and launcher identities."""
+    return hashlib.sha256(f"{VERSION}:{DEPENDENCY_DIGEST}:{_python_identity()}".encode("ascii")).hexdigest()
+
+
+def config_digest() -> str:
+    """Reject stale active and search receipts across settings, dependency or interpreter changes."""
+    return hashlib.sha256((SETTINGS + PROJECT_SETTINGS + environment_identity()).encode("utf-8")).hexdigest()
 
 
 def home() -> Path:
@@ -100,8 +131,9 @@ def home() -> Path:
 
 def paths(base: Path, repo: Path = ROOT) -> tuple[Path, Path, Path, Path]:
     """Purpose: Scope tool, mirror, and runtime state. Inputs: base/repo. Outputs: four external paths."""
-    digest = hashlib.sha256(str(repo.resolve()).encode("utf-8")).hexdigest()[:16]
-    tool = f"{VERSION}-{DEPENDENCY_DIGEST[:16]}"
+    checkout = str(repo.resolve()).encode("utf-8") + b"\0" + _python_identity().encode("ascii")
+    digest = hashlib.sha256(checkout).hexdigest()[:16]
+    tool = f"{VERSION}-py-{environment_identity()[:16]}"
     return (
         base / f"venv-{tool}",
         base / "mirrors" / digest,
@@ -133,14 +165,26 @@ def _run(
     )
 
 
+def _ready(venv: Path) -> bool:
+    """Only accept a completed installation for this exact environment before using its CLI."""
+    completion = venv / ".flitzzip-install-complete"
+    if not completion.is_file():
+        return False
+    if completion.read_text(encoding="utf-8").strip() != environment_identity():
+        raise RuntimeError("cached CocoIndex dependency identity mismatch; inspect the owned environment")
+    if not ccc_path(venv).is_file():
+        raise RuntimeError(
+            "cached CocoIndex CLI is missing despite a completion receipt; "
+            "inspect the owned environment or choose a fresh external AGENT_CODE_HOME"
+        )
+    return True
+
+
 def install(base: Path) -> None:
     """Purpose: Install pinned development CLI. Inputs: external base. Outputs: verified environment or error."""
     venv = paths(base)[0]
     command = ccc_path(venv)
-    completion = venv / ".flitzzip-install-complete"
-    if completion.is_file() and completion.read_text(encoding="utf-8").strip() != DEPENDENCY_DIGEST:
-        raise RuntimeError("cached CocoIndex dependency identity mismatch; inspect the owned environment")
-    if command.is_file() and completion.is_file():
+    if _ready(venv):
         version = _run([str(command), "version"], timeout=30).stdout.strip()
         if version != VERSION:
             raise RuntimeError(f"existing CocoIndex version {version}; expected {VERSION}")
@@ -169,7 +213,8 @@ def install(base: Path) -> None:
     version = _run([str(command), "version"], timeout=30).stdout.strip()
     if version != VERSION:
         raise RuntimeError(f"CocoIndex version verification failed: {version}")
-    atomic_write_bytes(completion, (DEPENDENCY_DIGEST + "\n").encode("utf-8"))
+    completion = venv / ".flitzzip-install-complete"
+    atomic_write_bytes(completion, (environment_identity() + "\n").encode("ascii"))
     print(f"Installed CocoIndex Code {version} in {venv}")
 
 
@@ -267,7 +312,7 @@ def index(base: Path, repo: Path = ROOT) -> None:
     """Purpose: Refresh semantic index. Inputs: external base/checkout. Outputs: fresh marker or error."""
     venv, mirror, config, runtime = paths(base, repo)
     command = ccc_path(venv)
-    if not command.is_file():
+    if not _ready(venv):
         raise RuntimeError("run install before indexing")
     entries = tracked_files(repo)
     digest = source_digest(entries)
@@ -300,7 +345,7 @@ def index(base: Path, repo: Path = ROOT) -> None:
                 {
                     "schema": 1,
                     "source_digest": digest,
-                    "config_digest": CONFIG_DIGEST,
+                    "config_digest": config_digest(),
                     "cocoindex_code": VERSION,
                     "files": len(entries),
                 }
@@ -321,7 +366,7 @@ def record_search_use(base: Path, repo: Path, digest: str, query: str, hit_count
     receipt = {
         "schema": 1,
         "source_digest": digest,
-        "config_digest": CONFIG_DIGEST,
+        "config_digest": config_digest(),
         "cocoindex_code": VERSION,
         "query_sha256": hashlib.sha256(query.encode("utf-8")).hexdigest(),
         "hit_count": hit_count,
@@ -383,10 +428,12 @@ def search(base: Path, query: str, limit: int, repo: Path = ROOT, path: str | No
     current = source_digest(tracked_files(repo))
     if (
         recorded.get("source_digest") != current
-        or recorded.get("config_digest") != CONFIG_DIGEST
+        or recorded.get("config_digest") != config_digest()
         or recorded.get("cocoindex_code") != VERSION
     ):
         raise RuntimeError("index is stale; run index before semantic search")
+    if not _ready(venv):
+        raise RuntimeError("run install before searching")
     command = ccc_path(venv)
     fetch = max(20, limit * 5)
     args = [str(command), "search", "--limit", str(fetch), "--json"]
@@ -395,6 +442,10 @@ def search(base: Path, query: str, limit: int, repo: Path = ROOT, path: str | No
     output = _run(args + [query], cwd=mirror, timeout=180, env=_environment(base, config, runtime)).stdout
     payload = json.loads(output)
     hits = validate_search_results(payload, fetch)
+    if path and hits:
+        requested = relative_source_path(path).as_posix()
+        if any(hit["file_path"] != requested for hit in hits):
+            raise RuntimeError("CocoIndex returned a result outside the requested path")
     distinct = []
     seen = set()
     for hit in hits:

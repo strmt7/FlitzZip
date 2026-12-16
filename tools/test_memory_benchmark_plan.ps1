@@ -26,6 +26,16 @@ function Invoke-MemoryBenchmarkPlanProbe {
     }
 }
 
+# A directory is deliberately not a valid corpus. Contradictory flags must fail before inspecting it.
+$conflict = Invoke-MemoryBenchmarkPlanProbe -Arguments (
+    '--require-gpu --force-cpu --source-file . --source-sha256 ' + ('0' * 64))
+$reason = 'error: --require-gpu and --force-cpu are mutually exclusive'
+if ($conflict.exit_code -ne 1 -or -not [string]::Equals($conflict.stdout, '', [StringComparison]::Ordinal) -or
+    -not ($conflict.stderr.Equals("$reason`r`n", [StringComparison]::Ordinal) -or
+          $conflict.stderr.Equals("$reason`n", [StringComparison]::Ordinal))) {
+    throw "File-backed planning must reject conflicting backend flags first: $($conflict.stderr)"
+}
+
 foreach ($mode in @('--force-cpu', '--require-gpu')) {
     $result = Invoke-MemoryBenchmarkPlanProbe -Arguments "$mode --workers 4 --inflight 1 --decode-inflight 1"
     $stats = if ($result.exit_code -eq 0) { ConvertFrom-StatsLine -Line $result.stdout.Trim() } else { @{} }

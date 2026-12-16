@@ -367,7 +367,7 @@ void emit_slab(HistoryPlan& plan, std::ostream& output, std::uint64_t& cursor, c
 
 // Purpose: Encode one literal slab using ordinary policy or an explicitly measured PPMd subset.
 // Inputs: Owned bytes, existing CPU-only codec options and explicit trial selection.
-// Outputs: Complete ordinary or strictly smaller PPMd payload; research never changes the default path.
+// Outputs: Complete ordinary or strictly smaller PPMd payload, with the CRC of the original slab.
 EncodedChunk encode_history_slab(std::vector<std::byte> bytes, const GpuCodecOptions& options,
                                  HistoryPpmdTrials policy) {
     if (policy == HistoryPpmdTrials::CodecDefault) {
@@ -379,6 +379,9 @@ EncodedChunk encode_history_slab(std::vector<std::byte> bytes, const GpuCodecOpt
     if (encoded.blocks.size() != 1U || encoded.gpu_used) {
         throw ArchiveError("history explicit PPMd slab codec geometry differs");
     }
+    // This probe borrows its input for further trials. Only the owned route above already supplies a source CRC.
+    encoded.source_crc32 = crc32(bytes);
+    encoded.source_crc32_available = true;
     auto& block = encoded.blocks.front();
     if (bytes.size() < kMinArchiveBlockBytes || block.kind == BlockKind::Fill || block.kind == BlockKind::Pattern ||
         block.kind == BlockKind::GpuSparsePattern) {
@@ -400,7 +403,6 @@ EncodedChunk encode_history_slab(std::vector<std::byte> bytes, const GpuCodecOpt
 // raw slabs.
 void encode_slab(HistoryPlan& plan, std::ostream& output, std::uint64_t& cursor, std::vector<std::byte> bytes,
                  std::span<const std::uint32_t> ids, const GpuCodecOptions& options, HistoryPpmdTrials ppmd_trials) {
-    const auto checksum = crc32(bytes);
     const auto encoded = encode_history_slab(std::move(bytes), options, ppmd_trials);
     if (encoded.blocks.size() != 1U || encoded.gpu_used) {
         throw ArchiveError("history literal slab codec geometry differs");
@@ -416,7 +418,10 @@ void encode_slab(HistoryPlan& plan, std::ostream& output, std::uint64_t& cursor,
             emit_slab(plan, output, cursor, raw, unit.crc32, payload, std::span(&id, 1));
         }
     } else {
-        emit_slab(plan, output, cursor, block, checksum, encoded.payload, ids);
+        if (!encoded.source_crc32_available) {
+            throw ArchiveError("history literal slab source checksum is unavailable");
+        }
+        emit_slab(plan, output, cursor, block, encoded.source_crc32, encoded.payload, ids);
     }
 }
 

@@ -18,7 +18,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from tools.crawl4ai_tool import ATTRIBUTION, ROOT, VERSION, text_identity
+from tools.crawl4ai_tool import ATTRIBUTION, ROOT, VERSION, cache_home, text_identity
 from tools.json_input import decode_json
 
 MAX_MARKDOWN_BYTES = 2 * 1024 * 1024
@@ -198,8 +198,8 @@ async def fetch(owner, url: str, marker: str = "", capture: Path | None = None) 
     return row
 
 
-def source_identity() -> dict[str, str]:
-    """Purpose: Bind qualification to integration bytes. Inputs: Repository sources. Outputs: Exact source digests."""
+def source_identity(home: Path) -> dict[str, str]:
+    """Purpose: Bind qualification. Inputs: Selected cache and checkout. Outputs: Exact source digests."""
     from tools import crawl4ai_source_build, nltk_distribution
 
     paths = (
@@ -218,7 +218,8 @@ def source_identity() -> dict[str, str]:
     identities = {path: text_identity(ROOT / path) for path in paths}
     record = nltk_distribution.SOURCE_ROOT / "distribution.json"
     identities[record.relative_to(ROOT).as_posix()] = text_identity(record)
-    identities["nltk_upstream_wheel"] = nltk_distribution.digest(nltk_distribution.wheel_path())
+    wheel = nltk_distribution.wheel_path(home, allow_download=False)
+    identities["nltk_upstream_wheel"] = nltk_distribution.digest(wheel)
     identities["crawl4ai_source_build"] = crawl4ai_source_build.identity()
     return identities
 
@@ -247,14 +248,15 @@ async def execute(args) -> int:
     captures = args.receipt.with_suffix(args.receipt.suffix + ".captures")
     captures.mkdir(parents=True, exist_ok=False)
     rows = []
-    before = source_identity()
+    home = cache_home()
+    before = source_identity(home)
     async with crawler() as owner:
         for index, site in enumerate(sites):
             row = await fetch(owner, site["url"], site["marker"], captures / f"{index:04d}.json")
             rows.append(row)
             print(json.dumps(row), flush=True)
     successful_domains = {urlsplit(row["url"]).hostname for row in rows if row["success"]}
-    qualified = len(successful_domains) >= 20 and before == source_identity()
+    qualified = len(successful_domains) >= 20 and before == source_identity(home)
     receipt = {
         "schema": 2,
         "completed_utc": datetime.now(UTC).isoformat(),

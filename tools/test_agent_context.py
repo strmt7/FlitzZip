@@ -1,4 +1,4 @@
-"""Real-file context bounds, provenance, collision and mandatory-instruction contracts."""
+"""Real-file context bounds, provenance, collision and optional-tool routing contracts."""
 
 import argparse
 import contextlib
@@ -14,6 +14,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tools import agent_context as context
+
+EXPLICIT_SKILLS = ("caveman", "cocoindex-code-search", "flitzzip-security")
+EXPLICIT_POLICY = b"policy:\n  allow_implicit_invocation: false\n"
 
 
 class AgentContextTests(unittest.TestCase):
@@ -326,7 +329,69 @@ class AgentContextTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "timezone"):
             context.recall(self.root, "malformed-note")
 
-    def test_startup_delivers_current_mandatory_skills_and_fails_if_missing(self):
+    def test_startup_manifest_reads_only_the_entry_point(self):
+        """Purpose: Route without activation. Inputs: entry point alone. Outputs: names, not availability."""
+        agents = b"Read the affected source.\n"
+        (self.root / "AGENTS.md").write_bytes(agents)
+        with patch.object(context, "read_source", wraps=context.read_source) as read:
+            actual = self.invoke(["startup", "--only", "manifest"])
+        read.assert_called_once_with(self.root, "AGENTS.md")
+        expected = {
+            "agents_sha256": hashlib.sha256(agents).hexdigest(),
+            "routes": ["caveman", "cocoindex-code-search", "crawl4ai"],
+            "acceptance": "route_names_only_not_availability",
+        }
+        self.assertEqual(actual, (0, expected))
+
+    def test_startup_selects_one_skill_and_its_policy(self):
+        """Purpose: Keep route isolation. Inputs: two skill names. Outputs: one verified body per request."""
+        self.stage_startup_routes()
+        for name in ("caveman", "cocoindex-code-search"):
+            skill = f".agents/skills/{name}/SKILL.md"
+            policy = f".agents/skills/{name}/agents/openai.yaml"
+            with self.subTest(name=name), patch.object(context, "read_source", wraps=context.read_source) as read:
+                status, result = self.invoke(["startup", "--only", name])
+                self.assertEqual(status, 0)
+                self.assertEqual([entry.args[1] for entry in read.call_args_list], ["AGENTS.md", skill, policy])
+                self.assertEqual(list(result["skill_policies"]), [name])
+                self.assertNotIn("research", result)
+                body, digest = context.read_source(self.root, skill)
+                self.assertEqual(result["skills"], [{"path": skill, "sha256": digest, "instructions": body}])
+            (self.root / policy).write_bytes(b"policy: {}\n")
+            self.assertEqual(self.invoke(["startup", "--only", name])[0], 2)
+
+    def test_startup_crawler_reads_text_not_skill_files(self):
+        """Purpose: Read one route. Inputs: entry and inert launcher. Outputs: exact source hash or refusal."""
+        (self.root / "AGENTS.md").write_bytes((context.ROOT / "AGENTS.md").read_bytes())
+        route = ["startup", "--only", "crawl4ai"]
+        self.assertEqual(self.invoke(route)[0], 2)
+        path = self.root / "tools/crawl4ai_tool.py"
+        path.parent.mkdir()
+        path.write_bytes(b"raise AssertionError('do not run')\n")
+        status, result = self.invoke(route)
+        self.assertEqual(status, 0)
+        self.assertEqual((result["skills"], result["skill_policies"]), ([], {}))
+        self.assertEqual(result["research"]["launcher_sha256"], hashlib.sha256(path.read_bytes()).hexdigest())
+
+    def test_startup_rejects_invalid_or_repeated_selectors_before_reading(self):
+        """Purpose: Refuse ambiguous selection. Inputs: bad argv. Outputs: usage error before any file read."""
+        for options in (
+            ["--only"],
+            ["--on", "manifest"],
+            ["--only", "flitzzip-security"],
+            ["--only", "../README.md"],
+            ["--only", "manifest", "--only", "crawl4ai"],
+        ):
+            with (
+                self.subTest(options=options),
+                patch.object(context, "read_source", side_effect=AssertionError("unexpected read")),
+                contextlib.redirect_stderr(io.StringIO()),
+                self.assertRaises(SystemExit) as stopped,
+            ):
+                context.main(["startup", *options])
+            self.assertEqual(stopped.exception.code, 2)
+
+    def test_startup_delivers_current_optional_skills_and_fails_if_missing(self):
         """Purpose: Check actual instruction delivery.
         Inputs: repository and missing local fixture.
         Outputs: full skills, explicit failure."""
@@ -340,21 +405,85 @@ class AgentContextTests(unittest.TestCase):
         self.assertIn(research["instructions"], agents)
         self.assertEqual(research["sha256"], digest)
         self.assertEqual(research["launcher_sha256"], context.read_source(context.ROOT, research["launcher"])[1])
-        (self.root / "AGENTS.md").write_text("Mandatory skills are missing.\n", encoding="utf-8")
+        self.assertIn("optional", research["instructions"])
+        (self.root / "AGENTS.md").write_text("No tool routes.\n", encoding="utf-8")
         with self.assertRaises(ValueError):
             context.startup(self.root)
 
-    def test_startup_rejects_removed_research_rule_and_missing_portable_launcher(self):
-        """Purpose: Prevent silent research-route removal.
-        Inputs: real current instructions and missing tool/rule mutations.
-        Outputs: offline startup fails; no crawler installation or ordinary native build occurs."""
+    def stage_startup_routes(self) -> str:
+        """Purpose: Stage only startup inputs. Inputs: real routes and fixed policies. Outputs: instructions."""
         agents, _ = context.read_source(context.ROOT, "AGENTS.md")
         for name in context.SKILLS:
             relative = f".agents/skills/{name}/SKILL.md"
             target = self.root / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(context.read_source(context.ROOT, relative)[0], encoding="utf-8")
+        for name in EXPLICIT_SKILLS:
+            policy = self.root / f".agents/skills/{name}/agents/openai.yaml"
+            policy.parent.mkdir(parents=True, exist_ok=True)
+            policy.write_bytes(EXPLICIT_POLICY)
         (self.root / "AGENTS.md").write_bytes(agents.encode("utf-8"))
+        return agents
+
+    def test_startup_lists_explicit_only_skill_metadata(self):
+        """Purpose: Distinguish policy from invocation.
+        Inputs: checkout. Outputs: three bound policies, only the two optional instruction bodies.
+        """
+        result = context.startup(context.ROOT)
+        self.assertEqual(result, context.startup(context.ROOT))
+        self.assertEqual(
+            [item["path"] for item in result["skills"]],
+            [".agents/skills/caveman/SKILL.md", ".agents/skills/cocoindex-code-search/SKILL.md"],
+        )
+        expected = {}
+        for name in EXPLICIT_SKILLS:
+            skill = f".agents/skills/{name}/SKILL.md"
+            self.assertTrue(context.safe_path(context.ROOT, skill).is_file())
+            path = f".agents/skills/{name}/agents/openai.yaml"
+            self.assertEqual(context.safe_path(context.ROOT, path).read_bytes(), EXPLICIT_POLICY)
+            expected[name] = {
+                "path": path,
+                "sha256": hashlib.sha256(EXPLICIT_POLICY).hexdigest(),
+                "allow_implicit_invocation": False,
+            }
+        self.assertIn("skill_policies", result)
+        self.assertEqual(list(result["skill_policies"]), list(EXPLICIT_SKILLS))
+        self.assertEqual(result["skill_policies"], expected)
+        self.assertEqual(result["acceptance"], "instruction_delivery_only_not_proof_of_model_behavior")
+
+    def test_startup_rejects_changed_or_missing_skill_policy(self):
+        """Purpose: Refuse ambiguous routing.
+        Inputs: local metadata mutations. Outputs: explicit failure without loading security instructions.
+        """
+        self.stage_startup_routes()
+        launcher = self.root / "tools/crawl4ai_tool.py"
+        launcher.parent.mkdir()
+        launcher.write_bytes(b"not executed\n")
+        self.assertEqual(len(context.startup(self.root)["skills"]), 2)
+        for name in EXPLICIT_SKILLS:
+            path = self.root / f".agents/skills/{name}/agents/openai.yaml"
+            for altered in (
+                b"",
+                EXPLICIT_POLICY.replace(b"false", b"true"),
+                EXPLICIT_POLICY.replace(b"false", b"'false'"),
+                EXPLICIT_POLICY + b"  allow_implicit_invocation: true\n",
+                EXPLICIT_POLICY + b"dependencies:\n  tools: []\n",
+            ):
+                with self.subTest(skill=name, policy=altered):
+                    path.write_bytes(altered)
+                    with self.assertRaisesRegex(ValueError, f"explicit-only skill policy: .*/{name}/"):
+                        context.startup(self.root)
+            path.unlink()
+            with self.assertRaises(FileNotFoundError) as error:
+                context.startup(self.root)
+            self.assertEqual(Path(error.exception.filename), path.resolve())
+            path.write_bytes(EXPLICIT_POLICY)
+
+    def test_startup_rejects_removed_research_rule_and_missing_portable_launcher(self):
+        """Purpose: Prevent silent research-route removal.
+        Inputs: real current instructions and missing tool/rule mutations.
+        Outputs: offline startup fails; no crawler installation or ordinary native build occurs."""
+        agents = self.stage_startup_routes()
         with self.assertRaises(FileNotFoundError):
             context.startup(self.root)
         target = self.root / "tools/crawl4ai_tool.py"
@@ -366,13 +495,13 @@ class AgentContextTests(unittest.TestCase):
             context.startup(self.root)
 
     def test_startup_requires_both_declared_skill_paths(self):
-        """Purpose: Prevent a generic mandatory claim from replacing executable skill routing.
+        """Purpose: Preserve both skill references without prescribing a mandatory workflow.
         Inputs: Current instructions with one exact skill path removed. Outputs: Explicit startup refusal.
         """
         agents, _ = context.read_source(context.ROOT, "AGENTS.md")
         agents = agents.replace(".agents/skills/caveman/SKILL.md", "missing-caveman-skill")
         (self.root / "AGENTS.md").write_text(agents, encoding="utf-8")
-        with self.assertRaisesRegex(ValueError, "mandatory Caveman and CocoIndex routing"):
+        with self.assertRaisesRegex(ValueError, "both optional skill files"):
             context.startup(self.root)
 
     def test_cli_budget_errors_and_stale_exit_remain_machine_visible(self):

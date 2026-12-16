@@ -1,7 +1,7 @@
 # Self-Hosted Research With Crawl4AI
 
-FlitzZip uses [Crawl4AI](https://github.com/unclecode/crawl4ai) as a local
-development tool for reading and crawling web pages. It is separate from the
+[Crawl4AI](https://github.com/unclecode/crawl4ai) is an optional local
+tool for reading and crawling web pages. It is separate from the
 archive application and requires no cloud account, API key, external extraction
 service or public server. The [reviewed stable release](https://github.com/unclecode/crawl4ai/releases/tag/v0.9.5)
 is 0.9.5. Its source URL, complete byte length and SHA-256 are pinned in
@@ -19,7 +19,7 @@ NLTK uses the unmodified official stable `v3.10.4` asset, with unchanged
 package version `3.10.4`, to address the model-artifact sandbox advisory. See
 [dependency remediation](security-reviews/dependency-risk-acceptance.md).
 
-Normal research invokes Crawl4AI's own `crwl crawl` command, forwarding its
+When selected, the launcher invokes Crawl4AI's own `crwl crawl` command, forwarding its
 documented options without an alternative URL parser or extraction pipeline.
 The qualification lane uses the public `AsyncWebCrawler` API and upstream
 browser defaults. The integration does not patch browser internals or Playwright, replace their
@@ -55,21 +55,24 @@ lock selects a narrower supported interpreter range explicitly.
 Windows:
 
 ```powershell
+py -3.13 tools/crawl4ai_tool.py install
 py -3.13 tools/crawl4ai_tool.py crawl https://docs.crawl4ai.com/ -o markdown -c check_robots_txt=true
 ```
 
 Linux or macOS, using the chosen compatible interpreter:
 
 ```sh
+python3.13 tools/crawl4ai_tool.py install
 python3.13 tools/crawl4ai_tool.py crawl https://docs.crawl4ai.com/ -o markdown -c check_robots_txt=true
 ```
 
 Use `3.14` in either example when that is the compatible interpreter installed
 on the host. An explicit interpreter path also works. A generic `py -3` or
-`python3` may select an unsupported newer Python version. Every
-crawler command provisions a missing environment automatically; no separate
-installation step is needed for ordinary use. The installer creates a dedicated
-environment in the user's OS cache and installs
+`python3` may select an unsupported newer Python version. Only `install`
+provisions the runtime. `crawl`, `doctor` and `qualify` require a matching
+installation and both the pinned Crawl4AI source archive and NLTK wheel in
+the selected cache. If either is missing, run `install` explicitly. Setup
+creates an environment in the user's OS cache and installs
 Chromium through the [official Playwright setup path](https://docs.crawl4ai.com/core/installation/).
 No optional Torch, cosine-model or transformer extra is requested. A cache
 override is available through `FLITZZIP_CRAWL4AI_HOME` or `--home <absolute-path>`;
@@ -135,7 +138,7 @@ contracts and repository dependency/source scans. Maintain this qualified pin
 unless an advisory, installation failure or requested update requires maintenance;
 that maintenance needs fresh evidence for its affected hosts and consumers.
 
-Use `install` to provision ahead of time or `doctor` for installation diagnostics.
+Use `doctor` to diagnose an existing installation.
 Use `crawl --help` for the upstream CLI options. Browser, extraction and crawler
 configuration files use their documented upstream formats. Do not put secrets
 in URLs, arguments or research logs. External LLM features, personal profiles
@@ -171,13 +174,13 @@ every managed host.
 Run the offline integration contracts without installing or crawling:
 
 ```powershell
-py -3 -B -m unittest tools.test_crawl4ai_tool
+py -3.13 -B -m unittest tools.test_crawl4ai_tool
 ```
 
 For a new crawler revision or meaningful browser/configuration change:
 
 ```powershell
-py -3 tools/crawl4ai_tool.py qualify --receipt out/crawl4ai-qualification.json
+py -3.13 tools/crawl4ai_tool.py qualify --receipt out/crawl4ai-qualification.json
 ```
 
 The qualification manifest selects one page from each of 32 independent public
@@ -228,10 +231,10 @@ cross-platform resolution and installed browser execution.
 ## Access Failures And Alternatives
 
 Follow the [operating guide's research rules](agent-operating-guide.md#agent-workflow).
-Crawl4AI is mandatory as the first provider; a verified website restriction or
-unsupported content permits a justified alternative. Retain both the failed
-attempt and the alternative's actual source evidence. Do not change a working
-installation merely because one website refuses automated access.
+Read accessible primary sources directly or use a permitted reader. No crawl
+is required first. If an attempted crawl fails, retain that result and the
+source evidence actually used. Do not change a working installation merely
+because one website refuses automated access.
 
 Diagnosis uses native Crawl4AI errors, HTTP statuses and response headers.
 The [upstream result contract](https://docs.crawl4ai.com/api/crawl-result/)
@@ -246,9 +249,9 @@ Use an independently accessible official source, documented API or permitted
 reader when appropriate; do not evade the blocked site's access restriction.
 The tools never silently switch providers or label an alternative as Crawl4AI.
 
-Reuse unchanged source-bound qualification evidence. On another host, automatic
-setup and the intended target page are the ordinary first-use validation; use
-`doctor` when diagnosing installation failures. Rerun broad website
+Reuse unchanged source-bound qualification evidence. If choosing Crawl4AI on
+another host, explicitly install it and verify the intended target page.
+Use `doctor` to diagnose installation failures. Rerun broad website
 qualification when the crawler, lock or browser configuration changes. Normal
 research must not repeatedly crawl the entire manifest or rebuild the app.
 

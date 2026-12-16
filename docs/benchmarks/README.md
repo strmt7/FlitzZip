@@ -5,6 +5,7 @@ current size evidence and its qualification limits. The
 [native suite](../compression-level-and-benchmark-suite.md) defines numeric-level
 CPU/HIP measurements. [Comparison methodology](../comparative-benchmark-methodology.md)
 defines equal settings, complete container bytes, correctness and uncertainty.
+See the [proposed single-file comparison](whole-file-comparison.md).
 
 ## Published Records
 

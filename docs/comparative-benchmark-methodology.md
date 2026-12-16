@@ -96,15 +96,16 @@ each case, and a new `--output` beneath ignored `out/benchmarks/`. This path is
 still a bounded filesystem diagnostic, not the large RAM-only throughput lane.
 No payload download, data duplication or trial software is implied.
 
-For the reviewed current stand-alone Windows comparators, run
-`tools\bootstrap_comparison_tools.ps1 -Tool CurrentComparators` (or
-add `-Offline` after filling the verified cache). Use
-`out/tools/zstd-v1.6.0-win64/zstd.exe` for the current Zstd comparison;
-`out/tools/hyperfine-v2.0.0-x86_64-pc-windows-msvc/hyperfine.exe` is
-the independent diagnostic timing driver. The separate default
-ArchiveReaders path retains the old bundled compatibility reader,
-and the Neutron timing driver does not change. Review live stable
-versions, current permission dates and binary identities before running.
+For a standalone Zstd comparison, provision only the Windows CLI with
+`tools\bootstrap_comparison_tools.ps1 -Tool CurrentZstd` and pass
+`out/tools/zstd-v1.6.0-win64/zstd.exe` as `--zstd`. The archive comparison
+does not use Hyperfine. For an independent timing diagnostic, select
+`-Tool CurrentHyperfine` to provision only
+`out/tools/hyperfine-v2.0.0-x86_64-pc-windows-msvc/hyperfine.exe`.
+Use `-Tool CurrentComparators` for both packages or add `-Offline` to
+any selection to prohibit downloads. The default ArchiveReaders and the
+Neutron timing driver do not change. Review live stable versions, current
+permission dates and binary identities before running.
 
 The Windows Hyperfine 2 export was independently exercised with the
 same official binary. Its direct-command parser requires Windows
@@ -115,9 +116,10 @@ exact requested name/command pairs and zero-exit wall-time samples.
 Do not reuse the GPU timing driver's old export or package identity
 as evidence for the new diagnostic driver.
 
-For a bounded synthetic complete-size comparison of the current native
-patterns and repeated blocks, provision both ArchiveReaders and
-CurrentComparators and use the existing size tool:
+For the bounded synthetic size comparison below, the size tool checks
+the product CLI, 7-Zip, Zstd and system `tar.exe` even with a format subset.
+Use ArchiveReaders for 7-Zip and CurrentZstd for the standalone CLI unless
+already verified. No timer is needed:
 
 ```powershell
 tools\compare_format_sizes.ps1 -CurrentZstd -SizeKiB 16384 `

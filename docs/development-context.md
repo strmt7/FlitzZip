@@ -26,44 +26,57 @@ versions or policy. Historical measurements remain in Git and local evidence;
 they do not establish current status. Resolve current Git, host, scanner and
 workflow values when needed.
 
-## Mandatory Skills And Actual Use
+## Optional Skills And Actual Use
 
-At a new context boundary, deliver the current mandatory skill files:
+Read `AGENTS.md` and the relevant source directly. No startup
+command, index or crawler is required to read code, build or test. Re-read
+changed instructions and newly applicable domains.
+
+To list route names without reading any skill or launcher:
 
 ```powershell
-py -3 tools/agent_context.py startup
+py -3 tools/agent_context.py startup --only manifest
 ```
 
-The output contains both complete skill instructions and their source hashes,
-plus the authoritative Crawl4AI research directive extracted from AGENTS.md and
-the portable launcher's source identity. Startup and its offline mutation tests
-fail if that research directive or launcher is removed. This delivers the
-existing policy without duplicating it or installing the crawler during startup.
-Missing files or an absent mandatory declaration fail explicitly. Read
-AGENTS.md and the relevant domain sections as well; startup does not claim they
-were reviewed. Within an unchanged context, do not reload the same skills at
-every checkpoint. Re-read changed instructions and newly applicable domains.
+This reads only AGENTS.md and returns its SHA-256 plus fixed route names, not
+proof that a tool is installed or available. Replace `manifest` with `caveman`
+or `cocoindex-code-search` to read one linked skill and verify its explicit-only
+policy, or with `crawl4ai` for the research guidance and launcher hash.
+Select exactly one route. Unknown or repeated selectors exit with status 2.
 
-Caveman applies to internal AI communication. Its first improvement is reducing
+For existing callers, bare `startup` still checks both optional skills, the
+research guidance, the launcher and all three explicit-only policies (including
+FlitzZip Security). Missing required inputs fail that request, not unrelated work.
+Neither mode installs a dependency, runs a scanner or proves model behavior.
+
+Caveman can reduce internal AI communication. Start by reducing
 unnecessary input. Do not compress source, commands, safety conditions, evidence
 or user-facing text. No deterministic script can prove a model followed prose
 instructions; startup verifies delivery, and review checks actual behavior.
 
-CocoIndex is the first route for broad conceptual code navigation:
+For optional semantic navigation with an installed CocoIndex environment:
 
 ```powershell
 py -3 tools/cocoindex_agent_search.py index
 py -3 tools/cocoindex_agent_search.py search --limit 5 "bounded GPU resource ownership"
 ```
 
-Install only if the pinned tool is missing, as its skill describes. Refresh only
-when code bytes or index configuration changed. Installation uses the new
+Use the skill's explicit `install` command only if you choose this tool.
+First indexing may download the embedding model. For an existing environment,
+refresh the index only when code or configuration changes. Installation uses the new
 virtual environment's own Python and pip, independent of unrelated installers
 on the host's PATH. The [input](https://github.com/strmt7/FlitzZip/blob/main/tools/requirements/requirements-cocoindex-code.in) and
 [hash lock](https://github.com/strmt7/FlitzZip/blob/main/tools/requirements/requirements-cocoindex-code.txt) define its complete graph.
-The lock fingerprints the tool environment, runtime and index configuration;
-a refresh leaves older environments intact. Installation freezes the lock and
-publishes readiness only after dependency and CLI-version checks pass.
+The CLI version, lock and launching Python identify the environment and runtime.
+The Python fingerprint covers the resolved executable path and bytes, build,
+platform, extension suffixes and prefixes. Switching Python also separates
+mirrors, settings and search receipts. Old caches remain untouched. To keep
+using the tool after an upgrade, explicitly run `install` then `index` with
+the same Python you use for search. Installation freezes the lock and publishes
+readiness only after dependency and CLI-version checks pass. If a completed
+cache has lost its CLI, the wrapper stops instead of repairing it in place.
+To start fresh, choose a new absolute `AGENT_CODE_HOME` outside the checkout,
+then explicitly install and index there. This does not clear the old cache.
 The embedding provider uses CPU PyTorch wheels from the official PyTorch
 distribution, and standard macOS wheels where appropriate. This keeps optional
 NVIDIA runtime packages out of the research tool; product HIP support is separate.
@@ -78,7 +91,7 @@ distinct-file hit count; it does not store the query text. Failed/stale searches
 do not advance it. An old receipt remains historical evidence after sources
 change. Indexing or installing alone never counts as successful search use.
 
-Exact symbols, strings and known small scopes still use `rg` first. Confirm
+Use `git grep`, `rg` or direct source reads at any scope. Confirm
 semantic candidates with exact reads. Scores rank hints, not factual confidence.
 Do not install another memory service, model or database to use this guide.
 
@@ -207,7 +220,7 @@ Apply the same discipline to all agent tool calls, including MCP and shell:
 - For a passing check, return its result, scope, evidence location and relevant
   identity. For a failure, inspect the exact failing case and diagnostics before
   widening scope. Tool output limits affect presentation, not executed checks.
-- Use native Crawl4AI captures and compact diagnoses for research. Read relevant
+- When using Crawl4AI, retain native captures and compact diagnoses. Read relevant
   extracted passages from retained captures; do not repeatedly crawl or print an
   entire site. Respect the research access and freshness rules.
 - Do not modify a working MCP/provider registration or add an agent dependency,
@@ -284,7 +297,27 @@ supports behavior-based checks and explicit success criteria. Where harness toke
 usage or command traces are available, compare them on comparable tasks; document
 size alone is not an efficiency benchmark. Model-specific [prompt guidance](https://developers.openai.com/blog/rethinking-skills-and-prompts-for-gpt-6-astra)
 does not authorize removing repository safety rules, changing global settings or
-spawning workers. Keep mandatory tools and the single-agent boundary intact.
+spawning workers. Keep required checks and the single-agent boundary intact.
+
+### Upstream Agent Tooling
+
+Reviewed December 13, 2026. Start with the short root [AGENTS.md](../AGENTS.md)
+reading map, then load only the matching domain guidance or skill. A newer
+model is not a reason to repeat the whole reading map or substitute the model's
+summary for exact repository or test evidence.
+
+| Upstream | What FlitzZip uses |
+| --- | --- |
+| [OpenAI's skill instructions](https://learn.chatgpt.com/docs/build-skills) and the [pinned plugin examples](https://github.com/openai/plugins/tree/31d70cc1dabdeb08f4e12e9b2209de4d262e7f96) | Keep checkout-local skills small and explicit. Record optional activation policy separately from the instruction body. The [old skills catalog](https://github.com/openai/skills/blob/49f948faa9258a0c61caceaf225e179651397431/README.md) is deprecated, not the skill format. Do not copy or install a catalog to read the repository. |
+| [Plugin Eval](https://github.com/openai/plugins/blob/31d70cc1dabdeb08f4e12e9b2209de4d262e7f96/plugins/plugin-eval/README.md) | Separate static routing and argument checks from real execution. Use FlitzZip's existing deterministic plan/runner contracts and native receipts, not an external evaluator or a second agent harness. |
+| [Portable plugin packaging](https://developers.openai.com/plugins/build/plugins), [community plugin catalog](https://github.com/openai/community-plugins), and [Secure MCP Tunnel](https://github.com/openai/tunnel-client) | FlitzZip's local MCP tools do not require a plugin, marketplace or tunnel. If distribution becomes an explicit need, review the root manifest standard, each component's license and permissions, resolved code, and installation effects first. Do not add lifecycle hooks, remote access or credentials just to modernize development tooling. |
+| [Agent SDK](https://github.com/openai/openai-agents-python), [OpenAI CLI](https://github.com/openai/openai-cli) and [Codex Security CLI](https://github.com/openai/codex-security) | Reference only. No SDK, external agent loop, API credentials or new scanner is needed for routine work or the released product. Existing authorized defensive scanning remains separate and on demand. |
+
+When comparing workflows, record the invocation and input scope, then verify
+the actual exit status, substantive output and relevant source identity. A
+printed plan, model response, mock, or static check must not be reported as a
+native, device, timing, security or release result. Preserve the normal
+single-agent repo policy and keep private work tracking out of GitHub issues.
 
 ### Context Evidence
 

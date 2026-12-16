@@ -545,8 +545,13 @@ escalates.
 ## Rules For Agents
 
 1. Start with `tools\verification_plan.ps1 -IncludeUntracked`.
-2. Run `tools\verify_changes.ps1 -IncludeUntracked` unless the plan needs a
-   manually inspected GUI screenshot or a manual benchmark.
+2. Normally run `tools\verify_changes.ps1 -IncludeUntracked`. If a GUI
+   review or benchmark is manual, inspect `requiredLocalCommands` first.
+   Whenever measurements must wait, do not run the unfiltered plan. Use
+   [correctness-only mode](#correctness-and-measurement-roles) for the
+   selected native runner. Leave measurement-only commands and dependent
+   steps pending. Run the remaining commands in plan order, stop at the
+   first failure and record what remains pending and why.
 3. Do not run unrelated heavyweight gates merely because they exist.
 4. Do not skip a gate that the plan marks required.
 5. Diagnose failures and classify unknown paths. Widen coverage when evidence

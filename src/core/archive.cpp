@@ -1433,15 +1433,13 @@ void validate_native_create_options(const CompressOptions& options) {
     if (options.deduplicate && !options.force_cpu) {
         throw ArchiveError("FLZIP deduplication requires forced CPU compression");
     }
-    if (options.deduplicate && options.gpu_required) {
-        throw GpuError("cannot require AMD HIP while forcing the CPU codec");
-    }
     if (options.deduplication_cache_bytes != 0U && !options.deduplicate) {
         throw ArchiveError("deduplication cache requires --deduplicate");
     }
     if (options.deduplicate_streaming && !options.deduplicate) {
         throw ArchiveError("streaming deduplication requires --deduplicate");
     }
+    validate_native_backend_request(options.gpu_required, options.force_cpu);
 }
 
 // Purpose: Encode the admitted manifest in its stable order with independent, batch or packed payload ownership.
@@ -1775,6 +1773,7 @@ OperationStats extract_flzip_impl(const std::filesystem::path& requested_archive
     validate_extraction_destination(output);
     const auto& destination = output.directory;
     validate_archive_options(options.chunk_size, options.block_size, options.worker_count, options.max_inflight_chunks);
+    validate_native_backend_request(options.gpu_required, options.force_cpu);
     const auto gpu_telemetry = std::make_shared<GpuTelemetry>();
     const auto started = std::chrono::steady_clock::now();
     const auto archive_source = pin_source_file(requested_archive);
@@ -1894,6 +1893,7 @@ OperationStats extract_flzip_member_in_context(const std::filesystem::path& arch
 OperationStats verify_flzip(const std::filesystem::path& requested_archive, const ExtractOptions& options,
                             const ProgressCallback& progress_callback) {
     validate_archive_options(options.chunk_size, options.block_size, options.worker_count, options.max_inflight_chunks);
+    validate_native_backend_request(options.gpu_required, options.force_cpu);
     const auto gpu_telemetry = std::make_shared<GpuTelemetry>();
     const auto started = std::chrono::steady_clock::now();
     const auto archive_source = pin_source_file(requested_archive);
