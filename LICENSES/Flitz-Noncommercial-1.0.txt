@@ -1,0 +1,32 @@
+Flitz Noncommercial Source License 1.0
+
+Licensor: Efstratios Mitridis
+Scope: See LICENSING.md in this repository.
+
+1. Covered Software and Licensor
+
+“Covered Software” means the copyrightable original code, in source or compiled form, and original documentation and other material that the copyright holder expressly makes available under this license, as identified by its licensing notice. “Licensor” means the person or entity named as the licensing party in that notice. Third-party components, data, assets and separate tools remain subject to their own terms. This license does not amend or replace those terms.
+
+2. Noncommercial permission
+
+Subject to these terms, the Licensor grants you a worldwide, nonexclusive, royalty-free permission, for the duration of applicable copyright unless terminated under section 6, to inspect, run, compile, reproduce and modify the Covered Software solely as a natural person acting on your own behalf for private use, study or testing, in every case for a noncommercial purpose. The grant does not cover acting on behalf of an organization, employer, client or sponsor. This permission includes technical copies reasonably needed for those purposes and private use of your modifications. Preserve applicable copyright and license notices where they appear. Keep a copy of this license with retained builds; it need not be embedded in temporary technical copies.
+
+3. Commercial use and distribution
+
+This license grants no permission, in any jurisdiction, to exercise the Licensor’s copyright for direct or indirect commercial advantage or compensation in money or other value. It grants no exemptions for any category of commercial activity. Commercial authorization from the Licensor is available only under a separate written commercial license signed by both parties or their authorized representatives and requiring a license fee on the payment terms stated in that agreement. Do not begin such use until the agreement is effective and any payment required before use has been made. Payment alone grants no rights. Examples outside the grant in section 2 include internal business evaluation, testing or research; work on behalf of an organization, employer, client or sponsor, whether paid or unpaid; paid services; sale or rental; commercial bundling; and operating a paid or business-supporting service. A free price to the end user, unpaid labor, or a nonprofit legal form does not itself make use noncommercial.
+
+This license grants no right to sublicense or make the Covered Software, in original or modified form, available to others, including by distributing source or compiled copies or hosting them, except under separate written permission or applicable law. Permission from the Licensor for commercial distribution must meet the written paid-license requirement above. This license does not authorize providing others access to the Covered Software or its functionality as a service, whether paid or free. Nothing in this license limits rights independently granted under applicable GitHub terms, including GitHub’s and its affiliates’ rights and users’ rights through the service, such as viewing and forking a public repository. Those platform rights are governed by those terms, not enlarged by this license.
+
+4. Rights outside this license
+
+No trademark rights or patent license are granted by implication. Rights not expressly granted are reserved. These terms do not claim ownership of your input data, archives or other output merely because the software processed them. If a copy includes Covered Software or third-party material, the relevant terms still apply to that material. This license does not restrict uses that require no permission under applicable law, or rights that cannot lawfully be excluded, including, where applicable, necessary backup, lawful observation, study and testing, error correction and interoperability. These exceptions, including fair use or comparable exceptions where applicable, remain subject to their own conditions. Exercising a right preserved by this section within those conditions is not a breach and does not require permission or payment under this license. To the extent applicable law permits an express reservation, the Licensor reserves text and data mining rights in the Covered Software for commercial purposes. This reservation does not narrow the permission in section 2 or any rights that apply independently. No exclusive right over ideas, principles or interfaces as such is asserted.
+
+5. Warranty and liability
+
+To the extent permitted by applicable law, the Covered Software is provided as is, without warranties. To the extent permitted by applicable law, the Licensor is not liable for loss arising from its use. Nothing in these terms excludes liability that applicable law does not allow the parties to exclude.
+
+6. Breach and separate permission
+
+To the extent permitted by applicable law, all permissions you hold under this license end immediately on breach, without notice. This license provides no grace period, right to cure, or automatic reinstatement. Stopping or correcting a breach does not restore permission, authorize any prior act, or waive any remedy otherwise available. Separate written permissions apply only to the parties, uses and versions they cover; commercial permission is available only as stated in section 3. Ending permission under this license does not terminate rights you hold under independent terms.
+
+Commercial licensing contact: mitridisefstratios@gmail.com
