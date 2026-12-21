@@ -1,5 +1,6 @@
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'readme_cover_policy.ps1')
 $svg = Join-Path $repo "resources\brand\flitzzip-logo.svg"
 $icon = Join-Path $repo "resources\app\flitzzip.ico"
 $work = Join-Path $repo ("out\brand-verify-" + [guid]::NewGuid().ToString("N"))
@@ -95,7 +96,7 @@ function Get-LogoMarkBound {
     }
 }
 
-# Purpose: Verify the README logo banner keeps symmetric underline and outer whitespace geometry.
+# Purpose: Verify the canonical product SVG keeps its historical underline and outer whitespace geometry.
 # Inputs: `Document` is the parsed SVG and `Mark` is the canonical logo mark group.
 # Outputs: Throws when the tagline underline or canvas margins drift from the approved symmetric layout.
 function Assert-LogoBannerSymmetry {
@@ -180,7 +181,7 @@ function Assert-LogoMarkArtworkContract {
 
 # Purpose: Verify product wordmark text in the canonical SVG stays intentional.
 # Inputs: `Document` is the parsed SVG source of truth.
-# Outputs: Throws when the public README/app logo tagline regresses.
+# Outputs: Throws when the canonical product SVG wordmark or app tagline regresses.
 function Assert-LogoTextContract {
     param([Parameter(Mandatory = $true)]$Document)
 
@@ -235,10 +236,7 @@ try {
     if ($drawLogoCallCount -ne 2) {
         throw "The Win32 app must use exactly two canonical draw_logo call sites: top bar and About page."
     }
-    $readme = Get-Content -LiteralPath (Join-Path $repo "README.md") -Raw
-    if ($readme -notmatch '<img src="resources/brand/flitzzip-logo\.svg"') {
-        throw "README must render the FlitzZip logo from the canonical SVG source."
-    }
+    Assert-FlitzZipReadmeCover -RepoRoot $repo
     $taglineSource = @(
         Get-Content -LiteralPath (Join-Path $repo "src\app\main_window_support.hpp") -Raw
         Get-Content -LiteralPath (Join-Path $repo "src\app\main_window_pages.cpp") -Raw

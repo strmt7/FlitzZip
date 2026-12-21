@@ -23,8 +23,13 @@ geometry instead of being redrawn independently:
 - `tools/verify_brand_assets.ps1` checks that the SVG has the canonical mark,
   the icon is current, and the app renderer depends on generated geometry.
 
-Do not add new logo bitmaps or alternate hand-drawn marks. Any visual change to
-the mark starts in the SVG and is regenerated through the tooling.
+Do not add product logo bitmaps or alternate hand-drawn marks. Any visual change
+to the mark starts in the canonical SVG and is regenerated through the tooling.
+
+The README uses separate [light](brand/flitzzip-cover-light.svg) and
+[dark](brand/flitzzip-cover-dark.svg) documentation covers. They reuse the
+canonical three-layer mark, with outlined Segoe UI Bold lettering and no
+tagline or underline. These covers are not inputs to app branding or packaging.
 
 Superseded concept boards remain in Git history and local review artifacts.
 They are not current product screenshots. Future changes must preserve the compact enterprise

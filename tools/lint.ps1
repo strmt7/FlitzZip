@@ -9,6 +9,8 @@ param(
 
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'readme_cover_policy.ps1')
+Assert-FlitzZipReadmeCover -RepoRoot $repo
 if ([string]::IsNullOrWhiteSpace($LintVenvPath)) {
     $LintVenvPath = Join-Path $repo ".venv-lint"
 }

@@ -566,42 +566,73 @@ jobs:
           persist-credentials: false
       - name: Prepare secret scan reports
         shell: bash
-        run: mkdir -p reports/secrets
+        run: |
+          rc=0
+          mkdir -p reports/secrets >/dev/null 2>&1 || rc=$?
+          printf 'Secret report preparation exit: %d\n' "$rc"
+          exit "$rc"
       - name: Verify secret policies and report redaction
         id: report-safety
         shell: bash
-        run: python -m unittest tools.test_redact_trufflehog tools.test_gitleaks_policy
+        run: |
+          rc=0
+          python -m unittest tools.test_redact_trufflehog tools.test_gitleaks_policy >/dev/null 2>&1 || rc=$?
+          printf 'Secret report safety tests exit: %d\n' "$rc"
+          exit "$rc"
       - name: Run Gitleaks against git history
         if: ${{ !cancelled() && steps.report-safety.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
+          rc=0
           docker run --rm \
             -v "$PWD:/repo" \
             -w /repo \
             ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:b109bc5f8f76a38196a3e413704fc5b9e3c32360bce4e4b603bd6f45b3721dbb \
-            git . --config .github/gitleaks.toml --redact --verbose --exit-code 1 --report-format json --report-path reports/secrets/gitleaks-git.json
+            git . --config .github/gitleaks.toml --redact --verbose --exit-code 1 --report-format json --report-path reports/secrets/gitleaks-git.json >/dev/null 2>&1 || rc=$?
+          printf 'Gitleaks git exit: %d\n' "$rc"
+          exit "$rc"
       - name: Run Gitleaks against working tree
         if: ${{ !cancelled() && steps.report-safety.outcome == 'success' }}
         shell: bash
         run: |
           set -euo pipefail
+          rc=0
           docker run --rm \
             -v "$PWD:/repo" \
             -w /repo \
             ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:b109bc5f8f76a38196a3e413704fc5b9e3c32360bce4e4b603bd6f45b3721dbb \
-            dir . --config .github/gitleaks.toml --redact --verbose --exit-code 1 --report-format json --report-path reports/secrets/gitleaks-dir.json
+            dir . --config .github/gitleaks.toml --redact --verbose --exit-code 1 --report-format json --report-path reports/secrets/gitleaks-dir.json >/dev/null 2>&1 || rc=$?
+          printf 'Gitleaks dir exit: %d\n' "$rc"
+          exit "$rc"
       - name: Run TruffleHog against git history
         if: ${{ !cancelled() && steps.report-safety.outcome == 'success' }}
         shell: bash
-        run: bash tools/scan_trufflehog.sh
-      - name: Upload secret scan reports
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: secret-history-reports
-          path: reports/secrets
-          if-no-files-found: error
+        run: |
+          rc=0
+          bash tools/scan_trufflehog.sh >/dev/null 2>&1 || rc=$?
+          printf 'TruffleHog git exit: %d\n' "$rc"
+          exit "$rc"
+      - name: Confirm private secret report presence
+        if: ${{ success() && !cancelled() && steps.report-safety.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          unavailable() {
+            printf '%s\n' 'Secret history report outputs unavailable.'
+            exit 1
+          }
+          if test -L reports || test -L reports/secrets || ! test -d reports/secrets; then
+            unavailable
+          fi
+          for report in reports/secrets/gitleaks-git.json reports/secrets/gitleaks-dir.json \
+                        reports/secrets/trufflehog-git.jsonl reports/secrets/trufflehog-review.json; do
+            if test -L "$report" || ! test -f "$report"; then
+              unavailable
+            fi
+          done
+          printf '%s\n' 'Secret history report outputs present.'
+      # Detailed reports stay in this disposable job; do not upload them or print them.
 
   sbom:
     name: SBOM generation

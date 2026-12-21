@@ -12,6 +12,69 @@ $processPolicy = $ast.Find({ param($node)
 if (-not $processPolicy) { throw 'Shared MSI transport policy is missing.' }
 . ([ScriptBlock]::Create($processPolicy.Extent.Text))
 $sourceRoot = Split-Path -Parent $PSScriptRoot
+
+. (Join-Path $PSScriptRoot 'readme_cover_policy.ps1')
+Assert-FlitzZipReadmeCover -RepoRoot $sourceRoot
+
+# Purpose: Prove a single independent cover-policy mutation is rejected.
+# Inputs: Text, mutation label, validation function and optional dark flag.
+# Outputs: Throws if altered input is accepted; does not execute or render any artwork.
+function Assert-ReadmeCoverRejection {
+    param([string]$Label, [string]$Text, [switch]$Markup, [switch]$Dark)
+
+    try {
+        if ($Markup) {
+            Assert-FlitzZipReadmeCoverMarkup -Text $Text
+        } else {
+            Assert-FlitzZipReadmeCoverSvg -Text $Text -Dark:$Dark
+        }
+    } catch {
+        if ($_.Exception.Message -notmatch 'README cover|FlitzZip README cover') { throw }
+        return
+    }
+    throw "README cover policy accepted an invalid control: $Label."
+}
+
+$coverReadme = [IO.File]::ReadAllText((Join-Path $sourceRoot 'README.md'))
+$coverReadmeLf = $coverReadme.Replace("`r`n", "`n")
+Assert-FlitzZipReadmeCoverMarkup -Text $coverReadmeLf
+Assert-FlitzZipReadmeCoverMarkup -Text $coverReadmeLf.Replace("`n", "`r`n")
+Assert-ReadmeCoverRejection -Label 'cover inside a comment' -Text "<!--`n$coverReadme" -Markup
+
+foreach ($mutation in @(
+        @('left alignment', 'align="left"', 'align="center"'),
+        @('dark media', '(prefers-color-scheme: dark)', '(prefers-color-scheme: light)'),
+        @('dark source', 'flitzzip-cover-dark.svg', 'flitzzip-cover-light.svg'),
+        @('light fallback', 'flitzzip-cover-light.svg', 'flitzzip-logo.svg'),
+        @('accessibility', 'alt="FlitzZip logo"', 'alt=""'),
+        @('display width', 'width="760"', 'width="759"')
+    )) {
+    if (-not $coverReadme.Contains($mutation[1])) { throw "Unbound README cover control: $($mutation[0])." }
+    Assert-ReadmeCoverRejection -Label $mutation[0] -Text $coverReadme.Replace($mutation[1], $mutation[2]) -Markup
+}
+
+$coverLight = [IO.File]::ReadAllText((Join-Path $sourceRoot 'docs/brand/flitzzip-cover-light.svg'))
+$coverDark = [IO.File]::ReadAllText((Join-Path $sourceRoot 'docs/brand/flitzzip-cover-dark.svg'))
+Assert-ReadmeCoverRejection -Label 'theme swap light' -Text $coverDark
+Assert-ReadmeCoverRejection -Label 'theme swap dark' -Text $coverLight -Dark
+foreach ($mutation in @(
+        @('canvas size', 'height="640"', 'height="639"'),
+        @('canonical icon', 'M84 0 L168 42 L84 84 L0 42 Z', 'M84 0 L168 43 L84 84 L0 42 Z'),
+        @('wordmark ink', '#15171c', '#f5f7fa'),
+        @('horizontal rule', '</svg>', '<path d="M280 188 H904" stroke="#ff303a"/></svg>'),
+        @('tagline', '</svg>', '<text>ULTRAFAST GPU-ACCELERATED ARCHIVAL SOFTWARE</text></svg>'),
+        @('unexpected drawing source', '</svg>', '<image href="docs/local.svg"/></svg>')
+    )) {
+    if (-not $coverLight.Contains($mutation[1])) { throw "Unbound SVG cover control: $($mutation[0])." }
+    Assert-ReadmeCoverRejection -Label $mutation[0] -Text $coverLight.Replace($mutation[1], $mutation[2])
+}
+
+$coverOutlineMatch = [regex]::Match($coverLight, '<path id="flitzzip-wordmark"[^>]+ d="([^"]+)"')
+if (-not $coverOutlineMatch.Success) { throw 'Unbound reviewed wordmark controls.' }
+$coverOutline = $coverOutlineMatch.Groups[1].Value
+Assert-ReadmeCoverRejection -Label 'syntax-only non-outline' -Text $coverLight.Replace($coverOutline, 'MZ')
+Assert-ReadmeCoverRejection -Label 'degenerate invisible outline' -Text $coverLight.Replace($coverOutline, 'M0 0Z')
+
 $osvLockFunction = $ast.Find({ param($node)
     $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
         $node.Name -eq 'Assert-ToolRequirementScanCoverage'

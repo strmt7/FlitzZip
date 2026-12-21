@@ -1,6 +1,7 @@
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'release_workflow_policy.ps1')
+. (Join-Path $PSScriptRoot 'readme_cover_policy.ps1')
 . (Join-Path $PSScriptRoot 'zstd_rewrite_policy.ps1')
 Assert-ZstdRewritePolicy -RepoRoot $repo
 
@@ -373,12 +374,10 @@ function Test-ReadmeBadgePolicy {
     if ($readme -match 'img\.shields\.io/github/license/strmt7/FlitzZip') {
         throw "README license badge must use the static AGPL-3.0 badge to avoid shields GitHub API token-pool failures."
     }
-    if ($readme -notmatch 'resources/brand/flitzzip-logo\.svg') {
-        throw "README must render the product logo from resources/brand/flitzzip-logo.svg."
-    }
 }
 
 Test-ReadmeBadgePolicy
+Assert-FlitzZipReadmeCover -RepoRoot $repo
 
 # Purpose: Permit comparator research while keeping competitor branding out of product source.
 # Inputs: Scans owned source/include text outside generated and build folders.

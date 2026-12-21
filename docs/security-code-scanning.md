@@ -324,8 +324,8 @@ the skipped labels alone do not establish coverage or closure.
 | DevSkim | Microsoft security anti-pattern scanning through a version/hash-verified `Microsoft.CST.DevSkim.CLI` package | SARIF upload |
 | OSV Scanner | Known dependency vulnerability scan | GitHub code scanning |
 | Grype | Independent filesystem dependency vulnerability scan | SARIF upload |
-| Gitleaks | Full git history and working-tree secret scan | JSON artifact |
-| TruffleHog | Independent full git history secret scan | JSONL artifact |
+| Gitleaks | Full git history and working-tree secret scan | Workflow step status; detailed JSON kept only inside the job |
+| TruffleHog | Independent full git history secret scan | Workflow step status; detailed JSONL and review records kept only inside the job |
 | Dependency Review | Blocks vulnerable dependency changes on PRs | PR-only workflow |
 | OSSF Scorecard | Default-branch repository supply-chain security posture | SARIF upload |
 | Greenbone/OpenVAS | Always-on scanner integration audit plus scheduled/manual network vulnerability scan through hash-locked `requirements-*.txt` GVM tools for authorized targets | XML/JSON/SARIF artifact and Vulnetix upload |

@@ -1,19 +1,24 @@
-<p align="center">
-  <img src="resources/brand/flitzzip-logo.svg" alt="FlitzZip logo" width="760">
+<p align="left">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/flitzzip-cover-dark.svg">
+    <img src="docs/brand/flitzzip-cover-light.svg" alt="FlitzZip logo" width="760">
+  </picture>
 </p>
 
-[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
-[![Windows CI](https://img.shields.io/github/actions/workflow/status/strmt7/FlitzZip/windows-ci.yml?branch=main&label=windows-ci)](https://github.com/strmt7/FlitzZip/actions/workflows/windows-ci.yml)
-[![Security](https://img.shields.io/github/actions/workflow/status/strmt7/FlitzZip/security-code-scanning.yml?branch=main&label=security)](https://github.com/strmt7/FlitzZip/actions/workflows/security-code-scanning.yml)
-[![Lint](https://img.shields.io/github/actions/workflow/status/strmt7/FlitzZip/lint.yml?branch=main&label=lint)](https://github.com/strmt7/FlitzZip/actions/workflows/lint.yml)
-[![Fuzzing](https://img.shields.io/github/actions/workflow/status/strmt7/FlitzZip/fuzzing.yml?branch=main&label=fuzzing)](https://github.com/strmt7/FlitzZip/actions/workflows/fuzzing.yml)
-[![Scorecard](https://img.shields.io/github/actions/workflow/status/strmt7/FlitzZip/scorecard.yml?branch=main&label=scorecard)](https://github.com/strmt7/FlitzZip/actions/workflows/scorecard.yml)
-[![Release](https://img.shields.io/github/actions/workflow/status/strmt7/FlitzZip/release.yml?branch=main&label=release)](https://github.com/strmt7/FlitzZip/actions/workflows/release.yml)
-[![Commit activity](https://img.shields.io/github/commit-activity/m/strmt7/FlitzZip)](https://github.com/strmt7/FlitzZip/commits/main)
-[![Codecov](https://img.shields.io/codecov/c/github/strmt7/FlitzZip?label=Codecov&logo=codecov)](https://codecov.io/gh/strmt7/FlitzZip)
-[![cocoindex-code](https://img.shields.io/static/v1?label=&message=cocoindex-code&color=555&logo=github&logoColor=white)](https://github.com/cocoindex-io/cocoindex-code)
-[![caveman](https://img.shields.io/static/v1?label=&message=caveman&color=555&logo=github&logoColor=white)](https://github.com/JuliusBrussee/caveman)
-[![crawl4ai](https://img.shields.io/static/v1?label=&message=crawl4ai&color=555&logo=github&logoColor=white)](https://github.com/unclecode/crawl4ai)
+<!-- BEGIN FLITZ BADGES -->
+[![License: AGPL-3.0 root license; see licensing scope](https://img.shields.io/static/v1?label=License&message=AGPL-3.0&color=orange&style=flat)](LICENSING.md)
+[![Windows checks](https://img.shields.io/github/actions/workflow/status/strmt7/FlitzZip/windows-ci.yml?branch=main&event=push&label=Windows%20checks&style=flat)](https://github.com/strmt7/FlitzZip/actions/workflows/windows-ci.yml)
+[![Code scanning](https://img.shields.io/github/actions/workflow/status/strmt7/FlitzZip/security-code-scanning.yml?branch=main&label=Code%20scanning&style=flat)](https://github.com/strmt7/FlitzZip/actions/workflows/security-code-scanning.yml)
+[![Lint](https://img.shields.io/github/actions/workflow/status/strmt7/FlitzZip/lint.yml?branch=main&event=push&label=Lint&style=flat)](https://github.com/strmt7/FlitzZip/actions/workflows/lint.yml)
+[![Dependencies: Dependabot](https://img.shields.io/static/v1?label=Dependencies&message=Dependabot&color=555&style=flat)](https://github.com/strmt7/FlitzZip/security/dependabot)
+[![Commit activity](https://img.shields.io/github/commit-activity/m/strmt7/FlitzZip?label=Commit%20activity&style=flat)](https://github.com/strmt7/FlitzZip/commits/main)
+<!-- END FLITZ BADGES -->
+
+[Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md) · [Licensing](LICENSING.md)
+
+Workflow badges show the latest matching run on `main`, not coverage of every commit.
+
+[Coverage](https://codecov.io/gh/strmt7/FlitzZip) · [Fuzzing](https://github.com/strmt7/FlitzZip/actions/workflows/fuzzing.yml) · [Scorecard](https://github.com/strmt7/FlitzZip/actions/workflows/scorecard.yml) · [Release workflow](https://github.com/strmt7/FlitzZip/actions/workflows/release.yml)
 
 # FlitzZip
 

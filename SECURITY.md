@@ -1,18 +1,17 @@
 # Security Policy
 
-## Supported Versions
+## Supported revisions
 
 Security fixes target the current `main` branch until versioned releases are
 created.
 
-## Reporting
+## Report privately
 
-Do not open public issues for exploitable archive parsing, path traversal,
-malware scanning, credential, or supply-chain findings. Report privately through
-GitHub private vulnerability reporting:
-[Create a private report](https://github.com/strmt7/FlitzZip/security/advisories/new).
+Report potentially exploitable flaws privately through [GitHub private vulnerability reporting](https://github.com/strmt7/FlitzZip/security/advisories/new). Do not put vulnerability details, credentials, private paths or user data in public issues, discussions or pull requests.
 
-## Scope
+Include the affected commit or build, relevant platform and configuration, observed impact, and a small non-sensitive reproducible example when safe. Keep original data intact. Coordinate public disclosure with the maintainer after review.
+
+## Security scope
 
 Security-sensitive FlitzZip areas include:
 
@@ -25,7 +24,7 @@ Security-sensitive FlitzZip areas include:
 - CI workflows and repository secrets.
 - Greenbone/OpenVAS and Vulnetix security automation.
 
-## Maintainer Checklist
+## Verification and release policy
 
 Before a security release:
 

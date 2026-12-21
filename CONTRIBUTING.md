@@ -4,7 +4,7 @@ FlitzZip is a Windows-native C++20 application. Contributions should preserve
 archive bytes, explicit format capabilities, responsive user interactions and
 bounded ownership of files, threads and GPU resources.
 
-## Report a problem
+## Report a bug or security issue
 
 Use [GitHub Issues](https://github.com/strmt7/FlitzZip/issues) for reproducible
 bugs and proposed improvements. Include the build version, Windows version,
@@ -25,7 +25,7 @@ AI agents must read [AGENTS.md](https://github.com/strmt7/FlitzZip/blob/main/AGE
 sections before editing. Human contributors can use the
 [documentation index](docs/README.md) to find the affected domain contracts.
 
-## Make and verify a change
+## Prepare a contribution
 
 Keep each change focused on one behavior or coherent refactor. Establish the
 expected public result before editing. Fix a demonstrated defect at its shared
@@ -48,7 +48,7 @@ Meaningful tests exercise independent expected bytes, rejection, cancellation,
 cleanup and successful reuse. Follow the [coverage policy](docs/code-coverage.md#release-acceptance).
 Do not remove guards, suppress findings or pad tests to improve a percentage.
 
-## Review expectations
+## Review and publication
 
 - Explain the problem, resulting behavior and validation a reviewer can repeat.
 - Preserve unrelated work and keep generated outputs, secrets, personal paths
