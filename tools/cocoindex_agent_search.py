@@ -32,7 +32,7 @@ else:
     from executable_path import executable_path
 
 ROOT = Path(__file__).resolve().parent.parent
-VERSION = "0.2.43"
+VERSION = "0.2.45"
 REQUIREMENTS = ROOT / "tools" / "requirements" / "requirements-cocoindex-code.txt"
 REQUIREMENT_BYTES = REQUIREMENTS.read_bytes().replace(b"\r\n", b"\n")
 DEPENDENCY_DIGEST = hashlib.sha256(REQUIREMENT_BYTES).hexdigest()
