@@ -45,15 +45,37 @@ void validate_slab(const HistorySlab& slab, std::uint64_t cursor, std::uint64_t 
     const bool compressed = is_cpu_compressed_kind(block.kind) || is_gpu_sparse_pattern_kind(block.kind) ||
                             block.kind == BlockKind::Pattern;
     const bool valid_kind = compressed || block.kind == BlockKind::Raw || block.kind == BlockKind::Fill;
-    if (!valid_kind || slab.payload_offset != cursor || block.encoded_offset != 0U || block.uncompressed_len == 0U ||
-        block.uncompressed_len > kMaxZstdPrefixBytes || block.encoded_len > payload_bytes - cursor) {
+    if (!valid_kind || slab.payload_offset != cursor || block.encoded_offset != 0U) {
         throw ArchiveError("history slab extent differs");
     }
-    if ((block.kind != BlockKind::Fill && block.fill_value != 0U) ||
-        (block.kind == BlockKind::Fill && block.encoded_len != 0U) ||
-        (block.kind == BlockKind::Raw && block.encoded_len != block.uncompressed_len) ||
-        (compressed && (block.encoded_len == 0U || block.encoded_len >= block.uncompressed_len)) ||
-        (block.kind == BlockKind::Pattern && block.encoded_len > kMaxGpuPatternBytes)) {
+    if (block.uncompressed_len == 0U || block.uncompressed_len > kMaxZstdPrefixBytes) {
+        throw ArchiveError("history slab extent differs");
+    }
+    if (cursor > payload_bytes || block.encoded_len > payload_bytes - cursor) {
+        throw ArchiveError("history slab extent differs");
+    }
+    // Each admitted kind owns a distinct payload representation. Check its
+    // canonical extent before using the next physical slab's cursor.
+    if (block.kind == BlockKind::Fill) {
+        if (block.encoded_len != 0U) {
+            throw ArchiveError("history slab descriptor differs");
+        }
+        return;
+    }
+    if (block.fill_value != 0U) {
+        throw ArchiveError("history slab descriptor differs");
+    }
+    if (block.kind == BlockKind::Raw) {
+        if (block.encoded_len != block.uncompressed_len) {
+            throw ArchiveError("history slab descriptor differs");
+        }
+        return;
+    }
+    // The kind gate above leaves only compressed representations here.
+    if (block.encoded_len == 0U || block.encoded_len >= block.uncompressed_len) {
+        throw ArchiveError("history slab descriptor differs");
+    }
+    if (block.kind == BlockKind::Pattern && block.encoded_len > kMaxGpuPatternBytes) {
         throw ArchiveError("history slab descriptor differs");
     }
 }
@@ -128,7 +150,12 @@ void validate_slab_slices(const HistoryIndex& index, SlabSlices& slices, const P
             cursor += extent;
         }
         const auto expected = index.slabs[i].block.uncompressed_len;
-        if (cursor != expected || (expected > index.slab_target && ranges.size() != 1U)) {
+        if (cursor != expected) {
+            throw ArchiveError("history slab literal coverage differs");
+        }
+        // Large slabs must have one complete literal owner, even when a
+        // collection of smaller slices would cover the same physical extent.
+        if (expected > index.slab_target && ranges.size() != 1U) {
             throw ArchiveError("history slab literal coverage differs");
         }
     }

@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdint>
 #include <limits>
 #include <string_view>
 #include <utility>
@@ -114,6 +115,54 @@ TEST_CASE(flzip_encoded_version_reads_cpu_extension_prefixes_and_borrowed_extent
             flitzzip::minimum_archive_version_for_encoded_header(block, std::span(owner).subspan(9U, prefixes[i])),
             12U + i);
     }
+}
+
+// Purpose: Pin the fixed structured prefix contract, including all unknown bytes.
+// Inputs: All 256 subtype bytes and 256 width bytes, a complete bounded descriptor.
+// Outputs: Exact supported width matrix and diagnostics, without claiming body validity.
+TEST_CASE(flzip_encoded_version_structured_prefix_complete_byte_matrix) {
+    constexpr std::array<std::uint16_t, 13> width_masks{0U,     0U,     0x114U, 0x114U, 0x114U, 0x114U, 0x114U,
+                                                        0x114U, 0x110U, 1U,     0x114U, 1U,     4U};
+    const BlockDescriptor block{.kind = BlockKind::CpuStructured, .uncompressed_len = 4096U, .encoded_len = 4U};
+    unsigned accepted = 0U;
+    unsigned refused = 0U;
+    for (unsigned kind = 0U; kind <= 255U; ++kind) {
+        for (unsigned width = 0U; width <= 255U; ++width) {
+            const bool expected = kind < width_masks.size() && width < 16U && (width_masks[kind] & (1U << width)) != 0U;
+            const std::array prefix{static_cast<std::byte>(kind), static_cast<std::byte>(width)};
+            bool admitted = false;
+            try {
+                const auto version = flitzzip::minimum_archive_version_for_encoded_header(block, prefix);
+                REQUIRE_EQ(version, kind == 12U ? 15U : 12U);
+                admitted = true;
+                ++accepted;
+            } catch (const flitzzip::ArchiveError& error) {
+                std::string_view expected_diagnostic = "structured CPU block subtype or width is invalid";
+                if (kind == 12U) {
+                    expected_diagnostic = "structured lag-16 block geometry is invalid";
+                }
+                REQUIRE_EQ(std::string_view(error.what()), expected_diagnostic);
+                ++refused;
+            }
+            REQUIRE_EQ(admitted, expected);
+        }
+    }
+    REQUIRE_EQ(accepted, 26U);
+    REQUIRE_EQ(refused, 65510U);
+
+    // Keep length and incomplete-prefix admission ahead of the subtype table.
+    auto short_lag = block;
+    short_lag.encoded_len = 3U;
+    const std::array lag{std::byte{12}, std::byte{2}, std::byte{0}};
+    require_version_rejection(short_lag, lag, "structured lag-16 block geometry is invalid");
+    bool incomplete = false;
+    try {
+        (void)flitzzip::minimum_archive_version_for_encoded_header(block, std::span(lag).first(1U));
+    } catch (const flitzzip::ArchiveError& error) {
+        REQUIRE_EQ(std::string_view(error.what()), "structured CPU block prefix is incomplete");
+        incomplete = true;
+    }
+    REQUIRE_TRUE(incomplete);
 }
 
 TEST_CASE(flzip_encoded_version_rejects_out_of_window_extents_and_handles_empty_fill) {

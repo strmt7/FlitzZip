@@ -12,11 +12,13 @@
 #include "zstd/zstd_prefix_codec.hpp"
 
 #include <algorithm>
+#include <array>
 #include <fstream>
 #include <iterator>
 #include <span>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -128,6 +130,149 @@ TEST_CASE(flzip_history_index_contract) {
     std::ostringstream repeated(std::ios::binary);
     write_history_index(repeated, admitted.index);
     REQUIRE_EQ(repeated.str(), stored);
+}
+
+// Purpose: Independently pin every history slab's canonical metadata representation.
+// Inputs: All byte-sized wire kinds, two fill values and seven boundary encoded extents.
+// Outputs: Exact accepted/refused metadata cells, with no synthetic codec-body claim.
+TEST_CASE(flzip_history_slab_representation_matrix) {
+    constexpr std::array<std::uint32_t, 7> lengths{0U, 1U, 16384U, 16385U, 32767U, 32768U, 32769U};
+    // Bits correspond to the literal encoded extents above. Each row is an
+    // independent expected result for zero/nonzero fill; missing kinds reject.
+    constexpr std::array<std::array<unsigned, 2>, 17> masks{{
+        {0x20U, 0U},
+        {0x01U, 0x01U},
+        {0x1EU, 0U},
+        {0x06U, 0U},
+        {0U, 0U},
+        {0U, 0U},
+        {0U, 0U},
+        {0x1EU, 0U},
+        {0x1EU, 0U},
+        {0x1EU, 0U},
+        {0U, 0U},
+        {0U, 0U},
+        {0U, 0U},
+        {0U, 0U},
+        {0x1EU, 0U},
+        {0x1EU, 0U},
+        {0x1EU, 0U},
+    }};
+    unsigned accepted = 0U;
+    unsigned descriptor_refusals = 0U;
+    unsigned kind_refusals = 0U;
+    for (unsigned kind = 0U; kind <= 255U; ++kind) {
+        const bool admitted_kind = kind < masks.size() && masks[kind][0] != 0U;
+        for (unsigned fill = 0U; fill < 2U; ++fill) {
+            for (std::size_t extent = 0U; extent < lengths.size(); ++extent) {
+                const bool expected = admitted_kind && (masks[kind][fill] & (1U << extent)) != 0U;
+                HistoryIndex index;
+                index.index_offset = lengths[extent];
+                index.slabs.push_back({.block = {.kind = static_cast<BlockKind>(kind),
+                                                 .fill_value = static_cast<std::uint8_t>(fill),
+                                                 .uncompressed_len = 32768U,
+                                                 .encoded_len = lengths[extent]}});
+                index.units.push_back({.decoded_bytes = 32768U, .owner = 0U});
+                index.members.push_back({"file.bin", 0U});
+                bool admitted = false;
+                try {
+                    const auto summary = validate_history_index(index);
+                    REQUIRE_EQ(summary.original_bytes, 32768U);
+                    REQUIRE_EQ(summary.largest_slab_bytes, 32768U);
+                    REQUIRE_EQ(summary.largest_unit_bytes, 32768U);
+                    admitted = true;
+                    ++accepted;
+                } catch (const ArchiveError& error) {
+                    const auto diagnostic = std::string_view(error.what());
+                    if (admitted_kind) {
+                        REQUIRE_EQ(diagnostic, "history slab descriptor differs");
+                        ++descriptor_refusals;
+                    } else {
+                        REQUIRE_EQ(diagnostic, "history slab extent differs");
+                        ++kind_refusals;
+                    }
+                }
+                REQUIRE_EQ(admitted, expected);
+            }
+        }
+    }
+    REQUIRE_EQ(accepted, 33U);
+    REQUIRE_EQ(descriptor_refusals, 107U);
+    REQUIRE_EQ(kind_refusals, 3444U);
+
+    // Independent outer descriptor/admission errors must precede any
+    // canonical representation check or literal-unit interpretation.
+    HistoryIndex valid;
+    valid.index_offset = 32768U;
+    valid.slabs.push_back({.block = {.kind = BlockKind::Raw, .uncompressed_len = 32768U, .encoded_len = 32768U}});
+    valid.units.push_back({.decoded_bytes = 32768U, .owner = 0U});
+    valid.members.push_back({"file.bin", 0U});
+    for (unsigned invalid = 0U; invalid < 5U; ++invalid) {
+        auto malformed = valid;
+        auto& slab = malformed.slabs.front();
+        switch (invalid) {
+        case 0U:
+            slab.payload_offset = 1U;
+            break;
+        case 1U:
+            slab.block.encoded_offset = 1U;
+            break;
+        case 2U:
+            slab.block.uncompressed_len = 0U;
+            break;
+        case 3U:
+            slab.block.uncompressed_len = 8U * 1024U * 1024U + 1U;
+            break;
+        default:
+            --malformed.index_offset;
+            break;
+        }
+        // The malformed Raw descriptor also has a nonzero fill byte. The
+        // outer admission failure must still be the original first error.
+        slab.block.fill_value = 1U;
+        bool refused = false;
+        try {
+            (void)validate_history_index(malformed);
+        } catch (const ArchiveError& error) {
+            REQUIRE_EQ(std::string_view(error.what()), "history slab extent differs");
+            refused = true;
+        }
+        REQUIRE_TRUE(refused);
+    }
+}
+
+// Purpose: Preserve the separate large-member slab coverage rule, rather than
+//         assuming it is unreachable from the declared storage geometry.
+// Inputs: Exact one/two literal slices at equal and above-target extents.
+// Outputs: Complete equal-target split and oversized singleton admitted; the
+//          oversized split rejects even though its physical coverage is complete.
+TEST_CASE(flzip_history_large_slab_is_single_complete_member) {
+    constexpr std::uint32_t target = 1024U * 1024U;
+    for (const auto size : {target, target + 1U}) {
+        for (const bool split : {false, true}) {
+            HistoryIndex index;
+            index.slab_target = target;
+            index.index_offset = size;
+            index.slabs.push_back({.block = {.kind = BlockKind::Raw, .uncompressed_len = size, .encoded_len = size}});
+            const auto first = split ? size / 2U : size;
+            index.units.push_back({.decoded_bytes = first, .owner = 0U});
+            index.members.push_back({"first.bin", 0U});
+            if (split) {
+                index.units.push_back({.decoded_bytes = size - first, .owner = 0U, .offset = first});
+                index.members.push_back({"second.bin", 1U});
+            }
+            bool admitted = false;
+            try {
+                const auto summary = validate_history_index(index);
+                REQUIRE_EQ(summary.original_bytes, size);
+                REQUIRE_EQ(summary.largest_slab_bytes, size);
+                admitted = true;
+            } catch (const ArchiveError& error) {
+                REQUIRE_EQ(std::string_view(error.what()), "history slab literal coverage differs");
+            }
+            REQUIRE_EQ(admitted, size == target || !split);
+        }
+    }
 }
 
 // Purpose: Read an actual history archive through each public native reader, including one two-hop selected file.

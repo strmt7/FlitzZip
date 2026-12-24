@@ -37,11 +37,35 @@ inline void validate_compact_header(const BlockDescriptor& block, std::span<cons
         }
         return;
     }
-    const bool numeric_width = width == 2U || width == 4U || width == 8U;
-    if (!((kind >= 2U && kind <= 7U && numeric_width) || (kind == 8U && (width == 4U || width == 8U)) ||
-          ((kind == 9U || kind == 11U) && width == 0U) || (kind == 10U && numeric_width))) {
-        throw ArchiveError("structured CPU block subtype or width is invalid");
+    // Numeric, floating-word and byte-oriented bodies have different
+    // complete prefix geometries. Keep the validation at this boundary.
+    switch (kind) {
+    case 2U:
+    case 3U:
+    case 4U:
+    case 5U:
+    case 6U:
+    case 7U:
+    case 10U:
+        if (width == 2U || width == 4U || width == 8U) {
+            return;
+        }
+        break;
+    case 8U:
+        if (width == 4U || width == 8U) {
+            return;
+        }
+        break;
+    case 9U:
+    case 11U:
+        if (width == 0U) {
+            return;
+        }
+        break;
+    default:
+        break;
     }
+    throw ArchiveError("structured CPU block subtype or width is invalid");
 }
 
 }  // namespace flitzzip::structured
