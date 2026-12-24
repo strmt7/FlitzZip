@@ -6,42 +6,116 @@ function Initialize-GuiRestoreClient {
     Add-Type -AssemblyName UIAutomationClient
     Add-Type -AssemblyName UIAutomationTypes
     Add-Type -AssemblyName Accessibility
-    if ('FlitzZip.Smoke.RestoreClient' -as [type]) { return }
-    Add-Type -Namespace FlitzZip.Smoke -Name RestoreClient -ReferencedAssemblies ([Accessibility.IAccessible].Assembly.Location) -MemberDefinition @'
+    if ('FlitzZip.Smoke.RestoreClient' -as [type]) {
+        [FlitzZip.Smoke.RestoreClient]::ValidateContract([Accessibility.IAccessible])
+        return
+    }
+    # The desktop COM wrapper is loaded by the current runtime. Do not mix
+    # its implementation assembly with Add-Type's newer System.Runtime refs.
+    Add-Type -Namespace FlitzZip.Smoke -Name RestoreClient -MemberDefinition @'
 [System.Runtime.InteropServices.DllImport("oleacc.dll")]
 private static extern int AccessibleObjectFromWindow(System.IntPtr window, uint id, ref System.Guid iid,
-    [System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Interface)] out Accessibility.IAccessible result);
+    out System.IntPtr result);
 
-private static Accessibility.IAccessible Open(System.IntPtr window) {
-    var iid = typeof(Accessibility.IAccessible).GUID;
-    Accessibility.IAccessible result;
-    System.Runtime.InteropServices.Marshal.ThrowExceptionForHR(AccessibleObjectFromWindow(window, 0xFFFFFFFCu, ref iid, out result));
-    return result;
+// Resolve exactly the five original accessors on the actual loaded managed
+// COM interface. No alternate interface, raw vtable or dynamic name binding.
+private sealed class InterfaceContract {
+    public readonly System.Type Type;
+    public readonly System.Reflection.MethodInfo Name, ChildCount, State, Role, Value;
+
+    public InterfaceContract(System.Type type) {
+        if (type == null || !type.IsInterface || !type.IsImport ||
+            type.FullName != "Accessibility.IAccessible" ||
+            type.Assembly.GetName().Name != "Accessibility" ||
+            type.GUID != new System.Guid("618736E0-3C3D-11CF-810C-00AA00389B71"))
+            throw new System.InvalidOperationException("The loaded MSAA interface does not match IAccessible.");
+        Type = type;
+        Name = Getter(type, "get_accName", typeof(string), typeof(object));
+        ChildCount = Getter(type, "get_accChildCount", typeof(int));
+        State = Getter(type, "get_accState", typeof(object), typeof(object));
+        Role = Getter(type, "get_accRole", typeof(object), typeof(object));
+        Value = Getter(type, "get_accValue", typeof(string), typeof(object));
+    }
+
+    private static System.Reflection.MethodInfo Getter(System.Type type, string name, System.Type result,
+        params System.Type[] arguments) {
+        var getter = type.GetMethod(name, arguments);
+        if (getter == null || !getter.IsPublic || getter.IsStatic ||
+            getter.DeclaringType != type || getter.ReturnType != result)
+            throw new System.InvalidOperationException("Unexpected MSAA getter contract: " + name);
+        var parameters = getter.GetParameters();
+        if (parameters.Length != arguments.Length)
+            throw new System.InvalidOperationException("Unexpected MSAA getter parameter count: " + name);
+        for (int i = 0; i < parameters.Length; ++i)
+            if (parameters[i].ParameterType != arguments[i])
+                throw new System.InvalidOperationException("Unexpected MSAA getter parameter: " + name);
+        return getter;
+    }
 }
 
-public static string Describe(System.IntPtr window) {
-    var client = Open(window);
+public static void ValidateContract(System.Type type) {
+    new InterfaceContract(type);
+}
+
+private static object Open(System.IntPtr window, InterfaceContract contract) {
+    var iid = contract.Type.GUID;
+    System.IntPtr result;
+    int hr = AccessibleObjectFromWindow(window, 0xFFFFFFFCu, ref iid, out result);
+    System.Runtime.InteropServices.Marshal.ThrowExceptionForHR(hr);
+    if (hr != 0 || result == System.IntPtr.Zero)
+        throw new System.InvalidOperationException("MSAA did not return the requested IAccessible interface.");
+
+    object client = null;
     try {
-        var summary = new System.Text.StringBuilder(client.get_accName(0));
-        int count = client.accChildCount;
+        // The native API returns one interface reference. GetObjectForIUnknown
+        // acquires the managed wrapper reference separately.
+        client = System.Runtime.InteropServices.Marshal.GetObjectForIUnknown(result);
+        if (!System.Runtime.InteropServices.Marshal.IsComObject(client) || !contract.Type.IsInstanceOfType(client))
+            throw new System.InvalidOperationException("MSAA did not expose the loaded IAccessible interface.");
+        return client;
+    } catch {
+        if (client != null && System.Runtime.InteropServices.Marshal.IsComObject(client))
+            System.Runtime.InteropServices.Marshal.ReleaseComObject(client);
+        throw;
+    } finally { System.Runtime.InteropServices.Marshal.Release(result); }
+}
+
+private static object ReadGetter(System.Reflection.MethodInfo getter, object client, params object[] arguments) {
+    try { return getter.Invoke(client, arguments); }
+    catch (System.Reflection.TargetInvocationException error) {
+        if (error.InnerException == null) throw;
+        System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error.InnerException).Throw();
+        throw;
+    }
+}
+
+public static string Describe(System.IntPtr window, System.Type type) {
+    var contract = new InterfaceContract(type);
+    var client = Open(window, contract);
+    try {
+        var summary = new System.Text.StringBuilder((string)ReadGetter(contract.Name, client, 0));
+        int count = (int)ReadGetter(contract.ChildCount, client);
         summary.AppendFormat(" ({0} children)", count);
-        for (int id = 1; id <= System.Math.Min(count, 5); ++id) summary.Append(" | ").Append(client.get_accName(id));
+        for (int id = 1; id <= System.Math.Min(count, 5); ++id)
+            summary.Append(" | ").Append((string)ReadGetter(contract.Name, client, id));
         return summary.ToString();
     } finally { System.Runtime.InteropServices.Marshal.ReleaseComObject(client); }
 }
 
-public static void RequireCombo(System.IntPtr window, string name, string value, bool enabled, bool expanded) {
+public static void RequireCombo(System.IntPtr window, System.Type type, string name, string value,
+    bool enabled, bool expanded) {
     const int ComboBox = 0x2e, Unavailable = 0x1, Expanded = 0x200, Collapsed = 0x400;
-    var client = Open(window);
+    var contract = new InterfaceContract(type);
+    var client = Open(window, contract);
     try {
-        int count = client.accChildCount;
+        int count = (int)ReadGetter(contract.ChildCount, client);
         for (int id = 1; id <= count; ++id) {
-            if (!System.String.Equals(client.get_accName(id), name, System.StringComparison.Ordinal)) continue;
-            int state = System.Convert.ToInt32(client.get_accState(id));
+            if (!System.String.Equals((string)ReadGetter(contract.Name, client, id), name, System.StringComparison.Ordinal)) continue;
+            int state = System.Convert.ToInt32(ReadGetter(contract.State, client, id));
             int expected = (enabled ? 0 : Unavailable) | (expanded ? Expanded : Collapsed);
-            if (System.Convert.ToInt32(client.get_accRole(id)) == ComboBox &&
+            if (System.Convert.ToInt32(ReadGetter(contract.Role, client, id)) == ComboBox &&
                 (state & (Unavailable | Expanded | Collapsed)) == expected &&
-                System.String.Equals(client.get_accValue(id), value, System.StringComparison.Ordinal)) return;
+                System.String.Equals((string)ReadGetter(contract.Value, client, id), value, System.StringComparison.Ordinal)) return;
             throw new System.InvalidOperationException("MSAA reported the wrong role, state or value for '" + name + "'.");
         }
         throw new System.InvalidOperationException("MSAA did not expose '" + name + "'.");
@@ -49,6 +123,7 @@ public static void RequireCombo(System.IntPtr window, string name, string value,
 }
 
 '@
+    [FlitzZip.Smoke.RestoreClient]::ValidateContract([Accessibility.IAccessible])
 }
 
 # Read the public UI Automation tree from the separate smoke process. The archive fixture has one member.
@@ -80,7 +155,7 @@ function Wait-GuiPreviewElement {
         }
         Start-Sleep -Milliseconds 80
     } while ([DateTime]::UtcNow -lt $deadline)
-    $native = [FlitzZip.Smoke.RestoreClient]::Describe($Handle)
+    $native = [FlitzZip.Smoke.RestoreClient]::Describe($Handle, [Accessibility.IAccessible])
     throw "Accessible element '$Name$Member$MatchingFile $DestinationState' was missing. UI Automation: $($lastNames -join ', '). MSAA: $native"
 }
 
@@ -109,7 +184,7 @@ function Assert-GuiNameEncodingUnavailable {
     if ($expand.Current.ExpandCollapseState -ne [Windows.Automation.ExpandCollapseState]::Collapsed) {
         throw 'The unavailable encoding field still exposes an open chooser.'
     }
-    [FlitzZip.Smoke.RestoreClient]::RequireCombo($Handle, 'Member name encoding', 'Format default', $false, $false)
+    [FlitzZip.Smoke.RestoreClient]::RequireCombo($Handle, [Accessibility.IAccessible], 'Member name encoding', 'Format default', $false, $false)
 }
 
 # Purpose: Exercise the packaged combo and compare UI Automation selection with the MSAA value.
@@ -127,7 +202,7 @@ function Test-GuiRestoreCombo {
     if ($selected.Count -ne 1 -or $selected[0].Current.Name -cne $Initial) {
         throw "The packaged profile did not start with '$Initial' for '$Label'."
     }
-    [FlitzZip.Smoke.RestoreClient]::RequireCombo($Handle, $Label, $Initial, $true, $false)
+    [FlitzZip.Smoke.RestoreClient]::RequireCombo($Handle, [Accessibility.IAccessible], $Label, $Initial, $true, $false)
     foreach ($name in $Choices) {
         $expand.Expand()
         $condition = [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::NameProperty, $name)
@@ -149,7 +224,7 @@ function Test-GuiRestoreCombo {
             if ([DateTime]::UtcNow -ge $deadline) { throw "The field did not retain '$name' after closing." }
             Start-Sleep -Milliseconds 50
         } while ($true)
-        [FlitzZip.Smoke.RestoreClient]::RequireCombo($Handle, $Label, $name, $true, $false)
+        [FlitzZip.Smoke.RestoreClient]::RequireCombo($Handle, [Accessibility.IAccessible], $Label, $name, $true, $false)
     }
     return $field
 }
@@ -176,7 +251,7 @@ function Test-GuiNameEncodingReplacement {
         if ([DateTime]::UtcNow -ge $deadline) { throw 'The encoding chooser did not reopen.' }
         Start-Sleep -Milliseconds 50
     }
-    [FlitzZip.Smoke.RestoreClient]::RequireCombo($Handle, 'Member name encoding', 'Format default', $true, $true)
+    [FlitzZip.Smoke.RestoreClient]::RequireCombo($Handle, [Accessibility.IAccessible], 'Member name encoding', 'Format default', $true, $true)
     [IO.File]::Replace($Replacement, $Peer, [NullString]::Value)
     [void](Wait-GuiPreviewElement -Handle $Handle -Name 'Member name encoding' -Enabled $false)
     [void](Wait-GuiPreviewElement -Handle $Handle -Name 'Start' -Button -Enabled $true)
