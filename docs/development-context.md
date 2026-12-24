@@ -61,9 +61,17 @@ when code bytes or index configuration changed. Installation uses the new
 virtual environment's own Python and pip, independent of unrelated installers
 on the host's PATH. The [input](https://github.com/strmt7/FlitzZip/blob/main/tools/requirements/requirements-cocoindex-code.in) and
 [hash lock](https://github.com/strmt7/FlitzZip/blob/main/tools/requirements/requirements-cocoindex-code.txt) define its complete graph.
-The lock fingerprints the tool environment, runtime and index configuration;
-a refresh leaves older environments intact. Installation freezes the lock and
-publishes readiness only after dependency and CLI-version checks pass.
+The CLI version, lock and launching Python identify the environment and runtime.
+The Python fingerprint covers the resolved executable path and bytes, build,
+platform, extension suffixes and prefixes. Switching Python also separates
+mirrors, settings and search receipts. Old caches remain untouched. After an
+interpreter upgrade, explicitly run `install` then `index` with the same Python
+you use for the required conceptual search route. Installation freezes the
+lock and publishes readiness only after dependency and CLI-version checks pass.
+If a completed cache has lost its CLI, the wrapper stops instead of repairing
+it in place. To start fresh, choose a new absolute `AGENT_CODE_HOME` outside
+the checkout, then explicitly install and index there. This does not clear
+the old cache.
 The embedding provider uses CPU PyTorch wheels from the official PyTorch
 distribution, and standard macOS wheels where appropriate. This keeps optional
 NVIDIA runtime packages out of the research tool; product HIP support is separate.

@@ -40,12 +40,14 @@ TEST_CASE(adapter_missing_archives_use_shared_product_error_contract) {
         {"FLZIP extract", ".flzip",
          [](const auto& source, const auto& destination) {
              flitzzip::ExtractOptions options;
+             options.gpu_required = false;
              options.force_cpu = true;
              (void)flitzzip::extract_flzip(source, destination, options);
          }},
         {"FLZIP verify", ".flzip",
          [](const auto& source, const auto&) {
              flitzzip::ExtractOptions options;
+             options.gpu_required = false;
              options.force_cpu = true;
              (void)flitzzip::verify_flzip(source, options);
          }},

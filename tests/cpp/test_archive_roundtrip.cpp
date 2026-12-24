@@ -3023,9 +3023,8 @@ TEST_CASE(flzip_conflicting_backend_rejected_before_create) {
     const flitzzip::CompressOptions conflict{.force_cpu = true};
     REQUIRE_TRUE(conflict.gpu_required);
     for (const auto& source : {directory, root / "missing"}) {
-        require_archive_backend_conflict([&](const auto& progress) {
-            (void)flitzzip::compress_flzip({source}, archive, conflict, progress);
-        });
+        require_archive_backend_conflict(
+            [&](const auto& progress) { (void)flitzzip::compress_flzip({source}, archive, conflict, progress); });
         REQUIRE_EQ(flitzzip_test::source_session_fixture_bytes(archive), sentinel);
     }
     std::filesystem::remove_all(root);
@@ -3047,12 +3046,10 @@ TEST_CASE(flzip_conflicting_backend_rejected_before_read) {
     const flitzzip::ExtractOptions conflict{.force_cpu = true};
     REQUIRE_TRUE(conflict.gpu_required);
     for (const auto& source : {archive, root / "missing.flzip"}) {
-        require_archive_backend_conflict([&](const auto& progress) {
-            (void)flitzzip::verify_flzip(source, conflict, progress);
-        });
-        require_archive_backend_conflict([&](const auto& progress) {
-            (void)flitzzip::extract_flzip(source, output, conflict, progress);
-        });
+        require_archive_backend_conflict(
+            [&](const auto& progress) { (void)flitzzip::verify_flzip(source, conflict, progress); });
+        require_archive_backend_conflict(
+            [&](const auto& progress) { (void)flitzzip::extract_flzip(source, output, conflict, progress); });
         REQUIRE_TRUE(!std::filesystem::exists(output));
         require_archive_backend_conflict([&](const auto& progress) {
             (void)flitzzip::extract_flzip_member(source, output, "input/zero.bin", conflict, progress);

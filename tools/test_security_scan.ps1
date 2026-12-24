@@ -201,6 +201,55 @@ try {
     foreach ($directory in @('src/nested', 'include', 'out')) {
         [IO.Directory]::CreateDirectory((Join-Path $repo $directory)) | Out-Null
     }
+    # Use the actual detector and router sources. Never execute the complete policy scanner in this fixture.
+    $guiFunction = $ast.Find({ param($node)
+        $node -is [Management.Automation.Language.FunctionDefinitionAst] -and
+            $node.Name -eq 'Test-GuiSecurityResultPolicy'
+    }, $false)
+    if ($null -eq $guiFunction) { throw 'GUI security result policy is missing.' }
+    $guiCheck = $guiFunction.Body.GetScriptBlock()
+    $page = 'src/app/main_window_page_clicks.cpp'
+    $support = 'src/app/main_window_archive_support.cpp'
+    $routes = 'src/core/archive_operations.cpp'
+    foreach ($relative in @($page, $support, $routes)) {
+        $path = Join-Path $repo $relative
+        [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path)) | Out-Null
+        [IO.File]::WriteAllText($path, [IO.File]::ReadAllText((Join-Path $sourceRoot $relative)))
+    }
+    & $guiCheck
+    foreach ($mutation in @(
+        @($page, 'format, pinned.path(), gpu_required,', 'format, source, gpu_required,', 'pinned review'),
+        @($page, 'security_payload_integrity = SecurityCheckState::Passed;',
+            'security_payload_integrity = failed_state;', 'pinned review'),
+        @($page, 'security_payload_integrity = failed_state;', 'security_payload_integrity = {};', 'pinned review'),
+        @($support, 'archive_verifier_for(archive_format)', 'archive_verifier_for(ArchiveFormat::Zip)', 'GUI dispatch'),
+        @($support, 'return verify(archive,', 'return {}; // return verify(archive,', 'GUI dispatch'),
+        @($support, 'return extract_detected_archive(', 'return {}; return extract_detected_archive(', 'GUI dispatch'),
+        @($support, 'discard.staging_directory()', 'app_storage_directory()', 'GUI dispatch'),
+        @($routes, '.format = ArchiveFormat::FlitzZip,', '.format = ArchiveFormat::Zip,', 'FlitzZip route'),
+        @($routes, '.verify = verify_native,', '.verify = nullptr,', 'FlitzZip route'),
+        @($routes, 'find(kArchiveRoutes, format,', 'find(kArchiveRoutes, ArchiveFormat::Zip,', 'route lookup'),
+        @($routes, 'return route ? route->verify : nullptr;', 'return nullptr;', 'route lookup'),
+        @($routes, 'return verify_flzip(archive, options.native, progress);', 'return {};', 'native verifier')
+    )) {
+        $path = Join-Path $repo $mutation[0]
+        $original = [IO.File]::ReadAllText($path)
+        $changed = $original.Replace($mutation[1], $mutation[2])
+        if ($changed -ceq $original) { throw "GUI route fixture failed to bind $($mutation[1])." }
+        try {
+            [IO.File]::WriteAllText($path, $changed)
+            $rejected = $false
+            try { & $guiCheck }
+            catch {
+                if ($_.Exception.Message -cne "Security-page archive validation lost $($mutation[3]).") { throw }
+                $rejected = $true
+            }
+            if (-not $rejected) { throw "GUI policy admitted a detached $($mutation[3])." }
+        } finally {
+            [IO.File]::WriteAllText($path, $original)
+        }
+    }
+    & $guiCheck
     $locks = Join-Path $repo 'tools/requirements'
     [IO.Directory]::CreateDirectory($locks) | Out-Null
     foreach ($name in @('requirements-cocoindex-code.txt', 'crawl4ai.txt')) {

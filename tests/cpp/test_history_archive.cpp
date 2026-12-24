@@ -1,7 +1,10 @@
 #include "core/archive.hpp"
+#include "core/archive_history_encode.hpp"
 #include "core/archive_history_index.hpp"
+#include "core/archive_index.hpp"
 #include "core/archive_operations.hpp"
 #include "core/checksum.hpp"
+#include "core/file_manifest.hpp"
 #include "core/file_publish.hpp"
 #include "core/result.hpp"
 #include "test_flzip_helpers.hpp"
@@ -199,6 +202,74 @@ CompressOptions history_options() {
     return options;
 }
 
+// Purpose: Inspect physical version-18 slabs, independent of the writer's checksum source.
+// Inputs: A completed private history fixture. Outputs: Admitted slabs in actual payload order.
+std::vector<HistorySlab> read_history_slabs(const std::filesystem::path& archive) {
+    std::ifstream input(archive, std::ios::binary);
+    REQUIRE_TRUE(input.good());
+    const auto size = std::filesystem::file_size(archive);
+    REQUIRE_TRUE(size >= kFlitzZipFooterBytes);
+    const auto footer = size - kFlitzZipFooterBytes;
+    input.seekg(static_cast<std::streamoff>(footer));
+    REQUIRE_EQ(read_u32(input), kTestFooterMagic);
+    REQUIRE_EQ(read_u32(input), kFlitzZipHistoryVersion);
+    const auto offset = read_u64(input);
+    const auto stored = read_u64(input);
+    REQUIRE_TRUE(offset <= footer);
+    REQUIRE_EQ(stored, footer - offset);
+    input.seekg(static_cast<std::streamoff>(offset));
+    return read_history_index(input, offset, stored).index.slabs;
+}
+
+// Purpose: Exercise both owned and explicitly borrowed history encoders with valid nonempty zero-CRC data.
+// Inputs: Sorted literal groups [a], [data], [x,y] and an exact duplicate in the next root.
+// Outputs: A Raw singleton, Fill singleton and two split Raw owners; each CRC covers exactly its own source.
+TEST_CASE(flzip_history_literal_slab_checksum_sources) {
+    ScopedTestDirectory cleanup{test_temp_dir("flzip-history-slab-crc")};
+    const std::vector<std::filesystem::path> roots{cleanup.path / "v1", cleanup.path / "v2"};
+    const std::string zero("\x9d\x0a\xd9\x6d", 4U);
+    const std::string fill(kHistorySmallSlabBytes, 'Q');
+    const std::string left = "ab";
+    const std::string right = "CD";
+    REQUIRE_EQ(crc32(std::as_bytes(std::span(zero))), 0U);
+    write_snapshot(roots[0] / "a", zero);
+    write_snapshot(roots[0], fill);
+    write_snapshot(roots[0] / "x", left);
+    write_snapshot(roots[0] / "y", right);
+    write_snapshot(roots[1], fill);
+    const CompressOptions create{.gpu_required = false, .force_cpu = true, .block_size = kHistorySmallSlabBytes};
+    const ExtractOptions extract{.gpu_required = false, .force_cpu = true};
+    for (const auto trials : {HistoryPpmdTrials::CodecDefault, HistoryPpmdTrials::Order12}) {
+        const bool owned = trials == HistoryPpmdTrials::CodecDefault;
+        const auto path = cleanup.path / (owned ? "owned.flzip" : "borrowed.flzip");
+        const auto out = cleanup.path / (owned ? "owned" : "borrowed");
+        const auto manifest = build_creation_manifest(roots, path);
+        const auto ordered = resolve_history_roots(roots, manifest);
+        const HistoryCandidatePolicy policy{
+            .prefix_effort = 9, .slab_mode = NativeCompressionMode::Standard, .ppmd_trials = trials};
+        FilePublishTransaction candidate(path);
+        const auto& staged = candidate.staging_path();
+        REQUIRE_TRUE(try_write_history_candidate(manifest, ordered, create, staged, {}, policy));
+        const auto slabs = read_history_slabs(staged);
+        REQUIRE_EQ(slabs.size(), 4U);
+        REQUIRE_EQ(slabs[0].block.kind, BlockKind::Raw);
+        REQUIRE_EQ(slabs[0].crc32, 0U);
+        REQUIRE_EQ(slabs[1].block.kind, BlockKind::Fill);
+        REQUIRE_EQ(slabs[1].crc32, crc32(std::as_bytes(std::span(fill))));
+        REQUIRE_EQ(slabs[2].block.kind, BlockKind::Raw);
+        REQUIRE_EQ(slabs[2].crc32, crc32(std::as_bytes(std::span(left))));
+        REQUIRE_EQ(slabs[3].block.kind, BlockKind::Raw);
+        REQUIRE_EQ(slabs[3].crc32, crc32(std::as_bytes(std::span(right))));
+        REQUIRE_EQ(verify_flzip(staged, extract).output_bytes, manifest.total_file_bytes);
+        REQUIRE_EQ(extract_flzip(staged, out, extract).output_bytes, manifest.total_file_bytes);
+        REQUIRE_EQ(read_original(out / "v1" / "a" / "data.bin"), zero);
+        REQUIRE_EQ(read_original(out / "v1" / "data.bin"), fill);
+        REQUIRE_EQ(read_original(out / "v1" / "x" / "data.bin"), left);
+        REQUIRE_EQ(read_original(out / "v1" / "y" / "data.bin"), right);
+        REQUIRE_EQ(read_original(out / "v2" / "data.bin"), fill);
+    }
+}
+
 // Purpose: Create a real ordered history of independently generated changed originals.
 // Inputs: Three distinct roots in explicit nonlexical chronological order. Outputs: Smaller native history and exact
 // restore.
@@ -234,6 +305,9 @@ TEST_CASE(flzip_history_native_writer) {
     REQUIRE_EQ(inspected.flzip->wire_version, kFlitzZipHistoryVersion);
     REQUIRE_EQ(inspected.flzip->history->prefix_units, 2U);
     REQUIRE_EQ(inspected.flzip->history->depth_two_units, 1U);
+    const auto slabs = read_history_slabs(history);
+    REQUIRE_EQ(slabs.size(), 1U);
+    REQUIRE_EQ(slabs.front().crc32, crc32(std::as_bytes(std::span(first))));
     const ExtractOptions extract{.gpu_required = false, .force_cpu = true};
     const auto out = cleanup.path / "restored";
     extract_flzip(history, out, extract);
@@ -371,6 +445,9 @@ TEST_CASE(flzip_history_practical_writer) {
     REQUIRE_EQ(inspected.flzip->wire_version, kFlitzZipHistoryVersion);
     REQUIRE_EQ(inspected.flzip->history->prefix_units, 2U);
     REQUIRE_EQ(inspected.flzip->history->depth_two_units, 1U);
+    const auto slabs = read_history_slabs(history);
+    REQUIRE_EQ(slabs.size(), 1U);
+    REQUIRE_EQ(slabs.front().crc32, crc32(std::as_bytes(std::span(first))));
     const ExtractOptions extract{.gpu_required = false, .force_cpu = true};
     const auto out = cleanup.path / "out";
     extract_flzip_member(history, out, "v3/data.bin", extract);

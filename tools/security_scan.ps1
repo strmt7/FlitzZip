@@ -458,7 +458,6 @@ function Test-GuiSecurityResultPolicy {
     foreach ($requiredResultBoundary in @(
         'pin_source_file(source)',
         'validate_detected_archive(',
-        'verify_flzip(archive, options',
         'DirectoryPublishTransaction discard',
         'SecurityCheckState::Passed',
         'SecurityCheckState::Failed',
@@ -467,6 +466,67 @@ function Test-GuiSecurityResultPolicy {
         if (-not $sourceText.Contains($requiredResultBoundary)) {
             throw "Security-page results must be backed by exact-byte archive validation; missing $requiredResultBoundary."
         }
+    }
+
+    # Purpose: Bind each step to its actual definition, not comments, declarations or calls elsewhere.
+    # Inputs: Reviewed C++ and a definition prefix. Outputs: Normalized code with string contents omitted.
+    function Get-VerificationBody {
+        param([string]$Source, [string]$Definition)
+
+        $code = $Source -creplace '"(?:\\.|[^"\\\r\n])*"', '""'
+        $code = $code -creplace '(?s)/\*.*?\*/|//[^\r\n]*', ' '
+        $pattern = '(?ms)^' + [regex]::Escape($Definition) + '[^;{]*\{(?<body>.*?)^\}'
+        $blocks = [regex]::Matches($code, $pattern)
+        if ($blocks.Count -ne 1 -or $blocks[0].Value -cmatch '(?m)^\s*#') {
+            throw "Missing, duplicate or conditional archive validation definition: $Definition."
+        }
+        return ($blocks[0].Groups['body'].Value.Trim() -creplace '\s+', ' ' -creplace '\( ', '(')
+    }
+
+    $page = [IO.File]::ReadAllText((Join-Path $repo 'src/app/main_window_page_clicks.cpp'))
+    $support = [IO.File]::ReadAllText((Join-Path $repo 'src/app/main_window_archive_support.cpp'))
+    $routes = [IO.File]::ReadAllText((Join-Path $repo 'src/core/archive_operations.cpp'))
+    $review = Get-VerificationBody $page 'void MainWindow::run_security_review('
+    $pin = $review.IndexOf(('for (const auto& source : sources) { stage = SecurityReviewStage::Archive; ' +
+        'const auto pinned = pin_source_file(source);'), [StringComparison]::Ordinal)
+    $dispatch = $review.IndexOf(('const auto format = detect_archive_format(pinned.path()); ' +
+        'const auto stats = validate_detected_archive(format, pinned.path(), gpu_required,'),
+        [StringComparison]::Ordinal)
+    $passed = $review.IndexOf(('} { std::lock_guard lock(mutex_); ' +
+        'state_.security_archive_paths = SecurityCheckState::Passed; ' +
+        'state_.security_payload_integrity = SecurityCheckState::Passed;'), [StringComparison]::Ordinal)
+    if ($pin -lt 0 -or $dispatch -le $pin -or $passed -le $dispatch -or
+        -not $review.Contains(('state_.security_archive_paths = failed_state; ' +
+            'state_.security_payload_integrity = failed_state;'))) {
+        throw 'Security-page archive validation lost pinned review.'
+    }
+
+    $validation = Get-VerificationBody $support 'OperationStats validate_detected_archive('
+    if ($validation -cne ('if (const auto verify = archive_verifier_for(archive_format)) { ' +
+            'return verify(archive, {.native = {.gpu_required = gpu_required}, .name_encoding = name_encoding}, ' +
+            'progress_callback); } DirectoryPublishTransaction discard(app_storage_directory() / ""); ' +
+            'return extract_detected_archive(archive_format, archive, discard.staging_directory(), ' +
+            'gpu_required, true, progress_callback, name_encoding);')) {
+        throw 'Security-page archive validation lost GUI dispatch.'
+    }
+
+    # FlitzZip must own this verifier. Another format registering it cannot satisfy the check.
+    $table = Get-VerificationBody $routes 'constexpr auto kArchiveRoutes ='
+    $row = '\{\.format = ArchiveFormat::FlitzZip,'
+    if ([regex]::Matches($table, $row).Count -ne 1 -or
+        $table -cnotmatch ($row + '(?:[^{}]|\{\})*?\.verify = verify_native[,}]')) {
+        throw 'Security-page archive validation lost FlitzZip route.'
+    }
+    $find = Get-VerificationBody $routes 'const ArchiveRoute* route_for('
+    $lookup = Get-VerificationBody $routes 'ArchiveVerifier archive_verifier_for('
+    if ($find -cne ('const auto match = std::ranges::find(kArchiveRoutes, format, &ArchiveRoute::format); ' +
+            'return match == kArchiveRoutes.end() ? nullptr : &*match;') -or
+        $lookup -cne 'const auto* route = route_for(format); return route ? route->verify : nullptr;') {
+        throw 'Security-page archive validation lost route lookup.'
+    }
+    $native = Get-VerificationBody $routes 'OperationStats verify_native('
+    if ($native -cne 'return verify_flzip(archive, options.native, progress);') {
+        throw 'Security-page archive validation lost native verifier.'
     }
 }
 

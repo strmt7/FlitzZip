@@ -108,6 +108,17 @@ class FuzzBuildTests(unittest.TestCase):
                 compiled = [args for args in commands if "-c" in args]
                 wire = [args for args in compiled if "third_party/lzma_sdk/C/CpuArchByteAccess.cpp" in args]
                 self.assertEqual(len(wire), 1, "The shared SDK wire implementation must be compiled once.")
+                decoder = [args for args in compiled if "third_party/lzma_sdk/C/7zDec.c" in args]
+                inflate = [args for args in compiled if "third_party/miniz/miniz_tinfl.c" in args]
+                self.assertEqual(len(decoder), 1)
+                self.assertEqual(len(inflate), 1)
+                for args in (decoder[0], inflate[0]):
+                    self.assertIn("-Ithird_party/miniz", args)
+                    self.assertIn("-DFLITZZIP_MINIZ_FUZZ_ALLOCATOR=1", args)
+                    self.assertIn("-DFUZZING_BUILD_MODE_UNSAFE_FOR_PRODUCTION=1", args)
+                self.assertIn("-DMINIZ_NO_ZLIB_COMPATIBLE_NAMES", decoder[0])
+                self.assertEqual(decoder[0][decoder[0].index("-include") + 1], "third_party/miniz/miniz.h")
+                inflate_object = inflate[0][inflate[0].index("-o") + 1]
                 for name in CORE:
                     instances = [args for args in compiled if f"src/core/{name}.cpp" in args]
                     self.assertEqual(len(instances), 2, name)
@@ -143,6 +154,9 @@ class FuzzBuildTests(unittest.TestCase):
                     self.assertEqual(len(objects), len(expected_core), name)
                     wire_objects = [arg for arg in args if Path(arg).name == "CpuArchByteAccess.o"]
                     self.assertEqual(len(wire_objects), int(name in ("sevenzip", "lzma", "lzip")), name)
+                    needs_inflate = name in ("sevenzip", "lzma", "lzip", "cpio", "xar")
+                    linked = [arg for arg in args if Path(arg).name == "miniz_tinfl.o"]
+                    self.assertEqual(linked, [inflate_object] if needs_inflate else [], name)
                     expected_dir = "miniz-core-objects" if name in ("cpio", "xar") else "core-objects"
                     self.assertTrue(all(obj.parent.name == expected_dir for obj in objects), name)
                 for args in commands:

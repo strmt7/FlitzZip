@@ -32,6 +32,7 @@ if not __package__:
     sys.path.insert(0, str(ROOT))
 LOCK = ROOT / "tools/requirements/crawl4ai.txt"
 VERSION = "0.9.5+flitzzip.portable2"
+MISSING_INSTALL = "Crawl4AI not ready; run the explicit install command first"
 ATTRIBUTION = (
     "This product includes software developed by UncleCode (https://x.com/unclecode) "
     "as part of the Crawl4AI project (https://github.com/unclecode/crawl4ai)."
@@ -292,10 +293,11 @@ def dependency_mismatches(requirements: list[str], nltk_version: str) -> list[st
     return bad
 
 
-def verify_versions(python: Path, env: dict[str, str]) -> None:
+def verify_versions(python: Path, env: dict[str, str], *, allow_download: bool = False) -> None:
     """Purpose: Verify dependency/repair bytes. Inputs: Isolated runtime/environment. Outputs: Exact pins or error."""
     from tools import crawl4ai_source_build, nltk_distribution
 
+    home = cache_home(env.get("FLITZZIP_CRAWL4AI_HOME"))
     requirements = lock_requirements(LOCK.read_text(encoding="utf-8"))
     script = (
         "import importlib.metadata,json,sys,hashlib; from tools.crawl4ai_tool import dependency_mismatches; "
@@ -312,8 +314,8 @@ def verify_versions(python: Path, env: dict[str, str]) -> None:
             "-c",
             script,
             json.dumps(requirements),
-            json.dumps(crawl4ai_source_build.runtime_hashes()),
-            nltk_distribution.runtime_source_sha256(cache_home(env.get("FLITZZIP_CRAWL4AI_HOME"))),
+            json.dumps(crawl4ai_source_build.runtime_hashes(home, allow_download=allow_download)),
+            nltk_distribution.runtime_source_sha256(home, allow_download=allow_download),
             nltk_distribution.distribution()["version"],
         ],
         env,
@@ -408,7 +410,7 @@ def write_install_receipt(receipt: Path, recorded: dict) -> None:
             temporary.unlink(missing_ok=True)
 
 
-def provision(home: Path, directory: Path, python: Path, identity: str) -> Path:
+def provision(home: Path, directory: Path, python: Path, identity: str, *, allow_install: bool = True) -> Path:
     """Purpose: Set up an owned environment. Inputs: Cache/paths/lock identity. Outputs: Pinned interpreter."""
     env = tool_environment(home)
     receipt = directory / "flitzzip-install.json"
@@ -419,7 +421,7 @@ def provision(home: Path, directory: Path, python: Path, identity: str) -> Path:
     if python.exists() and receipt.exists():
         recorded = json.loads(receipt.read_text(encoding="utf-8"))
         if recorded.get("lock_sha256") == identity and recorded.get("platform") == platform.system():
-            verify_versions(python, env)
+            verify_versions(python, env, allow_download=allow_install)
             if recorded.get("model_contract_sha256") != model_contract:
                 run(model_command, env, 60, source_only=True)
                 recorded["model_contract_sha256"] = model_contract
@@ -429,6 +431,8 @@ def provision(home: Path, directory: Path, python: Path, identity: str) -> Path:
                 recorded["download_contract_sha256"] = download_contract
                 write_install_receipt(receipt, recorded)
             return python
+    if not allow_install:
+        raise ValueError(MISSING_INSTALL)
     if not python.exists():
         venv.EnvBuilder(with_pip=True).create(directory)
     from tools import crawl4ai_source_build, nltk_distribution
@@ -454,7 +458,7 @@ def provision(home: Path, directory: Path, python: Path, identity: str) -> Path:
         env,
     )
     run([str(python), "-m", "pip", "check"], env, 60)
-    verify_versions(python, env)
+    verify_versions(python, env, allow_download=allow_install)
     run(model_command, env, 60, source_only=True)
     run(download_command, env, 60, source_only=True)
     run([str(python), "-m", "playwright", "install", "chromium"], env)
@@ -472,13 +476,20 @@ def provision(home: Path, directory: Path, python: Path, identity: str) -> Path:
     return python
 
 
-def install(home: Path) -> Path:
-    """Purpose: Provision the pinned package/browser once. Inputs: Portable cache. Outputs: Isolated interpreter."""
+def resolve_interpreter(home: Path, *, allow_install: bool) -> Path:
+    """Purpose: Gate setup on explicit intent. Inputs: Cache and setup mode. Outputs: Validated Python or refusal."""
     if not (3, 13) <= sys.version_info[:2] <= (3, 14):
         raise ValueError("Use CPython 3.13 or 3.14; this lock has not qualified other Python versions")
     directory, python, identity = environment_paths(home)
+    if not allow_install and not directory.is_dir():
+        raise ValueError(MISSING_INSTALL)
     with installation_lock(directory):
-        return provision(home, directory, python, identity)
+        return provision(home, directory, python, identity, allow_install=allow_install)
+
+
+def install(home: Path) -> Path:
+    """Purpose: Provision the pinned package/browser once. Inputs: Portable cache. Outputs: Isolated interpreter."""
+    return resolve_interpreter(home, allow_install=True)
 
 
 def check_lock(home: Path, requirements: Path = LOCK) -> None:
@@ -537,7 +548,7 @@ def main() -> int:
         python = install(home)
         print(json.dumps({"installed": VERSION, "python": str(python)}))
         return 0
-    python = install(home)
+    python = resolve_interpreter(home, allow_install=False)
     if args.command == "doctor":
         run([str(python), "-m", "pip", "check"], env, 60)
     if args.command == "crawl":

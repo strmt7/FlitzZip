@@ -55,21 +55,25 @@ lock selects a narrower supported interpreter range explicitly.
 Windows:
 
 ```powershell
+py -3.13 tools/crawl4ai_tool.py install
 py -3.13 tools/crawl4ai_tool.py crawl https://docs.crawl4ai.com/ -o markdown -c check_robots_txt=true
 ```
 
 Linux or macOS, using the chosen compatible interpreter:
 
 ```sh
+python3.13 tools/crawl4ai_tool.py install
 python3.13 tools/crawl4ai_tool.py crawl https://docs.crawl4ai.com/ -o markdown -c check_robots_txt=true
 ```
 
 Use `3.14` in either example when that is the compatible interpreter installed
 on the host. An explicit interpreter path also works. A generic `py -3` or
-`python3` may select an unsupported newer Python version. Every
-crawler command provisions a missing environment automatically; no separate
-installation step is needed for ordinary use. The installer creates a dedicated
-environment in the user's OS cache and installs
+`python3` may select an unsupported newer Python version. Only `install`
+provisions the runtime. `crawl`, `doctor` and `qualify` require a matching
+installation and both the pinned Crawl4AI source archive and NLTK wheel in
+the selected cache. If either is missing, run `install` explicitly. This setup
+gate does not alter the mandatory first-provider research route. The installer
+creates a dedicated environment in the user's OS cache and installs
 Chromium through the [official Playwright setup path](https://docs.crawl4ai.com/core/installation/).
 No optional Torch, cosine-model or transformer extra is requested. A cache
 override is available through `FLITZZIP_CRAWL4AI_HOME` or `--home <absolute-path>`;
@@ -135,7 +139,8 @@ contracts and repository dependency/source scans. Maintain this qualified pin
 unless an advisory, installation failure or requested update requires maintenance;
 that maintenance needs fresh evidence for its affected hosts and consumers.
 
-Use `install` to provision ahead of time or `doctor` for installation diagnostics.
+Use `install` to provision the pinned runtime when missing, and `doctor` for
+installation diagnostics.
 Use `crawl --help` for the upstream CLI options. Browser, extraction and crawler
 configuration files use their documented upstream formats. Do not put secrets
 in URLs, arguments or research logs. External LLM features, personal profiles
@@ -246,7 +251,7 @@ Use an independently accessible official source, documented API or permitted
 reader when appropriate; do not evade the blocked site's access restriction.
 The tools never silently switch providers or label an alternative as Crawl4AI.
 
-Reuse unchanged source-bound qualification evidence. On another host, automatic
+Reuse unchanged source-bound qualification evidence. On another host, explicit
 setup and the intended target page are the ordinary first-use validation; use
 `doctor` when diagnosing installation failures. Rerun broad website
 qualification when the crawler, lock or browser configuration changes. Normal

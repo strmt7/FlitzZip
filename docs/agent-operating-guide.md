@@ -492,6 +492,14 @@ scope and provenance; skills contain reusable procedures rather than run counts.
 - Continue builds and correctness checks; load-based deferral applies only to
   performance timing. RAM admission failure is a separate safety stop: do not
   start heavy work that cannot fit safely, and continue lighter work instead.
+- Use the pinned tools under normal host protections. A Release configuration
+  does not require release signing or packaging to build and test locally.
+  Keep source, dependency, artifact and runtime checks. Apply distribution
+  requirements separately before release.
+- Routine Defender activity is not a failure. Do not require a system-wide
+  event-log review before a build or test. If a required file is blocked,
+  detected or quarantined, stop the affected work, record the file and
+  diagnostic, and investigate. Never disable protections or add exclusions.
 - Use `tools/local_resources.ps1` for local build/check memory planning: sample
   available physical RAM, reserve at least 2 GiB and half that available RAM,
   and admit work only within the remaining budget. Resample between heavy checks.
@@ -554,6 +562,10 @@ crawling, indexing, MCP commands and experimental tools.
   through actual completion. Retain its run handle or verified process identity
   in local evidence. A PID alone can be reused; a log, lock file, result marker
   or the root process's exit does not prove that descendants stopped.
+- Use the existing runner or a direct foreground command for local builds
+  and tests. Wait for owned work and check exit status and output. No custom
+  supervisor is required. Preserve the specific containment rules for MCP,
+  Docker and memory-heavy tools.
 - Use the existing bounded execution and containment mechanisms. Arrange cleanup
   before fallible initialization, release handles and pipes in scope guards or
   `finally`, join workers, and retain GPU allocations until actual stream
@@ -641,13 +653,19 @@ tools\security_scan.ps1
 tools\github_post_push_audit.ps1
 ```
 
-Use CPU-only validation only for hosted CI or static-analysis jobs that cannot
-install AMD HIP:
+For HIP correctness without the measured suites, add `-CorrectnessOnly` to
+the test command above. Report deferred measurements separately.
+
+On a local machine without supported HIP, or in hosted CI or static analysis,
+select CPU-only correctness explicitly on both commands:
 
 ```powershell
 tools\build.ps1 -Configuration Release -CpuOnlyValidation
-tools\test.ps1 -Configuration Release
+tools\test.ps1 -Configuration Release -CorrectnessOnly -CpuOnlyValidation
 ```
+
+Keep CPU and HIP receipts distinct. Never switch to CPU to hide a required-HIP
+failure. Neither correctness-only run replaces full qualification.
 
 Benchmark only after correctness tests pass:
 

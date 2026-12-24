@@ -8,13 +8,35 @@ import os
 import tarfile
 import tempfile
 import unittest
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
+from urllib.response import addinfourl
 
 from tools import crawl4ai_download_opener as opener
 from tools import crawl4ai_source_build as build
+
+
+def source_response(url: str, payload: bytes, status: int = 200):
+    """Purpose: Model one response. Inputs: URL, bytes and status. Outputs: Offline urllib stream."""
+    headers = {"location": url} if 300 <= status < 400 else {}
+    response = addinfourl(io.BytesIO(payload), headers, url, status)
+    response.msg = "fixture"
+    return response
+
+
+@contextmanager
+def source_transport(*responses):
+    """Purpose: Exercise urllib dispatch offline. Inputs: Fixed replies. Outputs: HTTPS call recorder."""
+    with (
+        patch.object(build.urllib.request, "getproxies", return_value={}),
+        patch.object(build.urllib.request, "install_opener", side_effect=AssertionError("Global opener")),
+        patch.object(build.urllib.request.HTTPHandler, "http_open", side_effect=AssertionError("Expected HTTPS")),
+        patch.object(build.urllib.request.HTTPSHandler, "https_open", side_effect=responses) as send,
+        patch.object(build.urllib.request, "urlopen", side_effect=build.urllib.request.build_opener().open),
+    ):
+        yield send
 
 
 class SourceContracts(unittest.TestCase):
@@ -30,13 +52,47 @@ class SourceContracts(unittest.TestCase):
             with (
                 patch.object(build, "recipe", return_value=data),
                 patch.object(build.packaging, "expected_digest", return_value=digest),
-                patch.object(build.urllib.request, "urlopen", return_value=io.BytesIO(payload)) as download,
+                source_transport(source_response(data["source_url"], payload)) as download,
             ):
+                with self.assertRaisesRegex(ValueError, "Missing cached Crawl4AI source"):
+                    build.runtime_hashes(home)
+                download.assert_not_called()
                 archive = build.source_archive(home)
                 self.assertEqual(archive.read_bytes(), payload)
-                self.assertEqual(build.source_archive(home), archive)
+                self.assertEqual(build.source_archive(home, allow_download=False), archive)
                 download.assert_called_once()
+                request = download.call_args.args[-1]
+                self.assertEqual(request.full_url, data["source_url"])
+                self.assertEqual(request.get_method(), "GET")
+                self.assertEqual(request.get_header("Accept"), "application/octet-stream")
+                self.assertEqual(request.timeout, 60)
             self.assertNotIn(build.ROOT, archive.parents)
+
+    def test_source_requires_one_direct_response(self):
+        """Purpose: Enforce one request. Inputs: Non-direct replies. Outputs: Closed stream and no cache file."""
+        payload = b"pinned source fixture"
+        digest = hashlib.sha256(payload).hexdigest()
+        data = build.recipe() | {"source_bytes": len(payload)}
+        url = data["source_url"]
+        for code in (301, 302, 303, 307, 308, 206, 200):
+            # Even a second response with the exact expected bytes must never be requested.
+            first = source_response(url + ".unexpected" if code == 200 else url, payload, code)
+            reason = "source redirect refused" if 300 <= code < 400 else "source response differs"
+            with (
+                self.subTest(status=code),
+                tempfile.TemporaryDirectory() as owned,
+                source_response(url, payload) as second,
+                patch.object(build, "recipe", return_value=data),
+                patch.object(build.packaging, "expected_digest", return_value=digest),
+                source_transport(first, second) as download,
+            ):
+                home = Path(owned)
+                directory = home / "source" / digest
+                self.assertRaisesRegex(ValueError, reason, build.source_archive, home)
+                download.assert_called_once()
+                self.assertTrue(first.closed)
+                self.assertFalse((directory / data["source"]).exists())
+                self.assertEqual(list(directory.glob("*.part")), [])
 
     def test_source_acquisition_refuses_incomplete_excess_and_changed_cache(self):
         """Purpose: Refuse bad transport and cache bytes. Inputs: Bad source. Outputs: No admitted file."""
@@ -49,7 +105,7 @@ class SourceContracts(unittest.TestCase):
                     self.subTest(payload=payload),
                     patch.object(build, "recipe", return_value=data),
                     patch.object(build.packaging, "expected_digest", return_value=digest),
-                    patch.object(build.urllib.request, "urlopen", return_value=io.BytesIO(payload)),
+                    source_transport(source_response(data["source_url"], payload)),
                     self.assertRaises(ValueError),
                 ):
                     build.source_archive(home)
@@ -60,7 +116,7 @@ class SourceContracts(unittest.TestCase):
             with (
                 patch.object(build, "recipe", return_value=data),
                 patch.object(build.packaging, "expected_digest", return_value=digest),
-                patch.object(build.urllib.request, "urlopen") as download,
+                source_transport() as download,
                 self.assertRaisesRegex(ValueError, "cached source differs"),
             ):
                 build.source_archive(home)
