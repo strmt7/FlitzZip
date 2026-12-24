@@ -1,0 +1,128 @@
+{
+  "scope": "Source-derived synthetic SARIF descriptor/template fixture only, not native scanner output. Exact three tagged MIT rule roles and existing static model hashes.",
+  "rules": {
+    "DS126858": {
+      "descriptor": {
+        "id": "DS126858",
+        "name": "WeakbrokenHashAlgorithm",
+        "shortDescription": {
+          "text": "A weak or broken hash algorithm was detected."
+        },
+        "fullDescription": {
+          "text": "Weak/Broken Hash Algorithm: A weak or broken hash algorithm was detected."
+        },
+        "help": {
+          "text": "Consider switching to use SHA-256 or SHA-512 instead.",
+          "markdown": "Consider switching to use SHA-256 or SHA-512 instead. Visit [https://github.com/Microsoft/DevSkim/blob/main/guidance/DS126858.md](https://github.com/Microsoft/DevSkim/blob/main/guidance/DS126858.md) for additional guidance on this issue."
+        },
+        "helpUri": "https://github.com/Microsoft/DevSkim/blob/main/guidance/DS126858.md",
+        "defaultConfiguration": {
+          "level": "error"
+        },
+        "properties": {
+          "precision": "high",
+          "problem.severity": "error",
+          "DevSkimSeverity": "Critical",
+          "DevSkimConfidence": "High"
+        }
+      },
+      "template": {
+        "level": "error",
+        "message": {
+          "text": "Weak/Broken Hash Algorithm"
+        },
+        "properties": {
+          "tags": [
+            "Cryptography.BannedHashAlgorithm"
+          ],
+          "DevSkimSeverity": "Critical",
+          "DevSkimConfidence": "High"
+        }
+      },
+      "descriptorSHA256": "f153e1607a57d7a5ceefe1f69941ba0783bbc3ac5513b64cf70fecafd7b95f77",
+      "templateSHA256": "ceb2469270bb4fac530b3b733b2658d4ff41105dcb8e77f9f6ba838caac9c2e9"
+    },
+    "DS196098": {
+      "descriptor": {
+        "id": "DS196098",
+        "name": "DoNotUseBrokenweakCryptographicHashAlgorithms",
+        "shortDescription": {
+          "text": "Avoid using broken or weak hash algorithms."
+        },
+        "fullDescription": {
+          "text": "Do not use broken/weak cryptographic hash algorithms: Avoid using broken or weak hash algorithms."
+        },
+        "help": {
+          "text": "Use hashlib.sha256 instead.",
+          "markdown": "Use hashlib.sha256 instead. Visit [https://github.com/Microsoft/DevSkim/blob/main/guidance/DS126858.md](https://github.com/Microsoft/DevSkim/blob/main/guidance/DS126858.md) for additional guidance on this issue."
+        },
+        "helpUri": "https://github.com/Microsoft/DevSkim/blob/main/guidance/DS126858.md",
+        "defaultConfiguration": {
+          "level": "error"
+        },
+        "properties": {
+          "precision": "high",
+          "problem.severity": "error",
+          "DevSkimSeverity": "Critical",
+          "DevSkimConfidence": "High"
+        }
+      },
+      "template": {
+        "level": "error",
+        "message": {
+          "text": "Do not use broken/weak cryptographic hash algorithms"
+        },
+        "properties": {
+          "tags": [
+            "Cryptography.HashAlgorithm.BrokenOrWeak"
+          ],
+          "DevSkimSeverity": "Critical",
+          "DevSkimConfidence": "High"
+        }
+      },
+      "descriptorSHA256": "27ef8812b59491e4f2a7b1b366cc4dad7c0b4f7f8b348ed81c5819ed2f4ceb43",
+      "templateSHA256": "d95bd9092915b8a4399828a2472309ff713293a1b697605aab53e3bd68177ce5"
+    },
+    "DS173237": {
+      "descriptor": {
+        "id": "DS173237",
+        "name": "DoNotStoreTokensOrKeysInSourceCode",
+        "shortDescription": {
+          "text": "A token or key was found in source code. If this represents a secret, it should be moved somewhere else."
+        },
+        "fullDescription": {
+          "text": "Do not store tokens or keys in source code.: A token or key was found in source code. If this represents a secret, it should be moved somewhere else."
+        },
+        "help": {
+          "text": "A token or key was found in source code. If this represents a secret, it should be moved somewhere else.",
+          "markdown": "Visit [https://github.com/Microsoft/DevSkim/blob/main/guidance/DS173237.md](https://github.com/Microsoft/DevSkim/blob/main/guidance/DS173237.md) for additional guidance on this issue."
+        },
+        "helpUri": "https://github.com/Microsoft/DevSkim/blob/main/guidance/DS173237.md",
+        "defaultConfiguration": {
+          "level": "error"
+        },
+        "properties": {
+          "precision": "medium",
+          "problem.severity": "warning",
+          "DevSkimSeverity": "Important",
+          "DevSkimConfidence": "Medium"
+        }
+      },
+      "template": {
+        "level": "error",
+        "message": {
+          "text": "Do not store tokens or keys in source code."
+        },
+        "properties": {
+          "tags": [
+            "Implementation.Privacy.Token"
+          ],
+          "DevSkimSeverity": "Important",
+          "DevSkimConfidence": "Medium"
+        }
+      },
+      "descriptorSHA256": "d0105ae90dafde1e0a18b908f04138c9111cc519f476e5e9ab78e3732fe270d1",
+      "templateSHA256": "e791791e78572b71e29279b6200567c916eeea28f006f6565448fbf05e738996"
+    }
+  }
+}

@@ -61,3 +61,25 @@ otherwise combined works, or their independently licensed parts. No
 permission to distribute a combined artifact contrary to those terms is
 implied. Any such distribution requires separate compatibility review.
 Existing source archives and independently granted rights are unaffected.
+
+## Covered additive known scanner calibration source
+
+Only the copyrightable original expression owned by Efstratios Mitridis in the
+new files below is included. This notice does not relicense pre-existing or
+derived material, publisher source, tools, binaries, data, source identities,
+protocol/format facts, standard vectors, citations, independently granted rights,
+historical grants, evidence, or combined works. Existing AGPL and third-party
+obligations remain. The synthetic upstream rule metadata and exact upstream MIT
+notice in the calibration directory retain their applicable independent terms;
+package and rule identity profiles are data/evidence, not a title claim.
+
+- [`.github/workflows/devskim-known-calibration.yml`](.github/workflows/devskim-known-calibration.yml)
+- [`tools/devskim_qualification/README.md`](tools/devskim_qualification/README.md)
+- [`tools/devskim_qualification/devskim_known_calibration.py`](tools/devskim_qualification/devskim_known_calibration.py)
+- [`tools/devskim_qualification/devskim_known_hosted_actor.py`](tools/devskim_qualification/devskim_known_hosted_actor.py)
+- [`tools/devskim_qualification/devskim_lossless_sharder.py`](tools/devskim_qualification/devskim_lossless_sharder.py)
+- [`tools/devskim_qualification/devskim_package_metadata.py`](tools/devskim_qualification/devskim_package_metadata.py)
+- [`tools/devskim_qualification/devskim_shadow_join.py`](tools/devskim_qualification/devskim_shadow_join.py)
+- [`tools/devskim_qualification/devskim_source_geometry.py`](tools/devskim_qualification/devskim_source_geometry.py)
+- [`tools/devskim_qualification/test_devskim_known_calibration.py`](tools/devskim_qualification/test_devskim_known_calibration.py)
+- [`tools/devskim_qualification/test_devskim_known_hosted_actor.py`](tools/devskim_qualification/test_devskim_known_hosted_actor.py)
