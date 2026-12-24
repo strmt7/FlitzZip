@@ -83,3 +83,23 @@ package and rule identity profiles are data/evidence, not a title claim.
 - [`tools/devskim_qualification/devskim_source_geometry.py`](tools/devskim_qualification/devskim_source_geometry.py)
 - [`tools/devskim_qualification/test_devskim_known_calibration.py`](tools/devskim_qualification/test_devskim_known_calibration.py)
 - [`tools/devskim_qualification/test_devskim_known_hosted_actor.py`](tools/devskim_qualification/test_devskim_known_hosted_actor.py)
+
+## First publication of additional immutable phrase-pool research source
+
+Under the same [Flitz Noncommercial Source License 1.0](LICENSES/Flitz-Noncommercial-1.0.txt),
+Efstratios Mitridis makes available only the newly authored, copyrightable
+original expression he owns in these exact files:
+
+- [`tools/research/original_codec_reference/flat_immutable_phrase_pool.hpp`](tools/research/original_codec_reference/flat_immutable_phrase_pool.hpp)
+- [`tools/research/original_codec_reference/flat_immutable_phrase_pool_tests.cpp`](tools/research/original_codec_reference/flat_immutable_phrase_pool_tests.cpp)
+- [`tools/research/original_codec_reference/flat_phrase_gap_context.hpp`](tools/research/original_codec_reference/flat_phrase_gap_context.hpp)
+- [`tools/research/original_codec_reference/flat_phrase_gap_context_tests.cpp`](tools/research/original_codec_reference/flat_phrase_gap_context_tests.cpp)
+
+This addition does not claim ownership of algorithms, format or protocol facts,
+standards, independent source or fixtures, data, evidence, historical grants,
+third-party material, existing application code, or the stock rANS reader.
+It grants no patent, trademark or third-party runtime rights. Existing AGPL,
+independently applicable rights and third-party terms remain unchanged. No
+permission to distribute linked or otherwise combined artifacts contrary to
+their applicable terms is implied. These files are original research source,
+not a released FlitzZip archive method, replacement reader or shipping target.
