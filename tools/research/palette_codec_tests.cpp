@@ -107,6 +107,103 @@ void test_palette_transforms() {
         ++checks;
     }
     std::cout << "palette_transform_exact_checks=" << checks << '\n';
+
+    // Isolate the byte partitions from any predictor or entropy implementation.
+    // An identity frame exposes the exact dense word order, token-plane choice
+    // and literal tail. Borrowed windows deliberately start at odd offsets.
+    const PaletteFrameEncoder identity = [](View bytes, NumericTransform) { return bytes; };
+    const PaletteFrameDecoder identity_decode = [](View frame, std::span<std::byte> output, NumericTransform) {
+        require(frame.size() == output.size(), "palette guarded frame extent differs");
+        std::ranges::copy(frame, output.begin());
+    };
+    unsigned admitted = 0U;
+    unsigned refused = 0U;
+    for (const auto width : {2U, 4U, 8U}) {
+        const auto mask = width == 8U ? ~std::uint64_t{0} : (std::uint64_t{1} << (8U * width)) - 1U;
+        for (const auto count : {1U, 4U, 16U}) {
+            const auto bits = count == 1U ? 1U : count == 4U ? 3U : 5U;
+            for (const auto mode : {NumericMode::DeltaBitPlane, NumericMode::XorBitPlane}) {
+                PalettePlan plan{static_cast<std::uint8_t>(width), static_cast<std::uint8_t>(count), mode, {}};
+                for (std::size_t i = 0U; i < count; ++i) {
+                    plan.values[i] = ((0xA5A5A5A5A5A5A500ULL & mask) | (32U + i));
+                }
+                for (const auto words : {1U, 2U, 7U, 8U, 9U, 16U, 17U, 257U}) {
+                    for (const auto tail : {0U, width - 1U}) {
+                        // Pattern zero is all palette; one interleaves dense
+                        // words (including a leading miss); two is all misses.
+                        for (unsigned pattern = 0U; pattern < 3U; ++pattern) {
+                            Bytes logical;
+                            Bytes dense;
+                            Bytes raw(words);
+                            const auto groups = (words + 7U) / 8U;
+                            Bytes planes(static_cast<std::size_t>(groups) * bits);
+                            std::size_t hits = 0U;
+                            for (std::size_t row = 0U; row < words; ++row) {
+                                const bool hit = pattern == 0U || (pattern == 1U && row % 3U != 0U);
+                                const auto entry = row % count;
+                                const auto value = hit ? plan.values[entry]
+                                    : ((0x5A5A5A5A5A5A5A00ULL & mask) | (row & 255U));
+                                append_word(logical, value, plan.width);
+                                unsigned token = 0U;
+                                if (hit) {
+                                    ++hits;
+                                    token = static_cast<unsigned>(entry + 1U);
+                                } else {
+                                    append_word(dense, value, plan.width);
+                                }
+                                raw[row] = static_cast<std::byte>(token);
+                                for (unsigned bit = 0U; bit < bits; ++bit) {
+                                    if ((token & (1U << bit)) != 0U) {
+                                        planes[static_cast<std::size_t>(bit) * groups + row / 8U] |=
+                                            static_cast<std::byte>(1U << (row % 8U));
+                                    }
+                                }
+                            }
+                            for (unsigned i = 0U; i < tail; ++i) {
+                                logical.push_back(static_cast<std::byte>(0xe0U + i));
+                            }
+                            Bytes input_storage(logical.size() + 4U, std::byte{0x73});
+                            const auto input = std::span(input_storage).subspan(1U, logical.size());
+                            std::ranges::copy(logical, input.begin());
+                            const auto original_storage = input_storage;
+                            const auto actual = encode_palette_payload(input, plan, identity);
+                            require(input_storage == original_storage, "palette modified borrowed source");
+                            if (hits * 5U < words) {
+                                require(!actual, "palette admitted insufficient guarded coverage");
+                                ++refused;
+                                continue;
+                            }
+                            const bool use_planes = planes.size() < raw.size();
+                            const auto& tokens = use_planes ? planes : raw;
+                            Bytes expected_payload{static_cast<std::byte>(count), static_cast<std::byte>(use_planes),
+                                                   static_cast<std::byte>(mode)};
+                            append_word(expected_payload, tokens.size(), 4U);
+                            append_word(expected_payload, dense.size(), 4U);
+                            for (std::size_t i = 0U; i < count; ++i) {
+                                append_word(expected_payload, plan.values[i], plan.width);
+                            }
+                            expected_payload.insert(expected_payload.end(), tokens.begin(), tokens.end());
+                            expected_payload.insert(expected_payload.end(), dense.begin(), dense.end());
+                            const auto literal_tail = View(logical).last(tail);
+                            expected_payload.insert(expected_payload.end(), literal_tail.begin(), literal_tail.end());
+                            require(actual && *actual == expected_payload, "palette guarded exact partition differs");
+                            Bytes output_storage(logical.size() + 8U, std::byte{0xb9});
+                            auto output = std::span(output_storage).subspan(3U, logical.size());
+                            decode_palette_payload(*actual, plan.width, output, identity_decode);
+                            require(std::ranges::equal(output, logical), "palette guarded readback differs");
+                            const auto guard = [](std::byte byte) { return byte == std::byte{0xb9}; };
+                            require(std::ranges::all_of(View(output_storage).first(3U), guard) &&
+                                        std::ranges::all_of(View(output_storage).last(5U), guard),
+                                    "palette escaped borrowed output extent");
+                            ++admitted;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    require(admitted == 540U && refused == 324U, "palette guarded cohort count differs");
+    std::cout << "palette_partition_guarded_exact_checks=" << admitted << " refused=" << refused << '\n';
 }
 
 // Purpose: Check packed token population counts across every supported palette size.

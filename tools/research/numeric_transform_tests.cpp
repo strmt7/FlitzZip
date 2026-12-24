@@ -70,13 +70,41 @@ Bytes reference_transform(View source, NumericTransform transform) {
     return result;
 }
 
+// Offset every borrowed region inside separately owned buffers. Check the
+// complete source and the destination guards in addition to the scalar wire.
 void test_roundtrip(View source, NumericTransform transform) {
-    Bytes encoded(source.size());
-    Bytes restored(source.size());
-    transform_numeric_bytes(source, encoded, transform);
-    require(encoded == reference_transform(source, transform), "numeric forward coordinate oracle differs");
-    transform_numeric_bytes(encoded, restored, transform, true);
+    constexpr std::byte source_guard{0x91};
+    constexpr std::byte encoded_guard{0xc3};
+    constexpr std::byte restored_guard{0x6a};
+    Bytes input_storage(source.size() + 4U, source_guard);
+    Bytes encoded_storage(source.size() + 8U, encoded_guard);
+    Bytes restored_storage(source.size() + 12U, restored_guard);
+    auto input = std::span(input_storage).subspan(1U, source.size());
+    auto encoded = std::span(encoded_storage).subspan(3U, source.size());
+    auto restored = std::span(restored_storage).subspan(5U, source.size());
+    std::ranges::copy(source, input.begin());
+    const auto apply = [transform](View from, std::span<std::byte> to, bool inverse) {
+        if (transform.width == 1U) {
+            transform_numeric_byte_codes(from, to, transform.mode, inverse);
+        } else {
+            transform_numeric_bytes(from, to, transform, inverse);
+        }
+    };
+    const auto oracle = reference_transform(source, transform);
+    apply(input, encoded, false);
+    require(std::ranges::equal(encoded, oracle), "numeric forward coordinate oracle differs");
+    apply(encoded, restored, true);
     require(std::ranges::equal(source, restored), "numeric transform roundtrip differs");
+    require(std::ranges::equal(input, source) && std::ranges::equal(encoded, oracle),
+            "numeric borrowed source changed");
+    const auto guards = [](View storage, std::size_t before, std::size_t after, std::byte value) {
+        const auto untouched = [value](std::byte byte) { return byte == value; };
+        return std::ranges::all_of(storage.first(before), untouched) &&
+               std::ranges::all_of(storage.last(after), untouched);
+    };
+    require(guards(input_storage, 1U, 3U, source_guard) && guards(encoded_storage, 3U, 5U, encoded_guard) &&
+                guards(restored_storage, 5U, 7U, restored_guard),
+            "numeric transform escaped the borrowed byte extent");
 }
 
 }  // namespace
@@ -148,7 +176,27 @@ void test_numeric_transforms() {
     }
     require(numeric_lane_information(periodic, 2U) > 0.9, "numeric lane gate rejected strong structure");
     require(numeric_lane_information(opaque, 8U) < 0.12, "numeric lane gate admitted opaque control");
+    // Invalid geometry must fail before touching even the guarded payload.
+    Bytes input{std::byte{1}, std::byte{2}, std::byte{3}};
+    Bytes storage(8U, std::byte{0xd5});
+    auto output = std::span(storage).subspan(1U, input.size());
+    const auto refused = [&](const auto& operation) {
+        bool caught = false;
+        try {
+            operation();
+        } catch (const std::invalid_argument&) {
+            caught = true;
+        }
+        require(caught && std::ranges::all_of(storage, [](std::byte byte) { return byte == std::byte{0xd5}; }),
+                "numeric invalid geometry wrote bytes or was accepted");
+    };
+    refused([&] { transform_numeric_bytes(input, output.first(2U), {NumericMode::BitPlane, 2U}); });
+    refused([&] { transform_numeric_bytes(input, output, {NumericMode::BitPlane, 3U}); });
+    refused([&] { transform_numeric_bytes(input, output, {static_cast<NumericMode>(255U), 4U}); });
+    refused([&] { transform_numeric_bytes(input, output, {NumericMode::Plain, 8U}); });
+    refused([&] { transform_numeric_byte_codes(input, output.first(2U), NumericMode::DeltaBitPlane); });
     std::cout << "numeric_transform_coordinate_and_roundtrip_checks=" << checks << '\n';
+    std::cout << "numeric_guarded_extent_refusals=5\n";
 }
 
 // Purpose: Check internal width-one code streams independently of outer records.
@@ -163,12 +211,7 @@ void test_numeric_byte_codes() {
         for (std::size_t length = 0U; length <= 257U; ++length) {
             Bytes source(length);
             std::ranges::generate(source, [&] { return static_cast<std::byte>(random()); });
-            Bytes transformed(length);
-            Bytes restored(length);
-            transform_numeric_byte_codes(source, transformed, mode);
-            require(transformed == reference_transform(source, {mode, 1U}), "numeric byte-code coordinates differ");
-            transform_numeric_byte_codes(transformed, restored, mode, true);
-            require(restored == source, "numeric byte-code readback differs");
+            test_roundtrip(source, {mode, 1U});
             ++checks;
         }
     }

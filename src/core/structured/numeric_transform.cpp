@@ -14,14 +14,14 @@ static_assert(std::endian::native == std::endian::little);
 
 // The transform treats all words as unsigned bit patterns. No float arithmetic,
 // signed overflow, alignment assumptions or canonicalization of NaNs is needed.
-template <typename Word> Word read_word(const std::byte* source) {
+template <typename Word> Word read_word(std::span<const std::byte, sizeof(Word)> source) {
     Word word;
-    std::memcpy(&word, source, sizeof(word));
+    std::memcpy(&word, source.data(), source.size());
     return word;
 }
 
-template <typename Word> void write_word(std::byte* destination, Word word) {
-    std::memcpy(destination, &word, sizeof(word));
+template <typename Word> void write_word(std::span<std::byte, sizeof(Word)> destination, Word word) {
+    std::memcpy(destination.data(), &word, destination.size());
 }
 
 template <typename Word, NumericMode Mode> Word predict(Word word, Word& previous) {
@@ -67,7 +67,8 @@ void byte_planes(std::span<const std::byte> source, std::span<std::byte> destina
     Word previous = 0;
     for (std::size_t index = 0; index < words; ++index) {
         if (!inverse) {
-            const auto word = predict<Word, Mode>(read_word<Word>(source.data() + index * width), previous);
+            const auto bytes = source.subspan(index * width).first<width>();
+            const auto word = predict<Word, Mode>(read_word<Word>(bytes), previous);
             for (std::size_t lane = 0; lane < width; ++lane) {
                 destination[lane * words + index] = static_cast<std::byte>((word >> (lane * 8U)) & Word{255});
             }
@@ -76,7 +77,8 @@ void byte_planes(std::span<const std::byte> source, std::span<std::byte> destina
             for (std::size_t lane = 0; lane < width; ++lane) {
                 word = static_cast<Word>(word | (static_cast<Word>(source[lane * words + index]) << (lane * 8U)));
             }
-            write_word(destination.data() + index * width, restore<Word, Mode>(word, previous));
+            auto bytes = destination.subspan(index * width).first<width>();
+            write_word<Word>(bytes, restore<Word, Mode>(word, previous));
         }
     }
     std::ranges::copy(source.subspan(words * width), destination.subspan(words * width).begin());
@@ -123,17 +125,19 @@ void bit_planes_direct(std::span<const std::byte> source, std::span<std::byte> d
     for (std::size_t group = 0; group < groups; ++group) {
         const auto offset = group * group_bytes;
         if (!inverse) {
+            auto words = source.subspan(offset, group_bytes);
             std::array<Word, 8> residuals{};
-            for (std::size_t row = 0; row < residuals.size(); ++row) {
-                residuals[row] =
-                    predict<Word, Mode>(read_word<Word>(source.data() + offset + row * sizeof(Word)), previous);
+            for (auto& residual : residuals) {
+                residual = predict<Word, Mode>(read_word<Word>(words.first<sizeof(Word)>()), previous);
+                words = words.subspan(sizeof(Word));
             }
             encode_bit_group(residuals, destination, groups, group);
         } else {
+            auto words = destination.subspan(offset, group_bytes);
             const auto residuals = decode_bit_group<Word>(source, groups, group);
-            for (std::size_t row = 0; row < residuals.size(); ++row) {
-                write_word(destination.data() + offset + row * sizeof(Word),
-                           restore<Word, Mode>(residuals[row], previous));
+            for (const auto residual : residuals) {
+                write_word<Word>(words.first<sizeof(Word)>(), restore<Word, Mode>(residual, previous));
+                words = words.subspan(sizeof(Word));
             }
         }
     }
@@ -164,17 +168,19 @@ void bit_planes_tiled(std::span<const std::byte> source, std::span<std::byte> de
         for (std::size_t group = 0; group < count; ++group) {
             const auto offset = (start + group) * group_bytes;
             if (!inverse) {
+                auto words = source.subspan(offset, group_bytes);
                 std::array<Word, 8> residuals{};
-                for (std::size_t row = 0; row < residuals.size(); ++row) {
-                    residuals[row] =
-                        predict<Word, Mode>(read_word<Word>(source.data() + offset + row * sizeof(Word)), previous);
+                for (auto& residual : residuals) {
+                    residual = predict<Word, Mode>(read_word<Word>(words.first<sizeof(Word)>()), previous);
+                    words = words.subspan(sizeof(Word));
                 }
                 encode_bit_group(residuals, tile, count, group);
             } else {
+                auto words = destination.subspan(offset, group_bytes);
                 const auto residuals = decode_bit_group<Word>(tile, count, group);
-                for (std::size_t row = 0; row < residuals.size(); ++row) {
-                    write_word(destination.data() + offset + row * sizeof(Word),
-                               restore<Word, Mode>(residuals[row], previous));
+                for (const auto residual : residuals) {
+                    write_word<Word>(words.first<sizeof(Word)>(), restore<Word, Mode>(residual, previous));
+                    words = words.subspan(sizeof(Word));
                 }
             }
         }

@@ -72,14 +72,14 @@ std::vector<Frequency> top_narrow_values(std::span<const View> samples) {
     return top;
 }
 
-template <typename Word> Word load_word(const std::byte* source) {
+template <typename Word> Word load_word(std::span<const std::byte, sizeof(Word)> source) {
     // Native Windows x64 is little endian. Retain an explicit portable path.
     if constexpr (std::endian::native == std::endian::little) {
         Word value = 0;
-        std::memcpy(&value, source, sizeof(Word));
+        std::memcpy(&value, source.data(), source.size());
         return value;
     } else {
-        return static_cast<Word>(get_uint(View(source, sizeof(Word))));
+        return static_cast<Word>(get_uint(source));
     }
 }
 
@@ -95,7 +95,7 @@ template <typename Word> std::vector<Frequency> top_wide_values(std::span<const 
     std::array<std::uint32_t, 1U << bucket_bits> buckets{};
     for (const auto sample : samples) {
         for (std::size_t i = 0; i < sample.size() / width; ++i) {
-            const auto value = load_word<Word>(sample.data() + i * width);
+            const auto value = load_word<Word>(sample.subspan(i * width).first<width>());
             values.push_back(value);
             // Only a conservative upper bound, never a frequency estimate
             // used by the final candidate. Collisions can only add counts.
@@ -237,17 +237,20 @@ struct Partition {
 };
 
 template <typename Word, bool Single> Partition partition_words_impl(View source, const PalettePlan& plan) {
-    const auto words = source.size() / sizeof(Word);
-    Partition result{Bytes(words), Bytes(words * sizeof(Word))};
-    std::size_t dense = 0;
+    constexpr auto width = sizeof(Word);
+    const auto words = source.size() / width;
+    Partition result{Bytes(words), Bytes(words * width)};
+    View remaining_source = source.first(words * width);
+    std::span<std::byte> remaining_dense(result.dense);
     std::array<Word, 16> palette{};
     for (std::size_t i = 0; i < plan.count; ++i) {
         palette[i] = static_cast<Word>(plan.values[i]);
     }
     const auto admitted = std::span(palette).first(plan.count);
     for (std::size_t i = 0; i < words; ++i) {
-        const auto* start = source.data() + i * sizeof(Word);
-        const auto value = load_word<Word>(start);
+        const auto bytes = remaining_source.first<width>();
+        remaining_source = remaining_source.subspan(width);
+        const auto value = load_word<Word>(bytes);
         std::size_t token = 0U;
         if constexpr (Single) {
             token = value == palette[0] ? 1U : 0U;
@@ -258,13 +261,14 @@ template <typename Word, bool Single> Partition partition_words_impl(View source
             }
         }
         if (token == 0U) {
-            std::memcpy(result.dense.data() + dense * sizeof(Word), start, sizeof(Word));
-            ++dense;
+            const auto slot = remaining_dense.first<width>();
+            std::ranges::copy(bytes, slot.begin());
+            remaining_dense = remaining_dense.subspan(width);
         } else {
             result.tokens[i] = static_cast<std::byte>(token);
         }
     }
-    result.dense.resize(dense * sizeof(Word));
+    result.dense.resize(result.dense.size() - remaining_dense.size());
     return result;
 }
 
@@ -368,21 +372,20 @@ std::optional<PalettePlan> select_width(std::span<const View> samples, std::span
 }
 
 template <std::size_t Width>
-void restore_word(std::size_t token, View dense, View palette, std::span<std::byte> output, std::size_t word,
-                  std::size_t& dense_pos) {
+void restore_word(std::size_t token, View& dense, View palette, std::span<std::byte, Width> output) {
     if (token == 0U) {
-        std::memcpy(output.data() + word * Width, dense.data() + dense_pos, Width);
-        dense_pos += Width;
+        std::ranges::copy(dense.first<Width>(), output.begin());
+        dense = dense.subspan(Width);
     } else {
-        std::memcpy(output.data() + word * Width, palette.data() + (token - 1U) * Width, Width);
+        std::ranges::copy(palette.subspan((token - 1U) * Width).first<Width>(), output.begin());
     }
 }
 
 template <std::size_t Width>
 void restore_words_impl(View tokens, View dense, View palette, std::span<std::byte> output) {
-    std::size_t dense_pos = 0U;
-    for (std::size_t i = 0; i < tokens.size(); ++i) {
-        restore_word<Width>(std::to_integer<std::size_t>(tokens[i]), dense, palette, output, i, dense_pos);
+    for (const auto token : tokens) {
+        restore_word<Width>(std::to_integer<std::size_t>(token), dense, palette, output.first<Width>());
+        output = output.subspan(Width);
     }
 }
 
@@ -391,12 +394,12 @@ void restore_packed_words(View packed, std::size_t words, std::uint8_t count, Vi
                           std::span<std::byte> output) {
     const auto bits = static_cast<std::size_t>(std::bit_width(static_cast<unsigned>(count)));
     const auto groups = (words + 7U) / 8U;
-    std::size_t dense_pos = 0U;
     for (std::size_t group = 0; group < groups; ++group) {
         const auto length = std::min<std::size_t>(8U, words - group * 8U);
         auto expanded = expand_token_group(packed, groups, group, bits);
         for (std::size_t row = 0; row < length; ++row) {
-            restore_word<Width>(expanded & 255U, dense, palette, output, group * 8U + row, dense_pos);
+            restore_word<Width>(expanded & 255U, dense, palette, output.first<Width>());
+            output = output.subspan(Width);
             expanded >>= 8U;
         }
     }
