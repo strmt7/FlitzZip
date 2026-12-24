@@ -15,6 +15,7 @@ from dataclasses import dataclass
 import devskim_lossless_sharder as shard
 import devskim_package_metadata as package
 import devskim_source_geometry as geo
+
 from tools import devskim_report as normalizer
 
 RULE_BYTES = 31952

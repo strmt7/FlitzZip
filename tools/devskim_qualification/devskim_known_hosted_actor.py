@@ -53,9 +53,9 @@ LANGUAGE_RENDERED = (5479, "0efaf7ffe5c145d4b406be39c9f75e173f8894f282d3668e9956
 LANGUAGE_SOURCE = (5080, "8f69858bdb0ea9a80670c26c9a7c43ff5882e06d6efb76a75b0751eec6cc5c69")
 PINS = {
     "tools/devskim_qualification/devskim_shadow_join.py": (
-        14204,
-        "4ce3204d3c958bc19df1394d571e200f9e60a8cdd68d7eccf625db212454d26b",
-        "a6a40c4bca13854c4745c30f71cc22afc0ab9f4b",
+        14205,
+        "5b056f7f583c84693aa71330781b44ea8ad5b2076684a4fa1cea6cc94e9eaecd",
+        "195347202b7da28a49a2661e1b8340a1d1f56d0c",
     ),
     "tools/devskim_qualification/devskim_lossless_sharder.py": (
         24738,
@@ -63,14 +63,14 @@ PINS = {
         "e74e13a11e095d0b9552a07aba722761e581acd9",
     ),
     "tools/devskim_qualification/devskim_source_geometry.py": (
-        17904,
-        "a6e921d6ee4e54f3ac81a25df50935bed7a56ede238a789fb66e303c37524e8b",
-        "3822e43623bda8a4f139a59e888770af9469bc1c",
+        18083,
+        "435051c824e71cd0a89da263962f122e511bcbab4e4933b8345ecea0939c87a8",
+        "17fa83bfcbf7bea48bc6dcc65308f0656b82de6c",
     ),
     "tools/devskim_qualification/devskim_package_metadata.py": (
-        24898,
-        "aab24f20b1a555d5dad15bd9aed75459ffa7a95a901b5538115720265532c4fc",
-        "eb03bfdecac5f8519cb34d621fc30a0a597ba4d9",
+        25068,
+        "ecbcb1b987b7255801c9dcf52ad8f51660ca44ffa194d14e3fbdce3867443641",
+        "c054cb5f6f293519c3a35377e4ea00e0541e8942",
     ),
     "tools/devskim_qualification/static_rule_profile.json": (
         31952,
@@ -78,9 +78,9 @@ PINS = {
         "32d4e2a14d220c9b1dab4b33f5065243a07980f2",
     ),
     "tools/devskim_qualification/devskim_known_calibration.py": (
-        9324,
-        "b7890a2a5509da750143a9450f39942dd3e53edef118395b6a661b427a010c58",
-        "422dc9effc8b8348d0edb041840a86e830bebcc0",
+        9325,
+        "64e3bcd68daa9ccd5b3132ea6d9f1f3bcaa608da3e4623764eebb3697bf3de57",
+        "69380963b5c2d7a30c8e10bb7e9f42d10f7ad06a",
     ),
     "tools/devskim_qualification/test_devskim_known_calibration.py": (
         8917,
@@ -103,9 +103,9 @@ PINS = {
         "8cb179cdb69492ba3b8285e61a67fc1fbfe82cb2",
     ),
     "tools/devskim_qualification/test_devskim_known_hosted_actor.py": (
-        10615,
-        "dbf1f48dedbc6af06f4a664b654ad478aeaa27eac6db0c32e34f9edfd998cafe",
-        "237933095ba8cd587b024130f647d3dc7e506706",
+        14096,
+        "939a4a0dcabb898de5604f352f181b1da774021db99bddcbd243680f1e03f1b1",
+        "05687c7a13ce6eebb77b945813c5f189748533f8",
     ),
     "tools/devskim_report.py": (
         20108,
@@ -138,6 +138,108 @@ PHASES = (
 )
 phase = "host"
 RECEIPT_ROOT = None
+
+SIGNATURE_STEPS = (
+    "preparation",
+    "run-enter",
+    "launch",
+    "capture",
+    "capture-timeout",
+    "map-sample",
+    "map-birth",
+    "stream-size",
+    "process-wait",
+    "retirement",
+    "receipt",
+    "command",
+    "required-maps",
+    "system-recheck",
+    "return",
+    "stdout-decode",
+    "stderr",
+    "success-line",
+    "warning-or-error",
+    "package-recheck",
+    "complete",
+)
+SIGNATURE_CODES = ("NU3004", "NU3018", "NU3028", "NU3034", "NU3042")
+SIGNATURE_METRIC_KEYS = (
+    "rc",
+    "retired",
+    "samples",
+    "required_missing",
+    "stdout_bytes",
+    "stderr_bytes",
+    "utf8",
+    "success_lines",
+    "warning_error_tokens",
+    "other_nu3xxx",
+    "nu3004",
+    "nu3018",
+    "nu3028",
+    "nu3034",
+    "nu3042",
+)
+signature_step_name = "preparation"
+signature_metrics = dict.fromkeys(SIGNATURE_METRIC_KEYS, -1)
+
+
+def signature_step(label, step):
+    global signature_step_name
+    if label == "package-signature":
+        need(step in SIGNATURE_STEPS)
+        signature_step_name = step
+
+
+def signature_counts(out, err, *, rc, retired, samples, required_missing):
+    # Fixed enums and bounded numeric observations only. Never return any
+    # diagnostic contents, certificate details, source path or URL.
+    need(type(out) is bytes and type(err) is bytes and type(retired) is bool)
+    need(type(samples) is int and 0 <= samples <= 1000000)
+    need(type(required_missing) is int and 0 <= required_missing <= 64)
+    metrics = dict.fromkeys(SIGNATURE_METRIC_KEYS, -1)
+    metrics.update(
+        rc=rc if type(rc) is int and -255 <= rc <= 255 else -999,
+        retired=int(retired),
+        samples=samples,
+        required_missing=required_missing,
+        stdout_bytes=len(out),
+        stderr_bytes=len(err),
+    )
+    if not retired or len(out) > CAP or len(err) > CAP:
+        return metrics
+    try:
+        text = out.decode("utf-8", "strict")
+        errors = err.decode("utf-8", "strict")
+    except UnicodeDecodeError:
+        metrics["utf8"] = 0
+        return metrics
+    metrics["utf8"] = 1
+    metrics["success_lines"] = text.splitlines().count(
+        "Successfully verified package 'Microsoft.CST.DevSkim.CLI.1.0.100'."
+    )
+    both = text + "\n" + errors
+    metrics["warning_error_tokens"] = len(re.findall(r"(?im)\b(?:warning|error)\b|\bNU[0-9]{4}\b", both))
+    codes = re.findall(r"(?m)\bNU3[0-9]{3}\b", both)
+    for code in SIGNATURE_CODES:
+        metrics[code.lower()] = codes.count(code)
+    metrics["other_nu3xxx"] = sum(code not in SIGNATURE_CODES for code in codes)
+    return metrics
+
+
+def signature_hold_marker():
+    need(signature_step_name in SIGNATURE_STEPS and set(signature_metrics) == set(SIGNATURE_METRIC_KEYS))
+    need(
+        all(
+            type(signature_metrics[k]) is int and -999 <= signature_metrics[k] <= CAP + 1 for k in SIGNATURE_METRIC_KEYS
+        )
+    )
+    return (
+        "DEVSKIM_KNOWN_SIGNATURE_R4 state=HOLD step="
+        + signature_step_name
+        + " "
+        + " ".join(k + "=" + str(signature_metrics[k]) for k in SIGNATURE_METRIC_KEYS)
+    )
 
 
 def need(condition):
@@ -179,7 +281,13 @@ def bytes_id(body):
 
 
 def blob_id(body):
-    return hashlib.sha1(b"blob " + str(len(body)).encode("ascii") + b"\0" + body).hexdigest()
+    # Native Git object framing only; independent SHA256 pins establish content custody.
+    return hashlib.sha1(b"blob " + str(len(body)).encode("ascii") + b"\0" + body, usedforsecurity=False).hexdigest()
+
+
+def commit_id(body):
+    # Preserve the synthetic repository native SHA1 commit identity, not a signature.
+    return hashlib.sha1(b"commit " + str(len(body)).encode("ascii") + b"\0" + body, usedforsecurity=False).hexdigest()
 
 
 def stamp(value):
@@ -439,6 +547,8 @@ def read_maps(pid, image, allowed, system, seen):
 
 
 def run(label, argv, cwd, env, receipts, deadline_seconds, *, image=None, allowed=None, required=()):
+    global signature_metrics
+    signature_step(label, "run-enter")
     need(re.fullmatch(r"[a-z0-9-]+", label) and not any(r["label"] == label for r in receipts))
     argv = [str(x) for x in argv]
     work = cwd  # A pre-qualified owned directory (the fixed source checkout for canonical Git reads only).
@@ -446,6 +556,7 @@ def run(label, argv, cwd, env, receipts, deadline_seconds, *, image=None, allowe
     deadline = time.monotonic() + deadline_seconds
     output = {"stdout": bytearray(), "stderr": bytearray()}
     selected = selectors.DefaultSelector()
+    signature_step(label, "launch")
     try:
         proc = subprocess.Popen(
             argv,
@@ -465,25 +576,32 @@ def run(label, argv, cwd, env, receipts, deadline_seconds, *, image=None, allowe
     birth, samples = None, 0
     reason = "natural"
     try:
+        signature_step(label, "capture")
         selected.register(proc.stdout, selectors.EVENT_READ, "stdout")
         selected.register(proc.stderr, selectors.EVENT_READ, "stderr")
         while selected.get_map() or proc.poll() is None:
+            signature_step(label, "capture-timeout")
             need(time.monotonic() <= deadline)
             if image is not None and proc.poll() is None:
+                signature_step(label, "map-sample")
                 obs = read_maps(proc.pid, image, allowed, system, seen)
                 if obs is not None:
                     b, found = obs
+                    signature_step(label, "map-birth")
                     need(birth in (None, b))
                     birth = b
                     loaded.update(found)
                     samples += 1
+            signature_step(label, "capture")
             for key, _ in selected.select(timeout=0.01):
                 chunk = os.read(key.fileobj.fileno(), min(65536, CAP + 1 - len(output[key.data])))
                 if not chunk:
                     selected.unregister(key.fileobj)
                 else:
                     output[key.data].extend(chunk)
+                    signature_step(label, "stream-size")
                     need(len(output[key.data]) <= CAP)
+        signature_step(label, "process-wait")
         rc = proc.wait(timeout=1)
     except BaseException:
         reason = "hold"
@@ -510,6 +628,14 @@ def run(label, argv, cwd, env, receipts, deadline_seconds, *, image=None, allowe
     # After direct exit, a numeric group probe is observation only. Unknown
     # descendants or denied observation are sticky HOLD with no successor.
     out, err = bytes(output["stdout"]), bytes(output["stderr"])
+    if label == "package-signature":
+        signature_metrics = signature_counts(
+            out, err, rc=rc, retired=retired, samples=samples, required_missing=len(set(required) - loaded)
+        )
+        if not retired:
+            signature_step(label, "retirement")
+        elif reason == "natural":
+            signature_step(label, "receipt")
     # Private receipt only; no stderr text, paths or hashes printed publicly.
     receipt = {
         "label": label,
@@ -529,11 +655,16 @@ def run(label, argv, cwd, env, receipts, deadline_seconds, *, image=None, allowe
     write_owned(RECEIPT_ROOT / (label + ".stdout"), out)
     write_owned(RECEIPT_ROOT / (label + ".stderr"), err)
     save_json(RECEIPT_ROOT / (label + ".command.json"), receipt)
+    if reason == "natural" and retired:
+        signature_step(label, "command")
     need(reason == "natural" and retired and rc == 0 and len(out) <= CAP and len(err) <= CAP)
     if image is not None:
+        signature_step(label, "required-maps")
         need(samples > 0 and set(required) <= loaded)
+        signature_step(label, "system-recheck")
         for key, identity in system.items():
             need(system_role(key)[1] == identity)
+    signature_step(label, "return")
     return out, err
 
 
@@ -693,7 +824,7 @@ def fixture_snapshot(root, expected, git, env, receipts, label):
     listed = g("ls-files", "-z")
     need(listed == b"".join(name.encode("ascii") + b"\0" for name in sorted(expected)))
     commit = g("cat-file", "commit", sha)
-    need(hashlib.sha1(b"commit " + str(len(commit)).encode("ascii") + b"\0" + commit).hexdigest() == sha)
+    need(commit_id(commit) == sha)
     for name, body in paths.items():
         need(g("show", sha + ":" + name) == body)
     return sha, paths
@@ -787,12 +918,12 @@ def main():
     actors_test.TEST_ROOT = root / "tmp"
     before_tests = inventory(verified, 32, 4 * MIB)
     actor_suite = unittest.defaultTestLoader.loadTestsFromModule(actors_test)
-    need(actor_suite.countTestCases() == 8)
+    need(actor_suite.countTestCases() == 10)
     actor_stream = io.StringIO()
     actor_result = unittest.TextTestRunner(stream=actor_stream, verbosity=2).run(actor_suite)
     write_owned(root / "receipts" / "actor-tests.txt", actor_stream.getvalue().encode("utf-8"))
     need(
-        actor_result.testsRun == 8
+        actor_result.testsRun == 10
         and actor_result.wasSuccessful()
         and not actor_result.skipped
         and inventory(verified, 32, 4 * MIB) == before_tests
@@ -890,6 +1021,7 @@ def main():
         out, err = run(label, [dotnet, *args], root / "cwd", env, receipts, 60)
         need(not err and validator(out))
     mark("package-signature")
+    signature_step("package-signature", "preparation")
     config = ET.Element("configuration")
     sources = ET.SubElement(config, "packageSources")
     ET.SubElement(sources, "clear")
@@ -919,13 +1051,17 @@ def main():
     # A successful command with any explicit NuGet warning/error is not an
     # adequate signature admission. Require the documented success line and
     # preserve the ordinary private complete stdout. No issuer pin inferred.
+    signature_step("package-signature", "stdout-decode")
     text = signature_out.decode("utf-8", "strict")
-    need(
-        not signature_err
-        and text.splitlines().count("Successfully verified package 'Microsoft.CST.DevSkim.CLI.1.0.100'.") == 1
-        and not re.search(r"(?im)\b(?:warning|error)\b|\bNU[0-9]{4}\b", text)
-        and read_role(nupkg, NUPKG_BYTES) == nupkg_id
-    )
+    signature_step("package-signature", "stderr")
+    need(not signature_err)
+    signature_step("package-signature", "success-line")
+    need(text.splitlines().count("Successfully verified package 'Microsoft.CST.DevSkim.CLI.1.0.100'.") == 1)
+    signature_step("package-signature", "warning-or-error")
+    need(not re.search(r"(?im)\b(?:warning|error)\b|\bNU[0-9]{4}\b", text))
+    signature_step("package-signature", "package-recheck")
+    need(read_role(nupkg, NUPKG_BYTES) == nupkg_id)
+    signature_step("package-signature", "complete")
     mark("tool-install")
     _, install_err = run(
         "tool-install",
@@ -1090,7 +1226,7 @@ def main():
         },
     )
     print(
-        "DEVSKIM_KNOWN_R1 state=COMPLETE fixtures=3 pure_actor_tests=8 pure_report_tests=5 "
+        "DEVSKIM_KNOWN_R1 state=COMPLETE fixtures=3 pure_actor_tests=10 pure_report_tests=5 "
         "sdk=10.0.405 runtime=10.0.16 tool=1.0.100 selected_roles=97 all_package_tool_roles=295 "
         "partition_authorized=false repository_coverage=UNASSESSED",
         flush=True,
@@ -1101,5 +1237,7 @@ if __name__ == "__main__":
     try:
         main()
     except Exception:
+        if phase == "package-signature":
+            print(signature_hold_marker(), flush=True)
         print("DEVSKIM_KNOWN_R1 state=HOLD phase=" + phase + " repository_coverage=UNASSESSED", flush=True)
         raise SystemExit(78) from None

@@ -38,7 +38,9 @@ def need(ok: bool, label: str) -> None:
 def native_blob(raw: bytes, kind: int) -> str:
     need(type(raw) is bytes and type(kind) is int and kind in (40, 64), "native-blob-profile")
     prefix = b"blob " + str(len(raw)).encode("ascii") + b"\0"
-    hasher = hashlib.sha1() if kind == 40 else hashlib.sha256()
+    # SHA1 here is a native Git object-format identity only; the source profile
+    # independently pins actual content SHA256. Git-SHA256 remains unchanged.
+    hasher = hashlib.sha1(usedforsecurity=False) if kind == 40 else hashlib.sha256()
     hasher.update(prefix)
     hasher.update(raw)
     return hasher.hexdigest()

@@ -13,6 +13,7 @@ from collections import Counter
 import devskim_lossless_sharder as shard
 import devskim_shadow_join as join
 import devskim_source_geometry as geo
+
 from tools import devskim_report as normalizer
 
 DRIVER = ("devskim", "Microsoft DevSkim Command Line Interface", "1.0.100+ea92e6f3cc")

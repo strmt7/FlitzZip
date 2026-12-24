@@ -40,7 +40,9 @@ def sha(data: bytes) -> str:
 
 
 def native_blob(data: bytes) -> str:
-    return hashlib.sha1(f"blob {len(data)}\0".encode("ascii") + data).hexdigest()
+    # Compatibility with the exact upstream Git-SHA1 object roster only.
+    # Separate SHA256 and whole-package identity checks remain mandatory.
+    return hashlib.sha1(f"blob {len(data)}\0".encode("ascii") + data, usedforsecurity=False).hexdigest()
 
 
 def span(data: bytes, pos: int, length: int) -> bytes:

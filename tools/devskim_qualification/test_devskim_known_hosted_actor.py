@@ -15,6 +15,8 @@ from pathlib import Path
 from unittest import mock
 
 import devskim_known_hosted_actor as actor
+import devskim_package_metadata as package
+import devskim_source_geometry as geometry
 
 TEST_ROOT = None
 
@@ -64,6 +66,65 @@ class FakeResponse(io.BytesIO):
 
 
 class KnownHostedActorTests(unittest.TestCase):
+    def test_native_git_identity_is_separate_from_content_sha256(self):
+        blob = b"Flitz public Git identity contract v1\n"
+        commit = (
+            b"tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904\n"
+            b"author Known Fixture <fixture@example.invalid> 1760000000 +0000\n"
+            b"committer Known Fixture <fixture@example.invalid> 1760000000 +0000\n\n"
+            b"Public native identity only.\n"
+        )
+        git_sha1 = "34dc4ff3005705f9b9b9842eb395d5e81f94d940"
+        content_sha256 = "07a3e5bbc745b42e6155ddc55da86f8a77e877a550eddb5a2e8b6bec3b74a876"
+        self.assertEqual(actor.blob_id(blob), git_sha1)
+        self.assertEqual(package.native_blob(blob), git_sha1)
+        self.assertEqual(geometry.native_blob(blob, 40), git_sha1)
+        self.assertEqual(
+            geometry.native_blob(blob, 64), "a0b519f8fedf2fd8d3bcedbd635a6aaa2cf138167c2b240ac25ebf58c4278bbf"
+        )
+        self.assertEqual(actor.bytes_id(blob), (38, content_sha256))
+        self.assertEqual(package.sha(blob), content_sha256)
+        self.assertEqual(actor.commit_id(commit), "4a6e29723d9d3ce6849036735f4f5c2c1fdaa83f")
+        self.assertEqual(
+            actor.bytes_id(commit), (207, "d0a192087a1a66493d22b90a3ff9b4aced1d48714c24b2916dbb01856a0cab8d")
+        )
+        altered = blob + b"!"
+        self.assertNotEqual(actor.blob_id(altered), git_sha1)
+        self.assertNotEqual(package.sha(altered), content_sha256)
+
+    def test_signature_diagnostics_are_closed_numeric(self):
+        success = b"Successfully verified package 'Microsoft.CST.DevSkim.CLI.1.0.100'.\n"
+        evidence = b"warning NU3018: PRIVATE CERTIFICATE SOURCE\nerror NU3042: PRIVATE URL\nNU3999\n"
+        metrics = actor.signature_counts(success, evidence, rc=1, retired=True, samples=4, required_missing=1)
+        self.assertEqual(set(metrics), set(actor.SIGNATURE_METRIC_KEYS))
+        self.assertEqual(metrics["success_lines"], 1)
+        self.assertEqual(metrics["warning_error_tokens"], 5)
+        self.assertEqual(metrics["nu3018"], 1)
+        self.assertEqual(metrics["nu3042"], 1)
+        self.assertEqual(metrics["other_nu3xxx"], 1)
+        with (
+            mock.patch.object(actor, "signature_step_name", "command"),
+            mock.patch.object(actor, "signature_metrics", metrics),
+        ):
+            marker = actor.signature_hold_marker()
+            self.assertTrue(marker.startswith("DEVSKIM_KNOWN_SIGNATURE_R4 state=HOLD step=command rc=1"))
+            self.assertNotIn("PRIVATE", marker)
+            self.assertNotIn("CERTIFICATE", marker)
+            self.assertNotIn("URL", marker)
+            self.assertEqual(len(marker.split()), 3 + len(actor.SIGNATURE_METRIC_KEYS))
+        for out, err, retired, expected in (
+            (b"\xff", b"", True, 0),
+            (success, evidence, False, -1),
+            (b"x" * (actor.CAP + 1), b"", True, -1),
+        ):
+            result = actor.signature_counts(out, err, rc=0, retired=retired, samples=0, required_missing=2)
+            self.assertEqual(result["utf8"], expected)
+            self.assertEqual(result["success_lines"], -1)
+        for kwargs in ({"retired": 1}, {"samples": -1}, {"required_missing": 65}):
+            args = {"rc": 0, "retired": True, "samples": 1, "required_missing": 0} | kwargs
+            with self.assertRaises(ValueError):
+                actor.signature_counts(b"", b"", **args)
+
     def test_exact_relative_roster(self):
         self.assertEqual(
             actor.rel("sdk/10.0.405/AppHostTemplate/apphost"), Path("sdk/10.0.405/AppHostTemplate/apphost")

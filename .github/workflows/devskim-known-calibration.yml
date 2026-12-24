@@ -98,8 +98,8 @@ jobs:
                                       stdin=subprocess.DEVNULL, capture_output=True, timeout=30, check=False)
               assert result.returncode == 0 and not result.stderr
               raw = result.stdout
-              assert len(raw) == 43949 and hashlib.sha256(raw).hexdigest() == "7dd749ee2136298e2d16d981bc2745e604af87cfddced9302a45620d36038323"
-              assert hashlib.sha1(b"blob "+str(len(raw)).encode("ascii")+b"\0"+raw).hexdigest() == "b3b2bd265ca3e6890c58f88bdc6ad8c032663814"
+              assert len(raw) == 48771 and hashlib.sha256(raw).hexdigest() == "2133c48e819b3cb78deb208601a24574ce1ad8106820a744f67a0781ec7a621f"
+              assert hashlib.sha1(b"blob "+str(len(raw)).encode("ascii")+b"\0"+raw, usedforsecurity=False).hexdigest() == "f33182803da30a0a5279542aec4bc4cf61a348da"
           except Exception:
               print("DEVSKIM_KNOWN_R1 state=HOLD phase=launcher repository_coverage=UNASSESSED", flush=True)
               raise SystemExit(78) from None
