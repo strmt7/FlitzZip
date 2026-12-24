@@ -117,6 +117,11 @@ on:
 permissions:
   contents: read
 
+# Bound concurrent package runs without cancelling a live main qualification.
+concurrency:
+  group: cpu-package-validation-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   restore:
     name: Restore using the portable and installed CPU packages
@@ -133,6 +138,10 @@ jobs:
       - name: Run CPU correctness with the build receipt
         shell: pwsh
         run: tools/test.ps1 -Configuration Release -CorrectnessOnly -CpuOnlyValidation
+      - name: Require reviewed zero-fee WiX binary eligibility
+        shell: pwsh
+        run: |
+          throw 'HOLD: WiX binary OSMF terms do not establish unconditional zero-fee commercial eligibility; MSI validation is unassessed.'
       - name: Set up the WiX runtime
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:

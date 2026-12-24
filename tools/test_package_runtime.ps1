@@ -29,6 +29,15 @@ function Test-WixVersionAdmission {
         Assert-FlitzZipWixVersion -Output @('7.0.1+642f1a0') -ExitCode 17 -Expected $tool.CliVersion
     }
     Assert-RuntimeRejected { Resolve-FlitzZipWix -RepoRoot $fixture }
+    $previousAcceptance = $env:FLITZZIP_ACCEPT_WIX_OSMF_EULA
+    try {
+        foreach ($candidate in @('', 'wix7', 'unverified')) {
+            $env:FLITZZIP_ACCEPT_WIX_OSMF_EULA = $candidate
+            Assert-RuntimeRejected -ExpectedMessage 'HOLD: WiX binary OSMF terms' -Action {
+                Assert-FlitzZipWixZeroFeeAdmission
+            }
+        }
+    } finally { $env:FLITZZIP_ACCEPT_WIX_OSMF_EULA = $previousAcceptance }
 }
 
 # Purpose: Reject a missing, invalid or redirected UI assembly before CPack can load it.

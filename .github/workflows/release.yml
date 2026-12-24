@@ -158,6 +158,10 @@ jobs:
           if ($env:CREATE_MSI -notin @("true", "false")) {
               throw "create_msi must be true or false."
           }
+          # EULA acceptance alone cannot establish unconditional zero-fee eligibility.
+          if ($env:CREATE_MSI -eq "true") {
+              throw 'HOLD: WiX binary OSMF terms do not establish unconditional zero-fee commercial eligibility; MSI validation is unassessed.'
+          }
           if ($env:CREATE_MSI -eq "true" -and $env:WIX_OSMF_EULA_ID -ne "wix7") {
               throw "Set repository variable WIX_OSMF_EULA_ID to wix7 after accepting the WiX v7 OSMF EULA."
           }

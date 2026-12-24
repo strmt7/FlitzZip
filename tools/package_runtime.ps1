@@ -354,6 +354,13 @@ function Assert-FlitzZipWixVersion {
     }
 }
 
+# Purpose: Refuse the maintained WiX binary route until unconditional zero-fee eligibility is reviewed.
+# Inputs: None; accepting an EULA or setting an environment variable cannot authorize this route.
+# Outputs: A fixed terminating HOLD; does not execute or acquire any external tool.
+function Assert-FlitzZipWixZeroFeeAdmission {
+    throw 'HOLD: WiX binary OSMF terms do not establish unconditional zero-fee commercial eligibility; MSI validation is unassessed.'
+}
+
 # Purpose: Resolve only the pinned checkout-owned tool and validate its actual process output.
 # Inputs: RepoRoot owns the versioned cache. Outputs: Qualified wix.exe; never a global-tool fallback.
 function Resolve-FlitzZipWix {
@@ -366,6 +373,7 @@ function Resolve-FlitzZipWix {
         if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'WiX tool cache is redirected.' }
     }
     if ($item.PSIsContainer) { throw 'WiX tool is not a regular executable.' }
+    Assert-FlitzZipWixZeroFeeAdmission
     $output = @(& $tool.Path --version 2>&1)
     Assert-FlitzZipWixVersion -Output $output -ExitCode $LASTEXITCODE -Expected $tool.CliVersion
     return $tool.Path

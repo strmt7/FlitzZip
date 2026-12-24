@@ -9,6 +9,7 @@ $repo = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot 'cmake_toolchain.ps1')
 . (Join-Path $PSScriptRoot 'version.ps1')
 . (Join-Path $PSScriptRoot 'package_runtime.ps1')
+Assert-FlitzZipWixZeroFeeAdmission
 Import-Module (Join-Path $PSScriptRoot 'msi_database.psm1') -Force
 Import-Module (Join-Path $PSScriptRoot 'msi_process.psm1') -Force
 if ($Full -and -not $DisposableMachine) { throw 'Real MSI lifecycle requires -DisposableMachine on an isolated VM/runner.' }

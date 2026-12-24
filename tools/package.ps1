@@ -13,6 +13,7 @@ $stage = Join-Path $repo "out\install-$Configuration"
 . (Join-Path $PSScriptRoot "version.ps1")
 . (Join-Path $PSScriptRoot "cmake_toolchain.ps1")
 . (Join-Path $PSScriptRoot "package_runtime.ps1")
+if ($CreateMsi) { Assert-FlitzZipWixZeroFeeAdmission }
 Import-Module (Join-Path $PSScriptRoot 'msi_database.psm1') -Force
 
 $PackageVersion = Resolve-FlitzZipPackageVersion -RepoRoot $repo -RequestedVersion $PackageVersion
@@ -24,6 +25,7 @@ $package = Join-Path $repo "out\$packageBase-portable.zip"
 # Outputs: Accepts the configured EULA for the current user profile or throws when the repository variable is absent.
 function Confirm-WixEula {
     param([string]$WixPath)
+    Assert-FlitzZipWixZeroFeeAdmission
     if ($env:FLITZZIP_ACCEPT_WIX_OSMF_EULA -ne "wix7") {
         throw "MSI packaging with WiX v7 requires FLITZZIP_ACCEPT_WIX_OSMF_EULA=wix7 after accepting the WiX OSMF EULA."
     }
@@ -38,6 +40,7 @@ function Confirm-WixEula {
 # Outputs: Makes `WixToolset.UI.wixext` available to WiX or throws on install failure.
 function Install-WixUiExtension {
     param([string]$WixPath, [string]$Extension)
+    Assert-FlitzZipWixZeroFeeAdmission
     & $WixPath extension add --global $Extension
     if ($LASTEXITCODE -ne 0) {
         throw "WiX UI extension installation failed."

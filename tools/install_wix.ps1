@@ -8,6 +8,7 @@ param(
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
 . (Join-Path $PSScriptRoot "package_runtime.ps1")
+Assert-FlitzZipWixZeroFeeAdmission
 $tool = Get-FlitzZipWixToolchain -RepoRoot $repo
 if ($Version -cne $tool.Version) { throw "WiX installer and shared toolchain pins disagree." }
 $toolPath = Split-Path -Parent $tool.Path
