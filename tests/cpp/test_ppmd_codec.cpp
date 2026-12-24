@@ -126,6 +126,55 @@ TEST_CASE(flzip_cpu_ppmd_progress_cancellation) {
     REQUIRE_EQ(restored, source);
 }
 
+// Purpose: Cover cancellation before input, after the last first-trial window,
+// and at the first next trial, followed by new exact frames and failed reads.
+// Inputs: The fixed independent order-six fixture and three actual checkpoints.
+// Outputs: Original cancellation, exact incumbent bytes after every abort,
+// a refused truncated frame, and two separate exact decoder recoveries.
+TEST_CASE(flzip_cpu_ppmd_stream_binding_rundown) {
+    const auto source = conditional_source(512U * 1024U);
+    const auto expected = flitzzip::select_native_ppmd_payload(source, source.size());
+    REQUIRE_TRUE(expected.has_value());
+    REQUIRE_EQ(expected->size(), 145862U);
+    REQUIRE_EQ(expected->front(), std::byte{6});
+    constexpr std::array<unsigned, 4> orders{6U, 8U, 10U, 12U};
+    for (const auto cut : {1U, 8U, 9U}) {
+        unsigned calls = 0U;
+        const flitzzip::ProgressCheckpoint stop = [&] {
+            if (++calls == cut) {
+                throw flitzzip::ArchiveError("PPMd stream binding cancellation");
+            }
+        };
+        bool cancelled = false;
+        try {
+            (void)flitzzip::select_native_ppmd_payload_with_orders(source, source.size(), orders, &stop);
+        } catch (const flitzzip::ArchiveError& error) {
+            cancelled = std::string_view(error.what()) == "PPMd stream binding cancellation";
+        }
+        REQUIRE_TRUE(cancelled);
+        REQUIRE_EQ(calls, cut);
+        const auto actual = flitzzip::select_native_ppmd_payload_with_orders(source, source.size(), orders);
+        REQUIRE_EQ(actual, expected);
+        std::vector<std::byte> output(source.size());
+        flitzzip::restore_native_ppmd_payload(*actual, output);
+        REQUIRE_EQ(output, source);
+    }
+    auto truncated = *expected;
+    truncated.pop_back();
+    std::vector<std::byte> output(source.size());
+    std::size_t refused = 0U;
+    for (unsigned attempt = 0U; attempt < 2U; ++attempt) {
+        try {
+            flitzzip::restore_native_ppmd_payload(truncated, output);
+        } catch (const flitzzip::ArchiveError&) {
+            ++refused;
+        }
+        flitzzip::restore_native_ppmd_payload(*expected, output);
+        REQUIRE_EQ(output, source);
+    }
+    REQUIRE_EQ(refused, 2U);
+}
+
 // Purpose: Preserve deterministic model tiers and sequential transient workspace admission across exact boundaries.
 // Inputs: Eligible extents and the same previous portfolio with or without the PPMd candidate.
 // Outputs: Source-sized model bound, no extra encode admission for sequential models and unchanged tails.

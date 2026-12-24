@@ -20,34 +20,14 @@ std::uint64_t model_workspace(std::size_t extent) {
     return native_ppmd_model_bytes(extent) + kModelFixedBytes;
 }
 
-class PpmdModel {
-  public:
-    // Purpose: Own one SDK model and its bounded allocator for sequential independent trials.
-    // Inputs: Exact admitted decoded extent. Outputs: Fully allocated model or throws.
-    explicit PpmdModel(std::size_t extent) : allocator_(model_workspace(extent)) {
-        Ppmd7_Construct(&model_);
-        if (!Ppmd7_Alloc(&model_, native_ppmd_model_bytes(extent), &allocator_)) {
-            throw ArchiveError("native PPMd model allocation failed");
-        }
-    }
-    PpmdModel(const PpmdModel&) = delete;
-    PpmdModel& operator=(const PpmdModel&) = delete;
-    ~PpmdModel() {
-        Ppmd7_Free(&model_, &allocator_);
-    }
-
-    [[nodiscard]] CPpmd7& get() noexcept {
-        return model_;
-    }
-
-  private:
-    BoundedSdkAllocator allocator_;
-    CPpmd7 model_;
-};
-
 class PpmdRangeOutput final : public IByteOut {
   public:
-    explicit PpmdRangeOutput(std::span<std::byte> destination) : IByteOut{write}, destination_(destination) {}
+    PpmdRangeOutput() : IByteOut{write} {}
+    void reset(std::span<std::byte> destination) noexcept {
+        destination_ = destination;
+        size_ = 0U;
+        overflow_ = false;
+    }
     [[nodiscard]] auto size() const noexcept {
         return size_;
     }
@@ -74,7 +54,12 @@ class PpmdRangeOutput final : public IByteOut {
 
 class PpmdRangeInput final : public IByteIn {
   public:
-    explicit PpmdRangeInput(std::span<const std::byte> source) : IByteIn{read}, source_(source) {}
+    PpmdRangeInput() : IByteIn{read} {}
+    void reset(std::span<const std::byte> source) noexcept {
+        source_ = source;
+        position_ = 0U;
+        exhausted_ = false;
+    }
     [[nodiscard]] bool exhausted() const noexcept {
         return exhausted_;
     }
@@ -99,6 +84,69 @@ class PpmdRangeInput final : public IByteIn {
     bool exhausted_ = false;
 };
 
+// Each native range operation borrows bytes only while this binding exists.
+// The callback object itself belongs to the nonmovable model owner; clearing
+// both the SDK stream pointer and the borrowed span also covers overflow and
+// checkpoint unwinding. No short-lived stack callback is stored in the model.
+template <typename Range, typename Adapter> class PpmdStreamBinding {
+  public:
+    template <typename Span>
+    PpmdStreamBinding(Range& range, Adapter& adapter, Span bytes) noexcept : range_(range), adapter_(adapter) {
+        adapter_.reset(bytes);
+        range_.Stream = &adapter_;
+    }
+    PpmdStreamBinding(const PpmdStreamBinding&) = delete;
+    PpmdStreamBinding& operator=(const PpmdStreamBinding&) = delete;
+    ~PpmdStreamBinding() {
+        range_.Stream = nullptr;
+        adapter_.reset({});
+    }
+    [[nodiscard]] Adapter& stream() noexcept {
+        return adapter_;
+    }
+
+  private:
+    Range& range_;
+    Adapter& adapter_;
+};
+
+class PpmdModel {
+  public:
+    // Purpose: Own one SDK model, its callback objects and its bounded
+    // allocator for sequential independent trials without repeated allocation.
+    // Inputs: Exact admitted decoded extent. Outputs: Fully allocated model or throws.
+    explicit PpmdModel(std::size_t extent) : allocator_(model_workspace(extent)) {
+        Ppmd7_Construct(&model_);
+        if (!Ppmd7_Alloc(&model_, native_ppmd_model_bytes(extent), &allocator_)) {
+            throw ArchiveError("native PPMd model allocation failed");
+        }
+    }
+    PpmdModel(const PpmdModel&) = delete;
+    PpmdModel& operator=(const PpmdModel&) = delete;
+    ~PpmdModel() {
+        Ppmd7_Free(&model_, &allocator_);
+    }
+
+    [[nodiscard]] CPpmd7& get() noexcept {
+        return model_;
+    }
+
+    [[nodiscard]] auto bind_output(std::span<std::byte> destination) noexcept {
+        model_.rc.enc = CPpmd7z_RangeEnc{};
+        return PpmdStreamBinding(model_.rc.enc, output_, destination);
+    }
+    [[nodiscard]] auto bind_input(std::span<const std::byte> source) noexcept {
+        model_.rc.dec = CPpmd7_RangeDec{};
+        return PpmdStreamBinding(model_.rc.dec, input_, source);
+    }
+
+  private:
+    BoundedSdkAllocator allocator_;
+    CPpmd7 model_;
+    PpmdRangeOutput output_;
+    PpmdRangeInput input_;
+};
+
 // Purpose: Limit context-model trials to a fixed, distributed byte-level text score.
 // Inputs: Stable admitted source. Outputs: True when at least 85% of eight 1 KiB samples are printable/whitespace.
 bool ppmd_trial_eligible(std::span<const std::byte> source) noexcept {
@@ -118,11 +166,12 @@ bool ppmd_trial_eligible(std::span<const std::byte> source) noexcept {
 // Purpose: Encode one complete PPMd range frame within the actual incumbent size ceiling.
 // Inputs: Reusable model, source, order, exclusive raw-frame span and borrowed checkpoint.
 // Outputs: Exact raw byte count or empty on overflow; only complete flushed frames can win.
-std::optional<std::size_t> encode_ppmd_trial(CPpmd7& model, std::span<const std::byte> source, unsigned order,
+std::optional<std::size_t> encode_ppmd_trial(PpmdModel& owner, std::span<const std::byte> source, unsigned order,
                                              std::span<std::byte> destination, const ProgressCheckpoint* checkpoint) {
-    PpmdRangeOutput output(destination);
+    auto& model = owner.get();
     Ppmd7_Init(&model, order);
-    model.rc.enc.Stream = &output;
+    auto binding = owner.bind_output(destination);
+    const auto& output = binding.stream();
     Ppmd7z_Init_RangeEnc(&model);
     const auto* bytes = reinterpret_cast<const Byte*>(source.data());
     for (std::size_t offset = 0; offset < source.size();) {
@@ -177,8 +226,7 @@ std::optional<std::vector<std::byte>> select_ppmd_trials(std::span<const std::by
             continue;
         }
         const auto raw_limit = ceiling - (prefer_equal ? 1U : 2U);
-        const auto raw =
-            encode_ppmd_trial(owner.get(), source, order, std::span(trial).subspan(1U, raw_limit), checkpoint);
+        const auto raw = encode_ppmd_trial(owner, source, order, std::span(trial).subspan(1U, raw_limit), checkpoint);
         if (raw) {
             trial.front() = static_cast<std::byte>(order);
             ceiling = *raw + 1U;
@@ -223,9 +271,9 @@ void restore_native_ppmd_payload(std::span<const std::byte> payload, std::span<s
     validate_native_ppmd_header(block, payload);
     PpmdModel owner(output.size());
     auto& model = owner.get();
-    PpmdRangeInput input(payload.subspan(kNativePpmdPrefixBytes));
     Ppmd7_Init(&model, std::to_integer<unsigned>(payload.front()));
-    model.rc.dec.Stream = &input;
+    auto binding = owner.bind_input(payload.subspan(kNativePpmdPrefixBytes));
+    const auto& input = binding.stream();
     if (!Ppmd7z_RangeDec_Init(&model.rc.dec) || input.exhausted()) {
         throw ArchiveError("native PPMd range initialization failed");
     }
