@@ -1,4 +1,4 @@
-"""Manual public-hosted known DevSkim calibration; never scan the product tree.
+"""Public-hosted maintained known DevSkim calibration; never scan the product tree.
 
 Original source-only actor. Independently frozen publisher identities and exact
 known fixtures. No SARIF or raw/metadata-path/hash publication, no category
@@ -103,9 +103,9 @@ PINS = {
         "8cb179cdb69492ba3b8285e61a67fc1fbfe82cb2",
     ),
     "tools/devskim_qualification/test_devskim_known_hosted_actor.py": (
-        14096,
-        "939a4a0dcabb898de5604f352f181b1da774021db99bddcbd243680f1e03f1b1",
-        "05687c7a13ce6eebb77b945813c5f189748533f8",
+        18078,
+        "998b7002339168a0c21bc37e0afb3e40258f2da16c72a57976336cc9664be677",
+        "496dd1f63074476fec0d55ef40252440d842b800",
     ),
     "tools/devskim_report.py": (
         20108,
@@ -288,6 +288,67 @@ def blob_id(body):
 def commit_id(body):
     # Preserve the synthetic repository native SHA1 commit identity, not a signature.
     return hashlib.sha1(b"commit " + str(len(body)).encode("ascii") + b"\0" + body, usedforsecurity=False).hexdigest()
+
+
+def calibration_delivery(event, head, before, after, flags):
+    # Provider metadata only. Manual admission still requires its reviewed
+    # expected head; push admits only a nonforce ordinary existing-main pair.
+    need(type(head) is str and re.fullmatch(r"[0-9a-f]{40}", head) and head != "0" * 40)
+    need(all(type(value) is str for value in (event, before, after, flags)))
+    if event == "workflow_dispatch":
+        need(before == after == flags == "")
+        return None
+    need(
+        event == "push"
+        and flags == "false:false:false"
+        and re.fullmatch(r"[0-9a-f]{40}", before)
+        and before != "0" * 40
+        and before != head
+        and after == head
+    )
+    return before
+
+
+def calibration_paths():
+    return tuple(
+        sorted(
+            (
+                *PINS,
+                "tools/devskim_qualification/devskim_known_hosted_actor.py",
+                ".github/workflows/devskim-known-calibration.yml",
+            )
+        )
+    )
+
+
+def push_selection(current, previous, changed, head, before):
+    # Exact first-parent native identity and complete changed-path metadata.
+    # Every changed path must be in the maintained roster; no source body or raw public output.
+    need(
+        type(current) is type(previous) is type(changed) is bytes
+        and 0 < len(current) <= CAP
+        and 0 < len(previous) <= CAP
+        and type(head) is type(before) is str
+        and re.fullmatch(r"[0-9a-f]{40}", head)
+        and re.fullmatch(r"[0-9a-f]{40}", before)
+        and head != before
+        and commit_id(current) == head
+        and commit_id(previous) == before
+    )
+    header, separator, _ = current.partition(b"\n\n")
+    lines = header.split(b"\n")
+    need(
+        separator == b"\n\n"
+        and len(lines) >= 2
+        and re.fullmatch(rb"tree [0-9a-f]{40}", lines[0])
+        and lines[1] == b"parent " + before.encode("ascii")
+        and [row for row in lines if row.startswith(b"parent ")] == [lines[1]]
+    )
+    allowed = tuple(path.encode("ascii") for path in calibration_paths())
+    need(0 < len(changed) <= 4096 and changed.endswith(b"\0"))
+    rows = changed[:-1].split(b"\0")
+    need(0 < len(rows) <= len(allowed) and len(rows) == len(set(rows)) and all(row in allowed for row in rows))
+    return len(rows)
 
 
 def stamp(value):
@@ -846,7 +907,7 @@ def main():
         and field("RUNNER_OS") == "Linux"
         and field("RUNNER_ARCH") == "X64"
         and field("GITHUB_REPOSITORY") == "strmt7/FlitzZip"
-        and field("GITHUB_EVENT_NAME") == "workflow_dispatch"
+        and field("GITHUB_EVENT_NAME") in ("workflow_dispatch", "push")
         and field("GITHUB_REF") == "refs/heads/main"
         and field("GITHUB_RUN_ATTEMPT") == "1"
         and field("FLITZ_KNOWN_PUBLIC") == "public:false"
@@ -860,6 +921,13 @@ def main():
         and re.fullmatch(r"[0-9]{1,32}", run_id)
         and "GH_TOKEN" not in os.environ
         and "GITHUB_TOKEN" not in os.environ
+    )
+    push_before = calibration_delivery(
+        field("GITHUB_EVENT_NAME"),
+        head,
+        os.environ.get("FLITZ_KNOWN_PUSH_BEFORE", ""),
+        os.environ.get("FLITZ_KNOWN_PUSH_AFTER", ""),
+        os.environ.get("FLITZ_KNOWN_PUSH_FLAGS", ""),
     )
     workspace = regular_root(Path(field("GITHUB_WORKSPACE")))
     temporary = regular_root(Path(field("RUNNER_TEMP")))
@@ -898,6 +966,31 @@ def main():
         git_read(git, workspace, clean_env, ["rev-parse", "HEAD"], "source-head", receipts)
         == (head + "\n").encode("ascii")
     )
+    if push_before is not None:
+        current_commit = git_read(git, workspace, clean_env, ["cat-file", "commit", head], "push-head", receipts)
+        previous_commit = git_read(
+            git, workspace, clean_env, ["cat-file", "commit", push_before], "push-before", receipts
+        )
+        changed = git_read(
+            git,
+            workspace,
+            clean_env,
+            [
+                "diff-tree",
+                "--no-commit-id",
+                "--name-only",
+                "-z",
+                "-r",
+                "--no-renames",
+                "--no-ext-diff",
+                "--no-textconv",
+                push_before,
+                head,
+            ],
+            "push-paths",
+            receipts,
+        )
+        push_selection(current_commit, previous_commit, changed, head, push_before)
     for name, (size, digest, native) in PINS.items():
         body = git_read(
             git, workspace, clean_env, ["cat-file", "blob", head + ":" + name], "source-" + str(len(receipts)), receipts
@@ -918,12 +1011,12 @@ def main():
     actors_test.TEST_ROOT = root / "tmp"
     before_tests = inventory(verified, 32, 4 * MIB)
     actor_suite = unittest.defaultTestLoader.loadTestsFromModule(actors_test)
-    need(actor_suite.countTestCases() == 10)
+    need(actor_suite.countTestCases() == 12)
     actor_stream = io.StringIO()
     actor_result = unittest.TextTestRunner(stream=actor_stream, verbosity=2).run(actor_suite)
     write_owned(root / "receipts" / "actor-tests.txt", actor_stream.getvalue().encode("utf-8"))
     need(
-        actor_result.testsRun == 10
+        actor_result.testsRun == 12
         and actor_result.wasSuccessful()
         and not actor_result.skipped
         and inventory(verified, 32, 4 * MIB) == before_tests
@@ -1226,7 +1319,7 @@ def main():
         },
     )
     print(
-        "DEVSKIM_KNOWN_R1 state=COMPLETE fixtures=3 pure_actor_tests=10 pure_report_tests=5 "
+        "DEVSKIM_KNOWN_R1 state=COMPLETE fixtures=3 pure_actor_tests=12 pure_report_tests=5 "
         "sdk=10.0.405 runtime=10.0.16 tool=1.0.100 selected_roles=97 all_package_tool_roles=295 "
         "partition_authorized=false repository_coverage=UNASSESSED",
         flush=True,

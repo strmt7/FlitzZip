@@ -1,7 +1,25 @@
 name: DevSkim known fixture calibration
 
-# Public manual development calibration only. Product security jobs unchanged.
+# Public maintained-input synthetic calibration only. Product security jobs unchanged.
 on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/devskim-known-calibration.yml'
+      - 'tools/devskim_provenance.py'
+      - 'tools/devskim_qualification/DevSkim-MIT.txt'
+      - 'tools/devskim_qualification/devskim_known_calibration.py'
+      - 'tools/devskim_qualification/devskim_known_hosted_actor.py'
+      - 'tools/devskim_qualification/devskim_lossless_sharder.py'
+      - 'tools/devskim_qualification/devskim_package_metadata.py'
+      - 'tools/devskim_qualification/devskim_shadow_join.py'
+      - 'tools/devskim_qualification/devskim_source_geometry.py'
+      - 'tools/devskim_qualification/package_profile.json'
+      - 'tools/devskim_qualification/static_rule_profile.json'
+      - 'tools/devskim_qualification/synthetic_rules.json'
+      - 'tools/devskim_qualification/test_devskim_known_calibration.py'
+      - 'tools/devskim_qualification/test_devskim_known_hosted_actor.py'
+      - 'tools/devskim_report.py'
   workflow_dispatch:
     inputs:
       expected_head:
@@ -20,7 +38,11 @@ jobs:
   known:
     name: DevSkim 1.0.100 known fixtures (Linux x64)
     if: >-
-      ${{ github.event_name == 'workflow_dispatch' &&
+      ${{ (github.event_name == 'workflow_dispatch' ||
+           (github.event_name == 'push' &&
+            toJSON(github.event.created) == 'false' &&
+            toJSON(github.event.deleted) == 'false' &&
+            toJSON(github.event.forced) == 'false')) &&
           github.repository == 'strmt7/FlitzZip' &&
           github.ref == 'refs/heads/main' &&
           github.run_attempt == '1' &&
@@ -32,18 +54,43 @@ jobs:
       - name: Require reviewed exact head
         shell: bash
         env:
-          EXPECTED_HEAD: ${{ inputs.expected_head }}
+          EXPECTED_HEAD: ${{ github.event_name == 'push' && github.sha || inputs.expected_head }}
           ACTUAL_HEAD: ${{ github.sha }}
+          FLITZ_KNOWN_PUSH_BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
+          FLITZ_KNOWN_PUSH_AFTER: ${{ github.event_name == 'push' && github.event.after || '' }}
+          FLITZ_KNOWN_PUSH_FLAGS: ${{ github.event_name == 'push' &&
+            format('{0}:{1}:{2}', toJSON(github.event.created), toJSON(github.event.deleted),
+              toJSON(github.event.forced)) || '' }}
         run: |
           set -euo pipefail
           if [[ ! "$EXPECTED_HEAD" =~ ^[0-9a-f]{40}$ || "$EXPECTED_HEAD" != "$ACTUAL_HEAD" ]]; then
             printf '%s\n' 'DEVSKIM_KNOWN_R1 state=HOLD phase=head repository_coverage=UNASSESSED' >&2
             exit 78
           fi
+          case "$GITHUB_EVENT_NAME" in
+            push)
+              if [[ "$FLITZ_KNOWN_PUSH_FLAGS" != 'false:false:false' ||
+                    ! "$FLITZ_KNOWN_PUSH_BEFORE" =~ ^[0-9a-f]{40}$ ||
+                    "$FLITZ_KNOWN_PUSH_BEFORE" == '0000000000000000000000000000000000000000' ||
+                    "$FLITZ_KNOWN_PUSH_BEFORE" == "$EXPECTED_HEAD" ||
+                    "$FLITZ_KNOWN_PUSH_AFTER" != "$EXPECTED_HEAD" ]]; then
+                printf '%s\n' 'DEVSKIM_KNOWN_R1 state=HOLD phase=head repository_coverage=UNASSESSED' >&2
+                exit 78
+              fi
+              ;;
+            workflow_dispatch)
+              if [[ -n "$FLITZ_KNOWN_PUSH_BEFORE$FLITZ_KNOWN_PUSH_AFTER$FLITZ_KNOWN_PUSH_FLAGS" ]]; then
+                printf '%s\n' 'DEVSKIM_KNOWN_R1 state=HOLD phase=head repository_coverage=UNASSESSED' >&2
+                exit 78
+              fi
+              ;;
+            *) exit 78 ;;
+          esac
       - name: Checkout reviewed calibration source only
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
+          fetch-depth: ${{ github.event_name == 'push' && 2 || 1 }}
           persist-credentials: false
           clean: false
           set-safe-directory: false
@@ -60,7 +107,12 @@ jobs:
       - name: Verify original source actors and known fixture scanner
         shell: bash
         env:
-          EXPECTED_HEAD: ${{ inputs.expected_head }}
+          EXPECTED_HEAD: ${{ github.event_name == 'push' && github.sha || inputs.expected_head }}
+          FLITZ_KNOWN_PUSH_BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
+          FLITZ_KNOWN_PUSH_AFTER: ${{ github.event_name == 'push' && github.event.after || '' }}
+          FLITZ_KNOWN_PUSH_FLAGS: ${{ github.event_name == 'push' &&
+            format('{0}:{1}:{2}', toJSON(github.event.created), toJSON(github.event.deleted),
+              toJSON(github.event.forced)) || '' }}
           FLITZ_KNOWN_PUBLIC: ${{ github.event.repository.visibility }}:${{ toJSON(github.event.repository.private) }}
         run: |
           set -euo pipefail
@@ -98,8 +150,8 @@ jobs:
                                       stdin=subprocess.DEVNULL, capture_output=True, timeout=30, check=False)
               assert result.returncode == 0 and not result.stderr
               raw = result.stdout
-              assert len(raw) == 48771 and hashlib.sha256(raw).hexdigest() == "2133c48e819b3cb78deb208601a24574ce1ad8106820a744f67a0781ec7a621f"
-              assert hashlib.sha1(b"blob "+str(len(raw)).encode("ascii")+b"\0"+raw, usedforsecurity=False).hexdigest() == "f33182803da30a0a5279542aec4bc4cf61a348da"
+              assert len(raw) == 52181 and hashlib.sha256(raw).hexdigest() == "76c79cd4e76176ac27d6248ce6f4ec8939d35e9a280137972e982d2b24ee572d"
+              assert hashlib.sha1(b"blob "+str(len(raw)).encode("ascii")+b"\0"+raw, usedforsecurity=False).hexdigest() == "728f23aec1f7616acd0a05a8212d744c2c0b5bc6"
           except Exception:
               print("DEVSKIM_KNOWN_R1 state=HOLD phase=launcher repository_coverage=UNASSESSED", flush=True)
               raise SystemExit(78) from None

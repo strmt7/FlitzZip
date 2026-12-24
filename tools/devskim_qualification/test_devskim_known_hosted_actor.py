@@ -66,6 +66,89 @@ class FakeResponse(io.BytesIO):
 
 
 class KnownHostedActorTests(unittest.TestCase):
+    def test_delivery_metadata_exact_manual_or_ordinary_push(self):
+        head, before = "1" * 40, "2" * 40
+        self.assertIsNone(actor.calibration_delivery("workflow_dispatch", head, "", "", ""))
+        self.assertEqual(actor.calibration_delivery("push", head, before, head, "false:false:false"), before)
+        refuses = [
+            ("pull_request", head, before, head, "false:false:false"),
+            ("workflow_dispatch", head, before, "", ""),
+            ("workflow_dispatch", head, "", head, ""),
+            ("workflow_dispatch", head, "", "", "false:false:false"),
+            ("push", head, "", head, "false:false:false"),
+            ("push", head, "0" * 40, head, "false:false:false"),
+            ("push", head, head, head, "false:false:false"),
+            ("push", head, "A" * 40, head, "false:false:false"),
+            ("push", head, before, before, "false:false:false"),
+            ("push", head, before, head, "true:false:false"),
+            ("push", head, before, head, "false:true:false"),
+            ("push", head, before, head, "false:false:true"),
+            ("push", head, before, head, "false:false:null"),
+            ("push", "0" * 40, before, "0" * 40, "false:false:false"),
+            ("push", head, before, head, None),
+        ]
+        for row in refuses:
+            with self.subTest(row=row), self.assertRaises(ValueError):
+                actor.calibration_delivery(*row)
+
+    def test_exact_push_parent_and_selected_change_roster(self):
+        tree = b"tree 4b825dc642cb6eb9a060e54bf8d69288fbee4904\n"
+        author = (
+            b"author Known Fixture <fixture@example.invalid> 1760000000 +0000\n"
+            b"committer Known Fixture <fixture@example.invalid> 1760000000 +0000\n\n"
+            b"Public test commit only.\n"
+        )
+        previous = tree + author
+        before = actor.commit_id(previous)
+        current = tree + b"parent " + before.encode("ascii") + b"\n" + author
+        head = actor.commit_id(current)
+        paths = actor.calibration_paths()
+        self.assertEqual(len(paths), 15)
+        self.assertEqual(len(set(paths)), 15)
+        self.assertEqual(
+            set(paths),
+            set(actor.PINS)
+            | {
+                ".github/workflows/devskim-known-calibration.yml",
+                "tools/devskim_qualification/devskim_known_hosted_actor.py",
+            },
+        )
+        one, two = (x.encode("ascii") + b"\0" for x in paths[:2])
+        self.assertEqual(actor.push_selection(current, previous, one, head, before), 1)
+        self.assertEqual(actor.push_selection(current, previous, one + two, head, before), 2)
+        for diff in (
+            b"",
+            one[:-1],
+            one + one,
+            b"\0",
+            b"src/other.cpp\0",
+            b"../foreign\0",
+            b"\xff\0",
+            b"x" * 4097,
+            one + b"\0",
+        ):
+            with self.subTest(diff=diff[:20]), self.assertRaises(ValueError):
+                actor.push_selection(current, previous, diff, head, before)
+        for doc in (
+            tree + author,
+            tree + b"parent " + before.encode("ascii") + b"\nparent " + b"3" * 40 + b"\n" + author,
+            tree + b"parent " + b"3" * 40 + b"\n" + author,
+            b"invalid tree\nparent " + before.encode("ascii") + b"\n" + author,
+            tree
+            + b"author Known Fixture <fixture@example.invalid> 1760000000 +0000\n"
+            + b"parent "
+            + before.encode("ascii")
+            + b"\n"
+            + author,
+            tree + b"parent " + before.encode("ascii") + b"\n",
+        ):
+            with self.assertRaises(ValueError):
+                actor.push_selection(doc, previous, one, actor.commit_id(doc), before)
+        with self.assertRaises(ValueError):
+            actor.push_selection(current, previous + b"foreign", one, head, before)
+        with self.assertRaises(ValueError):
+            actor.push_selection(current, previous, one, "4" * 40, before)
+
     def test_native_git_identity_is_separate_from_content_sha256(self):
         blob = b"Flitz public Git identity contract v1\n"
         commit = (
