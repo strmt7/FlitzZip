@@ -141,8 +141,8 @@ void test_palette_transforms() {
                             for (std::size_t row = 0U; row < words; ++row) {
                                 const bool hit = pattern == 0U || (pattern == 1U && row % 3U != 0U);
                                 const auto entry = row % count;
-                                const auto value = hit ? plan.values[entry]
-                                    : ((0x5A5A5A5A5A5A5A00ULL & mask) | (row & 255U));
+                                const auto value =
+                                    hit ? plan.values[entry] : ((0x5A5A5A5A5A5A5A00ULL & mask) | (row & 255U));
                                 append_word(logical, value, plan.width);
                                 unsigned token = 0U;
                                 if (hit) {
