@@ -2,6 +2,7 @@
 
 import io
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -312,7 +313,9 @@ class CppSecurityContracts(unittest.TestCase):
             cpp.main()
         workflow = (cpp.ROOT / ".github/workflows/security-code-scanning.yml").read_text(encoding="utf-8")
         for required in [
-            "needs: cpp-security-plan",
+            "needs: [cpp-security-plan, codeql-license-admission]",
+            "needs: codeql-license-admission",
+            "needs.codeql-license-admission.result == 'success'",
             "needs.cpp-security-plan.result != 'success'",
             "needs.cpp-security-plan.outputs.codeql_cpp != 'false'",
             "codeql_cpp: ${{ steps.cpp_plan.outputs.codeql_cpp }}",
@@ -396,6 +399,35 @@ class CppSecurityContracts(unittest.TestCase):
                 self.assertIn(original, workflow)
                 with self.assertRaisesRegex(ValueError, "C\\+\\+ security"):
                     cpp.validate_workflow(workflow.replace(original, replacement))
+
+    def test_license_hold_cannot_be_bypassed_by_any_analysis_job(self):
+        """Keep the current explicit refusal and every downstream positive admission condition."""
+        workflow = (cpp.ROOT / ".github/workflows/security-code-scanning.yml").read_text(encoding="utf-8")
+        cpp.validate_workflow(workflow)
+        for original, replacement in (
+            ("\n  codeql-license-admission:\n", "\n  renamed-license-job:\n"),
+            ("    permissions: {}\n    steps:\n", "    permissions: {}\n    if: false\n    steps:\n"),
+            ("          exit 78\n", "          exit 0\n"),
+            ("          exit 78\n", "          # exit 78\n"),
+            ("          exit 78\n", "          exit 78\n        continue-on-error: true\n"),
+            ("    needs: [cpp-security-plan, codeql-license-admission]", "    needs: cpp-security-plan"),
+            (
+                "needs.codeql-license-admission.result == 'success'",
+                "needs.codeql-license-admission.result != 'success'",
+            ),
+            ("needs.codeql-license-admission.result == 'success' &&", "true &&"),
+            ("    needs: codeql-license-admission\n", ""),
+            ("    needs: codeql-license-admission\n", "    needs: codeql-license-admission\n    if: always()\n"),
+            ("    needs: codeql-license-admission\n", "    needs: codeql-license-admission\n    needs: []\n"),
+            ("    name: CodeQL C++ (CPU)\n", "    name: CodeQL C++ (CPU)\n    continue-on-error: true\n"),
+            ("    name: CodeQL C++ (HIP host)\n", "    name: CodeQL C++ (HIP host)\n    if: always()\n"),
+        ):
+            self.assertIn(original, workflow)
+            for match in re.finditer(re.escape(original), workflow):
+                with self.subTest(original=original, replacement=replacement, offset=match.start()):
+                    mutated = workflow[: match.start()] + replacement + workflow[match.end() :]
+                    with self.assertRaisesRegex(ValueError, "C\\+\\+ security"):
+                        cpp.validate_workflow(mutated)
 
     def test_shared_analysis_rejects_missing_builds_and_partial_reports(self):
         """Purpose: Retain analysis coverage. Inputs: Shared-step mutations. Outputs: Each loss is rejected."""

@@ -295,16 +295,51 @@ def main() -> None:
     print(json.dumps(plan, sort_keys=True))
 
 
-# Purpose: Reject a workflow that combines incompatible build definitions or silently retires a configuration.
+# Purpose: Reject a workflow that bypasses license admission or silently retires a configuration.
 # Inputs: Actual workflow text, including the shared step and permission definitions.
-# Outputs: Returns on the named CPU/HIP build/category contract; mutations raise and admit both downstream jobs.
+# Outputs: Returns only on the current held admission and both named CPU/HIP build/category contracts.
 def validate_workflow(text: str) -> None:
-    selector_start = text.find("\n  cpp-security-plan:\n")
-    start = text.find("\n  codeql-cpp-cpu:\n")
-    hip_start = text.find("\n  codeql-cpp-hip-host:\n", start)
-    end = text.find("\n  codeql-actions:\n", start)
-    if not 0 <= selector_start < start < hip_start < end:
+    jobs = (
+        "codeql-license-admission",
+        "cpp-security-plan",
+        "codeql-cpp-cpu",
+        "codeql-cpp-hip-host",
+        "codeql-actions",
+        "workflow-security",
+    )
+    headers = [f"\n  {job}:\n" for job in jobs]
+    positions = [text.find(header) for header in headers]
+    if any(text.count(header) != 1 for header in headers) or positions != sorted(positions):
         raise ValueError("C++ security workflow job boundaries changed")
+    admission_start, selector_start, start, hip_start, end, actions_end = positions
+    # This is deliberately the exact current refusal, not a configurable permission.
+    # A future qualified codebase/CLI profile requires a separately reviewed contract.
+    admission = [
+        line.rstrip()
+        for line in text[admission_start:selector_start].splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+    if admission != [
+        "  codeql-license-admission:",
+        "    name: CodeQL license scope admission",
+        "    runs-on: ubuntu-24.04",
+        "    timeout-minutes: 5",
+        "    permissions: {}",
+        "    steps:",
+        "      - name: Require reviewed CodeQL license scope",
+        "        shell: bash",
+        "        run: |",
+        r"          printf '%s\n' 'HOLD: CodeQL source/build profile license eligibility is not established; "
+        "no analysis executed.' >&2",
+        "          exit 78",
+    ]:
+        raise ValueError("C++ security must retain the current visible CodeQL license-scope refusal")
+    actions = text[end:actions_end]
+    if (
+        re.findall(r"(?m)^    needs:.*$", actions) != ["    needs: codeql-license-admission"]
+        or re.search(r"(?m)^    (?:if|continue-on-error):", actions)
+    ):
+        raise ValueError("C++ security must require license admission for Actions analysis")
     selector = " ".join(text[selector_start:start].split())
     if any(
         item not in selector
@@ -322,17 +357,27 @@ def validate_workflow(text: str) -> None:
     ):
         name = re.findall(r"(?m)^    name: (.+)$", job)
         canonical = " ".join(job.split())
+        admission_condition = (
+            "    needs: [cpp-security-plan, codeql-license-admission]\n"
+            "    if: >-\n"
+            "      ${{ !cancelled() && needs.codeql-license-admission.result == 'success' &&\n"
+            "          (needs.cpp-security-plan.result != 'success' ||\n"
+            f"          needs.cpp-security-plan.outputs.{output} != 'false') }}}}\n"
+        )
         required = (
-            "needs: cpp-security-plan",
-            "if: >- ${{ !cancelled() && (needs.cpp-security-plan.result != 'success' || "
-            f"needs.cpp-security-plan.outputs.{output} != 'false') }}}}",
             "runs-on: windows-2022",
             "timeout-minutes: 90",
             f"env: FLITZZIP_CODEQL_CONFIGURATION: {configuration}",
             f"permissions: {reference}cpp-analysis-permissions",
             f"steps: {reference}cpp-analysis-steps",
         )
-        if name != [f"CodeQL C++ ({label})"] or any(item not in canonical for item in required):
+        if (
+            name != [f"CodeQL C++ ({label})"]
+            or job.count(admission_condition) != 1
+            or len(re.findall(r"(?m)^    (?:needs|if):", job)) != 2
+            or re.search(r"(?m)^    continue-on-error:", job)
+            or any(item not in canonical for item in required)
+        ):
             raise ValueError("C++ security must retain both named, fail-closed analysis jobs")
     validate_analysis_steps(text[start:hip_start])
 
