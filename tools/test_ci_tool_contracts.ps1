@@ -91,11 +91,18 @@ Assert-CiContractPlan -Path '.github/workflows/security-code-scanning.yml' -Requ
 # Purpose: Confirm the hosted split cannot lose the old canonical contract or block independent ones.
 # Inputs: The real unexecuted installer plan; outputs a tested ordered split and fixed refusal controls.
 function Assert-HostedInstallerAuthoringSplit {
-    $json = @(& $runner -ChangedPath 'CMakeLists.txt' -PlanOnly) -join [Environment]::NewLine
-    $complete = @(ConvertFrom-Json -InputObject $json)
+    param([string[]]$Paths = @('CMakeLists.txt'))
+    $json = @(& $runner -ChangedPath $Paths -PlanOnly) -join [Environment]::NewLine
+    # Windows PowerShell 5.1 emits a JSON array as one pipeline object; newer
+    # PowerShell emits its elements. Assign before normalizing the array.
+    $parsed = ConvertFrom-Json -InputObject $json
+    $complete = @($parsed)
     $originalIds = @($complete | ForEach-Object { $_.id })
     $installer = @($complete | Where-Object id -ceq 'installer-authoring-contracts')
-    if ($installer.Count -ne 1 -or $complete.Count -lt 2) { throw 'The real contract roster lacks installer or independent roles.' }
+    $runtime = @($complete | Where-Object id -ceq 'package-runtime-contracts')
+    if ($installer.Count -ne 1 -or $runtime.Count -ne 1 -or $complete.Count -lt 2) {
+        throw "The real contract roster lacks exact installer or runtime roles: $($originalIds -join ', ')."
+    }
     $split = Get-FlitzZipHostedInstallerAuthoringPlan -Contracts $complete
     $expectedIds = @($originalIds | Where-Object { $_ -cne 'installer-authoring-contracts' })
     $actualIds = @($split.independent | ForEach-Object { $_.id })
@@ -117,6 +124,7 @@ function Assert-HostedInstallerAuthoringSplit {
     Write-Output 'Hosted installer authoring split preserves the complete plan and independent contract order.'
 }
 Assert-HostedInstallerAuthoringSplit
+Assert-HostedInstallerAuthoringSplit -Paths @('tools/msi_database.psm1', 'tools/test_package_runtime.ps1')
 foreach ($path in @('tools/requirements/crawl4ai.txt', 'tools/requirements/python-build.txt',
         'tools/crawl4ai_tool.py', 'tools/crawl4ai_source_build.py', 'tools/nltk_distribution.py', 'tools/python_wheel.py',
         'tools/crawl4ai_download_opener.py', 'third_party/upstream/crawl4ai/0.9.5/build.json',
@@ -156,7 +164,8 @@ try {
             throw "Wrong disposable installer qualification selection for $($case.Path)."
         }
         $json = @(& $runner -ChangedPath $case.Path -PlanOnly) -join [Environment]::NewLine
-        $complete = @(ConvertFrom-Json -InputObject $json)
+        $parsed = ConvertFrom-Json -InputObject $json
+        $complete = @($parsed)
         $expectedAuthoring = ('installer-authoring-contracts' -cin @($complete.id)).ToString().ToLowerInvariant()
         $authoring = @(Get-Content -LiteralPath $output | Where-Object { $_ -like 'installer_authoring=*' })
         if ($authoring.Count -ne 1 -or $authoring[0] -cne "installer_authoring=$expectedAuthoring") {
