@@ -537,7 +537,7 @@ jobs:
           import os
           import stat
           import sys
-          KEYS = ["runs","results","driver_rules","unknown_root_fields","unknown_run_fields","unknown_result_fields","fixes_present","nonempty_fixes","fingerprints_present","suppressions_present","snippet_fields","contents_fields","inserted_content_fields","single_physical_locations","source_language_fields","unqualified_path_rule_shapes","backslash_uri_fields","percent_uri_fields","absolute_uri_fields","dot_uri_fields","rules_over_display_tag_cap","largest_path_rule_group","schema_published_uri","noninteger_numeric_fields"]
+          KEYS = ["runs","results","driver_rules","unknown_root_fields","unknown_run_fields","column_kind_expected","column_kind_invalid","column_kind_absent","unknown_result_fields","fixes_present","nonempty_fixes","fingerprints_present","suppressions_present","snippet_fields","contents_fields","inserted_content_fields","single_physical_locations","source_language_fields","unqualified_path_rule_shapes","backslash_uri_fields","percent_uri_fields","absolute_uri_fields","dot_uri_fields","rules_over_display_tag_cap","largest_path_rule_group","schema_published_uri","noninteger_numeric_fields"]
           def unique(pairs):
               result = {}
               for key, value in pairs:
@@ -564,7 +564,7 @@ jobs:
                   raise ValueError()
               item = json.loads(raw, object_pairs_hook=unique, parse_constant=refuse_constant)
               if (type(item) is not dict or set(item) != {"schema", "state", "coverage", "partition_authorized", "raw", "normalized", "removed_empty_excerpts"}
-                      or item["schema"] != "flitz-devskim-shape/1" or item["state"] != "OBSERVED_ONLY"
+                      or item["schema"] != "flitz-devskim-shape/2" or item["state"] != "OBSERVED_ONLY"
                       or item["coverage"] != "UNASSESSED" or item["partition_authorized"] is not False):
                   raise ValueError()
               for side in ("raw", "normalized"):
@@ -572,6 +572,11 @@ jobs:
                   if (type(counts) is not dict or set(counts) != set(KEYS) or
                           any(type(value) is not int or not 0 <= value <= 1000000 for value in counts.values())):
                       raise ValueError()
+                  column_keys = ("column_kind_expected", "column_kind_invalid", "column_kind_absent")
+                  if sum(counts[key] for key in column_keys) != counts["runs"]:
+                      raise ValueError()
+              if any(item["raw"][key] != item["normalized"][key] for key in column_keys):
+                  raise ValueError()
               if type(item["removed_empty_excerpts"]) is not int or not 0 <= item["removed_empty_excerpts"] <= 1000000:
                   raise ValueError()
           except (ValueError, TypeError, KeyError, AttributeError, OSError, RecursionError, OverflowError):

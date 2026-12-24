@@ -238,6 +238,7 @@ class DevSkimShapeObserverTests(unittest.TestCase):
     @staticmethod
     def encoded_pair():
         report = fixture()
+        report["runs"][0]["columnKind"] = "utf16CodeUnits"
         row = report["runs"][0]["results"][0]
         row["ruleId"] = "DS123456"
         row["locations"][0]["physicalLocation"]["region"]["sourceLanguage"] = "c"
@@ -255,6 +256,28 @@ class DevSkimShapeObserverTests(unittest.TestCase):
         normalized = json.dumps(prepared, ensure_ascii=True, allow_nan=False, separators=(",", ":")).encode("utf-8")
         return raw, normalized
 
+    def test_column_kind_census_is_fixed_and_value_free(self) -> None:
+        for present, value, expected in (
+            (False, None, (0, 0, 1)),
+            (True, "utf16CodeUnits", (1, 0, 0)),
+            (True, "unicodeCodePoints", (0, 1, 0)),
+            (True, "synthetic-private-dynamic-value", (0, 1, 0)),
+            (True, {"synthetic-private-dynamic-value": 1}, (0, 1, 0)),
+            (True, None, (0, 1, 0)),
+        ):
+            report = fixture()
+            run = report["runs"][0]
+            if present:
+                run["columnKind"] = value
+            run["unrecognized-synthetic-field"] = "synthetic-private-dynamic-value"
+            counts = publication.observation_shape(report)
+            self.assertEqual(
+                tuple(counts[k] for k in ("column_kind_expected", "column_kind_invalid", "column_kind_absent")),
+                expected,
+            )
+            self.assertEqual(counts["unknown_run_fields"], 1)
+            self.assertNotIn("synthetic-private-dynamic-value", json.dumps(counts))
+
     def test_exact_pair_and_public_counts_never_render_content(self) -> None:
         raw, normalized = self.encoded_pair()
         private = publication.observation_pair(raw, normalized)
@@ -270,6 +293,9 @@ class DevSkimShapeObserverTests(unittest.TestCase):
             self.assertEqual(counts["source_language_fields"], 2)
             self.assertEqual(counts["largest_path_rule_group"], 2)
             self.assertEqual(counts["noninteger_numeric_fields"], 1)
+            self.assertEqual(counts["column_kind_expected"], 1)
+            self.assertEqual(counts["column_kind_invalid"], 0)
+            self.assertEqual(counts["column_kind_absent"], 0)
             self.assertEqual(counts["rules_over_display_tag_cap"], 1)
         self.assertEqual(public["raw"]["snippet_fields"], 3)
         self.assertEqual(public["normalized"]["snippet_fields"], 1)
@@ -382,6 +408,13 @@ class DevSkimShapeObserverTests(unittest.TestCase):
                 (json.dumps(public).encode("utf-8"), True),
                 (json.dumps(public | {"raw_sha256": "synthetic-private-value"}).encode("utf-8"), False),
                 (json.dumps(malformed).encode("utf-8"), False),
+                (json.dumps(public | {"raw": public["raw"] | {"column_kind_expected": 2}}).encode("utf-8"), False),
+                (
+                    json.dumps(
+                        public | {"raw": public["raw"] | {"column_kind_expected": 0, "column_kind_absent": 1}}
+                    ).encode("utf-8"),
+                    False,
+                ),
                 (b'{"raw":"synthetic-private-value","raw":{}}', False),
                 (b"\xff", False),
                 (b"x" * 16385, False),

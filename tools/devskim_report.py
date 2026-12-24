@@ -19,13 +19,16 @@ MAX_REPORT_BYTES = 64 * 1024 * 1024
 MAX_NODES = 1_000_000
 MAX_DEPTH = 128
 MAX_OBSERVED_RESULTS = 25_000
-OBSERVATION_SCHEMA = "flitz-devskim-shape/1"
+OBSERVATION_SCHEMA = "flitz-devskim-shape/2"
 OBSERVATION_COUNTS = (
     "runs",
     "results",
     "driver_rules",
     "unknown_root_fields",
     "unknown_run_fields",
+    "column_kind_expected",
+    "column_kind_invalid",
+    "column_kind_absent",
     "unknown_result_fields",
     "fixes_present",
     "nonempty_fixes",
@@ -184,7 +187,15 @@ def observation_shape(report: object) -> dict[str, int]:
     for run in runs:
         if type(run) is not dict or type(run.get("results", [])) is not list:
             raise ValueError("observer-results")
-        counts["unknown_run_fields"] += len(set(run) - {"tool", "results", "versionControlProvenance"})
+        counts["unknown_run_fields"] += len(set(run) - {"tool", "results", "versionControlProvenance", "columnKind"})
+        # SARIF SDK 4.5.4 always serializes this run field. Report only fixed
+        # occurrence counts, never the input value or an unknown field name.
+        if "columnKind" not in run:
+            counts["column_kind_absent"] += 1
+        elif type(run["columnKind"]) is str and run["columnKind"] == "utf16CodeUnits":
+            counts["column_kind_expected"] += 1
+        else:
+            counts["column_kind_invalid"] += 1
         tool = run.get("tool")
         driver = tool.get("driver") if type(tool) is dict else None
         if type(driver) is not dict or driver.get("name") != "devskim":
@@ -336,7 +347,12 @@ def observation_public(receipt: dict) -> dict:
             or any(type(value) is not int or not 0 <= value <= MAX_NODES for value in item.values())
         ):
             raise ValueError("observer-public-counts")
+        column_keys = ("column_kind_expected", "column_kind_invalid", "column_kind_absent")
+        if sum(item[key] for key in column_keys) != item["runs"]:
+            raise ValueError("observer-public-counts")
         result[side] = {key: item[key] for key in OBSERVATION_COUNTS}
+    if any(result["raw"][key] != result["normalized"][key] for key in column_keys):
+        raise ValueError("observer-public-counts")
     count = receipt.get("removed_empty_excerpts")
     if type(count) is not int or not 0 <= count <= MAX_NODES:
         raise ValueError("observer-public-counts")
