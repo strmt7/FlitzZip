@@ -886,8 +886,10 @@ payload ranges. It uses the same checksum-mode admission as extraction.
 `verify` runs the complete first pass without creating a destination. It
 checks the exact stored and decoded lengths, the zlib stream checksum, and
 declared SHA-1, MD5, SHA-256 or SHA-512 digests for archived and decoded
-file data. Members may omit digests. Use a trusted expected SHA-256 to check
-the full source file.
+file data. Members may omit digests. These are archive-provided consistency
+checks, not a signature or proof of authenticity. SHA-1 and MD5 remain readable
+for legacy XAR compatibility; they are not collision-resistant. Use an
+independently trusted expected SHA-256 to check the full source file.
 
 XML filename text preserves whitespace and decoded entities. Leading spaces in
 valid names remain intact. The Windows path policy rejects trailing spaces and

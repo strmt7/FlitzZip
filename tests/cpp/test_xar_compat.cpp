@@ -10,6 +10,7 @@
 #include "core/resource_limits.hpp"
 #include "core/result.hpp"
 #include "xar/xar_adapter.hpp"
+#include "xar/xar_checksum.hpp"
 
 #include "miniz.h"
 
@@ -19,6 +20,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -684,6 +686,28 @@ TEST_CASE(xar_extraction_rejects_unsupported_encoding) {
     }
     REQUIRE_TRUE(rejected);
     REQUIRE_EQ(count_regular_files(root / "out"), static_cast<std::uint64_t>(0));
+}
+
+// The exact legacy table is a format contract, not an authenticity policy.
+TEST_CASE(xar_checksum_algorithm_table_rejects_invalid_internal_identifiers) {
+    using flitzzip::xar_detail::checksum_info;
+    using flitzzip::xar_detail::ChecksumAlgorithm;
+    constexpr std::array<std::size_t, 5> sizes{0U, 20U, 16U, 32U, 64U};
+    constexpr std::array<std::string_view, 5> names{"none", "SHA-1", "MD5", "SHA-256", "SHA-512"};
+    for (std::uint32_t index = 0; index < sizes.size(); ++index) {
+        const auto& info = checksum_info(static_cast<ChecksumAlgorithm>(index));
+        REQUIRE_EQ(info.size, sizes[index]);
+        REQUIRE_EQ(info.name, names[index]);
+    }
+    for (const auto invalid : {std::uint32_t{5}, std::numeric_limits<std::uint32_t>::max()}) {
+        bool rejected = false;
+        try {
+            (void)checksum_info(static_cast<ChecksumAlgorithm>(invalid));
+        } catch (const flitzzip::ArchiveError& error) {
+            rejected = std::string_view(error.what()) == "unsupported XAR checksum algorithm identifier";
+        }
+        REQUIRE_TRUE(rejected);
+    }
 }
 
 // Purpose: Verify XAR archives declaring an unsupported TOC checksum mode fail closed.

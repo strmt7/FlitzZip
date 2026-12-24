@@ -34,8 +34,12 @@ inline constexpr std::array<ChecksumInfo, 5> kChecksumInfo{{
     {64U, "SHA-512"},
 }};
 
-constexpr const ChecksumInfo& checksum_info(ChecksumAlgorithm algorithm) noexcept {
-    return kChecksumInfo[static_cast<std::size_t>(algorithm)];
+constexpr const ChecksumInfo& checksum_info(ChecksumAlgorithm algorithm) {
+    const auto index = static_cast<std::uint32_t>(algorithm);
+    if (index >= kChecksumInfo.size()) {
+        throw ArchiveError("unsupported XAR checksum algorithm identifier");
+    }
+    return kChecksumInfo[index];
 }
 
 // Hash one XAR byte extent through Windows CNG. The caller chooses the
