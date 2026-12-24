@@ -90,7 +90,7 @@ struct _LHADecoder {
 
 	/** Size of blocks for progress callback. This is usually but not
 	    always equal to dtype->block_size. */
-	unsigned int block_size;
+	uint64_t block_size;
 
 	/** Last announced block position, for progress callback. */
 

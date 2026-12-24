@@ -147,6 +147,12 @@ void lha_decoder_free(LHADecoder *decoder)
 	free(decoder);
 }
 
+// Round up a byte count without adding to a potentially maximal value.
+static uint64_t progress_block_count(uint64_t bytes, uint64_t width)
+{
+	return bytes / width + (bytes % width != 0);
+}
+
 // Check if the stream has progressed far enough that the progress callback
 // should be invoked again.
 
@@ -154,15 +160,26 @@ static void check_progress_callback(LHADecoder *decoder)
 {
 	unsigned int block;
 
-	block = (decoder->stream_pos + decoder->block_size - 1)
-	      / decoder->block_size;
+	if (decoder->progress_callback == NULL
+	 || decoder->stream_pos > decoder->stream_length) {
+		return;
+	}
 
-	// If the stream has advanced by another block, invoke the callback
-	// function. Invoke it multiple times if it has advanced by
-	// more than one block.
+	// Monitor initialization bounds the total below UINT_MAX, including
+	// the initial zero notification. The current count cannot exceed it.
+	block = (unsigned int) progress_block_count(decoder->stream_pos,
+	                                             decoder->block_size);
 
-	while (decoder->last_block != block) {
-		++decoder->last_block;
+	// Notify only forward progress. Handle the initial sentinel explicitly
+	// and stop if a callback disables reporting.
+	while (decoder->progress_callback != NULL
+	    && (decoder->last_block == UINT_MAX
+	     || decoder->last_block < block)) {
+		if (decoder->last_block == UINT_MAX) {
+			decoder->last_block = 0;
+		} else {
+			++decoder->last_block;
+		}
 		decoder->progress_callback(decoder->last_block,
 		                           decoder->total_blocks,
 		                           decoder->progress_callback_data);
@@ -173,26 +190,36 @@ void lha_decoder_monitor(LHADecoder *decoder,
                          LHADecoderProgressCallback callback,
                          void *callback_data)
 {
+	uint64_t max_blocks = UINT64_C(131072);
+	uint64_t minimum_width;
+
 	decoder->progress_callback = callback;
 	decoder->progress_callback_data = callback_data;
-
-	// Usually, the block size we pass to the callback function is just
-	// the block size from the codec. However, for huge file sizes (100s
-	// of megabytes) we scale the block size up; this limits the number of
-	// blocks that we report to 128K. The reasons here are twofold:
-	// * Progress reporting shouldn't require any more detail than that
-	//   anyway; for a file gigabytes in size we don't need to report on
-	//   every single 4KiB block.
-	// * It ensures the block counts never overflow the 32-bit limit,
-	//   without needing an ABI change for the callback interface.
-	decoder->block_size = decoder->dtype->block_size;
-	while (decoder->stream_length / (128 * 1024) > decoder->block_size) {
-		decoder->block_size <<= 1;
+	if (callback == NULL) {
+		return;
 	}
 
-	decoder->total_blocks
-	  = (decoder->stream_length + decoder->block_size - 1)
-	  / decoder->block_size;
+	// Keep the public unsigned callback counters and reserve UINT_MAX
+	// for the initial sentinel. The opaque decoder owns the 64-bit width.
+	if (max_blocks >= UINT_MAX) {
+		max_blocks = UINT_MAX - 1;
+	}
+
+	// Round up first: even a partial final block must fit the limit.
+	// The minimum is at most ceil(UINT64_MAX / max_blocks), well below
+	// half of UINT64_MAX; doubling a width below that minimum is safe.
+	minimum_width = progress_block_count(decoder->stream_length,
+	                                     max_blocks);
+	decoder->block_size = decoder->dtype->block_size;
+	if (decoder->block_size == 0) {
+		decoder->block_size = 1;
+	}
+	while (decoder->block_size < minimum_width) {
+		decoder->block_size *= 2;
+	}
+
+	decoder->total_blocks = (unsigned int)
+	    progress_block_count(decoder->stream_length, decoder->block_size);
 
 	check_progress_callback(decoder);
 }
@@ -207,8 +234,12 @@ size_t lha_decoder_read(LHADecoder *decoder, uint8_t *buf, size_t buf_len)
 	// Reduce buf_len when we get to the end to limit it to the
 	// real number of remaining characters.
 
-	if (decoder->stream_pos + buf_len > decoder->stream_length) {
-		buf_len = decoder->stream_length - decoder->stream_pos;
+	if (decoder->stream_pos > decoder->stream_length) {
+		decoder->decoder_failed = 1;
+		return 0;
+	}
+	if (buf_len > decoder->stream_length - decoder->stream_pos) {
+		buf_len = (size_t) (decoder->stream_length - decoder->stream_pos);
 	}
 
 	// Try to fill up the buffer that has been passed with as much

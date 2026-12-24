@@ -1089,6 +1089,7 @@ if(FLITZZIP_BUILD_TESTS)
     tests/cpp/test_hqx_compat.cpp
     tests/cpp/test_iso_compat.cpp
     tests/cpp/test_lha_compat.cpp
+    tests/cpp/test_lha_progress.cpp
     tests/cpp/test_lzip_compat.cpp
     tests/cpp/test_lzma_compat.cpp
     tests/cpp/test_macbinary_compat.cpp

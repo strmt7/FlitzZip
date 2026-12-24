@@ -14,6 +14,13 @@ changes belong only in `third_party/lhasa/`.
 
 Local hardening changes in the production copy:
 
+- Bounded progress arithmetic in `lib/lha_decoder.c` and its private decoder
+  structure addresses CVE-2026-146834. The callback count ABI is unchanged;
+  the internal 64-bit block width and quotient/remainder calculation handle
+  the complete declared length domain without wrapping. The 128K limit
+  includes partial final blocks. Reads use the remaining length instead of
+  adding a request to the current position. This is a local fix, not a
+  change to the pinned upstream release or source archive.
 - Scanner-clean byte copy/set helpers in `lib/lhasa_compat.h`.
 - Checked allocation and string-length helpers in `lib/lhasa_compat.h`.
 - Include-only decoder templates renamed from `.c` to private template
