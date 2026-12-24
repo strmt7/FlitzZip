@@ -40,6 +40,15 @@ $coverReadmeLf = $coverReadme.Replace("`r`n", "`n")
 Assert-FlitzZipReadmeCoverMarkup -Text $coverReadmeLf
 Assert-FlitzZipReadmeCoverMarkup -Text $coverReadmeLf.Replace("`n", "`r`n")
 Assert-ReadmeCoverRejection -Label 'cover inside a comment' -Text "<!--`n$coverReadme" -Markup
+$oldDependabot = '[![Dependencies: Dependabot](https://img.shields.io/static/v1?label=Dependencies&message=Dependabot&color=555&style=flat)](https://github.com/strmt7/FlitzZip/security/dependabot)'
+$badgeEnd = '<!-- END FLITZ BADGES -->'
+if (-not $coverReadme.Contains($badgeEnd)) { throw 'Unbound badge roster control.' }
+Assert-ReadmeCoverRejection -Label 'legacy redundant Dependencies badge' -Text $coverReadme.Replace($badgeEnd, ($oldDependabot + "`n" + $badgeEnd)) -Markup
+$navJoin = ' ' + [char]0x00B7 + ' '
+$readmeNav = @('[README](README.md)', '[License](LICENSING.md)', '[Contributing](CONTRIBUTING.md)', '[Security](SECURITY.md)', '[Documentation](docs/README.md)') -join $navJoin
+$otherNav = @('[README](README.md)', '[Contributing](CONTRIBUTING.md)', '[License](LICENSING.md)', '[Security](SECURITY.md)', '[Documentation](docs/README.md)') -join $navJoin
+if (-not $coverReadme.Contains($readmeNav)) { throw 'Unbound navigation-order control.' }
+Assert-ReadmeCoverRejection -Label 'different README navigation order' -Text $coverReadme.Replace($readmeNav, $otherNav) -Markup
 
 foreach ($mutation in @(
         @('left alignment', 'align="left"', 'align="center"'),
@@ -47,7 +56,11 @@ foreach ($mutation in @(
         @('dark source', 'flitzzip-cover-dark.svg', 'flitzzip-cover-light.svg'),
         @('light fallback', 'flitzzip-cover-light.svg', 'flitzzip-logo.svg'),
         @('accessibility', 'alt="FlitzZip logo"', 'alt=""'),
-        @('display width', 'width="760"', 'width="759"')
+        @('display width', 'width="760"', 'width="759"'),
+        @('license badge color', 'color=orange&style=flat', 'color=blue&style=flat'),
+        @('commit activity label', 'label=Commits&style=flat', 'label=Commit%20activity&style=flat'),
+        @('fifth navigation link', '[Documentation](docs/README.md)', '[Documentation](README.md)'),
+        @('license navigation target', '[License](LICENSING.md)', '[License](README.md)')
     )) {
     if (-not $coverReadme.Contains($mutation[1])) { throw "Unbound README cover control: $($mutation[0])." }
     Assert-ReadmeCoverRejection -Label $mutation[0] -Text $coverReadme.Replace($mutation[1], $mutation[2]) -Markup
@@ -57,10 +70,17 @@ $coverLight = [IO.File]::ReadAllText((Join-Path $sourceRoot 'docs/brand/flitzzip
 $coverDark = [IO.File]::ReadAllText((Join-Path $sourceRoot 'docs/brand/flitzzip-cover-dark.svg'))
 Assert-ReadmeCoverRejection -Label 'theme swap light' -Text $coverDark
 Assert-ReadmeCoverRejection -Label 'theme swap dark' -Text $coverLight -Dark
+$reviewedDarkPanel = '<rect width="1772" height="640" fill="#11151b"/>'
+if (-not $coverDark.Contains($reviewedDarkPanel)) { throw 'Unbound dark panel control.' }
+Assert-ReadmeCoverRejection -Label 'dark panel forced full width' -Text $coverDark.Replace($reviewedDarkPanel, '<rect width="2000" height="640" fill="#11151b"/>') -Dark
 foreach ($mutation in @(
         @('canvas size', 'height="640"', 'height="639"'),
         @('canonical icon', 'M84 0 L168 42 L84 84 L0 42 Z', 'M84 0 L168 43 L84 84 L0 42 Z'),
         @('wordmark ink', '#15171c', '#f5f7fa'),
+        @('unequal wordmark axes', 'matrix(0.956084763612 0 0 0.956084763612 31.6189701997 42.1292608125)', 'matrix(0.956084763612 0 0 0.950000000000 31.6189701997 42.1292608125)'),
+        @('wordmark baseline', 'matrix(0.956084763612 0 0 0.956084763612 31.6189701997 42.1292608125)', 'matrix(0.956084763612 0 0 0.956084763612 31.6189701997 41.1292608125)'),
+        @('wordmark skew', 'matrix(0.956084763612 0 0 0.956084763612 31.6189701997 42.1292608125)', 'matrix(0.956084763612 0.01 0 0.956084763612 31.6189701997 42.1292608125)'),
+        @('missing wordmark transform', ' transform="matrix(0.956084763612 0 0 0.956084763612 31.6189701997 42.1292608125)"', ''),
         @('horizontal rule', '</svg>', '<path d="M280 188 H904" stroke="#ff303a"/></svg>'),
         @('tagline', '</svg>', '<text>ULTRAFAST GPU-ACCELERATED ARCHIVAL SOFTWARE</text></svg>'),
         @('unexpected drawing source', '</svg>', '<image href="docs/local.svg"/></svg>')

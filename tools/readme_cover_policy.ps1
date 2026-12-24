@@ -1,13 +1,20 @@
-# Purpose: Assert that GitHub renders the two real FlitzZip documentation covers.
+# Purpose: Validate the exact two-theme FlitzZip documentation cover sources.
 # Inputs: Root README and the exact local SVG assets; the product SVG is independent.
 # Outputs: Throws on invalid markup or artwork; does not execute or render an SVG.
 
-# Purpose: Check that the README opens with the left-aligned two-theme cover.
+# Purpose: Check that the README opens with the left-aligned cover, exact badges and navigation.
 # Inputs: Complete README text.
-# Outputs: Throws if its first block does not select the expected dark and light files.
+# Outputs: Throws if the reviewed cover, badge roster or navigation prefix differs.
 function Assert-FlitzZipReadmeCoverMarkup {
     param([Parameter(Mandatory = $true)][string]$Text)
 
+    $navigation = @(
+        '[README](README.md)'
+        '[License](LICENSING.md)'
+        '[Contributing](CONTRIBUTING.md)'
+        '[Security](SECURITY.md)'
+        '[Documentation](docs/README.md)'
+    ) -join (' ' + [char]0x00B7 + ' ')
     $expected = @(
         '<p align="left">'
         '  <picture>'
@@ -16,10 +23,20 @@ function Assert-FlitzZipReadmeCoverMarkup {
         '  </picture>'
         '</p>'
         ''
+        '<!-- BEGIN FLITZ BADGES -->'
+        '[![License: AGPL-3.0 root license; see licensing scope](https://img.shields.io/static/v1?label=License&message=AGPL-3.0&color=orange&style=flat)](LICENSING.md)'
+        '[![Windows checks](https://img.shields.io/github/actions/workflow/status/strmt7/FlitzZip/windows-ci.yml?branch=main&event=push&label=Windows%20checks&style=flat)](https://github.com/strmt7/FlitzZip/actions/workflows/windows-ci.yml)'
+        '[![Code scanning](https://img.shields.io/github/actions/workflow/status/strmt7/FlitzZip/security-code-scanning.yml?branch=main&label=Code%20scanning&style=flat)](https://github.com/strmt7/FlitzZip/actions/workflows/security-code-scanning.yml)'
+        '[![Lint](https://img.shields.io/github/actions/workflow/status/strmt7/FlitzZip/lint.yml?branch=main&event=push&label=Lint&style=flat)](https://github.com/strmt7/FlitzZip/actions/workflows/lint.yml)'
+        '[![Commits](https://img.shields.io/github/commit-activity/m/strmt7/FlitzZip?label=Commits&style=flat)](https://github.com/strmt7/FlitzZip/commits/main)'
+        '<!-- END FLITZ BADGES -->'
+        ''
+        $navigation
+        ''
         ''
     ) -join "`n"
     if (-not $Text.Replace("`r`n", "`n").StartsWith($expected, [StringComparison]::Ordinal)) {
-        throw 'README cover must be the first block, left-aligned with the exact dark and light SVG sources.'
+        throw 'README cover must be the exact left-aligned two-theme block, followed by the reviewed badge roster and navigation.'
     }
 }
 
@@ -99,7 +116,7 @@ function Assert-FlitzZipReadmeCoverSvg {
     $wordmarkColor = '#15171c'
     if ($Dark) {
         Assert-FlitzZipCoverElement -Element $children[2] -Name 'rect' -Attributes @{
-            width = '2000'; height = '640'; fill = '#11151b'
+            width = '1772'; height = '640'; fill = '#11151b'
         }
         if ($children[2].HasChildNodes) { throw 'README cover background must not contain drawing children.' }
         $markIndex = 3
@@ -127,7 +144,8 @@ function Assert-FlitzZipReadmeCoverSvg {
     $wordmark = $children[$markIndex + 1]
     $outline = $wordmark.GetAttribute('d')
     Assert-FlitzZipCoverElement -Element $wordmark -Name 'path' -Attributes @{
-        id = 'flitzzip-wordmark'; fill = $wordmarkColor; 'fill-rule' = 'evenodd'; d = $outline
+        id = 'flitzzip-wordmark'; fill = $wordmarkColor; 'fill-rule' = 'evenodd'
+        transform = 'matrix(0.956084763612 0 0 0.956084763612 31.6189701997 42.1292608125)'; d = $outline
     }
     if ($wordmark.HasChildNodes) { throw 'README cover wordmark must be a standalone outline.' }
     # Both themes must use the exact same reviewed Segoe UI Bold drawing, not merely path-shaped text.

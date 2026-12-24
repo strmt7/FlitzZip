@@ -10,15 +10,14 @@
 [![Windows checks](https://img.shields.io/github/actions/workflow/status/strmt7/FlitzZip/windows-ci.yml?branch=main&event=push&label=Windows%20checks&style=flat)](https://github.com/strmt7/FlitzZip/actions/workflows/windows-ci.yml)
 [![Code scanning](https://img.shields.io/github/actions/workflow/status/strmt7/FlitzZip/security-code-scanning.yml?branch=main&label=Code%20scanning&style=flat)](https://github.com/strmt7/FlitzZip/actions/workflows/security-code-scanning.yml)
 [![Lint](https://img.shields.io/github/actions/workflow/status/strmt7/FlitzZip/lint.yml?branch=main&event=push&label=Lint&style=flat)](https://github.com/strmt7/FlitzZip/actions/workflows/lint.yml)
-[![Dependencies: Dependabot](https://img.shields.io/static/v1?label=Dependencies&message=Dependabot&color=555&style=flat)](https://github.com/strmt7/FlitzZip/security/dependabot)
-[![Commit activity](https://img.shields.io/github/commit-activity/m/strmt7/FlitzZip?label=Commit%20activity&style=flat)](https://github.com/strmt7/FlitzZip/commits/main)
+[![Commits](https://img.shields.io/github/commit-activity/m/strmt7/FlitzZip?label=Commits&style=flat)](https://github.com/strmt7/FlitzZip/commits/main)
 <!-- END FLITZ BADGES -->
 
-[Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md) · [Licensing](LICENSING.md)
+[README](README.md) · [License](LICENSING.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Documentation](docs/README.md)
 
 Workflow badges show the latest matching run on `main`, not coverage of every commit.
 
-[Coverage](https://codecov.io/gh/strmt7/FlitzZip) · [Fuzzing](https://github.com/strmt7/FlitzZip/actions/workflows/fuzzing.yml) · [Scorecard](https://github.com/strmt7/FlitzZip/actions/workflows/scorecard.yml) · [Release workflow](https://github.com/strmt7/FlitzZip/actions/workflows/release.yml)
+[Coverage](https://codecov.io/gh/strmt7/FlitzZip) · [Fuzzing](https://github.com/strmt7/FlitzZip/actions/workflows/fuzzing.yml) · [Scorecard](https://github.com/strmt7/FlitzZip/actions/workflows/scorecard.yml) · [Release workflow](https://github.com/strmt7/FlitzZip/actions/workflows/release.yml) · [Dependabot](https://github.com/strmt7/FlitzZip/security/dependabot)
 
 # FlitzZip
 
