@@ -358,6 +358,60 @@ def read_reviews(payload: bytes) -> list[dict[str, str]]:
     return reviews
 
 
+def _benchmark_metadata_fields(pairs):
+    """Reject duplicate JSON properties in an exact benchmark metadata source."""
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate benchmark metadata property")
+        result[key] = value
+    return result
+
+
+def _benchmark_metadata_constant(_value):
+    raise ValueError("Invalid benchmark metadata number")
+
+
+def benchmark_public_value_matches(row: dict, payload: bytes, expected: str) -> bool:
+    """Bind the existing active benchmark reviews to their exact public artifact roles."""
+    try:
+        text = payload.decode("utf-8")
+        source = json.loads(
+            text, object_pairs_hook=_benchmark_metadata_fields, parse_constant=_benchmark_metadata_constant
+        )
+    except ValueError:
+        return False
+    # The exact quoted value must be unique in the complete file, not also
+    # present in an unrelated JSON field which could acquire the old review.
+    if text.count(expected) != 1 or type(source) is not dict:
+        return False
+    if row["value_kind"] == "git_commit":
+        return public_corpus_commit_matches(row, source)
+    if row["value_kind"] != "sha256":
+        return False
+    subjects = source.get("subjects")
+    seven_zip = subjects.get("7-Zip") if type(subjects) is dict else None
+    if (
+        type(seven_zip) is not dict
+        or seven_zip.get("versions") != ["26.06"]
+        or seven_zip.get("evidence")
+        != ["https://www.7-zip.org/license.txt", "https://github.com/ip7z/7zip/releases/download/26.06/7z2606-extra.7z"]
+    ):
+        return False
+    # These are the three existing independently reviewed public artifact
+    # identities. Preserve their name→digest mapping, not just set membership:
+    # a swapped executable/library must never inherit the old review.
+    expected_binaries = {
+        "7za.exe": "dd3757f31c97e33776f2590317d4fb12f2da075db3dbb1e3f94d0f2a01d84ffa",
+        "7za.dll": "2fcf9cea76d55f16c8c9113b63ffb82c66e96bc679b22459436031c252916551",
+        "7zxa.dll": "25b19512a0482bca7db4b3e000f41ebe25bed40225dee4ccb86417b7e35a4f57",
+    }
+    binaries = seven_zip.get("binaries")
+    return (
+        type(binaries) is dict and binaries == expected_binaries and row["public_value"] in expected_binaries.values()
+    )
+
+
 def public_value_matches(row: dict, payload: bytes, region: dict) -> bool:
     """Purpose: Bind public metadata to its exact role. Inputs: Approved row/source/region. Outputs: Exact match."""
     if hashlib.sha256(payload.replace(b"\r\n", b"\n")).hexdigest() != row["input_sha256"]:
@@ -369,6 +423,8 @@ def public_value_matches(row: dict, payload: bytes, region: dict) -> bool:
     units = payload.decode("utf-8").encode("utf-16-le")
     if units[offset * 2 : (offset + length) * 2].decode("utf-16-le") != expected:
         return False
+    if row.get("path") == CORPUS_COMMIT_PATHS[1]:
+        return benchmark_public_value_matches(row, payload, expected)
     if row.get("path") == TOOLCHAIN_COMMIT_PATH:
         from tools.hip_coverage_toolchain import parse_toolchain
 

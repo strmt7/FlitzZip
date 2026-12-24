@@ -407,6 +407,30 @@ ledger binds these seven DS173237 matches to the complete current manifests.
 Raw reports remain retained. Changed bytes or values expire each review; no
 source-code report or unmatched value is admitted by this metadata contract.
 
+The current benchmark permission manifest retains the three individually
+reviewed 7-Zip 26.06 binary integrity roles (`7za.exe`, `7za.dll`, `7zxa.dll`)
+and the same Pythia14M public source revision. Their values and named roles
+were compared with the exact prior reviewed manifest; only the 7-Zip review
+date changed in that subject. The current metadata review binds those four
+existing values to the current complete manifest and refuses unrelated or
+duplicate value locations. This is a metadata-role revalidation, not a new
+download, binary qualification, license grant, or scanner alert dismissal.
+
+**Historical-only benchmark metadata review (not active).** The prior
+Zstd 1.5.7 standalone comparator value is absent from the current manifest,
+which identifies Zstd 1.6.0. Preserve the exact old review below as historical
+evidence; it is not included in the active metadata review ledger. No new
+comparator digest is admitted by this change. The reviewed historical source
+is `tools/benchmark_permissions.json` at commit
+`7023420e5918de59776e05a162a8ac7a2c914079`, Git blob
+`dfbb444e81531b8585bee837ac9d7b6254058189`, 12,773 bytes with SHA-256
+`d4759f5925bbe8ba05e9466e2677031667caa3fa90127e177a1bbf7db5998435`.
+
+```csv
+path,rule,input_sha256,public_value,value_kind,evidence
+tools/benchmark_permissions.json,DS173237,d4759f5925bbe8ba05e9466e2677031667caa3fa90127e177a1bbf7db5998435,8076aae03feac7c66b319579e82172eed168deed2a3f25e5e2d3c60f55e84111,sha256,docs/security-code-scanning.md#finding-triage
+```
+
 The four `sha256`/`derived_sha256` values in the current Semgrep distribution
 manifest are public artifact integrity metadata, not authentication material.
 Both original wheels were checked against the pinned official distribution

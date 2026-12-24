@@ -131,7 +131,6 @@ class ScannerMetadataReviewTests(unittest.TestCase):
         """Purpose: Bound approved role additions. Inputs: Exact paths and mutations. Outputs: Narrow admission."""
         original = self.name
         for name in (
-            "tools/benchmark_permissions.json",
             "docs/licenses/development-notices.json",
             ".github/scanner-secret-reviews.json",
             ".github/scanner-secret-reviews-crawl4ai.json",
@@ -209,6 +208,95 @@ class ScannerMetadataReviewTests(unittest.TestCase):
         )
         self.policy = self.policy.replace(original_digest, hashlib.sha256(self.path.read_bytes()).hexdigest().encode())
         self.assertEqual(self.evaluate([self.finding])["unresolved_count"], 1)
+
+    def test_benchmark_permission_reviews_bind_exact_current_roles(self):
+        """Review only the three admitted comparator pins and the existing model source revision."""
+        root = Path(__file__).resolve().parents[1]
+        name = "tools/benchmark_permissions.json"
+        payload = (root / name).read_bytes()
+        manifest = json.loads(payload)
+        rows = [row for row in review.read_reviews(review.read_policy(root)) if row["path"] == name]
+        binaries = manifest["subjects"]["7-Zip"]["binaries"]
+        self.assertEqual(len(rows), 4)
+        sha_rows = [row for row in rows if row["value_kind"] == "sha256"]
+        self.assertEqual({row["public_value"] for row in sha_rows}, set(binaries.values()))
+        (model,) = [row for row in rows if row["value_kind"] == "git_commit"]
+        self.assertEqual([model["public_value"]], manifest["subjects"]["Pythia14M"]["versions"])
+
+        def region(body, row):
+            text = body.decode("utf-8")
+            quoted = '"' + row["public_value"] + '"'
+            offset = text.index(quoted)
+            return {"charOffset": len(text[:offset].encode("utf-16-le")) // 2, "charLength": len(quoted)}
+
+        def check_changed(changed, row):
+            body = json.dumps(changed, ensure_ascii=True).encode("utf-8")
+            rebound = {**row, "input_sha256": hashlib.sha256(body).hexdigest()}
+            self.assertFalse(review.public_value_matches(rebound, body, region(body, rebound)))
+
+        for row in rows:
+            self.assertTrue(review.public_value_matches(row, payload, region(payload, row)))
+            self.assertFalse(review.public_value_matches(row, payload + b" ", region(payload, row)))
+        for row in sha_rows:
+            value = row["public_value"]
+            subject = manifest["subjects"]["7-Zip"]
+            key = next(key for key, pin in binaries.items() if pin == value)
+            moved = copy.deepcopy(manifest)
+            moved["subjects"]["7-Zip"]["binaries"].pop(key)
+            moved["subjects"]["7-Zip"]["unrelated"] = value
+            check_changed(moved, row)
+            moved = copy.deepcopy(manifest)
+            moved["subjects"]["7-Zip"]["binaries"]["different.exe"] = moved["subjects"]["7-Zip"]["binaries"].pop(key)
+            check_changed(moved, row)
+            for changed in (
+                {**subject, "versions": ["different"]},
+                {**subject, "evidence": ["https://example.invalid"]},
+                {**subject, "unrelated": value},
+            ):
+                check_changed({**manifest, "subjects": {**manifest["subjects"], "7-Zip": changed}}, row)
+            generic = {"archive_sha256": value}
+            check_changed(generic, row)
+            duplicate = b'{"schema_version":1,' + payload.lstrip()[1:]
+            rebound = {**row, "input_sha256": hashlib.sha256(duplicate).hexdigest()}
+            self.assertFalse(review.public_value_matches(rebound, duplicate, region(duplicate, rebound)))
+
+        # Keep the same three approved values and names, but swap each
+        # possible pair. Rebind the synthetic file hash so a failure proves
+        # the named artifact role check rather than only stale source bytes.
+        names = sorted(binaries)
+        for i, left in enumerate(names):
+            for right in names[i + 1 :]:
+                swapped = copy.deepcopy(manifest)
+                pins = swapped["subjects"]["7-Zip"]["binaries"]
+                pins[left], pins[right] = pins[right], pins[left]
+                for row in sha_rows:
+                    check_changed(swapped, row)
+
+        pythia = manifest["subjects"]["Pythia14M"]
+        for changed in (
+            {**pythia, "versions": ["different"], "unrelated": model["public_value"]},
+            {**pythia, "evidence": ["https://example.invalid"]},
+            {**pythia, "unrelated": model["public_value"]},
+        ):
+            check_changed({**manifest, "subjects": {**manifest["subjects"], "Pythia14M": changed}}, model)
+
+    def test_obsolete_benchmark_metadata_review_is_historical_only(self):
+        """The old comparator review remains recorded but cannot admit a current finding."""
+        root = Path(__file__).resolve().parents[1]
+        current = review.read_reviews(review.read_policy(root))
+        doc = (root / "docs/security-code-scanning.md").read_text(encoding="utf-8")
+        historical = doc.split("**Historical-only benchmark metadata review (not active).**", 1)[1]
+        csv_body = historical.split("```csv\n", 1)[1].split("\n```", 1)[0]
+        (row,) = list(csv.DictReader(io.StringIO(csv_body)))
+        self.assertEqual(tuple(row), review.TYPED_FIELDS)
+        self.assertEqual(row["path"], "tools/benchmark_permissions.json")
+        self.assertEqual(row["rule"], "DS173237")
+        self.assertEqual(row["value_kind"], "sha256")
+        self.assertEqual(row["input_sha256"], "d4759f5925bbe8ba05e9466e2677031667caa3fa90127e177a1bbf7db5998435")
+        self.assertNotIn(row["public_value"], {item["public_value"] for item in current if item["path"] == row["path"]})
+        self.assertNotIn('"' + row["public_value"] + '"', (root / row["path"]).read_text(encoding="utf-8"))
+        self.assertIn("7023420e5918de59776e05a162a8ac7a2c914079", historical)
+        self.assertIn("dfbb444e81531b8585bee837ac9d7b6254058189", historical)
 
     # Purpose: Refuse redirected policy files and detect accidental drift in registered metadata snapshots.
     # Inputs: Real reviewed files plus a mocked junction. Outputs: Current hashes match and redirects fail.
