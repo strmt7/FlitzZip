@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import os
 import platform
 import re
 import shutil
+import stat
 import subprocess
 import tempfile
+import urllib.error
 import urllib.request
 import uuid
 import xml.etree.ElementTree as ET
@@ -80,33 +83,173 @@ def matches_file(path: Path, size: int, digest: str) -> bool:
     return found.hexdigest().upper() == digest
 
 
-# Purpose: Download one HTTPS release asset with a hard byte cap and verify its exact pinned identity.
-# Inputs: Repository-constructed URL, owned destination, expected size/digest. Outputs: Verified file or failure.
-def download_verified(url: str, destination: Path, size: int, digest: str) -> None:
-    parsed = urlsplit(url)
+# Purpose: Admit only exact versioned publisher paths and bounded absolute HTTPS URL syntax.
+# Inputs: Initial release URL. Outputs: Fixed publisher role or a closed error.
+def scanner_download_role(url: str) -> str:
+    if type(url) is not str or len(url) > 2048 or not re.fullmatch(r"[\x21-\x7e]+", url):
+        raise ValueError("Scanner download URL or byte budget is invalid")
+    try:
+        parsed = urlsplit(url)
+    except ValueError:
+        raise ValueError("Scanner download URL or byte budget is invalid") from None
+    if not url.startswith("https://") or parsed.scheme != "https" or "?" in url or "#" in url:
+        raise ValueError("Scanner download URL or byte budget is invalid")
+    version = r"(?P<version>[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4})"
+    if parsed.netloc == "github.com" and re.fullmatch(
+        r"/gitleaks/gitleaks/releases/download/v" + version + r"/gitleaks_(?P=version)_windows_x64\.zip", parsed.path
+    ):
+        return "gitleaks"
+    if parsed.netloc == "api.nuget.org" and re.fullmatch(
+        r"/v3-flatcontainer/microsoft\.cst\.devskim\.cli/"
+        + version
+        + r"/microsoft\.cst\.devskim\.cli\.(?P=version)\.nupkg",
+        parsed.path,
+    ):
+        return "devskim"
+    raise ValueError("Scanner download URL or byte budget is invalid")
+
+
+# Purpose: Restrict the single observed GitHub release redirect to the official Gitleaks asset namespace.
+# Inputs: Absolute Location header. Outputs: True only for the bounded publisher CDN target.
+def valid_gitleaks_redirect(url: str) -> bool:
+    if type(url) is not str or len(url) > 4096 or not re.fullmatch(r"[\x21-\x7e]+", url):
+        return False
+    try:
+        parsed = urlsplit(url)
+    except ValueError:
+        return False
+    return (
+        url.startswith("https://")
+        and parsed.scheme == "https"
+        and parsed.netloc == "release-assets.githubusercontent.com"
+        and re.fullmatch(
+            r"/github-production-release-asset/119190187/"
+            r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}",
+            parsed.path,
+        )
+        is not None
+        and "#" not in url
+        and re.fullmatch(r"[A-Za-z0-9._~%+&=/:;-]+", parsed.query) is not None
+        and re.search(r"%(?![0-9a-fA-F]{2})", parsed.query) is None
+    )
+
+
+# Purpose: Follow only one exact publisher redirect without reading its uncontrolled response body.
+# Inputs: Initial request, received status and headers. Outputs: New GET or a fixed transport error.
+class ScannerDownloadRedirect(urllib.request.HTTPRedirectHandler):
+    def __init__(self, initial: str, role: str):
+        self.initial = initial
+        self.role = role
+        self.redirected = None
+
+    def http_error_302(self, req, fp, code, msg, headers):
+        # The default urllib handler may follow HTTP/FTP/foreign origins and
+        # consumes an unbounded redirect body before opening the next target.
+        # Check the original Location, not a joined/normalized URL.
+        try:
+            locations = headers.get_all("Location", [])
+            if (
+                self.role != "gitleaks"
+                or self.redirected is not None
+                or req.full_url != self.initial
+                or req.get_method() != "GET"
+                or code != 302
+                or "URI" in headers
+                or len(locations) != 1
+                or not valid_gitleaks_redirect(locations[0])
+            ):
+                raise ValueError("Scanner download redirect is not an approved publisher transition")
+            self.redirected = locations[0]
+            request = urllib.request.Request(
+                self.redirected, headers={"User-Agent": "FlitzZip-scanner-bootstrap", "Accept-Encoding": "identity"}
+            )
+        finally:
+            fp.close()
+        return self.parent.open(request, timeout=req.timeout)
+
+    http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
+
+
+# Purpose: Retire only a failed file that this exclusive private-stage transfer created.
+# Inputs: Destination and original file identity. Outputs: Removed owned partial or an explicit ownership hold.
+def retire_failed_download(destination: Path, identity: os.stat_result) -> None:
+    try:
+        current = destination.stat(follow_symlinks=False)
+    except FileNotFoundError:
+        return
+    except OSError:
+        raise ValueError("Scanner failed output ownership could not be retired") from None
     if (
-        parsed.scheme != "https"
-        or parsed.hostname not in {"github.com", "api.nuget.org"}
-        or parsed.username is not None
-        or parsed.password is not None
-        or parsed.port is not None
-        or parsed.query
-        or parsed.fragment
-        or size > MAX_DOWNLOAD_BYTES
+        not identity.st_ino
+        or not stat.S_ISREG(current.st_mode)
+        or (current.st_dev, current.st_ino) != (identity.st_dev, identity.st_ino)
+    ):
+        raise ValueError("Scanner failed output ownership could not be retired")
+    try:
+        destination.unlink()
+    except OSError:
+        raise ValueError("Scanner failed output ownership could not be retired") from None
+
+
+# Purpose: Download exact HTTPS release bytes with an explicit one-hop transport policy and hard byte cap.
+# Inputs: Repository-constructed URL, owned destination, exact size/digest. Outputs: Verified file or closed failure.
+def download_verified(url: str, destination: Path, size: int, digest: str) -> None:
+    role = scanner_download_role(url)
+    if (
+        type(size) is not int
+        or not 0 < size <= MAX_DOWNLOAD_BYTES
+        or (type(digest) is not str or not re.fullmatch(r"[0-9A-F]{64}", digest))
     ):
         raise ValueError("Scanner download URL or byte budget is invalid")
-    request = urllib.request.Request(url, headers={"User-Agent": "FlitzZip-scanner-bootstrap"})
+    redirect = ScannerDownloadRedirect(url, role)
+    opener = urllib.request.build_opener(redirect)
+    request = urllib.request.Request(
+        url, headers={"User-Agent": "FlitzZip-scanner-bootstrap", "Accept-Encoding": "identity"}
+    )
     found = hashlib.sha256()
     total = 0
-    with urllib.request.urlopen(request, timeout=60) as response, destination.open("xb") as output:
-        while chunk := response.read(min(1024 * 1024, size - total + 1)):
-            total += len(chunk)
-            if total > size:
-                raise ValueError("Scanner download exceeds its pinned size")
-            found.update(chunk)
-            output.write(chunk)
-    if total != size or found.hexdigest().upper() != digest:
-        raise ValueError("Scanner download differs from pinned provenance")
+    created = None
+    success = False
+    try:
+        try:
+            with opener.open(request, timeout=60) as response:
+                effective = redirect.redirected or url
+                lengths = response.headers.get_all("Content-Length", [])
+                encodings = response.headers.get_all("Content-Encoding", [])
+                if (
+                    response.getcode() != 200
+                    or response.geturl() != effective
+                    or encodings not in ([], ["identity"])
+                    or len(lengths) > 1
+                    or (lengths and (not re.fullmatch(r"[1-9][0-9]{0,9}", lengths[0]) or int(lengths[0]) != size))
+                ):
+                    raise ValueError("Scanner download response identity or byte budget is invalid")
+                with destination.open("xb") as output:
+                    created = os.fstat(output.fileno())
+                    while chunk := response.read(min(1024 * 1024, size - total + 1)):
+                        total += len(chunk)
+                        if total > size:
+                            raise ValueError("Scanner download exceeds its pinned size")
+                        found.update(chunk)
+                        if output.write(chunk) != len(chunk):
+                            raise ValueError("Scanner download could not write complete pinned bytes")
+        except urllib.error.HTTPError as error:
+            # HTTPError is a file-like response. Close it without reading or
+            # rendering an uncontrolled response body, reason, or signed query.
+            try:
+                error.close()
+            except (OSError, EOFError, http.client.HTTPException):
+                raise ValueError("Scanner download transport close failed") from None
+            raise ValueError("Scanner download transport failed") from None
+        except (urllib.error.URLError, http.client.HTTPException, OSError, EOFError):
+            # In particular, never report an ephemeral signed redirect query.
+            raise ValueError("Scanner download transport failed") from None
+        if total != size or found.hexdigest().upper() != digest:
+            raise ValueError("Scanner download differs from pinned provenance")
+        success = True
+    finally:
+        if not success and created is not None:
+            retire_failed_download(destination, created)
 
 
 # Purpose: Keep installer writes inside an ordinary repository-owned ignored cache.
