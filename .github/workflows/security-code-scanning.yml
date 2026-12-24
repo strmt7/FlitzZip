@@ -520,6 +520,67 @@ jobs:
           "$RUNNER_TEMP/devskim/devskim" analyze -I . -O "$RUNNER_TEMP/devskim-raw.sarif" \
             -f sarif --options-json "$RUNNER_TEMP/devskim-options.json" --disable-supression --skip-excerpts
           python -m tools.devskim_report "$RUNNER_TEMP/devskim-raw.sarif" devskim-results.sarif
+      - name: Observe DevSkim report shape
+        if: ${{ success() && hashFiles('devskim-results.sarif') != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Independent diagnostic only. The original scan, publication and native
+          # upload conditions stay unchanged. All raw/digest custody is in-job.
+          set -o noclobber
+          if python -m tools.devskim_report --observe-shape \
+              "$RUNNER_TEMP/devskim-raw.sarif" devskim-results.sarif \
+              "$RUNNER_TEMP/devskim-shape-private.json" \
+              >"$RUNNER_TEMP/devskim-shape.stdout" 2>"$RUNNER_TEMP/devskim-shape.stderr"; then
+            python -I -B -S - "$RUNNER_TEMP/devskim-shape.stdout" <<'PY' || printf '%s\n' 'DEVSKIM_SHAPE state=HOLD reason=observer-render'
+          import json
+          import os
+          import stat
+          import sys
+          KEYS = ["runs","results","driver_rules","unknown_root_fields","unknown_run_fields","unknown_result_fields","fixes_present","nonempty_fixes","fingerprints_present","suppressions_present","snippet_fields","contents_fields","inserted_content_fields","single_physical_locations","source_language_fields","unqualified_path_rule_shapes","backslash_uri_fields","percent_uri_fields","absolute_uri_fields","dot_uri_fields","rules_over_display_tag_cap","largest_path_rule_group","schema_published_uri","noninteger_numeric_fields"]
+          def unique(pairs):
+              result = {}
+              for key, value in pairs:
+                  if key in result:
+                      raise ValueError()
+                  result[key] = value
+              return result
+          def refuse_constant(_):
+              raise ValueError()
+          try:
+              flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
+              initial = os.lstat(sys.argv[1])
+              if not stat.S_ISREG(initial.st_mode) or getattr(initial, "st_file_attributes", 0) & getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0):
+                  raise ValueError()
+              fd = os.open(sys.argv[1], flags)
+              with os.fdopen(fd, "rb") as stream:
+                  props = os.fstat(stream.fileno())
+                  if (not stat.S_ISREG(props.st_mode) or not 0 < props.st_size <= 16384 or
+                          (props.st_dev, props.st_ino, props.st_size, props.st_mtime_ns) !=
+                          (initial.st_dev, initial.st_ino, initial.st_size, initial.st_mtime_ns)):
+                      raise ValueError()
+                  raw = stream.read(16385)
+              if len(raw) != props.st_size:
+                  raise ValueError()
+              item = json.loads(raw, object_pairs_hook=unique, parse_constant=refuse_constant)
+              if (type(item) is not dict or set(item) != {"schema", "state", "coverage", "partition_authorized", "raw", "normalized", "removed_empty_excerpts"}
+                      or item["schema"] != "flitz-devskim-shape/1" or item["state"] != "OBSERVED_ONLY"
+                      or item["coverage"] != "UNASSESSED" or item["partition_authorized"] is not False):
+                  raise ValueError()
+              for side in ("raw", "normalized"):
+                  counts = item[side]
+                  if (type(counts) is not dict or set(counts) != set(KEYS) or
+                          any(type(value) is not int or not 0 <= value <= 1000000 for value in counts.values())):
+                      raise ValueError()
+              if type(item["removed_empty_excerpts"]) is not int or not 0 <= item["removed_empty_excerpts"] <= 1000000:
+                  raise ValueError()
+          except (ValueError, TypeError, KeyError, AttributeError, OSError, RecursionError, OverflowError):
+              raise SystemExit(2) from None
+          print(json.dumps(item, ensure_ascii=True, sort_keys=True, separators=(",", ":")))
+          PY
+          else
+            printf '%s\n' 'DEVSKIM_SHAPE state=HOLD reason=observer-execution'
+          fi
       - name: Upload DevSkim SARIF
         if: always() && hashFiles('devskim-results.sarif') != ''
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7

@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
 import unittest
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
@@ -230,6 +232,172 @@ class DevSkimReportTests(unittest.TestCase):
         self.assertIn('-O "$RUNNER_TEMP/devskim-raw.sarif"', steps)
         self.assertLess(steps.index("analyze -I"), steps.index("python -m tools.devskim_report"))
         self.assertLess(steps.index("python -m tools.devskim_report"), steps.index("Upload DevSkim SARIF"))
+
+
+class DevSkimShapeObserverTests(unittest.TestCase):
+    @staticmethod
+    def encoded_pair():
+        report = fixture()
+        row = report["runs"][0]["results"][0]
+        row["ruleId"] = "DS123456"
+        row["locations"][0]["physicalLocation"]["region"]["sourceLanguage"] = "c"
+        row["fixes"] = [
+            {"artifactChanges": [{"replacements": [{"insertedContent": {"text": "synthetic-private-dynamic-value"}}]}]}
+        ]
+        row["unknown-synthetic-field"] = "synthetic-private-dynamic-value"
+        report["runs"][0]["results"].append(copy.deepcopy(row))
+        report["properties"]["synthetic_numeric"] = 0.5
+        report["$schema"] = "https://json.schemastore.org/sarif-2.1.0.json"
+        report["runs"][0]["tool"]["driver"]["rules"] = [{"id": "DS123456", "properties": {"tags": ["synthetic"] * 11}}]
+        raw = json.dumps(report, ensure_ascii=False).encode("utf-8")
+        prepared = copy.deepcopy(report)
+        publication.prepare_report(prepared)
+        normalized = json.dumps(prepared, ensure_ascii=True, allow_nan=False, separators=(",", ":")).encode("utf-8")
+        return raw, normalized
+
+    def test_exact_pair_and_public_counts_never_render_content(self) -> None:
+        raw, normalized = self.encoded_pair()
+        private = publication.observation_pair(raw, normalized)
+        public = publication.observation_public(private)
+        for side in ("raw", "normalized"):
+            counts = public[side]
+            self.assertEqual(counts["results"], 2)
+            self.assertEqual(counts["driver_rules"], 1)
+            self.assertEqual(counts["nonempty_fixes"], 2)
+            self.assertEqual(counts["inserted_content_fields"], 2)
+            self.assertEqual(counts["unknown_result_fields"], 2)
+            self.assertEqual(counts["fingerprints_present"], 2)
+            self.assertEqual(counts["source_language_fields"], 2)
+            self.assertEqual(counts["largest_path_rule_group"], 2)
+            self.assertEqual(counts["noninteger_numeric_fields"], 1)
+            self.assertEqual(counts["rules_over_display_tag_cap"], 1)
+        self.assertEqual(public["raw"]["snippet_fields"], 3)
+        self.assertEqual(public["normalized"]["snippet_fields"], 1)
+        self.assertEqual(public["removed_empty_excerpts"], 2)
+        self.assertEqual(private["raw_sha256"], hashlib.sha256(raw).hexdigest())
+        self.assertEqual(private["normalized_sha256"], hashlib.sha256(normalized).hexdigest())
+        self.assertEqual(public["coverage"], "UNASSESSED")
+        self.assertIs(public["partition_authorized"], False)
+        rendered = json.dumps(public)
+        for forbidden in (
+            "synthetic-private-dynamic-value",
+            "unknown-synthetic-field",
+            "sample.c",
+            "DS123456",
+            private["raw_sha256"],
+            private["normalized_sha256"],
+        ):
+            self.assertNotIn(forbidden, rendered)
+
+    def test_report_pair_and_public_boundaries(self) -> None:
+        raw, normalized = self.encoded_pair()
+        for bad in (normalized[:-1], normalized + b"\n", b"{}", raw):
+            with self.subTest(bad_extent=len(bad)), self.assertRaises(ValueError):
+                publication.observation_pair(raw, bad)
+        for bad in (b'{"version":"2.1.0","version":"2.1.0"}', b'{"value":NaN}', b"{}", b"\xff"):
+            with self.subTest(bad_extent=len(bad)), self.assertRaises(ValueError):
+                publication.observation_pair(bad, normalized)
+        for maximum in ("MAX_DEPTH", "MAX_NODES", "MAX_OBSERVED_RESULTS"):
+            with patch.object(publication, maximum, 1), self.assertRaises(ValueError):
+                publication.observation_pair(raw, normalized)
+        receipt = publication.observation_pair(raw, normalized)
+        for mutation in (
+            {"results": True},
+            {"results": -1},
+            {"unknown-private-key": 1},
+            {"results": "synthetic-private-value"},
+        ):
+            bad = copy.deepcopy(receipt)
+            bad["raw"].update(mutation)
+            with self.assertRaises(ValueError):
+                publication.observation_public(bad)
+
+    def test_owned_source_and_private_receipt_are_distinct(self) -> None:
+        raw, normalized = self.encoded_pair()
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source, published, receipt = root / "raw", root / "normalized", root / "private"
+            source.write_bytes(raw)
+            published.write_bytes(normalized)
+            public = publication.observe(source, published, receipt)
+            private = json.loads(receipt.read_bytes())
+            self.assertEqual(public, publication.observation_public(private))
+            self.assertEqual(source.read_bytes(), raw)
+            self.assertEqual(published.read_bytes(), normalized)
+            exact = receipt.read_bytes()
+            with self.assertRaises(FileExistsError):
+                publication.observe(source, published, receipt)
+            self.assertEqual(receipt.read_bytes(), exact)
+            with self.assertRaisesRegex(ValueError, "observer-source-alias"):
+                publication.observe(source, source, root / "new")
+            self.assertFalse((root / "new").exists())
+            with self.assertRaises(ValueError):
+                publication.observation_read(root)
+            if os.name == "posix":
+                link = root / "linked"
+                link.symlink_to(source)
+                with self.assertRaises(ValueError):
+                    publication.observation_read(link)
+
+    def test_observer_cli_failure_has_no_raw_values(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            raw = root / "raw"
+            raw.write_text('{"synthetic-private-dynamic-value":', encoding="utf-8")
+            output = io.StringIO()
+            args = [str(raw), str(raw), str(root / "private")]
+            with redirect_stdout(output):
+                self.assertEqual(publication.observe_main(args), 2)
+            self.assertEqual(output.getvalue(), "DEVSKIM_SHAPE state=HOLD reason=observer-unqualified\n")
+            self.assertFalse((root / "private").exists())
+
+    def test_observer_workflow_is_independent_and_only_fixed_public_fields(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        workflow = (root / ".github/workflows/security-code-scanning.yml").read_text(encoding="utf-8")
+        start = workflow.index("      - name: Observe DevSkim report shape")
+        end = workflow.index("      - name: Upload DevSkim SARIF", start)
+        step = workflow[start:end]
+        self.assertIn("devskim_report --observe-shape", step)
+        self.assertIn('>"$RUNNER_TEMP/devskim-shape.stdout"', step)
+        self.assertIn('2>"$RUNNER_TEMP/devskim-shape.stderr"', step)
+        self.assertNotIn("upload-artifact", step)
+        self.assertNotIn("cat ", step)
+        self.assertIn("DEVSKIM_SHAPE state=HOLD reason=observer-", step)
+        self.assertIn("if: always() && hashFiles('devskim-results.sarif') != ''", workflow[end:])
+        self.assertIn("category: devskim", workflow[end : workflow.index("  osv-scanner:", end)])
+        marker = (
+            "            python -I -B -S - \"$RUNNER_TEMP/devskim-shape.stdout\" <<'PY' "
+            "|| printf '%s\\n' 'DEVSKIM_SHAPE state=HOLD reason=observer-render'\n"
+        )
+        begin = step.index(marker) + len(marker)
+        finish = step.index("\n          PY", begin)
+        source = "\n".join(line[10:] for line in step[begin:finish].splitlines()) + "\n"
+        raw, normalized = self.encoded_pair()
+        public = publication.observation_public(publication.observation_pair(raw, normalized))
+        with tempfile.TemporaryDirectory() as temporary:
+            capture = Path(temporary) / "shape"
+            control = [sys.executable, "-I", "-B", "-S", "-", str(capture)]
+            malformed = public | {"raw": public["raw"] | {"results": "synthetic-private-value"}}
+            for data, accepted in (
+                (json.dumps(public).encode("utf-8"), True),
+                (json.dumps(public | {"raw_sha256": "synthetic-private-value"}).encode("utf-8"), False),
+                (json.dumps(malformed).encode("utf-8"), False),
+                (b'{"raw":"synthetic-private-value","raw":{}}', False),
+                (b"\xff", False),
+                (b"x" * 16385, False),
+            ):
+                capture.write_bytes(data)
+                child = subprocess.run(
+                    control, input=source.encode("utf-8"), capture_output=True, timeout=15, check=False
+                )
+                self.assertEqual(child.stderr, b"")
+                self.assertNotIn(b"synthetic-private-value", child.stdout)
+                if accepted:
+                    self.assertEqual(child.returncode, 0)
+                    self.assertEqual(json.loads(child.stdout), public)
+                else:
+                    self.assertNotEqual(child.returncode, 0)
+                    self.assertEqual(child.stdout, b"")
 
 
 if __name__ == "__main__":
