@@ -11,7 +11,8 @@ permissions:
 
 concurrency:
   group: security-code-scanning-${{ github.ref }}
-  cancel-in-progress: true
+  # Finish active main scans; one pending latest-main run avoids stale scan churn.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   cpp-security-plan:
