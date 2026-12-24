@@ -103,9 +103,9 @@ PINS = {
         "8cb179cdb69492ba3b8285e61a67fc1fbfe82cb2",
     ),
     "tools/devskim_qualification/test_devskim_known_hosted_actor.py": (
-        21733,
-        "f9b221d09ae973c3d909eb4ac92900d12101d382853adc9895cb0bd734152ccb",
-        "1fc3016e4bc616624308f2c7244a1438caa207d6",
+        22359,
+        "d2ac66a8fa2213fd115a4262f3d0526e9008b717d66dea17e8f96e0b459ddb93",
+        "d158d826716c4a5ff0d93030d667b0ba85b8e316",
     ),
     "tools/devskim_report.py": (
         20108,
@@ -155,6 +155,11 @@ SIGNATURE_STEPS = (
     "map-decode",
     "map-fields",
     "map-path-form",
+    "map-path-absolute",
+    "map-path-deleted-template",
+    "map-path-deleted-memfd",
+    "map-path-deleted-other",
+    "map-path-backslash",
     "map-path-resolve",
     "map-path-stat",
     "map-device-parse",
@@ -612,8 +617,19 @@ def read_maps(pid, image, allowed, system, seen, *, label=None):
         name = fields[5]
         if name == "/memfd:doublemapper (deleted)":
             continue
-        signature_step(label, "map-path-form")
-        need(name.startswith("/") and not name.endswith(" (deleted)") and "\\" not in name)
+        signature_step(label, "map-path-absolute")
+        need(name.startswith("/"))
+        # The exact template display name is a diagnostic category, not an
+        # identity or admission claim. Keep all previously refused names refused.
+        if name == "/memfd:doublemapper-template (deleted)":
+            signature_step(label, "map-path-deleted-template")
+        elif name.startswith("/memfd:"):
+            signature_step(label, "map-path-deleted-memfd")
+        else:
+            signature_step(label, "map-path-deleted-other")
+        need(not name.endswith(" (deleted)"))
+        signature_step(label, "map-path-backslash")
+        need("\\" not in name)
         signature_step(label, "map-path-resolve")
         p = Path(name).resolve(strict=True)
         signature_step(label, "map-path-stat")

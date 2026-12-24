@@ -243,8 +243,21 @@ class KnownHostedActorTests(unittest.TestCase):
                 refusals = [
                     (b"\xff", selected, UnicodeDecodeError, "map-decode"),
                     (b"too few\n", selected, ValueError, "map-fields"),
-                    ((prefix + "relative\n").encode(), selected, ValueError, "map-path-form"),
-                    ((prefix + str(image) + " (deleted)\n").encode(), selected, ValueError, "map-path-form"),
+                    ((prefix + "relative\n").encode(), selected, ValueError, "map-path-absolute"),
+                    ((prefix + str(image) + " (deleted)\n").encode(), selected, ValueError, "map-path-deleted-other"),
+                    (
+                        (prefix + "/memfd:doublemapper-template (deleted)\n").encode(),
+                        selected,
+                        ValueError,
+                        "map-path-deleted-template",
+                    ),
+                    (
+                        (prefix + "/memfd:synthetic-other (deleted)\n").encode(),
+                        selected,
+                        ValueError,
+                        "map-path-deleted-memfd",
+                    ),
+                    ((prefix + str(image) + "\\012\n").encode(), selected, ValueError, "map-path-backslash"),
                     ((prefix + str(root / "absent") + "\n").encode(), selected, FileNotFoundError, "map-path-resolve"),
                     (valid.replace(device.encode(), b"g:1", 1), selected, ValueError, "map-device-parse"),
                     (
