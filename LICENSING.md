@@ -16,3 +16,46 @@ the FlitzZip application or its binary packages, and does not change the
 Rights granted independently under other terms or applicable law are
 unchanged. Including these files in a source archive does not relicense
 other material in that archive.
+
+## First publication of additional original research material
+
+Under the same [Flitz Noncommercial Source License 1.0](LICENSES/Flitz-Noncommercial-1.0.txt),
+Efstratios Mitridis makes available only the newly authored, copyrightable
+original expression he owns in these exact research files:
+
+- [`tools/research/classic_wim_reference/wim_ingress.hpp`](tools/research/classic_wim_reference/wim_ingress.hpp)
+- [`tools/research/classic_wim_reference/wim_ingress_tests.cpp`](tools/research/classic_wim_reference/wim_ingress_tests.cpp)
+- [`tools/research/classic_wim_reference/wim_legacy_sha1.hpp`](tools/research/classic_wim_reference/wim_legacy_sha1.hpp)
+- [`tools/research/classic_wim_reference/wim_legacy_sha1_tests.cpp`](tools/research/classic_wim_reference/wim_legacy_sha1_tests.cpp)
+- [`tools/research/classic_wim_reference/wim_raw_metadata.hpp`](tools/research/classic_wim_reference/wim_raw_metadata.hpp)
+- [`tools/research/classic_wim_reference/wim_raw_metadata_tests.cpp`](tools/research/classic_wim_reference/wim_raw_metadata_tests.cpp)
+- [`tools/research/classic_wim_reference/README.md`](tools/research/classic_wim_reference/README.md)
+- [`tools/research/original_codec_reference/original_rans_reference.hpp`](tools/research/original_codec_reference/original_rans_reference.hpp)
+- [`tools/research/original_codec_reference/original_rans_reference_tests.cpp`](tools/research/original_codec_reference/original_rans_reference_tests.cpp)
+- [`tools/research/original_codec_reference/direct_atom_reference.hpp`](tools/research/original_codec_reference/direct_atom_reference.hpp)
+- [`tools/research/original_codec_reference/direct_atom_reference_tests.cpp`](tools/research/original_codec_reference/direct_atom_reference_tests.cpp)
+- [`tools/research/original_codec_reference/direct_atom_gap_reference.hpp`](tools/research/original_codec_reference/direct_atom_gap_reference.hpp)
+- [`tools/research/original_codec_reference/direct_atom_gap_reference_tests.cpp`](tools/research/original_codec_reference/direct_atom_gap_reference_tests.cpp)
+- [`tools/research/original_codec_reference/original_rans_context_panel_tests.cpp`](tools/research/original_codec_reference/original_rans_context_panel_tests.cpp)
+- [`tools/research/original_codec_reference/direct_base_range_reference.hpp`](tools/research/original_codec_reference/direct_base_range_reference.hpp)
+- [`tools/research/original_codec_reference/direct_base_range_reference_tests.cpp`](tools/research/original_codec_reference/direct_base_range_reference_tests.cpp)
+- [`tools/research/original_codec_reference/direct_context_reference.hpp`](tools/research/original_codec_reference/direct_context_reference.hpp)
+- [`tools/research/original_codec_reference/context_natural_driver.cpp`](tools/research/original_codec_reference/context_natural_driver.cpp)
+- [`tools/research/original_codec_reference/README.md`](tools/research/original_codec_reference/README.md)
+
+This additional notice applies only to original owner-owned material first
+published under this notice. It does not claim ownership of algorithms,
+format or protocol facts, standards, published example data, externally
+derived or third-party material, independently granted rights, previously
+licensed material, stock fixtures, or existing application/source code.
+All rights granted under other terms or applicable law remain unchanged.
+It grants no patent, trademark or third-party runtime rights.
+
+These references and their tests are research source, not a released
+FlitzZip method or replacement archive reader. The application and its
+binary packages retain their existing AGPL-3.0 and third-party terms.
+This notice does not relicense AGPL-covered code, dependencies, linked or
+otherwise combined works, or their independently licensed parts. No
+permission to distribute a combined artifact contrary to those terms is
+implied. Any such distribution requires separate compatibility review.
+Existing source archives and independently granted rights are unaffected.
