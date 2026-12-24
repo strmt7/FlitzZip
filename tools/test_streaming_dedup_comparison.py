@@ -132,6 +132,7 @@ class StreamingDedupComparisonTests(unittest.TestCase):
             # contract without requiring an external compression tool.
             command = [
                 sys.executable,
+                "-B",
                 "-c",
                 "import shutil,sys; f=open(sys.argv[1],'rb'); shutil.copyfileobj(f,sys.stdout.buffer)",
                 str(tar),

@@ -280,9 +280,20 @@ def validate_toolchain_schema(value: object, hip: bool, *, allow_historical: boo
 # Purpose: Read bounded regular JSON without accepting duplicate properties or nonfinite numbers.
 # Inputs: Trusted checkout root and relative metadata filename. Outputs: Dictionary or fail-closed exception.
 def read_metadata(root: Path, name: str) -> dict:
+    value, _ = _read_metadata_bytes(root, name)
+    return value
+
+
+# Return precisely the bytes parsed, without reserializing or accepting a different read as the same manifest.
+def _read_metadata_bytes(root: Path, name: str) -> tuple[dict, bytes]:
     path = input_path(root, name)
-    if path.stat().st_size > MAX_METADATA:
+    size = path.stat().st_size
+    if size > MAX_METADATA:
         raise ValueError("native build metadata exceeds its bound")
+    with path.open("rb") as stream:
+        raw = stream.read(size + 1)
+    if len(raw) != size:
+        raise ValueError("native build metadata changed during read")
 
     # Purpose: Reject duplicate JSON fields. Inputs: Parsed pairs. Outputs: Unique dictionary or error.
     def unique(pairs: list) -> dict:
@@ -293,11 +304,11 @@ def read_metadata(root: Path, name: str) -> dict:
             result[key] = value
         return result
 
-    value = json.loads(path.read_bytes(), object_pairs_hook=unique)
+    value = json.loads(raw, object_pairs_hook=unique)
     if not isinstance(value, dict):
         raise ValueError("native build metadata must be an object")
     canonical(value)
-    return value
+    return value, raw
 
 
 # Purpose: Atomically publish owned metadata while rejecting linked destinations and retaining replaced evidence.
@@ -534,7 +545,7 @@ def prepare(root: Path, token: str, cmake: Path) -> dict:
     if previous is not None:
         try:
             current_outputs = capture_outputs(root, state["configuration"])
-        except FileNotFoundError:
+        except (FileNotFoundError, _RuntimeIdentityChanged):
             current_outputs = None
         fresh = (
             previous.get("status") != "successful"
@@ -586,6 +597,36 @@ def executable_inventory(root: Path, configuration: str) -> dict:
     return validate_executable_targets(targets, configuration)
 
 
+class _RuntimeIdentityChanged(ValueError):
+    """Replace stale build products on prepare; never publish or admit conflicting bytes."""
+
+
+# Purpose: Read only the manifest's common identity fields, independently of client or installer policy.
+# Inputs: Parsed native manifest. Outputs: Unique DLL names with claims for the bounded output inventory.
+def _runtime_claims(runtime: dict, prefix: str) -> dict[str, object]:
+    field = "packaged_runtime_files"
+    dependencies = runtime.get(field)
+    if not isinstance(dependencies, list) or not dependencies:
+        raise ValueError("native runtime manifest lacks packaged dependencies")
+    if len(dependencies) > 256:
+        raise ValueError("native output inventory exceeds its bound")
+    if any(key != field and key.casefold() == field for key in runtime):
+        raise ValueError("ambiguous native runtime manifest")
+    claims = {}
+    seen = set()
+    for item in dependencies:
+        name = item.get("name") if isinstance(item, dict) else None
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+\.dll", name):
+            raise ValueError("invalid native runtime dependency filename")
+        if name.casefold() in seen or any(
+            key != key.casefold() and key.casefold() in ("name", "sha256") for key in item
+        ):
+            raise ValueError("duplicate or ambiguous native runtime dependency")
+        seen.add(name.casefold())
+        claims[f"{prefix}/{name}"] = item.get("sha256")
+    return claims
+
+
 # Purpose: Bind actual executables, their CMake declaration, runtime manifest and all app-local DLL contents.
 # Inputs: Checkout and configuration. Outputs: Portable output hashes; missing, linked or inconsistent outputs fail.
 def capture_outputs(root: Path, configuration: str) -> dict:
@@ -594,20 +635,22 @@ def capture_outputs(root: Path, configuration: str) -> dict:
     prefix = f"build/{configuration}"
     manifest = f"{prefix}/flitzzip-runtime-dependencies.json"
     targets = executable_inventory(root, configuration)
-    names = {*targets.values(), manifest, f"{prefix}/flitzzip-native-executables.json"}
-    runtime = read_metadata(root, manifest)
-    dependencies = runtime.get("packaged_runtime_files")
-    if not isinstance(dependencies, list) or not dependencies:
-        raise ValueError("native runtime manifest lacks packaged dependencies")
-    for item in dependencies:
-        name = item.get("name") if isinstance(item, dict) else None
-        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_.-]+\.dll", name):
-            raise ValueError("invalid native runtime dependency filename")
-        names.add(f"{prefix}/{name}")
+    runtime, raw = _read_metadata_bytes(root, manifest)
+    claims = _runtime_claims(runtime, prefix)
+    names = {*targets.values(), manifest, f"{prefix}/flitzzip-native-executables.json", *claims}
     names.update(path.relative_to(root).as_posix() for path in (root / prefix).glob("*.dll"))
     if len(names) > 256:
         raise ValueError("native output inventory exceeds its bound")
-    return {name: file_digest(input_path(root, name)) for name in sorted(names)}
+    if len({name.casefold() for name in names}) != len(names):
+        raise ValueError("ambiguous native output identity")
+    if any(not isinstance(digest, str) or not re.fullmatch(SHA256, digest) for digest in claims.values()):
+        raise ValueError("invalid native runtime dependency digest")
+    outputs = {name: file_digest(input_path(root, name)) for name in sorted(names)}
+    if outputs[manifest] != hashlib.sha256(raw).hexdigest() or any(
+        outputs[name] != digest for name, digest in claims.items()
+    ):
+        raise _RuntimeIdentityChanged("native runtime manifest or DLL contents changed")
+    return outputs
 
 
 # Purpose: Publish success only after a successful caller build and unchanged configured inputs/toolchain.

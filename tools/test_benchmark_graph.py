@@ -46,7 +46,7 @@ class GraphPublicationCommandTests(unittest.TestCase):
                     source = directory / f"record-{index}.json"
                     source.write_text(json.dumps(record), encoding="utf-8")
                     arguments.extend(("--input", str(source)))
-                command = [sys.executable, "-m", module, *arguments, "--output", str(output)]
+                command = [sys.executable, "-B", "-m", module, *arguments, "--output", str(output)]
                 with self.subTest(module=module):
                     completed = subprocess.run(
                         command, cwd=root, capture_output=True, text=True, timeout=30, check=False
@@ -85,6 +85,7 @@ class GraphPublicationCommandTests(unittest.TestCase):
             source.write_text(json.dumps(fixture_record()), encoding="utf-8")
             command = [
                 sys.executable,
+                "-B",
                 str(root / "tools/render_benchmark_graph.py"),
                 "--input",
                 str(source),

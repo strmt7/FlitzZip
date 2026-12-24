@@ -133,7 +133,7 @@ class ComparisonGraphTests(unittest.TestCase):
                 tempfile.TemporaryDirectory(prefix="renderer CLI ") as temporary,
             ):
                 directory = Path(temporary)
-                command = [sys.executable, "-m", module.__name__]
+                command = [sys.executable, "-B", "-m", module.__name__]
                 sources = []
                 for index, record in enumerate(records):
                     path = directory / f"owned record {index}.json"
@@ -163,6 +163,7 @@ class ComparisonGraphTests(unittest.TestCase):
             source.write_text(json.dumps(fixture()), encoding="utf-8")
             command = [
                 sys.executable,
+                "-B",
                 "-m",
                 "tools.render_comparison_graph",
                 "--input",
