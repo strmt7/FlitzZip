@@ -87,6 +87,36 @@ Assert-CiContractPlan -Path '.github/workflows/security-code-scanning.yml' -Requ
 
 # Load the actual production comparison helper without executing any selected command.
 . $runner -ChangedPath 'README.md' -PlanOnly | Out-Null
+
+# Purpose: Confirm the hosted split cannot lose the old canonical contract or block independent ones.
+# Inputs: The real unexecuted installer plan; outputs a tested ordered split and fixed refusal controls.
+function Assert-HostedInstallerAuthoringSplit {
+    $json = @(& $runner -ChangedPath 'CMakeLists.txt' -PlanOnly) -join [Environment]::NewLine
+    $complete = @(ConvertFrom-Json -InputObject $json)
+    $originalIds = @($complete | ForEach-Object { $_.id })
+    $installer = @($complete | Where-Object id -ceq 'installer-authoring-contracts')
+    if ($installer.Count -ne 1 -or $complete.Count -lt 2) { throw 'The real contract roster lacks installer or independent roles.' }
+    $split = Get-FlitzZipHostedInstallerAuthoringPlan -Contracts $complete
+    $expectedIds = @($originalIds | Where-Object { $_ -cne 'installer-authoring-contracts' })
+    $actualIds = @($split.independent | ForEach-Object { $_.id })
+    if (-not $split.installerAuthoring -or ($actualIds -join ',') -cne ($expectedIds -join ',') -or
+        $split.independent.Count -ne ($complete.Count - 1)) { throw 'Hosted split lost independent contract order.' }
+    $none = Get-FlitzZipHostedInstallerAuthoringPlan -Contracts @()
+    $unrelated = Get-FlitzZipHostedInstallerAuthoringPlan -Contracts @($split.independent)
+    if ($none.installerAuthoring -or $none.independent.Count -ne 0 -or $unrelated.installerAuthoring -or
+        ($unrelated.independent.id -join ',') -cne ($expectedIds -join ',')) { throw 'Unrelated contracts were changed.' }
+    $wrongArguments = $installer[0].PSObject.Copy()
+    $wrongArguments.arguments = @('-NoProfile', '-File', 'tools/test_installer_lifecycle.ps1', '-Full')
+    $wrongExecutable = $installer[0].PSObject.Copy()
+    $wrongExecutable.executable = 'other'
+    foreach ($invalid in @(@($installer[0], $installer[0]), @($wrongArguments), @($wrongExecutable))) {
+        $rejected = $false
+        try { Get-FlitzZipHostedInstallerAuthoringPlan -Contracts $invalid | Out-Null } catch { $rejected = $true }
+        if (-not $rejected) { throw 'Unexpected installer contract was admitted.' }
+    }
+    Write-Output 'Hosted installer authoring split preserves the complete plan and independent contract order.'
+}
+Assert-HostedInstallerAuthoringSplit
 foreach ($path in @('tools/requirements/crawl4ai.txt', 'tools/requirements/python-build.txt',
         'tools/crawl4ai_tool.py', 'tools/crawl4ai_source_build.py', 'tools/nltk_distribution.py', 'tools/python_wheel.py',
         'tools/crawl4ai_download_opener.py', 'third_party/upstream/crawl4ai/0.9.5/build.json',
@@ -124,6 +154,13 @@ try {
         $signal = @(Get-Content -LiteralPath $output | Where-Object { $_ -like 'installer_lifecycle=*' })
         if ($signal.Count -ne 1 -or $signal[0] -cne "installer_lifecycle=$($case.Selected)") {
             throw "Wrong disposable installer qualification selection for $($case.Path)."
+        }
+        $json = @(& $runner -ChangedPath $case.Path -PlanOnly) -join [Environment]::NewLine
+        $complete = @(ConvertFrom-Json -InputObject $json)
+        $expectedAuthoring = ('installer-authoring-contracts' -cin @($complete.id)).ToString().ToLowerInvariant()
+        $authoring = @(Get-Content -LiteralPath $output | Where-Object { $_ -like 'installer_authoring=*' })
+        if ($authoring.Count -ne 1 -or $authoring[0] -cne "installer_authoring=$expectedAuthoring") {
+            throw "Wrong independent installer authoring qualification selection for $($case.Path)."
         }
     }
     & git -C $fixtureRoot init --quiet

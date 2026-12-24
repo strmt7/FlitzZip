@@ -588,9 +588,9 @@ function Test-CpuPortableModeSourceIsolation {
     $distribution = Get-Content -LiteralPath (Join-Path $RepoRoot 'tools/test_cpu_distribution.ps1') -Raw
     $package = Get-Content -LiteralPath (Join-Path $RepoRoot 'tools/package.ps1') -Raw
     $workflow = Get-Content -LiteralPath (Join-Path $RepoRoot '.github/workflows/cpu-package-validation.yml') -Raw
-    foreach ($profile in @(@($distribution, $true), @($package, $false))) {
-        $ast = Get-ModeAst $profile[0]
-        $joint = [bool]$profile[1]
+    foreach ($modeCase in @(@($distribution, $true), @($package, $false))) {
+        $ast = Get-ModeAst $modeCase[0]
+        $joint = [bool]$modeCase[1]
         $guardedCalls = 0
         $guardedVariables = 0
         $nodes = $ast.FindAll({
