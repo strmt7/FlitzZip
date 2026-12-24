@@ -40,6 +40,8 @@ original expression he owns in these exact research files:
 - [`tools/research/original_codec_reference/direct_base_range_reference.hpp`](tools/research/original_codec_reference/direct_base_range_reference.hpp)
 - [`tools/research/original_codec_reference/direct_base_range_reference_tests.cpp`](tools/research/original_codec_reference/direct_base_range_reference_tests.cpp)
 - [`tools/research/original_codec_reference/direct_context_reference.hpp`](tools/research/original_codec_reference/direct_context_reference.hpp)
+- [`tools/research/original_codec_reference/direct_context_range_reference.hpp`](tools/research/original_codec_reference/direct_context_range_reference.hpp)
+- [`tools/research/original_codec_reference/direct_context_range_reference_tests.cpp`](tools/research/original_codec_reference/direct_context_range_reference_tests.cpp)
 - [`tools/research/original_codec_reference/context_natural_driver.cpp`](tools/research/original_codec_reference/context_natural_driver.cpp)
 - [`tools/research/original_codec_reference/README.md`](tools/research/original_codec_reference/README.md)
 
