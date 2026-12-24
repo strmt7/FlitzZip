@@ -55,9 +55,12 @@ def comparison_plan(file_mib: int, scenarios: tuple[str, ...], windows: tuple[in
 
 
 # Purpose: Write deterministic opaque bytes using bounded generation storage.
-# Inputs: New fixture path, exact byte length and independent random seed.
+# Inputs: New fixture path, exact byte length and reproducible fixture seed.
 # Outputs: Writes the requested bytes once; no full-file memory allocation.
 def write_opaque(path: Path, size: int, seed: int) -> None:
+    if type(size) is not int or not 0 <= size <= 1024 * MIB:
+        raise ValueError("fixture size must be an integer from zero through 1 GiB")
+    # These deterministic bytes are benchmark data, never secret material.
     rng = random.Random(seed)
     with path.open("xb") as stream:
         while size:

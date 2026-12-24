@@ -22,6 +22,7 @@ from tools.run_streaming_dedup_comparison import (
     make_tar,
     restore_peer,
     verify_restored,
+    write_opaque,
 )
 
 
@@ -119,6 +120,41 @@ class StreamingDedupComparisonTests(unittest.TestCase):
             with tarfile.open(tar, "r") as archive:
                 files = {item.name for item in archive if item.isfile()}
             self.assertEqual(files, set(manifest))
+
+    def test_opaque_fixture_extent_guard_precedes_file_creation(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for size in (-1, 1024 * MIB + 1, True, False, 1.0, "1", None):
+                with self.subTest(size=size), self.assertRaisesRegex(ValueError, "fixture size"):
+                    write_opaque(root / "absent.bin", size, 613820)
+                self.assertFalse(list(root.iterdir()))
+            existing = root / "existing.bin"
+            existing.write_bytes(b"untouched")
+            with self.assertRaisesRegex(ValueError, "fixture size"):
+                write_opaque(existing, -1, 613820)
+            self.assertEqual(existing.read_bytes(), b"untouched")
+
+    def test_opaque_fixture_deterministic_exact_digests(self) -> None:
+        # Fixed authored fixture bytes, including both existing benchmark
+        # seeds and a boundary that crosses the independent 8 MiB slices.
+        cases = (
+            (0, 613820, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
+            (1, 613820, "6da43b944e494e885e69af021f93c6d9331c78aa228084711429160a5bbd15b5"),
+            (17, 613820, "d5416d9d8f0cedf6afc698b240a302dd98ac097d706106b56f42b9e1da2f770d"),
+            (8 * MIB + 17, 613820, "1c71060d25e2864c0027c3899e5fdc01e8601b94b626be9787b0762d7931be84"),
+            (8 * MIB + 17, 613822, "f6c6af05d5a141194f86b40f7a8a55f11bcf7f0c399263da66830f19fa4b648b"),
+        )
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for i, (size, seed, expected) in enumerate(cases):
+                with self.subTest(size=size, seed=seed):
+                    path = root / f"fixture-{i}.bin"
+                    write_opaque(path, size, seed)
+                    self.assertEqual(path.stat().st_size, size)
+                    self.assertEqual(digest(path), expected)
+                    with self.assertRaises(FileExistsError):
+                        write_opaque(path, size, seed)
+                    self.assertEqual(digest(path), expected)
 
     def test_streaming_selected_readback_checks_named_bytes(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
