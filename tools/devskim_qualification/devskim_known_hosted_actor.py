@@ -103,9 +103,9 @@ PINS = {
         "8cb179cdb69492ba3b8285e61a67fc1fbfe82cb2",
     ),
     "tools/devskim_qualification/test_devskim_known_hosted_actor.py": (
-        18078,
-        "998b7002339168a0c21bc37e0afb3e40258f2da16c72a57976336cc9664be677",
-        "496dd1f63074476fec0d55ef40252440d842b800",
+        21733,
+        "f9b221d09ae973c3d909eb4ac92900d12101d382853adc9895cb0bd734152ccb",
+        "1fc3016e4bc616624308f2c7244a1438caa207d6",
     ),
     "tools/devskim_report.py": (
         20108,
@@ -146,6 +146,27 @@ SIGNATURE_STEPS = (
     "capture",
     "capture-timeout",
     "map-sample",
+    "map-exe-first",
+    "map-stat-read",
+    "map-stat-identity",
+    "map-read",
+    "map-extent",
+    "map-exe-second",
+    "map-decode",
+    "map-fields",
+    "map-path-form",
+    "map-path-resolve",
+    "map-path-stat",
+    "map-device-parse",
+    "map-file-identity",
+    "map-selected-custody",
+    "map-system-scope",
+    "map-system-resolve",
+    "map-system-roster",
+    "map-system-stat",
+    "map-system-protection",
+    "map-system-bytes",
+    "map-system-identity",
     "map-birth",
     "stream-size",
     "process-wait",
@@ -512,11 +533,16 @@ def extract_sdk(archive, root):
     return files
 
 
-def system_role(path):
+def system_role(path, *, label=None):
+    signature_step(label, "map-system-resolve")
     p = Path(path).resolve(strict=True)
+    signature_step(label, "map-system-roster")
     need(p.is_relative_to(Path("/usr")) or p == Path("/etc/ld.so.cache"))
+    signature_step(label, "map-system-stat")
     st = p.stat()
+    signature_step(label, "map-system-protection")
     need(st.st_uid == 0 and stat.S_ISREG(st.st_mode) and not st.st_mode & 0o022 and not os.access(p, os.W_OK))
+    signature_step(label, "map-system-bytes")
     return p, read_role(p, 128 * MIB)
 
 
@@ -551,25 +577,34 @@ def resource_limits():
     resource.setrlimit(resource.RLIMIT_CPU, (300, 300))
 
 
-def read_maps(pid, image, allowed, system, seen):
+def read_maps(pid, image, allowed, system, seen, *, label=None):
     root = Path("/proc") / str(pid)
     try:
         # A returning direct actor may disappear between poll and proc reads.
         # Only a successfully observed same live identity is credited.
+        signature_step(label, "map-exe-first")
         exe = (root / "exe").resolve(strict=True)
+        signature_step(label, "map-stat-read")
         s = (root / "stat").read_text(encoding="ascii")
         tail = s[s.rfind(")") + 2 :].split()
+        signature_step(label, "map-stat-identity")
         need(exe == image and len(tail) >= 20 and int(tail[2]) == pid)
         birth = tail[19]
+        signature_step(label, "map-read")
         with (root / "maps").open("rb") as stream:
             data = stream.read(8 * MIB + 1)
-        need(len(data) <= 8 * MIB and (root / "exe").resolve(strict=True) == image)
+        signature_step(label, "map-extent")
+        need(len(data) <= 8 * MIB)
+        signature_step(label, "map-exe-second")
+        need((root / "exe").resolve(strict=True) == image)
     except (FileNotFoundError, ProcessLookupError):
         return None
     found = set()
+    signature_step(label, "map-decode")
     for line in data.decode("utf-8", "strict").splitlines():
         # Anonymous/JIT memory is not a trusted file-backed module. The exact
         # The .NET doublemapper memfd is outside sampled file identity custody; no count or authority is claimed.
+        signature_step(label, "map-fields")
         fields = line.split(None, 5)
         need(len(fields) in (5, 6))
         if len(fields) == 5 or fields[5].startswith("[") and fields[5].endswith("]"):
@@ -577,10 +612,15 @@ def read_maps(pid, image, allowed, system, seen):
         name = fields[5]
         if name == "/memfd:doublemapper (deleted)":
             continue
+        signature_step(label, "map-path-form")
         need(name.startswith("/") and not name.endswith(" (deleted)") and "\\" not in name)
+        signature_step(label, "map-path-resolve")
         p = Path(name).resolve(strict=True)
+        signature_step(label, "map-path-stat")
         st = p.stat()
+        signature_step(label, "map-device-parse")
         major, minor = (int(value, 16) for value in fields[3].split(":"))
+        signature_step(label, "map-file-identity")
         need(
             stat.S_ISREG(st.st_mode)
             and st.st_ino == int(fields[4])
@@ -589,16 +629,19 @@ def read_maps(pid, image, allowed, system, seen):
         )
         if p in allowed:
             if str(p) not in seen:
+                signature_step(label, "map-selected-custody")
                 need(read_role(p, 256 * MIB) == allowed[p])
                 seen[str(p)] = allowed[p]
         else:
+            signature_step(label, "map-system-scope")
             need(
                 p.is_relative_to(Path("/usr/lib"))
                 or p.is_relative_to(Path("/usr/share/locale"))
                 or p == Path("/etc/ld.so.cache")
             )
             if str(p) not in system:
-                actual, identity = system_role(p)
+                actual, identity = system_role(p, label=label)
+                signature_step(label, "map-system-identity")
                 need(actual == p)
                 system[str(p)] = identity
                 seen[str(p)] = identity
@@ -645,7 +688,7 @@ def run(label, argv, cwd, env, receipts, deadline_seconds, *, image=None, allowe
             need(time.monotonic() <= deadline)
             if image is not None and proc.poll() is None:
                 signature_step(label, "map-sample")
-                obs = read_maps(proc.pid, image, allowed, system, seen)
+                obs = read_maps(proc.pid, image, allowed, system, seen, label=label)
                 if obs is not None:
                     b, found = obs
                     signature_step(label, "map-birth")
@@ -1011,12 +1054,12 @@ def main():
     actors_test.TEST_ROOT = root / "tmp"
     before_tests = inventory(verified, 32, 4 * MIB)
     actor_suite = unittest.defaultTestLoader.loadTestsFromModule(actors_test)
-    need(actor_suite.countTestCases() == 12)
+    need(actor_suite.countTestCases() == 13)
     actor_stream = io.StringIO()
     actor_result = unittest.TextTestRunner(stream=actor_stream, verbosity=2).run(actor_suite)
     write_owned(root / "receipts" / "actor-tests.txt", actor_stream.getvalue().encode("utf-8"))
     need(
-        actor_result.testsRun == 12
+        actor_result.testsRun == 13
         and actor_result.wasSuccessful()
         and not actor_result.skipped
         and inventory(verified, 32, 4 * MIB) == before_tests
@@ -1319,7 +1362,7 @@ def main():
         },
     )
     print(
-        "DEVSKIM_KNOWN_R1 state=COMPLETE fixtures=3 pure_actor_tests=12 pure_report_tests=5 "
+        "DEVSKIM_KNOWN_R1 state=COMPLETE fixtures=3 pure_actor_tests=13 pure_report_tests=5 "
         "sdk=10.0.405 runtime=10.0.16 tool=1.0.100 selected_roles=97 all_package_tool_roles=295 "
         "partition_authorized=false repository_coverage=UNASSESSED",
         flush=True,

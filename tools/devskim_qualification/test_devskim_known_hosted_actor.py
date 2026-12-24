@@ -208,6 +208,70 @@ class KnownHostedActorTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 actor.signature_counts(b"", b"", **args)
 
+    def test_signature_map_substeps_use_only_owned_synthetic_proc(self):
+        # A fake proc image and maps in the private test root; no live process.
+        with temporary() as name:
+            root = Path(name)
+            image = root / "image"
+            image.write_bytes(b"synthetic mapping role")
+            proc = root / "proc"
+            pid = 123
+            original = proc / str(pid)
+            original.mkdir(parents=True)
+            (original / "exe").symlink_to(image)
+            stat_file = original / "stat"
+            stat_text = str(pid) + " (fixture) " + " ".join(["S", "0", str(pid)] + ["0"] * 16 + ["7"])
+            stat_file.write_text(stat_text, encoding="ascii")
+            maps = original / "maps"
+            st = image.stat()
+            device = f"{actor.os.major(st.st_dev):x}:{actor.os.minor(st.st_dev):x}"
+            prefix = f"0001-0002 r--p 00000000 {device} {st.st_ino} "
+            valid = (prefix + str(image) + "\n").encode("utf-8")
+            selected = {image: actor.bytes_id(image.read_bytes())}
+
+            def path(value):
+                return proc if value == "/proc" else Path(value)
+
+            with (
+                mock.patch.object(actor, "Path", side_effect=path),
+                mock.patch.object(actor, "signature_step_name", "preparation"),
+            ):
+                maps.write_bytes(valid)
+                observed = actor.read_maps(pid, image, selected, {}, {}, label="package-signature")
+                self.assertEqual(observed, ("7", {image}))
+                self.assertEqual(actor.signature_step_name, "map-selected-custody")
+                refusals = [
+                    (b"\xff", selected, UnicodeDecodeError, "map-decode"),
+                    (b"too few\n", selected, ValueError, "map-fields"),
+                    ((prefix + "relative\n").encode(), selected, ValueError, "map-path-form"),
+                    ((prefix + str(image) + " (deleted)\n").encode(), selected, ValueError, "map-path-form"),
+                    ((prefix + str(root / "absent") + "\n").encode(), selected, FileNotFoundError, "map-path-resolve"),
+                    (valid.replace(device.encode(), b"g:1", 1), selected, ValueError, "map-device-parse"),
+                    (
+                        (prefix.replace(f" {st.st_ino} ", f" {st.st_ino + 1} ") + str(image) + "\n").encode(),
+                        selected,
+                        ValueError,
+                        "map-file-identity",
+                    ),
+                    (valid, {image: (1, "0" * 64)}, ValueError, "map-selected-custody"),
+                    (valid, {}, ValueError, "map-system-scope"),
+                ]
+                for body, admitted, error, phase in refusals:
+                    maps.write_bytes(body)
+                    with self.assertRaises(error):
+                        actor.read_maps(pid, image, admitted, {}, {}, label="package-signature")
+                    self.assertEqual(actor.signature_step_name, phase)
+                    marker = actor.signature_hold_marker()
+                    self.assertIn("step=" + phase + " ", marker)
+                    self.assertNotIn(str(root), marker)
+                maps.write_bytes(valid)
+                with self.assertRaises(ValueError):
+                    actor.read_maps(pid, root, selected, {}, {}, label="package-signature")
+                self.assertEqual(actor.signature_step_name, "map-stat-identity")
+                stat_file.unlink()
+                self.assertIsNone(actor.read_maps(pid, image, selected, {}, {}, label="package-signature"))
+                self.assertEqual(actor.signature_step_name, "map-stat-read")
+
     def test_exact_relative_roster(self):
         self.assertEqual(
             actor.rel("sdk/10.0.405/AppHostTemplate/apphost"), Path("sdk/10.0.405/AppHostTemplate/apphost")
