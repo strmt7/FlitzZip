@@ -15,6 +15,21 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  codeql-license-admission:
+    name: CodeQL license scope admission
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      # Preserve every existing analysis/category and all independent scanners.
+      # A reviewed source change must establish the exact permitted profile;
+      # repository visibility alone does not establish free CLI eligibility.
+      - name: Require reviewed CodeQL license scope
+        shell: bash
+        run: |
+          printf '%s\n' 'HOLD: CodeQL source/build profile license eligibility is not established; no analysis executed.' >&2
+          exit 78
+
   cpp-security-plan:
     name: Select whole-database C++ analysis
     runs-on: windows-2022
@@ -50,9 +65,10 @@ jobs:
 
   codeql-cpp-cpu:
     name: CodeQL C++ (CPU)
-    needs: cpp-security-plan
+    needs: [cpp-security-plan, codeql-license-admission]
     if: >-
-      ${{ !cancelled() && (needs.cpp-security-plan.result != 'success' ||
+      ${{ !cancelled() && needs.codeql-license-admission.result == 'success' &&
+          (needs.cpp-security-plan.result != 'success' ||
           needs.cpp-security-plan.outputs.codeql_cpp != 'false') }}
     runs-on: windows-2022
     timeout-minutes: 90
@@ -131,9 +147,10 @@ jobs:
 
   codeql-cpp-hip-host:
     name: CodeQL C++ (HIP host)
-    needs: cpp-security-plan
+    needs: [cpp-security-plan, codeql-license-admission]
     if: >-
-      ${{ !cancelled() && (needs.cpp-security-plan.result != 'success' ||
+      ${{ !cancelled() && needs.codeql-license-admission.result == 'success' &&
+          (needs.cpp-security-plan.result != 'success' ||
           needs.cpp-security-plan.outputs.codeql_hip_host != 'false') }}
     runs-on: windows-2022
     timeout-minutes: 90
@@ -144,6 +161,7 @@ jobs:
 
   codeql-actions:
     name: CodeQL GitHub Actions
+    needs: codeql-license-admission
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # CodeQL needs action metadata for analysis, repository contents to scan,
