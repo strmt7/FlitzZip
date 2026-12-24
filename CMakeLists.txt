@@ -1117,6 +1117,7 @@ if(FLITZZIP_BUILD_TESTS)
     tests/cpp/test_sdk_byte_access.cpp
     tests/cpp/test_sevenzip_compat.cpp
     tests/cpp/test_sevenzip_ppmd.cpp
+    tests/cpp/test_ppmd_range_guard.cpp
     tests/cpp/test_flzip_gpu_prefix.cpp
     tests/cpp/test_dictionary_matcher.cpp
     tests/cpp/test_neutron_dictionary.cpp

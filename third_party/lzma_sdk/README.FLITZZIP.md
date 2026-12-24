@@ -76,6 +76,22 @@ tests and Linux sanitizer fuzzer initialization. The existing `SetBe16a` alias
 retains its two-byte big-endian contract.
 The upstream provenance archive is not modified, and sanitizer checks stay enabled.
 
+The PPMd encoder interval adaptation is retained separately at
+`encoder_adaptations/Ppmd7Enc.c`. Its source is the exact public-domain 26.06
+`C/Ppmd7Enc.c` member (SHA-256
+`621585e5317d0fc208d3e115e2bc6ae581db4101afedbc48adc03c5db41c1d45`),
+with LF normalization and local checked interval arithmetic. The original
+archive/member and public-domain notices remain unchanged. The private
+range encoder validates the actual frequency total and selected interval
+before dividing or multiplying, checks widened products against the prior
+range, and uses an impossible zero range as a sticky refusal. The bounded
+FlitzZip owner rejects a refused partial trial; the SDK model/layout and
+public function signatures are unchanged. Binary probabilities also receive
+explicit interval checks. CMake verifies the exact distinct adaptation and
+copies it next to the original encoder headers without substituting the
+original selected member. This is a local adaptation, not a new upstream
+release or a general validation of arbitrary corrupted model pointers.
+
 The folder-header scanner separates bounded coder descriptors, unique stream
 bindings and folder-table storage. Error ordering, allocation cleanup and the
 successful cursor commit are retained. Cursor offsets use consumed byte counts

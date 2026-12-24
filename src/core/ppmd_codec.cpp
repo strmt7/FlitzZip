@@ -180,13 +180,14 @@ std::optional<std::size_t> encode_ppmd_trial(PpmdModel& owner, std::span<const s
         }
         const auto count = std::min(kPpmdCheckpointBytes, source.size() - offset);
         Ppmd7z_EncodeSymbols(&model, bytes + offset, bytes + offset + count);
-        if (output.overflow()) {
+        // A zero range is the checked SDK encoder's sticky invalid-interval state.
+        if (output.overflow() || model.rc.enc.Range == 0U) {
             return std::nullopt;
         }
         offset += count;
     }
     Ppmd7z_Flush_RangeEnc(&model);
-    return output.overflow() ? std::nullopt : std::optional{output.size()};
+    return output.overflow() || model.rc.enc.Range == 0U ? std::nullopt : std::optional{output.size()};
 }
 
 }  // namespace

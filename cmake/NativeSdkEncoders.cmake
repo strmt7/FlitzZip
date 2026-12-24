@@ -1,6 +1,7 @@
-# Compile only the original single-threaded native encoder members from the
-# already pinned SDK. The existing production decoder/CPU-arch target remains
-# the only implementation of its symbols. No sample tool is built or shipped.
+# Compile the pinned single-threaded native encoder members and the one
+# explicitly reviewed PPMd interval-validation adaptation. The existing
+# production decoder/CPU-arch target remains the only implementation of its
+# symbols. No sample tool is built or shipped.
 set(FLITZZIP_NATIVE_SDK_ENCODER_MEMBERS
     "C/Lzma2Enc.c"
     "C/LzmaEnc.c"
@@ -64,6 +65,45 @@ function(flitzzip_native_sdk_encoder_members_match root result)
       PARENT_SCOPE)
 endfunction()
 
+# Purpose: Admit and retain the exact bounded PPMd adaptation beside the
+# verified original members. Inputs: caller-owned root. Output: selected member.
+function(flitzzip_native_sdk_ppmd_guard_member root result)
+  # Preserve the verified original PPMd encoder and use a distinct local
+  # adaptation next to its unchanged exact upstream headers. Do not repair or
+  # overwrite an unexpected member in the caller-owned build directory.
+  set(ppmd_guard_source_dir "${CMAKE_CURRENT_SOURCE_DIR}/third_party/lzma_sdk")
+  set(ppmd_guard_source
+      "${ppmd_guard_source_dir}/encoder_adaptations/Ppmd7Enc.c")
+  set(ppmd_guard_sha
+      "8bc29fe4451d16016fa5844c2531b8eb1ce5ac60e6d83bd38476e3e68db4ec3b")
+  set(ppmd_guard_member "${root}/C/Ppmd7Enc-flitz-r1.c")
+  if(IS_SYMLINK "${root}" OR IS_SYMLINK "${root}/C" OR
+     IS_SYMLINK "${ppmd_guard_source}" OR IS_SYMLINK "${ppmd_guard_member}" OR
+     NOT EXISTS "${ppmd_guard_source}" OR IS_DIRECTORY "${ppmd_guard_source}")
+    message(FATAL_ERROR "PPMd interval adaptation source ownership differs")
+  endif()
+  file(SHA256 "${ppmd_guard_source}" ppmd_guard_actual)
+  if(NOT ppmd_guard_actual STREQUAL ppmd_guard_sha)
+    message(FATAL_ERROR "PPMd interval adaptation source differs")
+  endif()
+  if(NOT EXISTS "${ppmd_guard_member}")
+    configure_file("${ppmd_guard_source}" "${ppmd_guard_member}" COPYONLY)
+  endif()
+  set_property(
+    DIRECTORY
+    APPEND
+    PROPERTY CMAKE_CONFIGURE_DEPENDS "${ppmd_guard_source}"
+             "${ppmd_guard_member}")
+  if(IS_SYMLINK "${ppmd_guard_member}" OR IS_DIRECTORY "${ppmd_guard_member}")
+    message(FATAL_ERROR "PPMd interval adaptation member ownership differs")
+  endif()
+  file(SHA256 "${ppmd_guard_member}" ppmd_guard_actual)
+  if(NOT ppmd_guard_actual STREQUAL ppmd_guard_sha)
+    message(FATAL_ERROR "PPMd interval adaptation member differs")
+  endif()
+  set(${result} "${ppmd_guard_member}" PARENT_SCOPE)
+endfunction()
+
 # Purpose: Build the immutable in-process SDK encoder and the local bounded
 # owner. Inputs: Existing pinned provenance directory and decoder target from
 # the main build. Outputs: A static encoder target; rejects a missing or altered
@@ -100,13 +140,14 @@ function(flitzzip_add_native_sdk_encoders)
       message(FATAL_ERROR "Extracted LZMA SDK encoder source graph differs")
     endif()
   endif()
+  flitzzip_native_sdk_ppmd_guard_member("${root}" ppmd_guard_member)
   add_library(
     flitzzip_native_sdk_encoders STATIC
     "${root}/C/Lzma2Enc.c"
     "${root}/C/LzmaEnc.c"
     "${root}/C/LzFind.c"
     "${root}/C/LzFindOpt.c"
-    "${root}/C/Ppmd7Enc.c"
+    "${ppmd_guard_member}"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/core/lzma2_codec.cpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/core/ppmd_codec.cpp")
   target_include_directories(
