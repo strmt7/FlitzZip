@@ -1,6 +1,7 @@
 #Requires -Version 7.0
 # Exercise internal CPU packages on a clean Windows machine. The caller owns the built ZIP and MSI.
-param([switch]$DisposableMachine)
+# PortableOnly uses the same portable checks without opening an MSI or inspecting installed state.
+param([switch]$DisposableMachine, [switch]$PortableOnly)
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
@@ -11,8 +12,10 @@ $relativeNote = 'notes/' + [char]0x0394 + '.txt'
 . (Join-Path $PSScriptRoot 'package_runtime.ps1')
 . (Join-Path $PSScriptRoot 'native_test_selection.ps1')
 . (Join-Path $PSScriptRoot 'process_environment.ps1')
-Import-Module (Join-Path $PSScriptRoot 'msi_database.psm1') -Force
-Import-Module (Join-Path $PSScriptRoot 'msi_process.psm1') -Force
+if (-not $PortableOnly) {
+    Import-Module (Join-Path $PSScriptRoot 'msi_database.psm1') -Force
+    Import-Module (Join-Path $PSScriptRoot 'msi_process.psm1') -Force
+}
 
 # Compare the restored namespace, empty directory, empty file and original binary bytes independently of the CLI.
 function Assert-RestoredTree {
@@ -193,24 +196,28 @@ function Test-DistributionShortcutLaunch {
     }
 }
 
-$principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
-$installedRoot = Join-Path $env:ProgramFiles 'FlitzZip'
-$installedGui = Join-Path $installedRoot 'bin/FlitzZip.exe'
-$shortcuts = [ordered]@{
-    DesktopShortcutFeature = Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) 'FlitzZip.lnk'
-    StartMenuShortcutFeature = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'FlitzZip/FlitzZip.lnk'
-}
-if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) -or
-    @(Get-MsiRelatedProduct).Count -or (Test-Path -LiteralPath $installedRoot) -or
-    @($shortcuts.Values | Where-Object { Test-Path -LiteralPath $_ }).Count) {
-    throw 'CPU distribution validation requires an elevated, clean disposable machine.'
+if (-not $PortableOnly) {
+    $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+    $installedRoot = Join-Path $env:ProgramFiles 'FlitzZip'
+    $installedGui = Join-Path $installedRoot 'bin/FlitzZip.exe'
+    $shortcuts = [ordered]@{
+        DesktopShortcutFeature = Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) 'FlitzZip.lnk'
+        StartMenuShortcutFeature = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'FlitzZip/FlitzZip.lnk'
+    }
+    if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) -or
+        @(Get-MsiRelatedProduct).Count -or (Test-Path -LiteralPath $installedRoot) -or
+        @($shortcuts.Values | Where-Object { Test-Path -LiteralPath $_ }).Count) {
+        throw 'CPU distribution validation requires an elevated, clean disposable machine.'
+    }
 }
 $version = Resolve-FlitzZipProjectVersion -RepoRoot $repo
 $base = Get-FlitzZipPackageBase -PackageVersion $version
 $portable = Join-Path $repo "out/$base-portable.zip"
-$msi = Join-Path $repo "out/$base.msi"
-$identity = Assert-MsiUpgradeContract -Path $msi -ExpectedScope perMachine
-if ([string]::IsNullOrWhiteSpace($identity.ProductCode)) { throw 'Expected an MSI ProductCode.' }
+if (-not $PortableOnly) {
+    $msi = Join-Path $repo "out/$base.msi"
+    $identity = Assert-MsiUpgradeContract -Path $msi -ExpectedScope perMachine
+    if ([string]::IsNullOrWhiteSpace($identity.ProductCode)) { throw 'Expected an MSI ProductCode.' }
+}
 $payload = Get-FlitzZipPortablePayload -Path $portable
 $guidePaths = @{
     cliGuideSha256 = 'docs/cli.md'
@@ -227,10 +234,22 @@ foreach ($key in $guidePaths.Keys) {
 }
 $commit = git -C $repo rev-parse HEAD
 if ($LASTEXITCODE -ne 0 -or $commit -cnotmatch '^[0-9a-f]{40}$') { throw 'Cannot identify package source.' }
-$evidence = (New-Item -ItemType Directory -Path (Join-Path $repo ('out/cpu-distribution-' + [guid]::NewGuid().ToString('N')))).FullName
+if ($PortableOnly) {
+    foreach ($directory in @($repo, (Join-Path $repo 'out'))) {
+        $item = Get-Item -LiteralPath $directory -Force
+        if (-not $item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw 'Portable CPU evidence must use owned regular directories.'
+        }
+    }
+    $evidence = (New-Item -ItemType Directory -Path (Join-Path $repo ('out/cpu-portable-distribution-' + [guid]::NewGuid().ToString('N')))).FullName
+} else {
+    $evidence = (New-Item -ItemType Directory -Path (Join-Path $repo ('out/cpu-distribution-' + [guid]::NewGuid().ToString('N')))).FullName
+}
 $scratch = (New-Item -ItemType Directory -Path (Join-Path $evidence 'work')).FullName
-$profileRoot = (New-Item -ItemType Directory -Path (Join-Path $scratch 'gui-profile')).FullName
-$preferences = Join-Path $profileRoot 'FlitzZip/gui-smoke-settings.json'
+if (-not $PortableOnly) {
+    $profileRoot = (New-Item -ItemType Directory -Path (Join-Path $scratch 'gui-profile')).FullName
+    $preferences = Join-Path $profileRoot 'FlitzZip/gui-smoke-settings.json'
+}
 $source = Join-Path $scratch 'source'
 $null = New-Item -ItemType Directory -Path (Join-Path $source 'notes'), (Join-Path $source 'empty')
 [IO.File]::WriteAllBytes((Join-Path $source 'empty.bin'), [byte[]]@())
@@ -247,7 +266,9 @@ Invoke-FlitzZipPackageTool -FilePath (Join-Path $env:SystemRoot 'System32/makeca
     -Operation 'Create independent CAB' -Arguments @($cabSource, $cabArchive)
 $cabHash = (Get-FileHash -LiteralPath $cabArchive).Hash.ToLowerInvariant()
 $nativeArchive = Join-Path $source 'backup.flzip'
-$sentinel = Join-Path $installedRoot 'user-owned.txt'
+if (-not $PortableOnly) {
+    $sentinel = Join-Path $installedRoot 'user-owned.txt'
+}
 try {
     Invoke-FlitzZipPortableSmoke -ArchivePath $portable -WorkRoot $scratch -Confirm:$false -Test {
         param($packageRoot, $workspace)
@@ -267,56 +288,85 @@ try {
             throw
         }
     }
-    try {
-        Invoke-DistributionMsi 'install' '/i'
-        Test-DistributionRestore -PackageRoot $installedRoot -Phase 'installed'
-        Assert-DistributionShortcut -ProductCode $identity.ProductCode -Paths $shortcuts -Gui $installedGui
-        Test-DistributionShortcutLaunch -Shortcut $shortcuts.StartMenuShortcutFeature -Gui $installedGui -ProfileRoot $profileRoot
-        $preferencesHash = (Get-FileHash -LiteralPath $preferences).Hash.ToLowerInvariant()
-        [IO.File]::WriteAllText($sentinel, 'Keep this file.')
-        # Exercise repair of the CLI, both recovery guides and both Shell links.
-        $missingGuides = @($guidePaths.Values | ForEach-Object { Join-Path $installedRoot $_ })
-        Remove-Item -LiteralPath (@((Join-Path $installedRoot 'bin/flitzzip_cli.exe')) + $missingGuides +
-            @($shortcuts.Values)) -Force
-        Invoke-DistributionMsi 'repair' '/fas'
-        Test-DistributionRestore -PackageRoot $installedRoot -Phase 'repaired'
-        Assert-DistributionShortcut -ProductCode $identity.ProductCode -Paths $shortcuts -Gui $installedGui
-        Test-DistributionShortcutLaunch -Shortcut $shortcuts.StartMenuShortcutFeature -Gui $installedGui -ProfileRoot $profileRoot
-        if ((Get-FileHash -LiteralPath $preferences).Hash.ToLowerInvariant() -cne $preferencesHash) {
-            throw 'Repair or subsequent startup changed the existing preferences.'
+    if ($PortableOnly) {
+        [ordered]@{
+            schema = 'flitzzip.cpu-portable-distribution.v1'; sourceCommit = $commit; version = $version; passed = $true
+            scope = 'portable-only'; payloadFiles = $payload.get_Count()
+            portableSha256 = (Get-FileHash -LiteralPath $portable).Hash.ToLowerInvariant()
+            guiSha256 = $payload['bin/FlitzZip.exe'].sha256
+            cliSha256 = $payload['bin/flitzzip_cli.exe'].sha256
+            cliGuideSha256 = $guideHashes.cliGuideSha256
+            desktopGuideSha256 = $guideHashes.desktopGuideSha256
+            fixtureSha256 = $fixtureHash.ToLowerInvariant(); nativeArchiveSha256 = (Get-FileHash -LiteralPath $nativeArchive).Hash.ToLowerInvariant()
+            cabArchiveSha256 = $cabHash
+            verifiedConsumers = @('portable'); msiValidation = 'HOLD_UNASSESSED'
+            independentlyCheckedFlzipVersions = @(1, 6, 9, 10, 11)
+            stagedMemberRecoveryVersions = @(1, 6, 11)
+        } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $evidence 'result.json') -Encoding utf8
+        Write-Output "Portable CPU distribution validation passed. MSI unassessed. Evidence: $evidence"
+    } else {
+        try {
+            Invoke-DistributionMsi 'install' '/i'
+            Test-DistributionRestore -PackageRoot $installedRoot -Phase 'installed'
+            Assert-DistributionShortcut -ProductCode $identity.ProductCode -Paths $shortcuts -Gui $installedGui
+            Test-DistributionShortcutLaunch -Shortcut $shortcuts.StartMenuShortcutFeature -Gui $installedGui -ProfileRoot $profileRoot
+            $preferencesHash = (Get-FileHash -LiteralPath $preferences).Hash.ToLowerInvariant()
+            [IO.File]::WriteAllText($sentinel, 'Keep this file.')
+            # Exercise repair of the CLI, both recovery guides and both Shell links.
+            $missingGuides = @($guidePaths.Values | ForEach-Object { Join-Path $installedRoot $_ })
+            Remove-Item -LiteralPath (@((Join-Path $installedRoot 'bin/flitzzip_cli.exe')) + $missingGuides +
+                @($shortcuts.Values)) -Force
+            Invoke-DistributionMsi 'repair' '/fas'
+            Test-DistributionRestore -PackageRoot $installedRoot -Phase 'repaired'
+            Assert-DistributionShortcut -ProductCode $identity.ProductCode -Paths $shortcuts -Gui $installedGui
+            Test-DistributionShortcutLaunch -Shortcut $shortcuts.StartMenuShortcutFeature -Gui $installedGui -ProfileRoot $profileRoot
+            if ((Get-FileHash -LiteralPath $preferences).Hash.ToLowerInvariant() -cne $preferencesHash) {
+                throw 'Repair or subsequent startup changed the existing preferences.'
+            }
+            Write-Output 'Installed and repaired Start Menu shortcuts launched the packaged desktop app.'
+        } finally {
+            if ((Get-MsiRegistrationState -ProductCode $identity.ProductCode) -eq 5) { Invoke-DistributionMsi 'uninstall' '/x' }
         }
-        Write-Output 'Installed and repaired Start Menu shortcuts launched the packaged desktop app.'
-    } finally {
-        if ((Get-MsiRegistrationState -ProductCode $identity.ProductCode) -eq 5) { Invoke-DistributionMsi 'uninstall' '/x' }
+        Assert-FlitzZipUninstalledPayload -PackageRoot $installedRoot -Payload $payload
+        if (@(Get-MsiRelatedProduct).Count -or @($shortcuts.Values | Where-Object { Test-Path -LiteralPath $_ }).Count -or
+            [IO.File]::ReadAllText($sentinel) -cne 'Keep this file.' -or
+            (Get-FileHash -LiteralPath $preferences).Hash.ToLowerInvariant() -cne $preferencesHash) {
+            throw 'Uninstall kept installer-owned state or changed unrelated user data.'
+        }
+        [ordered]@{
+            schema = 'flitzzip.cpu-distribution.v1'; sourceCommit = $commit; version = $version; passed = $true
+            productCode = $identity.ProductCode; scope = 'perMachine'; payloadFiles = $payload.get_Count()
+            portableSha256 = (Get-FileHash -LiteralPath $portable).Hash.ToLowerInvariant()
+            msiSha256 = (Get-FileHash -LiteralPath $msi).Hash.ToLowerInvariant()
+            guiSha256 = $payload['bin/FlitzZip.exe'].sha256
+            cliSha256 = $payload['bin/flitzzip_cli.exe'].sha256
+            cliGuideSha256 = $guideHashes.cliGuideSha256
+            desktopGuideSha256 = $guideHashes.desktopGuideSha256
+            fixtureSha256 = $fixtureHash.ToLowerInvariant(); nativeArchiveSha256 = (Get-FileHash -LiteralPath $nativeArchive).Hash.ToLowerInvariant()
+            cabArchiveSha256 = $cabHash
+            verifiedConsumers = @('portable', 'installed', 'repaired'); uninstalled = $true
+            independentlyCheckedFlzipVersions = @(1, 6, 9, 10, 11)
+            stagedMemberRecoveryVersions = @(1, 6, 11)
+            verifiedShortcutFeatures = @($shortcuts.Keys)
+            startMenuLaunches = @('installed', 'repaired'); userPreferencesSha256 = $preferencesHash
+        } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $evidence 'result.json') -Encoding utf8
+        Write-Output "CPU distribution validation passed. Evidence: $evidence"
     }
-    Assert-FlitzZipUninstalledPayload -PackageRoot $installedRoot -Payload $payload
-    if (@(Get-MsiRelatedProduct).Count -or @($shortcuts.Values | Where-Object { Test-Path -LiteralPath $_ }).Count -or
-        [IO.File]::ReadAllText($sentinel) -cne 'Keep this file.' -or
-        (Get-FileHash -LiteralPath $preferences).Hash.ToLowerInvariant() -cne $preferencesHash) {
-        throw 'Uninstall kept installer-owned state or changed unrelated user data.'
-    }
-    [ordered]@{
-        schema = 'flitzzip.cpu-distribution.v1'; sourceCommit = $commit; version = $version; passed = $true
-        productCode = $identity.ProductCode; scope = 'perMachine'; payloadFiles = $payload.get_Count()
-        portableSha256 = (Get-FileHash -LiteralPath $portable).Hash.ToLowerInvariant()
-        msiSha256 = (Get-FileHash -LiteralPath $msi).Hash.ToLowerInvariant()
-        guiSha256 = $payload['bin/FlitzZip.exe'].sha256
-        cliSha256 = $payload['bin/flitzzip_cli.exe'].sha256
-        cliGuideSha256 = $guideHashes.cliGuideSha256
-        desktopGuideSha256 = $guideHashes.desktopGuideSha256
-        fixtureSha256 = $fixtureHash.ToLowerInvariant(); nativeArchiveSha256 = (Get-FileHash -LiteralPath $nativeArchive).Hash.ToLowerInvariant()
-        cabArchiveSha256 = $cabHash
-        verifiedConsumers = @('portable', 'installed', 'repaired'); uninstalled = $true
-        independentlyCheckedFlzipVersions = @(1, 6, 9, 10, 11)
-        stagedMemberRecoveryVersions = @(1, 6, 11)
-        verifiedShortcutFeatures = @($shortcuts.Keys)
-        startMenuLaunches = @('installed', 'repaired'); userPreferencesSha256 = $preferencesHash
-    } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $evidence 'result.json') -Encoding utf8
-    Write-Output "CPU distribution validation passed. Evidence: $evidence"
 } finally {
-    if (Test-Path -LiteralPath $sentinel) { Remove-Item -LiteralPath $sentinel -Force }
-    if ((Test-Path -LiteralPath $installedRoot) -and -not @(Get-ChildItem -LiteralPath $installedRoot -Force).Count) {
-        Remove-Item -LiteralPath $installedRoot
+    if ($PortableOnly) {
+        $owned = Get-Item -LiteralPath $scratch -Force
+        $resolved = [IO.Path]::GetFullPath($owned.FullName)
+        if ($resolved -cne [IO.Path]::GetFullPath($scratch) -or
+            [IO.Path]::GetDirectoryName($resolved) -cne [IO.Path]::GetFullPath($evidence) -or
+            -not $owned.PSIsContainer -or ($owned.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw 'Refusing redirected portable CPU evidence cleanup.'
+        }
+        Remove-Item -LiteralPath $resolved -Recurse -Force
+    } else {
+        if (Test-Path -LiteralPath $sentinel) { Remove-Item -LiteralPath $sentinel -Force }
+        if ((Test-Path -LiteralPath $installedRoot) -and -not @(Get-ChildItem -LiteralPath $installedRoot -Force).Count) {
+            Remove-Item -LiteralPath $installedRoot
+        }
+        Remove-Item -LiteralPath $scratch -Recurse -Force
     }
-    Remove-Item -LiteralPath $scratch -Recurse -Force
 }

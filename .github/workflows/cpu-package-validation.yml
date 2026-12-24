@@ -138,7 +138,86 @@ jobs:
       - name: Run CPU correctness with the build receipt
         shell: pwsh
         run: tools/test.ps1 -Configuration Release -CorrectnessOnly -CpuOnlyValidation
+      - name: Set up the x64 Python interpreter for independent FLZIP readback
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14.8'
+          architecture: x64
+      - name: Create the validation portable ZIP
+        shell: pwsh
+        run: tools/package.ps1 -Configuration Release -AllowCpuValidationPackage
+      - name: Restore with the portable-only CPU package
+        shell: pwsh
+        run: tools/test_cpu_distribution.ps1 -DisposableMachine -PortableOnly
+      - name: Exercise FlitzZip restore decisions from the portable GUI
+        shell: pwsh
+        env:
+          PORTABLE_GUI_FORMAT: FlitzZip
+        run: &portable-gui-preview |
+          . ./tools/version.ps1
+          . ./tools/package_runtime.ps1
+          if ($env:PORTABLE_GUI_FORMAT -cnotin @('FlitzZip', 'Cab')) { throw 'Invalid portable GUI fixture format.' }
+          $records = @(Get-ChildItem -Path 'out/cpu-portable-distribution-*/result.json')
+          if ($records.Count -ne 1) { throw 'Expected one source-bound portable-only CPU distribution receipt.' }
+          $record = Get-Content -LiteralPath $records[0].FullName -Raw | ConvertFrom-Json
+          if ($record.schema -cne 'flitzzip.cpu-portable-distribution.v1' -or
+              $record.sourceCommit -cne $env:GITHUB_SHA -or $record.passed -isnot [bool] -or !$record.passed -or
+              $record.scope -cne 'portable-only' -or $record.msiValidation -cne 'HOLD_UNASSESSED' -or
+              @($record.verifiedConsumers).Count -ne 1 -or $record.verifiedConsumers[0] -cne 'portable') {
+              throw 'Portable-only CPU distribution receipt belongs to a different source or an incomplete qualification.'
+          }
+          $desktopEvidenceRoot = $records[0].Directory.FullName
+          $base = Get-FlitzZipPackageBase -PackageVersion $record.version
+          $archive = Join-Path (Get-Location) "out/$base-portable.zip"
+          if ((Get-FileHash -LiteralPath $archive).Hash -ine $record.portableSha256) { throw 'Portable ZIP digest changed.' }
+          Invoke-FlitzZipPortableSmoke -ArchivePath $archive -WorkRoot $env:RUNNER_TEMP -Test {
+              param($packageRoot)
+              $gui = Join-Path $packageRoot 'bin/FlitzZip.exe'
+              if ((Get-FileHash -LiteralPath $gui).Hash -ine $record.guiSha256) { throw 'Portable GUI digest changed.' }
+              $format = $env:PORTABLE_GUI_FORMAT
+              $smokeArguments = @(
+                  '-Configuration', 'Release', '-RestorePreviewOnly', '-RestorePreviewFormat', $format, '-GuiExecutable', $gui
+              )
+              if ($format -ceq 'FlitzZip') {
+                  $smokeArguments += @('-CaptureFittedPages', '-ScreenshotPath', 'out/desktop-preview-portable/Queue.png')
+                  $desktopLog = Join-Path $desktopEvidenceRoot 'desktop-smoke.log'
+              } else {
+                  $smokeArguments += @('-ScreenshotPath', 'out/desktop-preview-portable/Cab-Queue.png')
+                  $desktopLog = Join-Path $desktopEvidenceRoot 'desktop-smoke-cab.log'
+              }
+              # Use the same signed PowerShell image as this fresh hosted step, without policy bypass.
+              $pwsh = [Diagnostics.Process]::GetCurrentProcess().MainModule.FileName
+              $signature = Get-AuthenticodeSignature -LiteralPath $pwsh
+              if ($PSVersionTable.PSEdition -cne 'Core' -or $signature.Status -ne 'Valid' -or
+                  $signature.SignerCertificate.Subject -cnotmatch '^CN=Microsoft Corporation,') {
+                  throw 'Portable GUI PowerShell actor is not admitted.'
+              }
+              & $pwsh -NoLogo -NoProfile -File tools/gui_smoke.ps1 @smokeArguments 2>&1 |
+                  Tee-Object -LiteralPath $desktopLog
+              if ($LASTEXITCODE -ne 0) {
+                  $diagnostic = "Portable desktop restore ($format) failed with exit code $LASTEXITCODE."
+                  Add-Content -LiteralPath $desktopLog -Value $diagnostic -ErrorAction Continue
+                  throw $diagnostic
+              }
+          }
+      - name: Exercise CAB restore decisions from the portable GUI
+        shell: pwsh
+        env:
+          PORTABLE_GUI_FORMAT: Cab
+        run: *portable-gui-preview
+      - name: Retain portable-only validation evidence
+        if: always() && hashFiles('out/cpu-portable-distribution-*/*.log', 'out/cpu-portable-distribution-*/result.json') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cpu-portable-distribution-evidence-${{ github.sha }}
+          path: |
+            out/cpu-portable-distribution-*/*.log
+            out/cpu-portable-distribution-*/result.json
+            out/desktop-preview-portable/*.png
+          retention-days: 7
+          if-no-files-found: error
       - name: Require reviewed zero-fee WiX binary eligibility
+        if: always() && !cancelled()
         shell: pwsh
         run: |
           throw 'HOLD: WiX binary OSMF terms do not establish unconditional zero-fee commercial eligibility; MSI validation is unassessed.'
@@ -154,11 +233,6 @@ jobs:
         run: |
           tools/install_wix.ps1
           tools/package.ps1 -Configuration Release -AllowCpuValidationPackage -CreateMsi
-      - name: Set up the x64 Python interpreter for independent FLZIP readback
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.14.8'
-          architecture: x64
       - name: Restore from both packages, repair and uninstall
         shell: pwsh
         run: tools/test_cpu_distribution.ps1 -DisposableMachine
@@ -212,6 +286,21 @@ jobs:
             out/desktop-preview/*.png
           retention-days: 7
           if-no-files-found: error
+
+  cpu-research:
+    name: Exercise independent CPU research
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Set up the x64 Python interpreter for independent FLZIP readback
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14.8'
+          architecture: x64
       - name: Exercise non-installed CPU research on native MSVC
         shell: pwsh
         timeout-minutes: 20

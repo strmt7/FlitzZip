@@ -13,8 +13,10 @@ $stage = Join-Path $repo "out\install-$Configuration"
 . (Join-Path $PSScriptRoot "version.ps1")
 . (Join-Path $PSScriptRoot "cmake_toolchain.ps1")
 . (Join-Path $PSScriptRoot "package_runtime.ps1")
-if ($CreateMsi) { Assert-FlitzZipWixZeroFeeAdmission }
-Import-Module (Join-Path $PSScriptRoot 'msi_database.psm1') -Force
+if ($CreateMsi) {
+    Assert-FlitzZipWixZeroFeeAdmission
+    Import-Module (Join-Path $PSScriptRoot 'msi_database.psm1') -Force
+}
 
 $PackageVersion = Resolve-FlitzZipPackageVersion -RepoRoot $repo -RequestedVersion $PackageVersion
 if ($CreateMsi) { $null = Assert-FlitzZipMsiPackageVersion -PackageVersion $PackageVersion }

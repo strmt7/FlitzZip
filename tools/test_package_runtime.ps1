@@ -521,6 +521,149 @@ function Test-PortableSmokeLifecycle {
     Microsoft.PowerShell.Management\Remove-Item -LiteralPath $state.workspace -Recurse -Force
 }
 
+# Purpose: Keep portable coverage active while installer tooling has a visible admission hold.
+# Inputs: Exact checkout source and independent synthetic AST condition controls.
+# Outputs: Refuses missing guards, reordered WiX admission or conflated portable/MSI evidence.
+function Test-CpuPortableModeSourceIsolation {
+    param([string]$RepoRoot = (Split-Path -Parent $PSScriptRoot))
+
+    function Get-ModeAst([string]$Text) {
+        $tokens = $null
+        $errors = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseInput($Text, [ref]$tokens, [ref]$errors)
+        if (@($errors).Count) { throw 'CPU distribution scope source is invalid PowerShell.' }
+        return $ast
+    }
+
+    function Test-FunctionBody([System.Management.Automation.Language.Ast]$Node) {
+        for ($current = $Node.Parent; $null -ne $current; $current = $current.Parent) {
+            if ($current -is [System.Management.Automation.Language.FunctionDefinitionAst]) { return $true }
+        }
+        return $false
+    }
+
+    function Test-MsiModeGuard([System.Management.Automation.Language.Ast]$Node, [bool]$Joint) {
+        $positive = if ($Joint) { '-not $PortableOnly' } else { '$CreateMsi' }
+        $opposite = if ($Joint) { '$PortableOnly' } else { '-not $CreateMsi' }
+        $current = $Node
+        while ($null -ne $current.Parent) {
+            $parent = $current.Parent
+            if ($parent -is [System.Management.Automation.Language.IfStatementAst]) {
+                foreach ($clause in $parent.Clauses) {
+                    if ([object]::ReferenceEquals($clause.Item2, $current) -and $clause.Item1.Extent.Text.Trim() -ceq $positive) {
+                        return $true
+                    }
+                }
+                if ($parent.Clauses.Count -eq 1 -and [object]::ReferenceEquals($parent.ElseClause, $current) -and
+                    $parent.Clauses[0].Item1.Extent.Text.Trim() -ceq $opposite) { return $true }
+            }
+            $current = $parent
+        }
+        return $false
+    }
+
+    foreach ($case in @(
+        @('if (-not $PortableOnly) { Get-MsiRelatedProduct }', $true, $true),
+        @('if ($PortableOnly) { Write-Output portable } else { Get-MsiRelatedProduct }', $true, $true),
+        @('if ($PortableOnly) { Get-MsiRelatedProduct }', $true, $false),
+        @('if (-not $PortableOnly) { Write-Output joint } else { Get-MsiRelatedProduct }', $true, $false),
+        @('Get-MsiRelatedProduct', $true, $false),
+        @('if ($CreateMsi) { Get-MsiRelatedProduct }', $false, $true),
+        @('if (-not $CreateMsi) { Write-Output portable } else { Get-MsiRelatedProduct }', $false, $true),
+        @('if (-not $CreateMsi) { Get-MsiRelatedProduct }', $false, $false),
+        @('if ($CreateMsi -or $true) { Get-MsiRelatedProduct }', $false, $false),
+        @('if ($CreateMsi) { Write-Output joint } else { Get-MsiRelatedProduct }', $false, $false)
+    )) {
+        $ast = Get-ModeAst $case[0]
+        $node = @($ast.FindAll({
+            param($candidate)
+            $candidate -is [System.Management.Automation.Language.CommandAst] -and
+                $candidate.GetCommandName() -ceq 'Get-MsiRelatedProduct'
+        }, $true))
+        if ($node.Count -ne 1 -or (Test-MsiModeGuard -Node $node[0] -Joint $case[1]) -ne $case[2]) {
+            throw 'CPU distribution mode guard synthetic control differed.'
+        }
+    }
+
+    $distribution = Get-Content -LiteralPath (Join-Path $RepoRoot 'tools/test_cpu_distribution.ps1') -Raw
+    $package = Get-Content -LiteralPath (Join-Path $RepoRoot 'tools/package.ps1') -Raw
+    $workflow = Get-Content -LiteralPath (Join-Path $RepoRoot '.github/workflows/cpu-package-validation.yml') -Raw
+    foreach ($profile in @(@($distribution, $true), @($package, $false))) {
+        $ast = Get-ModeAst $profile[0]
+        $joint = [bool]$profile[1]
+        $guardedCalls = 0
+        $guardedVariables = 0
+        $nodes = $ast.FindAll({
+            param($candidate)
+            $candidate -is [System.Management.Automation.Language.CommandAst] -or
+                $candidate -is [System.Management.Automation.Language.VariableExpressionAst]
+        }, $true)
+        foreach ($node in $nodes) {
+            if (Test-FunctionBody $node) { continue }
+            if ($node -is [System.Management.Automation.Language.CommandAst]) {
+                $name = $node.GetCommandName()
+                $sensitive = $name -in @(
+                    'Get-MsiRelatedProduct', 'Get-MsiRegistrationState', 'Assert-MsiUpgradeContract',
+                    'Invoke-DistributionMsi', 'Assert-DistributionShortcut', 'Test-DistributionShortcutLaunch',
+                    'Assert-FlitzZipUninstalledPayload', 'Assert-FlitzZipWixZeroFeeAdmission',
+                    'Assert-FlitzZipMsiPackageVersion', 'Invoke-FlitzZipWixEnvironment',
+                    'Confirm-WixEula', 'Install-WixUiExtension', 'Get-FlitzZipWixUiArgument',
+                    'Read-MsiProperty', 'Format-MsiGuid'
+                ) -or ($name -eq 'Import-Module' -and $node.Extent.Text -match 'msi_(database|process)\.psm1')
+                if ($sensitive) {
+                    if (!(Test-MsiModeGuard -Node $node -Joint $joint)) { throw 'MSI command is outside its mode guard.' }
+                    $guardedCalls++
+                }
+            } elseif ($node.VariablePath.UserPath -in @(
+                'env:ProgramFiles', 'installedRoot', 'installedGui', 'shortcuts', 'sentinel',
+                'profileRoot', 'preferences', 'preferencesHash', 'msi', 'identity', 'cpack', 'wix', 'wixArguments'
+            )) {
+                if (!(Test-MsiModeGuard -Node $node -Joint $joint)) { throw 'MSI state is outside its mode guard.' }
+                $guardedVariables++
+            }
+        }
+        if ($guardedCalls -eq 0 -or $guardedVariables -eq 0) { throw 'MSI mode source roster is empty.' }
+    }
+    foreach ($value in @(
+        "schema = 'flitzzip.cpu-portable-distribution.v1'", "scope = 'portable-only'",
+        "verifiedConsumers = @('portable'); msiValidation = 'HOLD_UNASSESSED'",
+        "schema = 'flitzzip.cpu-distribution.v1'", "verifiedConsumers = @('portable', 'installed', 'repaired'); uninstalled = `$true"
+    )) {
+        if (!$distribution.Contains($value)) { throw 'Portable and MSI receipt scopes are not distinct.' }
+    }
+    $previous = -1
+    foreach ($name in @(
+        'Run CPU correctness with the build receipt', 'Create the validation portable ZIP',
+        'Restore with the portable-only CPU package', 'Exercise FlitzZip restore decisions from the portable GUI',
+        'Exercise CAB restore decisions from the portable GUI', 'Retain portable-only validation evidence',
+        'Require reviewed zero-fee WiX binary eligibility', 'Set up the WiX runtime',
+        'Create the validation ZIP and MSI', 'Restore from both packages, repair and uninstall'
+    )) {
+        $needle = '- name: ' + $name
+        $at = $workflow.IndexOf($needle, [StringComparison]::Ordinal)
+        if ($at -le $previous -or $workflow.LastIndexOf($needle, [StringComparison]::Ordinal) -ne $at) {
+            throw 'Portable CPU or retained MSI step is missing, duplicated or reordered.'
+        }
+        $previous = $at
+    }
+    $start = $workflow.IndexOf('- name: Create the validation portable ZIP', [StringComparison]::Ordinal)
+    $end = $workflow.IndexOf('- name: Require reviewed zero-fee WiX binary eligibility', [StringComparison]::Ordinal)
+    $portable = $workflow.Substring($start, $end - $start)
+    if ($portable -match 'ExecutionPolicy|CreateMsi|install_wix|msiexec' -or
+        !$portable.Contains('run: tools/package.ps1 -Configuration Release -AllowCpuValidationPackage') -or
+        !$portable.Contains('run: tools/test_cpu_distribution.ps1 -DisposableMachine -PortableOnly') -or
+        !$portable.Contains('cpu-portable-distribution-evidence-')) {
+        throw 'Portable CPU workflow is not isolated from MSI tooling.'
+    }
+    $research = $workflow.IndexOf('  cpu-research:', [StringComparison]::Ordinal)
+    if ($research -le $end -or $workflow.Substring($research) -match '(?m)^    needs:' -or
+        !$workflow.Substring($research).Contains('- name: Exercise non-installed CPU research on native MSVC') -or
+        $workflow.IndexOf('- name: Exercise non-installed CPU research on native MSVC', [StringComparison]::Ordinal) -lt $research) {
+        throw 'CPU research must run in a separate independent job.'
+    }
+    Write-Output 'CPU portable scope, MSI admission and independent research source contracts passed.'
+}
+
 try {
     New-Item -ItemType Directory -Path (Join-Path $fixture 'bin') -Force | Out-Null
     $entries = @()
@@ -557,6 +700,7 @@ try {
     Assert-RuntimeRejected { Assert-FlitzZipHipDependencyState -Output @('hip_compiled=false') -ExitCode 10 }
     Assert-RuntimeRejected { Assert-FlitzZipHipDependencyState -Output @('hip_compiled=true', 'available=true') -ExitCode 11 }
     Test-WixVersionAdmission
+    Test-CpuPortableModeSourceIsolation
     Test-WixEnvironmentOwnership
     Test-WixUiAdmission
     Test-PackageGenerationTransaction -Root $fixture
