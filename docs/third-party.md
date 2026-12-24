@@ -166,7 +166,8 @@ standalone WIM inspection, verification and restoration.
 - Source archive SHA-256: `84221a3abd5b91228f15f8e6065c335a336237b5738197b75bf419eea561a194`
 - Win64 runtime package SHA-256: `2f446d6fa3866582175f1a22a7be198eeee0aec7aba5b4e04ad25c99eae2d265`
 - Extracted DLL SHA-256: `ba853ee1e3fc5f5798581f02e8e066ba07a0a2375f0bf444fe981431fd508495`
-- Active header SHA-256: `76ff273fb0c89fd2fd084f0467b1146afb3228db9372d4193432f13c2871f67e`
+- Upstream header SHA-256: `3769368886f5efc0e62ae2ecd7270697c57e21639b35808f70def87cec9dadc6`
+- Active header SHA-256: `d5f8365b08397fcf5d84abceacf7a5e238ff3daad01a15da91e453399867d8d2`
 - License: GPL-3.0-or-later, selected from the upstream dual-license terms
   preserved at `third_party/wimlib/COPYING.txt` and
   `third_party/wimlib/COPYING.GPLv3.txt`. The alternative LGPL-2.1-or-later
@@ -177,19 +178,24 @@ standalone WIM inspection, verification and restoration.
 
 FlitzZip uses wimlib only through an app-local dynamically loaded
 `libwim-15.dll` and does not call `wimlib-imagex.exe`, DISM, PowerShell, shell
-handlers, or host-installed WIM utilities. CMake verifies the official runtime
-package, extracts only the runtime DLL into the build tree, verifies the DLL
-checksum, and copies the DLL beside each FlitzZip executable. The adapter opens
+handlers, or host-installed WIM utilities. CMake verifies the runtime ZIP.
+When the build-tree DLL is absent, CMake unpacks the ZIP into the build tree.
+It checks the DLL's hash and copies the DLL beside each FlitzZip executable.
+These checks establish file identity, not a trusted publisher. The adapter opens
 WIM files read-only and rejects split WIM sets. Verification uses wimlib to
 check decompressed resource hashes. Restoration validates all paths and
 unsupported entry kinds, extracts into a private temporary directory, then
 publishes approved regular files through FlitzZip's verified temporary-file
 path.
 
-The active header under `third_party/wimlib/wimlib.h` carries a local
-scanner-neutral comment/member-name normalization for declarations FlitzZip
-does not use as security primitives. The original upstream header remains
-unchanged inside the pinned upstream package recorded above.
+The ZIP's `devel/wimlib.h` and the source archive's `include/wimlib.h` match.
+The local `third_party/wimlib/wimlib.h` changes comments and renames the
+20-byte array `sha1_hash` to `legacy_blob_digest`. The original adaptation in
+`8aac3a9a` had SHA-256
+`76ff273fb0c89fd2fd084f0467b1146afb3228db9372d4193432f13c2871f67e`.
+A later project-name change affected five bytes in a comment, not a declaration.
+[The provenance test](../tools/test_wimlib_provenance.py) reproduces both steps
+from the pinned releases and compares the resulting bytes with the local header.
 
 The unmodified complete source tarball is preserved beside the binary
 provenance package. It contains the library sources, notices, configuration,

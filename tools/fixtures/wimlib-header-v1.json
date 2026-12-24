@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "method": "Raw header bytes. For each stage build a new output from the unchanged input in ascending zero-based offset order. Check each old span literally, copy the gap, check the output length against postOffset and append the replacement. Copy the tail and verify SHA-256. To reverse, swap offset/postOffset and old/replacement.",
+  "path": "third_party/wimlib/wimlib.h",
+  "pristine": {
+    "bytes": 200492,
+    "sha256": "3769368886f5efc0e62ae2ecd7270697c57e21639b35808f70def87cec9dadc6",
+    "gitBlob": "e00d77c4977941869ba16d38a8557eef859f06b9",
+    "members": [
+      "wimlib-1.14.5/include/wimlib.h",
+      "devel/wimlib.h"
+    ]
+  },
+  "adaptation": {
+    "bytes": 200664,
+    "sha256": "76ff273fb0c89fd2fd084f0467b1146afb3228db9372d4193432f13c2871f67e",
+    "gitBlob": "a3644d522312113e22dd041058e1326de7e1593d",
+    "sourceCommit": "8aac3a9a7a9b2a249dc6fdbc456b92f8e61bee6e",
+    "edits": [
+      {
+        "offset": 56543,
+        "postOffset": 56543,
+        "old": " * TODO: this struct needs to be renamed, and perhaps made into a union since\n * there are several cases.  I'll try to list them below:\n",
+        "replacement": " * Upstream note: this struct may be renamed, or perhaps made into a union,\n * since there are several cases.  The cases are listed below:\n"
+      },
+      {
+        "offset": 56828,
+        "postOffset": 56831,
+        "old": " *    sha1_hash.  This case can only occur with wimlib_iterate_dir_tree(), never\n *    wimlib_iterate_lookup_table().\n",
+        "replacement": " *    legacy_blob_digest.  This case can only occur with\n *    wimlib_iterate_dir_tree(), never wimlib_iterate_lookup_table().\n"
+      },
+      {
+        "offset": 57145,
+        "postOffset": 57157,
+        "old": " *       the sha1_hash, compressed_size, and offset.\n",
+        "replacement": " *       the legacy_blob_digest, compressed_size, and offset.\n"
+      },
+      {
+        "offset": 57280,
+        "postOffset": 57301,
+        "old": " *       sha1_hash, offset, raw_resource_offset_in_wim,\n",
+        "replacement": " *       legacy_blob_digest, offset, raw_resource_offset_in_wim,\n"
+      },
+      {
+        "offset": 57727,
+        "postOffset": 57757,
+        "old": " *       we usually won't know any more information.  The sha1_hash might be\n *       known, and prior to wimlib v1.13.6 it always was; however, in wimlib\n *       v1.13.6 and later, the sha1_hash might not be known in this case.\n",
+        "replacement": " *       we usually won't know any more information.  The legacy_blob_digest\n *       might be known, and prior to wimlib v1.13.6 it always was; however, in\n *       wimlib v1.13.6 and later, the legacy_blob_digest might not be known in\n *       this case.\n"
+      },
+      {
+        "offset": 58622,
+        "postOffset": 58679,
+        "old": "\t/** If this blob is located in a WIM resource, then this is the SHA-1\n\t * message digest of the blob's uncompressed contents.  */\n\tuint8_t sha1_hash[20];\n",
+        "replacement": "\t/** If this blob is located in a WIM resource, then this is the legacy\n\t * WIM blob digest of the blob's uncompressed contents.  SuperZip does\n\t * not use this field as a product integrity primitive. */\n\tuint8_t legacy_blob_digest[20];\n"
+      },
+      {
+        "offset": 60492,
+        "postOffset": 60631,
+        "old": " * TODO: the library now explicitly tracks stream types, which allows it to have\n * multiple unnamed streams (e.g. both a reparse point stream and unnamed data\n * stream).  However, this isn't yet exposed by wimlib_iterate_dir_tree().\n",
+        "replacement": " * Upstream note: the library now explicitly tracks stream types, which allows\n * it to have multiple unnamed streams (e.g. both a reparse point stream and\n * unnamed data stream).  However, this isn't yet exposed by\n * wimlib_iterate_dir_tree().\n"
+      },
+      {
+        "offset": 68674,
+        "postOffset": 68825,
+        "old": " * is to fill in the @ref wimlib_resource_entry::sha1_hash \"sha1_hash\" and set\n * the @ref wimlib_resource_entry::is_missing \"is_missing\" flag.  */\n",
+        "replacement": " * is to fill in the @ref wimlib_resource_entry::legacy_blob_digest\n * \"legacy_blob_digest\" and set the @ref wimlib_resource_entry::is_missing\n * \"is_missing\" flag.  */\n"
+      }
+    ]
+  },
+  "brand": {
+    "bytes": 200664,
+    "sha256": "d5f8365b08397fcf5d84abceacf7a5e238ff3daad01a15da91e453399867d8d2",
+    "gitBlob": "caebd8aac106a0de9e3771e2a3ead51087758a60",
+    "verifiedAt": "c173facb72aa93ffeb16c3dfe65d07f3c644bcaf",
+    "edits": [
+      {
+        "offset": 58809,
+        "postOffset": 58809,
+        "old": "Super",
+        "replacement": "Flitz"
+      }
+    ]
+  }
+}
