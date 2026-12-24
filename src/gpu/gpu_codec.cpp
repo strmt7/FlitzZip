@@ -505,11 +505,9 @@ GpuInfo query_gpu_info() {
 #if FLITZZIP_ENABLE_HIP
     return query_hip_gpu_info();
 #else
-    return GpuInfo{
-        .hip_compiled = false,
-        .available = false,
-        .status = "Built without HIP acceleration",
-    };
+    GpuInfo info{};
+    info.status = "Built without HIP acceleration";
+    return info;
 #endif
 }
 
