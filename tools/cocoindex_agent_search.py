@@ -151,10 +151,14 @@ def _run(
     args: list[str], *, cwd: Path | None = None, timeout: int, env: dict[str, str] | None = None
 ) -> subprocess.CompletedProcess[str]:
     """Purpose: Run a bounded child. Inputs: argv/cwd/timeout/env. Outputs: captured result or failure."""
+    # Preserve the selected local CPU embedding route. New Transformers installs
+    # include the Hub kernel loader; do not opt this tool into dynamic Hub kernels.
+    child_env = dict(os.environ) if env is None else dict(env)
+    child_env["USE_HUB_KERNELS"] = "NO"
     return subprocess.run(
         args,
         cwd=cwd,
-        env=env,
+        env=child_env,
         timeout=timeout,
         check=True,
         text=True,

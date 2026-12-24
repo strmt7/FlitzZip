@@ -2,3 +2,6 @@
 --extra-index-url https://pypi.org/simple
 --only-binary=:all:
 cocoindex-code[full]==0.2.45
+# Security floors: GHSA-p9cj-vqc4-6qf6 and GHSA-w3rf-r5cc-8jcg.
+transformers>=5.25.0
+litellm>=1.114.1

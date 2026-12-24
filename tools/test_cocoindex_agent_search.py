@@ -60,6 +60,21 @@ class CocoIndexAgentSearchTests(unittest.TestCase):
         (venv / ".flitzzip-install-complete").write_bytes((module.environment_identity() + "\n").encode("ascii"))
         return command
 
+    def test_child_cannot_opt_in_to_hub_kernels(self):
+        """The local CPU tool must not inherit a dynamic Hub kernel opt-in."""
+        inherited = {"USE_HUB_KERNELS": "YES", "KEEP": "inherited"}
+        explicit = {"USE_HUB_KERNELS": "YES", "KEEP": "explicit"}
+        with (
+            patch.dict(os.environ, inherited, clear=True),
+            patch.object(agent_search.subprocess, "run") as run,
+        ):
+            agent_search._run(["inert", "version"], timeout=30)
+            self.assertEqual(run.call_args.kwargs["env"], {**inherited, "USE_HUB_KERNELS": "NO"})
+            self.assertEqual(dict(os.environ), inherited)
+            agent_search._run(["inert", "index"], timeout=30, env=explicit)
+            self.assertEqual(run.call_args.kwargs["env"], {**explicit, "USE_HUB_KERNELS": "NO"})
+            self.assertEqual(explicit, {"USE_HUB_KERNELS": "YES", "KEEP": "explicit"})
+
     def test_cache_is_scoped_to_launch_python(self):
         """Hold the graph constant across independent imports, including same-path image replacement."""
         with tempfile.TemporaryDirectory() as temporary:
@@ -590,9 +605,19 @@ class CocoIndexAgentSearchTests(unittest.TestCase):
         self.assertEqual(original[1:3], refreshed[1:3])
         declarations = (agent_search.REQUIREMENTS.with_suffix(".in")).read_text(encoding="utf-8").splitlines()
         self.assertEqual(
-            [line for line in declarations if not line.startswith("--") and line.strip()],
-            [f"cocoindex-code[full]=={agent_search.VERSION}"],
+            [line for line in declarations if not line.startswith(("--", "#")) and line.strip()],
+            [f"cocoindex-code[full]=={agent_search.VERSION}", "transformers>=5.25.0", "litellm>=1.114.1"],
         )
+        for project, floor in (("transformers", (5, 25, 0)), ("litellm", (1, 114, 1))):
+            with self.subTest(project=project):
+                pins = [
+                    line.split("==", 1)[1].split(" ", 1)[0]
+                    for line in agent_search.REQUIREMENT_BYTES.decode("utf-8").splitlines()
+                    if line.startswith(f"{project}==")
+                ]
+                self.assertEqual(len(pins), 1)
+                self.assertRegex(pins[0], r"^\d+\.\d+\.\d+$")
+                self.assertGreaterEqual(tuple(map(int, pins[0].split("."))), floor)
 
     def test_lock_contains_hashes_for_every_dependency_branch(self):
         """Even inactive platform requirements must have artifact hashes before publication."""
