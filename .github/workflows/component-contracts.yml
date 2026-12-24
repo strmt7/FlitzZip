@@ -17,6 +17,9 @@ on:
       - .clusterfuzzlite/**
       - .semgrepignore
       - AGENTS.md
+      - LICENSE
+      - LICENSING.md
+      - LICENSES/Flitz-Noncommercial-1.0.txt
       - docs/benchmarks/**
       - docs/benchmark-permissions.md
       - docs/benchmark-research.md

@@ -209,6 +209,13 @@ Assert-NativeCi ($mixed.windows -and $mixed.rocm) 'mixed CPU/HIP batches retain 
 $root = Split-Path -Parent $PSScriptRoot
 $tracked = @(& git -C $root -c core.quotepath=false ls-files --)
 Assert-NativeCi ($LASTEXITCODE -eq 0 -and $tracked.Count -gt 0) 'complete tracked path inventory is required'
+foreach ($legalPath in @('LICENSE', 'LICENSING.md', 'LICENSES/Flitz-Noncommercial-1.0.txt')) {
+    Assert-NativeCi ($legalPath -cin $tracked) "current tracked legal path is missing: $legalPath"
+    $legalScope = Get-FlitzZipVerificationScope -ChangedPath @($legalPath)
+    Assert-NativeCi (-not $legalScope.requiresClassificationReview) "initial native scope must classify actual legal path: $legalPath"
+    $legalSelection = Get-FlitzZipHostedWorkflowSelection -Paths @($legalPath)
+    Assert-NativeCi ($legalSelection.windows -eq ($legalPath -ceq 'LICENSE') -and -not $legalSelection.rocm) "legal path native build scope differs: $legalPath"
+}
 $missingInputs = @()
 foreach ($workflow in @('windows-ci', 'rocm-qualification')) {
     $notTriggered = @($tracked | Where-Object { -not (Test-NativeCiWorkflowPath $workflow $_) })

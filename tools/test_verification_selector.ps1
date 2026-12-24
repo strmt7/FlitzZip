@@ -820,6 +820,27 @@ foreach ($licensePath in @('tools/license_inventory.py', 'tools/test_license_inv
     Assert-Selector (-not (Test-RequiredCommand -Plan $licensePlan -Id 'release-build')) 'development notice checks must not build the product'
 }
 
+# Close the exact tracked legal-policy namespace without admitting unknown future files.
+# Root LICENSE is an existing compiled input; the two policy/terms files require
+# the license inventory and security gate, not a fictional compiled/native dependency.
+foreach ($legalPath in @('LICENSE', 'LICENSING.md', 'LICENSES/Flitz-Noncommercial-1.0.txt')) {
+    $legalPlan = Get-FlitzZipVerificationPlan -ChangedPath @($legalPath) -Checkpoint intermediate
+    Assert-Selector (-not $legalPlan.scope.requiresClassificationReview) "known legal path requires classification: $legalPath"
+    Assert-Selector ($legalPlan.scope.touchesSecurityBoundary -and -not $legalPlan.scope.docsOnly) "legal path cannot be treated as ordinary documentation: $legalPath"
+    Assert-Selector (Test-RequiredCommand -Plan $legalPlan -Id 'license-inventory-contracts') "legal path requires license inventory: $legalPath"
+    Assert-Selector (Test-Workflow -Plan $legalPlan -Name 'component-contracts') "legal path requires its hosted contract: $legalPath"
+    Assert-Selector (Test-Workflow -Plan $legalPlan -Name 'security') "legal path retains security policy review: $legalPath"
+    Assert-Selector (Test-OwnedWorkflowPathFilter -Workflow 'component-contracts' -Path $legalPath) "legal path must trigger actual hosted contract: $legalPath"
+    $compiled = $legalPath -ceq 'LICENSE'
+    Assert-Selector ($legalPlan.scope.touchesNativeBuildInputs -eq $compiled) "legal versus compiled scope differs: $legalPath"
+    Assert-Selector ((Test-RequiredCommand -Plan $legalPlan -Id 'release-build') -eq $compiled) "compiled legal build boundary differs: $legalPath"
+    Assert-Selector ((Test-Workflow -Plan $legalPlan -Name 'windows-ci') -eq $compiled) "compiled legal hosted boundary differs: $legalPath"
+}
+foreach ($unknownLegalPath in @('LICENSES/Unreviewed.txt', 'LICENSING.md.bak', 'LICENSES/Flitz-Noncommercial-1.0.txt.extra')) {
+    $unknownLegal = Get-FlitzZipVerificationScope -ChangedPath @($unknownLegalPath)
+    Assert-Selector ($unknownLegal.requiresClassificationReview -and $unknownLegal.unknownPaths.Count -eq 1 -and $unknownLegal.unknownPaths[0] -ceq $unknownLegalPath) "unknown legal path must remain fail-closed: $unknownLegalPath"
+}
+
 $focusedVerifierPlan = Get-FlitzZipVerificationPlan -ChangedPath @('tools/flitzzip_verification.psm1')
 Assert-Selector (-not $focusedVerifierPlan.scope.fullEscalationRequired) 'planner changes must execute routing contracts without global escalation'
 foreach ($id in @('release-build', 'unit-tests', 'gui-smoke', 'package-smoke', 'short-fuzz-smoke')) {
