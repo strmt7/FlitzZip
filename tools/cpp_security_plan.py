@@ -335,9 +335,8 @@ def validate_workflow(text: str) -> None:
     ]:
         raise ValueError("C++ security must retain the current visible CodeQL license-scope refusal")
     actions = text[end:actions_end]
-    if (
-        re.findall(r"(?m)^    needs:.*$", actions) != ["    needs: codeql-license-admission"]
-        or re.search(r"(?m)^    (?:if|continue-on-error):", actions)
+    if re.findall(r"(?m)^    needs:.*$", actions) != ["    needs: codeql-license-admission"] or re.search(
+        r"(?m)^    (?:if|continue-on-error):", actions
     ):
         raise ValueError("C++ security must require license admission for Actions analysis")
     selector = " ".join(text[selector_start:start].split())
