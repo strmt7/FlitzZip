@@ -699,7 +699,7 @@ def sdk_selection_record(raw):
         and set(value) == {"schema", "version", "dotnet", "global", "feed_config", "package", "directories"}
         and value["schema"] == "flitz-devskim-sdk-selection/1"
         and value["version"] == "10.0.405"
-        and known.SDK_VERSION == value["version"]
+        and value["version"] == known.SDK_VERSION
         and all(type(value[name]) is dict and set(value[name]) == {"pin", "stamp"}
                 for name in ("dotnet", "global", "feed_config", "package"))
         and type(value["directories"]) is dict
@@ -847,7 +847,9 @@ def decode_frames(raw, expected):
 
 def capture(root, temp, native):
     ctx, src, marks, excluded = source_view(root, native)
-    pkg, pkg_mark, embedded, rules, language, installed, inventory, shim, sdk_selection = package_view(src, temp, native)
+    pkg, pkg_mark, embedded, rules, language, installed, inventory, shim, sdk_selection = package_view(
+        src, temp, native
+    )
     options = held(temp / "devskim-options.json", META_CAP)[0]
     need(exact_json(options) == {"Globs": scope.ignore_globs(root)})
     idx = {

@@ -112,11 +112,43 @@ class ProvenanceTests(unittest.TestCase):
             'python -m tools.devskim_provenance --package "$package"',
             '--configfile "$feed/NuGet.Config"',
             'ET.SubElement(ET.SubElement(config, "fallbackPackageFolders"), "clear")',
-            'NUGET_PACKAGES="$cache" dotnet tool install',
+            'NUGET_PACKAGES="$cache" "$dotnet" tool install --tool-path "$RUNNER_TEMP/devskim"',
             'mkdir "$cache"',
             "--disable-supression --skip-excerpts",
         ]:
             self.assertIn(required, workflow)
+
+        # The installed SDK must actually be selected. setup-dotnet alone
+        # can leave the muxer selecting a newer preinstalled SDK. Check
+        # the closed private context, exact version probes and one fixed
+        # local-feed install, without executing any of these commands.
+        start = workflow.index("      - name: Download and install verified DevSkim package")
+        end = workflow.index("      - name: Run DevSkim", start)
+        install_step = workflow[start:end]
+        install = 'NUGET_PACKAGES="$cache" "$dotnet" tool install --tool-path "$RUNNER_TEMP/devskim"'
+        for required in (
+            'context="$RUNNER_TEMP/devskim-sdk-context"',
+            "dotnet=/usr/share/dotnet/dotnet",
+            '{"sdk":{"version":"10.0.405","rollForward":"disable","allowPrerelease":false}}',
+            '>"$context/global.json"',
+            'known.run("sdk-version", [dotnet, "--version"], context, env, commands, 30)',
+            'out == b"10.0.405\\n" and not err and identity() == before',
+            "read_local(previous, 16384, True)",
+            'ET.SubElement(sources, "clear")',
+            'ET.SubElement(sources, "add", key="verified", value=str(feed))',
+            '--configfile "$feed/NuGet.Config"',
+            '--framework net10.0',
+            'Microsoft.CST.DevSkim.CLI --version "$DEVSKIM_VERSION"',
+            '(cd "$context"',
+        ):
+            self.assertIn(required, install_step)
+        self.assertEqual(install_step.count("tool install"), 1)
+        self.assertEqual(install_step.count("curl "), 1)
+        self.assertNotIn("--global", install_step)
+        self.assertNotIn("--add-source", install_step)
+        self.assertNotIn('NUGET_PACKAGES="$cache" dotnet tool install', install_step)
+        self.assertLess(install_step.index("observe_sdk pre"), install_step.index(install))
+        self.assertLess(install_step.index(install), install_step.index("observe_sdk post"))
 
     # Purpose: Detect truncation, growth and same-size corruption in the exact install package.
     # Inputs: Tiny known payload and matching digest. Outputs: Success only for original bytes.
