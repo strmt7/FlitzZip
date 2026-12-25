@@ -26,7 +26,7 @@ import zlib
 from pathlib import Path
 
 MANIFEST = (26806, "c32fffc74215ad31c6999763d871411c9f0fdc53b17c9524c273eddfe641b80f")
-BUILD = (72430, "04a234cbe7fd2408047490d9f2db9d2cb63f7f0827a76667608246ef48f6fa9c")
+BUILD = (74720, "ef1c5e871d084403a2303e4c5889ac2ee20f026b9d0e0bb99f72d40bf8b7c4d4")
 OVERLAY = (9854, "38a97f115d7ad4c5cb949d18bfb22ef920f58ec7bfd27d22e603fbf2afc37ec0")
 RECIPE = (4637, "3f6d48d234c02b55f2499eeec87f05718d0becfbf8b35a5373db9d34256eb687")
 IMAGE = "quay.io/pypa/manylinux_2_28_x86_64@sha256:4131ddd7acb9c6c966af02fe7e71edc51e078c2d41f475966697676430bfa2ae"
@@ -622,6 +622,189 @@ def inspect(cwd, env, identifier, label, receipts):
     return value[0]
 
 
+STOCK_ROLES = {
+    "python.h",
+    "pyconfig.h",
+    "gcc",
+    "g++",
+    "cmake",
+    "make",
+    "cp",
+    "patch",
+    "tar",
+    "unxz",
+    "auditwheel",
+    "patchelf",
+    "ldconfig",
+    "gcc-library-lib-dyninst",
+    "gcc-library-lib64-dyninst",
+    "gcc-library-lib",
+    "gcc-library-lib64",
+}
+STOCK_PREDICATES = {
+    "header-present",
+    "lookup",
+    "resolve",
+    "stat",
+    "regular",
+    "link-count",
+    "extent",
+    "held-identity",
+    "compiler-role",
+    "compiler-canonical",
+    "compiler-owner-mode",
+    "compiler-kind-exec",
+    "compiler-acl-capability",
+    "compiler-reference-range",
+    "compiler-directory-cap",
+    "compiler-unlisted-alias",
+    "compiler-alias-canonical",
+    "compiler-alias-stamp",
+    "compiler-alias-set",
+    "compiler-fd-stamp",
+    "compiler-read-extent",
+    "compiler-byte-equality",
+    "compiler-repeat",
+    "compiler-directory-repeat",
+    "compiler-io",
+    "library-repeat",
+    "library-permission-io",
+    "library-resolve",
+    "library-lstat",
+    "library-absent",
+}
+
+STOCK_HOLD_MARKER = (
+    "PILLOW_SECURITY_WHEEL state=HOLD phase=stock-toolchain distribution=NO production_lock=NO advisory_closure=NO"
+)
+STOCK_PREFLIGHT_MARKER = (
+    b"PILLOW_SECURITY_WHEEL_STOCK_PREFLIGHT state=OBSERVED tools=11 library_dirs=4 source_execution=NO\n"
+)
+
+
+def stock_hold_row(line):
+    stock = re.fullmatch(
+        r"PILLOW_SECURITY_WHEEL_STOCK_HOLD role=([a-z0-9.+-]+) predicate=([a-z-]+) "
+        r"links=([0-9]{1,10}) extent=([0-9]{1,19})",
+        line,
+    )
+    if stock and stock[1] in STOCK_ROLES and stock[2] in STOCK_PREDICATES:
+        links, extent = int(stock[3]), int(stock[4])
+        if links <= 2147483647 and extent <= 2**63 - 1:
+            return stock[1], stock[2], links, extent
+    return None
+
+
+def qualified_container(logs, env, inputs, outputs, run_id, image_id, owner_gid, owner_uid, receipts, *, stock_only):
+    global PHASE
+    phase_prefix = "stock-" if stock_only else ""
+    PHASE = phase_prefix + "container-create"
+    name = "flitz-pillow-security-" + run_id + ("-stock" if stock_only else "")
+    argv = [
+        str(DOCKER),
+        "create",
+        "--name",
+        name,
+        "--platform=linux/amd64",
+        "--pull=never",
+        "--network=none",
+        "--cap-drop=ALL",
+        "--cap-add=DAC_OVERRIDE",
+        "--user",
+        f"0:{owner_gid}",
+        "--security-opt=no-new-privileges",
+        "--pids-limit=512",
+        "--cpus=3",
+        "--memory=8g",
+        "--init",
+        "--label",
+        "flitz.qualification.run=" + run_id,
+        "--workdir=/work",
+        "--mount",
+        "type=bind,source=" + str(inputs) + ",target=/inputs,readonly",
+        "--mount",
+        "type=bind,source=" + str(outputs) + ",target=/qualification",
+        "--entrypoint",
+        "/opt/python/cp314-cp314/bin/python",
+        IMAGE,
+        "-I",
+        "-S",
+        "-B",
+        "/inputs/build.py",
+        "--stock-preflight" if stock_only else MANIFEST[1],
+        str(owner_gid),
+        str(owner_uid),
+    ]
+    rc, out, err = run(logs, env, phase_prefix + "create-container", argv, 60, receipts)
+    identifier = out.decode("ascii").strip()
+    need(rc == 0 and not err and re.fullmatch(r"[a-f0-9]{64}", identifier) is not None)
+    PHASE = phase_prefix + "container-admission"
+    created = inspect(logs, env, identifier, phase_prefix + "inspect-created", receipts)
+    hc = created["HostConfig"]
+    mounts = {(mount["Source"], mount["Destination"], mount["RW"]) for mount in created["Mounts"]}
+    need(
+        created["State"]["Status"] == "created"
+        and created["Name"] == "/" + name
+        and created["Image"] == image_id
+        and created["Config"]["Labels"]["flitz.qualification.run"] == run_id
+        and hc["NetworkMode"] == "none"
+        and hc["Privileged"] is False
+        and hc["PidsLimit"] == 512
+        and hc["Memory"] == 8 * 1024 * 1024 * 1024
+        and hc["NanoCpus"] == 3 * 1000000000
+        and set(hc["CapDrop"]) == {"ALL"}
+        and set(hc["CapAdd"]) in ({"DAC_OVERRIDE"}, {"CAP_DAC_OVERRIDE"})
+        and created["Config"]["User"] == f"0:{owner_gid}"
+        and hc.get("GroupAdd") in (None, [])
+        and hc["SecurityOpt"] in (["no-new-privileges"], ["no-new-privileges:true"])
+        and mounts == {(str(inputs), "/inputs", False), (str(outputs), "/qualification", True)}
+    )
+    print(
+        "PILLOW_SECURITY_WHEEL_HOST state=OBSERVED phase=isolated-stock-image network=NONE source_execution=NO"
+        if stock_only
+        else (
+            "PILLOW_SECURITY_WHEEL_HOST state=OBSERVED phase=isolated-image network=NONE "
+            "native_build=NEXT distribution=NO"
+        ),
+        flush=True,
+    )
+    PHASE = phase_prefix + "container-run"
+    rc, raw_out, raw_err = run(
+        logs,
+        env,
+        phase_prefix + "build-container",
+        [str(DOCKER), "start", "--attach", identifier],
+        120 if stock_only else 5400,
+        receipts,
+    )
+    PHASE = phase_prefix + "container-retirement"
+    stopped = inspect(logs, env, identifier, phase_prefix + "inspect-stopped", receipts)
+    state = stopped["State"]
+    need(
+        state["Running"] is False
+        and state["Restarting"] is False
+        and state["Dead"] is False
+        and state["Status"] == "exited"
+        and state["ExitCode"] == rc
+        and state["OOMKilled"] is False
+    )
+    # Removal targets only the exact independently identified, naturally retired ephemeral container.
+    rm_rc, rm_out, rm_err = run(
+        logs, env, phase_prefix + "remove-container", [str(DOCKER), "container", "rm", identifier], 60, receipts
+    )
+    need(rm_rc == 0 and not rm_err and rm_out.decode("ascii").strip() == identifier)
+    rc_ps, empty, ps_err = run(
+        logs,
+        env,
+        phase_prefix + "verify-removed",
+        [str(DOCKER), "container", "ls", "--all", "--filter", "id=" + identifier, "--format", "{{.ID}}"],
+        30,
+        receipts,
+    )
+    need(rc_ps == 0 and not empty and not ps_err)
+    return rc, raw_out, raw_err
+
+
 def run_main():
     global PHASE
     need(len(sys.argv) == 1 and sys.flags.isolated and sys.flags.no_site and sys.flags.dont_write_bytecode)
@@ -780,6 +963,54 @@ def run_main():
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         write(path, sources[name][0])
         need(pin(body(path, REPO_ROLES[name][0])[0]) == REPO_ROLES[name])
+    # Stock-only container consumes only the exact authored builder and inert repo metadata.
+    # No publisher archive/wheel has been downloaded. Full build repeats the same gates.
+    PHASE = "stock-preflight"
+    pre_rc, pre_out, pre_err = qualified_container(
+        logs, env, inputs, outputs, run_id, image_id, owner_gid, owner_uid, receipts, stock_only=True
+    )
+    PHASE = "stock-preflight"
+    need(
+        output_directory(root, owner_uid, owner_gid) == output_root
+        and output_directory(outputs, owner_uid, owner_gid) == output_identity
+    )
+    need(not list(outputs.iterdir()))
+    for name, old in sources.items():
+        need(read_source(workspace, name, REPO_ROLES[name]) == old)
+    for name, relative in input_names.items():
+        need(pin(body(inputs / relative, REPO_ROLES[name][0])[0]) == REPO_ROLES[name])
+    if pre_rc != 0:
+        lines = pre_out.decode("ascii", "replace").splitlines()
+        stock = (
+            stock_hold_row(lines[0])
+            if pre_rc == 78 and len(lines) == 2 and not pre_err and lines[1] == STOCK_HOLD_MARKER
+            else None
+        )
+        if stock is not None:
+            role, predicate, links, extent = stock
+            print(
+                f"PILLOW_SECURITY_WHEEL_HOST state=HOLD phase=stock-toolchain role={role} "
+                f"predicate={predicate} links={links} extent={extent} source_build=NO",
+                flush=True,
+            )
+        else:
+            print(
+                "PILLOW_SECURITY_WHEEL_HOST state=HOLD phase=stock-toolchain role=UNASSESSED "
+                "predicate=unassessed source_build=NO",
+                flush=True,
+            )
+        print(
+            "PILLOW_SECURITY_WHEEL_HOST state=HOLD phase=stock-preflight container_retired=YES "
+            "publisher_acquired=NO source_build=NO wheel_constructed=NO",
+            flush=True,
+        )
+        return 78
+    need(pre_out == STOCK_PREFLIGHT_MARKER and not pre_err)
+    print(
+        "PILLOW_SECURITY_WHEEL_HOST state=OBSERVED phase=stock-preflight container_retired=YES "
+        "publisher_acquired=NO source_build=NO",
+        flush=True,
+    )
     PHASE = "publisher-source"
     deadline = time.monotonic() + 900
     acquired = []
@@ -841,99 +1072,9 @@ def run_main():
         "regular=187 directories=17 executables=7 source_execution=NO",
         flush=True,
     )
-    PHASE = "container-create"
-    name = "flitz-pillow-security-" + run_id
-    argv = [
-        str(DOCKER),
-        "create",
-        "--name",
-        name,
-        "--platform=linux/amd64",
-        "--pull=never",
-        "--network=none",
-        "--cap-drop=ALL",
-        "--cap-add=DAC_OVERRIDE",
-        "--user",
-        f"0:{owner_gid}",
-        "--security-opt=no-new-privileges",
-        "--pids-limit=512",
-        "--cpus=3",
-        "--memory=8g",
-        "--init",
-        "--label",
-        "flitz.qualification.run=" + run_id,
-        "--workdir=/work",
-        "--mount",
-        "type=bind,source=" + str(inputs) + ",target=/inputs,readonly",
-        "--mount",
-        "type=bind,source=" + str(outputs) + ",target=/qualification",
-        "--entrypoint",
-        "/opt/python/cp314-cp314/bin/python",
-        IMAGE,
-        "-I",
-        "-S",
-        "-B",
-        "/inputs/build.py",
-        MANIFEST[1],
-        str(owner_gid),
-        str(owner_uid),
-    ]
-    rc, out, err = run(logs, env, "create-container", argv, 60, receipts)
-    identifier = out.decode("ascii").strip()
-    need(rc == 0 and not err and re.fullmatch(r"[a-f0-9]{64}", identifier) is not None)
-    PHASE = "container-admission"
-    created = inspect(logs, env, identifier, "inspect-created", receipts)
-    hc = created["HostConfig"]
-    mounts = {(mount["Source"], mount["Destination"], mount["RW"]) for mount in created["Mounts"]}
-    need(
-        created["State"]["Status"] == "created"
-        and created["Image"] == image_id
-        and created["Config"]["Labels"]["flitz.qualification.run"] == run_id
-        and hc["NetworkMode"] == "none"
-        and hc["Privileged"] is False
-        and hc["PidsLimit"] == 512
-        and hc["Memory"] == 8 * 1024 * 1024 * 1024
-        and hc["NanoCpus"] == 3 * 1000000000
-        and set(hc["CapDrop"]) == {"ALL"}
-        and set(hc["CapAdd"]) in ({"DAC_OVERRIDE"}, {"CAP_DAC_OVERRIDE"})
-        and created["Config"]["User"] == f"0:{owner_gid}"
-        and hc.get("GroupAdd") in (None, [])
-        and hc["SecurityOpt"] in (["no-new-privileges"], ["no-new-privileges:true"])
-        and mounts == {(str(inputs), "/inputs", False), (str(outputs), "/qualification", True)}
+    rc, raw_out, raw_err = qualified_container(
+        logs, env, inputs, outputs, run_id, image_id, owner_gid, owner_uid, receipts, stock_only=False
     )
-    print(
-        "PILLOW_SECURITY_WHEEL_HOST state=OBSERVED phase=isolated-image network=NONE native_build=NEXT distribution=NO",
-        flush=True,
-    )
-    PHASE = "container-run"
-    rc, raw_out, raw_err = run(
-        logs, env, "build-container", [str(DOCKER), "start", "--attach", identifier], 5400, receipts
-    )
-    PHASE = "container-retirement"
-    stopped = inspect(logs, env, identifier, "inspect-stopped", receipts)
-    state = stopped["State"]
-    need(
-        state["Running"] is False
-        and state["Restarting"] is False
-        and state["Dead"] is False
-        and state["Status"] == "exited"
-        and state["ExitCode"] == rc
-        and state["OOMKilled"] is False
-    )
-    # Removal targets only the exact independently identified, naturally retired ephemeral container.
-    rm_rc, rm_out, rm_err = run(
-        logs, env, "remove-container", [str(DOCKER), "container", "rm", identifier], 60, receipts
-    )
-    need(rm_rc == 0 and not rm_err and rm_out.decode("ascii").strip() == identifier)
-    rc_ps, empty, ps_err = run(
-        logs,
-        env,
-        "verify-removed",
-        [str(DOCKER), "container", "ls", "--all", "--filter", "id=" + identifier, "--format", "{{.ID}}"],
-        30,
-        receipts,
-    )
-    need(rc_ps == 0 and not empty and not ps_err)
     PHASE = "post-build-closure"
     need(
         output_directory(root, owner_uid, owner_gid) == output_root
@@ -1007,61 +1148,13 @@ def run_main():
             "copy",
             "post-copy",
         }
-        stock_roles = {
-            "python.h",
-            "pyconfig.h",
-            "gcc",
-            "g++",
-            "cmake",
-            "make",
-            "cp",
-            "patch",
-            "tar",
-            "unxz",
-            "auditwheel",
-            "patchelf",
-            "ldconfig",
-        }
-        stock_predicates = {
-            "header-present",
-            "lookup",
-            "resolve",
-            "stat",
-            "regular",
-            "link-count",
-            "extent",
-            "held-identity",
-            "compiler-role",
-            "compiler-canonical",
-            "compiler-owner-mode",
-            "compiler-kind-exec",
-            "compiler-acl-capability",
-            "compiler-reference-range",
-            "compiler-directory-cap",
-            "compiler-unlisted-alias",
-            "compiler-alias-canonical",
-            "compiler-alias-stamp",
-            "compiler-alias-set",
-            "compiler-fd-stamp",
-            "compiler-read-extent",
-            "compiler-byte-equality",
-            "compiler-repeat",
-            "compiler-directory-repeat",
-            "compiler-io",
-        }
         for line in raw_out.decode("ascii", "replace").splitlines():
             cache = re.fullmatch(r"PILLOW_SECURITY_WHEEL_CACHE_HOLD role=([A-Za-z0-9._-]+) predicate=([a-z-]+)", line)
             if cache and cache[1] in cache_roles and cache[2] in cache_predicates:
                 cache_rows.append((cache[1], cache[2]))
-            stock = re.fullmatch(
-                r"PILLOW_SECURITY_WHEEL_STOCK_HOLD role=([a-z.+-]+) predicate=([a-z-]+) "
-                r"links=([0-9]{1,10}) extent=([0-9]{1,19})",
-                line,
-            )
-            if stock and stock[1] in stock_roles and stock[2] in stock_predicates:
-                links, extent = int(stock[3]), int(stock[4])
-                if links <= 2147483647 and extent <= 2**63 - 1:
-                    stock_rows.append((stock[1], stock[2], links, extent))
+            stock = stock_hold_row(line)
+            if stock is not None:
+                stock_rows.append(stock)
             match = re.fullmatch(
                 r"PILLOW_SECURITY_WHEEL state=HOLD phase=([a-z0-9-]+) "
                 r"distribution=NO production_lock=NO advisory_closure=NO",
