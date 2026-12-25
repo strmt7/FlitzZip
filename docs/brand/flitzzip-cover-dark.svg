@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="2000" height="640" viewBox="0 0 2000 640" role="img" aria-labelledby="title desc">
   <title id="title">FlitzZip</title>
   <desc id="desc">Three red archive layers and the FlitzZip wordmark.</desc>
-  <rect width="1772" height="640" fill="#11151b"/>
+  <rect width="2000" height="640" fill="#11151b"/>
   <g id="flitzzip-logo-mark" transform="translate(140 60) scale(2.5)" fill="none" stroke="#ff303a" stroke-width="16" stroke-linejoin="round" stroke-linecap="round">
     <path id="flitzzip-logo-layer-1" d="M84 0 L168 42 L84 84 L0 42 Z"/>
     <path id="flitzzip-logo-layer-2" d="M84 62 L168 104 L84 146 L0 104 Z"/>
