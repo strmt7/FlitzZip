@@ -613,10 +613,23 @@ jobs:
                       ("dotnet", dotnet, 32 * 1024 * 1024), ("global", context / "global.json", len(expected)),
                       ("feed_config", feed / "NuGet.Config", 4096), ("package", feed / known.NUPKG_NAME, known.NUPKG_BYTES),
                   ):
-                      failure = "identity-file-" + name
+                      failure = "identity-file-dotnet-lstat" if name == "dotnet" else "identity-file-" + name
                       row = path.lstat()
-                      need(path.resolve(strict=True) == path and stat.S_ISREG(row.st_mode) and row.st_nlink == 1
-                           and not row.st_mode & 0o7022 and 0 <= row.st_size <= maximum)
+                      if name == "dotnet":
+                          failure = "identity-file-dotnet-path"
+                      need(path.resolve(strict=True) == path)
+                      if name == "dotnet":
+                          failure = "identity-file-dotnet-regular"
+                      need(stat.S_ISREG(row.st_mode))
+                      if name == "dotnet":
+                          failure = "identity-file-dotnet-links"
+                      need(row.st_nlink == 1)
+                      if name == "dotnet":
+                          failure = "identity-file-dotnet-mode"
+                      need(not row.st_mode & 0o7022)
+                      if name == "dotnet":
+                          failure = "identity-file-dotnet-extent"
+                      need(0 <= row.st_size <= maximum)
                       failure = "identity-held-" + name
                       ident, raw, props = read_local(path, maximum, name == "global")
                       need(stamp(row) == props == stamp(path.lstat()))
@@ -676,6 +689,8 @@ jobs:
                   "target-absence", "target-identity", "identity-before", "identity-context-mode",
                   "identity-directory-context", "identity-directory-feed", "identity-directory-cache",
                   "identity-file-dotnet", "identity-file-global", "identity-file-feed_config", "identity-file-package",
+                  "identity-file-dotnet-lstat", "identity-file-dotnet-path", "identity-file-dotnet-regular",
+                  "identity-file-dotnet-links", "identity-file-dotnet-mode", "identity-file-dotnet-extent",
                   "identity-held-dotnet", "identity-held-global", "identity-held-feed_config", "identity-held-package",
                   "identity-dotnet-authority", "identity-dotnet-elf", "identity-global-body", "identity-package-pin",
                   "private-probe-directory", "sdk-version-child", "sdk-version-output", "sdk-version-stderr",
