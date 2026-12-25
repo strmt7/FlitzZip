@@ -36,7 +36,7 @@ from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / ".github/requirements/semgrep-security3-qualification.json"
-MANIFEST_PIN = (61145, "56a6fed539f84fa4e64b2961beaecfdb19ac74acd4ae3be0a4771954892d66cb")
+MANIFEST_PIN = (61147, "0d48859af4769b793ff4224e262d4d6145c8b9d68b148767e49ea42d55ea7b19")
 OLD = "semgrep-1.190.0"
 NEW = "semgrep-1.190.0+flitzzip.security3"
 MIB = 1024 * 1024
@@ -45,7 +45,7 @@ LICENSE_SHA = "20c17d8b8c48a600800dfd14f95d5cb9ff47066a9641ddeab48dc54aec96e331"
 PYTHON_MIN = ">=3.11.5"
 WCMATCH = "13.0.2"
 BRACEX = "3.4"
-STOCK_PYTHON = Path("/opt/hostedtoolcache/Python/3.14.8/x64")
+STOCK_PYTHON = Path("/opt/hostedtoolcache/Python/3.14.11/x64")
 STOCK_LD = str(STOCK_PYTHON / "lib")
 
 
@@ -878,7 +878,7 @@ def actual_target(target, work):
         native.sysname == "Linux"
         and native.machine == "x86_64"
         and all(native)
-        and sys.version_info[:3] == (3, 14, 8)
+        and sys.version_info[:3] == (3, 14, 11)
         and sys.implementation.name == "cpython"
         and sys.maxsize > 2**32
         and sys.flags.isolated
@@ -1260,7 +1260,7 @@ def markers_and_graph(subjects, normal, replay=None):
     env = default_environment()
     require(
         env["implementation_name"] == "cpython"
-        and env["python_full_version"] == "3.14.8"
+        and env["python_full_version"] == "3.14.11"
         and env["sys_platform"] == "linux"
         and env["platform_machine"] == native.machine
         and env["platform_system"] == native.sysname
@@ -1278,7 +1278,7 @@ def markers_and_graph(subjects, normal, replay=None):
         )
         requires_python = row["requires_python"]
         require(
-            requires_python is None or SpecifierSet(requires_python).contains(Version("3.14.8"), prereleases=True),
+            requires_python is None or SpecifierSet(requires_python).contains(Version("3.14.11"), prereleases=True),
             "actual target Requires-Python",
         )
         require(all(Requirement(raw).url is None for raw in row["requires_dist"]), "no direct dependency URL")

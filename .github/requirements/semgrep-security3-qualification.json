@@ -135,7 +135,7 @@
     ]
   },
   "root_requirement": "semgrep==1.190.0+flitzzip.security3",
-  "target_python": "3.14.8",
+  "target_python": "3.14.11",
   "prior_unselected_optional": {
     "name": "ruamel-yaml-clib",
     "version": "0.2.15",
@@ -197,12 +197,12 @@
     }
   },
   "python_primary": {
-    "commit": "8e6e75d9102e39bed2a2b279203a396741180f12",
+    "commit": "28de0e370c679378fe11ef1de8aecc6df1329e99",
     "roles": {
       "Lib/socket.py": {
-        "bytes": 37734,
-        "sha256": "4a8747dc77383df192b22bb95f4620cadafeffe6b621c61b1f3b8c386393643c",
-        "git": "9ac0badc6606c19d9044dae32d987c1f8187bf71"
+        "bytes": 37792,
+        "sha256": "d0fd1130e427d7313a9f1ea0b7a6a7b4a1feceb7836ba33b3a70f999b778d476",
+        "git": "1dc80724817af5f326935e3e44cc01c85f38357e"
       },
       "Lib/subprocess.py": {
         "bytes": 90748,
@@ -220,9 +220,9 @@
         "git": "20cf39097c68baa17cc566b64e76d34ebf034044"
       },
       "Lib/urllib/request.py": {
-        "bytes": 77512,
-        "sha256": "48fcaa1b047f09f53abf37a36184686a96d56ddaacc63ae6f9ebe9db1827f784",
-        "git": "4555d970365cff403c5f15c6269ecdded9053141"
+        "bytes": 80653,
+        "sha256": "7efdd7027c071f5b1b58c550435a5c8d336216cb1c45bce2d768c9b629c590a3",
+        "git": "f94bbaf01930c33e5070fa21789d1fd5962cfe4d"
       },
       "Lib/urllib/parse.py": {
         "bytes": 46980,
@@ -235,14 +235,14 @@
         "git": "3421ef2565604bda2812e3fcaea9e8b07e3b8e1a"
       },
       "Lib/ipaddress.py": {
-        "bytes": 81358,
-        "sha256": "e71e635a327979b64a0c76080747e7fc9314854cff034cc1bcdc92ad90e41b8e",
-        "git": "d57533f72da5515d27d8e39dacff42d90c7020fd"
+        "bytes": 81394,
+        "sha256": "3a959dfacfcaec93d6df48a245a7249bbfbcba299a36a9223b8c75308582398b",
+        "git": "7a7a4a46e1a603c4a1b450e41c5b0e5d94c51944"
       },
       "Lib/http/client.py": {
-        "bytes": 59576,
-        "sha256": "016aa7664201a82f0f37ddfb11ed662dd1f07aa23c9470c6a3cb3278aa479230",
-        "git": "50f7862d3d2ab861d081baf2a65f14f9543286c4"
+        "bytes": 60379,
+        "sha256": "922e97c46c5aa11c8e740b04fa6067a70387e990515f2eede82f9ba4463b8efd",
+        "git": "ca9a0606c8a0f8ffc788059f4f0aa3e5c7b094d5"
       }
     },
     "source_lines": {
@@ -1144,5 +1144,5 @@
       "license": null
     }
   },
-  "target_scope": "Live qualification Linux only: actual stock CPython3.14.8 standard public x64 Linux, fixed official publisher URLs/digests, no candidate import/install. Windows candidate metadata remains inert and ordinary target resolution is HELD: stock platform and pip marker evaluation can invoke _wmi/COM or a shell fallback; no permission or bypass. Selected Linux graph unknown until real ordinary target and hash replay; no force optional old ruamel clib."
+  "target_scope": "Live qualification Linux only: actual stock CPython3.14.11 standard public x64 Linux, fixed official publisher URLs/digests, no candidate import/install. Windows candidate metadata remains inert and ordinary target resolution is HELD: stock platform and pip marker evaluation can invoke _wmi/COM or a shell fallback; no permission or bypass. Selected Linux graph unknown until real ordinary target and hash replay; no force optional old ruamel clib."
 }
