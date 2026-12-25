@@ -95,14 +95,14 @@ jobs:
                   "b0241b0430784073a97fb5f03e07d21a05f09c2f"
               ],
               "tools/semgrep_security3_native_gate.py": [
-                  26202,
-                  "5e4d192aca46fb0196c13b10b845a032ba543dfe26b425f4d12f434c1328b8de",
-                  "a6a02dde5d8928bc26c45c5dc2e9f86bed5ddf1b"
+                  27160,
+                  "2fae8489d7fe152d52bf6f53d6e5e264a7fa8b3556cba3f11e0eb3e8927e3f9d",
+                  "9d60fb281a26f05a413765b04a68259abbbfe9a4"
               ],
               "tools/test_semgrep_security3_native_gate.py": [
-                  4081,
-                  "c5c60252e4ed92a366f602aab2b75edbd2934d5dc41dc4c1693c26a2773cb52f",
-                  "e68ed6ddedf589c545920d6c555fd2deb617725b"
+                  5367,
+                  "1e68d52292a99467b58dbb9c5f43e653a01d4f6673ba5466b4596c908c9c6fd2",
+                  "5e9a75e9e384ed1a38a8c1d74516ae76a0ac943c"
               ],
               "tools/semgrep_security3_runtime_runner.py": [
                   2997,
@@ -157,6 +157,7 @@ jobs:
               "test_windows_live_scope_refused_before_any_host_or_publisher_access"
           ]
           NATIVE_TESTS = [
+              "test_cpython314_exact_directory_roster",
               "test_cpython314_utf8_baseline_exact",
               "test_exact_loader_paths_and_direct_interpreter",
               "test_existing_mapping_positive_and_negative_controls",
@@ -463,13 +464,30 @@ jobs:
               lines = out.decode("ascii").splitlines()
               need(len(lines) == 1 and lines[0].startswith("FLITZ_SECURITY3_NATIVE_GATE_HOLD "))
               row = decode(lines[0].split(" ", 1)[1])
-              need(set(row) == {"stage", "predicate", "frames", "unknown_frames", "observed_loader_receipts", "runtime"}
+              required = {"stage", "predicate", "frames", "unknown_frames", "observed_loader_receipts", "runtime"}
+              need(set(row) in (required, required | {"directory_diff"})
                    and row["stage"] == stage and row["runtime"] == "NOT_STARTED_BY_GATE"
                    and row["predicate"] in {"stock-venv-utf8", "stock-venv-source", "baseline-roster",
-                                            "baseline-payload", "baseline-stock-copy", "other"})
+                                            "baseline-payload", "baseline-stock-copy", "baseline-directories", "other"})
+              need(("directory_diff" in row) == (row["predicate"] == "baseline-directories"))
+              if "directory_diff" in row:
+                  diff = row["directory_diff"]
+                  baseline = {".", "bin", "include", "lib", "lib/python3.14", "lib/python3.14/site-packages"}
+                  need(type(diff) is dict and set(diff) == {"missing_count", "extra_count", "missing_baseline",
+                       "extra_stale_include", "missing_names_sha256", "extra_names_sha256"}
+                       and all(type(diff[key]) is int and 0 <= diff[key] <= 10000
+                               for key in ("missing_count", "extra_count"))
+                       and 0 < diff["missing_count"] + diff["extra_count"]
+                       and type(diff["missing_baseline"]) is list
+                       and len(diff["missing_baseline"]) <= min(6, diff["missing_count"])
+                       and set(diff["missing_baseline"]) <= baseline
+                       and diff["missing_baseline"] == sorted(set(diff["missing_baseline"]))
+                       and type(diff["extra_stale_include"]) is bool
+                       and all(re.fullmatch(r"[a-f0-9]{64}", diff[key]) is not None
+                               for key in ("missing_names_sha256", "extra_names_sha256")))
               frames = {"native_gate": {"need", "map_file", "elf", "take", "single", "string", "tx", "controls",
                           "canonical_relative", "stable_elf", "host_alias", "nominal", "closure", "parse_loader",
-                          "baseline_roles", "gate_snapshot", "runtime_gate", "main"},
+                          "baseline_roles", "directory_roles", "gate_snapshot", "runtime_gate", "main"},
                         "qualification": {"require", "document", "read_fixed", "venv_walk", "stable_regular",
                           "closure_need", "run_bounded", "install_member_path", "projected_candidate"}}
               need(type(row["unknown_frames"]) is int and 0 <= row["unknown_frames"] <= 1000
@@ -558,10 +576,10 @@ jobs:
                   rows = re.findall(r"^(test_[A-Za-z0-9_]+) \(tools\.test_semgrep_security3_native_gate"
                                     r"\.NativeGatePureTests\.\1\) \.\.\. ok$", err.decode("utf-8"), re.MULTILINE)
                   need(rc == 0 and not out and rows == NATIVE_TESTS
-                       and re.search(r"^Ran 5 tests in [0-9.]+s$", err.decode("utf-8"), re.MULTILINE)
+                       and re.search(r"^Ran 6 tests in [0-9.]+s$", err.decode("utf-8"), re.MULTILINE)
                        and err.decode("utf-8").rstrip().endswith("\nOK") and not list(cache.iterdir())
                        and source_state(source, closed) == original)
-                  print("FLITZ_SECURITY3_NATIVE_PURE methods=5 state=PASS candidate_install=NO scanner=NO", flush=True)
+                  print("FLITZ_SECURITY3_NATIVE_PURE methods=6 state=PASS candidate_install=NO scanner=NO", flush=True)
                   phase = "qualification"
                   install_state = "MAY_HAVE_BEEN_ATTEMPTED"
                   work = Path(tempfile.mkdtemp(prefix="flitz-semgrep-security3-qualification-", dir=runner_temp))

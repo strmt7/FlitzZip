@@ -53,6 +53,7 @@ BASELINE = frozenset(
         "pyvenv.cfg",
     }
 )
+BASELINE_DIRECTORIES = frozenset({".", "bin", "include", "lib", "lib/python3.14", "lib/python3.14/site-packages"})
 PYTHON_COPIES = ("bin/python", "bin/python3", "bin/python3.14", "bin/𝜋thon")
 STOCK_VENV_SOURCE = (31340, "824e140dce22b333307a5631d863ea459f14f442618f77214b2cbd6df7d0eed4")
 UNCHANGED_META = "922fee7e0e8d3ca0ac2d80473560598179f434562cd87f8d774c96f70c44092f"
@@ -355,6 +356,34 @@ def baseline_roles(files, installed):
     need(all(files[name] == row[2] for name, row in installed.items()), "baseline-payload")
 
 
+class DirectoryHold(ValueError):
+    def __init__(self, details):
+        super().__init__("baseline-directories")
+        self.details = details
+
+
+def directory_roles(dirs, installed):
+    expected = set(BASELINE_DIRECTORIES)
+    for key in installed:
+        expected.update(x.as_posix() for x in canonical_relative(key).parents)
+    missing, extra = expected - dirs, dirs - expected
+    if missing or extra:
+
+        def names_sha(names):
+            return hashlib.sha256(b"\x00".join(name.encode("utf-8") for name in sorted(names))).hexdigest()
+
+        raise DirectoryHold(
+            {
+                "missing_count": len(missing),
+                "extra_count": len(extra),
+                "missing_baseline": sorted(missing & BASELINE_DIRECTORIES),
+                "extra_stale_include": "include/python3.14" in extra,
+                "missing_names_sha256": names_sha(missing),
+                "extra_names_sha256": names_sha(extra),
+            }
+        )
+
+
 def gate_snapshot(work, roles_sha, actor):
     """Current one-job input and installed bytes; not a prior CP313 substitution."""
     venv = work / "venv"
@@ -370,18 +399,7 @@ def gate_snapshot(work, roles_sha, actor):
         raise ValueError("stock-venv-source") from None
     need(actor.stamp(stock_venv.lstat()) == source_stamp, "stock-venv-source")
     baseline_roles(files, installed)
-    expected_dirs = {
-        ".",
-        "bin",
-        "include",
-        "include/python3.14",
-        "lib",
-        "lib/python3.14",
-        "lib/python3.14/site-packages",
-    }
-    for key in installed:
-        expected_dirs.update(x.as_posix() for x in canonical_relative(key).parents)
-    need(dirs == expected_dirs)
+    directory_roles(dirs, installed)
     subjects, subjects_pin = actor.document(work / "candidates.json")
     need(subjects["schema"] == "flitz-semgrep-security3-target-candidates/1" and subjects["target"] == "linux")
     candidates = subjects["candidates"]
@@ -610,6 +628,7 @@ def main():
             "closure",
             "parse_loader",
             "baseline_roles",
+            "directory_roles",
             "gate_snapshot",
             "runtime_gate",
             "main",
@@ -660,6 +679,7 @@ def main():
             "baseline-roster",
             "baseline-payload",
             "baseline-stock-copy",
+            "baseline-directories",
         }
         row = {
             "stage": mode,
@@ -669,6 +689,8 @@ def main():
             "observed_loader_receipts": observations,
             "runtime": "NOT_STARTED_BY_GATE",
         }
+        if isinstance(error, DirectoryHold):
+            row["directory_diff"] = error.details
         print("FLITZ_SECURITY3_NATIVE_GATE_HOLD " + actor.json_bytes(row).decode("ascii").rstrip("\n"), flush=True)
         return 78
     print("FLITZ_SECURITY3_NATIVE_GATE " + actor.json_bytes(row).decode("ascii").rstrip("\n"), flush=True)
