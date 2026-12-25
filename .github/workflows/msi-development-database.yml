@@ -63,8 +63,8 @@ jobs:
               14091, '1fcbe147a82fa6b7a35af2d242b6e8bdb2eb3f0ba031460b75a0ce2820b28ea5'
             )
             'tools/msi_development_database.psm1' = @(
-              20069, '4a81ac598e3778a2bed9c734bccb12ef6eb82121b26033437c55813fbab9c2e0',
-              20362, 'b544ecb671022a17216da3042ad7dbdc7425de980aedc98f261ad51376433eec'
+              20014, 'da1a854f6fc93357aec3d11fbd9ba7f32b288e4bf4f3bed5d18924a1fb8c487e',
+              20307, '2197c7c0865923f5a91f1de0345824a35a7983f7d64d100d8dbbdf43bb320b7f'
             )
             'tools/test_msi_development_database.ps1' = @(
               14112, 'e8170710fbb8add543395c215848e76e760bdeee72068dc4ec1b1e8efe68c360',

@@ -168,8 +168,8 @@ function New-FlitzMsiDevelopmentDatabase {
         try {
             $installer = New-Object -ComObject WindowsInstaller.Installer
             # msiOpenDatabaseModeCreate = 3; no transaction on an existing database.
-            $database = $installer.GetType().InvokeMember('OpenDatabase', 'InvokeMethod', $null, $installer,
-                @($path, [int]3))
+            $database = $installer.OpenDatabase(
+                [string]$path, [int]3)
             Add-FlitzMsiDevelopmentTable $database $installer 'Property' @('Property:CHAR(72) NOT NULL', 'Value:LONGCHAR NOT NULL LOCALIZABLE') @('Property') @(
                 @{ Values = @('ProductCode', $product) }
                 @{ Values = @('UpgradeCode', $family) }
