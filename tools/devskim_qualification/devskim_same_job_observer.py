@@ -7,6 +7,7 @@ Failure is a diagnostic HOLD only, and never an upload or review decision.
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import hashlib
 import json
@@ -32,6 +33,7 @@ import devskim_package_metadata as package
 import devskim_private_receipt as receipt
 import devskim_shadow_join as shadow
 import devskim_source_geometry as geo
+
 from tools import devskim_scope as scope
 
 HERE = Path(__file__).resolve().parent
@@ -349,6 +351,73 @@ def source_view(root, native):
     return context, snapshot, marks, sorted(excluded)
 
 
+def check_install_observed(toolroot, sdk, package, projection, archive_roles, nuspec, feed, package_data):
+    global PHASE
+    PHASE = "producer-install-tool-roster"
+    actual = known.inventory(toolroot, 2048, 512 * MIB)
+    top = toolroot / ".store" / known.PACKAGE_ID / known.PACKAGE_VERSION
+    install = top / known.PACKAGE_ID / known.PACKAGE_VERSION
+    entry = install / "tools/net10.0/any/devskim.dll"
+    shim = toolroot / "devskim"
+    known.need(set(actual) >= {"devskim", (top / "project.assets.json").relative_to(toolroot).as_posix()})
+    PHASE = "producer-install-assets"
+    known.check_assets(top / "project.assets.json", projection.closures["net10.0"])
+    for tfm, count in (("net10.0", 97), ("net9.0", 97), ("net8.0", 101)):
+        PHASE = {
+            "net10.0": "producer-install-net10",
+            "net9.0": "producer-install-net9",
+            "net8.0": "producer-install-net8",
+        }[tfm]
+        selected = known.inventory(install / "tools" / tfm / "any", 512, 256 * MIB)
+        observed = {key: package.BodyPin(*value) for key, value in selected.items()}
+        known.need(package.match_installed(projection, tfm, observed) == count)
+    PHASE = "producer-install-store"
+    for name, identity in actual.items():
+        PHASE = "producer-install-store"
+        p = toolroot / name
+        if p == shim or p == top / "project.assets.json":
+            continue
+        known.need(p.is_relative_to(install))
+        leaf = p.relative_to(install).as_posix()
+        if leaf == known.NUPKG_NAME:
+            PHASE = "producer-install-package-body"
+            known.need(identity == (known.NUPKG_BYTES, known.NUPKG_SHA))
+        elif leaf == known.NUPKG_NAME + ".sha512":
+            PHASE = "producer-install-package-hash"
+            _, raw = known.read_role(p, 4096, True)
+            # SDK ToolPackageDownloader source hashes the nuspec stream for its
+            # generated hash role. Do not equate this to the full-package SHA.
+            known.need(raw == base64.b64encode(hashlib.sha512(nuspec).digest()))
+        elif leaf == ".nupkg.metadata":
+            PHASE = "producer-install-package-metadata"
+            _, raw = known.read_role(p, 4096, True)
+            meta = known.strict_json(raw)
+            known.need(
+                type(meta) is dict
+                and set(meta) == {"version", "contentHash", "source"}
+                and meta["version"] == 2
+                and meta["source"] == str(feed)
+            )
+            known.need(meta["contentHash"] == base64.b64encode(hashlib.sha512(package_data).digest()).decode("ascii"))
+        elif leaf.casefold() == known.PACKAGE_ID + ".nuspec":
+            PHASE = "producer-install-nuspec"
+            known.need(identity == known.bytes_id(nuspec))
+        else:
+            PHASE = "producer-install-package-member"
+            known.need(leaf in archive_roles and identity == archive_roles[leaf])
+    PHASE = "producer-install-package-body"
+    known.need(
+        actual[(install / known.NUPKG_NAME).relative_to(toolroot).as_posix()] == (known.NUPKG_BYTES, known.NUPKG_SHA)
+    )
+    PHASE = "producer-install-shim-template"
+    template = known.elf_x64(sdk / "sdk" / known.SDK_VERSION / "AppHostTemplate/apphost")
+    PHASE = "producer-install-shim"
+    actual_shim = known.elf_x64(shim)
+    known.need(actual_shim == known.expected_shim(template, entry, shim))
+    known.need(os.access(shim, os.X_OK))
+    return actual, entry, shim
+
+
 def package_view(source, temp, native):
     global PHASE
     PHASE = "producer-package"
@@ -367,11 +436,16 @@ def package_view(source, temp, native):
     library = package.read_assembly(members.selected["tools/net10.0/any/Microsoft.DevSkim.dll"])
     language = library.resources["Microsoft.DevSkim.resources.languages.json"].replace(b"\r\n", b"\n")
     geo.languages(language, native)
-    PHASE = "producer-install"
-    need(os.environ.get("DOTNET_ROOT") == str(SDK) and SDK.resolve(strict=True) == SDK)
+    PHASE = "producer-install-environment"
+    need(os.environ.get("DOTNET_ROOT") == str(SDK))
+    PHASE = "producer-install-sdk"
+    need(SDK.resolve(strict=True) == SDK)
+    PHASE = "producer-install-archive"
     archive_roles, nuspec = known.package_archive_roles(raw)
-    actual, entry, shim = known.check_install(toolroot, SDK, package, projection, archive_roles, nuspec, feed, raw)
+    actual, entry, shim = check_install_observed(toolroot, SDK, package, projection, archive_roles, nuspec, feed, raw)
+    PHASE = "producer-install-final-inventory"
     observed = {key: package.BodyPin(*value) for key, value in known.inventory(entry.parent, 512, 256 * MIB).items()}
+    PHASE = "producer-install-final-match"
     package.match_installed(projection, "net10.0", observed)
     return raw, mark, embedded, rules, language, observed, actual, known.read_role(shim, 16 * MIB)
 
