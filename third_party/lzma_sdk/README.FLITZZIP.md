@@ -91,9 +91,13 @@ range, and uses an impossible zero range as a sticky refusal. The bounded
 FlitzZip owner rejects a refused partial trial; the SDK model/layout and
 public function signatures are unchanged. Binary probabilities also receive
 explicit interval checks. CMake verifies the exact distinct adaptation and
-copies it next to the original encoder headers without substituting the
-original selected member. This is a local adaptation, not a new upstream
-release or a general validation of arbitrary corrupted model pointers.
+copies it next to the unchanged upstream encoder headers. The pristine
+`C/Ppmd7Enc.c` remains in the exact verified publisher archive and is not
+extracted into new encoder builds; it is not a selected source. An existing
+build directory containing that obsolete generated member is refused before
+extraction without deleting or altering it. Use a fresh owned build directory.
+This is a local adaptation, not a new upstream release or a general validation
+of arbitrary corrupted model pointers.
 
 The folder-header scanner separates bounded coder descriptors, unique stream
 bindings and folder-table storage. Error ordering, allocation cleanup and the

@@ -18,7 +18,6 @@ set(FLITZZIP_NATIVE_SDK_ENCODER_MEMBERS
     "C/7zWindows.h"
     "C/Lzma2Dec.h"
     "C/LzmaDec.h"
-    "C/Ppmd7Enc.c"
     "C/Ppmd7.h"
     "C/Ppmd.h")
 set(FLITZZIP_NATIVE_SDK_ENCODER_MEMBER_SHA256
@@ -37,7 +36,6 @@ set(FLITZZIP_NATIVE_SDK_ENCODER_MEMBER_SHA256
     "228be01470e87c8cee44ee2e6c1cc2a431ed26ec3a325edfbaa166b7ef4f492e"
     "9f91dc1124b0767ceb77dd084259899bd4bcf88182dba906cdd182ab674fe31c"
     "3a3b0ece1ba58601a8265a421a91b9720b39ee92ce898fadecb22f052bc3011f"
-    "621585e5317d0fc208d3e115e2bc6ae581db4101afedbc48adc03c5db41c1d45"
     "dbb8572208a5670dd01be9121c3a65870ccc50d82b47dd959f5f811be7f0e459"
     "0356e2eb0258e3723bf49355d97e52a712a9abfdda60f177410a406353e056dd")
 
@@ -66,11 +64,11 @@ function(flitzzip_native_sdk_encoder_members_match root result)
 endfunction()
 
 # Purpose: Admit and retain the exact bounded PPMd adaptation beside the
-# verified original members. Inputs: caller-owned root. Output: selected member.
+# verified original headers. Inputs: caller-owned root. Output: selected member.
 function(flitzzip_native_sdk_ppmd_guard_member root result)
-  # Preserve the verified original PPMd encoder and use a distinct local
-  # adaptation next to its unchanged exact upstream headers. Do not repair or
-  # overwrite an unexpected member in the caller-owned build directory.
+  # The pristine encoder remains in the verified publisher archive only.
+  # Use a distinct local adaptation next to its unchanged exact upstream
+  # headers. Never repair or overwrite an unexpected build-owned member.
   set(ppmd_guard_source_dir "${CMAKE_CURRENT_SOURCE_DIR}/third_party/lzma_sdk")
   set(ppmd_guard_source
       "${ppmd_guard_source_dir}/encoder_adaptations/Ppmd7Enc.c")
@@ -124,6 +122,19 @@ function(flitzzip_add_native_sdk_encoders)
     message(FATAL_ERROR "LZMA SDK encoder provenance archive differs")
   endif()
   set(root "${CMAKE_CURRENT_BINARY_DIR}/lzma-sdk-26.06-encoder")
+  # The unused pristine C/Ppmd7Enc.c remains in the verified 26.06 archive.
+  # SHA-256: 621585e5317d0fc208d3e115e2bc6ae581db4101afedbc48adc03c5db41c1d45
+  # The local guarded adaptation is the only selected PPMd encoder.
+  # Refuse stale generated original source without deleting or overwriting it.
+  if(IS_SYMLINK "${root}" OR IS_SYMLINK "${root}/C")
+    message(FATAL_ERROR "LZMA SDK encoder extraction root ownership differs")
+  endif()
+  set(unused_ppmd "${root}/C/Ppmd7Enc.c")
+  if(EXISTS "${unused_ppmd}" OR IS_SYMLINK "${unused_ppmd}")
+    message(FATAL_ERROR
+            "Stale pristine PPMd encoder member; use a fresh owned "
+            "build directory")
+  endif()
   flitzzip_native_sdk_encoder_members_match("${root}" matches)
   if(NOT matches)
     file(MAKE_DIRECTORY "${root}")
@@ -139,6 +150,9 @@ function(flitzzip_add_native_sdk_encoders)
     if(NOT matches)
       message(FATAL_ERROR "Extracted LZMA SDK encoder source graph differs")
     endif()
+  endif()
+  if(EXISTS "${unused_ppmd}" OR IS_SYMLINK "${unused_ppmd}")
+    message(FATAL_ERROR "Unexpected pristine PPMd encoder member in extraction")
   endif()
   flitzzip_native_sdk_ppmd_guard_member("${root}" ppmd_guard_member)
   add_library(
