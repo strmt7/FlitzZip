@@ -1,0 +1,72 @@
+"""Pure controls for the exact selected native loader receipt; no candidates run."""
+
+import unittest
+from pathlib import Path
+
+from tools import semgrep_security3_native_gate as gate
+
+
+class NativeGatePureTests(unittest.TestCase):
+    def test_existing_mapping_positive_and_negative_controls(self):
+        self.assertEqual(gate.controls(), 9)
+
+    def test_exact_loader_paths_and_direct_interpreter(self):
+        expected = {"libc.so.6": "host:libc.so.6", gate.LOADER: "host:" + gate.LOADER}
+        paths = {
+            "host:libc.so.6": ["/usr/lib/x86_64-linux-gnu/libc.so.6", "/lib/x86_64-linux-gnu/libc.so.6"],
+            "host:" + gate.LOADER: [gate.INTERPRETER],
+        }
+        raw = (
+            b"\tlinux-vdso.so.1 (0x1234)\n"
+            b"\tlibc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x1234)\n"
+            b"\t/lib64/ld-linux-x86-64.so.2 (0x1234)\n"
+        )
+        self.assertEqual(gate.parse_loader(raw, expected, paths), expected)
+        for changed in (
+            raw.replace(b"libc.so.6 =>", b"unexpected.so =>"),
+            raw.replace(b"/lib/x86_64-linux-gnu/libc.so.6", b"/private/libc.so.6"),
+            raw.replace(b"/lib64/ld-linux-x86-64.so.2", b"/tmp/ld-linux-x86-64.so.2"),
+            raw.replace(b" => /lib/x86_64-linux-gnu/libc.so.6 (0x1234)", b" => not found"),
+            raw + raw.splitlines(keepends=True)[1],
+            raw + raw.splitlines(keepends=True)[0],
+            b"".join(raw.splitlines(keepends=True)[1:]),
+            b"".join(raw.splitlines(keepends=True)[:2]),
+            raw[:-1],
+            raw + b"\xff\n",
+        ):
+            with self.subTest(changed=changed), self.assertRaises((ValueError, UnicodeError)):
+                gate.parse_loader(changed, expected, paths)
+
+    def test_relative_role_aliases_refused(self):
+        self.assertEqual(gate.canonical_relative("lib/x.so"), Path("lib/x.so"))
+        for bad in ("/lib/x.so", "../x.so", "a/../x.so", "./x.so", "a//x.so", ""):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                gate.canonical_relative(bad)
+
+    def test_nominal_unknown_needed_refused_before_loader(self):
+        base = {
+            "interp": [gate.INTERPRETER],
+            "rpath": [],
+            "soname": [],
+            "runpath": [gate.BUILD_RUNPATH + ":$ORIGIN/libs"],
+            "needed": ["missing.so"],
+        }
+        bundle = {
+            gate.BUNDLE + f"lib{i}.so": {
+                "soname": [f"lib{i}.so"],
+                "runpath": ["$ORIGIN"],
+                "rpath": [],
+                "interp": [],
+                "needed": [],
+            }
+            for i in range(26)
+        }
+        extensions = {
+            f"module{i}.so": {"soname": [], "runpath": [], "rpath": [], "interp": [], "needed": []} for i in range(13)
+        }
+        with self.assertRaises(ValueError):
+            gate.nominal({gate.CORE: base, **bundle, **extensions}, {"python": {"elf": {"needed": []}}})
+
+
+if __name__ == "__main__":
+    unittest.main()

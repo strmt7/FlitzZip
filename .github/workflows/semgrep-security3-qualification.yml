@@ -14,7 +14,7 @@ permissions:
 jobs:
   qualify-linux:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
     env:
       FLITZ_EXPECTED_MAIN: ${{ inputs.expected_main }}
     steps:
@@ -44,7 +44,7 @@ jobs:
           persist-credentials: false
           lfs: false
           submodules: false
-      - name: Qualify private install of exact previously resolved Linux graph
+      - name: Qualify exact Linux private install, native loader and original runtime controls
         shell: bash
         env:
           LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.14.11/x64/lib
@@ -93,6 +93,46 @@ jobs:
                   80779,
                   "f119927e9e858449b64e57a7c002243a676c87655d4b7f8c704a4d2449cbbe49",
                   "b0241b0430784073a97fb5f03e07d21a05f09c2f"
+              ],
+              "tools/semgrep_security3_native_gate.py": [
+                  25045,
+                  "c9efae97ff2d8846e47ce4cfecf84e6ba70a6b4862cbf3b3492e084a361483d4",
+                  "a2bb6a477381e8612cadc835fc11f0bb119303a9"
+              ],
+              "tools/test_semgrep_security3_native_gate.py": [
+                  2999,
+                  "4b76c5ce0ec47599620a604d3f6279be42d87c3a7a36d4cff6fc4f893ac29c0f",
+                  "dd59c6cf774049ca69cd9a435207b65098a28568"
+              ],
+              "tools/semgrep_security3_runtime_runner.py": [
+                  2997,
+                  "b79a588158bbfe3c062b79ad355b4937ee39923ad70df08e0c18694fae78331b",
+                  "b89fa30ba01aca70aad74a542e3a7d017c68effc"
+              ],
+              "tools/semgrep_security3_runtime_recipe.py": [
+                  2117,
+                  "fb70ba12f17f69ee3901ba5571ea1529246f1f1e82923f4ce66aa48a439b3da1",
+                  "3f4726df27b46448ca853850c3d4082fa4b9b5d6"
+              ],
+              "tools/test_semgrep_runtime.py": [
+                  20924,
+                  "1c6db26aca6283397fe0c9ecfd55c2f4fb1a51a9a6e5a2136698a7950fd9541a",
+                  "e043809d41067cde1577cdd66cdf8ff225d51569"
+              ],
+              "tools/scanner_dependency_snapshot.py": [
+                  8459,
+                  "73ba92e1f071494b2e07d04817f8aae3bb2a6f643dd1dc8743fc6704a4b1aacf",
+                  "ecc27c19708b9a536b0e9b4d883c49119ec58aae"
+              ],
+              "tools/python_wheel.py": [
+                  7407,
+                  "c3c9a62454cb377203abce32154bec07cbf805bc7420cc89386c1c18370b301a",
+                  "81419fa7346753b1614d033aea961bb2169cd216"
+              ],
+              "tools/scanner_requirements.py": [
+                  3330,
+                  "0ba9bfbdcba25e29ad166abc1d228719d11810bca6a3a97bac2ba8150680a4c0",
+                  "829e914411b5facc33b6f9ead65e51bc5a9c259c"
               ]
           }
           TESTS = [
@@ -115,6 +155,24 @@ jobs:
               "test_regenerated_record_execute_class_is_not_wheel_input_mode",
               "test_route_admission_without_network",
               "test_windows_live_scope_refused_before_any_host_or_publisher_access"
+          ]
+          NATIVE_TESTS = [
+              "test_exact_loader_paths_and_direct_interpreter",
+              "test_existing_mapping_positive_and_negative_controls",
+              "test_nominal_unknown_needed_refused_before_loader",
+              "test_relative_role_aliases_refused"
+          ]
+          RUNTIME_TESTS = [
+              "McpSessionTests.test_session_capacity_cleanup_and_reuse",
+              "SemgrepRuntimeTests.test_distribution_identity",
+              "SemgrepRuntimeTests.test_installed_metadata_edges_extras_and_markers_are_observed",
+              "SemgrepRuntimeTests.test_jwt_controls",
+              "SemgrepRuntimeTests.test_preverification_parser_failure",
+              "SemgrepRuntimeTests.test_scanner_controls",
+              "SemgrepRuntimeTests.test_scanner_versions_match_the_admitted_distribution",
+              "SemgrepRuntimeTests.test_semgrep_mcp_consumer",
+              "SemgrepRuntimeTests.test_semgrep_telemetry_exports_through_fixed_cohort",
+              "SemgrepRuntimeTests.test_tracestate_rejects_hostile_headers_with_bounded_work"
           ]
           PYTHON = Path("/opt/hostedtoolcache/Python/3.14.11/x64/bin/python3.14")
           LD = "/opt/hostedtoolcache/Python/3.14.11/x64/lib"
@@ -375,9 +433,61 @@ jobs:
               return lines[0]
 
 
+          def native_result(out, stage):
+              need(len(out) <= 8192 and out.endswith(b"\n"))
+              lines = out.decode("ascii").splitlines()
+              need(len(lines) == 1 and lines[0].startswith("FLITZ_SECURITY3_NATIVE_GATE "))
+              row = decode(lines[0].split(" ", 1)[1])
+              common = {"stage", "candidate_roles", "installed_roles", "state_sha256", "scope"}
+              expected = common | {"unchanged_elf_metadata", "changed_abi_elf_metadata",
+                                   "loader_roots", "resolved_edges", "loader_receipts_sha256"}
+              need(set(row) == (expected if stage == "PRE" else common)
+                   and row["stage"] == stage and row["candidate_roles"] == 40
+                   and row["installed_roles"] == 2910
+                   and re.fullmatch(r"[a-f0-9]{64}", row["state_sha256"]) is not None)
+              if stage == "PRE":
+                  need(row["unchanged_elf_metadata"] == 29 and row["changed_abi_elf_metadata"] == 11
+                       and row["loader_roots"] == 15 and type(row["resolved_edges"]) is int
+                       and 15 <= row["resolved_edges"] <= 960
+                       and re.fullmatch(r"[a-f0-9]{64}", row["loader_receipts_sha256"]) is not None
+                       and row["scope"] == "NATIVE_LOADER_TRACE_NOT_ABI_OR_PRODUCT_SCAN")
+              else:
+                  need(row["scope"] == "NO_PRODUCT_SCAN_NO_PRODUCTION_NO_DISTRIBUTION")
+              return row, lines[0]
+
+
+          def native_hold(out, stage):
+              need(len(out) <= 16384 and out.endswith(b"\n"))
+              lines = out.decode("ascii").splitlines()
+              need(len(lines) == 1 and lines[0].startswith("FLITZ_SECURITY3_NATIVE_GATE_HOLD "))
+              row = decode(lines[0].split(" ", 1)[1])
+              need(set(row) == {"stage", "frames", "unknown_frames", "observed_loader_receipts", "runtime"}
+                   and row["stage"] == stage and row["runtime"] == "NOT_STARTED_BY_GATE")
+              frames = {"native_gate": {"need", "map_file", "elf", "take", "single", "string", "tx", "controls",
+                          "canonical_relative", "stable_elf", "host_alias", "nominal", "closure", "parse_loader",
+                          "gate_snapshot", "runtime_gate", "main"},
+                        "qualification": {"require", "document", "read_fixed", "venv_walk", "stable_regular",
+                          "closure_need", "run_bounded", "install_member_path", "projected_candidate"}}
+              need(type(row["unknown_frames"]) is int and 0 <= row["unknown_frames"] <= 1000
+                   and type(row["frames"]) is list and len(row["frames"]) <= 16)
+              for item in row["frames"]:
+                  need(type(item) is list and len(item) == 3 and item[0] in frames and item[1] in frames[item[0]]
+                       and type(item[2]) is int and 1 <= item[2] <= 999999)
+              receipts = row["observed_loader_receipts"]
+              need(type(receipts) is list and len(receipts) <= 15)
+              for index, item in enumerate(receipts):
+                  need(type(item) is list and len(item) == 4 and type(item[0]) is int and item[0] == index
+                       and type(item[1]) is int and -255 <= item[1] <= 255)
+                  for observed in item[2:]:
+                      need(type(observed) is list and len(observed) == 2 and type(observed[0]) is int
+                           and 0 <= observed[0] <= 65536 and re.fullmatch(r"[a-f0-9]{64}", observed[1]) is not None)
+              return lines[0]
+
+
           def main():
               phase = "provider"
               install_state = "NOT_ATTEMPTED"
+              runtime_state = "NOT_ATTEMPTED"
               try:
                   env = dict(os.environ)
                   head = env.get("GITHUB_SHA", "")
@@ -437,6 +547,17 @@ jobs:
                        and err.decode("utf-8").rstrip().endswith("\nOK") and not list(cache.iterdir())
                        and source_state(source, closed) == original)
                   print("FLITZ_SECURITY3_HOSTED_AUTHORED_PURE tests=19 state=PASS candidate_install=NO scanner=NO", flush=True)
+                  phase = "native-pure"
+                  rc, out, err = run([*base, "-m", "unittest", "discover", "-v", "-s", str(source / "tools"),
+                                      "-p", "test_semgrep_security3_native_gate.py", "-t", str(source)],
+                                     source, local_env, 131072, 60, private / "native-pure")
+                  rows = re.findall(r"^(test_[A-Za-z0-9_]+) \(tools\.test_semgrep_security3_native_gate"
+                                    r"\.NativeGatePureTests\.\1\) \.\.\. ok$", err.decode("utf-8"), re.MULTILINE)
+                  need(rc == 0 and not out and rows == NATIVE_TESTS
+                       and re.search(r"^Ran 4 tests in [0-9.]+s$", err.decode("utf-8"), re.MULTILINE)
+                       and err.decode("utf-8").rstrip().endswith("\nOK") and not list(cache.iterdir())
+                       and source_state(source, closed) == original)
+                  print("FLITZ_SECURITY3_NATIVE_PURE methods=4 state=PASS candidate_install=NO scanner=NO", flush=True)
                   phase = "qualification"
                   install_state = "MAY_HAVE_BEEN_ATTEMPTED"
                   work = Path(tempfile.mkdtemp(prefix="flitz-semgrep-security3-qualification-", dir=runner_temp))
@@ -498,6 +619,92 @@ jobs:
                           behavior_ok = True
                       except (ValueError, KeyError, TypeError, UnicodeError):
                           pass
+                  native_ok = False
+                  runtime_ok = False
+                  native_diagnostic = None
+                  if behavior_ok:
+                      phase = "native-preflight"
+                      gate = source / "tools/semgrep_security3_native_gate.py"
+                      gate_base = [str(PYTHON), "-I", "-B", "-S", "-X", "pycache_prefix=" + str(target_cache),
+                                   str(gate)]
+                      args = [str(work), installed["installed_roles_sha256"]]
+                      rc, out, err = run([*gate_base, "pre", *args], work / "cwd", probe_env,
+                                         32768, 540, private / "native-preflight")
+                      if rc == 78 and not err:
+                          native_diagnostic = native_hold(out, "pre")
+                      else:
+                          need(rc == 0 and not err)
+                          native_pre, native_line = native_result(out, "PRE")
+                          lines.append(native_line)
+                          phase = "runtime-source"
+                          runtime = private / "runtime"
+                          runtime.mkdir(mode=0o700)
+                          # Exact unchanged original tests, ordinary recipe import
+                          # resolved to the explicitly selected private adapter.
+                          mapping = {name: name for name in (
+                              "tools/test_semgrep_runtime.py", "tools/scanner_dependency_snapshot.py",
+                              "tools/python_wheel.py", "tools/scanner_requirements.py",
+                              "tools/semgrep_security3_runtime_runner.py",
+                              ".github/requirements/semgrep-security3-qualification.json")}
+                          mapping["tools/semgrep_distribution.py"] = "tools/semgrep_security3_runtime_recipe.py"
+                          runtime_roles = {}
+                          for dest, name in mapping.items():
+                              expected = ROLES[name]
+                              body, _ = read_role(source / name, expected)
+                              write_role(runtime / dest, body)
+                              runtime_roles[dest] = expected
+                          selected = [6815, "0d4565098c89a08f27bdc8b4429d204c3a25fa3ab4d31e759cb1eb7e5c66614f",
+                                      "9f3943368b6722e14f0b23e6306ffa0bba85dee1"]
+                          body, _ = read_role(work / "selected.txt", selected)
+                          name = ".github/requirements/requirements-semgrep-linux.txt"
+                          write_role(runtime / name, body)
+                          runtime_roles[name] = selected
+                          write_role(runtime / "tools/__init__.py", b"")
+                          runtime_roles["tools/__init__.py"] = pin(b"")
+                          runtime_before = source_state(runtime, runtime_roles)
+                          phase = "authored-native-runtime"
+                          runtime_state = "MAY_HAVE_BEEN_ATTEMPTED"
+                          runtime_env = {**probe_env, "PYTHONDONTWRITEBYTECODE": "1", "PYTHONNOUSERSITE": "1",
+                                         "SEMGREP_SEND_METRICS": "off", "SEMGREP_ENABLE_VERSION_CHECK": "0"}
+                          rc, runtime_out, runtime_err = run(
+                              [str(work / "venv/bin/python"), "-I", "-B", "-S", "-X",
+                               "pycache_prefix=" + str(target_cache),
+                               str(runtime / "tools/semgrep_security3_runtime_runner.py")],
+                              work / "cwd", runtime_env, 262144, 420, private / "authored-native-runtime"
+                          )
+                          runtime_state = "DIRECT_EXIT_AND_STREAMS_OBSERVED"
+                          # Original unittest methods and direct CLI controls: exact
+                          # successful names, not an inferred compatibility result.
+                          names = []
+                          if not runtime_err:
+                              for line in runtime_out.decode("utf-8", "strict").splitlines():
+                                  match = re.fullmatch(r"(test_[A-Za-z0-9_]+) "
+                                                       r"\(tools\.test_semgrep_runtime\."
+                                                       r"([A-Za-z0-9_]+)\.\1\) \.\.\. ok", line)
+                                  if match:
+                                      names.append(match.group(2) + "." + match.group(1))
+                          runtime_ok = (rc == 0 and not runtime_err and names == RUNTIME_TESTS
+                                        and re.search(rb"^Ran 10 tests in [0-9.]+s$", runtime_out, re.MULTILINE)
+                                        is not None and runtime_out.rstrip().endswith(b"\nOK"))
+                          runtime_receipt = {"rc": rc, "stdout": pin(runtime_out)[:2],
+                                             "stderr": pin(runtime_err)[:2], "ok_methods": len(names)}
+                          phase = "native-postflight"
+                          rc, out, err = run([*gate_base, "post", *args], work / "cwd", probe_env,
+                                             32768, 120, private / "native-postflight")
+                          if rc == 78 and not err:
+                              native_diagnostic = native_hold(out, "post")
+                          else:
+                              need(rc == 0 and not err)
+                              native_post, native_line = native_result(out, "POST")
+                              need(native_post["state_sha256"] == native_pre["state_sha256"]
+                                   and source_state(runtime, runtime_roles) == runtime_before)
+                              lines.append(native_line)
+                              native_ok = True
+                          lines.append("FLITZ_SECURITY3_AUTHORED_NATIVE_RUNTIME "
+                                       + json.dumps({**runtime_receipt,
+                                                     "complete": bool(native_ok and runtime_ok),
+                                                     "scope": "ORIGINAL_LOCAL_TESTS_NO_PRODUCT_SCAN_NO_UPLOAD"},
+                                                    sort_keys=True, separators=(",", ":")))
                   phase = "post-source"
                   need(source_state(source, closed) == original
                        and all(read_role(root / name, expected)[1] == before[name] for name, expected in ROLES.items())
@@ -509,10 +716,17 @@ jobs:
                       print("FLITZ_SECURITY3_PURE_DEPENDENCY_HOLD install=PRIVATE_CLOSURE_OBSERVED "
                             "scanner=NO production=NO", flush=True)
                       return 78
+                  if native_diagnostic is not None:
+                      print(native_diagnostic, flush=True)
+                  if not native_ok or not runtime_ok:
+                      print("FLITZ_SECURITY3_AUTHORED_NATIVE_RUNTIME_HOLD state=" + runtime_state
+                            + " product_scan=NO production=NO", flush=True)
+                      return 78
                   return 0
               except Exception as error:
                   print("FLITZ_SECURITY3_HOSTED_HOLD phase=" + phase + " type=" + type(error).__name__
-                        + " install_state=" + install_state + " scanner=NO production=NO", flush=True)
+                        + " install_state=" + install_state + " runtime_state=" + runtime_state
+                        + " product_scan=NO production=NO", flush=True)
                   return 78
 
 
