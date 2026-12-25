@@ -441,6 +441,158 @@ def store_scope(path, toolroot, top, install, identity=None):
     return "producer-install-store-other-tree"
 
 
+EXTRA_SCOPE_FIELDS = (
+    "scope_rid_assets", "scope_top_extra", "scope_store_root", "scope_store_stage",
+    "scope_store_same", "scope_store_other", "scope_tool_root", "scope_other_tree",
+)
+EXTRA_OTHER_FIELDS = ("other_case_alias", "other_hidden", "other_id_shape", "other_non_id")
+EXTRA_VERSION_FIELDS = ("other_version_exact", "other_version_shape", "other_version_other")
+EXTRA_JOIN_FIELDS = ("join_path_body", "join_path_only", "join_body_only", "join_neither")
+EXTRA_LEAF_FIELDS = (
+    "leaf_assets", "leaf_metadata", "leaf_hash", "leaf_nuspec", "leaf_package", "leaf_tool_member",
+    "leaf_lock_cache", "leaf_tmp", "leaf_json", "leaf_binary", "leaf_other",
+)
+EXTRA_STORE_FIELDS = (
+    "total", *EXTRA_SCOPE_FIELDS, *EXTRA_OTHER_FIELDS, *EXTRA_VERSION_FIELDS,
+    *EXTRA_JOIN_FIELDS, *EXTRA_LEAF_FIELDS, "exact_package_body",
+)
+
+
+def extra_store_summary(actual, toolroot, top, install, archive_roles):
+    # Pure bounded classification of the already held private inventory.
+    # A path suffix or byte match is only a diagnostic; neither proves
+    # installation authority. No input name, digest, body or snippet leaves.
+    need(type(actual) is dict and len(actual) <= 2048)
+    need(type(archive_roles) is dict and len(archive_roles) <= 302)
+    by_leaf = {}
+    known_bodies = set()
+    for name, body in archive_roles.items():
+        tick()
+        parts = known.rel(name).parts
+        need(
+            type(body) is tuple and len(body) == 2 and type(body[0]) is int and body[0] >= 0
+            and type(body[1]) is str and re.fullmatch(r"[a-f0-9]{64}", body[1]) is not None
+        )
+        by_leaf.setdefault(parts[-1], []).append((parts, body))
+        known_bodies.add(body)
+    counts = dict.fromkeys(EXTRA_STORE_FIELDS, 0)
+    store = toolroot / ".store"
+    shim = toolroot / "devskim"
+    for name, identity in actual.items():
+        tick()
+        path = toolroot / known.rel(name)
+        if path == shim or path == top / "project.assets.json" or path.is_relative_to(install):
+            continue
+        need(
+            type(identity) is tuple and len(identity) == 2 and type(identity[0]) is int and identity[0] >= 0
+            and type(identity[1]) is str and re.fullmatch(r"[a-f0-9]{64}", identity[1]) is not None
+        )
+        counts["total"] += 1
+        parts = path.relative_to(toolroot).parts
+        if path == top / "project.assets.ridpackage.json":
+            scope = "scope_rid_assets"
+        elif path.is_relative_to(top):
+            scope = "scope_top_extra"
+        elif path.is_relative_to(store):
+            store_parts = path.relative_to(store).parts
+            if len(store_parts) == 1:
+                scope = "scope_store_root"
+            elif store_parts[0] == ".stage":
+                scope = "scope_store_stage"
+            elif store_parts[0] == known.PACKAGE_ID:
+                scope = "scope_store_same"
+            else:
+                scope = "scope_store_other"
+                first = store_parts[0]
+                if first.casefold() == known.PACKAGE_ID:
+                    counts["other_case_alias"] += 1
+                elif first.startswith("."):
+                    counts["other_hidden"] += 1
+                elif re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", first):
+                    counts["other_id_shape"] += 1
+                else:
+                    counts["other_non_id"] += 1
+                version = store_parts[1] if len(store_parts) >= 3 else ""
+                if version == known.PACKAGE_VERSION:
+                    counts["other_version_exact"] += 1
+                elif re.fullmatch(r"[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}(?:[-.][A-Za-z0-9.-]{1,64})?", version):
+                    counts["other_version_shape"] += 1
+                else:
+                    counts["other_version_other"] += 1
+        elif path.parent == toolroot:
+            scope = "scope_tool_root"
+        else:
+            scope = "scope_other_tree"
+        counts[scope] += 1
+
+        matching = tuple(
+            body for member, body in by_leaf.get(parts[-1], ())
+            if len(member) <= len(parts) and parts[-len(member):] == member
+        )
+        if identity in matching:
+            join = "join_path_body"
+        elif matching:
+            join = "join_path_only"
+        elif identity in known_bodies:
+            join = "join_body_only"
+        else:
+            join = "join_neither"
+        counts[join] += 1
+        if identity == (known.NUPKG_BYTES, known.NUPKG_SHA):
+            counts["exact_package_body"] += 1
+
+        leaf = parts[-1].casefold()
+        if leaf in ("project.assets.json", "project.assets.ridpackage.json"):
+            kind = "leaf_assets"
+        elif leaf == ".nupkg.metadata":
+            kind = "leaf_metadata"
+        elif leaf.endswith(".nupkg.sha512"):
+            kind = "leaf_hash"
+        elif leaf.endswith(".nuspec"):
+            kind = "leaf_nuspec"
+        elif leaf.endswith(".nupkg"):
+            kind = "leaf_package"
+        elif "tools" in parts[:-1]:
+            kind = "leaf_tool_member"
+        elif leaf.endswith((".lock", ".cache")):
+            kind = "leaf_lock_cache"
+        elif leaf.endswith((".tmp", ".temp")):
+            kind = "leaf_tmp"
+        elif leaf.endswith(".json"):
+            kind = "leaf_json"
+        elif leaf.endswith((".dll", ".exe", ".so", ".dylib")):
+            kind = "leaf_binary"
+        else:
+            kind = "leaf_other"
+        counts[kind] += 1
+    return counts
+
+
+def render_store_extra(counts):
+    need(type(counts) is dict and set(counts) == set(EXTRA_STORE_FIELDS))
+    need(all(type(v) is int and 0 <= v <= 2048 for v in counts.values()))
+    total = counts["total"]
+    need(
+        sum(counts[k] for k in EXTRA_SCOPE_FIELDS) == total
+        and sum(counts[k] for k in EXTRA_OTHER_FIELDS) == counts["scope_store_other"]
+        and sum(counts[k] for k in EXTRA_VERSION_FIELDS) == counts["scope_store_other"]
+        and sum(counts[k] for k in EXTRA_JOIN_FIELDS) == total
+        and sum(counts[k] for k in EXTRA_LEAF_FIELDS) == total
+        and counts["exact_package_body"] <= total
+    )
+    if total == 0:
+        return None
+    return "DEVSKIM_PRIVATE_STORE_EXTRA state=HOLD " + " ".join(
+        f"{key}={counts[key]}" for key in EXTRA_STORE_FIELDS
+    )
+
+
+def emit_store_extra(counts):
+    line = render_store_extra(counts)
+    if line is not None:
+        print(line, flush=True)
+
+
 def check_install_observed(toolroot, sdk, package, projection, archive_roles, nuspec, feed, package_data):
     global PHASE
     PHASE = "producer-install-tool-roster"
@@ -462,6 +614,7 @@ def check_install_observed(toolroot, sdk, package, projection, archive_roles, nu
         observed = {key: package.BodyPin(*value) for key, value in selected.items()}
         known.need(package.match_installed(projection, tfm, observed) == count)
     PHASE = "producer-install-store"
+    emit_store_extra(extra_store_summary(actual, toolroot, top, install, archive_roles))
     for name, identity in actual.items():
         PHASE = "producer-install-store"
         p = toolroot / name

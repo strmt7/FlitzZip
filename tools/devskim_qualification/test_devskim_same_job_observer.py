@@ -220,6 +220,7 @@ class SameJobObserverPureTests(unittest.TestCase):
                 mock.patch.object(actor, "check_assets_observed"),
                 mock.patch.object(actor.package, "match_installed", side_effect=[97, 97, 101]),
                 mock.patch.object(actor.known, "elf_x64") as elf,
+                mock.patch.object(actor, "emit_store_extra") as extra,
                 self.assertRaises(ValueError),
             ):
                 try:
@@ -227,6 +228,7 @@ class SameJobObserverPureTests(unittest.TestCase):
                 finally:
                     self.assertEqual(actor.PHASE, phase)
                     elf.assert_not_called()
+                    extra.assert_called_once()
 
     def test_exact_other_store_classes_never_admit(self):
         toolroot = Path("/private-synthetic-tools")
@@ -263,6 +265,66 @@ class SameJobObserverPureTests(unittest.TestCase):
                 actor.store_scope(store / "other" / leaf, toolroot, top, install),
                 "producer-install-store-other-store-other-package-" + code,
             )
+
+    def test_exact_complete_extra_store_inventory_classes(self):
+        toolroot = Path("/private-synthetic-tools")
+        store = toolroot / ".store"
+        top = store / actor.known.PACKAGE_ID / actor.known.PACKAGE_VERSION
+        install = top / actor.known.PACKAGE_ID / actor.known.PACKAGE_VERSION
+        a = (10, "a" * 64)
+        b = (11, "b" * 64)
+        c = (12, "c" * 64)
+        exact_package = (actor.known.NUPKG_BYTES, actor.known.NUPKG_SHA)
+        members = {"tools/net10.0/any/a.dll": a, "content/known.txt": b}
+        roster = {
+            "devskim": a,
+            (top / "project.assets.json").relative_to(toolroot).as_posix(): a,
+            (install / "tools/net10.0/any/a.dll").relative_to(toolroot).as_posix(): a,
+            ".store/other.package/1.0.100/tools/net10.0/any/a.dll": a,
+            ".store/Microsoft.CST.DevSkim.CLI/1.0.100/tools/net10.0/any/a.dll": c,
+            ".store/.private-token/x/cache.lock": b,
+            ".store/other.package/2.0.0/file.json": c,
+            ".store/not package/thing/opaque": c,
+            ".store/.stage/private-token/project.assets.json": c,
+            f".store/{actor.known.PACKAGE_ID}/other/.nupkg.metadata": c,
+            (top / "project.assets.ridpackage.json").relative_to(toolroot).as_posix(): c,
+            ".store/root-token": exact_package,
+            "root-token.tmp": c,
+            "other-tree/file.nupkg": c,
+            (top / "extra" / "something.nuspec").relative_to(toolroot).as_posix(): c,
+        }
+        counts = actor.extra_store_summary(roster, toolroot, top, install, members)
+        self.assertEqual(counts["total"], 12)
+        expected = {
+            "scope_rid_assets": 1, "scope_top_extra": 1, "scope_store_root": 1, "scope_store_stage": 1,
+            "scope_store_same": 1, "scope_store_other": 5, "scope_tool_root": 1, "scope_other_tree": 1,
+            "other_case_alias": 1, "other_hidden": 1, "other_id_shape": 2, "other_non_id": 1,
+            "other_version_exact": 2, "other_version_shape": 1, "other_version_other": 2,
+            "join_path_body": 1, "join_path_only": 1, "join_body_only": 1, "join_neither": 9,
+            "leaf_assets": 2, "leaf_metadata": 1, "leaf_nuspec": 1, "leaf_package": 1,
+            "leaf_tool_member": 2, "leaf_lock_cache": 1, "leaf_tmp": 1, "leaf_json": 1,
+            "leaf_other": 2, "exact_package_body": 1,
+        }
+        self.assertEqual({key: value for key, value in counts.items() if value and key != "total"}, expected)
+        marker = actor.render_store_extra(counts)
+        self.assertTrue(marker.startswith("DEVSKIM_PRIVATE_STORE_EXTRA state=HOLD total=12 "))
+        self.assertNotIn("private-token", marker)
+        self.assertNotIn("other.package", marker)
+        self.assertNotIn("a" * 64, marker)
+        self.assertNotIn(actor.known.NUPKG_SHA, marker)
+        self.assertTrue(all(f"{key}={counts[key]}" in marker for key in actor.EXTRA_STORE_FIELDS))
+        with mock.patch("builtins.print") as output:
+            actor.emit_store_extra(counts)
+            output.assert_called_once_with(marker, flush=True)
+        allowed = {key: value for key, value in roster.items() if key == "devskim" or
+                   key == (top / "project.assets.json").relative_to(toolroot).as_posix()
+                   or (toolroot / key).is_relative_to(install)}
+        self.assertIsNone(actor.render_store_extra(actor.extra_store_summary(allowed, toolroot, top, install, members)))
+        for key, value in (("total", 13), ("join_path_body", True), ("leaf_other", 2049), ("unknown", 1)):
+            changed = dict(counts)
+            changed[key] = value
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                actor.render_store_extra(changed)
 
 
 if __name__ == "__main__":
