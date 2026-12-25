@@ -36,9 +36,8 @@ class SameJobObserverPureTests(unittest.TestCase):
             {**value, "dotnet": {"pin": []}},
             {**value, "directories": {"context": [], "foreign": [], "cache": []}},
         ):
-            with self.subTest():
-                with self.assertRaises(ValueError):
-                    actor.sdk_selection_record(actor.json_bytes(changed))
+            with self.subTest(), self.assertRaises(ValueError):
+                actor.sdk_selection_record(actor.json_bytes(changed))
         with self.assertRaises(ValueError):
             actor.sdk_selection_record(actor.json_bytes(value).rstrip(b"\n"))
 
