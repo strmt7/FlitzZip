@@ -276,14 +276,6 @@ std::uint32_t require_block_size_kib_arg(const std::vector<std::string>& args, s
     }
 }
 
-// Purpose: Refuse incompatible command-line backend requests before touching an input or destination.
-// Inputs: Parsed required-HIP and forced-CPU flags. Outputs: The existing conflict diagnostic, or no action.
-void validate_cli_backend_flags(bool require_gpu, bool force_cpu) {
-    if (require_gpu && force_cpu) {
-        throw flitzzip::GpuError("--require-gpu and --force-cpu are mutually exclusive");
-    }
-}
-
 struct CliCompressCommand {
     std::string format = "flzip";
     bool require_gpu = false;
@@ -620,7 +612,8 @@ int run_compress_command(const std::vector<std::string>& args) {
         flitzzip::cli::print_usage(std::cout);
         return 2;
     }
-    validate_cli_backend_flags(command.require_gpu, command.force_cpu);
+    (void)flitzzip::admit_backend_intent(command.require_gpu, command.force_cpu,
+                                        flitzzip::BackendRequestOrigin::CommandLine);
     const auto archive_format = resolve_cli_archive_format(command.format, command.output, false);
     reject_unsupported_cli_format(archive_format, "create");
     const auto stats = compress_by_format(archive_format, command);
@@ -733,7 +726,8 @@ int run_extract_command(const std::vector<std::string>& args) {
         flitzzip::cli::print_usage(std::cout);
         return 2;
     }
-    validate_cli_backend_flags(command.require_gpu, command.force_cpu);
+    (void)flitzzip::admit_backend_intent(command.require_gpu, command.force_cpu,
+                                        flitzzip::BackendRequestOrigin::CommandLine);
     const auto archive_source = flitzzip::pin_source_file(command.archive);
     command.archive = archive_source.path();
     std::optional<flitzzip::IntegrityResult> matched_hash;
@@ -924,7 +918,8 @@ int run_memory_benchmark_command(const std::vector<std::string>& args) {
             throw flitzzip::ArchiveError(
                 "--source-file requires --source-sha256 and excludes --size-mib and --profile");
         }
-        validate_cli_backend_flags(options.require_gpu, options.force_cpu);
+        (void)flitzzip::admit_backend_intent(options.require_gpu, options.force_cpu,
+                                            flitzzip::BackendRequestOrigin::CommandLine);
         options.corpus_bytes = memory_benchmark_corpus_size(*source_arguments.file);
         options.profile = "Corpus";
         if (!plan_only) {
@@ -1031,7 +1026,8 @@ int run_verify_command(const std::vector<std::string>& args) {
         flitzzip::cli::print_usage(std::cout);
         return 2;
     }
-    validate_cli_backend_flags(command.require_gpu, command.force_cpu);
+    (void)flitzzip::admit_backend_intent(command.require_gpu, command.force_cpu,
+                                        flitzzip::BackendRequestOrigin::CommandLine);
     const auto archive_source = flitzzip::pin_source_file(command.archive);
     const auto& archive = archive_source.path();
     const auto format = flitzzip::detect_archive_format(archive);

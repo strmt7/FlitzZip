@@ -3009,6 +3009,55 @@ void require_archive_backend_conflict(const auto& operation) {
 
 }  // namespace
 
+// Purpose: Verify the closed request state and both unchanged diagnostic contracts without starting a codec.
+// Inputs: All four flag pairs and both supported origins.
+// Outputs: Three admitted states and a precise refusal per origin; an unknown origin fails closed.
+TEST_CASE(native_backend_intent_closed_pair_and_boundary) {
+    using flitzzip::BackendIntent;
+    using flitzzip::BackendRequestOrigin;
+    using flitzzip::admit_backend_intent;
+    using flitzzip::classify_backend_intent;
+    struct Example {
+        bool hip;
+        bool cpu;
+        BackendIntent intent;
+    };
+    constexpr std::array<Example, 4> cases{{
+        {false, false, BackendIntent::Automatic},
+        {false, true, BackendIntent::CpuForced},
+        {true, false, BackendIntent::HipRequired},
+        {true, true, BackendIntent::Contradictory},
+    }};
+    for (const auto& example : cases) {
+        REQUIRE_TRUE(classify_backend_intent(example.hip, example.cpu) == example.intent);
+        for (const auto origin : {BackendRequestOrigin::NativeApi, BackendRequestOrigin::CommandLine}) {
+            if (example.intent != BackendIntent::Contradictory) {
+                REQUIRE_TRUE(admit_backend_intent(example.hip, example.cpu, origin) == example.intent);
+                continue;
+            }
+            bool refused = false;
+            try {
+                (void)admit_backend_intent(example.hip, example.cpu, origin);
+            } catch (const flitzzip::GpuError& error) {
+                const std::string_view expected = origin == BackendRequestOrigin::CommandLine
+                    ? "--require-gpu and --force-cpu are mutually exclusive"
+                    : "cannot require AMD HIP while forcing the CPU codec";
+                REQUIRE_EQ(std::string_view(error.what()), expected);
+                refused = true;
+            }
+            REQUIRE_TRUE(refused);
+        }
+    }
+    bool refused_unknown = false;
+    try {
+        (void)admit_backend_intent(false, false, static_cast<BackendRequestOrigin>(255));
+    } catch (const flitzzip::GpuError& error) {
+        REQUIRE_EQ(std::string_view(error.what()), "unknown backend request origin");
+        refused_unknown = true;
+    }
+    REQUIRE_TRUE(refused_unknown);
+}
+
 // Purpose: An empty directory bypasses all payload codecs; archive admission must still reject conflicting flags.
 // Inputs: The default required backend with only force_cpu changed, plus a caller-owned destination.
 // Outputs: The existing destination survives both the no-payload and missing-input requests.
