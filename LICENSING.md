@@ -307,3 +307,7 @@ The newly authored original expressions in `tools/semgrep_security3_native_gate.
 ## Original stock MSAA lifetime qualification
 
 The newly authored original expressions in `.github/workflows/msaa-restore-lifetime-qualification.yml`, including its synthetic candidate-only test source, are covered only by the existing original-owner scope to the extent the project owner holds the applicable rights. No rights are asserted over independent Windows, .NET, Microsoft Active Accessibility, compiler or runner components; previous grants and applicable terms are unchanged. This receipt is not a retail, security-clean or commercial-clearance claim.
+
+## Original private Neutron CPU rANS encoder qualification
+
+The newly authored original expressions in `src/core/private_neutron_rans_encoder.hpp`, the added private CPU tests in `tests/cpp/test_rans_block.cpp`, and the corresponding documentation, native test selection and manual qualification changes are covered only by the existing original-owner scope to the extent the project owner holds the applicable rights. Existing historical algorithm, format, tests, third-party notices and grants are unchanged. This private encoder does not activate a production writer or archive kind/version, replace an existing compatibility path or establish device, retail or unrestricted commercial qualification.

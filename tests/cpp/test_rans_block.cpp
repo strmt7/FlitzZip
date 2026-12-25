@@ -1,6 +1,7 @@
 #include "test_util.hpp"
 #include "rans_fixtures.hpp"
 
+#include "core/private_neutron_rans_encoder.hpp"
 #include "core/private_neutron_rans_trial.hpp"
 #include "core/rans_block.hpp"
 #include "core/resource_limits.hpp"
@@ -424,4 +425,208 @@ TEST_CASE(private_neutron_used_scratch_cannot_modify_original_candidate_or_guard
     REQUIRE_EQ(original, aliased);
     REQUIRE_EQ(decoded, before_decoded);
     REQUIRE_EQ(models, before_models);
+}
+
+TEST_CASE(private_neutron_cpu_rans_encoder_matches_independent_existing_wire) {
+    using namespace flitzzip::private_neutron;
+    struct Fixture {
+        std::span<const std::byte> payload;
+        std::uint32_t decoded;
+        CpuRansCandidate candidate;
+        unsigned pattern;
+    };
+    const std::array cases{
+        Fixture{flitzzip_test::kRansZero16, 32U, {16U, 0U, 8U}, 0U},
+        Fixture{flitzzip_test::kRansBinary8, 128U, {8U, 0U, 8U}, 1U},
+        Fixture{flitzzip_test::kRansSegmented12, 513U, {12U, 8U, 8U}, 1U},
+        Fixture{flitzzip_test::kRansSingleton8, 513U, {8U, 8U, 8U}, 2U},
+    };
+    for (const auto& fixture : cases) {
+        std::vector<std::byte> source(fixture.decoded);
+        for (std::size_t i = 0U; i < source.size(); ++i) {
+            if (fixture.pattern == 2U || (fixture.pattern == 1U && i % 2U != 0U)) {
+                source[i] = std::byte{255};
+            }
+        }
+        const auto plan = cpu_rans_workspace_requirements(source.size());
+        REQUIRE_EQ(plan.retained_frame_bytes, 2U * source.size());
+        REQUIRE_EQ(plan.readback_bytes, source.size() + kCpuRansMaxModelWords * sizeof(std::uint32_t));
+        CpuRansEncoder encoder(source, plan.logical_host_bytes);
+        auto body = encoder.encode(fixture.candidate, source.size());
+        REQUIRE_TRUE(body.has_value());
+        REQUIRE_TRUE(std::ranges::equal(*body, fixture.payload));
+        REQUIRE_TRUE(!encoder.encode(fixture.candidate, fixture.payload.size()));
+        REQUIRE_TRUE(std::ranges::equal(*body, fixture.payload));
+        std::vector<std::byte> decoded(source.size());
+        std::vector<std::uint32_t> models(kCpuRansMaxModelWords);
+        const auto verified = verify_trial(source, *body, fixture.payload.size() + 1U, 0U, decoded, models);
+        REQUIRE_TRUE(verified.has_value());
+        REQUIRE_EQ(decoded, source);
+    }
+}
+
+TEST_CASE(private_neutron_cpu_rans_complete_frame_ties_and_cold_readback) {
+    using namespace flitzzip::private_neutron;
+    const std::array<std::byte, 32U> source{};
+    CpuRansEncoder encoder(source, cpu_rans_workspace_requirements(source.size()).logical_host_bytes);
+    const std::array candidates{CpuRansCandidate{16U, 0U, 8U}, CpuRansCandidate{8U, 0U, 8U},
+                                CpuRansCandidate{16U, 0U, 8U}};
+    std::array<std::byte, 34U> output;
+    output.fill(std::byte{90});
+    std::vector<std::uint32_t> models(kCpuRansMaxModelWords + 2U, 23U);
+    const auto decoded = std::span(output).subspan(1U, source.size());
+    const auto workspace = std::span(models).subspan(1U, kCpuRansMaxModelWords);
+    const auto before = output;
+    const auto model_before = models;
+    REQUIRE_TRUE(!encoder.encode_best_verified(candidates, 23U, 4U, decoded, workspace));
+    REQUIRE_TRUE(!encoder.encode_best_verified(candidates, 4U, 4U, {}, {}));
+    REQUIRE_TRUE(!encoder.encode_best_verified({}, 24U, 4U, {}, {}));
+    REQUIRE_EQ(output, before);
+    REQUIRE_EQ(models, model_before);
+    const auto result = encoder.encode_best_verified(candidates, 24U, 4U, decoded, workspace);
+    REQUIRE_TRUE(result.has_value());
+    REQUIRE_EQ(result->candidate_index, 0U);
+    REQUIRE_EQ(result->verification.complete_bytes, 23U);
+    REQUIRE_EQ(result->verification.payload_bytes, 19U);
+    REQUIRE_EQ(result->verification.used_model_words, 258U);
+    REQUIRE_TRUE(std::ranges::equal(result->payload, flitzzip_test::kRansZero16));
+    REQUIRE_TRUE(std::ranges::equal(decoded, source));
+    REQUIRE_EQ(output.front(), std::byte{90});
+    REQUIRE_EQ(output.back(), std::byte{90});
+    REQUIRE_EQ(models.front(), 23U);
+    REQUIRE_TRUE(std::ranges::all_of(std::span(models).subspan(259U), [](auto value) { return value == 23U; }));
+    const auto alternate = encoder.encode_best(std::span(candidates).subspan(1U), source.size());
+    REQUIRE_TRUE(alternate.has_value());
+    REQUIRE_EQ(alternate->candidate_index, 0U);
+    REQUIRE_EQ(alternate->payload.size(), result->payload.size());
+    REQUIRE_TRUE(alternate->payload != result->payload);
+}
+
+TEST_CASE(private_neutron_cpu_rans_admission_precedes_callbacks_and_scratch_writes) {
+    using namespace flitzzip::private_neutron;
+    std::array<std::byte, 32U> source{};
+    const auto plan = cpu_rans_workspace_requirements(source.size());
+    const CpuRansCandidate valid{16U, 0U, 8U};
+    const std::array slate{valid};
+    std::array<std::byte, 32U> decoded;
+    decoded.fill(std::byte{90});
+    std::vector<std::uint32_t> models(kCpuRansMaxModelWords, 23U);
+    const auto before_source = source;
+    const auto before_decoded = decoded;
+    const auto before_models = models;
+    CpuRansEncoder encoder(source, plan.logical_host_bytes);
+    unsigned calls = 0U;
+    const auto checkpoint = [&] { ++calls; };
+    require_rans_rejection([&] { (void)cpu_rans_workspace_requirements(0U); });
+    require_rans_rejection(
+        [&] { (void)cpu_rans_workspace_requirements(static_cast<std::size_t>(flitzzip::kMaxArchiveBlockBytes) + 1U); });
+    require_rans_rejection([&] {
+        CpuRansEncoder denied(source, plan.logical_host_bytes - 1U);
+        (void)denied;
+    });
+    require_rans_rejection([&] { (void)encoder.encode(valid, source.size() + 1U, checkpoint); });
+    for (const auto invalid :
+         {CpuRansCandidate{7U, 0U, 8U}, CpuRansCandidate{17U, 0U, 8U}, CpuRansCandidate{8U, 9U, 8U},
+          CpuRansCandidate{8U, 0U, 7U}, CpuRansCandidate{8U, 0U, 13U}}) {
+        const std::array invalid_slate{valid, invalid};
+        require_rans_rejection([&] { (void)encoder.encode_best(invalid_slate, source.size(), checkpoint); });
+    }
+    const std::vector<CpuRansCandidate> excessive(kCpuRansMaxCandidates + 1U, valid);
+    require_rans_rejection([&] { (void)encoder.encode_best(excessive, source.size(), checkpoint); });
+    require_rans_rejection(
+        [&] { (void)encoder.encode_best_verified(slate, 24U, 4U, std::span(decoded).first(31U), models, checkpoint); });
+    require_rans_rejection([&] {
+        (void)encoder.encode_best_verified(slate, 24U, 4U, decoded, std::span(models).first(258U), checkpoint);
+    });
+    require_rans_rejection([&] { (void)encoder.encode_best_verified(slate, 24U, 4U, source, models, checkpoint); });
+    const auto model_bytes = std::as_writable_bytes(std::span(models));
+    require_rans_rejection([&] {
+        (void)encoder.encode_best_verified(slate, 24U, 4U, model_bytes.first(source.size()), models, checkpoint);
+    });
+    const auto owned_bytes = std::as_writable_bytes(std::span(&encoder, 1U));
+    require_rans_rejection([&] {
+        (void)encoder.encode_best_verified(slate, 24U, 4U, owned_bytes.first(source.size()), models, checkpoint);
+    });
+    CpuRansEncoder aliased(model_bytes.first(source.size()), plan.logical_host_bytes);
+    require_rans_rejection([&] { (void)aliased.encode_best_verified(slate, 24U, 4U, decoded, models, checkpoint); });
+    REQUIRE_EQ(calls, 0U);
+    REQUIRE_EQ(source, before_source);
+    REQUIRE_EQ(decoded, before_decoded);
+    REQUIRE_EQ(models, before_models);
+
+    // Caller callbacks may change the original slate but never the admitted
+    // immutable copy. Invalidating both original entries before encoding must
+    // preserve the first complete-frame winner and all required cold bytes.
+    std::array mutable_slate{valid, CpuRansCandidate{8U, 0U, 8U}};
+    unsigned mutation_calls = 0U;
+    const auto mutate = [&] {
+        ++mutation_calls;
+        mutable_slate[0] = {7U, 9U, 8U};
+        mutable_slate[1] = {17U, 0U, 13U};
+    };
+    const auto frozen = encoder.encode_best(mutable_slate, source.size(), mutate);
+    REQUIRE_TRUE(frozen.has_value());
+    REQUIRE_EQ(frozen->candidate_index, 0U);
+    REQUIRE_TRUE(std::ranges::equal(frozen->payload, flitzzip_test::kRansZero16));
+    REQUIRE_TRUE(mutation_calls > 0U);
+    mutable_slate = {valid, CpuRansCandidate{8U, 0U, 8U}};
+    mutation_calls = 0U;
+    const auto frozen_verified = encoder.encode_best_verified(mutable_slate, 24U, 4U, decoded, models, mutate);
+    REQUIRE_TRUE(frozen_verified.has_value());
+    REQUIRE_EQ(frozen_verified->candidate_index, 0U);
+    REQUIRE_TRUE(std::ranges::equal(frozen_verified->payload, flitzzip_test::kRansZero16));
+    REQUIRE_EQ(decoded, source);
+    REQUIRE_TRUE(mutation_calls > 0U);
+
+    unsigned canceled = 0U;
+    require_rans_rejection([&] {
+        (void)encoder.encode(valid, source.size(), [&] {
+            if (++canceled == 2U) {
+                throw flitzzip::ArchiveError("fixture cancellation");
+            }
+        });
+    });
+    REQUIRE_EQ(canceled, 2U);
+    require_rans_rejection(
+        [&] { (void)encoder.encode(valid, source.size(), [&] { (void)encoder.encode(valid, source.size()); }); });
+    const auto recovered = encoder.encode(valid, source.size());
+    REQUIRE_TRUE(recovered.has_value());
+    REQUIRE_TRUE(std::ranges::equal(*recovered, flitzzip_test::kRansZero16));
+}
+
+TEST_CASE(private_neutron_cpu_rans_all_legal_singleton_profiles_and_maximum_extent) {
+    using namespace flitzzip::private_neutron;
+    const std::vector<std::byte> singleton(513U, std::byte{255});
+    CpuRansEncoder encoder(singleton, cpu_rans_workspace_requirements(singleton.size()).logical_host_bytes);
+    std::size_t count = 0U;
+    for (std::uint32_t precision = 8U; precision <= 16U; ++precision) {
+        for (std::uint32_t bits = 0U; bits <= 8U; ++bits) {
+            for (std::uint32_t shift = 8U; shift <= 12U; ++shift) {
+                const auto actual = encoder.encode({precision, bits, shift}, singleton.size());
+                const auto expected = flitzzip_test::rans_singleton_payload(513U, precision, bits, shift, 255U);
+                REQUIRE_TRUE(actual.has_value());
+                REQUIRE_EQ(*actual, expected);
+                ++count;
+            }
+        }
+    }
+    REQUIRE_EQ(count, kCpuRansMaxCandidates);
+    const auto maximum = flitzzip::kMaxArchiveBlockBytes;
+    const std::vector<std::byte> source(maximum);
+    const auto plan = cpu_rans_workspace_requirements(source.size());
+    REQUIRE_EQ(plan.offset_bytes, (65536U + 1U) * sizeof(std::uint32_t));
+    REQUIRE_EQ(plan.retained_frame_bytes, 2U * source.size());
+    CpuRansEncoder large(source, plan.logical_host_bytes);
+    const auto expected = flitzzip_test::rans_singleton_payload(maximum, 16U, 0U, 12U);
+    REQUIRE_EQ(expected.size(), 32779U);
+    REQUIRE_TRUE(!large.encode({16U, 0U, 12U}, expected.size()));
+    const auto actual = large.encode({16U, 0U, 12U}, expected.size() + 1U);
+    REQUIRE_TRUE(actual.has_value());
+    REQUIRE_EQ(*actual, expected);
+    std::vector<std::byte> decoded(source.size(), std::byte{90});
+    std::vector<std::uint32_t> models(kCpuRansMaxModelWords, 23U);
+    const auto verified = verify_trial(source, *actual, expected.size() + 1U, 0U, decoded, models);
+    REQUIRE_TRUE(verified.has_value());
+    REQUIRE_EQ(verified->used_model_words, 258U);
+    REQUIRE_EQ(decoded, source);
 }
