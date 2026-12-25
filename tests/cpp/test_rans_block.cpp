@@ -1,6 +1,7 @@
 #include "test_util.hpp"
 #include "rans_fixtures.hpp"
 
+#include "core/private_neutron_rans_trial.hpp"
 #include "core/rans_block.hpp"
 #include "core/resource_limits.hpp"
 #include "core/result.hpp"
@@ -288,7 +289,7 @@ TEST_CASE(gpu_rans_reader_admits_capacity_before_mutation_and_preserves_guards) 
 TEST_CASE(gpu_rans_reader_rejects_live_aliases_but_allows_unused_scratch_reuse) {
     std::vector<std::byte> source(32U, std::byte{90});
     std::ranges::copy(flitzzip_test::kRansZero16, source.begin());
-    const flitzzip::GpuRansBlockView source_view(std::span(source).first(19U), 32U);
+    const flitzzip::GpuRansBlockView source_view{std::span(source).first(19U), 32U};
     std::vector<std::uint32_t> workspace(source_view.model_workspace_words(), 23U);
     const auto before = source;
     require_rans_rejection([&] { source_view.decode(source, workspace); });
@@ -308,4 +309,119 @@ TEST_CASE(gpu_rans_reader_rejects_live_aliases_but_allows_unused_scratch_reuse) 
     REQUIRE_EQ(combined.back(), 23U);
     REQUIRE_TRUE(std::ranges::all_of(bytes.subspan(view.model_workspace_words() * 4U, 32U),
                                      [](auto byte) { return byte == std::byte{0}; }));
+}
+
+TEST_CASE(private_neutron_complete_frame_limit_keeps_incumbent_on_tie) {
+    using flitzzip::private_neutron::exclusive_payload_limit;
+    using flitzzip::private_neutron::verify_trial;
+    REQUIRE_EQ(exclusive_payload_limit(32U, 23U, 4U), 19U);
+    REQUIRE_EQ(exclusive_payload_limit(32U, 24U, 4U), 20U);
+    REQUIRE_EQ(exclusive_payload_limit(32U, 4U, 4U), 0U);
+    REQUIRE_EQ(exclusive_payload_limit(32U, 3U, 4U), 0U);
+    REQUIRE_EQ(exclusive_payload_limit(32U, 90U, 4U), 32U);
+    REQUIRE_EQ(exclusive_payload_limit(flitzzip::kMaxArchiveBlockBytes, 90U, 4U), 86U);
+    require_rans_rejection([&] { (void)exclusive_payload_limit(0U, 90U, 4U); });
+    require_rans_rejection([&] {
+        (void)exclusive_payload_limit(static_cast<std::size_t>(flitzzip::kMaxArchiveBlockBytes) + 1U, 90U, 4U);
+    });
+
+    const std::array<std::byte, 32> original{};
+    std::array<std::byte, 32> output;
+    output.fill(std::byte{90});
+    std::array<std::uint32_t, 258> models;
+    models.fill(23U);
+    const auto before = output;
+    const auto model_before = models;
+    REQUIRE_TRUE(!verify_trial(original, flitzzip_test::kRansZero16, 23U, 4U, output, models));
+    REQUIRE_TRUE(!verify_trial(original, flitzzip_test::kRansZero16, 22U, 4U, output, models));
+    REQUIRE_TRUE(!verify_trial(original, {}, 4U, 4U, {}, {}));
+    REQUIRE_EQ(output, before);
+    REQUIRE_EQ(models, model_before);
+}
+
+TEST_CASE(private_neutron_strict_complete_improvement_requires_exact_cold_readback) {
+    using flitzzip::private_neutron::verify_trial;
+    const std::array<std::byte, 32> original{};
+    std::array<std::byte, 34> guarded;
+    guarded.fill(std::byte{90});
+    std::array<std::uint32_t, 260> models;
+    models.fill(23U);
+    const auto decoded = std::span(guarded).subspan(1U, 32U);
+    const auto scratch = std::span(models).subspan(1U);
+    const auto result = verify_trial(original, flitzzip_test::kRansZero16, 24U, 4U, decoded, scratch);
+    REQUIRE_TRUE(result.has_value());
+    REQUIRE_EQ(result->complete_bytes, 23U);
+    REQUIRE_EQ(result->payload_bytes, 19U);
+    REQUIRE_EQ(result->used_model_words, 258U);
+    REQUIRE_TRUE(std::ranges::equal(original, decoded));
+    REQUIRE_EQ(guarded.front(), std::byte{90});
+    REQUIRE_EQ(guarded.back(), std::byte{90});
+    REQUIRE_EQ(models.front(), 23U);
+    REQUIRE_EQ(models.back(), 23U);
+    const auto maximum = std::numeric_limits<std::size_t>::max();
+    const auto near_limit =
+        verify_trial(original, flitzzip_test::kRansZero16, maximum, maximum - 20U, decoded, scratch);
+    REQUIRE_TRUE(near_limit.has_value());
+    REQUIRE_EQ(near_limit->complete_bytes, maximum - 1U);
+
+    std::array<std::byte, 513> segmented_source{};
+    for (std::size_t i = 1U; i < segmented_source.size(); i += 2U) {
+        segmented_source[i] = std::byte{255};
+    }
+    std::array<std::byte, 513> segmented_output{};
+    std::array<std::uint32_t, 770> segmented_workspace{};
+    const auto segmented =
+        verify_trial(segmented_source, flitzzip_test::kRansSegmented12, 52U, 6U, segmented_output, segmented_workspace);
+    REQUIRE_TRUE(segmented.has_value());
+    REQUIRE_EQ(segmented->complete_bytes, 51U);
+    REQUIRE_EQ(segmented->used_model_words, 770U);
+    REQUIRE_EQ(segmented_output, segmented_source);
+}
+
+TEST_CASE(private_neutron_winning_candidate_damage_or_source_mismatch_fails_closed) {
+    using flitzzip::private_neutron::verify_trial;
+    std::array<std::byte, 32> original{};
+    std::array<std::byte, 32> output{};
+    std::array<std::uint32_t, 258> models{};
+    auto damaged = flitzzip_test::kRansZero16;
+    damaged[17] = std::byte{0};
+    require_rans_rejection([&] { (void)verify_trial(original, damaged, 24U, 4U, output, models); });
+    require_rans_rejection([&] { (void)verify_trial(original, {}, 24U, 4U, output, models); });
+    original[31] = std::byte{1};
+    require_rans_rejection([&] { (void)verify_trial(original, flitzzip_test::kRansZero16, 24U, 4U, output, models); });
+    REQUIRE_EQ(original.back(), std::byte{1});
+}
+
+TEST_CASE(private_neutron_used_scratch_cannot_modify_original_candidate_or_guards) {
+    using flitzzip::private_neutron::verify_trial;
+    std::array<std::byte, 32> original{};
+    std::array<std::byte, 32> decoded;
+    decoded.fill(std::byte{90});
+    std::array<std::uint32_t, 258> models;
+    models.fill(23U);
+    const auto before_original = original;
+    const auto before_decoded = decoded;
+    const auto before_models = models;
+    require_rans_rejection(
+        [&] { (void)verify_trial(original, flitzzip_test::kRansZero16, 24U, 4U, original, models); });
+    require_rans_rejection([&] {
+        (void)verify_trial(original, flitzzip_test::kRansZero16, 24U, 4U, decoded, std::span(models).first(257U));
+    });
+    require_rans_rejection([&] {
+        (void)verify_trial(original, flitzzip_test::kRansZero16, 24U, 4U, std::span(decoded).first(31U), models);
+    });
+    auto model_bytes = std::as_writable_bytes(std::span(models));
+    require_rans_rejection(
+        [&] { (void)verify_trial(model_bytes.first(32U), flitzzip_test::kRansZero16, 24U, 4U, decoded, models); });
+    REQUIRE_EQ(original, before_original);
+    REQUIRE_EQ(decoded, before_decoded);
+    REQUIRE_EQ(models, before_models);
+
+    std::ranges::copy(flitzzip_test::kRansZero16, original.begin());
+    const auto aliased = original;
+    require_rans_rejection(
+        [&] { (void)verify_trial(original, std::span(original).first(19U), 24U, 4U, decoded, models); });
+    REQUIRE_EQ(original, aliased);
+    REQUIRE_EQ(decoded, before_decoded);
+    REQUIRE_EQ(models, before_models);
 }
