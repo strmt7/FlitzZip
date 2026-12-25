@@ -39,13 +39,13 @@ function Get-DevelopmentMsiSummary {
 function Get-DevelopmentMsiFilePin {
     param([string]$Path)
     $item = Get-Item -LiteralPath $Path
-    Assert-DevelopmentMsi (-not $item.PSIsContainer -and -not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)
-        -and $item.Length -le 4MB) 'bounded ordinary development file'
+    Assert-DevelopmentMsi (-not $item.PSIsContainer -and -not ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -and
+        $item.Length -le 4MB) 'bounded ordinary development file'
     $before = $item.Length
     $bytes = [IO.File]::ReadAllBytes($item.FullName)
     $after = Get-Item -LiteralPath $Path
-    Assert-DevelopmentMsi ($bytes.Length -eq $before -and $after.Length -eq $before
-        -and $after.LastWriteTimeUtc -eq $item.LastWriteTimeUtc) 'stable development file'
+    Assert-DevelopmentMsi ($bytes.Length -eq $before -and $after.Length -eq $before -and
+        $after.LastWriteTimeUtc -eq $item.LastWriteTimeUtc) 'stable development file'
     return [ordered]@{ bytes = $bytes.Length; sha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant() }
 }
 
@@ -55,8 +55,8 @@ $null = New-Item -ItemType Directory -Path $root
 Assert-DevelopmentMsiRejected { New-FlitzMsiDevelopmentDatabase -Root $temp } 'fresh owned empty'
 $items = @(New-FlitzMsiDevelopmentDatabase -Root $root)
 Assert-DevelopmentMsi ($items.Count -eq 2 -and $items[0].generation -eq 1 -and $items[1].generation -eq 2) 'two fixtures'
-Assert-DevelopmentMsi ($items[0].upgradeCode -ceq $items[1].upgradeCode -and $items[0].product -cne $items[1].product
-    -and $items[0].packageCode -cne $items[1].packageCode) 'exact shared lineage and distinct product/package identities'
+Assert-DevelopmentMsi ($items[0].upgradeCode -ceq $items[1].upgradeCode -and $items[0].product -cne $items[1].product -and
+    $items[0].packageCode -cne $items[1].packageCode) 'exact shared lineage and distinct product/package identities'
 Assert-DevelopmentMsi ($items[0].upgradeCode -cne '{8E0D80F6-859D-4FE9-B082-F0D8048A8B57}') 'isolated non-product family'
 $results = @()
 $priorComponents = $null
@@ -78,8 +78,8 @@ foreach ($fixture in $items) {
     $summary = Get-DevelopmentMsiSummary -Path $path
     Assert-DevelopmentMsi ($summary['1'] -eq 1252 -and $summary['2'] -ceq 'Installation Database' -and
         $summary['7'] -ceq 'x64;1033' -and $summary['9'] -ceq $fixture.packageCode -and
-        $summary['14'] -eq 200 -and $summary['15'] -eq 0 -and $summary['18'] -ceq 'Flitz original database development tool'
-        -and $summary['19'] -eq 0) 'actual package summary'
+        $summary['14'] -eq 200 -and $summary['15'] -eq 0 -and $summary['18'] -ceq 'Flitz original database development tool' -and
+        $summary['19'] -eq 0) 'actual package summary'
     $expectedCounts = [ordered]@{
         Property = 9; Directory = 5; Component = 3; Feature = 3; FeatureComponents = 3; File = 1; Media = 1
         Registry = 2; Shortcut = 2; Upgrade = 2; LaunchCondition = 1; AppSearch = 1; Signature = 0
@@ -92,24 +92,24 @@ foreach ($fixture in $items) {
         $tables[$table] = $rows
     }
     $dir = @($tables.Directory | Where-Object Directory -CEQ 'INSTALL_ROOT')
-    Assert-DevelopmentMsi ($dir.Count -eq 1 -and $dir[0].Directory_Parent -ceq 'ProgramFiles64Folder'
-        -and $dir[0].DefaultDir -ceq 'FLTZSYN|Flitz Synthetic Fixture:.') 'actual loose source and target directory'
+    Assert-DevelopmentMsi ($dir.Count -eq 1 -and $dir[0].Directory_Parent -ceq 'ProgramFiles64Folder' -and
+        $dir[0].DefaultDir -ceq 'FLTZSYN|Flitz Synthetic Fixture:.') 'actual loose source and target directory'
     $components = @($tables.Component | Sort-Object Component | ForEach-Object { "$($_.Component)|$($_.ComponentId)|$($_.KeyPath)" })
     Assert-DevelopmentMsi (@($components | Select-Object -Unique).Count -eq 3) 'unique actual components'
     if ($priorComponents) { Assert-DevelopmentMsi (($components -join '|') -ceq ($priorComponents -join '|')) 'component identity across upgrade' }
     $priorComponents = $components
-    Assert-DevelopmentMsi (@($tables.Feature | Where-Object { $_.Feature -ceq 'Main' -and $_.Level -ceq '1' }).Count -eq 1
-        -and @($tables.Feature | Where-Object { $_.Feature -in @('DesktopShortcut', 'StartMenuShortcut') -and $_.Level -ceq '200' }).Count -eq 2
-        -and @($tables.FeatureComponents | Where-Object { $_.Feature_ -ceq 'Main' -and $_.Component_ -ceq 'PayloadComponent' }).Count -eq 1) 'actual optional feature topology'
+    Assert-DevelopmentMsi (@($tables.Feature | Where-Object { $_.Feature -ceq 'Main' -and $_.Level -ceq '1' }).Count -eq 1 -and
+        @($tables.Feature | Where-Object { $_.Feature -in @('DesktopShortcut', 'StartMenuShortcut') -and $_.Level -ceq '200' }).Count -eq 2 -and
+        @($tables.FeatureComponents | Where-Object { $_.Feature_ -ceq 'Main' -and $_.Component_ -ceq 'PayloadComponent' }).Count -eq 1) 'actual optional feature topology'
     $file = $tables.File[0]
     $payload = [IO.File]::ReadAllBytes($fixture.payload)
     $expected = [Text.Encoding]::ASCII.GetBytes("Flitz inert fixture generation $($fixture.generation)." + [char]10)
-    Assert-DevelopmentMsi ([Convert]::ToHexString($payload) -ceq [Convert]::ToHexString($expected)
-        -and $file.FileName -ceq 'payload.txt' -and [int]$file.FileSize -eq $payload.Length
-        -and [int]$file.Attributes -eq 8704 -and $file.Sequence -ceq '1') 'actual loose vital payload'
+    Assert-DevelopmentMsi ([Convert]::ToHexString($payload) -ceq [Convert]::ToHexString($expected) -and
+        $file.FileName -ceq 'payload.txt' -and [int]$file.FileSize -eq $payload.Length -and
+        [int]$file.Attributes -eq 8704 -and $file.Sequence -ceq '1') 'actual loose vital payload'
     Assert-DevelopmentMsi ($tables.Media[0].LastSequence -ceq '1' -and $tables.Media[0].Cabinet -ceq '') 'actual media'
-    Assert-DevelopmentMsi (@($tables.Shortcut | Where-Object { $_.Target -ceq '[#PayloadFile]' -and $_.WkDir -ceq 'INSTALL_ROOT' }).Count -eq 2
-        -and @($tables.Shortcut | Where-Object { $_.Directory_ -in @('DesktopFolder', 'ProgramMenuFolder') }).Count -eq 2) 'actual context shortcuts'
+    Assert-DevelopmentMsi (@($tables.Shortcut | Where-Object { $_.Target -ceq '[#PayloadFile]' -and $_.WkDir -ceq 'INSTALL_ROOT' }).Count -eq 2 -and
+        @($tables.Shortcut | Where-Object { $_.Directory_ -in @('DesktopFolder', 'ProgramMenuFolder') }).Count -eq 2) 'actual context shortcuts'
     Assert-DevelopmentMsi (@($tables.CustomAction | Where-Object { $_.Type -ceq '51' -and $_.Source -ceq 'ARPINSTALLLOCATION' }).Count -eq 1) 'no executable custom action'
     Assert-DevelopmentMsi (@(Get-MsiRelatedProduct -UpgradeCode $fixture.upgradeCode).Count -eq 0) 'no registered synthetic product'
     $after = Get-DevelopmentMsiFilePin -Path $path
