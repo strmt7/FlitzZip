@@ -6,6 +6,7 @@ authorization and no repository coverage inference.
 """
 
 import base64
+import errno
 import hashlib
 import http.client
 import io
@@ -104,9 +105,9 @@ PINS = {
         "8cb179cdb69492ba3b8285e61a67fc1fbfe82cb2",
     ),
     "tools/devskim_qualification/test_devskim_known_hosted_actor.py": (
-        23087,
-        "f76dca7a0c6aa3479924844b258a164047334a5102234f108a621355c16a9016",
-        "6e6ed8f23df17a9e8fac8d484af97e8d86755719",
+        31044,
+        "19798e02e0dab3ce01d49e69407ab68ee7ba3f9d8b3f89ddad09bac373d7ac8e",
+        "9559423311a0a498561082571ede52af7bc793a1",
     ),
     "tools/devskim_report.py": (
         20108,
@@ -123,6 +124,7 @@ PHASES = (
     "host",
     "git-source",
     "actor-tests",
+    "signature-host-ready",
     "package-download",
     "package-inert",
     "synthetic-tests",
@@ -255,7 +257,10 @@ def signature_counts(out, err, *, rc, retired, samples, required_missing):
 
 
 def signature_hold_marker():
-    need(signature_step_name in SIGNATURE_STEPS and set(signature_metrics) == set(SIGNATURE_METRIC_KEYS))
+    need(
+        (signature_step_name in SIGNATURE_STEPS or signature_step_name in SIGNATURE_LIFE_CAUSES)
+        and set(signature_metrics) == set(SIGNATURE_METRIC_KEYS)
+    )
     need(
         all(
             type(signature_metrics[k]) is int and -999 <= signature_metrics[k] <= CAP + 1 for k in SIGNATURE_METRIC_KEYS
@@ -679,8 +684,914 @@ def read_maps(pid, image, allowed, system, seen, *, label=None):
     return birth, found
 
 
+# Same-job authored preflight and dedicated package-signature supervisor.
+# Ordinary Git/tool/known scanner execution and map-role admission below are
+# unchanged. No hostile-process or complete-transient-mapping claim.
+SIGNATURE_CONTROL_MODES = ("natural", "malformed", "terminal", "timeout", "adopt")
+SIGNATURE_LIFE_CAUSES = (
+    "lifecycle-entry",
+    "lifecycle-abi",
+    "lifecycle-prior-child",
+    "lifecycle-subreaper",
+    "lifecycle-pidfd",
+    "lifecycle-terminal",
+    "lifecycle-live",
+    "lifecycle-signal",
+    "lifecycle-reap",
+    "lifecycle-group",
+    "lifecycle-group-exists",
+    "lifecycle-lineage",
+    "lifecycle-restore",
+    "lifecycle-custody",
+    "lifecycle-control",
+)
+SIGNATURE_LIFE_CURRENT = None
+SIGNATURE_HOST_ROLES = (
+    "/usr/lib/x86_64-linux-gnu/libc.so.6",
+    "/usr/include/x86_64-linux-gnu/bits/sigaction.h",
+    "/usr/include/x86_64-linux-gnu/bits/types/__sigset_t.h",
+    "/usr/include/x86_64-linux-gnu/bits/signum-arch.h",
+    "/usr/include/linux/prctl.h",
+    "/usr/share/doc/libc6/copyright",
+)
+SIGNATURE_CONTROL_SOURCE = rb'''"""Exact authored-only harmless process lifecycle child. Never a supplier."""
+import os
+import sys
+import time
+
+def emit(body):
+    if os.write(1,body)!=len(body):
+        os._exit(79)
+
+def main():
+    if len(sys.argv)!=2 or not (sys.flags.isolated and sys.flags.no_site and sys.flags.dont_write_bytecode):
+        os._exit(79)
+    mode=sys.argv[1]
+    if mode=="natural":
+        emit(b"LIFECYCLE_CHILD natural\n");os._exit(0)
+    if mode=="malformed":
+        emit(b"LIFECYCLE_CHILD malformed\n");os._exit(7)
+    if mode=="terminal":
+        emit(b"LIFECYCLE_CHILD terminal\n");os._exit(0)
+    if mode=="timeout":
+        emit(b"LIFECYCLE_CHILD waiting\n")
+        time.sleep(5)
+        emit(b"LIFECYCLE_CHILD natural-end\n");os._exit(0)
+    if mode=="adopt":
+        emit(b"LIFECYCLE_CHILD parent\n")
+        other=os.fork()
+        if other==0:
+            time.sleep(0.8)
+            emit(b"LIFECYCLE_CHILD descendant\n");os._exit(0)
+        os._exit(0)
+    os._exit(79)
+
+if __name__=="__main__":
+    main()
+'''
+
+
+class SignatureLife:
+    def __init__(self):
+        self.first = "NONE"
+        self.mode = "UNSET"
+        self.direct = "NOT_STARTED"
+        self.group = "NOT_QUERIED"
+        self.lineage = "NOT_QUALIFIED"
+        self.signal = "NONE"
+        self.signal_status = "NOT_ATTEMPTED"
+        self.cleanup = "NOT_REQUESTED"
+        self.terminal_rc = self.reap_rc = self.birth = self.own_pid = None
+        self.adopted = []
+        self.group_queries = self.terminal_samples = self.live_samples = 0
+        self.eof = False
+        self.restored = False
+        self.captured = False
+
+    def cause(self, value):
+        need(value in SIGNATURE_STEPS or value in SIGNATURE_LIFE_CAUSES)
+        if self.first == "NONE":
+            self.first = value
+
+    def summary(self):
+        return {
+            "mode": self.mode,
+            "first": self.first,
+            "direct": self.direct,
+            "group": self.group,
+            "lineage": self.lineage,
+            "signal": self.signal,
+            "signal_status": self.signal_status,
+            "cleanup": self.cleanup,
+            "terminal_rc": self.terminal_rc,
+            "reap_rc": self.reap_rc,
+            "adopted": list(self.adopted),
+            "group_queries": self.group_queries,
+            "terminal_samples": self.terminal_samples,
+            "live_samples": self.live_samples,
+            "eof": self.eof,
+            "restored": self.restored,
+            "captured": self.captured,
+        }
+
+
+def signature_life_closed(state, mode):
+    if (
+        state.direct != "REAPED"
+        or type(state.reap_rc) is not int
+        or type(state.terminal_rc) is not int
+        or state.reap_rc != state.terminal_rc
+        or type(state.terminal_samples) is not int
+        or state.terminal_samples != 1
+        or state.lineage != "CLOSED"
+        or type(state.group_queries) is not int
+        or state.group_queries != 1
+    ):
+        return False
+    if mode == "adopt":
+        return state.group in ("ABSENT", "EXISTS") and state.adopted == [0]
+    return state.group == "ABSENT" and not state.adopted
+
+
+def signature_life_capture(state, mode):
+    return (
+        signature_life_closed(state, mode)
+        and state.eof is True
+        and state.restored is True
+        and (state.first == "NONE" or mode == "timeout" and state.first == "capture-timeout")
+    )
+
+
+def signature_life_ordinary(state):
+    return (
+        signature_life_capture(state, "natural")
+        and state.first == "NONE"
+        and state.signal == "NONE"
+        and state.signal_status == "NOT_ATTEMPTED"
+        and state.reap_rc == 0
+    )
+
+
+def signature_life_cleanup_allowed(state, same):
+    # A verified own still-waitable original only. A map/capture refusal may
+    # require ordinary bounded cleanup, but unknown process observation never
+    # gives numeric signal authority. No repeat or late nonzero signal.
+    cleanup_cause = (
+        state.first in ("capture-timeout", "stream-size", "capture")
+        or state.first in SIGNATURE_STEPS
+        and state.first.startswith("map-")
+    )
+    return (
+        cleanup_cause
+        and same is True
+        and state.direct == "LIVE"
+        and state.signal == "NONE"
+        and state.terminal_rc is None
+        and state.reap_rc is None
+        and state.terminal_samples == 0
+        and state.group_queries == 0
+        and state.cleanup == "NOT_REQUESTED"
+        and state.birth is not None
+    )
+
+
+def signature_lifecycle_marker():
+    state = SIGNATURE_LIFE_CURRENT
+    need(isinstance(state, SignatureLife))
+    need(state.first == "NONE" or state.first in SIGNATURE_STEPS or state.first in SIGNATURE_LIFE_CAUSES)
+    need(state.mode in ("UNSET", "supplier", *SIGNATURE_CONTROL_MODES))
+    need(state.direct in ("NOT_STARTED", "LIVE", "EXIT_OBSERVED", "REAPED", "UNKNOWN"))
+    need(state.group in ("NOT_QUERIED", "ABSENT", "EXISTS", "DENIED", "ERROR"))
+    need(state.lineage in ("NOT_QUALIFIED", "ADOPTED", "CLOSED", "UNCONFIRMED"))
+    need(state.signal in ("NONE", "ONE_PRE_REAP_ORIGINAL") and len(state.adopted) <= 4)
+    need(state.signal_status in ("NOT_ATTEMPTED", "SENT", "ABSENT", "UNCONFIRMED") and type(state.captured) is bool)
+    need(state.cleanup in ("NOT_REQUESTED", "REFUSED_TERMINAL", "REFUSED_UNCONFIRMED", "ATTEMPTED"))
+    return (
+        "DEVSKIM_SIGNATURE_LIFECYCLE_R1 mode="
+        + state.mode
+        + " first="
+        + state.first
+        + " direct="
+        + state.direct
+        + " group="
+        + state.group
+        + " lineage="
+        + state.lineage
+        + " signal="
+        + state.signal
+        + " signal_status="
+        + state.signal_status
+        + " cleanup="
+        + state.cleanup
+        + " adopted="
+        + str(len(state.adopted))
+        + " capture="
+        + ("YES" if state.captured else "UNASSESSED")
+    )
+
+
+def signature_single_thread():
+    # Only this observer own task directory: no competing thread/reaper.
+    with os.scandir("/proc/self/task") as entries:
+        first = next(entries, None)
+        return (
+            first is not None
+            and first.name == str(os.getpid())
+            and first.is_dir(follow_symlinks=False)
+            and next(entries, None) is None
+        )
+
+
+def signature_no_prior_child():
+    # WNOHANG returning None means a child still exists, NOT ECHILD.
+    try:
+        os.waitid(os.P_ALL, 0, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+    except ChildProcessError as e:
+        need(e.errno == errno.ECHILD)
+        return True
+    return False
+
+
+def signature_host_snapshot():
+    # Same already-admitted setup-python runtime; verify exact actual image
+    # and protected system ABI roles, not a local machine's historical digest.
+    # Trusted fresh hosted job only, no hostile same-UID guarantee.
+    python = Path(sys.executable).resolve(strict=True)
+    cache = regular_root(Path(field("RUNNER_TOOL_CACHE")).resolve(strict=True))
+    need(
+        os.geteuid() != 0
+        and python.is_relative_to(cache / "Python" / "3.15.3" / "x64")
+        and Path("/proc/self/exe").resolve(strict=True) == python
+        and os.access(python, os.X_OK)
+    )
+    pst = python.lstat()
+    need(stat.S_ISREG(pst.st_mode) and not pst.st_mode & 0o022 and pst.st_uid in (0, os.geteuid()))
+    py_pin = read_role(python, 128 * MIB)
+    need(stamp(pst) == stamp(python.lstat()) and pst.st_mode == python.lstat().st_mode)
+    roles = {}
+    bodies = {}
+    for name in SIGNATURE_HOST_ROLES:
+        p, identity = system_role(name)
+        roles[name] = (str(p), identity)
+        if name.startswith("/usr/include/"):
+            _, body = read_role(p, 128 * MIB, True)
+            need(bytes_id(body) == identity)
+            bodies[name] = body
+    sig = bodies[SIGNATURE_HOST_ROLES[1]]
+    mask = bodies[SIGNATURE_HOST_ROLES[2]]
+    signum = bodies[SIGNATURE_HOST_ROLES[3]]
+    prctl = bodies[SIGNATURE_HOST_ROLES[4]]
+    shape = [
+        re.search(pattern, sig)
+        for pattern in (
+            rb"__sighandler_t\s+sa_handler\s*;",
+            rb"__sigset_t\s+sa_mask\s*;",
+            rb"int\s+sa_flags\s*;",
+            rb"void\s*\(\*sa_restorer\)\s*\(void\)\s*;",
+        )
+    ]
+    need(
+        all(shape)
+        and [row.start() for row in shape] == sorted({row.start() for row in shape})
+        and len(sig) < 65536
+        and re.search(rb"(?m)^\s*#\s*define\s+SA_NOCLDWAIT\s+2\b", sig)
+        and b"1024 / (8 * sizeof (unsigned long int))" in mask
+        and re.search(rb"unsigned\s+long\s+int\s+__val\[_SIGSET_NWORDS\]\s*;", mask)
+        and re.search(rb"(?m)^\s*#\s*define\s+SIGCHLD\s+17\b", signum)
+        and re.search(rb"(?m)^\s*#\s*define\s+PR_SET_CHILD_SUBREAPER\s+36\b", prctl)
+        and re.search(rb"(?m)^\s*#\s*define\s+PR_GET_CHILD_SUBREAPER\s+37\b", prctl)
+    )
+    return python, (str(python), py_pin, stamp(pst), pst.st_mode, pst.st_uid), roles
+
+
+def signature_abi(snapshot):
+    import ctypes as c
+
+    need(
+        sys.byteorder == "little"
+        and os.uname().machine == "x86_64"
+        and c.sizeof(c.c_void_p) == c.sizeof(c.c_ulong) == 8
+        and int(signal.SIGCHLD) == 17
+        and all(
+            hasattr(os, n)
+            for n in (
+                "pidfd_open",
+                "P_PIDFD",
+                "P_ALL",
+                "WNOWAIT",
+                "WNOHANG",
+                "WEXITED",
+                "waitid",
+                "CLD_EXITED",
+                "CLD_KILLED",
+                "CLD_DUMPED",
+            )
+        )
+    )
+
+    class SigAction(c.Structure):
+        _fields_ = [("handler", c.c_void_p), ("mask", c.c_ulong * 16), ("flags", c.c_int), ("restorer", c.c_void_p)]
+
+    need(
+        c.sizeof(SigAction) == 152
+        and c.alignment(SigAction) == 8
+        and [getattr(SigAction, n).offset for n in ("handler", "mask", "flags", "restorer")] == [0, 8, 136, 144]
+    )
+    libc = c.CDLL(snapshot[2][SIGNATURE_HOST_ROLES[0]][0], use_errno=True)
+    libc.sigaction.argtypes = [c.c_int, c.POINTER(SigAction), c.POINTER(SigAction)]
+    libc.sigaction.restype = c.c_int
+    libc.prctl.argtypes = [c.c_int, c.c_ulong, c.c_ulong, c.c_ulong, c.c_ulong]
+    libc.prctl.restype = c.c_int
+
+    def sig_default():
+        act = SigAction()
+        need(libc.sigaction(int(signal.SIGCHLD), None, c.byref(act)) == 0)
+        need(act.handler is None and not (act.flags & 2) and signal.getsignal(signal.SIGCHLD) == signal.SIG_DFL)
+
+    def subreaper_get():
+        out = c.c_int(-1)
+        need(libc.prctl(37, c.addressof(out), 0, 0, 0) == 0 and out.value in (0, 1))
+        return out.value
+
+    sig_default()
+    need(subreaper_get() == 0)
+    return libc, sig_default, subreaper_get
+
+
+def signature_pid_terminal(fd, pid):
+    info = os.waitid(os.P_PIDFD, fd, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+    if info is None:
+        return None
+    need(info.si_pid == pid and info.si_signo == int(signal.SIGCHLD))
+    if info.si_code == os.CLD_EXITED:
+        need(0 <= info.si_status <= 255)
+        return info.si_status
+    need(info.si_code in (os.CLD_KILLED, os.CLD_DUMPED) and 1 <= info.si_status <= 64)
+    return -info.si_status
+
+
+def signature_live_identity(pid, image):
+    # Only own original unreaped Popen child. No host-wide enumeration.
+    path = Path("/proc") / str(pid) / "stat"
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as stream:
+        raw = stream.read(4097)
+    need(0 < len(raw) <= 4096 and raw.startswith(str(pid).encode() + b" ("))
+    _, sep, tail = raw.rpartition(b") ")
+    need(sep and raw.endswith(b"\n"))
+    fields = tail.split()
+    need(len(fields) >= 20 and fields[0] not in (b"Z", b"X", b"x"))
+    ppid, pgrp, sid = (int(fields[i]) for i in (1, 2, 3))
+    start = int(fields[19])
+    need(ppid == os.getpid() and pgrp == sid == pid and start > 0)
+    need(os.readlink(str(path.parent / "exe")) == str(image))
+    return ppid, pgrp, sid, start
+
+
+def signature_terminal_mark(state, rc):
+    need(state.terminal_rc is None and type(rc) is int)
+    state.terminal_rc = rc
+    state.direct = "EXIT_OBSERVED"
+    state.terminal_samples += 1
+
+
+def signature_signal_original(state, pfd, pid, image):
+    rc = signature_pid_terminal(pfd, pid)
+    if rc is not None:
+        signature_terminal_mark(state, rc)
+        state.cleanup = "REFUSED_TERMINAL"
+        return
+    try:
+        fresh = signature_live_identity(pid, image)
+    except (OSError, ValueError):
+        rc = signature_pid_terminal(pfd, pid)
+        if rc is not None:
+            signature_terminal_mark(state, rc)
+            state.cleanup = "REFUSED_TERMINAL"
+            return
+        raise
+    rc = signature_pid_terminal(pfd, pid)
+    if rc is not None:
+        signature_terminal_mark(state, rc)
+        state.cleanup = "REFUSED_TERMINAL"
+        return
+    if not signature_life_cleanup_allowed(state, state.birth == fresh):
+        state.cause("lifecycle-live")
+        state.cleanup = "REFUSED_UNCONFIRMED"
+        return
+    # Original leader remains waitable; at most one pre-reap signal.
+    state.signal = "ONE_PRE_REAP_ORIGINAL"
+    state.cleanup = "ATTEMPTED"
+    try:
+        os.killpg(pid, signal.SIGKILL)
+        state.signal_status = "SENT"
+    except ProcessLookupError:
+        state.signal_status = "ABSENT"
+        state.cause("lifecycle-signal")
+    except OSError:
+        state.signal_status = "UNCONFIRMED"
+        state.cause("lifecycle-signal")
+
+
+def signature_group_query(state, pid):
+    need(state.direct == "REAPED" and state.group_queries == 0)
+    state.group_queries = 1
+    try:
+        os.killpg(pid, 0)
+        state.group = "EXISTS"
+    except ProcessLookupError:
+        state.group = "ABSENT"
+    except PermissionError:
+        state.group = "DENIED"
+        state.cause("lifecycle-group")
+    except OSError:
+        state.group = "ERROR"
+        state.cause("lifecycle-group")
+
+
+def signature_drain(state):
+    # Qualified process-local subreaper, ordinary adopted descendants only.
+    # No signal to adopted children, no second group query.
+    deadline = time.monotonic() + 8
+    while True:
+        # At the four-consumed-child cap, only query. ECHILD still proves
+        # closure; an additional live or terminal child is HOLD, never reaped.
+        capped = len(state.adopted) >= 4
+        try:
+            r = os.waitid(os.P_ALL, 0, os.WEXITED | os.WNOHANG | (os.WNOWAIT if capped else 0))
+        except ChildProcessError as e:
+            if e.errno == errno.ECHILD:
+                state.lineage = "CLOSED"
+                return
+            state.lineage = "UNCONFIRMED"
+            state.cause("lifecycle-lineage")
+            return
+        except OSError:
+            state.lineage = "UNCONFIRMED"
+            state.cause("lifecycle-lineage")
+            return
+        if capped:
+            state.lineage = "UNCONFIRMED"
+            state.cause("lifecycle-lineage")
+            return
+        if r is not None:
+            if r.si_pid == state.own_pid or r.si_signo != int(signal.SIGCHLD):
+                state.lineage = "UNCONFIRMED"
+                state.cause("lifecycle-lineage")
+                return
+            if r.si_code == os.CLD_EXITED and 0 <= r.si_status <= 255:
+                state.adopted.append(r.si_status)
+            elif r.si_code in (os.CLD_KILLED, os.CLD_DUMPED) and 1 <= r.si_status <= 64:
+                state.adopted.append(-r.si_status)
+            else:
+                state.lineage = "UNCONFIRMED"
+                state.cause("lifecycle-lineage")
+                return
+            state.lineage = "ADOPTED"
+        if time.monotonic() > deadline:
+            state.lineage = "UNCONFIRMED"
+            state.cause("lifecycle-lineage")
+            return
+        if r is None:
+            time.sleep(0.02)
+
+
+def signature_capture_once(selected, output):
+    # Bounded physical pipe collection; interpretation/hash/publication only
+    # after qualified direct, group, lineage, EOF and restored-scope join.
+    for key, _ in selected.select(timeout=0.01):
+        room = CAP + 1 - len(output[key.data])
+        need(room > 0)
+        chunk = os.read(key.fileobj.fileno(), min(65536, room))
+        if not chunk:
+            selected.unregister(key.fileobj)
+        else:
+            output[key.data].extend(chunk)
+
+
+def signature_evaluate_control(state, mode, body, errors):
+    if errors or not signature_life_capture(state, mode):
+        return False
+    if mode == "natural":
+        return (
+            signature_life_ordinary(state) and state.cleanup == "NOT_REQUESTED" and body == b"LIFECYCLE_CHILD natural\n"
+        )
+    if mode == "malformed":
+        return (
+            state.first == "NONE"
+            and state.signal == "NONE"
+            and state.reap_rc == 7
+            and body == b"LIFECYCLE_CHILD malformed\n"
+            and not signature_life_ordinary(state)
+        )
+    if mode == "terminal":
+        return (
+            signature_life_ordinary(state)
+            and state.cleanup == "REFUSED_TERMINAL"
+            and body == b"LIFECYCLE_CHILD terminal\n"
+        )
+    if mode == "timeout":
+        return (
+            state.first == "capture-timeout"
+            and state.signal == "ONE_PRE_REAP_ORIGINAL"
+            and state.signal_status == "SENT"
+            and state.cleanup == "ATTEMPTED"
+            and state.reap_rc == -9
+            and state.live_samples >= 1
+            and body == b"LIFECYCLE_CHILD waiting\n"
+            and not signature_life_ordinary(state)
+        )
+    if mode == "adopt":
+        return (
+            state.first == "NONE"
+            and state.signal == "NONE"
+            and state.reap_rc == 0
+            and state.adopted == [0]
+            and body == b"LIFECYCLE_CHILD parent\nLIFECYCLE_CHILD descendant\n"
+            and not signature_life_ordinary(state)
+        )
+    return False
+
+
+def signature_observe(state, proc, pfd, image, mode, selected, output, deadline, allowed, seen, system, loaded):
+    label = "package-signature" if mode == "supplier" else None
+    samples = 0
+    current = "lifecycle-terminal"
+    try:
+        while True:
+            current = "lifecycle-terminal"
+            rc = signature_pid_terminal(pfd, proc.pid)
+            if rc is not None:
+                if mode == "terminal":
+                    signature_signal_original(state, pfd, proc.pid, image)
+                    need(state.terminal_rc == rc and state.cleanup == "REFUSED_TERMINAL")
+                else:
+                    signature_terminal_mark(state, rc)
+                break
+            state.direct = "LIVE"
+            current = "lifecycle-live"
+            try:
+                ident = signature_live_identity(proc.pid, image)
+            except (OSError, ValueError):
+                rc = signature_pid_terminal(pfd, proc.pid)
+                if rc is None:
+                    raise
+                if mode == "terminal":
+                    signature_signal_original(state, pfd, proc.pid, image)
+                    need(state.terminal_rc == rc and state.cleanup == "REFUSED_TERMINAL")
+                else:
+                    signature_terminal_mark(state, rc)
+                break
+            if state.birth is None:
+                state.birth = ident
+            need(state.birth == ident and state.live_samples < 1000000)
+            state.live_samples += 1
+            current = "capture-timeout"
+            need(time.monotonic() <= deadline)
+            if mode == "supplier":
+                current = "map-sample"
+                signature_step(label, current)
+                obs = read_maps(proc.pid, image, allowed, system, seen, label=label)
+                if obs is not None:
+                    b, found = obs
+                    current = "map-birth"
+                    signature_step(label, current)
+                    need(b == str(state.birth[3]) and samples < 1000000)
+                    loaded.update(found)
+                    samples += 1
+            current = "capture"
+            signature_capture_once(selected, output)
+            current = "stream-size"
+            need(all(len(value) <= CAP for value in output.values()))
+    except (OSError, ValueError, UnicodeError, OverflowError):
+        if mode == "supplier" and current == "map-sample":
+            current = signature_step_name
+        state.cause(current)
+        if current in ("lifecycle-terminal", "lifecycle-live"):
+            state.direct = "UNKNOWN"
+    except Exception:
+        # Unclassified observer error never confers cleanup signal authority.
+        state.cause("lifecycle-terminal")
+        state.direct = "UNKNOWN"
+    if state.first != "NONE" and state.direct == "LIVE":
+        if signature_life_cleanup_allowed(state, True):
+            try:
+                signature_signal_original(state, pfd, proc.pid, image)
+                if state.signal_status == "SENT" and state.terminal_rc is None:
+                    limit = time.monotonic() + 12
+                    while time.monotonic() <= limit:
+                        rc = signature_pid_terminal(pfd, proc.pid)
+                        if rc is not None:
+                            signature_terminal_mark(state, rc)
+                            break
+                        time.sleep(0.02)
+                    if state.terminal_rc is None:
+                        state.direct = "UNKNOWN"
+                        state.cause("lifecycle-terminal")
+                elif state.terminal_rc is None:
+                    state.direct = "UNKNOWN"
+            except Exception:
+                state.cause("lifecycle-signal")
+                state.direct = "UNKNOWN"
+        else:
+            state.cleanup = "REFUSED_UNCONFIRMED"
+            state.direct = "UNKNOWN"
+    return samples
+
+
+def signature_supervise(
+    label, argv, cwd, env, receipts, deadline_seconds, *, image, host_snapshot, mode, allowed=None, required=()
+):
+    global SIGNATURE_LIFE_CURRENT, signature_metrics, signature_step_name
+    state = SignatureLife()
+    SIGNATURE_LIFE_CURRENT = state
+    state.mode = mode
+    # Fixed caller contract. No caller-supplied mode/command for the authored
+    # controls; the sole supplier call uses the unchanged exact NuGet argv.
+    need(
+        (
+            mode == "supplier"
+            and label == "package-signature"
+            and deadline_seconds == 120
+            and type(allowed) is dict
+            and len(required) == 2
+        )
+        or (
+            mode in SIGNATURE_CONTROL_MODES
+            and label == "signature-control-" + mode
+            and deadline_seconds == (1 if mode == "timeout" else 12)
+            and allowed is None
+            and not required
+        )
+    )
+    need(not any(row["label"] == label for row in receipts))
+    argv = [str(x) for x in argv]
+    regular_root(cwd)
+    need(image.is_absolute() and image.resolve(strict=True) == image and argv[0] == str(image))
+    if mode != "supplier":
+        need(
+            image == host_snapshot[0]
+            and argv == [str(image), "-I", "-S", "-B", str(cwd / "child.py"), mode]
+            and read_role(cwd / "child.py", 65536) == bytes_id(SIGNATURE_CONTROL_SOURCE)
+        )
+    else:
+        need(
+            len(argv) == 9
+            and argv[1:3] == ["nuget", "verify"]
+            and argv[4:6] == ["--all", "--configfile"]
+            and argv[7:] == ["--verbosity", "normal"]
+            and Path(argv[3]) in allowed
+            and Path(argv[6]) in allowed
+        )
+    output = {"stdout": bytearray(), "stderr": bytearray()}
+    selected = None
+    proc = pfd = None
+    scope = False
+    seen, system, loaded = {}, {}, set()
+    samples = 0
+    current = "lifecycle-abi"
+    try:
+        need(signature_host_snapshot() == host_snapshot)
+        libc, sig_default, get_subreaper = signature_abi(host_snapshot)
+        current = "lifecycle-prior-child"
+        need(signature_single_thread() and signature_no_prior_child())
+        current = "lifecycle-subreaper"
+        need(libc.prctl(36, 1, 0, 0, 0) == 0)
+        scope = True
+        sig_default()
+        need(get_subreaper() == 1 and signature_single_thread() and signature_no_prior_child())
+        current = "launch"
+        selected = selectors.DefaultSelector()
+        deadline = time.monotonic() + deadline_seconds
+        proc = subprocess.Popen(
+            argv,
+            cwd=cwd,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            close_fds=True,
+            start_new_session=True,
+            preexec_fn=resource_limits,
+        )
+        state.own_pid = proc.pid
+        current = "lifecycle-pidfd"
+        pfd = os.pidfd_open(proc.pid, 0)
+        current = "capture"
+        selected.register(proc.stdout, selectors.EVENT_READ, "stdout")
+        selected.register(proc.stderr, selectors.EVENT_READ, "stderr")
+        os.set_blocking(proc.stdout.fileno(), False)
+        os.set_blocking(proc.stderr.fileno(), False)
+        samples = signature_observe(
+            state, proc, pfd, image, mode, selected, output, deadline, allowed, seen, system, loaded
+        )
+    except Exception:
+        state.cause(current)
+        if proc is not None and state.direct != "EXIT_OBSERVED":
+            state.direct = "UNKNOWN"
+    finally:
+        if proc is not None:
+            # Even unknown observation permits one bounded natural original
+            # wait; never reconstruct missing WNOWAIT proof from it.
+            try:
+                state.reap_rc = proc.wait(timeout=12)
+            except Exception:
+                state.direct = "UNKNOWN"
+                state.cause("lifecycle-reap")
+            if state.reap_rc is not None:
+                if state.direct == "EXIT_OBSERVED" and state.terminal_rc == state.reap_rc:
+                    state.direct = "REAPED"
+                    try:
+                        signature_group_query(state, proc.pid)
+                    except Exception:
+                        state.group = "ERROR"
+                        state.cause("lifecycle-group")
+                    if state.group == "EXISTS" and mode != "adopt":
+                        state.cause("lifecycle-group-exists")
+                else:
+                    state.direct = "UNKNOWN"
+                    state.cause("lifecycle-reap")
+                if scope:
+                    try:
+                        signature_drain(state)
+                    except Exception:
+                        state.lineage = "UNCONFIRMED"
+                        state.cause("lifecycle-lineage")
+            else:
+                state.lineage = "UNCONFIRMED"
+        # No pipe read after unknown direct/group/lineage. A known qualified
+        # closure permits the bounded final pipe EOF read, without signaling.
+        if signature_life_closed(state, mode) and selected is not None:
+            try:
+                limit = time.monotonic() + 2
+                while selected.get_map():
+                    need(time.monotonic() <= limit)
+                    signature_capture_once(selected, output)
+                    need(all(len(value) <= CAP for value in output.values()))
+                state.eof = True
+            except Exception:
+                state.cause("capture")
+        try:
+            if selected is not None:
+                selected.close()
+            if proc is not None:
+                proc.stdout.close()
+                proc.stderr.close()
+            if pfd is not None:
+                os.close(pfd)
+        except Exception:
+            state.cause("capture")
+        # Scope is process-local; only known qualified closure can restore
+        # it and admit another mode. Unknown is sticky/no successor.
+        if scope and (signature_life_closed(state, mode) or proc is None):
+            try:
+                sig_default()
+                need(get_subreaper() == 1 and signature_single_thread() and signature_no_prior_child())
+                need(libc.prctl(36, 0, 0, 0, 0) == 0 and get_subreaper() == 0)
+                sig_default()
+                need(signature_single_thread() and signature_no_prior_child())
+                state.restored = True
+            except Exception:
+                state.cause("lifecycle-restore")
+    captured = signature_life_capture(state, mode)
+    if captured:
+        out, err = bytes(output["stdout"]), bytes(output["stderr"])
+        need(len(out) <= CAP and len(err) <= CAP)
+        try:
+            need(signature_host_snapshot() == host_snapshot)
+        except Exception:
+            state.cause("lifecycle-custody")
+            captured = False
+    # No raw interpretation, content hash or raw persistence for unqualified
+    # custody/retirement. Typed receipt is intentionally separate.
+    state.captured = captured
+    control_ok = mode == "supplier" or (captured and signature_evaluate_control(state, mode, out, err))
+    if not control_ok:
+        state.cause("lifecycle-control")
+    retired = signature_life_closed(state, mode) and state.restored
+    if mode == "supplier":
+        rc = state.reap_rc
+        if captured:
+            signature_metrics = signature_counts(
+                out, err, rc=rc, retired=retired, samples=samples, required_missing=len(set(required) - loaded)
+            )
+        else:
+            signature_metrics = dict.fromkeys(SIGNATURE_METRIC_KEYS, -1)
+            signature_metrics.update(
+                rc=rc if type(rc) is int and -255 <= rc <= 255 else -999,
+                retired=int(retired),
+                samples=samples,
+                required_missing=len(set(required) - loaded),
+            )
+        if state.first != "NONE":
+            signature_step_name = state.first
+        elif not captured:
+            signature_step_name = "retirement"
+        else:
+            signature_step(label, "receipt")
+    receipt = {
+        "label": label,
+        "argv": argv,
+        "pid": state.own_pid,
+        "rc": state.reap_rc,
+        "reason": "natural" if state.first == "NONE" else "hold",
+        "retired": retired,
+        "stdout": bytes_id(out) if captured else "UNASSESSED",
+        "stderr": bytes_id(err) if captured else "UNASSESSED",
+        "live_samples": samples,
+        "birth": state.birth,
+        "observed_file_roles": seen,
+        "lifecycle": state.summary(),
+        "capture": "OBSERVED" if captured else "UNASSESSED",
+    }
+    receipts.append(receipt)
+    need(RECEIPT_ROOT is not None)
+    if captured:
+        write_owned(RECEIPT_ROOT / (label + ".stdout"), out)
+        write_owned(RECEIPT_ROOT / (label + ".stderr"), err)
+    save_json(RECEIPT_ROOT / (label + ".command.json"), receipt)
+    if mode != "supplier":
+        need(control_ok)
+        return out, err
+    if captured and state.first == "NONE":
+        signature_step(label, "command")
+    need(captured and signature_life_ordinary(state) and state.cleanup == "NOT_REQUESTED")
+    signature_step(label, "required-maps")
+    need(samples > 0 and set(required) <= loaded)
+    signature_step(label, "system-recheck")
+    for key, identity in system.items():
+        need(system_role(key)[1] == identity)
+    signature_step(label, "return")
+    return out, err
+
+
+def signature_host_ready(root, receipts):
+    global SIGNATURE_LIFE_CURRENT
+    SIGNATURE_LIFE_CURRENT = SignatureLife()
+    try:
+        snapshot = signature_host_snapshot()
+        python = snapshot[0]
+    except Exception:
+        SIGNATURE_LIFE_CURRENT.cause("lifecycle-abi")
+        raise
+    need(RECEIPT_ROOT is not None)
+    # The actual child below is exactly the previously authored 1013-byte
+    # control body, never supplier code or a managed delegate.
+    need(
+        bytes_id(SIGNATURE_CONTROL_SOURCE) == (1013, "fffdde85eaf52b14bef2c0baad2888385f7d0d5a1feddf92de0fc39a4aba6648")
+    )
+    control = root / "signature-authored-control"
+    control.mkdir(mode=0o700)
+    for name in ("home", "tmp"):
+        (control / name).mkdir(mode=0o700)
+    child = control / "child.py"
+    write_owned(child, SIGNATURE_CONTROL_SOURCE)
+    env = {"HOME": str(control / "home"), "TMPDIR": str(control / "tmp"), "PATH": "", "LANG": "C", "LC_ALL": "C"}
+    for mode in SIGNATURE_CONTROL_MODES:
+        need(read_role(child, 65536) == bytes_id(SIGNATURE_CONTROL_SOURCE))
+        signature_supervise(
+            "signature-control-" + mode,
+            [python, "-I", "-S", "-B", child, mode],
+            control,
+            env,
+            receipts,
+            1 if mode == "timeout" else 12,
+            image=python,
+            host_snapshot=snapshot,
+            mode=mode,
+        )
+        try:
+            need(
+                read_role(child, 65536) == bytes_id(SIGNATURE_CONTROL_SOURCE)
+                and not list((control / "home").iterdir())
+                and not list((control / "tmp").iterdir())
+            )
+        except Exception:
+            SIGNATURE_LIFE_CURRENT.cause("lifecycle-custody")
+            raise
+    try:
+        need(signature_host_snapshot() == snapshot)
+    except Exception:
+        SIGNATURE_LIFE_CURRENT.cause("lifecycle-custody")
+        raise
+    save_json(
+        RECEIPT_ROOT / "signature-host-ready.json",
+        {
+            "python": snapshot[1],
+            "system_roles": snapshot[2],
+            "authored_modes": list(SIGNATURE_CONTROL_MODES),
+            "supplier": False,
+            "scanner": False,
+        },
+    )
+    print("DEVSKIM_SIGNATURE_HOST_READY_R1 state=OBSERVED_AUTHORED modes=5 supplier=NO scanner=NO", flush=True)
+    return snapshot
+
+
 def run(label, argv, cwd, env, receipts, deadline_seconds, *, image=None, allowed=None, required=(), native_input=None):
     global signature_metrics
+    # Package signature has exactly one dedicated, same-job-qualified supervisor.
+    need(label != "package-signature")
     signature_step(label, "run-enter")
     need(re.fullmatch(r"[a-z0-9-]+", label) and not any(r["label"] == label for r in receipts))
     argv = [str(x) for x in argv]
@@ -1253,17 +2164,19 @@ def main():
     actors_test.TEST_NATIVE = native
     before_tests = inventory(verified, 32, 4 * MIB)
     actor_suite = unittest.defaultTestLoader.loadTestsFromModule(actors_test)
-    need(actor_suite.countTestCases() == 13)
+    need(actor_suite.countTestCases() == 20)
     actor_stream = io.StringIO()
     actor_result = unittest.TextTestRunner(stream=actor_stream, verbosity=2).run(actor_suite)
     write_owned(root / "receipts" / "actor-tests.txt", actor_stream.getvalue().encode("utf-8"))
     need(
-        actor_result.testsRun == 13
+        actor_result.testsRun == 20
         and actor_result.wasSuccessful()
         and not actor_result.skipped
         and inventory(verified, 32, 4 * MIB) == before_tests
         and not any((root / "tmp").iterdir())
     )
+    mark("signature-host-ready")
+    signature_host = signature_host_ready(root, receipts)
     import devskim_known_calibration as known
     import devskim_package_metadata as package
 
@@ -1375,7 +2288,7 @@ def main():
     core = sdk / "shared/Microsoft.NETCore.App" / RUNTIME / "libcoreclr.so"
     # Normal NuGet signature and certificate-chain validation. Do not waive
     # trust/revocation failures or claim a separately pinned signer fingerprint.
-    signature_out, signature_err = run(
+    signature_out, signature_err = signature_supervise(
         "package-signature",
         [dotnet, "nuget", "verify", nupkg, "--all", "--configfile", nuget_config, "--verbosity", "normal"],
         root / "cwd",
@@ -1383,6 +2296,8 @@ def main():
         receipts,
         120,
         image=dotnet,
+        host_snapshot=signature_host,
+        mode="supplier",
         allowed=allowed_intake,
         required=(dotnet, core),
     )
@@ -1570,7 +2485,8 @@ def main():
         },
     )
     print(
-        "DEVSKIM_KNOWN_R1 state=COMPLETE fixtures=3 native_git_actor_tests=13 known_report_tests=5 "
+        "DEVSKIM_KNOWN_R1 state=COMPLETE fixtures=3 native_git_actor_tests=13 "
+        "lifecycle_actor_tests=7 known_report_tests=5 "
         "sdk=10.0.405 runtime=10.0.16 tool=1.0.100 selected_roles=97 all_package_tool_roles=295 "
         "partition_authorized=false repository_coverage=UNASSESSED",
         flush=True,
@@ -1581,6 +2497,8 @@ if __name__ == "__main__":
     try:
         main()
     except Exception:
+        if phase in ("signature-host-ready", "package-signature") and SIGNATURE_LIFE_CURRENT is not None:
+            print(signature_lifecycle_marker(), flush=True)
         if phase == "package-signature":
             print(signature_hold_marker(), flush=True)
         print("DEVSKIM_KNOWN_R1 state=HOLD phase=" + phase + " repository_coverage=UNASSESSED", flush=True)

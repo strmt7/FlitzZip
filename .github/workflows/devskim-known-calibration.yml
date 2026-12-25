@@ -211,8 +211,8 @@ jobs:
               assert git_read(["rev-parse", "HEAD"]) == (head+"\n").encode("ascii")
               path = "tools/devskim_qualification/devskim_known_hosted_actor.py"
               raw = git_read(["cat-file", "blob", head+":"+path])
-              assert len(raw) == 61524 and hashlib.sha256(raw).hexdigest() == "fce3ad9bba8122db86f09d4c86570af0496b44578e1ae69c30eab156b8b45425"
-              assert git_read(["hash-object", "-t", "blob", "--stdin", "--no-filters"], raw) == b"08662b4cee2417779fe7284ee058a7b3cae287e7\n"
+              assert len(raw) == 96553 and hashlib.sha256(raw).hexdigest() == "1b5a140b600807ee6ab1c688610bbb1fd0212402543e1dbc1ec4a7ef0f2759c1"
+              assert git_read(["hash-object", "-t", "blob", "--stdin", "--no-filters"], raw) == b"c00563bd6fef4cd437da3eff3c80f6744351b989\n"
               assert git_read(["rev-parse", "--show-object-format=storage"]) == b"sha1\n"
           except Exception:
               print("DEVSKIM_KNOWN_R1 state=HOLD phase=launcher repository_coverage=UNASSESSED", flush=True)

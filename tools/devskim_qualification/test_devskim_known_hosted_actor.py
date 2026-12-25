@@ -67,6 +67,167 @@ class FakeResponse(io.BytesIO):
 
 
 class KnownHostedActorTests(unittest.TestCase):
+    def test_signature_lifecycle_first_cause_is_sticky(self):
+        state = actor.SignatureLife()
+        self.assertEqual(state.first, "NONE")
+        state.cause("map-path-deleted-memfd")
+        for later in ("lifecycle-signal", "lifecycle-group", "retirement", "lifecycle-lineage"):
+            state.cause(later)
+            self.assertEqual(state.first, "map-path-deleted-memfd")
+        with self.assertRaises(ValueError):
+            state.cause("/private/raw/path")
+
+    def test_signature_lifecycle_capture_requires_all_joins(self):
+        def closed():
+            state = actor.SignatureLife()
+            state.direct, state.group, state.lineage = "REAPED", "ABSENT", "CLOSED"
+            state.terminal_rc = state.reap_rc = 0
+            state.terminal_samples = state.group_queries = 1
+            state.eof = state.restored = True
+            return state
+
+        self.assertTrue(actor.signature_life_ordinary(closed()))
+        for name, value in (
+            ("direct", "UNKNOWN"),
+            ("group", "EXISTS"),
+            ("lineage", "UNCONFIRMED"),
+            ("terminal_rc", 1),
+            ("reap_rc", None),
+            ("terminal_rc", False),
+            ("terminal_samples", True),
+            ("group_queries", True),
+            ("group_queries", 0),
+            ("adopted", [0]),
+            ("eof", False),
+            ("restored", False),
+            ("first", "map-path-deleted-memfd"),
+        ):
+            with self.subTest(field=name):
+                state = closed()
+                setattr(state, name, value)
+                self.assertFalse(actor.signature_life_capture(state, "supplier"))
+                self.assertFalse(actor.signature_life_ordinary(state))
+
+    def test_signature_lifecycle_signal_is_original_only(self):
+        def live():
+            state = actor.SignatureLife()
+            state.direct = "LIVE"
+            state.birth = (11, 12, 12, 13)
+            state.cause("capture-timeout")
+            return state
+
+        self.assertTrue(actor.signature_life_cleanup_allowed(live(), True))
+        self.assertFalse(actor.signature_life_cleanup_allowed(live(), False))
+        for name, value in (
+            ("first", "lifecycle-live"),
+            ("first", "lifecycle-terminal"),
+            ("first", "NONE"),
+            ("direct", "EXIT_OBSERVED"),
+            ("direct", "REAPED"),
+            ("direct", "UNKNOWN"),
+            ("birth", None),
+            ("terminal_rc", 0),
+            ("reap_rc", 0),
+            ("terminal_samples", 1),
+            ("group_queries", 1),
+            ("signal", "ONE_PRE_REAP_ORIGINAL"),
+            ("cleanup", "ATTEMPTED"),
+        ):
+            with self.subTest(field=name):
+                state = live()
+                setattr(state, name, value)
+                self.assertFalse(actor.signature_life_cleanup_allowed(state, True))
+        state = live()
+        state.first = "map-path-deleted-memfd"
+        self.assertTrue(actor.signature_life_cleanup_allowed(state, True))
+
+    def test_signature_lifecycle_exact_authored_modes(self):
+        for mode, rc, body in (
+            ("natural", 0, b"LIFECYCLE_CHILD natural\n"),
+            ("malformed", 7, b"LIFECYCLE_CHILD malformed\n"),
+            ("terminal", 0, b"LIFECYCLE_CHILD terminal\n"),
+            ("timeout", -9, b"LIFECYCLE_CHILD waiting\n"),
+            ("adopt", 0, b"LIFECYCLE_CHILD parent\nLIFECYCLE_CHILD descendant\n"),
+        ):
+            with self.subTest(mode=mode):
+                state = actor.SignatureLife()
+                state.direct, state.group, state.lineage = "REAPED", "ABSENT", "CLOSED"
+                state.terminal_rc = state.reap_rc = rc
+                state.terminal_samples = state.group_queries = state.live_samples = 1
+                state.eof = state.restored = True
+                if mode == "terminal":
+                    state.cleanup = "REFUSED_TERMINAL"
+                if mode == "timeout":
+                    state.cause("capture-timeout")
+                    state.signal, state.signal_status = "ONE_PRE_REAP_ORIGINAL", "SENT"
+                    state.cleanup = "ATTEMPTED"
+                if mode == "adopt":
+                    state.group, state.adopted = "EXISTS", [0]
+                self.assertTrue(actor.signature_evaluate_control(state, mode, body, b""))
+                self.assertFalse(actor.signature_evaluate_control(state, mode, body + b"x", b""))
+                self.assertFalse(actor.signature_evaluate_control(state, mode, body, b"x"))
+                if mode in ("malformed", "timeout", "adopt"):
+                    self.assertFalse(actor.signature_life_ordinary(state))
+                if mode in ("timeout", "adopt"):
+                    self.assertFalse(actor.signature_life_capture(state, "supplier"))
+
+    def test_signature_lifecycle_prior_child_none_is_not_echild(self):
+        with mock.patch.object(actor.os, "waitid", return_value=None):
+            self.assertFalse(actor.signature_no_prior_child())
+        with mock.patch.object(actor.os, "waitid", return_value=object()):
+            self.assertFalse(actor.signature_no_prior_child())
+        with mock.patch.object(actor.os, "waitid", side_effect=ChildProcessError(actor.errno.ECHILD, "test")):
+            self.assertTrue(actor.signature_no_prior_child())
+        with (
+            mock.patch.object(actor.os, "waitid", side_effect=ChildProcessError(actor.errno.EINVAL, "test")),
+            self.assertRaises(ValueError),
+        ):
+            actor.signature_no_prior_child()
+
+    def test_signature_lifecycle_adopt_cap_does_not_consume_fifth(self):
+        for result in (None, object()):
+            state = actor.SignatureLife()
+            state.adopted = [0, 0, 0, 0]
+            with mock.patch.object(actor.os, "waitid", return_value=result) as wait:
+                actor.signature_drain(state)
+                wait.assert_called_once_with(actor.os.P_ALL, 0, actor.os.WEXITED | actor.os.WNOHANG | actor.os.WNOWAIT)
+            self.assertEqual(state.adopted, [0, 0, 0, 0])
+            self.assertEqual(state.lineage, "UNCONFIRMED")
+            self.assertEqual(state.first, "lifecycle-lineage")
+        state = actor.SignatureLife()
+        state.adopted = [0, 0, 0, 0]
+        with mock.patch.object(actor.os, "waitid", side_effect=ChildProcessError(actor.errno.ECHILD, "test")) as wait:
+            actor.signature_drain(state)
+            wait.assert_called_once_with(actor.os.P_ALL, 0, actor.os.WEXITED | actor.os.WNOHANG | actor.os.WNOWAIT)
+        self.assertEqual(state.adopted, [0, 0, 0, 0])
+        self.assertEqual(state.lineage, "CLOSED")
+        self.assertEqual(state.first, "NONE")
+        self.assertFalse(actor.signature_life_ordinary(state))
+
+    def test_signature_lifecycle_marker_never_emits_private_values(self):
+        state = actor.SignatureLife()
+        state.cause("map-path-deleted-memfd")
+        state.own_pid = 1234567
+        state.birth = ("/private/raw/path",)
+        state.direct, state.group, state.lineage = "REAPED", "ABSENT", "CLOSED"
+        state.signal, state.signal_status = "ONE_PRE_REAP_ORIGINAL", "SENT"
+        with mock.patch.object(actor, "SIGNATURE_LIFE_CURRENT", state):
+            self.assertEqual(
+                actor.signature_lifecycle_marker(),
+                "DEVSKIM_SIGNATURE_LIFECYCLE_R1 mode=UNSET first=map-path-deleted-memfd direct=REAPED group=ABSENT "
+                "lineage=CLOSED signal=ONE_PRE_REAP_ORIGINAL signal_status=SENT cleanup=NOT_REQUESTED "
+                "adopted=0 capture=UNASSESSED",
+            )
+            state.group = "/private/raw/path"
+            with self.assertRaises(ValueError):
+                actor.signature_lifecycle_marker()
+        with mock.patch.object(actor, "signature_step_name", "lifecycle-lineage"):
+            self.assertTrue(
+                actor.signature_hold_marker().startswith(
+                    "DEVSKIM_KNOWN_SIGNATURE_R4 state=HOLD step=lifecycle-lineage "
+                )
+            )
+
     def test_delivery_metadata_exact_manual_or_ordinary_push(self):
         head, before = "1" * 40, "2" * 40
         self.assertIsNone(actor.calibration_delivery("workflow_dispatch", head, "", "", ""))
