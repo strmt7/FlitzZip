@@ -397,6 +397,11 @@ class ReportRedactionTests(unittest.TestCase):
                 records = [json.loads(line) for line in report.read_text(encoding="utf-8").splitlines()]
                 self.assertEqual(len(records), count)
                 self.assertNotIn(FIXTURE_PRIVATE, json.dumps(records))
+                joined = Path(directory) / "reports/secrets/trufflehog-unresolved-source.json"
+                if redactor_status != 2:
+                    payload = joined.read_text(encoding="utf-8")
+                    self.assertNotIn(FIXTURE_PRIVATE, payload)
+                    self.assertEqual(json.loads(payload)["total_unresolved"], count)
 
 
 class PublicFixtureReviewTests(unittest.TestCase):
@@ -652,6 +657,10 @@ class PublicFixtureReviewTests(unittest.TestCase):
             raw = (self.root / "reports/secrets/trufflehog-git.jsonl").read_text()
             self.assertEqual(len(raw.splitlines()), len(records))
             self.assertNotIn(self.value, raw)
+            # This repeated private test owns the prior exclusive diagnostic.
+            joined = self.root / "reports/secrets/trufflehog-unresolved-source.json"
+            self.assertTrue(joined.is_file())
+            joined.unlink()
 
     # Purpose: Reproduce every approved public example from its original complete member, including attribution shifts.
     # Inputs: Canonical TAR archive and exact reported/source/hash commitments; no values reach test output.
@@ -795,6 +804,126 @@ class ReviewedTarMemberTests(unittest.TestCase):
             reviewed_member(data, review)
         with self.assertRaises(ValueError):
             reviewed_member(data, {**review, "archive_format": "unknown"})
+
+
+class UnresolvedSourceReceiptTests(unittest.TestCase):
+    def commit(self, root, message):
+        environment = dict(
+            os.environ,
+            GIT_AUTHOR_NAME="Contract Fixture",
+            GIT_COMMITTER_NAME="Contract Fixture",
+            GIT_AUTHOR_EMAIL="fixture@example.invalid",
+            GIT_COMMITTER_EMAIL="fixture@example.invalid",
+        )
+        for args in (["add", "-A"], ["-c", "commit.gpgsign=false", "commit", "--quiet", "-m", message]):
+            subprocess.run(["git", *args], cwd=root, env=environment, capture_output=True, check=True, timeout=15)
+        return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, timeout=10).decode().strip()
+
+    def test_exact_private_source_join(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work).resolve()
+            subprocess.run(["git", "init", "--quiet"], cwd=root, capture_output=True, check=True, timeout=15)
+            docs = root / "docs"
+            docs.mkdir()
+            for name in ("same.txt", "changed.txt", "gone.txt"):
+                (docs / name).write_text(FIXTURE_PRIVATE, encoding="utf-8")
+            (docs / "encoded.txt").write_text("different encoded example", encoding="utf-8")
+            historic = self.commit(root, "Original synthetic fixture")
+            (docs / "changed.txt").write_text("new public example", encoding="utf-8")
+            (docs / "gone.txt").unlink()
+            (docs / "encoded.txt").write_text("different new example", encoding="utf-8")
+            self.commit(root, "Current synthetic fixture")
+            tree_oid = (
+                subprocess.check_output(["git", "rev-parse", historic + "^{tree}"], cwd=root, timeout=10)
+                .decode()
+                .strip()
+            )
+            review = Mock(
+                root=root,
+                total=6,
+                reviewed=0,
+                reviews=[
+                    {
+                        "archive_path": "docs/same.txt",
+                        "line": 7,
+                        "raw_v2_sha256": hashlib.sha256(FIXTURE_PRIVATE.encode()).hexdigest(),
+                        "evidence": "docs/security-nltk-ssrf-fixture-review-2026-10-05.md",
+                    }
+                ],
+            )
+            paths = ("docs/same.txt", "docs/changed.txt", "docs/gone.txt", "docs/encoded.txt", "../invalid")
+            # Ambient PATH cannot select a different local command.
+            with patch.dict(os.environ, {"PATH": str(root / "not-authority")}):
+                joint = redactor.UnresolvedSourceReceipt(review)
+                for path, revision in (*((path, historic) for path in paths), (paths[0], tree_oid)):
+                    record = finding()
+                    record["DetectorType"] = 17
+                    record["SourceMetadata"]["Data"]["Git"].update({"commit": revision, "file": path})
+                    joint.observe(record)
+            report = root / "joined.json"
+            joint.publish(report)
+            raw = report.read_text(encoding="utf-8")
+            result = json.loads(raw)
+            self.assertEqual((result["total_unresolved"], result["omitted"]), (6, 0))
+            expected = [
+                ("SAME_BLOB", "BOTH_DIRECT"),
+                ("CHANGED_BLOB", "HISTORICAL_ONLY_DIRECT"),
+                ("ABSENT_PATH", "HISTORICAL_DIRECT_PATH_ABSENT"),
+                ("CHANGED_BLOB", "NOT_DIRECT_IN_HISTORICAL"),
+                ("UNASSESSED", "UNASSESSED"),
+                ("UNASSESSED", "UNASSESSED"),
+            ]
+            if sys.platform == "linux":
+                self.assertTrue(result["head_stable"])
+            else:
+                self.assertFalse(result["head_stable"])
+                expected = [("UNASSESSED", "UNASSESSED")] * 6
+            self.assertEqual([(row["current_state"], row["literal_state"]) for row in result["rows"]], expected)
+            first = result["rows"][0]
+            self.assertEqual(first["known_review_cohort_mask"], 1)
+            self.assertTrue(first["known_review_path"] and first["known_review_line"] and first["known_review_digest"])
+            self.assertTrue(all(not row["reviewed"] and row["detector_id"] == 17 for row in result["rows"]))
+            for value in (FIXTURE_PRIVATE, historic, tree_oid, *paths):
+                self.assertNotIn(value, raw)
+            with self.assertRaises(FileExistsError):
+                joint.publish(report)
+
+    def test_head_change_and_bounded_rows(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work).resolve()
+            subprocess.run(["git", "init", "--quiet"], cwd=root, capture_output=True, check=True, timeout=15)
+            item = root / "fixture.txt"
+            item.write_text(FIXTURE_PRIVATE, encoding="utf-8")
+            historic = self.commit(root, "Original owned fixture")
+            review = Mock(root=root, total=3, reviewed=0, reviews=[])
+            joint = redactor.UnresolvedSourceReceipt(review)
+            record = finding()
+            record["SourceMetadata"]["Data"]["Git"].update({"commit": historic, "file": "fixture.txt"})
+            with patch.object(redactor, "MAX_UNRESOLVED_SOURCE_ROWS", 2):
+                for _ in range(3):
+                    joint.observe(record)
+            item.write_text("changed owned fixture", encoding="utf-8")
+            self.commit(root, "Changed owned fixture")
+            report = root / "joined.json"
+            joint.publish(report)
+            result = json.loads(report.read_text(encoding="utf-8"))
+            self.assertFalse(result["head_stable"])
+            self.assertEqual((result["total_unresolved"], result["omitted"], len(result["rows"])), (3, 1, 2))
+            self.assertTrue(all(row["current_state"] == row["literal_state"] == "UNASSESSED" for row in result["rows"]))
+
+    def test_only_unresolved_review_record_enters_join(self):
+        records = [finding(), finding()]
+        records[1]["DetectorType"] = 17
+        review = Mock()
+        review.consider.side_effect = [True, False]
+        joint = Mock()
+        destination = io.StringIO()
+        source = io.BytesIO("\n".join(map(json.dumps, records)).encode())
+        self.assertEqual(redact_stream(source, destination, review, joint), 2)
+        joint.observe.assert_called_once_with(records[1])
+        self.assertEqual(
+            [json.loads(line) for line in destination.getvalue().splitlines()], list(map(redact_finding, records))
+        )
 
 
 if __name__ == "__main__":
