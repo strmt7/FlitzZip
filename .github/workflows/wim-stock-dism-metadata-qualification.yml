@@ -70,16 +70,16 @@ jobs:
           function Get-ParserGateStamp([string]$Path) {
               Assert-ParserPath $Path
               $info = [IO.FileInfo]::new($Path)
-              Assert-ParserGate ($info.Length -eq 48895)
+              Assert-ParserGate ($info.Length -eq 56633)
               return ('{0}|{1}|{2}|{3}' -f $info.Length,$info.CreationTimeUtc.Ticks,$info.LastWriteTimeUtc.Ticks,[int]$info.Attributes)
           }
           function Read-ParserGateSource([IO.FileStream]$Stream) {
-              Assert-ParserGate ($Stream.Length -eq 48895)
+              Assert-ParserGate ($Stream.Length -eq 56633)
               $Stream.Position = 0
-              $bytes = [byte[]]::new(48895)
+              $bytes = [byte[]]::new(56633)
               $Stream.ReadExactly($bytes,0,$bytes.Length)
               Assert-ParserGate ($Stream.ReadByte() -eq -1)
-              Assert-ParserGate ((Get-ParserGateSHA $bytes) -ceq '2D1D08BD8F1FC62FC85A2B9021AB7CF169AA40C1118219DDC2391D9FFE092ABB')
+              Assert-ParserGate ((Get-ParserGateSHA $bytes) -ceq '420BE89D1FB3E84E0BF5A9EDCE0BB7F943F15579E82EAB441ED97DFCC974A43B')
               return ,$bytes
           }
           function Test-ParserGateControl([string]$Text,[bool]$Negative) {
@@ -137,7 +137,7 @@ jobs:
               }
               $ae = $ast.Extent
               Assert-ParserGate ($ae.StartOffset -eq 0 -and $ae.EndOffset -ge 0 -and $ae.EndOffset -le $Text.Length)
-              Assert-ParserGate ($ae.EndOffset - $prefix[$ae.EndOffset] -eq 48235)
+              Assert-ParserGate ($ae.EndOffset - $prefix[$ae.EndOffset] -eq 55854)
               $sig = Get-ParserGateSHA ([Text.Encoding]::UTF8.GetBytes($signature.ToString()))
               $geo = Get-ParserGateSHA ([Text.Encoding]::UTF8.GetBytes($geometry.ToString()))
               return ,([ordered]@{tokens=$tokens.Length;normalizedTokenSHA256=$sig;geometrySHA256=$geo})
@@ -187,8 +187,8 @@ jobs:
               $crlf = [Text.Encoding]::ASCII.GetString($body)
               $lf = $crlf.Replace("`r`n","`n")
               Assert-ParserGate (-not $lf.Contains("`r") -and $lf.Replace("`n","`r`n") -ceq $crlf -and
-                  $lf.Length -eq 48235 -and (Get-ParserGateSHA ([Text.Encoding]::ASCII.GetBytes($lf))) -ceq
-                  '88608112BBCE9378DBE651F5D645C95919268B81B7401ED8C10F6B477B97C6D5')
+                  $lf.Length -eq 55854 -and (Get-ParserGateSHA ([Text.Encoding]::ASCII.GetBytes($lf))) -ceq
+                  'DE2B52AEF7CE6AEE554F1A03582B95554A3E731E360CF0E4718F73C94B46B54A')
               Test-ParserGateControl 'throw "FLITZ_PARSE_CONTROL_MUST_NOT_EXECUTE"' $false
               Test-ParserGateControl 'if ($true) {' $true
               $left = Get-ParserGateTarget $lf 'flitz-zip-dism-lf.ps1'
