@@ -67,8 +67,8 @@ jobs:
               20362, 'b544ecb671022a17216da3042ad7dbdc7425de980aedc98f261ad51376433eec'
             )
             'tools/test_msi_development_database.ps1' = @(
-              9109, '0485253e831f600feb4662b2087b071d396169d80f6b434377a04e94ac3293fd',
-              9236, '5966f87d66e198ef465988973643abdee6823100dbb3da125e96e7dcaec67250'
+              9109, 'cc5252caa9d182ddd9dea5dc52a950e366ead18b615593ae07615c66d836865a',
+              9236, '207a104802e445f91c95a054742909213b15d3cf0d264b17f1e4bb3e3b30d362'
             )
           }
           function Read-DevelopmentSources {
