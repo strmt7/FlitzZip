@@ -219,3 +219,22 @@ addition does not relicense upstream or derived material, publisher packages,
 hashes, standard facts, tools or independent historical grants, or authorize
 distribution or activation of a product or dependency wheel. Existing AGPL,
 MIT and all other independently applicable terms remain unchanged.
+
+## Original classic WIM raw-owned decoder reference
+
+Under the existing Flitz original-owner licensing terms, Efstratios Mitridis
+makes available only the newly authored, copyrightable original expression
+that he owns in the following exact research-only files:
+
+- `tools/research/classic_wim_reference/wim_raw_owned_decode.hpp`
+- `tools/research/classic_wim_reference/wim_raw_owned_decode_tests.cpp`
+- The newly authored raw-owned decoder documentation in
+  `tools/research/classic_wim_reference/README.md`.
+
+This addition preserves all earlier original-expression scopes, AGPL
+application terms, third-party notices, historical grants and independently
+applicable rights. It excludes Microsoft formats and specifications, Windows
+APIs and SDKs, third-party implementations, tools, fixtures and data not
+owned by Efstratios Mitridis. It grants no patent, title, package, signing,
+Store or distribution clearance and does not change the production WIM
+adapter or license any supplier source or binary.
