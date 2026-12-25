@@ -367,3 +367,23 @@ The newly authored original expressions in `.github/workflows/pillow-security-st
 ## Covered original stock-Windows WIM XPRESS-HUFF interoperability seam
 
 The new original expressions in `src/wim/wim_cabinet_codec.hpp`, the compact authored synthetic fixture and independent test in `tests/cpp/wim_cabinet_stock_tests.cpp`, and the corresponding narrow build and test-selection additions, are covered only to the extent of original expression owned by Efstratios Mitridis. The existing original classic WIM ingress and legacy resource-consistency lineage is retained. The documented native Windows Cabinet and CNG APIs, SDK declarations, OS implementations and all prior third-party licenses and grants are separate and unchanged. This test neither redistributes an OS DLL nor establishes title, patent clearance, commercial distribution eligibility, WIM/ESD completeness or a production provider change.
+
+## Planned Store binary licensing distinction
+
+No current release or license change is announced by this notice. A future
+official Microsoft Store binary, if released, must be separately identified
+by its exact package and accompanied by its applicable end-user license.
+Any such separate grant would apply only to the material and uses expressly
+identified in that binary license, and would not by itself grant rights to
+redistribute the source or binaries, offer the software as a service, or use
+material for other commercial purposes. The source license's separate written
+commercial-authorization terms continue to apply to the original material
+expressly covered by that source license.
+
+The planned binary licensing route does not change any current applicable
+application license, prior valid grants, third-party terms or required notices.
+It remains subject to verification of rights in the exact shipping source,
+dependencies, linked runtime material, packaging and distribution requirements.
+No Store package is presently designated by this notice, and no price,
+commercial-use authorization or downstream distribution entitlement is granted
+or proposed here.
