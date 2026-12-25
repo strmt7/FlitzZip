@@ -65,14 +65,14 @@ jobs:
 
           ROLES = {
               "tools/semgrep_security3_qualification.py": [
-                  111280,
-                  "717f0bfddb32acaeb064d04d1989a92a8b491d8f629ce97cbc27db8de0575f5a",
-                  "0404c6184b3bed784249954789922188bdf125d1"
+                  115881,
+                  "495db881e79aea5a7d75bbe0b0a7d7f2321cab99571a2d2395f980ed41c75f5c",
+                  "101c4b67976c8f79606ee70d7e2a7c91683ed66f"
               ],
               "tools/test_semgrep_security3_qualification.py": [
-                  22267,
-                  "a4d78ec87ff0b66a7a7022fee9a7fe396e85155c67830566cfa0111d563eac31",
-                  "0c9e7a24543ce2f817dac3c51ca43d0cb2d1293c"
+                  23825,
+                  "5b01915ef3d8a5307d4cd6f46a7cd5f9dad5be5d3ee918ff03eb624884a64a45",
+                  "80af864eca8d11dc4ef0d40a0c67e03055bbfc23"
               ],
               "tools/semgrep_security3_wcmatch_probe.py": [
                   7836,
@@ -108,6 +108,7 @@ jobs:
               "test_manifest_exact_refusal",
               "test_names_and_file_prefixes_refused",
               "test_owner_manual_dispatch_metadata",
+              "test_pip_check_diagnostic_closed_retired_capture",
               "test_prior_actual_selected_lock_reconstruction",
               "test_record_coverage_and_digest",
               "test_regenerated_record_execute_class_is_not_wheel_input_mode",
@@ -278,6 +279,41 @@ jobs:
               return lines
 
 
+          def pip_check_diagnostic(out):
+              need(len(out) <= 4096 and out.endswith(b"\n"))
+              lines = out.decode("ascii").splitlines()
+              need(len(lines) == 1 and lines[0].startswith("FLITZ_SECURITY3_PIP_CHECK_HOLD "))
+              row = decode(lines[0].split(" ", 1)[1])
+              need(set(row) == {"schema", "phase", "rc", "stdout", "stderr", "no_broken_marker", "child_markers",
+                                "missing_lines", "conflicting_lines", "unsupported_lines", "actor_frames",
+                                "unknown_frames", "frames_truncated", "known_predicates",
+                                "install_attempted", "scanner", "production"}
+                   and row["schema"] == "FLITZ_SECURITY3_PIP_CHECK_HOLD_R1"
+                   and row["phase"] in {"child-capture", "child-marker", "child-result"}
+                   and row["install_attempted"] is True and row["scanner"] == row["production"] == "NO"
+                   and type(row["rc"]) is int and -255 <= row["rc"] <= 255)
+              for key in ("stdout", "stderr"):
+                  pin = row[key]
+                  need(type(pin) is list and len(pin) == 2 and type(pin[0]) is int and 0 <= pin[0] <= 2097152
+                       and type(pin[1]) is str and re.fullmatch(r"[a-f0-9]{64}", pin[1]) is not None)
+              for key in ("child_markers", "missing_lines", "conflicting_lines", "unsupported_lines", "unknown_frames"):
+                  need(type(row[key]) is int and 0 <= row[key] <= 2097152)
+              need(type(row["no_broken_marker"]) is bool and type(row["frames_truncated"]) is bool
+                   and type(row["actor_frames"]) is list and len(row["actor_frames"]) <= 16)
+              frames = {"main", "child_mode", "metadata_only_guard", "verify", "finish", "audit", "audit_finished",
+                        "verify_stdlib", "require", "install_pip_path", "<module>"}
+              for frame in row["actor_frames"]:
+                  need(type(frame) is list and len(frame) == 2 and type(frame[0]) is int and 1 <= frame[0] <= 999999
+                       and type(frame[1]) is str and frame[1] in frames)
+              predicates = {"candidate-module", "candidate-import-attempt", "candidate-root-roster",
+                            "metadata-location", "pip-return", "offline-audit", "stdlib-repeat",
+                            "venv-environment", "optional-ipv6"}
+              need(type(row["known_predicates"]) is list and len(row["known_predicates"]) <= len(predicates)
+                   and all(type(value) is str and value in predicates for value in row["known_predicates"])
+                   and len(set(row["known_predicates"])) == len(row["known_predicates"]))
+              return lines[0]
+
+
           def closure_diagnostic(out):
               need(len(out) <= 4096 and out.endswith(b"\n"))
               lines = out.decode("ascii").splitlines()
@@ -378,10 +414,10 @@ jobs:
                   rows = re.findall(r"^(test_[A-Za-z0-9_]+) \(tools\.test_semgrep_security3_qualification"
                                     r"\.QualificationPureTests\.\1\) \.\.\. ok$", err.decode("utf-8"), re.MULTILINE)
                   need(rc == 0 and not out and rows == TESTS
-                       and re.search(r"^Ran 17 tests in [0-9.]+s$", err.decode("utf-8"), re.MULTILINE)
+                       and re.search(r"^Ran 18 tests in [0-9.]+s$", err.decode("utf-8"), re.MULTILINE)
                        and err.decode("utf-8").rstrip().endswith("\nOK") and not list(cache.iterdir())
                        and source_state(source, closed) == original)
-                  print("FLITZ_SECURITY3_HOSTED_AUTHORED_PURE tests=17 state=PASS candidate_install=NO scanner=NO", flush=True)
+                  print("FLITZ_SECURITY3_HOSTED_AUTHORED_PURE tests=18 state=PASS candidate_install=NO scanner=NO", flush=True)
                   phase = "qualification"
                   install_state = "MAY_HAVE_BEEN_ATTEMPTED"
                   work = Path(tempfile.mkdtemp(prefix="flitz-semgrep-security3-qualification-", dir=runner_temp))
@@ -405,8 +441,10 @@ jobs:
                   ):
                       print(out.decode("ascii").rstrip("\n"), flush=True)
                       return 78
-                  if rc == 78 and not err and out.startswith(b"FLITZ_SECURITY3_INSTALL_CLOSURE_HOLD "):
-                      diagnostic = closure_diagnostic(out)
+                  if rc == 78 and not err and out.startswith((b"FLITZ_SECURITY3_INSTALL_CLOSURE_HOLD ",
+                                                                  b"FLITZ_SECURITY3_PIP_CHECK_HOLD ")):
+                      diagnostic = (pip_check_diagnostic(out) if out.startswith(b"FLITZ_SECURITY3_PIP_CHECK_HOLD ")
+                                    else closure_diagnostic(out))
                       phase = "post-source"
                       need(source_state(source, closed) == original
                            and all(read_role(root / name, expected)[1] == before[name] for name, expected in ROLES.items())
