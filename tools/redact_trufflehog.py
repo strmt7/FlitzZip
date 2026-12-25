@@ -4,6 +4,7 @@ import argparse
 import gzip
 import hashlib
 import io
+import ipaddress
 import json
 import os
 import re
@@ -14,6 +15,7 @@ import tarfile
 import zipfile
 from pathlib import Path
 from typing import BinaryIO, TextIO
+from urllib.parse import urlsplit
 
 if __package__:
     from .executable_path import executable_path
@@ -313,6 +315,93 @@ def canonical_git_path(path: str) -> bool:
     )
 
 
+def uri_source_path_shape(path: str) -> str:
+    """Classify path structure, not the content or authority of a source role."""
+    if not canonical_git_path(path):
+        return "UNASSESSED"
+    group = source_group(path)
+    name = path.rsplit("/", 1)[-1].casefold()
+    if group == "tests" or (
+        group == "tools" and (name.startswith("test_") or name.endswith(("_test.py", ".tests.ps1", "_tests.ps1")))
+    ):
+        return "TEST_PATH_SHAPE"
+    if group == "tools" and name.endswith((".py", ".ps1", ".psm1", ".sh", ".bat", ".cmd")):
+        return "TOOL_SOURCE_PATH_SHAPE"
+    return "OTHER_PATH_SHAPE"
+
+
+def uri_literal_structure(literal: bytes) -> tuple[str, str]:
+    """Recognize bounded HTTP(S) syntax; never resolve or verify a host or credential."""
+    invalid = ("MALFORMED_OR_UNSUPPORTED", "UNASSESSED")
+    if not 0 < len(literal) <= MAX_SOURCE_LITERAL_BYTES:
+        return invalid
+    try:
+        text = literal.decode("ascii")
+        if re.fullmatch(r"[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]+", text) is None or re.search(
+            r"%(?![0-9A-Fa-f]{2})", text
+        ):
+            return invalid
+        parsed = urlsplit(text)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc or parsed.netloc.count("@") > 1:
+            return invalid
+        authority = parsed.netloc.rsplit("@", 1)[-1]
+        if authority.startswith("["):
+            if re.fullmatch(r"\[[0-9A-Fa-f:.]+\](?::[0-9]+)?", authority) is None:
+                return invalid
+        elif re.fullmatch(r"[A-Za-z0-9.-]+(?::[0-9]+)?", authority) is None:
+            return invalid
+        if (
+            "@" in parsed.netloc
+            and re.fullmatch(r"[A-Za-z0-9._~!$&'()*+,;=:%-]*", parsed.netloc.partition("@")[0]) is None
+        ):
+            return invalid
+        hostname = parsed.hostname
+        if not hostname or "%" in hostname:
+            return invalid
+        # Reading the property also validates the optional decimal port and extent.
+        if parsed.port is not None and not 1 <= parsed.port <= 65535:
+            return invalid
+        host = hostname.lower()
+        try:
+            address = ipaddress.ip_address(host)
+        except ValueError:
+            normalized = host.removesuffix(".")
+            if len(normalized) > 253 or not all(
+                re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label) for label in normalized.split(".")
+            ):
+                return invalid
+            if normalized == "localhost" or normalized.endswith(".localhost"):
+                host_class = "LOOPBACK"
+            elif normalized.rsplit(".", 1)[-1] in ("test", "invalid", "example") or any(
+                normalized == suffix or normalized.endswith("." + suffix)
+                for suffix in ("example.com", "example.net", "example.org")
+            ):
+                host_class = "RESERVED_NAME"
+            else:
+                host_class = "OTHER_HOST"
+        else:
+            if address.is_loopback:
+                host_class = "LOOPBACK"
+            elif any(
+                address in ipaddress.ip_network(network)
+                for network in ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "2001:db8::/32")
+            ):
+                host_class = "DOCUMENTATION_ADDRESS"
+            else:
+                host_class = "OTHER_HOST"
+        if parsed.username is None:
+            shape = "HTTP_NO_USERINFO"
+        elif parsed.username and parsed.password:
+            shape = "HTTP_USER_AND_PASSWORD"
+        elif parsed.username and parsed.password is None:
+            shape = "HTTP_USER_ONLY"
+        else:
+            shape = "HTTP_OTHER_USERINFO"
+        return shape, host_class
+    except (UnicodeError, ValueError):
+        return invalid
+
+
 class UnresolvedSourceReceipt:
     """Private, value-free source observations for exact unresolved review occurrences."""
 
@@ -458,6 +547,9 @@ class UnresolvedSourceReceipt:
             and any(hashlib.sha256(literal).hexdigest() == review["raw_v2_sha256"] for review in matches),
             "current_state": "UNASSESSED",
             "literal_state": "UNASSESSED",
+            "uri_structure": "UNASSESSED",
+            "uri_host_class": "UNASSESSED",
+            "uri_source_path_shape": "UNASSESSED",
         }
         self.rows.append(row)
         try:
@@ -485,6 +577,13 @@ class UnresolvedSourceReceipt:
             elif current[1] == "blob":
                 present = historic == current or literal in self.blob(current)
                 row["literal_state"] = "BOTH_DIRECT" if present else "HISTORICAL_ONLY_DIRECT"
+            if row["detector_id"] == 17 and row["literal_state"] in (
+                "BOTH_DIRECT",
+                "HISTORICAL_ONLY_DIRECT",
+                "HISTORICAL_DIRECT_PATH_ABSENT",
+            ):
+                row["uri_structure"], row["uri_host_class"] = uri_literal_structure(literal)
+                row["uri_source_path_shape"] = uri_source_path_shape(path)
         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
             # Preserve the original unresolved review verdict; no raw path,
             # object identity, value or exception is ever serialized.
@@ -495,10 +594,11 @@ class UnresolvedSourceReceipt:
         if not stable:
             for row in self.rows:
                 row["current_state"] = row["literal_state"] = "UNASSESSED"
+                row["uri_structure"] = row["uri_host_class"] = row["uri_source_path_shape"] = "UNASSESSED"
         if self.total != self.review.total - self.review.reviewed:
             raise ValueError("Unresolved source observation count differs")
         report = {
-            "schema": 1,
+            "schema": 2,
             "head_stable": stable,
             "total_unresolved": self.total,
             "omitted": self.total - len(self.rows),
