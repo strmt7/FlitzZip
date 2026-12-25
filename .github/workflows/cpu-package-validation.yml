@@ -2,6 +2,17 @@ name: cpu-package-validation
 
 on:
   workflow_dispatch:
+    inputs:
+      portable_only:
+        description: Explicit internal CPU portable GUI and CLI trial only; MSI remains unassessed
+        type: boolean
+        default: false
+        required: false
+      expected_main:
+        description: Exact current main SHA required for an owner portable-only trial
+        type: string
+        default: ''
+        required: false
   push:
     branches: [main]
     paths: &package-inputs
@@ -132,6 +143,30 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Require exact owner portable-only trial
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.portable_only }}
+        shell: pwsh
+        env:
+          FLITZ_EXPECTED_MAIN: ${{ inputs.expected_main }}
+          FLITZ_PUBLIC_REPOSITORY: ${{ toJSON(github.event.repository.private) == 'false' }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_REPOSITORY -cne 'strmt7/FlitzZip' -or
+              $env:GITHUB_ACTOR -cne 'strmt7' -or $env:GITHUB_TRIGGERING_ACTOR -cne 'strmt7' -or
+              $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch' -or $env:GITHUB_RUN_ATTEMPT -cne '1' -or
+              $env:GITHUB_REF -cne 'refs/heads/main' -or $env:FLITZ_PUBLIC_REPOSITORY -cne 'true' -or
+              $env:GITHUB_WORKFLOW_REF -cne 'strmt7/FlitzZip/.github/workflows/cpu-package-validation.yml@refs/heads/main' -or
+              $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_OS -cne 'Windows' -or
+              $env:RUNNER_ARCH -cne 'X64' -or
+              $env:GITHUB_SHA -cnotmatch '^[0-9a-f]{40}$' -or
+              $env:GITHUB_WORKFLOW_SHA -cne $env:GITHUB_SHA -or $env:FLITZ_EXPECTED_MAIN -cne $env:GITHUB_SHA) {
+              throw 'HOLD: explicit owner exact-main portable-only internal trial admission failed.'
+          }
+          $head = @(git rev-parse --verify HEAD)
+          if ($LASTEXITCODE -ne 0 -or $head.Count -ne 1 -or $head[0] -cne $env:FLITZ_EXPECTED_MAIN) {
+              throw 'HOLD: portable-only trial checkout does not match expected main.'
+          }
+          Write-Output 'FLITZ_CPU_PORTABLE_OWNER_TRIAL state=ADMITTED scope=HOSTED_INTERNAL expected_main=EXACT upload_binary=NO'
       - name: Build internal CPU validation binaries
         shell: pwsh
         run: tools/build.ps1 -Configuration Release -CpuOnlyValidation -MsiInstallScope perMachine
@@ -205,6 +240,48 @@ jobs:
         env:
           PORTABLE_GUI_FORMAT: Cab
         run: *portable-gui-preview
+      - name: Declare the verified portable-only trial scope
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.portable_only }}
+        shell: pwsh
+        env:
+          FLITZ_EXPECTED_MAIN: ${{ inputs.expected_main }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          . ./tools/version.ps1
+          . ./tools/package_runtime.ps1
+          $head = @(git rev-parse --verify HEAD)
+          if ($LASTEXITCODE -ne 0 -or $head.Count -ne 1 -or $head[0] -cne $env:FLITZ_EXPECTED_MAIN -or
+              $env:FLITZ_EXPECTED_MAIN -cne $env:GITHUB_SHA) {
+              throw 'HOLD: portable-only trial checkout changed.'
+          }
+          $records = @(Get-ChildItem -Path 'out/cpu-portable-distribution-*/result.json')
+          if ($records.Count -ne 1 -or $records[0].Length -le 0 -or $records[0].Length -gt 65536) {
+              throw 'HOLD: exact one bounded portable-only receipt required.'
+          }
+          $record = Get-Content -LiteralPath $records[0].FullName -Raw | ConvertFrom-Json
+          $version = Resolve-FlitzZipProjectVersion -RepoRoot (Get-Location).Path
+          if ($record.schema -cne 'flitzzip.cpu-portable-distribution.v1' -or
+              $record.sourceCommit -cne $env:GITHUB_SHA -or $record.version -cne $version -or
+              $record.passed -isnot [bool] -or !$record.passed -or $record.scope -cne 'portable-only' -or
+              $record.msiValidation -cne 'HOLD_UNASSESSED' -or
+              @($record.verifiedConsumers).Count -ne 1 -or $record.verifiedConsumers[0] -cne 'portable' -or
+              $record.payloadFiles -lt 1 -or $record.payloadFiles -gt 4096 -or
+              $record.portableSha256 -cnotmatch '^[0-9a-f]{64}$' -or
+              $record.guiSha256 -cnotmatch '^[0-9a-f]{64}$' -or $record.cliSha256 -cnotmatch '^[0-9a-f]{64}$') {
+              throw 'HOLD: portable-only receipt, source, products or unassessed MSI scope is not exact.'
+          }
+          $base = Get-FlitzZipPackageBase -PackageVersion $version
+          $archive = Join-Path (Get-Location) "out/$base-portable.zip"
+          if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ine $record.portableSha256) {
+              throw 'HOLD: portable archive digest changed.'
+          }
+          foreach ($name in @('desktop-smoke.log', 'desktop-smoke-cab.log')) {
+              $log = Get-Item -LiteralPath (Join-Path $records[0].Directory.FullName $name)
+              if ($log -isnot [IO.FileInfo] -or $log.Length -le 0 -or $log.Length -gt 1048576) {
+                  throw 'HOLD: bounded package-bound GUI smoke log required.'
+              }
+          }
+          Write-Output 'FLITZ_CPU_PORTABLE_OWNER_TRIAL state=OBSERVED cpu=YES cli_restore=YES gui_flzip=YES gui_cab=YES msi=HOLD_UNASSESSED hip=UNASSESSED sac_on=UNASSESSED shipping=NO binary_upload=NO'
       - name: Retain portable-only validation evidence
         if: always() && hashFiles('out/cpu-portable-distribution-*/*.log', 'out/cpu-portable-distribution-*/result.json') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -217,15 +294,17 @@ jobs:
           retention-days: 7
           if-no-files-found: error
       - name: Require reviewed zero-fee WiX binary eligibility
-        if: always() && !cancelled()
+        if: ${{ always() && !cancelled() && !(github.event_name == 'workflow_dispatch' && inputs.portable_only) }}
         shell: pwsh
         run: |
           throw 'HOLD: WiX binary OSMF terms do not establish unconditional zero-fee commercial eligibility; MSI validation is unassessed.'
       - name: Set up the WiX runtime
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.portable_only) }}
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '8.0.427'
       - name: Create the validation ZIP and MSI
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.portable_only) }}
         shell: pwsh
         env:
           # Repository authorization for pinned validation tooling is recorded in the operating guide.
@@ -234,9 +313,11 @@ jobs:
           tools/install_wix.ps1
           tools/package.ps1 -Configuration Release -AllowCpuValidationPackage -CreateMsi
       - name: Restore from both packages, repair and uninstall
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.portable_only) }}
         shell: pwsh
         run: tools/test_cpu_distribution.ps1 -DisposableMachine
       - name: Exercise restore decisions from the qualified portable GUI
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.portable_only) }}
         shell: pwsh
         run: |
           . ./tools/version.ps1
@@ -276,7 +357,7 @@ jobs:
               }
           }
       - name: Retain transaction logs and package digests
-        if: always() && hashFiles('out/cpu-distribution-*/*.log', 'out/cpu-distribution-*/result.json') != ''
+        if: ${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.portable_only) && hashFiles('out/cpu-distribution-*/*.log', 'out/cpu-distribution-*/result.json') != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cpu-distribution-evidence-${{ github.sha }}
@@ -288,6 +369,7 @@ jobs:
           if-no-files-found: error
 
   cpu-research:
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.portable_only) }}
     name: Exercise independent CPU research
     runs-on: windows-2022
     timeout-minutes: 30
