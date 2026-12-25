@@ -10,6 +10,7 @@ import os
 import re
 import runpy
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -865,6 +866,59 @@ class UnresolvedSourceReceiptTests(unittest.TestCase):
         ):
             self.assertEqual(redactor.uri_source_path_shape(path), kind)
 
+    def test_exact_authored_uri_negative_control(self):
+        # The existing original Semgrep test is read as inert bytes only.
+        # Its actual URI is neither copied into this test nor printed.
+        path = Path(__file__).resolve().with_name(Path(redactor.URI_FIXTURE_PATH).name)
+        self.assertTrue(path.resolve(strict=True) == path and not path.is_symlink())
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0))
+
+        def file_stamp(info):
+            return (
+                info.st_dev,
+                info.st_ino,
+                info.st_size,
+                info.st_mode,
+                info.st_nlink,
+                info.st_mtime_ns,
+                info.st_ctime_ns,
+            )
+
+        with os.fdopen(fd, "rb") as stream:
+            before = os.fstat(stream.fileno())
+            self.assertTrue(stat.S_ISREG(before.st_mode) and before.st_nlink == 1)
+            body = stream.read(redactor.URI_FIXTURE_BODY[0] + 1)
+            after = os.fstat(stream.fileno())
+        self.assertTrue(file_stamp(before) == file_stamp(after) == file_stamp(path.stat()))
+        self.assertTrue((len(body), hashlib.sha256(body).hexdigest()) == redactor.URI_FIXTURE_BODY)
+        tree = ast.parse(body.decode("utf-8", "strict"))
+        owner = next(
+            node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "QualificationPureTests"
+        )
+        method = next(
+            node
+            for node in owner.body
+            if isinstance(node, ast.FunctionDef) and node.name == "test_route_admission_without_network"
+        )
+        literal_node = method.body[2].iter.elts[2].values[0]
+        self.assertTrue(isinstance(literal_node, ast.Constant) and type(literal_node.value) is str)
+        literal = literal_node.value.encode("utf-8")
+        line = literal_node.lineno
+        expected = redactor.URI_FIXTURE_STATE
+        admit = redactor.authored_uri_fixture
+        role = redactor.URI_FIXTURE_PATH
+        self.assertEqual(admit(role, body, body, literal, line), expected)
+        self.assertEqual(admit(role, b"# historical revision\n" + body, body, literal, line + 1), expected)
+        for args in (
+            ("tools/test_other.py", body, body, literal, line),
+            (role, body, body + b"\n", literal, line),
+            (role, body, body, literal[:-1], line),
+            (role, body, body, literal, line + 10),
+            (role, body + b"\n# " + literal + b"\n", body, literal, line),
+            (role, body.replace(b"validated_proxy_routes(bad)", b"other_control(bad)"), body, literal, line),
+        ):
+            self.assertEqual(admit(*args), "UNASSESSED")
+
     def test_exact_private_source_join(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work).resolve()
@@ -925,7 +979,8 @@ class UnresolvedSourceReceiptTests(unittest.TestCase):
                 self.assertFalse(result["head_stable"])
                 expected = [("UNASSESSED", "UNASSESSED")] * 6
             self.assertEqual([(row["current_state"], row["literal_state"]) for row in result["rows"]], expected)
-            self.assertEqual(result["schema"], 2)
+            self.assertEqual(result["schema"], 3)
+            self.assertTrue(all(row["uri_fixture_identity"] == "UNASSESSED" for row in result["rows"]))
             for i, row in enumerate(result["rows"]):
                 if sys.platform == "linux" and i < 3:
                     shape, host = redactor.uri_literal_structure(FIXTURE_PRIVATE.encode())
@@ -970,6 +1025,7 @@ class UnresolvedSourceReceiptTests(unittest.TestCase):
             self.assertTrue(
                 all(
                     row["uri_structure"] == row["uri_host_class"] == row["uri_source_path_shape"] == "UNASSESSED"
+                    and row["uri_fixture_identity"] == "UNASSESSED"
                     for row in result["rows"]
                 )
             )
