@@ -32,8 +32,7 @@ struct SearchResult {
 };
 
 inline void validate_options(Options o) {
-    if (o.precision < 8U || o.precision > 16U || o.context_bits > 8U ||
-        o.segment_shift < 8U || o.segment_shift > 12U) {
+    if (o.precision < 8U || o.precision > 16U || o.context_bits > 8U || o.segment_shift < 8U || o.segment_shift > 12U) {
         throw std::invalid_argument("reference options");
     }
 }
@@ -70,8 +69,7 @@ inline Row normalize(const Row& counts, unsigned precision) {
         std::array<bool, 256U> fixed{};
         bool any = false;
         for (std::size_t symbol = 0U; symbol < counts.size(); ++symbol) {
-            fixed[symbol] = active[symbol] &&
-                            std::uint64_t{counts[symbol]} * remaining_mass < remaining_count;
+            fixed[symbol] = active[symbol] && std::uint64_t{counts[symbol]} * remaining_mass < remaining_count;
             any = any || fixed[symbol];
         }
         if (!any) {
@@ -119,8 +117,7 @@ inline Row normalize(const Row& counts, unsigned precision) {
     }
     std::uint32_t check = 0U;
     for (std::size_t symbol = 0U; symbol < counts.size(); ++symbol) {
-        if ((counts[symbol] == 0U) != (frequencies[symbol] == 0U) ||
-            frequencies[symbol] > target - check) {
+        if ((counts[symbol] == 0U) != (frequencies[symbol] == 0U) || frequencies[symbol] > target - check) {
             throw std::logic_error("reference frequency mass");
         }
         check += frequencies[symbol];
@@ -143,8 +140,8 @@ struct Model {
 inline std::uint32_t sample(std::byte value) noexcept {
     return std::to_integer<std::uint32_t>(value);
 }
-inline std::size_t context(std::span<const std::byte> source, std::size_t i,
-                           std::size_t begin, Options options) noexcept {
+inline std::size_t context(std::span<const std::byte> source, std::size_t i, std::size_t begin,
+                           Options options) noexcept {
     return (i == begin ? 0U : sample(source[i - 1U])) >> (8U - options.context_bits);
 }
 inline void word(Bytes& bytes, std::uint32_t value, unsigned width) {
@@ -179,8 +176,7 @@ inline Bytes encode_segment(std::span<const std::byte> source, std::size_t begin
             ++emitted;
         }
         // Independent exact integer division, not the device's reciprocal.
-        const auto next = std::uint64_t{state / frequency} * scale +
-                          state % frequency + model.prefix[symbol];
+        const auto next = std::uint64_t{state / frequency} * scale + state % frequency + model.prefix[symbol];
         if (next < kLower || next >= kUpper) {
             throw std::logic_error("reference state bound");
         }
@@ -250,10 +246,9 @@ inline std::optional<Bytes> encode(std::span<const std::byte> source, Options op
     }
     Bytes payload;
     payload.reserve(header + streams.size());
-    payload.insert(payload.end(), {static_cast<std::byte>(options.precision),
-                                   static_cast<std::byte>(options.context_bits),
-                                   static_cast<std::byte>(options.segment_shift),
-                                   static_cast<std::byte>(present - 1U)});
+    payload.insert(payload.end(),
+                   {static_cast<std::byte>(options.precision), static_cast<std::byte>(options.context_bits),
+                    static_cast<std::byte>(options.segment_shift), static_cast<std::byte>(present - 1U)});
     for (std::size_t row = 0U; row < models.size(); ++row) {
         const auto& model = models[row];
         if (model.alphabet == 0U) {
@@ -284,8 +279,8 @@ inline std::optional<Bytes> encode(std::span<const std::byte> source, Options op
     return payload;
 }
 
-inline std::optional<SearchResult> encode_best(std::span<const std::byte> source,
-                                                std::span<const Options> candidates, std::size_t limit) {
+inline std::optional<SearchResult> encode_best(std::span<const std::byte> source, std::span<const Options> candidates,
+                                               std::size_t limit) {
     validate_source(source, limit);
     if (candidates.size() > kMaxCandidates) {
         throw std::invalid_argument("reference candidate count");
