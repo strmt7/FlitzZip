@@ -819,6 +819,52 @@ class UnresolvedSourceReceiptTests(unittest.TestCase):
             subprocess.run(["git", *args], cwd=root, env=environment, capture_output=True, check=True, timeout=15)
         return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, timeout=10).decode().strip()
 
+    def test_uri_literal_structure_and_path_shape(self):
+        from urllib.parse import urlunsplit
+
+        def uri(netloc, scheme="https"):
+            return urlunsplit((scheme, netloc, "/synthetic", "", "")).encode()
+
+        # Only inert authored syntax controls; no endpoint contact or credential use.
+        for netloc, shape, host in (
+            ("example.invalid", "HTTP_NO_USERINFO", "RESERVED_NAME"),
+            ("fixture@sub.example.net", "HTTP_USER_ONLY", "RESERVED_NAME"),
+            ("fixture:placeholder@127.0.0.1", "HTTP_USER_AND_PASSWORD", "LOOPBACK"),
+            ("fixture:placeholder@[::1]:443", "HTTP_USER_AND_PASSWORD", "LOOPBACK"),
+            ("fixture:placeholder@192.0.2.1", "HTTP_USER_AND_PASSWORD", "DOCUMENTATION_ADDRESS"),
+            ("fixture:placeholder@[2001:db8::1]", "HTTP_USER_AND_PASSWORD", "DOCUMENTATION_ADDRESS"),
+            ("fixture:@sub.localhost.", "HTTP_OTHER_USERINFO", "LOOPBACK"),
+            ("fixture:placeholder@other-host", "HTTP_USER_AND_PASSWORD", "OTHER_HOST"),
+        ):
+            with self.subTest(shape=shape, host=host):
+                self.assertEqual(redactor.uri_literal_structure(uri(netloc)), (shape, host))
+        for value in (
+            uri("example.invalid", "ftp"),
+            uri("fixture@@example.invalid"),
+            uri("example.invalid:0"),
+            uri("example.invalid:65536"),
+            uri("example.invalid:"),
+            uri("example.invalid%40"),
+            uri("[::1%25zone]"),
+            uri("[::1]extra"),
+            uri("bad_host"),
+            uri("example.invalid") + b"\r",
+            uri("example.invalid") + b"\\",
+            uri("example.invalid") + b"%z0",
+            b"\xff",
+            b"",
+        ):
+            self.assertEqual(redactor.uri_literal_structure(value), ("MALFORMED_OR_UNSUPPORTED", "UNASSESSED"))
+        for path, kind in (
+            ("tests/fixture.py", "TEST_PATH_SHAPE"),
+            ("tools/test_fixture.py", "TEST_PATH_SHAPE"),
+            ("tools/Foo.Tests.ps1", "TEST_PATH_SHAPE"),
+            ("tools/fixture.py", "TOOL_SOURCE_PATH_SHAPE"),
+            ("docs/fixture.md", "OTHER_PATH_SHAPE"),
+            ("../bad", "UNASSESSED"),
+        ):
+            self.assertEqual(redactor.uri_source_path_shape(path), kind)
+
     def test_exact_private_source_join(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work).resolve()
@@ -879,6 +925,17 @@ class UnresolvedSourceReceiptTests(unittest.TestCase):
                 self.assertFalse(result["head_stable"])
                 expected = [("UNASSESSED", "UNASSESSED")] * 6
             self.assertEqual([(row["current_state"], row["literal_state"]) for row in result["rows"]], expected)
+            self.assertEqual(result["schema"], 2)
+            for i, row in enumerate(result["rows"]):
+                if sys.platform == "linux" and i < 3:
+                    shape, host = redactor.uri_literal_structure(FIXTURE_PRIVATE.encode())
+                    self.assertEqual((row["uri_structure"], row["uri_host_class"]), (shape, host))
+                    self.assertEqual(row["uri_source_path_shape"], "OTHER_PATH_SHAPE")
+                else:
+                    self.assertEqual(
+                        (row["uri_structure"], row["uri_host_class"], row["uri_source_path_shape"]),
+                        ("UNASSESSED", "UNASSESSED", "UNASSESSED"),
+                    )
             first = result["rows"][0]
             self.assertEqual(first["known_review_cohort_mask"], 1)
             self.assertTrue(first["known_review_path"] and first["known_review_line"] and first["known_review_digest"])
@@ -910,6 +967,12 @@ class UnresolvedSourceReceiptTests(unittest.TestCase):
             self.assertFalse(result["head_stable"])
             self.assertEqual((result["total_unresolved"], result["omitted"], len(result["rows"])), (3, 1, 2))
             self.assertTrue(all(row["current_state"] == row["literal_state"] == "UNASSESSED" for row in result["rows"]))
+            self.assertTrue(
+                all(
+                    row["uri_structure"] == row["uri_host_class"] == row["uri_source_path_shape"] == "UNASSESSED"
+                    for row in result["rows"]
+                )
+            )
 
     def test_only_unresolved_review_record_enters_join(self):
         records = [finding(), finding()]

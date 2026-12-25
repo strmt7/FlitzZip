@@ -811,7 +811,7 @@ jobs:
                   "schema", "head_stable", "total_unresolved", "omitted", "rows",
               }:
                   reject()
-              if type(report["schema"]) is not int or report["schema"] != 1 or type(report["head_stable"]) is not bool:
+              if type(report["schema"]) is not int or report["schema"] != 2 or type(report["head_stable"]) is not bool:
                   reject()
               if number(report["total_unresolved"], 100000) != unresolved or not isinstance(report["rows"], list):
                   reject()
@@ -825,6 +825,7 @@ jobs:
                       "known_review_path", "known_review_cohort_mask", "known_review_line", "known_review_digest",
                       "literal_admitted",
                       "current_state", "literal_state",
+                      "uri_structure", "uri_host_class", "uri_source_path_shape",
                   }:
                       reject()
                   detector = number(row["detector_id"], (1 << 63) - 1)
@@ -859,6 +860,22 @@ jobs:
                           or literal == "HISTORICAL_DIRECT_PATH_ABSENT" and current != "ABSENT_PATH"
                           or literal == "NOT_DIRECT_IN_HISTORICAL" and current in ("UNASSESSED", "HISTORICAL_UNAVAILABLE")):
                       reject()
+                  shape, host, path_shape = row["uri_structure"], row["uri_host_class"], row["uri_source_path_shape"]
+                  admitted_uri = (detector == 17 and report["head_stable"] and
+                                  literal in ("BOTH_DIRECT", "HISTORICAL_ONLY_DIRECT", "HISTORICAL_DIRECT_PATH_ABSENT"))
+                  if not admitted_uri:
+                      if (shape, host, path_shape) != ("UNASSESSED", "UNASSESSED", "UNASSESSED"):
+                          reject()
+                  else:
+                      if path_shape not in ("TEST_PATH_SHAPE", "TOOL_SOURCE_PATH_SHAPE", "OTHER_PATH_SHAPE"):
+                          reject()
+                      if shape == "MALFORMED_OR_UNSUPPORTED":
+                          if host != "UNASSESSED":
+                              reject()
+                      elif shape not in ("HTTP_NO_USERINFO", "HTTP_USER_AND_PASSWORD", "HTTP_USER_ONLY",
+                                         "HTTP_OTHER_USERINFO") or host not in (
+                              "LOOPBACK", "RESERVED_NAME", "DOCUMENTATION_ADDRESS", "OTHER_HOST"):
+                          reject()
                   bucket = seen_detectors.setdefault(detector, [0, 0, 0])
                   bucket[0] += 1
                   bucket[1] += int(row["verified"])
