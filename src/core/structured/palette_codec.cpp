@@ -436,12 +436,22 @@ using namespace palette_detail;
 std::optional<PalettePlan> select_palette_plan(std::span<const View> samples,
                                                std::span<const std::size_t> ordinary_sizes,
                                                const PaletteFrameEncoder& encode, std::size_t& frame_trials) {
-    const auto total = std::accumulate(samples.begin(), samples.end(), std::size_t{0},
-                                       [](std::size_t n, View sample) { return n + sample.size(); });
-    if (samples.empty() || samples.size() > 3U || ordinary_sizes.size() != samples.size() || total > 96U * 1024U) {
+    constexpr std::size_t sample_limit = 96U * 1024U;
+    if (samples.empty() || samples.size() > 3U || ordinary_sizes.size() != samples.size()) {
         throw std::invalid_argument("palette research sample geometry differs");
     }
-    auto best = std::accumulate(ordinary_sizes.begin(), ordinary_sizes.end(), std::size_t{0});
+    // Ordinary stored cost includes the raw fallback. Admit each source
+    // extent and its matching ordinary cost before arithmetic or callbacks.
+    std::size_t total = 0U;
+    std::size_t best = 0U;
+    for (std::size_t i = 0U; i < samples.size(); ++i) {
+        const auto size = samples[i].size();
+        if (size > sample_limit - total || ordinary_sizes[i] > size) {
+            throw std::invalid_argument("palette research sample geometry differs");
+        }
+        total += size;
+        best += ordinary_sizes[i];
+    }
     if (best < 256U) {
         return std::nullopt;
     }

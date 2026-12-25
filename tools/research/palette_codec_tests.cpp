@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 
 namespace flitzzip::research {
@@ -204,6 +205,69 @@ void test_palette_transforms() {
     }
     require(admitted == 540U && refused == 324U, "palette guarded cohort count differs");
     std::cout << "palette_partition_guarded_exact_checks=" << admitted << " refused=" << refused << '\n';
+
+    // Impossible sample geometry and ordinary costs must be rejected before
+    // arithmetic, palette counting or any call to the exclusive frame encoder.
+    constexpr std::size_t sample_limit = 96U * 1024U;
+    const Bytes bounded(sample_limit + 1U, std::byte{0x2a});
+    const View bounded_view(bounded);
+    const std::array<View, 1> one_sample{bounded_view.first(4096U)};
+    const std::array<View, 2> two_samples{bounded_view.first(4096U), bounded_view.subspan(4096U, 4096U)};
+    const std::array<View, 4> four_samples{one_sample[0], one_sample[0], one_sample[0], one_sample[0]};
+    const std::array<std::size_t, 0> no_costs{};
+    const std::array<std::size_t, 1> one_cost{4096U};
+    const std::array<std::size_t, 2> two_costs{4096U, 4096U};
+    const std::array<std::size_t, 4> four_costs{4096U, 4096U, 4096U, 4096U};
+    const std::array<View, 1> oversized{bounded_view};
+    const std::array<View, 2> over_total{bounded_view.first(64U * 1024U), bounded_view.last(32U * 1024U + 1U)};
+    const std::array<std::size_t, 1> over_ordinary{4097U};
+    const std::array<std::size_t, 1> maximum_ordinary{std::numeric_limits<std::size_t>::max()};
+    const std::array<std::size_t, 2> wrap_ordinary{std::numeric_limits<std::size_t>::max(),
+                                                   std::numeric_limits<std::size_t>::max()};
+    std::size_t callback_calls = 0U;
+    std::size_t frame_trials = 5U;
+    const PaletteFrameEncoder count_identity = [&](View bytes, NumericTransform) {
+        ++callback_calls;
+        return bytes;
+    };
+    unsigned sample_refusals = 0U;
+    const auto reject_sample = [&](std::span<const View> samples, std::span<const std::size_t> ordinary) {
+        bool caught = false;
+        try {
+            (void)select_palette_plan(samples, ordinary, count_identity, frame_trials);
+        } catch (const std::invalid_argument&) {
+            caught = true;
+        }
+        require(caught && callback_calls == 0U && frame_trials == 5U,
+                "palette invalid sample admitted or encoder was called");
+        ++sample_refusals;
+    };
+    reject_sample({}, no_costs);
+    reject_sample(four_samples, four_costs);
+    reject_sample(two_samples, one_cost);
+    reject_sample(oversized, one_cost);
+    reject_sample(over_total, two_costs);
+    reject_sample(one_sample, over_ordinary);
+    reject_sample(one_sample, maximum_ordinary);
+    reject_sample(two_samples, wrap_ordinary);
+    require(sample_refusals == 8U, "palette sample refusal census differs");
+
+    const std::array<View, 3> boundary{bounded_view.first(32U * 1024U), bounded_view.subspan(32U * 1024U, 32U * 1024U),
+                                       bounded_view.subspan(64U * 1024U, 32U * 1024U)};
+    const std::array<std::size_t, 3> zero_costs{};
+    const std::array<View, 1> empty_sample{View{}};
+    const std::array<std::size_t, 1> zero_cost{};
+    require(!select_palette_plan(boundary, zero_costs, count_identity, frame_trials) &&
+                !select_palette_plan(empty_sample, zero_cost, count_identity, frame_trials) && callback_calls == 0U &&
+                frame_trials == 5U,
+            "palette valid bounded small-incumbent controls differed");
+    const auto selected = select_palette_plan(one_sample, one_cost, count_identity, frame_trials);
+    require(selected && selected->width == 8U && selected->count == 1U &&
+                selected->values[0] == 0x2a2a2a2a2a2a2a2aULL && selected->residual == NumericMode::DeltaBitPlane &&
+                callback_calls == 6U && frame_trials == 11U,
+            "palette valid repeated sample or exact callback trials differed");
+    std::cout << "palette_sample_admission_refusals=" << sample_refusals
+              << " boundary_controls=2 exact_callback_trials=6\n";
 }
 
 // Purpose: Check packed token population counts across every supported palette size.

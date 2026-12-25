@@ -25,7 +25,9 @@ using PaletteFrameDecoder = std::function<void(std::span<const std::byte>, std::
 
 // Purpose: Choose frequent exact word patterns without a caller type hint.
 // Inputs: One to three aligned sample windows (at most 96 KiB total), their
-// ordinary stored sizes and an exclusive checksummed-frame encoder. Widths
+// ordinary stored sizes (including raw fallback, each no larger than its
+// sample) and an exclusive checksummed-frame encoder. Invalid sample counts,
+// extents or ordinary sizes throw before any encoder callback. Widths
 // 2/4/8, palette sizes 1/4/16, and delta/XOR bit planes are considered.
 // Outputs: At most one plan, requiring 20% palette coverage and 10% aggregate
 // sampled frame savings with majority wins; frame_trials counts actual calls.
