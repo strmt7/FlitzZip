@@ -1,0 +1,112 @@
+{
+  "schema": "flitz-native-candidate-policy/1",
+  "scope": "LZMA_OWNED_STREAMS_R2_7",
+  "repository": "strmt7/FlitzZip",
+  "objectFormat": "sha1",
+  "referenceBase": {
+    "commit": "a582654597f7a7cc64582e4be05dbae4b0352ae8",
+    "tree": "6322fe6437487afb0f21203febdb26254dff9dc2",
+    "projectedTree": "771195fadafffea2fa8f75f79596abb3ca9e510c",
+    "meaning": "Dated exact source projection; after normal trusted-main controller CAS the candidate's sole parent must be new current main, and tree must be independently recomputed. Dated tree is not future commit input."
+  },
+  "changes": [
+    {
+      "path": "cmake/NativeSdkEncoders.cmake",
+      "mode": "100644",
+      "old": {
+        "bytes": 7622,
+        "sha256": "47d66808e59a1a1f18cad0a166cd3f5ff8be7f313958898bbc329990fb45caf3",
+        "git": "117a54d1a204f8b816a6023530d1fd82a48c5221"
+      },
+      "new": {
+        "bytes": 10556,
+        "sha256": "f0b251dfff966fb84aeea75fc6daa26ed3fd2382c030fa41dd97fbb522e67060",
+        "git": "b6f458468dc90dd9b6a4aa802ee3bfc38d604ffc"
+      }
+    },
+    {
+      "path": "src/core/lzma2_codec.cpp",
+      "mode": "100644",
+      "old": {
+        "bytes": 7862,
+        "sha256": "5ec1ec8d88936daf33a0ccb8cc7b4bcb2f403240959151cf440acd2ed4cc1727",
+        "git": "860ced81f61fd9ef310e9006ecc73b6da23c3d93"
+      },
+      "new": {
+        "bytes": 8984,
+        "sha256": "8e48a6aaf63736eba11e7c78e542bc6f732bb51229ecf93ae9b600c3d824cc3a",
+        "git": "1b7a52aa03579ccb628f139991b3aa49339fb5ad"
+      }
+    },
+    {
+      "path": "tests/cpp/test_lzma2_codec.cpp",
+      "mode": "100644",
+      "old": {
+        "bytes": 14501,
+        "sha256": "8b97b33aea5315cdb4d68649e6f9ffd119e6323e5c7cc7ff7553f6772f81ca9a",
+        "git": "37a1693ba18d6b5726199bc5d48ea6799df73220"
+      },
+      "new": {
+        "bytes": 15079,
+        "sha256": "23c4e223dd8fe6bd2bb05cca8ece934be2516c4b7537d1b1bb29c38f5b77c0bf",
+        "git": "d0e1d1dd5d0af68ad9dbb7da81443625ad3661ef"
+      }
+    },
+    {
+      "path": "third_party/lzma_sdk/encoder_adaptations/LzFind.c",
+      "mode": "100644",
+      "old": null,
+      "new": {
+        "bytes": 42930,
+        "sha256": "994a18087de832b1105b77c5d52f8ac10ebd4710592e9898c1962d2db5052210",
+        "git": "294f1ab205a8bf30174c6cadc626bf55ead6f327"
+      }
+    },
+    {
+      "path": "third_party/lzma_sdk/encoder_adaptations/Lzma2Enc.c",
+      "mode": "100644",
+      "old": null,
+      "new": {
+        "bytes": 19847,
+        "sha256": "7b0aad461aa89ea7e675be8c65d5a12909fa30669308d6a94ad6bee5234a25f5",
+        "git": "515a8305c809f4460396ecde4f43c261ef4db93e"
+      }
+    },
+    {
+      "path": "third_party/lzma_sdk/encoder_adaptations/LzmaEnc.c",
+      "mode": "100644",
+      "old": null,
+      "new": {
+        "bytes": 81957,
+        "sha256": "9ab8799034447f550208784a1307bb8aac0ce8ff8a89fc2700e7c109b5329150",
+        "git": "3c764bdd426b2df33bb51e9dae7b155caf8c3111"
+      }
+    },
+    {
+      "path": "third_party/lzma_sdk/README.FLITZZIP.md",
+      "mode": "100644",
+      "old": {
+        "bytes": 6839,
+        "sha256": "bccc5f4cbe2034772c4d36a11b0eaff6aab6ec668c2028d208631ea684dd35d5",
+        "git": "f54ab92832d5129bac93f6e6f0d28a8242a6a7c0"
+      },
+      "new": {
+        "bytes": 9053,
+        "sha256": "e4fb2e4ebb6c83b999981b5a2ff3def20da03d94e817c30a5331dd381d04c28a",
+        "git": "1b1bad88cf4bc0e05eb81c1ce06d08b54d18df62"
+      }
+    }
+  ],
+  "guard": {
+    "phase": "WINDOWS_HOST_METADATA_ONLY",
+    "candidateObjectCreation": false,
+    "candidateFetch": false,
+    "nativeToolExecution": false,
+    "nativeActorQualified": false,
+    "ordinaryTransportQualified": false,
+    "completeDescendantSupervision": false,
+    "nativeFixtureQualified": false,
+    "fullProductQualified": false,
+    "publicArtifactUpload": false
+  }
+}

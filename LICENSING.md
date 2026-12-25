@@ -143,3 +143,22 @@ or independent grants, linked or combined works, or any third-party material.
 Existing independently applicable AGPL and other third-party terms remain.
 No title, combined distribution, commercial tool eligibility, scanner coverage
 or right to distribute third-party artifacts is implied by this source receipt.
+
+## First publication of native-candidate qualification metadata controller source
+
+Under the same [Flitz Noncommercial Source License 1.0](LICENSES/Flitz-Noncommercial-1.0.txt),
+Efstratios Mitridis makes available only the newly authored, copyrightable
+original expression he owns in these exact files:
+
+- [`.github/workflows/native-candidate-host-metadata.yml`](.github/workflows/native-candidate-host-metadata.yml)
+- [`tools/native_qualification/observe_native_host.ps1`](tools/native_qualification/observe_native_host.ps1)
+- [`tools/native_qualification/lzma-seven-candidate-policy.json`](tools/native_qualification/lzma-seven-candidate-policy.json)
+
+This addition is limited to the original metadata-controller expression. It
+does not claim ownership of Git, GitHub Actions, Microsoft APIs, Windows or
+toolchain components, protocol or format facts, candidate codec code, existing
+material, raw evidence, third-party notices, or independently applicable grants.
+No patent, trademark, runtime, signing or third-party distribution rights are
+implied. Existing AGPL and other applicable terms remain unchanged. The new
+controller observes fixed hosted tool metadata only; it neither qualifies nor
+executes a candidate codec, toolchain or native product.
