@@ -162,3 +162,21 @@ No patent, trademark, runtime, signing or third-party distribution rights are
 implied. Existing AGPL and other applicable terms remain unchanged. The new
 controller observes fixed hosted tool metadata only; it neither qualifies nor
 executes a candidate codec, toolchain or native product.
+
+## First publication of original MSIX development tooling
+
+Under the [Flitz Noncommercial Source License 1.0](LICENSES/Flitz-Noncommercial-1.0.txt),
+Efstratios Mitridis makes available only the newly authored, copyrightable
+original expression he owns in these exact development files:
+
+- [`tools/flitzzip_msix.py`](tools/flitzzip_msix.py)
+- [`tools/test_flitzzip_msix.py`](tools/test_flitzzip_msix.py)
+
+This scope excludes Microsoft manifest schemas and SDKs, Windows components,
+third-party tools, applications, libraries, dependencies, fixtures not owned by
+Efstratios Mitridis, data and independently granted rights. It does not apply to
+the FlitzZip application or its binary packages, change the existing AGPL-3.0
+application terms or third-party notices, establish ownership/title, or grant
+Store, package, signing or distribution rights. All prior notices and grants
+remain unchanged. The development tooling does not create, install or sign a
+package or waive any runtime or commercial-rights requirement.

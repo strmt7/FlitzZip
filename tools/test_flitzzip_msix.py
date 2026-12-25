@@ -1,0 +1,600 @@
+"""Synthetic-only tests for the FlitzZip MSIX development admission tool."""
+
+from __future__ import annotations
+
+import contextlib
+import copy
+import hashlib
+import io
+import json
+import os
+import struct
+import tempfile
+import unittest
+import xml.etree.ElementTree as ET
+import zlib
+from pathlib import Path
+
+import flitzzip_msix as msix
+
+# Independently stated current installed notice source roster. Fixture bodies
+# are authored dummy data, not a purported license receipt or redistributed SDK.
+NOTICE_NAMES = [
+    "LICENSE",
+    "third_party/miniz/LICENSE",
+    "third_party/bzip2/LICENSE",
+    "third_party/xz_embedded/COPYING",
+    "third_party/lzma_sdk/LICENSE",
+    "third_party/lz4/LICENSE",
+    "third_party/zstd/LICENSE",
+    "third_party/lhasa/COPYING.md",
+    "third_party/wimlib/COPYING.GPLv3.txt",
+    "third_party/wimlib/COPYING.txt",
+    "third_party/wimlib/COPYING.LGPL.txt",
+    "third_party/wimlib/COPYING.libdivsufsort-lite.txt",
+]
+LOGO_SIZES = {
+    "resources/brand/msix/StoreLogo.png": 50,
+    "resources/brand/msix/Square44x44Logo.png": 44,
+    "resources/brand/msix/Square150x150Logo.png": 150,
+}
+EXES = ("bin/FlitzZip.exe", "bin/flitzzip_cli.exe")
+DLL = "bin/libzstd.dll"
+RUNTIME = "flitzzip-runtime-dependencies.json"
+NOTICES = "licenses/license-notices.json"
+
+
+def encoded(value: object) -> bytes:
+    return json.dumps(value, sort_keys=True, separators=(",", ":")).encode("ascii")
+
+
+def sha(body: bytes) -> str:
+    return hashlib.sha256(body).hexdigest()
+
+
+def image_stub(dll: bool, machine: int = 0x8664) -> bytes:
+    # Metadata-only synthetic PE geometry, not an executable program.
+    data = bytearray(512)
+    data[:2] = b"MZ"
+    struct.pack_into("<I", data, 60, 64)
+    data[64:68] = b"PE\0\0"
+    struct.pack_into("<HHIIIHH", data, 68, machine, 1, 0, 0, 0, 240, 2 | (0x2000 if dll else 0))
+    struct.pack_into("<H", data, 88, 0x20B)
+    return bytes(data)
+
+
+def rgba_png(size: int) -> bytes:
+    def chunk(name: bytes, body: bytes) -> bytes:
+        return struct.pack(">I", len(body)) + name + body + struct.pack(">I", zlib.crc32(name + body))
+
+    pixels = (b"\0" + b"\x18\x39\x5a\xff" * size) * size
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(pixels))
+        + chunk(b"IEND", b"")
+    )
+
+
+def identity_input() -> dict:
+    return {
+        "schema": "flitz-msix-identity/1",
+        "origin": "synthetic-test",
+        "name": "Example.FlitzZip.Synthetic",
+        "publisher": "CN=NotARealStoreIdentity, O=Example & Test",
+        "publisher_display_name": "Synthetic Publisher",
+        "display_name": "Synthetic FlitzZip & Archive",
+        "package_version": "0.8.0",
+        "min_version": "10.0.22000.0",
+        "max_version_tested": "10.0.26100.0",
+    }
+
+
+def component_policy(path: str, body: bytes, license_name: str = "MIT") -> dict:
+    return {
+        "path": path,
+        "sha256": sha(body),
+        "components": [
+            {
+                "name": "Synthetic original fixture",
+                "license": license_name,
+                "mandatory_fee": False,
+                "rights_evidence_sha256": "1" * 64,
+            }
+        ],
+    }
+
+
+class MsixDevelopmentTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.workspace = Path(self.temp.name).resolve(strict=True)
+        self.root = self.workspace / "payload"
+        self.root.mkdir()
+        for name in EXES:
+            self.put(name, image_stub(False))
+        self.put(DLL, image_stub(True))
+        for name, size in LOGO_SIZES.items():
+            self.put(name, rgba_png(size))
+        for name in ("LICENSE", "README.md", "SECURITY.md", "CONTRIBUTING.md"):
+            self.put(name, ("Synthetic " + name).encode("ascii"))
+        for name in NOTICE_NAMES:
+            self.put("licenses/" + name, ("Synthetic " + name).encode("ascii"))
+        self.notices = {
+            "notices": [
+                {"title": "Synthetic " + str(i), "group": "Other", "source": name}
+                for i, name in enumerate(NOTICE_NAMES)
+            ]
+        }
+        self.put(NOTICES, encoded(self.notices))
+        self.runtime = {
+            "product": "FlitzZip",
+            "package_version": "0.8.0",
+            "platform": "windows-x64",
+            "gpu_backend": {"vendor": "AMD", "api": "HIP", "enabled": False, "arch": "release"},
+            "packaged_runtime_files": [
+                {
+                    "name": "libzstd.dll",
+                    "version": "1.5.7",
+                    "sha256": sha(image_stub(True)),
+                    "source_package_sha256": "2" * 64,
+                    "reason": "Synthetic codec compatibility role",
+                }
+            ],
+            "host_prerequisites": [],
+        }
+        self.put(RUNTIME, encoded(self.runtime))
+        self.policy = {
+            "schema": "flitz-msix-readiness/1",
+            "kind": "desktop-packed",
+            "version_rule": "desktop-unassessed",
+            "binary_components": [component_policy(name, image_stub(False)) for name in EXES]
+            + [component_policy(DLL, image_stub(True))],
+            "wim_compatibility": {"backend": "first-party-original", "parity_receipt_sha256": "3" * 64},
+            "host_prerequisites": [],
+        }
+        self.who = msix.identity(identity_input())
+
+    def put(self, name: str, body: bytes) -> None:
+        path = self.root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(body)
+
+    def fresh_inventory(self) -> dict:
+        value, _ = msix.observe(self.root)
+        return value
+
+    def validate(self, expected: object | None = None, policy: dict | None = None) -> dict:
+        return msix.validate(
+            self.root,
+            self.fresh_inventory() if expected is None else expected,
+            self.who,
+            msix.store_policy(self.policy if policy is None else policy),
+        )
+
+    def assert_hold(self, phrase: str, expected: object | None = None, policy: dict | None = None) -> None:
+        with self.assertRaisesRegex(msix.AdmissionError, phrase):
+            self.validate(expected, policy)
+
+    def set_runtime(self) -> None:
+        self.put(RUNTIME, encoded(self.runtime))
+
+    def test_exact_manifest_structure_and_version(self) -> None:
+        output = self.validate()
+        self.assertFalse(output["package_ready"])
+        self.assertEqual(output["scope"], "MATCHED_PRIVATE_DEVELOPMENT_INVENTORY_ONLY")
+        self.assertEqual(output["commercial_title_and_runtime_rights"], "UNASSESSED")
+        self.assertEqual(output["store_version_policy"], "DESKTOP_STORE_VERSION_RULE_UNASSESSED")
+        self.assertEqual(output["wim_compatibility"], "UNASSESSED_EXTERNAL_PARITY_REQUIRED")
+        self.assertEqual(output["identity_origin"], "synthetic-test")
+        root = ET.fromstring(output["manifest_xml"])
+        f = "{" + msix.FOUNDATION + "}"
+        u = "{" + msix.UAP + "}"
+        u10 = "{" + msix.UAP10 + "}"
+        rc = "{" + msix.RESCAP + "}"
+        self.assertEqual(root.tag, f + "Package")
+        self.assertEqual(root.attrib, {"IgnorableNamespaces": "uap uap10 rescap"})
+        self.assertEqual(
+            [x.tag for x in root],
+            [
+                f + "Identity",
+                f + "Properties",
+                f + "Resources",
+                f + "Dependencies",
+                f + "Capabilities",
+                f + "Applications",
+            ],
+        )
+        self.assertEqual(
+            root.find(f + "Identity").attrib,
+            {
+                "Name": identity_input()["name"],
+                "Publisher": identity_input()["publisher"],
+                "Version": "0.8.0.0",
+                "ProcessorArchitecture": "x64",
+            },
+        )
+        props = root.find(f + "Properties")
+        self.assertEqual(props.find(f + "DisplayName").text, identity_input()["display_name"])
+        self.assertEqual(props.find(f + "Logo").text, "resources\\brand\\msix\\StoreLogo.png")
+        self.assertEqual(root.find(f + "Resources").find(f + "Resource").attrib, {"Language": "en-us"})
+        self.assertEqual(
+            root.find(f + "Dependencies").find(f + "TargetDeviceFamily").attrib,
+            {
+                "Name": "Windows.Desktop",
+                "MinVersion": "10.0.22000.0",
+                "MaxVersionTested": "10.0.26100.0",
+            },
+        )
+        caps = root.find(f + "Capabilities")
+        self.assertEqual([(node.tag, node.attrib) for node in caps], [(rc + "Capability", {"Name": "runFullTrust"})])
+        apps = root.find(f + "Applications")
+        self.assertEqual(len(apps), 1)
+        app = apps[0]
+        self.assertEqual(
+            app.attrib,
+            {
+                "Id": "FlitzZip",
+                "Executable": "bin\\FlitzZip.exe",
+                u10 + "RuntimeBehavior": "packagedClassicApp",
+                u10 + "TrustLevel": "mediumIL",
+            },
+        )
+        self.assertEqual([x.tag for x in app], [u + "VisualElements"])
+        self.assertEqual(app[0].attrib["Square44x44Logo"], "resources\\brand\\msix\\Square44x44Logo.png")
+        self.assertEqual(app[0].attrib["Square150x150Logo"], "resources\\brand\\msix\\Square150x150Logo.png")
+        inventory = self.fresh_inventory()
+        self.assertEqual(output["inventory_sha256"], sha(msix.json_bytes(inventory)))
+        self.assertEqual(output["file_count"], len(inventory["files"]))
+        self.assertEqual(output["total_bytes"], sum(row["bytes"] for row in inventory["files"]))
+
+    def test_inventory_complete_sorted_deterministic(self) -> None:
+        first, _ = msix.observe(self.root)
+        second, _ = msix.observe(self.root, first)
+        self.assertEqual(first, second)
+        actual = {
+            path.relative_to(self.root).as_posix(): (path.stat().st_size, sha(path.read_bytes()))
+            for path in self.root.rglob("*")
+            if path.is_file()
+        }
+        self.assertEqual([row["path"] for row in first["files"]], sorted(actual))
+        self.assertEqual({row["path"]: (row["bytes"], row["sha256"]) for row in first["files"]}, actual)
+        self.assertEqual(first["total_bytes"], sum(value[0] for value in actual.values()))
+
+    def test_inventory_extra_missing_size_and_digest_refused(self) -> None:
+        expected = self.fresh_inventory()
+        self.put("docs/extra.txt", b"extra")
+        self.assert_hold("missing or unexpected", expected)
+        (self.root / "docs/extra.txt").unlink()
+        (self.root / "docs").rmdir()
+        original = (self.root / "README.md").read_bytes()
+        (self.root / "README.md").unlink()
+        self.assert_hold("missing or unexpected", expected)
+        self.put("README.md", original + b"x")
+        self.assert_hold("extent differs", expected)
+        self.put("README.md", b"x" * len(original))
+        self.assert_hold("digest differs", expected)
+
+    def test_path_grammar_and_reserved_aliases(self) -> None:
+        bad = [
+            "../escape",
+            "/absolute",
+            "a//b",
+            "a/../b",
+            "a/./b",
+            "a\\b",
+            "a/b.",
+            "a/ b",
+            "a/CON.txt",
+            "a/LPT1",
+            "a/COM2 .txt",
+            "foo:bar",
+            "a/with%escape",
+            "AppxManifest.xml",
+            "a/appxmetadata/x",
+            "a/" + "x/" * 16 + "b",
+            "a/\x7f",
+        ]
+        for name in bad:
+            with self.subTest(name=name), self.assertRaises(msix.AdmissionError):
+                msix.relative_name(name)
+        for name in ("docs/README.md", "resources/brand/icon.png", "a/file with space.txt"):
+            self.assertEqual(msix.relative_name(name), name)
+        expected = self.fresh_inventory()
+        clone = copy.deepcopy(expected)
+        row = dict(clone["files"][0])
+        row["path"] = row["path"].swapcase()
+        clone["files"].append(row)
+        clone["files"].sort(key=lambda item: item["path"])
+        clone["total_bytes"] += row["bytes"]
+        self.assert_hold("path alias", clone)
+
+    def test_reparse_and_hardlink_refused(self) -> None:
+        if os.name == "posix":
+            alias = self.root / "symlink.txt"
+            alias.symlink_to(self.root / "README.md")
+            with self.assertRaisesRegex(msix.AdmissionError, "non-regular"):
+                msix.observe(self.root)
+            alias.unlink()
+        # Do not request symlink privileges or change system policy on Windows.
+        hard = self.root / "hardlink.txt"
+        os.link(self.root / "README.md", hard)
+        with self.assertRaisesRegex(msix.AdmissionError, "hard-linked"):
+            msix.observe(self.root)
+
+    def test_empty_directory_and_control_inside_payload_refused(self) -> None:
+        empty = self.root / "empty"
+        empty.mkdir()
+        with self.assertRaisesRegex(msix.AdmissionError, "empty package directory"):
+            msix.observe(self.root)
+        empty.rmdir()
+        controls = self.write_controls()
+        self.put("inside.json", encoded(identity_input()))
+        _, stderr, code = self.cli(
+            [
+                "validate",
+                "--root",
+                str(self.root),
+                "--identity",
+                str(self.root / "inside.json"),
+                "--policy",
+                str(controls["policy"]),
+                "--inventory",
+                str(controls["inventory"]),
+            ]
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("control inside package root", stderr)
+
+    def test_strict_json_and_typed_extent(self) -> None:
+        invalid = [b"", b'{"a":1,"a":2}', b'{"x":1.0}', b'{"x":1e309}', b'{"x":NaN}', b"\xff", b"["]
+        for body in invalid:
+            with self.subTest(body=body), self.assertRaises(msix.AdmissionError):
+                msix.strict_json(body)
+        self.assertEqual(msix.strict_json(b'{"x":12,"y":false}'), {"x": 12, "y": False})
+        expected = self.fresh_inventory()
+        for value in (True, -1, 2.0, 512 * 1024 * 1024 + 1):
+            clone = copy.deepcopy(expected)
+            clone["files"][0]["bytes"] = value
+            self.assert_hold("inventory member extent", clone)
+
+    def test_missing_logo_refused_and_png_geometry(self) -> None:
+        name = "resources/brand/msix/Square44x44Logo.png"
+        (self.root / name).unlink()
+        self.assert_hold("required installed application or logo missing")
+        self.put(name, rgba_png(45))
+        self.assert_hold("PNG required base geometry")
+        corrupt = bytearray(rgba_png(44))
+        corrupt[-1] ^= 1
+        self.put(name, bytes(corrupt))
+        self.assert_hold("PNG chunk checksum")
+        self.put(name, rgba_png(44) + b"x")
+        self.assert_hold("PNG terminal extent")
+
+    def test_binary_header_and_non_application_code_refused(self) -> None:
+        name = EXES[0]
+        for body, phrase in (
+            (image_stub(False, 0x14C), "PE x64 geometry"),
+            (image_stub(True), "PE DLL/executable type"),
+            (b"", "binary header missing"),
+            (b"MZ" + bytes(63), "PE header position"),
+        ):
+            self.put(name, body)
+            self.assert_hold(phrase)
+        self.put(name, image_stub(False))
+        for path, body, phrase in (
+            ("bin/driver.sys", b"x", "non-application executable or driver"),
+            ("bin/setup.msi", b"x", "non-application executable or driver"),
+            ("bin/helper.exe", image_stub(False), "unexpected executable"),
+            ("docs/hidden.txt", image_stub(False), "undeclared PE-like file"),
+        ):
+            self.put(path, body)
+            self.assert_hold(phrase)
+            destination = self.root / path
+            destination.unlink()
+            if path.startswith("docs/"):
+                destination.parent.rmdir()
+
+    def test_runtime_digest_extra_dll_version_and_hip_refused(self) -> None:
+        original = copy.deepcopy(self.runtime)
+        self.runtime["packaged_runtime_files"][0]["sha256"] = "0" * 64
+        self.set_runtime()
+        self.assert_hold("runtime file digest differs")
+        self.runtime = copy.deepcopy(original)
+        self.runtime["package_version"] = "0.9.0"
+        self.set_runtime()
+        self.assert_hold("runtime existing version differs")
+        self.runtime = copy.deepcopy(original)
+        self.runtime["gpu_backend"]["enabled"] = 1
+        self.set_runtime()
+        self.assert_hold("runtime GPU identity")
+        self.runtime = copy.deepcopy(original)
+        self.runtime["gpu_backend"]["enabled"] = True
+        self.set_runtime()
+        self.assert_hold("runtime GPU target roster")
+        self.runtime["gpu_backend"]["arch"] = "gfx1201"
+        self.set_runtime()
+        self.assert_hold("GPU kernel module mismatch")
+        self.runtime = copy.deepcopy(original)
+        self.set_runtime()
+        self.put("bin/extra.dll", image_stub(True))
+        policy = copy.deepcopy(self.policy)
+        policy["binary_components"].append(component_policy("bin/extra.dll", image_stub(True)))
+        self.assert_hold("runtime DLL roster differs", policy=policy)
+
+    def test_gpu_manifest_admits_claims_only_and_rejects_host_bundle(self) -> None:
+        kernel = "bin/flitzzip_hip_kernels.dll"
+        kernel_data = image_stub(True)
+        self.put(kernel, kernel_data)
+        self.runtime["gpu_backend"].update({"enabled": True, "arch": "gfx1201"})
+        self.runtime["packaged_runtime_files"].append(
+            {
+                "name": "flitzzip_hip_kernels.dll",
+                "version": "0.8.0",
+                "sha256": sha(kernel_data),
+                "source_kind": "first-party-native",
+                "reason": "Synthetic kernel fixture",
+            }
+        )
+        self.runtime["host_prerequisites"] = [
+            {
+                "name": "AMD HIP runtime",
+                "installed_by_flitzzip": False,
+                "required_runtime_dll": "amdhip64_7.dll",
+                "build_sdk_runtime_sha256": "4" * 64,
+                "build_sdk_runtime_size_bytes": 100,
+                "reason": "Synthetic externally installed runtime role",
+            }
+        ]
+        self.set_runtime()
+        policy = copy.deepcopy(self.policy)
+        policy["binary_components"].append(component_policy(kernel, kernel_data))
+        self.assert_hold("host prerequisite evidence missing", policy=policy)
+        policy["host_prerequisites"] = [
+            {"runtime_dll": "amdhip64_7.dll", "mandatory_fee": False, "rights_evidence_sha256": "6" * 64},
+        ]
+        self.assertFalse(self.validate(policy=policy)["package_ready"])
+        policy["host_prerequisites"][0]["mandatory_fee"] = 0
+        self.assert_hold("host prerequisite fee or unassessed", policy=policy)
+        policy["host_prerequisites"][0]["mandatory_fee"] = False
+        self.runtime["host_prerequisites"][0]["installed_by_flitzzip"] = True
+        self.set_runtime()
+        self.assert_hold("host prerequisite must not be installed", policy=policy)
+        self.runtime["host_prerequisites"][0]["installed_by_flitzzip"] = False
+        self.runtime["host_prerequisites"][0]["required_runtime_dll"] = "other.dll"
+        self.set_runtime()
+        self.assert_hold("host runtime identity or bundled", policy=policy)
+
+    def test_wimlib_never_silently_admitted_or_removed(self) -> None:
+        name = "bin/libwim-15.dll"
+        wim_body = image_stub(True)
+        self.put(name, wim_body)
+        policy = copy.deepcopy(self.policy)
+        policy["binary_components"].append(component_policy(name, wim_body))
+        self.runtime["packaged_runtime_files"].append(
+            {
+                "name": "libwim-15.dll",
+                "version": "1.14.5",
+                "sha256": sha(wim_body),
+                "source_package_sha256": "5" * 64,
+                "reason": "Synthetic existing incompatible runtime",
+            }
+        )
+        self.set_runtime()
+        inventory = self.fresh_inventory()
+        self.assertIn(name, [row["path"] for row in inventory["files"]])
+        self.assert_hold("active wimlib copyleft runtime forbidden", inventory, policy)
+        (self.root / name).unlink()
+        self.runtime["packaged_runtime_files"].pop()
+        self.set_runtime()
+        policy["binary_components"].pop()
+        policy["wim_compatibility"] = {"backend": "unassessed", "parity_receipt_sha256": None}
+        self.assert_hold("WIM compatibility replacement evidence missing", policy=policy)
+
+    def test_copyleft_unknown_component_and_false_rights_claims_refused(self) -> None:
+        for name in ("AGPL-3.0-only", "GPL-3.0-only", "LGPL-2.1-only", "NOASSERTION", [], 0):
+            policy = copy.deepcopy(self.policy)
+            policy["binary_components"][0]["components"][0]["license"] = name
+            self.assert_hold("forbidden or unassessed active component license", policy=policy)
+        policy = copy.deepcopy(self.policy)
+        policy["binary_components"][0]["components"][0]["name"] = "wimlib"
+        self.assert_hold("active wimlib component forbidden", policy=policy)
+        policy = copy.deepcopy(self.policy)
+        policy["binary_components"][0]["components"][0]["mandatory_fee"] = 0
+        self.assert_hold("component fee or unassessed", policy=policy)
+        policy = copy.deepcopy(self.policy)
+        policy["binary_components"][0]["components"][0]["rights_evidence_sha256"] = "not-a-digest"
+        self.assert_hold("rights evidence identity", policy=policy)
+        policy = copy.deepcopy(self.policy)
+        policy["binary_components"][0]["sha256"] = "f" * 64
+        self.assert_hold("binary policy digest differs", policy=policy)
+        policy = copy.deepcopy(self.policy)
+        policy["binary_components"].pop()
+        self.assert_hold("missing binary component policy", policy=policy)
+
+    def test_notice_roster_unchanged_and_duplicate_refused(self) -> None:
+        self.notices["notices"].pop()
+        self.put(NOTICES, encoded(self.notices))
+        self.assert_hold("historical license notice roster changed")
+        self.notices["notices"].append({"title": "Original", "group": "Other", "source": NOTICE_NAMES[-1]})
+        self.notices["notices"].append(self.notices["notices"][0])
+        self.put(NOTICES, encoded(self.notices))
+        self.assert_hold("duplicate license notice source")
+        self.notices["notices"].pop()
+        self.put(NOTICES, encoded(self.notices))
+        self.put("licenses/LICENSE", b"inconsistent")
+        self.assert_hold("application notice differs")
+
+    def test_explicit_identity_and_no_version_remap(self) -> None:
+        for field, value in (
+            ("origin", "guess"),
+            ("publisher", "Example"),
+            ("publisher", "CN="),
+            ("publisher", "CN=311729368913984317654407730594956997722"),
+            ("name", "a"),
+            ("display_name", "bad|name"),
+            ("package_version", "1.0.0"),
+            ("package_version", "0.8.0-beta.1"),
+            ("min_version", "10.0.19041.0"),
+            ("max_version_tested", "10.0.21999.0"),
+        ):
+            candidate = identity_input()
+            candidate[field] = value
+            with self.subTest(field=field, value=value), self.assertRaises(msix.AdmissionError):
+                msix.identity(candidate)
+        self.assertEqual(msix.identity(identity_input())["manifest_version"], "0.8.0.0")
+        policy = copy.deepcopy(self.policy)
+        policy.update({"kind": "uwp", "version_rule": "uwp-major-nonzero-revision-zero"})
+        output = msix.preview(self.who, msix.store_policy(policy))
+        self.assertEqual(output["store_version_policy"], "UWP_VERSION_RULE_HOLD")
+        self.assertFalse(output["package_ready"])
+        self.assert_hold("packaged classic application policy required", policy=policy)
+        policy["version_rule"] = "desktop-unassessed"
+        with self.assertRaisesRegex(msix.AdmissionError, "separately reviewed Store"):
+            msix.store_policy(policy)
+
+    def write_controls(self) -> dict[str, Path]:
+        inputs = {"identity": identity_input(), "policy": self.policy, "inventory": self.fresh_inventory()}
+        paths = {key: self.workspace / (key + ".json") for key in inputs}
+        for key, path in paths.items():
+            path.write_bytes(encoded(inputs[key]))
+        return paths
+
+    @staticmethod
+    def cli(argv: list[str]) -> tuple[bytes, str, int]:
+        raw = io.BytesIO()
+        stderr = io.StringIO()
+        with io.TextIOWrapper(raw, encoding="utf-8") as stdout:
+            with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+                code = msix.main(argv)
+            stdout.flush()
+            return raw.getvalue(), stderr.getvalue(), code
+
+    def test_real_cli_inventory_preview_xml_validate_and_hold(self) -> None:
+        paths = self.write_controls()
+        inventory, stderr, code = self.cli(["inventory", "--root", str(self.root)])
+        self.assertEqual((stderr, code), ("", 0))
+        self.assertEqual(json.loads(inventory), self.fresh_inventory())
+        args = ["--identity", str(paths["identity"]), "--policy", str(paths["policy"])]
+        raw, stderr, code = self.cli(["preview", *args])
+        self.assertEqual((stderr, code), ("", 0))
+        value = json.loads(raw)
+        self.assertFalse(value["package_ready"])
+        xml, stderr, code = self.cli(["preview", "--xml", *args])
+        self.assertEqual(code, 0)
+        self.assertIn("DEVELOPMENT MANIFEST ONLY", stderr)
+        self.assertEqual(xml.decode("utf-8"), value["manifest_xml"])
+        args.extend(["--root", str(self.root), "--inventory", str(paths["inventory"])])
+        raw, stderr, code = self.cli(["validate", *args])
+        self.assertEqual((stderr, code), ("", 0))
+        self.assertFalse(json.loads(raw)["package_ready"])
+        self.put("README.md", b"changed")
+        raw, stderr, code = self.cli(["validate", *args])
+        self.assertEqual((raw, code), (b"", 1))
+        self.assertIn("MSIX development admission HOLD", stderr)
+        self.assertFalse((self.root / "AppxManifest.xml").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
