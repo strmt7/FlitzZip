@@ -699,6 +699,10 @@ jobs:
           rc=0
           bash tools/scan_trufflehog.sh >"$status" 2>/dev/null || rc=$?
           if ! python -I -S -B - "$status" "$rc" <<'PY'
+          import contextlib
+          import hashlib
+          import io
+          import json
           import os
           import re
           import stat
@@ -741,9 +745,157 @@ jobs:
           except (OSError, ValueError, TypeError, IndexError):
               raise SystemExit(2) from None
           print(f"TRUFFLEHOG_STATUS state=OBSERVED scanner_rc={scanner} redactor_rc={redactor} wrapper_rc={expected}")
+
+          # Only the already-sanitized report and the existing review receipt are read.
+          # No report rows, location values or ledger hashes are printed.
+          def reject():
+              raise ValueError()
+
+
+          def unique_fields(pairs):
+              result = dict(pairs)
+              if len(result) != len(pairs):
+                  reject()
+              return result
+
+
+          def decode(raw):
+              return json.loads(raw.decode("utf-8"), object_pairs_hook=unique_fields,
+                                parse_constant=lambda _: reject())
+
+
+          def number(value, maximum):
+              if type(value) is not int or not 0 <= value <= maximum:
+                  reject()
+              return value
+
+
+          def digest(value, expression):
+              if not isinstance(value, str) or re.fullmatch(expression, value) is None:
+                  reject()
+
+
+          def open_directory(parent, name):
+              child = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+              info = os.fstat(child)
+              if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o022:
+                  os.close(child)
+                  reject()
+              return child
+
+
+          def read_private(parent, name, maximum):
+              before = os.stat(name, dir_fd=parent, follow_symlinks=False)
+              if (not stat.S_ISREG(before.st_mode) or before.st_uid != os.geteuid()
+                      or before.st_nlink != 1 or before.st_mode & 0o022 or not 0 <= before.st_size <= maximum):
+                  reject()
+              fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
+              with os.fdopen(fd, "rb") as stream:
+                  opened = os.fstat(stream.fileno())
+                  if identity(opened) != identity(before):
+                      reject()
+                  raw = stream.read(before.st_size + 1)
+                  after = os.fstat(stream.fileno())
+              if (identity(after) != identity(before) or len(raw) != before.st_size
+                      or identity(os.stat(name, dir_fd=parent, follow_symlinks=False)) != identity(before)):
+                  reject()
+              return raw
+
+
+          def aggregate():
+              # Fixed checkout-relative directory handles; no arbitrary input path,
+              # raw scanner access, provider query or subprocess.
+              with contextlib.ExitStack() as stack:
+                  root = os.open(".", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+                  stack.callback(os.close, root)
+                  reports = open_directory(root, "reports")
+                  stack.callback(os.close, reports)
+                  secret = open_directory(reports, "secrets")
+                  stack.callback(os.close, secret)
+                  github = open_directory(root, ".github")
+                  stack.callback(os.close, github)
+                  ledger_names = ("scanner-secret-reviews.json", "scanner-secret-reviews-crawl4ai.json",
+                                  "scanner-secret-reviews-crawl4ai-tests.json")
+                  hashes = {
+                      ".github/" + name: hashlib.sha256(read_private(github, name, 65536).replace(b"\r\n", b"\n")).hexdigest()
+                      for name in ledger_names
+                  }
+                  receipt = decode(read_private(secret, "trufflehog-review.json", 65536))
+                  rows = read_private(secret, "trufflehog-git.jsonl", 64 * 1024 * 1024)
+                  if not isinstance(receipt, dict) or set(receipt) != {
+                      "schema", "scanner_image", "ledger_sha256", "ledger_sha256_by_path",
+                      "total", "reviewed_public_fixtures", "unresolved",
+                  }:
+                      reject()
+                  if (type(receipt["schema"]) is not int or receipt["schema"] != 1
+                          or receipt["scanner_image"] != ("trufflesecurity/trufflehog:3.97.4@sha256:"
+                                                      "562bc231afa9de3d04de44cfe624252b08207de1fc3cebc5e7ed92bed7f279e4")
+                          or receipt["ledger_sha256_by_path"] != hashes
+                          or receipt["ledger_sha256"] != hashes[".github/scanner-secret-reviews.json"]):
+                      reject()
+                  total = number(receipt["total"], 100000)
+                  reviewed = number(receipt["reviewed_public_fixtures"], total)
+                  unresolved = number(receipt["unresolved"], total)
+                  if reviewed + unresolved != total:
+                      reject()
+                  if not ((scanner, redactor) == (0, 0) and total == 0
+                          or (scanner, redactor) == (183, 4) and total > 0 and unresolved == 0
+                          or (scanner, redactor) == (183, 3) and unresolved > 0):
+                      reject()
+                  if rows and not rows.endswith(b"\n"):
+                      reject()
+                  histogram = {}
+                  count = verified = errors = 0
+                  for line in io.BytesIO(rows):
+                      if not 1 <= len(line) <= 1024 or count >= total:
+                          reject()
+                      row = decode(line)
+                      if not isinstance(row, dict) or set(row) != {
+                          "schema_version", "detector_id", "verified", "verification_error", "location",
+                      }:
+                          reject()
+                      if type(row["schema_version"]) is not int or row["schema_version"] != 1:
+                          reject()
+                      detector = number(row["detector_id"], (1 << 63) - 1)
+                      if type(row["verified"]) is not bool or type(row["verification_error"]) is not bool:
+                          reject()
+                      location = row["location"]
+                      if not isinstance(location, dict) or set(location) != {"commit", "line", "path_sha256"}:
+                          reject()
+                      digest(location["commit"], r"(?:[a-f0-9]{40}|[a-f0-9]{64})")
+                      digest(location["path_sha256"], r"[a-f0-9]{64}")
+                      number(location["line"], (1 << 63) - 1)
+                      if detector not in histogram and len(histogram) >= 256:
+                          reject()
+                      bucket = histogram.setdefault(detector, [0, 0, 0])
+                      bucket[0] += 1
+                      bucket[1] += int(row["verified"])
+                      bucket[2] += int(row["verification_error"])
+                      count += 1
+                      verified += int(row["verified"])
+                      errors += int(row["verification_error"])
+                  if count != total or sum(x[0] for x in histogram.values()) != total:
+                      reject()
+                  buckets = [[detector, *histogram[detector]] for detector in sorted(histogram)]
+                  return total, reviewed, unresolved, verified, errors, buckets
+
+
+          if (scanner, redactor) in ((0, 0), (183, 3), (183, 4)):
+              try:
+                  total, reviewed, unresolved, verified, errors, buckets = aggregate()
+              except (OSError, ValueError, TypeError, IndexError, KeyError, RecursionError, OverflowError):
+                  print("TRUFFLEHOG_AGGREGATE state=HOLD diagnostic=unqualified")
+                  raise SystemExit(2) from None
+              # Verification-error is orthogonal to the verified/unverified partition.
+              # Each detector row is [numeric id, occurrences, verified, verification errors].
+              print(f"TRUFFLEHOG_AGGREGATE state=OBSERVED total={total} reviewed={reviewed} "
+                    f"unresolved={unresolved} verified={verified} unverified={total - verified} "
+                    f"verification_errors={errors} detectors={json.dumps(buckets, separators=(',', ':'))}")
+          else:
+              print("TRUFFLEHOG_AGGREGATE state=UNASSESSED diagnostic=unsupported-status")
           PY
           then
-            printf '%s\n' 'TRUFFLEHOG_STATUS state=HOLD diagnostic=unqualified'
+            printf '%s\n' 'TRUFFLEHOG_DIAGNOSTIC state=HOLD diagnostic=unqualified'
             if (( rc == 0 )); then
               rc=1
             fi
