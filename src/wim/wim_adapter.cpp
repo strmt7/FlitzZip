@@ -1,7 +1,6 @@
 #include "wim/wim_adapter.hpp"
 #include "wim/wim_inventory_admission.hpp"
 
-
 #include "core/archive_inspection.hpp"
 #include "core/archive_stream_progress.hpp"
 #include "core/file_manifest.hpp"
@@ -607,13 +606,13 @@ void publish_wim_entries(const WimMetadata& metadata, const std::filesystem::pat
 // unavailable candidates fail closed; there is no fallback on refusal.
 void require_wim_backend(WimReadBackend backend) {
     switch (backend) {
-        case WimReadBackend::LegacyEngineeringWimlib:
-            return;
-        case WimReadBackend::OriginalClassicCandidate:
+    case WimReadBackend::LegacyEngineeringWimlib:
+        return;
+    case WimReadBackend::OriginalClassicCandidate:
 #if defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
-            return;
+        return;
 #else
-            throw ArchiveError("classic WIM candidate is not built");
+        throw ArchiveError("classic WIM candidate is not built");
 #endif
     }
     throw ArchiveError("unknown WIM read backend");
@@ -654,16 +653,14 @@ std::vector<classic_wim::Byte> read_classic_wim_source(const PinnedSourceFile& s
         }
         copied += count;
     }
-    if (input.peek() != std::char_traits<char>::eof() || input.bad() ||
-        !source.refers_to_same_file(source.path())) {
+    if (input.peek() != std::char_traits<char>::eof() || input.bad() || !source.refers_to_same_file(source.path())) {
         throw SecurityError("pinned classic WIM candidate source identity or extent changed");
     }
     invoke_archive_checkpoint(checkpoint);
     return bytes;
 }
 
-bool decode_classic_wim_chunk(classic_wim::Codec codec, classic_wim::View packed,
-                              std::span<classic_wim::Byte> output) {
+bool decode_classic_wim_chunk(classic_wim::Codec codec, classic_wim::View packed, std::span<classic_wim::Byte> output) {
     if (codec == classic_wim::Codec::xpress) {
         auto body = wim_detail::decode_cabinet_xpress_chunk(packed, output.size());
         if (!body.native_success || body.reported_bytes != output.size() ||
@@ -714,7 +711,10 @@ ClassicWimSession read_classic_wim(const PinnedSourceFile& source, const Progres
         const auto depth = static_cast<std::uint64_t>(std::ranges::count(member.path, '/')) + 1U;
         wim_detail::record_wim_entry(
             session.metadata, validation_entries, 1U, false, depth,
-            {.unsupported_attributes = false, .directory = member.directory, .link_count = 1U, .named_stream_count = 0U},
+            {.unsupported_attributes = false,
+             .directory = member.directory,
+             .link_count = 1U,
+             .named_stream_count = 0U},
             [] { return wim_detail::DefaultStreamFacts{.named = false, .missing = false}; },
             [&member] { return member.path; }, [&member] { return static_cast<std::uint64_t>(member.bytes.size()); },
             [&member] { return archive_timestamp_from_windows_ticks(member.modified_ticks); });
@@ -834,11 +834,11 @@ OperationStats publish_wim_restore(const PinnedSourceFile& archive_source, const
 }  // namespace
 
 ArchiveInventory inspect_wim(const std::filesystem::path& archive_path, const ProgressCheckpoint& checkpoint) {
-    return inspect_wim(archive_path, checkpoint, WimReadBackend::LegacyEngineeringWimlib);
+    return inspect_wim_with_backend(archive_path, checkpoint, WimReadBackend::LegacyEngineeringWimlib);
 }
 
-ArchiveInventory inspect_wim(const std::filesystem::path& archive_path, const ProgressCheckpoint& checkpoint,
-                             WimReadBackend backend) {
+ArchiveInventory inspect_wim_with_backend(const std::filesystem::path& archive_path,
+                                          const ProgressCheckpoint& checkpoint, WimReadBackend backend) {
 #if defined(_WIN32)
     require_wim_backend(backend);
     if (has_split_wim_extension(archive_path)) {
@@ -850,8 +850,8 @@ ArchiveInventory inspect_wim(const std::filesystem::path& archive_path, const Pr
     if (backend == WimReadBackend::OriginalClassicCandidate) {
         auto classic = read_classic_wim(source, checkpoint);
         auto inventory = wim_metadata_inventory(source, std::move(classic.metadata), checkpoint);
-        inventory.checked_member_payloads = static_cast<std::uint64_t>(std::ranges::count_if(
-            inventory.members, [](const auto& member) { return !member.directory; }));
+        inventory.checked_member_payloads = static_cast<std::uint64_t>(
+            std::ranges::count_if(inventory.members, [](const auto& member) { return !member.directory; }));
         return inventory;
     }
 #endif
@@ -870,11 +870,11 @@ ArchiveInventory inspect_wim(const std::filesystem::path& archive_path, const Pr
 }
 
 OperationStats verify_wim(const std::filesystem::path& archive_path, const ProgressCallback& progress_callback) {
-    return verify_wim(archive_path, progress_callback, WimReadBackend::LegacyEngineeringWimlib);
+    return verify_wim_with_backend(archive_path, progress_callback, WimReadBackend::LegacyEngineeringWimlib);
 }
 
-OperationStats verify_wim(const std::filesystem::path& archive_path, const ProgressCallback& progress_callback,
-                          WimReadBackend backend) {
+OperationStats verify_wim_with_backend(const std::filesystem::path& archive_path,
+                                       const ProgressCallback& progress_callback, WimReadBackend backend) {
 #if defined(_WIN32)
     require_wim_backend(backend);
     if (has_split_wim_extension(archive_path)) {
@@ -909,19 +909,22 @@ OperationStats extract_wim(const std::filesystem::path& archive_path, const std:
     return extract_wim_in_context(archive_path, {.directory = destination, .overwrite = overwrite}, progress_callback);
 }
 
-OperationStats extract_wim(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
-                           bool overwrite, const ProgressCallback& progress_callback, WimReadBackend backend) {
-    return extract_wim_in_context(archive_path, {.directory = destination, .overwrite = overwrite}, progress_callback,
-                                  backend);
+OperationStats extract_wim_with_backend(const std::filesystem::path& archive_path,
+                                        const std::filesystem::path& destination, bool overwrite,
+                                        const ProgressCallback& progress_callback, WimReadBackend backend) {
+    return extract_wim_in_context_with_backend(archive_path, {.directory = destination, .overwrite = overwrite},
+                                               progress_callback, backend);
 }
 
 OperationStats extract_wim_in_context(const std::filesystem::path& archive_path, const ExtractionDestination& output,
                                       const ProgressCallback& progress_callback) {
-    return extract_wim_in_context(archive_path, output, progress_callback, WimReadBackend::LegacyEngineeringWimlib);
+    return extract_wim_in_context_with_backend(archive_path, output, progress_callback,
+                                               WimReadBackend::LegacyEngineeringWimlib);
 }
 
-OperationStats extract_wim_in_context(const std::filesystem::path& archive_path, const ExtractionDestination& output,
-                                      const ProgressCallback& progress_callback, WimReadBackend backend) {
+OperationStats extract_wim_in_context_with_backend(const std::filesystem::path& archive_path,
+                                                   const ExtractionDestination& output,
+                                                   const ProgressCallback& progress_callback, WimReadBackend backend) {
 #if defined(_WIN32)
     const auto started = std::chrono::steady_clock::now();
     require_wim_backend(backend);
@@ -948,10 +951,10 @@ OperationStats extract_wim_in_context(const std::filesystem::path& archive_path,
     invoke_archive_checkpoint(validation_checkpoint);
     const WimHandle wim(runtime, runtime.open_wim(archive_source.path(), WimOpenMode::CheckIntegrity, native_progress));
     const auto metadata = scan_wim_metadata(runtime, wim, validation_checkpoint);
-    return publish_wim_restore(archive_source, output, metadata, started, validation_checkpoint, progress_callback,
-                               [&](const auto& stage) {
-                                   stage_wim_images(runtime, wim, metadata, stage, validation_checkpoint, native_progress);
-                               });
+    return publish_wim_restore(
+        archive_source, output, metadata, started, validation_checkpoint, progress_callback, [&](const auto& stage) {
+            stage_wim_images(runtime, wim, metadata, stage, validation_checkpoint, native_progress);
+        });
 #else
     (void)archive_path;
     (void)output;

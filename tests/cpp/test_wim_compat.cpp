@@ -1180,13 +1180,12 @@ TEST_CASE(wim_native_utf16_name_boundary_preserves_output_and_recovers) {
     }
 }
 
-
 // The valid multi-image, integrity-bearing archive remains supported by the
 // existing engineering provider. The narrower original classic candidate
 // must refuse explicitly; it must not fall through to that provider.
 TEST_CASE(wim_classic_candidate_valid_legacy_profile_has_no_hidden_fallback) {
-    const auto reservation = flitzzip::reserve_file_publish_target(
-        std::filesystem::temp_directory_path() / "flitzzip-wim-classic-legacy-profile-test");
+    const auto reservation = flitzzip::reserve_file_publish_target(std::filesystem::temp_directory_path() /
+                                                                   "flitzzip-wim-classic-legacy-profile-test");
     const auto root = reservation.directory;
     const auto output = root / "out";
     constexpr auto candidate = flitzzip::WimReadBackend::OriginalClassicCandidate;
@@ -1221,8 +1220,8 @@ TEST_CASE(wim_classic_candidate_valid_legacy_profile_has_no_hidden_fallback) {
         }
         REQUIRE_TRUE(rejected);
     };
-    refuse([&] { (void)flitzzip::inspect_wim(archive, {}, candidate); });
-    refuse([&] { (void)flitzzip::verify_wim(archive, {}, candidate); });
-    refuse([&] { (void)flitzzip::extract_wim(archive, output, false, {}, candidate); });
+    refuse([&] { (void)flitzzip::inspect_wim_with_backend(archive, {}, candidate); });
+    refuse([&] { (void)flitzzip::verify_wim_with_backend(archive, {}, candidate); });
+    refuse([&] { (void)flitzzip::extract_wim_with_backend(archive, output, false, {}, candidate); });
     REQUIRE_TRUE(!std::filesystem::exists(output));
 }
