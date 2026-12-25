@@ -54,20 +54,36 @@ inline RowChoice single_row(std::span<const std::byte> source, std::size_t cutof
     return row;
 }
 
-inline Frontier frontier(std::span<const std::byte> source, Work* work) {
+// A provider creates one row-local synchronous session. The historical
+// scalar default and its exact wire/tie order remain the reference.
+struct ScalarRowSession {
+    std::span<const std::byte> source;
+    [[nodiscard]] std::optional<Bytes> operator()(entropy::Options options, std::size_t exclusive_limit) const {
+        return entropy::encode(source, options, exclusive_limit);
+    }
+};
+struct ScalarRowProvider {
+    [[nodiscard]] ScalarRowSession operator()(std::span<const std::byte> source) const noexcept {
+        return {source};
+    }
+};
+
+template <class Provider>
+inline Frontier frontier_with_provider(std::span<const std::byte> source, Work* work, const Provider& provider) {
     if (source.size() > atom::kMax)
         atom::refuse("range context body maximum");
     Frontier result{};
     if (source.empty())
         return result;
     RowChoice incumbent{Bytes(source.begin(), source.end())};
+    auto session = provider(source);
     std::size_t cut = 0U;
     for (std::size_t i = 0U; i < context::kProfiles.size(); ++i) {
         if (work)
             ++work->profile_calls;
-        auto candidate = entropy::encode(source, context::kProfiles[i], incumbent.bytes.size());
+        auto candidate = session(context::kProfiles[i], incumbent.bytes.size());
         if (candidate) {
-            if (candidate->size() >= incumbent.bytes.size())
+            if (candidate->empty() || candidate->size() >= incumbent.bytes.size())
                 atom::refuse("range context row price");
             incumbent = {std::move(*candidate), 1U, static_cast<std::uint32_t>(i)};
         }
@@ -79,6 +95,10 @@ inline Frontier frontier(std::span<const std::byte> source, Work* work) {
     if (cut != result.size())
         atom::refuse("range context cutoff coverage");
     return result;
+}
+
+inline Frontier frontier(std::span<const std::byte> source, Work* work) {
+    return frontier_with_provider(source, work, ScalarRowProvider{});
 }
 
 struct RawPlan {
@@ -223,12 +243,14 @@ inline Bytes candidate(const Pair& pair, unsigned owner, unsigned effort) {
 // Each original member row and each admitted direct logical row is tested
 // once per declared profile. The two orientations reuse the original
 // frontiers and the old fixed profile is the actual first cutoff.
-inline Frames encode_all(const Pair& pair, Work* observed = nullptr) {
+template <class Provider>
+inline Frames encode_all_with_provider(const Pair& pair, const Provider& provider, Work* observed = nullptr) {
     if (pair[0].size() > atom::kMax || pair[1].size() > atom::kMax)
         atom::refuse("range context pair extent");
     Work local{};
     auto* work = observed ? &local : nullptr;
-    const std::array<detail::Frontier, 2U> raw_rows{detail::frontier(pair[0], work), detail::frontier(pair[1], work)};
+    const std::array<detail::Frontier, 2U> raw_rows{detail::frontier_with_provider(pair[0], work, provider),
+                                                    detail::frontier_with_provider(pair[1], work, provider)};
     std::array<std::optional<detail::RawPlan>, 2U> plans;
     std::array<detail::Frontier, 2U> targets;
     auto fixed = detail::range_wire(pair, 0U, 0U, 0U, raw_rows[0][0], raw_rows[1][0], true);
@@ -239,7 +261,7 @@ inline Frames encode_all(const Pair& pair, Work* observed = nullptr) {
         plans[i] = detail::make_plan(pair, owner, work);
         if (!plans[i])
             continue;
-        targets[i] = detail::frontier(plans[i]->body, work);
+        targets[i] = detail::frontier_with_provider(plans[i]->body, work, provider);
         detail::keep_smaller(fixed,
                              detail::orientation_wire(pair, owner, *plans[i], raw_rows[i][0], targets[i][0], true));
         if (work)
@@ -278,6 +300,10 @@ inline Frames encode_all(const Pair& pair, Work* observed = nullptr) {
     if (observed)
         *observed = local;
     return result;
+}
+
+inline Frames encode_all(const Pair& pair, Work* observed = nullptr) {
+    return encode_all_with_provider(pair, detail::ScalarRowProvider{}, observed);
 }
 
 namespace detail {
