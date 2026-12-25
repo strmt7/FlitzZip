@@ -393,6 +393,22 @@ def check_assets_observed(path, expected_tools):
     known.need(all(type(value) is dict and not value for value in tools.values()))
 
 
+def store_scope(path, toolroot, top, install):
+    # The exact SDK also defines a RID-specific sibling assets file. Classification
+    # never admits it or any extra role; the original install subtree is required.
+    if path.is_relative_to(install):
+        return "producer-install-store"
+    if path == top / "project.assets.ridpackage.json":
+        return "producer-install-store-rid-assets"
+    if path.is_relative_to(top):
+        return "producer-install-store-top-extra"
+    if path.is_relative_to(toolroot / ".store"):
+        return "producer-install-store-other-store"
+    if path.parent == toolroot:
+        return "producer-install-store-root-file"
+    return "producer-install-store-other-tree"
+
+
 def check_install_observed(toolroot, sdk, package, projection, archive_roles, nuspec, feed, package_data):
     global PHASE
     PHASE = "producer-install-tool-roster"
@@ -419,7 +435,8 @@ def check_install_observed(toolroot, sdk, package, projection, archive_roles, nu
         p = toolroot / name
         if p == shim or p == top / "project.assets.json":
             continue
-        known.need(p.is_relative_to(install))
+        PHASE = store_scope(p, toolroot, top, install)
+        known.need(PHASE == "producer-install-store")
         leaf = p.relative_to(install).as_posix()
         if leaf == known.NUPKG_NAME:
             PHASE = "producer-install-package-body"
