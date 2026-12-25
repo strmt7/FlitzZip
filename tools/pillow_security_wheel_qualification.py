@@ -31,6 +31,52 @@ OVERLAY = (9854, "38a97f115d7ad4c5cb949d18bfb22ef920f58ec7bfd27d22e603fbf2afc37e
 RECIPE = (4637, "3f6d48d234c02b55f2499eeec87f05718d0becfbf8b35a5373db9d34256eb687")
 IMAGE = "quay.io/pypa/manylinux_2_28_x86_64@sha256:4131ddd7acb9c6c966af02fe7e71edc51e078c2d41f475966697676430bfa2ae"
 IMAGE_CONFIG_ID = "sha256:2dd9abc548ed649a3b7bdbb0d503b7703ede72d0bc6429d70e756612959b98f8"
+IMAGE_MANIFEST_ID = IMAGE.partition("@")[2]
+IMAGE_MANIFEST_MEDIA_TYPE = "application/vnd.docker.distribution.manifest.v2+json"
+IMAGE_MANIFEST_BYTES = 5125
+IMAGE_CONFIG_BYTES = 13521
+DOCKER_VERSION = "29.4.2"
+DOCKER_CLIENT_COMMITS = ("055a478", "055a478ea9010a19d0d4674c0d0e87ade37a4223")
+DOCKER_SERVER_COMMITS = ("d329809", "d3298094ac5111e5d67517a252d291d27543e408")
+IMAGE_ROOTFS = [
+    "sha256:65243b98e61ad6a40ce47103ed4effa702d8dc0aab0881a2ccb01fee7e6568d5",
+    "sha256:d704e5e8aaf67606e8719f9f0426850b1316eaf6b79f19fedf37d36106d22f5d",
+    "sha256:81dd42b53e4df75fb03917a35cb98a0eefe011fbb7ab3624830d240b2391498c",
+    "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+    "sha256:bf2930f46236c264f411ead37ae2f56850277b8500d3a344980e36cd854e3db2",
+    "sha256:c3e87ca0f8018b8e09e0be9651fabaca37ddacc726415be7f806f51d737a21e1",
+    "sha256:471195f850fb972f51e4703f15f4fc4b92c917760d840fb786025b7554a28098",
+    "sha256:350b9b661f593a61a6da1ec1f0f30c483ff8dc3ed2711315084faa7ee0bada70",
+    "sha256:36bdd67d36ca3e6bf347e5c2f8f87d5bb7d468bef8449cd3b21f61850eb2cfe6",
+    "sha256:332c33cdc0e726f843eca51b20d7d3bbb3a311731c430f11718250ca0648a8d2",
+    "sha256:4fb887538cad4946444712ad61adfcf621be967ee59545b7f62ce3094e548c3f",
+    "sha256:de62f918a538b83cdc780e0f17667894fa9df14517dfac9a7c3c51ea4a9434bd",
+    "sha256:1fcdbb2f5ec83243cb2312b0eea6e55aad776e5ac4294bd42d8ecbbbf26d40a6",
+    "sha256:c0564c206c1f11b9c97f866bde53014a575a89dcd5bff7d77ad61d0b0c8b93be",
+    "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+    "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef",
+    "sha256:f590fc7e44a4401a3f4e622af36c5e57a56d067f709cb8a5684bf74ad2591287",
+    "sha256:6c8eb375cba827524c09ffe9b17037ac0c8429a8c22f93b7530ea22ed38b3855",
+    "sha256:ab36c3b8ed3cd59860ec04b4fc9ec2e7163e20f66d1b98755c75eb50ce6317c5",
+    "sha256:62845c16bb0b4f28bc8c0aeeaa58bc140dae152ab7e2014aaba7755ea1f566d8",
+    "sha256:d9469dd81b4f99334fcb988c26d30eb62c8f630c94a4a1c60824a4c2a529e6f3",
+    "sha256:9f30418d29809c13c30d715640108b7e363764d95deb37036d187d63376900d2",
+    "sha256:fefc13c2a74159e736010e666388b537522afa167a26f3837f79ce9e315c5b33",
+]
+IMAGE_ALL_ENV = [
+    "PATH=/opt/clang/bin:/opt/rh/gcc-toolset-14/root/usr/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+    "LANG=en_US.UTF-8",
+    "AUDITWHEEL_POLICY=manylinux_2_28",
+    "AUDITWHEEL_ARCH=x86_64",
+    "AUDITWHEEL_PLAT=manylinux_2_28_x86_64",
+    "LC_ALL=en_US.UTF-8",
+    "LANGUAGE=en_US.UTF-8",
+    "DEVTOOLSET_ROOTPATH=/opt/rh/gcc-toolset-14/root",
+    "LD_LIBRARY_PATH=/opt/rh/gcc-toolset-14/root/usr/lib64:/opt/rh/gcc-toolset-14/root/usr/lib:/opt/rh/gcc-toolset-14/root/usr/lib64/dyninst:/opt/rh/gcc-toolset-14/root/usr/lib/dyninst",
+    "PKG_CONFIG_PATH=/usr/local/lib/pkgconfig",
+    "PIPX_DISABLE_SHARED_LIBS_AUTO_UPGRADE=1",
+    "SSL_CERT_FILE=/opt/_internal/certs.pem",
+]
 IMAGE_COMPILER_ENV = (
     "PATH=/opt/clang/bin:/opt/rh/gcc-toolset-14/root/usr/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
     "DEVTOOLSET_ROOTPATH=/opt/rh/gcc-toolset-14/root",
@@ -443,14 +489,67 @@ def run(cwd, env, label, argv, seconds, receipts):
     return child.returncode, raw_out, raw_err
 
 
-def image_inspection_receipt(images, rc):
-    """Report only closed image admission predicates, never raw inspect values."""
+DOCKER_VERSION_FIELDS = (
+    "client_version_match",
+    "server_version_match",
+    "client_commit_match",
+    "server_commit_match",
+    "client_platform_match",
+    "server_platform_match",
+    "server_api_match",
+)
+
+
+def version_receipt_admitted(row):
+    return (
+        type(row) is dict
+        and set(row) == {"version_rc", "state", *DOCKER_VERSION_FIELDS}
+        and type(row["version_rc"]) is int
+        and row["version_rc"] == 0
+        and row["state"] == "ADMITTED"
+        and all(row[name] is True for name in DOCKER_VERSION_FIELDS)
+    )
+
+
+def docker_version_receipt(value, rc):
+    """Fixed stock CLI/daemon evidence; never export the raw version record."""
+    client = value.get("Client") if type(value) is dict else None
+    server = value.get("Server") if type(value) is dict else None
+    client = client if type(client) is dict else {}
+    server = server if type(server) is dict else {}
+    row = {
+        "version_rc": rc,
+        "client_version_match": client.get("Version") == DOCKER_VERSION,
+        "server_version_match": server.get("Version") == DOCKER_VERSION,
+        "client_commit_match": client.get("GitCommit") in DOCKER_CLIENT_COMMITS,
+        "server_commit_match": server.get("GitCommit") in DOCKER_SERVER_COMMITS,
+        "client_platform_match": client.get("Os") == "linux" and client.get("Arch") == "amd64",
+        "server_platform_match": server.get("Os") == "linux" and server.get("Arch") == "amd64",
+        "server_api_match": server.get("ApiVersion") == "1.54",
+    }
+    row["state"] = (
+        "ADMITTED"
+        if type(rc) is int and rc == 0 and all(row[name] is True for name in DOCKER_VERSION_FIELDS)
+        else "HOLD"
+    )
+    return row
+
+
+def image_inspection_receipt(images, rc, version):
+    """Admit only the exact manifest-target representation of the fixed stock engine."""
     image = images[0] if type(images) is list and len(images) == 1 and type(images[0]) is dict else {}
     single = bool(image)
     digests = image.get("RepoDigests")
     digest_shape = type(digests) is list and 0 < len(digests) <= 4096 and all(type(x) is str for x in digests)
+    descriptor = image.get("Descriptor")
+    descriptor = descriptor if type(descriptor) is dict else {}
+    rootfs = image.get("RootFS")
+    rootfs = rootfs if type(rootfs) is dict else {}
+    layers = rootfs.get("Layers")
+    layer_shape = type(layers) is list and len(layers) <= 4096 and all(type(x) is str for x in layers)
     cfg = image.get("Config")
-    env = cfg.get("Env") if type(cfg) is dict else None
+    cfg = cfg if type(cfg) is dict else {}
+    env = cfg.get("Env")
     env_shape = type(env) is list and len(env) <= 4096 and all(type(x) is str for x in env)
     expected = {item.partition("=")[0]: item for item in IMAGE_COMPILER_ENV}
     selected = {key: [item for item in env if item.partition("=")[0] == key] if env_shape else [] for key in expected}
@@ -458,27 +557,57 @@ def image_inspection_receipt(images, rc):
     matches = {key: items == [expected[key]] for key, items in selected.items()}
     row = {
         "inspect_rc": rc,
+        "engine_version_admitted": version_receipt_admitted(version),
         "single_image": single,
         "architecture_match": image.get("Architecture") == "amd64",
         "os_match": image.get("Os") == "linux",
         "repo_digests_shape": digest_shape,
-        "repo_digest_match": digest_shape and IMAGE in digests,
-        "config_id_match": image.get("Id") == IMAGE_CONFIG_ID,
-        "manifest_id_match_diagnostic": image.get("Id") == IMAGE.partition("@")[2],
+        "repo_digest_match": digest_shape and digests.count(IMAGE) == 1,
+        "config_id_match_diagnostic": image.get("Id") == IMAGE_CONFIG_ID,
+        "manifest_target_id_match": image.get("Id") == IMAGE_MANIFEST_ID,
+        "descriptor_digest_match": descriptor.get("digest") == IMAGE_MANIFEST_ID,
+        "descriptor_media_type_match": descriptor.get("mediaType") == IMAGE_MANIFEST_MEDIA_TYPE,
+        "descriptor_size_match": type(descriptor.get("size")) is int and descriptor["size"] == IMAGE_MANIFEST_BYTES,
+        "rootfs_type_match": rootfs.get("Type") == "layers",
+        "rootfs_shape": layer_shape,
+        "rootfs_count": len(layers) if layer_shape else 0,
+        "rootfs_ordered_match": layer_shape and layers == IMAGE_ROOTFS,
         "environment_shape": env_shape,
+        "environment_count": len(env) if env_shape else 0,
+        "environment_ordered_match": env_shape and env == IMAGE_ALL_ENV,
+        "config_entrypoint_match": cfg.get("Entrypoint") == ["manylinux-entrypoint"],
+        "config_cmd_match": cfg.get("Cmd") == ["/bin/bash"],
+        "config_workdir_match": cfg.get("WorkingDir") == "/",
+        "config_user_match": cfg.get("User", "") == "",
         "selected_environment_count": sum(counts.values()),
         "key_counts": counts,
         "key_matches": matches,
     }
     row["state"] = (
         "ADMITTED"
-        if rc == 0
-        and single
-        and row["architecture_match"]
-        and row["os_match"]
-        and row["repo_digest_match"]
-        and row["config_id_match"]
-        and env_shape
+        if type(rc) is int
+        and rc == 0
+        and all(
+            row[name] is True
+            for name in (
+                "engine_version_admitted",
+                "single_image",
+                "architecture_match",
+                "os_match",
+                "repo_digest_match",
+                "manifest_target_id_match",
+                "descriptor_digest_match",
+                "descriptor_media_type_match",
+                "descriptor_size_match",
+                "rootfs_type_match",
+                "rootfs_ordered_match",
+                "environment_ordered_match",
+                "config_entrypoint_match",
+                "config_cmd_match",
+                "config_workdir_match",
+                "config_user_match",
+            )
+        )
         and all(matches.values())
         else "HOLD"
     )
@@ -587,6 +716,27 @@ def run_main():
         logs, env, "checkout", [str(GIT), "-C", str(workspace), "rev-parse", "--verify", "HEAD"], 15, receipts
     )
     need(rc == 0 and not err and out == (head + "\n").encode())
+    PHASE = "docker-version"
+    rc, version_raw, _ = run(
+        logs, env, "docker-version", [str(DOCKER), "version", "--format", "{{json .}}"], 30, receipts
+    )
+    try:
+        version_value = json.loads(version_raw) if rc == 0 else None
+    except (ValueError, UnicodeError):
+        version_value = None
+    version_receipt = docker_version_receipt(version_value, rc)
+    write_json(logs / "docker-version-admission.json", version_receipt)
+    need(all(read_source(workspace, name, REPO_ROLES[name]) == old for name, old in sources.items()))
+    print(
+        "PILLOW_SECURITY_WHEEL_DOCKER_VERSION " + json.dumps(version_receipt, sort_keys=True, separators=(",", ":")),
+        flush=True,
+    )
+    if version_receipt["state"] != "ADMITTED":
+        print(
+            "PILLOW_SECURITY_WHEEL_HOST state=HOLD phase=docker-version no_successor=YES source_execution=NO",
+            flush=True,
+        )
+        return 78
     PHASE = "image-pull"
     rc, _, _ = run(logs, env, "pull-image", [str(DOCKER), "pull", "--platform=linux/amd64", IMAGE], 900, receipts)
     need(rc == 0 and shutil.disk_usage(temp).free >= POST_PULL_FREE)
@@ -596,7 +746,7 @@ def run_main():
         images = json.loads(out) if rc == 0 else None
     except (ValueError, UnicodeError):
         images = None
-    image_receipt = image_inspection_receipt(images, rc)
+    image_receipt = image_inspection_receipt(images, rc, version_receipt)
     write_json(logs / "image-inspection.json", image_receipt)
     need(all(read_source(workspace, name, REPO_ROLES[name]) == old for name, old in sources.items()))
     check_rc, check_out, check_err = run(
@@ -812,6 +962,7 @@ def run_main():
             "head": head,
             "image": IMAGE,
             "imageId": image_id,
+            "dockerVersion": version_receipt,
             "imageInspection": image_receipt,
             "inputs": len(acquired),
             "inputBytes": input_bytes,
