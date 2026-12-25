@@ -12,6 +12,7 @@
 #include "xar/xar_adapter.hpp"
 #include "xar/xar_checksum.hpp"
 
+#define MINIZ_NO_ZLIB_COMPATIBLE_NAMES
 #include "miniz.h"
 
 #include <array>
@@ -735,6 +736,63 @@ TEST_CASE(xar_extraction_rejects_unverified_toc_checksum_algorithm) {
     }
     REQUIRE_TRUE(rejected);
     REQUIRE_EQ(count_regular_files(root / "out"), static_cast<std::uint64_t>(0));
+}
+
+// A no-checksum header admits the legacy absent/none style only. Contradictory
+// explicit digest metadata must never be treated as an unchecked TOC.
+TEST_CASE(xar_none_header_checks_explicit_toc_checksum_style_before_admission) {
+    flitzzip_test::ScopedTestDirectory cleanup{test_temp_dir("xar-none-header-style")};
+    const auto archive = cleanup.path / "archive.xar";
+    const std::array<unsigned char, 1U> heap{'z'};
+    const auto toc = [](std::string_view declaration) {
+        return "<xar><toc>" + std::string(declaration) + stored_xar_entry("payload.bin") + "</toc></xar>";
+    };
+    const std::array<std::string_view, 5U> valid{"", "<checksum/>", "<checksum style=''/>", "<checksum style='none'/>",
+                                                 "<checksum style='NONE'></checksum>"};
+    for (std::size_t i = 0; i < valid.size(); ++i) {
+        write_xar_fixture(archive, toc(valid[i]), heap);
+        const auto output = cleanup.path / ("valid-" + std::to_string(i));
+        const auto inventory = flitzzip::inspect_xar(archive);
+        REQUIRE_EQ(inventory.members.size(), 1U);
+        REQUIRE_EQ(inventory.members.front().path, "payload.bin");
+        REQUIRE_EQ(flitzzip::verify_xar(archive).entries, 1U);
+        REQUIRE_EQ(flitzzip::extract_xar(archive, output, false).entries, 1U);
+        REQUIRE_EQ(read_text_file(output / "payload.bin"), "z");
+    }
+
+    const auto output = cleanup.path / "existing";
+    REQUIRE_TRUE(std::filesystem::create_directory(output));
+    const auto sentinel = output / "payload.bin";
+    {
+        std::ofstream file(sentinel, std::ios::binary);
+        file << "retain";
+    }
+    const auto expect_rejection = [](const auto& operation, std::string_view message) {
+        bool rejected = false;
+        try {
+            operation();
+        } catch (const flitzzip::ArchiveError& error) {
+            rejected = std::string_view(error.what()) == message;
+        }
+        REQUIRE_TRUE(rejected);
+    };
+    const std::array<std::string_view, 7U> invalid{"<checksum style='sha1'/>",
+                                                   "<checksum style='md5'/>",
+                                                   "<checksum style='sha256'/>",
+                                                   "<checksum style='SHA512'/>",
+                                                   "<checksum style='unknown'/>",
+                                                   "<checksum style='none' style='sha1'/>",
+                                                   "<checksum style='none' style='none'/>"};
+    for (std::size_t i = 0; i < invalid.size(); ++i) {
+        write_xar_fixture(archive, toc(invalid[i]), heap);
+        const auto message = i < 5U ? "XAR TOC checksum style contradicts the archive header"
+                                    : "XAR TOC contains a duplicate XML attribute";
+        expect_rejection([&] { (void)flitzzip::inspect_xar(archive); }, message);
+        expect_rejection([&] { (void)flitzzip::verify_xar(archive); }, message);
+        expect_rejection([&] { (void)flitzzip::extract_xar(archive, output, true); }, message);
+        REQUIRE_EQ(count_regular_files(output), 1U);
+        REQUIRE_EQ(read_text_file(sentinel), "retain");
+    }
 }
 
 #ifdef _WIN32
