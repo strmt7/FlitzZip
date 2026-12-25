@@ -23,10 +23,47 @@ jobs:
           Set-StrictMode -Version Latest
           $ErrorActionPreference = 'Stop'
           $phase = 'provider-admission'
+          $script:failurePredicate = $null
           $child = $null
           $handles = [System.Collections.Generic.List[IO.FileStream]]::new()
           function Need([bool]$ok, [string]$predicate) {
-              if (-not $ok) { throw [InvalidOperationException]::new($predicate) }
+              if (-not $ok) {
+                  # All callers have fixed authored labels. Never retain exception messages.
+                  if ($null -eq $script:failurePredicate) { $script:failurePredicate = $predicate }
+                  throw [InvalidOperationException]::new($predicate)
+              }
+          }
+          function Exception-Shape([Exception]$errorValue) {
+              $known = @{
+                  'System.InvalidOperationException' = 'INVALID_OPERATION'
+                  'System.ArgumentException' = 'ARGUMENT'
+                  'System.ArgumentNullException' = 'ARGUMENT_NULL'
+                  'System.ArgumentOutOfRangeException' = 'ARGUMENT_RANGE'
+                  'System.UnauthorizedAccessException' = 'ACCESS_DENIED'
+                  'System.IO.IOException' = 'IO'
+                  'System.IO.FileNotFoundException' = 'FILE_ABSENT'
+                  'System.IO.DirectoryNotFoundException' = 'DIRECTORY_ABSENT'
+                  'System.Security.SecurityException' = 'SECURITY'
+                  'System.Security.Principal.IdentityNotMappedException' = 'IDENTITY'
+                  'System.Text.EncoderFallbackException' = 'ENCODER'
+                  'System.Text.DecoderFallbackException' = 'DECODER'
+                  'System.Management.Automation.MethodInvocationException' = 'METHOD'
+                  'System.Management.Automation.RuntimeException' = 'PS_RUNTIME'
+                  'System.Management.Automation.ParameterBindingException' = 'PS_BINDING'
+                  'System.Management.Automation.PropertyNotFoundException' = 'PS_PROPERTY'
+                  'System.Management.Automation.ItemNotFoundException' = 'PS_ITEM'
+                  'System.Management.Automation.CommandNotFoundException' = 'PS_COMMAND'
+                  'System.ComponentModel.Win32Exception' = 'WIN32'
+              }
+              $rows = [Collections.Generic.List[object]]::new()
+              for ($index = 0; $null -ne $errorValue -and $index -lt 3; $index++) {
+                  $label = 'OTHER'
+                  $className = $errorValue.GetType().FullName
+                  if ($known.ContainsKey($className)) { $label = $known[$className] }
+                  $rows.Add([ordered]@{class=$label;hresult=[int]$errorValue.HResult})
+                  $errorValue = $errorValue.InnerException
+              }
+              return ,@($rows.ToArray())
           }
           function Digest([byte[]]$bytes) {
               return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
@@ -142,9 +179,10 @@ jobs:
               }
               return 'UNASSESSED'
           }
-          $result = [ordered]@{schema='FLITZ_GITHUB_REMOTE_RESOLVER_HOSTED_R1';state='HOLD';phase=$phase;
+          $result = [ordered]@{schema='FLITZ_GITHUB_REMOTE_RESOLVER_HOSTED_R1A';state='HOLD';phase=$phase;
               childExit='UNASSESSED';dualEof='UNASSESSED';rc=$null;stdoutBytes=$null;stdoutSha=$null;
-              stderrBytes=$null;stderrSha=$null;failure='UNASSESSED';sourceRepeat=$false;fixtureOnly=$true;network='NO';git='MOCK_ONLY'}
+              stderrBytes=$null;stderrSha=$null;failure='UNASSESSED';failurePredicate=$null;exceptions=@();
+              sourceRepeat=$false;fixtureOnly=$true;network='NO';git='MOCK_ONLY'}
           try {
               Check-Provider
               $phase = 'stock-parent'
@@ -160,7 +198,7 @@ jobs:
               $handles.Add($engineStream)
               $engineSha = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($engineStream)).ToLowerInvariant()
               $engineStream.Position = 0
-              $phase = 'exact-private-source'
+              $phase = 'exact-source-literals'
               $resolverText = @'
           # Purpose: Resolve a credential-free GitHub repository consistently for audit and workflow tools.
           # Inputs: Optional owner/repo override and the absolute repository checkout root.
@@ -273,14 +311,19 @@ jobs:
           '@
               $fixtureText += "`n" + "Write-Output 'FLITZ_GITHUB_REMOTE_RESOLVER_R1 positive=5 negative=11 override_positive=1 " +
                   "override_negative=4 status=3 mocks=19 remote_network=NO'"
+              $phase = 'exact-resolver-bytes'
               [byte[]]$resolver = Exact-Bytes $resolverText 2354 'caece9c1bcfa91c9342aaa51379aa49f40c1f55aaa5cff621b73284e276ed63e'
+              $phase = 'exact-fixture-bytes'
               [byte[]]$fixture = Exact-Bytes $fixtureText 3491 'ebac715e3d94a821807bf6133cf016eb86cf458e4099c24243486350b496d256'
+              $phase = 'private-stage-path'
               $temp = [IO.Path]::GetFullPath($env:RUNNER_TEMP).TrimEnd('\')
               $stage = [IO.Path]::GetFullPath([IO.Path]::Combine($temp, 'flitz-zip-remote-resolver-' + $env:GITHUB_RUN_ID))
               Need ([IO.Path]::GetDirectoryName($stage) -ieq $temp -and ![IO.Directory]::Exists($stage) -and
                   ![IO.File]::Exists($stage)) 'fresh-provider-stage'
               Parent-Chain ([IO.Path]::Combine($temp, 'exact-stage-role'))
+              $phase = 'private-stage-identity'
               $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User
+              $phase = 'private-stage-acl-construction'
               $acl = [Security.AccessControl.DirectorySecurity]::new()
               $acl.SetOwner($sid)
               $acl.SetAccessRuleProtection($true, $false)
@@ -291,7 +334,9 @@ jobs:
                       [Security.AccessControl.FileSystemRights]::FullControl, $inherit,
                       [Security.AccessControl.PropagationFlags]::None, [Security.AccessControl.AccessControlType]::Allow))
               }
+              $phase = 'private-stage-acl-create'
               $directory = [IO.FileSystemAclExtensions]::CreateDirectory($acl, $stage)
+              $phase = 'private-stage-acl-verify'
               $observedAcl = [IO.FileSystemAclExtensions]::GetAccessControl($directory)
               Need ($observedAcl.AreAccessRulesProtected -and
                   $observedAcl.GetOwner([Security.Principal.SecurityIdentifier]).Value -ceq $sid.Value) 'private-stage-acl'
@@ -303,7 +348,9 @@ jobs:
                       $rule.FileSystemRights -eq [Security.AccessControl.FileSystemRights]::FullControl -and
                       !$rule.IsInherited) 'private-stage-rule'
               }
+              $phase = 'private-source-resolver'
               $resolverRole = New-Role ([IO.Path]::Combine($stage, 'resolver.ps1')) $resolver (Digest $resolver) $sid.Value
+              $phase = 'private-source-fixture'
               $fixtureRole = New-Role ([IO.Path]::Combine($stage, 'fixture.ps1')) $fixture (Digest $fixture) $sid.Value
               $phase = 'stock-parser'
               foreach ($role in @($resolverRole, $fixtureRole)) {
@@ -374,10 +421,13 @@ jobs:
               $result.failure = 'NONE'
           } catch {
               $result.state = 'HOLD'
+              $result.failurePredicate = $script:failurePredicate
+              $result.exceptions = Exception-Shape $_.Exception
           } finally {
               $result.phase = $phase
               foreach ($handle in $handles) { $handle.Dispose() }
               if ($null -ne $child) { $child.Dispose() }
-              Write-Output ('FLITZ_GITHUB_REMOTE_RESOLVER_HOSTED_R1 ' + (ConvertTo-Json -InputObject $result -Depth 4 -Compress))
+              Write-Output ('FLITZ_GITHUB_REMOTE_RESOLVER_HOSTED_R1A ' +
+                  (ConvertTo-Json -InputObject $result -Depth 5 -Compress))
           }
           if ($result.state -cne 'OBSERVED') { exit 78 }
