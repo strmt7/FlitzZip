@@ -57,8 +57,8 @@ void validate_gpu_codec_options(const GpuCodecOptions& options) {
 // Inputs: Validated options and an optional native block table; neither is modified.
 // Outputs: Returns true for HIP or false for expected CPU routes; contradictory/required policies throw GpuError.
 bool select_hip_codec(const GpuCodecOptions& options, std::span<const BlockDescriptor> blocks = {}) {
-    validate_native_backend_request(options.require_gpu, options.force_cpu);
-    if (options.force_cpu) {
+    const auto intent = admit_backend_intent(options.require_gpu, options.force_cpu);
+    if (intent == BackendIntent::CpuForced) {
         return false;
     }
     if (block_table_contains_cpu_only(blocks)) {
@@ -168,15 +168,6 @@ ArchiveCodecOptions cpu_archive_codec_options(const GpuCodecOptions& options) {
         .cpu_ppmd = native_mode_uses_cpu_ppmd(options.compression_mode),
         .encode_checkpoint = &options.encode_checkpoint,
     };
-}
-
-// Purpose: Validate the backend pair even when metadata-only operations never reach a codec.
-// Inputs: The requested HIP requirement and explicit CPU override, not observed device state.
-// Outputs: Throws GpuError on a contradictory request without probing devices or selecting a fallback.
-void validate_native_backend_request(bool require_gpu, bool force_cpu) {
-    if (require_gpu && force_cpu) {
-        throw GpuError("cannot require AMD HIP while forcing the CPU codec");
-    }
 }
 
 // Purpose: Enforce one native compression policy at archive, benchmark and direct-codec boundaries.

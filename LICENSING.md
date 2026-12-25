@@ -341,3 +341,9 @@ The new original expressions in `tools/research/original_codec_reference/self_ph
 ## Original separate Astral portable Python runtime qualification
 
 The newly authored original expressions in `tools/semgrep_security3_astral_portable_runtime.py`, its separately authored synthetic test source and `.github/workflows/semgrep-security3-astral-portable-runtime.yml` remain covered only by the existing original-owner scope to the extent the project owner holds the applicable rights. The independently supplied Astral build source, immutable CPython archive, Python and component notices, system libraries and hosted development environment are separate and unchanged. Publisher source notice metadata is not evidence that corresponding notices were shipped in the selected archive, and this inert qualification does not activate a runtime, install a scanner, change a production lock, authorize redistribution or establish commercial clearance. No prior grant or supplier license is changed.
+
+## Forward backend request admission provenance
+
+The current backend request state and admission implementation in `src/gpu/backend_intent.hpp`, with its updated call sites and directed test, is newly authored from the functional requirement that the CPU-only and required-HIP requests cannot both be admitted. It replaces the validation expression retained from the earlier unlinked automation commits `3662bc90d0d6520c4d71b8e61be8def1fbc69aa4` and `c7ddc4c1fda15be4c8ec27ccdfcf4d0ef8393f41`, without changing their attribution or the established diagnostic contract. The original historical grants remain unaffected.
+
+This records the new source's provenance only. The existing application and combined works remain subject to the applicable AGPL-3.0 and third-party terms. It makes no claim to a third party's expression, ownership of a functional requirement, or any separate patent, toolchain, runtime or commercial-distribution rights.
