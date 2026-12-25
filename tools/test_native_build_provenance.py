@@ -120,6 +120,21 @@ class NativeBuildInputsTests(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             capture_inputs(self.root)
 
+    # Purpose: Receipt-bind the exact shared header without admitting an entire include tree.
+    def test_exact_store_entitlement_header_input(self):
+        path = self.root / "include/flitz/commerce/store_entitlement_gate.hpp"
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"// exact shared header fixture\n")
+        foreign = path.parent / "unrelated.hpp"
+        foreign.write_bytes(b"// not a reviewed native input\n")
+        first = capture_inputs(self.root)
+        relative = path.relative_to(self.root).as_posix()
+        self.assertIn(relative, first["files"])
+        self.assertNotIn(foreign.relative_to(self.root).as_posix(), first["files"])
+        self.assertEqual(first["files"][relative], hashlib.sha256(path.read_bytes()).hexdigest())
+        path.write_bytes(b"// changed shared header fixture\n")
+        self.assertNotEqual(first["inputs_sha256"], capture_inputs(self.root)["inputs_sha256"])
+
     # Purpose: Reject unsafe or noncanonical names without opening outside the fixture.
     # Inputs: Traversal, absolute, alias and Windows separator forms. Outputs: Requires path rejection.
     def test_unsafe_input_paths(self):

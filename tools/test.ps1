@@ -31,7 +31,7 @@ $ctestInventory = @(& $ctestExe --test-dir $build -C $Configuration --show-only=
 if ($LASTEXITCODE -ne 0) { throw 'CTest inventory failed.' }
 $inventory = ($ctestInventory -join [Environment]::NewLine) | ConvertFrom-Json
 Assert-FlitzZipCTestExecutableAdmission -Inventory $inventory -Root $repo -Configuration $Configuration `
-    -ExpectedReceiptSha256 $admission.Receipt.receipt_sha256
+    -ExpectedReceiptSha256 $admission.Receipt.receipt_sha256 -RequireStoreEntitlement
 if ($CorrectnessOnly.IsPresent) {
     Assert-FlitzZipNativeSelectionHip -Cli $cli -CpuOnlyValidation:$CpuOnlyValidation
     Assert-FlitzZipCTestExecutionInventory -Inventory $inventory

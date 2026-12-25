@@ -88,6 +88,28 @@ function Test-Workflow {
     return @($Plan.postPushWorkflows | Where-Object { $_ -eq $Name }).Count -gt 0
 }
 
+# The isolated entitlement CTest is an exact native/security/contract input.
+foreach ($commercePath in @('include/flitz/commerce/store_entitlement_gate.hpp',
+        'tests/store_entitlement_gate_tests.cpp', 'tests/commerce/CMakeLists.txt')) {
+    $commercePlan = Get-FlitzZipVerificationPlan -ChangedPath @($commercePath)
+    Assert-Selector (-not $commercePlan.scope.requiresClassificationReview -and
+        $commercePlan.scope.touchesCpp -and $commercePlan.scope.touchesNativeBuildInputs -and
+        $commercePlan.scope.touchesLintSurface -and $commercePlan.scope.touchesSecurityBoundary) "Exact commerce source role: $commercePath"
+    foreach ($id in @('release-build', 'unit-tests', 'language-lint', 'security-scan',
+            'native-build-receipt-tests', 'native-selection-contracts', 'native-ci-contracts')) {
+        Assert-Selector (Test-RequiredCommand -Plan $commercePlan -Id $id) "Commerce role retains required consumer: $commercePath/$id"
+    }
+    foreach ($workflow in @('windows-ci', 'component-contracts', 'security', 'lint')) {
+        Assert-Selector (Test-Workflow -Plan $commercePlan -Name $workflow) "Commerce role retains workflow: $commercePath/$workflow"
+    }
+    Assert-Selector (Test-OwnedWorkflowPathFilter -Workflow 'component-contracts' -Path $commercePath) "Commerce role must trigger offline contracts: $commercePath"
+    $commerceCommand = @($commercePlan.requiredLocalCommands | Where-Object id -CEQ 'unit-tests')
+    Assert-Selector ($commerceCommand.Count -eq 1 -and 'tools/test.ps1' -in $commerceCommand[0].arguments) "Commerce CTest must retain broad native execution: $commercePath"
+}
+$unknownInclude = Get-FlitzZipVerificationScope -ChangedPath @('include/foreign.hpp')
+Assert-Selector ($unknownInclude.requiresClassificationReview -and
+    'include/foreign.hpp' -cin $unknownInclude.unknownPaths) 'Unreviewed include paths remain classification HOLD'
+
 # Purpose: Test that a plan selects a long-running post-push workflow for observation.
 # Inputs: `Plan` is a verification plan and `Name` is the expected workflow name.
 # Outputs: Returns true when the long-running workflow is selected.

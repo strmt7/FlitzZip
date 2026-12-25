@@ -190,7 +190,7 @@ function Get-FlitzZipNativeTestSelection {
                @{ source = 'tests/cpp/test_archive_roundtrip.cpp'; pattern = '^flzip_(gpu_dictionary_(writer_levels_and_roundtrip|mixed_and_archive_roundtrip)|required_gpu_encoder_emits_no_cpu_deflate_blocks)$' },
                @{ source = 'tests/cpp/test_flzip_gpu_prefix.cpp'; pattern = '^flzip_gpu_(entropy_efforts_preserve_per_block_winners|efforts_preserve_dictionary_candidates_after_entropy_gain|prefix_candidate_selection_is_per_block|prefix_levels_compact_shifted_alphabet)$' }) }
     )
-    $native = @($Paths | Where-Object { $_ -match '^(src|tests|fuzz)/|^CMakeLists\.txt$|^cmake/|^third_party/' })
+    $native = @($Paths | Where-Object { $_ -match '^(src|tests|fuzz)/|^CMakeLists\.txt$|^cmake/|^third_party/|^include/flitz/commerce/store_entitlement_gate\.hpp$' })
     if (-not $native.Count) { return $broad }
     # This provider-neutral admission header is consumed by the production WIM
     # adapter. Keep the existing broad native qualification, not only the new
@@ -332,6 +332,38 @@ function Get-FlitzZipNativeExecutionAdmission {
         Receipt = $metadata}
 }
 
+
+# The common state control is an isolated default-built correctness CTest.
+# Resolve its one explicit command without launching it or admitting a path.
+function Get-FlitzZipStoreEntitlementCTestCommand {
+    param([Parameter(Mandatory = $true)]$Inventory)
+    $suite = @($Inventory.tests | Where-Object name -CEQ 'flitz_store_entitlement_gate')
+    if ($suite.Count -ne 1 -or $suite[0].command -isnot [array] -or $suite[0].command.Count -ne 1 -or
+        $suite[0].command[0] -isnot [string] -or -not [IO.Path]::IsPathRooted($suite[0].command[0])) {
+        throw 'Store entitlement CTest requires one exact standalone executable command.'
+    }
+    $labels = @($suite[0].properties | Where-Object name -CEQ 'LABELS')
+    if ($labels.Count -ne 1 -or $labels[0].value -isnot [array] -or
+        $labels[0].value.Count -ne 1 -or $labels[0].value[0] -cne 'correctness') {
+        throw 'Store entitlement CTest requires its exact correctness role.'
+    }
+    return [IO.Path]::GetFullPath($suite[0].command[0])
+}
+
+# Match the required standalone command against the already admitted current
+# executable inventory. This is a pure receipt join, not another invocation.
+function Assert-FlitzZipStoreEntitlementReceipt {
+    param([Parameter(Mandatory = $true)]$Admission,
+          [Parameter(Mandatory = $true)][string]$Root,
+          [Parameter(Mandatory = $true)][string]$Command)
+    $target = @($Admission.executables | Where-Object target -CEQ 'flitz_store_entitlement_gate_tests')
+    if ($target.Count -ne 1 -or $target[0].path -isnot [string] -or
+        -not [StringComparer]::OrdinalIgnoreCase.Equals(
+            [IO.Path]::GetFullPath((Join-Path $Root $target[0].path)), $Command)) {
+        throw 'Store entitlement CTest must use its exact receipt-admitted target.'
+    }
+}
+
 # CTest's generated commands are the execution authority. Build-owned executable
 # commands must also be present in the current receipt; external controller tools
 # retain their separate toolchain qualification. This never launches a test.
@@ -339,7 +371,8 @@ function Assert-FlitzZipCTestExecutableAdmission {
     param([Parameter(Mandatory = $true)]$Inventory,
           [string]$Root = (Split-Path -Parent $PSScriptRoot),
           [ValidateSet('', 'Debug', 'Release', 'RelWithDebInfo')][string]$Configuration = '',
-          [string]$ExpectedReceiptSha256 = '')
+          [string]$ExpectedReceiptSha256 = '', [switch]$RequireStoreEntitlement)
+    $storeCommand = if ($RequireStoreEntitlement.IsPresent) { Get-FlitzZipStoreEntitlementCTestCommand -Inventory $Inventory }
     $binaryPrefix = [IO.Path]::GetFullPath((Join-Path $Root 'build')).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
     $artifacts = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach ($suite in $Inventory.tests) {
@@ -352,6 +385,9 @@ function Assert-FlitzZipCTestExecutableAdmission {
         if ($path.StartsWith($binaryPrefix, [StringComparison]::OrdinalIgnoreCase) -and
             [IO.Path]::GetExtension($path) -ieq '.exe') { $null = $artifacts.Add($path) }
     }
+    if ($RequireStoreEntitlement.IsPresent -and -not $artifacts.Contains($storeCommand)) {
+        throw 'Store entitlement CTest executable is outside the current build inventory.'
+    }
     if (-not $artifacts.Count) { return }
     $arguments = @('validate-execution', '--root', $Root)
     if ($Configuration) { $arguments += @('--configuration', $Configuration) }
@@ -361,6 +397,9 @@ function Assert-FlitzZipCTestExecutableAdmission {
         throw 'CTest and direct native executables require the same build receipt.'
     }
     if (@($admitted.executables).Count -ne $artifacts.Count) { throw 'CTest executable admission is incomplete.' }
+    if ($RequireStoreEntitlement.IsPresent) {
+        Assert-FlitzZipStoreEntitlementReceipt -Admission $admitted -Root $Root -Command $storeCommand
+    }
 }
 
 # Purpose: Execute exact cases once, optionally retaining ordinary assertion failures for a development batch.

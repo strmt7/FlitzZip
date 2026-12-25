@@ -9,6 +9,9 @@ on:
       - tests/zstd/**
       - tests/cmake/precompiled_headers/**
       - tests/cpp/**
+      - tests/store_entitlement_gate_tests.cpp
+      - tests/commerce/CMakeLists.txt
+      - include/flitz/commerce/store_entitlement_gate.hpp
       - tests/portable/**
       - tests/installer/**
       - tests/cmake/test_zstd*.cmake

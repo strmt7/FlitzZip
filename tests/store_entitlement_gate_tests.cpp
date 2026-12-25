@@ -47,13 +47,10 @@ void configuration() {
     constexpr char16_t nul_id[] = {u'x', 0, u'y'};
     std::array<char16_t, 257> long_id{};
     long_id.fill(u'a');
-    for (const auto& pair : std::array{
-             std::pair{std::u16string_view{}, add_on},
-             std::pair{app, std::u16string_view{}},
-             std::pair{app, app},
-             std::pair{std::u16string_view{nul_id, 3}, add_on},
-             std::pair{std::u16string_view{long_id.data(), long_id.size()}, add_on},
-             std::pair{app, std::u16string_view{u"bad id"}}}) {
+    for (const auto& pair : std::array{std::pair{std::u16string_view{}, add_on}, std::pair{app, std::u16string_view{}},
+                                       std::pair{app, app}, std::pair{std::u16string_view{nul_id, 3}, add_on},
+                                       std::pair{std::u16string_view{long_id.data(), long_id.size()}, add_on},
+                                       std::pair{app, std::u16string_view{u"bad id"}}}) {
         require(!gate.configure(pair.first, pair.second));
         check_locked(gate);
         require(!gate.begin_query());
@@ -67,15 +64,14 @@ void exact_license() {
     StoreEntitlementGate gate;
     require(gate.configure(app, add_on));
     auto valid = admitted();
-    const std::array rejected{
-        StoreLicenseObservation{false, true, false, app, add_on, add_on},
-        StoreLicenseObservation{true, false, false, app, add_on, add_on},
-        StoreLicenseObservation{true, true, true, app, add_on, add_on},
-        StoreLicenseObservation{true, true, false, u"other-app", add_on, add_on},
-        StoreLicenseObservation{true, true, false, app, u"other-add-on", add_on},
-        StoreLicenseObservation{true, true, false, app, add_on, u"other-add-on"},
-        StoreLicenseObservation{true, true, false, app, {}, {}},
-        StoreLicenseObservation{true, true, false, app, u"Fixture-durable-sku", add_on}};
+    const std::array rejected{StoreLicenseObservation{false, true, false, app, add_on, add_on},
+                              StoreLicenseObservation{true, false, false, app, add_on, add_on},
+                              StoreLicenseObservation{true, true, true, app, add_on, add_on},
+                              StoreLicenseObservation{true, true, false, u"other-app", add_on, add_on},
+                              StoreLicenseObservation{true, true, false, app, u"other-add-on", add_on},
+                              StoreLicenseObservation{true, true, false, app, add_on, u"other-add-on"},
+                              StoreLicenseObservation{true, true, false, app, {}, {}},
+                              StoreLicenseObservation{true, true, false, app, u"Fixture-durable-sku", add_on}};
     for (const auto observation : rejected) {
         const auto ticket = gate.begin_query();
         require(ticket.has_value());
@@ -132,7 +128,7 @@ void retirement_and_requery() {
 
 static_assert(!std::is_copy_constructible_v<StoreEntitlementGate>);
 static_assert(!std::is_move_constructible_v<StoreEntitlementGate>);
-} // namespace
+}  // namespace
 
 int main() {
     try {

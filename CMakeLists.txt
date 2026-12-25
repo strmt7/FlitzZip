@@ -989,6 +989,8 @@ endif()
 
 if(FLITZZIP_BUILD_TESTS)
   enable_testing()
+  # Provider-neutral state control is test-only and never installed.
+  add_subdirectory(tests/commerce)
   if(TARGET flitzzip_numeric_research)
     add_test(NAME flitzzip_numeric_research_contracts
              COMMAND flitzzip_numeric_research --self-test)
@@ -1211,7 +1213,8 @@ if(FLITZZIP_BUILD_TESTS)
       target_compile_options(flitzzip_wim_cabinet_stock_tests
                              PRIVATE -Wall -Wextra -Wpedantic -Werror)
     endif()
-    target_link_libraries(flitzzip_wim_cabinet_stock_tests PRIVATE cabinet bcrypt)
+    target_link_libraries(flitzzip_wim_cabinet_stock_tests
+                          PRIVATE cabinet bcrypt)
     add_test(NAME flitzzip_wim_cabinet_stock_tests
              COMMAND flitzzip_wim_cabinet_stock_tests)
     set_tests_properties(flitzzip_wim_cabinet_stock_tests

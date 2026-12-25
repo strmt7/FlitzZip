@@ -32,4 +32,5 @@ endif()
 
 add_test(NAME flitz_store_entitlement_gate
          COMMAND flitz_store_entitlement_gate_tests)
-set_tests_properties(flitz_store_entitlement_gate PROPERTIES TIMEOUT 20)
+set_tests_properties(flitz_store_entitlement_gate
+                     PROPERTIES TIMEOUT 20 LABELS correctness)

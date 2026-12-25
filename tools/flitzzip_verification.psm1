@@ -1,6 +1,7 @@
 $Script:FlitzZipVerificationRepoRoot = Split-Path -Parent $PSScriptRoot
 $Script:FlitzZipReviewEvidencePattern = '^docs/(?:(?:history/security/)?security-(?:nltk-ssrf-fixture|crawl4ai-public-(?:proxy|test))-review-[0-9-]+|security-reviews/[^/]+)\.md$'
 $Script:FlitzZipAgentToolPattern = '^tools/(?:(?:agent_context|test_agent_context|atomic_file|test_atomic_file|cocoindex_agent_search|test_cocoindex_agent_search)\.py|requirements/(?:requirements-)?cocoindex-code\.(?:in|txt))$'
+$Script:FlitzZipCommerceControlPattern = '^(include/flitz/commerce/store_entitlement_gate\.hpp|tests/store_entitlement_gate_tests\.cpp|tests/commerce/CMakeLists\.txt)$'
 . (Join-Path $PSScriptRoot 'local_resources.ps1')
 . (Join-Path $PSScriptRoot 'native_test_selection.ps1')
 . (Join-Path $PSScriptRoot 'native_ci.ps1')
@@ -243,6 +244,7 @@ function Get-FlitzZipVerificationPathPolicy {
             '^cmake/',
             '^docs/',
             '^src/',
+            $Script:FlitzZipCommerceControlPattern,
             '^tests/',
             '^fuzz/',
             '^tools/',
@@ -273,7 +275,8 @@ function Get-FlitzZipVerificationPathPolicy {
             '^(?!third_party/)(?:.*/)?CMakeLists\.txt$',
             '^(?!third_party/).*\.cmake$',
             '^cmake/',
-            '^(src|tests|fuzz|tools)/.*\.(c|cc|cpp|h|hpp)$'
+            '^(src|tests|fuzz|tools)/.*\.(c|cc|cpp|h|hpp)$',
+            $Script:FlitzZipCommerceControlPattern
         )
     }
 }
@@ -337,9 +340,9 @@ function Get-FlitzZipVerificationScope {
         '^mcp/',
         '^\.agents/skills/'
     )
-    $touchesCpp = Test-FlitzZipAnyPath -Path $paths -Pattern @('^(src|fuzz)/.*\.(cpp|hpp|c|h|rc)$', '^tests/(?!installer/).*\.(cpp|hpp|c|h|rc)$', '^CMakeLists\.txt$', '^cmake/', '^third_party/(?!upstream/)')
+    $touchesCpp = Test-FlitzZipAnyPath -Path $paths -Pattern @('^(src|fuzz)/.*\.(cpp|hpp|c|h|rc)$', '^tests/(?!installer/).*\.(cpp|hpp|c|h|rc)$', '^CMakeLists\.txt$', '^cmake/', '^third_party/(?!upstream/)', $Script:FlitzZipCommerceControlPattern)
     $touchesNativeBuildInputs = Test-FlitzZipAnyPath -Path $paths -Pattern @(
-        '^LICENSE$', '^tests/', '^resources/licenses/',
+        '^LICENSE$', '^tests/', '^resources/licenses/', $Script:FlitzZipCommerceControlPattern,
         '^tools/(build|compile_hip_object|hip_architecture|rocm_toolchain|process_environment|cmake_toolchain|build_parallelism|local_resources|version|generate_brand_logo_header|generate_license_notices_header)\.ps1$',
         '^tools/flitzzip_brand_logo\.psm1$', '^tools/(native_build_(provenance|receipt)|vendor_imports|json_input)\.py$',
         '^tools/(rocm-sdk-lock\.json|bootstrap_rocm_sdk\.py|cmake-toolchain\.sha256)$'
@@ -358,6 +361,7 @@ function Get-FlitzZipVerificationScope {
         '^src/core/(defender_scan|integrity|path_safety|file_publish)\.',
         '^tools/(security_scan|github_post_push_audit|verify_change_hygiene|wait_relevant_workflows|release_workflow_policy|test_release_workflow_policy)\.ps1$',
         '^tools/native_component_tests\.ps1$',
+        $Script:FlitzZipCommerceControlPattern,
         '^tools/(release_metadata|test_release_metadata)\.py$',
         '^tools/(test_semgrep_installation|test_semgrep_runtime|semgrep_distribution|test_semgrep_distribution|semgrep_lock|test_semgrep_lock|atomic_file|test_atomic_file|scanner_requirements|scanner_dependency_snapshot|test_scanner_dependency_snapshot|semgrep_coverage|test_semgrep_coverage|semgrep_findings|test_semgrep_findings|devskim_provenance|test_devskim_provenance|devskim_report|test_devskim_report|devskim_scope|test_devskim_scope)\.py$',
         '^tools/test_gitleaks_policy\.py$',
@@ -486,9 +490,9 @@ function Get-FlitzZipToolVerificationCommand {
            Command = (Get-FlitzZipVerificationCommand -Id 'zstd-rewrite-policy-contracts' -Stage 'local' -Executable 'powershell' -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools/test_zstd_rewrite_policy.ps1') -Reason 'known extent, nullable-buffer, allocation and patch-dispatch defects require source recurrence mutation controls') }
         @{ Pattern = @('^tools/(release_workflow_policy|test_release_workflow_policy|security_scan|verify_change_hygiene)\.ps1$', '^tools/msi_process\.psm1$', '^\.github/workflows/release\.yml$')
            Command = (Get-FlitzZipVerificationCommand -Id 'release-workflow-contracts' -Stage 'local' -Executable 'powershell' -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools/test_release_workflow_policy.ps1') -Reason 'release action identity and replacement/title safeguards require their offline contracts without publishing artifacts') }
-        @{ Pattern = @('^tools/(cpp_security_plan|test_cpp_security_plan)\.py$', '^tools/github_post_push_audit\.ps1$', '^\.github/workflows/security-code-scanning\.yml$')
+        @{ Pattern = @('^tools/(cpp_security_plan|test_cpp_security_plan)\.py$', '^tools/github_post_push_audit\.ps1$', '^\.github/workflows/security-code-scanning\.yml$', $Script:FlitzZipCommerceControlPattern)
            Command = (Get-FlitzZipVerificationCommand -Id 'cpp-security-plan-tests' -Stage 'local' -Executable 'py' -Arguments @('-3', '-B', '-m', 'unittest', 'tools.test_cpp_security_plan') -Reason 'C++ analysis routing must retain the whole native/query closure, complete Git ranges and unconditional scheduled/manual scans without rebuilding unchanged inputs') }
-        @{ Pattern = @('^tools/', '^\.github/workflows/(windows-ci|rocm-qualification)\.yml$', '^\.github/codecov\.yml$')
+        @{ Pattern = @('^tools/', '^\.github/workflows/(windows-ci|rocm-qualification)\.yml$', '^\.github/codecov\.yml$', $Script:FlitzZipCommerceControlPattern)
            Command = (Get-FlitzZipVerificationCommand -Id 'native-ci-contracts' -Stage 'local' -Executable 'powershell' -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools/test_native_ci.ps1') -Reason 'tool additions and edits must retain complete native producer/event-filter parity; the offline routing contracts do not build or measure the product') }
         @{ Pattern = @('^CMakeLists\.txt$', '^tests/portable/', '^src/core/(parallel_ranges|path_text|worker_budget)\.hpp$',
                '^tests/cpp/(test_cpu_scheduling\.cpp|test_main\.cpp|test_util\.hpp)$', '^tools/(test_cpu_scheduling|native_test_selection|cmake_toolchain)\.ps1$',
@@ -496,7 +500,7 @@ function Get-FlitzZipToolVerificationCommand {
            Command = (Get-FlitzZipVerificationCommand -Id 'cpu-scheduling-tests' -Stage 'local' -Executable 'pwsh' -Arguments @('-NoProfile', '-File', 'tools/test_cpu_scheduling.ps1') -Reason 'build the standalone CPU target and exercise every worker-budget and parallel-range case registered in the Windows suite') }
         @{ Pattern = @('^tests/cpp/test_main\.cpp$', '^tools/test_native_runner\.ps1$')
            Command = (Get-FlitzZipVerificationCommand -Id 'native-runner-contracts' -Stage 'local' -Executable 'powershell' -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools/test_native_runner.ps1') -Reason 'the exact production test runner must preserve default/substring selection and reject invalid exact filters') }
-        @{ Pattern = @('^tools/(native_test_selection|native_component_tests|test_native_selection)\.ps1$', '^tools/flitzzip_verification\.psm1$', '^CMakeLists\.txt$', '^tests/cpp/.*\.(cpp|hpp)$')
+        @{ Pattern = @('^tools/(native_test_selection|native_component_tests|test_native_selection)\.ps1$', '^tools/flitzzip_verification\.psm1$', '^CMakeLists\.txt$', '^tests/cpp/.*\.(cpp|hpp)$', $Script:FlitzZipCommerceControlPattern)
            Command = (Get-FlitzZipVerificationCommand -Id 'native-selection-contracts' -Stage 'local' -Executable 'powershell' -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools/test_native_selection.ps1') -Reason 'native component selection must preserve registry coverage, exact execution, HIP readiness and failure propagation') }
         @{ Pattern = @('^tools/(ci_tool_contracts|test_ci_tool_contracts)\.ps1$', '^\.github/workflows/(component-contracts|windows-ci)\.yml$')
            Command = (Get-FlitzZipVerificationCommand -Id 'ci-tool-contracts-tests' -Stage 'local' -Executable 'powershell' -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools/test_ci_tool_contracts.ps1') -Reason 'CI projection must retain affected tool contracts without executing product or timing workloads') }
@@ -510,9 +514,9 @@ function Get-FlitzZipToolVerificationCommand {
            Command = (Get-FlitzZipVerificationCommand -Id 'precompiled-header-tests' -Stage 'local' -Executable 'powershell' -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools/test_precompiled_headers.ps1') -Reason 'private standard-only PCH must preserve mixed-language compilation, independent target policies and disabled-build parity') }
         @{ Pattern = @('^tools/(cmake_toolchain|test_cmake_toolchain|build)\.ps1$', '^tools/cmake-toolchain\.sha256$')
            Command = (Get-FlitzZipVerificationCommand -Id 'cmake-toolchain-tests' -Stage 'local' -Executable 'powershell' -Arguments @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tools/test_cmake_toolchain.ps1') -Reason 'changed CMake discovery requires official toolchain and path contracts') }
-        @{ Pattern = @('^tools/(lint|test_lint_routing)\.ps1$', '^tools/(flitzzip_verification\.psm1|test_verification_selector\.ps1|verification_plan\.ps1|verify_changes\.ps1)$')
+        @{ Pattern = @('^tools/(lint|test_lint_routing)\.ps1$', '^tools/(flitzzip_verification\.psm1|test_verification_selector\.ps1|verification_plan\.ps1|verify_changes\.ps1)$', $Script:FlitzZipCommerceControlPattern)
            Command = (Get-FlitzZipVerificationCommand -Id "lint-routing-tests" -Stage "local" -Executable "powershell" -Arguments @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "tools/test_lint_routing.ps1") -Reason "changed/all/configuration lint routing must retain newly added files and cover owned CMake fixtures") }
-        @{ Pattern = @('^tools/(flitzzip_verification\.psm1|test_verification_selector\.ps1|verification_plan\.ps1|verify_changes\.ps1)$', '^\.github/workflows/(fuzzing|greenbone-openvas-vulnetix)\.yml$')
+        @{ Pattern = @('^tools/(flitzzip_verification\.psm1|test_verification_selector\.ps1|verification_plan\.ps1|verify_changes\.ps1)$', '^\.github/workflows/(fuzzing|greenbone-openvas-vulnetix)\.yml$', $Script:FlitzZipCommerceControlPattern)
            Command = (Get-FlitzZipVerificationCommand -Id "verification-selector-self-test" -Stage "local" -Executable "powershell" -Arguments @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "tools/test_verification_selector.ps1") -Reason "verification tooling or full escalation requires classifier scenario self-tests") }
         @{ Pattern = @('^tools/(flitzzip_verification\.psm1|test_verification_selector\.ps1|verification_plan\.ps1|verify_changes\.ps1)$', '^tools/test_verification_runner\.ps1$')
            Command = (Get-FlitzZipVerificationCommand -Id "verification-runner-tests" -Stage "local" -Executable "powershell" -Arguments @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "tools/test_verification_runner.ps1") -Reason "runner failures must stop immediately without executing unrelated or repeated commands") }
@@ -614,7 +618,7 @@ function Get-FlitzZipLocalVerificationCommand {
             'tools.test_native_tradeoff_graph', 'tools.test_benchmark_comparators', 'tools.test_benchmark_cache')
         Add-FlitzZipVerificationCommand -List $local -Seen $seen -Command (Get-FlitzZipVerificationCommand -Id "benchmark-tooling-tests" -Stage "local" -Executable "py" -Arguments $benchmarkTests -Reason "benchmark permissions, cache identity and graph contracts require offline tests, never a timed workload")
     }
-    if ($scope.fullEscalationRequired -or (Test-FlitzZipAnyPath -Path $paths -Pattern @('^tools/(native_build_(provenance|receipt)|test_native_build_(provenance|receipt))\.py$', '^tools/build\.ps1$'))) {
+    if ($scope.fullEscalationRequired -or (Test-FlitzZipAnyPath -Path $paths -Pattern @('^tools/(native_build_(provenance|receipt)|test_native_build_(provenance|receipt))\.py$', '^tools/build\.ps1$', $Script:FlitzZipCommerceControlPattern))) {
         Add-FlitzZipVerificationCommand -List $local -Seen $seen -Command (Get-FlitzZipVerificationCommand -Id "native-build-receipt-tests" -Stage "local" -Executable "py" -Arguments @("-3", "-m", "unittest", "tools.test_native_build_provenance", "tools.test_native_build_receipt") -Reason "native invocation receipts must reject stale source/output bytes, active or incomplete attempts and required-HIP fallback while preserving evidence")
     }
     if ($scope.touchesCpp -or $scope.touchesProductionSource -or $scope.touchesBrand -or $scope.touchesPackaging -or $scope.touchesNativeBuildInputs -or $scope.fullEscalationRequired) {

@@ -263,7 +263,8 @@ $paths = @($hipSources) + @('src/core/checksum.cpp', 'src/core/checksum.hpp', 's
     'docs/design.md', '.github/workflows/windows-ci.yml', '.github/workflows/rocm-qualification.yml',
     'tools/native_coverage.py', 'tools/native_coverage_report.py', 'tools/native-coverage-toolchain.json',
     'tools/test_native_coverage.py', 'tools/release_metadata.py', 'tools/test_release_metadata.py',
-    'mcp/test_flitzzip_mcp.py') + $collectorInputs
+    'mcp/test_flitzzip_mcp.py', 'include/flitz/commerce/store_entitlement_gate.hpp',
+    'tests/store_entitlement_gate_tests.cpp', 'tests/commerce/CMakeLists.txt') + $collectorInputs
 foreach ($path in $paths) {
     $selection = Get-FlitzZipHostedWorkflowSelection -Paths @($path)
     Assert-NativeCi ((Test-NativeCiWorkflowPath windows-ci $path) -eq $selection.windows) "CPU planner/filter parity: $path"
@@ -273,6 +274,9 @@ foreach ($case in @(
     @{ path = 'tests/cpp/test_dictionary_block.cpp'; build = $true; mode = 'component'; matrix = $false },
     @{ path = 'tests/cpp/test_sparse_pattern_block.cpp'; build = $true; mode = 'component'; matrix = $false },
     @{ path = 'tests/cpp/test_zip_compat.cpp'; build = $true; mode = 'component'; matrix = $false },
+    @{ path = 'include/flitz/commerce/store_entitlement_gate.hpp'; build = $true; mode = 'full'; matrix = $false },
+    @{ path = 'tests/store_entitlement_gate_tests.cpp'; build = $true; mode = 'full'; matrix = $false },
+    @{ path = 'tests/commerce/CMakeLists.txt'; build = $true; mode = 'full'; matrix = $false },
     @{ path = 'src/zip/zip_adapter.cpp'; build = $true; mode = 'full'; matrix = $true },
     @{ path = 'tests/cpp/test_main.cpp'; build = $true; mode = 'none'; matrix = $false },
     @{ path = '.github/workflows/windows-ci.yml'; build = $false; mode = 'none'; matrix = $false },
