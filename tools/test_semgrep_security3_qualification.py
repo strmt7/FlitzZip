@@ -440,6 +440,19 @@ class QualificationPureTests(unittest.TestCase):
         self.assertEqual(caught.exception.details, role | {"expected_extent": 1})
         self.assertEqual(str(caught.exception), "installed closure refused")
 
+    def test_regenerated_record_execute_class_is_not_wheel_input_mode(self):
+        original_record = (
+            5706,
+            "0dd3095beb3db6c822414e542b27747e222e40c8b30b47bb6105bc9ae0fa2272",
+            0o100777,
+        )
+        self.assertFalse(candidate.expected_install_execute_class(original_record, True))
+        self.assertTrue(candidate.expected_install_execute_class(original_record, False))
+        self.assertFalse(candidate.expected_install_execute_class((1, "0" * 64, 0o100644), False))
+        self.assertTrue(candidate.expected_install_execute_class((1, "0" * 64, 0o100755), False))
+        with self.assertRaises(ValueError):
+            candidate.expected_install_execute_class(original_record, 1)
+
 
 if __name__ == "__main__":
     unittest.main()

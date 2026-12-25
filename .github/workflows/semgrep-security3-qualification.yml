@@ -65,14 +65,14 @@ jobs:
 
           ROLES = {
               "tools/semgrep_security3_qualification.py": [
-                  110965,
-                  "ac585012f1c0de5f384cd182f9c18d10093afc0557ff48d04fd648e98b0145cf",
-                  "bf746f34822f6f71d3baf88d97dd3c58189bb445"
+                  111280,
+                  "717f0bfddb32acaeb064d04d1989a92a8b491d8f629ce97cbc27db8de0575f5a",
+                  "0404c6184b3bed784249954789922188bdf125d1"
               ],
               "tools/test_semgrep_security3_qualification.py": [
-                  21537,
-                  "997283a07d85a97f43d541f21cd1295737cfc9dcdca7feb4f0c5b54675946206",
-                  "956f35af5d863d70ede27747bafdc5a35baa3f9e"
+                  22267,
+                  "a4d78ec87ff0b66a7a7022fee9a7fe396e85155c67830566cfa0111d563eac31",
+                  "0c9e7a24543ce2f817dac3c51ca43d0cb2d1293c"
               ],
               "tools/semgrep_security3_wcmatch_probe.py": [
                   7836,
@@ -109,6 +109,7 @@ jobs:
               "test_names_and_file_prefixes_refused",
               "test_owner_manual_dispatch_metadata",
               "test_prior_actual_selected_lock_reconstruction",
+              "test_regenerated_record_execute_class_is_not_wheel_input_mode",
               "test_record_coverage_and_digest",
               "test_route_admission_without_network",
               "test_windows_live_scope_refused_before_any_host_or_publisher_access"
@@ -377,10 +378,10 @@ jobs:
                   rows = re.findall(r"^(test_[A-Za-z0-9_]+) \(tools\.test_semgrep_security3_qualification"
                                     r"\.QualificationPureTests\.\1\) \.\.\. ok$", err.decode("utf-8"), re.MULTILINE)
                   need(rc == 0 and not out and rows == TESTS
-                       and re.search(r"^Ran 16 tests in [0-9.]+s$", err.decode("utf-8"), re.MULTILINE)
+                       and re.search(r"^Ran 17 tests in [0-9.]+s$", err.decode("utf-8"), re.MULTILINE)
                        and err.decode("utf-8").rstrip().endswith("\nOK") and not list(cache.iterdir())
                        and source_state(source, closed) == original)
-                  print("FLITZ_SECURITY3_HOSTED_AUTHORED_PURE tests=16 state=PASS candidate_install=NO scanner=NO", flush=True)
+                  print("FLITZ_SECURITY3_HOSTED_AUTHORED_PURE tests=17 state=PASS candidate_install=NO scanner=NO", flush=True)
                   phase = "qualification"
                   install_state = "MAY_HAVE_BEEN_ATTEMPTED"
                   work = Path(tempfile.mkdtemp(prefix="flitz-semgrep-security3-qualification-", dir=runner_temp))

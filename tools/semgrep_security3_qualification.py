@@ -2025,6 +2025,12 @@ def venv_walk(venv):
     return rows, dirs
 
 
+def expected_install_execute_class(pin, regenerated_record):
+    """Pip regenerates RECORD with generated metadata permissions, never executable."""
+    require(type(regenerated_record) is bool, "exact generated RECORD role flag")
+    return not regenerated_record and bool(pin[2] & 0o111)
+
+
 def installed_inventory(venv, exe, baseline, baseline_dirs, supplier, dist, scripts, natives, template):
     """Whole installed payload, regenerated RECORDs, launcher text and native role hashes."""
     files, dirs = venv_walk(venv)
@@ -2042,7 +2048,7 @@ def installed_inventory(venv, exe, baseline, baseline_dirs, supplier, dist, scri
             site_rel + "/" + rel,
             name,
             None if record else pin[:2],
-            bool(pin[2] & 0o111),
+            expected_install_execute_class(pin, record),
             "record" if record else "wheel-payload",
         )
     for name, directory in dist.items():
