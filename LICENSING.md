@@ -299,3 +299,7 @@ The newly authored original expressions in `.github/workflows/native-selection-c
 ## Original classic raw WIM writer fixture
 
 The newly authored original expressions in `tools/research/classic_wim_reference/wim_raw_writer.hpp` and `tools/research/classic_wim_reference/wim_raw_writer_tests.cpp` are covered only by the existing original-owner scope to the extent the project owner holds the applicable rights. This notice does not modify prior grants or independent technical format, patent, platform, compiler, or dependency terms, establish commercial clearance, or activate a new production WIM writer.
+
+## Original private Semgrep native runtime qualification
+
+The newly authored original expressions in `tools/semgrep_security3_native_gate.py`, `tools/test_semgrep_security3_native_gate.py`, `tools/semgrep_security3_runtime_runner.py`, `tools/semgrep_security3_runtime_recipe.py`, and the corresponding changes in `.github/workflows/semgrep-security3-qualification.yml` are covered only by the existing original-owner scope to the extent the project owner holds the applicable rights. The existing original runtime tests are retained unchanged, and the Semgrep publisher wheel, upstream license, dependency notices, hosted operating system, compiler, Python and dynamic loader terms remain separate. This does not grant retail or binary distribution rights, change an existing grant, activate a production dependency lock or scanner, or establish whole-repository security coverage.
