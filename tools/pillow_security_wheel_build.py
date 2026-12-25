@@ -185,6 +185,67 @@ def pin(path, maximum=ARCHIVE_CAP):
     return n, h.hexdigest()
 
 
+STOCK_TOOL_NAMES = (
+    "gcc",
+    "g++",
+    "cmake",
+    "make",
+    "rsync",
+    "patch",
+    "tar",
+    "unxz",
+    "auditwheel",
+    "patchelf",
+    "ldconfig",
+)
+STOCK_ROLES = ("python.h", "pyconfig.h", *STOCK_TOOL_NAMES)
+STOCK_PREDICATES = ("header-present", "lookup", "resolve", "stat", "regular", "link-count", "extent", "held-identity")
+
+
+class StockToolHold(ValueError):
+    """Fixed stock role and predicate only; no paths or upstream diagnostic text."""
+
+    def __init__(self, role, predicate, links=0, size=0):
+        self.role = role
+        self.predicate = predicate
+        self.links = links if type(links) is int and 0 <= links <= 2147483647 else 0
+        self.size = size if type(size) is int and 0 <= size <= 2**63 - 1 else 0
+        super().__init__(predicate)
+
+
+def stock_check(ok, role, predicate, links=0, size=0):
+    if not ok:
+        raise StockToolHold(role, predicate, links, size)
+
+
+def stock_tool(role):
+    # Split the pre-existing stock tool pin predicates to identify the actual
+    # first failing role. This does not broaden the admitted path or link policy.
+    stock_check(role in STOCK_TOOL_NAMES, role, "lookup")
+    try:
+        path = shutil.which(role)
+    except OSError:
+        raise StockToolHold(role, "lookup") from None
+    stock_check(path is not None, role, "lookup")
+    try:
+        p = Path(path).resolve(strict=True)
+    except (OSError, RuntimeError):
+        raise StockToolHold(role, "resolve") from None
+    try:
+        st = p.lstat()
+        stock_check(p.resolve(strict=True) == p, role, "resolve", st.st_nlink, st.st_size)
+    except (OSError, RuntimeError):
+        raise StockToolHold(role, "stat") from None
+    stock_check(stat.S_ISREG(st.st_mode), role, "regular", st.st_nlink, st.st_size)
+    stock_check(st.st_nlink == 1, role, "link-count", st.st_nlink, st.st_size)
+    stock_check(0 <= st.st_size <= WHEEL_CAP, role, "extent", st.st_nlink, st.st_size)
+    try:
+        observed = pin(p, WHEEL_CAP)
+    except (OSError, ValueError, RuntimeError):
+        raise StockToolHold(role, "held-identity", st.st_nlink, st.st_size) from None
+    return {"role": str(p), "pin": observed}
+
+
 def write(path, raw):
     # The fresh host-owned output directory is private 0700. The admitted
     # primary group gives the host owner group-read access to exact output files.
@@ -658,13 +719,13 @@ def main():
     need(not os.path.lexists(WORK / "source") and shutil.disk_usage(WORK).free >= 8 * 1024 * 1024 * 1024)
     PHASE = "stock-toolchain"
     pythome = STOCK_PYTHON.parent.parent
-    need((pythome / "include/python3.14/Python.h").is_file() and (pythome / "include/python3.14/pyconfig.h").is_file())
-    image_tools = {}
-    for tool in ("gcc", "g++", "cmake", "make", "rsync", "patch", "tar", "unxz", "auditwheel", "patchelf", "ldconfig"):
-        path = shutil.which(tool)
-        need(path is not None)
-        p = Path(path).resolve(strict=True)
-        image_tools[tool] = {"role": str(p), "pin": pin(p, WHEEL_CAP)}
+    for role, name in (("python.h", "Python.h"), ("pyconfig.h", "pyconfig.h")):
+        try:
+            present = (pythome / "include/python3.14" / name).is_file()
+        except OSError:
+            raise StockToolHold(role, "header-present") from None
+        stock_check(present, role, "header-present")
+    image_tools = {role: stock_tool(role) for role in STOCK_TOOL_NAMES}
     receipts = []
     home = WORK / "home"
     home.mkdir(mode=0o700)
@@ -934,6 +995,19 @@ def main():
 if __name__ == "__main__":
     try:
         main()
+    except StockToolHold as error:
+        need(PHASE == "stock-toolchain" and error.role in STOCK_ROLES and error.predicate in STOCK_PREDICATES)
+        print(
+            f"PILLOW_SECURITY_WHEEL_STOCK_HOLD role={error.role} predicate={error.predicate} "
+            f"links={error.links} extent={error.size}",
+            flush=True,
+        )
+        print(
+            "PILLOW_SECURITY_WHEEL state=HOLD phase=stock-toolchain "
+            "distribution=NO production_lock=NO advisory_closure=NO",
+            flush=True,
+        )
+        raise SystemExit(78) from None
     except (
         OSError,
         ValueError,

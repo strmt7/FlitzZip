@@ -26,7 +26,7 @@ import zlib
 from pathlib import Path
 
 MANIFEST = (26806, "c32fffc74215ad31c6999763d871411c9f0fdc53b17c9524c273eddfe641b80f")
-BUILD = (39566, "ca6f2dc6186e8bae58d02bf738319f609b42a011b3699428063ce4ebf268b8f2")
+BUILD = (42238, "8019e66fc0a0611bcc174bd652710ca267f9d0ad7e145b63ca8a824a7f13c6db")
 OVERLAY = (9854, "38a97f115d7ad4c5cb949d18bfb22ef920f58ec7bfd27d22e603fbf2afc37ec0")
 RECIPE = (4637, "3f6d48d234c02b55f2499eeec87f05718d0becfbf8b35a5373db9d34256eb687")
 IMAGE = "quay.io/pypa/manylinux_2_28_x86_64@sha256:4131ddd7acb9c6c966af02fe7e71edc51e078c2d41f475966697676430bfa2ae"
@@ -768,7 +768,42 @@ def run_main():
             "post-build-closure",
         }
         failure = "UNASSESSED"
+        stock_rows = []
+        stock_roles = {
+            "python.h",
+            "pyconfig.h",
+            "gcc",
+            "g++",
+            "cmake",
+            "make",
+            "rsync",
+            "patch",
+            "tar",
+            "unxz",
+            "auditwheel",
+            "patchelf",
+            "ldconfig",
+        }
+        stock_predicates = {
+            "header-present",
+            "lookup",
+            "resolve",
+            "stat",
+            "regular",
+            "link-count",
+            "extent",
+            "held-identity",
+        }
         for line in raw_out.decode("ascii", "replace").splitlines():
+            stock = re.fullmatch(
+                r"PILLOW_SECURITY_WHEEL_STOCK_HOLD role=([a-z.+-]+) predicate=([a-z-]+) "
+                r"links=([0-9]{1,10}) extent=([0-9]{1,19})",
+                line,
+            )
+            if stock and stock[1] in stock_roles and stock[2] in stock_predicates:
+                links, extent = int(stock[3]), int(stock[4])
+                if links <= 2147483647 and extent <= 2**63 - 1:
+                    stock_rows.append((stock[1], stock[2], links, extent))
             match = re.fullmatch(
                 r"PILLOW_SECURITY_WHEEL state=HOLD phase=([a-z0-9-]+) "
                 r"distribution=NO production_lock=NO advisory_closure=NO",
@@ -776,6 +811,20 @@ def run_main():
             )
             if match and match[1] in fixed:
                 failure = match[1]
+        if failure == "stock-toolchain":
+            if len(stock_rows) == 1:
+                role, predicate, links, extent = stock_rows[0]
+                print(
+                    f"PILLOW_SECURITY_WHEEL_HOST state=HOLD phase=stock-toolchain role={role} "
+                    f"predicate={predicate} links={links} extent={extent} source_build=NO",
+                    flush=True,
+                )
+            else:
+                print(
+                    "PILLOW_SECURITY_WHEEL_HOST state=HOLD phase=stock-toolchain role=UNASSESSED "
+                    "predicate=unassessed source_build=NO",
+                    flush=True,
+                )
         constructed = outputs / "candidate-constructed.json"
         built = False
         if constructed.is_file() and not constructed.is_symlink():
