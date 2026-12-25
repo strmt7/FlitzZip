@@ -26,6 +26,8 @@ GIB = 1024**3
 MAX_SOURCE = 64 * MIB
 MAX_SOURCE_TOTAL = 512 * MIB
 MAX_SOURCE_ROLES = 4096
+MAX_NATIVE_HASH_ROLES = 8192 + MAX_SOURCE_ROLES
+NATIVE_HASH_SECONDS = 240
 MAX_STREAM = 16 * MIB
 MAX_ANALYSIS_PRIVATE = 1 * GIB
 ANALYSIS_DISK_FLOOR = 4 * GIB
@@ -246,15 +248,23 @@ def git_tree(raw):
     return roster
 
 
-def native_object(kind, raw):
-    # This is Git's native object-format compatibility identifier, not
-    # cryptographic authority. Exact source bytes independently carry SHA-256.
+def git_native_object(root, env, kind, raw):
+    # Standard read-only Git native object compatibility. Canonical bytes
+    # independently carry SHA-256; a native Git identity is not authentication.
+    need(kind in ("blob", "tree") and type(raw) is bytes and len(raw) <= MAX_SOURCE)
+    output = git_read(root, env, ["hash-object", "-t", kind, "--stdin", "--no-filters"], 41, data=raw)
+    need(re.fullmatch(rb"[a-f0-9]{40}\n", output) is not None)
+    return output[:-1].decode("ascii")
+
+
+def native_object(kind, raw, native):
     need(kind in ("blob", "tree") and type(raw) is bytes)
-    header = kind.encode("ascii") + b" " + str(len(raw)).encode("ascii") + b"\0"
-    return hashlib.sha1(header + raw, usedforsecurity=False).hexdigest()
+    result = native(kind, raw)
+    need(type(result) is str and re.fullmatch(r"[a-f0-9]{40}", result) is not None)
+    return result
 
 
-def native_full_tree(raw, expected_root):
+def native_full_tree(raw, expected_root, native):
     need(raw.endswith(b"\0") and re.fullmatch(r"[a-f0-9]{40}", expected_root))
     entries, blobs = {}, {}
     for value in raw.split(b"\0")[:-1]:
@@ -284,7 +294,7 @@ def native_full_tree(raw, expected_root):
             mode.lstrip("0").encode("ascii") + b" " + name.encode("utf-8") + b"\0" + bytes.fromhex(oid)
             for name, mode, _, oid in rows
         )
-        observed = native_object("tree", body)
+        observed = native_object("tree", body, native)
         need(observed == (entries[path][2] if path else expected_root))
         for name, _, kind, oid in rows:
             if kind == "tree":
@@ -361,7 +371,18 @@ def material_snapshot(root, head, git_env):
     need(re.fullmatch(rb"[a-f0-9]{40}\n", tree_oid_raw) is not None)
     tree_oid = tree_oid_raw[:-1].decode("ascii")
     tree_raw = git_read(root, git_env, ["ls-tree", "-r", "-t", "-z", "-l", "--full-tree", "HEAD"], 8 * MIB)
-    tree, native_trees = native_full_tree(tree_raw, tree_oid)
+    native_calls = 0
+    native_deadline = time.monotonic() + NATIVE_HASH_SECONDS
+
+    def native(kind, raw):
+        nonlocal native_calls
+        need(native_calls < MAX_NATIVE_HASH_ROLES and time.monotonic() < native_deadline)
+        native_calls += 1
+        result = git_native_object(root, git_env, kind, raw)
+        need(time.monotonic() < native_deadline)
+        return result
+
+    tree, native_trees = native_full_tree(tree_raw, tree_oid, native)
     roster = material_roster(tree)
     paths = sorted(roster)
     attr_raw = git_read(
@@ -378,7 +399,7 @@ def material_snapshot(root, head, git_env):
         mode, oid, size = roster[name]
         need(size <= MAX_SOURCE)
         canonical = git_read(root, git_env, ["cat-file", "blob", oid], size)
-        need(len(canonical) == size and native_object("blob", canonical) == oid)
+        need(len(canonical) == size and native_object("blob", canonical, native) == oid)
         actual, observed = read_role(root / name, MAX_SOURCE)
         total += len(actual)
         need(total <= MAX_SOURCE_TOTAL)
@@ -393,10 +414,13 @@ def material_snapshot(root, head, git_env):
         }
     need(git_read(root, git_env, ["rev-parse", "--verify", "HEAD^{tree}"], 128) == tree_oid_raw)
     need(git_read(root, git_env, ["ls-tree", "-r", "-t", "-z", "-l", "--full-tree", "HEAD"], 8 * MIB) == tree_raw)
+    need(native_calls == len(native_trees) + len(records))
     return {
         "tree": identity(tree_raw),
         "native_root": tree_oid,
         "native_trees": native_trees,
+        "native_hash_provider": "fixed-stock-git-hash-object-read-only",
+        "native_hash_calls": native_calls,
         "attributes": identity(attr_raw),
         "roles": records,
         "bytes": total,

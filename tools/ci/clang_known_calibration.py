@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import importlib.machinery
+import importlib.util
 import json
 import os
 import re
@@ -19,7 +21,6 @@ import subprocess
 import sys
 import tarfile
 import time
-import types
 from collections import Counter
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -45,8 +46,8 @@ GH = (
     15257291,
     "09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e",
 )
-STOCK = (12771, "97285674c697e12ad45ff1ab7e19d7004454ccf5382c8e8bdb541ff4e98be106")
-REPORT = (9569, "b1be943f135e60fee3916b4050ed476176148a6221a0500ea8c46f5b8b043c09")
+STOCK = (12994, "c52bc2b9ac55bfef420a3bf198ccfe4015bde50900968bf15524513982775a23")
+REPORT = (10511, "b2bd89cd7dda5cb2294a7b821b4ec428dbb076ce86161e970a321c4fded742d6")
 CASES = (
     ("known.c", b"int flitz_known_null(void) {\n    int *p = 0;\n    return *p;\n}\n", "c17", True),
     (
@@ -270,7 +271,7 @@ def root_path(value):
 
 def exact(path, limit, collect=False):
     """Stable bounded fd identity. No leaf symlink or path substitution."""
-    need(path.is_absolute() and path.resolve(strict=True) == path and not path.is_symlink(), "ordinary file")
+    need(path.is_absolute() and not path.is_symlink() and path.resolve(strict=True) == path, "ordinary file")
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
     with os.fdopen(fd, "rb") as f:
         first = os.fstat(f.fileno())
@@ -295,12 +296,65 @@ def exact(path, limit, collect=False):
 
 
 def source_module(path, pin, name):
+    # Standard isolated source import only for the two exact admitted original roles.
+    roles = {
+        "flitz_calibration_stock": ("clang_zip_publisher_tools.py", STOCK),
+        "flitz_calibration_report": ("clang_sarif_observation.py", REPORT),
+    }
+    need(name in roles and (path.name, pin) == roles[name] and name not in sys.modules, "first-party module pin")
+    need(
+        path.is_absolute() and path.parent.name == "ci" and path.parent.parent.name == "tools", "first-party module pin"
+    )
+    need(sys.flags.isolated and sys.flags.no_site and sys.flags.dont_write_bytecode, "first-party module pin")
+    cache = path.parent / "__pycache__"
+    need(sys.pycache_prefix is None and not os.path.lexists(cache), "first-party module pin")
     record, raw = exact(path, pin[0], True)
     need((record["bytes"], record["sha256"]) == pin, "first-party module pin")
-    module = types.ModuleType(name)
-    module.__file__ = str(path)
-    sys.modules[name] = module
-    exec(compile(raw, str(path), "exec", dont_inherit=True, optimize=0), module.__dict__)
+
+    def source_stamp(info):
+        return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns, info.st_mode)
+
+    stamp = source_stamp(path.lstat())
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as held:
+        before = os.fstat(held.fileno())
+        need(
+            stamp == source_stamp(before) and held.read(pin[0] + 1) == raw,
+            "first-party module pin",
+        )
+        loader = importlib.machinery.SourceFileLoader(name, str(path))
+        spec = importlib.util.spec_from_file_location(name, path, loader=loader)
+        need(
+            spec is not None
+            and spec.loader is loader
+            and spec.origin == str(path)
+            and spec.cached is not None
+            and Path(spec.cached).parent == cache
+            and not os.path.lexists(spec.cached),
+            "first-party module pin",
+        )
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[name] = module
+        try:
+            loader.exec_module(module)
+            held.seek(0)
+            after = os.fstat(held.fileno())
+            current = path.lstat()
+            need(
+                sys.modules.get(name) is module
+                and module.__spec__ is spec
+                and module.__loader__ is loader
+                and module.__file__ == str(path)
+                and held.read(pin[0] + 1) == raw
+                and stamp == source_stamp(after) == source_stamp(current)
+                and exact(path, pin[0]) == record
+                and not os.path.lexists(cache),
+                "first-party module pin",
+            )
+        except BaseException:
+            if sys.modules.get(name) is module:
+                del sys.modules[name]
+            raise
     return module
 
 
