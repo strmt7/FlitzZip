@@ -1,0 +1,420 @@
+name: LLVM-mingw UCRT immutable cross-toolchain inert qualification
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/llvm-mingw-ucrt-inert-qualification.yml
+      - tools/llvm_mingw_ucrt_inert_qualification.py
+      - tools/test_llvm_mingw_ucrt_inert_qualification.py
+  workflow_dispatch:
+    inputs:
+      expected_main:
+        description: Exact current main commit
+        required: true
+        type: string
+      qualification:
+        description: Authored controls or separately approved inert archive
+        required: true
+        default: authored-controls
+        type: choice
+        options:
+          - authored-controls
+          - inert-archive
+permissions:
+  contents: read
+jobs:
+  inert-llvm-mingw-ucrt:
+    if: >-
+      github.repository == 'strmt7/FlitzZip' &&
+      github.event.repository.private == false &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Admit exact owner revision, event mode and standard image
+        shell: bash
+        env:
+          EXPECTED_MAIN: ${{ github.event_name == 'push' && github.sha || inputs.expected_main }}
+          QUALIFICATION: ${{ github.event_name == 'push' && 'authored-controls' || inputs.qualification }}
+        run: |
+          set -euo pipefail
+          expected_workflow=strmt7/FlitzZip/.github/workflows/llvm-mingw-ucrt-inert-qualification.yml@refs/heads/main
+          [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted &&
+             "${RUNNER_OS:-}" == Linux && "${RUNNER_ARCH:-}" == X64 &&
+             "${GITHUB_REPOSITORY:-}" == strmt7/FlitzZip && "${GITHUB_REF:-}" == refs/heads/main &&
+             "${GITHUB_RUN_ATTEMPT:-}" == 1 &&
+             "${GITHUB_ACTOR:-}" == strmt7 && "${GITHUB_TRIGGERING_ACTOR:-}" == strmt7 &&
+             "${GITHUB_WORKFLOW_REF:-}" == "$expected_workflow" &&
+             "${ImageOS:-}" == ubuntu26 && "${ImageVersion:-}" == 20261214.36.1 &&
+             "${EXPECTED_MAIN:-}" =~ ^[0-9a-f]{40}$ && "$EXPECTED_MAIN" != 0000000000000000000000000000000000000000 &&
+             "${GITHUB_SHA:-}" == "$EXPECTED_MAIN" && "${GITHUB_WORKFLOW_SHA:-}" == "$EXPECTED_MAIN" &&
+             ( ( "${GITHUB_EVENT_NAME:-}" == push && "$QUALIFICATION" == authored-controls ) ||
+               ( "${GITHUB_EVENT_NAME:-}" == workflow_dispatch &&
+                 ( "$QUALIFICATION" == authored-controls || "$QUALIFICATION" == inert-archive ) ) ) ]] ||
+            { printf '%s\n' 'FLITZ_LLVM_MINGW_UCRT_INERT_HOLD phase=provider'; exit 78; }
+      - name: Checkout exact admitted revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Run exact authored controls or separately observe fixed inert archive
+        shell: bash
+        env:
+          EXPECTED_MAIN: ${{ github.event_name == 'push' && github.sha || inputs.expected_main }}
+          QUALIFICATION: ${{ github.event_name == 'push' && 'authored-controls' || inputs.qualification }}
+        run: |
+          set -euo pipefail
+          umask 077
+          hold() { printf 'FLITZ_LLVM_MINGW_UCRT_INERT_HOLD phase=%s\n' "$1"; exit 78; }
+          case "${GITHUB_EVENT_NAME:-}:$QUALIFICATION" in
+            push:authored-controls|workflow_dispatch:authored-controls|workflow_dispatch:inert-archive) ;;
+            *) hold qualification-event ;;
+          esac
+          # No setup-python or mutable loader route in this dedicated job.
+          for variable in LD_LIBRARY_PATH LD_PRELOAD LD_AUDIT; do
+            [[ ! -v "$variable" ]] || hold "inherited-loader-$variable"
+          done
+          unset PYTHONPATH PYTHONHOME PYTHONUSERBASE SSLKEYLOGFILE
+          export PATH=/usr/bin:/bin
+          # Ubuntu 26.04 uses Rust coreutils aliases by default. The official GNU
+          # package has these exact standalone prefixed roles. No alias fallback.
+          for role in root usr usr-bin; do
+            case "$role" in root) directory=/;; usr) directory=/usr;; usr-bin) directory=/usr/bin;; esac
+            [[ -d "$directory" && ! -L "$directory" ]] || hold "protected-directory-$role-type"
+          done
+          [[ -f /usr/bin/gnustat && ! -L /usr/bin/gnustat && -x /usr/bin/gnustat ]] || hold protected-bootstrap-stat-type
+          read -r uid mode links < <(/usr/bin/gnustat -c '%u %a %h' -- /usr/bin/gnustat) || hold protected-bootstrap-stat
+          [[ "$uid" == 0 ]] || hold protected-bootstrap-stat-owner
+          [[ "$mode" =~ ^[0-7]{3,4}$ ]] || hold protected-bootstrap-stat-mode-shape
+          [[ "$links" == 1 ]] || hold protected-bootstrap-stat-single-link
+          (( (8#$mode & 8#7022) == 0 )) || hold protected-bootstrap-stat-write-special
+          for role in root usr usr-bin; do
+            case "$role" in root) directory=/;; usr) directory=/usr;; usr-bin) directory=/usr/bin;; esac
+            [[ -d "$directory" && ! -L "$directory" ]] || hold "protected-directory-$role-type"
+            read -r uid mode < <(/usr/bin/gnustat -c '%u %a' -- "$directory") || hold "protected-directory-$role-stat"
+            [[ "$uid" == 0 ]] || hold "protected-directory-$role-owner"
+            [[ "$mode" =~ ^[0-7]{3,4}$ ]] || hold "protected-directory-$role-mode-shape"
+            (( (8#$mode & 8#7022) == 0 )) || hold "protected-directory-$role-write-special"
+          done
+          for tool in bash gnustat gnureadlink gnusha256sum git gnumktemp gnuenv gnumkdir gnurealpath python3.14; do
+            path="/usr/bin/$tool"
+            [[ -f "$path" && ! -L "$path" ]] || hold "protected-tool-$tool-type"
+            [[ -x "$path" ]] || hold "protected-tool-$tool-executable"
+            read -r uid mode links < <(/usr/bin/gnustat -c '%u %a %h' -- "$path") || hold "protected-tool-$tool-stat"
+            [[ "$uid" == 0 ]] || hold "protected-tool-$tool-owner"
+            [[ "$mode" =~ ^[0-7]{3,4}$ ]] || hold "protected-tool-$tool-mode-shape"
+            [[ "$links" == 1 ]] || hold "protected-tool-$tool-single-link"
+            (( (8#$mode & 8#7022) == 0 )) || hold "protected-tool-$tool-write-special"
+          done
+          [[ "$(/usr/bin/gnureadlink -- "/proc/$$/exe")" == /usr/bin/bash ]] || hold protected-shell
+          [[ -L /usr/bin/python3 ]] || hold protected-os-alias-type
+          [[ "$(/usr/bin/gnureadlink -- /usr/bin/python3)" == python3.14 ]] || hold protected-os-alias-target
+          [[ "$(/usr/bin/gnustat -c '%u' -- /usr/bin/python3)" == 0 ]] || hold protected-os-alias-owner
+          [[ "$(/usr/bin/gnurealpath -- "$GITHUB_WORKSPACE")" == "$GITHUB_WORKSPACE" &&
+             "$(/usr/bin/gnurealpath -- "$RUNNER_TEMP")" == "$RUNNER_TEMP" && "$PWD" == "$GITHUB_WORKSPACE" ]] ||
+            hold canonical-workspace
+          verify_sources() {
+            local head path size digest actual
+            head=$(/usr/bin/gnuenv -i PATH=/usr/bin:/bin HOME=/nonexistent GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
+              GIT_NO_REPLACE_OBJECTS=1 GIT_OPTIONAL_LOCKS=0 GIT_NO_LAZY_FETCH=1 GIT_TERMINAL_PROMPT=0 \
+              /usr/bin/git -C "$GITHUB_WORKSPACE" rev-parse --verify HEAD) || hold exact-head
+            [[ "$head" == "$EXPECTED_MAIN" && "$GITHUB_SHA" == "$EXPECTED_MAIN" &&
+               "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" ]] || hold exact-head
+            while read -r size digest path; do
+              path="tools/$path"
+              [[ -f "$path" && ! -L "$path" &&
+                 "$(/usr/bin/gnurealpath -- "$path")" == "$GITHUB_WORKSPACE/$path" &&
+                 "$(/usr/bin/gnustat -c '%s' -- "$path")" == "$size" ]] || hold source-role
+              read -r actual _ < <(/usr/bin/gnusha256sum -- "$path") || hold source-digest
+              [[ "$actual" == "$digest" ]] || hold source-digest
+            done <<'FLITZ_SOURCES'
+          40032 503eee9cb4495f989cde94474dc4ecd8b1daa2116c70e91fd2c4fe710ba928f7 llvm_mingw_ucrt_inert_qualification.py
+          20791 bd68dcc82f3014ec232cd459ca48725dcbe98c4115d69d9aa79f32953fec10da test_llvm_mingw_ucrt_inert_qualification.py
+          FLITZ_SOURCES
+          }
+          verify_sources
+          stage=$(/usr/bin/gnumktemp -d "$RUNNER_TEMP/flitz-llvm-mingw-ucrt-inert-XXXXXXXX")
+          /usr/bin/gnumkdir -m 700 -- "$stage/home" "$stage/tmp" "$stage/observer"
+          if [[ "$QUALIFICATION" == authored-controls ]]; then
+            # This branch never inherits proxy variables or invokes the archive observer main.
+            rc=0
+            /usr/bin/gnuenv -i PATH=/usr/bin:/bin "HOME=$stage/home" "TMPDIR=$stage/tmp" \
+              "XDG_CACHE_HOME=$stage/cache" LANG=C.UTF-8 LC_ALL=C.UTF-8 /usr/bin/python3 -I -S -B \
+              - "$GITHUB_WORKSPACE" "$stage" <<'FLITZ_AUTHORED_CONTROLS' || rc=$?
+          """Hosted exact authored LLVM-mingw controls only; no supplier or network execution."""
+          import hashlib
+          import io
+          import os
+          import re
+          import resource
+          import stat
+          import sys
+          import time
+          import unittest
+          from pathlib import Path
+
+          MIB = 1024 * 1024
+          PYTHON = Path("/usr/bin/python3.14")
+          ROLES = {
+              "tools/__init__.py": (
+                  0, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                  "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+              ),
+              "tools/llvm_mingw_ucrt_inert_qualification.py": (
+                  40032, "503eee9cb4495f989cde94474dc4ecd8b1daa2116c70e91fd2c4fe710ba928f7",
+                  "3aeeecf53371f2774ffe381cd78fe15e95b94fd4",
+              ),
+              "tools/test_llvm_mingw_ucrt_inert_qualification.py": (
+                  20791, "bd68dcc82f3014ec232cd459ca48725dcbe98c4115d69d9aa79f32953fec10da",
+                  "4034ed652d97d4993bf45a85ed22808c3a4adced",
+              ),
+          }
+          NAMES = [
+              "test_bounded_cumulative_report_rows_before_append",
+              "test_bounded_elf_dynamic_string_count_before_decoding",
+              "test_complete_private_synthetic_archive",
+              "test_exact_name_and_alias_route",
+              "test_exact_raw_ustar_preflight_and_hidden_record_refusals",
+              "test_exact_xz_single_stream_and_bounded_output",
+              "test_fixed_single_publisher_redirect_without_network",
+              "test_pe_header_and_compiler_route_inert_geometry",
+              "test_private_roster_refuses_alias_and_special_roles_before_extraction",
+              "test_stable_private_role_identity_and_exact_fixed_source_pins",
+              "test_terminal_padding_and_native_geometry",
+          ]
+          STANDARD = ["/usr/lib/python314.zip", "/usr/lib/python3.14", "/usr/lib/python3.14/lib-dynload"]
+          PHASE = "host"
+          DEADLINE = time.monotonic() + 180
+
+
+          def need(ok):
+              if not ok or time.monotonic() > DEADLINE:
+                  raise ValueError("fixed authored control admission")
+
+
+          def stamp(q):
+              return (q.st_dev, q.st_ino, q.st_size, q.st_mtime_ns, q.st_ctime_ns,
+                      q.st_mode, q.st_uid, q.st_gid, q.st_nlink)
+
+
+          def held(path, owner, limit, exact=None):
+              need(path.is_absolute() and path.resolve(strict=True) == path)
+              prior = path.lstat()
+              need(stat.S_ISREG(prior.st_mode) and prior.st_uid == owner and prior.st_nlink == 1
+                   and not prior.st_mode & 0o7022 and 0 <= prior.st_size <= limit)
+              if exact is not None:
+                  need(prior.st_size == exact)
+              with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as f:
+                  need(stamp(os.fstat(f.fileno())) == stamp(prior))
+                  raw = f.read(prior.st_size + 1)
+                  need(len(raw) == prior.st_size and stamp(os.fstat(f.fileno())) == stamp(prior))
+              need(stamp(path.lstat()) == stamp(prior))
+              return raw, stamp(prior)
+
+
+          def pin(raw):
+              return (len(raw), hashlib.sha256(raw).hexdigest(),
+                      hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw,
+                                   usedforsecurity=False).hexdigest())
+
+
+          def private_directory(path):
+              row = path.lstat()
+              need(path.resolve(strict=True) == path and stat.S_ISDIR(row.st_mode)
+                   and row.st_uid == os.geteuid() and stat.S_IMODE(row.st_mode) == 0o700)
+
+
+          def protected_directory(path):
+              need(path.is_absolute() and path.resolve(strict=True) == path)
+              for p in (path, *path.parents):
+                  row = p.lstat()
+                  need(stat.S_ISDIR(row.st_mode) and row.st_uid == 0 and not row.st_mode & 0o7022)
+
+
+          def protected_roles(private_source=None):
+              paths = {PYTHON}
+              private_paths = {private_source / name for name in ROLES} if private_source is not None else set()
+              for path in (Path(STANDARD[1]), Path(STANDARD[2])):
+                  protected_directory(path)
+              zip_path = Path(STANDARD[0])
+              protected_directory(zip_path.parent)
+              if os.path.lexists(zip_path):
+                  paths.add(zip_path)
+              for module in tuple(sys.modules.values()):
+                  spec = getattr(module, "__spec__", None)
+                  origin = getattr(spec, "origin", None)
+                  if origin is not None and origin not in ("built-in", "frozen"):
+                      candidate = Path(origin)
+                      need(candidate.is_absolute())
+                      if candidate not in private_paths:
+                          paths.add(candidate.resolve(strict=True))
+                  locations = getattr(spec, "submodule_search_locations", None)
+                  if locations is not None:
+                      need(len(locations) <= 16)
+                      for location in locations:
+                          candidate = Path(location)
+                          if private_source is None or candidate != private_source / "tools":
+                              candidate = candidate.resolve(strict=True)
+                              need(candidate.is_relative_to(Path("/usr")))
+                              protected_directory(candidate)
+              with Path("/proc/self/maps").open("rb") as stream:
+                  raw = stream.read(MIB + 1)
+              need(len(raw) <= MIB)
+              for line in raw.decode("utf-8", errors="strict").splitlines():
+                  parts = line.split(maxsplit=5)
+                  if len(parts) == 6 and not parts[5].startswith("["):
+                      path = Path(parts[5])
+                      need(path.is_absolute() and not parts[5].endswith(" (deleted)"))
+                      paths.add(path.resolve(strict=True))
+              need(0 < len(paths) <= 512)
+              rows = {}
+              total = 0
+              for path in sorted(paths):
+                  need(path.is_relative_to(Path("/usr")))
+                  protected_directory(path.parent)
+                  raw, mark = held(path, 0, 128 * MIB)
+                  total += len(raw)
+                  need(total <= 512 * MIB)
+                  rows[path] = (len(raw), hashlib.sha256(raw).hexdigest(), mark)
+              return rows
+
+
+          def source_roles(root, *, private=False):
+              rows = {}
+              marker = "tools/__init__.py"
+              if not private:
+                  need(not os.path.lexists(root / marker))
+              for name, expected in ROLES.items():
+                  if name == marker and not private:
+                      continue
+                  raw, mark = held(root / name, os.geteuid(), expected[0], exact=expected[0])
+                  need(pin(raw) == expected)
+                  rows[name] = (raw, mark)
+              return rows
+
+
+          def private_source_roles(stage):
+              private_directory(stage)
+              need({p.name for p in stage.iterdir()} == {"home", "tmp", "observer", "cache", "source"})
+              for name in ("home", "tmp", "observer", "cache"):
+                  role = stage / name
+                  private_directory(role)
+                  need(not any(role.iterdir()))
+              source = stage / "source"
+              private_directory(source)
+              need({p.name for p in source.iterdir()} == {"tools"})
+              private_directory(source / "tools")
+              need({p.name for p in (source / "tools").iterdir()} == {Path(p).name for p in ROLES})
+              return source_roles(source, private=True)
+
+
+          def main():
+              global PHASE
+              need(len(sys.argv) == 3 and os.geteuid() != 0 and sys.platform == "linux"
+                   and os.uname().machine == "x86_64" and sys.version_info[:2] == (3, 14)
+                   and sys.flags.isolated and sys.flags.no_site and sys.flags.dont_write_bytecode
+                   and not sys.flags.optimize and sys.path == STANDARD)
+              root, stage = (Path(value) for value in sys.argv[1:])
+              need(root.is_absolute() and root.resolve(strict=True) == root
+                   and stage.is_absolute() and stage.resolve(strict=True) == stage
+                   and not stage.is_relative_to(root) and not root.is_relative_to(stage)
+                   and re.fullmatch(r"flitz-llvm-mingw-ucrt-inert-[A-Za-z0-9]+", stage.name))
+              expected_env = {
+                  "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "LC_ALL": "C.UTF-8",
+                  "HOME": str(stage / "home"), "TMPDIR": str(stage / "tmp"),
+                  "XDG_CACHE_HOME": str(stage / "cache"),
+              }
+              need(dict(os.environ) == expected_env)
+              alias = Path("/usr/bin/python3")
+              alias_stamp = stamp(alias.lstat())
+              need(alias.is_symlink() and os.readlink(alias) == "python3.14"
+                   and alias.lstat().st_uid == 0 and alias.resolve(strict=True) == PYTHON
+                   and Path(sys.executable).resolve(strict=True) == PYTHON
+                   and Path("/proc/self/exe").resolve(strict=True) == PYTHON)
+              for kind, cap in ((resource.RLIMIT_AS, 1024 * MIB), (resource.RLIMIT_CPU, 180),
+                                (resource.RLIMIT_FSIZE, 16 * MIB), (resource.RLIMIT_CORE, 0),
+                                (resource.RLIMIT_NOFILE, 128)):
+                  soft, hard = resource.getrlimit(kind)
+                  need(soft == resource.RLIM_INFINITY or soft >= cap)
+                  need(hard == resource.RLIM_INFINITY or hard >= cap)
+                  resource.setrlimit(kind, (cap, cap))
+              PHASE = "protected-runtime"
+              before_runtime = protected_roles()
+              PHASE = "source"
+              original = source_roles(root)
+              private_directory(stage)
+              need({p.name for p in stage.iterdir()} == {"home", "tmp", "observer"})
+              for name in ("home", "tmp", "observer"):
+                  private_directory(stage / name)
+                  need(not any((stage / name).iterdir()))
+              for name in ("cache", "source", "source/tools"):
+                  (stage / name).mkdir(mode=0o700)
+              private_bodies = {name: raw for name, (raw, _) in original.items()}
+              private_bodies["tools/__init__.py"] = b""
+              need(set(private_bodies) == set(ROLES) and all(pin(raw) == ROLES[name] for name, raw in private_bodies.items()))
+              for name, raw in private_bodies.items():
+                  path = stage / "source" / name
+                  with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600), "wb") as file:
+                      need(file.write(raw) == len(raw))
+              copied = private_source_roles(stage)
+              need(len(original) == 2 and len(copied) == 3
+                   and all(original[name][0] == copied[name][0] for name in original)
+                   and copied["tools/__init__.py"][0] == b"")
+              denied = False
+
+              def audit(event, _):
+                  nonlocal denied
+                  if event.startswith(("socket.", "subprocess.", "ctypes.")) or event in {
+                      "os.system", "os.fork", "os.forkpty", "os.posix_spawn", "os.exec", "os.spawn",
+                  }:
+                      denied = True
+                      raise RuntimeError("fixed authored control external execution or socket refusal")
+
+              sys.addaudithook(audit)
+              PHASE = "authored-controls"
+              private = stage / "source"
+              sys.path.insert(0, str(private))
+              from tools import test_llvm_mingw_ucrt_inert_qualification as tests
+              suite = unittest.defaultTestLoader.loadTestsFromTestCase(tests.LLVMMinGWInertPureTests)
+              need([test.id().rsplit(".", 1)[-1] for test in suite] == NAMES)
+              result = unittest.TextTestRunner(stream=io.StringIO(), verbosity=2).run(suite)
+              need(result.wasSuccessful() and result.testsRun == len(NAMES) and not denied)
+              PHASE = "repeat"
+              need(sys.path == [str(private), *STANDARD] and source_roles(root) == original
+                   and private_source_roles(stage) == copied)
+              final_runtime = protected_roles(private)
+              need(all(final_runtime.get(path) == identity for path, identity in before_runtime.items()) and not denied)
+              need(alias.is_symlink() and os.readlink(alias) == "python3.14"
+                   and alias.resolve(strict=True) == PYTHON and stamp(alias.lstat()) == alias_stamp)
+              python_size, python_sha, _ = final_runtime[PYTHON]
+              print("FLITZ_LLVM_MINGW_UCRT_AUTHORED_CONTROLS state=OBSERVED "
+                    f"tests={len(NAMES)} source_roles={len(original)} private_roles={len(copied)} "
+                    f"python_bytes={python_size} python_sha256={python_sha} "
+                    f"protected_roles={len(final_runtime)} acquisition=NO supplier_execution=NO "
+                    "supplier_loader=NO rights=UNASSESSED")
+
+
+          try:
+              main()
+          except Exception:
+              print("FLITZ_LLVM_MINGW_UCRT_AUTHORED_CONTROLS state=HOLD phase=" + PHASE, flush=True)
+              raise SystemExit(78) from None
+          FLITZ_AUTHORED_CONTROLS
+            verify_sources
+            exit "$rc"
+          fi
+          [[ "${GITHUB_EVENT_NAME:-}" == workflow_dispatch && "$QUALIFICATION" == inert-archive ]] || hold qualification
+          flags=(PATH=/usr/bin:/bin "HOME=$stage/home" "TMPDIR=$stage/tmp" LANG=C LC_ALL=C)
+          # Retain only the ordinary provider's HTTPS proxy route; never print its values.
+          for name in HTTP_PROXY HTTPS_PROXY NO_PROXY http_proxy https_proxy no_proxy; do
+            if [[ -v "$name" ]]; then flags+=("$name=${!name}"); fi
+          done
+          rc=0
+          /usr/bin/gnuenv -i "${flags[@]}" /usr/bin/python3 -I -S -B \
+            "$GITHUB_WORKSPACE/tools/llvm_mingw_ucrt_inert_qualification.py" "$stage/observer" || rc=$?
+          verify_sources
+          exit "$rc"

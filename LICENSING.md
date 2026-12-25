@@ -432,3 +432,19 @@ This scope excludes Pillow, its dependencies, the publisher wheel, build image,
 tools, raw runtime output and candidate binaries. No supplier, distribution,
 production lock, advisory closure, commercial authorization or other prior
 grant or notice is changed by this addition.
+
+## Original inert LLVM-mingw toolchain evidence
+
+Under the [Flitz Noncommercial Source License 1.0](LICENSES/Flitz-Noncommercial-1.0.txt),
+Efstratios Mitridis makes available only the newly authored copyrightable original
+expression he owns in `tools/llvm_mingw_ucrt_inert_qualification.py`,
+`tools/test_llvm_mingw_ucrt_inert_qualification.py`, and the corresponding
+original authored-only push and separately admitted inert workflow handling in
+`.github/workflows/llvm-mingw-ucrt-inert-qualification.yml`.
+
+This scope excludes LLVM, MinGW-w64, the publisher archive, toolchain runtime,
+selected archive members, third-party notices, hosted operating system and
+provider tools. No rights to execute or redistribute a supplier component,
+commercial entitlement, product applicability, build adoption, signing or
+release are granted. Existing separate terms, historical grants and notices
+are unchanged.
