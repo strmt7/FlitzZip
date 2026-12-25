@@ -2,12 +2,333 @@
 No Git, provider, event read, network, compiler, source or scanner execution.
 """
 
+import datetime
 import hashlib
 import json
+import os
+import pathlib
+import re
+import stat
 import sys
 import types
 import unittest
 from pathlib import Path
+
+# BEGIN FLITZ STATIC HOST_ADMISSION
+MIB = 1024**2
+RESERVE = 1024**3
+MAX_PAYLOAD = 100 * MIB
+MAX_CAPTURE = 128 * MIB
+REPOS = {"strmt7/FlitzZip": "sha1", "strmt7/FlitzFS": "sha1", "strmt7/FlitzRAM": "sha256"}
+WORKFLOW = ".github/workflows/flitz-security-coverage-receipt.yml"
+ACTOR = "tools/ci/flitz_native_coverage_hosted.py"
+CORE = "tools/ci/flitz_security_coverage.py"
+TEST_CORE = "tools/ci/test_flitz_security_coverage.py"
+TEST_ACTOR = "tools/ci/test_flitz_native_coverage_hosted.py"
+SOURCE_ROLES = (WORKFLOW, ACTOR, CORE, TEST_CORE, TEST_ACTOR)
+GIT = pathlib.Path("/usr/bin/git")
+GIT_PIN = (4640384, "08ca4d2ee4d8915e86f1faaa52603752507c57af1d16d451dec9992bc9b6d801")
+PYTHON = pathlib.Path("/usr/bin/python3.12")
+PYTHON_PIN = (8020928, "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f")
+IMAGE = "20261129.29.1"
+GIT_VERSION = "2.56.1"
+PYTHON_VERSION = (3, 12, 3)
+FIELD_NAMES = (
+    "GITHUB_REPOSITORY",
+    "GITHUB_REPOSITORY_OWNER",
+    "GITHUB_REF",
+    "GITHUB_REF_TYPE",
+    "GITHUB_SHA",
+    "GITHUB_WORKFLOW_SHA",
+    "GITHUB_WORKFLOW_REF",
+    "GITHUB_EVENT_NAME",
+    "GITHUB_RUN_ATTEMPT",
+    "GITHUB_RUN_ID",
+    "GITHUB_SERVER_URL",
+    "RUNNER_ENVIRONMENT",
+    "RUNNER_OS",
+    "RUNNER_ARCH",
+    "ImageVersion",
+    "FLITZ_EXPECTED_HEAD",
+)
+CURRENT_PHASE = "runtime"
+
+
+def phase(s):
+    global CURRENT_PHASE
+    host_need(
+        s in ("runtime", "provider", "source", "tools", "checkout", "listing", "sizes", "bodies", "reconcile", "final")
+    )
+    CURRENT_PHASE = s
+
+
+def public_context(env, event):
+    # Pure validation of the *actual* event file by main, not a way to mint
+    # a real provider receipt from a synthetic test.
+    host_need(
+        type(env) is dict
+        and set(env) == set(FIELD_NAMES)
+        and all(type(v) is str and len(v) <= 4096 for v in env.values())
+    )
+    repo = env["GITHUB_REPOSITORY"]
+    host_need(repo in REPOS and env["GITHUB_REPOSITORY_OWNER"] == "strmt7")
+    host_need(
+        env["GITHUB_REF"] == "refs/heads/main"
+        and env["GITHUB_REF_TYPE"] == "branch"
+        and env["GITHUB_SERVER_URL"] == "https://github.com"
+        and env["RUNNER_ENVIRONMENT"] == "github-hosted"
+        and env["RUNNER_OS"] == "Linux"
+        and env["RUNNER_ARCH"] == "X64"
+        and env["ImageVersion"] == IMAGE
+    )
+    host_need(re.fullmatch(r"[0-9]{8}\.[0-9]{1,6}\.[0-9]{1,6}", env["ImageVersion"]) is not None)
+    host_need(
+        datetime.datetime.strptime(env["ImageVersion"][:8], "%Y%m%d").strftime("%Y%m%d") == env["ImageVersion"][:8]
+    )
+    head = env["GITHUB_SHA"]
+    n = 40 if REPOS[repo] == "sha1" else 64
+    host_need(
+        re.fullmatch(r"[0-9a-f]{" + str(n) + r"}", head) is not None
+        and head != "0" * n
+        and env["GITHUB_WORKFLOW_SHA"] == head
+        and env["GITHUB_RUN_ATTEMPT"] == "1"
+        and re.fullmatch(r"[1-9][0-9]{0,31}", env["GITHUB_RUN_ID"]) is not None
+        and env["GITHUB_WORKFLOW_REF"] == repo + "/" + WORKFLOW + "@refs/heads/main"
+    )
+    host_need(type(event) is dict and type(event.get("repository")) is dict)
+    r = event["repository"]
+    host_need(
+        r.get("full_name") == repo
+        and r.get("private") is False
+        and r.get("fork") is False
+        and r.get("default_branch") == "main"
+    )
+    name = env["GITHUB_EVENT_NAME"]
+    host_need(name in ("push", "workflow_dispatch"))
+    if name == "push":
+        host_need(
+            event.get("ref") == "refs/heads/main"
+            and event.get("after") == head
+            and event.get("forced") is False
+            and event.get("deleted") is False
+            and env["FLITZ_EXPECTED_HEAD"] == ""
+        )
+        expected = None
+    else:
+        host_need(
+            event.get("ref") in ("main", "refs/heads/main")
+            and type(event.get("inputs")) is dict
+            and set(event["inputs"]) == {"expected_head"}
+            and event["inputs"]["expected_head"] == env["FLITZ_EXPECTED_HEAD"] == head
+        )
+        expected = head
+    return {
+        "repository": repo,
+        "public": True,
+        "ref": "refs/heads/main",
+        "head": head,
+        "workflowSha": head,
+        "event": name,
+        "attempt": 1,
+        "expectedHead": expected,
+        "forced": False,
+        "deleted": False,
+    }
+
+
+def closed_git_argv(gitdir, workspace, fmt, head):
+    # These are the only native Git operations. Exact trusted current commit,
+    # explicit checkout, no shell, cloned repository or remote endpoint.
+    host_need(
+        type(gitdir) is str
+        and type(workspace) is str
+        and fmt in ("sha1", "sha256")
+        and type(head) is str
+        and re.fullmatch(r"[0-9a-f]{" + str(40 if fmt == "sha1" else 64) + r"}", head) is not None
+        and head != "0" * len(head)
+    )
+    g = pathlib.PurePosixPath(gitdir)
+    w = pathlib.PurePosixPath(workspace)
+    host_need(
+        g == w / ".git" and w.is_absolute() and ".." not in w.parts and "." not in w.parts and len(workspace) <= 4096
+    )
+    base = [str(GIT), "--git-dir=" + gitdir, "--work-tree=" + workspace, "--no-replace-objects", "--no-lazy-fetch"]
+    return {
+        "version": [str(GIT), "--version"],
+        "format": base + ["rev-parse", "--show-object-format=storage"],
+        "head": base + ["rev-parse", "--verify", "HEAD"],
+        "top": base + ["rev-parse", "--show-toplevel"],
+        "commit": base + ["cat-file", "commit", head],
+        "listing": base + ["ls-tree", "-r", "-t", "-z", "--full-tree", head],
+        "sizes": base + ["cat-file", "--batch-check"],
+        "bodies": base + ["cat-file", "--batch"],
+    }
+
+
+def checkout_config(raw, repo, fmt):
+    # This is the exact current checkout actor's small generated local config,
+    # not a general Git config parser. Unknown, quoted, continued or included
+    # entries HOLD before any Git process. No config value is printed.
+    host_need(type(raw) is bytes and 0 < len(raw) <= 16384 and repo in REPOS and REPOS[repo] == fmt)
+    s = raw.decode("ascii", "strict")
+    host_need("\r" not in s and s.endswith("\n"))
+    permitted = {
+        "core": {
+            "repositoryformatversion": {"1" if fmt == "sha256" else "0"},
+            "filemode": {"true"},
+            "bare": {"false"},
+            "logallrefupdates": {"true"},
+        },
+        "extensions": {"objectformat": {"sha256"}} if fmt == "sha256" else {},
+        'remote "origin"': {
+            "url": {"https://github.com/" + repo, "https://github.com/" + repo + ".git"},
+            "fetch": {"+refs/heads/*:refs/remotes/origin/*"},
+        },
+        "gc": {"auto": {"0"}},
+        "advice": {"detachedhead": {"false"}},
+    }
+    section = None
+    seen = {}
+    for line in s.splitlines():
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1]
+            host_need(section in permitted and section not in seen)
+            seen[section] = {}
+            continue
+        host_need(section is not None)
+        m = re.fullmatch(r"[ \t]+([A-Za-z][A-Za-z0-9]*)[ \t]*=[ \t]*([A-Za-z0-9:/+.*_-]+)", line)
+        host_need(m is not None)
+        key = m.group(1).lower()
+        value = m.group(2)
+        host_need(key in permitted[section] and key not in seen[section] and value in permitted[section][key])
+        seen[section][key] = value
+    host_need(
+        "core" in seen
+        and 'remote "origin"' in seen
+        and set(seen["core"]) == set(permitted["core"])
+        and set(seen['remote "origin"']) == {"url", "fetch"}
+    )
+    host_need(seen.get("gc") == {"auto": "0"})
+    if fmt == "sha256":
+        host_need(seen.get("extensions") == {"objectformat": "sha256"})
+    else:
+        host_need("extensions" not in seen)
+    return {"core": True, "originPublic": True, "noIncludes": True, "credentialsInConfig": False, "format": fmt}
+
+
+def clean_environment(home, tmp, tracking):
+    host_need(
+        type(home) is str
+        and type(tmp) is str
+        and home != tmp
+        and home.startswith("/")
+        and tmp.startswith("/")
+        and type(tracking) is str
+        and re.fullmatch(r"[A-Za-z0-9._-]{1,256}", tracking) is not None
+    )
+    return {
+        "HOME": home,
+        "TMPDIR": tmp,
+        "PATH": "",
+        "LC_ALL": "C",
+        "LANG": "C",
+        "RUNNER_TRACKING_ID": tracking,
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_CONFIG_GLOBAL": "/dev/null",
+        "GIT_NO_REPLACE_OBJECTS": "1",
+        "GIT_NO_LAZY_FETCH": "1",
+        "GIT_TERMINAL_PROMPT": "0",
+        "GIT_OPTIONAL_LOCKS": "0",
+        "GIT_ALLOW_PROTOCOL": "",
+        "GIT_PROTOCOL_FROM_USER": "0",
+    }
+
+
+def decode_event(raw):
+    host_need(type(raw) is bytes and 0 < len(raw) <= 2 * MIB)
+
+    def unique(pairs):
+        d = {}
+        for k, v in pairs:
+            host_need(k not in d)
+            d[k] = v
+        return d
+
+    def nonfinite(_):
+        raise ValueError("fixed event schema HOLD")
+
+    return json.loads(raw.decode("utf-8", "strict"), object_pairs_hook=unique, parse_constant=nonfinite)
+
+
+CORE_PIN = (17471, "e5b42e9d781ad35b0fba3fa9285121875d368350692b5ec56867b19cefc4e668")
+
+
+def host_need(ok):
+    if not ok:
+        raise ValueError("fixed native coverage observer HOLD")
+
+
+# END FLITZ STATIC HOST_ADMISSION
+
+
+def static_section(raw, name):
+    start = b"\n# BEGIN FLITZ STATIC " + name + b"\n"
+    end = b"\n# END FLITZ STATIC " + name + b"\n"
+    host_need(raw.count(start) == raw.count(end) == 1)
+    first = raw.index(start) + len(start)
+    last = raw.index(end)
+    host_need(first <= last)
+    body = raw[first : last + 1]
+    # The qualified formatter adds exactly two layout line feeds before END.
+    host_need(body.endswith(b"\n\n\n") and not body.endswith(b"\n\n\n\n"))
+    return body[:-2]
+
+
+def host_admission_definitions(raw):
+    return static_section(raw, b"HOST_ADMISSION")
+
+
+def stable_source(path, want=None):
+    host_need(path.is_absolute() and path.resolve(strict=True) == path and not path.is_symlink())
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+
+    def stamp(s):
+        return (s.st_dev, s.st_ino, s.st_mode, s.st_uid, s.st_gid, s.st_nlink, s.st_size, s.st_ctime_ns, s.st_mtime_ns)
+
+    with os.fdopen(fd, "rb") as f:
+        a = os.fstat(f.fileno())
+        host_need(stat.S_ISREG(a.st_mode) and a.st_nlink == 1 and 0 < a.st_size <= 1024 * 1024)
+        raw = f.read(a.st_size + 1)
+        z = os.fstat(f.fileno())
+    c = path.lstat()
+    pin = (len(raw), hashlib.sha256(raw).hexdigest())
+    host_need(stamp(a) == stamp(z) == stamp(c) and len(raw) == a.st_size)
+    host_need(want is None or pin == want)
+    return raw, stamp(a)
+
+
+def verify_projection(own, donor):
+    host_need(static_section(own, b"HOST_ADMISSION") == host_admission_definitions(donor))
+
+
+def projection_refusal_controls(own, donor):
+    begin = b"\n# BEGIN FLITZ STATIC HOST_ADMISSION\n"
+    end = b"\n# END FLITZ STATIC HOST_ADMISSION\n"
+    for changed in (
+        own.replace(begin, b"\n# INVALID STATIC BEGIN\n", 1),
+        own.replace(end, b"\n# INVALID STATIC END\n", 1),
+        own + begin,
+        own.replace(begin, begin + b"# altered body\n", 1),
+        own.replace(end, b"\n" + end, 1),
+        own.replace(end, end[1:], 1),
+    ):
+        try:
+            verify_projection(changed, donor)
+        except ValueError:
+            pass
+        else:
+            raise ValueError("fixed static projection negative HOLD")
+
 
 M = None
 
@@ -239,15 +560,25 @@ if __name__ == "__main__":
     )
     p = Path(sys.argv[1])
     assert p.resolve(strict=True) == p and p.name == "flitz_native_coverage_hosted.py"
-    want = (28351, "25335932c6678a93a2c5588c968ee49eb2df4a0dcf42731a305009545f38626a")
-    assert p.stat().st_size == want[0]
-    raw = p.read_bytes()
-    assert (len(raw), hashlib.sha256(raw).hexdigest()) == want
-    M = types.ModuleType("exact_hosted_coverage_actor")
-    M.__file__ = str(p)
-    exec(compile(raw, str(p), "exec", dont_inherit=True, optimize=0), M.__dict__)
-    assert p.resolve(strict=True) == p and p.stat().st_size == want[0] and p.read_bytes() == raw
+    want = (47191, "ffdef1d472a22ac5ed7bded2cacce2f85cb36d106585c92e8b8d83c80d4d3e8e")
+    own_path = Path(__file__).absolute()
+    own, own_stamp = stable_source(own_path)
+    raw, donor_stamp = stable_source(p, want)
+    verify_projection(own, raw)
+    projection_refusal_controls(own, raw)
+    M = types.SimpleNamespace(
+        checkout_config=checkout_config,
+        clean_environment=clean_environment,
+        closed_git_argv=closed_git_argv,
+        decode_event=decode_event,
+        public_context=public_context,
+    )
     result = unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(Test))
+    host_need(stable_source(own_path) == (own, own_stamp) and stable_source(p, want) == (raw, donor_stamp))
+    verify_projection(own, raw)
     if not result.wasSuccessful() or result.testsRun != 10:
         raise SystemExit(78)
-    print("FLITZ_HOSTED_NATIVE_ADMISSION_PURE_R1D cases=10 hosted=UNASSESSED git=NO scanner=NO upload=NO")
+    print(
+        "FLITZ_HOSTED_NATIVE_ADMISSION_PURE_R1D cases=10 hosted=UNASSESSED git=NO scanner=NO upload=NO "
+        "static_projection=YES projection_refusals=6"
+    )

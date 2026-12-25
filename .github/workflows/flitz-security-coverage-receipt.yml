@@ -103,9 +103,9 @@ jobs:
               return workspace,temporary
           PINS={
               "flitz_security_coverage.py":(17471,"e5b42e9d781ad35b0fba3fa9285121875d368350692b5ec56867b19cefc4e668"),
-              "test_flitz_security_coverage.py":(15028,"8529748ad3781b445c12b808a6ef092f0c23ec46476f664c771c6231c4e73dc4"),
-              "flitz_native_coverage_hosted.py":(28351,"25335932c6678a93a2c5588c968ee49eb2df4a0dcf42731a305009545f38626a"),
-              "test_flitz_native_coverage_hosted.py":(10637,"24aa8de950eaed3c1ce1c06f0ca51c32a5aa58e6f0245fd1a02e357cf0a72026"),
+              "test_flitz_security_coverage.py":(34542,"55d1cf41c8855ee14b084500fc6ddb7e1144ebdb1b951dd2925d311db8313bb5"),
+              "flitz_native_coverage_hosted.py":(47191,"ffdef1d472a22ac5ed7bded2cacce2f85cb36d106585c92e8b8d83c80d4d3e8e"),
+              "test_flitz_native_coverage_hosted.py":(22306,"67e559d2eb31dc7fab113bbf739c3da5fff2780fdea33c3006561ea0cd3147d1"),
           }
           import contextlib,io,json,re
           def put(path,b):
@@ -146,7 +146,7 @@ jobs:
               need(state=="OBSERVED")
               print(marker,flush=True)
           try:
-              control("test_flitz_security_coverage.py","flitz_security_coverage.py","core","FLITZ_SECURITY_COVERAGE_PURE_R2 cases=12 native_sha1=YES native_sha256=YES current_source=NO scanner=NO upload=NO",["test_absent_stale_unenrolled_not_clean","test_blob_reader_payload_extent_and_native_refuse","test_complete_zero_nonzero_and_limited","test_current_same_head_event_census_stable","test_empty_duplicate_foreign_roster_refuse","test_git_native_material_mismatches_refuse","test_invalid_event_ref_public_attempt","test_known_partial_and_unknown_retirement","test_native_formats_complete_golden","test_path_taxonomy_overlap","test_public_aggregate_does_not_export_paths","test_verified_local_restore_is_not_provider_event"],"Tests")
+              control("test_flitz_security_coverage.py","flitz_security_coverage.py","core","FLITZ_SECURITY_COVERAGE_PURE_R2 cases=12 native_sha1=YES native_sha256=YES current_source=NO scanner=NO upload=NO static_projection=YES projection_refusals=6",["test_absent_stale_unenrolled_not_clean","test_blob_reader_payload_extent_and_native_refuse","test_complete_zero_nonzero_and_limited","test_current_same_head_event_census_stable","test_empty_duplicate_foreign_roster_refuse","test_git_native_material_mismatches_refuse","test_invalid_event_ref_public_attempt","test_known_partial_and_unknown_retirement","test_native_formats_complete_golden","test_path_taxonomy_overlap","test_public_aggregate_does_not_export_paths","test_verified_local_restore_is_not_provider_event"],"Tests")
           except (Exception,SystemExit):
               print("FLITZ_NATIVE_HOSTED_PURE state=HOLD scanner=NO git=NO upload=NO",flush=True)
               raise SystemExit(78) from None
@@ -187,9 +187,9 @@ jobs:
               return workspace,temporary
           PINS={
               "flitz_security_coverage.py":(17471,"e5b42e9d781ad35b0fba3fa9285121875d368350692b5ec56867b19cefc4e668"),
-              "test_flitz_security_coverage.py":(15028,"8529748ad3781b445c12b808a6ef092f0c23ec46476f664c771c6231c4e73dc4"),
-              "flitz_native_coverage_hosted.py":(28351,"25335932c6678a93a2c5588c968ee49eb2df4a0dcf42731a305009545f38626a"),
-              "test_flitz_native_coverage_hosted.py":(10637,"24aa8de950eaed3c1ce1c06f0ca51c32a5aa58e6f0245fd1a02e357cf0a72026"),
+              "test_flitz_security_coverage.py":(34542,"55d1cf41c8855ee14b084500fc6ddb7e1144ebdb1b951dd2925d311db8313bb5"),
+              "flitz_native_coverage_hosted.py":(47191,"ffdef1d472a22ac5ed7bded2cacce2f85cb36d106585c92e8b8d83c80d4d3e8e"),
+              "test_flitz_native_coverage_hosted.py":(22306,"67e559d2eb31dc7fab113bbf739c3da5fff2780fdea33c3006561ea0cd3147d1"),
           }
           import contextlib,io,json,re
           def put(path,b):
@@ -230,7 +230,7 @@ jobs:
               need(state=="OBSERVED")
               print(marker,flush=True)
           try:
-              control("test_flitz_native_coverage_hosted.py","flitz_native_coverage_hosted.py","admission","FLITZ_HOSTED_NATIVE_ADMISSION_PURE_R1D cases=10 hosted=UNASSESSED git=NO scanner=NO upload=NO",["test_checkout_config_no_extra_auth_include_or_worktree","test_clean_child_environment_no_transport_or_token","test_exact_checkout_config_both_formats","test_exact_push_both_native_formats","test_literal_only_native_git_argv","test_manual_both_actual_ref_shapes","test_manual_no_synthetic_provider_or_wrong_expected","test_provider_owner_attempt_scope_refuse","test_public_event_mutation_and_wrong_repo_refuse","test_raw_event_json_duplicate_and_nonfinite_refuse"],"Test")
+              control("test_flitz_native_coverage_hosted.py","flitz_native_coverage_hosted.py","admission","FLITZ_HOSTED_NATIVE_ADMISSION_PURE_R1D cases=10 hosted=UNASSESSED git=NO scanner=NO upload=NO static_projection=YES projection_refusals=6",["test_checkout_config_no_extra_auth_include_or_worktree","test_clean_child_environment_no_transport_or_token","test_exact_checkout_config_both_formats","test_exact_push_both_native_formats","test_literal_only_native_git_argv","test_manual_both_actual_ref_shapes","test_manual_no_synthetic_provider_or_wrong_expected","test_provider_owner_attempt_scope_refuse","test_public_event_mutation_and_wrong_repo_refuse","test_raw_event_json_duplicate_and_nonfinite_refuse"],"Test")
           except (Exception,SystemExit):
               print("FLITZ_NATIVE_HOSTED_PURE state=HOLD scanner=NO git=NO upload=NO",flush=True)
               raise SystemExit(78) from None
@@ -271,9 +271,9 @@ jobs:
               return workspace,temporary
           PINS={
               "flitz_security_coverage.py":(17471,"e5b42e9d781ad35b0fba3fa9285121875d368350692b5ec56867b19cefc4e668"),
-              "test_flitz_security_coverage.py":(15028,"8529748ad3781b445c12b808a6ef092f0c23ec46476f664c771c6231c4e73dc4"),
-              "flitz_native_coverage_hosted.py":(28351,"25335932c6678a93a2c5588c968ee49eb2df4a0dcf42731a305009545f38626a"),
-              "test_flitz_native_coverage_hosted.py":(10637,"24aa8de950eaed3c1ce1c06f0ca51c32a5aa58e6f0245fd1a02e357cf0a72026"),
+              "test_flitz_security_coverage.py":(34542,"55d1cf41c8855ee14b084500fc6ddb7e1144ebdb1b951dd2925d311db8313bb5"),
+              "flitz_native_coverage_hosted.py":(47191,"ffdef1d472a22ac5ed7bded2cacce2f85cb36d106585c92e8b8d83c80d4d3e8e"),
+              "test_flitz_native_coverage_hosted.py":(22306,"67e559d2eb31dc7fab113bbf739c3da5fff2780fdea33c3006561ea0cd3147d1"),
           }
           try:
               workspace,temporary=runtime()

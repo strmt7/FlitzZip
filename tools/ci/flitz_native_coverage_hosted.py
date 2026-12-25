@@ -18,7 +18,508 @@ import subprocess
 import sys
 import time
 import types
+from collections import Counter
+from pathlib import PurePosixPath
 
+# BEGIN FLITZ STATIC CORE
+FORMATS = {"strmt7/FlitzZip": "sha1", "strmt7/FlitzFS": "sha1", "strmt7/FlitzRAM": "sha256"}
+MAX_ROWS = 20000
+MAX_BLOB = 256 * 1024**2
+MAX_UNIQUE_BYTES = 512 * 1024**2
+MAX_PATH_BYTES = 2048
+MAX_ROSTER_BYTES = 32 * 1024**2
+MAX_OCCURRENCES = 20000
+MODES = {b"040000": b"tree", b"100644": b"blob", b"100755": b"blob", b"120000": b"blob", b"160000": b"commit"}
+NATIVE_SUFFIXES = {
+    ".c",
+    ".cc",
+    ".cpp",
+    ".cxx",
+    ".h",
+    ".hh",
+    ".hpp",
+    ".hxx",
+    ".inl",
+    ".inc",
+    ".ipp",
+    ".tpp",
+    ".hip",
+    ".cu",
+    ".cuh",
+    ".s",
+    ".asm",
+    ".rc",
+}
+SCRIPT_SUFFIXES = {".ps1", ".psm1", ".psd1", ".sh", ".bash", ".bat", ".cmd", ".cmake"}
+DEPENDENCY_FILES = {
+    "pyproject.toml",
+    "poetry.lock",
+    "uv.lock",
+    "pipfile",
+    "pipfile.lock",
+    "package.json",
+    "package-lock.json",
+    "yarn.lock",
+    "pnpm-lock.yaml",
+    "vcpkg.json",
+    "vcpkg-configuration.json",
+    "conanfile.txt",
+    "conanfile.py",
+    "cargo.toml",
+    "cargo.lock",
+    "requirements.txt",
+    "requirements.in",
+}
+CONFIG_FILES = {
+    "cmakelists.txt",
+    "cmakepresets.json",
+    "cmakeuserpresets.json",
+    "makefile",
+    "meson.build",
+    "meson_options.txt",
+    ".gitattributes",
+    ".gitmodules",
+    "compile_commands.json",
+    ".editorconfig",
+    "directory.build.props",
+    "directory.build.targets",
+}
+EXPLICIT_STATES = {"OBSERVED_REPORT", "HOLD", "UNASSESSED"}
+SEMANTIC_STATES = {
+    "ASSESSED_EXACT_SCOPE",
+    "UNASSESSED_SYSTEM",
+    "UNASSESSED_RULE",
+    "UNASSESSED_GEOMETRY",
+    "UNASSESSED_CONFIGURATION",
+    "UNASSESSED_OTHER",
+}
+
+
+def need(ok):
+    if not ok:
+        raise ValueError("fixed Flitz security coverage admission HOLD")
+
+
+def canonical(d):
+    return (json.dumps(d, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False) + "\n").encode(
+        "ascii"
+    )
+
+
+def sha256(b):
+    return hashlib.sha256(b).hexdigest()
+
+
+def native_hash(fmt, kind, size):
+    # Git object identity, not a cryptographic security or password digest.
+    need(fmt in ("sha1", "sha256") and kind in ("blob", "tree", "commit") and type(size) is int and size >= 0)
+    h = hashlib.new(fmt, usedforsecurity=False)
+    h.update((kind + " " + str(size)).encode("ascii") + b"\0")
+    return h
+
+
+def native(fmt, kind, b):
+    need(type(b) is bytes)
+    h = native_hash(fmt, kind, len(b))
+    h.update(b)
+    return h.hexdigest()
+
+
+def oid(fmt, x):
+    return type(x) is str and re.fullmatch(r"[a-f0-9]{" + ("40" if fmt == "sha1" else "64") + "}", x) is not None
+
+
+def safe_path(b):
+    # All current tracked source paths in the three exact public snapshots are
+    # ASCII. Unsupported names stop the *complete* census; they are not omitted.
+    need(
+        type(b) is bytes
+        and 0 < len(b) <= MAX_PATH_BYTES
+        and all(32 <= v < 127 for v in b)
+        and b"\\" not in b
+        and not b.startswith(b"/")
+        and not b.endswith(b"/")
+    )
+    parts = b.split(b"/")
+    need(all(p and p not in (b".", b"..") and p.lower() != b".git" and p[-1:] not in (b".", b" ") for p in parts))
+    need(
+        all(
+            b":" not in p
+            and p.split(b".", 1)[0].upper()
+            not in {
+                b"CON",
+                b"PRN",
+                b"AUX",
+                b"NUL",
+                *(b"COM" + bytes([n]) for n in range(49, 58)),
+                *(b"LPT" + bytes([n]) for n in range(49, 58)),
+            }
+            for p in parts
+        )
+    )
+    return b.decode("ascii")
+
+
+def snapshot_admission(event):
+    need(
+        type(event) is dict
+        and set(event)
+        == {
+            "repository",
+            "public",
+            "ref",
+            "head",
+            "workflowSha",
+            "event",
+            "attempt",
+            "expectedHead",
+            "forced",
+            "deleted",
+        }
+    )
+    repo = event["repository"]
+    need(repo in FORMATS and event["public"] is True and event["ref"] == "refs/heads/main")
+    fmt = FORMATS[repo]
+    head = event["head"]
+    need(
+        oid(fmt, head)
+        and head != "0" * len(head)
+        and head == event["workflowSha"]
+        and type(event["attempt"]) is int
+        and event["attempt"] == 1
+    )
+    need(
+        event["event"] in ("push", "workflow_dispatch", "schedule")
+        and event["forced"] is False
+        and event["deleted"] is False
+    )
+    need(event["expectedHead"] == (head if event["event"] == "workflow_dispatch" else None))
+    return {
+        "repository": repo,
+        "format": fmt,
+        "head": head,
+        "ref": "refs/heads/main",
+        "event": event["event"],
+        "attempt": event["attempt"],
+    }
+
+
+def commit_tree(fmt, head, raw):
+    need(type(raw) is bytes and 0 < len(raw) <= 2 * 1024**2 and native(fmt, "commit", raw) == head)
+    header, sep, _ = raw.partition(b"\n\n")
+    need(bool(sep))
+    lines = header.split(b"\n")
+    need(lines and lines[0].startswith(b"tree "))
+    found = [x[5:] for x in lines if x.startswith(b"tree ")]
+    need(len(found) == 1 and found[0] == lines[0][5:])
+    tree = found[0].decode("ascii")
+    need(oid(fmt, tree))
+    return tree
+
+
+def parse_listing(fmt, raw):
+    need(type(raw) is bytes and 0 < len(raw) <= MAX_ROSTER_BYTES and raw.endswith(b"\0"))
+    entries = raw[:-1].split(b"\0")
+    need(0 < len(entries) <= MAX_ROWS)
+    rows = {}
+    fold = {}
+    for entry in entries:
+        fields, tab, path = entry.partition(b"\t")
+        need(tab and b"\t" not in path)
+        parts = fields.split(b" ")
+        need(len(parts) == 3)
+        mode, kind, object_id = parts
+        need(mode in MODES and kind == MODES[mode])
+        n = safe_path(path)
+        h = object_id.decode("ascii")
+        need(oid(fmt, h) and h != "0" * len(h) and n not in rows and fold.setdefault(n.casefold(), n) == n)
+        rows[n] = (mode, kind, h)
+    return rows
+
+
+def verify_native_trees(fmt, root, rows):
+    # Listing is expected from git ls-tree -r -t -z --full-tree, including
+    # nested tree records. Rebuild exact direct native trees bottom-up.
+    dirs = {"": []} | {n: [] for n, (m, k, _) in rows.items() if k == b"tree"}
+    for n, (m, k, h) in rows.items():
+        parent, _, leaf = n.rpartition("/")
+        need(parent in dirs)
+        dirs[parent].append((m, k, leaf.encode("ascii"), h))
+    for directory, children in sorted(dirs.items(), key=lambda x: (-x[0].count("/"), -len(x[0]), x[0])):
+        body = bytearray()
+        for m, _kind, leaf, h in sorted(children, key=lambda x: x[2] + (b"/" if x[1] == b"tree" else b"")):
+            body.extend((b"40000" if m == b"040000" else m) + b" " + leaf + b"\0" + bytes.fromhex(h))
+        expected = root if directory == "" else rows[directory][2]
+        need(native(fmt, "tree", bytes(body)) == expected)
+    return len(dirs)
+
+
+def read_blob(fmt, h, reader):
+    # A separate exact observer returns a declared integer byte length and
+    # a bounded byte-chunk iterator from native cat-file; no object shortcut.
+    extent, chunks = reader(h)
+    need(type(extent) is int and 0 <= extent <= MAX_BLOB)
+    nh = native_hash(fmt, "blob", extent)
+    sh = hashlib.sha256()
+    n = 0
+    for count, b in enumerate(chunks, start=1):
+        need(type(b) is bytes and len(b) == min(1024**2, extent - n) and len(b) > 0)
+        n += len(b)
+        need(n <= extent and count <= (MAX_BLOB + 1024**2 - 1) // 1024**2)
+        nh.update(b)
+        sh.update(b)
+    need(n == extent and nh.hexdigest() == h)
+    return {"native": h, "bytes": n, "sha256": sh.hexdigest()}
+
+
+def classes(path, mode):
+    if mode in (b"120000", b"160000"):
+        return ["special_tracked_unassessed"]
+    q = PurePosixPath(path)
+    name = q.name.lower()
+    suffix = q.suffix.lower()
+    parts = path.split("/")
+    tags = set()
+    if path.startswith(".github/workflows/") and suffix in (".yml", ".yaml"):
+        tags.add("workflow")
+    if path.startswith("third_party/") or path.startswith("vendor/") or path.startswith("external/"):
+        tags.add("vendored")
+    if (
+        path in (".github/dependabot.yml", ".github/dependabot.yaml")
+        or ("requirements" in parts[:-1] and suffix in (".txt", ".in", ".lock"))
+        or name in DEPENDENCY_FILES
+        or re.fullmatch(r"requirements(?:[-_.][a-z0-9_.-]+)?\.(?:txt|in)", name)
+        or (parts[0] == "tools" and re.search(r"(?:^|[-_.])lock(?:[-_.]|$)", name))
+    ):
+        tags.add("dependency_input")
+    if (
+        name in CONFIG_FILES
+        or path.startswith("cmake/")
+        or suffix in (".sln", ".vcxproj", ".props", ".targets")
+        or name.endswith(".cmake")
+    ):
+        tags.add("build_configuration")
+    if suffix in NATIVE_SUFFIXES:
+        tags.add("native_source")
+    if suffix in (".py", ".pyi"):
+        tags.add("python_source")
+    if suffix in SCRIPT_SUFFIXES:
+        tags.add("script_source")
+    if parts[0] in ("tests", "test", "research", "benchmarks") or path.startswith("tools/research/"):
+        tags.add("test_research")
+    if parts[0] == "tools":
+        tags.add("tooling")
+    if name.startswith(("license", "copyright", "notice", "copying")) or path == "LICENSING.md":
+        tags.add("rights_notice")
+    if not tags:
+        tags.add("other_tracked")
+    return sorted(tags)
+
+
+def census(event, commit_raw, listing, reader):
+    return _census(snapshot_admission(event), commit_raw, listing, reader)
+
+
+def verified_restore_census(proof, commit_raw, listing, reader):
+    # The separate qualified actual Git observer, not this pure helper,
+    # verifies physical restore custody and exact before/after main identity.
+    # No synthetic provider event, workflow SHA, attempt, or remote claim.
+    need(type(proof) is dict and set(proof) == {"repository", "format", "head", "ref", "origin", "backupReceiptSHA256"})
+    repo = proof["repository"]
+    need(
+        repo in FORMATS
+        and proof["format"] == FORMATS[repo]
+        and proof["ref"] == "refs/heads/main"
+        and proof["origin"] == "VERIFIED_LOCAL_RESTORE"
+        and type(proof["backupReceiptSHA256"]) is str
+        and re.fullmatch(r"[a-f0-9]{64}", proof["backupReceiptSHA256"]) is not None
+    )
+    fmt = proof["format"]
+    need(oid(fmt, proof["head"]) and proof["head"] != "0" * len(proof["head"]))
+    return _census(proof, commit_raw, listing, reader)
+
+
+def _census(snap, commit_raw, listing, reader):
+    fmt = snap["format"]
+    root = commit_tree(fmt, snap["head"], commit_raw)
+    rows = parse_listing(fmt, listing)
+    trees = verify_native_trees(fmt, root, rows)
+    unique = {}
+    payload = 0
+    rolebytes = 0
+    records = []
+    counts = Counter()
+    for path, (mode, kind, h) in sorted(rows.items()):
+        if kind == b"tree":
+            continue
+        row = {"path": path, "mode": mode.decode("ascii"), "native": h, "classes": classes(path, mode)}
+        if kind == b"blob":
+            if h not in unique:
+                b = read_blob(fmt, h, reader)
+                payload += b["bytes"]
+                need(payload <= MAX_UNIQUE_BYTES)
+                unique[h] = b
+            b = unique[h]
+            row |= {"bytes": b["bytes"], "sha256": b["sha256"]}
+            rolebytes += b["bytes"]
+            need(rolebytes <= 4 * MAX_UNIQUE_BYTES)
+        else:
+            row |= {"bytes": None, "sha256": None, "externalCommit": "UNASSESSED_NO_FETCH"}
+        counts.update(row["classes"])
+        records.append(row)
+    body = {
+        "schema": "flitz-native-source-census/1",
+        **{k: snap[k] for k in ("repository", "format", "head", "ref")},
+        "tree": root,
+        "treeObjects": trees,
+        "trackedLeaves": len(records),
+        "uniqueBlobs": len(unique),
+        "uniqueBytes": payload,
+        "roleBytes": rolebytes,
+        "classCounts": dict(sorted(counts.items())),
+        "rows": records,
+        "analyzerCoverage": "UNASSESSED",
+        "rawTransport": "NO",
+    }
+    return body | {"censusSHA256": sha256(canonical(body))}
+
+
+def public_census(c):
+    # No paths, source, argument vectors or supplier diagnostics in hosted logs.
+    need(c.get("schema") == "flitz-native-source-census/1")
+    body = {k: v for k, v in c.items() if k != "censusSHA256"}
+    need(c["censusSHA256"] == sha256(canonical(body)))
+    return {
+        k: c[k]
+        for k in (
+            "schema",
+            "repository",
+            "format",
+            "head",
+            "tree",
+            "treeObjects",
+            "trackedLeaves",
+            "uniqueBlobs",
+            "uniqueBytes",
+            "roleBytes",
+            "classCounts",
+            "censusSHA256",
+            "analyzerCoverage",
+            "rawTransport",
+        )
+    }
+
+
+def profile_contract(scope, tool, version, policy, occurrences):
+    # Expected occurrence keys originate from separately authenticated actual
+    # configuration and source roles, not an arbitrary claimed complete list.
+    need(
+        all(type(v) is str and re.fullmatch(r"[A-Za-z0-9._/-]{1,128}", v) for v in (scope, tool, version))
+        and type(policy) is str
+        and re.fullmatch(r"[a-f0-9]{64}", policy)
+    )
+    need(
+        type(occurrences) is list
+        and 0 < len(occurrences) <= MAX_OCCURRENCES
+        and len(set(occurrences)) == len(occurrences)
+        and all(type(k) is str and re.fullmatch(r"[a-f0-9]{64}", k) for k in occurrences)
+    )
+    return {"scope": scope, "tool": tool, "version": version, "policySHA256": policy, "expected": sorted(occurrences)}
+
+
+def coverage(c, contract, observed=None):
+    need(
+        c.get("schema") == "flitz-native-source-census/1"
+        and c["censusSHA256"] == sha256(canonical({k: v for k, v in c.items() if k != "censusSHA256"}))
+    )
+    # New/non-enrolled class is explicitly unknown; zero expected is not
+    # zero findings. No result has authority to publish remote alerts here.
+    base = {
+        "schema": "flitz-security-coverage-receipt/1",
+        "repository": c["repository"],
+        "head": c["head"],
+        "tree": c["tree"],
+        "censusSHA256": c["censusSHA256"],
+        "sourceScope": None if contract is None else contract["scope"],
+        "reportsComplete": False,
+        "semanticCoverage": "UNASSESSED",
+        "findings": None,
+        "repositoryCoverage": "UNASSESSED",
+        "uploadAuthorized": False,
+    }
+    if contract is None:
+        return base | {"state": "UNASSESSED_NOT_ENROLLED"}
+    need(
+        profile_contract(
+            contract["scope"], contract["tool"], contract["version"], contract["policySHA256"], contract["expected"]
+        )
+        == contract
+    )
+    if observed is None:
+        return base | {"state": "ABSENT_CURRENT_RECEIPT"}
+    need(type(observed) is dict)
+    expected_binding = {
+        "repository": c["repository"],
+        "head": c["head"],
+        "tree": c["tree"],
+        "censusSHA256": c["censusSHA256"],
+        "scope": contract["scope"],
+        "tool": contract["tool"],
+        "version": contract["version"],
+        "policySHA256": contract["policySHA256"],
+    }
+    if any(observed.get(k) != v for k, v in expected_binding.items()):
+        return base | {"state": "STALE_OR_FOREIGN_RECEIPT"}
+    need(
+        set(observed) == set(expected_binding) | {"knownPassed", "reports"}
+        and type(observed.get("knownPassed")) is bool
+        and type(observed.get("reports")) is list
+    )
+    need(len(observed["reports"]) <= MAX_OCCURRENCES)
+    reports = observed["reports"]
+    keys = [r["occurrence"] for r in reports]
+    need(len(keys) == len(set(keys)) and set(keys) <= set(contract["expected"]))
+    for r in reports:
+        need(
+            set(r) == {"occurrence", "state", "retired", "natural", "findings", "diagnostics", "semantic"}
+            and r["state"] in EXPLICIT_STATES
+            and type(r["retired"]) is bool
+            and type(r["natural"]) is bool
+            and r["semantic"] in SEMANTIC_STATES
+        )
+        for k in ("findings", "diagnostics"):
+            need(type(r[k]) is int and 0 <= r[k] <= 25000 if r["state"] == "OBSERVED_REPORT" else r[k] is None)
+    if (
+        not observed["knownPassed"]
+        or set(keys) != set(contract["expected"])
+        or any(r["state"] != "OBSERVED_REPORT" or not r["retired"] or not r["natural"] for r in reports)
+    ):
+        return base | {
+            "state": "HOLD_CURRENT_INCOMPLETE",
+            "observedReports": len(reports),
+            "expectedReports": len(contract["expected"]),
+        }
+    result = base | {
+        "reportsComplete": True,
+        "observedReports": len(reports),
+        "expectedReports": len(contract["expected"]),
+        "findings": sum(r["findings"] for r in reports),
+        "diagnostics": sum(r["diagnostics"] for r in reports),
+    }
+    if any(r["semantic"] != "ASSESSED_EXACT_SCOPE" or r["diagnostics"] for r in reports):
+        return result | {"state": "OBSERVED_REPORTS_WITH_LIMITATIONS"}
+    return result | {
+        "state": "OBSERVED_COMPLETE_WITH_FINDINGS"
+        if result["findings"]
+        else "OBSERVED_COMPLETE_ZERO_FINDINGS_EXACT_SCOPE",
+        "semanticCoverage": "ASSESSED_EXACT_SCOPE",
+    }
+
+
+# END FLITZ STATIC CORE
+
+
+# BEGIN FLITZ STATIC HOST_ADMISSION
 MIB = 1024**2
 RESERVE = 1024**3
 MAX_PAYLOAD = 100 * MIB
@@ -60,7 +561,7 @@ CURRENT_PHASE = "runtime"
 
 def phase(s):
     global CURRENT_PHASE
-    need(
+    host_need(
         s in ("runtime", "provider", "source", "tools", "checkout", "listing", "sizes", "bodies", "reconcile", "final")
     )
     CURRENT_PHASE = s
@@ -69,14 +570,14 @@ def phase(s):
 def public_context(env, event):
     # Pure validation of the *actual* event file by main, not a way to mint
     # a real provider receipt from a synthetic test.
-    need(
+    host_need(
         type(env) is dict
         and set(env) == set(FIELD_NAMES)
         and all(type(v) is str and len(v) <= 4096 for v in env.values())
     )
     repo = env["GITHUB_REPOSITORY"]
-    need(repo in REPOS and env["GITHUB_REPOSITORY_OWNER"] == "strmt7")
-    need(
+    host_need(repo in REPOS and env["GITHUB_REPOSITORY_OWNER"] == "strmt7")
+    host_need(
         env["GITHUB_REF"] == "refs/heads/main"
         and env["GITHUB_REF_TYPE"] == "branch"
         and env["GITHUB_SERVER_URL"] == "https://github.com"
@@ -85,11 +586,13 @@ def public_context(env, event):
         and env["RUNNER_ARCH"] == "X64"
         and env["ImageVersion"] == IMAGE
     )
-    need(re.fullmatch(r"[0-9]{8}\.[0-9]{1,6}\.[0-9]{1,6}", env["ImageVersion"]) is not None)
-    need(datetime.datetime.strptime(env["ImageVersion"][:8], "%Y%m%d").strftime("%Y%m%d") == env["ImageVersion"][:8])
+    host_need(re.fullmatch(r"[0-9]{8}\.[0-9]{1,6}\.[0-9]{1,6}", env["ImageVersion"]) is not None)
+    host_need(
+        datetime.datetime.strptime(env["ImageVersion"][:8], "%Y%m%d").strftime("%Y%m%d") == env["ImageVersion"][:8]
+    )
     head = env["GITHUB_SHA"]
     n = 40 if REPOS[repo] == "sha1" else 64
-    need(
+    host_need(
         re.fullmatch(r"[0-9a-f]{" + str(n) + r"}", head) is not None
         and head != "0" * n
         and env["GITHUB_WORKFLOW_SHA"] == head
@@ -97,18 +600,18 @@ def public_context(env, event):
         and re.fullmatch(r"[1-9][0-9]{0,31}", env["GITHUB_RUN_ID"]) is not None
         and env["GITHUB_WORKFLOW_REF"] == repo + "/" + WORKFLOW + "@refs/heads/main"
     )
-    need(type(event) is dict and type(event.get("repository")) is dict)
+    host_need(type(event) is dict and type(event.get("repository")) is dict)
     r = event["repository"]
-    need(
+    host_need(
         r.get("full_name") == repo
         and r.get("private") is False
         and r.get("fork") is False
         and r.get("default_branch") == "main"
     )
     name = env["GITHUB_EVENT_NAME"]
-    need(name in ("push", "workflow_dispatch"))
+    host_need(name in ("push", "workflow_dispatch"))
     if name == "push":
-        need(
+        host_need(
             event.get("ref") == "refs/heads/main"
             and event.get("after") == head
             and event.get("forced") is False
@@ -117,7 +620,7 @@ def public_context(env, event):
         )
         expected = None
     else:
-        need(
+        host_need(
             event.get("ref") in ("main", "refs/heads/main")
             and type(event.get("inputs")) is dict
             and set(event["inputs"]) == {"expected_head"}
@@ -141,7 +644,7 @@ def public_context(env, event):
 def closed_git_argv(gitdir, workspace, fmt, head):
     # These are the only native Git operations. Exact trusted current commit,
     # explicit checkout, no shell, cloned repository or remote endpoint.
-    need(
+    host_need(
         type(gitdir) is str
         and type(workspace) is str
         and fmt in ("sha1", "sha256")
@@ -151,7 +654,9 @@ def closed_git_argv(gitdir, workspace, fmt, head):
     )
     g = pathlib.PurePosixPath(gitdir)
     w = pathlib.PurePosixPath(workspace)
-    need(g == w / ".git" and w.is_absolute() and ".." not in w.parts and "." not in w.parts and len(workspace) <= 4096)
+    host_need(
+        g == w / ".git" and w.is_absolute() and ".." not in w.parts and "." not in w.parts and len(workspace) <= 4096
+    )
     base = [str(GIT), "--git-dir=" + gitdir, "--work-tree=" + workspace, "--no-replace-objects", "--no-lazy-fetch"]
     return {
         "version": [str(GIT), "--version"],
@@ -169,9 +674,9 @@ def checkout_config(raw, repo, fmt):
     # This is the exact current checkout actor's small generated local config,
     # not a general Git config parser. Unknown, quoted, continued or included
     # entries HOLD before any Git process. No config value is printed.
-    need(type(raw) is bytes and 0 < len(raw) <= 16384 and repo in REPOS and REPOS[repo] == fmt)
+    host_need(type(raw) is bytes and 0 < len(raw) <= 16384 and repo in REPOS and REPOS[repo] == fmt)
     s = raw.decode("ascii", "strict")
-    need("\r" not in s and s.endswith("\n"))
+    host_need("\r" not in s and s.endswith("\n"))
     permitted = {
         "core": {
             "repositoryformatversion": {"1" if fmt == "sha256" else "0"},
@@ -192,32 +697,32 @@ def checkout_config(raw, repo, fmt):
     for line in s.splitlines():
         if line.startswith("[") and line.endswith("]"):
             section = line[1:-1]
-            need(section in permitted and section not in seen)
+            host_need(section in permitted and section not in seen)
             seen[section] = {}
             continue
-        need(section is not None)
+        host_need(section is not None)
         m = re.fullmatch(r"[ \t]+([A-Za-z][A-Za-z0-9]*)[ \t]*=[ \t]*([A-Za-z0-9:/+.*_-]+)", line)
-        need(m is not None)
+        host_need(m is not None)
         key = m.group(1).lower()
         value = m.group(2)
-        need(key in permitted[section] and key not in seen[section] and value in permitted[section][key])
+        host_need(key in permitted[section] and key not in seen[section] and value in permitted[section][key])
         seen[section][key] = value
-    need(
+    host_need(
         "core" in seen
         and 'remote "origin"' in seen
         and set(seen["core"]) == set(permitted["core"])
         and set(seen['remote "origin"']) == {"url", "fetch"}
     )
-    need(seen.get("gc") == {"auto": "0"})
+    host_need(seen.get("gc") == {"auto": "0"})
     if fmt == "sha256":
-        need(seen.get("extensions") == {"objectformat": "sha256"})
+        host_need(seen.get("extensions") == {"objectformat": "sha256"})
     else:
-        need("extensions" not in seen)
+        host_need("extensions" not in seen)
     return {"core": True, "originPublic": True, "noIncludes": True, "credentialsInConfig": False, "format": fmt}
 
 
 def clean_environment(home, tmp, tracking):
-    need(
+    host_need(
         type(home) is str
         and type(tmp) is str
         and home != tmp
@@ -245,12 +750,12 @@ def clean_environment(home, tmp, tracking):
 
 
 def decode_event(raw):
-    need(type(raw) is bytes and 0 < len(raw) <= 2 * MIB)
+    host_need(type(raw) is bytes and 0 < len(raw) <= 2 * MIB)
 
     def unique(pairs):
         d = {}
         for k, v in pairs:
-            need(k not in d)
+            host_need(k not in d)
             d[k] = v
         return d
 
@@ -263,9 +768,12 @@ def decode_event(raw):
 CORE_PIN = (17471, "e5b42e9d781ad35b0fba3fa9285121875d368350692b5ec56867b19cefc4e668")
 
 
-def need(ok):
+def host_need(ok):
     if not ok:
         raise ValueError("fixed native coverage observer HOLD")
+
+
+# END FLITZ STATIC HOST_ADMISSION
 
 
 def stamp(s):
@@ -273,7 +781,7 @@ def stamp(s):
 
 
 def canon(p):
-    need(p.is_absolute() and p.resolve(strict=True) == p and not p.is_symlink())
+    host_need(p.is_absolute() and p.resolve(strict=True) == p and not p.is_symlink())
 
 
 def stable(p, cap, want=None, data=False):
@@ -281,7 +789,7 @@ def stable(p, cap, want=None, data=False):
     fd = os.open(p, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(fd, "rb") as f:
         a = os.fstat(f.fileno())
-        need(stat.S_ISREG(a.st_mode) and a.st_nlink == 1 and 0 <= a.st_size <= cap)
+        host_need(stat.S_ISREG(a.st_mode) and a.st_nlink == 1 and 0 <= a.st_size <= cap)
         h = hashlib.sha256()
         n = 0
         out = bytearray()
@@ -290,21 +798,21 @@ def stable(p, cap, want=None, data=False):
             if not b:
                 break
             n += len(b)
-            need(n <= a.st_size)
+            host_need(n <= a.st_size)
             h.update(b)
             if data:
                 out.extend(b)
         z = os.fstat(f.fileno())
     c = p.lstat()
-    need(stamp(a) == stamp(z) == stamp(c) and n == a.st_size)
+    host_need(stamp(a) == stamp(z) == stamp(c) and n == a.st_size)
     pin = (n, h.hexdigest())
-    need(want is None or pin == tuple(want))
+    host_need(want is None or pin == tuple(want))
     return (bytes(out) if data else None), pin, stamp(a)
 
 
 def private(p, b):
     with p.open("xb") as f:
-        need(f.write(b) == len(b))
+        host_need(f.write(b) == len(b))
         f.flush()
         os.fsync(f.fileno())
     return stable(p, len(b), data=False)[1]
@@ -316,18 +824,35 @@ def write_json(p, value):
     )
 
 
-def load_exact(p, pin, name):
-    raw, got, before = stable(p, pin[0], pin, data=True)
-    need(got == tuple(pin))
-    m = types.ModuleType(name)
-    m.__file__ = str(p)
-    exec(compile(raw, str(p), "exec", dont_inherit=True, optimize=0), m.__dict__)
-    need(stable(p, pin[0], pin)[2] == before)
-    return m
+def static_section(raw, name):
+    start = b"\n# BEGIN FLITZ STATIC " + name + b"\n"
+    end = b"\n# END FLITZ STATIC " + name + b"\n"
+    host_need(raw.count(start) == raw.count(end) == 1)
+    first = raw.index(start) + len(start)
+    last = raw.index(end)
+    host_need(first <= last)
+    body = raw[first : last + 1]
+    # The qualified formatter adds exactly two layout line feeds before END.
+    host_need(body.endswith(b"\n\n\n") and not body.endswith(b"\n\n\n\n"))
+    return body[:-2]
+
+
+def core_definitions(raw):
+    boundary = b"\nFORMATS = "
+    host_need(raw.count(boundary) == 1)
+    return raw[raw.index(boundary) + 1 :]
+
+
+def verify_static_core(actor, workspace, source_before):
+    own, own_pin, own_stamp = stable(actor, 64 * MIB, data=True)
+    donor, donor_pin, donor_stamp = stable(workspace / CORE, CORE_PIN[0], CORE_PIN, data=True)
+    host_need(source_before[ACTOR] == (own_pin, own_stamp))
+    host_need(source_before[CORE] == (donor_pin, donor_stamp))
+    host_need(static_section(own, b"CORE") == core_definitions(donor))
 
 
 def observer(work, records, tag, args, env, cap, stdin=None, small=False):
-    need(re.fullmatch(r"[a-z0-9-]+", tag) is not None and len(records) < 20 and 0 <= cap <= 128 * MIB)
+    host_need(re.fullmatch(r"[a-z0-9-]+", tag) is not None and len(records) < 20 and 0 <= cap <= 128 * MIB)
     out, err = work / (tag + ".stdout"), work / (tag + ".stderr")
     p = None
     rc = None
@@ -457,10 +982,10 @@ def observer(work, records, tag, args, env, cap, stdin=None, small=False):
     try:
         ob, oi, os_ = stable(out, cap, data=small)
         eb, ei, es = stable(err, 65536, data=True)
-        need([os_, es] == pins)
+        host_need([os_, es] == pins)
         if stdin is not None:
             _, ip, si = stable(stdin, 2 * MIB, input_before[0])
-            need((ip, si) == input_before)
+            host_need((ip, si) == input_before)
     except (OSError, ValueError) as e:
         issues.append(type(e).__name__)
         hold("retired-stream-custody")
@@ -480,7 +1005,7 @@ def observer(work, records, tag, args, env, cap, stdin=None, small=False):
     }
     records.append(row)
     write_json(work / ("receipt-" + tag + ".json"), row)
-    need(rc == 0 and eb == b"")
+    host_need(rc == 0 and eb == b"")
     return ob, out, oi
 
 
@@ -489,7 +1014,7 @@ def read_objects(module, fmt, expected, body_path, body_pin):
     # already retired private capture. Native hash checked by pure core.
     canon(body_path)
     a = body_path.lstat()
-    need(stat.S_ISREG(a.st_mode) and a.st_size == body_pin[0])
+    host_need(stat.S_ISREG(a.st_mode) and a.st_size == body_pin[0])
     f = os.fdopen(os.open(body_path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb")
     if stamp(os.fstat(f.fileno())) != stamp(a):
         f.close()
@@ -499,10 +1024,10 @@ def read_objects(module, fmt, expected, body_path, body_pin):
 
     def reader(h):
         k = len(seen)
-        need(k < len(expected) and expected[k][0] == h)
+        host_need(k < len(expected) and expected[k][0] == h)
         size = expected[k][1]
         header = (h + " blob " + str(size) + "\n").encode("ascii")
-        need(f.read(len(header)) == header)
+        host_need(f.read(len(header)) == header)
         seen.append(h)
 
         def chunks():
@@ -510,16 +1035,16 @@ def read_objects(module, fmt, expected, body_path, body_pin):
             while remain:
                 n = min(MIB, remain)
                 b = f.read(n)
-                need(len(b) == n)
+                host_need(len(b) == n)
                 remain -= n
                 yield b
-            need(f.read(1) == b"\n")
+            host_need(f.read(1) == b"\n")
 
         return size, chunks()
 
     def finish():
         nonlocal all_done
-        need(
+        host_need(
             seen == [x[0] for x in expected]
             and f.read(1) == b""
             and stamp(os.fstat(f.fileno())) == stamp(a)
@@ -532,9 +1057,26 @@ def read_objects(module, fmt, expected, body_path, body_pin):
     return reader, finish, f
 
 
+STATIC_CORE = types.SimpleNamespace(
+    snapshot_admission=snapshot_admission,
+    commit_tree=commit_tree,
+    MAX_ROSTER_BYTES=MAX_ROSTER_BYTES,
+    parse_listing=parse_listing,
+    verify_native_trees=verify_native_trees,
+    MAX_ROWS=MAX_ROWS,
+    oid=oid,
+    MAX_BLOB=MAX_BLOB,
+    MAX_UNIQUE_BYTES=MAX_UNIQUE_BYTES,
+    census=census,
+    native=native,
+    coverage=coverage,
+    public_census=public_census,
+)
+
+
 def main():
     phase("runtime")
-    need(
+    host_need(
         sys.flags.isolated
         and sys.flags.no_site
         and sys.flags.dont_write_bytecode
@@ -553,7 +1095,7 @@ def main():
     event_path = pathlib.Path(os.environ["GITHUB_EVENT_PATH"])
     for q in (workspace, temporary, event_path):
         canon(q)
-    need(
+    host_need(
         workspace.is_dir()
         and temporary.is_dir()
         and not workspace.is_relative_to(temporary)
@@ -568,20 +1110,21 @@ def main():
     head = event["head"]
     phase("source")
     actor = pathlib.Path(__file__).absolute()
-    need(actor == workspace / ACTOR and actor.resolve(strict=True) == actor)
+    host_need(actor == workspace / ACTOR and actor.resolve(strict=True) == actor)
     source_before = {p: stable(workspace / p, 64 * MIB)[1:] for p in SOURCE_ROLES}
-    module = load_exact(workspace / CORE, CORE_PIN, "flitz_exact_coverage_core")
-    need(module.snapshot_admission(event)["head"] == head)
+    verify_static_core(actor, workspace, source_before)
+    module = STATIC_CORE
+    host_need(module.snapshot_admission(event)["head"] == head)
     phase("tools")
     protected = {str(x): stable(x, pin[0], pin)[2] for x, pin in ((GIT, GIT_PIN), (PYTHON, PYTHON_PIN))}
-    need(
+    host_need(
         all(x.stat().st_uid == 0 and not x.stat().st_mode & 0o022 and not os.access(x, os.W_OK) for x in (GIT, PYTHON))
     )
     phase("checkout")
     gitdir = workspace / ".git"
     canon(gitdir)
-    need(gitdir.is_dir() and gitdir.stat().st_uid == os.geteuid())
-    need(
+    host_need(gitdir.is_dir() and gitdir.stat().st_uid == os.geteuid())
+    host_need(
         not any(
             os.path.lexists(gitdir / x)
             for x in ("objects/info/alternates", "objects/info/http-alternates", "commondir", "info/grafts")
@@ -590,10 +1133,10 @@ def main():
     config_raw, config_pin, config_stamp = stable(gitdir / "config", 16384, data=True)
     config_shape = checkout_config(config_raw, repo, fmt)
     commands = closed_git_argv(str(gitdir), str(workspace), fmt, head)
-    need(os.statvfs(temporary).f_bavail * os.statvfs(temporary).f_frsize >= RESERVE + MAX_CAPTURE + 16 * MIB)
+    host_need(os.statvfs(temporary).f_bavail * os.statvfs(temporary).f_frsize >= RESERVE + MAX_CAPTURE + 16 * MIB)
     os.umask(0o077)
     work = temporary / ("flitz-native-source-receipt-" + e["GITHUB_RUN_ID"])
-    need(not os.path.lexists(work))
+    host_need(not os.path.lexists(work))
     work.mkdir(mode=0o700)
     home = work / "home"
     home.mkdir(mode=0o700)
@@ -605,12 +1148,12 @@ def main():
     def run(label, which, cap, stdin=None, small=True):
         return observer(work, records, label, commands[which], env, cap, stdin, small)
 
-    need(run("git-version", "version", 256)[0] == ("git version " + GIT_VERSION + "\n").encode())
+    host_need(run("git-version", "version", 256)[0] == ("git version " + GIT_VERSION + "\n").encode())
 
     def checkout(which):
-        need(run(which + "-format", "format", 32)[0] == fmt.encode() + b"\n")
-        need(run(which + "-head", "head", 128)[0] == head.encode() + b"\n")
-        need(run(which + "-top", "top", 4096)[0] == str(workspace).encode() + b"\n")
+        host_need(run(which + "-format", "format", 32)[0] == fmt.encode() + b"\n")
+        host_need(run(which + "-head", "head", 128)[0] == head.encode() + b"\n")
+        host_need(run(which + "-top", "top", 4096)[0] == str(workspace).encode() + b"\n")
 
     checkout("before")
     phase("listing")
@@ -620,7 +1163,7 @@ def main():
     rows = module.parse_listing(fmt, listing)
     module.verify_native_trees(fmt, tree, rows)
     ids = list(dict.fromkeys(h for _, (_, kind, h) in sorted(rows.items()) if kind == b"blob"))
-    need(0 < len(ids) <= module.MAX_ROWS and all(module.oid(fmt, h) for h in ids))
+    host_need(0 < len(ids) <= module.MAX_ROWS and all(module.oid(fmt, h) for h in ids))
     raw = b"".join(h.encode() + b"\n" for h in ids)
     request = work / "objects.stdin"
     request_pin = private(request, raw)
@@ -628,23 +1171,23 @@ def main():
     check = run("batch-check", "sizes", 2 * MIB, request)[0]
     expected = []
     lines = check.splitlines()
-    need(len(lines) == len(ids) and check.endswith(b"\n"))
+    host_need(len(lines) == len(ids) and check.endswith(b"\n"))
     for h, line in zip(ids, lines, strict=True):
         match = re.fullmatch(re.escape(h.encode()) + b" blob (0|[1-9][0-9]{0,8})", line)
-        need(match is not None)
+        host_need(match is not None)
         n = int(match.group(1))
-        need(n <= module.MAX_BLOB)
+        host_need(n <= module.MAX_BLOB)
         expected.append((h, n))
     total = sum(n for _, n in expected)
-    need(0 <= total <= MAX_PAYLOAD and total <= module.MAX_UNIQUE_BYTES)
+    host_need(0 <= total <= MAX_PAYLOAD and total <= module.MAX_UNIQUE_BYTES)
     extent = sum(len((h + " blob " + str(n) + "\n").encode()) + n + 1 for h, n in expected)
-    need(
+    host_need(
         extent <= MAX_CAPTURE
         and os.statvfs(temporary).f_bavail * os.statvfs(temporary).f_frsize >= RESERVE + extent + 8 * MIB
     )
     phase("bodies")
     _, bodypath, bodypin = run("batch", "bodies", extent, request, False)
-    need(bodypin[0] == extent and stable(request, len(raw), request_pin, True)[0] == raw)
+    host_need(bodypin[0] == extent and stable(request, len(raw), request_pin, True)[0] == raw)
     reader, finish, f = read_objects(module, fmt, expected, bodypath, bodypin)
     try:
         census = module.census(event, commit, listing, reader)
@@ -653,7 +1196,7 @@ def main():
         if not f.closed:
             f.close()
     phase("reconcile")
-    need(
+    host_need(
         census["head"] == head
         and census["tree"] == tree
         and census["uniqueBlobs"] == len(ids)
@@ -663,14 +1206,14 @@ def main():
     for p in SOURCE_ROLES:
         b, pi, st = stable(workspace / p, 64 * MIB, data=True)
         x = mat[p]
-        need(
+        host_need(
             x["mode"] == "100644"
             and (x["bytes"], x["sha256"]) == pi
             and module.native(fmt, "blob", b) == x["native"]
             and source_before[p] == (pi, st)
         )
     coverage = module.coverage(census, None)
-    need(
+    host_need(
         coverage["state"] == "UNASSESSED_NOT_ENROLLED"
         and coverage["findings"] is None
         and coverage["repositoryCoverage"] == "UNASSESSED"
@@ -678,33 +1221,34 @@ def main():
     )
     checkout("after")
     phase("final")
-    need(
+    host_need(
         len(records) == 11
         and all(stable(x, pin[0], pin)[2] == protected[str(x)] for x, pin in ((GIT, GIT_PIN), (PYTHON, PYTHON_PIN)))
     )
-    need(
+    host_need(
         stable(event_path, len(event_raw), event_pin, True)[2] == event_stamp
         and event_raw == stable(event_path, len(event_raw), event_pin, True)[0]
     )
-    need(public_context({k: os.environ.get(k, "") for k in FIELD_NAMES}, decode_event(event_raw)) == event)
-    need(
+    host_need(public_context({k: os.environ.get(k, "") for k in FIELD_NAMES}, decode_event(event_raw)) == event)
+    host_need(
         not any(
             os.path.lexists(gitdir / x)
             for x in ("objects/info/alternates", "objects/info/http-alternates", "commondir", "info/grafts")
         )
     )
     config_last, last_pin, last_stamp = stable(gitdir / "config", 16384, config_pin, True)
-    need(
+    host_need(
         config_last == config_raw
         and last_pin == config_pin
         and last_stamp == config_stamp
         and checkout_config(config_last, repo, fmt) == config_shape
     )
-    need(
+    host_need(
         all(stable(workspace / p, 64 * MIB)[1:] == source_before[p] for p in SOURCE_ROLES)
         and not list(home.iterdir())
         and not list(tmp.iterdir())
     )
+    verify_static_core(actor, workspace, source_before)
     provider = {
         "origin": "HOSTED_CURRENT_EVENT",
         "provider": "github-hosted",
