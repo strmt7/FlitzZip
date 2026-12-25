@@ -443,6 +443,48 @@ def run(cwd, env, label, argv, seconds, receipts):
     return child.returncode, raw_out, raw_err
 
 
+def image_inspection_receipt(images, rc):
+    """Report only closed image admission predicates, never raw inspect values."""
+    image = images[0] if type(images) is list and len(images) == 1 and type(images[0]) is dict else {}
+    single = bool(image)
+    digests = image.get("RepoDigests")
+    digest_shape = type(digests) is list and 0 < len(digests) <= 4096 and all(type(x) is str for x in digests)
+    cfg = image.get("Config")
+    env = cfg.get("Env") if type(cfg) is dict else None
+    env_shape = type(env) is list and len(env) <= 4096 and all(type(x) is str for x in env)
+    expected = {item.partition("=")[0]: item for item in IMAGE_COMPILER_ENV}
+    selected = {key: [item for item in env if item.partition("=")[0] == key] if env_shape else [] for key in expected}
+    counts = {key: len(items) for key, items in selected.items()}
+    matches = {key: items == [expected[key]] for key, items in selected.items()}
+    row = {
+        "inspect_rc": rc,
+        "single_image": single,
+        "architecture_match": image.get("Architecture") == "amd64",
+        "os_match": image.get("Os") == "linux",
+        "repo_digests_shape": digest_shape,
+        "repo_digest_match": digest_shape and IMAGE in digests,
+        "config_id_match": image.get("Id") == IMAGE_CONFIG_ID,
+        "manifest_id_match_diagnostic": image.get("Id") == IMAGE.partition("@")[2],
+        "environment_shape": env_shape,
+        "selected_environment_count": sum(counts.values()),
+        "key_counts": counts,
+        "key_matches": matches,
+    }
+    row["state"] = (
+        "ADMITTED"
+        if rc == 0
+        and single
+        and row["architecture_match"]
+        and row["os_match"]
+        and row["repo_digest_match"]
+        and row["config_id_match"]
+        and env_shape
+        and all(matches.values())
+        else "HOLD"
+    )
+    return row
+
+
 def inspect(cwd, env, identifier, label, receipts):
     rc, out, _ = run(cwd, env, label, [str(DOCKER), "container", "inspect", identifier], 30, receipts)
     need(rc == 0)
@@ -545,6 +587,38 @@ def run_main():
         logs, env, "checkout", [str(GIT), "-C", str(workspace), "rev-parse", "--verify", "HEAD"], 15, receipts
     )
     need(rc == 0 and not err and out == (head + "\n").encode())
+    PHASE = "image-pull"
+    rc, _, _ = run(logs, env, "pull-image", [str(DOCKER), "pull", "--platform=linux/amd64", IMAGE], 900, receipts)
+    need(rc == 0 and shutil.disk_usage(temp).free >= POST_PULL_FREE)
+    PHASE = "image-inspect"
+    rc, out, _ = run(logs, env, "image-inspect", [str(DOCKER), "image", "inspect", IMAGE], 30, receipts)
+    try:
+        images = json.loads(out) if rc == 0 else None
+    except (ValueError, UnicodeError):
+        images = None
+    image_receipt = image_inspection_receipt(images, rc)
+    write_json(logs / "image-inspection.json", image_receipt)
+    need(all(read_source(workspace, name, REPO_ROLES[name]) == old for name, old in sources.items()))
+    check_rc, check_out, check_err = run(
+        logs,
+        env,
+        "checkout-after-image-inspect",
+        [str(GIT), "-C", str(workspace), "rev-parse", "--verify", "HEAD"],
+        15,
+        receipts,
+    )
+    need(check_rc == 0 and not check_err and check_out == (head + "\n").encode())
+    print(
+        "PILLOW_SECURITY_WHEEL_IMAGE_INSPECTION " + json.dumps(image_receipt, sort_keys=True, separators=(",", ":")),
+        flush=True,
+    )
+    if image_receipt["state"] != "ADMITTED":
+        print(
+            "PILLOW_SECURITY_WHEEL_HOST state=HOLD phase=image-inspect no_successor=YES source_execution=NO", flush=True
+        )
+        return 78
+    image_id = images[0]["Id"]
+    need(shutil.disk_usage(temp).free >= POST_PULL_FREE + INPUT_CAP)
     input_names = {
         "tools/pillow_security_wheel_build.py": "build.py",
         "tools/pillow_security_backport.py": "repo/tools/pillow_security_backport.py",
@@ -561,10 +635,18 @@ def run_main():
     acquired = []
     for i, row in enumerate(rows):
         try:
-            source_need(shutil.disk_usage(temp).free >= MIN_FREE, "disk-admission")
+            retained = sum(item["bytes"] for item in acquired)
+            source_need(
+                retained <= INPUT_CAP and shutil.disk_usage(temp).free >= POST_PULL_FREE + INPUT_CAP - retained,
+                "disk-admission",
+            )
             observation = acquire(inputs, row, deadline)
             write_json(logs / f"source-{i:02}.json", observation)
             acquired.append(observation)
+            source_need(
+                sum(item["bytes"] for item in acquired) <= INPUT_CAP and shutil.disk_usage(temp).free >= POST_PULL_FREE,
+                "disk-post-acquisition",
+            )
         except SourceHold as error:
             print(
                 f"PILLOW_SECURITY_WHEEL_HOST state=HOLD phase=publisher-source row={i} acquired={len(acquired)} "
@@ -608,28 +690,6 @@ def run_main():
         f"archive_sha256={libyuv_actual['sha256']} strong_manifest_sha256={LIBYUV_STRONG_TREE['manifestSha256']} "
         "regular=187 directories=17 executables=7 source_execution=NO",
         flush=True,
-    )
-    PHASE = "image-pull"
-    rc, _, _ = run(logs, env, "pull-image", [str(DOCKER), "pull", "--platform=linux/amd64", IMAGE], 900, receipts)
-    need(rc == 0 and shutil.disk_usage(temp).free >= POST_PULL_FREE)
-    PHASE = "image-inspect"
-    rc, out, _ = run(logs, env, "image-inspect", [str(DOCKER), "image", "inspect", IMAGE], 30, receipts)
-    need(rc == 0)
-    images = json.loads(out)
-    need(type(images) is list and len(images) == 1)
-    image = images[0]
-    image_id = image["Id"]
-    need(
-        image["Architecture"] == "amd64"
-        and image["Os"] == "linux"
-        and IMAGE in image["RepoDigests"]
-        and image_id == IMAGE_CONFIG_ID
-    )
-    stock_env = image["Config"]["Env"]
-    need(type(stock_env) is list and all(type(value) is str for value in stock_env))
-    expected_env_keys = {item.partition("=")[0] for item in IMAGE_COMPILER_ENV}
-    need(
-        sorted(item for item in stock_env if item.partition("=")[0] in expected_env_keys) == sorted(IMAGE_COMPILER_ENV)
     )
     PHASE = "container-create"
     name = "flitz-pillow-security-" + run_id
@@ -752,6 +812,7 @@ def run_main():
             "head": head,
             "image": IMAGE,
             "imageId": image_id,
+            "imageInspection": image_receipt,
             "inputs": len(acquired),
             "inputBytes": input_bytes,
             "libyuvActualReceipt": libyuv_receipt_pin,
