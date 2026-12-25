@@ -251,3 +251,7 @@ source and notices, advisories, standard facts, test data, hashes, tools,
 GitHub Actions and runner services, historical grants and third-party rights.
 It does not activate a production scanner, license publisher packages, grant
 commercial distribution rights or qualify a native runtime.
+
+### Synthetic MSIX qualification fixture
+
+The new original expressions in `tools/flitzzip_msix_synthetic.py` and `tools/test_flitzzip_msix_synthetic.py` are covered by the same original-only FlitzZip project rights scope described above. They create original inert synthetic qualification inputs and inspect an exact bounded unsigned synthetic archive. This does not change any existing license, upstream grant, trademark, patent or redistribution right, and does not grant rights to the Windows SDK, MakeAppx, the Microsoft Store, any signing provider, or any bundled application dependency. The synthetic identities and generated PE fixtures are not a registered publisher, released binary, installed package, or retail readiness assertion.
