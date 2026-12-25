@@ -27,7 +27,7 @@ jobs:
       !github.event.forced &&
       !github.event.deleted &&
       !github.event.created &&
-      github.event.before == 'f6d275c844a656713987d8f9f48ec58d804ebffa'
+      github.event.before == '6d2bd9d522a502ee8175622b0ade0acaba6dee4a'
     runs-on: windows-2022
     timeout-minutes: 10
     steps:
@@ -54,7 +54,7 @@ jobs:
           }
           $eventData = Get-Content -LiteralPath $eventFile.FullName -Raw |
             ConvertFrom-Json -AsHashtable -Depth 32
-          if ($eventData['before'] -cne 'f6d275c844a656713987d8f9f48ec58d804ebffa' -or
+          if ($eventData['before'] -cne '6d2bd9d522a502ee8175622b0ade0acaba6dee4a' -or
               $eventData['after'] -cne $env:GITHUB_SHA -or
               $eventData['ref'] -cne 'refs/heads/main' -or
               $eventData['repository']['full_name'] -cne 'strmt7/FlitzZip' -or
@@ -111,8 +111,11 @@ jobs:
           }
           $actor = @'
           import base64
+          import contextlib
           import csv
+          import ctypes
           import hashlib
+          import msvcrt
           import os
           import re
           import stat
@@ -389,7 +392,7 @@ jobs:
                   classes = (FileNotFoundError, PermissionError, subprocess.TimeoutExpired,
                              OSError, UnicodeError, ValueError, RuntimeError, csv.Error)
                   kind = next((i + 1 for i, cls in enumerate(classes) if isinstance(error, cls)), 9)
-              print("FLITZ_WIM_FORMAT_DIAG_HOLD_R1c", PHASE, ROLE, code, mask, kind, flush=True)
+              print("FLITZ_WIM_FORMAT_DIAG_HOLD_R1d", PHASE, ROLE, code, mask, kind, flush=True)
 
           def sha(body):
               return hashlib.sha256(body).hexdigest()
@@ -449,6 +452,168 @@ jobs:
               require(b"\r" not in result and 0 < len(result) <= MAX_BODY, 116)
               return result
 
+          # Exact pinned CPython 3.14.8 Windows source distinguishes path
+          # .exe mode/creation-time projection from held-fd mode/change time.
+          # Compare each representation exactly and independently corroborate
+          # both with the documented Win32 handle data. Never drop those fields.
+          class FileId(ctypes.Structure):
+              _fields_ = [("VolumeSerialNumber", ctypes.c_uint64),
+                          ("Identifier", ctypes.c_ubyte * 16)]
+
+          class BasicInfo(ctypes.Structure):
+              _fields_ = [("CreationTime", ctypes.c_int64), ("LastAccessTime", ctypes.c_int64),
+                          ("LastWriteTime", ctypes.c_int64), ("ChangeTime", ctypes.c_int64),
+                          ("FileAttributes", ctypes.c_uint32)]
+
+          class StandardInfo(ctypes.Structure):
+              _fields_ = [("AllocationSize", ctypes.c_int64), ("EndOfFile", ctypes.c_int64),
+                          ("NumberOfLinks", ctypes.c_uint32), ("DeletePending", ctypes.c_ubyte),
+                          ("Directory", ctypes.c_ubyte)]
+
+          def native_api():
+              require(sys.platform == "win32" and sys.version_info[:3] == (3, 14, 8), 201)
+              require(ctypes.sizeof(ctypes.c_void_p) == 8 and
+                      (ctypes.sizeof(FileId), ctypes.sizeof(BasicInfo), ctypes.sizeof(StandardInfo)) ==
+                      (24, 40, 24), 202)
+              require((FileId.Identifier.offset, BasicInfo.FileAttributes.offset,
+                       StandardInfo.NumberOfLinks.offset, StandardInfo.DeletePending.offset,
+                       StandardInfo.Directory.offset) == (8, 32, 16, 20, 21), 203)
+              # LOAD_LIBRARY_SEARCH_SYSTEM32: stock inbox API only, not a path
+              # selected from the checkout or Python package.
+              api = ctypes.WinDLL("kernel32.dll", use_last_error=True, winmode=0x800)
+              api.CreateFileW.argtypes = [ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32,
+                                          ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32,
+                                          ctypes.c_void_p]
+              api.CreateFileW.restype = ctypes.c_void_p
+              api.CloseHandle.argtypes = [ctypes.c_void_p]
+              api.CloseHandle.restype = ctypes.c_int
+              api.GetFileType.argtypes = [ctypes.c_void_p]
+              api.GetFileType.restype = ctypes.c_uint32
+              api.GetFileInformationByHandleEx.argtypes = [
+                  ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32]
+              api.GetFileInformationByHandleEx.restype = ctypes.c_int
+              return api
+
+          def open_native_handle(api, path):
+              # GENERIC_READ, FILE_SHARE_READ only, OPEN_EXISTING and
+              # FILE_FLAG_OPEN_REPARSE_POINT: no data or metadata writes,
+              # no delete-sharing or reparse traversal of the final element.
+              handle = api.CreateFileW(str(path), 0x80000000, 1, None, 3, 0x00200000, None)
+              require(handle is not None and handle != ctypes.c_void_p(-1).value, 204)
+              return handle
+
+          def close_native_handle(api, handle):
+              require(api.CloseHandle(handle) != 0, 205)
+
+          def native_stamp(api, handle):
+              require(api.GetFileType(handle) == 1, 206)
+              identity, basic, standard = FileId(), BasicInfo(), StandardInfo()
+              # Exact documented FILE_INFO_BY_HANDLE_CLASS values.
+              for info, kind, gate in ((identity, 18, 207), (basic, 0, 208), (standard, 1, 209)):
+                  require(api.GetFileInformationByHandleEx(handle, kind, ctypes.byref(info),
+                                                          ctypes.sizeof(info)) != 0, gate)
+              oid = int.from_bytes(bytes(identity.Identifier), "little")
+              attrs = basic.FileAttributes
+              require(identity.VolumeSerialNumber != 0 and oid != 0, 210)
+              require(not standard.DeletePending and not standard.Directory and
+                      not attrs & (0x10 | 0x40 | 0x400), 211)
+              require(0 < standard.EndOfFile <= MAX_TOOL and standard.AllocationSize >= 0 and
+                      standard.NumberOfLinks > 0, 212)
+              # LastAccessTime is intentionally excluded as ongoing reads may
+              # update it. Creation, last-write and change all remain exact.
+              return (identity.VolumeSerialNumber, oid, standard.EndOfFile,
+                      standard.AllocationSize, standard.NumberOfLinks, basic.CreationTime,
+                      basic.LastWriteTime, basic.ChangeTime, attrs)
+
+          def ns_from_filetime(value):
+              require(value >= 116444736000000000, 213)
+              return (value - 116444736000000000) * 100
+
+          def native_python_cross(path_stat, fd_stat, held):
+              vol, oid, extent, _, links, creation, write, change, attrs = held
+              require(path_stat.st_dev == fd_stat.st_dev == vol and
+                      path_stat.st_ino == fd_stat.st_ino == oid and
+                      path_stat.st_size == fd_stat.st_size == extent and
+                      path_stat.st_nlink == fd_stat.st_nlink == links, 214)
+              expected_fd_mode = stat.S_IFREG | (0o444 if attrs & 1 else 0o666)
+              require(fd_stat.st_mode == expected_fd_mode and
+                      path_stat.st_mode == expected_fd_mode | 0o111 and
+                      path_stat.st_file_attributes == fd_stat.st_file_attributes == attrs, 215)
+              born, modified, changed = (ns_from_filetime(v) for v in (creation, write, change))
+              require(path_stat.st_birthtime_ns == fd_stat.st_birthtime_ns == born and
+                      path_stat.st_mtime_ns == fd_stat.st_mtime_ns == modified and
+                      path_stat.st_ctime_ns == born and fd_stat.st_ctime_ns == changed, 216)
+
+          def native_path_repeat(api, path, path_stat, held):
+              require(path.resolve(strict=True) == path, 217)
+              current = path.stat(follow_symlinks=False)
+              require(stamp(current) == stamp(path_stat) and
+                      current.st_birthtime_ns == path_stat.st_birthtime_ns and
+                      current.st_file_attributes == path_stat.st_file_attributes and
+                      current.st_nlink == path_stat.st_nlink and not path.is_symlink(),
+                      218, stamp_mask(current, path_stat))
+              reopened = open_native_handle(api, path)
+              try:
+                  require(native_stamp(api, reopened) == held, 219)
+              finally:
+                  close_native_handle(api, reopened)
+
+          @contextlib.contextmanager
+          def held_native(path):
+              require(path.resolve(strict=True) == path and path.suffix.casefold() == ".exe", 217)
+              path_stat = path.stat(follow_symlinks=False)
+              require(stat.S_ISREG(path_stat.st_mode) and not path.is_symlink(), 101)
+              require(not path_stat.st_file_attributes & 0x400, 102)
+              require(0 < path_stat.st_size <= MAX_TOOL, 103)
+              api = native_api()
+              raw = open_native_handle(api, path)
+              fd = None
+              try:
+                  held = native_stamp(api, raw)
+                  fd = msvcrt.open_osfhandle(raw, os.O_RDONLY | os.O_BINARY | os.O_NOINHERIT)
+                  original_handle = raw
+                  raw = None  # Ownership transferred once to the CRT descriptor.
+                  require(not os.get_inheritable(fd), 220)
+                  stream = os.fdopen(fd, "rb")
+                  fd = None  # Ownership transferred once to the Python file.
+                  with stream:
+                      handle = msvcrt.get_osfhandle(stream.fileno())
+                      require(handle == original_handle and native_stamp(api, handle) == held, 221)
+                      opened = os.fstat(stream.fileno())
+                      native_python_cross(path_stat, opened, held)
+                      native_path_repeat(api, path, path_stat, held)
+                      original = stream.read(MAX_TOOL + 1)
+                      require(len(original) == held[2] and not stream.read(1), 105)
+                      require(native_stamp(api, handle) == held, 222)
+                      after = os.fstat(stream.fileno())
+                      require(stamp(after) == stamp(opened) and
+                              after.st_birthtime_ns == opened.st_birthtime_ns and
+                              after.st_file_attributes == opened.st_file_attributes and
+                              after.st_nlink == opened.st_nlink, 223, stamp_mask(after, opened))
+                      native_python_cross(path_stat, after, held)
+                      native_path_repeat(api, path, path_stat, held)
+                      # The original write/delete-excluding handle remains
+                      # live during all direct version/formatter invocations.
+                      yield original
+                      context(7, 10)
+                      stream.seek(0)
+                      repeated = stream.read(MAX_TOOL + 1)
+                      require(repeated == original and not stream.read(1), 224)
+                      require(native_stamp(api, handle) == held, 222)
+                      after = os.fstat(stream.fileno())
+                      require(stamp(after) == stamp(opened) and
+                              after.st_birthtime_ns == opened.st_birthtime_ns and
+                              after.st_file_attributes == opened.st_file_attributes and
+                              after.st_nlink == opened.st_nlink, 223, stamp_mask(after, opened))
+                      native_python_cross(path_stat, after, held)
+                      native_path_repeat(api, path, path_stat, held)
+              finally:
+                  if fd is not None:
+                      os.close(fd)
+                  if raw is not None:
+                      close_native_handle(api, raw)
+
+          @contextlib.contextmanager
           def native_formatter():
               platlib = Path(sysconfig.get_path("platlib")).resolve(strict=True)
               member = "clang_format/data/bin/clang-format.exe"
@@ -459,23 +624,26 @@ jobs:
               context(PHASE, 11)
               require(record.resolve(strict=True) == record, 191)
               context(PHASE, 10)
-              original = ordinary(exe, MAX_TOOL)
-              context(PHASE, 11)
-              manifest = ordinary(record, 1024 * 1024)
-              context(PHASE, 10)
-              require(original[:2] == b"MZ" and len(original) >= 64, 118)
-              pe = int.from_bytes(original[60:64], "little")
-              require(64 <= pe <= len(original) - 24 and original[pe:pe + 4] == b"PE\0\0", 119)
-              require(int.from_bytes(original[pe + 4:pe + 6], "little") == 0x8664, 120)
-              flags = int.from_bytes(original[pe + 22:pe + 24], "little")
-              require(flags & 0x0002 and not flags & 0x2000, 121)
-              context(PHASE, 11)
-              rows = list(csv.reader(manifest.decode("utf-8").splitlines(), strict=True))
-              require(0 < len(rows) <= 4096 and all(len(row) == 3 for row in rows), 122)
-              matches = [row for row in rows if row[0].replace("\\", "/").casefold() == member.casefold()]
-              digest = base64.urlsafe_b64encode(hashlib.sha256(original).digest()).decode("ascii").rstrip("=")
-              require(matches == [[member, "sha256=" + digest, str(len(original))]], 123)
-              return exe, original, record, manifest
+              with held_native(exe) as original:
+                  context(PHASE, 11)
+                  manifest = ordinary(record, 1024 * 1024)
+                  context(PHASE, 10)
+                  require(original[:2] == b"MZ" and len(original) >= 64, 118)
+                  pe = int.from_bytes(original[60:64], "little")
+                  require(64 <= pe <= len(original) - 24 and original[pe:pe + 4] == b"PE\0\0", 119)
+                  require(int.from_bytes(original[pe + 4:pe + 6], "little") == 0x8664, 120)
+                  flags = int.from_bytes(original[pe + 22:pe + 24], "little")
+                  require(flags & 0x0002 and not flags & 0x2000, 121)
+                  context(PHASE, 11)
+                  rows = list(csv.reader(manifest.decode("utf-8").splitlines(), strict=True))
+                  require(0 < len(rows) <= 4096 and all(len(row) == 3 for row in rows), 122)
+                  matches = [row for row in rows if row[0].replace("\\", "/").casefold() == member.casefold()]
+                  digest = base64.urlsafe_b64encode(hashlib.sha256(original).digest()).decode("ascii").rstrip("=")
+                  require(matches == [[member, "sha256=" + digest, str(len(original))]], 123)
+                  yield exe, original, record, manifest
+                  context(7, 11)
+                  require(record.resolve(strict=True) == record, 191)
+                  require(ordinary(record, 1024 * 1024) == manifest, 137)
 
           def invoke(exe, arguments, body=None, cap=MAX_BODY):
               # Direct native PE only; retain at most cap+1 and 4097 bytes on
@@ -553,7 +721,7 @@ jobs:
                   context(1, index)
                   try:
                       admitted.append(fixed(role, config=index == 7))
-                      print("FLITZ_WIM_FORMAT_DIAG_INPUT_OK_R1c", index, flush=True)
+                      print("FLITZ_WIM_FORMAT_DIAG_INPUT_OK_R1d", index, flush=True)
                   except (GateError, OSError, ValueError) as error:
                       hold(error)
                       admitted.append(None)
@@ -573,36 +741,33 @@ jobs:
               for i, (_, body) in enumerate(inputs):
                   context(2, i)
                   transformed.append(transform(i, body))
-              print("FLITZ_WIM_FORMAT_DIAG_TRANSFORMS_OK_R1c", len(transformed), flush=True)
+              print("FLITZ_WIM_FORMAT_DIAG_TRANSFORMS_OK_R1d", len(transformed), flush=True)
               context(3, 10)
-              exe, original_tool, record, original_record = native_formatter()
-              print("FLITZ_WIM_FORMAT_DIAG_NATIVE_OK_R1c", flush=True)
-              context(4, 10)
-              version = invoke(exe, ["--version"], cap=256).decode("ascii").strip()
-              require(re.fullmatch(r"clang-format version 23\.1\.5(?: \([^\r\n]{1,160}\))?", version), 130)
-              print("FLITZ_WIM_FORMAT_DIAG_VERSION_OK_R1c", flush=True)
-              outcomes = []
-              for i, (path, body) in enumerate(inputs):
-                  context(5, i)
-                  args = ["--Werror", "--fallback-style=none", "--style=file:" + str(config[0]),
-                          "--assume-filename=" + str(path)]
-                  rendered = invoke(exe, args, transformed[i])
-                  require(b"\r" not in rendered and b"\0" not in rendered, 131)
-                  require(rendered.decode("utf-8").encode("utf-8") == rendered, 132)
-                  require(invoke(exe, args, rendered) == rendered, 133)
-                  context(6, i)
-                  require(fixed(ROLES[i]) == (path, body), 134)
-                  outcomes.append((i, body, transformed[i], rendered))
-                  print("FLITZ_WIM_FORMAT_DIAG_ROLE_OK_R1c", i, flush=True)
-              context(6, 7)
-              require(fixed(CFG, config=True) == config, 135)
-              context(6, 8)
-              require(fixed(LOCK) == pinned_lock, 192)
-              context(6, 9)
-              require(fixed(ATTRS) == attrs, 136)
-              context(7, 10)
-              require(native_formatter() == (exe, original_tool, record, original_record),
-                      137)
+              with native_formatter() as (exe, original_tool, record, original_record):
+                  print("FLITZ_WIM_FORMAT_DIAG_NATIVE_OK_R1d", flush=True)
+                  context(4, 10)
+                  version = invoke(exe, ["--version"], cap=256).decode("ascii").strip()
+                  require(re.fullmatch(r"clang-format version 23\.1\.5(?: \([^\r\n]{1,160}\))?", version), 130)
+                  print("FLITZ_WIM_FORMAT_DIAG_VERSION_OK_R1d", flush=True)
+                  outcomes = []
+                  for i, (path, body) in enumerate(inputs):
+                      context(5, i)
+                      args = ["--Werror", "--fallback-style=none", "--style=file:" + str(config[0]),
+                              "--assume-filename=" + str(path)]
+                      rendered = invoke(exe, args, transformed[i])
+                      require(b"\r" not in rendered and b"\0" not in rendered, 131)
+                      require(rendered.decode("utf-8").encode("utf-8") == rendered, 132)
+                      require(invoke(exe, args, rendered) == rendered, 133)
+                      context(6, i)
+                      require(fixed(ROLES[i]) == (path, body), 134)
+                      outcomes.append((i, body, transformed[i], rendered))
+                      print("FLITZ_WIM_FORMAT_DIAG_ROLE_OK_R1d", i, flush=True)
+                  context(6, 7)
+                  require(fixed(CFG, config=True) == config, 135)
+                  context(6, 8)
+                  require(fixed(LOCK) == pinned_lock, 192)
+                  context(6, 9)
+                  require(fixed(ATTRS) == attrs, 136)
               for i, role in enumerate(ROLES):
                   context(6, i)
                   require(fixed(role) == inputs[i], 138)
@@ -615,7 +780,7 @@ jobs:
                   total += len(encoded)
                   require(total <= 300000, 140)
                   encoded_outputs.append((i, original, source, output, encoded))
-              print("FLITZ_WIM_FORMAT_REPORT_R1c", os.environ["FLITZ_REPORT_SHA"],
+              print("FLITZ_WIM_FORMAT_REPORT_R1d", os.environ["FLITZ_REPORT_SHA"],
                     len(original_tool), sha(original_tool), len(original_record), sha(original_record))
               for i, original, source, output, encoded in encoded_outputs:
                   print("ROLE", i, len(original), sha(original), len(source), sha(source),
