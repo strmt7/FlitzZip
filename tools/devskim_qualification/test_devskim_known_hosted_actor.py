@@ -94,6 +94,82 @@ class KnownHostedActorTests(unittest.TestCase):
             self.assertIs(caught.exception, private)
             emitter.assert_called_once_with("DEVSKIM_SIGNATURE_HOST_SNAPSHOT_R2 state=HOLD checkpoint=01", flush=True)
 
+    def test_signature_notice_fault_vocabulary_closed(self):
+        for number, expected in (
+            (actor.errno.ENOENT, "NOT_FOUND"),
+            (actor.errno.ENOTDIR, "NOT_DIRECTORY"),
+            (actor.errno.EACCES, "ACCESS"),
+            (actor.errno.EPERM, "PERMISSION"),
+            (actor.errno.ELOOP, "LOOP"),
+            (actor.errno.EIO, "IO"),
+            (actor.errno.ESTALE, "STALE"),
+            (None, "NO_ERRNO"),
+            (actor.errno.EINVAL, "OTHER_OS"),
+        ):
+            with self.subTest(number=number):
+                error = OSError(number, "private", "/private/path")
+                self.assertEqual(actor.signature_notice_fault(error), expected)
+        self.assertEqual(actor.signature_notice_fault(ValueError("private")), "VALUE")
+        self.assertEqual(actor.signature_notice_fault(RuntimeError("private")), "RUNTIME")
+        self.assertEqual(actor.signature_notice_fault(TypeError("private")), "OTHER")
+
+    def test_signature_notice_substages_preserve_refusals(self):
+        name = actor.SIGNATURE_HOST_ROLES[5]
+        path = Path(name)
+        good_mode = actor.stat.S_IFREG | 0o644
+        good_pin = (3, "a" * 64)
+        private = "/private/fixture"
+        rows = (
+            (1, "NOT_FOUND", OSError(actor.errno.ENOENT, private), path, 0, good_mode, False, None, 0),
+            (2, "VALUE", None, Path(private), 0, good_mode, False, None, 0),
+            (3, "ACCESS", None, path, 0, good_mode, False, OSError(actor.errno.EACCES, private), 0),
+            (4, "VALUE", None, path, 1, good_mode, False, None, 0),
+            (5, "VALUE", None, path, 0, actor.stat.S_IFDIR | 0o755, False, None, 0),
+            (6, "VALUE", None, path, 0, good_mode | 0o022, False, None, 0),
+            (7, "VALUE", None, path, 0, good_mode, True, None, 0),
+            (8, "IO", None, path, 0, good_mode, False, None, 1),
+        )
+        for substage, fault, resolve_error, resolved, uid, mode, writable, stat_error, read_calls in rows:
+            with (
+                self.subTest(substage=substage),
+                mock.patch.object(actor.Path, "resolve", return_value=resolved, side_effect=resolve_error),
+                mock.patch.object(
+                    actor.Path, "stat", return_value=mock.Mock(st_uid=uid, st_mode=mode), side_effect=stat_error
+                ),
+                mock.patch.object(actor.os, "access", return_value=writable),
+                mock.patch.object(actor, "read_role", side_effect=OSError(actor.errno.EIO, private)) as read,
+                mock.patch("builtins.print") as emitter,
+            ):
+                with self.assertRaises((ValueError, OSError)) as caught:
+                    actor.system_role(name, notice_diagnostic=True)
+                if resolve_error is not None or stat_error is not None:
+                    self.assertIs(caught.exception, resolve_error or stat_error)
+                self.assertEqual(read.call_count, read_calls)
+                emitter.assert_called_once_with(
+                    f"DEVSKIM_SIGNATURE_HOST_NOTICE_R3 state=HOLD substage={substage:02d} fault={fault}",
+                    flush=True,
+                )
+        with (
+            mock.patch.object(actor.Path, "resolve", return_value=path),
+            mock.patch.object(actor.Path, "stat", return_value=mock.Mock(st_uid=0, st_mode=good_mode)),
+            mock.patch.object(actor.os, "access", return_value=False),
+            mock.patch.object(actor, "read_role", return_value=good_pin) as read,
+            mock.patch("builtins.print") as emitter,
+        ):
+            self.assertEqual(actor.system_role(name, notice_diagnostic=True), (path, good_pin))
+            self.assertEqual(actor.system_role(name), (path, good_pin))
+            self.assertEqual(read.call_args_list, [mock.call(path, 128 * actor.MIB)] * 2)
+            emitter.assert_not_called()
+        with (
+            mock.patch.object(actor.Path, "resolve", side_effect=OSError(actor.errno.ENOENT, private)),
+            mock.patch("builtins.print") as emitter,
+        ):
+            with self.assertRaises(OSError):
+                actor.system_role(name)
+            with self.assertRaises(ValueError):
+                actor.system_role("/usr/not-notice", notice_diagnostic=True)
+            emitter.assert_not_called()
+
     def test_signature_lifecycle_first_cause_is_sticky(self):
         state = actor.SignatureLife()
         self.assertEqual(state.first, "NONE")

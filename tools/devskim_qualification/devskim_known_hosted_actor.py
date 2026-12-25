@@ -105,9 +105,9 @@ PINS = {
         "8cb179cdb69492ba3b8285e61a67fc1fbfe82cb2",
     ),
     "tools/devskim_qualification/test_devskim_known_hosted_actor.py": (
-        32694,
-        "41eb249723adee9be0f77a2dc3d4d8b3482ece58e2889045df20cc50261cff36",
-        "77d2671d13c30767dce6f894a308614ef95e34d3",
+        36983,
+        "a881393e6411692ac1f8c3a592c340a670a52fffe4e6577f9464ba52a0b2983b",
+        "94d06b514409c713eaff3e77dc6928548463fa72",
     ),
     "tools/devskim_report.py": (
         20108,
@@ -556,17 +556,59 @@ def extract_sdk(archive, root):
     return files
 
 
-def system_role(path, *, label=None):
-    signature_step(label, "map-system-resolve")
-    p = Path(path).resolve(strict=True)
-    signature_step(label, "map-system-roster")
-    need(p.is_relative_to(Path("/usr")) or p == Path("/etc/ld.so.cache"))
-    signature_step(label, "map-system-stat")
-    st = p.stat()
-    signature_step(label, "map-system-protection")
-    need(st.st_uid == 0 and stat.S_ISREG(st.st_mode) and not st.st_mode & 0o022 and not os.access(p, os.W_OK))
-    signature_step(label, "map-system-bytes")
-    return p, read_role(p, 128 * MIB)
+def signature_notice_fault(error):
+    # Closed diagnostic classes only. Never print an exception, path or body.
+    if isinstance(error, OSError):
+        return {
+            errno.ENOENT: "NOT_FOUND",
+            errno.ENOTDIR: "NOT_DIRECTORY",
+            errno.EACCES: "ACCESS",
+            errno.EPERM: "PERMISSION",
+            errno.ELOOP: "LOOP",
+            errno.EIO: "IO",
+            errno.ESTALE: "STALE",
+            None: "NO_ERRNO",
+        }.get(error.errno, "OTHER_OS")
+    if isinstance(error, ValueError):
+        return "VALUE"
+    if isinstance(error, RuntimeError):
+        return "RUNTIME"
+    return "OTHER"
+
+
+def system_role(path, *, label=None, notice_diagnostic=False):
+    if notice_diagnostic:
+        need(type(notice_diagnostic) is bool and path == SIGNATURE_HOST_ROLES[5] and label is None)
+    substage = 1
+    try:
+        signature_step(label, "map-system-resolve")
+        p = Path(path).resolve(strict=True)
+        substage = 2
+        signature_step(label, "map-system-roster")
+        need(p.is_relative_to(Path("/usr")) or p == Path("/etc/ld.so.cache"))
+        substage = 3
+        signature_step(label, "map-system-stat")
+        st = p.stat()
+        substage = 4
+        signature_step(label, "map-system-protection")
+        need(st.st_uid == 0)
+        substage = 5
+        need(stat.S_ISREG(st.st_mode))
+        substage = 6
+        need(not st.st_mode & 0o022)
+        substage = 7
+        need(not os.access(p, os.W_OK))
+        substage = 8
+        signature_step(label, "map-system-bytes")
+        return p, read_role(p, 128 * MIB)
+    except Exception as error:
+        if notice_diagnostic:
+            print(
+                f"DEVSKIM_SIGNATURE_HOST_NOTICE_R3 state=HOLD substage={substage:02d} "
+                f"fault={signature_notice_fault(error)}",
+                flush=True,
+            )
+        raise
 
 
 def elf_x64(path):
@@ -952,7 +994,7 @@ def signature_host_snapshot():
     bodies = {}
     for index, name in enumerate(SIGNATURE_HOST_ROLES):
         with signature_host_stage(11 + index):
-            p, identity = system_role(name)
+            p, identity = system_role(name, notice_diagnostic=index == 5)
             roles[name] = (str(p), identity)
         if name.startswith("/usr/include/"):
             with signature_host_stage(16 + index):
