@@ -600,6 +600,127 @@ TEST_CASE(path_safety_rejects_traversal) {
     std::filesystem::remove_all(root);
 }
 
+// Purpose: Verify diagnostic rendering is bounded and does not permit a raw ASCII control byte.
+// Inputs: Complete C0 and DEL bytes, literal escape markers, ordinary paths and valid international UTF-8.
+// Outputs: Core rendering is unambiguous and terminal presentation does not double-escape it.
+TEST_CASE(path_safety_diagnostic_text_escapes_control_bytes_without_changing_printable_text) {
+    const std::string controls("\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0A\x0B\x0C\x0D\x0E\x0F"
+                               "\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1A\x1B\x1C\x1D\x1E\x1F\x7F",
+                               33U);
+    const std::string expected =
+        "\\x00\\x01\\x02\\x03\\x04\\x05\\x06\\x07\\x08\\x09\\x0A\\x0B\\x0C\\x0D\\x0E\\x0F"
+        "\\x10\\x11\\x12\\x13\\x14\\x15\\x16\\x17\\x18\\x19\\x1A\\x1B\\x1C\\x1D\\x1E\\x1F\\x7F";
+    REQUIRE_EQ(flitzzip::render_untrusted_path_diagnostic(controls), expected);
+    REQUIRE_EQ(flitzzip::render_terminal_exception_diagnostic(controls), expected);
+    REQUIRE_EQ(flitzzip::render_terminal_exception_diagnostic(expected), expected);
+    const std::string printable = "C:\\folder\\file- \xCE\xB1\xCE\xB2-\xE6\x97\xA5.txt";
+    REQUIRE_EQ(flitzzip::render_untrusted_path_diagnostic(printable), printable);
+    REQUIRE_EQ(flitzzip::render_terminal_exception_diagnostic(printable), printable);
+    const std::string marker_text = "\\x1b\\x7F\\x00\\xZZ\\X41";
+    const std::string marker_expected = "\\x5Cx1b\\x5Cx7F\\x5Cx00\\xZZ\\X41";
+    REQUIRE_EQ(flitzzip::render_untrusted_path_diagnostic(marker_text), marker_expected);
+    REQUIRE_EQ(flitzzip::render_terminal_exception_diagnostic(marker_expected), marker_expected);
+    REQUIRE_EQ(flitzzip::render_untrusted_path_diagnostic(std::string(128U * 1024U, 'a')),
+               std::string(128U * 1024U, 'a'));
+    REQUIRE_EQ(flitzzip::render_untrusted_path_diagnostic(std::string(128U * 1024U + 1U, 'a')),
+               std::string("[over-budget diagnostic text omitted]"));
+    REQUIRE_EQ(flitzzip::render_terminal_exception_diagnostic(std::string(1024U * 1024U, 'b')),
+               std::string(1024U * 1024U, 'b'));
+    REQUIRE_EQ(flitzzip::render_terminal_exception_diagnostic(std::string(1024U * 1024U + 1U, 'b')),
+               std::string("[over-budget diagnostic text omitted]"));
+}
+
+// Purpose: Exercise path admission's early refusal branches with complete synthetic control-bearing fields.
+// Inputs: Five absolute/drive/traversal classes, literal escape marker text and a valid international suffix.
+// Outputs: Same SecurityError class and diagnostic reason, complete escaped bytes, unchanged valid path admission.
+TEST_CASE(path_safety_early_diagnostics_preserve_rejection_and_escape_complete_path) {
+    const std::string suffix = "marker\\x41\r\n\x1B\x7F\xCE\xB1.txt";
+    const std::string escaped_suffix = "marker\\x5Cx41\\x0D\\x0A\\x1B\\x7F\xCE\xB1.txt";
+    struct DiagnosticCase {
+        std::string_view prefix;
+        std::string_view reason;
+    };
+    constexpr std::array<DiagnosticCase, 5> cases{{
+        {"/", "archive entry uses an absolute or drive-rooted path: "},
+        {"\\", "archive entry uses an absolute or drive-rooted path: "},
+        {"C:", "archive entry uses an absolute or drive-rooted path: "},
+        {"../", "archive entry attempts path traversal: "},
+        {"dir/../", "archive entry attempts path traversal: "},
+    }};
+    for (const auto& test : cases) {
+        const auto name = std::string(test.prefix) + suffix;
+        const auto expected = std::string(test.reason) + std::string(test.prefix) + escaped_suffix;
+        bool rejected = false;
+        try {
+            (void)flitzzip::normalize_archive_path_key(name);
+        } catch (const flitzzip::SecurityError& error) {
+            REQUIRE_EQ(std::string(error.what()), expected);
+            REQUIRE_EQ(flitzzip::render_terminal_exception_diagnostic(error.what()), expected);
+            rejected = true;
+        }
+        REQUIRE_TRUE(rejected);
+    }
+    const std::string complete = std::string("/") + std::string("before\0after", 12U);
+    bool rejected = false;
+    try {
+        (void)flitzzip::normalize_archive_path_key(complete);
+    } catch (const flitzzip::SecurityError& error) {
+        REQUIRE_EQ(std::string(error.what()),
+                   std::string("archive entry uses an absolute or drive-rooted path: /before\\x00after"));
+        rejected = true;
+    }
+    REQUIRE_TRUE(rejected);
+    const std::string valid = "dir\\x41-\xCE\xB1.txt";
+    REQUIRE_EQ(flitzzip::normalize_archive_path_key(valid), std::string("dir/x41-\xCE\xB1.txt"));
+    REQUIRE_EQ(flitzzip::normalize_archive_path_key("dir/file.txt"), std::string("dir/file.txt"));
+}
+
+// Purpose: Preserve existing component and archive-wide collision reasons while rendering their path fields.
+// Inputs: Allowed DEL bytes combined with failing component conditions and archive-wide duplicate/child conflicts.
+// Outputs: Refusals still occur in the same class and every displayed path is single-line escaped text.
+TEST_CASE(path_safety_later_diagnostics_escape_component_and_collision_fields) {
+    struct ComponentCase {
+        std::string_view input;
+        std::string_view expected;
+    };
+    constexpr std::array<ComponentCase, 5> cases{{
+        {"dir/a\x7F.", "archive entry component has unsafe trailing characters: a\\x7F."},
+        {"dir/a\x7F ", "archive entry component has unsafe trailing characters: a\\x7F "},
+        {"dir/a\x7F?", "archive entry component contains Windows-invalid characters: a\\x7F?"},
+        {"dir/CON.txt\x7F", "archive entry component uses a reserved Windows name: CON.txt\\x7F"},
+        {"dir/a\r\n.txt", "archive entry component contains a Windows control character"},
+    }};
+    for (const auto& test : cases) {
+        bool rejected = false;
+        try {
+            (void)flitzzip::normalize_archive_path_key(std::string(test.input));
+        } catch (const flitzzip::SecurityError& error) {
+            REQUIRE_EQ(std::string(error.what()), std::string(test.expected));
+            rejected = true;
+        }
+        REQUIRE_TRUE(rejected);
+    }
+    const std::string name = "dir/a\x7F";
+    // Existing admission accepts DEL and remains unchanged. Only diagnostic rendering is altered.
+    REQUIRE_EQ(flitzzip::normalize_archive_path_key(name), name);
+    const auto require_collision = [&](const std::string& second, std::string_view expected) {
+        const std::array<flitzzip::ArchivePathValidationEntry, 2> entries{{
+            {.path = name, .directory = false, .encoding = flitzzip::ArchivePathEncoding::Utf8},
+            {.path = second, .directory = false, .encoding = flitzzip::ArchivePathEncoding::Utf8},
+        }};
+        bool rejected = false;
+        try {
+            flitzzip::validate_archive_path_set(entries);
+        } catch (const flitzzip::SecurityError& error) {
+            REQUIRE_EQ(std::string(error.what()), std::string(expected));
+            rejected = true;
+        }
+        REQUIRE_TRUE(rejected);
+    };
+    require_collision(name, "archive contains duplicate entry path: dir/a\\x7F");
+    require_collision(name + "/child", "archive file entry conflicts with child entry: dir/a\\x7F");
+}
+
 // Purpose: Verify Windows reserved names are rejected as archive components.
 // Inputs: A path containing the reserved `CON` device name.
 // Outputs: Throws if the reserved name is accepted.

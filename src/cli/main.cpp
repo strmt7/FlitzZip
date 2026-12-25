@@ -1319,7 +1319,7 @@ int wmain(int argc, wchar_t** argv) {
         }
         return run_cli_command(args);
     } catch (const std::exception& error) {
-        std::cerr << "error: " << error.what() << "\n";
+        std::cerr << "error: " << flitzzip::render_terminal_exception_diagnostic(error.what()) << "\n";
         return 1;
     }
 }

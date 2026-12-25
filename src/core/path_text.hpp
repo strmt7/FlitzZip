@@ -1,10 +1,63 @@
 #pragma once
 
+#include <cstddef>
 #include <filesystem>
-#include <string>
 #include <stdexcept>
+#include <string>
+#include <string_view>
 
 namespace flitzzip {
+
+namespace diagnostic_detail {
+
+constexpr std::size_t kMaxPathDiagnosticInputBytes = 128U * 1024U;
+constexpr std::size_t kMaxTerminalDiagnosticInputBytes = 1024U * 1024U;
+
+inline bool is_ascii_hex(char ch) noexcept {
+    return (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F');
+}
+
+// Escape the single-byte C0 and DEL controls, not UTF-8 continuation bytes. Reject over-budget
+// input as a whole; slicing at an arbitrary byte could produce a broken multibyte character.
+inline std::string escape_ascii_controls(std::string_view text, std::size_t input_limit, bool escape_literal_marker) {
+    if (text.size() > input_limit) {
+        return "[over-budget diagnostic text omitted]";
+    }
+    constexpr char digits[] = "0123456789ABCDEF";
+    std::string result;
+    result.reserve(text.size());
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const auto byte = static_cast<unsigned char>(text[i]);
+        const bool marker = escape_literal_marker && text.size() - i >= 4U && text[i] == '\\' && text[i + 1U] == 'x' &&
+                            is_ascii_hex(text[i + 2U]) && is_ascii_hex(text[i + 3U]);
+        if (byte < 0x20U || byte == 0x7FU || marker) {
+            result += "\\x";
+            result.push_back(digits[byte >> 4U]);
+            result.push_back(digits[byte & 0x0FU]);
+        } else {
+            result.push_back(text[i]);
+        }
+    }
+    return result;
+}
+
+}  // namespace diagnostic_detail
+
+// Purpose: Render an untrusted path field for a diagnostic, not for filesystem interpretation.
+// Inputs: The complete path bytes. Recognized literal \xHH escape markers must not look like escaped input controls.
+// Outputs: Printable text and non-ASCII bytes remain unchanged except literal markers; ASCII C0 and DEL become \xHH.
+// A literal marker's backslash becomes \x5C. Input is bounded; no path acceptance or Unicode decoding is performed.
+inline std::string render_untrusted_path_diagnostic(std::string_view text) {
+    return diagnostic_detail::escape_ascii_controls(text, diagnostic_detail::kMaxPathDiagnosticInputBytes, true);
+}
+
+// Purpose: Protect the human-facing terminal exception line from raw ASCII controls.
+// Inputs: Exception text may already contain an escaped path field or an arbitrary diagnostic.
+// Outputs: Escapes remaining ASCII C0 and DEL only; never escapes an existing marker a second time.
+// This is a presentation boundary, not a reversible encoding of an arbitrary exception message.
+inline std::string render_terminal_exception_diagnostic(std::string_view text) {
+    return diagnostic_detail::escape_ascii_controls(text, diagnostic_detail::kMaxTerminalDiagnosticInputBytes, false);
+}
 
 // Purpose: Represent a native filesystem path as UTF-8 diagnostic text without the host ANSI code page.
 // Inputs: `path` is a native path; this conversion neither validates nor changes its filesystem meaning.

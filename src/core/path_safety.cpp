@@ -87,7 +87,8 @@ void validate_existing_parent_containment(const std::filesystem::path& target, c
         throw SecurityError("archive entry parent path cannot be canonicalized: " + ec.message());
     }
     if (!starts_with_path(parent, root)) {
-        throw SecurityError("archive entry parent resolves outside destination root: " + path_diagnostic_utf8(target));
+        throw SecurityError("archive entry parent resolves outside destination root: " +
+                            render_untrusted_path_diagnostic(path_diagnostic_utf8(target)));
     }
 }
 
@@ -158,8 +159,9 @@ PathObject inspect_path_object(const std::filesystem::path& path) {
         if (error == ERROR_FILE_NOT_FOUND || error == ERROR_PATH_NOT_FOUND) {
             return PathObject::Missing;
         }
-        throw ArchiveError("cannot inspect destination path: " + path_diagnostic_utf8(path) + " (Windows error " +
-                           std::to_string(error) + ")");
+        throw ArchiveError(
+            "cannot inspect destination path: " + render_untrusted_path_diagnostic(path_diagnostic_utf8(path)) +
+            " (Windows error " + std::to_string(error) + ")");
     }
     if ((attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0U) {
         return PathObject::ReparsePoint;
@@ -175,7 +177,8 @@ PathObject inspect_path_object(const std::filesystem::path& path) {
         return PathObject::Missing;
     }
     if (error) {
-        throw ArchiveError("cannot inspect destination path: " + path_diagnostic_utf8(path) + ": " + error.message());
+        throw ArchiveError("cannot inspect destination path: " +
+                           render_untrusted_path_diagnostic(path_diagnostic_utf8(path)) + ": " + error.message());
     }
     if (std::filesystem::is_symlink(status)) {
         return PathObject::ReparsePoint;
@@ -240,7 +243,8 @@ std::filesystem::path safe_join_archive_path(const std::filesystem::path& destin
             : std::filesystem::path(normalized_archive_path);
     const auto target = (root / relative).lexically_normal();
     if (!starts_with_path(target, root)) {
-        throw SecurityError("archive entry resolves outside destination root: " + archive_path);
+        throw SecurityError("archive entry resolves outside destination root: " +
+                            render_untrusted_path_diagnostic(archive_path));
     }
     validate_existing_parent_containment(target, root);
     return target;
@@ -258,7 +262,8 @@ std::string normalize_archive_path_key(const std::string& archive_path) {
     }
     if (archive_path.starts_with('/') || archive_path.starts_with('\\') || archive_path.starts_with("//") ||
         archive_path.starts_with("\\\\") || has_drive_prefix(archive_path)) {
-        throw SecurityError("archive entry uses an absolute or drive-rooted path: " + archive_path);
+        throw SecurityError("archive entry uses an absolute or drive-rooted path: " +
+                            render_untrusted_path_diagnostic(archive_path));
     }
 
     std::string normalized;
@@ -268,7 +273,8 @@ std::string normalize_archive_path_key(const std::string& archive_path) {
             return;
         }
         if (component == "..") {
-            throw SecurityError("archive entry attempts path traversal: " + archive_path);
+            throw SecurityError("archive entry attempts path traversal: " +
+                                render_untrusted_path_diagnostic(archive_path));
         }
         if (component.size() > kMaxArchivePathComponentBytes) {
             throw SecurityError("archive entry component exceeds FlitzZip path length limit");
@@ -280,14 +286,16 @@ std::string normalize_archive_path_key(const std::string& archive_path) {
             throw SecurityError("archive entry component contains a Windows control character");
         }
         if (component.back() == ' ' || component.back() == '.') {
-            throw SecurityError("archive entry component has unsafe trailing characters: " + std::string(component));
+            throw SecurityError("archive entry component has unsafe trailing characters: " +
+                                render_untrusted_path_diagnostic(component));
         }
         if (component.find_first_of("<>:\"|?*") != std::string_view::npos) {
             throw SecurityError("archive entry component contains Windows-invalid characters: " +
-                                std::string(component));
+                                render_untrusted_path_diagnostic(component));
         }
         if (is_windows_reserved_name(component)) {
-            throw SecurityError("archive entry component uses a reserved Windows name: " + std::string(component));
+            throw SecurityError("archive entry component uses a reserved Windows name: " +
+                                render_untrusted_path_diagnostic(component));
         }
         if (!normalized.empty()) {
             normalized.push_back('/');
@@ -334,7 +342,8 @@ void validate_archive_path_set(std::span<const ArchivePathValidationEntry> entri
     for (std::size_t i = 0; i < paths.size(); ++i) {
         const auto& path = paths[i];
         if (i > 0 && compare_archive_collision_keys(paths[i - 1].key, path.key) == 0) {
-            throw SecurityError("archive contains duplicate entry path: " + std::string(path.original_path));
+            throw SecurityError("archive contains duplicate entry path: " +
+                                render_untrusted_path_diagnostic(path.original_path));
         }
         if (path.directory || i + 1U == paths.size()) {
             continue;
@@ -353,7 +362,8 @@ void validate_archive_path_set(std::span<const ArchivePathValidationEntry> entri
                                                 return compare_archive_collision_keys(candidate.key, key) < 0;
                                             });
         if (child != paths.end() && is_archive_path_descendant(child->key, path.key)) {
-            throw SecurityError("archive file entry conflicts with child entry: " + std::string(path.original_path));
+            throw SecurityError("archive file entry conflicts with child entry: " +
+                                render_untrusted_path_diagnostic(path.original_path));
         }
     }
 }
