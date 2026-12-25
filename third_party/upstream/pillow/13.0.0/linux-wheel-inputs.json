@@ -220,6 +220,11 @@
           "executables": 7,
           "manifestBytes": 20324,
           "manifestSha256": "608a0e4285f3d2487dc0cf3e75e55abb5f4fb56689100fc3c495bfc325353427"
+        },
+        "compressionAdmission": {
+          "policy": "fixed-primary-commit-canonical-strong-tree-v1",
+          "maximumCompressedBytes": 1048576,
+          "maximumTarBytes": 8388608
         }
       }
     },

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import http.client
+import io
 import json
 import os
 import re
@@ -16,14 +17,16 @@ import shutil
 import stat
 import subprocess
 import sys
+import tarfile
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import zlib
 from pathlib import Path
 
-MANIFEST = (26610, "851cebe9a787ac679f1fe7875249e78393b4caf9c5469daecc3c1a3d50685e66")
-BUILD = (30127, "3873d078ff80463bedb478da2767a0e655d81b5305a0ed3eb12fc97f2d8237d9")
+MANIFEST = (26806, "c32fffc74215ad31c6999763d871411c9f0fdc53b17c9524c273eddfe641b80f")
+BUILD = (39566, "ca6f2dc6186e8bae58d02bf738319f609b42a011b3699428063ce4ebf268b8f2")
 OVERLAY = (9854, "38a97f115d7ad4c5cb949d18bfb22ef920f58ec7bfd27d22e603fbf2afc37ec0")
 RECIPE = (4637, "3f6d48d234c02b55f2499eeec87f05718d0becfbf8b35a5373db9d34256eb687")
 IMAGE = "quay.io/pypa/manylinux_2_28_x86_64@sha256:4131ddd7acb9c6c966af02fe7e71edc51e078c2d41f475966697676430bfa2ae"
@@ -139,6 +142,140 @@ def write_json(path, value):
     need(body(path, len(raw))[0] == raw)
 
 
+LIBYUV_NAME = "nested/libyuv.tar.gz"
+LIBYUV_URL = "https://chromium.googlesource.com/libyuv/libyuv/+archive/644251f252a84bf8ce91ff0aca86a9b16b069ab8.tar.gz"
+LIBYUV_COMMIT = "644251f252a84bf8ce91ff0aca86a9b16b069ab8"
+LIBYUV_NATIVE_TREE = "ba22b636166dc16532fcc9d5a9524117432d1782"
+LIBYUV_BASELINE = (598461, "b0839a529db85c4a0eb396b4e12e1f2179febebf97e90b0580ac31549734aeb3")
+LIBYUV_COMPRESSED_CAP = 1024 * 1024
+LIBYUV_TAR_CAP = 8 * 1024 * 1024
+LIBYUV_STRONG_TREE = {
+    "regular": 187,
+    "directories": 17,
+    "bytes": 5390848,
+    "executables": 7,
+    "manifestBytes": 20324,
+    "manifestSha256": "608a0e4285f3d2487dc0cf3e75e55abb5f4fb56689100fc3c495bfc325353427",
+}
+LIBYUV_ENVELOPE = {
+    "policy": "fixed-primary-commit-canonical-strong-tree-v1",
+    "maximumCompressedBytes": LIBYUV_COMPRESSED_CAP,
+    "maximumTarBytes": LIBYUV_TAR_CAP,
+}
+
+
+class LibyuvHold(ValueError):
+    def __init__(self, label):
+        self.label = label
+        super().__init__(label)
+
+
+def libyuv_need(ok, label):
+    if not ok:
+        raise LibyuvHold(label)
+
+
+def libyuv_role(row):
+    """The one explicitly variable transport envelope; source authority stays fixed."""
+    libyuv_need(
+        type(row) is dict
+        and row.get("name") == LIBYUV_NAME
+        and row.get("url") == LIBYUV_URL
+        and (row.get("bytes"), row.get("sha256")) == LIBYUV_BASELINE
+        and type(row.get("provenance")) is dict,
+        "role",
+    )
+    provenance = row["provenance"]
+    libyuv_need(
+        provenance.get("sourceCommit") == LIBYUV_COMMIT
+        and provenance.get("gitTree") == LIBYUV_NATIVE_TREE
+        and provenance.get("verifiedStrongTree") == LIBYUV_STRONG_TREE
+        and provenance.get("compressionAdmission") == LIBYUV_ENVELOPE,
+        "provenance",
+    )
+
+
+def parse_libyuv_archive(raw):
+    """Inert exact source-tree admission, independent of gzip/PAX timestamp bytes."""
+    libyuv_need(type(raw) is bytes and 0 < len(raw) <= LIBYUV_COMPRESSED_CAP, "compressed-extent")
+    try:
+        decoder = zlib.decompressobj(31)
+        expanded = decoder.decompress(raw, LIBYUV_TAR_CAP + 1)
+    except zlib.error:
+        raise LibyuvHold("gzip") from None
+    libyuv_need(
+        decoder.eof
+        and not decoder.unused_data
+        and not decoder.unconsumed_tail
+        and 0 < len(expanded) <= LIBYUV_TAR_CAP
+        and len(expanded) % 512 == 0,
+        "gzip-closure",
+    )
+    rows, files, directories, seen = [], [], set(), set()
+    total = 0
+    try:
+        with tarfile.open(fileobj=io.BytesIO(expanded), mode="r:") as archive:
+            for member in archive:
+                name = member.name.rstrip("/")
+                libyuv_need(
+                    type(name) is str
+                    and 0 < len(name) <= 1024
+                    and re.fullmatch(r"[A-Za-z0-9._+-]+(?:/[A-Za-z0-9._+-]+)*", name) is not None
+                    and all(part not in ("", ".", "..") for part in name.split("/")),
+                    "path",
+                )
+                libyuv_need(name not in seen and len(seen) < 204, "member-roster")
+                seen.add(name)
+                libyuv_need(
+                    member.type in (tarfile.REGTYPE, tarfile.DIRTYPE)
+                    and not member.sparse
+                    and member.uid == 0
+                    and member.gid == 0
+                    and not member.uname
+                    and not member.gname
+                    and set(member.pax_headers) <= {"mtime"}
+                    and all(
+                        re.fullmatch(r"[0-9]{1,12}(?:\.[0-9]{1,9})?", value) is not None
+                        for value in member.pax_headers.values()
+                    ),
+                    "member-metadata",
+                )
+                if member.isdir():
+                    libyuv_need(member.size == 0 and member.mode & 0o7777 == 0o755, "directory-mode")
+                    directories.add(name)
+                    continue
+                mode = member.mode & 0o7777
+                libyuv_need(mode in (0o644, 0o755) and 0 <= member.size <= 5390848 - total, "file-mode-extent")
+                total += member.size
+                stream = archive.extractfile(member)
+                libyuv_need(stream is not None, "file-body")
+                with stream:
+                    data = stream.read(member.size + 1)
+                    libyuv_need(len(data) == member.size and not stream.read(1), "file-body")
+                native_mode = "100755" if mode == 0o755 else "100644"
+                rows.append([name, native_mode, len(data), hashlib.sha256(data).hexdigest()])
+                files.append((name, native_mode, data))
+            libyuv_need(0 <= archive.offset <= len(expanded) - 1024 and archive.offset % 512 == 0, "tar-offset")
+            tail = expanded[archive.offset :]
+            libyuv_need(not archive.pax_headers and len(tail) >= 1024 and not any(tail), "tar-closure")
+    except (tarfile.TarError, OSError, UnicodeError):
+        raise LibyuvHold("tar") from None
+    rows.sort(key=lambda row: row[0].encode("utf-8"))
+    parent_dirs = {"/".join(row[0].split("/")[:index]) for row in rows for index in range(1, len(row[0].split("/")))}
+    libyuv_need(parent_dirs == directories, "directory-closure")
+    canonical = (json.dumps(rows, ensure_ascii=True, separators=(",", ":")) + "\n").encode()
+    observed = {
+        "regular": len(rows),
+        "directories": len(directories),
+        "bytes": total,
+        "executables": sum(row[1] == "100755" for row in rows),
+        "manifestBytes": len(canonical),
+        "manifestSha256": hashlib.sha256(canonical).hexdigest(),
+    }
+    libyuv_need(observed == LIBYUV_STRONG_TREE, "strong-manifest")
+    return observed, sorted(directories, key=lambda name: (name.count("/"), name)), files
+
+
 class SourceHold(Exception):
     """Fixed typed source admission result; never carries a publisher response or URL."""
 
@@ -178,6 +315,13 @@ def acquire(input_dir, row, deadline):
             and re.fullmatch(r"[a-f0-9]{64}", expected) is not None,
             predicate,
         )
+        variable_envelope = name == LIBYUV_NAME
+        if variable_envelope:
+            libyuv_role(row)
+            limit = LIBYUV_COMPRESSED_CAP
+        else:
+            source_need("compressionAdmission" not in (row.get("provenance") or {}), "fixed-envelope-only")
+            limit = extent
         release_sha512 = None
         if name == "nested/aom.tar.gz":
             predicate = "release-sha512-pin"
@@ -213,8 +357,11 @@ def acquire(input_dir, row, deadline):
             predicate = "response-identity"
             source_need(response.status == 200 and response.geturl() == row["url"], predicate)
             predicate = "response-length"
-            if response.headers.get("Content-Length") is not None:
-                source_need(int(response.headers["Content-Length"]) == extent, predicate)
+            reported = response.headers.get("Content-Length")
+            if reported is not None:
+                source_need(re.fullmatch(r"[0-9]{1,12}", reported) is not None, predicate)
+                reported = int(reported)
+                source_need(0 < reported <= limit if variable_envelope else reported == extent, predicate)
             predicate = "destination-create"
             with os.fdopen(
                 os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600), "wb"
@@ -228,7 +375,7 @@ def acquire(input_dir, row, deadline):
                     source_need(time.monotonic() < deadline, predicate)
                     predicate = "stream-extent"
                     n += len(raw)
-                    source_need(n <= extent, predicate)
+                    source_need(n <= limit, predicate)
                     digest.update(raw)
                     if release_digest is not None:
                         release_digest.update(raw)
@@ -237,15 +384,25 @@ def acquire(input_dir, row, deadline):
         predicate = "deadline-after-read"
         source_need(time.monotonic() < deadline, predicate)
         predicate = "final-extent"
-        source_need(n == extent, predicate)
+        source_need(0 < n <= limit if variable_envelope else n == extent, predicate)
+        source_need(reported is None or n == reported, "final-response-length")
+        actual_sha = digest.hexdigest()
         predicate = "final-sha256"
-        source_need(digest.hexdigest() == expected, predicate)
+        if not variable_envelope:
+            source_need(actual_sha == expected, predicate)
         if release_digest is not None:
             predicate = "final-release-sha512"
             source_need(release_digest.hexdigest() == release_sha512, predicate)
         predicate = "final-held-pin"
-        source_need(pin(body(target, extent)[0]) == (extent, expected), predicate)
+        held = body(target, limit)[0]
+        source_need(pin(held) == (n, actual_sha), predicate)
+        if variable_envelope:
+            predicate = "libyuv-strong-tree"
+            observed, _, _ = parse_libyuv_archive(held)
+            return {"name": name, "bytes": n, "sha256": actual_sha, "strongTree": observed}
         return {"name": name, "bytes": n, "sha256": expected}
+    except LibyuvHold as error:
+        raise SourceHold("libyuv-" + error.label) from None
     except SourceHold:
         raise
     except urllib.error.HTTPError as error:
@@ -415,8 +572,34 @@ def run_main():
                 flush=True,
             )
             return 78
+    input_bytes = sum(row["bytes"] for row in acquired)
+    libyuv_rows = [row for row in acquired if row["name"] == LIBYUV_NAME]
+    need(len(libyuv_rows) == 1 and input_bytes <= INPUT_CAP)
+    libyuv_actual = libyuv_rows[0]
+    need(libyuv_actual["strongTree"] == LIBYUV_STRONG_TREE)
+    libyuv_receipt = inputs / "libyuv-actual.json"
+    write_json(
+        libyuv_receipt,
+        {
+            "schema": "flitz-pillow-libyuv-actual-archive/1",
+            "name": LIBYUV_NAME,
+            "sourceCommit": LIBYUV_COMMIT,
+            "nativeTreeExpected": LIBYUV_NATIVE_TREE,
+            "manifestSha256": MANIFEST[1],
+            "archive": {"bytes": libyuv_actual["bytes"], "sha256": libyuv_actual["sha256"]},
+            "strongTree": libyuv_actual["strongTree"],
+        },
+    )
+    libyuv_receipt_pin = pin(body(libyuv_receipt, 4096)[0])
     print(
-        "PILLOW_SECURITY_WHEEL_HOST state=OBSERVED phase=publisher-source roles=61 bytes=138987726 source_execution=NO",
+        f"PILLOW_SECURITY_WHEEL_HOST state=OBSERVED phase=publisher-source roles=61 bytes={input_bytes} "
+        "source_execution=NO",
+        flush=True,
+    )
+    print(
+        f"PILLOW_SECURITY_WHEEL_HOST state=OBSERVED phase=libyuv-source-tree archive_bytes={libyuv_actual['bytes']} "
+        f"archive_sha256={libyuv_actual['sha256']} strong_manifest_sha256={LIBYUV_STRONG_TREE['manifestSha256']} "
+        "regular=187 directories=17 executables=7 source_execution=NO",
         flush=True,
     )
     PHASE = "image-pull"
@@ -548,6 +731,7 @@ def run_main():
         need(read_source(workspace, name, REPO_ROLES[name]) == old)
     for row in acquired:
         need(pin(body(inputs / row["name"], row["bytes"])[0]) == (row["bytes"], row["sha256"]))
+    need(pin(body(libyuv_receipt, 4096)[0]) == libyuv_receipt_pin)
     write_json(
         logs / "host-receipt.json",
         {
@@ -556,7 +740,8 @@ def run_main():
             "image": IMAGE,
             "imageId": image_id,
             "inputs": len(acquired),
-            "inputBytes": sum(row["bytes"] for row in acquired),
+            "inputBytes": input_bytes,
+            "libyuvActualReceipt": libyuv_receipt_pin,
             "containerExit": rc,
             "containerRemoved": True,
             "receipts": receipts,
