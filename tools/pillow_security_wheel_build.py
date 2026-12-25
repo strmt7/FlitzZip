@@ -444,7 +444,8 @@ STOCK_TOOL_NAMES = (
     "patchelf",
     "ldconfig",
 )
-STOCK_ROLES = ("python.h", "pyconfig.h", *STOCK_TOOL_NAMES)
+GCC_LIBRARY_ROLES = ("gcc-library-lib64", "gcc-library-lib", "gcc-library-lib64-dyninst", "gcc-library-lib-dyninst")
+STOCK_ROLES = ("python.h", "pyconfig.h", *STOCK_TOOL_NAMES, *GCC_LIBRARY_ROLES)
 STOCK_PREDICATES = (
     "header-present",
     "lookup",
@@ -471,10 +472,18 @@ STOCK_PREDICATES = (
     "compiler-repeat",
     "compiler-directory-repeat",
     "compiler-io",
+    "library-absent",
+    "library-lstat",
+    "library-resolve",
+    "library-permission-io",
+    "library-repeat",
 )
 GCC_ROOT = Path("/opt/rh/gcc-toolset-14/root/usr/bin")
 GCC_PREFIX = GCC_ROOT.parent
 STOCK_IMAGE_PATH = "/opt/clang/bin:" + str(GCC_ROOT) + ":/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+STOCK_CHILD_PATH = (
+    "/opt/python/cp314-cp314/bin:" + str(GCC_ROOT) + ":/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+)
 GCC_LIBRARY_PATH = (
     str(GCC_PREFIX / "lib64"),
     str(GCC_PREFIX / "lib"),
@@ -1313,6 +1322,71 @@ def wheel_census(path):
     }
 
 
+def library_role_observation(role, directory, *, uid=0, gid=0):
+    """Fixed stock directory predicate; no missing, symlink or permission exception."""
+    stock_check(role in GCC_LIBRARY_ROLES, role, "library-lstat")
+    try:
+        info = directory.lstat()
+    except FileNotFoundError:
+        raise StockToolHold(role, "library-absent") from None
+    except OSError:
+        raise StockToolHold(role, "library-lstat") from None
+    try:
+        stock_check(directory.resolve(strict=True) == directory, role, "library-resolve", info.st_nlink, info.st_size)
+    except (OSError, RuntimeError):
+        raise StockToolHold(role, "library-resolve", info.st_nlink, info.st_size) from None
+    try:
+        compiler_permission(directory, info, directory=True, uid=uid, gid=gid)
+    except CompilerIdentityHold as error:
+        predicate = error.args[0]
+        if predicate not in ("compiler-owner-mode", "compiler-kind-exec", "compiler-acl-capability"):
+            predicate = "library-permission-io"
+        raise StockToolHold(role, predicate, info.st_nlink, info.st_size) from None
+    except (OSError, ValueError, RuntimeError):
+        raise StockToolHold(role, "library-permission-io", info.st_nlink, info.st_size) from None
+    try:
+        stock_check(
+            directory.resolve(strict=True) == directory and compiler_stamp(directory.lstat()) == compiler_stamp(info),
+            role,
+            "library-repeat",
+            info.st_nlink,
+            info.st_size,
+        )
+    except (OSError, RuntimeError):
+        raise StockToolHold(role, "library-repeat", info.st_nlink, info.st_size) from None
+    return compiler_stamp(info)
+
+
+def stock_admission():
+    pythome = STOCK_PYTHON.parent.parent
+    for role, name in (("python.h", "Python.h"), ("pyconfig.h", "pyconfig.h")):
+        try:
+            present = (pythome / "include/python3.14" / name).is_file()
+        except OSError:
+            raise StockToolHold(role, "header-present") from None
+        stock_check(present, role, "header-present")
+    stock_check(os.environ.get("PATH") == STOCK_IMAGE_PATH, "gcc", "lookup")
+    stock_check(os.environ.get("DEVTOOLSET_ROOTPATH") == str(GCC_PREFIX.parent), "gcc", "lookup")
+    stock_check(os.environ.get("LD_LIBRARY_PATH") == ":".join(GCC_LIBRARY_PATH), "gcc", "lookup")
+    image_tools = {role: stock_tool(role) for role in STOCK_TOOL_NAMES}
+    try:
+        need(image_tools["cp"]["role"] == str(CACHE_CP) and CACHE_CP.resolve(strict=True) == CACHE_CP)
+        for directory in (Path("/usr"), Path("/usr/bin")):
+            need(directory.resolve(strict=True) == directory)
+            compiler_permission(directory, directory.lstat(), directory=True)
+        compiler_permission(CACHE_CP, CACHE_CP.lstat())
+    except (OSError, RuntimeError, ValueError):
+        raise StockToolHold("cp", "held-identity") from None
+    # Same exact child PATH as the later closed supplier build environment.
+    for role in COMPILER_ALIASES:
+        need(Path(shutil.which(role, path=STOCK_CHILD_PATH)).resolve(strict=True) == Path(image_tools[role]["role"]))
+    libraries = tuple(
+        library_role_observation(role, Path(directory))
+        for role, directory in zip(GCC_LIBRARY_ROLES, GCC_LIBRARY_PATH, strict=True)
+    )
+    return image_tools, libraries
+
+
 def main():
     global PHASE
     need(len(sys.argv) == 4 and sys.flags.isolated and sys.flags.no_site and sys.flags.dont_write_bytecode)
@@ -1334,41 +1408,31 @@ def main():
         and output_stat.st_gid == expected_gid
     )
     PHASE = "input-roster"
-    plan = json.loads((INPUT / "manifest.json").read_bytes())
-    need(pin(INPUT / "manifest.json", 65536)[1] == sys.argv[1])
-    roles = input_roles(plan)
+    stock_only = sys.argv[1] == "--stock-preflight"
+    if stock_only:
+        need({entry.name for entry in INPUT.iterdir()} == {"build.py", "manifest.json", "repo"})
+        need(all(not entry.is_symlink() for entry in INPUT.iterdir()))
+    else:
+        plan = json.loads((INPUT / "manifest.json").read_bytes())
+        need(pin(INPUT / "manifest.json", 65536)[1] == sys.argv[1])
+        roles = input_roles(plan)
     need(STOCK_PYTHON.is_file() and sys.implementation.name == "cpython" and sys.version_info[:2] == (3, 14))
     need(not os.path.lexists(WORK / "source") and shutil.disk_usage(WORK).free >= 8 * 1024 * 1024 * 1024)
     PHASE = "stock-toolchain"
-    pythome = STOCK_PYTHON.parent.parent
-    for role, name in (("python.h", "Python.h"), ("pyconfig.h", "pyconfig.h")):
-        try:
-            present = (pythome / "include/python3.14" / name).is_file()
-        except OSError:
-            raise StockToolHold(role, "header-present") from None
-        stock_check(present, role, "header-present")
-    stock_check(os.environ.get("PATH") == STOCK_IMAGE_PATH, "gcc", "lookup")
-    stock_check(os.environ.get("DEVTOOLSET_ROOTPATH") == str(GCC_PREFIX.parent), "gcc", "lookup")
-    stock_check(os.environ.get("LD_LIBRARY_PATH") == ":".join(GCC_LIBRARY_PATH), "gcc", "lookup")
-    image_tools = {role: stock_tool(role) for role in STOCK_TOOL_NAMES}
-    try:
-        need(image_tools["cp"]["role"] == str(CACHE_CP) and CACHE_CP.resolve(strict=True) == CACHE_CP)
-        for directory in (Path("/usr"), Path("/usr/bin")):
-            need(directory.resolve(strict=True) == directory)
-            compiler_permission(directory, directory.lstat(), directory=True)
-        compiler_permission(CACHE_CP, CACHE_CP.lstat())
-    except (OSError, RuntimeError, ValueError):
-        raise StockToolHold("cp", "held-identity") from None
+    image_tools, library_identities = stock_admission()
+    if stock_only:
+        need(stock_admission() == (image_tools, library_identities) and not list(OUT.iterdir()))
+        print(
+            "PILLOW_SECURITY_WHEEL_STOCK_PREFLIGHT state=OBSERVED tools=11 library_dirs=4 source_execution=NO",
+            flush=True,
+        )
+        return
     receipts = []
     home = WORK / "home"
     home.mkdir(mode=0o700)
     env = {
         "HOME": str(home),
-        "PATH": (
-            "/opt/python/cp314-cp314/bin:"
-            + str(GCC_ROOT)
-            + ":/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
-        ),
+        "PATH": STOCK_CHILD_PATH,
         "CC": image_tools["gcc"]["role"],
         "CXX": image_tools["g++"]["role"],
         "FLITZ_CACHE_CP_BYTES": str(image_tools["cp"]["pin"][0]),
@@ -1392,17 +1456,6 @@ def main():
         "NINJAFLAGS": "-j3",
         "TAR_OPTIONS": "--no-same-owner",
     }
-    # Match the admitted compiler, rather than silently selecting the distro compiler
-    # when rebuilding supplier libraries with a deliberately closed environment.
-    for role in COMPILER_ALIASES:
-        need(Path(shutil.which(role, path=env["PATH"])).resolve(strict=True) == Path(image_tools[role]["role"]))
-    try:
-        for directory in GCC_LIBRARY_PATH:
-            library_dir = Path(directory)
-            need(library_dir.resolve(strict=True) == library_dir)
-            compiler_permission(library_dir, library_dir.lstat(), directory=True)
-    except (OSError, ValueError, RuntimeError):
-        raise StockToolHold("gcc", "held-identity") from None
     baseline = wheel_census(INPUT / "baseline" / BASELINE_NAME)
     need(baseline["version"] == "13.0.0" and len(baseline["license"]) == 70307)
     venv = WORK / "builder"
@@ -1634,7 +1687,7 @@ def main():
     need(input_roles(plan) == roles)
     # Repeat the same exact admitted tool roles after the private build.
     try:
-        need({role: stock_tool(role) for role in STOCK_TOOL_NAMES} == image_tools)
+        need(stock_admission() == (image_tools, library_identities))
     except StockToolHold:
         raise ValueError("stock tool repeat") from None
     for role in COMPILER_ALIASES:
