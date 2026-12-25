@@ -85,6 +85,7 @@ IMAGE_COMPILER_ENV = (
 )
 REPO = "strmt7/FlitzZip"
 WORKFLOW = ".github/workflows/pillow-security-wheel-qualification.yml"
+STOCK_WORKFLOW = ".github/workflows/pillow-security-stock-qualification.yml"
 OWNER = "strmt7"
 INPUT_CAP = 140 * 1024 * 1024
 LOG_CAP = 8 * 1024 * 1024
@@ -805,9 +806,33 @@ def qualified_container(logs, env, inputs, outputs, run_id, image_id, owner_gid,
     return rc, raw_out, raw_err
 
 
+def qualification_mode(argv):
+    # The existing closed full workflow retains its no-argument contract.
+    # A stock-only argument is valid only on the separate stock workflow.
+    need(type(argv) is list and len(argv) in (1, 2))
+    if len(argv) == 1:
+        return False, WORKFLOW
+    need(argv[1] == "stock_only")
+    return True, STOCK_WORKFLOW
+
+
+def stock_only_completed(stock_only):
+    need(type(stock_only) is bool)
+    if not stock_only:
+        return False
+    print(
+        "PILLOW_SECURITY_WHEEL_HOST state=OBSERVED_PRIVATE_STOCK_ONLY "
+        "container_retired=YES publisher_acquired=NO source_build=NO wheel_constructed=NO "
+        "distribution=NO production_lock=NO advisory_closure=NO",
+        flush=True,
+    )
+    return True
+
+
 def run_main():
     global PHASE
-    need(len(sys.argv) == 1 and sys.flags.isolated and sys.flags.no_site and sys.flags.dont_write_bytecode)
+    need(sys.flags.isolated and sys.flags.no_site and sys.flags.dont_write_bytecode)
+    stock_only, workflow = qualification_mode(sys.argv)
     os.umask(0o077)
     need(
         sys.version_info[:3] == (3, 14, 11)
@@ -827,7 +852,7 @@ def run_main():
         and metadata.get("RUNNER_ARCH") == "X64"
         and metadata.get("ImageOS") == "ubuntu26"
         and metadata.get("ImageVersion") == "20261214.36.1"
-        and metadata.get("GITHUB_WORKFLOW_REF") == REPO + "/" + WORKFLOW + "@refs/heads/main"
+        and metadata.get("GITHUB_WORKFLOW_REF") == REPO + "/" + workflow + "@refs/heads/main"
         and "GITHUB_TOKEN" not in metadata
         and "GH_TOKEN" not in metadata
     )
@@ -1011,6 +1036,10 @@ def run_main():
         "publisher_acquired=NO source_build=NO",
         flush=True,
     )
+    # The stock workflow is complete here. Exact source acquisition and the
+    # full private build remain reachable only from the explicit full workflow.
+    if stock_only_completed(stock_only):
+        return 0
     PHASE = "publisher-source"
     deadline = time.monotonic() + 900
     acquired = []
