@@ -58,7 +58,7 @@ jobs:
           }
           $roles = [ordered]@{
             'tools/native_test_selection.ps1' = @(30332, '84b45aef1b0c31a60a8cf7c63b03f5e8d6bdef1189961b7d02c0e323dd6a0158')
-            'tools/test_native_selection.ps1' = @(68206, '6b69365bd6379f373bc743061d6ed108338cde6e4c45c2b14505bfd24aedbea8')
+            'tools/test_native_selection.ps1' = @(68718, '9e82ccda4dd2f83920b6b21c45c67f16b7281af5f07a6b014127603f1b436b81')
             'tools/native_component_tests.ps1' = @(1246, '26284ea6763be67b1b37bfebc61e1837b71bf9a9b6a668f352856bf035a7b6db')
           }
           function Read-ContractSource {

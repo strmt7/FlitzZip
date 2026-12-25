@@ -1193,6 +1193,30 @@ if(FLITZZIP_BUILD_TESTS)
   endif()
   add_test(NAME flitzzip_tests COMMAND flitzzip_tests)
   set_tests_properties(flitzzip_tests PROPERTIES LABELS mixed-native)
+  if(WIN32)
+    # Independent stock Cabinet XPRESS-HUFF resource interoperability. No
+    # flitzzip_core, wimlib copy, vendor libraries, or install target is linked.
+    add_executable(flitzzip_wim_cabinet_stock_tests
+                   tests/cpp/wim_cabinet_stock_tests.cpp)
+    target_include_directories(flitzzip_wim_cabinet_stock_tests
+                               PRIVATE src tools/research/classic_wim_reference)
+    target_compile_features(flitzzip_wim_cabinet_stock_tests PRIVATE cxx_std_20)
+    target_compile_definitions(flitzzip_wim_cabinet_stock_tests
+                               PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN
+                                       _WIN32_WINNT=0x0A00 WINVER=0x0A00)
+    if(MSVC)
+      target_compile_options(flitzzip_wim_cabinet_stock_tests
+                             PRIVATE /W4 /WX /permissive- /EHsc)
+    else()
+      target_compile_options(flitzzip_wim_cabinet_stock_tests
+                             PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    endif()
+    target_link_libraries(flitzzip_wim_cabinet_stock_tests PRIVATE cabinet bcrypt)
+    add_test(NAME flitzzip_wim_cabinet_stock_tests
+             COMMAND flitzzip_wim_cabinet_stock_tests)
+    set_tests_properties(flitzzip_wim_cabinet_stock_tests
+                         PROPERTIES TIMEOUT 30 LABELS correctness)
+  endif()
   add_test(
     NAME flitzzip_hip_object_output_contracts
     COMMAND

@@ -170,6 +170,12 @@ foreach ($source in @('src/wim/wim_inventory_admission.hpp', 'src/wim/wim_adapte
 }
 Assert-NativeSelection ((Get-FlitzZipNativeTestSelection -Paths @('src/wim/wim_inventory_admission.hpp',
         'tests/cpp/test_wim_inventory_admission.cpp')).mode -ceq 'full') 'WIM production provider changes cannot narrow to metadata tests'
+# The stock Cabinet probe is a standalone correctness CTest, not a component
+# registration in flitzzip_tests. Both its provider and its separate executable
+# must retain the broad native route, rather than selecting no test.
+foreach ($source in @('src/wim/wim_cabinet_codec.hpp', 'tests/cpp/wim_cabinet_stock_tests.cpp')) {
+    Assert-NativeSelection ((Get-FlitzZipNativeTestSelection -Paths @($source)).mode -ceq 'full') "Stock WIM Cabinet provider and standalone CTest retain full native coverage: $source"
+}
 foreach ($source in @('src/gpu/hip_rans.cpp', 'src/gpu/hip_rans.hpp',
         'src/gpu/hip_rans.hip.cpp', 'src/gpu/rans_decode_plan.hpp')) {
     $rans = Get-FlitzZipNativeTestSelection -Paths @($source)
