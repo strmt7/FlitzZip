@@ -398,3 +398,22 @@ Under the existing [Flitz Noncommercial Source License 1.0](LICENSES/Flitz-Nonco
 - the corresponding new lexical-reference paragraph in `tools/research/original_codec_reference/README.md`.
 
 This scope excludes existing referenced code, historical input material, result frames, toolchain and third-party material. Prior grants, application and dependency terms remain unchanged. The research-only addition does not authorize or qualify a shipping codec or Store binary.
+
+## Original Store entitlement state control
+
+Under the [Flitz Noncommercial Source License 1.0](LICENSES/Flitz-Noncommercial-1.0.txt),
+Efstratios Mitridis makes available only the newly authored copyrightable
+original expression he owns in these exact files:
+
+- `include/flitz/commerce/store_entitlement_gate.hpp`
+- `tests/store_entitlement_gate_tests.cpp`
+- `tests/commerce/CMakeLists.txt`
+- `tests/commerce/README.md`
+
+The scope is limited to this original standalone state control, its synthetic
+fixture and local test registration/documentation. It does not designate a
+Store package, active premium feature, product SKU or purchase provider. It
+does not grant rights to the compiler, standard library, Windows or Microsoft
+Store services, or change any other current or historical application/source
+grants, third-party terms or required notices. The corresponding source
+control result alone is not product release qualification.

@@ -1,0 +1,35 @@
+cmake_minimum_required(VERSION 3.22)
+
+# Standalone or explicitly enrolled test-only target. No Store API, product
+# dependency, activation, packaging or install action is introduced.
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+  project(FlitzStoreEntitlementControls LANGUAGES CXX)
+  enable_testing()
+endif()
+
+get_filename_component(FLITZ_ENTITLEMENT_ROOT
+                       "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
+
+add_executable(
+  flitz_store_entitlement_gate_tests
+  "${FLITZ_ENTITLEMENT_ROOT}/tests/store_entitlement_gate_tests.cpp")
+target_include_directories(
+  flitz_store_entitlement_gate_tests
+  PRIVATE "${FLITZ_ENTITLEMENT_ROOT}/include/flitz/commerce")
+set_target_properties(
+  flitz_store_entitlement_gate_tests
+  PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO)
+
+if(MSVC)
+  target_compile_options(flitz_store_entitlement_gate_tests
+                         PRIVATE /W4 /WX /permissive- /EHsc)
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang)$")
+  target_compile_options(flitz_store_entitlement_gate_tests
+                         PRIVATE -Wall -Wextra -Wpedantic -Werror)
+else()
+  message(FATAL_ERROR "Entitlement control compiler is not qualified")
+endif()
+
+add_test(NAME flitz_store_entitlement_gate
+         COMMAND flitz_store_entitlement_gate_tests)
+set_tests_properties(flitz_store_entitlement_gate PROPERTIES TIMEOUT 20)
