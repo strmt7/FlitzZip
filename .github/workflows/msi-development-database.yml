@@ -1,0 +1,124 @@
+name: msi-development-database
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_main:
+        description: Exact current main commit SHA for the inert synthetic MSI database test
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: msi-development-database-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  database:
+    if: toJSON(github.event.repository.private) == 'false'
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - name: Checkout exact dispatch revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Author and independently read two inert stock MSI databases
+        shell: pwsh
+        env:
+          EXPECTED_MAIN: ${{ inputs.expected_main }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_REPOSITORY -cne 'strmt7/FlitzZip' -or
+              $env:GITHUB_REF -cne 'refs/heads/main' -or
+              $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch' -or
+              $env:GITHUB_RUN_ATTEMPT -cne '1' -or
+              $env:GITHUB_ACTOR -cne 'strmt7' -or $env:GITHUB_TRIGGERING_ACTOR -cne 'strmt7' -or
+              $env:GITHUB_WORKFLOW_REF -cne 'strmt7/FlitzZip/.github/workflows/msi-development-database.yml@refs/heads/main' -or
+              $env:GITHUB_WORKFLOW_SHA -cne $env:EXPECTED_MAIN -or
+              $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or
+              $env:RUNNER_OS -cne 'Windows' -or $env:RUNNER_ARCH -cne 'X64' -or
+              $env:EXPECTED_MAIN -cnotmatch '^[0-9a-f]{40}$' -or
+              $env:GITHUB_SHA -cne $env:EXPECTED_MAIN) {
+            throw 'HOLD: unexpected development MSI dispatch identity.'
+          }
+          $commit = @(git rev-parse --verify HEAD)
+          if ($LASTEXITCODE -ne 0 -or $commit.Count -ne 1 -or $commit[0] -cne $env:EXPECTED_MAIN) {
+            throw 'HOLD: development MSI checkout identity mismatch.'
+          }
+          if ($PSVersionTable.PSEdition -cne 'Core' -or $PSVersionTable.PSVersion.ToString() -cne '7.6.11') {
+            throw 'HOLD: unexpected stock PowerShell version.'
+          }
+          $engine = Join-Path $PSHOME 'pwsh.exe'
+          $engineItem = Get-Item -LiteralPath $engine
+          if ($engineItem.PSIsContainer -or ($engineItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw 'HOLD: unexpected stock PowerShell executable.'
+          }
+          $roles = [ordered]@{
+            'tools/msi_database.psm1' = @(
+              13872, '6e05acf85846bf16f954a3266411245b449ce2632ae188d01da67c3c273ddcda',
+              14091, '1fcbe147a82fa6b7a35af2d242b6e8bdb2eb3f0ba031460b75a0ce2820b28ea5'
+            )
+            'tools/msi_development_database.psm1' = @(
+              20069, '4a81ac598e3778a2bed9c734bccb12ef6eb82121b26033437c55813fbab9c2e0',
+              20362, 'b544ecb671022a17216da3042ad7dbdc7425de980aedc98f261ad51376433eec'
+            )
+            'tools/test_msi_development_database.ps1' = @(
+              9109, '0485253e831f600feb4662b2087b071d396169d80f6b434377a04e94ac3293fd',
+              9236, '5966f87d66e198ef465988973643abdee6823100dbb3da125e96e7dcaec67250'
+            )
+          }
+          function Read-DevelopmentSources {
+            $result = [ordered]@{}
+            $utf8 = [Text.UTF8Encoding]::new($false, $true)
+            foreach ($path in $roles.Keys) {
+              $item = Get-Item -LiteralPath $path
+              $expected = $roles[$path]
+              if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+                  $item.Length -ne $expected[2]) {
+                throw 'HOLD: ordinary source extent mismatch.'
+              }
+              $bytes = [IO.File]::ReadAllBytes($item.FullName)
+              $text = $utf8.GetString($bytes)
+              $lf = $text.Replace("`r`n", "`n")
+              if ($lf.Contains("`r") -or $text -cne $lf.Replace("`n", "`r`n")) {
+                throw 'HOLD: source checkout line-ending mismatch.'
+              }
+              $canonical = $utf8.GetBytes($lf)
+              $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($canonical)).ToLowerInvariant()
+              $rawDigest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
+              if ($canonical.Length -ne $expected[0] -or $digest -cne $expected[1] -or
+                  $bytes.Length -ne $expected[2] -or $rawDigest -cne $expected[3]) {
+                throw 'HOLD: development MSI source pin mismatch.'
+              }
+              $result[$path] = [ordered]@{ bytes = $bytes.Length; sha256 = $rawDigest }
+            }
+            return ($result | ConvertTo-Json -Compress)
+          }
+          $before = Read-DevelopmentSources
+          $lines = @(& $engine -NoLogo -NoProfile -NonInteractive -File 'tools/test_msi_development_database.ps1')
+          $status = $LASTEXITCODE
+          $after = Read-DevelopmentSources
+          if ($before -cne $after) { throw 'HOLD: development MSI source changed.' }
+          if ($status -ne 0 -or $lines.Count -ne 1 -or
+              -not $lines[0].StartsWith('FLITZ_MSI_DEVELOPMENT_DATABASE ', [StringComparison]::Ordinal)) {
+            throw 'HOLD: stock database test did not report complete actual readback.'
+          }
+          $receipt = $lines[0].Substring('FLITZ_MSI_DEVELOPMENT_DATABASE '.Length) | ConvertFrom-Json
+          if ($receipt.state -cne 'OBSERVED_TWO_STOCK_DATABASES' -or @($receipt.packages).Count -ne 2 -or
+              $receipt.install -cne 'NO' -or $receipt.signing -cne 'NO' -or
+              $receipt.wix -cne 'NO' -or $receipt.retail -cne 'UNASSESSED') {
+            throw 'HOLD: unexpected development MSI receipt.'
+          }
+          foreach ($package in $receipt.packages) {
+            if ($package.tables -ne 17 -or $package.database.bytes -lt 512 -or $package.database.bytes -gt 4MB -or
+                $package.database.sha256 -cnotmatch '^[0-9a-f]{64}$' -or $package.payload.sha256 -cnotmatch '^[0-9a-f]{64}$') {
+              throw 'HOLD: bounded development database receipt mismatch.'
+            }
+          }
+          Write-Output $lines[0]
+          Write-Output "FLITZ_MSI_DEVELOPMENT_HOSTED_OK commit=$($env:GITHUB_SHA) parser=7.6.11 source_roles=3"
+          Write-Output $after
