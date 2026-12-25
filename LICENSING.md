@@ -320,3 +320,8 @@ The newly authored original expressions in `tools/msi_development_database.psm1`
 ## Original private context-range CPU row provider
 
 The newly authored original expressions in the row-provider seam of `tools/research/original_codec_reference/direct_context_range_reference.hpp`, the separate `direct_context_range_cpu_provider.hpp` and `direct_context_range_cpu_provider_tests.cpp`, and corresponding research documentation are covered only by the existing original-owner scope to the extent the project owner holds the applicable rights. The earlier reference source and private frame grammars, existing stock reader, notices and grants remain unchanged. This standalone qualification does not assign an archive method or version, activate a production writer or device, grant rights over independently applicable patents or dependencies, or establish commercial clearance.
+
+
+## Original stock WIM metadata comparator
+
+The newly authored original expressions in `tools/native_qualification/compare_stock_dism_wim_metadata.ps1` and `.github/workflows/wim-stock-dism-metadata-qualification.yml`, including the two authored synthetic WIM fixtures, are covered only by the existing original-owner scope to the extent the project owner holds the applicable rights. The Windows imaging format, inbox DISM and WIMGAPI, Windows and PowerShell components, platform patents and terms, and existing independent dependencies and grants remain separate and unchanged. This comparator reads metadata only; it provides no payload verification, production WIM backend activation, package redistribution, commercial clearance, or rights to redistribute Microsoft components.

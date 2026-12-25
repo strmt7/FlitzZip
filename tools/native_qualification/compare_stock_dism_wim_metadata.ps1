@@ -1,0 +1,521 @@
+Microsoft.PowerShell.Core\Set-StrictMode -Version Latest
+$ErrorActionPreference='Stop'
+$InputOwner=$null
+$root='C:\Program Files\PowerShell\7'
+$sdk='C:\Windows\System32\Dism'
+$system='C:\Windows\System32'
+$tool=$system+'\dism.exe'
+$expected=@{
+    'basic.wim'=@{bytes=1715;image='SuperZipBasic';size=17;hash='73dbaeadd71d6a9a498d477fbebf67a503a9a2c71f517c0e6765999d6fbde05c';data='TVNXSU0AAADQAAAAAA0BAIAAAAAAAAAA5+Oz3GRcTXncVR2b5fVPWwEAAQABAAAAlgAAAAAAAAIRAwAAAAAAAJYAAAAAAAAADAMAAAAAAAKnAwAAAAAAAAwDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGhlbGxvIHdpbXdpbS1yb290CAAAAAAAAABoAAAAAAAAABAAAAD/////eAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA+G7BcMX93AEZ5MFwxf3cARnkwXDF/dwBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAiAAAAAAAAAAQAAAA/////5gBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPhuwXDF/dwBJAvCcMX93AEkC8Jwxf3cAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMAAwAbgBlAHMAdABlAGQAAABuAGUAcwB0AGUAZAAAAAAAAAAAAJAAAAAAAAAAIAAAAP////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAZ5MFwxf3cARnkwXDF/dwBGeTBcMX93AEPksn1e0DM5o7j2zRWnoI0wJpMGgAAAAAAAAAAAAAAAAAAEAAQAHIAbwBvAHQALgB0AHgAdAAAAHIAbwBvAHQALgB0AHgAdAAAAAAAAAAAAAAAAAAAAAAAkAAAAAAAAAAgAAAA/////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACQLwnDF/dwBJAvCcMX93AEkC8Jwxf3cAWPF7kfdbmSAmgRqu7CuWtmsFuh+AAAAAAAAAAAAAAAAAAASABIAaABlAGwAbABvAC4AdAB4AHQAAABoAGUAbABsAG8ALgB0AHgAdAAAAAAAAAAAAAAAAAAwAgAAAAAAAuEAAAAAAAAAMAIAAAAAAAABAAEAAACW+aMpqO4YuJWKzlX/RE3uxBr7zgkAAAAAAAAA0AAAAAAAAAAJAAAAAAAAAAEAAQAAAGPF7kfdbmSAmgRqu7CuWtmsFuh+CAAAAAAAAADZAAAAAAAAAAgAAAAAAAAAAQABAAAAD5LJ9XtAzOaO49s0Vp6CNMCaTBr//jwAVwBJAE0APgA8AEkATQBBAEcARQAgAEkATgBEAEUAWAA9ACIAMQAiAD4APABOAEEATQBFAD4AUwB1AHAAZQByAFoAaQBwAEIAYQBzAGkAYwA8AC8ATgBBAE0ARQA+ADwARABJAFIAQwBPAFUATgBUAD4AMgA8AC8ARABJAFIAQwBPAFUATgBUAD4APABGAEkATABFAEMATwBVAE4AVAA+ADIAPAAvAEYASQBMAEUAQwBPAFUATgBUAD4APABUAE8AVABBAEwAQgBZAFQARQBTAD4AMQA3ADwALwBUAE8AVABBAEwAQgBZAFQARQBTAD4APABIAEEAUgBEAEwASQBOAEsAQgBZAFQARQBTAD4AMAA8AC8ASABBAFIARABMAEkATgBLAEIAWQBUAEUAUwA+ADwAQwBSAEUAQQBUAEkATwBOAFQASQBNAEUAPgA8AEgASQBHAEgAUABBAFIAVAA+ADAAeAAwADEARABDAEYARABDADUAPAAvAEgASQBHAEgAUABBAFIAVAA+ADwATABPAFcAUABBAFIAVAA+ADAAeAA3ADAAQwAzAEEANQBCADMAPAAvAEwATwBXAFAAQQBSAFQAPgA8AC8AQwBSAEUAQQBUAEkATwBOAFQASQBNAEUAPgA8AEwAQQBTAFQATQBPAEQASQBGAEkAQwBBAFQASQBPAE4AVABJAE0ARQA+ADwASABJAEcASABQAEEAUgBUAD4AMAB4ADAAMQBEAEMARgBEAEMANQA8AC8ASABJAEcASABQAEEAUgBUAD4APABMAE8AVwBQAEEAUgBUAD4AMAB4ADcAMABDADMAQQA1AEIAMwA8AC8ATABPAFcAUABBAFIAVAA+ADwALwBMAEEAUwBUAE0ATwBEAEkARgBJAEMAQQBUAEkATwBOAFQASQBNAEUAPgA8AC8ASQBNAEEARwBFAD4APABUAE8AVABBAEwAQgBZAFQARQBTAD4AOQAzADUAPAAvAFQATwBUAEEATABCAFkAVABFAFMAPgA8AC8AVwBJAE0APgA='}
+    'writer.wim'=@{bytes=1901;image='Flitz Raw Writer';size=16;hash='c1f42d2fe3b19c40f318bf6c4b283b89adaea7ab02262ee309487bce515a8f13';data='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'}
+}
+$result=[ordered]@{schema='FLITZ_HOSTED_DISM_WIM_METADATA_R1';status='HOLD';phase='host';predicate=$null;exceptionType=$null;error=$null;host=$null;effectiveAdministrator=$false;tool=$null;dependencies=@();contracts=@();staticScope='DIRECT_AND_RECURSIVE_DISM_NAMED; OS_TRANSITIVE_AND_LOADED_MODULE_SET_UNASSESSED';stage=$null;payload=@();current=$null;commands=@();processGroup='UNASSESSED';engine=@();protectedDirectories=@();protectedCommands=@();lookupRestored=$false;metadataOnly=$true;payloadVerified='NO';apply='NO';mount='NO';servicing='NO';providerEffects='ORDINARY_WINDOWS_TRUST_AUTHORIZED';policyChange='NO'}
+$held=[Collections.Generic.List[object]]::new()
+$privateHeld=[Collections.Generic.List[object]]::new()
+$roles=[Collections.Generic.List[object]]::new()
+$contracts=[Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
+$seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+$commands=[Collections.Generic.List[object]]::new()
+$oldModulePath=$env:PSModulePath;$lookupChanged=$false;$getSig=$null
+$queue=[Collections.Generic.Queue[object]]::new()
+$charge=[int64]0
+$engineCharge=[int64]0
+$proc=$null
+$stageDir=$null
+function Need([bool]$ok,[string]$reason){if(!$ok){$script:result.predicate=$reason;throw [InvalidOperationException]::new('fixed admission predicate')}}
+function Phase([string]$step){$script:result.phase=$step}
+function Hex([byte[]]$body){return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($body)).ToLowerInvariant()}
+function Parents([string]$path){
+    $d=[IO.DirectoryInfo]::new([IO.Path]::GetDirectoryName($path))
+    $count=0
+    while($null -ne $d){
+        $d.Refresh()
+        Need ($d.Exists -and (($d.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0)) 'exact non-reparse ancestor'
+        $count++
+        Need ($count -le 16) 'ancestor bound'
+        $d=$d.Parent
+    }
+    return $count
+}
+function Stamp([IO.FileInfo]$f){
+    $f.Refresh()
+    Need ($f.Exists -and (($f.Attributes -band ([IO.FileAttributes]::ReparsePoint -bor [IO.FileAttributes]::Directory)) -eq 0)) 'regular body'
+    return ('{0}|{1}|{2}|{3}' -f $f.Length,$f.CreationTimeUtc.Ticks,$f.LastWriteTimeUtc.Ticks,[int]$f.Attributes)
+}
+function Acl-Stamp($f,[bool]$engine=$false){
+    $acl=[IO.FileSystemAclExtensions]::GetAccessControl($f)
+    $owner=$acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
+    $sections=[Security.AccessControl.AccessControlSections]::Owner -bor [Security.AccessControl.AccessControlSections]::Group -bor [Security.AccessControl.AccessControlSections]::Access
+    $sddl=$acl.GetSecurityDescriptorSddlForm($sections)
+    Need ($sddl.Length -gt 0 -and $sddl.Length -le 16384) 'bounded ACL'
+    $ti='S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'
+    $owners=@('S-1-5-18',$ti)
+    if($engine){$owners+=@('S-1-5-32-544')}
+    Need ($owner -cin $owners) 'protected role owner'
+    $rules=$acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])
+    Need ($rules.Count -gt 0 -and $rules.Count -le 128) 'bounded role ACL'
+    foreach($rule in $rules){
+        if($rule.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow -and $rule.IdentityReference.Value -cnotin @('S-1-5-18','S-1-5-32-544',$ti)){
+            Need (([long]$rule.FileSystemRights -band 0x500d0156L) -eq 0) 'no untrusted write-like allow ACE'
+        }
+    }
+    return ,([ordered]@{owner=$owner;sddlSha256=(Hex ([Text.Encoding]::UTF8.GetBytes($sddl)))})
+}
+function Protected-Directories(){
+    $rows=[Collections.Generic.List[object]]::new()
+    foreach($path in @('C:\Program Files','C:\Program Files\PowerShell',$root,($root+'\Modules'),($root+'\Modules\Microsoft.PowerShell.Security'),$system,$sdk)){
+        [void](Parents ([IO.Path]::Combine($path,'fixed-boundary')))
+        $d=[IO.DirectoryInfo]::new($path)
+        Need ($d.Exists -and (($d.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0)) 'exact protected directory'
+        $acl=Acl-Stamp $d ($path.StartsWith('C:\Program Files',[StringComparison]::OrdinalIgnoreCase))
+        $rows.Add([ordered]@{path=$path;creationUtcTicks=$d.CreationTimeUtc.Ticks.ToString([Globalization.CultureInfo]::InvariantCulture);owner=$acl.owner;aclSha256=$acl.sddlSha256})
+    }
+    return ,@($rows.ToArray())
+}
+function Same-Directories(){
+    $current=Protected-Directories
+    $prior=$script:result.protectedDirectories
+    Need ($current.Count -eq $prior.Count) 'exact repeated protected directory count'
+    for($i=0;$i -lt $prior.Count;$i++){
+        foreach($key in @('path','creationUtcTicks','owner','aclSha256')){
+            Need ($current[$i][$key] -ceq $prior[$i][$key]) 'exact repeated protected directory metadata'
+        }
+    }
+}
+function Read-Held([IO.FileStream]$stream,[int64]$n){
+    Need ($n -gt 0 -and $n -le 64MB -and $stream.Length -eq $n) 'held extent'
+    $body=[byte[]]::new([int]$n);$stream.Position=0
+    $stream.ReadExactly($body,0,$body.Length)
+    Need ($stream.Length -eq $n -and $stream.ReadByte() -eq -1) 'exact EOF'
+    return ,$body
+}
+function Repeat-Role($r){
+    $f=[IO.FileInfo]::new($r.record.path)
+    Need ((Stamp $f) -ceq $r.record.stamp -and (Parents $r.record.path) -eq $r.record.ancestors) 'protected role repeated path'
+    $acl=Acl-Stamp $f ($r.record.path.StartsWith($root+'\',[StringComparison]::OrdinalIgnoreCase))
+    Need ($acl.owner -ceq $r.record.owner -and $acl.sddlSha256 -ceq $r.record.aclSha256) 'protected role repeated ACL metadata'
+    Need ((Hex (Read-Held $r.stream $r.record.bytes)) -ceq $r.record.sha256) 'protected role repeated held content'
+}
+function U16([byte[]]$b,[long]$p){Need ($p -ge 0 -and $p -le $b.Length-2) 'PE16';return [BitConverter]::ToUInt16($b,[int]$p)}
+function U32([byte[]]$b,[long]$p){Need ($p -ge 0 -and $p -le $b.Length-4) 'PE32';return [BitConverter]::ToUInt32($b,[int]$p)}
+function Offset([byte[]]$b,$sections,[long]$rva,[long]$count){
+    Need ($rva -ge 0 -and $count -gt 0) 'PE range'
+    $matches=@()
+    foreach($s in $sections){
+        if($rva -ge $s.virtual -and $rva-$s.virtual -lt $s.rawsize -and $count -le $s.rawsize-($rva-$s.virtual)){
+            $matches+=@([long]$s.raw+($rva-$s.virtual))
+        }
+    }
+    Need ($matches.Count -eq 1 -and $matches[0] -ge 0 -and $matches[0] -le $b.Length-$count) 'unique file-backed PE RVA'
+    return [long]$matches[0]
+}
+function Dll-Name([byte[]]$b,$sections,[long]$rva){
+    $start=Offset $b $sections $rva 1
+    $end=$start
+    while($end-$start -lt 128){
+        $off=Offset $b $sections ($rva+$end-$start) 1
+        Need ($off -eq $end) 'contiguous PE string'
+        if($b[$end] -eq 0){break}
+        Need ($b[$end] -ge 0x21 -and $b[$end] -le 0x7e) 'ASCII DLL name'
+        $end++
+    }
+    Need ($end -gt $start -and $end-$start -lt 128 -and $b[$end] -eq 0) 'DLL name terminator'
+    $name=[Text.Encoding]::ASCII.GetString($b,[int]$start,[int]($end-$start))
+    Need ($name -cmatch '^[A-Za-z0-9._-]{1,120}\.[Dd][Ll][Ll]$' -and !$name.Contains('..')) 'plain DLL basename'
+    return $name.ToLowerInvariant()
+}
+function Imports([byte[]]$b){
+    Need ($b.Length -ge 512 -and $b[0] -eq 0x4d -and $b[1] -eq 0x5a) 'PE DOS'
+    $pe=[long](U32 $b 60)
+    Need ($pe -ge 64 -and $pe -le $b.Length-24 -and (U32 $b $pe) -eq 0x4550 -and (U16 $b ($pe+4)) -eq 0x8664) 'PE AMD64'
+    $n=[int](U16 $b ($pe+6));$optSize=[int](U16 $b ($pe+20));$opt=$pe+24
+    Need ($n -ge 1 -and $n -le 96 -and $optSize -ge 240 -and $opt+$optSize -le $b.Length -and (U16 $b $opt) -eq 0x20b -and (U32 $b ($opt+108)) -ge 16) 'PE32+ directories'
+    $table=$opt+$optSize
+    Need ($table+40*$n -le $b.Length) 'PE section table'
+    $sections=@()
+    for($i=0;$i -lt $n;$i++){
+        $p=$table+40*$i
+        $va=[long](U32 $b ($p+12));$rawsize=[long](U32 $b ($p+16));$raw=[long](U32 $b ($p+20))
+        Need ($rawsize -eq 0 -or ($raw -ge 0 -and $raw -le $b.Length-$rawsize)) 'PE section extent'
+        $sections+=@([ordered]@{virtual=$va;rawsize=$rawsize;raw=$raw})
+    }
+    $names=[Collections.Generic.SortedSet[string]]::new([StringComparer]::Ordinal)
+    foreach($index in @(1,13)){
+        $rva=[long](U32 $b ($opt+112+8*$index));$nbytes=[long](U32 $b ($opt+116+8*$index))
+        if($rva -eq 0 -and $nbytes -eq 0){continue}
+        $stride=if($index -eq 1){20}else{32}
+        Need ($rva -gt 0 -and $nbytes -ge $stride -and $nbytes -le 65536) 'PE import directory extent'
+        $start=Offset $b $sections $rva $nbytes
+        $ended=$false
+        for($delta=0;$delta+$stride -le $nbytes;$delta+=$stride){
+            $p=$start+$delta;$zero=$true
+            for($k=0;$k -lt $stride;$k+=4){if((U32 $b ($p+$k)) -ne 0){$zero=$false}}
+            if($zero){$ended=$true;break}
+            if($index -eq 13){Need ((U32 $b $p) -eq 1) 'delay import RVA profile';$nrva=U32 $b ($p+4)}
+            else{$nrva=U32 $b ($p+12)}
+            $name=Dll-Name $b $sections $nrva
+            [void]$names.Add($name)
+            Need ($names.Count -le 128) 'finite import roster'
+        }
+        Need $ended 'terminated import directory'
+    }
+    return @($names)
+}
+function Pin-Engine([string]$name,[long]$size=0,[string]$sha=''){
+    $path=[IO.Path]::Combine($root,$name)
+    $anc=Parents $path
+    $f=[IO.FileInfo]::new($path);$stamp=Stamp $f
+    $acl=Acl-Stamp $f $true
+    $n=[long]$f.Length
+    Need ($n -gt 0 -and $n -le 64MB -and $n -le 128MB-$script:engineCharge -and ($size -eq 0 -or $n -eq $size)) 'bounded exact engine/module role'
+    $script:engineCharge+=$n
+    $record=$null
+    $stream=[IO.File]::Open($path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+    try{
+        $digest=Hex (Read-Held $stream $n)
+        Need ($sha -ceq '' -or $digest -ceq $sha) 'exact previously observed host identity'
+        $row=[ordered]@{path=$path;bytes=$n;stamp=$stamp;ancestors=$anc;owner=$acl.owner;aclSha256=$acl.sddlSha256;sha256=$digest;signer=$null}
+        $record=[pscustomobject]@{stream=$stream;record=$row};$script:held.Add($record)
+        Repeat-Role $record
+        $script:result.engine+=@($row)
+    }catch{if(!$script:held.Contains($record)){$stream.Dispose()};throw}
+}
+function CommandIdentity([string]$qualified,[string]$name,[string]$module,[string]$dll){
+    $found=@(Microsoft.PowerShell.Core\Get-Command -Name $qualified -ErrorAction Stop)
+    Need ($found.Count -eq 1 -and $found[0] -is [System.Management.Automation.CmdletInfo] -and $found[0].Name -ceq $name -and $found[0].ModuleName -ceq $module) 'exact stock CmdletInfo identity'
+    $c=$found[0]
+    Need ([string]::Equals($c.ImplementingType.Assembly.Location,[IO.Path]::Combine($root,$dll),[StringComparison]::OrdinalIgnoreCase)) 'exact stock implementing assembly'
+    $script:commands.Add([ordered]@{name=$name;module=$module;implementation=$dll})
+    return $c
+}
+function Admit([string]$path,[bool]$isTool,[bool]$inspectImports){
+    Need ($script:held.Count -lt 64 -and [IO.Path]::GetFullPath($path) -ceq $path) 'finite exact dependency role'
+    $anc=Parents $path
+    $f=[IO.FileInfo]::new($path);$stamp=Stamp $f;$n=[long]$f.Length
+    Need ($n -gt 0 -and $n -le 64MB -and $n -le 256MB-$script:charge) 'dependency byte charge'
+    $script:charge+=$n
+    $acl=Acl-Stamp $f
+    $stream=[IO.File]::Open($path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+    $row=[ordered]@{path=$path;bytes=$n;stamp=$stamp;ancestors=$anc;owner=$acl.owner;aclSha256=$acl.sddlSha256;sha256=$null;version=$null;signer=$null;imports=@()}
+    $record=[pscustomobject]@{stream=$stream;record=$row}
+    $script:held.Add($record)
+    $body=Read-Held $stream $n
+    $row.sha256=Hex $body
+    $ver=[Diagnostics.FileVersionInfo]::GetVersionInfo($path)
+    $row.version=('{0}.{1}.{2}.{3}' -f $ver.FileMajorPart,$ver.FileMinorPart,$ver.FileBuildPart,$ver.FilePrivatePart)
+    if($isTool){
+        Need ([string]::Equals($path,$tool,[StringComparison]::OrdinalIgnoreCase) -and $ver.FileMajorPart -eq 10 -and [string]::Equals($ver.OriginalFilename,'dism.exe',[StringComparison]::OrdinalIgnoreCase)) 'exact inbox DISM executable role/version'
+    }
+    if([string]::Equals($path,$system+'\WIMGAPI.dll',[StringComparison]::OrdinalIgnoreCase)){
+        Need ($ver.FileMajorPart -eq 10 -and [string]::Equals($ver.OriginalFilename,'WIMGAPI.dll',[StringComparison]::OrdinalIgnoreCase)) 'exact current inbox WIMGAPI role/version'
+    }
+    $received=@(& $script:getSig -LiteralPath $path -ErrorAction Stop)
+    Need ($received.Count -eq 1 -and $received[0].Status.ToString() -ceq 'Valid' -and $null -ne $received[0].SignerCertificate) 'ordinary signature VALID'
+    $cert=$received[0].SignerCertificate
+    Need ($cert.Subject.Length -le 512 -and $cert.Issuer.Length -le 512 -and $cert.Subject -match '(?i)(^|,\s*)O=Microsoft Corporation(,|$)' -and $cert.Thumbprint -cmatch '^[0-9A-Fa-f]{40,64}$') 'Microsoft certificate subject metadata'
+    $row.signer=[ordered]@{status='Valid';subject=$cert.Subject;issuer=$cert.Issuer;thumbprint=$cert.Thumbprint}
+    if($inspectImports){$row.imports=@(Imports $body)}
+    Repeat-Role $record
+    if($isTool){$script:result.tool=$row}else{$script:roles.Add($row)}
+    return $row
+}
+function Resolve-Imports($row){
+    foreach($name in $row.imports){
+        if($name -cmatch '^(api-ms-win-|ext-ms-win-)[a-z0-9.-]+\.dll$'){
+            [void]$script:contracts.Add($name)
+            Need ($script:contracts.Count -le 256) 'finite Windows API contract roster'
+            continue
+        }
+        $candidates=@()
+        foreach($parent in @($sdk,$system)){
+            $p=[IO.Path]::Combine($parent,$name)
+            try{$attributes=[IO.File]::GetAttributes($p)}catch [IO.FileNotFoundException]{continue}
+            Need (($attributes -band [IO.FileAttributes]::Directory) -eq 0) 'named DLL candidate is a file'
+            $candidates+=@([pscustomobject]@{path=$p;recurse=$parent -ceq $sdk})
+        }
+        Need ($candidates.Count -ge 1 -and $candidates.Count -le 2) 'no unqualified DLL lookup'
+        foreach($c in $candidates){
+            if($script:seen.Add($c.path)){$script:queue.Enqueue($c)}
+        }
+        Need ($script:seen.Count -le 63) 'finite dependency candidates'
+    }
+}
+function Private-ACL($item,[string]$owner,[bool]$rootStage){
+    $acl=[IO.FileSystemAclExtensions]::GetAccessControl($item)
+    Need ($acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -ceq $owner) 'same private owner'
+    if($rootStage){Need $acl.AreAccessRulesProtected 'private stage ACL protected'}
+    $rules=$acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])
+    Need ($rules.Count -eq 2) 'private ACL exact rule count'
+    $inherit=[Security.AccessControl.InheritanceFlags]::None
+    if($item -is [IO.DirectoryInfo]){$inherit=[Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [Security.AccessControl.InheritanceFlags]::ObjectInherit}
+    $got=@()
+    foreach($r in $rules){
+        Need (!$r.IsInherited -and $r.InheritanceFlags -eq $inherit -and $r.PropagationFlags -eq [Security.AccessControl.PropagationFlags]::None) 'private ACL exact rule geometry'
+        Need ($r.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow -and $r.FileSystemRights -eq [Security.AccessControl.FileSystemRights]::FullControl) 'private ACL full only'
+        $got+=@($r.IdentityReference.Value)
+    }
+    Need ($owner -cne 'S-1-5-18' -and $got -contains $owner -and $got -contains 'S-1-5-18') 'private ACL principals'
+    $sections=[Security.AccessControl.AccessControlSections]::Owner -bor [Security.AccessControl.AccessControlSections]::Group -bor [Security.AccessControl.AccessControlSections]::Access
+    return (Hex ([Text.Encoding]::UTF8.GetBytes($acl.GetSecurityDescriptorSddlForm($sections))))
+}
+function Hold-Private([string]$p,[long]$n,[string]$sha,[string]$owner){
+    $f=[IO.FileInfo]::new($p);$stamp=Stamp $f;[void](Parents $p)
+    Need ($f.Length -eq $n) 'private exact extent'
+    $acl=Private-ACL $f $owner $true
+    $stream=[IO.File]::Open($p,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+    try{
+        $body=Read-Held $stream $n
+        Need ((Hex $body) -ceq $sha -and (Stamp $f) -ceq $stamp) 'private exact held body'
+        $record=[pscustomobject]@{stream=$stream;path=$p;bytes=$n;sha256=$sha;stamp=$stamp;aclSha256=$acl;owner=$owner}
+        $script:privateHeld.Add($record)
+        return ,([ordered]@{body=$body;stamp=$stamp;aclSha256=$acl})
+    }catch{$stream.Dispose();throw}
+}
+function Same-Private($r){
+    $f=[IO.FileInfo]::new($r.path);[void](Parents $r.path)
+    Need ((Stamp $f) -ceq $r.stamp -and (Private-ACL $f $r.owner $true) -ceq $r.aclSha256 -and (Hex (Read-Held $r.stream $r.bytes)) -ceq $r.sha256) 'same private held role'
+}
+function Close-Payload([string]$payload,[string]$owner){
+    [void](Parents ([IO.Path]::Combine($payload,'fixed-boundary')))
+    $info=[IO.DirectoryInfo]::new($payload)
+    Need ($info.Exists -and (($info.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0)) 'exact non-reparse payload directory'
+    [void](Private-ACL $info $owner $true)
+    $rows=@($info.EnumerateFileSystemInfos())
+    Need ($rows.Count -eq 2) 'closed exact WIM data directory'
+    foreach($row in $rows){
+        Need ($row -is [IO.FileInfo] -and $row.Name -cin @('basic.wim','writer.wim') -and (($row.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0)) 'exact non-reparse WIM data role'
+    }
+}
+
+function Private-Write([string]$path,[byte[]]$body){
+    [void](Parents $path)
+    Need (![IO.File]::Exists($path) -and ![IO.Directory]::Exists($path)) 'absent private file'
+    $file=[IO.FileInfo]::new($path)
+    $sid=[Security.Principal.SecurityIdentifier]::new($InputOwner)
+    $security=[Security.AccessControl.FileSecurity]::new()
+    $security.SetOwner($sid);$security.SetAccessRuleProtection($true,$false)
+    foreach($principal in @($sid,[Security.Principal.SecurityIdentifier]::new('S-1-5-18'))){
+        $security.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($principal,[Security.AccessControl.FileSystemRights]::FullControl,[Security.AccessControl.AccessControlType]::Allow))
+    }
+    $stream=[IO.FileSystemAclExtensions]::Create($file,[IO.FileMode]::CreateNew,[Security.AccessControl.FileSystemRights]::FullControl,[IO.FileShare]::Read,4096,[IO.FileOptions]::None,$security)
+    try{
+        $stream.Write($body,0,$body.Length);$stream.Flush()
+        if($body.Length -eq 0){Need ($stream.Length -eq 0 -and $stream.ReadByte() -eq -1) 'exact empty private stream'}
+        else{Need ((Hex (Read-Held $stream $body.Length)) -ceq (Hex $body)) 'same private write readback'}
+        [void](Stamp $file);[void](Private-ACL $file $InputOwner $true)
+    }finally{$stream.Dispose()}
+}
+function Fresh-PrivateDirectory([string]$path){
+    [void](Parents $path)
+    Need (![IO.Directory]::Exists($path) -and ![IO.File]::Exists($path)) 'absent private directory'
+    $sid=[Security.Principal.SecurityIdentifier]::new($InputOwner)
+    $security=[Security.AccessControl.DirectorySecurity]::new()
+    $security.SetOwner($sid);$security.SetAccessRuleProtection($true,$false)
+    $inherit=[Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [Security.AccessControl.InheritanceFlags]::ObjectInherit
+    foreach($principal in @($sid,[Security.Principal.SecurityIdentifier]::new('S-1-5-18'))){
+        $security.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($principal,[Security.AccessControl.FileSystemRights]::FullControl,$inherit,[Security.AccessControl.PropagationFlags]::None,[Security.AccessControl.AccessControlType]::Allow))
+    }
+    $d=[IO.FileSystemAclExtensions]::CreateDirectory($security,$path)
+    Need ($d.Exists -and (($d.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0) -and @($d.EnumerateFileSystemInfos()).Count -eq 0) 'fresh empty non-reparse private directory'
+    [void](Private-ACL $d $InputOwner $true)
+}
+function Capture-State($base){
+    $buffer=[byte[]]::new(4096);$memory=[IO.MemoryStream]::new()
+    return [pscustomobject]@{base=$base;buffer=$buffer;memory=$memory;pending=$base.ReadAsync($buffer,0,$buffer.Length);eof=$false}
+}
+function Capture-Pump($state){
+    if($state.eof -or !$state.pending.IsCompleted){return}
+    $n=$state.pending.GetAwaiter().GetResult()
+    if($n -eq 0){$state.eof=$true;return}
+    Need ($n -gt 0 -and $n -le $state.buffer.Length -and $n -le 32768-$state.memory.Length) 'native capture bound'
+    $state.memory.Write($state.buffer,0,$n)
+    $state.pending=$state.base.ReadAsync($state.buffer,0,$state.buffer.Length)
+}
+try{
+    Need ($IsWindows -and [Environment]::Is64BitProcess -and $PSVersionTable.PSVersion.ToString() -ceq '7.6.11' -and $ExecutionContext.SessionState.LanguageMode.ToString() -ceq 'FullLanguage' -and [string]::Equals($PSHOME,$root,[StringComparison]::OrdinalIgnoreCase)) 'exact stock hosted PowerShell engine'
+    Need ($env:GITHUB_REPOSITORY -ceq 'strmt7/FlitzZip' -and $env:GITHUB_EVENT_NAME -ceq 'workflow_dispatch' -and $env:GITHUB_ACTOR -ceq 'strmt7' -and $env:GITHUB_TRIGGERING_ACTOR -ceq 'strmt7' -and $env:GITHUB_RUN_ATTEMPT -ceq '1' -and $env:GITHUB_REF -ceq 'refs/heads/main' -and $env:RUNNER_ENVIRONMENT -ceq 'github-hosted' -and $env:ImageOS -ceq 'win25-vs2026') 'exact owner standard hosted role'
+    Need ($env:FLITZ_PUBLIC_REPOSITORY -ceq 'true' -and $env:RUNNER_OS -ceq 'Windows' -and $env:RUNNER_ARCH -ceq 'X64' -and $env:GITHUB_WORKFLOW_REF -ceq 'strmt7/FlitzZip/.github/workflows/wim-stock-dism-metadata-qualification.yml@refs/heads/main') 'exact owner public workflow role'
+    Need ($env:FLITZ_EXPECTED_MAIN -cmatch '^[0-9a-f]{40}$' -and $env:GITHUB_SHA -ceq $env:FLITZ_EXPECTED_MAIN -and $env:GITHUB_WORKFLOW_SHA -ceq $env:FLITZ_EXPECTED_MAIN) 'exact immutable workflow and checkout head'
+    $self=[Diagnostics.Process]::GetCurrentProcess()
+    try{
+        Need ($self.Id -eq $PID -and [string]::Equals($self.MainModule.FileName,$root+'\pwsh.exe',[StringComparison]::OrdinalIgnoreCase)) 'exact current process'
+        $result.host=[ordered]@{image=$env:ImageOS;pid=$PID;birthUtcTicks=$self.StartTime.ToUniversalTime().Ticks.ToString([Globalization.CultureInfo]::InvariantCulture);version=$PSVersionTable.PSVersion.ToString();build=[Environment]::OSVersion.Version.Build;head=$env:FLITZ_EXPECTED_MAIN}
+    }finally{$self.Dispose()}
+    Need ([string]::Equals([System.Management.Automation.Language.Parser].Assembly.Location,$root+'\System.Management.Automation.dll',[StringComparison]::OrdinalIgnoreCase)) 'actual loaded SMA'
+    Phase 'existing-administrator-token'
+    $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
+    try{
+        $principal=[Security.Principal.WindowsPrincipal]::new($identity)
+        $result.effectiveAdministrator=$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+        Need $result.effectiveAdministrator 'existing effective administrator token required; no elevation'
+        $InputOwner=$identity.User.Value
+        Need ($InputOwner -cmatch '^S-1-[0-9-]{3,184}$' -and $InputOwner -cne 'S-1-5-18') 'exact current ordinary user owner'
+    }finally{$identity.Dispose()}
+    Phase 'host-windows-roots'
+    Need ([string]::Equals($env:SystemRoot,'C:\Windows',[StringComparison]::OrdinalIgnoreCase) -and [string]::Equals($env:windir,'C:\Windows',[StringComparison]::OrdinalIgnoreCase)) 'exact current Windows roots'
+    Phase 'exact-held-engine'
+    $result.protectedDirectories=Protected-Directories
+    Pin-Engine 'pwsh.exe' 301344 'd654a4b483453f5dde56c8529100387e3996023dce1c4b414156fdc0cc44b734'
+    Pin-Engine 'pwsh.dll'
+    Pin-Engine 'System.Management.Automation.dll' 19674936 'f650c1e47a91991bb2abea37f1cbd3bc73c17d28c096d91f25896f37e0c34fcf'
+    Pin-Engine 'coreclr.dll'
+    Pin-Engine 'Modules\Microsoft.PowerShell.Security\Microsoft.PowerShell.Security.psd1'
+    Pin-Engine 'Microsoft.PowerShell.Security.dll'
+    Pin-Engine 'Modules\Microsoft.PowerShell.Security\Security.types.ps1xml'
+    Need ($held.Count -eq 7) 'exact seven held engine/module roles'
+    $selectors=@('DOTNET_STARTUP_HOOKS','DOTNET_ADDITIONAL_DEPS','DOTNET_SHARED_STORE','CORECLR_ENABLE_PROFILING','CORECLR_PROFILER','CORECLR_PROFILER_PATH','CORECLR_PROFILER_PATH_32','CORECLR_PROFILER_PATH_64','COR_ENABLE_PROFILING','COR_PROFILER','COR_PROFILER_PATH','COR_PROFILER_PATH_32','COR_PROFILER_PATH_64','DEVPATH','__COMPAT_LAYER')
+    foreach($n in $selectors){Need ([string]::IsNullOrEmpty([Environment]::GetEnvironmentVariable($n,'Process'))) 'named startup injection selector present'}
+    $PSModuleAutoLoadingPreference='None'
+    $env:PSModulePath=[IO.Path]::Combine($root,'Modules');$lookupChanged=$true
+    $null=CommandIdentity 'Microsoft.PowerShell.Core\Get-Command' 'Get-Command' 'Microsoft.PowerShell.Core' 'System.Management.Automation.dll'
+    $import=CommandIdentity 'Microsoft.PowerShell.Core\Import-Module' 'Import-Module' 'Microsoft.PowerShell.Core' 'System.Management.Automation.dll'
+    & $import -Name ([IO.Path]::Combine($root,'Modules\Microsoft.PowerShell.Security\Microsoft.PowerShell.Security.psd1')) -Scope Local -ErrorAction Stop
+    $getSig=CommandIdentity 'Microsoft.PowerShell.Security\Get-AuthenticodeSignature' 'Get-AuthenticodeSignature' 'Microsoft.PowerShell.Security' 'Microsoft.PowerShell.Security.dll'
+    Need ($commands.Count -eq 3 -and $PSModuleAutoLoadingPreference -ceq 'None' -and $env:PSModulePath -ceq [IO.Path]::Combine($root,'Modules')) 'exact fixed signer command resolution'
+    $result.protectedCommands=@($commands.ToArray())
+    Phase 'protected-engine-signatures'
+    foreach($r in $held){
+        if([IO.Path]::GetExtension($r.record.path) -cin @('.exe','.dll')){
+            $received=@(& $getSig -LiteralPath $r.record.path -ErrorAction Stop)
+            Need ($received.Count -eq 1 -and $received[0].Status.ToString() -ceq 'Valid' -and $null -ne $received[0].SignerCertificate) 'ordinary protected engine signature VALID'
+            $cert=$received[0].SignerCertificate
+            Need ($cert.Subject.Length -le 512 -and $cert.Issuer.Length -le 512 -and $cert.Subject -match '(?i)(^|,\s*)O=Microsoft Corporation(,|$)' -and $cert.Thumbprint -cmatch '^[0-9A-Fa-f]{40,64}$') 'Microsoft certificate subject metadata'
+            $r.record.signer=[ordered]@{status='Valid';subject=$cert.Subject;issuer=$cert.Issuer;thumbprint=$cert.Thumbprint}
+        }
+        Repeat-Role $r
+    }
+    Same-Directories
+    Phase 'stock-tool-and-dependency-admission'
+    $toolRow=Admit $tool $true $true
+    [void]$seen.Add($tool)
+    foreach($fixed in @($sdk+'\DismCore.dll',$sdk+'\WimProvider.dll',$sdk+'\DismHost.exe',$system+'\DismApi.dll',$system+'\WIMGAPI.dll')){
+        Need ($seen.Add($fixed)) 'unique fixed inbox imaging role'
+        $queue.Enqueue([pscustomobject]@{path=$fixed;recurse=$fixed.StartsWith($sdk+'\',[StringComparison]::OrdinalIgnoreCase)})
+    }
+    Resolve-Imports $toolRow
+    while($queue.Count -ne 0){
+        $item=$queue.Dequeue()
+        $row=Admit $item.path $false $item.recurse
+        if($item.recurse){Resolve-Imports $row}
+    }
+    [Environment]::SetEnvironmentVariable('PSModulePath',$oldModulePath,'Process')
+    Need ([string]::Equals($env:PSModulePath,$oldModulePath,[StringComparison]::Ordinal)) 'original module path restored before child'
+    $lookupChanged=$false;$result.lookupRestored=$true
+    Phase 'fresh-private-synthetic-payload'
+    Same-Directories
+    foreach($r in $held){Repeat-Role $r}
+    $temp=[IO.Path]::GetFullPath($env:RUNNER_TEMP).TrimEnd('\')
+    Need ([string]::Equals($temp,$env:RUNNER_TEMP.TrimEnd('\'),[StringComparison]::OrdinalIgnoreCase) -and [IO.Directory]::Exists($temp)) 'exact hosted private temp root'
+    [void](Parents ([IO.Path]::Combine($temp,'fixed-boundary')))
+    $stage=[IO.Path]::Combine($temp,'flitz-zip-dism-wim-synthetic-r1-'+[guid]::NewGuid().ToString('N'))
+    Fresh-PrivateDirectory $stage
+    $stageDir=[IO.DirectoryInfo]::new($stage)
+    $result.stage='OWNED_PRIVATE_EPHEMERAL'
+    $payload=[IO.Path]::Combine($stage,'payload')
+    Fresh-PrivateDirectory $payload
+    foreach($name in @('basic.wim','writer.wim')){
+        $r=$expected[$name]
+        $data=[Convert]::FromBase64String($r.data)
+        Need ($data.Length -eq $r.bytes -and (Hex $data) -ceq $r.hash) 'exact authored binary source'
+        $path=[IO.Path]::Combine($payload,$name)
+        Private-Write $path $data
+        $observed=Hold-Private $path $r.bytes $r.hash $InputOwner
+        $result.payload+=@([ordered]@{name=$name;bytes=$r.bytes;sha256=$r.hash;stamp=$observed.stamp;aclSha256=$observed.aclSha256})
+    }
+    Need ($privateHeld.Count -eq 2) 'complete exact synthetic data roles'
+    Close-Payload $payload $InputOwner
+    $work=[IO.Path]::Combine($stage,'dism-metadata')
+    Fresh-PrivateDirectory $work
+    foreach($name in @('basic.wim','writer.wim')){
+        Phase ('metadata-'+$name)
+        $base=[IO.Path]::Combine($work,$name)
+        Fresh-PrivateDirectory $base
+        $tmp=[IO.Path]::Combine($base,'scratch')
+        Fresh-PrivateDirectory $tmp
+        $log=[IO.Path]::Combine($base,'dism.log')
+        Private-Write $log ([byte[]]::new(0))
+        $image=[IO.Path]::Combine($payload,$name)
+        $argv=@('/Get-ImageInfo',('/ImageFile:'+$image),'/Index:1','/English',('/LogPath:'+$log),'/LogLevel:1',('/ScratchDir:'+$tmp))
+        $current=[ordered]@{name=$name;args=@('/Get-ImageInfo','/ImageFile:<owned synthetic>','/Index:1','/English','/LogPath:<owned log>','/LogLevel:1','/ScratchDir:<owned scratch>');launch='NO';pid=$null;birthUtcTicks=$null;directExit=$null;dualEOF=$false;directRetired=$false;directTerminationRequested=$false;directPostFailureWait=$null;capture=$null;metadata=$null;log=$null}
+        $result.current=$current
+        $info=[Diagnostics.ProcessStartInfo]::new()
+        $info.FileName=$tool;$info.WorkingDirectory=$base;$info.UseShellExecute=$false
+        $info.RedirectStandardOutput=$true;$info.RedirectStandardError=$true;$info.RedirectStandardInput=$true;$info.CreateNoWindow=$true
+        foreach($arg in $argv){$info.ArgumentList.Add($arg)}
+        foreach($v in $selectors){Need ([string]::IsNullOrEmpty([Environment]::GetEnvironmentVariable($v,'Process'))) 'same startup injection selectors'}
+        foreach($kv in @(@('TEMP',$tmp),@('TMP',$tmp),@('PATH',$system+';'+$sdk))){$info.Environment[$kv[0]]=$kv[1]}
+        $proc=[Diagnostics.Process]::new();$proc.StartInfo=$info
+        Need ($proc.Start()) 'ordinary direct start'
+        $current.launch='DIRECT_STARTED';$current.pid=$proc.Id
+        $current.birthUtcTicks=$proc.StartTime.ToUniversalTime().Ticks.ToString([Globalization.CultureInfo]::InvariantCulture)
+        $proc.StandardInput.Close()
+        $out=Capture-State $proc.StandardOutput.BaseStream;$err=Capture-State $proc.StandardError.BaseStream
+        $timer=[Diagnostics.Stopwatch]::StartNew()
+        while(!$proc.HasExited -or !$out.eof -or !$err.eof){
+            Need ($timer.ElapsedMilliseconds -lt 60000) 'direct wait or EOF deadline'
+            Capture-Pump $out;Capture-Pump $err
+            if(!$proc.HasExited -or !$out.eof -or !$err.eof){[Threading.Thread]::Sleep(10)}
+        }
+        Need ($proc.WaitForExit(0) -and $out.eof -and $err.eof) 'known direct retirement and both EOF'
+        $current.directExit=$proc.ExitCode;$current.dualEOF=$true;$current.directRetired=$true
+        $ob=$out.memory.ToArray();$eb=$err.memory.ToArray()
+        Private-Write ([IO.Path]::Combine($base,'direct.stdout')) $ob
+        Private-Write ([IO.Path]::Combine($base,'direct.stderr')) $eb
+        $current.capture=[ordered]@{stdoutBytes=$ob.Length;stdoutSHA256=(Hex $ob);stderrBytes=$eb.Length;stderrSHA256=(Hex $eb)}
+        Need ($ob.Length+$eb.Length -le 8192) 'bounded exact returned streams'
+        Need ($current.directExit -eq 0 -and $eb.Length -eq 0) 'actual DISM metadata failed; raw retained'
+        $encoding=if($ob.Length -ge 2 -and (($ob[0] -eq 255 -and $ob[1] -eq 254) -or $ob[1] -eq 0)){
+            Need ($ob.Length%2 -eq 0) 'bounded UTF16 geometry'
+            [Text.UnicodeEncoding]::new($false,$false,$true)
+        }else{[Text.UTF8Encoding]::new($false,$true)}
+        $text=$encoding.GetString($ob).TrimStart([char]0xfeff)
+        Need (!$text.Contains([char]0)) 'exact decoded metadata text'
+        $n=[regex]::Matches($text,'(?m)^[ \t]*Name[ \t]*:[ \t]*(.*?)[ \t]*\r?$')
+        $i=[regex]::Matches($text,'(?m)^[ \t]*Index[ \t]*:[ \t]*([0-9]{1,3})[ \t]*\r?$')
+        $z=[regex]::Matches($text,'(?m)^[ \t]*Size[ \t]*:[ \t]*([0-9]{1,3})[ \t]+bytes[ \t]*\r?$')
+        Need ($i.Count -eq 1 -and $i[0].Groups[1].Value -ceq '1' -and $n.Count -eq 1 -and $z.Count -eq 1) 'exact metadata labels'
+        $size=[uint64]::Parse($z[0].Groups[1].Value,[Globalization.CultureInfo]::InvariantCulture)
+        Need ($n[0].Groups[1].Value -ceq $expected[$name].image -and $size -eq $expected[$name].size) 'exact image index/name/logical size'
+        $current.metadata=[ordered]@{index=1;name=$n[0].Groups[1].Value;logicalBytes=$size}
+        $f=[IO.FileInfo]::new($log);$mark=Stamp $f;[void](Parents $log)
+        Need ($f.Length -ge 0 -and $f.Length -le 1MB) 'bounded private DISM log'
+        $current.log=[ordered]@{bytes=$f.Length;stamp=$mark;aclSha256=(Private-ACL $f $InputOwner $true);content='NOT_READ'}
+        foreach($r in $privateHeld){Same-Private $r}
+        Close-Payload $payload $InputOwner
+        $result.commands+=@($current);$result.current=$null
+        $proc.Dispose();$proc=$null
+    }
+    foreach($r in $held){Repeat-Role $r}
+    Same-Directories
+    Need ($result.commands.Count -eq 2) 'both fixed metadata comparisons'
+    $result.status='DIRECT_METADATA_COMPARISON_OBSERVED'
+    Phase 'complete'
+}catch{
+    $result.exceptionType=$_.Exception.GetType().FullName
+    $i=$_.FullyQualifiedErrorId;$l=$_.InvocationInfo.ScriptLineNumber
+    $result.error=@{id=$(if($i -cmatch '^[A-Za-z0-9_.,-]{1,160}$'){$i});line=$(if($l -is [int] -and $l -ge 1 -and $l -le 1024){$l})}
+    # No successor; exact direct object only.
+    if($null -ne $proc -and $null -ne $result.current -and $result.current.launch -ceq 'DIRECT_STARTED' -and !$result.current.directRetired){
+        try{
+            if(!$proc.HasExited){
+                $result.current.directTerminationRequested=$true
+                $proc.Kill($false)
+                $result.current.directPostFailureWait=$proc.WaitForExit(5000)
+            }else{$result.current.directPostFailureWait=$proc.WaitForExit(0)}
+        }catch{$result.current.directPostFailureWait='UNASSESSED'}
+    }
+}finally{
+    if($lookupChanged){
+        try{[Environment]::SetEnvironmentVariable('PSModulePath',$oldModulePath,'Process');$result.lookupRestored=[string]::Equals($env:PSModulePath,$oldModulePath,[StringComparison]::Ordinal)}
+        catch{$result.lookupRestored=$false}
+    }
+    if($null -ne $proc){$proc.Dispose()}
+    foreach($r in $held){$r.stream.Dispose()}
+    foreach($r in $privateHeld){$r.stream.Dispose()}
+}
+$result.dependencies=@($roles.ToArray());$result.contracts=@($contracts)
+$raw=[System.Text.Json.JsonSerializer]::Serialize([object]$result,[Collections.Specialized.OrderedDictionary],[System.Text.Json.JsonSerializerOptions]::new())
+if($null -ne $stageDir){Private-Write ([IO.Path]::Combine($stageDir.FullName,'dism-receipt.json')) ([Text.Encoding]::UTF8.GetBytes($raw+"`n"))}
+Need ($raw.Length -le 48000) 'bounded returned receipt; full private receipt retained if stage created'
+[Console]::Out.WriteLine($raw)
+if($result.status -cne 'DIRECT_METADATA_COMPARISON_OBSERVED'){exit 1}
