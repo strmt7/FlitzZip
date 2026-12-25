@@ -405,3 +405,52 @@ TEST_CASE(zip_verification_empty_archives_report_progress) {
         std::filesystem::remove_all(root);
     }
 }
+
+// Purpose: Exercise two independently owned reader contexts across callback cancellation.
+// Inputs: Test-owned stored members that touch several read windows and a second independent ZIP.
+// Outputs: Cancellation after a completed member leaves both archives unchanged; a fresh verification and
+// extraction must still restore every member, with no callback state borrowed from the interrupted reader.
+TEST_CASE(zip_reader_ownership_reentrant_cancellation_preserves_fresh_reads) {
+    flitzzip_test::ScopedTestDirectory cleanup{test_temp_dir("zip-reader-ownership")};
+    const auto archive = cleanup.path / "outer.zip";
+    const auto nested = cleanup.path / "nested.zip";
+    const std::string first = "first";
+    const std::string second(9000U, 'B');
+    const std::string third = "third";
+    write_verification_zip(archive,
+                           {{"first.txt", first}, {"second.txt", second}, {"third.txt", third}, {"empty.txt", ""}},
+                           MZ_NO_COMPRESSION);
+    write_verification_zip(nested, {{"inner.txt", "inner"}}, MZ_NO_COMPRESSION);
+    const auto outer_before = read_zip_verification_file(archive);
+    const auto nested_before = read_zip_verification_file(nested);
+    bool interrupted = false;
+    bool visited_nested = false;
+    try {
+        static_cast<void>(flitzzip::verify_zip(archive, [&](const auto& snapshot) {
+            if (snapshot.operation == flitzzip::OperationKind::Verify && snapshot.completed_entries == 1U &&
+                !visited_nested) {
+                visited_nested = true;
+                REQUIRE_EQ(flitzzip::inspect_zip(nested).members.size(), 1U);
+                REQUIRE_EQ(flitzzip::verify_zip(nested).output_bytes, 5U);
+                throw flitzzip::ArchiveError("ZIP owner interruption");
+            }
+        }));
+    } catch (const flitzzip::ArchiveError& error) {
+        REQUIRE_EQ(std::string(error.what()), "ZIP owner interruption");
+        interrupted = true;
+    }
+    REQUIRE_TRUE(interrupted && visited_nested);
+    REQUIRE_EQ(read_zip_verification_file(archive), outer_before);
+    REQUIRE_EQ(read_zip_verification_file(nested), nested_before);
+    const auto fresh = flitzzip::verify_zip(archive);
+    REQUIRE_EQ(fresh.entries, 4U);
+    REQUIRE_EQ(fresh.output_bytes, first.size() + second.size() + third.size());
+    const auto restored = cleanup.path / "restored";
+    REQUIRE_EQ(flitzzip::extract_zip(archive, restored, false).entries, 4U);
+    REQUIRE_EQ(read_zip_verification_file(restored / "first.txt"), first);
+    REQUIRE_EQ(read_zip_verification_file(restored / "second.txt"), second);
+    REQUIRE_EQ(read_zip_verification_file(restored / "third.txt"), third);
+    REQUIRE_EQ(read_zip_verification_file(restored / "empty.txt"), "");
+    REQUIRE_EQ(read_zip_verification_file(archive), outer_before);
+    REQUIRE_EQ(read_zip_verification_file(nested), nested_before);
+}
