@@ -65,7 +65,7 @@ function Test-ClosedAclSidClass(){
         @('S-1-5-21-1-2-3-4','other')
     )
     foreach($sample in $samples){Assert-ReceiptBound ((Get-ClosedAclSidClass $sample[0]) -ceq $sample[1])}
-    [Console]::WriteLine('FLITZ_STOCK_DISM_ACL_CLASS_CONTROL closed=10 exact=YES admission_change=NO')
+    return 'FLITZ_STOCK_DISM_ACL_CLASS_CONTROL closed=10 exact=YES admission_change=NO'
 }
 function Test-ExactCreatorOwnerAcl([int]$ordinal,[string]$path,[bool]$isDirectory,[string]$ruleSid,[long]$rights,[int]$inheritance,[int]$propagation,[bool]$isInherited,[bool]$isAllow,[int]$wrapperCount,[string]$owner,[byte[]]$descriptor){
     # Only the three measured non-effective inheritable templates on their exact
@@ -108,7 +108,7 @@ function Test-ExactCreatorOwnerAcl([int]$ordinal,[string]$path,[bool]$isDirector
         return ($count -eq 1)
     }catch{return $false}
 }
-function New-CreatorOwnerControlDescriptor([Security.AccessControl.GenericAce[]]$rules,[string]$owner='S-1-5-18',[bool]$includeDacl=$true){
+function ConvertTo-CreatorOwnerControlDescriptor([Security.AccessControl.GenericAce[]]$rules,[string]$owner='S-1-5-18',[bool]$includeDacl=$true){
     # Owned in-memory descriptor only; never observes or sets filesystem ACLs.
     $dacl=$null
     if($includeDacl){
@@ -131,7 +131,7 @@ function Test-ExactCreatorOwnerControl(){
     $good=[Security.AccessControl.CommonAce]::new($flags,$allow,0x10000000,$sid,$false,$null)
     $fixed=@{ordinal=0;path='C:\Program Files';isDirectory=$true;ruleSid='S-1-3-0';rights=0x10000000L;
         inheritance=3;propagation=2;isInherited=$false;isAllow=$true;wrapperCount=1;owner='S-1-5-18';
-        descriptor=(New-CreatorOwnerControlDescriptor @($good))}
+        descriptor=(ConvertTo-CreatorOwnerControlDescriptor @($good))}
     Assert-ReceiptBound (Test-ExactCreatorOwnerAcl @fixed)
     $count=0
     foreach($case in @(
@@ -154,20 +154,20 @@ function Test-ExactCreatorOwnerControl(){
         [Security.AccessControl.ObjectAceFlags]::ObjectAceTypePresent,[Guid]::Empty,[Guid]::Empty,$false,$null)
     $mapped=[Security.AccessControl.CommonAce]::new($flags,$allow,0x10000000,[Security.Principal.SecurityIdentifier]::new('S-1-5-21-1-2-3-4'),$false,$null)
     foreach($bad in @($badFlags,$inherited,$wrongMask,$denied,$callback,$object,$mapped)){
-        $candidate=$fixed.Clone();$candidate.descriptor=New-CreatorOwnerControlDescriptor @($bad)
+        $candidate=$fixed.Clone();$candidate.descriptor=ConvertTo-CreatorOwnerControlDescriptor @($bad)
         Assert-ReceiptBound (!(Test-ExactCreatorOwnerAcl @candidate));$count++
     }
     foreach($row in @(
-        @{descriptor=(New-CreatorOwnerControlDescriptor @($good,$good))},
-        @{descriptor=(New-CreatorOwnerControlDescriptor @($good,$wrongMask))},
-        @{descriptor=(New-CreatorOwnerControlDescriptor @($good) 'S-1-5-32-544')},
-        @{descriptor=(New-CreatorOwnerControlDescriptor @() 'S-1-5-18' $false)}
+        @{descriptor=(ConvertTo-CreatorOwnerControlDescriptor @($good,$good))},
+        @{descriptor=(ConvertTo-CreatorOwnerControlDescriptor @($good,$wrongMask))},
+        @{descriptor=(ConvertTo-CreatorOwnerControlDescriptor @($good) 'S-1-5-32-544')},
+        @{descriptor=(ConvertTo-CreatorOwnerControlDescriptor @() 'S-1-5-18' $false)}
     )){
         $candidate=$fixed.Clone();$candidate.descriptor=$row.descriptor
         Assert-ReceiptBound (!(Test-ExactCreatorOwnerAcl @candidate));$count++
     }
     Assert-ReceiptBound ($count -eq 27)
-    [Console]::WriteLine('FLITZ_STOCK_DISM_CREATOR_OWNER_CONTROL positive=1 refusals=27 in_memory=YES no_acl_write=YES')
+    return 'FLITZ_STOCK_DISM_CREATOR_OWNER_CONTROL positive=1 refusals=27 in_memory=YES no_acl_write=YES'
 }
 function Test-ExactInheritedCreatorOwnerControl(){
     $sid=[Security.Principal.SecurityIdentifier]::new('S-1-3-0')
@@ -181,7 +181,7 @@ function Test-ExactInheritedCreatorOwnerControl(){
     )){
     $fixed=@{ordinal=$fixedRole.ordinal;path=$fixedRole.path;isDirectory=$true;ruleSid='S-1-3-0';rights=0x10000000L;
         inheritance=3;propagation=2;isInherited=$true;isAllow=$true;wrapperCount=1;owner='S-1-5-18';
-        descriptor=(New-CreatorOwnerControlDescriptor @($good))}
+        descriptor=(ConvertTo-CreatorOwnerControlDescriptor @($good))}
     Assert-ReceiptBound (Test-ExactCreatorOwnerAcl @fixed)
     $count=0
     foreach($case in @(
@@ -204,21 +204,21 @@ function Test-ExactInheritedCreatorOwnerControl(){
         [Security.AccessControl.ObjectAceFlags]::ObjectAceTypePresent,[Guid]::Empty,[Guid]::Empty,$false,$null)
     $mapped=[Security.AccessControl.CommonAce]::new($flags,$allow,0x10000000,[Security.Principal.SecurityIdentifier]::new('S-1-5-21-1-2-3-4'),$false,$null)
     foreach($bad in @($explicit,$effective,$wrongMask,$denied,$callback,$object,$mapped)){
-        $candidate=$fixed.Clone();$candidate.descriptor=New-CreatorOwnerControlDescriptor @($bad)
+        $candidate=$fixed.Clone();$candidate.descriptor=ConvertTo-CreatorOwnerControlDescriptor @($bad)
         Assert-ReceiptBound (!(Test-ExactCreatorOwnerAcl @candidate));$count++
     }
     foreach($row in @(
-        @{descriptor=(New-CreatorOwnerControlDescriptor @($good,$good))},
-        @{descriptor=(New-CreatorOwnerControlDescriptor @($good,$effective))},
-        @{descriptor=(New-CreatorOwnerControlDescriptor @($good) 'S-1-5-32-544')},
-        @{descriptor=(New-CreatorOwnerControlDescriptor @() 'S-1-5-18' $false)}
+        @{descriptor=(ConvertTo-CreatorOwnerControlDescriptor @($good,$good))},
+        @{descriptor=(ConvertTo-CreatorOwnerControlDescriptor @($good,$effective))},
+        @{descriptor=(ConvertTo-CreatorOwnerControlDescriptor @($good) 'S-1-5-32-544')},
+        @{descriptor=(ConvertTo-CreatorOwnerControlDescriptor @() 'S-1-5-18' $false)}
     )){
         $candidate=$fixed.Clone();$candidate.descriptor=$row.descriptor
         Assert-ReceiptBound (!(Test-ExactCreatorOwnerAcl @candidate));$count++
     }
     Assert-ReceiptBound ($count -eq 26)
     }
-    [Console]::WriteLine('FLITZ_STOCK_DISM_INHERITED_CREATOR_OWNER_CONTROL positive=2 refusals=52 in_memory=YES no_acl_write=YES')
+    return 'FLITZ_STOCK_DISM_INHERITED_CREATOR_OWNER_CONTROL positive=2 refusals=52 in_memory=YES no_acl_write=YES'
 }
 function Get-RoleAclStamp($f,[bool]$engine=$false,[int]$directoryOrdinal=-1){
     $acl=[IO.FileSystemAclExtensions]::GetAccessControl($f)
@@ -296,7 +296,7 @@ function Test-ClosedProtectedDirectoryFailure(){
     }
     Assert-ReceiptBound ((Get-ClosedProtectedDirectoryFailure '') -ceq 'directory-observation-exception')
     Assert-ReceiptBound ((Get-ClosedProtectedDirectoryFailure 'private authored diagnostic') -ceq 'directory-observation-exception')
-    [Console]::WriteLine('FLITZ_STOCK_DISM_DIRECTORY_DIAGNOSTIC_CONTROL closed=7 other=2 raw_paths=NO')
+    return 'FLITZ_STOCK_DISM_DIRECTORY_DIAGNOSTIC_CONTROL closed=7 other=2 raw_paths=NO'
 }
 function Get-ProtectedDirectoryDiagnosticSet(){
     # Fixed read-only diagnostics are not admission receipts. The actual
@@ -579,9 +579,12 @@ function Write-PrivateFile([string]$path,[byte[]]$body){
         [void](Stamp $file);[void](Get-PrivateAclStamp $file $InputOwner $true)
     }finally{$stream.Dispose()}
 }
-function New-PrivateDirectory([string]$path){
+function New-PrivateDirectory {
+    [CmdletBinding(SupportsShouldProcess=$true,ConfirmImpact='Low')]
+    param([string]$path)
     [void](Parents $path)
     Need (![IO.Directory]::Exists($path) -and ![IO.File]::Exists($path)) 'absent private directory'
+    Need ($PSCmdlet.ShouldProcess('owned private synthetic directory','Create')) 'private directory creation not confirmed'
     $sid=[Security.Principal.SecurityIdentifier]::new($InputOwner)
     $security=[Security.AccessControl.DirectorySecurity]::new()
     $security.SetOwner($sid);$security.SetAccessRuleProtection($true,$false)
@@ -593,7 +596,7 @@ function New-PrivateDirectory([string]$path){
     Need ($d.Exists -and (($d.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0) -and @($d.EnumerateFileSystemInfos()).Count -eq 0) 'fresh empty non-reparse private directory'
     [void](Get-PrivateAclStamp $d $InputOwner $true)
 }
-function New-CaptureState($base){
+function Initialize-CaptureState($base){
     $buffer=[byte[]]::new(4096);$memory=[IO.MemoryStream]::new()
     return [pscustomobject]@{base=$base;buffer=$buffer;memory=$memory;pending=$base.ReadAsync($buffer,0,$buffer.Length);eof=$false}
 }
@@ -692,18 +695,29 @@ function Test-PrimitiveReceipt(){
     $long=[object[]]::new(16)
     for($i=0;$i -lt $long.Length;$i++){$long[$i]='x'*4096}
     Assert-ReceiptRefusal $long
-    [Console]::WriteLine('FLITZ_STOCK_DISM_PRIMITIVE_RECEIPT_CONTROL positive=1 refusals=5 source=ORIGINAL no_native_execution=YES')
+    return 'FLITZ_STOCK_DISM_PRIMITIVE_RECEIPT_CONTROL positive=1 refusals=5 source=ORIGINAL no_native_execution=YES'
 }
-try{Test-PrimitiveReceipt}catch{
-    [Console]::WriteLine('HOLD stock_dism_wim_metadata stage=receipt-control')
+# Emit ordinary success-stream strings using language expressions, without
+# resolving an additional cmdlet before the protected module admission.
+# Each pure control must return exactly its one fixed string.
+function Write-ExactControlMarker([object[]]$Observed,[string]$Expected){
+    Assert-ReceiptBound ($Observed.Count -eq 1 -and $Observed[0] -is [string] -and $Observed[0] -ceq $Expected)
+    return [string]($Observed[0])
+}
+try{Write-ExactControlMarker @(Test-PrimitiveReceipt) 'FLITZ_STOCK_DISM_PRIMITIVE_RECEIPT_CONTROL positive=1 refusals=5 source=ORIGINAL no_native_execution=YES'}catch{
+    [string]'HOLD stock_dism_wim_metadata stage=receipt-control'
     exit 78
 }
-try{Test-ClosedAclSidClass}catch{
-    [Console]::WriteLine('HOLD stock_dism_wim_metadata stage=acl-diagnostic-control')
+try{Write-ExactControlMarker @(Test-ClosedAclSidClass) 'FLITZ_STOCK_DISM_ACL_CLASS_CONTROL closed=10 exact=YES admission_change=NO'}catch{
+    [string]'HOLD stock_dism_wim_metadata stage=acl-diagnostic-control'
     exit 78
 }
-try{Test-ExactCreatorOwnerControl;Test-ExactInheritedCreatorOwnerControl;Test-ClosedProtectedDirectoryFailure}catch{
-    [Console]::WriteLine('HOLD stock_dism_wim_metadata stage=creator-owner-control')
+try{
+    Write-ExactControlMarker @(Test-ExactCreatorOwnerControl) 'FLITZ_STOCK_DISM_CREATOR_OWNER_CONTROL positive=1 refusals=27 in_memory=YES no_acl_write=YES'
+    Write-ExactControlMarker @(Test-ExactInheritedCreatorOwnerControl) 'FLITZ_STOCK_DISM_INHERITED_CREATOR_OWNER_CONTROL positive=2 refusals=52 in_memory=YES no_acl_write=YES'
+    Write-ExactControlMarker @(Test-ClosedProtectedDirectoryFailure) 'FLITZ_STOCK_DISM_DIRECTORY_DIAGNOSTIC_CONTROL closed=7 other=2 raw_paths=NO'
+}catch{
+    [string]'HOLD stock_dism_wim_metadata stage=creator-owner-control'
     exit 78
 }
 try{
@@ -832,7 +846,7 @@ try{
         $current.launch='DIRECT_STARTED';$current.pid=$proc.Id
         $current.birthUtcTicks=$proc.StartTime.ToUniversalTime().Ticks.ToString([Globalization.CultureInfo]::InvariantCulture)
         $proc.StandardInput.Close()
-        $out=New-CaptureState $proc.StandardOutput.BaseStream;$err=New-CaptureState $proc.StandardError.BaseStream
+        $out=Initialize-CaptureState $proc.StandardOutput.BaseStream;$err=Initialize-CaptureState $proc.StandardError.BaseStream
         $timer=[Diagnostics.Stopwatch]::StartNew()
         while(!$proc.HasExited -or !$out.eof -or !$err.eof){
             Need ($timer.ElapsedMilliseconds -lt 60000) 'direct wait or EOF deadline'
@@ -898,10 +912,10 @@ try{
 }
 $result.dependencies=@($roles.ToArray());$result.contracts=@($contracts)
 try{$raw=ConvertTo-PrimitiveReceipt $result}catch{
-    [Console]::WriteLine('HOLD stock_dism_wim_metadata stage=receipt-serialization')
+    [string]'HOLD stock_dism_wim_metadata stage=receipt-serialization'
     exit 78
 }
 if($null -ne $stageDir){Write-PrivateFile ([IO.Path]::Combine($stageDir.FullName,'dism-receipt.json')) ([Text.Encoding]::UTF8.GetBytes($raw+"`n"))}
 Need ($raw.Length -le 48000) 'bounded returned receipt; full private receipt retained if stage created'
-[Console]::Out.WriteLine($raw)
+[string]$raw
 if($result.status -cne 'DIRECT_METADATA_COMPARISON_OBSERVED'){exit 1}
