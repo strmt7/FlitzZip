@@ -42,7 +42,7 @@ function Stamp([IO.FileInfo]$f){
     Need ($f.Exists -and (($f.Attributes -band ([IO.FileAttributes]::ReparsePoint -bor [IO.FileAttributes]::Directory)) -eq 0)) 'regular body'
     return ('{0}|{1}|{2}|{3}' -f $f.Length,$f.CreationTimeUtc.Ticks,$f.LastWriteTimeUtc.Ticks,[int]$f.Attributes)
 }
-function Acl-Stamp($f,[bool]$engine=$false){
+function Get-RoleAclStamp($f,[bool]$engine=$false){
     $acl=[IO.FileSystemAclExtensions]::GetAccessControl($f)
     $owner=$acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
     $sections=[Security.AccessControl.AccessControlSections]::Owner -bor [Security.AccessControl.AccessControlSections]::Group -bor [Security.AccessControl.AccessControlSections]::Access
@@ -61,19 +61,19 @@ function Acl-Stamp($f,[bool]$engine=$false){
     }
     return ,([ordered]@{owner=$owner;sddlSha256=(Hex ([Text.Encoding]::UTF8.GetBytes($sddl)))})
 }
-function Protected-Directories(){
+function Get-ProtectedDirectorySet(){
     $rows=[Collections.Generic.List[object]]::new()
     foreach($path in @('C:\Program Files','C:\Program Files\PowerShell',$root,($root+'\Modules'),($root+'\Modules\Microsoft.PowerShell.Security'),$system,$sdk)){
         [void](Parents ([IO.Path]::Combine($path,'fixed-boundary')))
         $d=[IO.DirectoryInfo]::new($path)
         Need ($d.Exists -and (($d.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0)) 'exact protected directory'
-        $acl=Acl-Stamp $d ($path.StartsWith('C:\Program Files',[StringComparison]::OrdinalIgnoreCase))
+        $acl=Get-RoleAclStamp $d ($path.StartsWith('C:\Program Files',[StringComparison]::OrdinalIgnoreCase))
         $rows.Add([ordered]@{path=$path;creationUtcTicks=$d.CreationTimeUtc.Ticks.ToString([Globalization.CultureInfo]::InvariantCulture);owner=$acl.owner;aclSha256=$acl.sddlSha256})
     }
     return ,@($rows.ToArray())
 }
-function Same-Directories(){
-    $current=Protected-Directories
+function Assert-ProtectedDirectorySet(){
+    $current=Get-ProtectedDirectorySet
     $prior=$script:result.protectedDirectories
     Need ($current.Count -eq $prior.Count) 'exact repeated protected directory count'
     for($i=0;$i -lt $prior.Count;$i++){
@@ -89,10 +89,10 @@ function Read-Held([IO.FileStream]$stream,[int64]$n){
     Need ($stream.Length -eq $n -and $stream.ReadByte() -eq -1) 'exact EOF'
     return ,$body
 }
-function Repeat-Role($r){
+function Assert-RepeatedRole($r){
     $f=[IO.FileInfo]::new($r.record.path)
     Need ((Stamp $f) -ceq $r.record.stamp -and (Parents $r.record.path) -eq $r.record.ancestors) 'protected role repeated path'
-    $acl=Acl-Stamp $f ($r.record.path.StartsWith($root+'\',[StringComparison]::OrdinalIgnoreCase))
+    $acl=Get-RoleAclStamp $f ($r.record.path.StartsWith($root+'\',[StringComparison]::OrdinalIgnoreCase))
     Need ($acl.owner -ceq $r.record.owner -and $acl.sddlSha256 -ceq $r.record.aclSha256) 'protected role repeated ACL metadata'
     Need ((Hex (Read-Held $r.stream $r.record.bytes)) -ceq $r.record.sha256) 'protected role repeated held content'
 }
@@ -100,16 +100,16 @@ function U16([byte[]]$b,[long]$p){Need ($p -ge 0 -and $p -le $b.Length-2) 'PE16'
 function U32([byte[]]$b,[long]$p){Need ($p -ge 0 -and $p -le $b.Length-4) 'PE32';return [BitConverter]::ToUInt32($b,[int]$p)}
 function Offset([byte[]]$b,$sections,[long]$rva,[long]$count){
     Need ($rva -ge 0 -and $count -gt 0) 'PE range'
-    $matches=@()
+    $sectionMatches=@()
     foreach($s in $sections){
         if($rva -ge $s.virtual -and $rva-$s.virtual -lt $s.rawsize -and $count -le $s.rawsize-($rva-$s.virtual)){
-            $matches+=@([long]$s.raw+($rva-$s.virtual))
+            $sectionMatches+=@([long]$s.raw+($rva-$s.virtual))
         }
     }
-    Need ($matches.Count -eq 1 -and $matches[0] -ge 0 -and $matches[0] -le $b.Length-$count) 'unique file-backed PE RVA'
-    return [long]$matches[0]
+    Need ($sectionMatches.Count -eq 1 -and $sectionMatches[0] -ge 0 -and $sectionMatches[0] -le $b.Length-$count) 'unique file-backed PE RVA'
+    return [long]$sectionMatches[0]
 }
-function Dll-Name([byte[]]$b,$sections,[long]$rva){
+function Get-ImportDllName([byte[]]$b,$sections,[long]$rva){
     $start=Offset $b $sections $rva 1
     $end=$start
     while($end-$start -lt 128){
@@ -153,7 +153,7 @@ function Imports([byte[]]$b){
             if($zero){$ended=$true;break}
             if($index -eq 13){Need ((U32 $b $p) -eq 1) 'delay import RVA profile';$nrva=U32 $b ($p+4)}
             else{$nrva=U32 $b ($p+12)}
-            $name=Dll-Name $b $sections $nrva
+            $name=Get-ImportDllName $b $sections $nrva
             [void]$names.Add($name)
             Need ($names.Count -le 128) 'finite import roster'
         }
@@ -161,11 +161,11 @@ function Imports([byte[]]$b){
     }
     return @($names)
 }
-function Pin-Engine([string]$name,[long]$size=0,[string]$sha=''){
+function Add-HeldEngineRole([string]$name,[long]$size=0,[string]$sha=''){
     $path=[IO.Path]::Combine($root,$name)
     $anc=Parents $path
     $f=[IO.FileInfo]::new($path);$stamp=Stamp $f
-    $acl=Acl-Stamp $f $true
+    $acl=Get-RoleAclStamp $f $true
     $n=[long]$f.Length
     Need ($n -gt 0 -and $n -le 64MB -and $n -le 128MB-$script:engineCharge -and ($size -eq 0 -or $n -eq $size)) 'bounded exact engine/module role'
     $script:engineCharge+=$n
@@ -176,7 +176,7 @@ function Pin-Engine([string]$name,[long]$size=0,[string]$sha=''){
         Need ($sha -ceq '' -or $digest -ceq $sha) 'exact previously observed host identity'
         $row=[ordered]@{path=$path;bytes=$n;stamp=$stamp;ancestors=$anc;owner=$acl.owner;aclSha256=$acl.sddlSha256;sha256=$digest;signer=$null}
         $record=[pscustomobject]@{stream=$stream;record=$row};$script:held.Add($record)
-        Repeat-Role $record
+        Assert-RepeatedRole $record
         $script:result.engine+=@($row)
     }catch{if(!$script:held.Contains($record)){$stream.Dispose()};throw}
 }
@@ -194,7 +194,7 @@ function Admit([string]$path,[bool]$isTool,[bool]$inspectImports){
     $f=[IO.FileInfo]::new($path);$stamp=Stamp $f;$n=[long]$f.Length
     Need ($n -gt 0 -and $n -le 64MB -and $n -le 256MB-$script:charge) 'dependency byte charge'
     $script:charge+=$n
-    $acl=Acl-Stamp $f
+    $acl=Get-RoleAclStamp $f
     $stream=[IO.File]::Open($path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
     $row=[ordered]@{path=$path;bytes=$n;stamp=$stamp;ancestors=$anc;owner=$acl.owner;aclSha256=$acl.sddlSha256;sha256=$null;version=$null;signer=$null;imports=@()}
     $record=[pscustomobject]@{stream=$stream;record=$row}
@@ -215,11 +215,11 @@ function Admit([string]$path,[bool]$isTool,[bool]$inspectImports){
     Need ($cert.Subject.Length -le 512 -and $cert.Issuer.Length -le 512 -and $cert.Subject -match '(?i)(^|,\s*)O=Microsoft Corporation(,|$)' -and $cert.Thumbprint -cmatch '^[0-9A-Fa-f]{40,64}$') 'Microsoft certificate subject metadata'
     $row.signer=[ordered]@{status='Valid';subject=$cert.Subject;issuer=$cert.Issuer;thumbprint=$cert.Thumbprint}
     if($inspectImports){$row.imports=@(Imports $body)}
-    Repeat-Role $record
+    Assert-RepeatedRole $record
     if($isTool){$script:result.tool=$row}else{$script:roles.Add($row)}
     return $row
 }
-function Resolve-Imports($row){
+function Resolve-ImportSet($row){
     foreach($name in $row.imports){
         if($name -cmatch '^(api-ms-win-|ext-ms-win-)[a-z0-9.-]+\.dll$'){
             [void]$script:contracts.Add($name)
@@ -240,7 +240,7 @@ function Resolve-Imports($row){
         Need ($script:seen.Count -le 63) 'finite dependency candidates'
     }
 }
-function Private-ACL($item,[string]$owner,[bool]$rootStage){
+function Get-PrivateAclStamp($item,[string]$owner,[bool]$rootStage){
     $acl=[IO.FileSystemAclExtensions]::GetAccessControl($item)
     Need ($acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -ceq $owner) 'same private owner'
     if($rootStage){Need $acl.AreAccessRulesProtected 'private stage ACL protected'}
@@ -258,10 +258,10 @@ function Private-ACL($item,[string]$owner,[bool]$rootStage){
     $sections=[Security.AccessControl.AccessControlSections]::Owner -bor [Security.AccessControl.AccessControlSections]::Group -bor [Security.AccessControl.AccessControlSections]::Access
     return (Hex ([Text.Encoding]::UTF8.GetBytes($acl.GetSecurityDescriptorSddlForm($sections))))
 }
-function Hold-Private([string]$p,[long]$n,[string]$sha,[string]$owner){
+function Open-HeldPrivateRole([string]$p,[long]$n,[string]$sha,[string]$owner){
     $f=[IO.FileInfo]::new($p);$stamp=Stamp $f;[void](Parents $p)
     Need ($f.Length -eq $n) 'private exact extent'
-    $acl=Private-ACL $f $owner $true
+    $acl=Get-PrivateAclStamp $f $owner $true
     $stream=[IO.File]::Open($p,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
     try{
         $body=Read-Held $stream $n
@@ -271,15 +271,15 @@ function Hold-Private([string]$p,[long]$n,[string]$sha,[string]$owner){
         return ,([ordered]@{body=$body;stamp=$stamp;aclSha256=$acl})
     }catch{$stream.Dispose();throw}
 }
-function Same-Private($r){
+function Assert-HeldPrivateRole($r){
     $f=[IO.FileInfo]::new($r.path);[void](Parents $r.path)
-    Need ((Stamp $f) -ceq $r.stamp -and (Private-ACL $f $r.owner $true) -ceq $r.aclSha256 -and (Hex (Read-Held $r.stream $r.bytes)) -ceq $r.sha256) 'same private held role'
+    Need ((Stamp $f) -ceq $r.stamp -and (Get-PrivateAclStamp $f $r.owner $true) -ceq $r.aclSha256 -and (Hex (Read-Held $r.stream $r.bytes)) -ceq $r.sha256) 'same private held role'
 }
 function Close-Payload([string]$payload,[string]$owner){
     [void](Parents ([IO.Path]::Combine($payload,'fixed-boundary')))
     $info=[IO.DirectoryInfo]::new($payload)
     Need ($info.Exists -and (($info.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0)) 'exact non-reparse payload directory'
-    [void](Private-ACL $info $owner $true)
+    [void](Get-PrivateAclStamp $info $owner $true)
     $rows=@($info.EnumerateFileSystemInfos())
     Need ($rows.Count -eq 2) 'closed exact WIM data directory'
     foreach($row in $rows){
@@ -287,7 +287,7 @@ function Close-Payload([string]$payload,[string]$owner){
     }
 }
 
-function Private-Write([string]$path,[byte[]]$body){
+function Write-PrivateFile([string]$path,[byte[]]$body){
     [void](Parents $path)
     Need (![IO.File]::Exists($path) -and ![IO.Directory]::Exists($path)) 'absent private file'
     $file=[IO.FileInfo]::new($path)
@@ -302,10 +302,10 @@ function Private-Write([string]$path,[byte[]]$body){
         $stream.Write($body,0,$body.Length);$stream.Flush()
         if($body.Length -eq 0){Need ($stream.Length -eq 0 -and $stream.ReadByte() -eq -1) 'exact empty private stream'}
         else{Need ((Hex (Read-Held $stream $body.Length)) -ceq (Hex $body)) 'same private write readback'}
-        [void](Stamp $file);[void](Private-ACL $file $InputOwner $true)
+        [void](Stamp $file);[void](Get-PrivateAclStamp $file $InputOwner $true)
     }finally{$stream.Dispose()}
 }
-function Fresh-PrivateDirectory([string]$path){
+function New-PrivateDirectory([string]$path){
     [void](Parents $path)
     Need (![IO.Directory]::Exists($path) -and ![IO.File]::Exists($path)) 'absent private directory'
     $sid=[Security.Principal.SecurityIdentifier]::new($InputOwner)
@@ -317,19 +317,112 @@ function Fresh-PrivateDirectory([string]$path){
     }
     $d=[IO.FileSystemAclExtensions]::CreateDirectory($security,$path)
     Need ($d.Exists -and (($d.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0) -and @($d.EnumerateFileSystemInfos()).Count -eq 0) 'fresh empty non-reparse private directory'
-    [void](Private-ACL $d $InputOwner $true)
+    [void](Get-PrivateAclStamp $d $InputOwner $true)
 }
-function Capture-State($base){
+function New-CaptureState($base){
     $buffer=[byte[]]::new(4096);$memory=[IO.MemoryStream]::new()
     return [pscustomobject]@{base=$base;buffer=$buffer;memory=$memory;pending=$base.ReadAsync($buffer,0,$buffer.Length);eof=$false}
 }
-function Capture-Pump($state){
+function Read-CaptureChunk($state){
     if($state.eof -or !$state.pending.IsCompleted){return}
     $n=$state.pending.GetAwaiter().GetResult()
     if($n -eq 0){$state.eof=$true;return}
     Need ($n -gt 0 -and $n -le $state.buffer.Length -and $n -le 32768-$state.memory.Length) 'native capture bound'
     $state.memory.Write($state.buffer,0,$n)
     $state.pending=$state.base.ReadAsync($state.buffer,0,$state.buffer.Length)
+}
+# Own finite receipt shape. Never reflect on the ETS adapter or serialize an
+# arbitrary object graph. The original source result remains the sole receipt.
+function Assert-ReceiptBound([bool]$ok){
+    if(!$ok){throw [InvalidOperationException]::new('fixed primitive receipt bound')}
+}
+function Write-ReceiptValue([System.Text.Json.Utf8JsonWriter]$Writer,[object]$Value,[int]$Depth,[hashtable]$Budget){
+    Assert-ReceiptBound ($Depth -ge 0 -and $Depth -le 12 -and $Budget.nodes -lt 8192)
+    $Budget.nodes++
+    if($null -eq $Value){
+        $Writer.WriteNullValue()
+    }else{
+        $base=$Value.PSObject.BaseObject
+        Assert-ReceiptBound ($null -ne $base)
+        $kind=$base.GetType()
+        if($kind -eq [string]){
+            Assert-ReceiptBound ($base.Length -le 4096)
+            $Writer.WriteStringValue([string]$base)
+        }elseif($kind -eq [bool]){
+            $Writer.WriteBooleanValue([bool]$base)
+        }elseif($kind -in @([int16],[int32],[int64],[sbyte])){
+            $Writer.WriteNumberValue([long]$base)
+        }elseif($kind -in @([uint16],[uint32],[uint64],[byte])){
+            $Writer.WriteNumberValue([uint64]$base)
+        }elseif($kind -eq [Collections.Specialized.OrderedDictionary] -or $kind -eq [Collections.Hashtable]){
+            Assert-ReceiptBound ($base.Count -le 64)
+            $Writer.WriteStartObject()
+            foreach($key in $base.Keys){
+                Assert-ReceiptBound ($key -is [string] -and $key -cmatch '^[A-Za-z][A-Za-z0-9_]{0,63}$')
+                $Writer.WritePropertyName([string]$key)
+                Write-ReceiptValue $Writer ($base[$key]) ($Depth+1) $Budget
+            }
+            $Writer.WriteEndObject()
+        }elseif($kind -eq [object[]] -or $kind -eq [string[]]){
+            Assert-ReceiptBound ($base.Length -le 256)
+            $Writer.WriteStartArray()
+            foreach($element in $base){Write-ReceiptValue $Writer $element ($Depth+1) $Budget}
+            $Writer.WriteEndArray()
+        }else{throw [InvalidOperationException]::new('fixed primitive receipt type')}
+    }
+    # The output is bounded before a result is returned. A single bounded
+    # scalar write and writer buffering may transiently reserve more storage.
+    Assert-ReceiptBound ($Writer.BytesCommitted+$Writer.BytesPending -le 48000)
+}
+function ConvertTo-PrimitiveReceipt([object]$Record){
+    $memory=[IO.MemoryStream]::new()
+    $writer=$null
+    try{
+        $writer=[System.Text.Json.Utf8JsonWriter]::new($memory,[System.Text.Json.JsonWriterOptions]::new())
+        $budget=@{nodes=0}
+        Write-ReceiptValue $writer $Record 0 $budget
+        $writer.Flush()
+        Assert-ReceiptBound ($memory.Length -gt 0 -and $memory.Length -le 48000 -and $budget.nodes -le 8192)
+        return [Text.UTF8Encoding]::new($false,$true).GetString($memory.ToArray())
+    }finally{
+        if($null -ne $writer){$writer.Dispose()}
+        $memory.Dispose()
+    }
+}
+function Assert-ReceiptRefusal([object]$Record){
+    $refused=$false
+    try{$null=ConvertTo-PrimitiveReceipt $Record}
+    catch{
+        $errorText=$_.Exception.Message
+        $refused=$errorText -cin @('fixed primitive receipt bound','fixed primitive receipt type')
+    }
+    Assert-ReceiptBound $refused
+}
+function Test-PrimitiveReceipt(){
+    $wrapped=[System.Management.Automation.PSObject]::AsPSObject('synthetic')
+    $record=[ordered]@{wrapped=$wrapped;items=@(([long](-7)),([uint64]16),$true,$null,[ordered]@{quote='a"b'});nested=@{count=2}}
+    $raw=ConvertTo-PrimitiveReceipt $record
+    $doc=[System.Text.Json.JsonDocument]::Parse([string]$raw,[System.Text.Json.JsonDocumentOptions]::new())
+    try{
+        $r=$doc.RootElement;$items=$r.GetProperty('items')
+        Assert-ReceiptBound ($r.GetProperty('wrapped').GetString() -ceq 'synthetic' -and $items.GetArrayLength() -eq 5)
+        Assert-ReceiptBound ($items[0].GetInt64() -eq -7 -and $items[1].GetUInt64() -eq 16 -and $items[2].GetBoolean())
+        Assert-ReceiptBound ($items[3].ValueKind -eq [System.Text.Json.JsonValueKind]::Null -and $items[4].GetProperty('quote').GetString() -ceq 'a"b')
+        Assert-ReceiptBound ($r.GetProperty('nested').GetProperty('count').GetInt32() -eq 2)
+    }finally{$doc.Dispose()}
+    Assert-ReceiptRefusal ([Version]::new(1,2))
+    Assert-ReceiptRefusal ('x'*4097)
+    Assert-ReceiptRefusal ([object[]]::new(257))
+    $cycle=[ordered]@{link=$null};$cycle.link=$cycle
+    try{Assert-ReceiptRefusal $cycle}finally{$cycle.link=$null}
+    $long=[object[]]::new(16)
+    for($i=0;$i -lt $long.Length;$i++){$long[$i]='x'*4096}
+    Assert-ReceiptRefusal $long
+    [Console]::WriteLine('FLITZ_STOCK_DISM_PRIMITIVE_RECEIPT_CONTROL positive=1 refusals=5 source=ORIGINAL no_native_execution=YES')
+}
+try{Test-PrimitiveReceipt}catch{
+    [Console]::WriteLine('HOLD stock_dism_wim_metadata stage=receipt-control')
+    exit 78
 }
 try{
     Need ($IsWindows -and [Environment]::Is64BitProcess -and $PSVersionTable.PSVersion.ToString() -ceq '7.6.11' -and $ExecutionContext.SessionState.LanguageMode.ToString() -ceq 'FullLanguage' -and [string]::Equals($PSHOME,$root,[StringComparison]::OrdinalIgnoreCase)) 'exact stock hosted PowerShell engine'
@@ -354,14 +447,14 @@ try{
     Phase 'host-windows-roots'
     Need ([string]::Equals($env:SystemRoot,'C:\Windows',[StringComparison]::OrdinalIgnoreCase) -and [string]::Equals($env:windir,'C:\Windows',[StringComparison]::OrdinalIgnoreCase)) 'exact current Windows roots'
     Phase 'exact-held-engine'
-    $result.protectedDirectories=Protected-Directories
-    Pin-Engine 'pwsh.exe' 301344 'd654a4b483453f5dde56c8529100387e3996023dce1c4b414156fdc0cc44b734'
-    Pin-Engine 'pwsh.dll'
-    Pin-Engine 'System.Management.Automation.dll' 19674936 'f650c1e47a91991bb2abea37f1cbd3bc73c17d28c096d91f25896f37e0c34fcf'
-    Pin-Engine 'coreclr.dll'
-    Pin-Engine 'Modules\Microsoft.PowerShell.Security\Microsoft.PowerShell.Security.psd1'
-    Pin-Engine 'Microsoft.PowerShell.Security.dll'
-    Pin-Engine 'Modules\Microsoft.PowerShell.Security\Security.types.ps1xml'
+    $result.protectedDirectories=Get-ProtectedDirectorySet
+    Add-HeldEngineRole 'pwsh.exe' 301344 'd654a4b483453f5dde56c8529100387e3996023dce1c4b414156fdc0cc44b734'
+    Add-HeldEngineRole 'pwsh.dll'
+    Add-HeldEngineRole 'System.Management.Automation.dll' 19674936 'f650c1e47a91991bb2abea37f1cbd3bc73c17d28c096d91f25896f37e0c34fcf'
+    Add-HeldEngineRole 'coreclr.dll'
+    Add-HeldEngineRole 'Modules\Microsoft.PowerShell.Security\Microsoft.PowerShell.Security.psd1'
+    Add-HeldEngineRole 'Microsoft.PowerShell.Security.dll'
+    Add-HeldEngineRole 'Modules\Microsoft.PowerShell.Security\Security.types.ps1xml'
     Need ($held.Count -eq 7) 'exact seven held engine/module roles'
     $selectors=@('DOTNET_STARTUP_HOOKS','DOTNET_ADDITIONAL_DEPS','DOTNET_SHARED_STORE','CORECLR_ENABLE_PROFILING','CORECLR_PROFILER','CORECLR_PROFILER_PATH','CORECLR_PROFILER_PATH_32','CORECLR_PROFILER_PATH_64','COR_ENABLE_PROFILING','COR_PROFILER','COR_PROFILER_PATH','COR_PROFILER_PATH_32','COR_PROFILER_PATH_64','DEVPATH','__COMPAT_LAYER')
     foreach($n in $selectors){Need ([string]::IsNullOrEmpty([Environment]::GetEnvironmentVariable($n,'Process'))) 'named startup injection selector present'}
@@ -382,9 +475,9 @@ try{
             Need ($cert.Subject.Length -le 512 -and $cert.Issuer.Length -le 512 -and $cert.Subject -match '(?i)(^|,\s*)O=Microsoft Corporation(,|$)' -and $cert.Thumbprint -cmatch '^[0-9A-Fa-f]{40,64}$') 'Microsoft certificate subject metadata'
             $r.record.signer=[ordered]@{status='Valid';subject=$cert.Subject;issuer=$cert.Issuer;thumbprint=$cert.Thumbprint}
         }
-        Repeat-Role $r
+        Assert-RepeatedRole $r
     }
-    Same-Directories
+    Assert-ProtectedDirectorySet
     Phase 'stock-tool-and-dependency-admission'
     $toolRow=Admit $tool $true $true
     [void]$seen.Add($tool)
@@ -392,48 +485,48 @@ try{
         Need ($seen.Add($fixed)) 'unique fixed inbox imaging role'
         $queue.Enqueue([pscustomobject]@{path=$fixed;recurse=$fixed.StartsWith($sdk+'\',[StringComparison]::OrdinalIgnoreCase)})
     }
-    Resolve-Imports $toolRow
+    Resolve-ImportSet $toolRow
     while($queue.Count -ne 0){
         $item=$queue.Dequeue()
         $row=Admit $item.path $false $item.recurse
-        if($item.recurse){Resolve-Imports $row}
+        if($item.recurse){Resolve-ImportSet $row}
     }
     [Environment]::SetEnvironmentVariable('PSModulePath',$oldModulePath,'Process')
     Need ([string]::Equals($env:PSModulePath,$oldModulePath,[StringComparison]::Ordinal)) 'original module path restored before child'
     $lookupChanged=$false;$result.lookupRestored=$true
     Phase 'fresh-private-synthetic-payload'
-    Same-Directories
-    foreach($r in $held){Repeat-Role $r}
+    Assert-ProtectedDirectorySet
+    foreach($r in $held){Assert-RepeatedRole $r}
     $temp=[IO.Path]::GetFullPath($env:RUNNER_TEMP).TrimEnd('\')
     Need ([string]::Equals($temp,$env:RUNNER_TEMP.TrimEnd('\'),[StringComparison]::OrdinalIgnoreCase) -and [IO.Directory]::Exists($temp)) 'exact hosted private temp root'
     [void](Parents ([IO.Path]::Combine($temp,'fixed-boundary')))
     $stage=[IO.Path]::Combine($temp,'flitz-zip-dism-wim-synthetic-r1-'+[guid]::NewGuid().ToString('N'))
-    Fresh-PrivateDirectory $stage
+    New-PrivateDirectory $stage
     $stageDir=[IO.DirectoryInfo]::new($stage)
     $result.stage='OWNED_PRIVATE_EPHEMERAL'
     $payload=[IO.Path]::Combine($stage,'payload')
-    Fresh-PrivateDirectory $payload
+    New-PrivateDirectory $payload
     foreach($name in @('basic.wim','writer.wim')){
         $r=$expected[$name]
         $data=[Convert]::FromBase64String($r.data)
         Need ($data.Length -eq $r.bytes -and (Hex $data) -ceq $r.hash) 'exact authored binary source'
         $path=[IO.Path]::Combine($payload,$name)
-        Private-Write $path $data
-        $observed=Hold-Private $path $r.bytes $r.hash $InputOwner
+        Write-PrivateFile $path $data
+        $observed=Open-HeldPrivateRole $path $r.bytes $r.hash $InputOwner
         $result.payload+=@([ordered]@{name=$name;bytes=$r.bytes;sha256=$r.hash;stamp=$observed.stamp;aclSha256=$observed.aclSha256})
     }
     Need ($privateHeld.Count -eq 2) 'complete exact synthetic data roles'
     Close-Payload $payload $InputOwner
     $work=[IO.Path]::Combine($stage,'dism-metadata')
-    Fresh-PrivateDirectory $work
+    New-PrivateDirectory $work
     foreach($name in @('basic.wim','writer.wim')){
         Phase ('metadata-'+$name)
         $base=[IO.Path]::Combine($work,$name)
-        Fresh-PrivateDirectory $base
+        New-PrivateDirectory $base
         $tmp=[IO.Path]::Combine($base,'scratch')
-        Fresh-PrivateDirectory $tmp
+        New-PrivateDirectory $tmp
         $log=[IO.Path]::Combine($base,'dism.log')
-        Private-Write $log ([byte[]]::new(0))
+        Write-PrivateFile $log ([byte[]]::new(0))
         $image=[IO.Path]::Combine($payload,$name)
         $argv=@('/Get-ImageInfo',('/ImageFile:'+$image),'/Index:1','/English',('/LogPath:'+$log),'/LogLevel:1',('/ScratchDir:'+$tmp))
         $current=[ordered]@{name=$name;args=@('/Get-ImageInfo','/ImageFile:<owned synthetic>','/Index:1','/English','/LogPath:<owned log>','/LogLevel:1','/ScratchDir:<owned scratch>');launch='NO';pid=$null;birthUtcTicks=$null;directExit=$null;dualEOF=$false;directRetired=$false;directTerminationRequested=$false;directPostFailureWait=$null;capture=$null;metadata=$null;log=$null}
@@ -449,18 +542,18 @@ try{
         $current.launch='DIRECT_STARTED';$current.pid=$proc.Id
         $current.birthUtcTicks=$proc.StartTime.ToUniversalTime().Ticks.ToString([Globalization.CultureInfo]::InvariantCulture)
         $proc.StandardInput.Close()
-        $out=Capture-State $proc.StandardOutput.BaseStream;$err=Capture-State $proc.StandardError.BaseStream
+        $out=New-CaptureState $proc.StandardOutput.BaseStream;$err=New-CaptureState $proc.StandardError.BaseStream
         $timer=[Diagnostics.Stopwatch]::StartNew()
         while(!$proc.HasExited -or !$out.eof -or !$err.eof){
             Need ($timer.ElapsedMilliseconds -lt 60000) 'direct wait or EOF deadline'
-            Capture-Pump $out;Capture-Pump $err
+            Read-CaptureChunk $out;Read-CaptureChunk $err
             if(!$proc.HasExited -or !$out.eof -or !$err.eof){[Threading.Thread]::Sleep(10)}
         }
         Need ($proc.WaitForExit(0) -and $out.eof -and $err.eof) 'known direct retirement and both EOF'
         $current.directExit=$proc.ExitCode;$current.dualEOF=$true;$current.directRetired=$true
         $ob=$out.memory.ToArray();$eb=$err.memory.ToArray()
-        Private-Write ([IO.Path]::Combine($base,'direct.stdout')) $ob
-        Private-Write ([IO.Path]::Combine($base,'direct.stderr')) $eb
+        Write-PrivateFile ([IO.Path]::Combine($base,'direct.stdout')) $ob
+        Write-PrivateFile ([IO.Path]::Combine($base,'direct.stderr')) $eb
         $current.capture=[ordered]@{stdoutBytes=$ob.Length;stdoutSHA256=(Hex $ob);stderrBytes=$eb.Length;stderrSHA256=(Hex $eb)}
         Need ($ob.Length+$eb.Length -le 8192) 'bounded exact returned streams'
         Need ($current.directExit -eq 0 -and $eb.Length -eq 0) 'actual DISM metadata failed; raw retained'
@@ -479,14 +572,14 @@ try{
         $current.metadata=[ordered]@{index=1;name=$n[0].Groups[1].Value;logicalBytes=$size}
         $f=[IO.FileInfo]::new($log);$mark=Stamp $f;[void](Parents $log)
         Need ($f.Length -ge 0 -and $f.Length -le 1MB) 'bounded private DISM log'
-        $current.log=[ordered]@{bytes=$f.Length;stamp=$mark;aclSha256=(Private-ACL $f $InputOwner $true);content='NOT_READ'}
-        foreach($r in $privateHeld){Same-Private $r}
+        $current.log=[ordered]@{bytes=$f.Length;stamp=$mark;aclSha256=(Get-PrivateAclStamp $f $InputOwner $true);content='NOT_READ'}
+        foreach($r in $privateHeld){Assert-HeldPrivateRole $r}
         Close-Payload $payload $InputOwner
         $result.commands+=@($current);$result.current=$null
         $proc.Dispose();$proc=$null
     }
-    foreach($r in $held){Repeat-Role $r}
-    Same-Directories
+    foreach($r in $held){Assert-RepeatedRole $r}
+    Assert-ProtectedDirectorySet
     Need ($result.commands.Count -eq 2) 'both fixed metadata comparisons'
     $result.status='DIRECT_METADATA_COMPARISON_OBSERVED'
     Phase 'complete'
@@ -514,8 +607,11 @@ try{
     foreach($r in $privateHeld){$r.stream.Dispose()}
 }
 $result.dependencies=@($roles.ToArray());$result.contracts=@($contracts)
-$raw=[System.Text.Json.JsonSerializer]::Serialize([object]$result,[Collections.Specialized.OrderedDictionary],[System.Text.Json.JsonSerializerOptions]::new())
-if($null -ne $stageDir){Private-Write ([IO.Path]::Combine($stageDir.FullName,'dism-receipt.json')) ([Text.Encoding]::UTF8.GetBytes($raw+"`n"))}
+try{$raw=ConvertTo-PrimitiveReceipt $result}catch{
+    [Console]::WriteLine('HOLD stock_dism_wim_metadata stage=receipt-serialization')
+    exit 78
+}
+if($null -ne $stageDir){Write-PrivateFile ([IO.Path]::Combine($stageDir.FullName,'dism-receipt.json')) ([Text.Encoding]::UTF8.GetBytes($raw+"`n"))}
 Need ($raw.Length -le 48000) 'bounded returned receipt; full private receipt retained if stage created'
 [Console]::Out.WriteLine($raw)
 if($result.status -cne 'DIRECT_METADATA_COMPARISON_OBSERVED'){exit 1}
