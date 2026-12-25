@@ -1,0 +1,383 @@
+name: GitHub Remote Resolver Qualification
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_main:
+        description: Exact current main commit approved for the stock mock qualification
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  qualify-stock-mock:
+    runs-on: windows-2025
+    timeout-minutes: 5
+    env:
+      EXPECTED_HEAD: ${{ inputs.expected_main }}
+    steps:
+      - name: Validate exact credential-free resolver only
+        shell: pwsh
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          $phase = 'provider-admission'
+          $child = $null
+          $handles = [System.Collections.Generic.List[IO.FileStream]]::new()
+          function Need([bool]$ok, [string]$predicate) {
+              if (-not $ok) { throw [InvalidOperationException]::new($predicate) }
+          }
+          function Digest([byte[]]$bytes) {
+              return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
+          }
+          function Exact-Bytes([string]$text, [int]$extent, [string]$sha) {
+              $encoding = [Text.UTF8Encoding]::new($false, $true)
+              $text = $text.Replace("`r`n", "`n")
+              [byte[]]$raw = $encoding.GetBytes($text)
+              if ($raw.Length -ne $extent) { [byte[]]$raw = $encoding.GetBytes($text + "`n") }
+              Need ($raw.Length -eq $extent -and (Digest $raw) -ceq $sha) 'source-exact-bytes'
+              return ,$raw
+          }
+          function File-Stamp([IO.FileInfo]$info) {
+              $info.Refresh()
+              Need ($info.Exists -and !$info.Attributes.HasFlag([IO.FileAttributes]::ReparsePoint)) 'regular-file'
+              return "$($info.Length):$($info.CreationTimeUtc.Ticks):$($info.LastWriteTimeUtc.Ticks):$($info.Attributes)"
+          }
+          function Hash-Held([IO.FileStream]$stream, [int]$extent, [string]$sha) {
+              Need ($stream.Length -eq $extent) 'held-file-extent'
+              $stream.Position = 0
+              $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)).ToLowerInvariant()
+              Need ($stream.Length -eq $extent -and $digest -ceq $sha) 'held-file-digest'
+              $stream.Position = 0
+          }
+          function Parent-Chain([string]$path) {
+              $parent = [IO.DirectoryInfo]::new([IO.Path]::GetDirectoryName($path))
+              for ($i = 0; $null -ne $parent; $i++) {
+                  Need ($i -lt 32 -and $parent.Exists -and
+                      !$parent.Attributes.HasFlag([IO.FileAttributes]::ReparsePoint)) 'parent-chain'
+                  $parent = $parent.Parent
+              }
+          }
+          function New-Role([string]$path, [byte[]]$raw, [string]$sha, [string]$owner) {
+              Parent-Chain $path
+              $stream = [IO.FileStream]::new($path, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
+              try { $stream.Write($raw, 0, $raw.Length); $stream.Flush($true) }
+              finally { $stream.Dispose() }
+              $info = [IO.FileInfo]::new($path)
+              $stamp = File-Stamp $info
+              Need ([IO.FileSystemAclExtensions]::GetAccessControl($info).GetOwner(
+                  [Security.Principal.SecurityIdentifier]).Value -ceq $owner) 'owned-source-role'
+              $stream = [IO.File]::Open($path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+              $handles.Add($stream)
+              Hash-Held $stream $raw.Length $sha
+              Need ((File-Stamp $info) -ceq $stamp) 'source-role-stamp'
+              return @{ stream = $stream; info = $info; stamp = $stamp; extent = $raw.Length; sha = $sha }
+          }
+          function Repeat-Role($role) {
+              Parent-Chain $role.info.FullName
+              Need ((File-Stamp $role.info) -ceq $role.stamp) 'source-role-repeat'
+              Hash-Held $role.stream $role.extent $role.sha
+          }
+          function New-Capture([IO.Stream]$stream,[int]$cap){
+              return @{stream=$stream;cap=$cap;buffer=[byte[]]::new($cap+1);scratch=[byte[]]::new(8192);
+                  count=0;overflow=$false;done=$false;pending=$null;discard=$false}
+          }
+          function Capture-Step($c){
+              if($c.done){return}
+              if($null -eq $c.pending){
+                  if($c.overflow){
+                      $c.discard=$true
+                      $c.pending=$c.stream.ReadAsync($c.scratch,0,$c.scratch.Length)
+                  }else{
+                      $c.discard=$false
+                      $c.pending=$c.stream.ReadAsync($c.buffer,$c.count,$c.buffer.Length-$c.count)
+                  }
+                  return
+              }
+              if(!$c.pending.IsCompleted){return}
+              $n=$c.pending.GetAwaiter().GetResult()
+              $c.pending=$null
+              if($n -eq 0){$c.done=$true;return}
+              if(!$c.discard){
+                  $c.count+=$n
+                  Need ($c.count -le $c.buffer.Length) 'capture arithmetic'
+                  if($c.count -gt $c.cap){$c.overflow=$true}
+              }
+          }
+          function Check-Provider {
+              Need ($env:GITHUB_ACTIONS -ceq 'true' -and $env:RUNNER_ENVIRONMENT -ceq 'github-hosted' -and
+                  $env:RUNNER_OS -ceq 'Windows' -and $env:RUNNER_ARCH -ceq 'X64') 'standard-provider'
+              Need ($env:GITHUB_EVENT_NAME -ceq 'workflow_dispatch' -and $env:GITHUB_REPOSITORY -ceq 'strmt7/FlitzZip' -and
+                  $env:GITHUB_REF -ceq 'refs/heads/main' -and $env:GITHUB_RUN_ATTEMPT -ceq '1') 'owner-manual-main'
+              Need ($env:GITHUB_ACTOR -ceq 'strmt7' -and $env:GITHUB_TRIGGERING_ACTOR -ceq 'strmt7' -and
+                  $env:GITHUB_SHA -cmatch '\A[a-f0-9]{40}\z' -and $env:GITHUB_SHA -ceq $env:EXPECTED_HEAD -and
+                  $env:GITHUB_SHA -ceq $env:GITHUB_WORKFLOW_SHA) 'head-binding'
+              Need ($env:GITHUB_WORKFLOW_REF -ceq
+                  'strmt7/FlitzZip/.github/workflows/github-remote-resolver-qualification.yml@refs/heads/main') 'workflow-ref'
+              Need ($env:ImageVersion -ceq '20261213.340.1' -and $PSVersionTable.PSEdition -ceq 'Core' -and
+                  $PSVersionTable.PSVersion.ToString() -ceq '7.6.11') 'stock-image-version'
+              Need (![Environment]::GetEnvironmentVariable('GH_TOKEN') -and
+                  ![Environment]::GetEnvironmentVariable('GITHUB_TOKEN')) 'no-account-token'
+              Need ($env:GITHUB_RUN_ID -cmatch '\A[0-9]{1,32}\z') 'provider-run'
+          }
+          function Classify-Child([byte[]]$bytes) {
+              $text = [Text.UTF8Encoding]::new($false, $true).GetString($bytes)
+              $fixed = [ordered]@{
+                  'Unexpected mocked Git command.' = 'mock-command'
+                  'Unexpected fixed repository result.' = 'mock-result'
+                  'Unexpected fixed refusal.' = 'mock-refusal'
+                  'Malformed remote or override admitted.' = 'unsafe-admission'
+                  'Rejected remote leaked.' = 'remote-diagnostic'
+                  'Rejected override leaked.' = 'override-diagnostic'
+                  'Override touched Git.' = 'override-called-git'
+                  'Wrong exact mock Git call count.' = 'mock-count'
+              }
+              foreach ($entry in $fixed.GetEnumerator()) {
+                  if ($text.Contains($entry.Key)) { return $entry.Value }
+              }
+              if ($text.Contains('PSSecurityException') -and
+                  ($text.Contains('running scripts is disabled') -or $text.Contains('not digitally signed'))) {
+                  return 'stock-execution-policy-refusal'
+              }
+              return 'UNASSESSED'
+          }
+          $result = [ordered]@{schema='FLITZ_GITHUB_REMOTE_RESOLVER_HOSTED_R1';state='HOLD';phase=$phase;
+              childExit='UNASSESSED';dualEof='UNASSESSED';rc=$null;stdoutBytes=$null;stdoutSha=$null;
+              stderrBytes=$null;stderrSha=$null;failure='UNASSESSED';sourceRepeat=$false;fixtureOnly=$true;network='NO';git='MOCK_ONLY'}
+          try {
+              Check-Provider
+              $phase = 'stock-parent'
+              $engine = 'C:\Program Files\PowerShell\7\pwsh.exe'
+              $self = [Diagnostics.Process]::GetCurrentProcess()
+              try { Need ($self.MainModule.FileName -ieq $engine) 'ordinary-stock-parent' }
+              finally { $self.Dispose() }
+              Parent-Chain $engine
+              $engineInfo = [IO.FileInfo]::new($engine)
+              $engineStamp = File-Stamp $engineInfo
+              Need ($engineInfo.Length -gt 0 -and $engineInfo.Length -le 10485760) 'stock-engine-extent'
+              $engineStream = [IO.File]::Open($engine, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+              $handles.Add($engineStream)
+              $engineSha = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($engineStream)).ToLowerInvariant()
+              $engineStream.Position = 0
+              $phase = 'exact-private-source'
+              $resolverText = @'
+          # Purpose: Resolve a credential-free GitHub repository consistently for audit and workflow tools.
+          # Inputs: Optional owner/repo override and the absolute repository checkout root.
+          # Outputs: Returns owner/repo or throws without exposing rejected remote text.
+          function Resolve-GitHubRepository {
+              param([string]$Repository, [Parameter(Mandatory = $true)][string]$RepositoryRoot)
+          
+              # Use absolute anchors so a trailing newline cannot become part of a remote or override.
+              $slugPattern = '\A(?<owner>[A-Za-z0-9_.-]+)/(?<repo>[A-Za-z0-9_.-]+)\z'
+              if (-not [string]::IsNullOrWhiteSpace($Repository)) {
+                  $parsed = [regex]::Match($Repository, $slugPattern)
+                  if (-not $parsed.Success -or $parsed.Groups['owner'].Value -in @('.', '..') -or
+                      $parsed.Groups['repo'].Value -in @('.', '..')) {
+                      throw 'Repository must use owner/repo form.'
+                  }
+                  return $Repository
+              }
+          
+              $remote = (git -C $RepositoryRoot config --get remote.origin.url)
+              if ($LASTEXITCODE -ne 0) {
+                  throw 'Cannot resolve GitHub repository because reading remote.origin.url failed.'
+              }
+              if ($null -eq $remote -or ($remote -is [string] -and [string]::IsNullOrWhiteSpace($remote))) {
+                  throw 'Cannot resolve GitHub repository because remote.origin.url is unset.'
+              }
+          
+              # Admit only a complete explicit transport prefix. No arbitrary HTTPS userinfo,
+              # SSH user, port, query, fragment, or URL normalization can introduce a slug.
+              if ($remote -is [string]) {
+                  $remoteSlugPattern = '\A(?<owner>[A-Za-z0-9_.-]+)/(?<repo>[A-Za-z0-9_.-]+?)(?i:\.git)?\z'
+                  foreach ($prefix in @('https://github.com/', 'ssh://git@github.com/', 'git@github.com:')) {
+                      if ($remote.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+                          $parsed = [regex]::Match($remote.Substring($prefix.Length), $remoteSlugPattern)
+                          if ($parsed.Success -and $parsed.Groups['owner'].Value -notin @('.', '..') -and
+                              $parsed.Groups['repo'].Value -notin @('.', '..')) {
+                              return $parsed.Groups['owner'].Value + '/' + $parsed.Groups['repo'].Value
+                          }
+                          break
+                      }
+                  }
+              }
+              throw 'Cannot parse GitHub repository from remote.origin.url; use a credential-free GitHub remote or explicit owner/repo.'
+          }
+          '@
+              $fixtureText = @'
+          param([Parameter(Mandatory = $true)][string]$ResolverFile)
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          . $ResolverFile
+          $script:RemoteText = $null
+          $script:RemoteRc = 0
+          $script:RemoteCalls = 0
+          function git {
+              if ($args.Count -ne 5 -or $args[0] -ne '-C' -or $args[1] -ne 'C:\fixture' -or
+                  ($args[2..4] -join ' ') -ne 'config --get remote.origin.url') {
+                  throw 'Unexpected mocked Git command.'
+              }
+              $script:RemoteCalls += 1
+              $global:LASTEXITCODE = $script:RemoteRc
+              return $script:RemoteText
+          }
+          function Require-Resolution([string]$Expected, [string]$Override = '') {
+              $observed = Resolve-GitHubRepository -Repository $Override -RepositoryRoot 'C:\fixture'
+              if ($observed -cne $Expected) { throw 'Unexpected fixed repository result.' }
+          }
+          function Require-Refusal([string]$Expected, [string]$Override = '') {
+              $rejected = $false
+              try { $null = Resolve-GitHubRepository -Repository $Override -RepositoryRoot 'C:\fixture' }
+              catch {
+                  if (-not $_.Exception.Message.Contains($Expected)) { throw 'Unexpected fixed refusal.' }
+                  if ($script:RemoteText -is [string] -and -not [string]::IsNullOrEmpty($script:RemoteText) -and
+                      $_.Exception.Message.Contains($script:RemoteText)) { throw 'Rejected remote leaked.' }
+                  if ($Override -and $_.Exception.Message.Contains($Override)) { throw 'Rejected override leaked.' }
+                  $rejected = $true
+              }
+              if (-not $rejected) { throw 'Malformed remote or override admitted.' }
+          }
+          $positive = @('https://github.com/fixture/repository.git', 'https://github.com/fixture/repository',
+              'git@github.com:fixture/repository.git', 'ssh://git@github.com/fixture/repository.git',
+              'HTTPS://GITHUB.COM/fixture/repository.GIT')
+          foreach ($value in $positive) {
+              $script:RemoteText = $value
+              Require-Resolution 'fixture/repository'
+          }
+          $negative = @('https://examplegithub.com/fixture/repository.git', 'https://github.com.bad.invalid/fixture/repository.git',
+              ('https://' + 'fixture-user:fixture-value' + '@github.com/fixture/repository.git'),
+              'https://github.com/./repository', 'https://github.com/fixture/..',
+              'https://github.com/fixture/repository.git?query=1', 'https://github.com:443/fixture/repository.git',
+              'ssh://other@github.com/fixture/repository.git', 'git@github.com:fixture/repository/extra',
+              "https://github.com/fixture/repository.git`n", "https://github.com/fixture/repository.git`r")
+          foreach ($value in $negative) {
+              $script:RemoteText = $value
+              Require-Refusal 'Cannot parse GitHub repository'
+          }
+          $script:RemoteText = 'https://github.com/fixture/repository.git'
+          $beforeOverride = $script:RemoteCalls
+          Require-Resolution 'fixture/repository.git' 'fixture/repository.git'
+          foreach ($value in @('fixture/..', './repository', "fixture/repository`n", 'fixture/repository/extra')) {
+              Require-Refusal 'Repository must use owner/repo form.' $value
+          }
+          if ($script:RemoteCalls -ne $beforeOverride) { throw 'Override touched Git.' }
+          $script:RemoteRc = 1
+          Require-Refusal 'reading remote.origin.url failed'
+          $script:RemoteRc = 0
+          $script:RemoteText = ''
+          Require-Refusal 'remote.origin.url is unset'
+          $script:RemoteText = @('https://github.com/fixture/repository.git', 'extra')
+          Require-Refusal 'Cannot parse GitHub repository'
+          if ($script:RemoteCalls -ne 19) { throw 'Wrong exact mock Git call count.' }
+          '@
+              $fixtureText += "`n" + "Write-Output 'FLITZ_GITHUB_REMOTE_RESOLVER_R1 positive=5 negative=11 override_positive=1 " +
+                  "override_negative=4 status=3 mocks=19 remote_network=NO'"
+              [byte[]]$resolver = Exact-Bytes $resolverText 2354 'caece9c1bcfa91c9342aaa51379aa49f40c1f55aaa5cff621b73284e276ed63e'
+              [byte[]]$fixture = Exact-Bytes $fixtureText 3491 'ebac715e3d94a821807bf6133cf016eb86cf458e4099c24243486350b496d256'
+              $temp = [IO.Path]::GetFullPath($env:RUNNER_TEMP).TrimEnd('\')
+              $stage = [IO.Path]::GetFullPath([IO.Path]::Combine($temp, 'flitz-zip-remote-resolver-' + $env:GITHUB_RUN_ID))
+              Need ([IO.Path]::GetDirectoryName($stage) -ieq $temp -and ![IO.Directory]::Exists($stage) -and
+                  ![IO.File]::Exists($stage)) 'fresh-provider-stage'
+              Parent-Chain ([IO.Path]::Combine($temp, 'exact-stage-role'))
+              $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User
+              $acl = [Security.AccessControl.DirectorySecurity]::new()
+              $acl.SetOwner($sid)
+              $acl.SetAccessRuleProtection($true, $false)
+              $inherit = [Security.AccessControl.InheritanceFlags]::ContainerInherit -bor
+                  [Security.AccessControl.InheritanceFlags]::ObjectInherit
+              foreach ($principal in @($sid, [Security.Principal.SecurityIdentifier]::new('S-1-5-18'))) {
+                  $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($principal,
+                      [Security.AccessControl.FileSystemRights]::FullControl, $inherit,
+                      [Security.AccessControl.PropagationFlags]::None, [Security.AccessControl.AccessControlType]::Allow))
+              }
+              $directory = [IO.FileSystemAclExtensions]::CreateDirectory($acl, $stage)
+              $observedAcl = [IO.FileSystemAclExtensions]::GetAccessControl($directory)
+              Need ($observedAcl.AreAccessRulesProtected -and
+                  $observedAcl.GetOwner([Security.Principal.SecurityIdentifier]).Value -ceq $sid.Value) 'private-stage-acl'
+              $rules = @($observedAcl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]))
+              Need ($rules.Count -eq 2) 'private-stage-rules'
+              foreach ($rule in $rules) {
+                  Need ($rule.IdentityReference.Value -in @($sid.Value, 'S-1-5-18') -and
+                      $rule.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow -and
+                      $rule.FileSystemRights -eq [Security.AccessControl.FileSystemRights]::FullControl -and
+                      !$rule.IsInherited) 'private-stage-rule'
+              }
+              $resolverRole = New-Role ([IO.Path]::Combine($stage, 'resolver.ps1')) $resolver (Digest $resolver) $sid.Value
+              $fixtureRole = New-Role ([IO.Path]::Combine($stage, 'fixture.ps1')) $fixture (Digest $fixture) $sid.Value
+              $phase = 'stock-parser'
+              foreach ($role in @($resolverRole, $fixtureRole)) {
+                  $tokens = $null
+                  $errors = $null
+                  [void][System.Management.Automation.Language.Parser]::ParseFile($role.info.FullName, [ref]$tokens, [ref]$errors)
+                  Need ($errors.Count -eq 0) 'exact-stock-parse'
+                  Repeat-Role $role
+              }
+              $phase = 'stock-mock-child'
+              $si = [Diagnostics.ProcessStartInfo]::new()
+              $si.FileName = $engine
+              foreach ($arg in @('-NoLogo', '-NoProfile', '-NonInteractive', '-File', $fixtureRole.info.FullName,
+                  '-ResolverFile', $resolverRole.info.FullName)) { $si.ArgumentList.Add($arg) }
+              $si.UseShellExecute = $false
+              $si.WorkingDirectory = $stage
+              $si.RedirectStandardInput = $true
+              $si.RedirectStandardOutput = $true
+              $si.RedirectStandardError = $true
+              $si.CreateNoWindow = $true
+              $si.Environment['PATH'] = 'C:\Program Files\PowerShell\7;C:\Windows\System32;C:\Windows'
+              $si.Environment['PSModulePath'] = 'C:\Program Files\PowerShell\7\Modules'
+              foreach ($selector in @('DOTNET_STARTUP_HOOKS', 'DOTNET_ADDITIONAL_DEPS', 'DOTNET_SHARED_STORE',
+                  'CORECLR_ENABLE_PROFILING', 'CORECLR_PROFILER', 'CORECLR_PROFILER_PATH', 'COR_ENABLE_PROFILING',
+                  'COR_PROFILER', 'COR_PROFILER_PATH')) {
+                  Need (!$si.Environment.ContainsKey($selector) -or [string]::IsNullOrEmpty($si.Environment[$selector])) 'startup-selector'
+              }
+              $watch = [Diagnostics.Stopwatch]::StartNew()
+              $child = [Diagnostics.Process]::Start($si)
+              Need ($null -ne $child) 'direct-child'
+              $child.StandardInput.Close()
+              $stdout = New-Capture $child.StandardOutput.BaseStream 2048
+              $stderr = New-Capture $child.StandardError.BaseStream 2048
+              while ($true) {
+                  Capture-Step $stdout
+                  Capture-Step $stderr
+                  if ($child.HasExited -and $stdout.done -and $stderr.done) { break }
+                  Need ($watch.ElapsedMilliseconds -lt 45000) 'unknown-retirement'
+                  [Threading.Thread]::Sleep(3)
+              }
+              $result.childExit = 'OBSERVED'
+              $result.dualEof = 'OBSERVED'
+              $result.rc = $child.ExitCode
+              $phase = 'retired-source-repeat'
+              Repeat-Role $resolverRole
+              Repeat-Role $fixtureRole
+              Need ((File-Stamp $engineInfo) -ceq $engineStamp) 'stock-engine-repeat'
+              Hash-Held $engineStream $engineInfo.Length $engineSha
+              Need (@($directory.GetFileSystemInfos()).Count -eq 2) 'closed-stage'
+              $result.sourceRepeat = $true
+              Need (!$stdout.overflow -and !$stderr.overflow) 'bounded-streams'
+              [byte[]]$ob = [byte[]]::new($stdout.count)
+              [byte[]]$eb = [byte[]]::new($stderr.count)
+              [Array]::Copy($stdout.buffer, $ob, $stdout.count)
+              [Array]::Copy($stderr.buffer, $eb, $stderr.count)
+              $result.stdoutBytes = $ob.Length
+              $result.stderrBytes = $eb.Length
+              $result.stdoutSha = Digest $ob
+              $result.stderrSha = Digest $eb
+              $result.failure = Classify-Child $eb
+              $phase = 'exact-result'
+              $expected = 'FLITZ_GITHUB_REMOTE_RESOLVER_R1 positive=5 negative=11 override_positive=1 ' +
+                  'override_negative=4 status=3 mocks=19 remote_network=NO'
+              $observed = [Text.UTF8Encoding]::new($false, $true).GetString($ob)
+              Need ($result.rc -eq 0 -and $eb.Length -eq 0 -and
+                  ($observed -ceq ($expected + "`n") -or $observed -ceq ($expected + "`r`n"))) 'exact-mock-marker'
+              $result.state = 'OBSERVED'
+              $result.failure = 'NONE'
+          } catch {
+              $result.state = 'HOLD'
+          } finally {
+              $result.phase = $phase
+              foreach ($handle in $handles) { $handle.Dispose() }
+              if ($null -ne $child) { $child.Dispose() }
+              Write-Output ('FLITZ_GITHUB_REMOTE_RESOLVER_HOSTED_R1 ' + (ConvertTo-Json -InputObject $result -Depth 4 -Compress))
+          }
+          if ($result.state -cne 'OBSERVED') { exit 78 }
