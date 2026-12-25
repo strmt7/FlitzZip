@@ -192,6 +192,42 @@ class SameJobObserverPureTests(unittest.TestCase):
                     actor.check_assets_observed(path, {"authored.dll"})
                 self.assertEqual(actor.PHASE, phase)
 
+    def test_exact_store_scope_refusal(self):
+        toolroot = Path("/private-synthetic-tools")
+        sdk = Path("/private-synthetic-sdk")
+        top = toolroot / ".store" / actor.known.PACKAGE_ID / actor.known.PACKAGE_VERSION
+        install = top / actor.known.PACKAGE_ID / actor.known.PACKAGE_VERSION
+        self.assertEqual(actor.store_scope(install / "authored.dll", toolroot, top, install), "producer-install-store")
+        for path, phase in (
+            (top / "project.assets.ridpackage.json", "producer-install-store-rid-assets"),
+            (top / "other" / "authored", "producer-install-store-top-extra"),
+            (toolroot / ".store" / "other" / "authored", "producer-install-store-other-store"),
+            (toolroot / "authored", "producer-install-store-root-file"),
+            (toolroot / "other" / "authored", "producer-install-store-other-tree"),
+        ):
+            self.assertEqual(actor.store_scope(path, toolroot, top, install), phase)
+            roster = {
+                "devskim": (1, "a" * 64),
+                (top / "project.assets.json").relative_to(toolroot).as_posix(): (2, "b" * 64),
+                path.relative_to(toolroot).as_posix(): (3, "c" * 64),
+            }
+            projection = SimpleNamespace(closures={"net10.0": ()})
+            argv = (toolroot, sdk, actor.package, projection, {}, b"", Path("/private-synthetic-feed"), b"")
+            with (
+                self.subTest(phase=phase),
+                mock.patch.object(actor, "PHASE", "host"),
+                mock.patch.object(actor.known, "inventory", side_effect=[roster, {}, {}, {}]),
+                mock.patch.object(actor, "check_assets_observed"),
+                mock.patch.object(actor.package, "match_installed", side_effect=[97, 97, 101]),
+                mock.patch.object(actor.known, "elf_x64") as elf,
+                self.assertRaises(ValueError),
+            ):
+                try:
+                    actor.check_install_observed(*argv)
+                finally:
+                    self.assertEqual(actor.PHASE, phase)
+                    elf.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()
