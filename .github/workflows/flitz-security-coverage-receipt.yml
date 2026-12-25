@@ -102,10 +102,10 @@ jobs:
                    and workspace.stat().st_uid==os.geteuid() and not workspace.is_relative_to(temporary) and not temporary.is_relative_to(workspace))
               return workspace,temporary
           PINS={
-              "flitz_security_coverage.py":(14723,"de2e2efd661335caea097106c5ce9574595497fd3450689d0ff4497a000e2aca"),
-              "test_flitz_security_coverage.py":(12103,"545b80fb2ff0631806b07852f750fe4dfdee806ed566bff5cf1f15aa6352ec1d"),
-              "flitz_native_coverage_hosted.py":(23348,"876bf7a27a6afef53ac801dfc342ba0ec73ddc43235321489d63897598f962c3"),
-              "test_flitz_native_coverage_hosted.py":(8862,"17306d2d0338d3fc6e03766f22a83480c448b6adcc6f7b3822eea48b5754eaa0"),
+              "flitz_security_coverage.py":(17471,"e5b42e9d781ad35b0fba3fa9285121875d368350692b5ec56867b19cefc4e668"),
+              "test_flitz_security_coverage.py":(15028,"8529748ad3781b445c12b808a6ef092f0c23ec46476f664c771c6231c4e73dc4"),
+              "flitz_native_coverage_hosted.py":(28351,"25335932c6678a93a2c5588c968ee49eb2df4a0dcf42731a305009545f38626a"),
+              "test_flitz_native_coverage_hosted.py":(10637,"24aa8de950eaed3c1ce1c06f0ca51c32a5aa58e6f0245fd1a02e357cf0a72026"),
           }
           import contextlib,io,json,re
           def put(path,b):
@@ -186,10 +186,10 @@ jobs:
                    and workspace.stat().st_uid==os.geteuid() and not workspace.is_relative_to(temporary) and not temporary.is_relative_to(workspace))
               return workspace,temporary
           PINS={
-              "flitz_security_coverage.py":(14723,"de2e2efd661335caea097106c5ce9574595497fd3450689d0ff4497a000e2aca"),
-              "test_flitz_security_coverage.py":(12103,"545b80fb2ff0631806b07852f750fe4dfdee806ed566bff5cf1f15aa6352ec1d"),
-              "flitz_native_coverage_hosted.py":(23348,"876bf7a27a6afef53ac801dfc342ba0ec73ddc43235321489d63897598f962c3"),
-              "test_flitz_native_coverage_hosted.py":(8862,"17306d2d0338d3fc6e03766f22a83480c448b6adcc6f7b3822eea48b5754eaa0"),
+              "flitz_security_coverage.py":(17471,"e5b42e9d781ad35b0fba3fa9285121875d368350692b5ec56867b19cefc4e668"),
+              "test_flitz_security_coverage.py":(15028,"8529748ad3781b445c12b808a6ef092f0c23ec46476f664c771c6231c4e73dc4"),
+              "flitz_native_coverage_hosted.py":(28351,"25335932c6678a93a2c5588c968ee49eb2df4a0dcf42731a305009545f38626a"),
+              "test_flitz_native_coverage_hosted.py":(10637,"24aa8de950eaed3c1ce1c06f0ca51c32a5aa58e6f0245fd1a02e357cf0a72026"),
           }
           import contextlib,io,json,re
           def put(path,b):
@@ -270,10 +270,10 @@ jobs:
                    and workspace.stat().st_uid==os.geteuid() and not workspace.is_relative_to(temporary) and not temporary.is_relative_to(workspace))
               return workspace,temporary
           PINS={
-              "flitz_security_coverage.py":(14723,"de2e2efd661335caea097106c5ce9574595497fd3450689d0ff4497a000e2aca"),
-              "test_flitz_security_coverage.py":(12103,"545b80fb2ff0631806b07852f750fe4dfdee806ed566bff5cf1f15aa6352ec1d"),
-              "flitz_native_coverage_hosted.py":(23348,"876bf7a27a6afef53ac801dfc342ba0ec73ddc43235321489d63897598f962c3"),
-              "test_flitz_native_coverage_hosted.py":(8862,"17306d2d0338d3fc6e03766f22a83480c448b6adcc6f7b3822eea48b5754eaa0"),
+              "flitz_security_coverage.py":(17471,"e5b42e9d781ad35b0fba3fa9285121875d368350692b5ec56867b19cefc4e668"),
+              "test_flitz_security_coverage.py":(15028,"8529748ad3781b445c12b808a6ef092f0c23ec46476f664c771c6231c4e73dc4"),
+              "flitz_native_coverage_hosted.py":(28351,"25335932c6678a93a2c5588c968ee49eb2df4a0dcf42731a305009545f38626a"),
+              "test_flitz_native_coverage_hosted.py":(10637,"24aa8de950eaed3c1ce1c06f0ca51c32a5aa58e6f0245fd1a02e357cf0a72026"),
           }
           try:
               workspace,temporary=runtime()
