@@ -218,9 +218,9 @@ struct ManifestOutput {
 // Output types other than regular files still follow the existing traversal and publication rules.
 ManifestOutput observe_manifest_output(const std::filesystem::path& output) {
 #ifdef _WIN32
-    ManifestOutput target{.path = std::filesystem::path(windows_api_path(output))};
+    ManifestOutput target{.path = std::filesystem::path(windows_api_path(output)), .identity = {}};
 #else
-    ManifestOutput target{.path = std::filesystem::absolute(output).lexically_normal()};
+    ManifestOutput target{.path = std::filesystem::absolute(output).lexically_normal(), .identity = {}};
 #endif
     std::error_code error;
     const auto status = std::filesystem::symlink_status(target.path, error);
@@ -308,6 +308,7 @@ void add_path(Manifest& manifest, const std::filesystem::path& path, std::filesy
             .archive_path = archive_path,
             .directory = true,
             .size = 0,
+            .identity = {},
         });
         std::vector<std::filesystem::path> children;
         for (const auto& child : std::filesystem::directory_iterator(path)) {

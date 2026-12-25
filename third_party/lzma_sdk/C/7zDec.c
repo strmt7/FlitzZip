@@ -16,7 +16,16 @@
 #include "Delta.h"
 #include "LzmaDec.h"
 #include "Lzma2Dec.h"
-#include "miniz_tinfl.h"
+/* The full Miniz header defines the platform bit-buffer configuration before
+   the low-level declarations. Only the native tinfl API is used here. */
+#ifndef MINIZ_NO_ZLIB_COMPATIBLE_NAMES
+#define MINIZ_NO_ZLIB_COMPATIBLE_NAMES
+#endif
+#include "miniz.h"
+#if !defined(MINIZ_HAS_64BIT_REGISTERS) || !defined(TINFL_USE_64BIT_BITBUF) || \
+    MINIZ_HAS_64BIT_REGISTERS != TINFL_USE_64BIT_BITBUF
+#error "Miniz decoder state requires one shared platform configuration."
+#endif
 #ifdef Z7_PPMD_SUPPORT
 #include "Ppmd7.h"
 #endif

@@ -544,6 +544,33 @@ TEST_CASE(sevenzip_inspection_cancels_and_releases_source) {
     std::filesystem::remove_all(root);
 }
 
+// A stateful checkpoint remains owned by the caller across separate native open phases.
+TEST_CASE(sevenzip_inspection_preserves_original_checkpoint_state) {
+    const flitzzip_test::ScopedTestDirectory root{test_temp_dir("sevenzip-inspection-state")};
+    const auto archive = root.path / "sample.7z";
+    write_7z_fixture(archive);
+    struct Observer {
+        unsigned calls = 0;
+        void operator()() {
+            ++calls;
+        }
+    };
+    const flitzzip::ProgressCheckpoint checkpoint = Observer{};
+    const auto first = flitzzip::inspect_7z(archive, checkpoint);
+    const auto first_calls = checkpoint.target<Observer>()->calls;
+    REQUIRE_TRUE(first_calls > 2U);
+    REQUIRE_EQ(first.members.size(), 1U);
+    REQUIRE_EQ(first.members[0].path, "nested/payload.txt");
+    REQUIRE_EQ(first.members[0].size, std::string_view("sevenzip payload").size());
+    const auto second = flitzzip::inspect_7z(archive, checkpoint);
+    REQUIRE_EQ(checkpoint.target<Observer>()->calls, first_calls * 2U);
+    REQUIRE_EQ(second.archive_bytes, first.archive_bytes);
+    REQUIRE_EQ(second.declared_output_bytes, first.declared_output_bytes);
+    REQUIRE_EQ(second.members.size(), first.members.size());
+    REQUIRE_EQ(second.members[0].path, first.members[0].path);
+    REQUIRE_EQ(second.members[0].size, first.members[0].size);
+}
+
 // Interrupt an SDK input callback with a stateful observer, then verify every byte on immediate reuse.
 TEST_CASE(sevenzip_verify_cancels_during_decode_and_reports_completion) {
     const flitzzip_test::ScopedTestDirectory root{test_temp_dir("sevenzip-verify-cancel")};
