@@ -28,14 +28,26 @@ def require(condition: bool) -> None:
         raise ValueError("Pillow security backport source admission failed")
 
 
-def pin(body: bytes) -> dict:
-    header = f"blob {len(body)}\0".encode("ascii")
-    return {
-        "bytes": len(body),
-        "sha256": hashlib.sha256(body).hexdigest(),
-        # Git's native object identity, not a cryptographic security check.
-        "git": hashlib.sha1(header + body, usedforsecurity=False).hexdigest(),
-    }
+def content_pin(body: bytes) -> dict:
+    return {"bytes": len(body), "sha256": hashlib.sha256(body).hexdigest()}
+
+
+def expected_content_pin(identity: dict) -> dict:
+    # The immutable recipe retains expected Git IDs as source provenance.
+    # Admission relies on complete extent and SHA-256, not a Git object hash.
+    require(
+        type(identity) is dict
+        and set(identity) == {"bytes", "sha256", "git"}
+        and type(identity["bytes"]) is int
+        and identity["bytes"] >= 0
+        and type(identity["sha256"]) is str
+        and len(identity["sha256"]) == 64
+        and all(c in "0123456789abcdef" for c in identity["sha256"])
+        and type(identity["git"]) is str
+        and len(identity["git"]) == 40
+        and all(c in "0123456789abcdef" for c in identity["git"])
+    )
+    return {"bytes": identity["bytes"], "sha256": identity["sha256"]}
 
 
 def unique(items):
@@ -141,7 +153,7 @@ def source_overlay(data: bytes, plan: dict) -> dict[str, bytes]:
                 require(stream is not None)
                 with stream:
                     body = stream.read(member.size + 1)
-                require(len(body) == member.size and pin(body) == wanted[name])
+                require(len(body) == member.size and content_pin(body) == expected_content_pin(wanted[name]))
                 selected[name] = body
     require(
         files == source["regularFiles"]
@@ -153,7 +165,7 @@ def source_overlay(data: bytes, plan: dict) -> dict[str, bytes]:
     for row in plan["changes"]:
         name = row["path"]
         result = apply_edit(selected[name], row["oldText"].encode("utf-8"), row["newText"].encode("utf-8"))
-        require(pin(result) == row["next"])
+        require(content_pin(result) == expected_content_pin(row["next"]))
         output[name] = result
     return output
 
@@ -173,7 +185,10 @@ def write_overlay(output: Path, roles: dict[str, bytes], plan: dict) -> None:
     expected = {"LICENSE": plan["license"], **{row["path"]: row["next"] for row in plan["changes"]}}
     require(
         set(roles) == set(expected)
-        and all(type(body) is bytes and pin(body) == expected[name] for name, body in roles.items())
+        and all(
+            type(body) is bytes and content_pin(body) == expected_content_pin(expected[name])
+            for name, body in roles.items()
+        )
     )
     output.mkdir(mode=0o700)
     for name, body in sorted(roles.items()):
@@ -187,13 +202,16 @@ def write_overlay(output: Path, roles: dict[str, bytes], plan: dict) -> None:
     # This final receipt marks the complete private overlay only. An incomplete
     # attempt leaves its separate private directory and is never overwritten.
     receipt = {
-        "schema": 1,
+        "schema": 2,
         "state": "SOURCE_OVERLAY_ONLY",
         "upstreamVersion": plan["upstreamVersion"],
         "localVersion": plan["localVersion"],
         "sourceSHA256": plan["source"]["sha256"],
         "fixCommit": plan["fixCommit"],
-        "roles": {name: pin(body) for name, body in sorted(roles.items())},
+        "roles": {
+            name: {**content_pin(body), "expectedGit": expected[name]["git"]} for name, body in sorted(roles.items())
+        },
+        "nativeGitRecomputed": False,
         "wheel": False,
         "installation": False,
         "advisoryClosure": False,
