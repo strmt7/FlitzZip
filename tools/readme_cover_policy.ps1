@@ -116,7 +116,7 @@ function Assert-FlitzZipReadmeCoverSvg {
     $wordmarkColor = '#15171c'
     if ($Dark) {
         Assert-FlitzZipCoverElement -Element $children[2] -Name 'rect' -Attributes @{
-            width = '1772'; height = '640'; fill = '#11151b'
+            width = '2000'; height = '640'; fill = '#11151b'
         }
         if ($children[2].HasChildNodes) { throw 'README cover background must not contain drawing children.' }
         $markIndex = 3
