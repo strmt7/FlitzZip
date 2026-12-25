@@ -595,6 +595,19 @@ foreach ($path in @("tools/devskim_report.py", "tools/test_devskim_report.py")) 
     Assert-Selector (-not (Test-RequiredCommand -Plan $reportPlan -Id "release-build")) "scanner report changes alone must not rebuild the product: $path"
 }
 
+foreach ($path in @('tools/pillow_security_wheel_build.py', 'tools/pillow_security_wheel_qualification.py',
+        'tools/test_pillow_runtime_observation.py', '.github/workflows/pillow-security-wheel-qualification.yml',
+        '.github/workflows/pillow-security-stock-qualification.yml')) {
+    $pillowPlan = Get-FlitzZipVerificationPlan -ChangedPath @($path)
+    Assert-Selector (-not $pillowPlan.scope.requiresClassificationReview) "known Pillow qualification path: $path"
+    Assert-Selector (Test-RequiredCommand -Plan $pillowPlan -Id 'pillow-runtime-observation-tests') "Pillow diagnostics require offline contracts: $path"
+    Assert-Selector (Test-Workflow -Plan $pillowPlan -Name 'component-contracts') "Pillow diagnostics require hosted offline contracts: $path"
+    Assert-Selector (Test-Workflow -Plan $pillowPlan -Name 'lint') "Pillow diagnostic source requires lint: $path"
+    if ($path -clike 'tools/*') {
+        Assert-Selector (-not (Test-RequiredCommand -Plan $pillowPlan -Id 'release-build')) "Pillow tool tests must not rebuild the product: $path"
+    }
+}
+
 foreach ($path in @("tools/test_semgrep_installation.py", "tools/test_semgrep_runtime.py", "tools/semgrep_distribution.py", "tools/test_semgrep_distribution.py", "tools/atomic_file.py", "tools/test_atomic_file.py", "tools/semgrep_lock.py", "tools/test_semgrep_lock.py", "tools/scanner_requirements.py", "tools/scanner_dependency_snapshot.py", "tools/test_scanner_dependency_snapshot.py", ".github/requirements/semgrep-distribution.json", ".github/requirements/requirements-semgrep-linux.in", ".github/requirements/requirements-semgrep-linux.txt", ".github/workflows/security-code-scanning.yml")) {
     $scannerPlan = Get-FlitzZipVerificationPlan -ChangedPath @($path)
     Assert-Selector (Test-RequiredCommand -Plan $scannerPlan -Id "scanner-installation-tests") "scanner changes require official pin, hash and production-install regressions: $path"

@@ -26,7 +26,7 @@ import zlib
 from pathlib import Path
 
 MANIFEST = (26806, "c32fffc74215ad31c6999763d871411c9f0fdc53b17c9524c273eddfe641b80f")
-BUILD = (77289, "f0ac187c395d8d42e5721225ea16a7c762dff7f71987d7e0302368611345b8c8")
+BUILD = (79641, "30ba4938bd320ff9b036e15db71f281619fc87ad731d4141fd1711ca88c47ab4")
 OVERLAY = (9854, "38a97f115d7ad4c5cb949d18bfb22ef920f58ec7bfd27d22e603fbf2afc37ec0")
 RECIPE = (4637, "3f6d48d234c02b55f2499eeec87f05718d0becfbf8b35a5373db9d34256eb687")
 IMAGE = "quay.io/pypa/manylinux_2_28_x86_64@sha256:4131ddd7acb9c6c966af02fe7e71edc51e078c2d41f475966697676430bfa2ae"
@@ -708,6 +708,106 @@ def stock_hold_row(line):
     return None
 
 
+# Closed diagnostic grammar only: the candidate has already failed. Neither
+# its raw streams nor any exception, dependency name, value or path is exported.
+RUNTIME_ZERO = frozenset(
+    {
+        "import-stdlib",
+        "import-image",
+        "import-image-math",
+        "import-features",
+        "import-pil",
+        "version",
+        "module-query",
+        "module-extra",
+        "codec-query",
+        "codec-extra",
+        "feature-query",
+        "feature-extra",
+        "codec-image",
+        "codec-image-data",
+        "summary",
+    }
+)
+RUNTIME_ROSTER_MISSING = {"module-missing": 6, "codec-missing": 4, "feature-missing": 6}
+RUNTIME_INTEGER = frozenset({"integer-image-x", "integer-image-y", "integer-div", "integer-mod"})
+RUNTIME_CODEC = frozenset(
+    {
+        "codec-buffer",
+        "codec-save",
+        "codec-extent",
+        "codec-rewind",
+        "codec-open",
+        "codec-load",
+        "codec-size",
+        "codec-mode",
+        "codec-format",
+        "codec-lossless",
+        "codec-close",
+        "codec-count",
+    }
+)
+RUNTIME_STREAM_CAP = 32 * 1024 * 1024
+
+
+def runtime_failure_observation(container_stdout, stdout, stderr, receipt_raw):
+    if (
+        len(container_stdout) > LOG_CAP
+        or not container_stdout.endswith(b"\n")
+        or len(stdout) > RUNTIME_STREAM_CAP
+        or len(stderr) > RUNTIME_STREAM_CAP
+        or len(receipt_raw) > 4096
+    ):
+        return None
+    prefix = b"PILLOW_SECURITY_WHEEL_CHILD_HOLD phase=candidate-runtime"
+    terminals = [line for line in container_stdout.split(b"\n") if line.startswith(prefix)]
+    if len(terminals) != 1:
+        return None
+    terminal = re.fullmatch(
+        rb"PILLOW_SECURITY_WHEEL_CHILD_HOLD phase=candidate-runtime rc=(-?[1-9][0-9]{0,2}) "
+        rb"stdout_bytes=(0|[1-9][0-9]{0,7}) stderr_bytes=(0|[1-9][0-9]{0,7})",
+        terminals[0],
+    )
+    if terminal is None:
+        return None
+    rc, out_bytes, err_bytes = (int(value) for value in terminal.groups())
+    if not (-255 <= rc <= 255 and rc != 0 and out_bytes == len(stdout) and err_bytes == len(stderr)):
+        return None
+    expected = {"label": "candidate-runtime", "rc": rc, "stdout": pin(stdout), "stderr": pin(stderr)}
+    canonical = (json.dumps(expected, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n").encode()
+    if receipt_raw != canonical:
+        return None
+    # The receipt proves only the direct terminal observation. A missing,
+    # malformed or nonspecific marker is never a successful qualification.
+    unassessed = ("unassessed", 0, rc, out_bytes, err_bytes)
+    row = re.fullmatch(rb"PILLOW_CANDIDATE_RUNTIME_HOLD predicate=([a-z-]+) index=(0|[1-9][0-9]?)\n", stdout)
+    if rc != 1 or row is None:
+        return unassessed
+    predicate = row[1].decode("ascii")
+    index = int(row[2])
+    if not (
+        (predicate in RUNTIME_ZERO and index == 0)
+        or (predicate in RUNTIME_ROSTER_MISSING and 1 <= index <= RUNTIME_ROSTER_MISSING[predicate])
+        or (predicate == "version-query" and 1 <= index <= 16)
+        or (predicate == "dependency-version" and 1 <= index <= 8)
+        or (predicate in RUNTIME_INTEGER and 1 <= index <= 9)
+        or (predicate == "codec-lossless" and 1 <= index <= 4)
+        or (predicate in RUNTIME_CODEC - {"codec-lossless"} and 1 <= index <= 6)
+    ):
+        return unassessed
+    return predicate, index, rc, out_bytes, err_bytes
+
+
+def private_runtime_failure(outputs, raw_out, owner_gid):
+    try:
+        runtime_out = output_body(outputs / "candidate-runtime.stdout", RUNTIME_STREAM_CAP, owner_gid)
+        runtime_err = output_body(outputs / "candidate-runtime.stderr", RUNTIME_STREAM_CAP, owner_gid)
+        runtime_receipt = output_body(outputs / "candidate-runtime.json", 4096, owner_gid)
+        return runtime_failure_observation(raw_out, runtime_out, runtime_err, runtime_receipt)
+    except (OSError, ValueError, TypeError):
+        return None
+
+
 def qualified_container(logs, env, inputs, outputs, run_id, image_id, owner_gid, owner_uid, receipts, *, stock_only):
     global PHASE
     phase_prefix = "stock-" if stock_only else ""
@@ -1225,6 +1325,22 @@ def run_main():
                 f"PILLOW_SECURITY_WHEEL_HOST state=HOLD phase=offline-cache role={role} predicate={predicate}",
                 flush=True,
             )
+        if failure == "candidate-runtime":
+            observation = private_runtime_failure(outputs, raw_out, owner_gid)
+            if observation is None:
+                print(
+                    "PILLOW_SECURITY_WHEEL_HOST state=HOLD phase=candidate-runtime "
+                    "predicate=unassessed index=0 child_receipt=UNASSESSED",
+                    flush=True,
+                )
+            else:
+                predicate, index, runtime_rc, out_bytes, err_bytes = observation
+                print(
+                    f"PILLOW_SECURITY_WHEEL_HOST state=HOLD phase=candidate-runtime predicate={predicate} "
+                    f"index={index} child_receipt=EXACT rc={runtime_rc} "
+                    f"stdout_bytes={out_bytes} stderr_bytes={err_bytes}",
+                    flush=True,
+                )
         constructed = outputs / "candidate-constructed.json"
         built = False
         if constructed.is_file() and not constructed.is_symlink():

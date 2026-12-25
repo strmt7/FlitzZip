@@ -97,55 +97,119 @@ EXPECTED_MODULES = {"pil", "tkinter", "freetype2", "littlecms2", "webp", "avif"}
 EXPECTED_CODECS = {"jpg", "jpg_2000", "zlib", "libtiff"}
 EXPECTED_FEATURES = {"raqm", "fribidi", "harfbuzz", "libjpeg_turbo", "zlib_ng", "xcb"}
 RUNTIME_PROGRAM = r"""
-import io
-import json
-from PIL import Image, ImageMath, features
-import PIL
+predicate = "import-stdlib"
+index = 0
+try:
+    import io
+    import json
+    predicate = "import-image"
+    from PIL import Image
+    predicate = "import-image-math"
+    from PIL import ImageMath
+    predicate = "import-features"
+    from PIL import features
+    predicate = "import-pil"
+    import PIL
 
-assert PIL.__version__ == "13.0.0+flitzzip.security1"
-assert set(features.get_supported_modules()) == {"pil", "tkinter", "freetype2", "littlecms2", "webp", "avif"}
-assert set(features.get_supported_codecs()) == {"jpg", "jpg_2000", "zlib", "libtiff"}
-assert set(features.get_supported_features()) == {"raqm", "fribidi", "harfbuzz", "libjpeg_turbo", "zlib_ng", "xcb"}
-versions = {name: features.version(name) for name in sorted(
-    {"pil", "tkinter", "freetype2", "littlecms2", "webp", "avif", "jpg", "jpg_2000",
-     "zlib", "libtiff", "raqm", "fribidi", "harfbuzz", "libjpeg_turbo", "zlib_ng", "xcb"}
-)}
-for key, expected in {
-    "freetype2": "2.14.3", "littlecms2": "2.19.1", "webp": "1.6.0", "avif": "1.4.2",
-    "jpg_2000": "2.5.4", "libjpeg_turbo": "3.2.0", "zlib_ng": "2.3.3",
-    "harfbuzz": "14.5.0",
-}.items():
-    assert versions[key] == expected, (key, versions[key])
-for x, y, div_value, mod_value in (
-    (-(2**31), -1, -(2**31), 0), (-(2**31), 0, 0, 0), (-(2**31), 1, -(2**31), 0),
-    (7, -3, -2, 1), (-7, 3, -2, -1), (7, 3, 2, 1), (-7, -3, 2, -1),
-    (2**31 - 1, -1, -(2**31 - 1), 0), (0, -1, 0, 0),
-):
-    X = Image.new("I", (1, 1), x)
-    Y = Image.new("I", (1, 1), y)
-    assert ImageMath.lambda_eval(lambda args: args["X"] / args["Y"], X=X, Y=Y).getpixel((0, 0)) == div_value
-    assert ImageMath.lambda_eval(lambda args: args["X"] % args["Y"], X=X, Y=Y).getpixel((0, 0)) == mod_value
-image = Image.new("RGB", (8, 8))
-image.putdata([(i * 3, i * 2, i) for i in range(64)])
-codecs = {}
-for codec, settings, lossless in (
-    ("PNG", {}, True), ("TIFF", {"compression": "raw"}, True),
-    ("JPEG2000", {"irreversible": False}, True), ("WEBP", {"lossless": True}, True),
-    ("JPEG", {"quality": 95}, False), ("AVIF", {"quality": 90}, False),
-):
-    output = io.BytesIO()
-    image.save(output, format=codec, **settings)
-    assert 0 < output.tell() <= 65536
-    output.seek(0)
-    with Image.open(output) as restored:
-        restored.load()
-        assert restored.size == image.size and restored.mode == image.mode and restored.format == codec
-        if lossless:
-            assert restored.tobytes() == image.tobytes()
-    codecs[codec] = output.getbuffer().nbytes
-print(json.dumps({"schema": 1, "version": PIL.__version__, "featureVersions": versions,
-                  "integerCases": 9, "codecRoundtrips": codecs, "fullUpstreamTests": False},
-                 sort_keys=True, separators=(",", ":"), ensure_ascii=True))
+    predicate = "version"
+    assert PIL.__version__ == "13.0.0+flitzzip.security1"
+    predicate = "module-query"
+    expected_modules = {"pil", "tkinter", "freetype2", "littlecms2", "webp", "avif"}
+    observed_modules = set(features.get_supported_modules())
+    for index, name in enumerate(sorted(expected_modules), 1):
+        predicate = "module-missing"
+        assert name in observed_modules
+    index = 0
+    predicate = "module-extra"
+    assert observed_modules == expected_modules
+    predicate = "codec-query"
+    expected_codecs = {"jpg", "jpg_2000", "zlib", "libtiff"}
+    observed_codecs = set(features.get_supported_codecs())
+    for index, name in enumerate(sorted(expected_codecs), 1):
+        predicate = "codec-missing"
+        assert name in observed_codecs
+    index = 0
+    predicate = "codec-extra"
+    assert observed_codecs == expected_codecs
+    predicate = "feature-query"
+    expected_features = {"raqm", "fribidi", "harfbuzz", "libjpeg_turbo", "zlib_ng", "xcb"}
+    observed_features = set(features.get_supported_features())
+    for index, name in enumerate(sorted(expected_features), 1):
+        predicate = "feature-missing"
+        assert name in observed_features
+    index = 0
+    predicate = "feature-extra"
+    assert observed_features == expected_features
+    versions = {}
+    predicate = "version-query"
+    for index, name in enumerate(sorted(
+        {"pil", "tkinter", "freetype2", "littlecms2", "webp", "avif", "jpg", "jpg_2000",
+         "zlib", "libtiff", "raqm", "fribidi", "harfbuzz", "libjpeg_turbo", "zlib_ng", "xcb"}
+    ), 1):
+        versions[name] = features.version(name)
+    predicate = "dependency-version"
+    for index, (key, expected) in enumerate({
+        "freetype2": "2.14.3", "littlecms2": "2.19.1", "webp": "1.6.0", "avif": "1.4.2",
+        "jpg_2000": "2.5.4", "libjpeg_turbo": "3.2.0", "zlib_ng": "2.3.3",
+        "harfbuzz": "14.5.0",
+    }.items(), 1):
+        assert versions[key] == expected, (key, versions[key])
+    for index, (x, y, div_value, mod_value) in enumerate((
+        (-(2**31), -1, -(2**31), 0), (-(2**31), 0, 0, 0), (-(2**31), 1, -(2**31), 0),
+        (7, -3, -2, 1), (-7, 3, -2, -1), (7, 3, 2, 1), (-7, -3, 2, -1),
+        (2**31 - 1, -1, -(2**31 - 1), 0), (0, -1, 0, 0),
+    ), 1):
+        predicate = "integer-image-x"
+        X = Image.new("I", (1, 1), x)
+        predicate = "integer-image-y"
+        Y = Image.new("I", (1, 1), y)
+        predicate = "integer-div"
+        assert ImageMath.lambda_eval(lambda args: args["X"] / args["Y"], X=X, Y=Y).getpixel((0, 0)) == div_value
+        predicate = "integer-mod"
+        assert ImageMath.lambda_eval(lambda args: args["X"] % args["Y"], X=X, Y=Y).getpixel((0, 0)) == mod_value
+    index = 0
+    predicate = "codec-image"
+    image = Image.new("RGB", (8, 8))
+    predicate = "codec-image-data"
+    image.putdata([(i * 3, i * 2, i) for i in range(64)])
+    codecs = {}
+    for index, (codec, settings, lossless) in enumerate((
+        ("PNG", {}, True), ("TIFF", {"compression": "raw"}, True),
+        ("JPEG2000", {"irreversible": False}, True), ("WEBP", {"lossless": True}, True),
+        ("JPEG", {"quality": 95}, False), ("AVIF", {"quality": 90}, False),
+    ), 1):
+        predicate = "codec-buffer"
+        output = io.BytesIO()
+        predicate = "codec-save"
+        image.save(output, format=codec, **settings)
+        predicate = "codec-extent"
+        assert 0 < output.tell() <= 65536
+        predicate = "codec-rewind"
+        output.seek(0)
+        predicate = "codec-open"
+        with Image.open(output) as restored:
+            predicate = "codec-load"
+            restored.load()
+            predicate = "codec-size"
+            assert restored.size == image.size
+            predicate = "codec-mode"
+            assert restored.mode == image.mode
+            predicate = "codec-format"
+            assert restored.format == codec
+            if lossless:
+                predicate = "codec-lossless"
+                assert restored.tobytes() == image.tobytes()
+            predicate = "codec-close"
+        predicate = "codec-count"
+        codecs[codec] = output.getbuffer().nbytes
+    index = 0
+    predicate = "summary"
+    print(json.dumps({"schema": 1, "version": PIL.__version__, "featureVersions": versions,
+                      "integerCases": 9, "codecRoundtrips": codecs, "fullUpstreamTests": False},
+                     sort_keys=True, separators=(",", ":"), ensure_ascii=True))
+except Exception:
+    print(f"PILLOW_CANDIDATE_RUNTIME_HOLD predicate={predicate} index={index}", flush=True)
+    raise
 """
 
 
