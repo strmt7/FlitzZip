@@ -122,49 +122,32 @@ std::uint64_t checked_add_7z_bytes(std::uint64_t total, std::uint64_t size) {
 struct SevenZipFileState {
     std::ifstream input;
     std::uint64_t size = 0;
-    const ProgressCheckpoint* checkpoint = nullptr;
     std::exception_ptr failure;
 };
 
-// The SDK pointer is interconvertible with this standard-layout first member;
-// C++ stream ownership remains separate from the native interface object.
+// The SDK pointer is interconvertible with this standard-layout first member.
+// The interface and borrowed observer are local to one synchronous SDK call.
 struct SevenZipFileStream {
     ISeekInStream vt{};
     SevenZipFileState* state = nullptr;
+    const ProgressCheckpoint* checkpoint = nullptr;
 };
 static_assert(std::is_standard_layout_v<SevenZipFileStream>);
+static_assert(std::is_trivially_copyable_v<CLookToRead2>);
 
-// Borrow a phase callback only until its synchronous SDK call returns, including
-// failure unwinding. Never retain an extraction function's local progress owner.
-class ScopedSevenZipCheckpoint {
-  public:
-    ScopedSevenZipCheckpoint(SevenZipFileState& state, const ProgressCheckpoint& checkpoint) noexcept
-        : state_(state), previous_(state.checkpoint) {
-        state_.checkpoint = &checkpoint;
-    }
-    ~ScopedSevenZipCheckpoint() {
-        state_.checkpoint = previous_;
-    }
-    ScopedSevenZipCheckpoint(const ScopedSevenZipCheckpoint&) = delete;
-    ScopedSevenZipCheckpoint& operator=(const ScopedSevenZipCheckpoint&) = delete;
-
-  private:
-    SevenZipFileState& state_;
-    const ProgressCheckpoint* previous_;
-};
-
-// Purpose: Recover the owning stream from an SDK stream vtable pointer.
-// Inputs: `stream` points to the first member of `SevenZipFileStream`.
-// Outputs: Returns the owning C++ stream object.
-SevenZipFileState& sevenzip_stream_from_vtable(ISeekInStreamPtr stream) {
-    return *reinterpret_cast<const SevenZipFileStream*>(stream)->state;
+// Purpose: Recover the phase-local C++ stream interface from its SDK vtable.
+// Inputs: The vtable is the first member of the current SevenZipFileStream.
+// Outputs: The original phase-local interface; the file and cache owners outlive the call.
+const SevenZipFileStream& sevenzip_stream_from_vtable(ISeekInStreamPtr stream) {
+    return *reinterpret_cast<const SevenZipFileStream*>(stream);
 }
 
 // Purpose: Read bytes for the LZMA SDK from a C++ input stream.
 // Inputs: `stream` is the SDK stream pointer, `buffer` receives bytes, and `size` is in/out byte count.
 // Outputs: Mutates `size` with bytes read and returns an SDK status.
 SRes sevenzip_stream_read(ISeekInStreamPtr stream, void* buffer, std::size_t* size) noexcept {
-    auto& self = sevenzip_stream_from_vtable(stream);
+    const auto& context = sevenzip_stream_from_vtable(stream);
+    auto& self = *context.state;
     const auto requested = *size;
     if (requested == 0) {
         return SZ_OK;
@@ -174,8 +157,8 @@ SRes sevenzip_stream_read(ISeekInStreamPtr stream, void* buffer, std::size_t* si
         return SZ_ERROR_PROGRESS;
     }
     try {
-        if (self.checkpoint != nullptr) {
-            invoke_archive_checkpoint(*self.checkpoint);
+        if (context.checkpoint != nullptr) {
+            invoke_archive_checkpoint(*context.checkpoint);
         }
         self.input.read(static_cast<char*>(buffer), static_cast<std::streamsize>(requested));
         *size = static_cast<std::size_t>(std::max<std::streamsize>(0, self.input.gcount()));
@@ -195,13 +178,14 @@ SRes sevenzip_stream_read(ISeekInStreamPtr stream, void* buffer, std::size_t* si
 // Inputs: `stream` is the SDK stream pointer, `position` is in/out offset, and `origin` is the seek origin.
 // Outputs: Resolves every signed offset without overflow, updates the absolute position, or returns an SDK error.
 SRes sevenzip_stream_seek(ISeekInStreamPtr stream, Int64* position, ESzSeek origin) noexcept {
-    auto& self = sevenzip_stream_from_vtable(stream);
+    const auto& context = sevenzip_stream_from_vtable(stream);
+    auto& self = *context.state;
     if (self.failure) {
         return SZ_ERROR_PROGRESS;
     }
     try {
-        if (self.checkpoint != nullptr) {
-            invoke_archive_checkpoint(*self.checkpoint);
+        if (context.checkpoint != nullptr) {
+            invoke_archive_checkpoint(*context.checkpoint);
         }
         std::uint64_t base = 0;
         if (origin == SZ_SEEK_CUR) {
@@ -251,23 +235,20 @@ class SevenZipArchive {
             }
             file_state_.size = static_cast<std::uint64_t>(end);
             file_state_.input.seekg(0, std::ios::beg);
-            file_.vt.Read = sevenzip_stream_read;
-            file_.vt.Seek = sevenzip_stream_seek;
-
             LookToRead2_CreateVTable(&look_stream_, False);
             look_stream_.buf = static_cast<Byte*>(ISzAlloc_Alloc(&allocator_, kSevenZipInputBufferBytes));
             if (look_stream_.buf == nullptr) {
                 throw ArchiveError("7z decoder input buffer exceeds memory limits");
             }
             look_stream_.bufSize = kSevenZipInputBufferBytes;
-            look_stream_.realStream = &file_.vt;
             LookToRead2_INIT(&look_stream_);
 
             initialize_crc32_backend();
             SzArEx_Init(&database_);
             database_initialized_ = true;
-            call_sdk(checkpoint, "failed to open 7z archive",
-                     [&] { return SzArEx_Open(&database_, &look_stream_.vt, &allocator_, &allocator_); });
+            call_sdk(checkpoint, "failed to open 7z archive", [&](ILookInStreamPtr stream) {
+                return SzArEx_Open(&database_, stream, &allocator_, &allocator_);
+            });
         } catch (...) {
             cleanup();
             throw;
@@ -315,9 +296,9 @@ class SevenZipArchive {
     std::span<const std::byte> extract_to_cache(UInt32 index, const ProgressCheckpoint& checkpoint) {
         std::size_t offset = 0;
         std::size_t size = 0;
-        call_sdk(checkpoint, "failed to extract 7z member", [&] {
-            return SzArEx_Extract(&database_, &look_stream_.vt, index, &block_index_, &out_buffer_, &out_buffer_size_,
-                                  &offset, &size, &allocator_, &allocator_);
+        call_sdk(checkpoint, "failed to extract 7z member", [&](ILookInStreamPtr stream) {
+            return SzArEx_Extract(&database_, stream, index, &block_index_, &out_buffer_, &out_buffer_size_, &offset,
+                                  &size, &allocator_, &allocator_);
         });
         if (offset > out_buffer_size_ || size > out_buffer_size_ - offset) {
             throw ArchiveError("7z decoder returned an invalid output window");
@@ -327,9 +308,22 @@ class SevenZipArchive {
 
   private:
     template <class Work> void call_sdk(const ProgressCheckpoint& checkpoint, const char* context, Work&& work) {
-        ScopedSevenZipCheckpoint binding(file_state_, checkpoint);
+        // Keep the native interface and its borrowed checkpoint local to this
+        // synchronous SDK call. The persistent look buffer owns the allocated
+        // bytes and cursor, but never stores a pointer to the phase interface.
+        SevenZipFileStream phase_file{
+            .vt = {.Read = sevenzip_stream_read, .Seek = sevenzip_stream_seek},
+            .state = &file_state_,
+            .checkpoint = &checkpoint,
+        };
+        CLookToRead2 phase_look = look_stream_;
+        phase_look.realStream = &phase_file.vt;
         invoke_archive_checkpoint(checkpoint);
-        const auto status = std::forward<Work>(work)();
+        const auto status = std::forward<Work>(work)(&phase_look.vt);
+        // The SDK look stream changes only its cursor/size and writes through
+        // the existing owned buffer. Preserve those fields even on an SDK error.
+        look_stream_.pos = phase_look.pos;
+        look_stream_.size = phase_look.size;
         if (file_state_.failure) {
             std::rethrow_exception(file_state_.failure);
         }
@@ -338,7 +332,6 @@ class SevenZipArchive {
 
     BoundedSdkAllocator allocator_{kMaxSevenZipDecoderAllocationBytes};
     SevenZipFileState file_state_{};
-    SevenZipFileStream file_{.state = &file_state_};
     CLookToRead2 look_stream_{};
     CSzArEx database_{};
     bool database_initialized_ = false;
@@ -589,7 +582,8 @@ ArchiveInventory inspect_7z(const std::filesystem::path& archive_path, const Pro
     const auto source = pin_source_file(archive_path);
     SevenZipArchive archive(source.path(), checkpoint);
     auto metadata = scan_7z_metadata(archive.database(), checkpoint);
-    ArchiveInventory inventory{.archive_bytes = source.size(), .declared_output_bytes = metadata.total_file_bytes};
+    ArchiveInventory inventory{
+        .archive_bytes = source.size(), .declared_output_bytes = metadata.total_file_bytes, .members = {}, .flzip = {}};
     inventory.members.reserve(metadata.entries.size());
     for (auto& entry : metadata.entries) {
         invoke_archive_checkpoint(checkpoint);
@@ -601,8 +595,9 @@ ArchiveInventory inspect_7z(const std::filesystem::path& archive_path, const Pro
 OperationStats verify_7z(const std::filesystem::path& archive_path, const ProgressCallback& progress_callback) {
     const auto started = std::chrono::steady_clock::now();
     const auto source = pin_source_file(archive_path);
-    const auto preparing = make_archive_phase_checkpoint(borrow_archive_progress_callback(std::cref(progress_callback)),
-                                                         {.operation = OperationKind::Verify, .note = "Validating"});
+    const auto preparing =
+        make_archive_phase_checkpoint(borrow_archive_progress_callback(std::cref(progress_callback)),
+                                      {.operation = OperationKind::Verify, .current_entry = {}, .note = "Validating"});
     SevenZipArchive archive(source.path(), preparing);
     const auto metadata = scan_7z_metadata(archive.database(), preparing);
 
