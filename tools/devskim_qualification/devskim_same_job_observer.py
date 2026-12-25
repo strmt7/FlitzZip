@@ -351,6 +351,48 @@ def source_view(root, native):
     return context, snapshot, marks, sorted(excluded)
 
 
+def check_assets_observed(path, expected_tools):
+    global PHASE
+    PHASE = "producer-assets-read"
+    _, raw = known.read_role(path, MIB, True)
+    PHASE = "producer-assets-json"
+    doc = known.strict_json(raw)
+    PHASE = "producer-assets-schema"
+    known.need(
+        type(doc) is dict
+        and set(doc) == {"version", "targets", "libraries", "projectFileDependencyGroups"}
+        and doc["version"] == 3
+        and doc["libraries"] == {}
+        and doc["projectFileDependencyGroups"] == {}
+    )
+    PHASE = "producer-assets-targets"
+    targets = doc["targets"]
+    known.need(type(targets) is dict and len(targets) == 1)
+    target, libs = next(iter(targets.items()))
+    PHASE = "producer-assets-target"
+    known.need(
+        target in ("net10.0/linux-x64", ".NETCoreApp,Version=v10.0/linux-x64") and type(libs) is dict and len(libs) == 1
+    )
+    identity, lib = next(iter(libs.items()))
+    PHASE = "producer-assets-identity"
+    known.need(
+        identity.casefold() == known.PACKAGE_ID + "/" + known.PACKAGE_VERSION
+        and type(lib) is dict
+        and set(lib) <= {"type", "packageType", "tools"}
+        and lib.get("type") == "package"
+    )
+    PHASE = "producer-assets-package-type"
+    if "packageType" in lib:
+        known.need(lib["packageType"] == ["DotnetTool"])
+    PHASE = "producer-assets-tools"
+    tools = lib.get("tools")
+    known.need(type(tools) is dict)
+    PHASE = "producer-assets-tool-keys"
+    known.need(set(tools) == {"tools/net10.0/any/" + name for name in expected_tools})
+    PHASE = "producer-assets-tool-values"
+    known.need(all(type(value) is dict and not value for value in tools.values()))
+
+
 def check_install_observed(toolroot, sdk, package, projection, archive_roles, nuspec, feed, package_data):
     global PHASE
     PHASE = "producer-install-tool-roster"
@@ -361,7 +403,7 @@ def check_install_observed(toolroot, sdk, package, projection, archive_roles, nu
     shim = toolroot / "devskim"
     known.need(set(actual) >= {"devskim", (top / "project.assets.json").relative_to(toolroot).as_posix()})
     PHASE = "producer-install-assets"
-    known.check_assets(top / "project.assets.json", projection.closures["net10.0"])
+    check_assets_observed(top / "project.assets.json", projection.closures["net10.0"])
     for tfm, count in (("net10.0", 97), ("net9.0", 97), ("net8.0", 101)):
         PHASE = {
             "net10.0": "producer-install-net10",
