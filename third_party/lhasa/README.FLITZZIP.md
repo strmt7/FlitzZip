@@ -21,6 +21,10 @@ Local hardening changes in the production copy:
   includes partial final blocks. Reads use the remaining length instead of
   adding a request to the current position. This is a local fix, not a
   change to the pinned upstream release or source archive.
+  The exact local patch commit, both decoder source preimages and postimages,
+  and dated portable verification identity are recorded in
+  [`local-security-provenance.json`](local-security-provenance.json). This
+  provenance is not a scanner suppression, disposition, or new upstream version.
 - Scanner-clean byte copy/set helpers in `lib/lhasa_compat.h`.
 - Checked allocation and string-length helpers in `lib/lhasa_compat.h`.
 - Include-only decoder templates renamed from `.c` to private template

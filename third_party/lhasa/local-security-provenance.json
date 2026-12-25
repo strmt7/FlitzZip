@@ -1,0 +1,145 @@
+{
+  "schema": "flitz-local-source-patch-provenance/1",
+  "component": {
+    "name": "Lhasa",
+    "upstreamVersion": "0.6.0",
+    "upstreamTag": "v0.6.0",
+    "upstreamCommit": "75ed83559f23e9538e0045c62f53f77ab03d03d6",
+    "upstreamRepository": "https://github.com/fragglet/lhasa",
+    "productionSourcePath": "third_party/lhasa",
+    "license": "ISC",
+    "licensePath": "third_party/lhasa/COPYING.md",
+    "upstreamArchive": {
+      "path": "third_party/upstream/lhasa/0.6.0/lhasa-0.6.0.tar.gz",
+      "bytes": 3567690,
+      "sha256": "9840154367f73e9d9c3196f944a121ab4d398d84e921c8fe8fca8a931274aed7",
+      "gitBlob": "9b67a4bb52f7f7ee39f1108bb74e8c478b5962b6"
+    },
+    "versionChange": "NONE"
+  },
+  "advisory": {
+    "id": "CVE-2026-146834",
+    "cve": "https://www.cve.org/CVERecord?id=CVE-2026-146834",
+    "osv": "https://osv.dev/vulnerability/CVE-2026-146834",
+    "upstreamIssue": "https://github.com/fragglet/lhasa/pull/73",
+    "publishedAffectedRange": "0.5.0 through 0.6.0",
+    "upstreamPrReference": {
+      "head": "cc2541db37934f11ff3661f8b61b74bee64fdf77",
+      "statusObserved": "OPEN_UNMERGED",
+      "observedDate": "2026-12-25"
+    },
+    "scope": "Progress-block-size overflow and nontermination in lha_decoder_monitor; not an assessment of other lhasa vulnerabilities."
+  },
+  "localPatch": {
+    "kind": "unofficial-local-source-modification",
+    "commit": "ffa8b790ae15ebe4c455076bf022b624a2f61c34",
+    "parent": "a515023ca3c098c21f2a7f99bb6959b98ed7f8f4",
+    "commitUrl": "https://github.com/strmt7/FlitzZip/commit/ffa8b790ae15ebe4c455076bf022b624a2f61c34",
+    "commitTree": "eca9f961109e950204e15572a86944527edfae42",
+    "committedAt": "2026-12-24T16:40:36Z",
+    "checkedSourceAt": "46c9fcc456790dc915ac972680aa9ce35fc65ac9",
+    "implementationEvidence": "Nonzero 64-bit progress width, quotient/remainder ceiling, bounded maximum progress count with reserved initial sentinel, remaining-length read admission. This is the local patch, not an upstream release or version replacement.",
+    "patchRoles": [
+      {
+        "path": "third_party/lhasa/lib/lha_decoder.c",
+        "preimage": {
+          "bytes": 8370,
+          "sha256": "f184617e27add23811974676bd51ce2ec7ca2a32fb733f3f2763d85e4855b349",
+          "git": "375c4fbde250d1ebd5a7050e4eb85673676e475a"
+        },
+        "postimage": {
+          "bytes": 9196,
+          "sha256": "b4d6529e07e408ff167ca9a6c15e95196553d15cf0db2a5bae982954b4dd531e",
+          "git": "91d0444c367290fc53d665cffc6da7c2210f73b9"
+        },
+        "sourceAtCheckedCommit": {
+          "bytes": 9196,
+          "sha256": "b4d6529e07e408ff167ca9a6c15e95196553d15cf0db2a5bae982954b4dd531e",
+          "git": "91d0444c367290fc53d665cffc6da7c2210f73b9"
+        }
+      },
+      {
+        "path": "third_party/lhasa/lib/lha_decoder.h",
+        "preimage": {
+          "bytes": 3222,
+          "sha256": "b02201766e803cc983607c7da39ec23c1a0681c6ab46d539a20ff4fd6b674cd3",
+          "git": "3db47bb3cdc9a304e1b408536d1c913f6b028a31"
+        },
+        "postimage": {
+          "bytes": 3218,
+          "sha256": "b47c9efa430967c96bb0f1869f73e468ff3829bbe2fa4fd11569ecdbb94f7eb2",
+          "git": "81fa932db8ab14edcb7210d27e37d337252da507"
+        },
+        "sourceAtCheckedCommit": {
+          "bytes": 3218,
+          "sha256": "b47c9efa430967c96bb0f1869f73e468ff3829bbe2fa4fd11569ecdbb94f7eb2",
+          "git": "81fa932db8ab14edcb7210d27e37d337252da507"
+        }
+      }
+    ],
+    "testSource": {
+      "path": "tests/cpp/test_lha_progress.cpp",
+      "bytes": 5685,
+      "sha256": "cb3ad9de174d708465fa748d7faaf746e3fd2ac958e1968172c12e5d36023dc6",
+      "git": "162b30a1e3ebf44c0804918a6654fe6ea5d3892c"
+    },
+    "licenseNotice": {
+      "path": "third_party/lhasa/COPYING.md",
+      "bytes": 752,
+      "sha256": "bf7b055c63205cfc1fea175ea7638f7e7f237bab3eabf2a9fd2bb5c8872edefb",
+      "git": "b61c5d3ad06f27164dec38e5478a39cfb703806f"
+    }
+  },
+  "verification": {
+    "scope": "DATED_SELECTED_PORTABLE_PROGRESS_AND_REMAINING_LENGTH",
+    "observedDate": "2026-12-24",
+    "sourceManifest": {
+      "bytes": 9383,
+      "sha256": "2d39788d10d6dd3d01e68e40bf2bbe7e7ecd2b8982afedf59e70f175e114bf80",
+      "roleCount": 46,
+      "sourceBytes": 316855
+    },
+    "profiles": [
+      {
+        "name": "ordinary",
+        "commands": 29,
+        "translationUnits": 22,
+        "tests": 5,
+        "failed": 0,
+        "correctnessOutputBytes": 632,
+        "correctnessOutputSha256": "57e3e2c9af6a65cabdabb72c126299d5c7c2d454607bec22f23d4fb34503eae7",
+        "correctnessStderrBytes": 0,
+        "observedReceiptSha256": "b8b3472e49a8f685bfb1ea425185d33a8a959c9293ec1c901ae7856a4c8c30d7",
+        "graphSha256": "b17c96c9d6a7a9c740ea6306715a6d91090f403a8ee3acf22a3622922c33262f",
+        "compilerWarningStreams": 15
+      },
+      {
+        "name": "address-and-undefined-behavior-sanitized",
+        "commands": 29,
+        "translationUnits": 22,
+        "tests": 5,
+        "failed": 0,
+        "correctnessOutputBytes": 632,
+        "correctnessOutputSha256": "57e3e2c9af6a65cabdabb72c126299d5c7c2d454607bec22f23d4fb34503eae7",
+        "correctnessStderrBytes": 0,
+        "observedReceiptSha256": "9d8cfb4ccb5c1c65696281013321c531f145b552fcb20f390a9bc2b218f0ffde",
+        "graphSha256": "4da3bdac162be4fe347522bb8546a3deb0d0c1a143181346aa00051d26ac3f17",
+        "compilerWarningStreams": 15
+      }
+    ],
+    "directProgressTests": [
+      "lha_progress_geometry_full_declared_length_domain",
+      "lha_progress_actual_raw_reads_and_resume_reporting",
+      "lha_read_remaining_length_does_not_wrap"
+    ],
+    "sourceIdentityOnlyAtCheckedCommit": true,
+    "rawArtifactsPublished": false,
+    "fullCurrentNativeProductGraph": "UNASSESSED",
+    "scannerDispositions": "UNASSESSED_BY_THIS_RECORD"
+  },
+  "limits": [
+    "This source record is not a scanner policy, suppression, ignore, VEX analysis, or alert-closure instruction.",
+    "The original upstream archive, upstream version, ISC notice and historical grants remain unchanged.",
+    "The dated verification is not a claim about all vulnerabilities, every current build, or commercial title. No later source or tool version is admitted by this record."
+  ]
+}
