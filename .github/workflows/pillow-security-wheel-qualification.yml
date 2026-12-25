@@ -56,13 +56,13 @@ jobs:
           set -euo pipefail
           umask 077
           actor=tools/pillow_security_wheel_qualification.py
-          expected=6cc9a780a40fecc11adb479bda8e057fdb2fc45cdedaa6990025008004ea7a5e
-          [[ "$(wc -c < "$actor")" == 48460 ]]
+          expected=7f93a2c04f7cac62ed73d6a5eecb165d460a2573f91a8a4aa206a867d9faabb8
+          [[ "$(wc -c < "$actor")" == 49479 ]]
           printf '%s  %s\n' "$expected" "$actor" | sha256sum --check --status
           set +e
           /opt/hostedtoolcache/Python/3.14.11/x64/bin/python3.14 -I -B -S "$actor"
           status=$?
           set -e
-          [[ "$(wc -c < "$actor")" == 48460 ]]
+          [[ "$(wc -c < "$actor")" == 49479 ]]
           printf '%s  %s\n' "$expected" "$actor" | sha256sum --check --status
           exit "$status"

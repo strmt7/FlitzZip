@@ -26,7 +26,7 @@ import zlib
 from pathlib import Path
 
 MANIFEST = (26806, "c32fffc74215ad31c6999763d871411c9f0fdc53b17c9524c273eddfe641b80f")
-BUILD = (51456, "fd506bac46832c4fd23791b55fd65f537a53056850090adabdb76b07bbd0d402")
+BUILD = (72430, "04a234cbe7fd2408047490d9f2db9d2cb63f7f0827a76667608246ef48f6fa9c")
 OVERLAY = (9854, "38a97f115d7ad4c5cb949d18bfb22ef920f58ec7bfd27d22e603fbf2afc37ec0")
 RECIPE = (4637, "3f6d48d234c02b55f2499eeec87f05718d0becfbf8b35a5373db9d34256eb687")
 IMAGE = "quay.io/pypa/manylinux_2_28_x86_64@sha256:4131ddd7acb9c6c966af02fe7e71edc51e078c2d41f475966697676430bfa2ae"
@@ -994,6 +994,19 @@ def run_main():
         }
         failure = "UNASSESSED"
         stock_rows = []
+        cache_rows = []
+        cache_roles = {row["name"].removeprefix("cache/") for row in acquired if row["name"].startswith("cache/")}
+        cache_roles.add("UNASSESSED")
+        cache_predicates = {
+            "context",
+            "cache-role",
+            "archive-members",
+            "destination-absent",
+            "source-tree",
+            "stock-cp",
+            "copy",
+            "post-copy",
+        }
         stock_roles = {
             "python.h",
             "pyconfig.h",
@@ -1001,7 +1014,7 @@ def run_main():
             "g++",
             "cmake",
             "make",
-            "rsync",
+            "cp",
             "patch",
             "tar",
             "unxz",
@@ -1037,6 +1050,9 @@ def run_main():
             "compiler-io",
         }
         for line in raw_out.decode("ascii", "replace").splitlines():
+            cache = re.fullmatch(r"PILLOW_SECURITY_WHEEL_CACHE_HOLD role=([A-Za-z0-9._-]+) predicate=([a-z-]+)", line)
+            if cache and cache[1] in cache_roles and cache[2] in cache_predicates:
+                cache_rows.append((cache[1], cache[2]))
             stock = re.fullmatch(
                 r"PILLOW_SECURITY_WHEEL_STOCK_HOLD role=([a-z.+-]+) predicate=([a-z-]+) "
                 r"links=([0-9]{1,10}) extent=([0-9]{1,19})",
@@ -1067,6 +1083,12 @@ def run_main():
                     "predicate=unassessed source_build=NO",
                     flush=True,
                 )
+        if failure == "publisher-dependencies" and cache_rows:
+            role, predicate = cache_rows[0] if len(cache_rows) == 1 else ("UNASSESSED", "unassessed")
+            print(
+                f"PILLOW_SECURITY_WHEEL_HOST state=HOLD phase=offline-cache role={role} predicate={predicate}",
+                flush=True,
+            )
         constructed = outputs / "candidate-constructed.json"
         built = False
         if constructed.is_file() and not constructed.is_symlink():

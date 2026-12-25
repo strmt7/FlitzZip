@@ -22,7 +22,7 @@ import sys
 import tarfile
 import zipfile
 import zlib
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 INPUT = Path("/inputs")
 WORK = Path("/work")
@@ -153,6 +153,252 @@ def need(ok):
         raise ValueError("fixed Pillow private build admission")
 
 
+# Exact pinned cache-root geometry from all seventeen publisher archives.
+CACHE_ARCHIVES = {
+    "2.3.3.tar.gz": ["zlib-ng-2.3.3", 2447397, "f9c65aa9c852eb8255b636fd9f07ce1c406f061ec19a2e7d508b318ca0c907d1"],
+    "brotli-1.2.0.tar.gz": ["brotli-1.2.0", 646315, "816c96e8e8f193b40151dad7e8ff37b1221d019dbcb9c35cd3fadbfe6477dfec"],
+    "bzip2-1.0.8.tar.gz": ["bzip2-1.0.8", 810029, "ab5a03176ee106d3f0fa90e381da478ddae405918153cca248e682cd0c4a2269"],
+    "freetype-2.14.3.tar.gz": [
+        "freetype-2.14.3",
+        4134916,
+        "e61b31ab26358b946e767ed7eb7f4bb2e507da1cfefeb7a8861ace7fd5c899a1",
+    ],
+    "harfbuzz-14.5.0.tar.xz": [
+        "harfbuzz-14.5.0",
+        20262956,
+        "b7132e148358a45185c9feafd049dbaf243649d3c44414b3534d9c95d18592b9",
+    ],
+    "lcms2-2.19.1.tar.gz": [
+        "lcms2-2.19.1",
+        5728743,
+        "bfc54f7bab59fbc921012014a8032e4cba4abd46db47d46b76416a8c0b2815c8",
+    ],
+    "libavif-1.4.2.tar.gz": [
+        "libavif-1.4.2",
+        14665927,
+        "2b645287340ba5a631d268b551dc2d72bd73ac33335962dd36dcdb6d8366921d",
+    ],
+    "libjpeg-turbo-3.2.0.tar.gz": [
+        "libjpeg-turbo-3.2.0",
+        2537858,
+        "6f30092cef9fb839779646608f4ee14ae3cbac989c47fa05e841b0841f09878e",
+    ],
+    "libpng-1.6.58.tar.gz": [
+        "libpng-1.6.58",
+        1592190,
+        "a9d4df463d36a6e5f9c29bd6f4967312d17e996c1854f3511f833924eb1993cf",
+    ],
+    "libwebp-1.6.0.tar.gz": [
+        "libwebp-1.6.0",
+        4296070,
+        "e4ab7009bf0629fd11982d4c2aa83964cf244cffba7347ecd39019a9e38c4564",
+    ],
+    "libxcb-1.17.0.tar.gz": [
+        "libxcb-1.17.0",
+        661593,
+        "2c69287424c9e2128cb47ffe92171e10417041ec2963bceafb65cb3fcf8f0b85",
+    ],
+    "nasm-3.02.tar.gz": ["nasm-3.02", 2581529, "f504227b2f529e658d41629075f0503b38d67d790af345f34eba4af60c6a5998"],
+    "tiff-4.7.2.tar.gz": ["tiff-4.7.2", 4083368, "672bd7d10aee4606171afb864f3570b83340f6a33e2c186dc0512f7145ffdf6a"],
+    "v2.5.4.tar.gz": ["openjpeg-2.5.4", 2157028, "a695fbe19c0165f295a8531b1e4e855cd94d0875d2f88ec4b61080677e27188a"],
+    "xcb-proto-1.17.0.tar.gz": [
+        "xcb-proto-1.17.0",
+        206094,
+        "392d3c9690f8c8202a68fdb89c16fd55159ab8d65000a6da213f4a1576e97a16",
+    ],
+    "xz-5.8.4.tar.gz": ["xz-5.8.4", 2799797, "0014c7886930454fe8bd4228665b51af55eeae560ea135c9c4cd33f55b2591d9"],
+    "zstd-1.5.7.tar.gz": ["zstd-1.5.7", 2434947, "eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3"],
+}
+CACHE_LINKS = {
+    "harfbuzz-14.5.0/CLAUDE.md": "AGENTS.md",
+    "zstd-1.5.7/tests/cli-tests/bin/unzstd": "zstd",
+    "zstd-1.5.7/tests/cli-tests/bin/zstdcat": "zstd",
+}
+CACHE_NASM_SETGID = frozenset(
+    [
+        "nasm-3.02",
+        "nasm-3.02/.github",
+        "nasm-3.02/.github/workflows",
+        "nasm-3.02/Mkfiles",
+        "nasm-3.02/asm",
+        "nasm-3.02/autoconf",
+        "nasm-3.02/autoconf/helpers",
+        "nasm-3.02/autoconf/m4",
+        "nasm-3.02/common",
+        "nasm-3.02/config",
+        "nasm-3.02/contrib",
+        "nasm-3.02/contrib/VSrules",
+        "nasm-3.02/disasm",
+        "nasm-3.02/doc",
+        "nasm-3.02/editors",
+        "nasm-3.02/include",
+        "nasm-3.02/macros",
+        "nasm-3.02/misc",
+        "nasm-3.02/nasmlib",
+        "nasm-3.02/nsis",
+        "nasm-3.02/output",
+        "nasm-3.02/perllib",
+        "nasm-3.02/stdlib",
+        "nasm-3.02/templates",
+        "nasm-3.02/test",
+        "nasm-3.02/test/perf",
+        "nasm-3.02/tools",
+        "nasm-3.02/travis",
+        "nasm-3.02/travis/test",
+        "nasm-3.02/win",
+        "nasm-3.02/x86",
+        "nasm-3.02/zlib",
+    ]
+)
+CACHE_WORK = WORK / "source" / "pillow-13.0.0" / "build"
+CACHE_CP = Path("/usr/bin/cp")
+CACHE_PHASE = "context"
+CACHE_PREDICATES = (
+    "context",
+    "cache-role",
+    "archive-members",
+    "destination-absent",
+    "source-tree",
+    "stock-cp",
+    "copy",
+    "post-copy",
+)
+CACHE_MAX_ROLES = 100000
+CACHE_COMMON_BEFORE = (22501, "9b8da898a68a7f5ed1e99ec8e80b563c2cec9838b4ca93c3ca48b0febdefedcd")
+CACHE_COMMON_AFTER = (21928, "5c84764b3c391410a97afd197ec731fc7c3206419f0e6e6dd4a8d6e4c04e4f6f")
+CACHE_LIBRARY_BEFORE = (18037, "a84cd0d8186dbdf1ccc54a3bebeeeb83a76a3e6c4d65c74acb7b741107e44f6e")
+CACHE_LIBRARY_AFTER = (18087, "c6abd301e1c1b72dedfd47a2a9f8fef4cfb05ab7a844d98d25c7258a1fea9b27")
+CACHE_WHEEL_AFTER = (17720, "1602217b6905849d1bcb18d40ea53dbc679260db8b3ebfa6800ef42df80e042e")
+CACHE_COMMON_EDITS = [
+    (
+        (
+            "function install_rsync {\n    # install rsync via package manager\n   "
+            ' if [ -n "$IS_MACOS" ]; then\n        # macOS. The colon in the next '
+            'line is the null command\n        :\n    elif [ -n "$IS_ALPINE" ]; the'
+            "n\n        [[ $(type -P rsync) ]] || apk add rsync\n    elif [[ $MB_ML"
+            '_VER == "_2_24" ]]; then\n        # debian:9 based distro\n        [[ '
+            "$(type -P rsync) ]] || apt-get install -y rsync\n    else\n        # c"
+            "entos based distro\n        [[ $(type -P rsync) ]] || yum_install rsy"
+            "nc\n    fi\n}\n\n"
+        ),
+        "",
+        1,
+    ),
+    (
+        (
+            "    # If the archive is not already in the archives directory, get i"
+            't.\n    if [ ! -f "$out_archive" ]; then\n        # Source it from mul'
+            'tibuild archives if available.\n        local our_archive="${MULTIBUI'
+            'LD_DIR}/archives/${archive_fname}"\n        if [ -f "$our_archive" ];'
+            " then\n            ln -s $our_archive $out_archive\n        else\n     "
+            "       # Otherwise download it.\n            curl -L $url > $out_arch"
+            "ive\n        fi\n    fi\n    # Unpack archive"
+        ),
+        (
+            "    # FlitzZip offline qualification: exact private admitted cache r"
+            'ole; no acquisition fallback.\n    if [[ "$arch_sdir" != "pillow-depe'
+            'nds-main" ]]; then return 78; fi\n    "$FLITZ_BUILDER_PYTHON" -I -B -'
+            'S /inputs/build.py --cache-pre "$archive_fname" || return 78\n    # U'
+            "npack archive"
+        ),
+        1,
+    ),
+    (
+        (
+            "    rm_mkdir arch_tmp\n    install_rsync\n    (cd arch_tmp && \\\n      "
+            "  untar ../$out_archive && \\\n        ls -1d * &&\n        rsync --del"
+            "ete -ah * ..)"
+        ),
+        (
+            "    rm_mkdir arch_tmp || return 78\n    (cd arch_tmp && \\\n        unt"
+            'ar ../"$out_archive" && \\\n        "$FLITZ_BUILDER_PYTHON" -I -B -S /'
+            'inputs/build.py --cache-copy "$archive_fname" && \\\n        ls -1d *)'
+            " || return 78"
+        ),
+        1,
+    ),
+    (
+        ('        patch --force --quiet -i "${PATCH_DIR}/${archive_fname}.patch" -p0 -d $package_dir'),
+        ('        patch --force --quiet -i "${PATCH_DIR}/${archive_fname}.patch" -p0 -d $package_dir || return 78'),
+        1,
+    ),
+]
+CACHE_LIBRARY_EDITS = [
+    (
+        ('    local out_dir=$(fetch_unpack "https://github.com/${path}/archive/${tag_name}.tar.gz")'),
+        (
+            '    local out_dir\n    out_dir=$(fetch_unpack "https://github.com/${p'
+            'ath}/archive/${tag_name}.tar.gz") || return 78'
+        ),
+        1,
+    ),
+    (
+        (
+            "    local out_dir=$(fetch_unpack https://github.com/uclouvain/openjp"
+            "eg/archive/${archive_prefix}${OPENJPEG_VERSION}.tar.gz)"
+        ),
+        (
+            "    local out_dir\n    out_dir=$(fetch_unpack https://github.com/uclo"
+            "uvain/openjpeg/archive/${archive_prefix}${OPENJPEG_VERSION}.tar.gz) "
+            "|| return 78"
+        ),
+        1,
+    ),
+]
+CACHE_WHEEL_EDITS = [
+    (
+        (
+            "    local out_dir=$(fetch_unpack https://github.com/google/brotli/ar"
+            "chive/v$BROTLI_VERSION.tar.gz brotli-$BROTLI_VERSION.tar.gz)"
+        ),
+        (
+            "    local out_dir\n    out_dir=$(fetch_unpack https://github.com/goog"
+            "le/brotli/archive/v$BROTLI_VERSION.tar.gz brotli-$BROTLI_VERSION.tar"
+            ".gz) || return 78"
+        ),
+        1,
+    ),
+    (
+        (
+            "    local out_dir=$(fetch_unpack https://github.com/harfbuzz/harfbuz"
+            "z/releases/download/$HARFBUZZ_VERSION/harfbuzz-$HARFBUZZ_VERSION.tar"
+            ".xz harfbuzz-$HARFBUZZ_VERSION.tar.xz)"
+        ),
+        (
+            "    local out_dir\n    out_dir=$(fetch_unpack https://github.com/harf"
+            "buzz/harfbuzz/releases/download/$HARFBUZZ_VERSION/harfbuzz-$HARFBUZZ"
+            "_VERSION.tar.xz harfbuzz-$HARFBUZZ_VERSION.tar.xz) || return 78"
+        ),
+        1,
+    ),
+    (
+        (
+            "    local out_dir=$(fetch_unpack https://github.com/AOMediaCodec/lib"
+            "avif/archive/refs/tags/v$LIBAVIF_VERSION.tar.gz libavif-$LIBAVIF_VER"
+            "SION.tar.gz)"
+        ),
+        (
+            "    local out_dir\n    out_dir=$(fetch_unpack https://github.com/AOMe"
+            "diaCodec/libavif/archive/refs/tags/v$LIBAVIF_VERSION.tar.gz libavif-"
+            "$LIBAVIF_VERSION.tar.gz) || return 78"
+        ),
+        1,
+    ),
+    (
+        (
+            "    local out_dir=$(fetch_unpack https://github.com/facebook/zstd/re"
+            "leases/download/v$ZSTD_VERSION/zstd-$ZSTD_VERSION.tar.gz)"
+        ),
+        (
+            "    local out_dir\n    out_dir=$(fetch_unpack https://github.com/face"
+            "book/zstd/releases/download/v$ZSTD_VERSION/zstd-$ZSTD_VERSION.tar.gz"
+            ") || return 78"
+        ),
+        1,
+    ),
+]
+
+
 def name_ok(name):
     need(type(name) is str and 0 < len(name.encode("utf-8", "strict")) <= 1024)
     need(not name.startswith("/") and "\\" not in name and not any(ord(c) < 32 or ord(c) == 127 for c in name))
@@ -190,7 +436,7 @@ STOCK_TOOL_NAMES = (
     "g++",
     "cmake",
     "make",
-    "rsync",
+    "cp",
     "patch",
     "tar",
     "unxz",
@@ -630,6 +876,199 @@ def extract_libyuv(raw, destination, epoch):
     return observed
 
 
+def cache_archive_rows(archive, archive_name):
+    """Read the exact immutable cache archive as inert geometry and strong body pins."""
+    need(archive_name in CACHE_ARCHIVES)
+    root, size, digest = CACHE_ARCHIVES[archive_name]
+    need(pin(archive, size) == (size, digest))
+    rows = {}
+    total = 0
+    with tarfile.open(archive, mode="r:*") as stream:
+        for member in stream:
+            name = name_ok(member.name)
+            need(name not in rows and len(rows) < CACHE_MAX_ROLES and name.split("/", 1)[0] == root)
+            need(not any(key.startswith(("SCHILY.xattr.", "LIBARCHIVE.xattr.")) for key in member.pax_headers))
+            mode = member.mode
+            need(0 <= mode <= 0o7777)
+            if member.isdir():
+                if mode & 0o7000:
+                    need(name in CACHE_NASM_SETGID and archive_name == "nasm-3.02.tar.gz" and mode == 0o2775)
+                else:
+                    need(name not in CACHE_NASM_SETGID)
+                need(member.size == 0)
+                rows[name] = ("dir", mode, 0, "")
+            elif member.issym():
+                need(member.size == 0 and mode == 0o777 and CACHE_LINKS.get(name) == member.linkname)
+                rows[name] = ("symlink", mode, 0, member.linkname)
+            else:
+                need(member.isfile() and not mode & 0o7000 and 0 <= member.size <= ARCHIVE_CAP - total)
+                total += member.size
+                source = stream.extractfile(member)
+                need(source is not None)
+                with source:
+                    seen = 0
+                    h = hashlib.sha256()
+                    while block := source.read(65536):
+                        seen += len(block)
+                        need(seen <= member.size)
+                        h.update(block)
+                    need(seen == member.size)
+                rows[name] = ("file", mode, seen, h.hexdigest())
+    # bzip2 has one implicit root; the ordinary tar child inherits private umask 027.
+    if root not in rows:
+        need(archive_name == "bzip2-1.0.8.tar.gz")
+        rows[root] = ("dir", 0o750, 0, "")
+    need(rows[root][0] == "dir")
+    expected_links = {name: target for name, target in CACHE_LINKS.items() if name.split("/", 1)[0] == root}
+    need({name: row[3] for name, row in rows.items() if row[0] == "symlink"} == expected_links)
+    observed_special = {name for name, row in rows.items() if row[1] & 0o7000}
+    need(observed_special == (CACHE_NASM_SETGID if archive_name == "nasm-3.02.tar.gz" else set()))
+    for name, row in rows.items():
+        parent = str(PurePosixPath(name).parent)
+        need(name == root or parent in rows and rows[parent][0] == "dir")
+        if row[0] == "symlink":
+            target = name_ok(str(PurePosixPath(parent) / row[3]))
+            need(target in rows and rows[target][0] == "file")
+    need(pin(archive, size) == (size, digest))
+    return root, rows
+
+
+def cache_attributes(path):
+    names = sorted(os.listxattr(path, follow_symlinks=False))
+    need(
+        len(names) <= 16
+        and not {"system.posix_acl_access", "system.posix_acl_default", "security.capability"}.intersection(names)
+    )
+    values = []
+    for name in names:
+        need(0 < len(name) <= 256)
+        raw = os.getxattr(path, name, follow_symlinks=False)
+        need(len(raw) <= 16384)
+        values.append((name, len(raw), hashlib.sha256(raw).hexdigest()))
+    return tuple(values)
+
+
+def cache_disk_rows(parent, root, expected):
+    """Exact tree/path/mode/strong bytes/link and copied metadata; never traverse symlinks."""
+    need(parent.is_absolute() and parent.resolve(strict=True) == parent and parent.is_dir())
+    pending = [parent / root]
+    observed = {}
+    held_directories = {}
+    while pending:
+        path = pending.pop()
+        name = path.relative_to(parent).as_posix()
+        need(name in expected and name not in observed and len(observed) < CACHE_MAX_ROLES)
+        prior = path.lstat()
+        mode = stat.S_IMODE(prior.st_mode)
+        need(path.parent.resolve(strict=True) == path.parent)
+        if stat.S_ISDIR(prior.st_mode):
+            need(path.resolve(strict=True) == path)
+            held_directories[path] = compiler_stamp(prior)
+            with os.scandir(path) as iterator:
+                for entry in iterator:
+                    pending.append(path / entry.name)
+                    need(len(pending) + len(observed) <= CACHE_MAX_ROLES)
+            record = ("dir", mode, 0, "")
+        elif stat.S_ISREG(prior.st_mode):
+            need(prior.st_nlink == 1 and 0 <= prior.st_size <= ARCHIVE_CAP)
+            extent, digest = pin(path, prior.st_size)
+            record = ("file", mode, extent, digest)
+        else:
+            need(stat.S_ISLNK(prior.st_mode) and prior.st_nlink == 1)
+            record = ("symlink", mode, 0, os.readlink(path))
+        need(record == expected[name])
+        attributes = cache_attributes(path)
+        need(compiler_stamp(path.lstat()) == compiler_stamp(prior))
+        observed[name] = (*record, prior.st_uid, prior.st_gid, prior.st_mtime_ns, attributes)
+    need(set(observed) == set(expected))
+    for path, prior in held_directories.items():
+        need(compiler_stamp(path.lstat()) == prior)
+    return observed
+
+
+def absent_cache_destination(parent, root):
+    need(parent.is_absolute() and parent.resolve(strict=True) == parent and parent.is_dir())
+    need(name_ok(root) == root and "/" not in root)
+    destination = parent / root
+    need(not os.path.lexists(destination))
+    return destination
+
+
+def cache_copy_command(mode, archive_name):
+    global CACHE_PHASE
+    CACHE_PHASE = "context"
+    need(
+        mode in ("--cache-pre", "--cache-copy")
+        and sys.flags.isolated
+        and sys.flags.no_site
+        and sys.flags.dont_write_bytecode
+    )
+    need(os.getuid() == os.geteuid() == 0 and os.getgid() == os.getegid() and set(os.getgroups()) <= {os.getegid()})
+    need(Path(__file__).resolve(strict=True) == INPUT / "build.py" and INPUT.resolve(strict=True) == INPUT)
+    need(CACHE_WORK.resolve(strict=True) == CACHE_WORK)
+    scratch = CACHE_WORK / "arch_tmp"
+    need(Path.cwd().resolve(strict=True) == (CACHE_WORK if mode == "--cache-pre" else scratch))
+    CACHE_PHASE = "cache-role"
+    need(archive_name in CACHE_ARCHIVES)
+    root, size, digest = CACHE_ARCHIVES[archive_name]
+    archive = CACHE_WORK / "pillow-depends-main" / archive_name
+    need(pin(INPUT / "cache" / archive_name, size) == pin(archive, size) == (size, digest))
+    CACHE_PHASE = "archive-members"
+    observed_root, expected = cache_archive_rows(archive, archive_name)
+    need(observed_root == root)
+    CACHE_PHASE = "destination-absent"
+    destination = absent_cache_destination(CACHE_WORK, root)
+    if mode == "--cache-pre":
+        if os.path.lexists(scratch):
+            info = scratch.lstat()
+            need(stat.S_ISDIR(info.st_mode) and scratch.resolve(strict=True) == scratch and info.st_uid == os.geteuid())
+        return
+    CACHE_PHASE = "source-tree"
+    need(scratch.resolve(strict=True) == scratch and {entry.name for entry in scratch.iterdir()} == {root})
+    source = scratch / root
+    original = cache_disk_rows(scratch, root, expected)
+    need(all(row[4:6] == (os.geteuid(), os.getegid()) for row in original.values()))
+    CACHE_PHASE = "stock-cp"
+    cp = stock_tool("cp")
+    need(cp["role"] == str(CACHE_CP) and CACHE_CP.resolve(strict=True) == CACHE_CP)
+    need(cp["pin"] == (int(os.environ["FLITZ_CACHE_CP_BYTES"]), os.environ["FLITZ_CACHE_CP_SHA256"]))
+    for directory in (Path("/usr"), Path("/usr/bin")):
+        need(directory.resolve(strict=True) == directory)
+        compiler_permission(directory, directory.lstat(), directory=True)
+    compiler_permission(CACHE_CP, CACHE_CP.lstat())
+    CACHE_PHASE = "copy"
+    need(absent_cache_destination(CACHE_WORK, root) == destination)
+    destination.mkdir(mode=0o700)
+    need(destination.resolve(strict=True) == destination and not list(destination.iterdir()))
+    result = subprocess.run(
+        [str(CACHE_CP), "-a", "-T", "--", str(source), str(destination)],
+        cwd=CACHE_WORK,
+        env={"PATH": "/usr/bin:/bin", "LC_ALL": "C", "LANG": "C"},
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        timeout=120,
+        check=False,
+    )
+    need(result.returncode == 0)
+    CACHE_PHASE = "post-copy"
+    need(cache_disk_rows(scratch, root, expected) == original == cache_disk_rows(CACHE_WORK, root, expected))
+    need(pin(INPUT / "cache" / archive_name, size) == pin(archive, size) == (size, digest))
+    need(stock_tool("cp") == cp)
+    compiler_permission(CACHE_CP, CACHE_CP.lstat())
+
+
+def apply_cache_script(path, before_pin, after_pin, edits):
+    need(pin(path) == before_pin)
+    old = path.read_text(encoding="utf-8")
+    new = old
+    for before, after, count in edits:
+        need(new.count(before) == count)
+        new = new.replace(before, after)
+    path.write_text(new, encoding="utf-8")
+    need(pin(path) == after_pin)
+
+
 def input_roles(plan):
     rows = plan["roles"]
     need(type(rows) is list and len(rows) == 61)
@@ -685,6 +1124,17 @@ def run(label, argv, cwd, env, seconds, receipts):
     write_json(OUT / (label + ".json"), receipt)
     receipts.append(receipt)
     if result.returncode != 0:
+        if label == "publisher-dependencies":
+            matches = []
+            raw = stderr.read_bytes()
+            need((len(raw), hashlib.sha256(raw).hexdigest()) == receipt["stderr"])
+            for line in raw.decode("ascii", "replace").splitlines():
+                row = re.fullmatch(r"PILLOW_CACHE_COPY_HOLD role=([A-Za-z0-9._-]+) predicate=([a-z-]+)", line)
+                if row and row[1] in (*CACHE_ARCHIVES, "UNASSESSED") and row[2] in CACHE_PREDICATES:
+                    matches.append((row[1], row[2]))
+            if len(matches) == 1:
+                role, predicate = matches[0]
+                print(f"PILLOW_SECURITY_WHEEL_CACHE_HOLD role={role} predicate={predicate}", flush=True)
         print(
             f"PILLOW_SECURITY_WHEEL_CHILD_HOLD phase={label} rc={result.returncode} "
             f"stdout_bytes={receipt['stdout'][0]} stderr_bytes={receipt['stderr'][0]}",
@@ -901,6 +1351,14 @@ def main():
     stock_check(os.environ.get("DEVTOOLSET_ROOTPATH") == str(GCC_PREFIX.parent), "gcc", "lookup")
     stock_check(os.environ.get("LD_LIBRARY_PATH") == ":".join(GCC_LIBRARY_PATH), "gcc", "lookup")
     image_tools = {role: stock_tool(role) for role in STOCK_TOOL_NAMES}
+    try:
+        need(image_tools["cp"]["role"] == str(CACHE_CP) and CACHE_CP.resolve(strict=True) == CACHE_CP)
+        for directory in (Path("/usr"), Path("/usr/bin")):
+            need(directory.resolve(strict=True) == directory)
+            compiler_permission(directory, directory.lstat(), directory=True)
+        compiler_permission(CACHE_CP, CACHE_CP.lstat())
+    except (OSError, RuntimeError, ValueError):
+        raise StockToolHold("cp", "held-identity") from None
     receipts = []
     home = WORK / "home"
     home.mkdir(mode=0o700)
@@ -913,6 +1371,8 @@ def main():
         ),
         "CC": image_tools["gcc"]["role"],
         "CXX": image_tools["g++"]["role"],
+        "FLITZ_CACHE_CP_BYTES": str(image_tools["cp"]["pin"][0]),
+        "FLITZ_CACHE_CP_SHA256": image_tools["cp"]["pin"][1],
         "LD_LIBRARY_PATH": ":".join(GCC_LIBRARY_PATH),
         "LANG": "C.UTF-8",
         "LC_ALL": "C.UTF-8",
@@ -1057,6 +1517,11 @@ def main():
         new = new.replace(before, after)
     script.write_text(new, encoding="utf-8")
     need(pin(script) == PATCH_AFTER)
+    apply_cache_script(script, PATCH_AFTER, CACHE_WHEEL_AFTER, CACHE_WHEEL_EDITS)
+    common = source / "wheels/multibuild/common_utils.sh"
+    library = source / "wheels/multibuild/library_builders.sh"
+    apply_cache_script(common, CACHE_COMMON_BEFORE, CACHE_COMMON_AFTER, CACHE_COMMON_EDITS)
+    apply_cache_script(library, CACHE_LIBRARY_BEFORE, CACHE_LIBRARY_AFTER, CACHE_LIBRARY_EDITS)
     # This package-manager removal is the publisher's ordinary prerequisite inside the
     # disposable pinned image, not the host. Network is disabled by the independent launcher.
     for role in COMPILER_ALIASES:
@@ -1201,6 +1666,24 @@ def main():
 
 
 if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] in ("--cache-pre", "--cache-copy"):
+        try:
+            cache_copy_command(sys.argv[1], sys.argv[2])
+        except (
+            OSError,
+            ValueError,
+            TypeError,
+            KeyError,
+            RuntimeError,
+            UnicodeError,
+            subprocess.SubprocessError,
+            tarfile.TarError,
+        ):
+            role = sys.argv[2] if sys.argv[2] in CACHE_ARCHIVES else "UNASSESSED"
+            predicate = CACHE_PHASE if CACHE_PHASE in CACHE_PREDICATES else "context"
+            print(f"PILLOW_CACHE_COPY_HOLD role={role} predicate={predicate}", file=sys.stderr, flush=True)
+            raise SystemExit(78) from None
+        raise SystemExit(0)
     try:
         main()
     except StockToolHold as error:
