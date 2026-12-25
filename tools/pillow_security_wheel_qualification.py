@@ -1,0 +1,529 @@
+"""Hosted-only acquisition and isolated exact Pillow source wheel qualification.
+
+The input manifest is a closed list of actual SHA-256 publisher bytes; the
+publisher build runs only inside the fixed digest-pinned networkless image.
+No release, artifact upload, production lock mutation, or advisory disposition.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import time
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+MANIFEST = (25427, "5b9d1a2ad3f27151312fe417def2dde3996edb8b29dd079239f848614cf9e55b")
+BUILD = (24103, "db226cff80ae03e26145e93f5004f6c9fe3f842f5bed6b5f849b59dd4c5dfce4")
+OVERLAY = (9854, "38a97f115d7ad4c5cb949d18bfb22ef920f58ec7bfd27d22e603fbf2afc37ec0")
+RECIPE = (4637, "3f6d48d234c02b55f2499eeec87f05718d0becfbf8b35a5373db9d34256eb687")
+IMAGE = "quay.io/pypa/manylinux_2_28_x86_64@sha256:4131ddd7acb9c6c966af02fe7e71edc51e078c2d41f475966697676430bfa2ae"
+REPO = "strmt7/FlitzZip"
+WORKFLOW = ".github/workflows/pillow-security-wheel-qualification.yml"
+OWNER = "strmt7"
+INPUT_CAP = 140 * 1024 * 1024
+LOG_CAP = 8 * 1024 * 1024
+PHASE = "provider-host"
+MIN_FREE = 12 * 1024 * 1024 * 1024
+POST_PULL_FREE = 8 * 1024 * 1024 * 1024
+HOSTS = {
+    "raw.githubusercontent.com",
+    "aomedia.googlesource.com",
+    "chromium.googlesource.com",
+    "download.videolan.org",
+    "files.pythonhosted.org",
+}
+DOCKER = Path("/usr/bin/docker")
+GIT = Path("/usr/bin/git")
+REPO_ROLES = {
+    "tools/pillow_security_wheel_build.py": BUILD,
+    "tools/pillow_security_backport.py": OVERLAY,
+    "third_party/upstream/pillow/13.0.0/backport.json": RECIPE,
+    "third_party/upstream/pillow/13.0.0/linux-wheel-inputs.json": MANIFEST,
+}
+
+
+def need(ok):
+    if not ok:
+        raise ValueError("fixed hosted Pillow qualification admission")
+
+
+def exact_path(name):
+    need(type(name) is str and 0 < len(name.encode("utf-8", "strict")) <= 1024)
+    need(re.fullmatch(r"[A-Za-z0-9._+-]+(?:/[A-Za-z0-9._+-]+)*", name) is not None)
+    need(all(part not in (".", "..") for part in name.split("/")))
+    return name
+
+
+def stamp(s):
+    return s.st_dev, s.st_ino, s.st_size, s.st_mode, s.st_nlink, s.st_mtime_ns, s.st_ctime_ns
+
+
+def body(path, maximum, single=True):
+    s = path.lstat()
+    need(
+        path.resolve(strict=True) == path
+        and stat.S_ISREG(s.st_mode)
+        and (not single or s.st_nlink == 1)
+        and 0 <= s.st_size <= maximum
+    )
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), "rb") as stream:
+        need(stamp(os.fstat(stream.fileno())) == stamp(s))
+        raw = stream.read(s.st_size + 1)
+        need(stamp(os.fstat(stream.fileno())) == stamp(s))
+    need(len(raw) == s.st_size and stamp(path.lstat()) == stamp(s))
+    return raw, stamp(s)
+
+
+def pin(raw):
+    return len(raw), hashlib.sha256(raw).hexdigest()
+
+
+def read_source(workspace, name, expected):
+    raw, mark = body(workspace / exact_path(name), 2 * expected[0])
+    canonical = raw.replace(b"\r\n", b"\n")
+    need(raw in (canonical, canonical.replace(b"\n", b"\r\n")) and pin(canonical) == expected)
+    return canonical, mark
+
+
+def write(path, raw):
+    need(path.parent.resolve(strict=True) == path.parent)
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600), "wb") as stream:
+        need(stream.write(raw) == len(raw))
+
+
+def write_json(path, value):
+    raw = (json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n").encode()
+    write(path, raw)
+    need(body(path, len(raw))[0] == raw)
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, message, headers, new_url):
+        raise ValueError("unexpected publisher redirect")
+
+
+def acquire(input_dir, row, deadline):
+    need(
+        set(row) <= {"name", "url", "bytes", "sha256", "provenance"} and set(row) >= {"name", "url", "bytes", "sha256"}
+    )
+    name = exact_path(row["name"])
+    extent, expected = row["bytes"], row["sha256"]
+    need(
+        type(extent) is int
+        and 0 < extent <= INPUT_CAP
+        and type(expected) is str
+        and re.fullmatch(r"[a-f0-9]{64}", expected) is not None
+    )
+    url = urllib.parse.urlsplit(row["url"])
+    need(
+        url.scheme == "https"
+        and url.hostname in HOSTS
+        and url.port in (None, 443)
+        and url.username is None
+        and url.password is None
+        and not url.query
+        and not url.fragment
+    )
+    target = input_dir / name
+    target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    need(target.parent.resolve(strict=True) == target.parent)
+    req = urllib.request.Request(
+        row["url"], headers={"User-Agent": "FlitzZip-Pillow-Qualification/1", "Accept-Encoding": "identity"}
+    )
+    n = 0
+    digest = hashlib.sha256()
+    with urllib.request.build_opener(NoRedirect()).open(req, timeout=30) as response:
+        need(response.status == 200 and response.geturl() == row["url"])
+        if response.headers.get("Content-Length") is not None:
+            need(int(response.headers["Content-Length"]) == extent)
+        with os.fdopen(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600), "wb") as stream:
+            while raw := response.read(65536):
+                need(time.monotonic() < deadline)
+                n += len(raw)
+                need(n <= extent)
+                digest.update(raw)
+                need(stream.write(raw) == len(raw))
+    need(n == extent and digest.hexdigest() == expected and pin(body(target, extent)[0]) == (extent, expected))
+    return {"name": name, "bytes": n, "sha256": expected}
+
+
+def run(cwd, env, label, argv, seconds, receipts):
+    need(type(argv) is list and argv and Path(argv[0]).is_absolute())
+    need(re.fullmatch(r"[a-z0-9-]+", label) is not None)
+    out, err = cwd / (label + ".stdout"), cwd / (label + ".stderr")
+    with out.open("xb") as stdout, err.open("xb") as stderr:
+        child = subprocess.run(
+            argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr, timeout=seconds, check=False
+        )
+    raw_out = body(out, LOG_CAP)[0]
+    raw_err = body(err, LOG_CAP)[0]
+    receipt = {"label": label, "rc": child.returncode, "stdout": pin(raw_out), "stderr": pin(raw_err)}
+    write_json(cwd / (label + ".receipt.json"), receipt)
+    receipts.append(receipt)
+    return child.returncode, raw_out, raw_err
+
+
+def inspect(cwd, env, identifier, label, receipts):
+    rc, out, _ = run(cwd, env, label, [str(DOCKER), "container", "inspect", identifier], 30, receipts)
+    need(rc == 0)
+    value = json.loads(out)
+    need(type(value) is list and len(value) == 1 and value[0]["Id"] == identifier)
+    return value[0]
+
+
+def run_main():
+    global PHASE
+    need(len(sys.argv) == 1 and sys.flags.isolated and sys.flags.no_site and sys.flags.dont_write_bytecode)
+    os.umask(0o077)
+    need(
+        sys.version_info[:3] == (3, 14, 11)
+        and Path(sys.executable).resolve(strict=True) == Path("/opt/hostedtoolcache/Python/3.14.11/x64/bin/python3.14")
+    )
+    metadata = os.environ
+    need(
+        metadata.get("GITHUB_ACTIONS") == "true"
+        and metadata.get("GITHUB_REPOSITORY") == REPO
+        and metadata.get("GITHUB_ACTOR") == OWNER
+        and metadata.get("GITHUB_TRIGGERING_ACTOR") == OWNER
+        and metadata.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+        and metadata.get("GITHUB_REF") == "refs/heads/main"
+        and metadata.get("GITHUB_RUN_ATTEMPT") == "1"
+        and metadata.get("RUNNER_ENVIRONMENT") == "github-hosted"
+        and metadata.get("RUNNER_OS") == "Linux"
+        and metadata.get("RUNNER_ARCH") == "X64"
+        and metadata.get("ImageOS") == "ubuntu26"
+        and metadata.get("ImageVersion") == "20261214.36.1"
+        and metadata.get("GITHUB_WORKFLOW_REF") == REPO + "/" + WORKFLOW + "@refs/heads/main"
+        and "GITHUB_TOKEN" not in metadata
+        and "GH_TOKEN" not in metadata
+    )
+    head, run_id = metadata.get("GITHUB_SHA"), metadata.get("GITHUB_RUN_ID")
+    need(
+        type(head) is str
+        and re.fullmatch(r"[a-f0-9]{40}", head) is not None
+        and head == metadata.get("EXPECTED_HEAD") == metadata.get("GITHUB_WORKFLOW_SHA")
+        and type(run_id) is str
+        and re.fullmatch(r"[0-9]{1,32}", run_id) is not None
+    )
+    workspace, temp = Path(metadata["GITHUB_WORKSPACE"]), Path(metadata["RUNNER_TEMP"])
+    need(
+        workspace.resolve(strict=True) == workspace
+        and temp.resolve(strict=True) == temp
+        and not temp.is_relative_to(workspace)
+        and not workspace.is_relative_to(temp)
+    )
+    need(shutil.disk_usage(temp).free >= MIN_FREE)
+    for tool in (DOCKER, GIT):
+        need(tool.resolve(strict=True) == tool)
+        st = tool.lstat()
+        need(stat.S_ISREG(st.st_mode) and st.st_uid == 0 and not st.st_mode & 0o022 and st.st_mode & 0o111)
+    socket = Path("/var/run/docker.sock")
+    sock = socket.stat()
+    need(stat.S_ISSOCK(sock.st_mode) and sock.st_uid == 0)
+    PHASE = "source-roster"
+    sources = {name: read_source(workspace, name, expected) for name, expected in REPO_ROLES.items()}
+    plan = json.loads(sources["third_party/upstream/pillow/13.0.0/linux-wheel-inputs.json"][0])
+    need(plan["image"] == IMAGE and plan["sourceDateEpoch"] == 1792181155 and plan["schema"] == 1)
+    rows = plan["roles"]
+    need(
+        type(rows) is list
+        and len(rows) == 61
+        and len({row["name"] for row in rows}) == 61
+        and sum(row["bytes"] for row in rows) == 139056992
+        and sum(row["bytes"] for row in rows) <= INPUT_CAP
+    )
+    root = temp / ("flitz-pillow-security-wheel-" + run_id)
+    root.mkdir(mode=0o700)
+    inputs, outputs, logs, home = (root / name for name in ("inputs", "outputs", "logs", "home"))
+    for path in (inputs, outputs, logs, home):
+        path.mkdir(mode=0o700)
+    (home / "docker").mkdir(mode=0o700)
+    # Only the fresh stage output is group-accessible; its enclosing host root is 0700.
+    # A setgid output directory ensures files made by container root retain the runner group.
+    os.chmod(outputs, 0o2770)
+    need(outputs.lstat().st_gid == os.getgid() and stat.S_IMODE(outputs.lstat().st_mode) == 0o2770)
+    env = {
+        "HOME": str(home),
+        "PATH": "/usr/bin:/bin",
+        "LANG": "C.UTF-8",
+        "LC_ALL": "C.UTF-8",
+        "TZ": "UTC",
+        "GIT_OPTIONAL_LOCKS": "0",
+        "GIT_NO_LAZY_FETCH": "1",
+        "DOCKER_HOST": "unix:///var/run/docker.sock",
+        "DOCKER_CONFIG": str(home / "docker"),
+    }
+    receipts = []
+    rc, out, err = run(
+        logs, env, "checkout", [str(GIT), "-C", str(workspace), "rev-parse", "--verify", "HEAD"], 15, receipts
+    )
+    need(rc == 0 and not err and out == (head + "\n").encode())
+    input_names = {
+        "tools/pillow_security_wheel_build.py": "build.py",
+        "tools/pillow_security_backport.py": "repo/tools/pillow_security_backport.py",
+        "third_party/upstream/pillow/13.0.0/backport.json": "repo/third_party/upstream/pillow/13.0.0/backport.json",
+        "third_party/upstream/pillow/13.0.0/linux-wheel-inputs.json": "manifest.json",
+    }
+    for name, relative in input_names.items():
+        path = inputs / relative
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        write(path, sources[name][0])
+        need(pin(body(path, REPO_ROLES[name][0])[0]) == REPO_ROLES[name])
+    PHASE = "publisher-source"
+    deadline = time.monotonic() + 900
+    acquired = []
+    for i, row in enumerate(rows):
+        try:
+            need(shutil.disk_usage(temp).free >= MIN_FREE)
+            observation = acquire(inputs, row, deadline)
+            write_json(logs / f"source-{i:02}.json", observation)
+            acquired.append(observation)
+        except (OSError, ValueError, UnicodeError, KeyError, TypeError):
+            print(
+                f"PILLOW_SECURITY_WHEEL_HOST state=HOLD phase=publisher-source row={i} acquired={len(acquired)} "
+                "source_execution=NO",
+                flush=True,
+            )
+            return 78
+    print(
+        "PILLOW_SECURITY_WHEEL_HOST state=OBSERVED phase=publisher-source roles=61 bytes=139056992 source_execution=NO",
+        flush=True,
+    )
+    PHASE = "image-pull"
+    rc, _, _ = run(logs, env, "pull-image", [str(DOCKER), "pull", "--platform=linux/amd64", IMAGE], 900, receipts)
+    need(rc == 0 and shutil.disk_usage(temp).free >= POST_PULL_FREE)
+    PHASE = "image-inspect"
+    rc, out, _ = run(logs, env, "image-inspect", [str(DOCKER), "image", "inspect", IMAGE], 30, receipts)
+    need(rc == 0)
+    images = json.loads(out)
+    need(type(images) is list and len(images) == 1)
+    image = images[0]
+    image_id = image["Id"]
+    need(
+        image["Architecture"] == "amd64"
+        and image["Os"] == "linux"
+        and IMAGE in image["RepoDigests"]
+        and re.fullmatch(r"sha256:[a-f0-9]{64}", image_id) is not None
+    )
+    PHASE = "container-create"
+    name = "flitz-pillow-security-" + run_id
+    argv = [
+        str(DOCKER),
+        "create",
+        "--name",
+        name,
+        "--platform=linux/amd64",
+        "--pull=never",
+        "--network=none",
+        "--cap-drop=ALL",
+        "--cap-add=DAC_OVERRIDE",
+        "--group-add",
+        str(os.getgid()),
+        "--security-opt=no-new-privileges",
+        "--pids-limit=512",
+        "--cpus=3",
+        "--memory=8g",
+        "--init",
+        "--label",
+        "flitz.qualification.run=" + run_id,
+        "--workdir=/work",
+        "--mount",
+        "type=bind,source=" + str(inputs) + ",target=/inputs,readonly",
+        "--mount",
+        "type=bind,source=" + str(outputs) + ",target=/qualification",
+        "--entrypoint",
+        "/opt/python/cp314-cp314/bin/python",
+        IMAGE,
+        "-I",
+        "-S",
+        "-B",
+        "/inputs/build.py",
+        MANIFEST[1],
+    ]
+    rc, out, err = run(logs, env, "create-container", argv, 60, receipts)
+    identifier = out.decode("ascii").strip()
+    need(rc == 0 and not err and re.fullmatch(r"[a-f0-9]{64}", identifier) is not None)
+    PHASE = "container-admission"
+    created = inspect(logs, env, identifier, "inspect-created", receipts)
+    hc = created["HostConfig"]
+    mounts = {(mount["Source"], mount["Destination"], mount["RW"]) for mount in created["Mounts"]}
+    need(
+        created["State"]["Status"] == "created"
+        and created["Image"] == image_id
+        and created["Config"]["Labels"]["flitz.qualification.run"] == run_id
+        and hc["NetworkMode"] == "none"
+        and hc["Privileged"] is False
+        and hc["PidsLimit"] == 512
+        and hc["Memory"] == 8 * 1024 * 1024 * 1024
+        and hc["NanoCpus"] == 3 * 1000000000
+        and set(hc["CapDrop"]) == {"ALL"}
+        and set(hc["CapAdd"]) in ({"DAC_OVERRIDE"}, {"CAP_DAC_OVERRIDE"})
+        and set(hc["GroupAdd"]) == {str(os.getgid())}
+        and hc["SecurityOpt"] in (["no-new-privileges"], ["no-new-privileges:true"])
+        and mounts == {(str(inputs), "/inputs", False), (str(outputs), "/qualification", True)}
+    )
+    print(
+        "PILLOW_SECURITY_WHEEL_HOST state=OBSERVED phase=isolated-image network=NONE native_build=NEXT distribution=NO",
+        flush=True,
+    )
+    PHASE = "container-run"
+    rc, raw_out, raw_err = run(
+        logs, env, "build-container", [str(DOCKER), "start", "--attach", identifier], 5400, receipts
+    )
+    PHASE = "container-retirement"
+    stopped = inspect(logs, env, identifier, "inspect-stopped", receipts)
+    state = stopped["State"]
+    need(
+        state["Running"] is False
+        and state["Restarting"] is False
+        and state["Dead"] is False
+        and state["Status"] == "exited"
+        and state["ExitCode"] == rc
+        and state["OOMKilled"] is False
+    )
+    # Removal targets only the exact independently identified, naturally retired ephemeral container.
+    rm_rc, rm_out, rm_err = run(
+        logs, env, "remove-container", [str(DOCKER), "container", "rm", identifier], 60, receipts
+    )
+    need(rm_rc == 0 and not rm_err and rm_out.decode("ascii").strip() == identifier)
+    rc_ps, empty, ps_err = run(
+        logs,
+        env,
+        "verify-removed",
+        [str(DOCKER), "container", "ls", "--all", "--filter", "id=" + identifier, "--format", "{{.ID}}"],
+        30,
+        receipts,
+    )
+    need(rc_ps == 0 and not empty and not ps_err)
+    PHASE = "post-build-closure"
+    for name, old in sources.items():
+        need(read_source(workspace, name, REPO_ROLES[name]) == old)
+    for row in acquired:
+        need(pin(body(inputs / row["name"], row["bytes"])[0]) == (row["bytes"], row["sha256"]))
+    write_json(
+        logs / "host-receipt.json",
+        {
+            "schema": 1,
+            "head": head,
+            "image": IMAGE,
+            "imageId": image_id,
+            "inputs": len(acquired),
+            "inputBytes": sum(row["bytes"] for row in acquired),
+            "containerExit": rc,
+            "containerRemoved": True,
+            "receipts": receipts,
+        },
+    )
+    PHASE = "result"
+    if rc != 0:
+        fixed = {
+            "preflight",
+            "input-roster",
+            "stock-toolchain",
+            "builder-venv",
+            "builder-wheels",
+            "patch-source",
+            "offline-dependencies-prep",
+            "publisher-dependencies",
+            "all-extension-wheel",
+            "auditwheel-repair",
+            "wheel-structure",
+            "auditwheel-show",
+            "runtime-venv",
+            "candidate-install",
+            "candidate-runtime",
+            "post-build-closure",
+        }
+        failure = "UNASSESSED"
+        for line in raw_out.decode("ascii", "replace").splitlines():
+            match = re.fullmatch(
+                r"PILLOW_SECURITY_WHEEL state=HOLD phase=([a-z0-9-]+) "
+                r"distribution=NO production_lock=NO advisory_closure=NO",
+                line,
+            )
+            if match and match[1] in fixed:
+                failure = match[1]
+        constructed = outputs / "candidate-constructed.json"
+        built = False
+        if constructed.is_file() and not constructed.is_symlink():
+            receipt = json.loads(body(constructed, 4096)[0])
+            filename = exact_path(receipt["filename"])
+            need(
+                "/" not in filename
+                and filename.startswith("pillow-13.0.0+flitzzip.security1-cp314-cp314-")
+                and filename.endswith(".whl")
+                and receipt["state"] == "CONSTRUCTED_PENDING_RUNTIME"
+                and receipt["extensions"] == 8
+                and receipt["libraries"] == 18
+                and receipt["distribution"] is False
+                and pin(body(outputs / filename, receipt["bytes"])[0]) == (receipt["bytes"], receipt["sha256"])
+            )
+            built = True
+            print(
+                f"PILLOW_SECURITY_WHEEL_HOST state=CONSTRUCTED_PENDING_RUNTIME wheel_bytes={receipt['bytes']} "
+                f"wheel_sha256={receipt['sha256']} distribution=NO production_lock=NO advisory_closure=NO",
+                flush=True,
+            )
+        print(
+            f"PILLOW_SECURITY_WHEEL_HOST state=HOLD phase=private-container child_phase={failure} "
+            f"wheel_constructed={'YES' if built else 'NO'} container_retired=YES "
+            "distribution=NO production_lock=NO advisory_closure=NO",
+            flush=True,
+        )
+        return 78
+    need(
+        not raw_err
+        and raw_out
+        == (
+            b"PILLOW_SECURITY_WHEEL state=OBSERVED_PRIVATE_FULL_SOURCE_WHEEL_BUILD extensions=8 libraries=18 "
+            b"integer_cases=9 codec_roundtrips=6 distribution=NO production_lock=NO advisory_closure=NO\n"
+        )
+    )
+    summary = json.loads(body(outputs / "summary.json", 65536)[0])
+    need(
+        summary["state"] == "OBSERVED_PRIVATE_FULL_SOURCE_WHEEL_BUILD"
+        and summary["version"] == "13.0.0+flitzzip.security1"
+        and summary["extensions"] == 8
+        and summary["libraries"] == 18
+        and summary["featureRuntime"]["integerCases"] == 9
+        and len(summary["featureRuntime"]["codecRoundtrips"]) == 6
+        and summary["distribution"] is False
+        and summary["productionLock"] is False
+        and summary["advisoryClosure"] is False
+        and summary["publisherBaselineExecuted"] is False
+    )
+    wheel = summary["wheel"]
+    filename = exact_path(wheel["filename"])
+    need(
+        "/" not in filename
+        and filename.startswith("pillow-13.0.0+flitzzip.security1-cp314-cp314-")
+        and filename.endswith(".whl")
+        and pin(body(outputs / filename, wheel["bytes"])[0]) == (wheel["bytes"], wheel["sha256"])
+    )
+    print(
+        f"PILLOW_SECURITY_WHEEL_HOST state=OBSERVED_PRIVATE_FULL_SOURCE_WHEEL_BUILD cp314=YES extensions=8 "
+        f"libraries=18 integer_cases=9 codec_roundtrips=6 wheel_bytes={wheel['bytes']} wheel_sha256={wheel['sha256']} "
+        "container_retired=YES distribution=NO production_lock=NO advisory_closure=NO",
+        flush=True,
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(run_main())
+    except (OSError, ValueError, TypeError, KeyError, UnicodeError, subprocess.SubprocessError):
+        print(
+            f"PILLOW_SECURITY_WHEEL_HOST state=HOLD phase={PHASE} no_successor=YES "
+            "distribution=NO production_lock=NO advisory_closure=NO",
+            flush=True,
+        )
+        raise SystemExit(78) from None

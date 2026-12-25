@@ -1,0 +1,68 @@
+name: Pillow Security Wheel Qualification
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_main:
+        description: Exact current main commit SHA approved for this private qualification
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  qualify-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 145
+    env:
+      EXPECTED_HEAD: ${{ inputs.expected_main }}
+    steps:
+      - name: Admit exact owner main and standard hosted image
+        shell: bash
+        run: |
+          set -euo pipefail
+          refuse() {
+            printf '%s\n' "PILLOW_SECURITY_WHEEL_HOST state=HOLD phase=$1 source_execution=NO"
+            exit 78
+          }
+          [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]] || refuse provider
+          [[ "${RUNNER_OS:-}" == Linux && "${RUNNER_ARCH:-}" == X64 ]] || refuse architecture
+          [[ "${GITHUB_EVENT_NAME:-}" == workflow_dispatch && "${GITHUB_REPOSITORY:-}" == strmt7/FlitzZip ]] || refuse event
+          [[ "${GITHUB_REF:-}" == refs/heads/main && "${GITHUB_RUN_ATTEMPT:-}" == 1 ]] || refuse ref-attempt
+          [[ "${GITHUB_ACTOR:-}" == strmt7 && "${GITHUB_TRIGGERING_ACTOR:-}" == strmt7 ]] || refuse owner
+          [[ "${GITHUB_SHA:-}" =~ ^[a-f0-9]{40}$ ]] || refuse head-format
+          [[ "${GITHUB_SHA}" == "${EXPECTED_HEAD}" && "${GITHUB_SHA}" == "${GITHUB_WORKFLOW_SHA:-}" ]] || refuse head-binding
+          [[ "${GITHUB_WORKFLOW_REF:-}" == \
+             strmt7/FlitzZip/.github/workflows/pillow-security-wheel-qualification.yml@refs/heads/main ]] || refuse workflow-ref
+          [[ "${ImageOS:-}" == ubuntu26 && "${ImageVersion:-}" == 20261214.36.1 ]] || refuse image
+          [[ -z "${LD_LIBRARY_PATH:-}" || "${LD_LIBRARY_PATH}" == /opt/hostedtoolcache/Python/3.14.11/x64/lib ]] || refuse library-env
+          test -x /opt/hostedtoolcache/Python/3.14.11/x64/bin/python3.14 || refuse python-cache
+          test -d /opt/hostedtoolcache/Python/3.14.11/x64/lib || refuse python-lib
+          test -S /var/run/docker.sock || refuse stock-docker
+      - name: Checkout exact approved main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+          lfs: false
+          submodules: false
+      - name: Acquire exact sources and qualify full private offline wheel
+        shell: bash
+        env:
+          LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.14.11/x64/lib
+        run: |
+          set -euo pipefail
+          umask 077
+          actor=tools/pillow_security_wheel_qualification.py
+          expected=44103c81aa08427effe3358b17419fc30c028a86cfd1a9d38cf562ef761d663a
+          [[ "$(wc -c < "$actor")" == 21457 ]]
+          printf '%s  %s\n' "$expected" "$actor" | sha256sum --check --status
+          set +e
+          /opt/hostedtoolcache/Python/3.14.11/x64/bin/python3.14 -I -B -S "$actor"
+          status=$?
+          set -e
+          [[ "$(wc -c < "$actor")" == 21457 ]]
+          printf '%s  %s\n' "$expected" "$actor" | sha256sum --check --status
+          exit "$status"

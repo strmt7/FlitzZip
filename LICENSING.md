@@ -275,3 +275,7 @@ commercial distribution rights.
 ## Original ZIP reader ownership qualification
 
 The newly authored original expressions in `src/zip/zip_read_window.hpp`, the corresponding reader ownership changes in `src/zip/zip_adapter.cpp`, and the added original regression in `tests/cpp/test_zip_verification.cpp` are covered only by the existing original-owner scope described above, to the extent the project owner holds the applicable rights. This preserves all historical grants, upstream Miniz notices and independently applicable terms. It grants no new rights in the Miniz implementation, SDKs, tools, Windows, standards or third-party material, and does not assert retail, native runtime or scanner qualification.
+
+## Original private Pillow wheel build qualification
+
+The newly authored original expressions in `.github/workflows/pillow-security-wheel-qualification.yml`, `tools/pillow_security_wheel_qualification.py`, `tools/pillow_security_wheel_build.py` and `third_party/upstream/pillow/13.0.0/linux-wheel-inputs.json` are covered only by the existing original-owner scope, to the extent the project owner holds the applicable rights. The identified Pillow and dependency source archives, build recipes, licenses, tools, image, libraries and patent terms remain governed by their own independently applicable terms. This private build qualification does not grant retail redistribution, commercial title, patent clearance, Windows qualification, or advisory disposition, and preserves all historical grants.
