@@ -1641,6 +1641,181 @@ def metadata_only_guard(site):
     return finish
 
 
+PIP_METADATA_METHOD = "PUBLISHER_PIP26_3_1_METADATA_API_EXPLICIT_SITE_NO_IMPORT_PATH"
+PIP_METADATA_SOURCES = {
+    "pip/_internal/metadata/__init__.py": (5824, "9435b8666e83db2ab5b3f80207f433256698f8ae6f25eaa9baed30dcbcb9cd9c"),
+    "pip/_internal/operations/check.py": (5891, "93b9938cb6f9c996e2758c3c36df6fbbbfeed4bd5e90b3b350409e378a9c36c0"),
+    "pip/_internal/commands/check.py": (2244, "85514141ecd0df38f813276859b1508ff69f3d4a6932deebf493c0958db653a6"),
+    "pip/_internal/utils/compatibility_tags.py": (
+        6630,
+        "0e23522eaa6eaee5d46a6190c0e2765990720c62d319a5e2f4ef977fc7ce8b7e",
+    ),
+    "pip/_internal/metadata/importlib/__init__.py": (
+        135,
+        "8d4522768c671dc7c84c71da0161b51b68b97dd058925bffb89723a36c7b5581",
+    ),
+    "pip/_internal/metadata/importlib/_envs.py": (
+        5590,
+        "ba50910c45d87a29f04b90172fe42e8fb0b812b936d241e12300661363f70580",
+    ),
+    "pip/_internal/metadata/importlib/_dists.py": (
+        8979,
+        "6ebef758295fc6787b64eee5b5b88f391cb7a135e9d6f3f9681ddafaef8e12",
+    ),
+    "pip/_internal/metadata/base.py": (26627, "248afc8e10205cf67a1f911350c49f9bce9931c31e017268f0ea58ddbe0666ee"),
+    "pip/_vendor/packaging/tags.py": (38314, "63e2b042311534c715024f25844daf9a52666cea3ce1e45ad28e9a2a614d6618"),
+}
+
+
+def metadata_source_pins(wheel):
+    """Exact already qualified publisher bootstrap source, including original CLI check authority."""
+    rows = {}
+    with zipfile.ZipFile(wheel) as archive:
+        for name, pin in sorted(PIP_METADATA_SOURCES.items()):
+            info = archive.getinfo(name)
+            require(info.file_size == pin[0], "exact publisher metadata source size")
+            raw = archive.read(info)
+            require(digest(raw) == pin[1], "exact publisher metadata source digest")
+            rows[name] = pin
+    return rows
+
+
+def metadata_package_set(distributions, expected, site, make_details):
+    """Same publisher package-details projection, with an exact owned metadata roster."""
+    require(type(expected) is dict and 0 < len(expected) <= 68, "bounded installed metadata expected roster")
+    package_set = {}
+    for dist in distributions:
+        name = dist.canonical_name
+        require(
+            name in expected
+            and name not in package_set
+            and type(dist.raw_version) is str
+            and dist.raw_version == expected[name]
+            and str(dist.version) == expected[name],
+            "exact installed metadata name and version",
+        )
+        require(
+            type(dist.info_location) is str and dist.location == str(site) and dist.installed_location == str(site),
+            "exact installed metadata directory",
+        )
+        info = Path(dist.info_location)
+        require(
+            info.parent == site
+            and info.resolve(strict=True) == info
+            and info.is_dir()
+            and info.name.endswith(".dist-info"),
+            "exact installed metadata dir-info role",
+        )
+        dependencies = list(dist.iter_dependencies())
+        require(len(dependencies) <= 4096 and bool(dist.read_text("WHEEL")), "installed metadata requirements and tags")
+        package_set[name] = make_details(dist.version, dependencies)
+    require(set(package_set) == set(expected), "complete installed metadata exact package roster")
+    return package_set
+
+
+def metadata_site_admission(site, expected_count):
+    """Refuse legacy filesystem forwarding before publisher metadata enumeration."""
+    require(
+        site.resolve(strict=True) == site
+        and site.is_dir()
+        and type(expected_count) is int
+        and 0 < expected_count <= 68,
+        "exact owned metadata site",
+    )
+    entries = tuple(site.iterdir())
+    require(
+        0 < len(entries) <= 4096
+        and all(
+            path.resolve(strict=True) == path
+            and not path.is_symlink()
+            and not path.name.casefold().endswith((".egg-link", ".egg-info", ".egg"))
+            for path in entries
+        ),
+        "no legacy editable or egg metadata forwarding",
+    )
+    require(
+        sum(path.name.endswith(".dist-info") and path.is_dir() for path in entries) == expected_count,
+        "exact immediate installed dist-info count",
+    )
+
+
+def publisher_metadata_check(site, wheel, subjects):
+    """Use unmodified publisher pip metadata/check APIs; candidate site is not an import path."""
+    before = tuple(sys.path)
+    require(
+        all(
+            type(value) is str and Path(value).is_absolute() and not Path(value).resolve().is_relative_to(site)
+            for value in before
+        ),
+        "candidate site absent from every import path",
+    )
+    expected = {name: row["version"] for name, row in subjects["candidates"].items()}
+    require(len(expected) == 67, "exact selected installed metadata candidates")
+    metadata_site_admission(site, len(expected))
+    sources = metadata_source_pins(wheel)
+    finish = metadata_only_guard(site)
+    try:
+        from pip._internal.metadata import get_environment
+        from pip._internal.operations.check import PackageDetails, check_package_set, check_unsupported
+        from pip._internal.utils.compatibility_tags import get_supported
+
+        for module, name in (
+            ("pip._internal.metadata", "pip/_internal/metadata/__init__.py"),
+            ("pip._internal.operations.check", "pip/_internal/operations/check.py"),
+            ("pip._internal.utils.compatibility_tags", "pip/_internal/utils/compatibility_tags.py"),
+        ):
+            require(same_file(sys.modules[module].__spec__.origin, wheel / name), "exact publisher API origin")
+        environment = get_environment([str(site)])
+        require(
+            type(environment).__module__ == "pip._internal.metadata.importlib._envs"
+            and same_file(
+                sys.modules[type(environment).__module__].__spec__.origin,
+                wheel / "pip/_internal/metadata/importlib/_envs.py",
+            ),
+            "exact stock CP314 publisher importlib metadata backend",
+        )
+        distributions = tuple(environment.iter_installed_distributions(local_only=False, skip=()))
+        require(len(distributions) == 67, "exact actual selected metadata count")
+        package_set = metadata_package_set(distributions, expected, site, PackageDetails)
+        missing, conflicting = check_package_set(package_set)
+        # Match the original stock CheckCommand unsupported pass's default installed-distribution scope.
+        tags = get_supported()
+        candidates = tuple(environment.iter_installed_distributions())
+        require(
+            len(candidates) == 67
+            and 0 < len(tags) <= 4096
+            and metadata_package_set(candidates, expected, site, PackageDetails) == package_set,
+            "same exact installed metadata and actual tag scope",
+        )
+        unsupported = tuple(check_unsupported(candidates, tags))
+        require(
+            set(missing) <= set(expected)
+            and set(conflicting) <= set(expected)
+            and all(dist.canonical_name in expected for dist in unsupported),
+            "only actual selected metadata check results",
+        )
+        counts = {
+            "selected": len(package_set),
+            "missing": sum(len(values) for values in missing.values()),
+            "conflicting": sum(len(values) for values in conflicting.values()),
+            "unsupported": len(unsupported),
+            "tags": len(tags),
+        }
+        metadata_site_admission(site, len(expected))
+        require(
+            tuple(sys.path) == before and metadata_source_pins(wheel) == sources,
+            "publisher metadata input path and source closure",
+        )
+    finally:
+        finish()
+    return {
+        "state": "ACTUAL_PIP_METADATA_CHECK",
+        "mode": "pip-check",
+        "method": PIP_METADATA_METHOD,
+        "metadata_counts": counts,
+    }
+
+
 def child_mode(mode, target, work):
     """One exact offline original child in the new empty isolated venv, no general pip interface."""
     actual_target(target, work)
@@ -1705,18 +1880,9 @@ def child_mode(mode, target, work):
             require(rc == 0, "genuine pip exit")
             graph = {"state": "ACTUAL_PIP_INSTALL" if mode == "install" else "ACTUAL_PIP_DRY_RUN", "mode": mode}
         elif mode == "pip-check":
-            from pip._internal.cli.main import cli
-
             site = work / "venv/lib/python3.14/site-packages"
             require(site.resolve(strict=True) == site and site.is_dir(), "exact installed metadata location")
-            finish = metadata_only_guard(site)
-            sys.path.append(str(site))
-            try:
-                rc = cli(["--isolated", "--disable-pip-version-check", "--no-input", "--require-virtualenv", "check"])
-                require(rc == 0, "genuine pip check")
-            finally:
-                finish()
-            graph = {"state": "ACTUAL_PIP_CHECK", "mode": mode}
+            graph = publisher_metadata_check(site, wheel, subjects)
         else:
             raise ValueError("fixed child mode")
     finally:
@@ -2323,12 +2489,28 @@ def install_qualified(work, host, data, before_stdlib, before_proxies, pool, roo
         )
         phase = "pip-check"
         check, check_raw = observed("pip-check")
+        counts = check.get("metadata_counts") if type(check) is dict else None
+        counts_valid = type(counts) is dict and set(counts) == {
+            "selected",
+            "missing",
+            "conflicting",
+            "unsupported",
+            "tags",
+        }
+        counts_valid = counts_valid and all(type(value) is int and 0 <= value <= 262144 for value in counts.values())
         if not (
             type(check) is dict
-            and check.get("state") == "ACTUAL_PIP_CHECK"
-            and b"No broken requirements found.\n" in check_raw
+            and check.get("state") == "ACTUAL_PIP_METADATA_CHECK"
+            and check.get("method") == PIP_METADATA_METHOD
+            and counts_valid
+            and counts["selected"] == 67
+            and counts["missing"] == counts["conflicting"] == counts["unsupported"] == 0
+            and 0 < counts["tags"] <= 4096
         ):
-            raise PipCheckHold(pip_check_failure("child-result", records[-1], check_raw, b"", actor))
+            row = pip_check_failure("child-result", records[-1], check_raw, b"", actor)
+            if counts_valid:
+                row["metadata_counts"] = counts
+            raise PipCheckHold(row)
         phase = "install-post-custody"
         require(
             installed_inventory(venv, exe, baseline, baseline_dirs, supplier, dist, scripts, natives, template)
@@ -2377,7 +2559,9 @@ def install_qualified(work, host, data, before_stdlib, before_proxies, pool, roo
             "installed_roles_sha256": digest(json_bytes(installed)),
             "install_report": report_pin,
             "commands": records,
-            "pip_check": "PASS",
+            "pip_check": "PUBLISHER_METADATA_API_PASS",
+            "pip_metadata_method": PIP_METADATA_METHOD,
+            "pip_metadata_counts": counts,
             "candidate_import": "NO",
             "candidate_install": "PRIVATE_CLOSURE_OBSERVED",
             "native_runtime": "UNASSESSED",
