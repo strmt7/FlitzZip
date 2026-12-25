@@ -135,6 +135,7 @@ $configureArgs = @(
     "-DFLITZZIP_MSI_PRODUCT_IDENTITY=$MsiProductIdentity",
     "-DFLITZZIP_BUILD_GUI=ON",
     "-DFLITZZIP_BUILD_TESTS=ON",
+    "-DFLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE=OFF",
     "-DFLITZZIP_BUILD_CPU_RESEARCH=OFF"
 )
 $configureArgs += "-DCMAKE_DISABLE_PRECOMPILE_HEADERS=$($DisablePrecompiledHeaders.IsPresent.ToString().ToUpperInvariant())"

@@ -234,6 +234,7 @@ class NativeBuildReceiptTests(unittest.TestCase):
             FLITZZIP_MSI_INSTALL_SCOPE="perMachine",
             FLITZZIP_BUILD_GUI="ON",
             FLITZZIP_BUILD_TESTS="ON",
+            FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE="OFF",
             CMAKE_CACHE_MAJOR_VERSION="4",
             CMAKE_CACHE_MINOR_VERSION="4",
             CMAKE_CACHE_PATCH_VERSION="3",
@@ -580,6 +581,23 @@ if ($Mode -eq 'hip') {
         self.write_cache()
         with self.assertRaisesRegex(ValueError, "coverage builds cannot qualify production packages"):
             receipt.configured_recipe(self.root, "Release")
+
+    # Purpose: Never admit the opt-in original classic WIM engineering build to production receipts.
+    # Inputs: Otherwise valid configured fixture and exact cache mode. Outputs: Only explicit OFF is admissible.
+    def test_classic_wim_candidate_or_unbound_build_cannot_qualify_a_production_package(self):
+        for value in ("ON", "TRUE", "unexpected", None):
+            with self.subTest(value=value):
+                if value is None:
+                    self.cache.pop("FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE", None)
+                else:
+                    self.cache["FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE"] = value
+                self.write_cache()
+                with self.assertRaisesRegex(ValueError, "classic WIM candidate or unbound builds"):
+                    receipt.configured_recipe(self.root, "Release")
+        self.cache["FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE"] = "OFF"
+        self.write_cache()
+        recipe, _ = receipt.configured_recipe(self.root, "Release")
+        self.assertNotIn("FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE", recipe)
 
     # Purpose: Prevent a receipt from qualifying a build with a different forced-header strategy.
     # Inputs: Successful nonexecutable fixture followed by a changed CMake PCH setting.

@@ -1179,3 +1179,50 @@ TEST_CASE(wim_native_utf16_name_boundary_preserves_output_and_recovers) {
         REQUIRE_EQ(read_text(source / L"ordinary" / L"keep.txt"), "keep");
     }
 }
+
+
+// The valid multi-image, integrity-bearing archive remains supported by the
+// existing engineering provider. The narrower original classic candidate
+// must refuse explicitly; it must not fall through to that provider.
+TEST_CASE(wim_classic_candidate_valid_legacy_profile_has_no_hidden_fallback) {
+    const auto reservation = flitzzip::reserve_file_publish_target(
+        std::filesystem::temp_directory_path() / "flitzzip-wim-classic-legacy-profile-test");
+    const auto root = reservation.directory;
+    const auto output = root / "out";
+    constexpr auto candidate = flitzzip::WimReadBackend::OriginalClassicCandidate;
+    const auto archive = root / "legacy.wim";
+#if defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
+    (void)flitzzip::inspect_wim(wim_fixture_path("basic.wim"));
+    const auto source = root / "source";
+    flitzzip::create_verified_directories(source);
+    {
+        std::ofstream file(source / "payload.txt", std::ios::binary);
+        REQUIRE_TRUE(file.good());
+        file << "preserved legacy data";
+        file.close();
+        REQUIRE_TRUE(file.good());
+    }
+    write_unicode_wim_fixture(source, archive, 2);
+    const auto legacy = flitzzip::inspect_wim(archive);
+    REQUIRE_EQ(legacy.members.size(), 2U);
+    REQUIRE_EQ(legacy.declared_output_bytes, 42U);
+    REQUIRE_EQ(flitzzip::verify_wim(archive).output_bytes, 42U);
+    const std::string_view expected = "classic WIM candidate profile or content refused";
+#else
+    const std::string_view expected = "classic WIM candidate is not built";
+#endif
+    const auto refuse = [&](auto action) {
+        bool rejected = false;
+        try {
+            action();
+        } catch (const flitzzip::ArchiveError& error) {
+            REQUIRE_TRUE(std::string_view(error.what()).starts_with(expected));
+            rejected = true;
+        }
+        REQUIRE_TRUE(rejected);
+    };
+    refuse([&] { (void)flitzzip::inspect_wim(archive, {}, candidate); });
+    refuse([&] { (void)flitzzip::verify_wim(archive, {}, candidate); });
+    refuse([&] { (void)flitzzip::extract_wim(archive, output, false, {}, candidate); });
+    REQUIRE_TRUE(!std::filesystem::exists(output));
+}

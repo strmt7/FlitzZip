@@ -448,3 +448,11 @@ provider tools. No rights to execute or redistribute a supplier component,
 commercial entitlement, product applicability, build adoption, signing or
 release are granted. Existing separate terms, historical grants and notices
 are unchanged.
+
+## Original shared classic LZX32 owned-reader fixture
+
+The newly authored original expression in `tools/research/classic_wim_reference/wim_lzx32_owned_fixture_tests.cpp` and its narrow research documentation remains covered only to the extent of original expression owned by Efstratios Mitridis. The existing original reader and writer, format specifications, earlier provenance, independent upstream licenses, compiler and platform terms, patents and prior grants remain separate and unchanged. The authored complete synthetic classic image is not a publisher image or a general WIM/ESD, native restoration, production-backend activation, patent clearance, commercial distribution or release qualification.
+
+## Original bounded classic WIM engineering provider integration
+
+The newly authored original expressions in the explicit classic candidate integration and directed tests, canonical header promotion and forwarding includes, private qualification workflow, and candidate-only package and receipt refusal remain covered only to the extent of original expression owned by Efstratios Mitridis. The moved original WIM research source retains its previous provenance and grants; prior licenses, independent third-party source and rights, Windows and SDK terms, and patents are unchanged. The candidate is an opt-in engineering build with no production receipt or installation authority; the existing wimlib engineering route remains in place until the complete required WIM/ESD feature and rights gate is met. Use of an installed Windows Cabinet API does not redistribute the inbox DLL or establish commercial distribution, patent or platform eligibility. No release or retail claim follows from these bounded tests.
