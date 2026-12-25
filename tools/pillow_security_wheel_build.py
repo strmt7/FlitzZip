@@ -199,7 +199,33 @@ STOCK_TOOL_NAMES = (
     "ldconfig",
 )
 STOCK_ROLES = ("python.h", "pyconfig.h", *STOCK_TOOL_NAMES)
-STOCK_PREDICATES = ("header-present", "lookup", "resolve", "stat", "regular", "link-count", "extent", "held-identity")
+STOCK_PREDICATES = (
+    "header-present",
+    "lookup",
+    "resolve",
+    "stat",
+    "regular",
+    "link-count",
+    "extent",
+    "held-identity",
+    "compiler-role",
+    "compiler-canonical",
+    "compiler-owner-mode",
+    "compiler-kind-exec",
+    "compiler-acl-capability",
+    "compiler-reference-range",
+    "compiler-directory-cap",
+    "compiler-unlisted-alias",
+    "compiler-alias-canonical",
+    "compiler-alias-stamp",
+    "compiler-alias-set",
+    "compiler-fd-stamp",
+    "compiler-read-extent",
+    "compiler-byte-equality",
+    "compiler-repeat",
+    "compiler-directory-repeat",
+    "compiler-io",
+)
 GCC_ROOT = Path("/opt/rh/gcc-toolset-14/root/usr/bin")
 GCC_PREFIX = GCC_ROOT.parent
 STOCK_IMAGE_PATH = "/opt/clang/bin:" + str(GCC_ROOT) + ":/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
@@ -211,7 +237,7 @@ GCC_LIBRARY_PATH = (
 )
 COMPILER_ALIASES = {
     "gcc": ("gcc", "cc", "gcc-14", "x86_64-redhat-linux-gcc", "x86_64-redhat-linux-gcc-14"),
-    "g++": ("g++", "c++", "g++-14", "x86_64-redhat-linux-g++", "x86_64-redhat-linux-g++-14"),
+    "g++": ("g++", "c++", "x86_64-redhat-linux-g++", "x86_64-redhat-linux-c++"),
 }
 COMPILER_DIRECTORY_LIMIT = 4096
 
@@ -232,6 +258,15 @@ def stock_check(ok, role, predicate, links=0, size=0):
         raise StockToolHold(role, predicate, links, size)
 
 
+class CompilerIdentityHold(ValueError):
+    """Fixed compiler metadata predicate, never a path or arbitrary diagnostic."""
+
+
+def compiler_need(ok, predicate):
+    if not ok:
+        raise CompilerIdentityHold(predicate)
+
+
 def compiler_stamp(info):
     return (
         info.st_dev,
@@ -250,33 +285,49 @@ def compiler_permission(path, info, *, directory=False, uid=0, gid=0):
     # This is a fixed image permission predicate, not a proof of arbitrary
     # filesystem or ACL authority. Unknown extended ACL/capability causes HOLD.
     mode = stat.S_IMODE(info.st_mode)
-    need(info.st_uid == uid and info.st_gid == gid and mode & 0o7022 == 0)
-    need(stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode) and mode & 0o111 != 0)
+    compiler_need(info.st_uid == uid and info.st_gid == gid and mode & 0o7022 == 0, "compiler-owner-mode")
+    compiler_need(
+        stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode) and mode & 0o111 != 0,
+        "compiler-kind-exec",
+    )
     attrs = set(os.listxattr(path, follow_symlinks=False))
-    need(not attrs.intersection({"system.posix_acl_access", "system.posix_acl_default", "security.capability"}))
+    compiler_need(
+        not attrs.intersection({"system.posix_acl_access", "system.posix_acl_default", "security.capability"}),
+        "compiler-acl-capability",
+    )
 
 
 def compiler_alias_observation(path, root, role, *, uid=0, gid=0):
     """Observe all same-inode aliases in one closed stock compiler directory."""
-    need(role in COMPILER_ALIASES and path.parent == root and path.name in COMPILER_ALIASES[role])
-    need(root.is_absolute() and root.resolve(strict=True) == root and path.resolve(strict=True) == path)
+    compiler_need(
+        role in COMPILER_ALIASES and path.parent == root and path.name in COMPILER_ALIASES[role], "compiler-role"
+    )
+    compiler_need(
+        root.is_absolute() and root.resolve(strict=True) == root and path.resolve(strict=True) == path,
+        "compiler-canonical",
+    )
     directory = root.lstat()
     compiler_permission(root, directory, directory=True, uid=uid, gid=gid)
     reference = path.lstat()
     compiler_permission(path, reference, uid=uid, gid=gid)
-    need(1 <= reference.st_nlink <= 4 and 0 < reference.st_size <= WHEEL_CAP)
+    compiler_need(1 <= reference.st_nlink <= 4 and 0 < reference.st_size <= WHEEL_CAP, "compiler-reference-range")
     inode = (reference.st_dev, reference.st_ino)
     aliases = {}
     for ordinal, sibling in enumerate(root.iterdir(), 1):
-        need(ordinal <= COMPILER_DIRECTORY_LIMIT)
+        compiler_need(ordinal <= COMPILER_DIRECTORY_LIMIT, "compiler-directory-cap")
         entry = sibling.lstat()
         if (entry.st_dev, entry.st_ino) != inode:
             continue
-        need(sibling.name in COMPILER_ALIASES[role] and sibling.resolve(strict=True) == sibling)
+        compiler_need(sibling.name in COMPILER_ALIASES[role], "compiler-unlisted-alias")
+        compiler_need(sibling.resolve(strict=True) == sibling, "compiler-alias-canonical")
         compiler_permission(sibling, entry, uid=uid, gid=gid)
-        need(compiler_stamp(entry) == compiler_stamp(reference))
+        compiler_need(compiler_stamp(entry) == compiler_stamp(reference), "compiler-alias-stamp")
         aliases[sibling.name] = entry
-    need(path.name in aliases and len(aliases) == reference.st_nlink)
+    compiler_need(path.name in aliases and len(aliases) == reference.st_nlink, "compiler-alias-set")
+    if role == "g++":
+        # GCC 14 native installation has exactly g++, c++ and the two
+        # target-prefixed names; this fixed image reports four hardlinks.
+        compiler_need(reference.st_nlink == 4 and set(aliases) == set(COMPILER_ALIASES[role]), "compiler-alias-set")
     observation = None
     for name in sorted(aliases):
         sibling = root / name
@@ -284,24 +335,27 @@ def compiler_alias_observation(path, root, role, *, uid=0, gid=0):
         h = hashlib.sha256()
         length = 0
         with os.fdopen(os.open(sibling, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
-            need(compiler_stamp(os.fstat(stream.fileno())) == compiler_stamp(before))
+            compiler_need(compiler_stamp(os.fstat(stream.fileno())) == compiler_stamp(before), "compiler-fd-stamp")
             while raw := stream.read(65536):
                 length += len(raw)
-                need(length <= WHEEL_CAP)
+                compiler_need(length <= WHEEL_CAP, "compiler-read-extent")
                 h.update(raw)
-            need(compiler_stamp(os.fstat(stream.fileno())) == compiler_stamp(before))
-        need(compiler_stamp(sibling.lstat()) == compiler_stamp(before) and length == before.st_size)
+            compiler_need(compiler_stamp(os.fstat(stream.fileno())) == compiler_stamp(before), "compiler-fd-stamp")
+        compiler_need(
+            compiler_stamp(sibling.lstat()) == compiler_stamp(before) and length == before.st_size,
+            "compiler-read-extent",
+        )
         observed = (length, h.hexdigest())
         if observation is None:
             observation = observed
         else:
-            need(observation == observed)
+            compiler_need(observation == observed, "compiler-byte-equality")
     for name, before in aliases.items():
         sibling = root / name
-        need(compiler_stamp(sibling.lstat()) == compiler_stamp(before))
+        compiler_need(compiler_stamp(sibling.lstat()) == compiler_stamp(before), "compiler-repeat")
         compiler_permission(sibling, before, uid=uid, gid=gid)
-    need(compiler_stamp(root.lstat()) == compiler_stamp(directory))
-    need(compiler_stamp(path.lstat()) == compiler_stamp(reference))
+    compiler_need(compiler_stamp(root.lstat()) == compiler_stamp(directory), "compiler-directory-repeat")
+    compiler_need(compiler_stamp(path.lstat()) == compiler_stamp(reference), "compiler-repeat")
     return {"role": str(path), "pin": observation, "hardlinks": sorted(aliases), "links": reference.st_nlink}
 
 
@@ -322,11 +376,16 @@ def stock_compiler(role, path, st):
             GCC_PREFIX,
             GCC_ROOT,
         ):
-            need(directory.resolve(strict=True) == directory)
+            compiler_need(directory.resolve(strict=True) == directory, "compiler-canonical")
             compiler_permission(directory, directory.lstat(), directory=True)
         return compiler_alias_observation(path, GCC_ROOT, role)
+    except CompilerIdentityHold as error:
+        predicate = error.args[0]
+        if predicate not in STOCK_PREDICATES:
+            predicate = "compiler-io"
+        raise StockToolHold(role, predicate, st.st_nlink, st.st_size) from None
     except (OSError, ValueError, RuntimeError):
-        raise StockToolHold(role, "held-identity", st.st_nlink, st.st_size) from None
+        raise StockToolHold(role, "compiler-io", st.st_nlink, st.st_size) from None
 
 
 def stock_tool(role):
