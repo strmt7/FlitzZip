@@ -716,6 +716,7 @@ def sdk_selection_observed(temp, package_raw, package_mark):
     # command/path text in a public receipt; no new SDK process is started.
     context = temp / "devskim-sdk-context"
     closed_dir(context)
+
     def names(path, maximum):
         result = set()
         with os.scandir(path) as entries:
@@ -725,6 +726,7 @@ def sdk_selection_observed(temp, package_raw, package_mark):
         return result
 
     need(names(context, 5) == {"global.json", "pre", "post", "pre.json", "post.json"})
+
     def private_file(path, maximum):
         row = path.lstat()
         need(row.st_uid == os.geteuid() and stat.S_IMODE(row.st_mode) == 0o600)

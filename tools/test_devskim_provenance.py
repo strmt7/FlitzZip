@@ -129,6 +129,7 @@ class ProvenanceTests(unittest.TestCase):
         for required in (
             'context="$RUNNER_TEMP/devskim-sdk-context"',
             "dotnet=/usr/share/dotnet/dotnet",
+            'os.environ.get("DEVSKIM_NUPKG_SHA256") == known.NUPKG_SHA.upper()',
             '{"sdk":{"version":"10.0.405","rollForward":"disable","allowPrerelease":false}}',
             '>"$context/global.json"',
             'known.run("sdk-version", [dotnet, "--version"], context, env, commands, 30)',
@@ -153,6 +154,7 @@ class ProvenanceTests(unittest.TestCase):
         )
         self.assertEqual(install_step.count("tool install"), 1)
         self.assertEqual(install_step.count("curl "), 1)
+        self.assertNotIn('os.environ.get("DEVSKIM_NUPKG_SHA256") == known.NUPKG_SHA)', install_step)
         self.assertNotIn("--global", install_step)
         self.assertNotIn("--add-source", install_step)
         self.assertNotIn('NUGET_PACKAGES="$cache" dotnet tool install', install_step)
