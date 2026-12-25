@@ -12,6 +12,19 @@ endif()
 option(FLITZZIP_ENABLE_HIP "Build AMD HIP acceleration backend" ON)
 option(FLITZZIP_BUILD_GUI "Build native Windows GUI" ON)
 option(FLITZZIP_BUILD_TESTS "Build C++ test binaries" ON)
+option(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
+       "Build the private bounded original classic WIM engineering candidate"
+       OFF)
+if(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE)
+  if(NOT WIN32 OR NOT FLITZZIP_BUILD_TESTS)
+    message(FATAL_ERROR
+            "The classic WIM candidate requires Windows and native tests")
+  endif()
+  # This is not a commercial package or a replacement for full WIM/ESD yet.
+  install(CODE
+          "message(FATAL_ERROR \"Classic WIM candidate builds cannot install\")"
+          ALL_COMPONENTS)
+endif()
 option(FLITZZIP_BUILD_CPU_RESEARCH
        "Build non-installed CPU compression research probe" OFF)
 set(FLITZZIP_HIP_COVERAGE_MANIFEST
@@ -475,6 +488,14 @@ target_link_libraries(
 target_compile_definitions(
   flitzzip_core PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS
                        FLITZZIP_VERSION="${FLITZZIP_PACKAGE_VERSION}")
+if(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE)
+  target_compile_definitions(
+    flitzzip_core PUBLIC FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE=1
+                   PRIVATE _WIN32_WINNT=0x0A00 WINVER=0x0A00)
+else()
+  target_compile_definitions(
+    flitzzip_core PUBLIC FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE=0)
+endif()
 target_compile_definitions(
   flitzzip_core
   PRIVATE
@@ -1134,6 +1155,7 @@ if(FLITZZIP_BUILD_TESTS)
     tests/cpp/test_unix_compress_compat.cpp
     tests/cpp/test_uue_compat.cpp
     tests/cpp/test_wim_compat.cpp
+    tests/cpp/test_wim_classic_candidate.cpp
     tests/cpp/test_wim_inventory_admission.cpp
     tests/cpp/test_xar_compat.cpp
     tests/cpp/test_xxe_compat.cpp

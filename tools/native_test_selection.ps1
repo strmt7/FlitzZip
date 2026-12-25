@@ -195,7 +195,9 @@ function Get-FlitzZipNativeTestSelection {
     # This provider-neutral admission header is consumed by the production WIM
     # adapter. Keep the existing broad native qualification, not only the new
     # isolated metadata tests; direct test-source edits still select their cases.
-    if ('src/wim/wim_inventory_admission.hpp' -in $native) { return $broad }
+    if ('src/wim/wim_inventory_admission.hpp' -in $native -or
+        @($native | Where-Object { $_ -like 'src/wim/classic/*' -or
+                $_ -eq 'src/wim/wim_cabinet_codec.hpp' }).Count) { return $broad }
     if ($native.Count -eq 1 -and $native[0] -eq 'tests/cpp/test_main.cpp') {
         return [pscustomobject]@{ mode = 'runner'; components = @('native-test-runner'); tests = @(); requireHip = $false }
     }

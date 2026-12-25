@@ -1,6 +1,7 @@
 #include "wim/wim_adapter.hpp"
 #include "wim/wim_inventory_admission.hpp"
 
+
 #include "core/archive_inspection.hpp"
 #include "core/archive_stream_progress.hpp"
 #include "core/file_manifest.hpp"
@@ -23,6 +24,7 @@
 #include <memory>
 #include <optional>
 #include <sstream>
+#include <span>
 #include <string>
 #include <string_view>
 #include <cwctype>
@@ -37,6 +39,12 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+
+#if defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
+#include "wim/classic/wim_classic_owned.hpp"
+#include "wim/classic/wim_lzx32_decode.hpp"
+#include "wim/wim_cabinet_codec.hpp"
+#endif
 
 #if defined(_MSC_VER)
 #pragma warning(push)
@@ -595,23 +603,182 @@ void publish_wim_entries(const WimMetadata& metadata, const std::filesystem::pat
     }
 }
 
+// Keep the legacy engineering engine explicitly selected. Unknown or
+// unavailable candidates fail closed; there is no fallback on refusal.
+void require_wim_backend(WimReadBackend backend) {
+    switch (backend) {
+        case WimReadBackend::LegacyEngineeringWimlib:
+            return;
+        case WimReadBackend::OriginalClassicCandidate:
+#if defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
+            return;
+#else
+            throw ArchiveError("classic WIM candidate is not built");
+#endif
+    }
+    throw ArchiveError("unknown WIM read backend");
+}
+
+#if defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
+namespace classic_wim = flitz::research::wim;
+
+// The explicit candidate build is deliberately bounded more tightly than
+// the legacy engineering engine. It remains in-memory, not a general WIM
+// streaming, Unicode, multi-image, integrity-table, or solid ESD backend.
+constexpr std::uint64_t kClassicInputBytes = 32U * 1024U * 1024U;
+constexpr std::uint64_t kClassicResourceBytes = 32U * 1024U * 1024U;
+constexpr std::uint64_t kClassicOwnedBytes = 32U * 1024U * 1024U;
+
+struct ClassicWimSession {
+    classic_wim::RawDecodedImage image;
+    WimMetadata metadata;
+};
+
+std::vector<classic_wim::Byte> read_classic_wim_source(const PinnedSourceFile& source,
+                                                       const ProgressCheckpoint& checkpoint) {
+    if (source.size() == 0U || source.size() > kClassicInputBytes) {
+        throw ArchiveError("classic WIM candidate source extent held");
+    }
+    std::vector<classic_wim::Byte> bytes(static_cast<std::size_t>(source.size()));
+    std::ifstream input(source.path(), std::ios::binary);
+    if (!input) {
+        throw ArchiveError("failed to open pinned classic WIM candidate source");
+    }
+    std::size_t copied = 0U;
+    while (copied < bytes.size()) {
+        invoke_archive_checkpoint(checkpoint);
+        const auto count = std::min(bytes.size() - copied, kWimCopyBufferBytes);
+        input.read(reinterpret_cast<char*>(bytes.data() + copied), static_cast<std::streamsize>(count));
+        if (input.gcount() != static_cast<std::streamsize>(count)) {
+            throw ArchiveError("pinned classic WIM candidate source ended early");
+        }
+        copied += count;
+    }
+    if (input.peek() != std::char_traits<char>::eof() || input.bad() ||
+        !source.refers_to_same_file(source.path())) {
+        throw SecurityError("pinned classic WIM candidate source identity or extent changed");
+    }
+    invoke_archive_checkpoint(checkpoint);
+    return bytes;
+}
+
+bool decode_classic_wim_chunk(classic_wim::Codec codec, classic_wim::View packed,
+                              std::span<classic_wim::Byte> output) {
+    if (codec == classic_wim::Codec::xpress) {
+        auto body = wim_detail::decode_cabinet_xpress_chunk(packed, output.size());
+        if (!body.native_success || body.reported_bytes != output.size() ||
+            body.exact_count_bytes.size() != output.size()) {
+            return false;
+        }
+        std::ranges::copy(body.exact_count_bytes, output.begin());
+        return true;
+    }
+    if (codec == classic_wim::Codec::lzx) {
+        const auto result = classic_wim::lzx32::decode_window(packed, output);
+        return result.error == classic_wim::lzx32::Err::none && result.written == output.size();
+    }
+    return false;
+}
+
+ClassicWimSession read_classic_wim(const PinnedSourceFile& source, const ProgressCheckpoint& checkpoint) {
+    const auto archive = read_classic_wim_source(source, checkpoint);
+    constexpr classic_wim::Limits ingress{
+        .entries = 16384U,
+        .chunks = 512U,
+        .total_chunks = 32768U,
+        .logical_resource = classic_wim::classic_owned_resource_bytes,
+        .logical_total = classic_wim::classic_owned_hard_bytes,
+    };
+    constexpr classic_wim::RawMetadataLimits paths{
+        .records = 16384U,
+        .depth = 256U,
+        .name_bytes = 254U,
+        .path_bytes = 32768U,
+        .path_metadata_bytes = 16U * 1024U * 1024U,
+        .output_bytes = kClassicOwnedBytes,
+    };
+    ClassicWimSession session;
+    try {
+        session.image = classic_wim::decode_classic_image_owned(
+            archive, kClassicOwnedBytes, kClassicResourceBytes, decode_classic_wim_chunk,
+            [&checkpoint] { invoke_archive_checkpoint(checkpoint); }, ingress, paths);
+    } catch (const classic_wim::Refusal& error) {
+        throw ArchiveError(std::string("classic WIM candidate profile or content refused: ") + error.what());
+    }
+    // Existing production namespace admission remains the authority for
+    // normalized output paths, even after the bounded raw metadata walk.
+    session.metadata.image_count = 1U;
+    std::vector<ArchivePathValidationEntry> validation_entries;
+    for (const auto& member : session.image.members) {
+        invoke_archive_checkpoint(checkpoint);
+        const auto depth = static_cast<std::uint64_t>(std::ranges::count(member.path, '/')) + 1U;
+        wim_detail::record_wim_entry(
+            session.metadata, validation_entries, 1U, false, depth,
+            {.unsupported_attributes = false, .directory = member.directory, .link_count = 1U, .named_stream_count = 0U},
+            [] { return wim_detail::DefaultStreamFacts{.named = false, .missing = false}; },
+            [&member] { return member.path; }, [&member] { return static_cast<std::uint64_t>(member.bytes.size()); },
+            [&member] { return archive_timestamp_from_windows_ticks(member.modified_ticks); });
+        const auto& admitted = session.metadata.entries.back();
+        if (admitted.source_path != member.path || admitted.output_path != member.path ||
+            admitted.directory != member.directory || admitted.size != member.bytes.size()) {
+            throw SecurityError("classic WIM candidate detached member does not match normalized entry");
+        }
+    }
+    if (session.metadata.entries.empty() || session.metadata.entries.size() != session.image.members.size() ||
+        session.metadata.total_file_bytes != session.image.logical_bytes) {
+        throw ArchiveError("classic WIM candidate detached inventory mismatch");
+    }
+    invoke_archive_checkpoint(checkpoint);
+    validate_archive_path_set(validation_entries);
+    invoke_archive_checkpoint(checkpoint);
+    if (!source.refers_to_same_file(source.path())) {
+        throw SecurityError("classic WIM candidate pinned source identity changed");
+    }
+    return session;
+}
+
+void stage_classic_wim_images(const ClassicWimSession& session, const std::filesystem::path& stage,
+                              const ProgressCheckpoint& checkpoint) {
+    const auto image_stage = stage / "image-1";
+    create_verified_directories(image_stage);
+    for (std::size_t i = 0U; i < session.metadata.entries.size(); ++i) {
+        invoke_archive_checkpoint(checkpoint);
+        const auto& entry = session.metadata.entries[i];
+        const auto& member = session.image.members[i];
+        const auto target = safe_join_archive_path(image_stage, entry.source_path, ArchivePathEncoding::Utf8);
+        if (entry.directory) {
+            create_verified_directories(target);
+            continue;
+        }
+        create_verified_directories(target.parent_path());
+        const auto temporary = reserve_file_publish_target(target);
+        std::ofstream output(temporary.file, std::ios::binary);
+        if (!output) {
+            throw ArchiveError("failed to create private classic WIM candidate staged file");
+        }
+        std::size_t copied = 0U;
+        while (copied < member.bytes.size()) {
+            invoke_archive_checkpoint(checkpoint);
+            const auto count = std::min(member.bytes.size() - copied, kWimCopyBufferBytes);
+            output.write(reinterpret_cast<const char*>(member.bytes.data() + copied),
+                         static_cast<std::streamsize>(count));
+            if (!output) {
+                throw ArchiveError("failed to write private classic WIM candidate staged file");
+            }
+            copied += count;
+        }
+        output.close();
+        if (!output) {
+            throw ArchiveError("failed to finalize private classic WIM candidate staged file");
+        }
+        invoke_archive_checkpoint(checkpoint);
+        commit_verified_file(temporary, target, false);
+    }
+}
 #endif
 
-}  // namespace
-
-ArchiveInventory inspect_wim(const std::filesystem::path& archive_path, const ProgressCheckpoint& checkpoint) {
-#if defined(_WIN32)
-    if (has_split_wim_extension(archive_path)) {
-        throw ArchiveError("split WIM (.swm) inspection is not implemented yet; use a standalone .wim archive");
-    }
-    const auto source = pin_source_file(archive_path);
-    invoke_archive_checkpoint(checkpoint);
-    const auto& runtime = wim_runtime();
-    const ProgressCallback observer;
-    WimProgressObserver native_progress(observer, OperationKind::Idle);
-    const WimHandle wim(runtime, runtime.open_wim(source.path(), WimOpenMode::Inventory, native_progress));
-    auto metadata = scan_wim_metadata(runtime, wim, checkpoint);
-
+ArchiveInventory wim_metadata_inventory(const PinnedSourceFile& source, WimMetadata metadata,
+                                        const ProgressCheckpoint& checkpoint) {
     ArchiveInventory inventory;
     inventory.archive_bytes = source.size();
     inventory.declared_output_bytes = metadata.total_file_bytes;
@@ -621,28 +788,11 @@ ArchiveInventory inspect_wim(const std::filesystem::path& archive_path, const Pr
         inventory.members.push_back({std::move(entry.output_path), entry.directory, entry.size});
     }
     return inventory;
-#else
-    (void)archive_path;
-    (void)checkpoint;
-    throw ArchiveError("WIM inspection is available only in Windows x64 builds");
-#endif
 }
 
-OperationStats verify_wim(const std::filesystem::path& archive_path, const ProgressCallback& progress_callback) {
-#if defined(_WIN32)
-    if (has_split_wim_extension(archive_path)) {
-        throw ArchiveError("split WIM (.swm) verification is not implemented yet; use a standalone .wim archive");
-    }
-    const auto started = std::chrono::steady_clock::now();
-    const auto source = pin_source_file(archive_path);
-    const auto checkpoint = make_archive_verification_checkpoint(progress_callback);
-    invoke_archive_checkpoint(checkpoint);
-    const auto& runtime = wim_runtime();
-    WimProgressObserver native_progress(progress_callback, OperationKind::Verify);
-    const WimHandle wim(runtime, runtime.open_wim(source.path(), WimOpenMode::CheckIntegrity, native_progress));
-    const auto metadata = scan_wim_metadata(runtime, wim, checkpoint);
-    runtime.verify_resources(wim.get(), native_progress);
-
+OperationStats finish_wim_verification(const PinnedSourceFile& source, const WimMetadata& metadata,
+                                       std::chrono::steady_clock::time_point started,
+                                       const ProgressCallback& progress_callback) {
     OperationStats stats;
     stats.input_bytes = source.size();
     stats.output_bytes = metadata.total_file_bytes;
@@ -650,41 +800,19 @@ OperationStats verify_wim(const std::filesystem::path& archive_path, const Progr
     stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
     publish_archive_verification_complete(progress_callback, stats.output_bytes, stats.entries);
     return stats;
-#else
-    (void)archive_path;
-    (void)progress_callback;
-    throw ArchiveError("WIM verification is available only in Windows x64 builds");
-#endif
 }
 
-OperationStats extract_wim(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
-                           bool overwrite, const ProgressCallback& progress_callback) {
-    return extract_wim_in_context(archive_path, {.directory = destination, .overwrite = overwrite}, progress_callback);
-}
-
-OperationStats extract_wim_in_context(const std::filesystem::path& archive_path, const ExtractionDestination& output,
-                                      const ProgressCallback& progress_callback) {
-#if defined(_WIN32)
-    const auto started = std::chrono::steady_clock::now();
-    if (output.staging && !output.staging->owns_staging_directory(output.directory)) {
-        throw ArchiveError("WIM restore requires its active extraction staging directory");
-    }
-    if (has_split_wim_extension(archive_path)) {
-        throw ArchiveError("split WIM (.swm) extraction is not implemented yet; use a standalone .wim archive");
-    }
-    const auto archive_source = pin_source_file(archive_path);
-    const auto& runtime = wim_runtime();
-    WimProgressObserver native_progress(progress_callback, OperationKind::Extract);
-    const auto validation_checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
-    invoke_archive_checkpoint(validation_checkpoint);
-    const WimHandle wim(runtime, runtime.open_wim(archive_source.path(), WimOpenMode::CheckIntegrity, native_progress));
-    const auto metadata = scan_wim_metadata(runtime, wim, validation_checkpoint);
+template <typename StageImages>
+OperationStats publish_wim_restore(const PinnedSourceFile& archive_source, const ExtractionDestination& output,
+                                   const WimMetadata& metadata, std::chrono::steady_clock::time_point started,
+                                   const ProgressCheckpoint& validation_checkpoint,
+                                   const ProgressCallback& progress_callback, StageImages&& stage_images) {
     auto timestamps =
         collect_archive_directory_timestamps(metadata.entries, output, &WimEntry::output_path, validation_checkpoint);
     create_verified_directories(output.directory);
     {
         const auto stage = reserve_wim_stage(output.directory);
-        stage_wim_images(runtime, wim, metadata, stage.directory, validation_checkpoint, native_progress);
+        stage_images(stage.directory);
         publish_wim_entries(metadata, output.directory, stage.directory, output.overwrite, progress_callback);
     }
     const auto observer = borrow_archive_progress_callback(std::cref(progress_callback));
@@ -699,10 +827,136 @@ OperationStats extract_wim_in_context(const std::filesystem::path& archive_path,
     stats.gpu_used = false;
     stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
     return stats;
+}
+
+#endif
+
+}  // namespace
+
+ArchiveInventory inspect_wim(const std::filesystem::path& archive_path, const ProgressCheckpoint& checkpoint) {
+    return inspect_wim(archive_path, checkpoint, WimReadBackend::LegacyEngineeringWimlib);
+}
+
+ArchiveInventory inspect_wim(const std::filesystem::path& archive_path, const ProgressCheckpoint& checkpoint,
+                             WimReadBackend backend) {
+#if defined(_WIN32)
+    require_wim_backend(backend);
+    if (has_split_wim_extension(archive_path)) {
+        throw ArchiveError("split WIM (.swm) inspection is not implemented yet; use a standalone .wim archive");
+    }
+    const auto source = pin_source_file(archive_path);
+    invoke_archive_checkpoint(checkpoint);
+#if defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
+    if (backend == WimReadBackend::OriginalClassicCandidate) {
+        auto classic = read_classic_wim(source, checkpoint);
+        auto inventory = wim_metadata_inventory(source, std::move(classic.metadata), checkpoint);
+        inventory.checked_member_payloads = static_cast<std::uint64_t>(std::ranges::count_if(
+            inventory.members, [](const auto& member) { return !member.directory; }));
+        return inventory;
+    }
+#endif
+    const auto& runtime = wim_runtime();
+    const ProgressCallback observer;
+    WimProgressObserver native_progress(observer, OperationKind::Idle);
+    const WimHandle wim(runtime, runtime.open_wim(source.path(), WimOpenMode::Inventory, native_progress));
+    auto metadata = scan_wim_metadata(runtime, wim, checkpoint);
+    return wim_metadata_inventory(source, std::move(metadata), checkpoint);
+#else
+    (void)archive_path;
+    (void)checkpoint;
+    (void)backend;
+    throw ArchiveError("WIM inspection is available only in Windows x64 builds");
+#endif
+}
+
+OperationStats verify_wim(const std::filesystem::path& archive_path, const ProgressCallback& progress_callback) {
+    return verify_wim(archive_path, progress_callback, WimReadBackend::LegacyEngineeringWimlib);
+}
+
+OperationStats verify_wim(const std::filesystem::path& archive_path, const ProgressCallback& progress_callback,
+                          WimReadBackend backend) {
+#if defined(_WIN32)
+    require_wim_backend(backend);
+    if (has_split_wim_extension(archive_path)) {
+        throw ArchiveError("split WIM (.swm) verification is not implemented yet; use a standalone .wim archive");
+    }
+    const auto started = std::chrono::steady_clock::now();
+    const auto source = pin_source_file(archive_path);
+    const auto checkpoint = make_archive_verification_checkpoint(progress_callback);
+    invoke_archive_checkpoint(checkpoint);
+#if defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
+    if (backend == WimReadBackend::OriginalClassicCandidate) {
+        const auto classic = read_classic_wim(source, checkpoint);
+        return finish_wim_verification(source, classic.metadata, started, progress_callback);
+    }
+#endif
+    const auto& runtime = wim_runtime();
+    WimProgressObserver native_progress(progress_callback, OperationKind::Verify);
+    const WimHandle wim(runtime, runtime.open_wim(source.path(), WimOpenMode::CheckIntegrity, native_progress));
+    const auto metadata = scan_wim_metadata(runtime, wim, checkpoint);
+    runtime.verify_resources(wim.get(), native_progress);
+    return finish_wim_verification(source, metadata, started, progress_callback);
+#else
+    (void)archive_path;
+    (void)progress_callback;
+    (void)backend;
+    throw ArchiveError("WIM verification is available only in Windows x64 builds");
+#endif
+}
+
+OperationStats extract_wim(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
+                           bool overwrite, const ProgressCallback& progress_callback) {
+    return extract_wim_in_context(archive_path, {.directory = destination, .overwrite = overwrite}, progress_callback);
+}
+
+OperationStats extract_wim(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
+                           bool overwrite, const ProgressCallback& progress_callback, WimReadBackend backend) {
+    return extract_wim_in_context(archive_path, {.directory = destination, .overwrite = overwrite}, progress_callback,
+                                  backend);
+}
+
+OperationStats extract_wim_in_context(const std::filesystem::path& archive_path, const ExtractionDestination& output,
+                                      const ProgressCallback& progress_callback) {
+    return extract_wim_in_context(archive_path, output, progress_callback, WimReadBackend::LegacyEngineeringWimlib);
+}
+
+OperationStats extract_wim_in_context(const std::filesystem::path& archive_path, const ExtractionDestination& output,
+                                      const ProgressCallback& progress_callback, WimReadBackend backend) {
+#if defined(_WIN32)
+    const auto started = std::chrono::steady_clock::now();
+    require_wim_backend(backend);
+    if (output.staging && !output.staging->owns_staging_directory(output.directory)) {
+        throw ArchiveError("WIM restore requires its active extraction staging directory");
+    }
+    if (has_split_wim_extension(archive_path)) {
+        throw ArchiveError("split WIM (.swm) extraction is not implemented yet; use a standalone .wim archive");
+    }
+    const auto archive_source = pin_source_file(archive_path);
+#if defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
+    if (backend == WimReadBackend::OriginalClassicCandidate) {
+        const auto validation_checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
+        const auto classic = read_classic_wim(archive_source, validation_checkpoint);
+        return publish_wim_restore(archive_source, output, classic.metadata, started, validation_checkpoint,
+                                   progress_callback, [&classic, &validation_checkpoint](const auto& stage) {
+                                       stage_classic_wim_images(classic, stage, validation_checkpoint);
+                                   });
+    }
+#endif
+    const auto& runtime = wim_runtime();
+    WimProgressObserver native_progress(progress_callback, OperationKind::Extract);
+    const auto validation_checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
+    invoke_archive_checkpoint(validation_checkpoint);
+    const WimHandle wim(runtime, runtime.open_wim(archive_source.path(), WimOpenMode::CheckIntegrity, native_progress));
+    const auto metadata = scan_wim_metadata(runtime, wim, validation_checkpoint);
+    return publish_wim_restore(archive_source, output, metadata, started, validation_checkpoint, progress_callback,
+                               [&](const auto& stage) {
+                                   stage_wim_images(runtime, wim, metadata, stage, validation_checkpoint, native_progress);
+                               });
 #else
     (void)archive_path;
     (void)output;
     (void)progress_callback;
+    (void)backend;
     throw ArchiveError("WIM extraction is available only in Windows x64 builds");
 #endif
 }

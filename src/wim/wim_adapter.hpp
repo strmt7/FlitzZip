@@ -2,12 +2,18 @@
 
 #include "core/archive.hpp"
 
+#include <cstdint>
 #include <filesystem>
 
 namespace flitzzip {
 
 struct ArchiveInventory;
 struct ExtractionDestination;
+
+// Internal explicit engineering selection. The existing overloads retain
+// the legacy wimlib route. The bounded original candidate is not a retail
+// backend or an automatic fallback for unsupported or corrupt input.
+enum class WimReadBackend : std::uint8_t { LegacyEngineeringWimlib, OriginalClassicCandidate };
 
 // Purpose: List the members of a standalone WIM at their eventual restore paths.
 // Inputs: `archive_path` names the source to pin. Optional `checkpoint` may cancel synchronously.
@@ -35,5 +41,17 @@ OperationStats extract_wim(const std::filesystem::path& archive_path, const std:
 // transfers them to the transaction. An image root uses the destination's filesystem metadata.
 OperationStats extract_wim_in_context(const std::filesystem::path& archive_path, const ExtractionDestination& output,
                                       const ProgressCallback& progress_callback);
+
+// Explicit development-only read profile; the classic candidate verifies the
+// complete admitted resource slate before inspect, verify or restore. It is
+// deliberately narrower than the established WIM/ESD engineering backend.
+ArchiveInventory inspect_wim(const std::filesystem::path& archive_path, const ProgressCheckpoint& checkpoint,
+                             WimReadBackend backend);
+OperationStats verify_wim(const std::filesystem::path& archive_path, const ProgressCallback& progress_callback,
+                          WimReadBackend backend);
+OperationStats extract_wim(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
+                           bool overwrite, const ProgressCallback& progress_callback, WimReadBackend backend);
+OperationStats extract_wim_in_context(const std::filesystem::path& archive_path, const ExtractionDestination& output,
+                                      const ProgressCallback& progress_callback, WimReadBackend backend);
 
 }  // namespace flitzzip
