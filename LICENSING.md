@@ -279,3 +279,7 @@ The newly authored original expressions in `src/zip/zip_read_window.hpp`, the co
 ## Original private Pillow wheel build qualification
 
 The newly authored original expressions in `.github/workflows/pillow-security-wheel-qualification.yml`, `tools/pillow_security_wheel_qualification.py`, `tools/pillow_security_wheel_build.py` and `third_party/upstream/pillow/13.0.0/linux-wheel-inputs.json` are covered only by the existing original-owner scope, to the extent the project owner holds the applicable rights. The identified Pillow and dependency source archives, build recipes, licenses, tools, image, libraries and patent terms remain governed by their own independently applicable terms. This private build qualification does not grant retail redistribution, commercial title, patent clearance, Windows qualification, or advisory disposition, and preserves all historical grants.
+
+## Original private Neutron complete-frame verification trial
+
+The newly authored original expressions in `src/core/private_neutron_rans_trial.hpp` and the corresponding added maintained tests in `tests/cpp/test_rans_block.cpp` fall only within the existing original-owner scope, to the extent the project owner holds the applicable rights. They implement a private CPU cold-readback and complete-size admission check, with no public archive type, archive version, encoder activation, GPU execution or writer enabled. This preserves historical grants and prior third-party terms and grants no new rights in external tools, runtimes, standards, algorithms or dependencies.
