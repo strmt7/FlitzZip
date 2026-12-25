@@ -2,6 +2,8 @@
 
 import copy
 import unittest
+from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 import devskim_same_job_observer as actor
@@ -114,6 +116,41 @@ class SameJobObserverPureTests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         native.call(["--version"])
                     launch.assert_not_called()
+
+    def test_exact_install_predicate_stages(self):
+        toolroot = Path("/private-synthetic-tools")
+        sdk = Path("/private-synthetic-sdk")
+        top = toolroot / ".store" / actor.known.PACKAGE_ID / actor.known.PACKAGE_VERSION
+        roster = {
+            "devskim": (1, "a" * 64),
+            (top / "project.assets.json").relative_to(toolroot).as_posix(): (2, "b" * 64),
+        }
+        projection = SimpleNamespace(closures={"net10.0": ()})
+        argv = (toolroot, sdk, actor.package, projection, {}, b"", Path("/private-synthetic-feed"), b"")
+        with mock.patch.object(actor, "PHASE", "host"):
+            with (
+                mock.patch.object(actor.known, "inventory", side_effect=ValueError),
+                mock.patch.object(actor.known, "check_assets") as assets,
+                self.assertRaises(ValueError),
+            ):
+                actor.check_install_observed(*argv)
+            assets.assert_not_called()
+            self.assertEqual(actor.PHASE, "producer-install-tool-roster")
+            with (
+                mock.patch.object(actor.known, "inventory", return_value=roster),
+                mock.patch.object(actor.known, "check_assets", side_effect=ValueError),
+                self.assertRaises(ValueError),
+            ):
+                actor.check_install_observed(*argv)
+            self.assertEqual(actor.PHASE, "producer-install-assets")
+            with (
+                mock.patch.object(actor.known, "inventory", side_effect=[roster, {}]),
+                mock.patch.object(actor.known, "check_assets"),
+                mock.patch.object(actor.package, "match_installed", return_value=0),
+                self.assertRaises(ValueError),
+            ):
+                actor.check_install_observed(*argv)
+            self.assertEqual(actor.PHASE, "producer-install-net10")
 
 
 if __name__ == "__main__":

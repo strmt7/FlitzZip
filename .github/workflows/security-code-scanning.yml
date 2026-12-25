@@ -524,6 +524,12 @@ jobs:
             # observer phase is the only allowed diagnostic.
             local phases='host|git-context|source-roster|producer-package|producer-install'
             phases+='|pre-custody|post-custody|raw-normalized|private-receipt'
+            phases+='|producer-install-tool-roster|producer-install-assets|producer-install-net10'
+            phases+='|producer-install-net9|producer-install-net8|producer-install-store'
+            phases+='|producer-install-package-body|producer-install-package-hash|producer-install-package-metadata'
+            phases+='|producer-install-nuspec|producer-install-package-member|producer-install-shim-template'
+            phases+='|producer-install-shim|producer-install-environment|producer-install-sdk'
+            phases+='|producer-install-archive|producer-install-final-inventory|producer-install-final-match'
             grep -Ex -m 1 "DEVSKIM_PRIVATE_AGGREGATE state=HOLD phase=($phases) legacy_upload=UNCHANGED" "$1" 2>/dev/null ||
               printf '%s\n' 'DEVSKIM_PRIVATE_AGGREGATE state=HOLD phase=observer-unassessed legacy_upload=UNCHANGED'
           }

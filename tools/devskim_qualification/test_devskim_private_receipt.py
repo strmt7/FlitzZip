@@ -11,6 +11,7 @@ import devskim_lossless_sharder as shard
 import devskim_private_receipt as private
 import devskim_private_shadow_join as shadow
 import devskim_shadow_join as shared
+
 from tools import devskim_report as normalizer
 
 RULES = ("DS000001", "DS000002")
@@ -42,10 +43,39 @@ def synthetic_profile():
         for rule, descriptor, template in zip(RULES, DESCRIPTORS, TEMPLATES, strict=True)
     )
     sources = []
-    for path in PATHS:
-        # Distinct authored native identities; not claims of actual source geometry or Git custody.
+    # Fixed independent native Git compatibility identities for exact synthetic path-label bytes.
+    # Strong byte pins are the authority; the OIDs are fixture labels, not security hashes.
+    native_fixtures = (
+        (
+            9,
+            "855007862789351000bfda5e19b5964beff46ba535dd70d9cd50e6fa7b0d25c7",
+            "adb0a4a0e11d0628e01b0429b25ede2eff290d13",
+        ),
+        (
+            11,
+            "a7cb5e01f81098279c74aa3276461978e38a732bc84482093b87300dd044efab",
+            "449cbd768e42e67fdfc215b6f503ed8421102c3d",
+        ),
+        (
+            15,
+            "35f026a744a60e04152197a100257ea363a58292d8a544ab43d40a851500c0e1",
+            "b9244af5856ac1bba765de5615442bae06e512cb",
+        ),
+        (
+            9,
+            "feb76f398f16b09d2a478d6fa3955dc0841931a57576b6290e4b7cf4e0eea280",
+            "b53090ffa372a21396749ebad85d03323c280915",
+        ),
+        (
+            8,
+            "795d0f0bfaad937cb8e2d4ea9eaba7f64ce3882fa8c6e55e64652009d70bddae",
+            "299266f7a61d8fe3d735c7c71f94e9f90e5d50a0",
+        ),
+    )
+    for path, (size, digest, blob) in zip(PATHS, native_fixtures, strict=True):
         body = path.encode("ascii")
-        blob = hashlib.sha1(f"blob {len(body)}\0".encode("ascii") + body).hexdigest()
+        if (len(body), hashlib.sha256(body).hexdigest()) != (size, digest):
+            raise ValueError("fixed synthetic source identity")
         sources.append(shard.SourcePermit(path, path, blob, 8, 80, 512, ("cpp",)))
     return shard.Profile(
         "https://github.com/synthetic/private-receipt",

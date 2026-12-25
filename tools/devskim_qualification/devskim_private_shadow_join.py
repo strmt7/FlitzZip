@@ -19,6 +19,7 @@ from devskim_shadow_join import (
     make_profile,
     need,
 )
+
 from tools import devskim_report as normalizer
 
 

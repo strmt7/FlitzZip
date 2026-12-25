@@ -15,6 +15,7 @@ from dataclasses import asdict, dataclass, field
 import devskim_lossless_sharder as shard
 import devskim_package_metadata as package
 import devskim_private_shadow_join as shadow
+
 from tools import devskim_report as normalizer
 
 MAX_MANIFEST_BYTES = 16 * 1024 * 1024
