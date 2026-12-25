@@ -295,3 +295,7 @@ The newly authored original expressions in `.github/workflows/github-remote-reso
 ## Original hosted native-selection contract qualification
 
 The newly authored original expressions in `.github/workflows/native-selection-contract-manual.yml` are covered only by the existing original-owner scope to the extent the project owner holds the applicable rights. The hosted runner, stock PowerShell, existing contract scripts and independently applicable third-party terms remain separate. This does not alter prior grants, authorize new execution-policy settings, or assert native qualification or commercial clearance.
+
+## Original classic raw WIM writer fixture
+
+The newly authored original expressions in `tools/research/classic_wim_reference/wim_raw_writer.hpp` and `tools/research/classic_wim_reference/wim_raw_writer_tests.cpp` are covered only by the existing original-owner scope to the extent the project owner holds the applicable rights. This notice does not modify prior grants or independent technical format, patent, platform, compiler, or dependency terms, establish commercial clearance, or activate a new production WIM writer.
