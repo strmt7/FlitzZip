@@ -1,0 +1,25 @@
+{
+  "@context": "https://openvex.dev/ns/v0.2.0",
+  "@id": "https://github.com/strmt7/FlitzZip/blob/main/third_party/upstream/lhasa/0.6.0/flitz-local-source.openvex.json",
+  "author": "FlitzZip project",
+  "timestamp": "2026-12-25T12:39:31Z",
+  "version": 1,
+  "statements": [
+    {
+      "vulnerability": {
+        "@id": "https://www.cve.org/CVERecord?id=CVE-2026-146834",
+        "name": "CVE-2026-146834"
+      },
+      "products": [
+        {
+          "@id": "urn:flitz:source-component:lhasa:sha256:3b59e4100c44e32ea33b6592bed370adef70fdd170f1947e9f82cdfa160d2aa1",
+          "hashes": {
+            "sha-256": "3b59e4100c44e32ea33b6592bed370adef70fdd170f1947e9f82cdfa160d2aa1"
+          }
+        }
+      ],
+      "status": "fixed",
+      "status_notes": "The identified product is ONLY the exact local source component inventory in flitz-local-source-component.json (the SHA-256 is that precise inventory file). The inventory contains every tracked source role and the independently calculated strong content identities. The local patch ffa8b790ae15ebe4c455076bf022b624a2f61c34 replaces wrapping progress geometry with nonzero 64-bit width, bounded monotonic callback counts and remaining-length admission. The dated strict and ASan/UBSan maintained progress regression passed, including full declared length geometry, actual reads/resume reporting and remaining length. The upstream 0.6.0 release/archive remains affected per current database; this is not an upstream release or a qualified full current binary. Unfiltered scanner findings remain retained; this document is not a scanner input, ignore rule, alert closure or commercial distribution assertion."
+    }
+  ]
+}

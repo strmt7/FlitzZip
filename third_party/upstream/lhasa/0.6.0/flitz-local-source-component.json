@@ -1,0 +1,452 @@
+{
+  "schema": "flitz-local-source-component-inventory/1",
+  "scope": "Production vendored Lhasa source tree only. This is a deterministic source inventory, not a released package, archive, installed object, binary, scanner dismissal, or commercial-rights assertion.",
+  "component": {
+    "name": "FlitzZip local Lhasa source",
+    "upstreamVersion": "0.6.0",
+    "path": "third_party/lhasa",
+    "checkedCommit": "a28cb8e944fa933df15cb83c70f1f33980f84dd2",
+    "expectedGitTree": "24595097050bfe042df5c350aa25248968000248",
+    "files": 45,
+    "bytes": 240772,
+    "identityMethod": "SHA-256 of exact UTF-8 compact JSON array of rows in ascending relative-path order followed by one LF; row fields emitted path, mode, bytes, sha256, expectedGitBlob in that order.",
+    "rowsSha256": "a2e928a7b52cbce49deb664927e3ec416b680f5434bffee37186408d13d8bee0"
+  },
+  "rows": [
+    {
+      "path": "COPYING.md",
+      "mode": "100644",
+      "bytes": 752,
+      "sha256": "bf7b055c63205cfc1fea175ea7638f7e7f237bab3eabf2a9fd2bb5c8872edefb",
+      "expectedGitBlob": "b61c5d3ad06f27164dec38e5478a39cfb703806f"
+    },
+    {
+      "path": "README.FLITZZIP.md",
+      "mode": "100644",
+      "bytes": 4117,
+      "sha256": "31951f951b0d1a8a27e559b9852aacd82e1315d8b5f6be1698b39f048b34e53d",
+      "expectedGitBlob": "bb9be651957dcc79bc545d64f42cc966a9cade0a"
+    },
+    {
+      "path": "README.md",
+      "mode": "100644",
+      "bytes": 838,
+      "sha256": "173bef32bb040359169750fa05b3ee668da673c02e99fbb2b38d9fd5b1ed7858",
+      "expectedGitBlob": "446cd3535cd796b678599f2e54d5cab0e0f3fd9b"
+    },
+    {
+      "path": "SECURITY.md",
+      "mode": "100644",
+      "bytes": 403,
+      "sha256": "ac32c11bce3b63ca059863192c99ce711615b3167187d0ed83da39a3f3beec41",
+      "expectedGitBlob": "ee8984fe5214ac1287b9c51dced4fdcd07eac45d"
+    },
+    {
+      "path": "lib/Makefile.am",
+      "mode": "100644",
+      "bytes": 1661,
+      "sha256": "5e99e372887d4b56817140d1cb7eff510e9f14dc9edee4a44c70b37ec6f8433c",
+      "expectedGitBlob": "c6bd622cf8a226a434a04304129be8ed2dbc7fad"
+    },
+    {
+      "path": "lib/bit_stream_reader_template.h",
+      "mode": "100644",
+      "bytes": 3022,
+      "sha256": "7079cc714a5e49a09b7fe7534231c1d1af8afd6b2caef63187d51fcaab4a24f8",
+      "expectedGitBlob": "7dd7d27e8a57ea7b1ebc322dcd2c52d436e3fe1f"
+    },
+    {
+      "path": "lib/crc16.c",
+      "mode": "100644",
+      "bytes": 3159,
+      "sha256": "eab8cd57564de54087f9056e86af7b2f75cc5909bfef7bf9fa2b2ddeb621bfc0",
+      "expectedGitBlob": "62d44e8a341b1917a02be373966f2fc719af1b3a"
+    },
+    {
+      "path": "lib/crc16.h",
+      "mode": "100644",
+      "bytes": 948,
+      "sha256": "2c81ae8d3663caab7de7e1e9bd04ea2932e55554fb12026106b7a5ccadd3ad9f",
+      "expectedGitBlob": "1edfb3e86d69068a80e4d6ef6324ec4fcc55ad0c"
+    },
+    {
+      "path": "lib/ext_header.c",
+      "mode": "100644",
+      "bytes": 13037,
+      "sha256": "101bafbee439e925c233c65f3b01468da0cb004c41d8a89ae0d12429030b2e5e",
+      "expectedGitBlob": "f6d2b75de99a35812aa85b562bd9cc1652abb6df"
+    },
+    {
+      "path": "lib/ext_header.h",
+      "mode": "100644",
+      "bytes": 1405,
+      "sha256": "7f96eb8a5d078341727fa47cb9f4141dfa684b17a68c9db5df78ba47a2ec0f57",
+      "expectedGitBlob": "b498dc2b8a6cd0af32318ab04fbc914bdfdda33c"
+    },
+    {
+      "path": "lib/lh1_decoder.c",
+      "mode": "100644",
+      "bytes": 17748,
+      "sha256": "2143fe8d200c0f60b59dc17c84bab9bbcc4f0a32b406935a35434a9a8ab226d3",
+      "expectedGitBlob": "67e429b26135c7b4c1960991b0c41d658fa363a1"
+    },
+    {
+      "path": "lib/lh5_decoder.c",
+      "mode": "100644",
+      "bytes": 1600,
+      "sha256": "8f6d9f221dc29327810c37d93cec5d3e77d4690066216c5dcace43dbdc6867a2",
+      "expectedGitBlob": "cd83deca95d159f2d0131f051417674748c054c0"
+    },
+    {
+      "path": "lib/lh6_decoder.c",
+      "mode": "100644",
+      "bytes": 1426,
+      "sha256": "f95220ea2641af4edd610f4b6b798875aeae59ca6473edb001d35569515f82f5",
+      "expectedGitBlob": "0a32d826ee39d5d87aaa7cc6bd5af4ff2aceb0aa"
+    },
+    {
+      "path": "lib/lh7_decoder.c",
+      "mode": "100644",
+      "bytes": 1440,
+      "sha256": "53f87afc5f2666086d163caf8e92dd3311803d45f2dceca679c362d054d7af94",
+      "expectedGitBlob": "167b1a2abccec71ef875ca3bef063c99679be9a1"
+    },
+    {
+      "path": "lib/lh_new_decoder_template.h",
+      "mode": "100644",
+      "bytes": 13089,
+      "sha256": "9070d44e1e6514c6887fb9aacc267fface427b370aabac8267e08fe3765c3f9b",
+      "expectedGitBlob": "9c6ef6f49d6c5a1a425e19361f6ee1ef72311314"
+    },
+    {
+      "path": "lib/lha_basic_reader.c",
+      "mode": "100644",
+      "bytes": 4697,
+      "sha256": "08c8f754973f854b1b6c8faf2e91b00fcca0a5169df88a08c955ca68c4c9737e",
+      "expectedGitBlob": "d999bb2ab5237732b94cab3cf0967d7580b04320"
+    },
+    {
+      "path": "lib/lha_basic_reader.h",
+      "mode": "100644",
+      "bytes": 3107,
+      "sha256": "02c1d977ad3d6c94414bb95e9361b3318dae5ae3d43b74ae7f3e3f5fe15110a6",
+      "expectedGitBlob": "b38fce8931bd4f19f726ee42f473b4d9849a9d6e"
+    },
+    {
+      "path": "lib/lha_decoder.c",
+      "mode": "100644",
+      "bytes": 9196,
+      "sha256": "b4d6529e07e408ff167ca9a6c15e95196553d15cf0db2a5bae982954b4dd531e",
+      "expectedGitBlob": "91d0444c367290fc53d665cffc6da7c2210f73b9"
+    },
+    {
+      "path": "lib/lha_decoder.h",
+      "mode": "100644",
+      "bytes": 3218,
+      "sha256": "b47c9efa430967c96bb0f1869f73e468ff3829bbe2fa4fd11569ecdbb94f7eb2",
+      "expectedGitBlob": "81fa932db8ab14edcb7210d27e37d337252da507"
+    },
+    {
+      "path": "lib/lha_endian.c",
+      "mode": "100644",
+      "bytes": 1623,
+      "sha256": "9445be5fc4ca1112e4723e0252d46b105d725b57d40a7591e6b645481235c454",
+      "expectedGitBlob": "e2fac31fbaabb7bb8e40b222809eef8069b6fb06"
+    },
+    {
+      "path": "lib/lha_endian.h",
+      "mode": "100644",
+      "bytes": 1900,
+      "sha256": "0f4f00627da3492f32b053dd1350672bc503039d22edc2e5ebc4ef399906b2cc",
+      "expectedGitBlob": "d2a13e2730ca31a95a4d108abe381a86beb043ca"
+    },
+    {
+      "path": "lib/lha_file_header.c",
+      "mode": "100644",
+      "bytes": 29652,
+      "sha256": "7e8f86bca8f019f6f60584022f4eb52293d5423f84e7d94963f44aa999ee4156",
+      "expectedGitBlob": "23f35c34827c76c7d57597476c96cd86ee4d1ba1"
+    },
+    {
+      "path": "lib/lha_file_header.h",
+      "mode": "100644",
+      "bytes": 2150,
+      "sha256": "f65e6bb9c35755f158c0ce8d48dab0d1bc911104bed99e0b0a125b8dbde794ba",
+      "expectedGitBlob": "e4addcd2a3364c73233ff9036afe5b6298773601"
+    },
+    {
+      "path": "lib/lha_input_stream.c",
+      "mode": "100644",
+      "bytes": 8666,
+      "sha256": "9a0c7fdcfcc16d1cd2fcd64701f104f999fe2553749ac788158719445a20aa8d",
+      "expectedGitBlob": "2ebe7dd55fe25b360c9c7a856bbe06bd6cc55716"
+    },
+    {
+      "path": "lib/lha_input_stream.h",
+      "mode": "100644",
+      "bytes": 2140,
+      "sha256": "ae201be8a19074dcbed2dcfbb63fa67d10c87a9d320b72aa2d7dcf8f155b1c7e",
+      "expectedGitBlob": "55d17999165cee1b0be8dc804a39a6fcce1c5c10"
+    },
+    {
+      "path": "lib/lha_reader.c",
+      "mode": "100644",
+      "bytes": 6330,
+      "sha256": "0020d1467e849961b9cceff7683004d806dae6558bb8f98b8d7af8daa88eec8a",
+      "expectedGitBlob": "80c85fb1cd5e90d3fa99a9215e1efdf4f0af75cb"
+    },
+    {
+      "path": "lib/lhasa_compat.h",
+      "mode": "100644",
+      "bytes": 4088,
+      "sha256": "8fe2aa76ecaffb4f1fba381571a383288dcb721590cc38876613e6b1abb65749",
+      "expectedGitBlob": "25ecb8b8c57064590f3da77129383f5b9fc966af"
+    },
+    {
+      "path": "lib/lhx_decoder.c",
+      "mode": "100644",
+      "bytes": 1549,
+      "sha256": "b061074d153fa99565f19e2d4212eca4f078725f7250fa7ec1c7c5f7e43a3354",
+      "expectedGitBlob": "155a0dd156daa4ba59dca43e2f938811fb9e423b"
+    },
+    {
+      "path": "lib/lk7_decoder.c",
+      "mode": "100644",
+      "bytes": 1916,
+      "sha256": "47144600f1aac6dc9f9c8a9da142185f3a3b54ac7c800830ce7e08cb2b5488d4",
+      "expectedGitBlob": "3d23ad0e0e48fc9234aef828ad1b3d55f85271d6"
+    },
+    {
+      "path": "lib/lz5_decoder.c",
+      "mode": "100644",
+      "bytes": 5038,
+      "sha256": "08fe3ddb86e42145300f68d76e2a1f1a281f798c3cc6b77d66a2c03b985bb20b",
+      "expectedGitBlob": "5a961e3c80efd2ef86efcdc3bc48b49e78918ae8"
+    },
+    {
+      "path": "lib/lzs_decoder.c",
+      "mode": "100644",
+      "bytes": 3964,
+      "sha256": "bd4d5adf3eaef263be52d39bf1599f5175ff1fb2c4744cbe3dc92f6ee757b2f2",
+      "expectedGitBlob": "37f999001431faf099caedeac1c6a160c511c236"
+    },
+    {
+      "path": "lib/macbinary.c",
+      "mode": "100644",
+      "bytes": 13783,
+      "sha256": "015f42ee8e5bcdb19a9694ab8d7d2b9ebf3cfdc7b60ae6f7ec4ac3b20636775f",
+      "expectedGitBlob": "be1d6e6a7049d72db271dcd77c9ae4fb5fc8cf2e"
+    },
+    {
+      "path": "lib/macbinary.h",
+      "mode": "100644",
+      "bytes": 1769,
+      "sha256": "23782a710833d6fcc56a6c224ae5bd19d68f4cfffb434e400da0e16e082e2d0a",
+      "expectedGitBlob": "714d12d7f401c406fbedf2df5ae0d587e50814c3"
+    },
+    {
+      "path": "lib/null_decoder.c",
+      "mode": "100644",
+      "bytes": 1510,
+      "sha256": "b49c7e25469dbab46956969dbd890fabe59b31db8d8d5e09219667cfe3ad3283",
+      "expectedGitBlob": "c0b07f3be6e226e92abc0a780b09f18185374fa6"
+    },
+    {
+      "path": "lib/pm1_decoder.c",
+      "mode": "100644",
+      "bytes": 17797,
+      "sha256": "1c4bac47fd79de13223f695e734a5d70016f1cf94453635421843a00f110523c",
+      "expectedGitBlob": "32dba50d9be59cb656f193c01fc67580d918225e"
+    },
+    {
+      "path": "lib/pm2_decoder.c",
+      "mode": "100644",
+      "bytes": 13557,
+      "sha256": "70392ae136bd8a62dc203456623fc9cc8134d51cac10606f75c77fa33fe2323b",
+      "expectedGitBlob": "ce45be089fc16d85ddaf5487a69fabcd5430a965"
+    },
+    {
+      "path": "lib/pma_common_template.h",
+      "mode": "100644",
+      "bytes": 4297,
+      "sha256": "1cddb108498f3e72eb26237f96e8daa3daf535f1ab4c9a017a6aad9e6134df57",
+      "expectedGitBlob": "83c25dbb97c8a50445a20fde62d1fc4fcaa912ac"
+    },
+    {
+      "path": "lib/public/Makefile.am",
+      "mode": "100644",
+      "bytes": 213,
+      "sha256": "5aa22e1f7de5e63b5807976aa497b3f64fedbd4e4e27afed132f6069807b1807",
+      "expectedGitBlob": "7373435dff668804424bbb9f716acb0b4280b49e"
+    },
+    {
+      "path": "lib/public/lha_decoder.h",
+      "mode": "100644",
+      "bytes": 6231,
+      "sha256": "97feece5496c4723a704c70ac2b73fb487d3c4aaddcba0eee49b80f1a5f11cad",
+      "expectedGitBlob": "d713653c20b0114fc422d07a50c4991dbc2305d2"
+    },
+    {
+      "path": "lib/public/lha_file_header.h",
+      "mode": "100644",
+      "bytes": 7457,
+      "sha256": "4e7ba4e7ac8161cbd71780e0e12d11c2f421fd481fee01bfc065c1f5db85acd9",
+      "expectedGitBlob": "ab7a15121f5743eba6cf675dd319b61de5ea968c"
+    },
+    {
+      "path": "lib/public/lha_input_stream.h",
+      "mode": "100644",
+      "bytes": 3682,
+      "sha256": "31de33324c88db65dca51841bc1ba0c98fde2b7524db4859dae712c585069d9b",
+      "expectedGitBlob": "65a64f9083967dc4ea575f2a2c9d16384def422f"
+    },
+    {
+      "path": "lib/public/lha_reader.h",
+      "mode": "100644",
+      "bytes": 3309,
+      "sha256": "43896d298ce0b9d79912b1ed1323a2f0911b854dd5fa697149a01ead3989ff01",
+      "expectedGitBlob": "7d645ee86ff50ae19148ac803c116d73d7a924c8"
+    },
+    {
+      "path": "lib/public/lhasa.h",
+      "mode": "100644",
+      "bytes": 957,
+      "sha256": "4aeaeb304820cec102f68279507f86be2f8c48dd58386346dcb0f1796a8f19c9",
+      "expectedGitBlob": "e02f35e208beb78613a5c6442be90fc4780fb579"
+    },
+    {
+      "path": "lib/tree_decode_template.h",
+      "mode": "100644",
+      "bytes": 6114,
+      "sha256": "f1b3d8a91d18c0cd78dbad2a5bc79154dcb6cb555ed4fd66ad710887cddda397",
+      "expectedGitBlob": "451710ab82455432f36ad4b46a9c2c1cda96f346"
+    },
+    {
+      "path": "local-security-provenance.json",
+      "mode": "100644",
+      "bytes": 6217,
+      "sha256": "4f6998a482022215b365405679b9948150b56cb451fcb18e79793305b5e5be3b",
+      "expectedGitBlob": "17bf677df3e85c29d5ee144c6644491a7912916d"
+    }
+  ],
+  "advisoryEvidence": {
+    "id": "CVE-2026-146834",
+    "upstreamRange": "0.5.0 through 0.6.0",
+    "upstreamPrReference": {
+      "head": "cc2541db37934f11ff3661f8b61b74bee64fdf77",
+      "statusObserved": "OPEN_UNMERGED",
+      "observedDate": "2026-12-25"
+    },
+    "localPatch": "ffa8b790ae15ebe4c455076bf022b624a2f61c34",
+    "localProvenance": {
+      "path": "third_party/lhasa/local-security-provenance.json",
+      "bytes": 6217,
+      "sha256": "4f6998a482022215b365405679b9948150b56cb451fcb18e79793305b5e5be3b",
+      "git": "17bf677df3e85c29d5ee144c6644491a7912916d"
+    },
+    "patchRoles": [
+      {
+        "path": "third_party/lhasa/lib/lha_decoder.c",
+        "postimage": {
+          "bytes": 9196,
+          "sha256": "b4d6529e07e408ff167ca9a6c15e95196553d15cf0db2a5bae982954b4dd531e",
+          "git": "91d0444c367290fc53d665cffc6da7c2210f73b9"
+        }
+      },
+      {
+        "path": "third_party/lhasa/lib/lha_decoder.h",
+        "postimage": {
+          "bytes": 3218,
+          "sha256": "b47c9efa430967c96bb0f1869f73e468ff3829bbe2fa4fd11569ecdbb94f7eb2",
+          "git": "81fa932db8ab14edcb7210d27e37d337252da507"
+        }
+      }
+    ],
+    "directTest": {
+      "path": "tests/cpp/test_lha_progress.cpp",
+      "bytes": 5685,
+      "sha256": "cb3ad9de174d708465fa748d7faaf746e3fd2ac958e1968172c12e5d36023dc6",
+      "git": "162b30a1e3ebf44c0804918a6654fe6ea5d3892c"
+    },
+    "verification": {
+      "scope": "DATED_SELECTED_PORTABLE_PROGRESS_AND_REMAINING_LENGTH",
+      "observedDate": "2026-12-24",
+      "sourceManifest": {
+        "bytes": 9383,
+        "sha256": "2d39788d10d6dd3d01e68e40bf2bbe7e7ecd2b8982afedf59e70f175e114bf80",
+        "roleCount": 46,
+        "sourceBytes": 316855
+      },
+      "profiles": [
+        {
+          "name": "ordinary",
+          "commands": 29,
+          "translationUnits": 22,
+          "tests": 5,
+          "failed": 0,
+          "correctnessOutputBytes": 632,
+          "correctnessOutputSha256": "57e3e2c9af6a65cabdabb72c126299d5c7c2d454607bec22f23d4fb34503eae7",
+          "correctnessStderrBytes": 0,
+          "observedReceiptSha256": "b8b3472e49a8f685bfb1ea425185d33a8a959c9293ec1c901ae7856a4c8c30d7",
+          "graphSha256": "b17c96c9d6a7a9c740ea6306715a6d91090f403a8ee3acf22a3622922c33262f",
+          "compilerWarningStreams": 15
+        },
+        {
+          "name": "address-and-undefined-behavior-sanitized",
+          "commands": 29,
+          "translationUnits": 22,
+          "tests": 5,
+          "failed": 0,
+          "correctnessOutputBytes": 632,
+          "correctnessOutputSha256": "57e3e2c9af6a65cabdabb72c126299d5c7c2d454607bec22f23d4fb34503eae7",
+          "correctnessStderrBytes": 0,
+          "observedReceiptSha256": "9d8cfb4ccb5c1c65696281013321c531f145b552fcb20f390a9bc2b218f0ffde",
+          "graphSha256": "4da3bdac162be4fe347522bb8546a3deb0d0c1a143181346aa00051d26ac3f17",
+          "compilerWarningStreams": 15
+        }
+      ],
+      "directProgressTests": [
+        "lha_progress_geometry_full_declared_length_domain",
+        "lha_progress_actual_raw_reads_and_resume_reporting",
+        "lha_read_remaining_length_does_not_wrap"
+      ],
+      "sourceIdentityOnlyAtCheckedCommit": true,
+      "rawArtifactsPublished": false,
+      "fullCurrentNativeProductGraph": "UNASSESSED",
+      "scannerDispositions": "UNASSESSED_BY_THIS_RECORD"
+    },
+    "actualCurrentSourceJoin": {
+      "adapter": {
+        "path": "src/lha/lha_adapter.cpp",
+        "bytes": 20299,
+        "sha256": "76d2b46ec60ac5a315a24c371631722ce321493024a013054f6cf07e4bb8c671",
+        "git": "3540b7270232e94eb350d4197b3012835bc55a5e"
+      },
+      "cmake": {
+        "path": "CMakeLists.txt",
+        "bytes": 61580,
+        "sha256": "8ea5b39c5b8357e1fd2dd0fc597c21e967ea765986f43126f68c46d8a13aaae0",
+        "git": "221f73e6a75593a164ff52afb47ff4730d2f9d33"
+      },
+      "monitorReferences": [
+        {
+          "path": "third_party/lhasa/lib/lha_decoder.c",
+          "line": 189,
+          "role": "implementation"
+        },
+        {
+          "path": "third_party/lhasa/lib/lha_reader.c",
+          "line": 117,
+          "role": "conditional callback non-null"
+        },
+        {
+          "path": "third_party/lhasa/lib/public/lha_decoder.h",
+          "line": 142,
+          "role": "public declaration"
+        }
+      ],
+      "reachability": "Current FlitzZip adapter calls lha_reader_read, which opens with NULL progress callback; lha_reader_check is invoked with nullptr, nullptr. The library public callback path remains and is directly fixed/tested; no general product runtime or alternate consumer inference."
+    }
+  },
+  "scannerPolicy": "Existing unfiltered Grype and OSV remain unchanged, no ignoreVulns or VEX consumer configured, no alert suppression/disposition; upstream archive and version unchanged."
+}
