@@ -165,8 +165,11 @@ def pin(path, maximum=ARCHIVE_CAP):
         path.resolve(strict=True) == path and stat.S_ISREG(s.st_mode) and s.st_nlink == 1 and 0 <= s.st_size <= maximum
     )
 
+    if path.is_relative_to(OUT):
+        need(s.st_uid == 0 and s.st_gid == os.getegid() and stat.S_IMODE(s.st_mode) == 0o640)
+
     def stamp(v):
-        return (v.st_dev, v.st_ino, v.st_size, v.st_mode, v.st_nlink, v.st_mtime_ns, v.st_ctime_ns)
+        return (v.st_dev, v.st_ino, v.st_size, v.st_mode, v.st_uid, v.st_gid, v.st_nlink, v.st_mtime_ns, v.st_ctime_ns)
 
     with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), "rb") as stream:
         need(stamp(os.fstat(stream.fileno())) == stamp(s))
@@ -182,8 +185,8 @@ def pin(path, maximum=ARCHIVE_CAP):
 
 
 def write(path, raw):
-    # The fresh host-owned output directory is setgid to the runner's group.
-    # Group read is limited to this private mounted output, not the host workspace.
+    # The fresh host-owned output directory is private 0700. The admitted
+    # primary group gives the host owner group-read access to exact output files.
     mode = 0o640 if path.is_relative_to(OUT) else 0o600
     with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, mode), "wb") as stream:
         need(stream.write(raw) == len(raw))
@@ -268,6 +271,109 @@ def extract(path, destination):
     return destination
 
 
+# Exact strong canonical source-row manifests independently measured from the
+# original upstream Gitiles trees and the same AOM publisher release tarball.
+# Tuple: regular files, directories, payload bytes, executable files,
+# canonical manifest bytes, canonical manifest SHA-256.
+NESTED_TREES = {
+    "aom": (1445, 78, 36209930, 31, 167839, "56ddcc8d193257aa17950abf05491e0925585ed858d1bdd23bf36a072adbe3ac"),
+    "libyuv": (187, 17, 5390848, 7, 20324, "608a0e4285f3d2487dc0cf3e75e55abb5f4fb56689100fc3c495bfc325353427"),
+}
+
+
+def verify_nested_rows(name, rows, directories):
+    expected = NESTED_TREES[name]
+    rows.sort(key=lambda row: row[0].encode("utf-8"))
+    need(len({row[0] for row in rows}) == len(rows))
+    parent_dirs = {str(parent) for row in rows for parent in Path(row[0]).parents if str(parent) != "."}
+    need(parent_dirs == directories)
+    canonical = (json.dumps(rows, ensure_ascii=True, separators=(",", ":")) + "\n").encode()
+    observed = (
+        len(rows),
+        len(directories),
+        sum(row[2] for row in rows),
+        sum(row[1] == "100755" for row in rows),
+        len(canonical),
+        hashlib.sha256(canonical).hexdigest(),
+    )
+    need(observed == expected)
+    return {
+        "regular": observed[0],
+        "directories": observed[1],
+        "bytes": observed[2],
+        "executables": observed[3],
+        "manifestBytes": observed[4],
+        "manifestSha256": observed[5],
+    }
+
+
+def verify_nested_archive(path, name, prefix):
+    expected = NESTED_TREES[name]
+    rows, directories, seen = [], set(), set()
+    total = 0
+    root_seen = False
+    with tarfile.open(path, mode="r:gz") as archive:
+        for member in archive:
+            relative = member.name.rstrip("/")
+            if prefix and relative == prefix:
+                need(member.isdir() and not root_seen)
+                root_seen = True
+                continue
+            if not prefix and relative in (".", "./"):
+                need(member.isdir() and not root_seen)
+                root_seen = True
+                continue
+            if prefix:
+                need(relative.startswith(prefix + "/"))
+                relative = relative.removeprefix(prefix + "/")
+            else:
+                relative = relative.removeprefix("./")
+            relative = name_ok(relative)
+            need(relative not in seen and len(seen) < expected[0] + expected[1])
+            seen.add(relative)
+            need(not member.mode & 0o7000 and (member.isdir() or member.isfile()))
+            if member.isdir():
+                need(member.size == 0)
+                directories.add(relative)
+                continue
+            need(0 <= member.size <= expected[2] - total)
+            total += member.size
+            digest = hashlib.sha256()
+            count = 0
+            stream = archive.extractfile(member)
+            need(stream is not None)
+            with stream:
+                while data := stream.read(65536):
+                    count += len(data)
+                    need(count <= member.size)
+                    digest.update(data)
+            need(count == member.size)
+            rows.append([relative, "100755" if member.mode & 0o111 else "100644", count, digest.hexdigest()])
+    need(not prefix or root_seen)
+    return verify_nested_rows(name, rows, directories)
+
+
+def verify_nested_directory(root, name):
+    expected = NESTED_TREES[name]
+    need(root.resolve(strict=True) == root and root.is_dir() and not root.is_symlink())
+    rows, directories = [], set()
+    total = 0
+    for path in root.rglob("*"):
+        need(len(rows) + len(directories) < expected[0] + expected[1])
+        relative = name_ok(path.relative_to(root).as_posix())
+        info = path.lstat()
+        need(not info.st_mode & 0o7000 and not stat.S_ISLNK(info.st_mode))
+        if stat.S_ISDIR(info.st_mode):
+            directories.add(relative)
+            continue
+        need(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and 0 <= info.st_size <= expected[2] - total)
+        size, digest = pin(path, info.st_size)
+        need(size == info.st_size)
+        total += size
+        rows.append([relative, "100755" if info.st_mode & 0o111 else "100644", size, digest])
+    return verify_nested_rows(name, rows, directories)
+
+
 def wheel_census(path):
     files, dirs = {}, set()
     body_meta = {}
@@ -323,9 +429,24 @@ def wheel_census(path):
 
 def main():
     global PHASE
-    need(len(sys.argv) == 2 and sys.flags.isolated and sys.flags.no_site and sys.flags.dont_write_bytecode)
+    need(len(sys.argv) == 4 and sys.flags.isolated and sys.flags.no_site and sys.flags.dont_write_bytecode)
     os.umask(0o027)
+    need(all(re.fullmatch(r"[1-9][0-9]{0,9}", value) is not None for value in sys.argv[2:]))
+    expected_gid, owner_uid = map(int, sys.argv[2:])
+    need(0 < expected_gid <= 2147483647 and 0 < owner_uid <= 2147483647)
+    need(
+        os.getuid() == os.geteuid() == 0
+        and os.getgid() == os.getegid() == expected_gid
+        and set(os.getgroups()) <= {expected_gid}
+    )
     need(INPUT.resolve(strict=True) == INPUT and OUT.resolve(strict=True) == OUT and not list(OUT.iterdir()))
+    output_stat = OUT.lstat()
+    need(
+        stat.S_ISDIR(output_stat.st_mode)
+        and stat.S_IMODE(output_stat.st_mode) == 0o700
+        and output_stat.st_uid == owner_uid
+        and output_stat.st_gid == expected_gid
+    )
     PHASE = "input-roster"
     plan = json.loads((INPUT / "manifest.json").read_bytes())
     need(pin(INPUT / "manifest.json", 65536)[1] == sys.argv[1])
@@ -435,8 +556,19 @@ def main():
             need(pin(target) == roles[name])
     nested = WORK / "nested"
     nested.mkdir(mode=0o700)
-    for name in ("aom", "libyuv"):
-        extract(INPUT / ("nested/" + name + ".tar.gz"), nested / name)
+    for name, prefix in (("aom", "libaom-3.14.1"), ("libyuv", "")):
+        archive_path = INPUT / ("nested/" + name + ".tar.gz")
+        admitted = verify_nested_archive(archive_path, name, prefix)
+        manifest_rows = [row for row in plan["roles"] if row["name"] == "nested/" + name + ".tar.gz"]
+        need(len(manifest_rows) == 1 and manifest_rows[0]["provenance"]["verifiedStrongTree"] == admitted)
+        if prefix:
+            location = extract(archive_path, nested / "aom-release")
+            need(set(item.name for item in location.iterdir()) == {prefix})
+            (location / prefix).rename(nested / name)
+        else:
+            extract(archive_path, nested / name)
+        need(verify_nested_directory(nested / name, name) == admitted)
+        write_json(OUT / (name + "-source-tree.json"), admitted)
     for original, folder, archive_name, target_name in (
         ("nested/dav1d-1.5.3.tar.xz", "dav1d-1.5.3", "dav1d-release", "dav1d"),
         ("cache/libwebp-1.6.0.tar.gz", "libwebp-1.6.0", "libwebp-release", "libwebp"),
@@ -553,6 +685,11 @@ def main():
         and runtime_result["fullUpstreamTests"] is False
     )
     PHASE = "post-build-closure"
+    after_output = OUT.lstat()
+    need(
+        (after_output.st_dev, after_output.st_ino, after_output.st_mode, after_output.st_uid, after_output.st_gid)
+        == (output_stat.st_dev, output_stat.st_ino, output_stat.st_mode, output_stat.st_uid, output_stat.st_gid)
+    )
     need(input_roles(plan) == roles)
     need(pin(candidate, WHEEL_CAP) == wheel_pin and pin(output, WHEEL_CAP) == wheel_pin)
     summary = {

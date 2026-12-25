@@ -8,6 +8,7 @@ No release, artifact upload, production lock mutation, or advisory disposition.
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import os
 import re
@@ -16,12 +17,13 @@ import stat
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
-MANIFEST = (25427, "5b9d1a2ad3f27151312fe417def2dde3996edb8b29dd079239f848614cf9e55b")
-BUILD = (24103, "db226cff80ae03e26145e93f5004f6c9fe3f842f5bed6b5f849b59dd4c5dfce4")
+MANIFEST = (26610, "851cebe9a787ac679f1fe7875249e78393b4caf9c5469daecc3c1a3d50685e66")
+BUILD = (30127, "3873d078ff80463bedb478da2767a0e655d81b5305a0ed3eb12fc97f2d8237d9")
 OVERLAY = (9854, "38a97f115d7ad4c5cb949d18bfb22ef920f58ec7bfd27d22e603fbf2afc37ec0")
 RECIPE = (4637, "3f6d48d234c02b55f2499eeec87f05718d0becfbf8b35a5373db9d34256eb687")
 IMAGE = "quay.io/pypa/manylinux_2_28_x86_64@sha256:4131ddd7acb9c6c966af02fe7e71edc51e078c2d41f475966697676430bfa2ae"
@@ -35,7 +37,7 @@ MIN_FREE = 12 * 1024 * 1024 * 1024
 POST_PULL_FREE = 8 * 1024 * 1024 * 1024
 HOSTS = {
     "raw.githubusercontent.com",
-    "aomedia.googlesource.com",
+    "storage.googleapis.com",
     "chromium.googlesource.com",
     "download.videolan.org",
     "files.pythonhosted.org",
@@ -63,7 +65,7 @@ def exact_path(name):
 
 
 def stamp(s):
-    return s.st_dev, s.st_ino, s.st_size, s.st_mode, s.st_nlink, s.st_mtime_ns, s.st_ctime_ns
+    return s.st_dev, s.st_ino, s.st_size, s.st_mode, s.st_uid, s.st_gid, s.st_nlink, s.st_mtime_ns, s.st_ctime_ns
 
 
 def body(path, maximum, single=True):
@@ -80,6 +82,38 @@ def body(path, maximum, single=True):
         need(stamp(os.fstat(stream.fileno())) == stamp(s))
     need(len(raw) == s.st_size and stamp(path.lstat()) == stamp(s))
     return raw, stamp(s)
+
+
+def output_directory(path, owner, group):
+    info = path.lstat()
+    need(
+        path.resolve(strict=True) == path
+        and stat.S_ISDIR(info.st_mode)
+        and stat.S_IMODE(info.st_mode) == 0o700
+        and info.st_uid == owner
+        and info.st_gid == group
+    )
+    return info.st_dev, info.st_ino, info.st_mode, info.st_uid, info.st_gid
+
+
+def output_file(path, group):
+    info = path.lstat()
+    need(
+        path.resolve(strict=True) == path
+        and stat.S_ISREG(info.st_mode)
+        and info.st_nlink == 1
+        and info.st_uid == 0
+        and info.st_gid == group
+        and stat.S_IMODE(info.st_mode) == 0o640
+    )
+    return stamp(info)
+
+
+def output_body(path, maximum, group):
+    expected = output_file(path, group)
+    raw, mark = body(path, maximum)
+    need(mark == expected == output_file(path, group))
+    return raw
 
 
 def pin(raw):
@@ -105,54 +139,128 @@ def write_json(path, value):
     need(body(path, len(raw))[0] == raw)
 
 
+class SourceHold(Exception):
+    """Fixed typed source admission result; never carries a publisher response or URL."""
+
+    def __init__(self, predicate, kind="ADMISSION", http_status=0):
+        self.predicate = predicate
+        self.kind = kind
+        self.http_status = http_status
+        super().__init__(predicate)
+
+
+def source_need(ok, predicate):
+    if not ok:
+        raise SourceHold(predicate)
+
+
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, message, headers, new_url):
-        raise ValueError("unexpected publisher redirect")
+        raise SourceHold("redirect", "HTTP", code if type(code) is int and 300 <= code <= 399 else 0)
 
 
 def acquire(input_dir, row, deadline):
-    need(
-        set(row) <= {"name", "url", "bytes", "sha256", "provenance"} and set(row) >= {"name", "url", "bytes", "sha256"}
-    )
-    name = exact_path(row["name"])
-    extent, expected = row["bytes"], row["sha256"]
-    need(
-        type(extent) is int
-        and 0 < extent <= INPUT_CAP
-        and type(expected) is str
-        and re.fullmatch(r"[a-f0-9]{64}", expected) is not None
-    )
-    url = urllib.parse.urlsplit(row["url"])
-    need(
-        url.scheme == "https"
-        and url.hostname in HOSTS
-        and url.port in (None, 443)
-        and url.username is None
-        and url.password is None
-        and not url.query
-        and not url.fragment
-    )
-    target = input_dir / name
-    target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    need(target.parent.resolve(strict=True) == target.parent)
-    req = urllib.request.Request(
-        row["url"], headers={"User-Agent": "FlitzZip-Pillow-Qualification/1", "Accept-Encoding": "identity"}
-    )
-    n = 0
-    digest = hashlib.sha256()
-    with urllib.request.build_opener(NoRedirect()).open(req, timeout=30) as response:
-        need(response.status == 200 and response.geturl() == row["url"])
-        if response.headers.get("Content-Length") is not None:
-            need(int(response.headers["Content-Length"]) == extent)
-        with os.fdopen(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600), "wb") as stream:
-            while raw := response.read(65536):
-                need(time.monotonic() < deadline)
-                n += len(raw)
-                need(n <= extent)
-                digest.update(raw)
-                need(stream.write(raw) == len(raw))
-    need(n == extent and digest.hexdigest() == expected and pin(body(target, extent)[0]) == (extent, expected))
-    return {"name": name, "bytes": n, "sha256": expected}
+    predicate = "row-shape"
+    try:
+        source_need(
+            set(row) <= {"name", "url", "bytes", "sha256", "provenance"}
+            and set(row) >= {"name", "url", "bytes", "sha256"},
+            predicate,
+        )
+        predicate = "role-name"
+        name = exact_path(row["name"])
+        predicate = "extent-digest"
+        extent, expected = row["bytes"], row["sha256"]
+        source_need(
+            type(extent) is int
+            and 0 < extent <= INPUT_CAP
+            and type(expected) is str
+            and re.fullmatch(r"[a-f0-9]{64}", expected) is not None,
+            predicate,
+        )
+        release_sha512 = None
+        if name == "nested/aom.tar.gz":
+            predicate = "release-sha512-pin"
+            release_sha512 = row["provenance"]["releaseSha512"]
+            source_need(type(release_sha512) is str and re.fullmatch(r"[a-f0-9]{128}", release_sha512), predicate)
+        predicate = "url-authority"
+        url = urllib.parse.urlsplit(row["url"])
+        source_need(
+            url.scheme == "https"
+            and url.hostname in HOSTS
+            and url.port in (None, 443)
+            and url.username is None
+            and url.password is None
+            and not url.query
+            and not url.fragment,
+            predicate,
+        )
+        predicate = "destination"
+        target = input_dir / name
+        target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        source_need(target.parent.resolve(strict=True) == target.parent, predicate)
+        predicate = "request"
+        req = urllib.request.Request(
+            row["url"], headers={"User-Agent": "FlitzZip-Pillow-Qualification/1", "Accept-Encoding": "identity"}
+        )
+        n = 0
+        digest = hashlib.sha256()
+        release_digest = hashlib.sha512() if release_sha512 is not None else None
+        predicate = "deadline-before-open"
+        source_need(time.monotonic() < deadline, predicate)
+        predicate = "transport-open"
+        with urllib.request.build_opener(NoRedirect()).open(req, timeout=30) as response:
+            predicate = "response-identity"
+            source_need(response.status == 200 and response.geturl() == row["url"], predicate)
+            predicate = "response-length"
+            if response.headers.get("Content-Length") is not None:
+                source_need(int(response.headers["Content-Length"]) == extent, predicate)
+            predicate = "destination-create"
+            with os.fdopen(
+                os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600), "wb"
+            ) as stream:
+                while True:
+                    predicate = "response-read"
+                    raw = response.read(65536)
+                    if not raw:
+                        break
+                    predicate = "deadline"
+                    source_need(time.monotonic() < deadline, predicate)
+                    predicate = "stream-extent"
+                    n += len(raw)
+                    source_need(n <= extent, predicate)
+                    digest.update(raw)
+                    if release_digest is not None:
+                        release_digest.update(raw)
+                    predicate = "destination-write"
+                    source_need(stream.write(raw) == len(raw), predicate)
+        predicate = "deadline-after-read"
+        source_need(time.monotonic() < deadline, predicate)
+        predicate = "final-extent"
+        source_need(n == extent, predicate)
+        predicate = "final-sha256"
+        source_need(digest.hexdigest() == expected, predicate)
+        if release_digest is not None:
+            predicate = "final-release-sha512"
+            source_need(release_digest.hexdigest() == release_sha512, predicate)
+        predicate = "final-held-pin"
+        source_need(pin(body(target, extent)[0]) == (extent, expected), predicate)
+        return {"name": name, "bytes": n, "sha256": expected}
+    except SourceHold:
+        raise
+    except urllib.error.HTTPError as error:
+        code = error.code if type(error.code) is int and 100 <= error.code <= 599 else 0
+        raise SourceHold(predicate, "HTTP", code) from None
+    except urllib.error.URLError:
+        raise SourceHold(predicate, "TRANSPORT") from None
+    except http.client.HTTPException:
+        raise SourceHold(predicate, "HTTP_PROTOCOL") from None
+    except TimeoutError:
+        raise SourceHold(predicate, "TIMEOUT") from None
+    except OSError:
+        raise SourceHold(predicate, "IO") from None
+    except (ValueError, UnicodeError, KeyError, TypeError):
+        raise SourceHold(predicate, "INPUT") from None
 
 
 def run(cwd, env, label, argv, seconds, receipts):
@@ -237,7 +345,7 @@ def run_main():
         type(rows) is list
         and len(rows) == 61
         and len({row["name"] for row in rows}) == 61
-        and sum(row["bytes"] for row in rows) == 139056992
+        and sum(row["bytes"] for row in rows) == 138987726
         and sum(row["bytes"] for row in rows) <= INPUT_CAP
     )
     root = temp / ("flitz-pillow-security-wheel-" + run_id)
@@ -246,10 +354,17 @@ def run_main():
     for path in (inputs, outputs, logs, home):
         path.mkdir(mode=0o700)
     (home / "docker").mkdir(mode=0o700)
-    # Only the fresh stage output is group-accessible; its enclosing host root is 0700.
-    # A setgid output directory ensures files made by container root retain the runner group.
-    os.chmod(outputs, 0o2770)
-    need(outputs.lstat().st_gid == os.getgid() and stat.S_IMODE(outputs.lstat().st_mode) == 0o2770)
+    # The host output directory remains owner-only 0700, without setgid.
+    # Container root uses the exact host primary GID, not a supplementary group.
+    owner_uid, owner_gid = os.getuid(), os.getgid()
+    need(
+        0 < owner_uid <= 2147483647
+        and 0 < owner_gid <= 2147483647
+        and os.geteuid() == owner_uid
+        and os.getegid() == owner_gid
+    )
+    output_root = output_directory(root, owner_uid, owner_gid)
+    output_identity = output_directory(outputs, owner_uid, owner_gid)
     env = {
         "HOME": str(home),
         "PATH": "/usr/bin:/bin",
@@ -282,19 +397,26 @@ def run_main():
     acquired = []
     for i, row in enumerate(rows):
         try:
-            need(shutil.disk_usage(temp).free >= MIN_FREE)
+            source_need(shutil.disk_usage(temp).free >= MIN_FREE, "disk-admission")
             observation = acquire(inputs, row, deadline)
             write_json(logs / f"source-{i:02}.json", observation)
             acquired.append(observation)
+        except SourceHold as error:
+            print(
+                f"PILLOW_SECURITY_WHEEL_HOST state=HOLD phase=publisher-source row={i} acquired={len(acquired)} "
+                f"predicate={error.predicate} kind={error.kind} http_status={error.http_status} source_execution=NO",
+                flush=True,
+            )
+            return 78
         except (OSError, ValueError, UnicodeError, KeyError, TypeError):
             print(
                 f"PILLOW_SECURITY_WHEEL_HOST state=HOLD phase=publisher-source row={i} acquired={len(acquired)} "
-                "source_execution=NO",
+                "predicate=local-receipt-or-disk-query kind=LOCAL http_status=0 source_execution=NO",
                 flush=True,
             )
             return 78
     print(
-        "PILLOW_SECURITY_WHEEL_HOST state=OBSERVED phase=publisher-source roles=61 bytes=139056992 source_execution=NO",
+        "PILLOW_SECURITY_WHEEL_HOST state=OBSERVED phase=publisher-source roles=61 bytes=138987726 source_execution=NO",
         flush=True,
     )
     PHASE = "image-pull"
@@ -325,8 +447,8 @@ def run_main():
         "--network=none",
         "--cap-drop=ALL",
         "--cap-add=DAC_OVERRIDE",
-        "--group-add",
-        str(os.getgid()),
+        "--user",
+        f"0:{owner_gid}",
         "--security-opt=no-new-privileges",
         "--pids-limit=512",
         "--cpus=3",
@@ -347,6 +469,8 @@ def run_main():
         "-B",
         "/inputs/build.py",
         MANIFEST[1],
+        str(owner_gid),
+        str(owner_uid),
     ]
     rc, out, err = run(logs, env, "create-container", argv, 60, receipts)
     identifier = out.decode("ascii").strip()
@@ -366,7 +490,8 @@ def run_main():
         and hc["NanoCpus"] == 3 * 1000000000
         and set(hc["CapDrop"]) == {"ALL"}
         and set(hc["CapAdd"]) in ({"DAC_OVERRIDE"}, {"CAP_DAC_OVERRIDE"})
-        and set(hc["GroupAdd"]) == {str(os.getgid())}
+        and created["Config"]["User"] == f"0:{owner_gid}"
+        and hc.get("GroupAdd") in (None, [])
         and hc["SecurityOpt"] in (["no-new-privileges"], ["no-new-privileges:true"])
         and mounts == {(str(inputs), "/inputs", False), (str(outputs), "/qualification", True)}
     )
@@ -404,6 +529,21 @@ def run_main():
     )
     need(rc_ps == 0 and not empty and not ps_err)
     PHASE = "post-build-closure"
+    need(
+        output_directory(root, owner_uid, owner_gid) == output_root
+        and output_directory(outputs, owner_uid, owner_gid) == output_identity
+    )
+    file_count = 0
+    for path in outputs.iterdir():
+        exact_path(path.name)
+        file_count += 1
+        need(file_count <= 256)
+        output_file(path, owner_gid)
+    print(
+        f"PILLOW_SECURITY_WHEEL_HOST state=OBSERVED phase=output-custody directory_mode=0700 "
+        f"files={file_count} owner_group=EXACT file_mode=0640",
+        flush=True,
+    )
     for name, old in sources.items():
         need(read_source(workspace, name, REPO_ROLES[name]) == old)
     for row in acquired:
@@ -454,7 +594,7 @@ def run_main():
         constructed = outputs / "candidate-constructed.json"
         built = False
         if constructed.is_file() and not constructed.is_symlink():
-            receipt = json.loads(body(constructed, 4096)[0])
+            receipt = json.loads(output_body(constructed, 4096, owner_gid))
             filename = exact_path(receipt["filename"])
             need(
                 "/" not in filename
@@ -464,7 +604,8 @@ def run_main():
                 and receipt["extensions"] == 8
                 and receipt["libraries"] == 18
                 and receipt["distribution"] is False
-                and pin(body(outputs / filename, receipt["bytes"])[0]) == (receipt["bytes"], receipt["sha256"])
+                and pin(output_body(outputs / filename, receipt["bytes"], owner_gid))
+                == (receipt["bytes"], receipt["sha256"])
             )
             built = True
             print(
@@ -487,7 +628,7 @@ def run_main():
             b"integer_cases=9 codec_roundtrips=6 distribution=NO production_lock=NO advisory_closure=NO\n"
         )
     )
-    summary = json.loads(body(outputs / "summary.json", 65536)[0])
+    summary = json.loads(output_body(outputs / "summary.json", 65536, owner_gid))
     need(
         summary["state"] == "OBSERVED_PRIVATE_FULL_SOURCE_WHEEL_BUILD"
         and summary["version"] == "13.0.0+flitzzip.security1"
@@ -506,7 +647,7 @@ def run_main():
         "/" not in filename
         and filename.startswith("pillow-13.0.0+flitzzip.security1-cp314-cp314-")
         and filename.endswith(".whl")
-        and pin(body(outputs / filename, wheel["bytes"])[0]) == (wheel["bytes"], wheel["sha256"])
+        and pin(output_body(outputs / filename, wheel["bytes"], owner_gid)) == (wheel["bytes"], wheel["sha256"])
     )
     print(
         f"PILLOW_SECURITY_WHEEL_HOST state=OBSERVED_PRIVATE_FULL_SOURCE_WHEEL_BUILD cp314=YES extensions=8 "
