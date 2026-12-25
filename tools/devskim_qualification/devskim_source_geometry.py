@@ -35,12 +35,17 @@ def need(ok: bool, label: str) -> None:
         raise Held(label)
 
 
-def native_blob(raw: bytes, kind: int) -> str:
+def native_blob(raw: bytes, kind: int, native_git=None) -> str:
     need(type(raw) is bytes and type(kind) is int and kind in (40, 64), "native-blob-profile")
+    if kind == 40:
+        # Exact native SHA1 requires an explicitly qualified actual Git context.
+        # Independent source content SHA256 remains separate.
+        need(callable(native_git), "native-git-context")
+        identity = native_git("blob", raw)
+        need(type(identity) is str and re.fullmatch(r"[a-f0-9]{40}", identity) is not None, "native-git-identity")
+        return identity
     prefix = b"blob " + str(len(raw)).encode("ascii") + b"\0"
-    # SHA1 here is a native Git object-format identity only; the source profile
-    # independently pins actual content SHA256. Git-SHA256 remains unchanged.
-    hasher = hashlib.sha1(usedforsecurity=False) if kind == 40 else hashlib.sha256()
+    hasher = hashlib.sha256()
     hasher.update(prefix)
     hasher.update(raw)
     return hasher.hexdigest()
@@ -61,12 +66,12 @@ class Language:
     extensions: tuple[str, ...]
 
 
-def languages(raw: bytes) -> tuple[Language, ...]:
+def languages(raw: bytes, native_git) -> tuple[Language, ...]:
     need(
         type(raw) is bytes
         and len(raw) == LANGUAGE_BYTES
         and hashlib.sha256(raw).hexdigest() == LANGUAGE_SHA256
-        and native_blob(raw, 40) == LANGUAGE_GIT,
+        and native_blob(raw, 40, native_git) == LANGUAGE_GIT,
         "language-source-identity",
     )
     try:
@@ -228,7 +233,7 @@ class CheckoutPermit:
     ident: str
 
 
-def _roster_bodies(roster: tuple[SourceIdentity, ...], bodies: dict[str, bytes]) -> set[str]:
+def _roster_bodies(roster: tuple[SourceIdentity, ...], bodies: dict[str, bytes], native_git) -> set[str]:
     need(
         type(roster) is tuple
         and 0 < len(roster) <= MAX_SOURCES
@@ -255,7 +260,7 @@ def _roster_bodies(roster: tuple[SourceIdentity, ...], bodies: dict[str, bytes])
         "source-roster-custody",
     )
     for row in roster:
-        need(native_blob(bodies[row.path], len(row.blob)) == row.blob, "source-native-identity")
+        need(native_blob(bodies[row.path], len(row.blob), native_git) == row.blob, "source-native-identity")
     return names
 
 
@@ -291,10 +296,12 @@ def _profile_views(
     return Profile(tuple(entries), len(roster), len(entries), unknown, unsupported)
 
 
-def build_profile(roster: tuple[SourceIdentity, ...], bodies: dict[str, bytes], language_raw: bytes) -> Profile:
-    # Existing canonical-only pure source geometry test route.
-    table = languages(language_raw)
-    _roster_bodies(roster, bodies)
+def build_profile(
+    roster: tuple[SourceIdentity, ...], bodies: dict[str, bytes], language_raw: bytes, native_git
+) -> Profile:
+    # Canonical-only source geometry with actual native identity context.
+    table = languages(language_raw, native_git)
+    _roster_bodies(roster, bodies, native_git)
     return _profile_views(roster, bodies, table)
 
 
@@ -304,14 +311,15 @@ def build_checkout_profile(
     worktree: dict[str, bytes],
     attributes: tuple[CheckoutPermit, ...],
     language_raw: bytes,
+    native_git,
 ) -> Profile:
     # The scanner sees actual checkout text, not the canonical repository
     # blob. Authenticate canonical bytes first and preserve their identities
     # in the returned geometry. Only the exact observed scanner-view body
     # is used for offsets. The actual held pre/post worktree, Git index and
     # clean conversion identity are separate outer actor requirements.
-    table = languages(language_raw)
-    names = _roster_bodies(roster, canonical)
+    table = languages(language_raw, native_git)
+    names = _roster_bodies(roster, canonical, native_git)
     need(
         type(worktree) is dict
         and all(type(name) is str for name in worktree)

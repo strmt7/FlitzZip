@@ -121,9 +121,12 @@ jobs:
           import os
           from pathlib import Path
           import re
+          import resource
+          import signal
           import stat
           import subprocess
           import sys
+          import tempfile
 
           try:
               assert sys.version_info[:3] == (3,15,3) and not sys.flags.optimize
@@ -139,19 +142,78 @@ jobs:
               st = git.stat()
               assert git.is_relative_to(Path("/usr/bin")) and stat.S_ISREG(st.st_mode)
               assert st.st_uid == 0 and not st.st_mode & 0o022 and not os.access(git, os.W_OK)
-              env = {"PATH":"/usr/bin:/bin","LC_ALL":"C","LANG":"C","HOME":os.environ["RUNNER_TEMP"],
+              temporary = Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
+              assert temporary.is_dir() and temporary.stat().st_uid == os.getuid()
+              env = {"PATH":"/usr/bin:/bin","LC_ALL":"C","LANG":"C","HOME":str(temporary),
                      "GIT_CONFIG_NOSYSTEM":"1","GIT_CONFIG_GLOBAL":"/dev/null","GIT_NO_REPLACE_OBJECTS":"1",
-                     "GIT_OPTIONAL_LOCKS":"0"}
-              current = subprocess.run([str(git), "rev-parse", "HEAD"], cwd=workspace, env=env,
-                                       stdin=subprocess.DEVNULL, capture_output=True, timeout=30, check=False)
-              assert current.returncode == 0 and not current.stderr and current.stdout == (head+"\n").encode("ascii")
+                     "GIT_OPTIONAL_LOCKS":"0","GIT_NO_LAZY_FETCH":"1","GIT_TERMINAL_PROMPT":"0"}
+
+              def tool_identity():
+                  before = git.lstat()
+                  assert stat.S_ISREG(before.st_mode) and before.st_uid == 0 and not before.st_mode & 0o022
+                  assert not os.access(git, os.W_OK) and 0 < before.st_size <= 16*1024*1024
+                  def stamp(s):
+                      return s.st_dev,s.st_ino,s.st_size,s.st_mode,s.st_uid,s.st_mtime_ns,s.st_ctime_ns
+                  with os.fdopen(os.open(git, os.O_RDONLY|os.O_NOFOLLOW), "rb") as f:
+                      assert stamp(os.fstat(f.fileno())) == stamp(before)
+                      body = f.read(before.st_size+1)
+                      assert stamp(os.fstat(f.fileno())) == stamp(before)
+                  after = git.lstat()
+                  assert stamp(before) == stamp(after) and len(body) == before.st_size
+                  return stamp(before), hashlib.sha256(body).hexdigest()
+
+              pinned_git = tool_identity()
+
+              def limits():
+                  resource.setrlimit(resource.RLIMIT_CORE, (0,0))
+                  resource.setrlimit(resource.RLIMIT_CPU, (30,30))
+                  resource.setrlimit(resource.RLIMIT_FSIZE, (1024*1024,1024*1024))
+
+              def git_read(args, data=None):
+                  assert tool_identity() == pinned_git
+                  assert data is None or (type(data) is bytes and len(data) <= 1024*1024)
+                  with tempfile.TemporaryFile(dir=temporary) as src, tempfile.TemporaryFile(dir=temporary) as out, tempfile.TemporaryFile(dir=temporary) as err:
+                      if data is not None:
+                          assert src.write(data) == len(data)
+                          src.flush()
+                          src.seek(0)
+                      child = subprocess.Popen([str(git), *args], cwd=workspace, env=env,
+                          stdin=subprocess.DEVNULL if data is None else src, stdout=out, stderr=err,
+                          close_fds=True, start_new_session=True, preexec_fn=limits)
+                      timed_out = False
+                      try:
+                          rc = child.wait(timeout=30)
+                      except subprocess.TimeoutExpired:
+                          timed_out = True
+                          if child.poll() is None:
+                              try:
+                                  os.killpg(child.pid, signal.SIGKILL)
+                              except ProcessLookupError:
+                                  pass
+                          rc = child.wait(timeout=5)
+                      try:
+                          os.killpg(child.pid, 0)
+                      except ProcessLookupError:
+                          retired = True
+                      else:
+                          retired = False
+                      assert retired and not timed_out and rc == 0 and os.fstat(out.fileno()).st_size <= 1024*1024
+                      assert os.fstat(err.fileno()).st_size == 0
+                      if data is not None:
+                          src.seek(0)
+                          assert src.read(len(data)+1) == data
+                      out.seek(0)
+                      body = out.read(1024*1024+1)
+                      assert len(body) <= 1024*1024 and tool_identity() == pinned_git
+                      return body
+
+              assert git_read(["rev-parse", "--show-object-format=storage"]) == b"sha1\n"
+              assert git_read(["rev-parse", "HEAD"]) == (head+"\n").encode("ascii")
               path = "tools/devskim_qualification/devskim_known_hosted_actor.py"
-              result = subprocess.run([str(git), "cat-file", "blob", head+":"+path], cwd=workspace, env=env,
-                                      stdin=subprocess.DEVNULL, capture_output=True, timeout=30, check=False)
-              assert result.returncode == 0 and not result.stderr
-              raw = result.stdout
-              assert len(raw) == 54425 and hashlib.sha256(raw).hexdigest() == "644e64dc49c405ea1372fd67ffff31d5651f61017c188f94c16a75cb267fb49e"
-              assert hashlib.sha1(b"blob "+str(len(raw)).encode("ascii")+b"\0"+raw, usedforsecurity=False).hexdigest() == "fd7e6618ced3d448672108c405c975ac771dd702"
+              raw = git_read(["cat-file", "blob", head+":"+path])
+              assert len(raw) == 61524 and hashlib.sha256(raw).hexdigest() == "fce3ad9bba8122db86f09d4c86570af0496b44578e1ae69c30eab156b8b45425"
+              assert git_read(["hash-object", "-t", "blob", "--stdin", "--no-filters"], raw) == b"08662b4cee2417779fe7284ee058a7b3cae287e7\n"
+              assert git_read(["rev-parse", "--show-object-format=storage"]) == b"sha1\n"
           except Exception:
               print("DEVSKIM_KNOWN_R1 state=HOLD phase=launcher repository_coverage=UNASSESSED", flush=True)
               raise SystemExit(78) from None

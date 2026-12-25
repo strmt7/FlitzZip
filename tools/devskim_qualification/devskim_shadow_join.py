@@ -1,8 +1,9 @@
-"""Private DevSkim same-job shadow semantics; no file, subprocess, upload or logging.
+"""Private DevSkim same-job shadow semantics; no upload or logging.
 
 The outer actor independently binds source/installed/producer/report custody
-before supplying these values. This module cannot establish actor identity,
-coverage, or authorize native categories. It never returns SARIF or digests.
+and supplies the qualified actual native Git identity context. This module
+cannot establish actor identity, coverage or authorize native categories.
+It never returns SARIF or digests.
 """
 
 from __future__ import annotations
@@ -235,6 +236,7 @@ def shadow_check(
     language_profile: bytes,
     raw: bytes,
     normalized: bytes,
+    native_git,
 ) -> dict:
     # No report may supply source names, rule templates, producer identity,
     # packaged resources or provenance permits. No generated shard escapes.
@@ -246,7 +248,7 @@ def shadow_check(
         type(package_before) is bytes and type(package_after) is bytes and package_before == package_after,
         "package-pre-post-parity",
     )
-    producer = package.inspect_package(package_before, embedded_profile)
+    producer = package.inspect_package(package_before, embedded_profile, native_git)
     for mapping in (installed_before, installed_after):
         need(
             type(mapping) is dict
@@ -264,7 +266,12 @@ def shadow_check(
     )
     rules = exact_rule_profile(rule_profile)
     geometry = geo.build_checkout_profile(
-        source_before.roster, source_before.canonical, source_before.checkout, source_before.attrs, language_profile
+        source_before.roster,
+        source_before.canonical,
+        source_before.checkout,
+        source_before.attrs,
+        language_profile,
+        native_git,
     )
     profile = make_profile(context_before, geometry, rules, producer)
 

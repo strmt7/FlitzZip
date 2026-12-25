@@ -1,9 +1,9 @@
-"""Fixed noncredential DevSkim known-calibration observer (pure source only).
+"""Fixed noncredential DevSkim known-calibration observer.
 
-The outer actor independently verifies the installed exact package, runtime,
-owned synthetic Git revision, source and raw report custody. This function
-does not run a scanner, read files, publish reports, authorize categories, or
-make a product/security coverage claim.
+The outer actor independently verifies package, runtime, owned synthetic Git
+revision, source and raw report custody and supplies its actual native Git
+identity context. This function never starts a scanner, publishes reports,
+authorizes categories or makes a product/security coverage claim.
 """
 
 import hashlib
@@ -73,6 +73,7 @@ def observe_known(
     rule_profile: bytes,
     language_profile: bytes,
     raw: bytes,
+    native_git,
 ) -> dict:
     expected_sources = fixture_sources(arm)
     expected_results = expected_locations(arm)
@@ -150,9 +151,10 @@ def observe_known(
         ids.append(identity)
     need(set(ids) == expected_rule_ids, "calibration-rule-conservation")
     roster = tuple(
-        geo.SourceIdentity(path, geo.native_blob(expected_sources[path], 40)) for path in sorted(expected_sources)
+        geo.SourceIdentity(path, geo.native_blob(expected_sources[path], 40, native_git))
+        for path in sorted(expected_sources)
     )
-    profile = geo.build_profile(roster, expected_sources, language_profile)
+    profile = geo.build_profile(roster, expected_sources, language_profile, native_git)
     need(
         profile.source_roles == profile.permitted_sources == len(expected_sources)
         and profile.unknown_languages == profile.unsupported_text == 0,

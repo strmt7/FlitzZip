@@ -39,10 +39,12 @@ def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def native_blob(data: bytes) -> str:
-    # Compatibility with the exact upstream Git-SHA1 object roster only.
-    # Separate SHA256 and whole-package identity checks remain mandatory.
-    return hashlib.sha1(f"blob {len(data)}\0".encode("ascii") + data, usedforsecurity=False).hexdigest()
+def native_blob(data: bytes, native_git) -> str:
+    # Actual native Git identity of independently SHA256-pinned bytes.
+    need(type(data) is bytes and callable(native_git), "native-git-context")
+    native = native_git("blob", data)
+    need(type(native) is str and re.fullmatch(r"[a-f0-9]{40}", native) is not None, "native-git-identity")
+    return native
 
 
 def span(data: bytes, pos: int, length: int) -> bytes:
@@ -569,11 +571,11 @@ def tool_manifest(data: bytes) -> None:
     need(all(not (node.text or "").strip() and not (node.tail or "").strip() for node in root.iter()), "manifest-text")
 
 
-def verify_resource_bytes(actual: dict[str, bytes], expected: dict[str, tuple[int, str, str]]) -> None:
+def verify_resource_bytes(actual: dict[str, bytes], expected: dict[str, tuple[int, str, str]], native_git) -> None:
     need(actual.keys() == expected.keys(), "embedded-role-set")
     for name, body in actual.items():
         pin = expected[name]
-        need((len(body), sha(body), native_blob(body)) == pin, "embedded-pin")
+        need((len(body), sha(body), native_blob(body, native_git)) == pin, "embedded-pin")
 
 
 @dataclass(frozen=True)
@@ -584,7 +586,7 @@ class ProducerProjection:
     embedded_roles: int
 
 
-def inspect_package(data: bytes, independent_profile: bytes) -> ProducerProjection:
+def inspect_package(data: bytes, independent_profile: bytes, native_git) -> ProducerProjection:
     expected = profile_resources(independent_profile)
     members = package_members(data)
     drivers = []
@@ -600,7 +602,7 @@ def inspect_package(data: bytes, independent_profile: bytes) -> ProducerProjecti
             "producer-identity",
         )
         need(library.name == "Microsoft.DevSkim", "library-identity")
-        verify_resource_bytes(library.resources, expected)
+        verify_resource_bytes(library.resources, expected, native_git)
         tool_manifest(members.selected[prefix + "DotnetToolSettings.xml"])
         drivers.append((cli.name, cli.product, cli.version))
     need(all(driver == drivers[0] for driver in drivers), "producer-variant")

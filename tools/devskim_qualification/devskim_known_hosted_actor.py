@@ -22,6 +22,7 @@ import struct
 import subprocess
 import sys
 import tarfile
+import tempfile
 import time
 import unittest
 import urllib.error
@@ -53,9 +54,9 @@ LANGUAGE_RENDERED = (5479, "0efaf7ffe5c145d4b406be39c9f75e173f8894f282d3668e9956
 LANGUAGE_SOURCE = (5080, "8f69858bdb0ea9a80670c26c9a7c43ff5882e06d6efb76a75b0751eec6cc5c69")
 PINS = {
     "tools/devskim_qualification/devskim_shadow_join.py": (
-        14205,
-        "5b056f7f583c84693aa71330781b44ea8ad5b2076684a4fa1cea6cc94e9eaecd",
-        "195347202b7da28a49a2661e1b8340a1d1f56d0c",
+        14299,
+        "b995b751aa14659b543dfa5c855e78948835ddc09beb9368f87e3e8e5d012583",
+        "201ac18d3c24f1c4b09c84a236356728465e30c4",
     ),
     "tools/devskim_qualification/devskim_lossless_sharder.py": (
         24738,
@@ -63,14 +64,14 @@ PINS = {
         "e74e13a11e095d0b9552a07aba722761e581acd9",
     ),
     "tools/devskim_qualification/devskim_source_geometry.py": (
-        18083,
-        "435051c824e71cd0a89da263962f122e511bcbab4e4933b8345ecea0939c87a8",
-        "17fa83bfcbf7bea48bc6dcc65308f0656b82de6c",
+        18429,
+        "e0bd22ecace5696ee14de944694b37d0865aa6c080c0f16a6c89a441f3a9104e",
+        "8b91b098c80d08f985db7c4cdda24916a3b01413",
     ),
     "tools/devskim_qualification/devskim_package_metadata.py": (
-        25068,
-        "ecbcb1b987b7255801c9dcf52ad8f51660ca44ffa194d14e3fbdce3867443641",
-        "c054cb5f6f293519c3a35377e4ea00e0541e8942",
+        25187,
+        "3255ae3ab4c11b86f19ecf500f0438b595f39d77ea261d2541aad9b4f7751e60",
+        "edafdca8af5c294f1ad066aaac00b536410d1e5f",
     ),
     "tools/devskim_qualification/static_rule_profile.json": (
         31952,
@@ -78,14 +79,14 @@ PINS = {
         "32d4e2a14d220c9b1dab4b33f5065243a07980f2",
     ),
     "tools/devskim_qualification/devskim_known_calibration.py": (
-        9325,
-        "64e3bcd68daa9ccd5b3132ea6d9f1f3bcaa608da3e4623764eebb3697bf3de57",
-        "69380963b5c2d7a30c8e10bb7e9f42d10f7ad06a",
+        9377,
+        "d937e7e85d54474195e214f643cbd7cb5de2a692cb8fcb49f7215921e14b4b74",
+        "7bd3a4809cd57bc3f4f9522b177d90d506c713d8",
     ),
     "tools/devskim_qualification/test_devskim_known_calibration.py": (
-        8917,
-        "413656415d7cba092fcfa761f7d236a397eb8f3141a92ec00b84ad3804e271e1",
-        "c4ce35b65710dda3ba7dfeb075792a06e60d6fa9",
+        8971,
+        "37ebc84baf1df34871da57a29664972e4732f54ce2dca234986fcd5792b6a84b",
+        "a08c716e741a8a6f66f33a2a39acfcbb9de791e1",
     ),
     "tools/devskim_qualification/synthetic_rules.json": (
         5151,
@@ -103,9 +104,9 @@ PINS = {
         "8cb179cdb69492ba3b8285e61a67fc1fbfe82cb2",
     ),
     "tools/devskim_qualification/test_devskim_known_hosted_actor.py": (
-        22359,
-        "d2ac66a8fa2213fd115a4262f3d0526e9008b717d66dea17e8f96e0b459ddb93",
-        "d158d826716c4a5ff0d93030d667b0ba85b8e316",
+        23087,
+        "f76dca7a0c6aa3479924844b258a164047334a5102234f108a621355c16a9016",
+        "6e6ed8f23df17a9e8fac8d484af97e8d86755719",
     ),
     "tools/devskim_report.py": (
         20108,
@@ -306,14 +307,15 @@ def bytes_id(body):
     return len(body), hashlib.sha256(body).hexdigest()
 
 
-def blob_id(body):
-    # Native Git object framing only; independent SHA256 pins establish content custody.
-    return hashlib.sha1(b"blob " + str(len(body)).encode("ascii") + b"\0" + body, usedforsecurity=False).hexdigest()
+def blob_id(body, native):
+    # Native Git object identity, not independent content authentication.
+    need(callable(native))
+    return native("blob", body)
 
 
-def commit_id(body):
-    # Preserve the synthetic repository native SHA1 commit identity, not a signature.
-    return hashlib.sha1(b"commit " + str(len(body)).encode("ascii") + b"\0" + body, usedforsecurity=False).hexdigest()
+def commit_id(body, native):
+    need(callable(native))
+    return native("commit", body)
 
 
 def calibration_delivery(event, head, before, after, flags):
@@ -347,7 +349,7 @@ def calibration_paths():
     )
 
 
-def push_selection(current, previous, changed, head, before):
+def push_selection(current, previous, changed, head, before, native):
     # Exact first-parent native identity and complete changed-path metadata.
     # Every changed path must be in the maintained roster; no source body or raw public output.
     need(
@@ -358,8 +360,19 @@ def push_selection(current, previous, changed, head, before):
         and re.fullmatch(r"[0-9a-f]{40}", head)
         and re.fullmatch(r"[0-9a-f]{40}", before)
         and head != before
-        and commit_id(current) == head
-        and commit_id(previous) == before
+        and commit_id(current, native) == head
+        and commit_id(previous, native) == before
+    )
+    return push_structure(current, changed, before)
+
+
+def push_structure(current, changed, before):
+    # Structural subcheck only; never authorizes push on its own.
+    need(
+        type(current) is bytes
+        and type(changed) is bytes
+        and type(before) is str
+        and re.fullmatch(r"[0-9a-f]{40}", before)
     )
     header, separator, _ = current.partition(b"\n\n")
     lines = header.split(b"\n")
@@ -666,11 +679,20 @@ def read_maps(pid, image, allowed, system, seen, *, label=None):
     return birth, found
 
 
-def run(label, argv, cwd, env, receipts, deadline_seconds, *, image=None, allowed=None, required=()):
+def run(label, argv, cwd, env, receipts, deadline_seconds, *, image=None, allowed=None, required=(), native_input=None):
     global signature_metrics
     signature_step(label, "run-enter")
     need(re.fullmatch(r"[a-z0-9-]+", label) and not any(r["label"] == label for r in receipts))
     argv = [str(x) for x in argv]
+    if native_input is not None:
+        need(
+            label.startswith("native-object-")
+            and len(argv) == 6
+            and argv[1:3] == ["hash-object", "-t"]
+            and argv[3] in ("blob", "commit")
+            and argv[4:] == ["--stdin", "--no-filters"]
+            and native_input.tell() == 0
+        )
     work = cwd  # A pre-qualified owned directory (the fixed source checkout for canonical Git reads only).
     regular_root(work)
     deadline = time.monotonic() + deadline_seconds
@@ -682,7 +704,7 @@ def run(label, argv, cwd, env, receipts, deadline_seconds, *, image=None, allowe
             argv,
             cwd=work,
             env=env,
-            stdin=subprocess.DEVNULL,
+            stdin=subprocess.DEVNULL if native_input is None else native_input,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             close_fds=True,
@@ -764,16 +786,17 @@ def run(label, argv, cwd, env, receipts, deadline_seconds, *, image=None, allowe
         "rc": rc,
         "reason": reason,
         "retired": retired,
-        "stdout": bytes_id(out),
-        "stderr": bytes_id(err),
+        "stdout": bytes_id(out) if retired else "UNASSESSED",
+        "stderr": bytes_id(err) if retired else "UNASSESSED",
         "live_samples": samples,
         "birth": birth,
         "observed_file_roles": seen,
     }
     receipts.append(receipt)
     need(RECEIPT_ROOT is not None)
-    write_owned(RECEIPT_ROOT / (label + ".stdout"), out)
-    write_owned(RECEIPT_ROOT / (label + ".stderr"), err)
+    if retired:
+        write_owned(RECEIPT_ROOT / (label + ".stdout"), out)
+        write_owned(RECEIPT_ROOT / (label + ".stderr"), err)
     save_json(RECEIPT_ROOT / (label + ".command.json"), receipt)
     if reason == "natural" and retired:
         signature_step(label, "command")
@@ -792,6 +815,161 @@ def git_read(git, root, env, args, label, receipts):
     stdout, stderr = run(label, [git, *args], root, env, receipts, 30)
     need(not stderr)
     return stdout
+
+
+class NativeGit:
+    """Exact read-only native object identity in an admitted SHA1 repository.
+
+    The caller separately authenticates the Git executable and source bytes.
+    No object write, repository mutation, remote, filter, or native hash claim
+    beyond the actual object format is made here.
+    """
+
+    def __init__(self, git, repo, env, receipts, temporary, git_pin, *, max_body=8 * MIB, max_calls=2048):
+        self.git = git
+        self.repo = regular_root(repo)
+        self.temporary = regular_root(temporary)
+        self.env = dict(env)
+        self.receipts = receipts
+        self.git_pin = git_pin
+        self.max_body = max_body
+        self.max_calls = max_calls
+        self.calls = 0
+        self.held = False
+        need(type(max_body) is int and 0 < max_body <= 128 * MIB and type(max_calls) is int and 0 < max_calls <= 50000)
+        need(
+            git == git.resolve(strict=True)
+            and git.is_relative_to(Path("/usr/bin"))
+            and not os.access(git, os.W_OK)
+            and not git.stat().st_mode & 0o022
+            and os.access(git, os.X_OK)
+            and self.temporary.stat().st_uid == os.getuid()
+            and stat.S_IMODE(self.temporary.stat().st_mode) == 0o700
+            and self.env
+            == {
+                "HOME": str(self.temporary.parent / "home"),
+                "TMPDIR": str(self.temporary),
+                "PATH": "/usr/bin:/bin",
+                "LC_ALL": "C",
+                "LANG": "C",
+                "GIT_CONFIG_NOSYSTEM": "1",
+                "GIT_CONFIG_GLOBAL": "/dev/null",
+                "GIT_NO_REPLACE_OBJECTS": "1",
+                "GIT_OPTIONAL_LOCKS": "0",
+                "GIT_NO_LAZY_FETCH": "1",
+                "GIT_TERMINAL_PROMPT": "0",
+            }
+        )
+        self.check_format()
+
+    def check_tool(self):
+        if self.held:
+            need(False)
+        try:
+            need(
+                read_role(self.git, 128 * MIB) == self.git_pin
+                and not os.access(self.git, os.W_OK)
+                and not self.git.stat().st_mode & 0o022
+            )
+        except Exception:
+            self.held = True
+            raise
+
+    def check_format(self):
+        self.check_tool()
+        need(
+            git_read(
+                self.git,
+                self.repo,
+                self.env,
+                ["rev-parse", "--show-object-format=storage"],
+                "native-format-" + str(len(self.receipts)),
+                self.receipts,
+            )
+            == b"sha1\n"
+        )
+        self.check_tool()
+
+    def __call__(self, kind, body):
+        self.check_tool()
+        need(
+            type(kind) is str
+            and kind in ("blob", "commit")
+            and type(body) is bytes
+            and len(body) <= self.max_body
+            and self.calls < self.max_calls
+        )
+        self.calls += 1
+        label = "native-object-" + str(len(self.receipts))
+        with tempfile.TemporaryFile(mode="w+b", dir=self.temporary) as stream:
+            st = os.fstat(stream.fileno())
+            need(stat.S_ISREG(st.st_mode) and st.st_uid == os.getuid() and stat.S_IMODE(st.st_mode) == 0o600)
+            need(stream.write(body) == len(body))
+            stream.flush()
+            stream.seek(0)
+
+            def input_receipt(state, native):
+                stream.seek(0)
+                current = os.fstat(stream.fileno())
+                if not (
+                    (current.st_dev, current.st_ino, current.st_size) == (st.st_dev, st.st_ino, len(body))
+                    and stream.read(len(body) + 1) == body
+                ):
+                    self.held = True
+                    need(False)
+                need(RECEIPT_ROOT is not None)
+                try:
+                    save_json(
+                        RECEIPT_ROOT / (label + ".input.json"),
+                        {
+                            "label": label,
+                            "type": kind,
+                            "input": bytes_id(body),
+                            "state": state,
+                            "native_identity": native,
+                        },
+                    )
+                except Exception:
+                    self.held = True
+                    raise
+
+            try:
+                output, error = run(
+                    label,
+                    [self.git, "hash-object", "-t", kind, "--stdin", "--no-filters"],
+                    self.repo,
+                    self.env,
+                    self.receipts,
+                    30,
+                    native_input=stream,
+                )
+            except Exception:
+                # A naturally retired Git syntax refusal is a real directed
+                # negative. An unconfirmed run is sticky HOLD, no successor.
+                last = self.receipts[-1] if self.receipts else {}
+                if not (
+                    last.get("label") == label
+                    and last.get("reason") == "natural"
+                    and last.get("retired") is True
+                    and type(last.get("rc")) is int
+                    and last["rc"] != 0
+                    and kind == "commit"
+                    and last.get("stdout") == bytes_id(b"")
+                    and type(last.get("stderr")) is tuple
+                    and last["stderr"][0] > 0
+                ):
+                    self.held = True
+                else:
+                    input_receipt("NATIVE_COMMAND_REFUSED", None)
+                    self.check_tool()
+                raise
+            if error or re.fullmatch(rb"[0-9a-f]{40}\n", output) is None:
+                self.held = True
+                need(False)
+            native = output[:-1].decode("ascii")
+            input_receipt("OBSERVED_NATIVE_IDENTITY", native)
+        self.check_tool()
+        return native
 
 
 def strict_json(data):
@@ -914,7 +1092,7 @@ def check_install(toolroot, sdk, package, projection, archive_roles, nuspec, fee
     return actual, entry, shim
 
 
-def fixture_snapshot(root, expected, git, env, receipts, label):
+def fixture_snapshot(root, expected, git, env, receipts, label, native):
     paths = {}
     for parent, directories, files in os.walk(root, followlinks=False):
         if Path(parent) == root:
@@ -937,6 +1115,7 @@ def fixture_snapshot(root, expected, git, env, receipts, label):
     sha = g("rev-parse", "HEAD").decode("ascii").strip()
     need(
         re.fullmatch(r"[0-9a-f]{40}", sha)
+        and g("rev-parse", "--show-object-format=storage") == b"sha1\n"
         and g("symbolic-ref", "--short", "HEAD") == b"calibration\n"
         and not g("remote")
         and not g("status", "--porcelain=v1", "--untracked-files=all")
@@ -944,7 +1123,7 @@ def fixture_snapshot(root, expected, git, env, receipts, label):
     listed = g("ls-files", "-z")
     need(listed == b"".join(name.encode("ascii") + b"\0" for name in sorted(expected)))
     commit = g("cat-file", "commit", sha)
-    need(commit_id(commit) == sha)
+    need(commit_id(commit, native) == sha)
     for name, body in paths.items():
         need(g("show", sha + ":" + name) == body)
     return sha, paths
@@ -1017,6 +1196,8 @@ def main():
         "GIT_CONFIG_GLOBAL": "/dev/null",
         "GIT_NO_REPLACE_OBJECTS": "1",
         "GIT_OPTIONAL_LOCKS": "0",
+        "GIT_NO_LAZY_FETCH": "1",
+        "GIT_TERMINAL_PROMPT": "0",
     }
     mark("git-source")
     # Read exact canonical Git objects, not a possibly CRLF-converted checkout.
@@ -1025,6 +1206,7 @@ def main():
         git_read(git, workspace, clean_env, ["rev-parse", "HEAD"], "source-head", receipts)
         == (head + "\n").encode("ascii")
     )
+    native = NativeGit(git, workspace, clean_env, receipts, root / "tmp", git_pin)
     if push_before is not None:
         current_commit = git_read(git, workspace, clean_env, ["cat-file", "commit", head], "push-head", receipts)
         previous_commit = git_read(
@@ -1049,12 +1231,12 @@ def main():
             "push-paths",
             receipts,
         )
-        push_selection(current_commit, previous_commit, changed, head, push_before)
-    for name, (size, digest, native) in PINS.items():
+        push_selection(current_commit, previous_commit, changed, head, push_before, native)
+    for name, (size, digest, native_id) in PINS.items():
         body = git_read(
             git, workspace, clean_env, ["cat-file", "blob", head + ":" + name], "source-" + str(len(receipts)), receipts
         )
-        need(bytes_id(body) == (size, digest) and blob_id(body) == native)
+        need(bytes_id(body) == (size, digest) and blob_id(body, native) == native_id)
         destination = verified / (
             name if not name.startswith("tools/devskim_qualification/") else name[len("tools/devskim_qualification/") :]
         )
@@ -1068,6 +1250,7 @@ def main():
     import test_devskim_known_hosted_actor as actors_test
 
     actors_test.TEST_ROOT = root / "tmp"
+    actors_test.TEST_NATIVE = native
     before_tests = inventory(verified, 32, 4 * MIB)
     actor_suite = unittest.defaultTestLoader.loadTestsFromModule(actors_test)
     need(actor_suite.countTestCases() == 13)
@@ -1091,7 +1274,7 @@ def main():
     mark("package-inert")
     _, package_data = read_role(nupkg, NUPKG_BYTES, True)
     _, profile = read_role(verified / "package_profile.json", 27426, True)
-    projection = package.inspect_package(package_data, profile)
+    projection = package.inspect_package(package_data, profile, native)
     need(projection.driver == known.DRIVER and projection.frameworks == 3 and projection.embedded_roles == 55)
     members = package.package_members(package_data)
     library = package.read_assembly(members.selected["tools/net10.0/any/Microsoft.DevSkim.dll"])
@@ -1100,14 +1283,17 @@ def main():
     canonical_language = language.replace(b"\r\n", b"\n")
     need(
         bytes_id(canonical_language) == LANGUAGE_SOURCE
-        and blob_id(canonical_language) == "15940a794828d8af3d0993f66e0bdd7aebfbe847"
+        and blob_id(canonical_language, native) == "15940a794828d8af3d0993f66e0bdd7aebfbe847"
     )
     write_owned(verified / "languages.json", canonical_language)
     archive_roles, nuspec = package_archive_roles(package_data)
     verification_inventory = inventory(verified, 32, 4 * MIB)
     need(len(verification_inventory) == len(PINS) + 2)
     mark("synthetic-tests")
-    suite = unittest.defaultTestLoader.loadTestsFromName("test_devskim_known_calibration")
+    import test_devskim_known_calibration as known_test
+
+    known_test.TEST_NATIVE = native
+    suite = unittest.defaultTestLoader.loadTestsFromModule(known_test)
     need(suite.countTestCases() == 5)
     test_stream = io.StringIO()
     outcome = unittest.TextTestRunner(stream=test_stream, verbosity=2).run(suite)
@@ -1277,7 +1463,7 @@ def main():
             "-m",
             "Known noncredential calibration",
         )
-        revision, before = fixture_snapshot(armroot, expected, git, genv, receipts, arm + "-before")
+        revision, before = fixture_snapshot(armroot, expected, git, genv, receipts, arm + "-before", native)
         report_path = root / "receipts" / (arm + ".sarif")
         need(not os.path.lexists(report_path))
         # One explicit exclusion only: the new synthetic Git metadata. The
@@ -1309,7 +1495,7 @@ def main():
             required=(shim, core, entry),
         )
         need(not scan_err)
-        revision_after, after = fixture_snapshot(armroot, expected, git, genv, receipts, arm + "-after")
+        revision_after, after = fixture_snapshot(armroot, expected, git, genv, receipts, arm + "-after", native)
         need(revision == revision_after)
         ident, raw = read_role(report_path, known.MAX_CALIBRATION_REPORT, True)
         result = known.public_receipt(
@@ -1322,6 +1508,7 @@ def main():
                 rule_profile=rule_profile,
                 language_profile=canonical_language,
                 raw=raw,
+                native_git=native,
             )
         )
         save_json(root / "receipts" / (arm + ".private.json"), {"known": result, "raw": ident, "revision": revision})
@@ -1360,7 +1547,12 @@ def main():
             "final-source-" + str(len(receipts)),
             receipts,
         )
-        need(bytes_id(body) == pin[:2] and blob_id(body) == pin[2])
+        need(bytes_id(body) == pin[:2] and blob_id(body, native) == pin[2])
+    native.check_format()
+    need(
+        git_read(git, workspace, clean_env, ["rev-parse", "HEAD"], "final-source-head", receipts)
+        == (head + "\n").encode("ascii")
+    )
     save_json(
         root / "receipts" / "private-receipt.json",
         {
@@ -1378,7 +1570,7 @@ def main():
         },
     )
     print(
-        "DEVSKIM_KNOWN_R1 state=COMPLETE fixtures=3 pure_actor_tests=13 pure_report_tests=5 "
+        "DEVSKIM_KNOWN_R1 state=COMPLETE fixtures=3 native_git_actor_tests=13 known_report_tests=5 "
         "sdk=10.0.405 runtime=10.0.16 tool=1.0.100 selected_roles=97 all_package_tool_roles=295 "
         "partition_authorized=false repository_coverage=UNASSESSED",
         flush=True,

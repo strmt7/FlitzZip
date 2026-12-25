@@ -8,6 +8,7 @@ from pathlib import Path
 
 import devskim_known_calibration as calibration
 
+TEST_NATIVE = None
 ROOT = Path(__file__).parent
 RULES = (ROOT / "static_rule_profile.json").read_bytes()
 LANGUAGES = (ROOT / "languages.json").read_bytes()
@@ -94,6 +95,7 @@ def invoke(arm="positive", value=None, **changes):
         "rule_profile": RULES,
         "language_profile": LANGUAGES,
         "raw": encoded(synthetic(arm) if value is None else value),
+        "native_git": TEST_NATIVE,
     }
     args.update(changes)
     return calibration.public_receipt(calibration.observe_known(**args))
