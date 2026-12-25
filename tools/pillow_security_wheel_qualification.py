@@ -26,10 +26,17 @@ import zlib
 from pathlib import Path
 
 MANIFEST = (26806, "c32fffc74215ad31c6999763d871411c9f0fdc53b17c9524c273eddfe641b80f")
-BUILD = (42238, "8019e66fc0a0611bcc174bd652710ca267f9d0ad7e145b63ca8a824a7f13c6db")
+BUILD = (49444, "bd94a1323323ed1ddba77d69c4fee4016bf444f351240b79cc041dec515ba6de")
 OVERLAY = (9854, "38a97f115d7ad4c5cb949d18bfb22ef920f58ec7bfd27d22e603fbf2afc37ec0")
 RECIPE = (4637, "3f6d48d234c02b55f2499eeec87f05718d0becfbf8b35a5373db9d34256eb687")
 IMAGE = "quay.io/pypa/manylinux_2_28_x86_64@sha256:4131ddd7acb9c6c966af02fe7e71edc51e078c2d41f475966697676430bfa2ae"
+IMAGE_CONFIG_ID = "sha256:2dd9abc548ed649a3b7bdbb0d503b7703ede72d0bc6429d70e756612959b98f8"
+IMAGE_COMPILER_ENV = (
+    "PATH=/opt/clang/bin:/opt/rh/gcc-toolset-14/root/usr/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+    "DEVTOOLSET_ROOTPATH=/opt/rh/gcc-toolset-14/root",
+    "LD_LIBRARY_PATH=/opt/rh/gcc-toolset-14/root/usr/lib64:/opt/rh/gcc-toolset-14/root/usr/lib:"
+    "/opt/rh/gcc-toolset-14/root/usr/lib64/dyninst:/opt/rh/gcc-toolset-14/root/usr/lib/dyninst",
+)
 REPO = "strmt7/FlitzZip"
 WORKFLOW = ".github/workflows/pillow-security-wheel-qualification.yml"
 OWNER = "strmt7"
@@ -616,7 +623,13 @@ def run_main():
         image["Architecture"] == "amd64"
         and image["Os"] == "linux"
         and IMAGE in image["RepoDigests"]
-        and re.fullmatch(r"sha256:[a-f0-9]{64}", image_id) is not None
+        and image_id == IMAGE_CONFIG_ID
+    )
+    stock_env = image["Config"]["Env"]
+    need(type(stock_env) is list and all(type(value) is str for value in stock_env))
+    expected_env_keys = {item.partition("=")[0] for item in IMAGE_COMPILER_ENV}
+    need(
+        sorted(item for item in stock_env if item.partition("=")[0] in expected_env_keys) == sorted(IMAGE_COMPILER_ENV)
     )
     PHASE = "container-create"
     name = "flitz-pillow-security-" + run_id

@@ -200,6 +200,20 @@ STOCK_TOOL_NAMES = (
 )
 STOCK_ROLES = ("python.h", "pyconfig.h", *STOCK_TOOL_NAMES)
 STOCK_PREDICATES = ("header-present", "lookup", "resolve", "stat", "regular", "link-count", "extent", "held-identity")
+GCC_ROOT = Path("/opt/rh/gcc-toolset-14/root/usr/bin")
+GCC_PREFIX = GCC_ROOT.parent
+STOCK_IMAGE_PATH = "/opt/clang/bin:" + str(GCC_ROOT) + ":/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+GCC_LIBRARY_PATH = (
+    str(GCC_PREFIX / "lib64"),
+    str(GCC_PREFIX / "lib"),
+    str(GCC_PREFIX / "lib64/dyninst"),
+    str(GCC_PREFIX / "lib/dyninst"),
+)
+COMPILER_ALIASES = {
+    "gcc": ("gcc", "cc", "gcc-14", "x86_64-redhat-linux-gcc", "x86_64-redhat-linux-gcc-14"),
+    "g++": ("g++", "c++", "g++-14", "x86_64-redhat-linux-g++", "x86_64-redhat-linux-g++-14"),
+}
+COMPILER_DIRECTORY_LIMIT = 4096
 
 
 class StockToolHold(ValueError):
@@ -218,9 +232,106 @@ def stock_check(ok, role, predicate, links=0, size=0):
         raise StockToolHold(role, predicate, links, size)
 
 
+def compiler_stamp(info):
+    return (
+        info.st_dev,
+        info.st_ino,
+        info.st_size,
+        info.st_mode,
+        info.st_uid,
+        info.st_gid,
+        info.st_nlink,
+        info.st_mtime_ns,
+        info.st_ctime_ns,
+    )
+
+
+def compiler_permission(path, info, *, directory=False, uid=0, gid=0):
+    # This is a fixed image permission predicate, not a proof of arbitrary
+    # filesystem or ACL authority. Unknown extended ACL/capability causes HOLD.
+    mode = stat.S_IMODE(info.st_mode)
+    need(info.st_uid == uid and info.st_gid == gid and mode & 0o7022 == 0)
+    need(stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode) and mode & 0o111 != 0)
+    attrs = set(os.listxattr(path, follow_symlinks=False))
+    need(not attrs.intersection({"system.posix_acl_access", "system.posix_acl_default", "security.capability"}))
+
+
+def compiler_alias_observation(path, root, role, *, uid=0, gid=0):
+    """Observe all same-inode aliases in one closed stock compiler directory."""
+    need(role in COMPILER_ALIASES and path.parent == root and path.name in COMPILER_ALIASES[role])
+    need(root.is_absolute() and root.resolve(strict=True) == root and path.resolve(strict=True) == path)
+    directory = root.lstat()
+    compiler_permission(root, directory, directory=True, uid=uid, gid=gid)
+    reference = path.lstat()
+    compiler_permission(path, reference, uid=uid, gid=gid)
+    need(1 <= reference.st_nlink <= 4 and 0 < reference.st_size <= WHEEL_CAP)
+    inode = (reference.st_dev, reference.st_ino)
+    aliases = {}
+    for ordinal, sibling in enumerate(root.iterdir(), 1):
+        need(ordinal <= COMPILER_DIRECTORY_LIMIT)
+        entry = sibling.lstat()
+        if (entry.st_dev, entry.st_ino) != inode:
+            continue
+        need(sibling.name in COMPILER_ALIASES[role] and sibling.resolve(strict=True) == sibling)
+        compiler_permission(sibling, entry, uid=uid, gid=gid)
+        need(compiler_stamp(entry) == compiler_stamp(reference))
+        aliases[sibling.name] = entry
+    need(path.name in aliases and len(aliases) == reference.st_nlink)
+    observation = None
+    for name in sorted(aliases):
+        sibling = root / name
+        before = aliases[name]
+        h = hashlib.sha256()
+        length = 0
+        with os.fdopen(os.open(sibling, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+            need(compiler_stamp(os.fstat(stream.fileno())) == compiler_stamp(before))
+            while raw := stream.read(65536):
+                length += len(raw)
+                need(length <= WHEEL_CAP)
+                h.update(raw)
+            need(compiler_stamp(os.fstat(stream.fileno())) == compiler_stamp(before))
+        need(compiler_stamp(sibling.lstat()) == compiler_stamp(before) and length == before.st_size)
+        observed = (length, h.hexdigest())
+        if observation is None:
+            observation = observed
+        else:
+            need(observation == observed)
+    for name, before in aliases.items():
+        sibling = root / name
+        need(compiler_stamp(sibling.lstat()) == compiler_stamp(before))
+        compiler_permission(sibling, before, uid=uid, gid=gid)
+    need(compiler_stamp(root.lstat()) == compiler_stamp(directory))
+    need(compiler_stamp(path.lstat()) == compiler_stamp(reference))
+    return {"role": str(path), "pin": observation, "hardlinks": sorted(aliases), "links": reference.st_nlink}
+
+
+def stock_compiler(role, path, st):
+    stock_check(
+        path.parent == GCC_ROOT and path.name in COMPILER_ALIASES[role], role, "resolve", st.st_nlink, st.st_size
+    )
+    stock_check(1 <= st.st_nlink <= 4, role, "link-count", st.st_nlink, st.st_size)
+    stock_check(0 < st.st_size <= WHEEL_CAP, role, "extent", st.st_nlink, st.st_size)
+    try:
+        # All production ancestors are fixed root-owned image directories.
+        for directory in (
+            Path("/"),
+            Path("/opt"),
+            Path("/opt/rh"),
+            GCC_ROOT.parents[2],
+            GCC_ROOT.parents[1],
+            GCC_PREFIX,
+            GCC_ROOT,
+        ):
+            need(directory.resolve(strict=True) == directory)
+            compiler_permission(directory, directory.lstat(), directory=True)
+        return compiler_alias_observation(path, GCC_ROOT, role)
+    except (OSError, ValueError, RuntimeError):
+        raise StockToolHold(role, "held-identity", st.st_nlink, st.st_size) from None
+
+
 def stock_tool(role):
-    # Split the pre-existing stock tool pin predicates to identify the actual
-    # first failing role. This does not broaden the admitted path or link policy.
+    # The observed GCC image hardlinks have separate closed-role admission.
+    # All other roles retain the prior exact single-link file admission.
     stock_check(role in STOCK_TOOL_NAMES, role, "lookup")
     try:
         path = shutil.which(role)
@@ -237,6 +348,8 @@ def stock_tool(role):
     except (OSError, RuntimeError):
         raise StockToolHold(role, "stat") from None
     stock_check(stat.S_ISREG(st.st_mode), role, "regular", st.st_nlink, st.st_size)
+    if role in COMPILER_ALIASES:
+        return stock_compiler(role, p, st)
     stock_check(st.st_nlink == 1, role, "link-count", st.st_nlink, st.st_size)
     stock_check(0 <= st.st_size <= WHEEL_CAP, role, "extent", st.st_nlink, st.st_size)
     try:
@@ -725,13 +838,23 @@ def main():
         except OSError:
             raise StockToolHold(role, "header-present") from None
         stock_check(present, role, "header-present")
+    stock_check(os.environ.get("PATH") == STOCK_IMAGE_PATH, "gcc", "lookup")
+    stock_check(os.environ.get("DEVTOOLSET_ROOTPATH") == str(GCC_PREFIX.parent), "gcc", "lookup")
+    stock_check(os.environ.get("LD_LIBRARY_PATH") == ":".join(GCC_LIBRARY_PATH), "gcc", "lookup")
     image_tools = {role: stock_tool(role) for role in STOCK_TOOL_NAMES}
     receipts = []
     home = WORK / "home"
     home.mkdir(mode=0o700)
     env = {
         "HOME": str(home),
-        "PATH": "/opt/python/cp314-cp314/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+        "PATH": (
+            "/opt/python/cp314-cp314/bin:"
+            + str(GCC_ROOT)
+            + ":/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+        ),
+        "CC": image_tools["gcc"]["role"],
+        "CXX": image_tools["g++"]["role"],
+        "LD_LIBRARY_PATH": ":".join(GCC_LIBRARY_PATH),
         "LANG": "C.UTF-8",
         "LC_ALL": "C.UTF-8",
         "TZ": "UTC",
@@ -750,6 +873,17 @@ def main():
         "NINJAFLAGS": "-j3",
         "TAR_OPTIONS": "--no-same-owner",
     }
+    # Match the admitted compiler, rather than silently selecting the distro compiler
+    # when rebuilding supplier libraries with a deliberately closed environment.
+    for role in COMPILER_ALIASES:
+        need(Path(shutil.which(role, path=env["PATH"])).resolve(strict=True) == Path(image_tools[role]["role"]))
+    try:
+        for directory in GCC_LIBRARY_PATH:
+            library_dir = Path(directory)
+            need(library_dir.resolve(strict=True) == library_dir)
+            compiler_permission(library_dir, library_dir.lstat(), directory=True)
+    except (OSError, ValueError, RuntimeError):
+        raise StockToolHold("gcc", "held-identity") from None
     baseline = wheel_census(INPUT / "baseline" / BASELINE_NAME)
     need(baseline["version"] == "13.0.0" and len(baseline["license"]) == 70307)
     venv = WORK / "builder"
@@ -757,6 +891,8 @@ def main():
     python = str(venv / "bin/python")
     env["PATH"] = str(venv / "bin") + ":" + env["PATH"]
     env["FLITZ_BUILDER_PYTHON"] = python
+    for role in COMPILER_ALIASES:
+        need(Path(shutil.which(role, path=env["PATH"])).resolve(strict=True) == Path(image_tools[role]["role"]))
     wheel_args = [str(INPUT / "wheelhouse" / name) for name in BUILDER_WHEELS]
     need(all("wheelhouse/" + name in roles for name in BUILDER_WHEELS))
     run(
@@ -767,6 +903,8 @@ def main():
         300,
         receipts,
     )
+    for role in COMPILER_ALIASES:
+        need(Path(shutil.which(role, path=env["PATH"])).resolve(strict=True) == Path(image_tools[role]["role"]))
     extracted = extract(INPUT / "baseline" / SOURCE_NAME, WORK / "source")
     source = extracted / "pillow-13.0.0"
     need(set(item.name for item in extracted.iterdir()) == {source.name})
@@ -862,7 +1000,11 @@ def main():
     need(pin(script) == PATCH_AFTER)
     # This package-manager removal is the publisher's ordinary prerequisite inside the
     # disposable pinned image, not the host. Network is disabled by the independent launcher.
+    for role in COMPILER_ALIASES:
+        need(Path(shutil.which(role, path=env["PATH"])).resolve(strict=True) == Path(image_tools[role]["role"]))
     run("publisher-dependencies", ["/bin/bash", "-e", "-o", "pipefail", str(script)], source, env, 3600, receipts)
+    for role in COMPILER_ALIASES:
+        need(Path(shutil.which(role, path=env["PATH"])).resolve(strict=True) == Path(image_tools[role]["role"]))
     need((source / "LICENSE").read_bytes() == baseline["license"])
     wheel_dir, repaired = WORK / "wheel", WORK / "repaired"
     wheel_dir.mkdir(mode=0o700)
@@ -966,6 +1108,13 @@ def main():
         == (output_stat.st_dev, output_stat.st_ino, output_stat.st_mode, output_stat.st_uid, output_stat.st_gid)
     )
     need(input_roles(plan) == roles)
+    # Repeat the same exact admitted tool roles after the private build.
+    try:
+        need({role: stock_tool(role) for role in STOCK_TOOL_NAMES} == image_tools)
+    except StockToolHold:
+        raise ValueError("stock tool repeat") from None
+    for role in COMPILER_ALIASES:
+        need(Path(shutil.which(role, path=env["PATH"])).resolve(strict=True) == Path(image_tools[role]["role"]))
     need(pin(candidate, WHEEL_CAP) == wheel_pin and pin(output, WHEEL_CAP) == wheel_pin)
     summary = {
         "schema": 1,
