@@ -9,7 +9,7 @@ $expected=@{
     'basic.wim'=@{bytes=1715;image='SuperZipBasic';size=17;hash='73dbaeadd71d6a9a498d477fbebf67a503a9a2c71f517c0e6765999d6fbde05c';data='TVNXSU0AAADQAAAAAA0BAIAAAAAAAAAA5+Oz3GRcTXncVR2b5fVPWwEAAQABAAAAlgAAAAAAAAIRAwAAAAAAAJYAAAAAAAAADAMAAAAAAAKnAwAAAAAAAAwDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGhlbGxvIHdpbXdpbS1yb290CAAAAAAAAABoAAAAAAAAABAAAAD/////eAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA+G7BcMX93AEZ5MFwxf3cARnkwXDF/dwBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAiAAAAAAAAAAQAAAA/////5gBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPhuwXDF/dwBJAvCcMX93AEkC8Jwxf3cAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMAAwAbgBlAHMAdABlAGQAAABuAGUAcwB0AGUAZAAAAAAAAAAAAJAAAAAAAAAAIAAAAP////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAZ5MFwxf3cARnkwXDF/dwBGeTBcMX93AEPksn1e0DM5o7j2zRWnoI0wJpMGgAAAAAAAAAAAAAAAAAAEAAQAHIAbwBvAHQALgB0AHgAdAAAAHIAbwBvAHQALgB0AHgAdAAAAAAAAAAAAAAAAAAAAAAAkAAAAAAAAAAgAAAA/////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACQLwnDF/dwBJAvCcMX93AEkC8Jwxf3cAWPF7kfdbmSAmgRqu7CuWtmsFuh+AAAAAAAAAAAAAAAAAAASABIAaABlAGwAbABvAC4AdAB4AHQAAABoAGUAbABsAG8ALgB0AHgAdAAAAAAAAAAAAAAAAAAwAgAAAAAAAuEAAAAAAAAAMAIAAAAAAAABAAEAAACW+aMpqO4YuJWKzlX/RE3uxBr7zgkAAAAAAAAA0AAAAAAAAAAJAAAAAAAAAAEAAQAAAGPF7kfdbmSAmgRqu7CuWtmsFuh+CAAAAAAAAADZAAAAAAAAAAgAAAAAAAAAAQABAAAAD5LJ9XtAzOaO49s0Vp6CNMCaTBr//jwAVwBJAE0APgA8AEkATQBBAEcARQAgAEkATgBEAEUAWAA9ACIAMQAiAD4APABOAEEATQBFAD4AUwB1AHAAZQByAFoAaQBwAEIAYQBzAGkAYwA8AC8ATgBBAE0ARQA+ADwARABJAFIAQwBPAFUATgBUAD4AMgA8AC8ARABJAFIAQwBPAFUATgBUAD4APABGAEkATABFAEMATwBVAE4AVAA+ADIAPAAvAEYASQBMAEUAQwBPAFUATgBUAD4APABUAE8AVABBAEwAQgBZAFQARQBTAD4AMQA3ADwALwBUAE8AVABBAEwAQgBZAFQARQBTAD4APABIAEEAUgBEAEwASQBOAEsAQgBZAFQARQBTAD4AMAA8AC8ASABBAFIARABMAEkATgBLAEIAWQBUAEUAUwA+ADwAQwBSAEUAQQBUAEkATwBOAFQASQBNAEUAPgA8AEgASQBHAEgAUABBAFIAVAA+ADAAeAAwADEARABDAEYARABDADUAPAAvAEgASQBHAEgAUABBAFIAVAA+ADwATABPAFcAUABBAFIAVAA+ADAAeAA3ADAAQwAzAEEANQBCADMAPAAvAEwATwBXAFAAQQBSAFQAPgA8AC8AQwBSAEUAQQBUAEkATwBOAFQASQBNAEUAPgA8AEwAQQBTAFQATQBPAEQASQBGAEkAQwBBAFQASQBPAE4AVABJAE0ARQA+ADwASABJAEcASABQAEEAUgBUAD4AMAB4ADAAMQBEAEMARgBEAEMANQA8AC8ASABJAEcASABQAEEAUgBUAD4APABMAE8AVwBQAEEAUgBUAD4AMAB4ADcAMABDADMAQQA1AEIAMwA8AC8ATABPAFcAUABBAFIAVAA+ADwALwBMAEEAUwBUAE0ATwBEAEkARgBJAEMAQQBUAEkATwBOAFQASQBNAEUAPgA8AC8ASQBNAEEARwBFAD4APABUAE8AVABBAEwAQgBZAFQARQBTAD4AOQAzADUAPAAvAFQATwBUAEEATABCAFkAVABFAFMAPgA8AC8AVwBJAE0APgA='}
     'writer.wim'=@{bytes=1901;image='Flitz Raw Writer';size=16;hash='c1f42d2fe3b19c40f318bf6c4b283b89adaea7ab02262ee309487bce515a8f13';data='TVNXSU0AAADQAAAAAA0BAIAAAAAAAAAAASNFZ4mrze8QIDBAUGBwgAEAAQABAAAAlgAAAAAAAALDAwAAAAAAAJYAAAAAAAAAFAMAAAAAAAJZBAAAAAAAABQDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAgP/YWxwaGEKCAAAAAAAAABoAAAAAAAAABAAAAD/////eAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFAwDKv93AEBUDAMq/3cAQJQMAyr/dwBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAeAAAAAAAAAAQAAAA/////+gBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAApQMAyr/dwBC1AwDKv93AEMUDAMq/3cAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAoAZQBtAHAAdAB5AAAAAAAAAAAAeAAAAAAAAAAQAAAA//////ABAAAAAAAAAAAAAAAAAAAAAAAAAAAAABRQMAyr/dwBFVAwDKv93AEWUDAMq/3cAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwAbgBlAHMAdABlAGQAAAAAAAAAeAAAAAAAAAAgAAAA/////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADJQMAyr/dwBM1AwDKv93AE0UDAMq/3cAamRRoLy2+vPjBuUx1IMohpdWZKeAAAAAAAAAAAAAAAAAAAAABAAcgBvAG8AdAAuAGIAaQBuAAAAAAAAAAAAAAAAAAAAAAAAAHgAAAAAAAAAIAAAAP////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAeUDAMq/3cAR9QMAyr/dwBIFAwDKv93AGpkUaC8tvrz4wblMdSDKIaXVmSngAAAAAAAAAAAAAAAAAAAAAKAGEALgBiAGkAbgAAAAAAAAAAAHgAAAAAAAAAIAAAAP////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAoUDAMq/3cASlQMAyr/dwBKlAwDKv93AHQRs2bf/t2YeRJaDMT1B9vwz4xMAAAAAAAAAAAAAAAAAAAAAAKAGIALgB0AHgAdAAAAAAAAAAAAAAAAAAAAAAA6AIAAAAAAALbAAAAAAAAAOgCAAAAAAAAAQABAAAAgoPOjbg+v8lVTVTgp5d65ydtNrYFAAAAAAAAANAAAAAAAAAABQAAAAAAAAABAAIAAACpkUaC8tvrz4wblMdSDKIaXVmSngYAAAAAAAAA1QAAAAAAAAAGAAAAAAAAAAEAAQAAANBGzZt/+3Zh5EloMxPUH2/DPjEw//48AFcASQBNAD4APABJAE0AQQBHAEUAIABJAE4ARABFAFgAPQAiADEAIgA+ADwATgBBAE0ARQA+AEYAbABpAHQAegAgAFIAYQB3ACAAVwByAGkAdABlAHIAPAAvAE4AQQBNAEUAPgA8AEQASQBSAEMATwBVAE4AVAA+ADMAPAAvAEQASQBSAEMATwBVAE4AVAA+ADwARgBJAEwARQBDAE8AVQBOAFQAPgAzADwALwBGAEkATABFAEMATwBVAE4AVAA+ADwAVABPAFQAQQBMAEIAWQBUAEUAUwA+ADEANgA8AC8AVABPAFQAQQBMAEIAWQBUAEUAUwA+ADwASABBAFIARABMAEkATgBLAEIAWQBUAEUAUwA+ADAAPAAvAEgAQQBSAEQATABJAE4ASwBCAFkAVABFAFMAPgA8AEMAUgBFAEEAVABJAE8ATgBUAEkATQBFAD4APABIAEkARwBIAFAAQQBSAFQAPgAwAHgAMAAxAEQAQwBGAEQAQQBCADwALwBIAEkARwBIAFAAQQBSAFQAPgA8AEwATwBXAFAAQQBSAFQAPgAwAHgAMABDADMAMAA1ADAAMAAwADwALwBMAE8AVwBQAEEAUgBUAD4APAAvAEMAUgBFAEEAVABJAE8ATgBUAEkATQBFAD4APABMAEEAUwBUAE0ATwBEAEkARgBJAEMAQQBUAEkATwBOAFQASQBNAEUAPgA8AEgASQBHAEgAUABBAFIAVAA+ADAAeAAwADEARABDAEYARABBAEIAPAAvAEgASQBHAEgAUABBAFIAVAA+ADwATABPAFcAUABBAFIAVAA+ADAAeAAwAEMAMwAwADUAMAAwADIAPAAvAEwATwBXAFAAQQBSAFQAPgA8AC8ATABBAFMAVABNAE8ARABJAEYASQBDAEEAVABJAE8ATgBUAEkATQBFAD4APAAvAEkATQBBAEcARQA+ADwAVABPAFQAQQBMAEIAWQBUAEUAUwA+ADEAMQAxADMAPAAvAFQATwBUAEEATABCAFkAVABFAFMAPgA8AC8AVwBJAE0APgA='}
 }
-$result=[ordered]@{schema='FLITZ_HOSTED_DISM_WIM_METADATA_R1';status='HOLD';phase='host';predicate=$null;exceptionType=$null;error=$null;host=$null;effectiveAdministrator=$false;tool=$null;dependencies=@();contracts=@();staticScope='DIRECT_AND_RECURSIVE_DISM_NAMED; OS_TRANSITIVE_AND_LOADED_MODULE_SET_UNASSESSED';stage=$null;payload=@();current=$null;commands=@();processGroup='UNASSESSED';engine=@();protectedDirectories=@();aclDiagnostic=$null;nonEffectiveCreatorOwner=$false;nonEffectiveCreatorOwnerOrdinals=@();protectedCommands=@();lookupRestored=$false;metadataOnly=$true;payloadVerified='NO';apply='NO';mount='NO';servicing='NO';providerEffects='ORDINARY_WINDOWS_TRUST_AUTHORIZED';policyChange='NO'}
+$result=[ordered]@{schema='FLITZ_HOSTED_DISM_WIM_METADATA_R1';status='HOLD';phase='host';predicate=$null;exceptionType=$null;error=$null;host=$null;effectiveAdministrator=$false;tool=$null;dependencies=@();contracts=@();staticScope='DIRECT_AND_RECURSIVE_DISM_NAMED; OS_TRANSITIVE_AND_LOADED_MODULE_SET_UNASSESSED';stage=$null;payload=@();current=$null;commands=@();processGroup='UNASSESSED';engine=@();protectedDirectories=@();directoryDiagnostics=@();aclDiagnostic=$null;nonEffectiveCreatorOwner=$false;nonEffectiveCreatorOwnerOrdinals=@();protectedCommands=@();lookupRestored=$false;metadataOnly=$true;payloadVerified='NO';apply='NO';mount='NO';servicing='NO';providerEffects='ORDINARY_WINDOWS_TRUST_AUTHORIZED';policyChange='NO'}
 $held=[Collections.Generic.List[object]]::new()
 $privateHeld=[Collections.Generic.List[object]]::new()
 $roles=[Collections.Generic.List[object]]::new()
@@ -68,12 +68,13 @@ function Test-ClosedAclSidClass(){
     [Console]::WriteLine('FLITZ_STOCK_DISM_ACL_CLASS_CONTROL closed=10 exact=YES admission_change=NO')
 }
 function Test-ExactCreatorOwnerAcl([int]$ordinal,[string]$path,[bool]$isDirectory,[string]$ruleSid,[long]$rights,[int]$inheritance,[int]$propagation,[bool]$isInherited,[bool]$isAllow,[int]$wrapperCount,[string]$owner,[byte[]]$descriptor){
-    # Only the two measured non-effective inheritable templates on their exact
+    # Only the three measured non-effective inheritable templates on their exact
     # attached directories. INHERIT_ONLY_ACE does not govern access to that
     # object; INHERITED_ACE records origin, not effective access.
     if($ordinal -eq 0 -and $path -ceq 'C:\Program Files' -and !$isInherited){
         $expectedFlags=0x0B
-    }elseif($ordinal -eq 1 -and $path -ceq 'C:\Program Files\PowerShell' -and $isInherited){
+    }elseif($isInherited -and (($ordinal -eq 1 -and $path -ceq 'C:\Program Files\PowerShell') -or
+        ($ordinal -eq 2 -and $path -ceq 'C:\Program Files\PowerShell\7'))){
         $expectedFlags=0x1B
     }else{
         return $false
@@ -174,14 +175,18 @@ function Test-ExactInheritedCreatorOwnerControl(){
     $deny=[Security.AccessControl.AceQualifier]::AccessDenied
     $flags=[Security.AccessControl.AceFlags]27
     $good=[Security.AccessControl.CommonAce]::new($flags,$allow,0x10000000,$sid,$false,$null)
-    $fixed=@{ordinal=1;path='C:\Program Files\PowerShell';isDirectory=$true;ruleSid='S-1-3-0';rights=0x10000000L;
+    foreach($fixedRole in @(
+        @{ordinal=1;path='C:\Program Files\PowerShell';otherOrdinal=2;otherPath='C:\Program Files\PowerShell\7'},
+        @{ordinal=2;path='C:\Program Files\PowerShell\7';otherOrdinal=1;otherPath='C:\Program Files\PowerShell'}
+    )){
+    $fixed=@{ordinal=$fixedRole.ordinal;path=$fixedRole.path;isDirectory=$true;ruleSid='S-1-3-0';rights=0x10000000L;
         inheritance=3;propagation=2;isInherited=$true;isAllow=$true;wrapperCount=1;owner='S-1-5-18';
         descriptor=(New-CreatorOwnerControlDescriptor @($good))}
     Assert-ReceiptBound (Test-ExactCreatorOwnerAcl @fixed)
     $count=0
     foreach($case in @(
-        @{k='ordinal';v=0},@{k='ordinal';v=2},@{k='path';v='C:\Program Files'},
-        @{k='path';v='C:\Program Files\PowerShell\7'},@{k='isDirectory';v=$false},
+        @{k='ordinal';v=0},@{k='ordinal';v=$fixedRole.otherOrdinal},@{k='path';v='C:\Program Files'},
+        @{k='path';v=$fixedRole.otherPath},@{k='isDirectory';v=$false},
         @{k='ruleSid';v='S-1-5-21-1-2-3-4'},@{k='rights';v=0x10000002L},
         @{k='inheritance';v=1},@{k='inheritance';v=2},@{k='propagation';v=0},
         @{k='isInherited';v=$false},@{k='isAllow';v=$false},@{k='wrapperCount';v=2},
@@ -212,7 +217,8 @@ function Test-ExactInheritedCreatorOwnerControl(){
         Assert-ReceiptBound (!(Test-ExactCreatorOwnerAcl @candidate));$count++
     }
     Assert-ReceiptBound ($count -eq 26)
-    [Console]::WriteLine('FLITZ_STOCK_DISM_INHERITED_CREATOR_OWNER_CONTROL positive=1 refusals=26 in_memory=YES no_acl_write=YES')
+    }
+    [Console]::WriteLine('FLITZ_STOCK_DISM_INHERITED_CREATOR_OWNER_CONTROL positive=2 refusals=52 in_memory=YES no_acl_write=YES')
 }
 function Get-RoleAclStamp($f,[bool]$engine=$false,[int]$directoryOrdinal=-1){
     $acl=[IO.FileSystemAclExtensions]::GetAccessControl($f)
@@ -238,7 +244,8 @@ function Get-RoleAclStamp($f,[bool]$engine=$false,[int]$directoryOrdinal=-1){
             $masked=[long]$rule.FileSystemRights -band 0x500d0156L
             if($masked -ne 0 -and $f -is [IO.DirectoryInfo] -and $rule.IdentityReference.Value -ceq 'S-1-3-0' -and
                 (($directoryOrdinal -eq 0 -and $f.FullName -ceq 'C:\Program Files') -or
-                 ($directoryOrdinal -eq 1 -and $f.FullName -ceq 'C:\Program Files\PowerShell'))){
+                 ($directoryOrdinal -eq 1 -and $f.FullName -ceq 'C:\Program Files\PowerShell') -or
+                 ($directoryOrdinal -eq 2 -and $f.FullName -ceq 'C:\Program Files\PowerShell\7'))){
                 [byte[]]$binary=$acl.GetSecurityDescriptorBinaryForm()
                 $candidate=@{
                     ordinal=$directoryOrdinal;path=$f.FullName;isDirectory=$true;ruleSid=$rule.IdentityReference.Value
@@ -256,7 +263,7 @@ function Get-RoleAclStamp($f,[bool]$engine=$false,[int]$directoryOrdinal=-1){
             }
             if($masked -ne 0 -and $directoryOrdinal -ge 0 -and $directoryOrdinal -lt 7 -and $null -eq $script:result.aclDiagnostic){
                 # Report only a fixed directory ordinal and a closed SID class;
-                # Every write-like ACE except the two exact corroborated directory templates is refused below.
+                # Every write-like ACE except the three exact corroborated directory templates is refused below.
                 $script:result.aclDiagnostic=[ordered]@{
                     directoryOrdinal=$directoryOrdinal
                     sidClass=(Get-ClosedAclSidClass $rule.IdentityReference.Value)
@@ -272,9 +279,65 @@ function Get-RoleAclStamp($f,[bool]$engine=$false,[int]$directoryOrdinal=-1){
     }
     return ,([ordered]@{owner=$owner;sddlSha256=(Hex ([Text.Encoding]::UTF8.GetBytes($sddl)))})
 }
+function Get-FixedProtectedDirectoryPath(){
+    return ,@('C:\Program Files','C:\Program Files\PowerShell',$root,($root+'\Modules'),($root+'\Modules\Microsoft.PowerShell.Security'),$system,$sdk)
+}
+function Get-ClosedProtectedDirectoryFailure([string]$predicate){
+    if($predicate -cin @('exact non-reparse ancestor','ancestor bound','exact protected directory','bounded ACL',
+        'protected role owner','bounded role ACL','no untrusted write-like allow ACE')){
+        return $predicate
+    }
+    return 'directory-observation-exception'
+}
+function Test-ClosedProtectedDirectoryFailure(){
+    foreach($known in @('exact non-reparse ancestor','ancestor bound','exact protected directory','bounded ACL',
+        'protected role owner','bounded role ACL','no untrusted write-like allow ACE')){
+        Assert-ReceiptBound ((Get-ClosedProtectedDirectoryFailure $known) -ceq $known)
+    }
+    Assert-ReceiptBound ((Get-ClosedProtectedDirectoryFailure '') -ceq 'directory-observation-exception')
+    Assert-ReceiptBound ((Get-ClosedProtectedDirectoryFailure 'private authored diagnostic') -ceq 'directory-observation-exception')
+    [Console]::WriteLine('FLITZ_STOCK_DISM_DIRECTORY_DIAGNOSTIC_CONTROL closed=7 other=2 raw_paths=NO')
+}
+function Get-ProtectedDirectoryDiagnosticSet(){
+    # Fixed read-only diagnostics are not admission receipts. The actual
+    # protected directory set is independently admitted below.
+    $paths=Get-FixedProtectedDirectoryPath
+    Need ($paths.Count -eq 7) 'exact protected directory roster'
+    $rows=[Collections.Generic.List[object]]::new()
+    $savedPredicate=$script:result.predicate
+    $savedDiagnostic=$script:result.aclDiagnostic
+    $savedTemplate=$script:result.nonEffectiveCreatorOwner
+    $savedOrdinals=$script:result.nonEffectiveCreatorOwnerOrdinals
+    for($i=0;$i -lt $paths.Count;$i++){
+        $path=$paths[$i]
+        $script:result.predicate=$null
+        $script:result.aclDiagnostic=$null
+        $script:result.nonEffectiveCreatorOwner=$false
+        $script:result.nonEffectiveCreatorOwnerOrdinals=@()
+        $row=[ordered]@{ordinal=$i;state='HOLD';predicate=$null;acl=$null;recognizedTemplate=$false}
+        try{
+            [void](Parents ([IO.Path]::Combine($path,'fixed-boundary')))
+            $d=[IO.DirectoryInfo]::new($path)
+            Need ($d.Exists -and (($d.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0)) 'exact protected directory'
+            [void](Get-RoleAclStamp $d ($path.StartsWith('C:\Program Files',[StringComparison]::OrdinalIgnoreCase)) $i)
+            $row.state='PASS'
+        }catch{
+            $row.predicate=Get-ClosedProtectedDirectoryFailure $script:result.predicate
+        }finally{
+            $row.acl=$script:result.aclDiagnostic
+            $row.recognizedTemplate=$script:result.nonEffectiveCreatorOwner
+            $script:result.predicate=$savedPredicate
+            $script:result.aclDiagnostic=$savedDiagnostic
+            $script:result.nonEffectiveCreatorOwner=$savedTemplate
+            $script:result.nonEffectiveCreatorOwnerOrdinals=$savedOrdinals
+        }
+        $rows.Add($row)
+    }
+    return ,@($rows.ToArray())
+}
 function Get-ProtectedDirectorySet(){
     $rows=[Collections.Generic.List[object]]::new()
-    foreach($path in @('C:\Program Files','C:\Program Files\PowerShell',$root,($root+'\Modules'),($root+'\Modules\Microsoft.PowerShell.Security'),$system,$sdk)){
+    foreach($path in (Get-FixedProtectedDirectoryPath)){
         [void](Parents ([IO.Path]::Combine($path,'fixed-boundary')))
         $d=[IO.DirectoryInfo]::new($path)
         Need ($d.Exists -and (($d.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0)) 'exact protected directory'
@@ -639,7 +702,7 @@ try{Test-ClosedAclSidClass}catch{
     [Console]::WriteLine('HOLD stock_dism_wim_metadata stage=acl-diagnostic-control')
     exit 78
 }
-try{Test-ExactCreatorOwnerControl;Test-ExactInheritedCreatorOwnerControl}catch{
+try{Test-ExactCreatorOwnerControl;Test-ExactInheritedCreatorOwnerControl;Test-ClosedProtectedDirectoryFailure}catch{
     [Console]::WriteLine('HOLD stock_dism_wim_metadata stage=creator-owner-control')
     exit 78
 }
@@ -665,6 +728,14 @@ try{
     }finally{$identity.Dispose()}
     Phase 'host-windows-roots'
     Need ([string]::Equals($env:SystemRoot,'C:\Windows',[StringComparison]::OrdinalIgnoreCase) -and [string]::Equals($env:windir,'C:\Windows',[StringComparison]::OrdinalIgnoreCase)) 'exact current Windows roots'
+    Phase 'protected-directory-diagnostic'
+    $result.directoryDiagnostics=Get-ProtectedDirectoryDiagnosticSet
+    foreach($directoryRow in $result.directoryDiagnostics){
+        if($directoryRow.state -cne 'PASS'){
+            $result.aclDiagnostic=$directoryRow.acl
+            Need $false $directoryRow.predicate
+        }
+    }
     Phase 'exact-held-engine'
     $result.protectedDirectories=Get-ProtectedDirectorySet
     Add-HeldEngineRole 'pwsh.exe' 301344 'd654a4b483453f5dde56c8529100387e3996023dce1c4b414156fdc0cc44b734'
