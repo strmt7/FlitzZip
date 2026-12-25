@@ -265,15 +265,18 @@
       "conditions": ["Use the original fixed natural corpus with exact bytes and published file lengths; reject mirrors with normalized line endings.", "Attribute Arnold and Bell (1997), A corpus for the evaluation of lossless compression algorithms, DCC 1997.", "Keep payloads in RAM; do not execute constituents, copy embedded source into the product or commit/redistribute corpus files.", "Publish original numerical measurements and disclose corpus age and limited coverage; do not imply university endorsement."]
     },
     "Pythia14M": {
+      "reviewed_on": "2026-12-25",
       "versions": ["94f7c35d5e9f2e9bac8ca839329f505b4d007d5d"],
       "execute": "allowed",
       "publish_results": "allowed",
       "redistribute": "hold",
-      "basis": "EleutherAI explicitly applies Apache-2.0 to Pythia code, models and copyrightable artifacts. Review on 2026-10-06 admits local inert-byte compression of this complete immutable trained checkpoint and original measurements; the catalog's existing expiry remains unchanged.",
-      "evidence": ["https://github.com/EleutherAI/pythia", "https://huggingface.co/EleutherAI/pythia-14m", "https://huggingface.co/api/models/EleutherAI/pythia-14m/tree/main?recursive=false&expand=true"],
+      "basis": "EleutherAI explicitly applies Apache-2.0 to Pythia code, models and copyrightable artifacts. The pinned model revision and publisher Apache-2.0 scope were re-observed on 2026-12-25. This review admits only local inert-byte compression of the complete immutable trained checkpoint and original measurements.",
+      "evidence": ["https://github.com/EleutherAI/pythia", "https://huggingface.co/EleutherAI/pythia-14m",
+        "https://huggingface.co/EleutherAI/pythia-14m/tree/94f7c35d5e9f2e9bac8ca839329f505b4d007d5d", "https://huggingface.co/api/models/EleutherAI/pythia-14m/tree/main?recursive=false&expand=true"],
       "conditions": ["Attribute EleutherAI, Pythia, and Apache-2.0. Use only the pinned complete model.safetensors artifact and authenticate its exact publisher LFS digest before benchmarking.", "Treat the complete checkpoint as inert RAM bytes. Never load a model, deserialize pickle, execute training code, extract selected tensors or write corpus payloads to disk.", "Admit bounded HTTPS redirects only inside the reviewed huggingface.co and hf.co publisher domains; retain complete artifact hashing and reject changed identity.", "Publish original numerical measurements with this single small model's coverage limitation; do not imply general AI-model effectiveness or upstream endorsement. Payload redistribution remains on hold as repository policy."]
     },
     "Govdocs1Thread0": {
+      "reviewed_on": "2026-12-25",
       "execute": "allowed",
       "publish_results": "allowed",
       "redistribute": "hold",
@@ -281,7 +284,40 @@
       "evidence": ["https://digitalcorpora.org/corpora/file-corpora/files/", "https://digitalcorpora.org/about-digitalcorpora/terms-of-use/", "https://digitalcorpora.s3.amazonaws.com/corpora/files/govdocs1/threads/thread0.zip"],
       "conditions": ["Use the entire current published thread0 inventory; preserve natural file bytes and report the actual current count rather than the historical nominal 1000.", "Attribute Garfinkel, Farrell, Roussev and Dinolt (2009), Bringing Science to Digital Forensics with Standardized Forensic Corpora, DFRWS 2009.", "The publisher warns that some corpus files contain malware. Treat members exclusively as inert RAM byte sequences; never execute, render, extract to disk or disable antivirus protections.", "Record source object identity and full archive/member SHA-256 fingerprints; never call a multipart ETag a cryptographic checksum.", "Do not commit or ship corpus payloads. This is a broad forensic-file workload, not a universal compression ranking or a current AI-model dataset."]
     },
+    "AITDCC2026RandomControls": {
+      "reviewed_on": "2026-12-25",
+      "execute": "allowed",
+      "publish_results": "allowed",
+      "redistribute": "hold",
+      "basis": "The official AITDCC 2026 dataset permits independent lossless-compression benchmarking and commercial validation with attribution, paper citation and applicable source terms. This review admits only the two exact published pseudo-random controls D (training) and L (historically hidden testing), identified by the paper's Table 1. No other dataset members, code, training or redistribution are admitted.",
+      "evidence": [
+        "https://aitdcc.github.io/",
+        "https://aitdcc.github.io/dataset.html",
+        "https://arxiv.org/abs/2606.17712",
+        "https://aitdcc.github.io/data/D",
+        "https://aitdcc.github.io/data/L"
+      ],
+      "payload_pins": {
+        "https://aitdcc.github.io/data/D": {
+          "bytes": 2000000,
+          "sha256": "dbb62ea0572cac060ea94f70b4562d7f1177143ce74fdce9eb25005df0044d43",
+          "transformation": "unmodified"
+        },
+        "https://aitdcc.github.io/data/L": {
+          "bytes": 3000000,
+          "sha256": "954ede81041d50edc458dadd9b7074519e1e97d957abf2f81ab2e81ff74d7509",
+          "transformation": "unmodified"
+        }
+      },
+      "conditions": [
+        "Attribute AIT Data Compression Challenge 2026 and link the official benchmark; cite Ribeiro et al., The 2026 Algorithmic Information Theory Data Compression Challenge, arXiv:2606.17712, and identify the original pseudo-random provenance and partition of D and L.",
+        "Use only the exact complete publisher bytes. Verify all byte counts and SHA-256; no padding, cycling, seed recovery or corpus-specific special case. Report independent measurements, not official challenge scores.",
+        "Never train on or retune against these controls after examining results; L is no longer unseen to the FLITZ evaluation process. Do not count D and L as two independent benchmark suites.",
+        "Keep source bytes inert, bounded and out of the repository, product and distributed artifacts. No additional data or benchmark code is covered."
+      ]
+    },
     "HIGGS": {
+      "reviewed_on": "2026-12-25",
       "execute": "allowed",
       "publish_results": "allowed",
       "redistribute": "hold",

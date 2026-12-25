@@ -753,6 +753,31 @@ class ComparisonRunnerTests(unittest.TestCase):
             ):
                 comparison.verify_manifest(manifest, corpus)
 
+    def test_exact_publisher_payload_pin_precedes_file_access(self) -> None:
+        payload = b"owned synthetic fixture; not a publisher artifact"
+        source = "https://example.invalid/fixture"
+        pin = {"bytes": len(payload), "sha256": hashlib.sha256(payload).hexdigest(), "transformation": "unmodified"}
+        entry = {"name": "sample.bin", "subject": "synthetic", "source_url": source, **pin}
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / entry["name"]).write_bytes(payload)
+            permission = {"evidence": [source, "https://example.invalid/catalog"], "payload_pins": {source: pin}}
+            with patch.object(comparison, "require_permission", return_value=permission):
+                self.assertEqual(comparison.verify_manifest_file(entry, root, {}), ("sample.bin", entry))
+                for field, value in (
+                    ("bytes", len(payload) + 1),
+                    ("sha256", "a" * 64),
+                    ("transformation", "slice"),
+                    ("source_url", "https://example.invalid/catalog"),
+                ):
+                    with (
+                        self.subTest(field=field),
+                        patch.object(comparison, "digest") as digest,
+                        self.assertRaisesRegex(ValueError, "exact reviewed publisher payload pin"),
+                    ):
+                        comparison.verify_manifest_file({**entry, field: value}, root, {})
+                    digest.assert_not_called()
+
     # Purpose: Reject case mutations that change the measurement or exceed the filesystem budget.
     # Inputs: Incompatible formats/tools, repeated inputs and oversized aggregate cases.
     # Outputs: No unsupported case reaches a subprocess; valid ZIP and Zstd pairings normalize exactly.

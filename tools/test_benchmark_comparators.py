@@ -193,6 +193,7 @@ class ComparatorPreflightTests(unittest.TestCase):
         catalog = json.loads(comparators.PERMISSIONS_PATH.read_text(encoding="utf-8"))
         catalog["subjects"]["7-Zip"].update(reviewed_on="2026-10-25", versions=["26.05"])
         catalog["subjects"]["HouseholdPower"]["reviewed_on"] = "2026-10-01"
+        catalog["subjects"]["HIGGS"]["reviewed_on"] = "2026-10-01"
         policy.write_text(json.dumps(catalog), encoding="utf-8")
         with (
             patch.object(comparators, "PERMISSIONS_PATH", policy),
@@ -226,6 +227,41 @@ class ComparatorPreflightTests(unittest.TestCase):
             clock.now.return_value = datetime(2026, 11, 26, tzinfo=UTC)
             with self.assertRaisesRegex(ValueError, "expired"):
                 comparators.require_permission("7-Zip", "execute", version="26.05")
+
+    def test_reviewed_corpus_payload_pin_scope(self) -> None:
+        with patch.object(comparators, "datetime", wraps=datetime) as clock:
+            clock.now.return_value = datetime(2026, 12, 25, tzinfo=UTC)
+            decision = comparators.require_permission("AITDCC2026RandomControls", "execute")
+            self.assertEqual(
+                set(decision["payload_pins"]), {"https://aitdcc.github.io/data/D", "https://aitdcc.github.io/data/L"}
+            )
+            self.assertEqual(decision["payload_pins"]["https://aitdcc.github.io/data/D"]["bytes"], 2_000_000)
+            self.assertEqual(decision["payload_pins"]["https://aitdcc.github.io/data/L"]["bytes"], 3_000_000)
+            with self.assertRaises(ValueError):
+                comparators.require_permission("AITDCC2026RandomControls", "redistribute")
+            for subject in ("Govdocs1Thread0", "HIGGS"):
+                self.assertEqual(comparators.require_permission(subject, "execute")["reviewed_on"], "2026-12-25")
+            self.assertEqual(
+                comparators.require_permission(
+                    "Pythia14M", "execute", version="94f7c35d5e9f2e9bac8ca839329f505b4d007d5d"
+                )["reviewed_on"],
+                "2026-12-25",
+            )
+        source = "https://example.invalid/source"
+        good = {"bytes": 1, "sha256": "a" * 64, "transformation": "unmodified"}
+        self.assertEqual(comparators.validate_payload_pins({source: good}, [source]), {source: good})
+        for invalid in (
+            {},
+            [],
+            {source: {"bytes": True, **{k: v for k, v in good.items() if k != "bytes"}}},
+            {source: {**good, "bytes": 0}},
+            {source: {**good, "sha256": "a"}},
+            {source: {**good, "transformation": "slice"}},
+            {source: {**good, "unexpected": True}},
+            {"http://example.invalid/source": good},
+        ):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                comparators.validate_payload_pins(invalid, [source])
 
     # Purpose: Require independently pinned executable bytes rather than trusting a product name.
     # Inputs: A temporary catalog and synthetic binary fixture with a known hash.
