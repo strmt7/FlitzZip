@@ -754,7 +754,16 @@ void validate_xar_toc_open_context(const std::string& name, bool self_closing, X
     if (name == "xar" || name == "toc") {
         throw ArchiveError("XAR root and toc elements cannot be nested or repeated");
     }
+    if (name == "signature" && parent == "toc" &&
+        state.metadata.header.checksum_algorithm == xar_detail::ChecksumAlgorithm::None) {
+        // Signature metadata cannot describe an unchecked table of contents.
+        // This is format consistency only; no signature authentication is claimed.
+        throw ArchiveError("XAR TOC signature contradicts the archive header");
+    }
     if (in_xar_toc_checksum(state)) {
+        if (state.metadata.header.checksum_algorithm == xar_detail::ChecksumAlgorithm::None) {
+            throw ArchiveError("XAR no-checksum TOC declaration must be empty");
+        }
         if (parent != "checksum" || self_closing || (name != "offset" && name != "size")) {
             throw ArchiveError("XAR TOC checksum has invalid extent metadata");
         }
@@ -813,12 +822,16 @@ void open_xar_toc_tag(std::string_view tag, const std::string& name, bool self_c
     if (name == "checksum" && state.tag_stack.size() == 2U && state.tag_stack.back() == "toc") {
         const auto algorithm = state.metadata.header.checksum_algorithm;
         if (algorithm == xar_detail::ChecksumAlgorithm::None) {
-            // An unchecksummed header cannot silently contradict an advertised digest.
-            // Legacy no-checksum archives may omit the style or explicitly use none.
+            // An unchecksummed header may omit the declaration or use one empty legacy leaf.
+            // Retain its ownership even when there is no digest extent to consume.
+            if (state.metadata.toc_checksum) {
+                throw ArchiveError("XAR TOC checksum declaration is duplicate or invalid");
+            }
             const auto style = xml_attribute(tag, "style");
             if (!style.empty() && parse_xar_checksum_style(style) != algorithm) {
                 throw ArchiveError("XAR TOC checksum style contradicts the archive header");
             }
+            state.metadata.toc_checksum.emplace();
         } else {
             if (self_closing || state.metadata.toc_checksum ||
                 parse_xar_checksum_style(xml_attribute(tag, "style")) != algorithm) {
@@ -919,6 +932,10 @@ XarMetadata parse_xar_toc(std::span<const unsigned char> toc_bytes, const XarHea
         }
         if (tag.front() == '!') {
             throw SecurityError("XAR TOC comments, DTDs, and declarations are not supported");
+        }
+        if (tag.front() == '?' && in_xar_toc_checksum(state) &&
+            state.metadata.header.checksum_algorithm == xar_detail::ChecksumAlgorithm::None) {
+            throw ArchiveError("XAR no-checksum TOC declaration must be empty");
         }
         if (tag.front() != '?') {
             const bool closing = tag.front() == '/';

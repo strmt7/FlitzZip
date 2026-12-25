@@ -738,8 +738,8 @@ TEST_CASE(xar_extraction_rejects_unverified_toc_checksum_algorithm) {
     REQUIRE_EQ(count_regular_files(root / "out"), static_cast<std::uint64_t>(0));
 }
 
-// A no-checksum header admits the legacy absent/none style only. Contradictory
-// explicit digest metadata must never be treated as an unchecked TOC.
+// A no-checksum header admits an absent declaration or one empty legacy leaf.
+// Contradictory or ambiguous explicit digest metadata must not become an unchecked TOC.
 TEST_CASE(xar_none_header_checks_explicit_toc_checksum_style_before_admission) {
     flitzzip_test::ScopedTestDirectory cleanup{test_temp_dir("xar-none-header-style")};
     const auto archive = cleanup.path / "archive.xar";
@@ -747,8 +747,9 @@ TEST_CASE(xar_none_header_checks_explicit_toc_checksum_style_before_admission) {
     const auto toc = [](std::string_view declaration) {
         return "<xar><toc>" + std::string(declaration) + stored_xar_entry("payload.bin") + "</toc></xar>";
     };
-    const std::array<std::string_view, 5U> valid{"", "<checksum/>", "<checksum style=''/>", "<checksum style='none'/>",
-                                                 "<checksum style='NONE'></checksum>"};
+    const std::array<std::string_view, 6U> valid{"", "<checksum/>", "<checksum style=''/>", "<checksum style='none'/>",
+                                                 "<checksum style='NONE'></checksum>",
+                                                 "<checksum style='none'> \t\r\n </checksum>"};
     for (std::size_t i = 0; i < valid.size(); ++i) {
         write_xar_fixture(archive, toc(valid[i]), heap);
         const auto output = cleanup.path / ("valid-" + std::to_string(i));
@@ -790,6 +791,35 @@ TEST_CASE(xar_none_header_checks_explicit_toc_checksum_style_before_admission) {
         expect_rejection([&] { (void)flitzzip::inspect_xar(archive); }, message);
         expect_rejection([&] { (void)flitzzip::verify_xar(archive); }, message);
         expect_rejection([&] { (void)flitzzip::extract_xar(archive, output, true); }, message);
+        REQUIRE_EQ(count_regular_files(output), 1U);
+        REQUIRE_EQ(read_text_file(sentinel), "retain");
+    }
+
+    struct InvalidLeaf {
+        std::string_view declaration;
+        std::string_view message;
+    };
+    constexpr std::string_view duplicate = "XAR TOC checksum declaration is duplicate or invalid";
+    constexpr std::string_view nested = "XAR no-checksum TOC declaration must be empty";
+    constexpr std::string_view text = "XAR TOC checksum contains unexpected text";
+    constexpr std::string_view signature = "XAR TOC signature contradicts the archive header";
+    const std::array<InvalidLeaf, 10U> invalid_leaves{{
+        {"<checksum/><checksum style='none'/>", duplicate},
+        {"<checksum style='none'></checksum><checksum/>", duplicate},
+        {"<checksum style='none'/><checksum style='sha1'/>", duplicate},
+        {"<checksum style='none'>digest</checksum>", text},
+        {"<checksum style='none'><unknown/></checksum>", nested},
+        {"<checksum style='none'><offset>0</offset></checksum>", nested},
+        {"<checksum style='none'><checksum/></checksum>", nested},
+        {"<checksum style='none'><?probe?></checksum>", nested},
+        {"<signature style='RSA'/>", signature},
+        {"<checksum style='none'/><signature style='RSA'></signature>", signature},
+    }};
+    for (const auto& entry : invalid_leaves) {
+        write_xar_fixture(archive, toc(entry.declaration), heap);
+        expect_rejection([&] { (void)flitzzip::inspect_xar(archive); }, entry.message);
+        expect_rejection([&] { (void)flitzzip::verify_xar(archive); }, entry.message);
+        expect_rejection([&] { (void)flitzzip::extract_xar(archive, output, true); }, entry.message);
         REQUIRE_EQ(count_regular_files(output), 1U);
         REQUIRE_EQ(read_text_file(sentinel), "retain");
     }
