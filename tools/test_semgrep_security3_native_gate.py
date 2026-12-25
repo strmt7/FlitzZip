@@ -7,6 +7,28 @@ from tools import semgrep_security3_native_gate as gate
 
 
 class NativeGatePureTests(unittest.TestCase):
+    def test_cpython314_exact_directory_roster(self):
+        self.assertEqual(len(gate.BASELINE_DIRECTORIES), 6)
+        self.assertNotIn("include/python3.14", gate.BASELINE_DIRECTORIES)
+        installed = {"lib/python3.14/site-packages/fixture/data": None}
+        dirs = set(gate.BASELINE_DIRECTORIES) | {"lib/python3.14/site-packages/fixture"}
+        gate.directory_roles(dirs, installed)
+        for changed, missing, extra, stale in (
+            (dirs | {"include/python3.14"}, 0, 1, True),
+            (dirs - {"include"}, 1, 0, False),
+            ((dirs - {"include", "lib/python3.14/site-packages/fixture"}) | {"unknown"}, 2, 1, False),
+        ):
+            with self.subTest(changed=changed), self.assertRaises(gate.DirectoryHold) as refusal:
+                gate.directory_roles(changed, installed)
+            row = refusal.exception.details
+            self.assertEqual(
+                (row["missing_count"], row["extra_count"], row["extra_stale_include"]), (missing, extra, stale)
+            )
+            self.assertEqual(row["missing_baseline"], ["include"] if missing else [])
+            self.assertEqual(len(row["missing_names_sha256"]), 64)
+            self.assertEqual(len(row["extra_names_sha256"]), 64)
+            self.assertNotIn("unknown", repr(row))
+
     def test_cpython314_utf8_baseline_exact(self):
         self.assertEqual(len(gate.BASELINE), 10)
         self.assertEqual(gate.PYTHON_COPIES, ("bin/python", "bin/python3", "bin/python3.14", "bin/𝜋thon"))
