@@ -1,0 +1,556 @@
+name: wim-classic-format-report
+
+# Exact one-shot report for public first-party source, not a substitute for lint.
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/wim-classic-format-report.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wim-classic-format-report-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  report:
+    if: >-
+      github.repository == 'strmt7/FlitzZip' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.run_attempt == 1 &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      !github.event.repository.private &&
+      !github.event.forced &&
+      !github.event.deleted &&
+      !github.event.created &&
+      github.event.before == 'fb7579d65c92ce38c3be4dcd4cdc171f6236c576'
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - name: Require exact ordinary owner push before checkout
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_REPOSITORY -cne 'strmt7/FlitzZip' -or
+              $env:GITHUB_EVENT_NAME -cne 'push' -or
+              $env:GITHUB_REF -cne 'refs/heads/main' -or
+              $env:GITHUB_ACTOR -cne 'strmt7' -or
+              $env:GITHUB_TRIGGERING_ACTOR -cne 'strmt7' -or
+              $env:GITHUB_RUN_ATTEMPT -cne '1' -or
+              $env:GITHUB_WORKFLOW_REF -cne
+              'strmt7/FlitzZip/.github/workflows/wim-classic-format-report.yml@refs/heads/main' -or
+              $env:GITHUB_WORKFLOW_SHA -cne $env:GITHUB_SHA -or
+              $env:GITHUB_SHA -cnotmatch '^[0-9a-f]{40}$') {
+            throw 'Unexpected report event identity.'
+          }
+          $eventFile = Get-Item -LiteralPath $env:GITHUB_EVENT_PATH
+          if ($eventFile.Length -le 0 -or $eventFile.Length -gt 1048576 -or
+              $eventFile.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            throw 'Unexpected report event file.'
+          }
+          $eventData = Get-Content -LiteralPath $eventFile.FullName -Raw |
+            ConvertFrom-Json -AsHashtable -Depth 32
+          if ($eventData['before'] -cne 'fb7579d65c92ce38c3be4dcd4cdc171f6236c576' -or
+              $eventData['after'] -cne $env:GITHUB_SHA -or
+              $eventData['ref'] -cne 'refs/heads/main' -or
+              $eventData['repository']['full_name'] -cne 'strmt7/FlitzZip' -or
+              $eventData['repository']['private'] -isnot [bool] -or
+              $eventData['repository']['private'] -or
+              $eventData['sender']['login'] -cne 'strmt7') {
+            throw 'Unexpected report event payload.'
+          }
+          foreach ($key in @('created', 'deleted', 'forced')) {
+            if ($eventData[$key] -isnot [bool] -or $eventData[$key]) {
+              throw 'Unexpected report push mode.'
+            }
+          }
+      - name: Checkout exact pushed source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Setup existing pinned lint Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.8"
+      - name: Verify the exact lint lock
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $lock = Get-Item -LiteralPath '.github/requirements/requirements-lint-windows.txt'
+          if ($lock.Length -ne 33779 -or
+              (Get-FileHash -LiteralPath $lock.FullName -Algorithm SHA256).Hash -cne
+              'EC828B83E1CFC776A10A9F93274BAE886766EF8514DD4D846C44C1A8C933B959') {
+            throw 'Unexpected pinned lint lock.'
+          }
+      - name: Install existing hash-pinned Python linters
+        shell: pwsh
+        run: |
+          python -m pip install `
+            --disable-pip-version-check `
+            --force-reinstall `
+            --no-cache-dir `
+            --require-hashes `
+            --only-binary=:all: `
+            -r .github/requirements/requirements-lint-windows.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Existing lint tool acquisition failed.' }
+      - name: Observe seven exact source formatter results without writeback
+        shell: pwsh
+        env:
+          FLITZ_REPORT_SHA: ${{ github.sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $observed = (& git rev-parse HEAD)
+          if ($LASTEXITCODE -ne 0 -or $observed -cne $env:FLITZ_REPORT_SHA) {
+            throw 'Immutable checkout mismatch.'
+          }
+          $actor = @'
+          import base64
+          import csv
+          import hashlib
+          import os
+          import re
+          import stat
+          import subprocess
+          import sys
+          import sysconfig
+          import threading
+          import time
+          import zlib
+          from pathlib import Path
+
+          ROOT = Path.cwd().resolve(strict=True)
+          ROLES = (
+              ("src/wim/classic/wim_classic_owned.hpp", 7695,
+               "e2c1943abc89c89067d62822f556fd755fa83c9ec232b272a43b3cccaf643d2b",
+               "0c370b32fb12aa8e67faec6ef9332db7119a96c5"),
+              ("src/wim/classic/wim_ingress.hpp", 12273,
+               "75618d8e1b5b26dfd28681177fbf6c0f444b66809990404ffe3eb65a39b323cd",
+               "be3feca263625cab09784c81f5b13cb4b69ef349"),
+              ("src/wim/classic/wim_legacy_sha1.hpp", 4196,
+               "1e3f37edf384f2598e845eaa2948a7c0d403a5be006a36ead5476e913f82b6d5",
+               "596aa00b472d0964fdb89273fa139e4dc111b787"),
+              ("src/wim/wim_adapter.cpp", 45958,
+               "81ba5fcb7d131c466e2f2d7419a36c6dfecc4bac5157b61d3e27c0c3452d8e7d",
+               "36f6a378f354d2d5e024883eff8877bfb5ab4871"),
+              ("tests/cpp/test_wim_classic_candidate.cpp", 10378,
+               "f0985b8cd310834fc8a7065b5e26aa386355b1d0e4a2c7835d8fa522797474c1",
+               "89214b8d6240866cc9d65fac017694f3ea7e6a2c"),
+              ("tests/cpp/test_wim_compat.cpp", 67736,
+               "b42a07445e47c3595c118d1e3e4d48cce9e4334a13e20d029fd2d64ad58977d8",
+               "5a2b66baef733790dfefc1b01d2d90a449225480"),
+              ("src/wim/wim_adapter.hpp", 3879,
+               "986a4653bae845e9a8d96c566d2c2ba67a08a5b289cc2975a9f244de30a51de6",
+               "b1914c7c4d263c8c8423a8b531dbf33db8018a97"),
+          )
+          PRE_FORMAT = (
+              (7695, "e2c1943abc89c89067d62822f556fd755fa83c9ec232b272a43b3cccaf643d2b",
+               "0c370b32fb12aa8e67faec6ef9332db7119a96c5"),
+              (12273, "75618d8e1b5b26dfd28681177fbf6c0f444b66809990404ffe3eb65a39b323cd",
+               "be3feca263625cab09784c81f5b13cb4b69ef349"),
+              (4196, "1e3f37edf384f2598e845eaa2948a7c0d403a5be006a36ead5476e913f82b6d5",
+               "596aa00b472d0964fdb89273fa139e4dc111b787"),
+              (46062, "0e4760855431fd56aa9c709f5fea0c7ea90c5914dd946ffb64d2f76aa007747d",
+               "ea7829bc482b8342a37a365d264d4a59650613da"),
+              (11973, "6cec82548965584ad56874763bfb18c1082d28881f2c236e73146f72fdcf6e47",
+               "f7660906d1fa734f90f22bb38f90ef828e2b274d"),
+              (67775, "026cacb222630b636447dfe62252375c05c3d9bf5bb80f3c3c3521150493e2c5",
+               "00f3bf15b29e5e8737992aa43ea6e1e1d2e65e05"),
+              (3985, "242b99f5dc0356e9da8a8e4e99dd12f0fb6a5b7a59e0be65782cf0221259f3c9",
+               "a877987b5dbc8447dc15ceb4cfce9869852cc0e4"),
+          )
+          PATCHES = {
+              3: (
+                  (
+                      "return inspect_wim(archive_path, checkpoint, WimReadBackend::LegacyEngin"
+                      "eeringWimlib);",
+                      "return inspect_wim_with_backend(archive_path, checkpoint, WimReadBackend"
+                      "::LegacyEngineeringWimlib);",
+                      1,
+                  ),
+                  (
+                      "ArchiveInventory inspect_wim(const std::filesystem::path& archive_path, "
+                      "const ProgressCheckpoint& checkpoint,",
+                      "ArchiveInventory inspect_wim_with_backend(const std::filesystem::path& a"
+                      "rchive_path, const ProgressCheckpoint& checkpoint,",
+                      1,
+                  ),
+                  (
+                      "return verify_wim(archive_path, progress_callback, WimReadBackend::Legac"
+                      "yEngineeringWimlib);",
+                      "return verify_wim_with_backend(archive_path, progress_callback, WimReadB"
+                      "ackend::LegacyEngineeringWimlib);",
+                      1,
+                  ),
+                  (
+                      "OperationStats verify_wim(const std::filesystem::path& archive_path, con"
+                      "st ProgressCallback& progress_callback,",
+                      "OperationStats verify_wim_with_backend(const std::filesystem::path& arch"
+                      "ive_path, const ProgressCallback& progress_callback,",
+                      1,
+                  ),
+                  (
+                      "OperationStats extract_wim(const std::filesystem::path& archive_path, co"
+                      "nst std::filesystem::path& destination,\n                           bool "
+                      "overwrite, const ProgressCallback& progress_callback, WimReadBackend bac"
+                      "kend)",
+                      "OperationStats extract_wim_with_backend(const std::filesystem::path& arc"
+                      "hive_path, const std::filesystem::path& destination,\n                   "
+                      "        bool overwrite, const ProgressCallback& progress_callback, WimRe"
+                      "adBackend backend)",
+                      1,
+                  ),
+                  (
+                      "return extract_wim_in_context(archive_path, {.directory = destination, ."
+                      "overwrite = overwrite}, progress_callback,\n                             "
+                      "     backend);",
+                      "return extract_wim_in_context_with_backend(archive_path, {.directory = d"
+                      "estination, .overwrite = overwrite}, progress_callback,\n                "
+                      "                  backend);",
+                      1,
+                  ),
+                  (
+                      "return extract_wim_in_context(archive_path, output, progress_callback, W"
+                      "imReadBackend::LegacyEngineeringWimlib);",
+                      "return extract_wim_in_context_with_backend(archive_path, output, progres"
+                      "s_callback, WimReadBackend::LegacyEngineeringWimlib);",
+                      1,
+                  ),
+                  (
+                      "OperationStats extract_wim_in_context(const std::filesystem::path& archi"
+                      "ve_path, const ExtractionDestination& output,\n                          "
+                      "            const ProgressCallback& progress_callback, WimReadBackend ba"
+                      "ckend)",
+                      "OperationStats extract_wim_in_context_with_backend(const std::filesystem"
+                      "::path& archive_path, const ExtractionDestination& output,\n             "
+                      "                         const ProgressCallback& progress_callback, WimR"
+                      "eadBackend backend)",
+                      1,
+                  ),
+              ),
+              4: (
+                  (
+                      "flitzzip::inspect_wim(",
+                      "flitzzip::inspect_wim_with_backend(",
+                      4,
+                  ),
+                  (
+                      "flitzzip::verify_wim(",
+                      "flitzzip::verify_wim_with_backend(",
+                      4,
+                  ),
+                  (
+                      "flitzzip::extract_wim(",
+                      "flitzzip::extract_wim_with_backend(",
+                      8,
+                  ),
+                  (
+                      "flitzzip::extract_wim_in_context(",
+                      "flitzzip::extract_wim_in_context_with_backend(",
+                      1,
+                  ),
+                  (
+                      "#include <string_view>\n",
+                      "#include <string_view>\n#include <type_traits>\n",
+                      1,
+                  ),
+                  (
+                      "constexpr auto kClassicCandidate = flitzzip::WimReadBackend::OriginalCla"
+                      "ssicCandidate;\n",
+                      "constexpr auto kClassicCandidate = flitzzip::WimReadBackend::OriginalCla"
+                      "ssicCandidate;\n// The ordinary API must remain a unique, addressable fun"
+                      "ction: existing\n// generic archive routing deduces these names as non-ty"
+                      "pe template arguments.\nusing LegacyInspect = flitzzip::ArchiveInventory "
+                      "(*)(const std::filesystem::path&,\n                                      "
+                      "             const flitzzip::ProgressCheckpoint&);\nusing LegacyVerify = "
+                      "flitzzip::OperationStats (*)(const std::filesystem::path&,\n             "
+                      "                                   const flitzzip::ProgressCallback&);\nu"
+                      "sing LegacyExtract = flitzzip::OperationStats (*)(const std::filesystem:"
+                      ":path&,\n                                                 const std::file"
+                      "system::path&, bool,\n                                                 co"
+                      "nst flitzzip::ProgressCallback&);\nusing LegacyContextExtract = flitzzip:"
+                      ":OperationStats (*)(const std::filesystem::path&,\n                      "
+                      "                                  const flitzzip::ExtractionDestination&"
+                      ",\n                                                        const flitzzip"
+                      "::ProgressCallback&);\nstatic_assert(std::is_same_v<decltype(&flitzzip::i"
+                      "nspect_wim), LegacyInspect>);\nstatic_assert(std::is_same_v<decltype(&fli"
+                      "tzzip::verify_wim), LegacyVerify>);\nstatic_assert(std::is_same_v<decltyp"
+                      "e(&flitzzip::extract_wim), LegacyExtract>);\nstatic_assert(std::is_same_v"
+                      "<decltype(&flitzzip::extract_wim_in_context), LegacyContextExtract>);\n",
+                      1,
+                  ),
+              ),
+              5: (
+                  (
+                      "flitzzip::inspect_wim(archive, {}, candidate)",
+                      "flitzzip::inspect_wim_with_backend(archive, {}, candidate)",
+                      1,
+                  ),
+                  (
+                      "flitzzip::verify_wim(archive, {}, candidate)",
+                      "flitzzip::verify_wim_with_backend(archive, {}, candidate)",
+                      1,
+                  ),
+                  (
+                      "flitzzip::extract_wim(archive, output, false, {}, candidate)",
+                      "flitzzip::extract_wim_with_backend(archive, output, false, {}, candidate"
+                      ")",
+                      1,
+                  ),
+              ),
+              6: (
+                  (
+                      "// Explicit development-only read profile; the classic candidate verifie"
+                      "s the\n// complete admitted resource slate before inspect, verify or rest"
+                      "ore. It is\n// deliberately narrower than the established WIM/ESD enginee"
+                      "ring backend.\nArchiveInventory inspect_wim(const std::filesystem::path& "
+                      "archive_path, const ProgressCheckpoint& checkpoint,\n                    "
+                      "         WimReadBackend backend);\nOperationStats verify_wim(const std::f"
+                      "ilesystem::path& archive_path, const ProgressCallback& progress_callback"
+                      ",\n                          WimReadBackend backend);\nOperationStats extr"
+                      "act_wim(const std::filesystem::path& archive_path, const std::filesystem"
+                      "::path& destination,\n                           bool overwrite, const Pr"
+                      "ogressCallback& progress_callback, WimReadBackend backend);\nOperationSta"
+                      "ts extract_wim_in_context(const std::filesystem::path& archive_path, con"
+                      "st ExtractionDestination& output,\n                                      "
+                      "const ProgressCallback& progress_callback, WimReadBackend backend);\n\n}  "
+                      "// namespace flitzzip\n",
+                      "// Explicit development-only read profile (separate names preserve legac"
+                      "y function pointers); the classic candidate verifies the\n// complete adm"
+                      "itted resource slate before inspect, verify or restore. It is\n// deliber"
+                      "ately narrower than the established WIM/ESD engineering backend.\nArchive"
+                      "Inventory inspect_wim_with_backend(const std::filesystem::path& archive_"
+                      "path, const ProgressCheckpoint& checkpoint,\n                            "
+                      " WimReadBackend backend);\nOperationStats verify_wim_with_backend(const s"
+                      "td::filesystem::path& archive_path, const ProgressCallback& progress_cal"
+                      "lback,\n                          WimReadBackend backend);\nOperationStats"
+                      " extract_wim_with_backend(const std::filesystem::path& archive_path, con"
+                      "st std::filesystem::path& destination,\n                           bool o"
+                      "verwrite, const ProgressCallback& progress_callback, WimReadBackend back"
+                      "end);\nOperationStats extract_wim_in_context_with_backend(const std::file"
+                      "system::path& archive_path, const ExtractionDestination& output,\n       "
+                      "                               const ProgressCallback& progress_callback"
+                      ", WimReadBackend backend);\n\n}  // namespace flitzzip\n",
+                      1,
+                  ),
+                  (
+                      "The existing overloads retain",
+                      "The existing entry points retain",
+                      1,
+                  ),
+              ),
+          }
+          CFG = (".clang-format", 297,
+                 "0da498037e2eaea2a293671e35f269a125ed1f741ae80ed85ad2309a6e970d91",
+                 "b487e7082e0515b9c301896e874d131d1ee5e276")
+          LOCK = (".github/requirements/requirements-lint-windows.txt",
+                  33779,
+                  "ec828b83e1cfc776a10a9f93274bae886766ef8514dd4d846c44c1a8c933b959",
+                  "d9ce32d3ac1f3e43e812772f85d94c13ac605f18")
+          ATTRS = (".gitattributes", 945,
+                   "ea6520943faff518c432057cbcfcae01bb3936fba77f83ee38910652b638901f",
+                   "c75d6632f07da65a1ef7fb170f5c55da84017713")
+          MAX_BODY = 128 * 1024
+          MAX_TOOL = 32 * 1024 * 1024
+
+          def require(value):
+              if not value:
+                  raise RuntimeError("fixed formatter report gate")
+
+          def sha(body):
+              return hashlib.sha256(body).hexdigest()
+
+          def native(body):
+              head = b"blob " + str(len(body)).encode("ascii") + b"\0"
+              return hashlib.sha1(head + body, usedforsecurity=False).hexdigest()
+
+          def stamp(value):
+              return (value.st_dev, value.st_ino, value.st_mode, value.st_size,
+                      value.st_mtime_ns, value.st_ctime_ns)
+
+          def ordinary(path, maximum):
+              before = path.stat(follow_symlinks=False)
+              require(stat.S_ISREG(before.st_mode) and not path.is_symlink())
+              require(not getattr(before, "st_file_attributes", 0) & 0x400)
+              require(0 < before.st_size <= maximum)
+              with path.open("rb") as stream:
+                  opened = os.fstat(stream.fileno())
+                  require(stamp(opened) == stamp(before))
+                  body = stream.read(maximum + 1)
+                  require(len(body) == before.st_size and not stream.read(1))
+                  require(stamp(os.fstat(stream.fileno())) == stamp(opened))
+              require(stamp(path.stat(follow_symlinks=False)) == stamp(before))
+              return body
+
+          def fixed(role, config=False):
+              name, size, strong, oid = role
+              path = ROOT / name
+              require(path.resolve(strict=True) == path)
+              body = ordinary(path, MAX_BODY)
+              canonical = body.replace(b"\r\n", b"\n") if config else body
+              require(b"\r" not in canonical)
+              if config:
+                  require(body == canonical or body == canonical.replace(b"\n", b"\r\n"))
+              require((len(canonical), sha(canonical), native(canonical)) == (size, strong, oid))
+              return path, body
+
+          def transform(index, body):
+              original = body.decode("utf-8")
+              work = original
+              edits = PATCHES.get(index, ())
+              for before, after, count in edits:
+                  require(before != after and work.count(before) == count)
+                  work = work.replace(before, after)
+              inverse = work
+              for before, after, count in reversed(edits):
+                  require(inverse.count(after) == count)
+                  inverse = inverse.replace(after, before)
+              require(inverse == original)
+              result = work.encode("utf-8")
+              require((len(result), sha(result), native(result)) == PRE_FORMAT[index])
+              require(b"\r" not in result and 0 < len(result) <= MAX_BODY)
+              return result
+
+          def native_formatter():
+              platlib = Path(sysconfig.get_path("platlib")).resolve(strict=True)
+              member = "clang_format/data/bin/clang-format.exe"
+              exe = platlib / member
+              record = platlib / "clang_format-23.1.5.dist-info/RECORD"
+              require(exe.resolve(strict=True) == exe and record.resolve(strict=True) == record)
+              original = ordinary(exe, MAX_TOOL)
+              manifest = ordinary(record, 1024 * 1024)
+              require(original[:2] == b"MZ" and len(original) >= 64)
+              pe = int.from_bytes(original[60:64], "little")
+              require(64 <= pe <= len(original) - 24 and original[pe:pe + 4] == b"PE\0\0")
+              require(int.from_bytes(original[pe + 4:pe + 6], "little") == 0x8664)
+              flags = int.from_bytes(original[pe + 22:pe + 24], "little")
+              require(flags & 0x0002 and not flags & 0x2000)
+              rows = list(csv.reader(manifest.decode("utf-8").splitlines(), strict=True))
+              require(0 < len(rows) <= 4096 and all(len(row) == 3 for row in rows))
+              matches = [row for row in rows if row[0].replace("\\", "/").casefold() == member.casefold()]
+              digest = base64.urlsafe_b64encode(hashlib.sha256(original).digest()).decode("ascii").rstrip("=")
+              require(matches == [[member, "sha256=" + digest, str(len(original))]])
+              return exe, original, record, manifest
+
+          def invoke(exe, arguments, body=None, cap=MAX_BODY):
+              # Direct native PE only; retain at most cap+1 and 4097 bytes on
+              # separate streams. Any unknown completion stops the whole actor.
+              require(0 < cap <= MAX_BODY and (body is None or len(body) <= MAX_BODY))
+              proc = subprocess.Popen(
+                  [str(exe), *arguments], stdin=subprocess.PIPE if body is not None else subprocess.DEVNULL,
+                  stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+              )
+              failed = threading.Event()
+              captures = {}
+
+              def read_stream(name, pipe, limit):
+                  data = bytearray()
+                  try:
+                      while True:
+                          block = pipe.read(min(8192, limit + 1 - len(data)))
+                          if not block:
+                              break
+                          data.extend(block)
+                          if len(data) > limit:
+                              failed.set()
+                              break
+                      captures[name] = bytes(data)
+                  except (OSError, ValueError):
+                      failed.set()
+                  finally:
+                      try:
+                          pipe.close()
+                      except (OSError, ValueError):
+                          failed.set()
+
+              def write_input():
+                  try:
+                      written = proc.stdin.write(body)
+                      if written != len(body):
+                          failed.set()
+                  except (OSError, ValueError):
+                      failed.set()
+                  finally:
+                      try:
+                          proc.stdin.close()
+                      except (OSError, ValueError):
+                          failed.set()
+
+              workers = [
+                  threading.Thread(target=read_stream, args=("out", proc.stdout, cap), daemon=True),
+                  threading.Thread(target=read_stream, args=("err", proc.stderr, 4096), daemon=True),
+              ]
+              if body is not None:
+                  workers.append(threading.Thread(target=write_input, daemon=True))
+              deadline = time.monotonic() + 30
+              for worker in workers:
+                  worker.start()
+              while proc.poll() is None or any(worker.is_alive() for worker in workers):
+                  if failed.wait(0.01) or time.monotonic() >= deadline:
+                      failed.set()
+                      break
+              if failed.is_set() and proc.poll() is None:
+                  proc.kill()
+              code = proc.wait(timeout=2)
+              for worker in workers:
+                  worker.join(timeout=2)
+              require(not failed.is_set() and not any(worker.is_alive() for worker in workers))
+              require(code == 0 and set(captures) == {"out", "err"} and not captures["err"])
+              require(0 < len(captures["out"]) <= cap)
+              return captures["out"]
+
+          def observe():
+              require(re.fullmatch(r"[0-9a-f]{40}", os.environ["FLITZ_REPORT_SHA"]))
+              inputs = [fixed(role) for role in ROLES]
+              config = fixed(CFG, config=True)
+              pinned_lock = fixed(LOCK)
+              attrs = fixed(ATTRS)
+              require(len(ROLES) == len(PRE_FORMAT) == 7 and set(PATCHES) == {3, 4, 5, 6})
+              transformed = [transform(i, body) for i, (_, body) in enumerate(inputs)]
+              exe, original_tool, record, original_record = native_formatter()
+              version = invoke(exe, ["--version"], cap=256).decode("ascii").strip()
+              require(re.fullmatch(r"clang-format version 23\.1\.5(?: \([^\r\n]{1,160}\))?", version))
+              outcomes = []
+              for i, (path, body) in enumerate(inputs):
+                  args = ["--Werror", "--fallback-style=none", "--style=file:" + str(config[0]),
+                          "--assume-filename=" + str(path)]
+                  rendered = invoke(exe, args, transformed[i])
+                  require(b"\r" not in rendered and b"\0" not in rendered)
+                  require(rendered.decode("utf-8").encode("utf-8") == rendered)
+                  require(invoke(exe, args, rendered) == rendered)
+                  require(fixed(ROLES[i]) == (path, body))
+                  outcomes.append((i, body, transformed[i], rendered))
+              require(fixed(CFG, config=True) == config and fixed(LOCK) == pinned_lock)
+              require(fixed(ATTRS) == attrs)
+              require(native_formatter() == (exe, original_tool, record, original_record))
+              require([fixed(role) for role in ROLES] == inputs)
+              encoded_outputs = []
+              total = 0
+              for i, original, source, output in outcomes:
+                  encoded = base64.b64encode(zlib.compress(output, 9)).decode("ascii")
+                  require(0 < len(encoded) <= 180000)
+                  total += len(encoded)
+                  require(total <= 300000)
+                  encoded_outputs.append((i, original, source, output, encoded))
+              print("FLITZ_WIM_FORMAT_REPORT_R1b", os.environ["FLITZ_REPORT_SHA"],
+                    len(original_tool), sha(original_tool), len(original_record), sha(original_record))
+              for i, original, source, output, encoded in encoded_outputs:
+                  print("ROLE", i, len(original), sha(original), len(source), sha(source),
+                        len(output), sha(output), native(output), len(encoded))
+                  for j in range(0, len(encoded), 768):
+                      print("DATA", i, j // 768, encoded[j:j + 768])
+              print("FLITZ_WIM_FORMAT_REPORT_COMPLETE", len(outcomes), total)
+
+          try:
+              observe()
+          except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+              print("FLITZ_WIM_FORMAT_REPORT_HOLD")
+              sys.exit(1)
+          '@
+          $actor | python -I -S -B -
+          if ($LASTEXITCODE -ne 0) { throw 'Exact read-only formatter observation held.' }
