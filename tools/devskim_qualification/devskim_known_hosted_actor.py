@@ -30,7 +30,7 @@ import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from pathlib import Path
 
 MIB = 1024 * 1024
@@ -105,9 +105,9 @@ PINS = {
         "8cb179cdb69492ba3b8285e61a67fc1fbfe82cb2",
     ),
     "tools/devskim_qualification/test_devskim_known_hosted_actor.py": (
-        31044,
-        "19798e02e0dab3ce01d49e69407ab68ee7ba3f9d8b3f89ddad09bac373d7ac8e",
-        "9559423311a0a498561082571ede52af7bc793a1",
+        32694,
+        "41eb249723adee9be0f77a2dc3d4d8b3482ece58e2889045df20cc50261cff36",
+        "77d2671d13c30767dce6f894a308614ef95e34d3",
     ),
     "tools/devskim_report.py": (
         20108,
@@ -912,55 +912,82 @@ def signature_no_prior_child():
     return False
 
 
+@contextmanager
+def signature_host_stage(checkpoint):
+    # Closed, source-defined diagnostics. Never emit path, body, exception,
+    # environment value, or a successful admission marker.
+    need(type(checkpoint) is int and 1 <= checkpoint <= 27)
+    try:
+        yield
+    except Exception:
+        print(f"DEVSKIM_SIGNATURE_HOST_SNAPSHOT_R2 state=HOLD checkpoint={checkpoint:02d}", flush=True)
+        raise
+
+
 def signature_host_snapshot():
     # Same already-admitted setup-python runtime; verify exact actual image
     # and protected system ABI roles, not a local machine's historical digest.
     # Trusted fresh hosted job only, no hostile same-UID guarantee.
-    python = Path(sys.executable).resolve(strict=True)
-    cache = regular_root(Path(field("RUNNER_TOOL_CACHE")).resolve(strict=True))
-    need(
-        os.geteuid() != 0
-        and python.is_relative_to(cache / "Python" / "3.15.3" / "x64")
-        and Path("/proc/self/exe").resolve(strict=True) == python
-        and os.access(python, os.X_OK)
-    )
-    pst = python.lstat()
-    need(stat.S_ISREG(pst.st_mode) and not pst.st_mode & 0o022 and pst.st_uid in (0, os.geteuid()))
-    py_pin = read_role(python, 128 * MIB)
-    need(stamp(pst) == stamp(python.lstat()) and pst.st_mode == python.lstat().st_mode)
+    with signature_host_stage(1):
+        python = Path(sys.executable).resolve(strict=True)
+    with signature_host_stage(2):
+        cache = regular_root(Path(field("RUNNER_TOOL_CACHE")).resolve(strict=True))
+    with signature_host_stage(3):
+        need(os.geteuid() != 0)
+    with signature_host_stage(4):
+        need(python.is_relative_to(cache / "Python" / "3.15.3" / "x64"))
+    with signature_host_stage(5):
+        need(Path("/proc/self/exe").resolve(strict=True) == python)
+    with signature_host_stage(6):
+        need(os.access(python, os.X_OK))
+    with signature_host_stage(7):
+        pst = python.lstat()
+    with signature_host_stage(8):
+        need(stat.S_ISREG(pst.st_mode) and not pst.st_mode & 0o022 and pst.st_uid in (0, os.geteuid()))
+    with signature_host_stage(9):
+        py_pin = read_role(python, 128 * MIB)
+    with signature_host_stage(10):
+        need(stamp(pst) == stamp(python.lstat()) and pst.st_mode == python.lstat().st_mode)
     roles = {}
     bodies = {}
-    for name in SIGNATURE_HOST_ROLES:
-        p, identity = system_role(name)
-        roles[name] = (str(p), identity)
+    for index, name in enumerate(SIGNATURE_HOST_ROLES):
+        with signature_host_stage(11 + index):
+            p, identity = system_role(name)
+            roles[name] = (str(p), identity)
         if name.startswith("/usr/include/"):
-            _, body = read_role(p, 128 * MIB, True)
-            need(bytes_id(body) == identity)
-            bodies[name] = body
-    sig = bodies[SIGNATURE_HOST_ROLES[1]]
-    mask = bodies[SIGNATURE_HOST_ROLES[2]]
-    signum = bodies[SIGNATURE_HOST_ROLES[3]]
-    prctl = bodies[SIGNATURE_HOST_ROLES[4]]
-    shape = [
-        re.search(pattern, sig)
-        for pattern in (
-            rb"__sighandler_t\s+sa_handler\s*;",
-            rb"__sigset_t\s+sa_mask\s*;",
-            rb"int\s+sa_flags\s*;",
-            rb"void\s*\(\*sa_restorer\)\s*\(void\)\s*;",
+            with signature_host_stage(16 + index):
+                _, body = read_role(p, 128 * MIB, True)
+                need(bytes_id(body) == identity)
+                bodies[name] = body
+    with signature_host_stage(21):
+        sig = bodies[SIGNATURE_HOST_ROLES[1]]
+        mask = bodies[SIGNATURE_HOST_ROLES[2]]
+        signum = bodies[SIGNATURE_HOST_ROLES[3]]
+        prctl = bodies[SIGNATURE_HOST_ROLES[4]]
+    with signature_host_stage(22):
+        shape = [
+            re.search(pattern, sig)
+            for pattern in (
+                rb"__sighandler_t\s+sa_handler\s*;",
+                rb"__sigset_t\s+sa_mask\s*;",
+                rb"int\s+sa_flags\s*;",
+                rb"void\s*\(\*sa_restorer\)\s*\(void\)\s*;",
+            )
+        ]
+        need(all(shape) and [row.start() for row in shape] == sorted({row.start() for row in shape}))
+    with signature_host_stage(23):
+        need(len(sig) < 65536 and re.search(rb"(?m)^\s*#\s*define\s+SA_NOCLDWAIT\s+2\b", sig))
+    with signature_host_stage(24):
+        need(
+            b"1024 / (8 * sizeof (unsigned long int))" in mask
+            and re.search(rb"unsigned\s+long\s+int\s+__val\[_SIGSET_NWORDS\]\s*;", mask)
         )
-    ]
-    need(
-        all(shape)
-        and [row.start() for row in shape] == sorted({row.start() for row in shape})
-        and len(sig) < 65536
-        and re.search(rb"(?m)^\s*#\s*define\s+SA_NOCLDWAIT\s+2\b", sig)
-        and b"1024 / (8 * sizeof (unsigned long int))" in mask
-        and re.search(rb"unsigned\s+long\s+int\s+__val\[_SIGSET_NWORDS\]\s*;", mask)
-        and re.search(rb"(?m)^\s*#\s*define\s+SIGCHLD\s+17\b", signum)
-        and re.search(rb"(?m)^\s*#\s*define\s+PR_SET_CHILD_SUBREAPER\s+36\b", prctl)
-        and re.search(rb"(?m)^\s*#\s*define\s+PR_GET_CHILD_SUBREAPER\s+37\b", prctl)
-    )
+    with signature_host_stage(25):
+        need(re.search(rb"(?m)^\s*#\s*define\s+SIGCHLD\s+17\b", signum))
+    with signature_host_stage(26):
+        need(re.search(rb"(?m)^\s*#\s*define\s+PR_SET_CHILD_SUBREAPER\s+36\b", prctl))
+    with signature_host_stage(27):
+        need(re.search(rb"(?m)^\s*#\s*define\s+PR_GET_CHILD_SUBREAPER\s+37\b", prctl))
     return python, (str(python), py_pin, stamp(pst), pst.st_mode, pst.st_uid), roles
 
 
@@ -2164,12 +2191,12 @@ def main():
     actors_test.TEST_NATIVE = native
     before_tests = inventory(verified, 32, 4 * MIB)
     actor_suite = unittest.defaultTestLoader.loadTestsFromModule(actors_test)
-    need(actor_suite.countTestCases() == 20)
+    need(actor_suite.countTestCases() == 22)
     actor_stream = io.StringIO()
     actor_result = unittest.TextTestRunner(stream=actor_stream, verbosity=2).run(actor_suite)
     write_owned(root / "receipts" / "actor-tests.txt", actor_stream.getvalue().encode("utf-8"))
     need(
-        actor_result.testsRun == 20
+        actor_result.testsRun == 22
         and actor_result.wasSuccessful()
         and not actor_result.skipped
         and inventory(verified, 32, 4 * MIB) == before_tests

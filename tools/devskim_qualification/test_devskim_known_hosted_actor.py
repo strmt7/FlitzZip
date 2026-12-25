@@ -67,6 +67,33 @@ class FakeResponse(io.BytesIO):
 
 
 class KnownHostedActorTests(unittest.TestCase):
+    def test_signature_host_checkpoint_diagnostic_closed(self):
+        for checkpoint in range(1, 28):
+            with self.subTest(checkpoint=checkpoint), mock.patch("builtins.print") as emitter:
+                with actor.signature_host_stage(checkpoint):
+                    pass
+                emitter.assert_not_called()
+                private = ValueError("private input must not be emitted")
+                with self.assertRaises(ValueError) as caught, actor.signature_host_stage(checkpoint):
+                    raise private
+                self.assertIs(caught.exception, private)
+                emitter.assert_called_once_with(
+                    f"DEVSKIM_SIGNATURE_HOST_SNAPSHOT_R2 state=HOLD checkpoint={checkpoint:02d}", flush=True
+                )
+        for invalid in (False, True, 0, 28, -1, 1.0, "1", None):
+            with self.subTest(invalid=invalid), mock.patch("builtins.print") as emitter:
+                with self.assertRaises(ValueError), actor.signature_host_stage(invalid):
+                    self.fail("invalid checkpoint entered")
+                emitter.assert_not_called()
+
+    def test_signature_host_snapshot_first_resolve_failure_is_typed(self):
+        private = OSError("private path must not be emitted")
+        with mock.patch.object(actor.Path, "resolve", side_effect=private), mock.patch("builtins.print") as emitter:
+            with self.assertRaises(OSError) as caught:
+                actor.signature_host_snapshot()
+            self.assertIs(caught.exception, private)
+            emitter.assert_called_once_with("DEVSKIM_SIGNATURE_HOST_SNAPSHOT_R2 state=HOLD checkpoint=01", flush=True)
+
     def test_signature_lifecycle_first_cause_is_sticky(self):
         state = actor.SignatureLife()
         self.assertEqual(state.first, "NONE")
