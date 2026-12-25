@@ -1,6 +1,7 @@
 """Publish location-only TruffleHog findings without retaining secret-bearing records."""
 
 import argparse
+import ast
 import gzip
 import hashlib
 import io
@@ -315,6 +316,77 @@ def canonical_git_path(path: str) -> bool:
     )
 
 
+# This is an independently reviewed original negative proxy-route test role.
+# A matching literal is never a review, dismissal, or credential-validity verdict.
+URI_FIXTURE_PATH = "tools/test_semgrep_security3_qualification.py"
+URI_FIXTURE_BODY = (29229, "986428a3babba903cedcea55fc86425bcfeefc6026181058b756bf88bfca7589")
+URI_FIXTURE_METHOD = (784, "763031b6cc5aaa7981ba5ac3d9f86544b2904826ec158b6409ea637b6b84b4db")
+URI_FIXTURE_STATE = "EXACT_AUTHORED_NEGATIVE_CONTROL"
+
+
+def exact_fixture_literal(body: bytes, literal: bytes, line: int | None) -> bool:
+    # Private inert syntax only, never import or evaluate the candidate source.
+    if not 0 < len(body) <= 128 * 1024 or not literal or body.count(literal) != 1:
+        return False
+    try:
+        tree = ast.parse(body.decode("utf-8", "strict"))
+        if sum(1 for _ in ast.walk(tree)) > 50000:
+            return False
+        classes = [
+            node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == "QualificationPureTests"
+        ]
+        if len(classes) != 1:
+            return False
+        functions = [
+            node
+            for node in classes[0].body
+            if isinstance(node, ast.FunctionDef) and node.name == "test_route_admission_without_network"
+        ]
+        if len(functions) != 1:
+            return False
+        function = functions[0]
+        if function.end_lineno is None:
+            return False
+        method = b"".join(body.splitlines(keepends=True)[function.lineno - 1 : function.end_lineno])
+        if (len(method), hashlib.sha256(method).hexdigest()) != URI_FIXTURE_METHOD:
+            return False
+        # The exact authored method contains four bad routes. Only the
+        # third one, the explicit HTTPS userinfo rejection, is this control.
+        if len(function.body) != 4 or not isinstance(function.body[2], ast.For):
+            return False
+        loop = function.body[2]
+        if not isinstance(loop.iter, ast.Tuple) or len(loop.iter.elts) != 4:
+            return False
+        route = loop.iter.elts[2]
+        if not isinstance(route, ast.Dict) or len(route.keys) != 1 or len(route.values) != 1:
+            return False
+        key, value = route.keys[0], route.values[0]
+        if (
+            not isinstance(key, ast.Constant)
+            or key.value != "https"
+            or not isinstance(value, ast.Constant)
+            or type(value.value) is not str
+            or value.value.encode("utf-8") != literal
+        ):
+            return False
+        return line is None or (
+            type(line) is int and value.end_lineno is not None and value.lineno <= line <= value.end_lineno
+        )
+    except (SyntaxError, ValueError, UnicodeError, RecursionError):
+        return False
+
+
+def authored_uri_fixture(path: str, historic: bytes, current: bytes, literal: bytes, line: int) -> str:
+    if (
+        path == URI_FIXTURE_PATH
+        and (len(current), hashlib.sha256(current).hexdigest()) == URI_FIXTURE_BODY
+        and exact_fixture_literal(historic, literal, line)
+        and exact_fixture_literal(current, literal, None)
+    ):
+        return URI_FIXTURE_STATE
+    return "UNASSESSED"
+
+
 def uri_source_path_shape(path: str) -> str:
     """Classify path structure, not the content or authority of a source role."""
     if not canonical_git_path(path):
@@ -550,6 +622,7 @@ class UnresolvedSourceReceipt:
             "uri_structure": "UNASSESSED",
             "uri_host_class": "UNASSESSED",
             "uri_source_path_shape": "UNASSESSED",
+            "uri_fixture_identity": "UNASSESSED",
         }
         self.rows.append(row)
         try:
@@ -575,7 +648,8 @@ class UnresolvedSourceReceipt:
             elif current is None:
                 row["literal_state"] = "HISTORICAL_DIRECT_PATH_ABSENT"
             elif current[1] == "blob":
-                present = historic == current or literal in self.blob(current)
+                new = old if historic == current else self.blob(current)
+                present = literal in new
                 row["literal_state"] = "BOTH_DIRECT" if present else "HISTORICAL_ONLY_DIRECT"
             if row["detector_id"] == 17 and row["literal_state"] in (
                 "BOTH_DIRECT",
@@ -584,6 +658,14 @@ class UnresolvedSourceReceipt:
             ):
                 row["uri_structure"], row["uri_host_class"] = uri_literal_structure(literal)
                 row["uri_source_path_shape"] = uri_source_path_shape(path)
+                if (
+                    row["literal_state"] == "BOTH_DIRECT"
+                    and not row["verified"]
+                    and row["uri_structure"] == "HTTP_USER_AND_PASSWORD"
+                    and row["uri_host_class"] == "RESERVED_NAME"
+                    and row["uri_source_path_shape"] == "TEST_PATH_SHAPE"
+                ):
+                    row["uri_fixture_identity"] = authored_uri_fixture(path, old, new, literal, source["line"])
         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
             # Preserve the original unresolved review verdict; no raw path,
             # object identity, value or exception is ever serialized.
@@ -595,10 +677,11 @@ class UnresolvedSourceReceipt:
             for row in self.rows:
                 row["current_state"] = row["literal_state"] = "UNASSESSED"
                 row["uri_structure"] = row["uri_host_class"] = row["uri_source_path_shape"] = "UNASSESSED"
+                row["uri_fixture_identity"] = "UNASSESSED"
         if self.total != self.review.total - self.review.reviewed:
             raise ValueError("Unresolved source observation count differs")
         report = {
-            "schema": 2,
+            "schema": 3,
             "head_stable": stable,
             "total_unresolved": self.total,
             "omitted": self.total - len(self.rows),

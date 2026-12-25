@@ -811,7 +811,7 @@ jobs:
                   "schema", "head_stable", "total_unresolved", "omitted", "rows",
               }:
                   reject()
-              if type(report["schema"]) is not int or report["schema"] != 2 or type(report["head_stable"]) is not bool:
+              if type(report["schema"]) is not int or report["schema"] != 3 or type(report["head_stable"]) is not bool:
                   reject()
               if number(report["total_unresolved"], 100000) != unresolved or not isinstance(report["rows"], list):
                   reject()
@@ -825,7 +825,7 @@ jobs:
                       "known_review_path", "known_review_cohort_mask", "known_review_line", "known_review_digest",
                       "literal_admitted",
                       "current_state", "literal_state",
-                      "uri_structure", "uri_host_class", "uri_source_path_shape",
+                      "uri_structure", "uri_host_class", "uri_source_path_shape", "uri_fixture_identity",
                   }:
                       reject()
                   detector = number(row["detector_id"], (1 << 63) - 1)
@@ -876,6 +876,14 @@ jobs:
                                          "HTTP_OTHER_USERINFO") or host not in (
                               "LOOPBACK", "RESERVED_NAME", "DOCUMENTATION_ADDRESS", "OTHER_HOST"):
                           reject()
+                  fixture = row["uri_fixture_identity"]
+                  if fixture not in ("UNASSESSED", "EXACT_AUTHORED_NEGATIVE_CONTROL"):
+                      reject()
+                  if fixture == "EXACT_AUTHORED_NEGATIVE_CONTROL" and not (
+                          admitted_uri and literal == "BOTH_DIRECT" and not row["verified"]
+                          and row["source_group"] == "tools" and shape == "HTTP_USER_AND_PASSWORD"
+                          and host == "RESERVED_NAME" and path_shape == "TEST_PATH_SHAPE"):
+                      reject()
                   bucket = seen_detectors.setdefault(detector, [0, 0, 0])
                   bucket[0] += 1
                   bucket[1] += int(row["verified"])
