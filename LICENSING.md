@@ -103,3 +103,23 @@ independently applicable rights and third-party terms remain unchanged. No
 permission to distribute linked or otherwise combined artifacts contrary to
 their applicable terms is implied. These files are original research source,
 not a released FlitzZip archive method, replacement reader or shipping target.
+
+## First publication of additional classic WIM stored-resource research source
+
+Under the same [Flitz Noncommercial Source License 1.0](LICENSES/Flitz-Noncommercial-1.0.txt),
+Efstratios Mitridis makes available only the newly authored, copyrightable
+original expression he owns in these exact files:
+
+- [`tools/research/classic_wim_reference/wim_classic_chunk_verify.hpp`](tools/research/classic_wim_reference/wim_classic_chunk_verify.hpp)
+- [`tools/research/classic_wim_reference/wim_classic_chunk_verify_tests.cpp`](tools/research/classic_wim_reference/wim_classic_chunk_verify_tests.cpp)
+
+This addition is limited to the specified original research expression. It
+does not claim ownership of algorithms, legacy digest or format facts,
+standards, independent source or fixtures, data, evidence, historical grants,
+third-party material, existing application code or prior independent WIM
+reference components. It grants no patent, trademark or third-party runtime
+rights. Existing AGPL, independently applicable rights and third-party terms
+remain unchanged. No permission to distribute linked or otherwise combined
+artifacts contrary to their applicable terms is implied. These files are
+research source, not a released FlitzZip method, replacement WIM decoder,
+native interoperability proof or shipping target.
