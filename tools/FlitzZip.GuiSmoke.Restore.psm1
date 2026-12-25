@@ -14,6 +14,7 @@ function Initialize-GuiRestoreClient {
     # its implementation assembly with Add-Type's newer System.Runtime refs.
     Add-Type -Namespace FlitzZip.Smoke -Name RestoreClient -MemberDefinition @'
 [System.Runtime.InteropServices.DllImport("oleacc.dll")]
+[System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
 private static extern int AccessibleObjectFromWindow(System.IntPtr window, uint id, ref System.Guid iid,
     out System.IntPtr result);
 
@@ -65,18 +66,15 @@ private static object Open(System.IntPtr window, InterfaceContract contract) {
     if (hr != 0 || result == System.IntPtr.Zero)
         throw new System.InvalidOperationException("MSAA did not return the requested IAccessible interface.");
 
-    object client = null;
     try {
-        // The native API returns one interface reference. GetObjectForIUnknown
-        // acquires the managed wrapper reference separately.
-        client = System.Runtime.InteropServices.Marshal.GetObjectForIUnknown(result);
+        // The successful native call gives this code one interface reference.
+        // Release that raw reference exactly once, even if wrapper acquisition
+        // or its contract check fails. The managed RCW may be shared; let the
+        // runtime govern its reference rather than invalidating another owner.
+        var client = System.Runtime.InteropServices.Marshal.GetObjectForIUnknown(result);
         if (!System.Runtime.InteropServices.Marshal.IsComObject(client) || !contract.Type.IsInstanceOfType(client))
             throw new System.InvalidOperationException("MSAA did not expose the loaded IAccessible interface.");
         return client;
-    } catch {
-        if (client != null && System.Runtime.InteropServices.Marshal.IsComObject(client))
-            System.Runtime.InteropServices.Marshal.ReleaseComObject(client);
-        throw;
     } finally { System.Runtime.InteropServices.Marshal.Release(result); }
 }
 
@@ -89,17 +87,25 @@ private static object ReadGetter(System.Reflection.MethodInfo getter, object cli
     }
 }
 
+private static int CheckedChildCount(int count) {
+    // The smoke fixture is small. A broken or hostile provider must not
+    // expand this diagnostic traversal without an independently admitted bound.
+    if (count < 0 || count > 4096)
+        throw new System.InvalidOperationException("MSAA child count is outside the smoke diagnostic bound.");
+    return count;
+}
+
 public static string Describe(System.IntPtr window, System.Type type) {
     var contract = new InterfaceContract(type);
     var client = Open(window, contract);
     try {
         var summary = new System.Text.StringBuilder((string)ReadGetter(contract.Name, client, 0));
-        int count = (int)ReadGetter(contract.ChildCount, client);
+        int count = CheckedChildCount((int)ReadGetter(contract.ChildCount, client));
         summary.AppendFormat(" ({0} children)", count);
         for (int id = 1; id <= System.Math.Min(count, 5); ++id)
             summary.Append(" | ").Append((string)ReadGetter(contract.Name, client, id));
         return summary.ToString();
-    } finally { System.Runtime.InteropServices.Marshal.ReleaseComObject(client); }
+    } finally { System.GC.KeepAlive(client); }
 }
 
 public static void RequireCombo(System.IntPtr window, System.Type type, string name, string value,
@@ -108,18 +114,20 @@ public static void RequireCombo(System.IntPtr window, System.Type type, string n
     var contract = new InterfaceContract(type);
     var client = Open(window, contract);
     try {
-        int count = (int)ReadGetter(contract.ChildCount, client);
+        int count = CheckedChildCount((int)ReadGetter(contract.ChildCount, client));
         for (int id = 1; id <= count; ++id) {
-            if (!System.String.Equals((string)ReadGetter(contract.Name, client, id), name, System.StringComparison.Ordinal)) continue;
+            if (!System.String.Equals((string)ReadGetter(contract.Name, client, id), name,
+                System.StringComparison.Ordinal)) continue;
             int state = System.Convert.ToInt32(ReadGetter(contract.State, client, id));
             int expected = (enabled ? 0 : Unavailable) | (expanded ? Expanded : Collapsed);
             if (System.Convert.ToInt32(ReadGetter(contract.Role, client, id)) == ComboBox &&
                 (state & (Unavailable | Expanded | Collapsed)) == expected &&
-                System.String.Equals((string)ReadGetter(contract.Value, client, id), value, System.StringComparison.Ordinal)) return;
+                System.String.Equals((string)ReadGetter(contract.Value, client, id), value,
+                    System.StringComparison.Ordinal)) return;
             throw new System.InvalidOperationException("MSAA reported the wrong role, state or value for '" + name + "'.");
         }
         throw new System.InvalidOperationException("MSAA did not expose '" + name + "'.");
-    } finally { System.Runtime.InteropServices.Marshal.ReleaseComObject(client); }
+    } finally { System.GC.KeepAlive(client); }
 }
 
 '@
