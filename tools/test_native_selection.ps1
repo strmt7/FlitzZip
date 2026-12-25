@@ -123,7 +123,11 @@ $ransExpected = @('gpu_rans_reader_independent_payloads_and_segment_resets',
 $privateNeutronExpected = @('private_neutron_complete_frame_limit_keeps_incumbent_on_tie',
     'private_neutron_strict_complete_improvement_requires_exact_cold_readback',
     'private_neutron_winning_candidate_damage_or_source_mismatch_fails_closed',
-    'private_neutron_used_scratch_cannot_modify_original_candidate_or_guards')
+    'private_neutron_used_scratch_cannot_modify_original_candidate_or_guards',
+    'private_neutron_cpu_rans_encoder_matches_independent_existing_wire',
+    'private_neutron_cpu_rans_complete_frame_ties_and_cold_readback',
+    'private_neutron_cpu_rans_admission_precedes_callbacks_and_scratch_writes',
+    'private_neutron_cpu_rans_all_legal_singleton_profiles_and_maximum_extent')
 $ransDeviceExpected = @('gpu_rans_kernel_independent_frames_and_full_width_models',
     'gpu_rans_kernel_all_options_and_maximum_segment_work',
     'gpu_rans_kernel_rejects_uncontained_and_unbounded_plans',
@@ -145,10 +149,12 @@ foreach ($source in @('src/core/rans_block.cpp', 'src/core/rans_block.hpp', 'tes
         'private-neutron-cpu' -in $rans.components -and
         (($rans.tests | Sort-Object) -join '|') -ceq (($expected | Sort-Object) -join '|')) 'shared reader and fixture changes retain every CPU and required-HIP consumer'
 }
-$privateNeutron = Get-FlitzZipNativeTestSelection -Paths @('src/core/private_neutron_rans_trial.hpp')
-Assert-NativeSelection ($privateNeutron.mode -ceq 'component' -and !$privateNeutron.requireHip -and
-    ($privateNeutron.components -join '|') -ceq 'private-neutron-cpu' -and
-    (($privateNeutron.tests | Sort-Object) -join '|') -ceq (($privateNeutronExpected | Sort-Object) -join '|')) 'private CPU complete-frame header selects every private consumer without HIP'
+foreach ($source in @('src/core/private_neutron_rans_trial.hpp', 'src/core/private_neutron_rans_encoder.hpp')) {
+    $privateNeutron = Get-FlitzZipNativeTestSelection -Paths @($source)
+    Assert-NativeSelection ($privateNeutron.mode -ceq 'component' -and !$privateNeutron.requireHip -and
+        ($privateNeutron.components -join '|') -ceq 'private-neutron-cpu' -and
+        (($privateNeutron.tests | Sort-Object) -join '|') -ceq (($privateNeutronExpected | Sort-Object) -join '|')) 'private CPU complete-frame and encoder headers select every private consumer without HIP'
+}
 $ransTestSource = Get-FlitzZipNativeTestSelection -Paths @('tests/cpp/test_rans_block.cpp')
 Assert-NativeSelection ($ransTestSource.mode -ceq 'component' -and !$ransTestSource.requireHip -and
     (($ransTestSource.tests | Sort-Object) -join '|') -ceq ((@($ransExpected + $privateNeutronExpected) | Sort-Object) -join '|')) 'direct reader test-source edits retain all stock and private CPU registrations'

@@ -124,7 +124,8 @@ function Get-FlitzZipNativeTestSelection {
                'src/core/rans_block.cpp', 'src/core/rans_block.hpp', 'src/core/byte_region.hpp', 'tests/cpp/rans_fixtures.hpp')
            rules = @(@{ source = 'tests/cpp/test_rans_block.cpp'; pattern = '^gpu_rans_reader_' }) },
         @{ id = 'private-neutron-cpu'; requireHip = $false; paths = @(
-               'src/core/private_neutron_rans_trial.hpp', 'src/core/rans_block.cpp', 'src/core/rans_block.hpp',
+               'src/core/private_neutron_rans_trial.hpp', 'src/core/private_neutron_rans_encoder.hpp',
+               'src/core/rans_block.cpp', 'src/core/rans_block.hpp',
                'src/core/byte_region.hpp', 'tests/cpp/rans_fixtures.hpp')
            rules = @(@{ source = 'tests/cpp/test_rans_block.cpp'; pattern = '^private_neutron_' }) },
         @{ id = 'rans-device'; requireHip = $true; paths = @(

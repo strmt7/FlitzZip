@@ -1,15 +1,25 @@
 # Compact Entropy Extension Design
 
-This is the approved design for a Neutron-only GPU rANS candidate, proposed as
-native block kind 14 (`GpuRans`) with minimum archive version 12. It is not yet
-enabled in the application. The current [native format contract](native-flzip-format.md)
-continues to describe the representations actually supported by production.
+This preserves the historical design for a Neutron-only GPU rANS candidate,
+which originally proposed native block kind 14 (`GpuRans`) and archive version
+12. **Those proposed identifiers are superseded, not available or assigned.**
+Production already assigns kinds 14, 15 and 16 to `CpuStructured`, `CpuLzma2`
+and `CpuPpmd` with minimum archive versions 12, 13 and 14 respectively. No
+new identifier is reserved by this document. The current [native format
+contract](native-flzip-format.md) describes the actual production formats.
+
+The private CPU encoder uses the same admitted integer payload grammar as the
+existing private GPU encoder, against a caller-supplied complete-frame
+incumbent and separate readback workspace. It does not activate a writer,
+assign a wire kind/version or provide an automatic CPU fallback. A future
+protocol decision must preserve every existing meaning and pass reader,
+writer, composition, CRC, resource, CPU/device-byte parity and adoption gates.
 
 The extension replaces a fixed-size Huffman lookup with sparse integer models.
 Whether that reduces a complete archive depends on its models, segment states,
 offsets and payload. Adoption requires representative size evidence in addition
 to independent correctness. Numeric efforts 1–9 retain their current behavior;
-CPU reference code must never become a Neutron compression fallback.
+CPU reference or private qualification code must not become an automatic Neutron compression fallback.
 
 ## Payload
 
@@ -54,7 +64,7 @@ floor and largest remainders, resolving equal remainders by ascending symbol.
 Readers validate positive distributions and exact sums; they do not reconstruct
 the writer's histogram or assume its particular normalization procedure.
 
-## Compatibility and composition
+## Historical proposed compatibility and composition (not a current protocol)
 
 Versions 1–11, their signatures, layouts and reserved bytes remain unchanged.
 Version 12 requires an updated reader. A losing candidate retains the previous
@@ -285,7 +295,7 @@ and isolated final-state-omission controls qualify their actual source identitie
 The component does not yet change public archive admission. Integrated GPU
 model/stream production, resource accounting, archive reader dispatch and a direct
 malformed-input fuzz entry still require integration before public kind/version
-support. Neutron compression remains GPU-only; no CPU encoder is supplied.
+support. At the time of this original proposal, Neutron compression was GPU-only. The later private CPU encoder remains a qualification component, not a production fallback.
 
 ### Private device reader component
 
