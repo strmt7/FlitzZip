@@ -1,0 +1,561 @@
+{
+  "schema": 1,
+  "scope": "Exact source/build inputs for private Linux x64 CP314 full local Pillow 13.0.0+flitzzip.security1 wheel qualification. All 61 roles have independently observed strong SHA-256 from current exact inert acquisition/official primary raw text and prior actual retained publisher objects. No network during build, no fallback, distribution, production lock or advisory closure.",
+  "release": "293218ad059d994baf1777d882911bed6a49704a",
+  "cacheCommit": "93950a8f9ada1165a4ab8c719326d5017e3f6c72",
+  "multibuildCommit": "c893f305c6066b6d940e10d3333be8cb27fa3947",
+  "image": "quay.io/pypa/manylinux_2_28_x86_64@sha256:4131ddd7acb9c6c966af02fe7e71edc51e078c2d41f475966697676430bfa2ae",
+  "sourceDateEpoch": 1792181155,
+  "roles": [
+    {
+      "name": "cache/2.3.3.tar.gz",
+      "url": "https://raw.githubusercontent.com/python-pillow/pillow-depends/93950a8f9ada1165a4ab8c719326d5017e3f6c72/2.3.3.tar.gz",
+      "bytes": 2447397,
+      "sha256": "f9c65aa9c852eb8255b636fd9f07ce1c406f061ec19a2e7d508b318ca0c907d1",
+      "provenance": {
+        "git": "b84948cae31d607b990614764be0932c3a0c8e17",
+        "gitTree": null
+      }
+    },
+    {
+      "name": "cache/brotli-1.2.0.tar.gz",
+      "url": "https://raw.githubusercontent.com/python-pillow/pillow-depends/93950a8f9ada1165a4ab8c719326d5017e3f6c72/brotli-1.2.0.tar.gz",
+      "bytes": 646315,
+      "sha256": "816c96e8e8f193b40151dad7e8ff37b1221d019dbcb9c35cd3fadbfe6477dfec",
+      "provenance": {
+        "git": "d697d11621d3c1f8a96a63ae6bd7758dfa102f10",
+        "gitTree": null
+      }
+    },
+    {
+      "name": "cache/bzip2-1.0.8.tar.gz",
+      "url": "https://raw.githubusercontent.com/python-pillow/pillow-depends/93950a8f9ada1165a4ab8c719326d5017e3f6c72/bzip2-1.0.8.tar.gz",
+      "bytes": 810029,
+      "sha256": "ab5a03176ee106d3f0fa90e381da478ddae405918153cca248e682cd0c4a2269",
+      "provenance": {
+        "git": "985da4c34e4bcab886f49921eb486bae6f868609",
+        "gitTree": null
+      }
+    },
+    {
+      "name": "cache/freetype-2.14.3.tar.gz",
+      "url": "https://raw.githubusercontent.com/python-pillow/pillow-depends/93950a8f9ada1165a4ab8c719326d5017e3f6c72/freetype-2.14.3.tar.gz",
+      "bytes": 4134916,
+      "sha256": "e61b31ab26358b946e767ed7eb7f4bb2e507da1cfefeb7a8861ace7fd5c899a1",
+      "provenance": {
+        "git": "c5a0f6cec655dc684c8ade358c3de5fb250468dc",
+        "gitTree": null
+      }
+    },
+    {
+      "name": "cache/harfbuzz-14.5.0.tar.xz",
+      "url": "https://raw.githubusercontent.com/python-pillow/pillow-depends/93950a8f9ada1165a4ab8c719326d5017e3f6c72/harfbuzz-14.5.0.tar.xz",
+      "bytes": 20262956,
+      "sha256": "b7132e148358a45185c9feafd049dbaf243649d3c44414b3534d9c95d18592b9",
+      "provenance": {
+        "git": "a01710ecba5248a5bc33917efd6a8ed77f8f8ec7",
+        "gitTree": null
+      }
+    },
+    {
+      "name": "cache/lcms2-2.19.1.tar.gz",
+      "url": "https://raw.githubusercontent.com/python-pillow/pillow-depends/93950a8f9ada1165a4ab8c719326d5017e3f6c72/lcms2-2.19.1.tar.gz",
+      "bytes": 5728743,
+      "sha256": "bfc54f7bab59fbc921012014a8032e4cba4abd46db47d46b76416a8c0b2815c8",
+      "provenance": {
+        "git": "3139a3ea850a30d9ef2e771d11eff1fa48668c2e",
+        "gitTree": null
+      }
+    },
+    {
+      "name": "cache/libavif-1.4.2.tar.gz",
+      "url": "https://raw.githubusercontent.com/python-pillow/pillow-depends/93950a8f9ada1165a4ab8c719326d5017e3f6c72/libavif-1.4.2.tar.gz",
+      "bytes": 14665927,
+      "sha256": "2b645287340ba5a631d268b551dc2d72bd73ac33335962dd36dcdb6d8366921d",
+      "provenance": {
+        "git": "b714d7e7ba93df87a8ac7b7badb36511f2ca1ba0",
+        "gitTree": null
+      }
+    },
+    {
+      "name": "cache/libjpeg-turbo-3.2.0.tar.gz",
+      "url": "https://raw.githubusercontent.com/python-pillow/pillow-depends/93950a8f9ada1165a4ab8c719326d5017e3f6c72/libjpeg-turbo-3.2.0.tar.gz",
+      "bytes": 2537858,
+      "sha256": "6f30092cef9fb839779646608f4ee14ae3cbac989c47fa05e841b0841f09878e",
+      "provenance": {
+        "git": "da89ca4d03a11274db81937c3471db23f3528723",
+        "gitTree": null
+      }
+    },
+    {
+      "name": "cache/libpng-1.6.58.tar.gz",
+      "url": "https://raw.githubusercontent.com/python-pillow/pillow-depends/93950a8f9ada1165a4ab8c719326d5017e3f6c72/libpng-1.6.58.tar.gz",
+      "bytes": 1592190,
+      "sha256": "a9d4df463d36a6e5f9c29bd6f4967312d17e996c1854f3511f833924eb1993cf",
+      "provenance": {
+        "git": "e6c495b4429e08aabca03c4148e0789099115806",
+        "gitTree": null
+      }
+    },
+    {
+      "name": "cache/libwebp-1.6.0.tar.gz",
+      "url": "https://raw.githubusercontent.com/python-pillow/pillow-depends/93950a8f9ada1165a4ab8c719326d5017e3f6c72/libwebp-1.6.0.tar.gz",
+      "bytes": 4296070,
+      "sha256": "e4ab7009bf0629fd11982d4c2aa83964cf244cffba7347ecd39019a9e38c4564",
+      "provenance": {
+        "git": "3e708848538a344cf6cb263976593e703fab11aa",
+        "gitTree": null
+      }
+    },
+    {
+      "name": "cache/libxcb-1.17.0.tar.gz",
+      "url": "https://raw.githubusercontent.com/python-pillow/pillow-depends/93950a8f9ada1165a4ab8c719326d5017e3f6c72/libxcb-1.17.0.tar.gz",
+      "bytes": 661593,
+      "sha256": "2c69287424c9e2128cb47ffe92171e10417041ec2963bceafb65cb3fcf8f0b85",
+      "provenance": {
+        "git": "e0c1d2499a480e446c7b0f18f60feeed532b418e",
+        "gitTree": null
+      }
+    },
+    {
+      "name": "cache/nasm-3.02.tar.gz",
+      "url": "https://raw.githubusercontent.com/python-pillow/pillow-depends/93950a8f9ada1165a4ab8c719326d5017e3f6c72/nasm-3.02.tar.gz",
+      "bytes": 2581529,
+      "sha256": "f504227b2f529e658d41629075f0503b38d67d790af345f34eba4af60c6a5998",
+      "provenance": {
+        "git": "d2ade4c914d866a329195269241e5c75285f6e0f",
+        "gitTree": null
+      }
+    },
+    {
+      "name": "cache/v2.5.4.tar.gz",
+      "url": "https://raw.githubusercontent.com/python-pillow/pillow-depends/93950a8f9ada1165a4ab8c719326d5017e3f6c72/v2.5.4.tar.gz",
+      "bytes": 2157028,
+      "sha256": "a695fbe19c0165f295a8531b1e4e855cd94d0875d2f88ec4b61080677e27188a",
+      "provenance": {
+        "git": "bd1329ee557ad2c4953d4a7ba1f6ec66eb58919a",
+        "gitTree": null
+      }
+    },
+    {
+      "name": "cache/tiff-4.7.2.tar.gz",
+      "url": "https://raw.githubusercontent.com/python-pillow/pillow-depends/93950a8f9ada1165a4ab8c719326d5017e3f6c72/tiff-4.7.2.tar.gz",
+      "bytes": 4083368,
+      "sha256": "672bd7d10aee4606171afb864f3570b83340f6a33e2c186dc0512f7145ffdf6a",
+      "provenance": {
+        "git": "0459d1d97edb81f96c04263a867d02335b02fc05",
+        "gitTree": null
+      }
+    },
+    {
+      "name": "cache/xcb-proto-1.17.0.tar.gz",
+      "url": "https://raw.githubusercontent.com/python-pillow/pillow-depends/93950a8f9ada1165a4ab8c719326d5017e3f6c72/xcb-proto-1.17.0.tar.gz",
+      "bytes": 206094,
+      "sha256": "392d3c9690f8c8202a68fdb89c16fd55159ab8d65000a6da213f4a1576e97a16",
+      "provenance": {
+        "git": "fc43cdc2713f94ae7813168f3cb329cb66a03b47",
+        "gitTree": null
+      }
+    },
+    {
+      "name": "cache/xz-5.8.4.tar.gz",
+      "url": "https://raw.githubusercontent.com/python-pillow/pillow-depends/93950a8f9ada1165a4ab8c719326d5017e3f6c72/xz-5.8.4.tar.gz",
+      "bytes": 2799797,
+      "sha256": "0014c7886930454fe8bd4228665b51af55eeae560ea135c9c4cd33f55b2591d9",
+      "provenance": {
+        "git": "6cf3833c1920eea812605a11742d4911aa70c526",
+        "gitTree": null
+      }
+    },
+    {
+      "name": "cache/zstd-1.5.7.tar.gz",
+      "url": "https://raw.githubusercontent.com/python-pillow/pillow-depends/93950a8f9ada1165a4ab8c719326d5017e3f6c72/zstd-1.5.7.tar.gz",
+      "bytes": 2434947,
+      "sha256": "eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3",
+      "provenance": {
+        "git": "1f79ac5b11527957cbe5ea35da05d1efff46b14d",
+        "gitTree": null
+      }
+    },
+    {
+      "name": "nested/aom.tar.gz",
+      "url": "https://aomedia.googlesource.com/aom/+archive/03087864cf4bea6abb0d28f95cf7843511413d8f.tar.gz",
+      "bytes": 6438134,
+      "sha256": "4387bb40cc7124b4c9161810d6c10800a0a227b2f9d558966327269b4043f347",
+      "provenance": {
+        "git": null,
+        "gitTree": "cdf510ea9068cb14b11231db6257198990a5f8df"
+      }
+    },
+    {
+      "name": "nested/libyuv.tar.gz",
+      "url": "https://chromium.googlesource.com/libyuv/libyuv/+archive/644251f252a84bf8ce91ff0aca86a9b16b069ab8.tar.gz",
+      "bytes": 598461,
+      "sha256": "b0839a529db85c4a0eb396b4e12e1f2179febebf97e90b0580ac31549734aeb3",
+      "provenance": {
+        "git": null,
+        "gitTree": "ba22b636166dc16532fcc9d5a9524117432d1782"
+      }
+    },
+    {
+      "name": "nested/dav1d-1.5.3.tar.xz",
+      "url": "https://download.videolan.org/pub/videolan/dav1d/1.5.3/dav1d-1.5.3.tar.xz",
+      "bytes": 1022836,
+      "sha256": "732010aa5ef461fa93355ed2c6c5fedb48ddc4b74e697eaabe8907eaeb943011",
+      "provenance": {
+        "git": null,
+        "gitTree": null
+      }
+    },
+    {
+      "name": "wheelhouse/meson-1.12.1-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/57/99/36cd25f9598eef70db97577440a70a360af505f6f01c2338a18d1556079c/meson-1.12.1-py3-none-any.whl",
+      "bytes": 1108668,
+      "sha256": "930bc7542cbd9f57009e182fd014eba48cf1a0180a7b9006d2d32d8f168d8b02",
+      "provenance": {
+        "git": null,
+        "gitTree": null
+      }
+    },
+    {
+      "name": "wheelhouse/ninja-1.13.2-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+      "url": "https://files.pythonhosted.org/packages/6e/53/ebfed7b689c338dd8ebeec9c0730c8d56821292f14e2536e5f3ef1a05744/ninja-1.13.2-py3-none-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+      "bytes": 183365,
+      "sha256": "65a24341b5ac09fcadcc37082660be40a94174e51a937fabf6e2cae26225fa2c",
+      "provenance": {
+        "git": null,
+        "gitTree": null
+      }
+    },
+    {
+      "name": "release/.github/dependencies.json",
+      "url": "https://raw.githubusercontent.com/python-pillow/Pillow/293218ad059d994baf1777d882911bed6a49704a/.github/dependencies.json",
+      "bytes": 376,
+      "sha256": "63413d6dccf72367fc4c04c2560999e7a40ea14cf226dcc995d238cf3d25533b",
+      "provenance": {
+        "git": "989997da27b88936a9b8a5955fa67bf9441ad45a"
+      }
+    },
+    {
+      "name": "release/.github/workflows/wheels-dependencies.sh",
+      "url": "https://raw.githubusercontent.com/python-pillow/Pillow/293218ad059d994baf1777d882911bed6a49704a/.github/workflows/wheels-dependencies.sh",
+      "bytes": 16988,
+      "sha256": "6408b160bacc969023a6d7e45cb7db8d248948ec59750e2c0ce41a359342877a",
+      "provenance": {
+        "git": "625e54c050b0d6e8bf05129ee6c2e342f2a24a47"
+      }
+    },
+    {
+      "name": "release/checks/check_wheel.py",
+      "url": "https://raw.githubusercontent.com/python-pillow/Pillow/293218ad059d994baf1777d882911bed6a49704a/checks/check_wheel.py",
+      "bytes": 1552,
+      "sha256": "7db6ab76b0445808414b995d2daeae7a276aafadc7a66856bbce9cf920099585",
+      "provenance": {
+        "git": "f716c8498bbcca3f006a18eea156222b6054cd86"
+      }
+    },
+    {
+      "name": "release/patches/v2.5.4.tar.gz.patch",
+      "url": "https://raw.githubusercontent.com/python-pillow/Pillow/293218ad059d994baf1777d882911bed6a49704a/patches/v2.5.4.tar.gz.patch",
+      "bytes": 1552,
+      "sha256": "6b0a9250ec038826a811a7eb6ea1aa59abf42d6d562042cdfddb29c7ad98ef4e",
+      "provenance": {
+        "git": "8d273ad09445ffca9ad792b2abdc2b9e3d00193b"
+      }
+    },
+    {
+      "name": "release/wheels/dependency_licenses/AOM.txt",
+      "url": "https://raw.githubusercontent.com/python-pillow/Pillow/293218ad059d994baf1777d882911bed6a49704a/wheels/dependency_licenses/AOM.txt",
+      "bytes": 1315,
+      "sha256": "60f3f7e003a4a7736aad7c008380fbfbcd3bf19544c589efebba824a2b9e145b",
+      "provenance": {
+        "git": "3a2e46c264b9ce0e5c6471875c09a424e9f4e80e"
+      }
+    },
+    {
+      "name": "release/wheels/dependency_licenses/BROTLI.txt",
+      "url": "https://raw.githubusercontent.com/python-pillow/Pillow/293218ad059d994baf1777d882911bed6a49704a/wheels/dependency_licenses/BROTLI.txt",
+      "bytes": 1084,
+      "sha256": "3d180008e36922a4e8daec11c34c7af264fed5962d07924aea928c38e8663c94",
+      "provenance": {
+        "git": "33b7cdd2dbaeddce1e35aa1a13f63d71154dc42f"
+      }
+    },
+    {
+      "name": "release/wheels/dependency_licenses/BZIP2.txt",
+      "url": "https://raw.githubusercontent.com/python-pillow/Pillow/293218ad059d994baf1777d882911bed6a49704a/wheels/dependency_licenses/BZIP2.txt",
+      "bytes": 1891,
+      "sha256": "67fc67381a47fe66f07b5f6705472d26314e6bcdf949f92c2cdde64521bbfdce",
+      "provenance": {
+        "git": "d3edf477d74bd109226653f58fc5cf8eb77c0f59"
+      }
+    },
+    {
+      "name": "release/wheels/dependency_licenses/DAV1D.txt",
+      "url": "https://raw.githubusercontent.com/python-pillow/Pillow/293218ad059d994baf1777d882911bed6a49704a/wheels/dependency_licenses/DAV1D.txt",
+      "bytes": 1317,
+      "sha256": "b327887de263238deaa80c34cdd2ff3e0ba1d35db585ce14a37ce3e74ee389e9",
+      "provenance": {
+        "git": "875b138ecf6f2b2b8e402c51ea541d7740246504"
+      }
+    },
+    {
+      "name": "release/wheels/dependency_licenses/FREETYPE2.txt",
+      "url": "https://raw.githubusercontent.com/python-pillow/Pillow/293218ad059d994baf1777d882911bed6a49704a/wheels/dependency_licenses/FREETYPE2.txt",
+      "bytes": 12763,
+      "sha256": "84b0b727a89a1984d9a12fb55348496fa3025828b8d609129051961e4b98c4d6",
+      "provenance": {
+        "git": "8f2345992b0e86784823cc7a23c5bc28591f18f8"
+      }
+    },
+    {
+      "name": "release/wheels/dependency_licenses/HARFBUZZ.txt",
+      "url": "https://raw.githubusercontent.com/python-pillow/Pillow/293218ad059d994baf1777d882911bed6a49704a/wheels/dependency_licenses/HARFBUZZ.txt",
+      "bytes": 1971,
+      "sha256": "ba8f810f2455c2f08e2d56bb49b72f37fcf68f1f4fade38977cfd7372050ad64",
+      "provenance": {
+        "git": "1dd917e9f2e72167de69e3b5dadbc4e7db417da1"
+      }
+    },
+    {
+      "name": "release/wheels/dependency_licenses/LCMS2.txt",
+      "url": "https://raw.githubusercontent.com/python-pillow/Pillow/293218ad059d994baf1777d882911bed6a49704a/wheels/dependency_licenses/LCMS2.txt",
+      "bytes": 1078,
+      "sha256": "53ad5ca11b8f4079e9c9bfa61575927a33f53526d6d414287149ec3ab61e8e4d",
+      "provenance": {
+        "git": "21ed6fb86dccb55086d248aaff4f9bbf5fe2690f"
+      }
+    },
+    {
+      "name": "release/wheels/dependency_licenses/LIBAVIF.txt",
+      "url": "https://raw.githubusercontent.com/python-pillow/Pillow/293218ad059d994baf1777d882911bed6a49704a/wheels/dependency_licenses/LIBAVIF.txt",
+      "bytes": 20415,
+      "sha256": "165abf92cc04b39e80d29cadea7a6a7e8fddf59407d4ad2616507a7ebe8216f9",
+      "provenance": {
+        "git": "350eb9d15ce1553438b09b8cd14c803e86da316b"
+      }
+    },
+    {
+      "name": "release/wheels/dependency_licenses/LIBJPEG.txt",
+      "url": "https://raw.githubusercontent.com/python-pillow/Pillow/293218ad059d994baf1777d882911bed6a49704a/wheels/dependency_licenses/LIBJPEG.txt",
+      "bytes": 2179,
+      "sha256": "a5708c3347b03391c6aa9a0f549f8e2a33d04ceac0724151e5e6e217871d1bfb",
+      "provenance": {
+        "git": "b5451f4057687ac1059328e0f4ce749fdbb0a7b3"
+      }
+    },
+    {
+      "name": "release/wheels/dependency_licenses/LIBLZMA.txt",
+      "url": "https://raw.githubusercontent.com/python-pillow/Pillow/293218ad059d994baf1777d882911bed6a49704a/wheels/dependency_licenses/LIBLZMA.txt",
+      "bytes": 2772,
+      "sha256": "8b13e158c7a8297e4da9d4de46a741f341abec4a5b7b1094066aa7808b786ee4",
+      "provenance": {
+        "git": "43c7a23bacc755adf78ed2574909f7ba99a8e416"
+      }
+    },
+    {
+      "name": "release/wheels/dependency_licenses/LIBPNG.txt",
+      "url": "https://raw.githubusercontent.com/python-pillow/Pillow/293218ad059d994baf1777d882911bed6a49704a/wheels/dependency_licenses/LIBPNG.txt",
+      "bytes": 5345,
+      "sha256": "dfe5a536b0e5a531f844fb9c101a3089aca60772a503893b8e15f9457e369960",
+      "provenance": {
+        "git": "c8ad24eecf7a825b035c761e4bfca9acaa36864c"
+      }
+    },
+    {
+      "name": "release/wheels/dependency_licenses/LIBTIFF.txt",
+      "url": "https://raw.githubusercontent.com/python-pillow/Pillow/293218ad059d994baf1777d882911bed6a49704a/wheels/dependency_licenses/LIBTIFF.txt",
+      "bytes": 1139,
+      "sha256": "92b72ba97e6c2749c2a94bc0ef646b47080217f1e772a482b33cf5a5f98a6506",
+      "provenance": {
+        "git": "dc255dec69163021fec18c9d44a9946aa257d8b4"
+      }
+    },
+    {
+      "name": "release/wheels/dependency_licenses/LIBWEBP.txt",
+      "url": "https://raw.githubusercontent.com/python-pillow/Pillow/293218ad059d994baf1777d882911bed6a49704a/wheels/dependency_licenses/LIBWEBP.txt",
+      "bytes": 1495,
+      "sha256": "e293d1dddc9785200b1f58a4f5293543cf8566d9e0b8a3c02fad955035b19f42",
+      "provenance": {
+        "git": "83e4e6f6d7722fa52e30567ce891d096dd4d110f"
+      }
+    },
+    {
+      "name": "release/wheels/dependency_licenses/LIBYUV.txt",
+      "url": "https://raw.githubusercontent.com/python-pillow/Pillow/293218ad059d994baf1777d882911bed6a49704a/wheels/dependency_licenses/LIBYUV.txt",
+      "bytes": 1506,
+      "sha256": "2b2cc1180c7e6988328ad2033b04b80117419db9c4c584918bbb3cfec7e9364f",
+      "provenance": {
+        "git": "c911747a6b53f063503992c3903d932f54cf6c57"
+      }
+    },
+    {
+      "name": "release/wheels/dependency_licenses/OPENJPEG.txt",
+      "url": "https://raw.githubusercontent.com/python-pillow/Pillow/293218ad059d994baf1777d882911bed6a49704a/wheels/dependency_licenses/OPENJPEG.txt",
+      "bytes": 2108,
+      "sha256": "0e8aaf2ea15e8b9b2a42ceb2c9aa38bbb4bf2a9fafb7867e599ecd148cb109e9",
+      "provenance": {
+        "git": "c41fc21d881a3dc310c33b80a28033154a8b76e4"
+      }
+    },
+    {
+      "name": "release/wheels/dependency_licenses/RAQM.txt",
+      "url": "https://raw.githubusercontent.com/python-pillow/Pillow/293218ad059d994baf1777d882911bed6a49704a/wheels/dependency_licenses/RAQM.txt",
+      "bytes": 1177,
+      "sha256": "bd20511a077235fa2c2eb45c0bc79da29f1f300bb2506faf26b1c6bd6246fd0c",
+      "provenance": {
+        "git": "196511ef68831971bad858ee1ea24fc3c82214e1"
+      }
+    },
+    {
+      "name": "release/wheels/dependency_licenses/TCL_TK.txt",
+      "url": "https://raw.githubusercontent.com/python-pillow/Pillow/293218ad059d994baf1777d882911bed6a49704a/wheels/dependency_licenses/TCL_TK.txt",
+      "bytes": 2226,
+      "sha256": "d6dc66c73060f1873642d7d75169e88478642fb8d12a39841f085f72efc327c2",
+      "provenance": {
+        "git": "1cc0599ad47c41c30f0b8d4b0d6f0781d3e9165d"
+      }
+    },
+    {
+      "name": "release/wheels/dependency_licenses/XAU.txt",
+      "url": "https://raw.githubusercontent.com/python-pillow/Pillow/293218ad059d994baf1777d882911bed6a49704a/wheels/dependency_licenses/XAU.txt",
+      "bytes": 1148,
+      "sha256": "56abe29bb1d9806a9e04fa9f80fed2c0f18027594df3f098148d814aef6bddfa",
+      "provenance": {
+        "git": "64492ad8091f917787b14f12ba236e56de7addd2"
+      }
+    },
+    {
+      "name": "release/wheels/dependency_licenses/XCB.txt",
+      "url": "https://raw.githubusercontent.com/python-pillow/Pillow/293218ad059d994baf1777d882911bed6a49704a/wheels/dependency_licenses/XCB.txt",
+      "bytes": 1337,
+      "sha256": "c5ffbfeaa501071ceeb97b7de2c0d703fdaa35de01c0fb6cbac1c28453a3e9fd",
+      "provenance": {
+        "git": "54bfbe5b02074d0c276959c9140072ccba0dc670"
+      }
+    },
+    {
+      "name": "release/wheels/dependency_licenses/XDMCP.txt",
+      "url": "https://raw.githubusercontent.com/python-pillow/Pillow/293218ad059d994baf1777d882911bed6a49704a/wheels/dependency_licenses/XDMCP.txt",
+      "bytes": 1178,
+      "sha256": "8a3c3f35b0dbcb60a4e242b9e4394a352a65bb27deb2938ea1e2e62a626e16e9",
+      "provenance": {
+        "git": "5532d143ce06b94b669caa7db3ba35187b6280cc"
+      }
+    },
+    {
+      "name": "release/wheels/dependency_licenses/ZLIB.txt",
+      "url": "https://raw.githubusercontent.com/python-pillow/Pillow/293218ad059d994baf1777d882911bed6a49704a/wheels/dependency_licenses/ZLIB.txt",
+      "bytes": 1512,
+      "sha256": "900b8782a9168f127d0d7d7512a371933a0aeb805013446ce09c4618f354ba7d",
+      "provenance": {
+        "git": "84def6dc6a70743edf6a583755226672fc40c275"
+      }
+    },
+    {
+      "name": "release/wheels/dependency_licenses/ZSTD.txt",
+      "url": "https://raw.githubusercontent.com/python-pillow/Pillow/293218ad059d994baf1777d882911bed6a49704a/wheels/dependency_licenses/ZSTD.txt",
+      "bytes": 1549,
+      "sha256": "7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8",
+      "provenance": {
+        "git": "75800288cc243f164b9d130f125e2ffae28f8e39"
+      }
+    },
+    {
+      "name": "release/wheels/multibuild/LICENSE",
+      "url": "https://raw.githubusercontent.com/matthew-brett/multibuild/c893f305c6066b6d940e10d3333be8cb27fa3947/LICENSE",
+      "bytes": 1608,
+      "sha256": "ce4aa8533d69c184f7697fe634f8390ff38e93ebfc794d8bfddea9e0f486b664",
+      "provenance": {
+        "git": "338dd5cc1b16b454bcf864ec039255231ed163ad"
+      }
+    },
+    {
+      "name": "release/wheels/multibuild/_gfortran_utils.sh",
+      "url": "https://raw.githubusercontent.com/matthew-brett/multibuild/c893f305c6066b6d940e10d3333be8cb27fa3947/_gfortran_utils.sh",
+      "bytes": 613,
+      "sha256": "fc9c43230d29625431c8c02566d581380a1eea7f70d11fe3995b8ca35ced7420",
+      "provenance": {
+        "git": "941e4ff2a2f64de9eb97097af0a60a4d33677545"
+      }
+    },
+    {
+      "name": "release/wheels/multibuild/common_utils.sh",
+      "url": "https://raw.githubusercontent.com/matthew-brett/multibuild/c893f305c6066b6d940e10d3333be8cb27fa3947/common_utils.sh",
+      "bytes": 22501,
+      "sha256": "9b8da898a68a7f5ed1e99ec8e80b563c2cec9838b4ca93c3ca48b0febdefedcd",
+      "provenance": {
+        "git": "946836445c565038f9740a3ccf46d0960c916c06"
+      }
+    },
+    {
+      "name": "release/wheels/multibuild/configure_build.sh",
+      "url": "https://raw.githubusercontent.com/matthew-brett/multibuild/c893f305c6066b6d940e10d3333be8cb27fa3947/configure_build.sh",
+      "bytes": 3002,
+      "sha256": "905eb6e6b887f78919a62cb5c9fa3b82679878dd920856e8ee412169c0dbba07",
+      "provenance": {
+        "git": "b573330077ba86f304b9d20f1b0f1f7fb2fdc423"
+      }
+    },
+    {
+      "name": "release/wheels/multibuild/library_builders.sh",
+      "url": "https://raw.githubusercontent.com/matthew-brett/multibuild/c893f305c6066b6d940e10d3333be8cb27fa3947/library_builders.sh",
+      "bytes": 18037,
+      "sha256": "a84cd0d8186dbdf1ccc54a3bebeeeb83a76a3e6c4d65c74acb7b741107e44f6e",
+      "provenance": {
+        "git": "28bcbc55a6b71cb27674692d3dec81575c6b19ba"
+      }
+    },
+    {
+      "name": "release/wheels/multibuild/manylinux_utils.sh",
+      "url": "https://raw.githubusercontent.com/matthew-brett/multibuild/c893f305c6066b6d940e10d3333be8cb27fa3947/manylinux_utils.sh",
+      "bytes": 2639,
+      "sha256": "ebe437b497152263cf1ed3199050005f419360405fbaf69fb93f910842aee71b",
+      "provenance": {
+        "git": "8eecd5f9d2549a5018ef37a87356888fce0ca7d4"
+      }
+    },
+    {
+      "name": "baseline/pillow-13.0.0.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/ce/a4/9cc30690a394a8305e8be4c9036aa16d0dfddadd09079860b582f562496d/pillow-13.0.0.tar.gz",
+      "bytes": 47058631,
+      "sha256": "cdcd1ba258178f7356d74170c9a81ba4eab6a5d55748bc402a5a2a6fe6be3510"
+    },
+    {
+      "name": "baseline/pillow-13.0.0-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+      "url": "https://files.pythonhosted.org/packages/1d/f2/1371707ce438ba9a43f9d24089828494ec6f9396e28cd7903aa704dd6306/pillow-13.0.0-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+      "bytes": 7142574,
+      "sha256": "e91c2b1cbeae768c98752e67e717e283d68dae45717b41f2d91eaee648e37b7d"
+    },
+    {
+      "name": "wheelhouse/pybind11-3.1.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/33/fd/8762f7ee3e4e4be6d1d846cffb4916dd9bb02b2f800d3603718a0efe494c/pybind11-3.1.0-py3-none-any.whl",
+      "bytes": 319402,
+      "sha256": "b8488090f8acffbcb6b5d6a85571a6827a0a2981ffb75e5a0b27b87c4a6b7dd0"
+    },
+    {
+      "name": "wheelhouse/pip-26.3.1-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/81/58/267b69da183283de67d6f1567dca30b7725f556a5a96451a096e426097e4/pip-26.3.1-py3-none-any.whl",
+      "bytes": 1951159,
+      "sha256": "5a08f47025d7d2502ca1434017098ba9ad26ab253cbfde8065aa4accc0d22afb"
+    },
+    {
+      "name": "wheelhouse/setuptools-84.2.1-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/ef/55/6dc6d6bb953bdfc52519a0059592c52b6e3b8ad51cf8256dffceb55b0610/setuptools-84.2.1-py3-none-any.whl",
+      "bytes": 876263,
+      "sha256": "ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2"
+    },
+    {
+      "name": "wheelhouse/wheel-0.48.0-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/2e/29/69cfbb602cd91690c55d38ba9fe53e6a7e76a6fa647bf38f19c138d25449/wheel-0.48.0-py3-none-any.whl",
+      "bytes": 33320,
+      "sha256": "3217dcc807155e45db462d7ef2431f5ddda0d7273b700d05a67b271ceb1287ab"
+    },
+    {
+      "name": "wheelhouse/packaging-26.4-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/ba/7b/5504f91c9c2733f693d7759e50ede5d27119d4da7e5836c46d3b5ff81d56/packaging-26.4-py3-none-any.whl",
+      "bytes": 140049,
+      "sha256": "81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2"
+    }
+  ]
+}
