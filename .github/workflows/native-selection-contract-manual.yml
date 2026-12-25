@@ -57,8 +57,8 @@ jobs:
             throw 'HOLD: unexpected stock PowerShell executable.'
           }
           $roles = [ordered]@{
-            'tools/native_test_selection.ps1' = @(30332, '84b45aef1b0c31a60a8cf7c63b03f5e8d6bdef1189961b7d02c0e323dd6a0158')
-            'tools/test_native_selection.ps1' = @(68718, '9e82ccda4dd2f83920b6b21c45c67f16b7281af5f07a6b014127603f1b436b81')
+            'tools/native_test_selection.ps1' = @(32676, 'ad375ee65431ece37e58102160a119128b90cd1bb52d02dab5737901100a3658')
+            'tools/test_native_selection.ps1' = @(71734, '8451051ae3ca3d39234dd4c6684db254e46b0f6c5b8a416598b734304545a6be')
             'tools/native_component_tests.ps1' = @(1246, '26284ea6763be67b1b37bfebc61e1837b71bf9a9b6a668f352856bf035a7b6db')
           }
           function Read-ContractSource {

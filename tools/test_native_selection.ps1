@@ -176,6 +176,13 @@ Assert-NativeSelection ((Get-FlitzZipNativeTestSelection -Paths @('src/wim/wim_i
 foreach ($source in @('src/wim/wim_cabinet_codec.hpp', 'tests/cpp/wim_cabinet_stock_tests.cpp')) {
     Assert-NativeSelection ((Get-FlitzZipNativeTestSelection -Paths @($source)).mode -ceq 'full') "Stock WIM Cabinet provider and standalone CTest retain full native coverage: $source"
 }
+# The common entitlement state control is another separate correctness CTest.
+foreach ($source in @('include/flitz/commerce/store_entitlement_gate.hpp',
+        'tests/store_entitlement_gate_tests.cpp', 'tests/commerce/CMakeLists.txt')) {
+    Assert-NativeSelection ((Get-FlitzZipNativeTestSelection -Paths @($source)).mode -ceq 'full') "Shared entitlement CTest retains full native coverage: $source"
+}
+Assert-NativeSelection ((Get-FlitzZipNativeTestSelection -Paths @('include/flitz/commerce/store_entitlement_gate.hpp',
+        'tests/cpp/test_rans_block.cpp')).mode -ceq 'full') 'A shared entitlement header cannot disappear in a mapped component batch'
 foreach ($source in @('src/gpu/hip_rans.cpp', 'src/gpu/hip_rans.hpp',
         'src/gpu/hip_rans.hip.cpp', 'src/gpu/rans_decode_plan.hpp')) {
     $rans = Get-FlitzZipNativeTestSelection -Paths @($source)
@@ -341,6 +348,37 @@ $ctestFixture = @'
 {"name":"measured","properties":[{"name":"LABELS","value":["measurement"]}]}]}
 '@
 Assert-FlitzZipCTestExecutionInventory -Inventory ($ctestFixture | ConvertFrom-Json)
+$storePath = Join-Path $root 'build/Release/flitz_store_entitlement_gate_tests.exe'
+$storeFixture = [pscustomobject]@{ tests = @(
+    [pscustomobject]@{ name = 'flitz_store_entitlement_gate'; command = @($storePath)
+        properties = @([pscustomobject]@{ name = 'LABELS'; value = @('correctness') }) }) }
+Assert-NativeSelection ((Get-FlitzZipStoreEntitlementCTestCommand -Inventory $storeFixture) -ceq
+    [IO.Path]::GetFullPath($storePath)) 'Store entitlement exact standalone CTest command'
+foreach ($invalid in @(
+        [pscustomobject]@{ tests = @() },
+        [pscustomobject]@{ tests = @($storeFixture.tests[0], $storeFixture.tests[0]) },
+        [pscustomobject]@{ tests = @([pscustomobject]@{ name = 'flitz_store_entitlement_gate'
+                command = @($storePath, '--skip'); properties = $storeFixture.tests[0].properties }) },
+        [pscustomobject]@{ tests = @([pscustomobject]@{ name = 'flitz_store_entitlement_gate'
+                command = @('relative.exe'); properties = $storeFixture.tests[0].properties }) },
+        [pscustomobject]@{ tests = @([pscustomobject]@{ name = 'flitz_store_entitlement_gate'
+                command = @($storePath); properties = @([pscustomobject]@{ name = 'LABELS'; value = @('measurement') }) }) })) {
+    Assert-NativeSelectionRejected { Get-FlitzZipStoreEntitlementCTestCommand -Inventory $invalid } 'Store entitlement CTest'
+}
+$storeRelative = 'build/Release/flitz_store_entitlement_gate_tests.exe'
+$storeTarget = [pscustomobject]@{ target = 'flitz_store_entitlement_gate_tests'; path = $storeRelative }
+Assert-FlitzZipStoreEntitlementReceipt -Admission ([pscustomobject]@{ executables = @($storeTarget) }) `
+    -Root $root -Command ([IO.Path]::GetFullPath($storePath))
+foreach ($invalid in @(
+        [pscustomobject]@{ executables = @() },
+        [pscustomobject]@{ executables = @($storeTarget, $storeTarget) },
+        [pscustomobject]@{ executables = @([pscustomobject]@{ target = 'other_target'; path = $storeRelative }) },
+        [pscustomobject]@{ executables = @([pscustomobject]@{ target = 'flitz_store_entitlement_gate_tests'
+                path = 'build/Release/other.exe' }) })) {
+    Assert-NativeSelectionRejected {
+        Assert-FlitzZipStoreEntitlementReceipt -Admission $invalid -Root $root -Command ([IO.Path]::GetFullPath($storePath))
+    } 'Store entitlement CTest'
+}
 foreach ($invalid in @(
         $ctestFixture.Replace('"major":1', '"major":2'),
         $ctestFixture.Replace('"correctness","dependency"', '"unknown"'),

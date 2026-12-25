@@ -87,8 +87,8 @@ if (Test-LintToolchainChange -Path @('docs/release.md', 'tools/crawl4ai_tool.py'
 }
 
 $cppExpected = @('src/core/example.cpp', 'tests/cpp/example.cpp', 'fuzz/example.cpp',
-    'tools/fixtures/hip_coverage_probe.hip.cpp', 'tools/new_native_tool.hpp')
-$cppSelected = @(Select-FlitzZipCppLintFile -Path ($cppExpected + @('third_party/vendor/example.cpp', 'docs/example.md')))
+    'tools/fixtures/hip_coverage_probe.hip.cpp', 'tools/new_native_tool.hpp', 'include/flitz/commerce/store_entitlement_gate.hpp')
+$cppSelected = @(Select-FlitzZipCppLintFile -Path ($cppExpected + @('third_party/vendor/example.cpp', 'docs/example.md', 'include/foreign.hpp')))
 if (($cppSelected -join '|') -ne (($cppExpected | Sort-Object -Unique) -join '|')) {
     throw 'Owned development C++ fixtures must receive the same format checks as native sources.'
 }

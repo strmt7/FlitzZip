@@ -9,6 +9,7 @@ on:
       - LICENSE
       - cmake/**
       - src/**
+      - include/flitz/commerce/store_entitlement_gate.hpp
       - fuzz/**
       - tests/**
       - third_party/**

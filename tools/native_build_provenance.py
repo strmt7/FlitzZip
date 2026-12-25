@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 INPUT_ROOTS = ("src", "tests", "third_party", "cmake", "resources/app", "resources/brand", "resources/licenses")
 INPUT_FILES = (
     "CMakeLists.txt",
+    "include/flitz/commerce/store_entitlement_gate.hpp",
     "LICENSE",
     "tools/build.ps1",
     "tools/compile_hip_object.ps1",
