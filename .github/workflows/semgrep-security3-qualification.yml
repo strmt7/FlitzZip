@@ -65,14 +65,14 @@ jobs:
 
           ROLES = {
               "tools/semgrep_security3_qualification.py": [
-                  105697,
-                  "10af522b4afd57d527b7c53dc50262223a0c3ff6db5ae37b2ee50dabeafaffc4",
-                  "16027a21f2140ddce7241f691726e159c94ad74e"
+                  110965,
+                  "ac585012f1c0de5f384cd182f9c18d10093afc0557ff48d04fd648e98b0145cf",
+                  "bf746f34822f6f71d3baf88d97dd3c58189bb445"
               ],
               "tools/test_semgrep_security3_qualification.py": [
-                  20222,
-                  "4e8174d362a136fbfc27a9b81d7ac847aa76c3da74dc4c210c68d91e932e15a2",
-                  "46c206829c13e521939ad7d890b36cea9a027a32"
+                  21537,
+                  "997283a07d85a97f43d541f21cd1295737cfc9dcdca7feb4f0c5b54675946206",
+                  "956f35af5d863d70ede27747bafdc5a35baa3f9e"
               ],
               "tools/semgrep_security3_wcmatch_probe.py": [
                   7836,
@@ -102,6 +102,7 @@ jobs:
               "test_exact_manifest_candidate_pool",
               "test_exact_metadata_and_source_refusal",
               "test_independent_exact_wheel_projection",
+              "test_install_closure_diagnostic_only_public_expected_role",
               "test_install_generated_script_uses_literal_template_only",
               "test_install_member_mapping_and_startup_refusals",
               "test_manifest_exact_refusal",
@@ -276,6 +277,48 @@ jobs:
               return lines
 
 
+          def closure_diagnostic(out):
+              need(len(out) <= 4096 and out.endswith(b"\n"))
+              lines = out.decode("ascii").splitlines()
+              need(len(lines) == 1 and lines[0].startswith("FLITZ_SECURITY3_INSTALL_CLOSURE_HOLD "))
+              row = decode(lines[0].split(" ", 1)[1])
+              need(set(row) == {"schema", "phase", "predicate", "details", "install_attempted", "scanner", "production"}
+                   and row["schema"] == "FLITZ_SECURITY3_INSTALL_CLOSURE_HOLD_R1"
+                   and row["phase"] in {"install-venv", "installed-file-closure", "install-post-custody"}
+                   and row["predicate"] in {
+                      "owned-directory", "sole-venv-alias", "canonical-directory", "walk-bound",
+                      "regular-role", "stock-venv-alias", "unique-owner",
+                      "file-roster", "directory-roster", "baseline-file", "execute-class", "record-extent", "payload-hash", "record-read",
+                      "record-shape", "record-ownership", "record-duplicate", "record-self",
+                      "record-hash", "record-complete", "native-body",
+                   }
+                   and type(row["install_attempted"]) is bool and row["scanner"] == row["production"] == "NO")
+              numbers = {"expected_files", "baseline_files", "observed_files", "owners", "missing_count",
+                         "extra_count", "expected_dirs", "observed_dirs", "expected_extent", "observed_extent",
+                         "expected_rows", "observed_rows"}
+              hashes = {"path_sha256", "role_sha256", "missing_names_sha256", "extra_names_sha256",
+                        "expected_sha256", "observed_sha256"}
+              booleans = {"expected_executable", "observed_executable"}
+              details = row["details"]
+              need(type(details) is dict and set(details) <= numbers | hashes | booleans | {"owner", "category", "role"})
+              for key, value in details.items():
+                  if key in numbers:
+                      need(type(value) is int and 0 <= value <= 512 * 1024 * 1024)
+                  elif key in hashes:
+                      need(type(value) is str and re.fullmatch(r"[a-f0-9]{64}", value) is not None)
+                  elif key in booleans:
+                      need(type(value) is bool)
+                  elif key == "owner":
+                      need(type(value) is str and re.fullmatch(r"[a-z0-9-]{1,128}", value) is not None)
+                  elif key == "category":
+                      need(value in {"record", "wheel-payload", "installer", "requested", "console-script"})
+                  else:
+                      need(type(value) is str and re.fullmatch(r"[A-Za-z0-9._+/-]{1,256}", value) is not None
+                           and not value.startswith("/") and ".." not in value.split("/")
+                           and hashlib.sha256(value.encode("ascii")).hexdigest() == details["role_sha256"])
+              return lines[0]
+
+
           def main():
               phase = "provider"
               install_state = "NOT_ATTEMPTED"
@@ -334,10 +377,10 @@ jobs:
                   rows = re.findall(r"^(test_[A-Za-z0-9_]+) \(tools\.test_semgrep_security3_qualification"
                                     r"\.QualificationPureTests\.\1\) \.\.\. ok$", err.decode("utf-8"), re.MULTILINE)
                   need(rc == 0 and not out and rows == TESTS
-                       and re.search(r"^Ran 15 tests in [0-9.]+s$", err.decode("utf-8"), re.MULTILINE)
+                       and re.search(r"^Ran 16 tests in [0-9.]+s$", err.decode("utf-8"), re.MULTILINE)
                        and err.decode("utf-8").rstrip().endswith("\nOK") and not list(cache.iterdir())
                        and source_state(source, closed) == original)
-                  print("FLITZ_SECURITY3_HOSTED_AUTHORED_PURE tests=15 state=PASS candidate_install=NO scanner=NO", flush=True)
+                  print("FLITZ_SECURITY3_HOSTED_AUTHORED_PURE tests=16 state=PASS candidate_install=NO scanner=NO", flush=True)
                   phase = "qualification"
                   install_state = "MAY_HAVE_BEEN_ATTEMPTED"
                   work = Path(tempfile.mkdtemp(prefix="flitz-semgrep-security3-qualification-", dir=runner_temp))
@@ -360,6 +403,15 @@ jobs:
                       rb"type=[A-Za-z][A-Za-z0-9_]{0,63} install_attempted=(?:YES|NO) scanner=NO production=NO\n", out
                   ):
                       print(out.decode("ascii").rstrip("\n"), flush=True)
+                      return 78
+                  if rc == 78 and not err and out.startswith(b"FLITZ_SECURITY3_INSTALL_CLOSURE_HOLD "):
+                      diagnostic = closure_diagnostic(out)
+                      phase = "post-source"
+                      need(source_state(source, closed) == original
+                           and all(read_role(root / name, expected)[1] == before[name] for name, expected in ROLES.items())
+                           and not list(cache.iterdir()) and not list(target_cache.iterdir()))
+                      check_git(root, git_env, head, private, "after")
+                      print(diagnostic, flush=True)
                       return 78
                   need(rc == 0 and not err)
                   lines = typed_output(out, head)

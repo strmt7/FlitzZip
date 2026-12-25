@@ -1888,6 +1888,71 @@ def generated_script(exe, template, module, func):
     )
 
 
+INSTALL_CLOSURE_CODES = {
+    "owned-directory",
+    "sole-venv-alias",
+    "canonical-directory",
+    "walk-bound",
+    "regular-role",
+    "stock-venv-alias",
+    "unique-owner",
+    "file-roster",
+    "directory-roster",
+    "baseline-file",
+    "execute-class",
+    "record-extent",
+    "payload-hash",
+    "record-read",
+    "record-shape",
+    "record-ownership",
+    "record-duplicate",
+    "record-self",
+    "record-hash",
+    "record-complete",
+    "native-body",
+}
+
+
+class InstallClosureHold(ValueError):
+    """Fixed typed closure refusal; never a raw exception or an unknown private path."""
+
+    def __init__(self, predicate, details):
+        require(predicate in INSTALL_CLOSURE_CODES, "fixed installed closure predicate")
+        self.predicate = predicate
+        self.details = details
+        super().__init__("installed closure refused")
+
+
+def closure_need(ok, predicate, **details):
+    if not ok:
+        raise InstallClosureHold(predicate, details)
+
+
+def name_digest(names):
+    """Unknown path sets are never exposed, only count and canonical digest."""
+    return digest(json_bytes(sorted(names)))
+
+
+def known_role(key, owner, category):
+    """Only a role from the already verified supplier/generated source map."""
+    require(
+        re.fullmatch(r"[a-z0-9-]+", owner)
+        and category in {"record", "wheel-payload", "installer", "requested", "console-script"},
+        "fixed expected installed owner/category",
+    )
+    result = {"role_sha256": digest(key.encode("utf-8")), "owner": owner, "category": category}
+    path = PurePosixPath(key)
+    if (
+        len(key) <= 256
+        and re.fullmatch(r"[A-Za-z0-9._+/-]+", key)
+        and not path.is_absolute()
+        and path.as_posix() == key
+        and ".." not in path.parts
+    ):
+        result["role"] = key
+    return result
+
+
 def stable_regular(path):
     """Bounded same-handle streaming hash and mode for a private installed role."""
     pre = path.lstat()
@@ -1919,30 +1984,44 @@ def venv_walk(venv):
     for current, children, names in os.walk(venv, followlinks=False):
         root = Path(current)
         info = root.lstat()
-        require(
+        closure_need(
             root.resolve(strict=True) == root
             and stat.S_ISDIR(info.st_mode)
             and info.st_uid == os.geteuid()
             and not info.st_mode & 0o022,
-            "owned installed directory",
+            "owned-directory",
+            path_sha256=digest(root.relative_to(venv).as_posix().encode("utf-8")),
         )
         dirs.add(root.relative_to(venv).as_posix())
         for child in list(children):
             path = root / child
             if path.is_symlink():
-                require(
+                closure_need(
                     path == venv / "lib64" and os.readlink(path) == "lib" and path.resolve(strict=True) == venv / "lib",
-                    "sole stock venv alias",
+                    "sole-venv-alias",
+                    path_sha256=digest(path.relative_to(venv).as_posix().encode("utf-8")),
                 )
                 children.remove(child)
             else:
-                require(path.resolve(strict=True) == path and path.is_dir(), "canonical directory")
+                closure_need(
+                    path.resolve(strict=True) == path and path.is_dir(),
+                    "canonical-directory",
+                    path_sha256=digest(path.relative_to(venv).as_posix().encode("utf-8")),
+                )
         for name in names:
             path = root / name
             key = path.relative_to(venv).as_posix()
-            require(key not in rows and len(rows) < 10000 and len(dirs) < 10000, "installed walk bound")
-            rows[key] = stable_regular(path)
-    require((venv / "lib64").is_symlink(), "stock Linux venv alias")
+            closure_need(
+                key not in rows and len(rows) < 10000 and len(dirs) < 10000,
+                "walk-bound",
+                observed_files=len(rows),
+                observed_dirs=len(dirs),
+            )
+            try:
+                rows[key] = stable_regular(path)
+            except (OSError, ValueError):
+                raise InstallClosureHold("regular-role", {"path_sha256": digest(key.encode("utf-8"))}) from None
+    closure_need((venv / "lib64").is_symlink(), "stock-venv-alias")
     return rows, dirs
 
 
@@ -1954,7 +2033,7 @@ def installed_inventory(venv, exe, baseline, baseline_dirs, supplier, dist, scri
     expected, owned = {}, {}
 
     def add(key, name, pin, executable, category):
-        require(key not in expected and key not in baseline, "unique installed owner")
+        closure_need(key not in expected and key not in baseline, "unique-owner", **known_role(key, name, category))
         expected[key] = (name, pin, executable, category)
         owned.setdefault(name, []).append(key)
 
@@ -1972,45 +2051,107 @@ def installed_inventory(venv, exe, baseline, baseline_dirs, supplier, dist, scri
     for command, (name, module, func) in scripts.items():
         raw = generated_script(exe, template, module, func)
         add("bin/" + command, name, (len(raw), digest(raw)), True, "console-script")
-    require(
-        len(expected) == 2901 and len(owned) == 67 and set(files) == set(baseline) | set(expected),
-        "exact installed closed file roster",
+    wanted = set(baseline) | set(expected)
+    missing = wanted - set(files)
+    extra = set(files) - wanted
+    closure_need(
+        len(expected) == 2901 and len(owned) == 67 and not missing and not extra,
+        "file-roster",
+        expected_files=len(expected),
+        baseline_files=len(baseline),
+        observed_files=len(files),
+        owners=len(owned),
+        missing_count=len(missing),
+        extra_count=len(extra),
+        missing_names_sha256=name_digest(missing),
+        extra_names_sha256=name_digest(extra),
     )
     allowed_dirs = set(baseline_dirs)
     for key in expected:
         allowed_dirs.update(path.as_posix() for path in PurePosixPath(key).parents)
-    require(
-        dirs == allowed_dirs and all(files[key] == row for key, row in baseline.items()),
-        "exact installed directories and baseline",
+    closure_need(
+        dirs == allowed_dirs,
+        "directory-roster",
+        expected_dirs=len(allowed_dirs),
+        observed_dirs=len(dirs),
+        missing_count=len(allowed_dirs - dirs),
+        extra_count=len(dirs - allowed_dirs),
+        missing_names_sha256=name_digest(allowed_dirs - dirs),
+        extra_names_sha256=name_digest(dirs - allowed_dirs),
     )
-    for key, (_, pin, executable, category) in expected.items():
+    for key, prior in baseline.items():
+        closure_need(files[key] == prior, "baseline-file", path_sha256=digest(key.encode("utf-8")))
+    for key, (owner, pin, executable, category) in expected.items():
         actual = files[key]
-        require(bool(actual[2] & 0o111) == executable, "installed executable mode")
+        role = known_role(key, owner, category)
+        closure_need(
+            bool(actual[2] & 0o111) == executable,
+            "execute-class",
+            expected_executable=executable,
+            observed_executable=bool(actual[2] & 0o111),
+            **role,
+        )
         if pin is None:
-            require(category == "record" and 0 < actual[0] <= 16 * MIB, "generated RECORD extent")
+            closure_need(
+                category == "record" and 0 < actual[0] <= 16 * MIB, "record-extent", observed_extent=actual[0], **role
+            )
         else:
-            require(actual[:2] == list(pin), "installed payload complete hash")
+            closure_need(
+                actual[:2] == list(pin),
+                "payload-hash",
+                expected_extent=pin[0],
+                observed_extent=actual[0],
+                expected_sha256=pin[1],
+                observed_sha256=actual[1],
+                **role,
+            )
     seen = set()
     for name, directory in dist.items():
         rec = site_rel + "/" + directory + "/RECORD"
-        raw = read_fixed(venv / rec, *files[rec][:2])
-        rows = list(csv.reader(io.StringIO(raw.decode("utf-8"), newline=""), strict=True))
+        role = known_role(rec, name, "record")
+        try:
+            raw = read_fixed(venv / rec, *files[rec][:2])
+            rows = list(csv.reader(io.StringIO(raw.decode("utf-8"), newline=""), strict=True))
+        except (OSError, ValueError, UnicodeError, csv.Error):
+            raise InstallClosureHold("record-read", role) from None
         relative = {os.path.relpath(venv / key, site): key for key in owned[name]}
-        require(len(rows) == len(relative) and all(len(row) == 3 for row in rows), "installed RECORD shape")
-        require({row[0] for row in rows} == set(relative), "installed RECORD ownership")
+        closure_need(
+            len(rows) == len(relative) and all(len(row) == 3 for row in rows),
+            "record-shape",
+            expected_rows=len(relative),
+            observed_rows=len(rows),
+            **role,
+        )
+        actual_names = {row[0] for row in rows}
+        closure_need(
+            actual_names == set(relative),
+            "record-ownership",
+            expected_rows=len(relative),
+            observed_rows=len(actual_names),
+            missing_count=len(set(relative) - actual_names),
+            extra_count=len(actual_names - set(relative)),
+            missing_names_sha256=name_digest(set(relative) - actual_names),
+            extra_names_sha256=name_digest(actual_names - set(relative)),
+            **role,
+        )
         for rel, hash_field, extent in rows:
             key = relative[rel]
-            require(key not in seen, "installed RECORD unique ownership")
+            closure_need(key not in seen, "record-duplicate", **known_role(key, name, expected[key][3]))
             seen.add(key)
             if key == rec:
-                require((hash_field, extent) == ("", ""), "generated RECORD self")
+                closure_need((hash_field, extent) == ("", ""), "record-self", **role)
             else:
                 size, sha, _ = files[key]
                 token = base64.urlsafe_b64encode(bytes.fromhex(sha)).rstrip(b"=").decode("ascii")
-                require((hash_field, extent) == ("sha256=" + token, str(size)), "installed RECORD actual hash")
-    require(seen == set(expected), "complete generated RECORD ownership")
-    for rel, (_, size, sha) in natives.items():
-        require(files[site_rel + "/" + rel][:2] == [size, sha], "actual native payload unchanged")
+                closure_need(
+                    (hash_field, extent) == ("sha256=" + token, str(size)),
+                    "record-hash",
+                    **known_role(key, name, expected[key][3]),
+                )
+    closure_need(seen == set(expected), "record-complete", expected_files=len(expected), observed_files=len(seen))
+    for rel, (owner, size, sha) in natives.items():
+        key = site_rel + "/" + rel
+        closure_need(files[key][:2] == [size, sha], "native-body", **known_role(key, owner, "wheel-payload"))
     return {key: [expected[key][0], expected[key][3], files[key]] for key in sorted(expected)}
 
 
@@ -2142,6 +2283,20 @@ def install_qualified(work, host, data, before_stdlib, before_proxies, pool, roo
         write_exclusive(work / "private-installed-roles.json", json_bytes(installed))
         print("FLITZ_SECURITY3_PRIVATE_INSTALL " + json_bytes(receipt).decode("ascii").rstrip("\n"), flush=True)
         return 0
+    except InstallClosureHold as error:
+        row = {
+            "schema": "FLITZ_SECURITY3_INSTALL_CLOSURE_HOLD_R1",
+            "phase": phase,
+            "predicate": error.predicate,
+            "details": error.details,
+            "install_attempted": attempted,
+            "scanner": "NO",
+            "production": "NO",
+        }
+        raw = json_bytes(row)
+        require(len(raw) <= 4096, "bounded typed install closure diagnostic")
+        print("FLITZ_SECURITY3_INSTALL_CLOSURE_HOLD " + raw.decode("ascii").rstrip("\n"), flush=True)
+        return 78
     except (OSError, ValueError, UnicodeError, KeyError, TypeError, IndexError, subprocess.SubprocessError) as error:
         print(
             "FLITZ_SECURITY3_PRIVATE_INSTALL_HOLD phase="

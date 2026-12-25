@@ -422,6 +422,24 @@ class QualificationPureTests(unittest.TestCase):
             with self.subTest(exe=exe), self.assertRaises(ValueError):
                 candidate.generated_script(exe, template, "pkg.cli", "run")
 
+    def test_install_closure_diagnostic_only_public_expected_role(self):
+        role = candidate.known_role("lib/python3.14/site-packages/wcmatch/__init__.py", "wcmatch", "wheel-payload")
+        self.assertEqual(role["role"], "lib/python3.14/site-packages/wcmatch/__init__.py")
+        self.assertEqual(role["role_sha256"], digest(role["role"].encode()))
+        for value in ("/private/root/file", "lib/../unknown", "a//b", "non-ascii-\u03b1.py", "space name"):
+            with self.subTest(value=value):
+                hidden = candidate.known_role(value, "wcmatch", "wheel-payload")
+                self.assertNotIn("role", hidden)
+                self.assertEqual(hidden["role_sha256"], digest(value.encode()))
+        with self.assertRaises(ValueError):
+            candidate.known_role("x", "owner/secret", "wheel-payload")
+        self.assertEqual(candidate.name_digest({"b", "a"}), candidate.name_digest({"a", "b"}))
+        with self.assertRaises(candidate.InstallClosureHold) as caught:
+            candidate.closure_need(False, "payload-hash", expected_extent=1, **role)
+        self.assertEqual(caught.exception.predicate, "payload-hash")
+        self.assertEqual(caught.exception.details, role | {"expected_extent": 1})
+        self.assertEqual(str(caught.exception), "installed closure refused")
+
 
 if __name__ == "__main__":
     unittest.main()
