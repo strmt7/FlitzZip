@@ -10,7 +10,7 @@ namespace flitzzip {
 struct ArchiveInventory;
 struct ExtractionDestination;
 
-// Internal explicit engineering selection. The existing overloads retain
+// Internal explicit engineering selection. The existing entry points retain
 // the legacy wimlib route. The bounded original candidate is not a retail
 // backend or an automatic fallback for unsupported or corrupt input.
 enum class WimReadBackend : std::uint8_t { LegacyEngineeringWimlib, OriginalClassicCandidate };
@@ -42,16 +42,18 @@ OperationStats extract_wim(const std::filesystem::path& archive_path, const std:
 OperationStats extract_wim_in_context(const std::filesystem::path& archive_path, const ExtractionDestination& output,
                                       const ProgressCallback& progress_callback);
 
-// Explicit development-only read profile; the classic candidate verifies the
-// complete admitted resource slate before inspect, verify or restore. It is
-// deliberately narrower than the established WIM/ESD engineering backend.
-ArchiveInventory inspect_wim(const std::filesystem::path& archive_path, const ProgressCheckpoint& checkpoint,
-                             WimReadBackend backend);
-OperationStats verify_wim(const std::filesystem::path& archive_path, const ProgressCallback& progress_callback,
-                          WimReadBackend backend);
-OperationStats extract_wim(const std::filesystem::path& archive_path, const std::filesystem::path& destination,
-                           bool overwrite, const ProgressCallback& progress_callback, WimReadBackend backend);
-OperationStats extract_wim_in_context(const std::filesystem::path& archive_path, const ExtractionDestination& output,
-                                      const ProgressCallback& progress_callback, WimReadBackend backend);
+// Explicit development-only read profile (separate names preserve legacy function pointers); the classic candidate
+// verifies the complete admitted resource slate before inspect, verify or restore. It is deliberately narrower than the
+// established WIM/ESD engineering backend.
+ArchiveInventory inspect_wim_with_backend(const std::filesystem::path& archive_path,
+                                          const ProgressCheckpoint& checkpoint, WimReadBackend backend);
+OperationStats verify_wim_with_backend(const std::filesystem::path& archive_path,
+                                       const ProgressCallback& progress_callback, WimReadBackend backend);
+OperationStats extract_wim_with_backend(const std::filesystem::path& archive_path,
+                                        const std::filesystem::path& destination, bool overwrite,
+                                        const ProgressCallback& progress_callback, WimReadBackend backend);
+OperationStats extract_wim_in_context_with_backend(const std::filesystem::path& archive_path,
+                                                   const ExtractionDestination& output,
+                                                   const ProgressCallback& progress_callback, WimReadBackend backend);
 
 }  // namespace flitzzip

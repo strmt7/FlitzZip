@@ -22,14 +22,14 @@ inline constexpr std::uint32_t classic_owned_chunk_bytes = 32768U;
 // Decode must synchronously return true only after filling the entire output
 // span. The caller supplies the one selected trusted codec implementation;
 // a false result is terminal, never an instruction to retry another codec.
-// The internal caller must keep archive live and immutable throughout the\n// call; the trusted decoder and checkpoint must not mutate it or reenter.\n// Checkpoint has no retained state or access to the private resource storage.
+// The internal caller must keep archive live and immutable throughout the\n// call; the trusted decoder and checkpoint
+// must not mutate it or reenter.\n// Checkpoint has no retained state or access to the private resource storage.
 template <typename Decode, typename Checkpoint>
-[[nodiscard]] inline RawDecodedImage decode_classic_image_owned(
-    View archive, std::uint64_t max_owned_bytes, std::uint64_t max_resource_bytes,
-    Decode&& decode, Checkpoint&& checkpoint, const Limits& ingress = {},
-    const RawMetadataLimits& metadata = {}) {
-    require(archive.size() <= classic_owned_hard_bytes &&
-                max_owned_bytes <= classic_owned_hard_bytes &&
+[[nodiscard]] inline RawDecodedImage decode_classic_image_owned(View archive, std::uint64_t max_owned_bytes,
+                                                                std::uint64_t max_resource_bytes, Decode&& decode,
+                                                                Checkpoint&& checkpoint, const Limits& ingress = {},
+                                                                const RawMetadataLimits& metadata = {}) {
+    require(archive.size() <= classic_owned_hard_bytes && max_owned_bytes <= classic_owned_hard_bytes &&
                 max_resource_bytes <= classic_owned_hard_bytes,
             "classic owned image budget");
     check_raw_metadata_limits(metadata);
@@ -37,10 +37,9 @@ template <typename Decode, typename Checkpoint>
     bounded.output_bytes = std::min(bounded.output_bytes, max_owned_bytes);
     checkpoint();
     const auto summary = parse(archive, ingress);
-    require(summary.image_count == 1U &&
-                ((summary.codec == Codec::none && summary.logical_chunk == 0U) ||
-                 ((summary.codec == Codec::xpress || summary.codec == Codec::lzx) &&
-                  summary.logical_chunk == classic_owned_chunk_bytes)),
+    require(summary.image_count == 1U && ((summary.codec == Codec::none && summary.logical_chunk == 0U) ||
+                                          ((summary.codec == Codec::xpress || summary.codec == Codec::lzx) &&
+                                           summary.logical_chunk == classic_owned_chunk_bytes)),
             "classic owned image profile");
     RawInventory inventory;
     inventory.archive_guid = summary.archive_guid;
@@ -53,11 +52,9 @@ template <typename Decode, typename Checkpoint>
     for (const auto& entry : summary.entries) {
         checkpoint();
         const auto flags = entry.resource.flags;
-        require(entry.part == 1U && entry.refs != 0U &&
-                    entry.resource.logical <= classic_owned_resource_bytes,
+        require(entry.part == 1U && entry.refs != 0U && entry.resource.logical <= classic_owned_resource_bytes,
                 "classic owned resource extent");
-        require(resource_charge <= max_resource_bytes &&
-                    entry.resource.logical <= max_resource_bytes - resource_charge,
+        require(resource_charge <= max_resource_bytes && entry.resource.logical <= max_resource_bytes - resource_charge,
                 "classic owned resource budget");
         resource_charge += entry.resource.logical;
         if (flags == 2U || flags == 6U) {
@@ -85,9 +82,8 @@ template <typename Decode, typename Checkpoint>
             std::size_t written = 0U;
             for (const auto& chunk : chunks) {
                 checkpoint();
-                require(chunk.logical != 0U && chunk.logical <= classic_owned_chunk_bytes &&
-                            written <= body.size() && chunk.logical <= body.size() - written &&
-                            chunk.stored.offset <= archive.size() &&
+                require(chunk.logical != 0U && chunk.logical <= classic_owned_chunk_bytes && written <= body.size() &&
+                            chunk.logical <= body.size() - written && chunk.stored.offset <= archive.size() &&
                             chunk.stored.size <= archive.size() - chunk.stored.offset,
                         "classic chunk extent");
                 const auto payload = archive.subspan(static_cast<std::size_t>(chunk.stored.offset),
@@ -116,8 +112,8 @@ template <typename Decode, typename Checkpoint>
     }
     checkpoint();
     inventory = raw_metadata_detail::walk_inventory(std::move(inventory), std::move(data), metadata_body, bounded);
-    require(inventory.nodes.size() > 1U && inventory.nodes.front().path.empty() &&
-                inventory.nodes.front().directory && inventory.output_bytes <= max_owned_bytes,
+    require(inventory.nodes.size() > 1U && inventory.nodes.front().path.empty() && inventory.nodes.front().directory &&
+                inventory.output_bytes <= max_owned_bytes,
             "classic owned inventory");
     RawDecodedImage result;
     result.members.reserve(inventory.nodes.size() - 1U);
