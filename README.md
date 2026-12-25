@@ -76,10 +76,14 @@ an error. GPU acceleration applies to native FLZIP operations.
 
 ## Get FlitzZip
 
-For the current development version, follow the Windows build guide. A published
-version has a portable ZIP and an MSI on GitHub Releases. The portable ZIP runs
-from its extracted folder. The MSI installs under Program Files.
-[Build from source](docs/development/building.md#build-and-run) · [GitHub Releases](https://github.com/strmt7/FlitzZip/releases) · [Installation guide](docs/installing.md)
+The intended end-user distribution is a free Microsoft Store application with
+optional premium features purchased through the Store. The Store package and
+premium entitlement are not yet qualified. Current source, portable ZIP and
+MSI guides describe development or historical package paths, not a new Store
+release or a direct end-user delivery path.
+[Development build](docs/development/building.md#build-and-run) ·
+[Historical releases](https://github.com/strmt7/FlitzZip/releases) ·
+[Installation reference](docs/installing.md)
 
 ## Requirements
 
@@ -108,7 +112,7 @@ $FlitzZip = '.\build\Release\flitzzip_cli.exe'
 In the desktop app, check an archive in **Queue** and choose **Extract → Preview**
 to see which files would be new or would replace existing files.
 
-For a portable installation, point `$FlitzZip` to its `bin\flitzzip_cli.exe`
+For an engineering portable build, point `$FlitzZip` to its `bin\flitzzip_cli.exe`
 and select a file from your own working folder. `help extract` lists restore
 options. Native FLZIP archives can be verified and restored with `--force-cpu`
 when the original GPU is unavailable. [CPU recovery example](docs/cli.md#create-and-restore-a-native-archive-on-the-cpu) · [Native GPU creation](docs/cli.md#create-and-restore-a-native-gpu-archive)
