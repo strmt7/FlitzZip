@@ -295,22 +295,23 @@ TEST_CASE(unix_compress_rejects_reserved_flags_without_output) {
 }
 
 // Purpose: Verify unsupported `.Z` maxbits values are rejected before output publication.
-// Inputs: A stream with valid magic but an 8-bit maxbits declaration.
-// Outputs: Throws and leaves the destination without regular files.
+// Inputs: Streams with valid magic but 8-, 17- and 31-bit maxbits declarations.
+// Outputs: Each throws and leaves the destination without regular files.
 TEST_CASE(unix_compress_rejects_bad_maxbits_without_output) {
     const auto root = test_temp_dir("unix-compress-bad-maxbits");
     const auto archive = root / "bad.Z";
-    write_binary_file(archive, {0x1FU, 0x9DU, 0x88U, 0x41U, 0x00U});
-
     const auto output = root / "out";
-    bool rejected = false;
-    try {
-        (void)flitzzip::extract_unix_compress_file(archive, output, false);
-    } catch (const flitzzip::ArchiveError&) {
-        rejected = true;
+    for (const auto maxbits : std::array<unsigned char, 3U>{0x88U, 0x91U, 0x9FU}) {
+        write_binary_file(archive, {0x1FU, 0x9DU, maxbits, 0x41U, 0x00U});
+        bool rejected = false;
+        try {
+            (void)flitzzip::extract_unix_compress_file(archive, output, false);
+        } catch (const flitzzip::ArchiveError&) {
+            rejected = true;
+        }
+        REQUIRE_TRUE(rejected);
+        REQUIRE_EQ(count_regular_files(output), static_cast<std::uint64_t>(0));
     }
-    REQUIRE_TRUE(rejected);
-    REQUIRE_EQ(count_regular_files(output), static_cast<std::uint64_t>(0));
 }
 
 // Purpose: Exercise LZW's next-code special case and CLEAR group alignment using independent packed codes.

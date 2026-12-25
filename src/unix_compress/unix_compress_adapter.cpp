@@ -380,7 +380,7 @@ struct UnixCompressDecodeState {
     // Inputs: `block_mode` selects CLEAR-code semantics and `max_bits` is the validated stream dictionary width.
     // Outputs: Creates prefix/suffix dictionaries and decoder counters for the payload stream.
     UnixCompressDecodeState(bool block_mode, int max_bits)
-        : prefix(1U << static_cast<unsigned int>(max_bits)), suffix(prefix.size()),
+        : prefix(static_cast<std::size_t>(decoder_max_code_for_width(max_bits, max_bits))), suffix(prefix.size()),
           dictionary_limit(static_cast<std::uint32_t>(prefix.size())),
           next_code(block_mode ? kFirstBlockCode : kFirstNonBlockCode),
           max_code(decoder_max_code_for_width(code_width, max_bits)) {}

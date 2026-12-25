@@ -120,7 +120,7 @@ class WimlibHeaderProvenance(unittest.TestCase):
 
     def test_documented_active_header(self) -> None:
         lines = bounded_input(ROOT, "docs/third-party.md", 65536).decode("utf-8").splitlines()
-        section = lines[lines.index("## wimlib 1.14.5") + 1:]
+        section = lines[lines.index("## wimlib 1.14.5") + 1 :]
         end = next((i for i, line in enumerate(section) if line.startswith("## ")), len(section))
         active = [line for line in section[:end] if line.startswith("- Active header SHA-256:")]
         self.assertEqual(active, [f"- Active header SHA-256: `{CURRENT}`"])
