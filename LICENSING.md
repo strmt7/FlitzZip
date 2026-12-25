@@ -387,3 +387,14 @@ dependencies, linked runtime material, packaging and distribution requirements.
 No Store package is presently designated by this notice, and no price,
 commercial-use authorization or downstream distribution entitlement is granted
 or proposed here.
+
+## First publication of original bounded lexical reference
+
+Under the existing [Flitz Noncommercial Source License 1.0](LICENSES/Flitz-Noncommercial-1.0.txt), Efstratios Mitridis makes available only the newly authored, copyrightable original expression he owns in these exact research files:
+
+- `tools/research/original_codec_reference/lexical_substitution_reference.hpp`
+- `tools/research/original_codec_reference/lexical_substitution_reference_tests.cpp`
+- `tools/research/original_codec_reference/lexical_natural_driver.cpp`
+- the corresponding new lexical-reference paragraph in `tools/research/original_codec_reference/README.md`.
+
+This scope excludes existing referenced code, historical input material, result frames, toolchain and third-party material. Prior grants, application and dependency terms remain unchanged. The research-only addition does not authorize or qualify a shipping codec or Store binary.
