@@ -215,15 +215,24 @@ Test-AuditCase 'empty successful snapshot' @($emptyDeployments, $emptyAlerts)
 Test-AuditCase 'ambiguous commit rejected before API work' @() 'requires a full commit SHA' -Commit HEAD
 Test-AuditCase 'unavailable full commit rejected before API work' @() 'Cannot resolve the requested checkout commit' -Commit ('b' * 40)
 foreach ($remote in @('https://github.com/fixture/repository.git', 'https://github.com/fixture/repository',
-        'git@github.com:fixture/repository.git', 'ssh://git@github.com/fixture/repository.git')) {
+        'git@github.com:fixture/repository.git', 'ssh://git@github.com/fixture/repository.git',
+        'HTTPS://GITHUB.COM/fixture/repository.GIT')) {
     $auditGitRemote = $remote
     Test-AuditCase 'credential-free remote resolves expected repository' @($emptyDeployments, $emptyAlerts) -Repository ''
 }
 foreach ($remote in @('https://examplegithub.com/fixture/repository.git', 'https://github.com.bad.invalid/fixture/repository.git',
-        ('https://' + 'fixture-user:fixture-value' + '@github.com/fixture/repository.git'))) {
+        ('https://' + 'fixture-user:fixture-value' + '@github.com/fixture/repository.git'),
+        'https://github.com/./repository', 'https://github.com/fixture/..',
+        'https://github.com/fixture/repository.git?query=1', 'https://github.com:443/fixture/repository.git',
+        'ssh://other@github.com/fixture/repository.git', 'git@github.com:fixture/repository/extra',
+        "https://github.com/fixture/repository.git`n", "https://github.com/fixture/repository.git`r")) {
     $auditGitRemote = $remote
     Test-AuditCase 'untrusted or credential-bearing remote rejected' @() 'Cannot parse GitHub repository' -Repository ''
     if ($lastAuditMessage.Contains($remote)) { throw 'Rejected remote value leaked into audit diagnostics.' }
+}
+foreach ($override in @('fixture/..', './repository', "fixture/repository`n", 'fixture/repository/extra')) {
+    Test-AuditCase 'malformed explicit repository rejected' @() 'Repository must use owner/repo form.' -Repository $override
+    if ($lastAuditMessage.Contains($override)) { throw 'Rejected repository override leaked into audit diagnostics.' }
 }
 $auditGitRemote = 'https://github.com/fixture/repository.git'
 $auditGitExitCode = 1
