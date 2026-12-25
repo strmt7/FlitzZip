@@ -555,7 +555,7 @@ jobs:
               failure = "declared-package-and-sdk"
               need(known.SDK_VERSION == "10.0.405" and os.environ.get("DEVSKIM_VERSION") == known.PACKAGE_VERSION
                    and os.environ.get("DEVSKIM_NUPKG_BYTES") == str(known.NUPKG_BYTES)
-                   and os.environ.get("DEVSKIM_NUPKG_SHA256") == known.NUPKG_SHA)
+                   and os.environ.get("DEVSKIM_NUPKG_SHA256") == known.NUPKG_SHA.upper())
               target = temp / "devskim"
               if phase == "pre":
                   failure = "target-absence"
