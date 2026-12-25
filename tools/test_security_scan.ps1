@@ -70,9 +70,9 @@ $coverLight = [IO.File]::ReadAllText((Join-Path $sourceRoot 'docs/brand/flitzzip
 $coverDark = [IO.File]::ReadAllText((Join-Path $sourceRoot 'docs/brand/flitzzip-cover-dark.svg'))
 Assert-ReadmeCoverRejection -Label 'theme swap light' -Text $coverDark
 Assert-ReadmeCoverRejection -Label 'theme swap dark' -Text $coverLight -Dark
-$reviewedDarkPanel = '<rect width="1772" height="640" fill="#11151b"/>'
+$reviewedDarkPanel = '<rect width="2000" height="640" fill="#11151b"/>'
 if (-not $coverDark.Contains($reviewedDarkPanel)) { throw 'Unbound dark panel control.' }
-Assert-ReadmeCoverRejection -Label 'dark panel forced full width' -Text $coverDark.Replace($reviewedDarkPanel, '<rect width="2000" height="640" fill="#11151b"/>') -Dark
+Assert-ReadmeCoverRejection -Label 'dark panel shortened to old width' -Text $coverDark.Replace($reviewedDarkPanel, '<rect width="1772" height="640" fill="#11151b"/>') -Dark
 foreach ($mutation in @(
         @('canvas size', 'height="640"', 'height="639"'),
         @('canonical icon', 'M84 0 L168 42 L84 84 L0 42 Z', 'M84 0 L168 43 L84 84 L0 42 Z'),
@@ -258,6 +258,41 @@ try {
     $workflow = [IO.File]::ReadAllText((Join-Path $sourceRoot '.github/workflows/security-code-scanning.yml'))
     $typed = '--lockfile=requirements.txt:tools/requirements/crawl4ai.txt'
     if (-not $workflow.Contains($typed)) { throw 'OSV negative controls must bind the actual typed parser argument.' }
+    $noticePath = '.github/requirements/semgrep-security3-upstream-LICENSE.txt'
+    $notice = [IO.File]::ReadAllBytes((Join-Path $sourceRoot $noticePath))
+    $noticeFixture = Join-Path $repo $noticePath
+    [IO.Directory]::CreateDirectory((Split-Path -Parent $noticeFixture)) | Out-Null
+    [IO.File]::WriteAllBytes($noticeFixture, $notice)
+    Assert-ToolRequirementScanCoverage -Root $repo -WorkflowText $workflow
+    [byte[]]$damaged = $notice.Clone()
+    $damaged[0] = $damaged[0] -bxor 1
+    foreach ($mutation in @('same-length', 'empty')) {
+        if ($mutation -ceq 'same-length') {
+            [IO.File]::WriteAllBytes($noticeFixture, $damaged)
+        } else {
+            [IO.File]::WriteAllBytes($noticeFixture, [byte[]]@())
+        }
+        $rejected = $false
+        try { Assert-ToolRequirementScanCoverage -Root $repo -WorkflowText $workflow }
+        catch {
+            if ($_.Exception.Message -cne 'OSV known Semgrep upstream license notice has changed.') { throw }
+            $rejected = $true
+        }
+        if (-not $rejected) { throw 'OSV tool-lock coverage admitted an altered known notice.' }
+    }
+    [IO.File]::WriteAllBytes($noticeFixture, $notice)
+    $wrongRole = Join-Path $locks 'semgrep-security3-upstream-LICENSE.txt'
+    [IO.File]::WriteAllBytes($wrongRole, $notice)
+    $rejected = $false
+    try { Assert-ToolRequirementScanCoverage -Root $repo -WorkflowText $workflow }
+    catch {
+        if ($_.Exception.Message -notlike '*OSV cannot discover*tools/requirements/semgrep-security3-upstream-LICENSE.txt*') {
+            throw
+        }
+        $rejected = $true
+    }
+    if (-not $rejected) { throw 'OSV tool-lock coverage admitted a notice at an unlisted role.' }
+    Remove-Item -LiteralPath $wrongRole
     Assert-ToolRequirementScanCoverage -Root $repo -WorkflowText $workflow
     foreach ($changedWorkflow in @(
             $workflow.Replace($typed, '--lockfile=requirements.txt:tools/requirements/unrelated.txt'),

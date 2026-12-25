@@ -207,6 +207,19 @@ function Assert-ToolRequirementScanCoverage {
                 if ($file.PSIsContainer) { $pending.Push($file.FullName); continue }
                 if ($file.Extension -ine '.txt') { continue }
                 $relative = $file.FullName.Substring($prefix.Length).Replace([IO.Path]::DirectorySeparatorChar, [char]'/')
+                # This one exact untouched publisher license is a notice, not a dependency lock.
+                # All other .txt files still require ordinary OSV discovery or an active typed argument.
+                if ($relative -ceq '.github/requirements/semgrep-security3-upstream-LICENSE.txt') {
+                    if ($file.Length -ne 26526) { throw 'OSV known Semgrep upstream license notice has changed.' }
+                    $noticeDigest = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
+                    $file.Refresh()
+                    if ($file.Length -ne 26526 -or
+                        ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+                        $noticeDigest -cne '20C17D8B8C48A600800DFD14F95D5CB9FF47066A9641DDEAB48DC54AEC96E331') {
+                        throw 'OSV known Semgrep upstream license notice has changed.'
+                    }
+                    continue
+                }
                 if ($file.Name -cmatch '^requirements(?:-[a-z0-9][a-z0-9-]*)?\.txt$') { continue }
                 if ($arguments -cnotcontains "--lockfile=requirements.txt:$relative") {
                     throw "OSV cannot discover tool dependency lock: $relative. Use requirements-*.txt or an active typed argument."
