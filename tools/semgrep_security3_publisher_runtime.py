@@ -32,14 +32,14 @@ OS_BOUNDARY_TOOLS = tuple(
     Path("/usr/bin") / name
     for name in (
         "bash",
-        "stat",
-        "readlink",
-        "sha256sum",
+        "gnustat",
+        "gnureadlink",
+        "gnusha256sum",
         "git",
-        "mktemp",
-        "env",
-        "mkdir",
-        "realpath",
+        "gnumktemp",
+        "gnuenv",
+        "gnumkdir",
+        "gnurealpath",
     )
 )
 SOURCE_PINS = {
