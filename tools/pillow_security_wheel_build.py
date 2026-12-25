@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import base64
 import csv
+import errno
 import hashlib
 import io
 import json
@@ -444,7 +445,9 @@ STOCK_TOOL_NAMES = (
     "patchelf",
     "ldconfig",
 )
-GCC_LIBRARY_ROLES = ("gcc-library-lib64", "gcc-library-lib", "gcc-library-lib64-dyninst", "gcc-library-lib-dyninst")
+GCC_REQUIRED_LIBRARY_ROLES = ("gcc-library-lib64", "gcc-library-lib")
+GCC_OPTIONAL_LIBRARY_ROLES = ("gcc-library-lib64-dyninst", "gcc-library-lib-dyninst")
+GCC_LIBRARY_ROLES = (*GCC_REQUIRED_LIBRARY_ROLES, *GCC_OPTIONAL_LIBRARY_ROLES)
 STOCK_ROLES = ("python.h", "pyconfig.h", *STOCK_TOOL_NAMES, *GCC_LIBRARY_ROLES)
 STOCK_PREDICATES = (
     "header-present",
@@ -477,6 +480,8 @@ STOCK_PREDICATES = (
     "library-resolve",
     "library-permission-io",
     "library-repeat",
+    "library-parent-scope",
+    "library-parent-custody",
 )
 GCC_ROOT = Path("/opt/rh/gcc-toolset-14/root/usr/bin")
 GCC_PREFIX = GCC_ROOT.parent
@@ -484,12 +489,9 @@ STOCK_IMAGE_PATH = "/opt/clang/bin:" + str(GCC_ROOT) + ":/usr/local/sbin:/usr/lo
 STOCK_CHILD_PATH = (
     "/opt/python/cp314-cp314/bin:" + str(GCC_ROOT) + ":/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 )
-GCC_LIBRARY_PATH = (
-    str(GCC_PREFIX / "lib64"),
-    str(GCC_PREFIX / "lib"),
-    str(GCC_PREFIX / "lib64/dyninst"),
-    str(GCC_PREFIX / "lib/dyninst"),
-)
+GCC_CHILD_LIBRARY_PATH = (str(GCC_PREFIX / "lib64"), str(GCC_PREFIX / "lib"))
+GCC_OPTIONAL_LIBRARY_PATH = (str(GCC_PREFIX / "lib64/dyninst"), str(GCC_PREFIX / "lib/dyninst"))
+GCC_IMAGE_LIBRARY_PATH = (*GCC_CHILD_LIBRARY_PATH, *GCC_OPTIONAL_LIBRARY_PATH)
 COMPILER_ALIASES = {
     "gcc": ("gcc", "cc", "gcc-14", "x86_64-redhat-linux-gcc", "x86_64-redhat-linux-gcc-14"),
     "g++": ("g++", "c++", "x86_64-redhat-linux-g++", "x86_64-redhat-linux-c++"),
@@ -1357,6 +1359,49 @@ def library_role_observation(role, directory, *, uid=0, gid=0):
     return compiler_stamp(info)
 
 
+def optional_library_observation(role, directory, parent, parent_identity, *, uid=0, gid=0):
+    """Only the fixed dyninst leaf may be absent under its exact admitted parent."""
+    expected = {
+        "gcc-library-lib64-dyninst": ("lib64", "gcc-library-lib64"),
+        "gcc-library-lib-dyninst": ("lib", "gcc-library-lib"),
+    }.get(role)
+    stock_check(expected is not None, role, "library-parent-scope")
+    parent_name, parent_role = expected
+    stock_check(
+        parent.is_absolute() and parent.name == parent_name and directory == parent / "dyninst",
+        role,
+        "library-parent-scope",
+    )
+
+    def parent_repeat():
+        try:
+            actual = library_role_observation(parent_role, parent, uid=uid, gid=gid)
+        except StockToolHold:
+            raise StockToolHold(role, "library-parent-custody") from None
+        stock_check(actual == parent_identity, role, "library-parent-custody")
+
+    parent_repeat()
+    try:
+        directory.lstat()
+    except FileNotFoundError as error:
+        stock_check(error.errno == errno.ENOENT, role, "library-lstat")
+        parent_repeat()
+        try:
+            directory.lstat()
+        except FileNotFoundError as repeat:
+            stock_check(repeat.errno == errno.ENOENT, role, "library-lstat")
+            parent_repeat()
+            return ("ABSENT", parent_identity)
+        except OSError:
+            raise StockToolHold(role, "library-lstat") from None
+        raise StockToolHold(role, "library-repeat") from None
+    except OSError:
+        raise StockToolHold(role, "library-lstat") from None
+    observed = library_role_observation(role, directory, uid=uid, gid=gid)
+    parent_repeat()
+    return ("PRESENT", observed)
+
+
 def stock_admission():
     pythome = STOCK_PYTHON.parent.parent
     for role, name in (("python.h", "Python.h"), ("pyconfig.h", "pyconfig.h")):
@@ -1367,7 +1412,7 @@ def stock_admission():
         stock_check(present, role, "header-present")
     stock_check(os.environ.get("PATH") == STOCK_IMAGE_PATH, "gcc", "lookup")
     stock_check(os.environ.get("DEVTOOLSET_ROOTPATH") == str(GCC_PREFIX.parent), "gcc", "lookup")
-    stock_check(os.environ.get("LD_LIBRARY_PATH") == ":".join(GCC_LIBRARY_PATH), "gcc", "lookup")
+    stock_check(os.environ.get("LD_LIBRARY_PATH") == ":".join(GCC_IMAGE_LIBRARY_PATH), "gcc", "lookup")
     image_tools = {role: stock_tool(role) for role in STOCK_TOOL_NAMES}
     try:
         need(image_tools["cp"]["role"] == str(CACHE_CP) and CACHE_CP.resolve(strict=True) == CACHE_CP)
@@ -1380,11 +1425,21 @@ def stock_admission():
     # Same exact child PATH as the later closed supplier build environment.
     for role in COMPILER_ALIASES:
         need(Path(shutil.which(role, path=STOCK_CHILD_PATH)).resolve(strict=True) == Path(image_tools[role]["role"]))
-    libraries = tuple(
+    required_libraries = tuple(
         library_role_observation(role, Path(directory))
-        for role, directory in zip(GCC_LIBRARY_ROLES, GCC_LIBRARY_PATH, strict=True)
+        for role, directory in zip(GCC_REQUIRED_LIBRARY_ROLES, GCC_CHILD_LIBRARY_PATH, strict=True)
     )
-    return image_tools, libraries
+    optional_libraries = tuple(
+        optional_library_observation(role, Path(directory), Path(parent), parent_identity)
+        for role, directory, parent, parent_identity in zip(
+            GCC_OPTIONAL_LIBRARY_ROLES,
+            GCC_OPTIONAL_LIBRARY_PATH,
+            GCC_CHILD_LIBRARY_PATH,
+            required_libraries,
+            strict=True,
+        )
+    )
+    return image_tools, (required_libraries, optional_libraries)
 
 
 def main():
@@ -1422,8 +1477,10 @@ def main():
     image_tools, library_identities = stock_admission()
     if stock_only:
         need(stock_admission() == (image_tools, library_identities) and not list(OUT.iterdir()))
+        dyninst64, dyninst = library_identities[1]
         print(
-            "PILLOW_SECURITY_WHEEL_STOCK_PREFLIGHT state=OBSERVED tools=11 library_dirs=4 source_execution=NO",
+            "PILLOW_SECURITY_WHEEL_STOCK_PREFLIGHT state=OBSERVED tools=11 required_library_dirs=2 "
+            f"dyninst_lib64={dyninst64[0]} dyninst_lib={dyninst[0]} source_execution=NO",
             flush=True,
         )
         return
@@ -1437,7 +1494,7 @@ def main():
         "CXX": image_tools["g++"]["role"],
         "FLITZ_CACHE_CP_BYTES": str(image_tools["cp"]["pin"][0]),
         "FLITZ_CACHE_CP_SHA256": image_tools["cp"]["pin"][1],
-        "LD_LIBRARY_PATH": ":".join(GCC_LIBRARY_PATH),
+        "LD_LIBRARY_PATH": ":".join(GCC_CHILD_LIBRARY_PATH),
         "LANG": "C.UTF-8",
         "LC_ALL": "C.UTF-8",
         "TZ": "UTC",
