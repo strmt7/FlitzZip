@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tarfile
 import zipfile
+import zlib
 from pathlib import Path
 
 INPUT = Path("/inputs")
@@ -198,9 +199,208 @@ def write_json(path, value):
     need(pin(path, len(body)) == (len(body), hashlib.sha256(body).hexdigest()))
 
 
+LIBYUV_NAME = "nested/libyuv.tar.gz"
+LIBYUV_URL = "https://chromium.googlesource.com/libyuv/libyuv/+archive/644251f252a84bf8ce91ff0aca86a9b16b069ab8.tar.gz"
+LIBYUV_COMMIT = "644251f252a84bf8ce91ff0aca86a9b16b069ab8"
+LIBYUV_NATIVE_TREE = "ba22b636166dc16532fcc9d5a9524117432d1782"
+LIBYUV_BASELINE = (598461, "b0839a529db85c4a0eb396b4e12e1f2179febebf97e90b0580ac31549734aeb3")
+LIBYUV_COMPRESSED_CAP = 1024 * 1024
+LIBYUV_TAR_CAP = 8 * 1024 * 1024
+LIBYUV_STRONG_TREE = {
+    "regular": 187,
+    "directories": 17,
+    "bytes": 5390848,
+    "executables": 7,
+    "manifestBytes": 20324,
+    "manifestSha256": "608a0e4285f3d2487dc0cf3e75e55abb5f4fb56689100fc3c495bfc325353427",
+}
+LIBYUV_ENVELOPE = {
+    "policy": "fixed-primary-commit-canonical-strong-tree-v1",
+    "maximumCompressedBytes": LIBYUV_COMPRESSED_CAP,
+    "maximumTarBytes": LIBYUV_TAR_CAP,
+}
+
+
+class LibyuvHold(ValueError):
+    def __init__(self, label):
+        self.label = label
+        super().__init__(label)
+
+
+def libyuv_need(ok, label):
+    if not ok:
+        raise LibyuvHold(label)
+
+
+def libyuv_role(row):
+    """The one explicitly variable transport envelope; source authority stays fixed."""
+    libyuv_need(
+        type(row) is dict
+        and row.get("name") == LIBYUV_NAME
+        and row.get("url") == LIBYUV_URL
+        and (row.get("bytes"), row.get("sha256")) == LIBYUV_BASELINE
+        and type(row.get("provenance")) is dict,
+        "role",
+    )
+    provenance = row["provenance"]
+    libyuv_need(
+        provenance.get("sourceCommit") == LIBYUV_COMMIT
+        and provenance.get("gitTree") == LIBYUV_NATIVE_TREE
+        and provenance.get("verifiedStrongTree") == LIBYUV_STRONG_TREE
+        and provenance.get("compressionAdmission") == LIBYUV_ENVELOPE,
+        "provenance",
+    )
+
+
+def parse_libyuv_archive(raw):
+    """Inert exact source-tree admission, independent of gzip/PAX timestamp bytes."""
+    libyuv_need(type(raw) is bytes and 0 < len(raw) <= LIBYUV_COMPRESSED_CAP, "compressed-extent")
+    try:
+        decoder = zlib.decompressobj(31)
+        expanded = decoder.decompress(raw, LIBYUV_TAR_CAP + 1)
+    except zlib.error:
+        raise LibyuvHold("gzip") from None
+    libyuv_need(
+        decoder.eof
+        and not decoder.unused_data
+        and not decoder.unconsumed_tail
+        and 0 < len(expanded) <= LIBYUV_TAR_CAP
+        and len(expanded) % 512 == 0,
+        "gzip-closure",
+    )
+    rows, files, directories, seen = [], [], set(), set()
+    total = 0
+    try:
+        with tarfile.open(fileobj=io.BytesIO(expanded), mode="r:") as archive:
+            for member in archive:
+                name = member.name.rstrip("/")
+                libyuv_need(
+                    type(name) is str
+                    and 0 < len(name) <= 1024
+                    and re.fullmatch(r"[A-Za-z0-9._+-]+(?:/[A-Za-z0-9._+-]+)*", name) is not None
+                    and all(part not in ("", ".", "..") for part in name.split("/")),
+                    "path",
+                )
+                libyuv_need(name not in seen and len(seen) < 204, "member-roster")
+                seen.add(name)
+                libyuv_need(
+                    member.type in (tarfile.REGTYPE, tarfile.DIRTYPE)
+                    and not member.sparse
+                    and member.uid == 0
+                    and member.gid == 0
+                    and not member.uname
+                    and not member.gname
+                    and set(member.pax_headers) <= {"mtime"}
+                    and all(
+                        re.fullmatch(r"[0-9]{1,12}(?:\.[0-9]{1,9})?", value) is not None
+                        for value in member.pax_headers.values()
+                    ),
+                    "member-metadata",
+                )
+                if member.isdir():
+                    libyuv_need(member.size == 0 and member.mode & 0o7777 == 0o755, "directory-mode")
+                    directories.add(name)
+                    continue
+                mode = member.mode & 0o7777
+                libyuv_need(mode in (0o644, 0o755) and 0 <= member.size <= 5390848 - total, "file-mode-extent")
+                total += member.size
+                stream = archive.extractfile(member)
+                libyuv_need(stream is not None, "file-body")
+                with stream:
+                    data = stream.read(member.size + 1)
+                    libyuv_need(len(data) == member.size and not stream.read(1), "file-body")
+                native_mode = "100755" if mode == 0o755 else "100644"
+                rows.append([name, native_mode, len(data), hashlib.sha256(data).hexdigest()])
+                files.append((name, native_mode, data))
+            libyuv_need(0 <= archive.offset <= len(expanded) - 1024 and archive.offset % 512 == 0, "tar-offset")
+            tail = expanded[archive.offset :]
+            libyuv_need(not archive.pax_headers and len(tail) >= 1024 and not any(tail), "tar-closure")
+    except (tarfile.TarError, OSError, UnicodeError):
+        raise LibyuvHold("tar") from None
+    rows.sort(key=lambda row: row[0].encode("utf-8"))
+    parent_dirs = {"/".join(row[0].split("/")[:index]) for row in rows for index in range(1, len(row[0].split("/")))}
+    libyuv_need(parent_dirs == directories, "directory-closure")
+    canonical = (json.dumps(rows, ensure_ascii=True, separators=(",", ":")) + "\n").encode()
+    observed = {
+        "regular": len(rows),
+        "directories": len(directories),
+        "bytes": total,
+        "executables": sum(row[1] == "100755" for row in rows),
+        "manifestBytes": len(canonical),
+        "manifestSha256": hashlib.sha256(canonical).hexdigest(),
+    }
+    libyuv_need(observed == LIBYUV_STRONG_TREE, "strong-manifest")
+    return observed, sorted(directories, key=lambda name: (name.count("/"), name)), files
+
+
+def admitted_libyuv_receipt(plan):
+    rows = [row for row in plan["roles"] if row["name"] == LIBYUV_NAME]
+    need(len(rows) == 1)
+    libyuv_role(rows[0])
+    path = INPUT / "libyuv-actual.json"
+    before = pin(path, 4096)
+    raw = path.read_bytes()
+    need((len(raw), hashlib.sha256(raw).hexdigest()) == before == pin(path, 4096))
+    doc = json.loads(raw)
+    need(
+        type(doc) is dict
+        and set(doc)
+        == {"schema", "name", "sourceCommit", "nativeTreeExpected", "manifestSha256", "archive", "strongTree"}
+        and doc["schema"] == "flitz-pillow-libyuv-actual-archive/1"
+        and doc["name"] == LIBYUV_NAME
+        and doc["sourceCommit"] == LIBYUV_COMMIT
+        and doc["nativeTreeExpected"] == LIBYUV_NATIVE_TREE
+        and doc["manifestSha256"] == pin(INPUT / "manifest.json", 65536)[1]
+        and json.dumps(doc["strongTree"], sort_keys=True) == json.dumps(LIBYUV_STRONG_TREE, sort_keys=True)
+        and raw == (json.dumps(doc, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n").encode()
+    )
+    role = doc["archive"]
+    need(
+        type(role) is dict
+        and set(role) == {"bytes", "sha256"}
+        and type(role["bytes"]) is int
+        and 0 < role["bytes"] <= LIBYUV_COMPRESSED_CAP
+        and type(role["sha256"]) is str
+        and re.fullmatch(r"[a-f0-9]{64}", role["sha256"]) is not None
+    )
+    return (role["bytes"], role["sha256"]), before
+
+
+def extract_libyuv(raw, destination, epoch):
+    """Write only the verified regular/dir roster; transport metadata is not authority."""
+    observed, directories, files = parse_libyuv_archive(raw)
+    need(type(epoch) is int and epoch == 1792181155 and not os.path.lexists(destination))
+    destination.mkdir(mode=0o700)
+    for name in directories:
+        path = destination / name
+        need(path.parent.resolve(strict=True) == path.parent)
+        path.mkdir(mode=0o700)
+    timestamp = epoch * 1000000000
+    for name, mode, data in sorted(files, key=lambda row: row[0]):
+        path = destination / name
+        need(path.parent.resolve(strict=True) == path.parent)
+        permissions = 0o700 if mode == "100755" else 0o600
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+        with os.fdopen(os.open(path, flags, permissions), "wb") as stream:
+            need(stream.write(data) == len(data))
+        os.utime(path, ns=(timestamp, timestamp), follow_symlinks=False)
+        info = path.lstat()
+        need(
+            stat.S_ISREG(info.st_mode)
+            and info.st_nlink == 1
+            and stat.S_IMODE(info.st_mode) == permissions
+            and info.st_mtime_ns == timestamp
+        )
+    for name in reversed(directories):
+        os.utime(destination / name, ns=(timestamp, timestamp), follow_symlinks=False)
+    os.utime(destination, ns=(timestamp, timestamp), follow_symlinks=False)
+    return observed
+
+
 def input_roles(plan):
     rows = plan["roles"]
     need(type(rows) is list and len(rows) == 61)
+    libyuv_actual, receipt_pin = admitted_libyuv_receipt(plan)
     roster = {}
     for row in rows:
         name = name_ok(row["name"])
@@ -210,17 +410,20 @@ def input_roles(plan):
             and 0 < row["bytes"] <= ARCHIVE_CAP
             and re.fullmatch(r"[a-f0-9]{64}", row["sha256"]) is not None
         )
-        need(pin(INPUT / name, row["bytes"]) == (row["bytes"], row["sha256"]))
-        roster[name] = (row["bytes"], row["sha256"])
+        expected = libyuv_actual if name == LIBYUV_NAME else (row["bytes"], row["sha256"])
+        if name != LIBYUV_NAME:
+            need("compressionAdmission" not in (row.get("provenance") or {}))
+        need(pin(INPUT / name, expected[0]) == expected)
+        roster[name] = expected
     for name, expected in REPO_ROLES.items():
         need(pin(INPUT / name, expected[0]) == expected)
-    closure = set(roster) | set(REPO_ROLES) | {"manifest.json", "build.py"}
+    closure = set(roster) | set(REPO_ROLES) | {"manifest.json", "build.py", "libyuv-actual.json"}
     files = set()
     for path in INPUT.rglob("*"):
         need(not path.is_symlink() and (path.is_dir() or path.is_file()))
         if path.is_file():
             files.add(path.relative_to(INPUT).as_posix())
-    need(files == closure)
+    need(files == closure and pin(INPUT / "libyuv-actual.json", 4096) == receipt_pin)
     return roster
 
 
@@ -556,19 +759,30 @@ def main():
             need(pin(target) == roles[name])
     nested = WORK / "nested"
     nested.mkdir(mode=0o700)
-    for name, prefix in (("aom", "libaom-3.14.1"), ("libyuv", "")):
-        archive_path = INPUT / ("nested/" + name + ".tar.gz")
-        admitted = verify_nested_archive(archive_path, name, prefix)
-        manifest_rows = [row for row in plan["roles"] if row["name"] == "nested/" + name + ".tar.gz"]
-        need(len(manifest_rows) == 1 and manifest_rows[0]["provenance"]["verifiedStrongTree"] == admitted)
-        if prefix:
-            location = extract(archive_path, nested / "aom-release")
-            need(set(item.name for item in location.iterdir()) == {prefix})
-            (location / prefix).rename(nested / name)
-        else:
-            extract(archive_path, nested / name)
-        need(verify_nested_directory(nested / name, name) == admitted)
-        write_json(OUT / (name + "-source-tree.json"), admitted)
+    aom_path = INPUT / "nested/aom.tar.gz"
+    admitted_aom = verify_nested_archive(aom_path, "aom", "libaom-3.14.1")
+    aom_rows = [row for row in plan["roles"] if row["name"] == "nested/aom.tar.gz"]
+    need(len(aom_rows) == 1 and aom_rows[0]["provenance"]["verifiedStrongTree"] == admitted_aom)
+    location = extract(aom_path, nested / "aom-release")
+    need(set(item.name for item in location.iterdir()) == {"libaom-3.14.1"})
+    (location / "libaom-3.14.1").rename(nested / "aom")
+    need(verify_nested_directory(nested / "aom", "aom") == admitted_aom)
+    write_json(OUT / "aom-source-tree.json", admitted_aom)
+    libyuv_actual, libyuv_receipt_pin = admitted_libyuv_receipt(plan)
+    libyuv_path = INPUT / LIBYUV_NAME
+    libyuv_raw = libyuv_path.read_bytes()
+    need(
+        (len(libyuv_raw), hashlib.sha256(libyuv_raw).hexdigest())
+        == libyuv_actual
+        == pin(libyuv_path, LIBYUV_COMPRESSED_CAP)
+    )
+    admitted_libyuv = extract_libyuv(libyuv_raw, nested / "libyuv", plan["sourceDateEpoch"])
+    need(
+        admitted_libyuv == LIBYUV_STRONG_TREE
+        and verify_nested_directory(nested / "libyuv", "libyuv") == admitted_libyuv
+        and pin(INPUT / "libyuv-actual.json", 4096) == libyuv_receipt_pin
+    )
+    write_json(OUT / "libyuv-source-tree.json", admitted_libyuv)
     for original, folder, archive_name, target_name in (
         ("nested/dav1d-1.5.3.tar.xz", "dav1d-1.5.3", "dav1d-release", "dav1d"),
         ("cache/libwebp-1.6.0.tar.gz", "libwebp-1.6.0", "libwebp-release", "libwebp"),
