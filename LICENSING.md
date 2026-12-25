@@ -291,3 +291,7 @@ The newly authored original expressions in `src/wim/wim_inventory_admission.hpp`
 ## Original hosted GitHub remote resolver qualification
 
 The newly authored original expressions in `.github/workflows/github-remote-resolver-qualification.yml`, including the exact original parser candidate and mock fixture, are covered only by the existing original-owner scope to the extent the project owner holds the applicable rights. The hosted runner, stock PowerShell and independently applicable third-party terms remain separate. This does not grant retail rights, authorize credentials, alter existing grants, or assert scanner disposition.
+
+## Original hosted native-selection contract qualification
+
+The newly authored original expressions in `.github/workflows/native-selection-contract-manual.yml` are covered only by the existing original-owner scope to the extent the project owner holds the applicable rights. The hosted runner, stock PowerShell, existing contract scripts and independently applicable third-party terms remain separate. This does not alter prior grants, authorize new execution-policy settings, or assert native qualification or commercial clearance.
