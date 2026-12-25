@@ -179,12 +179,29 @@
     },
     {
       "name": "nested/aom.tar.gz",
-      "url": "https://aomedia.googlesource.com/aom/+archive/03087864cf4bea6abb0d28f95cf7843511413d8f.tar.gz",
-      "bytes": 6438134,
-      "sha256": "4387bb40cc7124b4c9161810d6c10800a0a227b2f9d558966327269b4043f347",
+      "url": "https://storage.googleapis.com/aom-releases/libaom-3.14.1.tar.gz",
+      "bytes": 6368868,
+      "sha256": "44bf90dbd23e734d50e70a8c41c285193922938bd0d3bc2ee56764d181d55ef5",
       "provenance": {
         "git": null,
-        "gitTree": "cdf510ea9068cb14b11231db6257198990a5f8df"
+        "gitTree": "cdf510ea9068cb14b11231db6257198990a5f8df",
+        "sourceCommit": "03087864cf4bea6abb0d28f95cf7843511413d8f",
+        "releaseTag": "v3.14.1",
+        "releaseRoot": "libaom-3.14.1",
+        "releaseSha512": "a4c3427db0bb4cd49b8873ffae0a287570b86d6f0733da52798b08470519755ffe08198222be86d3bc8c9bd0052477017dc595b98bbbd77f76bfe7b9ce48d7fa",
+        "originalGitilesArchive": {
+          "url": "https://aomedia.googlesource.com/aom/+archive/03087864cf4bea6abb0d28f95cf7843511413d8f.tar.gz",
+          "bytes": 6438134,
+          "sha256": "4387bb40cc7124b4c9161810d6c10800a0a227b2f9d558966327269b4043f347"
+        },
+        "verifiedStrongTree": {
+          "regular": 1445,
+          "directories": 78,
+          "bytes": 36209930,
+          "executables": 31,
+          "manifestBytes": 167839,
+          "manifestSha256": "56ddcc8d193257aa17950abf05491e0925585ed858d1bdd23bf36a072adbe3ac"
+        }
       }
     },
     {
@@ -194,7 +211,16 @@
       "sha256": "b0839a529db85c4a0eb396b4e12e1f2179febebf97e90b0580ac31549734aeb3",
       "provenance": {
         "git": null,
-        "gitTree": "ba22b636166dc16532fcc9d5a9524117432d1782"
+        "gitTree": "ba22b636166dc16532fcc9d5a9524117432d1782",
+        "sourceCommit": "644251f252a84bf8ce91ff0aca86a9b16b069ab8",
+        "verifiedStrongTree": {
+          "regular": 187,
+          "directories": 17,
+          "bytes": 5390848,
+          "executables": 7,
+          "manifestBytes": 20324,
+          "manifestSha256": "608a0e4285f3d2487dc0cf3e75e55abb5f4fb56689100fc3c495bfc325353427"
+        }
       }
     },
     {
