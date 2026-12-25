@@ -75,9 +75,9 @@ jobs:
                   "46c206829c13e521939ad7d890b36cea9a027a32"
               ],
               "tools/semgrep_security3_wcmatch_probe.py": [
-                  7812,
-                  "d84f29f95b9efb220de945fc2d8151f59e60f80d2e3e30b0ebda08a449aa9830",
-                  "064f0a9daeaec74150a1437ce55df02bd23a21a0"
+                  7836,
+                  "9892b6d8791f761f4132db49a6816cf81c07d9e651e63de836a71171e0db1c51",
+                  "e696a4f6c67f70506ffc95862273ed759a0a6470"
               ],
               ".github/requirements/semgrep-security3-qualification.json": [
                   61147,
