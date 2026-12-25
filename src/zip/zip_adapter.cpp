@@ -1,4 +1,5 @@
 #include "zip/zip_adapter.hpp"
+#include "zip/zip_read_window.hpp"
 
 #include "core/archive_member_selection.hpp"
 #include "core/archive_stream_progress.hpp"
@@ -37,6 +38,8 @@
 namespace flitzzip {
 namespace {
 
+using zip_detail::ZipReadWindow;
+
 constexpr int kFirstDosYear = 1980 - 1900;
 constexpr int kLastDosYear = 2107 - 1900;
 
@@ -50,6 +53,17 @@ bool zip_dos_year_in_range(const std::tm& calendar) {
 std::string zip_filesystem_path(const std::filesystem::path& path) {
     const auto text = std::filesystem::path(windows_api_path(path)).u8string();
     return std::string(reinterpret_cast<const char*>(text.data()), text.size());
+}
+
+// Open the same pinned source and transfer callback lifetime to one owner.
+// The encoded path is needed only for synchronous reader initialization.
+ZipReadWindow open_zip_reader(const std::filesystem::path& path, const std::filesystem::path& diagnostic) {
+    const auto encoded_path = zip_filesystem_path(path);
+    return ZipReadWindow(
+        [&encoded_path](mz_zip_archive& zip) noexcept {
+            return mz_zip_reader_init_file(&zip, encoded_path.c_str(), MZ_ZIP_FLAG_DO_NOT_SORT_CENTRAL_DIRECTORY);
+        },
+        diagnostic);
 }
 
 // Select a version 1 Unicode Path field only when its checksum still matches the stored filename.
@@ -165,119 +179,6 @@ ZipScanResult scan_zip_entries(mz_zip_archive& zip, const ProgressCheckpoint& ch
     validate_archive_path_set(result.paths);
     return result;
 }
-
-// Borrow the pinned ZIP reader for local header and payload reads. After two
-// successive local headers share an aligned window, retain it for small reads.
-// Extraction of a large packed member and reads crossing the window use the original callback.
-class ZipReadWindow {
-  public:
-    explicit ZipReadWindow(mz_zip_archive& zip) noexcept
-        : zip_(zip), original_read_(zip.m_pRead), original_context_(zip.m_pIO_opaque) {
-        zip_.m_pRead = read_cached;
-        zip_.m_pIO_opaque = this;
-    }
-
-    ZipReadWindow(const ZipReadWindow&) = delete;
-    ZipReadWindow& operator=(const ZipReadWindow&) = delete;
-
-    ~ZipReadWindow() {
-        zip_.m_pRead = original_read_;
-        zip_.m_pIO_opaque = original_context_;
-    }
-
-    // Purpose: Choose which archive reads the current member can reuse.
-    // Inputs: `header_offset` and `packed_bytes` describe the local record. `retain_header` enables timestamp fallback.
-    // Outputs: Adjusts the read window and optionally remembers the fixed header when Miniz decodes the payload.
-    void begin_entry(mz_uint64 header_offset, mz_uint64 packed_bytes = 0U, bool retain_header = false) noexcept {
-        entry_header_ = retain_header ? std::optional{header_offset} : std::nullopt;
-        retained_header_ = false;
-        const auto start = header_offset - header_offset % window_bytes;
-        active_ = packed_bytes < window_bytes && header_window_ == start;
-        header_window_ = start;
-        if (active_ && !allocation_attempted_) {
-            allocation_attempted_ = true;
-            bytes_.reset(new (std::nothrow) unsigned char[window_bytes]);
-        }
-    }
-
-    // Purpose: Read the current member's optional local extra fields.
-    // Inputs: The current member was started with `retain_header`. The reader is still borrowed.
-    // Outputs: Returns a view valid until the next local-extra read, or an empty view when absent or unreadable.
-    std::span<const unsigned char> local_extra() {
-        const auto limit = std::min(zip_.m_archive_size, zip_.m_central_directory_file_ofs);
-        if (!entry_header_ || *entry_header_ > limit || local_header_.size() > limit - *entry_header_) {
-            return {};
-        }
-        if (!retained_header_ &&
-            read(*entry_header_, local_header_.data(), local_header_.size()) != local_header_.size()) {
-            return {};
-        }
-        if (MZ_READ_LE32(local_header_.data()) != 0x04034b50) {
-            return {};
-        }
-        const auto extra_length = MZ_READ_LE16(local_header_.data() + 28);
-        const auto header_length = local_header_.size() + MZ_READ_LE16(local_header_.data() + 26);
-        if (extra_length == 0 || header_length + extra_length > limit - *entry_header_) {
-            return {};
-        }
-        extra_.resize(extra_length);
-        if (read(*entry_header_ + header_length, extra_.data(), extra_.size()) != extra_.size()) {
-            return {};
-        }
-        return extra_;
-    }
-
-  private:
-    static constexpr std::size_t window_bytes = 4U * 1024U;
-
-    static std::size_t read_cached(void* context, mz_uint64 offset, void* output, std::size_t size) noexcept {
-        auto& self = *static_cast<ZipReadWindow*>(context);
-        const auto count = self.read(offset, output, size);
-        if (self.entry_header_ == offset && size == self.local_header_.size() && count == size) {
-            std::memcpy(self.local_header_.data(), output, size);
-            self.retained_header_ = true;
-        }
-        return count;
-    }
-
-    std::size_t read(mz_uint64 offset, void* output, std::size_t size) noexcept {
-        if (size == 0) {
-            return 0;
-        }
-        if (!active_ || !bytes_ || offset >= zip_.m_archive_size || offset < *header_window_) {
-            return original_read_(original_context_, offset, output, size);
-        }
-        const auto within = offset - *header_window_;
-        if (within >= window_bytes || size > window_bytes - within) {
-            return original_read_(original_context_, offset, output, size);
-        }
-        if (loaded_window_ != header_window_) {
-            loaded_window_ = header_window_;
-            const auto length =
-                static_cast<std::size_t>(std::min<mz_uint64>(window_bytes, zip_.m_archive_size - *header_window_));
-            loaded_bytes_ = original_read_(original_context_, *header_window_, bytes_.get(), length);
-        }
-        if (within > loaded_bytes_ || size > loaded_bytes_ - within) {
-            return original_read_(original_context_, offset, output, size);
-        }
-        std::memcpy(output, bytes_.get() + static_cast<std::size_t>(within), size);
-        return size;
-    }
-
-    mz_zip_archive& zip_;
-    mz_file_read_func original_read_;
-    void* original_context_;
-    std::unique_ptr<unsigned char[]> bytes_;
-    std::optional<mz_uint64> header_window_;
-    std::optional<mz_uint64> loaded_window_;
-    std::optional<mz_uint64> entry_header_;
-    std::array<unsigned char, 30> local_header_{};
-    std::vector<unsigned char> extra_;
-    std::size_t loaded_bytes_ = 0;
-    bool active_ = false;
-    bool allocation_attempted_ = false;
-    bool retained_header_ = false;
-};
 
 struct ZipExtraTimes {
     std::optional<ArchiveTimestamp> ntfs;
@@ -677,16 +578,12 @@ OperationStats compress_zip(const std::vector<std::filesystem::path>& sources,
 ArchiveInventory inspect_zip(const std::filesystem::path& archive_path, const ProgressCheckpoint& checkpoint) {
     const auto source = pin_source_file(archive_path);
     invoke_archive_checkpoint(checkpoint);
-    mz_zip_archive zip{};
-    if (!mz_zip_reader_init_file(&zip, zip_filesystem_path(source.path()).c_str(),
-                                 MZ_ZIP_FLAG_DO_NOT_SORT_CENTRAL_DIRECTORY)) {
-        throw ArchiveError("cannot open ZIP archive: " + path_diagnostic_utf8(archive_path));
-    }
-    const std::unique_ptr<mz_zip_archive, decltype(&mz_zip_reader_end)> cleanup(&zip, mz_zip_reader_end);
+    auto read_window = open_zip_reader(source.path(), archive_path);
+    auto& zip = read_window.archive();
     auto scan = scan_zip_entries(zip, checkpoint);
     ArchiveInventory inventory{.archive_bytes = source.size(), .declared_output_bytes = scan.total_bytes};
     inventory.members.reserve(scan.paths.size());
-    ZipReadWindow read_window(zip);
+    read_window.activate();
     for (mz_uint i = 0; i < scan.paths.size(); ++i) {
         invoke_archive_checkpoint(checkpoint);
         auto& member = scan.paths[i];
@@ -704,17 +601,13 @@ OperationStats verify_zip(const std::filesystem::path& requested_archive, const 
     const auto& archive_path = archive_source.path();
     const auto preparing = make_archive_verification_checkpoint(progress_callback);
     invoke_archive_checkpoint(preparing);
-    mz_zip_archive zip{};
-    if (!mz_zip_reader_init_file(&zip, zip_filesystem_path(archive_path).c_str(),
-                                 MZ_ZIP_FLAG_DO_NOT_SORT_CENTRAL_DIRECTORY)) {
-        throw ArchiveError("cannot open ZIP archive: " + path_diagnostic_utf8(archive_path));
-    }
-    const std::unique_ptr<mz_zip_archive, decltype(&mz_zip_reader_end)> cleanup(&zip, mz_zip_reader_end);
+    auto read_window = open_zip_reader(archive_path, archive_path);
+    auto& zip = read_window.archive();
     const auto scan = scan_zip_entries(zip, preparing);
     ProgressState progress;
     progress.start(OperationKind::Verify, scan.total_bytes, scan.paths.size());
     publish_progress(progress, progress_callback);
-    ZipReadWindow read_window(zip);
+    read_window.activate();
     for (mz_uint i = 0; i < scan.paths.size(); ++i) {
         const auto& entry = scan.paths[i];
         progress.set_current(entry.path);
@@ -787,12 +680,8 @@ OperationStats extract_zip_impl(const std::filesystem::path& requested_archive, 
     const auto& archive_path = archive_source.path();
     const auto preparing = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
     invoke_archive_checkpoint(preparing);
-    mz_zip_archive zip{};
-    if (!mz_zip_reader_init_file(&zip, zip_filesystem_path(archive_path).c_str(),
-                                 MZ_ZIP_FLAG_DO_NOT_SORT_CENTRAL_DIRECTORY)) {
-        throw ArchiveError("cannot open ZIP archive: " + path_diagnostic_utf8(archive_path));
-    }
-    const std::unique_ptr<mz_zip_archive, decltype(&mz_zip_reader_end)> cleanup(&zip, mz_zip_reader_end);
+    auto read_window = open_zip_reader(archive_path, archive_path);
+    auto& zip = read_window.archive();
     const auto scan = scan_zip_entries(zip, preparing);
     const auto range = zip_restore_range(zip, scan, member, preparing);
     const auto file_count = range.end - range.first;
@@ -804,7 +693,7 @@ OperationStats extract_zip_impl(const std::filesystem::path& requested_archive, 
     ProgressState progress;
     progress.start(OperationKind::Extract, range.total_bytes, file_count);
 
-    ZipReadWindow read_window(zip);
+    read_window.activate();
     for (auto i = range.first; i < range.end; ++i) {
         mz_zip_archive_file_stat stat{};
         if (!mz_zip_reader_file_stat(&zip, i, &stat)) {
