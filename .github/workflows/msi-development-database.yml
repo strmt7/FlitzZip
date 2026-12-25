@@ -63,12 +63,12 @@ jobs:
               14091, '1fcbe147a82fa6b7a35af2d242b6e8bdb2eb3f0ba031460b75a0ce2820b28ea5'
             )
             'tools/msi_development_database.psm1' = @(
-              20014, 'da1a854f6fc93357aec3d11fbd9ba7f32b288e4bf4f3bed5d18924a1fb8c487e',
-              20307, '2197c7c0865923f5a91f1de0345824a35a7983f7d64d100d8dbbdf43bb320b7f'
+              20759, 'be29b12822ff104fbd3268d9218ac17954f10312fb7744991c21eed9de9ac65b',
+              21064, '2ff872030b511ca3f7a049d84ab2649ff5224066ea6efd3836b317af46247ceb'
             )
             'tools/test_msi_development_database.ps1' = @(
-              14112, 'e8170710fbb8add543395c215848e76e760bdeee72068dc4ec1b1e8efe68c360',
-              14326, 'edb0d8fdce4d4e20bc459856e7300c5f239166b52862f58b98253ddff144169a'
+              15028, 'c0e82cb05d4fe63cd96223a168a6b06dc73e3b5544765b364c8943e7032fb1c6',
+              15253, '06800728edc50daf1514c32eff228b5a17b13e581756c1ffa0dc49e70278f387'
             )
           }
           function Read-DevelopmentSources {
@@ -103,6 +103,12 @@ jobs:
           $status = $LASTEXITCODE
           $after = Read-DevelopmentSources
           if ($before -cne $after) { throw 'HOLD: development MSI source changed.' }
+          if ($lines.Count -ne 3 -or $lines[0] -isnot [string] -or $lines[1] -isnot [string] -or
+              $lines[0] -cne 'What if: Create two owned synthetic MSI development database fixtures' -or
+              $lines[1] -cne 'What if: Set summary metadata on the admitted synthetic MSI database') {
+            throw 'HOLD: exact side-effect-free development MSI preview receipts missing.'
+          }
+          $lines = @($lines[2])
           function Test-DevelopmentDiagnosticInteger {
             param([AllowNull()][object]$Value, [long]$Min, [long]$Max)
             return (($Value -is [int] -or $Value -is [long]) -and $Value -ge $Min -and $Value -le $Max)
@@ -163,7 +169,7 @@ jobs:
           }
           $receipt = $lines[0].Substring('FLITZ_MSI_DEVELOPMENT_DATABASE '.Length) | ConvertFrom-Json
           if ($receipt.state -cne 'OBSERVED_TWO_STOCK_DATABASES' -or @($receipt.packages).Count -ne 2 -or
-              $receipt.install -cne 'NO' -or $receipt.signing -cne 'NO' -or
+              $receipt.preview -cne 'TWO_REFUSALS_NO_MUTATION' -or $receipt.install -cne 'NO' -or $receipt.signing -cne 'NO' -or
               $receipt.wix -cne 'NO' -or $receipt.retail -cne 'UNASSESSED') {
             throw 'HOLD: unexpected development MSI receipt.'
           }
