@@ -802,7 +802,6 @@ jobs:
               return raw
 
 
-
           def unresolved_join(secret, unresolved, histogram):
               # This separate receipt is produced only from exact unresolved review
               # verdicts. It contains fixed categories and booleans, never locations.
