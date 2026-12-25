@@ -56,34 +56,46 @@ jobs:
           done
           unset PYTHONPATH PYTHONHOME PYTHONUSERBASE SSLKEYLOGFILE
           export PATH=/usr/bin:/bin
+          # Ubuntu 26.04 uses Rust coreutils aliases by default. The official GNU
+          # package has these exact standalone prefixed roles. No alias fallback.
           for role in root usr usr-bin; do
             case "$role" in root) directory=/;; usr) directory=/usr;; usr-bin) directory=/usr/bin;; esac
             [[ -d "$directory" && ! -L "$directory" ]] || hold "protected-directory-$role-type"
-            read -r uid mode < <(/usr/bin/stat -c '%u %a' -- "$directory") || hold "protected-directory-$role-stat"
+          done
+          [[ -f /usr/bin/gnustat && ! -L /usr/bin/gnustat && -x /usr/bin/gnustat ]] || hold protected-bootstrap-stat-type
+          read -r uid mode links < <(/usr/bin/gnustat -c '%u %a %h' -- /usr/bin/gnustat) || hold protected-bootstrap-stat
+          [[ "$uid" == 0 ]] || hold protected-bootstrap-stat-owner
+          [[ "$mode" =~ ^[0-7]{3,4}$ ]] || hold protected-bootstrap-stat-mode-shape
+          [[ "$links" == 1 ]] || hold protected-bootstrap-stat-single-link
+          (( (8#$mode & 8#7022) == 0 )) || hold protected-bootstrap-stat-write-special
+          for role in root usr usr-bin; do
+            case "$role" in root) directory=/;; usr) directory=/usr;; usr-bin) directory=/usr/bin;; esac
+            [[ -d "$directory" && ! -L "$directory" ]] || hold "protected-directory-$role-type"
+            read -r uid mode < <(/usr/bin/gnustat -c '%u %a' -- "$directory") || hold "protected-directory-$role-stat"
             [[ "$uid" == 0 ]] || hold "protected-directory-$role-owner"
             [[ "$mode" =~ ^[0-7]{3,4}$ ]] || hold "protected-directory-$role-mode-shape"
             (( (8#$mode & 8#7022) == 0 )) || hold "protected-directory-$role-write-special"
           done
-          for tool in bash stat readlink sha256sum git mktemp env mkdir realpath python3.14; do
+          for tool in bash gnustat gnureadlink gnusha256sum git gnumktemp gnuenv gnumkdir gnurealpath python3.14; do
             path="/usr/bin/$tool"
             [[ -f "$path" && ! -L "$path" ]] || hold "protected-tool-$tool-type"
             [[ -x "$path" ]] || hold "protected-tool-$tool-executable"
-            read -r uid mode links < <(/usr/bin/stat -c '%u %a %h' -- "$path") || hold "protected-tool-$tool-stat"
+            read -r uid mode links < <(/usr/bin/gnustat -c '%u %a %h' -- "$path") || hold "protected-tool-$tool-stat"
             [[ "$uid" == 0 ]] || hold "protected-tool-$tool-owner"
             [[ "$mode" =~ ^[0-7]{3,4}$ ]] || hold "protected-tool-$tool-mode-shape"
             [[ "$links" == 1 ]] || hold "protected-tool-$tool-single-link"
             (( (8#$mode & 8#7022) == 0 )) || hold "protected-tool-$tool-write-special"
           done
-          [[ "$(/usr/bin/readlink -- "/proc/$$/exe")" == /usr/bin/bash ]] || hold protected-shell
+          [[ "$(/usr/bin/gnureadlink -- "/proc/$$/exe")" == /usr/bin/bash ]] || hold protected-shell
           [[ -L /usr/bin/python3 ]] || hold protected-os-alias-type
-          [[ "$(/usr/bin/readlink -- /usr/bin/python3)" == python3.14 ]] || hold protected-os-alias-target
-          [[ "$(/usr/bin/stat -c '%u' -- /usr/bin/python3)" == 0 ]] || hold protected-os-alias-owner
-          [[ "$(/usr/bin/realpath -- "$GITHUB_WORKSPACE")" == "$GITHUB_WORKSPACE" &&
-             "$(/usr/bin/realpath -- "$RUNNER_TEMP")" == "$RUNNER_TEMP" && "$PWD" == "$GITHUB_WORKSPACE" ]] ||
+          [[ "$(/usr/bin/gnureadlink -- /usr/bin/python3)" == python3.14 ]] || hold protected-os-alias-target
+          [[ "$(/usr/bin/gnustat -c '%u' -- /usr/bin/python3)" == 0 ]] || hold protected-os-alias-owner
+          [[ "$(/usr/bin/gnurealpath -- "$GITHUB_WORKSPACE")" == "$GITHUB_WORKSPACE" &&
+             "$(/usr/bin/gnurealpath -- "$RUNNER_TEMP")" == "$RUNNER_TEMP" && "$PWD" == "$GITHUB_WORKSPACE" ]] ||
             hold canonical-workspace
           verify_sources() {
             local head path size digest actual
-            head=$(/usr/bin/env -i PATH=/usr/bin:/bin HOME=/nonexistent GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
+            head=$(/usr/bin/gnuenv -i PATH=/usr/bin:/bin HOME=/nonexistent GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
               GIT_NO_REPLACE_OBJECTS=1 GIT_OPTIONAL_LOCKS=0 GIT_NO_LAZY_FETCH=1 GIT_TERMINAL_PROMPT=0 \
               /usr/bin/git -C "$GITHUB_WORKSPACE" rev-parse --verify HEAD) || hold exact-head
             [[ "$head" == "$EXPECTED_MAIN" && "$GITHUB_SHA" == "$EXPECTED_MAIN" &&
@@ -91,25 +103,25 @@ jobs:
             while read -r size digest path; do
               path="tools/$path"
               [[ -f "$path" && ! -L "$path" &&
-                 "$(/usr/bin/realpath -- "$path")" == "$GITHUB_WORKSPACE/$path" &&
-                 "$(/usr/bin/stat -c '%s' -- "$path")" == "$size" ]] || hold source-role
-              read -r actual _ < <(/usr/bin/sha256sum -- "$path") || hold source-digest
+                 "$(/usr/bin/gnurealpath -- "$path")" == "$GITHUB_WORKSPACE/$path" &&
+                 "$(/usr/bin/gnustat -c '%s' -- "$path")" == "$size" ]] || hold source-role
+              read -r actual _ < <(/usr/bin/gnusha256sum -- "$path") || hold source-digest
               [[ "$actual" == "$digest" ]] || hold source-digest
             done <<'FLITZ_SOURCES'
-          29699 4957278c5e84118ad4bb8cbb55182407bc4e37324bfc8715b453c179abf35fa3 semgrep_security3_publisher_runtime.py
-          8713 0741754f4fc18ef08f6b4d249f2759280a1d5ffb09b86304f69b526f4061118b test_semgrep_security3_publisher_runtime.py
+          29720 19b85bcca13986a4aed9e301f71d320029c43b9a45286ff8c5fa55d5572efc8c semgrep_security3_publisher_runtime.py
+          8936 6dcf0d91183a5a7797f5c2756be53bd5a0591abcc234acb29697df84a7061e34 test_semgrep_security3_publisher_runtime.py
           FLITZ_SOURCES
           }
           verify_sources
-          stage=$(/usr/bin/mktemp -d "$RUNNER_TEMP/flitz-semgrep-publisher-runtime-XXXXXXXX")
-          /usr/bin/mkdir -m 700 -- "$stage/home" "$stage/tmp" "$stage/observer"
+          stage=$(/usr/bin/gnumktemp -d "$RUNNER_TEMP/flitz-semgrep-publisher-runtime-XXXXXXXX")
+          /usr/bin/gnumkdir -m 700 -- "$stage/home" "$stage/tmp" "$stage/observer"
           flags=(PATH=/usr/bin:/bin "HOME=$stage/home" "TMPDIR=$stage/tmp" LANG=C LC_ALL=C)
           # Retain only the ordinary provider's HTTPS proxy route; never print its values.
           for name in HTTP_PROXY HTTPS_PROXY NO_PROXY http_proxy https_proxy no_proxy; do
             if [[ -v "$name" ]]; then flags+=("$name=${!name}"); fi
           done
           rc=0
-          /usr/bin/env -i "${flags[@]}" /usr/bin/python3 -I -S -B \
+          /usr/bin/gnuenv -i "${flags[@]}" /usr/bin/python3 -I -S -B \
             "$GITHUB_WORKSPACE/tools/semgrep_security3_publisher_runtime.py" "$stage/observer" || rc=$?
           verify_sources
           exit "$rc"

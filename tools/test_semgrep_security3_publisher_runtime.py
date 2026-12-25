@@ -155,6 +155,10 @@ class PublisherRuntimePureTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 actor.held(role, deadline, owner=os.geteuid())
             self.assertEqual(actor.held(role, deadline, owner=os.geteuid(), mode=0o600, links=2)["links"], 2)
+        self.assertEqual(
+            tuple(path.name for path in actor.OS_BOUNDARY_TOOLS),
+            ("bash", "gnustat", "gnureadlink", "gnusha256sum", "git", "gnumktemp", "gnuenv", "gnumkdir", "gnurealpath"),
+        )
         self.assertEqual(len(actor.SOURCE_PINS), 11)
         for size, digest in actor.SOURCE_PINS.values():
             self.assertGreater(size, 0)
