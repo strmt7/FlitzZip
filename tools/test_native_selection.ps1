@@ -120,6 +120,10 @@ $ransExpected = @('gpu_rans_reader_independent_payloads_and_segment_resets',
     'gpu_rans_reader_rejects_truncated_renormalization_with_valid_framing',
     'gpu_rans_reader_admits_capacity_before_mutation_and_preserves_guards',
     'gpu_rans_reader_rejects_live_aliases_but_allows_unused_scratch_reuse')
+$privateNeutronExpected = @('private_neutron_complete_frame_limit_keeps_incumbent_on_tie',
+    'private_neutron_strict_complete_improvement_requires_exact_cold_readback',
+    'private_neutron_winning_candidate_damage_or_source_mismatch_fails_closed',
+    'private_neutron_used_scratch_cannot_modify_original_candidate_or_guards')
 $ransDeviceExpected = @('gpu_rans_kernel_independent_frames_and_full_width_models',
     'gpu_rans_kernel_all_options_and_maximum_segment_work',
     'gpu_rans_kernel_rejects_uncontained_and_unbounded_plans',
@@ -132,14 +136,34 @@ $ransDeviceExpected = @('gpu_rans_kernel_independent_frames_and_full_width_model
 foreach ($source in @('src/core/rans_block.cpp', 'src/core/rans_block.hpp', 'tests/cpp/rans_fixtures.hpp',
         'src/core/byte_region.hpp')) {
     $rans = Get-FlitzZipNativeTestSelection -Paths @($source)
-    $expected = @($ransExpected + $ransDeviceExpected + $encoderExpected)
+    $expected = @($ransExpected + $privateNeutronExpected + $ransDeviceExpected + $encoderExpected)
     if ($source -ceq 'src/core/byte_region.hpp') {
         $expected += 'byte_region_alias_admission_matches_independent_byte_membership'
     }
     Assert-NativeSelection ($rans.mode -ceq 'component' -and $rans.requireHip -and
         'rans-reader' -in $rans.components -and 'rans-device' -in $rans.components -and
+        'private-neutron-cpu' -in $rans.components -and
         (($rans.tests | Sort-Object) -join '|') -ceq (($expected | Sort-Object) -join '|')) 'shared reader and fixture changes retain every CPU and required-HIP consumer'
 }
+$privateNeutron = Get-FlitzZipNativeTestSelection -Paths @('src/core/private_neutron_rans_trial.hpp')
+Assert-NativeSelection ($privateNeutron.mode -ceq 'component' -and !$privateNeutron.requireHip -and
+    ($privateNeutron.components -join '|') -ceq 'private-neutron-cpu' -and
+    (($privateNeutron.tests | Sort-Object) -join '|') -ceq (($privateNeutronExpected | Sort-Object) -join '|')) 'private CPU complete-frame header selects every private consumer without HIP'
+$ransTestSource = Get-FlitzZipNativeTestSelection -Paths @('tests/cpp/test_rans_block.cpp')
+Assert-NativeSelection ($ransTestSource.mode -ceq 'component' -and !$ransTestSource.requireHip -and
+    (($ransTestSource.tests | Sort-Object) -join '|') -ceq ((@($ransExpected + $privateNeutronExpected) | Sort-Object) -join '|')) 'direct reader test-source edits retain all stock and private CPU registrations'
+$wimAdmissionExpected = @('wim_provider_neutral_inventory_preserves_image_paths_sizes_and_times',
+    'wim_provider_neutral_inventory_refuses_unsafe_facts_before_provider_callbacks',
+    'wim_provider_neutral_inventory_refuses_paths_and_charges_before_publication',
+    'wim_provider_neutral_inventory_keeps_complete_path_set_and_count_gates')
+$wimAdmission = Get-FlitzZipNativeTestSelection -Paths @('tests/cpp/test_wim_inventory_admission.cpp')
+Assert-NativeSelection ($wimAdmission.mode -ceq 'component' -and !$wimAdmission.requireHip -and
+    (($wimAdmission.tests | Sort-Object) -join '|') -ceq (($wimAdmissionExpected | Sort-Object) -join '|')) 'direct WIM provider admission fixture selects exactly its four CPU cases'
+foreach ($source in @('src/wim/wim_inventory_admission.hpp', 'src/wim/wim_adapter.cpp', 'src/wim/wim_adapter.hpp')) {
+    Assert-NativeSelection ((Get-FlitzZipNativeTestSelection -Paths @($source)).mode -ceq 'full') "WIM provider inputs retain full native compatibility coverage: $source"
+}
+Assert-NativeSelection ((Get-FlitzZipNativeTestSelection -Paths @('src/wim/wim_inventory_admission.hpp',
+        'tests/cpp/test_wim_inventory_admission.cpp')).mode -ceq 'full') 'WIM production provider changes cannot narrow to metadata tests'
 foreach ($source in @('src/gpu/hip_rans.cpp', 'src/gpu/hip_rans.hpp',
         'src/gpu/hip_rans.hip.cpp', 'src/gpu/rans_decode_plan.hpp')) {
     $rans = Get-FlitzZipNativeTestSelection -Paths @($source)
