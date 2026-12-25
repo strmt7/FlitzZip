@@ -1,4 +1,5 @@
 #include "wim/wim_adapter.hpp"
+#include "wim/wim_inventory_admission.hpp"
 
 #include "core/archive_inspection.hpp"
 #include "core/archive_stream_progress.hpp"
@@ -51,7 +52,6 @@ namespace flitzzip {
 namespace {
 
 constexpr std::size_t kWimCopyBufferBytes = 256U * 1024U;
-constexpr std::uint64_t kMaxWimTotalFileBytes = kMaxPipelineMemoryBytes;
 constexpr std::size_t kMaxWimTextUtf16Units = kMaxArchivePathBytes;
 
 #if defined(_WIN32)
@@ -60,21 +60,8 @@ constexpr const wchar_t* kWimlibDllName = L"libwim-15.dll";
 
 enum class WimOpenMode { Inventory, CheckIntegrity };
 
-struct WimEntry {
-    std::uint32_t image = 0;
-    std::string source_path;
-    std::string output_path;
-    bool directory = false;
-    std::uint64_t size = 0;
-    std::optional<ArchiveTimestamp> modified;
-};
-
-struct WimMetadata {
-    std::vector<WimEntry> entries;
-    std::uint64_t total_file_bytes = 0;
-    std::uint64_t path_metadata_bytes = 0;
-    std::uint32_t image_count = 0;
-};
+using wim_detail::WimEntry;
+using wim_detail::WimMetadata;
 
 // Purpose: Format a Windows error code for diagnostics without exposing unrelated host state.
 // Inputs: `code` is a value returned by `GetLastError`.
@@ -391,78 +378,6 @@ bool has_split_wim_extension(const std::filesystem::path& archive_path) {
     return extension == L".swm";
 }
 
-// Purpose: Add one file size to a bounded WIM extraction total.
-// Inputs: `total` is the running total and `size` is the next uncompressed stream size.
-// Outputs: Returns the updated total or throws before overflow/resource exhaustion.
-std::uint64_t checked_add_wim_bytes(std::uint64_t total, std::uint64_t size) {
-    if (size > std::numeric_limits<std::uint64_t>::max() - total) {
-        throw ArchiveError("WIM uncompressed payload byte count overflows");
-    }
-    total += size;
-    if (total > kMaxWimTotalFileBytes) {
-        throw ArchiveError("WIM uncompressed payload exceeds FlitzZip resource limit");
-    }
-    return total;
-}
-
-// Purpose: Normalize one wimlib image path into FlitzZip's archive-path key form.
-// Inputs: `entry` is untrusted metadata returned by wimlib.
-// Outputs: Returns a slash-separated relative key or throws on malformed/unsafe path metadata.
-std::string normalized_wim_source_path(const wimlib_dir_entry& entry) {
-    if (entry.full_path == nullptr) {
-        throw SecurityError("WIM entry is missing a full path");
-    }
-    auto raw = wide_to_utf8(entry.full_path);
-    if (raw.size() >= 2U && (raw[0] == '/' || raw[0] == '\\') && (raw[1] == '/' || raw[1] == '\\')) {
-        throw SecurityError("WIM entry uses a UNC-like path");
-    }
-    if (!raw.empty() && (raw.front() == '/' || raw.front() == '\\')) {
-        raw.erase(raw.begin());
-    }
-    std::ranges::replace(raw, '\\', '/');
-    return normalize_archive_path_key(raw);
-}
-
-// Purpose: Prefix a WIM member path when the archive contains multiple images.
-// Inputs: `image` is one-based, `source_path` is already normalized, and `multi_image` indicates whether image folders
-// are needed. Outputs: Returns the final archive path used below the destination.
-std::string wim_output_path(std::uint32_t image, const std::string& source_path, bool multi_image) {
-    if (!multi_image) {
-        return source_path;
-    }
-    const auto prefix = "image-" + std::to_string(image) + "/";
-    if (source_path.size() > kMaxArchivePathBytes - prefix.size()) {
-        throw ArchiveError("WIM output path exceeds FlitzZip path length limit");
-    }
-    return prefix + source_path;
-}
-
-// Purpose: Reject WIM entry features that FlitzZip does not publish safely.
-// Inputs: `entry` is the untrusted wimlib directory entry being scanned.
-// Outputs: Returns normally for directories and regular unnamed data streams; throws on links, reparse points, devices,
-// named streams, or other unsupported attributes.
-void validate_wim_entry_kind(const wimlib_dir_entry& entry) {
-    constexpr std::uint32_t kUnsupportedAttributes =
-        WIMLIB_FILE_ATTRIBUTE_DEVICE | WIMLIB_FILE_ATTRIBUTE_REPARSE_POINT | WIMLIB_FILE_ATTRIBUTE_OFFLINE |
-        WIMLIB_FILE_ATTRIBUTE_ENCRYPTED | WIMLIB_FILE_ATTRIBUTE_VIRTUAL;
-    if ((entry.attributes & kUnsupportedAttributes) != 0U) {
-        throw SecurityError("WIM entry uses unsupported Windows file attributes");
-    }
-    if (entry.num_links > 1U) {
-        throw SecurityError("WIM hard links are not supported");
-    }
-    if (entry.num_named_streams != 0U) {
-        throw SecurityError("WIM alternate data streams are not supported");
-    }
-    const bool directory = (entry.attributes & WIMLIB_FILE_ATTRIBUTE_DIRECTORY) != 0U;
-    if (!directory && entry.streams[0].stream_name != nullptr) {
-        throw SecurityError("WIM regular file has an unexpected named default stream");
-    }
-    if (!directory && entry.streams[0].resource.is_missing) {
-        throw ArchiveError("WIM file payload resource is missing");
-    }
-}
-
 struct WimScanContext {
     WimMetadata* metadata = nullptr;
     std::vector<ArchivePathValidationEntry>* validation_entries = nullptr;
@@ -472,9 +387,8 @@ struct WimScanContext {
     const ProgressCheckpoint* checkpoint = nullptr;
 };
 
-// Purpose: Record one validated WIM directory tree entry during wimlib iteration.
-// Inputs: `context` receives metadata and `entry` is the untrusted wimlib entry.
-// Outputs: Appends safe metadata or throws on resource-limit or security violations.
+// Purpose: Adapt one wimlib directory entry to the provider-neutral admission path.
+// The supplier pointers and default stream are read only at their original admitted scope.
 void record_wim_entry(WimScanContext& context, const wimlib_dir_entry& entry) {
     if (entry.depth == 0U) {
         return;
@@ -482,40 +396,31 @@ void record_wim_entry(WimScanContext& context, const wimlib_dir_entry& entry) {
     if (context.metadata == nullptr || context.validation_entries == nullptr) {
         throw ArchiveError("WIM scanner context is not initialized");
     }
-    if (context.metadata->entries.size() >= kMaxArchiveEntries) {
-        throw ArchiveError("WIM entry count exceeds FlitzZip resource limit");
-    }
-    if (entry.depth > kMaxArchivePathComponents) {
-        throw ArchiveError("WIM entry depth exceeds FlitzZip resource limit");
-    }
-
-    validate_wim_entry_kind(entry);
-    const bool directory = (entry.attributes & WIMLIB_FILE_ATTRIBUTE_DIRECTORY) != 0U;
-    const auto source_path = normalized_wim_source_path(entry);
-    const auto output_path = wim_output_path(context.image, source_path, context.multi_image);
-    context.metadata->path_metadata_bytes = checked_add_archive_path_metadata_bytes(
-        context.metadata->path_metadata_bytes, static_cast<std::uint64_t>(source_path.size()) * 2U,
-        "WIM retained source path metadata");
-    context.metadata->path_metadata_bytes = checked_add_archive_path_metadata_bytes(
-        context.metadata->path_metadata_bytes, static_cast<std::uint64_t>(output_path.size()) * 2U,
-        "WIM retained output path metadata");
-    const auto size = directory ? 0U : entry.streams[0].resource.uncompressed_size;
-    if (!directory) {
-        context.metadata->total_file_bytes = checked_add_wim_bytes(context.metadata->total_file_bytes, size);
-    }
-    context.metadata->entries.push_back(WimEntry{
-        .image = context.image,
-        .source_path = source_path,
-        .output_path = output_path,
-        .directory = directory,
-        .size = size,
-        .modified = archive_timestamp_from_posix(entry.last_write_time.tv_sec, entry.last_write_time.tv_nsec),
-    });
-    context.validation_entries->push_back(ArchivePathValidationEntry{
-        .path = output_path,
-        .directory = directory,
-        .encoding = ArchivePathEncoding::Utf8,
-    });
+    constexpr std::uint32_t kUnsupportedAttributes =
+        WIMLIB_FILE_ATTRIBUTE_DEVICE | WIMLIB_FILE_ATTRIBUTE_REPARSE_POINT | WIMLIB_FILE_ATTRIBUTE_OFFLINE |
+        WIMLIB_FILE_ATTRIBUTE_ENCRYPTED | WIMLIB_FILE_ATTRIBUTE_VIRTUAL;
+    const wim_detail::EntryKindFacts kind{
+        .unsupported_attributes = (entry.attributes & kUnsupportedAttributes) != 0U,
+        .directory = (entry.attributes & WIMLIB_FILE_ATTRIBUTE_DIRECTORY) != 0U,
+        .link_count = entry.num_links,
+        .named_stream_count = entry.num_named_streams,
+    };
+    wim_detail::record_wim_entry(
+        *context.metadata, *context.validation_entries, context.image, context.multi_image, entry.depth, kind,
+        [&entry] {
+            return wim_detail::DefaultStreamFacts{
+                .named = entry.streams[0].stream_name != nullptr,
+                .missing = entry.streams[0].stream_name == nullptr && entry.streams[0].resource.is_missing != 0U,
+            };
+        },
+        [&entry] {
+            if (entry.full_path == nullptr) {
+                throw SecurityError("WIM entry is missing a full path");
+            }
+            return wide_to_utf8(entry.full_path);
+        },
+        [&entry] { return entry.streams[0].resource.uncompressed_size; },
+        [&entry] { return archive_timestamp_from_posix(entry.last_write_time.tv_sec, entry.last_write_time.tv_nsec); });
 }
 
 // Purpose: Bridge wimlib's C callback into exception-safe C++ metadata collection.
