@@ -517,9 +517,36 @@ jobs:
           set -euo pipefail
           FLITZZIP_DEVSKIM="$RUNNER_TEMP/devskim/devskim" python -m unittest tools.test_devskim_report tools.test_devskim_scope
           python -m tools.devskim_scope --root . --output "$RUNNER_TEMP/devskim-options.json"
+          observer=tools/devskim_qualification/devskim_same_job_observer.py
+          observer_pre=0
+          observe_hold() {
+            # No report-derived text is sent to the public log; the fixed
+            # observer phase is the only allowed diagnostic.
+            local phases='host|git-context|source-roster|producer-package|producer-install'
+            phases+='|pre-custody|post-custody|raw-normalized|private-receipt'
+            grep -Ex -m 1 "DEVSKIM_PRIVATE_AGGREGATE state=HOLD phase=($phases) legacy_upload=UNCHANGED" "$1" 2>/dev/null ||
+              printf '%s\n' 'DEVSKIM_PRIVATE_AGGREGATE state=HOLD phase=observer-unassessed legacy_upload=UNCHANGED'
+          }
+          if (umask 077; set -o noclobber; python -I -B -S "$observer" pre \
+              >"$RUNNER_TEMP/devskim-occurrence-pre.stdout" 2>"$RUNNER_TEMP/devskim-occurrence-pre.stderr"); then
+            observer_pre=1
+            printf '%s\n' 'DEVSKIM_PRIVATE_AGGREGATE state=OBSERVED phase=pre-source legacy_upload=UNCHANGED'
+          else
+            observe_hold "$RUNNER_TEMP/devskim-occurrence-pre.stdout"
+          fi
           "$RUNNER_TEMP/devskim/devskim" analyze -I . -O "$RUNNER_TEMP/devskim-raw.sarif" \
             -f sarif --options-json "$RUNNER_TEMP/devskim-options.json" --disable-supression --skip-excerpts
           python -m tools.devskim_report "$RUNNER_TEMP/devskim-raw.sarif" devskim-results.sarif
+          if [[ "$observer_pre" == 1 ]]; then
+            if (umask 077; set -o noclobber; python -I -B -S "$observer" post \
+                >"$RUNNER_TEMP/devskim-occurrence-post.stdout" 2>"$RUNNER_TEMP/devskim-occurrence-post.stderr"); then
+              (umask 077; set -o noclobber; python -I -B -S "$observer" render \
+                2>"$RUNNER_TEMP/devskim-occurrence-render.stderr") ||
+                printf '%s\n' 'DEVSKIM_PRIVATE_AGGREGATE state=HOLD phase=observer-render legacy_upload=UNCHANGED'
+            else
+              observe_hold "$RUNNER_TEMP/devskim-occurrence-post.stdout"
+            fi
+          fi
       - name: Observe DevSkim report shape
         if: ${{ success() && hashFiles('devskim-results.sarif') != '' }}
         shell: bash
