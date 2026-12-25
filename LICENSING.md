@@ -417,3 +417,18 @@ does not grant rights to the compiler, standard library, Windows or Microsoft
 Store services, or change any other current or historical application/source
 grants, third-party terms or required notices. The corresponding source
 control result alone is not product release qualification.
+
+## Original private Pillow runtime diagnostic contract
+
+Under the [Flitz Noncommercial Source License 1.0](LICENSES/Flitz-Noncommercial-1.0.txt),
+Efstratios Mitridis makes available only the newly authored copyrightable original
+expression he owns in the private candidate runtime diagnostic changes and their
+closed receipt-join logic in `tools/pillow_security_wheel_build.py` and
+`tools/pillow_security_wheel_qualification.py`, their synthetic contract
+`tools/test_pillow_runtime_observation.py`, and the corresponding newly authored
+test routing and workflow pin changes.
+
+This scope excludes Pillow, its dependencies, the publisher wheel, build image,
+tools, raw runtime output and candidate binaries. No supplier, distribution,
+production lock, advisory closure, commercial authorization or other prior
+grant or notice is changed by this addition.

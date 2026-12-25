@@ -312,6 +312,7 @@ function Get-FlitzZipVerificationScope {
         '^tools/(deepsource_inventory|test_deepsource_inventory)\.py$',
         '^tools/test_gitleaks_policy\.py$',
         '^tools/(scanner_preflight|test_scanner_preflight|scanner_metadata_review|test_scanner_metadata_review|scanner_hosted_review|test_scanner_hosted_review|semgrep_findings|test_semgrep_findings)\.py$',
+        '^tools/(pillow_security_wheel_(build|qualification)|test_pillow_runtime_observation)\.py$',
         '^tools/scan_trufflehog\.sh$',
         '^tools/(build_parallelism|test_build_parallelism|local_resources|test_workflow_checkpoint)\.ps1$',
         '^tools/(rocm_toolchain|test_rocm_toolchain|compile_hip_object|hip_architecture|test_hip_architecture)\.ps1$',
@@ -366,6 +367,7 @@ function Get-FlitzZipVerificationScope {
         '^tools/(test_semgrep_installation|test_semgrep_runtime|semgrep_distribution|test_semgrep_distribution|semgrep_lock|test_semgrep_lock|atomic_file|test_atomic_file|scanner_requirements|scanner_dependency_snapshot|test_scanner_dependency_snapshot|semgrep_coverage|test_semgrep_coverage|semgrep_findings|test_semgrep_findings|devskim_provenance|test_devskim_provenance|devskim_report|test_devskim_report|devskim_scope|test_devskim_scope)\.py$',
         '^tools/test_gitleaks_policy\.py$',
         '^tools/(scanner_preflight|test_scanner_preflight)\.py$',
+        '^tools/(pillow_security_wheel_(build|qualification)|test_pillow_runtime_observation)\.py$',
         '^tools/(scanner_metadata_review|test_scanner_metadata_review|scanner_hosted_review|test_scanner_hosted_review)\.py$',
         '^docs/benchmarks/corpora/.*\.json$',
         $Script:FlitzZipReviewEvidencePattern,
@@ -459,6 +461,8 @@ function Get-FlitzZipScannerContractDefinition {
            Command = (Get-FlitzZipVerificationCommand -Id 'scanner-hosted-review-tests' -Stage 'local' -Executable 'py' -Arguments @('-3', '-m', 'unittest', 'tools.test_scanner_hosted_review') -Reason 'individual hosted decisions must expire on source/caller/query changes while preserving raw reports and rejecting unrelated or broadened findings') }
         @{ Pattern = @('^tools/(executable_path|test_executable_path)\.py$', '^\.github/(workflows/security-code-scanning\.yml|requirements/|codeql/)', '^\.github/scanner-secret-reviews(?:-crawl4ai(?:-tests)?)?\.json$', '^third_party/upstream/(nltk|crawl4ai)/', '^tools/(redact_trufflehog|test_redact_trufflehog)\.py$', '^tools/scan_trufflehog\.sh$', $Script:FlitzZipReviewEvidencePattern)
            Command = (Get-FlitzZipVerificationCommand -Id "secret-report-tests" -Stage "local" -Executable "py" -Arguments @("-3", "-m", "unittest", "tools.test_redact_trufflehog") -Reason "scanner artifacts must retain findings without publishing secrets or identities") }
+        @{ Pattern = @('^tools/(pillow_security_wheel_(build|qualification)|test_pillow_runtime_observation)\.py$', '^\.github/workflows/pillow-security-(wheel|stock)-qualification\.yml$')
+           Command = (Get-FlitzZipVerificationCommand -Id 'pillow-runtime-observation-tests' -Stage 'local' -Executable 'py' -Arguments @('-3', '-B', '-m', 'unittest', 'tools.test_pillow_runtime_observation') -Reason 'private runtime refusal reports must retain closed predicate/index and exact child receipt without exporting raw streams or executing a supplier') }
         @{ Pattern = @('^\.github/openvas/', '^\.github/workflows/greenbone-openvas-vulnetix\.yml$')
            Command = (Get-FlitzZipVerificationCommand -Id "greenbone-config-tests" -Stage "local" -Executable "node" -Arguments @("--test", ".github/openvas/resolve_config.test.cjs") -Reason "broker configuration must remain bounded, masked, and authorized before publishing step outputs") }
     )
