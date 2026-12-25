@@ -28,7 +28,7 @@ struct Options {
 };
 struct SearchResult {
     Bytes payload;
-    std::size_t ordinal;
+    std::size_t ordinal{};
 };
 
 inline void validate_options(Options o) {

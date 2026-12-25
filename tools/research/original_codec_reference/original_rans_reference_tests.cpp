@@ -159,6 +159,8 @@ void options_and_boundaries() {
 }
 
 void non_singletons_and_budget() {
+    const ref::SearchResult empty;
+    require(empty.payload.empty() && empty.ordinal == 0U, "default search result");
     // Independently authored deterministic input and full expected frames from
     // the separate direct-count/quotient/serialization scalar math oracle.
     ref::Bytes source(513U);

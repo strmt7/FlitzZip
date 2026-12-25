@@ -214,13 +214,13 @@ inline Row read_row(std::span<const std::byte> source, std::size_t offset) {
         refuse("phrase member row");
     return {logical, count, tokens, literal, get(source, offset + 28U, 4U)};
 }
-inline void write_row(Bytes& out, const Bytes& member, const Plan& plan) {
+inline void write_row(Bytes& out, const Bytes& member, const Plan& member_plan) {
     put(out, static_cast<std::uint32_t>(member.size()), 4U);
-    put(out, static_cast<std::uint32_t>(plan.tokens.size()), 4U);
-    put(out, static_cast<std::uint32_t>(kTokenBytes * plan.tokens.size()), 4U);
+    put(out, static_cast<std::uint32_t>(member_plan.tokens.size()), 4U);
+    put(out, static_cast<std::uint32_t>(kTokenBytes * member_plan.tokens.size()), 4U);
     put(out, 0U, 4U);
-    put(out, static_cast<std::uint32_t>(plan.literal.size()), 4U);
-    put(out, static_cast<std::uint32_t>(plan.literal.size()), 4U);
+    put(out, static_cast<std::uint32_t>(member_plan.literal.size()), 4U);
+    put(out, static_cast<std::uint32_t>(member_plan.literal.size()), 4U);
     put(out, 0U, 4U);
     put(out, crc(member), 4U);
 }
