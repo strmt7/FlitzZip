@@ -442,19 +442,39 @@ def store_scope(path, toolroot, top, install, identity=None):
 
 
 EXTRA_SCOPE_FIELDS = (
-    "scope_rid_assets", "scope_top_extra", "scope_store_root", "scope_store_stage",
-    "scope_store_same", "scope_store_other", "scope_tool_root", "scope_other_tree",
+    "scope_rid_assets",
+    "scope_top_extra",
+    "scope_store_root",
+    "scope_store_stage",
+    "scope_store_same",
+    "scope_store_other",
+    "scope_tool_root",
+    "scope_other_tree",
 )
 EXTRA_OTHER_FIELDS = ("other_case_alias", "other_hidden", "other_id_shape", "other_non_id")
 EXTRA_VERSION_FIELDS = ("other_version_exact", "other_version_shape", "other_version_other")
 EXTRA_JOIN_FIELDS = ("join_path_body", "join_path_only", "join_body_only", "join_neither")
 EXTRA_LEAF_FIELDS = (
-    "leaf_assets", "leaf_metadata", "leaf_hash", "leaf_nuspec", "leaf_package", "leaf_tool_member",
-    "leaf_lock_cache", "leaf_tmp", "leaf_json", "leaf_binary", "leaf_other",
+    "leaf_assets",
+    "leaf_metadata",
+    "leaf_hash",
+    "leaf_nuspec",
+    "leaf_package",
+    "leaf_tool_member",
+    "leaf_lock_cache",
+    "leaf_tmp",
+    "leaf_json",
+    "leaf_binary",
+    "leaf_other",
 )
 EXTRA_STORE_FIELDS = (
-    "total", *EXTRA_SCOPE_FIELDS, *EXTRA_OTHER_FIELDS, *EXTRA_VERSION_FIELDS,
-    *EXTRA_JOIN_FIELDS, *EXTRA_LEAF_FIELDS, "exact_package_body",
+    "total",
+    *EXTRA_SCOPE_FIELDS,
+    *EXTRA_OTHER_FIELDS,
+    *EXTRA_VERSION_FIELDS,
+    *EXTRA_JOIN_FIELDS,
+    *EXTRA_LEAF_FIELDS,
+    "exact_package_body",
 )
 
 
@@ -470,8 +490,12 @@ def extra_store_summary(actual, toolroot, top, install, archive_roles):
         tick()
         parts = known.rel(name).parts
         need(
-            type(body) is tuple and len(body) == 2 and type(body[0]) is int and body[0] >= 0
-            and type(body[1]) is str and re.fullmatch(r"[a-f0-9]{64}", body[1]) is not None
+            type(body) is tuple
+            and len(body) == 2
+            and type(body[0]) is int
+            and body[0] >= 0
+            and type(body[1]) is str
+            and re.fullmatch(r"[a-f0-9]{64}", body[1]) is not None
         )
         by_leaf.setdefault(parts[-1], []).append((parts, body))
         known_bodies.add(body)
@@ -484,8 +508,12 @@ def extra_store_summary(actual, toolroot, top, install, archive_roles):
         if path == shim or path == top / "project.assets.json" or path.is_relative_to(install):
             continue
         need(
-            type(identity) is tuple and len(identity) == 2 and type(identity[0]) is int and identity[0] >= 0
-            and type(identity[1]) is str and re.fullmatch(r"[a-f0-9]{64}", identity[1]) is not None
+            type(identity) is tuple
+            and len(identity) == 2
+            and type(identity[0]) is int
+            and identity[0] >= 0
+            and type(identity[1]) is str
+            and re.fullmatch(r"[a-f0-9]{64}", identity[1]) is not None
         )
         counts["total"] += 1
         parts = path.relative_to(toolroot).parts
@@ -526,8 +554,9 @@ def extra_store_summary(actual, toolroot, top, install, archive_roles):
         counts[scope] += 1
 
         matching = tuple(
-            body for member, body in by_leaf.get(parts[-1], ())
-            if len(member) <= len(parts) and parts[-len(member):] == member
+            body
+            for member, body in by_leaf.get(parts[-1], ())
+            if len(member) <= len(parts) and parts[-len(member) :] == member
         )
         if identity in matching:
             join = "join_path_body"
@@ -582,9 +611,7 @@ def render_store_extra(counts):
     )
     if total == 0:
         return None
-    return "DEVSKIM_PRIVATE_STORE_EXTRA state=HOLD " + " ".join(
-        f"{key}={counts[key]}" for key in EXTRA_STORE_FIELDS
-    )
+    return "DEVSKIM_PRIVATE_STORE_EXTRA state=HOLD " + " ".join(f"{key}={counts[key]}" for key in EXTRA_STORE_FIELDS)
 
 
 def emit_store_extra(counts):
