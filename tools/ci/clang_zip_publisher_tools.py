@@ -36,7 +36,7 @@ ARTIFACTS = {
 EXACT = {
     ARTIFACTS[("llvm", "linux")][1]: ARTIFACTS[("llvm", "linux")][2:],
     ARTIFACTS[("cmake", "linux")][1]: ARTIFACTS[("cmake", "linux")][2:],
-    LLVM_URL + ".jsonl": (10796, "ef3e55f5b900357a85d9bc39f62096d9079573d32b7ae25dbfebbff7dae09"),
+    LLVM_URL + ".jsonl": (10796, "ef3e55f5b900357a85d9bc39f62096d9079079573d32b7ae25dbfebbff7dae09"),
     "https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_linux_amd64.tar.gz": (
         15257291,
         "09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e",
