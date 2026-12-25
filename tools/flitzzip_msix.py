@@ -70,6 +70,10 @@ NOTICES = "licenses/license-notices.json"
 GUI = "bin/FlitzZip.exe"
 CLI = "bin/flitzzip_cli.exe"
 REQUIRED = {GUI, CLI, RUNTIME, NOTICES, "LICENSE", "README.md", "SECURITY.md", "CONTRIBUTING.md", *LOGOS}
+# Separately scoped Store shipping roster. Engineering package and its recovery
+# guides retain the existing broader REQUIRED and validation behavior.
+STORE_USER_DOCUMENTS = {"SECURITY.md", "docs/cli.md", "docs/archive-format-support.md"}
+STORE_REQUIRED = {GUI, CLI, RUNTIME, NOTICES, "LICENSE", *LOGOS, *STORE_USER_DOCUMENTS}
 BINARY_SUFFIXES = {".exe", ".dll", ".sys", ".ocx", ".cpl"}
 FORBIDDEN_SUFFIXES = {
     ".msi",
@@ -741,20 +745,52 @@ def preview(who: dict, policy: dict) -> dict:
     }
 
 
-def validate(root: Path, expected: object, who: dict, policy: dict) -> dict:
+def check_store_shipping_roster(rows: dict[str, dict], captures: dict[str, bytes], policy: dict) -> None:
+    # Called only after the existing full component/runtime/notice checks.
+    # The current historical fixed source-notice roster remains required.
+    # Do not silently drop it on a claimed WIM replacement; a future reviewed
+    # active-component notice disposition is separate from this path census.
+    notices = closed(strict_json(captures[NOTICES], MAX_METADATA), {"notices"}, "license notice schema")
+    sources = {
+        relative_name(closed(item, {"title", "group", "source"}, "license notice row")["source"])
+        for item in notices["notices"]
+    }
+    need(sources == NOTICE_SOURCES, "Store exact reviewed notice source roster differs")
+    declared_binaries = {
+        relative_name(closed(item, {"path", "sha256", "components"}, "binary policy row")["path"])
+        for item in policy["binary_components"]
+    }
+    allowed = STORE_REQUIRED | declared_binaries | {"licenses/" + name for name in sources}
+    need(set(rows) == allowed, "Store exact shipping payload roster differs")
+
+
+def validate(root: Path, expected: object, who: dict, policy: dict, *, store_roster: bool = False) -> dict:
     need(policy["kind"] == "desktop-packed", "packaged classic application policy required")
     measured, captures = observe(root, expected)
     rows = inventory_rows(measured)
-    need(set(rows) >= REQUIRED, "required installed application or logo missing")
+    required = STORE_REQUIRED if store_roster else REQUIRED
+    need(set(rows) >= required, "required installed application or logo missing")
     # Refuse known forbidden active runtime before any candidate manifest is returned.
     check_components(rows, captures, policy)
     runtime_identity(rows, captures, who, policy)
     need(policy["wim_compatibility"]["backend"] != "unassessed", "WIM compatibility replacement evidence missing")
     check_notices(rows, captures)
+    if store_roster:
+        check_store_shipping_roster(rows, captures, policy)
     for path, size in LOGOS.items():
         png_geometry(captures[path], size)
     result = preview(who, policy)
     result["scope"] = "MATCHED_PRIVATE_DEVELOPMENT_INVENTORY_ONLY"
+    if store_roster:
+        result.update(
+            scope="MATCHED_EXACT_STORE_PAYLOAD_ROSTER_ONLY",
+            store_shipping_roster="EXACT_PATHS_AND_OBSERVED_BYTES",
+            source_document_provenance="UNASSESSED_EXTERNAL_SOURCE_JOIN_REQUIRED",
+            real_brand_png_provenance="UNASSESSED_EXTERNAL_SOURCE_AND_RIGHTS_REQUIRED",
+            whole_linkage="UNASSESSED_EXTERNAL_SAME_LINK_AND_RUNTIME_CLOSURE_REQUIRED",
+            active_component_notice_disposition="UNASSESSED_EXTERNAL_RIGHTS_REVIEW_REQUIRED",
+            package_ready=False,
+        )
     result["inventory_sha256"] = hashlib.sha256(json_bytes(measured)).hexdigest()
     result["file_count"] = len(rows)
     result["total_bytes"] = measured["total_bytes"]
@@ -770,17 +806,18 @@ def main(argv: list[str] | None = None) -> int:
     manifest.add_argument("--identity", required=True, type=Path)
     manifest.add_argument("--policy", required=True, type=Path)
     manifest.add_argument("--xml", action="store_true", help="emit development manifest XML on stdout, not a package")
-    validator = subs.add_parser("validate")
-    validator.add_argument("--root", required=True, type=Path)
-    validator.add_argument("--inventory", required=True, type=Path)
-    validator.add_argument("--identity", required=True, type=Path)
-    validator.add_argument("--policy", required=True, type=Path)
+    for action in ("validate", "validate-store-roster"):
+        validator = subs.add_parser(action)
+        validator.add_argument("--root", required=True, type=Path)
+        validator.add_argument("--inventory", required=True, type=Path)
+        validator.add_argument("--identity", required=True, type=Path)
+        validator.add_argument("--policy", required=True, type=Path)
     args = parser.parse_args(argv)
     try:
         if args.action == "inventory":
             value, _ = observe(args.root)
         else:
-            if args.action == "validate":
+            if args.action in {"validate", "validate-store-roster"}:
                 root = canonical(args.root, True)
                 controls = (args.identity, args.policy, args.inventory)
                 need(
@@ -792,7 +829,13 @@ def main(argv: list[str] | None = None) -> int:
             if args.action == "preview":
                 value = preview(who, policy)
             else:
-                value = validate(root, strict_json(read_control(args.inventory)), who, policy)
+                value = validate(
+                    root,
+                    strict_json(read_control(args.inventory)),
+                    who,
+                    policy,
+                    store_roster=args.action == "validate-store-roster",
+                )
         if args.action == "preview" and args.xml:
             print("DEVELOPMENT MANIFEST ONLY; package readiness unassessed", file=sys.stderr)
             sys.stdout.buffer.write(value["manifest_xml"].encode("utf-8"))
