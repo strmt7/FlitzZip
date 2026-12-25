@@ -1,0 +1,366 @@
+name: Semgrep Security3 Qualification
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_main:
+        description: Exact current main commit SHA approved for this qualification
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  qualify-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      FLITZ_EXPECTED_MAIN: ${{ inputs.expected_main }}
+    steps:
+      - name: Admit explicit owner main dispatch and stock toolcache
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
+          [[ "${RUNNER_OS:-}" == Linux && "${RUNNER_ARCH:-}" == X64 ]]
+          [[ "${GITHUB_EVENT_NAME:-}" == workflow_dispatch && "${GITHUB_REPOSITORY:-}" == strmt7/FlitzZip ]]
+          [[ "${GITHUB_REF:-}" == refs/heads/main && "${GITHUB_RUN_ATTEMPT:-}" == 1 ]]
+          [[ "${GITHUB_ACTOR:-}" == strmt7 && "${GITHUB_TRIGGERING_ACTOR:-}" == strmt7 ]]
+          [[ "${GITHUB_SHA:-}" =~ ^[a-f0-9]{40}$ ]]
+          [[ "${GITHUB_SHA}" == "${FLITZ_EXPECTED_MAIN}" && "${GITHUB_SHA}" == "${GITHUB_WORKFLOW_SHA:-}" ]]
+          [[ "${GITHUB_WORKFLOW_REF:-}" == strmt7/FlitzZip/.github/workflows/semgrep-security3-qualification.yml@refs/heads/main ]]
+          [[ "${ImageOS:-}" == ubuntu26 && "${ImageVersion:-}" == 20261214.36.1 ]]
+          [[ -z "${LD_LIBRARY_PATH:-}" || "${LD_LIBRARY_PATH}" == /opt/hostedtoolcache/Python/3.14.8/x64/lib ]]
+          test -x /opt/hostedtoolcache/Python/3.14.8/x64/bin/python3.14
+          test -d /opt/hostedtoolcache/Python/3.14.8/x64/lib
+      - name: Checkout exact approved main
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+          lfs: false
+          submodules: false
+      - name: Qualify exact Linux dependency graph without installing
+        shell: bash
+        env:
+          LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.14.8/x64/lib
+        run: |
+          set -euo pipefail
+          umask 077
+          /opt/hostedtoolcache/Python/3.14.8/x64/bin/python3.14 -I -B -S - <<'PY'
+          import hashlib
+          import json
+          import os
+          from pathlib import Path
+          import re
+          import stat
+          import subprocess
+          import sys
+          import tempfile
+          import threading
+          
+          ROLES = {
+              "tools/semgrep_security3_qualification.py": [
+                  75421,
+                  "4da164fbd829d64dba6ff0b08217cd3d5ae44578022066a7bd1fa4808a1da09a",
+                  "c847d667c82aa47e7a3e37122eb25a81cc2cd354"
+              ],
+              "tools/test_semgrep_security3_qualification.py": [
+                  16980,
+                  "d63f4ff2efe82ef6f437c4c994cd84d98b7f02e44780c95992599334430cac43",
+                  "a9072b944fe02b918c4d4fb635c271be5727f3d1"
+              ],
+              ".github/requirements/semgrep-security3-qualification.json": [
+                  61145,
+                  "56a6fed539f84fa4e64b2961beaecfdb19ac74acd4ae3be0a4771954892d66cb",
+                  "dfd45627b018fa58a40bf76c38b65689add4ee9d"
+              ],
+              ".github/requirements/semgrep-security3-upstream-LICENSE.txt": [
+                  26526,
+                  "20c17d8b8c48a600800dfd14f95d5cb9ff47066a9641ddeab48dc54aec96e331",
+                  "8000a6faacf471c537530805ab29523c7732e11a"
+              ],
+              ".github/requirements/requirements-semgrep-linux.txt": [
+                  80779,
+                  "f119927e9e858449b64e57a7c002243a676c87655d4b7f8c704a4d2449cbbe49",
+                  "b0241b0430784073a97fb5f03e07d21a05f09c2f"
+              ]
+          }
+          TESTS = [
+              "test_aggregate_pre_read_bound_precedes_record_body",
+              "test_candidate_pin_and_roster_drift",
+              "test_directory_roles_separate_from_record",
+              "test_exact_manifest_candidate_pool",
+              "test_exact_metadata_and_source_refusal",
+              "test_independent_exact_wheel_projection",
+              "test_manifest_exact_refusal",
+              "test_names_and_file_prefixes_refused",
+              "test_owner_manual_dispatch_metadata",
+              "test_record_coverage_and_digest",
+              "test_route_admission_without_network",
+              "test_windows_live_scope_refused_before_any_host_or_publisher_access"
+          ]
+          PYTHON = Path("/opt/hostedtoolcache/Python/3.14.8/x64/bin/python3.14")
+          LD = "/opt/hostedtoolcache/Python/3.14.8/x64/lib"
+          GIT = "/usr/bin/git"
+          
+          
+          def need(ok):
+              if not ok:
+                  raise ValueError("fixed qualification wrapper")
+          
+          
+          def stamp(row):
+              return (row.st_dev, row.st_ino, row.st_size, row.st_mode, row.st_nlink, row.st_mtime_ns, row.st_ctime_ns)
+          
+          
+          def pin(body):
+              return [len(body), hashlib.sha256(body).hexdigest(),
+                      hashlib.sha1(b"blob " + str(len(body)).encode("ascii") + b"\x00" + body).hexdigest()]
+          
+          
+          def read_role(path, expected):
+              a = path.lstat()
+              need(path.resolve(strict=True) == path and stat.S_ISREG(a.st_mode) and a.st_nlink == 1
+                   and not a.st_mode & 0o022 and a.st_size == expected[0])
+              fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+              with os.fdopen(fd, "rb") as stream:
+                  need(stamp(os.fstat(stream.fileno())) == stamp(a))
+                  body = stream.read(expected[0] + 1)
+                  need(stamp(os.fstat(stream.fileno())) == stamp(a))
+              need(stamp(path.lstat()) == stamp(a) and pin(body) == expected)
+              return body, stamp(a)
+          
+          
+          def write_role(path, body):
+              path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+              fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+              with os.fdopen(fd, "wb") as stream:
+                  need(stream.write(body) == len(body))
+          
+          
+          def unique(pairs):
+              result = {}
+              for key, value in pairs:
+                  need(key not in result)
+                  result[key] = value
+              return result
+          
+          
+          def decode(raw):
+              return json.loads(raw, object_pairs_hook=unique)
+          
+          
+          def run(argv, cwd, env, cap, timeout, log):
+              # Fixed original children, bounded streams, no late signal or successor
+              # after unknown retirement. The public ephemeral provider owns timeout.
+              proc = subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                      close_fds=True, start_new_session=True)
+              results, errors = {}, []
+          
+              def drain(name, stream):
+                  kept = bytearray()
+                  total = 0
+                  try:
+                      while block := stream.read(65536):
+                          total += len(block)
+                          kept.extend(block[:max(0, cap + 1 - len(kept))])
+                      results[name] = bytes(kept), total
+                  except (OSError, ValueError):
+                      errors.append(name)
+                  finally:
+                      stream.close()
+          
+              threads = [threading.Thread(target=drain, args=(name, stream), daemon=True)
+                         for name, stream in (("stdout", proc.stdout), ("stderr", proc.stderr))]
+              for thread in threads:
+                  thread.start()
+              rc = proc.wait(timeout=timeout)
+              for thread in threads:
+                  thread.join(timeout=10)
+              need(not errors and not any(thread.is_alive() for thread in threads)
+                   and set(results) == {"stdout", "stderr"})
+              try:
+                  os.killpg(proc.pid, 0)
+              except ProcessLookupError:
+                  pass
+              else:
+                  raise ValueError("unretired process group")
+              for name, (raw, _) in results.items():
+                  write_role(log / name, raw)
+              need(all(total == len(raw) <= cap for raw, total in results.values()))
+              write_role(log / "receipt.json", (json.dumps({
+                  "rc": rc, "directExit": "OBSERVED", "streams": "BOTH_EOF", "group": "ABSENT",
+                  "stdout": pin(results["stdout"][0]), "stderr": pin(results["stderr"][0]),
+              }, sort_keys=True, separators=(",", ":")) + "\n").encode("ascii"))
+              return rc, results["stdout"][0], results["stderr"][0]
+          
+          
+          def check_git(root, env, head, private, suffix):
+              rc, out, err = run([GIT, "rev-parse", "--verify", "HEAD"], root, env, 8192, 20,
+                                 private / ("git-head-" + suffix))
+              need(rc == 0 and not err and out == (head + "\n").encode("ascii"))
+              rc, out, err = run([GIT, "ls-tree", "-z", "HEAD", "--", *sorted(ROLES)], root, env, 8192, 20,
+                                 private / ("git-roles-" + suffix))
+              need(rc == 0 and not err and out.endswith(b"\x00"))
+              seen = {}
+              for record in out[:-1].split(b"\x00"):
+                  info, name = record.split(b"\t", 1)
+                  mode, kind, oid = info.decode("ascii").split(" ")
+                  name = name.decode("ascii")
+                  need(name not in seen and mode == "100644" and kind == "blob")
+                  seen[name] = oid
+              need(seen == {name: expected[2] for name, expected in ROLES.items()})
+          
+          
+          def source_state(root, roles):
+              rows = {}
+              directories = set()
+              for path in root.rglob("*"):
+                  need(path.resolve(strict=True) == path and not path.is_symlink())
+                  name = path.relative_to(root).as_posix()
+                  if path.is_file():
+                      need(name in roles)
+                      rows[name] = read_role(path, roles[name])[1]
+                  else:
+                      need(path.is_dir())
+                      directories.add(name)
+              need(set(rows) == set(roles) and directories == {"tools", ".github", ".github/requirements"})
+              return rows
+          
+          
+          def typed_output(out, head):
+              lines = out.decode("ascii").splitlines()
+              need(2 <= len(lines) <= 16522 and lines[0].startswith("FLITZ_SECURITY3_TARGET ")
+                   and lines[-1].startswith("FLITZ_SECURITY3_TARGET_COMPLETE "))
+              summary = decode(lines[0].split(" ", 1)[1])
+              terminal = decode(lines[-1].split(" ", 1)[1])
+              need(summary["status"] == "OBSERVED_TARGET_RESOLUTION_ONLY"
+                   and summary["host"]["head"] == head
+                   and summary["host"]["dispatch"] == "OWNER_EXPLICIT_MAIN_FIRST_ATTEMPT"
+                   and summary["host"]["target"] == "linux"
+                   and summary["rights"] == "TARGET_PACKAGE_RIGHTS_UNASSESSED"
+                   and summary["candidate_import"] == summary["candidate_install"] == summary["scanner"] == "NO"
+                   and summary["production_activation"] == "NO"
+                   and summary["windows_ordinary_resolution"] == "HELD_NOT_EXECUTED")
+              roles = {"FLITZ_SECURITY3_CANDIDATES": "candidates", "FLITZ_SECURITY3_SELECTED": "selected",
+                       "FLITZ_SECURITY3_EDGES": "edges"}
+              for key in roles.values():
+                  need(key not in summary)
+                  summary[key] = []
+              order = list(roles)
+              current = 0
+              for line in lines[1:-1]:
+                  name, raw = line.split(" ", 1)
+                  need(name in roles and order.index(name) >= current)
+                  current = order.index(name)
+                  row = decode(raw)
+                  need(type(row) is dict)
+                  summary[roles[name]].append(row)
+              canonical = (json.dumps(summary, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n").encode("ascii")
+              need(len(canonical) <= 256 * 1024 and terminal == {
+                  "candidate_count": len(summary["candidates"]), "selected_count": len(summary["selected"]),
+                  "edge_count": len(summary["edges"]), "typed_receipt_sha256": hashlib.sha256(canonical).hexdigest(),
+                  "scope": "DEPENDENCY_DRY_RUN_ONLY_NO_INSTALL_NO_SCANNER_RIGHTS_UNASSESSED",
+              } and len(summary["candidates"]) == 67 and 1 <= len(summary["selected"]) <= 67)
+              return lines
+          
+          
+          def main():
+              phase = "provider"
+              try:
+                  env = dict(os.environ)
+                  head = env.get("GITHUB_SHA", "")
+                  need(re.fullmatch(r"[a-f0-9]{40}", head) is not None
+                       and head == env.get("FLITZ_EXPECTED_MAIN") == env.get("GITHUB_WORKFLOW_SHA")
+                       and env.get("GITHUB_ACTIONS") == "true" and env.get("RUNNER_ENVIRONMENT") == "github-hosted"
+                       and env.get("RUNNER_OS") == "Linux" and env.get("RUNNER_ARCH") == "X64"
+                       and env.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+                       and env.get("GITHUB_REPOSITORY") == "strmt7/FlitzZip"
+                       and env.get("GITHUB_REF") == "refs/heads/main" and env.get("GITHUB_RUN_ATTEMPT") == "1"
+                       and env.get("GITHUB_ACTOR") == env.get("GITHUB_TRIGGERING_ACTOR") == "strmt7"
+                       and env.get("GITHUB_WORKFLOW_REF")
+                       == "strmt7/FlitzZip/.github/workflows/semgrep-security3-qualification.yml@refs/heads/main"
+                       and env.get("ImageOS") == "ubuntu26" and env.get("ImageVersion") == "20261214.36.1"
+                       and env.get("LD_LIBRARY_PATH") == LD)
+                  need(sys.platform == "linux" and os.uname().machine == "x86_64"
+                       and sys.implementation.name == "cpython" and sys.version_info[:3] == (3, 14, 8)
+                       and sys.flags.isolated and sys.flags.no_site and sys.flags.dont_write_bytecode and not sys.flags.optimize
+                       and Path(sys.executable).resolve(strict=True) == PYTHON.resolve(strict=True)
+                       and Path(sys.base_prefix) == PYTHON.parents[1])
+                  runner_temp = Path(env["RUNNER_TEMP"])
+                  root = Path(env["GITHUB_WORKSPACE"])
+                  need(root.resolve(strict=True) == root and runner_temp.resolve(strict=True) == runner_temp)
+                  private = Path(tempfile.mkdtemp(prefix="flitz-semgrep-security3-source-", dir=runner_temp))
+                  home, temp, cache = (private / name for name in ("home", "tmp", "cache"))
+                  for path in (home, temp, cache):
+                      path.mkdir(mode=0o700)
+                  local_env = {"PATH": "/usr/bin:/bin", "HOME": str(home), "TMPDIR": str(temp),
+                               "LC_ALL": "C.UTF-8", "LANG": "C.UTF-8", "LD_LIBRARY_PATH": LD,
+                               "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull,
+                               "GIT_NO_REPLACE_OBJECTS": "1", "GIT_OPTIONAL_LOCKS": "0"}
+                  phase = "source-admission"
+                  git_env = {key: value for key, value in local_env.items() if key != "LD_LIBRARY_PATH"}
+                  git_path = Path(GIT)
+                  git_info = git_path.lstat()
+                  need(git_path.resolve(strict=True) == git_path and stat.S_ISREG(git_info.st_mode)
+                       and git_info.st_nlink == 1 and not git_info.st_mode & 0o022)
+                  check_git(root, git_env, head, private, "before")
+                  source = private / "source"
+                  source.mkdir(mode=0o700)
+                  before = {}
+                  for name, expected in ROLES.items():
+                      body, before[name] = read_role(root / name, expected)
+                      write_role(source / name, body)
+                  write_role(source / "tools/__init__.py", b"")
+                  closed = {**ROLES, "tools/__init__.py": pin(b"")}
+                  original = source_state(source, closed)
+                  phase = "authored-pure"
+                  base = [str(PYTHON), "-I", "-B", "-S", "-X", "pycache_prefix=" + str(cache)]
+                  rc, out, err = run([*base, "-m", "unittest", "discover", "-v", "-s", str(source / "tools"),
+                                      "-p", "test_semgrep_security3_qualification.py", "-t", str(source)],
+                                     source, local_env, 131072, 120, private / "pure")
+                  rows = re.findall(r"^(test_[A-Za-z0-9_]+) \(tools\.test_semgrep_security3_qualification"
+                                    r"\.QualificationPureTests\.\1\) \.\.\. ok$", err.decode("utf-8"), re.MULTILINE)
+                  need(rc == 0 and not out and rows == TESTS
+                       and re.search(r"^Ran 12 tests in [0-9.]+s$", err.decode("utf-8"), re.MULTILINE)
+                       and err.decode("utf-8").rstrip().endswith("\nOK") and not list(cache.iterdir())
+                       and source_state(source, closed) == original)
+                  print("FLITZ_SECURITY3_HOSTED_AUTHORED_PURE tests=12 state=PASS candidate_install=NO scanner=NO", flush=True)
+                  phase = "qualification"
+                  work = Path(tempfile.mkdtemp(prefix="flitz-semgrep-security3-qualification-", dir=runner_temp))
+                  target_cache = work / "cache"
+                  target_cache.mkdir(mode=0o700)
+                  actor = source / "tools/semgrep_security3_qualification.py"
+                  rc, out, err = run([str(PYTHON), "-I", "-B", "-S", "-X", "pycache_prefix=" + str(target_cache),
+                                      str(actor), "--target", "linux", "--work", str(work)],
+                                     source, env, 512 * 1024, 1500, private / "qualification")
+                  if rc == 78 and not err and re.fullmatch(
+                      rb"FLITZ_SECURITY3_TARGET_HOLD phase=(?:host|publisher-bootstrap|publisher-semgrep|publisher-dependencies|"
+                      rb"target-venv|metadata-target-preflight|ordinary-resolver|selected-hash-replay|post-custody) "
+                      rb"type=[A-Za-z][A-Za-z0-9_]{0,63} installed=NO scanner=NO production=NO\n", out
+                  ):
+                      print(out.decode("ascii").rstrip("\n"), flush=True)
+                      return 78
+                  need(rc == 0 and not err)
+                  lines = typed_output(out, head)
+                  phase = "post-source"
+                  need(source_state(source, closed) == original
+                       and all(read_role(root / name, expected)[1] == before[name] for name, expected in ROLES.items())
+                       and not list(cache.iterdir()) and not list(target_cache.iterdir()))
+                  check_git(root, git_env, head, private, "after")
+                  for line in lines:
+                      print(line)
+                  return 0
+              except Exception as error:
+                  print("FLITZ_SECURITY3_HOSTED_HOLD phase=" + phase + " type=" + type(error).__name__
+                        + " install=NO scanner=NO production=NO", flush=True)
+                  return 78
+          
+          
+          if __name__ == "__main__":
+              raise SystemExit(main())
+          PY

@@ -180,3 +180,22 @@ application terms or third-party notices, establish ownership/title, or grant
 Store, package, signing or distribution rights. All prior notices and grants
 remain unchanged. The development tooling does not create, install or sign a
 package or waive any runtime or commercial-rights requirement.
+
+## Original Semgrep dependency-qualification source
+
+Under the existing Flitz original-owner licensing terms, Efstratios Mitridis
+makes available only the newly authored, copyrightable original expression
+that he owns in the following exact qualification-only development files:
+
+- `.github/workflows/semgrep-security3-qualification.yml`
+- `tools/semgrep_security3_qualification.py`
+- `tools/test_semgrep_security3_qualification.py`
+- `.github/requirements/semgrep-security3-qualification.json` (original arrangement only)
+
+The upstream Semgrep license is preserved verbatim in
+`.github/requirements/semgrep-security3-upstream-LICENSE.txt`. This addition
+does not relicense that notice, publisher packages or source, package metadata,
+hashes, standard facts, tools, GitHub Actions, runner services or independent
+grants. It does not activate a production scanner, grant third-party rights,
+assert commercial distribution eligibility or qualify any native runtime.
+Existing licenses and third-party terms remain unchanged.
