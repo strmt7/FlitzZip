@@ -189,7 +189,7 @@ def require_permission(
     allowed_modules = decision.get("modules", [])
     if (allowed_modules and not modules) or any(module not in allowed_modules for module in modules):
         raise ValueError(f"{subject} codec modules are outside the reviewed scope")
-    return {
+    permission = {
         "subject": subject,
         "action": action,
         "reviewed_on": review_date,
@@ -197,6 +197,30 @@ def require_permission(
         "evidence": decision["evidence"],
         "conditions": decision["conditions"],
     }
+    if "payload_pins" in decision:
+        permission["payload_pins"] = validate_payload_pins(decision["payload_pins"], decision["evidence"])
+    return permission
+
+
+def validate_payload_pins(pins: object, evidence: object) -> dict:
+    """Require exact publisher payload identities for a closed data-source permission scope."""
+    if not isinstance(pins, dict) or not 1 <= len(pins) <= 128 or not isinstance(evidence, list):
+        raise ValueError("reviewed corpus payload pins are missing or invalid")
+    for url, pin in pins.items():
+        if (
+            not isinstance(url, str)
+            or not url.startswith("https://")
+            or url not in evidence
+            or not isinstance(pin, dict)
+            or set(pin) != {"bytes", "sha256", "transformation"}
+            or type(pin["bytes"]) is not int
+            or pin["bytes"] <= 0
+            or not isinstance(pin["sha256"], str)
+            or not re.fullmatch(r"[0-9a-f]{64}", pin["sha256"])
+            or pin["transformation"] != "unmodified"
+        ):
+            raise ValueError("reviewed corpus payload pin is outside the exact source scope")
+    return pins
 
 
 # Purpose: Verify official comparator bytes before executing even a version probe.

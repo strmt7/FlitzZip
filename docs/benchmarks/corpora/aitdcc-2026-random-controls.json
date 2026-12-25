@@ -1,0 +1,46 @@
+{
+  "schema_version": 1,
+  "name": "AITDCC 2026 D and L exact pseudo-random controls (independent evaluation)",
+  "files": [
+    {
+      "name": "D",
+      "bytes": 2000000,
+      "sha256": "dbb62ea0572cac060ea94f70b4562d7f1177143ce74fdce9eb25005df0044d43",
+      "transformation": "unmodified",
+      "subject": "AITDCC2026RandomControls",
+      "source_url": "https://aitdcc.github.io/data/D"
+    },
+    {
+      "name": "L",
+      "bytes": 3000000,
+      "sha256": "954ede81041d50edc458dadd9b7074519e1e97d957abf2f81ab2e81ff74d7509",
+      "transformation": "unmodified",
+      "subject": "AITDCC2026RandomControls",
+      "source_url": "https://aitdcc.github.io/data/L"
+    }
+  ],
+  "cases": [
+    {
+      "name": "aitdcc-d",
+      "format": "zst",
+      "files": [
+        "D"
+      ],
+      "tools": [
+        "FlitzZip",
+        "Zstd"
+      ]
+    },
+    {
+      "name": "aitdcc-l",
+      "format": "zst",
+      "files": [
+        "L"
+      ],
+      "tools": [
+        "FlitzZip",
+        "Zstd"
+      ]
+    }
+  ]
+}

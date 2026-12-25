@@ -237,6 +237,11 @@ def verify_manifest_file(entry: object, directory: Path, verified: dict) -> tupl
         raise ValueError("corpus source URL must be a reviewed catalog evidence URL")
     if not isinstance(entry["transformation"], str) or not entry["transformation"].strip():
         raise ValueError("corpus file must disclose its transformation or state that it is unmodified")
+    if "payload_pins" in permission:
+        pin = permission["payload_pins"].get(entry["source_url"])
+        declared = {key: entry[key] for key in ("bytes", "sha256", "transformation")}
+        if pin != declared:
+            raise ValueError("corpus manifest differs from the exact reviewed publisher payload pin")
     raw = directory / name
     if raw.is_symlink() or not raw.is_file() or raw.stat().st_size != entry["bytes"]:
         raise ValueError("corpus file is missing, linked or has the wrong byte count")
