@@ -1019,6 +1019,94 @@ def hosted_gate(target, work):
     }
 
 
+class PipCheckHold(ValueError):
+    """Known retired pip-check refusal with a closed text-free diagnostic."""
+
+    def __init__(self, row):
+        self.row = row
+        super().__init__("genuine pip-check refused")
+
+
+PIP_CHECK_PHASES = {"child-capture", "child-marker", "child-result"}
+PIP_CHECK_FRAMES = {
+    "main",
+    "child_mode",
+    "metadata_only_guard",
+    "verify",
+    "finish",
+    "audit",
+    "audit_finished",
+    "verify_stdlib",
+    "require",
+    "install_pip_path",
+    "<module>",
+}
+PIP_CHECK_MESSAGES = {
+    "candidate package module present during metadata-only check": "candidate-module",
+    "metadata-only check attempted candidate import": "candidate-import-attempt",
+    "candidate top-level import roster": "candidate-root-roster",
+    "exact installed metadata location": "metadata-location",
+    "genuine pip check": "pip-return",
+    "offline hard deny or candidate import": "offline-audit",
+    "offline stock source stability": "stdlib-repeat",
+    "child empty venv and owned environment": "venv-environment",
+    "denied optional IPv6 disabled": "optional-ipv6",
+    "[Errno 13] candidate import denied during metadata-only check": "candidate-import-attempt",
+    "[Errno 13] offline target operation denied": "offline-audit",
+}
+
+
+def pip_check_failure(phase, receipt, stdout, stderr, actor):
+    """Summarize only known complete private streams, never relay arbitrary raw diagnostic text."""
+    require(
+        phase in PIP_CHECK_PHASES
+        and receipt.get("label") == "pip-check"
+        and receipt.get("directExit") == "OBSERVED"
+        and receipt.get("streams") == "BOTH_EOF"
+        and receipt.get("descendants") == "GROUP_ABSENT",
+        "known pip-check retirement diagnostic",
+    )
+    require(
+        receipt.get("stdout") == [len(stdout), digest(stdout)]
+        and receipt.get("stderr") == [len(stderr), digest(stderr)],
+        "complete pip-check stream identity",
+    )
+    text = stderr.decode("utf-8", "replace")
+    frames, predicates, unknown = [], [], 0
+    for line in text.splitlines():
+        frame = re.fullmatch(r'  File "([^"]+)", line ([0-9]{1,6}), in ([A-Za-z0-9_.<>]+)', line)
+        if frame:
+            if frame[1] == str(actor) and frame[3] in PIP_CHECK_FRAMES:
+                frames.append([int(frame[2]), frame[3]])
+            else:
+                unknown += 1
+        error = re.fullmatch(r"(?:ValueError|PermissionError): (.+)", line)
+        if error and error[1] in PIP_CHECK_MESSAGES:
+            code = PIP_CHECK_MESSAGES[error[1]]
+            if code not in predicates:
+                predicates.append(code)
+    output = stdout.decode("utf-8", "replace").splitlines()
+    return {
+        "schema": "FLITZ_SECURITY3_PIP_CHECK_HOLD_R1",
+        "phase": phase,
+        "rc": receipt["rc"],
+        "stdout": receipt["stdout"],
+        "stderr": receipt["stderr"],
+        "no_broken_marker": "No broken requirements found." in output,
+        "child_markers": sum(line.startswith("FLITZ_SECURITY3_CHILD ") for line in output),
+        "missing_lines": sum(" requires " in line and "which is not installed." in line for line in output),
+        "conflicting_lines": sum(" has requirement " in line and "but you have " in line for line in output),
+        "unsupported_lines": sum(line.endswith(" is not supported on this platform") for line in output),
+        "actor_frames": frames[:16],
+        "unknown_frames": unknown,
+        "frames_truncated": len(frames) > 16,
+        "known_predicates": predicates,
+        "install_attempted": True,
+        "scanner": "NO",
+        "production": "NO",
+    }
+
+
 def run_bounded(argv, work, env, label, timeout=180, cap=2 * MIB):
     """Direct original process and both natural EOF; sticky HOLD on any uncertainty."""
     proc = subprocess.Popen(
@@ -1088,6 +1176,12 @@ def run_bounded(argv, work, env, label, timeout=180, cap=2 * MIB):
     }
     write_exclusive(work / f"{label}.receipt.json", json_bytes(receipt))
     require(complete, f"{label} stream bound")
+    if label == "pip-check" and (rc != 0 or results["stderr"][0]):
+        raise PipCheckHold(
+            pip_check_failure(
+                "child-capture", receipt, results["stdout"][0], results["stderr"][0], Path(__file__).resolve()
+            )
+        )
     require(rc == 0 and not results["stderr"][0], f"{label} diagnostic or nonzero")
     return results["stdout"][0], receipt
 
@@ -2203,6 +2297,11 @@ def install_qualified(work, host, data, before_stdlib, before_proxies, pool, roo
                 timeout=300,
             )
             records.append(row)
+            if mode == "pip-check":
+                try:
+                    return parse_child(raw), raw
+                except (ValueError, UnicodeError, KeyError, TypeError, IndexError):
+                    raise PipCheckHold(pip_check_failure("child-marker", row, raw, b"", actor)) from None
             return parse_child(raw), raw
 
         phase = "install"
@@ -2224,10 +2323,12 @@ def install_qualified(work, host, data, before_stdlib, before_proxies, pool, roo
         )
         phase = "pip-check"
         check, check_raw = observed("pip-check")
-        require(
-            check["state"] == "ACTUAL_PIP_CHECK" and b"No broken requirements found.\n" in check_raw,
-            "genuine installed dependency check",
-        )
+        if not (
+            type(check) is dict
+            and check.get("state") == "ACTUAL_PIP_CHECK"
+            and b"No broken requirements found.\n" in check_raw
+        ):
+            raise PipCheckHold(pip_check_failure("child-result", records[-1], check_raw, b"", actor))
         phase = "install-post-custody"
         require(
             installed_inventory(venv, exe, baseline, baseline_dirs, supplier, dist, scripts, natives, template)
@@ -2289,6 +2390,12 @@ def install_qualified(work, host, data, before_stdlib, before_proxies, pool, roo
         write_exclusive(work / "private-installed-roles.json", json_bytes(installed))
         print("FLITZ_SECURITY3_PRIVATE_INSTALL " + json_bytes(receipt).decode("ascii").rstrip("\n"), flush=True)
         return 0
+    except PipCheckHold as error:
+        require(phase == "pip-check" and attempted, "typed pip-check scope")
+        raw = json_bytes(error.row)
+        require(len(raw) <= 4096, "bounded typed pip-check diagnostic")
+        print("FLITZ_SECURITY3_PIP_CHECK_HOLD " + raw.decode("ascii").rstrip("\n"), flush=True)
+        return 78
     except InstallClosureHold as error:
         row = {
             "schema": "FLITZ_SECURITY3_INSTALL_CLOSURE_HOLD_R1",

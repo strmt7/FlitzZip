@@ -4,9 +4,11 @@ import base64
 import csv
 import hashlib
 import io
+import json
 import stat
 import unittest
 import zipfile
+from pathlib import Path
 from unittest.mock import patch
 
 from tools import semgrep_security3_qualification as candidate
@@ -452,6 +454,35 @@ class QualificationPureTests(unittest.TestCase):
         self.assertTrue(candidate.expected_install_execute_class((1, "0" * 64, 0o100755), False))
         with self.assertRaises(ValueError):
             candidate.expected_install_execute_class(original_record, 1)
+
+    def test_pip_check_diagnostic_closed_retired_capture(self):
+        actor = Path("/owned/qualification.py")
+        out = b"No broken requirements found.\npackage requires hidden, which is not installed.\n"
+        err = (
+            b'Traceback (most recent call last):\n  File "/private/unknown.py", line 7, in secret\n'
+            b'  File "/owned/qualification.py", line 55, in verify\n'
+            b"ValueError: candidate package module present during metadata-only check\n"
+        )
+        receipt = {
+            "label": "pip-check",
+            "rc": 1,
+            "directExit": "OBSERVED",
+            "streams": "BOTH_EOF",
+            "descendants": "GROUP_ABSENT",
+            "stdout": [len(out), digest(out)],
+            "stderr": [len(err), digest(err)],
+        }
+        row = candidate.pip_check_failure("child-capture", receipt, out, err, actor)
+        self.assertEqual(row["known_predicates"], ["candidate-module"])
+        self.assertEqual(row["actor_frames"], [[55, "verify"]])
+        self.assertEqual(row["unknown_frames"], 1)
+        self.assertEqual(row["missing_lines"], 1)
+        self.assertTrue(row["no_broken_marker"])
+        self.assertNotIn("private", json.dumps(row))
+        self.assertNotIn("hidden", json.dumps(row))
+        for changes in ({"streams": "unknown"}, {"descendants": "unknown"}, {"stderr": [0, digest(b"")]}):
+            with self.assertRaises(ValueError):
+                candidate.pip_check_failure("child-capture", receipt | changes, out, err, actor)
 
 
 if __name__ == "__main__":
