@@ -5,19 +5,30 @@ No supplier codec, device, historical input, model, production writer or archive
 import bisect
 import hashlib
 import os
-from pathlib import Path
 import stat
 import struct
 import sys
+from pathlib import Path
 
 LOW, HIGH = 1 << 23, 1 << 31
 PROFILES = tuple((p, b, s) for p in (8, 10, 12) for b in (0, 2, 4, 6, 8) for s in (12, 10))
 CUTOFFS = (1, 2, 4, 6, 10, 14, 20, 25, 30)
-EFFORTS = ((1, 192), (2, 256), (4, 384), (8, 512), (16, 768),
-           (32, 1536), (64, 3072), (128, 6144), (256, 12288), (1024, 65535))
+EFFORTS = (
+    (1, 192),
+    (2, 256),
+    (4, 384),
+    (8, 512),
+    (16, 768),
+    (32, 1536),
+    (64, 3072),
+    (128, 6144),
+    (256, 12288),
+    (1024, 65535),
+)
 MAGIC = b"FZSPH001"
 FIXED = 76
 PACKET_MAX = 8 * 1024 * 1024
+
 
 def need(ok, reason):
     if not ok:
@@ -101,8 +112,10 @@ def raw_lanes(source, plan):
     pos = 0
     for start, distance, length in plan:
         need(type(start) is int and type(distance) is int and type(length) is int, "integer token")
-        need(pos <= start and 1 <= distance <= min(start, 65535) and
-             4 <= length <= min(len(source) - start, 65535), "canonical source match")
+        need(
+            pos <= start and 1 <= distance <= min(start, 65535) and 4 <= length <= min(len(source) - start, 65535),
+            "canonical source match",
+        )
         need(all(source[start + k] == source[start - distance + k] for k in range(length)), "verified phrase bytes")
         ctrl.extend(vint(start - pos))
         lit.extend(source[pos:start])
@@ -117,26 +130,32 @@ def raw_lanes(source, plan):
 
 
 def decode_raw_lanes(n, matches, lanes):
-    need(type(n) is int and 0 < n <= 65536 and type(matches) is int and 0 <= matches <= n // 4,
-         "bounded declared window and matches")
+    need(
+        type(n) is int and 0 < n <= 65536 and type(matches) is int and 0 <= matches <= n // 4,
+        "bounded declared window and matches",
+    )
     need(type(lanes) is tuple and len(lanes) == 4 and all(type(x) is bytes for x in lanes), "closed four lanes")
     ctrl, dist, lengths, lit = lanes
-    need(len(ctrl) <= 3 * (matches + 1) and len(dist) == len(lengths) == 2 * matches and
-         len(lit) <= n - 4 * matches, "bounded raw lane lengths")
+    need(
+        len(ctrl) <= 3 * (matches + 1) and len(dist) == len(lengths) == 2 * matches and len(lit) <= n - 4 * matches,
+        "bounded raw lane lengths",
+    )
     need(sum(map(len, lanes)) <= n + 3 * matches + 3, "complete raw lane bound")
     out = bytearray()
     cp = lp = 0
     for m in range(matches + 1):
         run, cp = next_vint(ctrl, cp)
         need(run <= n - len(out) and run <= len(lit) - lp, "literal coverage")
-        out.extend(lit[lp:lp + run])
+        out.extend(lit[lp : lp + run])
         lp += run
         if m == matches:
             break
         distance = 1 + dist[m] + 256 * dist[m + matches]
         length = 4 + lengths[m] + 256 * lengths[m + matches]
-        need(1 <= distance <= min(len(out), 65535) and 4 <= length <= min(n - len(out), 65535),
-             "prior same-window phrase bounds")
+        need(
+            1 <= distance <= min(len(out), 65535) and 4 <= length <= min(n - len(out), 65535),
+            "prior same-window phrase bounds",
+        )
         # No unowned bytes and no cross-window references. Re-reading the
         # evolving prior output is the canonical overlap rule.
         for _ in range(length):
@@ -155,7 +174,7 @@ class Cursor:
         need(type(count) is int and 0 <= count <= len(self.body) - self.at, "extent")
         a = self.at
         self.at += count
-        return self.body[a:self.at]
+        return self.body[a : self.at]
 
     def word(self, n=4):
         return int.from_bytes(self.take(n), "little")
@@ -222,7 +241,6 @@ def entropy(data, logical, expected):
     return bytes(out)
 
 
-
 def discover_oracle(source, effort):
     """Independent prior-prefix scan, no sorted key table or C++ graph producer."""
     need(type(source) is bytes and 0 < len(source) <= 1024 and effort in EFFORTS, "authored discovery boundary")
@@ -235,7 +253,7 @@ def discover_oracle(source, effort):
             for candidate in range(pos - 1, -1, -1):
                 if best_length >= limit or candidates >= max_candidates or compared >= work_cap:
                     break
-                if source[candidate:candidate + 4] != source[pos:pos + 4]:
+                if source[candidate : candidate + 4] != source[pos : pos + 4]:
                     continue
                 candidates += 1
                 if best_length >= 4:
@@ -248,8 +266,9 @@ def discover_oracle(source, effort):
                 for width in widths:
                     while limit - length >= width and work_cap - compared >= width:
                         compared += width
-                        differences = [i for i in range(width)
-                                       if source[pos + length + i] != source[candidate + length + i]]
+                        differences = [
+                            i for i in range(width) if source[pos + length + i] != source[candidate + length + i]
+                        ]
                         if differences:
                             length += differences[0]
                             mismatch = True
@@ -285,16 +304,23 @@ def frame(wire, source, expected_plan, cutoff):
     for role in range(4):
         logical, stored, mode, profile, zero = struct.unpack_from("<IIBHB", wire, 24 + 12 * role)
         need(zero == 0 and logical <= 65536 and stored <= len(wire) - 4 - cursor, "descriptor extent")
-        need((mode == 0 and stored == logical and profile == 65535) or
-             (mode == 1 and 0 < stored < logical and profile < cutoff), "canonical lane descriptor")
-        descriptors.append((logical, mode, profile, wire[cursor:cursor + stored]))
+        need(
+            (mode == 0 and stored == logical and profile == 65535)
+            or (mode == 1 and 0 < stored < logical and profile < cutoff),
+            "canonical lane descriptor",
+        )
+        descriptors.append((logical, mode, profile, wire[cursor : cursor + stored]))
         cursor += stored
     need(cursor == len(wire) - 4, "exact lane body coverage")
     sizes = [r[0] for r in descriptors]
-    need(count + 1 <= sizes[0] <= 3 * (count + 1) and sizes[1] == sizes[2] == 2 * count and
-         sizes[3] <= n - 4 * count and sum(sizes) <= n + 3 * count + 3, "bounded raw lane lengths")
-    rows = tuple(body if mode == 0 else entropy(body, logical, profile)
-                 for logical, mode, profile, body in descriptors)
+    need(
+        count + 1 <= sizes[0] <= 3 * (count + 1)
+        and sizes[1] == sizes[2] == 2 * count
+        and sizes[3] <= n - 4 * count
+        and sum(sizes) <= n + 3 * count + 3,
+        "bounded raw lane lengths",
+    )
+    rows = tuple(body if mode == 0 else entropy(body, logical, profile) for logical, mode, profile, body in descriptors)
     need(tuple(map(len, rows)) == tuple(sizes), "exact raw lane reconstruction")
     need(rows == raw_lanes(source, expected_plan), "exact independent canonical lane bytes")
     need(decode_raw_lanes(n, count, rows) == source, "complete independent cold source")
@@ -319,8 +345,10 @@ def tuples(text, width, maximum):
 def unhex(text):
     if text == "-":
         return b""
-    need(len(text) <= 2 * 65536 and len(text) % 2 == 0 and all(c in "0123456789abcdef" for c in text),
-         "canonical bounded hex")
+    need(
+        len(text) <= 2 * 65536 and len(text) % 2 == 0 and all(c in "0123456789abcdef" for c in text),
+        "canonical bounded hex",
+    )
     return bytes.fromhex(text)
 
 
@@ -333,11 +361,16 @@ def held_packet(path):
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     with os.fdopen(fd, "rb") as stream:
         first = os.fstat(stream.fileno())
-        need(stat.S_ISREG(first.st_mode) and first.st_nlink == 1 and 0 < first.st_size <= PACKET_MAX,
-             "bounded exact receipt extent")
+        need(
+            stat.S_ISREG(first.st_mode) and first.st_nlink == 1 and 0 < first.st_size <= PACKET_MAX,
+            "bounded exact receipt extent",
+        )
         data = stream.read(first.st_size + 1)
         last = os.fstat(stream.fileno())
-    stamp = lambda f: (f.st_dev, f.st_ino, f.st_size, f.st_mtime_ns, f.st_ctime_ns, f.st_mode)
+
+    def stamp(f):
+        return (f.st_dev, f.st_ino, f.st_size, f.st_mtime_ns, f.st_ctime_ns, f.st_mode)
+
     need(stamp(first) == stamp(last) == stamp(path.lstat()) and len(data) == first.st_size, "stable receipt")
     return data
 
@@ -358,8 +391,12 @@ def receipt(data):
             plan = tuples(fields[7], 3, 65535)
             source = bytes(66 if (mask >> i) & 1 else 65 for i in range(n))
             expected = discover_oracle(source, EFFORTS[-1])
-            need(tuple(expected) == graph and sum(row[2] for row in expected) == this_candidates and
-                 sum(row[3] for row in expected) == this_compared, "every match and charge")
+            need(
+                tuple(expected) == graph
+                and sum(row[2] for row in expected) == this_candidates
+                and sum(row[3] for row in expected) == this_compared,
+                "every match and charge",
+            )
             best_price, best_plan = exhaustive(source, [(row[0], row[1]) for row in expected])
             need(price == best_price and plan == best_plan, "exhaustive exact minimum raw four-lane price")
             lanes = tuple(unhex(text) for text in fields[8:])
@@ -374,8 +411,10 @@ def receipt(data):
         need(len(fields) == 8 and fields[0] == "G" and number(fields[1], 9) == i, "effort roster")
         nums = [number(text, 1000000000) for text in fields[2:]]
         graph = discover_oracle(budget_source, effort)
-        need(nums == [sum(row[2] for row in graph), sum(row[3] for row in graph), *graph[1]],
-             "exact fixed effort work witness")
+        need(
+            nums == [sum(row[2] for row in graph), sum(row[3] for row in graph), *graph[1]],
+            "exact fixed effort work witness",
+        )
     expected = (
         ("raw", periodic(256, 1), ((1, 1, 255),), 1),
         ("max", periodic(65536, 1), ((1, 1, 65535),), 1),
@@ -388,19 +427,30 @@ def receipt(data):
         need(len(fields) == 9 and fields[0] == "F" and fields[1] == label, "fixed complete frame roster")
         n, count, price, attempt, size, mode_count = (number(text, 65536) for text in fields[2:8])
         wire = unhex(fields[8])
-        need(n == len(source) and count == len(plan) and attempt == cutoff and size == len(wire), "exact frame metadata")
+        need(
+            n == len(source) and count == len(plan) and attempt == cutoff and size == len(wire),
+            "exact frame metadata",
+        )
         neutral_price, neutral_encoded = frame(wire, source, plan, cutoff)
-        need(price == neutral_price and mode_count == neutral_encoded and
-             (label != "entropy" or mode_count > 0), "complete frame independent cold price and encoded role")
+        need(
+            price == neutral_price and mode_count == neutral_encoded and (label != "entropy" or mode_count > 0),
+            "complete frame independent cold price and encoded role",
+        )
         complete += len(wire)
         encoded += mode_count
         restored += n
-    need(next(it) == "FLITZ_PRIVATE_SELF_PHRASE_TINY_R1 patterns=8190 effort_graphs=10 boundaries=6 frames=4 tie=2 refusals=35 exact=YES writer=NO native_gpu=NO",
-         "complete authored test marker")
+    need(
+        next(it) == "FLITZ_PRIVATE_SELF_PHRASE_TINY_R1 patterns=8190 effort_graphs=10 boundaries=6 "
+        "frames=4 tie=2 refusals=35 exact=YES writer=NO native_gpu=NO",
+        "complete authored test marker",
+    )
     need(next(it, None) is None, "exact packet termination")
-    print(f"FLITZ_PRIVATE_SELF_PHRASE_NEUTRAL_R1 tiny=8190 graph_candidates={examined} graph_comparisons={compared} "
-          f"effort_graphs=10 full_frames=4 complete_body_bytes={complete} entropy_lanes={encoded} restored_bytes={restored} "
-          f"packet_bytes={len(data)} sha256={hashlib.sha256(data).hexdigest()} exact=YES writer=NO native_gpu=NO")
+    print(
+        f"FLITZ_PRIVATE_SELF_PHRASE_NEUTRAL_R1 tiny=8190 graph_candidates={examined} graph_comparisons={compared} "
+        f"effort_graphs=10 full_frames=4 complete_body_bytes={complete} entropy_lanes={encoded} "
+        f"restored_bytes={restored} "
+        f"packet_bytes={len(data)} sha256={hashlib.sha256(data).hexdigest()} exact=YES writer=NO native_gpu=NO"
+    )
 
 
 def pure():
