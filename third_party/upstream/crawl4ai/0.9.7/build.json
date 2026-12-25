@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "project": "crawl4ai",
+  "upstream_version": "0.9.7",
+  "version": "0.9.7+flitzzip.portable3",
+  "source": "crawl4ai-0.9.7.tar.gz",
+  "source_bytes": 623274,
+  "source_date_epoch": 1798113424,
+  "source_url": "https://files.pythonhosted.org/packages/85/1f/4aab8f72eca4f715599a29e8577c2b184a5da41dc5c9878930dcda1c8094/crawl4ai-0.9.7.tar.gz"
+}

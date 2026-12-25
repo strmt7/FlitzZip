@@ -255,3 +255,19 @@ commercial distribution rights or qualify a native runtime.
 ### Synthetic MSIX qualification fixture
 
 The new original expressions in `tools/flitzzip_msix_synthetic.py` and `tools/test_flitzzip_msix_synthetic.py` are covered by the same original-only FlitzZip project rights scope described above. They create original inert synthetic qualification inputs and inspect an exact bounded unsigned synthetic archive. This does not change any existing license, upstream grant, trademark, patent or redistribution right, and does not grant rights to the Windows SDK, MakeAppx, the Microsoft Store, any signing provider, or any bundled application dependency. The synthetic identities and generated PE fixtures are not a registered publisher, released binary, installed package, or retail readiness assertion.
+
+## Original versioned Crawl4AI development qualification source
+
+Under the existing Flitz original-owner licensing terms, Efstratios Mitridis
+makes available only the newly authored, copyrightable original expression
+that he owns in `tools/crawl4ai_097_qualification.py` and
+`tools/test_crawl4ai_097_qualification.py` and the original arrangement of the
+new 0.9.7 development qualification recipe.
+
+The Crawl4AI publisher Apache-2.0 notice is retained verbatim in
+`docs/licenses/Crawl4AI-0.9.7.txt`. Existing portable opener and previously
+licensed code, publisher source, dependency metadata, hashes, standards,
+tools, historical grants and independently applicable terms are unchanged.
+This preparation does not activate the production crawler, qualify a runtime
+or browser, authorize distribution of wheels, or grant title or third-party
+commercial distribution rights.
