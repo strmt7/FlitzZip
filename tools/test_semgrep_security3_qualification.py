@@ -481,11 +481,62 @@ class QualificationPureTests(unittest.TestCase):
         self.assertTrue(row["no_broken_marker"])
         self.assertNotIn("private", json.dumps(row))
         self.assertNotIn("hidden", json.dumps(row))
+        new_frames = (
+            "metadata_source_pins",
+            "metadata_package_set",
+            "metadata_site_admission",
+            "publisher_metadata_check",
+        )
+        new_predicates = {
+            "exact publisher metadata source pin shape": "publisher-source-pin-shape",
+            "exact publisher metadata source size": "publisher-source-size",
+            "exact publisher metadata source digest": "publisher-source-digest",
+            "bounded installed metadata expected roster": "metadata-expected-roster",
+            "exact installed metadata name and version": "metadata-name-version",
+            "exact installed metadata directory": "metadata-directory",
+            "exact installed metadata dir-info role": "metadata-dist-info",
+            "installed metadata requirements and tags": "metadata-requirements-tags",
+            "complete installed metadata exact package roster": "metadata-package-roster",
+            "exact owned metadata site": "metadata-site",
+            "no legacy editable or egg metadata forwarding": "metadata-legacy-forwarding",
+            "exact immediate installed dist-info count": "metadata-dist-info-count",
+            "candidate site absent from every import path": "metadata-import-path",
+            "exact selected installed metadata candidates": "metadata-expected-count",
+            "exact publisher API origin": "publisher-api-origin",
+            "exact stock CP314 publisher importlib metadata backend": "publisher-metadata-backend",
+            "exact actual selected metadata count": "metadata-actual-count",
+            "same exact installed metadata and actual tag scope": "metadata-tag-scope",
+            "only actual selected metadata check results": "metadata-result-roster",
+            "publisher metadata input path and source closure": "metadata-post-closure",
+        }
+        for label, code in new_predicates.items():
+            captured = (
+                "".join(f'  File "{actor}", line {55 + i}, in {name}\n' for i, name in enumerate(new_frames))
+                + "ValueError: "
+                + label
+                + "\n"
+            ).encode("ascii")
+            observed = candidate.pip_check_failure(
+                "child-capture", receipt | {"stderr": [len(captured), digest(captured)]}, out, captured, actor
+            )
+            self.assertEqual(observed["known_predicates"], [code])
+            self.assertEqual(observed["actor_frames"], [[55 + i, name] for i, name in enumerate(new_frames)])
+            self.assertEqual(observed["unknown_frames"], 0)
         for changes in ({"streams": "unknown"}, {"descendants": "unknown"}, {"stderr": [0, digest(b"")]}):
             with self.assertRaises(ValueError):
                 candidate.pip_check_failure("child-capture", receipt | changes, out, err, actor)
 
     def test_explicit_metadata_package_roster_source_only(self):
+        self.assertEqual(len(candidate.PIP_METADATA_SOURCES), 9)
+        for pin in candidate.PIP_METADATA_SOURCES.values():
+            self.assertIs(type(pin), tuple)
+            self.assertGreater(pin[0], 0)
+            self.assertRegex(pin[1], r"^[a-f0-9]{64}$")
+        self.assertEqual(
+            candidate.PIP_METADATA_SOURCES["pip/_internal/metadata/importlib/_dists.py"],
+            (8979, "6ebef758295fc6787b64eee5b5b5b88f391cb7a135e9d6f3f9681ddafaef8e12"),
+        )
+
         class FixtureDistribution:
             def __init__(self, site, name, version):
                 self.canonical_name = name
