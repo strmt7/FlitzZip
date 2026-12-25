@@ -18,6 +18,88 @@ function Assert-DevelopmentMsiRejected {
     try { & $Action | Out-Null } catch { $message = $_.Exception.Message }
     Assert-DevelopmentMsi ($message.Contains($Expected)) 'expected refusal'
 }
+# Retain a bounded typed observation of the original failing stock call.
+# Only already pinned authored roles and fixed source positions may be named.
+function Get-DevelopmentMsiFailure {
+    param([Parameter(Mandatory)][Management.Automation.ErrorRecord]$Failure)
+    $knownPaths = [ordered]@{
+        author = (Join-Path $PSScriptRoot 'msi_development_database.psm1')
+        test = (Join-Path $PSScriptRoot 'test_msi_development_database.ps1')
+    }
+    $knownFunctions = @('Invoke-FlitzMsiDevelopmentSql', 'Add-FlitzMsiDevelopmentTable',
+        'Set-FlitzMsiDevelopmentSummary', 'Assert-FlitzMsiDevelopmentRoot',
+        'Get-FlitzMsiDevelopmentGuid', 'New-FlitzMsiDevelopmentDatabase', '<ScriptBlock>')
+    $operationLines = [ordered]@{
+        '11' = 'ViewOpen'; '13' = 'ViewExecuteNoRecord'; '18' = 'RecordCreate'; '19' = 'RecordCreate'
+        '24' = 'RecordIntegerData'; '25' = 'RecordIntegerData'; '27' = 'RecordStringData'; '28' = 'RecordStringData'
+        '31' = 'ViewExecuteRecord'; '34' = 'RecordRelease'; '36' = 'ViewClose'; '37' = 'ViewRelease'
+        '89' = 'SummaryOpen'; '105' = 'SummaryProperty'; '106' = 'SummaryProperty'; '108' = 'SummaryPersist'
+        '110' = 'SummaryRelease'; '169' = 'InstallerCreate'; '171' = 'DatabaseOpen'; '172' = 'DatabaseOpen'
+        '274' = 'DatabaseCommit'; '277' = 'OwnerRelease'
+    }
+    $tableLines = [ordered]@{
+        '173' = 'Property'; '184' = 'Directory'; '191' = 'Component'; '196' = 'Feature'
+        '201' = 'FeatureComponents'; '206' = 'File'; '209' = 'Media'; '212' = 'Registry'; '216' = 'Shortcut'
+        '220' = 'Upgrade'; '224' = 'LaunchCondition'; '227' = 'AppSearch'; '230' = 'Signature'
+        '231' = 'RegLocator'; '234' = 'CustomAction'; '237' = 'InstallUISequence'; '247' = 'InstallExecuteSequence'
+    }
+    $stack = [string]$Failure.ScriptStackTrace
+    $stackTruncated = $stack.Length -gt 16384
+    $entries = @()
+    if (-not $stackTruncated) { $entries = @($stack -split '\r?\n') }
+    if ($entries.Count -gt 16) { $stackTruncated = $true }
+    $frames = [Collections.Generic.List[object]]::new()
+    $unknown = 0
+    foreach ($entry in ($entries | Select-Object -First 16)) {
+        $match = [regex]::Match($entry, '^at (?<name>[^,]{1,100}), (?<path>.+): line (?<line>[1-9][0-9]{0,5})$')
+        $role = $null
+        if ($match.Success) {
+            foreach ($key in $knownPaths.Keys) {
+                if ($match.Groups['path'].Value -ieq $knownPaths[$key]) { $role = $key; break }
+            }
+        }
+        if ($null -ne $role -and $match.Groups['name'].Value -cin $knownFunctions) {
+            $frames.Add([ordered]@{ role = $role; name = $match.Groups['name'].Value;
+                line = [int]$match.Groups['line'].Value })
+        } else { $unknown += 1 }
+    }
+    $invocation = $null
+    if ($null -ne $Failure.InvocationInfo) {
+        $info = $Failure.InvocationInfo
+        foreach ($key in $knownPaths.Keys) {
+            if ($info.ScriptName -ieq $knownPaths[$key] -and $info.ScriptLineNumber -gt 0 -and
+                $info.ScriptLineNumber -le 100000 -and $info.OffsetInLine -ge 0 -and $info.OffsetInLine -le 100000) {
+                $invocation = [ordered]@{ role = $key; line = [int]$info.ScriptLineNumber; column = [int]$info.OffsetInLine }
+                break
+            }
+        }
+    }
+    $operation = 'UNMAPPED'
+    $table = 'UNMAPPED'
+    foreach ($position in (@($invocation) + @($frames.ToArray()))) {
+        if ($null -eq $position -or $position.role -cne 'author') { continue }
+        $key = [string]$position.line
+        if ($operation -ceq 'UNMAPPED' -and $operationLines.Contains($key)) { $operation = $operationLines[$key] }
+        if ($table -ceq 'UNMAPPED' -and $tableLines.Contains($key)) { $table = $tableLines[$key] }
+    }
+    $chain = [Collections.Generic.List[object]]::new()
+    $ex = $Failure.Exception
+    while ($null -ne $ex -and $chain.Count -lt 8) {
+        $class = switch -CaseSensitive ($ex.GetType().FullName) {
+            'System.Runtime.InteropServices.COMException' { 'COM' }
+            'System.Management.Automation.MethodInvocationException' { 'METHOD' }
+            'System.Reflection.TargetInvocationException' { 'REFLECTION' }
+            'System.Management.Automation.RuntimeException' { 'RUNTIME' }
+            'System.InvalidOperationException' { 'INVALID_OPERATION' }
+            default { 'OTHER' }
+        }
+        $chain.Add([ordered]@{ class = $class; hresult = [int]$ex.HResult })
+        $ex = $ex.InnerException
+    }
+    return [ordered]@{ state = 'OBSERVED_ORIGINAL_AUTHOR_FAILURE'; operation = $operation; table = $table;
+        invocation = $invocation; frames = $frames.ToArray(); unknownFrames = $unknown;
+        stackTruncated = $stackTruncated; errorChain = $chain.ToArray(); chainTruncated = ($null -ne $ex) }
+}
 function Get-DevelopmentMsiSummary {
     param([string]$Path)
     $installer = $database = $summary = $null
@@ -53,7 +135,12 @@ $temp = (Get-Item -LiteralPath $env:RUNNER_TEMP).FullName
 $root = Join-Path $temp ('flitz-msi-contract-' + [Guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Path $root
 Assert-DevelopmentMsiRejected { New-FlitzMsiDevelopmentDatabase -Root $temp } 'fresh owned empty'
-$items = @(New-FlitzMsiDevelopmentDatabase -Root $root)
+try { $items = @(New-FlitzMsiDevelopmentDatabase -Root $root) }
+catch {
+    $observed = Get-DevelopmentMsiFailure -Failure $_
+    Write-Output ('FLITZ_MSI_DEVELOPMENT_COM_HOLD ' + (ConvertTo-Json -InputObject $observed -Depth 6 -Compress))
+    exit 78
+}
 Assert-DevelopmentMsi ($items.Count -eq 2 -and $items[0].generation -eq 1 -and $items[1].generation -eq 2) 'two fixtures'
 Assert-DevelopmentMsi ($items[0].upgradeCode -ceq $items[1].upgradeCode -and $items[0].product -cne $items[1].product -and
     $items[0].packageCode -cne $items[1].packageCode) 'exact shared lineage and distinct product/package identities'

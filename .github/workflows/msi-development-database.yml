@@ -67,8 +67,8 @@ jobs:
               20362, 'b544ecb671022a17216da3042ad7dbdc7425de980aedc98f261ad51376433eec'
             )
             'tools/test_msi_development_database.ps1' = @(
-              9109, 'cc5252caa9d182ddd9dea5dc52a950e366ead18b615593ae07615c66d836865a',
-              9236, '207a104802e445f91c95a054742909213b15d3cf0d264b17f1e4bb3e3b30d362'
+              14112, 'e8170710fbb8add543395c215848e76e760bdeee72068dc4ec1b1e8efe68c360',
+              14326, 'edb0d8fdce4d4e20bc459856e7300c5f239166b52862f58b98253ddff144169a'
             )
           }
           function Read-DevelopmentSources {
@@ -103,6 +103,60 @@ jobs:
           $status = $LASTEXITCODE
           $after = Read-DevelopmentSources
           if ($before -cne $after) { throw 'HOLD: development MSI source changed.' }
+          function Test-DevelopmentDiagnosticInteger {
+            param([AllowNull()][object]$Value, [long]$Min, [long]$Max)
+            return (($Value -is [int] -or $Value -is [long]) -and $Value -ge $Min -and $Value -le $Max)
+          }
+          if ($status -eq 78 -and $lines.Count -eq 1 -and $lines[0] -is [string] -and
+              $lines[0].StartsWith('FLITZ_MSI_DEVELOPMENT_COM_HOLD ', [StringComparison]::Ordinal)) {
+            if ($lines[0].Length -gt 16384) { throw 'HOLD: oversized typed author failure.' }
+            $failure = $lines[0].Substring('FLITZ_MSI_DEVELOPMENT_COM_HOLD '.Length) | ConvertFrom-Json
+            $properties = @('state', 'operation', 'table', 'invocation', 'frames', 'unknownFrames', 'stackTruncated',
+              'errorChain', 'chainTruncated')
+            $operations = @('UNMAPPED', 'ViewOpen', 'ViewExecuteNoRecord', 'RecordCreate', 'RecordIntegerData',
+              'RecordStringData', 'ViewExecuteRecord', 'RecordRelease', 'ViewClose', 'ViewRelease', 'SummaryOpen',
+              'SummaryProperty', 'SummaryPersist', 'SummaryRelease', 'InstallerCreate', 'DatabaseOpen',
+              'DatabaseCommit', 'OwnerRelease')
+            $tables = @('UNMAPPED', 'Property', 'Directory', 'Component', 'Feature', 'FeatureComponents', 'File',
+              'Media', 'Registry', 'Shortcut', 'Upgrade', 'LaunchCondition', 'AppSearch', 'Signature',
+              'RegLocator', 'CustomAction', 'InstallUISequence', 'InstallExecuteSequence')
+            $functions = @('Invoke-FlitzMsiDevelopmentSql', 'Add-FlitzMsiDevelopmentTable',
+              'Set-FlitzMsiDevelopmentSummary', 'Assert-FlitzMsiDevelopmentRoot',
+              'Get-FlitzMsiDevelopmentGuid', 'New-FlitzMsiDevelopmentDatabase', '<ScriptBlock>')
+            if (($failure.PSObject.Properties.Name -join '|') -cne ($properties -join '|') -or
+                $failure.state -cne 'OBSERVED_ORIGINAL_AUTHOR_FAILURE' -or
+                $failure.operation -cnotin $operations -or $failure.table -cnotin $tables -or
+                $failure.frames -isnot [array] -or $failure.frames.Count -gt 16 -or
+                $failure.errorChain -isnot [array] -or $failure.errorChain.Count -lt 1 -or $failure.errorChain.Count -gt 8 -or
+                -not (Test-DevelopmentDiagnosticInteger $failure.unknownFrames 0 16) -or
+                $failure.unknownFrames + $failure.frames.Count -gt 16 -or
+                $failure.stackTruncated -isnot [bool] -or $failure.chainTruncated -isnot [bool]) {
+              throw 'HOLD: malformed typed author failure.'
+            }
+            if ($null -ne $failure.invocation) {
+              $point = $failure.invocation
+              if (($point.PSObject.Properties.Name -join '|') -cne 'role|line|column' -or
+                  $point.role -cnotin @('author', 'test') -or
+                  -not (Test-DevelopmentDiagnosticInteger $point.line 1 100000) -or
+                  -not (Test-DevelopmentDiagnosticInteger $point.column 0 100000)) { throw 'HOLD: malformed invocation point.' }
+            }
+            foreach ($frame in $failure.frames) {
+              if (($frame.PSObject.Properties.Name -join '|') -cne 'role|name|line' -or
+                  $frame.role -cnotin @('author', 'test') -or $frame.name -cnotin $functions -or
+                  -not (Test-DevelopmentDiagnosticInteger $frame.line 1 999999)) {
+                throw 'HOLD: malformed author frame.'
+              }
+            }
+            foreach ($entry in $failure.errorChain) {
+              if (($entry.PSObject.Properties.Name -join '|') -cne 'class|hresult' -or
+                  $entry.class -cnotin @('COM', 'METHOD', 'REFLECTION', 'RUNTIME', 'INVALID_OPERATION', 'OTHER') -or
+                  -not (Test-DevelopmentDiagnosticInteger $entry.hresult ([int]::MinValue) ([int]::MaxValue))) {
+                throw 'HOLD: malformed author error chain.'
+              }
+            }
+            Write-Output ('FLITZ_MSI_DEVELOPMENT_COM_HOLD ' + (ConvertTo-Json -InputObject $failure -Depth 6 -Compress))
+            exit 78
+          }
           if ($status -ne 0 -or $lines.Count -ne 1 -or
               -not $lines[0].StartsWith('FLITZ_MSI_DEVELOPMENT_DATABASE ', [StringComparison]::Ordinal)) {
             throw 'HOLD: stock database test did not report complete actual readback.'
