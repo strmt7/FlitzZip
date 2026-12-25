@@ -1,0 +1,294 @@
+name: "Flitz native current-main source receipt"
+
+"on":
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      expected_head:
+        description: "Exact current main commit object ID"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flitz-native-source-receipt-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  native-source-receipt:
+    name: "Current native Git source census (not a scan)"
+    # Public standard-hosted use only. An absent/skipped receipt is not a pass.
+    if: ${{ toJSON(github.event.repository.private) == 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      FLITZ_EXPECTED_HEAD: "${{ github.event_name == 'workflow_dispatch' && inputs.expected_head || '' }}"
+    steps:
+      - name: Admit exact public main event and stock runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          case "${GITHUB_REPOSITORY:-}" in
+            strmt7/FlitzZip|strmt7/FlitzFS) native='^[0-9a-f]{40}$' ;;
+            strmt7/FlitzRAM) native='^[0-9a-f]{64}$' ;;
+            *) exit 78 ;;
+          esac
+          test "${GITHUB_REPOSITORY_OWNER:-}" = strmt7
+          test "${GITHUB_REF:-}" = refs/heads/main
+          test "${GITHUB_REF_TYPE:-}" = branch
+          test "${GITHUB_SERVER_URL:-}" = https://github.com
+          test "${GITHUB_RUN_ATTEMPT:-}" = 1
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "${RUNNER_OS:-}" = Linux
+          test "${RUNNER_ARCH:-}" = X64
+          test "${ImageVersion:-}" = 20261129.29.1
+          if ! [[ "${GITHUB_SHA:-}" =~ $native && "${GITHUB_SHA:-}" =~ [1-9a-f] &&
+                  "${GITHUB_WORKFLOW_SHA:-}" == "${GITHUB_SHA:-}" &&
+                  "${GITHUB_WORKFLOW_REF:-}" == "$GITHUB_REPOSITORY/.github/workflows/flitz-security-coverage-receipt.yml@refs/heads/main" &&
+                  "${GITHUB_RUN_ID:-}" =~ ^[1-9][0-9]{0,31}$ ]]; then
+            exit 78
+          fi
+          case "${GITHUB_EVENT_NAME:-}" in
+            push) test -z "$FLITZ_EXPECTED_HEAD" ;;
+            workflow_dispatch) test "$FLITZ_EXPECTED_HEAD" = "$GITHUB_SHA" ;;
+            *) exit 78 ;;
+          esac
+          printf '%s\n' 'FLITZ_NATIVE_SOURCE_HOSTED_PREFLIGHT state=ADMITTED_PROVIDER_METADATA source=UNASSESSED scanner=NO upload=NO'
+
+      - name: Check out the exact current revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: "${{ github.sha }}"
+          fetch-depth: 1
+          persist-credentials: false
+          lfs: false
+          submodules: false
+
+      - name: Verify pure native coverage math
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          /usr/bin/python3.12 -I -B -S -u - <<'PY'
+          import hashlib,os,pathlib,stat,sys
+          def need(ok):
+              if not ok: raise ValueError("fixed hosted source gate HOLD")
+          def stamp(s):
+              return (s.st_dev,s.st_ino,s.st_mode,s.st_uid,s.st_gid,s.st_nlink,s.st_size,s.st_ctime_ns,s.st_mtime_ns)
+          def exact(p,want):
+              need(p.is_absolute() and p.resolve(strict=True)==p and not p.is_symlink())
+              fd=os.open(p,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+              with os.fdopen(fd,"rb") as f:
+                  a=os.fstat(f.fileno())
+                  need(stat.S_ISREG(a.st_mode) and a.st_nlink==1 and not a.st_mode&0o022 and a.st_size==want[0])
+                  b=f.read(want[0]+1);z=os.fstat(f.fileno())
+              need(stamp(a)==stamp(z)==stamp(p.lstat()) and (len(b),hashlib.sha256(b).hexdigest())==want)
+              return b,stamp(a)
+          def runtime():
+              py=pathlib.Path("/usr/bin/python3.12")
+              need(sys.flags.isolated and sys.flags.no_site and sys.flags.dont_write_bytecode and not sys.flags.optimize
+                   and sys.version_info[:3]==(3,12,3) and sys.platform=="linux" and os.uname().machine=="x86_64"
+                   and pathlib.Path("/proc/self/exe").resolve(strict=True)==py and os.geteuid()!=0)
+              _,s=exact(py,(8020928,"e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f"))
+              need(s[3]==0 and not os.access(py,os.W_OK))
+              workspace=pathlib.Path(os.environ["GITHUB_WORKSPACE"])
+              temporary=pathlib.Path(os.environ["RUNNER_TEMP"])
+              need(workspace.is_absolute() and temporary.is_absolute() and workspace.resolve(strict=True)==workspace
+                   and temporary.resolve(strict=True)==temporary and workspace.is_dir() and temporary.is_dir()
+                   and workspace.stat().st_uid==os.geteuid() and not workspace.is_relative_to(temporary) and not temporary.is_relative_to(workspace))
+              return workspace,temporary
+          PINS={
+              "flitz_security_coverage.py":(14723,"de2e2efd661335caea097106c5ce9574595497fd3450689d0ff4497a000e2aca"),
+              "test_flitz_security_coverage.py":(12103,"545b80fb2ff0631806b07852f750fe4dfdee806ed566bff5cf1f15aa6352ec1d"),
+              "flitz_native_coverage_hosted.py":(23348,"876bf7a27a6afef53ac801dfc342ba0ec73ddc43235321489d63897598f962c3"),
+              "test_flitz_native_coverage_hosted.py":(8862,"17306d2d0338d3fc6e03766f22a83480c448b6adcc6f7b3822eea48b5754eaa0"),
+          }
+          import contextlib,io,json,re
+          def put(path,b):
+              with path.open("xb") as f:
+                  os.fchmod(f.fileno(),0o600);need(f.write(b)==len(b));f.flush();os.fsync(f.fileno())
+              return exact(path,(len(b),hashlib.sha256(b).hexdigest()))[1]
+          def control(test,source,label,marker,names,klass):
+              os.umask(0o077)
+              workspace,temporary=runtime()
+              root=workspace/"tools/ci"
+              paths={k:root/k for k in PINS}
+              before={k:exact(paths[k],PINS[k]) for k in PINS}
+              runid=os.environ["GITHUB_RUN_ID"];need(re.fullmatch(r"[1-9][0-9]{0,31}",runid) is not None)
+              work=temporary/("flitz-native-source-pure-"+runid+"-"+label)
+              work.mkdir(mode=0o700)
+              out,err=io.StringIO(),io.StringIO();state="HOLD"
+              try:
+                  sys.argv=[str(paths[test]),str(paths[source])]
+                  with contextlib.redirect_stdout(out),contextlib.redirect_stderr(err):
+                      ns={"__name__":"__main__","__file__":str(paths[test]),"__package__":None}
+                      exec(compile(before[test][0],str(paths[test]),"exec",dont_inherit=True,optimize=0),ns)
+                  ob=out.getvalue();eb=err.getvalue();lines=eb.splitlines()
+                  expected=[x+" (__main__."+klass+"."+x+") ... ok" for x in names]
+                  need(ob==marker+"\n" and len(ob.encode("utf-8"))<=65536 and len(eb.encode("utf-8"))<=65536
+                       and lines[:len(names)]==expected and len(lines)==len(names)+5
+                       and lines[len(names):len(names)+2]==["","-"*70]
+                       and re.fullmatch(r"Ran "+str(len(names))+r" tests in [0-9]+\.[0-9]{3}s",lines[-3]) is not None
+                       and lines[-2:]==["","OK"])
+                  need(all(exact(paths[k],PINS[k])==before[k] for k in PINS));state="OBSERVED"
+              except (Exception,SystemExit):
+                  state="HOLD"
+              ob=out.getvalue().encode("utf-8");eb=err.getvalue().encode("utf-8")
+              need(len(ob)<=65536 and len(eb)<=65536)
+              put(work/"stdout",ob);put(work/"stderr",eb)
+              receipt={"state":state,"countExpected":len(names),"stdout":[len(ob),hashlib.sha256(ob).hexdigest()],
+                       "stderr":[len(eb),hashlib.sha256(eb).hexdigest()],"scanner":"NO","git":"NO","upload":"NO"}
+              put(work/"receipt.json",(json.dumps(receipt,sort_keys=True,separators=(",",":"))+"\n").encode("ascii"))
+              need(state=="OBSERVED")
+              print(marker,flush=True)
+          try:
+              control("test_flitz_security_coverage.py","flitz_security_coverage.py","core","FLITZ_SECURITY_COVERAGE_PURE_R2 cases=12 native_sha1=YES native_sha256=YES current_source=NO scanner=NO upload=NO",["test_absent_stale_unenrolled_not_clean","test_blob_reader_payload_extent_and_native_refuse","test_complete_zero_nonzero_and_limited","test_current_same_head_event_census_stable","test_empty_duplicate_foreign_roster_refuse","test_git_native_material_mismatches_refuse","test_invalid_event_ref_public_attempt","test_known_partial_and_unknown_retirement","test_native_formats_complete_golden","test_path_taxonomy_overlap","test_public_aggregate_does_not_export_paths","test_verified_local_restore_is_not_provider_event"],"Tests")
+          except (Exception,SystemExit):
+              print("FLITZ_NATIVE_HOSTED_PURE state=HOLD scanner=NO git=NO upload=NO",flush=True)
+              raise SystemExit(78) from None
+          PY
+
+      - name: Verify pure hosted source admission
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          /usr/bin/python3.12 -I -B -S -u - <<'PY'
+          import hashlib,os,pathlib,stat,sys
+          def need(ok):
+              if not ok: raise ValueError("fixed hosted source gate HOLD")
+          def stamp(s):
+              return (s.st_dev,s.st_ino,s.st_mode,s.st_uid,s.st_gid,s.st_nlink,s.st_size,s.st_ctime_ns,s.st_mtime_ns)
+          def exact(p,want):
+              need(p.is_absolute() and p.resolve(strict=True)==p and not p.is_symlink())
+              fd=os.open(p,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+              with os.fdopen(fd,"rb") as f:
+                  a=os.fstat(f.fileno())
+                  need(stat.S_ISREG(a.st_mode) and a.st_nlink==1 and not a.st_mode&0o022 and a.st_size==want[0])
+                  b=f.read(want[0]+1);z=os.fstat(f.fileno())
+              need(stamp(a)==stamp(z)==stamp(p.lstat()) and (len(b),hashlib.sha256(b).hexdigest())==want)
+              return b,stamp(a)
+          def runtime():
+              py=pathlib.Path("/usr/bin/python3.12")
+              need(sys.flags.isolated and sys.flags.no_site and sys.flags.dont_write_bytecode and not sys.flags.optimize
+                   and sys.version_info[:3]==(3,12,3) and sys.platform=="linux" and os.uname().machine=="x86_64"
+                   and pathlib.Path("/proc/self/exe").resolve(strict=True)==py and os.geteuid()!=0)
+              _,s=exact(py,(8020928,"e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f"))
+              need(s[3]==0 and not os.access(py,os.W_OK))
+              workspace=pathlib.Path(os.environ["GITHUB_WORKSPACE"])
+              temporary=pathlib.Path(os.environ["RUNNER_TEMP"])
+              need(workspace.is_absolute() and temporary.is_absolute() and workspace.resolve(strict=True)==workspace
+                   and temporary.resolve(strict=True)==temporary and workspace.is_dir() and temporary.is_dir()
+                   and workspace.stat().st_uid==os.geteuid() and not workspace.is_relative_to(temporary) and not temporary.is_relative_to(workspace))
+              return workspace,temporary
+          PINS={
+              "flitz_security_coverage.py":(14723,"de2e2efd661335caea097106c5ce9574595497fd3450689d0ff4497a000e2aca"),
+              "test_flitz_security_coverage.py":(12103,"545b80fb2ff0631806b07852f750fe4dfdee806ed566bff5cf1f15aa6352ec1d"),
+              "flitz_native_coverage_hosted.py":(23348,"876bf7a27a6afef53ac801dfc342ba0ec73ddc43235321489d63897598f962c3"),
+              "test_flitz_native_coverage_hosted.py":(8862,"17306d2d0338d3fc6e03766f22a83480c448b6adcc6f7b3822eea48b5754eaa0"),
+          }
+          import contextlib,io,json,re
+          def put(path,b):
+              with path.open("xb") as f:
+                  os.fchmod(f.fileno(),0o600);need(f.write(b)==len(b));f.flush();os.fsync(f.fileno())
+              return exact(path,(len(b),hashlib.sha256(b).hexdigest()))[1]
+          def control(test,source,label,marker,names,klass):
+              os.umask(0o077)
+              workspace,temporary=runtime()
+              root=workspace/"tools/ci"
+              paths={k:root/k for k in PINS}
+              before={k:exact(paths[k],PINS[k]) for k in PINS}
+              runid=os.environ["GITHUB_RUN_ID"];need(re.fullmatch(r"[1-9][0-9]{0,31}",runid) is not None)
+              work=temporary/("flitz-native-source-pure-"+runid+"-"+label)
+              work.mkdir(mode=0o700)
+              out,err=io.StringIO(),io.StringIO();state="HOLD"
+              try:
+                  sys.argv=[str(paths[test]),str(paths[source])]
+                  with contextlib.redirect_stdout(out),contextlib.redirect_stderr(err):
+                      ns={"__name__":"__main__","__file__":str(paths[test]),"__package__":None}
+                      exec(compile(before[test][0],str(paths[test]),"exec",dont_inherit=True,optimize=0),ns)
+                  ob=out.getvalue();eb=err.getvalue();lines=eb.splitlines()
+                  expected=[x+" (__main__."+klass+"."+x+") ... ok" for x in names]
+                  need(ob==marker+"\n" and len(ob.encode("utf-8"))<=65536 and len(eb.encode("utf-8"))<=65536
+                       and lines[:len(names)]==expected and len(lines)==len(names)+5
+                       and lines[len(names):len(names)+2]==["","-"*70]
+                       and re.fullmatch(r"Ran "+str(len(names))+r" tests in [0-9]+\.[0-9]{3}s",lines[-3]) is not None
+                       and lines[-2:]==["","OK"])
+                  need(all(exact(paths[k],PINS[k])==before[k] for k in PINS));state="OBSERVED"
+              except (Exception,SystemExit):
+                  state="HOLD"
+              ob=out.getvalue().encode("utf-8");eb=err.getvalue().encode("utf-8")
+              need(len(ob)<=65536 and len(eb)<=65536)
+              put(work/"stdout",ob);put(work/"stderr",eb)
+              receipt={"state":state,"countExpected":len(names),"stdout":[len(ob),hashlib.sha256(ob).hexdigest()],
+                       "stderr":[len(eb),hashlib.sha256(eb).hexdigest()],"scanner":"NO","git":"NO","upload":"NO"}
+              put(work/"receipt.json",(json.dumps(receipt,sort_keys=True,separators=(",",":"))+"\n").encode("ascii"))
+              need(state=="OBSERVED")
+              print(marker,flush=True)
+          try:
+              control("test_flitz_native_coverage_hosted.py","flitz_native_coverage_hosted.py","admission","FLITZ_HOSTED_NATIVE_ADMISSION_PURE_R1D cases=10 hosted=UNASSESSED git=NO scanner=NO upload=NO",["test_checkout_config_no_extra_auth_include_or_worktree","test_clean_child_environment_no_transport_or_token","test_exact_checkout_config_both_formats","test_exact_push_both_native_formats","test_literal_only_native_git_argv","test_manual_both_actual_ref_shapes","test_manual_no_synthetic_provider_or_wrong_expected","test_provider_owner_attempt_scope_refuse","test_public_event_mutation_and_wrong_repo_refuse","test_raw_event_json_duplicate_and_nonfinite_refuse"],"Test")
+          except (Exception,SystemExit):
+              print("FLITZ_NATIVE_HOSTED_PURE state=HOLD scanner=NO git=NO upload=NO",flush=True)
+              raise SystemExit(78) from None
+          PY
+
+      - name: Observe the exact current native Git source census
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          /usr/bin/python3.12 -I -B -S -u - <<'PY'
+          import hashlib,os,pathlib,stat,sys
+          def need(ok):
+              if not ok: raise ValueError("fixed hosted source gate HOLD")
+          def stamp(s):
+              return (s.st_dev,s.st_ino,s.st_mode,s.st_uid,s.st_gid,s.st_nlink,s.st_size,s.st_ctime_ns,s.st_mtime_ns)
+          def exact(p,want):
+              need(p.is_absolute() and p.resolve(strict=True)==p and not p.is_symlink())
+              fd=os.open(p,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+              with os.fdopen(fd,"rb") as f:
+                  a=os.fstat(f.fileno())
+                  need(stat.S_ISREG(a.st_mode) and a.st_nlink==1 and not a.st_mode&0o022 and a.st_size==want[0])
+                  b=f.read(want[0]+1);z=os.fstat(f.fileno())
+              need(stamp(a)==stamp(z)==stamp(p.lstat()) and (len(b),hashlib.sha256(b).hexdigest())==want)
+              return b,stamp(a)
+          def runtime():
+              py=pathlib.Path("/usr/bin/python3.12")
+              need(sys.flags.isolated and sys.flags.no_site and sys.flags.dont_write_bytecode and not sys.flags.optimize
+                   and sys.version_info[:3]==(3,12,3) and sys.platform=="linux" and os.uname().machine=="x86_64"
+                   and pathlib.Path("/proc/self/exe").resolve(strict=True)==py and os.geteuid()!=0)
+              _,s=exact(py,(8020928,"e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f"))
+              need(s[3]==0 and not os.access(py,os.W_OK))
+              workspace=pathlib.Path(os.environ["GITHUB_WORKSPACE"])
+              temporary=pathlib.Path(os.environ["RUNNER_TEMP"])
+              need(workspace.is_absolute() and temporary.is_absolute() and workspace.resolve(strict=True)==workspace
+                   and temporary.resolve(strict=True)==temporary and workspace.is_dir() and temporary.is_dir()
+                   and workspace.stat().st_uid==os.geteuid() and not workspace.is_relative_to(temporary) and not temporary.is_relative_to(workspace))
+              return workspace,temporary
+          PINS={
+              "flitz_security_coverage.py":(14723,"de2e2efd661335caea097106c5ce9574595497fd3450689d0ff4497a000e2aca"),
+              "test_flitz_security_coverage.py":(12103,"545b80fb2ff0631806b07852f750fe4dfdee806ed566bff5cf1f15aa6352ec1d"),
+              "flitz_native_coverage_hosted.py":(23348,"876bf7a27a6afef53ac801dfc342ba0ec73ddc43235321489d63897598f962c3"),
+              "test_flitz_native_coverage_hosted.py":(8862,"17306d2d0338d3fc6e03766f22a83480c448b6adcc6f7b3822eea48b5754eaa0"),
+          }
+          try:
+              workspace,temporary=runtime()
+              root=workspace/"tools/ci"
+              sources={k:exact(root/k,PINS[k]) for k in PINS}
+              p=root/"flitz_native_coverage_hosted.py"
+              sys.argv=[str(p)]
+              raw=sources[p.name][0]
+              ns={"__name__":"__main__","__file__":str(p),"__package__":None}
+              exec(compile(raw,str(p),"exec",dont_inherit=True,optimize=0),ns)
+          except SystemExit as error:
+              if error.code!=78:
+                  print("FLITZ_NATIVE_SOURCE_HOSTED_LAUNCHER state=HOLD analyzer=UNASSESSED scanner=NO upload=NO",flush=True)
+              raise SystemExit(78) from None
+          except Exception:
+              print("FLITZ_NATIVE_SOURCE_HOSTED_LAUNCHER state=HOLD analyzer=UNASSESSED scanner=NO upload=NO",flush=True)
+              raise SystemExit(78) from None
+          PY
