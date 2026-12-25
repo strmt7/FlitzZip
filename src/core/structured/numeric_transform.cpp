@@ -5,12 +5,29 @@
 #include <bit>
 #include <cmath>
 #include <cstring>
+#include <functional>
 #include <stdexcept>
 
 namespace flitzzip::structured {
 namespace {
 
 static_assert(std::endian::native == std::endian::little);
+
+// Compare live byte ranges with the library pointer total order, not
+// relational operators on unrelated allocations or integer address guesses.
+// Empty spans have no overlapping bytes and need no pointer arithmetic.
+void require_disjoint(std::span<const std::byte> source, std::span<std::byte> destination) {
+    if (source.empty() || destination.empty()) {
+        return;
+    }
+    const std::less<const std::byte*> before;
+    const auto* source_begin = source.data();
+    const auto* destination_begin = destination.data();
+    if (before(source_begin, destination_begin + destination.size()) &&
+        before(destination_begin, source_begin + source.size())) {
+        throw std::invalid_argument("numeric source and destination overlap");
+    }
+}
 
 // The transform treats all words as unsigned bit patterns. No float arithmetic,
 // signed overflow, alignment assumptions or canonicalization of NaNs is needed.
@@ -246,6 +263,7 @@ void transform_numeric_bytes(std::span<const std::byte> source, std::span<std::b
     if (source.size() != destination.size()) {
         throw std::invalid_argument("numeric source and destination extents differ");
     }
+    require_disjoint(source, destination);
     if (transform.mode == NumericMode::Plain && transform.width == 0U) {
         std::ranges::copy(source, destination.begin());
         return;
@@ -267,6 +285,7 @@ void transform_numeric_byte_codes(std::span<const std::byte> source, std::span<s
     if (source.size() != destination.size()) {
         throw std::invalid_argument("numeric byte-code extents differ");
     }
+    require_disjoint(source, destination);
     dispatch_mode<std::uint8_t>(source, destination, mode, inverse);
 }
 

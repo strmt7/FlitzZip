@@ -195,8 +195,75 @@ void test_numeric_transforms() {
     refused([&] { transform_numeric_bytes(input, output, {static_cast<NumericMode>(255U), 4U}); });
     refused([&] { transform_numeric_bytes(input, output, {NumericMode::Plain, 8U}); });
     refused([&] { transform_numeric_byte_codes(input, output.first(2U), NumericMode::DeltaBitPlane); });
+    // The documented disjoint-span contract must be enforced before any
+    // write. Exercise both directions, identical and partial aliases, and
+    // leave the complete original byte storage untouched on every refusal.
+    std::array<std::byte, 12> aliased{std::byte{1}, std::byte{2},  std::byte{3},  std::byte{4},
+                                      std::byte{5}, std::byte{6},  std::byte{7},  std::byte{8},
+                                      std::byte{9}, std::byte{10}, std::byte{11}, std::byte{12}};
+    const auto original_alias = aliased;
+    auto all = std::span(aliased);
+    const auto left = all.first(8U);
+    const auto shifted = all.subspan(1U, 8U);
+    unsigned alias_refusals = 0U;
+    const auto refuse_alias = [&](const auto& operation) {
+        bool caught = false;
+        try {
+            operation();
+        } catch (const std::invalid_argument&) {
+            caught = true;
+        }
+        require(caught && aliased == original_alias, "numeric overlapping extent wrote bytes or was accepted");
+        ++alias_refusals;
+    };
+    for (const bool inverse : {false, true}) {
+        refuse_alias([&] { transform_numeric_bytes(left, left, {NumericMode::Shuffle, 2U}, inverse); });
+        refuse_alias([&] { transform_numeric_bytes(left, shifted, {NumericMode::Shuffle, 2U}, inverse); });
+        refuse_alias([&] { transform_numeric_bytes(shifted, left, {NumericMode::Shuffle, 2U}, inverse); });
+        refuse_alias([&] { transform_numeric_bytes(left, left, {NumericMode::Plain, 0U}, inverse); });
+        refuse_alias([&] { transform_numeric_byte_codes(left, left, NumericMode::BitPlane, inverse); });
+        refuse_alias([&] { transform_numeric_byte_codes(left, shifted, NumericMode::BitPlane, inverse); });
+        refuse_alias([&] { transform_numeric_byte_codes(shifted, left, NumericMode::BitPlane, inverse); });
+    }
+    require(alias_refusals == 14U, "numeric alias refusal census differs");
+
+    // Adjacent ranges in one allocation are disjoint, and the empty case
+    // must not perform arithmetic on a possibly null span data pointer.
+    std::array<std::byte, 8> adjacent{std::byte{1}, std::byte{2}, std::byte{3}, std::byte{4}};
+    auto in = std::span(adjacent).first(4U);
+    auto out = std::span(adjacent).last(4U);
+    const std::array<std::byte, 4> expected_plain{std::byte{1}, std::byte{2}, std::byte{3}, std::byte{4}};
+    const std::array<std::byte, 4> expected_shuffle{std::byte{1}, std::byte{3}, std::byte{2}, std::byte{4}};
+    transform_numeric_bytes(in, out, {NumericMode::Shuffle, 2U});
+    require(std::ranges::equal(in, expected_plain) && std::ranges::equal(out, expected_shuffle),
+            "numeric adjacent forward differs");
+    transform_numeric_bytes(out, in, {NumericMode::Shuffle, 2U}, true);
+    require(std::ranges::equal(in, expected_plain) && std::ranges::equal(out, expected_shuffle),
+            "numeric adjacent inverse differs");
+
+    std::array<std::byte, 16> adjacent_codes{};
+    for (std::size_t i = 0U; i < 8U; ++i) {
+        adjacent_codes[i] = static_cast<std::byte>(i * 29U + 7U);
+    }
+    auto code_in = std::span(adjacent_codes).first(8U);
+    auto code_out = std::span(adjacent_codes).last(8U);
+    const Bytes original_code(code_in.begin(), code_in.end());
+    const auto expected_code = reference_transform(code_in, {NumericMode::BitPlane, 1U});
+    transform_numeric_byte_codes(code_in, code_out, NumericMode::BitPlane);
+    require(std::ranges::equal(code_in, original_code) && std::ranges::equal(code_out, expected_code),
+            "numeric adjacent byte-code forward differs");
+    transform_numeric_byte_codes(code_out, code_in, NumericMode::BitPlane, true);
+    require(std::ranges::equal(code_in, original_code) && std::ranges::equal(code_out, expected_code),
+            "numeric adjacent byte-code inverse differs");
+    for (const bool inverse : {false, true}) {
+        transform_numeric_bytes({}, {}, {NumericMode::Plain, 0U}, inverse);
+        transform_numeric_bytes({}, {}, {NumericMode::Shuffle, 2U}, inverse);
+        transform_numeric_byte_codes({}, {}, NumericMode::BitPlane, inverse);
+    }
+
     std::cout << "numeric_transform_coordinate_and_roundtrip_checks=" << checks << '\n';
     std::cout << "numeric_guarded_extent_refusals=5\n";
+    std::cout << "numeric_alias_refusals=" << alias_refusals << " adjacent_roundtrips=2 empty=6\n";
 }
 
 // Purpose: Check internal width-one code streams independently of outer records.
