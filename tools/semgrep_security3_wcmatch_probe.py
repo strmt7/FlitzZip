@@ -18,7 +18,7 @@ BASE = Path("/opt/hostedtoolcache/Python/3.14.11/x64")
 SITE_REL = "lib/python3.14/site-packages/"
 OWNERS = {"wcmatch", "bracex"}
 PREFIXES = {"wcmatch", "wcmatch-13.0.2.dist-info", "bracex", "bracex-3.4.dist-info"}
-PRIOR_BODY_DIGEST = "aeed1479287257e5c1e8927311e39f3ac8b8900bcf4b735e1b14aa05b7d546ac"
+PRIOR_BODY_DIGEST = "e8e70a2e4172d702b9531cfeb5deaf1f181e85a98b3366019e343ab1a8793312"
 
 
 def need(ok):
@@ -85,11 +85,11 @@ def package_roles(work, expected):
             and path.parts[0] in PREFIXES
         )
         value, observed = read(site / rel, 1024 * 1024)
-        need([len(value), digest(value), stat.S_IMODE(observed[2])] == pin)
+        need([len(value), digest(value), stat.S_IMODE(observed[2])] == pin and pin[2] == 0o600)
         roles[rel] = owner
         stamps[rel] = observed
         if category != "record":
-            bodies[rel] = [owner, *pin]
+            bodies[rel] = [owner, *pin[:2]]
     need(len(roles) == 27 and len(bodies) == 25 and digest(canonical(bodies)) == PRIOR_BODY_DIGEST)
     found = set()
     for prefix in PREFIXES:
