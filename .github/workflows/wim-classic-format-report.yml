@@ -27,7 +27,7 @@ jobs:
       !github.event.forced &&
       !github.event.deleted &&
       !github.event.created &&
-      github.event.before == 'fb7579d65c92ce38c3be4dcd4cdc171f6236c576'
+      github.event.before == 'f6d275c844a656713987d8f9f48ec58d804ebffa'
     runs-on: windows-2022
     timeout-minutes: 10
     steps:
@@ -54,7 +54,7 @@ jobs:
           }
           $eventData = Get-Content -LiteralPath $eventFile.FullName -Raw |
             ConvertFrom-Json -AsHashtable -Depth 32
-          if ($eventData['before'] -cne 'fb7579d65c92ce38c3be4dcd4cdc171f6236c576' -or
+          if ($eventData['before'] -cne 'f6d275c844a656713987d8f9f48ec58d804ebffa' -or
               $eventData['after'] -cne $env:GITHUB_SHA -or
               $eventData['ref'] -cne 'refs/heads/main' -or
               $eventData['repository']['full_name'] -cne 'strmt7/FlitzZip' -or
@@ -358,9 +358,38 @@ jobs:
           MAX_BODY = 128 * 1024
           MAX_TOOL = 32 * 1024 * 1024
 
-          def require(value):
+          PHASE, ROLE = 0, -1
+
+          class GateError(RuntimeError):
+              def __init__(self, code, mask=0):
+                  super().__init__("fixed formatter report gate")
+                  self.code, self.mask = code, mask
+
+          def context(phase, role):
+              global PHASE, ROLE
+              PHASE, ROLE = phase, role
+
+          def require(value, code, mask=0):
               if not value:
-                  raise RuntimeError("fixed formatter report gate")
+                  raise GateError(code, mask)
+
+          def bitmask(values):
+              return sum(1 << i for i, value in enumerate(values) if value)
+
+          def stamp_mask(left, right):
+              return bitmask(a == b for a, b in zip(stamp(left), stamp(right), strict=True))
+
+          def hold(error):
+              # Closed predicate and exception classes only; never raw path,
+              # traceback, process output, source body or exception string.
+              if isinstance(error, GateError):
+                  code, mask, kind = error.code, error.mask, 0
+              else:
+                  code, mask = 0, 0
+                  classes = (FileNotFoundError, PermissionError, subprocess.TimeoutExpired,
+                             OSError, UnicodeError, ValueError, RuntimeError, csv.Error)
+                  kind = next((i + 1 for i, cls in enumerate(classes) if isinstance(error, cls)), 9)
+              print("FLITZ_WIM_FORMAT_DIAG_HOLD_R1c", PHASE, ROLE, code, mask, kind, flush=True)
 
           def sha(body):
               return hashlib.sha256(body).hexdigest()
@@ -375,28 +404,32 @@ jobs:
 
           def ordinary(path, maximum):
               before = path.stat(follow_symlinks=False)
-              require(stat.S_ISREG(before.st_mode) and not path.is_symlink())
-              require(not getattr(before, "st_file_attributes", 0) & 0x400)
-              require(0 < before.st_size <= maximum)
+              require(stat.S_ISREG(before.st_mode) and not path.is_symlink(), 101)
+              require(not getattr(before, "st_file_attributes", 0) & 0x400, 102)
+              require(0 < before.st_size <= maximum, 103)
               with path.open("rb") as stream:
                   opened = os.fstat(stream.fileno())
-                  require(stamp(opened) == stamp(before))
+                  require(stamp(opened) == stamp(before), 104,
+                          stamp_mask(opened, before))
                   body = stream.read(maximum + 1)
-                  require(len(body) == before.st_size and not stream.read(1))
-                  require(stamp(os.fstat(stream.fileno())) == stamp(opened))
-              require(stamp(path.stat(follow_symlinks=False)) == stamp(before))
+                  require(len(body) == before.st_size and not stream.read(1), 105)
+                  after = os.fstat(stream.fileno())
+                  require(stamp(after) == stamp(opened), 106, stamp_mask(after, opened))
+              repeated = path.stat(follow_symlinks=False)
+              require(stamp(repeated) == stamp(before), 107, stamp_mask(repeated, before))
               return body
 
           def fixed(role, config=False):
               name, size, strong, oid = role
               path = ROOT / name
-              require(path.resolve(strict=True) == path)
+              require(path.resolve(strict=True) == path, 108)
               body = ordinary(path, MAX_BODY)
               canonical = body.replace(b"\r\n", b"\n") if config else body
-              require(b"\r" not in canonical)
+              require(b"\r" not in canonical, 109)
               if config:
-                  require(body == canonical or body == canonical.replace(b"\n", b"\r\n"))
-              require((len(canonical), sha(canonical), native(canonical)) == (size, strong, oid))
+                  require(body == canonical or body == canonical.replace(b"\n", b"\r\n"), 110)
+              require((len(canonical), sha(canonical), native(canonical)) == (size, strong, oid), 111,
+                          bitmask((len(canonical) == size, sha(canonical) == strong, native(canonical) == oid)))
               return path, body
 
           def transform(index, body):
@@ -404,16 +437,16 @@ jobs:
               work = original
               edits = PATCHES.get(index, ())
               for before, after, count in edits:
-                  require(before != after and work.count(before) == count)
+                  require(before != after and work.count(before) == count, 112)
                   work = work.replace(before, after)
               inverse = work
               for before, after, count in reversed(edits):
-                  require(inverse.count(after) == count)
+                  require(inverse.count(after) == count, 113)
                   inverse = inverse.replace(after, before)
-              require(inverse == original)
+              require(inverse == original, 114)
               result = work.encode("utf-8")
-              require((len(result), sha(result), native(result)) == PRE_FORMAT[index])
-              require(b"\r" not in result and 0 < len(result) <= MAX_BODY)
+              require((len(result), sha(result), native(result)) == PRE_FORMAT[index], 115)
+              require(b"\r" not in result and 0 < len(result) <= MAX_BODY, 116)
               return result
 
           def native_formatter():
@@ -421,26 +454,33 @@ jobs:
               member = "clang_format/data/bin/clang-format.exe"
               exe = platlib / member
               record = platlib / "clang_format-23.1.5.dist-info/RECORD"
-              require(exe.resolve(strict=True) == exe and record.resolve(strict=True) == record)
+              context(PHASE, 10)
+              require(exe.resolve(strict=True) == exe, 117)
+              context(PHASE, 11)
+              require(record.resolve(strict=True) == record, 191)
+              context(PHASE, 10)
               original = ordinary(exe, MAX_TOOL)
+              context(PHASE, 11)
               manifest = ordinary(record, 1024 * 1024)
-              require(original[:2] == b"MZ" and len(original) >= 64)
+              context(PHASE, 10)
+              require(original[:2] == b"MZ" and len(original) >= 64, 118)
               pe = int.from_bytes(original[60:64], "little")
-              require(64 <= pe <= len(original) - 24 and original[pe:pe + 4] == b"PE\0\0")
-              require(int.from_bytes(original[pe + 4:pe + 6], "little") == 0x8664)
+              require(64 <= pe <= len(original) - 24 and original[pe:pe + 4] == b"PE\0\0", 119)
+              require(int.from_bytes(original[pe + 4:pe + 6], "little") == 0x8664, 120)
               flags = int.from_bytes(original[pe + 22:pe + 24], "little")
-              require(flags & 0x0002 and not flags & 0x2000)
+              require(flags & 0x0002 and not flags & 0x2000, 121)
+              context(PHASE, 11)
               rows = list(csv.reader(manifest.decode("utf-8").splitlines(), strict=True))
-              require(0 < len(rows) <= 4096 and all(len(row) == 3 for row in rows))
+              require(0 < len(rows) <= 4096 and all(len(row) == 3 for row in rows), 122)
               matches = [row for row in rows if row[0].replace("\\", "/").casefold() == member.casefold()]
               digest = base64.urlsafe_b64encode(hashlib.sha256(original).digest()).decode("ascii").rstrip("=")
-              require(matches == [[member, "sha256=" + digest, str(len(original))]])
+              require(matches == [[member, "sha256=" + digest, str(len(original))]], 123)
               return exe, original, record, manifest
 
           def invoke(exe, arguments, body=None, cap=MAX_BODY):
               # Direct native PE only; retain at most cap+1 and 4097 bytes on
               # separate streams. Any unknown completion stops the whole actor.
-              require(0 < cap <= MAX_BODY and (body is None or len(body) <= MAX_BODY))
+              require(0 < cap <= MAX_BODY and (body is None or len(body) <= MAX_BODY), 124)
               proc = subprocess.Popen(
                   [str(exe), *arguments], stdin=subprocess.PIPE if body is not None else subprocess.DEVNULL,
                   stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -499,45 +539,83 @@ jobs:
               code = proc.wait(timeout=2)
               for worker in workers:
                   worker.join(timeout=2)
-              require(not failed.is_set() and not any(worker.is_alive() for worker in workers))
-              require(code == 0 and set(captures) == {"out", "err"} and not captures["err"])
-              require(0 < len(captures["out"]) <= cap)
+              require(not failed.is_set() and not any(worker.is_alive() for worker in workers), 125,
+                          bitmask((not failed.is_set(), not any(worker.is_alive() for worker in workers))))
+              require(code == 0 and set(captures) == {"out", "err"} and not captures["err"], 126,
+                          bitmask((code == 0, "out" in captures, "err" in captures, not captures.get("err", b"x"))))
+              require(0 < len(captures["out"]) <= cap, 127)
               return captures["out"]
 
+          def admit_inputs():
+              admitted = []
+              bad = 0
+              for index, role in enumerate((*ROLES, CFG, LOCK, ATTRS)):
+                  context(1, index)
+                  try:
+                      admitted.append(fixed(role, config=index == 7))
+                      print("FLITZ_WIM_FORMAT_DIAG_INPUT_OK_R1c", index, flush=True)
+                  except (GateError, OSError, ValueError) as error:
+                      hold(error)
+                      admitted.append(None)
+                      bad += 1
+              context(1, -1)
+              require(bad == 0, 190, bad)
+              return admitted[:7], admitted[7], admitted[8], admitted[9]
+
           def observe():
-              require(re.fullmatch(r"[0-9a-f]{40}", os.environ["FLITZ_REPORT_SHA"]))
-              inputs = [fixed(role) for role in ROLES]
-              config = fixed(CFG, config=True)
-              pinned_lock = fixed(LOCK)
-              attrs = fixed(ATTRS)
-              require(len(ROLES) == len(PRE_FORMAT) == 7 and set(PATCHES) == {3, 4, 5, 6})
-              transformed = [transform(i, body) for i, (_, body) in enumerate(inputs)]
+              context(0, -1)
+              require(re.fullmatch(r"[0-9a-f]{40}", os.environ["FLITZ_REPORT_SHA"]),
+                      128)
+              require(len(ROLES) == len(PRE_FORMAT) == 7 and set(PATCHES) == {3, 4, 5, 6},
+                      129)
+              inputs, config, pinned_lock, attrs = admit_inputs()
+              transformed = []
+              for i, (_, body) in enumerate(inputs):
+                  context(2, i)
+                  transformed.append(transform(i, body))
+              print("FLITZ_WIM_FORMAT_DIAG_TRANSFORMS_OK_R1c", len(transformed), flush=True)
+              context(3, 10)
               exe, original_tool, record, original_record = native_formatter()
+              print("FLITZ_WIM_FORMAT_DIAG_NATIVE_OK_R1c", flush=True)
+              context(4, 10)
               version = invoke(exe, ["--version"], cap=256).decode("ascii").strip()
-              require(re.fullmatch(r"clang-format version 23\.1\.5(?: \([^\r\n]{1,160}\))?", version))
+              require(re.fullmatch(r"clang-format version 23\.1\.5(?: \([^\r\n]{1,160}\))?", version), 130)
+              print("FLITZ_WIM_FORMAT_DIAG_VERSION_OK_R1c", flush=True)
               outcomes = []
               for i, (path, body) in enumerate(inputs):
+                  context(5, i)
                   args = ["--Werror", "--fallback-style=none", "--style=file:" + str(config[0]),
                           "--assume-filename=" + str(path)]
                   rendered = invoke(exe, args, transformed[i])
-                  require(b"\r" not in rendered and b"\0" not in rendered)
-                  require(rendered.decode("utf-8").encode("utf-8") == rendered)
-                  require(invoke(exe, args, rendered) == rendered)
-                  require(fixed(ROLES[i]) == (path, body))
+                  require(b"\r" not in rendered and b"\0" not in rendered, 131)
+                  require(rendered.decode("utf-8").encode("utf-8") == rendered, 132)
+                  require(invoke(exe, args, rendered) == rendered, 133)
+                  context(6, i)
+                  require(fixed(ROLES[i]) == (path, body), 134)
                   outcomes.append((i, body, transformed[i], rendered))
-              require(fixed(CFG, config=True) == config and fixed(LOCK) == pinned_lock)
-              require(fixed(ATTRS) == attrs)
-              require(native_formatter() == (exe, original_tool, record, original_record))
-              require([fixed(role) for role in ROLES] == inputs)
+                  print("FLITZ_WIM_FORMAT_DIAG_ROLE_OK_R1c", i, flush=True)
+              context(6, 7)
+              require(fixed(CFG, config=True) == config, 135)
+              context(6, 8)
+              require(fixed(LOCK) == pinned_lock, 192)
+              context(6, 9)
+              require(fixed(ATTRS) == attrs, 136)
+              context(7, 10)
+              require(native_formatter() == (exe, original_tool, record, original_record),
+                      137)
+              for i, role in enumerate(ROLES):
+                  context(6, i)
+                  require(fixed(role) == inputs[i], 138)
               encoded_outputs = []
               total = 0
               for i, original, source, output in outcomes:
+                  context(8, i)
                   encoded = base64.b64encode(zlib.compress(output, 9)).decode("ascii")
-                  require(0 < len(encoded) <= 180000)
+                  require(0 < len(encoded) <= 180000, 139)
                   total += len(encoded)
-                  require(total <= 300000)
+                  require(total <= 300000, 140)
                   encoded_outputs.append((i, original, source, output, encoded))
-              print("FLITZ_WIM_FORMAT_REPORT_R1b", os.environ["FLITZ_REPORT_SHA"],
+              print("FLITZ_WIM_FORMAT_REPORT_R1c", os.environ["FLITZ_REPORT_SHA"],
                     len(original_tool), sha(original_tool), len(original_record), sha(original_record))
               for i, original, source, output, encoded in encoded_outputs:
                   print("ROLE", i, len(original), sha(original), len(source), sha(source),
@@ -548,8 +626,9 @@ jobs:
 
           try:
               observe()
-          except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
-              print("FLITZ_WIM_FORMAT_REPORT_HOLD")
+          except Exception as error:
+              hold(error)
+              print("FLITZ_WIM_FORMAT_REPORT_HOLD", flush=True)
               sys.exit(1)
           '@
           $actor | python -I -S -B -
