@@ -529,6 +529,7 @@ jobs:
             phases+='|producer-install-net9|producer-install-net8|producer-install-store'
             phases+='|producer-install-store-rid-assets|producer-install-store-top-extra|producer-install-store-other-store'
             phases+='|producer-install-store-root-file|producer-install-store-other-tree'
+            phases+='|producer-install-store-other-store-(stage|same-package|other-package|root)-(assets|exact-package|package-name|package-hash|package-metadata|nuspec|tool-member|other)'
             phases+='|producer-install-package-body|producer-install-package-hash|producer-install-package-metadata'
             phases+='|producer-install-nuspec|producer-install-package-member|producer-install-shim-template'
             phases+='|producer-install-shim|producer-install-environment|producer-install-sdk'
