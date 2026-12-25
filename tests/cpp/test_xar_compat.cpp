@@ -747,7 +747,10 @@ TEST_CASE(xar_none_header_checks_explicit_toc_checksum_style_before_admission) {
     const auto toc = [](std::string_view declaration) {
         return "<xar><toc>" + std::string(declaration) + stored_xar_entry("payload.bin") + "</toc></xar>";
     };
-    const std::array<std::string_view, 6U> valid{"", "<checksum/>", "<checksum style=''/>", "<checksum style='none'/>",
+    const std::array<std::string_view, 6U> valid{"",
+                                                 "<checksum/>",
+                                                 "<checksum style=''/>",
+                                                 "<checksum style='none'/>",
                                                  "<checksum style='NONE'></checksum>",
                                                  "<checksum style='none'> \t\r\n </checksum>"};
     for (std::size_t i = 0; i < valid.size(); ++i) {
