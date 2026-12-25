@@ -508,10 +508,144 @@ jobs:
           # Do not reuse a same-version package from the runner's global cache.
           cache="$RUNNER_TEMP/devskim-packages"
           mkdir "$cache"
-          NUGET_PACKAGES="$cache" dotnet tool install --tool-path "$RUNNER_TEMP/devskim" \
-            --configfile "$feed/NuGet.Config" \
-            --framework net10.0 \
-            Microsoft.CST.DevSkim.CLI --version "$DEVSKIM_VERSION"
+          # setup-dotnet installs the requested SDK, but the muxer otherwise
+          # resolves the latest installed SDK. Pin its private working directory
+          # without adding or changing any repository-wide global.json.
+          context="$RUNNER_TEMP/devskim-sdk-context"
+          (umask 077; mkdir "$context"; set -o noclobber
+            printf '%s\n' '{"sdk":{"version":"10.0.405","rollForward":"disable","allowPrerelease":false}}' >"$context/global.json")
+          dotnet=/usr/share/dotnet/dotnet
+          observe_sdk() {
+            local phase="$1"
+            NUGET_PACKAGES="$cache" python -I -B -S - "$phase" "$context" "$feed" "$cache" <<'PY'
+          import hashlib
+          import json
+          import os
+          import stat
+          import sys
+          from pathlib import Path
+
+          def need(ok):
+              if not ok:
+                  raise ValueError("fixed DevSkim SDK selection admission")
+
+          try:
+              phase, context, feed, cache = sys.argv[1:]
+              need(phase in ("pre", "post"))
+              context, feed, cache = map(Path, (context, feed, cache))
+              root, temp = Path(os.environ["GITHUB_WORKSPACE"]), Path(os.environ["RUNNER_TEMP"])
+              need(root == Path.cwd() == root.resolve(strict=True) and temp == temp.resolve(strict=True)
+                   and not temp.is_relative_to(root) and not root.is_relative_to(temp))
+              need(context == temp / "devskim-sdk-context" and feed == temp / "devskim-feed"
+                   and cache == temp / "devskim-packages")
+              need(os.environ.get("DOTNET_ROOT") == "/usr/share/dotnet" and os.environ.get("NUGET_PACKAGES") == str(cache))
+              need(os.environ.get("DOTNET_ROOT_X64") in (None, "/usr/share/dotnet"))
+              need(not {"MSBuildSDKsPath", "DOTNET_MSBUILD_SDK_RESOLVER_SDKS_DIR", "DOTNET_MSBUILD_SDK_RESOLVER_SDKS_VER",
+                        "DOTNET_MSBUILD_SDK_RESOLVER_CLI_DIR", "DOTNET_HOST_PATH", "DOTNET_ROLL_FORWARD"} & set(os.environ))
+              sys.path.insert(0, str(root / "tools" / "devskim_qualification"))
+              import devskim_known_hosted_actor as known
+              need(known.SDK_VERSION == "10.0.405" and os.environ.get("DEVSKIM_VERSION") == known.PACKAGE_VERSION
+                   and os.environ.get("DEVSKIM_NUPKG_BYTES") == str(known.NUPKG_BYTES)
+                   and os.environ.get("DEVSKIM_NUPKG_SHA256") == known.NUPKG_SHA)
+              target = temp / "devskim"
+              if phase == "pre":
+                  need(not os.path.lexists(target))
+              else:
+                  row = target.lstat()
+                  need(target.resolve(strict=True) == target and stat.S_ISDIR(row.st_mode)
+                       and row.st_uid == os.geteuid() and not row.st_mode & 0o022)
+              dotnet = Path("/usr/share/dotnet/dotnet")
+              expected = b'{"sdk":{"version":"10.0.405","rollForward":"disable","allowPrerelease":false}}\n'
+
+              def stamp(row):
+                  return [row.st_dev, row.st_ino, row.st_size, row.st_mode, row.st_uid,
+                          row.st_gid, row.st_nlink, row.st_mtime_ns, row.st_ctime_ns]
+
+              def read_local(path, maximum, collect=False):
+                  need(path.resolve(strict=True) == path and (not collect or maximum <= 16384))
+                  row = path.lstat()
+                  need(stat.S_ISREG(row.st_mode) and row.st_nlink == 1
+                       and not row.st_mode & 0o7022 and 0 <= row.st_size <= maximum)
+                  state = hashlib.sha256()
+                  count, parts = 0, []
+                  fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+                  with os.fdopen(fd, "rb") as stream:
+                      first = os.fstat(stream.fileno())
+                      need(stat.S_ISREG(first.st_mode) and stamp(first) == stamp(row))
+                      while count <= row.st_size:
+                          body = stream.read(min(1024 * 1024, row.st_size + 1 - count))
+                          if not body:
+                              break
+                          count += len(body)
+                          need(count <= row.st_size)
+                          state.update(body)
+                          if collect:
+                              parts.append(body)
+                      need(stamp(os.fstat(stream.fileno())) == stamp(row))
+                  need(count == row.st_size and stamp(path.lstat()) == stamp(row))
+                  return (count, state.hexdigest()), b"".join(parts) if collect else None, stamp(row)
+
+              def identity():
+                  dirs = {}
+                  for name, path in (("context", context), ("feed", feed), ("cache", cache)):
+                      row = path.lstat()
+                      need(path.resolve(strict=True) == path and stat.S_ISDIR(row.st_mode)
+                           and row.st_uid == os.geteuid() and not row.st_mode & 0o022)
+                      dirs[name] = [row.st_dev, row.st_ino, row.st_mode, row.st_uid, row.st_gid]
+                  need(stat.S_IMODE(context.lstat().st_mode) == 0o700)
+                  files = {}
+                  for name, path, maximum in (
+                      ("dotnet", dotnet, 32 * 1024 * 1024), ("global", context / "global.json", len(expected)),
+                      ("feed_config", feed / "NuGet.Config", 4096), ("package", feed / known.NUPKG_NAME, known.NUPKG_BYTES),
+                  ):
+                      row = path.lstat()
+                      need(path.resolve(strict=True) == path and stat.S_ISREG(row.st_mode) and row.st_nlink == 1
+                           and not row.st_mode & 0o7022 and 0 <= row.st_size <= maximum)
+                      ident, raw, props = read_local(path, maximum, name == "global")
+                      need(stamp(row) == props == stamp(path.lstat()))
+                      files[name] = {"pin": list(ident), "stamp": props}
+                      if name == "dotnet":
+                          need(row.st_uid == 0 and not os.access(path, os.W_OK) and os.access(path, os.X_OK)
+                               and all(not os.access(p, os.W_OK) for p in path.parents))
+                          known.elf_x64(path)
+                          need(stamp(row) == stamp(path.lstat()))
+                      elif name == "global":
+                          need(raw == expected and row.st_uid == os.geteuid() and stat.S_IMODE(row.st_mode) == 0o600)
+                      elif name == "package":
+                          need(ident == (known.NUPKG_BYTES, known.NUPKG_SHA))
+                  return {"schema": "flitz-devskim-sdk-selection/1", "version": "10.0.405",
+                          **files, "directories": dirs}
+
+              before = identity()
+              private = context / phase
+              private.mkdir(mode=0o700)
+              known.RECEIPT_ROOT = private
+              commands = []
+              env = dict(os.environ)
+              env["PWD"] = str(context)
+              out, err = known.run("sdk-version", [dotnet, "--version"], context, env, commands, 30)
+              need(out == b"10.0.405\n" and not err and identity() == before and len(commands) == 1)
+              raw = (json.dumps(before, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n").encode("ascii")
+              if phase == "post":
+                  previous = context / "pre.json"
+                  row = previous.lstat()
+                  need(row.st_uid == os.geteuid() and stat.S_IMODE(row.st_mode) == 0o600)
+                  _, previous_raw, props = read_local(previous, 16384, True)
+                  need(stamp(row) == props == stamp(previous.lstat()) and previous_raw == raw)
+              known.write_owned(context / (phase + ".json"), raw)
+              print(f"DEVSKIM_SDK_SELECTION state=PASS fixed_version=10.0.405 phase={phase}", flush=True)
+          except Exception:
+              print("DEVSKIM_SDK_SELECTION state=HOLD", flush=True)
+              raise SystemExit(78) from None
+          PY
+          }
+          observe_sdk pre
+          (cd "$context"
+            NUGET_PACKAGES="$cache" "$dotnet" tool install --tool-path "$RUNNER_TEMP/devskim" \
+              --configfile "$feed/NuGet.Config" \
+              --framework net10.0 \
+              Microsoft.CST.DevSkim.CLI --version "$DEVSKIM_VERSION")
+          observe_sdk post
       - name: Run DevSkim
         shell: bash
         run: |
@@ -532,7 +666,7 @@ jobs:
             phases+='|producer-install-store-other-store-(stage|same-package|other-package|root)-(assets|exact-package|package-name|package-hash|package-metadata|nuspec|tool-member|other)'
             phases+='|producer-install-package-body|producer-install-package-hash|producer-install-package-metadata'
             phases+='|producer-install-nuspec|producer-install-package-member|producer-install-shim-template'
-            phases+='|producer-install-shim|producer-install-environment|producer-install-sdk'
+            phases+='|producer-install-shim|producer-install-environment|producer-install-sdk|producer-sdk-selection'
             phases+='|producer-install-archive|producer-install-final-inventory|producer-install-final-match'
             phases+='|producer-assets-read|producer-assets-json|producer-assets-schema'
             phases+='|producer-assets-targets|producer-assets-target|producer-assets-identity'

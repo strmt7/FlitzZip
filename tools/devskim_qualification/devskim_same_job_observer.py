@@ -41,6 +41,8 @@ REPO_ROOT = HERE.parents[1]
 MIB = 1024 * 1024
 GIT = Path("/usr/bin/git")
 SDK = Path("/usr/share/dotnet")
+SDK_GLOBAL = b'{"sdk":{"version":"10.0.405","rollForward":"disable","allowPrerelease":false}}\n'
+SDK_VERSION_OUT = b"10.0.405\n"
 PROFILE = "tools/devskim_qualification/package_profile.json"
 RULES = "tools/devskim_qualification/static_rule_profile.json"
 FIELDS = ("text", "eol", "filter", "working-tree-encoding", "ident")
@@ -689,6 +691,90 @@ def check_install_observed(toolroot, sdk, package, projection, archive_roles, nu
     return actual, entry, shim
 
 
+def sdk_selection_record(raw):
+    value = exact_json(raw)
+    need(
+        raw == json_bytes(value)
+        and type(value) is dict
+        and set(value) == {"schema", "version", "dotnet", "global", "feed_config", "package", "directories"}
+        and value["schema"] == "flitz-devskim-sdk-selection/1"
+        and value["version"] == "10.0.405"
+        and known.SDK_VERSION == value["version"]
+        and all(type(value[name]) is dict and set(value[name]) == {"pin", "stamp"}
+                for name in ("dotnet", "global", "feed_config", "package"))
+        and type(value["directories"]) is dict
+        and set(value["directories"]) == {"context", "feed", "cache"}
+    )
+    return value
+
+
+def sdk_selection_observed(temp, package_raw, package_mark):
+    # The installer uses a separate exact cwd and both version probes are
+    # already retired. Read only the fixed private evidence, never its raw
+    # command/path text in a public receipt; no new SDK process is started.
+    context = temp / "devskim-sdk-context"
+    closed_dir(context)
+    def names(path, maximum):
+        result = set()
+        with os.scandir(path) as entries:
+            for entry in entries:
+                need(len(result) < maximum and entry.name not in result)
+                result.add(entry.name)
+        return result
+
+    need(names(context, 5) == {"global.json", "pre", "post", "pre.json", "post.json"})
+    def private_file(path, maximum):
+        row = path.lstat()
+        need(row.st_uid == os.geteuid() and stat.S_IMODE(row.st_mode) == 0o600)
+        raw, props = held(path, maximum)
+        need(stamp(row) == props)
+        return raw
+
+    before = private_file(context / "pre.json", 16384)
+    after = private_file(context / "post.json", 16384)
+    need(before == after)
+    value = sdk_selection_record(before)
+    dotnet = SDK / "dotnet"
+    global_file = context / "global.json"
+    feed = temp / "devskim-feed"
+    cache = temp / "devskim-packages"
+    expected_files = {
+        "dotnet": (dotnet, 32 * MIB),
+        "global": (global_file, len(SDK_GLOBAL)),
+        "feed_config": (feed / "NuGet.Config", 4096),
+    }
+    for role, (path, maximum) in expected_files.items():
+        raw, props = held(path, maximum)
+        need(value[role] == {"pin": pin(raw), "stamp": list(props)})
+        if role == "global":
+            row = path.lstat()
+            need(raw == SDK_GLOBAL and stamp(row) == props and row.st_uid == os.geteuid()
+                 and stat.S_IMODE(row.st_mode) == 0o600)
+        elif role == "dotnet":
+            row = path.lstat()
+            need(stamp(row) == props and row.st_uid == 0 and not row.st_mode & 0o7022 and os.access(path, os.X_OK)
+                 and not os.access(path, os.W_OK) and all(not os.access(p, os.W_OK) for p in path.parents))
+    need(pin(package_raw) == [known.NUPKG_BYTES, known.NUPKG_SHA])
+    need(value["package"] == {"pin": pin(package_raw), "stamp": list(package_mark)})
+    dirs = {}
+    for name, path in (("context", context), ("feed", feed), ("cache", cache)):
+        row = path.lstat()
+        need(path.resolve(strict=True) == path and stat.S_ISDIR(row.st_mode)
+             and row.st_uid == os.geteuid() and not row.st_mode & 0o022)
+        dirs[name] = [row.st_dev, row.st_ino, row.st_mode, row.st_uid, row.st_gid]
+    need(value["directories"] == dirs)
+    for name in ("pre", "post"):
+        probe = context / name
+        closed_dir(probe)
+        need(names(probe, 3) == {"sdk-version.stdout", "sdk-version.stderr", "sdk-version.command.json"})
+        need(private_file(probe / "sdk-version.stdout", len(SDK_VERSION_OUT)) == SDK_VERSION_OUT)
+        need(private_file(probe / "sdk-version.stderr", 0) == b"")
+        command = exact_json(private_file(probe / "sdk-version.command.json", 16384))
+        need(command["label"] == "sdk-version" and command["argv"] == [str(dotnet), "--version"]
+             and command["rc"] == 0 and command["reason"] == "natural" and command["retired"] is True)
+    return value
+
+
 def package_view(source, temp, native):
     global PHASE
     PHASE = "producer-package"
@@ -711,6 +797,8 @@ def package_view(source, temp, native):
     need(os.environ.get("DOTNET_ROOT") == str(SDK))
     PHASE = "producer-install-sdk"
     need(SDK.resolve(strict=True) == SDK)
+    PHASE = "producer-sdk-selection"
+    sdk_selection = sdk_selection_observed(temp, raw, mark)
     PHASE = "producer-install-archive"
     archive_roles, nuspec = known.package_archive_roles(raw)
     actual, entry, shim = check_install_observed(toolroot, SDK, package, projection, archive_roles, nuspec, feed, raw)
@@ -718,7 +806,7 @@ def package_view(source, temp, native):
     observed = {key: package.BodyPin(*value) for key, value in known.inventory(entry.parent, 512, 256 * MIB).items()}
     PHASE = "producer-install-final-match"
     package.match_installed(projection, "net10.0", observed)
-    return raw, mark, embedded, rules, language, observed, actual, known.read_role(shim, 16 * MIB)
+    return raw, mark, embedded, rules, language, observed, actual, known.read_role(shim, 16 * MIB), sdk_selection
 
 
 def framed_bodies(snapshot, package_raw):
@@ -759,11 +847,12 @@ def decode_frames(raw, expected):
 
 def capture(root, temp, native):
     ctx, src, marks, excluded = source_view(root, native)
-    pkg, pkg_mark, embedded, rules, language, installed, inventory, shim = package_view(src, temp, native)
+    pkg, pkg_mark, embedded, rules, language, installed, inventory, shim, sdk_selection = package_view(src, temp, native)
     options = held(temp / "devskim-options.json", META_CAP)[0]
     need(exact_json(options) == {"Globs": scope.ignore_globs(root)})
     idx = {
         "context": asdict(ctx),
+        "sdkSelection": sdk_selection,
         "roster": [asdict(x) for x in src.roster],
         "attrs": [asdict(x) for x in src.attrs],
         "checkoutMarks": marks,

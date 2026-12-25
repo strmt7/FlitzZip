@@ -13,6 +13,35 @@ OTHER = "b" * 40
 
 
 class SameJobObserverPureTests(unittest.TestCase):
+    def test_exact_sdk_global_json_selection(self):
+        value = actor.exact_json(actor.SDK_GLOBAL)
+        self.assertEqual(
+            value,
+            {"sdk": {"version": "10.0.405", "rollForward": "disable", "allowPrerelease": False}},
+        )
+        self.assertEqual(actor.SDK_VERSION_OUT, b"10.0.405\n")
+        self.assertEqual(actor.known.SDK_VERSION, value["sdk"]["version"])
+
+    def test_exact_sdk_selection_receipt_shape_refuses_wrong_version_and_unknown_roles(self):
+        value = {
+            "schema": "flitz-devskim-sdk-selection/1",
+            "version": "10.0.405",
+            **{name: {"pin": [], "stamp": []} for name in ("dotnet", "global", "feed_config", "package")},
+            "directories": dict.fromkeys(("context", "feed", "cache"), []),
+        }
+        self.assertEqual(actor.sdk_selection_record(actor.json_bytes(value)), value)
+        for changed in (
+            {**value, "version": "11.0.101"},
+            {**value, "foreign": {}},
+            {**value, "dotnet": {"pin": []}},
+            {**value, "directories": {"context": [], "foreign": [], "cache": []}},
+        ):
+            with self.subTest():
+                with self.assertRaises(ValueError):
+                    actor.sdk_selection_record(actor.json_bytes(changed))
+        with self.assertRaises(ValueError):
+            actor.sdk_selection_record(actor.json_bytes(value).rstrip(b"\n"))
+
     def test_exact_tree_and_index(self):
         tree = f"100644 blob {OID}  3\ta.py\x00100755 blob {OTHER} 0\tb.sh\0".encode()
         index = f"100644 {OID} 0\ta.py\x00100755 {OTHER} 0\tb.sh\0".encode()
