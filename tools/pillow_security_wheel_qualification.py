@@ -26,7 +26,7 @@ import zlib
 from pathlib import Path
 
 MANIFEST = (26806, "c32fffc74215ad31c6999763d871411c9f0fdc53b17c9524c273eddfe641b80f")
-BUILD = (49444, "bd94a1323323ed1ddba77d69c4fee4016bf444f351240b79cc041dec515ba6de")
+BUILD = (51456, "fd506bac46832c4fd23791b55fd65f537a53056850090adabdb76b07bbd0d402")
 OVERLAY = (9854, "38a97f115d7ad4c5cb949d18bfb22ef920f58ec7bfd27d22e603fbf2afc37ec0")
 RECIPE = (4637, "3f6d48d234c02b55f2499eeec87f05718d0becfbf8b35a5373db9d34256eb687")
 IMAGE = "quay.io/pypa/manylinux_2_28_x86_64@sha256:4131ddd7acb9c6c966af02fe7e71edc51e078c2d41f475966697676430bfa2ae"
@@ -1018,6 +1018,23 @@ def run_main():
             "link-count",
             "extent",
             "held-identity",
+            "compiler-role",
+            "compiler-canonical",
+            "compiler-owner-mode",
+            "compiler-kind-exec",
+            "compiler-acl-capability",
+            "compiler-reference-range",
+            "compiler-directory-cap",
+            "compiler-unlisted-alias",
+            "compiler-alias-canonical",
+            "compiler-alias-stamp",
+            "compiler-alias-set",
+            "compiler-fd-stamp",
+            "compiler-read-extent",
+            "compiler-byte-equality",
+            "compiler-repeat",
+            "compiler-directory-repeat",
+            "compiler-io",
         }
         for line in raw_out.decode("ascii", "replace").splitlines():
             stock = re.fullmatch(
