@@ -802,6 +802,75 @@ jobs:
               return raw
 
 
+
+          def unresolved_join(secret, unresolved, histogram):
+              # This separate receipt is produced only from exact unresolved review
+              # verdicts. It contains fixed categories and booleans, never locations.
+              report = decode(read_private(secret, "trufflehog-unresolved-source.json", 65536))
+              if not isinstance(report, dict) or set(report) != {
+                  "schema", "head_stable", "total_unresolved", "omitted", "rows",
+              }:
+                  reject()
+              if type(report["schema"]) is not int or report["schema"] != 1 or type(report["head_stable"]) is not bool:
+                  reject()
+              if number(report["total_unresolved"], 100000) != unresolved or not isinstance(report["rows"], list):
+                  reject()
+              omitted = number(report["omitted"], unresolved)
+              if len(report["rows"]) != min(unresolved, 16) or len(report["rows"]) + omitted != unresolved:
+                  reject()
+              seen_detectors = {}
+              for row in report["rows"]:
+                  if not isinstance(row, dict) or set(row) != {
+                      "detector_id", "verified", "verification_error", "reviewed", "source_group",
+                      "known_review_path", "known_review_cohort_mask", "known_review_line", "known_review_digest",
+                      "literal_admitted",
+                      "current_state", "literal_state",
+                  }:
+                      reject()
+                  detector = number(row["detector_id"], (1 << 63) - 1)
+                  if detector not in histogram:
+                      reject()
+                  if any(type(row[key]) is not bool for key in ("verified", "verification_error", "reviewed",
+                         "known_review_path", "known_review_line", "known_review_digest",
+                         "literal_admitted")) or row["reviewed"]:
+                      reject()
+                  mask = number(row["known_review_cohort_mask"], 7)
+                  if row["known_review_path"] != bool(mask) or (not row["known_review_path"] and
+                          (row["known_review_line"] or row["known_review_digest"])):
+                      reject()
+                  if not row["literal_admitted"] and row["known_review_digest"]:
+                      reject()
+                  if row["source_group"] not in ("workflow", "documentation", "tests", "tools", "source",
+                                                "third-party", "generated", "other"):
+                      reject()
+                  current, literal = row["current_state"], row["literal_state"]
+                  if current not in ("SAME_BLOB", "CHANGED_BLOB", "ABSENT_PATH", "NON_BLOB",
+                                     "HISTORICAL_UNAVAILABLE", "UNASSESSED"):
+                      reject()
+                  if literal not in ("BOTH_DIRECT", "HISTORICAL_ONLY_DIRECT", "HISTORICAL_DIRECT_PATH_ABSENT",
+                                     "NOT_DIRECT_IN_HISTORICAL", "UNASSESSED"):
+                      reject()
+                  if not report["head_stable"] and (current != "UNASSESSED" or literal != "UNASSESSED"):
+                      reject()
+                  if not row["literal_admitted"] and literal != "UNASSESSED":
+                      reject()
+                  if (literal == "BOTH_DIRECT" and current not in ("SAME_BLOB", "CHANGED_BLOB")
+                          or literal == "HISTORICAL_ONLY_DIRECT" and current != "CHANGED_BLOB"
+                          or literal == "HISTORICAL_DIRECT_PATH_ABSENT" and current != "ABSENT_PATH"
+                          or literal == "NOT_DIRECT_IN_HISTORICAL" and current in ("UNASSESSED", "HISTORICAL_UNAVAILABLE")):
+                      reject()
+                  bucket = seen_detectors.setdefault(detector, [0, 0, 0])
+                  bucket[0] += 1
+                  bucket[1] += int(row["verified"])
+                  bucket[2] += int(row["verification_error"])
+              for detector, (count, verified, errors) in seen_detectors.items():
+                  total, total_verified, total_errors = histogram[detector]
+                  if (count > total or verified > total_verified or count - verified > total - total_verified
+                          or errors > total_errors or count - errors > total - total_errors):
+                      reject()
+              return report
+
+
           def aggregate():
               # Fixed checkout-relative directory handles; no arbitrary input path,
               # raw scanner access, provider query or subprocess.
@@ -877,12 +946,13 @@ jobs:
                   if count != total or sum(x[0] for x in histogram.values()) != total:
                       reject()
                   buckets = [[detector, *histogram[detector]] for detector in sorted(histogram)]
-                  return total, reviewed, unresolved, verified, errors, buckets
+                  joined = unresolved_join(secret, unresolved, histogram)
+                  return total, reviewed, unresolved, verified, errors, buckets, joined
 
 
           if (scanner, redactor) in ((0, 0), (183, 3), (183, 4)):
               try:
-                  total, reviewed, unresolved, verified, errors, buckets = aggregate()
+                  total, reviewed, unresolved, verified, errors, buckets, joined = aggregate()
               except (OSError, ValueError, TypeError, IndexError, KeyError, RecursionError, OverflowError):
                   print("TRUFFLEHOG_AGGREGATE state=HOLD diagnostic=unqualified")
                   raise SystemExit(2) from None
@@ -891,6 +961,10 @@ jobs:
               print(f"TRUFFLEHOG_AGGREGATE state=OBSERVED total={total} reviewed={reviewed} "
                     f"unresolved={unresolved} verified={verified} unverified={total - verified} "
                     f"verification_errors={errors} detectors={json.dumps(buckets, separators=(',', ':'))}")
+              print("TRUFFLEHOG_UNRESOLVED_SOURCE state=OBSERVED "
+                    f"head_stable={str(joined['head_stable']).lower()} unresolved={unresolved} "
+                    f"observed={len(joined['rows'])} omitted={joined['omitted']} "
+                    f"rows={json.dumps(joined['rows'], sort_keys=True, separators=(',', ':'))}")
           else:
               print("TRUFFLEHOG_AGGREGATE state=UNASSESSED diagnostic=unsupported-status")
           PY
@@ -915,7 +989,8 @@ jobs:
             unavailable
           fi
           for report in reports/secrets/gitleaks-git.json reports/secrets/gitleaks-dir.json \
-                        reports/secrets/trufflehog-git.jsonl reports/secrets/trufflehog-review.json; do
+                        reports/secrets/trufflehog-git.jsonl reports/secrets/trufflehog-review.json \
+                        reports/secrets/trufflehog-unresolved-source.json; do
             if test -L "$report" || ! test -f "$report"; then
               unavailable
             fi

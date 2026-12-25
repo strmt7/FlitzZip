@@ -5,6 +5,7 @@ import gzip
 import hashlib
 import io
 import json
+import os
 import re
 import stat
 import subprocess
@@ -281,6 +282,234 @@ class PublicFixtureReview:
         destination.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
 
+MAX_UNRESOLVED_SOURCE_ROWS = 16
+MAX_SOURCE_JOIN_BYTES = 8 * 1024 * 1024
+MAX_SOURCE_LITERAL_BYTES = 4096
+
+
+def source_group(path: str) -> str:
+    """Return one fixed provenance category, never an arbitrary path."""
+    prefix = path.partition("/")[0]
+    return {
+        ".github": "workflow",
+        "docs": "documentation",
+        "tests": "tests",
+        "tools": "tools",
+        "src": "source",
+        "include": "source",
+        "third_party": "third-party",
+        "build": "generated",
+    }.get(prefix, "other")
+
+
+def canonical_git_path(path: str) -> bool:
+    """Restrict a literal commit:path lookup to unambiguous checkout-relative syntax."""
+    return (
+        0 < len(path.encode("utf-8")) <= 1024
+        and not path.startswith("/")
+        and "\\" not in path
+        and not any(ord(ch) < 32 or ord(ch) == 127 for ch in path)
+        and all(part not in ("", ".", "..") for part in path.split("/"))
+    )
+
+
+class UnresolvedSourceReceipt:
+    """Private, value-free source observations for exact unresolved review occurrences."""
+
+    def __init__(self, review: PublicFixtureReview):
+        self.review = review
+        self.root = review.root
+        self.rows = []
+        self.total = 0
+        self.head = self.current_head()
+
+    def git(self, args, data=None):
+        # Use fixed protected Linux Git, no shell, user path in command
+        # arguments, network fallback, or raw diagnostic publication.
+        env = {
+            "PATH": os.defpath,
+            "LANG": "C",
+            "LC_ALL": "C",
+            "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_NO_LAZY_FETCH": "1",
+            "GIT_TERMINAL_PROMPT": "0",
+            "GIT_NO_REPLACE_OBJECTS": "1",
+            "GIT_OPTIONAL_LOCKS": "0",
+        }
+        if sys.platform != "linux":
+            raise ValueError("Source observation unavailable")
+        git = Path("/usr/bin/git")
+        before = git.lstat()
+
+        def fingerprint(info):
+            return (
+                info.st_dev,
+                info.st_ino,
+                info.st_size,
+                info.st_mtime_ns,
+                info.st_ctime_ns,
+                info.st_mode,
+                info.st_uid,
+            )
+
+        if (
+            git.resolve(strict=True) != git
+            or not stat.S_ISREG(before.st_mode)
+            or before.st_uid == os.geteuid()
+            or before.st_mode & 0o022
+            or not before.st_mode & 0o111
+            or os.access(git, os.W_OK)
+        ):
+            raise ValueError("Source observation unavailable")
+        result = subprocess.run(
+            [str(git), *args],
+            cwd=self.root,
+            env=env,
+            input=data,
+            stdin=subprocess.DEVNULL if data is None else None,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=5,
+            check=False,
+        )
+        if fingerprint(git.lstat()) != fingerprint(before) or result.returncode:
+            raise ValueError("Source observation unavailable")
+        return result.stdout
+
+    def current_head(self):
+        try:
+            raw = self.git(["rev-parse", "--verify", "HEAD"])
+            if re.fullmatch(rb"(?:[a-f0-9]{40}|[a-f0-9]{64})\n", raw):
+                return raw[:-1].decode("ascii")
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+            pass
+        return None
+
+    def objects(self, references):
+        raw = self.git(
+            ["cat-file", "--batch-check=%(objectname) %(objecttype) %(objectsize)"], b"\n".join(references) + b"\n"
+        )
+        if len(raw) > 4096 or not raw.endswith(b"\n"):
+            raise ValueError("Source observation unavailable")
+        lines = raw.splitlines()
+        if len(lines) != 2:
+            raise ValueError("Source observation unavailable")
+        identities = []
+        for line, reference in zip(lines, references, strict=True):
+            if line == reference + b" missing":
+                identities.append(None)
+                continue
+            match = re.fullmatch(rb"([a-f0-9]{40}|[a-f0-9]{64}) (blob|tree|commit|tag) (0|[1-9][0-9]{0,18})", line)
+            if match is None:
+                raise ValueError("Source observation unavailable")
+            oid, kind, size = match.groups()
+            identities.append((oid.decode("ascii"), kind.decode("ascii"), int(size)))
+        return identities
+
+    def identities(self, commit: str, path: str):
+        if self.head is None or not canonical_git_path(path):
+            raise ValueError("Source observation unavailable")
+        if not re.fullmatch(r"(?:[a-f0-9]{40}|[a-f0-9]{64})", commit):
+            raise ValueError("Source observation unavailable")
+        revisions = (commit, self.head)
+        for oid, identified in zip(revisions, self.objects([oid.encode("ascii") for oid in revisions]), strict=True):
+            if identified is None or identified[:2] != (oid, "commit"):
+                raise ValueError("Source observation unavailable")
+        return self.objects([f"{oid}:{path}".encode() for oid in revisions])
+
+    def blob(self, identity):
+        oid, kind, size = identity
+        if kind != "blob" or not 0 <= size <= MAX_SOURCE_JOIN_BYTES:
+            raise ValueError("Source observation unavailable")
+        body = self.git(["cat-file", "blob", oid])
+        if len(body) != size:
+            raise ValueError("Source observation unavailable")
+        return body
+
+    def observe(self, record: dict) -> None:
+        self.total += 1
+        if len(self.rows) >= MAX_UNRESOLVED_SOURCE_ROWS:
+            return
+        source = record["SourceMetadata"]["Data"]["Git"]
+        path = source["file"]
+        value = record.get("RawV2")
+        literal = value.encode("utf-8") if isinstance(value, str) else b""
+        if len(literal) > MAX_SOURCE_LITERAL_BYTES:
+            literal = b""
+        matches = [review for review in self.review.reviews if review["archive_path"] == path]
+        cohort_bits = {
+            "docs/security-nltk-ssrf-fixture-review-2026-10-05.md": 1,
+            "docs/security-crawl4ai-public-proxy-review-2026-10-05.md": 2,
+            "docs/security-crawl4ai-public-test-review-2026-10-06.md": 4,
+        }
+        cohort_mask = sum({cohort_bits.get(review["evidence"], 0) for review in matches})
+        row = {
+            "detector_id": metadata_integer(record["DetectorType"]),
+            "verified": record["Verified"],
+            "verification_error": bool(record.get("VerificationError")),
+            "reviewed": False,
+            "source_group": source_group(path),
+            "known_review_path": bool(matches),
+            "known_review_cohort_mask": cohort_mask,
+            "known_review_line": any(review["line"] == source["line"] for review in matches),
+            "literal_admitted": bool(literal),
+            "known_review_digest": bool(literal)
+            and any(hashlib.sha256(literal).hexdigest() == review["raw_v2_sha256"] for review in matches),
+            "current_state": "UNASSESSED",
+            "literal_state": "UNASSESSED",
+        }
+        self.rows.append(row)
+        try:
+            historic, current = self.identities(source["commit"], path)
+            if historic is None or historic[1] != "blob":
+                row["current_state"] = "HISTORICAL_UNAVAILABLE"
+                return
+            if current is None:
+                row["current_state"] = "ABSENT_PATH"
+            elif current[1] != "blob":
+                row["current_state"] = "NON_BLOB"
+            elif historic == current:
+                row["current_state"] = "SAME_BLOB"
+            else:
+                row["current_state"] = "CHANGED_BLOB"
+            # A scanner may decode a compressed or escaped value. Never
+            # conclude absence from a failed direct historical literal match.
+            if not literal:
+                return
+            old = self.blob(historic)
+            if literal not in old:
+                row["literal_state"] = "NOT_DIRECT_IN_HISTORICAL"
+            elif current is None:
+                row["literal_state"] = "HISTORICAL_DIRECT_PATH_ABSENT"
+            elif current[1] == "blob":
+                present = historic == current or literal in self.blob(current)
+                row["literal_state"] = "BOTH_DIRECT" if present else "HISTORICAL_ONLY_DIRECT"
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+            # Preserve the original unresolved review verdict; no raw path,
+            # object identity, value or exception is ever serialized.
+            pass
+
+    def publish(self, destination: Path) -> None:
+        stable = self.head is not None and self.head == self.current_head()
+        if not stable:
+            for row in self.rows:
+                row["current_state"] = row["literal_state"] = "UNASSESSED"
+        if self.total != self.review.total - self.review.reviewed:
+            raise ValueError("Unresolved source observation count differs")
+        report = {
+            "schema": 1,
+            "head_stable": stable,
+            "total_unresolved": self.total,
+            "omitted": self.total - len(self.rows),
+            "rows": self.rows,
+        }
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+        with os.fdopen(os.open(destination, flags, 0o600), "w", encoding="utf-8") as stream:
+            json.dump(report, stream, indent=2)
+            stream.write("\n")
+
+
 # Purpose: Validate scanner-owned numeric metadata without accepting booleans or unbounded integers.
 # Inputs: Untrusted JSON metadata. Outputs: A bounded nonnegative integer or a value-free error.
 def metadata_integer(value: object) -> int:
@@ -320,7 +549,12 @@ def redact_finding(record: object) -> dict:
 
 # Purpose: Redact a JSONL stream before any scanner record reaches a log or artifact.
 # Inputs: Binary scanner stdout and a text destination. Outputs: Safe JSONL and the finding count; bounds each record.
-def redact_stream(source: BinaryIO, destination: TextIO, review: PublicFixtureReview | None = None) -> int:
+def redact_stream(
+    source: BinaryIO,
+    destination: TextIO,
+    review: PublicFixtureReview | None = None,
+    unresolved_source: UnresolvedSourceReceipt | None = None,
+) -> int:
     count = 0
     while raw := source.readline(MAX_RECORD_BYTES + 1):
         if len(raw) > MAX_RECORD_BYTES:
@@ -331,7 +565,9 @@ def redact_stream(source: BinaryIO, destination: TextIO, review: PublicFixtureRe
         safe = redact_finding(record)
         destination.write(json.dumps(safe, ensure_ascii=True, separators=(",", ":")) + "\n")
         if review is not None:
-            review.consider(record)
+            approved = review.consider(record)
+            if unresolved_source is not None and not approved:
+                unresolved_source.observe(record)
         count += 1
     return count
 
@@ -342,15 +578,27 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--scanner-image")
     parser.add_argument("--review-report", type=Path)
+    parser.add_argument("--unresolved-source-report", type=Path)
     arguments = parser.parse_args()
     try:
         if bool(arguments.scanner_image) != bool(arguments.review_report):
             raise ValueError("Review requires both scanner identity and report")
         review = PublicFixtureReview(Path.cwd(), arguments.scanner_image) if arguments.scanner_image else None
-        count = redact_stream(sys.stdin.buffer, sys.stdout, review)
+        unresolved_source = None
+        if arguments.unresolved_source_report is not None:
+            if (
+                review is None
+                or arguments.unresolved_source_report.name != "trufflehog-unresolved-source.json"
+                or arguments.unresolved_source_report.parent != arguments.review_report.parent
+            ):
+                raise ValueError("Invalid unresolved source report destination")
+            unresolved_source = UnresolvedSourceReceipt(review)
+        count = redact_stream(sys.stdin.buffer, sys.stdout, review, unresolved_source)
         sys.stdout.flush()
         if review is not None:
             review.publish(arguments.review_report)
+        if unresolved_source is not None:
+            unresolved_source.publish(arguments.unresolved_source_report)
     except (
         ValueError,
         TypeError,

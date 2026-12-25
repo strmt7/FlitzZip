@@ -10,7 +10,8 @@ docker run --rm \
   "$scanner_image" \
   git file:///repo --results=verified,unknown --fail --fail-on-scan-errors --no-update --json \
   2>/dev/null | python tools/redact_trufflehog.py --scanner-image "$scanner_image" \
-    --review-report reports/secrets/trufflehog-review.json > reports/secrets/trufflehog-git.jsonl
+    --review-report reports/secrets/trufflehog-review.json \
+    --unresolved-source-report reports/secrets/trufflehog-unresolved-source.json > reports/secrets/trufflehog-git.jsonl
 statuses=("${PIPESTATUS[@]}")
 set -e
 printf 'TruffleHog exit code: %s; report redaction exit code: %s\n' "${statuses[0]}" "${statuses[1]}"
