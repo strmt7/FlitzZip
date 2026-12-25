@@ -26,7 +26,7 @@ import zlib
 from pathlib import Path
 
 MANIFEST = (26806, "c32fffc74215ad31c6999763d871411c9f0fdc53b17c9524c273eddfe641b80f")
-BUILD = (74720, "ef1c5e871d084403a2303e4c5889ac2ee20f026b9d0e0bb99f72d40bf8b7c4d4")
+BUILD = (77289, "f0ac187c395d8d42e5721225ea16a7c762dff7f71987d7e0302368611345b8c8")
 OVERLAY = (9854, "38a97f115d7ad4c5cb949d18bfb22ef920f58ec7bfd27d22e603fbf2afc37ec0")
 RECIPE = (4637, "3f6d48d234c02b55f2499eeec87f05718d0becfbf8b35a5373db9d34256eb687")
 IMAGE = "quay.io/pypa/manylinux_2_28_x86_64@sha256:4131ddd7acb9c6c966af02fe7e71edc51e078c2d41f475966697676430bfa2ae"
@@ -673,14 +673,26 @@ STOCK_PREDICATES = {
     "library-resolve",
     "library-lstat",
     "library-absent",
+    "library-parent-scope",
+    "library-parent-custody",
 }
 
 STOCK_HOLD_MARKER = (
     "PILLOW_SECURITY_WHEEL state=HOLD phase=stock-toolchain distribution=NO production_lock=NO advisory_closure=NO"
 )
-STOCK_PREFLIGHT_MARKER = (
-    b"PILLOW_SECURITY_WHEEL_STOCK_PREFLIGHT state=OBSERVED tools=11 library_dirs=4 source_execution=NO\n"
+STOCK_PREFLIGHT_PATTERN = re.compile(
+    rb"PILLOW_SECURITY_WHEEL_STOCK_PREFLIGHT state=OBSERVED tools=11 required_library_dirs=2 "
+    rb"dyninst_lib64=(PRESENT|ABSENT) dyninst_lib=(PRESENT|ABSENT) source_execution=NO\n"
 )
+
+
+def stock_preflight_row(raw):
+    if type(raw) is not bytes:
+        return None
+    match = STOCK_PREFLIGHT_PATTERN.fullmatch(raw)
+    if match is None:
+        return None
+    return tuple(value.decode("ascii") for value in match.groups())
 
 
 def stock_hold_row(line):
@@ -1030,9 +1042,11 @@ def run_main():
             flush=True,
         )
         return 78
-    need(pre_out == STOCK_PREFLIGHT_MARKER and not pre_err)
+    preflight = stock_preflight_row(pre_out)
+    need(preflight is not None and not pre_err)
     print(
         "PILLOW_SECURITY_WHEEL_HOST state=OBSERVED phase=stock-preflight container_retired=YES "
+        f"required_library_dirs=2 dyninst_lib64={preflight[0]} dyninst_lib={preflight[1]} "
         "publisher_acquired=NO source_build=NO",
         flush=True,
     )
