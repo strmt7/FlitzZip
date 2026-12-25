@@ -7,6 +7,24 @@ from tools import semgrep_security3_native_gate as gate
 
 
 class NativeGatePureTests(unittest.TestCase):
+    def test_cpython314_utf8_baseline_exact(self):
+        self.assertEqual(len(gate.BASELINE), 10)
+        self.assertEqual(gate.PYTHON_COPIES, ("bin/python", "bin/python3", "bin/python3.14", "bin/𝜋thon"))
+        self.assertTrue(set(gate.PYTHON_COPIES) <= gate.BASELINE)
+        pin = [1, "fixed", 0o600]
+        installed = {"lib/site/fixture": ["fixture", "wheel-payload", pin]}
+        files = {name: pin for name in gate.BASELINE} | {name: row[2] for name, row in installed.items()}
+        gate.baseline_roles(files, installed)
+        for changed in (
+            files | {"bin/πthon": pin},
+            {k: v for k, v in files.items() if k != "bin/𝜋thon"},
+            {k: v for k, v in files.items() if k != "lib/site/fixture"},
+        ):
+            with self.subTest(changed=changed), self.assertRaisesRegex(ValueError, "baseline-roster"):
+                gate.baseline_roles(changed, installed)
+        with self.assertRaisesRegex(ValueError, "baseline-payload"):
+            gate.baseline_roles(files | {"lib/site/fixture": [2, "changed", 0o600]}, installed)
+
     def test_existing_mapping_positive_and_negative_controls(self):
         self.assertEqual(gate.controls(), 9)
 

@@ -95,14 +95,14 @@ jobs:
                   "b0241b0430784073a97fb5f03e07d21a05f09c2f"
               ],
               "tools/semgrep_security3_native_gate.py": [
-                  25045,
-                  "c9efae97ff2d8846e47ce4cfecf84e6ba70a6b4862cbf3b3492e084a361483d4",
-                  "a2bb6a477381e8612cadc835fc11f0bb119303a9"
+                  26202,
+                  "5e4d192aca46fb0196c13b10b845a032ba543dfe26b425f4d12f434c1328b8de",
+                  "a6a02dde5d8928bc26c45c5dc2e9f86bed5ddf1b"
               ],
               "tools/test_semgrep_security3_native_gate.py": [
-                  2999,
-                  "4b76c5ce0ec47599620a604d3f6279be42d87c3a7a36d4cff6fc4f893ac29c0f",
-                  "dd59c6cf774049ca69cd9a435207b65098a28568"
+                  4081,
+                  "c5c60252e4ed92a366f602aab2b75edbd2934d5dc41dc4c1693c26a2773cb52f",
+                  "e68ed6ddedf589c545920d6c555fd2deb617725b"
               ],
               "tools/semgrep_security3_runtime_runner.py": [
                   2997,
@@ -157,6 +157,7 @@ jobs:
               "test_windows_live_scope_refused_before_any_host_or_publisher_access"
           ]
           NATIVE_TESTS = [
+              "test_cpython314_utf8_baseline_exact",
               "test_exact_loader_paths_and_direct_interpreter",
               "test_existing_mapping_positive_and_negative_controls",
               "test_nominal_unknown_needed_refused_before_loader",
@@ -190,7 +191,8 @@ jobs:
 
           def pin(body):
               return [len(body), hashlib.sha256(body).hexdigest(),
-                      hashlib.sha1(b"blob " + str(len(body)).encode("ascii") + b"\x00" + body).hexdigest()]
+                      hashlib.sha1(b"blob " + str(len(body)).encode("ascii") + b"\x00" + body,
+                                   usedforsecurity=False).hexdigest()]
 
 
           def read_role(path, expected):
@@ -443,7 +445,7 @@ jobs:
                                    "loader_roots", "resolved_edges", "loader_receipts_sha256"}
               need(set(row) == (expected if stage == "PRE" else common)
                    and row["stage"] == stage and row["candidate_roles"] == 40
-                   and row["installed_roles"] == 2910
+                   and row["installed_roles"] == 2911
                    and re.fullmatch(r"[a-f0-9]{64}", row["state_sha256"]) is not None)
               if stage == "PRE":
                   need(row["unchanged_elf_metadata"] == 29 and row["changed_abi_elf_metadata"] == 11
@@ -461,11 +463,13 @@ jobs:
               lines = out.decode("ascii").splitlines()
               need(len(lines) == 1 and lines[0].startswith("FLITZ_SECURITY3_NATIVE_GATE_HOLD "))
               row = decode(lines[0].split(" ", 1)[1])
-              need(set(row) == {"stage", "frames", "unknown_frames", "observed_loader_receipts", "runtime"}
-                   and row["stage"] == stage and row["runtime"] == "NOT_STARTED_BY_GATE")
+              need(set(row) == {"stage", "predicate", "frames", "unknown_frames", "observed_loader_receipts", "runtime"}
+                   and row["stage"] == stage and row["runtime"] == "NOT_STARTED_BY_GATE"
+                   and row["predicate"] in {"stock-venv-utf8", "stock-venv-source", "baseline-roster",
+                                            "baseline-payload", "baseline-stock-copy", "other"})
               frames = {"native_gate": {"need", "map_file", "elf", "take", "single", "string", "tx", "controls",
                           "canonical_relative", "stable_elf", "host_alias", "nominal", "closure", "parse_loader",
-                          "gate_snapshot", "runtime_gate", "main"},
+                          "baseline_roles", "gate_snapshot", "runtime_gate", "main"},
                         "qualification": {"require", "document", "read_fixed", "venv_walk", "stable_regular",
                           "closure_need", "run_bounded", "install_member_path", "projected_candidate"}}
               need(type(row["unknown_frames"]) is int and 0 <= row["unknown_frames"] <= 1000
@@ -554,10 +558,10 @@ jobs:
                   rows = re.findall(r"^(test_[A-Za-z0-9_]+) \(tools\.test_semgrep_security3_native_gate"
                                     r"\.NativeGatePureTests\.\1\) \.\.\. ok$", err.decode("utf-8"), re.MULTILINE)
                   need(rc == 0 and not out and rows == NATIVE_TESTS
-                       and re.search(r"^Ran 4 tests in [0-9.]+s$", err.decode("utf-8"), re.MULTILINE)
+                       and re.search(r"^Ran 5 tests in [0-9.]+s$", err.decode("utf-8"), re.MULTILINE)
                        and err.decode("utf-8").rstrip().endswith("\nOK") and not list(cache.iterdir())
                        and source_state(source, closed) == original)
-                  print("FLITZ_SECURITY3_NATIVE_PURE methods=4 state=PASS candidate_install=NO scanner=NO", flush=True)
+                  print("FLITZ_SECURITY3_NATIVE_PURE methods=5 state=PASS candidate_install=NO scanner=NO", flush=True)
                   phase = "qualification"
                   install_state = "MAY_HAVE_BEEN_ATTEMPTED"
                   work = Path(tempfile.mkdtemp(prefix="flitz-semgrep-security3-qualification-", dir=runner_temp))

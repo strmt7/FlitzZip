@@ -49,15 +49,18 @@ BASELINE = frozenset(
         "bin/python",
         "bin/python3",
         "bin/python3.14",
+        "bin/𝜋thon",
         "pyvenv.cfg",
     }
 )
+PYTHON_COPIES = ("bin/python", "bin/python3", "bin/python3.14", "bin/𝜋thon")
+STOCK_VENV_SOURCE = (31340, "824e140dce22b333307a5631d863ea459f14f442618f77214b2cbd6df7d0eed4")
 UNCHANGED_META = "922fee7e0e8d3ca0ac2d80473560598179f434562cd87f8d774c96f70c44092f"
 
 
-def need(ok):
+def need(ok, predicate="fixed native gate HOLD"):
     if not ok:
-        raise ValueError("fixed native gate HOLD")
+        raise ValueError(predicate)
 
 
 def map_file(loads, v, n):
@@ -347,13 +350,26 @@ def parse_loader(raw, expected, allowed_paths):
     return seen
 
 
+def baseline_roles(files, installed):
+    need(set(files) - set(installed) == BASELINE and set(installed) <= set(files), "baseline-roster")
+    need(all(files[name] == row[2] for name, row in installed.items()), "baseline-payload")
+
+
 def gate_snapshot(work, roles_sha, actor):
     """Current one-job input and installed bytes; not a prior CP313 substitution."""
     venv = work / "venv"
     installed, installed_pin = actor.document(work / "private-installed-roles.json")
     need(installed_pin[1] == roles_sha and len(installed) == 2901)
     files, dirs = actor.venv_walk(venv)
-    need(set(files) - set(installed) == BASELINE and all(files[name] == row[2] for name, row in installed.items()))
+    need(sys.getfilesystemencoding() == "utf-8", "stock-venv-utf8")
+    stock_venv = STOCK / "lib/python3.14/venv/__init__.py"
+    source_stamp = actor.stamp(stock_venv.lstat())
+    try:
+        actor.read_fixed(stock_venv, *STOCK_VENV_SOURCE)
+    except (OSError, ValueError):
+        raise ValueError("stock-venv-source") from None
+    need(actor.stamp(stock_venv.lstat()) == source_stamp, "stock-venv-source")
+    baseline_roles(files, installed)
     expected_dirs = {
         ".",
         "bin",
@@ -395,8 +411,8 @@ def gate_snapshot(work, roles_sha, actor):
     # The stock venv executable must be the same copied CPython binary.
     stock_python = (STOCK / "bin/python3.14").resolve(strict=True)
     stock = stable_elf(stock_python, stock=True)
-    for name in ("bin/python", "bin/python3", "bin/python3.14"):
-        need(files[name][:2] == stock["pin"][:2])
+    for name in PYTHON_COPIES:
+        need(files[name][:2] == stock["pin"][:2], "baseline-stock-copy")
     need(
         stock["elf"]["interp"] == [INTERPRETER]
         and not stock["elf"]["rpath"]
@@ -496,6 +512,7 @@ def gate_snapshot(work, roles_sha, actor):
         "host": host,
         "aliases": aliases,
         "loader_cache": [cache_pin, hashlib.sha256(cache_body).hexdigest()],
+        "stock_venv_source": [list(STOCK_VENV_SOURCE), list(source_stamp)],
         "paths": {key: str(path) for key, path in paths.items()},
         "allowed_paths": allowed_paths,
         "routes": routes,
@@ -592,6 +609,7 @@ def main():
             "nominal",
             "closure",
             "parse_loader",
+            "baseline_roles",
             "gate_snapshot",
             "runtime_gate",
             "main",
@@ -636,8 +654,16 @@ def main():
                 observations.append([ordinal, receipt["rc"], receipt["stdout"], receipt["stderr"]])
             except (OSError, ValueError, KeyError, TypeError):
                 break
+        predicates = {
+            "stock-venv-utf8",
+            "stock-venv-source",
+            "baseline-roster",
+            "baseline-payload",
+            "baseline-stock-copy",
+        }
         row = {
             "stage": mode,
+            "predicate": str(error) if str(error) in predicates else "other",
             "frames": frames,
             "unknown_frames": unknown,
             "observed_loader_receipts": observations,
