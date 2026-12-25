@@ -9,7 +9,10 @@ domain, not after every unchanged checkpoint.
 ## Mission And Boundaries
 
 FlitzZip is a Windows-native C++20 archive application. AMD HIP is the only
-approved GPU compute boundary. `.flzip` is its versioned native format;
+approved current GPU compute boundary and the preferred product route. A future
+non-HIP compatibility route for older hardware requires separate authorization,
+exact output-equivalence, runtime and platform qualification; neither CPU nor
+software rendering is evidence of GPU execution. `.flzip` is its versioned native format;
 compatibility formats use their documented in-process adapters. CPU fallback
 must never masquerade as required-HIP compression. Preserve format semantics
 and capability limits in `docs/archive-format-support.md` and
@@ -56,6 +59,18 @@ the underlying format or product lineage.
   behind the documented OIDC broker, never directly in workflow YAML.
 - Use pinned, provenance-recorded dependencies. New runtime dependencies need
   maintainer approval and rationale. Do not edit upstream provenance archives.
+- Target future end-user distribution through the Microsoft Store only: a
+  free base application and separately approved premium features purchased
+  through the Store. No alternative payment integration or direct owner/user
+  development-build delivery. Keep new-work premium admission separate from
+  existing-data access, integrity, recovery, cancellation and safe completion.
+  A customer purchase requires an explicit user action in the official Store
+  UI. Development agents must not make purchases, submit or publish without
+  explicit maintainer authorization. Historical and engineering package checks
+  are not product
+  release authorization. Qualification includes exact shipped code, dependency
+  rights, package identity/signing and supported Windows with Smart App Control
+  enabled; unresolved rights or paid prerequisites remain blocking.
 - Preserve the canonical `flitzzip-logo-mark` artwork. Product text must use
   the existing native rendering system; read the GUI rules before UI changes.
 - Do not launch the GUI for routine automated work. For requested UI work,

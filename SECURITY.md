@@ -37,9 +37,12 @@ Before a security release:
 3. Complete the exact-commit hosted workflow wait and post-push audit described
    in [targeted verification](docs/targeted-verification.md). Resolve actionable
    source and dependency findings; historical dismissals do not establish a fix.
-4. Qualify the exact portable ZIP and per-machine MSI, including runtime
-   admission, checksums, corresponding source and installer install/repair/remove
-   behavior, under [the release contract](docs/release.md).
+4. Preserve applicable engineering ZIP/MSI runtime admission, checksums,
+   corresponding source and installer install/repair/remove checks under
+   [the release contract](docs/release.md). End-user Store distribution requires
+   separate exact package, dependency/linked-runtime rights, identity/signing,
+   Smart App Control and Store entitlement/security qualification. Engineering
+   package checks alone do not authorize Store submission or publication.
 5. Record remaining limitations and obtain maintainer approval before publication.
    Keep credentials, private paths and generated evidence out of commits.
 

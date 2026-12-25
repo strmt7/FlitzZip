@@ -65,5 +65,9 @@ Do not remove guards, suppress findings or pad tests to improve a percentage.
 CPU-only validation is available for hosted or analysis roles through the
 explicit build option. It cannot qualify required-HIP behavior or a product
 release. GUI changes require the announced all-page smoke and capture review.
-Packaging and publication follow the [release guide](docs/release.md), including
-exact ZIP/MSI qualification and separate maintainer publication approval.
+Continue the applicable engineering ZIP/MSI checks in the
+[release guide](docs/release.md); they do not qualify Store distribution.
+The planned end-user product requires a separately approved Microsoft Store
+package, exact dependency and linked-runtime rights, package identity/signing,
+Smart App Control evidence and official purchase/entitlement qualification.
+The maintainer alone authorizes Store submission or publication.

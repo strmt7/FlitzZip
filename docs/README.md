@@ -5,7 +5,9 @@ and support for common archive formats. Start with the guide for your task.
 
 ## Get started
 
-- [Install FlitzZip](installing.md): requirements, portable ZIP, MSI and checksums.
+- [Installation reference](installing.md): requirements, engineering and
+  historical portable ZIP/MSI checks. The intended Microsoft Store application
+  is not yet qualified.
 - [Create, extract and verify archives](using-flitzzip.md): the graphical workflow,
   compression settings, Neutron star mode and operation history.
 - [Use the command line](cli.md): examples, options, filename encoding and exit codes.
@@ -32,7 +34,7 @@ and support for common archive formats. Start with the guide for your task.
   minimum-size search and its current scope.
 - [Release scope and known limitations](beta-readiness.md) identifies the
   candidate's acceptance boundaries and unresolved historical observations.
-- [Release notes](releases/0.8.0.md) describe the current candidate's changes.
+- [Historical release notes](releases/0.8.0.md) record changes to that candidate, not present Store qualification.
 
 Report reproducible problems through [GitHub Issues](https://github.com/strmt7/FlitzZip/issues).
 Use the [security reporting policy](../SECURITY.md) for suspected vulnerabilities.
