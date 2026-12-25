@@ -510,6 +510,7 @@ jobs:
           mkdir "$cache"
           NUGET_PACKAGES="$cache" dotnet tool install --tool-path "$RUNNER_TEMP/devskim" \
             --configfile "$feed/NuGet.Config" \
+            --framework net10.0 \
             Microsoft.CST.DevSkim.CLI --version "$DEVSKIM_VERSION"
       - name: Run DevSkim
         shell: bash
@@ -530,6 +531,10 @@ jobs:
             phases+='|producer-install-nuspec|producer-install-package-member|producer-install-shim-template'
             phases+='|producer-install-shim|producer-install-environment|producer-install-sdk'
             phases+='|producer-install-archive|producer-install-final-inventory|producer-install-final-match'
+            phases+='|producer-assets-read|producer-assets-json|producer-assets-schema'
+            phases+='|producer-assets-targets|producer-assets-target|producer-assets-identity'
+            phases+='|producer-assets-package-type|producer-assets-tools|producer-assets-tool-keys'
+            phases+='|producer-assets-tool-values'
             grep -Ex -m 1 "DEVSKIM_PRIVATE_AGGREGATE state=HOLD phase=($phases) legacy_upload=UNCHANGED" "$1" 2>/dev/null ||
               printf '%s\n' 'DEVSKIM_PRIVATE_AGGREGATE state=HOLD phase=observer-unassessed legacy_upload=UNCHANGED'
           }

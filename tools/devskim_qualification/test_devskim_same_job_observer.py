@@ -130,7 +130,7 @@ class SameJobObserverPureTests(unittest.TestCase):
         with mock.patch.object(actor, "PHASE", "host"):
             with (
                 mock.patch.object(actor.known, "inventory", side_effect=ValueError),
-                mock.patch.object(actor.known, "check_assets") as assets,
+                mock.patch.object(actor, "check_assets_observed") as assets,
                 self.assertRaises(ValueError),
             ):
                 actor.check_install_observed(*argv)
@@ -138,19 +138,59 @@ class SameJobObserverPureTests(unittest.TestCase):
             self.assertEqual(actor.PHASE, "producer-install-tool-roster")
             with (
                 mock.patch.object(actor.known, "inventory", return_value=roster),
-                mock.patch.object(actor.known, "check_assets", side_effect=ValueError),
+                mock.patch.object(actor, "check_assets_observed", side_effect=ValueError),
                 self.assertRaises(ValueError),
             ):
                 actor.check_install_observed(*argv)
             self.assertEqual(actor.PHASE, "producer-install-assets")
             with (
                 mock.patch.object(actor.known, "inventory", side_effect=[roster, {}]),
-                mock.patch.object(actor.known, "check_assets"),
+                mock.patch.object(actor, "check_assets_observed"),
                 mock.patch.object(actor.package, "match_installed", return_value=0),
                 self.assertRaises(ValueError),
             ):
                 actor.check_install_observed(*argv)
             self.assertEqual(actor.PHASE, "producer-install-net10")
+
+    def test_exact_assets_predicate_stages(self):
+        path = Path("/private-synthetic-assets")
+        key = actor.known.PACKAGE_ID + "/" + actor.known.PACKAGE_VERSION
+        target = "net10.0/linux-x64"
+        tool_key = "tools/net10.0/any/authored.dll"
+        correct = {
+            "version": 3,
+            "targets": {target: {key: {"type": "package", "packageType": ["DotnetTool"], "tools": {tool_key: {}}}}},
+            "libraries": {},
+            "projectFileDependencyGroups": {},
+        }
+        with mock.patch.object(actor, "PHASE", "host"):
+            with mock.patch.object(actor.known, "read_role", return_value=(None, actor.json_bytes(correct))):
+                actor.check_assets_observed(path, {"authored.dll"})
+            for phase, mutate in (
+                ("producer-assets-schema", lambda d: d.update(version=4)),
+                ("producer-assets-targets", lambda d: d.update(targets={})),
+                ("producer-assets-target", lambda d: d["targets"].update(other=d["targets"].pop(target))),
+                (
+                    "producer-assets-identity",
+                    lambda d: d["targets"][target].update(other=d["targets"][target].pop(key)),
+                ),
+                ("producer-assets-package-type", lambda d: d["targets"][target][key].update(packageType=["other"])),
+                ("producer-assets-tools", lambda d: d["targets"][target][key].update(tools=[])),
+                ("producer-assets-tool-keys", lambda d: d["targets"][target][key].update(tools={})),
+                (
+                    "producer-assets-tool-values",
+                    lambda d: d["targets"][target][key]["tools"][tool_key].update(extra=True),
+                ),
+            ):
+                candidate = copy.deepcopy(correct)
+                mutate(candidate)
+                with (
+                    self.subTest(phase=phase),
+                    mock.patch.object(actor.known, "read_role", return_value=(None, actor.json_bytes(candidate))),
+                    self.assertRaises(ValueError),
+                ):
+                    actor.check_assets_observed(path, {"authored.dll"})
+                self.assertEqual(actor.PHASE, phase)
 
 
 if __name__ == "__main__":
