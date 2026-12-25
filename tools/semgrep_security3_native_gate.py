@@ -197,6 +197,69 @@ def canonical_relative(value):
     return path
 
 
+STOCK_CHECKS = ("regular", "single-link", "bounded-extent", "no-special-bits", "no-group-other-write", "stock-owner")
+
+
+def stock_mode_failures(info, euid):
+    """Split the existing stock ELF admission without changing its acceptance."""
+    checks = (
+        stat.S_ISREG(info.st_mode),
+        info.st_nlink == 1,
+        0 < info.st_size <= 320 * MIB,
+        not info.st_mode & 0o7000,
+        not info.st_mode & 0o022,
+        info.st_uid in {0, euid},
+    )
+    return [label for label, valid in zip(STOCK_CHECKS, checks, strict=True) if not valid]
+
+
+def stock_python_preflight(actor):
+    """Read only the exact existing stock original before any supplier acquisition."""
+    path = (STOCK / "bin/python3.14").resolve(strict=True)
+    need(path.is_absolute() and path.resolve(strict=True) == path and not path.is_symlink())
+    pre = path.lstat()
+    euid = os.geteuid()
+    failures = stock_mode_failures(pre, euid)
+    need(0 <= pre.st_nlink <= 2**32 - 1 and 0 <= pre.st_size <= 2**63 - 1)
+    raw = None
+    executing_same = False
+    stable = False
+    try:
+        # A regular bounded role is safe to observe read-only even when its
+        # original permission or link-count predicate refuses execution.
+        if stat.S_ISREG(pre.st_mode) and 0 < pre.st_size <= 320 * MIB:
+            with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+                opened = os.fstat(stream.fileno())
+                need(actor.stamp(opened) == actor.stamp(pre))
+                digest = hashlib.sha256()
+                count = 0
+                while part := stream.read(MIB):
+                    count += len(part)
+                    need(count <= pre.st_size)
+                    digest.update(part)
+                after = os.fstat(stream.fileno())
+            need(actor.stamp(pre) == actor.stamp(after) == actor.stamp(path.lstat()) and count == pre.st_size)
+            raw = [count, digest.hexdigest()]
+            stable = True
+            executing = os.stat("/proc/self/exe")
+            executing_same = (executing.st_dev, executing.st_ino) == (pre.st_dev, pre.st_ino)
+    except (OSError, ValueError):
+        pass
+    return {
+        "role": "STOCK_PYTHON_ORIGINAL",
+        "regular": stat.S_ISREG(pre.st_mode),
+        "mode": stat.S_IMODE(pre.st_mode),
+        "links": pre.st_nlink,
+        "extent": pre.st_size,
+        "owner_class": "ROOT" if pre.st_uid == 0 else "RUNNER" if pre.st_uid == euid else "OTHER",
+        "failed": failures,
+        "raw": raw,
+        "same_handle_stable": stable,
+        "executing_inode_same": executing_same,
+        "state": "ADMITTED" if not failures and stable and executing_same else "HOLD",
+    }
+
+
 def stable_elf(path, pin=None, *, protected=False, stock=False):
     """Same held bytes/dynamic metadata; stock provenance is provider-scoped."""
     need(path.is_absolute() and path.resolve(strict=True) == path and not path.is_symlink())
@@ -592,7 +655,7 @@ def runtime_gate(work, roles_sha, actor, mode):
 
 def main():
     need(
-        len(sys.argv) == 4
+        (len(sys.argv) == 4 or sys.argv[1:] == ["--stock-preflight"])
         and sys.flags.isolated
         and sys.flags.no_site
         and sys.flags.dont_write_bytecode
@@ -604,6 +667,11 @@ def main():
     need(root.name == "source" and root.parent.name.startswith("flitz-semgrep-security3-source-"))
     sys.path.insert(0, str(root))
     from tools import semgrep_security3_qualification as actor
+
+    if sys.argv[1:] == ["--stock-preflight"]:
+        row = stock_python_preflight(actor)
+        print("FLITZ_SECURITY3_STOCK_PREFLIGHT " + actor.json_bytes(row).decode("ascii").rstrip("\n"), flush=True)
+        return 0 if row["state"] == "ADMITTED" else 78
 
     mode, raw_work, roles_sha = sys.argv[1:]
     need(mode in {"pre", "post"} and re.fullmatch(r"[a-f0-9]{64}", roles_sha) is not None)

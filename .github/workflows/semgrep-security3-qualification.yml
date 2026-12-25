@@ -95,14 +95,14 @@ jobs:
                   "b0241b0430784073a97fb5f03e07d21a05f09c2f"
               ],
               "tools/semgrep_security3_native_gate.py": [
-                  27160,
-                  "2fae8489d7fe152d52bf6f53d6e5e264a7fa8b3556cba3f11e0eb3e8927e3f9d",
-                  "9d60fb281a26f05a413765b04a68259abbbfe9a4"
+                  30171,
+                  "ed2e606a2346b1201aebd54b9947fee18513212bd861e197dd59d8f1fc4b9d93",
+                  "23f39be1129dd4c59a85af96c2fb689d46064fb8"
               ],
               "tools/test_semgrep_security3_native_gate.py": [
-                  5367,
-                  "1e68d52292a99467b58dbb9c5f43e653a01d4f6673ba5466b4596c908c9c6fd2",
-                  "5e9a75e9e384ed1a38a8c1d74516ae76a0ac943c"
+                  6657,
+                  "551dfb85c1b5ab896fda8522c1318d6009522e2f40ccd02ac9fc3c561c99ce62",
+                  "25b1dbf6110b5512d976acc642491392cd148caa"
               ],
               "tools/semgrep_security3_runtime_runner.py": [
                   2997,
@@ -162,7 +162,8 @@ jobs:
               "test_exact_loader_paths_and_direct_interpreter",
               "test_existing_mapping_positive_and_negative_controls",
               "test_nominal_unknown_needed_refused_before_loader",
-              "test_relative_role_aliases_refused"
+              "test_relative_role_aliases_refused",
+              "test_stock_python_compound_metadata_admission"
           ]
           RUNTIME_TESTS = [
               "McpSessionTests.test_session_capacity_cleanup_and_reuse",
@@ -436,6 +437,41 @@ jobs:
               return lines[0]
 
 
+          def stock_receipt(out, rc):
+              need(out.endswith(b"\n") and len(out) <= 8192)
+              lines = out.decode("ascii").splitlines()
+              prefix = "FLITZ_SECURITY3_STOCK_PREFLIGHT "
+              need(len(lines) == 1 and lines[0].startswith(prefix))
+              row = decode(lines[0][len(prefix):])
+              need(set(row) == {"role", "regular", "mode", "links", "extent", "owner_class",
+                                "failed", "raw", "same_handle_stable", "executing_inode_same", "state"}
+                   and row["role"] == "STOCK_PYTHON_ORIGINAL"
+                   and type(row["regular"]) is bool and type(row["mode"]) is int and 0 <= row["mode"] <= 0o7777
+                   and type(row["links"]) is int and 0 <= row["links"] <= 2**32 - 1
+                   and type(row["extent"]) is int and 0 <= row["extent"] <= 2**63 - 1
+                   and row["owner_class"] in {"ROOT", "RUNNER", "OTHER"}
+                   and type(row["same_handle_stable"]) is bool and type(row["executing_inode_same"]) is bool)
+              expected = (
+                  ("regular", row["regular"]),
+                  ("single-link", row["links"] == 1),
+                  ("bounded-extent", 0 < row["extent"] <= 320 * 1024 * 1024),
+                  ("no-special-bits", not row["mode"] & 0o7000),
+                  ("no-group-other-write", not row["mode"] & 0o022),
+                  ("stock-owner", row["owner_class"] != "OTHER"),
+              )
+              need(row["failed"] == [label for label, valid in expected if not valid])
+              raw = row["raw"]
+              need((raw is None and not row["same_handle_stable"]) or
+                   (type(raw) is list and len(raw) == 2 and type(raw[0]) is int and raw[0] == row["extent"]
+                    and type(raw[1]) is str and re.fullmatch(r"[a-f0-9]{64}", raw[1]) is not None
+                    and row["regular"] and 0 < row["extent"] <= 320 * 1024 * 1024
+                    and row["same_handle_stable"]))
+              need(not row["executing_inode_same"] or row["same_handle_stable"])
+              admitted = not row["failed"] and row["same_handle_stable"] and row["executing_inode_same"]
+              need(row["state"] == ("ADMITTED" if admitted else "HOLD") and rc == (0 if admitted else 78))
+              return lines[0]
+
+
           def native_result(out, stage):
               need(len(out) <= 8192 and out.endswith(b"\n"))
               lines = out.decode("ascii").splitlines()
@@ -576,10 +612,25 @@ jobs:
                   rows = re.findall(r"^(test_[A-Za-z0-9_]+) \(tools\.test_semgrep_security3_native_gate"
                                     r"\.NativeGatePureTests\.\1\) \.\.\. ok$", err.decode("utf-8"), re.MULTILINE)
                   need(rc == 0 and not out and rows == NATIVE_TESTS
-                       and re.search(r"^Ran 6 tests in [0-9.]+s$", err.decode("utf-8"), re.MULTILINE)
+                       and re.search(r"^Ran 7 tests in [0-9.]+s$", err.decode("utf-8"), re.MULTILINE)
                        and err.decode("utf-8").rstrip().endswith("\nOK") and not list(cache.iterdir())
                        and source_state(source, closed) == original)
-                  print("FLITZ_SECURITY3_NATIVE_PURE methods=6 state=PASS candidate_install=NO scanner=NO", flush=True)
+                  print("FLITZ_SECURITY3_NATIVE_PURE methods=7 state=PASS candidate_install=NO scanner=NO", flush=True)
+                  phase = "stock-preflight"
+                  gate = source / "tools/semgrep_security3_native_gate.py"
+                  rc, out, err = run([*base, str(gate), "--stock-preflight"],
+                                     source, local_env, 16384, 40, private / "stock-preflight")
+                  need(rc in {0, 78} and not err)
+                  stock_line = stock_receipt(out, rc)
+                  if rc == 78:
+                      phase = "post-source"
+                      need(source_state(source, closed) == original
+                           and all(read_role(root / name, expected)[1] == before[name] for name, expected in ROLES.items())
+                           and not list(cache.iterdir()))
+                      check_git(root, git_env, head, private, "after")
+                      print(stock_line, flush=True)
+                      return 78
+                  print(stock_line, flush=True)
                   phase = "qualification"
                   install_state = "MAY_HAVE_BEEN_ATTEMPTED"
                   work = Path(tempfile.mkdtemp(prefix="flitz-semgrep-security3-qualification-", dir=runner_temp))
