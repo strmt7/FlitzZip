@@ -1,0 +1,576 @@
+name: MSAA Restore Lifetime Qualification
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_main:
+        description: Exact current main commit approved for the stock synthetic MSAA qualification
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  qualify-stock-msaa:
+    runs-on: windows-2025
+    timeout-minutes: 5
+    env:
+      EXPECTED_HEAD: ${{ inputs.expected_main }}
+    steps:
+      - name: Validate exact stock synthetic MSAA lifetime only
+        shell: pwsh
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          $phase = 'provider-admission'
+          $script:failurePredicate = $null
+          $child = $null
+          $handles = [System.Collections.Generic.List[IO.FileStream]]::new()
+          function Need([bool]$ok, [string]$predicate) {
+              if (-not $ok) {
+                  # All callers have fixed authored labels. Never retain exception messages.
+                  if ($null -eq $script:failurePredicate) { $script:failurePredicate = $predicate }
+                  throw [InvalidOperationException]::new($predicate)
+              }
+          }
+          function Exception-Shape([Exception]$errorValue) {
+              $known = @{
+                  'System.InvalidOperationException' = 'INVALID_OPERATION'
+                  'System.ArgumentException' = 'ARGUMENT'
+                  'System.ArgumentNullException' = 'ARGUMENT_NULL'
+                  'System.ArgumentOutOfRangeException' = 'ARGUMENT_RANGE'
+                  'System.UnauthorizedAccessException' = 'ACCESS_DENIED'
+                  'System.IO.IOException' = 'IO'
+                  'System.IO.FileNotFoundException' = 'FILE_ABSENT'
+                  'System.IO.DirectoryNotFoundException' = 'DIRECTORY_ABSENT'
+                  'System.Security.SecurityException' = 'SECURITY'
+                  'System.Security.Principal.IdentityNotMappedException' = 'IDENTITY'
+                  'System.Text.EncoderFallbackException' = 'ENCODER'
+                  'System.Text.DecoderFallbackException' = 'DECODER'
+                  'System.Management.Automation.MethodInvocationException' = 'METHOD'
+                  'System.Management.Automation.RuntimeException' = 'PS_RUNTIME'
+                  'System.Management.Automation.ParameterBindingException' = 'PS_BINDING'
+                  'System.Management.Automation.PropertyNotFoundException' = 'PS_PROPERTY'
+                  'System.Management.Automation.ItemNotFoundException' = 'PS_ITEM'
+                  'System.Management.Automation.CommandNotFoundException' = 'PS_COMMAND'
+                  'System.ComponentModel.Win32Exception' = 'WIN32'
+              }
+              $rows = [Collections.Generic.List[object]]::new()
+              for ($index = 0; $null -ne $errorValue -and $index -lt 3; $index++) {
+                  $label = 'OTHER'
+                  $className = $errorValue.GetType().FullName
+                  if ($known.ContainsKey($className)) { $label = $known[$className] }
+                  $rows.Add([ordered]@{class=$label;hresult=[int]$errorValue.HResult})
+                  $errorValue = $errorValue.InnerException
+              }
+              return ,@($rows.ToArray())
+          }
+          function Digest([byte[]]$bytes) {
+              return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
+          }
+          function Exact-Bytes([string]$text, [int]$extent, [string]$sha) {
+              $encoding = [Text.UTF8Encoding]::new($false, $true)
+              $text = $text.Replace("`r`n", "`n")
+              [byte[]]$raw = $encoding.GetBytes($text)
+              if ($raw.Length -ne $extent) { [byte[]]$raw = $encoding.GetBytes($text + "`n") }
+              Need ($raw.Length -eq $extent -and (Digest $raw) -ceq $sha) 'source-exact-bytes'
+              return ,$raw
+          }
+          function File-Stamp([IO.FileInfo]$info) {
+              $info.Refresh()
+              Need ($info.Exists -and !$info.Attributes.HasFlag([IO.FileAttributes]::ReparsePoint)) 'regular-file'
+              return "$($info.Length):$($info.CreationTimeUtc.Ticks):$($info.LastWriteTimeUtc.Ticks):$($info.Attributes)"
+          }
+          function Hash-Held([IO.FileStream]$stream, [int]$extent, [string]$sha) {
+              Need ($stream.Length -eq $extent) 'held-file-extent'
+              $stream.Position = 0
+              $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)).ToLowerInvariant()
+              Need ($stream.Length -eq $extent -and $digest -ceq $sha) 'held-file-digest'
+              $stream.Position = 0
+          }
+          function Parent-Chain([string]$path) {
+              $parent = [IO.DirectoryInfo]::new([IO.Path]::GetDirectoryName($path))
+              for ($i = 0; $null -ne $parent; $i++) {
+                  Need ($i -lt 32 -and $parent.Exists -and
+                      !$parent.Attributes.HasFlag([IO.FileAttributes]::ReparsePoint)) 'parent-chain'
+                  $parent = $parent.Parent
+              }
+          }
+          function Held-RoleAcl([IO.FileStream]$stream, [string]$owner) {
+              $observed = [IO.FileSystemAclExtensions]::GetAccessControl($stream)
+              Need ($observed.AreAccessRulesProtected -and $observed.AreAccessRulesCanonical -and
+                  $observed.GetOwner([Security.Principal.SecurityIdentifier]).Value -ceq $owner) 'owned-source-role'
+              $rules = @($observed.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]))
+              Need ($rules.Count -eq 2) 'source-acl-count'
+              $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+              foreach ($rule in $rules) {
+                  Need ($rule.IdentityReference.Value -in @($owner, 'S-1-5-18') -and
+                      $rule.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow -and
+                      $rule.FileSystemRights -eq [Security.AccessControl.FileSystemRights]::FullControl -and
+                      $rule.InheritanceFlags -eq [Security.AccessControl.InheritanceFlags]::None -and
+                      $rule.PropagationFlags -eq [Security.AccessControl.PropagationFlags]::None -and
+                      !$rule.IsInherited -and $seen.Add($rule.IdentityReference.Value)) 'source-acl-rule'
+              }
+              Need ($seen.Contains($owner) -and $seen.Contains('S-1-5-18')) 'source-acl-principals'
+          }
+          function New-Role([string]$path, [byte[]]$raw, [string]$sha, [string]$owner) {
+              Parent-Chain $path
+              $info = [IO.FileInfo]::new($path)
+              $ownerSid = [Security.Principal.SecurityIdentifier]::new($owner)
+              $systemSid = [Security.Principal.SecurityIdentifier]::new('S-1-5-18')
+              Need ($ownerSid.Value -cne $systemSid.Value) 'source-owner-distinct'
+              # Supply the exact descriptor on exclusive creation, never modify an existing file.
+              $security = [Security.AccessControl.FileSecurity]::new()
+              $security.SetOwner($ownerSid)
+              $security.SetAccessRuleProtection($true, $false)
+              foreach ($principal in @($ownerSid, $systemSid)) {
+                  $security.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($principal,
+                      [Security.AccessControl.FileSystemRights]::FullControl,
+                      [Security.AccessControl.AccessControlType]::Allow))
+              }
+              $rights = [Security.AccessControl.FileSystemRights]::Read -bor
+                  [Security.AccessControl.FileSystemRights]::Write -bor
+                  [Security.AccessControl.FileSystemRights]::Synchronize
+              $stream = [IO.FileSystemAclExtensions]::Create($info, [IO.FileMode]::CreateNew, $rights,
+                  [IO.FileShare]::None, 4096, [IO.FileOptions]::None, $security)
+              try {
+                  Held-RoleAcl $stream $owner
+                  $stream.Write($raw, 0, $raw.Length)
+                  $stream.Flush($true)
+                  Hash-Held $stream $raw.Length $sha
+                  Held-RoleAcl $stream $owner
+              }
+              finally { $stream.Dispose() }
+              $stamp = File-Stamp $info
+              $stream = [IO.File]::Open($path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+              $handles.Add($stream)
+              Held-RoleAcl $stream $owner
+              Hash-Held $stream $raw.Length $sha
+              Need ((File-Stamp $info) -ceq $stamp) 'source-role-stamp'
+              return @{ stream = $stream; info = $info; stamp = $stamp; extent = $raw.Length; sha = $sha; owner = $owner }
+          }
+          function Repeat-Role($role) {
+              Parent-Chain $role.info.FullName
+              Need ((File-Stamp $role.info) -ceq $role.stamp) 'source-role-repeat'
+              Held-RoleAcl $role.stream $role.owner
+              Hash-Held $role.stream $role.extent $role.sha
+              Held-RoleAcl $role.stream $role.owner
+          }
+          function New-Capture([IO.Stream]$stream,[int]$cap){
+              return @{stream=$stream;cap=$cap;buffer=[byte[]]::new($cap+1);scratch=[byte[]]::new(8192);
+                  count=0;overflow=$false;done=$false;pending=$null;discard=$false}
+          }
+          function Capture-Step($c){
+              if($c.done){return}
+              if($null -eq $c.pending){
+                  if($c.overflow){
+                      $c.discard=$true
+                      $c.pending=$c.stream.ReadAsync($c.scratch,0,$c.scratch.Length)
+                  }else{
+                      $c.discard=$false
+                      $c.pending=$c.stream.ReadAsync($c.buffer,$c.count,$c.buffer.Length-$c.count)
+                  }
+                  return
+              }
+              if(!$c.pending.IsCompleted){return}
+              $n=$c.pending.GetAwaiter().GetResult()
+              $c.pending=$null
+              if($n -eq 0){$c.done=$true;return}
+              if(!$c.discard){
+                  $c.count+=$n
+                  Need ($c.count -le $c.buffer.Length) 'capture arithmetic'
+                  if($c.count -gt $c.cap){$c.overflow=$true}
+              }
+          }
+          function Check-Provider {
+              Need ($env:GITHUB_ACTIONS -ceq 'true' -and $env:RUNNER_ENVIRONMENT -ceq 'github-hosted' -and
+                  $env:RUNNER_OS -ceq 'Windows' -and $env:RUNNER_ARCH -ceq 'X64') 'standard-provider'
+              Need ($env:GITHUB_EVENT_NAME -ceq 'workflow_dispatch' -and $env:GITHUB_REPOSITORY -ceq 'strmt7/FlitzZip' -and
+                  $env:GITHUB_REF -ceq 'refs/heads/main' -and $env:GITHUB_RUN_ATTEMPT -ceq '1') 'owner-manual-main'
+              Need ($env:GITHUB_ACTOR -ceq 'strmt7' -and $env:GITHUB_TRIGGERING_ACTOR -ceq 'strmt7' -and
+                  $env:GITHUB_SHA -cmatch '\A[a-f0-9]{40}\z' -and $env:GITHUB_SHA -ceq $env:EXPECTED_HEAD -and
+                  $env:GITHUB_SHA -ceq $env:GITHUB_WORKFLOW_SHA) 'head-binding'
+              Need ($env:GITHUB_WORKFLOW_REF -ceq
+                  'strmt7/FlitzZip/.github/workflows/msaa-restore-lifetime-qualification.yml@refs/heads/main') 'workflow-ref'
+              Need ($env:ImageVersion -ceq '20261213.340.1' -and $PSVersionTable.PSEdition -ceq 'Core' -and
+                  $PSVersionTable.PSVersion.ToString() -ceq '7.6.11') 'stock-image-version'
+              Need (![Environment]::GetEnvironmentVariable('GH_TOKEN') -and
+                  ![Environment]::GetEnvironmentVariable('GITHUB_TOKEN')) 'no-account-token'
+              Need ($env:GITHUB_RUN_ID -cmatch '\A[0-9]{1,32}\z') 'provider-run'
+          }
+          function Classify-Child([byte[]]$bytes) {
+              $text = [Text.UTF8Encoding]::new($false, $true).GetString($bytes)
+              if ($text.Contains('Fixed synthetic MSAA lifetime control refused.')) { return 'synthetic-msaa-control' }
+              if ($text.Contains('MSAA child count is outside the smoke diagnostic bound.')) { return 'child-count' }
+              if ($text.Contains('PSSecurityException') -and
+                  ($text.Contains('running scripts is disabled') -or $text.Contains('not digitally signed'))) {
+                  return 'stock-execution-policy-refusal'
+              }
+              return 'UNASSESSED'
+          }
+          $result = [ordered]@{schema='FLITZ_MSAA_LIFETIME_HOSTED_R1';state='HOLD';phase=$phase;
+              childExit='UNASSESSED';dualEof='UNASSESSED';rc=$null;stdoutBytes=$null;stdoutSha=$null;
+              stderrBytes=$null;stderrSha=$null;failure='UNASSESSED';failurePredicate=$null;exceptions=@();
+              sourceRepeat=$false;fixtureOnly=$true;network='NO';nativeControl='SYNTHETIC_OWNED_ONLY';userUi='NO'}
+          try {
+              Check-Provider
+              $phase = 'stock-parent'
+              $engine = 'C:\Program Files\PowerShell\7\pwsh.exe'
+              $self = [Diagnostics.Process]::GetCurrentProcess()
+              try { Need ($self.MainModule.FileName -ieq $engine) 'ordinary-stock-parent' }
+              finally { $self.Dispose() }
+              Parent-Chain $engine
+              $engineInfo = [IO.FileInfo]::new($engine)
+              $engineStamp = File-Stamp $engineInfo
+              Need ($engineInfo.Length -gt 0 -and $engineInfo.Length -le 10485760) 'stock-engine-extent'
+              $engineStream = [IO.File]::Open($engine, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
+              $handles.Add($engineStream)
+              $engineSha = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($engineStream)).ToLowerInvariant()
+              $engineStream.Position = 0
+              $phase = 'exact-source-literals'
+              $resolverText = @'
+          [System.Runtime.InteropServices.DllImport("oleacc.dll")]
+          [System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
+          private static extern int AccessibleObjectFromWindow(System.IntPtr window, uint id, ref System.Guid iid,
+              out System.IntPtr result);
+
+          // Resolve exactly the five original accessors on the actual loaded managed
+          // COM interface. No alternate interface, raw vtable or dynamic name binding.
+          private sealed class InterfaceContract {
+              public readonly System.Type Type;
+              public readonly System.Reflection.MethodInfo Name, ChildCount, State, Role, Value;
+
+              public InterfaceContract(System.Type type) {
+                  if (type == null || !type.IsInterface || !type.IsImport ||
+                      type.FullName != "Accessibility.IAccessible" ||
+                      type.Assembly.GetName().Name != "Accessibility" ||
+                      type.GUID != new System.Guid("618736E0-3C3D-11CF-810C-00AA00389B71"))
+                      throw new System.InvalidOperationException("The loaded MSAA interface does not match IAccessible.");
+                  Type = type;
+                  Name = Getter(type, "get_accName", typeof(string), typeof(object));
+                  ChildCount = Getter(type, "get_accChildCount", typeof(int));
+                  State = Getter(type, "get_accState", typeof(object), typeof(object));
+                  Role = Getter(type, "get_accRole", typeof(object), typeof(object));
+                  Value = Getter(type, "get_accValue", typeof(string), typeof(object));
+              }
+
+              private static System.Reflection.MethodInfo Getter(System.Type type, string name, System.Type result,
+                  params System.Type[] arguments) {
+                  var getter = type.GetMethod(name, arguments);
+                  if (getter == null || !getter.IsPublic || getter.IsStatic ||
+                      getter.DeclaringType != type || getter.ReturnType != result)
+                      throw new System.InvalidOperationException("Unexpected MSAA getter contract: " + name);
+                  var parameters = getter.GetParameters();
+                  if (parameters.Length != arguments.Length)
+                      throw new System.InvalidOperationException("Unexpected MSAA getter parameter count: " + name);
+                  for (int i = 0; i < parameters.Length; ++i)
+                      if (parameters[i].ParameterType != arguments[i])
+                          throw new System.InvalidOperationException("Unexpected MSAA getter parameter: " + name);
+                  return getter;
+              }
+          }
+
+          public static void ValidateContract(System.Type type) {
+              new InterfaceContract(type);
+          }
+
+          private static object Open(System.IntPtr window, InterfaceContract contract) {
+              var iid = contract.Type.GUID;
+              System.IntPtr result;
+              int hr = AccessibleObjectFromWindow(window, 0xFFFFFFFCu, ref iid, out result);
+              System.Runtime.InteropServices.Marshal.ThrowExceptionForHR(hr);
+              if (hr != 0 || result == System.IntPtr.Zero)
+                  throw new System.InvalidOperationException("MSAA did not return the requested IAccessible interface.");
+
+              try {
+                  // The successful native call gives this code one interface reference.
+                  // Release that raw reference exactly once, even if wrapper acquisition
+                  // or its contract check fails. The managed RCW may be shared; let the
+                  // runtime govern its reference rather than invalidating another owner.
+                  var client = System.Runtime.InteropServices.Marshal.GetObjectForIUnknown(result);
+                  if (!System.Runtime.InteropServices.Marshal.IsComObject(client) || !contract.Type.IsInstanceOfType(client))
+                      throw new System.InvalidOperationException("MSAA did not expose the loaded IAccessible interface.");
+                  return client;
+              } finally { System.Runtime.InteropServices.Marshal.Release(result); }
+          }
+
+          private static object ReadGetter(System.Reflection.MethodInfo getter, object client, params object[] arguments) {
+              try { return getter.Invoke(client, arguments); }
+              catch (System.Reflection.TargetInvocationException error) {
+                  if (error.InnerException == null) throw;
+                  System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error.InnerException).Throw();
+                  throw;
+              }
+          }
+
+          private static int CheckedChildCount(int count) {
+              // The smoke fixture is small. A broken or hostile provider must not
+              // expand this diagnostic traversal without an independently admitted bound.
+              if (count < 0 || count > 4096)
+                  throw new System.InvalidOperationException("MSAA child count is outside the smoke diagnostic bound.");
+              return count;
+          }
+
+          public static string Describe(System.IntPtr window, System.Type type) {
+              var contract = new InterfaceContract(type);
+              var client = Open(window, contract);
+              try {
+                  var summary = new System.Text.StringBuilder((string)ReadGetter(contract.Name, client, 0));
+                  int count = CheckedChildCount((int)ReadGetter(contract.ChildCount, client));
+                  summary.AppendFormat(" ({0} children)", count);
+                  for (int id = 1; id <= System.Math.Min(count, 5); ++id)
+                      summary.Append(" | ").Append((string)ReadGetter(contract.Name, client, id));
+                  return summary.ToString();
+              } finally { System.GC.KeepAlive(client); }
+          }
+
+          public static void RequireCombo(System.IntPtr window, System.Type type, string name, string value,
+              bool enabled, bool expanded) {
+              const int ComboBox = 0x2e, Unavailable = 0x1, Expanded = 0x200, Collapsed = 0x400;
+              var contract = new InterfaceContract(type);
+              var client = Open(window, contract);
+              try {
+                  int count = CheckedChildCount((int)ReadGetter(contract.ChildCount, client));
+                  for (int id = 1; id <= count; ++id) {
+                      if (!System.String.Equals((string)ReadGetter(contract.Name, client, id), name,
+                          System.StringComparison.Ordinal)) continue;
+                      int state = System.Convert.ToInt32(ReadGetter(contract.State, client, id));
+                      int expected = (enabled ? 0 : Unavailable) | (expanded ? Expanded : Collapsed);
+                      if (System.Convert.ToInt32(ReadGetter(contract.Role, client, id)) == ComboBox &&
+                          (state & (Unavailable | Expanded | Collapsed)) == expected &&
+                          System.String.Equals((string)ReadGetter(contract.Value, client, id), value,
+                              System.StringComparison.Ordinal)) return;
+                      throw new System.InvalidOperationException("MSAA reported the wrong role, state or value for '" + name + "'.");
+                  }
+                  throw new System.InvalidOperationException("MSAA did not expose '" + name + "'.");
+              } finally { System.GC.KeepAlive(client); }
+          }
+
+          '@
+              $fixtureText = @'
+          param([Parameter(Mandatory = $true)][string]$CandidateFile)
+          Microsoft.PowerShell.Core\Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          if (-not $IsWindows -or [Threading.Thread]::CurrentThread.GetApartmentState() -ne [Threading.ApartmentState]::STA) {
+              throw 'Fixed stock STA Windows fixture required.'
+          }
+          Add-Type -AssemblyName UIAutomationClient
+          Add-Type -AssemblyName UIAutomationTypes
+          Add-Type -AssemblyName Accessibility
+          $source = [IO.File]::ReadAllText($CandidateFile, [Text.UTF8Encoding]::new($false,$true))
+          Add-Type -Namespace FlitzZip.Smoke -Name RestoreClient -MemberDefinition $source
+          Add-Type -TypeDefinition
+          '@
+              $fixtureText += " @'" + "`n" + @'
+          using System;
+          using System.Reflection;
+          using System.Runtime.InteropServices;
+
+          namespace FlitzZip.Smoke {
+              public static class RestoreLifetimeFixture {
+                  [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true, ExactSpelling = true)]
+                  [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+                  private static extern IntPtr CreateWindowExW(uint exStyle, string className, string name, uint style,
+                      int x, int y, int width, int height, IntPtr parent, IntPtr menu, IntPtr instance, IntPtr parameter);
+                  [DllImport("user32.dll", SetLastError = true)]
+                  [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+                  [return: MarshalAs(UnmanagedType.Bool)]
+                  private static extern bool DestroyWindow(IntPtr window);
+                  [DllImport("oleacc.dll")]
+                  [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+                  private static extern int AccessibleObjectFromWindow(IntPtr window, uint id, ref Guid iid, out IntPtr result);
+
+                  private static void Need(bool condition) {
+                      if (!condition) throw new InvalidOperationException("Fixed synthetic MSAA lifetime control refused.");
+                  }
+
+                  public static string Run(Type candidate, Type contract) {
+                      Need(candidate != null && candidate.FullName == "FlitzZip.Smoke.RestoreClient");
+                      Need(contract != null && contract.IsInterface && contract.IsImport &&
+                          contract.FullName == "Accessibility.IAccessible" && contract.GUID ==
+                          new Guid("618736E0-3C3D-11CF-810C-00AA00389B71"));
+                      var count = candidate.GetMethod("CheckedChildCount", BindingFlags.NonPublic | BindingFlags.Static);
+                      var describe = candidate.GetMethod("Describe", BindingFlags.Public | BindingFlags.Static);
+                      var getter = contract.GetMethod("get_accName", new Type[] {typeof(object)});
+                      Need(count != null && count.ReturnType == typeof(int) && describe != null && getter != null);
+                      foreach (int value in new int[] {0, 1, 4096})
+                          Need((int)count.Invoke(null, new object[] {value}) == value);
+                      foreach (int value in new int[] {-1, 4097, Int32.MaxValue}) {
+                          bool refused = false;
+                          try { count.Invoke(null, new object[] {value}); }
+                          catch (TargetInvocationException error) { refused = error.InnerException is InvalidOperationException; }
+                          Need(refused);
+                      }
+
+                      // An invisible, ordinary predefined Win32 control in this isolated
+                      // hosted process. The fixture never opens a user window or app.
+                      const string Caption = "Flitz MSAA lifetime fixture";
+                      var window = CreateWindowExW(0, "BUTTON", Caption, 0x80000000u,
+                          0, 0, 80, 24, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+                      Need(window != IntPtr.Zero);
+                      try {
+                          var iid = contract.GUID;
+                          IntPtr pointer;
+                          int hr = AccessibleObjectFromWindow(window, 0xFFFFFFFCu, ref iid, out pointer);
+                          Need(hr == 0 && pointer != IntPtr.Zero);
+                          object held;
+                          try {
+                              held = Marshal.GetObjectForIUnknown(pointer);
+                              Need(Marshal.IsComObject(held) && contract.IsInstanceOfType(held));
+                          } finally { Marshal.Release(pointer); }
+
+                          try {
+                              var before = (string)getter.Invoke(held, new object[] {0});
+                              Need(before == Caption);
+                              for (int i = 0; i < 2; ++i) {
+                                  var observed = (string)describe.Invoke(null, new object[] {window, contract});
+                                  Need(observed != null && observed.StartsWith(Caption + " (", StringComparison.Ordinal));
+                                  Need((string)getter.Invoke(held, new object[] {0}) == before);
+                              }
+                          } finally { GC.KeepAlive(held); }
+                      } finally { Need(DestroyWindow(window)); }
+                      return "FLITZ_MSAA_LIFETIME_R1 child_count_positive=3 child_count_negative=3 " +
+                          "describe=2 held_rcw=3 owned_hwnd=DESTROYED";
+                  }
+              }
+          }
+          '@
+              $fixtureText += "`n" + "'@" + "`n" + @'
+          [FlitzZip.Smoke.RestoreClient]::ValidateContract([Accessibility.IAccessible])
+          [FlitzZip.Smoke.RestoreLifetimeFixture]::Run([FlitzZip.Smoke.RestoreClient], [Accessibility.IAccessible])
+          '@
+              $phase = 'exact-candidate-bytes'
+              [byte[]]$resolver = Exact-Bytes $resolverText 6475 '0afa1d4d84dcd81d0b026842342fdd725fe99ee78abc31ab8003cedb688d4dd1'
+              $phase = 'exact-fixture-bytes'
+              [byte[]]$fixture = Exact-Bytes $fixtureText 5024 '2a2992c0354ee92df1f2a4fd10f6696986ef47fe38e70d3e52c86285b1d9c6c7'
+              $phase = 'private-stage-path'
+              $temp = [IO.Path]::GetFullPath($env:RUNNER_TEMP).TrimEnd('\')
+              $stage = [IO.Path]::GetFullPath([IO.Path]::Combine($temp, 'flitz-zip-msaa-lifetime-' + $env:GITHUB_RUN_ID))
+              Need ([IO.Path]::GetDirectoryName($stage) -ieq $temp -and ![IO.Directory]::Exists($stage) -and
+                  ![IO.File]::Exists($stage)) 'fresh-provider-stage'
+              Parent-Chain ([IO.Path]::Combine($temp, 'exact-stage-role'))
+              $phase = 'private-stage-identity'
+              $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User
+              $phase = 'private-stage-acl-construction'
+              $acl = [Security.AccessControl.DirectorySecurity]::new()
+              $acl.SetOwner($sid)
+              $acl.SetAccessRuleProtection($true, $false)
+              $inherit = [Security.AccessControl.InheritanceFlags]::ContainerInherit -bor
+                  [Security.AccessControl.InheritanceFlags]::ObjectInherit
+              foreach ($principal in @($sid, [Security.Principal.SecurityIdentifier]::new('S-1-5-18'))) {
+                  $acl.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($principal,
+                      [Security.AccessControl.FileSystemRights]::FullControl, $inherit,
+                      [Security.AccessControl.PropagationFlags]::None, [Security.AccessControl.AccessControlType]::Allow))
+              }
+              $phase = 'private-stage-acl-create'
+              $directory = [IO.FileSystemAclExtensions]::CreateDirectory($acl, $stage)
+              $phase = 'private-stage-acl-verify'
+              $observedAcl = [IO.FileSystemAclExtensions]::GetAccessControl($directory)
+              Need ($observedAcl.AreAccessRulesProtected -and
+                  $observedAcl.GetOwner([Security.Principal.SecurityIdentifier]).Value -ceq $sid.Value) 'private-stage-acl'
+              $rules = @($observedAcl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]))
+              Need ($rules.Count -eq 2) 'private-stage-rules'
+              foreach ($rule in $rules) {
+                  Need ($rule.IdentityReference.Value -in @($sid.Value, 'S-1-5-18') -and
+                      $rule.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow -and
+                      $rule.FileSystemRights -eq [Security.AccessControl.FileSystemRights]::FullControl -and
+                      !$rule.IsInherited) 'private-stage-rule'
+              }
+              $phase = 'private-source-candidate'
+              $resolverRole = New-Role ([IO.Path]::Combine($stage, 'candidate.cs')) $resolver (Digest $resolver) $sid.Value
+              $phase = 'private-source-fixture'
+              $fixtureRole = New-Role ([IO.Path]::Combine($stage, 'fixture.ps1')) $fixture (Digest $fixture) $sid.Value
+              $phase = 'stock-parser'
+              $tokens = $null
+              $errors = $null
+              [void][System.Management.Automation.Language.Parser]::ParseFile($fixtureRole.info.FullName, [ref]$tokens, [ref]$errors)
+              Need ($errors.Count -eq 0) 'exact-stock-parse'
+              Repeat-Role $resolverRole
+              Repeat-Role $fixtureRole
+              $phase = 'private-compiler-temp'
+              $compilerTemp = [IO.Path]::Combine($stage, 'compiler-tmp')
+              Need (![IO.Directory]::Exists($compilerTemp) -and ![IO.File]::Exists($compilerTemp)) 'fresh-compiler-temp'
+              $compilerDirectory = [IO.FileSystemAclExtensions]::CreateDirectory($acl, $compilerTemp)
+              $compilerAcl = [IO.FileSystemAclExtensions]::GetAccessControl($compilerDirectory)
+              Need ($compilerDirectory.Exists -and !$compilerDirectory.Attributes.HasFlag([IO.FileAttributes]::ReparsePoint) -and
+                  $compilerAcl.AreAccessRulesProtected -and
+                  $compilerAcl.GetOwner([Security.Principal.SecurityIdentifier]).Value -ceq $sid.Value -and
+                  $compilerAcl.GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]::Access) -ceq
+                  $observedAcl.GetSecurityDescriptorSddlForm([Security.AccessControl.AccessControlSections]::Access) -and
+                  @($compilerDirectory.GetFileSystemInfos()).Count -eq 0) 'exact-compiler-temp'
+              $phase = 'stock-synthetic-msaa-child'
+              $si = [Diagnostics.ProcessStartInfo]::new()
+              $si.FileName = $engine
+              foreach ($arg in @('-NoLogo', '-NoProfile', '-NonInteractive', '-STA', '-File', $fixtureRole.info.FullName,
+                  '-CandidateFile', $resolverRole.info.FullName)) { $si.ArgumentList.Add($arg) }
+              $si.UseShellExecute = $false
+              $si.WorkingDirectory = $stage
+              $si.RedirectStandardInput = $true
+              $si.RedirectStandardOutput = $true
+              $si.RedirectStandardError = $true
+              $si.CreateNoWindow = $true
+              $si.Environment['PATH'] = 'C:\Program Files\PowerShell\7;C:\Windows\System32;C:\Windows'
+              $si.Environment['PSModulePath'] = 'C:\Program Files\PowerShell\7\Modules'
+              $si.Environment['TEMP'] = $compilerTemp
+              $si.Environment['TMP'] = $compilerTemp
+              foreach ($selector in @('DOTNET_STARTUP_HOOKS', 'DOTNET_ADDITIONAL_DEPS', 'DOTNET_SHARED_STORE',
+                  'CORECLR_ENABLE_PROFILING', 'CORECLR_PROFILER', 'CORECLR_PROFILER_PATH', 'COR_ENABLE_PROFILING',
+                  'COR_PROFILER', 'COR_PROFILER_PATH')) {
+                  Need (!$si.Environment.ContainsKey($selector) -or [string]::IsNullOrEmpty($si.Environment[$selector])) 'startup-selector'
+              }
+              $watch = [Diagnostics.Stopwatch]::StartNew()
+              $child = [Diagnostics.Process]::Start($si)
+              Need ($null -ne $child) 'direct-child'
+              $child.StandardInput.Close()
+              $stdout = New-Capture $child.StandardOutput.BaseStream 2048
+              $stderr = New-Capture $child.StandardError.BaseStream 2048
+              while ($true) {
+                  Capture-Step $stdout
+                  Capture-Step $stderr
+                  if ($child.HasExited -and $stdout.done -and $stderr.done) { break }
+                  Need ($watch.ElapsedMilliseconds -lt 45000) 'unknown-retirement'
+                  [Threading.Thread]::Sleep(3)
+              }
+              $result.childExit = 'OBSERVED'
+              $result.dualEof = 'OBSERVED'
+              $result.rc = $child.ExitCode
+              $phase = 'retired-source-repeat'
+              Repeat-Role $resolverRole
+              Repeat-Role $fixtureRole
+              Need ((File-Stamp $engineInfo) -ceq $engineStamp) 'stock-engine-repeat'
+              Hash-Held $engineStream $engineInfo.Length $engineSha
+              $compilerDirectory.Refresh()
+              Need ($compilerDirectory.Exists -and !$compilerDirectory.Attributes.HasFlag([IO.FileAttributes]::ReparsePoint) -and
+                  @($compilerDirectory.GetFileSystemInfos()).Count -eq 0 -and
+                  @($directory.GetFileSystemInfos()).Count -eq 3) 'closed-stage'
+              $result.sourceRepeat = $true
+              Need (!$stdout.overflow -and !$stderr.overflow) 'bounded-streams'
+              [byte[]]$ob = [byte[]]::new($stdout.count)
+              [byte[]]$eb = [byte[]]::new($stderr.count)
+              [Array]::Copy($stdout.buffer, $ob, $stdout.count)
+              [Array]::Copy($stderr.buffer, $eb, $stderr.count)
+              $result.stdoutBytes = $ob.Length
+              $result.stderrBytes = $eb.Length
+              $result.stdoutSha = Digest $ob
+              $result.stderrSha = Digest $eb
+              $result.failure = Classify-Child $eb
+              $phase = 'exact-result'
+              $expected = 'FLITZ_MSAA_LIFETIME_R1 child_count_positive=3 child_count_negative=3 ' +
+                  'describe=2 held_rcw=3 owned_hwnd=DESTROYED'
+              $observed = [Text.UTF8Encoding]::new($false, $true).GetString($ob)
+              Need ($result.rc -eq 0 -and $eb.Length -eq 0 -and
+                  ($observed -ceq ($expected + "`n") -or $observed -ceq ($expected + "`r`n"))) 'exact-msaa-marker'
+              $result.state = 'OBSERVED'
+              $result.failure = 'NONE'
+          } catch {
+              $result.state = 'HOLD'
+              $result.failurePredicate = $script:failurePredicate
+              $result.exceptions = Exception-Shape $_.Exception
+          } finally {
+              $result.phase = $phase
+              foreach ($handle in $handles) { $handle.Dispose() }
+              if ($null -ne $child) { $child.Dispose() }
+              Write-Output ('FLITZ_MSAA_LIFETIME_HOSTED_R1 ' +
+                  (ConvertTo-Json -InputObject $result -Depth 5 -Compress))
+          }
+          if ($result.state -cne 'OBSERVED') { exit 78 }
