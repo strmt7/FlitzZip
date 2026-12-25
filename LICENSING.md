@@ -287,3 +287,7 @@ The newly authored original expressions in `src/core/private_neutron_rans_trial.
 ## Original WIM provider-neutral metadata admission
 
 The newly authored original expressions in `src/wim/wim_inventory_admission.hpp`, the corresponding provider-neutral metadata admission changes in `src/wim/wim_adapter.cpp`, and `tests/cpp/test_wim_inventory_admission.cpp` are covered only by the existing original-owner scope, to the extent the project owner holds the applicable rights. The existing WIMLIB provider, its notices, all historical grants and independently applicable terms remain unchanged. This source qualification grants no rights in WIMLIB, Windows imaging APIs, SDKs, formats, patents or third-party components, and does not establish a replacement provider, native runtime or retail distribution qualification.
+
+## Original hosted GitHub remote resolver qualification
+
+The newly authored original expressions in `.github/workflows/github-remote-resolver-qualification.yml`, including the exact original parser candidate and mock fixture, are covered only by the existing original-owner scope to the extent the project owner holds the applicable rights. The hosted runner, stock PowerShell and independently applicable third-party terms remain separate. This does not grant retail rights, authorize credentials, alter existing grants, or assert scanner disposition.
