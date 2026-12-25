@@ -700,8 +700,10 @@ def sdk_selection_record(raw):
         and value["schema"] == "flitz-devskim-sdk-selection/1"
         and value["version"] == "10.0.405"
         and value["version"] == known.SDK_VERSION
-        and all(type(value[name]) is dict and set(value[name]) == {"pin", "stamp"}
-                for name in ("dotnet", "global", "feed_config", "package"))
+        and all(
+            type(value[name]) is dict and set(value[name]) == {"pin", "stamp"}
+            for name in ("dotnet", "global", "feed_config", "package")
+        )
         and type(value["directories"]) is dict
         and set(value["directories"]) == {"context", "feed", "cache"}
     )
@@ -748,19 +750,33 @@ def sdk_selection_observed(temp, package_raw, package_mark):
         need(value[role] == {"pin": pin(raw), "stamp": list(props)})
         if role == "global":
             row = path.lstat()
-            need(raw == SDK_GLOBAL and stamp(row) == props and row.st_uid == os.geteuid()
-                 and stat.S_IMODE(row.st_mode) == 0o600)
+            need(
+                raw == SDK_GLOBAL
+                and stamp(row) == props
+                and row.st_uid == os.geteuid()
+                and stat.S_IMODE(row.st_mode) == 0o600
+            )
         elif role == "dotnet":
             row = path.lstat()
-            need(stamp(row) == props and row.st_uid == 0 and not row.st_mode & 0o7022 and os.access(path, os.X_OK)
-                 and not os.access(path, os.W_OK) and all(not os.access(p, os.W_OK) for p in path.parents))
+            need(
+                stamp(row) == props
+                and row.st_uid == 0
+                and not row.st_mode & 0o7022
+                and os.access(path, os.X_OK)
+                and not os.access(path, os.W_OK)
+                and all(not os.access(p, os.W_OK) for p in path.parents)
+            )
     need(pin(package_raw) == [known.NUPKG_BYTES, known.NUPKG_SHA])
     need(value["package"] == {"pin": pin(package_raw), "stamp": list(package_mark)})
     dirs = {}
     for name, path in (("context", context), ("feed", feed), ("cache", cache)):
         row = path.lstat()
-        need(path.resolve(strict=True) == path and stat.S_ISDIR(row.st_mode)
-             and row.st_uid == os.geteuid() and not row.st_mode & 0o022)
+        need(
+            path.resolve(strict=True) == path
+            and stat.S_ISDIR(row.st_mode)
+            and row.st_uid == os.geteuid()
+            and not row.st_mode & 0o022
+        )
         dirs[name] = [row.st_dev, row.st_ino, row.st_mode, row.st_uid, row.st_gid]
     need(value["directories"] == dirs)
     for name in ("pre", "post"):
@@ -770,8 +786,13 @@ def sdk_selection_observed(temp, package_raw, package_mark):
         need(private_file(probe / "sdk-version.stdout", len(SDK_VERSION_OUT)) == SDK_VERSION_OUT)
         need(private_file(probe / "sdk-version.stderr", 0) == b"")
         command = exact_json(private_file(probe / "sdk-version.command.json", 16384))
-        need(command["label"] == "sdk-version" and command["argv"] == [str(dotnet), "--version"]
-             and command["rc"] == 0 and command["reason"] == "natural" and command["retired"] is True)
+        need(
+            command["label"] == "sdk-version"
+            and command["argv"] == [str(dotnet), "--version"]
+            and command["rc"] == 0
+            and command["reason"] == "natural"
+            and command["retired"] is True
+        )
     return value
 
 
