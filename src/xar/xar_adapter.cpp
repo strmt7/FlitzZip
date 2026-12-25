@@ -10,6 +10,7 @@
 #include "core/resource_limits.hpp"
 #include "core/result.hpp"
 
+#define MINIZ_NO_ZLIB_COMPATIBLE_NAMES
 #include "miniz.h"
 
 #include <algorithm>
@@ -809,13 +810,22 @@ void close_xar_toc_tag(const std::string& name, XarTocParseState& state) {
 // Outputs: Pushes/finalizes bounded context or throws before invalid nesting or duplicate metadata is retained.
 void open_xar_toc_tag(std::string_view tag, const std::string& name, bool self_closing, XarTocParseState& state) {
     validate_xar_toc_open_context(name, self_closing, state);
-    if (name == "checksum" && state.tag_stack.size() == 2U && state.tag_stack.back() == "toc" &&
-        state.metadata.header.checksum_algorithm != xar_detail::ChecksumAlgorithm::None) {
-        if (self_closing || state.metadata.toc_checksum ||
-            parse_xar_checksum_style(xml_attribute(tag, "style")) != state.metadata.header.checksum_algorithm) {
-            throw ArchiveError("XAR TOC checksum declaration is duplicate or invalid");
+    if (name == "checksum" && state.tag_stack.size() == 2U && state.tag_stack.back() == "toc") {
+        const auto algorithm = state.metadata.header.checksum_algorithm;
+        if (algorithm == xar_detail::ChecksumAlgorithm::None) {
+            // An unchecksummed header cannot silently contradict an advertised digest.
+            // Legacy no-checksum archives may omit the style or explicitly use none.
+            const auto style = xml_attribute(tag, "style");
+            if (!style.empty() && parse_xar_checksum_style(style) != algorithm) {
+                throw ArchiveError("XAR TOC checksum style contradicts the archive header");
+            }
+        } else {
+            if (self_closing || state.metadata.toc_checksum ||
+                parse_xar_checksum_style(xml_attribute(tag, "style")) != algorithm) {
+                throw ArchiveError("XAR TOC checksum declaration is duplicate or invalid");
+            }
+            state.metadata.toc_checksum.emplace();
         }
-        state.metadata.toc_checksum.emplace();
     } else if (name == "file") {
         if (state.file_stack.size() >= kMaxArchivePathComponents ||
             state.metadata.entries.size() >= kMaxArchiveEntries) {
@@ -1187,7 +1197,8 @@ ArchiveInventory inspect_xar(const std::filesystem::path& archive_path, const Pr
     const auto source = pin_source_file(archive_path);
     invoke_archive_checkpoint(checkpoint);
     auto metadata = read_xar_metadata(source.path(), source.size(), checkpoint);
-    ArchiveInventory inventory{.archive_bytes = source.size(), .declared_output_bytes = metadata.total_file_bytes};
+    ArchiveInventory inventory{
+        .archive_bytes = source.size(), .declared_output_bytes = metadata.total_file_bytes, .members = {}, .flzip = {}};
     inventory.members.reserve(metadata.entries.size());
     for (auto& entry : metadata.entries) {
         invoke_archive_checkpoint(checkpoint);
