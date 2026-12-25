@@ -22,7 +22,9 @@ python tools/pillow_security_backport.py --archive <absolute-pillow-13.0.0.tar.g
 The tool does not acquire or install a package, run the publisher's source,
 or change the current dependency lock. It verifies the complete immutable
 archive and emits four source roles plus a completion receipt; it does not
-extract the whole archive. A later full, separately qualified wheel build
+extract the whole archive. Receipt schema 2 checks every content extent and
+SHA-256 and records the immutable recipe\'s expected Git native IDs as
+provenance, rather than recalculating a Git object hash. A later full, separately qualified wheel build
 must preserve the full Pillow feature set, its compiled runtime version
 agreement, all applicable license notices, and existing Crawl4AI functionality.
 

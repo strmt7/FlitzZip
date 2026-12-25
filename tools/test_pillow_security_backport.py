@@ -19,9 +19,12 @@ class PillowSecurityBackportTests(unittest.TestCase):
         self.assertEqual(plan["source"]["directories"], 54)
         self.assertEqual(plan["source"]["uncompressedBytes"], 73001167)
         license_path = backport.RECIPE.parent / "LICENSE.txt"
-        self.assertEqual(backport.pin(license_path.read_bytes()), plan["license"])
+        self.assertEqual(
+            backport.content_pin(license_path.read_bytes()), backport.expected_content_pin(plan["license"])
+        )
         fixture = (backport.ROOT / "tools/research/pillow_backport_arithmetic.c").read_bytes()
-        self.assertEqual(backport.pin(fixture), plan["arithmeticFixture"])
+        self.assertEqual(backport.content_pin(fixture), backport.expected_content_pin(plan["arithmeticFixture"]))
+        self.assertEqual(set(backport.content_pin(fixture)), {"bytes", "sha256"})
         self.assertIn(b"INT32_MIN", fixture)
         self.assertIn(b"matrix_operations=131234", fixture)
 
@@ -67,9 +70,13 @@ class PillowSecurityBackportTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 backport.write_overlay(output, {**roles, "../bad": b"bad"}, plan)
             self.assertFalse(output.exists())
-            altered_plan = dict(plan, license=backport.pin(roles["LICENSE"]))
+            altered_plan = dict(plan, license=backport.content_pin(roles["LICENSE"]))
             with self.assertRaises(ValueError):
                 backport.write_overlay(output, roles, altered_plan)
+            self.assertFalse(output.exists())
+            changed_git = dict(plan["license"], git="0" * 40)
+            with self.assertRaises(ValueError):
+                backport.write_overlay(output, roles, dict(plan, license=changed_git))
             self.assertFalse(output.exists())
             private = output.parent / "owned"
             backport.write_exclusive(private, b"authored test bytes")
