@@ -109,8 +109,8 @@ jobs:
               "test_names_and_file_prefixes_refused",
               "test_owner_manual_dispatch_metadata",
               "test_prior_actual_selected_lock_reconstruction",
-              "test_regenerated_record_execute_class_is_not_wheel_input_mode",
               "test_record_coverage_and_digest",
+              "test_regenerated_record_execute_class_is_not_wheel_input_mode",
               "test_route_admission_without_network",
               "test_windows_live_scope_refused_before_any_host_or_publisher_access"
           ]
