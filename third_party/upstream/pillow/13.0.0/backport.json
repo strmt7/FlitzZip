@@ -1,0 +1,84 @@
+{
+  "schema": 1,
+  "project": "Pillow",
+  "upstreamVersion": "13.0.0",
+  "localVersion": "13.0.0+flitzzip.security1",
+  "releaseCommit": "293218ad059d994baf1777d882911bed6a49704a",
+  "fixCommit": "f1d7ae17507a9131ee5f7599dd045a6ef4d40e08",
+  "fixPR": 10641,
+  "advisory": "GHSA-rr9w-vmjp-9cg9",
+  "cve": "CVE-2026-137940",
+  "source": {
+    "filename": "pillow-13.0.0.tar.gz",
+    "url": "https://files.pythonhosted.org/packages/ce/a4/9cc30690a394a8305e8be4c9036aa16d0dfddadd09079860b582f562496d/pillow-13.0.0.tar.gz",
+    "bytes": 47058631,
+    "sha256": "cdcd1ba258178f7356d74170c9a81ba4eab6a5d55748bc402a5a2a6fe6be3510",
+    "blake2b256": "cea49cc30690a394a8305e8be4c9036aa16d0dfddadd09079860b582f562496d",
+    "regularFiles": 1728,
+    "directories": 54,
+    "uncompressedBytes": 73001167
+  },
+  "license": {
+    "bytes": 1457,
+    "sha256": "15181e7363dca9aed78b79bebebc7fde7f1814b8bd311ea3b87ae8ccadfc185b",
+    "git": "c011511a4ab6bd2bc901608e6b4c0fad95fc410f"
+  },
+  "changes": [
+    {
+      "path": "src/_imagingmath.c",
+      "old": {
+        "bytes": 9569,
+        "sha256": "ec159e5f604c49120db05879aecb50bf18e69a9ec71e1d765fb2315cfe5712a9",
+        "git": "3181bca222b9860fa0434608f95eb06578152bc1"
+      },
+      "next": {
+        "bytes": 9687,
+        "sha256": "d697d3af7939a965bd9d1d8778b4e5a65d9393cbaa9b74f8146e1f6a3de7d1dc",
+        "git": "75565fa37d600e1e13cd47b9982ecbd3b8a39074"
+      },
+      "oldText": "#define DIV_I(type, v1, v2) ((v2) != 0) ? (v1) / (v2) : 0\n#define DIV_F(type, v1, v2) ((v2) != 0.0F) ? (v1) / (v2) : 0.0F\n\n#define MOD_I(type, v1, v2) ((v2) != 0) ? (v1) % (v2) : 0\n#define MOD_F(type, v1, v2) ((v2) != 0.0F) ? fmod((v1), (v2)) : 0.0F\n",
+      "newText": "/* Handle potential overflow of INT32_MIN / -1 */\n#define DIV_I(type, v1, v2) \\\n    ((v2) == 0) ? 0 : ((v2) == -1 && (v1) == INT32_MIN) ? INT32_MIN : (v1) / (v2)\n#define DIV_F(type, v1, v2) ((v2) == 0.0F) ? 0.0F : (v1) / (v2)\n\n#define MOD_I(type, v1, v2) ((v2) == 0 || (v2) == -1) ? 0 : (v1) % (v2)\n#define MOD_F(type, v1, v2) ((v2) == 0.0F) ? 0.0F : fmod((v1), (v2))\n"
+    },
+    {
+      "path": "Tests/test_imagemath_lambda_eval.py",
+      "old": {
+        "bytes": 15319,
+        "sha256": "1132d404587303a603426713579428f5a6b38540afa2b31aaa62394320ae0253",
+        "git": "323e686fda32059f4871344076a0415faa79ceeb"
+      },
+      "next": {
+        "bytes": 15727,
+        "sha256": "8290812cf8b36c3bd5dea0fb49f0768d475a9d24627d85e8c9c4dc591ef450d3",
+        "git": "f0d8df2f61255c6b053d432803b04c86992c2c91"
+      },
+      "oldText": "        == \"I 0\"\n    )\n\n\ndef test_bitwise_invert() -> None:\n    assert pixel(ImageMath.lambda_eval(lambda args: ~args[\"Z\"], Z=Z)) == \"I -1\"\n    assert pixel(ImageMath.lambda_eval(lambda args: ~args[\"A\"], A=A)) == \"I -2\"\n    assert pixel(ImageMath.lambda_eval(lambda args: ~args[\"B\"], B=B)) == \"I -3\"\n",
+      "newText": "        == \"I 0\"\n    )\n\n\ndef test_binary_int32_min() -> None:\n    # INT32_MIN / -1 does not fit in 32 bits\n    M = Image.new(\"I\", (1, 1), -(2**31))\n    N = Image.new(\"I\", (1, 1), -1)\n    assert (\n        pixel(ImageMath.lambda_eval(lambda args: args[\"M\"] / args[\"N\"], M=M, N=N))\n        == \"I -2147483648\"\n    )\n    assert (\n        pixel(ImageMath.lambda_eval(lambda args: args[\"M\"] % args[\"N\"], M=M, N=N))\n        == \"I 0\"\n    )\n\n\ndef test_bitwise_invert() -> None:\n    assert pixel(ImageMath.lambda_eval(lambda args: ~args[\"Z\"], Z=Z)) == \"I -1\"\n    assert pixel(ImageMath.lambda_eval(lambda args: ~args[\"A\"], A=A)) == \"I -2\"\n    assert pixel(ImageMath.lambda_eval(lambda args: ~args[\"B\"], B=B)) == \"I -3\"\n"
+    },
+    {
+      "path": "src/PIL/_version.py",
+      "old": {
+        "bytes": 87,
+        "sha256": "10a1ea208d5c54ec96416511a6a6811a1da3d97ce2bad18c4f2fe9d73e71dbad",
+        "git": "0c358640935273e55b39c88638970c35b22a49da"
+      },
+      "next": {
+        "bytes": 106,
+        "sha256": "c6839ee3f9b4b07fcbeb8b52855c579781fc9a6f6d26be71dea3d4aa60aaa085",
+        "git": "b79515f6e83bc7f0fa0a4928baf8e7f79078459c"
+      },
+      "oldText": "__version__ = \"13.0.0\"",
+      "newText": "__version__ = \"13.0.0+flitzzip.security1\""
+    }
+  ],
+  "arithmeticFixture": {
+    "bytes": 2721,
+    "sha256": "ed36f4250ea74dc74f9084e51a0949e3c914439b23feb957d341f98cfe227f1a",
+    "git": "e0959fc3f64d73c422029ab8c661077532345004"
+  },
+  "operatorBlock": {
+    "bytes": 184,
+    "sha256": "3db4ff7d25b3872d02c7ae27034d2dbe3262b51d614ca9e3cd62cfc07b57e18c",
+    "git": "b5811439f2f17d7e70ac10d3c3a9f558b0b6de73"
+  },
+  "state": "SOURCE_OVERLAY_ONLY; NO_WHEEL_OR_LOCK_ACTIVATION"
+}

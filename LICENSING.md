@@ -199,3 +199,23 @@ hashes, standard facts, tools, GitHub Actions, runner services or independent
 grants. It does not activate a production scanner, grant third-party rights,
 assert commercial distribution eligibility or qualify any native runtime.
 Existing licenses and third-party terms remain unchanged.
+
+## Original Pillow source-overlay qualification source
+
+Under the existing Flitz original-owner licensing terms, Efstratios Mitridis
+makes available only the newly authored, copyrightable original expression
+that he owns in the following exact development-only files:
+
+- `tools/pillow_security_backport.py`
+- `tools/test_pillow_security_backport.py`
+- `tools/research/pillow_backport_arithmetic.c` (original fixture only)
+- `third_party/upstream/pillow/13.0.0/backport.json` (original arrangement only)
+- `third_party/upstream/pillow/13.0.0/README.md` (original expression only)
+
+The upstream Pillow MIT-CMU notice is preserved in
+`third_party/upstream/pillow/13.0.0/LICENSE.txt`. The upstream C
+operator definitions and patch text retain that publisher license. This
+addition does not relicense upstream or derived material, publisher packages,
+hashes, standard facts, tools or independent historical grants, or authorize
+distribution or activation of a product or dependency wheel. Existing AGPL,
+MIT and all other independently applicable terms remain unchanged.
