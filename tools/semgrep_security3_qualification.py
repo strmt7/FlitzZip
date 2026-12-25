@@ -1039,6 +1039,10 @@ PIP_CHECK_FRAMES = {
     "verify_stdlib",
     "require",
     "install_pip_path",
+    "metadata_source_pins",
+    "metadata_package_set",
+    "metadata_site_admission",
+    "publisher_metadata_check",
     "<module>",
 }
 PIP_CHECK_MESSAGES = {
@@ -1053,6 +1057,26 @@ PIP_CHECK_MESSAGES = {
     "denied optional IPv6 disabled": "optional-ipv6",
     "[Errno 13] candidate import denied during metadata-only check": "candidate-import-attempt",
     "[Errno 13] offline target operation denied": "offline-audit",
+    "exact publisher metadata source pin shape": "publisher-source-pin-shape",
+    "exact publisher metadata source size": "publisher-source-size",
+    "exact publisher metadata source digest": "publisher-source-digest",
+    "bounded installed metadata expected roster": "metadata-expected-roster",
+    "exact installed metadata name and version": "metadata-name-version",
+    "exact installed metadata directory": "metadata-directory",
+    "exact installed metadata dir-info role": "metadata-dist-info",
+    "installed metadata requirements and tags": "metadata-requirements-tags",
+    "complete installed metadata exact package roster": "metadata-package-roster",
+    "exact owned metadata site": "metadata-site",
+    "no legacy editable or egg metadata forwarding": "metadata-legacy-forwarding",
+    "exact immediate installed dist-info count": "metadata-dist-info-count",
+    "candidate site absent from every import path": "metadata-import-path",
+    "exact selected installed metadata candidates": "metadata-expected-count",
+    "exact publisher API origin": "publisher-api-origin",
+    "exact stock CP314 publisher importlib metadata backend": "publisher-metadata-backend",
+    "exact actual selected metadata count": "metadata-actual-count",
+    "same exact installed metadata and actual tag scope": "metadata-tag-scope",
+    "only actual selected metadata check results": "metadata-result-roster",
+    "publisher metadata input path and source closure": "metadata-post-closure",
 }
 
 
@@ -1660,7 +1684,7 @@ PIP_METADATA_SOURCES = {
     ),
     "pip/_internal/metadata/importlib/_dists.py": (
         8979,
-        "6ebef758295fc6787b64eee5b5b88f391cb7a135e9d6f3f9681ddafaef8e12",
+        "6ebef758295fc6787b64eee5b5b5b88f391cb7a135e9d6f3f9681ddafaef8e12",
     ),
     "pip/_internal/metadata/base.py": (26627, "248afc8e10205cf67a1f911350c49f9bce9931c31e017268f0ea58ddbe0666ee"),
     "pip/_vendor/packaging/tags.py": (38314, "63e2b042311534c715024f25844daf9a52666cea3ce1e45ad28e9a2a614d6618"),
@@ -1672,6 +1696,15 @@ def metadata_source_pins(wheel):
     rows = {}
     with zipfile.ZipFile(wheel) as archive:
         for name, pin in sorted(PIP_METADATA_SOURCES.items()):
+            require(
+                type(pin) is tuple
+                and len(pin) == 2
+                and type(pin[0]) is int
+                and pin[0] > 0
+                and type(pin[1]) is str
+                and re.fullmatch(r"[a-f0-9]{64}", pin[1]) is not None,
+                "exact publisher metadata source pin shape",
+            )
             info = archive.getinfo(name)
             require(info.file_size == pin[0], "exact publisher metadata source size")
             raw = archive.read(info)

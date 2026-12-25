@@ -65,14 +65,14 @@ jobs:
 
           ROLES = {
               "tools/semgrep_security3_qualification.py": [
-                  124216,
-                  "c45d392fcea4c970a120ea6d4d38bba7c9c42f1732e7958c836def6d44fdcb48",
-                  "76efe97630f80cd3af8db9c8ac10647752f1bed1"
+                  126172,
+                  "ac506d6d1bb8a6a8d361a20bf4358e0315fe96a08b2224d6eba71d5e7dc598dc",
+                  "dbdd6699b40788787f6d84cd63d6ba8c2a61fc6e"
               ],
               "tools/test_semgrep_security3_qualification.py": [
-                  26168,
-                  "88eac595c803e3d81e38bfcb9b511d9cef061473ea551e958bc98bdc33c1a33f",
-                  "8410aff9bd74ddc9ca7ed550fa340f4e60017f8e"
+                  29229,
+                  "986428a3babba903cedcea55fc86425bcfeefc6026181058b756bf88bfca7589",
+                  "bb321c95abb11e30ced42d9fddd531d2e382f1fd"
               ],
               "tools/semgrep_security3_wcmatch_probe.py": [
                   7836,
@@ -309,13 +309,20 @@ jobs:
               need(type(row["no_broken_marker"]) is bool and type(row["frames_truncated"]) is bool
                    and type(row["actor_frames"]) is list and len(row["actor_frames"]) <= 16)
               frames = {"main", "child_mode", "metadata_only_guard", "verify", "finish", "audit", "audit_finished",
-                        "verify_stdlib", "require", "install_pip_path", "<module>"}
+                        "verify_stdlib", "require", "install_pip_path", "<module>",
+                        "metadata_source_pins", "metadata_package_set", "metadata_site_admission", "publisher_metadata_check"}
               for frame in row["actor_frames"]:
                   need(type(frame) is list and len(frame) == 2 and type(frame[0]) is int and 1 <= frame[0] <= 999999
                        and type(frame[1]) is str and frame[1] in frames)
               predicates = {"candidate-module", "candidate-import-attempt", "candidate-root-roster",
                             "metadata-location", "pip-return", "offline-audit", "stdlib-repeat",
-                            "venv-environment", "optional-ipv6"}
+                            "venv-environment", "optional-ipv6",
+                            "publisher-source-pin-shape", "publisher-source-size", "publisher-source-digest",
+                            "metadata-expected-roster", "metadata-name-version", "metadata-directory", "metadata-dist-info",
+                            "metadata-requirements-tags", "metadata-package-roster", "metadata-site", "metadata-legacy-forwarding",
+                            "metadata-dist-info-count", "metadata-import-path", "metadata-expected-count", "publisher-api-origin",
+                            "publisher-metadata-backend", "metadata-actual-count", "metadata-tag-scope", "metadata-result-roster",
+                            "metadata-post-closure"}
               need(type(row["known_predicates"]) is list and len(row["known_predicates"]) <= len(predicates)
                    and all(type(value) is str and value in predicates for value in row["known_predicates"])
                    and len(set(row["known_predicates"])) == len(row["known_predicates"]))
