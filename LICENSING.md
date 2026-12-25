@@ -316,11 +316,9 @@ The newly authored original expressions in `src/core/private_neutron_rans_encode
 
 The newly authored original expressions in `tools/msi_development_database.psm1`, `tools/test_msi_development_database.ps1`, the narrowly scoped synthetic readback additions in `tools/msi_database.psm1`, and `.github/workflows/msi-development-database.yml` are covered only by the existing original-owner scope to the extent the project owner holds the applicable rights. The Windows Installer platform, COM interfaces, MSI format and documentation, Windows hosted runner, stock PowerShell, existing WiX path and independently applicable third-party terms remain separate. This does not alter prior grants, authorize installation or signing, establish product installer parity, retail rights or commercial clearance, or permit a distribution prerequisite or fee.
 
-
 ## Original private context-range CPU row provider
 
 The newly authored original expressions in the row-provider seam of `tools/research/original_codec_reference/direct_context_range_reference.hpp`, the separate `direct_context_range_cpu_provider.hpp` and `direct_context_range_cpu_provider_tests.cpp`, and corresponding research documentation are covered only by the existing original-owner scope to the extent the project owner holds the applicable rights. The earlier reference source and private frame grammars, existing stock reader, notices and grants remain unchanged. This standalone qualification does not assign an archive method or version, activate a production writer or device, grant rights over independently applicable patents or dependencies, or establish commercial clearance.
-
 
 ## Original stock WIM metadata comparator
 
