@@ -83,7 +83,12 @@ function Add-FlitzMsiDevelopmentTable {
 }
 
 function Set-FlitzMsiDevelopmentSummary {
+    [CmdletBinding(SupportsShouldProcess=$true, ConfirmImpact='Medium')]
     param([object]$Database, [string]$PackageCode)
+    if (-not $PSCmdlet.ShouldProcess('Set summary metadata on the admitted synthetic MSI database',
+        'Set summary metadata on the admitted synthetic MSI database?', 'Flitz synthetic MSI development')) {
+        return $false
+    }
     $summary = $null
     try {
         $summary = $Database.GetType().InvokeMember('SummaryInformation', 'GetProperty', $null, $Database, @([int]16))
@@ -109,6 +114,7 @@ function Set-FlitzMsiDevelopmentSummary {
     } finally {
         if ($summary) { $null = [Runtime.InteropServices.Marshal]::FinalReleaseComObject($summary) }
     }
+    return $true
 }
 
 function Assert-FlitzMsiDevelopmentRoot {
@@ -137,12 +143,16 @@ function Get-FlitzMsiDevelopmentGuid {
 }
 
 function New-FlitzMsiDevelopmentDatabase {
-    [CmdletBinding()]
+    [CmdletBinding(SupportsShouldProcess=$true, ConfirmImpact='Medium')]
     param([Parameter(Mandatory)][string]$Root)
     Assert-FlitzMsiDevelopmentRoot -Root $Root
     if ($env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or -not $IsWindows -or
         [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne [Runtime.InteropServices.Architecture]::X64) {
         throw 'Development MSI authoring requires a standard hosted Windows x64 environment.'
+    }
+    if (-not $PSCmdlet.ShouldProcess('Create two owned synthetic MSI development database fixtures',
+        'Create two owned synthetic MSI development database fixtures?', 'Flitz synthetic MSI development')) {
+        return
     }
     $family = Get-FlitzMsiDevelopmentGuid
     $components = @(Get-FlitzMsiDevelopmentGuid; Get-FlitzMsiDevelopmentGuid; Get-FlitzMsiDevelopmentGuid)
@@ -156,7 +166,7 @@ function New-FlitzMsiDevelopmentDatabase {
         $packageCode = Get-FlitzMsiDevelopmentGuid
         $version = "$generation.0.0"
         $folder = Join-Path $Root "v$generation"
-        $null = New-Item -ItemType Directory -Path $folder -ErrorAction Stop
+        $null = New-Item -ItemType Directory -Path $folder -ErrorAction Stop -Confirm:$false
         $payloadPath = Join-Path $folder 'payload.txt'
         $payload = [Text.Encoding]::ASCII.GetBytes("Flitz inert fixture generation $generation." + [char]10)
         $stream = [IO.File]::Open($payloadPath, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
@@ -270,7 +280,9 @@ function New-FlitzMsiDevelopmentDatabase {
                 @{ Values = @('PublishProduct', $null, [int]6400) }
                 @{ Values = @('InstallFinalize', $null, [int]6600) }
             )
-            Set-FlitzMsiDevelopmentSummary -Database $database -PackageCode $packageCode
+            if (-not (Set-FlitzMsiDevelopmentSummary -Database $database -PackageCode $packageCode -Confirm:$false)) {
+                throw 'Development MSI summary change was not admitted.'
+            }
             $null = $database.GetType().InvokeMember('Commit', 'InvokeMethod', $null, $database, $null)
         } finally {
             foreach ($owner in @($database, $installer)) {

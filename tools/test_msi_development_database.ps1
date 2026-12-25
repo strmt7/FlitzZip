@@ -33,15 +33,15 @@ function Get-DevelopmentMsiFailure {
         '11' = 'ViewOpen'; '13' = 'ViewExecuteNoRecord'; '18' = 'RecordCreate'; '19' = 'RecordCreate'
         '24' = 'RecordIntegerData'; '25' = 'RecordIntegerData'; '27' = 'RecordStringData'; '28' = 'RecordStringData'
         '31' = 'ViewExecuteRecord'; '34' = 'RecordRelease'; '36' = 'ViewClose'; '37' = 'ViewRelease'
-        '89' = 'SummaryOpen'; '105' = 'SummaryProperty'; '106' = 'SummaryProperty'; '108' = 'SummaryPersist'
-        '110' = 'SummaryRelease'; '169' = 'InstallerCreate'; '171' = 'DatabaseOpen'; '172' = 'DatabaseOpen'
-        '274' = 'DatabaseCommit'; '277' = 'OwnerRelease'
+        '94' = 'SummaryOpen'; '110' = 'SummaryProperty'; '111' = 'SummaryProperty'; '113' = 'SummaryPersist'
+        '115' = 'SummaryRelease'; '179' = 'InstallerCreate'; '181' = 'DatabaseOpen'; '182' = 'DatabaseOpen'
+        '286' = 'DatabaseCommit'; '289' = 'OwnerRelease'
     }
     $tableLines = [ordered]@{
-        '173' = 'Property'; '184' = 'Directory'; '191' = 'Component'; '196' = 'Feature'
-        '201' = 'FeatureComponents'; '206' = 'File'; '209' = 'Media'; '212' = 'Registry'; '216' = 'Shortcut'
-        '220' = 'Upgrade'; '224' = 'LaunchCondition'; '227' = 'AppSearch'; '230' = 'Signature'
-        '231' = 'RegLocator'; '234' = 'CustomAction'; '237' = 'InstallUISequence'; '247' = 'InstallExecuteSequence'
+        '183' = 'Property'; '194' = 'Directory'; '201' = 'Component'; '206' = 'Feature'
+        '211' = 'FeatureComponents'; '216' = 'File'; '219' = 'Media'; '222' = 'Registry'; '226' = 'Shortcut'
+        '230' = 'Upgrade'; '234' = 'LaunchCondition'; '237' = 'AppSearch'; '240' = 'Signature'
+        '241' = 'RegLocator'; '244' = 'CustomAction'; '247' = 'InstallUISequence'; '257' = 'InstallExecuteSequence'
     }
     $stack = [string]$Failure.ScriptStackTrace
     $stackTruncated = $stack.Length -gt 16384
@@ -134,8 +134,19 @@ function Get-DevelopmentMsiFilePin {
 $temp = (Get-Item -LiteralPath $env:RUNNER_TEMP).FullName
 $root = Join-Path $temp ('flitz-msi-contract-' + [Guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Path $root
-Assert-DevelopmentMsiRejected { New-FlitzMsiDevelopmentDatabase -Root $temp } 'fresh owned empty'
-try { $items = @(New-FlitzMsiDevelopmentDatabase -Root $root) }
+Assert-DevelopmentMsiRejected { New-FlitzMsiDevelopmentDatabase -Root $temp -Confirm:$false } 'fresh owned empty'
+$preview = @(New-FlitzMsiDevelopmentDatabase -Root $root -WhatIf -Confirm:$false)
+Assert-DevelopmentMsi ($preview.Count -eq 0 -and
+    @([IO.Directory]::EnumerateFileSystemEntries($root)).Count -eq 0) 'outer WhatIf leaves root empty'
+$authorModule = @(Get-Module -Name 'msi_development_database')
+Assert-DevelopmentMsi ($authorModule.Count -eq 1 -and
+    $authorModule[0].Path -ceq (Join-Path $PSScriptRoot 'msi_development_database.psm1')) 'exact private author module'
+$summaryPreview = & ($authorModule[0]) {
+    Set-FlitzMsiDevelopmentSummary -Database $null -PackageCode '{00000000-0000-0000-0000-000000000000}' -WhatIf -Confirm:$false
+}
+Assert-DevelopmentMsi ($summaryPreview -is [bool] -and -not $summaryPreview -and
+    @([IO.Directory]::EnumerateFileSystemEntries($root)).Count -eq 0) 'summary WhatIf refuses before COM'
+try { $items = @(New-FlitzMsiDevelopmentDatabase -Root $root -Confirm:$false) }
 catch {
     $observed = Get-DevelopmentMsiFailure -Failure $_
     Write-Output ('FLITZ_MSI_DEVELOPMENT_COM_HOLD ' + (ConvertTo-Json -InputObject $observed -Depth 6 -Compress))
@@ -204,11 +215,11 @@ foreach ($fixture in $items) {
     $results += [ordered]@{ generation = $fixture.generation; version = $fixture.version; database = $after;
         payload = (Get-DevelopmentMsiFilePin -Path $fixture.payload); tables = $expectedCounts.Count }
 }
-Assert-DevelopmentMsiRejected { New-FlitzMsiDevelopmentDatabase -Root $root } 'fresh owned empty'
+Assert-DevelopmentMsiRejected { New-FlitzMsiDevelopmentDatabase -Root $root -Confirm:$false } 'fresh owned empty'
 Assert-DevelopmentMsi (@([IO.Directory]::EnumerateFileSystemEntries($root)).Count -eq 2) 'closed two fixture directories'
 foreach ($folder in @('v1', 'v2')) {
     $names = @(Get-ChildItem -LiteralPath (Join-Path $root $folder) | Select-Object -ExpandProperty Name | Sort-Object)
     Assert-DevelopmentMsi (($names -join '|') -ceq 'fixture.msi|payload.txt') 'closed two exact package roles'
 }
 Write-Output ('FLITZ_MSI_DEVELOPMENT_DATABASE ' + ([ordered]@{ state = 'OBSERVED_TWO_STOCK_DATABASES';
-    packages = $results; install = 'NO'; signing = 'NO'; wix = 'NO'; retail = 'UNASSESSED' } | ConvertTo-Json -Depth 6 -Compress))
+    packages = $results; preview = 'TWO_REFUSALS_NO_MUTATION'; install = 'NO'; signing = 'NO'; wix = 'NO'; retail = 'UNASSESSED' } | ConvertTo-Json -Depth 6 -Compress))
