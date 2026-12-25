@@ -33,7 +33,9 @@ APP_ID = "FlitzZip"
 PRODUCT_VERSION = "0.8.0"
 FOUNDATION = "http://schemas.microsoft.com/appx/manifest/foundation/windows10"
 UAP = "http://schemas.microsoft.com/appx/manifest/uap/windows10"
+UAP3 = UAP + "/3"
 UAP10 = UAP + "/10"
+DESKTOP = "http://schemas.microsoft.com/appx/manifest/desktop/windows10"
 RESCAP = FOUNDATION + "/restrictedcapabilities"
 MAX_ENTRIES = 8192
 MAX_DEPTH = 16
@@ -443,13 +445,15 @@ def version_hold(who: dict, policy: dict) -> str:
 def render_manifest(who: dict) -> bytes:
     ET.register_namespace("", FOUNDATION)
     ET.register_namespace("uap", UAP)
+    ET.register_namespace("uap3", UAP3)
     ET.register_namespace("uap10", UAP10)
+    ET.register_namespace("desktop", DESKTOP)
     ET.register_namespace("rescap", RESCAP)
 
     def tag(local: str, ns: str = FOUNDATION) -> str:
         return f"{{{ns}}}{local}"
 
-    package = ET.Element(tag("Package"), {"IgnorableNamespaces": "uap uap10 rescap"})
+    package = ET.Element(tag("Package"), {"IgnorableNamespaces": "uap uap3 uap10 desktop rescap"})
     ET.SubElement(
         package,
         tag("Identity"),
@@ -500,6 +504,20 @@ def render_manifest(who: dict) -> bytes:
             "Square44x44Logo": "resources\\brand\\msix\\Square44x44Logo.png",
         },
     )
+    # A separate desktop extension targets the already required CLI binary.
+    # This declares a package alias; no registry write or activation occurs.
+    extensions = ET.SubElement(app, tag("Extensions"))
+    cli = ET.SubElement(
+        extensions,
+        tag("Extension", UAP3),
+        {
+            "Category": "windows.appExecutionAlias",
+            "Executable": CLI.replace("/", "\\"),
+            "EntryPoint": "Windows.FullTrustApplication",
+        },
+    )
+    alias = ET.SubElement(cli, tag("AppExecutionAlias", UAP3))
+    ET.SubElement(alias, tag("ExecutionAlias", DESKTOP), {"Alias": CLI.rsplit("/", 1)[-1]})
     ET.indent(package, space="  ")
     return ET.tostring(package, encoding="utf-8", xml_declaration=True) + b"\n"
 

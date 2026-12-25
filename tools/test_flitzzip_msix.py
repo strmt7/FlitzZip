@@ -191,10 +191,12 @@ class MsixDevelopmentTests(unittest.TestCase):
         root = ET.fromstring(output["manifest_xml"])
         f = "{" + msix.FOUNDATION + "}"
         u = "{" + msix.UAP + "}"
+        u3 = "{" + msix.UAP3 + "}"
         u10 = "{" + msix.UAP10 + "}"
+        desktop = "{" + msix.DESKTOP + "}"
         rc = "{" + msix.RESCAP + "}"
         self.assertEqual(root.tag, f + "Package")
-        self.assertEqual(root.attrib, {"IgnorableNamespaces": "uap uap10 rescap"})
+        self.assertEqual(root.attrib, {"IgnorableNamespaces": "uap uap3 uap10 desktop rescap"})
         self.assertEqual(
             [x.tag for x in root],
             [
@@ -241,13 +243,38 @@ class MsixDevelopmentTests(unittest.TestCase):
                 u10 + "TrustLevel": "mediumIL",
             },
         )
-        self.assertEqual([x.tag for x in app], [u + "VisualElements"])
+        self.assertEqual([x.tag for x in app], [u + "VisualElements", f + "Extensions"])
         self.assertEqual(app[0].attrib["Square44x44Logo"], "resources\\brand\\msix\\Square44x44Logo.png")
         self.assertEqual(app[0].attrib["Square150x150Logo"], "resources\\brand\\msix\\Square150x150Logo.png")
+        extensions = app[1]
+        self.assertEqual(extensions.attrib, {})
+        self.assertEqual([x.tag for x in extensions], [u3 + "Extension"])
+        cli = extensions[0]
+        self.assertEqual(
+            cli.attrib,
+            {
+                "Category": "windows.appExecutionAlias",
+                "Executable": "bin\\flitzzip_cli.exe",
+                "EntryPoint": "Windows.FullTrustApplication",
+            },
+        )
+        self.assertEqual([x.tag for x in cli], [u3 + "AppExecutionAlias"])
+        self.assertEqual(cli[0].attrib, {})
+        self.assertEqual([x.tag for x in cli[0]], [desktop + "ExecutionAlias"])
+        self.assertEqual(cli[0][0].attrib, {"Alias": "flitzzip_cli.exe"})
+        self.assertEqual(len(cli[0][0]), 0)
         inventory = self.fresh_inventory()
         self.assertEqual(output["inventory_sha256"], sha(msix.json_bytes(inventory)))
         self.assertEqual(output["file_count"], len(inventory["files"]))
         self.assertEqual(output["total_bytes"], sum(row["bytes"] for row in inventory["files"]))
+
+    def test_cli_alias_payload_cannot_be_omitted(self) -> None:
+        manifest = self.validate()["manifest_xml"]
+        self.assertIn('Executable="bin\\flitzzip_cli.exe"', manifest)
+        self.assertIn('Alias="flitzzip_cli.exe"', manifest)
+        original = self.root / "bin/flitzzip_cli.exe"
+        original.unlink()
+        self.assert_hold("required installed application or logo missing")
 
     def test_inventory_complete_sorted_deterministic(self) -> None:
         first, _ = msix.observe(self.root)
