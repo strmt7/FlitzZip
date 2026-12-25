@@ -529,28 +529,39 @@ jobs:
               if not ok:
                   raise ValueError("fixed DevSkim SDK selection admission")
 
+          probe_phase, failure = "unassessed", "arguments"
           try:
               phase, context, feed, cache = sys.argv[1:]
               need(phase in ("pre", "post"))
+              probe_phase = phase
+              failure = "workspace"
               context, feed, cache = map(Path, (context, feed, cache))
               root, temp = Path(os.environ["GITHUB_WORKSPACE"]), Path(os.environ["RUNNER_TEMP"])
               need(root == Path.cwd() == root.resolve(strict=True) and temp == temp.resolve(strict=True)
                    and not temp.is_relative_to(root) and not root.is_relative_to(temp))
+              failure = "private-paths"
               need(context == temp / "devskim-sdk-context" and feed == temp / "devskim-feed"
                    and cache == temp / "devskim-packages")
+              failure = "dotnet-root-and-cache"
               need(os.environ.get("DOTNET_ROOT") == "/usr/share/dotnet" and os.environ.get("NUGET_PACKAGES") == str(cache))
+              failure = "dotnet-root-x64"
               need(os.environ.get("DOTNET_ROOT_X64") in (None, "/usr/share/dotnet"))
+              failure = "resolver-environment"
               need(not {"MSBuildSDKsPath", "DOTNET_MSBUILD_SDK_RESOLVER_SDKS_DIR", "DOTNET_MSBUILD_SDK_RESOLVER_SDKS_VER",
                         "DOTNET_MSBUILD_SDK_RESOLVER_CLI_DIR", "DOTNET_HOST_PATH", "DOTNET_ROLL_FORWARD"} & set(os.environ))
+              failure = "known-source-import"
               sys.path.insert(0, str(root / "tools" / "devskim_qualification"))
               import devskim_known_hosted_actor as known
+              failure = "declared-package-and-sdk"
               need(known.SDK_VERSION == "10.0.405" and os.environ.get("DEVSKIM_VERSION") == known.PACKAGE_VERSION
                    and os.environ.get("DEVSKIM_NUPKG_BYTES") == str(known.NUPKG_BYTES)
                    and os.environ.get("DEVSKIM_NUPKG_SHA256") == known.NUPKG_SHA)
               target = temp / "devskim"
               if phase == "pre":
+                  failure = "target-absence"
                   need(not os.path.lexists(target))
               else:
+                  failure = "target-identity"
                   row = target.lstat()
                   need(target.resolve(strict=True) == target and stat.S_ISDIR(row.st_mode)
                        and row.st_uid == os.geteuid() and not row.st_mode & 0o022)
@@ -586,56 +597,96 @@ jobs:
                   return (count, state.hexdigest()), b"".join(parts) if collect else None, stamp(row)
 
               def identity():
+                  global failure
+                  caller_failure = failure
                   dirs = {}
                   for name, path in (("context", context), ("feed", feed), ("cache", cache)):
+                      failure = "identity-directory-" + name
                       row = path.lstat()
                       need(path.resolve(strict=True) == path and stat.S_ISDIR(row.st_mode)
                            and row.st_uid == os.geteuid() and not row.st_mode & 0o022)
                       dirs[name] = [row.st_dev, row.st_ino, row.st_mode, row.st_uid, row.st_gid]
+                  failure = "identity-context-mode"
                   need(stat.S_IMODE(context.lstat().st_mode) == 0o700)
                   files = {}
                   for name, path, maximum in (
                       ("dotnet", dotnet, 32 * 1024 * 1024), ("global", context / "global.json", len(expected)),
                       ("feed_config", feed / "NuGet.Config", 4096), ("package", feed / known.NUPKG_NAME, known.NUPKG_BYTES),
                   ):
+                      failure = "identity-file-" + name
                       row = path.lstat()
                       need(path.resolve(strict=True) == path and stat.S_ISREG(row.st_mode) and row.st_nlink == 1
                            and not row.st_mode & 0o7022 and 0 <= row.st_size <= maximum)
+                      failure = "identity-held-" + name
                       ident, raw, props = read_local(path, maximum, name == "global")
                       need(stamp(row) == props == stamp(path.lstat()))
                       files[name] = {"pin": list(ident), "stamp": props}
                       if name == "dotnet":
+                          failure = "identity-dotnet-authority"
                           need(row.st_uid == 0 and not os.access(path, os.W_OK) and os.access(path, os.X_OK)
                                and all(not os.access(p, os.W_OK) for p in path.parents))
+                          failure = "identity-dotnet-elf"
                           known.elf_x64(path)
                           need(stamp(row) == stamp(path.lstat()))
                       elif name == "global":
+                          failure = "identity-global-body"
                           need(raw == expected and row.st_uid == os.geteuid() and stat.S_IMODE(row.st_mode) == 0o600)
                       elif name == "package":
+                          failure = "identity-package-pin"
                           need(ident == (known.NUPKG_BYTES, known.NUPKG_SHA))
+                  failure = caller_failure
                   return {"schema": "flitz-devskim-sdk-selection/1", "version": "10.0.405",
                           **files, "directories": dirs}
 
+              failure = "identity-before"
               before = identity()
+              failure = "private-probe-directory"
               private = context / phase
               private.mkdir(mode=0o700)
               known.RECEIPT_ROOT = private
               commands = []
               env = dict(os.environ)
               env["PWD"] = str(context)
+              failure = "sdk-version-child"
               out, err = known.run("sdk-version", [dotnet, "--version"], context, env, commands, 30)
-              need(out == b"10.0.405\n" and not err and identity() == before and len(commands) == 1)
+              failure = "sdk-version-output"
+              need(out == b"10.0.405\n")
+              failure = "sdk-version-stderr"
+              need(not err)
+              failure = "sdk-version-identity-repeat"
+              need(identity() == before)
+              failure = "sdk-version-receipt-count"
+              need(len(commands) == 1)
               raw = (json.dumps(before, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n").encode("ascii")
               if phase == "post":
+                  failure = "previous-receipt"
                   previous = context / "pre.json"
                   row = previous.lstat()
                   need(row.st_uid == os.geteuid() and stat.S_IMODE(row.st_mode) == 0o600)
+                  failure = "previous-receipt-held"
                   _, previous_raw, props = read_local(previous, 16384, True)
                   need(stamp(row) == props == stamp(previous.lstat()) and previous_raw == raw)
+              failure = "owned-selection-receipt"
               known.write_owned(context / (phase + ".json"), raw)
               print(f"DEVSKIM_SDK_SELECTION state=PASS fixed_version=10.0.405 phase={phase}", flush=True)
           except Exception:
-              print("DEVSKIM_SDK_SELECTION state=HOLD", flush=True)
+              allowed = {
+                  "arguments", "workspace", "private-paths", "dotnet-root-and-cache", "dotnet-root-x64",
+                  "resolver-environment", "known-source-import", "declared-package-and-sdk",
+                  "target-absence", "target-identity", "identity-before", "identity-context-mode",
+                  "identity-directory-context", "identity-directory-feed", "identity-directory-cache",
+                  "identity-file-dotnet", "identity-file-global", "identity-file-feed_config", "identity-file-package",
+                  "identity-held-dotnet", "identity-held-global", "identity-held-feed_config", "identity-held-package",
+                  "identity-dotnet-authority", "identity-dotnet-elf", "identity-global-body", "identity-package-pin",
+                  "private-probe-directory", "sdk-version-child", "sdk-version-output", "sdk-version-stderr",
+                  "sdk-version-identity-repeat", "sdk-version-receipt-count", "previous-receipt",
+                  "previous-receipt-held", "owned-selection-receipt",
+              }
+              if probe_phase not in ("pre", "post"):
+                  probe_phase = "unassessed"
+              if failure not in allowed:
+                  failure = "unassessed"
+              print(f"DEVSKIM_SDK_SELECTION state=HOLD phase={probe_phase} predicate={failure}", flush=True)
               raise SystemExit(78) from None
           PY
           }

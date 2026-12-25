@@ -132,16 +132,25 @@ class ProvenanceTests(unittest.TestCase):
             '{"sdk":{"version":"10.0.405","rollForward":"disable","allowPrerelease":false}}',
             '>"$context/global.json"',
             'known.run("sdk-version", [dotnet, "--version"], context, env, commands, 30)',
-            'out == b"10.0.405\\n" and not err and identity() == before',
+            'need(out == b"10.0.405\\n")',
+            "need(not err)",
+            "need(identity() == before)",
+            "need(len(commands) == 1)",
+            "DEVSKIM_SDK_SELECTION state=HOLD phase={probe_phase} predicate={failure}",
             "read_local(previous, 16384, True)",
             'ET.SubElement(sources, "clear")',
             'ET.SubElement(sources, "add", key="verified", value=str(feed))',
             '--configfile "$feed/NuGet.Config"',
-            '--framework net10.0',
+            "--framework net10.0",
             'Microsoft.CST.DevSkim.CLI --version "$DEVSKIM_VERSION"',
             '(cd "$context"',
         ):
             self.assertIn(required, install_step)
+        self.assertLess(install_step.index('need(out == b"10.0.405\\n")'), install_step.index("need(not err)"))
+        self.assertLess(install_step.index("need(not err)"), install_step.index("need(identity() == before)"))
+        self.assertLess(
+            install_step.index("need(identity() == before)"), install_step.index("need(len(commands) == 1)")
+        )
         self.assertEqual(install_step.count("tool install"), 1)
         self.assertEqual(install_step.count("curl "), 1)
         self.assertNotIn("--global", install_step)
