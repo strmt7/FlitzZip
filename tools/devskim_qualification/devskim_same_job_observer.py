@@ -393,7 +393,39 @@ def check_assets_observed(path, expected_tools):
     known.need(all(type(value) is dict and not value for value in tools.values()))
 
 
-def store_scope(path, toolroot, top, install):
+def other_store_scope(path, store, identity):
+    # The SDK documents a private .stage subtree. An ordinary file outside
+    # the exact admitted installation is still refused, irrespective of name.
+    parts = path.relative_to(store).parts
+    if len(parts) == 1:
+        scope = "root"
+    elif parts[0] == ".stage":
+        scope = "stage"
+    elif parts[0] == known.PACKAGE_ID:
+        scope = "same-package"
+    else:
+        scope = "other-package"
+    leaf = parts[-1]
+    if leaf in ("project.assets.json", "project.assets.ridpackage.json"):
+        role = "assets"
+    elif identity == (known.NUPKG_BYTES, known.NUPKG_SHA):
+        role = "exact-package"
+    elif leaf == known.NUPKG_NAME:
+        role = "package-name"
+    elif leaf == known.NUPKG_NAME + ".sha512":
+        role = "package-hash"
+    elif leaf == ".nupkg.metadata":
+        role = "package-metadata"
+    elif leaf.casefold() == known.PACKAGE_ID + ".nuspec":
+        role = "nuspec"
+    elif "tools" in parts[:-1]:
+        role = "tool-member"
+    else:
+        role = "other"
+    return "producer-install-store-other-store-" + scope + "-" + role
+
+
+def store_scope(path, toolroot, top, install, identity=None):
     # The exact SDK also defines a RID-specific sibling assets file. Classification
     # never admits it or any extra role; the original install subtree is required.
     if path.is_relative_to(install):
@@ -403,7 +435,7 @@ def store_scope(path, toolroot, top, install):
     if path.is_relative_to(top):
         return "producer-install-store-top-extra"
     if path.is_relative_to(toolroot / ".store"):
-        return "producer-install-store-other-store"
+        return other_store_scope(path, toolroot / ".store", identity)
     if path.parent == toolroot:
         return "producer-install-store-root-file"
     return "producer-install-store-other-tree"
@@ -435,7 +467,7 @@ def check_install_observed(toolroot, sdk, package, projection, archive_roles, nu
         p = toolroot / name
         if p == shim or p == top / "project.assets.json":
             continue
-        PHASE = store_scope(p, toolroot, top, install)
+        PHASE = store_scope(p, toolroot, top, install, identity)
         known.need(PHASE == "producer-install-store")
         leaf = p.relative_to(install).as_posix()
         if leaf == known.NUPKG_NAME:

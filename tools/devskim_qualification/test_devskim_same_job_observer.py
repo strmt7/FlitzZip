@@ -201,7 +201,7 @@ class SameJobObserverPureTests(unittest.TestCase):
         for path, phase in (
             (top / "project.assets.ridpackage.json", "producer-install-store-rid-assets"),
             (top / "other" / "authored", "producer-install-store-top-extra"),
-            (toolroot / ".store" / "other" / "authored", "producer-install-store-other-store"),
+            (toolroot / ".store" / "other" / "authored", "producer-install-store-other-store-other-package-other"),
             (toolroot / "authored", "producer-install-store-root-file"),
             (toolroot / "other" / "authored", "producer-install-store-other-tree"),
         ):
@@ -227,6 +227,42 @@ class SameJobObserverPureTests(unittest.TestCase):
                 finally:
                     self.assertEqual(actor.PHASE, phase)
                     elf.assert_not_called()
+
+    def test_exact_other_store_classes_never_admit(self):
+        toolroot = Path("/private-synthetic-tools")
+        store = toolroot / ".store"
+        top = store / actor.known.PACKAGE_ID / actor.known.PACKAGE_VERSION
+        install = top / actor.known.PACKAGE_ID / actor.known.PACKAGE_VERSION
+        expected = (actor.known.NUPKG_BYTES, actor.known.NUPKG_SHA)
+        cases = (
+            (store / "authored", None, "root-other"),
+            (store / ".stage" / "private-token" / "project.assets.json", None, "stage-assets"),
+            (store / ".stage" / "private-token" / actor.known.NUPKG_NAME, None, "stage-package-name"),
+            (store / ".stage" / "private-token" / "opaque", expected, "stage-exact-package"),
+            (
+                store / actor.known.PACKAGE_ID / "other-version" / ".nupkg.metadata",
+                None,
+                "same-package-package-metadata",
+            ),
+            (store / "other" / "unrecognized", None, "other-package-other"),
+        )
+        for path, identity, code in cases:
+            with self.subTest(code=code):
+                self.assertEqual(
+                    actor.store_scope(path, toolroot, top, install, identity),
+                    "producer-install-store-other-store-" + code,
+                )
+                self.assertNotEqual(actor.store_scope(path, toolroot, top, install, identity), "producer-install-store")
+
+        for leaf, code in (
+            (actor.known.NUPKG_NAME + ".sha512", "package-hash"),
+            (actor.known.PACKAGE_ID.upper() + ".nuspec", "nuspec"),
+            ("tools/net10.0/any/authored.dll", "tool-member"),
+        ):
+            self.assertEqual(
+                actor.store_scope(store / "other" / leaf, toolroot, top, install),
+                "producer-install-store-other-store-other-package-" + code,
+            )
 
 
 if __name__ == "__main__":
