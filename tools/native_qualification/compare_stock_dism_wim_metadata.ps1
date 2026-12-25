@@ -9,7 +9,7 @@ $expected=@{
     'basic.wim'=@{bytes=1715;image='SuperZipBasic';size=17;hash='73dbaeadd71d6a9a498d477fbebf67a503a9a2c71f517c0e6765999d6fbde05c';data='TVNXSU0AAADQAAAAAA0BAIAAAAAAAAAA5+Oz3GRcTXncVR2b5fVPWwEAAQABAAAAlgAAAAAAAAIRAwAAAAAAAJYAAAAAAAAADAMAAAAAAAKnAwAAAAAAAAwDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGhlbGxvIHdpbXdpbS1yb290CAAAAAAAAABoAAAAAAAAABAAAAD/////eAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA+G7BcMX93AEZ5MFwxf3cARnkwXDF/dwBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAiAAAAAAAAAAQAAAA/////5gBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPhuwXDF/dwBJAvCcMX93AEkC8Jwxf3cAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMAAwAbgBlAHMAdABlAGQAAABuAGUAcwB0AGUAZAAAAAAAAAAAAJAAAAAAAAAAIAAAAP////8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAZ5MFwxf3cARnkwXDF/dwBGeTBcMX93AEPksn1e0DM5o7j2zRWnoI0wJpMGgAAAAAAAAAAAAAAAAAAEAAQAHIAbwBvAHQALgB0AHgAdAAAAHIAbwBvAHQALgB0AHgAdAAAAAAAAAAAAAAAAAAAAAAAkAAAAAAAAAAgAAAA/////wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACQLwnDF/dwBJAvCcMX93AEkC8Jwxf3cAWPF7kfdbmSAmgRqu7CuWtmsFuh+AAAAAAAAAAAAAAAAAAASABIAaABlAGwAbABvAC4AdAB4AHQAAABoAGUAbABsAG8ALgB0AHgAdAAAAAAAAAAAAAAAAAAwAgAAAAAAAuEAAAAAAAAAMAIAAAAAAAABAAEAAACW+aMpqO4YuJWKzlX/RE3uxBr7zgkAAAAAAAAA0AAAAAAAAAAJAAAAAAAAAAEAAQAAAGPF7kfdbmSAmgRqu7CuWtmsFuh+CAAAAAAAAADZAAAAAAAAAAgAAAAAAAAAAQABAAAAD5LJ9XtAzOaO49s0Vp6CNMCaTBr//jwAVwBJAE0APgA8AEkATQBBAEcARQAgAEkATgBEAEUAWAA9ACIAMQAiAD4APABOAEEATQBFAD4AUwB1AHAAZQByAFoAaQBwAEIAYQBzAGkAYwA8AC8ATgBBAE0ARQA+ADwARABJAFIAQwBPAFUATgBUAD4AMgA8AC8ARABJAFIAQwBPAFUATgBUAD4APABGAEkATABFAEMATwBVAE4AVAA+ADIAPAAvAEYASQBMAEUAQwBPAFUATgBUAD4APABUAE8AVABBAEwAQgBZAFQARQBTAD4AMQA3ADwALwBUAE8AVABBAEwAQgBZAFQARQBTAD4APABIAEEAUgBEAEwASQBOAEsAQgBZAFQARQBTAD4AMAA8AC8ASABBAFIARABMAEkATgBLAEIAWQBUAEUAUwA+ADwAQwBSAEUAQQBUAEkATwBOAFQASQBNAEUAPgA8AEgASQBHAEgAUABBAFIAVAA+ADAAeAAwADEARABDAEYARABDADUAPAAvAEgASQBHAEgAUABBAFIAVAA+ADwATABPAFcAUABBAFIAVAA+ADAAeAA3ADAAQwAzAEEANQBCADMAPAAvAEwATwBXAFAAQQBSAFQAPgA8AC8AQwBSAEUAQQBUAEkATwBOAFQASQBNAEUAPgA8AEwAQQBTAFQATQBPAEQASQBGAEkAQwBBAFQASQBPAE4AVABJAE0ARQA+ADwASABJAEcASABQAEEAUgBUAD4AMAB4ADAAMQBEAEMARgBEAEMANQA8AC8ASABJAEcASABQAEEAUgBUAD4APABMAE8AVwBQAEEAUgBUAD4AMAB4ADcAMABDADMAQQA1AEIAMwA8AC8ATABPAFcAUABBAFIAVAA+ADwALwBMAEEAUwBUAE0ATwBEAEkARgBJAEMAQQBUAEkATwBOAFQASQBNAEUAPgA8AC8ASQBNAEEARwBFAD4APABUAE8AVABBAEwAQgBZAFQARQBTAD4AOQAzADUAPAAvAFQATwBUAEEATABCAFkAVABFAFMAPgA8AC8AVwBJAE0APgA='}
     'writer.wim'=@{bytes=1901;image='Flitz Raw Writer';size=16;hash='c1f42d2fe3b19c40f318bf6c4b283b89adaea7ab02262ee309487bce515a8f13';data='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'}
 }
-$result=[ordered]@{schema='FLITZ_HOSTED_DISM_WIM_METADATA_R1';status='HOLD';phase='host';predicate=$null;exceptionType=$null;error=$null;host=$null;effectiveAdministrator=$false;tool=$null;dependencies=@();contracts=@();staticScope='DIRECT_AND_RECURSIVE_DISM_NAMED; OS_TRANSITIVE_AND_LOADED_MODULE_SET_UNASSESSED';stage=$null;payload=@();current=$null;commands=@();processGroup='UNASSESSED';engine=@();protectedDirectories=@();protectedCommands=@();lookupRestored=$false;metadataOnly=$true;payloadVerified='NO';apply='NO';mount='NO';servicing='NO';providerEffects='ORDINARY_WINDOWS_TRUST_AUTHORIZED';policyChange='NO'}
+$result=[ordered]@{schema='FLITZ_HOSTED_DISM_WIM_METADATA_R1';status='HOLD';phase='host';predicate=$null;exceptionType=$null;error=$null;host=$null;effectiveAdministrator=$false;tool=$null;dependencies=@();contracts=@();staticScope='DIRECT_AND_RECURSIVE_DISM_NAMED; OS_TRANSITIVE_AND_LOADED_MODULE_SET_UNASSESSED';stage=$null;payload=@();current=$null;commands=@();processGroup='UNASSESSED';engine=@();protectedDirectories=@();aclDiagnostic=$null;protectedCommands=@();lookupRestored=$false;metadataOnly=$true;payloadVerified='NO';apply='NO';mount='NO';servicing='NO';providerEffects='ORDINARY_WINDOWS_TRUST_AUTHORIZED';policyChange='NO'}
 $held=[Collections.Generic.List[object]]::new()
 $privateHeld=[Collections.Generic.List[object]]::new()
 $roles=[Collections.Generic.List[object]]::new()
@@ -42,7 +42,32 @@ function Stamp([IO.FileInfo]$f){
     Need ($f.Exists -and (($f.Attributes -band ([IO.FileAttributes]::ReparsePoint -bor [IO.FileAttributes]::Directory)) -eq 0)) 'regular body'
     return ('{0}|{1}|{2}|{3}' -f $f.Length,$f.CreationTimeUtc.Ticks,$f.LastWriteTimeUtc.Ticks,[int]$f.Attributes)
 }
-function Get-RoleAclStamp($f,[bool]$engine=$false){
+function Get-ClosedAclSidClass([string]$sid){
+    switch -CaseSensitive ($sid){
+        'S-1-3-0' {'creator-owner';break}
+        'S-1-3-1' {'creator-group';break}
+        'S-1-3-4' {'owner-rights';break}
+        'S-1-1-0' {'everyone';break}
+        'S-1-5-11' {'authenticated-users';break}
+        'S-1-5-32-545' {'builtin-users';break}
+        'S-1-5-32-546' {'builtin-guests';break}
+        'S-1-15-2-1' {'all-app-packages';break}
+        'S-1-15-2-2' {'all-restricted-app-packages';break}
+        default {'other';break}
+    }
+}
+function Test-ClosedAclSidClass(){
+    $samples=@(
+        @('S-1-3-0','creator-owner'),@('S-1-3-1','creator-group'),@('S-1-3-4','owner-rights'),
+        @('S-1-1-0','everyone'),@('S-1-5-11','authenticated-users'),
+        @('S-1-5-32-545','builtin-users'),@('S-1-5-32-546','builtin-guests'),
+        @('S-1-15-2-1','all-app-packages'),@('S-1-15-2-2','all-restricted-app-packages'),
+        @('S-1-5-21-1-2-3-4','other')
+    )
+    foreach($sample in $samples){Assert-ReceiptBound ((Get-ClosedAclSidClass $sample[0]) -ceq $sample[1])}
+    [Console]::WriteLine('FLITZ_STOCK_DISM_ACL_CLASS_CONTROL closed=10 exact=YES admission_change=NO')
+}
+function Get-RoleAclStamp($f,[bool]$engine=$false,[int]$directoryOrdinal=-1){
     $acl=[IO.FileSystemAclExtensions]::GetAccessControl($f)
     $owner=$acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
     $sections=[Security.AccessControl.AccessControlSections]::Owner -bor [Security.AccessControl.AccessControlSections]::Group -bor [Security.AccessControl.AccessControlSections]::Access
@@ -56,6 +81,20 @@ function Get-RoleAclStamp($f,[bool]$engine=$false){
     Need ($rules.Count -gt 0 -and $rules.Count -le 128) 'bounded role ACL'
     foreach($rule in $rules){
         if($rule.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow -and $rule.IdentityReference.Value -cnotin @('S-1-5-18','S-1-5-32-544',$ti)){
+            $masked=[long]$rule.FileSystemRights -band 0x500d0156L
+            if($masked -ne 0 -and $directoryOrdinal -ge 0 -and $directoryOrdinal -lt 7 -and $null -eq $script:result.aclDiagnostic){
+                # Report only a fixed directory ordinal and a closed SID class;
+                # the exact existing write-like ACE refusal below is unchanged.
+                $script:result.aclDiagnostic=[ordered]@{
+                    directoryOrdinal=$directoryOrdinal
+                    sidClass=(Get-ClosedAclSidClass $rule.IdentityReference.Value)
+                    rightsMask=([long]$rule.FileSystemRights -band 4294967295L)
+                    writeLikeMask=$masked
+                    inheritanceMask=[int]$rule.InheritanceFlags
+                    propagationMask=[int]$rule.PropagationFlags
+                    isInherited=[bool]$rule.IsInherited
+                }
+            }
             Need (([long]$rule.FileSystemRights -band 0x500d0156L) -eq 0) 'no untrusted write-like allow ACE'
         }
     }
@@ -67,7 +106,7 @@ function Get-ProtectedDirectorySet(){
         [void](Parents ([IO.Path]::Combine($path,'fixed-boundary')))
         $d=[IO.DirectoryInfo]::new($path)
         Need ($d.Exists -and (($d.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0)) 'exact protected directory'
-        $acl=Get-RoleAclStamp $d ($path.StartsWith('C:\Program Files',[StringComparison]::OrdinalIgnoreCase))
+        $acl=Get-RoleAclStamp $d ($path.StartsWith('C:\Program Files',[StringComparison]::OrdinalIgnoreCase)) $rows.Count
         $rows.Add([ordered]@{path=$path;creationUtcTicks=$d.CreationTimeUtc.Ticks.ToString([Globalization.CultureInfo]::InvariantCulture);owner=$acl.owner;aclSha256=$acl.sddlSha256})
     }
     return ,@($rows.ToArray())
@@ -422,6 +461,10 @@ function Test-PrimitiveReceipt(){
 }
 try{Test-PrimitiveReceipt}catch{
     [Console]::WriteLine('HOLD stock_dism_wim_metadata stage=receipt-control')
+    exit 78
+}
+try{Test-ClosedAclSidClass}catch{
+    [Console]::WriteLine('HOLD stock_dism_wim_metadata stage=acl-diagnostic-control')
     exit 78
 }
 try{
