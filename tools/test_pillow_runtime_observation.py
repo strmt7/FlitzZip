@@ -72,7 +72,8 @@ class RuntimeObservationTest(unittest.TestCase):
                     ("unassessed", 0, 1, len(data[1]), len(data[2])),
                 )
         for stdout in (
-            b"", b"arbitrary\n",
+            b"",
+            b"arbitrary\n",
             b"PILLOW_CANDIDATE_RUNTIME_HOLD predicate=integer-mod index=09\n",
             b"PILLOW_CANDIDATE_RUNTIME_HOLD predicate=integer-mod index=9\r\n",
             b"PILLOW_CANDIDATE_RUNTIME_HOLD predicate=integer-mod index=9\nextra\n",
@@ -156,8 +157,11 @@ class RuntimeObservationTest(unittest.TestCase):
         }
         self.assertEqual(
             predicates,
-            actor.RUNTIME_ZERO | actor.RUNTIME_INTEGER | actor.RUNTIME_CODEC
-            | set(actor.RUNTIME_ROSTER_MISSING) | {"version-query", "dependency-version"},
+            actor.RUNTIME_ZERO
+            | actor.RUNTIME_INTEGER
+            | actor.RUNTIME_CODEC
+            | set(actor.RUNTIME_ROSTER_MISSING)
+            | {"version-query", "dependency-version"},
         )
         self.assertEqual(sum(isinstance(node, ast.Assert) for node in ast.walk(program)), 15)
         self.assertEqual(sum(isinstance(node, ast.Raise) for node in ast.walk(program)), 1)

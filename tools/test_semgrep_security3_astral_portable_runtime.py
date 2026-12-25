@@ -9,6 +9,7 @@ import time
 import unittest
 import urllib.request
 from pathlib import Path
+from unittest.mock import patch
 
 from tools import semgrep_security3_astral_portable_runtime as actor
 
@@ -69,7 +70,8 @@ class AstralPortableRuntimePureTests(unittest.TestCase):
             self.assertEqual(
                 set(selected), {"python", "python/bin", "python/bin/python", "python/bin/alias", "python/bin/link"}
             )
-            self.assertTrue(selected["python"]["derived"])
+            self.assertEqual(selected["python"], {"kind": "directory", "bytes": 0, "derived": True})
+            self.assertNotIn("derived", selected["python/bin"])
             self.assertEqual(selected["python/bin/python"]["archive_mode"], 0o777)
             self.assertEqual(selected["python/bin/python"]["private_mode"], 0o700)
             self.assertEqual(selected["python/bin/python"]["sha256"], hashlib.sha256(original).hexdigest())
@@ -85,9 +87,11 @@ class AstralPortableRuntimePureTests(unittest.TestCase):
         f = ("python/bin/file", tarfile.REGTYPE, b"x")
         scenarios = [
             [d, f, f],
-            [f],
+            [("python/bin", tarfile.REGTYPE, b"x"), f],
+            [("python/bin", tarfile.LNKTYPE, "python/file"), f, ("python/file", tarfile.REGTYPE, b"x")],
             [d, ("python/bin/a", tarfile.SYMTYPE, "b"), ("python/bin/b", tarfile.SYMTYPE, "a")],
             [d, ("python/bin/a", tarfile.SYMTYPE, "missing")],
+            [("python/bin/a", tarfile.SYMTYPE, "missing/alias-target")],
             [d, f, ("python/bin/a", tarfile.SYMTYPE, "file"), ("python/bin/h", tarfile.LNKTYPE, "python/bin/a")],
             [d, ("python/bin/a", tarfile.SYMTYPE, "file"), f, ("python/bin/a/child", tarfile.REGTYPE, b"y")],
             [d, ("python/bin/device", tarfile.CHRTYPE, None)],
@@ -101,6 +105,51 @@ class AstralPortableRuntimePureTests(unittest.TestCase):
                 self.assertRaises(ValueError),
             ):
                 actor.roster(archive, time.monotonic() + 10)
+
+    def test_derivation_only_from_members_and_exact_geometry_bounds(self):
+        data = tar_body(
+            [
+                ("python/lib/private/file", tarfile.REGTYPE, b"synthetic"),
+                ("python/bin/alias", tarfile.SYMTYPE, "../lib/private"),
+            ]
+        )
+        expected = {"python", "python/lib", "python/lib/private", "python/bin"}
+        deadline = time.monotonic() + 10
+        with tempfile.TemporaryDirectory() as td, io.BytesIO(data) as stream:
+            root = Path(td) / "runtime"
+            with tarfile.open(fileobj=stream, mode="r:") as archive, patch.object(actor, "MEMBER_CAP", 7):
+                rows, total, last = actor.roster(archive, deadline)
+                self.assertEqual(total, 9)
+                self.assertEqual(len(rows), 6)
+                self.assertEqual({name for name, (_, row) in rows.items() if row.get("derived")}, expected)
+                for name in expected:
+                    self.assertEqual(rows[name], (None, {"kind": "directory", "bytes": 0, "derived": True}))
+                actor.tar_terminal(stream, last, len(data), deadline)
+                selected = actor.extract(archive, rows, root, deadline)
+            self.assertEqual((root / "python/bin/alias").resolve(strict=True), root / "python/lib/private")
+            self.assertEqual(set(selected), set(rows))
+            for name in expected:
+                self.assertEqual((root / name).stat().st_mode & 0o777, 0o700)
+        with (
+            io.BytesIO(data) as stream,
+            tarfile.open(fileobj=stream, mode="r:") as archive,
+            patch.object(actor, "MEMBER_CAP", 6),
+            self.assertRaisesRegex(ValueError, "bounded combined archive and derived roles"),
+        ):
+            actor.roster(archive, deadline)
+        with (
+            io.BytesIO(data) as stream,
+            tarfile.open(fileobj=stream, mode="r:") as archive,
+            patch.object(actor, "MEMBER_DEPTH_CAP", 4),
+        ):
+            self.assertEqual(len(actor.roster(archive, deadline)[0]), 6)
+        with (
+            io.BytesIO(data) as stream,
+            tarfile.open(fileobj=stream, mode="r:") as archive,
+            patch.object(actor, "MEMBER_DEPTH_CAP", 3),
+            self.assertRaisesRegex(ValueError, "bounded archive member depth"),
+        ):
+            actor.roster(archive, deadline)
 
     def test_terminal_padding_and_native_geometry(self):
         data = tar_body([("python/bin", tarfile.DIRTYPE, None), ("python/bin/file", tarfile.REGTYPE, b"x")])

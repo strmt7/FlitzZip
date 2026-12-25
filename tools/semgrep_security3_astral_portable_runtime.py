@@ -157,6 +157,8 @@ PYTHON_SOURCE_SHA = "700b6544c39dab58dcde2d9358e77a3408995aa1bf9fa6eb51105432fe4
 ORIGIN_NEEDED = "$ORIGIN/../lib/libpython3.14.so.1.0"
 TAR_CAP = 1024 * MIB
 MEMBER_CAP = 60000
+MEMBER_DEPTH_CAP = 64
+PUBLISHER_DIRECTORY_CONVENTION_SHA = "2611375215574fccc5c4d491a0b67b6b708fc4f2f0654533c3498c323111ab80"
 FILE_CAP = 320 * MIB
 DEADLINE = 420
 PHASE = "initial"
@@ -471,8 +473,8 @@ def alias_name(name, raw, *, hard):
         parent.pop()
         parts.pop(0)
     need(parts and all(part not in ("", ".", "..") for part in parts), "canonical internal alias suffix")
-    # Positive suffix parents must be explicit ordinary directories in the
-    # closed archive roster. No path may traverse an alias then backtrack.
+    # Positive suffix parents must be ordinary directories in the closed
+    # roster. No path may traverse an alias then backtrack.
     return name_of("/".join(parent + parts))
 
 
@@ -498,6 +500,7 @@ def roster(archive, deadline):
             root_seen = True
             continue
         need(name == "python" or name.startswith("python/"), "single portable archive prefix")
+        need(len(PurePosixPath(name).parts) <= MEMBER_DEPTH_CAP, "bounded archive member depth")
         need(name not in rows, "unique archive member")
         if member.isdir():
             need(member.size == 0, "empty directory role")
@@ -521,20 +524,22 @@ def roster(archive, deadline):
             row["target"] = alias_name(name, member.linkname, hard=kind == "hardlink")
         rows[name] = (member, row)
     need(0 < len(rows) < MEMBER_CAP, "nonempty closed archive")
-    # The publisher release transform selects python/install/* and
-    # prepends python/; the root header itself may not be retained.
-    # Derive only this one fixed enclosing private directory, never
-    # infer any other missing ancestor or change archive member extents.
-    if "python" not in rows:
-        rows["python"] = (None, {"kind": "directory", "archive_mode": 0o755, "bytes": 0, "derived": True})
-    need(rows["python"][1]["kind"] == "directory", "portable root directory")
-    for name in rows:
+    # This exact publisher tag's pythonbuild/utils.py omits directory
+    # headers, and src/release.rs only re-prefixes existing install rows.
+    # Derive solely canonical ancestors of admitted explicit member names.
+    # Alias targets are never an input to directory derivation.
+    for name in tuple(rows):
         for parent in PurePosixPath(name).parents:
-            if str(parent) != ".":
-                need(
-                    str(parent) in rows and rows[str(parent)][1]["kind"] == "directory",
-                    "explicit ordinary archive ancestor",
-                )
+            time_check(deadline)
+            ancestor = parent.as_posix()
+            if ancestor == ".":
+                continue
+            if ancestor in rows:
+                need(rows[ancestor][1]["kind"] == "directory", "conflicting archive ancestor")
+            else:
+                need(len(rows) + 1 < MEMBER_CAP, "bounded combined archive and derived roles")
+                rows[ancestor] = (None, {"kind": "directory", "bytes": 0, "derived": True})
+    need(rows["python"][1]["kind"] == "directory", "portable root directory")
     for name, (_, row) in rows.items():
         if row["kind"] not in ("hardlink", "symlink"):
             continue
@@ -1051,7 +1056,9 @@ def main():
         "publisher_source_notice_pins_sha256": digest(json_bytes(PUBLISHER_SOURCE_NOTICE_PINS)),
         "publisher_source_notice_scope": "SEPARATE_TAG_SOURCE_METADATA_NOT_ARCHIVE_NOTICES",
         "upstream_python_source_sha256": PYTHON_SOURCE_SHA,
-        "archive_role_count": len(selected) - int(selected["python"].get("derived", False)),
+        "publisher_directory_convention_source_sha256": PUBLISHER_DIRECTORY_CONVENTION_SHA,
+        "archive_role_count": sum(not row.get("derived", False) for row in selected.values()),
+        "derived_directory_count": sum(bool(row.get("derived", False)) for row in selected.values()),
         "derived_portable_root": selected["python"].get("derived", False),
         "portable": portable,
         "static_abi": abi,

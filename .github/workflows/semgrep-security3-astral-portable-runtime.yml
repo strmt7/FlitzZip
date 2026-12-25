@@ -108,8 +108,8 @@ jobs:
               read -r actual _ < <(/usr/bin/gnusha256sum -- "$path") || hold source-digest
               [[ "$actual" == "$digest" ]] || hold source-digest
             done <<'FLITZ_SOURCES'
-          44163 9526461c10592fe6b4b33e9639c6eb5c3ab2f23092621d2e58dd9595694255c6 semgrep_security3_astral_portable_runtime.py
-          13487 cb174b2e3a44eef51ee192a2f6e6ef3d5934a54e85091768105c26ecea115479 test_semgrep_security3_astral_portable_runtime.py
+          44685 bd9a39b410ec3227a03f0753a59f45a8eb4c29ba6f6d2c2196f1fb188db6e5de semgrep_security3_astral_portable_runtime.py
+          16193 45b230c58acb99afab08c178bd40116b17beb9185a57bcf923873de056f7ddfa test_semgrep_security3_astral_portable_runtime.py
           FLITZ_SOURCES
           }
           verify_sources
