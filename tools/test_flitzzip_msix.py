@@ -622,6 +622,139 @@ class MsixDevelopmentTests(unittest.TestCase):
         self.assertIn("MSIX development admission HOLD", stderr)
         self.assertFalse((self.root / "AppxManifest.xml").exists())
 
+    def store_roster_fixture(self) -> None:
+        # Only the owned synthetic fixture, never an engineering or user package.
+        for name in ("README.md", "CONTRIBUTING.md"):
+            (self.root / name).unlink()
+        for name in ("docs/cli.md", "docs/archive-format-support.md"):
+            self.put(name, ("Synthetic user document " + name).encode("ascii"))
+
+    def validate_store_roster(self, policy: dict | None = None) -> dict:
+        return msix.validate(
+            self.root,
+            self.fresh_inventory(),
+            self.who,
+            msix.store_policy(self.policy if policy is None else policy),
+            store_roster=True,
+        )
+
+    def test_store_shipping_roster_is_separate_and_never_retail_ready(self) -> None:
+        self.store_roster_fixture()
+        with self.assertRaisesRegex(msix.AdmissionError, "required installed application"):
+            self.validate()
+        report = self.validate_store_roster()
+        expected = {
+            *EXES,
+            DLL,
+            RUNTIME,
+            NOTICES,
+            "LICENSE",
+            "SECURITY.md",
+            *LOGO_SIZES,
+            "docs/cli.md",
+            "docs/archive-format-support.md",
+            *("licenses/" + name for name in NOTICE_NAMES),
+        }
+        self.assertEqual({row["path"] for row in self.fresh_inventory()["files"]}, expected)
+        self.assertEqual(report["file_count"], len(expected))
+        self.assertEqual(report["scope"], "MATCHED_EXACT_STORE_PAYLOAD_ROSTER_ONLY")
+        self.assertEqual(report["store_shipping_roster"], "EXACT_PATHS_AND_OBSERVED_BYTES")
+        self.assertFalse(report["package_ready"])
+        for gate in (
+            "source_document_provenance",
+            "real_brand_png_provenance",
+            "whole_linkage",
+            "active_component_notice_disposition",
+        ):
+            self.assertTrue(report[gate].startswith("UNASSESSED_EXTERNAL_"))
+        self.assertFalse((self.root / "AppxManifest.xml").exists())
+
+    def test_store_shipping_roster_refuses_extra_development_data_without_removing_it(self) -> None:
+        self.store_roster_fixture()
+        for name in (
+            "README.md",
+            "CONTRIBUTING.md",
+            "docs/development/release-implementation-plan.md",
+            "docs/benchmarks/data/example.json",
+            "resources/benchmarks/example.bin",
+            "source.tar.gz",
+            "docs/cli-copy.md",
+        ):
+            with self.subTest(name=name):
+                self.put(name, b"synthetic extra inert body")
+                path = self.root / name
+                with self.assertRaisesRegex(msix.AdmissionError, "Store exact shipping payload roster differs"):
+                    self.validate_store_roster()
+                self.assertEqual(path.read_bytes(), b"synthetic extra inert body")
+                path.unlink()
+                parent = path.parent
+                while parent != self.root and not any(parent.iterdir()):
+                    parent.rmdir()
+                    parent = parent.parent
+        self.assertFalse(self.validate_store_roster()["package_ready"])
+
+    def test_store_shipping_roster_requires_user_docs_and_exact_current_notice_sources(self) -> None:
+        self.store_roster_fixture()
+        path = self.root / "docs/cli.md"
+        original = path.read_bytes()
+        path.unlink()
+        with self.assertRaisesRegex(msix.AdmissionError, "required installed application"):
+            self.validate_store_roster()
+        self.put("docs/cli.md", original)
+        extra = "third_party/unreviewed/NOTICE.txt"
+        self.put("licenses/" + extra, b"synthetic additional notice")
+        self.notices["notices"].append({"title": "Synthetic extra", "group": "Other", "source": extra})
+        self.put(NOTICES, encoded(self.notices))
+        with self.assertRaisesRegex(msix.AdmissionError, "Store exact reviewed notice source roster differs"):
+            self.validate_store_roster()
+        self.assertEqual((self.root / "licenses" / extra).read_bytes(), b"synthetic additional notice")
+
+    def test_store_shipping_roster_cannot_waive_wim_or_component_rights(self) -> None:
+        self.store_roster_fixture()
+        policy = copy.deepcopy(self.policy)
+        policy["wim_compatibility"] = {"backend": "unassessed", "parity_receipt_sha256": None}
+        with self.assertRaisesRegex(msix.AdmissionError, "WIM compatibility replacement evidence missing"):
+            self.validate_store_roster(policy)
+        name = "bin/libwim-15.dll"
+        wim_body = image_stub(True)
+        self.put(name, wim_body)
+        policy = copy.deepcopy(self.policy)
+        policy["binary_components"].append(component_policy(name, wim_body))
+        self.runtime["packaged_runtime_files"].append(
+            {
+                "name": "libwim-15.dll",
+                "version": "1.14.5",
+                "sha256": sha(wim_body),
+                "source_package_sha256": "5" * 64,
+                "reason": "Synthetic incompatible runtime",
+            }
+        )
+        self.set_runtime()
+        with self.assertRaisesRegex(msix.AdmissionError, "active wimlib copyleft runtime forbidden"):
+            self.validate_store_roster(policy)
+        self.assertEqual((self.root / name).read_bytes(), wim_body)
+
+    def test_store_shipping_roster_cli_is_read_only_and_evidence_only(self) -> None:
+        self.store_roster_fixture()
+        paths = self.write_controls()
+        args = [
+            "--identity",
+            str(paths["identity"]),
+            "--policy",
+            str(paths["policy"]),
+            "--root",
+            str(self.root),
+            "--inventory",
+            str(paths["inventory"]),
+        ]
+        raw, stderr, code = self.cli(["validate-store-roster", *args])
+        self.assertEqual((stderr, code), ("", 0))
+        report = json.loads(raw)
+        self.assertEqual(report["scope"], "MATCHED_EXACT_STORE_PAYLOAD_ROSTER_ONLY")
+        self.assertFalse(report["package_ready"])
+        self.assertEqual(self.fresh_inventory(), json.loads(paths["inventory"].read_bytes()))
+        self.assertFalse((self.root / "AppxManifest.xml").exists())
+
 
 if __name__ == "__main__":
     unittest.main()
