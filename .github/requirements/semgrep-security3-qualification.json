@@ -1,0 +1,1148 @@
+{
+  "schema": 3,
+  "scope": "Qualification-only latest Semgrep publisher wheel metadata adaptation. No product distribution or scanner activation.",
+  "upstream_version": "1.190.0",
+  "version": "1.190.0+flitzzip.security3",
+  "upstream_commit": "59a2f3607a3f960ceec6f7e7f1d2b48292d15e68",
+  "requires_python": ">=3.11.5",
+  "mcp_before": "1.29.0",
+  "mcp_after": "1.30.0",
+  "wcmatch_before": "~=8.3",
+  "wcmatch_after": "13.0.2",
+  "bracex_lock": "3.4",
+  "advisories": [
+    "https://github.com/modelcontextprotocol/python-sdk/security/advisories/GHSA-84m7-p3x7-pcfv",
+    "https://github.com/advisories/GHSA-53pm-wgxf-c6qf",
+    "https://github.com/advisories/GHSA-5fhc-4v76-7q52"
+  ],
+  "license": {
+    "path": ".github/requirements/semgrep-security3-upstream-LICENSE.txt",
+    "bytes": 26526,
+    "sha256": "20c17d8b8c48a600800dfd14f95d5cb9ff47066a9641ddeab48dc54aec96e331",
+    "git": "8000a6faacf471c537530805ab29523c7732e11a"
+  },
+  "wheels": {
+    "linux": {
+      "filename": "semgrep-1.190.0-cp310.cp311.cp312.cp313.cp314.cp315.py310.py311.py312.py313.py314.py315-none-manylinux_2_34_x86_64.whl",
+      "url": "https://files.pythonhosted.org/packages/3f/42/7f8434f18c4a915ef59b444d074ad8a57cbec65d45df284f21654f94789d/semgrep-1.190.0-cp310.cp311.cp312.cp313.cp314.cp315.py310.py311.py312.py313.py314.py315-none-manylinux_2_34_x86_64.whl",
+      "bytes": 74507723,
+      "sha256": "6a93bd55b979c9bbb9297bc30d6df287e38ddb77fc4102ea03247075d751cadb",
+      "metadata_sha256": "480cda0892b8b4b4cfa85a88f1dd2aea6789173eb34f722b295153f503bdb047",
+      "derived_filename": "semgrep-1.190.0+flitzzip.security3-cp311.cp312.cp313.cp314.cp315.py311.py312.py313.py314.py315-none-manylinux_2_34_x86_64.whl",
+      "derived_bytes": 288760926,
+      "derived_sha256": "d51c8b82d6b1e68a7f9e3ff0210c711d043ec2bf9280a43ece590cdbaf6e3e2c",
+      "derived_metadata_sha256": "e416fb897849b0381befa9f9ee92d9f601306f2d88ed88380cc5d620b4419942",
+      "derived_wheel_sha256": "b86c1efe06de2e5c1da6b7fe6caf8ea8c649c878c8beb0e4e29b5ec7e268cc42",
+      "derived_record_sha256": "3cc3e0fb932a67d24a2982c245d049cf09606d926b992abb1f4ededa101ab705",
+      "source_count": 192,
+      "member_count": 193,
+      "expanded_bytes": 288687298,
+      "source_record_bytes": 21602,
+      "engine": {
+        "name": "semgrep-core",
+        "bytes": 268841416,
+        "normalized_mode": 33261,
+        "sha256": "71d358f17dded0321e3d1abd45184932b77ba3f77b89648036dc3e7a94b542e6"
+      }
+    },
+    "windows": {
+      "filename": "semgrep-1.190.0-cp310.cp311.cp312.cp313.cp314.cp315.py310.py311.py312.py313.py314.py315-none-win_amd64.whl",
+      "url": "https://files.pythonhosted.org/packages/40/f5/b996f31eb4e46eecb3e08e5ca257415d1464555a166fd57a00bfaf85e38b/semgrep-1.190.0-cp310.cp311.cp312.cp313.cp314.cp315.py310.py311.py312.py313.py314.py315-none-win_amd64.whl",
+      "bytes": 61608681,
+      "sha256": "bf6f2f39523476944e15e40942123b0f172e404ef0e2f9bb28a16adf0c3ff762",
+      "metadata_sha256": "638bb080cca6421c00f704f814a15e200b91a2d0104366b26d13debfa350cc11",
+      "derived_filename": "semgrep-1.190.0+flitzzip.security3-cp311.cp312.cp313.cp314.cp315.py311.py312.py313.py314.py315-none-win_amd64.whl",
+      "derived_bytes": 273776292,
+      "derived_sha256": "9917005e04accc905451473184044e7c7395fb3033beebed6a8e2abe88cd5f34",
+      "derived_metadata_sha256": "169fb9cecfbf81daeb387e8f4198ccf0d4be893d9b6ffe02c9dd848e6c29670e",
+      "derived_wheel_sha256": "7ed614a1ffcf77407a2f62bc3886bc631096b12410e9344039a3e6cb28f1cb0a",
+      "derived_record_sha256": "c4f7877f69e721c92606927b4074955789e2b5776ddbdbe3d7a6f7b291cf1510",
+      "source_count": 183,
+      "member_count": 183,
+      "expanded_bytes": 273731945,
+      "source_record_bytes": 20453,
+      "engine": {
+        "name": "semgrep-core.exe",
+        "bytes": 258447419,
+        "normalized_mode": 33188,
+        "sha256": "9627e9167d8ac292b88c9ff7c2dced3ed825b96f2d3eea7f502e01da14c09586"
+      }
+    }
+  },
+  "prior_lock": {
+    "path": ".github/requirements/requirements-semgrep-linux.txt",
+    "bytes": 80779,
+    "sha256": "f119927e9e858449b64e57a7c002243a676c87655d4b7f8c704a4d2449cbbe49",
+    "git": "b0241b0430784073a97fb5f03e07d21a05f09c2f"
+  },
+  "new_packages": {
+    "bracex": {
+      "version": "3.4",
+      "filename": "bracex-3.4-py3-none-any.whl",
+      "bytes": 15320,
+      "sha256": "75f1957b8ce1f673f3d39adcf2706436a8e8a380b631fdf3f4485fe25623f86f",
+      "scope": "both",
+      "requires_python": ">=3.11.5",
+      "license": "MIT",
+      "url": "https://files.pythonhosted.org/packages/e4/4b/b322c5385edcae83de32f8a00cbf573c4d01f300cd45d05f9372fd0da86a/bracex-3.4-py3-none-any.whl"
+    },
+    "wcmatch": {
+      "version": "13.0.2",
+      "filename": "wcmatch-13.0.2-py3-none-any.whl",
+      "bytes": 59556,
+      "sha256": "e1ec0c2dd63ac766fdc8cedcc20786cb76593bdb7f6051665e756a07ef6d5cf9",
+      "scope": "both",
+      "requires_python": ">=3.11",
+      "license": "MIT",
+      "url": "https://files.pythonhosted.org/packages/53/7c/f87a69260483dc5a871cc95fbd2f07feb0e65ece3901d2daf2c9a88e882c/wcmatch-13.0.2-py3-none-any.whl"
+    },
+    "opentelemetry-instrumentation-logging": {
+      "version": "0.66b2",
+      "filename": "opentelemetry_instrumentation_logging-0.66b2-py3-none-any.whl",
+      "bytes": 15926,
+      "sha256": "6141bc09a7868235172748e8a2cd9806549d742b4f5019ce2a571e8c157e5e7d",
+      "scope": "both",
+      "requires_python": ">=3.10",
+      "license": "Apache-2.0",
+      "url": "https://files.pythonhosted.org/packages/6d/52/1f18b14487fa599f96537b2550c7096f824216fedeeb03fdb7f0f67db847/opentelemetry_instrumentation_logging-0.66b2-py3-none-any.whl"
+    },
+    "pywin32": {
+      "version": "312",
+      "filename": "pywin32-312-cp314-cp314-win_amd64.whl",
+      "sha256": "a4dd3a848290ef724347b19f301045831d8e802fa4464f491b98b1e0a081432e",
+      "scope": "windows",
+      "requires_python": ">=3.9",
+      "license": "Mixed per-file; publisher general PSF metadata, complete wheel/notice rights UNASSESSED before adoption",
+      "bytes": 7024157,
+      "url": "https://files.pythonhosted.org/packages/21/82/3bf86d2e2808902013132e1ce905a7da0da53790f3836c64bf44d55e24f3/pywin32-312-cp314-cp314-win_amd64.whl"
+    }
+  },
+  "source_roles": {
+    "target_manager.py": [
+      53888,
+      "ee96b0dfe9b519f93009e4f99e06d2bdccd5d54f322fb8da652261d88cea985d",
+      33188
+    ],
+    "rpc.py": [
+      24392,
+      "0c40f72e0eb7ea1077d49b54fafd4a4361e90b9d107f05dd8f29548009ed6a68",
+      33188
+    ],
+    "core_runner.py": [
+      58958,
+      "44ae27ec7b0314f435db74a6125abb9c9d21745e3990f17099a9e75ca04a819d",
+      33188
+    ]
+  },
+  "root_requirement": "semgrep==1.190.0+flitzzip.security3",
+  "target_python": "3.14.8",
+  "prior_unselected_optional": {
+    "name": "ruamel-yaml-clib",
+    "version": "0.2.15",
+    "reason": "Actual ruamel.yaml0.19.1 requires only extra oldlibyaml, not requested; absent previous private ordinary 3.13 selected closure. Target actual unknown until genuine resolver; no force."
+  },
+  "bootstrap": {
+    "name": "pip",
+    "version": "26.3.1",
+    "filename": "pip-26.3.1-py3-none-any.whl",
+    "url": "https://files.pythonhosted.org/packages/81/58/267b69da183283de67d6f1567dca30b7725f556a5a96451a096e426097e4/pip-26.3.1-py3-none-any.whl",
+    "bytes": 1951159,
+    "sha256": "5a08f47025d7d2502ca1434017098ba9ad26ab253cbfde8065aa4accc0d22afb",
+    "publisher_commit": "b95c41a579e8dd1cbe06fd2ecd290599acd77d08",
+    "entry_source": [
+      873,
+      "96c6425a67a1d113dd6a601b32f17b2cfdfcc8b24f371d42bc5450a857e8fc4f"
+    ],
+    "cli_source": [
+      3489,
+      "f1bab0f7ef0607e3d77c9697f3640721f5efcf0a5b60a8e4a9db7d0109f80822"
+    ],
+    "init_source": [
+      514,
+      "f5d8194a5ca155e447f53729cd8bc3d90aa2c5f09ab72a2d0be3b6d5695f2922"
+    ],
+    "source_roles": {
+      "pip/__main__.py": [
+        873,
+        "96c6425a67a1d113dd6a601b32f17b2cfdfcc8b24f371d42bc5450a857e8fc4f"
+      ],
+      "pip/_internal/cli/main.py": [
+        3489,
+        "f1bab0f7ef0607e3d77c9697f3640721f5efcf0a5b60a8e4a9db7d0109f80822"
+      ],
+      "pip/__init__.py": [
+        514,
+        "f5d8194a5ca155e447f53729cd8bc3d90aa2c5f09ab72a2d0be3b6d5695f2922"
+      ],
+      "pip/_vendor/distro/distro.py": [
+        49430,
+        "5ea6de7da7008434f8cebfedae76c0d79798f2f74ae064e08609af506ac433fe"
+      ],
+      "pip/_vendor/urllib3/util/connection.py": [
+        4444,
+        "2633bbdb69731e5ccb5cf4e4afd65605d86c7979cc5633126f50c92d5ad74a74"
+      ],
+      "pip/_vendor/urllib3/util/__init__.py": [
+        1001,
+        "faa792d1071e8af6b3bc110a0cd142008fba00271d0ce1384ccbe8ed22cd9404"
+      ],
+      "pip/_vendor/packaging/markers.py": [
+        20566,
+        "cb15452a6250cbf9c111359b785d68119d063f9c0ea6e7fc579dd30af62e32f8"
+      ],
+      "pip/_vendor/packaging/requirements.py": [
+        7052,
+        "2c3f1aa8dc04d547c1c5b607e56871b08859321ec20d467015b420a11c51a350"
+      ]
+    }
+  },
+  "python_primary": {
+    "commit": "8e6e75d9102e39bed2a2b279203a396741180f12",
+    "roles": {
+      "Lib/socket.py": {
+        "bytes": 37734,
+        "sha256": "4a8747dc77383df192b22bb95f4620cadafeffe6b621c61b1f3b8c386393643c",
+        "git": "9ac0badc6606c19d9044dae32d987c1f8187bf71"
+      },
+      "Lib/subprocess.py": {
+        "bytes": 90748,
+        "sha256": "7fa4af83422024a19e64a80937f6c8094244c3397372a495b348dfbe44a5dd72",
+        "git": "1ff47af3dde7532950f876977e1b9962e57056dc"
+      },
+      "Lib/platform.py": {
+        "bytes": 49128,
+        "sha256": "240eba74565cd0dc4f99f182f7afc32bbea0593016ddb34165b529b5bcb6be0a",
+        "git": "b017b841311be3e40481c34bdf56c4eb0195d210"
+      },
+      "LICENSE": {
+        "bytes": 13804,
+        "sha256": "b0e25a78cffb43f4d92de8b61ccfa1f1f98ecbc22330b54b5251e7b6ba010231",
+        "git": "20cf39097c68baa17cc566b64e76d34ebf034044"
+      },
+      "Lib/urllib/request.py": {
+        "bytes": 77512,
+        "sha256": "48fcaa1b047f09f53abf37a36184686a96d56ddaacc63ae6f9ebe9db1827f784",
+        "git": "4555d970365cff403c5f15c6269ecdded9053141"
+      },
+      "Lib/urllib/parse.py": {
+        "bytes": 46980,
+        "sha256": "484b633b81d024da52649c7ff775c81b338de9f60585c94e5adfe335a27d9509",
+        "git": "c9f8a33e72c39df7191f360ee8f6621552984991"
+      },
+      "Lib/ssl.py": {
+        "bytes": 53296,
+        "sha256": "dc44dc9a0b041790b2527e3613bc97e7f268ac369cef2e69ad563e7bda5ecf2a",
+        "git": "3421ef2565604bda2812e3fcaea9e8b07e3b8e1a"
+      },
+      "Lib/ipaddress.py": {
+        "bytes": 81358,
+        "sha256": "e71e635a327979b64a0c76080747e7fc9314854cff034cc1bcdc92ad90e41b8e",
+        "git": "d57533f72da5515d27d8e39dacff42d90c7020fd"
+      },
+      "Lib/http/client.py": {
+        "bytes": 59576,
+        "sha256": "016aa7664201a82f0f37ddfb11ed662dd1f07aa23c9470c6a3cb3278aa479230",
+        "git": "50f7862d3d2ab861d081baf2a65f14f9543286c4"
+      }
+    },
+    "source_lines": {
+      "socket_init": 236,
+      "subprocess_linux_audit": 1858,
+      "subprocess_windows_audit": 1549,
+      "subprocess_init": 1039,
+      "subprocess_run": 555,
+      "subprocess_check_output": 473
+    }
+  },
+  "target_candidates": {
+    "shared": {
+      "annotated-types": {
+        "version": "0.8.0",
+        "filename": "annotated_types-0.8.0-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/99/91/8acff4f5e50511b911bbccb72b8628a49c68ce14148cd9f6431094859a90/annotated_types-0.8.0-py3-none-any.whl",
+        "bytes": 13427,
+        "sha256": "f072f4d804ea359e4eaf198b1af7a8b0943881a87f31bb764f8bf219bb9419e0",
+        "metadata_sha256": "614985b278f601b8ef863f82783b991cc3ada4b89f592eb71c7c48c5f2ef2298",
+        "requires_python": ">=3.10",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "anyio": {
+        "version": "4.16.0",
+        "filename": "anyio-4.16.0-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/a9/16/7757fb84c819accc7d7e9af5291b261e4abb8627ee040f99e7d35ef2457a/anyio-4.16.0-py3-none-any.whl",
+        "bytes": 134521,
+        "sha256": "c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026",
+        "metadata_sha256": "b184ac9cd097e2bb7f90d42799346cc91c276095d000d95d7f7ddd407d0c887e",
+        "requires_python": ">=3.10",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "attrs": {
+        "version": "26.1.0",
+        "filename": "attrs-26.1.0-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/64/b4/17d4b0b2a2dc85a6df63d1157e028ed19f90d4cd97c36717afef2bc2f395/attrs-26.1.0-py3-none-any.whl",
+        "bytes": 67548,
+        "sha256": "c647aa4a12dfbad9333ca4e71fe62ddc36f4e63b2d260a37a8b83d2f043ac309",
+        "metadata_sha256": "4cd40e690f23bf37cbcad34efd6758e062df1df07c86833f7e3ce95bf1fa38cc",
+        "requires_python": ">=3.9",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "boltons": {
+        "version": "21.0.0",
+        "filename": "boltons-21.0.0-py2.py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/f7/a7/1a31561d10a089fcb46fe286766dd4e053a12f6e23b4fd1c26478aff2475/boltons-21.0.0-py2.py3-none-any.whl",
+        "bytes": 193723,
+        "sha256": "b9bb7b58b2b420bbe11a6025fdef6d3e5edc9f76a42fb467afe7ca212ef9948b",
+        "metadata_sha256": "b9ccb8eb0a23e20e345c4f7fd7852ba4b5f6105d155a7b34e3c3eac0b495c6ab",
+        "requires_python": null,
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "bracex": {
+        "version": "3.4",
+        "bytes": 15320,
+        "filename": "bracex-3.4-py3-none-any.whl",
+        "requires_python": ">=3.11.5",
+        "sha256": "75f1957b8ce1f673f3d39adcf2706436a8e8a380b631fdf3f4485fe25623f86f",
+        "uploaded": "2026-12-19T21:08:05.517708Z",
+        "url": "https://files.pythonhosted.org/packages/e4/4b/b322c5385edcae83de32f8a00cbf573c4d01f300cd45d05f9372fd0da86a/bracex-3.4-py3-none-any.whl",
+        "source": "PRIOR_ACTUAL_NEW_PURE_WHEEL_AND_FRESH_RELEASE_METADATA",
+        "metadata_sha256": "3ebc7bc15f5b2ffcea9d161d6e15c930eddb4faea0fb545752cef8a28a55e892"
+      },
+      "certifi": {
+        "version": "2026.10.23",
+        "filename": "certifi-2026.10.23-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/32/d1/a3652fe2c19134d0d15922177821d863cbd7e842d53a21bbe7e8e3a1b5ac/certifi-2026.10.23-py3-none-any.whl",
+        "bytes": 135082,
+        "sha256": "e9b54de76e530bb6cf0ccd036787103acb58fd42ba930ea8bf948ddbaa2f61d1",
+        "metadata_sha256": "e463e38f7fe7da36a11e6d3fecc5dfa5b97be8c8022620400750d79ae7d842bc",
+        "requires_python": ">=3.7",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "click": {
+        "version": "8.4.2",
+        "filename": "click-8.4.2-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/fb/e2/79c688af8b210d232694e31e59da9f6ec747bae31c3f5946e4e9b98860d5/click-8.4.2-py3-none-any.whl",
+        "bytes": 119243,
+        "sha256": "e6f9f66136c816745b9d65817da91d61d957fb16e02e4dcd0552553c5a197b76",
+        "metadata_sha256": "194c9dd81d567f9081f026c7e401060fbafa7bc147c8e0a58b3668b40a64c031",
+        "requires_python": ">=3.10",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "click-option-group": {
+        "version": "0.5.9",
+        "filename": "click_option_group-0.5.9-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/75/45/54bb2d8d4138964a94bef6e9afe48b0be4705ba66ac442ae7d8a8dc4ffef/click_option_group-0.5.9-py3-none-any.whl",
+        "bytes": 11553,
+        "sha256": "ad2599248bd373e2e19bec5407967c3eec1d0d4fc4a5e77b08a0481e75991080",
+        "metadata_sha256": "776b38c567188e480227e3b9050867a585aba8c7dde5559f7260e8d30b492c13",
+        "requires_python": ">=3.7",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "colorama": {
+        "version": "0.4.6",
+        "filename": "colorama-0.4.6-py2.py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/d1/d6/3965ed04c63042e047cb6a3e6ed1a63a35087b6a609aa3a15ed8ac56c221/colorama-0.4.6-py2.py3-none-any.whl",
+        "bytes": 25335,
+        "sha256": "4f1d9991f5acc0ca119f9d443620b77f9d6b33703e51011c16baf57afb285fc6",
+        "metadata_sha256": "7baed29eb50c3b29bdb33ff84e3177bf1bc05784f7685ecdcaa4471c7dd810cc",
+        "requires_python": "!=3.0.*,!=3.1.*,!=3.2.*,!=3.3.*,!=3.4.*,!=3.5.*,!=3.6.*,>=2.7",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "exceptiongroup": {
+        "version": "1.2.2",
+        "filename": "exceptiongroup-1.2.2-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/02/cc/b7e31358aac6ed1ef2bb790a9746ac2c69bcb3c8588b41616914eb106eaf/exceptiongroup-1.2.2-py3-none-any.whl",
+        "bytes": 16453,
+        "sha256": "3111b9d131c238bec2f8f516e123e14ba243563fb135d3fe885990585aa7795b",
+        "metadata_sha256": "19ad5a03e2ca47b4816786159e0bc4d214612dff63562837f2b2ce1cd82c0e5b",
+        "requires_python": ">=3.7",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "face": {
+        "version": "26.0.1",
+        "filename": "face-26.0.1-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/0a/24/0159c48d19c8b05e6969ee809bbbecc5a5c863f7e38c9327e2c63cb06f0f/face-26.0.1-py3-none-any.whl",
+        "bytes": 57572,
+        "sha256": "ab0a83c37c9789dce658a67a9a80eafaa113c9ec37c5a9d950ff5480542a062d",
+        "metadata_sha256": "88f878d48da97b0e1f5dcf0499bf4671abebd3e89cc446185132c26726ad6323",
+        "requires_python": ">=3.10",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "glom": {
+        "version": "25.12.0",
+        "filename": "glom-25.12.0-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/a7/e6/4129d9a3baa72d747533bb33376543ccadd9a7f9944e5a6e3ae2e245f5d6/glom-25.12.0-py3-none-any.whl",
+        "bytes": 103295,
+        "sha256": "b9f21e77f71a6576a43864e85066b8cc3f0f778d0d50961563f8981377a6dcb1",
+        "metadata_sha256": "48bde626f7bb38c8e20ed33bec319234ef4a275dcfceba3abdd319191f92fd60",
+        "requires_python": null,
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "googleapis-common-protos": {
+        "version": "1.76.0",
+        "filename": "googleapis_common_protos-1.76.0-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/05/6d/78dc67a9e779e594b49bf62604034d3a6aa428a55afc729cafda4b7333e1/googleapis_common_protos-1.76.0-py3-none-any.whl",
+        "bytes": 307707,
+        "sha256": "59e13344a9f3651aa201a03e2bee815a3bf43a4baf1f9ff8a9b62a840ce25fac",
+        "metadata_sha256": "39e50b34a7deced82bd1f36bb9fa2e5f79954f1ecc696aeffa42aa3e9f1169b5",
+        "requires_python": ">=3.10",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "h11": {
+        "version": "0.16.0",
+        "filename": "h11-0.16.0-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/04/4b/29cac41a4d98d144bf5f6d33995617b185d14b22401f75ca86f384e87ff1/h11-0.16.0-py3-none-any.whl",
+        "bytes": 37515,
+        "sha256": "63cf8bbe7522de3bf65932fda1d9c2772064ffb3dae62d55932da54b31cb6c86",
+        "metadata_sha256": "28f326098ac09fcba79b8f180f96087c841fe2456215cb7b872a9c7d5cd19d64",
+        "requires_python": ">=3.8",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "httpcore": {
+        "version": "1.0.9",
+        "filename": "httpcore-1.0.9-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/7e/f5/f66802a942d491edb555dd61e3a9961140fd64c90bce1eafd741609d334d/httpcore-1.0.9-py3-none-any.whl",
+        "bytes": 78784,
+        "sha256": "2d400746a40668fc9dec9810239072b40b4484b640a8c38fd654a024c7a1bf55",
+        "metadata_sha256": "fe2d4fda6199128978779e0cf27f3c045c531863fcdd987eacc74f3a18d41c21",
+        "requires_python": ">=3.8",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "httpx": {
+        "version": "0.28.1",
+        "filename": "httpx-0.28.1-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/2a/39/e50c7c3a983047577ee07d2a9e53faf5a69493943ec3f6a384bdc792deb2/httpx-0.28.1-py3-none-any.whl",
+        "bytes": 73517,
+        "sha256": "d909fcccc110f8c7faf814ca82a9a4d816bc5a6dbfea25d6591d6985b8ba59ad",
+        "metadata_sha256": "febb9b0f8f3e80d57c8199c304f35c4336e8581d1d18d7983c92766b82793b25",
+        "requires_python": ">=3.8",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "httpx-sse": {
+        "version": "0.4.3",
+        "filename": "httpx_sse-0.4.3-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/d2/fd/6668e5aec43ab844de6fc74927e155a3b37bf40d7c3790e49fc0406b6578/httpx_sse-0.4.3-py3-none-any.whl",
+        "bytes": 8960,
+        "sha256": "0ac1c9fe3c0afad2e0ebb25a934a59f4c7823b60792691f779fad2c5568830fc",
+        "metadata_sha256": "d4c6d804ee5ac46e9b3b6595c27ab8ae2ba7cfb5f692c78b16ff463e4bd1a81e",
+        "requires_python": ">=3.9",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "idna": {
+        "version": "3.20",
+        "filename": "idna-3.20-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/58/a2/bb081bab032533a855d44de1d56f8e8426114ff1ba5d1f07a438a0a654f8/idna-3.20-py3-none-any.whl",
+        "bytes": 69583,
+        "sha256": "ab7ae7122974553370f0bdb919e1a960b2cd1bc1ef0276416d896db81c14582c",
+        "metadata_sha256": "dbd8c14c1e4ca1e0c9824a6dbc7cbbf78884f38eb52d91148cd3025f671e4b85",
+        "requires_python": ">=3.9",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "jsonschema": {
+        "version": "4.25.1",
+        "filename": "jsonschema-4.25.1-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/bf/9c/8c95d856233c1f82500c2450b8c68576b4cf1c871db3afac5c34ff84e6fd/jsonschema-4.25.1-py3-none-any.whl",
+        "bytes": 90040,
+        "sha256": "3fba0169e345c7175110351d456342c364814cfcf3b964ba4587f22915230a63",
+        "metadata_sha256": "31f83c1579e46e1af62269cefa5d83534ef155f3ee21914f7881bbd544bc125c",
+        "requires_python": ">=3.9",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "jsonschema-specifications": {
+        "version": "2025.9.1",
+        "filename": "jsonschema_specifications-2025.9.1-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/41/45/1a4ed80516f02155c51f51e8cedb3c1902296743db0bbc66608a0db2814f/jsonschema_specifications-2025.9.1-py3-none-any.whl",
+        "bytes": 18437,
+        "sha256": "98802fee3a11ee76ecaca44429fda8a41bff98b00a0f2838151b113f210cc6fe",
+        "metadata_sha256": "35abd41757f32b4ea24756920ded47b70173d77cbc052a5a6d3ab583b2e8d89d",
+        "requires_python": ">=3.9",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "markdown-it-py": {
+        "version": "4.3.0",
+        "filename": "markdown_it_py-4.3.0-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/c9/31/5f0ac2f1a1c67423c995c731a11cd4ad05d081a2be969d74f868bdb9cc70/markdown_it_py-4.3.0-py3-none-any.whl",
+        "bytes": 96951,
+        "sha256": "7aa1511a46c39138de78d9eba92ce47e63124d8003fc98b3a351909e04239efa",
+        "metadata_sha256": "d681c81bdf30501ff38f4ada3902d04c447c0949058eea47011308e301e9ef3e",
+        "requires_python": ">=3.10",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "mcp": {
+        "version": "1.30.0",
+        "filename": "mcp-1.30.0-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/f5/f4/e58bc33317c92a0203664daaf00bf6f41166cc0149e5d6870a03f7cd004a/mcp-1.30.0-py3-none-any.whl",
+        "bytes": 234581,
+        "sha256": "666edb5009503e1047c9d60346a756f94b261f05cc2625f23d41c728ffc484d0",
+        "metadata_sha256": "3880c29896149862971af57942e3e5c0ad2a909696a66b9811c62f6e47e65111",
+        "requires_python": ">=3.10",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "mdurl": {
+        "version": "0.1.2",
+        "filename": "mdurl-0.1.2-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/b3/38/89ba8ad64ae25be8de66a6d463314cf1eb366222074cfda9ee839c56a4b4/mdurl-0.1.2-py3-none-any.whl",
+        "bytes": 9979,
+        "sha256": "84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8",
+        "metadata_sha256": "b53b29d48f499367053fda3c81e7ce27d2558380ebbf83e66023b02eb7ddd25d",
+        "requires_python": ">=3.7",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "opentelemetry-api": {
+        "version": "1.45.2",
+        "filename": "opentelemetry_api-1.45.2-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/a9/2d/610db864d7513158cebb8f36cc88e67e73bd6c7aa1905ef18d89e1281c81/opentelemetry_api-1.45.2-py3-none-any.whl",
+        "bytes": 60335,
+        "sha256": "2cbd737377e710ee740d261c94e93fa0f08e6d037c18f17513cc0a2d94479a34",
+        "metadata_sha256": "aa93f63be0d6d1f662966e67b22a77c0d9966752e3a32ad87c1347f595cea7cb",
+        "requires_python": ">=3.10",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "opentelemetry-exporter-http-transport": {
+        "version": "0.66b2",
+        "filename": "opentelemetry_exporter_http_transport-0.66b2-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/a1/b2/c622a101f31c0e6670b82f4264c4e77c161bce415bc6fc158fda0b82e218/opentelemetry_exporter_http_transport-0.66b2-py3-none-any.whl",
+        "bytes": 12154,
+        "sha256": "fd5f5b490c099acda1cd7b909d5e8981436bf18cc8c6098d302d114c271720e9",
+        "metadata_sha256": "bbe51271b2b8e4cc2178f091ca5d5044f0590ab335555e4f8bcc68a1594574fe",
+        "requires_python": ">=3.10",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "opentelemetry-exporter-otlp-common": {
+        "version": "0.66b2",
+        "filename": "opentelemetry_exporter_otlp_common-0.66b2-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/a8/47/b3049e30b339c82e3c7ec1fc692185a5d5a3ba65a94c570bb39b2c0b8424/opentelemetry_exporter_otlp_common-0.66b2-py3-none-any.whl",
+        "bytes": 12385,
+        "sha256": "ace86efb75489f925f1ef809856ae5f0c7db534e4afdc624530222228b1236a5",
+        "metadata_sha256": "e977b62c748863cb42a221a8c152abaa40e0a36c95d03ca6c4d274dd45580171",
+        "requires_python": ">=3.10",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "opentelemetry-exporter-otlp-proto-common": {
+        "version": "1.45.2",
+        "filename": "opentelemetry_exporter_otlp_proto_common-1.45.2-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/e6/d6/0f30d38120a949aef70528f845bf539f80df62abb4b8e62fdf69c2b6df5a/opentelemetry_exporter_otlp_proto_common-1.45.2-py3-none-any.whl",
+        "bytes": 15392,
+        "sha256": "af483b24217028892f017096731b794b196b785025d2e6808874720fd0b05a80",
+        "metadata_sha256": "483d6be95d4a96b9073cda38989612b93d632ae212d679cd29577e6223a4964b",
+        "requires_python": ">=3.10",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "opentelemetry-exporter-otlp-proto-http": {
+        "version": "1.45.2",
+        "filename": "opentelemetry_exporter_otlp_proto_http-1.45.2-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/32/65/f64d7d2450217e2989714e1dee15e19bf79a77a313387abac0cac77bc10e/opentelemetry_exporter_otlp_proto_http-1.45.2-py3-none-any.whl",
+        "bytes": 22180,
+        "sha256": "6e4d025138829d0ee57946930c2ccad6491ad4d92a958e9c7eea69278fe60cfc",
+        "metadata_sha256": "4dd7b27bb38dc23dd7de70e2d8e9135c8a1dbcabda501a554b7fc45f2d27374c",
+        "requires_python": ">=3.10",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "opentelemetry-instrumentation": {
+        "version": "0.66b2",
+        "filename": "opentelemetry_instrumentation-0.66b2-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/3b/41/014d40e2b08a5d9d9058ed4967ad992657c203ce0c292ded97364ee7b82a/opentelemetry_instrumentation-0.66b2-py3-none-any.whl",
+        "bytes": 36902,
+        "sha256": "fa9ccfdab147a14af8107d19ef0a7b5015675273c5adced7a1fc38f28b42ec4c",
+        "metadata_sha256": "67eff6e1c0327a4bf02bebf5a16fd0575009bd086b75eb2a424efa6ab05689e2",
+        "requires_python": ">=3.10",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "opentelemetry-instrumentation-logging": {
+        "version": "0.66b2",
+        "bytes": 15926,
+        "filename": "opentelemetry_instrumentation_logging-0.66b2-py3-none-any.whl",
+        "requires_python": ">=3.10",
+        "sha256": "6141bc09a7868235172748e8a2cd9806549d742b4f5019ce2a571e8c157e5e7d",
+        "uploaded": "2026-10-29T17:37:36.938617Z",
+        "url": "https://files.pythonhosted.org/packages/6d/52/1f18b14487fa599f96537b2550c7096f824216fedeeb03fdb7f0f67db847/opentelemetry_instrumentation_logging-0.66b2-py3-none-any.whl",
+        "source": "PRIOR_ACTUAL_NEW_PURE_WHEEL_AND_FRESH_RELEASE_METADATA",
+        "metadata_sha256": "107e005dc8959ed1959778a8fd877b041f8afa1b6ab14a6c19f01d47b32e81e1"
+      },
+      "opentelemetry-instrumentation-requests": {
+        "version": "0.66b2",
+        "filename": "opentelemetry_instrumentation_requests-0.66b2-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/b2/fc/d73ebbb46158722f63eb9e95a22a2aa03ec8cadd5ef9b91fda350ddd33ca/opentelemetry_instrumentation_requests-0.66b2-py3-none-any.whl",
+        "bytes": 13322,
+        "sha256": "b0ba903a0bd7ebb234c8b32d3d957efc4061ba8571916558dc3f3dcdabb5e5e1",
+        "metadata_sha256": "88c868e6935c29975323e3a3c8e2e1764daaa9c8625ecc7db50e0bf5b3e7b660",
+        "requires_python": ">=3.10",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "opentelemetry-instrumentation-threading": {
+        "version": "0.66b2",
+        "filename": "opentelemetry_instrumentation_threading-0.66b2-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/36/e3/667156215ae69ec6290573da351365e4787f09f89a9b9304d1e5248f491a/opentelemetry_instrumentation_threading-0.66b2-py3-none-any.whl",
+        "bytes": 8491,
+        "sha256": "647480ef889595d577fea66d0cfcec395cf5d89888bbe05ca9919355797c85a3",
+        "metadata_sha256": "8e39f9e3f4e0a0fc686c57cf801efef0c36593364f287f5cd0667d0d3f78b8b3",
+        "requires_python": ">=3.10",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "opentelemetry-proto": {
+        "version": "1.45.2",
+        "filename": "opentelemetry_proto-1.45.2-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/7e/0d/a0b8f2b9efe2ec1abdf639d3696db9b1563ebeb11d91aac08ba7341e9122/opentelemetry_proto-1.45.2-py3-none-any.whl",
+        "bytes": 72484,
+        "sha256": "03a7ca1b43f89fd5b965d5975902bb2515c0c86e2428b456836e9a6149c6235a",
+        "metadata_sha256": "8bfa21831b88bfb307b8ccd9ce54359ab1954796cdaa9d167fb1177669c0bf97",
+        "requires_python": ">=3.10",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "opentelemetry-sdk": {
+        "version": "1.45.2",
+        "filename": "opentelemetry_sdk-1.45.2-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/9f/a5/9a3b793ef48245f2336a16beb2324c2397dbb3f987cd68942f77cca06156/opentelemetry_sdk-1.45.2-py3-none-any.whl",
+        "bytes": 141756,
+        "sha256": "ff974ea70ee4f1d51e2ec152db37c2b626c7bf82bb3f7d86114fd8704e7199c6",
+        "metadata_sha256": "97f0b558caae567c607dc5b53fc755deb2d0e305fe08093bb8d6c59ed55aa3e4",
+        "requires_python": ">=3.10",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "opentelemetry-semantic-conventions": {
+        "version": "0.66b2",
+        "filename": "opentelemetry_semantic_conventions-0.66b2-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/67/bd/6bf33ed31521c565931c037e9e81bac47c1acb000e850c6e24220e2a0c00/opentelemetry_semantic_conventions-0.66b2-py3-none-any.whl",
+        "bytes": 206280,
+        "sha256": "4cbe61e5f9275d57ab31708446e7938ef4291ebbe6a7fca6f7a629c5acae87d8",
+        "metadata_sha256": "7e443b23ebb345b06a7be96db4803ae81ac7ec8995e37f6814d0f2006b8e6447",
+        "requires_python": ">=3.10",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "opentelemetry-util-http": {
+        "version": "0.66b2",
+        "filename": "opentelemetry_util_http-0.66b2-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/18/8d/39885564eefa43f6181acfa3d698af2f6b5fe3e64c86dce3f1b955f6397f/opentelemetry_util_http-0.66b2-py3-none-any.whl",
+        "bytes": 8383,
+        "sha256": "c4bb5d6744e60353bcaa3e325bc529a1515346b51cb4d9c8e5b730579337e06d",
+        "metadata_sha256": "d7a96dbb452efc9157e8e0d2732fc5c55a09c140340a52e0c6a003c2cbb1b482",
+        "requires_python": ">=3.10",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "packaging": {
+        "version": "26.3",
+        "filename": "packaging-26.3-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/63/34/ba1c580383c9eada3711951fef0795c80b829a078d72188184bcab9dd527/packaging-26.3-py3-none-any.whl",
+        "bytes": 129956,
+        "sha256": "d7193f7c8e4e93f444fde0262bf90af30e16fa0ad0ad44cb553c87339b23cd1c",
+        "metadata_sha256": "70fdb89fc4d4a9a043bf7372b8972bcc883fddff34ab55e9cf80d73875384763",
+        "requires_python": ">=3.9",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "peewee": {
+        "version": "3.19.0",
+        "filename": "peewee-3.19.0-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/1a/41/19c65578ef9a54b3083253c68a607f099642747168fe00f3a2bceb7c3a34/peewee-3.19.0-py3-none-any.whl",
+        "bytes": 411885,
+        "sha256": "de220b94766e6008c466e00ce4ba5299b9a832117d9eb36d45d0062f3cfd7417",
+        "metadata_sha256": "d4d1e8cc189458ab14132dc8d874ac4fa3a8e8778cda4b51ba5b58ab96ff112d",
+        "requires_python": null,
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "pycparser": {
+        "version": "3.12",
+        "filename": "pycparser-3.12-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/b6/ae/315bbeee126a769cbde43cf4908acb4b40408d8bf8bbf334dd7368d8dadf/pycparser-3.12-py3-none-any.whl",
+        "bytes": 62600,
+        "sha256": "a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e",
+        "metadata_sha256": "ad8db5fe2b0e0a3b0e8419fe5041b80be92470a40b06bd9c1462a0a8bb637c92",
+        "requires_python": ">=3.11",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "pydantic": {
+        "version": "2.14.3",
+        "filename": "pydantic-2.14.3-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/72/b8/b864503789ef5c58597d2a7b4adbee62c26440ab1e682581fc6838df8947/pydantic-2.14.3-py3-none-any.whl",
+        "bytes": 494071,
+        "sha256": "3f7b347782ab7e4cf4c798496ae3a82787d9f21ec12676a9c564355eeef8daa8",
+        "metadata_sha256": "c3eb8984172bedc8e056655e1419351f4497374a91b7b709dbc4a1340f50e1e9",
+        "requires_python": ">=3.10",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "pydantic-settings": {
+        "version": "2.16.2",
+        "filename": "pydantic_settings-2.16.2-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/39/88/4131c51ff87b7cd7f82a1194d0c0a2b7ca68c72d9da04c3b7e69ab91a79f/pydantic_settings-2.16.2-py3-none-any.whl",
+        "bytes": 81994,
+        "sha256": "8d523e5c129b097686bde019bd6109bff53f4c8c3f63f1ddf9933ffa42e5ab4f",
+        "metadata_sha256": "b91d022b9965766da6461234605a501fd2f5bb6a1ff10bcdd16f81daa47434ff",
+        "requires_python": ">=3.11",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "pygments": {
+        "version": "2.21.0",
+        "filename": "pygments-2.21.0-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/71/46/17f022dd3e953bf20a04a028a21ec746d942f8d2af30fa0f124fa0e6a684/pygments-2.21.0-py3-none-any.whl",
+        "bytes": 1250147,
+        "sha256": "2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9",
+        "metadata_sha256": "1dde075570136774c706bf0009183a793fe0ee262e4a5590cc6eff8453eedd43",
+        "requires_python": ">=3.9",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "pyjwt": {
+        "version": "2.15.1",
+        "filename": "pyjwt-2.15.1-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/50/ca/44de4e75f8aadc457f0634be3b542815078ded46dca30efb960edeecad6e/pyjwt-2.15.1-py3-none-any.whl",
+        "bytes": 33860,
+        "sha256": "42d59d631f7768a1028a64c7ff581a9bf7519804daf91fc5b6c56e30eec5e193",
+        "metadata_sha256": "1ea0c9f139b8c928276b3628af165955f6f764491448a6ad8f103cdcbb382da3",
+        "requires_python": ">=3.9",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "python-dotenv": {
+        "version": "1.2.4",
+        "filename": "python_dotenv-1.2.4-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/60/d1/38f3a3405989a89ac18390803e70c6ad7c7760da4f9b83cbeca0c44a0c72/python_dotenv-1.2.4-py3-none-any.whl",
+        "bytes": 23266,
+        "sha256": "42269a8a5b3fd54ffa6f3d84b18abed50064717576b4ecf03dc4a55d8aa04fdc",
+        "metadata_sha256": "87cfee6042412d48df1100ea7822684988c3f2b79de7a250f4717f4df3026d6f",
+        "requires_python": ">=3.10",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "python-multipart": {
+        "version": "0.0.33",
+        "filename": "python_multipart-0.0.33-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/dd/1b/6b1b4164ec734cac911460ab599bfbe46afedd42c5c9627fe4235942c314/python_multipart-0.0.33-py3-none-any.whl",
+        "bytes": 32253,
+        "sha256": "8f16c07b36add9da6b2ee87d3efcaf0a45a6de9c3d0a5dd94e9ccf7675a7bc45",
+        "metadata_sha256": "6b72c8aa930ab581069b93fdc2f7fb9dbede0051a73a699fbba5532b07fe133e",
+        "requires_python": ">=3.11",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "referencing": {
+        "version": "0.37.0",
+        "filename": "referencing-0.37.0-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/2c/58/ca301544e1fa93ed4f80d724bf5b194f6e4b945841c5bfd555878eea9fcb/referencing-0.37.0-py3-none-any.whl",
+        "bytes": 26766,
+        "sha256": "381329a9f99628c9069361716891d34ad94af76e461dcb0335825aecc7692231",
+        "metadata_sha256": "c93b00e6ab1524fd60848376604c189a114374776475c25a31d57be47b29de6a",
+        "requires_python": ">=3.10",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "requests": {
+        "version": "2.34.2",
+        "filename": "requests-2.34.2-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/a0/f4/c67b0b3f1b9245e8d266f0f112c500d50e5b4e83cb6f3b71b6528104182a/requests-2.34.2-py3-none-any.whl",
+        "bytes": 73075,
+        "sha256": "2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0",
+        "metadata_sha256": "8c384ba3e979480faae2859d3c5e6c1276dd2c3616e322e124d52c8cfc556f27",
+        "requires_python": ">=3.10",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "rich": {
+        "version": "15.0.0",
+        "filename": "rich-15.0.0-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/82/3b/64d4899d73f91ba49a8c18a8ff3f0ea8f1c1d75481760df8c68ef5235bf5/rich-15.0.0-py3-none-any.whl",
+        "bytes": 310654,
+        "sha256": "33bd4ef74232fb73fe9279a257718407f169c09b78a87ad3d296f548e27de0bb",
+        "metadata_sha256": "fad34fc603fac4481bf81f8dd629492fc302c0ec31909c86644751512afb2e3b",
+        "requires_python": ">=3.9.0",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "ruamel-yaml": {
+        "version": "0.19.1",
+        "filename": "ruamel_yaml-0.19.1-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/b8/0c/51f6841f1d84f404f92463fc2b1ba0da357ca1e3db6b7fbda26956c3b82a/ruamel_yaml-0.19.1-py3-none-any.whl",
+        "bytes": 118102,
+        "sha256": "27592957fedf6e0b62f281e96effd28043345e0e66001f97683aa9a40c667c93",
+        "metadata_sha256": "1ecd311518266882ede8804686f758255d6dff89a71a646bb6970a69615e39f6",
+        "requires_python": ">=3.9",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "semantic-version": {
+        "version": "2.10.0",
+        "filename": "semantic_version-2.10.0-py2.py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/6a/23/8146aad7d88f4fcb3a6218f41a60f6c2d4e3a72de72da1825dc7c8f7877c/semantic_version-2.10.0-py2.py3-none-any.whl",
+        "bytes": 15552,
+        "sha256": "de78a3b8e0feda74cabc54aab2da702113e33ac9d9eb9d2389bcf1f58b7d9177",
+        "metadata_sha256": "7414d469a569046b6a246bfb1f105aab1b7abfdc32a95253f15432ea30159aa6",
+        "requires_python": ">=2.7",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "sse-starlette": {
+        "version": "3.7.0",
+        "filename": "sse_starlette-3.7.0-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/6a/11/25cabac0a24fa76f58637d8671b549c90d818d69d26beecf0c59a3b186e0/sse_starlette-3.7.0-py3-none-any.whl",
+        "bytes": 18432,
+        "sha256": "f1d3136caa12d129284fca3d2ded79bc9af943320b6472712955fea52a6d3eea",
+        "metadata_sha256": "234e15fc214a5648b4848c03be3226365c1d712c8471261227d04beb4cf392ac",
+        "requires_python": ">=3.11",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "starlette": {
+        "version": "1.10.0",
+        "filename": "starlette-1.10.0-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/88/2e/947cfe02def9371c07cd5bf5b6b61c829e9aecb9904db02a66cfafbc1eec/starlette-1.10.0-py3-none-any.whl",
+        "bytes": 80571,
+        "sha256": "478c0ab3b4ced6e82719849c118fa406f0278a3499c1a898cd15cd31bdc38ce4",
+        "metadata_sha256": "82f72dde2c5c3c55d45d9461adce5e30973481f7f3e10b59e497bbc5b8abf598",
+        "requires_python": ">=3.11",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "structlog": {
+        "version": "26.1.0",
+        "filename": "structlog-26.1.0-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/a9/18/489c97b834dfff9cf2fc2507cede4bcd4b11e67f84bc462acd1992496f86/structlog-26.1.0-py3-none-any.whl",
+        "bytes": 73764,
+        "sha256": "e081a26d6c373e6d201eca24eede26d8ffab07f88f477822e679183428d3d91e",
+        "metadata_sha256": "f5b6dd69ad5cf7e947b7cad6448bdbe0e0c94c4cdd2ffcb90df1d247bf6b0666",
+        "requires_python": ">=3.10",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "typing-extensions": {
+        "version": "4.16.0",
+        "filename": "typing_extensions-4.16.0-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl",
+        "bytes": 45571,
+        "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8",
+        "metadata_sha256": "b05084ca1d50879865178d9fff9fabeab61bdfb1f361bfbde95421ffc8f9be46",
+        "requires_python": ">=3.9",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "typing-inspection": {
+        "version": "0.4.5",
+        "filename": "typing_inspection-0.4.5-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/de/0c/ea2544850a7c135e15033a5c7a8e7211136184b7ae63e2239d557c2b3019/typing_inspection-0.4.5-py3-none-any.whl",
+        "bytes": 14874,
+        "sha256": "bc210535442b39e1bf2805e0c7a17dfd6a4ace760c84c7f7d16245d23a6b1c39",
+        "metadata_sha256": "7306933907768b0098784e56dfd678242f52383ff3e35c10a4c150539393d6ec",
+        "requires_python": ">=3.10",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "urllib3": {
+        "version": "2.8.0",
+        "filename": "urllib3-2.8.0-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/92/9d/c4e665119135114480843e7ab388fa94d8480650450e6f8e26b70d323a4c/urllib3-2.8.0-py3-none-any.whl",
+        "bytes": 135717,
+        "sha256": "0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3",
+        "metadata_sha256": "10898c620e8007c030e07fa5622b68358a43010025dfbd78a1cb797699de2bb4",
+        "requires_python": ">=3.10",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "uvicorn": {
+        "version": "0.54.0",
+        "filename": "uvicorn-0.54.0-py3-none-any.whl",
+        "url": "https://files.pythonhosted.org/packages/38/0c/b54a4fdd7f90a3af8b02ebc9ce6712c2c208b7926a2f7bad95c33ebbe943/uvicorn-0.54.0-py3-none-any.whl",
+        "bytes": 87427,
+        "sha256": "505bdb0f318731d45f1f712071fc781a8981f6847a31c902c9f5e652d4f67faf",
+        "metadata_sha256": "9399e5ddda3d26e842d6fb5420c38b0857aac568d53badbdc224b3a21339efa8",
+        "requires_python": ">=3.10",
+        "source": "PRIOR_ACTUAL_EXACT_UNIVERSAL_PUBLISHER_WHEEL"
+      },
+      "wcmatch": {
+        "version": "13.0.2",
+        "bytes": 59556,
+        "filename": "wcmatch-13.0.2-py3-none-any.whl",
+        "requires_python": ">=3.11",
+        "sha256": "e1ec0c2dd63ac766fdc8cedcc20786cb76593bdb7f6051665e756a07ef6d5cf9",
+        "uploaded": "2026-12-19T21:28:28.625152Z",
+        "url": "https://files.pythonhosted.org/packages/53/7c/f87a69260483dc5a871cc95fbd2f07feb0e65ece3901d2daf2c9a88e882c/wcmatch-13.0.2-py3-none-any.whl",
+        "source": "PRIOR_ACTUAL_NEW_PURE_WHEEL_AND_FRESH_RELEASE_METADATA",
+        "metadata_sha256": "2153edfc0929503df3da56da52dddca2c2b00e3070eed641010a925a480f703c"
+      }
+    },
+    "linux": {
+      "cffi": {
+        "version": "2.1.1",
+        "bytes": 221525,
+        "filename": "cffi-2.1.1-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+        "requires_python": ">=3.10",
+        "sha256": "b0431303acaea1089ad4b3e9ce4e6518193def1118d4073ca848635ee4ea2e96",
+        "uploaded": "2026-08-03T21:20:25.758239Z",
+        "url": "https://files.pythonhosted.org/packages/e9/02/4e7d553a7ac4b4238b38b3c1b80d486e9d4436f8d2acbf87a0997fe3f402/cffi-2.1.1-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+        "source": "FRESH_FIXED_RELEASE_METADATA_MATCH_CURRENT_LOCK"
+      },
+      "charset-normalizer": {
+        "version": "3.5.2",
+        "bytes": 255056,
+        "filename": "charset_normalizer-3.5.2-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+        "requires_python": ">=3.7",
+        "sha256": "34276fd796040bf0993ab33a369aa572e6979c7aab225a88893667ad8eac8f7a",
+        "uploaded": "2026-09-30T04:36:42.020335Z",
+        "url": "https://files.pythonhosted.org/packages/18/24/bad3ac4271589df29cf5ce2f5ae490518a5739358052bd0d61209e6fea54/charset_normalizer-3.5.2-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+        "source": "FRESH_FIXED_RELEASE_METADATA_MATCH_CURRENT_LOCK"
+      },
+      "cryptography": {
+        "version": "50.0.2",
+        "bytes": 4752576,
+        "filename": "cryptography-50.0.2-cp311-abi3-manylinux_2_34_x86_64.whl",
+        "requires_python": "!=3.9.0,!=3.9.1,>=3.9",
+        "sha256": "9dab55f57c74c3cad24c323bacbbd04be4705ba6eb0d92e920b1fc4837ed5079",
+        "uploaded": "2026-09-30T14:44:04.545137Z",
+        "url": "https://files.pythonhosted.org/packages/d3/69/2c833a049475e0a3444e94c7d0aca0aa51d166374a449b09e92ac98138de/cryptography-50.0.2-cp311-abi3-manylinux_2_34_x86_64.whl",
+        "source": "FRESH_FIXED_RELEASE_METADATA_MATCH_CURRENT_LOCK",
+        "metadata_sha256": "047cfc71226409de4318b360aef15c63a2adf609731e3dcf7fe932f14ea042ee"
+      },
+      "protobuf": {
+        "version": "7.36.2",
+        "bytes": 343223,
+        "filename": "protobuf-7.36.2-cp310-abi3-manylinux2014_x86_64.whl",
+        "requires_python": ">=3.10",
+        "sha256": "89f23aa53c24553a2416fd4fd1ec06f74fa42b14b546d8883128813f775bbfd2",
+        "uploaded": "2026-09-17T20:07:54.931655Z",
+        "url": "https://files.pythonhosted.org/packages/db/f3/3996583dd2906297a637af12114deddf7658af6e683fedb83be061983fb5/protobuf-7.36.2-cp310-abi3-manylinux2014_x86_64.whl",
+        "source": "FRESH_FIXED_RELEASE_METADATA_MATCH_CURRENT_LOCK",
+        "metadata_sha256": "445916389cc3a87d5f815d763192372a17a221339d474cb661523157bf07d61c"
+      },
+      "pydantic-core": {
+        "version": "2.50.4",
+        "bytes": 2265388,
+        "filename": "pydantic_core-2.50.4-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+        "requires_python": ">=3.10",
+        "sha256": "f1d62fb172db35c6478c9323da34ff37d1f3d37d7d44337a9d94ba8c583e5730",
+        "uploaded": "2026-11-05T09:13:07.808555Z",
+        "url": "https://files.pythonhosted.org/packages/56/9c/621ad8f88590a92a086b1168dce09369d9c5e079e2e635e6646d248af55b/pydantic_core-2.50.4-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+        "source": "FRESH_FIXED_RELEASE_METADATA_MATCH_CURRENT_LOCK"
+      },
+      "rpds-py": {
+        "version": "2026.9.1",
+        "bytes": 371623,
+        "filename": "rpds_py-2026.9.1-cp314-cp314-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+        "requires_python": ">=3.11",
+        "sha256": "eac2f5dbafd585dfe31f86a23ebf0d3ba480a9d49ebc87947267b5608d4ea0cd",
+        "uploaded": "2026-10-04T16:30:10.501356Z",
+        "url": "https://files.pythonhosted.org/packages/22/9d/d08a1128ab199b2f0cf25bfeb0639bd05119fff4b7c47bec24ef9a8ec23f/rpds_py-2026.9.1-cp314-cp314-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+        "source": "FRESH_FIXED_RELEASE_METADATA_MATCH_CURRENT_LOCK"
+      },
+      "tomli": {
+        "version": "2.4.1",
+        "bytes": 252084,
+        "filename": "tomli-2.4.1-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+        "requires_python": ">=3.8",
+        "sha256": "01f520d4f53ef97964a240a035ec2a869fe1a37dde002b57ebc4417a27ccd853",
+        "uploaded": "2026-03-25T20:21:45.620261Z",
+        "url": "https://files.pythonhosted.org/packages/df/6d/c5fad00d82b3c7a3ab6189bd4b10e60466f22cfe8a08a9394185c8a8111c/tomli-2.4.1-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+        "source": "FRESH_FIXED_RELEASE_METADATA_MATCH_CURRENT_LOCK"
+      },
+      "wrapt": {
+        "version": "2.5.2",
+        "bytes": 251681,
+        "filename": "wrapt-2.5.2-cp314-cp314-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl",
+        "requires_python": ">=3.9",
+        "sha256": "59b7e6d1dea7c3f38bab21954f587499c27c16ea537058eee4add6e4da1780ea",
+        "uploaded": "2026-10-29T23:05:20.035537Z",
+        "url": "https://files.pythonhosted.org/packages/e2/46/f66042c9ed3626cdcdf641105f091964f6d38cd406cec96479c4a3f70640/wrapt-2.5.2-cp314-cp314-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl",
+        "source": "FRESH_FIXED_RELEASE_METADATA_MATCH_CURRENT_LOCK"
+      }
+    },
+    "windows": {
+      "cffi": {
+        "version": "2.1.1",
+        "bytes": 187949,
+        "filename": "cffi-2.1.1-cp314-cp314-win_amd64.whl",
+        "requires_python": ">=3.10",
+        "sha256": "3222ba5d678f80a030e6afbcc33dc1ae5cb45facabb61cee2c7016b8432fde48",
+        "uploaded": "2026-08-03T21:20:45.623108Z",
+        "url": "https://files.pythonhosted.org/packages/a7/06/1c3e01e3ba14c39f6d10bfbac52753b7e22259e38088e5cfe1d704918690/cffi-2.1.1-cp314-cp314-win_amd64.whl",
+        "source": "FRESH_FIXED_RELEASE_METADATA_MATCH_CURRENT_LOCK"
+      },
+      "charset-normalizer": {
+        "version": "3.5.2",
+        "bytes": 210965,
+        "filename": "charset_normalizer-3.5.2-cp314-cp314-win_amd64.whl",
+        "requires_python": ">=3.7",
+        "sha256": "e4e81e09c1578b8df602e3db08b0b3ea0a6947ad612f52bf8dc5ea8d47691f0c",
+        "uploaded": "2026-09-30T04:36:58.205477Z",
+        "url": "https://files.pythonhosted.org/packages/d1/78/5ed86f743d4bc350db307e7636419a0a5ee1d91806d30c7f667bd5c80dae/charset_normalizer-3.5.2-cp314-cp314-win_amd64.whl",
+        "source": "FRESH_FIXED_RELEASE_METADATA_MATCH_CURRENT_LOCK"
+      },
+      "cryptography": {
+        "version": "50.0.2",
+        "bytes": 3824692,
+        "filename": "cryptography-50.0.2-cp311-abi3-win_amd64.whl",
+        "requires_python": "!=3.9.0,!=3.9.1,>=3.9",
+        "sha256": "7afa5a6602a9f29af1f3a2965f831bae7c9d5d597b7cbb716d41ab3b7d89879c",
+        "uploaded": "2026-09-30T14:44:11.671809Z",
+        "url": "https://files.pythonhosted.org/packages/9a/4f/adfc442765721292fff86d314ce385d3249d22db42295c0dd057727b60f3/cryptography-50.0.2-cp311-abi3-win_amd64.whl",
+        "source": "FRESH_FIXED_RELEASE_METADATA_MATCH_CURRENT_LOCK"
+      },
+      "protobuf": {
+        "version": "7.36.2",
+        "bytes": 456514,
+        "filename": "protobuf-7.36.2-cp310-abi3-win_amd64.whl",
+        "requires_python": ">=3.10",
+        "sha256": "a300819d441e078a5608c0d3c709796bb548136058fda017ae51d425b44fd353",
+        "uploaded": "2026-09-17T20:07:57.188171Z",
+        "url": "https://files.pythonhosted.org/packages/8a/55/b77bda4e5e5f5971fb51b07663694690e9afdb9402136c16a522bd621cad/protobuf-7.36.2-cp310-abi3-win_amd64.whl",
+        "source": "FRESH_FIXED_RELEASE_METADATA_MATCH_CURRENT_LOCK"
+      },
+      "pydantic-core": {
+        "version": "2.50.4",
+        "bytes": 2265109,
+        "filename": "pydantic_core-2.50.4-cp314-cp314-win_amd64.whl",
+        "requires_python": ">=3.10",
+        "sha256": "b0cdb655fbd1562c2dfc9986f9103a106f7058cd0915afc6e656d4b1d73f3387",
+        "uploaded": "2026-11-05T09:13:18.702653Z",
+        "url": "https://files.pythonhosted.org/packages/3a/9f/3554f0148b01ddaa5e678bf5fbce4679873534e5c0985cdf6c59c41dc9a9/pydantic_core-2.50.4-cp314-cp314-win_amd64.whl",
+        "source": "FRESH_FIXED_RELEASE_METADATA_MATCH_CURRENT_LOCK"
+      },
+      "pywin32": {
+        "version": "312",
+        "bytes": 7024157,
+        "filename": "pywin32-312-cp314-cp314-win_amd64.whl",
+        "requires_python": ">=3.9",
+        "sha256": "a4dd3a848290ef724347b19f301045831d8e802fa4464f491b98b1e0a081432e",
+        "uploaded": "2026-06-04T07:49:45.340062Z",
+        "url": "https://files.pythonhosted.org/packages/21/82/3bf86d2e2808902013132e1ce905a7da0da53790f3836c64bf44d55e24f3/pywin32-312-cp314-cp314-win_amd64.whl",
+        "source": "FRESH_REQUIRED_WINDOWS_MARKER_METADATA_NO_BODY_YET"
+      },
+      "rpds-py": {
+        "version": "2026.9.1",
+        "bytes": 222852,
+        "filename": "rpds_py-2026.9.1-cp314-cp314-win_amd64.whl",
+        "requires_python": ">=3.11",
+        "sha256": "837c6b305e26fe0f75b15c92cf3b2ba29e0ae19dc40b1c557b026cb426347d0c",
+        "uploaded": "2026-10-04T16:30:21.604411Z",
+        "url": "https://files.pythonhosted.org/packages/a4/0b/489d48abbcc7d70cf3fbf662d9d22abf1f4650761c0a9ae05260800800d3/rpds_py-2026.9.1-cp314-cp314-win_amd64.whl",
+        "source": "FRESH_FIXED_RELEASE_METADATA_MATCH_CURRENT_LOCK"
+      },
+      "tomli": {
+        "version": "2.4.1",
+        "bytes": 109082,
+        "filename": "tomli-2.4.1-cp314-cp314-win_amd64.whl",
+        "requires_python": ">=3.8",
+        "sha256": "88dceee75c2c63af144e456745e10101eb67361050196b0b6af5d717254dddf7",
+        "uploaded": "2026-03-25T20:21:50.506850Z",
+        "url": "https://files.pythonhosted.org/packages/14/58/640ac93bf230cd27d002462c9af0d837779f8773bc03dee06b5835208214/tomli-2.4.1-cp314-cp314-win_amd64.whl",
+        "source": "FRESH_FIXED_RELEASE_METADATA_MATCH_CURRENT_LOCK"
+      },
+      "wrapt": {
+        "version": "2.5.2",
+        "bytes": 106417,
+        "filename": "wrapt-2.5.2-cp314-cp314-win_amd64.whl",
+        "requires_python": ">=3.9",
+        "sha256": "fabc60720d1e4a36bbe8aaf1c32024f04c6674991313f5acaca5eeadb564c600",
+        "uploaded": "2026-10-29T23:05:30.395111Z",
+        "url": "https://files.pythonhosted.org/packages/23/86/201fb9180290373b7fdff18e8d600151694fdb0b10892cdee77c13eb7e6b/wrapt-2.5.2-cp314-cp314-win_amd64.whl",
+        "source": "FRESH_FIXED_RELEASE_METADATA_MATCH_CURRENT_LOCK"
+      }
+    }
+  },
+  "fresh_release_metadata": {
+    "bracex": {
+      "version": "3.4",
+      "release_json_bytes": 5388,
+      "release_json_sha256": "9f53e18a7aa9f4a3eb523cf1c43907673b162dd6c1e724b398dad9002f0e3637",
+      "requires_python": ">=3.11.5",
+      "requires_dist": null,
+      "license_expression": "MIT",
+      "license": null
+    },
+    "cffi": {
+      "version": "2.1.1",
+      "release_json_bytes": 89333,
+      "release_json_sha256": "2255e530e3f80593a354e3d84a29966924d0e10309d1e3a6d50f845ab7d8df66",
+      "requires_python": ">=3.10",
+      "requires_dist": [
+        "pycparser; implementation_name != \"PyPy\""
+      ],
+      "license_expression": "MIT-0",
+      "license": null
+    },
+    "charset-normalizer": {
+      "version": "3.5.2",
+      "release_json_bytes": 202370,
+      "release_json_sha256": "2a3a2a543f2a5c5ff29d141f824be931dc89daa2262dd41015c4ed80a51ad9c5",
+      "requires_python": ">=3.7",
+      "requires_dist": null,
+      "license_expression": null,
+      "license": "MIT"
+    },
+    "cryptography": {
+      "version": "50.0.2",
+      "release_json_bytes": 57201,
+      "release_json_sha256": "d183522fd231488173d8e4fde6ee7b36524422bc5c3c1faa4620586c572a3850",
+      "requires_python": "!=3.9.0,!=3.9.1,>=3.9",
+      "requires_dist": [
+        "cffi>=2.0.0; platform_python_implementation != \"PyPy\"",
+        "typing-extensions>=4.13.2; python_full_version < \"3.11\"",
+        "bcrypt>=3.1.5; extra == \"ssh\""
+      ],
+      "license_expression": "Apache-2.0 OR BSD-3-Clause",
+      "license": null
+    },
+    "opentelemetry-instrumentation-logging": {
+      "version": "0.66b2",
+      "release_json_bytes": 4179,
+      "release_json_sha256": "6a35785a43dcba955e6c65f536a6f19a3d7d37f6035c11b9aef70e696ecf3596",
+      "requires_python": ">=3.10",
+      "requires_dist": [
+        "opentelemetry-api~=1.12",
+        "opentelemetry-instrumentation==0.66b2",
+        "opentelemetry-semantic-conventions==0.66b2"
+      ],
+      "license_expression": "Apache-2.0",
+      "license": null
+    },
+    "protobuf": {
+      "version": "7.36.2",
+      "release_json_bytes": 7940,
+      "release_json_sha256": "d1247ce5dd803090ef8fcf341a5ba3ee37b941bc2d3d9927d1f4d642fa002c41",
+      "requires_python": ">=3.10",
+      "requires_dist": null,
+      "license_expression": null,
+      "license": "3-Clause BSD License"
+    },
+    "pydantic-core": {
+      "version": "2.50.4",
+      "release_json_bytes": 130899,
+      "release_json_sha256": "84eac90461bdacb69f02a754f8b80cd73f50140d5e9bd54a6f43cef83073176b",
+      "requires_python": ">=3.10",
+      "requires_dist": [
+        "typing-extensions>=4.16.0"
+      ],
+      "license_expression": "MIT",
+      "license": null
+    },
+    "pywin32": {
+      "version": "312",
+      "release_json_bytes": 29292,
+      "release_json_sha256": "f142c39d2740c13a932c795fb7f47af150185dbf6713cefa93ee5bd1e030d31f",
+      "requires_python": ">=3.9",
+      "requires_dist": null,
+      "license_expression": null,
+      "license": "PSF"
+    },
+    "rpds-py": {
+      "version": "2026.9.1",
+      "release_json_bytes": 116828,
+      "release_json_sha256": "80f9aa6fd2fd6eed8edf2536809f29ec2c970684dfeab41a259f112698cc3bb2",
+      "requires_python": ">=3.11",
+      "requires_dist": null,
+      "license_expression": "MIT",
+      "license": null
+    },
+    "tomli": {
+      "version": "2.4.1",
+      "release_json_bytes": 51680,
+      "release_json_sha256": "bd88ef161fbda665bed19e902975ebde201a20c723964d9c8b17f5515f1854c0",
+      "requires_python": ">=3.8",
+      "requires_dist": null,
+      "license_expression": "MIT",
+      "license": null
+    },
+    "wcmatch": {
+      "version": "13.0.2",
+      "release_json_bytes": 8132,
+      "release_json_sha256": "afd76bbc337837bcdf18b7b73bd9a37d338a52097bca23089bdb321128a1255a",
+      "requires_python": ">=3.11",
+      "requires_dist": [
+        "bracex>=3.4"
+      ],
+      "license_expression": "MIT",
+      "license": null
+    },
+    "wrapt": {
+      "version": "2.5.2",
+      "release_json_bytes": 95052,
+      "release_json_sha256": "76a9283b97f0d8308fd3960a6bbfbe9eeaf2a7c8fbc5724e28e97d777f5edcfa",
+      "requires_python": ">=3.9",
+      "requires_dist": [
+        "pytest; extra == \"dev\"",
+        "setuptools; extra == \"dev\""
+      ],
+      "license_expression": "BSD-2-Clause",
+      "license": null
+    }
+  },
+  "target_scope": "Live qualification Linux only: actual stock CPython3.14.8 standard public x64 Linux, fixed official publisher URLs/digests, no candidate import/install. Windows candidate metadata remains inert and ordinary target resolution is HELD: stock platform and pip marker evaluation can invoke _wmi/COM or a shell fallback; no permission or bypass. Selected Linux graph unknown until real ordinary target and hash replay; no force optional old ruamel clib."
+}
