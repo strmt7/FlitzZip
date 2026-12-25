@@ -1,11 +1,16 @@
 """Original ZIP CPU material and stock archive admission source-only controls."""
 
+import hashlib
+import os
+import sys
 import tempfile
 import unittest
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+from tools.ci import clang_known_calibration as calibration
 from tools.ci import clang_zip_linux_cpu as actor
 from tools.ci import clang_zip_publisher_tools as publisher
 
@@ -88,11 +93,40 @@ class ZipClangCpuAdmissionTests(unittest.TestCase):
         )
         return rows, root, leaf_a, leaf_b, child
 
+    @contextmanager
+    def native_git_fixture(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work).resolve()
+            self.assertFalse(os.access(actor.GIT, os.W_OK))
+            self.assertEqual(actor.GIT.resolve(strict=True), actor.GIT)
+            before = actor.read_role(actor.GIT, 256 * actor.MIB)
+            env = {
+                "PATH": "/usr/bin:/bin",
+                "HOME": str(root),
+                "TMPDIR": str(root),
+                "LC_ALL": "C",
+                "LANG": "C",
+                "GIT_CONFIG_NOSYSTEM": "1",
+                "GIT_CONFIG_GLOBAL": os.devnull,
+                "GIT_NO_LAZY_FETCH": "1",
+                "GIT_TERMINAL_PROMPT": "0",
+                "GIT_NO_REPLACE_OBJECTS": "1",
+                "GIT_OPTIONAL_LOCKS": "0",
+            }
+
+            def native(kind, raw):
+                return actor.git_native_object(root, env, kind, raw)
+
+            yield native
+            self.assertEqual(actor.read_role(actor.GIT, 256 * actor.MIB), before)
+            self.assertEqual(list(root.iterdir()), [])
+
     def test_native_complete_tree_and_blob_reconstruction(self):
         rows, root, leaf_a, leaf_b, child = self.native_fixture()
-        files, trees = actor.native_full_tree(rows, root)
-        self.assertEqual(actor.native_object("blob", b"abc"), leaf_a)
-        self.assertEqual(actor.native_object("blob", b"def"), leaf_b)
+        with self.native_git_fixture() as native:
+            files, trees = actor.native_full_tree(rows, root, native)
+            self.assertEqual(actor.native_object("blob", b"abc", native), leaf_a)
+            self.assertEqual(actor.native_object("blob", b"def", native), leaf_b)
         self.assertEqual(files["a.cpp"], ("100644", leaf_a, 3))
         self.assertEqual(files["src/b.cpp"], ("100644", leaf_b, 3))
         self.assertEqual(trees["src"]["native"], child)
@@ -107,8 +141,8 @@ class ZipClangCpuAdmissionTests(unittest.TestCase):
             (rows.replace(b"src/b.cpp", b"missing/b.cpp"), root),
             (rows + rows, root),
         ):
-            with self.assertRaises(ValueError):
-                actor.native_full_tree(bad, claimed)
+            with self.native_git_fixture() as native, self.assertRaises(ValueError):
+                actor.native_full_tree(bad, claimed, native)
 
     def test_private_output_budget_and_symlink_refusal(self):
         with tempfile.TemporaryDirectory() as work:
@@ -141,3 +175,35 @@ class ZipClangCpuAdmissionTests(unittest.TestCase):
         self.assertIn("Ppmd7Enc-flitz-r1.c", actor.GENERATED_SHA)
         self.assertNotIn("Ppmd7Enc.c", actor.GENERATED_SHA)
         self.assertTrue(all(len(item) == 64 for item in actor.GENERATED_SHA.values()))
+
+    def test_exact_calibration_standard_import(self):
+        name = "flitz_calibration_stock"
+        body = b"calls = 1\n"
+        pin = (len(body), hashlib.sha256(body).hexdigest())
+        with tempfile.TemporaryDirectory() as work:
+            ci = Path(work) / "tools" / "ci"
+            ci.mkdir(parents=True)
+            source = ci / "clang_zip_publisher_tools.py"
+            source.write_bytes(body)
+            with mock.patch.object(calibration, "STOCK", pin):
+                try:
+                    module = calibration.source_module(source, pin, name)
+                    self.assertEqual(module.calls, 1)
+                    self.assertIs(sys.modules[name], module)
+                    self.assertEqual(module.__file__, str(source))
+                    self.assertFalse((ci / "__pycache__").exists())
+                    with self.assertRaises(ValueError):
+                        calibration.source_module(source, pin, name)
+                finally:
+                    sys.modules.pop(name, None)
+                with self.assertRaises(ValueError):
+                    calibration.source_module(source, (pin[0], "0" * 64), name)
+                cache = ci / "__pycache__"
+                cache.mkdir()
+                with self.assertRaises(ValueError):
+                    calibration.source_module(source, pin, name)
+                cache.rmdir()
+                source.unlink()
+                source.symlink_to(ci / "elsewhere.py")
+                with self.assertRaises(ValueError):
+                    calibration.source_module(source, pin, name)
