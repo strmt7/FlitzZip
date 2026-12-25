@@ -694,8 +694,60 @@ jobs:
         if: ${{ !cancelled() && steps.report-safety.outcome == 'success' }}
         shell: bash
         run: |
+          set -euo pipefail
+          status="$(umask 077; mktemp "$RUNNER_TEMP/flitz-trufflehog-status.XXXXXXXX")"
           rc=0
-          bash tools/scan_trufflehog.sh >/dev/null 2>&1 || rc=$?
+          bash tools/scan_trufflehog.sh >"$status" 2>/dev/null || rc=$?
+          if ! python -I -S -B - "$status" "$rc" <<'PY'
+          import os
+          import re
+          import stat
+          import sys
+
+          try:
+              path = sys.argv[1]
+              if re.fullmatch(r"0|[1-9][0-9]{0,2}", sys.argv[2]) is None:
+                  raise ValueError()
+              expected = int(sys.argv[2])
+              before = os.lstat(path)
+              if (not stat.S_ISREG(before.st_mode) or before.st_nlink != 1 or before.st_uid != os.geteuid()
+                      or stat.S_IMODE(before.st_mode) != 0o600 or not 1 <= before.st_size <= 128):
+                  raise ValueError()
+              fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+              with os.fdopen(fd, "rb") as stream:
+                  opened = os.fstat(stream.fileno())
+                  raw = stream.read(129)
+                  after = os.fstat(stream.fileno())
+              def identity(value):
+                  return (value.st_dev, value.st_ino, value.st_size, value.st_mode,
+                          value.st_uid, value.st_nlink, value.st_mtime_ns, value.st_ctime_ns)
+              if identity(before) != identity(opened) or identity(opened) != identity(after):
+                  raise ValueError()
+              if identity(os.lstat(path)) != identity(after) or len(raw) != before.st_size:
+                  raise ValueError()
+              match = re.fullmatch(
+                  rb"TruffleHog exit code: (0|[1-9][0-9]{0,2}); "
+                  rb"report redaction exit code: (0|[1-9][0-9]{0,2})\n",
+                  raw,
+              )
+              if match is None:
+                  raise ValueError()
+              scanner, redactor = map(int, match.groups())
+              if not (0 <= scanner <= 255 and 0 <= redactor <= 255):
+                  raise ValueError()
+              actual = 0 if (scanner, redactor) in ((0, 0), (183, 4)) else 1
+              if expected != actual:
+                  raise ValueError()
+          except (OSError, ValueError, TypeError, IndexError):
+              raise SystemExit(2) from None
+          print(f"TRUFFLEHOG_STATUS state=OBSERVED scanner_rc={scanner} redactor_rc={redactor} wrapper_rc={expected}")
+          PY
+          then
+            printf '%s\n' 'TRUFFLEHOG_STATUS state=HOLD diagnostic=unqualified'
+            if (( rc == 0 )); then
+              rc=1
+            fi
+          fi
           printf 'TruffleHog git exit: %d\n' "$rc"
           exit "$rc"
       - name: Confirm private secret report presence
