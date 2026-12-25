@@ -1,7 +1,9 @@
 """Pure controls for the exact selected native loader receipt; no candidates run."""
 
+import stat
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 from tools import semgrep_security3_native_gate as gate
 
@@ -106,6 +108,34 @@ class NativeGatePureTests(unittest.TestCase):
         }
         with self.assertRaises(ValueError):
             gate.nominal({gate.CORE: base, **bundle, **extensions}, {"python": {"elf": {"needed": []}}})
+
+    def test_stock_python_compound_metadata_admission(self):
+        def row(mode=0o755, links=1, extent=4096, owner=1001, kind=stat.S_IFREG):
+            return SimpleNamespace(
+                st_mode=kind | mode,
+                st_nlink=links,
+                st_size=extent,
+                st_uid=owner,
+            )
+
+        self.assertEqual(gate.stock_mode_failures(row(), 1001), [])
+        self.assertEqual(gate.stock_mode_failures(row(owner=0), 1001), [])
+        for info, expected in (
+            (row(kind=stat.S_IFDIR), ["regular"]),
+            (row(links=2), ["single-link"]),
+            (row(extent=0), ["bounded-extent"]),
+            (row(extent=320 * gate.MIB + 1), ["bounded-extent"]),
+            (row(mode=0o4755), ["no-special-bits"]),
+            (row(mode=0o775), ["no-group-other-write"]),
+            (row(mode=0o757), ["no-group-other-write"]),
+            (row(owner=1002), ["stock-owner"]),
+            (
+                row(mode=0o4777, links=3, owner=1002),
+                ["single-link", "no-special-bits", "no-group-other-write", "stock-owner"],
+            ),
+        ):
+            with self.subTest(expected=expected):
+                self.assertEqual(gate.stock_mode_failures(info, 1001), expected)
 
 
 if __name__ == "__main__":
