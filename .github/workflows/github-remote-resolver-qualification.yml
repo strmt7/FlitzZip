@@ -96,25 +96,65 @@ jobs:
                   $parent = $parent.Parent
               }
           }
+          function Held-RoleAcl([IO.FileStream]$stream, [string]$owner) {
+              $observed = [IO.FileSystemAclExtensions]::GetAccessControl($stream)
+              Need ($observed.AreAccessRulesProtected -and $observed.AreAccessRulesCanonical -and
+                  $observed.GetOwner([Security.Principal.SecurityIdentifier]).Value -ceq $owner) 'owned-source-role'
+              $rules = @($observed.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]))
+              Need ($rules.Count -eq 2) 'source-acl-count'
+              $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+              foreach ($rule in $rules) {
+                  Need ($rule.IdentityReference.Value -in @($owner, 'S-1-5-18') -and
+                      $rule.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow -and
+                      $rule.FileSystemRights -eq [Security.AccessControl.FileSystemRights]::FullControl -and
+                      $rule.InheritanceFlags -eq [Security.AccessControl.InheritanceFlags]::None -and
+                      $rule.PropagationFlags -eq [Security.AccessControl.PropagationFlags]::None -and
+                      !$rule.IsInherited -and $seen.Add($rule.IdentityReference.Value)) 'source-acl-rule'
+              }
+              Need ($seen.Contains($owner) -and $seen.Contains('S-1-5-18')) 'source-acl-principals'
+          }
           function New-Role([string]$path, [byte[]]$raw, [string]$sha, [string]$owner) {
               Parent-Chain $path
-              $stream = [IO.FileStream]::new($path, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
-              try { $stream.Write($raw, 0, $raw.Length); $stream.Flush($true) }
-              finally { $stream.Dispose() }
               $info = [IO.FileInfo]::new($path)
+              $ownerSid = [Security.Principal.SecurityIdentifier]::new($owner)
+              $systemSid = [Security.Principal.SecurityIdentifier]::new('S-1-5-18')
+              Need ($ownerSid.Value -cne $systemSid.Value) 'source-owner-distinct'
+              # Supply the exact descriptor on exclusive creation, never modify an existing file.
+              $security = [Security.AccessControl.FileSecurity]::new()
+              $security.SetOwner($ownerSid)
+              $security.SetAccessRuleProtection($true, $false)
+              foreach ($principal in @($ownerSid, $systemSid)) {
+                  $security.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new($principal,
+                      [Security.AccessControl.FileSystemRights]::FullControl,
+                      [Security.AccessControl.AccessControlType]::Allow))
+              }
+              $rights = [Security.AccessControl.FileSystemRights]::Read -bor
+                  [Security.AccessControl.FileSystemRights]::Write -bor
+                  [Security.AccessControl.FileSystemRights]::Synchronize
+              $stream = [IO.FileSystemAclExtensions]::Create($info, [IO.FileMode]::CreateNew, $rights,
+                  [IO.FileShare]::None, 4096, [IO.FileOptions]::None, $security)
+              try {
+                  Held-RoleAcl $stream $owner
+                  $stream.Write($raw, 0, $raw.Length)
+                  $stream.Flush($true)
+                  Hash-Held $stream $raw.Length $sha
+                  Held-RoleAcl $stream $owner
+              }
+              finally { $stream.Dispose() }
               $stamp = File-Stamp $info
-              Need ([IO.FileSystemAclExtensions]::GetAccessControl($info).GetOwner(
-                  [Security.Principal.SecurityIdentifier]).Value -ceq $owner) 'owned-source-role'
               $stream = [IO.File]::Open($path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read)
               $handles.Add($stream)
+              Held-RoleAcl $stream $owner
               Hash-Held $stream $raw.Length $sha
               Need ((File-Stamp $info) -ceq $stamp) 'source-role-stamp'
-              return @{ stream = $stream; info = $info; stamp = $stamp; extent = $raw.Length; sha = $sha }
+              return @{ stream = $stream; info = $info; stamp = $stamp; extent = $raw.Length; sha = $sha; owner = $owner }
           }
           function Repeat-Role($role) {
               Parent-Chain $role.info.FullName
               Need ((File-Stamp $role.info) -ceq $role.stamp) 'source-role-repeat'
+              Held-RoleAcl $role.stream $role.owner
               Hash-Held $role.stream $role.extent $role.sha
+              Held-RoleAcl $role.stream $role.owner
           }
           function New-Capture([IO.Stream]$stream,[int]$cap){
               return @{stream=$stream;cap=$cap;buffer=[byte[]]::new($cap+1);scratch=[byte[]]::new(8192);
@@ -179,7 +219,7 @@ jobs:
               }
               return 'UNASSESSED'
           }
-          $result = [ordered]@{schema='FLITZ_GITHUB_REMOTE_RESOLVER_HOSTED_R1A';state='HOLD';phase=$phase;
+          $result = [ordered]@{schema='FLITZ_GITHUB_REMOTE_RESOLVER_HOSTED_R1B';state='HOLD';phase=$phase;
               childExit='UNASSESSED';dualEof='UNASSESSED';rc=$null;stdoutBytes=$null;stdoutSha=$null;
               stderrBytes=$null;stderrSha=$null;failure='UNASSESSED';failurePredicate=$null;exceptions=@();
               sourceRepeat=$false;fixtureOnly=$true;network='NO';git='MOCK_ONLY'}
@@ -427,7 +467,7 @@ jobs:
               $result.phase = $phase
               foreach ($handle in $handles) { $handle.Dispose() }
               if ($null -ne $child) { $child.Dispose() }
-              Write-Output ('FLITZ_GITHUB_REMOTE_RESOLVER_HOSTED_R1A ' +
+              Write-Output ('FLITZ_GITHUB_REMOTE_RESOLVER_HOSTED_R1B ' +
                   (ConvertTo-Json -InputObject $result -Depth 5 -Compress))
           }
           if ($result.state -cne 'OBSERVED') { exit 78 }
