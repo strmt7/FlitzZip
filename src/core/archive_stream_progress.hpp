@@ -63,7 +63,8 @@ inline ProgressCheckpoint make_archive_phase_checkpoint(const ProgressCallback& 
 // Inputs: `callback` is optional and copied by value.
 // Outputs: Returns an empty checkpoint or one that emits the extraction validation phase.
 inline ProgressCheckpoint make_archive_validation_checkpoint(const ProgressCallback& callback) {
-    return make_archive_phase_checkpoint(callback, {.operation = OperationKind::Extract, .note = "Validating"});
+    return make_archive_phase_checkpoint(
+        callback, {.operation = OperationKind::Extract, .current_entry = {}, .note = "Validating"});
 }
 
 // Purpose: Preserve the original observer's state when a phase or adapter copies its callback.
@@ -88,8 +89,9 @@ make_borrowed_archive_validation_checkpoint(std::reference_wrapper<const Progres
 // Inputs: `observer` is optional and must outlive every invocation of the checkpoint.
 // Outputs: Returns a verification preparation checkpoint or an empty callback if the observer is empty.
 inline ProgressCheckpoint make_archive_verification_checkpoint(const ProgressCallback& observer) {
-    return make_archive_phase_checkpoint(borrow_archive_progress_callback(std::cref(observer)),
-                                         {.operation = OperationKind::Verify, .note = "Validating"});
+    return make_archive_phase_checkpoint(
+        borrow_archive_progress_callback(std::cref(observer)),
+        {.operation = OperationKind::Verify, .current_entry = {}, .note = "Validating"});
 }
 
 // Purpose: Deliver completed verification counts after the format's checks finish.
@@ -102,7 +104,9 @@ inline void publish_archive_verification_complete(const ProgressCallback& observ
                   .total_bytes = bytes,
                   .processed_bytes = bytes,
                   .total_entries = entries,
-                  .completed_entries = entries});
+                  .completed_entries = entries,
+                  .current_entry = {},
+                  .note = {}});
     }
 }
 
@@ -116,6 +120,7 @@ inline ProgressCheckpoint make_archive_finishing_checkpoint(const ProgressCallba
                                                     .processed_bytes = bytes,
                                                     .total_entries = entries,
                                                     .completed_entries = entries,
+                                                    .current_entry = {},
                                                     .note = "Finishing"});
 }
 

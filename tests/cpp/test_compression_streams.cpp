@@ -1658,7 +1658,8 @@ TEST_CASE(archive_phase_checkpoints_own_status_and_preserve_exceptions) {
             ++calls;
             observed = snapshot;
         };
-        flitzzip::ProgressSnapshot snapshot{.operation = flitzzip::OperationKind::Extract, .note = "owned phase"};
+        flitzzip::ProgressSnapshot snapshot{
+            .operation = flitzzip::OperationKind::Extract, .current_entry = {}, .note = "owned phase"};
         owned = flitzzip::make_archive_phase_checkpoint(callback, snapshot);
         snapshot.note = "changed after copy";
         callback = {};
@@ -1666,20 +1667,52 @@ TEST_CASE(archive_phase_checkpoints_own_status_and_preserve_exceptions) {
     flitzzip::invoke_archive_checkpoint(owned);
     REQUIRE_EQ(calls, 1U);
     REQUIRE_EQ(observed.note, "owned phase");
-    const flitzzip::ProgressCallback observe = [&](const flitzzip::ProgressSnapshot& snapshot) { observed = snapshot; };
+    REQUIRE_TRUE(observed.current_entry.empty());
+    unsigned int phase_calls = 0U;
+    const flitzzip::ProgressCallback observe = [&](const flitzzip::ProgressSnapshot& snapshot) {
+        ++phase_calls;
+        observed = snapshot;
+    };
+    const auto require_phase_defaults = [&](const char* note) {
+        REQUIRE_TRUE(observed.current_entry.empty());
+        REQUIRE_EQ(observed.note, note);
+        REQUIRE_EQ(observed.throughput_bytes_per_second, 0.0);
+        REQUIRE_TRUE(!observed.cancel_requested);
+    };
     flitzzip::invoke_archive_checkpoint(flitzzip::make_archive_validation_checkpoint(observe));
     REQUIRE_TRUE(observed.operation == flitzzip::OperationKind::Extract);
     REQUIRE_EQ(observed.total_bytes, 0U);
     REQUIRE_EQ(observed.processed_bytes, 0U);
     REQUIRE_EQ(observed.total_entries, 0U);
     REQUIRE_EQ(observed.completed_entries, 0U);
+    require_phase_defaults("Validating");
+    flitzzip::invoke_archive_checkpoint(flitzzip::make_archive_verification_checkpoint(observe));
+    REQUIRE_TRUE(observed.operation == flitzzip::OperationKind::Verify);
+    REQUIRE_EQ(observed.total_bytes, 0U);
+    REQUIRE_EQ(observed.processed_bytes, 0U);
+    REQUIRE_EQ(observed.total_entries, 0U);
+    REQUIRE_EQ(observed.completed_entries, 0U);
+    require_phase_defaults("Validating");
+    flitzzip::publish_archive_verification_complete(observe, 456U, 7U);
+    REQUIRE_TRUE(observed.operation == flitzzip::OperationKind::Verify);
+    REQUIRE_EQ(observed.total_bytes, 456U);
+    REQUIRE_EQ(observed.processed_bytes, 456U);
+    REQUIRE_EQ(observed.total_entries, 7U);
+    REQUIRE_EQ(observed.completed_entries, 7U);
+    require_phase_defaults("");
     flitzzip::invoke_archive_checkpoint(flitzzip::make_archive_finishing_checkpoint(observe, 71U, 3U));
+    REQUIRE_TRUE(observed.operation == flitzzip::OperationKind::Extract);
     REQUIRE_EQ(observed.total_bytes, 71U);
     REQUIRE_EQ(observed.processed_bytes, 71U);
     REQUIRE_EQ(observed.total_entries, 3U);
     REQUIRE_EQ(observed.completed_entries, 3U);
+    require_phase_defaults("Finishing");
+    REQUIRE_EQ(phase_calls, 4U);
     REQUIRE_TRUE(!flitzzip::make_archive_validation_checkpoint({}));
+    REQUIRE_TRUE(!flitzzip::make_archive_verification_checkpoint({}));
     REQUIRE_TRUE(!flitzzip::make_archive_finishing_checkpoint({}, 71U, 3U));
+    flitzzip::publish_archive_verification_complete({}, 456U, 7U);
+    REQUIRE_EQ(phase_calls, 4U);
     flitzzip::invoke_archive_checkpoint({});
     bool aborted = false;
     try {
