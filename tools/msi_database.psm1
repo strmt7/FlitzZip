@@ -3,7 +3,8 @@
 function Get-MsiTable {
     param([Parameter(Mandatory = $true)][string]$Path,
         [ValidateSet('Property', 'Upgrade', 'InstallExecuteSequence', 'InstallUISequence', 'Registry', 'LaunchCondition',
-            'CustomAction', 'Binary', 'AppSearch', 'RegLocator')][string]$Table)
+            'CustomAction', 'Binary', 'AppSearch', 'RegLocator', 'Directory', 'Component', 'Feature', 'FeatureComponents',
+            'File', 'Media', 'Shortcut', 'Signature')][string]$Table)
     $columns = @(switch ($Table) {
         'Property' { @('Property', 'Value') }
         'Upgrade' { @('UpgradeCode', 'VersionMin', 'VersionMax', 'Language', 'Attributes', 'Remove', 'ActionProperty') }
@@ -15,6 +16,16 @@ function Get-MsiTable {
         'Binary' { @('Name') }
         'AppSearch' { @('Property', 'Signature_') }
         'RegLocator' { @('Signature_', 'Root', 'Key', 'Name', 'Type') }
+        'Directory' { @('Directory', 'Directory_Parent', 'DefaultDir') }
+        'Component' { @('Component', 'ComponentId', 'Directory_', 'Attributes', 'Condition', 'KeyPath') }
+        'Feature' { @('Feature', 'Feature_Parent', 'Title', 'Description', 'Display', 'Level', 'Directory_', 'Attributes') }
+        'FeatureComponents' { @('Feature_', 'Component_') }
+        'File' { @('File', 'Component_', 'FileName', 'FileSize', 'Version', 'Language', 'Attributes', 'Sequence') }
+        'Media' { @('DiskId', 'LastSequence', 'DiskPrompt', 'Cabinet', 'VolumeLabel', 'Source') }
+        'Shortcut' { @('Shortcut', 'Directory_', 'Name', 'Component_', 'Target', 'Arguments', 'Description', 'Hotkey',
+            'Icon_', 'IconIndex', 'ShowCmd', 'WkDir', 'DisplayResourceDLL', 'DisplayResourceId',
+            'DescriptionResourceDLL', 'DescriptionResourceId') }
+        'Signature' { @('Signature', 'FileName', 'MinVersion', 'MaxVersion', 'MinSize', 'MaxSize', 'MinDate', 'MaxDate', 'Languages') }
     })
     $installer = $database = $view = $record = $null
     try {
@@ -87,10 +98,58 @@ function Assert-MsiInstallLocationContract {
 function Assert-MsiUpgradeContract {
     param([Parameter(Mandatory = $true)][string]$Path,
         [ValidateSet('perMachine', 'perUser')][string]$ExpectedScope = 'perMachine')
+    Assert-MsiUpgradeContractForIdentity -Path $Path -ExpectedScope $ExpectedScope `
+        -ExpectedUpgradeCode '{8E0D80F6-859D-4FE9-B082-F0D8048A8B57}'
+}
+
+# The production contract above has exactly its original public parameters and
+# fixed product family. This distinct reader accepts only owned synthetic MSI
+# database fixtures; it cannot be selected as a production installer gate.
+function Assert-MsiDevelopmentUpgradeContract {
+    param([Parameter(Mandatory = $true)][string]$Path,
+        [Parameter(Mandatory = $true)]
+        [ValidatePattern('^\{[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}$')]
+        [string]$ExpectedUpgradeCode)
+    if ($ExpectedUpgradeCode -ieq '{8E0D80F6-859D-4FE9-B082-F0D8048A8B57}' -or
+        $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or -not $IsWindows) {
+        throw 'Development MSI family policy refuses production or non-hosted scope.'
+    }
+    if (-not [IO.Path]::IsPathFullyQualified($Path) -or [IO.Path]::GetFullPath($Path) -cne $Path -or
+        [string]::IsNullOrEmpty($env:RUNNER_TEMP)) {
+        throw 'Development MSI fixture path is not a canonical owned role.'
+    }
+    $folder = [IO.Path]::GetDirectoryName($Path)
+    $root = [IO.Path]::GetDirectoryName($folder)
+    if ([IO.Path]::GetFileName($Path) -cne 'fixture.msi' -or
+        [IO.Path]::GetFileName($folder) -cnotin @('v1', 'v2') -or
+        [IO.Path]::GetFileName($root) -cnotmatch '^flitz-msi-contract-[a-f0-9]{32}$' -or
+        [IO.Path]::GetDirectoryName($root) -cne [IO.Path]::GetFullPath($env:RUNNER_TEMP)) {
+        throw 'Development MSI fixture path is outside the exact owned runner-temp role.'
+    }
+    $item = Get-Item -LiteralPath $Path -ErrorAction Stop
+    if ($item.FullName -cne $Path -or $item.PSIsContainer -or
+        ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+        $item.Length -lt 512 -or $item.Length -gt 4MB) {
+        throw 'Development MSI fixture path has an unexpected file identity.'
+    }
+    $parent = $item.Directory
+    while ($parent) {
+        if ($parent.Attributes -band [IO.FileAttributes]::ReparsePoint) {
+            throw 'Development MSI fixture path has a redirected ancestor.'
+        }
+        $parent = $parent.Parent
+    }
+    Assert-MsiUpgradeContractForIdentity -Path $Path -ExpectedScope perMachine -ExpectedUpgradeCode $ExpectedUpgradeCode
+}
+
+function Assert-MsiUpgradeContractForIdentity {
+    param([Parameter(Mandatory = $true)][string]$Path,
+        [ValidateSet('perMachine', 'perUser')][string]$ExpectedScope = 'perMachine',
+        [Parameter(Mandatory = $true)][string]$ExpectedUpgradeCode)
     $properties = @{}
     foreach ($row in @(Get-MsiTable -Path $Path -Table Property)) { $properties[$row.Property] = $row.Value }
     $allUsers = if ($ExpectedScope -eq 'perMachine') { '1' } else { '' }
-    if ($properties.UpgradeCode -ine '{8E0D80F6-859D-4FE9-B082-F0D8048A8B57}' -or
+    if ($properties.UpgradeCode -ine $ExpectedUpgradeCode -or
         [string]$properties.ALLUSERS -cne $allUsers) {
         throw 'Installer lineage or published/internal installation scope changed.'
     }
@@ -157,4 +216,4 @@ function Get-MsiRelatedProduct {
     }
 }
 
-Export-ModuleMember -Function Get-MsiTable, Assert-MsiUpgradeContract, Get-MsiRegistrationState, Get-MsiRelatedProduct
+Export-ModuleMember -Function Get-MsiTable, Assert-MsiUpgradeContract, Assert-MsiDevelopmentUpgradeContract, Get-MsiRegistrationState, Get-MsiRelatedProduct
