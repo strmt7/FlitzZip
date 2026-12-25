@@ -296,14 +296,35 @@ class SameJobObserverPureTests(unittest.TestCase):
         counts = actor.extra_store_summary(roster, toolroot, top, install, members)
         self.assertEqual(counts["total"], 12)
         expected = {
-            "scope_rid_assets": 1, "scope_top_extra": 1, "scope_store_root": 1, "scope_store_stage": 1,
-            "scope_store_same": 1, "scope_store_other": 5, "scope_tool_root": 1, "scope_other_tree": 1,
-            "other_case_alias": 1, "other_hidden": 1, "other_id_shape": 2, "other_non_id": 1,
-            "other_version_exact": 2, "other_version_shape": 1, "other_version_other": 2,
-            "join_path_body": 1, "join_path_only": 1, "join_body_only": 1, "join_neither": 9,
-            "leaf_assets": 2, "leaf_metadata": 1, "leaf_nuspec": 1, "leaf_package": 1,
-            "leaf_tool_member": 2, "leaf_lock_cache": 1, "leaf_tmp": 1, "leaf_json": 1,
-            "leaf_other": 2, "exact_package_body": 1,
+            "scope_rid_assets": 1,
+            "scope_top_extra": 1,
+            "scope_store_root": 1,
+            "scope_store_stage": 1,
+            "scope_store_same": 1,
+            "scope_store_other": 5,
+            "scope_tool_root": 1,
+            "scope_other_tree": 1,
+            "other_case_alias": 1,
+            "other_hidden": 1,
+            "other_id_shape": 2,
+            "other_non_id": 1,
+            "other_version_exact": 2,
+            "other_version_shape": 1,
+            "other_version_other": 2,
+            "join_path_body": 1,
+            "join_path_only": 1,
+            "join_body_only": 1,
+            "join_neither": 9,
+            "leaf_assets": 2,
+            "leaf_metadata": 1,
+            "leaf_nuspec": 1,
+            "leaf_package": 1,
+            "leaf_tool_member": 2,
+            "leaf_lock_cache": 1,
+            "leaf_tmp": 1,
+            "leaf_json": 1,
+            "leaf_other": 2,
+            "exact_package_body": 1,
         }
         self.assertEqual({key: value for key, value in counts.items() if value and key != "total"}, expected)
         marker = actor.render_store_extra(counts)
@@ -316,9 +337,13 @@ class SameJobObserverPureTests(unittest.TestCase):
         with mock.patch("builtins.print") as output:
             actor.emit_store_extra(counts)
             output.assert_called_once_with(marker, flush=True)
-        allowed = {key: value for key, value in roster.items() if key == "devskim" or
-                   key == (top / "project.assets.json").relative_to(toolroot).as_posix()
-                   or (toolroot / key).is_relative_to(install)}
+        allowed = {
+            key: value
+            for key, value in roster.items()
+            if key == "devskim"
+            or key == (top / "project.assets.json").relative_to(toolroot).as_posix()
+            or (toolroot / key).is_relative_to(install)
+        }
         self.assertIsNone(actor.render_store_extra(actor.extra_store_summary(allowed, toolroot, top, install, members)))
         for key, value in (("total", 13), ("join_path_body", True), ("leaf_other", 2049), ("unknown", 1)):
             changed = dict(counts)
