@@ -123,6 +123,10 @@ function Get-FlitzZipNativeTestSelection {
         @{ id = 'rans-reader'; requireHip = $false; paths = @(
                'src/core/rans_block.cpp', 'src/core/rans_block.hpp', 'src/core/byte_region.hpp', 'tests/cpp/rans_fixtures.hpp')
            rules = @(@{ source = 'tests/cpp/test_rans_block.cpp'; pattern = '^gpu_rans_reader_' }) },
+        @{ id = 'private-neutron-cpu'; requireHip = $false; paths = @(
+               'src/core/private_neutron_rans_trial.hpp', 'src/core/rans_block.cpp', 'src/core/rans_block.hpp',
+               'src/core/byte_region.hpp', 'tests/cpp/rans_fixtures.hpp')
+           rules = @(@{ source = 'tests/cpp/test_rans_block.cpp'; pattern = '^private_neutron_' }) },
         @{ id = 'rans-device'; requireHip = $true; paths = @(
                'src/core/rans_block.cpp', 'src/core/rans_block.hpp', 'src/core/byte_region.hpp',
                'tests/cpp/rans_fixtures.hpp', 'src/gpu/hip_rans.cpp', 'src/gpu/hip_rans.hpp',
@@ -187,6 +191,10 @@ function Get-FlitzZipNativeTestSelection {
     )
     $native = @($Paths | Where-Object { $_ -match '^(src|tests|fuzz)/|^CMakeLists\.txt$|^cmake/|^third_party/' })
     if (-not $native.Count) { return $broad }
+    # This provider-neutral admission header is consumed by the production WIM
+    # adapter. Keep the existing broad native qualification, not only the new
+    # isolated metadata tests; direct test-source edits still select their cases.
+    if ('src/wim/wim_inventory_admission.hpp' -in $native) { return $broad }
     if ($native.Count -eq 1 -and $native[0] -eq 'tests/cpp/test_main.cpp') {
         return [pscustomobject]@{ mode = 'runner'; components = @('native-test-runner'); tests = @(); requireHip = $false }
     }
