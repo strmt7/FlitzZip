@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import stat
+import tempfile
 import unittest
 import zipfile
 from pathlib import Path
@@ -483,6 +484,55 @@ class QualificationPureTests(unittest.TestCase):
         for changes in ({"streams": "unknown"}, {"descendants": "unknown"}, {"stderr": [0, digest(b"")]}):
             with self.assertRaises(ValueError):
                 candidate.pip_check_failure("child-capture", receipt | changes, out, err, actor)
+
+    def test_explicit_metadata_package_roster_source_only(self):
+        class FixtureDistribution:
+            def __init__(self, site, name, version):
+                self.canonical_name = name
+                self.raw_version = self.version = version
+                self.location = self.installed_location = str(site)
+                self.info_location = str(site / (name + "-" + version + ".dist-info"))
+                Path(self.info_location).mkdir()
+
+            def iter_dependencies(self):
+                return ("authored-fixture",)
+
+            def read_text(self, name):
+                self.assert_name = name
+                return "Tag: py3-none-any"
+
+        with tempfile.TemporaryDirectory() as path:
+            site = Path(path).resolve()
+            first = FixtureDistribution(site, "a", "1")
+            second = FixtureDistribution(site, "b", "2")
+            expected = {"a": "1", "b": "2"}
+            candidate.metadata_site_admission(site, 2)
+            for legacy in ("other.egg-link", "other.egg-info", "other.egg", "OTHER.EGG-LINK"):
+                path = site / legacy
+                path.write_bytes(b"authored fixture only\n")
+                with self.assertRaises(ValueError):
+                    candidate.metadata_site_admission(site, 2)
+                path.unlink()
+            with self.assertRaises(ValueError):
+                candidate.metadata_site_admission(site, 3)
+
+            def details(version, deps):
+                return version, tuple(deps)
+
+            self.assertEqual(
+                candidate.metadata_package_set([first, second], expected, site, details),
+                {"a": ("1", ("authored-fixture",)), "b": ("2", ("authored-fixture",))},
+            )
+            for rows in ([first], [first, first], [first, second, first]):
+                with self.assertRaises(ValueError):
+                    candidate.metadata_package_set(rows, expected, site, details)
+            second.raw_version = "3"
+            with self.assertRaises(ValueError):
+                candidate.metadata_package_set([first, second], expected, site, details)
+            second.raw_version = "2"
+            second.location = "/not/owned"
+            with self.assertRaises(ValueError):
+                candidate.metadata_package_set([first, second], expected, site, details)
 
 
 if __name__ == "__main__":
