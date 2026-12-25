@@ -303,3 +303,7 @@ The newly authored original expressions in `tools/research/classic_wim_reference
 ## Original private Semgrep native runtime qualification
 
 The newly authored original expressions in `tools/semgrep_security3_native_gate.py`, `tools/test_semgrep_security3_native_gate.py`, `tools/semgrep_security3_runtime_runner.py`, `tools/semgrep_security3_runtime_recipe.py`, and the corresponding changes in `.github/workflows/semgrep-security3-qualification.yml` are covered only by the existing original-owner scope to the extent the project owner holds the applicable rights. The existing original runtime tests are retained unchanged, and the Semgrep publisher wheel, upstream license, dependency notices, hosted operating system, compiler, Python and dynamic loader terms remain separate. This does not grant retail or binary distribution rights, change an existing grant, activate a production dependency lock or scanner, or establish whole-repository security coverage.
+
+## Original stock MSAA lifetime qualification
+
+The newly authored original expressions in `.github/workflows/msaa-restore-lifetime-qualification.yml`, including its synthetic candidate-only test source, are covered only by the existing original-owner scope to the extent the project owner holds the applicable rights. No rights are asserted over independent Windows, .NET, Microsoft Active Accessibility, compiler or runner components; previous grants and applicable terms are unchanged. This receipt is not a retail, security-clean or commercial-clearance claim.
