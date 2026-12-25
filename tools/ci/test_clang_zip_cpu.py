@@ -207,3 +207,34 @@ class ZipClangCpuAdmissionTests(unittest.TestCase):
                 source.symlink_to(ci / "elsewhere.py")
                 with self.assertRaises(ValueError):
                     calibration.source_module(source, pin, name)
+
+    def test_exact_publisher_tuple_roster_and_measured_mismatch(self):
+        expected = {
+            calibration.LLVM[0]: calibration.LLVM[1:],
+            calibration.LLVM_BUNDLE[0]: calibration.LLVM_BUNDLE[1:],
+            calibration.GH[0]: calibration.GH[1:],
+            "https://github.com/Kitware/CMake/releases/download/v4.5.2/cmake-4.5.2-linux-x86_64.tar.gz": (
+                66999551,
+                "0a00a79ae6bf9f829d9b88a9b1a770db7a5d6fc188cc18cdec698916ec9c257a",
+            ),
+        }
+        self.assertEqual(publisher.EXACT, expected)
+        self.assertEqual(len(expected), 4)
+        self.assertTrue(
+            all(
+                type(size) is int and size > 0 and len(sha) == 64 and all(ch in "0123456789abcdef" for ch in sha)
+                for size, sha in publisher.EXACT.values()
+            )
+        )
+        url, size, sha = calibration.LLVM_BUNDLE
+        self.assertEqual(sha, "ef3e55f5b900357a85d9bc39f62096d9079079573d32b7ae25dbfebbff7dae09")
+        malformed = "ef3e55f5b900357a85d9bc39f62096d9079573d32b7ae25dbfebbff7dae09"
+        with tempfile.TemporaryDirectory() as work:
+            dest = Path(work).resolve(strict=True) / "bundle.jsonl"
+            with (
+                mock.patch.object(publisher.urllib.request, "build_opener") as opener,
+                self.assertRaises(ValueError),
+            ):
+                publisher.download_with_retry(url, dest, size, malformed)
+            opener.assert_not_called()
+            self.assertFalse(dest.exists())
