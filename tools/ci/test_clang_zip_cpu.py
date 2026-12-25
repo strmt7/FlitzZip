@@ -1,0 +1,143 @@
+"""Original ZIP CPU material and stock archive admission source-only controls."""
+
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+from tools.ci import clang_zip_linux_cpu as actor
+from tools.ci import clang_zip_publisher_tools as publisher
+
+
+class ZipClangCpuAdmissionTests(unittest.TestCase):
+    def row(self, name, size=6, mode="100644"):
+        return f"{mode} blob {'a' * 40} {size}\t{name}\0".encode()
+
+    def test_exact_native_tree_and_material_roster(self):
+        tree = actor.git_tree(self.row("src/a.cpp") + self.row("README.md") + self.row("cmake/x.cmake"))
+        self.assertEqual(set(actor.material_roster(tree)), {"src/a.cpp", "cmake/x.cmake"})
+
+    def test_tree_duplicate_untrusted_role_and_path_refused(self):
+        for raw in (
+            self.row("src/a.cpp") * 2,
+            self.row("../outside.cpp"),
+            self.row("src/link.cpp", mode="120000"),
+            self.row("src/a.cpp")[:-1],
+        ):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                actor.git_tree(raw)
+
+    def test_exact_checkout_eol_only(self):
+        attr = {
+            "text": "auto",
+            "eol": "crlf",
+            "filter": "unspecified",
+            "working-tree-encoding": "unspecified",
+            "ident": "unspecified",
+        }
+        self.assertEqual(actor.checkout_body(b"a\nb\n", b"a\r\nb\r\n", attr), "EXACT_EOL_CRLF")
+        self.assertEqual(actor.checkout_body(b"a\nb\n", b"a\nb\n", attr), "IDENTICAL")
+        for actual in (b"a\r\nc\r\n", b"a\r\nb", b"a\nb\r\n"):
+            with self.assertRaises(ValueError):
+                actor.checkout_body(b"a\nb\n", actual, attr)
+
+    def test_external_filter_and_wrong_attribute_order_refused(self):
+        name = "src/a.cpp"
+        vals = ("set", "lf", "unspecified", "unspecified", "unspecified")
+        fields = [f"{name}\0{k}\0{v}\0".encode() for k, v in zip(actor.ATTRS, vals, strict=True)]
+        self.assertEqual(actor.attributes(b"".join(fields), [name])[name]["eol"], "lf")
+        bad = fields.copy()
+        bad[2] = f"{name}\0filter\0external\0".encode()
+        with self.assertRaises(ValueError):
+            actor.attributes(b"".join(bad), [name])
+        with self.assertRaises(ValueError):
+            actor.attributes(b"".join(reversed(fields)), [name])
+
+    def test_publisher_selected_file_and_link_closure(self):
+        entries = {
+            "p/bin/clang": ("sym", 0, 0o777, "clang-23"),
+            "p/bin/clang-23": ("file", 100, 0o755, ""),
+            "p/bin/clang++": ("sym", 0, 0o777, "clang"),
+            "p/share/unselected": ("file", 99, 0o644, ""),
+        }
+        selected, total = publisher.publisher_selection(entries, "p", "llvm")
+        self.assertEqual(selected, {"p/bin/clang", "p/bin/clang-23", "p/bin/clang++"})
+        self.assertEqual(total, 100)
+        entries["p/bin/clang"] = ("sym", 0, 0o777, "../../outside")
+        with self.assertRaises(ValueError):
+            publisher.publisher_selection(entries, "p", "llvm")
+
+    def test_archive_path_refusals(self):
+        self.assertEqual(publisher.archive_name("p/bin/clang"), "p/bin/clang")
+        for value in ("/outside", "p/../outside", "p/a\\b", "p/a:b"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                publisher.archive_name(value)
+
+    def native_fixture(self):
+        leaf_a = "f2ba8f84ab5c1bce84a7b441cb1959cfc7093b7f"
+        leaf_b = "0c003832e7bfa9ca8b5c2035c9bd684a5f2623bc"
+        child = "0abf42fb79d56cfd91a5fa40c23cf3a0e98f766a"
+        root = "df716105b84a77db50054cd4684c07cf3125f6fd"
+        rows = b"".join(
+            (
+                f"100644 blob {leaf_a} 3\ta.cpp\x00".encode(),
+                f"040000 tree {child} -\tsrc\x00".encode(),
+                f"100644 blob {leaf_b} 3\tsrc/b.cpp\x00".encode(),
+            )
+        )
+        return rows, root, leaf_a, leaf_b, child
+
+    def test_native_complete_tree_and_blob_reconstruction(self):
+        rows, root, leaf_a, leaf_b, child = self.native_fixture()
+        files, trees = actor.native_full_tree(rows, root)
+        self.assertEqual(actor.native_object("blob", b"abc"), leaf_a)
+        self.assertEqual(actor.native_object("blob", b"def"), leaf_b)
+        self.assertEqual(files["a.cpp"], ("100644", leaf_a, 3))
+        self.assertEqual(files["src/b.cpp"], ("100644", leaf_b, 3))
+        self.assertEqual(trees["src"]["native"], child)
+        self.assertEqual(trees[""]["native"], root)
+
+    def test_native_wrong_root_child_or_absent_parent_refused(self):
+        rows, root, leaf_a, _, child = self.native_fixture()
+        for bad, claimed in (
+            (rows, "a" * 40),
+            (rows.replace(leaf_a.encode(), b"a" * 40), root),
+            (rows.replace(child.encode(), b"a" * 40), root),
+            (rows.replace(b"src/b.cpp", b"missing/b.cpp"), root),
+            (rows + rows, root),
+        ):
+            with self.assertRaises(ValueError):
+                actor.native_full_tree(bad, claimed)
+
+    def test_private_output_budget_and_symlink_refusal(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work).resolve()
+            reports, temp = root / "reports", root / "tmp"
+            reports.mkdir()
+            temp.mkdir()
+            (reports / "one").write_bytes(b"abc")
+            (temp / "two").write_bytes(b"defg")
+            self.assertEqual(actor.private_analysis_usage(reports), (3, 1))
+            self.assertEqual(actor.private_analysis_usage(temp), (4, 1))
+            reserve = actor.ANALYSIS_COMMAND_RESERVE
+            with mock.patch.object(
+                actor.shutil, "disk_usage", return_value=SimpleNamespace(free=actor.ANALYSIS_DISK_FLOOR + reserve)
+            ):
+                self.assertEqual(actor.analysis_budget(reports, reserve, temp), (7, 2))
+            with (
+                mock.patch.object(
+                    actor.shutil, "disk_usage", return_value=SimpleNamespace(free=actor.ANALYSIS_DISK_FLOOR - 1)
+                ),
+                self.assertRaises(ValueError),
+            ):
+                actor.analysis_budget(reports, 0, temp)
+            (reports / "link").symlink_to(temp / "two")
+            with self.assertRaises(ValueError):
+                actor.private_analysis_usage(reports)
+
+    def test_generated_encoder_roster_explicit(self):
+        self.assertEqual(len(actor.GENERATED_SHA), 18)
+        self.assertIn("Ppmd7Enc-flitz-r1.c", actor.GENERATED_SHA)
+        self.assertNotIn("Ppmd7Enc.c", actor.GENERATED_SHA)
+        self.assertTrue(all(len(item) == 64 for item in actor.GENERATED_SHA.values()))

@@ -1,0 +1,212 @@
+name: ZIP Clang Linux CPU Source Analysis
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_main:
+        description: Exact current main commit selected by the owner
+        required: true
+        type: string
+      analysis_selection:
+        description: Configure only or analyze the complete selected Linux CPU compile graph
+        required: true
+        type: choice
+        options:
+          - 'off'
+          - all
+
+permissions:
+  contents: read
+  attestations: read
+
+jobs:
+  qualify-linux-cpu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      EXPECTED_HEAD: ${{ inputs.expected_main }}
+      ANALYSIS_SELECTION: ${{ inputs.analysis_selection }}
+      FLITZ_CALIBRATION_PUBLIC: ${{ github.event.repository.visibility }}:${{ toJSON(github.event.repository.private) }}
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - name: Admit owner exact public main
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
+          [[ "${RUNNER_OS:-}" == Linux && "${RUNNER_ARCH:-}" == X64 ]]
+          [[ "${GITHUB_REPOSITORY:-}" == strmt7/FlitzZip && "${GITHUB_EVENT_NAME:-}" == workflow_dispatch ]]
+          [[ "${GITHUB_REF:-}" == refs/heads/main && "${GITHUB_RUN_ATTEMPT:-}" == 1 ]]
+          [[ "${GITHUB_ACTOR:-}" == strmt7 && "${GITHUB_TRIGGERING_ACTOR:-}" == strmt7 ]]
+          [[ "${GITHUB_SHA:-}" =~ ^[a-f0-9]{40}$ && "$GITHUB_SHA" == "$EXPECTED_HEAD" ]]
+          [[ "$GITHUB_SHA" == "${GITHUB_WORKFLOW_SHA:-}" ]]
+          [[ "${GITHUB_WORKFLOW_REF:-}" == \
+             strmt7/FlitzZip/.github/workflows/clang-zip-linux-cpu.yml@refs/heads/main ]]
+          [[ "$FLITZ_CALIBRATION_PUBLIC" == public:false ]]
+          [[ "$ANALYSIS_SELECTION" == off || "$ANALYSIS_SELECTION" == all ]]
+      - name: Checkout exact public source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          lfs: false
+          submodules: false
+          persist-credentials: false
+      - name: Select stock Python runtime
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.15.3'
+          architecture: x64
+      - name: Exact source and original pure admission controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          verify_sources() {
+            [[ "$(wc -c < 'tools/ci/clang_zip_publisher_tools.py')" == 12994 ]] || return 78
+              printf '%s  %s\n' \
+                'c52bc2b9ac55bfef420a3bf198ccfe4015bde50900968bf15524513982775a23' \
+                'tools/ci/clang_zip_publisher_tools.py' | sha256sum --check --status || return 78
+            [[ "$(wc -c < 'tools/ci/clang_known_calibration.py')" == 42996 ]] || return 78
+              printf '%s  %s\n' \
+                '47b89a525e17716c645e58ff04755ae2a8d077cac10523af0491edb4399812ff' \
+                'tools/ci/clang_known_calibration.py' | sha256sum --check --status || return 78
+            [[ "$(wc -c < 'tools/ci/clang_sarif_observation.py')" == 10511 ]] || return 78
+              printf '%s  %s\n' \
+                'b2bd89cd7dda5cb2294a7b821b4ec428dbb076ce86161e970a321c4fded742d6' \
+                'tools/ci/clang_sarif_observation.py' | sha256sum --check --status || return 78
+            [[ "$(wc -c < 'tools/ci/clang_compile_admission.py')" == 13431 ]] || return 78
+              printf '%s  %s\n' \
+                'e1a2a2ac8237632da2dd2d189c831e2da18a3284cb501b96a7f55f894a2dfa49' \
+                'tools/ci/clang_compile_admission.py' | sha256sum --check --status || return 78
+            [[ "$(wc -c < 'tools/ci/clang_cmake_roster.py')" == 9565 ]] || return 78
+              printf '%s  %s\n' \
+                'fe0e97b3701f3c59ad6cd99364e499cffab2a5a407fa3cc956ac90ca40c7054c' \
+                'tools/ci/clang_cmake_roster.py' | sha256sum --check --status || return 78
+            [[ "$(wc -c < 'tools/ci/clang_configuration_capture.py')" == 8100 ]] || return 78
+              printf '%s  %s\n' \
+                'f0b3f8b52fbf06842aff13e4753f2475a5c630d91da40e176dfb4b48247caca0' \
+                'tools/ci/clang_configuration_capture.py' | sha256sum --check --status || return 78
+            [[ "$(wc -c < 'tools/ci/clang_l0_dependency_report.py')" == 15773 ]] || return 78
+              printf '%s  %s\n' \
+                'f8f8dbe7c028e17a797bfe94dddd46711f3413f295df543ea3faaa36490afdf7' \
+                'tools/ci/clang_l0_dependency_report.py' | sha256sum --check --status || return 78
+            [[ "$(wc -c < 'tools/ci/clang_zip_linux_cpu.py')" == 36489 ]] || return 78
+              printf '%s  %s\n' \
+                '6022b20f84c6d9e7d5836b0a34f1740061c59f9911eb0ef66a292b00993649fb' \
+                'tools/ci/clang_zip_linux_cpu.py' | sha256sum --check --status || return 78
+            [[ "$(wc -c < 'tools/ci/test_clang_zip_cpu.py')" == 6652 ]] || return 78
+              printf '%s  %s\n' \
+                'e47f35eb9e71a124f4676008324cdc96b178f0a3c30bc2895d5f465c811643b8' \
+                'tools/ci/test_clang_zip_cpu.py' | sha256sum --check --status || return 78
+            [[ "$(/usr/bin/git rev-parse --verify HEAD)" == "$EXPECTED_HEAD" ]]
+          }
+          verify_sources
+          python -I -S -B -c '
+          import sys
+          import unittest
+          assert sys.version_info[:3] == (3, 15, 3)
+          sys.path.insert(0, sys.argv[1])
+          suite = unittest.defaultTestLoader.loadTestsFromName("tools.ci.test_clang_zip_cpu")
+          assert suite.countTestCases() == 10
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          raise SystemExit(0 if result.wasSuccessful() else 1)
+          ' "$GITHUB_WORKSPACE"
+          verify_sources
+      - name: Verify publisher provenance and actual known positive and negative calibration
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          verify_sources() {
+            [[ "$(wc -c < 'tools/ci/clang_zip_publisher_tools.py')" == 12994 ]] || return 78
+              printf '%s  %s\n' \
+                'c52bc2b9ac55bfef420a3bf198ccfe4015bde50900968bf15524513982775a23' \
+                'tools/ci/clang_zip_publisher_tools.py' | sha256sum --check --status || return 78
+            [[ "$(wc -c < 'tools/ci/clang_known_calibration.py')" == 42996 ]] || return 78
+              printf '%s  %s\n' \
+                '47b89a525e17716c645e58ff04755ae2a8d077cac10523af0491edb4399812ff' \
+                'tools/ci/clang_known_calibration.py' | sha256sum --check --status || return 78
+            [[ "$(wc -c < 'tools/ci/clang_sarif_observation.py')" == 10511 ]] || return 78
+              printf '%s  %s\n' \
+                'b2bd89cd7dda5cb2294a7b821b4ec428dbb076ce86161e970a321c4fded742d6' \
+                'tools/ci/clang_sarif_observation.py' | sha256sum --check --status || return 78
+            [[ "$(wc -c < 'tools/ci/clang_compile_admission.py')" == 13431 ]] || return 78
+              printf '%s  %s\n' \
+                'e1a2a2ac8237632da2dd2d189c831e2da18a3284cb501b96a7f55f894a2dfa49' \
+                'tools/ci/clang_compile_admission.py' | sha256sum --check --status || return 78
+            [[ "$(wc -c < 'tools/ci/clang_cmake_roster.py')" == 9565 ]] || return 78
+              printf '%s  %s\n' \
+                'fe0e97b3701f3c59ad6cd99364e499cffab2a5a407fa3cc956ac90ca40c7054c' \
+                'tools/ci/clang_cmake_roster.py' | sha256sum --check --status || return 78
+            [[ "$(wc -c < 'tools/ci/clang_configuration_capture.py')" == 8100 ]] || return 78
+              printf '%s  %s\n' \
+                'f0b3f8b52fbf06842aff13e4753f2475a5c630d91da40e176dfb4b48247caca0' \
+                'tools/ci/clang_configuration_capture.py' | sha256sum --check --status || return 78
+            [[ "$(wc -c < 'tools/ci/clang_l0_dependency_report.py')" == 15773 ]] || return 78
+              printf '%s  %s\n' \
+                'f8f8dbe7c028e17a797bfe94dddd46711f3413f295df543ea3faaa36490afdf7' \
+                'tools/ci/clang_l0_dependency_report.py' | sha256sum --check --status || return 78
+            [[ "$(wc -c < 'tools/ci/clang_zip_linux_cpu.py')" == 36489 ]] || return 78
+              printf '%s  %s\n' \
+                '6022b20f84c6d9e7d5836b0a34f1740061c59f9911eb0ef66a292b00993649fb' \
+                'tools/ci/clang_zip_linux_cpu.py' | sha256sum --check --status || return 78
+            [[ "$(wc -c < 'tools/ci/test_clang_zip_cpu.py')" == 6652 ]] || return 78
+              printf '%s  %s\n' \
+                'e47f35eb9e71a124f4676008324cdc96b178f0a3c30bc2895d5f465c811643b8' \
+                'tools/ci/test_clang_zip_cpu.py' | sha256sum --check --status || return 78
+            [[ "$(/usr/bin/git rev-parse --verify HEAD)" == "$EXPECTED_HEAD" ]]
+          }
+          verify_sources
+          python -I -S -B tools/ci/clang_known_calibration.py
+          verify_sources
+      - name: Configure selected Linux CPU graph and optionally analyze all its units privately
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ -z "${GH_TOKEN:-}" && -z "${GITHUB_TOKEN:-}" ]]
+          verify_sources() {
+            [[ "$(wc -c < 'tools/ci/clang_zip_publisher_tools.py')" == 12994 ]] || return 78
+              printf '%s  %s\n' \
+                'c52bc2b9ac55bfef420a3bf198ccfe4015bde50900968bf15524513982775a23' \
+                'tools/ci/clang_zip_publisher_tools.py' | sha256sum --check --status || return 78
+            [[ "$(wc -c < 'tools/ci/clang_known_calibration.py')" == 42996 ]] || return 78
+              printf '%s  %s\n' \
+                '47b89a525e17716c645e58ff04755ae2a8d077cac10523af0491edb4399812ff' \
+                'tools/ci/clang_known_calibration.py' | sha256sum --check --status || return 78
+            [[ "$(wc -c < 'tools/ci/clang_sarif_observation.py')" == 10511 ]] || return 78
+              printf '%s  %s\n' \
+                'b2bd89cd7dda5cb2294a7b821b4ec428dbb076ce86161e970a321c4fded742d6' \
+                'tools/ci/clang_sarif_observation.py' | sha256sum --check --status || return 78
+            [[ "$(wc -c < 'tools/ci/clang_compile_admission.py')" == 13431 ]] || return 78
+              printf '%s  %s\n' \
+                'e1a2a2ac8237632da2dd2d189c831e2da18a3284cb501b96a7f55f894a2dfa49' \
+                'tools/ci/clang_compile_admission.py' | sha256sum --check --status || return 78
+            [[ "$(wc -c < 'tools/ci/clang_cmake_roster.py')" == 9565 ]] || return 78
+              printf '%s  %s\n' \
+                'fe0e97b3701f3c59ad6cd99364e499cffab2a5a407fa3cc956ac90ca40c7054c' \
+                'tools/ci/clang_cmake_roster.py' | sha256sum --check --status || return 78
+            [[ "$(wc -c < 'tools/ci/clang_configuration_capture.py')" == 8100 ]] || return 78
+              printf '%s  %s\n' \
+                'f0b3f8b52fbf06842aff13e4753f2475a5c630d91da40e176dfb4b48247caca0' \
+                'tools/ci/clang_configuration_capture.py' | sha256sum --check --status || return 78
+            [[ "$(wc -c < 'tools/ci/clang_l0_dependency_report.py')" == 15773 ]] || return 78
+              printf '%s  %s\n' \
+                'f8f8dbe7c028e17a797bfe94dddd46711f3413f295df543ea3faaa36490afdf7' \
+                'tools/ci/clang_l0_dependency_report.py' | sha256sum --check --status || return 78
+            [[ "$(wc -c < 'tools/ci/clang_zip_linux_cpu.py')" == 36489 ]] || return 78
+              printf '%s  %s\n' \
+                '6022b20f84c6d9e7d5836b0a34f1740061c59f9911eb0ef66a292b00993649fb' \
+                'tools/ci/clang_zip_linux_cpu.py' | sha256sum --check --status || return 78
+            [[ "$(wc -c < 'tools/ci/test_clang_zip_cpu.py')" == 6652 ]] || return 78
+              printf '%s  %s\n' \
+                'e47f35eb9e71a124f4676008324cdc96b178f0a3c30bc2895d5f465c811643b8' \
+                'tools/ci/test_clang_zip_cpu.py' | sha256sum --check --status || return 78
+            [[ "$(/usr/bin/git rev-parse --verify HEAD)" == "$EXPECTED_HEAD" ]]
+          }
+          verify_sources
+          python -I -S -B tools/ci/clang_zip_linux_cpu.py
+          verify_sources
