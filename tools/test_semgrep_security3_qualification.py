@@ -361,6 +361,67 @@ class QualificationPureTests(unittest.TestCase):
             with self.subTest(changed=tuple(changes)), self.assertRaises(ValueError):
                 candidate.hosted_dispatch_metadata(env, {**payload, **changes})
 
+    def test_prior_actual_selected_lock_reconstruction(self):
+        data = candidate.recipe()
+        pool = candidate.target_pool(data, "linux")
+        root = data["wheels"]["linux"]
+        candidates = {"semgrep": {"version": data["version"], "sha256": root["derived_sha256"]}, **pool}
+        lock = candidate.lock_for_candidates(candidates)
+        self.assertEqual(len(lock), 6815)
+        self.assertEqual(digest(lock), candidate.PRIOR_LOCK)
+        self.assertEqual(len(lock.splitlines()), 67)
+        self.assertIn(b"wcmatch==13.0.2 --hash=sha256:", lock)
+        self.assertIn(b"bracex==3.4 --hash=sha256:", lock)
+        with self.assertRaises(ValueError):
+            candidate.lock_for_candidates({k: v for k, v in candidates.items() if k != "wcmatch"})
+
+    def test_install_member_mapping_and_startup_refusals(self):
+        self.assertEqual(
+            candidate.install_member_path("semgrep", candidate.NEW + ".data/purelib/semgrep/core.py"),
+            "semgrep/core.py",
+        )
+        self.assertEqual(candidate.install_member_path("other", "pkg/x.py"), "pkg/x.py")
+        self.assertEqual(
+            candidate.install_member_path("opentelemetry-instrumentation", candidate.OTEL_NESTED),
+            candidate.OTEL_NESTED,
+        )
+        for owner, name in (
+            ("other", candidate.NEW + ".data/purelib/x"),
+            ("semgrep", candidate.NEW + ".data/scripts/x"),
+            ("semgrep", candidate.NEW + ".data/purelib"),
+            ("other", "startup.pth"),
+            ("other", "pkg/SITECUSTOMIZE.py"),
+            ("other", "usercustomize"),
+            ("other", "pkg/__pycache__/x.pyc"),
+            ("other", "pkg.dist-info/REQUESTED"),
+            ("other", "pkg.dist-info/INSTALLER"),
+            ("other", "pkg.dist-info/direct_url.json"),
+            ("other", candidate.OTEL_NESTED),
+        ):
+            with self.subTest(owner=owner, name=name), self.assertRaises(ValueError):
+                candidate.install_member_path(owner, name)
+
+    def test_install_generated_script_uses_literal_template_only(self):
+        source = (
+            b"class PipScriptMaker:\n"
+            b'    script_template = textwrap.dedent("from %(module)s import %(import_name)s\\n%(func)s()\\n")\n'
+        )
+        template = candidate.publisher_script_template({"pip/_internal/operations/install/wheel.py": source})
+        self.assertEqual(
+            candidate.generated_script("/owned/venv/bin/python", template, "pkg.cli", "run.main"),
+            b"#!/owned/venv/bin/python\nfrom pkg.cli import run\nrun.main()\n",
+        )
+        for raw in (
+            b"class PipScriptMaker:\n    script_template = build()\n",
+            b"class PipScriptMaker:\n    script_template = textwrap.dedent(other)\n",
+            b"class PipScriptMaker:\n    script_template = textwrap.dedent('x', 'y')\n",
+        ):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                candidate.publisher_script_template({"pip/_internal/operations/install/wheel.py": raw})
+        for exe in ("/bad path/bin/python", "/" + "x" * 130):
+            with self.subTest(exe=exe), self.assertRaises(ValueError):
+                candidate.generated_script(exe, template, "pkg.cli", "run")
+
 
 if __name__ == "__main__":
     unittest.main()

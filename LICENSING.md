@@ -238,3 +238,16 @@ APIs and SDKs, third-party implementations, tools, fixtures and data not
 owned by Efstratios Mitridis. It grants no patent, title, package, signing,
 Store or distribution clearance and does not change the production WIM
 adapter or license any supplier source or binary.
+
+## Original installed dependency behavior qualification source
+
+Under the existing Flitz original-owner licensing terms, Efstratios Mitridis
+makes available only the newly authored, copyrightable original expression
+that he owns in `tools/semgrep_security3_wcmatch_probe.py`.
+
+This continuation of private development qualification preserves all earlier
+notices and independently applicable terms. It excludes upstream package
+source and notices, advisories, standard facts, test data, hashes, tools,
+GitHub Actions and runner services, historical grants and third-party rights.
+It does not activate a production scanner, license publisher packages, grant
+commercial distribution rights or qualify a native runtime.

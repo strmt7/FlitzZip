@@ -44,7 +44,7 @@ jobs:
           persist-credentials: false
           lfs: false
           submodules: false
-      - name: Qualify exact Linux dependency graph without installing
+      - name: Qualify private install of exact previously resolved Linux graph
         shell: bash
         env:
           LD_LIBRARY_PATH: /opt/hostedtoolcache/Python/3.14.11/x64/lib
@@ -65,14 +65,19 @@ jobs:
 
           ROLES = {
               "tools/semgrep_security3_qualification.py": [
-                  75425,
-                  "f2ce0a7c8b20563fe0f495afbbd40976497a8b9b819a383bd7e2d87e54280fe4",
-                  "7862446c942dc932ce035cef626a8c2ea742de04"
+                  105697,
+                  "10af522b4afd57d527b7c53dc50262223a0c3ff6db5ae37b2ee50dabeafaffc4",
+                  "16027a21f2140ddce7241f691726e159c94ad74e"
               ],
               "tools/test_semgrep_security3_qualification.py": [
-                  16980,
-                  "d63f4ff2efe82ef6f437c4c994cd84d98b7f02e44780c95992599334430cac43",
-                  "a9072b944fe02b918c4d4fb635c271be5727f3d1"
+                  20222,
+                  "4e8174d362a136fbfc27a9b81d7ac847aa76c3da74dc4c210c68d91e932e15a2",
+                  "46c206829c13e521939ad7d890b36cea9a027a32"
+              ],
+              "tools/semgrep_security3_wcmatch_probe.py": [
+                  7812,
+                  "d84f29f95b9efb220de945fc2d8151f59e60f80d2e3e30b0ebda08a449aa9830",
+                  "064f0a9daeaec74150a1437ce55df02bd23a21a0"
               ],
               ".github/requirements/semgrep-security3-qualification.json": [
                   61147,
@@ -97,9 +102,12 @@ jobs:
               "test_exact_manifest_candidate_pool",
               "test_exact_metadata_and_source_refusal",
               "test_independent_exact_wheel_projection",
+              "test_install_generated_script_uses_literal_template_only",
+              "test_install_member_mapping_and_startup_refusals",
               "test_manifest_exact_refusal",
               "test_names_and_file_prefixes_refused",
               "test_owner_manual_dispatch_metadata",
+              "test_prior_actual_selected_lock_reconstruction",
               "test_record_coverage_and_digest",
               "test_route_admission_without_network",
               "test_windows_live_scope_refused_before_any_host_or_publisher_access"
@@ -236,43 +244,41 @@ jobs:
 
           def typed_output(out, head):
               lines = out.decode("ascii").splitlines()
-              need(2 <= len(lines) <= 16522 and lines[0].startswith("FLITZ_SECURITY3_TARGET ")
-                   and lines[-1].startswith("FLITZ_SECURITY3_TARGET_COMPLETE "))
+              need(len(lines) == 1 and lines[0].startswith("FLITZ_SECURITY3_PRIVATE_INSTALL "))
               summary = decode(lines[0].split(" ", 1)[1])
-              terminal = decode(lines[-1].split(" ", 1)[1])
-              need(summary["status"] == "OBSERVED_TARGET_RESOLUTION_ONLY"
+              need(summary["schema"] == "FLITZ_SECURITY3_PRIVATE_INSTALL_R1"
+                   and summary["status"] == "OBSERVED_PRIVATE_INSTALL_CLOSURE"
                    and summary["host"]["head"] == head
                    and summary["host"]["dispatch"] == "OWNER_EXPLICIT_MAIN_FIRST_ATTEMPT"
                    and summary["host"]["target"] == "linux"
-                   and summary["rights"] == "TARGET_PACKAGE_RIGHTS_UNASSESSED"
-                   and summary["candidate_import"] == summary["candidate_install"] == summary["scanner"] == "NO"
-                   and summary["production_activation"] == "NO"
+                   and summary["prior_head"] == "1c8599e855deaaacc6621036bd76b52d32f65437"
+                   and summary["prior_typed_receipt_sha256"]
+                   == "cd10e7cc8333d48f77fe369865e8c69a6bf8328a7970205bd5ee37cefa6dcf71"
+                   and summary["lock_sha256"] == "0d4565098c89a08f27bdc8b4429d204c3a25fa3ab4d31e759cb1eb7e5c66614f"
+                   and summary["graph_sha256"] == "a03177eac6f93e5d1b500fd92a9c2226f5f2ab6e289376bd0ddb1a2e13aae672"
+                   and summary["candidates_sha256"] == "d341ae9de5707749920c65a9a3c144495ca7624738b6c313def67be5b45b89cb"
+                   and [summary[k] for k in ("selected", "edges", "installed_files", "generated_records", "scripts",
+                                             "native_roles")] == [67, 122, 2901, 67, 16, 40]
+                   and summary["candidate_import"] == summary["scanner"] == summary["production_activation"]
+                   == summary["distribution"] == "NO"
+                   and summary["candidate_install"] == "PRIVATE_CLOSURE_OBSERVED"
+                   and summary["pip_check"] == "PASS" and summary["native_runtime"] == "UNASSESSED"
                    and summary["windows_ordinary_resolution"] == "HELD_NOT_EXECUTED")
-              roles = {"FLITZ_SECURITY3_CANDIDATES": "candidates", "FLITZ_SECURITY3_SELECTED": "selected",
-                       "FLITZ_SECURITY3_EDGES": "edges"}
-              for key in roles.values():
-                  need(key not in summary)
-                  summary[key] = []
-              order = list(roles)
-              current = 0
-              for line in lines[1:-1]:
-                  name, raw = line.split(" ", 1)
-                  need(name in roles and order.index(name) >= current)
-                  current = order.index(name)
-                  row = decode(raw)
-                  need(type(row) is dict)
-                  summary[roles[name]].append(row)
-              canonical = (json.dumps(summary, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n").encode("ascii")
-              need(len(canonical) <= 256 * 1024 and terminal == {
-                  "candidate_count": len(summary["candidates"]), "selected_count": len(summary["selected"]),
-                  "edge_count": len(summary["edges"]), "typed_receipt_sha256": hashlib.sha256(canonical).hexdigest(),
-                  "scope": "DEPENDENCY_DRY_RUN_ONLY_NO_INSTALL_NO_SCANNER_RIGHTS_UNASSESSED",
-              } and len(summary["candidates"]) == 67 and 1 <= len(summary["selected"]) <= 67)
+              commands = summary["commands"]
+              need([row["label"] for row in commands] == ["venv", "install", "installed-graph", "pip-check"]
+                   and all(row["rc"] == 0 and row["directExit"] == "OBSERVED"
+                           and row["streams"] == "BOTH_EOF" and row["descendants"] == "GROUP_ABSENT"
+                           and row["stderr"][0] == 0 for row in commands))
+              need(summary["install_audit"]["hard"] == 0
+                   and summary["install_audit"]["candidate_import"] == "NO"
+                   and summary["install_audit"]["candidate_install"] == "ATTEMPTED_REQUIRES_CLOSURE")
+              need(re.fullmatch(r"[a-f0-9]{64}", summary["installed_roles_sha256"]) is not None)
               return lines
 
 
           def main():
               phase = "provider"
+              install_state = "NOT_ATTEMPTED"
               try:
                   env = dict(os.environ)
                   head = env.get("GITHUB_SHA", "")
@@ -328,17 +334,18 @@ jobs:
                   rows = re.findall(r"^(test_[A-Za-z0-9_]+) \(tools\.test_semgrep_security3_qualification"
                                     r"\.QualificationPureTests\.\1\) \.\.\. ok$", err.decode("utf-8"), re.MULTILINE)
                   need(rc == 0 and not out and rows == TESTS
-                       and re.search(r"^Ran 12 tests in [0-9.]+s$", err.decode("utf-8"), re.MULTILINE)
+                       and re.search(r"^Ran 15 tests in [0-9.]+s$", err.decode("utf-8"), re.MULTILINE)
                        and err.decode("utf-8").rstrip().endswith("\nOK") and not list(cache.iterdir())
                        and source_state(source, closed) == original)
-                  print("FLITZ_SECURITY3_HOSTED_AUTHORED_PURE tests=12 state=PASS candidate_install=NO scanner=NO", flush=True)
+                  print("FLITZ_SECURITY3_HOSTED_AUTHORED_PURE tests=15 state=PASS candidate_install=NO scanner=NO", flush=True)
                   phase = "qualification"
+                  install_state = "MAY_HAVE_BEEN_ATTEMPTED"
                   work = Path(tempfile.mkdtemp(prefix="flitz-semgrep-security3-qualification-", dir=runner_temp))
                   target_cache = work / "cache"
                   target_cache.mkdir(mode=0o700)
                   actor = source / "tools/semgrep_security3_qualification.py"
                   rc, out, err = run([str(PYTHON), "-I", "-B", "-S", "-X", "pycache_prefix=" + str(target_cache),
-                                      str(actor), "--target", "linux", "--work", str(work)],
+                                      str(actor), "--target", "linux", "--work", str(work), "--install-qualified"],
                                      source, env, 512 * 1024, 1500, private / "qualification")
                   if rc == 78 and not err and re.fullmatch(
                       rb"FLITZ_SECURITY3_TARGET_HOLD phase=(?:host|publisher-bootstrap|publisher-semgrep|publisher-dependencies|"
@@ -347,8 +354,40 @@ jobs:
                   ):
                       print(out.decode("ascii").rstrip("\n"), flush=True)
                       return 78
+                  if rc == 78 and not err and re.fullmatch(
+                      rb"FLITZ_SECURITY3_PRIVATE_INSTALL_HOLD phase=(?:prior-target-binding|install-venv|install|"
+                      rb"installed-file-closure|actual-install-graph|pip-check|install-post-custody) "
+                      rb"type=[A-Za-z][A-Za-z0-9_]{0,63} install_attempted=(?:YES|NO) scanner=NO production=NO\n", out
+                  ):
+                      print(out.decode("ascii").rstrip("\n"), flush=True)
+                      return 78
                   need(rc == 0 and not err)
                   lines = typed_output(out, head)
+                  installed = decode(lines[0].split(" ", 1)[1])
+                  install_state = "CHILD_REPORTED_CLOSURE_POST_SOURCE_UNVERIFIED"
+                  phase = "pure-dependency-behavior"
+                  probe_env = {"PATH": "/usr/bin:/bin", "HOME": str(work / "home"), "TMPDIR": str(work / "tmp"),
+                               "LC_ALL": "C.UTF-8", "LANG": "C.UTF-8", "LD_LIBRARY_PATH": LD}
+                  probe = source / "tools/semgrep_security3_wcmatch_probe.py"
+                  rc, out, err = run([str(work / "venv/bin/python"), "-I", "-B", "-S",
+                                      "-X", "pycache_prefix=" + str(target_cache), str(probe), str(work),
+                                      installed["installed_roles_sha256"]],
+                                     work / "cwd", probe_env, 16384, 30, private / "pure-dependency")
+                  behavior_ok = False
+                  if rc == 0 and not err and out.endswith(b"\n"):
+                      try:
+                          behavior = out.decode("ascii").splitlines()
+                          need(len(behavior) == 1 and behavior[0].startswith("FLITZ_SECURITY3_PURE_DEPENDENCY "))
+                          need(decode(behavior[0].split(" ", 1)[1]) == {
+                              "wcmatch": "13.0.2", "bracex": "3.4", "controls": 7, "atomic_translation": "OBSERVED",
+                              "pure_package_roles": 27, "other_candidate_import": "NO",
+                              "network_process_handles": "DENIED", "scanner": "NO",
+                              "native_candidate_runtime": "UNASSESSED",
+                          })
+                          lines.extend(behavior)
+                          behavior_ok = True
+                      except (ValueError, KeyError, TypeError, UnicodeError):
+                          pass
                   phase = "post-source"
                   need(source_state(source, closed) == original
                        and all(read_role(root / name, expected)[1] == before[name] for name, expected in ROLES.items())
@@ -356,10 +395,14 @@ jobs:
                   check_git(root, git_env, head, private, "after")
                   for line in lines:
                       print(line)
+                  if not behavior_ok:
+                      print("FLITZ_SECURITY3_PURE_DEPENDENCY_HOLD install=PRIVATE_CLOSURE_OBSERVED "
+                            "scanner=NO production=NO", flush=True)
+                      return 78
                   return 0
               except Exception as error:
                   print("FLITZ_SECURITY3_HOSTED_HOLD phase=" + phase + " type=" + type(error).__name__
-                        + " install=NO scanner=NO production=NO", flush=True)
+                        + " install_state=" + install_state + " scanner=NO production=NO", flush=True)
                   return 78
 
 

@@ -1,6 +1,8 @@
 """Qualification-only reproducible Semgrep packaging revision.
 
-No candidate supplier import, native execution, package installation or scanner run.
+The resolution-only mode remains inert. A distinct exact previously resolved
+Linux lock may be installed in a fresh private venv for closure qualification.
+No candidate supplier import, native execution, scanner run or production activation.
 Live target qualification is Linux-only. Windows wheel metadata remains inert;
 ordinary Windows marker evaluation is held pending stock runtime scope.
 Original publisher wheel and license remain exact; only the declared packaging
@@ -10,7 +12,9 @@ metadata changes and normalized executable-class payload conservation are admitt
 from __future__ import annotations
 
 import argparse
+import ast
 import base64
+import configparser
 import csv
 import errno
 import hashlib
@@ -24,6 +28,7 @@ import ssl
 import stat
 import subprocess
 import sys
+import textwrap
 import threading
 import time
 import urllib.parse
@@ -47,6 +52,47 @@ WCMATCH = "13.0.2"
 BRACEX = "3.4"
 STOCK_PYTHON = Path("/opt/hostedtoolcache/Python/3.14.11/x64")
 STOCK_LD = str(STOCK_PYTHON / "lib")
+PRIOR_TARGET_HEAD = "1c8599e855deaaacc6621036bd76b52d32f65437"
+PRIOR_TARGET_RECEIPT = "cd10e7cc8333d48f77fe369865e8c69a6bf8328a7970205bd5ee37cefa6dcf71"
+PRIOR_CANDIDATES = "d341ae9de5707749920c65a9a3c144495ca7624738b6c313def67be5b45b89cb"
+PRIOR_DERIVATION = "6cf65a8f070a42c9232944fa212056ad66d847aa882d5103edfb649bb4f96217"
+PRIOR_GRAPH = "a03177eac6f93e5d1b500fd92a9c2226f5f2ab6e289376bd0ddb1a2e13aae672"
+PRIOR_LOCK = "0d4565098c89a08f27bdc8b4429d204c3a25fa3ab4d31e759cb1eb7e5c66614f"
+CTYPES_PIN = (22189, "349448c149c46962d6004808a214b4677267563204ec32cb6ef933effe0ee923")
+PIP_INSTALL_SOURCES = {
+    "pip/_internal/operations/install/wheel.py": (
+        34992,
+        "a64913f416b2e08d562e72eb7096c2d6379962c4977170e8eac70d566a8dd8c7",
+    ),
+    "pip/_vendor/distlib/scripts.py": (19132, "8e9969d21df0eac15085856b40b91d11ef1387dd308c3d9176608a9d37813d82"),
+    "pip/_internal/commands/install.py": (40493, "9ce3f1e68c56cd06bed258f35359b62eb3bfdca9fb245f6fe3cacf30b81a6d5c"),
+    "pip/_vendor/rich/_windows_renderer.py": (2783, "b7be192f7c6e0c23f79e64e9f691f52f92e223671a909b9045095e1c225eae59"),
+    "pip/_vendor/rich/_win32_console.py": (22755, "05268344833004b2139ff9b499344b3ea304e6afaab8675232e60ca587982707"),
+}
+SCRIPTS = {
+    "cffi-gen-src": ("cffi", "cffi._cffi_gen_src", "run", ""),
+    "normalizer": ("charset-normalizer", "charset_normalizer.cli", "cli_detect", ""),
+    "glom": ("glom", "glom.cli", "console_main", ""),
+    "httpx": ("httpx", "httpx", "main", ""),
+    "idna": ("idna", "idna.cli", "main", ""),
+    "jsonschema": ("jsonschema", "jsonschema.cli", "main", ""),
+    "markdown-it": ("markdown-it-py", "markdown_it.cli.parse", "main", ""),
+    "mcp": ("mcp", "mcp.cli", "app", " [cli]"),
+    "opentelemetry-bootstrap": ("opentelemetry-instrumentation", "opentelemetry.instrumentation.bootstrap", "run", ""),
+    "opentelemetry-instrument": (
+        "opentelemetry-instrumentation",
+        "opentelemetry.instrumentation.auto_instrumentation",
+        "run",
+        "",
+    ),
+    "pwiz": ("peewee", "pwiz", "main", ""),
+    "pygmentize": ("pygments", "pygments.cmdline", "main", ""),
+    "dotenv": ("python-dotenv", "dotenv.__main__", "cli", ""),
+    "pysemgrep": ("semgrep", "semgrep.console_scripts.pysemgrep", "main", ""),
+    "semgrep": ("semgrep", "semgrep.console_scripts.entrypoint", "main", ""),
+    "uvicorn": ("uvicorn", "uvicorn.main", "main", ""),
+}
+OTEL_NESTED = "opentelemetry/instrumentation/auto_instrumentation/sitecustomize.py"
 
 
 def require(ok, label):
@@ -1070,9 +1116,9 @@ def same_file(value, expected):
     return isinstance(value, str) and Path(value) == Path(expected)
 
 
-def offline_audit(wheel, stdlib, allow_optional):
+def offline_audit(wheel, stdlib, allow_optional, *, allow_install=False):
     """Deny socket/process/ctypes events before action; tightly classify only exact caught probes."""
-    denied = {"hard": 0, "distro": set(), "ipv6": None}
+    denied = {"hard": 0, "distro": set(), "ipv6": None, "renderer": False}
     socket_source = stdlib["Lib/socket.py"]["path"]
     subprocess_source = stdlib["Lib/subprocess.py"]["path"]
     connection_source = str(wheel / "pip/_vendor/urllib3/util/connection.py")
@@ -1179,7 +1225,60 @@ def offline_audit(wheel, stdlib, allow_optional):
         denied["distro"].add(name)
         return name
 
+    def expected_renderer(args):
+        # Deny the exact stock pip Windows-only optional import before dlopen;
+        # never grant a process handle, even for this known caller.
+        if not allow_install or denied["renderer"] or args != (None,):
+            return False
+        ctypes_path = Path(sys.base_prefix) / "lib/python3.14/ctypes/__init__.py"
+        expected = (
+            (ctypes_path, "_load_library", 475, "ctypes"),
+            (ctypes_path, "__init__", 433, "ctypes"),
+            (ctypes_path, "<module>", 568, "ctypes"),
+            (wheel / "pip/_vendor/rich/_win32_console.py", "<module>", 6, "pip._vendor.rich._win32_console"),
+            (wheel / "pip/_vendor/rich/_windows_renderer.py", "<module>", 3, "pip._vendor.rich._windows_renderer"),
+            (
+                wheel / "pip/_internal/commands/install.py",
+                "_eagerly_import_modules",
+                176,
+                "pip._internal.commands.install",
+            ),
+            (wheel / "pip/_internal/commands/install.py", "run", 729, "pip._internal.commands.install"),
+        )
+        frame = sys._getframe(2)
+        for path, func, line, name in expected:
+            skipped = 0
+            while frame is not None and frame.f_code.co_filename in (
+                "<frozen importlib._bootstrap>",
+                "<frozen importlib._bootstrap_external>",
+                "<frozen zipimport>",
+            ):
+                skipped += 1
+                if skipped > 16:
+                    return False
+                frame = frame.f_back
+            module = sys.modules.get(name)
+            if (
+                frame is None
+                or module is None
+                or module.__dict__ is not frame.f_globals
+                or not same_file(frame.f_code.co_filename, path)
+                or not same_file(module.__spec__.origin, path)
+                or frame.f_code.co_name != func
+                or frame.f_lineno != line
+            ):
+                return False
+            if func in {"_load_library", "__init__"} and (
+                frame.f_locals.get("name") is not None or frame.f_locals.get("handle") is not None
+            ):
+                return False
+            frame = frame.f_back
+        denied["renderer"] = True
+        return True
+
     def audit(event, args):
+        if event == "ctypes.dlopen" and expected_renderer(args):
+            raise ImportError("exact optional Windows renderer denied before handle")
         if event == "socket.__new__" and expected_ipv6(args):
             raise PermissionError(errno.EACCES, "exact optional IPv6 capability probe denied before creation")
         if event == "subprocess.Popen" and expected_distro(args):
@@ -1242,7 +1341,7 @@ def install_pip_path(wheel):
     )
 
 
-def markers_and_graph(subjects, normal, replay=None):
+def markers_and_graph(subjects, normal, replay=None, *, installed_report=False):
     """Independent finite fixed-point metadata graph using only exact bootstrap vendored packaging."""
     from pip._vendor.packaging.markers import default_environment
     from pip._vendor.packaging.requirements import Requirement
@@ -1323,7 +1422,7 @@ def markers_and_graph(subjects, normal, replay=None):
             found[name] = md
         return found
 
-    selected = collect(normal, False)
+    selected = collect(normal, installed_report)
     require("semgrep" in selected and 1 <= len(selected) <= len(candidates), "ordinary selected set")
     if replay is not None:
         require(selected == collect(replay, True), "selected-only hash replay graph")
@@ -1380,7 +1479,13 @@ def markers_and_graph(subjects, normal, replay=None):
         {"from": a, "to": b, "requirement": c, "matched_extras": sorted(d)} for (a, b, c), d in sorted(edges.items())
     ]
     return {
-        "state": "COMPLETE_TARGET_HASH_REPLAY" if replay is not None else "COMPLETE_TARGET_ORDINARY",
+        "state": (
+            "COMPLETE_TARGET_INSTALL_GRAPH"
+            if installed_report
+            else "COMPLETE_TARGET_HASH_REPLAY"
+            if replay is not None
+            else "COMPLETE_TARGET_ORDINARY"
+        ),
         "selected": rows,
         "unselected": sorted(set(candidates) - set(selected)),
         "edges": graph_edges,
@@ -1393,6 +1498,53 @@ def markers_and_graph(subjects, normal, replay=None):
         "candidate_import": "NO",
         "scanner": "NO",
     }
+
+
+def metadata_only_guard(site):
+    """Refuse candidate-site imports even during the installed metadata-only check."""
+    roots = set()
+    for path in site.iterdir():
+        if path.name.endswith(".dist-info"):
+            continue
+        name = path.name.split(".", 1)[0]
+        if name.isidentifier():
+            roots.add(name)
+    require(0 < len(roots) <= 1024, "candidate top-level import roster")
+
+    def from_candidate(value):
+        return isinstance(value, str) and Path(value).is_absolute() and Path(value).is_relative_to(site)
+
+    def verify():
+        for name, module in tuple(sys.modules.items()):
+            if module is None:
+                continue
+            spec = module.__dict__.get("__spec__")
+            paths = module.__dict__.get("__path__", ())
+            require(
+                name.split(".", 1)[0] not in roots
+                and not from_candidate(module.__dict__.get("__file__"))
+                and not from_candidate(getattr(spec, "origin", None))
+                and not any(from_candidate(path) for path in paths),
+                "candidate package module present during metadata-only check",
+            )
+
+    verify()
+    denied = [0]
+
+    def audit(event, args):
+        if event == "import" and isinstance(args, tuple) and len(args) >= 2:
+            name, path = args[:2]
+            if (isinstance(name, str) and name.split(".", 1)[0] in roots) or from_candidate(path):
+                denied[0] += 1
+                raise PermissionError(errno.EACCES, "candidate import denied during metadata-only check")
+
+    sys.addaudithook(audit)
+
+    def finish():
+        verify()
+        require(denied[0] == 0, "metadata-only check attempted candidate import")
+
+    return finish
 
 
 def child_mode(mode, target, work):
@@ -1412,7 +1564,9 @@ def child_mode(mode, target, work):
         subjects["target"] == target and subjects["schema"] == "flitz-semgrep-security3-target-candidates/1",
         "child exact candidate receipt",
     )
-    denied = offline_audit(wheel, stdlib, mode in {"normal", "replay"})
+    if mode == "install":
+        install_source_pins(wheel)
+    denied = offline_audit(wheel, stdlib, mode in {"normal", "replay", "install"}, allow_install=mode == "install")
     try:
         install_pip_path(wheel)
         if mode == "preflight":
@@ -1424,7 +1578,10 @@ def child_mode(mode, target, work):
             report, _ = document(work / "ordinary.json")
             replay, _ = document(work / "locked.json")
             graph = markers_and_graph(subjects, report, replay)
-        elif mode in {"normal", "replay"}:
+        elif mode == "installed-graph":
+            report, _ = document(work / "installed.json")
+            graph = markers_and_graph(subjects, report, installed_report=True)
+        elif mode in {"normal", "replay", "install"}:
             from pip._internal.cli.main import cli
 
             require(
@@ -1438,8 +1595,7 @@ def child_mode(mode, target, work):
                 "--no-cache-dir",
                 "--require-virtualenv",
                 "install",
-                "--dry-run",
-                "--ignore-installed",
+                *([] if mode == "install" else ["--dry-run", "--ignore-installed"]),
                 "--no-index",
                 "--find-links",
                 str(work / "wheelhouse"),
@@ -1449,15 +1605,36 @@ def child_mode(mode, target, work):
             if mode == "normal":
                 args += ["--report", str(work / "ordinary.json"), data["root_requirement"]]
             else:
-                args += ["--require-hashes", "--report", str(work / "locked.json"), "-r", str(work / "selected.txt")]
+                report_name = "installed.json" if mode == "install" else "locked.json"
+                args += ["--require-hashes", "--report", str(work / report_name), "-r", str(work / "selected.txt")]
             rc = cli(args)
-            require(rc == 0, "genuine pip dry-run exit")
-            graph = {"state": "ACTUAL_PIP_DRY_RUN", "mode": mode}
+            require(rc == 0, "genuine pip exit")
+            graph = {"state": "ACTUAL_PIP_INSTALL" if mode == "install" else "ACTUAL_PIP_DRY_RUN", "mode": mode}
+        elif mode == "pip-check":
+            from pip._internal.cli.main import cli
+
+            site = work / "venv/lib/python3.14/site-packages"
+            require(site.resolve(strict=True) == site and site.is_dir(), "exact installed metadata location")
+            finish = metadata_only_guard(site)
+            sys.path.append(str(site))
+            try:
+                rc = cli(["--isolated", "--disable-pip-version-check", "--no-input", "--require-virtualenv", "check"])
+                require(rc == 0, "genuine pip check")
+            finally:
+                finish()
+            graph = {"state": "ACTUAL_PIP_CHECK", "mode": mode}
         else:
             raise ValueError("fixed child mode")
     finally:
         receipt = audit_finished(denied, stdlib, data)
     graph["audit"] = receipt
+    if mode in {"installed-graph", "pip-check"}:
+        graph["candidate_install"] = "ALREADY_PRESENT_PRIVATE"
+        graph["audit"]["candidate_install"] = "ALREADY_PRESENT_PRIVATE"
+    if mode == "install":
+        require(install_source_pins(wheel) is not None, "post install exact source")
+        graph["audit"]["candidate_install"] = "ATTEMPTED_REQUIRES_CLOSURE"
+        graph["audit"]["optional_renderer_denied"] = denied["renderer"]
     # Pip CLI writes ordinary tool output before this marker. Parent retains
     # complete actual stdout and only consumes the final canonical typed row.
     print("FLITZ_SECURITY3_CHILD " + json_bytes(graph).decode("ascii").rstrip("\n"), flush=True)
@@ -1497,7 +1674,489 @@ def prepare_env(work):
     }
 
 
-def qualify(target, work):
+def install_source_pins(wheel):
+    """Fixed stock ctypes and publisher pip source roles for the denied optional renderer."""
+    ctypes_path = Path(sys.base_prefix) / "lib/python3.14/ctypes/__init__.py"
+    read_fixed(ctypes_path, *CTYPES_PIN)
+    data = {}
+    with zipfile.ZipFile(wheel) as archive:
+        for name, value in PIP_INSTALL_SOURCES.items():
+            info = archive.getinfo(name)
+            require(info.file_size == value[0], "exact install source extent")
+            body = archive.read(info)
+            require(digest(body) == value[1], "exact install source digest")
+            data[name] = body
+    return data
+
+
+def projected_candidate(row):
+    """Publisher-public scalar metadata only, exact prior genuine dry-run format."""
+    result = {
+        key: row[key]
+        for key in (
+            "name",
+            "version",
+            "filename",
+            "bytes",
+            "sha256",
+            "metadata_sha256",
+            "record_sha256",
+            "regular_members",
+            "directories",
+            "expanded_bytes",
+            "license_expression",
+            "declared_license_files",
+            "notice_roles",
+        )
+    }
+    result["native_magic_count"] = len(row["native_magic_rows"])
+    result["native_magic_roles_sha256"] = digest(json_bytes(row["native_magic_rows"]))
+    return result
+
+
+def lock_for_candidates(candidates):
+    """Every candidate was selected in the actual 67-role target graph; no dependency omission."""
+    require(len(candidates) == 67, "exact selected candidate count")
+    return "".join(
+        f"{name}=={row['version']} --hash=sha256:{row['sha256']}\n" for name, row in sorted(candidates.items())
+    ).encode("ascii")
+
+
+def install_member_path(name, role):
+    """Map only the previously verified Semgrep purelib relocation; reject all startup hooks."""
+    path = PurePosixPath(role)
+    require(
+        path.parts and role == path.as_posix() and not path.is_absolute() and ".." not in path.parts,
+        "canonical previously admitted supplier role",
+    )
+    if path.parts[0].endswith(".data"):
+        require(
+            name == "semgrep"
+            and path.parts[0] == NEW + ".data"
+            and len(path.parts) >= 3
+            and path.parts[1] == "purelib",
+            "only exact declared purelib relocation",
+        )
+        path = PurePosixPath(*path.parts[2:])
+    mapped = path.as_posix()
+    require(
+        not mapped.endswith((".pyc", "/INSTALLER", "/REQUESTED", "/direct_url.json"))
+        and "__pycache__" not in path.parts,
+        "no supplier generated or cached roles",
+    )
+    if mapped == OTEL_NESTED:
+        require(name == "opentelemetry-instrumentation" and role == OTEL_NESTED, "only exact nested OTel role")
+    else:
+        require(
+            not any(
+                part.casefold().endswith(".pth")
+                or part.casefold()
+                in {
+                    "sitecustomize.py",
+                    "sitecustomize.pyc",
+                    "sitecustomize",
+                    "usercustomize.py",
+                    "usercustomize.pyc",
+                    "usercustomize",
+                    "apport_python_hook.py",
+                    "apport_python_hook.pyc",
+                    "apport_python_hook",
+                }
+                for part in path.parts
+            ),
+            "no supplier startup hooks",
+        )
+    return mapped
+
+
+def supplier_install_roles(candidates):
+    """Exact relocated candidate file roles and declared script functions, no supplier imports."""
+    roles, dist, scripts, natives = {}, {}, {}, {}
+    expanded, directories, relocations = 0, 0, 0
+    for name, row in sorted(candidates.items()):
+        raw = read_fixed(Path(row["path"]), row["bytes"], row["sha256"])
+        with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+            files, dirs = semantic_inventory(archive)
+            records = [key for key in files if key.endswith(".dist-info/RECORD")]
+            require(len(records) == 1, "one supplier RECORD")
+            record = records[0]
+            actual = whole_record(archive, files, record)
+            require(
+                len(actual) == row["regular_members"]
+                and len(dirs) == row["directories"]
+                and sum(value[0] for value in actual.values()) == row["expanded_bytes"],
+                "same exact actual supplier extent",
+            )
+            expanded += sum(value[0] for value in actual.values())
+            directories += len(dirs)
+            for original, pin in actual.items():
+                mapped = install_member_path(name, original)
+                require(mapped.casefold() not in roles, "no cross-wheel install alias")
+                if mapped != original:
+                    relocations += 1
+                if mapped == OTEL_NESTED:
+                    require(
+                        pin[:2] == (165, "98689cff4294d57d4da5905f2891c4e1d61b0dd43923c08e3e6ca4d1fc98b562"),
+                        "exact previously admitted nested OTel role",
+                    )
+                roles[mapped.casefold()] = (mapped, name, pin, original == record)
+            directory = record.removesuffix("/RECORD")
+            dist[name] = directory
+            ep = directory + "/entry_points.txt"
+            if ep in files:
+                require(files[ep][0].file_size <= 65536, "entry point source bound")
+                config = configparser.ConfigParser(interpolation=None, strict=True)
+                config.optionxform = str
+                config.read_string(archive.read(ep).decode("utf-8", "strict"))
+                require("gui_scripts" not in config, "no GUI scripts")
+                if "console_scripts" in config:
+                    for command, declaration in config["console_scripts"].items():
+                        require(command in SCRIPTS and command not in scripts, "exact script name")
+                        owner, module, func, extra = SCRIPTS[command]
+                        require(
+                            owner == name and declaration == module + ":" + func + extra, "exact script declaration"
+                        )
+                        scripts[command] = (name, module, func)
+            for original, size, sha, magic in row["native_magic_rows"]:
+                mapped = install_member_path(name, original)
+                require(
+                    magic == "ELF" and mapped not in natives and actual[original][:2] == (size, sha),
+                    "exact native role, not executed",
+                )
+                natives[mapped] = [name, size, sha]
+    require(
+        len(roles) == 2751
+        and expanded == 337865007
+        and directories == 35
+        and relocations == 187
+        and len(dist) == 67
+        and set(scripts) == set(SCRIPTS)
+        and len(natives) == 40,
+        "exact genuine target supplier roster",
+    )
+    types = {name.casefold(): name for name, _, _, _ in roles.values()}
+    require(
+        all(
+            "/".join(name.split("/")[:n]).casefold() not in types
+            for name in types.values()
+            for n in range(1, len(name.split("/")))
+        ),
+        "no cross-wheel install file-prefix alias",
+    )
+    return {mapped: (name, pin, record) for mapped, name, pin, record in roles.values()}, dist, scripts, natives
+
+
+def publisher_script_template(sources):
+    """Extract the exact publisher script string from the inert pinned pip source AST."""
+    tree = ast.parse(sources["pip/_internal/operations/install/wheel.py"])
+    owners = [x for x in tree.body if isinstance(x, ast.ClassDef) and x.name == "PipScriptMaker"]
+    require(len(owners) == 1, "script template owner")
+    assignments = [
+        item
+        for item in owners[0].body
+        if isinstance(item, ast.Assign)
+        and len(item.targets) == 1
+        and isinstance(item.targets[0], ast.Name)
+        and item.targets[0].id == "script_template"
+    ]
+    require(len(assignments) == 1, "script template assignment")
+    value = assignments[0].value
+    require(
+        isinstance(value, ast.Call)
+        and isinstance(value.func, ast.Attribute)
+        and isinstance(value.func.value, ast.Name)
+        and value.func.value.id == "textwrap"
+        and value.func.attr == "dedent"
+        and len(value.args) == 1
+        and not value.keywords
+        and isinstance(value.args[0], ast.Constant)
+        and type(value.args[0].value) is str,
+        "exact script template literal",
+    )
+    return textwrap.dedent(value.args[0].value)
+
+
+def generated_script(exe, template, module, func):
+    """Ordinary fixed exact short POSIX shebang; no shell wrapper route."""
+    path = str(exe).encode("ascii")
+    require(len(path) + 3 <= 127 and b" " not in path, "exact short interpreter shebang")
+    return (
+        b"#!"
+        + path
+        + b"\n"
+        + (template % {"module": module, "import_name": func.split(".")[0], "func": func}).encode("utf-8")
+    )
+
+
+def stable_regular(path):
+    """Bounded same-handle streaming hash and mode for a private installed role."""
+    pre = path.lstat()
+    require(
+        path.resolve(strict=True) == path
+        and stat.S_ISREG(pre.st_mode)
+        and pre.st_nlink == 1
+        and pre.st_uid == os.geteuid()
+        and not pre.st_mode & 0o7022
+        and pre.st_size <= CAP,
+        "owned regular installed role",
+    )
+    h = hashlib.sha256()
+    size = 0
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), "rb") as stream:
+        require(stamp(os.fstat(stream.fileno())) == stamp(pre), "installed opened role")
+        while block := stream.read(MIB):
+            size += len(block)
+            require(size <= pre.st_size, "installed role extent")
+            h.update(block)
+        require(stamp(os.fstat(stream.fileno())) == stamp(pre), "installed held role")
+    require(size == pre.st_size and stamp(path.lstat()) == stamp(pre), "installed stable role")
+    return [size, h.hexdigest(), stat.S_IMODE(pre.st_mode)]
+
+
+def venv_walk(venv):
+    """Complete private venv roster; only stock relative lib64 alias permitted."""
+    rows, dirs = {}, set()
+    for current, children, names in os.walk(venv, followlinks=False):
+        root = Path(current)
+        info = root.lstat()
+        require(
+            root.resolve(strict=True) == root
+            and stat.S_ISDIR(info.st_mode)
+            and info.st_uid == os.geteuid()
+            and not info.st_mode & 0o022,
+            "owned installed directory",
+        )
+        dirs.add(root.relative_to(venv).as_posix())
+        for child in list(children):
+            path = root / child
+            if path.is_symlink():
+                require(
+                    path == venv / "lib64" and os.readlink(path) == "lib" and path.resolve(strict=True) == venv / "lib",
+                    "sole stock venv alias",
+                )
+                children.remove(child)
+            else:
+                require(path.resolve(strict=True) == path and path.is_dir(), "canonical directory")
+        for name in names:
+            path = root / name
+            key = path.relative_to(venv).as_posix()
+            require(key not in rows and len(rows) < 10000 and len(dirs) < 10000, "installed walk bound")
+            rows[key] = stable_regular(path)
+    require((venv / "lib64").is_symlink(), "stock Linux venv alias")
+    return rows, dirs
+
+
+def installed_inventory(venv, exe, baseline, baseline_dirs, supplier, dist, scripts, natives, template):
+    """Whole installed payload, regenerated RECORDs, launcher text and native role hashes."""
+    files, dirs = venv_walk(venv)
+    site_rel = "lib/python3.14/site-packages"
+    site = venv / site_rel
+    expected, owned = {}, {}
+
+    def add(key, name, pin, executable, category):
+        require(key not in expected and key not in baseline, "unique installed owner")
+        expected[key] = (name, pin, executable, category)
+        owned.setdefault(name, []).append(key)
+
+    for rel, (name, pin, record) in supplier.items():
+        add(
+            site_rel + "/" + rel,
+            name,
+            None if record else pin[:2],
+            bool(pin[2] & 0o111),
+            "record" if record else "wheel-payload",
+        )
+    for name, directory in dist.items():
+        add(site_rel + "/" + directory + "/INSTALLER", name, (4, digest(b"pip\n")), False, "installer")
+        add(site_rel + "/" + directory + "/REQUESTED", name, (0, digest(b"")), False, "requested")
+    for command, (name, module, func) in scripts.items():
+        raw = generated_script(exe, template, module, func)
+        add("bin/" + command, name, (len(raw), digest(raw)), True, "console-script")
+    require(
+        len(expected) == 2901 and len(owned) == 67 and set(files) == set(baseline) | set(expected),
+        "exact installed closed file roster",
+    )
+    allowed_dirs = set(baseline_dirs)
+    for key in expected:
+        allowed_dirs.update(path.as_posix() for path in PurePosixPath(key).parents)
+    require(
+        dirs == allowed_dirs and all(files[key] == row for key, row in baseline.items()),
+        "exact installed directories and baseline",
+    )
+    for key, (_, pin, executable, category) in expected.items():
+        actual = files[key]
+        require(bool(actual[2] & 0o111) == executable, "installed executable mode")
+        if pin is None:
+            require(category == "record" and 0 < actual[0] <= 16 * MIB, "generated RECORD extent")
+        else:
+            require(actual[:2] == list(pin), "installed payload complete hash")
+    seen = set()
+    for name, directory in dist.items():
+        rec = site_rel + "/" + directory + "/RECORD"
+        raw = read_fixed(venv / rec, *files[rec][:2])
+        rows = list(csv.reader(io.StringIO(raw.decode("utf-8"), newline=""), strict=True))
+        relative = {os.path.relpath(venv / key, site): key for key in owned[name]}
+        require(len(rows) == len(relative) and all(len(row) == 3 for row in rows), "installed RECORD shape")
+        require({row[0] for row in rows} == set(relative), "installed RECORD ownership")
+        for rel, hash_field, extent in rows:
+            key = relative[rel]
+            require(key not in seen, "installed RECORD unique ownership")
+            seen.add(key)
+            if key == rec:
+                require((hash_field, extent) == ("", ""), "generated RECORD self")
+            else:
+                size, sha, _ = files[key]
+                token = base64.urlsafe_b64encode(bytes.fromhex(sha)).rstrip(b"=").decode("ascii")
+                require((hash_field, extent) == ("sha256=" + token, str(size)), "installed RECORD actual hash")
+    require(seen == set(expected), "complete generated RECORD ownership")
+    for rel, (_, size, sha) in natives.items():
+        require(files[site_rel + "/" + rel][:2] == [size, sha], "actual native payload unchanged")
+    return {key: [expected[key][0], expected[key][3], files[key]] for key in sorted(expected)}
+
+
+def install_qualified(work, host, data, before_stdlib, before_proxies, pool, root_pin, candidates, derivation):
+    """Distinct install gate based on actual qualified target; no repeated dry-run or scanner."""
+    phase = "prior-target-binding"
+    attempted = False
+    try:
+        require(
+            digest(json_bytes([projected_candidate(row) for _, row in sorted(candidates.items())])) == PRIOR_CANDIDATES
+            and digest(json_bytes(derivation)) == PRIOR_DERIVATION,
+            "prior actual publisher candidate binding",
+        )
+        lock = lock_for_candidates(candidates)
+        require(digest(lock) == PRIOR_LOCK, "prior actual selected hash lock")
+        write_exclusive(work / "selected.txt", lock)
+        wheel = bootstrap_path(data, work)
+        sources = install_source_pins(wheel)
+        template = publisher_script_template(sources)
+        supplier, dist, scripts, natives = supplier_install_roles(candidates)
+        phase = "install-venv"
+        env = prepare_env(work)
+        py_args = ["-I", "-B", "-S", "-X", "pycache_prefix=" + str(work / "cache")]
+        records = []
+        _, row = run_bounded(
+            [sys.executable, *py_args, "-m", "venv", "--without-pip", "--copies", str(work / "venv")],
+            work,
+            env,
+            "venv",
+        )
+        records.append(row)
+        exe = empty_site(work, "linux")
+        venv = work / "venv"
+        baseline, baseline_dirs = venv_walk(venv)
+        actor = Path(__file__).resolve(strict=True)
+
+        def observed(mode):
+            raw, row = run_bounded(
+                [str(exe), *py_args, str(actor), "--child", mode, "--target", "linux", "--work", str(work)],
+                work,
+                env,
+                mode,
+                timeout=300,
+            )
+            records.append(row)
+            return parse_child(raw), raw
+
+        phase = "install"
+        attempted = True
+        result, output = observed("install")
+        require(
+            result["state"] == "ACTUAL_PIP_INSTALL" and b"Successfully installed " in output, "actual locked install"
+        )
+        phase = "installed-file-closure"
+        installed = installed_inventory(venv, exe, baseline, baseline_dirs, supplier, dist, scripts, natives, template)
+        phase = "actual-install-graph"
+        report, report_pin = document(work / "installed.json")
+        graph, _ = observed("installed-graph")
+        require(
+            graph["state"] == "COMPLETE_TARGET_INSTALL_GRAPH"
+            and len(report["install"]) == 67
+            and digest(json_bytes({key: graph[key] for key in ("selected", "unselected", "edges")})) == PRIOR_GRAPH,
+            "actual installed report exact prior complete graph",
+        )
+        phase = "pip-check"
+        check, check_raw = observed("pip-check")
+        require(
+            check["state"] == "ACTUAL_PIP_CHECK" and b"No broken requirements found.\n" in check_raw,
+            "genuine installed dependency check",
+        )
+        phase = "install-post-custody"
+        require(
+            installed_inventory(venv, exe, baseline, baseline_dirs, supplier, dist, scripts, natives, template)
+            == installed
+            and supplier_install_roles(candidates) == (supplier, dist, scripts, natives)
+            and document(work / "installed.json") == (report, report_pin)
+            and read_fixed(work / "selected.txt", len(lock), PRIOR_LOCK) == lock
+            and install_source_pins(bootstrap_path(data, work)) == sources
+            and recipe() == data
+            and target_pool(data, "linux") == pool
+            and verify_stdlib(data) == before_stdlib
+            and admit_proxy_snapshot() == before_proxies
+            and not list((work / "cache").iterdir()),
+            "post exact installed and input closure",
+        )
+        remaining_bytes, remaining_roles = CAP, 25000
+        for name, row in candidates.items():
+            require(
+                wheel_receipt(
+                    Path(row["path"]),
+                    name,
+                    root_pin if name == "semgrep" else pool[name],
+                    remaining_bytes,
+                    remaining_roles,
+                )
+                == row,
+                "actual install wheel post",
+            )
+            remaining_bytes -= row["expanded_bytes"]
+            remaining_roles -= row["regular_members"]
+        receipt = {
+            "schema": "FLITZ_SECURITY3_PRIVATE_INSTALL_R1",
+            "status": "OBSERVED_PRIVATE_INSTALL_CLOSURE",
+            "host": host,
+            "prior_head": PRIOR_TARGET_HEAD,
+            "prior_typed_receipt_sha256": PRIOR_TARGET_RECEIPT,
+            "lock_sha256": PRIOR_LOCK,
+            "graph_sha256": PRIOR_GRAPH,
+            "candidates_sha256": PRIOR_CANDIDATES,
+            "selected": 67,
+            "edges": 122,
+            "installed_files": len(installed),
+            "generated_records": len(dist),
+            "scripts": len(scripts),
+            "native_roles": len(natives),
+            "installed_roles_sha256": digest(json_bytes(installed)),
+            "install_report": report_pin,
+            "commands": records,
+            "pip_check": "PASS",
+            "candidate_import": "NO",
+            "candidate_install": "PRIVATE_CLOSURE_OBSERVED",
+            "native_runtime": "UNASSESSED",
+            "scanner": "NO",
+            "production_activation": "NO",
+            "distribution": "NO",
+            "windows_ordinary_resolution": "HELD_NOT_EXECUTED",
+            "install_audit": result["audit"],
+        }
+        write_exclusive(work / "private-installed-roles.json", json_bytes(installed))
+        print("FLITZ_SECURITY3_PRIVATE_INSTALL " + json_bytes(receipt).decode("ascii").rstrip("\n"), flush=True)
+        return 0
+    except (OSError, ValueError, UnicodeError, KeyError, TypeError, IndexError, subprocess.SubprocessError) as error:
+        print(
+            "FLITZ_SECURITY3_PRIVATE_INSTALL_HOLD phase="
+            + phase
+            + " type="
+            + type(error).__name__
+            + " install_attempted="
+            + ("YES" if attempted else "NO")
+            + " scanner=NO production=NO",
+            flush=True,
+        )
+        return 78
+
+
+def qualify(target, work, *, install=False):
     """One target: exact inert wheels, actual ordinary local resolver, exact selected hash replay."""
     phase = "host"
     try:
@@ -1543,6 +2202,10 @@ def qualify(target, work):
         )
         subjects = {"schema": "flitz-semgrep-security3-target-candidates/1", "target": target, "candidates": candidates}
         write_exclusive(work / "candidates.json", json_bytes(subjects))
+        if install:
+            return install_qualified(
+                work, host, data, before_stdlib, before_proxies, pool, root_pin, candidates, derivation
+            )
         phase = "target-venv"
         env = prepare_env(work)
         py_args = ["-I", "-B", "-S", "-X", "pycache_prefix=" + str(work / "cache")]
@@ -1715,11 +2378,25 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--target", choices=("linux",), required=True)
     parser.add_argument("--work", type=Path, required=True)
-    parser.add_argument("--child", choices=("preflight", "normal", "ordinary-graph", "replay", "locked-graph"))
+    parser.add_argument(
+        "--child",
+        choices=(
+            "preflight",
+            "normal",
+            "ordinary-graph",
+            "replay",
+            "locked-graph",
+            "install",
+            "installed-graph",
+            "pip-check",
+        ),
+    )
+    parser.add_argument("--install-qualified", action="store_true")
     args = parser.parse_args()
     if args.child:
+        require(not args.install_qualified, "distinct child/outer modes")
         return child_mode(args.child, args.target, args.work)
-    return qualify(args.target, args.work)
+    return qualify(args.target, args.work, install=args.install_qualified)
 
 
 if __name__ == "__main__":
