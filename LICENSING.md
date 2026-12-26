@@ -883,3 +883,16 @@ remain unchanged. The bounded separate original candidate checks the complete at
 metadata and payload relation without applying archive attributes or security descriptors.
 It does not replace the ordinary default, approve redistribution, establish combined-work
 title, authorize signing or qualify any retail or Store package.
+
+### Strict protected C++ stock metadata and held-body observation
+
+Only newly authored, copyrightable original expression owned by Efstratios Mitridis in the
+new `.github/workflows/wim-original-only-cpp-cc0b-protected-stock.yml` workflow, including
+its fixed nominal stock, strict protected raw ACL checks, bounded held-body SHA-256
+observations and synthetic controls, is designated under
+`LICENSES/Flitz-Noncommercial-1.0.txt`, to the extent the project owner holds the applicable
+rights. Existing source and grants, Microsoft compiler/SDK/runtime and hosted image terms,
+the underlying Windows and .NET interfaces, and third-party rights remain unaffected.
+The separate one-event path neither invokes a compiler or loader nor installs, admits,
+redistributes, signs or qualifies tools, a production app or a Store package. A nominal
+stock identity and a strict metadata result do not establish technical or legal authority.
