@@ -31,6 +31,8 @@ class ManifestSourceLockState {
 #ifdef _WIN32
     std::vector<windows_detail::HandleOwner> handles;
     SourceFileIdentity identity;
+    // Explicit final file ordinal, distinct from every pinned parent role.
+    std::size_t final_file_index = (std::numeric_limits<std::size_t>::max)();
 #endif
 };
 
@@ -166,6 +168,7 @@ SourceFileIdentity open_locked_source(const std::filesystem::path& path, Manifes
     }
     const auto identity = source_identity_from_handle(handle.get());
     state.handles.push_back(std::move(handle));
+    state.final_file_index = state.handles.size() - 1U;
     return identity;
 }
 
@@ -454,6 +457,58 @@ std::uint64_t PinnedSourceFile::windows_modification_ticks() const noexcept {
     }
 #endif
     return 0;
+}
+
+void PinnedSourceFile::require_held_source_current() const {
+    if (!lock_.state_) {
+        throw SecurityError("source session is no longer active");
+    }
+#ifdef _WIN32
+    const auto& state = *lock_.state_;
+    if (state.handles.size() < 2U || state.final_file_index != state.handles.size() - 1U || !state.identity.available ||
+        state.identity.size != size_ || !std::ranges::all_of(state.handles, [](const auto& owner) {
+            return owner.get() != nullptr && owner.get() != INVALID_HANDLE_VALUE;
+        })) {
+        throw SecurityError("held source file role or parent chain is unavailable");
+    }
+    const auto handle = state.handles[state.final_file_index].get();
+    if (!source_identity_matches(state.identity, source_identity_from_handle(handle))) {
+        throw SecurityError("held source file identity, size or write time changed");
+    }
+#else
+    throw ArchiveError("exact held source reads are available only in Windows builds");
+#endif
+}
+
+std::size_t PinnedSourceFile::exact_read_at(std::uint64_t offset, std::span<std::uint8_t> scratch) const {
+#ifdef _WIN32
+    constexpr std::size_t max_window = 65536U;
+    constexpr auto max_offset = static_cast<std::uint64_t>((std::numeric_limits<std::int64_t>::max)());
+    if (scratch.empty() || scratch.size() > max_window || offset > size_ || scratch.size() > size_ - offset ||
+        offset > max_offset || scratch.size() > max_offset - offset) {
+        throw SecurityError("held source read extent");
+    }
+    require_held_source_current();
+    const auto& state = *lock_.state_;
+    const auto handle = state.handles[state.final_file_index].get();
+    LARGE_INTEGER requested{};
+    requested.QuadPart = static_cast<std::int64_t>(offset);
+    LARGE_INTEGER observed{};
+    if (SetFilePointerEx(handle, requested, &observed, FILE_BEGIN) == 0 || observed.QuadPart != requested.QuadPart) {
+        throw SecurityError("held source read position");
+    }
+    const auto expected = static_cast<DWORD>(scratch.size());
+    DWORD count = 0U;
+    if (ReadFile(handle, scratch.data(), expected, &count, nullptr) == 0 || count != expected) {
+        throw SecurityError("held source exact read failed");
+    }
+    require_held_source_current();
+    return static_cast<std::size_t>(count);
+#else
+    (void)offset;
+    (void)scratch;
+    throw ArchiveError("exact held source reads are available only in Windows builds");
+#endif
 }
 
 bool PinnedSourceFile::refers_to_same_file(const std::filesystem::path& target) const {
