@@ -144,18 +144,29 @@ class ZipClangCpuAdmissionTests(unittest.TestCase):
         reordered = b"".join(p.encode("ascii") + b"\0" for p in reversed(paths))
         self.assertEqual(joined(change=reordered), expected)
         shard_paths = calibration.SHARD_PULSE_PATHS
-        self.assertEqual(len(shard_paths), 8)
-        self.assertEqual(
-            set(shard_paths) - set(paths),
-            {"LICENSING.md", "src/cli/argument_text.hpp", "src/cli/main.cpp", "tests/cpp/test_cli_statistics.cpp"},
-        )
+        self.assertEqual(shard_paths, paths)
+        self.assertEqual(len(shard_paths), 4)
         shard_diff = b"".join(p.encode("ascii") + b"\0" for p in shard_paths)
         self.assertEqual(
             joined(change=shard_diff, expected_paths=shard_paths), {**expected, "changed": list(shard_paths)}
         )
+        historical_cli_paths = tuple(
+            sorted(
+                {
+                    *paths,
+                    "LICENSING.md",
+                    "src/cli/argument_text.hpp",
+                    "src/cli/main.cpp",
+                    "tests/cpp/test_cli_statistics.cpp",
+                }
+            )
+        )
+        self.assertEqual(len(historical_cli_paths), 8)
+        historical_cli_diff = b"".join(p.encode("ascii") + b"\0" for p in historical_cli_paths)
         for changed, expected_set in (
-            (shard_diff, paths),
-            (diff, shard_paths),
+            (historical_cli_diff, shard_paths),
+            (shard_diff, historical_cli_paths),
+            (historical_cli_diff, historical_cli_paths),
             (shard_diff, tuple(reversed(shard_paths))),
         ):
             with self.assertRaises(calibration.CalibrationHold):
@@ -306,7 +317,7 @@ class ZipClangCpuAdmissionTests(unittest.TestCase):
         self.assertFalse(calibration.pulse_context({"GITHUB_EVENT_NAME": "workflow_dispatch"}, head))
 
     def test_fixed_shard_geometry_and_global_ordinals(self):
-        geometry = (14, 13, 272, 270, 793, 18)
+        geometry = (14, 13, 272, 270, 794, 18)
         self.assertEqual(actor.SHARD_GEOMETRY, geometry)
         self.assertEqual(actor.shard_indices("shard00", geometry), tuple(range(17)))
         self.assertEqual(
@@ -449,6 +460,57 @@ class ZipClangCpuAdmissionTests(unittest.TestCase):
             json.loads(marker[len(prefix) :]),
             {key: value for key, value in row.items() if key != "ignored_raw"},
         )
+        self.assertNotIn("RAW", marker)
+        self.assertNotIn("\n", marker)
+
+    def test_fixed_shard_finding_origins_are_exact_and_closed(self):
+        root = Path("/synthetic/checkout")
+        tracked = {
+            "src/fixture.hpp",
+            "tests/fixture.cpp",
+            "include/fixture.hpp",
+            "third_party/fixture/src/c.c",
+            "fuzz/fixture.cpp",
+            "tools/research/foreign.cpp",
+            *actor.RESEARCH_TEST_MATERIAL,
+        }
+        generated = {"build-portable/lzma-sdk-26.06-encoder/C/LzmaEnc.c"}
+        cases = [
+            (root / "src/fixture.hpp", "FIRST_PARTY_TRACKED", "src/fixture.hpp"),
+            (root / "tests/fixture.cpp", "FIRST_PARTY_TRACKED", "tests/fixture.cpp"),
+            (root / "include/fixture.hpp", "FIRST_PARTY_TRACKED", "include/fixture.hpp"),
+            (root / "third_party/fixture/src/c.c", "TRACKED_VENDOR_UNASSESSED", "third_party/fixture/src/c.c"),
+            (root / "fuzz/fixture.cpp", "TRACKED_OTHER_UNASSESSED", None),
+            (root / "tools/research/foreign.cpp", "TRACKED_OTHER_UNASSESSED", None),
+            (root / "third_party/not-enrolled.cpp", "UNROUTED_PROJECT_UNASSESSED", None),
+            (root / "src/not-enrolled.cpp", "UNROUTED_PROJECT_UNASSESSED", None),
+            (root / next(iter(generated)), "GENERATED_UNASSESSED", None),
+            (Path("/synthetic/checkout-other/src/fixture.hpp"), "PROTECTED_EXTERNAL_UNASSESSED", None),
+            (Path("/protected/llvm/fixture.hpp"), "PROTECTED_EXTERNAL_UNASSESSED", None),
+        ]
+        for path in actor.RESEARCH_TEST_MATERIAL:
+            cases.append((root / path, "FIRST_PARTY_RESEARCH", path))
+        for canonical, origin, path in cases:
+            with self.subTest(origin=origin, path=path):
+                self.assertEqual(actor.finding_origin(canonical, root, tracked, generated), (origin, path))
+        self.assertEqual(set(actor.FINDING_ORIGINS), {row[1] for row in cases} | {"HELD_LOCATION_INDEX_UNASSESSED"})
+        self.assertEqual(len(actor.RESEARCH_TEST_MATERIAL), 10)
+
+    def test_vendor_partial_route_is_separate_and_contains_no_raw_fields(self):
+        row = {
+            "unit": 3,
+            "result": 2,
+            "rule": "core.NullDereference",
+            "path": "third_party/fixture/src/c.c",
+            "line": 7,
+            "column": 11,
+            "raw": "/private/synthetic/RAW",
+        }
+        marker = actor.vendor_finding_route(row)
+        prefix = "CLANG_ZIP_CPU_TRACKED_VENDOR_PARTIAL repository_coverage=UNASSESSED "
+        self.assertTrue(marker.startswith(prefix))
+        self.assertEqual(json.loads(marker[len(prefix) :]), {key: value for key, value in row.items() if key != "raw"})
+        self.assertNotIn("FIRST_PARTY", marker)
         self.assertNotIn("RAW", marker)
         self.assertNotIn("\n", marker)
 
