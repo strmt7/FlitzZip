@@ -57,13 +57,16 @@ class ZipClangCpuAdmissionTests(unittest.TestCase):
                 path.write_bytes(body)
                 path.chmod(0o600)
                 raw, record = calibration.pulse_git(
-                    actor.GIT, ["hash-object", "-t", "commit", "--stdin", "--no-filters"],
-                    workspace, home, work, label, body,
+                    actor.GIT,
+                    ["hash-object", "-t", "commit", "--stdin", "--no-filters"],
+                    workspace,
+                    home,
+                    work,
+                    label,
+                    body,
                 )
                 self.assertEqual(raw, (expected + "\n").encode("ascii"))
-                self.assertEqual(
-                    record["input"], {"bytes": len(body), "sha256": hashlib.sha256(body).hexdigest()}
-                )
+                self.assertEqual(record["input"], {"bytes": len(body), "sha256": hashlib.sha256(body).hexdigest()})
                 self.assertEqual(path.read_bytes(), body)
             self.assertEqual(list(workspace.iterdir()), [])
         self.assertEqual(actor.read_role(actor.GIT, 256 * actor.MIB), stock)
@@ -84,12 +87,25 @@ class ZipClangCpuAdmissionTests(unittest.TestCase):
             calibration.pulse_commit_observation(boundary + b"x", head)
         with self.assertRaises(calibration.CalibrationHold):
             calibration.pulse_git(
-                None, ["hash-object", "-t", "commit", "--stdin", "--no-filters"],
-                None, None, None, "current-native", boundary + b"x",
+                None,
+                ["hash-object", "-t", "commit", "--stdin", "--no-filters"],
+                None,
+                None,
+                None,
+                "current-native",
+                boundary + b"x",
             )
 
-        def joined(raw=current, raw_previous=previous, expected_head=head, expected_before=before,
-                   old_tree=tree, change=None, current_proof=current_native, previous_proof=previous_native):
+        def joined(
+            raw=current,
+            raw_previous=previous,
+            expected_head=head,
+            expected_before=before,
+            old_tree=tree,
+            change=None,
+            current_proof=current_native,
+            previous_proof=previous_native,
+        ):
             return calibration.pulse_join(
                 raw, raw_previous, expected_head, expected_before, old_tree, change, current_proof, previous_proof
             )
@@ -147,15 +163,22 @@ class ZipClangCpuAdmissionTests(unittest.TestCase):
                 joined(change=bad)
         for bad, bad_id in bad_parents:
             with self.assertRaises(calibration.CalibrationHold):
-                joined(raw=bad, expected_head=bad_id, change=diff,
-                       current_proof=calibration.pulse_commit_observation(bad, bad_id))
+                joined(
+                    raw=bad,
+                    expected_head=bad_id,
+                    change=diff,
+                    current_proof=calibration.pulse_commit_observation(bad, bad_id),
+                )
         with self.assertRaises(calibration.CalibrationHold):
             joined(raw=current + b"x", change=diff)
         with self.assertRaises(calibration.CalibrationHold):
             joined(old_tree="3" * 40, change=diff)
         for proof in (
-            {}, {**current_native, "native": "3" * 40}, {**current_native, "bytes": len(current) + 1},
-            {**current_native, "sha256": "0" * 64}, {**current_native, "extra": True},
+            {},
+            {**current_native, "native": "3" * 40},
+            {**current_native, "bytes": len(current) + 1},
+            {**current_native, "sha256": "0" * 64},
+            {**current_native, "extra": True},
         ):
             with self.assertRaises(calibration.CalibrationHold):
                 joined(change=diff, current_proof=proof)
@@ -351,6 +374,88 @@ class ZipClangCpuAdmissionTests(unittest.TestCase):
             join([rows[0], missing])
         with self.assertRaisesRegex(ValueError, "database output scope"):
             compile_guard.admit(encoded(rows), result["subject"], cmake_makefile_output="foreign")
+
+    def test_exact_maintained_research_test_material(self):
+        tus = (
+            "tools/research/literal_columns_tests.cpp",
+            "tools/research/marker_codec_tests.cpp",
+            "tools/research/numeric_decimal_tests.cpp",
+            "tools/research/numeric_transform_tests.cpp",
+            "tools/research/palette_codec_tests.cpp",
+            "tools/research/scratch_archive.cpp",
+            "tools/research/structured_codec_tests.cpp",
+            "tools/research/structured_policy.cpp",
+        )
+        headers = (
+            "tools/research/scratch_archive.hpp",
+            "tools/research/structured_codec_tests.hpp",
+        )
+        self.assertEqual(actor.RESEARCH_TEST_TUS, tus)
+        self.assertEqual(actor.RESEARCH_TEST_HEADERS, headers)
+        regular = ("100644", "a" * 40, 1)
+        expected = set(tus + headers)
+        foreign = {
+            "tools/research/other.cpp",
+            "tools/research/numeric_probe.cpp",
+            "tools/research/classic_wim_reference/wim_ingress_tests.cpp",
+            "tools/research/nested/scratch_archive.hpp",
+        }
+        tree = dict.fromkeys(expected | foreign | {"src/a.cpp"}, regular)
+        material = actor.material_roster(tree)
+        self.assertEqual(set(material), expected | {"src/a.cpp"})
+        actor.require_research_test_material(material)
+        for name in expected:
+            missing = {key: value for key, value in material.items() if key != name}
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                actor.require_research_test_material(missing)
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                actor.require_research_test_material({**material, name: ("100755", "a" * 40, 1)})
+
+    def test_configured_source_closure_exact_test_target_and_generated_membership(self):
+        src = Path("/fixed-source")
+        research = [
+            {"source": str(src / name), "target": "flitzzip_test_objects"} for name in actor.RESEARCH_TEST_TUS
+        ]
+        generated = {"build-portable/lzma-sdk-26.06-encoder/C/" + name: {} for name in actor.GENERATED_SHA}
+        compiled = [
+            {"source": str(src / name), "target": "flitzzip_native_sdk_encoders"}
+            for name in generated
+            if name.endswith(".c")
+        ]
+        self.assertEqual(len(research), 8)
+        self.assertEqual(len(compiled), 5)
+        normal = {"source": str(src / "src/a.cpp"), "target": "flitzzip_core"}
+        rows = [normal, *research, *compiled]
+        project = dict.fromkeys(["src/a.cpp", *actor.RESEARCH_TEST_MATERIAL, *generated], {})
+        expected = {Path(row["source"]).relative_to(src).as_posix() for row in rows}
+        before = actor.PHASE, actor.CONFIGURE_PREDICATE, actor.CONFIGURE_ITEM
+        try:
+            actor.PHASE = "configure"
+            self.assertEqual(actor.configured_source_closure(src, rows, project, generated), expected)
+            foreign = {"source": str(src / "tools/research/other.cpp"), "target": "flitzzip_test_objects"}
+            cases = (
+                ([{"source": "/other/a.cpp", "target": "flitzzip_core"}, *rows], project, "configured-source-relative"),
+                ([*rows, foreign], project, "configured-source-material-join"),
+                (
+                    rows,
+                    {key: value for key, value in project.items() if key != actor.RESEARCH_TEST_TUS[0]},
+                    "configured-source-material-join",
+                ),
+                ([normal, *research[1:], *compiled], project, "configured-research-test-context"),
+                ([normal, *research, research[0], *compiled], project, "configured-research-test-context"),
+                (
+                    [normal, {**research[0], "target": "foreign"}, *research[1:], *compiled],
+                    project,
+                    "configured-research-test-context",
+                ),
+                ([normal, *research, *compiled[1:]], project, "configured-generated-membership"),
+            )
+            for changed_rows, changed_project, predicate in cases:
+                with self.subTest(predicate=predicate), self.assertRaises(ValueError):
+                    actor.configured_source_closure(src, changed_rows, changed_project, generated)
+                self.assertEqual(actor.CONFIGURE_PREDICATE, predicate)
+        finally:
+            actor.PHASE, actor.CONFIGURE_PREDICATE, actor.CONFIGURE_ITEM = before
 
     def test_exact_native_tree_and_material_roster(self):
         tree = actor.git_tree(self.row("src/a.cpp") + self.row("README.md") + self.row("cmake/x.cmake"))

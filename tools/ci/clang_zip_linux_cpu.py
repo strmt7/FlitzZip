@@ -36,6 +36,22 @@ ANALYSIS_COMMAND_RESERVE = 3 * MAX_STREAM + 4 * MIB
 MAX_PRIVATE_ENTRIES = 65536
 NATIVE_SUFFIXES = {".c", ".cc", ".cpp", ".cxx", ".h", ".hpp", ".hxx", ".inc", ".inl", ".ipp", ".tcc", ".def"}
 ROOTS = {"src", "tests", "include", "third_party", "cmake", "fuzz"}
+# Exact maintained test target sources; research-only siblings stay excluded.
+RESEARCH_TEST_TUS = (
+    "tools/research/literal_columns_tests.cpp",
+    "tools/research/marker_codec_tests.cpp",
+    "tools/research/numeric_decimal_tests.cpp",
+    "tools/research/numeric_transform_tests.cpp",
+    "tools/research/palette_codec_tests.cpp",
+    "tools/research/scratch_archive.cpp",
+    "tools/research/structured_codec_tests.cpp",
+    "tools/research/structured_policy.cpp",
+)
+RESEARCH_TEST_HEADERS = (
+    "tools/research/scratch_archive.hpp",
+    "tools/research/structured_codec_tests.hpp",
+)
+RESEARCH_TEST_MATERIAL = RESEARCH_TEST_TUS + RESEARCH_TEST_HEADERS
 GIT = Path("/usr/bin/git")
 GCC_ROOTS = (Path("/usr/include"), Path("/usr/lib/gcc/x86_64-linux-gnu"))
 PHASE = "host"
@@ -54,7 +70,10 @@ CONFIGURE_PREDICATES = (
     "configuration-capture",
     "configuration-graph",
     "project-pin-join",
-    "configured-source-closure",
+    "configured-source-relative",
+    "configured-source-material-join",
+    "configured-research-test-context",
+    "configured-generated-membership",
     "configuration-receipt",
 )
 CONFIGURE_CLOSED_REASONS = (
@@ -520,12 +539,17 @@ def material_roster(tree):
                 "third_party/upstream/lzma-sdk/26.06/lzma2606.7z",
                 "third_party/upstream/lzma-sdk/26.06/SHA256SUMS",
             )
+            or name in RESEARCH_TEST_MATERIAL
             or p.parts[0] in ROOTS
             and (p.suffix in NATIVE_SUFFIXES or p.suffix == ".cmake" or p.name == "CMakeLists.txt")
         ):
             material[name] = value
     need(0 < len(material) <= MAX_SOURCE_ROLES and sum(v[2] for v in material.values()) <= MAX_SOURCE_TOTAL)
     return material
+
+
+def require_research_test_material(roster):
+    need(all(name in roster and roster[name][0] == "100644" for name in RESEARCH_TEST_MATERIAL))
 
 
 ATTRS = ("text", "eol", "filter", "working-tree-encoding", "ident")
@@ -584,6 +608,7 @@ def material_snapshot(root, head, git_env):
 
     tree, native_trees = native_full_tree(tree_raw, tree_oid, native)
     roster = material_roster(tree)
+    require_research_test_material(roster)
     paths = sorted(roster)
     attr_raw = git_read(
         root,
@@ -672,6 +697,24 @@ def project_pins(source, generated):
     need(not set(result).intersection(generated))
     result.update({name: row["checkout"] for name, row in generated.items()})
     return result
+
+
+def configured_source_closure(src, rows, project, generated):
+    configure_checkpoint("configured-source-relative")
+    relative = [(Path(row["source"]).relative_to(src).as_posix(), row["target"]) for row in rows]
+    unique_sources = {name for name, _ in relative}
+    configure_checkpoint("configured-source-material-join")
+    need(unique_sources <= set(project))
+    configure_checkpoint("configured-research-test-context")
+    research = [(name, target) for name, target in relative if name in RESEARCH_TEST_MATERIAL]
+    need(
+        len(research) == len(RESEARCH_TEST_TUS)
+        and {name for name, _ in research} == set(RESEARCH_TEST_TUS)
+        and all(target == "flitzzip_test_objects" for _, target in research)
+    )
+    configure_checkpoint("configured-generated-membership")
+    need(all(name in unique_sources for name in generated if name.endswith(".c")))
+    return unique_sources
 
 
 def compiler_dependency(raw, label, unit, roots, project, llvm, dep):
@@ -1032,9 +1075,7 @@ def main():
     graph = configuration["configuration"]
     configure_checkpoint("project-pin-join")
     project = project_pins(before, generated)
-    configure_checkpoint("configured-source-closure")
-    unique_sources = {Path(row["source"]).relative_to(src).as_posix() for row in graph["admission"]["rows"]}
-    need(unique_sources <= set(project) and all(name in unique_sources for name in generated if name.endswith(".c")))
+    unique_sources = configured_source_closure(src, graph["admission"]["rows"], project, generated)
     configure_checkpoint("configuration-receipt")
     config_receipt = save(
         work / "private-configuration.json",
