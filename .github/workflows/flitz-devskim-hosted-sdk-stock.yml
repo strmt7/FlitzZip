@@ -22,7 +22,7 @@ jobs:
       github.actor == 'strmt7' &&
       github.triggering_actor == 'strmt7' &&
       github.ref == 'refs/heads/main' &&
-      github.event.before == '63974351814cc2d311d32e0afd417445d2449420' &&
+      github.event.before == 'cfd643fc514119973318e670a79be4a539b8b470' &&
       github.event.after == github.sha
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -55,7 +55,7 @@ jobs:
           "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
           "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/flitz-devskim-hosted-sdk-stock.yml@refs/heads/main &&
           "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
-          "$EXPECTED_PARENT" == 63974351814cc2d311d32e0afd417445d2449420 ]] || hold provider
+          "$EXPECTED_PARENT" == cfd643fc514119973318e670a79be4a539b8b470 ]] || hold provider
           protected(){
           local p="$1" u m n
           [[ "$p" == /usr/* && -f "$p" && ! -L "$p" ]] || hold stock
@@ -106,7 +106,6 @@ jobs:
           import time
           import urllib.parse
           from pathlib import Path
-
           MIB=1024**2
           MAX_BYTES=512*MIB
           PYTHON=Path("/usr/bin/python3.14")
@@ -131,24 +130,18 @@ jobs:
           PROBE=0
           class Hold(ValueError):
               """Fixed refusal."""
-
           def need(ok):
               if not ok:
                   raise Hold()
-
-
           def mark(row):
               return(
                   row.st_dev,row.st_ino,row.st_mode,row.st_uid,row.st_gid,row.st_nlink,
                   row.st_size,row.st_mtime_ns,row.st_ctime_ns,
               )
-
-
           def dir_ok(row,path):
               return(stat.S_ISDIR(row.st_mode)and row.st_uid==row.st_gid==0
                       and not row.st_mode&0o7022 and row.st_nlink>=1 and row.st_size>=0
                       and not access(path,os.W_OK)and access(path,os.X_OK)and bool(row.st_mode&0o111))
-
           def boundary():
               global PH
               PH="startup-context";need(sys.argv==["-"]and Path.cwd().resolve(strict=True)==Path("/")and sys.platform=="linux" and os.uname().machine=="x86_64")
@@ -177,7 +170,6 @@ jobs:
                       need(len(names)<1)
                       names.append(entry.name)
               need(names==[str(os.getpid())])
-
           def fd_roster(exp):
               need(len(exp)<=18)
               names=[]
@@ -197,25 +189,17 @@ jobs:
                       need(fd<3 or flags==fcntl.FD_CLOEXEC)
                       live.add(fd)
               need(live==exp and transient<=1)
-
-
           def access(path,mode,parent=None):
               if parent is None:
                   return os.access(path,mode,effective_ids=True,follow_symlinks=False)
               return os.access(path,mode,dir_fd=parent,effective_ids=True,follow_symlinks=False)
-
-
           def excluded(path):
               return any(path.is_relative_to(root)for root in DOTNET_ROOTS)
-
-
           def spath(path):
               need(type(path)is type(PYTHON)and path.is_absolute()and not excluded(path))
               resolved=path.resolve(strict=True)
               need(resolved.is_relative_to(Path("/usr"))and not excluded(resolved))
               return resolved
-
-
           def sfile(path,dl,budget):
               need(type(budget)is int and 0<=budget<=160*MIB
                    and spath(path)==path)
@@ -252,8 +236,6 @@ jobs:
               observed=digest.hexdigest()
               need(path!=EMPTY_INIT or observed==EMPTY_SHA)
               return exp,observed
-
-
           def snapshot(dl):
               global PH
               previous=PH;boundary();PH=previous
@@ -280,13 +262,10 @@ jobs:
                   need(total<=160*MIB)
                   result[str(path)]=row
               return result
-
-
           def closed_fd(fd):
               try:fcntl.fcntl(fd,fcntl.F_GETFD)
               except OSError as e:return e.errno==errno.EBADF
               return False
-
           def retire_inherited():
               names=[]
               with os.scandir("/proc/self/fd")as rows:
@@ -312,8 +291,6 @@ jobs:
                       FD_RETIRED[key]=FD_RETIRED.get(key,0)+1
               need(live=={0,1,2}and vanished<=1)
               fd_roster({0,1,2})
-
-
           def header_length(status,version,headers,declared,chunked):
               need(type(status)is int and status==200 and type(version)is int and version==11
                    and type(headers)is list and 1<=len(headers)<=64 and type(chunked)is bool and not chunked)
@@ -333,7 +310,6 @@ jobs:
                    and table.get("content-encoding",[])in([],["identity"])
                    and table.get("content-type",[])in(["application/octet-stream"],["application/gzip"]))
               return n
-
           def controls():
               good=[("Content-Length","7"),("Content-Type","application/octet-stream")]
               need(header_length(200,11,good,7,False)==7
@@ -360,11 +336,8 @@ jobs:
                       continue
                   raise Hold()
               return len(bad)+2
-
           def canonical(value):
               return json.dumps(value,ensure_ascii=True,sort_keys=True,separators=(",",":")).encode("ascii")
-
-
           def audit(event,args):
               global STICKY,PROBE
               if event=="flitz.sdk_stock.audit_probe":
@@ -381,8 +354,6 @@ jobs:
               if bad:
                   STICKY=True
                   raise Hold()
-
-
           def ancestry(path):
               out={}
               for parent in path.parents:
@@ -390,14 +361,10 @@ jobs:
                   need(parent.resolve(strict=True)==parent and dir_ok(row,parent))
                   out[parent]=mark(row)
               return out
-
-
           def anc_repeat(rows):
               for p,m in rows.items():
                   row=p.lstat()
                   need(mark(row)==m and p.resolve(strict=True)==p and dir_ok(row,p))
-
-
           def held_hash(fd,p,m,dl):
               need(mark(os.fstat(fd))==m==mark(p.lstat()))
               body=bytearray();at=0;h=hashlib.sha256()
@@ -408,8 +375,6 @@ jobs:
                   h.update(data);body.extend(data);at+=len(data)
               need(os.pread(fd,1,at)==b"" and mark(os.fstat(fd))==m==mark(p.lstat()))
               return h.hexdigest(),bytes(body)
-
-
           def base_marks():
               out={}
               owner=(os.getuid(),os.getgid())
@@ -420,28 +385,25 @@ jobs:
                   out[p]=(m.st_dev,m.st_ino,m.st_mode,m.st_uid,m.st_gid)
               need(out[BASE][3:5]==owner and access(BASE,os.W_OK|os.X_OK))
               return out
-
-
           def tls_context(ca):
+              global PH
+              p=PH;PH="t0"
               need(type(ca)is bytes and 0<len(ca)<=2*MIB
                    and ca.count(b"-----BEGIN CERTIFICATE-----")==ca.count(b"-----END CERTIFICATE-----")>0)
-              context=ssl.create_default_context(cadata=ca.decode("ascii","strict"))
-              need(context.verify_mode==ssl.CERT_REQUIRED and context.check_hostname
+              PH="t1";s=ca.decode("ascii","strict")
+              PH="t2";context=ssl.create_default_context(cadata=s)
+              PH="t3";need(context.verify_mode==ssl.CERT_REQUIRED and context.check_hostname
                    and context.minimum_version>=ssl.TLSVersion.TLSv1_2)
-              stats=context.cert_store_stats()
-              need(type(stats)is dict and set(stats)=={"x509","crl","x509_ca"}
+              PH="t4";stats=context.cert_store_stats()
+              PH="t5";need(type(stats)is dict and set(stats)=={"x509","crl","x509_ca"}
                    and all(type(n)is int and 0<=n<=4096 for n in stats.values())and stats["x509_ca"]>0)
-              return stats
-
-
+              PH=p;return stats
           def stable(stock,special):
               rows=[[p,m[6],digest]for p,(m,digest)in stock.items()]
               rows.extend([str(p),m[6],digest]for p,m,digest in special)
               rows.sort()
               need(len({p for p,_,_ in rows})==len(rows))
               return hashlib.sha256(canonical(rows)).hexdigest()
-
-
           def main():
               global PH
               owned={0,1,2};retire=[];special=[];stock=None;close=False;okrow=None
@@ -476,7 +438,7 @@ jobs:
                       identities.add(m[:2]);digest,raw=held_hash(fd,p,m,dl);anc_repeat(anc)
                       special.append((p,fd,m,anc,digest,raw))
                   fd_roster(owned)
-                  PH="tls-local"
+                  PH="t"
                   ca=special[0][5];stats=tls_context(ca)
                   PH="stock-before";stock=snapshot(dl)
                   required={str(PYTHON),"/usr/lib/python3.14/ssl.py","/usr/lib/python3.14/http/client.py",
@@ -518,8 +480,6 @@ jobs:
                  "rights":"UNASSESSED","loaderAuthority":"UNASSESSED","successor":"NO"}
               print("FLITZ_DEVSKIM_HOSTED_SDK_T1_STOCK_R1 "+json.dumps(r,sort_keys=True,separators=(",",":"),ensure_ascii=True),flush=True)
               return 0 if okrow is not None else 78
-
-
           if __name__=="__main__":
               raise SystemExit(main())
           FLITZ_SDK_STOCK
