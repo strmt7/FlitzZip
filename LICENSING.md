@@ -713,3 +713,7 @@ are distinct and not determined by the census.
 ### Active Semgrep minimal dependency inert observation (original source only)
 
 Only newly authored, copyrightable first-party expression in the bounded active-wheel metadata derivative, its synthetic controls, held-output observer and exact one-shot post-scan workflow addition is designated under the existing Flitz owner-original notice. Existing Semgrep, MCP, OpenTelemetry, wcmatch, bracex, Python, Windows and Linux platform components, upstream notices and historical grants remain unaffected. The observed private derivative does not authorize distribution, activation, commercial rights, suppression or alert closure; the already admitted current scanner and its full coverage gates remain unchanged.
+
+### Installed SDK causal property observation (original source only)
+
+The original first-party held structural-cause comparison, corresponding exact prior lexical/context/property joins, and authored controls added in this change are designated under the existing Flitz owner-original notice, limited to newly authored expression. Microsoft SDK documents, stock PowerShell, existing application code, prior grants and third-party notices remain unchanged and outside this designation. This metadata-only observation neither decodes or publishes legal text nor establishes governing terms, visible-text equivalence, SDK redistribution, package readiness, signing, Store eligibility or any right to use or distribute a supplier component. No source body or notice is removed.
