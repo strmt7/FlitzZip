@@ -56,7 +56,8 @@ jobs:
           [[ "${GITHUB_EVENT_NAME:-}" == workflow_dispatch || "${GITHUB_EVENT_NAME:-}" == push ]]
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             [[ ( "$ANALYSIS_SELECTION" == off && "${GITHUB_JOB:-}" == qualify-linux-cpu ) || \
-               ( "$ANALYSIS_SELECTION" == shard00 && "${GITHUB_JOB:-}" == qualify-linux-cpu-shard0 ) ]]
+               ( "$ANALYSIS_SELECTION" == shard00 && "${GITHUB_JOB:-}" == qualify-linux-cpu-shard0 ) || \
+               ( "$ANALYSIS_SELECTION" == bzip-recheck00 && "${GITHUB_JOB:-}" == qualify-linux-cpu-bzip-recheck0 ) ]]
           fi
           [[ "${GITHUB_REF:-}" == refs/heads/main && "${GITHUB_RUN_ATTEMPT:-}" == 1 ]]
           [[ "${GITHUB_ACTOR:-}" == strmt7 && "${GITHUB_TRIGGERING_ACTOR:-}" == strmt7 ]]
@@ -65,7 +66,8 @@ jobs:
           [[ "${GITHUB_WORKFLOW_REF:-}" == \
              strmt7/FlitzZip/.github/workflows/clang-zip-linux-cpu.yml@refs/heads/main ]]
           [[ "$FLITZ_CALIBRATION_PUBLIC" == public:false ]]
-          [[ "$ANALYSIS_SELECTION" == off || "$ANALYSIS_SELECTION" == all || "$ANALYSIS_SELECTION" == shard00 ]]
+          [[ "$ANALYSIS_SELECTION" == off || "$ANALYSIS_SELECTION" == all || \
+             "$ANALYSIS_SELECTION" == shard00 || "$ANALYSIS_SELECTION" == bzip-recheck00 ]]
       - name: Checkout exact public source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -89,9 +91,9 @@ jobs:
               printf '%s  %s\n' \
                 '47a3181a5973be524031ad4852e840b73cd5fbbb38ff299378c27507dc598202' \
                 'tools/ci/clang_zip_publisher_tools.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/clang_known_calibration.py')" == 64820 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/clang_known_calibration.py')" == 65199 ]] || return 78
               printf '%s  %s\n' \
-                '4a7df134a80aeae8717c39915e4bb6e6f29cdd3f3fd0113907593a93302ed226' \
+                'feb00abf97ef5091ae059ebf65faa2ff9efb32c4d1951fb9ae4a1e0a8812fa91' \
                 'tools/ci/clang_known_calibration.py' | sha256sum --check --status || return 78
             [[ "$(wc -c < 'tools/ci/clang_sarif_observation.py')" == 10511 ]] || return 78
               printf '%s  %s\n' \
@@ -113,20 +115,21 @@ jobs:
               printf '%s  %s\n' \
                 'f8f8dbe7c028e17a797bfe94dddd46711f3413f295df543ea3faaa36490afdf7' \
                 'tools/ci/clang_l0_dependency_report.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/clang_zip_linux_cpu.py')" == 69924 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/clang_zip_linux_cpu.py')" == 72941 ]] || return 78
               printf '%s  %s\n' \
-                '78c23d7fecb08ed076c1dfab115870b72d57cc8dea6da5d8ee41ee74dc250bb1' \
+                'fd98599935a1c175eaee865a16ca2c1d14d8cadb12a178ba6178e6827541c85d' \
                 'tools/ci/clang_zip_linux_cpu.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/test_clang_zip_cpu.py')" == 59323 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/test_clang_zip_cpu.py')" == 65721 ]] || return 78
               printf '%s  %s\n' \
-                'd03819fe7cdec7a2d8e10e547da6520c158c5cca6ade07c7e3bb07cdad7bdcc7' \
+                '12b7120282d9ceb3a36d919692f8dce1d20f3b3a98814039d32aea3da30eaff7' \
                 'tools/ci/test_clang_zip_cpu.py' | sha256sum --check --status || return 78
             if [[ "$ANALYSIS_SELECTION" == shard00 ]]; then
               [[ "$(wc -c < 'LICENSING.md')" == 65996 && ! -L 'LICENSING.md' && -f 'LICENSING.md' ]] || return 78
               printf '%s  %s\n' \
                 '91c8d8a87ce3c933c433c51575245aa32a7652d84d0da5f88e798bd52050d53c' \
                 'LICENSING.md' | sha256sum --check --status || return 78
-              [[ "$(wc -c < 'src/cli/argument_text.hpp')" == 1107 && ! -L 'src/cli/argument_text.hpp' && -f 'src/cli/argument_text.hpp' ]] || return 78
+              [[ "$(wc -c < 'src/cli/argument_text.hpp')" == 1107 && \
+                 ! -L 'src/cli/argument_text.hpp' && -f 'src/cli/argument_text.hpp' ]] || return 78
               printf '%s  %s\n' \
                 '2b9f68a3d28ca750d3db149f518fd3315c5e842a76c2f4f39dce25f4d18066c3' \
                 'src/cli/argument_text.hpp' | sha256sum --check --status || return 78
@@ -134,10 +137,45 @@ jobs:
               printf '%s  %s\n' \
                 '0ac5841530d7a53ddac56e4ce6d6decb6993a543f0268e2b5dc3c03bf2f63303' \
                 'src/cli/main.cpp' | sha256sum --check --status || return 78
-              [[ "$(wc -c < 'tests/cpp/test_cli_statistics.cpp')" == 24970 && ! -L 'tests/cpp/test_cli_statistics.cpp' && -f 'tests/cpp/test_cli_statistics.cpp' ]] || return 78
+              [[ "$(wc -c < 'tests/cpp/test_cli_statistics.cpp')" == 24970 && \
+                 ! -L 'tests/cpp/test_cli_statistics.cpp' && -f 'tests/cpp/test_cli_statistics.cpp' ]] || return 78
               printf '%s  %s\n' \
                 'dea3e3b8d7b8739d880283b04ac670cc97af01b6252811674ba37b8f7c6a00df' \
                 'tests/cpp/test_cli_statistics.cpp' | sha256sum --check --status || return 78
+            elif [[ "$ANALYSIS_SELECTION" == bzip-recheck00 ]]; then
+              [[ "$(wc -c < 'CMakeLists.txt')" == 68515 && ! -L 'CMakeLists.txt' && -f 'CMakeLists.txt' ]] || return 78
+              printf '%s  %s\n' \
+                '3fc20f64edfd69c2dcad157a092cece68112ee452cf3d70830e0c81f8de332ba' \
+                'CMakeLists.txt' | sha256sum --check --status || return 78
+              [[ "$(wc -c < 'LICENSING.md')" == 71974 && ! -L 'LICENSING.md' && -f 'LICENSING.md' ]] || return 78
+              printf '%s  %s\n' \
+                '58164492d6e094a3ce461256e1a57a9e1115f3fbbe8f6fad8a98bf6528482fce' \
+                'LICENSING.md' | sha256sum --check --status || return 78
+              [[ "$(wc -c < 'third_party/bzip2/bzlib.c')" == 46084 && \
+                 ! -L 'third_party/bzip2/bzlib.c' && -f 'third_party/bzip2/bzlib.c' ]] || return 78
+              printf '%s  %s\n' \
+                '24e814b810dd5794ad6bebf5d95e5f31df6eef9b8506ca41e75bd612d54d5827' \
+                'third_party/bzip2/bzlib.c' | sha256sum --check --status || return 78
+              [[ "$(wc -c < 'third_party/bzip2/compress.c')" == 21090 && \
+                 ! -L 'third_party/bzip2/compress.c' && -f 'third_party/bzip2/compress.c' ]] || return 78
+              printf '%s  %s\n' \
+                'df948628ee263a4834fa534a06d93068caf24628e09030189832640c814d0a7e' \
+                'third_party/bzip2/compress.c' | sha256sum --check --status || return 78
+              [[ "$(wc -c < 'third_party/bzip2/decompress.c')" == 24043 && \
+                 ! -L 'third_party/bzip2/decompress.c' && -f 'third_party/bzip2/decompress.c' ]] || return 78
+              printf '%s  %s\n' \
+                '2d66a9b636e1cb45fdf219f9cd9f03f2bbedf98ebeadec4bc209a004dbc14e3e' \
+                'third_party/bzip2/decompress.c' | sha256sum --check --status || return 78
+              [[ "$(wc -c < 'third_party/bzip2/README.FLITZZIP.md')" == 2156 && \
+                 ! -L 'third_party/bzip2/README.FLITZZIP.md' && -f 'third_party/bzip2/README.FLITZZIP.md' ]] || return 78
+              printf '%s  %s\n' \
+                'd04db9eb14ae318e81ca8a9a23d10515842205d7ec6d76d07de7c9c24084df4b' \
+                'third_party/bzip2/README.FLITZZIP.md' | sha256sum --check --status || return 78
+              [[ "$(wc -c < 'tests/cpp/test_bzip2_compat.cpp')" == 24323 && \
+                 ! -L 'tests/cpp/test_bzip2_compat.cpp' && -f 'tests/cpp/test_bzip2_compat.cpp' ]] || return 78
+              printf '%s  %s\n' \
+                'adc11d3703823a7afb09aafeb8e35919d7099fe40fda9d536a5b20620d5677a9' \
+                'tests/cpp/test_bzip2_compat.cpp' | sha256sum --check --status || return 78
             fi
             [[ "$(/usr/bin/git rev-parse --verify HEAD)" == "$EXPECTED_HEAD" ]]
           }
@@ -148,7 +186,7 @@ jobs:
           assert sys.version_info[:3] == (3, 15, 3)
           sys.path.insert(0, sys.argv[1])
           suite = unittest.defaultTestLoader.loadTestsFromName("tools.ci.test_clang_zip_cpu")
-          assert suite.countTestCases() == 30
+          assert suite.countTestCases() == 32
           result = unittest.TextTestRunner(verbosity=2).run(suite)
           raise SystemExit(0 if result.wasSuccessful() else 1)
           ' "$GITHUB_WORKSPACE"
@@ -169,11 +207,18 @@ jobs:
           if receipt is not None:
               if receipt["selection"] == "off":
                   assert receipt["result"]["changed"] == list(calibration.PULSE_PATHS)
-                  print("CLANG_ZIP_FIXED_CONFIGURATION_PULSE state=ADMITTED changed=4 selection=off publisher=PENDING repository_coverage=UNASSESSED")
-              else:
-                  assert receipt["selection"] == "shard00"
+                  print("CLANG_ZIP_FIXED_CONFIGURATION_PULSE state=ADMITTED changed=4 selection=off"
+                        " publisher=PENDING repository_coverage=UNASSESSED")
+              elif receipt["selection"] == "shard00":
                   assert receipt["result"]["changed"] == list(calibration.SHARD_PULSE_PATHS)
-                  print("CLANG_ZIP_FIXED_SHARD_PULSE state=ADMITTED changed=4 selection=shard00 publisher=PENDING repository_coverage=UNASSESSED")
+                  print("CLANG_ZIP_FIXED_SHARD_PULSE state=ADMITTED changed=4 selection=shard00"
+                        " publisher=PENDING repository_coverage=UNASSESSED")
+              else:
+                  assert receipt["selection"] == "bzip-recheck00"
+                  assert receipt["schema"] == "flitz-zip-clang-bzip-recheck-pulse/1"
+                  assert receipt["result"]["changed"] == list(calibration.SHARD_PULSE_PATHS)
+                  print("CLANG_ZIP_BZIP_RECHECK_PULSE state=ADMITTED changed=4 selection=bzip-recheck00"
+                        " publisher=PENDING repository_coverage=UNASSESSED")
           ' "$GITHUB_WORKSPACE"
           verify_sources
       - name: Verify publisher provenance and actual known positive and negative calibration
@@ -188,9 +233,9 @@ jobs:
               printf '%s  %s\n' \
                 '47a3181a5973be524031ad4852e840b73cd5fbbb38ff299378c27507dc598202' \
                 'tools/ci/clang_zip_publisher_tools.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/clang_known_calibration.py')" == 64820 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/clang_known_calibration.py')" == 65199 ]] || return 78
               printf '%s  %s\n' \
-                '4a7df134a80aeae8717c39915e4bb6e6f29cdd3f3fd0113907593a93302ed226' \
+                'feb00abf97ef5091ae059ebf65faa2ff9efb32c4d1951fb9ae4a1e0a8812fa91' \
                 'tools/ci/clang_known_calibration.py' | sha256sum --check --status || return 78
             [[ "$(wc -c < 'tools/ci/clang_sarif_observation.py')" == 10511 ]] || return 78
               printf '%s  %s\n' \
@@ -212,20 +257,21 @@ jobs:
               printf '%s  %s\n' \
                 'f8f8dbe7c028e17a797bfe94dddd46711f3413f295df543ea3faaa36490afdf7' \
                 'tools/ci/clang_l0_dependency_report.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/clang_zip_linux_cpu.py')" == 69924 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/clang_zip_linux_cpu.py')" == 72941 ]] || return 78
               printf '%s  %s\n' \
-                '78c23d7fecb08ed076c1dfab115870b72d57cc8dea6da5d8ee41ee74dc250bb1' \
+                'fd98599935a1c175eaee865a16ca2c1d14d8cadb12a178ba6178e6827541c85d' \
                 'tools/ci/clang_zip_linux_cpu.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/test_clang_zip_cpu.py')" == 59323 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/test_clang_zip_cpu.py')" == 65721 ]] || return 78
               printf '%s  %s\n' \
-                'd03819fe7cdec7a2d8e10e547da6520c158c5cca6ade07c7e3bb07cdad7bdcc7' \
+                '12b7120282d9ceb3a36d919692f8dce1d20f3b3a98814039d32aea3da30eaff7' \
                 'tools/ci/test_clang_zip_cpu.py' | sha256sum --check --status || return 78
             if [[ "$ANALYSIS_SELECTION" == shard00 ]]; then
               [[ "$(wc -c < 'LICENSING.md')" == 65996 && ! -L 'LICENSING.md' && -f 'LICENSING.md' ]] || return 78
               printf '%s  %s\n' \
                 '91c8d8a87ce3c933c433c51575245aa32a7652d84d0da5f88e798bd52050d53c' \
                 'LICENSING.md' | sha256sum --check --status || return 78
-              [[ "$(wc -c < 'src/cli/argument_text.hpp')" == 1107 && ! -L 'src/cli/argument_text.hpp' && -f 'src/cli/argument_text.hpp' ]] || return 78
+              [[ "$(wc -c < 'src/cli/argument_text.hpp')" == 1107 && \
+                 ! -L 'src/cli/argument_text.hpp' && -f 'src/cli/argument_text.hpp' ]] || return 78
               printf '%s  %s\n' \
                 '2b9f68a3d28ca750d3db149f518fd3315c5e842a76c2f4f39dce25f4d18066c3' \
                 'src/cli/argument_text.hpp' | sha256sum --check --status || return 78
@@ -233,10 +279,45 @@ jobs:
               printf '%s  %s\n' \
                 '0ac5841530d7a53ddac56e4ce6d6decb6993a543f0268e2b5dc3c03bf2f63303' \
                 'src/cli/main.cpp' | sha256sum --check --status || return 78
-              [[ "$(wc -c < 'tests/cpp/test_cli_statistics.cpp')" == 24970 && ! -L 'tests/cpp/test_cli_statistics.cpp' && -f 'tests/cpp/test_cli_statistics.cpp' ]] || return 78
+              [[ "$(wc -c < 'tests/cpp/test_cli_statistics.cpp')" == 24970 && \
+                 ! -L 'tests/cpp/test_cli_statistics.cpp' && -f 'tests/cpp/test_cli_statistics.cpp' ]] || return 78
               printf '%s  %s\n' \
                 'dea3e3b8d7b8739d880283b04ac670cc97af01b6252811674ba37b8f7c6a00df' \
                 'tests/cpp/test_cli_statistics.cpp' | sha256sum --check --status || return 78
+            elif [[ "$ANALYSIS_SELECTION" == bzip-recheck00 ]]; then
+              [[ "$(wc -c < 'CMakeLists.txt')" == 68515 && ! -L 'CMakeLists.txt' && -f 'CMakeLists.txt' ]] || return 78
+              printf '%s  %s\n' \
+                '3fc20f64edfd69c2dcad157a092cece68112ee452cf3d70830e0c81f8de332ba' \
+                'CMakeLists.txt' | sha256sum --check --status || return 78
+              [[ "$(wc -c < 'LICENSING.md')" == 71974 && ! -L 'LICENSING.md' && -f 'LICENSING.md' ]] || return 78
+              printf '%s  %s\n' \
+                '58164492d6e094a3ce461256e1a57a9e1115f3fbbe8f6fad8a98bf6528482fce' \
+                'LICENSING.md' | sha256sum --check --status || return 78
+              [[ "$(wc -c < 'third_party/bzip2/bzlib.c')" == 46084 && \
+                 ! -L 'third_party/bzip2/bzlib.c' && -f 'third_party/bzip2/bzlib.c' ]] || return 78
+              printf '%s  %s\n' \
+                '24e814b810dd5794ad6bebf5d95e5f31df6eef9b8506ca41e75bd612d54d5827' \
+                'third_party/bzip2/bzlib.c' | sha256sum --check --status || return 78
+              [[ "$(wc -c < 'third_party/bzip2/compress.c')" == 21090 && \
+                 ! -L 'third_party/bzip2/compress.c' && -f 'third_party/bzip2/compress.c' ]] || return 78
+              printf '%s  %s\n' \
+                'df948628ee263a4834fa534a06d93068caf24628e09030189832640c814d0a7e' \
+                'third_party/bzip2/compress.c' | sha256sum --check --status || return 78
+              [[ "$(wc -c < 'third_party/bzip2/decompress.c')" == 24043 && \
+                 ! -L 'third_party/bzip2/decompress.c' && -f 'third_party/bzip2/decompress.c' ]] || return 78
+              printf '%s  %s\n' \
+                '2d66a9b636e1cb45fdf219f9cd9f03f2bbedf98ebeadec4bc209a004dbc14e3e' \
+                'third_party/bzip2/decompress.c' | sha256sum --check --status || return 78
+              [[ "$(wc -c < 'third_party/bzip2/README.FLITZZIP.md')" == 2156 && \
+                 ! -L 'third_party/bzip2/README.FLITZZIP.md' && -f 'third_party/bzip2/README.FLITZZIP.md' ]] || return 78
+              printf '%s  %s\n' \
+                'd04db9eb14ae318e81ca8a9a23d10515842205d7ec6d76d07de7c9c24084df4b' \
+                'third_party/bzip2/README.FLITZZIP.md' | sha256sum --check --status || return 78
+              [[ "$(wc -c < 'tests/cpp/test_bzip2_compat.cpp')" == 24323 && \
+                 ! -L 'tests/cpp/test_bzip2_compat.cpp' && -f 'tests/cpp/test_bzip2_compat.cpp' ]] || return 78
+              printf '%s  %s\n' \
+                'adc11d3703823a7afb09aafeb8e35919d7099fe40fda9d536a5b20620d5677a9' \
+                'tests/cpp/test_bzip2_compat.cpp' | sha256sum --check --status || return 78
             fi
             [[ "$(/usr/bin/git rev-parse --verify HEAD)" == "$EXPECTED_HEAD" ]]
           }
@@ -254,9 +335,9 @@ jobs:
               printf '%s  %s\n' \
                 '47a3181a5973be524031ad4852e840b73cd5fbbb38ff299378c27507dc598202' \
                 'tools/ci/clang_zip_publisher_tools.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/clang_known_calibration.py')" == 64820 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/clang_known_calibration.py')" == 65199 ]] || return 78
               printf '%s  %s\n' \
-                '4a7df134a80aeae8717c39915e4bb6e6f29cdd3f3fd0113907593a93302ed226' \
+                'feb00abf97ef5091ae059ebf65faa2ff9efb32c4d1951fb9ae4a1e0a8812fa91' \
                 'tools/ci/clang_known_calibration.py' | sha256sum --check --status || return 78
             [[ "$(wc -c < 'tools/ci/clang_sarif_observation.py')" == 10511 ]] || return 78
               printf '%s  %s\n' \
@@ -278,20 +359,21 @@ jobs:
               printf '%s  %s\n' \
                 'f8f8dbe7c028e17a797bfe94dddd46711f3413f295df543ea3faaa36490afdf7' \
                 'tools/ci/clang_l0_dependency_report.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/clang_zip_linux_cpu.py')" == 69924 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/clang_zip_linux_cpu.py')" == 72941 ]] || return 78
               printf '%s  %s\n' \
-                '78c23d7fecb08ed076c1dfab115870b72d57cc8dea6da5d8ee41ee74dc250bb1' \
+                'fd98599935a1c175eaee865a16ca2c1d14d8cadb12a178ba6178e6827541c85d' \
                 'tools/ci/clang_zip_linux_cpu.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/test_clang_zip_cpu.py')" == 59323 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/test_clang_zip_cpu.py')" == 65721 ]] || return 78
               printf '%s  %s\n' \
-                'd03819fe7cdec7a2d8e10e547da6520c158c5cca6ade07c7e3bb07cdad7bdcc7' \
+                '12b7120282d9ceb3a36d919692f8dce1d20f3b3a98814039d32aea3da30eaff7' \
                 'tools/ci/test_clang_zip_cpu.py' | sha256sum --check --status || return 78
             if [[ "$ANALYSIS_SELECTION" == shard00 ]]; then
               [[ "$(wc -c < 'LICENSING.md')" == 65996 && ! -L 'LICENSING.md' && -f 'LICENSING.md' ]] || return 78
               printf '%s  %s\n' \
                 '91c8d8a87ce3c933c433c51575245aa32a7652d84d0da5f88e798bd52050d53c' \
                 'LICENSING.md' | sha256sum --check --status || return 78
-              [[ "$(wc -c < 'src/cli/argument_text.hpp')" == 1107 && ! -L 'src/cli/argument_text.hpp' && -f 'src/cli/argument_text.hpp' ]] || return 78
+              [[ "$(wc -c < 'src/cli/argument_text.hpp')" == 1107 && \
+                 ! -L 'src/cli/argument_text.hpp' && -f 'src/cli/argument_text.hpp' ]] || return 78
               printf '%s  %s\n' \
                 '2b9f68a3d28ca750d3db149f518fd3315c5e842a76c2f4f39dce25f4d18066c3' \
                 'src/cli/argument_text.hpp' | sha256sum --check --status || return 78
@@ -299,10 +381,45 @@ jobs:
               printf '%s  %s\n' \
                 '0ac5841530d7a53ddac56e4ce6d6decb6993a543f0268e2b5dc3c03bf2f63303' \
                 'src/cli/main.cpp' | sha256sum --check --status || return 78
-              [[ "$(wc -c < 'tests/cpp/test_cli_statistics.cpp')" == 24970 && ! -L 'tests/cpp/test_cli_statistics.cpp' && -f 'tests/cpp/test_cli_statistics.cpp' ]] || return 78
+              [[ "$(wc -c < 'tests/cpp/test_cli_statistics.cpp')" == 24970 && \
+                 ! -L 'tests/cpp/test_cli_statistics.cpp' && -f 'tests/cpp/test_cli_statistics.cpp' ]] || return 78
               printf '%s  %s\n' \
                 'dea3e3b8d7b8739d880283b04ac670cc97af01b6252811674ba37b8f7c6a00df' \
                 'tests/cpp/test_cli_statistics.cpp' | sha256sum --check --status || return 78
+            elif [[ "$ANALYSIS_SELECTION" == bzip-recheck00 ]]; then
+              [[ "$(wc -c < 'CMakeLists.txt')" == 68515 && ! -L 'CMakeLists.txt' && -f 'CMakeLists.txt' ]] || return 78
+              printf '%s  %s\n' \
+                '3fc20f64edfd69c2dcad157a092cece68112ee452cf3d70830e0c81f8de332ba' \
+                'CMakeLists.txt' | sha256sum --check --status || return 78
+              [[ "$(wc -c < 'LICENSING.md')" == 71974 && ! -L 'LICENSING.md' && -f 'LICENSING.md' ]] || return 78
+              printf '%s  %s\n' \
+                '58164492d6e094a3ce461256e1a57a9e1115f3fbbe8f6fad8a98bf6528482fce' \
+                'LICENSING.md' | sha256sum --check --status || return 78
+              [[ "$(wc -c < 'third_party/bzip2/bzlib.c')" == 46084 && \
+                 ! -L 'third_party/bzip2/bzlib.c' && -f 'third_party/bzip2/bzlib.c' ]] || return 78
+              printf '%s  %s\n' \
+                '24e814b810dd5794ad6bebf5d95e5f31df6eef9b8506ca41e75bd612d54d5827' \
+                'third_party/bzip2/bzlib.c' | sha256sum --check --status || return 78
+              [[ "$(wc -c < 'third_party/bzip2/compress.c')" == 21090 && \
+                 ! -L 'third_party/bzip2/compress.c' && -f 'third_party/bzip2/compress.c' ]] || return 78
+              printf '%s  %s\n' \
+                'df948628ee263a4834fa534a06d93068caf24628e09030189832640c814d0a7e' \
+                'third_party/bzip2/compress.c' | sha256sum --check --status || return 78
+              [[ "$(wc -c < 'third_party/bzip2/decompress.c')" == 24043 && \
+                 ! -L 'third_party/bzip2/decompress.c' && -f 'third_party/bzip2/decompress.c' ]] || return 78
+              printf '%s  %s\n' \
+                '2d66a9b636e1cb45fdf219f9cd9f03f2bbedf98ebeadec4bc209a004dbc14e3e' \
+                'third_party/bzip2/decompress.c' | sha256sum --check --status || return 78
+              [[ "$(wc -c < 'third_party/bzip2/README.FLITZZIP.md')" == 2156 && \
+                 ! -L 'third_party/bzip2/README.FLITZZIP.md' && -f 'third_party/bzip2/README.FLITZZIP.md' ]] || return 78
+              printf '%s  %s\n' \
+                'd04db9eb14ae318e81ca8a9a23d10515842205d7ec6d76d07de7c9c24084df4b' \
+                'third_party/bzip2/README.FLITZZIP.md' | sha256sum --check --status || return 78
+              [[ "$(wc -c < 'tests/cpp/test_bzip2_compat.cpp')" == 24323 && \
+                 ! -L 'tests/cpp/test_bzip2_compat.cpp' && -f 'tests/cpp/test_bzip2_compat.cpp' ]] || return 78
+              printf '%s  %s\n' \
+                'adc11d3703823a7afb09aafeb8e35919d7099fe40fda9d536a5b20620d5677a9' \
+                'tests/cpp/test_bzip2_compat.cpp' | sha256sum --check --status || return 78
             fi
             [[ "$(/usr/bin/git rev-parse --verify HEAD)" == "$EXPECTED_HEAD" ]]
           }
@@ -324,6 +441,24 @@ jobs:
     env:
       EXPECTED_HEAD: ${{ github.sha }}
       ANALYSIS_SELECTION: shard00
+      FLITZ_CALIBRATION_PUBLIC: ${{ github.event.repository.visibility }}:${{ toJSON(github.event.repository.private) }}
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps: *zip_clang_steps
+
+  qualify-linux-cpu-bzip-recheck0:
+    if: >-
+      ${{ github.event_name == 'push' &&
+          github.event.before == '227a10a55faa4282aef14d8f42eda7ef8900192c' &&
+          github.event.after == github.sha && github.workflow_sha == github.sha &&
+          github.actor == 'strmt7' && github.triggering_actor == 'strmt7' &&
+          github.repository == 'strmt7/FlitzZip' && github.ref == 'refs/heads/main' &&
+          github.run_attempt == '1' && github.event.repository.visibility == 'public' &&
+          toJSON(github.event.repository.private) == 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      EXPECTED_HEAD: ${{ github.sha }}
+      ANALYSIS_SELECTION: bzip-recheck00
       FLITZ_CALIBRATION_PUBLIC: ${{ github.event.repository.visibility }}:${{ toJSON(github.event.repository.private) }}
       PYTHONDONTWRITEBYTECODE: '1'
     steps: *zip_clang_steps

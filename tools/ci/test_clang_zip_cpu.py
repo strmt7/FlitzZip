@@ -334,6 +334,142 @@ class ZipClangCpuAdmissionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             actor.shard_indices("shard00", list(geometry))
 
+    def test_bzip_recheck_owner_route_and_geometry_are_distinct(self):
+        head = "b" * 40
+        env = {
+            "GITHUB_EVENT_NAME": "push",
+            "GITHUB_ACTIONS": "true",
+            "RUNNER_ENVIRONMENT": "github-hosted",
+            "RUNNER_OS": "Linux",
+            "RUNNER_ARCH": "X64",
+            "GITHUB_REPOSITORY": calibration.PULSE_REPO,
+            "GITHUB_REF": "refs/heads/main",
+            "GITHUB_ACTOR": "strmt7",
+            "GITHUB_TRIGGERING_ACTOR": "strmt7",
+            "GITHUB_JOB": "qualify-linux-cpu-bzip-recheck0",
+            "GITHUB_RUN_ATTEMPT": "1",
+            "GITHUB_WORKFLOW_REF": (
+                calibration.PULSE_REPO + "/.github/workflows/clang-zip-linux-cpu.yml@refs/heads/main"
+            ),
+            "FLITZ_CALIBRATION_PUBLIC": "public:false",
+            "ANALYSIS_SELECTION": "bzip-recheck00",
+            "GITHUB_SHA": head,
+            "GITHUB_WORKFLOW_SHA": head,
+            "EXPECTED_HEAD": head,
+        }
+        self.assertTrue(calibration.pulse_context(env, head))
+        self.assertEqual(
+            calibration.pulse_route(env),
+            (
+                "227a10a55faa4282aef14d8f42eda7ef8900192c",
+                "79293ded20cb941b4b180b53cd14bed1f453f943",
+                "qualify-linux-cpu-bzip-recheck0",
+            ),
+        )
+        self.assertEqual(
+            calibration.pulse_route({"ANALYSIS_SELECTION": "shard00"}),
+            (calibration.SHARD_PULSE_BEFORE, calibration.SHARD_PULSE_BEFORE_TREE, "qualify-linux-cpu-shard0"),
+        )
+        for field, value in (
+            ("GITHUB_JOB", "qualify-linux-cpu-shard0"),
+            ("ANALYSIS_SELECTION", "shard00"),
+            ("ANALYSIS_SELECTION", "bzip-recheck01"),
+            ("GITHUB_RUN_ATTEMPT", "2"),
+            ("GITHUB_ACTOR", "other"),
+            ("GITHUB_TRIGGERING_ACTOR", "other"),
+            ("GITHUB_WORKFLOW_SHA", "c" * 40),
+            ("FLITZ_CALIBRATION_PUBLIC", "private:true"),
+            ("GH_TOKEN", ""),
+        ):
+            with self.subTest(field=field), self.assertRaises(calibration.CalibrationHold):
+                calibration.pulse_context({**env, field: value}, head)
+        before = calibration.BZIP_RECHECK_BEFORE
+        with self.assertRaises(calibration.CalibrationHold):
+            calibration.pulse_context(
+                {**env, "GITHUB_SHA": before, "GITHUB_WORKFLOW_SHA": before, "EXPECTED_HEAD": before}, before
+            )
+        self.assertFalse(calibration.pulse_context({**env, "GITHUB_EVENT_NAME": "workflow_dispatch"}, head))
+        geometry = (14, 13, 273, 271, 796, 18)
+        self.assertEqual(actor.BZIP_RECHECK_GEOMETRY, geometry)
+        self.assertEqual(actor.shard_indices("bzip-recheck00", geometry), tuple(range(17)))
+        self.assertEqual(actor.shard_indices("shard00", (14, 13, 272, 270, 794, 18)), tuple(range(17)))
+        for ordinal in range(len(geometry)):
+            wrong = list(geometry)
+            wrong[ordinal] += 1
+            with self.subTest(ordinal=ordinal), self.assertRaises(ValueError):
+                actor.shard_indices("bzip-recheck00", tuple(wrong))
+        with self.assertRaises(ValueError):
+            actor.shard_indices("bzip-recheck00", (14, 13, 272, 270, 794, 18))
+        with self.assertRaises(ValueError):
+            actor.shard_indices("shard00", geometry)
+        with self.assertRaises(ValueError):
+            actor.shard_indices("bzip-recheck00", list(geometry))
+
+    def test_bzip_recheck_actual_roles_and_current_body_pins(self):
+        root = "/fixture/source"
+        roles = tuple(
+            "third_party/bzip2/" + name
+            for name in (
+                "blocksort.c",
+                "bz_internal_error.c",
+                "bzlib.c",
+                "compress.c",
+                "crctable.c",
+                "decompress.c",
+                "huffman.c",
+                "randtable.c",
+            )
+        )
+        self.assertEqual(actor.BZIP_RECHECK_ROLES, roles)
+        wanted = {
+            roles[2]: (
+                46084,
+                "24e814b810dd5794ad6bebf5d95e5f31df6eef9b8506ca41e75bd612d54d5827",
+                "7df4bc9929ca24118b851628b0ee4ab2ea87ac54",
+            ),
+            roles[3]: (
+                21090,
+                "df948628ee263a4834fa534a06d93068caf24628e09030189832640c814d0a7e",
+                "0888f5e9bbfe18537a720e7c0f373ea4be171815",
+            ),
+            roles[5]: (
+                24043,
+                "2d66a9b636e1cb45fdf219f9cd9f03f2bbedf98ebeadec4bc209a004dbc14e3e",
+                "e30b275347c4d7499b4a26c9fa0cc7d14145ae5e",
+            ),
+        }
+        self.assertEqual(actor.BZIP_RECHECK_SOURCE_PINS, wanted)
+        source_rows = {
+            role: {"mode": "100644", "native": native, "canonical": {"bytes": size, "sha256": sha}}
+            for role, (size, sha, native) in wanted.items()
+        }
+        source = {"roles": source_rows}
+        rows = [{"source": root + "/" + role, "target": "bzip2"} for role in roles] + [{} for _ in range(265)]
+        indices = tuple(range(17))
+        self.assertEqual(actor.bzip_recheck_roles(rows, indices, source, root), (2, 3, 5))
+        for bad_rows in (
+            rows[:-1],
+            [rows[1], rows[0], *rows[2:]],
+            [*rows[:2], {**rows[2], "target": "foreign"}, *rows[3:]],
+            [*rows[:3], {**rows[3], "source": root + "/third_party/bzip2/foreign.c"}, *rows[4:]],
+            [*rows[:5], {**rows[5], "source": "/private/foreign.c"}, *rows[6:]],
+        ):
+            with self.assertRaises(ValueError):
+                actor.bzip_recheck_roles(bad_rows, indices, source, root)
+        for bad_indices in (indices[:-1], list(indices), (False, *indices[1:]), tuple(reversed(indices))):
+            with self.assertRaises(ValueError):
+                actor.bzip_recheck_roles(rows, bad_indices, source, root)
+        for bad_pin in (
+            None,
+            {**source_rows[roles[2]], "mode": "100755"},
+            {**source_rows[roles[2]], "native": "0" * 40},
+            {**source_rows[roles[2]], "canonical": {"bytes": 46085, "sha256": wanted[roles[2]][1]}},
+            {**source_rows[roles[2]], "canonical": {"bytes": 46084, "sha256": "0" * 64}},
+        ):
+            changed = {"roles": {**source_rows, roles[2]: bad_pin}}
+            with self.assertRaises(ValueError):
+                actor.bzip_recheck_roles(rows, indices, changed, root)
+
     def graph_fixture(self, cohort):
         src = "/fixed-" + cohort + "/source"
         build = src + "/build-portable"
