@@ -58,3 +58,26 @@ byte-for-byte across the two profiles. The separate standalone CMake/CTest execu
 unassessed here; no local CMake tool was available in that direct regression.
 
 These experiments use no new supplier codec, model or external training-data dependency. Published test/source identity does not establish product or release qualification. First-published owner-owned original expression is scoped only by the separate notice in [LICENSING.md](../../../LICENSING.md). No existing product dependency, application license, independent grant, method ID, CMake target or release policy changes here.
+
+### Two-buffer LF inverse CPU reference
+
+`lf_list_rank.hpp` and `lf_list_rank_tests.cpp` provide a separate original CPU
+reference for the existing sentinel block-sort inverse. The reference constructs
+the checked LF permutation, cuts its primary edge, doubles successor distances
+using two disjoint node buffers, and requires complete reachability, unique
+output positions, and exact primary termination before accepting a scatter.
+
+The independently formatted, unchanged-token source passed a fresh direct
+GCC C++23 strict-warning and ASan/UBSan regression: six successful compile,
+link, and run commands across the two profiles, with identical typed results.
+Each profile accepted 9,840 original tiny cases and 363 arbitrary-input cases,
+refused 1,643 malformed cases, and exercised three maximum cases of 65,537 rows
+in 16 rounds. The maximum named pair of node buffers occupies 1,048,592 bytes;
+the corresponding node updates are 1,048,592. These figures are bounded model
+counts, not measurements of total scratch memory, device execution, speed,
+compression ratio, or product performance. LeakSanitizer was outside this run.
+
+This reference is not included in the existing standalone project's four
+CMake/CTest default targets or its pinned workflow; no product archive method,
+GPU backend, format, default dispatch, installation, or release changes are
+introduced. The existing serial inverse and historical experiments are retained.
