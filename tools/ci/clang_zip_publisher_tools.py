@@ -55,6 +55,15 @@ def need(ok):
         raise ValueError("fixed ZIP publisher input admission")
 
 
+class PublisherArchiveHold(ValueError):
+    """Fixed original archive predicate only, never an input value."""
+
+
+def archive_need(ok, label):
+    if not ok:
+        raise PublisherArchiveHold(label)
+
+
 def hosted():
     need(sys.platform == "linux" and platform.machine() == "x86_64" and sys.version_info[:3] == (3, 15, 3))
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
@@ -63,14 +72,13 @@ def hosted():
 
 
 def archive_name(value):
-    need(
-        type(value) is str
-        and 0 < len(value) <= 4096
-        and not value.startswith("/")
-        and not any(ch in value for ch in ("\\", ":", "\x00", "\r", "\n"))
-    )
+    archive_need(type(value) is str, "archive-name-type")
+    archive_need(0 < len(value) <= 4096, "archive-name-extent")
+    archive_need(not value.startswith("/"), "archive-name-leading")
+    archive_need(not any(ch in value for ch in ("\\", ":", "\x00", "\r", "\n")), "archive-name-forbidden")
     path = PurePosixPath(value)
-    need(not path.is_absolute() and ".." not in path.parts)
+    archive_need(not path.is_absolute(), "archive-name-relative")
+    archive_need(".." not in path.parts, "archive-name-parent")
     return "/".join(path.parts)
 
 
@@ -149,17 +157,21 @@ def download_with_retry(url, path, size, sha):
 
 
 def copy_exact(source, target, size, mode):
-    need(0 <= size <= MAX_MEMBER and not mode & 0o7000)
+    archive_need(0 <= size <= MAX_MEMBER, "copy-extent")
+    archive_need(not mode & 0o7000, "copy-mode")
     target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    need(target.parent.resolve(strict=True) == target.parent)
+    archive_need(target.parent.resolve(strict=True) == target.parent, "copy-parent")
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
     with os.fdopen(os.open(target, flags, 0o700 if mode & 0o111 else 0o600), "wb") as output:
         remain = size
         while remain:
             part = source.read(min(remain, MIB))
-            need(part and len(part) <= remain and output.write(part) == len(part))
+            archive_need(part and len(part) <= remain, "copy-read")
+            archive_need(output.write(part) == len(part), "copy-write")
             remain -= len(part)
-        need(source.read(1) == b"" and os.fstat(output.fileno()).st_size == size)
+        archive_need(source.read(1) == b"", "copy-tail")
+        output.flush()
+        archive_need(os.fstat(output.fileno()).st_size == size, "copy-output-extent")
 
 
 class MeteredStream:
