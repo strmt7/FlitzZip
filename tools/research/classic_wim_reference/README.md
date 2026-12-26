@@ -23,4 +23,28 @@ The separate original shared-owned LZX32 fixture constructs a complete 2,152-byt
 
 The canonical original classic reader headers are now under `src/wim/classic/`. The former research include paths forward to these same expressions, not parallel codec implementations. The existing private reference fixtures still use those paths. The original owned reader admits a bounded single-image raw, classic XPRESS or LZX32 resource slate before any detached member is returned; the resource digest is format consistency, not authentication. The explicit Windows `FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE` development profile is off by default, refuses installation and production receipts, and does not fall back on refusal. The existing engineering WIM/ESD provider remains unchanged until authentic full compatibility and rights are established. The candidate's XML metadata semantics, Unicode, multi-image, integrity-table, larger-window and solid LZMS/ESD support remain outside the admitted profile.
 
+The separately explicit streamed inventory and verification candidate retains the ASCII-only bounded
+single-image profile and the held-source checkpoint/identity contract. The distinct Unicode/empty-file
+whole-image candidate does not widen this streamed profile. Native explicit ON engineering tests for
+streamed inspection and verification passed on their pinned Windows source; the ordinary default still
+uses the existing legacy WIM/ESD route.
+
+The new opt-in streamed extraction source extends only that ASCII held-source profile. Before any
+destination file publication, it binds every normalized regular node to the original verified resource
+receipt, re-captures one data resource at a time, stages privately under the admitted namespace, and
+rechecks the complete staged roster and every file's legacy and strong digests. The bounded directory
+identity ledger holds the stage/image roots and active ancestor chains, and re-admits exact ordinary
+relative path identities after each synchronous callback. The exclusive new no-follow payload writer
+never truncates an existing name and writes only its held ordinary single-link handle; the separate
+Windows checked publication helper checks the exact final private file handle before flush, archived
+time and rename. This is per-file checked publication, not archive-wide atomic rollback, WIM
+authentication or containment against arbitrary concurrent same-owner/privileged namespace changes.
+The bounded pure prepublication fixture passed fresh
+strict and ASan/UBSan tests: four positives, thirteen capture refusals and eleven binding refusals,
+alongside the unchanged resource, directory and inventory controls. Fresh strict and ASan/UBSan
+retesting of the selected formatted pure headers repeated all 18 commands, six translation units,
+56 ordered project dependencies, six links and the same exact markers. New native extraction, CNG and
+stage/publication tests are prospective at this source boundary; no native extraction, full WIM/ESD,
+commercial title or product-backend transition follows from the portable result.
+
 No external source, runtime, installer, model, corpus or new dependency is required to exercise these structural fixtures. Technical format sources are documented in the headers. First-published owner-owned original expression is scoped only by the separate notice in [LICENSING.md](../../../LICENSING.md). Existing repository/application licenses, independent grants, production methods and release policy are unchanged.

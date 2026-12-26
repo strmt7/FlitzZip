@@ -1,5 +1,9 @@
 #pragma once
 
+#if defined(_WIN32) && defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
+#include "core/integrity.hpp"
+#endif
+
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
@@ -116,6 +120,12 @@ class FilePublishTransaction {
     // Inputs: `overwrite` controls replacement. `modified` supplies the time when available.
     // Outputs: Publishes once and cleans staging or retains ownership on failure.
     void commit(bool overwrite, std::optional<ArchiveTimestamp> modified);
+#if defined(_WIN32) && defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
+    // Separate bounded checked publication; verifies and renames the same
+    // private ordinary payload handle. Existing commit callers are unchanged.
+    void commit_checked_sha256(bool overwrite, std::optional<ArchiveTimestamp> modified, std::uint64_t expected_bytes,
+                               const CheckedSha256Digest& expected_digest);
+#endif
 
   private:
     std::filesystem::path target_;

@@ -20,6 +20,7 @@
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <map>
 #include <memory>
 #include <optional>
 #include <sstream>
@@ -40,6 +41,8 @@
 #include <windows.h>
 
 #if defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
+#include "core/windows_directory.hpp"
+#include "wim/classic/wim_classic_data_bindings.hpp"
 #include "wim/classic/wim_classic_owned.hpp"
 #include "wim/classic/wim_classic_streamed_inventory.hpp"
 #include "wim/classic/wim_lzx32_decode.hpp"
@@ -612,6 +615,7 @@ void require_wim_backend(WimReadBackend backend) {
     case WimReadBackend::OriginalClassicCandidate:
     case WimReadBackend::OriginalClassicUnicodeCandidate:
     case WimReadBackend::OriginalClassicStreamedCandidate:
+    case WimReadBackend::OriginalClassicStreamedExtractionCandidate:
 #if defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
         return;
 #else
@@ -782,7 +786,12 @@ ClassicWimSession read_classic_wim(const PinnedSourceFile& source, const Progres
 // Separate explicit ASCII-only held-source inventory and full resource
 // verification. No whole archive copy, no retained data payload, no sink,
 // no default or fallback to the legacy engineering engine.
-WimMetadata read_streamed_classic_wim(const PinnedSourceFile& source, const ProgressCheckpoint& checkpoint) {
+struct StreamedClassicSession {
+    WimMetadata metadata;
+    classic_wim::ClassicStreamedInventory verified;
+};
+StreamedClassicSession read_streamed_classic_session(const PinnedSourceFile& source,
+                                                     const ProgressCheckpoint& checkpoint) {
     if (source.size() == 0U || source.size() > classic_wim::kStreamedClassicInputBytes) {
         throw ArchiveError("classic streamed WIM candidate source extent held");
     }
@@ -850,7 +859,10 @@ WimMetadata read_streamed_classic_wim(const PinnedSourceFile& source, const Prog
     if (!source.refers_to_same_file(source.path())) {
         throw SecurityError("classic streamed WIM candidate source path identity changed");
     }
-    return result;
+    return {std::move(result), std::move(verified)};
+}
+WimMetadata read_streamed_classic_wim(const PinnedSourceFile& source, const ProgressCheckpoint& checkpoint) {
+    return read_streamed_classic_session(source, checkpoint).metadata;
 }
 
 void stage_classic_wim_images(const ClassicWimSession& session, const std::filesystem::path& stage,
@@ -889,6 +901,550 @@ void stage_classic_wim_images(const ClassicWimSession& session, const std::files
         }
         invoke_archive_checkpoint(checkpoint);
         commit_verified_file(temporary, target, false);
+    }
+}
+
+// Candidate-only held directory identities. No timestamp comparison: adding
+// an ordinary child legitimately changes its parent's directory timestamps.
+// The existing no-delete handles do not by themselves prohibit an in-place
+// junction conversion, so every callback is followed by held and relative
+// path re-admission before path operations. The private synchronous callback
+// contract does not claim containment against arbitrary concurrent same-owner
+// namespace or mapping mutation.
+struct ClassicStageIdentity {
+    std::uint64_t volume{};
+    std::array<std::uint8_t, 16U> id{};
+    bool operator==(const ClassicStageIdentity&) const = default;
+};
+
+constexpr DWORD kUnsafeClassicStageAttributes = FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_OFFLINE |
+                                                FILE_ATTRIBUTE_RECALL_ON_OPEN | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS |
+                                                FILE_ATTRIBUTE_DEVICE | FILE_ATTRIBUTE_VIRTUAL;
+using ClassicStageHandle = std::unique_ptr<void, decltype(&CloseHandle)>;
+
+ClassicStageHandle own_classic_stage_handle(HANDLE handle) {
+    if (handle == nullptr || handle == INVALID_HANDLE_VALUE)
+        throw SecurityError("classic streamed extraction stage handle refused");
+    return ClassicStageHandle(handle, &CloseHandle);
+}
+
+ClassicStageIdentity classic_stage_identity(HANDLE handle, bool directory, std::uint64_t extent = 0U) {
+    FILE_ATTRIBUTE_TAG_INFO attributes{};
+    FILE_ID_INFO id{};
+    FILE_STANDARD_INFO standard{};
+    if (GetFileType(handle) != FILE_TYPE_DISK ||
+        GetFileInformationByHandleEx(handle, FileAttributeTagInfo, &attributes, sizeof(attributes)) == 0 ||
+        GetFileInformationByHandleEx(handle, FileIdInfo, &id, sizeof(id)) == 0 ||
+        GetFileInformationByHandleEx(handle, FileStandardInfo, &standard, sizeof(standard)) == 0 ||
+        (attributes.FileAttributes & kUnsafeClassicStageAttributes) != 0U ||
+        ((attributes.FileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0U) != directory ||
+        (standard.Directory != FALSE) != directory || standard.DeletePending != FALSE ||
+        (!directory && (standard.NumberOfLinks != 1U || standard.EndOfFile.QuadPart < 0 ||
+                        static_cast<std::uint64_t>(standard.EndOfFile.QuadPart) != extent)))
+        throw SecurityError("classic streamed extraction stage identity or type refused");
+    ClassicStageIdentity result{id.VolumeSerialNumber, {}};
+    std::copy_n(id.FileId.Identifier, result.id.size(), result.id.begin());
+    if (result.volume == 0U || std::ranges::all_of(result.id, [](auto value) { return value == 0U; }))
+        throw SecurityError("classic streamed extraction missing stage identity");
+    return result;
+}
+
+std::filesystem::path classic_stage_path(const std::filesystem::path& path) {
+    return std::filesystem::path(windows_api_path(path));
+}
+
+class ClassicStageDirectory {
+  public:
+    struct Step {
+        std::filesystem::path path;
+        ClassicStageHandle handle;
+        ClassicStageIdentity identity;
+    };
+    explicit ClassicStageDirectory(const std::filesystem::path& path) : path_(classic_stage_path(path)) {
+        const auto regular = windows_regular_path(path_);
+        auto current = regular.root_path();
+        if (current.empty())
+            throw SecurityError("classic streamed extraction stage root refused");
+        const auto root = windows_api_path(current);
+        constexpr auto access = FILE_LIST_DIRECTORY | FILE_TRAVERSE | FILE_READ_ATTRIBUTES | SYNCHRONIZE;
+        append(current, own_classic_stage_handle(CreateFileW(
+                            root.c_str(), access, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+                            FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr)));
+        for (const auto& part : regular.relative_path()) {
+            if (part.empty() || part == L".")
+                continue;
+            if (part == L".." || steps_.size() >= 512U)
+                throw SecurityError("classic streamed extraction stage chain bound");
+            auto child = own_classic_stage_handle(windows_detail::open_directory_relative(
+                steps_.back().handle.get(), part.native(), windows_detail::DirectoryOpenMode::Existing));
+            current /= part;
+            append(current, std::move(child));
+        }
+        if (steps_.back().path != path_)
+            throw SecurityError("classic streamed extraction stage path mismatch");
+    }
+    ClassicStageDirectory(const ClassicStageDirectory&) = delete;
+    ClassicStageDirectory& operator=(const ClassicStageDirectory&) = delete;
+    ClassicStageDirectory(ClassicStageDirectory&&) = default;
+    ClassicStageDirectory& operator=(ClassicStageDirectory&&) = default;
+    [[nodiscard]] const std::filesystem::path& path() const noexcept {
+        return path_;
+    }
+    [[nodiscard]] HANDLE leaf() const noexcept {
+        return steps_.back().handle.get();
+    }
+    [[nodiscard]] const std::vector<Step>& steps() const noexcept {
+        return steps_;
+    }
+    [[nodiscard]] bool is_prefix_of(const ClassicStageDirectory& other) const {
+        if (steps_.size() > other.steps_.size())
+            return false;
+        for (std::size_t i = 0U; i < steps_.size(); ++i)
+            if (steps_[i].path != other.steps_[i].path || steps_[i].identity != other.steps_[i].identity)
+                return false;
+        return true;
+    }
+    void require_current() const {
+        for (const auto& step : steps_)
+            if (classic_stage_identity(step.handle.get(), true) != step.identity)
+                throw SecurityError("classic streamed extraction held stage directory changed");
+        const ClassicStageDirectory fresh(path_);
+        if (steps_.size() != fresh.steps_.size() || !is_prefix_of(fresh))
+            throw SecurityError("classic streamed extraction stage directory path changed");
+    }
+
+  private:
+    void append(const std::filesystem::path& path, ClassicStageHandle handle) {
+        const auto identity = classic_stage_identity(handle.get(), true);
+        steps_.push_back({classic_stage_path(path), std::move(handle), identity});
+    }
+    std::filesystem::path path_;
+    std::vector<Step> steps_;
+};
+
+// A fixed bounded identity ledger, rather than one held ancestor chain per
+// member. Only the private stage/image roots and the active path chains stay
+// pinned while invoking callbacks. Every previously admitted directory on
+// an active path must still be the same object on relative re-admission.
+class ClassicStageTree {
+  public:
+    ClassicStageTree(const std::filesystem::path& stage, std::size_t maximum) : root_(stage), maximum_(maximum) {
+        if (maximum_ == 0U || maximum_ > 16384U)
+            throw SecurityError("classic streamed extraction stage directory bound");
+        root_.require_current();
+        const auto image_path = root_.path() / L"image-1";
+        auto created = create_child(root_, image_path);
+        const auto id = classic_stage_identity(created.get(), true);
+        image_ = std::make_unique<ClassicStageDirectory>(image_path);
+        if (!root_.is_prefix_of(*image_) || image_->steps().back().identity != id)
+            throw SecurityError("classic streamed extraction stage image identity changed");
+        known_.emplace(image_->path(), id);
+    }
+    [[nodiscard]] const std::filesystem::path& stage_path() const noexcept {
+        return root_.path();
+    }
+    [[nodiscard]] const std::filesystem::path& image_path() const noexcept {
+        return image_->path();
+    }
+    [[nodiscard]] std::filesystem::path path_for(const std::string& admitted) const {
+        return classic_stage_path(join_normalized_path(image_path(), admitted));
+    }
+    void require_current() const {
+        image_->require_current();
+    }
+    [[nodiscard]] ClassicStageDirectory pin_known(const std::filesystem::path& path) const {
+        ClassicStageDirectory chain(path);
+        if (!image_->is_prefix_of(chain))
+            throw SecurityError("classic streamed extraction unknown stage directory chain");
+        for (std::size_t i = image_->steps().size() - 1U; i < chain.steps().size(); ++i) {
+            const auto& step = chain.steps()[i];
+            const auto it = known_.find(step.path);
+            if (it == known_.end() || it->second != step.identity)
+                throw SecurityError("classic streamed extraction replaced stage directory");
+        }
+        return chain;
+    }
+    void create_known(const ClassicStageDirectory& parent, const std::filesystem::path& target) {
+        if (known_.size() >= maximum_ || target.parent_path() != parent.path() || known_.contains(target))
+            throw SecurityError("classic streamed extraction unexpected stage directory creation");
+        parent.require_current();
+        auto created = create_child(parent, target);
+        const auto identity = classic_stage_identity(created.get(), true);
+        known_.emplace(target, identity);
+        const auto checked = pin_known(target);
+        checked.require_current();
+    }
+
+  private:
+    static ClassicStageHandle create_child(const ClassicStageDirectory& parent, const std::filesystem::path& target) {
+        if (classic_stage_path(target.parent_path()) != parent.path())
+            throw SecurityError("classic streamed extraction stage child parent refused");
+        return own_classic_stage_handle(windows_detail::open_directory_relative(
+            parent.leaf(), target.filename().native(), windows_detail::DirectoryOpenMode::CreateNew));
+    }
+    ClassicStageDirectory root_;
+    std::size_t maximum_{};
+    std::unique_ptr<ClassicStageDirectory> image_;
+    std::map<std::filesystem::path, ClassicStageIdentity> known_;
+};
+
+// Candidate-only exclusive, ordinary private payload. The writer never
+// truncates or follows an existing name, and all writes use its held handle.
+// The checked publication transaction separately verifies the complete
+// digest on its own final rename handle; no callback occurs between close
+// of this writer and that commit.
+class ClassicStageWriter {
+  public:
+    ClassicStageWriter(const std::filesystem::path& path, std::uint64_t expected)
+        : path_(classic_stage_path(path)), expected_(expected), handle_(open_new(path_, expected_)) {
+        identity_ = classic_stage_identity(handle_.get(), false, 0U);
+        require_current();
+    }
+    void require_current() const {
+        if (!handle_ || classic_stage_identity(handle_.get(), false, written_) != identity_)
+            throw SecurityError("classic streamed extraction held private payload changed");
+        const auto named = own_classic_stage_handle(
+            CreateFileW(path_.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                        nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
+        if (classic_stage_identity(named.get(), false, written_) != identity_)
+            throw SecurityError("classic streamed extraction private payload path changed");
+    }
+    void append(std::span<const classic_wim::Byte> window) {
+        require_current();
+        if (window.empty() || window.size() > kCheckedSha256Window || written_ > expected_ ||
+            window.size() > expected_ - written_)
+            throw ArchiveError("classic streamed extraction private writer bounds");
+        DWORD actual = 0U;
+        if (WriteFile(handle_.get(), window.data(), static_cast<DWORD>(window.size()), &actual, nullptr) == 0 ||
+            actual != static_cast<DWORD>(window.size()))
+            throw ArchiveError("classic streamed extraction private write count refused");
+        written_ += actual;
+        require_current();
+    }
+    void close() {
+        require_current();
+        if (written_ != expected_)
+            throw ArchiveError("classic streamed extraction private writer incomplete");
+        const auto handle = handle_.release();
+        if (CloseHandle(handle) == 0)
+            throw ArchiveError("classic streamed extraction private writer close refused");
+    }
+
+  private:
+    static ClassicStageHandle open_new(const std::filesystem::path& path, std::uint64_t expected) {
+        if (expected == 0U || expected > classic_wim::kClassicStreamDataMaximum)
+            throw ArchiveError("classic streamed extraction private writer extent");
+        return own_classic_stage_handle(CreateFileW(path.c_str(), GENERIC_WRITE | FILE_READ_ATTRIBUTES, FILE_SHARE_READ,
+                                                    nullptr, CREATE_NEW,
+                                                    FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
+    }
+    std::filesystem::path path_;
+    std::uint64_t expected_{};
+    std::uint64_t written_{};
+    ClassicStageHandle handle_;
+    ClassicStageIdentity identity_{};
+};
+
+struct StreamedStageProof {
+    std::uint64_t extent{};
+    classic_wim::Hash legacy{};
+    CheckedSha256Digest strong{};
+};
+
+void require_streamed_archive_current(const PinnedSourceFile& source) {
+    source.require_held_source_current();
+    if (!source.refers_to_same_file(source.path()))
+        throw SecurityError("classic streamed extraction archive identity changed");
+}
+
+void require_streamed_stage_current(const PinnedSourceFile& source, std::uint64_t extent) {
+    source.require_held_source_current();
+    if (source.size() != extent || !source.refers_to_same_file(source.path()))
+        throw SecurityError("classic streamed extraction staged file identity changed");
+}
+
+// The only optional output is the operation's own exclusive private final
+// temp. Nothing reaches the final destination until complete legacy and
+// strong digests have been checked, followed by checked same-handle commit.
+void check_streamed_stage_file(const PinnedSourceFile& archive, const PinnedSourceFile& staged,
+                               const StreamedStageProof& expected, const ClassicStageDirectory& stage_parent,
+                               const ProgressCheckpoint& checkpoint, ClassicStageWriter* private_output = nullptr,
+                               const ClassicStageDirectory* output_parent = nullptr, ProgressState* progress = nullptr,
+                               const ProgressCallback* callback = nullptr) {
+    if ((private_output == nullptr) != (progress == nullptr) || (progress == nullptr) != (callback == nullptr) ||
+        (private_output == nullptr) != (output_parent == nullptr) || expected.extent == 0U ||
+        expected.extent > classic_wim::kClassicStreamDataMaximum)
+        throw ArchiveError("classic streamed extraction staged read profile");
+    classic_wim::LegacySha1Stream legacy(expected.extent);
+    CheckedSha256Stream strong(expected.extent);
+    std::array<classic_wim::Byte, kCheckedSha256Window> buffer{};
+    const auto repeat = [&] {
+        require_streamed_archive_current(archive);
+        stage_parent.require_current();
+        require_streamed_stage_current(staged, expected.extent);
+        if (private_output != nullptr) {
+            output_parent->require_current();
+            private_output->require_current();
+        }
+    };
+    repeat();
+    for (std::uint64_t copied = 0U; copied < expected.extent;) {
+        repeat();
+        if (progress != nullptr)
+            publish_progress(*progress, *callback);
+        else
+            invoke_archive_checkpoint(checkpoint);
+        repeat();
+        const auto count =
+            static_cast<std::size_t>((std::min)(expected.extent - copied, static_cast<std::uint64_t>(buffer.size())));
+        const auto window = std::span(buffer).first(count);
+        if (staged.exact_read_at(copied, window) != count)
+            throw ArchiveError("classic streamed extraction staged read count");
+        repeat();
+        legacy.append(classic_wim::View(window));
+        strong.append(std::as_bytes(window));
+        if (private_output != nullptr) {
+            private_output->append(window);
+            progress->add_bytes(count);
+        }
+        copied += count;
+    }
+    repeat();
+    const auto actual_legacy = legacy.finish();
+    const auto actual_strong = strong.finish();
+    repeat();
+    if (actual_legacy != expected.legacy || actual_strong != expected.strong)
+        throw SecurityError("classic streamed extraction staged digest mismatch");
+}
+
+void check_streamed_stage_roster(const PinnedSourceFile& archive, const WimMetadata& metadata,
+                                 const ClassicStageTree& tree, const ProgressCheckpoint& checkpoint) {
+    tree.require_current();
+    const auto& image_stage = tree.image_path();
+    std::size_t stage_children = 0U;
+    for (const auto& child : std::filesystem::directory_iterator(tree.stage_path())) {
+        tree.require_current();
+        if (++stage_children != 1U || classic_stage_path(child.path()) != image_stage)
+            throw SecurityError("classic streamed extraction unexpected stage child");
+        const auto image = tree.pin_known(child.path());
+        image.require_current();
+    }
+    if (stage_children != 1U)
+        throw SecurityError("classic streamed extraction missing stage image");
+    std::map<std::filesystem::path, bool> expected;
+    for (const auto& entry : metadata.entries) {
+        const auto relative = join_normalized_path(std::filesystem::path{}, entry.source_path);
+        if (!expected.emplace(relative, entry.directory).second)
+            throw SecurityError("classic streamed extraction duplicate stage role");
+    }
+    std::vector<std::filesystem::path> pending{image_stage};
+    std::size_t seen = 0U;
+    while (!pending.empty()) {
+        const auto directory = std::move(pending.back());
+        pending.pop_back();
+        const auto parent = tree.pin_known(directory);
+        require_streamed_archive_current(archive);
+        parent.require_current();
+        invoke_archive_checkpoint(checkpoint);
+        require_streamed_archive_current(archive);
+        parent.require_current();
+        for (const auto& child : std::filesystem::directory_iterator(parent.path())) {
+            require_streamed_archive_current(archive);
+            parent.require_current();
+            invoke_archive_checkpoint(checkpoint);
+            require_streamed_archive_current(archive);
+            parent.require_current();
+            if (++seen > metadata.entries.size())
+                throw SecurityError("classic streamed extraction extra stage role");
+            auto relative = classic_stage_path(child.path()).lexically_relative(image_stage);
+            relative.make_preferred();
+            const auto admitted = expected.find(relative);
+            if (admitted == expected.end())
+                throw SecurityError("classic streamed extraction foreign stage role");
+            const auto object = inspect_path_object(child.path());
+            if ((admitted->second && object != PathObject::Directory) ||
+                (!admitted->second && object != PathObject::File))
+                throw SecurityError("classic streamed extraction stage role type");
+            if (admitted->second) {
+                const auto admitted_child = tree.pin_known(child.path());
+                admitted_child.require_current();
+                pending.push_back(admitted_child.path());
+            }
+            expected.erase(admitted);
+        }
+    }
+    tree.require_current();
+    if (!expected.empty() || seen != metadata.entries.size())
+        throw SecurityError("classic streamed extraction incomplete stage roster");
+}
+
+std::vector<std::optional<StreamedStageProof>>
+stage_streamed_classic_files(const PinnedSourceFile& archive, const StreamedClassicSession& session,
+                             const std::vector<classic_wim::ClassicStreamedDataBinding>& bindings,
+                             ClassicStageTree& tree, const ProgressCheckpoint& checkpoint) {
+    std::vector<std::optional<StreamedStageProof>> proofs(session.metadata.entries.size());
+    auto work = std::make_unique<classic_wim::ClassicResourceScratch>();
+    std::size_t binding_index = 0U;
+    std::uint64_t expanded = 0U;
+    for (std::size_t i = 0U; i < session.metadata.entries.size(); ++i) {
+        const auto& entry = session.metadata.entries[i];
+        const auto target = tree.path_for(entry.source_path);
+        const auto parent = tree.pin_known(target.parent_path());
+        require_streamed_archive_current(archive);
+        parent.require_current();
+        invoke_archive_checkpoint(checkpoint);
+        require_streamed_archive_current(archive);
+        parent.require_current();
+        if (entry.directory) {
+            tree.create_known(parent, target);
+            continue;
+        }
+        if (binding_index >= bindings.size() || bindings[binding_index].node_index != i + 1U ||
+            expanded > session.metadata.total_file_bytes || entry.size > session.metadata.total_file_bytes - expanded)
+            throw ArchiveError("classic streamed extraction staged binding extent");
+        // Verify exactly one data resource again before reserving any
+        // new private payload path visible to a callback.
+        std::optional<classic_wim::ClassicVerifiedData> data;
+        try {
+            data = classic_wim::collect_classic_streamed_bound_data(
+                session.verified, bindings[binding_index], *work,
+                [&archive](std::uint64_t offset, std::span<classic_wim::Byte> window) {
+                    return archive.exact_read_at(offset, window);
+                },
+                decode_classic_wim_chunk,
+                [&] {
+                    require_streamed_archive_current(archive);
+                    parent.require_current();
+                    invoke_archive_checkpoint(checkpoint);
+                    require_streamed_archive_current(archive);
+                    parent.require_current();
+                },
+                [&] {
+                    require_streamed_archive_current(archive);
+                    parent.require_current();
+                    return true;
+                });
+        } catch (const classic_wim::Refusal& error) {
+            throw ArchiveError(std::string("classic streamed extraction second resource refused: ") + error.what());
+        }
+        if (!data.has_value() || data->body.size() != entry.size)
+            throw ArchiveError("classic streamed extraction staged data extent");
+        proofs[i] = StreamedStageProof{entry.size, data->receipt.digest,
+                                       checked_sha256_bytes(std::as_bytes(std::span(data->body)))};
+        require_streamed_archive_current(archive);
+        parent.require_current();
+        FilePublishTransaction transaction(target);
+        {
+            const ClassicStageDirectory temporary(transaction.staging_path().parent_path());
+            if (!parent.is_prefix_of(temporary) || temporary.path().parent_path() != parent.path())
+                throw SecurityError("classic streamed extraction private stage parent changed");
+            temporary.require_current();
+            ClassicStageWriter output(transaction.staging_path(), entry.size);
+            for (std::size_t copied = 0U; copied < data->body.size();) {
+                require_streamed_archive_current(archive);
+                parent.require_current();
+                temporary.require_current();
+                output.require_current();
+                invoke_archive_checkpoint(checkpoint);
+                require_streamed_archive_current(archive);
+                parent.require_current();
+                temporary.require_current();
+                output.require_current();
+                const auto count = (std::min)(data->body.size() - copied, kCheckedSha256Window);
+                output.append(std::span(data->body).subspan(copied, count));
+                copied += count;
+            }
+            temporary.require_current();
+            output.close();
+            temporary.require_current();
+        }  // Release only the additional temp chain; the reservation still owns its locks.
+        data.reset();
+        require_streamed_archive_current(archive);
+        parent.require_current();
+        transaction.commit_checked_sha256(false, {}, proofs[i]->extent, proofs[i]->strong);
+        expanded += entry.size;
+        ++binding_index;
+    }
+    if (binding_index != bindings.size() || expanded != session.metadata.total_file_bytes)
+        throw ArchiveError("classic streamed extraction staged whole charge");
+    check_streamed_stage_roster(archive, session.metadata, tree, checkpoint);
+    // Independent entire-stage readback before the first destination file.
+    for (std::size_t i = 0U; i < session.metadata.entries.size(); ++i) {
+        const auto& entry = session.metadata.entries[i];
+        if (entry.directory) {
+            if (proofs[i].has_value())
+                throw ArchiveError("classic streamed extraction directory proof mismatch");
+            continue;
+        }
+        if (!proofs[i].has_value() || proofs[i]->extent != entry.size)
+            throw ArchiveError("classic streamed extraction absent or mismatched stage proof");
+        const auto path = tree.path_for(entry.source_path);
+        const auto parent = tree.pin_known(path.parent_path());
+        parent.require_current();
+        const auto staged = pin_source_file(path);
+        check_streamed_stage_file(archive, staged, *proofs[i], parent, checkpoint);
+    }
+    check_streamed_stage_roster(archive, session.metadata, tree, checkpoint);
+    require_streamed_archive_current(archive);
+    return proofs;
+}
+
+void publish_streamed_classic_files(const PinnedSourceFile& archive, const WimMetadata& metadata,
+                                    const std::vector<std::optional<StreamedStageProof>>& proofs,
+                                    const ClassicStageTree& tree, const ExtractionDestination& output,
+                                    const ProgressCheckpoint& checkpoint, const ProgressCallback& progress_callback) {
+    if (proofs.size() != metadata.entries.size())
+        throw ArchiveError("classic streamed extraction publication proof shape");
+    ProgressState progress;
+    progress.start(OperationKind::Extract, metadata.total_file_bytes, metadata.entries.size());
+    for (std::size_t i = 0U; i < metadata.entries.size(); ++i) {
+        const auto& entry = metadata.entries[i];
+        const auto staged_path = tree.path_for(entry.source_path);
+        const auto stage_parent = tree.pin_known(entry.directory ? staged_path : staged_path.parent_path());
+        require_streamed_archive_current(archive);
+        stage_parent.require_current();
+        progress.set_current(entry.output_path);
+        publish_progress(progress, progress_callback);
+        require_streamed_archive_current(archive);
+        stage_parent.require_current();
+        const auto target = safe_join_archive_path(output.directory, entry.output_path, ArchivePathEncoding::Utf8);
+        if (entry.directory) {
+            if (proofs[i].has_value())
+                throw ArchiveError("classic streamed extraction directory publication proof");
+            create_verified_directories(target);
+        } else {
+            if (!proofs[i].has_value() || proofs[i]->extent != entry.size)
+                throw ArchiveError("classic streamed extraction file publication proof");
+            if (archive.refers_to_same_file(target))
+                throw SecurityError("classic streamed extraction target is source archive");
+            const auto staged = pin_source_file(staged_path);
+            FilePublishTransaction transaction(target);
+            {
+                const ClassicStageDirectory temporary(transaction.staging_path().parent_path());
+                if (temporary.path().parent_path() != classic_stage_path(target.parent_path()))
+                    throw SecurityError("classic streamed extraction private final parent changed");
+                temporary.require_current();
+                ClassicStageWriter private_output(transaction.staging_path(), entry.size);
+                check_streamed_stage_file(archive, staged, *proofs[i], stage_parent, checkpoint, &private_output,
+                                          &temporary, &progress, &progress_callback);
+                publish_progress(progress, progress_callback);
+                require_streamed_archive_current(archive);
+                stage_parent.require_current();
+                require_streamed_stage_current(staged, proofs[i]->extent);
+                temporary.require_current();
+                private_output.require_current();
+                private_output.close();
+                temporary.require_current();
+            }  // The reservation retains its own temp and final-parent locks.
+            require_streamed_archive_current(archive);
+            stage_parent.require_current();
+            require_streamed_stage_current(staged, proofs[i]->extent);
+            transaction.commit_checked_sha256(output.overwrite, entry.modified, proofs[i]->extent, proofs[i]->strong);
+        }
+        progress.finish_entry();
+        publish_progress(progress, progress_callback);
+        require_streamed_archive_current(archive);
+        stage_parent.require_current();
     }
 }
 #endif
@@ -945,6 +1501,59 @@ OperationStats publish_wim_restore(const PinnedSourceFile& archive_source, const
     return stats;
 }
 
+#if defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
+OperationStats publish_streamed_classic_restore(const PinnedSourceFile& archive_source,
+                                                const ExtractionDestination& output,
+                                                const StreamedClassicSession& session,
+                                                std::chrono::steady_clock::time_point started,
+                                                const ProgressCheckpoint& validation_checkpoint,
+                                                const ProgressCallback& progress_callback) {
+    std::vector<classic_wim::ClassicStreamedDataBinding> bindings;
+    try {
+        bindings = classic_wim::bind_classic_streamed_data(session.verified);
+    } catch (const classic_wim::Refusal& error) {
+        throw ArchiveError(std::string("classic streamed extraction proof binding refused: ") + error.what());
+    }
+    require_streamed_archive_current(archive_source);
+    auto timestamps = collect_archive_directory_timestamps(session.metadata.entries, output, &WimEntry::output_path,
+                                                           validation_checkpoint);
+    require_streamed_archive_current(archive_source);
+    create_verified_directories(output.directory);
+    const ClassicStageDirectory output_root(output.directory);
+    {
+        output_root.require_current();
+        const auto stage = reserve_wim_stage(output.directory);
+        ClassicStageTree tree(stage.directory, session.metadata.entries.size() + 1U);
+        const auto proofs =
+            stage_streamed_classic_files(archive_source, session, bindings, tree, validation_checkpoint);
+        require_streamed_archive_current(archive_source);
+        tree.require_current();
+        output_root.require_current();
+        publish_streamed_classic_files(archive_source, session.metadata, proofs, tree, output, validation_checkpoint,
+                                       progress_callback);
+    }
+    const auto observer = borrow_archive_progress_callback(std::cref(progress_callback));
+    const auto finishing =
+        make_archive_finishing_checkpoint(observer, session.metadata.total_file_bytes, session.metadata.entries.size());
+    publish_archive_directory_timestamps(output, std::move(timestamps), [&] {
+        require_streamed_archive_current(archive_source);
+        output_root.require_current();
+        invoke_archive_checkpoint(finishing);
+        require_streamed_archive_current(archive_source);
+        output_root.require_current();
+    });
+    require_streamed_archive_current(archive_source);
+    output_root.require_current();
+    OperationStats stats;
+    stats.input_bytes = archive_source.size();
+    stats.output_bytes = session.metadata.total_file_bytes;
+    stats.entries = static_cast<std::uint64_t>(session.metadata.entries.size());
+    stats.gpu_used = false;
+    stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    return stats;
+}
+#endif
+
 #endif
 
 }  // namespace
@@ -957,6 +1566,8 @@ ArchiveInventory inspect_wim_with_backend(const std::filesystem::path& archive_p
                                           const ProgressCheckpoint& checkpoint, WimReadBackend backend) {
 #if defined(_WIN32)
     require_wim_backend(backend);
+    if (backend == WimReadBackend::OriginalClassicStreamedExtractionCandidate)
+        throw ArchiveError("classic streamed WIM extraction candidate supports extraction only");
     if (has_split_wim_extension(archive_path)) {
         throw ArchiveError("split WIM (.swm) inspection is not implemented yet; use a standalone .wim archive");
     }
@@ -1005,6 +1616,8 @@ OperationStats verify_wim_with_backend(const std::filesystem::path& archive_path
                                        const ProgressCallback& progress_callback, WimReadBackend backend) {
 #if defined(_WIN32)
     require_wim_backend(backend);
+    if (backend == WimReadBackend::OriginalClassicStreamedExtractionCandidate)
+        throw ArchiveError("classic streamed WIM extraction candidate supports extraction only");
     if (has_split_wim_extension(archive_path)) {
         throw ArchiveError("split WIM (.swm) verification is not implemented yet; use a standalone .wim archive");
     }
@@ -1078,6 +1691,17 @@ OperationStats extract_wim_in_context_with_backend(const std::filesystem::path& 
     }
     const auto archive_source = pin_source_file(archive_path);
 #if defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
+    if (backend == WimReadBackend::OriginalClassicStreamedExtractionCandidate) {
+        const auto base_checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
+        const ProgressCheckpoint validation_checkpoint = [&] {
+            require_streamed_archive_current(archive_source);
+            invoke_archive_checkpoint(base_checkpoint);
+            require_streamed_archive_current(archive_source);
+        };
+        const auto session = read_streamed_classic_session(archive_source, validation_checkpoint);
+        return publish_streamed_classic_restore(archive_source, output, session, started, validation_checkpoint,
+                                                progress_callback);
+    }
     if (backend == WimReadBackend::OriginalClassicCandidate ||
         backend == WimReadBackend::OriginalClassicUnicodeCandidate) {
         const auto validation_checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));

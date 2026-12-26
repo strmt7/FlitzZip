@@ -15,6 +15,7 @@
 #include <fstream>
 #include <limits>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -561,6 +562,86 @@ HANDLE open_verified_payload(const std::filesystem::path& path) {
     return handle.release();
 }
 
+#if defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
+struct CheckedPayloadIdentity {
+    FILE_ID_INFO id{};
+    FILE_ATTRIBUTE_TAG_INFO attributes{};
+    FILE_BASIC_INFO basic{};
+    FILE_STANDARD_INFO standard{};
+};
+
+CheckedPayloadIdentity checked_payload_identity(HANDLE payload, std::uint64_t expected_bytes) {
+    constexpr DWORD rejected = FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DEVICE |
+                               FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_VIRTUAL | FILE_ATTRIBUTE_RECALL_ON_OPEN |
+                               FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS;
+    CheckedPayloadIdentity out;
+    if (expected_bytes == 0U || expected_bytes > kCheckedSha256Maximum || GetFileType(payload) != FILE_TYPE_DISK ||
+        GetFileInformationByHandleEx(payload, FileIdInfo, &out.id, sizeof(out.id)) == 0 ||
+        GetFileInformationByHandleEx(payload, FileAttributeTagInfo, &out.attributes, sizeof(out.attributes)) == 0 ||
+        GetFileInformationByHandleEx(payload, FileBasicInfo, &out.basic, sizeof(out.basic)) == 0 ||
+        GetFileInformationByHandleEx(payload, FileStandardInfo, &out.standard, sizeof(out.standard)) == 0 ||
+        !std::ranges::any_of(out.id.FileId.Identifier, [](auto byte) { return byte != 0U; }) ||
+        (out.attributes.FileAttributes & rejected) != 0U || out.attributes.ReparseTag != 0U ||
+        out.basic.FileAttributes != out.attributes.FileAttributes || out.standard.Directory ||
+        out.standard.DeletePending || out.standard.NumberOfLinks != 1U || out.standard.EndOfFile.QuadPart <= 0 ||
+        static_cast<std::uint64_t>(out.standard.EndOfFile.QuadPart) != expected_bytes)
+        throw SecurityError("checked publication payload identity or extent refused");
+    return out;
+}
+
+bool same_checked_payload(const CheckedPayloadIdentity& a, const CheckedPayloadIdentity& b) {
+    return a.id.VolumeSerialNumber == b.id.VolumeSerialNumber &&
+           std::ranges::equal(a.id.FileId.Identifier, b.id.FileId.Identifier) &&
+           a.attributes.FileAttributes == b.attributes.FileAttributes &&
+           a.attributes.ReparseTag == b.attributes.ReparseTag &&
+           a.basic.CreationTime.QuadPart == b.basic.CreationTime.QuadPart &&
+           a.basic.LastWriteTime.QuadPart == b.basic.LastWriteTime.QuadPart &&
+           a.basic.ChangeTime.QuadPart == b.basic.ChangeTime.QuadPart &&
+           a.basic.FileAttributes == b.basic.FileAttributes &&
+           a.standard.AllocationSize.QuadPart == b.standard.AllocationSize.QuadPart &&
+           a.standard.EndOfFile.QuadPart == b.standard.EndOfFile.QuadPart &&
+           a.standard.NumberOfLinks == b.standard.NumberOfLinks && a.standard.Directory == b.standard.Directory &&
+           a.standard.DeletePending == b.standard.DeletePending;
+}
+
+void verify_checked_publication_payload(HANDLE payload, std::uint64_t expected_bytes,
+                                        const CheckedSha256Digest& expected_digest) {
+    // open_verified_payload owns this exact single linked file under pinned
+    // parents with no share-write or share-delete. This route assumes its
+    // private owner has not supplied a writable mapping to another party.
+    const auto identity = checked_payload_identity(payload, expected_bytes);
+    const auto repeat = [&]() {
+        if (!same_checked_payload(identity, checked_payload_identity(payload, expected_bytes)))
+            throw SecurityError("checked publication payload changed during read");
+    };
+    LARGE_INTEGER zero{}, position{};
+    if (SetFilePointerEx(payload, zero, &position, FILE_BEGIN) == 0 || position.QuadPart != 0)
+        throw ArchiveError("checked publication payload seek refused");
+    std::array<std::byte, kCheckedSha256Window> buffer{};
+    CheckedSha256Stream hash(expected_bytes);
+    for (std::uint64_t consumed = 0U; consumed < expected_bytes;) {
+        const auto count =
+            static_cast<DWORD>((std::min)(expected_bytes - consumed, static_cast<std::uint64_t>(buffer.size())));
+        DWORD observed = 0U;
+        repeat();
+        if (ReadFile(payload, buffer.data(), count, &observed, nullptr) == 0 || observed != count)
+            throw ArchiveError("checked publication payload read refused");
+        repeat();
+        hash.append(std::span<const std::byte>(buffer).first(count));
+        consumed += count;
+    }
+    std::byte sentinel{};
+    DWORD observed = 0U;
+    if (ReadFile(payload, &sentinel, 1U, &observed, nullptr) == 0 || observed != 0U)
+        throw ArchiveError("checked publication payload EOF refused");
+    repeat();
+    const auto digest = hash.finish();  // Known successful CNG destroy first.
+    repeat();
+    if (digest != expected_digest)
+        throw SecurityError("checked publication payload digest mismatch");
+}
+#endif
+
 // Purpose: Normalize a private read-only payload for the existing writable publication/flush contract.
 // Inputs: `path` is inside the owned quarantine beneath pinned parents; no caller-owned file is permitted.
 // Outputs: Clears only the read-only bit on an ordinary singly-linked staged file, or throws without modifying aliases.
@@ -842,6 +923,36 @@ void FilePublishTransaction::commit(bool overwrite, std::optional<ArchiveTimesta
     cleanup_file_publish_target(temporary_);
     committed_ = true;
 }
+
+#if defined(_WIN32) && defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
+void FilePublishTransaction::commit_checked_sha256(bool overwrite, std::optional<ArchiveTimestamp> modified,
+                                                   std::uint64_t expected_bytes,
+                                                   const CheckedSha256Digest& expected_digest) {
+    if (committed_ || !temporary_.state || !temporary_.state->active ||
+        temporary_.directory != temporary_.state->directory || temporary_.file != temporary_.state->file ||
+        normalized_absolute_path(target_) != temporary_.state->target)
+        throw SecurityError("checked publication target does not match its reservation");
+    {
+        ScopedHandle payload(open_verified_payload(temporary_.file));
+        verify_checked_publication_payload(payload.get(), expected_bytes, expected_digest);
+        // No release or path reopen between the completed checked digest
+        // and the old same-handle flush, timestamp and atomic rename.
+        flush_verified_payload(payload.get());
+        if (modified) {
+            const auto time = archive_file_time(*modified);
+            if (!SetFileTime(payload.get(), nullptr, nullptr, &time)) {
+                const auto error = GetLastError();
+                throw ArchiveError("unable to restore checked file timestamp (Windows error " + std::to_string(error) +
+                                   ")");
+            }
+        }
+        static_cast<void>(temporary_.state->parent_handle());
+        rename_payload_to_pinned_path(payload.get(), temporary_.state->target, overwrite);
+    }
+    cleanup_file_publish_target(temporary_);
+    committed_ = true;
+}
+#endif
 
 DirectoryPublishTransaction::DirectoryPublishTransaction(const std::filesystem::path& destination)
     : destination_(normalized_absolute_path(destination)),

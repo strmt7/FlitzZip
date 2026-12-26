@@ -16,10 +16,9 @@
 #include <vector>
 
 // Original private, bounded classic resource consistency verifier and
-// metadata-only collector. The digest-only route exposes no decoded bytes;
-// the collector returns only one complete private digest-verified metadata
-// body. No file opens, metadata parsing, output path, fallback, wider
-// classic WIM limits or source authentication.
+// closed private metadata/data collectors. The digest-only route exposes no
+// decoded bytes; either collector returns one complete digest-verified body. No file opens, metadata parsing, output
+// path, fallback, wider classic WIM limits or source authentication.
 namespace flitz::research::wim {
 inline constexpr std::size_t kClassicStreamChunk = 32768U;
 inline constexpr std::size_t kClassicStreamOffsetCount = Limits{}.chunks - 1U;
@@ -44,6 +43,7 @@ struct ClassicResourceReceipt {
     std::uint64_t stored_chunks{};
     std::uint64_t raw_windows{};
     std::uint64_t table_windows_per_pass{};
+    friend bool operator==(const ClassicResourceReceipt&, const ClassicResourceReceipt&) = default;
 };
 
 namespace classic_stream_detail {
@@ -125,6 +125,12 @@ struct ClassicVerifiedMetadata {
     std::vector<Byte> body;
     ClassicResourceReceipt receipt;
 };
+inline constexpr std::uint64_t kClassicStreamDataMaximum = UINT64_C(16777216);
+static_assert(kClassicStreamDataMaximum <= static_cast<std::uint64_t>((std::numeric_limits<std::ptrdiff_t>::max)()));
+struct ClassicVerifiedData {
+    std::vector<Byte> body;
+    ClassicResourceReceipt receipt;
+};
 
 namespace classic_stream_detail {
 class ResourceVerifier final {
@@ -145,22 +151,38 @@ class ResourceVerifier final {
             ClassicResourceScratch& work, Reader& reader, Decoder& decoder, Checkpoint& checkpoint,
             PinCheck& still_pinned, std::uint64_t metadata_cap, const Limits& limits) {
         auto result = run(source_extent, resource, codec, chunk_size, expected, work, reader, decoder, checkpoint,
-                          still_pinned, limits, metadata_cap);
-        require(result.metadata.has_value(), "classic stream metadata complete");
-        return {std::move(*result.metadata), result.receipt};
+                          still_pinned, limits, Capture{CaptureKind::metadata, metadata_cap});
+        require(result.body.has_value(), "classic stream metadata complete");
+        return {std::move(*result.body), result.receipt};
+    }
+
+    template <class Reader, class Decoder, class Checkpoint, class PinCheck>
+    [[nodiscard]] static ClassicVerifiedData
+    collect_data(std::uint64_t source_extent, Resource resource, Codec codec, std::uint32_t chunk_size, Hash expected,
+                 ClassicResourceScratch& work, Reader& reader, Decoder& decoder, Checkpoint& checkpoint,
+                 PinCheck& still_pinned, std::uint64_t data_cap, const Limits& limits) {
+        auto result = run(source_extent, resource, codec, chunk_size, expected, work, reader, decoder, checkpoint,
+                          still_pinned, limits, Capture{CaptureKind::one_data_resource, data_cap});
+        require(result.body.has_value(), "classic stream data complete");
+        return {std::move(*result.body), result.receipt};
     }
 
   private:
+    enum class CaptureKind : std::uint8_t { metadata, one_data_resource };
+    struct Capture {
+        CaptureKind kind;
+        std::uint64_t cap;
+    };
     struct Result {
         ClassicResourceReceipt receipt;
-        std::optional<std::vector<Byte>> metadata;
+        std::optional<std::vector<Byte>> body;
     };
 
     template <class Reader, class Decoder, class Checkpoint, class PinCheck>
     [[nodiscard]] static Result run(std::uint64_t source_extent, Resource resource, Codec codec,
                                     std::uint32_t chunk_size, Hash expected, ClassicResourceScratch& work,
                                     Reader& reader, Decoder& decoder, Checkpoint& checkpoint, PinCheck& still_pinned,
-                                    const Limits& limits, std::optional<std::uint64_t> metadata_cap) {
+                                    const Limits& limits, std::optional<Capture> capture) {
         check_limits(limits);
         require((resource.flags & static_cast<Byte>(~6U)) == 0U, "classic stream resource flags");
         require(resource.logical != 0U && resource.stored.size != 0U && resource.logical <= limits.logical_resource,
@@ -176,11 +198,25 @@ class ResourceVerifier final {
             plan = geometry(resource, codec, chunk_size, limits);
         else
             require(resource.stored.size == resource.logical, "classic stream raw extent");
-        if (metadata_cap.has_value()) {
-            require((resource.flags == 2U || resource.flags == 6U) && *metadata_cap <= kClassicStreamMetadataMaximum &&
-                        resource.logical <= *metadata_cap &&
-                        resource.logical <= static_cast<std::uint64_t>((std::numeric_limits<std::size_t>::max)()),
-                    "classic stream metadata budget");
+        if (capture.has_value()) {
+            const auto admitted_size =
+                resource.logical <= capture->cap &&
+                resource.logical <= static_cast<std::uint64_t>((std::numeric_limits<std::size_t>::max)());
+            if (capture->kind == CaptureKind::metadata) {
+                require((resource.flags == 2U || resource.flags == 6U) &&
+                            capture->cap <= kClassicStreamMetadataMaximum && admitted_size,
+                        "classic stream metadata budget");
+            } else {
+                require(capture->kind == CaptureKind::one_data_resource &&
+                            (resource.flags == 0U || resource.flags == 4U) &&
+                            capture->cap <= kClassicStreamDataMaximum && admitted_size,
+                        "classic stream data budget");
+                // Raw data in a compressed archive still belongs to the exact
+                // admitted archive codec/chunk pair, not a caller fallback.
+                require((codec == Codec::none && chunk_size == 0U) ||
+                            ((codec == Codec::xpress || codec == Codec::lzx) && chunk_size == kClassicStreamChunk),
+                        "classic stream data codec and chunk");
+            }
         }
         const auto pin = [&]() { require(std::invoke(still_pinned), "classic stream source continuity"); };
         const auto checked_checkpoint = [&]() {
@@ -199,18 +235,21 @@ class ResourceVerifier final {
         };
         pin();
         // Disengaged on the existing digest-only path: no collector allocation
-        // or callback. Metadata bytes remain private until the complete digest.
-        std::optional<std::vector<Byte>> metadata;
+        // or callback. Captured bytes remain private until the complete digest.
+        std::optional<std::vector<Byte>> body;
         std::size_t captured = 0U;
-        if (metadata_cap.has_value())
-            metadata.emplace(static_cast<std::size_t>(resource.logical));
+        if (capture.has_value())
+            body.emplace(static_cast<std::size_t>(resource.logical));
+        const bool data_capture = capture.has_value() && capture->kind == CaptureKind::one_data_resource;
+        const auto window_error = data_capture ? "classic stream data window" : "classic stream metadata window";
+        const auto complete_error = data_capture ? "classic stream data complete" : "classic stream metadata complete";
         const auto collect_window = [&](std::uint64_t at, View window) {
-            if (!metadata.has_value())
+            if (!body.has_value())
                 return;
-            require(!window.empty() && at == captured && captured <= metadata->size() &&
-                        window.size() <= metadata->size() - captured,
-                    "classic stream metadata window");
-            std::ranges::copy(window, metadata->begin() + static_cast<std::ptrdiff_t>(captured));
+            require(!window.empty() && at == captured && captured <= body->size() &&
+                        window.size() <= body->size() - captured,
+                    window_error);
+            std::ranges::copy(window, body->begin() + static_cast<std::ptrdiff_t>(captured));
             captured += window.size();
         };
         ClassicResourceReceipt result{.digest = {},
@@ -222,11 +261,11 @@ class ResourceVerifier final {
                                       .raw_windows = 0U,
                                       .table_windows_per_pass = 0U};
         if (!compressed) {
-            if (metadata.has_value()) {
+            if (body.has_value()) {
                 const auto capturing_read = [&](std::uint64_t offset, std::span<Byte> window) -> std::size_t {
                     const auto got = checked_read(offset, window);
                     if (got == window.size()) {
-                        require(offset >= resource.stored.offset, "classic stream metadata window");
+                        require(offset >= resource.stored.offset, window_error);
                         collect_window(offset - resource.stored.offset, View(window));
                     }
                     return got;
@@ -282,9 +321,9 @@ class ResourceVerifier final {
         }
         pin();
         require(result.digest == expected, "classic stream resource digest mismatch");
-        if (metadata.has_value())
-            require(captured == metadata->size() && result.logical == captured, "classic stream metadata complete");
-        return {result, std::move(metadata)};
+        if (body.has_value())
+            require(captured == body->size() && result.logical == captured, complete_error);
+        return {result, std::move(body)};
     }
 };
 }  // namespace classic_stream_detail
@@ -315,5 +354,23 @@ collect_classic_metadata_read_at(std::uint64_t source_extent, Resource resource,
     return classic_stream_detail::ResourceVerifier::collect(source_extent, resource, codec, chunk_size, expected, work,
                                                             reader, decoder, checkpoint, still_pinned, metadata_cap,
                                                             limits);
+}
+
+// Closed one-data-resource collector for the separate explicit engineering
+// extraction profile. A caller may only narrow its independent 16 MiB cap.
+// No output or arbitrary consumer is invoked before the complete legacy digest.
+template <class Reader, class Decoder, class Checkpoint, class PinCheck>
+    requires std::same_as<std::invoke_result_t<Reader&, std::uint64_t, std::span<Byte>>, std::size_t> &&
+             std::same_as<std::invoke_result_t<Decoder&, Codec, View, std::span<Byte>>, bool> &&
+             std::same_as<std::invoke_result_t<Checkpoint&>, void> &&
+             std::same_as<std::invoke_result_t<PinCheck&>, bool>
+[[nodiscard]] ClassicVerifiedData
+collect_classic_data_read_at(std::uint64_t source_extent, Resource resource, Codec codec, std::uint32_t chunk_size,
+                             Hash expected, ClassicResourceScratch& work, Reader&& reader, Decoder&& decoder,
+                             Checkpoint&& checkpoint, PinCheck&& still_pinned, std::uint64_t data_cap,
+                             Limits limits = {}) {
+    return classic_stream_detail::ResourceVerifier::collect_data(source_extent, resource, codec, chunk_size, expected,
+                                                                 work, reader, decoder, checkpoint, still_pinned,
+                                                                 data_cap, limits);
 }
 }  // namespace flitz::research::wim
