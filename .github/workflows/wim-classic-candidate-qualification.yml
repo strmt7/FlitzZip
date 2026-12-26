@@ -185,10 +185,11 @@ jobs:
             }
             if ($name -ceq 'wim_classic_streamed_ordinary_attributes_payload_candidate' -and
                 @($lines | Where-Object { $_ -ceq (
-                    'FLITZ_WIM_ORDINARY_ATTRIBUTES_PAYLOAD_NATIVE positive=4 inspect=4 verify=4 restore=4 entries=4 ' +
-                    'expanded=32 prior_unicode=1 prior_refused=9 inspect_refused=27 verify_refused=27 extract_refused=27 ' +
-                    'sentinel_refused=27 no_complete=27 held=20 retired=39 attrs_observed=4 cancelled=4 ' +
-                    'cancel_held=4 private_held=2 overwrite=2 borrowed=1 swapped=1 apply=NO') }).Count -ne 1) {
+                    'FLITZ_WIM_ORDINARY_ATTRIBUTES_PAYLOAD_NATIVE positive=4 inspect=4 verify=4 restore=4 fresh_restore=4 ' +
+                    'existing_skip=4 entries=4 expanded=32 prior_unicode=1 prior_refused=9 inspect_refused=27 ' +
+                    'verify_refused=27 extract_refused=27 sentinel_refused=27 no_complete=27 held=20 retired=43 ' +
+                    'attrs_observed=4 fresh_attrs=4 cancelled=4 cancel_held=4 private_held=2 overwrite=2 borrowed=1 ' +
+                    'swapped=1 apply=NO') }).Count -ne 1) {
               throw 'HOLD: exact native ordinary-attribute payload receipt missing.'
             }
             $current = Get-Item -LiteralPath $exe.FullName

@@ -2157,7 +2157,21 @@ TEST_CASE(wim_classic_streamed_ordinary_attributes_payload_candidate) {
             REQUIRE_EQ(member.size, i < 2U ? 0U : 16U);
         }
     };
-    const auto check_output = [&](const std::filesystem::path& output) {
+    enum class TimeRoute : unsigned { ExistingNoOverwrite, FreshNoOverwrite, PriorUnicode, Overwrite, Borrowed };
+    const auto require_payload_time = [&](std::uint64_t observed, bool archived, std::string_view variant,
+                                          TimeRoute route, std::size_t node, std::string_view phase) {
+        if ((observed == fixture_time) != archived) {
+            std::cerr << "FLITZ_WIM_ORDINARY_ATTRIBUTES_PAYLOAD_TIME_HOLD variant=" << variant
+                      << " route=" << static_cast<unsigned>(route) << " node=" << node << " phase=" << phase
+                      << " expected_relation=" << (archived ? "ARCHIVED" : "NOT_FORCED") << " actual_ticks=" << observed
+                      << " archived_ticks=" << fixture_time << '\n';
+        }
+        if (archived)
+            REQUIRE_EQ(observed, fixture_time);
+        else
+            REQUIRE_TRUE(observed != fixture_time);
+    };
+    const auto check_output = [&](const std::filesystem::path& output, std::string_view variant, TimeRoute route) {
         REQUIRE_TRUE(std::filesystem::is_directory(output / folder));
         REQUIRE_EQ(read_small_classic_file(output / empty_name, 0U), "");
         REQUIRE_EQ(read_small_classic_file(output / repeat_name, plain.size()), plain);
@@ -2169,9 +2183,17 @@ TEST_CASE(wim_classic_streamed_ordinary_attributes_payload_candidate) {
         REQUIRE_TRUE(!first.refers_to_same_file(output / nested));
         REQUIRE_TRUE(!second.refers_to_same_file(output / nested));
         first.require_held_empty_eof();
-        for (const auto& path : {folder, empty_name, repeat_name, nested})
-            REQUIRE_EQ(classic_modified_ticks(output / path), fixture_time);
-        REQUIRE_TRUE(classic_modified_ticks(output) != fixture_time);
+        // Direct no-overwrite deliberately skips an already existing
+        // directory's archived date; child creation may update its date
+        // naturally. Every regular file always retains exact archived time.
+        std::size_t node = 0U;
+        for (const auto& path : {folder, empty_name, repeat_name, nested}) {
+            const bool archived = node != 0U || route != TimeRoute::ExistingNoOverwrite;
+            require_payload_time(classic_modified_ticks(output / path), archived, variant, route, node, "after");
+            ++node;
+        }
+        REQUIRE_EQ(node, 4U);
+        require_payload_time(classic_modified_ticks(output), false, variant, route, node, "after");
         // Do not infer identity of OS-generated ARCHIVE/NORMAL or inherited
         // access attributes. The specific archived hidden/readonly bits must
         // not be applied to the newly emitted ordinary files.
@@ -2200,6 +2222,7 @@ TEST_CASE(wim_classic_streamed_ordinary_attributes_payload_candidate) {
     std::size_t positive = 0U, inspected = 0U, verified = 0U, restored = 0U, prior_positive = 0U, prior_refused = 0U;
     std::size_t refused_archives = 0U, inspect_refused = 0U, verify_refused = 0U, extract_refused = 0U;
     std::size_t sentinel_refused = 0U, no_complete = 0U, held = 0U, retired = 0U, attrs_observed = 0U;
+    std::size_t existing_skipped = 0U, fresh_restored = 0U, fresh_attrs_observed = 0U;
     for (const auto& row : f::kCases) {
         const auto body = make_variant(row);
         const auto archive = root / (std::string(row.name) + "-payload.wim");
@@ -2252,6 +2275,8 @@ TEST_CASE(wim_classic_streamed_ordinary_attributes_payload_candidate) {
             const auto dir_flags = flags_of(output / folder) & observed_mask;
             REQUIRE_EQ(root_flags & FILE_ATTRIBUTE_HIDDEN, 0U);
             REQUIRE_EQ(dir_flags & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM), 0U);
+            require_payload_time(classic_modified_ticks(output / folder), false, row.name,
+                                 TimeRoute::ExistingNoOverwrite, 0U, "before");
             std::size_t validation = 0U;
             bool publication = false;
             std::uint64_t last_bytes = 0U, last_entries = 0U;
@@ -2280,17 +2305,33 @@ TEST_CASE(wim_classic_streamed_ordinary_attributes_payload_candidate) {
             REQUIRE_TRUE(validation > 0U && publication);
             REQUIRE_EQ(last_bytes, 32U);
             REQUIRE_EQ(last_entries, 4U);
-            check_output(output);
+            check_output(output, row.name, TimeRoute::ExistingNoOverwrite);
             REQUIRE_EQ(flags_of(output) & observed_mask, root_flags);
             REQUIRE_EQ(flags_of(output / folder) & observed_mask, dir_flags);
             ++attrs_observed;
+            ++existing_skipped;
             ++restored;
+            write_released(archive);
+            ++retired;
+
+            // Separately admit a completely fresh direct no-overwrite
+            // destination. The directory now must receive its archived time,
+            // just like all three regular files. Do not silently drop the
+            // original exact-time assertion on the existing test route.
+            const auto fresh_output = root / (std::string(row.name) + "-fresh-payload");
+            REQUIRE_TRUE(!std::filesystem::exists(fresh_output));
+            check_stats(flitzzip::extract_wim_with_backend(archive, fresh_output, false, {}, payload));
+            check_output(fresh_output, row.name, TimeRoute::FreshNoOverwrite);
+            REQUIRE_EQ(flags_of(fresh_output) & FILE_ATTRIBUTE_HIDDEN, 0U);
+            REQUIRE_EQ(flags_of(fresh_output / folder) & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM), 0U);
+            ++fresh_attrs_observed;
+            ++fresh_restored;
             if (row.old_reason == "PASS") {
                 check_inventory(flitzzip::inspect_wim_with_backend(archive, {}, prior_read));
                 check_stats(flitzzip::verify_wim_with_backend(archive, {}, prior_read));
                 const auto old_output = root / "prior-unicode-payload";
                 check_stats(flitzzip::extract_wim_with_backend(archive, old_output, false, {}, prior_extract));
-                check_output(old_output);
+                check_output(old_output, row.name, TimeRoute::PriorUnicode);
                 ++prior_positive;
             } else {
                 const auto reason = std::string(content_refusal) + std::string(row.old_reason);
@@ -2355,7 +2396,7 @@ TEST_CASE(wim_classic_streamed_ordinary_attributes_payload_candidate) {
     write_released(baseline);
     ++retired;
     check_stats(flitzzip::extract_wim_with_backend(baseline, overwrite_out, true, {}, payload));
-    check_output(overwrite_out);
+    check_output(overwrite_out, "baseline", TimeRoute::Overwrite);
     write_released(baseline);
     ++retired;
 
@@ -2448,7 +2489,7 @@ TEST_CASE(wim_classic_streamed_ordinary_attributes_payload_candidate) {
         },
         payload));
     REQUIRE_TRUE(changed_borrow);
-    check_output(snapshot_out);
+    check_output(snapshot_out, "baseline", TimeRoute::Borrowed);
     preserved(outside);
     write_released(baseline);
     ++retired;
@@ -2492,16 +2533,20 @@ TEST_CASE(wim_classic_streamed_ordinary_attributes_payload_candidate) {
     REQUIRE_EQ(sentinel_refused, 27U);
     REQUIRE_EQ(no_complete, 27U);
     REQUIRE_EQ(held, 20U);
-    REQUIRE_EQ(retired, 39U);
+    REQUIRE_EQ(retired, 43U);
     REQUIRE_EQ(attrs_observed, 4U);
+    REQUIRE_EQ(existing_skipped, 4U);
+    REQUIRE_EQ(fresh_restored, 4U);
+    REQUIRE_EQ(fresh_attrs_observed, 4U);
     REQUIRE_EQ(cancelled, 4U);
     REQUIRE_EQ(cancel_held, 4U);
     REQUIRE_EQ(private_held, 2U);
     REQUIRE_EQ(forbidden_callbacks, 0U);
-    std::cout << "FLITZ_WIM_ORDINARY_ATTRIBUTES_PAYLOAD_NATIVE positive=4 inspect=4 verify=4 restore=4 entries=4 "
-                 "expanded=32 prior_unicode=1 prior_refused=9 inspect_refused=27 verify_refused=27 extract_refused=27 "
-                 "sentinel_refused=27 no_complete=27 held=20 retired=39 attrs_observed=4 cancelled=4 "
-                 "cancel_held=4 private_held=2 overwrite=2 borrowed=1 swapped=1 apply=NO\n";
+    std::cout << "FLITZ_WIM_ORDINARY_ATTRIBUTES_PAYLOAD_NATIVE positive=4 inspect=4 verify=4 restore=4 fresh_restore=4 "
+                 "existing_skip=4 entries=4 expanded=32 prior_unicode=1 prior_refused=9 inspect_refused=27 "
+                 "verify_refused=27 extract_refused=27 sentinel_refused=27 no_complete=27 held=20 retired=43 "
+                 "attrs_observed=4 fresh_attrs=4 cancelled=4 cancel_held=4 private_held=2 overwrite=2 borrowed=1 "
+                 "swapped=1 apply=NO\n";
 #else
     require_archive_refusal([&] { (void)flitzzip::inspect_wim_with_backend(missing, checkpoint, payload); },
                             "classic WIM candidate is not built");
