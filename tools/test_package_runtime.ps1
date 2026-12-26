@@ -19,19 +19,28 @@ function Test-LegacyInstallGraphAdmission {
     $baseline = @(
         'FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE:BOOL=OFF',
         'FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING:BOOL=ON',
-        'FLITZZIP_CONFIGURED_WIM_GRAPH_PROFILE:INTERNAL=legacy'
+        '_FLITZZIP_CONFIGURED_WIM_GRAPH_PROFILE:INTERNAL=legacy'
     )
     Assert-FlitzZipLegacyInstallGraph -CacheLines ($baseline + 'UNRELATED:BOOL=ON')
+    $realistic = @('# This is the CMakeCache file.', '', '// unrelated cache documentation',
+        $baseline[0], '', $baseline[1], '// graph profile', $baseline[2], '', 'UNRELATED:BOOL=ON', '')
+    Assert-FlitzZipLegacyInstallGraph -CacheLines $realistic
     foreach ($case in @(
         @{ rows = @() },
+        @{ rows = @('', '', '') },
+        @{ rows = @($baseline[0], $baseline[1], 'FLITZZIP_CONFIGURED_WIM_GRAPH_PROFILE:INTERNAL=legacy') },
+        @{ rows = @($baseline + 'FLITZZIP_CONFIGURED_WIM_GRAPH_PROFILE:INTERNAL=legacy') },
+        @{ rows = @($baseline + '  "FLITZZIP_CONFIGURED_WIM_GRAPH_PROFILE":INTERNAL=legacy') },
+        @{ rows = @($baseline + 'flitzzip_configured_wim_graph_profile=legacy') },
+        @{ rows = @('# This is the CMakeCache file.', '', '// unrelated cache documentation', 'UNRELATED:BOOL=ON', '') },
         @{ rows = @($baseline[0], $baseline[1]) },
         @{ rows = @('FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE:BOOL=ON', $baseline[1], $baseline[2]) },
         @{ rows = @($baseline[0], 'FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING:BOOL=OFF', $baseline[2]) },
-        @{ rows = @($baseline[0], $baseline[1], 'FLITZZIP_CONFIGURED_WIM_GRAPH_PROFILE:INTERNAL=original-only') },
+        @{ rows = @($baseline[0], $baseline[1], '_FLITZZIP_CONFIGURED_WIM_GRAPH_PROFILE:INTERNAL=original-only') },
         @{ rows = @($baseline + $baseline[1]) },
         @{ rows = @($baseline + 'flitzzip_build_legacy_wimlib_engineering:BOOL=ON') },
         @{ rows = @($baseline + '  FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE:BOOL=ON') },
-        @{ rows = @($baseline + '"FLITZZIP_CONFIGURED_WIM_GRAPH_PROFILE":INTERNAL=original-only') },
+        @{ rows = @($baseline + '"_FLITZZIP_CONFIGURED_WIM_GRAPH_PROFILE":INTERNAL=original-only') },
         @{ rows = @($baseline + 'FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING=OFF') },
         @{ rows = @($baseline[0], 'FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING:STRING=ON', $baseline[2]) }
     )) {
