@@ -360,6 +360,11 @@ class ZipClangCpuAdmissionTests(unittest.TestCase):
         self.assertTrue(calibration.pulse_context(env, head))
         current = {**env, "ANALYSIS_SELECTION": "bzip-recheck01", "GITHUB_JOB": "qualify-linux-cpu-bzip-recheck1"}
         self.assertTrue(calibration.pulse_context(current, head))
+        newest = {**env, "ANALYSIS_SELECTION": "bzip-recheck02", "GITHUB_JOB": "qualify-linux-cpu-bzip-recheck2"}
+        self.assertTrue(calibration.pulse_context(newest, head))
+        for wrong in ("qualify-linux-cpu-bzip-recheck0", "qualify-linux-cpu-bzip-recheck1", "qualify-linux-cpu-shard0"):
+            with self.subTest(wrong=wrong), self.assertRaises(calibration.CalibrationHold):
+                calibration.pulse_context({**newest, "GITHUB_JOB": wrong}, head)
         self.assertEqual(
             calibration.pulse_route(current),
             (
@@ -482,18 +487,50 @@ class ZipClangCpuAdmissionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 actor.bzip_recheck_roles(rows, indices, changed, root)
 
+    def test_fixed_shard_job_identity_joins_calibration_route_and_event(self):
+        routes = (
+            ("shard00", "qualify-linux-cpu-shard0"),
+            ("bzip-recheck00", "qualify-linux-cpu-bzip-recheck0"),
+            ("bzip-recheck01", "qualify-linux-cpu-bzip-recheck1"),
+            ("bzip-recheck02", "qualify-linux-cpu-bzip-recheck2"),
+        )
+        for selection, job in routes:
+            with self.subTest(selection=selection):
+                self.assertEqual(actor.fixed_shard_job(selection, "push", job), job)
+                self.assertEqual(calibration.pulse_route({"ANALYSIS_SELECTION": selection})[2], job)
+            for wrong_job in [value for other, value in routes if other != selection] + [None, False, "foreign"]:
+                with self.subTest(selection=selection, wrong_job=wrong_job), self.assertRaises(ValueError):
+                    actor.fixed_shard_job(selection, "push", wrong_job)
+            for event in ("workflow_dispatch", "", False, None):
+                with self.subTest(selection=selection, event=event), self.assertRaises(ValueError):
+                    actor.fixed_shard_job(selection, event, job)
+        for selection in ("off", "all", "bzip-recheck03", "", False, None, 2):
+            with self.subTest(selection=selection), self.assertRaises(ValueError):
+                actor.fixed_shard_job(selection, "push", "qualify-linux-cpu-bzip-recheck2")
+        self.assertEqual(
+            calibration.pulse_route({"ANALYSIS_SELECTION": "bzip-recheck02"}),
+            (
+                "b70bbec894f236550238520765609767ad7a34cb",
+                "dd52c688fef2772e7e558833e6655c8551fd8e56",
+                "qualify-linux-cpu-bzip-recheck2",
+            ),
+        )
+
     def test_analysis_indices_joins_exact_closed_selection_and_measured_row_count(self):
         fixed = tuple(range(17))
         self.assertEqual(actor.analysis_indices("shard00", fixed, 272), fixed)
         self.assertEqual(actor.analysis_indices("bzip-recheck00", fixed, 273), fixed)
         self.assertEqual(actor.analysis_indices("bzip-recheck01", fixed, 273), fixed)
+        self.assertEqual(actor.analysis_indices("bzip-recheck02", fixed, 273), fixed)
         self.assertEqual(actor.shard_indices("bzip-recheck01", (14, 13, 273, 271, 796, 18)), fixed)
+        self.assertEqual(actor.shard_indices("bzip-recheck02", (14, 13, 273, 271, 796, 18)), fixed)
         self.assertEqual(tuple(actor.analysis_indices("all", None, 273)), tuple(range(273)))
         for selection, indices, count in (
             ("shard00", fixed, 273),
             ("bzip-recheck00", fixed, 272),
             ("bzip-recheck00", fixed, 274),
-            ("bzip-recheck02", fixed, 273),
+            ("bzip-recheck03", fixed, 273),
+            ("bzip-recheck02", fixed, 272),
             ("bzip-recheck01", fixed, 272),
             ("all", fixed, 273),
             ("shard00", None, 272),
