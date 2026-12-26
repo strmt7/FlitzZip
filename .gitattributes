@@ -45,3 +45,6 @@ third_party/zstd/LICENSE text eol=lf
 third_party/upstream/zstd/**/SHA256SUMS text eol=lf
 
 .github/requirements/semgrep-security3-qualification.json text eol=lf
+
+# Original LF GPU research shader exact LF source bytes.
+tools/research/original_codec_reference/lf_gpu_shape_shader.hlsl text eol=lf

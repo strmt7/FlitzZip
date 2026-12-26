@@ -745,3 +745,7 @@ independently applicable terms, technical standards and interfaces, third-party 
 dependencies remain unchanged. The bounded research inventories do not apply attributes or ACLs,
 publish restored files, establish full WIM/ESD compatibility, activate a default product route,
 determine combined-work title, or qualify commercial or retail distribution.
+
+### Original LF dispatch-ledger and shader source research
+
+Only newly authored, copyrightable original expression owned by Efstratios Mitridis in the exact separate `tools/research/original_codec_reference/lf_gpu_dispatch_ledger.hpp`, `tools/research/original_codec_reference/lf_gpu_dispatch_ledger_tests.cpp` and `tools/research/original_codec_reference/lf_gpu_shape_shader.hlsl` paths is designated under `LICENSES/Flitz-Noncommercial-1.0.txt`. Existing scalar and GPU-shaped CPU LF references, prior sorter, standard algorithms/interfaces, dependencies, third-party notices, historical grants and independently applicable publisher/compiler/SDK terms remain unchanged. The portable authority model and uncompiled shader source do not establish device, loader, validator, runtime, performance, combined-work title or retail/commercial/Store rights. No archive format, method, selected backend, product default, installer or release is changed.
