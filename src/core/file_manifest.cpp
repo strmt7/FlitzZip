@@ -511,6 +511,96 @@ std::size_t PinnedSourceFile::exact_read_at(std::uint64_t offset, std::span<std:
 #endif
 }
 
+#if defined(_WIN32) && defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
+void PinnedSourceFile::require_held_empty_eof() const {
+    if (size_ != 0U)
+        throw SecurityError("held empty source extent refused");
+    require_held_source_current();
+    const auto& state = *lock_.state_;
+    if (state.handles.size() > 513U)
+        throw SecurityError("held empty source parent chain bound");
+    const auto fixed_root = [&]() {
+        const auto root = windows_regular_path(path_).root_path().native();
+        const auto letter = [](wchar_t ch) { return (ch >= L'A' && ch <= L'Z') || (ch >= L'a' && ch <= L'z'); };
+        if (root.size() != 3U || !letter(root[0]) || root[1] != L':' || root[2] != L'\\' ||
+            GetDriveTypeW(root.c_str()) != DRIVE_FIXED)
+            throw SecurityError("held empty source fixed drive refused");
+        return root;
+    };
+    const auto root = fixed_root();
+
+    // Parent roles are the original no-delete held directory handles. Only
+    // their identity, type and ordinary attributes are compared; directory
+    // times and allocation can legitimately change independently of this file.
+    struct Identity {
+        std::uint64_t volume{};
+        std::array<std::uint8_t, 16U> id{};
+        DWORD attributes{};
+        DWORD reparse_tag{};
+        std::int64_t created{}, written{}, changed{}, allocation{};
+        std::uint32_t links{};
+        bool operator==(const Identity&) const = default;
+    };
+    constexpr DWORD rejected = FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DEVICE | FILE_ATTRIBUTE_OFFLINE |
+                               FILE_ATTRIBUTE_VIRTUAL | FILE_ATTRIBUTE_RECALL_ON_OPEN |
+                               FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS;
+    const auto observe = [&](HANDLE handle, bool directory) {
+        FILE_ID_INFO id{};
+        FILE_ATTRIBUTE_TAG_INFO tag{};
+        FILE_STANDARD_INFO standard{};
+        if (GetFileType(handle) != FILE_TYPE_DISK ||
+            GetFileInformationByHandleEx(handle, FileIdInfo, &id, sizeof(id)) == 0 ||
+            GetFileInformationByHandleEx(handle, FileAttributeTagInfo, &tag, sizeof(tag)) == 0 ||
+            GetFileInformationByHandleEx(handle, FileStandardInfo, &standard, sizeof(standard)) == 0 ||
+            id.VolumeSerialNumber == 0U || tag.ReparseTag != 0U || (tag.FileAttributes & rejected) != 0U ||
+            ((tag.FileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0U) != directory ||
+            (standard.Directory != FALSE) != directory || standard.DeletePending != FALSE)
+            throw SecurityError("held empty source identity or type refused");
+        Identity result{};
+        result.volume = id.VolumeSerialNumber;
+        std::copy_n(id.FileId.Identifier, result.id.size(), result.id.begin());
+        if (std::ranges::all_of(result.id, [](auto byte) { return byte == 0U; }))
+            throw SecurityError("held empty source identifier refused");
+        result.attributes = tag.FileAttributes;
+        result.reparse_tag = tag.ReparseTag;
+        if (!directory) {
+            FILE_BASIC_INFO basic{};
+            if (GetFileInformationByHandleEx(handle, FileBasicInfo, &basic, sizeof(basic)) == 0 ||
+                basic.FileAttributes != tag.FileAttributes || standard.NumberOfLinks != 1U ||
+                standard.EndOfFile.QuadPart != 0 || standard.AllocationSize.QuadPart < 0)
+                throw SecurityError("held empty source regular single-link extent refused");
+            result.created = basic.CreationTime.QuadPart;
+            result.written = basic.LastWriteTime.QuadPart;
+            result.changed = basic.ChangeTime.QuadPart;
+            result.allocation = standard.AllocationSize.QuadPart;
+            result.links = standard.NumberOfLinks;
+        }
+        return result;
+    };
+    const auto snapshot = [&]() {
+        std::vector<Identity> result;
+        result.reserve(state.handles.size());
+        for (std::size_t i = 0U; i < state.handles.size(); ++i)
+            result.push_back(observe(state.handles[i].get(), i != state.final_file_index));
+        if (!std::ranges::all_of(result, [&](const auto& role) { return role.volume == result.front().volume; }))
+            throw SecurityError("held empty source crossed held volume");
+        return result;
+    };
+    const auto before = snapshot();
+    const auto handle = state.handles[state.final_file_index].get();
+    LARGE_INTEGER zero{}, position{};
+    if (SetFilePointerEx(handle, zero, &position, FILE_BEGIN) == 0 || position.QuadPart != 0)
+        throw SecurityError("held empty source read position refused");
+    std::uint8_t sentinel = 0xa5U;
+    DWORD count = MAXDWORD;
+    if (ReadFile(handle, &sentinel, 1U, &count, nullptr) == 0 || count != 0U || sentinel != 0xa5U)
+        throw SecurityError("held empty source EOF refused");
+    require_held_source_current();
+    if (fixed_root() != root || snapshot() != before)
+        throw SecurityError("held empty source identity changed");
+}
+#endif
+
 bool PinnedSourceFile::refers_to_same_file(const std::filesystem::path& target) const {
     if (!lock_.state_) {
         throw SecurityError("source session is no longer active");
