@@ -1,0 +1,482 @@
+name: "FlitzZip protected ShellCheck inert ELF and package metadata"
+
+"on":
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/flitz-shellcheck-elf-package-metadata.yml"
+
+permissions: {}
+
+concurrency:
+  group: flitz-shellcheck-elf-package-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  shellcheck-elf:
+    name: "Protected ShellCheck ELF and package metadata only"
+    if: >-
+      github.event_name == 'push' &&
+      github.repository == 'strmt7/FlitzZip' &&
+      github.event.repository.private == false &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      github.ref == 'refs/heads/main' &&
+      github.event.before == 'c436821d0bbbc3d293e2d44f5a3afaad46c39d9d' &&
+      github.event.after == github.sha
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Observe fixed held ShellCheck bytes and nominal ELF/package metadata
+        shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
+        working-directory: /
+        env:
+          EXPECTED_MAIN: ${{ github.sha }}
+          EXPECTED_PARENT: ${{ github.event.before }}
+          LD_LIBRARY_PATH: ''
+          LD_PRELOAD: ''
+          LD_AUDIT: ''
+          BASH_ENV: ''
+          ENV: ''
+        run: |
+          set -euo pipefail
+          set +x
+          umask 077
+          hold(){ printf 'FLITZ_SHELLCHECK_ELF_OUTER HOLD phase=%s successor=NO\n' "$1"; exit 78; }
+          [[ -z "$LD_LIBRARY_PATH$LD_PRELOAD$LD_AUDIT$BASH_ENV$ENV" ]] || hold loader
+          unset LD_LIBRARY_PATH LD_PRELOAD LD_AUDIT BASH_ENV ENV PYTHONPATH PYTHONHOME PYTHONUSERBASE SSLKEYLOGFILE
+          lds=("${!LD_@}")
+          (( ${#lds[@]} == 0 )) || hold loader
+          export PATH=/usr/bin:/bin
+          [[ "$ImageOS" == ubuntu26 && "$ImageVersion" == 20261214.36.1 &&
+             "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted && "$RUNNER_OS" == Linux && "$RUNNER_ARCH" == X64 &&
+             "$GITHUB_REPOSITORY" == strmt7/FlitzZip && "$GITHUB_REF" == refs/heads/main &&
+             "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
+             "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/flitz-shellcheck-elf-package-metadata.yml@refs/heads/main &&
+             "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
+             "$EXPECTED_PARENT" == c436821d0bbbc3d293e2d44f5a3afaad46c39d9d ]] || hold provider
+          protected(){
+            local p="$1" u m n
+            [[ "$p" == /usr/* && -f "$p" && ! -L "$p" ]] || hold stock
+            read -r u m n < <(/usr/bin/gnustat -c '%u %a %h' -- "$p") || hold stock
+            [[ "$u" == 0 && "$n" == 1 && "$m" =~ ^[0-7]{3,4}$ ]] && (( (8#$m & 8#7022) == 0 )) || hold stock
+            p="${p%/*}"
+            while :; do
+              [[ -d "$p" && ! -L "$p" ]] || hold stock
+              read -r u m < <(/usr/bin/gnustat -c '%u %a' -- "$p") || hold stock
+              [[ "$u" == 0 && "$m" =~ ^[0-7]{3,4}$ ]] && (( (8#$m & 8#7022) == 0 )) || hold stock
+              [[ "$p" == / ]] && break
+              p="${p%/*}"; [[ -n "$p" ]] || p=/
+            done
+          }
+          for role in gnustat gnureadlink gnurealpath bash gnuenv python3.14; do
+            protected "/usr/bin/$role"
+            [[ -x "/usr/bin/$role" ]] || hold stock
+          done
+          [[ "$(/usr/bin/gnureadlink -- "/proc/$$/exe")" == /usr/bin/bash ]] || hold shell
+          shell_maps(){
+            local a b c d e p q count=0
+            local -A seen=()
+            while IFS=' ' read -r a b c d e p; do
+              (( ++count <= 256 )) || hold maps
+              [[ -z "$p" || "$p" == \[*\] ]] && continue
+              [[ "$p" =~ ^/[A-Za-z0-9._+/-]+$ && ${#p} -le 1024 && "$p" != /usr/lib/dotnet* && "$p" != /usr/share/dotnet* ]] || hold maps
+              q=$(/usr/bin/gnurealpath -- "$p") || hold maps
+              [[ "$q" == /usr/* && "$q" != /usr/lib/dotnet* && "$q" != /usr/share/dotnet* ]] || hold maps
+              if [[ -z "${seen[$q]+x}" ]]; then protected "$q"; seen["$q"]=1; fi
+            done < "/proc/$$/maps"
+            (( ${#seen[@]} >= 2 && ${#seen[@]} <= 64 )) && [[ "${seen[/usr/bin/bash]:-}" == 1 ]] || hold maps
+          }
+          shell_maps
+          rc=0
+          /usr/bin/gnuenv -i PATH=/usr/bin:/bin LANG=C.UTF-8 LC_ALL=C.UTF-8 HOME=/nonexistent TMPDIR=/nonexistent /usr/bin/python3.14 -I -S -B -u - <<'FLITZ_SHELLCHECK_ELF' || rc=$?
+          """Fixed protected ShellCheck inert ELF and package metadata only."""
+          import errno
+          import fcntl
+          import hashlib
+          import json
+          import os
+          import re
+          import stat
+          import struct
+          import sys
+          import time
+          import urllib.parse
+          from pathlib import Path
+          MIB=1024**2
+          PYTHON=Path("/usr/bin/python3.14")
+          EMPTY_INIT=Path("/usr/lib/python3.14/urllib/__init__.py")
+          DOTNET_ROOTS=(Path("/usr/lib/dotnet"),Path("/usr/share/dotnet"))
+          EMPTY_SHA="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          STOCK_PATH=["/usr/lib/python314.zip","/usr/lib/python3.14","/usr/lib/python3.14/lib-dynload"]
+          ROLES=(
+              ("SHELLCHECK_USR","/usr/bin/shellcheck",23388408),
+              ("DPKG_STATUS","/var/lib/dpkg/status",8*MIB),
+              ("DPKG_SHELLCHECK_LIST","/var/lib/dpkg/info/shellcheck.list",32768),
+          )
+          SHELL_SHA="6f7b6d07ca674e8f4c27d0e81d0c65d490142454db61d0179b0656549b980f27"
+          LICENSE_SHA="3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+          PROBE=0
+          STICKY=False
+          _a2="startup"
+          _a0=-1;_a1="UNASSESSED"
+          FD_SEEN={}
+          FD_RETIRED={}
+          class Hold(ValueError):
+              """Fixed refusal."""
+          def need(ok):
+              if not ok:
+                  raise Hold()
+          def mark(row):
+              return(
+                  row.st_dev,row.st_ino,row.st_mode,row.st_uid,row.st_gid,row.st_nlink,
+                  row.st_size,row.st_mtime_ns,row.st_ctime_ns,
+              )
+          def _a7(row,path):
+              return(stat.S_ISDIR(row.st_mode)and row.st_uid==row.st_gid==0
+                      and not row.st_mode&0o7022 and row.st_nlink>=1 and row.st_size>=0
+                      and not access(path,os.W_OK)and access(path,os.X_OK)and bool(row.st_mode&0o111))
+          def boundary():
+              global _a2
+              _a2="startup-context";need(sys.argv==["-"]and Path.cwd().resolve(strict=True)==Path("/")and sys.platform=="linux" and os.uname().machine=="x86_64")
+              _a2="startup-python";need(sys.implementation.name=="cpython" and sys.version_info[:3]==(3,14,4))
+              need(sys.executable==str(PYTHON)and os.readlink("/proc/self/exe")==str(PYTHON))
+              need(sys.flags.isolated and sys.flags.no_site and sys.flags.ignore_environment
+                   and sys.flags.dont_write_bytecode and sys.flags.optimize==0 and sys.path==STOCK_PATH)
+              _a2="startup-identity";need(os.getuid()==os.geteuid()and os.getuid()!=0 and os.getgid()==os.getegid())
+              _a2="startup-env";need(set(os.environ)=={"PATH","HOME","TMPDIR","LANG","LC_ALL"}
+                   and os.environ["PATH"]=="/usr/bin:/bin"
+                   and os.environ["HOME"]==os.environ["TMPDIR"]=="/nonexistent"
+                   and os.environ["LANG"]==os.environ["LC_ALL"]=="C.UTF-8")
+              _a2="startup-apis";need(os.access in os.supports_dir_fd and os.access in os.supports_effective_ids
+                   and os.access in os.supports_follow_symlinks and os.stat in os.supports_dir_fd
+                   and os.stat in os.supports_follow_symlinks and hasattr(os,"O_PATH"))
+              _a2="startup-caps"
+              with Path("/proc/self/status").open("rb")as stream:
+                  raw=stream.read(16385)
+              need(len(raw)<=16384)
+              for name in(b"CapInh",b"CapPrm",b"CapEff",b"CapAmb"):
+                  need(re.findall(rb"^"+name+rb":\s*([0-9a-f]{16})$",raw,re.M)==[b"0"*16])
+              _a2="startup-threads";need(re.findall(rb"^Threads:\s*([0-9]+)$",raw,re.M)==[b"1"])
+              with os.scandir("/proc/self/task")as it:
+                  names=[]
+                  for entry in it:
+                      need(len(names)<1)
+                      names.append(entry.name)
+              need(names==[str(os.getpid())])
+          def _a20(_a14):
+              need(len(_a14)<=18)
+              names=[]
+              with os.scandir("/proc/self/fd")as it:
+                  for entry in it:
+                      need(len(names)<len(_a14)+1 and re.fullmatch(r"0|[1-9][0-9]{0,2}",entry.name))
+                      names.append(int(entry.name))
+              live=set()
+              transient=0
+              for fd in names:
+                  try:
+                      flags=fcntl.fcntl(fd,fcntl.F_GETFD)
+                  except OSError as error:
+                      need(error.errno==errno.EBADF and fd not in _a14)
+                      transient+=1
+                  else:
+                      need(fd<3 or flags==fcntl.FD_CLOEXEC)
+                      live.add(fd)
+              need(live==_a14 and transient<=1)
+          def access(path,mode,parent=None):
+              if parent is None:
+                  return os.access(path,mode,effective_ids=True,follow_symlinks=False)
+              return os.access(path,mode,dir_fd=parent,effective_ids=True,follow_symlinks=False)
+          def _a8(path):
+              return any(path.is_relative_to(root)for root in DOTNET_ROOTS)
+          def _a9(path):
+              need(type(path)is type(PYTHON)and path.is_absolute()and not _a8(path))
+              resolved=path.resolve(strict=True)
+              need(resolved.is_relative_to(Path("/usr"))and not _a8(resolved))
+              return resolved
+          def _a5(path,_a3,_a4):
+              need(type(_a4)is int and 0<=_a4<=160*MIB
+                   and _a9(path)==path)
+              parents={}
+              for parent in path.parents:
+                  row=parent.lstat()
+                  need(_a7(row,parent))
+                  parents[parent]=mark(row)
+              row=path.lstat()
+              need(stat.S_ISREG(row.st_mode)and row.st_uid==row.st_gid==0 and row.st_nlink==1
+                   and not row.st_mode&0o7022 and not access(path,os.W_OK)
+                   and 0<=row.st_size<=_a4
+                   and((path==EMPTY_INIT and row.st_size==0)
+                        or(path!=EMPTY_INIT and 0<row.st_size<=64*MIB)))
+              _a14=mark(row)
+              digest=hashlib.sha256()
+              _a15=row.st_size
+              fd=os.open(path,os.O_RDONLY|os.O_CLOEXEC|os.O_NOFOLLOW|os.O_NONBLOCK)
+              try:
+                  need(mark(os.fstat(fd))==_a14)
+                  while _a15:
+                      need(time.monotonic()<_a3)
+                      data=os.read(fd,min(65536,_a15))
+                      need(type(data)is bytes and 0<len(data)<=_a15)
+                      digest.update(data)
+                      _a15-=len(data)
+                  need(os.read(fd,1)==b"" and mark(os.fstat(fd))==_a14==mark(path.lstat()))
+              finally:
+                  os.close(fd)
+              need(_a19(fd)and mark(path.lstat())==_a14)
+              for parent,original in parents.items():
+                  row=parent.lstat()
+                  need(mark(row)==original and _a7(row,parent))
+              observed=digest.hexdigest()
+              need(path!=EMPTY_INIT or observed==EMPTY_SHA)
+              return _a14,observed
+          def _a6(_a3):
+              global _a2
+              previous=_a2;boundary();_a2=previous
+              need(sys.modules.get("urllib.parse")is urllib.parse)
+              paths={PYTHON}
+              for module in tuple(sys.modules.values()):
+                  origin=getattr(getattr(module,"__spec__",None),"origin",None)
+                  if origin is not None and origin not in("built-in","frozen"):
+                      paths.add(_a9(Path(origin)))
+              with Path("/proc/self/maps").open("rb")as stream:
+                  raw=stream.read(MIB+1)
+              need(len(raw)<=MIB)
+              for line in raw.decode("utf-8","strict").splitlines():
+                  fields=line.split(maxsplit=5)
+                  if len(fields)==6 and not fields[5].startswith("["):
+                      need(not fields[5].endswith(" (deleted)"))
+                      paths.add(_a9(Path(fields[5])))
+              need(EMPTY_INIT in paths and 1<=len(paths)<=192)
+              _a22={}
+              total=0
+              for path in sorted(paths):
+                  row=_a5(path,_a3,160*MIB-total)
+                  total+=row[0][6]
+                  need(total<=160*MIB)
+                  _a22[str(path)]=row
+              return _a22
+          def _a19(fd):
+              try:fcntl.fcntl(fd,fcntl.F_GETFD)
+              except OSError as e:return e.errno==errno.EBADF
+              return False
+          def _a10():
+              names=[]
+              with os.scandir("/proc/self/fd")as rows:
+                  for row in rows:
+                      need(len(names)<32 and re.fullmatch(r"0|[1-9][0-9]{0,2}",row.name))
+                      names.append(int(row.name))
+              need(len(names)==len(set(names)))
+              live=set();vanished=0
+              for fd in names:
+                  try:flags=fcntl.fcntl(fd,fcntl.F_GETFD)
+                  except OSError as error:
+                      need(error.errno==errno.EBADF and fd>=3);vanished+=1
+                  else:
+                      if fd<3:
+                          live.add(fd);continue
+                      kind=stat.S_IFMT(os.fstat(fd).st_mode)
+                      labels={stat.S_IFREG:"REG",stat.S_IFDIR:"DIR",stat.S_IFIFO:"FIFO",stat.S_IFCHR:"CHR",
+                              stat.S_IFSOCK:"SOCKET",stat.S_IFBLK:"BLOCK"}
+                      key=labels.get(kind,"OTHER")+("-CLOEXEC" if flags&fcntl.FD_CLOEXEC else "-INHERITED")
+                      FD_SEEN[key]=FD_SEEN.get(key,0)+1
+                      need(flags in(0,fcntl.FD_CLOEXEC)and kind in(stat.S_IFREG,stat.S_IFDIR,stat.S_IFIFO,stat.S_IFCHR))
+                      os.close(fd);need(_a19(fd))
+                      FD_RETIRED[key]=FD_RETIRED.get(key,0)+1
+              need(live=={0,1,2}and vanished<=1)
+              _a20({0,1,2})
+          def _a16(path):
+              out={}
+              for parent in path.parents:
+                  row=parent.lstat()
+                  need(parent.resolve(strict=True)==parent and _a7(row,parent))
+                  out[parent]=mark(row)
+              return out
+          def _a11(rows):
+              for p,m in rows.items():
+                  row=p.lstat()
+                  need(mark(row)==m and p.resolve(strict=True)==p and _a7(row,p))
+          def audit(event,args):
+              global STICKY,PROBE
+              if event=="flitz.shellcheck_elf.audit_probe":
+                  need(type(args)is tuple and len(args)==2 and type(args[0])is str and args==("fixed",1)and type(args[1])is int and PROBE==0)
+                  PROBE+=1
+                  return
+              bad=(event.startswith("socket.")or event in{"subprocess.Popen","os.system","os.exec","os.posix_spawn",
+                   "os.spawn","os.fork","os.forkpty","ctypes.dlopen","os.mkdir","os.rename","os.remove",
+                   "os.rmdir","os.link","os.symlink","os.chmod","os.chown","os.truncate"})
+              if event=="open":
+                  bad=bad or len(args)!=3 or type(args[2])is not int or bool(args[2]&(os.O_WRONLY|os.O_RDWR|os.O_CREAT|os.O_APPEND|os.O_TRUNC))
+              if bad:
+                  STICKY=True
+                  raise Hold()
+          def direct_elf(read,_a25):
+              need(type(_a25)is int and 64<=_a25<=64*MIB)
+              def at(offset,n):
+                  need(type(offset)is int and type(n)is int and 0<=offset<=_a25 and 0<=n<=min(MIB,_a25-offset))
+                  body=read(offset,n)
+                  need(type(body)is bytes and len(body)==n)
+                  return body
+              ident,kind,machine,version,entry,phoff,_,flags,ehsize,phsize,phnum,_,_,_=struct.unpack("<16sHHIQQQIHHHHHH",at(0,64))
+              need(ident[:7]==b"\x7fELF\x02\x01\x01" and ident[7]in(0,3)and ident[8:]==b"\0"*8
+                   and kind in(2,3)and machine==62 and version==1 and flags==0
+                   and ehsize==64 and phsize==56 and 1<=phnum<=128 and phoff>=64)
+              ph=list(struct.iter_unpack("<IIQQQQQQ",at(phoff,phnum*phsize)))
+              loads=[];_a29=[];_a28=[]
+              for typ,fl,off,va,_,filesz,memsz,align in ph:
+                  need(off<=_a25 and filesz<=_a25-off and filesz<=memsz
+                       and memsz<=(1<<64)-va and(align in(0,1)or align&(align-1)==0))
+                  if typ==1:
+                      need(align in(0,1)or va%align==off%align)
+                      loads.append((off,va,filesz,memsz,fl))
+                  elif typ==3:_a29.append((off,va,filesz))
+                  elif typ==2:_a28.append((off,va,filesz))
+              need(loads and len(_a29)==len(_a28)==1
+                   and sum(bool(fl&1)and va<=entry<va+memsz for _,va,_,memsz,fl in loads)==1)
+              def _a30(va,n):
+                  matches=[off+va-base for off,base,filesz,_,_ in loads if base<=va and va-base<=filesz and n<=filesz-(va-base)]
+                  need(len(matches)==1)
+                  return matches[0]
+              off,va,n=_a29[0];need(2<=n<=256 and _a30(va,n)==off)
+              interp=at(off,n)
+              need(interp in(b"/lib64/ld-linux-x86-64.so.2\0",b"/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2\0"))
+              off,va,n=_a28[0];need(16<=n<=65536 and n%16==0 and _a30(va,n)==off)
+              rows=list(struct.iter_unpack("<qQ",at(off,n)))
+              end=next((i for i,(tag,_)in enumerate(rows)if tag==0),-1)
+              need(0<=end<len(rows)and all(row==(0,0)for row in rows[end:]))
+              rows=rows[:end]
+              need(not any(tag in(15,29,0x6ffffefb,0x6ffffefc,0x7ffffffd,0x7fffffff)
+                           or tag==0x6ffffffb and val&0x800 for tag,val in rows))
+              _a26=[val for tag,val in rows if tag==5]
+              _a27=[val for tag,val in rows if tag==10]
+              needed=[val for tag,val in rows if tag==1]
+              need(len(_a26)==len(_a27)==1 and 1<=_a27[0]<=MIB
+                   and 1<=len(needed)<=16 and len(needed)==len(set(needed)))
+              strings=at(_a30(_a26[0],_a27[0]),_a27[0])
+              need(strings[:1]==b"\0" and strings[-1:]==b"\0")
+              labels={b"libc.so.6":"LIBC",b"libm.so.6":"LIBM",b"libffi.so.8":"LIBFFI8",
+                      b"libgmp.so.10":"LIBGMP10",b"libnuma.so.1":"LIBNUMA1",b"libgcc_s.so.1":"LIBGCC_S",
+                      b"libpthread.so.0":"LIBPTHREAD",b"libdl.so.2":"LIBDL",b"librt.so.1":"LIBRT",
+                      b"ld-linux-x86-64.so.2":"GLIBC_LOADER"}
+              deps=[]
+              for value in needed:
+                  need(0<value<len(strings))
+                  finish=strings.find(b"\0",value,min(value+129,len(strings)))
+                  need(value<finish and strings[value:finish]in labels)
+                  deps.append(labels[strings[value:finish]])
+              need(len(deps)==len(set(deps)))
+              return{"elfType":"PIE_OR_SHARED" if kind==3 else "EXEC","programHeaders":phnum,"loadSegments":len(loads),
+                      "interpreter":"GLIBC_X64_STANDARD","needed":deps,"nominalOnly":True}
+          def package_meta(raw,listing):
+              need(type(raw)is bytes and type(listing)is bytes and 0<len(raw)<=8*MIB and 0<len(listing)<=32768
+                   and raw.endswith(b"\n")and listing.endswith(b"\n")
+                   and not any(x in raw or x in listing for x in(b"\0",b"\r")))
+              matches=[]
+              for para in raw.split(b"\n\n"):
+                  names=[x[9:]for x in para.split(b"\n")if x.startswith(b"Package: ")]
+                  if b"shellcheck" in names:
+                      need(names==[b"shellcheck"]);matches.append(para)
+              need(len(matches)==1)
+              lines=matches[0].split(b"\n")
+              for key,value in((b"Version: ",b"0.11.0-2"),(b"Architecture: ",b"amd64"),(b"Status: ",b"install ok installed")):
+                  need([x[len(key):]for x in lines if x.startswith(key)]==[value])
+              paths=listing[:-1].split(b"\n")
+              need(1<=len(paths)<=128 and len(paths)==len(set(paths))
+                   and all(re.fullmatch(rb"/[A-Za-z0-9._+/-]*",x)or x==b"/." for x in paths)
+                   and paths.count(b"/usr/bin/shellcheck")==1 and paths.count(b"/usr/share/doc/shellcheck/copyright")==1)
+              return{"package":"shellcheck","version":"0.11.0-2","architecture":"amd64","installed":True,
+                      "listedExecutable":True,"listedCopyright":True,"packageAuthority":"METADATA_ONLY"}
+          def _a12(role,p,cap):
+              parents=_a16(p)
+              m=mark(p.lstat())
+              need(p.resolve(strict=True)==p and stat.S_ISREG(m[2])and m[3:5]==(0,0)and m[5]==1
+                   and not m[2]&0o7022 and not access(p,os.W_OK)and 0<m[6]<=cap)
+              if role=="SHELLCHECK_USR":
+                  need(bool(m[2]&0o111)and access(p,os.X_OK)and m[6]==cap)
+              return parents,m
+          def _a13(fd,p,m,_a3,retain):
+              need(mark(os.fstat(fd))==m==mark(p.lstat()))
+              body=bytearray();h=hashlib.sha256();at=0
+              while at<m[6]:
+                  need(time.monotonic()<_a3)
+                  data=os.pread(fd,min(65536,m[6]-at),at)
+                  need(type(data)is bytes and 0<len(data)<=m[6]-at)
+                  h.update(data)
+                  if retain:body.extend(data)
+                  at+=len(data)
+              need(os.pread(fd,1,at)==b"" and mark(os.fstat(fd))==m==mark(p.lstat()))
+              return h.hexdigest(),bytes(body)
+          def main():
+              global _a2,_a0,_a1
+              _a23={0,1,2};_a24=[];rows=[];ids=set();_a21=None;_a22=None;_a18=False
+              try:
+                  boundary();_a2="startup-fds";_a10()
+                  _a3=time.monotonic()+120
+                  _a2="audit";sys.addaudithook(audit);sys.audit("flitz.shellcheck_elf.audit_probe","fixed",1)
+                  need(PROBE==1 and not STICKY)
+                  _a2="stock-before";_a21=_a6(_a3)
+                  _a2="fixed-roles"
+                  for _a17,(role,raw,cap)in enumerate(ROLES):
+                      _a0=_a17;_a1="admission"
+                      p=Path(raw);parents,m=_a12(role,p,cap)
+                      need(m[:2]not in ids);ids.add(m[:2])
+                      _a1="open";fd=os.open(p,os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC|os.O_NONBLOCK)
+                      need(fd>=3 and fd not in _a23);_a23.add(fd);_a24.append(fd)
+                      need(fcntl.fcntl(fd,fcntl.F_GETFD)==fcntl.FD_CLOEXEC)
+                      _a1="body";pin,body=_a13(fd,p,m,_a3,_a17!=0)
+                      if _a17==0:need(pin==SHELL_SHA)
+                      _a11(parents);need(_a12(role,p,cap)==(parents,m))
+                      rows.append((role,p,cap,parents,m,fd,pin,body))
+                  _a0=-1;_a1="UNASSESSED";_a20(_a23)
+                  _a2="elf";_,p,_,_,m,fd,_,_=rows[0]
+                  def bounded_read(off,n):
+                      need(time.monotonic()<_a3 and mark(os.fstat(fd))==m==mark(p.lstat()))
+                      return os.pread(fd,n,off)
+                  elf=direct_elf(bounded_read,m[6])
+                  _a2="package";pkg=package_meta(rows[1][7],rows[2][7])
+                  _a2="stock-repeat";need(_a6(_a3)==_a21 and PROBE==1 and not STICKY)
+                  _a2="roles-repeat"
+                  for _a17,(role,p,cap,parents,m,fd,pin,body)in enumerate(rows):
+                      _a0=_a17;_a1="repeat"
+                      need(_a12(role,p,cap)==(parents,m)and _a13(fd,p,m,_a3,_a17!=0)==(pin,body))
+                      _a11(parents)
+                  _a0=-1;_a1="UNASSESSED";_a20(_a23)
+                  need(time.monotonic()<_a3 and PROBE==1 and not STICKY)
+                  _a22={"elf":elf,"package":pkg,"roles":[{"role":role,"bytes":m[6],"sha256":pin}
+                                                           for role,_,_,_,m,_,pin,_ in rows]}
+              except Exception:_a22=None
+              finally:
+                  _a18=True
+                  for fd in reversed(_a24):
+                      _a23.discard(fd)
+                      try:os.close(fd);need(_a19(fd))
+                      except(Hold,OSError):_a18=False
+                  try:_a20({0,1,2})
+                  except(Hold,OSError):_a18=False
+                  _a18=_a18 and _a23=={0,1,2}
+              if _a22 is not None and _a18:
+                  try:
+                      _a2="named-after-close"
+                      for _a17,(role,p,cap,parents,m,_,_,_)in enumerate(rows):
+                          _a0=_a17
+                          need(_a12(role,p,cap)==(parents,m));_a11(parents)
+                      _a0=-1;need(time.monotonic()<_a3 and PROBE==1 and not STICKY)
+                  except Exception:_a22=None
+              if not _a18 or STICKY:_a22=None
+              out={"state":"OBSERVED_NOMINAL_ELF_PACKAGE" if _a22 is not None else "HOLD",
+                   "phase":"complete" if _a22 is not None else _a2,"roleOrdinal":_a0,"detail":_a1,
+                   "result":_a22,"stockFiles":None if _a21 is None else len(_a21),
+                   "stockBytes":None if _a21 is None else sum(m[0][6]for m in _a21.values()),
+                   "stockRepeat":_a22 is not None,"knownLocalClose":_a18,"auditProbe":PROBE,
+                   "fdClasses":FD_SEEN,"fdRetired":FD_RETIRED,"upstreamGPL3SHA256":LICENSE_SHA,
+                   "loaderAuthority":"UNASSESSED","installedBuildRights":"UNASSESSED","checkerExecute":"NO",
+                   "packageInstall":"NO","checkout":"NO","network":"NO","actualCoverage":"UNASSESSED","successor":"NO"}
+              print("FLITZ_SHELLCHECK_ELF_PACKAGE_R1 "+json.dumps(out,sort_keys=True,separators=(",",":"),ensure_ascii=True),flush=True)
+              return 0 if _a22 is not None else 78
+          if __name__=="__main__":
+              raise SystemExit(main())
+          FLITZ_SHELLCHECK_ELF
+          shell_maps
+          [[ "$rc" == 0 ]] || hold direct
+          printf '%s\n' 'FLITZ_SHELLCHECK_ELF_OUTER OBSERVATION_COMPLETE checkerExecute=NO successor=NO'

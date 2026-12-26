@@ -22,7 +22,7 @@ jobs:
       github.actor == 'strmt7' &&
       github.triggering_actor == 'strmt7' &&
       github.ref == 'refs/heads/main' &&
-      github.event.before == '673759672cf088952e26ab87219f4eb89780239f' &&
+      github.event.before == 'c436821d0bbbc3d293e2d44f5a3afaad46c39d9d' &&
       github.event.after == github.sha
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -55,7 +55,7 @@ jobs:
           "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
           "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/flitz-devskim-hosted-sdk-stock.yml@refs/heads/main &&
           "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
-          "$EXPECTED_PARENT" == 673759672cf088952e26ab87219f4eb89780239f ]] || hold provider
+          "$EXPECTED_PARENT" == c436821d0bbbc3d293e2d44f5a3afaad46c39d9d ]] || hold provider
           protected(){
           local p="$1" u m n
           [[ "$p" == /usr/* && -f "$p" && ! -L "$p" ]] || hold stock
@@ -107,24 +107,24 @@ jobs:
           import urllib.parse
           from pathlib import Path
           MIB=1024**2
-          MAX_BYTES=512*MIB
-          PYTHON=Path("/usr/bin/python3.14")
+          _b17=512*MIB
+          _b11=Path("/usr/bin/python3.14")
           _a2=Path("/usr/lib/python3.14/urllib/__init__.py")
-          DOTNET_ROOTS=(Path("/usr/lib/dotnet"),Path("/usr/share/dotnet"))
-          EMPTY_SHA="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-          STOCK_PATH=["/usr/lib/python314.zip","/usr/lib/python3.14","/usr/lib/python3.14/lib-dynload"]
+          _b10=(Path("/usr/lib/dotnet"),Path("/usr/share/dotnet"))
+          _b13="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          _b12=["/usr/lib/python314.zip","/usr/lib/python3.14","/usr/lib/python3.14/lib-dynload"]
           CA=Path("/etc/ssl/certs/ca-certificates.crt")
           CACHE=Path("/etc/ld.so.cache")
           CONFIG=Path("/etc/ssl/openssl.cnf")
           BASE=Path("/home/runner/work/_temp")
-          SPECIAL=((CA,2*MIB),(CACHE,MIB),(CONFIG,MIB))
+          _b14=((CA,2*MIB),(CACHE,MIB),(CONFIG,MIB))
           HOST="builds.dotnet.microsoft.com"
           ROLE="dotnet-sdk-10.0.405-linux-x64.tar.gz"
-          REQUEST_PATH="/dotnet/Sdk/10.0.405/"+ROLE
+          _b15="/dotnet/Sdk/10.0.405/"+ROLE
           _a8=("04194d97c08e371b9a91fa0617ad23dc6b228d3f7c776201c01af1433d569f95f"
                     "3f30c88c6617c3bbc70f54eb8b4c4333a8b02bdb3ec80fb684dce54e2a37da5")
           PH="startup"
-          FD_SEEN={}
+          _b16={}
           _a4={}
           _a5=False
           PROBE=0
@@ -142,13 +142,13 @@ jobs:
               return(stat.S_ISDIR(row.st_mode)and row.st_uid==row.st_gid==0
                       and not row.st_mode&0o7022 and row.st_nlink>=1 and row.st_size>=0
                       and not access(path,os.W_OK)and access(path,os.X_OK)and bool(row.st_mode&0o111))
-          def boundary():
+          def _b21():
               global PH
               PH="startup-context";need(sys.argv==["-"]and Path.cwd().resolve(strict=True)==Path("/")and sys.platform=="linux" and os.uname().machine=="x86_64")
               PH="startup-python";need(sys.implementation.name=="cpython" and sys.version_info[:3]==(3,14,4))
-              need(sys.executable==str(PYTHON)and os.readlink("/proc/self/exe")==str(PYTHON))
+              need(sys.executable==str(_b11)and os.readlink("/proc/self/exe")==str(_b11))
               need(sys.flags.isolated and sys.flags.no_site and sys.flags.ignore_environment
-                   and sys.flags.dont_write_bytecode and sys.flags.optimize==0 and sys.path==STOCK_PATH)
+                   and sys.flags.dont_write_bytecode and sys.flags.optimize==0 and sys.path==_b12)
               PH="startup-identity";need(os.getuid()==os.geteuid()and os.getuid()!=0 and os.getgid()==os.getegid())
               PH="startup-env";need(set(os.environ)=={"PATH","HOME","TMPDIR","LANG","LC_ALL"}
                    and os.environ["PATH"]=="/usr/bin:/bin"
@@ -158,8 +158,8 @@ jobs:
                    and os.access in os.supports_follow_symlinks and os.stat in os.supports_dir_fd
                    and os.stat in os.supports_follow_symlinks and hasattr(os,"O_PATH"))
               PH="startup-caps"
-              with Path("/proc/self/status").open("rb")as stream:
-                  raw=stream.read(16385)
+              with Path("/proc/self/status").open("rb")as _b2:
+                  raw=_b2.read(16385)
               need(len(raw)<=16384)
               for name in(b"CapInh",b"CapPrm",b"CapEff",b"CapAmb"):
                   need(re.findall(rb"^"+name+rb":\s*([0-9a-f]{16})$",raw,re.M)==[b"0"*16])
@@ -178,40 +178,40 @@ jobs:
                       need(len(names)<len(exp)+1 and re.fullmatch(r"0|[1-9][0-9]{0,2}",entry.name))
                       names.append(int(entry.name))
               live=set()
-              transient=0
+              _b3=0
               for fd in names:
                   try:
                       flags=fcntl.fcntl(fd,fcntl.F_GETFD)
                   except OSError as error:
                       need(error.errno==errno.EBADF and fd not in exp)
-                      transient+=1
+                      _b3+=1
                   else:
                       need(fd<3 or flags==fcntl.FD_CLOEXEC)
                       live.add(fd)
-              need(live==exp and transient<=1)
-          def access(path,mode,parent=None):
-              if parent is None:
+              need(live==exp and _b3<=1)
+          def access(path,mode,_b0=None):
+              if _b0 is None:
                   return os.access(path,mode,effective_ids=True,follow_symlinks=False)
-              return os.access(path,mode,dir_fd=parent,effective_ids=True,follow_symlinks=False)
-          def excluded(path):
-              return any(path.is_relative_to(root)for root in DOTNET_ROOTS)
+              return os.access(path,mode,dir_fd=_b0,effective_ids=True,follow_symlinks=False)
+          def _b23(path):
+              return any(path.is_relative_to(root)for root in _b10)
           def spath(path):
-              need(type(path)is type(PYTHON)and path.is_absolute()and not excluded(path))
-              resolved=path.resolve(strict=True)
-              need(resolved.is_relative_to(Path("/usr"))and not excluded(resolved))
-              return resolved
-          def sfile(path,dl,budget):
-              need(type(budget)is int and 0<=budget<=160*MIB
+              need(type(path)is type(_b11)and path.is_absolute()and not _b23(path))
+              _b1=path.resolve(strict=True)
+              need(_b1.is_relative_to(Path("/usr"))and not _b23(_b1))
+              return _b1
+          def sfile(path,dl,_b26):
+              need(type(_b26)is int and 0<=_b26<=160*MIB
                    and spath(path)==path)
               parents={}
-              for parent in path.parents:
-                  row=parent.lstat()
-                  need(dir_ok(row,parent))
-                  parents[parent]=mark(row)
+              for _b0 in path.parents:
+                  row=_b0.lstat()
+                  need(dir_ok(row,_b0))
+                  parents[_b0]=mark(row)
               row=path.lstat()
               need(stat.S_ISREG(row.st_mode)and row.st_uid==row.st_gid==0 and row.st_nlink==1
                    and not row.st_mode&0o7022 and not access(path,os.W_OK)
-                   and 0<=row.st_size<=budget
+                   and 0<=row.st_size<=_b26
                    and((path==_a2 and row.st_size==0)
                         or(path!=_a2 and 0<row.st_size<=64*MIB)))
               exp=mark(row)
@@ -230,23 +230,23 @@ jobs:
               finally:
                   os.close(fd)
               need(_a11(fd)and mark(path.lstat())==exp)
-              for parent,original in parents.items():
-                  row=parent.lstat()
-                  need(mark(row)==original and dir_ok(row,parent))
+              for _b0,_b25 in parents.items():
+                  row=_b0.lstat()
+                  need(mark(row)==_b25 and dir_ok(row,_b0))
               observed=_a0.hexdigest()
-              need(path!=_a2 or observed==EMPTY_SHA)
+              need(path!=_a2 or observed==_b13)
               return exp,observed
-          def snapshot(dl):
+          def _b24(dl):
               global PH
-              previous=PH;boundary();PH=previous
+              previous=PH;_b21();PH=previous
               need(sys.modules.get("urllib.parse")is urllib.parse)
-              paths={PYTHON}
+              paths={_b11}
               for module in tuple(sys.modules.values()):
                   origin=getattr(getattr(module,"__spec__",None),"origin",None)
                   if origin is not None and origin not in("built-in","frozen"):
                       paths.add(spath(Path(origin)))
-              with Path("/proc/self/maps").open("rb")as stream:
-                  raw=stream.read(MIB+1)
+              with Path("/proc/self/maps").open("rb")as _b2:
+                  raw=_b2.read(MIB+1)
               need(len(raw)<=MIB)
               for line in raw.decode("utf-8","strict").splitlines():
                   fields=line.split(maxsplit=5)
@@ -285,7 +285,7 @@ jobs:
                       labels={stat.S_IFREG:"REG",stat.S_IFDIR:"DIR",stat.S_IFIFO:"FIFO",stat.S_IFCHR:"CHR",
                               stat.S_IFSOCK:"SOCKET",stat.S_IFBLK:"BLOCK"}
                       key=labels.get(kind,"OTHER")+("-CLOEXEC" if flags&fcntl.FD_CLOEXEC else "-INHERITED")
-                      FD_SEEN[key]=FD_SEEN.get(key,0)+1
+                      _b16[key]=_b16.get(key,0)+1
                       need(flags in(0,fcntl.FD_CLOEXEC)and kind in(stat.S_IFREG,stat.S_IFDIR,stat.S_IFIFO,stat.S_IFCHR))
                       os.close(fd);need(_a11(fd))
                       _a4[key]=_a4.get(key,0)+1
@@ -306,11 +306,11 @@ jobs:
               lengths=table.get("content-length",[])
               need(len(lengths)==1 and re.fullmatch(r"[1-9][0-9]{0,8}",lengths[0]))
               n=int(lengths[0])
-              need(1<=n<=MAX_BYTES and type(declared)is int and declared==n
+              need(1<=n<=_b17 and type(declared)is int and declared==n
                    and table.get("content-encoding",[])in([],["identity"])
                    and table.get("content-type",[])in(["application/octet-stream"],["application/gzip"]))
               return n
-          def controls():
+          def _b7():
               good=[("Content-Length","7"),("Content-Type","application/octet-stream")]
               need(_a1(200,11,good,7,False)==7
                    and _a1(200,11,good+[("Content-Encoding","identity")],7,False)==7)
@@ -336,7 +336,7 @@ jobs:
                       continue
                   raise Hold()
               return len(bad)+2
-          def canonical(value):
+          def _b8(value):
               return json.dumps(value,ensure_ascii=True,sort_keys=True,separators=(",",":")).encode("ascii")
           def audit(event,args):
               global _a5,PROBE
@@ -354,18 +354,18 @@ jobs:
               if bad:
                   _a5=True
                   raise Hold()
-          def ancestry(path):
+          def _b22(path):
               out={}
-              for parent in path.parents:
-                  row=parent.lstat()
-                  need(parent.resolve(strict=True)==parent and dir_ok(row,parent))
-                  out[parent]=mark(row)
+              for _b0 in path.parents:
+                  row=_b0.lstat()
+                  need(_b0.resolve(strict=True)==_b0 and dir_ok(row,_b0))
+                  out[_b0]=mark(row)
               return out
-          def anc_repeat(rows):
+          def _b5(rows):
               for p,m in rows.items():
                   row=p.lstat()
                   need(mark(row)==m and p.resolve(strict=True)==p and dir_ok(row,p))
-          def held_hash(fd,p,m,dl):
+          def _b9(fd,p,m,dl):
               need(mark(os.fstat(fd))==m==mark(p.lstat()))
               body=bytearray();at=0;h=hashlib.sha256()
               while at<m[6]:
@@ -375,7 +375,7 @@ jobs:
                   h.update(data);body.extend(data);at+=len(data)
               need(os.pread(fd,1,at)==b"" and mark(os.fstat(fd))==m==mark(p.lstat()))
               return h.hexdigest(),bytes(body)
-          def base_marks():
+          def _b4():
               out={}
               owner=(os.getuid(),os.getgid())
               for p in(BASE,*BASE.parents):
@@ -385,7 +385,7 @@ jobs:
                   out[p]=(m.st_dev,m.st_ino,m.st_mode,m.st_uid,m.st_gid)
               need(out[BASE][3:5]==owner and access(BASE,os.W_OK|os.X_OK))
               return out
-          def tls_context(ca):
+          def _b6(ca):
               global PH
               p=PH;PH="t0"
               need(type(ca)is bytes and 0<len(ca)<=2*MIB
@@ -397,23 +397,28 @@ jobs:
               need(v==ssl.CERT_REQUIRED)
               PH="h";h=_a6.check_hostname;PH="h1" if h is True else "h0" if h is False else "hx";need(h)
               PH="m";m=_a6.minimum_version;T=ssl.TLSVersion.TLSv1_2
-              PH="ms" if m==ssl.TLSVersion.MINIMUM_SUPPORTED else "ml" if m<T else "me" if m==T else "mh" if m>T else "mx"
-              need(m>=T)
+              f=m is ssl.TLSVersion.MINIMUM_SUPPORTED
+              opts=_a6.options;mx=_a6.maximum_version
+              if f:
+                  PH="ms-set";_a6.minimum_version=T;need(_a6.minimum_version is T);m=T
+              PH="m-final";need((m is T or m is ssl.TLSVersion.TLSv1_3)and _a6.minimum_version is m
+                   and _a6.options==opts and _a6.maximum_version==mx)
+              need(_a6.verify_mode==ssl.CERT_REQUIRED and _a6.check_hostname and _a6.minimum_version>=T)
               PH="t4";stats=_a6.cert_store_stats()
               PH="t5";need(type(stats)is dict and set(stats)=={"x509","crl","x509_ca"}
                    and all(type(n)is int and 0<=n<=4096 for n in stats.values())and stats["x509_ca"]>0)
-              PH=p;return stats
-          def stable(stock,_a3):
-              rows=[[p,m[6],_a0]for p,(m,_a0)in stock.items()]
+              PH=p;return stats,("SENTINEL_TLS12" if f else "TLS12" if m is T else "TLS13")
+          def stable(_b18,_a3):
+              rows=[[p,m[6],_a0]for p,(m,_a0)in _b18.items()]
               rows.extend([str(p),m[6],_a0]for p,m,_a0 in _a3)
               rows.sort()
               need(len({p for p,_,_ in rows})==len(rows))
-              return hashlib.sha256(canonical(rows)).hexdigest()
+              return hashlib.sha256(_b8(rows)).hexdigest()
           def main():
               global PH
-              owned={0,1,2};retire=[];_a3=[];stock=None;close=False;okrow=None
+              _b19={0,1,2};retire=[];_a3=[];_b18=None;close=False;_b20=None
               try:
-                  boundary();PH="startup-fds";_a10()
+                  _b21();PH="startup-fds";_a10()
                   PH="limits"
                   for role,cap in((resource.RLIMIT_AS,512*MIB),(resource.RLIMIT_CPU,45),
                                    (resource.RLIMIT_NOFILE,64),(resource.RLIMIT_FSIZE,512*1024),(resource.RLIMIT_CORE,0)):
@@ -424,67 +429,67 @@ jobs:
                   PH="audit-registration";sys.addaudithook(audit);sys.audit("flitz.sdk_stock.audit_probe","fixed",1)
                   need(PROBE==1 and not _a5)
                   def take(fd):
-                      need(fd>=3 and fd not in owned)
-                      owned.add(fd);retire.append(fd)
+                      need(fd>=3 and fd not in _b19)
+                      _b19.add(fd);retire.append(fd)
                       need(fcntl.fcntl(fd,fcntl.F_GETFD)==fcntl.FD_CLOEXEC)
                       return fd
-                  PH="base";base=base_marks()
+                  PH="base";base=_b4()
                   basefd=take(os.open(BASE,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC))
                   bm=os.fstat(basefd)
                   need((bm.st_dev,bm.st_ino,bm.st_mode,bm.st_uid,bm.st_gid)==base[BASE])
                   PH="special-stock"
                   _a7=set()
-                  for p,cap in SPECIAL:
-                      anc=ancestry(p);need(p.resolve(strict=True)==p)
+                  for p,cap in _b14:
+                      anc=_b22(p);need(p.resolve(strict=True)==p)
                       m=mark(p.lstat())
                       need(stat.S_ISREG(m[2])and m[3:5]==(0,0)and m[5]==1 and not m[2]&0o7022
                            and not access(p,os.W_OK)and 0<m[6]<=cap and m[:2]not in _a7)
                       fd=take(os.open(p,os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC|os.O_NONBLOCK))
-                      _a7.add(m[:2]);_a0,raw=held_hash(fd,p,m,dl);anc_repeat(anc)
+                      _a7.add(m[:2]);_a0,raw=_b9(fd,p,m,dl);_b5(anc)
                       _a3.append((p,fd,m,anc,_a0,raw))
-                  _a9(owned)
+                  _a9(_b19)
                   PH="t"
-                  ca=_a3[0][5];stats=tls_context(ca)
-                  PH="stock-before";stock=snapshot(dl)
-                  required={str(PYTHON),"/usr/lib/python3.14/ssl.py","/usr/lib/python3.14/http/client.py",
+                  ca=_a3[0][5];stats=_b6(ca)
+                  PH="stock-before";_b18=_b24(dl)
+                  required={str(_b11),"/usr/lib/python3.14/ssl.py","/usr/lib/python3.14/http/client.py",
                             "/usr/lib/python3.14/lib-dynload/_ssl.cpython-314-x86_64-linux-gnu.so"}
-                  need(required<=set(stock)
+                  need(required<=set(_b18)
                        and sys.modules.get("ssl")is ssl and sys.modules.get("http.client")is http.client)
-                  PH="controls";need(controls()==19 and tls_context(ca)==stats)
-                  PH="stock-repeat";need(snapshot(dl)==stock and PROBE==1 and not _a5)
+                  PH="controls";need(_b7()==19 and _b6(ca)==stats)
+                  PH="stock-repeat";need(_b24(dl)==_b18 and PROBE==1 and not _a5)
                   for p,fd,m,anc,_a0,raw in _a3:
-                      need(held_hash(fd,p,m,dl)==(_a0,raw));anc_repeat(anc)
+                      need(_b9(fd,p,m,dl)==(_a0,raw));_b5(anc)
                   bm=os.fstat(basefd)
-                  need(base_marks()==base and(bm.st_dev,bm.st_ino,bm.st_mode,bm.st_uid,bm.st_gid)==base[BASE])
-                  _a9(owned)
-                  body=stable(stock,[(p,m,_a0)for p,_,m,_,_a0,_ in _a3])
-                  physical=hashlib.sha256(canonical(stock)).hexdigest()
-                  okrow={"stockFiles":len(stock),"stockBytes":sum(m[6]for m,_ in stock.values()),
+                  need(_b4()==base and(bm.st_dev,bm.st_ino,bm.st_mode,bm.st_uid,bm.st_gid)==base[BASE])
+                  _a9(_b19)
+                  body=stable(_b18,[(p,m,_a0)for p,_,m,_,_a0,_ in _a3])
+                  physical=hashlib.sha256(_b8(_b18)).hexdigest()
+                  _b20={"stockFiles":len(_b18),"stockBytes":sum(m[6]for m,_ in _b18.values()),
                             "stableStockSHA256":body,"physicalStockSHA256":physical,
                             "special":[{"role":role,"bytes":m[6],"sha256":_a0}
                                        for role,(_,_,m,_,_a0,_)in zip(("CA","LOADER_CACHE","OPENSSL_CONFIG"),_a3,strict=True)],
-                            "caStats":stats,"opensslVersion":list(ssl.OPENSSL_VERSION_INFO),"controls":19,"baseRepeat":True}
+                            "caStats":stats[0],"tlsMinimum":stats[1],"opensslVersion":list(ssl.OPENSSL_VERSION_INFO),"controls":19,"baseRepeat":True}
                   need(time.monotonic()<dl and PROBE==1 and not _a5)
-              except Exception:okrow=None
+              except Exception:_b20=None
               finally:
                   close=True
                   for fd in reversed(retire):
-                      owned.discard(fd)
+                      _b19.discard(fd)
                       try:os.close(fd);need(_a11(fd))
                       except(Hold,OSError):close=False
                   try:_a9({0,1,2})
                   except(Hold,OSError):close=False
-                  close=close and owned=={0,1,2}
-              if not close or _a5:okrow=None
-              r={"state":"STOCK_PREFLIGHT_OBSERVED" if okrow is not None else "HOLD",
-                 "phase":"complete" if okrow is not None else PH,"stock":okrow,
-                 "stockRepeat":okrow is not None,"knownLocalClose":close,
-                 "auditProbe":PROBE,"fdClasses":FD_SEEN,"fdRetired":_a4,
+                  close=close and _b19=={0,1,2}
+              if not close or _a5:_b20=None
+              r={"state":"STOCK_PREFLIGHT_OBSERVED" if _b20 is not None else "HOLD",
+                 "phase":"complete" if _b20 is not None else PH,"stock":_b20,
+                 "stockRepeat":_b20 is not None,"knownLocalClose":close,
+                 "auditProbe":PROBE,"fdClasses":_b16,"fdRetired":_a4,
                  "publisherSHA512":_a8,"requestEntered":False,"headersAccepted":False,
                  "created":False,"transfer":0,"sdkBody":"NO","sdkExecute":"NO","network":"NO",
                  "rights":"UNASSESSED","loaderAuthority":"UNASSESSED","successor":"NO"}
               print("FLITZ_DEVSKIM_HOSTED_SDK_T1_STOCK_R1 "+json.dumps(r,sort_keys=True,separators=(",",":"),ensure_ascii=True),flush=True)
-              return 0 if okrow is not None else 78
+              return 0 if _b20 is not None else 78
           if __name__=="__main__":
               raise SystemExit(main())
           FLITZ_SDK_STOCK
