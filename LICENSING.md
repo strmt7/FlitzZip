@@ -524,3 +524,16 @@ Only newly authored copyrightable original expression owned by Efstratios Mitrid
 ### Original stock WinTrust source-role metadata witness
 
 Only newly authored copyrightable original expression owned by Efstratios Mitridis in the fixed stock WinTrust metadata witness, bounded inert header/PE controls and its separate own-main observation workflow is designated under the existing Flitz Noncommercial License 1.0 in `LICENSES/Flitz-Noncommercial-1.0.txt`. Existing original helper expression reused from the prior Cabinet metadata actor, historical grants, Microsoft installed SDK/OS interfaces, independent tooling terms and third-party notices remain unchanged. The witness reads fixed protected stock metadata only; it performs no WinTrust or Cabinet API, signature, catalog, compiler, linker, loader or product qualification and confers no distribution or commercial rights.
+
+## Original held-streamed classic WIM Unicode and absent-empty verification candidate
+
+The new explicit original held-streamed Unicode verification route, private
+profile binding separation and authored synthetic verification fixtures and
+controls are first-party FlitzZip work. The existing original metadata,
+resource and namespace checks retain their prior notices and rights. The
+new profile admits strict UTF16 names and absent empty unnamed streams for
+inspection and verification only. It is not an extraction backend, default,
+retail implementation or authority for authenticating WIM data. Existing
+third-party tool/runtime notices and engineering comparator restrictions are
+unchanged. No vendor codec, archive, signing right or distribution right is
+added or regranted.

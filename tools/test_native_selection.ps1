@@ -173,10 +173,11 @@ Assert-NativeSelection ((Get-FlitzZipNativeTestSelection -Paths @('src/wim/wim_i
 $classicCandidateExpected = @('wim_classic_candidate_explicit_profile_availability',
     'wim_classic_candidate_raw_restore_and_prepublication_refusals',
     'wim_classic_streamed_candidate_held_read_at_inspect_verify',
-    'wim_classic_checked_payload_publication', 'wim_classic_streamed_extraction_candidate_checked_publish')
+    'wim_classic_checked_payload_publication', 'wim_classic_streamed_extraction_candidate_checked_publish',
+    'wim_classic_streamed_unicode_candidate_held_inspect_verify')
 $classicCandidate = Get-FlitzZipNativeTestSelection -Paths @('tests/cpp/test_wim_classic_candidate.cpp')
 Assert-NativeSelection ($classicCandidate.mode -ceq 'component' -and !$classicCandidate.requireHip -and
-    (($classicCandidate.tests | Sort-Object) -join '|') -ceq (($classicCandidateExpected | Sort-Object) -join '|')) 'direct classic WIM candidate fixture selects its exact five CPU cases'
+    (($classicCandidate.tests | Sort-Object) -join '|') -ceq (($classicCandidateExpected | Sort-Object) -join '|')) 'direct classic WIM candidate fixture selects its exact six CPU cases'
 foreach ($source in @('src/wim/classic/wim_classic_owned.hpp','src/wim/classic/wim_raw_metadata.hpp',
         'src/wim/classic/wim_lzx32_decode.hpp','src/wim/classic/wim_classic_streamed_inventory.hpp',
         'src/wim/classic/wim_classic_data_bindings.hpp', 'src/wim/wim_cabinet_codec.hpp',
@@ -195,7 +196,8 @@ Assert-NativeSelection ((Get-FlitzZipNativeTestSelection -Paths @('src/wim/class
 # registration in flitzzip_tests. Both its provider and its separate executable
 # must retain the broad native route, rather than selecting no test.
 foreach ($source in @('src/wim/wim_cabinet_codec.hpp', 'tests/cpp/wim_cabinet_stock_tests.cpp',
-        'tests/cpp/wim_cabinet_xpress_fixture.hpp', 'tests/cpp/wim_streamed_extraction_fixture.hpp')) {
+        'tests/cpp/wim_cabinet_xpress_fixture.hpp', 'tests/cpp/wim_streamed_extraction_fixture.hpp',
+        'tests/cpp/wim_streamed_unicode_fixture.hpp')) {
     Assert-NativeSelection ((Get-FlitzZipNativeTestSelection -Paths @($source)).mode -ceq 'full') "Stock WIM Cabinet provider and standalone CTest retain full native coverage: $source"
 }
 # The common entitlement state control is another separate correctness CTest.

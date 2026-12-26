@@ -22,7 +22,8 @@ struct ClassicStreamedDataBinding {
 };
 
 [[nodiscard]] inline bool classic_streamed_admitted_geometry(const ClassicStreamedInventory& verified) noexcept {
-    return verified.source_extent != 0U && verified.source_extent <= kStreamedClassicInputBytes &&
+    return verified.profile_kind == RawMetadataProfileKind::ascii_only && verified.source_extent != 0U &&
+           verified.source_extent <= kStreamedClassicInputBytes &&
            ((verified.codec == Codec::none && verified.logical_chunk == 0U) ||
             ((verified.codec == Codec::xpress || verified.codec == Codec::lzx) &&
              verified.logical_chunk == kClassicStreamChunk));

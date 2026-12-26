@@ -63,6 +63,7 @@ struct ClassicStreamedInventory {
     std::uint64_t source_extent{};
     Codec codec{Codec::none};
     std::uint32_t logical_chunk{};
+    RawMetadataProfileKind profile_kind{RawMetadataProfileKind::ascii_only};
 };
 
 // Reader/decoder/checkpoint/pin are the same synchronous trusted source and
@@ -79,7 +80,8 @@ template <class Reader, class Decoder, class Checkpoint, class PinCheck>
 [[nodiscard]] ClassicStreamedInventory
 verify_classic_streamed_inventory(std::uint64_t source_extent, ClassicStreamedInventoryScratch& work, Reader&& reader,
                                   Decoder&& decoder, Checkpoint&& checkpoint, PinCheck&& still_pinned,
-                                  const ClassicStreamedInventoryBudget& budget = {}) {
+                                  const ClassicStreamedInventoryBudget& budget = {},
+                                  const RawMetadataProfile& profile = {}) {
     require(source_extent != 0U && source_extent <= kStreamedClassicInputBytes &&
                 budget.metadata_bytes <= kClassicStreamMetadataMaximum &&
                 budget.resource_logical_bytes <= kStreamedClassicResourceBytes &&
@@ -88,6 +90,7 @@ verify_classic_streamed_inventory(std::uint64_t source_extent, ClassicStreamedIn
     auto paths = kStreamedClassicPaths;
     paths.output_bytes = budget.expanded_output_bytes;
     check_raw_metadata_limits(paths);
+    (void)check_raw_metadata_profile(profile);
     const auto pin = [&]() { require(std::invoke(still_pinned), "classic streamed inventory source continuity"); };
     const auto checked_checkpoint = [&]() {
         pin();
@@ -143,7 +146,8 @@ verify_classic_streamed_inventory(std::uint64_t source_extent, ClassicStreamedIn
                 "classic streamed inventory metadata complete");
         metadata_receipt = metadata.receipt;
         checked_checkpoint();
-        inventory = raw_metadata_detail::walk_inventory(std::move(inventory), std::move(data), metadata.body, paths);
+        inventory =
+            raw_metadata_detail::walk_inventory(std::move(inventory), std::move(data), metadata.body, paths, profile);
         require(inventory.nodes.size() > 1U && inventory.nodes.front().path.empty() &&
                     inventory.nodes.front().directory && inventory.output_bytes <= budget.expanded_output_bytes,
                 "classic streamed inventory result");
@@ -155,7 +159,8 @@ verify_classic_streamed_inventory(std::uint64_t source_extent, ClassicStreamedIn
                                     .unique_data_resources = 0U,
                                     .source_extent = source_extent,
                                     .codec = summary.codec,
-                                    .logical_chunk = summary.logical_chunk};
+                                    .logical_chunk = summary.logical_chunk,
+                                    .profile_kind = profile.kind};
     result.resources.reserve(summary.entries.size());
     // Unlike the existing in-memory candidate, a bad metadata inventory
     // refuses before unnecessary data decoding. Nothing is returned until
