@@ -1830,6 +1830,16 @@ jobs:
                       need(row.st_nlink == 1)
                       if name == "dotnet":
                           failure = "identity-file-dotnet-mode"
+                          if row.st_mode & 0o7022:
+                              owner = "ROOT" if row.st_uid == 0 else "CURRENT" if row.st_uid == os.geteuid() else "OTHER"
+                              print("DEVSKIM_DOTNET_MODE_HOLD"
+                                    f" special={int(bool(row.st_mode & 0o7000))}"
+                                    f" group_write={int(bool(row.st_mode & 0o0020))}"
+                                    f" other_write={int(bool(row.st_mode & 0o0002))}"
+                                    f" owner={owner} writable={int(os.access(path, os.W_OK))}"
+                                    f" executable={int(os.access(path, os.X_OK))}"
+                                    f" writable_ancestor={int(any(os.access(p, os.W_OK) for p in path.parents))}",
+                                    flush=True)
                       need(not row.st_mode & 0o7022)
                       if name == "dotnet":
                           failure = "identity-file-dotnet-extent"
