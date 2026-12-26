@@ -13,6 +13,8 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+from tools.ci import clang_cmake_roster as cmake_roster
+from tools.ci import clang_compile_admission as compile_guard
 from tools.ci import clang_known_calibration as calibration
 from tools.ci import clang_zip_linux_cpu as actor
 from tools.ci import clang_zip_publisher_tools as publisher
@@ -22,45 +24,111 @@ class ZipClangCpuAdmissionTests(unittest.TestCase):
     def row(self, name, size=6, mode="100644"):
         return f"{mode} blob {'a' * 40} {size}\t{name}\0".encode()
 
-    def test_owner_pulse_exact_event_and_native_roster(self):
+    def pulse_commit_fixtures(self):
         tree = "1" * 40
         newer = "2" * 40
         author = "author Fixture <fixture@example.invalid> 1 +0000\n"
         committer = "committer Fixture <fixture@example.invalid> 1 +0000\n\n"
         previous = ("tree " + tree + "\n" + author + committer + "old\n").encode("ascii")
-        before = calibration.pulse_native_commit(previous)
+        before = "976728b5cbaa0f784479c7a5c9316a8579cd3a82"
 
         def commit(parents):
             return (
-                "tree " + newer + "\n" + "".join("parent " + p + "\n" for p in parents)
-                + author + committer + "new\n"
+                "tree " + newer + "\n" + "".join("parent " + p + "\n" for p in parents) + author + committer + "new\n"
             ).encode("ascii")
 
-        current = commit([before])
-        head = calibration.pulse_native_commit(current)
+        return (
+            (previous, before),
+            (commit([before]), "5511d23de648bdc130af2c27d158974c70ab613c"),
+            (commit([before, "3" * 40]), "c1c4d6e1c6c61a8c46329693cbfa252fa9404419"),
+            (commit(["3" * 40]), "da67e0774f3b9766b311dc577f402fffa9c95131"),
+        )
+
+    def test_owner_pulse_native_commit_hash_fixture(self):
+        (previous, before), (current, head), *bad_parents = self.pulse_commit_fixtures()
+        stock = actor.read_role(actor.GIT, 256 * actor.MIB)
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name).resolve(strict=True)
+            workspace, home, work = root / "checkout", root / "home", root / "work"
+            for path in (workspace, home, work):
+                path.mkdir(mode=0o700)
+            for label, body, expected in (("current-native", current, head), ("previous-native", previous, before)):
+                path = work / ("current.stdout" if label == "current-native" else "previous.stdout")
+                path.write_bytes(body)
+                path.chmod(0o600)
+                raw, record = calibration.pulse_git(
+                    actor.GIT, ["hash-object", "-t", "commit", "--stdin", "--no-filters"],
+                    workspace, home, work, label, body,
+                )
+                self.assertEqual(raw, (expected + "\n").encode("ascii"))
+                self.assertEqual(
+                    record["input"], {"bytes": len(body), "sha256": hashlib.sha256(body).hexdigest()}
+                )
+                self.assertEqual(path.read_bytes(), body)
+            self.assertEqual(list(workspace.iterdir()), [])
+        self.assertEqual(actor.read_role(actor.GIT, 256 * actor.MIB), stock)
+        with self.native_git_fixture() as native:
+            for body, expected in bad_parents:
+                self.assertEqual(native("commit", body), expected)
+
+    def test_owner_pulse_exact_event_and_native_roster(self):
+        tree = "1" * 40
+        newer = "2" * 40
+        (previous, before), (current, head), *bad_parents = self.pulse_commit_fixtures()
+        current_native = calibration.pulse_commit_observation(current, head)
+        previous_native = calibration.pulse_commit_observation(previous, before)
+        self.assertEqual(calibration.PULSE_COMMIT_READ_CAP, 32 * 1024)
+        boundary = b"x" * calibration.PULSE_COMMIT_READ_CAP
+        self.assertEqual(calibration.pulse_commit_observation(boundary, head)["bytes"], len(boundary))
+        with self.assertRaises(calibration.CalibrationHold):
+            calibration.pulse_commit_observation(boundary + b"x", head)
+        with self.assertRaises(calibration.CalibrationHold):
+            calibration.pulse_git(
+                None, ["hash-object", "-t", "commit", "--stdin", "--no-filters"],
+                None, None, None, "current-native", boundary + b"x",
+            )
+
+        def joined(raw=current, raw_previous=previous, expected_head=head, expected_before=before,
+                   old_tree=tree, change=None, current_proof=current_native, previous_proof=previous_native):
+            return calibration.pulse_join(
+                raw, raw_previous, expected_head, expected_before, old_tree, change, current_proof, previous_proof
+            )
         paths = calibration.PULSE_PATHS
         diff = b"".join(p.encode("ascii") + b"\0" for p in paths)
         event = {
             "repository": {"full_name": calibration.PULSE_REPO, "private": False, "visibility": "public"},
-            "ref": "refs/heads/main", "before": before, "after": head,
-            "created": False, "deleted": False, "forced": False,
-            "commits": [{"id": head, "distinct": True}], "head_commit": {"id": head, "distinct": True},
+            "ref": "refs/heads/main",
+            "before": before,
+            "after": head,
+            "created": False,
+            "deleted": False,
+            "forced": False,
+            "commits": [{"id": head, "distinct": True}],
+            "head_commit": {"id": head, "distinct": True},
         }
+
         def encoded(value):
             return json.dumps(value, separators=(",", ":")).encode("ascii")
 
-        self.assertEqual(calibration.pulse_event(encoded(event), head, before),
-                         {"head": head, "before": before, "commits": 1})
+        self.assertEqual(
+            calibration.pulse_event(encoded(event), head, before), {"head": head, "before": before, "commits": 1}
+        )
         expected = {"head": head, "before": before, "tree": newer, "before_tree": tree, "changed": list(paths)}
-        self.assertEqual(calibration.pulse_join(current, previous, head, before, tree, diff), expected)
+        self.assertEqual(joined(change=diff), expected)
         reordered = b"".join(p.encode("ascii") + b"\0" for p in reversed(paths))
-        self.assertEqual(calibration.pulse_join(current, previous, head, before, tree, reordered), expected)
+        self.assertEqual(joined(change=reordered), expected)
         for key, value in (
             ("repository", {"full_name": "other/repo", "private": False, "visibility": "public"}),
             ("repository", {"full_name": calibration.PULSE_REPO, "private": True, "visibility": "private"}),
-            ("ref", "refs/heads/another"), ("before", "3" * 40), ("after", "3" * 40),
-            ("created", True), ("deleted", True), ("forced", True), ("forced", 0),
-            ("commits", []), ("commits", [event["commits"][0]] * 2),
+            ("ref", "refs/heads/another"),
+            ("before", "3" * 40),
+            ("after", "3" * 40),
+            ("created", True),
+            ("deleted", True),
+            ("forced", True),
+            ("forced", 0),
+            ("commits", []),
+            ("commits", [event["commits"][0]] * 2),
             ("head_commit", {"id": head, "distinct": False}),
         ):
             with self.subTest(key=key), self.assertRaises(calibration.CalibrationHold):
@@ -68,37 +136,67 @@ class ZipClangCpuAdmissionTests(unittest.TestCase):
         for raw in (b"", b"[]", b'{"a":1,"a":2}', b'{"a":NaN}', b"\xff"):
             with self.subTest(raw=raw), self.assertRaises(calibration.CalibrationHold):
                 calibration.pulse_event(raw, head, before)
-        for bad in (diff[:-1], diff + b"foreign.py\0", diff + paths[0].encode("ascii") + b"\0",
-                    diff[len(paths[0]) + 1:], diff + b"\0"):
+        for bad in (
+            diff[:-1],
+            diff + b"foreign.py\0",
+            diff + paths[0].encode("ascii") + b"\0",
+            diff[len(paths[0]) + 1 :],
+            diff + b"\0",
+        ):
             with self.assertRaises(calibration.CalibrationHold):
-                calibration.pulse_join(current, previous, head, before, tree, bad)
-        for bad in (commit([before, "3" * 40]), commit(["3" * 40])):
+                joined(change=bad)
+        for bad, bad_id in bad_parents:
             with self.assertRaises(calibration.CalibrationHold):
-                calibration.pulse_join(bad, previous, calibration.pulse_native_commit(bad), before, tree, diff)
+                joined(raw=bad, expected_head=bad_id, change=diff,
+                       current_proof=calibration.pulse_commit_observation(bad, bad_id))
         with self.assertRaises(calibration.CalibrationHold):
-            calibration.pulse_join(current + b"x", previous, head, before, tree, diff)
+            joined(raw=current + b"x", change=diff)
         with self.assertRaises(calibration.CalibrationHold):
-            calibration.pulse_join(current, previous, head, before, "3" * 40, diff)
+            joined(old_tree="3" * 40, change=diff)
+        for proof in (
+            {}, {**current_native, "native": "3" * 40}, {**current_native, "bytes": len(current) + 1},
+            {**current_native, "sha256": "0" * 64}, {**current_native, "extra": True},
+        ):
+            with self.assertRaises(calibration.CalibrationHold):
+                joined(change=diff, current_proof=proof)
+        with self.assertRaises(calibration.CalibrationHold):
+            joined(change=diff, previous_proof=current_native)
 
     def test_owner_pulse_exact_push_context(self):
         head = "a" * 40
         env = {
-            "GITHUB_EVENT_NAME": "push", "GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted",
-            "RUNNER_OS": "Linux", "RUNNER_ARCH": "X64", "GITHUB_REPOSITORY": calibration.PULSE_REPO,
-            "GITHUB_REF": "refs/heads/main", "GITHUB_ACTOR": "strmt7", "GITHUB_TRIGGERING_ACTOR": "strmt7",
-            "GITHUB_JOB": "qualify-linux-cpu", "GITHUB_RUN_ATTEMPT": "1",
+            "GITHUB_EVENT_NAME": "push",
+            "GITHUB_ACTIONS": "true",
+            "RUNNER_ENVIRONMENT": "github-hosted",
+            "RUNNER_OS": "Linux",
+            "RUNNER_ARCH": "X64",
+            "GITHUB_REPOSITORY": calibration.PULSE_REPO,
+            "GITHUB_REF": "refs/heads/main",
+            "GITHUB_ACTOR": "strmt7",
+            "GITHUB_TRIGGERING_ACTOR": "strmt7",
+            "GITHUB_JOB": "qualify-linux-cpu",
+            "GITHUB_RUN_ATTEMPT": "1",
             "GITHUB_WORKFLOW_REF": (
                 calibration.PULSE_REPO + "/.github/workflows/clang-zip-linux-cpu.yml@refs/heads/main"
             ),
-            "FLITZ_CALIBRATION_PUBLIC": "public:false", "ANALYSIS_SELECTION": "off",
-            "GITHUB_SHA": head, "GITHUB_WORKFLOW_SHA": head, "EXPECTED_HEAD": head,
+            "FLITZ_CALIBRATION_PUBLIC": "public:false",
+            "ANALYSIS_SELECTION": "off",
+            "GITHUB_SHA": head,
+            "GITHUB_WORKFLOW_SHA": head,
+            "EXPECTED_HEAD": head,
         }
         self.assertTrue(calibration.pulse_context(env, head))
         self.assertFalse(calibration.pulse_context({"GITHUB_EVENT_NAME": "workflow_dispatch"}, head))
         for key, value in (
-            ("ANALYSIS_SELECTION", "all"), ("GITHUB_ACTOR", "other"), ("GITHUB_TRIGGERING_ACTOR", "other"),
-            ("GITHUB_JOB", "foreign"), ("GITHUB_RUN_ATTEMPT", "2"), ("FLITZ_CALIBRATION_PUBLIC", "private:true"),
-            ("GITHUB_WORKFLOW_SHA", "b" * 40), ("EXPECTED_HEAD", "b" * 40), ("GH_TOKEN", "synthetic"),
+            ("ANALYSIS_SELECTION", "all"),
+            ("GITHUB_ACTOR", "other"),
+            ("GITHUB_TRIGGERING_ACTOR", "other"),
+            ("GITHUB_JOB", "foreign"),
+            ("GITHUB_RUN_ATTEMPT", "2"),
+            ("FLITZ_CALIBRATION_PUBLIC", "private:true"),
+            ("GITHUB_WORKFLOW_SHA", "b" * 40),
+            ("EXPECTED_HEAD", "b" * 40),
+            ("GH_TOKEN", "synthetic"),
             ("GITHUB_TOKEN", "synthetic"),
         ):
             with self.subTest(key=key), self.assertRaises(calibration.CalibrationHold):
@@ -148,6 +246,111 @@ class ZipClangCpuAdmissionTests(unittest.TestCase):
                 actor.configure_hold_marker(ValueError("private synthetic detail")),
                 "CLANG_ZIP_CPU state=HOLD phase=analysis repository_coverage=UNASSESSED",
             )
+
+    def test_unix_makefiles_output_metadata_uses_top_build_and_argv_uses_target_directory(self):
+        src, build, reports = "/fixture/src", "/fixture/src/build-portable", "/fixture/reports"
+        compiler = {"c": "/fixture/llvm/bin/clang", "cxx": "/fixture/llvm/bin/clang++"}
+        profile = {
+            "source_root": src,
+            "build_root": build,
+            "report_root": reports,
+            "compiler": compiler,
+            "include_roots": [src, build],
+            "generator": "Unix Makefiles",
+            "configuration": "Release",
+        }
+
+        def encoded(value):
+            return json.dumps(value, separators=(",", ":"), sort_keys=True).encode("ascii")
+
+        source_role = "tests/store_entitlement_gate_tests.cpp"
+        source = src + "/" + source_role
+        leaf = "store_entitlement_gate_tests.cpp.o"
+        descriptors, targets, rows = [], {}, []
+        for name, subdir in (("root_fixture", "."), ("nested_fixture", "tests/commerce")):
+            key, tid = f"target-{name}.json", f"{name}::@fixture"
+            descriptors.append({"name": name, "jsonFile": key, "id": tid})
+            targets[key] = encoded(
+                {
+                    "name": name,
+                    "id": tid,
+                    "type": "EXECUTABLE",
+                    "paths": {"source": subdir, "build": subdir},
+                    "sources": [{"path": source_role, "compileGroupIndex": 0}],
+                    "compileGroups": [{"language": "CXX", "sourceIndexes": [0]}],
+                }
+            )
+            current = build if subdir == "." else build + "/" + subdir
+            obj = f"CMakeFiles/{name}.dir/{leaf}"
+            rows.append(
+                {
+                    "directory": current,
+                    "file": source,
+                    "command": f"{compiler['cxx']} -std=c++20 -o {obj} -c {source}",
+                    "output": obj if subdir == "." else subdir + "/" + obj,
+                }
+            )
+        cm = encoded(
+            {
+                "kind": "codemodel",
+                "version": {"major": 2, "minor": 10},
+                "paths": {"source": src, "build": build},
+                "configurations": [{"name": "Release", "targets": descriptors}],
+            }
+        )
+        tc = encoded(
+            {
+                "kind": "toolchains",
+                "version": {"major": 1, "minor": 0},
+                "toolchains": [
+                    {"language": language, "compiler": {"id": "Clang", "version": "23.1.8", "path": compiler[kind]}}
+                    for language, kind in (("C", "c"), ("CXX", "cxx"))
+                ],
+            }
+        )
+
+        def join(database):
+            return cmake_roster.join(cm, targets, tc, encoded(database), profile, compile_guard)
+
+        result = join(rows)
+        self.assertEqual((result["selected_units"], result["selected_targets"]), (2, 2))
+        expected = result["subject"]["expected"]
+        self.assertEqual({row["source"] for row in expected}, {source})
+        self.assertEqual(
+            {row["output"] for row in expected},
+            {build + "/" + row["output"] for row in rows},
+        )
+        self.assertEqual(result["admission"]["selected_units"], 2)
+        nested = rows[1]
+        cwd_output = nested["output"].removeprefix("tests/commerce/")
+        legacy = [rows[0], dict(nested, output=cwd_output)]
+        self.assertEqual(compile_guard.admit(encoded(legacy), result["subject"])["selected_units"], 2)
+        with self.assertRaisesRegex(ValueError, "output identity"):
+            compile_guard.admit(encoded(rows), result["subject"])
+        with self.assertRaisesRegex(ValueError, "output identity"):
+            compile_guard.admit(encoded(legacy), result["subject"], cmake_makefile_output=True)
+        for changed, reason in (
+            (dict(nested, output=cwd_output), "object target ownership"),
+            (dict(nested, output="tests/commerce/" + nested["output"]), "object target ownership"),
+            (dict(nested, output="foreign/" + cwd_output), "object target ownership"),
+            (dict(nested, directory=build), "object target ownership"),
+            (dict(nested, file=src + "/other/" + source_role), "object target ownership"),
+            (
+                dict(nested, command=nested["command"].replace(cwd_output, "CMakeFiles/foreign.dir/" + leaf)),
+                "compile identity",
+            ),
+            (dict(nested, output=build + "/" + nested["output"]), "actual output field"),
+            (dict(nested, output="../" + nested["output"]), "relative path spelling"),
+            (dict(nested, output=rows[0]["output"]), "unique object identity"),
+        ):
+            with self.subTest(reason=reason, changed=changed), self.assertRaisesRegex(ValueError, reason):
+                join([rows[0], changed])
+        missing = dict(nested)
+        del missing["output"]
+        with self.assertRaisesRegex(ValueError, "actual output field"):
+            join([rows[0], missing])
+        with self.assertRaisesRegex(ValueError, "database output scope"):
+            compile_guard.admit(encoded(rows), result["subject"], cmake_makefile_output="foreign")
 
     def test_exact_native_tree_and_material_roster(self):
         tree = actor.git_tree(self.row("src/a.cpp") + self.row("README.md") + self.row("cmake/x.cmake"))

@@ -70,7 +70,9 @@ def join(codemodel_raw, targets_raw, toolchains_raw, commands_raw, profile, guar
     """Independently join codemodel's compileGroup/source roster to every DB output.
     codemodel does not contain object file paths. Derive ownership from actual
     selected target build directory + explicit CMakeFiles/<target>.dir object
-    prefix; this is a checked Unix Makefiles profile, not a generic inference.
+    prefix and exact compile working directory. CMake 4.5.2 Unix Makefiles
+    exports the database output relative to the top build directory, while the
+    command's -o operand is relative to that target's working directory.
     """
     need(
         type(profile) is dict
@@ -183,7 +185,7 @@ def join(codemodel_raw, targets_raw, toolchains_raw, commands_raw, profile, guar
             need((lang == "c" and ext == ".c") or (lang == "cxx" and ext in (".cc", ".cpp", ".cxx")), "source language")
             role = (name, filename)
             need(role not in roster, "duplicate target/source role")
-            roster[role] = (lang, pbuild + "/CMakeFiles/" + name + ".dir/")
+            roster[role] = (lang, pbuild, pbuild + "/CMakeFiles/" + name + ".dir/")
     need(keyset == set(targets_raw) and 0 < len(roster) <= CAP, "complete target/source census")
     rows = read_json(commands_raw, guard)
     need(type(rows) is list and len(rows) == len(roster), "compile row census")
@@ -193,15 +195,20 @@ def join(codemodel_raw, targets_raw, toolchains_raw, commands_raw, profile, guar
         guard.arguments(row)
         directory = guard.absolute(row["directory"])
         source = guard.resolve(row["file"], directory)
-        need(guard.within(directory, build) and type(row.get("output")) is str, "actual output field")
-        output = guard.resolve(row["output"], directory)
+        need(
+            guard.within(directory, build) and type(row.get("output")) is str and not row["output"].startswith("/"),
+            "actual output field",
+        )
+        output = guard.resolve(row["output"], build)
         need(
             output not in output_seen and output.endswith("/" + PurePosixPath(source).name + ".o"),
             "unique object identity",
         )
         output_seen.add(output)
         found = [
-            (role, lang) for role, (lang, prefix) in roster.items() if role[1] == source and output.startswith(prefix)
+            (role, lang)
+            for role, (lang, target_directory, prefix) in roster.items()
+            if role[1] == source and directory == target_directory and output.startswith(prefix)
         ]
         need(len(found) == 1 and found[0][0] not in selected, "object target ownership")
         role, lang = found[0]
@@ -211,7 +218,7 @@ def join(codemodel_raw, targets_raw, toolchains_raw, commands_raw, profile, guar
         name: profile[name] for name in ("source_root", "build_root", "report_root", "compiler", "include_roots")
     }
     subject["expected"] = [selected[key] for key in sorted(selected)]
-    admitted = guard.admit(commands_raw, subject)
+    admitted = guard.admit(commands_raw, subject, cmake_makefile_output=True)
     need(admitted["selected_units"] == len(roster), "argv closure")
     return {
         "selected_targets": len({k[0] for k in roster}),

@@ -6,6 +6,8 @@ on:
       - main
     paths:
       - '.github/workflows/clang-zip-linux-cpu.yml'
+      - 'tools/ci/clang_cmake_roster.py'
+      - 'tools/ci/clang_compile_admission.py'
       - 'tools/ci/clang_known_calibration.py'
       - 'tools/ci/clang_zip_linux_cpu.py'
       - 'tools/ci/test_clang_zip_cpu.py'
@@ -32,7 +34,7 @@ jobs:
     if: >-
       ${{ github.event_name == 'workflow_dispatch' ||
           (github.event_name == 'push' &&
-           github.event.before == 'f44c7350904c9cdc1449f94e664b984fa1f3cc83' &&
+           github.event.before == '02821dd4eaaaaddef6db0963fe60266bb406dcde' &&
            github.event.after == github.sha && github.workflow_sha == github.sha &&
            github.actor == 'strmt7' && github.triggering_actor == 'strmt7' &&
            github.repository == 'strmt7/FlitzZip' && github.ref == 'refs/heads/main' &&
@@ -88,21 +90,21 @@ jobs:
               printf '%s  %s\n' \
                 '47a3181a5973be524031ad4852e840b73cd5fbbb38ff299378c27507dc598202' \
                 'tools/ci/clang_zip_publisher_tools.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/clang_known_calibration.py')" == 59265 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/clang_known_calibration.py')" == 63830 ]] || return 78
               printf '%s  %s\n' \
-                '163d26ad74bb7c6856d71c9474b91967788c03bfdfbc895f19dc4defd24da011' \
+                '948f7a8880f42f4df074b9c21f151e2e4006decaa4a44f090fc6fa2ce025fb93' \
                 'tools/ci/clang_known_calibration.py' | sha256sum --check --status || return 78
             [[ "$(wc -c < 'tools/ci/clang_sarif_observation.py')" == 10511 ]] || return 78
               printf '%s  %s\n' \
                 'b2bd89cd7dda5cb2294a7b821b4ec428dbb076ce86161e970a321c4fded742d6' \
                 'tools/ci/clang_sarif_observation.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/clang_compile_admission.py')" == 13431 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/clang_compile_admission.py')" == 13897 ]] || return 78
               printf '%s  %s\n' \
-                'e1a2a2ac8237632da2dd2d189c831e2da18a3284cb501b96a7f55f894a2dfa49' \
+                '1c84457eda19222fe9172d9b8118de25474dbfd625c022b1c8eb3237884cf876' \
                 'tools/ci/clang_compile_admission.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/clang_cmake_roster.py')" == 9565 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/clang_cmake_roster.py')" == 9894 ]] || return 78
               printf '%s  %s\n' \
-                'fe0e97b3701f3c59ad6cd99364e499cffab2a5a407fa3cc956ac90ca40c7054c' \
+                'e4409fa90f31b7b1dd2f21792fc86d5672b3092da6af26c17564768024f4763e' \
                 'tools/ci/clang_cmake_roster.py' | sha256sum --check --status || return 78
             [[ "$(wc -c < 'tools/ci/clang_configuration_capture.py')" == 8100 ]] || return 78
               printf '%s  %s\n' \
@@ -112,13 +114,13 @@ jobs:
               printf '%s  %s\n' \
                 'f8f8dbe7c028e17a797bfe94dddd46711f3413f295df543ea3faaa36490afdf7' \
                 'tools/ci/clang_l0_dependency_report.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/clang_zip_linux_cpu.py')" == 45522 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/clang_zip_linux_cpu.py')" == 45607 ]] || return 78
               printf '%s  %s\n' \
-                '21c12d30c2d16ddb5ed837427f53d04449c1894503cca5653a592c239036aeaf' \
+                'b4c485948b0c126a0858867e27ddc4d2fc266ceb6ed5eb93a030acd390e65b27' \
                 'tools/ci/clang_zip_linux_cpu.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/test_clang_zip_cpu.py')" == 23776 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/test_clang_zip_cpu.py')" == 32847 ]] || return 78
               printf '%s  %s\n' \
-                '3ed7b80f45849e8fdf356004139207e98aa695838e4557e7b3cb377310cb1162' \
+                '40017f31f7123432d79077d0394d8aabce7b7f02bcf1bfccf7f00c2589585969' \
                 'tools/ci/test_clang_zip_cpu.py' | sha256sum --check --status || return 78
             [[ "$(/usr/bin/git rev-parse --verify HEAD)" == "$EXPECTED_HEAD" ]]
           }
@@ -129,7 +131,7 @@ jobs:
           assert sys.version_info[:3] == (3, 15, 3)
           sys.path.insert(0, sys.argv[1])
           suite = unittest.defaultTestLoader.loadTestsFromName("tools.ci.test_clang_zip_cpu")
-          assert suite.countTestCases() == 16
+          assert suite.countTestCases() == 18
           result = unittest.TextTestRunner(verbosity=2).run(suite)
           raise SystemExit(0 if result.wasSuccessful() else 1)
           ' "$GITHUB_WORKSPACE"
@@ -148,7 +150,7 @@ jobs:
               print(calibration.hold_marker("reviewed-source", error))
               raise SystemExit(78) from None
           if receipt is not None:
-              print("CLANG_ZIP_FIXED_CONFIGURATION_PULSE state=ADMITTED changed=4 selection=off publisher=PENDING repository_coverage=UNASSESSED")
+              print("CLANG_ZIP_FIXED_CONFIGURATION_PULSE state=ADMITTED changed=6 selection=off publisher=PENDING repository_coverage=UNASSESSED")
           ' "$GITHUB_WORKSPACE"
           verify_sources
       - name: Verify publisher provenance and actual known positive and negative calibration
@@ -163,21 +165,21 @@ jobs:
               printf '%s  %s\n' \
                 '47a3181a5973be524031ad4852e840b73cd5fbbb38ff299378c27507dc598202' \
                 'tools/ci/clang_zip_publisher_tools.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/clang_known_calibration.py')" == 59265 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/clang_known_calibration.py')" == 63830 ]] || return 78
               printf '%s  %s\n' \
-                '163d26ad74bb7c6856d71c9474b91967788c03bfdfbc895f19dc4defd24da011' \
+                '948f7a8880f42f4df074b9c21f151e2e4006decaa4a44f090fc6fa2ce025fb93' \
                 'tools/ci/clang_known_calibration.py' | sha256sum --check --status || return 78
             [[ "$(wc -c < 'tools/ci/clang_sarif_observation.py')" == 10511 ]] || return 78
               printf '%s  %s\n' \
                 'b2bd89cd7dda5cb2294a7b821b4ec428dbb076ce86161e970a321c4fded742d6' \
                 'tools/ci/clang_sarif_observation.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/clang_compile_admission.py')" == 13431 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/clang_compile_admission.py')" == 13897 ]] || return 78
               printf '%s  %s\n' \
-                'e1a2a2ac8237632da2dd2d189c831e2da18a3284cb501b96a7f55f894a2dfa49' \
+                '1c84457eda19222fe9172d9b8118de25474dbfd625c022b1c8eb3237884cf876' \
                 'tools/ci/clang_compile_admission.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/clang_cmake_roster.py')" == 9565 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/clang_cmake_roster.py')" == 9894 ]] || return 78
               printf '%s  %s\n' \
-                'fe0e97b3701f3c59ad6cd99364e499cffab2a5a407fa3cc956ac90ca40c7054c' \
+                'e4409fa90f31b7b1dd2f21792fc86d5672b3092da6af26c17564768024f4763e' \
                 'tools/ci/clang_cmake_roster.py' | sha256sum --check --status || return 78
             [[ "$(wc -c < 'tools/ci/clang_configuration_capture.py')" == 8100 ]] || return 78
               printf '%s  %s\n' \
@@ -187,13 +189,13 @@ jobs:
               printf '%s  %s\n' \
                 'f8f8dbe7c028e17a797bfe94dddd46711f3413f295df543ea3faaa36490afdf7' \
                 'tools/ci/clang_l0_dependency_report.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/clang_zip_linux_cpu.py')" == 45522 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/clang_zip_linux_cpu.py')" == 45607 ]] || return 78
               printf '%s  %s\n' \
-                '21c12d30c2d16ddb5ed837427f53d04449c1894503cca5653a592c239036aeaf' \
+                'b4c485948b0c126a0858867e27ddc4d2fc266ceb6ed5eb93a030acd390e65b27' \
                 'tools/ci/clang_zip_linux_cpu.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/test_clang_zip_cpu.py')" == 23776 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/test_clang_zip_cpu.py')" == 32847 ]] || return 78
               printf '%s  %s\n' \
-                '3ed7b80f45849e8fdf356004139207e98aa695838e4557e7b3cb377310cb1162' \
+                '40017f31f7123432d79077d0394d8aabce7b7f02bcf1bfccf7f00c2589585969' \
                 'tools/ci/test_clang_zip_cpu.py' | sha256sum --check --status || return 78
             [[ "$(/usr/bin/git rev-parse --verify HEAD)" == "$EXPECTED_HEAD" ]]
           }
@@ -211,21 +213,21 @@ jobs:
               printf '%s  %s\n' \
                 '47a3181a5973be524031ad4852e840b73cd5fbbb38ff299378c27507dc598202' \
                 'tools/ci/clang_zip_publisher_tools.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/clang_known_calibration.py')" == 59265 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/clang_known_calibration.py')" == 63830 ]] || return 78
               printf '%s  %s\n' \
-                '163d26ad74bb7c6856d71c9474b91967788c03bfdfbc895f19dc4defd24da011' \
+                '948f7a8880f42f4df074b9c21f151e2e4006decaa4a44f090fc6fa2ce025fb93' \
                 'tools/ci/clang_known_calibration.py' | sha256sum --check --status || return 78
             [[ "$(wc -c < 'tools/ci/clang_sarif_observation.py')" == 10511 ]] || return 78
               printf '%s  %s\n' \
                 'b2bd89cd7dda5cb2294a7b821b4ec428dbb076ce86161e970a321c4fded742d6' \
                 'tools/ci/clang_sarif_observation.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/clang_compile_admission.py')" == 13431 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/clang_compile_admission.py')" == 13897 ]] || return 78
               printf '%s  %s\n' \
-                'e1a2a2ac8237632da2dd2d189c831e2da18a3284cb501b96a7f55f894a2dfa49' \
+                '1c84457eda19222fe9172d9b8118de25474dbfd625c022b1c8eb3237884cf876' \
                 'tools/ci/clang_compile_admission.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/clang_cmake_roster.py')" == 9565 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/clang_cmake_roster.py')" == 9894 ]] || return 78
               printf '%s  %s\n' \
-                'fe0e97b3701f3c59ad6cd99364e499cffab2a5a407fa3cc956ac90ca40c7054c' \
+                'e4409fa90f31b7b1dd2f21792fc86d5672b3092da6af26c17564768024f4763e' \
                 'tools/ci/clang_cmake_roster.py' | sha256sum --check --status || return 78
             [[ "$(wc -c < 'tools/ci/clang_configuration_capture.py')" == 8100 ]] || return 78
               printf '%s  %s\n' \
@@ -235,13 +237,13 @@ jobs:
               printf '%s  %s\n' \
                 'f8f8dbe7c028e17a797bfe94dddd46711f3413f295df543ea3faaa36490afdf7' \
                 'tools/ci/clang_l0_dependency_report.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/clang_zip_linux_cpu.py')" == 45522 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/clang_zip_linux_cpu.py')" == 45607 ]] || return 78
               printf '%s  %s\n' \
-                '21c12d30c2d16ddb5ed837427f53d04449c1894503cca5653a592c239036aeaf' \
+                'b4c485948b0c126a0858867e27ddc4d2fc266ceb6ed5eb93a030acd390e65b27' \
                 'tools/ci/clang_zip_linux_cpu.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/test_clang_zip_cpu.py')" == 23776 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/test_clang_zip_cpu.py')" == 32847 ]] || return 78
               printf '%s  %s\n' \
-                '3ed7b80f45849e8fdf356004139207e98aa695838e4557e7b3cb377310cb1162' \
+                '40017f31f7123432d79077d0394d8aabce7b7f02bcf1bfccf7f00c2589585969' \
                 'tools/ci/test_clang_zip_cpu.py' | sha256sum --check --status || return 78
             [[ "$(/usr/bin/git rev-parse --verify HEAD)" == "$EXPECTED_HEAD" ]]
           }
