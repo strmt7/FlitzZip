@@ -241,6 +241,7 @@ function Get-CensusTraversal([bool]$Repeat, $Previous) {
     $Files = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::Ordinal)
     $Dirs = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::Ordinal)
     $Excluded = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::Ordinal)
+    $Aliases = [Collections.Generic.Dictionary[string, object]]::new([StringComparer]::Ordinal)
     $Seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     $Stack = [Collections.Generic.Stack[object]]::new()
     $Stack.Push([ordered]@{ path = $Root; role = ''; depth = 0 })
@@ -276,6 +277,27 @@ function Get-CensusTraversal([bool]$Repeat, $Previous) {
             $script:State.pendingForbiddenMask = [int]$Attributes -band $RejectAttributes
             $script:State.pendingWouldExcludeDirectory = (($Attributes -band [IO.FileAttributes]::Directory) -ne 0) -and (
                 ($Pending.depth -eq 0 -and $Name -cnotin @('Lib', 'DLLs')) -or $Role -ceq 'Lib/site-packages')
+            # The exact actions/python-versions 3.14.11 package source plans
+            # this extra launcher alias (win-setup-template.ps1 line 153).
+            # Actual 0090 observed only attributes 0x420, not tag or target.
+            # The dormant qualification selects absolute python.exe instead.
+            # No LinkTarget, stream, canonicalization, target or ACL query on
+            # this exact non-selected role; every other ordinary gate remains.
+            if ($Pending.depth -eq 0 -and $Name -ieq 'python3.exe') {
+                Assert-CensusPredicate ($Name -ceq 'python3.exe' -and $Role -ceq 'python3.exe' -and [int]$Attributes -eq 0x420) 'fixed nonselected launcher alias attributes'
+                $Alias = [ordered]@{
+                    role = 'python3.exe'
+                    attributes = 0x420
+                    disposition = 'NONSELECTED_REPARSE_METADATA_ONLY'
+                }
+                Assert-CensusAncestor $Pending.path
+                Assert-CensusPredicate ([int][IO.File]::GetAttributes($Path) -eq 0x420) 'fixed nonselected launcher alias repeat'
+                if ($Repeat) {
+                    Assert-CensusPredicate ($Previous.aliases.ContainsKey($Role) -and (Convert-CensusJson $Alias) -ceq (Convert-CensusJson $Previous.aliases[$Role])) 'fixed nonselected launcher alias roster repeat'
+                }
+                $Aliases.Add($Role, $Alias)
+                continue
+            }
             Assert-CensusPredicate (([int]$Attributes -band $RejectAttributes) -eq 0) 'ordinary selected entry attributes'
             if (($Attributes -band [IO.FileAttributes]::Directory) -ne 0) {
                 $Skip = ($Pending.depth -eq 0 -and $Name -cnotin @('Lib', 'DLLs')) -or $Role -ceq 'Lib/site-packages'
@@ -308,10 +330,11 @@ function Get-CensusTraversal([bool]$Repeat, $Previous) {
         }
         Assert-CensusPredicate ((Convert-CensusJson (Get-CensusDirectory $Pending.path $Pending.role)) -ceq (Convert-CensusJson $Directory)) 'directory after traversal repeat'
     }
+    Assert-CensusPredicate ($Aliases.Count -eq 1 -and $Aliases.ContainsKey('python3.exe')) 'fixed nonselected launcher alias present'
     if ($Repeat) {
-        Assert-CensusPredicate ($Previous.entries -eq $Entries -and $Previous.aggregate -eq $Aggregate -and $Previous.files.Count -eq $Files.Count -and $Previous.dirs.Count -eq $Dirs.Count -and $Previous.excluded.Count -eq $Excluded.Count) 'complete finite roster repeat'
+        Assert-CensusPredicate ($Previous.entries -eq $Entries -and $Previous.aggregate -eq $Aggregate -and $Previous.files.Count -eq $Files.Count -and $Previous.dirs.Count -eq $Dirs.Count -and $Previous.excluded.Count -eq $Excluded.Count -and $Previous.aliases.Count -eq $Aliases.Count) 'complete finite roster repeat'
     }
-    return [ordered]@{ files = $Files; dirs = $Dirs; excluded = $Excluded; entries = $Entries; aggregate = $Aggregate }
+    return [ordered]@{ files = $Files; dirs = $Dirs; excluded = $Excluded; aliases = $Aliases; entries = $Entries; aggregate = $Aggregate }
 }
 
 function Get-CensusPublicDirectory($Directory) {
@@ -395,6 +418,7 @@ try {
         files = @((Get-CensusKey $Second.files) | ForEach-Object { Get-CensusPublicFile $Second.files[$_] })
         directories = @((Get-CensusKey $Second.dirs) | ForEach-Object { Get-CensusPublicDirectory $Second.dirs[$_] })
         excludedDirectories = @((Get-CensusKey $Second.excluded) | ForEach-Object { [ordered]@{ role = $_; attributes = $Second.excluded[$_].stamp.attributes } })
+        excludedAliases = @((Get-CensusKey $Second.aliases) | ForEach-Object { $Second.aliases[$_] })
         ancestors = @($AncestorAfter | ForEach-Object { Get-CensusPublicDirectory $_ })
         pathConfigurationPresent = $ConfigAfter
         entries = $Second.entries
@@ -406,6 +430,7 @@ try {
     $script:State.roleCount = $Second.files.Count
     $script:State.directoryCount = $Second.dirs.Count
     $script:State.excludedCount = $Second.excluded.Count
+    $script:State.excludedAliasCount = $Second.aliases.Count
     $script:State.entries = $Second.entries
     $script:State.bodyBytes = $Second.aggregate
     $script:State.receiptBytes = $Encoded.Length
