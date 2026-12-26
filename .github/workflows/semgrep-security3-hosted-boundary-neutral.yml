@@ -97,8 +97,8 @@ jobs:
              "$(/usr/bin/gnurealpath -- "$RUNNER_TEMP")" == "$RUNNER_TEMP" && "$PWD" == "$GITHUB_WORKSPACE" ]] ||
             hold canonical-workspace
           source_path="$GITHUB_WORKSPACE/tools/semgrep_security3_hosted_boundary_neutral.py"
-          source_size=34452
-          source_sha=0af98e8295e455e62ee516f1d6172b02846444fdb093923e42e8e3e1d0dc8377
+          source_size=35991
+          source_sha=f59725c7886137151c997f1a46adfc76738639f38acf95bca3da913df3e71ac2
           verify_sources() {
             local head dirty actual
             head=$(/usr/bin/gnuenv -i PATH=/usr/bin:/bin HOME=/nonexistent GIT_CONFIG_NOSYSTEM=1 \
