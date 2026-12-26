@@ -26,6 +26,8 @@ MAX_CHAIN_SOURCE = 192 * 1024 * 1024
 MAX_NOTICE_PATHS = 64
 ROLES = ("DOC_ONLY", "GATE_INPUT", "LOCKED", "MATERIAL", "OTHER_SELECTED")
 SPECIAL = frozenset(ROLES[:-1])
+# One exact existing FS helper may be externally pinned without changing its OTHER role.
+OTHER_EXECUTION_ROLE = ("strmt7/FlitzFS", "tools/ci/build_windows_h10_local_bridge_stage_b2.ps1")
 KIND = "ORIGINAL_ONLY_CONDITIONAL"
 NEW_SUFFIXES = frozenset({".py", ".yml", ".yaml", ".json", ".md", ".txt"})
 KEYS = (
@@ -235,7 +237,13 @@ def _anchor(anchor):
     for row in anchor.execution_pins:
         need(type(row) is tuple and len(row) == 4, "ANCHOR_EXECUTION")
         p, *value = row
-        need(route.safe_path(p) and p in special and p not in fixed and p != LICENSE, "ANCHOR_EXECUTION")
+        need(
+            route.safe_path(p)
+            and (p in special or (anchor.repository, p) == OTHER_EXECUTION_ROLE)
+            and p not in fixed
+            and p not in (LICENSE, MANIFEST),
+            "ANCHOR_EXECUTION",
+        )
         _pin_shape(value, width)
         fixed[p] = value
     need(list(fixed) == sorted(fixed), "ANCHOR_ORDER")
@@ -361,7 +369,9 @@ def _source_guard(rows, bodies, special, fixed):
         need(p in rows and rows[p][0] == mode, "SPECIAL_MODE_OR_ABSENT")
     for p, expected in fixed.items():
         need(
-            p in bodies
+            p in rows
+            and (p in special or rows[p][0] == "100644")
+            and p in bodies
             and expected[0] == len(bodies[p])
             and expected[1] == digest(bodies[p])
             and expected[2] == rows[p][1],
@@ -429,6 +439,7 @@ def check_shadow(anchor, base, chain):
         )
         _source_guard(rows, bodies, special, fixed)
         noticed = _notices(doc, fmt, width, special, bodies, rows, license_base)
+        need(not noticed & set(fixed), "NOTICE_FIXED_EXECUTION")
         need(set(bodies) == set(fixed) | noticed | {MANIFEST, LICENSE}, "CURRENT_BODY_ROSTER")
         delta = {p for p in old.keys() | rows.keys() if old.get(p) != rows.get(p)}
         diff_count = len(delta)
