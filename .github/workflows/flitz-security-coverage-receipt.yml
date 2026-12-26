@@ -740,7 +740,7 @@ jobs:
           FLITZ_HELD_BOOTSTRAP_SHA256: "506459567a6cce25f8f4ef8b3162d6c23bb64c5d507a75121360d7ffd332f819"
           PRIOR_OUTCOME: ${{ steps.current-native-source.outcome }}
           STOCK_OUTCOME: ${{ steps.held-bootstrap-stock.outcome }}
-          FLITZ_HELD_CURRENT_ADMISSION: HOLD_UNTIL_EXACT_STOCK_ONLY_ACTUAL
+          FLITZ_HELD_CURRENT_ADMISSION: AUTHORIZED_CURRENT_ONLY
         run: |
           set -euo pipefail
           hold() { printf 'FLITZ_CURRENT_HELD_LAUNCHER_R1 HOLD phase=%s successor=NO\n' "$1"; exit 78; }
@@ -780,7 +780,6 @@ jobs:
           OUTER_ENV = (
               "GITHUB_WORKSPACE","RUNNER_TEMP","GITHUB_EVENT_PATH","FLITZ_HELD_BOOTSTRAP_BYTES","FLITZ_HELD_BOOTSTRAP_SHA256",
           )
-          STOCK_ENV = ("GITHUB_WORKSPACE","FLITZ_HELD_BOOTSTRAP_BYTES","FLITZ_HELD_BOOTSTRAP_SHA256")
           READ = os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK
           DIR = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
           SOURCE_CAP = 2 * MIB
@@ -788,6 +787,7 @@ jobs:
           SEALS = 0x2F
           PHASE = "startup"
           DIRECT = {"created":False,"retired":False,"dualEOF":False,"cause":"NOT_ENTERED","rc":None,"knownClose":True}
+          FIFO_SEEN=FIFO_RETIRED=0
           STOCK_EMPTY = Path("/usr/lib/python3.12/urllib/__init__.py")
           EMPTY_SHA = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 
@@ -838,18 +838,23 @@ jobs:
                       out.add(row.name)
               return out
 
-          def fd_roster(expected):
-              need({0,1,2}<=expected and len(expected)<=64)
+          def fd_roster(expected,retire=False):
+              global FIFO_SEEN,FIFO_RETIRED
+              need({0,1,2}<=expected and len(expected)<=64 and (not retire or expected=={0,1,2}))
               found=set();vanished=0
-              for name in bounded_names("/proc/self/fd",len(expected)+1):
+              for name in bounded_names("/proc/self/fd",32 if retire else len(expected)+1):
                   need(re.fullmatch(r"0|[1-9][0-9]{0,2}",name))
                   fd=int(name)
                   try:f=fcntl.fcntl(fd,fcntl.F_GETFD)
                   except OSError as e:
                       need(e.errno==errno.EBADF and fd not in expected);vanished+=1
                   else:
-                      need(fd<3 or f==fcntl.FD_CLOEXEC);found.add(fd)
-              need(found==expected and vanished<=1)
+                      if retire and fd>=3:
+                          need(f==0 and stat.S_ISFIFO(os.fstat(fd).st_mode) and FIFO_SEEN<2)
+                          FIFO_SEEN+=1;os.close(fd);need(closed_fd(fd));FIFO_RETIRED+=1
+                      else:
+                          need(fd<3 or f==fcntl.FD_CLOEXEC);found.add(fd)
+              need(found==expected and vanished<=1 and (not retire or FIFO_SEEN==FIFO_RETIRED==2))
 
           def closed_fd(fd):
               try:fcntl.fcntl(fd,fcntl.F_GETFD)
@@ -857,16 +862,16 @@ jobs:
               return False
 
           def boundary(mode):
-              need(sys.argv==["-",mode] and mode in ("stock-only","current-only")
+              need(sys.argv==["-",mode] and mode=="current-only"
                    and sys.platform=="linux" and os.uname().machine=="x86_64"
                    and sys.implementation.name=="cpython" and sys.version_info[:3]==(3,12,3)
                    and sys.flags.isolated and sys.flags.no_site and sys.flags.ignore_environment
                    and sys.flags.dont_write_bytecode and sys.flags.optimize==0 and sys.path==STOCK_PATH
                    and sys.executable==str(PYTHON) and Path("/proc/self/exe").resolve(strict=True)==PYTHON
                    and os.getuid()==os.geteuid()>0 and os.getgid()==os.getegid()>0)
-              names=set(BASE)|set(STOCK_ENV if mode=="stock-only" else FIELD_NAMES+OUTER_ENV)
+              names=set(BASE)|set(FIELD_NAMES+OUTER_ENV)
               need(set(os.environ)==names and all(os.environ[k]==v for k,v in BASE.items()))
-              if mode=="current-only":need(os.environ["ImageVersion"]=="20261129.29.1")
+              need(os.environ["ImageVersion"]=="20261129.29.1")
               with open("/proc/self/status","rb") as f:raw=f.read(16385)
               need(len(raw)<=16384)
               for n in (b"CapInh",b"CapPrm",b"CapEff",b"CapAmb"):
@@ -1093,21 +1098,18 @@ jobs:
               want={"actualCoverage":"UNASSESSED","scannerExecution":False,"invocationAuthorized":False,"uploadAuthorized":False,
                     "newSkipAuthorized":False,"seals":47,"staticImports":6,"auditRegistration":1,"stockRepeat":True,"successor":"NO","knownClose":True}
               hashes={"protectedStockSHA256"};bounds={"protectedStockFiles":(1,256),"protectedStockBytes":(1,160*MIB)}
-              if mode=="stock-only":
-                  want|={"schema":"flitz-native-current-held-stock/1","state":"STOCK_SEALED_STATIC_PURE","source":"NO_CHECKOUT_BODY",
-                         "archiveBytes":1396,"archiveSHA256":"77975ee57b0af09a75c9651b0bfaa002ff1a49957e0532142fc67e0de5d263c0"}
-              else:
-                  repo=env["GITHUB_REPOSITORY"];width=64 if repo=="strmt7/FlitzRAM" else 40
-                  need(repo in ("strmt7/FlitzZip","strmt7/FlitzFS","strmt7/FlitzRAM") and oid(env["GITHUB_SHA"],width)
-                       and re.fullmatch(r"[1-9][0-9]{0,31}",env["GITHUB_RUN_ID"]))
-                  want|={"schema":"flitz-native-current-held-snapshot/1","state":"CURRENT_HELD_OBSERVATION","repository":repo,
-                         "objectFormat":"sha256" if width==64 else "sha1","head":env["GITHUB_SHA"],"run":env["GITHUB_RUN_ID"],"attempt":1,
-                         "privateLeaves":37,"sourceLeaves":10,"declaredDistinctObjects":54,"physicalAuthority":"OBSERVED_SAME_JOB_HELD_BYTES",
-                         "sourceAuthority":"OBSERVED_CURRENT_NATIVE_SOURCE_RELATION","archiveBytes":138953,
-                         "archiveSHA256":"3c53e9e5f49fc65feeab053644342fa7cb1d14ccd1ecdf2bdd282873efb6b126"}
-                  hashes|={"receiptSHA256","censusSHA256"};bounds|={"privateBytes":(0,192*MIB),"sourceBytes":(1,8*MIB)}
-                  need(oid(r.get("tree"),width))
-              need(set(r)==set(want)|hashes|set(bounds)|({"tree"} if mode=="current-only" else set()))
+              need(mode=="current-only")
+              repo=env["GITHUB_REPOSITORY"];width=64 if repo=="strmt7/FlitzRAM" else 40
+              need(repo in ("strmt7/FlitzZip","strmt7/FlitzFS","strmt7/FlitzRAM") and oid(env["GITHUB_SHA"],width)
+                   and re.fullmatch(r"[1-9][0-9]{0,31}",env["GITHUB_RUN_ID"]))
+              want|={"schema":"flitz-native-current-held-snapshot/1","state":"CURRENT_HELD_OBSERVATION","repository":repo,
+                     "objectFormat":"sha256" if width==64 else "sha1","head":env["GITHUB_SHA"],"run":env["GITHUB_RUN_ID"],"attempt":1,
+                     "privateLeaves":37,"sourceLeaves":10,"declaredDistinctObjects":54,"physicalAuthority":"OBSERVED_SAME_JOB_HELD_BYTES",
+                     "sourceAuthority":"OBSERVED_CURRENT_NATIVE_SOURCE_RELATION","archiveBytes":138953,
+                     "archiveSHA256":"3c53e9e5f49fc65feeab053644342fa7cb1d14ccd1ecdf2bdd282873efb6b126"}
+              hashes|={"receiptSHA256","censusSHA256"};bounds|={"privateBytes":(0,192*MIB),"sourceBytes":(1,8*MIB)}
+              need(oid(r.get("tree"),width))
+              need(set(r)==set(want)|hashes|set(bounds)|{"tree"})
               exact(r,want)
               need(all(strong(r[k]) for k in hashes) and all(type(r[k]) is int and lo<=r[k]<=hi for k,(lo,hi) in bounds.items()))
               return r
@@ -1116,8 +1118,11 @@ jobs:
               global PHASE
               held=None;result=None;closed=False
               try:
-                  need(len(sys.argv)==2);mode=sys.argv[1];boundary(mode);fd_roster({0,1,2})
+                  need(len(sys.argv)==2);mode=sys.argv[1];boundary(mode)
+                  PHASE="startup-fds";fd_roster({0,1,2},True);fd_roster({0,1,2})
+                  PHASE="workspace"
                   workspace=safe_path(os.environ["GITHUB_WORKSPACE"]);need(Path.cwd().resolve(strict=True)==workspace)
+                  PHASE="pin"
                   n=os.environ["FLITZ_HELD_BOOTSTRAP_BYTES"];sha=os.environ["FLITZ_HELD_BOOTSTRAP_SHA256"]
                   need(re.fullmatch(r"[1-9][0-9]{0,6}",n) and 0<int(n)<=SOURCE_CAP and strong(sha));want=(int(n),sha)
                   held=Held(time.monotonic()+180);PHASE="stock"
@@ -1128,7 +1133,7 @@ jobs:
                   need(body.endswith(b"\n") and b"\0" not in body and b"\r" not in body)
                   held.repeat();PHASE="sealed";fd,reader,path,m=seal_source(held,body)
                   child_env=dict(BASE)
-                  if mode=="current-only":child_env|={k:os.environ[k] for k in FIELD_NAMES+OUTER_ENV}
+                  child_env|={k:os.environ[k] for k in FIELD_NAMES+OUTER_ENV}
                   PHASE="direct";raw,rc=direct(reader,workspace,mode,child_env,len(body))
                   PHASE="typed";result=child_result(raw,rc,mode,child_env)
                   PHASE="repeat";verify_seal(held,fd,reader,path,m,body);held.repeat()
@@ -1142,6 +1147,7 @@ jobs:
               ok=result is not None and result["state"]!="HOLD_CHILD"
               report={"state":"OBSERVED_TYPED_CHILD" if ok else "HOLD","phase":"complete" if ok else PHASE,
                       "direct":DIRECT,"knownClose":closed,"sourceRepeat":result is not None,"successor":"NO",
+                      "fifoInheritedSeen":FIFO_SEEN,"fifoInheritedRetired":FIFO_RETIRED,
                       "scannerExecution":False,"invocationAuthorized":False,"uploadAuthorized":False,"newSkipAuthorized":False}
               if result is not None:report["child"]=result
               payload=json.dumps(report,ensure_ascii=True,sort_keys=True,separators=(",",":"))
