@@ -1,0 +1,715 @@
+name: "FlitzZip Stage C protected hosted Clang22 stock metadata only"
+
+"on":
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/flitz-lz4-stage-c-hosted-clang22-stock.yml"
+
+permissions: {}
+
+concurrency:
+  group: flitz-lz4-stage-c-hosted-clang22-stock-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  clang-stock:
+    name: "Protected hosted Clang22 stock only"
+    if: >-
+      github.event_name == 'push' &&
+      github.repository == 'strmt7/FlitzZip' &&
+      toJSON(github.event.repository.private) == 'false' &&
+      toJSON(github.event.created) == 'false' &&
+      toJSON(github.event.deleted) == 'false' &&
+      toJSON(github.event.forced) == 'false' &&
+      github.run_attempt == '1' &&
+      github.workflow_sha == github.sha &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      github.ref == 'refs/heads/main' &&
+      github.event.before == '83d1466753f9804d3e19e749f4e7b7f0bb27d161' &&
+      github.event.after == github.sha
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Observe fixed versioned Clang22 stock and runtime metadata without invocation
+        shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
+        working-directory: /
+        env:
+          EXPECTED_MAIN: ${{ github.sha }}
+          EXPECTED_PARENT: ${{ github.event.before }}
+          LD_LIBRARY_PATH: ''
+          LD_PRELOAD: ''
+          LD_AUDIT: ''
+          BASH_ENV: ''
+          ENV: ''
+          FLITZ_LZ4_STAGE_C_HOSTED_CLANG22_SOURCE: |
+            """Fixed hosted LLVM22 C/C++ stock metadata, never invokes a compiler."""
+
+            import errno
+            import fcntl
+            import hashlib
+            import json
+            import os
+            import re
+            import resource
+            import stat
+            import sys
+            import time
+            from pathlib import Path
+
+            MIB = 1024 * 1024
+            _b11 = Path("/usr/bin/python3.14")
+            _b12 = ["/usr/lib/python314.zip", "/usr/lib/python3.14", "/usr/lib/python3.14/lib-dynload"]
+            PH = "startup"
+            _b16 = {}
+            _a4 = {}
+            _a5 = False
+            PROBE = 0
+
+
+            class Hold(ValueError):
+                """Fixed refusal."""
+
+
+            def need(ok):
+                if not ok:
+                    raise Hold()
+
+
+            def mark(row):
+                return (
+                    row.st_dev,
+                    row.st_ino,
+                    row.st_mode,
+                    row.st_uid,
+                    row.st_gid,
+                    row.st_nlink,
+                    row.st_size,
+                    row.st_mtime_ns,
+                    row.st_ctime_ns,
+                )
+
+
+            def dir_ok(row, path):
+                return (
+                    stat.S_ISDIR(row.st_mode)
+                    and row.st_uid == row.st_gid == 0
+                    and not row.st_mode & 0o7022
+                    and row.st_nlink >= 1
+                    and row.st_size >= 0
+                    and not access(path, os.W_OK)
+                    and access(path, os.X_OK)
+                    and bool(row.st_mode & 0o111)
+                )
+
+
+            def access(path, mode, _b0=None):
+                if _b0 is None:
+                    return os.access(path, mode, effective_ids=True, follow_symlinks=False)
+                return os.access(path, mode, dir_fd=_b0, effective_ids=True, follow_symlinks=False)
+
+
+            def _b21():
+                global PH
+                PH = "startup-context"
+                need(
+                    sys.argv == ["-"]
+                    and Path.cwd().resolve(strict=True) == Path("/")
+                    and sys.platform == "linux"
+                    and os.uname().machine == "x86_64"
+                )
+                PH = "startup-python"
+                need(sys.implementation.name == "cpython" and sys.version_info[:3] == (3, 14, 4))
+                need(sys.executable == str(_b11) and os.readlink("/proc/self/exe") == str(_b11))
+                need(
+                    sys.flags.isolated
+                    and sys.flags.no_site
+                    and sys.flags.ignore_environment
+                    and sys.flags.dont_write_bytecode
+                    and sys.flags.optimize == 0
+                    and sys.path == _b12
+                )
+                PH = "startup-identity"
+                need(os.getuid() == os.geteuid() and os.getuid() != 0 and os.getgid() == os.getegid())
+                PH = "startup-env"
+                need(
+                    set(os.environ) == {"PATH", "HOME", "TMPDIR", "LANG", "LC_ALL"}
+                    and os.environ["PATH"] == "/usr/bin:/bin"
+                    and os.environ["HOME"] == os.environ["TMPDIR"] == "/nonexistent"
+                    and os.environ["LANG"] == os.environ["LC_ALL"] == "C.UTF-8"
+                )
+                PH = "startup-apis"
+                need(
+                    os.access in os.supports_dir_fd
+                    and os.access in os.supports_effective_ids
+                    and os.access in os.supports_follow_symlinks
+                    and os.stat in os.supports_dir_fd
+                    and os.stat in os.supports_follow_symlinks
+                    and hasattr(os, "O_PATH")
+                )
+                PH = "startup-caps"
+                with Path("/proc/self/status").open("rb") as _b2:
+                    raw = _b2.read(16385)
+                need(len(raw) <= 16384)
+                for name in (b"CapInh", b"CapPrm", b"CapEff", b"CapAmb"):
+                    need(re.findall(rb"^" + name + rb":\s*([0-9a-f]{16})$", raw, re.M) == [b"0" * 16])
+                PH = "startup-threads"
+                need(re.findall(rb"^Threads:\s*([0-9]+)$", raw, re.M) == [b"1"])
+                with os.scandir("/proc/self/task") as it:
+                    names = []
+                    for entry in it:
+                        need(len(names) < 1)
+                        names.append(entry.name)
+                need(names == [str(os.getpid())])
+
+
+            def _a11(fd):
+                try:
+                    fcntl.fcntl(fd, fcntl.F_GETFD)
+                except OSError as e:
+                    return e.errno == errno.EBADF
+                return False
+
+
+            def _a9(exp):
+                need(len(exp) <= 64)
+                names = []
+                with os.scandir("/proc/self/fd") as it:
+                    for entry in it:
+                        need(len(names) < len(exp) + 1 and re.fullmatch(r"0|[1-9][0-9]{0,2}", entry.name))
+                        names.append(int(entry.name))
+                live = set()
+                _b3 = 0
+                for fd in names:
+                    try:
+                        flags = fcntl.fcntl(fd, fcntl.F_GETFD)
+                    except OSError as error:
+                        need(error.errno == errno.EBADF and fd not in exp)
+                        _b3 += 1
+                    else:
+                        need(fd < 3 or flags == fcntl.FD_CLOEXEC)
+                        live.add(fd)
+                need(live == exp and _b3 <= 1)
+
+
+            def _a10():
+                names = []
+                with os.scandir("/proc/self/fd") as rows:
+                    for row in rows:
+                        need(len(names) < 32 and re.fullmatch(r"0|[1-9][0-9]{0,2}", row.name))
+                        names.append(int(row.name))
+                need(len(names) == len(set(names)))
+                live = set()
+                vanished = 0
+                for fd in names:
+                    try:
+                        flags = fcntl.fcntl(fd, fcntl.F_GETFD)
+                    except OSError as error:
+                        need(error.errno == errno.EBADF and fd >= 3)
+                        vanished += 1
+                    else:
+                        if fd < 3:
+                            live.add(fd)
+                            continue
+                        kind = stat.S_IFMT(os.fstat(fd).st_mode)
+                        labels = {
+                            stat.S_IFREG: "REG",
+                            stat.S_IFDIR: "DIR",
+                            stat.S_IFIFO: "FIFO",
+                            stat.S_IFCHR: "CHR",
+                            stat.S_IFSOCK: "SOCKET",
+                            stat.S_IFBLK: "BLOCK",
+                        }
+                        key = labels.get(kind, "OTHER") + ("-CLOEXEC" if flags & fcntl.FD_CLOEXEC else "-INHERITED")
+                        _b16[key] = _b16.get(key, 0) + 1
+                        need(flags in (0, fcntl.FD_CLOEXEC) and kind in (stat.S_IFREG, stat.S_IFDIR, stat.S_IFIFO, stat.S_IFCHR))
+                        os.close(fd)
+                        need(_a11(fd))
+                        _a4[key] = _a4.get(key, 0) + 1
+                need(live == {0, 1, 2} and vanished <= 1)
+                _a9({0, 1, 2})
+
+
+            def audit(event, args):
+                global _a5, PROBE
+                if event == "flitz.clang_stock.audit_probe":
+                    need(
+                        type(args) is tuple
+                        and len(args) == 2
+                        and type(args[0]) is str
+                        and args[0] == "fixed"
+                        and type(args[1]) is int
+                        and args[1] == 1
+                        and PROBE == 0
+                    )
+                    PROBE += 1
+                    return
+                bad = event.startswith("socket.") or event in {
+                    "subprocess.Popen",
+                    "os.system",
+                    "os.exec",
+                    "os.posix_spawn",
+                    "os.spawn",
+                    "os.fork",
+                    "os.forkpty",
+                    "ctypes.dlopen",
+                    "os.mkdir",
+                    "os.rename",
+                    "os.remove",
+                    "os.rmdir",
+                    "os.link",
+                    "os.symlink",
+                    "os.chmod",
+                    "os.chown",
+                    "os.truncate",
+                }
+                if event == "open":
+                    bad = (
+                        bad
+                        or len(args) != 3
+                        or type(args[2]) is not int
+                        or bool(args[2] & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC))
+                    )
+                if bad:
+                    _a5 = True
+                    raise Hold()
+
+
+            BIN = Path("/usr/bin")
+            LLVM = Path("/usr/lib/llvm-22")
+            DRIVERS = {
+                "C": BIN / "clang-22",
+                "CXX": BIN / "clang++-22",
+                "CLANG": LLVM / "bin/clang",
+                "CLANGXX": LLVM / "bin/clang++",
+                "CLANG_VERSIONED": LLVM / "bin/clang-22",
+            }
+            BY_PATH = {str(path): role for role, path in DRIVERS.items()}
+            RUNTIME_NAMES = (
+                ("ASAN", "libclang_rt.asan-x86_64.a"),
+                ("ASAN_CXX", "libclang_rt.asan_cxx-x86_64.a"),
+                ("ASAN_STATIC", "libclang_rt.asan_static-x86_64.a"),
+                ("UBSAN", "libclang_rt.ubsan_standalone-x86_64.a"),
+                ("UBSAN_CXX", "libclang_rt.ubsan_standalone_cxx-x86_64.a"),
+                ("BUILTINS", "libclang_rt.builtins-x86_64.a"),
+                ("ASAN_DYN", "libclang_rt.asan-x86_64.so"),
+            )
+            RUNTIME = tuple(
+                (f"{label}_{role}", LLVM / "lib/clang/22/lib" / sub / leaf, "DYNLIB" if leaf.endswith(".so") else "ARCHIVE")
+                for label, sub in (("LINUX", "linux"), ("TRIPLE", "x86_64-pc-linux-gnu"))
+                for role, leaf in RUNTIME_NAMES
+            )
+            NOTICES = (
+                ("CLANG_NOTICE", Path("/usr/share/doc/clang-22/copyright"), "NOTICE"),
+                ("CRT_NOTICE", Path("/usr/share/doc/libclang-rt-22-dev/copyright"), "NOTICE"),
+                ("LLVM_NOTICE", Path("/usr/share/doc/llvm-22/copyright"), "NOTICE"),
+            )
+            FLAGS = os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK
+
+
+            class Owner:
+                def __init__(self, deadline):
+                    self.deadline = deadline
+                    self.open = set()
+                    self.order = []
+                    self.dirs = {}
+                    self.files = {}
+                    self.aliases = {}
+                    self.optional = {}
+                    self.unavailable = {}
+                    self.blocked = {}
+                    self.identities = set()
+                    self.total = 0
+                    self.known = True
+
+                def take(self, fd):
+                    need(fd >= 3 and fd not in self.open)
+                    self.open.add(fd)
+                    self.order.append(fd)
+                    need(fcntl.fcntl(fd, fcntl.F_GETFD) == fcntl.FD_CLOEXEC)
+                    return fd
+
+                def close(self, fd):
+                    need(fd in self.open)
+                    self.open.remove(fd)
+                    self.order.remove(fd)
+                    try:
+                        os.close(fd)
+                        need(_a11(fd))
+                    except (Hold, OSError):
+                        self.known = False
+                        raise Hold() from None
+
+                def finish(self):
+                    for fd in reversed(tuple(self.order)):
+                        try:
+                            self.close(fd)
+                        except Hold:
+                            self.known = False
+                    try:
+                        _a9({0, 1, 2})
+                    except (Hold, OSError):
+                        self.known = False
+                    return self.known
+
+                def directory(self, path):
+                    need(path.is_absolute() and path == Path(os.path.normpath(path)) and len(str(path)) <= 256)
+                    if path in self.dirs:
+                        fd, want = self.dirs[path]
+                        need(
+                            mark(path.lstat()) == want == mark(os.fstat(fd))
+                            and dir_ok(path.lstat(), path)
+                            and path.resolve(strict=True) == path
+                        )
+                        return True
+                    if path in self.unavailable:
+                        return False
+                    if path != Path("/") and not self.directory(path.parent):
+                        self.unavailable[path] = self.unavailable[path.parent]
+                        return False
+                    try:
+                        row = path.lstat()
+                    except FileNotFoundError:
+                        self.unavailable[path] = "ABSENT"
+                        return False
+                    if not dir_ok(row, path) or path.resolve(strict=True) != path:
+                        self.unavailable[path] = "ANCESTOR_UNASSESSED"
+                        self.blocked[path] = mark(row)
+                        return False
+                    fd = self.take(os.open(path, FLAGS | os.O_DIRECTORY))
+                    want = mark(row)
+                    need(
+                        want == mark(os.fstat(fd)) == mark(path.lstat()) and want[:2] not in self.identities and len(self.dirs) < 32
+                    )
+                    self.identities.add(want[:2])
+                    self.dirs[path] = (fd, want)
+                    return True
+
+                def named(self, path, optional=False):
+                    need(time.monotonic() < self.deadline)
+                    if not self.directory(path.parent):
+                        need(optional)
+                        self.unavailable[path] = self.unavailable[path.parent]
+                        return None
+                    try:
+                        return mark(path.lstat())
+                    except FileNotFoundError:
+                        need(optional)
+                        self.unavailable[path] = "ABSENT"
+                        return None
+
+                def chain(self, start):
+                    role = start
+                    seen = set()
+                    chain = []
+                    for _ in range(5):
+                        need(role in DRIVERS and role not in seen)
+                        seen.add(role)
+                        path = DRIVERS[role]
+                        before = self.named(path)
+                        need(before[3] == before[4] == 0 and before[5] == 1)
+                        if stat.S_ISREG(before[2]):
+                            need(path.resolve(strict=True) == path)
+                            for alias, _, _ in chain:
+                                need(alias.resolve(strict=True) == path)
+                            return path, tuple(chain)
+                        need(stat.S_ISLNK(before[2]))
+                        value = os.readlink(path)
+                        need(type(value) is str and 0 < len(value) <= 256 and re.fullmatch(r"[A-Za-z0-9._+/-]+", value) is not None)
+                        targets = [r for r, p in DRIVERS.items() if value in (str(p), os.path.relpath(p, path.parent))]
+                        need(len(targets) == 1 and targets[0] != role and mark(path.lstat()) == before)
+                        target_role = targets[0]
+                        pair = (before, value)
+                        if path in self.aliases:
+                            need(self.aliases[path] == pair)
+                        else:
+                            self.aliases[path] = pair
+                        chain.append((path, before, value))
+                        role = target_role
+                    raise Hold()
+
+                def body(self, fd, want):
+                    need(mark(os.fstat(fd)) == want)
+                    os.lseek(fd, 0, os.SEEK_SET)
+                    remaining = want[6]
+                    h = hashlib.sha256()
+                    prefix = b""
+                    while remaining:
+                        need(time.monotonic() < self.deadline)
+                        data = os.read(fd, min(65536, remaining))
+                        need(type(data) is bytes and 0 < len(data) <= remaining)
+                        remaining -= len(data)
+                        h.update(data)
+                        if len(prefix) < 64:
+                            prefix += data[: 64 - len(prefix)]
+                    need(os.read(fd, 1) == b"" and mark(os.fstat(fd)) == want)
+                    return h.hexdigest(), prefix
+
+                def nominal(self, prefix, kind, want):
+                    if kind == "NOTICE":
+                        return "INERT_NOTICE"
+                    if kind == "ARCHIVE":
+                        need(prefix.startswith(b"!<arch>\n"))
+                        return "AR_MAGIC"
+                    need(
+                        len(prefix) >= 64
+                        and prefix[:7] == b"\x7fELF\x02\x01\x01"
+                        and int.from_bytes(prefix[18:20], "little") == 62
+                        and int.from_bytes(prefix[20:24], "little") == 1
+                        and int.from_bytes(prefix[52:54], "little") == 64
+                    )
+                    etype = int.from_bytes(prefix[16:18], "little")
+                    if kind == "DRIVER":
+                        need(etype in (2, 3) and bool(want[2] & 0o111))
+                    else:
+                        need(kind == "DYNLIB" and etype == 3)
+                    return "ELF64_AMD64_EXEC" if etype == 2 else "ELF64_AMD64_DYN"
+
+                def file(self, path, kind, optional=False):
+                    before = self.named(path, optional)
+                    if before is None:
+                        return {"state": self.unavailable[path]}
+                    if stat.S_ISLNK(before[2]) and optional:
+                        value = os.readlink(path)
+                        need(type(value) is str and 0 < len(value) <= 256 and mark(path.lstat()) == before)
+                        self.optional[path] = (before, value)
+                        return {"state": "OPTIONAL_ALIAS_UNASSESSED"}
+                    protected = (
+                        stat.S_ISREG(before[2])
+                        and before[3] == before[4] == 0
+                        and before[5] == 1
+                        and path.resolve(strict=True) == path
+                        and not before[2] & 0o7022
+                        and not access(path, os.W_OK)
+                        and 0 < before[6] <= 256 * MIB
+                    )
+                    if not protected and optional:
+                        self.optional[path] = (before, None)
+                        return {"state": "OPTIONAL_PROTECTION_UNASSESSED"}
+                    need(protected)
+                    if path in self.files:
+                        fd, want, sha, prefix, oldkind = self.files[path]
+                        need(before == want and kind == oldkind)
+                    else:
+                        need(self.total <= 512 * MIB - before[6] and before[:2] not in self.identities and len(self.files) < 24)
+                        fd = self.take(os.open(path, FLAGS))
+                        need(before == mark(os.fstat(fd)) == mark(path.lstat()))
+                        sha, prefix = self.body(fd, before)
+                        need(mark(path.lstat()) == before and not access(path, os.W_OK))
+                        self.files[path] = (fd, before, sha, prefix, kind)
+                        self.identities.add(before[:2])
+                        self.total += before[6]
+                    return {
+                        "state": "OBSERVED_ONLY",
+                        "bytes": before[6],
+                        "sha256": sha,
+                        "mode": stat.S_IMODE(before[2]),
+                        "kind": self.nominal(prefix, kind, before),
+                    }
+
+                def repeat(self):
+                    for path, (fd, want) in self.dirs.items():
+                        need(
+                            mark(os.fstat(fd)) == want == mark(path.lstat())
+                            and dir_ok(path.lstat(), path)
+                            and path.resolve(strict=True) == path
+                        )
+                    for path, (want, value) in self.aliases.items():
+                        need(mark(path.lstat()) == want and os.readlink(path) == value)
+                    for path, (want, value) in self.optional.items():
+                        need(mark(path.lstat()) == want and (value is None or os.readlink(path) == value))
+                    for path, want in self.blocked.items():
+                        need(mark(path.lstat()) == want)
+                    for path, (fd, want, sha, prefix, kind) in self.files.items():
+                        need(
+                            self.body(fd, want) == (sha, prefix)
+                            and mark(path.lstat()) == want
+                            and path.resolve(strict=True) == path
+                            and not access(path, os.W_OK)
+                        )
+                        self.nominal(prefix, kind, want)
+                        named = self.take(os.open(path, FLAGS))
+                        try:
+                            need(mark(os.fstat(named)) == want == mark(path.lstat()))
+                        finally:
+                            self.close(named)
+                    for path, state in self.unavailable.items():
+                        if state != "ABSENT" or path.parent in self.unavailable:
+                            continue
+                        try:
+                            path.lstat()
+                        except FileNotFoundError:
+                            pass
+                        else:
+                            need(False)
+                    _a9({0, 1, 2} | self.open)
+
+
+            def main():
+                global PH
+                owner = None
+                status = "HOLD"
+                rows = []
+                chains = []
+                try:
+                    _b21()
+                    PH = "startup-fds"
+                    _a10()
+                    PH = "limits"
+                    for role, cap in (
+                        (resource.RLIMIT_AS, 512 * MIB),
+                        (resource.RLIMIT_CPU, 45),
+                        (resource.RLIMIT_NOFILE, 96),
+                        (resource.RLIMIT_FSIZE, 0),
+                        (resource.RLIMIT_CORE, 0),
+                    ):
+                        soft, hard = resource.getrlimit(role)
+                        n = min(v for v in (soft, hard, cap) if v != resource.RLIM_INFINITY)
+                        resource.setrlimit(role, (n, n))
+                        need(resource.getrlimit(role) == (n, n))
+                    owner = Owner(time.monotonic() + 120)
+                    PH = "audit"
+                    sys.addaudithook(audit)
+                    sys.audit("flitz.clang_stock.audit_probe", "fixed", 1)
+                    need(PROBE == 1 and not _a5)
+                    PH = "python-stock"
+                    rows.append({"role": "PYTHON", **owner.file(_b11, "DRIVER")})
+                    PH = "versioned-driver"
+                    for role in ("C", "CXX"):
+                        path, chain = owner.chain(role)
+                        item = owner.file(path, "DRIVER")
+                        rows.append(
+                            {
+                                "role": role,
+                                "terminalRole": BY_PATH[str(path)],
+                                "aliasRoles": [BY_PATH[str(p)] for p, _, _ in chain],
+                                **item,
+                            }
+                        )
+                        chains.append((role, path, chain))
+                    PH = "fixed-runtime"
+                    for role, path, kind in RUNTIME + NOTICES:
+                        rows.append({"role": role, **owner.file(path, kind, True)})
+                    PH = "repeat"
+                    owner.repeat()
+                    for role, path, chain in chains:
+                        need(owner.chain(role) == (path, chain))
+                    owner.repeat()
+                    _b21()
+                    need(
+                        PROBE == 1
+                        and not _a5
+                        and time.monotonic() < owner.deadline
+                        and len(rows) == 3 + len(RUNTIME) + len(NOTICES)
+                    )
+                    PH = "complete"
+                    status = "OBSERVED_ONLY"
+                except Exception:
+                    status = "HOLD"
+                finally:
+                    known = owner.finish() if owner is not None else False
+                if not known or _a5:
+                    status = "HOLD"
+                    PH = "close-or-audit"
+                ok = status == "OBSERVED_ONLY"
+                print(
+                    "FLITZ_LZ4_STAGE_C_HOSTED_CLANG22_STOCK "
+                    + json.dumps(
+                        {
+                            "state": status,
+                            "phase": PH,
+                            "roles": rows if ok else [],
+                            "terminalFiles": len(owner.files) if ok else 0,
+                            "observedBytes": owner.total if ok else 0,
+                            "repeat": ok,
+                            "knownClose": known,
+                            "auditProbe": PROBE,
+                            "fdClasses": _b16,
+                            "fdRetired": _a4,
+                            "compilerInvocation": False,
+                            "sourceCompile": False,
+                            "download": False,
+                            "toolRuntime": "UNASSESSED",
+                            "loaderAuthority": "UNASSESSED",
+                            "rights": "UNASSESSED",
+                            "successor": False,
+                        },
+                        sort_keys=True,
+                        separators=(",", ":"),
+                    ),
+                    flush=True,
+                )
+                return 0 if ok else 78
+
+
+            if __name__ == "__main__":
+                raise SystemExit(main())
+        run: |
+          set -euo pipefail
+          set +x
+          umask 077
+          hold(){ printf 'FLITZ_LZ4_STAGE_C_HOSTED_CLANG22_OUTER HOLD phase=%s successor=NO\n' "$1"; exit 78; }
+          [[ -z "$LD_LIBRARY_PATH$LD_PRELOAD$LD_AUDIT$BASH_ENV$ENV" ]] || hold loader
+          [[ -z "${GLIBC_TUNABLES-}" ]] || hold loader
+          unset LD_LIBRARY_PATH LD_PRELOAD LD_AUDIT BASH_ENV ENV PYTHONPATH PYTHONHOME PYTHONUSERBASE SSLKEYLOGFILE GLIBC_TUNABLES
+          lds=("${!LD_@}")
+          (( ${#lds[@]} == 0 )) || hold loader
+          export PATH=/usr/bin:/bin
+          [[ "$ImageOS" == ubuntu26 && "$ImageVersion" == 20261214.36.1 &&
+          "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted && "$RUNNER_OS" == Linux && "$RUNNER_ARCH" == X64 &&
+          "$GITHUB_REPOSITORY" == strmt7/FlitzZip && "$GITHUB_REF" == refs/heads/main &&
+          "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
+          "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/flitz-lz4-stage-c-hosted-clang22-stock.yml@refs/heads/main &&
+          "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
+          "$EXPECTED_PARENT" == 83d1466753f9804d3e19e749f4e7b7f0bb27d161 ]] || hold provider
+          protected(){
+          local p="$1" u m n
+          [[ "$p" == /usr/* && -f "$p" && ! -L "$p" ]] || hold stock
+          read -r u m n < <(/usr/bin/gnustat -c '%u %a %h' -- "$p") || hold stock
+          [[ "$u" == 0 && "$n" == 1 && "$m" =~ ^[0-7]{3,4}$ ]] && (( (8#$m & 8#7022) == 0 )) || hold stock
+          p="${p%/*}"
+          while :; do
+          [[ -d "$p" && ! -L "$p" ]] || hold stock
+          read -r u m < <(/usr/bin/gnustat -c '%u %a' -- "$p") || hold stock
+          [[ "$u" == 0 && "$m" =~ ^[0-7]{3,4}$ ]] && (( (8#$m & 8#7022) == 0 )) || hold stock
+          [[ "$p" == / ]] && break
+          p="${p%/*}"; [[ -n "$p" ]] || p=/
+          done
+          }
+          for role in gnustat gnureadlink gnurealpath gnusha256sum bash gnuenv python3.14; do
+          protected "/usr/bin/$role"
+          [[ -x "/usr/bin/$role" ]] || hold stock
+          done
+          [[ "$(/usr/bin/gnureadlink -- "/proc/$$/exe")" == /usr/bin/bash ]] || hold shell
+          shell_maps(){
+          local a b c d e p q count=0
+          local -A seen=()
+          while IFS=' ' read -r a b c d e p; do
+          (( ++count <= 256 )) || hold maps
+          [[ -z "$p" || "$p" == \[*\] ]] && continue
+          [[ "$p" =~ ^/[A-Za-z0-9._+/-]+$ && ${#p} -le 1024 && "$p" != /usr/lib/dotnet* && "$p" != /usr/share/dotnet* ]] || hold maps
+          q=$(/usr/bin/gnurealpath -- "$p") || hold maps
+          [[ "$q" == /usr/* && "$q" != /usr/lib/dotnet* && "$q" != /usr/share/dotnet* ]] || hold maps
+          if [[ -z "${seen[$q]+x}" ]]; then protected "$q"; seen["$q"]=1; fi
+          done < "/proc/$$/maps"
+          (( ${#seen[@]} >= 2 && ${#seen[@]} <= 64 )) && [[ "${seen[/usr/bin/bash]:-}" == 1 ]] || hold maps
+          }
+          shell_maps
+          actor_digest(){
+          local digest
+          [[ ${#FLITZ_LZ4_STAGE_C_HOSTED_CLANG22_SOURCE} == 19949 ]] || hold source-extent
+          read -r digest _ < <(builtin printf '%s' "$FLITZ_LZ4_STAGE_C_HOSTED_CLANG22_SOURCE" | /usr/bin/gnusha256sum) || hold source-digest
+          [[ "$digest" == e9ca49b7c48e00905697503e0e2bf95c71549de0d62f8761ee456398c27e2720 ]] || hold source-digest
+          }
+          readonly FLITZ_LZ4_STAGE_C_HOSTED_CLANG22_SOURCE
+          actor_digest
+          rc=0
+          builtin printf '%s' "$FLITZ_LZ4_STAGE_C_HOSTED_CLANG22_SOURCE" | /usr/bin/gnuenv -i \
+            PATH=/usr/bin:/bin LANG=C.UTF-8 LC_ALL=C.UTF-8 HOME=/nonexistent TMPDIR=/nonexistent \
+            /usr/bin/python3.14 -I -S -B -u - || rc=$?
+          actor_digest
+          shell_maps
+          [[ "$rc" == 0 ]] || hold direct
+          printf '%s\n' 'FLITZ_LZ4_STAGE_C_HOSTED_CLANG22_OUTER STOCK_NOMINAL_OBSERVATION_COMPLETE compiler=NO acquisition=NO successor=NO'
