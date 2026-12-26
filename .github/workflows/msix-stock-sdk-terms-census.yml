@@ -49,6 +49,9 @@ jobs:
         run: |
           Microsoft.PowerShell.Core\Set-StrictMode -Version Latest
           $ErrorActionPreference = 'Stop'
+          $priorAutoloadVariable=$ExecutionContext.SessionState.PSVariable.Get('PSModuleAutoLoadingPreference')
+          $hadPriorAutoload=$null -ne $priorAutoloadVariable
+          $priorAutoloadValue=if($hadPriorAutoload){$priorAutoloadVariable.Value}else{$null}
           $PSModuleAutoLoadingPreference = 'None'
           function Assert-ParserGate([bool]$Condition) {
               if (!$Condition) { throw [InvalidOperationException]::new('fixed hosted parser gate HOLD') }
@@ -124,7 +127,7 @@ jobs:
               }
               $ae = $ast.Extent
               Assert-ParserGate ($ae.StartOffset -eq 0 -and $ae.EndOffset -ge 0 -and $ae.EndOffset -le $Text.Length)
-              Assert-ParserGate ($ae.EndOffset - $prefix[$ae.EndOffset] -eq 71040)
+              Assert-ParserGate ($ae.EndOffset - $prefix[$ae.EndOffset] -eq 71018)
               $sig = Get-ParserGateSHA ([Text.Encoding]::UTF8.GetBytes($signature.ToString()))
               $geo = Get-ParserGateSHA ([Text.Encoding]::UTF8.GetBytes($geometry.ToString()))
               return ,([ordered]@{tokens=$tokens.Length;normalizedTokenSHA256=$sig;geometrySHA256=$geo})
@@ -137,21 +140,21 @@ jobs:
           }
           function Read-ProbeActor([IO.FileStream]$s) {
               $length=$s.Length
-              Assert-ParserGate ($length -cin @(71040,72391))
+              Assert-ParserGate ($length -cin @(71018,72369))
               $s.Position=0
               $bytes=[byte[]]::new([int]$length)
               $s.ReadExactly($bytes,0,$bytes.Length)
               Assert-ParserGate ($s.ReadByte() -eq -1 -and $s.Length -eq $length)
-              $wanted=if($length -eq 71040){
-                  'E06D80AC1B8B5B595BC13BE06AD6506C0D5102D5F2CF7B118B2B0E48A00AA11D'
-              }else{'283490C14992355E5FCA3C5183CA0E115F7BC5657516F96B5875BDFEBC647A18'}
+              $wanted=if($length -eq 71018){
+                  'EE4D315286255A4B986514044D508311108E65C538542C5B8002151072D73C68'
+              }else{'384F0F0F52A558BA62FAB7D56667D7C27EED63803EBE859CCEAF6C9A0002EC6C'}
               Assert-ParserGate ((Get-ParserGateSHA $bytes) -ceq $wanted)
               return ,$bytes
           }
           function Get-ProbeActorStamp([string]$Path) {
               Assert-ParserPath $Path
               $info=[IO.FileInfo]::new($Path)
-              Assert-ParserGate ($info.Exists -and $info.Length -cin @(71040,72391))
+              Assert-ParserGate ($info.Exists -and $info.Length -cin @(71018,72369))
               return ('{0}|{1}|{2}|{3}' -f $info.Length,$info.CreationTimeUtc.Ticks,
                   $info.LastWriteTimeUtc.Ticks,[int]$info.Attributes)
           }
@@ -215,12 +218,12 @@ jobs:
                   $sourceText=[Text.Encoding]::ASCII.GetString($raw)
                   $lf=$sourceText.Replace(([string][char]13+[char]10),[string][char]10)
                   $crlf=$lf.Replace([string][char]10,([string][char]13+[char]10))
-                  Assert-ParserGate (!$lf.Contains([char]13) -and $lf.Length -eq 71040 -and
-                      $crlf.Length -eq 72391 -and
+                  Assert-ParserGate (!$lf.Contains([char]13) -and $lf.Length -eq 71018 -and
+                      $crlf.Length -eq 72369 -and
                       (Get-ParserGateSHA ([Text.Encoding]::ASCII.GetBytes($lf))) -ceq
-                          'E06D80AC1B8B5B595BC13BE06AD6506C0D5102D5F2CF7B118B2B0E48A00AA11D' -and
+                          'EE4D315286255A4B986514044D508311108E65C538542C5B8002151072D73C68' -and
                       (Get-ParserGateSHA ([Text.Encoding]::ASCII.GetBytes($crlf))) -ceq
-                          '283490C14992355E5FCA3C5183CA0E115F7BC5657516F96B5875BDFEBC647A18' -and
+                          '384F0F0F52A558BA62FAB7D56667D7C27EED63803EBE859CCEAF6C9A0002EC6C' -and
                       ($sourceText -ceq $lf -or $sourceText -ceq $crlf))
                   $phase='inert-parser'
                   Test-ParserGateControl 'throw "FLITZ_PARSE_CONTROL_MUST_NOT_EXECUTE"' $false
@@ -281,6 +284,13 @@ jobs:
                       }
                   }catch{$postFailure=$true}
                   finally{$engineStream.Dispose()}
+              }
+              # Restore exactly the previous script preference only after all held repeats.
+              # The standard Actions PowerShell epilogue uses its own stock Test-Path.
+              if($hadPriorAutoload){
+                  $PSModuleAutoLoadingPreference=$priorAutoloadValue
+              }else{
+                  $ExecutionContext.SessionState.PSVariable.Remove('PSModuleAutoLoadingPreference')
               }
               if($postFailure){throw [InvalidOperationException]::new('fixed SDK lexical census post-identity HOLD')}
           }
