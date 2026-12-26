@@ -58,9 +58,40 @@ PHASE = "host"
 SHARD_SELECTION = "shard00"
 SHARD_GEOMETRY = (14, 13, 272, 270, 794, 18)
 SHARD_INDICES = tuple(range(17))
+BZIP_RECHECK_SELECTION = "bzip-recheck00"
+BZIP_RECHECK_GEOMETRY = (14, 13, 273, 271, 796, 18)
+FIXED_SHARD_SELECTIONS = (SHARD_SELECTION, BZIP_RECHECK_SELECTION)
+BZIP_RECHECK_ROLES = (
+    "third_party/bzip2/blocksort.c",
+    "third_party/bzip2/bz_internal_error.c",
+    "third_party/bzip2/bzlib.c",
+    "third_party/bzip2/compress.c",
+    "third_party/bzip2/crctable.c",
+    "third_party/bzip2/decompress.c",
+    "third_party/bzip2/huffman.c",
+    "third_party/bzip2/randtable.c",
+)
+BZIP_RECHECK_SOURCE_PINS = {
+    "third_party/bzip2/bzlib.c": (
+        46084,
+        "24e814b810dd5794ad6bebf5d95e5f31df6eef9b8506ca41e75bd612d54d5827",
+        "7df4bc9929ca24118b851628b0ee4ab2ea87ac54",
+    ),
+    "third_party/bzip2/compress.c": (
+        21090,
+        "df948628ee263a4834fa534a06d93068caf24628e09030189832640c814d0a7e",
+        "0888f5e9bbfe18537a720e7c0f373ea4be171815",
+    ),
+    "third_party/bzip2/decompress.c": (
+        24043,
+        "2d66a9b636e1cb45fdf219f9cd9f03f2bbedf98ebeadec4bc209a004dbc14e3e",
+        "e30b275347c4d7499b4a26c9fa0cc7d14145ae5e",
+    ),
+}
 ANALYSIS_PREDICATES = (
     "shard-geometry",
     "shard-manifest",
+    "bzip-recheck-roles",
     "unit-admission",
     "unit-directory",
     "dependency-command",
@@ -959,12 +990,38 @@ def graph_relative(value, root, *, allow_root=False):
 
 def shard_indices(selection, geometry):
     need(
-        selection == SHARD_SELECTION
+        selection in FIXED_SHARD_SELECTIONS
         and type(geometry) is tuple
         and all(type(value) is int for value in geometry)
-        and geometry == SHARD_GEOMETRY
+        and geometry == (SHARD_GEOMETRY if selection == SHARD_SELECTION else BZIP_RECHECK_GEOMETRY)
     )
     return SHARD_INDICES
+
+
+def bzip_recheck_roles(rows, indices, source, src):
+    # Re-observe the actual configured Bzip2 target and global ordinals; none
+    # of the three changed vendor TUs can silently leave the selected shard.
+    need(
+        type(rows) is list
+        and len(rows) == BZIP_RECHECK_GEOMETRY[2]
+        and type(indices) is tuple
+        and all(type(i) is int for i in indices)
+        and indices == SHARD_INDICES
+    )
+    actual = tuple(
+        (graph_relative(rows[i]["source"], str(src)), rows[i]["target"]) for i in range(len(BZIP_RECHECK_ROLES))
+    )
+    need(actual == tuple((role, "bzip2") for role in BZIP_RECHECK_ROLES))
+    need(type(source) is dict and type(source.get("roles")) is dict)
+    for role, (size, sha, native) in BZIP_RECHECK_SOURCE_PINS.items():
+        pin = source["roles"].get(role)
+        need(
+            type(pin) is dict
+            and pin.get("mode") == "100644"
+            and pin.get("native") == native
+            and pin.get("canonical") == {"bytes": size, "sha256": sha}
+        )
+    return tuple(i for i, role in enumerate(BZIP_RECHECK_ROLES) if role in BZIP_RECHECK_SOURCE_PINS)
 
 
 def graph_pin(pin):
@@ -1375,9 +1432,10 @@ def main():
         and re.fullmatch(r"[0-9]{1,32}", run_id)
     )
     selection = env0["ANALYSIS_SELECTION"]
-    need(selection in ("off", "all", SHARD_SELECTION))
-    if selection == SHARD_SELECTION:
-        need(env0.get("GITHUB_EVENT_NAME") == "push" and env0.get("GITHUB_JOB") == "qualify-linux-cpu-shard0")
+    need(selection in ("off", "all", *FIXED_SHARD_SELECTIONS))
+    if selection in FIXED_SHARD_SELECTIONS:
+        job = "qualify-linux-cpu-shard0" if selection == SHARD_SELECTION else "qualify-linux-cpu-bzip-recheck0"
+        need(env0.get("GITHUB_EVENT_NAME") == "push" and env0.get("GITHUB_JOB") == job)
     src, temporary = Path(env0["GITHUB_WORKSPACE"]).resolve(strict=True), Path(env0["RUNNER_TEMP"]).resolve(strict=True)
     need(not src.is_relative_to(temporary) and not temporary.is_relative_to(src))
     closed_dir(src)
@@ -1544,7 +1602,7 @@ def main():
     complete, findings, held, routes, first_party_total = [], 0, 0, [], 0
     origin_counts, vendor_routes = {}, []
     shard_manifest = None
-    if selection == SHARD_SELECTION:
+    if selection in FIXED_SHARD_SELECTIONS:
         analysis_checkpoint("shard-geometry")
         selected_indices = shard_indices(
             selection,
@@ -1557,13 +1615,23 @@ def main():
                 len(generated),
             ),
         )
+        if selection == BZIP_RECHECK_SELECTION:
+            analysis_checkpoint("bzip-recheck-roles")
+            affected = bzip_recheck_roles(graph["admission"]["rows"], selected_indices, before, src)
+            need(affected == (2, 3, 5))
+            print(
+                "CLANG_ZIP_CPU_BZIP_RECHECK_ROLE_PLAN state=ADMITTED affected=3 ordinals=2,3,5 all_bzip=8 "
+                "upload=NO repository_coverage=UNASSESSED",
+                flush=True,
+            )
         analysis_checkpoint("shard-manifest")
         shard_manifest = shard_graph_identity(
             graph, before, generated, compiler, cmake_actor, llvm_root, llvm_files, src, build, work / "reports"
         )
         print(
             f"CLANG_ZIP_CPU_FIXED_SHARD_PLAN state=ADMITTED graph_sha256={shard_manifest['sha256']} "
-            "selection=shard00 start=0 stop=17 graph_rows=272 unique_tu=270 selected=17 upload=NO "
+            f"selection={selection} start=0 stop=17 graph_rows={graph['selected_units']} "
+            f"unique_tu={len(unique_sources)} selected=17 upload=NO "
             "repository_coverage=UNASSESSED",
             flush=True,
         )
@@ -1598,9 +1666,9 @@ def main():
         and fixed_host_tool(Path("/usr/bin/make")) == make_pin
         and calibration.pulse_admission(env0, src, temporary, head) == pulse_receipt
     )
-    if selection in ("all", SHARD_SELECTION):
+    if selection in ("all", *FIXED_SHARD_SELECTIONS):
         analysis_budget(work / "reports", 0, Path(child_env["TMPDIR"]))
-    if selection == SHARD_SELECTION:
+    if selection in FIXED_SHARD_SELECTIONS:
         need(
             shard_graph_identity(
                 graph, before, generated, compiler, cmake_actor, llvm_root, llvm_files, src, build, work / "reports"
@@ -1624,7 +1692,7 @@ def main():
             "repository_coverage": "UNASSESSED",
         },
     )
-    if selection in ("all", SHARD_SELECTION):
+    if selection in ("all", *FIXED_SHARD_SELECTIONS):
         print(
             "CLANG_ZIP_CPU_FIRST_PARTY_ROUTES "
             + json.dumps(
@@ -1640,7 +1708,7 @@ def main():
             ),
             flush=True,
         )
-    if selection == SHARD_SELECTION:
+    if selection in FIXED_SHARD_SELECTIONS:
         print(
             "CLANG_ZIP_CPU_FIXED_SHARD_FINDING_ORIGINS "
             + json.dumps(
@@ -1658,7 +1726,8 @@ def main():
         )
         print(
             f"CLANG_ZIP_CPU_FIXED_SHARD state={'HOLD' if held else 'OBSERVED'} "
-            f"graph_sha256={shard_manifest['sha256']} selection=shard00 start=0 stop=17 graph_rows=272 "
+            f"graph_sha256={shard_manifest['sha256']} selection={selection} start=0 stop=17 "
+            f"graph_rows={graph['selected_units']} "
             f"selected=17 complete={len(complete)} producer_findings={findings} held_index_order={held} "
             "windows=HELD hip=HELD upload=NO repository_coverage=UNASSESSED",
             flush=True,

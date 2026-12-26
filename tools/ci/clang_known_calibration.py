@@ -520,6 +520,8 @@ PULSE_BEFORE = "8586407cdc97fe580475c99a68600aaafb2a05a7"
 PULSE_BEFORE_TREE = "8a89f83bd65242c13642078c6b0eef14ef43ac7b"
 SHARD_PULSE_BEFORE = "b3cf81aed596afc4cede67d69d430987ab5a42aa"
 SHARD_PULSE_BEFORE_TREE = "a53c0430b6be53e15d857cfdc6c532cab6b51870"
+BZIP_RECHECK_BEFORE = "227a10a55faa4282aef14d8f42eda7ef8900192c"
+BZIP_RECHECK_BEFORE_TREE = "79293ded20cb941b4b180b53cd14bed1f453f943"
 PULSE_PATHS = (
     ".github/workflows/clang-zip-linux-cpu.yml",
     "tools/ci/clang_known_calibration.py",
@@ -542,8 +544,10 @@ def pulse_route(environment):
     selection = environment.get("ANALYSIS_SELECTION")
     if selection == "off":
         return PULSE_BEFORE, PULSE_BEFORE_TREE, "qualify-linux-cpu"
-    need(selection == "shard00", "pulse environment")
-    return SHARD_PULSE_BEFORE, SHARD_PULSE_BEFORE_TREE, "qualify-linux-cpu-shard0"
+    if selection == "shard00":
+        return SHARD_PULSE_BEFORE, SHARD_PULSE_BEFORE_TREE, "qualify-linux-cpu-shard0"
+    need(selection == "bzip-recheck00", "pulse environment")
+    return BZIP_RECHECK_BEFORE, BZIP_RECHECK_BEFORE_TREE, "qualify-linux-cpu-bzip-recheck0"
 
 
 def pulse_context(environment, head):
@@ -945,7 +949,11 @@ def pulse_admission(environment, workspace, temporary, head):
         "pulse file custody",
     )
     return {
-        "schema": "flitz-zip-clang-config-pulse/2" if selection == "off" else "flitz-zip-clang-shard-pulse/1",
+        "schema": {
+            "off": "flitz-zip-clang-config-pulse/2",
+            "shard00": "flitz-zip-clang-shard-pulse/1",
+            "bzip-recheck00": "flitz-zip-clang-bzip-recheck-pulse/1",
+        }[selection],
         "claim": claim,
         "result": result,
         "event_sha256": hashlib.sha256(event_raw).hexdigest(),
