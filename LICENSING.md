@@ -932,3 +932,7 @@ The explicit synthetic integrity coverage hypotheses and standalone tests do not
 a stock WIM convention, archive authenticity, complete reader or restoration parity,
 an active/default backend change, tool or product redistribution rights, installation,
 signing, or Store package qualification.
+
+### Original additions for the immutable Git-source schema 2 adapter
+
+Only the newly authored, copyrightable original expression owned by Efstratios Mitridis in the schema 2 proof adapter and its directed controls added to `tools/vendor_imports.py`, `tools/test_vendor_imports.py`, `tools/refactor_audit.ps1` and `tools/test_refactor_audit.ps1` is designated under `LICENSES/Flitz-Noncommercial-1.0.txt`, to the extent the project owner holds the applicable rights. This limited notice does not designate the pre-existing files as a whole, claim title to derived or third-party expression, APIs or standards, alter any historical grants or attribution, or alter the upstream LZ4 BSD-2-Clause library terms. The existing schema 1 archive verification, active dependency and historical archives remain unchanged. The additional schema is a bounded proof and receipt-consumer relation; it confers no archive equivalence, supplier execution, build, runtime, distribution, signing, Store or combined-work title authority and changes no scanner coverage.

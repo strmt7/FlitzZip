@@ -1,9 +1,11 @@
 """Prove explicitly admitted upstream text imports without excluding scanner input.
 
-Only the registered LZ4 component can receive this classification. Its existing
-SHA256SUMS is the archive identity; member bytes, not self-declared source hashes,
-prove the complete production copy. Any local adaptation removes the component's
-classification and leaves the ordinary changed-function gates applicable.
+Only the registered LZ4 component can receive this classification. Schema 1
+retains complete archive/member proof. Schema 2 supports only a separately pinned
+official Git source identity and all three exact library bodies; it never
+asserts archive equivalence. Malformed or adapted Git input fails closed.
+Local adaptations of the legacy archive import retain the ordinary function gates.
+No source classification excludes any scanner input.
 """
 
 from __future__ import annotations
@@ -13,7 +15,9 @@ import gzip
 import hashlib
 import io
 import json
+import os
 import re
+import stat
 import sys
 import tarfile
 import zlib
@@ -34,6 +38,7 @@ MAX_ARCHIVE_BYTES = 8 * 1024 * 1024
 MAX_EXPANDED_BYTES = 32 * 1024 * 1024
 MAX_SOURCE_BYTES = 2 * 1024 * 1024
 MAX_MEMBERS = 4096
+GIT_ROOT = "third_party/upstream/lz4/1.12.0/"
 
 
 def bounded_input(root: Path, name: str, maximum: int) -> bytes:
@@ -50,9 +55,228 @@ def bounded_input(root: Path, name: str, maximum: int) -> bytes:
     return result
 
 
+def expected_git_manifest() -> dict:
+    """Return the sole closed Git-source manifest, not an authority supplied by a caller."""
+    return {
+        "schema_version": 2,
+        "component": "lz4",
+        "version": "1.12.0",
+        "proof_kind": "immutable-git-source",
+        "repository": "lz4/lz4",
+        "tag": "v1.12.0",
+        "commit": "36f36d0f3e59668936da3d2b3a48e85cd1613062",
+        "root": "101bba2a69186ae16d4e9cf900821f57c049a336",
+        "origin": GIT_ROOT + "git-origin.json",
+        "commit_body": GIT_ROOT + "git-commit.raw",
+        "listing": GIT_ROOT + "git-tree-listing.json",
+        "files": ["LICENSE", "lz4.c", "lz4.h"],
+    }
+
+
+def admit_git_manifest(value: object) -> dict:
+    expected = expected_git_manifest()
+    if (
+        type(value) is not dict
+        or set(value) != set(expected)
+        or any(type(value[key]) is not type(wanted) or value[key] != wanted for key, wanted in expected.items())
+        or any(type(name) is not str for name in value["files"])
+    ):
+        raise ValueError("Git source manifest is not exact")
+    return value
+
+
+def _git_proof_module():
+    if __package__:
+        from . import lz4_git_source_receipt as proof
+    else:
+        import lz4_git_source_receipt as proof
+
+    return proof
+
+
+def _git_file_stamp(info: os.stat_result) -> tuple:
+    """Ordinary path/held file metadata, not a native Windows FileId or ACL attestation."""
+    attributes = getattr(info, "st_file_attributes", 0)
+    if not stat.S_ISREG(info.st_mode) or info.st_ino <= 0 or info.st_nlink != 1 or attributes & 0x451640:
+        raise ValueError("Git source proof ordinary file required")
+    return (
+        info.st_dev,
+        info.st_ino,
+        info.st_mode,
+        info.st_uid,
+        info.st_gid,
+        info.st_nlink,
+        info.st_size,
+        info.st_mtime_ns,
+        info.st_ctime_ns,
+        attributes,
+    )
+
+
+def git_exact_input(root: Path, name: str, extent: int, expected_sha256: str) -> bytes:
+    """Bound and repeat one exact held body; never normalize Git bytes or execute them.
+
+    The caller supplies only the independently frozen role extent/hash. On Windows,
+    path/CRT metadata is not native FileId or adversarial namespace/loader custody.
+    """
+    if (
+        type(extent) is not int
+        or not 0 < extent <= 262144
+        or type(expected_sha256) is not str
+        or re.fullmatch(r"[a-f0-9]{64}", expected_sha256) is None
+    ):
+        raise ValueError("Git source proof input pin invalid")
+    path = input_path(root, name)
+    before = _git_file_stamp(path.lstat())
+    if before[6] != extent:
+        raise ValueError("Git source proof input extent differs")
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_CLOEXEC", 0)
+    flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    fd = os.open(path, flags)
+    try:
+        if os.get_inheritable(fd) or _git_file_stamp(os.fstat(fd)) != before:
+            raise ValueError("Git source proof held identity differs")
+        result = bytearray()
+        while len(result) < extent:
+            part = os.read(fd, min(65536, extent - len(result)))
+            if not part:
+                raise ValueError("Git source proof incomplete body")
+            result.extend(part)
+        if os.read(fd, 1) or _git_file_stamp(os.fstat(fd)) != before:
+            raise ValueError("Git source proof held extent changed")
+        if hashlib.sha256(result).hexdigest() != expected_sha256:
+            raise ValueError("Git source proof body digest mismatch")
+        if os.lseek(fd, 0, os.SEEK_SET) != 0:
+            raise ValueError("Git source proof repeat position")
+        at = 0
+        while at < extent:
+            part = os.read(fd, min(65536, extent - at))
+            if not part or part != result[at : at + len(part)]:
+                raise ValueError("Git source proof repeat differs")
+            at += len(part)
+        if os.read(fd, 1) or _git_file_stamp(os.fstat(fd)) != before:
+            raise ValueError("Git source proof repeat extent changed")
+        if input_path(root, name) != path or _git_file_stamp(path.lstat()) != before:
+            raise ValueError("Git source proof named identity changed")
+        return bytes(result)
+    finally:
+        os.close(fd)
+
+
+def _git_projection(result: object) -> dict:
+    """Accept the one exact official relation result, not a caller-declared source hash.
+
+    The separately qualified pure validator must already have checked the actual
+    immutable origin, commit, full native tree and actual three role bodies.
+    """
+    proof = _git_proof_module()
+    a = proof.OFFICIAL
+    expected = proof.Result(
+        "OFFICIAL_PINNED_GIT_SOURCE_RELATION",
+        a.repository,
+        a.tag,
+        a.commit,
+        a.root,
+        a.rows,
+        a.tree_nodes,
+        a.blobs,
+        a.tree_raw_bytes,
+        "8df6e98afdd6739e03462da1a81a5aeb5e20c42430c5acc48cab6d6de925a4da",
+        3,
+        195517,
+        "b5ab1521d87792ad409d79ec3e89adbf6d729cd0dedf6e9d98a54081a27be459",
+        "OFFICIAL_API_OBSERVATION_EXTERNAL_TRUST",
+    )
+    if type(result) is not proof.Result or result != expected:
+        raise ValueError("Git source proof relation is not exact")
+    # Explicit bool identity, never equate a numeric zero with a false authority.
+    if any(
+        getattr(result, field) is not False
+        for field in (
+            "local_signature_verified",
+            "archive_equivalent",
+            "vendor_execution_authorized",
+            "build_authorized",
+            "runtime_qualified",
+            "rights_assessed",
+            "distribution_authorized",
+            "title_authority",
+            "store_certified",
+        )
+    ):
+        raise ValueError("Git source proof authority differs")
+    hashes = {SOURCE_ROOT + role.path.removeprefix("lib/"): role.body.sha256 for role in a.roles}
+    return {
+        "schema_version": 2,
+        "component": "lz4",
+        "version": "1.12.0",
+        "proof_kind": "immutable-git-source",
+        "repository": a.repository,
+        "tag": a.tag,
+        "commit": a.commit,
+        "root": a.root,
+        "tree_ledger_sha256": result.tree_ledger_sha256,
+        "selected_ledger_sha256": result.selected_ledger_sha256,
+        "selected_bytes": result.selected_bytes,
+        "publisher_origin": result.publisher_origin,
+        "archive_equivalent": False,
+        "local_signature_verified": False,
+        "canonical_paths": sorted(hashes),
+        "adapted_paths": [],
+        "source_sha256": hashes,
+    }
+
+
+def classify_git(root: Path, manifest: dict) -> dict:
+    """Join independently pinned metadata and three exact current source bodies.
+
+    Import the qualified proof only for schema 2; historical standalone archive
+    fixtures and their existing v1 classifier do not need this new module.
+    """
+    admit_git_manifest(manifest)
+    proof = _git_proof_module()
+    a = proof.OFFICIAL
+    if (a.repository, a.tag, a.commit, a.root) != (
+        manifest["repository"],
+        manifest["tag"],
+        manifest["commit"],
+        manifest["root"],
+    ):
+        raise ValueError("Git source authority differs")
+    origin = git_exact_input(root, manifest["origin"], a.origin.bytes, a.origin.sha256)
+    commit = git_exact_input(root, manifest["commit_body"], a.commit_body.bytes, a.commit_body.sha256)
+    listing = git_exact_input(root, manifest["listing"], a.listing.bytes, a.listing.sha256)
+    bodies = tuple(
+        proof.Body(
+            role.path,
+            git_exact_input(root, SOURCE_ROOT + role.path.removeprefix("lib/"), role.body.bytes, role.body.sha256),
+        )
+        for role in a.roles
+    )
+    result = proof.resolve(a, proof.Evidence(origin, commit, listing, bodies))
+    # Reobserve the exact provenance and selected bodies after the immutable
+    # relation check. This is bounded content observation, not loader custody.
+    for name, pin, body in (
+        (manifest["origin"], a.origin, origin),
+        (manifest["commit_body"], a.commit_body, commit),
+        (manifest["listing"], a.listing, listing),
+    ):
+        if git_exact_input(root, name, pin.bytes, pin.sha256) != body:
+            raise ValueError("Git source proof metadata changed")
+    for role, body in zip(a.roles, bodies, strict=True):
+        if (
+            git_exact_input(root, SOURCE_ROOT + role.path.removeprefix("lib/"), role.body.bytes, role.body.sha256)
+            != body.raw
+        ):
+            raise ValueError("Git source proof selected body changed")
+    return _git_projection(result)
+
+
 def import_manifest(root: Path) -> dict:
     """Admit only the fixed publisher, complete member set and canonical provenance layout."""
     value = decode_json(bounded_input(root, MANIFEST, 65536))
+    if type(value) is dict and type(value.get("schema_version")) is int and value["schema_version"] == 2:
+        return admit_git_manifest(value)
     fields = {"schema_version", "component", "version", "url", "archive", "files"}
     if not isinstance(value, dict) or set(value) != fields:
         raise ValueError("Vendor import manifest has an unknown schema")
@@ -127,6 +351,8 @@ def classify(root: Path = ROOT) -> dict:
     exemption. All source files and security findings remain scanner inputs.
     """
     manifest = import_manifest(root)
+    if manifest["schema_version"] == 2:
+        return classify_git(root, manifest)
     archive_digest, upstream = release_sources(root, manifest)
     hashes, adapted = {}, []
     for name in sorted(SOURCE_NAMES):
