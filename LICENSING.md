@@ -868,3 +868,18 @@ Only the newly authored, copyrightable original expression owned by Efstratios M
 ## Protected ShellCheck ELF and package metadata source (26 December 2026)
 
 Only newly authored, copyrightable original expression owned by Efstratios Mitridis in the bounded inert metadata workflow `.github/workflows/flitz-shellcheck-elf-package-metadata.yml` is designated under `LICENSES/Flitz-Noncommercial-1.0.txt`, to the extent the project owner holds the applicable rights. This notice does not modify existing source or historical grants and conveys no rights in ShellCheck, its GPL-licensed upstream implementation, Ubuntu, Python, the loader, libraries, operating-system metadata or other third-party works. The distinct one-event observation reads exact protected stock metadata and enumerates nominal ELF dependencies; it never invokes a checker or package manager, acquires or copies a vendor distribution, establishes installed-build or redistribution rights, changes scanning policy, or qualifies a product or Store package.
+
+### Original ordinary-attribute payload-only WIM engineering candidate
+
+Only newly authored, copyrightable original expression owned by Efstratios Mitridis in
+`src/wim/classic/wim_classic_ordinary_attribute_payload_bindings.hpp`,
+`tools/research/classic_wim_reference/wim_ordinary_attribute_payload_bindings_tests.cpp`,
+`tests/cpp/wim_streamed_ordinary_attributes_fixture.hpp`, and the corresponding explicit
+payload-only candidate, test and qualification additions is designated under
+`LICENSES/Flitz-Noncommercial-1.0.txt`, to the extent the project owner holds the applicable
+rights. Existing expression, original relocated fixture bytes, historical and independent
+license grants, third-party notices and Microsoft's WIM specification and Windows API terms
+remain unchanged. The bounded separate original candidate checks the complete attribute-bearing
+metadata and payload relation without applying archive attributes or security descriptors.
+It does not replace the ordinary default, approve redistribution, establish combined-work
+title, authorize signing or qualify any retail or Store package.

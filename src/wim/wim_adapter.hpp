@@ -27,6 +27,8 @@ enum class WimReadBackend : std::uint8_t {
     OriginalClassicStreamedMultiImageVerificationCandidate,
     // Aggregate verification only; ordinary attributes remain archive metadata, not restore instructions.
     OriginalClassicStreamedOrdinaryAttributesVerificationCandidate,
+    // Explicit payload-only inspection, verification and restore; no attribute or ACL application.
+    OriginalClassicStreamedOrdinaryAttributesPayloadCandidate,
 };
 
 // Purpose: List the members of a standalone WIM at their eventual restore paths.
@@ -68,6 +70,8 @@ OperationStats extract_wim_in_context(const std::filesystem::path& archive_path,
 // inspection and verification of strict UTF16 names and absent empty unnamed streams. It never enters an extraction
 // route. The separate explicit Unicode streamed extraction candidate admits only checked per-file restore of the same
 // profile, including exact absent-empty publication; it is not an automatic route or a general WIM/ESD backend.
+// The separate ordinary-attribute payload candidate retains the full typed metadata through the checked data join,
+// then projects paths, payloads and modification times only; archive attributes and security are never applied.
 ArchiveInventory inspect_wim_with_backend(const std::filesystem::path& archive_path,
                                           const ProgressCheckpoint& checkpoint, WimReadBackend backend);
 OperationStats verify_wim_with_backend(const std::filesystem::path& archive_path,

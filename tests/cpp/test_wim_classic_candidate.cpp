@@ -13,6 +13,7 @@
 #include "wim_cabinet_xpress_fixture.hpp"
 #include "wim_streamed_extraction_fixture.hpp"
 #include "wim_streamed_multi_image_fixture.hpp"
+#include "wim_streamed_ordinary_attributes_fixture.hpp"
 #include "wim_streamed_unicode_fixture.hpp"
 #include "wim_valid_compressed_metadata_fixture.hpp"
 #endif
@@ -1842,62 +1843,10 @@ TEST_CASE(wim_classic_streamed_ordinary_attributes_verification_candidate) {
                             verify_only);
     REQUIRE_EQ(forbidden_callbacks, 0U);
     REQUIRE_TRUE(!std::filesystem::exists(output));
-    constexpr std::size_t wire = 1758U, metadata_at = 224U, metadata_size = 632U, digest_at = 886U;
-    constexpr std::string_view base_hex = "4d5357494d000000d0000000000d010080000000000000005100000000000000"
-                                          "0000000000000000010001000100000064000000000000025803000000000000"
-                                          "64000000000000002203000000000002bc030000000000002203000000000000"
-                                          "0000000000000000000000000000000000000000000000000000000000000000"
-                                          "0000000000000000000000000000000000000000000000000000000000000000"
-                                          "0000000000000000000000000000000000000000000000000000000000000000"
-                                          "000000000000000000000000000000000102030405060708090a0b0c0d0e0f10"
-                                          "0800000000000000680000000000000010000000ffffffff7800000000000000"
-                                          "00000000000000000000000000000000000062b73eded601000062b73eded601"
-                                          "000062b73eded601000000000000000000000000000000000000000000000000"
-                                          "0000000000000000000000000000000000000000000000007000000000000000"
-                                          "10000000fffffffff00100000000000000000000000000000000000000000000"
-                                          "000062b73eded601000062b73eded601000062b73eded6010000000000000000"
-                                          "0000000000000000000000000000000000000000000000000000000008006300"
-                                          "61006600e9000000800000000000000020000000ffffffff0000000000000000"
-                                          "00000000000000000000000000000000000062b73eded601000062b73eded601"
-                                          "000062b73eded601000000000000000000000000000000000000000000000000"
-                                          "000000000000000000000000160065006d007000740079002d00e9002e007400"
-                                          "7800740000000000800000000000000020000000ffffffff0000000000000000"
-                                          "00000000000000000000000000000000000062b73eded601000062b73eded601"
-                                          "000062b73eded6012cc429832452134629f1f6d296ec8aefb4e4d8a900000000"
-                                          "000000000000000000000000160065006d007000740079002d0062002e007400"
-                                          "78007400000000000000000000000000800000000000000020000000ffffffff"
-                                          "000000000000000000000000000000000000000000000000000062b73eded601"
-                                          "000062b73eded601000062b73eded6012cc429832452134629f1f6d296ec8aef"
-                                          "b4e4d8a9000000000000000000000000000000001200e5652c672d003dd880de"
-                                          "2e00740078007400000000000000000000000000000000007802000000000002"
-                                          "e00000000000000078020000000000000100010000008b2740b1151371b7078e"
-                                          "3a295aada00e4d87df151000000000000000d000000000000000100000000000"
-                                          "00000100020000002cc429832452134629f1f6d296ec8aefb4e4d8a9fffe3c00"
-                                          "570049004d003e003c0049004d00410047004500200049004e00440045005800"
-                                          "3d002200310022003e003c004e0041004d0045003e0053007400720065006100"
-                                          "6d0065006400200055006e00690063006f006400650020006600690078007400"
-                                          "7500720065003c002f004e0041004d0045003e003c0044004900520043004f00"
-                                          "55004e0054003e0032003c002f0044004900520043004f0055004e0054003e00"
-                                          "3c00460049004c00450043004f0055004e0054003e0033003c002f0046004900"
-                                          "4c00450043004f0055004e0054003e003c0054004f00540041004c0042005900"
-                                          "5400450053003e00330032003c002f0054004f00540041004c00420059005400"
-                                          "450053003e003c0048004100520044004c0049004e004b004200590054004500"
-                                          "53003e0030003c002f0048004100520044004c0049004e004b00420059005400"
-                                          "450053003e003c004300520045004100540049004f004e00540049004d004500"
-                                          "3e003c00480049004700480050004100520054003e0030007800300031004400"
-                                          "360044004500330045003c002f00480049004700480050004100520054003e00"
-                                          "3c004c004f00570050004100520054003e003000780042003700360032003000"
-                                          "3000300030003c002f004c004f00570050004100520054003e003c002f004300"
-                                          "520045004100540049004f004e00540049004d0045003e003c004c0041005300"
-                                          "54004d004f00440049004600490043004100540049004f004e00540049004d00"
-                                          "45003e003c00480049004700480050004100520054003e003000780030003100"
-                                          "4400360044004500330045003c002f0048004900470048005000410052005400"
-                                          "3e003c004c004f00570050004100520054003e00300078004200370036003200"
-                                          "30003000300030003c002f004c004f00570050004100520054003e003c002f00"
-                                          "4c004100530054004d004f00440049004600490043004100540049004f004e00"
-                                          "540049004d0045003e003c002f0049004d004100470045003e003c0054004f00"
-                                          "540041004c00420059005400450053003e003900350036003c002f0054004f00"
-                                          "540041004c00420059005400450053003e003c002f00570049004d003e00";
+    namespace attrs_fixture = flitz::research::wim_streamed_ordinary_attributes_fixture;
+    constexpr auto wire = attrs_fixture::kWire, metadata_at = attrs_fixture::kMetadataAt,
+                   metadata_size = attrs_fixture::kMetadataSize, digest_at = attrs_fixture::kDigestAt;
+    constexpr auto base_hex = attrs_fixture::kBaseHex;
     const auto check_hex = [](wim::View actual, std::string_view expected) {
         REQUIRE_EQ(expected.size(), actual.size() * 2U);
         const auto nibble = [](char ch) -> unsigned {
@@ -1913,132 +1862,7 @@ TEST_CASE(wim_classic_streamed_ordinary_attributes_verification_candidate) {
     REQUIRE_EQ(base.size(), wire);
     check_hex(base, base_hex);
 
-    struct Edit {
-        std::size_t offset{}, width{};
-        std::uint64_t value{};
-    };
-    struct Variant {
-        std::string_view name;
-        std::array<Edit, 3U> edits;
-        std::size_t edits_count;
-        bool repair_metadata;
-        std::string_view reason, old_reason, strong_hex, legacy_hex;
-    };
-    constexpr std::array<Variant, 31U> cases{{
-        {"baseline", std::array<Edit, 3U>{Edit{}, Edit{}, Edit{}}, 0U, false, "PASS", "PASS",
-         "4f4027815f34933c1629dd81946ffca37e8a6164fdcc66c2a9aeb7f560fe7675",
-         "ce4574aa8767b4031c36be3abcb284f8f399fbd8"},
-        {"root_hidden", std::array<Edit, 3U>{Edit{240U, 4U, UINT64_C(18)}, Edit{}, Edit{}}, 1U, true, "PASS",
-         "raw attributes held", "15f0cfe9c3c448395c93ed69342d53015b0a3ca385ce0e9dcf0012637ca57ef9",
-         "9f8cb68f8ff689a530af8a353c6a17bad953006b"},
-        {"directory_ordinary", std::array<Edit, 3U>{Edit{352U, 4U, UINT64_C(8246)}, Edit{}, Edit{}}, 1U, true, "PASS",
-         "raw attributes held", "559b252b7e520367740a93469b6b41c62602c3c3342deb7870786fa9595879f5",
-         "785b47d16f056b24ef92187be6bfd6aba50ca487"},
-        {"file_attributes_combined",
-         std::array<Edit, 3U>{Edit{728U, 4U, UINT64_C(128)}, Edit{464U, 4U, UINT64_C(2)}, Edit{592U, 4U, UINT64_C(33)}},
-         3U, true, "PASS", "raw attributes held", "4a25cfb990df123a00784cfd07d6395eae488ca64ab1de64fe80609dba53c03b",
-         "a326c87e3eb7c1bc0fcdb1e43b3b03bb5e98f5e5"},
-        {"invalid_attr_0", std::array<Edit, 3U>{Edit{728U, 4U, UINT64_C(0)}, Edit{}, Edit{}}, 1U, true,
-         "raw ordinary attributes held", "UNASSESSED",
-         "87e1025e74ff3234d65f320856449a7588a3fdbc1b1440911bb1ac77834a77c9",
-         "e60013e8ac6c8c98decaa64c445da8ae100b774c"},
-        {"invalid_attr_81", std::array<Edit, 3U>{Edit{728U, 4U, UINT64_C(129)}, Edit{}, Edit{}}, 1U, true,
-         "raw ordinary attributes held", "UNASSESSED",
-         "cd7a6443ab6568432a2dba302712557d3b4bc24a450a96b9d0a1a482b4e27cad",
-         "2833f9e9e8aa6238758d62241ec5e31750687cdf"},
-        {"invalid_attr_100", std::array<Edit, 3U>{Edit{728U, 4U, UINT64_C(256)}, Edit{}, Edit{}}, 1U, true,
-         "raw ordinary attributes held", "UNASSESSED",
-         "e20e322f33f9014f478f7c69e4fd6d1596890d3d60de73fc6fc19e694e386436",
-         "088e4e60b43371496307c432916c37ed86883556"},
-        {"invalid_attr_200", std::array<Edit, 3U>{Edit{728U, 4U, UINT64_C(512)}, Edit{}, Edit{}}, 1U, true,
-         "raw ordinary attributes held", "UNASSESSED",
-         "d4a712dfff4682dd525b73ca57bfe81d1b589dfddd8c1dc7f6daca2a18ee800f",
-         "0dc2aaa7f2ddc7892f0a6228d3f1618716dffc44"},
-        {"invalid_attr_400", std::array<Edit, 3U>{Edit{728U, 4U, UINT64_C(1024)}, Edit{}, Edit{}}, 1U, true,
-         "raw ordinary attributes held", "UNASSESSED",
-         "d082491f933dd51e9f4617bd05bf711071baf0bbbfc9ac0184912ddbc05e916f",
-         "785774f08ef95afcd4e9fca59587bd191267aeaa"},
-        {"invalid_attr_800", std::array<Edit, 3U>{Edit{728U, 4U, UINT64_C(2048)}, Edit{}, Edit{}}, 1U, true,
-         "raw ordinary attributes held", "UNASSESSED",
-         "4c88e8181376b269effa4a69de6205b8f7f7f6a0e9e0ea2bf030d453622352bf",
-         "5e3efaac9181cf2f159d1d58d1d795af15f16ee2"},
-        {"invalid_attr_1000", std::array<Edit, 3U>{Edit{728U, 4U, UINT64_C(4096)}, Edit{}, Edit{}}, 1U, true,
-         "raw ordinary attributes held", "UNASSESSED",
-         "2681d6fc0b3bbcf0271812a978d2aa89e0a9c45482e5d0ee26d9cf2df2f31792",
-         "3d8feec3a55056222ec919b23b9c87d330794096"},
-        {"invalid_attr_4000", std::array<Edit, 3U>{Edit{728U, 4U, UINT64_C(16384)}, Edit{}, Edit{}}, 1U, true,
-         "raw ordinary attributes held", "UNASSESSED",
-         "442a2bc9b9dd9a37eed2919c005f38b497d83c837b13f388baef37829c44f7ff",
-         "7ca3ae45c4881e89bf5743838e0ed28f95e94ccf"},
-        {"invalid_attr_8000", std::array<Edit, 3U>{Edit{728U, 4U, UINT64_C(32768)}, Edit{}, Edit{}}, 1U, true,
-         "raw ordinary attributes held", "UNASSESSED",
-         "1c9dff00f981b0a1c4969fefe227e4bcc04867f98f48fad3ef77bdd7badc909a",
-         "bc8ee7a9a684570f5babf8fa5078ecec20e73c3e"},
-        {"invalid_attr_10000", std::array<Edit, 3U>{Edit{728U, 4U, UINT64_C(65536)}, Edit{}, Edit{}}, 1U, true,
-         "raw ordinary attributes held", "UNASSESSED",
-         "5118003ea91e280109d5c8d782dfcfba129d44cabe2cf8954a0c440d9869aada",
-         "a3b5262928532d969624e07cfa4ed1db1a5aaf15"},
-        {"invalid_attr_40000", std::array<Edit, 3U>{Edit{728U, 4U, UINT64_C(262144)}, Edit{}, Edit{}}, 1U, true,
-         "raw ordinary attributes held", "UNASSESSED",
-         "d7304ea8b74707546fa2fbea505bb90bf470fc77dbad3fefaef0acb80881dc83",
-         "731156f89869a0e1b6df9236128db5b2b695dd2b"},
-        {"invalid_attr_80000", std::array<Edit, 3U>{Edit{728U, 4U, UINT64_C(524288)}, Edit{}, Edit{}}, 1U, true,
-         "raw ordinary attributes held", "UNASSESSED",
-         "48e4e8eb1929fe2b55a15ec2a89c53bdf4f1244eba4e223983d4c13402ef88bb",
-         "6c69371bd847b28143bcd44f06706d68e5f2b12b"},
-        {"invalid_attr_100000", std::array<Edit, 3U>{Edit{728U, 4U, UINT64_C(1048576)}, Edit{}, Edit{}}, 1U, true,
-         "raw ordinary attributes held", "UNASSESSED",
-         "4b68736e36d7e14b1462c3ce52e586273b84603e1789fef75ecc6f9df41a05d2",
-         "3ee1f0c1441d0065704d0e7c011bc8cce2df8cdf"},
-        {"invalid_attr_400000", std::array<Edit, 3U>{Edit{728U, 4U, UINT64_C(4194304)}, Edit{}, Edit{}}, 1U, true,
-         "raw ordinary attributes held", "UNASSESSED",
-         "55f37c7df38d0159e82e4ca69ae18a25d39e46366cc0cefc183a0f9774470c9b",
-         "156117bc176ce9cd42abab35910788ec847c0ef2"},
-        {"invalid_attr_ffffffff", std::array<Edit, 3U>{Edit{728U, 4U, UINT64_C(4294967295)}, Edit{}, Edit{}}, 1U, true,
-         "raw ordinary attributes held", "UNASSESSED",
-         "d4ace92f8bfcddfda9d32f33f4707cda6c1c3a5f2f34111322db621cfcf9a927",
-         "4095b64d144b3d956d15be678263e0c2a83010e1"},
-        {"directory_as_file", std::array<Edit, 3U>{Edit{352U, 4U, UINT64_C(32)}, Edit{}, Edit{}}, 1U, true,
-         "raw file child offset", "UNASSESSED", "9b71f743c49ab94af28905d4c66b0582a5347f560883e5ff8300c4bceb74296f",
-         "9ccf904ef4431a3071266a04634eb63d2e3e9c1b"},
-        {"file_as_directory", std::array<Edit, 3U>{Edit{728U, 4U, UINT64_C(16)}, Edit{}, Edit{}}, 1U, true,
-         "raw directory geometry", "UNASSESSED", "6882274663d8f6af5690f96ea3f2fc253f7e880c9c65037b615b673f84953a95",
-         "bdc18de7d81e6f809b02c8385035a986fa19d366"},
-        {"root_as_file", std::array<Edit, 3U>{Edit{240U, 4U, UINT64_C(32)}, Edit{}, Edit{}}, 1U, true,
-         "raw root entry shape", "UNASSESSED", "093900dcd46fbb34d28365f11358e5b45f6dd73857e8d1381996d6e6438c457c",
-         "31579cee0b3bd64208f6513495f90155f59a0c42"},
-        {"security_ref", std::array<Edit, 3U>{Edit{732U, 4U, UINT64_C(0)}, Edit{}, Edit{}}, 1U, true,
-         "raw security reference held", "UNASSESSED",
-         "5f3900267edc419e28e91e4fef1f6a44a5a6c3a556e70d2bc7c3686d9ea91e76",
-         "49df73097c6a5c9f8db1512223c6a7aafbb3f42f"},
-        {"reserved_dentry", std::array<Edit, 3U>{Edit{744U, 1U, UINT64_C(1)}, Edit{}, Edit{}}, 1U, true,
-         "raw reserved dentry held", "UNASSESSED", "3433110e3ac9c37c89dd476cd26fbe4d5d3acbc0a6148e814afac5400b2c8f14",
-         "1c0a8a1d457dd9c7d1f0fa890dc88d4d406da9e3"},
-        {"hardlink_reparse", std::array<Edit, 3U>{Edit{808U, 8U, UINT64_C(1)}, Edit{}, Edit{}}, 1U, true,
-         "raw hardlink/reparse held", "UNASSESSED", "e793bee74f5e57a817ac9070df49d59e8efd4c577b3d518156b38bb5574106bc",
-         "af97108ee82674a042efc4629bd86c91f54e43f2"},
-        {"named_streams", std::array<Edit, 3U>{Edit{816U, 2U, UINT64_C(1)}, Edit{}, Edit{}}, 1U, true,
-         "raw named streams held", "UNASSESSED", "64af06c5115c978b2e0dfddb81fe85d65e25d97db64c4e73be3dcacb01198500",
-         "16e7c47fac7cae6a3cd6ad7dfb57b3f2c55fb904"},
-        {"security_table", std::array<Edit, 3U>{Edit{228U, 4U, UINT64_C(1)}, Edit{}, Edit{}}, 1U, true,
-         "raw security table held", "UNASSESSED", "75fffb174ad73f238a6c911dc86246c2b6ecb44cb75a631ac7d81bc54aa3bc75",
-         "214d6dd21b90b4150a13ba6aea2be68fd94215aa"},
-        {"metadata_digest", std::array<Edit, 3U>{Edit{886U, 1U, UINT64_C(138)}, Edit{}, Edit{}}, 1U, false,
-         "classic stream resource digest mismatch", "UNASSESSED",
-         "4245591e6d8afc348f4375eace00d6a2a6c4f0e40e52c7a72fe17442d6f9dc2e",
-         "181b718252fd6c6c750c9b3d414c8fef652d3bbe"},
-        {"unique_data_digest", std::array<Edit, 3U>{Edit{208U, 1U, UINT64_C(0)}, Edit{}, Edit{}}, 1U, false,
-         "classic stream resource digest mismatch", "UNASSESSED",
-         "07ed8f6db837da8665612ec9ef44c9b68e54cadb5ac4d8fc0ee59b3c49704f73",
-         "c9dfb92deca6c18b8aa467ea770b4c7c4e1e6794"},
-        {"refcount_short", std::array<Edit, 3U>{Edit{932U, 4U, UINT64_C(1)}, Edit{}, Edit{}}, 1U, false,
-         "raw data reference count", "UNASSESSED", "1c03781655b3709cf64b860a89091d62f2133a75c4167b3b481e965d02cab56a",
-         "b880a9eab3a363a5b0de95fc6680d6ed0c243861"},
-        {"refcount_extra", std::array<Edit, 3U>{Edit{932U, 4U, UINT64_C(3)}, Edit{}, Edit{}}, 1U, false,
-         "raw lookup reference closure", "UNASSESSED",
-         "6e3ef2a38579f25c0780bf5f3d38663999f57326fa0549522f14d509979ea97b",
-         "4e46fac7a0e17fd6a055a54e478860df4afbd8ef"},
-    }};
+    constexpr const auto& cases = attrs_fixture::kCases;
     const auto write_excluded = [](const std::filesystem::path& path) {
         const auto writer = CreateFileW(flitzzip::windows_api_path(path).c_str(), GENERIC_WRITE,
                                         FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
@@ -2217,6 +2041,478 @@ TEST_CASE(wim_classic_streamed_ordinary_attributes_verification_candidate) {
     REQUIRE_EQ(forbidden_callbacks, 0U);
 #endif
     REQUIRE_TRUE(!std::filesystem::exists(output));
+    require_unchanged_legacy_module(initial_module);
+}
+
+// Distinct explicit payload-only profile. The same independently pinned raw
+// archive variants as the verify-only route are used; archived ordinary
+// attributes are never interpreted as destination filesystem instructions.
+TEST_CASE(wim_classic_streamed_ordinary_attributes_payload_candidate) {
+    constexpr auto payload = flitzzip::WimReadBackend::OriginalClassicStreamedOrdinaryAttributesPayloadCandidate;
+    const auto initial_module = GetModuleHandleW(L"libwim-15.dll");
+    const auto reservation = flitzzip::reserve_file_publish_target(std::filesystem::temp_directory_path() /
+                                                                   "flitzzip-wim-attrs-payload-test");
+    const auto root = reservation.directory;
+    const auto missing = root / "missing.wim";
+    const auto absent_output = root / "absent-output";
+    std::size_t forbidden_callbacks = 0U;
+    const auto checkpoint = [&] { ++forbidden_callbacks; };
+    const auto progress = [&](const flitzzip::ProgressSnapshot&) { ++forbidden_callbacks; };
+#if defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
+    namespace u = flitz::research::wim_streamed_unicode_fixture;
+    namespace f = flitz::research::wim_streamed_ordinary_attributes_fixture;
+    namespace rw = flitz::research::wim::raw_writer_detail;
+    constexpr auto prior_verify =
+        flitzzip::WimReadBackend::OriginalClassicStreamedOrdinaryAttributesVerificationCandidate;
+    constexpr auto prior_read = flitzzip::WimReadBackend::OriginalClassicStreamedUnicodeCandidate;
+    constexpr auto prior_extract = flitzzip::WimReadBackend::OriginalClassicStreamedUnicodeExtractionCandidate;
+    constexpr std::string_view content_refusal = "classic streamed WIM candidate profile or content refused: ";
+    constexpr std::string_view verify_only =
+        "classic streamed ordinary-attribute WIM candidate supports verification only";
+    require_archive_refusal([&] { (void)flitzzip::inspect_wim_with_backend(missing, checkpoint, prior_verify); },
+                            verify_only);
+    require_archive_refusal(
+        [&] { (void)flitzzip::extract_wim_with_backend(missing, absent_output, false, progress, prior_verify); },
+        verify_only);
+    REQUIRE_EQ(forbidden_callbacks, 0U);
+    REQUIRE_TRUE(!std::filesystem::exists(absent_output));
+    const std::filesystem::path folder(L"caf\u00e9");
+    const auto nested = folder / L"\u65e5\u672c-\U0001f680.txt";
+    const std::filesystem::path empty_name(L"empty-\u00e9.txt");
+    const std::filesystem::path repeat_name(L"empty-b.txt");
+    constexpr auto fixture_time = UINT64_C(132537600000000000);
+    const auto plain = std::string(reinterpret_cast<const char*>(u::kTiny.data()), u::kTiny.size());
+    const auto bytes_string = [](wim::View body) {
+        return std::string(reinterpret_cast<const char*>(body.data()), body.size());
+    };
+    const auto check_hex = [](wim::View actual, std::string_view expected) {
+        REQUIRE_EQ(expected.size(), actual.size() * 2U);
+        constexpr std::string_view hex = "0123456789abcdef";
+        for (std::size_t i = 0U; i < actual.size(); ++i) {
+            REQUIRE_EQ(hex[static_cast<std::size_t>(actual[i] >> 4U)], expected[2U * i]);
+            REQUIRE_EQ(hex[static_cast<std::size_t>(actual[i] & 15U)], expected[2U * i + 1U]);
+        }
+    };
+    const auto base = u::make(u::kTiny, wim::Codec::none, u::kTiny, u::Variant::mixed);
+    REQUIRE_EQ(base.size(), f::kWire);
+    check_hex(base, f::kBaseHex);
+    const auto make_variant = [&](const f::Variant& row) {
+        auto body = base;
+        REQUIRE_TRUE(row.edits_count <= row.edits.size());
+        for (std::size_t i = 0U; i < row.edits_count; ++i) {
+            const auto& edit = row.edits[i];
+            rw::put(body, edit.offset, edit.width, edit.value);
+        }
+        if (row.repair_metadata) {
+            const auto digest = wim::legacy_sha1(wim::View(body).subspan(f::kMetadataAt, f::kMetadataSize));
+            std::copy(digest.begin(), digest.end(), body.begin() + static_cast<std::ptrdiff_t>(f::kDigestAt));
+        }
+        REQUIRE_EQ(body.size(), f::kWire);
+        const auto strong = flitzzip::checked_sha256_bytes(std::as_bytes(wim::View(body)));
+        std::array<wim::Byte, 32U> strong_bytes{};
+        for (std::size_t i = 0U; i < strong.size(); ++i)
+            strong_bytes[i] = std::to_integer<wim::Byte>(strong[i]);
+        check_hex(strong_bytes, row.strong_hex);
+        check_hex(wim::legacy_sha1(body), row.legacy_hex);
+        return body;
+    };
+    const auto write_excluded = [](const std::filesystem::path& path) {
+        const auto writer = CreateFileW(flitzzip::windows_api_path(path).c_str(), GENERIC_WRITE,
+                                        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                                        FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+        const auto error = GetLastError();
+        if (writer != INVALID_HANDLE_VALUE)
+            REQUIRE_TRUE(CloseHandle(writer));
+        REQUIRE_EQ(writer, INVALID_HANDLE_VALUE);
+        REQUIRE_EQ(error, ERROR_SHARING_VIOLATION);
+    };
+    const auto write_released = [](const std::filesystem::path& path) {
+        const auto writer = CreateFileW(flitzzip::windows_api_path(path).c_str(), GENERIC_WRITE,
+                                        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                                        FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+        REQUIRE_TRUE(writer != INVALID_HANDLE_VALUE);
+        REQUIRE_TRUE(CloseHandle(writer));
+    };
+    const auto flags_of = [](const std::filesystem::path& path) {
+        const auto flags = GetFileAttributesW(flitzzip::windows_api_path(path).c_str());
+        REQUIRE_TRUE(flags != INVALID_FILE_ATTRIBUTES);
+        return flags;
+    };
+    const auto check_stats = [](const flitzzip::OperationStats& stats) {
+        REQUIRE_EQ(stats.input_bytes, f::kWire);
+        REQUIRE_EQ(stats.output_bytes, 32U);
+        REQUIRE_EQ(stats.entries, 4U);
+        REQUIRE_TRUE(!stats.gpu_used);
+    };
+    const auto check_inventory = [](const flitzzip::ArchiveInventory& inventory) {
+        constexpr std::array<std::string_view, 4U> expected{u::kDir, u::kEmpty, u::kRepeat, u::kNested};
+        REQUIRE_EQ(inventory.archive_bytes, f::kWire);
+        REQUIRE_EQ(inventory.declared_output_bytes, 32U);
+        REQUIRE_EQ(inventory.checked_member_payloads, 3U);
+        REQUIRE_EQ(inventory.members.size(), expected.size());
+        for (std::size_t i = 0U; i < expected.size(); ++i) {
+            const auto& member = inventory.members[i];
+            REQUIRE_EQ(member.path, expected[i]);
+            REQUIRE_EQ(member.directory, i == 0U);
+            REQUIRE_EQ(member.size, i < 2U ? 0U : 16U);
+        }
+    };
+    const auto check_output = [&](const std::filesystem::path& output) {
+        REQUIRE_TRUE(std::filesystem::is_directory(output / folder));
+        REQUIRE_EQ(read_small_classic_file(output / empty_name, 0U), "");
+        REQUIRE_EQ(read_small_classic_file(output / repeat_name, plain.size()), plain);
+        REQUIRE_EQ(read_small_classic_file(output / nested, plain.size()), plain);
+        const auto first = flitzzip::pin_source_file(output / empty_name);
+        const auto second = flitzzip::pin_source_file(output / repeat_name);
+        const auto third = flitzzip::pin_source_file(output / nested);
+        REQUIRE_TRUE(!first.refers_to_same_file(output / repeat_name));
+        REQUIRE_TRUE(!first.refers_to_same_file(output / nested));
+        REQUIRE_TRUE(!second.refers_to_same_file(output / nested));
+        first.require_held_empty_eof();
+        for (const auto& path : {folder, empty_name, repeat_name, nested})
+            REQUIRE_EQ(classic_modified_ticks(output / path), fixture_time);
+        REQUIRE_TRUE(classic_modified_ticks(output) != fixture_time);
+        // Do not infer identity of OS-generated ARCHIVE/NORMAL or inherited
+        // access attributes. The specific archived hidden/readonly bits must
+        // not be applied to the newly emitted ordinary files.
+        REQUIRE_EQ(flags_of(output / empty_name) & FILE_ATTRIBUTE_HIDDEN, 0U);
+        REQUIRE_EQ(flags_of(output / repeat_name) & FILE_ATTRIBUTE_READONLY, 0U);
+        REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(output), std::filesystem::directory_iterator{}),
+                   3);
+        REQUIRE_EQ(
+            std::distance(std::filesystem::directory_iterator(output / folder), std::filesystem::directory_iterator{}),
+            1);
+    };
+    const Bytes old_bytes{0x6fU, 0x6cU, 0x64U};
+    const auto make_sentinel = [&](const std::filesystem::path& output) {
+        flitzzip::create_verified_directories(output);
+        write_owned_classic_fixture(output / empty_name, old_bytes);
+    };
+    const auto preserved = [&](const std::filesystem::path& output) {
+        REQUIRE_EQ(read_small_classic_file(output / empty_name, old_bytes.size()), "old");
+        REQUIRE_TRUE(!std::filesystem::exists(output / folder));
+        REQUIRE_TRUE(!std::filesystem::exists(output / repeat_name));
+        REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(output), std::filesystem::directory_iterator{}),
+                   1);
+    };
+    const auto negative_sentinel = root / "negative-sentinel";
+    make_sentinel(negative_sentinel);
+    std::size_t positive = 0U, inspected = 0U, verified = 0U, restored = 0U, prior_positive = 0U, prior_refused = 0U;
+    std::size_t refused_archives = 0U, inspect_refused = 0U, verify_refused = 0U, extract_refused = 0U;
+    std::size_t sentinel_refused = 0U, no_complete = 0U, held = 0U, retired = 0U, attrs_observed = 0U;
+    for (const auto& row : f::kCases) {
+        const auto body = make_variant(row);
+        const auto archive = root / (std::string(row.name) + "-payload.wim");
+        const auto output = root / (std::string(row.name) + "-payload");
+        write_owned_classic_fixture(archive, body);
+        REQUIRE_EQ(read_small_classic_file(archive, body.size()), bytes_string(body));
+        if (row.reason == "PASS") {
+            std::size_t inspections = 0U;
+            const auto inventory = flitzzip::inspect_wim_with_backend(
+                archive,
+                [&] {
+                    if (++inspections == 1U) {
+                        write_excluded(archive);
+                        ++held;
+                    }
+                },
+                payload);
+            REQUIRE_TRUE(inspections > 0U);
+            check_inventory(inventory);
+            ++inspected;
+            std::size_t validations = 0U, completions = 0U;
+            const auto stats = flitzzip::verify_wim_with_backend(
+                archive,
+                [&](const flitzzip::ProgressSnapshot& snapshot) {
+                    REQUIRE_EQ(snapshot.operation, flitzzip::OperationKind::Verify);
+                    if (snapshot.note == "Validating") {
+                        if (++validations == 1U) {
+                            write_excluded(archive);
+                            ++held;
+                        }
+                    } else {
+                        REQUIRE_TRUE(snapshot.note.empty());
+                        REQUIRE_EQ(++completions, 1U);
+                        REQUIRE_EQ(snapshot.processed_bytes, 32U);
+                        REQUIRE_EQ(snapshot.completed_entries, 4U);
+                        write_excluded(archive);
+                        ++held;
+                    }
+                },
+                payload);
+            check_stats(stats);
+            REQUIRE_TRUE(validations > 0U && completions == 1U);
+            ++verified;
+            // Deliberately pre-existing ordinary root and directory prove
+            // archive hidden/system/indexing instructions are not applied.
+            flitzzip::create_verified_directories(output / folder);
+            constexpr DWORD observed_mask = FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM | FILE_ATTRIBUTE_READONLY |
+                                            FILE_ATTRIBUTE_NOT_CONTENT_INDEXED;
+            const auto root_flags = flags_of(output) & observed_mask;
+            const auto dir_flags = flags_of(output / folder) & observed_mask;
+            REQUIRE_EQ(root_flags & FILE_ATTRIBUTE_HIDDEN, 0U);
+            REQUIRE_EQ(dir_flags & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM), 0U);
+            std::size_t validation = 0U;
+            bool publication = false;
+            std::uint64_t last_bytes = 0U, last_entries = 0U;
+            const auto extracted = flitzzip::extract_wim_with_backend(
+                archive, output, false,
+                [&](const flitzzip::ProgressSnapshot& snapshot) {
+                    if (snapshot.note == "Validating") {
+                        if (++validation == 1U) {
+                            write_excluded(archive);
+                            ++held;
+                        }
+                        return;
+                    }
+                    if (!publication) {
+                        write_excluded(archive);
+                        ++held;
+                        publication = true;
+                    }
+                    REQUIRE_TRUE(snapshot.processed_bytes >= last_bytes && snapshot.processed_bytes <= 32U);
+                    REQUIRE_TRUE(snapshot.completed_entries >= last_entries && snapshot.completed_entries <= 4U);
+                    last_bytes = snapshot.processed_bytes;
+                    last_entries = snapshot.completed_entries;
+                },
+                payload);
+            check_stats(extracted);
+            REQUIRE_TRUE(validation > 0U && publication);
+            REQUIRE_EQ(last_bytes, 32U);
+            REQUIRE_EQ(last_entries, 4U);
+            check_output(output);
+            REQUIRE_EQ(flags_of(output) & observed_mask, root_flags);
+            REQUIRE_EQ(flags_of(output / folder) & observed_mask, dir_flags);
+            ++attrs_observed;
+            ++restored;
+            if (row.old_reason == "PASS") {
+                check_inventory(flitzzip::inspect_wim_with_backend(archive, {}, prior_read));
+                check_stats(flitzzip::verify_wim_with_backend(archive, {}, prior_read));
+                const auto old_output = root / "prior-unicode-payload";
+                check_stats(flitzzip::extract_wim_with_backend(archive, old_output, false, {}, prior_extract));
+                check_output(old_output);
+                ++prior_positive;
+            } else {
+                const auto reason = std::string(content_refusal) + std::string(row.old_reason);
+                const auto old_output = root / "prior-refused-payload";
+                require_archive_refusal([&] { (void)flitzzip::inspect_wim_with_backend(archive, {}, prior_read); },
+                                        reason);
+                require_archive_refusal([&] { (void)flitzzip::verify_wim_with_backend(archive, {}, prior_read); },
+                                        reason);
+                require_archive_refusal(
+                    [&] { (void)flitzzip::extract_wim_with_backend(archive, old_output, false, {}, prior_extract); },
+                    reason);
+                REQUIRE_TRUE(!std::filesystem::exists(old_output));
+                prior_refused += 3U;
+            }
+            ++positive;
+        } else {
+            const auto reason = std::string(content_refusal) + std::string(row.reason);
+            require_archive_refusal([&] { (void)flitzzip::inspect_wim_with_backend(archive, {}, payload); }, reason);
+            ++inspect_refused;
+            std::size_t completions = 0U;
+            require_archive_refusal(
+                [&] {
+                    (void)flitzzip::verify_wim_with_backend(
+                        archive,
+                        [&](const flitzzip::ProgressSnapshot& snapshot) {
+                            if (snapshot.note != "Validating")
+                                ++completions;
+                        },
+                        payload);
+                },
+                reason);
+            REQUIRE_EQ(completions, 0U);
+            ++no_complete;
+            ++verify_refused;
+            require_archive_refusal(
+                [&] { (void)flitzzip::extract_wim_with_backend(archive, output, false, {}, payload); }, reason);
+            REQUIRE_TRUE(!std::filesystem::exists(output));
+            ++extract_refused;
+            require_archive_refusal(
+                [&] { (void)flitzzip::extract_wim_with_backend(archive, negative_sentinel, true, {}, payload); },
+                reason);
+            preserved(negative_sentinel);
+            ++sentinel_refused;
+            ++refused_archives;
+        }
+        write_released(archive);
+        ++retired;
+        REQUIRE_EQ(read_small_classic_file(archive, body.size()), bytes_string(body));
+    }
+    const auto baseline = root / "baseline-payload.wim";
+    const auto overwrite_out = root / "overwrite-payload";
+    make_sentinel(overwrite_out);
+    bool overwrite_refused = false;
+    try {
+        (void)flitzzip::extract_wim_with_backend(baseline, overwrite_out, false, {}, payload);
+    } catch (const flitzzip::Error& error) {
+        REQUIRE_TRUE(std::string_view(error.what()).starts_with("refusing to overwrite existing file"));
+        overwrite_refused = true;
+    }
+    REQUIRE_TRUE(overwrite_refused);
+    REQUIRE_EQ(read_small_classic_file(overwrite_out / empty_name, old_bytes.size()), "old");
+    write_released(baseline);
+    ++retired;
+    check_stats(flitzzip::extract_wim_with_backend(baseline, overwrite_out, true, {}, payload));
+    check_output(overwrite_out);
+    write_released(baseline);
+    ++retired;
+
+    const auto find_stage_image = [](const std::filesystem::path& output) {
+        for (const auto& child : std::filesystem::directory_iterator(output)) {
+            if (child.path().filename().native().starts_with(L".fztmp-")) {
+                const auto image = child.path() / "image-1";
+                if (std::filesystem::is_directory(image))
+                    return image;
+            }
+        }
+        return std::filesystem::path{};
+    };
+    struct Cancelled {};
+    std::size_t cancelled = 0U, cancel_held = 0U, private_held = 0U;
+    for (unsigned cut = 0U; cut < 4U; ++cut) {
+        const auto output = root / ("cancel-payload-" + std::to_string(cut));
+        make_sentinel(output);
+        bool fired = false, observed = false;
+        try {
+            (void)flitzzip::extract_wim_with_backend(
+                baseline, output, true,
+                [&](const flitzzip::ProgressSnapshot& snapshot) {
+                    if (cut == 0U && snapshot.note == "Validating") {
+                        fired = true;
+                        write_excluded(baseline);
+                        ++cancel_held;
+                        throw Cancelled{};
+                    }
+                    if (cut == 3U && snapshot.note.empty() && snapshot.current_entry == u::kEmpty &&
+                        snapshot.completed_entries == 1U) {
+                        fired = true;
+                        write_excluded(baseline);
+                        ++cancel_held;
+                        throw Cancelled{};
+                    }
+                    if ((cut != 1U && cut != 2U) || snapshot.note != "Validating")
+                        return;
+                    const auto image = find_stage_image(output);
+                    if (image.empty() || (std::filesystem::exists(image / empty_name) != (cut == 2U)))
+                        return;
+                    for (const auto& child : std::filesystem::directory_iterator(image)) {
+                        if (!child.path().filename().native().starts_with(L".fztmp-"))
+                            continue;
+                        const auto temporary = child.path() / "payload.tmp";
+                        REQUIRE_TRUE(std::filesystem::is_regular_file(temporary));
+                        if (cut == 1U)
+                            REQUIRE_EQ(std::filesystem::file_size(temporary), 0U);
+                        write_excluded(temporary);
+                        ++private_held;
+                        fired = true;
+                        write_excluded(baseline);
+                        ++cancel_held;
+                        throw Cancelled{};
+                    }
+                },
+                payload);
+        } catch (const Cancelled&) {
+            observed = true;
+        }
+        REQUIRE_TRUE(fired && observed);
+        if (cut < 3U) {
+            preserved(output);
+        } else {
+            // Publication is per-file: a prior ordinary directory may have
+            // been created, but the selected regular sentinel is unchanged.
+            REQUIRE_EQ(read_small_classic_file(output / empty_name, old_bytes.size()), "old");
+            REQUIRE_TRUE(!std::filesystem::exists(output / repeat_name));
+            REQUIRE_TRUE(!std::filesystem::exists(output / nested));
+        }
+        write_released(baseline);
+        ++retired;
+        ++cancelled;
+    }
+
+    const auto outside = root / "outside-payload";
+    make_sentinel(outside);
+    const auto snapshot_out = root / "snapshot-payload";
+    auto borrowed_output = snapshot_out;
+    auto borrowed_archive = baseline;
+    bool changed_borrow = false;
+    check_stats(flitzzip::extract_wim_with_backend(
+        borrowed_archive, borrowed_output, false,
+        [&](const flitzzip::ProgressSnapshot& snapshot) {
+            if (snapshot.note == "Validating" && !changed_borrow) {
+                borrowed_output = outside;
+                borrowed_archive = missing;
+                changed_borrow = true;
+            }
+        },
+        payload));
+    REQUIRE_TRUE(changed_borrow);
+    check_output(snapshot_out);
+    preserved(outside);
+    write_released(baseline);
+    ++retired;
+
+    const auto swapped_out = root / "swapped-payload";
+    make_sentinel(swapped_out);
+    bool swapped = false, swap_refused = false;
+    try {
+        (void)flitzzip::extract_wim_with_backend(
+            baseline, swapped_out, true,
+            [&](const flitzzip::ProgressSnapshot& snapshot) {
+                if (snapshot.note != "Validating" || swapped)
+                    return;
+                const auto image = find_stage_image(swapped_out);
+                if (!image.empty() && std::filesystem::is_empty(image)) {
+                    REQUIRE_TRUE(flitzzip_test::try_create_test_directory_junction(
+                        image, outside, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE));
+                    swapped = true;
+                }
+            },
+            payload);
+    } catch (const flitzzip::SecurityError&) {
+        swap_refused = true;
+    }
+    REQUIRE_TRUE(swapped && swap_refused);
+    preserved(swapped_out);
+    preserved(outside);
+    write_released(baseline);
+    ++retired;
+    REQUIRE_EQ(read_small_classic_file(baseline, base.size()), bytes_string(base));
+    REQUIRE_EQ(positive, 4U);
+    REQUIRE_EQ(inspected, 4U);
+    REQUIRE_EQ(verified, 4U);
+    REQUIRE_EQ(restored, 4U);
+    REQUIRE_EQ(prior_positive, 1U);
+    REQUIRE_EQ(prior_refused, 9U);
+    REQUIRE_EQ(refused_archives, 27U);
+    REQUIRE_EQ(inspect_refused, 27U);
+    REQUIRE_EQ(verify_refused, 27U);
+    REQUIRE_EQ(extract_refused, 27U);
+    REQUIRE_EQ(sentinel_refused, 27U);
+    REQUIRE_EQ(no_complete, 27U);
+    REQUIRE_EQ(held, 20U);
+    REQUIRE_EQ(retired, 39U);
+    REQUIRE_EQ(attrs_observed, 4U);
+    REQUIRE_EQ(cancelled, 4U);
+    REQUIRE_EQ(cancel_held, 4U);
+    REQUIRE_EQ(private_held, 2U);
+    REQUIRE_EQ(forbidden_callbacks, 0U);
+    std::cout << "FLITZ_WIM_ORDINARY_ATTRIBUTES_PAYLOAD_NATIVE positive=4 inspect=4 verify=4 restore=4 entries=4 "
+                 "expanded=32 prior_unicode=1 prior_refused=9 inspect_refused=27 verify_refused=27 extract_refused=27 "
+                 "sentinel_refused=27 no_complete=27 held=20 retired=39 attrs_observed=4 cancelled=4 "
+                 "cancel_held=4 private_held=2 overwrite=2 borrowed=1 swapped=1 apply=NO\n";
+#else
+    require_archive_refusal([&] { (void)flitzzip::inspect_wim_with_backend(missing, checkpoint, payload); },
+                            "classic WIM candidate is not built");
+    require_archive_refusal([&] { (void)flitzzip::verify_wim_with_backend(missing, progress, payload); },
+                            "classic WIM candidate is not built");
+    require_archive_refusal(
+        [&] { (void)flitzzip::extract_wim_with_backend(missing, absent_output, false, progress, payload); },
+        "classic WIM candidate is not built");
+    REQUIRE_EQ(forbidden_callbacks, 0U);
+#endif
+    REQUIRE_TRUE(!std::filesystem::exists(absent_output));
     require_unchanged_legacy_module(initial_module);
 }
 
