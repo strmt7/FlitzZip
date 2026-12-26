@@ -26,6 +26,7 @@
                 so as to do a bit better on small files
 */
 
+/* FlitzZip production alteration: enforce the active MTF alphabet and remove no-op trace counters. */
 #include "bzlib_private.h"
 
 
@@ -152,19 +153,38 @@ void generateMTFValues ( EState* s )
    UInt16* mtfv  = s->mtfv;
 
    makeMaps_e ( s );
+   /* This helper is called only for a nonempty sorted block. */
+   if (s->nblock <= 0 || s->nInUse <= 0 || s->nInUse > 256) {
+      bz_internal_error ( 3008 );
+      abort(); /* The production embedding hook must not return. */
+   }
    EOB = s->nInUse+1;
 
    for (i = 0; i <= EOB; i++) s->mtfFreq[i] = 0;
 
    wr = 0;
    zPend = 0;
-   for (i = 0; i < s->nInUse; i++) yy[i] = (UChar) i;
+   /* The active prefix is the MTF alphabet; initialize every storage entry. */
+   for (i = 0; i < 256; i++) yy[i] = (UChar) i;
 
    for (i = 0; i < s->nblock; i++) {
       UChar ll_i;
       AssertD ( wr <= i, "generateMTFValues(1)" );
-      j = ptr[i]-1; if (j < 0) j += s->nblock;
+      /* A sorted index must designate a byte in this block. */
+      if (ptr[i] >= (UInt32)s->nblock) {
+         bz_internal_error ( 3009 );
+         abort();
+      }
+      j = ptr[i] == 0 ? s->nblock-1 : (Int32)(ptr[i]-1);
+      if (!s->inUse[block[j]]) {
+         bz_internal_error ( 3010 );
+         abort();
+      }
       ll_i = s->unseqToSeq[block[j]];
+      if (ll_i >= s->nInUse) {
+         bz_internal_error ( 3011 );
+         abort();
+      }
       AssertD ( ll_i < s->nInUse, "generateMTFValues(2a)" );
 
       if (yy[0] == ll_i) {
@@ -190,12 +210,20 @@ void generateMTFValues ( EState* s )
             register UChar  rtmp;
             register UChar* ryy_j;
             register UChar  rll_i;
+            if (s->nInUse < 2) {
+               bz_internal_error ( 3012 );
+               abort();
+            }
             rtmp  = yy[1];
             yy[1] = yy[0];
             ryy_j = &(yy[1]);
             rll_i = ll_i;
             while ( rll_i != rtmp ) {
                register UChar rtmp2;
+               if (ryy_j >= &(yy[s->nInUse-1])) {
+                  bz_internal_error ( 3013 );
+                  abort();
+               }
                ryy_j++;
                rtmp2  = rtmp;
                rtmp   = *ryy_j;
@@ -222,7 +250,6 @@ void generateMTFValues ( EState* s )
          if (zPend < 2) break;
          zPend = (zPend - 2) / 2;
       };
-      zPend = 0;
    }
 
    mtfv[wr] = EOB; wr++; s->mtfFreq[EOB]++;
@@ -240,7 +267,7 @@ void sendMTFValues ( EState* s )
 {
    Int32 v, t, i, j, gs, ge, totc, bt, bc, iter;
    Int32 nSelectors, alphaSize, minLen, maxLen, selCtr;
-   Int32 nGroups, nBytes;
+   Int32 nGroups;
 
    /*--
    UChar  len [BZ_N_GROUPS][BZ_MAX_ALPHA_SIZE];
@@ -500,7 +527,6 @@ void sendMTFValues ( EState* s )
              if (s->inUse[i * 16 + j]) inUse16[i] = True;
       }
 
-      nBytes = s->numZ;
       for (i = 0; i < 16; i++)
          if (inUse16[i]) bsW(s,1,1); else bsW(s,1,0);
 
@@ -510,24 +536,17 @@ void sendMTFValues ( EState* s )
                if (s->inUse[i * 16 + j]) bsW(s,1,1); else bsW(s,1,0);
             }
 
-      if (s->verbosity >= 3)
-         BZTrace1( "      bytes: mapping %d, ", s->numZ-nBytes );
    }
 
    /*--- Now the selectors. ---*/
-   nBytes = s->numZ;
    bsW ( s, 3, nGroups );
    bsW ( s, 15, nSelectors );
    for (i = 0; i < nSelectors; i++) {
       for (j = 0; j < s->selectorMtf[i]; j++) bsW(s,1,1);
       bsW(s,1,0);
    }
-   if (s->verbosity >= 3)
-      BZTrace1( "selectors %d, ", s->numZ-nBytes );
 
    /*--- Now the coding tables. ---*/
-   nBytes = s->numZ;
-
    for (t = 0; t < nGroups; t++) {
       Int32 curr = s->len[t][0];
       bsW ( s, 5, curr );
@@ -538,11 +557,8 @@ void sendMTFValues ( EState* s )
       }
    }
 
-   if (s->verbosity >= 3)
-      BZTrace1 ( "code lengths %d, ", s->numZ-nBytes );
 
    /*--- And finally, the block data proper ---*/
-   nBytes = s->numZ;
    selCtr = 0;
    gs = 0;
    while (True) {
@@ -593,8 +609,6 @@ void sendMTFValues ( EState* s )
    }
    AssertH( selCtr == nSelectors, 3007 );
 
-   if (s->verbosity >= 3)
-      BZTrace1( "codes %d\n", s->numZ-nBytes );
 }
 
 

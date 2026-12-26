@@ -19,6 +19,7 @@
    ------------------------------------------------------------------ */
 
 
+/* FlitzZip production alteration: every retired decoder state has an explicit status. */
 #include "bzlib_private.h"
 
 
@@ -193,8 +194,6 @@ Int32 BZ2_decompress ( DState* s )
    gLimit      = s->save_gLimit;
    gBase       = s->save_gBase;
    gPerm       = s->save_gPerm;
-
-   retVal = BZ_OK;
 
    switch (s->state) {
       case BZ_X_MAGIC_1: goto BZ_STATE_LABEL(BZ_X_MAGIC_1);
@@ -659,6 +658,8 @@ Int32 BZ2_decompress ( DState* s )
       RETURN(BZ_STREAM_END);
 
    AssertH ( False, 4002 );
+   /* Defensive status if an embedding assertion hook unexpectedly returns. */
+   RETURN(BZ_DATA_ERROR);
 
    save_state_and_return:
 

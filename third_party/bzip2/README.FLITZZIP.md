@@ -29,5 +29,16 @@ FlitzZip carries a small production hardening delta in this directory:
 - The resumable decompressor uses a compact dispatcher with labels rather than
   a giant switch body.
 
+The production Clang review at tracked revision d800cda identified an active
+MTF-alphabet assumption and seven dead assignments. The altered files are
+`bzlib.c`, `compress.c` and `decompress.c`. The encoder now checks the
+nonempty sorted-block alphabet, source index, mapped symbol, and active MTF
+search bound before access, using the existing fatal internal invariant hook.
+All 256 MTF storage entries are initialized; only the active alphabet is used
+for valid blocks. The flush call still executes, the terminal run reset and
+four counters used only by the production no-op trace macros are gone, and
+the decoder's impossible assertion fall-through is explicitly a data error.
+No format, public API, ABI, default, or upstream archive change is intended.
+
 Other FlitzZip-specific behavior belongs in `src/bzip2/`, not in patched bzip2
 internals, unless a security fix requires a documented vendor patch.

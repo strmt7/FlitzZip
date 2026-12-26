@@ -28,6 +28,7 @@
      bzBuffToBuffDecompress.  Fixed.
 */
 
+/* FlitzZip production alteration: retain the flush operation without a dead result store. */
 #include "bzlib_private.h"
 
 
@@ -430,7 +431,8 @@ int BZ_API(BZ2_bzCompress) ( bz_stream *strm, int action )
          if (action != BZ_FLUSH) RETURN_COMPRESS(BZ_SEQUENCE_ERROR);
          if (s->avail_in_expect != s->strm->avail_in)
             RETURN_COMPRESS(BZ_SEQUENCE_ERROR);
-         progress = handle_compress ( s );
+         /* Flush completion is determined by the pending stream state below. */
+         (void)handle_compress ( s );
          if (s->avail_in_expect > 0 || !isempty_RL(s) ||
              s->state_out_pos < s->numZ) RETURN_COMPRESS(BZ_FLUSH_OK);
          s->mode = BZ_M_RUNNING;
