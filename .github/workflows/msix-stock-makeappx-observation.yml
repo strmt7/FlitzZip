@@ -34,8 +34,6 @@ jobs:
         shell: pwsh -NoLogo -NoProfile -NonInteractive -File {0}
         run: |
           # Original source-only stock SDK MakeAppx observation, no package-tool execution.
-          [CmdletBinding()]
-          param()
           Set-StrictMode -Version Latest
           $ErrorActionPreference = 'Stop'
           $WarningPreference = 'Stop'
