@@ -576,3 +576,21 @@ access, rendering, field execution, licensing or purchase action. The original
 Flitz project license applies to these original authored materials only. No
 ownership, commercial-use or redistribution rights in Microsoft SDK, RTF
 specification or other supplier components are asserted or granted here.
+
+## Explicit original backend-intent source scope
+
+Under the existing Flitz Noncommercial Source License 1.0, Efstratios Mitridis
+offers only copyrightable original expression actually owned by him in
+`src/gpu/backend_intent.hpp`: the independently reauthored boundary introduced
+in `e348640613c3c723c00f409b3db4e7bf7e9d40c8` and the newly authored pure
+closed route-action classifier. The earlier provenance
+record above and the attribution of the replaced expressions remain intact.
+
+This is an additional, separate license offer, not an added restriction on
+any existing AGPL grant or a withdrawal of previously licensed material.
+The unchanged AGPL and other applicable terms continue to govern the
+combined application and all material not independently within the
+licensor's rights. This designation does not cover the mixed call sites,
+tests, external implementations, APIs, tools, generated or third-party
+material; it establishes neither title by account identity nor patent,
+redistribution, signing, Store or commercial release eligibility.

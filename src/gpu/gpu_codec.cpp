@@ -58,23 +58,33 @@ void validate_gpu_codec_options(const GpuCodecOptions& options) {
 // Outputs: Returns true for HIP or false for expected CPU routes; contradictory/required policies throw GpuError.
 bool select_hip_codec(const GpuCodecOptions& options, std::span<const BlockDescriptor> blocks = {}) {
     const auto intent = admit_backend_intent(options.require_gpu, options.force_cpu);
-    if (intent == BackendIntent::CpuForced) {
-        return false;
-    }
-    if (block_table_contains_cpu_only(blocks)) {
-        if (options.require_gpu) {
-            throw GpuError("required AMD HIP cannot process CPU-compressed FLZIP blocks; use the CPU codec");
-        }
-        return false;
-    }
+    const bool cpu_only_blocks = intent != BackendIntent::CpuForced && block_table_contains_cpu_only(blocks);
 #if FLITZZIP_ENABLE_HIP
-    return options.require_gpu || hip_device_available();
+    constexpr bool hip_compiled = true;
 #else
-    if (options.require_gpu) {
-        throw GpuError("FlitzZip was built without HIP acceleration");
-    }
-    return false;
+    constexpr bool hip_compiled = false;
 #endif
+    switch (classify_backend_route(intent, cpu_only_blocks, hip_compiled)) {
+    case BackendRouteAction::Cpu:
+        return false;
+#if FLITZZIP_ENABLE_HIP
+    case BackendRouteAction::Hip:
+        return true;
+    case BackendRouteAction::ProbeHipDevice:
+        return hip_device_available();
+#else
+    case BackendRouteAction::Hip:
+    case BackendRouteAction::ProbeHipDevice:
+        break;
+#endif
+    case BackendRouteAction::RefuseCpuOnlyBlocks:
+        throw GpuError("required AMD HIP cannot process CPU-compressed FLZIP blocks; use the CPU codec");
+    case BackendRouteAction::RefuseHipNotBuilt:
+        throw GpuError("FlitzZip was built without HIP acceleration");
+    case BackendRouteAction::InvalidIntent:
+        break;
+    }
+    throw GpuError("invalid admitted backend routing state");
 }
 
 #if FLITZZIP_ENABLE_HIP

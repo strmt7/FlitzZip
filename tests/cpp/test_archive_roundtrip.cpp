@@ -3013,9 +3013,9 @@ void require_archive_backend_conflict(const auto& operation) {
 // Inputs: All four flag pairs and both supported origins.
 // Outputs: Three admitted states and a precise refusal per origin; an unknown origin fails closed.
 TEST_CASE(native_backend_intent_closed_pair_and_boundary) {
+    using flitzzip::admit_backend_intent;
     using flitzzip::BackendIntent;
     using flitzzip::BackendRequestOrigin;
-    using flitzzip::admit_backend_intent;
     using flitzzip::classify_backend_intent;
     struct Example {
         bool hip;
@@ -3040,8 +3040,8 @@ TEST_CASE(native_backend_intent_closed_pair_and_boundary) {
                 (void)admit_backend_intent(example.hip, example.cpu, origin);
             } catch (const flitzzip::GpuError& error) {
                 const std::string_view expected = origin == BackendRequestOrigin::CommandLine
-                    ? "--require-gpu and --force-cpu are mutually exclusive"
-                    : "cannot require AMD HIP while forcing the CPU codec";
+                                                      ? "--require-gpu and --force-cpu are mutually exclusive"
+                                                      : "cannot require AMD HIP while forcing the CPU codec";
                 REQUIRE_EQ(std::string_view(error.what()), expected);
                 refused = true;
             }
@@ -3056,6 +3056,40 @@ TEST_CASE(native_backend_intent_closed_pair_and_boundary) {
         refused_unknown = true;
     }
     REQUIRE_TRUE(refused_unknown);
+}
+
+// Purpose: Prove the pure route action matrix without probing a device or running a codec.
+// Inputs: Every closed intent, CPU-only-block state, HIP-build state, and unknown enum value.
+// Outputs: Exact actions, including both existing required-HIP refusals and only one probe route.
+TEST_CASE(native_backend_route_closed_policy_matrix) {
+    using flitzzip::BackendIntent;
+    using flitzzip::BackendRouteAction;
+    using flitzzip::classify_backend_route;
+    using Action = BackendRouteAction;
+    struct Example {
+        BackendIntent intent;
+        std::array<Action, 4> expected;
+    };
+    constexpr std::array<Example, 4> cases{{
+        {BackendIntent::Automatic, {Action::Cpu, Action::ProbeHipDevice, Action::Cpu, Action::Cpu}},
+        {BackendIntent::CpuForced, {Action::Cpu, Action::Cpu, Action::Cpu, Action::Cpu}},
+        {BackendIntent::HipRequired,
+         {Action::RefuseHipNotBuilt, Action::Hip, Action::RefuseCpuOnlyBlocks, Action::RefuseCpuOnlyBlocks}},
+        {BackendIntent::Contradictory,
+         {Action::InvalidIntent, Action::InvalidIntent, Action::InvalidIntent, Action::InvalidIntent}},
+    }};
+    for (const auto& example : cases) {
+        for (std::size_t flags = 0; flags < example.expected.size(); ++flags) {
+            REQUIRE_TRUE(classify_backend_route(example.intent, (flags & 2U) != 0U, (flags & 1U) != 0U) ==
+                         example.expected[flags]);
+        }
+    }
+    for (unsigned int raw = 4U; raw <= 255U; ++raw) {
+        for (unsigned int flags = 0U; flags < 4U; ++flags) {
+            REQUIRE_TRUE(classify_backend_route(static_cast<BackendIntent>(raw), (flags & 2U) != 0U,
+                                                (flags & 1U) != 0U) == Action::InvalidIntent);
+        }
+    }
 }
 
 // Purpose: An empty directory bypasses all payload codecs; archive admission must still reject conflicting flags.

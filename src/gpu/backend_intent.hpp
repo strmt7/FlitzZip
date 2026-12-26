@@ -20,6 +20,15 @@ enum class BackendRequestOrigin : std::uint8_t {
     CommandLine,
 };
 
+enum class BackendRouteAction : std::uint8_t {
+    Cpu,
+    Hip,
+    ProbeHipDevice,
+    RefuseCpuOnlyBlocks,
+    RefuseHipNotBuilt,
+    InvalidIntent,
+};
+
 // Purpose: Convert the independent request flags to exactly one state.
 // Inputs: The caller's requirements only; no hardware observation.
 // Outputs: A complete four-state classification with no I/O or allocation.
@@ -28,12 +37,33 @@ enum class BackendRequestOrigin : std::uint8_t {
     return static_cast<BackendIntent>(code);
 }
 
+// Purpose: Project an already classified request into the only allowed next action.
+// Inputs: The closed intent, whether payload blocks require CPU, and whether HIP was compiled.
+// Outputs: A pure route decision. Only automatic compatible HIP may request a device probe.
+[[nodiscard]] inline constexpr BackendRouteAction classify_backend_route(BackendIntent intent, bool cpu_only_blocks,
+                                                                         bool hip_compiled) noexcept {
+    switch (intent) {
+    case BackendIntent::CpuForced:
+        return BackendRouteAction::Cpu;
+    case BackendIntent::HipRequired:
+        if (cpu_only_blocks) {
+            return BackendRouteAction::RefuseCpuOnlyBlocks;
+        }
+        return hip_compiled ? BackendRouteAction::Hip : BackendRouteAction::RefuseHipNotBuilt;
+    case BackendIntent::Automatic:
+        return cpu_only_blocks || !hip_compiled ? BackendRouteAction::Cpu : BackendRouteAction::ProbeHipDevice;
+    case BackendIntent::Contradictory:
+        return BackendRouteAction::InvalidIntent;
+    }
+    return BackendRouteAction::InvalidIntent;
+}
+
 // Purpose: Admit a satisfiable request at every entry point before work.
 // Inputs: Caller flags and the origin of the established diagnostic contract.
 // Outputs: The admitted state; a conflict or unknown origin raises GpuError.
 // This boundary never probes hardware, opens paths or selects a fallback.
-[[nodiscard]] inline BackendIntent admit_backend_intent(
-    bool hip_required, bool cpu_forced, BackendRequestOrigin origin = BackendRequestOrigin::NativeApi) {
+[[nodiscard]] inline BackendIntent admit_backend_intent(bool hip_required, bool cpu_forced,
+                                                        BackendRequestOrigin origin = BackendRequestOrigin::NativeApi) {
     if (origin != BackendRequestOrigin::NativeApi && origin != BackendRequestOrigin::CommandLine) {
         throw GpuError("unknown backend request origin");
     }
