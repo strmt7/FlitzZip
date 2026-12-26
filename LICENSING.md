@@ -594,3 +594,16 @@ licensor's rights. This designation does not cover the mixed call sites,
 tests, external implementations, APIs, tools, generated or third-party
 material; it establishes neither title by account identity nor patent,
 redistribution, signing, Store or commercial release eligibility.
+
+### Original fixed installed RTF semantic-property census
+
+New first-party expression in the fixed installed SDK RTF census actor and its
+private qualification workflow extends the separately verified authored synthetic
+property controls to the exact previously observed installed-license identity.
+Only bounded structural counts and unresolved property state are reported; no
+text decoding, rendering, legal interpretation, field execution, tool execution,
+license acceptance, packaging or redistribution qualification is performed.
+The original Flitz project license applies only to original material owned by
+Efstratios Mitridis. Existing and derived material, Microsoft SDK, RTF
+specification, historical grants and stock tools retain their independently
+applicable terms. No governing-terms match or supplier rights are inferred.
