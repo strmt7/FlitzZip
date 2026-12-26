@@ -359,6 +359,208 @@ function Get-CensusPublicFile($File) {
     }
 }
 
+# Closed receipt encoder: no generic PowerShell object graph serialization and
+# no fallback. Only the exact projected primitive schema can enter this writer.
+function Assert-CensusReceiptKeys($Row, [string[]]$Expected) {
+    Assert-CensusPredicate ($Row -is [Collections.Specialized.OrderedDictionary] -and $Row.Count -eq $Expected.Length) 'receipt object shape'
+    $Keys = @($Row.Keys)
+    for ($i = 0; $i -lt $Expected.Length; ++$i) {
+        Assert-CensusPredicate ($Keys[$i] -is [string] -and $Keys[$i] -ceq $Expected[$i]) 'receipt object key order'
+    }
+}
+
+function ConvertTo-CensusReceiptString($Value, [int]$Maximum) {
+    Assert-CensusPredicate ($Value -is [string] -and $Value.Length -le $Maximum -and $Value -cmatch '\A[ -~]*\z') 'receipt bounded ASCII string'
+    return ('"' + $Value.Replace('\', '\\').Replace('"', '\"') + '"')
+}
+
+function ConvertTo-CensusReceiptNumber($Value, [long]$Maximum) {
+    Assert-CensusPredicate (($Value -is [int] -or $Value -is [long] -or $Value -is [uint16]) -and $Value -ge 0 -and $Value -le $Maximum) 'receipt bounded integer'
+    return ([long]$Value).ToString([Globalization.CultureInfo]::InvariantCulture)
+}
+
+function ConvertTo-CensusReceiptBoolean($Value) {
+    Assert-CensusPredicate ($Value -is [bool]) 'receipt Boolean'
+    if ($Value) { return 'true' }
+    return 'false'
+}
+
+function ConvertTo-CensusReceiptRole($Value, [bool]$AllowEmpty) {
+    Assert-CensusPredicate ($Value -is [string] -and ($AllowEmpty -or $Value.Length -gt 0) -and $Value.Length -le 1024 -and $Value -cmatch '\A[A-Za-z0-9._+() /-]*\z') 'receipt bounded role'
+    return (ConvertTo-CensusReceiptString $Value 1024)
+}
+
+function ConvertTo-CensusReceiptDigest($Value) {
+    Assert-CensusPredicate ($Value -is [string] -and $Value -cmatch '\A[0-9a-f]{64}\z') 'receipt digest'
+    return (ConvertTo-CensusReceiptString $Value 64)
+}
+
+function ConvertTo-CensusReceiptOwner($Value) {
+    Assert-CensusPredicate ($Value -is [string] -and ($Value -cin $TrustedOwners -or $Value -ceq 'UNASSESSED_NONSTOCK_OWNER')) 'receipt owner category'
+    return (ConvertTo-CensusReceiptString $Value 96)
+}
+
+function Add-CensusReceiptText([Text.StringBuilder]$Builder, [int]$Maximum, [string]$Text) {
+    Assert-CensusPredicate ($Builder.Length -le $Maximum -and $Text.Length -le $Maximum - $Builder.Length) 'bounded metadata receipt'
+    $null = $Builder.Append($Text)
+}
+
+function ConvertTo-CensusReceiptPe($Row, [string]$Role) {
+    if ($Role -cnotin @('python.exe', 'python314.dll')) {
+        Assert-CensusPredicate ($null -eq $Row) 'receipt nonmandatory PE absent'
+        return 'null'
+    }
+    Assert-CensusReceiptKeys $Row @('machine', 'sections', 'magic', 'dll')
+    Assert-CensusPredicate ($Row.machine -is [uint16] -and $Row.machine -eq 0x8664 -and $Row.sections -is [uint16] -and $Row.sections -ge 1 -and $Row.sections -le 96 -and $Row.magic -is [uint16] -and $Row.magic -eq 0x20b -and $Row.dll -is [bool] -and $Row.dll -eq ($Role -ceq 'python314.dll')) 'receipt mandatory nominal PE'
+    return ('{"machine":' + (ConvertTo-CensusReceiptNumber $Row.machine 65535) +
+        ',"sections":' + (ConvertTo-CensusReceiptNumber $Row.sections 96) +
+        ',"magic":' + (ConvertTo-CensusReceiptNumber $Row.magic 65535) +
+        ',"dll":' + (ConvertTo-CensusReceiptBoolean $Row.dll) + '}')
+}
+
+function ConvertTo-CensusReceiptRow($Row, [string]$Kind) {
+    switch -CaseSensitive ($Kind) {
+        'files' {
+            Assert-CensusReceiptKeys $Row @('role', 'bytes', 'sha256', 'owner', 'aclSha256', 'protected', 'nominalPe')
+            return ('{"role":' + (ConvertTo-CensusReceiptRole $Row.role $false) +
+                ',"bytes":' + (ConvertTo-CensusReceiptNumber $Row.bytes $FileCap) +
+                ',"sha256":' + (ConvertTo-CensusReceiptDigest $Row.sha256) +
+                ',"owner":' + (ConvertTo-CensusReceiptOwner $Row.owner) +
+                ',"aclSha256":' + (ConvertTo-CensusReceiptDigest $Row.aclSha256) +
+                ',"protected":' + (ConvertTo-CensusReceiptBoolean $Row.protected) +
+                ',"nominalPe":' + (ConvertTo-CensusReceiptPe $Row.nominalPe $Row.role) + '}')
+        }
+        { $_ -cin @('directories', 'ancestors') } {
+            Assert-CensusReceiptKeys $Row @('role', 'owner', 'aclSha256', 'protected')
+            if ($Kind -ceq 'ancestors') {
+                Assert-CensusPredicate ($Row.role -is [string] -and $Row.role -cmatch '\Aancestor-[0-5]\z') 'receipt ancestor role'
+            }
+            return ('{"role":' + (ConvertTo-CensusReceiptRole $Row.role ($Kind -ceq 'directories')) +
+                ',"owner":' + (ConvertTo-CensusReceiptOwner $Row.owner) +
+                ',"aclSha256":' + (ConvertTo-CensusReceiptDigest $Row.aclSha256) +
+                ',"protected":' + (ConvertTo-CensusReceiptBoolean $Row.protected) + '}')
+        }
+        'excludedDirectories' {
+            Assert-CensusReceiptKeys $Row @('role', 'attributes')
+            return ('{"role":' + (ConvertTo-CensusReceiptRole $Row.role $false) +
+                ',"attributes":' + (ConvertTo-CensusReceiptNumber $Row.attributes ([int]::MaxValue)) + '}')
+        }
+        'excludedAliases' {
+            Assert-CensusReceiptKeys $Row @('role', 'attributes', 'disposition')
+            Assert-CensusPredicate ($Row.role -is [string] -and $Row.role -ceq 'python3.exe' -and $Row.attributes -is [int] -and $Row.attributes -eq 0x420 -and $Row.disposition -is [string] -and $Row.disposition -ceq 'NONSELECTED_REPARSE_METADATA_ONLY') 'receipt exact nonselected launcher alias'
+            return ('{"role":' + (ConvertTo-CensusReceiptRole $Row.role $false) +
+                ',"attributes":' + (ConvertTo-CensusReceiptNumber $Row.attributes 0x420) +
+                ',"disposition":' + (ConvertTo-CensusReceiptString $Row.disposition 64) + '}')
+        }
+        default { Assert-CensusPredicate $false 'receipt array role' }
+    }
+}
+
+function ConvertTo-CensusReceiptJson($Receipt, [int]$Maximum = $BodyCap) {
+    Assert-CensusPredicate ($Maximum -gt 0 -and $Maximum -le $BodyCap) 'receipt serializer bound'
+    Assert-CensusReceiptKeys $Receipt @('schema', 'root', 'image', 'files', 'directories', 'excludedDirectories', 'excludedAliases', 'ancestors', 'pathConfigurationPresent', 'entries', 'bodyBytes', 'metadataOnly')
+    Assert-CensusPredicate ($Receipt.schema -is [int] -and $Receipt.schema -eq 1 -and $Receipt.root -is [string] -and $Receipt.root -ceq $Root -and $Receipt.image -is [string] -and $Receipt.image -ceq '20261213.340.1' -and $Receipt.metadataOnly -is [bool] -and $Receipt.metadataOnly) 'receipt fixed header'
+    $Builder = [Text.StringBuilder]::new([Math]::Min(4096, $Maximum), $Maximum)
+    Add-CensusReceiptText $Builder $Maximum ('{"schema":1,"root":' + (ConvertTo-CensusReceiptString $Receipt.root 128) + ',"image":' + (ConvertTo-CensusReceiptString $Receipt.image 32))
+    foreach ($Kind in @('files', 'directories', 'excludedDirectories', 'excludedAliases', 'ancestors')) {
+        $script:State.metadataSubphase = 'receipt-json-' + $Kind
+        $script:State.pendingOrdinal = -1
+        $Rows = $Receipt[$Kind]
+        $Limit = if ($Kind -ceq 'files') { $RoleCap } elseif ($Kind -ceq 'excludedAliases') { 1 } elseif ($Kind -ceq 'ancestors') { 6 } else { $EntryCap }
+        Assert-CensusPredicate ($Rows -is [array] -and $Rows.Count -le $Limit) 'receipt array extent'
+        Assert-CensusPredicate (($Kind -cne 'excludedAliases' -and $Kind -cne 'ancestors') -or $Rows.Count -eq $Limit) 'receipt exact array extent'
+        Add-CensusReceiptText $Builder $Maximum (',"' + $Kind + '":[')
+        for ($i = 0; $i -lt $Rows.Count; ++$i) {
+            $script:State.pendingOrdinal = $i
+            if ($i -ne 0) { Add-CensusReceiptText $Builder $Maximum ',' }
+            Add-CensusReceiptText $Builder $Maximum (ConvertTo-CensusReceiptRow $Rows[$i] $Kind)
+        }
+        Add-CensusReceiptText $Builder $Maximum ']'
+    }
+    $script:State.pendingOrdinal = -1
+    $script:State.metadataSubphase = 'receipt-json-summary'
+    Assert-CensusPredicate ($Receipt.pathConfigurationPresent -is [array] -and $Receipt.pathConfigurationPresent.Count -eq 4) 'receipt path configuration extent'
+    Add-CensusReceiptText $Builder $Maximum ',"pathConfigurationPresent":['
+    for ($i = 0; $i -lt 4; ++$i) {
+        if ($i -ne 0) { Add-CensusReceiptText $Builder $Maximum ',' }
+        Add-CensusReceiptText $Builder $Maximum (ConvertTo-CensusReceiptBoolean $Receipt.pathConfigurationPresent[$i])
+    }
+    Add-CensusReceiptText $Builder $Maximum ('],"entries":' + (ConvertTo-CensusReceiptNumber $Receipt.entries $EntryCap) +
+        ',"bodyBytes":' + (ConvertTo-CensusReceiptNumber $Receipt.bodyBytes $AggregateCap) + ',"metadataOnly":true}')
+    return $Builder.ToString()
+}
+
+function New-CensusReceiptControl {
+    $A = 'a' * 64
+    $B = 'b' * 64
+    $Ancestors = @(
+        for ($i = 0; $i -lt 6; ++$i) {
+            [ordered]@{ role = 'ancestor-' + $i; owner = 'S-1-5-18'; aclSha256 = $A; protected = $true }
+        }
+    )
+    return [ordered]@{
+        schema = 1
+        root = $Root
+        image = '20261213.340.1'
+        files = @(
+            [ordered]@{ role = 'python.exe'; bytes = 128L; sha256 = $A; owner = 'S-1-5-18'; aclSha256 = $B; protected = $true; nominalPe = [ordered]@{ machine = [uint16]0x8664; sections = [uint16]1; magic = [uint16]0x20b; dll = $false } }
+            [ordered]@{ role = 'Lib/a+b(1).py'; bytes = 0L; sha256 = $B; owner = 'UNASSESSED_NONSTOCK_OWNER'; aclSha256 = $A; protected = $false; nominalPe = $null }
+        )
+        directories = @([ordered]@{ role = ''; owner = 'S-1-5-18'; aclSha256 = $B; protected = $true })
+        excludedDirectories = @([ordered]@{ role = 'Lib/site-packages'; attributes = 16 })
+        excludedAliases = @([ordered]@{ role = 'python3.exe'; attributes = 1056; disposition = 'NONSELECTED_REPARSE_METADATA_ONLY' })
+        ancestors = $Ancestors
+        pathConfigurationPresent = @($false, $false, $false, $false)
+        entries = 5
+        bodyBytes = 128L
+        metadataOnly = $true
+    }
+}
+
+function Assert-CensusReceiptEncoder {
+    $ExpectedSha = '08d47b48fdee942e6b4b7245fab9b48842dec000a4ca6df91dcb725a8000044a'
+    $Sample = New-CensusReceiptControl
+    $Json = ConvertTo-CensusReceiptJson $Sample
+    $Bytes = $Utf8.GetBytes($Json)
+    Assert-CensusPredicate ($Bytes.Length -eq 1920 -and (Get-CensusSha $Bytes) -ceq $ExpectedSha -and (ConvertTo-CensusReceiptJson $Sample 1920) -ceq $Json -and (ConvertTo-CensusReceiptString 'a"b\c' 5) -ceq '"a\"b\\c"') 'receipt encoder fixed known answer'
+    $Cases = @(
+        [ordered]@{ mutate = { param($R) $R.Add('extra', 1) }; predicate = 'receipt object shape' }
+        [ordered]@{ mutate = { param($R) $R.schema = 1L }; predicate = 'receipt fixed header' }
+        [ordered]@{ mutate = { param($R) $R.files[0].bytes = '128' }; predicate = 'receipt bounded integer' }
+        [ordered]@{ mutate = { param($R) $R.files[0].bytes = -1L }; predicate = 'receipt bounded integer' }
+        [ordered]@{ mutate = { param($R) $R.files[0].bytes = 67108865L }; predicate = 'receipt bounded integer' }
+        [ordered]@{ mutate = { param($R) $R.files[1].protected = 0 }; predicate = 'receipt Boolean' }
+        [ordered]@{ mutate = { param($R) $R.files[0].sha256 = 'a' * 63 }; predicate = 'receipt digest' }
+        [ordered]@{ mutate = { param($R) $R.files[0].owner = 'OTHER' }; predicate = 'receipt owner category' }
+        [ordered]@{ mutate = { param($R) $R.files[0].role = 'a' * 1025 }; predicate = 'receipt bounded role' }
+        [ordered]@{ mutate = { param($R) $R.files[0].role = 'bad"role' }; predicate = 'receipt bounded role' }
+        [ordered]@{ mutate = { param($R) $R.files[0].nominalPe.machine = [uint16]1 }; predicate = 'receipt mandatory nominal PE' }
+        [ordered]@{ mutate = { param($R) $R.files[1].nominalPe = [ordered]@{} }; predicate = 'receipt nonmandatory PE absent' }
+        [ordered]@{ mutate = { param($R) $R.excludedAliases[0].attributes = 1024 }; predicate = 'receipt exact nonselected launcher alias' }
+        [ordered]@{ mutate = { param($R) $R.pathConfigurationPresent = @($false, $false, $false) }; predicate = 'receipt path configuration extent' }
+        [ordered]@{ mutate = { param($R) $R.pathConfigurationPresent[0] = 0 }; predicate = 'receipt Boolean' }
+        [ordered]@{ mutate = { param($R) $R.ancestors = @() }; predicate = 'receipt exact array extent' }
+    )
+    foreach ($Case in $Cases) {
+        $script:State.predicate = $null
+        $Refused = $false
+        $Candidate = New-CensusReceiptControl
+        & ($Case.mutate) $Candidate
+        try { $null = ConvertTo-CensusReceiptJson $Candidate }
+        catch [InvalidOperationException] { $Refused = $script:State.predicate -ceq $Case.predicate }
+        Assert-CensusPredicate $Refused 'receipt encoder directed refusal'
+    }
+    $script:State.predicate = $null
+    $Refused = $false
+    try { $null = ConvertTo-CensusReceiptJson $Sample 1919 }
+    catch [InvalidOperationException] { $Refused = $script:State.predicate -ceq 'bounded metadata receipt' }
+    Assert-CensusPredicate $Refused 'receipt encoder exact cap refusal'
+    $script:State.predicate = $null
+    $script:State.pendingOrdinal = -1
+    $script:State.metadataSubphase = $null
+    'PYTHON_STOCK_METADATA_RECEIPT_ENCODER_CONTROLS positive=3 refused=17 bytes=1920 scope=SYNTHETIC_ONLY'
+}
+
 function Get-CensusAncestorRoster {
     $Current = [IO.DirectoryInfo]::new($Root)
     $Rows = [Collections.Generic.List[object]]::new()
@@ -385,6 +587,8 @@ function Get-CensusPathPresence([string]$Path) {
 try {
     Assert-CensusPredicate ($PSVersionTable.PSVersion.ToString() -ceq '7.6.11' -and $env:ImageOS -ceq 'win25-vs2026' -and $env:ImageVersion -ceq '20261213.340.1' -and $env:RUNNER_ARCH -ceq 'X64' -and $env:RUNNER_TOOL_CACHE -ceq 'C:\hostedtoolcache\windows') 'fixed hosted stock image'
     Assert-CensusPredicate ($env:GITHUB_REPOSITORY -ceq 'strmt7/FlitzZip' -and $env:GITHUB_REF -ceq 'refs/heads/main' -and $env:GITHUB_EVENT_NAME -ceq 'push' -and $env:GITHUB_SHA -cmatch '^[0-9a-f]{40}$') 'fixed public development source event'
+    $script:State.phase = 'receipt-encoder-controls'
+    Assert-CensusReceiptEncoder
     $script:State.phase = 'fixed-root'
     $Drive = [IO.DriveInfo]::new('C:\')
     Assert-CensusPredicate ($Drive.IsReady -and $Drive.DriveType -eq [IO.DriveType]::Fixed -and [IO.Path]::GetFullPath($Root) -ceq $Root) 'fixed ordinary DOS drive root'
@@ -470,7 +674,7 @@ try {
     }
     $script:State.pendingOrdinal = -1
     $script:State.metadataSubphase = 'receipt-json'
-    $ReceiptJson = Convert-CensusJson $Receipt
+    $ReceiptJson = ConvertTo-CensusReceiptJson $Receipt
     $script:State.metadataSubphase = 'receipt-utf8'
     $Encoded = $Utf8.GetBytes($ReceiptJson)
     $script:State.metadataSubphase = 'receipt-bound'
