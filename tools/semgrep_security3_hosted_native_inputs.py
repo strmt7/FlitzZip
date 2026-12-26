@@ -980,6 +980,9 @@ A1_PREDICATES = frozenset(
     ]
 )
 A1_PREDICATE = "none"
+A1_PARENT_PREDICATES = frozenset({"not-absolute", "not-directory", "owner-not-root", "forbidden-mode-bits"})
+A1_PARENT_PREDICATE = "none"
+A1_PARENT_ORDINAL = -1
 
 
 def a1_need(label, value):
@@ -990,14 +993,27 @@ def a1_need(label, value):
         raise Hold()
 
 
+def a1_parent_need(label, ordinal, value):
+    global A1_PARENT_PREDICATE, A1_PARENT_ORDINAL
+    if not value:
+        A1_PARENT_PREDICATE = label
+        A1_PARENT_ORDINAL = ordinal
+    a1_need("protected-parent-chain", value)
+
+
 def a1_protected_chain(path):
     # No resolve or filesystem search through unadmitted intermediate links.
     # This is a conservative preflight on an already selected exact path,
     # not a claim against privileged concurrent namespace replacement.
-    a1_need("protected-parent-chain", path.is_absolute())
-    for directory in (*reversed(path.parents), path):
+    global A1_PARENT_PREDICATE, A1_PARENT_ORDINAL
+    A1_PARENT_PREDICATE = "none"
+    A1_PARENT_ORDINAL = -1
+    a1_parent_need("not-absolute", -1, path.is_absolute())
+    for ordinal, directory in enumerate((*reversed(path.parents), path)):
         row = directory.lstat()
-        a1_need("protected-parent-chain", stat.S_ISDIR(row.st_mode) and row.st_uid == 0 and not row.st_mode & 0o7022)
+        a1_parent_need("not-directory", ordinal, stat.S_ISDIR(row.st_mode))
+        a1_parent_need("owner-not-root", ordinal, row.st_uid == 0)
+        a1_parent_need("forbidden-mode-bits", ordinal, not row.st_mode & 0o7022)
 
 
 def a1_root_body(path, cap, deadline, collect=True):
@@ -1830,6 +1846,22 @@ def main():
                         ROLE_REGION if label in ROLE_DIAGNOSTIC_PHASES and ROLE_REGION in ROLE_REGIONS else "none"
                     ),
                     "a1_predicate": (A1_PREDICATE if label in A1_PHASES and A1_PREDICATE in A1_PREDICATES else "none"),
+                    "parent_predicate": (
+                        A1_PARENT_PREDICATE
+                        if label == "license-metadata"
+                        and A1_PREDICATE == "protected-parent-chain"
+                        and A1_PARENT_PREDICATE in A1_PARENT_PREDICATES
+                        and -1 <= A1_PARENT_ORDINAL <= 4
+                        else "none"
+                    ),
+                    "parent_ordinal": (
+                        A1_PARENT_ORDINAL
+                        if label == "license-metadata"
+                        and A1_PREDICATE == "protected-parent-chain"
+                        and A1_PARENT_PREDICATE in A1_PARENT_PREDICATES
+                        and -1 <= A1_PARENT_ORDINAL <= 4
+                        else -1
+                    ),
                     "role_predicate": (
                         ROLE_PREDICATE
                         if label in ROLE_DIAGNOSTIC_PHASES and ROLE_PREDICATE in ROLE_PREDICATES

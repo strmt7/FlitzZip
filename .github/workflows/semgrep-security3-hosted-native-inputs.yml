@@ -97,8 +97,8 @@ jobs:
              "$(/usr/bin/gnurealpath -- "$RUNNER_TEMP")" == "$RUNNER_TEMP" && "$PWD" == "$GITHUB_WORKSPACE" ]] ||
             hold canonical-workspace
           source_path="$GITHUB_WORKSPACE/tools/semgrep_security3_hosted_native_inputs.py"
-          source_size=73422
-          source_sha=a00e00d99cf62548c1a676230111a50495f09971d67ea9f2925719c288ef6ccf
+          source_size=74838
+          source_sha=d5c750de334c406f682bc15a596abfa88e11ee5fd4c1d4251c6780293742ed2a
           prior_path="$GITHUB_WORKSPACE/tools/semgrep_security3_hosted_native_stock.py"
           prior_size=34115
           prior_sha=483c0cb77d6a63e094643c8afbb252ff5071c573476f9ef2abc4b03b1b963966
