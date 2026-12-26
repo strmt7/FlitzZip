@@ -172,13 +172,15 @@ Assert-NativeSelection ((Get-FlitzZipNativeTestSelection -Paths @('src/wim/wim_i
         'tests/cpp/test_wim_inventory_admission.cpp')).mode -ceq 'full') 'WIM production provider changes cannot narrow to metadata tests'
 $classicCandidateExpected = @('wim_classic_candidate_explicit_profile_availability',
     'wim_classic_candidate_raw_restore_and_prepublication_refusals',
-    'wim_classic_streamed_candidate_held_read_at_inspect_verify')
+    'wim_classic_streamed_candidate_held_read_at_inspect_verify',
+    'wim_classic_checked_payload_publication', 'wim_classic_streamed_extraction_candidate_checked_publish')
 $classicCandidate = Get-FlitzZipNativeTestSelection -Paths @('tests/cpp/test_wim_classic_candidate.cpp')
 Assert-NativeSelection ($classicCandidate.mode -ceq 'component' -and !$classicCandidate.requireHip -and
-    (($classicCandidate.tests | Sort-Object) -join '|') -ceq (($classicCandidateExpected | Sort-Object) -join '|')) 'direct classic WIM candidate fixture selects its exact three CPU cases'
+    (($classicCandidate.tests | Sort-Object) -join '|') -ceq (($classicCandidateExpected | Sort-Object) -join '|')) 'direct classic WIM candidate fixture selects its exact five CPU cases'
 foreach ($source in @('src/wim/classic/wim_classic_owned.hpp','src/wim/classic/wim_raw_metadata.hpp',
         'src/wim/classic/wim_lzx32_decode.hpp','src/wim/classic/wim_classic_streamed_inventory.hpp',
-        'src/wim/wim_cabinet_codec.hpp')) {
+        'src/wim/classic/wim_classic_data_bindings.hpp', 'src/wim/wim_cabinet_codec.hpp',
+        'src/core/file_publish.cpp', 'src/core/file_publish.hpp', 'src/core/integrity.cpp', 'src/core/integrity.hpp')) {
     Assert-NativeSelection ((Get-FlitzZipNativeTestSelection -Paths @($source)).mode -ceq 'full') "classic WIM source retains full native compatibility coverage: $source"
 }
 Assert-NativeSelection ((Get-FlitzZipNativeTestSelection -Paths @('src/wim/classic/wim_classic_owned.hpp',
@@ -192,7 +194,8 @@ Assert-NativeSelection ((Get-FlitzZipNativeTestSelection -Paths @('src/wim/class
 # The stock Cabinet probe is a standalone correctness CTest, not a component
 # registration in flitzzip_tests. Both its provider and its separate executable
 # must retain the broad native route, rather than selecting no test.
-foreach ($source in @('src/wim/wim_cabinet_codec.hpp', 'tests/cpp/wim_cabinet_stock_tests.cpp')) {
+foreach ($source in @('src/wim/wim_cabinet_codec.hpp', 'tests/cpp/wim_cabinet_stock_tests.cpp',
+        'tests/cpp/wim_cabinet_xpress_fixture.hpp', 'tests/cpp/wim_streamed_extraction_fixture.hpp')) {
     Assert-NativeSelection ((Get-FlitzZipNativeTestSelection -Paths @($source)).mode -ceq 'full') "Stock WIM Cabinet provider and standalone CTest retain full native coverage: $source"
 }
 # The common entitlement state control is another separate correctness CTest.

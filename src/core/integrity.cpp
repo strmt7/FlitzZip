@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <cstring>
@@ -546,6 +547,86 @@ std::string sha256_bytes(std::span<const std::byte> bytes) {
     return hash_snapshot(hasher, bytes);
 #endif
 }
+
+#if defined(_WIN32) && defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
+namespace {
+// A malformed acquisition or unconfirmed destroy may leave provider-owned
+// state live. Stop subsequent admissions in this separate candidate helper;
+// do not retry an uncertain release, close the predefined algorithm handle,
+// or infer that the old generic hasher adopted the same lifetime policy.
+std::atomic<bool> checked_sha256_retirement_unknown{false};
+void require_checked_sha256_available() {
+    if (checked_sha256_retirement_unknown.load(std::memory_order_acquire))
+        throw ArchiveError("checked SHA-256 provider retirement is unknown");
+}
+}  // namespace
+
+CheckedSha256Stream::CheckedSha256Stream(std::uint64_t expected) : expected_(expected) {
+    if (expected_ == 0U || expected_ > kCheckedSha256Maximum)
+        throw ArchiveError("checked SHA-256 extent exceeds the candidate profile");
+    require_checked_sha256_available();
+    // Windows 10+ fixed SHA-256 algorithm pseudo-handle, no owned algorithm
+    // provider. Null object buffer and zero extent request OS-owned storage.
+    BCRYPT_HASH_HANDLE acquired = nullptr;
+    const auto status = BCryptCreateHash(BCRYPT_SHA256_ALG_HANDLE, &acquired, nullptr, 0U, nullptr, 0U, 0U);
+    if (status != 0 || acquired == nullptr) {
+        if (acquired != nullptr || status == 0)
+            checked_sha256_retirement_unknown.store(true, std::memory_order_release);
+        throw ArchiveError("checked SHA-256 acquisition refused");
+    }
+    hash_ = acquired;
+}
+CheckedSha256Stream::~CheckedSha256Stream() noexcept {
+    if (hash_ != nullptr)
+        static_cast<void>(retire());
+}
+bool CheckedSha256Stream::retire() noexcept {
+    if (hash_ == nullptr)
+        return false;
+    const auto handle = std::exchange(hash_, nullptr);
+    if (BCryptDestroyHash(handle) != 0) {
+        checked_sha256_retirement_unknown.store(true, std::memory_order_release);
+        return false;
+    }
+    return true;
+}
+[[noreturn]] void CheckedSha256Stream::fail(const char* reason) {
+    if (hash_ != nullptr)
+        static_cast<void>(retire());
+    throw ArchiveError(reason);
+}
+void CheckedSha256Stream::append(std::span<const std::byte> bytes) {
+    require_checked_sha256_available();
+    if (hash_ == nullptr || bytes.empty() || bytes.size() > kCheckedSha256Window || seen_ > expected_ ||
+        bytes.size() > expected_ - seen_)
+        fail("checked SHA-256 window or extent refused");
+    if (BCryptHashData(hash_, reinterpret_cast<PUCHAR>(const_cast<std::byte*>(bytes.data())),
+                       static_cast<ULONG>(bytes.size()), 0U) != 0)
+        fail("checked SHA-256 update refused");
+    seen_ += bytes.size();
+}
+CheckedSha256Digest CheckedSha256Stream::finish() {
+    require_checked_sha256_available();
+    if (hash_ == nullptr || seen_ != expected_)
+        fail("checked SHA-256 incomplete input");
+    CheckedSha256Digest digest{};
+    if (BCryptFinishHash(hash_, reinterpret_cast<PUCHAR>(digest.data()), static_cast<ULONG>(digest.size()), 0U) != 0)
+        fail("checked SHA-256 finish refused");
+    if (!retire())
+        throw ArchiveError("checked SHA-256 destruction unconfirmed");
+    require_checked_sha256_available();
+    return digest;
+}
+CheckedSha256Digest checked_sha256_bytes(std::span<const std::byte> bytes) {
+    CheckedSha256Stream hash(bytes.size());
+    for (std::size_t offset = 0U; offset < bytes.size();) {
+        const auto count = std::min(kCheckedSha256Window, bytes.size() - offset);
+        hash.append(bytes.subspan(offset, count));
+        offset += count;
+    }
+    return hash.finish();
+}
+#endif
 
 #ifdef _WIN32
 // Purpose: Exercise the canonical owning hash implementation through one explicit platform boundary.

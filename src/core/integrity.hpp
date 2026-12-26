@@ -2,6 +2,7 @@
 
 #include "core/progress.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -15,6 +16,30 @@ namespace flitzzip {
 // Inputs: Borrowed bytes remain stable until return; empty input is valid.
 // Outputs: Returns lowercase SHA-256 or throws ArchiveError on provider failure.
 std::string sha256_bytes(std::span<const std::byte> bytes);
+
+#if defined(_WIN32) && defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
+// Distinct test-only checked stream for bounded publication. No caller raw
+// native handles, arbitrary providers, fallback or old SHA-256 changes.
+inline constexpr std::size_t kCheckedSha256Window = 65536U;
+inline constexpr std::uint64_t kCheckedSha256Maximum = 16777216U;
+using CheckedSha256Digest = std::array<std::byte, 32U>;
+class CheckedSha256Stream final {
+  public:
+    explicit CheckedSha256Stream(std::uint64_t expected);
+    CheckedSha256Stream(const CheckedSha256Stream&) = delete;
+    CheckedSha256Stream& operator=(const CheckedSha256Stream&) = delete;
+    ~CheckedSha256Stream() noexcept;
+    void append(std::span<const std::byte> bytes);
+    [[nodiscard]] CheckedSha256Digest finish();
+
+  private:
+    [[nodiscard]] bool retire() noexcept;
+    [[noreturn]] void fail(const char* reason);
+    std::uint64_t expected_{}, seen_{};
+    void* hash_{};
+};
+[[nodiscard]] CheckedSha256Digest checked_sha256_bytes(std::span<const std::byte> bytes);
+#endif
 
 enum class IntegrityMode {
     Disabled,

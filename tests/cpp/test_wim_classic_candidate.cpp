@@ -1,11 +1,18 @@
 #include "test_util.hpp"
 
 #include "core/archive_inspection.hpp"
+#include "core/file_manifest.hpp"
 #include "core/file_publish.hpp"
+#include "core/integrity.hpp"
 #include "core/path_text.hpp"
 #include "core/result.hpp"
 #include "wim/classic/wim_ingress.hpp"
 #include "wim/wim_adapter.hpp"
+
+#if defined(_WIN32) && defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
+#include "wim_cabinet_xpress_fixture.hpp"
+#include "wim_streamed_extraction_fixture.hpp"
+#endif
 
 #include <algorithm>
 #include <array>
@@ -14,8 +21,11 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <iterator>
+#include <span>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <type_traits>
 #include <vector>
 
@@ -322,6 +332,394 @@ TEST_CASE(wim_classic_streamed_candidate_held_read_at_inspect_verify) {
                             "classic WIM candidate is not built");
 #endif
     REQUIRE_TRUE(!std::filesystem::exists(output));
+    require_unchanged_legacy_module(initial_module);
+}
+
+TEST_CASE(wim_classic_checked_payload_publication) {
+    const auto initial_module = GetModuleHandleW(L"libwim-15.dll");
+#if defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
+    const auto expect_refusal = [](const auto& operation, std::string_view expected) {
+        bool refused = false;
+        try {
+            operation();
+        } catch (const flitzzip::Error& error) {
+            REQUIRE_TRUE(std::string_view(error.what()).starts_with(expected));
+            refused = true;
+        }
+        REQUIRE_TRUE(refused);
+    };
+    constexpr std::string_view abc_text = "abc";
+    const auto abc = std::as_bytes(std::span(abc_text.data(), abc_text.size()));
+    const flitzzip::CheckedSha256Digest abc_digest{
+        std::byte{0xbaU}, std::byte{0x78U}, std::byte{0x16U}, std::byte{0xbfU}, std::byte{0x8fU}, std::byte{0x01U},
+        std::byte{0xcfU}, std::byte{0xeaU}, std::byte{0x41U}, std::byte{0x41U}, std::byte{0x40U}, std::byte{0xdeU},
+        std::byte{0x5dU}, std::byte{0xaeU}, std::byte{0x22U}, std::byte{0x23U}, std::byte{0xb0U}, std::byte{0x03U},
+        std::byte{0x61U}, std::byte{0xa3U}, std::byte{0x96U}, std::byte{0x17U}, std::byte{0x7aU}, std::byte{0x9cU},
+        std::byte{0xb4U}, std::byte{0x10U}, std::byte{0xffU}, std::byte{0x61U}, std::byte{0xf2U}, std::byte{0x00U},
+        std::byte{0x15U}, std::byte{0xadU}};
+    const flitzzip::CheckedSha256Digest pattern_digest{
+        std::byte{0x23U}, std::byte{0x73U}, std::byte{0x56U}, std::byte{0xe1U}, std::byte{0x8bU}, std::byte{0x50U},
+        std::byte{0x36U}, std::byte{0x16U}, std::byte{0x91U}, std::byte{0x2aU}, std::byte{0xbbU}, std::byte{0x8fU},
+        std::byte{0xfaU}, std::byte{0xedU}, std::byte{0x3aU}, std::byte{0x72U}, std::byte{0x59U}, std::byte{0x1eU},
+        std::byte{0x39U}, std::byte{0x7dU}, std::byte{0x4aU}, std::byte{0xc2U}, std::byte{0x94U}, std::byte{0xc4U},
+        std::byte{0x63U}, std::byte{0x79U}, std::byte{0x17U}, std::byte{0xd4U}, std::byte{0x8aU}, std::byte{0x3fU},
+        std::byte{0x52U}, std::byte{0x9dU}};
+    REQUIRE_TRUE(flitzzip::checked_sha256_bytes(abc) == abc_digest);
+    flitzzip::CheckedSha256Stream split(3U);
+    split.append(abc.first(1U));
+    split.append(abc.subspan(1U));
+    REQUIRE_TRUE(split.finish() == abc_digest);
+    expect_refusal([&] { (void)split.finish(); }, "checked SHA-256 incomplete input");
+    std::vector<std::byte> pattern(65537U);
+    for (std::size_t i = 0U; i < pattern.size(); ++i)
+        pattern[i] = static_cast<std::byte>(i % 251U);
+    REQUIRE_TRUE(flitzzip::checked_sha256_bytes(pattern) == pattern_digest);
+    flitzzip::CheckedSha256Stream incomplete(4U);
+    incomplete.append(abc);
+    expect_refusal([&] { (void)incomplete.finish(); }, "checked SHA-256 incomplete input");
+    expect_refusal([&] { incomplete.append(abc.first(1U)); }, "checked SHA-256 window or extent refused");
+    flitzzip::CheckedSha256Stream oversized(2U);
+    expect_refusal([&] { oversized.append(abc); }, "checked SHA-256 window or extent refused");
+    expect_refusal([&] { (void)oversized.finish(); }, "checked SHA-256 incomplete input");
+    expect_refusal([&] { (void)flitzzip::checked_sha256_bytes({}); }, "checked SHA-256 extent exceeds");
+    expect_refusal([&] { flitzzip::CheckedSha256Stream invalid(flitzzip::kCheckedSha256Maximum + 1U); },
+                   "checked SHA-256 extent exceeds");
+    const auto ownership = flitzzip::reserve_file_publish_target(std::filesystem::temp_directory_path() /
+                                                                 "flitzzip-wim-checked-publish-test");
+    const auto target = ownership.directory / "leaf.bin";
+    const Bytes old_bytes{0x6fU, 0x6cU, 0x64U};
+    write_owned_classic_fixture(target, old_bytes);
+    const auto write_temp = [&](const std::filesystem::path& path) {
+        std::ofstream out(path, std::ios::binary);
+        REQUIRE_TRUE(out.good());
+        out.write(abc_text.data(), static_cast<std::streamsize>(abc_text.size()));
+        out.close();
+        REQUIRE_TRUE(out.good());
+    };
+    {
+        flitzzip::FilePublishTransaction bad(target);
+        write_temp(bad.staging_path());
+        auto other_digest = abc_digest;
+        other_digest.front() ^= std::byte{1U};
+        expect_refusal([&] { bad.commit_checked_sha256(true, {}, 3U, other_digest); },
+                       "checked publication payload digest mismatch");
+        REQUIRE_EQ(read_small_classic_file(target, 3U), "old");
+    }
+    {
+        flitzzip::FilePublishTransaction bad(target);
+        write_temp(bad.staging_path());
+        expect_refusal([&] { bad.commit_checked_sha256(true, {}, 4U, abc_digest); },
+                       "checked publication payload identity or extent refused");
+        REQUIRE_EQ(read_small_classic_file(target, 3U), "old");
+    }
+    const auto modified = flitzzip::archive_timestamp_from_windows_ticks(UINT64_C(134261113356411929));
+    REQUIRE_TRUE(modified.has_value());
+    {
+        flitzzip::FilePublishTransaction good(target);
+        write_temp(good.staging_path());
+        good.commit_checked_sha256(true, modified, 3U, abc_digest);
+    }
+    REQUIRE_EQ(read_small_classic_file(target, 3U), "abc");
+    REQUIRE_EQ(classic_modified_ticks(target), UINT64_C(134261113356411929));
+#endif
+    require_unchanged_legacy_module(initial_module);
+}
+
+TEST_CASE(wim_classic_streamed_extraction_candidate_checked_publish) {
+    constexpr auto extraction = flitzzip::WimReadBackend::OriginalClassicStreamedExtractionCandidate;
+    const auto initial_module = GetModuleHandleW(L"libwim-15.dll");
+    const auto owned = flitzzip::reserve_file_publish_target(std::filesystem::temp_directory_path() /
+                                                             "flitzzip-wim-streamed-extraction-test");
+    const auto root = owned.directory;
+    const auto absent = root / "absent.wim";
+    const auto absent_output = root / "absent-output";
+#if defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
+    require_archive_refusal([&] { (void)flitzzip::inspect_wim_with_backend(absent, {}, extraction); },
+                            "classic streamed WIM extraction candidate supports extraction only");
+    require_archive_refusal([&] { (void)flitzzip::verify_wim_with_backend(absent, {}, extraction); },
+                            "classic streamed WIM extraction candidate supports extraction only");
+    REQUIRE_TRUE(!std::filesystem::exists(absent_output));
+
+    const auto raw_basic = read_small_classic_file(classic_wim_fixture(), 1715U);
+    Bytes basic(raw_basic.size());
+    std::ranges::transform(raw_basic, basic.begin(),
+                           [](char value) { return static_cast<wim::Byte>(static_cast<unsigned char>(value)); });
+    const auto basic_archive = root / "basic.wim";
+    write_owned_classic_fixture(basic_archive, basic);
+    const auto basic_out = root / "basic-restored";
+    const auto basic_stats = flitzzip::extract_wim_with_backend(basic_archive, basic_out, false, {}, extraction);
+    REQUIRE_EQ(basic_stats.input_bytes, 1715U);
+    REQUIRE_EQ(basic_stats.output_bytes, 17U);
+    REQUIRE_EQ(basic_stats.entries, 3U);
+    REQUIRE_TRUE(!basic_stats.gpu_used);
+    check_classic_restored_basic(basic_out);
+    REQUIRE_EQ(read_small_classic_file(basic_archive, 1715U), raw_basic);
+
+    // Prior exact original raw and genuine LZX two compressed / one stored
+    // windows. Three separate output refs, including duplicate data ownership.
+    const auto fixture = flitz::research::wim_streamed_fixture::make_fixture();
+    const auto check_duplicates = [&](const std::filesystem::path& output) {
+        const std::string plain(reinterpret_cast<const char*>(fixture.plain.data()), fixture.plain.size());
+        const std::string tiny(reinterpret_cast<const char*>(fixture.tiny.data()), fixture.tiny.size());
+        REQUIRE_EQ(read_small_classic_file(output / "folder" / "alpha.bin", fixture.plain.size()), plain);
+        REQUIRE_EQ(read_small_classic_file(output / "folder" / "repeat.bin", fixture.plain.size()), plain);
+        REQUIRE_EQ(read_small_classic_file(output / "tiny.bin", fixture.tiny.size()), tiny);
+        const auto first = flitzzip::pin_source_file(output / "folder" / "alpha.bin");
+        REQUIRE_TRUE(!first.refers_to_same_file(output / "folder" / "repeat.bin"));
+    };
+    for (const bool packed : {false, true}) {
+        const auto& bytes = packed ? fixture.packed : fixture.raw;
+        const auto archive = root / (packed ? "authored-lzx.wim" : "authored-raw.wim");
+        const auto output = root / (packed ? "authored-lzx-out" : "authored-raw-out");
+        write_owned_classic_fixture(archive, bytes);
+        const auto stats = flitzzip::extract_wim_with_backend(archive, output, false, {}, extraction);
+        REQUIRE_EQ(stats.input_bytes, bytes.size());
+        REQUIRE_EQ(stats.output_bytes, 131111U);
+        REQUIRE_EQ(stats.entries, 4U);
+        REQUIRE_TRUE(!stats.gpu_used);
+        check_duplicates(output);
+        REQUIRE_EQ(read_small_classic_file(archive, bytes.size()),
+                   std::string(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
+    }
+
+    // Exact previously maintained independently authored native Cabinet
+    // fixture: two real XPRESS-HUFF windows and one stored window. No archive
+    // writer/provider acquisition and no new compression profile.
+    const auto xpress_plain = flitz::research::wim_cabinet_fixture::independent_expected();
+    const auto xpress_bytes = flitz::research::wim_cabinet_fixture::independent_archive(xpress_plain);
+    const auto xpress_archive = root / "authored-xpress.wim";
+    const auto xpress_out = root / "authored-xpress-out";
+    write_owned_classic_fixture(xpress_archive, xpress_bytes);
+    const auto xpress = flitzzip::extract_wim_with_backend(xpress_archive, xpress_out, false, {}, extraction);
+    REQUIRE_EQ(xpress.input_bytes, 33864U);
+    REQUIRE_EQ(xpress.output_bytes, 65836U);
+    REQUIRE_EQ(xpress.entries, 1U);
+    REQUIRE_TRUE(!xpress.gpu_used);
+    REQUIRE_EQ(read_small_classic_file(xpress_out / "data.bin", xpress_plain.size()),
+               std::string(reinterpret_cast<const char*>(xpress_plain.data()), xpress_plain.size()));
+    REQUIRE_EQ(read_small_classic_file(xpress_archive, xpress_bytes.size()),
+               std::string(reinterpret_cast<const char*>(xpress_bytes.data()), xpress_bytes.size()));
+
+    // Metadata/profile/digest refusal precedes any intended destination
+    // file. Existing owned sentinel and absent nested directory survive.
+    auto corrupt = basic;
+    const auto summary = wim::parse(corrupt);
+    const auto resource =
+        std::ranges::find_if(summary.entries, [](const auto& entry) { return entry.resource.flags == 0U; });
+    REQUIRE_TRUE(resource != summary.entries.end());
+    const auto at = static_cast<std::size_t>(resource->resource.stored.offset);
+    REQUIRE_TRUE(at < corrupt.size());
+    corrupt[at] = static_cast<wim::Byte>(corrupt[at] ^ 1U);
+    const auto corrupt_archive = root / "corrupt.wim";
+    write_owned_classic_fixture(corrupt_archive, corrupt);
+    const Bytes old_bytes{0x6fU, 0x6cU, 0x64U};
+    const auto refused_out = root / "refused-out";
+    flitzzip::create_verified_directories(refused_out);
+    write_owned_classic_fixture(refused_out / "root.txt", old_bytes);
+    require_archive_refusal(
+        [&] { (void)flitzzip::extract_wim_with_backend(corrupt_archive, refused_out, true, {}, extraction); },
+        "classic streamed WIM candidate profile or content refused");
+    REQUIRE_EQ(read_small_classic_file(refused_out / "root.txt", 3U), "old");
+    REQUIRE_TRUE(!std::filesystem::exists(refused_out / "nested"));
+
+    // Cooperatively cancel only once the operation has created its owned
+    // private stage during validation/staging, before final publication.
+    const auto cancelled_out = root / "cancelled-out";
+    flitzzip::create_verified_directories(cancelled_out);
+    write_owned_classic_fixture(cancelled_out / "root.txt", old_bytes);
+    struct Cancelled {};
+    bool stage_seen = false, cancelled = false;
+    try {
+        (void)flitzzip::extract_wim_with_backend(
+            basic_archive, cancelled_out, true,
+            [&](const flitzzip::ProgressSnapshot& progress) {
+                if (progress.note != "Validating")
+                    return;
+                for (const auto& child : std::filesystem::directory_iterator(cancelled_out)) {
+                    if (child.path().filename().native().starts_with(L".fztmp-")) {
+                        stage_seen = true;
+                        throw Cancelled{};
+                    }
+                }
+            },
+            extraction);
+    } catch (const Cancelled&) {
+        cancelled = true;
+    }
+    REQUIRE_TRUE(stage_seen && cancelled);
+    REQUIRE_EQ(read_small_classic_file(cancelled_out / "root.txt", 3U), "old");
+    REQUIRE_TRUE(!std::filesystem::exists(cancelled_out / "nested"));
+    std::size_t remaining = 0U;
+    for (const auto& child : std::filesystem::directory_iterator(cancelled_out)) {
+        REQUIRE_EQ(child.path().filename(), std::filesystem::path("root.txt"));
+        ++remaining;
+    }
+    REQUIRE_EQ(remaining, 1U);
+    REQUIRE_EQ(read_small_classic_file(basic_archive, 1715U), raw_basic);
+
+    // Same-owner synchronous callback controls. A directory can be converted
+    // in place even while an ordinary no-delete directory handle is held;
+    // the actual candidate must refuse before any foreign write or cleanup.
+    const auto outside = root / "callback-outside";
+    flitzzip::create_verified_directories(outside);
+    const auto outside_sentinel = outside / "sentinel.txt";
+    const Bytes outside_bytes{0x6fU, 0x75U, 0x74U, 0x73U, 0x69U, 0x64U, 0x65U};
+    write_owned_classic_fixture(outside_sentinel, outside_bytes);
+    const auto identity_of = [&](const std::filesystem::path& path) {
+        const auto h = CreateFileW(flitzzip::windows_api_path(path).c_str(), FILE_READ_ATTRIBUTES,
+                                   FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                                   FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+        REQUIRE_TRUE(h != INVALID_HANDLE_VALUE);
+        BY_HANDLE_FILE_INFORMATION identity{};
+        const auto queried = GetFileInformationByHandle(h, &identity);
+        REQUIRE_TRUE(CloseHandle(h) != 0);
+        REQUIRE_TRUE(queried != 0);
+        return identity;
+    };
+    const auto before_outside = identity_of(outside_sentinel);
+    const auto check_outside = [&](const std::filesystem::path& output) {
+        REQUIRE_EQ(read_small_classic_file(outside_sentinel, 7U), "outside");
+        const auto after = identity_of(outside_sentinel);
+        REQUIRE_EQ(after.dwVolumeSerialNumber, before_outside.dwVolumeSerialNumber);
+        REQUIRE_EQ(after.nFileIndexHigh, before_outside.nFileIndexHigh);
+        REQUIRE_EQ(after.nFileIndexLow, before_outside.nFileIndexLow);
+        REQUIRE_EQ(after.nNumberOfLinks, before_outside.nNumberOfLinks);
+        REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(outside), std::filesystem::directory_iterator{}),
+                   1);
+        REQUIRE_EQ(read_small_classic_file(output / "root.txt", 3U), "old");
+        REQUIRE_TRUE(!std::filesystem::exists(output / "nested"));
+        std::size_t count = 0U;
+        for (const auto& child : std::filesystem::directory_iterator(output)) {
+            REQUIRE_EQ(child.path().filename(), std::filesystem::path("root.txt"));
+            ++count;
+        }
+        REQUIRE_EQ(count, 1U);
+    };
+    const auto find_stage_image = [](const std::filesystem::path& output) {
+        for (const auto& child : std::filesystem::directory_iterator(output)) {
+            if (child.path().filename().native().starts_with(L".fztmp-")) {
+                const auto image = child.path() / "image-1";
+                if (std::filesystem::is_directory(image))
+                    return image;
+            }
+        }
+        return std::filesystem::path{};
+    };
+    const auto image_swap = root / "callback-image-swap";
+    flitzzip::create_verified_directories(image_swap);
+    write_owned_classic_fixture(image_swap / "root.txt", old_bytes);
+    bool image_changed = false, image_refused = false;
+    try {
+        (void)flitzzip::extract_wim_with_backend(
+            basic_archive, image_swap, true,
+            [&](const flitzzip::ProgressSnapshot& progress) {
+                if (progress.note != "Validating" || image_changed)
+                    return;
+                const auto image = find_stage_image(image_swap);
+                if (!image.empty() && std::filesystem::is_empty(image)) {
+                    REQUIRE_TRUE(flitzzip_test::try_create_test_directory_junction(
+                        image, outside, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE));
+                    image_changed = true;
+                }
+            },
+            extraction);
+    } catch (const flitzzip::SecurityError&) {
+        image_refused = true;
+    }
+    REQUIRE_TRUE(image_changed && image_refused);
+    check_outside(image_swap);
+
+    // After both staged files exist, replace a previously admitted directory
+    // before roster enumeration. Its private old ordinary directory stays
+    // beneath the stage; the replacement points at the owned outside sentinel.
+    const auto roster_swap = root / "callback-roster-swap";
+    flitzzip::create_verified_directories(roster_swap);
+    write_owned_classic_fixture(roster_swap / "root.txt", old_bytes);
+    bool roster_changed = false, roster_refused = false;
+    try {
+        (void)flitzzip::extract_wim_with_backend(
+            basic_archive, roster_swap, true,
+            [&](const flitzzip::ProgressSnapshot& progress) {
+                if (progress.note != "Validating" || roster_changed)
+                    return;
+                const auto image = find_stage_image(roster_swap);
+                if (image.empty() || !std::filesystem::exists(image / "root.txt") ||
+                    !std::filesystem::exists(image / "nested" / "hello.txt"))
+                    return;
+                std::error_code rename_error;
+                std::filesystem::rename(image / "nested", image / "saved-nested", rename_error);
+                REQUIRE_TRUE(!rename_error);
+                REQUIRE_TRUE(flitzzip_test::try_create_test_directory_junction(
+                    image / "nested", outside, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE));
+                roster_changed = true;
+            },
+            extraction);
+    } catch (const flitzzip::SecurityError&) {
+        roster_refused = true;
+    }
+    REQUIRE_TRUE(roster_changed && roster_refused);
+    check_outside(roster_swap);
+
+    // A data-proof callback cannot see a reserved but unopened payload now.
+    // Once a private reservation becomes visible, its CREATE_NEW ordinary
+    // payload is already held: an alias-at-name and a writable reopen both
+    // refuse before the callback cancels. No foreign bytes are written.
+    const auto alias_out = root / "callback-leaf-alias";
+    flitzzip::create_verified_directories(alias_out);
+    write_owned_classic_fixture(alias_out / "root.txt", old_bytes);
+    bool leaf_seen = false, leaf_cancelled = false;
+    try {
+        (void)flitzzip::extract_wim_with_backend(
+            basic_archive, alias_out, true,
+            [&](const flitzzip::ProgressSnapshot& progress) {
+                if (progress.note != "Validating")
+                    return;
+                const auto image = find_stage_image(alias_out);
+                if (image.empty())
+                    return;
+                for (const auto& parent : {image, image / "nested"}) {
+                    if (!std::filesystem::is_directory(parent))
+                        continue;
+                    for (const auto& child : std::filesystem::directory_iterator(parent)) {
+                        if (!child.path().filename().native().starts_with(L".fztmp-"))
+                            continue;
+                        const auto payload = child.path() / "payload.tmp";
+                        REQUIRE_TRUE(std::filesystem::is_regular_file(payload));
+                        leaf_seen = true;
+                        const auto payload_native = flitzzip::windows_api_path(payload);
+                        const auto sentinel_native = flitzzip::windows_api_path(outside_sentinel);
+                        const auto linked = CreateHardLinkW(payload_native.c_str(), sentinel_native.c_str(), nullptr);
+                        const auto link_error = GetLastError();
+                        REQUIRE_TRUE(linked == 0 &&
+                                     (link_error == ERROR_ALREADY_EXISTS || link_error == ERROR_FILE_EXISTS));
+                        const auto writer = CreateFileW(payload_native.c_str(), GENERIC_WRITE,
+                                                        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                                                        OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+                        const auto writer_error = GetLastError();
+                        if (writer != INVALID_HANDLE_VALUE)
+                            REQUIRE_TRUE(CloseHandle(writer) != 0);
+                        REQUIRE_TRUE(writer == INVALID_HANDLE_VALUE && writer_error == ERROR_SHARING_VIOLATION);
+                        throw Cancelled{};
+                    }
+                }
+            },
+            extraction);
+    } catch (const Cancelled&) {
+        leaf_cancelled = true;
+    }
+    REQUIRE_TRUE(leaf_seen && leaf_cancelled);
+    check_outside(alias_out);
+    REQUIRE_EQ(read_small_classic_file(basic_archive, 1715U), raw_basic);
+#else
+    require_archive_refusal([&] { (void)flitzzip::inspect_wim_with_backend(absent, {}, extraction); },
+                            "classic WIM candidate is not built");
+    require_archive_refusal([&] { (void)flitzzip::verify_wim_with_backend(absent, {}, extraction); },
+                            "classic WIM candidate is not built");
+    require_archive_refusal(
+        [&] { (void)flitzzip::extract_wim_with_backend(absent, absent_output, false, {}, extraction); },
+        "classic WIM candidate is not built");
+    REQUIRE_TRUE(!std::filesystem::exists(absent_output));
+#endif
     require_unchanged_legacy_module(initial_module);
 }
 #endif

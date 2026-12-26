@@ -59,6 +59,10 @@ struct ClassicStreamedInventory {
     std::vector<ClassicStreamedResourceProof> resources;  // Original lookup order.
     std::uint64_t decoded_resource_bytes{};
     std::size_t unique_data_resources{};
+    // Exact admitted source geometry; no caller codec/chunk override.
+    std::uint64_t source_extent{};
+    Codec codec{Codec::none};
+    std::uint32_t logical_chunk{};
 };
 
 // Reader/decoder/checkpoint/pin are the same synchronous trusted source and
@@ -148,7 +152,10 @@ verify_classic_streamed_inventory(std::uint64_t source_extent, ClassicStreamedIn
     ClassicStreamedInventory result{.inventory = std::move(inventory),
                                     .resources = {},
                                     .decoded_resource_bytes = resource_charge,
-                                    .unique_data_resources = 0U};
+                                    .unique_data_resources = 0U,
+                                    .source_extent = source_extent,
+                                    .codec = summary.codec,
+                                    .logical_chunk = summary.logical_chunk};
     result.resources.reserve(summary.entries.size());
     // Unlike the existing in-memory candidate, a bad metadata inventory
     // refuses before unnecessary data decoding. Nothing is returned until

@@ -516,3 +516,8 @@ The original Flitz-authored portions of `tools/native_qualification/observe_stoc
 ### Original standalone block-sort CMake qualification workflow
 
 Only newly authored copyrightable original expression owned by Efstratios Mitridis in the separate synthetic-only original block-sort CMake qualification workflow is designated under the existing Flitz Noncommercial License 1.0 in `LICENSES/Flitz-Noncommercial-1.0.txt`. Existing source, historical grants, prior original research licenses, the independent Microsoft/GitHub/Kitware tooling terms and third-party notices are unchanged. This isolated hosted engineering workflow builds no product, executes only four authored synthetic tests, and performs no install, distribution or artifact upload.
+
+### Original held streamed classic WIM extraction candidate
+
+Only newly authored copyrightable original expression owned by Efstratios Mitridis in the bounded data binding/capture, distinct checked-publication CNG and held-source adapter, associated new authored tests and exact test-only workflow changes is designated under the existing Flitz Noncommercial License 1.0 in `LICENSES/Flitz-Noncommercial-1.0.txt`. Existing source, historical grants, earlier authored fixture expression moved into shared test helpers, Microsoft inbox Cabinet/CNG/SDK interfaces, third-party notices and their independent terms remain unchanged. The separate ASCII-only profile is off by default, does not install or fall back, checks all admitted private stage files before per-file publication, and does not establish archive-wide atomicity, general WIM/ESD parity, authentication, retail clearance, commercial title or retirement of the legacy provider.
+

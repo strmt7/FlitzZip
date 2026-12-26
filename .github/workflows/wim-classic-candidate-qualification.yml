@@ -126,7 +126,9 @@ jobs:
               'wim_classic_candidate_raw_restore_and_prepublication_refusals',
               'wim_classic_candidate_valid_legacy_profile_has_no_hidden_fallback',
               'wim_classic_unicode_empty_candidate_explicit_profile',
-              'wim_classic_streamed_candidate_held_read_at_inspect_verify'
+              'wim_classic_streamed_candidate_held_read_at_inspect_verify',
+              'wim_classic_checked_payload_publication',
+              'wim_classic_streamed_extraction_candidate_checked_publish'
           )
           foreach ($name in $tests) {
             $lines = @(& $exe.FullName ("=" + $name))
@@ -140,7 +142,9 @@ jobs:
             }
             if ($name -cin @('wim_classic_candidate_explicit_profile_availability',
                     'wim_classic_candidate_raw_restore_and_prepublication_refusals',
-                    'wim_classic_streamed_candidate_held_read_at_inspect_verify') -and
+                    'wim_classic_streamed_candidate_held_read_at_inspect_verify',
+                    'wim_classic_checked_payload_publication',
+                    'wim_classic_streamed_extraction_candidate_checked_publish') -and
                 @($lines | Where-Object { $_ -ceq
                     'FLITZ_WIM_CLASSIC_CANDIDATE_MODULE before=ABSENT after=ABSENT' }).Count -ne 1) {
               throw 'HOLD: original classic WIM test loaded the legacy runtime.'
@@ -153,6 +157,8 @@ jobs:
             }
           }
           Test-ExactCheckout
-          Write-Output "FLITZ_WIM_CLASSIC_CANDIDATE_NATIVE_OK commit=$($env:GITHUB_SHA) tests=5 legacy_module_absent=3 unicode_empty_comparator=1 streamed_inspect_verify=1 cpu=YES"
+          Write-Output ("FLITZ_WIM_CLASSIC_CANDIDATE_NATIVE_OK commit=$($env:GITHUB_SHA) " +
+              'tests=7 legacy_module_absent=5 unicode_empty_comparator=1 streamed_inspect_verify=1 ' +
+              'checked_publication=1 streamed_extraction=1 compressed_xpress=1 cpu=YES')
           Write-Output ("test_executable_sha256=$digest test_executable_bytes=$size " +
                         'packaging=NO retail=NO install=NO binary_upload=NO')
