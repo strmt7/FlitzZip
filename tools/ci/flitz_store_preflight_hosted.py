@@ -893,34 +893,67 @@ class SealedModules:
             "ARCHIVE_PREFLIGHT_REPEAT",
         )
         guard.clean()
+
+        def admit(name, module):
+            need(
+                len(self.modules) < len(MODULE_ORDER)
+                and tuple(self.modules) == MODULE_ORDER[: len(self.modules)]
+                and name == MODULE_ORDER[len(self.modules)],
+                "ARCHIVE_IMPORT_ORDER",
+            )
+            need(
+                type(module) is types.ModuleType
+                and sys.modules.get(name) is module
+                and archive_spec(module.__spec__, name, self.importer, self.path)
+                and module.__package__ == ""
+                and module.__file__ == self.path + "/" + name + ".py",
+                "ARCHIVE_IMPORT_IDENTITY",
+            )
+            self.modules[name] = module
+            for role in set(sys.modules) & set(MODULE_ORDER):
+                loaded = sys.modules[role]
+                need(
+                    type(loaded) is types.ModuleType
+                    and archive_spec(loaded.__spec__, role, self.importer, self.path)
+                    and loaded.__package__ == ""
+                    and loaded.__file__ == self.path + "/" + role + ".py",
+                    "ARCHIVE_TRANSITIVE_IDENTITY",
+                )
+            need(
+                set(sys.modules) <= set(self.modules_before) | set(MODULE_ORDER)
+                and source_modules_match(self.modules_before),
+                "ARCHIVE_UNPLANNED_IMPORT",
+            )
+
         oldpath = list(sys.path)
         try:
             sys.path[:] = [self.path]
-            for name in MODULE_ORDER:
-                module = importlib.import_module(name)
-                need(
-                    type(module) is types.ModuleType
-                    and sys.modules.get(name) is module
-                    and archive_spec(module.__spec__, name, self.importer, self.path)
-                    and module.__package__ == ""
-                    and module.__file__ == self.path + "/" + name + ".py",
-                    "ARCHIVE_IMPORT_IDENTITY",
-                )
-                self.modules[name] = module
-                for role in set(sys.modules) & set(MODULE_ORDER):
-                    loaded = sys.modules[role]
-                    need(
-                        type(loaded) is types.ModuleType
-                        and archive_spec(loaded.__spec__, role, self.importer, self.path)
-                        and loaded.__package__ == ""
-                        and loaded.__file__ == self.path + "/" + role + ".py",
-                        "ARCHIVE_TRANSITIVE_IDENTITY",
-                    )
-                need(
-                    set(sys.modules) <= set(self.modules_before) | set(MODULE_ORDER)
-                    and source_modules_match(self.modules_before),
-                    "ARCHIVE_UNPLANNED_IMPORT",
-                )
+            # Keep all imports literal and ordered; each goes through the same sealed identity checks.
+            admit("flitz_security_coverage", importlib.import_module("flitz_security_coverage"))
+            admit("flitz_native_coverage_hosted", importlib.import_module("flitz_native_coverage_hosted"))
+            admit("flitz_security_route", importlib.import_module("flitz_security_route"))
+            admit("flitz_security_event_route", importlib.import_module("flitz_security_event_route"))
+            admit("flitz_security_current_receipt", importlib.import_module("flitz_security_current_receipt"))
+            admit("flitz_configured_route_adapter", importlib.import_module("flitz_configured_route_adapter"))
+            admit("flitz_private_store_evidence", importlib.import_module("flitz_private_store_evidence"))
+            admit("flitz_store_audit_contract", importlib.import_module("flitz_store_audit_contract"))
+            admit("flitz_store_audit_security", importlib.import_module("flitz_store_audit_security"))
+            admit("flitz_store_audit_policy", importlib.import_module("flitz_store_audit_policy"))
+            admit("flitz_store_ui_selector", importlib.import_module("flitz_store_ui_selector"))
+            admit("flitz_store_preflight_native_route", importlib.import_module("flitz_store_preflight_native_route"))
+            admit("flitz_store_preflight", importlib.import_module("flitz_store_preflight"))
+            admit("test_flitz_private_store_evidence", importlib.import_module("test_flitz_private_store_evidence"))
+            admit("test_flitz_store_audit_security", importlib.import_module("test_flitz_store_audit_security"))
+            admit("test_flitz_store_audit_policy", importlib.import_module("test_flitz_store_audit_policy"))
+            admit("test_flitz_store_ui_selector", importlib.import_module("test_flitz_store_ui_selector"))
+            admit("test_flitz_configured_route_adapter", importlib.import_module("test_flitz_configured_route_adapter"))
+            admit(
+                "test_flitz_store_preflight_native_route",
+                importlib.import_module("test_flitz_store_preflight_native_route"),
+            )
+            admit("test_flitz_store_preflight", importlib.import_module("test_flitz_store_preflight"))
+            admit("test_flitz_store_preflight_hosted", importlib.import_module("test_flitz_store_preflight_hosted"))
+            need(tuple(self.modules) == MODULE_ORDER, "ARCHIVE_IMPORT_ORDER")
         finally:
             sys.path[:] = oldpath
         for name in ("test_flitz_store_audit_policy", "test_flitz_store_preflight"):
