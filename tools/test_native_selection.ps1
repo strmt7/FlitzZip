@@ -177,10 +177,11 @@ $classicCandidateExpected = @('wim_classic_candidate_explicit_profile_availabili
     'wim_classic_streamed_extraction_candidate_checked_publish', 'wim_classic_streamed_unicode_candidate_held_inspect_verify',
     'wim_classic_streamed_unicode_extraction_candidate_checked_publish',
     'wim_classic_candidate_valid_compressed_metadata_checked_publish',
-    'wim_classic_streamed_multi_image_verification_candidate')
+    'wim_classic_streamed_multi_image_verification_candidate',
+    'wim_classic_streamed_ordinary_attributes_verification_candidate')
 $classicCandidate = Get-FlitzZipNativeTestSelection -Paths @('tests/cpp/test_wim_classic_candidate.cpp')
 Assert-NativeSelection ($classicCandidate.mode -ceq 'component' -and !$classicCandidate.requireHip -and
-    (($classicCandidate.tests | Sort-Object) -join '|') -ceq (($classicCandidateExpected | Sort-Object) -join '|')) 'direct classic WIM candidate fixture selects its exact ten CPU cases'
+    (($classicCandidate.tests | Sort-Object) -join '|') -ceq (($classicCandidateExpected | Sort-Object) -join '|')) 'direct classic WIM candidate fixture selects its exact eleven CPU cases'
 foreach ($source in @('src/wim/classic/wim_classic_owned.hpp','src/wim/classic/wim_raw_metadata.hpp',
         'src/wim/classic/wim_lzx32_decode.hpp','src/wim/classic/wim_classic_streamed_inventory.hpp',
         'src/wim/classic/wim_classic_multi_image_inventory.hpp',
