@@ -18,6 +18,7 @@ import re
 import resource
 import shutil
 import stat
+import struct
 import subprocess
 import sys
 import tarfile
@@ -1506,6 +1507,333 @@ def stock_admission():
     return image_tools, (required_libraries, optional_libraries)
 
 
+# Fixed inert FriBiDi metadata profile for the exact admitted publisher image.
+# This is not a loader, ELF verifier, installed-package proof or license grant.
+FRIBIDI_NAMES = ("libfribidi.so", "libfribidi.so.0", "libfribidi.dylib")
+FRIBIDI_DIRS = (*GCC_CHILD_LIBRARY_PATH, "/lib64", "/usr/lib64", "/lib", "/usr/lib", "/usr/local/lib")
+FRIBIDI_ROLES = tuple(directory + "/" + name for directory in FRIBIDI_DIRS for name in FRIBIDI_NAMES)
+FRIBIDI_NOTICES = ("/usr/share/licenses/fribidi/COPYING", "/usr/share/doc/fribidi/COPYING")
+FRIBIDI_SYMBOLS = (
+    ("fribidi_unicode_to_charset", 2),
+    ("fribidi_charset_to_unicode", 2),
+    ("fribidi_get_bidi_types", 2),
+    ("fribidi_get_par_direction", 2),
+    ("fribidi_get_par_embedding_levels", 2),
+    ("fribidi_version_info", 1),
+    ("fribidi_get_par_embedding_levels_ex", 2),
+    ("fribidi_get_bracket_types", 2),
+)
+FRIBIDI_CACHE = "/etc/ld.so.cache"
+FRIBIDI_FILE_CAP = 32 * 1024 * 1024
+FRIBIDI_TOTAL_CAP = 64 * 1024 * 1024
+FRIBIDI_MARKER = "PILLOW_SECURITY_WHEEL_FRIBIDI_METADATA "
+FRIBIDI_SCHEMA = "flitz-pillow-fribidi-metadata/1"
+
+
+def fribidi_cstring(raw, start, end):
+    need(type(raw) is bytes and 0 <= start < end <= len(raw))
+    stop = raw.find(b"\0", start, min(end, start + 1025))
+    need(stop >= start)
+    return raw[start:stop]
+
+
+def fribidi_extent(raw, start, size):
+    need(0 <= start <= len(raw) and 0 <= size <= len(raw) - start)
+    return start + size
+
+
+def fribidi_elf(raw):
+    """Recognize only bounded little-endian x86-64 ELF shared-object metadata."""
+    need(type(raw) is bytes and 64 <= len(raw) <= FRIBIDI_FILE_CAP)
+    need(raw[:7] == b"\x7fELF\x02\x01\x01")
+    (_ident, kind, machine, version, _entry, phoff, shoff, _flags, ehsize, phsize, phnum, shsize, shnum, shstrndx) = (
+        struct.unpack_from("<16sHHIQQQIHHHHHH", raw)
+    )
+    need((kind, machine, version, ehsize, phsize, shsize) == (3, 62, 1, 64, 56, 64))
+    need(1 <= phnum <= 256 and 1 <= shnum <= 4096 and 0 < shstrndx < shnum)
+    need(phoff >= 64 and shoff >= 64)
+    phend = fribidi_extent(raw, phoff, phnum * phsize)
+    shend = fribidi_extent(raw, shoff, shnum * shsize)
+    need(phend <= shoff or shend <= phoff)
+    for i in range(phnum):
+        (_kind, _flags, offset, _va, _pa, filesz, memsz, _align) = struct.unpack_from(
+            "<IIQQQQQQ", raw, phoff + i * phsize
+        )
+        fribidi_extent(raw, offset, filesz)
+        need(filesz <= memsz)
+    sections = tuple(struct.unpack_from("<IIQQQQIIQQ", raw, shoff + i * shsize) for i in range(shnum))
+    need(sections[0] == (0,) * 10)
+    for _name, section_type, _flags, _address, offset, size, link, _info, align, _entsize in sections[1:]:
+        need(link < shnum and (align == 0 or align & (align - 1) == 0))
+        if section_type != 8:  # NOBITS occupies no file extent.
+            fribidi_extent(raw, offset, size)
+    need(sections[shstrndx][1] == 3)
+    dyn = [s for s in sections if s[1] == 6]
+    syms = [s for s in sections if s[1] == 11]
+    need(len(dyn) == len(syms) == 1)
+
+    def linked_strings(section):
+        table = sections[section[6]]
+        need(table[1] == 3 and 0 < table[5] <= 4 * 1024 * 1024)
+        start, end = table[4], fribidi_extent(raw, table[4], table[5])
+        need(raw[start] == raw[end - 1] == 0)
+        return start, end
+
+    d, s = dyn[0], syms[0]
+    need(d[9] == 16 and d[5] % 16 == 0 and 1 <= d[5] // 16 <= 4096)
+    need(s[9] == 24 and s[5] % 24 == 0 and 1 <= s[5] // 24 <= 65536)
+    ds, de = linked_strings(d)
+    ss, se = linked_strings(s)
+    need((ds, de) == (ss, se))
+    sonames = []
+    null_seen = False
+    for pos in range(d[4], d[4] + d[5], 16):
+        tag, value = struct.unpack_from("<qQ", raw, pos)
+        if null_seen:
+            need(tag == value == 0)
+        elif tag == 0:
+            need(value == 0)
+            null_seen = True
+        elif tag == 14:
+            sonames.append(fribidi_cstring(raw, ds + value, de))
+    need(null_seen and len(sonames) == 1)
+    soname = 1 if sonames[0] == b"libfribidi.so.0" else 0
+    expected = {name.encode("ascii"): (i, kind) for i, (name, kind) in enumerate(FRIBIDI_SYMBOLS)}
+    found = 0
+    for pos in range(s[4], s[4] + s[5], 24):
+        name_ofs, info, other, section_index, _value, _size = struct.unpack_from("<IBBHQQ", raw, pos)
+        name = fribidi_cstring(raw, ss + name_ofs, se)
+        role = expected.get(name)
+        if role is None or section_index == 0:
+            continue
+        index, symbol_type = role
+        if not (info >> 4 in (1, 2) and info & 15 == symbol_type and other & 3 in (0, 3)):
+            continue
+        need(section_index < shnum)
+        # Multiple versioned definitions cannot prove runtime selection.
+        # This bit denotes nominal presence only, never symbol-version resolution.
+        found |= 1 << index
+    return soname, found & 63, found >> 6
+
+
+def fribidi_cache(raw):
+    """Inert glibc 2.28 new/compat cache geometry; unknown layouts are held."""
+    need(type(raw) is bytes and 48 <= len(raw) <= 4 * 1024 * 1024)
+    modern = b"glibc-ld.so.cache1.1"
+    base = 0
+    old_start = old_end = 0
+    if raw.startswith(b"ld.so-1.7.0"):
+        need(len(raw) >= 16 and raw[11] == 0)
+        old_count = struct.unpack_from("<I", raw, 12)[0]
+        need(old_count <= 32768)
+        old_start = 16
+        old_end = fribidi_extent(raw, old_start, old_count * 12)
+        base = (old_end + 7) & ~7
+        need(base <= len(raw) and not any(raw[old_end:base]))
+    need(raw[base : base + 20] == modern and base + 48 <= len(raw))
+    count, strings = struct.unpack_from("<II", raw, base + 20)
+    need(count <= 32768 and not any(raw[base + 28 : base + 48]))
+    entries_start = base + 48
+    strings_start = fribidi_extent(raw, entries_start, count * 24)
+    strings_end = fribidi_extent(raw, strings_start, strings)
+    need(strings_end == len(raw))
+    known = {name.encode("ascii") for name in FRIBIDI_NAMES}
+    paths = {path.encode("ascii") for path in FRIBIDI_ROLES}
+    matches = foreign = 0
+    for pos in range(entries_start, strings_start, 24):
+        _flags, key, value, _osversion, _hwcap = struct.unpack_from("<iIIIQ", raw, pos)
+        need(base + key >= strings_start and base + value >= strings_start)
+        name = fribidi_cstring(raw, base + key, strings_end)
+        path = fribidi_cstring(raw, base + value, strings_end)
+        need(name and path.startswith(b"/"))
+        if name in known:
+            matches += 1
+            foreign += path not in paths
+    # In compat layout, old indices are relative to the old table end.
+    # Validate that they address the same bounded modern string region.
+    for pos in range(old_start, old_end, 12):
+        _flags, key, value = struct.unpack_from("<iII", raw, pos)
+        need(old_end + key >= strings_start and old_end + value >= strings_start)
+        need(fribidi_cstring(raw, old_end + key, strings_end))
+        need(fribidi_cstring(raw, old_end + value, strings_end).startswith(b"/"))
+    return count, matches, foreign
+
+
+def fribidi_protected(info, fd, *, directory):
+    need(info.st_uid == info.st_gid == 0 and not stat.S_IMODE(info.st_mode) & 0o7022)
+    need(stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode) and info.st_nlink == 1)
+    need(
+        not set(os.listxattr(fd)).intersection(
+            {"system.posix_acl_access", "system.posix_acl_default", "security.capability"}
+        )
+    )
+
+
+def fribidi_lstat(parent, name):
+    try:
+        return os.stat(name, dir_fd=parent, follow_symlinks=False)
+    except FileNotFoundError as error:
+        need(error.errno == errno.ENOENT)
+        return None
+
+
+def fribidi_role(path, maximum, remaining, allow_library_link):
+    """Fixed role, no-follow held ancestors, same-held body twice, known closes."""
+    need(path in (*FRIBIDI_ROLES, *FRIBIDI_NOTICES, FRIBIDI_CACHE))
+    fds = []
+    named = []
+    marks = []
+    root = os.open("/", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    fds.append(root)
+    try:
+        root_info = os.fstat(root)
+        fribidi_protected(root_info, root, directory=True)
+        marks.append((root, compiler_stamp(root_info)))
+        current = root
+        pieces = path[1:].split("/")
+        # The only directory symlinks admitted are the fixed merged-/usr aliases.
+        if pieces[0] in ("lib", "lib64"):
+            alias = pieces[0]
+            info = fribidi_lstat(root, alias)
+            if info is not None and stat.S_ISLNK(info.st_mode):
+                target = os.readlink(alias, dir_fd=root)
+                need(info.st_uid == info.st_gid == 0 and target in ("usr/" + alias, "/usr/" + alias))
+                named.append((root, alias, compiler_stamp(info), target))
+                pieces.insert(0, "usr")
+        missing = False
+        for part in pieces[:-1]:
+            info = fribidi_lstat(current, part)
+            if info is None:
+                named.append((current, part, None, None))
+                missing = True
+                break
+            need(stat.S_ISDIR(info.st_mode))
+            stamp = compiler_stamp(info)
+            named.append((current, part, stamp, None))
+            child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC, dir_fd=current)
+            fds.append(child)
+            need(compiler_stamp(os.fstat(child)) == stamp)
+            fribidi_protected(info, child, directory=True)
+            marks.append((child, stamp))
+            current = child
+        raw = None
+        status = "ABSENT"
+        if not missing:
+            name = pieces[-1]
+            info = fribidi_lstat(current, name)
+            seen = set()
+            while info is not None and stat.S_ISLNK(info.st_mode):
+                need(allow_library_link and len(seen) < 3 and name not in seen)
+                seen.add(name)
+                target = os.readlink(name, dir_fd=current)
+                need(info.st_uid == info.st_gid == 0)
+                need(re.fullmatch(r"libfribidi\.so\.0(?:\.[0-9]{1,3}\.[0-9]{1,3})?", target) is not None)
+                named.append((current, name, compiler_stamp(info), target))
+                name = target
+                info = fribidi_lstat(current, name)
+            if info is None:
+                named.append((current, name, None, None))
+                status = "DANGLING" if seen else "ABSENT"
+            else:
+                need(stat.S_ISREG(info.st_mode) and 0 < info.st_size <= min(maximum, remaining))
+                stamp = compiler_stamp(info)
+                named.append((current, name, stamp, None))
+                fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC, dir_fd=current)
+                fds.append(fd)
+                need(compiler_stamp(os.fstat(fd)) == stamp)
+                fribidi_protected(info, fd, directory=False)
+                marks.append((fd, stamp))
+
+                def read_once():
+                    value = bytearray()
+                    while len(value) < info.st_size:
+                        chunk = os.read(fd, min(65536, info.st_size - len(value)))
+                        need(bool(chunk))
+                        value.extend(chunk)
+                    need(os.read(fd, 1) == b"" and compiler_stamp(os.fstat(fd)) == stamp)
+                    return bytes(value)
+
+                raw = read_once()
+                need(os.lseek(fd, 0, os.SEEK_SET) == 0 and read_once() == raw)
+                status = "LINK" if seen else "REGULAR"
+        for parent, name, expected, target in named:
+            actual = fribidi_lstat(parent, name)
+            need((None if actual is None else compiler_stamp(actual)) == expected)
+            if target is not None:
+                need(os.readlink(name, dir_fd=parent) == target)
+        for fd, stamp in marks:
+            need(compiler_stamp(os.fstat(fd)) == stamp)
+        need(compiler_stamp(os.lstat("/")) == compiler_stamp(root_info))
+        physical = (tuple((name, mark, target) for _, name, mark, target in named), tuple(mark for _, mark in marks))
+        return status, raw, physical
+    finally:
+        closed = True
+        for fd in reversed(fds):
+            try:
+                os.close(fd)
+            except OSError:
+                closed = False
+        need(closed)
+
+
+def fribidi_observation():
+    remaining = FRIBIDI_TOTAL_CAP
+    marks = []
+    rows = []
+    notices = []
+    held = 0
+    uncertain = False
+    for path in (*FRIBIDI_ROLES, FRIBIDI_CACHE, *FRIBIDI_NOTICES):
+        is_library = path in FRIBIDI_ROLES
+        cap = FRIBIDI_FILE_CAP if is_library else 4 * 1024 * 1024
+        status, raw, physical = fribidi_role(path, cap, remaining, is_library)
+        marks.append(physical)
+        size = len(raw) if raw is not None else 0
+        digest = hashlib.sha256(raw).hexdigest() if raw is not None else None
+        remaining -= size
+        held += size
+        if is_library:
+            parsed = None
+            if raw is not None:
+                try:
+                    parsed = fribidi_elf(raw)
+                except (ValueError, struct.error):
+                    uncertain = True
+            if status == "DANGLING":
+                uncertain = True
+            rows.append([status, size, digest, None if parsed is None else list(parsed)])
+        elif path == FRIBIDI_CACHE:
+            parsed = None
+            if raw is not None:
+                try:
+                    parsed = fribidi_cache(raw)
+                except (ValueError, struct.error):
+                    uncertain = True
+            if parsed is not None and parsed[2] != 0:
+                uncertain = True
+            cache = [status, size, digest, None if parsed is None else list(parsed)]
+        else:
+            notices.append([status, size, digest])
+    need(0 <= held <= FRIBIDI_TOTAL_CAP and len(rows) == 21 and len(notices) == 2)
+    return {
+        "schema": FRIBIDI_SCHEMA,
+        "state": "HOLD" if uncertain else "OBSERVED",
+        "nominal": rows,
+        "cache": cache,
+        "notices": notices,
+        "heldBytes": held,
+        "physicalRepeat": True,
+        "runtimeLoaded": False,
+        "advisoryClosure": False,
+    }, tuple(marks)
+
+
+def fribidi_metadata():
+    result, marks = fribidi_observation()
+    need(fribidi_observation() == (result, marks))
+    return result
+
+
 def main():
     global PHASE
     need(len(sys.argv) == 4 and sys.flags.isolated and sys.flags.no_site and sys.flags.dont_write_bytecode)
@@ -1527,7 +1855,8 @@ def main():
         and output_stat.st_gid == expected_gid
     )
     PHASE = "input-roster"
-    stock_only = sys.argv[1] == "--stock-preflight"
+    fribidi_only = sys.argv[1] == "--stock-fribidi-metadata"
+    stock_only = sys.argv[1] == "--stock-preflight" or fribidi_only
     if stock_only:
         need({entry.name for entry in INPUT.iterdir()} == {"build.py", "manifest.json", "repo"})
         need(all(not entry.is_symlink() for entry in INPUT.iterdir()))
@@ -1540,6 +1869,18 @@ def main():
     PHASE = "stock-toolchain"
     image_tools, library_identities = stock_admission()
     if stock_only:
+        if fribidi_only:
+            PHASE = "stock-fribidi-metadata"
+            observed = fribidi_metadata()
+            PHASE = "stock-toolchain"
+            need(stock_admission() == (image_tools, library_identities) and not list(OUT.iterdir()))
+            PHASE = "stock-fribidi-metadata"
+            print(
+                FRIBIDI_MARKER + json.dumps(observed, sort_keys=True, separators=(",", ":"), ensure_ascii=True),
+                flush=True,
+            )
+            need(observed["state"] == "OBSERVED")
+            return
         need(stock_admission() == (image_tools, library_identities) and not list(OUT.iterdir()))
         dyninst64, dyninst = library_identities[1]
         print(

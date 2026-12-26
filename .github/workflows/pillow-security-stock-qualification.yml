@@ -7,6 +7,14 @@ on:
         description: Exact current main commit SHA approved for this private qualification
         required: true
         type: string
+      qualification_mode:
+        description: Exact private stock-only observation (no publisher acquisition)
+        required: true
+        default: stock_only
+        type: choice
+        options:
+          - stock_only
+          - fribidi_metadata
 
 permissions:
   contents: read
@@ -17,6 +25,7 @@ jobs:
     timeout-minutes: 30
     env:
       EXPECTED_HEAD: ${{ inputs.expected_main }}
+      QUALIFICATION_MODE: ${{ inputs.qualification_mode }}
     steps:
       - name: Admit exact owner main and standard hosted image
         shell: bash
@@ -55,14 +64,18 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
+          case "$QUALIFICATION_MODE" in
+            stock_only|fribidi_metadata) ;;
+            *) exit 78 ;;
+          esac
           actor=tools/pillow_security_wheel_qualification.py
-          expected=fbe90fd6771b07cdbecb886e4ab4963c38366083daff7a69544ff6c02b795139
-          [[ "$(wc -c < "$actor")" == 59107 ]]
+          expected=d35a382f2ea0293fe5c4efe3e47906082196d833cb5ef5b3a398b5c8936ecb96
+          [[ "$(wc -c < "$actor")" == 64683 ]]
           printf '%s  %s\n' "$expected" "$actor" | sha256sum --check --status
           set +e
-          /opt/hostedtoolcache/Python/3.14.11/x64/bin/python3.14 -I -B -S "$actor" stock_only
+          /opt/hostedtoolcache/Python/3.14.11/x64/bin/python3.14 -I -B -S "$actor" "$QUALIFICATION_MODE"
           status=$?
           set -e
-          [[ "$(wc -c < "$actor")" == 59107 ]]
+          [[ "$(wc -c < "$actor")" == 64683 ]]
           printf '%s  %s\n' "$expected" "$actor" | sha256sum --check --status
           exit "$status"
