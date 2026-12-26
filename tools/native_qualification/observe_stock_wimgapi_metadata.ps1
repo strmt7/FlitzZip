@@ -483,7 +483,7 @@ function Read-ProbeWimExport([byte[]]$b,[string[]]$required){
         baseOrdinal=$baseOrdinal;functionCount=$functionCount;namedCount=$nameCount;roles=$rows.ToArray();
         loader='UNASSESSED';closure='NOMINAL_ONLY'})
 }
-function Assert-ProbeRequiredExports($observation){
+function Assert-ProbeRequiredExportSet($observation){
     Assert-ProbePredicate ($observation.roles.Count -eq 11) 'closed WIMGAPI export observation'
     $indexes=[Collections.Generic.HashSet[long]]::new()
     $targets=[Collections.Generic.HashSet[long]]::new()
@@ -556,7 +556,7 @@ function Test-ProbeExport([string[]]$required){
     for($optional=0;$optional -le 2;$optional++){
         $good=Get-ProbeFixturePe $required $optional
         $observation=Read-ProbeWimExport $good $required
-        Assert-ProbeRequiredExports $observation
+        Assert-ProbeRequiredExportSet $observation
         Assert-ProbePredicate ($observation.functionCount -eq 11 -and $observation.namedCount -eq 9+$optional -and
             $observation.roles[0].ordinal -eq 1 -and $observation.roles[8].ordinal -eq 9 -and
             $observation.roles[9].kind -ceq $(if($optional -ge 1){'DIRECT_EXECUTABLE'}else{'MISSING'}) -and
@@ -584,7 +584,7 @@ function Test-ProbeExport([string[]]$required){
         $failed=$false
         try{
             $observation=Read-ProbeWimExport $bad $required
-            Assert-ProbeRequiredExports $observation
+            Assert-ProbeRequiredExportSet $observation
         }catch [InvalidOperationException]{
             Assert-ProbePredicate ($null -ne $script:result.predicate) 'typed authored WIMGAPI PE refusal'
             $failed=$true
@@ -678,7 +678,7 @@ try{
         $stock.Count -eq $stockRows.Count -and $stock.Count -eq $roleSeen.Count -and
         $stock.Count -eq $pathSeen.Count) 'complete fixed role body census'
     $result.phase='nominal-required-export-join'
-    Assert-ProbeRequiredExports $result.nominalWimgapi
+    Assert-ProbeRequiredExportSet $result.nominalWimgapi
     $result.optionalSDK=if($presence[1].state -ceq 'PRESENT' -and $presence[2].state -ceq 'PRESENT'){'PRESENT_METADATA_ONLY'}
         else{'ONE_OR_BOTH_ABSENT_AT_FIXED_PATH'}
     $result.phase='complete-wimgapi-stock-nominal-metadata'
