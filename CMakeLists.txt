@@ -568,11 +568,11 @@ else()
     flitzzip_core PUBLIC FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE=0)
 endif()
 if(FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING)
-  set(wimlib_hash "${FLITZZIP_WIMLIB_RUNTIME_DLL_SHA256}")
+  set(_wimlib_hash "${FLITZZIP_WIMLIB_RUNTIME_DLL_SHA256}")
   target_compile_definitions(
     flitzzip_core PUBLIC FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING=1
                    PRIVATE
-                     FLITZZIP_WIMLIB_RUNTIME_DLL_SHA256="${wimlib_hash}")
+                     FLITZZIP_WIMLIB_RUNTIME_DLL_SHA256="${_wimlib_hash}")
 else()
   target_compile_definitions(
     flitzzip_core PUBLIC FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING=0)
@@ -1194,6 +1194,7 @@ if(FLITZZIP_BUILD_TESTS)
     tests/cpp/test_iso_compat.cpp
     tests/cpp/test_lha_compat.cpp
     tests/cpp/test_lha_progress.cpp
+    tests/cpp/test_lha_pm2.cpp
     tests/cpp/test_lzip_compat.cpp
     tests/cpp/test_lzma_compat.cpp
     tests/cpp/test_macbinary_compat.cpp
