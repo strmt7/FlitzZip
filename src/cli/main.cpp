@@ -36,12 +36,19 @@
 #include <system_error>
 #include <utility>
 #include <vector>
+#if defined(_WIN32)
 #include <windows.h>
 #include <fcntl.h>
 #include <io.h>
+#elif defined(__linux__)
+#include "cli/argument_text.hpp"
+#else
+#error "FlitzZip CLI is supported for Windows product and Linux engineering contexts only"
+#endif
 
 namespace {
 
+#if defined(_WIN32)
 // Purpose: Preserve Windows Unicode arguments before parsing command options.
 // Inputs: One UTF-16 argument from the wide-character CRT entry point.
 // Outputs: Returns exact UTF-8 text; rejects invalid UTF-16 rather than using code-page replacement characters.
@@ -65,9 +72,10 @@ std::string encode_cli_argument(std::wstring_view argument) {
     }
     return encoded;
 }
+#endif
 
 // Purpose: Convert UTF-8 command arguments to native filesystem paths without the ANSI code page.
-// Inputs: An argument value already encoded by the wide-character CLI entry point.
+// Inputs: An argument value already encoded or validated by the native CLI entry point.
 // Outputs: Returns the corresponding native path without changing its spelling or resolving it.
 std::filesystem::path cli_path_argument(const std::string& argument) {
     return std::filesystem::path(std::u8string(argument.begin(), argument.end()));
@@ -613,7 +621,7 @@ int run_compress_command(const std::vector<std::string>& args) {
         return 2;
     }
     (void)flitzzip::admit_backend_intent(command.require_gpu, command.force_cpu,
-                                        flitzzip::BackendRequestOrigin::CommandLine);
+                                         flitzzip::BackendRequestOrigin::CommandLine);
     const auto archive_format = resolve_cli_archive_format(command.format, command.output, false);
     reject_unsupported_cli_format(archive_format, "create");
     const auto stats = compress_by_format(archive_format, command);
@@ -727,7 +735,7 @@ int run_extract_command(const std::vector<std::string>& args) {
         return 2;
     }
     (void)flitzzip::admit_backend_intent(command.require_gpu, command.force_cpu,
-                                        flitzzip::BackendRequestOrigin::CommandLine);
+                                         flitzzip::BackendRequestOrigin::CommandLine);
     const auto archive_source = flitzzip::pin_source_file(command.archive);
     command.archive = archive_source.path();
     std::optional<flitzzip::IntegrityResult> matched_hash;
@@ -903,10 +911,13 @@ int run_memory_benchmark_command(const std::vector<std::string>& args) {
         options.profile = "Corpus";
         if (!plan_only) {
             (void)flitzzip::cli::plan_memory_benchmark(options);
+#if defined(_WIN32)
             // Binary mode preserves CRLF, NUL and Ctrl-Z in this dedicated CLI process.
             if (_setmode(_fileno(stdin), _O_BINARY) == -1) {
                 throw flitzzip::ArchiveError("could not select binary benchmark stdin");
             }
+#endif
+            // The Linux engineering target uses the native byte-preserving standard input stream.
             source = flitzzip::cli::load_memory_benchmark_stream(std::cin, *source_arguments.bytes);
             options.source = source;
         }
@@ -919,7 +930,7 @@ int run_memory_benchmark_command(const std::vector<std::string>& args) {
                 "--source-file requires --source-sha256 and excludes --size-mib and --profile");
         }
         (void)flitzzip::admit_backend_intent(options.require_gpu, options.force_cpu,
-                                            flitzzip::BackendRequestOrigin::CommandLine);
+                                             flitzzip::BackendRequestOrigin::CommandLine);
         options.corpus_bytes = memory_benchmark_corpus_size(*source_arguments.file);
         options.profile = "Corpus";
         if (!plan_only) {
@@ -1027,7 +1038,7 @@ int run_verify_command(const std::vector<std::string>& args) {
         return 2;
     }
     (void)flitzzip::admit_backend_intent(command.require_gpu, command.force_cpu,
-                                        flitzzip::BackendRequestOrigin::CommandLine);
+                                         flitzzip::BackendRequestOrigin::CommandLine);
     const auto archive_source = flitzzip::pin_source_file(command.archive);
     const auto& archive = archive_source.path();
     const auto format = flitzzip::detect_archive_format(archive);
@@ -1300,6 +1311,7 @@ int run_cli_command(const std::vector<std::string>& args) {
 
 }  // namespace
 
+#if defined(_WIN32)
 // Purpose: Execute the FlitzZip command-line interface.
 // Inputs: `argc`/`argv` are process command-line arguments supplied as UTF-16 by the Windows CRT.
 // Outputs: Returns 0 on success, 1 on operation failure, and 2 on invalid usage.
@@ -1319,3 +1331,26 @@ int wmain(int argc, wchar_t** argv) {
         return 1;
     }
 }
+#elif defined(__linux__)
+
+// Purpose: Expose the common CLI command implementation to the Linux engineering target.
+// Inputs: Native narrow process arguments must already be strict UTF-8, not locale-dependent text.
+// Outputs: Preserves argument bytes; returns 0 on success, 1 on operation failure, and 2 on invalid usage.
+// This development boundary does not change Windows-only product or distribution qualification.
+int main(int argc, char** argv) {
+    try {
+        std::vector<std::string> args;
+        for (int index = 1; index < argc; ++index) {
+            args.push_back(flitzzip::cli::encode_utf8_cli_argument(argv[index]));
+        }
+        if (args.empty()) {
+            flitzzip::cli::print_usage(std::cout);
+            return 2;
+        }
+        return run_cli_command(args);
+    } catch (const std::exception& error) {
+        std::cerr << "error: " << flitzzip::render_terminal_exception_diagnostic(error.what()) << "\n";
+        return 1;
+    }
+}
+#endif

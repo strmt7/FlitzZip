@@ -105,9 +105,18 @@ class ZipClangCpuAdmissionTests(unittest.TestCase):
             change=None,
             current_proof=current_native,
             previous_proof=previous_native,
+            expected_paths=calibration.PULSE_PATHS,
         ):
             return calibration.pulse_join(
-                raw, raw_previous, expected_head, expected_before, old_tree, change, current_proof, previous_proof
+                raw,
+                raw_previous,
+                expected_head,
+                expected_before,
+                old_tree,
+                change,
+                current_proof,
+                previous_proof,
+                expected_paths,
             )
 
         paths = calibration.PULSE_PATHS
@@ -134,6 +143,23 @@ class ZipClangCpuAdmissionTests(unittest.TestCase):
         self.assertEqual(joined(change=diff), expected)
         reordered = b"".join(p.encode("ascii") + b"\0" for p in reversed(paths))
         self.assertEqual(joined(change=reordered), expected)
+        shard_paths = calibration.SHARD_PULSE_PATHS
+        self.assertEqual(len(shard_paths), 8)
+        self.assertEqual(
+            set(shard_paths) - set(paths),
+            {"LICENSING.md", "src/cli/argument_text.hpp", "src/cli/main.cpp", "tests/cpp/test_cli_statistics.cpp"},
+        )
+        shard_diff = b"".join(p.encode("ascii") + b"\0" for p in shard_paths)
+        self.assertEqual(
+            joined(change=shard_diff, expected_paths=shard_paths), {**expected, "changed": list(shard_paths)}
+        )
+        for changed, expected_set in (
+            (shard_diff, paths),
+            (diff, shard_paths),
+            (shard_diff, tuple(reversed(shard_paths))),
+        ):
+            with self.assertRaises(calibration.CalibrationHold):
+                joined(change=changed, expected_paths=expected_set)
         for key, value in (
             ("repository", {"full_name": "other/repo", "private": False, "visibility": "public"}),
             ("repository", {"full_name": calibration.PULSE_REPO, "private": True, "visibility": "private"}),
@@ -280,7 +306,7 @@ class ZipClangCpuAdmissionTests(unittest.TestCase):
         self.assertFalse(calibration.pulse_context({"GITHUB_EVENT_NAME": "workflow_dispatch"}, head))
 
     def test_fixed_shard_geometry_and_global_ordinals(self):
-        geometry = (14, 13, 272, 270, 791, 18)
+        geometry = (14, 13, 272, 270, 793, 18)
         self.assertEqual(actor.SHARD_GEOMETRY, geometry)
         self.assertEqual(actor.shard_indices("shard00", geometry), tuple(range(17)))
         self.assertEqual(
@@ -405,6 +431,26 @@ class ZipClangCpuAdmissionTests(unittest.TestCase):
         for value in ("/foreign/a", "/r/../a", "//r/a", "/r"):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 actor.graph_relative(value, "/r")
+
+    def test_partial_finding_route_contains_only_joined_public_fields(self):
+        row = {
+            "unit": 2,
+            "result": 1,
+            "rule": "core.NullDereference",
+            "path": "src/fixture.hpp",
+            "line": 7,
+            "column": 11,
+            "ignored_raw": "/private/synthetic/RAW",
+        }
+        marker = actor.partial_finding_route(row)
+        prefix = "CLANG_ZIP_CPU_FIRST_PARTY_PARTIAL repository_coverage=UNASSESSED "
+        self.assertTrue(marker.startswith(prefix))
+        self.assertEqual(
+            json.loads(marker[len(prefix) :]),
+            {key: value for key, value in row.items() if key != "ignored_raw"},
+        )
+        self.assertNotIn("RAW", marker)
+        self.assertNotIn("\n", marker)
 
     def test_exact_analysis_hold_diagnostic_is_closed(self):
         with mock.patch.multiple(

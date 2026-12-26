@@ -679,3 +679,7 @@ observation neither calls nor distributes WIMGAPI and does not establish
 SDK, provider, signing, loader, redistribution, installer or Windows Store
 eligibility. Installed stock bodies and applicable third-party terms remain
 separate, unassessed authority gates.
+
+### Linux engineering CLI UTF-8 argument boundary
+
+Only the newly authored copyrightable original expression owned by Efstratios Mitridis in the new `src/cli/argument_text.hpp` is designated under the existing Flitz Noncommercial License 1.0 in `LICENSES/Flitz-Noncommercial-1.0.txt`. Existing independently applicable terms, including the maintained archive scalar validator and mixed CLI and test sources, remain unchanged. No historical or independently granted AGPL rights are revoked or restricted by this designation. This engineering-only Linux argument adaptation does not qualify or introduce a Linux retail distribution, change the existing Windows UTF-16 or binary standard-input behavior, or grant any third-party tool, package or distribution rights.
