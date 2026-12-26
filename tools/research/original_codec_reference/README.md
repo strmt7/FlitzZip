@@ -19,4 +19,43 @@ The exact headers and standalone test translation units were independently exerc
 - `context_natural_driver.cpp`: the standalone POSIX-owned file-custody diagnostic harness, which has an independent `--selftest` synthetic mode; its researcher-selected external cohort, run manifests and outputs are not included. Other inputs require separate rights and provenance review. This harness is not a Windows product build target.
 - `lexical_substitution_reference.hpp`, `lexical_substitution_reference_tests.cpp` and `lexical_natural_driver.cpp`: original bounded immutable per-window lexical substitution, using the existing scalar rANS/context reference and bounded reader. The private `FZLEX001` frame carries its own dictionary and both integrity checks. The strict and ASan/UBSan portable profiles matched six authored cases, 24 transforms, 16 complete selected-frame comparisons and 13 refusals; leak detection was not assessed. A separate optimized portable run measured the same fixed 42 owner-associated historical source windows (1,992,809 logical bytes): identical-framing original entropy baseline 983,850 bytes, selected lexical candidate 818,865 bytes, saving 164,985 bytes (16.77%), 42 wins, zero ties/losses. Both frames were decoded byte-for-byte in the same pinned driver. These are cohort-specific complete-frame sizes, not a held-out, speed, GPU, native archive or product superiority claim. The natural driver admits at most 64 KiB from stdin; other inputs require independent rights and provenance review. Source windows, private result frames and run manifests are not distributed. The reference does not add a native method ID or change a product default.
 
+- `blocksort_reference.hpp` and `blocksort_reference_tests.cpp`: original bounded implementation
+  of the known sentinel-based cyclic block-sort and reversible recency transform. Earlier fresh
+  strict and ASan/UBSan tests checked 9,840 exhaustive ternary rows against an independent cyclic
+  ordering oracle, three 65,536-byte maximum rows and eight directed refusals. No novel-primitive
+  or compression-ratio claim is made for this reference alone.
+- `lexical_split_reference.hpp` and its test retain the exact older lexical incumbent and
+  separately encode bounded dictionary and token rows with fixed restart alternatives. In an
+  earlier strict and sanitized exploratory run, 16 authored rows took 18,129 complete raw-baseline bytes,
+  an older complete lexical incumbent of 6,173 bytes, and a selected 5,359 bytes (nine wins,
+  seven ties); all 240 complete offered frames were cold-restored. Separately, twelve frozen
+  4 KiB natural windows had 31,569 complete incumbent bytes and twelve ties: this experiment
+  did not improve that natural cohort.
+- `blocksort_group.hpp`, `rank_remap_group.hpp` and their separate tests retain the previous
+  original lexical and phrase references. The earlier exact exploratory twelve-window natural
+  comparison (49,152 logical bytes, one complete group) measured 30,992 bytes for the strongest
+  earlier shared lexical/phrase incumbent, 17,455 for R2 block-sort, and 16,773 for R3 rank
+  remap, with every offered representation cold-restored. The R3 result saves 14,219 bytes
+  (45.88%) against that earlier original incumbent, not against established codecs. The same
+  windows in one complete stream measured 15,232 bytes for XZ 9e with a 1 MiB dictionary and
+  15,495 for Zstandard 19; both are smaller than R3 here. Entire-group and separately decodable
+  rows do not have equivalent random access. These are exploratory cohort-specific comparisons,
+  not a held-out, novelty, speed, memory, GPU, archive-method, retail or default claim.
+
+The standalone research-only CMake project is not included by the product build. Configure it
+with `cmake -S tools/research/original_codec_reference -B <owned-output-directory>`, build and
+use CTest in that owned build tree. Its four default tests need no natural source files. The
+group and rank-remap test executables separately admit the exact literal `--fixed-cohort`
+argument only for the historical experiment: the caller must first admit the twelve exact
+private 4 KiB source identities and rights in an owned working directory containing
+`input/role-01.bin` through `input/role-12.bin`. Neither those private bodies nor generated
+frames are distributed. The final eleven formatted source roles were independently checked for
+lexical identity, anchored comments, fixed directives and byte-identical formatting idempotence.
+A separate fresh strict and ASan/UBSan direct regression completed 34 commands: ten fresh
+translation units, 72 ordered project dependencies, eight links, eight default synthetic runs,
+four explicit fixed-cohort runs and four invalid-argument refusals. All expected outputs matched
+byte-for-byte across the two profiles. The separate standalone CMake/CTest execution remains
+unassessed here; no local CMake tool was available in that direct regression.
+
+
 These experiments use no new supplier codec, model or external training-data dependency. Published test/source identity does not establish product or release qualification. First-published owner-owned original expression is scoped only by the separate notice in [LICENSING.md](../../../LICENSING.md). No existing product dependency, application license, independent grant, method ID, CMake target or release policy changes here.

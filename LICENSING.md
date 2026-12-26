@@ -499,3 +499,16 @@ Only the copyrightable newly authored original expression owned by Efstratios Mi
 ### Original stock SDK terms lexical census research
 
 The original Flitz-authored portions of `tools/native_qualification/observe_stock_sdk_terms_census.ps1` and `.github/workflows/msix-stock-sdk-terms-census.yml` are expressly designated under the Flitz Noncommercial License 1.0 in `LICENSES/Flitz-Noncommercial-1.0.txt`, subject to this document's existing scope and commercial-license requirements. Their authored synthetic controls and bounded inert lexical observations do not adopt, redistribute, relicense, or interpret Microsoft's SDK, installed RTF terms, notices, managed stock command modules, runner software, or package tooling. No SDK governing-terms match, redistribution permission, package-tool use authorization, product status, Store submission, or third-party rights determination is established. Prior grants, applicable upstream terms, and all unrelated rights remain unchanged.
+
+## Original bounded block-sort research
+
+- The newly introduced standalone block-sort, lexical-split, shared lexical and phrase
+  reference source and tests in `tools/research/original_codec_reference/` and their
+  original standalone CMake/test documentation express original, separately scoped
+  research. The notice applies only to owner-owned original expression in those newly
+  introduced roles. The previously tracked reference and core rANS donors, historical
+  independent grants and third-party material retain their existing rights and notices.
+  The known mathematical transforms and interoperable concepts are not asserted to be
+  newly invented or exclusively owned. These experimental formats are not a product
+  archive method, shipping dependency or default. Private historical source windows
+  and generated frames are not distributed.
