@@ -914,3 +914,7 @@ hosted image terms, and the underlying Windows and .NET interfaces remain unaffe
 The separate diagnostic does not relax the earlier strict protection gate, observe child
 or file bodies, establish native identity or effective access, invoke a compiler or loader,
 or establish technical, commercial, signing or Store package authority.
+
+### Original Semgrep stock-before diagnostic
+
+Only newly authored, copyrightable original expression owned by Efstratios Mitridis in the finite stock-before diagnostic additions to `tools/semgrep_active_wcmatch_bootstrap.py` and corresponding exact source-binding changes to `.github/workflows/security-code-scanning.yml` is designated under `LICENSES/Flitz-Noncommercial-1.0.txt`, to the extent the project owner holds the applicable rights. Existing source and grants, Semgrep, Python, wheel, dependency and other third-party terms remain unaffected. The diagnostic does not relax stock admission, modify scan rules, suppress or dismiss findings, authorize supplier acquisition, activate/install a candidate, or establish commercial distribution, signing or Store authority.

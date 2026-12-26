@@ -113,6 +113,8 @@ SOURCE_CAP = 131072
 ARCHIVE_CAP = 262144
 ARCHIVE_PIN = (41257, "aa6ad302f1690708b949a21e5c3c1b1f8c2702e2b84b181fcc6be7d31e99c8d0")
 PHASE = "bootstrap"
+STOCK_DETAIL = "unentered"
+STOCK_ORDINAL = -1
 STICKY = False
 AUDIT_PROBE_COUNT = 0
 FORBIDDEN = frozenset(
@@ -264,8 +266,12 @@ def protected_parent(path):
 
 
 def protected_file(path, deadline):
+    global STOCK_DETAIL
+    STOCK_DETAIL = "file-path"
     need(path.is_relative_to(Path("/usr")) and path.resolve(strict=True) == path)
+    STOCK_DETAIL = "file-parent"
     protected_parent(path.parent)
+    STOCK_DETAIL = "file-admission"
     row = path.lstat()
     need(
         stat.S_ISREG(row.st_mode)
@@ -274,19 +280,23 @@ def protected_file(path, deadline):
         and not row.st_mode & 0o7022
         and ((path == EMPTY_INIT and row.st_size == 0) or (path != EMPTY_INIT and 0 < row.st_size <= STOCK_CAP))
     )
+    STOCK_DETAIL = "file-open"
     expected = mark(row)
     digest = hashlib.sha256()
     count = 0
     fd = os.open(path, READ_FLAGS)
     with os.fdopen(fd, "rb") as stream:
         need(mark(os.fstat(stream.fileno())) == expected)
+        STOCK_DETAIL = "file-body"
         while count < row.st_size:
             live(deadline)
             data = stream.read(min(65536, row.st_size - count))
             need(type(data) is bytes and 0 < len(data) <= row.st_size - count)
             count += len(data)
             digest.update(data)
+        STOCK_DETAIL = "file-eof-close"
         need(stream.read(1) == b"" and mark(os.fstat(stream.fileno())) == expected)
+    STOCK_DETAIL = "file-repeat"
     need(mark(path.lstat()) == expected)
     observed = digest.hexdigest()
     need(path != EMPTY_INIT or observed == EMPTY_SHA)
@@ -294,7 +304,11 @@ def protected_file(path, deadline):
 
 
 def stock_snapshot(stage, deadline):
+    global STOCK_DETAIL, STOCK_ORDINAL
+    STOCK_ORDINAL = -1
+    STOCK_DETAIL = "boundary-repeat"
     boundary(stage)
+    STOCK_DETAIL = "preloaded-roster"
     need(
         len(PRELOADED) == 17
         and len({name for name, module in PRELOADED}) == 17
@@ -303,11 +317,13 @@ def stock_snapshot(stage, deadline):
             for name, module in PRELOADED
         )
     )
+    STOCK_DETAIL = "path-roster"
     paths = {PYTHON}
     for path in map(Path, sys.path):
         protected_parent(path.parent if path.suffix == ".zip" else path)
         if path.suffix == ".zip" and os.path.lexists(path):
             paths.add(path)
+    STOCK_DETAIL = "module-roster"
     for name, module in tuple(sys.modules.items()):
         if name in MODULES:
             continue
@@ -322,6 +338,7 @@ def stock_snapshot(stage, deadline):
             need(len(locations) <= 16)
             for location in locations:
                 protected_parent(Path(location).resolve(strict=True))
+    STOCK_DETAIL = "map-roster"
     with Path("/proc/self/maps").open("rb") as stream:
         maps = stream.read(MIB + 1)
     need(len(maps) <= MIB)
@@ -331,11 +348,14 @@ def stock_snapshot(stage, deadline):
             path = Path(parts[5])
             need(path.is_absolute() and not parts[5].endswith(" (deleted)"))
             paths.add(path.resolve(strict=True))
+    STOCK_DETAIL = "file-roster"
     need(EMPTY_INIT in paths and 1 <= len(paths) <= 256)
     result = {}
     total = 0
-    for path in sorted(paths):
+    for ordinal, path in enumerate(sorted(paths)):
+        STOCK_ORDINAL = ordinal
         row = protected_file(path, deadline)
+        STOCK_DETAIL = "file-total"
         total += row[0][6]
         need(total <= 160 * MIB)
         result[str(path)] = row
@@ -735,7 +755,7 @@ def import_repeat(actor, importer, path, cached, module_names, hooks):
 
 
 def main():
-    global PHASE
+    global PHASE, STOCK_DETAIL, STOCK_ORDINAL
     need(len(sys.argv) == 4 and sys.argv[0] == "-")
     stage = Path(sys.argv[1])
     extent = int(sys.argv[2])
@@ -758,7 +778,10 @@ def main():
     fd_roster({0, 1, 2})
     PHASE = "stock-before"
     before = stock_snapshot(stage, deadline)
+    STOCK_ORDINAL = -1
+    STOCK_DETAIL = "cache-roster"
     cached = stock_cache()
+    STOCK_DETAIL = "candidate-absence"
     module_names = set(sys.modules)
     need(not MODULES & module_names)
     pins = ((ACTOR_LEAF, extent, expected),) + SOURCE
@@ -1039,5 +1062,28 @@ except BaseException:
         "complete",
     }
     phase = PHASE if PHASE in labels else "internal"
+    if phase == "stock-before":
+        fixed_details = {
+            "unentered",
+            "boundary-repeat",
+            "preloaded-roster",
+            "path-roster",
+            "module-roster",
+            "map-roster",
+            "file-roster",
+            "file-path",
+            "file-parent",
+            "file-admission",
+            "file-open",
+            "file-body",
+            "file-eof-close",
+            "file-repeat",
+            "file-total",
+            "cache-roster",
+            "candidate-absence",
+        }
+        detail = STOCK_DETAIL if STOCK_DETAIL in fixed_details else "unclassified"
+        ordinal = STOCK_ORDINAL if type(STOCK_ORDINAL) is int and -1 <= STOCK_ORDINAL < 256 else -1
+        phase += "-" + detail + "-" + str(ordinal)
     print("FLITZ_SEMGREP_ACTIVE_MINIMAL_HELD_R3 HOLD phase=" + phase + " successor=NO", flush=True)
     raise SystemExit(78) from None
