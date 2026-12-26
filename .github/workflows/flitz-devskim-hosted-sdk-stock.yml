@@ -22,7 +22,7 @@ jobs:
       github.actor == 'strmt7' &&
       github.triggering_actor == 'strmt7' &&
       github.ref == 'refs/heads/main' &&
-      github.event.before == 'cfd643fc514119973318e670a79be4a539b8b470' &&
+      github.event.before == '673759672cf088952e26ab87219f4eb89780239f' &&
       github.event.after == github.sha
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -55,7 +55,7 @@ jobs:
           "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
           "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/flitz-devskim-hosted-sdk-stock.yml@refs/heads/main &&
           "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
-          "$EXPECTED_PARENT" == cfd643fc514119973318e670a79be4a539b8b470 ]] || hold provider
+          "$EXPECTED_PARENT" == 673759672cf088952e26ab87219f4eb89780239f ]] || hold provider
           protected(){
           local p="$1" u m n
           [[ "$p" == /usr/* && -f "$p" && ! -L "$p" ]] || hold stock
@@ -109,7 +109,7 @@ jobs:
           MIB=1024**2
           MAX_BYTES=512*MIB
           PYTHON=Path("/usr/bin/python3.14")
-          EMPTY_INIT=Path("/usr/lib/python3.14/urllib/__init__.py")
+          _a2=Path("/usr/lib/python3.14/urllib/__init__.py")
           DOTNET_ROOTS=(Path("/usr/lib/dotnet"),Path("/usr/share/dotnet"))
           EMPTY_SHA="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
           STOCK_PATH=["/usr/lib/python314.zip","/usr/lib/python3.14","/usr/lib/python3.14/lib-dynload"]
@@ -121,12 +121,12 @@ jobs:
           HOST="builds.dotnet.microsoft.com"
           ROLE="dotnet-sdk-10.0.405-linux-x64.tar.gz"
           REQUEST_PATH="/dotnet/Sdk/10.0.405/"+ROLE
-          EXPECTED=("04194d97c08e371b9a91fa0617ad23dc6b228d3f7c776201c01af1433d569f95f"
+          _a8=("04194d97c08e371b9a91fa0617ad23dc6b228d3f7c776201c01af1433d569f95f"
                     "3f30c88c6617c3bbc70f54eb8b4c4333a8b02bdb3ec80fb684dce54e2a37da5")
           PH="startup"
           FD_SEEN={}
-          FD_RETIRED={}
-          STICKY=False
+          _a4={}
+          _a5=False
           PROBE=0
           class Hold(ValueError):
               """Fixed refusal."""
@@ -170,7 +170,7 @@ jobs:
                       need(len(names)<1)
                       names.append(entry.name)
               need(names==[str(os.getpid())])
-          def fd_roster(exp):
+          def _a9(exp):
               need(len(exp)<=18)
               names=[]
               with os.scandir("/proc/self/fd")as it:
@@ -212,10 +212,10 @@ jobs:
               need(stat.S_ISREG(row.st_mode)and row.st_uid==row.st_gid==0 and row.st_nlink==1
                    and not row.st_mode&0o7022 and not access(path,os.W_OK)
                    and 0<=row.st_size<=budget
-                   and((path==EMPTY_INIT and row.st_size==0)
-                        or(path!=EMPTY_INIT and 0<row.st_size<=64*MIB)))
+                   and((path==_a2 and row.st_size==0)
+                        or(path!=_a2 and 0<row.st_size<=64*MIB)))
               exp=mark(row)
-              digest=hashlib.sha256()
+              _a0=hashlib.sha256()
               rem=row.st_size
               fd=os.open(path,os.O_RDONLY|os.O_CLOEXEC|os.O_NOFOLLOW|os.O_NONBLOCK)
               try:
@@ -224,17 +224,17 @@ jobs:
                       need(time.monotonic()<dl)
                       data=os.read(fd,min(65536,rem))
                       need(type(data)is bytes and 0<len(data)<=rem)
-                      digest.update(data)
+                      _a0.update(data)
                       rem-=len(data)
                   need(os.read(fd,1)==b"" and mark(os.fstat(fd))==exp==mark(path.lstat()))
               finally:
                   os.close(fd)
-              need(closed_fd(fd)and mark(path.lstat())==exp)
+              need(_a11(fd)and mark(path.lstat())==exp)
               for parent,original in parents.items():
                   row=parent.lstat()
                   need(mark(row)==original and dir_ok(row,parent))
-              observed=digest.hexdigest()
-              need(path!=EMPTY_INIT or observed==EMPTY_SHA)
+              observed=_a0.hexdigest()
+              need(path!=_a2 or observed==EMPTY_SHA)
               return exp,observed
           def snapshot(dl):
               global PH
@@ -253,7 +253,7 @@ jobs:
                   if len(fields)==6 and not fields[5].startswith("["):
                       need(not fields[5].endswith(" (deleted)"))
                       paths.add(spath(Path(fields[5])))
-              need(EMPTY_INIT in paths and 1<=len(paths)<=192)
+              need(_a2 in paths and 1<=len(paths)<=192)
               result={}
               total=0
               for path in sorted(paths):
@@ -262,11 +262,11 @@ jobs:
                   need(total<=160*MIB)
                   result[str(path)]=row
               return result
-          def closed_fd(fd):
+          def _a11(fd):
               try:fcntl.fcntl(fd,fcntl.F_GETFD)
               except OSError as e:return e.errno==errno.EBADF
               return False
-          def retire_inherited():
+          def _a10():
               names=[]
               with os.scandir("/proc/self/fd")as rows:
                   for row in rows:
@@ -287,11 +287,11 @@ jobs:
                       key=labels.get(kind,"OTHER")+("-CLOEXEC" if flags&fcntl.FD_CLOEXEC else "-INHERITED")
                       FD_SEEN[key]=FD_SEEN.get(key,0)+1
                       need(flags in(0,fcntl.FD_CLOEXEC)and kind in(stat.S_IFREG,stat.S_IFDIR,stat.S_IFIFO,stat.S_IFCHR))
-                      os.close(fd);need(closed_fd(fd))
-                      FD_RETIRED[key]=FD_RETIRED.get(key,0)+1
+                      os.close(fd);need(_a11(fd))
+                      _a4[key]=_a4.get(key,0)+1
               need(live=={0,1,2}and vanished<=1)
-              fd_roster({0,1,2})
-          def header_length(status,version,headers,declared,chunked):
+              _a9({0,1,2})
+          def _a1(status,version,headers,declared,chunked):
               need(type(status)is int and status==200 and type(version)is int and version==11
                    and type(headers)is list and 1<=len(headers)<=64 and type(chunked)is bool and not chunked)
               table={};size=0
@@ -312,8 +312,8 @@ jobs:
               return n
           def controls():
               good=[("Content-Length","7"),("Content-Type","application/octet-stream")]
-              need(header_length(200,11,good,7,False)==7
-                   and header_length(200,11,good+[("Content-Encoding","identity")],7,False)==7)
+              need(_a1(200,11,good,7,False)==7
+                   and _a1(200,11,good+[("Content-Encoding","identity")],7,False)==7)
               bad=(
                   (307,11,good,7,False),(301,11,good,7,False),(200,10,good,7,False),
                   (200,11,good[1:],7,False),(200,11,good+[("Content-Length","7")],7,False),
@@ -331,7 +331,7 @@ jobs:
               )
               for row in bad:
                   try:
-                      header_length(*row)
+                      _a1(*row)
                   except Hold:
                       continue
                   raise Hold()
@@ -339,7 +339,7 @@ jobs:
           def canonical(value):
               return json.dumps(value,ensure_ascii=True,sort_keys=True,separators=(",",":")).encode("ascii")
           def audit(event,args):
-              global STICKY,PROBE
+              global _a5,PROBE
               if event=="flitz.sdk_stock.audit_probe":
                   need(type(args)is tuple and len(args)==2 and type(args[0])is str and args[0]=="fixed"
                        and type(args[1])is int and args[1]==1 and PROBE==0)
@@ -352,7 +352,7 @@ jobs:
                   bad=bad or len(args)!=3 or type(args[2])is not int or bool(args[2]&(
                       os.O_WRONLY|os.O_RDWR|os.O_CREAT|os.O_APPEND|os.O_TRUNC))
               if bad:
-                  STICKY=True
+                  _a5=True
                   raise Hold()
           def ancestry(path):
               out={}
@@ -391,24 +391,29 @@ jobs:
               need(type(ca)is bytes and 0<len(ca)<=2*MIB
                    and ca.count(b"-----BEGIN CERTIFICATE-----")==ca.count(b"-----END CERTIFICATE-----")>0)
               PH="t1";s=ca.decode("ascii","strict")
-              PH="t2";context=ssl.create_default_context(cadata=s)
-              PH="t3";need(context.verify_mode==ssl.CERT_REQUIRED and context.check_hostname
-                   and context.minimum_version>=ssl.TLSVersion.TLSv1_2)
-              PH="t4";stats=context.cert_store_stats()
+              PH="t2";_a6=ssl.create_default_context(cadata=s)
+              PH="v";v=_a6.verify_mode
+              PH="v0" if v==ssl.CERT_NONE else "v1" if v==ssl.CERT_OPTIONAL else "v2" if v==ssl.CERT_REQUIRED else "vx"
+              need(v==ssl.CERT_REQUIRED)
+              PH="h";h=_a6.check_hostname;PH="h1" if h is True else "h0" if h is False else "hx";need(h)
+              PH="m";m=_a6.minimum_version;T=ssl.TLSVersion.TLSv1_2
+              PH="ms" if m==ssl.TLSVersion.MINIMUM_SUPPORTED else "ml" if m<T else "me" if m==T else "mh" if m>T else "mx"
+              need(m>=T)
+              PH="t4";stats=_a6.cert_store_stats()
               PH="t5";need(type(stats)is dict and set(stats)=={"x509","crl","x509_ca"}
                    and all(type(n)is int and 0<=n<=4096 for n in stats.values())and stats["x509_ca"]>0)
               PH=p;return stats
-          def stable(stock,special):
-              rows=[[p,m[6],digest]for p,(m,digest)in stock.items()]
-              rows.extend([str(p),m[6],digest]for p,m,digest in special)
+          def stable(stock,_a3):
+              rows=[[p,m[6],_a0]for p,(m,_a0)in stock.items()]
+              rows.extend([str(p),m[6],_a0]for p,m,_a0 in _a3)
               rows.sort()
               need(len({p for p,_,_ in rows})==len(rows))
               return hashlib.sha256(canonical(rows)).hexdigest()
           def main():
               global PH
-              owned={0,1,2};retire=[];special=[];stock=None;close=False;okrow=None
+              owned={0,1,2};retire=[];_a3=[];stock=None;close=False;okrow=None
               try:
-                  boundary();PH="startup-fds";retire_inherited()
+                  boundary();PH="startup-fds";_a10()
                   PH="limits"
                   for role,cap in((resource.RLIMIT_AS,512*MIB),(resource.RLIMIT_CPU,45),
                                    (resource.RLIMIT_NOFILE,64),(resource.RLIMIT_FSIZE,512*1024),(resource.RLIMIT_CORE,0)):
@@ -417,7 +422,7 @@ jobs:
                       resource.setrlimit(role,(n,n));need(resource.getrlimit(role)==(n,n))
                   dl=time.monotonic()+120
                   PH="audit-registration";sys.addaudithook(audit);sys.audit("flitz.sdk_stock.audit_probe","fixed",1)
-                  need(PROBE==1 and not STICKY)
+                  need(PROBE==1 and not _a5)
                   def take(fd):
                       need(fd>=3 and fd not in owned)
                       owned.add(fd);retire.append(fd)
@@ -428,54 +433,54 @@ jobs:
                   bm=os.fstat(basefd)
                   need((bm.st_dev,bm.st_ino,bm.st_mode,bm.st_uid,bm.st_gid)==base[BASE])
                   PH="special-stock"
-                  identities=set()
+                  _a7=set()
                   for p,cap in SPECIAL:
                       anc=ancestry(p);need(p.resolve(strict=True)==p)
                       m=mark(p.lstat())
                       need(stat.S_ISREG(m[2])and m[3:5]==(0,0)and m[5]==1 and not m[2]&0o7022
-                           and not access(p,os.W_OK)and 0<m[6]<=cap and m[:2]not in identities)
+                           and not access(p,os.W_OK)and 0<m[6]<=cap and m[:2]not in _a7)
                       fd=take(os.open(p,os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC|os.O_NONBLOCK))
-                      identities.add(m[:2]);digest,raw=held_hash(fd,p,m,dl);anc_repeat(anc)
-                      special.append((p,fd,m,anc,digest,raw))
-                  fd_roster(owned)
+                      _a7.add(m[:2]);_a0,raw=held_hash(fd,p,m,dl);anc_repeat(anc)
+                      _a3.append((p,fd,m,anc,_a0,raw))
+                  _a9(owned)
                   PH="t"
-                  ca=special[0][5];stats=tls_context(ca)
+                  ca=_a3[0][5];stats=tls_context(ca)
                   PH="stock-before";stock=snapshot(dl)
                   required={str(PYTHON),"/usr/lib/python3.14/ssl.py","/usr/lib/python3.14/http/client.py",
                             "/usr/lib/python3.14/lib-dynload/_ssl.cpython-314-x86_64-linux-gnu.so"}
                   need(required<=set(stock)
                        and sys.modules.get("ssl")is ssl and sys.modules.get("http.client")is http.client)
                   PH="controls";need(controls()==19 and tls_context(ca)==stats)
-                  PH="stock-repeat";need(snapshot(dl)==stock and PROBE==1 and not STICKY)
-                  for p,fd,m,anc,digest,raw in special:
-                      need(held_hash(fd,p,m,dl)==(digest,raw));anc_repeat(anc)
+                  PH="stock-repeat";need(snapshot(dl)==stock and PROBE==1 and not _a5)
+                  for p,fd,m,anc,_a0,raw in _a3:
+                      need(held_hash(fd,p,m,dl)==(_a0,raw));anc_repeat(anc)
                   bm=os.fstat(basefd)
                   need(base_marks()==base and(bm.st_dev,bm.st_ino,bm.st_mode,bm.st_uid,bm.st_gid)==base[BASE])
-                  fd_roster(owned)
-                  body=stable(stock,[(p,m,digest)for p,_,m,_,digest,_ in special])
+                  _a9(owned)
+                  body=stable(stock,[(p,m,_a0)for p,_,m,_,_a0,_ in _a3])
                   physical=hashlib.sha256(canonical(stock)).hexdigest()
                   okrow={"stockFiles":len(stock),"stockBytes":sum(m[6]for m,_ in stock.values()),
                             "stableStockSHA256":body,"physicalStockSHA256":physical,
-                            "special":[{"role":role,"bytes":m[6],"sha256":digest}
-                                       for role,(_,_,m,_,digest,_)in zip(("CA","LOADER_CACHE","OPENSSL_CONFIG"),special,strict=True)],
+                            "special":[{"role":role,"bytes":m[6],"sha256":_a0}
+                                       for role,(_,_,m,_,_a0,_)in zip(("CA","LOADER_CACHE","OPENSSL_CONFIG"),_a3,strict=True)],
                             "caStats":stats,"opensslVersion":list(ssl.OPENSSL_VERSION_INFO),"controls":19,"baseRepeat":True}
-                  need(time.monotonic()<dl and PROBE==1 and not STICKY)
+                  need(time.monotonic()<dl and PROBE==1 and not _a5)
               except Exception:okrow=None
               finally:
                   close=True
                   for fd in reversed(retire):
                       owned.discard(fd)
-                      try:os.close(fd);need(closed_fd(fd))
+                      try:os.close(fd);need(_a11(fd))
                       except(Hold,OSError):close=False
-                  try:fd_roster({0,1,2})
+                  try:_a9({0,1,2})
                   except(Hold,OSError):close=False
                   close=close and owned=={0,1,2}
-              if not close or STICKY:okrow=None
+              if not close or _a5:okrow=None
               r={"state":"STOCK_PREFLIGHT_OBSERVED" if okrow is not None else "HOLD",
                  "phase":"complete" if okrow is not None else PH,"stock":okrow,
                  "stockRepeat":okrow is not None,"knownLocalClose":close,
-                 "auditProbe":PROBE,"fdClasses":FD_SEEN,"fdRetired":FD_RETIRED,
-                 "publisherSHA512":EXPECTED,"requestEntered":False,"headersAccepted":False,
+                 "auditProbe":PROBE,"fdClasses":FD_SEEN,"fdRetired":_a4,
+                 "publisherSHA512":_a8,"requestEntered":False,"headersAccepted":False,
                  "created":False,"transfer":0,"sdkBody":"NO","sdkExecute":"NO","network":"NO",
                  "rights":"UNASSESSED","loaderAuthority":"UNASSESSED","successor":"NO"}
               print("FLITZ_DEVSKIM_HOSTED_SDK_T1_STOCK_R1 "+json.dumps(r,sort_keys=True,separators=(",",":"),ensure_ascii=True),flush=True)
