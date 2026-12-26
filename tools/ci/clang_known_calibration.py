@@ -516,15 +516,21 @@ def command(args, work, env, label, deadline):
 
 
 PULSE_REPO = "strmt7/FlitzZip"
-PULSE_BEFORE = "f44c7350904c9cdc1449f94e664b984fa1f3cc83"
-PULSE_BEFORE_TREE = "36864d6bc15bf42f78e85807cf3efccd7aa49629"
+PULSE_BEFORE = "02821dd4eaaaaddef6db0963fe60266bb406dcde"
+PULSE_BEFORE_TREE = "ac8aec6bc6b82addb817f5afedd0404dd03ba406"
 PULSE_PATHS = (
     ".github/workflows/clang-zip-linux-cpu.yml",
+    "tools/ci/clang_cmake_roster.py",
+    "tools/ci/clang_compile_admission.py",
     "tools/ci/clang_known_calibration.py",
     "tools/ci/clang_zip_linux_cpu.py",
     "tools/ci/test_clang_zip_cpu.py",
 )
 PULSE_CAP = 4 * MIB
+# Git 2.56.1 object-file.c index_core reads small regular inputs; larger
+# files use mmap and do not provide the required shared-offset observation.
+PULSE_COMMIT_READ_CAP = 32 * 1024
+
 
 def pulse_context(environment, head):
     if environment.get("GITHUB_EVENT_NAME") == "workflow_dispatch":
@@ -615,16 +621,25 @@ def pulse_event(raw, head, before):
     return {"head": head, "before": before, "commits": 1}
 
 
-def pulse_native_commit(raw):
-    need(type(raw) is bytes and 0 < len(raw) <= PULSE_CAP, "pulse commit identity")
-    return hashlib.sha1(b"commit " + str(len(raw)).encode("ascii") + b"\0" + raw, usedforsecurity=False).hexdigest()
+def pulse_commit_observation(raw, native):
+    # The native ID is measured by fixed stock Git, not computed with an
+    # application digest. A separate strong digest binds the exact raw input.
+    need(
+        type(raw) is bytes
+        and 0 < len(raw) <= PULSE_COMMIT_READ_CAP
+        and type(native) is str
+        and re.fullmatch(r"[a-f0-9]{40}", native) is not None,
+        "pulse commit identity",
+    )
+    return {"native": native, "bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
 
 
 def pulse_header(raw):
     header, separator, _message = raw.partition(b"\n\n")
     rows = header.split(b"\n")
-    need(separator == b"\n\n" and len(rows) >= 2 and re.fullmatch(rb"tree [a-f0-9]{40}", rows[0]),
-         "pulse commit header")
+    need(
+        separator == b"\n\n" and len(rows) >= 2 and re.fullmatch(rb"tree [a-f0-9]{40}", rows[0]), "pulse commit header"
+    )
     parents = []
     for row in rows[1:]:
         if not row.startswith(b"parent "):
@@ -638,9 +653,13 @@ def pulse_header(raw):
     return rows[0][5:].decode("ascii"), parents
 
 
-def pulse_join(current, previous, head, before, previous_tree, changed):
+def pulse_join(current, previous, head, before, previous_tree, changed, current_native, previous_native):
     need(
-        pulse_native_commit(current) == head and pulse_native_commit(previous) == before and head != before,
+        type(current_native) is dict
+        and type(previous_native) is dict
+        and pulse_commit_observation(current, head) == current_native
+        and pulse_commit_observation(previous, before) == previous_native
+        and head != before,
         "pulse commit identity",
     )
     tree, parents = pulse_header(current)
@@ -658,8 +677,14 @@ def pulse_join(current, previous, head, before, previous_tree, changed):
 
 def pulse_stamp(info):
     return (
-        info.st_dev, info.st_ino, info.st_size, info.st_mode, info.st_uid, info.st_nlink,
-        info.st_mtime_ns, info.st_ctime_ns,
+        info.st_dev,
+        info.st_ino,
+        info.st_size,
+        info.st_mode,
+        info.st_uid,
+        info.st_nlink,
+        info.st_mtime_ns,
+        info.st_ctime_ns,
     )
 
 
@@ -698,10 +723,26 @@ def pulse_limits():
     resource.setrlimit(resource.RLIMIT_CPU, (30, 30))
 
 
-def pulse_git(git, args, workspace, home, work, label):
+def pulse_git(git, args, workspace, home, work, label, commit_input=None):
+    if commit_input is not None:
+        need(
+            label in ("current-native", "previous-native")
+            and args == ["hash-object", "-t", "commit", "--stdin", "--no-filters"]
+            and type(commit_input) is bytes
+            and 0 < len(commit_input) <= PULSE_COMMIT_READ_CAP,
+            "pulse commit identity",
+        )
+    else:
+        need(label not in ("current-native", "previous-native"), "pulse commit identity")
     argv = [
-        str(git), "-c", "core.hooksPath=/dev/null", "-c", "protocol.allow=never",
-        "--no-replace-objects", "--no-optional-locks", *args,
+        str(git),
+        "-c",
+        "core.hooksPath=/dev/null",
+        "-c",
+        "protocol.allow=never",
+        "--no-replace-objects",
+        "--no-optional-locks",
+        *args,
     ]
     env = {
         "PATH": "/usr/bin:/bin",
@@ -716,13 +757,56 @@ def pulse_git(git, args, workspace, home, work, label):
         "GIT_NO_LAZY_FETCH": "1",
         "GIT_TERMINAL_PROMPT": "0",
     }
+    if commit_input is not None:
+        # Fixed current-directory repository is allowed; never discover any
+        # parent repository for this read-only native hash operation.
+        env["GIT_CEILING_DIRECTORIES"] = str(workspace.parent)
     out, err = work / (label + ".stdout"), work / (label + ".stderr")
     rc = None
     natural = True
-    with out.open("xb") as stdout, err.open("xb") as stderr:
+    with contextlib.ExitStack() as stack:
+        stdout = stack.enter_context(out.open("xb"))
+        stderr = stack.enter_context(err.open("xb"))
+        stdin = subprocess.DEVNULL
+        if commit_input is not None:
+            source = work / ("current.stdout" if label == "current-native" else "previous.stdout")
+            info = source.lstat()
+            stamp = pulse_stamp(info)
+            need(
+                source.resolve(strict=True) == source
+                and stat.S_ISREG(info.st_mode)
+                and info.st_uid == os.geteuid()
+                and not info.st_mode & 0o022
+                and info.st_nlink == 1
+                and info.st_size == len(commit_input),
+                "pulse file custody",
+            )
+            # Unbuffered FileIO shares the actual kernel offset with Git stdin.
+            held = stack.enter_context(
+                os.fdopen(os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb", buffering=0)
+            )
+            need(
+                pulse_stamp(os.fstat(held.fileno())) == stamp
+                and held.read(len(commit_input) + 1) == commit_input
+                and pulse_stamp(os.fstat(held.fileno())) == stamp
+                and pulse_stamp(source.lstat()) == stamp,
+                "pulse file custody",
+            )
+            need(
+                held.seek(0) == 0 and os.lseek(held.fileno(), 0, os.SEEK_CUR) == 0,
+                "pulse file custody",
+            )
+            stdin = held
         proc = subprocess.Popen(
-            argv, cwd=workspace, env=env, stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr,
-            close_fds=True, start_new_session=True, preexec_fn=pulse_limits,
+            argv,
+            cwd=workspace,
+            env=env,
+            stdin=stdin,
+            stdout=stdout,
+            stderr=stderr,
+            close_fds=True,
+            start_new_session=True,
+            preexec_fn=pulse_limits,
         )
         try:
             rc = proc.wait(timeout=45)
@@ -733,12 +817,30 @@ def pulse_git(git, args, workspace, home, work, label):
                     os.killpg(proc.pid, signal.SIGKILL)
             rc = proc.wait(timeout=10)
         need(rc is not None and retired(proc.pid), "pulse process")
+        if commit_input is not None:
+            need(
+                pulse_stamp(os.fstat(held.fileno())) == stamp
+                and os.lseek(held.fileno(), 0, os.SEEK_CUR) == len(commit_input)
+                and held.seek(0) == 0
+                and held.read(len(commit_input) + 1) == commit_input
+                and pulse_stamp(os.fstat(held.fileno())) == stamp
+                and pulse_stamp(source.lstat()) == stamp,
+                "pulse file custody",
+            )
     need(natural and rc == 0, "pulse process")
     raw, _stdout_stamp = pulse_read(out, PULSE_CAP)
     errors, _stderr_stamp = pulse_read(err, PULSE_CAP)
     need(not errors, "pulse process")
-    return raw, {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest(), "rc": 0, "stderr_bytes": 0,
-                 "retired": True}
+    record = {
+        "bytes": len(raw),
+        "sha256": hashlib.sha256(raw).hexdigest(),
+        "rc": 0,
+        "stderr_bytes": 0,
+        "retired": True,
+    }
+    if commit_input is not None:
+        record["input"] = {"bytes": len(commit_input), "sha256": hashlib.sha256(commit_input).hexdigest()}
+    return raw, record
 
 
 def pulse_admission(environment, workspace, temporary, head):
@@ -765,28 +867,55 @@ def pulse_admission(environment, workspace, temporary, head):
     home.mkdir(mode=0o700)
     receipts = []
 
-    def one(label, args):
-        raw, row = pulse_git(git, args, workspace, home, work, label)
+    def one(label, args, commit_input=None):
+        raw, row = pulse_git(git, args, workspace, home, work, label, commit_input)
         receipts.append(row)
         return raw
 
     need(one("head", ["rev-parse", "--verify", "HEAD"]) == (head + "\n").encode("ascii"), "pulse commit identity")
     current = one("current", ["cat-file", "commit", head])
     previous = one("previous", ["cat-file", "commit", PULSE_BEFORE])
-    changed = one("changed", [
-        "diff-tree", "--no-commit-id", "--name-only", "-z", "-r", "--no-renames", "--no-ext-diff",
-        "--no-textconv", PULSE_BEFORE, head,
-    ])
-    result = pulse_join(current, previous, head, PULSE_BEFORE, PULSE_BEFORE_TREE, changed)
-    need(pulse_read(event, PULSE_CAP) == (event_raw, event_stamp) and pulse_git_pin(git) == git_pin
-         and len(receipts) == 4, "pulse file custody")
+    changed = one(
+        "changed",
+        [
+            "diff-tree",
+            "--no-commit-id",
+            "--name-only",
+            "-z",
+            "-r",
+            "--no-renames",
+            "--no-ext-diff",
+            "--no-textconv",
+            PULSE_BEFORE,
+            head,
+        ],
+    )
+    fixed_hash = ["hash-object", "-t", "commit", "--stdin", "--no-filters"]
+    current_id = one("current-native", fixed_hash, current)
+    previous_id = one("previous-native", fixed_hash, previous)
+    need(
+        current_id == (head + "\n").encode("ascii") and previous_id == (PULSE_BEFORE + "\n").encode("ascii"),
+        "pulse commit identity",
+    )
+    current_native = pulse_commit_observation(current, current_id[:-1].decode("ascii"))
+    previous_native = pulse_commit_observation(previous, previous_id[:-1].decode("ascii"))
+    result = pulse_join(
+        current, previous, head, PULSE_BEFORE, PULSE_BEFORE_TREE, changed, current_native, previous_native
+    )
+    need(
+        pulse_read(event, PULSE_CAP) == (event_raw, event_stamp)
+        and pulse_git_pin(git) == git_pin
+        and len(receipts) == 6,
+        "pulse file custody",
+    )
     return {
-        "schema": "flitz-zip-clang-config-pulse/1",
+        "schema": "flitz-zip-clang-config-pulse/2",
         "claim": claim,
         "result": result,
         "event_sha256": hashlib.sha256(event_raw).hexdigest(),
         "git_sha256": git_pin[0],
         "commands": receipts,
+        "native_commit_inputs": {"current": current_native, "previous": previous_native},
         "selection": "off",
         "repository_coverage": "UNASSESSED",
     }

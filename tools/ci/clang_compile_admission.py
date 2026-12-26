@@ -148,11 +148,14 @@ def arguments(row):
     return result
 
 
-def admit(raw, subject):
+def admit(raw, subject, *, cmake_makefile_output=False):
     """Return inert normalized analyzer argv only; caller binds file identities/actor and executes nothing here.
     subject must be independently derived from actual selected CMake codemodel/target ownership
     and approved trusted actor, never self-asserted from the untrusted database alone.
+    Only the version-pinned Unix Makefiles caller may select top-build-relative
+    output metadata; argv -o remains working-directory-relative in every mode.
     """
+    need(type(cmake_makefile_output) is bool, "database output scope")
     need(
         type(subject) is dict
         and set(subject) == {"source_root", "build_root", "report_root", "compiler", "include_roots", "expected"},
@@ -314,8 +317,11 @@ def admit(raw, subject):
             raise ValueError("unsupported compiler argument")
         need(tuple(machine_seen) == machine, "exact configured machine flags")
         need(compile_count == 1 and actual_source == file and obj in roster and obj not in seen, "compile identity")
+        if cmake_makefile_output:
+            need(type(row.get("output")) is str and not row["output"].startswith("/"), "actual output field")
         if "output" in row:
-            need(resolve(row["output"], directory) == obj, "output identity")
+            base = build if cmake_makefile_output else directory
+            need(resolve(row["output"], base) == obj, "output identity")
         expected_role = roster[obj]
         need(file == expected_role["source"] and argv[0] == compiler[expected_role["language"]], "role mismatch")
         if standard is not None:

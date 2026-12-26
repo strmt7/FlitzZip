@@ -101,6 +101,7 @@ CONFIGURE_CLOSED_REASONS = (
     "configuration role changed",
     "database extent",
     "database grammar",
+    "database output scope",
     "database roster count",
     "database row",
     "dependency argument",
@@ -221,9 +222,7 @@ def configure_hold_marker(error):
     signatures = {role for role, _ in CONFIGURE_DIAGNOSTIC_SIGNATURES}
     allowed = signatures | {"UNASSESSED", "multiple-known-signatures", "cmake-error", "unclassified"}
     diagnostic = (
-        CONFIGURE_DIAGNOSTIC
-        if type(CONFIGURE_DIAGNOSTIC) is str and CONFIGURE_DIAGNOSTIC in allowed
-        else "UNASSESSED"
+        CONFIGURE_DIAGNOSTIC if type(CONFIGURE_DIAGNOSTIC) is str and CONFIGURE_DIAGNOSTIC in allowed else "UNASSESSED"
     )
     reason = "contract-or-shape"
     if type(error) is ValueError and len(error.args) == 1 and type(error.args[0]) is str:
@@ -449,7 +448,10 @@ def git_tree(raw):
 def git_native_object(root, env, kind, raw):
     # Standard read-only Git native object compatibility. Canonical bytes
     # independently carry SHA-256; a native Git identity is not authentication.
-    need(kind in ("blob", "tree") and type(raw) is bytes and len(raw) <= MAX_SOURCE)
+    need(
+        type(raw) is bytes
+        and ((kind in ("blob", "tree") and len(raw) <= MAX_SOURCE) or (kind == "commit" and 0 < len(raw) <= 512))
+    )
     output = git_read(root, env, ["hash-object", "-t", kind, "--stdin", "--no-filters"], 41, data=raw)
     need(re.fullmatch(rb"[a-f0-9]{40}\n", output) is not None)
     return output[:-1].decode("ascii")
