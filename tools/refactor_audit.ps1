@@ -31,8 +31,73 @@ $script:AuditFailOnFindings = $FailOnFindings
 $script:CppLiteralPattern = '\b(?:u8|u|U|L)?R"(?<Raw>[^ ()\\\r\n]{0,16})\([\s\S]*?\)\k<Raw>"|"(?:\\.|[^"\\])*"|''(?:\\.|[^''\\])*'''
 $script:AuditCanonicalSources = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 
-# Classify only the complete, archive-proven LZ4 import. Local adaptations retain
-# normal gates, and a missing or invalid proof never grants an exemption.
+# Purpose: Refuse every non-exact immutable Git-source receipt before the existing numeric classification.
+# Inputs: Trusted verifier output; the only admitted receipt identity is the pinned LZ4 v1.12.0 source relation.
+# Outputs: Returns silently for an exact primitive receipt, otherwise throws. It does not validate source bytes itself.
+function Assert-ExactImmutableGitIdentity {
+    param([object]$Identity)
+    $Expected = @('third_party/lz4/LICENSE', 'third_party/lz4/lz4.c', 'third_party/lz4/lz4.h')
+    $fields = @('schema_version', 'component', 'version', 'proof_kind', 'repository', 'tag',
+        'commit', 'root', 'tree_ledger_sha256', 'selected_ledger_sha256', 'selected_bytes',
+        'publisher_origin', 'archive_equivalent', 'local_signature_verified', 'canonical_paths',
+        'adapted_paths', 'source_sha256')
+    if ($Identity -isnot [System.Management.Automation.PSCustomObject]) {
+        throw 'Verified immutable Git import returned an unknown relation type.'
+    }
+    $actualFields = @($Identity.PSObject.Properties.Name)
+    if ($actualFields.Count -ne $fields.Count -or @($fields | Where-Object { $_ -cnotin $actualFields }).Count) {
+        throw 'Verified immutable Git import returned an unknown relation inventory.'
+    }
+    foreach ($field in @('component', 'version', 'proof_kind', 'repository', 'tag', 'commit', 'root',
+        'tree_ledger_sha256', 'selected_ledger_sha256', 'publisher_origin')) {
+        if ($Identity.PSObject.Properties[$field].Value -isnot [string]) {
+            throw 'Verified immutable Git import returned an unknown relation field type.'
+        }
+    }
+    if (($Identity.schema_version -isnot [int] -and $Identity.schema_version -isnot [long]) -or
+        $Identity.schema_version -ne 2 -or $Identity.component -cne 'lz4' -or
+        $Identity.version -cne '1.12.0' -or $Identity.proof_kind -cne 'immutable-git-source' -or
+        $Identity.repository -cne 'lz4/lz4' -or $Identity.tag -cne 'v1.12.0' -or
+        $Identity.commit -cne '36f36d0f3e59668936da3d2b3a48e85cd1613062' -or
+        $Identity.root -cne '101bba2a69186ae16d4e9cf900821f57c049a336' -or
+        $Identity.tree_ledger_sha256 -cne '8df6e98afdd6739e03462da1a81a5aeb5e20c42430c5acc48cab6d6de925a4da' -or
+        $Identity.selected_ledger_sha256 -cne 'b5ab1521d87792ad409d79ec3e89adbf6d729cd0dedf6e9d98a54081a27be459' -or
+        ($Identity.selected_bytes -isnot [int] -and $Identity.selected_bytes -isnot [long]) -or
+        $Identity.selected_bytes -ne 195517 -or
+        $Identity.publisher_origin -cne 'OFFICIAL_API_OBSERVATION_EXTERNAL_TRUST' -or
+        $Identity.archive_equivalent -isnot [bool] -or $Identity.archive_equivalent -or
+        $Identity.local_signature_verified -isnot [bool] -or $Identity.local_signature_verified -or
+        $Identity.canonical_paths -isnot [array] -or @($Identity.canonical_paths).Count -ne $Expected.Count -or
+        $Identity.adapted_paths -isnot [array] -or @($Identity.adapted_paths).Count -ne 0 -or
+        @($Identity.canonical_paths | Where-Object { $_ -isnot [string] }).Count -or
+        ($Identity.canonical_paths -join '|') -cne ($Expected -join '|')) {
+        throw 'Verified immutable Git import returned an unknown or incomplete relation.'
+    }
+    $hashes = [ordered]@{
+        'third_party/lz4/LICENSE' = '8b58c446121a109ccf32edc094bba3010a3d85e4ee3702950db55e4d3e87736c'
+        'third_party/lz4/lz4.c' = '65cbd7c7c6f5a5748ddd11696e3951c5b0552bea1487d716e330b04e3f9d55cd'
+        'third_party/lz4/lz4.h' = 'b91d321af29c09be42637a36eaecd84b23b29f7228ba063b88ef6bf1c1937e06'
+    }
+    if ($Identity.source_sha256 -isnot [System.Management.Automation.PSCustomObject]) {
+        throw 'Verified immutable Git import lacks its source digest roster.'
+    }
+    $actualHashes = @($Identity.source_sha256.PSObject.Properties.Name)
+    if ($actualHashes.Count -ne $hashes.Count -or
+        @($hashes.Keys | Where-Object { $_ -cnotin $actualHashes }).Count) {
+        throw 'Verified immutable Git import lacks its exact source digest roster.'
+    }
+    foreach ($path in $hashes.Keys) {
+        $value = $Identity.source_sha256.PSObject.Properties[$path].Value
+        if ($value -isnot [string] -or $value -cne $hashes[$path]) {
+            throw 'Verified immutable Git import source digest differs.'
+        }
+    }
+}
+
+# Classify only the complete, independently proven LZ4 library import. The
+# archive proof remains unchanged; immutable Git proof is a distinct schema.
+# Local adaptations and missing or invalid proof never grant numeric classification.
+# All scanner inputs remain unchanged.
 function Get-CanonicalUpstreamSource {
     param([object[]]$Files)
     $result = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
@@ -46,8 +111,11 @@ function Get-CanonicalUpstreamSource {
     if ($LASTEXITCODE -ne 0) { throw 'Verified upstream import proof failed; no numeric-gate exemption is available.' }
     $identity = ($output -join [Environment]::NewLine) | ConvertFrom-Json
     $expected = @('third_party/lz4/LICENSE', 'third_party/lz4/lz4.c', 'third_party/lz4/lz4.h')
-    if ($identity.schema_version -ne 1 -or $identity.component -cne 'lz4') {
+    if ($identity.component -cne 'lz4') {
         throw 'Verified upstream import proof returned an unknown identity.'
+    }
+    if ($identity.schema_version -ne 1) {
+        Assert-ExactImmutableGitIdentity -Identity $identity
     }
     if ($identity.canonical_paths.Count) {
         if ($identity.adapted_paths.Count -or @($identity.canonical_paths).Count -ne $expected.Count -or

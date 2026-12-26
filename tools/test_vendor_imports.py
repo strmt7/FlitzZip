@@ -11,10 +11,12 @@ import subprocess
 import tarfile
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
+from tools import lz4_git_source_receipt as proof
 from tools import vendor_imports as imports
 from tools.executable_path import executable_path
 
@@ -200,6 +202,224 @@ class VendorImportTests(VendorImportFixture):
             imports.main()
 
 
+class VendorGitSchemaTests(unittest.TestCase):
+    """Synthetic adapter/refusal controls; no official source body or provider is executed."""
+
+    def setUp(self) -> None:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.manifest = imports.expected_git_manifest()
+        self.manifest_path = self.root / imports.MANIFEST
+        self.manifest_path.parent.mkdir(parents=True)
+        self.save_manifest(self.manifest)
+
+    def save_manifest(self, value: object) -> None:
+        self.manifest_path.write_text(json.dumps(value), encoding="utf-8")
+
+    def ordinary(self, body: bytes = b"fixture LF\n") -> tuple[Path, str]:
+        relative = "third_party/lz4/fixture.txt"
+        path = self.root / relative
+        path.write_bytes(body)
+        return path, relative
+
+    def result(self) -> proof.Result:
+        # A synthetic typed projection, not evidence that the official read occurred.
+        a = proof.OFFICIAL
+        return proof.Result(
+            "OFFICIAL_PINNED_GIT_SOURCE_RELATION",
+            a.repository,
+            a.tag,
+            a.commit,
+            a.root,
+            277,
+            46,
+            232,
+            11356,
+            "8df6e98afdd6739e03462da1a81a5aeb5e20c42430c5acc48cab6d6de925a4da",
+            3,
+            195517,
+            "b5ab1521d87792ad409d79ec3e89adbf6d729cd0dedf6e9d98a54081a27be459",
+            "OFFICIAL_API_OBSERVATION_EXTERNAL_TRUST",
+        )
+
+    def test_exact_v2_shape_but_missing_proof_cannot_classify(self) -> None:
+        self.assertEqual(imports.import_manifest(self.root), self.manifest)
+        with self.assertRaises((ValueError, OSError)):
+            imports.classify(self.root)
+        self.assertEqual(imports.expected_git_manifest(), self.manifest)
+
+    def test_v2_literal_schema_and_authority_fields_are_closed(self) -> None:
+        cases = (
+            ("schema_version", 2.0),
+            ("schema_version", True),
+            ("schema_version", "2"),
+            ("component", "LZ4"),
+            ("version", "1.12.1"),
+            ("proof_kind", "archive"),
+            ("repository", "other/lz4"),
+            ("tag", "v1.11.1"),
+            ("commit", "0" * 40),
+            ("root", "f" * 40),
+            ("origin", "../git-origin.json"),
+            ("commit_body", "other.raw"),
+            ("listing", "third_party/upstream/lz4/1.12.0/unknown.json"),
+            ("files", ["lz4.c", "LICENSE", "lz4.h"]),
+            ("files", ["LICENSE", "lz4.c", "lz4.c"]),
+            ("files", ["LICENSE", "lz4.c", "lz4.h", "lz4hc.c"]),
+            ("files", ["LICENSE", True, "lz4.h"]),
+        )
+        for field, value in cases:
+            with self.subTest(field=field, value=value):
+                changed = dict(self.manifest, **{field: value})
+                self.save_manifest(changed)
+                with self.assertRaises(ValueError):
+                    imports.import_manifest(self.root)
+        for key in self.manifest:
+            with self.subTest(missing=key):
+                changed = dict(self.manifest)
+                del changed[key]
+                self.save_manifest(changed)
+                with self.assertRaises(ValueError):
+                    imports.import_manifest(self.root)
+        self.save_manifest(dict(self.manifest, archive="invented.tar.gz"))
+        with self.assertRaises(ValueError):
+            imports.import_manifest(self.root)
+
+    def test_v2_duplicate_manifest_and_foreign_paths_refused(self) -> None:
+        self.manifest_path.write_text(
+            json.dumps(self.manifest).replace('"schema_version": 2', '"schema_version": 2, "schema_version": 2'),
+            encoding="utf-8",
+        )
+        with self.assertRaises(ValueError):
+            imports.import_manifest(self.root)
+        for relative in ("../escape", "/absolute", "third_party/lz4/../fixture.txt", "C:/fixture.txt"):
+            with self.subTest(relative=relative), self.assertRaises((ValueError, OSError)):
+                imports.git_exact_input(self.root, relative, 1, hashlib.sha256(b"x").hexdigest())
+
+    def test_v2_exact_ordinary_body_and_pin_no_line_normalization(self) -> None:
+        data = b"fixture LF\n"
+        path, relative = self.ordinary(data)
+        digest = hashlib.sha256(data).hexdigest()
+        self.assertEqual(imports.git_exact_input(self.root, relative, len(data), digest), data)
+        for extent, strong in (
+            (0, digest),
+            (True, digest),
+            (len(data) + 1, digest),
+            (262145, digest),
+            (len(data), "0" * 64),
+            (len(data), "BAD"),
+        ):
+            with self.subTest(extent=extent, strong=strong), self.assertRaises(ValueError):
+                imports.git_exact_input(self.root, relative, extent, strong)
+        for adapted in (data.replace(b"LF", b"xx"), data.replace(b"\n", b"\r\n")):
+            path.write_bytes(adapted)
+            with self.assertRaises(ValueError):
+                imports.git_exact_input(self.root, relative, len(data), digest)
+
+    def test_v2_held_repeat_and_named_identity_refusal(self) -> None:
+        data = b"fixture LF\n"
+        path, relative = self.ordinary(data)
+        digest = hashlib.sha256(data).hexdigest()
+        with (
+            patch.object(imports.os, "read", side_effect=[data, b"", b"X" * len(data)]),
+            self.assertRaisesRegex(ValueError, "repeat differs"),
+        ):
+            imports.git_exact_input(self.root, relative, len(data), digest)
+        with patch.object(imports.os, "read", return_value=b""), self.assertRaisesRegex(ValueError, "incomplete body"):
+            imports.git_exact_input(self.root, relative, len(data), digest)
+        with (
+            patch.object(imports.os, "get_inheritable", return_value=True),
+            self.assertRaisesRegex(ValueError, "held identity differs"),
+        ):
+            imports.git_exact_input(self.root, relative, len(data), digest)
+        other = path.with_name("other.txt")
+        other.write_bytes(data)
+        with (
+            patch.object(imports, "input_path", side_effect=[path, other]),
+            self.assertRaisesRegex(ValueError, "named identity changed"),
+        ):
+            imports.git_exact_input(self.root, relative, len(data), digest)
+
+    def test_v2_hardlink_refusal(self) -> None:
+        # Only a synthetic disposable fixture, no privileges or settings.
+        data = b"fixture LF\n"
+        path, relative = self.ordinary(data)
+        alias = path.with_name("alias.txt")
+        os.link(path, alias)
+        with self.assertRaisesRegex(ValueError, "ordinary file required"):
+            imports.git_exact_input(self.root, relative, len(data), hashlib.sha256(data).hexdigest())
+
+    def test_v2_projection_is_exact_and_never_grants_archive_equivalence(self) -> None:
+        result = imports._git_projection(self.result())
+        self.assertEqual(result["schema_version"], 2)
+        self.assertEqual(result["proof_kind"], "immutable-git-source")
+        self.assertEqual(
+            result["canonical_paths"], ["third_party/lz4/LICENSE", "third_party/lz4/lz4.c", "third_party/lz4/lz4.h"]
+        )
+        self.assertEqual(result["adapted_paths"], [])
+        self.assertEqual(result["selected_bytes"], 195517)
+        self.assertIs(result["archive_equivalent"], False)
+        self.assertIs(result["local_signature_verified"], False)
+        self.assertNotIn("archive", result)
+        self.assertNotIn("archive_sha256", result)
+        self.assertEqual(
+            result["source_sha256"],
+            {
+                "third_party/lz4/LICENSE": "8b58c446121a109ccf32edc094bba3010a3d85e4ee3702950db55e4d3e87736c",
+                "third_party/lz4/lz4.c": "65cbd7c7c6f5a5748ddd11696e3951c5b0552bea1487d716e330b04e3f9d55cd",
+                "third_party/lz4/lz4.h": "b91d321af29c09be42637a36eaecd84b23b29f7228ba063b88ef6bf1c1937e06",
+            },
+        )
+
+    def test_v2_any_stale_or_authority_forged_result_refused(self) -> None:
+        result = self.result()
+        changes = (
+            ("state", "SYNTHETIC_GIT_SOURCE_RELATION"),
+            ("repository", "other/lz4"),
+            ("tag", "v1.11.1"),
+            ("commit", "0" * 40),
+            ("root", "0" * 40),
+            ("rows", 278),
+            ("tree_nodes", 47),
+            ("blobs", 233),
+            ("tree_raw_bytes", 11357),
+            ("tree_ledger_sha256", "0" * 64),
+            ("selected_roles", 2),
+            ("selected_bytes", 195516),
+            ("selected_ledger_sha256", "0" * 64),
+            ("publisher_origin", "SELF_DECLARED"),
+        )
+        for field, value in changes:
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                imports._git_projection(replace(result, **{field: value}))
+        for field in (
+            "local_signature_verified",
+            "archive_equivalent",
+            "vendor_execution_authorized",
+            "build_authorized",
+            "runtime_qualified",
+            "rights_assessed",
+            "distribution_authorized",
+            "title_authority",
+            "store_certified",
+        ):
+            for value in (True, 0):
+                with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+                    imports._git_projection(replace(result, **{field: value}))
+        with self.assertRaises(ValueError):
+            imports._git_projection({"state": result.state})
+
+    def test_v2_fake_origin_cannot_use_real_official_resolver(self) -> None:
+        # Even a fake successful file-reader stub cannot synthesize official proof.
+        # The actual pure validator runs against fixed official authority and refuses.
+        with (
+            patch.object(imports, "git_exact_input", return_value=b"not an official role"),
+            self.assertRaises(proof.Refusal),
+        ):
+            imports.classify_git(self.root, self.manifest)
+
+
 @unittest.skipUnless(os.name == "nt", "The refactor audit uses Windows PowerShell")
 class VendorAuditIntegrationTests(VendorImportFixture):
     def setUp(self) -> None:
@@ -267,6 +487,17 @@ class VendorAuditIntegrationTests(VendorImportFixture):
         self.assertNotEqual(invalid.returncode, 0)
         self.assertNotIn("status=clean", invalid.stdout)
         self.assertIn("proof failed", invalid.stderr)
+
+    def test_v2_missing_proof_does_not_receive_legacy_numeric_classification(self) -> None:
+        # Old fixture-copy behavior remains unchanged for archive tests.
+        module = "lz4_git_source_receipt.py"
+        (self.root / "tools" / module).write_bytes((imports.ROOT / "tools" / module).read_bytes())
+        self.manifest = imports.expected_git_manifest()
+        self.save_manifest()
+        result = self.audit()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("upstream_refactor_lead", result.stdout)
+        self.assertNotIn("status=clean", result.stdout)
 
 
 if __name__ == "__main__":

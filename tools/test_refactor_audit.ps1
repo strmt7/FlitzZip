@@ -103,12 +103,129 @@ function Test-AuditCase {
     }
 }
 
+# Purpose: Exercise only the actual immutable Git receipt predicate against a synthetic typed fixture.
+# Inputs: The fixed local authored audit source and explicit primitive positive/refusal rows.
+# Outputs: Records predicate cases without running the audit entry point, vendor code, or a real proof.
+function Test-ImmutableGitIdentityFixture {
+    $tokens = $null
+    $parseErrors = $null
+    $ast = [System.Management.Automation.Language.Parser]::ParseFile($auditScript, [ref]$tokens, [ref]$parseErrors)
+    $definitions = @($ast.FindAll({
+        param($node)
+        $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+            $node.Name -ceq 'Assert-ExactImmutableGitIdentity'
+    }, $true))
+    if (@($parseErrors).Count -ne 0 -or $definitions.Count -ne 1) {
+        throw 'Exact immutable Git predicate definition unavailable.'
+    }
+    # The test loads only its fixed authored predicate definition, not the audit
+    # script entry point, untrusted JSON code, subprocess producer or supplier.
+    . ([ScriptBlock]::Create($definitions[0].Extent.Text))
+    $valid = [ordered]@{
+        schema_version = 2
+        component = 'lz4'
+        version = '1.12.0'
+        proof_kind = 'immutable-git-source'
+        repository = 'lz4/lz4'
+        tag = 'v1.12.0'
+        commit = '36f36d0f3e59668936da3d2b3a48e85cd1613062'
+        root = '101bba2a69186ae16d4e9cf900821f57c049a336'
+        tree_ledger_sha256 = '8df6e98afdd6739e03462da1a81a5aeb5e20c42430c5acc48cab6d6de925a4da'
+        selected_ledger_sha256 = 'b5ab1521d87792ad409d79ec3e89adbf6d729cd0dedf6e9d98a54081a27be459'
+        selected_bytes = 195517
+        publisher_origin = 'OFFICIAL_API_OBSERVATION_EXTERNAL_TRUST'
+        archive_equivalent = $false
+        local_signature_verified = $false
+        canonical_paths = @('third_party/lz4/LICENSE', 'third_party/lz4/lz4.c', 'third_party/lz4/lz4.h')
+        adapted_paths = @()
+        source_sha256 = [ordered]@{
+            'third_party/lz4/LICENSE' = '8b58c446121a109ccf32edc094bba3010a3d85e4ee3702950db55e4d3e87736c'
+            'third_party/lz4/lz4.c' = '65cbd7c7c6f5a5748ddd11696e3951c5b0552bea1487d716e330b04e3f9d55cd'
+            'third_party/lz4/lz4.h' = 'b91d321af29c09be42637a36eaecd84b23b29f7228ba063b88ef6bf1c1937e06'
+        }
+    }
+    # This positive is only the consumer shape; the actual Git source proof is separate.
+    $synthetic = $valid | ConvertTo-Json -Depth 4 -Compress | ConvertFrom-Json
+    $script:CaseCount++
+    Assert-ExactImmutableGitIdentity -Identity $synthetic
+    $mutations = @(
+        @{ key = 'schema_version'; value = '2' },
+        @{ key = 'schema_version'; value = [double]2.0 },
+        @{ key = 'component'; value = @('lz4') },
+        @{ key = 'version'; value = '1.12.1' },
+        @{ key = 'version'; value = @('1.12.0') },
+        @{ key = 'proof_kind'; value = 'archive' },
+        @{ key = 'repository'; value = 'other/lz4' },
+        @{ key = 'tag'; value = 'v1.11.1' },
+        @{ key = 'commit'; value = '0' * 40 },
+        @{ key = 'root'; value = '0' * 40 },
+        @{ key = 'tree_ledger_sha256'; value = '0' * 64 },
+        @{ key = 'selected_ledger_sha256'; value = '0' * 64 },
+        @{ key = 'selected_bytes'; value = 195516 },
+        @{ key = 'selected_bytes'; value = '195517' },
+        @{ key = 'publisher_origin'; value = 'SELF_DECLARED' },
+        @{ key = 'archive_equivalent'; value = $true },
+        @{ key = 'archive_equivalent'; value = 0 },
+        @{ key = 'local_signature_verified'; value = $true },
+        @{ key = 'local_signature_verified'; value = 0 },
+        @{ key = 'canonical_paths'; value = @('third_party/lz4/lz4.c', 'third_party/lz4/LICENSE', 'third_party/lz4/lz4.h') },
+        @{ key = 'canonical_paths'; value = @('third_party/lz4/LICENSE', 'third_party/lz4/lz4.c', 'third_party/lz4/lz4.c') },
+        @{ key = 'canonical_paths'; value = @('third_party/lz4/LICENSE', 'third_party/lz4/lz4.c', 1) },
+        @{ key = 'adapted_paths'; value = @('third_party/lz4/lz4.c') },
+        @{ key = 'adapted_paths'; value = $null },
+        @{ key = 'source_sha256'; value = [pscustomobject]@{ 'third_party/lz4/lz4.c' = '0' * 64 } },
+        @{ key = 'source_sha256'; value = [pscustomobject]@{
+            'third_party/lz4/LICENSE' = '8b58c446121a109ccf32edc094bba3010a3d85e4ee3702950db55e4d3e87736c'
+            'third_party/lz4/lz4.c' = '0' * 64
+            'third_party/lz4/lz4.h' = 'b91d321af29c09be42637a36eaecd84b23b29f7228ba063b88ef6bf1c1937e06'
+        } }
+    )
+    foreach ($mutation in $mutations) {
+        $copy = [ordered]@{}
+        foreach ($prop in $synthetic.PSObject.Properties) { $copy[$prop.Name] = $prop.Value }
+        $copy[$mutation.key] = $mutation.value
+        # A direct typed copy keeps deliberately invalid numeric/array types.
+        $accepted = $false
+        try {
+            Assert-ExactImmutableGitIdentity -Identity ([pscustomobject]$copy)
+            $accepted = $true
+        } catch { $accepted = $false }
+        $script:CaseCount++
+        if ($accepted) { $script:Failures.Add('Immutable Git identity accepted a stale or malformed field.') }
+    }
+    foreach ($missing in $valid.Keys) {
+        $copy = [ordered]@{}
+        foreach ($prop in $synthetic.PSObject.Properties) {
+            if ($prop.Name -cne $missing) { $copy[$prop.Name] = $prop.Value }
+        }
+        $accepted = $false
+        try {
+            Assert-ExactImmutableGitIdentity -Identity ([pscustomobject]$copy)
+            $accepted = $true
+        } catch { $accepted = $false }
+        $script:CaseCount++
+        if ($accepted) { $script:Failures.Add('Immutable Git identity accepted a missing field.') }
+    }
+    $extra = [ordered]@{}
+    foreach ($prop in $synthetic.PSObject.Properties) { $extra[$prop.Name] = $prop.Value }
+    $extra['archive'] = 'invented.tar.gz'
+    $accepted = $false
+    try {
+        Assert-ExactImmutableGitIdentity -Identity ([pscustomobject]$extra)
+        $accepted = $true
+    } catch { $accepted = $false }
+    $script:CaseCount++
+    if ($accepted) { $script:Failures.Add('Immutable Git identity accepted an archive claim.') }
+    Write-Output 'Immutable Git source receipt shape controls completed; no real source proof.'
+}
+
 try {
     if (Test-Path -LiteralPath $fixture) {
         throw "Refactor audit fixture already exists."
     }
     [IO.Directory]::CreateDirectory((Join-Path $fixture "tools")) | Out-Null
     Copy-Item -LiteralPath $auditScript -Destination (Join-Path $fixture "tools/refactor_audit.ps1")
+    Test-ImmutableGitIdentityFixture
     Invoke-FixtureGit -GitArguments @("init", "--quiet") | Out-Null
     Write-AuditFixture -RelativePath ".gitignore" -Lines @(".mirror/", "tools/", "out/")
     Write-AuditFixture -RelativePath "src/tracked.cpp" -Lines @("int tracked() {", "    return 1;", "}")
