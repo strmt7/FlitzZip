@@ -26,7 +26,7 @@ import zlib
 from pathlib import Path
 
 MANIFEST = (26806, "c32fffc74215ad31c6999763d871411c9f0fdc53b17c9524c273eddfe641b80f")
-BUILD = (79641, "30ba4938bd320ff9b036e15db71f281619fc87ad731d4141fd1711ca88c47ab4")
+BUILD = (94535, "a5ed7987b098f661b5236ffaa9998015ce922eb2feecebbc813de6580cc03b32")
 OVERLAY = (9854, "38a97f115d7ad4c5cb949d18bfb22ef920f58ec7bfd27d22e603fbf2afc37ec0")
 RECIPE = (4637, "3f6d48d234c02b55f2499eeec87f05718d0becfbf8b35a5373db9d34256eb687")
 IMAGE = "quay.io/pypa/manylinux_2_28_x86_64@sha256:4131ddd7acb9c6c966af02fe7e71edc51e078c2d41f475966697676430bfa2ae"
@@ -708,6 +708,95 @@ def stock_hold_row(line):
     return None
 
 
+FRIBIDI_MARKER = b"PILLOW_SECURITY_WHEEL_FRIBIDI_METADATA "
+FRIBIDI_SCHEMA = "flitz-pillow-fribidi-metadata/1"
+FRIBIDI_HOLD_MARKER = (
+    b"PILLOW_SECURITY_WHEEL state=HOLD phase=stock-fribidi-metadata "
+    b"distribution=NO production_lock=NO advisory_closure=NO\n"
+)
+
+
+def fribidi_metadata_row(raw, rc):
+    """Accept only the closed value-free stock metadata receipt."""
+    if type(raw) is not bytes or type(rc) is not int or rc not in (0, 78) or not 1 <= len(raw) <= 8192:
+        return None
+    if rc == 78:
+        if not raw.endswith(FRIBIDI_HOLD_MARKER):
+            return None
+        raw = raw[: -len(FRIBIDI_HOLD_MARKER)]
+    if not raw.startswith(FRIBIDI_MARKER) or not raw.endswith(b"\n") or raw.count(b"\n") != 1:
+        return None
+    payload = raw[len(FRIBIDI_MARKER) : -1]
+    try:
+        value = json.loads(payload)
+        need(
+            type(value) is dict
+            and set(value)
+            == {
+                "schema",
+                "state",
+                "nominal",
+                "cache",
+                "notices",
+                "heldBytes",
+                "physicalRepeat",
+                "runtimeLoaded",
+                "advisoryClosure",
+            }
+        )
+        need(payload == json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii"))
+        need(value["schema"] == FRIBIDI_SCHEMA and value["physicalRepeat"] is True)
+        need(value["runtimeLoaded"] is False and value["advisoryClosure"] is False)
+        need(type(value["nominal"]) is list and len(value["nominal"]) == 21)
+        need(type(value["notices"]) is list and len(value["notices"]) == 2)
+        held = 0
+        uncertain = False
+
+        def row_pin(row, size, maximum, statuses):
+            need(type(row) is list and len(row) == size)
+            status, extent, digest = row[:3]
+            need(type(status) is str and status in statuses and type(extent) is int)
+            if status in ("ABSENT", "DANGLING"):
+                need(extent == 0 and digest is None)
+            else:
+                need(0 < extent <= maximum and type(digest) is str and re.fullmatch(r"[a-f0-9]{64}", digest))
+            return status, extent
+
+        for row in value["nominal"]:
+            status, extent = row_pin(row, 4, 32 * 1024 * 1024, ("ABSENT", "DANGLING", "LINK", "REGULAR"))
+            held += extent
+            parsed = row[3]
+            if status in ("ABSENT", "DANGLING"):
+                need(parsed is None)
+                uncertain |= status == "DANGLING"
+            elif parsed is None:
+                uncertain = True
+            else:
+                need(type(parsed) is list and len(parsed) == 3 and all(type(n) is int for n in parsed))
+                need(parsed[0] in (0, 1) and 0 <= parsed[1] <= 63 and 0 <= parsed[2] <= 3)
+        cache = value["cache"]
+        status, extent = row_pin(cache, 4, 4 * 1024 * 1024, ("ABSENT", "REGULAR"))
+        held += extent
+        parsed = cache[3]
+        if status == "ABSENT":
+            need(parsed is None)
+        elif parsed is None:
+            uncertain = True
+        else:
+            need(type(parsed) is list and len(parsed) == 3 and all(type(n) is int for n in parsed))
+            need(0 <= parsed[2] <= parsed[1] <= parsed[0] <= 32768)
+            uncertain |= parsed[2] != 0
+        for row in value["notices"]:
+            _, extent = row_pin(row, 3, 4 * 1024 * 1024, ("ABSENT", "REGULAR"))
+            held += extent
+        need(type(value["heldBytes"]) is int and held == value["heldBytes"] and held <= 64 * 1024 * 1024)
+        need(value["state"] == ("HOLD" if uncertain else "OBSERVED"))
+        need(rc == (78 if uncertain else 0))
+        return value
+    except (ValueError, TypeError, KeyError, UnicodeError, RecursionError):
+        return None
+
+
 # Closed diagnostic grammar only: the candidate has already failed. Neither
 # its raw streams nor any exception, dependency name, value or path is exported.
 RUNTIME_ZERO = frozenset(
@@ -808,11 +897,14 @@ def private_runtime_failure(outputs, raw_out, owner_gid):
         return None
 
 
-def qualified_container(logs, env, inputs, outputs, run_id, image_id, owner_gid, owner_uid, receipts, *, stock_only):
+def qualified_container(
+    logs, env, inputs, outputs, run_id, image_id, owner_gid, owner_uid, receipts, *, stock_only, fribidi_only=False
+):
     global PHASE
+    need(type(fribidi_only) is bool and (not fribidi_only or stock_only))
     phase_prefix = "stock-" if stock_only else ""
     PHASE = phase_prefix + "container-create"
-    name = "flitz-pillow-security-" + run_id + ("-stock" if stock_only else "")
+    name = "flitz-pillow-security-" + run_id + ("-fribidi" if fribidi_only else "-stock" if stock_only else "")
     argv = [
         str(DOCKER),
         "create",
@@ -821,6 +913,7 @@ def qualified_container(logs, env, inputs, outputs, run_id, image_id, owner_gid,
         "--platform=linux/amd64",
         "--pull=never",
         "--network=none",
+        *(["--read-only"] if fribidi_only else []),
         "--cap-drop=ALL",
         "--cap-add=DAC_OVERRIDE",
         "--user",
@@ -844,7 +937,7 @@ def qualified_container(logs, env, inputs, outputs, run_id, image_id, owner_gid,
         "-S",
         "-B",
         "/inputs/build.py",
-        "--stock-preflight" if stock_only else MANIFEST[1],
+        "--stock-fribidi-metadata" if fribidi_only else "--stock-preflight" if stock_only else MANIFEST[1],
         str(owner_gid),
         str(owner_uid),
     ]
@@ -872,6 +965,12 @@ def qualified_container(logs, env, inputs, outputs, run_id, image_id, owner_gid,
         and hc["SecurityOpt"] in (["no-new-privileges"], ["no-new-privileges:true"])
         and mounts == {(str(inputs), "/inputs", False), (str(outputs), "/qualification", True)}
     )
+    if fribidi_only:
+        need(hc["ReadonlyRootfs"] is True and created["Config"]["Entrypoint"] == ["/opt/python/cp314-cp314/bin/python"])
+        need(
+            created["Config"]["Cmd"]
+            == ["-I", "-S", "-B", "/inputs/build.py", "--stock-fribidi-metadata", str(owner_gid), str(owner_uid)]
+        )
     print(
         "PILLOW_SECURITY_WHEEL_HOST state=OBSERVED phase=isolated-stock-image network=NONE source_execution=NO"
         if stock_only
@@ -924,7 +1023,7 @@ def qualification_mode(argv):
     need(type(argv) is list and len(argv) in (1, 2))
     if len(argv) == 1:
         return False, WORKFLOW
-    need(argv[1] == "stock_only")
+    need(argv[1] in ("stock_only", "fribidi_metadata"))
     return True, STOCK_WORKFLOW
 
 
@@ -945,12 +1044,14 @@ def run_main():
     global PHASE
     need(sys.flags.isolated and sys.flags.no_site and sys.flags.dont_write_bytecode)
     stock_only, workflow = qualification_mode(sys.argv)
+    fribidi_only = sys.argv[1:] == ["fribidi_metadata"]
     os.umask(0o077)
     need(
         sys.version_info[:3] == (3, 14, 11)
         and Path(sys.executable).resolve(strict=True) == Path("/opt/hostedtoolcache/Python/3.14.11/x64/bin/python3.14")
     )
     metadata = os.environ
+    need(not fribidi_only or metadata.get("QUALIFICATION_MODE") == "fribidi_metadata")
     need(
         metadata.get("GITHUB_ACTIONS") == "true"
         and metadata.get("GITHUB_REPOSITORY") == REPO
@@ -1104,7 +1205,17 @@ def run_main():
     # No publisher archive/wheel has been downloaded. Full build repeats the same gates.
     PHASE = "stock-preflight"
     pre_rc, pre_out, pre_err = qualified_container(
-        logs, env, inputs, outputs, run_id, image_id, owner_gid, owner_uid, receipts, stock_only=True
+        logs,
+        env,
+        inputs,
+        outputs,
+        run_id,
+        image_id,
+        owner_gid,
+        owner_uid,
+        receipts,
+        stock_only=True,
+        fribidi_only=fribidi_only,
     )
     PHASE = "stock-preflight"
     need(
@@ -1116,6 +1227,27 @@ def run_main():
         need(read_source(workspace, name, REPO_ROLES[name]) == old)
     for name, relative in input_names.items():
         need(pin(body(inputs / relative, REPO_ROLES[name][0])[0]) == REPO_ROLES[name])
+    if fribidi_only:
+        observation = fribidi_metadata_row(pre_out, pre_rc) if not pre_err else None
+        if observation is None:
+            print(
+                "PILLOW_SECURITY_WHEEL_HOST state=HOLD phase=stock-fribidi-metadata "
+                "container_retired=YES receipt=UNASSESSED publisher_acquired=NO source_build=NO",
+                flush=True,
+            )
+            return 78
+        print(
+            FRIBIDI_MARKER.decode("ascii")
+            + json.dumps(observation, sort_keys=True, separators=(",", ":"), ensure_ascii=True),
+            flush=True,
+        )
+        print(
+            f"PILLOW_SECURITY_WHEEL_HOST state={observation['state']} phase=stock-fribidi-metadata "
+            "container_retired=YES publisher_acquired=NO source_build=NO wheel_constructed=NO "
+            "runtime_load=NO distribution=NO production_lock=NO advisory_closure=NO",
+            flush=True,
+        )
+        return pre_rc
     if pre_rc != 0:
         lines = pre_out.decode("ascii", "replace").splitlines()
         stock = (
