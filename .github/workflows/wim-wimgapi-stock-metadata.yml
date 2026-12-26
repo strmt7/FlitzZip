@@ -1,0 +1,297 @@
+name: wim-wimgapi-stock-metadata
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/wim-wimgapi-stock-metadata.yml
+      - tools/native_qualification/observe_stock_wimgapi_metadata.ps1
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wim-wimgapi-stock-metadata
+  cancel-in-progress: false
+
+jobs:
+  observe-stock-wimgapi:
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'strmt7/FlitzZip' &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      toJSON(github.event.repository.private) == 'false' &&
+      toJSON(github.event.forced) == 'false' &&
+      toJSON(github.event.deleted) == 'false' &&
+      github.event.after == github.sha &&
+      github.run_attempt == '1' &&
+      github.workflow_sha == github.sha
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 12
+    env:
+      REPOSITORY_PRIVATE: ${{ toJSON(github.event.repository.private) }}
+      PUSH_FORCED: ${{ toJSON(github.event.forced) }}
+      PUSH_DELETED: ${{ toJSON(github.event.deleted) }}
+      PUSH_AFTER: ${{ github.event.after }}
+    steps:
+      - name: Checkout exact own-main event source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+          lfs: false
+          submodules: false
+      - name: Observe fixed stock WIMGAPI roles and inert nominal metadata only
+        shell: pwsh -NoLogo -NoProfile -NonInteractive -File {0}
+        run: |
+          Microsoft.PowerShell.Core\Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          $priorAutoloadVariable=$ExecutionContext.SessionState.PSVariable.Get('PSModuleAutoLoadingPreference')
+          $hadPriorAutoload=$null -ne $priorAutoloadVariable
+          $priorAutoloadValue=if($hadPriorAutoload){$priorAutoloadVariable.Value}else{$null}
+          $PSModuleAutoLoadingPreference = 'None'
+          function Assert-ParserGate([bool]$Condition) {
+              if (!$Condition) { throw [InvalidOperationException]::new('fixed hosted parser gate HOLD') }
+          }
+          function Assert-ParserPath([string]$Path) {
+              Assert-ParserGate ([IO.Path]::IsPathFullyQualified($Path) -and [IO.Path]::GetFullPath($Path) -ceq $Path)
+              $d = [IO.Directory]::GetParent($Path)
+              while ($null -ne $d) {
+                  $a = [IO.File]::GetAttributes($d.FullName)
+                  Assert-ParserGate (($a -band [IO.FileAttributes]::Directory) -ne 0 -and
+                      ($a -band [IO.FileAttributes]::ReparsePoint) -eq 0)
+                  $d = $d.Parent
+              }
+              $a = [IO.File]::GetAttributes($Path)
+              Assert-ParserGate (($a -band [IO.FileAttributes]::Directory) -eq 0 -and
+                  ($a -band [IO.FileAttributes]::ReparsePoint) -eq 0)
+          }
+          function Get-ParserGateSHA([byte[]]$Bytes) {
+              return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($Bytes))
+          }
+          function Test-ParserGateControl([string]$Text,[bool]$Negative) {
+              [System.Management.Automation.Language.Token[]]$tokens = $null
+              [System.Management.Automation.Language.ParseError[]]$errors = $null
+              $ast = [System.Management.Automation.Language.Parser]::ParseInput($Text,'flitz-hosted-control.ps1',[ref]$tokens,[ref]$errors)
+              Assert-ParserGate ($null -ne $ast -and $null -ne $tokens -and $null -ne $errors)
+              Assert-ParserGate ($ast.GetType().FullName -ceq 'System.Management.Automation.Language.ScriptBlockAst' -and
+                  $ast.Extent.StartOffset -eq 0 -and $ast.Extent.EndOffset -eq $Text.Length)
+              if ($Negative) {
+                  Assert-ParserGate ($tokens.Length -eq 6 -and $errors.Length -eq 1 -and
+                      $errors[0].ErrorId -ceq 'MissingEndCurlyBrace' -and $errors[0].IncompleteInput -eq $true -and
+                      $errors[0].Extent.StartOffset -eq 11 -and $errors[0].Extent.EndOffset -eq 12)
+              } else {
+                  Assert-ParserGate ($tokens.Length -eq 3 -and $errors.Length -eq 0)
+              }
+          }
+          function Get-ParserGateTarget([string]$Text,[string]$Label) {
+              [System.Management.Automation.Language.Token[]]$tokens = $null
+              [System.Management.Automation.Language.ParseError[]]$errors = $null
+              $ast = [System.Management.Automation.Language.Parser]::ParseInput($Text,$Label,[ref]$tokens,[ref]$errors)
+              Assert-ParserGate ($null -ne $ast -and $null -ne $tokens -and $null -ne $errors)
+              Assert-ParserGate ($ast.GetType().FullName -ceq 'System.Management.Automation.Language.ScriptBlockAst' -and
+                  $errors.Length -eq 0 -and $tokens.Length -gt 0 -and $tokens.Length -le 20000)
+              $prefix = [int[]]::new($Text.Length + 2)
+              for ($i=0; $i -lt $Text.Length; $i++) {
+                  $prefix[$i+1] = $prefix[$i]
+                  if ($Text[$i] -eq [char]13) {
+                      Assert-ParserGate ($i+1 -lt $Text.Length -and $Text[$i+1] -eq [char]10)
+                      $prefix[$i+1]++
+                  }
+              }
+              $prefix[$Text.Length+1] = $prefix[$Text.Length]
+              $signature = [Text.StringBuilder]::new()
+              $geometry = [Text.StringBuilder]::new()
+              for ($j=0; $j -lt $tokens.Length; $j++) {
+                  $t = $tokens[$j]
+                  $e = $t.Extent
+                  $kind = $t.Kind.ToString()
+                  $eof = $kind -ceq 'EndOfInput'
+                  Assert-ParserGate ($eof -eq ($j -eq ($tokens.Length-1)))
+                  $limit = $Text.Length
+                  if ($eof) { $limit++ }
+                  Assert-ParserGate ($e.StartOffset -ge 0 -and $e.EndOffset -ge $e.StartOffset -and $e.EndOffset -le $limit)
+                  $start = $e.StartOffset - $prefix[$e.StartOffset]
+                  $end = $e.EndOffset - $prefix[$e.EndOffset]
+                  [string]$tt = $t.Text
+                  $tt = $tt.Replace("`r`n","`n")
+                  Assert-ParserGate (-not $tt.Contains("`r") -and $end -ge $start)
+                  $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($tt))
+                  [void]$signature.Append(("{0}|{1}|{2}|{3}|{4}|{5}" -f $kind,$t.GetType().FullName,$t.TokenFlags.ToString(),$start,$end,$encoded))
+                  [void]$signature.Append([char]10)
+                  [void]$geometry.Append(("{0}|{1}|{2}|{3}" -f $e.StartLineNumber,$e.StartColumnNumber,$e.EndLineNumber,$e.EndColumnNumber))
+                  [void]$geometry.Append([char]10)
+              }
+              $ae = $ast.Extent
+              Assert-ParserGate ($ae.StartOffset -eq 0 -and $ae.EndOffset -ge 0 -and $ae.EndOffset -le $Text.Length)
+              Assert-ParserGate ($ae.EndOffset - $prefix[$ae.EndOffset] -eq 48093)
+              $sig = Get-ParserGateSHA ([Text.Encoding]::UTF8.GetBytes($signature.ToString()))
+              $geo = Get-ParserGateSHA ([Text.Encoding]::UTF8.GetBytes($geometry.ToString()))
+              return ,([ordered]@{tokens=$tokens.Length;normalizedTokenSHA256=$sig;geometrySHA256=$geo})
+          }
+          function Read-StockIdentity([IO.FileStream]$Stream,[int64]$Size,[string]$SHA) {
+              Assert-ParserGate ($Stream.Length -eq $Size)
+              $Stream.Position=0
+              $digest=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($Stream))
+              Assert-ParserGate ($Stream.Length -eq $Size -and $Stream.ReadByte() -eq -1 -and $digest -ceq $SHA)
+          }
+          function Read-ProbeActor([IO.FileStream]$s) {
+              $length=$s.Length
+              Assert-ParserGate ($length -cin @(48093,48830))
+              $s.Position=0
+              $bytes=[byte[]]::new([int]$length)
+              $s.ReadExactly($bytes,0,$bytes.Length)
+              Assert-ParserGate ($s.ReadByte() -eq -1 -and $s.Length -eq $length)
+              $wanted=if($length -eq 48093){
+                  '22E3DF464E70A7A7D3114238120F52421E652F533DEE1C009FD6876B39BB04C8'
+              }else{'FA93A560D52E2CAC5BCAC0E8CD254706215F3A00A37426166675660CD5E04DAF'}
+              Assert-ParserGate ((Get-ParserGateSHA $bytes) -ceq $wanted)
+              return ,$bytes
+          }
+          function Get-ProbeActorStamp([string]$Path) {
+              Assert-ParserPath $Path
+              $info=[IO.FileInfo]::new($Path)
+              Assert-ParserGate ($info.Exists -and $info.Length -cin @(48093,48830))
+              return ('{0}|{1}|{2}|{3}' -f $info.Length,$info.CreationTimeUtc.Ticks,
+                  $info.LastWriteTimeUtc.Ticks,[int]$info.Attributes)
+          }
+          $sourceStream=$null
+          $engineStream=$null
+          $smaStream=$null
+          $sourceAdmitted=$false;$engineAdmitted=$false;$smaAdmitted=$false
+          $phase='host'
+          try {
+              Assert-ParserGate ($IsWindows -and [Environment]::Is64BitProcess -and
+                  [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -eq
+                      [Runtime.InteropServices.Architecture]::X64)
+              Assert-ParserGate ($PSVersionTable.PSEdition -ceq 'Core' -and
+                  $PSVersionTable.PSVersion.ToString() -ceq '7.6.11' -and
+                  $ExecutionContext.SessionState.LanguageMode.ToString() -ceq 'FullLanguage' -and
+                  $env:ImageOS -ceq 'win25-vs2026' -and $env:ImageVersion -ceq '20261213.340.1' -and
+                  [Environment]::OSVersion.Version.Build -eq 26100)
+              Assert-ParserGate ($env:GITHUB_REPOSITORY -ceq 'strmt7/FlitzZip' -and
+                  $env:GITHUB_EVENT_NAME -ceq 'push' -and $env:GITHUB_ACTOR -ceq 'strmt7' -and
+                  $env:GITHUB_TRIGGERING_ACTOR -ceq 'strmt7' -and $env:GITHUB_REF -ceq 'refs/heads/main' -and
+                  $env:REPOSITORY_PRIVATE -ceq 'false' -and $env:GITHUB_RUN_ATTEMPT -ceq '1' -and
+                  $env:PUSH_FORCED -ceq 'false' -and $env:PUSH_DELETED -ceq 'false' -and
+                  $env:RUNNER_ENVIRONMENT -ceq 'github-hosted' -and $env:RUNNER_OS -ceq 'Windows' -and
+                  $env:RUNNER_ARCH -ceq 'X64' -and $env:GITHUB_SHA -cmatch '^[0-9a-f]{40}$' -and
+                  $env:GITHUB_WORKFLOW_SHA -ceq $env:GITHUB_SHA -and $env:PUSH_AFTER -ceq $env:GITHUB_SHA -and
+                  $env:GITHUB_WORKFLOW_REF -ceq 'strmt7/FlitzZip/.github/workflows/wim-wimgapi-stock-metadata.yml@refs/heads/main')
+              $phase='stock-parser-identity'
+              $self=[Diagnostics.Process]::GetCurrentProcess()
+              try{$image=$self.MainModule.FileName}finally{$self.Dispose()}
+              $sma=[System.Management.Automation.PSObject].Assembly.Location
+              Assert-ParserGate ($image -ieq 'C:\Program Files\PowerShell\7\pwsh.exe' -and
+                  $sma -ieq 'C:\Program Files\PowerShell\7\System.Management.Automation.dll')
+              Assert-ParserPath $image
+              Assert-ParserPath $sma
+              $engineStream=[IO.File]::Open($image,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+              $smaStream=[IO.File]::Open($sma,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+              Read-StockIdentity $engineStream 301344 'D654A4B483453F5DDE56C8529100387E3996023DCE1C4B414156FDC0CC44B734'
+              $engineAdmitted=$true
+              Read-StockIdentity $smaStream 19674936 'F650C1E47A91991BB2ABEA37F1CBD3BC73C17D28C096D91F25896F37E0C34FCF'
+              $smaAdmitted=$true
+              $phase='exact-checkout-source'
+              $repo=[IO.Path]::GetFullPath($env:GITHUB_WORKSPACE).TrimEnd('\')
+              $gitHead=[IO.Path]::Combine($repo,'.git\HEAD')
+              Assert-ParserPath $gitHead
+              $headFile=[IO.File]::Open($gitHead,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+              $headAdmitted=$false
+              try{
+                  Assert-ParserGate ($headFile.Length -cin @(41,42))
+                  $headBytes=[byte[]]::new([int]$headFile.Length)
+                  $headFile.ReadExactly($headBytes,0,$headBytes.Length)
+                  $headText=[Text.UTF8Encoding]::new($false,$true).GetString($headBytes)
+                  Assert-ParserGate ($headFile.ReadByte() -eq -1 -and ($headText -ceq ($env:GITHUB_SHA+[char]10) -or
+                      $headText -ceq ($env:GITHUB_SHA+[char]13+[char]10)))
+                  $headAdmitted=$true
+                  $actor=[IO.Path]::Combine($repo,'tools\native_qualification\observe_stock_wimgapi_metadata.ps1')
+                  $stamp=Get-ProbeActorStamp $actor
+                  $sourceStream=[IO.File]::Open($actor,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+                  $raw=Read-ProbeActor $sourceStream
+                  $sourceAdmitted=$true
+                  foreach($v in $raw){Assert-ParserGate ($v -lt 128 -and $v -ne 0)}
+                  $sourceText=[Text.Encoding]::ASCII.GetString($raw)
+                  $lf=$sourceText.Replace(([string][char]13+[char]10),[string][char]10)
+                  $crlf=$lf.Replace([string][char]10,([string][char]13+[char]10))
+                  Assert-ParserGate (!$lf.Contains([char]13) -and $lf.Length -eq 48093 -and
+                      $crlf.Length -eq 48830 -and
+                      (Get-ParserGateSHA ([Text.Encoding]::ASCII.GetBytes($lf))) -ceq
+                          '22E3DF464E70A7A7D3114238120F52421E652F533DEE1C009FD6876B39BB04C8' -and
+                      (Get-ParserGateSHA ([Text.Encoding]::ASCII.GetBytes($crlf))) -ceq
+                          'FA93A560D52E2CAC5BCAC0E8CD254706215F3A00A37426166675660CD5E04DAF' -and
+                      ($sourceText -ceq $lf -or $sourceText -ceq $crlf))
+                  $phase='inert-parser'
+                  Test-ParserGateControl 'throw "FLITZ_PARSE_CONTROL_MUST_NOT_EXECUTE"' $false
+                  Test-ParserGateControl 'if ($true) {' $true
+                  $left=Get-ParserGateTarget $lf 'flitz-zip-wimgapi-stock-metadata-lf.ps1'
+                  $right=Get-ParserGateTarget $crlf 'flitz-zip-wimgapi-stock-metadata-crlf.ps1'
+                  Assert-ParserGate ($left.tokens -eq $right.tokens -and
+                      $left.normalizedTokenSHA256 -ceq $right.normalizedTokenSHA256 -and
+                      $left.geometrySHA256 -ceq $right.geometrySHA256)
+                  Assert-ParserGate ((Get-ProbeActorStamp $actor) -ceq $stamp)
+                  [byte[]]$again=Read-ProbeActor $sourceStream
+                  Assert-ParserGate ([Convert]::ToBase64String($again) -ceq [Convert]::ToBase64String($raw))
+                  'FLITZ_ZIP_WIMGAPI_STOCK_METADATA_SOURCE_PARSE tokens='+$left.tokens+' errors=0 both_forms=EXACT controls=2'
+                  $phase='metadata-actor'
+                  & $actor
+                  $phase='post-actor'
+              }finally{
+                  try{
+                      if($headAdmitted){
+                          $headFile.Position=0
+                          $headAgain=[byte[]]::new($headBytes.Length)
+                          $headFile.ReadExactly($headAgain,0,$headAgain.Length)
+                          Assert-ParserGate ($headFile.ReadByte() -eq -1 -and
+                              [Convert]::ToBase64String($headAgain) -ceq [Convert]::ToBase64String($headBytes))
+                          Assert-ParserPath $gitHead
+                      }
+                  }finally{$headFile.Dispose()}
+              }
+          }catch{
+              'FLITZ_ZIP_WIMGAPI_STOCK_METADATA_OUTER_HOLD phase='+$phase
+              throw [InvalidOperationException]::new('fixed stock WIMGAPI metadata qualification HOLD')
+          }finally{
+              $postFailure=$false
+              if($null -ne $sourceStream){
+                  try{
+                      if($sourceAdmitted){
+                          [byte[]]$after=Read-ProbeActor $sourceStream
+                          Assert-ParserGate ((Get-ProbeActorStamp $actor) -ceq $stamp -and
+                              [Convert]::ToBase64String($after) -ceq [Convert]::ToBase64String($raw))
+                      }
+                  }catch{$postFailure=$true}
+                  finally{$sourceStream.Dispose()}
+              }
+              if($null -ne $smaStream){
+                  try{
+                      if($smaAdmitted){
+                          Read-StockIdentity $smaStream 19674936 'F650C1E47A91991BB2ABEA37F1CBD3BC73C17D28C096D91F25896F37E0C34FCF'
+                          Assert-ParserPath $sma
+                      }
+                  }catch{$postFailure=$true}
+                  finally{$smaStream.Dispose()}
+              }
+              if($null -ne $engineStream){
+                  try{
+                      if($engineAdmitted){
+                          Read-StockIdentity $engineStream 301344 'D654A4B483453F5DDE56C8529100387E3996023DCE1C4B414156FDC0CC44B734'
+                          Assert-ParserPath $image
+                      }
+                  }catch{$postFailure=$true}
+                  finally{$engineStream.Dispose()}
+              }
+              # Restore exactly the previous script preference only after all held repeats.
+              # The standard Actions PowerShell epilogue uses its own stock Test-Path.
+              if($hadPriorAutoload){
+                  $PSModuleAutoLoadingPreference=$priorAutoloadValue
+              }else{
+                  $ExecutionContext.SessionState.PSVariable.Remove('PSModuleAutoLoadingPreference')
+              }
+              if($postFailure){throw [InvalidOperationException]::new('fixed stock WIMGAPI metadata post-identity HOLD')}
+          }
+          'FLITZ_ZIP_WIMGAPI_STOCK_METADATA_RETURN authenticated_actor=YES compiler=NO provider_call=NO wimgapi_call=NO'

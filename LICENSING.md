@@ -667,3 +667,15 @@ third-party material, historical or independent grants, linked or combined
 works. The authored synthetic controls do not establish text interpretation,
 license applicability, entitlement, redistribution, signing, or Store readiness.
 Existing notices and all independently applicable terms remain unchanged.
+
+### First-party fixed WIMGAPI stock metadata observation
+
+Only newly authored original expression owned by Efstratios Mitridis in the
+fixed WIMGAPI metadata observation actor and its separate qualification
+workflow is designated under `LICENSES/Flitz-Noncommercial-1.0.txt`.
+Previously granted rights, historical and third-party notices, standard
+interfaces, and retained helper lineage are unchanged. This bounded inert
+observation neither calls nor distributes WIMGAPI and does not establish
+SDK, provider, signing, loader, redistribution, installer or Windows Store
+eligibility. Installed stock bodies and applicable third-party terms remain
+separate, unassessed authority gates.
