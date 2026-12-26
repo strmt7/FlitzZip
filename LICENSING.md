@@ -896,3 +896,9 @@ the underlying Windows and .NET interfaces, and third-party rights remain unaffe
 The separate one-event path neither invokes a compiler or loader nor installs, admits,
 redistributes, signs or qualifies tools, a production app or a Store package. A nominal
 stock identity and a strict metadata result do not establish technical or legal authority.
+
+### Original exact native Git compatibility review evidence
+
+Only the newly authored copyrightable original explanations in
+`docs/security-reviews/semgrep-native-git-sha1-compatibility.md` and the corresponding three new individually scoped review entries are designated under
+`LICENSES/Flitz-Noncommercial-1.0.txt`, to the extent the project owner holds the applicable rights. This notice preserves all previous text, grants, scanner rules and reports, and third-party rights; it does not claim ownership of Git, Semgrep, their rules or other upstream expression. The review records distinguish native Git-format identity from independent SHA-256 integrity checks, retain raw findings, do not dismiss alerts or suppress scanning, and confer no package, product or Store qualification or authority.
