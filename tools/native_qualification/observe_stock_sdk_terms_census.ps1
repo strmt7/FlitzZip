@@ -1201,7 +1201,7 @@ function Write-Receipt([string]$State,[int]$ExitCode) {
     }
     $json = Get-CensusReceiptJson $row
     Assert-CensusPredicate ($json.Length -le 131072)
-    [Console]::WriteLine('FLITZ_MSIX_STOCK_SDK_TERMS_CENSUS ' + $json)
+    'FLITZ_MSIX_STOCK_SDK_TERMS_CENSUS ' + $json
     if($ExitCode -ne 0){throw [InvalidOperationException]::new('fixed SDK lexical census HOLD')}
 }
 
