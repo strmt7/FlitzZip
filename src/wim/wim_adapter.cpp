@@ -45,6 +45,7 @@
 #include "wim/classic/wim_classic_data_bindings.hpp"
 #include "wim/classic/wim_classic_owned.hpp"
 #include "wim/classic/wim_classic_streamed_inventory.hpp"
+#include "wim/classic/wim_classic_unicode_data_bindings.hpp"
 #include "wim/classic/wim_lzx32_decode.hpp"
 #include "wim/wim_cabinet_codec.hpp"
 #endif
@@ -617,6 +618,7 @@ void require_wim_backend(WimReadBackend backend) {
     case WimReadBackend::OriginalClassicStreamedCandidate:
     case WimReadBackend::OriginalClassicStreamedExtractionCandidate:
     case WimReadBackend::OriginalClassicStreamedUnicodeCandidate:
+    case WimReadBackend::OriginalClassicStreamedUnicodeExtractionCandidate:
 #if defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
         return;
 #else
@@ -1153,6 +1155,89 @@ class ClassicStageWriter {
     ClassicStageIdentity identity_{};
 };
 
+// Distinct fixed-drive admission for the new Unicode extraction profile.
+// The earlier ASCII restore and verification-only profiles do not use it.
+void require_unicode_extraction_fixed_root(const std::filesystem::path& path) {
+    const auto ordinary = windows_regular_path(classic_stage_path(path));
+    const auto name = ordinary.root_name().native();
+    const auto root = ordinary.root_path();
+    const auto spelling = root.native();
+    if (name.size() != 2U || name[1U] != L':' ||
+        !((name[0U] >= L'A' && name[0U] <= L'Z') || (name[0U] >= L'a' && name[0U] <= L'z')) || spelling.size() != 3U ||
+        spelling[2U] != L'\\' || !ordinary.is_absolute() || GetDriveTypeW(root.c_str()) != DRIVE_FIXED)
+        throw SecurityError("classic streamed Unicode extraction fixed drive refused");
+}
+
+void require_unicode_stage_directory_current(const ClassicStageDirectory& directory,
+                                             const ClassicStageDirectory& output_root) {
+    require_unicode_extraction_fixed_root(output_root.path());
+    require_unicode_extraction_fixed_root(directory.path());
+    output_root.require_current();
+    if (&directory != &output_root)
+        directory.require_current();
+    if (!output_root.is_prefix_of(directory) || directory.steps().empty() || output_root.steps().empty())
+        throw SecurityError("classic streamed Unicode extraction output parent identity");
+    const auto volume = output_root.steps().front().identity.volume;
+    if (volume == 0U ||
+        std::ranges::any_of(directory.steps(), [volume](const auto& step) { return step.identity.volume != volume; }))
+        throw SecurityError("classic streamed Unicode extraction stage volume");
+}
+
+// Empty-only private writer: CREATE_NEW/no-follow/same-held ordinary file.
+// No append or zero-byte write API exists. The C1 checked-empty transaction
+// subsequently proves synchronous EOF and its own held digest/rename handle.
+class ClassicEmptyStageWriter {
+  public:
+    explicit ClassicEmptyStageWriter(const std::filesystem::path& path)
+        : path_(classic_stage_path(path)), handle_(open_new_empty(path_)) {
+        identity_ = classic_stage_identity(handle_.get(), false, 0U);
+        basic_ = basic_mark(handle_.get());
+        require_current();
+    }
+    void require_current() const {
+        require_unicode_extraction_fixed_root(path_);
+        if (!handle_ || classic_stage_identity(handle_.get(), false, 0U) != identity_ ||
+            basic_mark(handle_.get()) != basic_)
+            throw SecurityError("classic streamed Unicode extraction held empty private payload changed");
+        const auto named = own_classic_stage_handle(
+            CreateFileW(path_.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                        nullptr, OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
+        if (classic_stage_identity(named.get(), false, 0U) != identity_ || basic_mark(named.get()) != basic_)
+            throw SecurityError("classic streamed Unicode extraction empty private payload path changed");
+    }
+    void close() {
+        require_current();
+        const auto handle = handle_.release();
+        if (CloseHandle(handle) == 0)
+            throw ArchiveError("classic streamed Unicode extraction empty private writer close refused");
+    }
+
+  private:
+    struct BasicMark {
+        std::int64_t created{}, written{}, changed{};
+        DWORD attributes{};
+        bool operator==(const BasicMark&) const = default;
+    };
+    static BasicMark basic_mark(HANDLE handle) {
+        FILE_BASIC_INFO info{};
+        if (GetFileInformationByHandleEx(handle, FileBasicInfo, &info, sizeof(info)) == 0)
+            throw SecurityError("classic streamed Unicode extraction empty private payload metadata");
+        return {static_cast<std::int64_t>(info.CreationTime.QuadPart),
+                static_cast<std::int64_t>(info.LastWriteTime.QuadPart),
+                static_cast<std::int64_t>(info.ChangeTime.QuadPart), info.FileAttributes};
+    }
+    static ClassicStageHandle open_new_empty(const std::filesystem::path& path) {
+        require_unicode_extraction_fixed_root(path);
+        return own_classic_stage_handle(CreateFileW(path.c_str(), GENERIC_WRITE | FILE_READ_ATTRIBUTES, FILE_SHARE_READ,
+                                                    nullptr, CREATE_NEW,
+                                                    FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
+    }
+    std::filesystem::path path_;
+    ClassicStageHandle handle_;
+    ClassicStageIdentity identity_{};
+    BasicMark basic_{};
+};
+
 struct StreamedStageProof {
     std::uint64_t extent{};
     classic_wim::Hash legacy{};
@@ -1455,6 +1540,341 @@ void publish_streamed_classic_files(const PinnedSourceFile& archive, const WimMe
         stage_parent.require_current();
     }
 }
+
+// Distinct Unicode proof: a real lookup resource retains its complete
+// nonempty SHA-1/SHA-256 proof; absent-empty retains only the checked empty
+// content SHA-256. The WIM zero sentinel is never a content digest.
+struct StreamedUnicodeStageProof {
+    classic_wim::ClassicStreamedUnicodeDataKind kind{classic_wim::ClassicStreamedUnicodeDataKind::AbsentEmpty};
+    std::optional<StreamedStageProof> resource;
+    std::optional<CheckedSha256Digest> empty_strong;
+};
+
+[[nodiscard]] bool streamed_unicode_empty(const StreamedUnicodeStageProof& proof, std::uint64_t extent) {
+    using Kind = classic_wim::ClassicStreamedUnicodeDataKind;
+    if (proof.kind == Kind::AbsentEmpty && extent == 0U && !proof.resource.has_value() &&
+        proof.empty_strong.has_value())
+        return true;
+    if (proof.kind == Kind::Resource && extent != 0U && extent <= classic_wim::kClassicStreamDataMaximum &&
+        proof.resource.has_value() && proof.resource->extent == extent && !proof.empty_strong.has_value())
+        return false;
+    throw ArchiveError("classic streamed Unicode extraction staged proof shape");
+}
+
+void require_streamed_unicode_scope(const PinnedSourceFile& archive, const ClassicStageDirectory& output_root) {
+    require_unicode_extraction_fixed_root(archive.path());
+    require_streamed_archive_current(archive);
+    require_unicode_stage_directory_current(output_root, output_root);
+}
+
+void require_streamed_unicode_staged(const PinnedSourceFile& staged, const StreamedUnicodeStageProof& proof,
+                                     std::uint64_t extent) {
+    require_unicode_extraction_fixed_root(staged.path());
+    require_streamed_stage_current(staged, extent);
+    if (streamed_unicode_empty(proof, extent))
+        staged.require_held_empty_eof();
+}
+
+// No resource read, decoder, zero-byte read/write or progress byte charge for
+// absent empty. The independently admitted C1 primitive proves positive-byte
+// synchronous EOF on the exact held file, including its parent chain. The
+// empty strong digest is a separate known CNG retirement.
+void check_streamed_unicode_empty_file(const PinnedSourceFile& archive, const PinnedSourceFile& staged,
+                                       const StreamedUnicodeStageProof& expected,
+                                       const ClassicStageDirectory& stage_parent,
+                                       const ClassicStageDirectory& output_root, const ProgressCheckpoint& checkpoint,
+                                       ClassicEmptyStageWriter* private_output = nullptr,
+                                       const ClassicStageDirectory* output_parent = nullptr,
+                                       ProgressState* progress = nullptr, const ProgressCallback* callback = nullptr) {
+    if (!streamed_unicode_empty(expected, 0U) || (private_output == nullptr) != (progress == nullptr) ||
+        (progress == nullptr) != (callback == nullptr) || (private_output == nullptr) != (output_parent == nullptr))
+        throw ArchiveError("classic streamed Unicode extraction empty stage profile");
+    const auto repeat = [&] {
+        require_streamed_unicode_scope(archive, output_root);
+        require_unicode_stage_directory_current(stage_parent, output_root);
+        require_streamed_unicode_staged(staged, expected, 0U);
+        if (private_output != nullptr) {
+            require_unicode_stage_directory_current(*output_parent, output_root);
+            private_output->require_current();
+        }
+    };
+    repeat();
+    if (progress != nullptr)
+        publish_progress(*progress, *callback);
+    else
+        invoke_archive_checkpoint(checkpoint);
+    repeat();
+    const auto actual = checked_empty_sha256();
+    repeat();
+    if (actual != *expected.empty_strong)
+        throw SecurityError("classic streamed Unicode extraction empty staged digest mismatch");
+}
+
+std::vector<std::optional<StreamedUnicodeStageProof>>
+stage_streamed_unicode_files(const PinnedSourceFile& archive, const StreamedClassicSession& session,
+                             const std::vector<classic_wim::ClassicStreamedUnicodeDataBinding>& bindings,
+                             ClassicStageTree& tree, const ClassicStageDirectory& output_root,
+                             const ProgressCheckpoint& checkpoint) {
+    using Kind = classic_wim::ClassicStreamedUnicodeDataKind;
+    std::vector<std::optional<StreamedUnicodeStageProof>> proofs(session.metadata.entries.size());
+    auto work = std::make_unique<classic_wim::ClassicResourceScratch>();
+    const ProgressCheckpoint root_checkpoint = [&] {
+        require_streamed_unicode_scope(archive, output_root);
+        invoke_archive_checkpoint(checkpoint);
+        require_streamed_unicode_scope(archive, output_root);
+    };
+    std::size_t binding_index = 0U;
+    std::uint64_t expanded = 0U;
+    for (std::size_t i = 0U; i < session.metadata.entries.size(); ++i) {
+        const auto& entry = session.metadata.entries[i];
+        const auto target = tree.path_for(entry.source_path);
+        const auto parent = tree.pin_known(target.parent_path());
+        const auto repeat_parent = [&] {
+            require_streamed_unicode_scope(archive, output_root);
+            require_unicode_stage_directory_current(parent, output_root);
+        };
+        repeat_parent();
+        invoke_archive_checkpoint(root_checkpoint);
+        repeat_parent();
+        if (entry.directory) {
+            tree.create_known(parent, target);
+            continue;
+        }
+        if (binding_index >= bindings.size() || bindings[binding_index].node_index != i + 1U ||
+            expanded > session.metadata.total_file_bytes || entry.size > session.metadata.total_file_bytes - expanded)
+            throw ArchiveError("classic streamed Unicode extraction staged binding extent");
+        const auto& binding = bindings[binding_index];
+        StreamedUnicodeStageProof proof;
+        proof.kind = binding.kind;
+        std::optional<classic_wim::ClassicVerifiedData> data;
+        try {
+            if (binding.kind == Kind::AbsentEmpty) {
+                classic_wim::require_classic_streamed_unicode_empty_binding(session.verified, binding);
+                if (entry.size != 0U)
+                    throw ArchiveError("classic streamed Unicode extraction nonzero absent extent");
+                proof.empty_strong = checked_empty_sha256();
+            } else if (binding.kind == Kind::Resource) {
+                data = classic_wim::collect_classic_streamed_unicode_bound_data(
+                    session.verified, binding, *work,
+                    [&archive](std::uint64_t offset, std::span<classic_wim::Byte> window) {
+                        return archive.exact_read_at(offset, window);
+                    },
+                    decode_classic_wim_chunk,
+                    [&] {
+                        repeat_parent();
+                        invoke_archive_checkpoint(root_checkpoint);
+                        repeat_parent();
+                    },
+                    [&] {
+                        repeat_parent();
+                        return true;
+                    });
+                if (!data.has_value() || data->body.empty() || data->body.size() != entry.size)
+                    throw ArchiveError("classic streamed Unicode extraction staged data extent");
+                proof.resource = StreamedStageProof{entry.size, data->receipt.digest,
+                                                    checked_sha256_bytes(std::as_bytes(std::span(data->body)))};
+            } else {
+                throw ArchiveError("classic streamed Unicode extraction unknown binding kind");
+            }
+        } catch (const classic_wim::Refusal& error) {
+            throw ArchiveError(std::string("classic streamed Unicode extraction second resource refused: ") +
+                               error.what());
+        }
+        const bool empty = streamed_unicode_empty(proof, entry.size);
+        if (empty == data.has_value())
+            throw ArchiveError("classic streamed Unicode extraction private body shape");
+        // Full selected resource proof (or exact absent metadata, not a
+        // fabricated zero resource) precedes any private reservation.
+        repeat_parent();
+        FilePublishTransaction transaction(target);
+        {
+            const ClassicStageDirectory temporary(transaction.staging_path().parent_path());
+            if (!parent.is_prefix_of(temporary) || temporary.path().parent_path() != parent.path())
+                throw SecurityError("classic streamed Unicode extraction private stage parent changed");
+            const auto repeat_temp = [&] {
+                repeat_parent();
+                require_unicode_stage_directory_current(temporary, output_root);
+            };
+            repeat_temp();
+            if (empty) {
+                ClassicEmptyStageWriter output(transaction.staging_path());
+                // A real synchronous callback while the exclusive empty
+                // private file is held; no unseen reserved/unopened alias.
+                repeat_temp();
+                output.require_current();
+                invoke_archive_checkpoint(root_checkpoint);
+                repeat_temp();
+                output.require_current();
+                output.close();
+            } else {
+                ClassicStageWriter output(transaction.staging_path(), entry.size);
+                for (std::size_t copied = 0U; copied < data->body.size();) {
+                    repeat_temp();
+                    output.require_current();
+                    invoke_archive_checkpoint(root_checkpoint);
+                    repeat_temp();
+                    output.require_current();
+                    const auto count = (std::min)(data->body.size() - copied, kCheckedSha256Window);
+                    output.append(std::span(data->body).subspan(copied, count));
+                    copied += count;
+                }
+                repeat_temp();
+                output.require_current();
+                output.close();
+            }
+            repeat_temp();
+        }  // Reservation retains its own pinned temporary and target parents.
+        data.reset();
+        repeat_parent();
+        if (empty)
+            transaction.commit_checked_empty_sha256(false, {}, *proof.empty_strong);
+        else
+            transaction.commit_checked_sha256(false, {}, proof.resource->extent, proof.resource->strong);
+        proofs[i] = proof;
+        expanded += entry.size;
+        ++binding_index;
+    }
+    if (binding_index != bindings.size() || expanded != session.metadata.total_file_bytes)
+        throw ArchiveError("classic streamed Unicode extraction staged whole charge");
+    check_streamed_stage_roster(archive, session.metadata, tree, root_checkpoint);
+    // Whole private roster and every regular payload checked independently
+    // before the first destination file; later each file is rechecked on its
+    // held source and its private final temp before that file's publication.
+    for (std::size_t i = 0U; i < session.metadata.entries.size(); ++i) {
+        const auto& entry = session.metadata.entries[i];
+        if (entry.directory) {
+            if (proofs[i].has_value())
+                throw ArchiveError("classic streamed Unicode extraction directory proof mismatch");
+            continue;
+        }
+        if (!proofs[i].has_value())
+            throw ArchiveError("classic streamed Unicode extraction missing stage proof");
+        const auto& proof = *proofs[i];
+        const auto empty = streamed_unicode_empty(proof, entry.size);
+        const auto path = tree.path_for(entry.source_path);
+        const auto parent = tree.pin_known(path.parent_path());
+        require_streamed_unicode_scope(archive, output_root);
+        require_unicode_stage_directory_current(parent, output_root);
+        require_unicode_extraction_fixed_root(path);
+        const auto staged = pin_source_file(path);
+        if (empty)
+            check_streamed_unicode_empty_file(archive, staged, proof, parent, output_root, root_checkpoint);
+        else
+            check_streamed_stage_file(archive, staged, *proof.resource, parent, root_checkpoint);
+    }
+    check_streamed_stage_roster(archive, session.metadata, tree, root_checkpoint);
+    require_streamed_unicode_scope(archive, output_root);
+    return proofs;
+}
+
+void publish_streamed_unicode_files(const PinnedSourceFile& archive, const WimMetadata& metadata,
+                                    const std::vector<std::optional<StreamedUnicodeStageProof>>& proofs,
+                                    const ClassicStageTree& tree, const ClassicStageDirectory& output_root,
+                                    const ExtractionDestination& output, const ProgressCheckpoint& checkpoint,
+                                    const ProgressCallback& progress_callback) {
+    if (proofs.size() != metadata.entries.size())
+        throw ArchiveError("classic streamed Unicode extraction publication proof shape");
+    ProgressState progress;
+    progress.start(OperationKind::Extract, metadata.total_file_bytes, metadata.entries.size());
+    const ProgressCheckpoint root_checkpoint = [&] {
+        require_streamed_unicode_scope(archive, output_root);
+        invoke_archive_checkpoint(checkpoint);
+        require_streamed_unicode_scope(archive, output_root);
+    };
+    for (std::size_t i = 0U; i < metadata.entries.size(); ++i) {
+        const auto& entry = metadata.entries[i];
+        const auto staged_path = tree.path_for(entry.source_path);
+        const auto stage_parent = tree.pin_known(entry.directory ? staged_path : staged_path.parent_path());
+        const auto repeat_source = [&] {
+            validate_extraction_destination(output);
+            require_streamed_unicode_scope(archive, output_root);
+            require_unicode_stage_directory_current(stage_parent, output_root);
+        };
+        const ProgressCallback guarded_progress = [&](const ProgressSnapshot& snapshot) {
+            repeat_source();
+            if (progress_callback)
+                progress_callback(snapshot);
+            repeat_source();
+        };
+        repeat_source();
+        progress.set_current(entry.output_path);
+        publish_progress(progress, guarded_progress);
+        repeat_source();
+        const auto target = safe_join_archive_path(output_root.path(), entry.output_path, ArchivePathEncoding::Utf8);
+        require_unicode_extraction_fixed_root(target);
+        const ClassicStageDirectory final_parent(target.parent_path());
+        require_unicode_stage_directory_current(final_parent, output_root);
+        if (entry.directory) {
+            if (proofs[i].has_value())
+                throw ArchiveError("classic streamed Unicode extraction directory publication proof");
+            create_verified_directories(target);
+            const ClassicStageDirectory placed(target);
+            require_unicode_stage_directory_current(placed, output_root);
+        } else {
+            if (!proofs[i].has_value())
+                throw ArchiveError("classic streamed Unicode extraction file publication proof");
+            const auto& proof = *proofs[i];
+            const bool empty = streamed_unicode_empty(proof, entry.size);
+            if (archive.refers_to_same_file(target))
+                throw SecurityError("classic streamed Unicode extraction target is source archive");
+            require_unicode_extraction_fixed_root(staged_path);
+            const auto staged = pin_source_file(staged_path);
+            require_streamed_unicode_staged(staged, proof, entry.size);
+            require_unicode_stage_directory_current(final_parent, output_root);
+            FilePublishTransaction transaction(target);
+            {
+                const ClassicStageDirectory temporary(transaction.staging_path().parent_path());
+                if (!final_parent.is_prefix_of(temporary) || temporary.path().parent_path() != final_parent.path())
+                    throw SecurityError("classic streamed Unicode extraction private final parent changed");
+                const auto repeat_final = [&] {
+                    repeat_source();
+                    require_unicode_stage_directory_current(final_parent, output_root);
+                    require_unicode_stage_directory_current(temporary, output_root);
+                    require_streamed_unicode_staged(staged, proof, entry.size);
+                };
+                const ProgressCallback final_progress = [&](const ProgressSnapshot& snapshot) {
+                    repeat_final();
+                    guarded_progress(snapshot);
+                    repeat_final();
+                };
+                repeat_final();
+                if (empty) {
+                    ClassicEmptyStageWriter private_output(transaction.staging_path());
+                    check_streamed_unicode_empty_file(archive, staged, proof, stage_parent, output_root,
+                                                      root_checkpoint, &private_output, &temporary, &progress,
+                                                      &final_progress);
+                    publish_progress(progress, final_progress);
+                    repeat_final();
+                    private_output.require_current();
+                    private_output.close();
+                } else {
+                    ClassicStageWriter private_output(transaction.staging_path(), entry.size);
+                    check_streamed_stage_file(archive, staged, *proof.resource, stage_parent, root_checkpoint,
+                                              &private_output, &temporary, &progress, &final_progress);
+                    publish_progress(progress, final_progress);
+                    repeat_final();
+                    private_output.require_current();
+                    private_output.close();
+                }
+                repeat_final();
+            }  // Reservation and final-parent chain remain held, no callback.
+            repeat_source();
+            require_unicode_stage_directory_current(final_parent, output_root);
+            require_streamed_unicode_staged(staged, proof, entry.size);
+            if (empty)
+                transaction.commit_checked_empty_sha256(output.overwrite, entry.modified, *proof.empty_strong);
+            else
+                transaction.commit_checked_sha256(output.overwrite, entry.modified, proof.resource->extent,
+                                                  proof.resource->strong);
+        }
+        // Every regular file, even an empty one, completes exactly one
+        // entry. Only actual nonempty captured windows add progress bytes.
+        progress.finish_entry();
+        publish_progress(progress, guarded_progress);
+        repeat_source();
+    }
+}
+
 #endif
 
 ArchiveInventory wim_metadata_inventory(const PinnedSourceFile& source, WimMetadata metadata,
@@ -1560,6 +1980,65 @@ OperationStats publish_streamed_classic_restore(const PinnedSourceFile& archive_
     stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
     return stats;
 }
+
+OperationStats publish_streamed_unicode_restore(const PinnedSourceFile& archive_source,
+                                                const ExtractionDestination& output,
+                                                const StreamedClassicSession& session,
+                                                std::chrono::steady_clock::time_point started,
+                                                const ProgressCheckpoint& validation_checkpoint,
+                                                const ProgressCallback& progress_callback) {
+    std::vector<classic_wim::ClassicStreamedUnicodeDataBinding> bindings;
+    try {
+        bindings = classic_wim::bind_classic_streamed_unicode_data(session.verified);
+    } catch (const classic_wim::Refusal& error) {
+        throw ArchiveError(std::string("classic streamed Unicode extraction proof binding refused: ") + error.what());
+    }
+    require_unicode_extraction_fixed_root(archive_source.path());
+    require_unicode_extraction_fixed_root(output.directory);
+    require_streamed_archive_current(archive_source);
+    auto timestamps = collect_archive_directory_timestamps(session.metadata.entries, output, &WimEntry::output_path,
+                                                           validation_checkpoint);
+    require_unicode_extraction_fixed_root(output.directory);
+    require_streamed_archive_current(archive_source);
+    // Existing output-root creation semantics remain per-file, not an
+    // archive-wide atomic replacement. No destination file is written until
+    // the complete private roster and all staged payload proofs are checked.
+    create_verified_directories(output.directory);
+    const ClassicStageDirectory output_root(output.directory);
+    require_streamed_unicode_scope(archive_source, output_root);
+    {
+        const auto stage = reserve_wim_stage(output_root.path());
+        ClassicStageTree tree(stage.directory, session.metadata.entries.size() + 1U);
+        const auto image = tree.pin_known(tree.image_path());
+        require_unicode_stage_directory_current(image, output_root);
+        const auto proofs =
+            stage_streamed_unicode_files(archive_source, session, bindings, tree, output_root, validation_checkpoint);
+        require_streamed_unicode_scope(archive_source, output_root);
+        tree.require_current();
+        publish_streamed_unicode_files(archive_source, session.metadata, proofs, tree, output_root, output,
+                                       validation_checkpoint, progress_callback);
+    }
+    const auto observer = borrow_archive_progress_callback(std::cref(progress_callback));
+    const auto finishing =
+        make_archive_finishing_checkpoint(observer, session.metadata.total_file_bytes, session.metadata.entries.size());
+    validate_extraction_destination(output);
+    publish_archive_directory_timestamps(output, std::move(timestamps), [&] {
+        validate_extraction_destination(output);
+        require_streamed_unicode_scope(archive_source, output_root);
+        invoke_archive_checkpoint(finishing);
+        validate_extraction_destination(output);
+        require_streamed_unicode_scope(archive_source, output_root);
+    });
+    validate_extraction_destination(output);
+    require_streamed_unicode_scope(archive_source, output_root);
+    OperationStats stats;
+    stats.input_bytes = archive_source.size();
+    stats.output_bytes = session.metadata.total_file_bytes;
+    stats.entries = static_cast<std::uint64_t>(session.metadata.entries.size());
+    stats.gpu_used = false;
+    stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+    return stats;
+}
 #endif
 
 #endif
@@ -1574,7 +2053,8 @@ ArchiveInventory inspect_wim_with_backend(const std::filesystem::path& archive_p
                                           const ProgressCheckpoint& checkpoint, WimReadBackend backend) {
 #if defined(_WIN32)
     require_wim_backend(backend);
-    if (backend == WimReadBackend::OriginalClassicStreamedExtractionCandidate)
+    if (backend == WimReadBackend::OriginalClassicStreamedExtractionCandidate ||
+        backend == WimReadBackend::OriginalClassicStreamedUnicodeExtractionCandidate)
         throw ArchiveError("classic streamed WIM extraction candidate supports extraction only");
     if (has_split_wim_extension(archive_path)) {
         throw ArchiveError("split WIM (.swm) inspection is not implemented yet; use a standalone .wim archive");
@@ -1625,7 +2105,8 @@ OperationStats verify_wim_with_backend(const std::filesystem::path& archive_path
                                        const ProgressCallback& progress_callback, WimReadBackend backend) {
 #if defined(_WIN32)
     require_wim_backend(backend);
-    if (backend == WimReadBackend::OriginalClassicStreamedExtractionCandidate)
+    if (backend == WimReadBackend::OriginalClassicStreamedExtractionCandidate ||
+        backend == WimReadBackend::OriginalClassicStreamedUnicodeExtractionCandidate)
         throw ArchiveError("classic streamed WIM extraction candidate supports extraction only");
     if (has_split_wim_extension(archive_path)) {
         throw ArchiveError("split WIM (.swm) verification is not implemented yet; use a standalone .wim archive");
@@ -1700,6 +2181,37 @@ OperationStats extract_wim_in_context_with_backend(const std::filesystem::path& 
     if (has_split_wim_extension(archive_path)) {
         throw ArchiveError("split WIM (.swm) extraction is not implemented yet; use a standalone .wim archive");
     }
+#if defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
+    if (backend == WimReadBackend::OriginalClassicStreamedUnicodeExtractionCandidate) {
+        // Freeze both borrowed path spellings before any synchronous callback.
+        // Subsequently neither a changed caller path nor a changed working
+        // directory may retarget any candidate operation.
+        const auto fixed_archive = classic_stage_path(archive_path);
+        const auto fixed_output = classic_stage_path(output.directory);
+        const ExtractionDestination selected{
+            .directory = fixed_output, .overwrite = output.overwrite, .staging = output.staging};
+        validate_extraction_destination(selected);
+        require_unicode_extraction_fixed_root(fixed_archive);
+        require_unicode_extraction_fixed_root(selected.directory);
+        const auto archive_source = pin_source_file(fixed_archive);
+        const auto base_checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
+        const ProgressCheckpoint validation_checkpoint = [&] {
+            validate_extraction_destination(selected);
+            require_unicode_extraction_fixed_root(archive_source.path());
+            require_unicode_extraction_fixed_root(selected.directory);
+            require_streamed_archive_current(archive_source);
+            invoke_archive_checkpoint(base_checkpoint);
+            validate_extraction_destination(selected);
+            require_unicode_extraction_fixed_root(archive_source.path());
+            require_unicode_extraction_fixed_root(selected.directory);
+            require_streamed_archive_current(archive_source);
+        };
+        const auto session =
+            read_streamed_classic_session(archive_source, validation_checkpoint, classic_metadata_profile(true));
+        return publish_streamed_unicode_restore(archive_source, selected, session, started, validation_checkpoint,
+                                                progress_callback);
+    }
+#endif
     const auto archive_source = pin_source_file(archive_path);
 #if defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
     if (backend == WimReadBackend::OriginalClassicStreamedExtractionCandidate) {

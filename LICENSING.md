@@ -607,3 +607,17 @@ The original Flitz project license applies only to original material owned by
 Efstratios Mitridis. Existing and derived material, Microsoft SDK, RTF
 specification, historical grants and stock tools retain their independently
 applicable terms. No governing-terms match or supplier rights are inferred.
+
+### Original held-streamed Unicode and absent-empty WIM extraction candidate
+
+Only newly authored original expression owned by Efstratios Mitridis in the
+new `src/wim/classic/wim_classic_unicode_data_bindings.hpp` and
+`tools/research/classic_wim_reference/wim_streamed_unicode_binding_tests.cpp`,
+and the corresponding new explicit adapter, native fixture and maintained
+qualification route changes, is designated under
+`LICENSES/Flitz-Noncommercial-1.0.txt`. Existing and derived expression,
+historical grants, third-party notices, standard interfaces, fixture lineage
+and inbox/provider terms retain their independently applicable conditions.
+This opt-in bounded engineering profile is not a default backend, a legacy
+retirement, authentication, a complete WIM/ESD implementation, a release or
+commercial-distribution qualification.
