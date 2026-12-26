@@ -185,22 +185,22 @@ jobs:
           sticky=False
           audit_count=0
           delegated=False
-          
+
           def need(ok):
               if not ok:
                   raise ValueError("fixed preflight bootstrap HOLD")
-          
+
           def mark(s):
               return (s.st_dev,s.st_ino,s.st_mode,s.st_uid,s.st_gid,s.st_nlink,s.st_size,s.st_ctime_ns,s.st_mtime_ns)
-          
+
           def canonical(p):
               need(p.is_absolute() and p.resolve(strict=True)==p and not p.is_symlink())
-          
+
           def pin(b):
               frame=b"blob "+str(len(b)).encode("ascii")+b"\0"+b
               return [len(b),hashlib.sha256(b).hexdigest(),
                       hashlib.sha1(frame,usedforsecurity=False).hexdigest(),hashlib.sha256(frame).hexdigest()]
-          
+
           def exact_read(fd,n):
               b=bytearray()
               while len(b)<n:
@@ -209,12 +209,12 @@ jobs:
                   b.extend(chunk)
               need(os.pread(fd,1,n)==b"")
               return bytes(b)
-          
+
           def stock_parent(path):
               for p in (path,*path.parents):
                   canonical(p);r=p.lstat()
                   need(stat.S_ISDIR(r.st_mode) and r.st_uid==r.st_gid==0 and not r.st_mode&0o7022 and not os.access(p,os.W_OK))
-          
+
           def stock_snapshot():
               paths={PY,GIT};skip={pathlib.PurePosixPath(p).stem for p in PINS if p.endswith(".py")}
               for p in map(pathlib.Path,STOCK):
@@ -248,7 +248,7 @@ jobs:
                   need(mark(p.lstat())==mark(a))
                   out[str(p)]=(mark(a),(len(b),hashlib.sha256(b).hexdigest()));total+=len(b);need(total<=167772160)
               return out
-          
+
           def stock_hooks():
               m=importlib.machinery
               need(sys.meta_path==[m.BuiltinImporter,m.FrozenImporter,m.PathFinder]
@@ -264,7 +264,7 @@ jobs:
                    and m.EXTENSION_SUFFIXES==_imp.extension_suffixes() and m.SOURCE_SUFFIXES==[".py"]
                    and m.BYTECODE_SUFFIXES==[".pyc"] and zipimport.__spec__.origin=="frozen")
               return tuple(sys.meta_path),tuple(sys.path_hooks)
-          
+
           def open_held(p,q,stock=False):
               canonical(p)
               fd=os.open(p,os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC|os.O_NONBLOCK)
@@ -276,17 +276,17 @@ jobs:
               b=exact_read(fd,a.st_size)
               need(mark(a)==mark(os.fstat(fd))==mark(p.lstat()) and pin(b)[:len(q)]==q)
               return fd,mark(a),b
-          
+
           def repeat_held(p,fd,z,b):
               need(mark(os.fstat(fd))==z==mark(p.lstat()) and exact_read(fd,len(b))==b)
-          
+
           def sealed_repeat(fd,z,raw):
               need(mark(os.fstat(fd))==z==mark(os.stat(archive_path))
                    and fcntl.fcntl(fd,fcntl.F_GETFD)==fcntl.FD_CLOEXEC
                    and fcntl.fcntl(fd,fcntl.F_GET_SEALS)==0x2F
                    and os.readlink(archive_path)=="/memfd:"+ARCHIVE_NAME+" (deleted)"
                    and exact_read(fd,len(raw))==raw)
-          
+
           def audit(name,args):
               global sticky,audit_count
               if name=="flitz.store.actor.bootstrap":
@@ -309,7 +309,7 @@ jobs:
               if denied:
                   sticky=True
                   raise ValueError("fixed bootstrap import audit HOLD")
-          
+
           try:
               need(sys.flags.isolated and sys.flags.no_site and sys.flags.ignore_environment
                    and sys.flags.dont_write_bytecode and sys.flags.optimize==0

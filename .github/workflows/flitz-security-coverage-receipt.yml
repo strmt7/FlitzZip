@@ -423,20 +423,32 @@ jobs:
               return False
 
           def boundary(mode):
-              need(sys.argv==["-",mode] and mode in ("stock-only","current-only")
-                   and sys.platform=="linux" and os.uname().machine=="x86_64"
-                   and sys.implementation.name=="cpython" and sys.version_info[:3]==(3,12,3)
-                   and sys.flags.isolated and sys.flags.no_site and sys.flags.ignore_environment
-                   and sys.flags.dont_write_bytecode and sys.flags.optimize==0 and sys.path==STOCK_PATH
-                   and sys.executable==str(PYTHON) and Path("/proc/self/exe").resolve(strict=True)==PYTHON
-                   and os.getuid()==os.geteuid()>0 and os.getgid()==os.getegid()>0)
+              global PHASE
+              PHASE="startup-argv"
+              need(sys.argv==["-",mode] and mode in ("stock-only","current-only"))
+              PHASE="startup-platform"
+              need(sys.platform=="linux" and os.uname().machine=="x86_64"
+                   and sys.implementation.name=="cpython" and sys.version_info[:3]==(3,12,3))
+              PHASE="startup-flags"
+              need(sys.flags.isolated and sys.flags.no_site and sys.flags.ignore_environment
+                   and sys.flags.dont_write_bytecode and sys.flags.optimize==0)
+              PHASE="startup-path"
+              need(sys.path==STOCK_PATH)
+              PHASE="startup-executable"
+              need(sys.executable==str(PYTHON) and Path("/proc/self/exe").resolve(strict=True)==PYTHON)
+              PHASE="startup-user"
+              need(os.getuid()==os.geteuid()>0 and os.getgid()==os.getegid()>0)
+              PHASE="startup-env"
               names=set(BASE)|set(STOCK_ENV if mode=="stock-only" else FIELD_NAMES+OUTER_ENV)
               need(set(os.environ)==names and all(os.environ[k]==v for k,v in BASE.items()))
               if mode=="current-only":need(os.environ["ImageVersion"]=="20261129.29.1")
+              PHASE="startup-status"
               with open("/proc/self/status","rb") as f:raw=f.read(16385)
               need(len(raw)<=16384)
+              PHASE="startup-caps"
               for n in (b"CapInh",b"CapPrm",b"CapEff",b"CapAmb"):
                   need(re.findall(rb"^"+n+rb":\s*([0-9a-f]{16})$",raw,re.M)==[b"0"*16])
+              PHASE="startup-threads"
               need(re.findall(rb"^Threads:\s*([0-9]+)$",raw,re.M)==[b"1"]
                    and bounded_names("/proc/self/task",1)=={str(os.getpid())})
 
@@ -570,7 +582,6 @@ jobs:
               fd_roster(held.fds)
 
 
-
           def group_absent(pid):
               try:os.killpg(pid,0)
               except ProcessLookupError:return True
@@ -683,8 +694,11 @@ jobs:
               global PHASE
               held=None;result=None;closed=False
               try:
-                  need(len(sys.argv)==2);mode=sys.argv[1];boundary(mode);fd_roster({0,1,2})
+                  PHASE="startup-argv";need(len(sys.argv)==2);mode=sys.argv[1];boundary(mode)
+                  PHASE="startup-fds";fd_roster({0,1,2})
+                  PHASE="startup-workspace"
                   workspace=safe_path(os.environ["GITHUB_WORKSPACE"]);need(Path.cwd().resolve(strict=True)==workspace)
+                  PHASE="startup-pin"
                   n=os.environ["FLITZ_HELD_BOOTSTRAP_BYTES"];sha=os.environ["FLITZ_HELD_BOOTSTRAP_SHA256"]
                   need(re.fullmatch(r"[1-9][0-9]{0,6}",n) and 0<int(n)<=SOURCE_CAP and strong(sha));want=(int(n),sha)
                   held=Held(time.monotonic()+180);PHASE="stock"
@@ -999,7 +1013,6 @@ jobs:
                    and fcntl.fcntl(reader,fcntl.F_GETFL)&os.O_ACCMODE==os.O_RDONLY
                    and read_same(fd,m,held.deadline,True)[1]==body and read_same(reader,m,held.deadline,True)[1]==body)
               fd_roster(held.fds)
-
 
 
           def group_absent(pid):
