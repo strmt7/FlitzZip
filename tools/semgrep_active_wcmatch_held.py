@@ -1,41 +1,28 @@
 """First-party inert observation of the existing active Linux Semgrep wheel.
 
-This is a post-scan, metadata-only development qualification. No publisher
-request, supplier import/exec, scanner, install, lock activation or upload.
+The fixed outer owns the exact held inputs, output and sealed source archive.
+This module is normally imported from that archive under the outer permanent
+no-write-open audit. No supplier import/exec, install, scanner or activation.
 Only newly authored owner-original expression is designated under the existing
 Flitz noncommercial notice. Existing third-party and historical grants remain.
 """
 
 from __future__ import annotations
 
-import ast
-import errno
-import fcntl
-import hashlib
-import importlib
 import json
 import os
 import re
-import stat
-import sys
 import time
-import types
 import unittest
-from contextlib import ExitStack
-from pathlib import Path
+
+import semgrep_active_wcmatch_qualification as q
+import semgrep_active_wcmatch_qualification_pure_tests as tests
 
 MIB = 1024 * 1024
 CAP = 512 * MIB
 READ_CAP = 4096 * (46 + 1024)
-STOCK_CAP = 64 * MIB
-PYTHON = Path("/usr/bin/python3.14")
-WORK = Path("/home/runner/work/FlitzZip/FlitzZip")
-TEMP = Path("/home/runner/work/_temp")
-EMPTY_INIT = Path("/usr/lib/python3.14/urllib/__init__.py")
-EMPTY_SHA = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 MODULE = "semgrep_active_wcmatch_qualification"
-TEST = "flitz_semgrep_active_wcmatch_qualification_pure_tests"
-ACTOR_LEAF = "tools/semgrep_active_wcmatch_held.py"
+TEST = "semgrep_active_wcmatch_qualification_pure_tests"
 SOURCE = (
     (
         "tools/semgrep_active_wcmatch_qualification.py",
@@ -106,73 +93,6 @@ NAMES = (
     "test_physical_prefix_suffix_and_local_header_disagree",
     "test_predicted_extent_and_structural_bound",
 )
-PRELOAD = (
-    "__future__",
-    "base64",
-    "csv",
-    "dataclasses",
-    "datetime",
-    "email._encoded_words",
-    "email.iterators",
-    "email.message",
-    "email.parser",
-    "encodings.cp437",
-    "enum",
-    "io",
-    "itertools",
-    "struct",
-    "typing",
-    "zipfile",
-)
-PHASES = frozenset(
-    {
-        "startup",
-        "stock-before",
-        "source",
-        "stage",
-        "producer-receipt",
-        "pure-controls",
-        "stock-pre-body",
-        "active-identity",
-        "candidate-derivation",
-        "held-repeat",
-        "stock-after",
-        "known-close",
-        "complete",
-    }
-)
-PHASE = "startup"
-STICKY = False
-FORBIDDEN = frozenset(
-    {
-        "os.system",
-        "os.exec",
-        "os.posix_spawn",
-        "os.spawn",
-        "os.fork",
-        "os.forkpty",
-        "subprocess.Popen",
-        "os.remove",
-        "os.rename",
-        "os.mkdir",
-        "os.rmdir",
-        "os.symlink",
-        "os.link",
-        "os.chmod",
-        "os.chown",
-        "os.utime",
-        "os.truncate",
-        "os.putenv",
-        "os.unsetenv",
-        "os.kill",
-        "os.killpg",
-        "os.chdir",
-        "resource.setrlimit",
-        "resource.prlimit",
-    }
-)
-READ_FLAGS = os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK
-DIR_FLAGS = READ_FLAGS | os.O_DIRECTORY
 
 
 class Hold(ValueError):
@@ -186,274 +106,6 @@ def need(ok):
 
 def live(deadline):
     need(time.monotonic() < deadline)
-
-
-def mark(row):
-    return (
-        row.st_dev,
-        row.st_ino,
-        row.st_mode,
-        row.st_uid,
-        row.st_gid,
-        row.st_nlink,
-        row.st_size,
-        row.st_mtime_ns,
-        row.st_ctime_ns,
-    )
-
-
-def audit(event, args):
-    global STICKY
-    forbidden = event in FORBIDDEN or event.startswith(("socket.", "ctypes.", "subprocess."))
-    if event == "open":
-        mode = args[1] if len(args) > 1 else None
-        flags = args[2] if len(args) > 2 else None
-        forbidden |= isinstance(mode, str) and any(ch in mode for ch in "wax+")
-        forbidden |= type(flags) is int and bool(
-            flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND)
-        )
-    if forbidden:
-        STICKY = True
-        raise Hold()
-
-
-def bounded_names(path_or_fd, cap):
-    names = set()
-    with os.scandir(path_or_fd) as entries:
-        for entry in entries:
-            need(len(names) < cap and entry.name not in names)
-            names.add(entry.name)
-    return names
-
-
-def fd_roster(expected):
-    need(len(expected) <= 120 and {0, 1, 2} <= expected)
-    names = bounded_names("/proc/self/fd", len(expected) + 1)
-    need(all(re.fullmatch(r"0|[1-9][0-9]{0,2}", name) for name in names))
-    observed = set()
-    vanished = 0
-    for name in names:
-        fd = int(name)
-        try:
-            flags = fcntl.fcntl(fd, fcntl.F_GETFD)
-        except OSError as error:
-            need(error.errno == errno.EBADF and fd not in expected)
-            vanished += 1
-        else:
-            need(type(flags) is int and (fd < 3 or flags & fcntl.FD_CLOEXEC))
-            observed.add(fd)
-    need(observed == expected and vanished <= 1)
-
-
-def boundary(stage):
-    need(sys.platform == "linux" and os.uname().machine == "x86_64")
-    need(sys.implementation.name == "cpython" and sys.version_info[:3] == (3, 14, 4))
-    need(sys.executable == str(PYTHON) and os.readlink("/proc/self/exe") == str(PYTHON))
-    need(
-        sys.flags.isolated
-        and sys.flags.no_site
-        and sys.flags.ignore_environment
-        and sys.flags.dont_write_bytecode
-        and sys.flags.optimize == 0
-    )
-    need(sys.path == ["/usr/lib/python314.zip", "/usr/lib/python3.14", "/usr/lib/python3.14/lib-dynload"])
-    need(os.getuid() == os.geteuid() and os.getuid() != 0 and os.getgid() == os.getegid())
-    need(set(os.environ) == {"PATH", "HOME", "TMPDIR", "LANG", "LC_ALL"})
-    need(os.environ["PATH"] == "/usr/bin:/bin" and os.environ["LANG"] == os.environ["LC_ALL"] == "C.UTF-8")
-    need(stage.parent == TEMP and re.fullmatch(r"flitz-semgrep-wcmatch-held-[A-Za-z0-9]{8}", stage.name))
-    need(os.environ["HOME"] == str(stage / "home") and os.environ["TMPDIR"] == str(stage / "tmp"))
-    with Path("/proc/self/status").open("rb") as stream:
-        raw = stream.read(16385)
-    need(len(raw) <= 16384)
-    for name in (b"CapInh", b"CapPrm", b"CapEff", b"CapAmb"):
-        need(re.findall(rb"^" + name + rb":\s*([0-9a-f]{16})$", raw, re.M) == [b"0" * 16])
-    need(re.findall(rb"^Threads:\s*([0-9]+)$", raw, re.M) == [b"1"])
-    need(bounded_names("/proc/self/task", 1) == {str(os.getpid())})
-
-
-def protected_parent(path):
-    need(path.is_absolute() and path.resolve(strict=True) == path)
-    for parent in (path, *path.parents):
-        row = parent.lstat()
-        need(stat.S_ISDIR(row.st_mode) and row.st_uid == row.st_gid == 0 and not row.st_mode & 0o7022)
-
-
-def protected_file(path, deadline):
-    need(path.is_relative_to(Path("/usr")) and path.resolve(strict=True) == path)
-    protected_parent(path.parent)
-    row = path.lstat()
-    need(
-        stat.S_ISREG(row.st_mode)
-        and row.st_uid == row.st_gid == 0
-        and row.st_nlink == 1
-        and not row.st_mode & 0o7022
-        and ((path == EMPTY_INIT and row.st_size == 0) or (path != EMPTY_INIT and 0 < row.st_size <= STOCK_CAP))
-    )
-    expected = mark(row)
-    digest = hashlib.sha256()
-    count = 0
-    fd = os.open(path, READ_FLAGS)
-    with os.fdopen(fd, "rb") as stream:
-        need(mark(os.fstat(stream.fileno())) == expected)
-        while count < row.st_size:
-            live(deadline)
-            data = stream.read(min(65536, row.st_size - count))
-            need(type(data) is bytes and 0 < len(data) <= row.st_size - count)
-            count += len(data)
-            digest.update(data)
-        need(stream.read(1) == b"" and mark(os.fstat(stream.fileno())) == expected)
-    need(mark(path.lstat()) == expected)
-    observed = digest.hexdigest()
-    need(path != EMPTY_INIT or observed == EMPTY_SHA)
-    return expected, observed
-
-
-def stock_snapshot(stage, deadline):
-    boundary(stage)
-    paths = {PYTHON}
-    for path in map(Path, sys.path):
-        protected_parent(path.parent if path.suffix == ".zip" else path)
-        if path.suffix == ".zip" and os.path.lexists(path):
-            paths.add(path)
-    for name, module in tuple(sys.modules.items()):
-        if name in (MODULE, TEST):
-            continue
-        spec = getattr(module, "__spec__", None)
-        origin = getattr(spec, "origin", None)
-        if origin is not None and origin not in ("built-in", "frozen"):
-            path = Path(origin)
-            need(path.is_absolute())
-            paths.add(path.resolve(strict=True))
-        locations = getattr(spec, "submodule_search_locations", None)
-        if locations is not None:
-            need(len(locations) <= 16)
-            for location in locations:
-                protected_parent(Path(location).resolve(strict=True))
-    with Path("/proc/self/maps").open("rb") as stream:
-        maps = stream.read(MIB + 1)
-    need(len(maps) <= MIB)
-    for line in maps.decode("utf-8", "strict").splitlines():
-        parts = line.split(maxsplit=5)
-        if len(parts) == 6 and not parts[5].startswith("["):
-            path = Path(parts[5])
-            need(path.is_absolute() and not parts[5].endswith(" (deleted)"))
-            paths.add(path.resolve(strict=True))
-    need(EMPTY_INIT in paths and 1 <= len(paths) <= 256)
-    result = {}
-    total = 0
-    for path in sorted(paths):
-        row = protected_file(path, deadline)
-        total += row[0][6]
-        need(total <= 160 * MIB)
-        result[str(path)] = row
-    return result
-
-
-class DirChain:
-    def __init__(self, path, stack, owned):
-        need(path.is_absolute() and len(path.parts) <= 12)
-        self.rows = []
-        self.path = path
-        parent = None
-        current = Path("/")
-        for name in path.parts:
-            if parent is None:
-                fd = os.open("/", DIR_FLAGS)
-            else:
-                need(name not in (".", "..") and "/" not in name)
-                fd = os.open(name, DIR_FLAGS, dir_fd=parent)
-                current = current / name
-            stack.callback(os.close, fd)
-            owned.add(fd)
-            row = os.fstat(fd)
-            expected = mark(row)[:6]
-            need(stat.S_ISDIR(row.st_mode) and row.st_uid in (0, os.getuid()) and not row.st_mode & 0o7022)
-            need(mark(current.lstat())[:6] == expected)
-            self.rows.append((fd, expected, parent, name, current))
-            parent = fd
-        self.fd = parent
-
-    def repeat(self):
-        for fd, expected, parent, name, current in self.rows:
-            need(mark(os.fstat(fd))[:6] == expected and mark(current.lstat())[:6] == expected)
-            if parent is not None:
-                need(mark(os.stat(name, dir_fd=parent, follow_symlinks=False))[:6] == expected)
-
-
-class HeldFile:
-    def __init__(self, chain, name, stack, owned, identities, *, output=False):
-        need(name and "/" not in name and name not in (".", ".."))
-        self.chain = chain
-        self.name = name
-        self.output = output
-        self.cap = CAP
-        if output:
-            fd = os.open(
-                name,
-                os.O_CREAT | os.O_EXCL | os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK,
-                0o600,
-                dir_fd=chain.fd,
-            )
-        else:
-            prior = mark(os.stat(name, dir_fd=chain.fd, follow_symlinks=False))
-            fd = os.open(name, READ_FLAGS, dir_fd=chain.fd)
-        try:
-            stream = os.fdopen(fd, "r+b" if output else "rb")
-        except BaseException:
-            os.close(fd)
-            raise
-        self.stream = stack.enter_context(stream)
-        owned.add(fd)
-        row = os.fstat(fd)
-        self.initial = mark(row)
-        need(
-            stat.S_ISREG(row.st_mode)
-            and row.st_uid == os.getuid()
-            and row.st_gid == os.getgid()
-            and row.st_nlink == 1
-            and not row.st_mode & 0o7022
-            and 0 <= row.st_size <= self.cap
-        )
-        need(self.initial[:2] not in identities)
-        identities.add(self.initial[:2])
-        if output:
-            need(stat.S_IMODE(row.st_mode) == 0o600 and row.st_size == 0)
-        else:
-            need(self.initial == prior and row.st_size > 0)
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        self.repeat(self.initial)
-
-    def verify_identity(self):
-        self.chain.repeat()
-        row = mark(os.fstat(self.stream.fileno()))
-        path = mark(os.stat(self.name, dir_fd=self.chain.fd, follow_symlinks=False))
-        need(row == path and row[:6] == self.initial[:6] and 0 <= row[6] <= self.cap)
-        return row
-
-    def repeat(self, expected):
-        row = self.verify_identity()
-        need(row == expected)
-        return row
-
-    def digest(self, expected, deadline, *, collect=False, cap=CAP):
-        need(0 <= expected[6] <= cap)
-        self.repeat(expected)
-        self.stream.seek(0)
-        digest = hashlib.sha256()
-        content = bytearray()
-        remaining = expected[6]
-        while remaining:
-            live(deadline)
-            block = self.stream.read(min(65536, remaining))
-            need(type(block) is bytes and 0 < len(block) <= remaining)
-            digest.update(block)
-            if collect:
-                content.extend(block)
-            remaining -= len(block)
-        need(self.stream.read(1) == b"")
-        self.repeat(expected)
-        live(deadline)
-        return digest.hexdigest(), bytes(content) if collect else None
 
 
 class GuardedStream:
@@ -525,20 +177,9 @@ def decode_json(body):
     return json.loads(body.decode("utf-8", "strict"), object_pairs_hook=strict_object)
 
 
-def make_module(name, body):
-    need(name in (MODULE, TEST) and name not in sys.modules)
-    ast.parse(body)
-    module = types.ModuleType(name)
-    module.__file__ = "<fixed-original-held-qualification>"
-    sys.modules[name] = module
-    exec(compile(body, module.__file__, "exec", dont_inherit=True, optimize=0), module.__dict__)
-    return module
-
-
-def pure_controls(module, body):
-    tests = make_module(TEST, body)
+def pure_controls():
     cls = tests.ActiveMinimalDerivativeControls
-    need(tests.q is module and set(NAMES) == {name for name in dir(cls) if name.startswith("test_")})
+    need(tests.q is q and set(NAMES) == {name for name in dir(cls) if name.startswith("test_")})
     suite = unittest.TestSuite(cls(name) for name in NAMES)
     result = unittest.TestResult()
     suite.run(result)
@@ -548,8 +189,8 @@ def pure_controls(module, body):
         and not result.skipped
         and not result.expectedFailures
         and not result.unexpectedSuccesses
-        and not STICKY
     )
+    return len(NAMES)
 
 
 def verify_producer(manifest, receipt):
@@ -613,144 +254,16 @@ def verify_candidate(row, input_extent, output_extent):
     )
 
 
-def run(actor_fd, actor_mark, stage):
-    global PHASE
-    deadline = time.monotonic() + 120
-    boundary(stage)
-    need(type(actor_fd) is int and actor_fd >= 3 and type(actor_mark) is tuple and len(actor_mark) == 9)
-    fd_roster({0, 1, 2, actor_fd})
-    for name in PRELOAD:
-        importlib.import_module(name)
-    PHASE = "stock-before"
-    before = stock_snapshot(stage, deadline)
-    owned = {0, 1, 2, actor_fd}
-    identities = {actor_mark[:2]}
-    with ExitStack() as stack:
-        PHASE = "source"
-        sources = []
-        bodies = []
-        actor_parent = DirChain(WORK / "tools", stack, owned)
-        need(
-            mark(os.fstat(actor_fd)) == actor_mark
-            and mark(os.stat("semgrep_active_wcmatch_held.py", dir_fd=actor_parent.fd, follow_symlinks=False))
-            == actor_mark
-        )
-        for relative, extent, digest in SOURCE:
-            path = WORK / relative
-            chain = DirChain(path.parent, stack, owned)
-            source = HeldFile(chain, path.name, stack, owned, identities)
-            need(source.initial[6] == extent)
-            actual, body = source.digest(source.initial, deadline, collect=True, cap=MIB)
-            need(actual == digest)
-            sources.append(source)
-            bodies.append(body)
-        PHASE = "stage"
-        dist = DirChain(TEMP / "semgrep-distribution", stack, owned)
-        need(bounded_names(dist.fd, 2) == {ACTIVE, "receipt.json"})
-        producer = HeldFile(dist, "receipt.json", stack, owned, identities)
-        active = HeldFile(dist, ACTIVE, stack, owned, identities)
-        private = DirChain(stage, stack, owned)
-        home = DirChain(stage / "home", stack, owned)
-        tmp = DirChain(stage / "tmp", stack, owned)
-        for item in (private, home, tmp):
-            row = os.fstat(item.fd)
-            need(row.st_uid == os.getuid() and row.st_gid == os.getgid() and stat.S_IMODE(row.st_mode) == 0o700)
-        private_ids = {mark(os.fstat(item.fd))[:2] for item in (dist, private, home, tmp)}
-        need(len(private_ids) == 4 and not private_ids & identities)
-        need(
-            bounded_names(private.fd, 2) == {"home", "tmp"}
-            and not bounded_names(home.fd, 0)
-            and not bounded_names(tmp.fd, 0)
-        )
-        candidate = HeldFile(private, CANDIDATE, stack, owned, identities, output=True)
-        need(bounded_names(private.fd, 3) == {"home", "tmp", CANDIDATE})
-        fd_roster(owned)
-        sys.addaudithook(audit)
-        PHASE = "producer-receipt"
-        producer_hash, producer_body = producer.digest(producer.initial, deadline, collect=True, cap=4096)
-        verify_producer(bodies[2], producer_body)
-        PHASE = "pure-controls"
-        module = make_module(MODULE, bodies[0])
-        pure_controls(module, bodies[1])
-        PHASE = "stock-pre-body"
-        need(stock_snapshot(stage, deadline) == before and not STICKY)
-        fd_roster(owned)
-        PHASE = "active-identity"
-        actual, _ = active.digest(active.initial, deadline)
-        need(actual == ACTIVE_SHA)
-        PHASE = "candidate-derivation"
-        row = module.derive_exact_active(
-            GuardedStream(active, deadline), GuardedStream(candidate, deadline), active.initial[6]
-        )
-        candidate.stream.flush()
-        out_mark = candidate.verify_identity()
-        verify_candidate(row, active.initial[6], out_mark[6])
-        actual, _ = candidate.digest(out_mark, deadline)
-        need(actual == row["candidate_sha256"])
-        PHASE = "held-repeat"
-        need(
-            active.digest(active.initial, deadline)[0] == ACTIVE_SHA
-            and producer.digest(producer.initial, deadline, collect=True, cap=4096) == (producer_hash, producer_body)
-            and candidate.digest(out_mark, deadline)[0] == row["candidate_sha256"]
-        )
-        for source, body, (_, extent, digest) in zip(sources, bodies, SOURCE, strict=True):
-            need(
-                source.initial[6] == extent
-                and source.digest(source.initial, deadline, collect=True, cap=MIB) == (digest, body)
-            )
-        actor_parent.repeat()
-        need(
-            mark(os.fstat(actor_fd)) == actor_mark
-            and mark(os.stat("semgrep_active_wcmatch_held.py", dir_fd=actor_parent.fd, follow_symlinks=False))
-            == actor_mark
-        )
-        for item in (dist, private, home, tmp):
-            item.repeat()
-        need(
-            bounded_names(dist.fd, 2) == {ACTIVE, "receipt.json"}
-            and bounded_names(private.fd, 3) == {"home", "tmp", CANDIDATE}
-            and not bounded_names(home.fd, 0)
-            and not bounded_names(tmp.fd, 0)
-        )
-        fd_roster(owned)
-        PHASE = "stock-after"
-        after = stock_snapshot(stage, deadline)
-        need(after == before and not STICKY)
-        active.repeat(active.initial)
-        producer.repeat(producer.initial)
-        candidate.repeat(out_mark)
-        for source in sources:
-            source.repeat(source.initial)
-        actor_parent.repeat()
-        need(
-            mark(os.fstat(actor_fd)) == actor_mark
-            and mark(os.stat("semgrep_active_wcmatch_held.py", dir_fd=actor_parent.fd, follow_symlinks=False))
-            == actor_mark
-        )
-        for item in (dist, private, home, tmp):
-            item.repeat()
-        fd_roster(owned)
-        PHASE = "known-close"
-    fd_roster({0, 1, 2, actor_fd})
-    live(deadline)
-    PHASE = "complete"
-    return dict(
-        row,
-        state="INERT_DERIVATIVE_OBSERVED_ACTIVATION_HOLD",
-        controls=len(NAMES),
-        stock_roles=len(after),
-        stock_bytes=sum(item[0][6] for item in after.values()),
-        source_and_stock_repeat=True,
-        held_objects_repeated=True,
-        known_inner_close=True,
-        first_party_source_roles=1 + len(SOURCE),
-        producer_receipt_bytes=producer.initial[6],
-        producer_receipt_sha256=producer_hash,
-        active_body_read="YES",
-        candidate_actual_derived="YES",
-        new_network="NO",
-        artifact_upload="NO",
-        scanner_change="NO",
-        policy_applied="NO",
-        distribution_rights="UNASSESSED",
-    )
+def observe_candidate(active, candidate, deadline):
+    """Use only the outer's two exact borrowed held objects; never close either."""
+    need(active is not candidate and not active.output and candidate.output)
+    need(active.initial[:2] != candidate.initial[:2] and candidate.initial[6] == 0)
+    active.repeat(active.initial)
+    candidate.repeat(candidate.initial)
+    row = q.derive_exact_active(GuardedStream(active, deadline), GuardedStream(candidate, deadline), active.initial[6])
+    candidate.stream.flush()
+    out_mark = candidate.verify_identity()
+    verify_candidate(row, active.initial[6], out_mark[6])
+    actual, _ = candidate.digest(out_mark, deadline)
+    need(actual == row["candidate_sha256"])
+    return row, out_mark
