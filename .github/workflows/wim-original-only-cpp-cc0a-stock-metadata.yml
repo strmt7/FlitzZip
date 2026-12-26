@@ -1,0 +1,562 @@
+name: wim-original-only-cpp-cc0a-stock-metadata
+
+# One exact source-only nominal hosted stock metadata observation.
+# The separate protected compiler/body/runtime/rights admission remains closed.
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/wim-original-only-cpp-cc0a-stock-metadata.yml'
+
+permissions: {}
+
+concurrency:
+  group: wim-original-only-cpp-cc0a-stock-metadata-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  observe:
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'strmt7/FlitzZip' &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      toJSON(github.event.repository.private) == 'false' &&
+      toJSON(github.event.forced) == 'false' &&
+      toJSON(github.event.deleted) == 'false' &&
+      github.event.before == '1d46316f5e02b3a8f4b38af954a1dba082a2e0d0' &&
+      github.event.after == github.sha &&
+      github.run_attempt == '1' &&
+      github.workflow_sha == github.sha
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 8
+    env:
+      REPOSITORY_PRIVATE: ${{ toJSON(github.event.repository.private) }}
+      PUSH_FORCED: ${{ toJSON(github.event.forced) }}
+      PUSH_DELETED: ${{ toJSON(github.event.deleted) }}
+      PUSH_BEFORE: ${{ github.event.before }}
+      PUSH_AFTER: ${{ github.event.after }}
+    steps:
+      - name: Observe fixed nominal C++ compiler, STL and SDK paths only
+        timeout-minutes: 6
+        shell: pwsh
+        run: |
+          # Original metadata-only witness: fixed Windows x64 stock roles, no compiler,
+          # target payload, FileStream, SDK/header body, loader, ACL grant or successor.
+          Microsoft.PowerShell.Core\Set-StrictMode -Version Latest
+          $ErrorActionPreference='Stop'
+          $WarningPreference='Stop'
+          $ProgressPreference='SilentlyContinue'
+          $priorAutoloadVariable=$ExecutionContext.SessionState.PSVariable.Get('PSModuleAutoLoadingPreference')
+          $hadPriorAutoload=$null -ne $priorAutoloadVariable
+          $priorAutoloadValue=if($hadPriorAutoload){$priorAutoloadVariable.Value}else{$null}
+          $PSModuleAutoLoadingPreference='None'
+          $script:phase='context'
+          $script:predicate='operation-refused'
+          $script:ordinal=-1
+          $script:depth=-1
+          $script:pass=0
+          $restoreKnown=$true
+          $outcome=78
+          $result=$null
+          $clock=[Diagnostics.Stopwatch]::StartNew()
+          $roots=[ordered]@{
+              VC='C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025'
+              SDK='C:\Program Files (x86)\Windows Kits\10'
+          }
+          $groupNames=@('TOOL','STL_DIRECT','STL_SENTINEL','SDK_HEADER','VC_LIB_SENTINEL','SDK_LIB_SENTINEL')
+          $groupExpected=[ordered]@{TOOL=9;STL_DIRECT=27;STL_SENTINEL=4;SDK_HEADER=13;VC_LIB_SENTINEL=6;SDK_LIB_SENTINEL=4}
+          $groupMandatory=[ordered]@{TOOL=4;STL_DIRECT=27;STL_SENTINEL=0;SDK_HEADER=2;VC_LIB_SENTINEL=0;SDK_LIB_SENTINEL=1}
+          function Assert-Cc0aPredicate([bool]$condition,[string]$reason) {
+              if(!$condition){
+                  $script:predicate=$reason
+                  throw [InvalidOperationException]::new('fixed nominal C++ stock metadata HOLD')
+              }
+          }
+          function Assert-Cc0aTime {
+              # Cooperative only; an OS metadata call can block beyond this deadline.
+              Assert-Cc0aPredicate ($clock.ElapsedMilliseconds -le 90000) 'deadline'
+          }
+          function Test-Cc0aAttribute([int]$attributes,[bool]$directory) {
+              return ($attributes -gt 0 -and ($attributes -band 0x455e40) -eq 0 -and
+                  (($attributes -band 0x80) -eq 0 -or $attributes -eq 0x80) -and
+                  ((($attributes -band 0x10) -ne 0) -eq $directory))
+          }
+          function Test-Cc0aRelative([string]$relative) {
+              if($relative.Length -lt 1 -or $relative.Length -gt 120){return $false}
+              $parts=$relative.Split([char]92)
+              if($parts.Count -lt 1 -or $parts.Count -gt 8){return $false}
+              foreach($part in $parts){
+                  if($part -cnotmatch '\A[A-Za-z0-9_.+-]+\z' -or
+                      $part.StartsWith('.', [StringComparison]::Ordinal) -or
+                      $part.EndsWith('.', [StringComparison]::Ordinal)){return $false}
+                  $stem=$part.Split([char]46)[0].ToUpperInvariant()
+                  if($stem -cin @('CON','PRN','AUX','NUL','CONIN$','CONOUT$') -or
+                      $stem -cmatch '\A(?:COM|LPT)[0-9]\z'){return $false}
+              }
+              return $true
+          }
+          function Invoke-Cc0aPureControl {
+              $validAttributes=@(
+                  @{word=0x80;directory=$false},@{word=0x20;directory=$false},@{word=0x22;directory=$false},
+                  @{word=0x10;directory=$true},@{word=0x30;directory=$true},@{word=0x1;directory=$false},
+                  @{word=0x2000;directory=$false})
+              $valid=0
+              foreach($row in $validAttributes){
+                  Assert-Cc0aPredicate (Test-Cc0aAttribute ([int]$row.word) ([bool]$row.directory)) 'control-valid-attribute'
+                  $valid++
+              }
+              Assert-Cc0aPredicate ($valid -eq 7) 'control-valid-attribute-count'
+              $invalid=0
+              foreach($bit in @(0x40,0x200,0x400,0x800,0x1000,0x4000,0x10000,0x40000,0x400000)){
+                  Assert-Cc0aPredicate (!(Test-Cc0aAttribute (0x20 -bor $bit) $false)) 'control-unsafe-file'
+                  Assert-Cc0aPredicate (!(Test-Cc0aAttribute (0x10 -bor $bit) $true)) 'control-unsafe-directory'
+                  $invalid+=2
+              }
+              $invalidAttributes=@(
+                  @{word=0;directory=$false},@{word=0;directory=$true},@{word=0xa0;directory=$false},
+                  @{word=0x90;directory=$true},@{word=0x10;directory=$false},@{word=0x20;directory=$true})
+              foreach($row in $invalidAttributes){
+                  Assert-Cc0aPredicate (!(Test-Cc0aAttribute ([int]$row.word) ([bool]$row.directory))) 'control-invalid-attribute'
+                  $invalid++
+              }
+              Assert-Cc0aPredicate ($invalid -eq 24) 'control-invalid-attribute-count'
+              foreach($name in @('include\vector','bin\Hostx64\x64\cl.exe','Lib\10.0.26100.0\um\x64\bcrypt.lib',
+                  'include\yvals_core.h')){
+                  Assert-Cc0aPredicate (Test-Cc0aRelative $name) 'control-valid-path'
+              }
+              $bad=@('','\absolute','C:\other\cl.exe','include\..\x','include\.\x','include\\x','include/x',
+                  'include\CON.txt','include\COM1','include\x.','include\x ','include\x:stream')
+              foreach($name in $bad){
+                  Assert-Cc0aPredicate (!(Test-Cc0aRelative $name)) 'control-invalid-path'
+              }
+              Assert-Cc0aPredicate ($bad.Count -eq 12) 'control-invalid-path-count'
+          }
+          function Read-Cc0aAttribute([string]$path) {
+              Assert-Cc0aTime
+              Assert-Cc0aPredicate ($path.Length -le 240 -and [IO.Path]::IsPathFullyQualified($path) -and
+                  $path.StartsWith('C:\',[StringComparison]::Ordinal) -and
+                  [string]::Equals([IO.Path]::GetFullPath($path),$path,[StringComparison]::OrdinalIgnoreCase)) 'nominal-path'
+              try {
+                  return [ordered]@{present=$true;attributes=[int][IO.File]::GetAttributes($path)}
+              }catch [IO.FileNotFoundException] {
+                  return [ordered]@{present=$false;attributes=0}
+              }catch [IO.DirectoryNotFoundException] {
+                  return [ordered]@{present=$false;attributes=0}
+              }
+          }
+          function Get-Cc0aStamp([string]$path,[bool]$directory,[int]$initialAttributes) {
+              Assert-Cc0aTime
+              Assert-Cc0aPredicate (Test-Cc0aAttribute $initialAttributes $directory) 'ordinary-prestamp'
+              $item=if($directory){[IO.DirectoryInfo]::new($path)}else{[IO.FileInfo]::new($path)}
+              $item.Refresh()
+              Assert-Cc0aPredicate ($item.Exists -and
+                  [string]::Equals($item.FullName,$path,[StringComparison]::OrdinalIgnoreCase) -and
+                  ([int]$item.Attributes -eq $initialAttributes)) 'ordinary-nominal-stamp'
+              $extent=if($directory){0L}else{[long]$item.Length}
+              Assert-Cc0aPredicate (($directory -and $extent -eq 0L) -or
+                  (!$directory -and $extent -gt 0L -and $extent -le 268435456L)) 'nominal-extent'
+              $creation=[long]$item.CreationTimeUtc.Ticks
+              $modified=[long]$item.LastWriteTimeUtc.Ticks
+              Assert-Cc0aPredicate ($creation -ge 0L -and $modified -ge 0L) 'nominal-time'
+              # Repeat only path-based metadata. This is not a held file or native ID.
+              $after=Read-Cc0aAttribute $path
+              $item.Refresh()
+              Assert-Cc0aPredicate ($after.present -and $after.attributes -eq $initialAttributes -and
+                  $item.Exists -and [int]$item.Attributes -eq $initialAttributes -and
+                  [string]::Equals($item.FullName,$path,[StringComparison]::OrdinalIgnoreCase) -and
+                  [long]$item.CreationTimeUtc.Ticks -eq $creation -and [long]$item.LastWriteTimeUtc.Ticks -eq $modified -and
+                  ($directory -or [long]$item.Length -eq $extent)) 'nominal-stamp-repeat'
+              Assert-Cc0aTime
+              return [ordered]@{state='PRESENT';attributes=$initialAttributes;bytes=$extent;creation=$creation;modified=$modified}
+          }
+          function Get-Cc0aAbsentStamp {
+              return [ordered]@{state='ABSENT';attributes=0;bytes=0L;creation=0L;modified=0L}
+          }
+          function Test-Cc0aStampEqual($left,$right) {
+              foreach($key in @('state','attributes','bytes','creation','modified')){
+                  if($left[$key] -cne $right[$key]){return $false}
+              }
+              return $true
+          }
+          function Get-Cc0aRolePath($role) {
+              Assert-Cc0aPredicate ($roots.Contains($role.root) -and (Test-Cc0aRelative $role.relative)) 'closed-relative-role'
+              $root=$roots[$role.root]
+              $path=$root+'\'+$role.relative
+              Assert-Cc0aPredicate ($path.Length -le 240 -and [IO.Path]::IsPathFullyQualified($path) -and
+                  [IO.Path]::GetFullPath($path) -ceq $path -and
+                  $path.StartsWith($root+'\',[StringComparison]::Ordinal)) 'fixed-role-path'
+              return $path
+          }
+          function Get-Cc0aObservation($role,$directoryMarks) {
+              $script:phase='path'
+              $script:ordinal=[int]$role.ordinal
+              $script:depth=-1
+              Assert-Cc0aTime
+              $path=Get-Cc0aRolePath $role
+              $chain=[Collections.Generic.List[string]]::new()
+              $parent=[IO.Directory]::GetParent($path)
+              while($null -ne $parent) {
+                  Assert-Cc0aPredicate ($chain.Count -lt 16) 'ancestor-depth'
+                  $chain.Add($parent.FullName)
+                  $parent=$parent.Parent
+              }
+              Assert-Cc0aPredicate ($chain.Count -gt 1 -and $chain[$chain.Count-1] -ceq 'C:\') 'fixed-drive-root'
+              $state='PRESENT'
+              $mark=$null
+              for($i=$chain.Count-1;$i -ge 0;$i--) {
+                  Assert-Cc0aTime
+                  $script:phase='ancestor'
+                  $script:depth=$chain.Count-1-$i
+                  $p=$chain[$i]
+                  $attr=Read-Cc0aAttribute $p
+                  if($attr.present){
+                      Assert-Cc0aPredicate (Test-Cc0aAttribute ([int]$attr.attributes) $true) 'ordinary-ancestor'
+                      $dmark=Get-Cc0aStamp $p $true ([int]$attr.attributes)
+                  }else{
+                      $dmark=Get-Cc0aAbsentStamp
+                  }
+                  if($directoryMarks.ContainsKey($p)){
+                      Assert-Cc0aPredicate (Test-Cc0aStampEqual $directoryMarks[$p] $dmark) 'ancestor-repeat'
+                  }else{
+                      Assert-Cc0aPredicate ($directoryMarks.Count -lt 29) 'ancestor-count'
+                      $directoryMarks.Add($p,$dmark)
+                  }
+                  if(!$attr.present){
+                      $state='ABSENT_ANCESTOR'
+                      $mark=Get-Cc0aAbsentStamp
+                      break
+                  }
+              }
+              if($state -ceq 'PRESENT'){
+                  $script:phase='leaf'
+                  $script:depth=$chain.Count
+                  $attr=Read-Cc0aAttribute $path
+                  if($attr.present){
+                      Assert-Cc0aPredicate (Test-Cc0aAttribute ([int]$attr.attributes) $false) 'ordinary-leaf'
+                      $mark=Get-Cc0aStamp $path $false ([int]$attr.attributes)
+                  }else{
+                      $state='ABSENT_LEAF'
+                      $mark=Get-Cc0aAbsentStamp
+                  }
+              }
+              Assert-Cc0aPredicate ($null -ne $mark) 'observation-mark'
+              return [ordered]@{
+                  ordinal=[int]$role.ordinal;group=[string]$role.group;role=[string]$role.role
+                  required=[bool]$role.required;state=$state;depth=[int]$script:depth
+                  attributes=[int]$mark.attributes;bytes=[long]$mark.bytes
+                  creation=[long]$mark.creation;modified=[long]$mark.modified
+              }
+          }
+          function Get-Cc0aCensus($roles) {
+              $directoryMarks=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::OrdinalIgnoreCase)
+              $observations=[Collections.Generic.List[object]]::new()
+              $total=0L
+              foreach($role in $roles){
+                  $row=Get-Cc0aObservation $role $directoryMarks
+                  Assert-Cc0aPredicate ($row.bytes -ge 0 -and $row.bytes -le (1073741824L - $total)) 'nominal-aggregate'
+                  $total+=$row.bytes
+                  $observations.Add($row)
+              }
+              Assert-Cc0aPredicate ($observations.Count -eq 63 -and $directoryMarks.Count -gt 0 -and
+                  $directoryMarks.Count -le 29) 'closed-census'
+              return [ordered]@{rows=$observations;directories=$directoryMarks;total=$total}
+          }
+          function Test-Cc0aObservationEqual($left,$right) {
+              foreach($key in @('ordinal','group','role','required','state','depth','attributes','bytes','creation','modified')){
+                  if($left[$key] -cne $right[$key]){return $false}
+              }
+              return $true
+          }
+          function Format-Cc0aNumber([long]$value) {
+              return $value.ToString([Globalization.CultureInfo]::InvariantCulture)
+          }
+          try {
+              Assert-Cc0aPredicate ($IsWindows -and $PSVersionTable.PSEdition -ceq 'Core' -and [Environment]::Is64BitProcess -and
+                  [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -eq [Runtime.InteropServices.Architecture]::X64 -and
+                  $ExecutionContext.SessionState.LanguageMode.ToString() -ceq 'FullLanguage' -and
+                  $env:GITHUB_REPOSITORY -ceq 'strmt7/FlitzZip' -and $env:GITHUB_REF -ceq 'refs/heads/main' -and
+                  $env:GITHUB_EVENT_NAME -ceq 'push' -and $env:GITHUB_ACTOR -ceq 'strmt7' -and
+                  $env:GITHUB_TRIGGERING_ACTOR -ceq 'strmt7' -and $env:GITHUB_RUN_ATTEMPT -ceq '1' -and
+                  $env:REPOSITORY_PRIVATE -ceq 'false' -and $env:PUSH_FORCED -ceq 'false' -and
+                  $env:PUSH_DELETED -ceq 'false' -and $env:PUSH_BEFORE -ceq '1d46316f5e02b3a8f4b38af954a1dba082a2e0d0' -and
+                  $env:PUSH_AFTER -ceq $env:GITHUB_SHA -and
+                  $env:GITHUB_SHA -cmatch '\A[0-9a-f]{40}\z' -and $env:GITHUB_WORKFLOW_SHA -ceq $env:GITHUB_SHA -and
+                  $env:GITHUB_RUN_ID -cmatch '\A[0-9]{1,20}\z' -and
+                  $env:RUNNER_ARCH -ceq 'X64' -and $env:RUNNER_OS -ceq 'Windows' -and
+                  $env:RUNNER_ENVIRONMENT -ceq 'github-hosted' -and $env:GITHUB_WORKFLOW_REF -ceq
+                  ('strmt7/FlitzZip/.github/workflows/'+
+                      'wim-original-only-cpp-cc0a-stock-metadata.yml@refs/heads/main')) 'owner-main-context'
+              $script:phase='image'
+              Assert-Cc0aPredicate ($env:ImageVersion -ceq '20261213.340.1' -and $env:ImageOS -ceq 'win25-vs2026' -and
+                  [Environment]::OSVersion.Version.Build -eq 26100) 'fixed-image'
+              $script:phase='host'
+              $psRoot='C:\Program Files\PowerShell\7'
+              Assert-Cc0aPredicate ($PSVersionTable.PSVersion.ToString() -ceq '7.6.11' -and
+                  [string]::Equals($PSHOME,$psRoot,[StringComparison]::OrdinalIgnoreCase) -and
+                  [string]::Equals([Environment]::ProcessPath,$psRoot+'\pwsh.exe',[StringComparison]::OrdinalIgnoreCase) -and
+                  [string]::Equals([System.Management.Automation.PSObject].Assembly.Location,
+                      $psRoot+'\System.Management.Automation.dll',[StringComparison]::OrdinalIgnoreCase)) 'nominal-host-path'
+              $script:phase='volume'
+              $c=[IO.DriveInfo]::new('C:\')
+              Assert-Cc0aPredicate ($c.IsReady -and $c.DriveType -eq [IO.DriveType]::Fixed -and
+                  $c.DriveFormat -cin @('NTFS','ReFS')) 'fixed-volume'
+              $script:phase='pure-controls'
+              Invoke-Cc0aPureControl
+              $script:phase='roles'
+              $roles=@(
+                  @{ordinal=0;group='TOOL';root='VC';relative='bin\Hostx64\x64\cl.exe';
+                      role='CL_EXE';required=$true},
+                  @{ordinal=1;group='TOOL';root='VC';relative='bin\Hostx64\x64\link.exe';
+                      role='LINK_EXE';required=$true},
+                  @{ordinal=2;group='TOOL';root='VC';relative='bin\Hostx64\x64\c1xx.dll';
+                      role='C1XX_DLL';required=$true},
+                  @{ordinal=3;group='TOOL';root='VC';relative='bin\Hostx64\x64\c2.dll';
+                      role='C2_DLL';required=$true},
+                  @{ordinal=4;group='TOOL';root='VC';relative='bin\Hostx64\x64\mspdbcore.dll';
+                      role='MSPDBCORE_DLL';required=$false},
+                  @{ordinal=5;group='TOOL';root='VC';relative='bin\Hostx64\x64\mspdb140.dll';
+                      role='MSPDB140_DLL';required=$false},
+                  @{ordinal=6;group='TOOL';root='VC';relative='bin\Hostx64\x64\mspdbsrv.exe';
+                      role='MSPDBSRV_EXE';required=$false},
+                  @{ordinal=7;group='TOOL';root='VC';relative='bin\Hostx64\x64\msobj140.dll';
+                      role='MSOBJ140_DLL';required=$false},
+                  @{ordinal=8;group='TOOL';root='VC';relative='bin\Hostx64\x64\mspdbcmf.exe';
+                      role='MSPDBCMF_EXE';required=$false},
+                  @{ordinal=9;group='STL_DIRECT';root='VC';relative='include\algorithm';
+                      role='STL_ALGORITHM';required=$true},
+                  @{ordinal=10;group='STL_DIRECT';root='VC';relative='include\array';
+                      role='STL_ARRAY';required=$true},
+                  @{ordinal=11;group='STL_DIRECT';root='VC';relative='include\bit';
+                      role='STL_BIT';required=$true},
+                  @{ordinal=12;group='STL_DIRECT';root='VC';relative='include\cctype';
+                      role='STL_CCTYPE';required=$true},
+                  @{ordinal=13;group='STL_DIRECT';root='VC';relative='include\chrono';
+                      role='STL_CHRONO';required=$true},
+                  @{ordinal=14;group='STL_DIRECT';root='VC';relative='include\compare';
+                      role='STL_COMPARE';required=$true},
+                  @{ordinal=15;group='STL_DIRECT';root='VC';relative='include\cstddef';
+                      role='STL_CSTDDEF';required=$true},
+                  @{ordinal=16;group='STL_DIRECT';root='VC';relative='include\cstdint';
+                      role='STL_CSTDINT';required=$true},
+                  @{ordinal=17;group='STL_DIRECT';root='VC';relative='include\cstring';
+                      role='STL_CSTRING';required=$true},
+                  @{ordinal=18;group='STL_DIRECT';root='VC';relative='include\cwctype';
+                      role='STL_CWCTYPE';required=$true},
+                  @{ordinal=19;group='STL_DIRECT';root='VC';relative='include\exception';
+                      role='STL_EXCEPTION';required=$true},
+                  @{ordinal=20;group='STL_DIRECT';root='VC';relative='include\filesystem';
+                      role='STL_FILESYSTEM';required=$true},
+                  @{ordinal=21;group='STL_DIRECT';root='VC';relative='include\initializer_list';
+                      role='STL_INITIALIZER_LIST';required=$true},
+                  @{ordinal=22;group='STL_DIRECT';root='VC';relative='include\iostream';
+                      role='STL_IOSTREAM';required=$true},
+                  @{ordinal=23;group='STL_DIRECT';root='VC';relative='include\iterator';
+                      role='STL_ITERATOR';required=$true},
+                  @{ordinal=24;group='STL_DIRECT';root='VC';relative='include\limits';
+                      role='STL_LIMITS';required=$true},
+                  @{ordinal=25;group='STL_DIRECT';root='VC';relative='include\map';
+                      role='STL_MAP';required=$true},
+                  @{ordinal=26;group='STL_DIRECT';root='VC';relative='include\memory';
+                      role='STL_MEMORY';required=$true},
+                  @{ordinal=27;group='STL_DIRECT';root='VC';relative='include\optional';
+                      role='STL_OPTIONAL';required=$true},
+                  @{ordinal=28;group='STL_DIRECT';root='VC';relative='include\set';
+                      role='STL_SET';required=$true},
+                  @{ordinal=29;group='STL_DIRECT';root='VC';relative='include\span';
+                      role='STL_SPAN';required=$true},
+                  @{ordinal=30;group='STL_DIRECT';root='VC';relative='include\stdexcept';
+                      role='STL_STDEXCEPT';required=$true},
+                  @{ordinal=31;group='STL_DIRECT';root='VC';relative='include\string';
+                      role='STL_STRING';required=$true},
+                  @{ordinal=32;group='STL_DIRECT';root='VC';relative='include\string_view';
+                      role='STL_STRING_VIEW';required=$true},
+                  @{ordinal=33;group='STL_DIRECT';root='VC';relative='include\system_error';
+                      role='STL_SYSTEM_ERROR';required=$true},
+                  @{ordinal=34;group='STL_DIRECT';root='VC';relative='include\utility';
+                      role='STL_UTILITY';required=$true},
+                  @{ordinal=35;group='STL_DIRECT';root='VC';relative='include\vector';
+                      role='STL_VECTOR';required=$true},
+                  @{ordinal=36;group='STL_SENTINEL';root='VC';relative='include\yvals_core.h';
+                      role='STL_YVALS_CORE_H';required=$false},
+                  @{ordinal=37;group='STL_SENTINEL';root='VC';relative='include\vcruntime.h';
+                      role='STL_VCRUNTIME_H';required=$false},
+                  @{ordinal=38;group='STL_SENTINEL';root='VC';relative='include\sal.h';
+                      role='STL_SAL_H';required=$false},
+                  @{ordinal=39;group='STL_SENTINEL';root='VC';relative='include\eh.h';
+                      role='STL_EH_H';required=$false},
+                  @{ordinal=40;group='SDK_HEADER';root='SDK';relative='Include\10.0.26100.0\um\Windows.h';
+                      role='SDK_UM_WINDOWS_H';required=$true},
+                  @{ordinal=41;group='SDK_HEADER';root='SDK';relative='Include\10.0.26100.0\um\bcrypt.h';
+                      role='SDK_UM_BCRYPT_H';required=$true},
+                  @{ordinal=42;group='SDK_HEADER';root='SDK';relative='Include\10.0.26100.0\um\fileapi.h';
+                      role='SDK_UM_FILEAPI_H';required=$false},
+                  @{ordinal=43;group='SDK_HEADER';root='SDK';relative='Include\10.0.26100.0\um\handleapi.h';
+                      role='SDK_UM_HANDLEAPI_H';required=$false},
+                  @{ordinal=44;group='SDK_HEADER';root='SDK';relative='Include\10.0.26100.0\um\minwinbase.h';
+                      role='SDK_UM_MINWINBASE_H';required=$false},
+                  @{ordinal=45;group='SDK_HEADER';root='SDK';relative='Include\10.0.26100.0\um\winnt.h';
+                      role='SDK_UM_WINNT_H';required=$false},
+                  @{ordinal=46;group='SDK_HEADER';root='SDK';relative='Include\10.0.26100.0\shared\minwindef.h';
+                      role='SDK_SHARED_MINWINDEF_H';required=$false},
+                  @{ordinal=47;group='SDK_HEADER';root='SDK';relative='Include\10.0.26100.0\shared\winerror.h';
+                      role='SDK_SHARED_WINERROR_H';required=$false},
+                  @{ordinal=48;group='SDK_HEADER';root='SDK';relative='Include\10.0.26100.0\shared\ntdef.h';
+                      role='SDK_SHARED_NTDEF_H';required=$false},
+                  @{ordinal=49;group='SDK_HEADER';root='SDK';relative='Include\10.0.26100.0\shared\windef.h';
+                      role='SDK_SHARED_WINDEF_H';required=$false},
+                  @{ordinal=50;group='SDK_HEADER';root='SDK';relative='Include\10.0.26100.0\ucrt\corecrt.h';
+                      role='SDK_UCRT_CORECRT_H';required=$false},
+                  @{ordinal=51;group='SDK_HEADER';root='SDK';relative='Include\10.0.26100.0\ucrt\stdio.h';
+                      role='SDK_UCRT_STDIO_H';required=$false},
+                  @{ordinal=52;group='SDK_HEADER';root='SDK';relative='Include\10.0.26100.0\ucrt\stdint.h';
+                      role='SDK_UCRT_STDINT_H';required=$false},
+                  @{ordinal=53;group='VC_LIB_SENTINEL';root='VC';relative='lib\x64\libcmt.lib';
+                      role='VC_LIBCMT_LIB';required=$false},
+                  @{ordinal=54;group='VC_LIB_SENTINEL';root='VC';relative='lib\x64\libcpmt.lib';
+                      role='VC_LIBCPMT_LIB';required=$false},
+                  @{ordinal=55;group='VC_LIB_SENTINEL';root='VC';relative='lib\x64\libvcruntime.lib';
+                      role='VC_LIBVCRUNTIME_LIB';required=$false},
+                  @{ordinal=56;group='VC_LIB_SENTINEL';root='VC';relative='lib\x64\oldnames.lib';
+                      role='VC_OLDNAMES_LIB';required=$false},
+                  @{ordinal=57;group='VC_LIB_SENTINEL';root='VC';relative='lib\x64\msvcrt.lib';
+                      role='VC_MSVCRT_LIB';required=$false},
+                  @{ordinal=58;group='VC_LIB_SENTINEL';root='VC';relative='lib\x64\vcruntime.lib';
+                      role='VC_VCRUNTIME_LIB';required=$false},
+                  @{ordinal=59;group='SDK_LIB_SENTINEL';root='SDK';relative='Lib\10.0.26100.0\um\x64\bcrypt.lib';
+                      role='SDK_UM_BCRYPT_LIB';required=$true},
+                  @{ordinal=60;group='SDK_LIB_SENTINEL';root='SDK';relative='Lib\10.0.26100.0\um\x64\kernel32.lib';
+                      role='SDK_UM_KERNEL32_LIB';required=$false},
+                  @{ordinal=61;group='SDK_LIB_SENTINEL';root='SDK';relative='Lib\10.0.26100.0\ucrt\x64\libucrt.lib';
+                      role='SDK_UCRT_LIBUCRT_LIB';required=$false},
+                  @{ordinal=62;group='SDK_LIB_SENTINEL';root='SDK';relative='Lib\10.0.26100.0\ucrt\x64\ucrt.lib';
+                      role='SDK_UCRT_UCRT_LIB';required=$false}
+              )
+              Assert-Cc0aPredicate ($roles.Count -eq 63) 'role-count'
+              $labels=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+              $paths=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+              $mandatory=0
+              for($i=0;$i -lt $roles.Count;$i++){
+                  $role=$roles[$i]
+                  $script:ordinal=$i
+                  Assert-Cc0aPredicate ($role.ordinal -eq $i -and $role.group -cin $groupNames -and
+                      $role.role -cmatch '\A[A-Z0-9_]{1,48}\z' -and $role.required -is [bool] -and
+                      $labels.Add($role.role) -and $paths.Add((Get-Cc0aRolePath $role))) 'closed-role-roster'
+                  if($role.required){$mandatory++}
+              }
+              Assert-Cc0aPredicate ($mandatory -eq 34) 'mandatory-role-count'
+              foreach($group in $groupNames){
+                  $n=0;$m=0
+                  foreach($role in $roles){
+                      if($role.group -ceq $group){$n++;if($role.required){$m++}}
+                  }
+                  Assert-Cc0aPredicate ($n -eq $groupExpected[$group] -and $m -eq $groupMandatory[$group]) 'group-roster'
+              }
+              $script:phase='census-first'
+              $script:pass=1
+              $first=Get-Cc0aCensus $roles
+              $script:phase='census-repeat'
+              $script:pass=2
+              $repeat=Get-Cc0aCensus $roles
+              $script:phase='repeat-join'
+              $script:ordinal=-1
+              $script:depth=-1
+              Assert-Cc0aPredicate ($first.total -eq $repeat.total -and
+                  $first.directories.Count -eq $repeat.directories.Count) 'repeat-geometry'
+              foreach($p in $first.directories.Keys){
+                  Assert-Cc0aPredicate ($repeat.directories.ContainsKey($p) -and
+                      (Test-Cc0aStampEqual $first.directories[$p] $repeat.directories[$p])) 'directory-census-repeat'
+              }
+              for($i=0;$i -lt 63;$i++){
+                  $script:ordinal=$i
+                  Assert-Cc0aPredicate (Test-Cc0aObservationEqual $first.rows[$i] $repeat.rows[$i]) 'role-census-repeat'
+              }
+              $script:phase='receipt'
+              $lines=[Collections.Generic.List[string]]::new()
+              $present=0
+              $requiredMissing=0
+              $optionalMissing=0
+              foreach($row in $repeat.rows){
+                  $script:ordinal=$row.ordinal
+                  $script:depth=$row.depth
+                  Assert-Cc0aPredicate ($row.ordinal -ge 0 -and $row.ordinal -lt 63 -and $row.group -cin $groupNames -and
+                      $row.role -cmatch '\A[A-Z0-9_]{1,48}\z' -and $row.state -cin @('PRESENT','ABSENT_LEAF','ABSENT_ANCESTOR') -and
+                      $row.depth -ge 0 -and $row.depth -le 16) 'receipt-row'
+                  if($row.state -ceq 'PRESENT'){
+                      Assert-Cc0aPredicate ($row.bytes -gt 0 -and $row.bytes -le 268435456L -and
+                          (Test-Cc0aAttribute $row.attributes $false) -and
+                          $row.creation -ge 0 -and $row.modified -ge 0) 'receipt-present'
+                      $present++
+                  }else{
+                      Assert-Cc0aPredicate ($row.bytes -eq 0 -and $row.attributes -eq 0 -and
+                          $row.creation -eq 0 -and $row.modified -eq 0) 'receipt-absent'
+                      if($row.required){$requiredMissing++}else{$optionalMissing++}
+                  }
+                  $req=if($row.required){'YES'}else{'NO'}
+                  $line='FLITZ_A2_CPP_CC0A ROLE ordinal='+(Format-Cc0aNumber $row.ordinal)+
+                      ' group='+$row.group+' role='+$row.role+' required='+$req+' state='+$row.state+
+                      ' depth='+(Format-Cc0aNumber $row.depth)+' bytes='+(Format-Cc0aNumber $row.bytes)+
+                      ' attributes='+(Format-Cc0aNumber $row.attributes)+' creation_ticks='+(Format-Cc0aNumber $row.creation)+
+                      ' modified_ticks='+(Format-Cc0aNumber $row.modified)
+                  Assert-Cc0aPredicate ($line.Length -le 384 -and $line -cmatch '\A[ -~]+\z') 'receipt-line'
+                  $lines.Add($line)
+              }
+              Assert-Cc0aPredicate ($present+$requiredMissing+$optionalMissing -eq 63 -and
+                  $requiredMissing -le 34 -and $optionalMissing -le 29) 'receipt-count'
+              $script:phase='group-receipt'
+              $script:ordinal=-1
+              $script:depth=-1
+              foreach($group in $groupNames){
+                  $count=0;$good=0;$required=0;$requiredAbsent=0;$optionalAbsent=0
+                  foreach($row in $repeat.rows){
+                      if($row.group -ceq $group){
+                          $count++
+                          if($row.required){$required++}
+                          if($row.state -ceq 'PRESENT'){$good++}
+                          elseif($row.required){$requiredAbsent++}
+                          else{$optionalAbsent++}
+                      }
+                  }
+                  Assert-Cc0aPredicate ($count -eq $groupExpected[$group] -and $required -eq $groupMandatory[$group] -and
+                      $good+$requiredAbsent+$optionalAbsent -eq $count -and $requiredAbsent -le $required -and
+                      $optionalAbsent -le ($count - $required)) 'receipt-group-count'
+                  $line='FLITZ_A2_CPP_CC0A GROUP group='+$group+' roles='+(Format-Cc0aNumber $count)+
+                      ' mandatory='+(Format-Cc0aNumber $required)+' present='+(Format-Cc0aNumber $good)+
+                      ' required_missing='+(Format-Cc0aNumber $requiredAbsent)+' optional_missing='+(Format-Cc0aNumber $optionalAbsent)
+                  Assert-Cc0aPredicate ($line.Length -le 384 -and $line -cmatch '\A[ -~]+\z') 'receipt-group-line'
+                  $lines.Add($line)
+              }
+              $script:phase='terminal-receipt'
+              Assert-Cc0aTime
+              $terminal=if($requiredMissing -eq 0){'NOMINAL_METADATA_PRESENT'}else{'HOLD_REQUIRED_NOMINAL_ABSENCE'}
+              $line='FLITZ_A2_CPP_CC0A RESULT state='+$terminal+' roles=63 mandatory=34 present='+
+                  (Format-Cc0aNumber $present)+' required_missing='+(Format-Cc0aNumber $requiredMissing)+
+                  ' optional_missing='+(Format-Cc0aNumber $optionalMissing)+' nominal_bytes='+(Format-Cc0aNumber $repeat.total)+
+                  ' ancestor_paths='+(Format-Cc0aNumber $repeat.directories.Count)+' repeat=YES restore=KNOWN'+
+                  ' fileId=UNASSESSED hardlinks=UNASSESSED acl=UNASSESSED signature=UNASSESSED loader=NO body=NO'+
+                  ' compiler=NO rights=UNASSESSED authority=NO successor=NO'
+              Assert-Cc0aPredicate ($line.Length -le 512 -and $line -cmatch '\A[ -~]+\z') 'receipt-summary'
+              $lines.Add($line)
+              $result=[string]::Join([char]10,$lines.ToArray())
+              Assert-Cc0aPredicate ($result.Length -le 32768 -and $lines.Count -eq 70) 'receipt-cap'
+              $outcome=if($requiredMissing -eq 0){0}else{78}
+          }catch{
+              $result='FLITZ_A2_CPP_CC0A HOLD phase='+$script:phase+' ordinal='+(Format-Cc0aNumber $script:ordinal)+
+                  ' pass='+(Format-Cc0aNumber $script:pass)+' depth='+(Format-Cc0aNumber $script:depth)+
+                  ' predicate='+$script:predicate+
+                  ' loader=NO body=NO compiler=NO rights=UNASSESSED authority=NO successor=NO'
+              $outcome=78
+          }finally{
+              try{
+                  if($hadPriorAutoload){$PSModuleAutoLoadingPreference=$priorAutoloadValue}
+                  else{$ExecutionContext.SessionState.PSVariable.Remove('PSModuleAutoLoadingPreference')}
+              }catch{$restoreKnown=$false}
+          }
+          if(!$restoreKnown){
+              $result='FLITZ_A2_CPP_CC0A HOLD phase=restore ordinal=-1 pass=0 depth=-1 predicate=autoload-restore'+
+                  ' loader=NO body=NO compiler=NO rights=UNASSESSED authority=NO successor=NO'
+              $outcome=78
+          }
+          [Console]::WriteLine($result)
+          if($outcome -ne 0){exit 78}
