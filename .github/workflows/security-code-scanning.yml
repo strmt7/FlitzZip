@@ -403,6 +403,253 @@ jobs:
         with:
           sarif_file: semgrep-results.sarif
           category: semgrep
+      # Inert existing-wheel observation after the unchanged active scan/gate/uploads.
+      - name: Observe one existing active Semgrep minimal dependency derivative
+        if: >-
+          success() &&
+          github.event_name == 'push' &&
+          github.repository == 'strmt7/FlitzZip' &&
+          github.event.repository.private == false &&
+          github.actor == 'strmt7' &&
+          github.triggering_actor == 'strmt7' &&
+          github.ref == 'refs/heads/main' &&
+          github.event.before == '40486eea7ffd2b59c2b34d7ba37649a3cbf7be89' &&
+          github.event.after == github.sha
+        shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
+        env:
+          EXPECTED_MAIN: ${{ github.sha }}
+          EXPECTED_PARENT: ${{ github.event.before }}
+          LD_LIBRARY_PATH: ''
+          LD_PRELOAD: ''
+          LD_AUDIT: ''
+          BASH_ENV: ''
+          ENV: ''
+          LANG: C.UTF-8
+          LC_ALL: C.UTF-8
+        run: |
+          set -euo pipefail
+          set +x
+          umask 077
+          hold() { printf 'FLITZ_SEMGREP_ACTIVE_MINIMAL_HELD_R2_OUTER HOLD phase=%s successor=NO\n' "$1"; exit 78; }
+          [[ -z "${LD_LIBRARY_PATH:-}" && -z "${LD_PRELOAD:-}" && -z "${LD_AUDIT:-}" &&
+             -z "${BASH_ENV:-}" && -z "${ENV:-}" ]] || hold step-loader-environment
+          unset LD_LIBRARY_PATH LD_PRELOAD LD_AUDIT BASH_ENV ENV
+          ld_names=("${!LD_@}")
+          (( ${#ld_names[@]} == 0 )) || hold step-other-loader-environment
+          unset PYTHONPATH PYTHONHOME PYTHONUSERBASE SSLKEYLOGFILE
+          export PATH=/usr/bin:/bin
+          [[ "${LANG:-}" == C.UTF-8 && "${LC_ALL:-}" == C.UTF-8 ]] || hold step-locale
+          expected_workflow=strmt7/FlitzZip/.github/workflows/security-code-scanning.yml@refs/heads/main
+          [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted &&
+             "${RUNNER_OS:-}" == Linux && "${RUNNER_ARCH:-}" == X64 &&
+             "${GITHUB_REPOSITORY:-}" == strmt7/FlitzZip && "${GITHUB_REF:-}" == refs/heads/main &&
+             "${GITHUB_EVENT_NAME:-}" == push && "${GITHUB_RUN_ATTEMPT:-}" == 1 &&
+             "${GITHUB_ACTOR:-}" == strmt7 && "${GITHUB_TRIGGERING_ACTOR:-}" == strmt7 &&
+             "${GITHUB_WORKFLOW_REF:-}" == "$expected_workflow" &&
+             "${ImageOS:-}" == ubuntu26 && "${ImageVersion:-}" == 20261214.36.1 &&
+             "${EXPECTED_MAIN:-}" =~ ^[0-9a-f]{40}$ && "$EXPECTED_MAIN" != 0000000000000000000000000000000000000000 &&
+             "${EXPECTED_PARENT:-}" == 40486eea7ffd2b59c2b34d7ba37649a3cbf7be89 &&
+             "${GITHUB_SHA:-}" == "$EXPECTED_MAIN" && "${GITHUB_WORKFLOW_SHA:-}" == "$EXPECTED_MAIN" ]] ||
+            hold provider
+          [[ -f /usr/bin/gnustat && ! -L /usr/bin/gnustat && -x /usr/bin/gnustat ]] || hold stock-bootstrap-type
+          read -r uid mode links < <(/usr/bin/gnustat -c '%u %a %h' -- /usr/bin/gnustat) || hold stock-bootstrap-stat
+          [[ "$uid" == 0 && "$links" == 1 && "$mode" =~ ^[0-7]{3,4}$ ]] || hold stock-bootstrap-owner
+          (( (8#$mode & 8#7022) == 0 )) || hold stock-bootstrap-mode
+          protected_parent() {
+            local directory="$1" puid pmode
+            while :; do
+              [[ -d "$directory" && ! -L "$directory" ]] || hold stock-directory-type
+              read -r puid pmode < <(/usr/bin/gnustat -c '%u %a' -- "$directory") || hold stock-directory-stat
+              [[ "$puid" == 0 && "$pmode" =~ ^[0-7]{3,4}$ ]] || hold stock-directory-owner
+              (( (8#$pmode & 8#7022) == 0 )) || hold stock-directory-mode
+              [[ "$directory" == / ]] && break
+              directory="${directory%/*}"
+              [[ -n "$directory" ]] || directory=/
+            done
+          }
+          protected_regular() {
+            local path="$1" ruid rmode rlinks
+            [[ "$path" == /usr/* && -f "$path" && ! -L "$path" ]] || hold stock-file-type
+            protected_parent "${path%/*}"
+            read -r ruid rmode rlinks < <(/usr/bin/gnustat -c '%u %a %h' -- "$path") || hold stock-file-stat
+            [[ "$ruid" == 0 && "$rlinks" == 1 && "$rmode" =~ ^[0-7]{3,4}$ ]] || hold stock-file-owner
+            (( (8#$rmode & 8#7022) == 0 )) || hold stock-file-mode
+          }
+          for role in bash gnustat gnureadlink gnusha256sum git gnumktemp gnuenv gnumkdir gnurealpath python3.14; do
+            path="/usr/bin/$role"
+            protected_regular "$path"
+            [[ -x "$path" ]] || hold stock-tool-executable
+          done
+          [[ "$(/usr/bin/gnureadlink -- "/proc/$$/exe")" == /usr/bin/bash ]] || hold stock-shell
+          # Shell startup has already occurred. Reject any observed mapped nonstock
+          # path before starting the inert actor. No installed loader implementation claim.
+          shell_maps() {
+            local address perms offset device inode mapping resolved count=0
+            local -A seen=()
+            while IFS=' ' read -r address perms offset device inode mapping; do
+              count=$((count + 1))
+              (( count <= 256 )) || hold shell-map-cap
+              [[ -z "$mapping" || "$mapping" == \[*\] ]] && continue
+              [[ "$mapping" =~ ^/[A-Za-z0-9._+/-]+$ && ${#mapping} -le 1024 ]] || hold shell-map-shape
+              resolved=$(/usr/bin/gnurealpath -- "$mapping") || hold shell-map-canonical
+              [[ "$resolved" == /usr/* ]] || hold shell-map-stock
+              if [[ -z "${seen[$resolved]+set}" ]]; then
+                protected_regular "$resolved"
+                seen["$resolved"]=1
+              fi
+            done < "/proc/$$/maps"
+            (( ${#seen[@]} >= 2 && ${#seen[@]} <= 64 )) || hold shell-map-count
+            [[ "${seen[/usr/bin/bash]:-}" == 1 ]] || hold shell-map-executable
+          }
+          shell_maps
+          [[ "$GITHUB_WORKSPACE" == /home/runner/work/FlitzZip/FlitzZip &&
+             "$RUNNER_TEMP" == /home/runner/work/_temp && "$PWD" == "$GITHUB_WORKSPACE" &&
+             "$(/usr/bin/gnurealpath -- "$GITHUB_WORKSPACE")" == "$GITHUB_WORKSPACE" &&
+             "$(/usr/bin/gnurealpath -- "$RUNNER_TEMP")" == "$RUNNER_TEMP" ]] || hold workspace
+          actor_size=26746
+          actor_sha=1bd41bd524116cdc190fd55f6407f6acddf36a15984a4a2261a45312a0714851
+          module_size=19142
+          module_sha=d89aeb1f2d6373a34ea4355d02355157a481b2dc2a26ce18783183588aaa16bf
+          test_size=12489
+          test_sha=70c1ce90b346f772fff514344e547a1d7c2cf233e7fa1963dd61e220f7babcfc
+          git_stock=(/usr/bin/gnuenv -i PATH=/usr/bin:/bin HOME=/nonexistent GIT_CONFIG_NOSYSTEM=1
+            GIT_CONFIG_GLOBAL=/dev/null GIT_NO_REPLACE_OBJECTS=1 GIT_OPTIONAL_LOCKS=0 GIT_NO_LAZY_FETCH=1
+            GIT_TERMINAL_PROMPT=0 /usr/bin/git -C "$GITHUB_WORKSPACE" -c core.fsmonitor=false -c core.hooksPath=/dev/null)
+          verify_source() {
+            local path="$GITHUB_WORKSPACE/$1" extent="$2" expected="$3" actual
+            [[ -f "$path" && ! -L "$path" && "$(/usr/bin/gnurealpath -- "$path")" == "$path" &&
+               "$(/usr/bin/gnustat -c '%s' -- "$path")" == "$extent" ]] || hold exact-source-role
+            read -r actual _ < <(/usr/bin/gnusha256sum -- "$path") || hold exact-source-digest
+            [[ "$actual" == "$expected" ]] || hold exact-source-digest
+          }
+          verify_sources() {
+            local head dirty extent commit_text line parent_count=0
+            head=$("${git_stock[@]}" rev-parse --verify HEAD) || hold exact-head
+            [[ "$head" == "$EXPECTED_MAIN" && "$GITHUB_SHA" == "$EXPECTED_MAIN" &&
+               "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" ]] || hold exact-head
+            extent=$("${git_stock[@]}" cat-file -s "$head") || hold exact-parent-extent
+            [[ "$extent" =~ ^[0-9]{1,4}$ ]] && (( 10#$extent <= 8192 )) || hold exact-parent-extent
+            commit_text=$("${git_stock[@]}" cat-file -p "$head") || hold exact-parent
+            while IFS= read -r line; do
+              [[ -n "$line" ]] || break
+              if [[ "$line" == parent\ * ]]; then
+                parent_count=$((parent_count + 1))
+                [[ "$line" == "parent $EXPECTED_PARENT" ]] || hold exact-parent
+              fi
+            done <<< "$commit_text"
+            (( parent_count == 1 )) || hold exact-parent
+            # The existing scan's SARIF is an intentionally untracked generated output.
+            # Require tracked source unchanged; no untracked source participates.
+            dirty=$("${git_stock[@]}" status --porcelain=v1 --untracked-files=no) || hold exact-tracked-source
+            [[ -z "$dirty" ]] || hold exact-tracked-source
+            verify_source tools/semgrep_active_wcmatch_held.py "$actor_size" "$actor_sha"
+            verify_source tools/semgrep_active_wcmatch_qualification.py "$module_size" "$module_sha"
+            verify_source tools/semgrep_active_wcmatch_qualification_pure_tests.py "$test_size" "$test_sha"
+            verify_source .github/requirements/semgrep-distribution.json 1409 54e3dedb25d999ef4304ce27ba6b83f4253cb2c2e68064d79e03aa687b49fef3
+            verify_source tools/semgrep_distribution.py 12625 6091fc7fa0c2355d46e186893aa3d74f80290fce371e3c90314f4675272fab2b
+            verify_source .github/requirements/requirements-semgrep-linux.txt 80779 f119927e9e858449b64e57a7c002243a676c87655d4b7f8c704a4d2449cbbe49
+          }
+          verify_sources
+          stage=$(/usr/bin/gnumktemp -d "$RUNNER_TEMP/flitz-semgrep-wcmatch-held-XXXXXXXX") || hold private-stage
+          /usr/bin/gnumkdir -m 700 -- "$stage/home" "$stage/tmp" || hold private-stage
+          flags=(PATH=/usr/bin:/bin "HOME=$stage/home" "TMPDIR=$stage/tmp" LANG=C.UTF-8 LC_ALL=C.UTF-8)
+          rc=0
+          /usr/bin/gnuenv -i "${flags[@]}" /usr/bin/python3.14 -I -B -S - "$stage" "$actor_size" "$actor_sha" <<'FLITZ_HELD_BOOTSTRAP' || rc=$?
+          import sys
+          scope = {}
+          phase = "bootstrap"
+          try:
+              import fcntl
+              import hashlib
+              import json
+              import os
+              import re
+              import resource
+              import stat
+              from pathlib import Path
+          
+              def need(ok):
+                  if not ok:
+                      raise ValueError("fixed bootstrap refusal")
+          
+              def mark(row):
+                  return (row.st_dev, row.st_ino, row.st_mode, row.st_uid, row.st_gid, row.st_nlink,
+                          row.st_size, row.st_mtime_ns, row.st_ctime_ns)
+          
+              need(len(sys.argv) == 4 and sys.argv[0] == "-")
+              stage = Path(sys.argv[1])
+              extent = int(sys.argv[2])
+              expected = sys.argv[3]
+              need(0 < extent <= 131072 and re.fullmatch(r"[0-9a-f]{64}", expected))
+              for role, ceiling in ((resource.RLIMIT_AS, 768 * 1024 * 1024),
+                                    (resource.RLIMIT_CPU, 20),
+                                    (resource.RLIMIT_FSIZE, 512 * 1024 * 1024),
+                                    (resource.RLIMIT_NOFILE, 128),
+                                    (resource.RLIMIT_CORE, 0)):
+                  soft, hard = resource.getrlimit(role)
+                  target = min(value for value in (ceiling, soft, hard) if value != resource.RLIM_INFINITY)
+                  resource.setrlimit(role, (target, target))
+                  need(resource.getrlimit(role) == (target, target))
+              path = Path("/home/runner/work/FlitzZip/FlitzZip/tools/semgrep_active_wcmatch_held.py")
+              phase = "bootstrap-actor"
+              need(path.resolve(strict=True) == path)
+              for parent in path.parents:
+                  row = parent.lstat()
+                  need(stat.S_ISDIR(row.st_mode) and row.st_uid in (0, os.getuid()) and not row.st_mode & 0o7022)
+              row = path.lstat()
+              original = mark(row)
+              need(stat.S_ISREG(row.st_mode) and row.st_uid == os.getuid() and row.st_gid == os.getgid()
+                   and row.st_nlink == 1 and not row.st_mode & 0o7022 and row.st_size == extent)
+              fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
+              try:
+                  stream = os.fdopen(fd, "rb")
+              except BaseException:
+                  os.close(fd)
+                  raise
+              with stream:
+                  fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                  need(mark(os.fstat(fd)) == original)
+                  body = stream.read(extent + 1)
+                  need(len(body) == extent and hashlib.sha256(body).hexdigest() == expected
+                       and stream.read(1) == b"" and mark(os.fstat(fd)) == original and mark(path.lstat()) == original)
+                  scope = {"__name__": "flitz_semgrep_held_actor", "__file__": "<fixed-original-held-actor>"}
+                  phase = "actor"
+                  exec(compile(body, scope["__file__"], "exec", dont_inherit=True, optimize=0), scope)
+                  receipt = scope["run"](fd, original, stage)
+                  phase = "bootstrap-repeat"
+                  need(scope["PHASE"] == "complete" and type(receipt) is dict and receipt.get("known_inner_close") is True
+                       and receipt.get("state") == "INERT_DERIVATIVE_OBSERVED_ACTIVATION_HOLD")
+                  stream.seek(0)
+                  again = stream.read(extent + 1)
+                  need(again == body and stream.read(1) == b"" and mark(os.fstat(fd)) == original
+                       and mark(path.lstat()) == original and not scope["STICKY"])
+                  phase = "bootstrap-close"
+              need(mark(path.lstat()) == original)
+              need(receipt.get("successor") == "NO" and receipt.get("activation") == "NO")
+              receipt["known_actor_close"] = True
+              payload = json.dumps(receipt, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+              need(len(payload) <= 8192)
+              print("FLITZ_SEMGREP_ACTIVE_MINIMAL_HELD_R2 " + payload, flush=True)
+          except BaseException:
+              labels = {"startup", "stock-before", "source", "stage", "producer-receipt", "pure-controls",
+                        "stock-pre-body", "active-identity", "candidate-derivation", "held-repeat",
+                        "stock-after", "known-close", "complete", "bootstrap", "bootstrap-actor",
+                        "bootstrap-repeat", "bootstrap-close"}
+              if phase == "actor":
+                  phase = scope.get("PHASE", "internal")
+              if phase not in labels:
+                  phase = "internal"
+              print("FLITZ_SEMGREP_ACTIVE_MINIMAL_HELD_R2 HOLD phase=" + phase + " successor=NO", flush=True)
+              raise SystemExit(78) from None
+          FLITZ_HELD_BOOTSTRAP
+          verify_sources
+          shell_maps
+          if (( rc == 0 )); then
+            printf '%s\n' 'FLITZ_SEMGREP_ACTIVE_MINIMAL_HELD_R2_OUTER OBSERVATION_COMPLETE direct_rc=0 activation=NO successor=NO'
+            exit 0
+          fi
+          printf 'FLITZ_SEMGREP_ACTIVE_MINIMAL_HELD_R2_OUTER HOLD direct_rc=%s successor=NO\n' "$rc"
+          exit 78
 
   scanner-dependencies:
     name: Submit verified scanner dependencies

@@ -1,0 +1,291 @@
+"""Authored bounded synthetic controls only; no supplier wheel or scanner."""
+
+import base64
+import csv
+import hashlib
+import io
+import unittest
+import zipfile
+
+import semgrep_active_wcmatch_qualification as q
+
+OLD = "semgrep-1.185.0+flitzzip.security1.dist-info/"
+NEW = "semgrep-1.185.0+flitzzip.security4.dist-info/"
+TAGS = tuple(f"{kind}{minor}-none-manylinux_2_34_x86_64" for kind in ("cp", "py") for minor in range(310, 315))
+ENGINE = "semgrep/bin/semgrep-core"
+CODE = "semgrep/target_manager.py"
+NOTICE = OLD + "licenses/LICENSE"
+DATE = (2020, 1, 1, 0, 0, 0)
+
+
+def independent_token(raw):
+    return "sha256=" + base64.urlsafe_b64encode(hashlib.sha256(raw).digest()).decode("ascii").rstrip("=")
+
+
+def independent_record(files, record_name):
+    text = io.StringIO(newline="")
+    writer = csv.writer(text, lineterminator="\n")
+    for name in sorted(files):
+        raw, _mode = files[name]
+        writer.writerow((name, independent_token(raw), len(raw)))
+    writer.writerow((record_name, "", ""))
+    return text.getvalue().encode("ascii")
+
+
+def authored_files(newline=b"\n"):
+    headers = [
+        b"Metadata-Version: 2.4",
+        b"Name: semgrep",
+        b"Version: 1.185.0+flitzzip.security1",
+        b"Requires-Python: >=3.10",
+        b"Requires-Dist: mcp==1.30.0",
+        b"Requires-Dist: opentelemetry-api==1.45.2",
+        b"Requires-Dist: wcmatch~=8.3",
+        b"Requires-Dist: requests~=2.32",
+        b"License-Expression: LGPL-2.1-or-later",
+    ]
+    metadata = newline.join(headers) + newline * 2 + b"Original synthetic description." + newline
+    wheel = (
+        newline.join(
+            [b"Wheel-Version: 1.0", b"Generator: authored", b"Root-Is-Purelib: false"]
+            + [b"Tag: " + name.encode("ascii") for name in TAGS]
+        )
+        + newline
+    )
+    payload = bytes(range(251)) * 550
+    return {
+        ENGINE: (b"nonexecuted synthetic engine\0" + payload, 0o100755),
+        CODE: (b"# authored synthetic file, not Semgrep source\n" + payload, 0o100644),
+        "semgrep/data/empty": (b"", 0o100644),
+        NOTICE: (b"synthetic notice bytes, not a license grant\n", 0o100644),
+        OLD + "entry_points.txt": (b"[console_scripts]\n", 0o100644),
+        OLD + "METADATA": (metadata, 0o100644),
+        OLD + "WHEEL": (wheel, 0o100644),
+    }
+
+
+def fixture(files=None, record_override=None, compression=zipfile.ZIP_STORED, comment=b""):
+    if files is None:
+        files = authored_files()
+    complete = dict(files)
+    record = OLD + "RECORD"
+    complete[record] = (independent_record(files, record) if record_override is None else record_override, 0o100644)
+    stream = io.BytesIO()
+    with zipfile.ZipFile(stream, "w", compression=compression) as archive:
+        archive.comment = comment
+        for name, (payload, mode) in sorted(complete.items()):
+            item = zipfile.ZipInfo(name, DATE)
+            item.create_system = 3
+            item.external_attr = mode << 16
+            item.compress_type = compression
+            archive.writestr(item, payload)
+    return stream.getvalue()
+
+
+def mutate(files, name, old, new):
+    selected = dict(files)
+    raw, mode = selected[name]
+    if raw.count(old) != 1:
+        raise AssertionError("fixture replacement not unique")
+    selected[name] = (raw.replace(old, new), mode)
+    return selected
+
+
+def derive(raw):
+    source, output = io.BytesIO(raw), io.BytesIO()
+    receipt = q._derive(source, output)
+    if source.getvalue() != raw:
+        raise AssertionError("source changed")
+    return output.getvalue(), receipt
+
+
+class ActiveMinimalDerivativeControls(unittest.TestCase):
+    def assert_refused(self, raw):
+        output = io.BytesIO()
+        with self.assertRaises((q.Hold, zipfile.BadZipFile)):
+            q._derive(io.BytesIO(raw), output)
+        self.assertEqual(output.getvalue(), b"")
+
+    def test_exact_metadata_engine_and_all_unchanged_member_parity(self):
+        files = authored_files()
+        source = fixture(files)
+        selected, receipt = derive(source)
+        repeat, receipt_repeat = derive(source)
+        self.assertEqual(selected, repeat)
+        self.assertEqual(receipt, receipt_repeat)
+        self.assertEqual(
+            receipt["candidate_filename"], "semgrep-1.185.0+flitzzip.security4-cp314-none-manylinux_2_34_x86_64.whl"
+        )
+        self.assertEqual(receipt["candidate_bytes"], len(selected))
+        self.assertEqual(receipt["members"], 8)
+        self.assertEqual(receipt["unchanged_members"], 5)
+        self.assertEqual(receipt["edited_metadata_members"], 3)
+        self.assertEqual(receipt["engine_bytes"], len(files[ENGINE][0]))
+        self.assertEqual(receipt["engine_record_digest"], independent_token(files[ENGINE][0]))
+        self.assertEqual(receipt["engine_mode"], 0o100755)
+        with zipfile.ZipFile(io.BytesIO(selected)) as archive:
+            roster = {row.filename: row for row in archive.infolist()}
+            mapped_files = {}
+            for name, (payload, mode) in files.items():
+                target = name.replace(OLD, NEW, 1) if name.startswith(OLD) else name
+                if name == OLD + "METADATA":
+                    payload = (
+                        payload.replace(b"Version: 1.185.0+flitzzip.security1", b"Version: 1.185.0+flitzzip.security4")
+                        .replace(b"Requires-Python: >=3.10", b"Requires-Python: ==3.14.8")
+                        .replace(b"Requires-Dist: wcmatch~=8.3", b"Requires-Dist: wcmatch==13.0.2")
+                    )
+                elif name == OLD + "WHEEL":
+                    payload = (
+                        b"Wheel-Version: 1.0\nGenerator: authored\nRoot-Is-Purelib: false\n"
+                        b"Tag: cp314-none-manylinux_2_34_x86_64\n"
+                    )
+                self.assertEqual(archive.read(target), payload)
+                self.assertEqual(roster[target].external_attr >> 16, mode)
+                mapped_files[target] = (payload, mode)
+            self.assertEqual(set(roster), set(mapped_files) | {NEW + "RECORD"})
+            self.assertEqual(archive.read(NEW + "RECORD"), independent_record(mapped_files, NEW + "RECORD"))
+            self.assertGreater(len(archive.read(ENGINE)), 2 * q.BLOCK)
+
+    def test_crlf_metadata_preserved_without_rewriting_description(self):
+        raw = fixture(authored_files(b"\r\n"))
+        selected, _receipt = derive(raw)
+        with zipfile.ZipFile(io.BytesIO(selected)) as archive:
+            metadata = archive.read(NEW + "METADATA")
+            wheel = archive.read(NEW + "WHEEL")
+            self.assertIn(b"Requires-Python: ==3.14.8\r\n", metadata)
+            self.assertTrue(metadata.endswith(b"\r\n\r\nOriginal synthetic description.\r\n"))
+            self.assertIn(b"Root-Is-Purelib: false\r\nTag: cp314-none-manylinux_2_34_x86_64\r\n", wheel)
+            self.assertNotIn(b"\n", wheel.replace(b"\r\n", b""))
+
+    def test_production_exact_active_hash_gate_refuses_synthetic(self):
+        raw = fixture()
+        output = io.BytesIO()
+        with self.assertRaisesRegex(q.Hold, "exact active derived wheel identity"):
+            q.derive_exact_active(io.BytesIO(raw), output, len(raw))
+        self.assertEqual(output.getvalue(), b"")
+        with self.assertRaisesRegex(q.Hold, "exact pinned extent"):
+            q.derive_exact_active(io.BytesIO(raw), output, len(raw) + 1)
+
+    def test_fresh_distinct_output_gate(self):
+        raw = fixture()
+        source = io.BytesIO(raw)
+        with self.assertRaises(q.Hold):
+            q._derive(source, source)
+        output = io.BytesIO(b"untouched")
+        with self.assertRaises(q.Hold):
+            q._derive(source, output)
+        self.assertEqual(output.getvalue(), b"untouched")
+
+    def test_wrong_version_and_requires_python(self):
+        files = authored_files()
+        for old, new in [
+            (b"Version: 1.185.0+flitzzip.security1", b"Version: 1.185.0"),
+            (b"Requires-Python: >=3.10", b"Requires-Python: >=3.11"),
+        ]:
+            with self.subTest(field=old[:10]):
+                self.assert_refused(fixture(mutate(files, OLD + "METADATA", old, new)))
+
+    def test_missing_duplicate_or_second_wcmatch_requirement(self):
+        files = authored_files()
+        old = b"Requires-Dist: wcmatch~=8.3"
+        for new in [
+            b"Requires-Dist: wcmatch==8.5.2",
+            old + b"\n" + old,
+            old + b"\nRequires-Dist: WCMATCH>=8.5.2",
+            old + b"\nRequires-Dist: wcmatch==13.0.2",
+        ]:
+            self.assert_refused(fixture(mutate(files, OLD + "METADATA", old, new)))
+
+    def test_wheel_tag_missing_duplicate_unknown_or_layout(self):
+        files = authored_files()
+        tag = b"Tag: cp310-none-manylinux_2_34_x86_64"
+        for old, new in [
+            (tag + b"\n", b""),
+            (tag, tag + b"\n" + tag),
+            (tag, b"Tag: cp310-none-win_amd64"),
+            (b"Root-Is-Purelib: false", b"Root-Is-Purelib: invalid"),
+        ]:
+            self.assert_refused(fixture(mutate(files, OLD + "WHEEL", old, new)))
+
+    def test_wrong_metadata_name_and_repeated_python_header(self):
+        files = authored_files()
+        self.assert_refused(fixture(mutate(files, OLD + "METADATA", b"Name: semgrep", b"Name: foreign")))
+        self.assert_refused(
+            fixture(
+                mutate(
+                    files,
+                    OLD + "METADATA",
+                    b"Requires-Python: >=3.10",
+                    b"Requires-Python: >=3.10\nRequires-Python: >=3.10",
+                )
+            )
+        )
+
+    def test_required_engine_and_notice(self):
+        for name in [ENGINE, NOTICE]:
+            files = authored_files()
+            del files[name]
+            self.assert_refused(fixture(files))
+
+    def test_member_alias_traversal_and_foreign_dist_info(self):
+        for name in [
+            "semgrep/../foreign",
+            "SEMgrep/data/else",
+            "semgrep/bin",
+            "foreign.DIST-INFO/METADATA",
+            "semgrep-foreign.data/scripts/foreign",
+            "semgrep/data/empty.",
+            "semgrep\\data\\foreign",
+        ]:
+            files = authored_files()
+            files[name] = (b"bounded synthetic invalid role", 0o100644)
+            self.assert_refused(fixture(files))
+
+    def test_nonordinary_member_permissions(self):
+        for mode in [0o100777, 0o120777, 0o040755, 0o100600]:
+            files = authored_files()
+            files[CODE] = (files[CODE][0], mode)
+            self.assert_refused(fixture(files))
+
+    def test_nonstored_or_archive_comment_refused(self):
+        self.assert_refused(fixture(compression=zipfile.ZIP_DEFLATED))
+        self.assert_refused(fixture(comment=b"unadmitted comment"))
+
+    def test_complete_record_digest_extent_self_and_order(self):
+        files = authored_files()
+        record = independent_record(files, OLD + "RECORD")
+        rows = record.splitlines(keepends=True)
+        for bad in [
+            b"".join(rows[1:]),
+            record.replace(independent_token(files[ENGINE][0]).encode("ascii"), b"sha256=" + b"A" * 43),
+            record.replace((OLD + "RECORD,,").encode("ascii"), (OLD + "RECORD,sha256=bad,0").encode("ascii")),
+            record.replace(
+                (independent_token(files[ENGINE][0]) + "," + str(len(files[ENGINE][0]))).encode("ascii"),
+                (independent_token(files[ENGINE][0]) + ",1").encode("ascii"),
+            ),
+            b"".join(rows[:2][::-1] + rows[2:]),
+            record + rows[0],
+        ]:
+            self.assert_refused(fixture(files, record_override=bad))
+
+    def test_physical_prefix_suffix_and_local_header_disagree(self):
+        raw = fixture()
+        self.assert_refused(b"unadmitted prefix" + raw)
+        self.assert_refused(raw + b"unadmitted suffix")
+        altered = bytearray(raw)
+        altered[30] ^= 1  # First local member name; unchanged central directory and RECORD.
+        self.assert_refused(bytes(altered))
+
+    def test_predicted_extent_and_structural_bound(self):
+        raw = fixture()
+        out, receipt = derive(raw)
+        self.assertEqual(q.file_extent(io.BytesIO(out)), receipt["candidate_bytes"])
+        broken = bytearray(raw)
+        # EOCD central-length field; refuse before ZipFile opens the directory.
+        broken[-10:-6] = (q.CENTRAL_CAP + 1).to_bytes(4, "little")
+        self.assert_refused(bytes(broken))
+        self.assertEqual(q.stream_pin(io.BytesIO(raw), len(raw)), hashlib.sha256(raw).hexdigest())
+
+
+if __name__ == "__main__":
+    unittest.main()
