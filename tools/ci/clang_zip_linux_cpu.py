@@ -667,7 +667,7 @@ def main():
         and env0.get("RUNNER_ARCH") == "X64"
         and env0.get("GITHUB_REPOSITORY") == "strmt7/FlitzZip"
         and env0.get("GITHUB_REF") == "refs/heads/main"
-        and env0.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+        and env0.get("GITHUB_EVENT_NAME") in ("workflow_dispatch", "push")
         and env0.get("GITHUB_RUN_ATTEMPT") == "1"
         and env0.get("GITHUB_ACTOR") == "strmt7"
         and env0.get("GITHUB_TRIGGERING_ACTOR") == "strmt7"
@@ -700,6 +700,7 @@ def main():
     import clang_sarif_observation as sarif
     import clang_zip_publisher_tools as stock
 
+    pulse_receipt = calibration.pulse_admission(env0, src, temporary, head)
     stock.hosted()
     work = temporary / ("flitz-clang-zip-linux-cpu-" + run_id)
     need(not os.path.lexists(work) and shutil.disk_usage(temporary).free >= 8 * GIB)
@@ -730,6 +731,7 @@ def main():
         and receipt["run"] == run_id
         and receipt["attempt"] == 1
         and receipt["coverage"] == "UNASSESSED"
+        and receipt["push_admission"] == pulse_receipt
     )
     need(
         receipt["reports"]["summary"]["selected"] == receipt["reports"]["summary"]["completed_reports"] == 6
@@ -843,6 +845,7 @@ def main():
         and read_role(cmake, 256 * MIB) == (cmake_body, cmake_stamp)
         and fixed_host_tool(GIT) == git_pin
         and fixed_host_tool(Path("/usr/bin/make")) == make_pin
+        and calibration.pulse_admission(env0, src, temporary, head) == pulse_receipt
     )
     if selection == "all":
         analysis_budget(work / "reports", 0, Path(child_env["TMPDIR"]))

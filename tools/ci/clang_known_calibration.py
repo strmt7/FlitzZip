@@ -20,6 +20,7 @@ import stat
 import subprocess
 import sys
 import tarfile
+import tempfile
 import time
 from collections import Counter
 from pathlib import Path
@@ -207,6 +208,17 @@ HOLD_LABELS = frozenset(
         "verifier selected role",
         "verifier tar budget",
         "verifier tar role",
+        "pulse environment",
+        "pulse event",
+        "pulse event flags",
+        "pulse event singleton",
+        "pulse commit identity",
+        "pulse commit header",
+        "pulse commit parent",
+        "pulse changed roster",
+        "pulse stock git",
+        "pulse process",
+        "pulse file custody",
         "wrong matching subject digest",
     )
 )
@@ -501,6 +513,283 @@ def command(args, work, env, label, deadline):
     }
     save_json(record_path, row)
     return row, stdout_raw, stderr_raw
+
+
+PULSE_REPO = "strmt7/FlitzZip"
+PULSE_BEFORE = "cc2f44388d913590565d391b4ee4cb5125b070bc"
+PULSE_BEFORE_TREE = "8c1dadb6de647d3b969798e2d01dee68ad0afcb6"
+PULSE_PATHS = (
+    ".github/workflows/clang-zip-linux-cpu.yml",
+    "tools/ci/clang_known_calibration.py",
+    "tools/ci/clang_zip_linux_cpu.py",
+    "tools/ci/test_clang_zip_cpu.py",
+)
+PULSE_CAP = 4 * MIB
+
+def pulse_context(environment, head):
+    if environment.get("GITHUB_EVENT_NAME") == "workflow_dispatch":
+        return False
+    need(
+        all(
+            environment.get(name) == value
+            for name, value in {
+                "GITHUB_EVENT_NAME": "push",
+                "GITHUB_ACTIONS": "true",
+                "RUNNER_ENVIRONMENT": "github-hosted",
+                "RUNNER_OS": "Linux",
+                "RUNNER_ARCH": "X64",
+                "GITHUB_REPOSITORY": PULSE_REPO,
+                "GITHUB_REF": "refs/heads/main",
+                "GITHUB_ACTOR": "strmt7",
+                "GITHUB_TRIGGERING_ACTOR": "strmt7",
+                "GITHUB_JOB": "qualify-linux-cpu",
+                "GITHUB_RUN_ATTEMPT": "1",
+                "GITHUB_WORKFLOW_REF": PULSE_REPO + "/.github/workflows/clang-zip-linux-cpu.yml@refs/heads/main",
+                "FLITZ_CALIBRATION_PUBLIC": "public:false",
+                "ANALYSIS_SELECTION": "off",
+                "GITHUB_SHA": head,
+                "GITHUB_WORKFLOW_SHA": head,
+                "EXPECTED_HEAD": head,
+            }.items()
+        )
+        and type(head) is str
+        and re.fullmatch(r"[a-f0-9]{40}", head) is not None
+        and head not in (PULSE_BEFORE, "0" * 40)
+        and "GH_TOKEN" not in environment
+        and "GITHUB_TOKEN" not in environment,
+        "pulse environment",
+    )
+    return True
+
+
+def pulse_event(raw, head, before):
+    need(type(raw) is bytes and 0 < len(raw) <= PULSE_CAP, "pulse event")
+
+    def pairs(rows):
+        out = {}
+        for key, value in rows:
+            need(key not in out, "pulse event")
+            out[key] = value
+        return out
+
+    def invalid(_value):
+        raise CalibrationHold("pulse event")
+
+    try:
+        value = json.loads(raw.decode("utf-8", "strict"), object_pairs_hook=pairs, parse_constant=invalid)
+    except (UnicodeError, ValueError, RecursionError):
+        raise CalibrationHold("pulse event") from None
+    need(type(value) is dict, "pulse event")
+    repo = value.get("repository")
+    need(
+        type(repo) is dict
+        and repo.get("full_name") == PULSE_REPO
+        and repo.get("private") is False
+        and repo.get("visibility") == "public"
+        and value.get("ref") == "refs/heads/main"
+        and type(head) is str
+        and type(before) is str
+        and re.fullmatch(r"[a-f0-9]{40}", head) is not None
+        and re.fullmatch(r"[a-f0-9]{40}", before) is not None
+        and head != before
+        and head != "0" * 40
+        and before != "0" * 40
+        and value.get("before") == before
+        and value.get("after") == head,
+        "pulse event",
+    )
+    need(all(value.get(key) is False for key in ("created", "deleted", "forced")), "pulse event flags")
+    commits = value.get("commits")
+    last = value.get("head_commit")
+    need(
+        type(commits) is list
+        and len(commits) == 1
+        and type(commits[0]) is dict
+        and commits[0].get("id") == head
+        and commits[0].get("distinct") is True
+        and type(last) is dict
+        and last.get("id") == head
+        and last.get("distinct") is True,
+        "pulse event singleton",
+    )
+    return {"head": head, "before": before, "commits": 1}
+
+
+def pulse_native_commit(raw):
+    need(type(raw) is bytes and 0 < len(raw) <= PULSE_CAP, "pulse commit identity")
+    return hashlib.sha1(b"commit " + str(len(raw)).encode("ascii") + b"\0" + raw, usedforsecurity=False).hexdigest()
+
+
+def pulse_header(raw):
+    header, separator, _message = raw.partition(b"\n\n")
+    rows = header.split(b"\n")
+    need(separator == b"\n\n" and len(rows) >= 2 and re.fullmatch(rb"tree [a-f0-9]{40}", rows[0]),
+         "pulse commit header")
+    parents = []
+    for row in rows[1:]:
+        if not row.startswith(b"parent "):
+            break
+        need(re.fullmatch(rb"parent [a-f0-9]{40}", row), "pulse commit header")
+        parents.append(row[7:].decode("ascii"))
+    need(
+        [row for row in rows[1:] if row.startswith(b"parent ")] == [b"parent " + p.encode("ascii") for p in parents],
+        "pulse commit header",
+    )
+    return rows[0][5:].decode("ascii"), parents
+
+
+def pulse_join(current, previous, head, before, previous_tree, changed):
+    need(
+        pulse_native_commit(current) == head and pulse_native_commit(previous) == before and head != before,
+        "pulse commit identity",
+    )
+    tree, parents = pulse_header(current)
+    old_tree, _old_parents = pulse_header(previous)
+    need(parents == [before] and old_tree == previous_tree, "pulse commit parent")
+    need(
+        type(changed) is bytes and 0 < len(changed) <= 16384 and changed.endswith(b"\0"),
+        "pulse changed roster",
+    )
+    paths = changed[:-1].split(b"\0")
+    expected = [p.encode("ascii") for p in PULSE_PATHS]
+    need(len(paths) == len(set(paths)) == len(expected) and sorted(paths) == expected, "pulse changed roster")
+    return {"head": head, "before": before, "tree": tree, "before_tree": old_tree, "changed": list(PULSE_PATHS)}
+
+
+def pulse_stamp(info):
+    return (
+        info.st_dev, info.st_ino, info.st_size, info.st_mode, info.st_uid, info.st_nlink,
+        info.st_mtime_ns, info.st_ctime_ns,
+    )
+
+
+def pulse_read(path, cap, single=True):
+    info = path.lstat()
+    need(
+        path.is_absolute()
+        and path.resolve(strict=True) == path
+        and stat.S_ISREG(info.st_mode)
+        and (not single or info.st_nlink == 1)
+        and 0 <= info.st_size <= cap,
+        "pulse file custody",
+    )
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW), "rb") as stream:
+        need(pulse_stamp(os.fstat(stream.fileno())) == pulse_stamp(info), "pulse file custody")
+        raw = stream.read(info.st_size + 1)
+        need(pulse_stamp(os.fstat(stream.fileno())) == pulse_stamp(info), "pulse file custody")
+    need(len(raw) == info.st_size and pulse_stamp(path.lstat()) == pulse_stamp(info), "pulse file custody")
+    return raw, pulse_stamp(info)
+
+
+def pulse_git_pin(git):
+    info = git.lstat()
+    need(
+        info.st_uid == 0 and not info.st_mode & 0o022 and bool(info.st_mode & 0o111) and not os.access(git, os.W_OK),
+        "pulse stock git",
+    )
+    raw, stamp = pulse_read(git, 32 * MIB, False)
+    need(stamp == pulse_stamp(info), "pulse stock git")
+    return hashlib.sha256(raw).hexdigest(), stamp
+
+
+def pulse_limits():
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    resource.setrlimit(resource.RLIMIT_FSIZE, (PULSE_CAP, PULSE_CAP))
+    resource.setrlimit(resource.RLIMIT_CPU, (30, 30))
+
+
+def pulse_git(git, args, workspace, home, work, label):
+    argv = [
+        str(git), "-c", "core.hooksPath=/dev/null", "-c", "protocol.allow=never",
+        "--no-replace-objects", "--no-optional-locks", *args,
+    ]
+    env = {
+        "PATH": "/usr/bin:/bin",
+        "HOME": str(home),
+        "TMPDIR": str(work),
+        "LC_ALL": "C",
+        "LANG": "C",
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_CONFIG_GLOBAL": "/dev/null",
+        "GIT_NO_REPLACE_OBJECTS": "1",
+        "GIT_OPTIONAL_LOCKS": "0",
+        "GIT_NO_LAZY_FETCH": "1",
+        "GIT_TERMINAL_PROMPT": "0",
+    }
+    out, err = work / (label + ".stdout"), work / (label + ".stderr")
+    rc = None
+    natural = True
+    with out.open("xb") as stdout, err.open("xb") as stderr:
+        proc = subprocess.Popen(
+            argv, cwd=workspace, env=env, stdin=subprocess.DEVNULL, stdout=stdout, stderr=stderr,
+            close_fds=True, start_new_session=True, preexec_fn=pulse_limits,
+        )
+        try:
+            rc = proc.wait(timeout=45)
+        except subprocess.TimeoutExpired:
+            natural = False
+            if proc.poll() is None:
+                with contextlib.suppress(ProcessLookupError):
+                    os.killpg(proc.pid, signal.SIGKILL)
+            rc = proc.wait(timeout=10)
+        need(rc is not None and retired(proc.pid), "pulse process")
+    need(natural and rc == 0, "pulse process")
+    raw, _stdout_stamp = pulse_read(out, PULSE_CAP)
+    errors, _stderr_stamp = pulse_read(err, PULSE_CAP)
+    need(not errors, "pulse process")
+    return raw, {"bytes": len(raw), "sha256": hashlib.sha256(raw).hexdigest(), "rc": 0, "stderr_bytes": 0,
+                 "retired": True}
+
+
+def pulse_admission(environment, workspace, temporary, head):
+    if not pulse_context(environment, head):
+        return None
+    need(
+        workspace == root_path(environment["GITHUB_WORKSPACE"])
+        and temporary == root_path(environment["RUNNER_TEMP"])
+        and not workspace.is_relative_to(temporary)
+        and not temporary.is_relative_to(workspace)
+        and (workspace / ".git").is_dir()
+        and not (workspace / ".git").is_symlink(),
+        "pulse environment",
+    )
+    event = Path(environment.get("GITHUB_EVENT_PATH", ""))
+    need(event.is_absolute() and event.is_relative_to(temporary), "pulse event")
+    event_raw, event_stamp = pulse_read(event, PULSE_CAP)
+    need(event_stamp[4] == os.geteuid() and not event_stamp[3] & 0o022, "pulse event")
+    claim = pulse_event(event_raw, head, PULSE_BEFORE)
+    git = Path("/usr/bin/git")
+    git_pin = pulse_git_pin(git)
+    work = Path(tempfile.mkdtemp(prefix="flitz-clang-zip-pulse-", dir=temporary))
+    home = work / "home"
+    home.mkdir(mode=0o700)
+    receipts = []
+
+    def one(label, args):
+        raw, row = pulse_git(git, args, workspace, home, work, label)
+        receipts.append(row)
+        return raw
+
+    need(one("head", ["rev-parse", "--verify", "HEAD"]) == (head + "\n").encode("ascii"), "pulse commit identity")
+    current = one("current", ["cat-file", "commit", head])
+    previous = one("previous", ["cat-file", "commit", PULSE_BEFORE])
+    changed = one("changed", [
+        "diff-tree", "--no-commit-id", "--name-only", "-z", "-r", "--no-renames", "--no-ext-diff",
+        "--no-textconv", PULSE_BEFORE, head,
+    ])
+    result = pulse_join(current, previous, head, PULSE_BEFORE, PULSE_BEFORE_TREE, changed)
+    need(pulse_read(event, PULSE_CAP) == (event_raw, event_stamp) and pulse_git_pin(git) == git_pin
+         and len(receipts) == 4, "pulse file custody")
+    return {
+        "schema": "flitz-zip-clang-config-pulse/1",
+        "claim": claim,
+        "result": result,
+        "event_sha256": hashlib.sha256(event_raw).hexdigest(),
+        "git_sha256": git_pin[0],
+        "commands": receipts,
+        "selection": "off",
+        "repository_coverage": "UNASSESSED",
+    }
 
 
 def fetch(stock, work, name, pin):
@@ -1014,7 +1303,7 @@ def main():
         and field("RUNNER_ARCH") == "X64"
         and field("GITHUB_REPOSITORY") == "strmt7/FlitzZip"
         and field("GITHUB_REF") == "refs/heads/main"
-        and field("GITHUB_EVENT_NAME") == "workflow_dispatch"
+        and field("GITHUB_EVENT_NAME") in ("workflow_dispatch", "push")
         and field("GITHUB_ACTOR") == "strmt7"
         and field("GITHUB_TRIGGERING_ACTOR") == "strmt7"
         and field("GITHUB_WORKFLOW_REF") == "strmt7/FlitzZip/.github/workflows/clang-zip-linux-cpu.yml@refs/heads/main"
@@ -1041,7 +1330,7 @@ def main():
     token = field("GH_TOKEN", 4096)
     os.environ.pop("GH_TOKEN")
     mark_phase("reviewed-source")
-    push_receipt = None
+    push_receipt = pulse_admission(os.environ, src, temporary, head)
     mark_phase("private-stage")
     work = temporary / ("flitz-clang-calibration-" + run_id)
     need(not os.path.lexists(work), "fresh exact calibration stage")
@@ -1223,7 +1512,8 @@ def main():
     need(
         inventory(llvm_root, extracted) == files
         and exact(archive, LLVM[1]) == {"bytes": LLVM[1], "sha256": LLVM[2]}
-        and exact(bundle, LLVM_BUNDLE[1]) == {"bytes": LLVM_BUNDLE[1], "sha256": LLVM_BUNDLE[2]},
+        and exact(bundle, LLVM_BUNDLE[1]) == {"bytes": LLVM_BUNDLE[1], "sha256": LLVM_BUNDLE[2]}
+        and pulse_admission(os.environ, src, temporary, head) == push_receipt,
         "verified tool/source stability",
     )
     receipt["reports"] = gate_receipt
