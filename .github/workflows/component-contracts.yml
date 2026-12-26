@@ -35,6 +35,7 @@ on:
       - src/core/path_text.hpp
       - src/core/worker_budget.hpp
       - .github/workflows/component-contracts.yml
+      - .github/workflows/cpu-package-validation.yml
       - .github/workflows/zstd-sanitizers.yml
       - .github/workflows/windows-ci.yml
       - .github/codecov.yml

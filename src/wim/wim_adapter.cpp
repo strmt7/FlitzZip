@@ -10,7 +10,9 @@
 #include "core/resource_limit_checks.hpp"
 #include "core/resource_limits.hpp"
 #include "core/result.hpp"
+#if defined(_WIN32) && defined(FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING) && FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING
 #include "core/trusted_runtime.hpp"
+#endif
 
 #include <algorithm>
 #include <array>
@@ -32,6 +34,19 @@
 #include <vector>
 
 #if defined(_WIN32)
+#if !defined(FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING)
+#error Exact Windows WIM engineering backend definition required
+#elif FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING != 0 && FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING != 1
+#error Windows WIM engineering backend definition must be zero or one
+#endif
+#if !FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING
+#if !defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) || !FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
+#error Original-only WIM engineering requires the bounded candidate
+#endif
+#endif
+#if !FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING && (!defined(_WIN64) || !defined(_M_X64) || defined(_M_ARM64EC))
+#error Original-only WIM engineering requires Windows x64
+#endif
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -50,6 +65,7 @@
 #include "wim/wim_cabinet_codec.hpp"
 #endif
 
+#if FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING
 #if defined(_MSC_VER)
 #pragma warning(push)
 #pragma warning(disable : 4200)
@@ -59,21 +75,23 @@
 #pragma warning(pop)
 #endif
 #endif
+#endif
 
 namespace flitzzip {
 namespace {
 
 constexpr std::size_t kWimCopyBufferBytes = 256U * 1024U;
-constexpr std::size_t kMaxWimTextUtf16Units = kMaxArchivePathBytes;
 
 #if defined(_WIN32)
+using wim_detail::WimEntry;
+using wim_detail::WimMetadata;
+
+#if FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING
+constexpr std::size_t kMaxWimTextUtf16Units = kMaxArchivePathBytes;
 constexpr std::uint32_t kExpectedWimlibVersionNumber = 1062917U;
 constexpr const wchar_t* kWimlibDllName = L"libwim-15.dll";
 
 enum class WimOpenMode { Inventory, CheckIntegrity };
-
-using wim_detail::WimEntry;
-using wim_detail::WimMetadata;
 
 // Purpose: Format a Windows error code for diagnostics without exposing unrelated host state.
 // Inputs: `code` is a value returned by `GetLastError`.
@@ -379,6 +397,7 @@ class WimHandle final {
     static const WimRuntime runtime;
     return runtime;
 }
+#endif
 
 // Purpose: Detect split-WIM path extensions that need multipart handling before extraction is safe.
 // Inputs: `archive_path` is the user-selected archive path.
@@ -390,6 +409,7 @@ bool has_split_wim_extension(const std::filesystem::path& archive_path) {
     return extension == L".swm";
 }
 
+#if FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING
 struct WimScanContext {
     WimMetadata* metadata = nullptr;
     std::vector<ArchivePathValidationEntry>* validation_entries = nullptr;
@@ -497,6 +517,7 @@ WimMetadata scan_wim_metadata(const WimRuntime& runtime, const WimHandle& wim, c
     validate_archive_path_set(validation_entries);
     return metadata;
 }
+#endif
 
 // Purpose: Join a normalized UTF-8 archive key under a trusted staging root.
 // Inputs: `root` is a FlitzZip-created staging directory and UTF-8 `normalized_path` has already passed
@@ -566,6 +587,7 @@ void publish_staged_wim_file(const std::filesystem::path& source, const std::fil
     commit_verified_file(temporary, target, overwrite, entry.modified);
 }
 
+#if FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING
 // Purpose: Stage every WIM image through wimlib after metadata validation.
 // Inputs: `runtime`, `wim`, and `metadata` identify the open archive and image count. `stage` is the private root,
 // `checkpoint` may cancel between images, and `progress` is the observer registered with the handle.
@@ -580,6 +602,7 @@ void stage_wim_images(const WimRuntime& runtime, const WimHandle& wim, const Wim
         runtime.extract_image(wim.get(), image, image_stage, progress);
     }
 }
+#endif
 
 // Purpose: Publish validated staged WIM files into the requested destination.
 // Inputs: `metadata` contains prevalidated UTF-8 entries, `destination` is the extraction root, `stage` is the private
@@ -612,7 +635,11 @@ void publish_wim_entries(const WimMetadata& metadata, const std::filesystem::pat
 void require_wim_backend(WimReadBackend backend) {
     switch (backend) {
     case WimReadBackend::LegacyEngineeringWimlib:
+#if FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING
         return;
+#else
+        throw ArchiveError("legacy WIM engineering backend is not built");
+#endif
     case WimReadBackend::OriginalClassicCandidate:
     case WimReadBackend::OriginalClassicUnicodeCandidate:
     case WimReadBackend::OriginalClassicStreamedCandidate:
@@ -2140,7 +2167,11 @@ OperationStats publish_streamed_unicode_restore(const PinnedSourceFile& archive_
 }  // namespace
 
 ArchiveInventory inspect_wim(const std::filesystem::path& archive_path, const ProgressCheckpoint& checkpoint) {
+#if defined(_WIN32) && defined(FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING) && !FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING
+    return inspect_wim_with_backend(archive_path, checkpoint, WimReadBackend::OriginalClassicStreamedUnicodeCandidate);
+#else
     return inspect_wim_with_backend(archive_path, checkpoint, WimReadBackend::LegacyEngineeringWimlib);
+#endif
 }
 
 ArchiveInventory inspect_wim_with_backend(const std::filesystem::path& archive_path,
@@ -2177,12 +2208,16 @@ ArchiveInventory inspect_wim_with_backend(const std::filesystem::path& archive_p
         return inventory;
     }
 #endif
+#if FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING
     const auto& runtime = wim_runtime();
     const ProgressCallback observer;
     WimProgressObserver native_progress(observer, OperationKind::Idle);
     const WimHandle wim(runtime, runtime.open_wim(source.path(), WimOpenMode::Inventory, native_progress));
     auto metadata = scan_wim_metadata(runtime, wim, checkpoint);
     return wim_metadata_inventory(source, std::move(metadata), checkpoint);
+#else
+    throw ArchiveError("unknown WIM read backend");
+#endif
 #else
     (void)archive_path;
     (void)checkpoint;
@@ -2192,7 +2227,12 @@ ArchiveInventory inspect_wim_with_backend(const std::filesystem::path& archive_p
 }
 
 OperationStats verify_wim(const std::filesystem::path& archive_path, const ProgressCallback& progress_callback) {
+#if defined(_WIN32) && defined(FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING) && !FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING
+    return verify_wim_with_backend(archive_path, progress_callback,
+                                   WimReadBackend::OriginalClassicStreamedUnicodeCandidate);
+#else
     return verify_wim_with_backend(archive_path, progress_callback, WimReadBackend::LegacyEngineeringWimlib);
+#endif
 }
 
 OperationStats verify_wim_with_backend(const std::filesystem::path& archive_path,
@@ -2227,12 +2267,16 @@ OperationStats verify_wim_with_backend(const std::filesystem::path& archive_path
         return finish_wim_verification(source, classic.metadata, started, progress_callback);
     }
 #endif
+#if FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING
     const auto& runtime = wim_runtime();
     WimProgressObserver native_progress(progress_callback, OperationKind::Verify);
     const WimHandle wim(runtime, runtime.open_wim(source.path(), WimOpenMode::CheckIntegrity, native_progress));
     const auto metadata = scan_wim_metadata(runtime, wim, checkpoint);
     runtime.verify_resources(wim.get(), native_progress);
     return finish_wim_verification(source, metadata, started, progress_callback);
+#else
+    throw ArchiveError("unknown WIM read backend");
+#endif
 #else
     (void)archive_path;
     (void)progress_callback;
@@ -2255,8 +2299,13 @@ OperationStats extract_wim_with_backend(const std::filesystem::path& archive_pat
 
 OperationStats extract_wim_in_context(const std::filesystem::path& archive_path, const ExtractionDestination& output,
                                       const ProgressCallback& progress_callback) {
+#if defined(_WIN32) && defined(FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING) && !FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING
+    return extract_wim_in_context_with_backend(archive_path, output, progress_callback,
+                                               WimReadBackend::OriginalClassicStreamedUnicodeExtractionCandidate);
+#else
     return extract_wim_in_context_with_backend(archive_path, output, progress_callback,
                                                WimReadBackend::LegacyEngineeringWimlib);
+#endif
 }
 
 OperationStats extract_wim_in_context_with_backend(const std::filesystem::path& archive_path,
@@ -2329,6 +2378,7 @@ OperationStats extract_wim_in_context_with_backend(const std::filesystem::path& 
                                    });
     }
 #endif
+#if FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING
     const auto& runtime = wim_runtime();
     WimProgressObserver native_progress(progress_callback, OperationKind::Extract);
     const auto validation_checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
@@ -2339,6 +2389,9 @@ OperationStats extract_wim_in_context_with_backend(const std::filesystem::path& 
         archive_source, output, metadata, started, validation_checkpoint, progress_callback, [&](const auto& stage) {
             stage_wim_images(runtime, wim, metadata, stage, validation_checkpoint, native_progress);
         });
+#else
+    throw ArchiveError("unknown WIM read backend");
+#endif
 #else
     (void)archive_path;
     (void)output;

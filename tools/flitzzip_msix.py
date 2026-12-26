@@ -11,6 +11,8 @@ The policy lists every active binary and component, explicit no-fee claims,
 rights evidence digests, host prerequisite claims and WIM parity evidence.
 The version remains 0.8.0.0. Preview --xml prints development XML only.
 No signing, installation, account creation, package creation or tool launch.
+project-store-stage creates only an exclusive private synthetic payload projection
+and a separate development manifest; real identity materialization remains held.
 See test_flitzzip_msix.py for synthetic examples of all three inputs.
 """
 
@@ -797,6 +799,218 @@ def validate(root: Path, expected: object, who: dict, policy: dict, *, store_ros
     return result
 
 
+def projection_directory_mark(path: Path) -> tuple:
+    canonical(path, True)
+    info = path.lstat()
+    ordinary(info, True)
+    # Directory size, timestamp and link count change when we add children.
+    # This is an ordinary path/stat engineering check, not a Windows ACL or
+    # native handle-based directory exclusion proof against another writer.
+    return (info.st_dev, info.st_ino, info.st_mode, getattr(info, "st_file_attributes", 0))
+
+
+def projection_directory_repeat(path: Path, expected: tuple) -> None:
+    need(projection_directory_mark(path) == expected, "projection directory changed")
+
+
+def projection_absent(path: Path) -> None:
+    try:
+        path.lstat()
+    except FileNotFoundError:
+        return
+    raise AdmissionError("projection output must be absent")
+
+
+def projection_copy_member(source: Path, destination: Path, source_stamp: tuple, row: dict) -> tuple:
+    canonical(source, False)
+    source_info = source.lstat()
+    ordinary(source_info, False)
+    need(stamp(source_info) == source_stamp and source_info.st_size == row["bytes"], "projection source identity")
+    read_flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    binary = getattr(os, "O_BINARY", 0)
+    read_fd = os.open(source, read_flags | binary)
+    with os.fdopen(read_fd, "rb") as source_stream:
+        opened = os.fstat(source_stream.fileno())
+        ordinary(opened, False)
+        need(stamp(opened) == source_stamp, "projection opened source identity")
+        projection_absent(destination)
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | binary
+        write_fd = os.open(destination, flags, 0o600)
+        with os.fdopen(write_fd, "wb") as target_stream:
+            target_info = os.fstat(target_stream.fileno())
+            ordinary(target_info, False)
+            need(
+                target_info.st_size == 0 and (target_info.st_dev, target_info.st_ino) != (opened.st_dev, opened.st_ino),
+                "projection source alias",
+            )
+            remaining = row["bytes"]
+            checksum = hashlib.sha256()
+            while remaining:
+                block = source_stream.read(min(CHUNK, remaining))
+                need(0 < len(block) <= remaining, "projection short source read")
+                need(target_stream.write(block) == len(block), "projection short output write")
+                checksum.update(block)
+                remaining -= len(block)
+            need(source_stream.read(1) == b"", "projection source grew")
+            need(checksum.hexdigest() == row["sha256"], "projection source digest differs")
+            need(stamp(os.fstat(source_stream.fileno())) == source_stamp, "projection source changed")
+            target_stream.flush()
+            os.fsync(target_stream.fileno())
+            target_mark = stamp(os.fstat(target_stream.fileno()))
+        need(stamp(source.lstat()) == source_stamp, "projection source path changed")
+    final = destination.lstat()
+    ordinary(final, False)
+    final_mark = stamp(final)
+    # Windows may finalize timestamps on close; identity and extent must still
+    # match the held descriptor. Repeat all marks/body from the closed path.
+    need(final_mark[:5] == target_mark[:5] and final_mark[4] == row["bytes"], "projection output identity")
+    checksum, _ = stable_read(destination, final_mark, row["bytes"])
+    need(checksum == row["sha256"], "projection output digest differs")
+    return final_mark
+
+
+def projection_write_manifest(path: Path, body: bytes) -> tuple[dict, tuple]:
+    projection_absent(path)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+    fd = os.open(path, flags, 0o600)
+    with os.fdopen(fd, "wb") as stream:
+        ordinary(os.fstat(stream.fileno()), False)
+        need(stream.write(body) == len(body), "projection short manifest write")
+        stream.flush()
+        os.fsync(stream.fileno())
+        mark = stamp(os.fstat(stream.fileno()))
+    final = path.lstat()
+    ordinary(final, False)
+    final_mark = stamp(final)
+    need(final_mark[:5] == mark[:5] and final_mark[4] == len(body), "projection manifest identity")
+    checksum, repeated = stable_read(path, final_mark, MAX_METADATA, len(body))
+    need(repeated == body and checksum == hashlib.sha256(body).hexdigest(), "projection manifest changed")
+    return {"bytes": len(body), "sha256": checksum}, final_mark
+
+
+def project_store_stage(root: Path, expected: object, who: dict, policy: dict, output: Path) -> dict:
+    # Validate the ENTIRE engineering input first. In particular no executable
+    # or forbidden active runtime may be made invisible by selecting a subset.
+    admission = validate(root, expected, who, policy)
+    need(not admission["package_ready"], "unexpected package readiness")
+    measured, captures = observe(root, expected)
+    files, directories = scan_tree(root)
+    rows = inventory_rows(measured)
+    need(set(rows) == set(files), "projection source roster differs")
+    need(all(rows[name]["bytes"] == files[name][4] for name in rows), "projection source extent")
+    notice_rows = strict_json(captures[NOTICES], MAX_METADATA)["notices"]
+    sources = {relative_name(row["source"]) for row in notice_rows}
+    binaries = {relative_name(row["path"]) for row in policy["binary_components"]}
+    selected = STORE_REQUIRED | binaries | {"licenses/" + name for name in sources}
+    need(selected <= set(rows), "Store projection required payload missing")
+    projected_rows = {name: rows[name] for name in sorted(selected)}
+    check_store_shipping_roster(projected_rows, captures, policy)
+    need(who["origin"] == "synthetic-test", "real Store projection rights and native custody unassessed")
+    # The generated manifest is a sibling, not a payload member. This keeps
+    # the existing reserved-name and whole-payload validation unchanged.
+    manifest = render_manifest(who)
+    need(0 < len(manifest) <= MAX_METADATA, "projection manifest extent")
+    root = canonical(root, True)
+    need(output.is_absolute() and output.parent.resolve(strict=True) == output.parent, "projection output path")
+    need(
+        re.fullmatch(r"flitz-store-stage-[A-Za-z0-9_-]{1,48}", output.name) is not None
+        and not output.is_relative_to(root)
+        and not root.is_relative_to(output),
+        "projection output role or overlap",
+    )
+    parent_mark = projection_directory_mark(output.parent)
+    projection_absent(output)
+    # Exclusive fresh stage only. Never delete or overwrite a prior stage,
+    # including a partial failed stage. No package tool or generated appx is run.
+    output.mkdir(mode=0o700)
+    output_mark = projection_directory_mark(output)
+    projection_directory_repeat(output.parent, parent_mark)
+    payload = output / "payload"
+    payload.mkdir(mode=0o700)
+    marks = {"": projection_directory_mark(payload)}
+    paths: set[str] = set()
+    for name in selected:
+        parts = name.split("/")
+        paths.update("/".join(parts[:index]) for index in range(1, len(parts)))
+    for name in sorted(paths, key=lambda value: (value.count("/"), value)):
+        parent = name.rpartition("/")[0]
+        projection_directory_repeat(payload / parent, marks[parent])
+        path = payload / name
+        projection_absent(path)
+        path.mkdir(mode=0o700)
+        marks[name] = projection_directory_mark(path)
+        projection_directory_repeat(payload / parent, marks[parent])
+    output_stamps: dict[str, tuple] = {}
+    for name, row in projected_rows.items():
+        parent = name.rpartition("/")[0]
+        projection_directory_repeat(output, output_mark)
+        projection_directory_repeat(payload / parent, marks[parent])
+        output_stamps[name] = projection_copy_member(root / name, payload / name, files[name], row)
+        projection_directory_repeat(payload / parent, marks[parent])
+    for name, mark in marks.items():
+        projection_directory_repeat(payload / name, mark)
+    payload_custody = scan_tree(payload)
+    need(
+        payload_custody[0] == output_stamps and set(payload_custody[1]) == set(marks),
+        "projection output member identity changed",
+    )
+    # Full source readback, not only selected members. A changed unselected
+    # engineering file also invalidates the source-bound derivation.
+    repeated, _ = observe(root, expected)
+    need(repeated == measured and scan_tree(root) == (files, directories), "projection source changed during copy")
+    projected = {
+        "schema": "flitz-msix-inventory/1",
+        "product": PRODUCT,
+        "scope": "OBSERVED_PREPACKAGE_ONLY",
+        "files": list(projected_rows.values()),
+        "total_bytes": sum(row["bytes"] for row in projected_rows.values()),
+    }
+    result = validate(payload, projected, who, policy, store_roster=True)
+    need(
+        result["scope"] == "MATCHED_EXACT_STORE_PAYLOAD_ROSTER_ONLY" and not result["package_ready"],
+        "projection payload validation differs",
+    )
+    projection_directory_repeat(output, output_mark)
+    manifest_path = output / "AppxManifest.xml"
+    need(scan_tree(payload) == payload_custody, "projection output member identity changed")
+    manifest_pin, manifest_mark = projection_write_manifest(manifest_path, manifest)
+    projection_directory_repeat(output, output_mark)
+    projection_directory_repeat(output.parent, parent_mark)
+    with os.scandir(output) as entries:
+        names = []
+        for entry in entries:
+            need(len(names) < 2, "projection output roster differs")
+            names.append(entry.name)
+    need(set(names) == {"payload", "AppxManifest.xml"}, "projection output roster differs")
+    need(scan_tree(root) == (files, directories), "projection source changed after manifest")
+    need(scan_tree(payload) == payload_custody, "projection output member identity changed")
+    verified, _ = observe(payload, projected)
+    need(verified == projected, "projection final payload differs")
+    final_sha, final_body = stable_read(manifest_path, manifest_mark, MAX_METADATA, len(manifest))
+    need(final_body == manifest and final_sha == manifest_pin["sha256"], "projection final manifest differs")
+    need(scan_tree(payload) == payload_custody, "projection output member identity changed")
+    for name, mark in marks.items():
+        projection_directory_repeat(payload / name, mark)
+    projection_directory_repeat(output, output_mark)
+    projection_directory_repeat(output.parent, parent_mark)
+    return {
+        "scope": "PRIVATE_SYNTHETIC_STORE_STAGE_ONLY",
+        "source_inventory_sha256": hashlib.sha256(json_bytes(measured)).hexdigest(),
+        "payload_inventory_sha256": hashlib.sha256(json_bytes(projected)).hexdigest(),
+        "source_file_count": len(rows),
+        "payload_file_count": len(selected),
+        "excluded_nonbinary_files": len(rows) - len(selected),
+        "payload_bytes": projected["total_bytes"],
+        "development_manifest": manifest_pin,
+        "package_ready": False,
+        "commercial_title_and_runtime_rights": "UNASSESSED",
+        "wim_compatibility": "UNASSESSED_EXTERNAL_PARITY_REQUIRED",
+        "native_acl_and_handle_custody": "UNASSESSED",
+        "store_submission": False,
+        "tool_launch": False,
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     subs = parser.add_subparsers(dest="action", required=True)
@@ -806,18 +1020,20 @@ def main(argv: list[str] | None = None) -> int:
     manifest.add_argument("--identity", required=True, type=Path)
     manifest.add_argument("--policy", required=True, type=Path)
     manifest.add_argument("--xml", action="store_true", help="emit development manifest XML on stdout, not a package")
-    for action in ("validate", "validate-store-roster"):
+    for action in ("validate", "validate-store-roster", "project-store-stage"):
         validator = subs.add_parser(action)
         validator.add_argument("--root", required=True, type=Path)
         validator.add_argument("--inventory", required=True, type=Path)
         validator.add_argument("--identity", required=True, type=Path)
         validator.add_argument("--policy", required=True, type=Path)
+        if action == "project-store-stage":
+            validator.add_argument("--output", required=True, type=Path)
     args = parser.parse_args(argv)
     try:
         if args.action == "inventory":
             value, _ = observe(args.root)
         else:
-            if args.action in {"validate", "validate-store-roster"}:
+            if args.action in {"validate", "validate-store-roster", "project-store-stage"}:
                 root = canonical(args.root, True)
                 controls = (args.identity, args.policy, args.inventory)
                 need(
@@ -828,6 +1044,8 @@ def main(argv: list[str] | None = None) -> int:
             policy = store_policy(strict_json(read_control(args.policy)))
             if args.action == "preview":
                 value = preview(who, policy)
+            elif args.action == "project-store-stage":
+                value = project_store_stage(root, strict_json(read_control(args.inventory)), who, policy, args.output)
             else:
                 value = validate(
                     root,
