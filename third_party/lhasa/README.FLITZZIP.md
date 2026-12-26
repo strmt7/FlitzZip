@@ -39,6 +39,15 @@ Local hardening changes in the production copy:
   names.
 - The PM2 code-count guard previously backported from
   `765658909da866238055b8309034d2e3fe7f81b6` is included in upstream 0.6.0.
+  The FlitzZip production copy also rejects a decoded zero code count before
+  constructing a tree and retains that refusal through later decode calls.
+  The history-copy decoder admits only its six variable-length table rows
+  (copy codes 15 through 20). This is a separate local source hardening of
+  the issue documented in upstream PR [#72](https://github.com/fragglet/lhasa/pull/72),
+  not a new upstream version. The original source archive and ISC notice
+  remain unchanged; the historical CVE-2026-146834 evidence remains separate.
+  The dated local PM2 source and selected decoder checks are recorded in
+  [`flitz-local-pm2-zero-count-provenance.json`](../upstream/lhasa/0.6.0/flitz-local-pm2-zero-count-provenance.json).
 - Unlike upstream 0.6.0, unnamed regular-file entries remain rejected.
   FlitzZip does not manufacture destination names for malformed metadata.
 - LK7 offset codes are restricted to the 16-bit history domain and shifted as

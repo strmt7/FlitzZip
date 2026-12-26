@@ -72,6 +72,9 @@ typedef struct {
 
 	PM2RebuildState tree_state;
 
+	// A decoded zero code count is invalid, not a reusable tree.
+	int invalid_code_count;
+
 	// Number of bytes until we initiate a tree rebuild.
 
 	size_t tree_rebuild_remaining;
@@ -146,6 +149,7 @@ static int lha_pm2_decoder_init(void *data, LHADecoderCallback callback,
 	// the first call to read().
 
 	decoder->tree_state = PM2_REBUILD_UNBUILT;
+	decoder->invalid_code_count = 0;
 	decoder->tree_rebuild_remaining = 0;
 
 	// Initialize ring buffer contents.
@@ -181,6 +185,12 @@ static int read_code_tree(LHAPM2Decoder *decoder)
 	// Read min_code_length, which is used as an offset.
 
 	min_code_length = read_bits(&decoder->bit_stream_reader, 3);
+
+	// A known zero count cannot identify a valid leaf or code tree.
+	if (num_codes == 0) {
+		decoder->invalid_code_count = 1;
+		return 0;
+	}
 
 	if (min_code_length < 0 || num_codes < 0) {
 		return 0;
@@ -307,6 +317,9 @@ static void rebuild_tree(LHAPM2Decoder *decoder)
 
 		case PM2_REBUILD_UNBUILT:
 			read_code_tree(decoder);
+			if (decoder->invalid_code_count) {
+				return;
+			}
 			read_offset_tree(decoder, 5);
 			decoder->tree_state = PM2_REBUILD_BUILD1;
 			decoder->tree_rebuild_remaining = 1024;
@@ -333,6 +346,9 @@ static void rebuild_tree(LHAPM2Decoder *decoder)
 		case PM2_REBUILD_BUILD3:
 			if (read_bit(&decoder->bit_stream_reader) == 1) {
 				read_code_tree(decoder);
+				if (decoder->invalid_code_count) {
+					return;
+				}
 			}
 			read_offset_tree(decoder, 8);
 			decoder->tree_state = PM2_REBUILD_CONTINUING;
@@ -345,6 +361,9 @@ static void rebuild_tree(LHAPM2Decoder *decoder)
 		case PM2_REBUILD_CONTINUING:
 			if (read_bit(&decoder->bit_stream_reader) == 1) {
 				read_code_tree(decoder);
+				if (decoder->invalid_code_count) {
+					return;
+				}
 				read_offset_tree(decoder, 8);
 			}
 			decoder->tree_rebuild_remaining = 4096;
@@ -406,6 +425,12 @@ static int history_get_count(LHAPM2Decoder *decoder, unsigned int code)
 	// How many bytes to copy?  A small value represents the
 	// literal number of bytes to copy; larger values are a header
 	// for a variable length value to be decoded.
+
+	// A valid code is at most 28 before subtracting the eight literals.
+	// The six copy_decode rows therefore cover copy codes 15 through 20.
+	if (code > 20) {
+		return -1;
+	}
 
 	if (code < 15) {
 		return (int) code + 2;
@@ -500,7 +525,8 @@ static void copy_from_history(LHAPM2Decoder *decoder, unsigned int code,
 	start = decoder->ringbuf_pos + RING_BUFFER_SIZE - 1
 	      - (unsigned int) offset;
 
-	for (i = 0; i < (unsigned int) to_copy; ++i) {
+	for (i = 0; i < (unsigned int) to_copy
+	         && !decoder->invalid_code_count; ++i) {
 		pos = (start + i) % RING_BUFFER_SIZE;
 
 		output_byte(decoder, buf, buf_len, decoder->ringbuf[pos]);
@@ -516,6 +542,10 @@ static size_t lha_pm2_decoder_read(void *data, uint8_t *buf)
 	size_t result;
 	int code;
 
+	if (decoder->invalid_code_count) {
+		return 0;
+	}
+
 	// On first pass through, build initial lookup trees.
 
 	if (decoder->tree_state == PM2_REBUILD_UNBUILT) {
@@ -524,6 +554,9 @@ static size_t lha_pm2_decoder_read(void *data, uint8_t *buf)
 
 		read_bit(&decoder->bit_stream_reader);
 		rebuild_tree(decoder);
+		if (decoder->invalid_code_count) {
+			return 0;
+		}
 	}
 
 	result = 0;

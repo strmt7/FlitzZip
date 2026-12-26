@@ -1,0 +1,134 @@
+{
+  "schema": "flitz-local-source-pm2-zero-count-provenance/1",
+  "scope": "Dated exact selected local source modification and portable decoder regression evidence only. No upstream release, whole binary qualification, vulnerability disposition, scanner suppression, package or distribution rights claim.",
+  "component": {
+    "name": "Lhasa",
+    "upstreamVersion": "0.6.0",
+    "upstreamTag": "v0.6.0",
+    "upstreamCommit": "75ed83559f23e9538e0045c62f53f77ab03d03d6",
+    "upstreamRepository": "https://github.com/fragglet/lhasa",
+    "productionPath": "third_party/lhasa",
+    "license": "ISC",
+    "licenseNotice": {
+      "path": "third_party/lhasa/COPYING.md",
+      "bytes": 752,
+      "sha256": "bf7b055c63205cfc1fea175ea7638f7e7f237bab3eabf2a9fd2bb5c8872edefb",
+      "gitBlob": "b61c5d3ad06f27164dec38e5478a39cfb703806f"
+    },
+    "upstreamArchive": {
+      "path": "third_party/upstream/lhasa/0.6.0/lhasa-0.6.0.tar.gz",
+      "bytes": 3567690,
+      "previouslyRecordedSha256": "9840154367f73e9d9c3196f944a121ab4d398d84e921c8fe8fca8a931274aed7",
+      "gitBlob": "9b67a4bb52f7f7ee39f1108bb74e8c478b5962b6",
+      "change": "NONE; recorded archive identity retained, body not newly acquired"
+    },
+    "versionChange": "NONE"
+  },
+  "upstreamIssue": {
+    "url": "https://github.com/fragglet/lhasa/pull/72",
+    "head": "4b698bff54d02c28a8f92ef5379cf10e03faa83c",
+    "base": "75ed83559f23e9538e0045c62f53f77ab03d03d6",
+    "observedState": "OPEN_UNMERGED",
+    "observedDate": "2026-12-26",
+    "scope": "Incomplete PM2 code-count bound (zero count) separate from CVE-2026-146834 progress geometry. No claimed new CVE or upstream merge."
+  },
+  "localSource": {
+    "kind": "unofficial-local-source-modification",
+    "preimageCheckedAt": "83e35667627e06f6bae16627e7d9ff00927a16cf",
+    "path": "third_party/lhasa/lib/pm2_decoder.c",
+    "upstreamReference": {
+      "bytes": 13665,
+      "sha256": "51d5b5b3f93570f74f95a9353331e227ae4ba6d032645d7ceaea412ad044dc24",
+      "gitBlob": "b711988f2ac8a21ea4081e06020ecbd3fb83c49c"
+    },
+    "preimage": {
+      "bytes": 13557,
+      "sha256": "70392ae136bd8a62dc203456623fc9cc8134d51cac10606f75c77fa33fe2323b",
+      "gitBlob": "ce45be089fc16d85ddaf5487a69fabcd5430a965"
+    },
+    "selected": {
+      "bytes": 14315,
+      "sha256": "355a55d9969bf9974627bd38cfe599953328a6aa8d4474a18d7a8d094a35468f",
+      "gitBlob": "b32109faa1540201153eebf47d5e5c9728198997"
+    },
+    "implementation": "A decoded zero code count sets a private sticky latch before tree construction, including known-zero followed by a truncated minimum-length field. All three code-tree rebuild callsites refuse further offset parsing after that latch; initial and later read calls stop, and bytes already generated before a later boundary remain eligible for the existing declared-length/CRC path. Copy code greater than 20 is refused before indexing six variable-length rows. All nonzero valid code-count behavior and the old distinct oversized-count/other malformed-tree handling remain outside this narrow change.",
+    "limitations": "No new-code-count after declared output is exhausted is required; speculative unused tree parsing and complete malformed-tree behavior are not qualified."
+  },
+  "verification": {
+    "observedDate": "2026-12-26",
+    "selectedMaintainedTest": {
+      "path": "tests/cpp/test_lha_pm2.cpp",
+      "bytes": 6378,
+      "sha256": "4e284fb3a076432fed8aa502d9a36c113dfab485407cae87f2580bd227924ce5",
+      "gitBlob": "742175b80ae28fae55922549fee54f6fd0cc12f1"
+    },
+    "privateHarness": {
+      "bytes": 2092,
+      "sha256": "64b4f6432841009d171c7c285afc9ebc5a4570c7f3f949610f6d16905e411f9f"
+    },
+    "selectedSourceRoles": 24,
+    "selectedSourceBytes": 138937,
+    "profiles": [
+      {
+        "name": "ordinary",
+        "translationUnits": 15,
+        "commands": 17,
+        "projectDependencyEntries": 77,
+        "allNaturalStatusZero": true,
+        "vendorWarningStreams": 10,
+        "vendorWarningLines": 41,
+        "correctnessOutputBytes": 208,
+        "correctnessOutputSha256": "0b2b8678d40eaaa80193272ddd2b9a2e02ea32d2ece4cddce82b0f72642bbe04",
+        "correctnessStderrBytes": 0,
+        "tests": 3,
+        "directedNegative": 25,
+        "directedPositive": 3
+      },
+      {
+        "name": "san",
+        "translationUnits": 15,
+        "commands": 17,
+        "projectDependencyEntries": 77,
+        "allNaturalStatusZero": true,
+        "vendorWarningStreams": 10,
+        "vendorWarningLines": 41,
+        "correctnessOutputBytes": 208,
+        "correctnessOutputSha256": "0b2b8678d40eaaa80193272ddd2b9a2e02ea32d2ece4cddce82b0f72642bbe04",
+        "correctnessStderrBytes": 0,
+        "tests": 3,
+        "directedNegative": 25,
+        "directedPositive": 3
+      }
+    ],
+    "observedCommandRecords": {
+      "bytes": 25987,
+      "sha256": "418db7658acbf9c9b06bf4ea92f584cbb2b04c6f31ae7211063f963062ba5bcd"
+    },
+    "format": {
+      "exactSelectedBodyBytes": 6378,
+      "exactSelectedBodySha256": "4e284fb3a076432fed8aa502d9a36c113dfab485407cae87f2580bd227924ce5",
+      "qualifiedFormatterDirects": 2,
+      "identicalAndIdempotent": true,
+      "fullTokenAndCommentDirectiveParity": true,
+      "formatterReceiptBytes": 5507,
+      "formatterReceiptSha256": "d99db802f9de51579d0eb88a2375b462a69e2e0d9ac3e361c40448d4f0ed0031"
+    },
+    "scope": "Selected direct decoder only, ordinary strict first-party C++ and ASan/UBSan; existing vendor C warnings observed (not warnings-clean), no LSan, original archive or upstream reproducer not executed, no full Windows, product graph or release proof. Test cases construct original small decoder fields and check exact valid boundaries, retained prefix, sticky no extra read and sentinel output."
+  },
+  "historicalEvidencePreserved": {
+    "priorLocalCveProvenance": {
+      "path": "third_party/lhasa/local-security-provenance.json",
+      "sha256": "4f6998a482022215b365405679b9948150b56cb451fcb18e79793305b5e5be3b"
+    },
+    "priorSourceInventory": {
+      "path": "third_party/upstream/lhasa/0.6.0/flitz-local-source-component.json",
+      "sha256": "3b59e4100c44e32ea33b6592bed370adef70fdd170f1947e9f82cdfa160d2aa1"
+    },
+    "priorSourceVex": {
+      "path": "third_party/upstream/lhasa/0.6.0/flitz-local-source.openvex.json",
+      "sha256": "c8bf1a69ee53217f0d0d9e96c1dd7a897bd93bf3cbe44767aa32dcc017cf590c"
+    },
+    "note": "Prior exact component identity and CVE-2026-146834 statement are historical and unchanged. This PM2 record is not a scanner input, VEX statement, alert disposition or assurance about current complete binary."
+  },
+  "scannerPolicy": "No suppression, ignored advisory, synthetic clean result, upstream package relabeling or dashboard closure. Retain all unfiltered scanner results."
+}
