@@ -358,6 +358,18 @@ class ZipClangCpuAdmissionTests(unittest.TestCase):
             "EXPECTED_HEAD": head,
         }
         self.assertTrue(calibration.pulse_context(env, head))
+        current = {**env, "ANALYSIS_SELECTION": "bzip-recheck01", "GITHUB_JOB": "qualify-linux-cpu-bzip-recheck1"}
+        self.assertTrue(calibration.pulse_context(current, head))
+        self.assertEqual(
+            calibration.pulse_route(current),
+            (
+                "05cd97df8e1c75f7980190744c9332f9d5b6cbe3",
+                "8ff57a6ca8be806cc2f8ea5971d403caa58ae76c",
+                "qualify-linux-cpu-bzip-recheck1",
+            ),
+        )
+        with self.assertRaises(calibration.CalibrationHold):
+            calibration.pulse_context({**current, "GITHUB_JOB": "qualify-linux-cpu-bzip-recheck0"}, head)
         self.assertEqual(
             calibration.pulse_route(env),
             (
@@ -469,6 +481,32 @@ class ZipClangCpuAdmissionTests(unittest.TestCase):
             changed = {"roles": {**source_rows, roles[2]: bad_pin}}
             with self.assertRaises(ValueError):
                 actor.bzip_recheck_roles(rows, indices, changed, root)
+
+    def test_analysis_indices_joins_exact_closed_selection_and_measured_row_count(self):
+        fixed = tuple(range(17))
+        self.assertEqual(actor.analysis_indices("shard00", fixed, 272), fixed)
+        self.assertEqual(actor.analysis_indices("bzip-recheck00", fixed, 273), fixed)
+        self.assertEqual(actor.analysis_indices("bzip-recheck01", fixed, 273), fixed)
+        self.assertEqual(actor.shard_indices("bzip-recheck01", (14, 13, 273, 271, 796, 18)), fixed)
+        self.assertEqual(tuple(actor.analysis_indices("all", None, 273)), tuple(range(273)))
+        for selection, indices, count in (
+            ("shard00", fixed, 273),
+            ("bzip-recheck00", fixed, 272),
+            ("bzip-recheck00", fixed, 274),
+            ("bzip-recheck02", fixed, 273),
+            ("bzip-recheck01", fixed, 272),
+            ("all", fixed, 273),
+            ("shard00", None, 272),
+            ("bzip-recheck00", list(fixed), 273),
+            ("bzip-recheck00", (False, *fixed[1:]), 273),
+            ("bzip-recheck00", fixed[:-1], 273),
+            ("bzip-recheck00", tuple(reversed(fixed)), 273),
+            ("bzip-recheck00", fixed, True),
+            ("all", None, 0),
+            ("all", None, 4097),
+        ):
+            with self.subTest(selection=selection, count=count), self.assertRaises(ValueError):
+                actor.analysis_indices(selection, indices, count)
 
     def graph_fixture(self, cohort):
         src = "/fixed-" + cohort + "/source"
