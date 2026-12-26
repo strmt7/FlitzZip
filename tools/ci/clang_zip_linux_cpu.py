@@ -88,6 +88,7 @@ ANALYSIS_UNIT = -1
 ANALYSIS_ITEM = -1
 ANALYSIS_RC = None
 ANALYSIS_DIAGNOSTIC = "UNASSESSED"
+ANALYSIS_DEPENDENCY_CONTEXT = None
 # Diagnostic presence only; these strings are from pinned Clang 23.1.8
 # DiagnosticLexKinds.td, DiagnosticDriverKinds.td and DiagnosticFrontendKinds.td.
 ANALYSIS_DIRECT_SIGNATURES = (
@@ -313,14 +314,109 @@ def analysis_direct_diagnostic(process, out, err):
     return "unclassified"
 
 
+def diagnostic_role_name(value):
+    return (
+        type(value) is str
+        and re.fullmatch(r"[A-Za-z0-9._+/-]{1,255}", value) is not None
+        and all(part not in ("", ".", "..") for part in value.split("/"))
+    )
+
+
+def dependency_failure_context(unit, roots, source, generated, llvm, process, out, err):
+    # The current configured row already passed the source/target/object graph join.
+    # Only the exact public role identity enters a typed diagnostic, never a raw path.
+    if analysis_direct_diagnostic(process, out, err) == "UNASSESSED" or process["rc"] == 0:
+        return None
+    try:
+        name = graph_relative(unit["source"], roots["project"])
+        target = unit["target"]
+        material = source["roles"]
+        if (
+            not diagnostic_role_name(name)
+            or type(target) is not str
+            or re.fullmatch(r"[A-Za-z0-9_.+-]{1,128}", target) is None
+            or type(material) is not dict
+            or type(generated) is not dict
+            or type(llvm) is not dict
+            or len(material) > MAX_SOURCE_ROLES
+            or len(generated) > MAX_SOURCE_ROLES
+            or len(llvm) > 100001
+            or set(material).intersection(generated)
+        ):
+            return None
+        scope, names = ("material", material) if name in material else ("generated", generated)
+        if name not in names:
+            return None
+        role_index = sorted(names).index(name)
+    except (ValueError, KeyError, TypeError):
+        return None
+    missing_kind, missing_role = "UNASSESSED", "UNASSESSED"
+    # Bound diagnostic parsing separately; source admission and the failing rc remain unchanged.
+    if analysis_direct_diagnostic(process, out, err) == "include-file-not-found" and len(err) <= 256 * 1024:
+        lines = err.splitlines()
+        if len(lines) <= 1024 and all(len(line) <= 4096 for line in lines):
+            tokens = {
+                match.group(1).decode("ascii")
+                for line in lines
+                if (match := re.search(rb"(?:^|: )fatal error: '([A-Za-z0-9._+/-]{1,255})' file not found$", line))
+            }
+            if len(tokens) == 1:
+                token = next(iter(tokens))
+                if diagnostic_role_name(token):
+                    # A unique inventoried suffix is only a candidate, not an include-search or cause proof.
+                    matches = []
+                    for kind, inventory in (("material", material), ("generated", generated), ("llvm", llvm)):
+                        for role in inventory:
+                            if diagnostic_role_name(role) and (role == token or role.endswith("/" + token)):
+                                matches.append((kind, role))
+                                if len(matches) > 1:
+                                    break
+                        if len(matches) > 1:
+                            break
+                    if len(matches) == 1:
+                        missing_kind, missing_role = matches[0]
+                    elif len(matches) > 1:
+                        missing_kind = "AMBIGUOUS"
+            elif len(tokens) > 1:
+                missing_kind = "AMBIGUOUS"
+    return (scope, role_index, name, target, missing_kind, missing_role)
+
+
+def dependency_context_marker(value):
+    if type(value) is not tuple or len(value) != 6:
+        return ""
+    scope, index, name, target, missing_kind, missing_role = value
+    if (
+        scope not in ("material", "generated")
+        or type(index) is not int
+        or not 0 <= index < MAX_SOURCE_ROLES
+        or not diagnostic_role_name(name)
+        or type(target) is not str
+        or re.fullmatch(r"[A-Za-z0-9_.+-]{1,128}", target) is None
+        or missing_kind not in ("material", "generated", "llvm", "AMBIGUOUS", "UNASSESSED")
+        or (
+            not diagnostic_role_name(missing_role)
+            if missing_kind in ("material", "generated", "llvm")
+            else missing_role != "UNASSESSED"
+        )
+    ):
+        return ""
+    return (
+        f" source_kind={scope} source_index={index} source_role={name} target={target}"
+        f" missing_candidate={missing_kind} missing_role={missing_role}"
+    )
+
+
 def analysis_checkpoint(label, unit=-1, item=-1, process=None, streams=None):
     global ANALYSIS_PREDICATE, ANALYSIS_UNIT, ANALYSIS_ITEM, ANALYSIS_RC, ANALYSIS_DIAGNOSTIC
+    global ANALYSIS_DEPENDENCY_CONTEXT
     if PHASE != "analysis":
         return
     need(type(label) is str and label in ANALYSIS_PREDICATES)
     need(type(unit) is int and -1 <= unit <= 4095 and type(item) is int and -1 <= item < 16384)
     ANALYSIS_PREDICATE, ANALYSIS_UNIT, ANALYSIS_ITEM, ANALYSIS_RC = label, unit, item, None
     ANALYSIS_DIAGNOSTIC = "UNASSESSED"
+    ANALYSIS_DEPENDENCY_CONTEXT = None
     if (
         type(process) is dict
         and process.get("retired") is True
@@ -348,6 +444,8 @@ def analysis_hold_marker(base, error):
     if predicate in ("dependency-exit", "analyzer-exit"):
         role = ANALYSIS_DIAGNOSTIC if ANALYSIS_DIAGNOSTIC in ANALYSIS_DIRECT_DIAGNOSTICS else "UNASSESSED"
         diagnostic = f" diagnostic={role}"
+        if predicate == "dependency-exit" and rc != "UNASSESSED":
+            diagnostic += dependency_context_marker(ANALYSIS_DEPENDENCY_CONTEXT)
     return f"{base} predicate={predicate} unit={unit} item={item} direct_rc={rc}{diagnostic} reason={reason}"
 
 
@@ -1047,6 +1145,7 @@ def analysis_budget(root, reserve, temporary):
 def analyze_all(
     configuration, reports, source, generated, llvm_root, llvm_files, banner, env, dep, sarif, indices=None
 ):
+    global ANALYSIS_DEPENDENCY_CONTEXT
     project = project_pins(source, generated)
     llvm = {
         name: row for name, row in llvm_files.items() if set(row) == {"bytes", "sha256"} and row["bytes"] <= 16 * MIB
@@ -1061,6 +1160,7 @@ def analyze_all(
     first_party_total = 0
     receipt_bytes = 0
     temporary = Path(env["TMPDIR"])
+    fixed_shard = indices is not None
     if indices is None:
         indices = range(len(rows))
     else:
@@ -1083,6 +1183,10 @@ def analyze_all(
         need(remaining > 0)
         process, out, err = direct(command, Path(unit["directory"]), env, work / "dependency", min(90, remaining))
         analysis_checkpoint("dependency-exit", i, process=process, streams=(out, err))
+        if fixed_shard and process["rc"] != 0:
+            ANALYSIS_DEPENDENCY_CONTEXT = dependency_failure_context(
+                unit, roots, source, generated, llvm, process, out, err
+            )
         analysis_budget(reports, 0, temporary)
         need(process["rc"] == 0 and not out and not err)
         analysis_checkpoint("dependency-file", i)

@@ -480,6 +480,66 @@ class ZipClangCpuAdmissionTests(unittest.TestCase):
                 self.assertIn("diagnostic=UNASSESSED", marker)
                 self.assertNotIn("RAW", marker)
 
+    def test_dependency_failure_context_admitted_roles_only(self):
+        unit = {"source": "/fixture/src/src/source.cpp", "target": "known-target"}
+        roots = {"project": "/fixture/src", "llvm": "/fixture/llvm"}
+        source = {"roles": {"src/source.cpp": {}, "include/flitz/known.hpp": {}}}
+        generated = {"build-portable/generated.hpp": {}}
+        llvm = {"include/stock.hpp": {}}
+
+        def inspect(token, *, rc=1, retired=True, chosen=unit, roles=source, extra=generated, stock=llvm):
+            err = b"/private/synthetic/RAW:9:3: fatal error: '" + token + b"' file not found\n"
+            out = b""
+            process = {"rc": rc, "retired": retired, "stdout": actor.identity(out), "stderr": actor.identity(err)}
+            return actor.dependency_failure_context(chosen, roots, roles, extra, stock, process, out, err)
+
+        for token, kind, role in (
+            (b"flitz/known.hpp", "material", "include/flitz/known.hpp"),
+            (b"generated.hpp", "generated", "build-portable/generated.hpp"),
+            (b"stock.hpp", "llvm", "include/stock.hpp"),
+            (b"missing.hpp", "UNASSESSED", "UNASSESSED"),
+            (b"../known.hpp", "UNASSESSED", "UNASSESSED"),
+            (b"/known.hpp", "UNASSESSED", "UNASSESSED"),
+            (b"flitz//known.hpp", "UNASSESSED", "UNASSESSED"),
+            (b"RAW secret", "UNASSESSED", "UNASSESSED"),
+        ):
+            with self.subTest(token=token):
+                context = inspect(token)
+                self.assertEqual(context, ("material", 1, "src/source.cpp", "known-target", kind, role))
+                marker = actor.dependency_context_marker(context)
+                self.assertIn(f"missing_candidate={kind} missing_role={role}", marker)
+                self.assertNotIn("RAW", marker)
+                self.assertNotIn("/fixture/", marker)
+        self.assertEqual(inspect(b"known.hpp", stock={"include/known.hpp": {}})[-2:], ("AMBIGUOUS", "UNASSESSED"))
+        self.assertIsNone(inspect(b"known.hpp", rc=0))
+        self.assertIsNone(inspect(b"known.hpp", retired=False))
+        self.assertIsNone(inspect(b"known.hpp", chosen={**unit, "source": "/private/synthetic/RAW"}))
+        self.assertIsNone(inspect(b"known.hpp", chosen={**unit, "source": "/fixture/src/untracked.cpp"}))
+        self.assertIsNone(inspect(b"known.hpp", chosen={**unit, "target": "private synthetic RAW"}))
+        self.assertIsNone(inspect(b"known.hpp", extra={"src/source.cpp": {}}))
+        self.assertEqual(actor.dependency_context_marker(("material", 1, "/private/RAW", "known", "llvm", "x")), "")
+        self.assertEqual(actor.dependency_context_marker(("material", 1, "x", "known", "UNASSESSED", "RAW")), "")
+
+        with mock.patch.multiple(
+            actor,
+            PHASE="analysis",
+            ANALYSIS_PREDICATE=None,
+            ANALYSIS_UNIT=-1,
+            ANALYSIS_ITEM=-1,
+            ANALYSIS_RC=None,
+            ANALYSIS_DIAGNOSTIC="UNASSESSED",
+            ANALYSIS_DEPENDENCY_CONTEXT=None,
+        ):
+            actor.analysis_checkpoint("dependency-exit", 9, process={"retired": True, "rc": 1})
+            actor.ANALYSIS_DEPENDENCY_CONTEXT = inspect(b"known.hpp")
+            marker = actor.configure_hold_marker(ValueError("RAW"))
+            self.assertIn("source_kind=material source_index=1 source_role=src/source.cpp target=known-target", marker)
+            self.assertIn("missing_candidate=material missing_role=include/flitz/known.hpp", marker)
+            self.assertNotIn("RAW", marker)
+            actor.analysis_checkpoint("unit-admission", 10)
+            self.assertIsNone(actor.ANALYSIS_DEPENDENCY_CONTEXT)
+            self.assertNotIn("source_role=", actor.configure_hold_marker(ValueError("RAW")))
+
     def test_exact_configure_hold_diagnostics_are_closed(self):
         for out, err, want in (
             (b"", b"The compiler is not able to compile a simple test program", "compiler-probe"),
