@@ -652,3 +652,18 @@ separately admitted for any future compile or execution.
 ### Security3 protected native development-input metadata (A1a)
 
 The newly authored original expression in `tools/semgrep_security3_hosted_native_inputs.py` and `.github/workflows/semgrep-security3-hosted-native-inputs.yml` is designated under `LICENSES/Flitz-Noncommercial-1.0.txt` only to the extent owned by Efstratios Mitridis. Prior A0 source, its derived expression, standard compiler, ELF and archive interfaces, third-party headers, tools, package metadata and historical grants remain subject to their own terms. This inert source and metadata-only observation neither activates a supplier/compiler nor asserts redistribution rights, a commercial grant, or production scanner equivalence.
+
+## Original SDK causal-property synthetic controls
+
+The copyrightable original expression owned by Efstratios Mitridis in the exact new
+files below is additionally covered by this notice:
+
+- `.github/workflows/msix-stock-sdk-property-causal-pure.yml`
+- `tools/native_qualification/observe_stock_sdk_property_causal_pure.ps1`
+
+This notice grants no rights over Microsoft SDK or PowerShell software, legal
+documents, certificates, RTF specifications, standards, generated artifacts,
+third-party material, historical or independent grants, linked or combined
+works. The authored synthetic controls do not establish text interpretation,
+license applicability, entitlement, redistribution, signing, or Store readiness.
+Existing notices and all independently applicable terms remain unchanged.
