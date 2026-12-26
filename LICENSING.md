@@ -621,3 +621,16 @@ and inbox/provider terms retain their independently applicable conditions.
 This opt-in bounded engineering profile is not a default backend, a legacy
 retirement, authentication, a complete WIM/ESD implementation, a release or
 commercial-distribution qualification.
+
+### Original generic Windows runner target metadata witness
+
+Only original first-party expression in `.github/workflows/vs-target-image-metadata.yml`
+is designated under the existing original Flitz project license. The bounded
+stock metadata witness distinguishes public hosted runner label, actual image,
+Visual Studio file-role metadata, the exact numeric default toolset declaration,
+Windows SDK header/library/resource roles and CMake file-version resources.
+It neither executes those tools nor establishes installed generator support,
+loader or signer trust, applicable SDK/tool license rights, redistribution,
+provider activation, default migration or release qualification. Existing
+third-party notices, standard interfaces, historical grants and stock tools
+retain their independently applicable terms.
