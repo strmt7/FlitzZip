@@ -80,7 +80,7 @@ def notice(paths):
 
 
 class Fixture:
-    def __init__(self, fmt):
+    def __init__(self, fmt, other_execution=False):
         self.fmt = fmt
         self.lic = b"Immutable historic grants.\n"
         self.files = {
@@ -91,6 +91,12 @@ class Fixture:
             "data/example.txt": b"other\n",
         }
         self.held = {"LICENSING.md", "tools/ci/old.py"}
+        fixed = [("tools/ci/old.py", *pins(self.files["tools/ci/old.py"], fmt))]
+        if other_execution:
+            helper = subject.OTHER_EXECUTION_ROLE[1]
+            self.files[helper] = b"existing fixed other helper proof\n"
+            self.held.add(helper)
+            fixed.append((helper, *pins(self.files[helper], fmt)))
         self.base = snapshot(self.files, self.held, fmt)
         self.anchor = subject.Anchor(
             "strmt7/FlitzRAM" if fmt == "sha256" else "strmt7/FlitzFS",
@@ -107,7 +113,7 @@ class Fixture:
                 ("src/a.cpp", "100644", "MATERIAL"),
                 ("tools/ci/old.py", "100644", "GATE_INPUT"),
             ),
-            (("tools/ci/old.py", *pins(self.files["tools/ci/old.py"], fmt)),),
+            tuple(sorted(fixed)),
         )
         self.doc = {
             "schema": "flitz-source-policy/2",
@@ -376,6 +382,67 @@ class ShadowTests(unittest.TestCase):
         self.assert_hold(
             "SPECIAL_MODE_OR_ABSENT", f.verify, f.first, f.candidate(doc, files, modes={"src/a.cpp": "100755"})
         )
+
+    def test_exact_existing_other_execution_pin_remains_other(self):
+        f = Fixture("sha1", other_execution=True)
+        helper = subject.OTHER_EXECUTION_ROLE[1]
+        doc, files, v = f.append()
+        positive = f.verify(f.first, v)
+        self.assertEqual(positive["counts"]["OTHER_SELECTED"], 4)
+        self.assertEqual(positive["sourceAuthority"], "EXTERNAL_PRECONDITION")
+        self.assertFalse(positive["invocationAuthorized"])
+        self.assertFalse(positive["historicalRearm"])
+        self.assertNotIn(helper, {row[0] for row in f.anchor.special})
+
+        changed = dict(files)
+        changed[helper] += b"modified helper"
+        self.assert_hold("FIXED_EXECUTION_PIN", f.verify, f.first, f.candidate(doc, changed))
+        self.assert_hold("FIXED_EXECUTION_PIN", f.verify, f.first, f.candidate(doc, files, modes={helper: "100755"}))
+        removed = dict(files)
+        del removed[helper]
+        held = (f.held - {helper}) | {subject.MANIFEST, f.new}
+        self.assert_hold("FIXED_EXECUTION_PIN", f.verify, f.first, f.candidate(doc, removed, held=held))
+        changed = copy.deepcopy(doc)
+        changed["retained"]["executionPins"] = [row for row in changed["retained"]["executionPins"] if row[0] != helper]
+        self.assert_hold("IMMUTABLE_POLICY", f.verify, f.first, f.candidate(changed, files))
+        changed = copy.deepcopy(doc)
+        changed["retained"]["special"].append([helper, "100644", "GATE_INPUT"])
+        self.assert_hold("IMMUTABLE_POLICY", f.verify, f.first, f.candidate(changed, files))
+
+        root = f.anchor
+        other = "data/example.txt"
+        unauthorized = replace(
+            root, execution_pins=tuple(sorted(root.execution_pins + ((other, *pins(f.files[other], f.fmt)),)))
+        )
+        self.assert_hold("ANCHOR_EXECUTION", subject.check_shadow, unauthorized, f.base, (f.first,))
+        self.assert_hold(
+            "ANCHOR_EXECUTION",
+            subject.check_shadow,
+            replace(
+                root, execution_pins=tuple(sorted(root.execution_pins + ((subject.MANIFEST, 1, "1" * 64, "2" * 40),)))
+            ),
+            f.base,
+            (f.first,),
+        )
+        wrong = replace(
+            root,
+            execution_pins=tuple(
+                sorted((row[0], row[1], "0" * 64, row[3]) if row[0] == helper else row for row in root.execution_pins)
+            ),
+        )
+        self.assert_hold("FIXED_EXECUTION_PIN", subject.check_shadow, wrong, f.base, (f.first,))
+        absent = dict(f.files)
+        del absent[helper]
+        missing = snapshot(absent, f.held - {helper}, f.fmt)
+        self.assert_hold(
+            "BASE_ROSTER",
+            subject.check_shadow,
+            replace(root, head=missing.head, tree=missing.tree),
+            missing,
+            (f.first,),
+        )
+        ram = Fixture("sha256", other_execution=True)
+        self.assert_hold("ANCHOR_EXECUTION", ram.verify, ram.first)
 
     def test_alias_mode_and_roster_fail_closed(self):
         f = Fixture("sha1")
