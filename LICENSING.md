@@ -512,3 +512,7 @@ The original Flitz-authored portions of `tools/native_qualification/observe_stoc
   newly invented or exclusively owned. These experimental formats are not a product
   archive method, shipping dependency or default. Private historical source windows
   and generated frames are not distributed.
+
+### Original standalone block-sort CMake qualification workflow
+
+Only newly authored copyrightable original expression owned by Efstratios Mitridis in the separate synthetic-only original block-sort CMake qualification workflow is designated under the existing Flitz Noncommercial License 1.0 in `LICENSES/Flitz-Noncommercial-1.0.txt`. Existing source, historical grants, prior original research licenses, the independent Microsoft/GitHub/Kitware tooling terms and third-party notices are unchanged. This isolated hosted engineering workflow builds no product, executes only four authored synthetic tests, and performs no install, distribution or artifact upload.
