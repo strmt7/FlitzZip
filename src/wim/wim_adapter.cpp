@@ -58,6 +58,7 @@
 #if defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
 #include "core/windows_directory.hpp"
 #include "wim/classic/wim_classic_data_bindings.hpp"
+#include "wim/classic/wim_classic_multi_image_inventory.hpp"
 #include "wim/classic/wim_classic_owned.hpp"
 #include "wim/classic/wim_classic_streamed_inventory.hpp"
 #include "wim/classic/wim_classic_unicode_data_bindings.hpp"
@@ -646,6 +647,7 @@ void require_wim_backend(WimReadBackend backend) {
     case WimReadBackend::OriginalClassicStreamedExtractionCandidate:
     case WimReadBackend::OriginalClassicStreamedUnicodeCandidate:
     case WimReadBackend::OriginalClassicStreamedUnicodeExtractionCandidate:
+    case WimReadBackend::OriginalClassicStreamedMultiImageVerificationCandidate:
 #if defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
         return;
 #else
@@ -900,6 +902,106 @@ WimMetadata read_streamed_classic_wim(const PinnedSourceFile& source, const Prog
                                       WimReadBackend backend) {
     const auto profile = classic_metadata_profile(backend == WimReadBackend::OriginalClassicStreamedUnicodeCandidate);
     return read_streamed_classic_session(source, checkpoint, profile).metadata;
+}
+
+// Separate aggregate verification. Lookup-prefix ordinals are private and are
+// never projected to image-N paths, XML identities, or user-facing members.
+struct StreamedClassicMultiTotals {
+    std::uint64_t entries{};
+    std::uint64_t logical{};
+};
+
+StreamedClassicMultiTotals read_streamed_classic_multi_image_totals(const PinnedSourceFile& source,
+                                                                    const ProgressCheckpoint& checkpoint) {
+    if (source.size() == 0U || source.size() > classic_wim::kStreamedClassicInputBytes) {
+        throw ArchiveError("classic streamed multi-image WIM candidate source extent held");
+    }
+    const auto require_current = [&source] {
+        source.require_held_source_current();
+        if (!source.refers_to_same_file(source.path())) {
+            throw SecurityError("classic streamed multi-image WIM candidate source path identity changed");
+        }
+    };
+    require_current();
+    auto work = std::make_unique<classic_wim::ClassicStreamedInventoryScratch>();
+    classic_wim::ClassicStreamedMultiImageInventory verified;
+    try {
+        verified = classic_wim::verify_classic_streamed_multi_image_inventory(
+            source.size(), *work,
+            [&source](std::uint64_t offset, std::span<classic_wim::Byte> scratch) {
+                return source.exact_read_at(offset, scratch);
+            },
+            decode_classic_wim_chunk, [&checkpoint] { invoke_archive_checkpoint(checkpoint); },
+            [&source] {
+                source.require_held_source_current();
+                return true;
+            });
+    } catch (const classic_wim::Refusal& error) {
+        throw ArchiveError(std::string("classic streamed multi-image WIM candidate profile or content refused: ") +
+                           error.what());
+    }
+    require_current();
+    if (verified.source_extent != source.size() || verified.images.size() < 2U ||
+        verified.images.size() > classic_wim::kClassicStreamedMultiImageMaximum ||
+        verified.records < verified.images.size() || verified.resources.size() < verified.images.size() ||
+        verified.unique_data_resources != verified.resources.size() - verified.images.size() ||
+        verified.data_references > verified.records - verified.images.size()) {
+        throw ArchiveError("classic streamed multi-image WIM candidate inventory receipt mismatch");
+    }
+
+    StreamedClassicMultiTotals totals;
+    std::size_t ordinal = 0U, data_references = 0U;
+    for (const auto& proof : verified.images) {
+        require_current();
+        invoke_archive_checkpoint(checkpoint);
+        require_current();
+        const auto& inventory = proof.inventory;
+        ++ordinal;
+        if (proof.ordinal != ordinal || inventory.nodes.size() <= 1U || !inventory.nodes.front().directory ||
+            !inventory.nodes.front().path.empty()) {
+            throw ArchiveError("classic streamed multi-image WIM candidate private image receipt mismatch");
+        }
+        // Every private image has its own path namespace. Validate the existing
+        // maintained product namespace policy without inventing image names.
+        std::vector<ArchivePathValidationEntry> validation_entries;
+        for (std::size_t i = 1U; i < inventory.nodes.size(); ++i) {
+            source.require_held_source_current();
+            invoke_archive_checkpoint(checkpoint);
+            source.require_held_source_current();
+            const auto& row = inventory.nodes[i];
+            const auto depth = static_cast<std::uint64_t>(std::ranges::count(row.path, '/')) + 1U;
+            if (row.path.empty() || row.depth != depth || depth > kMaxArchivePathComponents ||
+                (row.directory && row.file.logical != 0U) || (!row.directory && row.empty_without_resource) ||
+                totals.entries >= kMaxArchiveEntries) {
+                throw ArchiveError("classic streamed multi-image WIM candidate node geometry mismatch");
+            }
+            const auto path = wim_detail::normalized_wim_source_path(row.path);
+            if (path != row.path) {
+                throw SecurityError("classic streamed multi-image WIM candidate normalized inventory mismatch");
+            }
+            validation_entries.push_back(
+                {.path = path, .directory = row.directory, .encoding = ArchivePathEncoding::Utf8});
+            ++totals.entries;
+            if (!row.directory) {
+                if (data_references >= verified.data_references) {
+                    throw ArchiveError("classic streamed multi-image WIM candidate reference total mismatch");
+                }
+                ++data_references;
+                totals.logical = wim_detail::checked_add_wim_bytes(totals.logical, row.file.logical);
+            }
+        }
+        require_current();
+        invoke_archive_checkpoint(checkpoint);
+        validate_archive_path_set(validation_entries);
+        invoke_archive_checkpoint(checkpoint);
+        require_current();
+    }
+    if (totals.entries != verified.records - verified.images.size() || data_references != verified.data_references ||
+        totals.logical != verified.expanded_output_bytes) {
+        throw ArchiveError("classic streamed multi-image WIM candidate inventory total mismatch");
+    }
+    require_current();
+    return totals;
 }
 
 void stage_classic_wim_images(const ClassicWimSession& session, const std::filesystem::path& stage,
@@ -2181,6 +2283,8 @@ ArchiveInventory inspect_wim_with_backend(const std::filesystem::path& archive_p
     if (backend == WimReadBackend::OriginalClassicStreamedExtractionCandidate ||
         backend == WimReadBackend::OriginalClassicStreamedUnicodeExtractionCandidate)
         throw ArchiveError("classic streamed WIM extraction candidate supports extraction only");
+    if (backend == WimReadBackend::OriginalClassicStreamedMultiImageVerificationCandidate)
+        throw ArchiveError("classic streamed multi-image WIM candidate supports verification only");
     if (has_split_wim_extension(archive_path)) {
         throw ArchiveError("split WIM (.swm) inspection is not implemented yet; use a standalone .wim archive");
     }
@@ -2250,6 +2354,24 @@ OperationStats verify_wim_with_backend(const std::filesystem::path& archive_path
     const auto checkpoint = make_archive_verification_checkpoint(progress_callback);
     invoke_archive_checkpoint(checkpoint);
 #if defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
+    if (backend == WimReadBackend::OriginalClassicStreamedMultiImageVerificationCandidate) {
+        const auto totals = read_streamed_classic_multi_image_totals(source, checkpoint);
+        source.require_held_source_current();
+        if (!source.refers_to_same_file(source.path())) {
+            throw SecurityError("classic streamed multi-image WIM candidate source path identity changed");
+        }
+        OperationStats stats;
+        stats.input_bytes = source.size();
+        stats.output_bytes = totals.logical;
+        stats.entries = totals.entries;
+        stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+        publish_archive_verification_complete(progress_callback, stats.output_bytes, stats.entries);
+        source.require_held_source_current();
+        if (!source.refers_to_same_file(source.path())) {
+            throw SecurityError("classic streamed multi-image WIM candidate source path identity changed");
+        }
+        return stats;
+    }
     if (backend == WimReadBackend::OriginalClassicStreamedCandidate ||
         backend == WimReadBackend::OriginalClassicStreamedUnicodeCandidate) {
         const auto metadata = read_streamed_classic_wim(source, checkpoint, backend);
@@ -2318,6 +2440,8 @@ OperationStats extract_wim_in_context_with_backend(const std::filesystem::path& 
         backend == WimReadBackend::OriginalClassicStreamedUnicodeCandidate) {
         throw ArchiveError("classic streamed WIM candidate supports inspection and verification only");
     }
+    if (backend == WimReadBackend::OriginalClassicStreamedMultiImageVerificationCandidate)
+        throw ArchiveError("classic streamed multi-image WIM candidate supports verification only");
     if (output.staging && !output.staging->owns_staging_directory(output.directory)) {
         throw ArchiveError("WIM restore requires its active extraction staging directory");
     }
