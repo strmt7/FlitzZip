@@ -1,0 +1,484 @@
+name: msix-stock-makeappx-observation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/msix-stock-makeappx-observation.yml'
+
+permissions: {}
+
+concurrency:
+  group: msix-stock-makeappx-observation
+  cancel-in-progress: false
+
+jobs:
+  observe-stock-only:
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'strmt7/FlitzZip' &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      toJSON(github.event.repository.private) == 'false' &&
+      github.event.after == github.sha &&
+      github.run_attempt == '1' &&
+      github.workflow_sha == github.sha
+    runs-on: windows-2025
+    timeout-minutes: 10
+    env:
+      FLITZ_PUBLIC_REPOSITORY: ${{ toJSON(github.event.repository.private) == 'false' }}
+      FLITZ_PUSH_AFTER: ${{ github.event.after }}
+    steps:
+      - name: Observe stock SDK packaging tool and installed terms without launching it
+        shell: pwsh -NoLogo -NoProfile -NonInteractive -File {0}
+        run: |
+          # Original source-only stock SDK MakeAppx observation, no package-tool execution.
+          [CmdletBinding()]
+          param()
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          $WarningPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          $script:Phase = 'entry'
+          $script:Role = 'none'
+          $script:Image = $null
+          $script:Bundle = $null
+          $script:RegistryCandidate = $null
+          $script:MakeAppx = $null
+          $script:Terms = @()
+          $Sdk = 'C:\Program Files (x86)\Windows Kits\10'
+          $SdkFamily = '10.0.26100.0'
+          $SdkDisplay = '10.1.26100.9457'
+          $MakeAppxPath = [IO.Path]::Combine($Sdk,'bin',$SdkFamily,'x64','makeappx.exe')
+          $ProtectedRoot = 'C:\Program Files (x86)'
+          $RegistryLiteral = [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames
+          $GuidName = '^\{[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}\}$'
+          $BundleCachePattern = '^C:\\ProgramData\\Package Cache\\' +
+              '\{[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}\}\\sdksetup\.exe$'
+          $TermNamePattern = '^(?i:SDKLicense|sdk_license|EULA|License|LicenseTerms|' +
+              'ThirdPartyNotices|ThirdPartyNotice|REDIST)' +
+              '(?:[-_][0-9A-Za-z.-]{1,48})?\.(?i:rtf|txt|htm|html|xml)$'
+          $Owners = @(
+              'S-1-5-18',
+              'S-1-5-32-544',
+              'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'
+          )
+
+          function Require([bool]$Condition) {
+              if (!$Condition) { throw [InvalidOperationException]::new('fixed stock observation HOLD') }
+          }
+
+          function Assert-PlainPath([string]$Path, [bool]$Directory) {
+              Require ([IO.Path]::IsPathFullyQualified($Path) -and [IO.Path]::GetFullPath($Path) -ceq $Path)
+              Require ($Path -ceq $ProtectedRoot -or $Path.StartsWith($ProtectedRoot + '\',[StringComparison]::Ordinal))
+              $attrs = [IO.File]::GetAttributes($Path)
+              Require (($attrs -band [IO.FileAttributes]::ReparsePoint) -eq 0)
+              Require ((($attrs -band [IO.FileAttributes]::Directory) -ne 0) -eq $Directory)
+              $d = [IO.Directory]::GetParent($Path)
+              while ($null -ne $d) {
+                  $attrs = [IO.File]::GetAttributes($d.FullName)
+                  Require (($attrs -band [IO.FileAttributes]::Directory) -ne 0 -and
+                      ($attrs -band [IO.FileAttributes]::ReparsePoint) -eq 0)
+                  $d = $d.Parent
+              }
+          }
+
+          function Assert-ProtectedAcl([string]$Path) {
+              $acl = Microsoft.PowerShell.Security\Get-Acl -LiteralPath $Path
+              $owner = $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
+              Require ($owner -cin $Owners)
+              $rules = @($acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]))
+              Require ($rules.Count -gt 0 -and $rules.Count -le 256)
+              $mask = [int64](
+                  [Security.AccessControl.FileSystemRights]::WriteData -bor
+                  [Security.AccessControl.FileSystemRights]::AppendData -bor
+                  [Security.AccessControl.FileSystemRights]::WriteExtendedAttributes -bor
+                  [Security.AccessControl.FileSystemRights]::WriteAttributes -bor
+                  [Security.AccessControl.FileSystemRights]::DeleteSubdirectoriesAndFiles -bor
+                  [Security.AccessControl.FileSystemRights]::Delete -bor
+                  [Security.AccessControl.FileSystemRights]::ChangePermissions -bor
+                  [Security.AccessControl.FileSystemRights]::TakeOwnership
+              ) -bor 0x50000000
+              foreach ($rule in $rules) {
+                  $inheritOnly = ($rule.PropagationFlags -band
+                      [Security.AccessControl.PropagationFlags]::InheritOnly) -ne 0
+                  if (!$inheritOnly -and
+                      $rule.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow -and
+                      (([int64]$rule.FileSystemRights -band $mask) -ne 0)) {
+                      Require ($rule.IdentityReference.Value -cin $Owners)
+                  }
+              }
+          }
+
+          function Assert-ProtectedPath([string]$Path, [bool]$Directory) {
+              Assert-PlainPath $Path $Directory
+              Assert-ProtectedAcl $Path
+              $d = [IO.Directory]::GetParent($Path)
+              while ($null -ne $d -and ($d.FullName -ceq $ProtectedRoot -or
+                  $d.FullName.StartsWith($ProtectedRoot + '\',[StringComparison]::Ordinal))) {
+                  Assert-ProtectedAcl $d.FullName
+                  $d = $d.Parent
+              }
+          }
+
+          function Initialize-HandleObserver {
+              # Original in-process C# interop only. No output assembly or child executable.
+              $source = @'
+          using System;
+          using System.Runtime.InteropServices;
+          using Microsoft.Win32.SafeHandles;
+          public static class FlitzMsixStockFileIdentity
+          {
+              [StructLayout(LayoutKind.Sequential)]
+              public struct FileTime { public uint Low; public uint High; }
+              [StructLayout(LayoutKind.Sequential)]
+              public struct FileInfo
+              {
+                  public uint Attributes;
+                  public FileTime Creation;
+                  public FileTime Access;
+                  public FileTime Write;
+                  public uint Volume;
+                  public uint SizeHigh;
+                  public uint SizeLow;
+                  public uint Links;
+                  public uint IndexHigh;
+                  public uint IndexLow;
+              }
+              [DllImport("kernel32.dll", ExactSpelling = true, SetLastError = true)]
+              [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+              [return: MarshalAs(UnmanagedType.Bool)]
+              public static extern bool GetFileInformationByHandle(SafeFileHandle handle, out FileInfo value);
+          }
+          '@
+              Add-Type -TypeDefinition $source -Language CSharp
+              Require ([Runtime.InteropServices.Marshal]::SizeOf([type][FlitzMsixStockFileIdentity+FileInfo]) -eq 52)
+          }
+
+          function Get-HeldStamp([IO.FileStream]$Stream, [long]$Maximum) {
+              $value = [FlitzMsixStockFileIdentity+FileInfo]::new()
+              Require ([FlitzMsixStockFileIdentity]::GetFileInformationByHandle($Stream.SafeFileHandle,[ref]$value))
+              $size = [uint64]$value.SizeHigh * 4294967296L + [uint64]$value.SizeLow
+              Require ($value.Links -eq 1 -and $size -gt 0 -and $size -le $Maximum -and $Stream.Length -eq $size)
+              Require (($value.Attributes -band 0x410) -eq 0)
+              Require ($value.IndexHigh -ne 0 -or $value.IndexLow -ne 0)
+              return ('{0}:{1}:{2}:{3}:{4}:{5}:{6}:{7}:{8}:{9}' -f
+                  $value.Volume,$value.IndexHigh,$value.IndexLow,$size,$value.Links,$value.Attributes,
+                  $value.Creation.High,$value.Creation.Low,$value.Write.High,$value.Write.Low)
+          }
+
+          function Get-HeldHash([IO.FileStream]$Stream, [long]$Maximum, [string]$Mark) {
+              Require ((Get-HeldStamp $Stream $Maximum) -ceq $Mark)
+              $length = $Stream.Length
+              $Stream.Position = 0
+              $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($Stream))
+              Require ($Stream.Position -eq $length -and $Stream.ReadByte() -eq -1)
+              Require ((Get-HeldStamp $Stream $Maximum) -ceq $Mark)
+              return $digest
+          }
+
+          function Assert-PathRepeat([string]$Path, [long]$Maximum, [string]$Mark) {
+              Assert-ProtectedPath $Path $false
+              $again = [IO.FileStream]::new($Path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+              try { Require ((Get-HeldStamp $again $Maximum) -ceq $Mark) }
+              finally { $again.Dispose() }
+          }
+
+          function Get-PeGeometry([IO.FileStream]$Stream) {
+              Require ($Stream.Length -ge 512)
+              $dos = [byte[]]::new(64)
+              $Stream.Position = 0
+              $Stream.ReadExactly($dos,0,$dos.Length)
+              Require ($dos[0] -eq 0x4D -and $dos[1] -eq 0x5A)
+              $offset = [BitConverter]::ToUInt32($dos,60)
+              Require ($offset -ge 64 -and $offset -le 1048576 -and $offset + 26 -le $Stream.Length)
+              $Stream.Position = $offset
+              $header = [byte[]]::new(26)
+              $Stream.ReadExactly($header,0,$header.Length)
+              Require ([BitConverter]::ToUInt32($header,0) -eq 0x4550)
+              $machine = [BitConverter]::ToUInt16($header,4)
+              $sections = [BitConverter]::ToUInt16($header,6)
+              $optional = [BitConverter]::ToUInt16($header,20)
+              $character = [BitConverter]::ToUInt16($header,22)
+              Require ($machine -eq 0x8664 -and $sections -ge 1 -and $sections -le 96 -and
+                  $optional -ge 112 -and $offset + 24 + $optional + 40 * $sections -le $Stream.Length -and
+                  [BitConverter]::ToUInt16($header,24) -eq 0x20B -and
+                  ($character -band 2) -ne 0 -and ($character -band 0x2000) -eq 0)
+              return [ordered]@{ machine='AMD64'; pe='PE32_PLUS'; sections=$sections }
+          }
+
+          function Get-StockMakeAppx {
+              $script:Phase = 'stock-path'
+              Assert-ProtectedPath $MakeAppxPath $false
+              $maximum = 32MB
+              $file = [IO.FileStream]::new($MakeAppxPath,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+              try {
+                  $script:Phase = 'stock-held'
+                  $mark = Get-HeldStamp $file $maximum
+                  $digest = Get-HeldHash $file $maximum $mark
+                  $script:Phase = 'stock-pe'
+                  $geometry = Get-PeGeometry $file
+                  Assert-PathRepeat $MakeAppxPath $maximum $mark
+                  $script:Phase = 'stock-version'
+                  $version = [Diagnostics.FileVersionInfo]::GetVersionInfo($MakeAppxPath)
+                  Require ($version.FileMajorPart -eq 10 -and $version.FileMinorPart -eq 0 -and
+                      $version.FileBuildPart -eq 26100 -and $version.FilePrivatePart -ge 0 -and
+                      $version.FilePrivatePart -le 65535 -and $version.CompanyName -ceq 'Microsoft Corporation' -and
+                      $version.OriginalFilename -ieq 'makeappx.exe')
+                  $fileVersion = '{0}.{1}.{2}.{3}' -f $version.FileMajorPart,$version.FileMinorPart,
+                      $version.FileBuildPart,$version.FilePrivatePart
+                  $script:MakeAppx = [ordered]@{
+                      state='STOCK_FILE_VERSION_OBSERVED'; sdkFamily=$SdkFamily; bytes=$file.Length;
+                      sha256=$digest; identityRepeated=$false; geometry=$geometry; fileVersion=$fileVersion;
+                      signature='UNASSESSED'; nativeExecution=$false
+                  }
+                  $script:Phase = 'stock-signature'
+                  # The standard cmdlet uses normal Windows trust, including ordinary certificate
+                  # chain retrieval if required. No revocation, provider, or policy override.
+                  $signature = Microsoft.PowerShell.Security\Get-AuthenticodeSignature -LiteralPath $MakeAppxPath
+                  $trustStatus = $signature.Status.ToString()
+                  if ($trustStatus -cin @(
+                      'Valid','UnknownError','NotSigned','HashMismatch','NotTrusted',
+                      'NotSupportedFileFormat','Incompatible'
+                  )) {
+                      $script:MakeAppx.signature = $trustStatus
+                  }
+                  Require ($signature.Status -eq [System.Management.Automation.SignatureStatus]::Valid -and
+                      $null -ne $signature.SignerCertificate -and
+                      $signature.SignatureType.ToString() -cin @('Authenticode','Catalog'))
+                  $cert = $signature.SignerCertificate
+                  $simple = $cert.GetNameInfo([Security.Cryptography.X509Certificates.X509NameType]::SimpleName,$false)
+                  Require ($simple -cin @('Microsoft Corporation','Microsoft Windows') -and
+                      $cert.Subject -cmatch '(?:^|,\s*)O=Microsoft Corporation(?:,|$)')
+                  $certificateSha = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($cert.RawData))
+                  $script:Phase = 'stock-repeat'
+                  Require ((Get-HeldHash $file $maximum $mark) -ceq $digest)
+                  Assert-PathRepeat $MakeAppxPath $maximum $mark
+                  return [ordered]@{
+                      state='STOCK_FILE_OBSERVED'; sdkFamily=$SdkFamily; bytes=$file.Length;
+                      sha256=$digest; identityRepeated=$true; geometry=$geometry; fileVersion=$fileVersion;
+                      signature='NORMAL_OS_TRUST_VALID'; signatureType=$signature.SignatureType.ToString();
+                      signer=$simple; signerCertificateSha256=$certificateSha; revocationOverride=$false;
+                      chainTransport='NORMAL_OS_TRUST_CERTIFICATE_STATUS_MAY_BE_RETRIEVED';
+                      nativeExecution=$false; aclObservation='PROTECTED_OWNER_AND_ALLOW_ACE_SCOPE_ONLY'
+                  }
+              } finally { $file.Dispose() }
+          }
+
+          function Get-SdkRegistry {
+              $roots = @()
+              $bundles = @()
+              $matchingNameCount = 0
+              foreach ($view in @(
+                  [Microsoft.Win32.RegistryView]::Registry64,[Microsoft.Win32.RegistryView]::Registry32
+              )) {
+                  $base = [Microsoft.Win32.RegistryKey]::OpenBaseKey([Microsoft.Win32.RegistryHive]::LocalMachine,$view)
+                  try {
+                      $root = $base.OpenSubKey('SOFTWARE\Microsoft\Windows Kits\Installed Roots',$false)
+                      if ($null -ne $root) {
+                          try {
+                              $value = $root.GetValue('KitsRoot10',$null,$RegistryLiteral)
+                              if ($null -ne $value) {
+                                  Require ($value -is [string] -and $value -cin @($Sdk,($Sdk + '\')))
+                                  $roots += $view.ToString()
+                              }
+                          } finally { $root.Dispose() }
+                      }
+                      $uninstall = $base.OpenSubKey('SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall',$false)
+                      if ($null -eq $uninstall) { continue }
+                      try {
+                          Require ($uninstall.SubKeyCount -le 4096)
+                          $names = $uninstall.GetSubKeyNames()
+                          Require ($names.Length -le 4096)
+                          foreach ($name in $names) {
+                              $entry = $uninstall.OpenSubKey($name,$false)
+                              if ($null -eq $entry) { continue }
+                              try {
+                                  $display = $entry.GetValue('DisplayName',$null,$RegistryLiteral)
+                                  if ($display -isnot [string] -or
+                                      $display -cne 'Windows Software Development Kit') { continue }
+                                  $matchingNameCount++
+                                  $ver = $entry.GetValue('DisplayVersion',$null,$RegistryLiteral)
+                                  if ($ver -isnot [string] -or $ver -cne $SdkDisplay) { continue }
+                                  Require ($name -cmatch $GuidName)
+                                  $publisher = $entry.GetValue('Publisher',$null,$RegistryLiteral)
+                                  Require ($publisher -ceq 'Microsoft Corporation')
+                                  $cache = $entry.GetValue('BundleCachePath',$null,$RegistryLiteral)
+                                  $cacheState = if ($null -eq $cache) { 'ABSENT' }
+                                  elseif ($cache -is [string] -and $cache.Length -le 260 -and
+                                      $cache -cmatch $BundleCachePattern) {
+                                      'REGISTERED_BOUNDED_SHAPE_NOT_OPENED'
+                                  } else { 'OTHER_SHAPE_NOT_OPENED' }
+                                  $keySha = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData(
+                                      [Text.Encoding]::ASCII.GetBytes($name.ToUpperInvariant())))
+                                  $bundles += [ordered]@{
+                                      view=$view.ToString(); displayVersion=$ver; productKeySha256=$keySha;
+                                      publisher='Microsoft Corporation'; bundleCache=$cacheState
+                                  }
+                                  Require ($bundles.Count -le 2)
+                              } finally { $entry.Dispose() }
+                          }
+                      } finally { $uninstall.Dispose() }
+                  } finally { $base.Dispose() }
+              }
+              $script:RegistryCandidate = [ordered]@{
+                  rootViews=$roots; matchingNameCount=$matchingNameCount;
+                  exactBundleCount=$bundles.Count; cacheOpened=$false
+              }
+              Require ($roots.Count -ge 1 -and $roots.Count -le 2 -and $bundles.Count -eq 1)
+              return [ordered]@{
+                  rootViews=$roots; matchingNameCount=$matchingNameCount;
+                  exactBundleCount=1; bundle=$bundles[0]; cacheOpened=$false
+              }
+          }
+
+          function Get-TermCandidate([string]$Path,[string]$Role,[bool]$Versioned,[string]$Kind,[string]$BasenameSha) {
+              Require ($Kind -cin @('LICENSE','REDIST','THIRD_PARTY_NOTICE') -and $BasenameSha -cmatch '^[0-9A-F]{64}$')
+              Assert-ProtectedPath $Path $false
+              $maximum = 2MB
+              $stream = [IO.FileStream]::new($Path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+              try {
+                  $mark = Get-HeldStamp $stream $maximum
+                  $sha = Get-HeldHash $stream $maximum $mark
+                  Assert-PathRepeat $Path $maximum $mark
+                  Require ((Get-HeldHash $stream $maximum $mark) -ceq $sha)
+                  Assert-PathRepeat $Path $maximum $mark
+                  return [ordered]@{
+                      role=$Role; kind=$Kind; versionedDirectory=$Versioned; bytes=$stream.Length; sha256=$sha;
+                      basenameSha256=$BasenameSha; identityRepeated=$true;
+                      termsAssociation='REVIEW_REQUIRED'; contentExported=$false
+                  }
+              } finally { $stream.Dispose() }
+          }
+
+          function Test-OptionalOrdinary([string]$Path,[bool]$Directory) {
+              try { Assert-PlainPath $Path $Directory; return $true }
+              catch [IO.FileNotFoundException] { return $false }
+              catch [IO.DirectoryNotFoundException] { return $false }
+          }
+
+          function Get-VersionedTerms {
+              $license = [IO.Path]::Combine($Sdk,'Licenses',$SdkFamily)
+              $result = @()
+              foreach ($scope in @(
+                  @('VERSION_ROOT',$license),
+                  @('VERSION_1033',[IO.Path]::Combine($license,'1033')),
+                  @('VERSION_EN_US',[IO.Path]::Combine($license,'en-US'))
+              )) {
+                  $directory = $scope[1]
+                  if (!(Test-OptionalOrdinary $directory $true)) { continue }
+                  Assert-ProtectedPath $directory $true
+                  $count = 0
+                  $candidateNames = [Collections.Generic.List[string]]::new()
+                  $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+                  foreach ($path in [IO.Directory]::EnumerateFileSystemEntries($directory)) {
+                      $count++
+                      Require ($count -le 512)
+                      $name = [IO.Path]::GetFileName($path)
+                      if ($name -cnotmatch $TermNamePattern) { continue }
+                      Require ($name -cmatch '\A[A-Za-z0-9._-]{1,80}\z')
+                      Require ($candidateNames.Count -lt 32 -and $seen.Add($name))
+                      $candidateNames.Add($name)
+                  }
+                  [string[]]$orderedNames = $candidateNames.ToArray()
+                  [Array]::Sort($orderedNames,[StringComparer]::Ordinal)
+                  $ordinal = 0
+                  foreach ($name in $orderedNames) {
+                      $kind = if ($name -imatch '^REDIST') { 'REDIST' }
+                      elseif ($name -imatch '^ThirdPartyNotice') { 'THIRD_PARTY_NOTICE' }
+                      else { 'LICENSE' }
+                      $basenameSha = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData(
+                          [Text.Encoding]::ASCII.GetBytes($name)))
+                      $role = '{0}/candidate-{1:D2}' -f $scope[0],$ordinal
+                      $path = [IO.Path]::Combine($directory,$name)
+                      $result += Get-TermCandidate $path $role $true $kind $basenameSha
+                      $ordinal++
+                      Require ($result.Count -le 32)
+                  }
+              }
+              foreach ($candidate in @(
+                  @('ROOT_REDIST',[IO.Path]::Combine($Sdk,'REDIST.TXT'),$false,'REDIST'),
+                  @('ROOT_SDK_LICENSE',[IO.Path]::Combine($Sdk,'SDKLicense.rtf'),$false,'LICENSE'),
+                  @('ROOT_SDK_LICENSE_ALT',[IO.Path]::Combine($Sdk,'sdk_license.rtf'),$false,'LICENSE'),
+                  @('ROOT_THIRD_PARTY',[IO.Path]::Combine($Sdk,'ThirdPartyNotices.txt'),$false,'THIRD_PARTY_NOTICE'),
+                  @('REDIST_ROOT',[IO.Path]::Combine($Sdk,'Redist','REDIST.TXT'),$false,'REDIST'),
+                  @('REDIST_VERSION',[IO.Path]::Combine($Sdk,'Redist',$SdkFamily,'REDIST.TXT'),$true,'REDIST'),
+                  @('BIN_VERSION_REDIST',[IO.Path]::Combine($Sdk,'bin',$SdkFamily,'REDIST.TXT'),$true,'REDIST')
+              )) {
+                  if (Test-OptionalOrdinary $candidate[1] $false) {
+                      $basenameSha = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData(
+                          [Text.Encoding]::ASCII.GetBytes([IO.Path]::GetFileName($candidate[1]))))
+                      $result += Get-TermCandidate $candidate[1] $candidate[0] $candidate[2] $candidate[3] $basenameSha
+                      Require ($result.Count -le 39)
+                  }
+              }
+              return ,@($result | Sort-Object -Property role -CaseSensitive)
+          }
+
+          function Write-Receipt([string]$State,[int]$ExitCode) {
+              $row = [ordered]@{
+                  schema='flitz-msix-stock-makeappx-observation/1'; state=$State; phase=$script:Phase;
+                  role=$script:Role; image=$script:Image;
+                  bundle=$script:Bundle; registryCandidate=$script:RegistryCandidate;
+                  makeappx=$script:MakeAppx; termCandidates=$script:Terms;
+                  governingTerms='UNASSESSED_EXACT_REVIEW_REQUIRED'; sdkRedistribution='UNASSESSED';
+                  packageToolExecuted=$false; packageCreated=$false; signed=$false; installed=$false;
+                  productReady=$false; storeSubmission=$false; successor=$false
+              }
+              $json = ConvertTo-Json -InputObject $row -Depth 10 -Compress
+              Require ($json.Length -le 65536)
+              [Console]::WriteLine('FLITZ_MSIX_STOCK_MAKEAPPX ' + $json)
+              exit $ExitCode
+          }
+
+          try {
+              Require ($args.Count -eq 0 -and $IsWindows -and [Environment]::Is64BitProcess -and
+                  [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -eq
+                      [Runtime.InteropServices.Architecture]::X64)
+              Require ($PSVersionTable.PSEdition -ceq 'Core' -and
+                  $PSVersionTable.PSVersion.ToString() -ceq '7.6.11' -and
+                  $ExecutionContext.SessionState.LanguageMode.ToString() -ceq 'FullLanguage')
+              Require ($env:GITHUB_REPOSITORY -ceq 'strmt7/FlitzZip' -and $env:GITHUB_EVENT_NAME -ceq 'push' -and
+                  $env:GITHUB_ACTOR -ceq 'strmt7' -and $env:GITHUB_TRIGGERING_ACTOR -ceq 'strmt7' -and
+                  $env:FLITZ_PUBLIC_REPOSITORY -ceq 'true' -and
+                  $env:GITHUB_REF -ceq 'refs/heads/main' -and $env:GITHUB_SHA -cmatch '^[0-9a-f]{40}$' -and
+                  $env:GITHUB_WORKFLOW_SHA -ceq $env:GITHUB_SHA -and $env:FLITZ_PUSH_AFTER -ceq $env:GITHUB_SHA -and
+                  $env:GITHUB_RUN_ATTEMPT -ceq '1' -and $env:RUNNER_ENVIRONMENT -ceq 'github-hosted' -and
+                  $env:RUNNER_OS -ceq 'Windows' -and $env:RUNNER_ARCH -ceq 'X64')
+              Require ($env:ImageOS -cmatch '^[A-Za-z0-9_.-]{1,64}$' -and
+                  $env:ImageVersion -cmatch '^[0-9]{8}\.[0-9]{1,5}\.[0-9]{1,5}$' -and
+                  [Environment]::OSVersion.Version.Build -eq 26100)
+              $script:Image = [ordered]@{ os=$env:ImageOS; version=$env:ImageVersion; build=26100 }
+              $self = [Diagnostics.Process]::GetCurrentProcess()
+              try { $image = $self.MainModule.FileName } finally { $self.Dispose() }
+              Require ($image -ieq 'C:\Program Files\PowerShell\7\pwsh.exe' -and
+                  [System.Management.Automation.PSObject].Assembly.Location -ieq
+                      'C:\Program Files\PowerShell\7\System.Management.Automation.dll')
+              $script:Phase = 'stock-identity-helper'
+              Initialize-HandleObserver
+              $script:Phase = 'sdk-registry'
+              $script:Role = 'sdk-26100-bundle'
+              $script:Bundle = Get-SdkRegistry
+              $script:Phase = 'stock-file'
+              $script:Role = 'makeappx-x64'
+              $script:MakeAppx = Get-StockMakeAppx
+              $script:Phase = 'installed-terms'
+              $script:Role = 'sdk-terms-and-redist'
+              $script:Terms = Get-VersionedTerms
+              $script:Phase = 'repeat'
+              Require ((ConvertTo-Json -InputObject (Get-SdkRegistry) -Depth 5 -Compress) -ceq
+                  (ConvertTo-Json -InputObject $script:Bundle -Depth 5 -Compress))
+              Require ((ConvertTo-Json -InputObject (Get-VersionedTerms) -Depth 7 -Compress) -ceq
+                  (ConvertTo-Json -InputObject $script:Terms -Depth 7 -Compress))
+              # File custody was held during signature/version read and repeated before release.
+              # Do not repeat the trust query; this is one actual normal policy observation.
+              $script:Phase = 'review-required'
+              $script:Role = 'none'
+              $n = @($script:Terms | Where-Object { $_.versionedDirectory -and $_.kind -ceq 'LICENSE' }).Count
+              if ($n -eq 0) { Write-Receipt 'HOLD_NO_VERSIONED_TERMS_CANDIDATE' 78 }
+              Write-Receipt 'STOCK_METADATA_OBSERVED_TERMS_REVIEW_REQUIRED' 0
+          } catch {
+              # Only closed phase/role and already typed fields; no raw exception or path.
+              Write-Receipt 'HOLD' 78
+          }
