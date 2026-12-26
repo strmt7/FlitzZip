@@ -1,4 +1,5 @@
-# Original nonshipping fixed installed SDK RTF lexical census, no legal text interpretation.
+# Original nonshipping fixed installed SDK RTF lexical and structural-context census.
+# No text interpretation, raw legal text, rendering, or governing-terms match.
 Microsoft.PowerShell.Core\Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $WarningPreference = 'Stop'
@@ -13,6 +14,9 @@ $script:MakeAppxHeld = $null
 $script:PureControls = $null
 $script:LicenseIdentity = $null
 $script:Census = $null
+$script:ContextControls = $null
+$script:ContextObservation = $null
+$script:ContextPredicate = 'UNASSESSED'
 $script:Notice = $null
 $script:PostFailures = [Collections.Generic.List[string]]::new()
 $Sdk = 'C:\Program Files (x86)\Windows Kits\10'
@@ -241,11 +245,210 @@ public static class FlitzSdkRtfCensus
         return System.Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
     }
 
+
+    // Structural lexical context only: never retain or return text bytes,
+    // character values, arbitrary control names, numeric parameters, fields
+    // instructions, URLs, or rendering decisions. Subtrees can overlap.
+    private sealed class ContextTotals
+    {
+        public readonly int[] Values=new int[7];
+        public void Token(int kind,int extent,bool unicode)
+        {
+            checked
+            {
+                Values[0]++;
+                if(kind==7){Values[1]++;Values[2]+=extent;}
+                if(kind==6)Values[3]++;
+                if(unicode)Values[4]++;
+                if(kind==5)Values[5]++;
+                if(kind==8)Values[6]+=extent;
+            }
+        }
+        public void Add(ContextTotals other)
+        {
+            checked{for(int i=0;i<Values.Length;i++)Values[i]+=other.Values[i];}
+        }
+        public int[] Copy(){return (int[])Values.Clone();}
+    }
+    private sealed class ContextFrame
+    {
+        public int Id,Start,End;
+        public string PrefixDigest,PrefixRole;
+        public bool Starred;
+        public readonly ContextTotals Direct=new ContextTotals();
+        public readonly ContextTotals Subtree=new ContextTotals();
+    }
+    private sealed class ContextTarget
+    {
+        public string Role;
+        public int Token;
+        public int[] AncestorIds;
+        public string[] AncestorPrefixDigests;
+        public ContextFrame Frame;
+    }
+    private sealed class ContextAggregate
+    {
+        public int Groups;
+        public readonly ContextTotals Direct=new ContextTotals();
+        public readonly ContextTotals Subtree=new ContextTotals();
+        public void Add(ContextFrame frame)
+        {
+            checked{Groups++;}
+            Direct.Add(frame.Direct);Subtree.Add(frame.Subtree);
+        }
+    }
+    // Factual case-sensitive name from RTF 1.9.1 pp116 and 123: mdispDef.
+    // Appendix-only lookup missed it. No actual parameter or math semantics admitted.
+    private const string ResidualControlDigest=
+        "113077F59F5C5133634649E6476CC6E152AB6EE4909803BFFE87A9D9A070A157";
+    private const int ContextDepthLimit=8;
+    private const int ContextTargetLimit=64;
+    private static readonly System.Collections.Generic.HashSet<string> ContextStarred =
+        new System.Collections.Generic.HashSet<string>(new string[]{
+            "aftnsep","aftnsepc","bkmkend","bkmkstart","colorschememapping","cs",
+            "datafield","datastore","defchp","defpap","falt","fldinst","ftnsep",
+            "ftnsepc","latentstyles","listoverridetable","listtable","panose",
+            "pgptbl","pnseclvl","rsidtbl","themedata","ts","userprops",
+            "wgrffmtfilter","xmlnstbl"
+        },System.StringComparer.Ordinal);
+    private static readonly System.Collections.Generic.HashSet<string> ContextOrdinary =
+        new System.Collections.Generic.HashSet<string>(new string[]{
+            "rtf","fonttbl","stylesheet","colortbl","info","field","fldinst",
+            "fldrslt","datafield","list","listlevel","listoverride","listtext",
+            "pntext","leveltext","levelnumbers"
+        },System.StringComparer.Ordinal);
+    private sealed class ContextScope
+    {
+        private readonly string residualDigest;
+        private readonly ContextFrame[] frames=new ContextFrame[ContextDepthLimit];
+        private readonly System.Collections.Generic.List<ContextTarget> targets=
+            new System.Collections.Generic.List<ContextTarget>();
+        private readonly System.Collections.Generic.Dictionary<string,ContextAggregate> aggregates=
+            new System.Collections.Generic.Dictionary<string,ContextAggregate>(System.StringComparer.Ordinal);
+        private ContextFrame root;
+        private int closedGroups,starredGroups,tailTokens;
+        public ContextScope(string digest){residualDigest=digest;}
+        public void Open(int depth,int id,int token)
+        {
+            Need(depth>=1 && depth<=ContextDepthLimit && frames[depth-1]==null,"CONTEXT_DEPTH_CAP");
+            frames[depth-1]=new ContextFrame{Id=id,Start=token};
+        }
+        public void Word(int depth,int token,string name,string digest,bool first,bool starred)
+        {
+            ContextFrame frame=frames[depth-1];
+            Need(frame!=null,"CONTEXT_FRAME");
+            if(first)
+            {
+                Need(frame.PrefixDigest==null,"CONTEXT_PREFIX");
+                frame.PrefixDigest=digest;frame.Starred=starred;
+                if(starred)frame.PrefixRole=ContextStarred.Contains(name)?"STARRED/"+name:"STARRED/OTHER";
+                else if(ContextOrdinary.Contains(name))frame.PrefixRole="PREFIX/"+name;
+            }
+            string role=null;
+            if(digest==residualDigest)role="PRIOR_RESIDUAL_CONTROL_1";
+            else
+            {
+                switch(name)
+                {
+                    case "v":role="HIDDEN_CONTROL";break;
+                    case "field":role="FIELD";break;
+                    case "fldinst":role="FIELD_INSTRUCTION";break;
+                    case "fldrslt":role="FIELD_RESULT";break;
+                    case "datafield":role="FIELD_DATA";break;
+                }
+            }
+            if(role==null)return;
+            Need(targets.Count<ContextTargetLimit,"CONTEXT_TARGET_CAP");
+            var ids=new int[depth];var digests=new string[depth];
+            for(int i=0;i<depth;i++)
+            {
+                Need(frames[i]!=null,"CONTEXT_FRAME");
+                ids[i]=frames[i].Id;digests[i]=frames[i].PrefixDigest;
+            }
+            targets.Add(new ContextTarget{Role=role,Token=token,Frame=frame,
+                AncestorIds=ids,AncestorPrefixDigests=digests});
+        }
+        public void Token(int depth,int kind,int extent,bool unicode)
+        {
+            if(depth==0){Need(kind==3,"CONTEXT_TAIL");tailTokens++;return;}
+            ContextFrame frame=frames[depth-1];
+            Need(frame!=null,"CONTEXT_FRAME");
+            frame.Direct.Token(kind,extent,unicode);
+        }
+        public void Close(int depth,int token)
+        {
+            ContextFrame frame=frames[depth-1];
+            Need(frame!=null && frame.Start<token && frame.End==0,"CONTEXT_FRAME");
+            frame.End=token;frame.Subtree.Add(frame.Direct);closedGroups++;
+            if(frame.Starred)starredGroups++;
+            if(frame.PrefixRole!=null)
+            {
+                ContextAggregate got;
+                if(!aggregates.TryGetValue(frame.PrefixRole,out got))
+                {
+                    Need(aggregates.Count<ContextStarred.Count+ContextOrdinary.Count+1,"CONTEXT_PREFIX_CAP");
+                    got=new ContextAggregate();aggregates.Add(frame.PrefixRole,got);
+                }
+                got.Add(frame);
+            }
+            if(depth==1){Need(root==null,"CONTEXT_ROOT");root=frame;}
+            else
+            {
+                Need(frames[depth-2]!=null,"CONTEXT_FRAME");
+                frames[depth-2].Subtree.Add(frame.Subtree);
+            }
+            frames[depth-1]=null;
+        }
+        public System.Collections.Generic.Dictionary<string,object> Finish(int tokens,int groups,int starred)
+        {
+            Need(root!=null && closedGroups==groups && starredGroups==starred &&
+                root.Subtree.Values[0]+tailTokens==tokens,"CONTEXT_COMPLETE_PARTITION");
+            var targetRows=new System.Collections.Generic.List<object>();
+            int last=0;
+            foreach(ContextTarget target in targets)
+            {
+                ContextFrame frame=target.Frame;
+                Need(target.Token>last && frame.Start<target.Token && target.Token<frame.End &&
+                    target.AncestorIds.Length==target.AncestorPrefixDigests.Length &&
+                    target.AncestorIds.Length>=1 && target.AncestorIds.Length<=ContextDepthLimit &&
+                    target.AncestorIds[target.AncestorIds.Length-1]==frame.Id,"CONTEXT_TARGET_JOIN");
+                last=target.Token;
+                targetRows.Add(new System.Collections.Generic.Dictionary<string,object>{
+                    {"role",target.Role},{"token",target.Token},{"group",frame.Id},
+                    {"groupStart",frame.Start},{"groupEnd",frame.End},
+                    {"ancestorGroups",target.AncestorIds},
+                    {"ancestorPrefixDigests",target.AncestorPrefixDigests},
+                    {"direct",frame.Direct.Copy()},{"subtree",frame.Subtree.Copy()}
+                });
+            }
+            var keys=new string[aggregates.Count];aggregates.Keys.CopyTo(keys,0);
+            System.Array.Sort(keys,System.StringComparer.Ordinal);
+            var prefixRows=new System.Collections.Generic.List<object>();
+            foreach(string key in keys)
+            {
+                ContextAggregate got=aggregates[key];
+                prefixRows.Add(new System.Collections.Generic.Dictionary<string,object>{
+                    {"role",key},{"groups",got.Groups},{"direct",got.Direct.Copy()},
+                    {"subtree",got.Subtree.Copy()}
+                });
+            }
+            return new System.Collections.Generic.Dictionary<string,object>{
+                {"profile","COMPLETE_LEXICAL_CONTEXT_ONLY"},
+                {"columns",new string[]{"tokens","rawTextTokens","rawTextBytes","hexTokens",
+                    "unicodeControlTokens","controlSymbolTokens","binaryBytes"}},
+                {"groups",closedGroups},{"starredGroups",starredGroups},{"rootTokens",root.Subtree.Values[0]},
+                {"tailTokens",tailTokens},{"targetRows",targetRows.ToArray()},{"prefixRows",prefixRows.ToArray()},
+                {"textInterpretation","UNASSESSED"},{"governingTerms","UNASSESSED"}
+            };
+        }
+    }
+
     private sealed class Engine : System.IDisposable
     {
         private readonly byte[] body;
         private readonly int depthCap,tokenCap,distinctCap;
         private readonly byte[] groupState;
+        private readonly ContextScope context;
         private readonly System.Collections.Generic.Dictionary<string,Control> controls =
             new System.Collections.Generic.Dictionary<string,Control>(System.StringComparer.Ordinal);
         private readonly System.Collections.Generic.Dictionary<string,Parameter> parameters =
@@ -259,10 +462,10 @@ public static class FlitzSdkRtfCensus
             hexEscapes,symbols,unknownSymbols,starredGroups,binaryBytes,binaryControls;
         private bool rootClosed,headerSeen;
 
-        public Engine(byte[] bytes,int depthLimit,int tokenLimit,int distinctLimit)
+        public Engine(byte[] bytes,int depthLimit,int tokenLimit,int distinctLimit,ContextScope scope=null)
         {
             body=bytes; depthCap=depthLimit; tokenCap=tokenLimit; distinctCap=distinctLimit;
-            groupState=new byte[depthCap];
+            groupState=new byte[depthCap];context=scope;
         }
         public void Dispose() { shape.Dispose(); }
 
@@ -270,7 +473,7 @@ public static class FlitzSdkRtfCensus
         {
             for(int i=0;i<4;i++) record[offset+i]=(byte)((value>>(8*i))&255);
         }
-        private void Emit(int kind,int flags,int begin,int end,int aux,string wordDigest)
+        private void Emit(int kind,int flags,int begin,int end,int aux,string wordDigest,bool unicodeWord=false)
         {
             Need(begin==covered && end>begin && end<=body.Length,"COMPLETE_TOKEN_EXTENT");
             Need(tokens<tokenCap,"TOKEN_CAP");
@@ -285,6 +488,7 @@ public static class FlitzSdkRtfCensus
                 System.Array.Copy(digest,0,record,12,32);
             }
             shape.AppendData(record);
+            if(context!=null)context.Token(depth,kind,end-begin,unicodeWord);
             tokens++; covered=end;
         }
         private void EndGroupPrefix()
@@ -300,6 +504,7 @@ public static class FlitzSdkRtfCensus
             if(depth>0) EndGroupPrefix();
             groupState[depth]=0; depth++; groups++;
             if(depth>maxDepth) maxDepth=depth;
+            if(context!=null)context.Open(depth,groups,tokens+1);
             Emit(1,0,begin,cursor,0,null);
         }
         private void CloseGroup()
@@ -308,6 +513,7 @@ public static class FlitzSdkRtfCensus
             Need(depth>0 && headerSeen,"UNBALANCED_GROUP");
             Need(groupState[depth-1]!=2,"STAR_REQUIRES_CONTROL_WORD");
             Emit(2,0,begin,cursor,0,null);
+            if(context!=null)context.Close(depth,tokens);
             depth--;
             if(depth==0) rootClosed=true;
         }
@@ -389,7 +595,8 @@ public static class FlitzSdkRtfCensus
             groupState[depth-1]=1;
             TrackWord(name,first,starred,hasParameter,value);
             int flags=(hasParameter?1:0)|(negative?2:0)|(space?4:0)|(starred?8:0);
-            Emit(4,flags,begin,cursor,0,controls[name].Digest);
+            if(context!=null)context.Word(depth,tokens+1,name,controls[name].Digest,first,starred);
+            Emit(4,flags,begin,cursor,0,controls[name].Digest,name=="u");
             if(name=="bin")
             {
                 Need(hasParameter && !negative && space && value>=0 && value<=body.Length-cursor,
@@ -490,7 +697,7 @@ public static class FlitzSdkRtfCensus
                     {"control",p.Name},{"value",p.Value},{"count",p.Count}
                 });
             }
-            return new System.Collections.Generic.Dictionary<string,object>{
+            var result=new System.Collections.Generic.Dictionary<string,object>{
                 {"accepted",true},{"predicate","NONE"},{"extentScope","COMPLETE_LEXICAL_ONLY"},
                 {"inputBytes",body.Length},{"coveredBytes",covered},{"cursorBytes",cursor},
                 {"tokens",tokens},{"groups",groups},{"maxDepth",maxDepth},{"layoutBytes",layoutBytes},
@@ -503,6 +710,8 @@ public static class FlitzSdkRtfCensus
                 {"controlRows",rows.ToArray()},{"parameterRows",paramRows.ToArray()},
                 {"textInterpretation","UNASSESSED"},{"governingTerms","UNASSESSED"}
             };
+            if(context!=null)result.Add("context",context.Finish(tokens,groups,starredGroups));
+            return result;
         }
         public System.Collections.Generic.Dictionary<string,object> Failure(string predicate)
         {
@@ -530,6 +739,29 @@ public static class FlitzSdkRtfCensus
             catch(Hold failure){return engine.Failure(failure.Predicate);}
             catch(System.Exception){return engine.Failure("INTERNAL_HOLD");}
         }
+    }
+
+
+    private static System.Collections.Generic.Dictionary<string,object> ScanContextCore(
+        byte[] body,int depthCap,int tokenCap,int distinctCap,string residualDigest)
+    {
+        if(depthCap<1 || depthCap>DepthLimit || tokenCap<1 || tokenCap>TokenLimit ||
+            distinctCap<1 || distinctCap>DistinctLimit)
+            return new System.Collections.Generic.Dictionary<string,object>{
+                {"accepted",false},{"predicate","FIXED_CAPS"},{"extentScope","UNASSESSED"},
+                {"textInterpretation","UNASSESSED"},{"governingTerms","UNASSESSED"}
+            };
+        using(var engine=new Engine(body,depthCap,tokenCap,distinctCap,new ContextScope(residualDigest)))
+        {
+            try{return engine.Run();}
+            catch(Hold failure){return engine.Failure(failure.Predicate);}
+            catch(System.Exception){return engine.Failure("INTERNAL_HOLD");}
+        }
+    }
+    public static System.Collections.Generic.Dictionary<string,object> ScanContext(
+        byte[] body,int depthCap,int tokenCap,int distinctCap)
+    {
+        return ScanContextCore(body,depthCap,tokenCap,distinctCap,ResidualControlDigest);
     }
 
     private static byte[] Ascii(string text) { return System.Text.Encoding.ASCII.GetBytes(text); }
@@ -569,6 +801,149 @@ public static class FlitzSdkRtfCensus
     {
         return Ascii("{\\rtf1 "+new string('a',size-8)+"}");
     }
+
+    private static System.Collections.Generic.Dictionary<string,object> ContextOf(
+        System.Collections.Generic.Dictionary<string,object> got)
+    {
+        Need((bool)got["accepted"] && (string)got["extentScope"]=="COMPLETE_LEXICAL_ONLY" &&
+            got.ContainsKey("context"),"CONTEXT_SYNTHETIC_POSITIVE");
+        var context=(System.Collections.Generic.Dictionary<string,object>)got["context"];
+        Need(context.Count==10 && (string)context["profile"]=="COMPLETE_LEXICAL_CONTEXT_ONLY" &&
+            (string)context["textInterpretation"]=="UNASSESSED" &&
+            (string)context["governingTerms"]=="UNASSESSED","CONTEXT_SYNTHETIC_SCOPE");
+        return context;
+    }
+    private static System.Collections.Generic.Dictionary<string,object> Row(object row)
+    {
+        return (System.Collections.Generic.Dictionary<string,object>)row;
+    }
+    private static System.Collections.Generic.Dictionary<string,object> Prefix(
+        System.Collections.Generic.Dictionary<string,object> context,string role)
+    {
+        foreach(object item in (object[])context["prefixRows"])
+        {
+            var row=Row(item);
+            if((string)row["role"]==role)return row;
+        }
+        throw new Hold("CONTEXT_SYNTHETIC_PREFIX");
+    }
+    private static bool EqualInts(int[] left,int[] right)
+    {
+        if(left.Length!=right.Length)return false;
+        for(int i=0;i<left.Length;i++)if(left[i]!=right[i])return false;
+        return true;
+    }
+    private static void ContextBad(byte[] body,string predicate)
+    {
+        var got=ScanContext(body,DepthLimit,TokenLimit,DistinctLimit);
+        Need(!(bool)got["accepted"] && (string)got["predicate"]==predicate &&
+            !got.ContainsKey("context") && !got.ContainsKey("controlRows") &&
+            !got.ContainsKey("shapeSha256"),"CONTEXT_SYNTHETIC_NEGATIVE");
+    }
+    private static byte[] TargetFixture(int count)
+    {
+        var b=new System.Text.StringBuilder("{\\rtf1");
+        for(int i=0;i<count;i++)b.Append("\\v ");
+        b.Append('}');
+        return Ascii(b.ToString());
+    }
+    public static System.Collections.Generic.Dictionary<string,object> RunContextControls()
+    {
+        int positive=0,negative=0;
+        try
+        {
+            var body=Ascii("{\\rtf1}");
+            var ordinary=Scan(body,DepthLimit,TokenLimit,DistinctLimit);
+            var observed=ScanContext(body,DepthLimit,TokenLimit,DistinctLimit);
+            var context=ContextOf(observed);
+            Need(!ordinary.ContainsKey("context") &&
+                (string)ordinary["shapeSha256"]==(string)observed["shapeSha256"] &&
+                (int)context["rootTokens"]==3 && (int)context["groups"]==1 &&
+                ((object[])context["targetRows"]).Length==0,"CONTEXT_SYNTHETIC_LEXICAL_PARITY");
+            positive++;
+
+            body=Ascii("{\\rtf1{\\field{\\*\\fldinst X}{\\fldrslt \\u945?\\'e9\\~}{\\*\\datafield Y}}"+
+                "{\\b \\v hidden}{\\listtext A}}");
+            context=ContextOf(ScanContext(body,DepthLimit,TokenLimit,DistinctLimit));
+            var rows=(object[])context["targetRows"];
+            string[] roles={"FIELD","FIELD_INSTRUCTION","FIELD_RESULT","FIELD_DATA","HIDDEN_CONTROL"};
+            int[] tokens={4,7,11,19,25};int[] starts={3,5,10,17,23};int[] ends={22,9,16,21,27};
+            Need((int)context["groups"]==7 && (int)context["starredGroups"]==2 &&
+                (int)context["rootTokens"]==32 && rows.Length==5,"CONTEXT_SYNTHETIC_FIELD_COUNT");
+            for(int i=0;i<roles.Length;i++)
+            {
+                var row=Row(rows[i]);
+                Need(row.Count==9 && (string)row["role"]==roles[i] && (int)row["token"]==tokens[i] &&
+                    (int)row["group"]==i+2 && (int)row["groupStart"]==starts[i] &&
+                    (int)row["groupEnd"]==ends[i],"CONTEXT_SYNTHETIC_FIELD_JOIN");
+            }
+            Need(EqualInts((int[])Row(rows[0])["direct"],new int[]{3,0,0,0,0,0,0}) &&
+                EqualInts((int[])Row(rows[0])["subtree"],new int[]{20,3,3,1,1,3,0}) &&
+                EqualInts((int[])Row(rows[2])["direct"],new int[]{7,1,1,1,1,1,0}) &&
+                EqualInts((int[])Row(rows[4])["ancestorGroups"],new int[]{1,6}) &&
+                ((string[])Row(rows[4])["ancestorPrefixDigests"])[1]==Digest(Ascii("b")) &&
+                (int)Prefix(context,"STARRED/fldinst")["groups"]==1 &&
+                (int)Prefix(context,"STARRED/datafield")["groups"]==1,"CONTEXT_SYNTHETIC_FIELD_SCOPE");
+            positive++;
+
+            body=Ascii("{\\rtf1{\\b \\FlitzUnknown9 x}{\\*\\FlitzUnknown y}}");
+            context=ContextOf(ScanContextCore(body,DepthLimit,TokenLimit,DistinctLimit,Digest(Ascii("FlitzUnknown"))));
+            rows=(object[])context["targetRows"];
+            Need(rows.Length==2 && (string)Row(rows[0])["role"]=="PRIOR_RESIDUAL_CONTROL_1" &&
+                (string)Row(rows[1])["role"]=="PRIOR_RESIDUAL_CONTROL_1" &&
+                (int)Row(rows[0])["token"]==5 && (int)Row(rows[1])["token"]==10 &&
+                ((string[])Row(rows[0])["ancestorPrefixDigests"])[1]==Digest(Ascii("b")) &&
+                ((string[])Row(rows[1])["ancestorPrefixDigests"])[1]==Digest(Ascii("FlitzUnknown")) &&
+                (int)Prefix(context,"STARRED/OTHER")["groups"]==1,"CONTEXT_SYNTHETIC_RESIDUAL");
+            positive++;
+
+            body=Ascii("{\\rtf1{\\*\\listtable{\\listlevel{\\leveltext X}{\\levelnumbers Y}}}{\\listtext Z}}");
+            context=ContextOf(ScanContext(body,DepthLimit,TokenLimit,DistinctLimit));
+            Need((int)context["rootTokens"]==22 && (int)context["starredGroups"]==1 &&
+                EqualInts((int[])Prefix(context,"STARRED/listtable")["subtree"],new int[]{15,2,2,0,0,1,0}) &&
+                EqualInts((int[])Prefix(context,"PREFIX/listlevel")["subtree"],new int[]{11,2,2,0,0,0,0}) &&
+                (int)Prefix(context,"PREFIX/leveltext")["groups"]==1 &&
+                (int)Prefix(context,"PREFIX/levelnumbers")["groups"]==1 &&
+                (int)Prefix(context,"PREFIX/listtext")["groups"]==1,"CONTEXT_SYNTHETIC_LIST_SCOPE");
+            positive++;
+
+            context=ContextOf(ScanContext(Ascii("{\\rtf1}\r\n \t"),DepthLimit,TokenLimit,DistinctLimit));
+            Need((int)context["rootTokens"]==3 && (int)context["tailTokens"]==1,"CONTEXT_SYNTHETIC_TAIL");
+            positive++;
+            context=ContextOf(ScanContext(TargetFixture(64),DepthLimit,TokenLimit,DistinctLimit));
+            rows=(object[])context["targetRows"];
+            Need(rows.Length==64 && (int)Row(rows[0])["token"]==3 && (int)Row(rows[63])["token"]==66 &&
+                (int)context["rootTokens"]==67,"CONTEXT_SYNTHETIC_TARGET_CAP");
+            positive++;
+            context=ContextOf(ScanContext(DeepFixture(7),DepthLimit,TokenLimit,DistinctLimit));
+            Need((int)context["groups"]==8 && (int)context["rootTokens"]==17,"CONTEXT_SYNTHETIC_DEPTH_CAP");
+            positive++;
+
+            ContextBad(TargetFixture(65),"CONTEXT_TARGET_CAP");negative++;
+            ContextBad(DeepFixture(8),"CONTEXT_DEPTH_CAP");negative++;
+            ContextBad(Ascii("{\\rtf1 "),"COMPLETE_ROOT_EXTENT");negative++;
+            Need(positive==7 && negative==3,"CONTEXT_SYNTHETIC_TOTAL");
+            return new System.Collections.Generic.Dictionary<string,object>{
+                {"accepted",true},{"positive",positive},{"negative",negative},{"total",positive+negative},
+                {"predicate","NONE"},{"actualVendorBytesUsed",false}
+            };
+        }
+        catch(Hold failure)
+        {
+            return new System.Collections.Generic.Dictionary<string,object>{
+                {"accepted",false},{"positive",positive},{"negative",negative},{"total",positive+negative},
+                {"predicate",failure.Predicate},{"actualVendorBytesUsed",false}
+            };
+        }
+        catch(System.Exception)
+        {
+            return new System.Collections.Generic.Dictionary<string,object>{
+                {"accepted",false},{"positive",positive},{"negative",negative},{"total",positive+negative},
+                {"predicate","INTERNAL_HOLD"},{"actualVendorBytesUsed",false}
+            };
+        }
+    }
+
     private sealed class Controls
     {
         public int Positive,Negative,Ordinal;
@@ -1094,6 +1469,90 @@ function Confirm-ObservedMakeAppxIdentity($Held) {
     Assert-PathRepeat $MakeAppxPath $Held.maximum $Held.mark
     $Held.row.identityRepeated = $true
 }
+function Get-ExactLicenseStructuralContext([byte[]]$Body) {
+    $script:ContextPredicate='SCAN_HOLD'
+    $probe = [FlitzSdkRtfCensus]::ScanContext($Body,128,300000,512)
+    if($null -ne $probe -and $probe['accepted'] -ne $true){
+        $reported=$probe['predicate']
+        if($reported -cin @('CONTEXT_DEPTH_CAP','CONTEXT_TARGET_CAP','CONTEXT_FRAME','CONTEXT_PREFIX',
+            'CONTEXT_TAIL','CONTEXT_ROOT','CONTEXT_PREFIX_CAP','CONTEXT_COMPLETE_PARTITION',
+            'CONTEXT_TARGET_JOIN','INTERNAL_HOLD')){$script:ContextPredicate=$reported}
+    }
+    Assert-CensusPredicate ($null -ne $probe -and $probe['accepted'] -eq $true -and
+        $probe['extentScope'] -ceq 'COMPLETE_LEXICAL_ONLY' -and $probe.ContainsKey('context'))
+    $script:ContextPredicate='EXACT_PRIOR_LEXICAL_PROFILE'
+    foreach($key in @('inputBytes','coveredBytes','cursorBytes','tokens','groups','maxDepth',
+        'layoutBytes','textBytes','rawHighBytes','hexEscapes','controlSymbols','unknownControlSymbols',
+        'starredGroups','binaryBytes','binaryControls','distinctControls','unknownControls','shapeSha256')) {
+        Assert-CensusPredicate ($probe[$key] -ceq $script:Census[$key])
+    }
+    Assert-CensusPredicate ($probe['shapeSha256'] -ceq
+        '7BFCBE6427E3DC3F6947EBDB321F07ED36B052E7E93E7F01FE4CEFF02AFE86A9' -and
+        $probe['inputBytes'] -eq 248573 -and $probe['tokens'] -eq 30924 -and $probe['groups'] -eq 1955 -and
+        $probe['maxDepth'] -eq 5 -and $probe['distinctControls'] -eq 356 -and
+        $probe['unknownControls'] -eq 218 -and $probe['starredGroups'] -eq 230)
+    $context = $probe['context']
+    Assert-CensusPredicate ($context['profile'] -ceq 'COMPLETE_LEXICAL_CONTEXT_ONLY' -and
+        $context['groups'] -eq 1955 -and $context['starredGroups'] -eq 230 -and
+        $context['rootTokens'] + $context['tailTokens'] -eq 30924 -and
+        $context['textInterpretation'] -ceq 'UNASSESSED' -and $context['governingTerms'] -ceq 'UNASSESSED')
+    $script:ContextPredicate='EXACT_TARGET_ROSTER'
+    $expectedTargets=[ordered]@{
+        PRIOR_RESIDUAL_CONTROL_1=1; HIDDEN_CONTROL=1; FIELD=9; FIELD_INSTRUCTION=9; FIELD_RESULT=9; FIELD_DATA=9
+    }
+    $counts=[Collections.Generic.Dictionary[string,int]]::new([StringComparer]::Ordinal)
+    foreach($row in $context['targetRows']){
+        $role=$row['role']
+        Assert-CensusPredicate ($role -cin @($expectedTargets.Keys) -and $row['direct'].Length -eq 7 -and
+            $row['subtree'].Length -eq 7 -and $row['ancestorGroups'].Length -cin @(1,2,3,4,5) -and
+            $row['ancestorGroups'].Length -eq $row['ancestorPrefixDigests'].Length)
+        if(!$counts.ContainsKey($role)){$counts.Add($role,0)}
+        $counts[$role]++
+        if($role -ceq 'PRIOR_RESIDUAL_CONTROL_1'){Assert-CensusPredicate ($row['token'] -eq 16398)}
+    }
+    Assert-CensusPredicate ($context['targetRows'].Length -eq 38 -and $counts.Count -eq $expectedTargets.Count)
+    foreach($role in $expectedTargets.Keys){
+        Assert-CensusPredicate ($counts.ContainsKey($role) -and $counts[$role] -eq $expectedTargets[$role])
+    }
+    $script:ContextPredicate='EXACT_PREFIX_ROSTER'
+    $expectedStars=[ordered]@{
+        aftnsep=1; aftnsepc=1; bkmkend=3; bkmkstart=3; colorschememapping=1; cs=51;
+        datafield=9; datastore=1; defchp=1; defpap=1; falt=108; fldinst=9; ftnsep=1; ftnsepc=1;
+        latentstyles=1; listoverridetable=1; listtable=1; panose=20; pgptbl=1; pnseclvl=9;
+        rsidtbl=1; themedata=1; ts=1; userprops=1; wgrffmtfilter=1; xmlnstbl=1
+    }
+    $expectedLists=[ordered]@{
+        'PREFIX/rtf'=1; 'PREFIX/listtext'=90; 'PREFIX/leveltext'=270; 'PREFIX/levelnumbers'=270
+    }
+    $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $stars=0
+    foreach($row in $context['prefixRows']){
+        $role=$row['role']
+        Assert-CensusPredicate ($seen.Add($role) -and $row['groups'] -gt 0 -and
+            $row['direct'].Length -eq 7 -and $row['subtree'].Length -eq 7)
+        if($role.StartsWith('STARRED/',[StringComparison]::Ordinal)){
+            $name=$role.Substring(8)
+            Assert-CensusPredicate ($name -cin @($expectedStars.Keys) -and
+                $row['groups'] -eq $expectedStars[$name])
+            $stars+=$row['groups']
+        }
+        if($role -cin @($expectedLists.Keys)){
+            Assert-CensusPredicate ($row['groups'] -eq $expectedLists[$role])
+        }
+        Assert-CensusPredicate ($role -cne 'PREFIX/pntext')
+    }
+    Assert-CensusPredicate ($stars -eq 230)
+    foreach($name in $expectedStars.Keys){Assert-CensusPredicate ($seen.Contains('STARRED/'+$name))}
+    foreach($name in $expectedLists.Keys){Assert-CensusPredicate ($seen.Contains($name))}
+    # Only a compact structural receipt may enter the public marker. No partial
+    # or overly large context is retained for serialization on an error path.
+    $script:ContextPredicate='CONTEXT_RECEIPT_CAP'
+    $serialized = Get-CensusReceiptJson ([ordered]@{context=$context})
+    Assert-CensusPredicate ($serialized.Length -gt 0 -and $serialized.Length -le 32768)
+    $script:ContextPredicate='READY_FOR_HELD_REPEAT'
+    return ,$context
+}
+
 function Invoke-InstalledLicenseCensus {
     $maximum = 248573
     $name = [IO.Path]::GetFileName($LicensePath)
@@ -1103,6 +1562,7 @@ function Invoke-InstalledLicenseCensus {
     Assert-CensusPredicate ($basename -ceq '5984D6A4AC02873DFD03ED4EC84D88337536E0157F6760C3411A9C0EEB1E4158')
     Assert-ProtectedPath $LicensePath $false
     $file = [IO.FileStream]::new($LicensePath,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+    $contextCandidate=$null
     try {
         $mark = Get-HeldStamp $file $maximum
         $digest = Get-HeldHash $file $maximum $mark
@@ -1123,6 +1583,9 @@ function Invoke-InstalledLicenseCensus {
                 [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($body)) -ceq $digest)
             $script:Phase = 'installed-license-lexical-census'
             $script:Census = [FlitzSdkRtfCensus]::Scan($body,128,300000,512)
+            Assert-CensusPredicate ($script:Census['accepted'] -eq $true)
+            $script:Phase = 'installed-license-structural-context-census'
+            $contextCandidate=Get-ExactLicenseStructuralContext $body
         } finally {
             if ($null -ne $body) { [Array]::Clear($body,0,$body.Length) }
             try {
@@ -1137,7 +1600,10 @@ function Invoke-InstalledLicenseCensus {
         $script:Census['inputBytes'] -eq $maximum -and $script:Census['coveredBytes'] -eq $maximum -and
         $script:Census['cursorBytes'] -eq $maximum -and
         $script:Census['textInterpretation'] -ceq 'UNASSESSED' -and
-        $script:Census['governingTerms'] -ceq 'UNASSESSED')
+        $script:Census['governingTerms'] -ceq 'UNASSESSED' -and $script:LicenseIdentity.identityRepeated -and
+        $null -ne $contextCandidate)
+    $script:ContextObservation=$contextCandidate
+    $script:ContextPredicate='OBSERVED'
 }
 function Get-FixedOptionalNotice {
     Assert-ProtectedPath $LicenseDirectory $true
@@ -1193,6 +1659,9 @@ function Write-Receipt([string]$State,[int]$ExitCode) {
         originalCompileReturned=$script:OriginalCompileReturned; originalHelperAdmitted=$script:OriginalHelperAdmitted;
         makeappx=$script:MakeAppx; controls=$script:PureControls;
         license=$script:LicenseIdentity; census=$script:Census; notice=$script:Notice;
+        contextControls=$script:ContextControls; structuralContext=$script:ContextObservation;
+        contextPredicate=$script:ContextPredicate;
+        exactPriorLexicalObservation='cc2f44388d913590565d391b4ee4cb5125b070bc';
         exactPriorObservation='e063ac70b23df6bbd109c1b1c2b858da9e5f0df6';
         governingTerms='UNASSESSED_EXACT_REVIEW_REQUIRED'; sdkRedistribution='UNASSESSED';
         textInterpretation='UNASSESSED'; rawContentExported=$false; rendererUsed=$false;
@@ -1293,6 +1762,12 @@ try {
         Assert-CensusPredicate ($script:PureControls['accepted'] -eq $true -and
             $script:PureControls['total'] -eq 38 -and $script:PureControls['positive'] -eq 15 -and
             $script:PureControls['negative'] -eq 23 -and !$script:PureControls['actualVendorBytesUsed'])
+        $script:Phase='authored-structural-context-controls'
+        $script:Role='original-context-controls'
+        $script:ContextControls=[FlitzSdkRtfCensus]::RunContextControls()
+        Assert-CensusPredicate ($script:ContextControls['accepted'] -eq $true -and
+            $script:ContextControls['total'] -eq 10 -and $script:ContextControls['positive'] -eq 7 -and
+            $script:ContextControls['negative'] -eq 3 -and !$script:ContextControls['actualVendorBytesUsed'])
         $script:Phase = 'sdk-registry'
         $script:Role = 'sdk-26100-bundle'
         $script:Bundle = Get-SdkRegistry
@@ -1341,7 +1816,8 @@ try {
         $script:ModuleRows[1].plainRepeated -and $script:ModuleRows[0].identityRepeated -and
         $script:ModuleRows[1].identityRepeated -and $script:MakeAppx.identityRepeated -and
         $script:LicenseIdentity.identityRepeated -and
-        $script:Notice.identityRepeated -and $script:Census['accepted'] -eq $true)
+        $script:Notice.identityRepeated -and $script:Census['accepted'] -eq $true -and
+        $null -ne $script:ContextObservation -and $script:ContextControls['accepted'] -eq $true)
     $script:Phase = 'review-required'
     $script:Role = 'none'
     Write-Receipt 'INERT_LEXICAL_CENSUS_OBSERVED_TERMS_UNASSESSED' 0
