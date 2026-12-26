@@ -48,3 +48,6 @@ third_party/upstream/zstd/**/SHA256SUMS text eol=lf
 
 # Original LF GPU research shader exact LF source bytes.
 tools/research/original_codec_reference/lf_gpu_shape_shader.hlsl text eol=lf
+
+# Shared Store audit policy is held and validated as canonical LF bytes.
+tools/ci/flitz_store_audit_matrix.json text eol=lf
