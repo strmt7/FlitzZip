@@ -56,7 +56,7 @@ GIT = Path("/usr/bin/git")
 GCC_ROOTS = (Path("/usr/include"), Path("/usr/lib/gcc/x86_64-linux-gnu"))
 PHASE = "host"
 SHARD_SELECTION = "shard00"
-SHARD_GEOMETRY = (14, 13, 272, 270, 793, 18)
+SHARD_GEOMETRY = (14, 13, 272, 270, 794, 18)
 SHARD_INDICES = tuple(range(17))
 ANALYSIS_PREDICATES = (
     "shard-geometry",
@@ -1150,6 +1150,43 @@ def partial_finding_route(row):
     )
 
 
+FINDING_ORIGINS = (
+    "FIRST_PARTY_TRACKED",
+    "FIRST_PARTY_RESEARCH",
+    "TRACKED_VENDOR_UNASSESSED",
+    "TRACKED_OTHER_UNASSESSED",
+    "GENERATED_UNASSESSED",
+    "PROTECTED_EXTERNAL_UNASSESSED",
+    "UNROUTED_PROJECT_UNASSESSED",
+    "HELD_LOCATION_INDEX_UNASSESSED",
+)
+
+
+def finding_origin(canonical, project_root, roles, generated):
+    # The producer/location join is prior authority; this only classifies the exact admitted locator.
+    if not canonical.is_relative_to(project_root):
+        return "PROTECTED_EXTERNAL_UNASSESSED", None
+    path = canonical.relative_to(project_root).as_posix()
+    if path in generated:
+        return "GENERATED_UNASSESSED", None
+    if path not in roles:
+        return "UNROUTED_PROJECT_UNASSESSED", None
+    if path in RESEARCH_TEST_MATERIAL:
+        return "FIRST_PARTY_RESEARCH", path
+    if PurePosixPath(path).parts[0] in ("src", "tests", "include"):
+        return "FIRST_PARTY_TRACKED", path
+    if PurePosixPath(path).parts[0] == "third_party":
+        return "TRACKED_VENDOR_UNASSESSED", path
+    return "TRACKED_OTHER_UNASSESSED", None
+
+
+def vendor_finding_route(row):
+    fields = {key: row[key] for key in ("unit", "result", "rule", "path", "line", "column")}
+    return "CLANG_ZIP_CPU_TRACKED_VENDOR_PARTIAL repository_coverage=UNASSESSED " + json.dumps(
+        fields, sort_keys=True, separators=(",", ":"), ensure_ascii=True
+    )
+
+
 def analyze_all(
     configuration, reports, source, generated, llvm_root, llvm_files, banner, env, dep, sarif, indices=None
 ):
@@ -1166,6 +1203,8 @@ def analyze_all(
     held = 0
     routes = []
     first_party_total = 0
+    origin_counts = dict.fromkeys(FINDING_ORIGINS, 0)
+    vendor_routes = []
     receipt_bytes = 0
     temporary = Path(env["TMPDIR"])
     fixed_shard = indices is not None
@@ -1252,21 +1291,32 @@ def analyze_all(
         state = joined["state"]
         need(state in ("OBSERVED_PRODUCER_LOCATION_JOIN", "HOLD_INDEX_ORDER_DISAGREEMENT"))
         held += int(state == "HOLD_INDEX_ORDER_DISAGREEMENT")
+        if fixed_shard and state == "HOLD_INDEX_ORDER_DISAGREEMENT":
+            origin_counts["HELD_LOCATION_INDEX_UNASSESSED"] += summary["findings"]
         if state == "OBSERVED_PRODUCER_LOCATION_JOIN":
             analysis_checkpoint("finding-route", i)
             for ordinal, result in enumerate(doc["runs"][0]["results"]):
                 location = result["locations"][0]["physicalLocation"]
                 canonical = Path(dep.file_uri(location["artifactLocation"]["uri"]))
-                if not canonical.is_relative_to(Path(roots["project"])):
-                    continue
-                path = canonical.relative_to(Path(roots["project"])).as_posix()
-                if PurePosixPath(path).parts[0] not in ("src", "tests", "include") or path not in source["roles"]:
-                    continue
+                if fixed_shard:
+                    origin, path = finding_origin(canonical, Path(roots["project"]), source["roles"], generated)
+                    origin_counts[origin] += 1
+                    if path is None:
+                        continue
+                else:
+                    if not canonical.is_relative_to(Path(roots["project"])):
+                        continue
+                    path = canonical.relative_to(Path(roots["project"])).as_posix()
+                    if PurePosixPath(path).parts[0] not in ("src", "tests", "include") or path not in source["roles"]:
+                        continue
+                    origin = "FIRST_PARTY_TRACKED"
                 rule = result["ruleId"]
                 region = location["region"]
                 need(type(rule) is str and re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", rule))
-                first_party_total += 1
-                if len(routes) < 256:
+                vendor = origin == "TRACKED_VENDOR_UNASSESSED"
+                if not vendor:
+                    first_party_total += 1
+                if len(routes) + len(vendor_routes) < 256:
                     route = {
                         "unit": i,
                         "result": ordinal,
@@ -1275,14 +1325,20 @@ def analyze_all(
                         "line": region["startLine"],
                         "column": region["startColumn"],
                     }
-                    routes.append(route)
-                    if fixed_shard:
-                        print(partial_finding_route(route), flush=True)
+                    if vendor:
+                        vendor_routes.append(route)
+                        print(vendor_finding_route(route), flush=True)
+                    else:
+                        routes.append(route)
+                        if fixed_shard:
+                            print(partial_finding_route(route), flush=True)
         print(
             f"CLANG_ZIP_CPU_UNIT state={state} ordinal={i} selected={len(rows)} findings={summary['findings']}",
             flush=True,
         )
-    return complete, total_findings, held, routes, first_party_total
+    if fixed_shard:
+        need(sum(origin_counts.values()) == total_findings)
+    return complete, total_findings, held, routes, first_party_total, origin_counts, vendor_routes
 
 
 def main():
@@ -1486,6 +1542,7 @@ def main():
     )
     PHASE = "analysis"
     complete, findings, held, routes, first_party_total = [], 0, 0, [], 0
+    origin_counts, vendor_routes = {}, []
     shard_manifest = None
     if selection == SHARD_SELECTION:
         analysis_checkpoint("shard-geometry")
@@ -1510,7 +1567,7 @@ def main():
             "repository_coverage=UNASSESSED",
             flush=True,
         )
-        complete, findings, held, routes, first_party_total = analyze_all(
+        complete, findings, held, routes, first_party_total, origin_counts, vendor_routes = analyze_all(
             configuration,
             work / "reports",
             before,
@@ -1526,7 +1583,7 @@ def main():
         analysis_checkpoint("shard-completion")
         need(tuple(row["unit"] for row in complete) == selected_indices)
     elif selection == "all":
-        complete, findings, held, routes, first_party_total = analyze_all(
+        complete, findings, held, routes, first_party_total, origin_counts, vendor_routes = analyze_all(
             configuration, work / "reports", before, generated, llvm_root, llvm_files, banners[0], child_env, dep, sarif
         )
         need(len(complete) == graph["selected_units"])
@@ -1561,6 +1618,7 @@ def main():
             "units": complete,
             "routes": routes,
             "first_party_total": first_party_total,
+            **({"finding_origins": origin_counts, "vendor_routes": vendor_routes} if shard_manifest else {}),
             **({"shard_manifest": shard_manifest, "shard_indices": list(SHARD_INDICES)} if shard_manifest else {}),
             "production_build": False,
             "repository_coverage": "UNASSESSED",
@@ -1583,6 +1641,21 @@ def main():
             flush=True,
         )
     if selection == SHARD_SELECTION:
+        print(
+            "CLANG_ZIP_CPU_FIXED_SHARD_FINDING_ORIGINS "
+            + json.dumps(
+                {
+                    "counts": origin_counts,
+                    "vendor_retained": len(vendor_routes),
+                    "vendor_omitted": origin_counts["TRACKED_VENDOR_UNASSESSED"] - len(vendor_routes),
+                    "vendor_routes": vendor_routes,
+                    "repository_coverage": "UNASSESSED",
+                },
+                sort_keys=True,
+                separators=(",", ":"),
+            ),
+            flush=True,
+        )
         print(
             f"CLANG_ZIP_CPU_FIXED_SHARD state={'HOLD' if held else 'OBSERVED'} "
             f"graph_sha256={shard_manifest['sha256']} selection=shard00 start=0 stop=17 graph_rows=272 "

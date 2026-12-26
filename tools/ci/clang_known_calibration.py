@@ -518,8 +518,8 @@ def command(args, work, env, label, deadline):
 PULSE_REPO = "strmt7/FlitzZip"
 PULSE_BEFORE = "8586407cdc97fe580475c99a68600aaafb2a05a7"
 PULSE_BEFORE_TREE = "8a89f83bd65242c13642078c6b0eef14ef43ac7b"
-SHARD_PULSE_BEFORE = "ae470edbdebb8a4d9ace503b20925437d893f7d0"
-SHARD_PULSE_BEFORE_TREE = "dec3bddd9de00b250ce3c2d74c9c200f8566cbd5"
+SHARD_PULSE_BEFORE = "b3cf81aed596afc4cede67d69d430987ab5a42aa"
+SHARD_PULSE_BEFORE_TREE = "a53c0430b6be53e15d857cfdc6c532cab6b51870"
 PULSE_PATHS = (
     ".github/workflows/clang-zip-linux-cpu.yml",
     "tools/ci/clang_known_calibration.py",
@@ -528,10 +528,6 @@ PULSE_PATHS = (
 )
 SHARD_PULSE_PATHS = (
     ".github/workflows/clang-zip-linux-cpu.yml",
-    "LICENSING.md",
-    "src/cli/argument_text.hpp",
-    "src/cli/main.cpp",
-    "tests/cpp/test_cli_statistics.cpp",
     "tools/ci/clang_known_calibration.py",
     "tools/ci/clang_zip_linux_cpu.py",
     "tools/ci/test_clang_zip_cpu.py",
