@@ -59,8 +59,10 @@ SHARD_SELECTION = "shard00"
 SHARD_GEOMETRY = (14, 13, 272, 270, 794, 18)
 SHARD_INDICES = tuple(range(17))
 BZIP_RECHECK_SELECTION = "bzip-recheck00"
+BZIP_RECHECK_R2_SELECTION = "bzip-recheck01"
 BZIP_RECHECK_GEOMETRY = (14, 13, 273, 271, 796, 18)
-FIXED_SHARD_SELECTIONS = (SHARD_SELECTION, BZIP_RECHECK_SELECTION)
+BZIP_RECHECK_SELECTIONS = (BZIP_RECHECK_SELECTION, BZIP_RECHECK_R2_SELECTION)
+FIXED_SHARD_SELECTIONS = (SHARD_SELECTION, *BZIP_RECHECK_SELECTIONS)
 BZIP_RECHECK_ROLES = (
     "third_party/bzip2/blocksort.c",
     "third_party/bzip2/bz_internal_error.c",
@@ -1244,8 +1246,24 @@ def vendor_finding_route(row):
     )
 
 
+def analysis_indices(selection, indices, row_count):
+    need(type(selection) is str and type(row_count) is int and 0 < row_count <= 4096)
+    if selection == "all":
+        need(indices is None)
+        return range(row_count)
+    need(
+        selection in FIXED_SHARD_SELECTIONS
+        and type(indices) is tuple
+        and all(type(i) is int for i in indices)
+        and indices == SHARD_INDICES
+    )
+    geometry = SHARD_GEOMETRY if selection == SHARD_SELECTION else BZIP_RECHECK_GEOMETRY
+    need(row_count == geometry[2])
+    return indices
+
+
 def analyze_all(
-    configuration, reports, source, generated, llvm_root, llvm_files, banner, env, dep, sarif, indices=None
+    configuration, reports, source, generated, llvm_root, llvm_files, banner, env, dep, sarif, selection, indices=None
 ):
     global ANALYSIS_DEPENDENCY_CONTEXT
     project = project_pins(source, generated)
@@ -1265,10 +1283,7 @@ def analyze_all(
     receipt_bytes = 0
     temporary = Path(env["TMPDIR"])
     fixed_shard = indices is not None
-    if indices is None:
-        indices = range(len(rows))
-    else:
-        need(type(indices) is tuple and indices == SHARD_INDICES and len(rows) == SHARD_GEOMETRY[2])
+    indices = analysis_indices(selection, indices, len(rows))
     for i in indices:
         analysis_checkpoint("unit-admission", i)
         need(time.monotonic() < deadline and i <= 4095)
@@ -1615,7 +1630,7 @@ def main():
                 len(generated),
             ),
         )
-        if selection == BZIP_RECHECK_SELECTION:
+        if selection in BZIP_RECHECK_SELECTIONS:
             analysis_checkpoint("bzip-recheck-roles")
             affected = bzip_recheck_roles(graph["admission"]["rows"], selected_indices, before, src)
             need(affected == (2, 3, 5))
@@ -1646,13 +1661,24 @@ def main():
             child_env,
             dep,
             sarif,
+            selection,
             selected_indices,
         )
         analysis_checkpoint("shard-completion")
         need(tuple(row["unit"] for row in complete) == selected_indices)
     elif selection == "all":
         complete, findings, held, routes, first_party_total, origin_counts, vendor_routes = analyze_all(
-            configuration, work / "reports", before, generated, llvm_root, llvm_files, banners[0], child_env, dep, sarif
+            configuration,
+            work / "reports",
+            before,
+            generated,
+            llvm_root,
+            llvm_files,
+            banners[0],
+            child_env,
+            dep,
+            sarif,
+            selection,
         )
         need(len(complete) == graph["selected_units"])
     PHASE = "final-custody"
