@@ -24,6 +24,7 @@ MIB = 1024 * 1024
 PYTHON = Path("/usr/bin/python3.14")
 LIB = Path("/usr/lib/x86_64-linux-gnu")
 GCC = Path("/usr/lib/gcc/x86_64-linux-gnu/15")
+GCC_EXEC = Path("/usr/libexec/gcc/x86_64-linux-gnu/15")
 PKG_STATUS = Path("/var/lib/dpkg/status")
 PKG_INFO = Path("/var/lib/dpkg/info")
 CACHE = Path("/etc/ld.so.cache")
@@ -142,11 +143,11 @@ FORBIDDEN_EVENTS = frozenset(
 # candidate package name. Package association is declared metadata only.
 TOOL_ROLES = (
     ("gcc-driver", "/usr/bin/x86_64-linux-gnu-gcc-15", "exec", "gcc-15-x86-64-linux-gnu"),
-    ("cc1", str(GCC / "cc1"), "exec", "cpp-15-x86-64-linux-gnu"),
-    ("collect2", str(GCC / "collect2"), "exec", "gcc-15-x86-64-linux-gnu"),
+    ("cc1", str(GCC_EXEC / "cc1"), "exec", "cpp-15-x86-64-linux-gnu"),
+    ("collect2", str(GCC_EXEC / "collect2"), "exec", "gcc-15-x86-64-linux-gnu"),
     ("assembler", "/usr/bin/x86_64-linux-gnu-as", "exec", "binutils-x86-64-linux-gnu"),
     ("linker", "/usr/bin/x86_64-linux-gnu-ld.bfd", "exec", "binutils-x86-64-linux-gnu"),
-    ("link-plugin", str(GCC / "liblto_plugin.so"), "shared", "gcc-15-x86-64-linux-gnu"),
+    ("link-plugin", str(GCC_EXEC / "liblto_plugin.so"), "shared", "gcc-15-x86-64-linux-gnu"),
 )
 HEADER_ROLES = tuple(
     (label, "/usr/include/" + path, "header", package)
