@@ -87,6 +87,11 @@ DIRECT_RETIREMENT = "NOT_ESTABLISHED"
 CHILD_STDERR_DIAGNOSTIC = None
 CHILD_FD_PREDICATE = "not-entered"
 CHILD_FD_ROSTER_CLASS = "UNASSESSED"
+# These are fixed stock roles, not a path or identity from a live descriptor.
+STOCK_FD_ROLES = {
+    Path("/usr/lib/x86_64-linux-gnu/libffi.so.8.2.0"): "CAP_ONE_LIVE_CLOEXEC_STOCK_LIBFFI_RO",
+    PYTHON: "CAP_ONE_LIVE_CLOEXEC_STOCK_INTERPRETER_RO",
+}
 CHILD_FD_ROSTER_CLASSES = frozenset(
     {
         "UNASSESSED",
@@ -95,6 +100,10 @@ CHILD_FD_ROSTER_CLASSES = frozenset(
         "CAP_QUERY_UNKNOWN",
         "CAP_ALL_EXTRAS_CLOSED",
         "CAP_ONE_LIVE_CLOEXEC",
+        "CAP_ONE_LIVE_CLOEXEC_STOCK_LIBFFI_RO",
+        "CAP_ONE_LIVE_CLOEXEC_STOCK_INTERPRETER_RO",
+        "CAP_ONE_LIVE_CLOEXEC_ROLE_UNMATCHED",
+        "CAP_ONE_LIVE_CLOEXEC_ROLE_QUERY_UNKNOWN",
         "CAP_ONE_LIVE_INHERITABLE",
         "CAP_BOTH_LIVE",
     }
@@ -318,7 +327,7 @@ def admit_libc():
     LIBC.prctl.restype = ctypes.c_int
 
 
-def stock_snapshot(deadline):
+def stock_snapshot(deadline, mapped_fd_roles=None):
     boundary()
     paths = set(STOCK_TOOLS)
     for entry in sys.path:
@@ -346,7 +355,10 @@ def stock_snapshot(deadline):
         if len(parts) == 6 and not parts[5].startswith("["):
             path = Path(parts[5])
             need(path.is_absolute() and not parts[5].endswith(" (deleted)"))
-            paths.add(path.resolve(strict=True))
+            resolved = path.resolve(strict=True)
+            paths.add(resolved)
+            if mapped_fd_roles is not None and resolved in STOCK_FD_ROLES:
+                mapped_fd_roles.add(str(resolved))
     need(1 <= len(paths) <= 256)
     result = {}
     total = 0
@@ -388,7 +400,44 @@ def constrain_child():
         resource.setrlimit(role, (limit, limit))
 
 
-def classify_fd_overflow(found, extra):
+def classify_live_cloexec(fd, stock, mapped_fd_roles):
+    # Diagnostic only after the fifth-entry cap already failed. Query the
+    # one still-live own descriptor, and at most two fixed stock roles already
+    # protected, hashed, and observed in both loaded-map snapshots.
+    unmatched = "CAP_ONE_LIVE_CLOEXEC_ROLE_UNMATCHED"
+    unknown = "CAP_ONE_LIVE_CLOEXEC_ROLE_QUERY_UNKNOWN"
+    try:
+        if fcntl.fcntl(fd, fcntl.F_GETFD) != fcntl.FD_CLOEXEC:
+            return unknown
+        access = fcntl.fcntl(fd, fcntl.F_GETFL)
+        first = mark(os.fstat(fd))
+        matches = []
+        if stat.S_ISREG(first[2]) and access & os.O_ACCMODE == os.O_RDONLY and not access & os.O_PATH:
+            for path, label in STOCK_FD_ROLES.items():
+                name = str(path)
+                if name in mapped_fd_roles and name in stock and stock[name][0] == first:
+                    protected_parent(path.parent)
+                    if mark(path.lstat()) != first:
+                        return unknown
+                    matches.append((path, label))
+        if (
+            mark(os.fstat(fd)) != first
+            or fcntl.fcntl(fd, fcntl.F_GETFD) != fcntl.FD_CLOEXEC
+            or fcntl.fcntl(fd, fcntl.F_GETFL) != access
+        ):
+            return unknown
+        if len(matches) > 1:
+            return unknown
+        if not matches:
+            return unmatched
+        path, label = matches[0]
+        protected_parent(path.parent)
+        return label if mark(path.lstat()) == first else unknown
+    except Exception:
+        return unknown
+
+
+def classify_fd_overflow(found, extra, stock, mapped_fd_roles):
     # The original cap refusal is already determined. Only the exact own
     # stdio plus two observed extra entries may receive a query after the
     # scandir iterator is closed. No FD number, target, flag or count escapes.
@@ -402,6 +451,7 @@ def classify_fd_overflow(found, extra):
     if len(extras) != 2 or not all(re.fullmatch(r"[3-9]|[1-9][0-9]+", name) for name in extras):
         return "CAP_SHAPE_UNKNOWN"
     states = []
+    cloexec_fd = None
     for name in sorted(extras):
         try:
             flags = fcntl.fcntl(int(name), fcntl.F_GETFD)
@@ -416,6 +466,7 @@ def classify_fd_overflow(found, extra):
                 states.append("INHERITABLE")
             elif flags == fcntl.FD_CLOEXEC:
                 states.append("CLOEXEC")
+                cloexec_fd = int(name)
             else:
                 return "CAP_QUERY_UNKNOWN"
     if states == ["CLOSED", "CLOSED"]:
@@ -423,11 +474,11 @@ def classify_fd_overflow(found, extra):
     if "CLOSED" not in states:
         return "CAP_BOTH_LIVE"
     if "CLOEXEC" in states:
-        return "CAP_ONE_LIVE_CLOEXEC"
+        return classify_live_cloexec(cloexec_fd, stock, mapped_fd_roles)
     return "CAP_ONE_LIVE_INHERITABLE"
 
 
-def scan_fd_roster():
+def scan_fd_roster(stock, mapped_fd_roles):
     global CHILD_FD_ROSTER_CLASS
     found = set()
     overflow = None
@@ -443,12 +494,12 @@ def scan_fd_roster():
                 raise Hold()
             found.add(entry.name)
     if overflow is not None:
-        CHILD_FD_ROSTER_CLASS = classify_fd_overflow(found, overflow)
+        CHILD_FD_ROSTER_CLASS = classify_fd_overflow(found, overflow, stock, mapped_fd_roles)
         raise Hold()
     return found
 
 
-def close_fd_roster():
+def close_fd_roster(stock, mapped_fd_roles):
     global CHILD_FD_PREDICATE
     limit_labels = {
         resource.RLIMIT_AS: "rlimit-as",
@@ -463,7 +514,7 @@ def close_fd_roster():
     # The iterator may transiently open its own descriptor. It must be gone
     # after iteration. No enumeration of any other process or raw FD target.
     CHILD_FD_PREDICATE = "fd-roster-scan"
-    found = scan_fd_roster()
+    found = scan_fd_roster(stock, mapped_fd_roles)
     CHILD_FD_PREDICATE = "fd-roster-required"
     need({"0", "1", "2"} <= found)
     for name in found - {"0", "1", "2"}:
@@ -824,10 +875,12 @@ def child(stage, source_sha, source_size, stock_sha):
     deadline = time.monotonic() + 30
     source, _ = held(stage / "child.py", os.getuid(), source_size, deadline, 0o400)
     need(source[0][6] == source_size and source[1] == source_sha)
-    stock = stock_snapshot(deadline)
+    mapped_fd_roles = set()
+    stock = stock_snapshot(deadline, mapped_fd_roles)
     need(snapshot_digest(stock) == stock_sha)
     admit_libc()
-    need(stock_snapshot(deadline) == stock)
+    repeated_mapped_fd_roles = set()
+    need(stock_snapshot(deadline, repeated_mapped_fd_roles) == stock)
     PHASE = "synthetic-roster"
     need(bounded_names(stage, 5) == {"allowed", "denied", "child.py", "home", "tmp"})
     need(os.environ["HOME"] == str(stage / "home") and os.environ["TMPDIR"] == str(stage / "tmp"))
@@ -839,7 +892,7 @@ def child(stage, source_sha, source_size, stock_sha):
     fixed_body(stage / "denied/sentinel.bin", SENTINEL, 0o600, deadline)
     PHASE = "single-thread-fds"
     boundary()
-    close_fd_roster()
+    close_fd_roster(stock, mapped_fd_roles & repeated_mapped_fd_roles)
     PHASE = "abi"
     abi = query_abi()
     PHASE = "landlock"
