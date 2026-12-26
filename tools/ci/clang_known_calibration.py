@@ -909,9 +909,7 @@ def pulse_admission(environment, workspace, temporary, head):
     )
     current_native = pulse_commit_observation(current, current_id[:-1].decode("ascii"))
     previous_native = pulse_commit_observation(previous, previous_id[:-1].decode("ascii"))
-    result = pulse_join(
-        current, previous, head, before, before_tree, changed, current_native, previous_native
-    )
+    result = pulse_join(current, previous, head, before, before_tree, changed, current_native, previous_native)
     need(
         pulse_read(event, PULSE_CAP) == (event_raw, event_stamp)
         and pulse_git_pin(git) == git_pin

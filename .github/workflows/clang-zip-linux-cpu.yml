@@ -89,9 +89,9 @@ jobs:
               printf '%s  %s\n' \
                 '47a3181a5973be524031ad4852e840b73cd5fbbb38ff299378c27507dc598202' \
                 'tools/ci/clang_zip_publisher_tools.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/clang_known_calibration.py')" == 64310 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/clang_known_calibration.py')" == 64296 ]] || return 78
               printf '%s  %s\n' \
-                'c8d78014ee487573edc5c417d09c08a0e529befc73e3fad1486a9a99d4e94417' \
+                'b5fd95e4e663642548eb40e09ae360d4357923b1c6c04f3781f5e163061ea967' \
                 'tools/ci/clang_known_calibration.py' | sha256sum --check --status || return 78
             [[ "$(wc -c < 'tools/ci/clang_sarif_observation.py')" == 10511 ]] || return 78
               printf '%s  %s\n' \
@@ -168,9 +168,9 @@ jobs:
               printf '%s  %s\n' \
                 '47a3181a5973be524031ad4852e840b73cd5fbbb38ff299378c27507dc598202' \
                 'tools/ci/clang_zip_publisher_tools.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/clang_known_calibration.py')" == 64310 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/clang_known_calibration.py')" == 64296 ]] || return 78
               printf '%s  %s\n' \
-                'c8d78014ee487573edc5c417d09c08a0e529befc73e3fad1486a9a99d4e94417' \
+                'b5fd95e4e663642548eb40e09ae360d4357923b1c6c04f3781f5e163061ea967' \
                 'tools/ci/clang_known_calibration.py' | sha256sum --check --status || return 78
             [[ "$(wc -c < 'tools/ci/clang_sarif_observation.py')" == 10511 ]] || return 78
               printf '%s  %s\n' \
@@ -216,9 +216,9 @@ jobs:
               printf '%s  %s\n' \
                 '47a3181a5973be524031ad4852e840b73cd5fbbb38ff299378c27507dc598202' \
                 'tools/ci/clang_zip_publisher_tools.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/clang_known_calibration.py')" == 64310 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/clang_known_calibration.py')" == 64296 ]] || return 78
               printf '%s  %s\n' \
-                'c8d78014ee487573edc5c417d09c08a0e529befc73e3fad1486a9a99d4e94417' \
+                'b5fd95e4e663642548eb40e09ae360d4357923b1c6c04f3781f5e163061ea967' \
                 'tools/ci/clang_known_calibration.py' | sha256sum --check --status || return 78
             [[ "$(wc -c < 'tools/ci/clang_sarif_observation.py')" == 10511 ]] || return 78
               printf '%s  %s\n' \
