@@ -25,7 +25,7 @@ jobs:
       toJSON(github.event.repository.private) == 'false' &&
       toJSON(github.event.forced) == 'false' &&
       toJSON(github.event.deleted) == 'false' &&
-      github.event.before == '1d46316f5e02b3a8f4b38af954a1dba082a2e0d0' &&
+      github.event.before == '71f1cedae44ec7cd1d782bbb99f5935de7a475b4' &&
       github.event.after == github.sha &&
       github.run_attempt == '1' &&
       github.workflow_sha == github.sha
@@ -280,7 +280,7 @@ jobs:
                   $env:GITHUB_EVENT_NAME -ceq 'push' -and $env:GITHUB_ACTOR -ceq 'strmt7' -and
                   $env:GITHUB_TRIGGERING_ACTOR -ceq 'strmt7' -and $env:GITHUB_RUN_ATTEMPT -ceq '1' -and
                   $env:REPOSITORY_PRIVATE -ceq 'false' -and $env:PUSH_FORCED -ceq 'false' -and
-                  $env:PUSH_DELETED -ceq 'false' -and $env:PUSH_BEFORE -ceq '1d46316f5e02b3a8f4b38af954a1dba082a2e0d0' -and
+                  $env:PUSH_DELETED -ceq 'false' -and $env:PUSH_BEFORE -ceq '71f1cedae44ec7cd1d782bbb99f5935de7a475b4' -and
                   $env:PUSH_AFTER -ceq $env:GITHUB_SHA -and
                   $env:GITHUB_SHA -cmatch '\A[0-9a-f]{40}\z' -and $env:GITHUB_WORKFLOW_SHA -ceq $env:GITHUB_SHA -and
                   $env:GITHUB_RUN_ID -cmatch '\A[0-9]{1,20}\z' -and
@@ -388,8 +388,8 @@ jobs:
                       role='STL_EH_H';required=$false},
                   @{ordinal=40;group='SDK_HEADER';root='SDK';relative='Include\10.0.26100.0\um\Windows.h';
                       role='SDK_UM_WINDOWS_H';required=$true},
-                  @{ordinal=41;group='SDK_HEADER';root='SDK';relative='Include\10.0.26100.0\um\bcrypt.h';
-                      role='SDK_UM_BCRYPT_H';required=$true},
+                  @{ordinal=41;group='SDK_HEADER';root='SDK';relative='Include\10.0.26100.0\shared\bcrypt.h';
+                      role='SDK_SHARED_BCRYPT_H';required=$true},
                   @{ordinal=42;group='SDK_HEADER';root='SDK';relative='Include\10.0.26100.0\um\fileapi.h';
                       role='SDK_UM_FILEAPI_H';required=$false},
                   @{ordinal=43;group='SDK_HEADER';root='SDK';relative='Include\10.0.26100.0\um\handleapi.h';

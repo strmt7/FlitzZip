@@ -22,7 +22,7 @@ jobs:
       github.actor == 'strmt7' &&
       github.triggering_actor == 'strmt7' &&
       github.ref == 'refs/heads/main' &&
-      github.event.before == '1436692b4127e864dd3fddca42217bdeff618341' &&
+      github.event.before == '71f1cedae44ec7cd1d782bbb99f5935de7a475b4' &&
       github.event.after == github.sha
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -55,7 +55,7 @@ jobs:
              "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
              "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/flitz-actionlint-extension-stock-metadata.yml@refs/heads/main &&
              "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
-             "$EXPECTED_PARENT" == 1436692b4127e864dd3fddca42217bdeff618341 ]] || hold provider
+             "$EXPECTED_PARENT" == 71f1cedae44ec7cd1d782bbb99f5935de7a475b4 ]] || hold provider
           protected(){
             local p="$1" u m n
             [[ "$p" == /usr/* && -f "$p" && ! -L "$p" ]] || hold stock
@@ -118,6 +118,7 @@ jobs:
               ("PYFLAKES_LOCAL","/usr/local/bin/pyflakes"),
           )
           PHASE="startup"
+          ROLE_ORDINAL=-1;ROLE_DETAIL="UNASSESSED"
           FD_SEEN={}
           FD_RETIRED={}
           class Hold(ValueError):
@@ -365,31 +366,34 @@ jobs:
 
 
           def observe(deadline,stock):
-              global PHASE
+              global PHASE,ROLE_ORDINAL,ROLE_DETAIL
               owned={0,1,2};rows=[];retire=[];identities=set();total=0
               known=False
               try:
-                  for role,raw in ROLES:
-                      p=Path(raw);parents=ancestry(p);m=optional_mark(p);state=role_predicate(p,m)
+                  for ordinal,(role,raw) in enumerate(ROLES):
+                      ROLE_ORDINAL=ordinal;ROLE_DETAIL="ANCESTRY"
+                      p=Path(raw);parents=ancestry(p);ROLE_DETAIL="NAMED";m=optional_mark(p)
+                      ROLE_DETAIL="PREDICATE";state=role_predicate(p,m)
                       fd=None;pin=None;first=None
                       if state=="PRESENT_PROTECTED_BODY":
-                          need(m[6]<=128*MIB-total and m[:2] not in identities)
-                          fd=os.open(p,os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC|os.O_NONBLOCK)
-                          need(fd>=3 and fd not in owned)
+                          ROLE_DETAIL="EXTENT_ID";need(m[6]<=128*MIB-total and m[:2] not in identities)
+                          ROLE_DETAIL="OPEN";fd=os.open(p,os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC|os.O_NONBLOCK)
+                          ROLE_DETAIL="FD_ADMISSION";need(fd>=3 and fd not in owned)
                           owned.add(fd);retire.append(fd);identities.add(m[:2]);total+=m[6]
                           need(fcntl.fcntl(fd,fcntl.F_GETFD)==fcntl.FD_CLOEXEC)
-                          pin,first=held_digest(fd,p,m,deadline)
-                      repeat_ancestry(parents)
-                      need(optional_mark(p)==m and role_predicate(p,m)==state)
+                          ROLE_DETAIL="BODY";pin,first=held_digest(fd,p,m,deadline)
+                      ROLE_DETAIL="ANCESTRY_REPEAT";repeat_ancestry(parents)
+                      ROLE_DETAIL="NAMED_REPEAT";need(optional_mark(p)==m and role_predicate(p,m)==state)
                       rows.append((role,p,parents,m,state,fd,pin,first))
-                  fd_roster(owned)
-                  PHASE="stock-repeat";need(stock_snapshot(deadline)==stock and time.monotonic()<deadline)
+                  ROLE_ORDINAL=-1;ROLE_DETAIL="ROSTER";fd_roster(owned)
+                  ROLE_DETAIL="UNASSESSED";PHASE="stock-repeat";need(stock_snapshot(deadline)==stock and time.monotonic()<deadline)
                   PHASE="roles-repeat"
-                  for role,p,parents,m,state,fd,pin,first in rows:
-                      repeat_ancestry(parents)
-                      need(optional_mark(p)==m and role_predicate(p,m)==state)
-                      if fd is not None:need(held_digest(fd,p,m,deadline)==(pin,first))
-                  fd_roster(owned)
+                  for ordinal,(role,p,parents,m,state,fd,pin,first) in enumerate(rows):
+                      ROLE_ORDINAL=ordinal;ROLE_DETAIL="ANCESTRY_REPEAT";repeat_ancestry(parents)
+                      ROLE_DETAIL="NAMED_REPEAT";need(optional_mark(p)==m and role_predicate(p,m)==state)
+                      if fd is not None:
+                          ROLE_DETAIL="BODY_REPEAT";need(held_digest(fd,p,m,deadline)==(pin,first))
+                  ROLE_ORDINAL=-1;ROLE_DETAIL="ROSTER";fd_roster(owned)
               finally:
                   known=True
                   for fd in reversed(retire):
@@ -399,9 +403,11 @@ jobs:
                   try:fd_roster({0,1,2})
                   except (Hold,OSError):known=False
                   need(known and owned=={0,1,2})
-              for _,p,parents,m,state,_,_,_ in rows:
-                  repeat_ancestry(parents)
-                  need(optional_mark(p)==m and role_predicate(p,m)==state)
+              PHASE="roles-after-close"
+              for ordinal,(_,p,parents,m,state,_,_,_) in enumerate(rows):
+                  ROLE_ORDINAL=ordinal;ROLE_DETAIL="ANCESTRY_REPEAT";repeat_ancestry(parents)
+                  ROLE_DETAIL="NAMED_REPEAT";need(optional_mark(p)==m and role_predicate(p,m)==state)
+              ROLE_ORDINAL=-1;ROLE_DETAIL="UNASSESSED"
               return [{"role":role,"state":state,"bodyBytes":None if fd is None else m[6],
                        "bodySHA256":pin,"shape":None if first is None else body_shape(first)}
                       for role,_,_,m,state,fd,pin,first in rows],total
@@ -422,6 +428,7 @@ jobs:
               if not repeat:rows=None
               r={"state":"OBSERVED_FIXED_METADATA" if rows is not None else "HOLD",
                  "phase":"complete" if rows is not None else PHASE,"roles":rows,
+                 "roleOrdinal":ROLE_ORDINAL,"roleDetail":ROLE_DETAIL,
                  "stockFiles":None if stock is None else len(stock),
                  "stockBytes":None if stock is None else sum(m[0][6] for m in stock.values()),
                  "candidateBytes":None if rows is None else total,"stockRepeat":repeat,"knownLocalClose":known,
