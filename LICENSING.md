@@ -563,3 +563,16 @@ stock census is inert metadata only, not compiler or probe execution, Security3
 activation, scanner qualification, release or retail/commercial rights. Exact
 installed toolchain and runtime terms and actual loader/compilation closure
 remain separate qualifications.
+
+### Original synthetic RTF semantic-property parity witness
+
+`tools/native_qualification/observe_stock_sdk_property_pure.ps1` and
+`.github/workflows/msix-stock-sdk-property-pure.yml` are original first-party
+nonshipping source for bounded authored synthetic RTF lexical and property
+census parity. The fixed 22 comparison hashes cover generated test fixtures,
+not installed or publisher license documents. The witness uses the previously
+admitted stock PowerShell/C# helper route only, with no SDK registry/file/tool
+access, rendering, field execution, licensing or purchase action. The original
+Flitz project license applies to these original authored materials only. No
+ownership, commercial-use or redistribution rights in Microsoft SDK, RTF
+specification or other supplier components are asserted or granted here.
