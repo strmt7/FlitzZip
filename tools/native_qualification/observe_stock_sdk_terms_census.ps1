@@ -3003,7 +3003,7 @@ function Get-ExactLicensePropertyCensus([byte[]]$Body,$Context) {
     return ,$properties
 }
 
-function Get-ExactLicensePropertyCauses([byte[]]$Body,$PriorProperties) {
+function Get-ExactLicensePropertyCause([byte[]]$Body,$PriorProperties) {
     $script:CausalPredicate='EXACT_PRIOR_PROPERTY_RECEIPT'
     Assert-PriorPropertyReceipt $PriorProperties
     $script:CausalPredicate='SCAN_HOLD'
@@ -3080,7 +3080,7 @@ function Invoke-InstalledLicenseCensus {
             $script:Phase = 'installed-license-semantic-property-census'
             $propertyCandidate=Get-ExactLicensePropertyCensus $body $contextCandidate
             $script:Phase = 'installed-license-causal-property-census'
-            $causalCandidate=Get-ExactLicensePropertyCauses $body $propertyCandidate
+            $causalCandidate=Get-ExactLicensePropertyCause $body $propertyCandidate
         } finally {
             if ($null -ne $body) { [Array]::Clear($body,0,$body.Length) }
             try {
