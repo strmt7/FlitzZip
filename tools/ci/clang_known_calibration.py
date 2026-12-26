@@ -518,10 +518,20 @@ def command(args, work, env, label, deadline):
 PULSE_REPO = "strmt7/FlitzZip"
 PULSE_BEFORE = "8586407cdc97fe580475c99a68600aaafb2a05a7"
 PULSE_BEFORE_TREE = "8a89f83bd65242c13642078c6b0eef14ef43ac7b"
-SHARD_PULSE_BEFORE = "a311595e36991aaee4953e73f845cd9eb7d1c407"
-SHARD_PULSE_BEFORE_TREE = "c41e20c77109c55b0b7db1c6998321f5c9c05889"
+SHARD_PULSE_BEFORE = "ae470edbdebb8a4d9ace503b20925437d893f7d0"
+SHARD_PULSE_BEFORE_TREE = "dec3bddd9de00b250ce3c2d74c9c200f8566cbd5"
 PULSE_PATHS = (
     ".github/workflows/clang-zip-linux-cpu.yml",
+    "tools/ci/clang_known_calibration.py",
+    "tools/ci/clang_zip_linux_cpu.py",
+    "tools/ci/test_clang_zip_cpu.py",
+)
+SHARD_PULSE_PATHS = (
+    ".github/workflows/clang-zip-linux-cpu.yml",
+    "LICENSING.md",
+    "src/cli/argument_text.hpp",
+    "src/cli/main.cpp",
+    "tests/cpp/test_cli_statistics.cpp",
     "tools/ci/clang_known_calibration.py",
     "tools/ci/clang_zip_linux_cpu.py",
     "tools/ci/test_clang_zip_cpu.py",
@@ -661,7 +671,17 @@ def pulse_header(raw):
     return rows[0][5:].decode("ascii"), parents
 
 
-def pulse_join(current, previous, head, before, previous_tree, changed, current_native, previous_native):
+def pulse_join(
+    current,
+    previous,
+    head,
+    before,
+    previous_tree,
+    changed,
+    current_native,
+    previous_native,
+    expected_paths=PULSE_PATHS,
+):
     need(
         type(current_native) is dict
         and type(previous_native) is dict
@@ -678,9 +698,10 @@ def pulse_join(current, previous, head, before, previous_tree, changed, current_
         "pulse changed roster",
     )
     paths = changed[:-1].split(b"\0")
-    expected = [p.encode("ascii") for p in PULSE_PATHS]
+    need(expected_paths in (PULSE_PATHS, SHARD_PULSE_PATHS), "pulse changed roster")
+    expected = [p.encode("ascii") for p in expected_paths]
     need(len(paths) == len(set(paths)) == len(expected) and sorted(paths) == expected, "pulse changed roster")
-    return {"head": head, "before": before, "tree": tree, "before_tree": old_tree, "changed": list(PULSE_PATHS)}
+    return {"head": head, "before": before, "tree": tree, "before_tree": old_tree, "changed": list(expected_paths)}
 
 
 def pulse_stamp(info):
@@ -909,7 +930,18 @@ def pulse_admission(environment, workspace, temporary, head):
     )
     current_native = pulse_commit_observation(current, current_id[:-1].decode("ascii"))
     previous_native = pulse_commit_observation(previous, previous_id[:-1].decode("ascii"))
-    result = pulse_join(current, previous, head, before, before_tree, changed, current_native, previous_native)
+    expected_paths = PULSE_PATHS if selection == "off" else SHARD_PULSE_PATHS
+    result = pulse_join(
+        current,
+        previous,
+        head,
+        before,
+        before_tree,
+        changed,
+        current_native,
+        previous_native,
+        expected_paths,
+    )
     need(
         pulse_read(event, PULSE_CAP) == (event_raw, event_stamp)
         and pulse_git_pin(git) == git_pin

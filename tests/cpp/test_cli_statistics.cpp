@@ -1,3 +1,4 @@
+#include "cli/argument_text.hpp"
 #include "cli/statistics_output.hpp"
 #include "cli/usage_output.hpp"
 #include "cli/memory_benchmark.hpp"
@@ -11,6 +12,7 @@
 #include <locale>
 #include <map>
 #include <sstream>
+#include <string_view>
 
 namespace {
 
@@ -407,5 +409,67 @@ TEST_CASE(cli_archive_topics_point_to_current_format_capabilities) {
         REQUIRE_TRUE(text.find("formats --operations") != std::string::npos);
         REQUIRE_TRUE(text.find(capabilities[i]) != std::string::npos);
         REQUIRE_TRUE(text.find("[--]") != std::string::npos);
+    }
+}
+
+// Purpose: Preserve all admitted native narrow argument bytes, not just archive member path text.
+// Inputs: Exact independently authored scalar boundary and whole-argument byte vectors.
+// Outputs: Returns unchanged bytes including empty, separators, ASCII controls and valid non-BMP scalars.
+TEST_CASE(cli_engineering_utf8_argument_preserves_exact_bytes) {
+    constexpr std::array<std::string_view, 12> admitted{"",
+                                                        "--literal",
+                                                        "path with spaces",
+                                                        "\x7F",
+                                                        "\xC2\x80",
+                                                        "\xDF\xBF",
+                                                        "\xE0\xA0\x80",
+                                                        "\xED\x9F\xBF",
+                                                        "\xEE\x80\x80",
+                                                        "\xEF\xBF\xBF",
+                                                        "\xF0\x90\x80\x80",
+                                                        "\xF4\x8F\xBF\xBF"};
+    for (const auto argument : admitted) {
+        REQUIRE_EQ(flitzzip::cli::encode_utf8_cli_argument(argument), argument);
+    }
+    for (unsigned value = 1U; value < 0x80U; ++value) {
+        const char ascii = static_cast<char>(value);
+        const std::string_view argument(&ascii, 1);
+        REQUIRE_EQ(flitzzip::cli::encode_utf8_cli_argument(argument), argument);
+    }
+    constexpr std::string_view mixed = "\xCE\xB1/\xF0\x9F\x98\x80";
+    REQUIRE_EQ(flitzzip::cli::encode_utf8_cli_argument(mixed), mixed);
+}
+
+// Purpose: Refuse malformed command-line text without replacement or truncated NUL acceptance.
+// Inputs: Invalid continuation, overlong, surrogate, out-of-range and truncated sequences plus embedded NUL.
+// Outputs: Each exact invalid vector fails with the same stable command-line Unicode diagnostic.
+TEST_CASE(cli_engineering_utf8_argument_rejects_malformed_bytes) {
+    constexpr std::array<std::string_view, 18> refused{std::string_view("a\0b", 3),
+                                                       "\x80",
+                                                       "\xC0\x80",
+                                                       "\xC0\xAF",
+                                                       "\xC1\xBF",
+                                                       "\xC2",
+                                                       "\xC2\x41",
+                                                       "\xE0\x9F\xBF",
+                                                       "\xED\xA0\x80",
+                                                       "\xED\xBF\xBF",
+                                                       "\xE2\x82",
+                                                       "\xF0\x8F\xBF\xBF",
+                                                       "\xF4\x90\x80\x80",
+                                                       "\xF5\x80\x80\x80",
+                                                       "\xFF",
+                                                       "\xF8\x88\x80\x80\x80",
+                                                       "\xF0\x90\x80",
+                                                       "\xF0\x90\x41\x80"};
+    for (const auto argument : refused) {
+        bool rejected = false;
+        try {
+            (void)flitzzip::cli::encode_utf8_cli_argument(argument);
+        } catch (const flitzzip::ArchiveError& error) {
+            rejected = true;
+            REQUIRE_EQ(std::string_view(error.what()), "command-line argument contains invalid Unicode");
+        }
+        REQUIRE_TRUE(rejected);
     }
 }

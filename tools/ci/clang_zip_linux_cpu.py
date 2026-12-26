@@ -56,7 +56,7 @@ GIT = Path("/usr/bin/git")
 GCC_ROOTS = (Path("/usr/include"), Path("/usr/lib/gcc/x86_64-linux-gnu"))
 PHASE = "host"
 SHARD_SELECTION = "shard00"
-SHARD_GEOMETRY = (14, 13, 272, 270, 791, 18)
+SHARD_GEOMETRY = (14, 13, 272, 270, 793, 18)
 SHARD_INDICES = tuple(range(17))
 ANALYSIS_PREDICATES = (
     "shard-geometry",
@@ -1142,6 +1142,14 @@ def analysis_budget(root, reserve, temporary):
     return total, entries
 
 
+def partial_finding_route(row):
+    # The caller admits these fields only after the producer/location join.
+    fields = {key: row[key] for key in ("unit", "result", "rule", "path", "line", "column")}
+    return "CLANG_ZIP_CPU_FIRST_PARTY_PARTIAL repository_coverage=UNASSESSED " + json.dumps(
+        fields, sort_keys=True, separators=(",", ":"), ensure_ascii=True
+    )
+
+
 def analyze_all(
     configuration, reports, source, generated, llvm_root, llvm_files, banner, env, dep, sarif, indices=None
 ):
@@ -1259,16 +1267,17 @@ def analyze_all(
                 need(type(rule) is str and re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", rule))
                 first_party_total += 1
                 if len(routes) < 256:
-                    routes.append(
-                        {
-                            "unit": i,
-                            "result": ordinal,
-                            "rule": rule,
-                            "path": path,
-                            "line": region["startLine"],
-                            "column": region["startColumn"],
-                        }
-                    )
+                    route = {
+                        "unit": i,
+                        "result": ordinal,
+                        "rule": rule,
+                        "path": path,
+                        "line": region["startLine"],
+                        "column": region["startColumn"],
+                    }
+                    routes.append(route)
+                    if fixed_shard:
+                        print(partial_finding_route(route), flush=True)
         print(
             f"CLANG_ZIP_CPU_UNIT state={state} ordinal={i} selected={len(rows)} findings={summary['findings']}",
             flush=True,
