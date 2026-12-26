@@ -430,10 +430,29 @@ function Read-ProbeArchive([byte[]]$b,[string[]]$required){
                 # Resolve documented name semantics and require the identical
                 # declared source symbol and named DLL export (not ordinal).
                 if($symbol.value -cin $required -or ($null -ne $effective -and $effective -cin $required)){
-                    Assert-ProbePredicate ($importType -eq 0 -and $nameType -cin @(1,2,3,4) -and
+                    $exactRequired=($importType -eq 0 -and $nameType -cin @(1,2,3,4) -and
                         $symbol.value -cin $required -and $effective -ceq $symbol.value -and
                         [string]::Equals($module.value,'Cabinet.dll',[StringComparison]::OrdinalIgnoreCase) -and
-                        !$hits.ContainsKey($symbol.value)) 'exact unique required Cabinet CODE named short import'
+                        !$hits.ContainsKey($symbol.value))
+                    if(!$exactRequired -and $script:result.phase -ceq 'held-Cabinet-import-archive'){
+                        # Only the actual first failing required-member predicate is
+                        # diagnosed. No raw symbol, module, member body or path escapes.
+                        $symbolOrdinal=-1;$effectiveOrdinal=-1
+                        for($requiredOrdinal=0;$requiredOrdinal -lt $required.Count;$requiredOrdinal++){
+                            if($symbol.value -ceq $required[$requiredOrdinal]){$symbolOrdinal=$requiredOrdinal}
+                            if($null -ne $effective -and $effective -ceq $required[$requiredOrdinal]){
+                                $effectiveOrdinal=$requiredOrdinal
+                            }
+                        }
+                        $script:result.archiveRequiredFailure=[ordered]@{
+                            memberOrdinal=$memberCount;importType=$importType;nameType=$nameType;hintOrOrdinal=$ordinalOrHint;
+                            sourceRequiredOrdinal=$symbolOrdinal;effectiveRequiredOrdinal=$effectiveOrdinal;
+                            code=($importType -eq 0);named=($nameType -cin @(1,2,3,4));
+                            requiredSource=($symbol.value -cin $required);identity=($effective -ceq $symbol.value);
+                            cabinetModule=[string]::Equals($module.value,'Cabinet.dll',[StringComparison]::OrdinalIgnoreCase);
+                            unique=(!$hits.ContainsKey($symbol.value))}
+                    }
+                    Assert-ProbePredicate $exactRequired 'exact unique required Cabinet CODE named short import'
                     $slice=[byte[]]::new([int]$size);[Array]::Copy($b,[int]$payload,$slice,0,$slice.Length)
                     $hits.Add($symbol.value,[ordered]@{name=$symbol.value;ordinal=$memberCount;offset=$payload;bytes=$size;
                         sha256=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($slice)).ToLowerInvariant();
@@ -700,7 +719,7 @@ $required=[string[]]@('CreateCompressor','SetCompressorInformation','QueryCompre
 $result=[ordered]@{schema='FLITZ_ZIP_LZMS_STOCK_CABINET_METADATA_R1';status='HOLD';phase='host';source=$env:GITHUB_SHA;
     image=$env:ImageVersion;predicate=$null;accessRole=$null;deniedAccess=$null;postFailure=$null;
     directories=@();nonEffectiveCreatorOwner=@();nonEffectiveCreatorOwnerRepeated=0;roles=@();
-    archiveControls=$null;exportControls=$null;header=$null;archive=$null;cabinet=$null;
+    archiveControls=$null;exportControls=$null;header=$null;archive=$null;archiveRequiredFailure=$null;cabinet=$null;
     reservedBytes=0;observedBytes=0;compile='NO';link='NO';cabinetLoadByActor='NO';preexistingCabinetModule='UNASSESSED';
     nativeComparator='NO';CMake='NO';dependencyAcquisition='NO';signaturePolicy='ORDINARY_ONLINE_CHAIN';
     artifactUpload='NO';userData='NO';shipping='NO';ESD='UNASSESSED';rights='UNASSESSED';
