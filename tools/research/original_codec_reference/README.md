@@ -57,5 +57,4 @@ four explicit fixed-cohort runs and four invalid-argument refusals. All expected
 byte-for-byte across the two profiles. The separate standalone CMake/CTest execution remains
 unassessed here; no local CMake tool was available in that direct regression.
 
-
 These experiments use no new supplier codec, model or external training-data dependency. Published test/source identity does not establish product or release qualification. First-published owner-owned original expression is scoped only by the separate notice in [LICENSING.md](../../../LICENSING.md). No existing product dependency, application license, independent grant, method ID, CMake target or release policy changes here.

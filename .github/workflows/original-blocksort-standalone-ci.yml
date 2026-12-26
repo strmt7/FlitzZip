@@ -1,0 +1,322 @@
+name: original-blocksort-standalone-ci
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/original-blocksort-standalone-ci.yml
+      - tools/research/original_codec_reference/blocksort_group.hpp
+      - tools/research/original_codec_reference/blocksort_group_tests.cpp
+      - tools/research/original_codec_reference/blocksort_reference_tests.cpp
+      - tools/research/original_codec_reference/rank_remap_group_tests.cpp
+      - tools/research/original_codec_reference/blocksort_reference.hpp
+      - tools/research/original_codec_reference/lexical_split_reference_tests.cpp
+      - tools/research/original_codec_reference/rank_remap_group.hpp
+      - tools/research/original_codec_reference/lexical_split_reference.hpp
+      - tools/research/original_codec_reference/phrase_frame.hpp
+      - tools/research/original_codec_reference/primitives.hpp
+      - tools/research/original_codec_reference/shared_lexical_reference.hpp
+      - tools/research/original_codec_reference/CMakeLists.txt
+      - tools/research/original_codec_reference/direct_atom_reference.hpp
+      - tools/research/original_codec_reference/direct_context_reference.hpp
+      - tools/research/original_codec_reference/lexical_substitution_reference.hpp
+      - tools/research/original_codec_reference/original_rans_reference.hpp
+      - src/core/rans_block.cpp
+      - src/core/rans_block.hpp
+      - src/core/byte_region.hpp
+      - src/core/resource_limits.hpp
+      - src/core/result.hpp
+      - tools/cmake_toolchain.ps1
+      - tools/cmake-toolchain.sha256
+      - .gitattributes
+
+permissions:
+  contents: read
+
+concurrency:
+  group: original-blocksort-standalone-ci
+  cancel-in-progress: false
+
+jobs:
+  standalone-four:
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'strmt7/FlitzZip' &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      toJSON(github.event.repository.private) == 'false' &&
+      toJSON(github.event.forced) == 'false' &&
+      toJSON(github.event.deleted) == 'false' &&
+      github.event.after == github.sha &&
+      github.run_attempt == '1' &&
+      github.workflow_sha == github.sha
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env:
+      REPOSITORY_PRIVATE: ${{ toJSON(github.event.repository.private) }}
+      PUSH_FORCED: ${{ toJSON(github.event.forced) }}
+      PUSH_DELETED: ${{ toJSON(github.event.deleted) }}
+      PUSH_AFTER: ${{ github.event.after }}
+    steps:
+      - name: Checkout exact own-main research source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+          lfs: false
+          submodules: false
+      - name: Build original standalone and run exactly four synthetic tests
+        shell: pwsh
+        run: |
+          Microsoft.PowerShell.Core\Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          function Assert-Gate([bool]$Condition) {
+              if (!$Condition) { throw [InvalidOperationException]::new('fixed standalone qualification HOLD') }
+          }
+          function Assert-Ordinary([string]$Path, [bool]$Directory) {
+              Assert-Gate ([IO.Path]::IsPathFullyQualified($Path) -and [IO.Path]::GetFullPath($Path) -ceq $Path)
+              $a = [IO.File]::GetAttributes($Path)
+              Assert-Gate (($a -band [IO.FileAttributes]::ReparsePoint) -eq 0 -and
+                  (($a -band [IO.FileAttributes]::Directory) -ne 0) -eq $Directory)
+              $parent = [IO.Directory]::GetParent($Path)
+              while ($null -ne $parent) {
+                  $a = [IO.File]::GetAttributes($parent.FullName)
+                  Assert-Gate (($a -band [IO.FileAttributes]::Directory) -ne 0 -and
+                      ($a -band [IO.FileAttributes]::ReparsePoint) -eq 0)
+                  $parent = $parent.Parent
+              }
+          }
+          function Get-PrivateStamp([string]$Path) {
+              Assert-Ordinary $Path $false
+              $f = [IO.FileInfo]::new($Path)
+              Assert-Gate $f.Exists
+              return ('{0}|{1}|{2}|{3}' -f $f.Length,$f.CreationTimeUtc.Ticks,$f.LastWriteTimeUtc.Ticks,[int]$f.Attributes)
+          }
+          function Get-HeldDigest([IO.FileStream]$Stream, [int64]$Length) {
+              Assert-Gate ($Length -gt 0 -and $Length -le 512MB -and $Stream.Length -eq $Length)
+              $Stream.Position = 0
+              $digest = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($Stream)).ToLowerInvariant()
+              Assert-Gate ($Stream.ReadByte() -eq -1 -and $Stream.Length -eq $Length)
+              return $digest
+          }
+          function Open-Held([string]$Path, [string]$Role, [int64]$Length, [string]$SHA,
+                             [int64]$AltLength, [string]$AltSHA, [bool]$Observe) {
+              $stamp = Get-PrivateStamp $Path
+              $stream = [IO.File]::Open($Path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+              try {
+                  $n = $stream.Length
+                  $digest = Get-HeldDigest $stream $n
+                  Assert-Gate ($Observe -or ($n -eq $Length -and $digest -ceq $SHA) -or
+                      ($n -eq $AltLength -and $digest -ceq $AltSHA))
+                  Assert-Gate ((Get-PrivateStamp $Path) -ceq $stamp)
+                  return [pscustomobject]@{role=$Role;path=$Path;stream=$stream;length=$n;sha=$digest;stamp=$stamp}
+              } catch {
+                  $stream.Dispose()
+                  throw
+              }
+          }
+          function Assert-Held($Row) {
+              Assert-Gate ((Get-PrivateStamp $Row.path) -ceq $Row.stamp -and
+                  (Get-HeldDigest $Row.stream $Row.length) -ceq $Row.sha)
+          }
+          function Assert-X64Exe($Row) {
+              Assert-Gate ($Row.length -ge 90)
+              $s = $Row.stream
+              [byte[]]$dos = [byte[]]::new(64)
+              $s.Position = 0
+              $s.ReadExactly($dos,0,$dos.Length)
+              $pe = [int64][BitConverter]::ToUInt32($dos,60)
+              Assert-Gate ($dos[0] -eq 0x4d -and $dos[1] -eq 0x5a -and $pe -ge 64 -and $pe -le ($Row.length - 26))
+              [byte[]]$header = [byte[]]::new(26)
+              $s.Position = $pe
+              $s.ReadExactly($header,0,$header.Length)
+              $flags = [BitConverter]::ToUInt16($header,22)
+              Assert-Gate ([BitConverter]::ToUInt32($header,0) -eq 0x4550 -and
+                  [BitConverter]::ToUInt16($header,4) -eq 0x8664 -and ($flags -band 2) -ne 0 -and
+                  ($flags -band 0x2000) -eq 0 -and [BitConverter]::ToUInt16($header,24) -eq 0x20b)
+          }
+          function Assert-PostCapture([object[]]$Lines) {
+              # Post-capture bounds for fixed CTest reports; no hard process-tree or preallocation claim.
+              Assert-Gate ($Lines.Count -gt 0 -and $Lines.Count -le 1024)
+              foreach ($line in $Lines) { Assert-Gate ($line -is [string] -and $line.Length -le 8192) }
+          }
+          $held = [Collections.Generic.List[object]]::new()
+          $phase = 'host-event'
+          try {
+              Assert-Gate ($IsWindows -and [Environment]::Is64BitProcess -and $PSVersionTable.PSEdition -ceq 'Core' -and
+                  [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -eq
+                      [Runtime.InteropServices.Architecture]::X64)
+              Assert-Gate ($env:GITHUB_REPOSITORY -ceq 'strmt7/FlitzZip' -and $env:GITHUB_EVENT_NAME -ceq 'push' -and
+                  $env:GITHUB_ACTOR -ceq 'strmt7' -and $env:GITHUB_TRIGGERING_ACTOR -ceq 'strmt7' -and
+                  $env:GITHUB_REF -ceq 'refs/heads/main' -and $env:REPOSITORY_PRIVATE -ceq 'false' -and
+                  $env:GITHUB_RUN_ATTEMPT -ceq '1' -and $env:PUSH_FORCED -ceq 'false' -and $env:PUSH_DELETED -ceq 'false' -and
+                  $env:RUNNER_ENVIRONMENT -ceq 'github-hosted' -and $env:RUNNER_OS -ceq 'Windows' -and
+                  $env:RUNNER_ARCH -ceq 'X64' -and $env:GITHUB_SHA -cmatch '^[0-9a-f]{40}$' -and
+                  $env:GITHUB_RUN_ID -cmatch '^[0-9]{1,20}$' -and $env:GITHUB_WORKFLOW_SHA -ceq $env:GITHUB_SHA -and
+                  $env:PUSH_AFTER -ceq $env:GITHUB_SHA -and
+                  $env:GITHUB_WORKFLOW_REF -ceq 'strmt7/FlitzZip/.github/workflows/original-blocksort-standalone-ci.yml@refs/heads/main')
+              $repo = [IO.Path]::GetFullPath($env:GITHUB_WORKSPACE).TrimEnd('\')
+              $temp = [IO.Path]::GetFullPath($env:RUNNER_TEMP).TrimEnd('\')
+              Assert-Ordinary $repo $true
+              Assert-Ordinary $temp $true
+              $head = [IO.Path]::Combine($repo,'.git\HEAD')
+              $phase = 'checkout-source'
+              Assert-Ordinary $head $false
+              Assert-Gate ([IO.FileInfo]::new($head).Length -cin @(41,42))
+              $headRow = Open-Held $head 'detached-head' 0 '' 0 '' $true
+              $held.Add($headRow)
+              Assert-Gate ($headRow.length -cin @(41,42))
+              [byte[]]$headBytes = [byte[]]::new([int]$headRow.length)
+              $headRow.stream.Position = 0
+              $headRow.stream.ReadExactly($headBytes,0,$headBytes.Length)
+              Assert-Gate ($headRow.stream.ReadByte() -eq -1)
+              $headText = [Text.UTF8Encoding]::new($false,$true).GetString($headBytes)
+              Assert-Gate ($headText -ceq ($env:GITHUB_SHA+[char]10) -or
+                  $headText -ceq ($env:GITHUB_SHA+[char]13+[char]10))
+              $roster = @(
+              @{role='tools/research/original_codec_reference/blocksort_group.hpp';length=10385;sha='c4c8d94328b174647eedc6092a7f53c964a8ac0d3697a2c73c326bf975741464';altLength=10385;altSha='c4c8d94328b174647eedc6092a7f53c964a8ac0d3697a2c73c326bf975741464'}
+              @{role='tools/research/original_codec_reference/blocksort_group_tests.cpp';length=13083;sha='5fc0794801cff0e8ef093939a2a4867cc1d72dec82e9eeeeb2df002dd086f30e';altLength=13083;altSha='5fc0794801cff0e8ef093939a2a4867cc1d72dec82e9eeeeb2df002dd086f30e'}
+              @{role='tools/research/original_codec_reference/blocksort_reference_tests.cpp';length=5112;sha='14a62ff147cb371d828f331b2127cfa2121634edcd227abcdb4f9a227bde6f67';altLength=5112;altSha='14a62ff147cb371d828f331b2127cfa2121634edcd227abcdb4f9a227bde6f67'}
+              @{role='tools/research/original_codec_reference/rank_remap_group_tests.cpp';length=12546;sha='83cbc09cd343fcb5ba9c1b84029ac8fe912ddd98e5fae8f7f6e6c740c78fd0fb';altLength=12546;altSha='83cbc09cd343fcb5ba9c1b84029ac8fe912ddd98e5fae8f7f6e6c740c78fd0fb'}
+              @{role='tools/research/original_codec_reference/blocksort_reference.hpp';length=6668;sha='51fc73086016dfdea3916b37c68f63ce1adbfe00c4579c2229407b1ddd4a8e83';altLength=6668;altSha='51fc73086016dfdea3916b37c68f63ce1adbfe00c4579c2229407b1ddd4a8e83'}
+              @{role='tools/research/original_codec_reference/lexical_split_reference_tests.cpp';length=12820;sha='7c56b0bb45965a5f90c386cd8d0ec96eef03ca1ecda97271bf9f49180ee2df94';altLength=12820;altSha='7c56b0bb45965a5f90c386cd8d0ec96eef03ca1ecda97271bf9f49180ee2df94'}
+              @{role='tools/research/original_codec_reference/rank_remap_group.hpp';length=12138;sha='bd317f2b86e59f3ff3b625b1285c38395447f87071028250a243d350d917287a';altLength=12138;altSha='bd317f2b86e59f3ff3b625b1285c38395447f87071028250a243d350d917287a'}
+              @{role='tools/research/original_codec_reference/lexical_split_reference.hpp';length=15045;sha='19115d0d0d5fa721629f58ba94b6105e814863a70a505cefbaf53394c589723f';altLength=15045;altSha='19115d0d0d5fa721629f58ba94b6105e814863a70a505cefbaf53394c589723f'}
+              @{role='tools/research/original_codec_reference/phrase_frame.hpp';length=9211;sha='93295e817d3d0d6da67934bf890f110e750345e7abbe6652297ccc898075b9b7';altLength=9211;altSha='93295e817d3d0d6da67934bf890f110e750345e7abbe6652297ccc898075b9b7'}
+              @{role='tools/research/original_codec_reference/primitives.hpp';length=9126;sha='8e3a490ee31f9373a2543d124b0dcf6850e41fea5d68532fb0631b4c9b30e04f';altLength=9126;altSha='8e3a490ee31f9373a2543d124b0dcf6850e41fea5d68532fb0631b4c9b30e04f'}
+              @{role='tools/research/original_codec_reference/shared_lexical_reference.hpp';length=14524;sha='39d558b67d8353c8f2bc1fe74779d247a9ef35a203e0d7a3a99f30b8308a6a36';altLength=14524;altSha='39d558b67d8353c8f2bc1fe74779d247a9ef35a203e0d7a3a99f30b8308a6a36'}
+              @{role='tools/research/original_codec_reference/CMakeLists.txt';length=2172;sha='c42ef340dfd53599b1cef2a727547335f1954782abb5010f253993373f358f1d';altLength=2172;altSha='c42ef340dfd53599b1cef2a727547335f1954782abb5010f253993373f358f1d'}
+              @{role='tools/research/original_codec_reference/direct_atom_reference.hpp';length=8714;sha='56e175aec5ed6ffb9a4501bfcb2f854feefbea18db415cbcdee1b8853737fca9';altLength=8714;altSha='56e175aec5ed6ffb9a4501bfcb2f854feefbea18db415cbcdee1b8853737fca9'}
+              @{role='tools/research/original_codec_reference/direct_context_reference.hpp';length=7192;sha='d1042a9bc9eb06d1263a5075c82c2664ea68e8b3a8106da51cf534e078862e9e';altLength=7192;altSha='d1042a9bc9eb06d1263a5075c82c2664ea68e8b3a8106da51cf534e078862e9e'}
+              @{role='tools/research/original_codec_reference/lexical_substitution_reference.hpp';length=12666;sha='a630d94f5bf3dc7effd4fb72dc0921ba2fe773f29270ba7fdcca702e92884acf';altLength=12666;altSha='a630d94f5bf3dc7effd4fb72dc0921ba2fe773f29270ba7fdcca702e92884acf'}
+              @{role='tools/research/original_codec_reference/original_rans_reference.hpp';length=11770;sha='1d9c68c241e05fe55adf8447e3ff6f84c02fb396babc777dca5c7fb2a5d89e49';altLength=11770;altSha='1d9c68c241e05fe55adf8447e3ff6f84c02fb396babc777dca5c7fb2a5d89e49'}
+              @{role='src/core/rans_block.cpp';length=10641;sha='7418d558a861d4845f14882df40690a3d99c31f4f29c99fc3f1ef6a9b245cdcf';altLength=10641;altSha='7418d558a861d4845f14882df40690a3d99c31f4f29c99fc3f1ef6a9b245cdcf'}
+              @{role='src/core/rans_block.hpp';length=3463;sha='7361fb388d71914189ae729e5621087b8c3658a0d908c2395985764104f6b035';altLength=3463;altSha='7361fb388d71914189ae729e5621087b8c3658a0d908c2395985764104f6b035'}
+              @{role='src/core/byte_region.hpp';length=778;sha='fcd1039b2bc38f979ff0a820c69b9132158b22cd3d6ad164d1d61b936853abc5';altLength=778;altSha='fcd1039b2bc38f979ff0a820c69b9132158b22cd3d6ad164d1d61b936853abc5'}
+              @{role='src/core/resource_limits.hpp';length=3025;sha='97a33a9222f131bfab0e88d304c0375e6b66e7208bb3c316694941ae0854ddd7';altLength=3025;altSha='97a33a9222f131bfab0e88d304c0375e6b66e7208bb3c316694941ae0854ddd7'}
+              @{role='src/core/result.hpp';length=1417;sha='6a748a3fd425bebcf034eb02d667e5b8079f781b1c2eb7ebbd87bcfefa464b8d';altLength=1417;altSha='6a748a3fd425bebcf034eb02d667e5b8079f781b1c2eb7ebbd87bcfefa464b8d'}
+              @{role='tools/cmake_toolchain.ps1';length=11210;sha='a0d8ad46a7788c31c1755d299a369866fbd3e7153a33f40fa47db39c6b0a4329';altLength=11417;altSha='478cdb0b67cd3e1afc80f52ec33dcbaf5abc806714b81a7216430a20081853e7'}
+              @{role='tools/cmake-toolchain.sha256';length=642;sha='ae7f169833e643818377c2b0d009914ac02a7780823348c10315096af96dc08c';altLength=649;altSha='01805e6ff3732ba0f9c2e2aa48667f9272ba70a7dd88b87126db9fafb052e6c7'}
+              @{role='.gitattributes';length=945;sha='ea6520943faff518c432057cbcfcae01bb3936fba77f83ee38910652b638901f';altLength=945;altSha='ea6520943faff518c432057cbcfcae01bb3936fba77f83ee38910652b638901f'}
+              )
+              Assert-Gate ($roster.Count -eq 24)
+              foreach ($row in $roster) {
+                  $path = [IO.Path]::GetFullPath([IO.Path]::Combine($repo,$row.role.Replace('/','\')))
+                  $held.Add((Open-Held $path $row.role $row.length $row.sha $row.altLength $row.altSha $false))
+              }
+              $phase = 'external-build'
+              $build = [IO.Path]::Combine($temp,('flitz-original-blocksort-'+$env:GITHUB_RUN_ID+'-1'))
+              Assert-Gate (!$build.StartsWith($repo+'\',[StringComparison]::OrdinalIgnoreCase) -and
+                  $build -ine $repo -and ![IO.Directory]::Exists($build) -and ![IO.File]::Exists($build))
+              [void][IO.Directory]::CreateDirectory($build)
+              Assert-Ordinary $build $true
+              Assert-Gate ([IO.Directory]::GetFileSystemEntries($build).Length -eq 0)
+              $source = [IO.Path]::Combine($repo,'tools\research\original_codec_reference')
+              Assert-Ordinary $source $true
+              $phase = 'existing-pinned-cmake'
+              # Same reviewed private CMake 4.5.0 route as existing hosted CPU research.
+              # A cold cache may obtain only the existing hash-pinned Kitware ZIP.
+              . ([IO.Path]::Combine($repo,'tools\cmake_toolchain.ps1'))
+              $cmake = Find-CMake -RepoRoot $repo
+              $expectedCMake = [IO.Path]::Combine($repo,'out\tools\cmake-4.5.0\cmake-4.5.0-windows-x86_64\bin\cmake.exe')
+              Assert-Gate ($cmake -ceq $expectedCMake)
+              $ctest = [IO.Path]::Combine([IO.Path]::GetDirectoryName($cmake),'ctest.exe')
+              $abi = [IO.Path]::Combine([IO.Directory]::GetParent([IO.Path]::GetDirectoryName($cmake)).FullName,
+                  'share\cmake-4.5\Modules\CMakeCompilerABI.h')
+              foreach ($tool in @(
+                  @{path=$cmake;role='cmake';sha='c89a6846728928b703cf93db6028965087b1671e308ebaf3bc267cb6da7ef9f7'},
+                  @{path=$ctest;role='ctest';sha='901e86329409be826725bb72eed363bf15801b71ff03970432d0f9da064413e5'},
+                  @{path=$abi;role='guarded-abi';sha='d53452a8ba090db8ffb22bd4f405e4ed4643a49b3ae538145b8cb127bb57cc69'}
+              )) {
+                  Assert-Ordinary $tool.path $false
+                  $length = [IO.FileInfo]::new($tool.path).Length
+                  $h = Open-Held $tool.path $tool.role $length $tool.sha 0 '' $false
+                  $held.Add($h)
+                  if ($tool.role -cne 'guarded-abi') { Assert-X64Exe $h }
+              }
+              $phase = 'configure-standalone'
+              & $cmake -S $source -B $build -G 'Visual Studio 17 2022' -A x64
+              Assert-Gate ($LASTEXITCODE -eq 0)
+              $cachePath = [IO.Path]::Combine($build,'CMakeCache.txt')
+              $compilerPath = [IO.Path]::Combine($build,'CMakeFiles','4.5.0','CMakeCXXCompiler.cmake')
+              foreach ($path in @($cachePath,$compilerPath)) {
+                  Assert-Ordinary $path $false
+                  $size = [IO.FileInfo]::new($path).Length
+                  Assert-Gate ($size -gt 0 -and $size -le 1MB)
+              }
+              $cacheText = [IO.File]::ReadAllText($cachePath)
+              $compilerText = [IO.File]::ReadAllText($compilerPath)
+              Assert-Gate ($cacheText -cmatch '(?m)^CMAKE_GENERATOR:INTERNAL=Visual Studio 17 2022\r?$' -and
+                  $cacheText -cmatch '(?m)^CMAKE_GENERATOR_PLATFORM:INTERNAL=x64\r?$' -and
+                  $compilerText -cmatch '(?m)^set\(CMAKE_CXX_COMPILER_ID "MSVC"\)\r?$' -and
+                  $compilerText -cmatch '(?m)^set\(CMAKE_CXX_COMPILER_VERSION "19\.44\.35230\.0"\)\r?$')
+              $names = @('blocksort_reference_tests','lexical_split_reference_tests',
+                  'blocksort_group_tests','rank_remap_group_tests')
+              $phase = 'build-four-targets'
+              & $cmake --build $build --config Release --target @names --parallel 2
+              Assert-Gate ($LASTEXITCODE -eq 0)
+              foreach ($name in $names) {
+                  $exe = [IO.Path]::Combine($build,'Release',($name+'.exe'))
+                  $h = Open-Held $exe $name 0 '' 0 '' $true
+                  $held.Add($h)
+                  Assert-X64Exe $h
+              }
+              $phase = 'exact-ctest-inventory'
+              $listing = @(& $ctest --test-dir $build -C Release --show-only=json-v1)
+              Assert-Gate ($LASTEXITCODE -eq 0)
+              Assert-PostCapture $listing
+              $inventory = ($listing -join [char]10) | ConvertFrom-Json -AsHashtable -Depth 64
+              Assert-Gate ($inventory.kind -ceq 'ctestInfo' -and $inventory.version.major -eq 1 -and
+                  $inventory.tests.Count -eq 4)
+              for ($i=0; $i -lt $names.Count; $i++) {
+                  $t = $inventory.tests[$i]
+                  $exe = [IO.Path]::Combine($build,'Release',($names[$i]+'.exe'))
+                  Assert-Gate ($t.name -ceq $names[$i] -and $t.command.Count -eq 1 -and
+                      [IO.Path]::GetFullPath($t.command[0]) -ceq $exe)
+                  $labels = @($t.properties | Where-Object { $_.name -ceq 'LABELS' })
+                  $timeout = @($t.properties | Where-Object { $_.name -ceq 'TIMEOUT' })
+                  Assert-Gate ($labels.Count -eq 1 -and $labels[0].value.Count -eq 2 -and
+                      'research' -cin $labels[0].value -and 'correctness' -cin $labels[0].value -and
+                      $timeout.Count -eq 1 -and $timeout[0].value -eq 300)
+              }
+              $phase = 'four-synthetic-ctest'
+              $output = @(& $ctest --test-dir $build -C Release --output-on-failure --verbose --no-tests=error)
+              $rc = $LASTEXITCODE
+              Assert-PostCapture $output
+              foreach ($line in $output) { $line }
+              Assert-Gate ($rc -eq 0)
+              $markers = @(
+                  '1: FLITZ_CYCLIC_BLOCKSORT_R1 exact_oracle=YES inverse=YES ratio=UNASSESSED product=NO gpu=NO',
+                  '2: TOTAL raw=18129 stock=6173 chosen=5359 wins=9 ties=7 offers=240 old_frame_parity=YES all_offers_cold=YES product=NO gpu=NO timing=NO',
+                  '3: FLITZ_BLOCKSORT_GROUP_R2_SYNTHETIC_ONLY all_offers_cold=YES product=NO gpu=NO timing=NO',
+                  '4: FLITZ_BLOCKSORT_RANK_REMAP_R3_SYNTHETIC_ONLY complete_cold=YES product=NO gpu=NO timing=NO'
+              )
+              foreach ($marker in $markers) {
+                  Assert-Gate (@($output | Where-Object { $_ -ceq $marker }).Count -eq 1)
+              }
+              Assert-Gate (@($output | Where-Object {
+                  $_ -cmatch '^100% tests passed(?:, 0 tests failed)? out of 4$'
+              }).Count -eq 1)
+              $phase = 'complete'
+          } catch {
+              'FLITZ_ORIGINAL_BLOCKSORT_STANDALONE_HOLD phase='+$phase
+              throw
+          } finally {
+              $postFailure = $false
+              foreach ($h in $held) {
+                  try { Assert-Held $h }
+                  catch { $postFailure = $true }
+                  finally { $h.stream.Dispose() }
+              }
+              if ($postFailure) { throw [InvalidOperationException]::new('fixed standalone post-identity HOLD') }
+          }
+          foreach ($name in $names) {
+              $row = @($held | Where-Object { $_.role -ceq $name })
+              Assert-Gate ($row.Count -eq 1)
+              'FLITZ_STANDALONE_EXECUTABLE role='+$name+' bytes='+$row[0].length+' sha256='+$row[0].sha
+          }
+          'FLITZ_ORIGINAL_BLOCKSORT_STANDALONE_CMAKE source='+$env:GITHUB_SHA+
+              ' source_roles=24 held_repeat=YES synthetic_ctest=4 fixed_cohort=NO' +
+              ' product=NO gpu=NO timing=NO install=NO artifact=NO'
