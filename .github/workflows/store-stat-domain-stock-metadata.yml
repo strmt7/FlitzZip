@@ -1,0 +1,278 @@
+name: store-stat-domain-stock-metadata
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/store-stat-domain-stock-metadata.yml
+
+permissions: {}
+concurrency:
+  group: store-stat-domain-stock-metadata
+  cancel-in-progress: false
+
+jobs:
+  observe:
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'strmt7/FlitzZip' &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      toJSON(github.event.repository.private) == 'false' &&
+      toJSON(github.event.forced) == 'false' &&
+      toJSON(github.event.deleted) == 'false' &&
+      github.event.after == github.sha &&
+      github.run_attempt == '1' &&
+      github.workflow_sha == github.sha
+    runs-on: windows-2022
+    timeout-minutes: 8
+    env:
+      REPOSITORY_PRIVATE: ${{ toJSON(github.event.repository.private) }}
+      PUSH_FORCED: ${{ toJSON(github.event.forced) }}
+      PUSH_DELETED: ${{ toJSON(github.event.deleted) }}
+      PUSH_AFTER: ${{ github.event.after }}
+    steps:
+      - name: Observe fixed cached Python file metadata without execution
+        shell: pwsh -NoLogo -NoProfile -NonInteractive -File {0}
+        run: |
+          Microsoft.PowerShell.Core\Set-StrictMode -Version Latest
+          $ErrorActionPreference='Stop'
+          $WarningPreference='Stop'
+          $ProgressPreference='SilentlyContinue'
+          $priorAutoloadVariable=$ExecutionContext.SessionState.PSVariable.Get('PSModuleAutoLoadingPreference')
+          $hadPriorAutoload=$null -ne $priorAutoloadVariable
+          $priorAutoloadValue=if($hadPriorAutoload){$priorAutoloadVariable.Value}else{$null}
+          $PSModuleAutoLoadingPreference='None'
+          $phase='context'
+          $role='NONE'
+          $held=[Collections.Generic.List[object]]::new()
+          $rows=[Collections.Generic.List[object]]::new()
+          $dirRows=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+          $pathStates=[Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+          $outcome=78
+          $result=$null
+          $closeFailure=$false
+          $total=0L
+          $root='C:\hostedtoolcache\windows\Python\3.13.17\x64'
+          $sec=[Security.AccessControl.AccessControlSections]::Owner -bor [Security.AccessControl.AccessControlSections]::Access
+          function Need([bool]$condition) {
+              if(!$condition){throw [InvalidOperationException]::new('fixed cached Python metadata HOLD')}
+          }
+          function Hash-Body([IO.FileStream]$stream,[long]$expected) {
+              Need ($expected -gt 0 -and $expected -le 33554432L -and $stream.Length -eq $expected)
+              $stream.Position=0
+              $sha=[Security.Cryptography.SHA256]::Create()
+              $buffer=[byte[]]::new(65536)
+              try{
+                  $left=$expected
+                  while($left -gt 0){
+                      $amount=[int][Math]::Min([long]$buffer.Length,$left)
+                      $count=$stream.Read($buffer,0,$amount)
+                      Need ($count -gt 0 -and $count -le $amount)
+                      [void]$sha.TransformBlock($buffer,0,$count,$buffer,0)
+                      $left-=$count
+                  }
+                  Need ($stream.Position -eq $expected -and $stream.ReadByte() -eq -1 -and $stream.Length -eq $expected)
+                  [void]$sha.TransformFinalBlock([byte[]]::new(0),0,0)
+                  return [Convert]::ToHexString($sha.Hash).ToLowerInvariant()
+              }finally{$sha.Dispose()}
+          }
+          function Mark([string]$path,[bool]$directory) {
+              $item=if($directory){[IO.DirectoryInfo]::new($path)}else{[IO.FileInfo]::new($path)}
+              $item.Refresh()
+              Need ($item.Exists -and ([int]$item.Attributes -band 0x451640) -eq 0 -and
+                  $item.Attributes.HasFlag([IO.FileAttributes]::Directory) -eq $directory -and
+                  [string]::Equals($item.FullName,$path,[StringComparison]::OrdinalIgnoreCase))
+              $acl=[IO.FileSystemAclExtensions]::GetAccessControl($item,$sec)
+              $owner=$acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
+              $trusted=@('S-1-5-18','S-1-5-32-544','S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464')
+              $ownerClass=if($owner -ceq $trusted[0]){'SYSTEM'}elseif($owner -ceq $trusted[1]){'ADMINISTRATORS'}
+                  elseif($owner -ceq $trusted[2]){'TRUSTED_INSTALLER'}elseif($owner -ceq $script:callerSid){'CURRENT'}else{'OTHER'}
+              $rules=$acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])
+              Need ($rules.Count -le 128)
+              $outside=0
+              foreach($rule in $rules) {
+                  if($rule.AccessControlType -eq [Security.AccessControl.AccessControlType]::Allow -and
+                      ([int]$rule.FileSystemRights -band 0x500d0156) -ne 0 -and
+                      $rule.IdentityReference.Value -cnotin $trusted){$outside++}
+              }
+              $aclBody=$acl.GetSecurityDescriptorBinaryForm()
+              $digest=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($aclBody)).ToLowerInvariant()
+              return [ordered]@{
+                  attributes=[int]$item.Attributes; bytes=if($directory){0L}else{$item.Length}
+                  creation=$item.CreationTimeUtc.Ticks; modified=$item.LastWriteTimeUtc.Ticks
+                  owner=$ownerClass; aclSha256=$digest; aclProtected=$acl.AreAccessRulesProtected
+                  accessRules=$rules.Count; outsideTrustedWriteAllow=$outside
+              }
+          }
+          function Same-Mark($a,$b) {
+              foreach($key in @('attributes','bytes','creation','modified','owner','aclSha256','aclProtected',
+                      'accessRules','outsideTrustedWriteAllow')){
+                  if($a[$key] -cne $b[$key]){return $false}
+              }
+              return $true
+          }
+          function Path-Class([string]$path) {
+              Need ([IO.Path]::IsPathFullyQualified($path) -and [IO.Path]::GetFullPath($path) -ceq $path -and
+                  $path.StartsWith($root+'\',[StringComparison]::Ordinal))
+              $chain=[Collections.Generic.List[string]]::new()
+              $parent=[IO.Directory]::GetParent($path)
+              while($null -ne $parent) {
+                  Need ($chain.Count -lt 16)
+                  $chain.Add($parent.FullName);$parent=$parent.Parent
+              }
+              for($i=$chain.Count-1;$i -ge 0;$i--) {
+                  $p=$chain[$i]
+                  try{$attr=[IO.File]::GetAttributes($p)}
+                  catch [IO.DirectoryNotFoundException]{return 'ABSENT_ANCESTOR'}
+                  catch [IO.FileNotFoundException]{return 'ABSENT_ANCESTOR'}
+                  Need (($attr -band [IO.FileAttributes]::Directory) -ne 0 -and
+                      ([int]$attr -band 0x451640) -eq 0)
+                  $m=Mark $p $true
+                  if($dirRows.ContainsKey($p)){Need (Same-Mark $dirRows[$p] $m)}
+                  else{Need ($dirRows.Count -lt 24);$dirRows.Add($p,$m)}
+              }
+              try{$attr=[IO.File]::GetAttributes($path)}
+              catch [IO.FileNotFoundException]{return 'ABSENT_LEAF'}
+              catch [IO.DirectoryNotFoundException]{return 'ABSENT_ANCESTOR'}
+              Need (($attr -band [IO.FileAttributes]::Directory) -eq 0 -and
+                  ([int]$attr -band 0x451640) -eq 0)
+              return 'ORDINARY_FILE'
+          }
+          function Public-Mark($m) {
+              return [ordered]@{owner=$m.owner;aclSha256=$m.aclSha256;aclProtected=$m.aclProtected;
+                  accessRules=$m.accessRules;outsideTrustedWriteAllow=$m.outsideTrustedWriteAllow}
+          }
+          try {
+              Need ($IsWindows -and $PSVersionTable.PSEdition -ceq 'Core' -and [Environment]::Is64BitProcess -and
+                  $env:GITHUB_REPOSITORY -ceq 'strmt7/FlitzZip' -and $env:GITHUB_REF -ceq 'refs/heads/main' -and
+                  $env:GITHUB_EVENT_NAME -ceq 'push' -and $env:GITHUB_ACTOR -ceq 'strmt7' -and
+                  $env:GITHUB_TRIGGERING_ACTOR -ceq 'strmt7' -and $env:GITHUB_RUN_ATTEMPT -ceq '1' -and
+                  $env:REPOSITORY_PRIVATE -ceq 'false' -and $env:PUSH_FORCED -ceq 'false' -and
+                  $env:PUSH_DELETED -ceq 'false' -and $env:PUSH_AFTER -ceq $env:GITHUB_SHA -and
+                  $env:GITHUB_SHA -cmatch '\A[0-9a-f]{40}\z' -and $env:GITHUB_WORKFLOW_SHA -ceq $env:GITHUB_SHA -and
+                  $env:RUNNER_ARCH -ceq 'X64' -and $env:RUNNER_OS -ceq 'Windows')
+              $phase='image'
+              Need ($env:ImageVersion -ceq '20261213.394.1' -and [Environment]::OSVersion.Version.Build -eq 20348 -and
+                  $env:RUNNER_TOOL_CACHE -ceq 'C:\hostedtoolcache\windows')
+              $id=[Security.Principal.WindowsIdentity]::GetCurrent()
+              try{$script:callerSid=$id.User.Value}finally{$id.Dispose()}
+              $phase='volume'
+              $c=[IO.DriveInfo]::new('C:\');$d=[IO.DriveInfo]::new('D:\')
+              Need ($c.IsReady -and $d.IsReady -and $c.DriveFormat -cin @('NTFS','ReFS') -and $d.DriveFormat -cin @('NTFS','ReFS'))
+              $volumes=[ordered]@{C=$c.DriveFormat;D=$d.DriveFormat}
+              $roles=@(
+                  @{role='PYTHON_EXE';relative='python.exe';cap=33554432L;required=$true},
+                  @{role='PYTHON_DLL';relative='python313.dll';cap=33554432L;required=$true},
+                  @{role='PYTHON_ABI_DLL';relative='python3.dll';cap=33554432L;required=$true},
+                  @{role='VCRUNTIME';relative='vcruntime140.dll';cap=16777216L;required=$true},
+                  @{role='VCRUNTIME_1';relative='vcruntime140_1.dll';cap=16777216L;required=$false},
+                  @{role='LICENSE';relative='LICENSE.txt';cap=1048576L;required=$true},
+                  @{role='OS';relative='Lib\os.py';cap=1048576L;required=$true},
+                  @{role='STAT';relative='Lib\stat.py';cap=1048576L;required=$true},
+                  @{role='PATHLIB_INIT';relative='Lib\pathlib\__init__.py';cap=1048576L;required=$true},
+                  @{role='PATHLIB_LOCAL';relative='Lib\pathlib\_local.py';cap=1048576L;required=$true},
+                  @{role='PATHLIB_ABC';relative='Lib\pathlib\_abc.py';cap=1048576L;required=$true},
+                  @{role='JSON_INIT';relative='Lib\json\__init__.py';cap=1048576L;required=$true},
+                  @{role='JSON_ENCODER';relative='Lib\json\encoder.py';cap=1048576L;required=$true},
+                  @{role='JSON_DECODER';relative='Lib\json\decoder.py';cap=1048576L;required=$true},
+                  @{role='JSON_SCANNER';relative='Lib\json\scanner.py';cap=1048576L;required=$true},
+                  @{role='ENCODING_INIT';relative='Lib\encodings\__init__.py';cap=1048576L;required=$true},
+                  @{role='ENCODING_ALIASES';relative='Lib\encodings\aliases.py';cap=1048576L;required=$true},
+                  @{role='ENCODING_UTF8';relative='Lib\encodings\utf_8.py';cap=1048576L;required=$true},
+                  @{role='JSON_NATIVE';relative='DLLs\_json.pyd';cap=16777216L;required=$true}
+              )
+              $version=$null
+              $missing=0
+              foreach($entry in $roles) {
+                  $role=$entry.role;$phase='path'
+                  $path=[IO.Path]::Combine($root,$entry.relative)
+                  $class=Path-Class $path
+                  $pathStates.Add($path,$class)
+                  if($class -cne 'ORDINARY_FILE') {
+                      if($entry.required){$missing++}
+                      $rows.Add([ordered]@{role=$role;state=$class;required=$entry.required})
+                      continue
+                  }
+                  $phase='body'
+                  $before=Mark $path $false
+                  Need ($before.bytes -gt 0 -and $before.bytes -le $entry.cap -and $before.bytes -le (100663296L-$total))
+                  $stream=[IO.File]::Open($path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+                  try {
+                      Need ($stream.Length -eq $before.bytes)
+                      $digest=Hash-Body $stream $before.bytes
+                      Need ($stream.Length -eq $before.bytes -and (Same-Mark $before (Mark $path $false)))
+                      if($role -ceq 'PYTHON_EXE') {
+                          $v=[Diagnostics.FileVersionInfo]::GetVersionInfo($path)
+                          Need ($null -ne $v.ProductVersion -and $null -ne $v.FileVersion -and
+                              $v.ProductVersion.Length -le 64 -and $v.FileVersion.Length -le 64)
+                          $version=[ordered]@{product31317=$v.ProductVersion -cmatch '\A3\.13\.17(?:\z|[ .+-])';
+                              file31317=$v.FileVersion -cmatch '\A3\.13\.17(?:\z|[ .+-])';
+                              major=$v.FileMajorPart;minor=$v.FileMinorPart;build=$v.FileBuildPart;revision=$v.FilePrivatePart}
+                      }
+                      $total+=$before.bytes
+                      $held.Add([pscustomobject]@{path=$path;mark=$before;stream=$stream;digest=$digest;role=$role})
+                      $stream=$null
+                      $rows.Add([ordered]@{role=$role;state='OBSERVED_BODY_METADATA_ONLY';required=$entry.required;
+                          bytes=$before.bytes;sha256=$digest;acl=(Public-Mark $before)})
+                  }finally{if($null -ne $stream){$stream.Dispose()}}
+              }
+              $phase='path_override'
+              $overrides=[Collections.Generic.List[object]]::new()
+              foreach($relative in @('python._pth','python313._pth','python313.zip','pyvenv.cfg')){
+                  $role='OVERRIDE'
+                  $path=[IO.Path]::Combine($root,$relative)
+                  $class=Path-Class $path
+                  $pathStates.Add($path,$class)
+                  $overrides.Add([ordered]@{role=$relative;state=$class})
+              }
+              $phase='repeat'
+              foreach($entry in $held) {
+                  $role=$entry.role
+                  Need ($entry.stream.Length -eq $entry.mark.bytes -and (Hash-Body $entry.stream $entry.mark.bytes) -ceq $entry.digest -and
+                      (Same-Mark $entry.mark (Mark $entry.path $false)))
+              }
+              foreach($pair in $pathStates.GetEnumerator()){Need ((Path-Class $pair.Key) -ceq $pair.Value)}
+              Need ($pathStates.Count -eq 23)
+              $dirCount=0;$outsideDir=0;$currentDir=0
+              foreach($pair in $dirRows.GetEnumerator()){
+                  Need (Same-Mark $pair.Value (Mark $pair.Key $true))
+                  $dirCount++
+                  if($pair.Value.outsideTrustedWriteAllow -gt 0){$outsideDir++}
+                  if($pair.Value.owner -cin @('CURRENT','OTHER')){$currentDir++}
+              }
+              $phase='receipt'
+              Need ($rows.Count -eq 19 -and $overrides.Count -eq 4 -and $held.Count -le 19 -and $dirCount -eq $dirRows.Count)
+              $result=[ordered]@{
+                  marker='FLITZ_STORE_STAT_DOMAIN_STOCK_METADATA_R1A';scope='CACHED_FILE_METADATA_ONLY_NO_USE';
+                  image='20261213.394.1';osBuild=20348;architecture='X64';volumeFormats=$volumes;
+                  candidateVersionMetadata=$version;requiredMissing=$missing;roleCount=$rows.Count;heldRoles=$held.Count;
+                  observedBytes=$total;roles=$rows.ToArray();overridePathClasses=$overrides.ToArray();
+                  ancestorCount=$dirCount;ancestorOutsideTrustedWriteAllow=$outsideDir;ancestorCurrentOrOtherOwner=$currentDir;
+                  fullRepeat=$true;fileId='UNASSESSED';effectiveAccess='UNASSESSED';rawAclAceSemantics='UNASSESSED';
+                  authenticode='UNASSESSED';
+                  licenseCorrespondence='UNASSESSED';runtimeClosure='UNASSESSED';runtimeEligible=$false;
+                  pythonExecution=$false;setupAction=$false;download=$false;package=$false;rights='UNASSESSED';successor=$false
+              }
+              $outcome=0
+          }catch{
+              $result=[ordered]@{marker='FLITZ_STORE_STAT_DOMAIN_STOCK_METADATA_R1A_HOLD';phase=$phase;role=$role;
+                  pythonExecution=$false;download=$false;successor=$false}
+          }finally{
+              foreach($entry in $held){try{$entry.stream.Dispose()}catch{$closeFailure=$true}}
+              if($hadPriorAutoload){$PSModuleAutoLoadingPreference=$priorAutoloadValue}
+              else{$ExecutionContext.SessionState.PSVariable.Remove('PSModuleAutoLoadingPreference')}
+          }
+          if($closeFailure){
+              $result=[ordered]@{marker='FLITZ_STORE_STAT_DOMAIN_STOCK_METADATA_R1A_HOLD';phase='close';role='HELD';successor=$false}
+              $outcome=78
+          }
+          $json=[System.Text.Json.JsonSerializer]::Serialize([object]$result,
+              [Collections.Specialized.OrderedDictionary],[System.Text.Json.JsonSerializerOptions]::new())
+          if($json.Length -gt 32768){
+              [Console]::WriteLine('FLITZ_STORE_STAT_DOMAIN_STOCK_METADATA_R1A HOLD phase=receipt-cap successor=NO')
+              exit 78
+          }
+          [Console]::WriteLine($json)
+          if($outcome -ne 0){exit 78}

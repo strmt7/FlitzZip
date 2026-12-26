@@ -717,3 +717,14 @@ Only newly authored, copyrightable first-party expression in the bounded active-
 ### Installed SDK causal property observation (original source only)
 
 The original first-party held structural-cause comparison, corresponding exact prior lexical/context/property joins, and authored controls added in this change are designated under the existing Flitz owner-original notice, limited to newly authored expression. Microsoft SDK documents, stock PowerShell, existing application code, prior grants and third-party notices remain unchanged and outside this designation. This metadata-only observation neither decodes or publishes legal text nor establishes governing terms, visible-text equivalence, SDK redistribution, package readiness, signing, Store eligibility or any right to use or distribute a supplier component. No source body or notice is removed.
+
+### Cached Windows CPython stat-domain metadata (original source only)
+
+The original first-party workflow `.github/workflows/store-stat-domain-stock-metadata.yml`
+observes a fixed, previously identified hosted CPython cache without executing
+Python or acquiring any component. The Flitz Noncommercial Source License 1.0
+applies only to copyrightable original material owned by Efstratios Mitridis in
+this workflow. It does not change any historical grant or third-party notice,
+and confers no rights to CPython, Microsoft components, cached binaries, or
+supplier infrastructure. Metadata and hashes are not runtime eligibility,
+compatibility, legal acceptance, or redistribution authority.
