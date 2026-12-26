@@ -616,6 +616,7 @@ void require_wim_backend(WimReadBackend backend) {
     case WimReadBackend::OriginalClassicUnicodeCandidate:
     case WimReadBackend::OriginalClassicStreamedCandidate:
     case WimReadBackend::OriginalClassicStreamedExtractionCandidate:
+    case WimReadBackend::OriginalClassicStreamedUnicodeCandidate:
 #if defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
         return;
 #else
@@ -715,6 +716,15 @@ int compare_classic_unicode_alias(std::u16string_view left, std::u16string_view 
     return compared - CSTR_EQUAL;
 }
 
+classic_wim::RawMetadataProfile classic_metadata_profile(bool unicode) {
+    return unicode
+               ? classic_wim::RawMetadataProfile{.kind =
+                                                     classic_wim::RawMetadataProfileKind::unicode_names_and_empty_files,
+                                                 .component = classic_unicode_component,
+                                                 .compare = compare_classic_unicode_alias}
+               : classic_wim::RawMetadataProfile{};
+}
+
 ClassicWimSession read_classic_wim(const PinnedSourceFile& source, const ProgressCheckpoint& checkpoint,
                                    WimReadBackend backend) {
     const auto archive = read_classic_wim_source(source, checkpoint);
@@ -733,13 +743,7 @@ ClassicWimSession read_classic_wim(const PinnedSourceFile& source, const Progres
         .path_metadata_bytes = 16U * 1024U * 1024U,
         .output_bytes = kClassicOwnedBytes,
     };
-    const auto profile =
-        backend == WimReadBackend::OriginalClassicUnicodeCandidate
-            ? classic_wim::RawMetadataProfile{.kind =
-                                                  classic_wim::RawMetadataProfileKind::unicode_names_and_empty_files,
-                                              .component = classic_unicode_component,
-                                              .compare = compare_classic_unicode_alias}
-            : classic_wim::RawMetadataProfile{};
+    const auto profile = classic_metadata_profile(backend == WimReadBackend::OriginalClassicUnicodeCandidate);
     ClassicWimSession session;
     try {
         session.image = classic_wim::decode_classic_image_owned(
@@ -783,7 +787,7 @@ ClassicWimSession read_classic_wim(const PinnedSourceFile& source, const Progres
     return session;
 }
 
-// Separate explicit ASCII-only held-source inventory and full resource
+// Separate explicit held-source inventory and full resource
 // verification. No whole archive copy, no retained data payload, no sink,
 // no default or fallback to the legacy engineering engine.
 struct StreamedClassicSession {
@@ -791,7 +795,8 @@ struct StreamedClassicSession {
     classic_wim::ClassicStreamedInventory verified;
 };
 StreamedClassicSession read_streamed_classic_session(const PinnedSourceFile& source,
-                                                     const ProgressCheckpoint& checkpoint) {
+                                                     const ProgressCheckpoint& checkpoint,
+                                                     const classic_wim::RawMetadataProfile& profile = {}) {
     if (source.size() == 0U || source.size() > classic_wim::kStreamedClassicInputBytes) {
         throw ArchiveError("classic streamed WIM candidate source extent held");
     }
@@ -811,12 +816,13 @@ StreamedClassicSession read_streamed_classic_session(const PinnedSourceFile& sou
             [&source] {
                 source.require_held_source_current();
                 return true;
-            });
+            },
+            {}, profile);
     } catch (const classic_wim::Refusal& error) {
         throw ArchiveError(std::string("classic streamed WIM candidate profile or content refused: ") + error.what());
     }
     // The original verifier has already admitted complete structural layout,
-    // ASCII metadata/reference closure and every unique data resource digest.
+    // selected metadata/reference closure and every unique data resource digest.
     // The existing product namespace policy remains a separate final gate.
     const auto& inventory = verified.inventory;
     if (inventory.nodes.size() <= 1U || !inventory.nodes.front().directory || !inventory.nodes.front().path.empty() ||
@@ -861,8 +867,10 @@ StreamedClassicSession read_streamed_classic_session(const PinnedSourceFile& sou
     }
     return {std::move(result), std::move(verified)};
 }
-WimMetadata read_streamed_classic_wim(const PinnedSourceFile& source, const ProgressCheckpoint& checkpoint) {
-    return read_streamed_classic_session(source, checkpoint).metadata;
+WimMetadata read_streamed_classic_wim(const PinnedSourceFile& source, const ProgressCheckpoint& checkpoint,
+                                      WimReadBackend backend) {
+    const auto profile = classic_metadata_profile(backend == WimReadBackend::OriginalClassicStreamedUnicodeCandidate);
+    return read_streamed_classic_session(source, checkpoint, profile).metadata;
 }
 
 void stage_classic_wim_images(const ClassicWimSession& session, const std::filesystem::path& stage,
@@ -1574,8 +1582,9 @@ ArchiveInventory inspect_wim_with_backend(const std::filesystem::path& archive_p
     const auto source = pin_source_file(archive_path);
     invoke_archive_checkpoint(checkpoint);
 #if defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
-    if (backend == WimReadBackend::OriginalClassicStreamedCandidate) {
-        auto metadata = read_streamed_classic_wim(source, checkpoint);
+    if (backend == WimReadBackend::OriginalClassicStreamedCandidate ||
+        backend == WimReadBackend::OriginalClassicStreamedUnicodeCandidate) {
+        auto metadata = read_streamed_classic_wim(source, checkpoint, backend);
         auto inventory = wim_metadata_inventory(source, std::move(metadata), checkpoint);
         inventory.checked_member_payloads = static_cast<std::uint64_t>(
             std::ranges::count_if(inventory.members, [](const auto& member) { return !member.directory; }));
@@ -1626,8 +1635,9 @@ OperationStats verify_wim_with_backend(const std::filesystem::path& archive_path
     const auto checkpoint = make_archive_verification_checkpoint(progress_callback);
     invoke_archive_checkpoint(checkpoint);
 #if defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
-    if (backend == WimReadBackend::OriginalClassicStreamedCandidate) {
-        const auto metadata = read_streamed_classic_wim(source, checkpoint);
+    if (backend == WimReadBackend::OriginalClassicStreamedCandidate ||
+        backend == WimReadBackend::OriginalClassicStreamedUnicodeCandidate) {
+        const auto metadata = read_streamed_classic_wim(source, checkpoint, backend);
         source.require_held_source_current();
         auto stats = finish_wim_verification(source, metadata, started, progress_callback);
         source.require_held_source_current();
@@ -1680,7 +1690,8 @@ OperationStats extract_wim_in_context_with_backend(const std::filesystem::path& 
 #if defined(_WIN32)
     const auto started = std::chrono::steady_clock::now();
     require_wim_backend(backend);
-    if (backend == WimReadBackend::OriginalClassicStreamedCandidate) {
+    if (backend == WimReadBackend::OriginalClassicStreamedCandidate ||
+        backend == WimReadBackend::OriginalClassicStreamedUnicodeCandidate) {
         throw ArchiveError("classic streamed WIM candidate supports inspection and verification only");
     }
     if (output.staging && !output.staging->owns_staging_directory(output.directory)) {
