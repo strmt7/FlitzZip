@@ -17,6 +17,7 @@ enum class WimReadBackend : std::uint8_t {
     LegacyEngineeringWimlib,
     OriginalClassicCandidate,
     OriginalClassicUnicodeCandidate,
+    OriginalClassicStreamedCandidate,
 };
 
 // Purpose: List the members of a standalone WIM at their eventual restore paths.
@@ -51,6 +52,8 @@ OperationStats extract_wim_in_context(const std::filesystem::path& archive_path,
 // established WIM/ESD engineering backend.
 // The separately explicit Unicode candidate also admits strict UTF16 names
 // and absent unnamed streams, but no new integrity, image or compression mode.
+// A separately explicit ASCII streamed candidate admits inspect/verify only,
+// with bounded held-source reads and no retained payload or restore fallback.
 ArchiveInventory inspect_wim_with_backend(const std::filesystem::path& archive_path,
                                           const ProgressCheckpoint& checkpoint, WimReadBackend backend);
 OperationStats verify_wim_with_backend(const std::filesystem::path& archive_path,

@@ -487,3 +487,7 @@ Only copyrightable original expression owned by the licensor is included. This m
 ### Original held-source exact ReadAt research seam
 
 The new Windows-only serialized held-source exact-read and identity-check methods and authored synthetic ownership/geometry controls are original Flitz engineering expression. They reuse the existing pinned source and parent ownership structure and documented inbox Windows APIs, without a new provider, share-mode relaxation, payload-path reopen, distribution grant or change to existing legacy/default archive behavior. Source-only work establishes neither native actual qualification nor adversarial source authenticity or full WIM/ESD compatibility.
+
+### Original held-source streamed classic WIM inspect and verify research candidate
+
+The four original independently qualified portable ReadAt/digest/inventory source bodies are promoted without copying external implementation expression. The separately explicit Windows adapter, namespace receipt conversion and authored controls are original Flitz engineering research only. This candidate keeps existing ASCII strict profile limits, verifies every admitted unique data resource without retaining its payload, uses the existing held source and destination namespace policy, and refuses extraction without fallback. Current ordinary/default legacy WIM/ESD behavior, historical grants and third-party notices remain unchanged; no full WIM/ESD, Unicode streamed mode, native/authentication, retail or commercial title claim.
