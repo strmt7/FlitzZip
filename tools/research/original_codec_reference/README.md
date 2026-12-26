@@ -59,7 +59,7 @@ unassessed here; no local CMake tool was available in that direct regression.
 
 These experiments use no new supplier codec, model or external training-data dependency. Published test/source identity does not establish product or release qualification. First-published owner-owned original expression is scoped only by the separate notice in [LICENSING.md](../../../LICENSING.md). No existing product dependency, application license, independent grant, method ID, CMake target or release policy changes here.
 
-### Two-buffer LF inverse CPU reference
+## Two-buffer LF inverse CPU reference
 
 `lf_list_rank.hpp` and `lf_list_rank_tests.cpp` provide a separate original CPU
 reference for the existing sentinel block-sort inverse. The reference constructs
