@@ -236,8 +236,8 @@ class PreflightTests(unittest.TestCase):
                     self.assertEqual(value["comparison"], comparison)
                     self.assertEqual(value["sourceAuthority"], "EXTERNAL_PRECONDITION")
                     self.assertEqual(value["physicalAuthority"], "EXTERNAL_PRECONDITION")
-                    self.assertEqual(value["sharedRoles"], 16)
-                    self.assertEqual(value["sharedBytes"], 323819)
+                    self.assertEqual(value["sharedRoles"], 18)
+                    self.assertEqual(value["sharedBytes"], 361605)
                     self.assertEqual(value["policyRows"], 47)
                     self.assertEqual(value["policySHA256"], digest(self.policy))
                     self.assertEqual(value["sharedRosterSHA256"], digest(canonical(preflight.SHARED_ROLES)))
@@ -352,6 +352,15 @@ class PreflightTests(unittest.TestCase):
             value = self.result(roles=roles)
             self.assert_hold(value)
             self.assertNotIn("foreign.py", json.dumps(value))
+        for path in (
+            "tools/ci/flitz_store_ui_selector.py",
+            "tools/ci/test_flitz_store_ui_selector.py",
+        ):
+            index = next(i for i, item in enumerate(self.roles) if item.path == path)
+            item = self.roles[index]
+            self.assert_hold(self.result(roles=self.roles[:index] + self.roles[index + 1 :]), "SHARED_ROSTER")
+            altered = replace(item, body=bytes([item.body[0] ^ 1]) + item.body[1:])
+            self.assert_hold(self.result(roles=self.roles[:index] + (altered,) + self.roles[index + 1 :]))
         result = self.result()
         self.assertNotIn("src/synthetic.cpp", json.dumps(result))
         self.assertNotIn(first.path, json.dumps(result))

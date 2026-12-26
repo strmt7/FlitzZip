@@ -168,9 +168,15 @@ class HostedPureTests(unittest.TestCase):
 
     def test_closed_source_roles_and_pin_types(self):
         pins = dict.fromkeys(actor.ROLES, [1, "c" * 64, "a" * 40, "b" * 64])
-        self.assertEqual(len(pins), 24)
-        self.assertEqual(len(actor.SHARED), 16)
+        self.assertEqual(len(pins), 26)
+        self.assertEqual(len(actor.SHARED), 18)
         actor.check_expected(pins)
+        for path in ("tools/ci/flitz_store_ui_selector.py", "tools/ci/test_flitz_store_ui_selector.py"):
+            self.assertIn(path, actor.ROLES)
+            missing_ui = dict(pins)
+            del missing_ui[path]
+            with self.assertRaises(actor.Hold):
+                actor.check_expected(missing_ui)
         for bad in (None, {}, dict(pins, extra=pins[actor.ACTOR])):
             with self.assertRaises(actor.Hold):
                 actor.check_expected(bad)
@@ -192,11 +198,16 @@ class HostedPureTests(unittest.TestCase):
             del missing[actor.WORKFLOW]
             with self.assertRaises(actor.Hold):
                 actor.source_native_join(missing, doc, route, fmt, width)
-            bad = dict(source)
-            body, stamp, pin = bad[actor.ACTOR]
-            bad[actor.ACTOR] = (b"x" + body, stamp, pin)
-            with self.assertRaises(actor.Hold):
-                actor.source_native_join(bad, doc, route, fmt, width)
+            for path in (
+                actor.ACTOR,
+                "tools/ci/flitz_store_ui_selector.py",
+                "tools/ci/test_flitz_store_ui_selector.py",
+            ):
+                bad = dict(source)
+                body, stamp, pin = bad[path]
+                bad[path] = (b"x" + body, stamp, pin)
+                with self.assertRaises(actor.Hold):
+                    actor.source_native_join(bad, doc, route, fmt, width)
 
     def test_native_leaf_mode_size_and_id_must_match(self):
         source, doc, width = source_fixture("sha1")
@@ -209,13 +220,15 @@ class HostedPureTests(unittest.TestCase):
                 actor.source_native_join(source, bad, route, "sha1", width)
 
     def test_fixed_suite_count_no_scanner_or_pack_role(self):
-        self.assertEqual(sum(actor.TEST_COUNTS.values()), 91)
+        self.assertEqual(sum(actor.TEST_COUNTS.values()), 105)
+        self.assertEqual(len(actor.MODULE_ORDER), 21)
         self.assertEqual(
             tuple(actor.TEST_COUNTS),
             (
                 "test_flitz_private_store_evidence",
                 "test_flitz_store_audit_security",
                 "test_flitz_store_audit_policy",
+                "test_flitz_store_ui_selector",
                 "test_flitz_configured_route_adapter",
                 "test_flitz_store_preflight_native_route",
                 "test_flitz_store_preflight",
