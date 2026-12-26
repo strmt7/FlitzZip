@@ -1,0 +1,440 @@
+name: "FlitzZip workflow-checker protected stock metadata (not a scan)"
+
+"on":
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/flitz-actionlint-extension-stock-metadata.yml"
+
+permissions: {}
+
+concurrency:
+  group: flitz-actionlint-extension-stock-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  extension-stock:
+    name: "Protected shellcheck and pyflakes stock metadata only"
+    if: >-
+      github.event_name == 'push' &&
+      github.repository == 'strmt7/FlitzZip' &&
+      github.event.repository.private == false &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      github.ref == 'refs/heads/main' &&
+      github.event.before == '1436692b4127e864dd3fddca42217bdeff618341' &&
+      github.event.after == github.sha
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Observe fixed protected workflow-checker roles without execution
+        shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
+        working-directory: /
+        env:
+          EXPECTED_MAIN: ${{ github.sha }}
+          EXPECTED_PARENT: ${{ github.event.before }}
+          LD_LIBRARY_PATH: ''
+          LD_PRELOAD: ''
+          LD_AUDIT: ''
+          BASH_ENV: ''
+          ENV: ''
+        run: |
+          set -euo pipefail
+          set +x
+          umask 077
+          hold(){ printf 'FLITZ_ACTIONLINT_EXTENSION_STOCK_OUTER HOLD phase=%s successor=NO\n' "$1"; exit 78; }
+          [[ -z "$LD_LIBRARY_PATH$LD_PRELOAD$LD_AUDIT$BASH_ENV$ENV" ]] || hold loader
+          unset LD_LIBRARY_PATH LD_PRELOAD LD_AUDIT BASH_ENV ENV PYTHONPATH PYTHONHOME PYTHONUSERBASE SSLKEYLOGFILE
+          lds=("${!LD_@}")
+          (( ${#lds[@]} == 0 )) || hold loader
+          export PATH=/usr/bin:/bin
+          [[ "$ImageOS" == ubuntu26 && "$ImageVersion" == 20261214.36.1 &&
+             "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted && "$RUNNER_OS" == Linux && "$RUNNER_ARCH" == X64 &&
+             "$GITHUB_REPOSITORY" == strmt7/FlitzZip && "$GITHUB_REF" == refs/heads/main &&
+             "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
+             "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/flitz-actionlint-extension-stock-metadata.yml@refs/heads/main &&
+             "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
+             "$EXPECTED_PARENT" == 1436692b4127e864dd3fddca42217bdeff618341 ]] || hold provider
+          protected(){
+            local p="$1" u m n
+            [[ "$p" == /usr/* && -f "$p" && ! -L "$p" ]] || hold stock
+            read -r u m n < <(/usr/bin/gnustat -c '%u %a %h' -- "$p") || hold stock
+            [[ "$u" == 0 && "$n" == 1 && "$m" =~ ^[0-7]{3,4}$ ]] && (( (8#$m & 8#7022) == 0 )) || hold stock
+            p="${p%/*}"
+            while :; do
+              [[ -d "$p" && ! -L "$p" ]] || hold stock
+              read -r u m < <(/usr/bin/gnustat -c '%u %a' -- "$p") || hold stock
+              [[ "$u" == 0 && "$m" =~ ^[0-7]{3,4}$ ]] && (( (8#$m & 8#7022) == 0 )) || hold stock
+              [[ "$p" == / ]] && break
+              p="${p%/*}"; [[ -n "$p" ]] || p=/
+            done
+          }
+          for role in gnustat gnureadlink gnurealpath bash gnuenv python3.14; do
+            protected "/usr/bin/$role"
+            [[ -x "/usr/bin/$role" ]] || hold stock
+          done
+          [[ "$(/usr/bin/gnureadlink -- "/proc/$$/exe")" == /usr/bin/bash ]] || hold shell
+          shell_maps(){
+            local a b c d e p q count=0
+            local -A seen=()
+            while IFS=' ' read -r a b c d e p; do
+              (( ++count <= 256 )) || hold maps
+              [[ -z "$p" || "$p" == \[*\] ]] && continue
+              [[ "$p" =~ ^/[A-Za-z0-9._+/-]+$ && ${#p} -le 1024 && "$p" != /usr/lib/dotnet* && "$p" != /usr/share/dotnet* ]] || hold maps
+              q=$(/usr/bin/gnurealpath -- "$p") || hold maps
+              [[ "$q" == /usr/* && "$q" != /usr/lib/dotnet* && "$q" != /usr/share/dotnet* ]] || hold maps
+              if [[ -z "${seen[$q]+x}" ]]; then protected "$q"; seen["$q"]=1; fi
+            done < "/proc/$$/maps"
+            (( ${#seen[@]} >= 2 && ${#seen[@]} <= 64 )) && [[ "${seen[/usr/bin/bash]:-}" == 1 ]] || hold maps
+          }
+          shell_maps
+          rc=0
+          /usr/bin/gnuenv -i PATH=/usr/bin:/bin LANG=C.UTF-8 LC_ALL=C.UTF-8 HOME=/nonexistent TMPDIR=/nonexistent /usr/bin/python3.14 -I -S -B -u - <<'FLITZ_ACTIONLINT_STOCK' || rc=$?
+          """Fixed protected workflow-checker metadata; never run either checker."""
+          import errno
+          import fcntl
+          import hashlib
+          import json
+          import os
+          import re
+          import stat
+          import sys
+          import time
+          import urllib.parse
+          from pathlib import Path
+
+          MIB=1024**2
+          PYTHON=Path("/usr/bin/python3.14")
+          EMPTY_INIT=Path("/usr/lib/python3.14/urllib/__init__.py")
+          DOTNET_ROOTS=(Path("/usr/lib/dotnet"),Path("/usr/share/dotnet"))
+          EMPTY_SHA="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          STOCK_PATH=["/usr/lib/python314.zip","/usr/lib/python3.14","/usr/lib/python3.14/lib-dynload"]
+          ROLES=(
+              ("SHELLCHECK_USR","/usr/bin/shellcheck"),
+              ("SHELLCHECK_LOCAL","/usr/local/bin/shellcheck"),
+              ("PYFLAKES_USR","/usr/bin/pyflakes"),
+              ("PYFLAKES3_USR","/usr/bin/pyflakes3"),
+              ("PYFLAKES_LOCAL","/usr/local/bin/pyflakes"),
+          )
+          PHASE="startup"
+          FD_SEEN={}
+          FD_RETIRED={}
+          class Hold(ValueError):
+              """Fixed refusal."""
+
+          def need(ok):
+              if not ok:
+                  raise Hold()
+
+
+          def mark(row):
+              return (
+                  row.st_dev, row.st_ino, row.st_mode, row.st_uid, row.st_gid, row.st_nlink,
+                  row.st_size, row.st_mtime_ns, row.st_ctime_ns,
+              )
+
+
+          def directory_ok(row,path):
+              return (stat.S_ISDIR(row.st_mode) and row.st_uid==row.st_gid==0
+                      and not row.st_mode&0o7022 and row.st_nlink>=1 and row.st_size>=0
+                      and not access(path,os.W_OK) and access(path,os.X_OK) and bool(row.st_mode&0o111))
+
+          def boundary():
+              global PHASE
+              PHASE="startup-context";need(sys.argv==["-"] and Path.cwd().resolve(strict=True)==Path("/") and sys.platform=="linux" and os.uname().machine=="x86_64")
+              PHASE="startup-python";need(sys.implementation.name=="cpython" and sys.version_info[:3]==(3,14,4))
+              need(sys.executable==str(PYTHON) and os.readlink("/proc/self/exe")==str(PYTHON))
+              need(sys.flags.isolated and sys.flags.no_site and sys.flags.ignore_environment
+                   and sys.flags.dont_write_bytecode and sys.flags.optimize==0 and sys.path==STOCK_PATH)
+              PHASE="startup-identity";need(os.getuid()==os.geteuid() and os.getuid()!=0 and os.getgid()==os.getegid())
+              PHASE="startup-env";need(set(os.environ)=={"PATH","HOME","TMPDIR","LANG","LC_ALL"}
+                   and os.environ["PATH"]=="/usr/bin:/bin"
+                   and os.environ["HOME"]==os.environ["TMPDIR"]=="/nonexistent"
+                   and os.environ["LANG"]==os.environ["LC_ALL"]=="C.UTF-8")
+              PHASE="startup-apis";need(os.access in os.supports_dir_fd and os.access in os.supports_effective_ids
+                   and os.access in os.supports_follow_symlinks and os.stat in os.supports_dir_fd
+                   and os.stat in os.supports_follow_symlinks and hasattr(os,"O_PATH"))
+              PHASE="startup-caps"
+              with Path("/proc/self/status").open("rb") as stream:
+                  raw=stream.read(16385)
+              need(len(raw)<=16384)
+              for name in (b"CapInh",b"CapPrm",b"CapEff",b"CapAmb"):
+                  need(re.findall(rb"^"+name+rb":\s*([0-9a-f]{16})$",raw,re.M)==[b"0" * 16])
+              PHASE="startup-threads";need(re.findall(rb"^Threads:\s*([0-9]+)$",raw,re.M)==[b"1"])
+              with os.scandir("/proc/self/task") as it:
+                  names=[]
+                  for entry in it:
+                      need(len(names)<1)
+                      names.append(entry.name)
+              need(names==[str(os.getpid())])
+
+          def fd_roster(expected):
+              need(len(expected) <= 18)
+              names = []
+              with os.scandir("/proc/self/fd") as it:
+                  for entry in it:
+                      need(len(names) < len(expected) + 1 and re.fullmatch(r"0|[1-9][0-9]{0,2}", entry.name))
+                      names.append(int(entry.name))
+              live = set()
+              transient = 0
+              for fd in names:
+                  try:
+                      flags = fcntl.fcntl(fd, fcntl.F_GETFD)
+                  except OSError as error:
+                      need(error.errno == errno.EBADF and fd not in expected)
+                      transient += 1
+                  else:
+                      need(fd < 3 or flags == fcntl.FD_CLOEXEC)
+                      live.add(fd)
+              need(live == expected and transient <= 1)
+
+
+          def access(path, mode, parent=None):
+              if parent is None:
+                  return os.access(path, mode, effective_ids=True, follow_symlinks=False)
+              return os.access(path, mode, dir_fd=parent, effective_ids=True, follow_symlinks=False)
+
+
+          def stock_excluded(path):
+              return any(path.is_relative_to(root) for root in DOTNET_ROOTS)
+
+
+          def stock_path(path):
+              need(type(path) is type(PYTHON) and path.is_absolute() and not stock_excluded(path))
+              resolved = path.resolve(strict=True)
+              need(resolved.is_relative_to(Path("/usr")) and not stock_excluded(resolved))
+              return resolved
+
+
+          def protected_stock_file(path, deadline, remaining_total):
+              need(type(remaining_total) is int and 0 <= remaining_total <= 160 * MIB
+                   and stock_path(path) == path)
+              parents = {}
+              for parent in path.parents:
+                  row = parent.lstat()
+                  need(directory_ok(row,parent))
+                  parents[parent] = mark(row)
+              row = path.lstat()
+              need(stat.S_ISREG(row.st_mode) and row.st_uid == row.st_gid == 0 and row.st_nlink == 1
+                   and not row.st_mode & 0o7022 and not access(path, os.W_OK)
+                   and 0 <= row.st_size <= remaining_total
+                   and ((path == EMPTY_INIT and row.st_size == 0)
+                        or (path != EMPTY_INIT and 0 < row.st_size <= 64 * MIB)))
+              expected = mark(row)
+              digest = hashlib.sha256()
+              remaining = row.st_size
+              fd = os.open(path, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK)
+              try:
+                  need(mark(os.fstat(fd)) == expected)
+                  while remaining:
+                      need(time.monotonic() < deadline)
+                      data = os.read(fd, min(65536, remaining))
+                      need(type(data) is bytes and 0 < len(data) <= remaining)
+                      digest.update(data)
+                      remaining -= len(data)
+                  need(os.read(fd, 1) == b"" and mark(os.fstat(fd)) == expected == mark(path.lstat()))
+              finally:
+                  os.close(fd)
+              need(closed_fd(fd) and mark(path.lstat()) == expected)
+              for parent, original in parents.items():
+                  row = parent.lstat()
+                  need(mark(row)==original and directory_ok(row,parent))
+              observed = digest.hexdigest()
+              need(path != EMPTY_INIT or observed == EMPTY_SHA)
+              return expected, observed
+
+
+          def stock_snapshot(deadline):
+              global PHASE
+              previous=PHASE;boundary();PHASE=previous
+              need(sys.modules.get("urllib.parse") is urllib.parse)
+              paths = {PYTHON}
+              for module in tuple(sys.modules.values()):
+                  origin = getattr(getattr(module, "__spec__", None), "origin", None)
+                  if origin is not None and origin not in ("built-in", "frozen"):
+                      paths.add(stock_path(Path(origin)))
+              with Path("/proc/self/maps").open("rb") as stream:
+                  raw = stream.read(MIB + 1)
+              need(len(raw) <= MIB)
+              for line in raw.decode("utf-8", "strict").splitlines():
+                  fields = line.split(maxsplit=5)
+                  if len(fields) == 6 and not fields[5].startswith("["):
+                      need(not fields[5].endswith(" (deleted)"))
+                      paths.add(stock_path(Path(fields[5])))
+              need(EMPTY_INIT in paths and 1 <= len(paths) <= 192)
+              result = {}
+              total = 0
+              for path in sorted(paths):
+                  row = protected_stock_file(path, deadline, 160 * MIB - total)
+                  total += row[0][6]
+                  need(total <= 160 * MIB)
+                  result[str(path)] = row
+              return result
+
+
+          def closed_fd(fd):
+              try:fcntl.fcntl(fd,fcntl.F_GETFD)
+              except OSError as e:return e.errno==errno.EBADF
+              return False
+
+          def retire_inherited():
+              names=[]
+              with os.scandir("/proc/self/fd") as rows:
+                  for row in rows:
+                      need(len(names)<32 and re.fullmatch(r"0|[1-9][0-9]{0,2}",row.name))
+                      names.append(int(row.name))
+              need(len(names)==len(set(names)))
+              live=set();vanished=0
+              for fd in names:
+                  try:flags=fcntl.fcntl(fd,fcntl.F_GETFD)
+                  except OSError as error:
+                      need(error.errno==errno.EBADF and fd>=3);vanished+=1
+                  else:
+                      if fd<3:
+                          live.add(fd);continue
+                      kind=stat.S_IFMT(os.fstat(fd).st_mode)
+                      labels={stat.S_IFREG:"REG",stat.S_IFDIR:"DIR",stat.S_IFIFO:"FIFO",stat.S_IFCHR:"CHR",
+                              stat.S_IFSOCK:"SOCKET",stat.S_IFBLK:"BLOCK"}
+                      key=labels.get(kind,"OTHER")+("-CLOEXEC" if flags&fcntl.FD_CLOEXEC else "-INHERITED")
+                      FD_SEEN[key]=FD_SEEN.get(key,0)+1
+                      need(flags in (0,fcntl.FD_CLOEXEC) and kind in (stat.S_IFREG,stat.S_IFDIR,stat.S_IFIFO,stat.S_IFCHR))
+                      os.close(fd);need(closed_fd(fd))
+                      FD_RETIRED[key]=FD_RETIRED.get(key,0)+1
+              need(live=={0,1,2} and vanished<=1)
+              fd_roster({0,1,2})
+
+
+          def ancestry(path):
+              out={}
+              for parent in path.parents:
+                  row=parent.lstat()
+                  need(parent.resolve(strict=True)==parent and directory_ok(row,parent))
+                  out[parent]=mark(row)
+              return out
+
+
+          def repeat_ancestry(rows):
+              for p,m in rows.items():
+                  row=p.lstat()
+                  need(mark(row)==m and p.resolve(strict=True)==p and directory_ok(row,p))
+
+
+          def optional_mark(p):
+              try:return mark(p.lstat())
+              except FileNotFoundError:return None
+
+
+          def role_predicate(p,m):
+              if m is None:return "ABSENT"
+              if stat.S_ISLNK(m[2]):return "HOLD_SYMLINK"
+              if not stat.S_ISREG(m[2]):return "HOLD_KIND"
+              if m[3:5]!=(0,0):return "HOLD_OWNER"
+              if m[5]!=1:return "HOLD_LINKS"
+              if m[2]&0o7022 or access(p,os.W_OK):return "HOLD_MODE"
+              if not m[2]&0o111 or not access(p,os.X_OK):return "HOLD_EXECUTABLE"
+              if not 0<m[6]<=64*MIB:return "HOLD_EXTENT"
+              if p.resolve(strict=True)!=p:return "HOLD_CANONICAL"
+              return "PRESENT_PROTECTED_BODY"
+
+
+          def held_digest(fd,p,m,deadline):
+              need(mark(os.fstat(fd))==m==mark(p.lstat()))
+              h=hashlib.sha256();first=bytearray();at=0
+              while at<m[6]:
+                  need(time.monotonic()<deadline)
+                  data=os.pread(fd,min(65536,m[6]-at),at)
+                  need(type(data) is bytes and 0<len(data)<=m[6]-at)
+                  h.update(data)
+                  if len(first)<128:first.extend(data[:128-len(first)])
+                  at+=len(data)
+              need(os.pread(fd,1,at)==b"" and mark(os.fstat(fd))==m==mark(p.lstat()))
+              return h.hexdigest(),bytes(first)
+
+
+          def body_shape(first):
+              if len(first)>=64 and first[:4]==b"\x7fELF":
+                  if first[4:7]==b"\x02\x01\x01" and int.from_bytes(first[18:20],"little")==62:
+                      return "ELF64LE_X64"
+                  return "ELF_OTHER"
+              if first.startswith(b"#!"):
+                  line=first.split(b"\n",1)
+                  if len(line)==2 and line[0]==b"#!/usr/bin/python3":return "PYTHON3_STOCK_SHEBANG"
+                  return "SCRIPT_OTHER"
+              return "OTHER"
+
+
+          def observe(deadline,stock):
+              global PHASE
+              owned={0,1,2};rows=[];retire=[];identities=set();total=0
+              known=False
+              try:
+                  for role,raw in ROLES:
+                      p=Path(raw);parents=ancestry(p);m=optional_mark(p);state=role_predicate(p,m)
+                      fd=None;pin=None;first=None
+                      if state=="PRESENT_PROTECTED_BODY":
+                          need(m[6]<=128*MIB-total and m[:2] not in identities)
+                          fd=os.open(p,os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC|os.O_NONBLOCK)
+                          need(fd>=3 and fd not in owned)
+                          owned.add(fd);retire.append(fd);identities.add(m[:2]);total+=m[6]
+                          need(fcntl.fcntl(fd,fcntl.F_GETFD)==fcntl.FD_CLOEXEC)
+                          pin,first=held_digest(fd,p,m,deadline)
+                      repeat_ancestry(parents)
+                      need(optional_mark(p)==m and role_predicate(p,m)==state)
+                      rows.append((role,p,parents,m,state,fd,pin,first))
+                  fd_roster(owned)
+                  PHASE="stock-repeat";need(stock_snapshot(deadline)==stock and time.monotonic()<deadline)
+                  PHASE="roles-repeat"
+                  for role,p,parents,m,state,fd,pin,first in rows:
+                      repeat_ancestry(parents)
+                      need(optional_mark(p)==m and role_predicate(p,m)==state)
+                      if fd is not None:need(held_digest(fd,p,m,deadline)==(pin,first))
+                  fd_roster(owned)
+              finally:
+                  known=True
+                  for fd in reversed(retire):
+                      owned.discard(fd)
+                      try:os.close(fd);need(closed_fd(fd))
+                      except (Hold,OSError):known=False
+                  try:fd_roster({0,1,2})
+                  except (Hold,OSError):known=False
+                  need(known and owned=={0,1,2})
+              for _,p,parents,m,state,_,_,_ in rows:
+                  repeat_ancestry(parents)
+                  need(optional_mark(p)==m and role_predicate(p,m)==state)
+              return [{"role":role,"state":state,"bodyBytes":None if fd is None else m[6],
+                       "bodySHA256":pin,"shape":None if first is None else body_shape(first)}
+                      for role,_,_,m,state,fd,pin,first in rows],total
+
+
+          def main():
+              global PHASE
+              rows=None;stock=None;repeat=False;known=False
+              try:
+                  boundary();PHASE="startup-fds";retire_inherited()
+                  deadline=time.monotonic()+120
+                  PHASE="stock-before";stock=stock_snapshot(deadline)
+                  PHASE="roles";rows,total=observe(deadline,stock)
+                  PHASE="known-close";need(time.monotonic()<deadline)
+                  fd_roster({0,1,2});repeat=True;known=True
+              except Exception:
+                  rows=None
+              if not repeat:rows=None
+              r={"state":"OBSERVED_FIXED_METADATA" if rows is not None else "HOLD",
+                 "phase":"complete" if rows is not None else PHASE,"roles":rows,
+                 "stockFiles":None if stock is None else len(stock),
+                 "stockBytes":None if stock is None else sum(m[0][6] for m in stock.values()),
+                 "candidateBytes":None if rows is None else total,"stockRepeat":repeat,"knownLocalClose":known,
+                 "fdClasses":FD_SEEN,"fdRetired":FD_RETIRED,
+                 "checkerExecute":"NO","packageInstall":"NO","network":"NO","checkout":"NO",
+                 "loaderAuthority":"UNASSESSED","rights":"UNASSESSED","actualCoverage":"UNASSESSED","successor":"NO"}
+              print("FLITZ_ACTIONLINT_EXTENSION_STOCK_R1 "+json.dumps(r,sort_keys=True,separators=(",",":"),ensure_ascii=True),flush=True)
+              return 0 if rows is not None else 78
+
+
+          if __name__=="__main__":
+              raise SystemExit(main())
+          FLITZ_ACTIONLINT_STOCK
+          shell_maps
+          [[ "$rc" == 0 ]] || hold direct
+          printf '%s\n' 'FLITZ_ACTIONLINT_EXTENSION_STOCK_OUTER OBSERVATION_COMPLETE checkerExecute=NO successor=NO'
