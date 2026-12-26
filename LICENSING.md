@@ -634,3 +634,17 @@ loader or signer trust, applicable SDK/tool license rights, redistribution,
 provider activation, default migration or release qualification. Existing
 third-party notices, standard interfaces, historical grants and stock tools
 retain their independently applicable terms.
+
+### Original status-only WinVerifyTrust stock toolchain metadata qualification
+
+Only newly authored, copyrightable original expression owned by Efstratios
+Mitridis in the separate `observe_stock_wintrust_status_toolchain.ps1`, fixed
+`wim_lzms_wintrust_status_stock_roles.json`, original private native witness
+source `wim_lzms_wintrust_status_probe.cpp` and corresponding qualification
+workflow is designated under `LICENSES/Flitz-Noncommercial-1.0.txt`.
+Previously licensed or derived expression, third-party notices, standard
+interfaces, stock system/compiler/SDK bodies and any relevant vendor terms
+retain their independently applicable conditions. This inert metadata route
+neither runs the verifier nor demonstrates signing, vendor redistribution,
+commercial rights, product activation or a release. The native source remains
+separately admitted for any future compile or execution.
