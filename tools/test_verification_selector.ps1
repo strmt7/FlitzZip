@@ -722,6 +722,35 @@ foreach ($storePath in @('tools/flitzzip_msix.py', 'tools/test_flitzzip_msix.py'
     Assert-Selector ($storeCommand.Count -eq 1 -and $storeCommand[0].executable -ceq 'py' -and
         ($storeCommand[0].arguments -join '|') -ceq '-3|-B|-m|unittest|discover|-s|tools|-p|test_flitzzip_msix*.py') "Store source selects exact original synthetic tests: $storePath"
 }
+$c3Paths = @('tools/c3_runtime_build_evidence.py', 'tools/test_c3_runtime_build_evidence.py')
+foreach ($c3Path in $c3Paths) {
+    $c3Plan = Get-FlitzZipVerificationPlan -ChangedPath @($c3Path)
+    Assert-Selector ($c3Plan.scope.touchesVerification -and -not $c3Plan.scope.requiresClassificationReview -and
+        -not $c3Plan.scope.touchesCpp -and -not $c3Plan.scope.touchesNativeBuildInputs -and
+        -not $c3Plan.scope.touchesPackaging) "C3 role is an exact offline verification input: $c3Path"
+    Assert-Selector (Test-RequiredCommand -Plan $c3Plan -Id 'c3-independent-runtime-evidence-tests') "C3 role requires direct model tests: $c3Path"
+    $c3Command = @($c3Plan.requiredLocalCommands | Where-Object id -CEQ 'c3-independent-runtime-evidence-tests')
+    Assert-Selector ($c3Command.Count -eq 1 -and $c3Command[0].stage -ceq 'local' -and
+        $c3Command[0].requirement -ceq 'required' -and $c3Command[0].executable -ceq 'py' -and
+        ($c3Command[0].arguments -join '|') -ceq '-3|-B|-m|unittest|discover|-s|tools|-p|test_c3_runtime_build_evidence.py') "C3 offline exact command: $c3Path"
+    foreach ($workflow in @('component-contracts', 'lint', 'security')) {
+        Assert-Selector (Test-Workflow -Plan $c3Plan -Name $workflow) "C3 retains verification workflow: $c3Path/$workflow"
+    }
+    Assert-Selector (Test-OwnedWorkflowPathFilter -Workflow 'component-contracts' -Path $c3Path) "C3 source triggers component contracts: $c3Path"
+    foreach ($workflow in @('windows-ci', 'rocm-qualification', 'cpu-package-validation')) {
+        Assert-Selector (-not (Test-Workflow -Plan $c3Plan -Name $workflow)) "C3 source must not trigger native product workflow: $c3Path/$workflow"
+    }
+    foreach ($id in @('release-build', 'unit-tests', 'package-smoke', 'msi-identity-smoke', 'gui-smoke', 'native-build-receipt-tests')) {
+        Assert-Selector (-not (Test-RequiredCommand -Plan $c3Plan -Id $id)) "C3 model must not invoke unrelated product or legacy receipt: $c3Path/$id"
+    }
+}
+$c3Combined = Get-FlitzZipVerificationPlan -ChangedPath $c3Paths
+Assert-Selector (@($c3Combined.requiredLocalCommands | Where-Object id -CEQ 'c3-independent-runtime-evidence-tests').Count -eq 1) 'C3 pair selects exactly one offline contract'
+$c3Near = Get-FlitzZipVerificationPlan -ChangedPath @('tools/c3_runtime_build_evidence_fixture.py')
+Assert-Selector (-not (Test-RequiredCommand -Plan $c3Near -Id 'c3-independent-runtime-evidence-tests')) 'C3 near-name does not select exact contract'
+$c3Legacy = Get-FlitzZipVerificationPlan -ChangedPath @('tools/test_native_build_receipt.py')
+Assert-Selector ((Test-RequiredCommand -Plan $c3Legacy -Id 'native-build-receipt-tests') -and
+    -not (Test-RequiredCommand -Plan $c3Legacy -Id 'c3-independent-runtime-evidence-tests')) 'Existing native receipt independent of C3 model'
 $storeRoutePlan = Get-FlitzZipVerificationPlan -ChangedPath @('.github/workflows/cpu-package-validation.yml')
 Assert-Selector (Test-RequiredCommand -Plan $storeRoutePlan -Id 'store-stage-projection-contracts') 'Store route source requires independent projection contracts'
 Assert-Selector (Test-OwnedWorkflowPathFilter -Workflow 'component-contracts' -Path '.github/workflows/cpu-package-validation.yml') 'Store route source triggers offline contract verification'
