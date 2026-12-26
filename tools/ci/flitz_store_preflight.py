@@ -29,7 +29,7 @@ KINDS = {
     "MANUAL_NATIVE_METADATA": ("workflow_dispatch", "refs/heads/main"),
     "PR_UNTRUSTED": ("pull_request", None),
 }
-# Prior shared selected source only. This file, its test and the new native
+# Prior and newly qualified shared selected source only. This file, its test and the new native
 # metadata adapter/workflow are separately held and pinned by the outer;
 # a self-embedded digest cannot confer their identity.
 SHARED_ROLES = (
@@ -97,6 +97,13 @@ SHARED_ROLES = (
         "e00ad801cbf9725e29d5cd6f9e14c765763889662c15fdfc204e10e1bdc5ee59",
     ),
     (
+        "tools/ci/flitz_store_ui_selector.py",
+        16558,
+        "fa8e2527f1ef5df39e55152c0a6e5dc120d490986b4627bb9df00a31c3bbb19e",
+        "b76991c734a45495759617ae57e922dfaed5d666",
+        "267388a60de9f5ea7958ad8153695ed78e0ca5e44e4b47559395366aea1f0ec2",
+    ),
+    (
         "tools/ci/test_flitz_configured_route_adapter.py",
         25096,
         "853aaa3802e213c215e46a7b92c7b132140b1cd252e3ce691fa625a25abb46c7",
@@ -144,6 +151,13 @@ SHARED_ROLES = (
         "a20a61bd0e1f27c7fc0a38475f228322ff52acaa444765f1179415fec5dbe5fb",
         "f6026a6945ab9ba3e4789a3b65e2237ae4bc0552",
         "d88b757d0002029c6fb927b7388007e4b80f6776d7c878ca118c6a3f996c4ea3",
+    ),
+    (
+        "tools/ci/test_flitz_store_ui_selector.py",
+        21228,
+        "a315f6cb76dc3304a63fd1e67682aba52b5cf0eef0c554972c8a7fec93064f94",
+        "d53bf7ea022e2698e300b2e84884a8469960f3ac",
+        "8195905a772b0264f1217a94d29bc08f88488fef89157078e34c460762a4b1ac",
     ),
 )
 RELATION_FIELDS = (
@@ -459,7 +473,7 @@ def check_roles(roles: tuple[SharedRole, ...], policy_raw: bytes, roster: dict, 
         if path == MATRIX_PATH:
             need(type(policy_raw) is bytes and policy_raw == role.body, "POLICY_BODY_JOIN")
             policy_seen = True
-    need(policy_seen and total == 323819, "SHARED_TOTAL")
+    need(policy_seen and total == 361605, "SHARED_TOTAL")
     need(
         audit.POLICY_SHA256 == POLICY_SHA256 and len(audit.read_policy(policy_raw)) == 47,
         "POLICY_SCHEMA",

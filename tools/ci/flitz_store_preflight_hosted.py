@@ -83,6 +83,8 @@ SHARED = tuple(
             "flitz_store_audit_security.py",
             "test_flitz_store_audit_policy.py",
             "test_flitz_store_audit_security.py",
+            "flitz_store_ui_selector.py",
+            "test_flitz_store_ui_selector.py",
             "flitz_configured_route_adapter.py",
             "test_flitz_configured_route_adapter.py",
             "flitz_security_route.py",
@@ -114,11 +116,13 @@ MODULE_ORDER = (
     "flitz_store_audit_contract",
     "flitz_store_audit_security",
     "flitz_store_audit_policy",
+    "flitz_store_ui_selector",
     "flitz_store_preflight_native_route",
     "flitz_store_preflight",
     "test_flitz_private_store_evidence",
     "test_flitz_store_audit_security",
     "test_flitz_store_audit_policy",
+    "test_flitz_store_ui_selector",
     "test_flitz_configured_route_adapter",
     "test_flitz_store_preflight_native_route",
     "test_flitz_store_preflight",
@@ -128,6 +132,7 @@ TEST_COUNTS = {
     "test_flitz_private_store_evidence": 11,
     "test_flitz_store_audit_security": 17,
     "test_flitz_store_audit_policy": 13,
+    "test_flitz_store_ui_selector": 14,
     "test_flitz_configured_route_adapter": 16,
     "test_flitz_store_preflight_native_route": 12,
     "test_flitz_store_preflight": 12,
@@ -594,7 +599,7 @@ class Guard:
 
 def archive_bytes(source):
     names = tuple(name + ".py" for name in MODULE_ORDER)
-    need(len(names) == len(set(names)) == 19, "ARCHIVE_ROLES")
+    need(len(names) == len(set(names)) == 21, "ARCHIVE_ROLES")
     stream = io.BytesIO()
     with zipfile.ZipFile(stream, "w", compression=zipfile.ZIP_STORED, allowZip64=False) as archive:
         for name in names:
@@ -987,8 +992,8 @@ def safe_test_suite(modules, guard):
                 "PURE_RESULT",
             )
             guard.clean()
-    need(sum(TEST_COUNTS.values()) == 91, "PURE_TOTAL")
-    return 91
+    need(sum(TEST_COUNTS.values()) == 105, "PURE_TOTAL")
+    return 105
 
 
 def source_native_join(source, raw_doc, route, fmt, width):
@@ -1237,8 +1242,8 @@ def observe_and_test(
         and result["sourceSHA256"] == digest(source_raw)
         and result["nativeRelationSHA256"] == digest(relation_raw)
         and result["policySHA256"] == POLICY
-        and result["sharedRoles"] == 16
-        and result["sharedBytes"] == 323819
+        and result["sharedRoles"] == 18
+        and result["sharedBytes"] == 361605
         and result["physicalAuthority"] == result["sourceAuthority"] == "EXTERNAL_PRECONDITION"
         and result["graphState"] == "UNASSESSED_NO_CURRENT"
         and result["actualCoverage"] == "UNASSESSED"
