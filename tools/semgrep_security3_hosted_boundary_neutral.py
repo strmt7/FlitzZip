@@ -53,6 +53,7 @@ LANDLOCK_APPLIED = False
 SECCOMP_APPLIED = False
 DIRECT_PREDICATE = "not-entered"
 DIRECT_RETIREMENT = "NOT_ESTABLISHED"
+CHILD_STDERR_DIAGNOSTIC = None
 DIRECT_PREDICATES = frozenset({
     "not-entered", "parent-boundary", "parent-sigchld", "launch", "pipe-roles", "pidfd", "owned-group",
     "capture-setup", "capture-read", "capture-deadline", "capture-limit", "capture-dual-eof", "direct-wait",
@@ -273,6 +274,9 @@ class RuleSet(ctypes.Structure):
 
 
 class PathBeneath(ctypes.Structure):
+    # CPython 3.14 previously selected this exact packed layout implicitly.
+    # Make the existing 12-byte Linux UAPI representation explicit, not filtered.
+    _layout_ = "ms"
     _pack_ = 1
     _fields_ = [("allowed_access", ctypes.c_uint64), ("parent_fd", ctypes.c_int32)]
 
@@ -691,8 +695,28 @@ def run_child(stage, source_sha, source_size, stock_sha):
     return direct, process.pid, {name: bytes(body) for name, body in rows.items()}
 
 
+def child_stderr_diagnostic(raw, source_path, source_body):
+    # Exact first-party warning shape only; no text, path or warning count
+    # escapes. Unknown nonempty streams never become accepted evidence.
+    known_line = b"class PathBeneath(ctypes.Structure):"
+    source_lines = source_body.splitlines()
+    known = False
+    if source_lines.count(known_line) == 1:
+        line_number = str(source_lines.index(known_line) + 1).encode("ascii")
+        prefix = os.fsencode(source_path) + b":" + line_number + b": "
+        known = (
+            raw.startswith(prefix) and len(raw) == len(prefix) + 283
+            and hashlib.sha256(raw[len(prefix):]).hexdigest()
+            == "cde343c6f19f1a3b9c8402d8e0503aae071685564ed58e31ca531e3233247443"
+        )
+    return {
+        "child_stderr_bytes": len(raw), "child_stderr_sha256": hashlib.sha256(raw).hexdigest(),
+        "child_stderr_class": "CPYTHON_PACK_LAYOUT_WARNING" if known else "OTHER_NONEMPTY",
+    }
+
+
 def parent(stage, expected_size, expected_sha, root, workspace):
-    global PHASE, DIRECT_PREDICATE
+    global PHASE, DIRECT_PREDICATE, CHILD_STDERR_DIAGNOSTIC
     boundary()
     need(root == Path("/home/runner/work/_temp") and root.resolve(strict=True) == root and root.is_dir())
     need(workspace == Path("/home/runner/work/FlitzZip/FlitzZip") and workspace.resolve(strict=True) == workspace)
@@ -729,6 +753,8 @@ def parent(stage, expected_size, expected_sha, root, workspace):
     PHASE = "direct"
     direct, direct_pid, raw = run_child(stage, expected_sha, expected_size, stock_sha)
     DIRECT_PREDICATE = "child-stderr-empty"
+    if raw["stderr"]:
+        CHILD_STDERR_DIAGNOSTIC = child_stderr_diagnostic(raw["stderr"], stage / "child.py", body)
     need(not raw["stderr"])
     DIRECT_PREDICATE = "child-stdout-final-lf"
     need(raw["stdout"].endswith(b"\n"))
@@ -820,5 +846,8 @@ if __name__ == "__main__":
         if PHASE == "direct":
             row["direct_predicate"] = DIRECT_PREDICATE if DIRECT_PREDICATE in DIRECT_PREDICATES else "unknown"
             row["direct_retirement"] = DIRECT_RETIREMENT if DIRECT_RETIREMENT in DIRECT_RETIREMENTS else "UNKNOWN"
+            if (DIRECT_PREDICATE == "child-stderr-empty" and DIRECT_RETIREMENT == "NATURAL_COMPLETE"
+                    and CHILD_STDERR_DIAGNOSTIC is not None):
+                row.update(CHILD_STDERR_DIAGNOSTIC)
         print(canonical(row).decode("ascii"), flush=True)
         raise SystemExit(78) from None
