@@ -84,6 +84,11 @@ class PinnedSourceFile {
     // No pathname payload reopen, fallback, partial count or asynchronous I/O.
     void require_held_source_current() const;
     [[nodiscard]] std::size_t exact_read_at(std::uint64_t offset, std::span<std::uint8_t> scratch) const;
+#if defined(_WIN32) && defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
+    // Separate candidate-only empty EOF witness on the same held file.
+    // Requires a positive-byte synchronous read with observed zero bytes.
+    void require_held_empty_eof() const;
+#endif
 
   private:
     friend PinnedSourceFile pin_source_file(const std::filesystem::path& path);

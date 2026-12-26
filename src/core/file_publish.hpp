@@ -125,9 +125,17 @@ class FilePublishTransaction {
     // private ordinary payload handle. Existing commit callers are unchanged.
     void commit_checked_sha256(bool overwrite, std::optional<ArchiveTimestamp> modified, std::uint64_t expected_bytes,
                                const CheckedSha256Digest& expected_digest);
+    // Explicit zero-only candidate publication. No caller extent override.
+    void commit_checked_empty_sha256(bool overwrite, std::optional<ArchiveTimestamp> modified,
+                                     const CheckedSha256Digest& expected_digest);
 #endif
 
   private:
+#if defined(_WIN32) && defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
+    enum class CheckedExtentKind { Nonempty, EmptyOnly };
+    void commit_checked_payload(bool overwrite, std::optional<ArchiveTimestamp> modified, std::uint64_t expected_bytes,
+                                const CheckedSha256Digest& expected_digest, CheckedExtentKind kind);
+#endif
     std::filesystem::path target_;
     ReservedFilePublishTarget temporary_;
     bool committed_ = false;

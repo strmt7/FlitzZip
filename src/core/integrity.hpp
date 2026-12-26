@@ -33,12 +33,18 @@ class CheckedSha256Stream final {
     [[nodiscard]] CheckedSha256Digest finish();
 
   private:
+    enum class ExtentKind { Nonempty, EmptyOnly };
+    CheckedSha256Stream(std::uint64_t expected, ExtentKind kind);
+    friend CheckedSha256Digest checked_empty_sha256();
     [[nodiscard]] bool retire() noexcept;
     [[noreturn]] void fail(const char* reason);
     std::uint64_t expected_{}, seen_{};
     void* hash_{};
 };
 [[nodiscard]] CheckedSha256Digest checked_sha256_bytes(std::span<const std::byte> bytes);
+// Distinct candidate-only fixed empty digest. The nonempty constructor and
+// borrowed bytes helper continue to reject zero extent.
+[[nodiscard]] CheckedSha256Digest checked_empty_sha256();
 #endif
 
 enum class IntegrityMode {

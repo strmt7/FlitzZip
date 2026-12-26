@@ -589,6 +589,84 @@ CheckedPayloadIdentity checked_payload_identity(HANDLE payload, std::uint64_t ex
     return out;
 }
 
+// A distinct zero-only admission. The existing nonempty identity function
+// keeps its original extent and identity predicates byte for byte.
+CheckedPayloadIdentity checked_empty_payload_identity(HANDLE payload) {
+    constexpr DWORD rejected = FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DEVICE |
+                               FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_VIRTUAL | FILE_ATTRIBUTE_RECALL_ON_OPEN |
+                               FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS;
+    CheckedPayloadIdentity out;
+    if (GetFileType(payload) != FILE_TYPE_DISK ||
+        GetFileInformationByHandleEx(payload, FileIdInfo, &out.id, sizeof(out.id)) == 0 ||
+        GetFileInformationByHandleEx(payload, FileAttributeTagInfo, &out.attributes, sizeof(out.attributes)) == 0 ||
+        GetFileInformationByHandleEx(payload, FileBasicInfo, &out.basic, sizeof(out.basic)) == 0 ||
+        GetFileInformationByHandleEx(payload, FileStandardInfo, &out.standard, sizeof(out.standard)) == 0 ||
+        out.id.VolumeSerialNumber == 0U ||
+        !std::ranges::any_of(out.id.FileId.Identifier, [](auto byte) { return byte != 0U; }) ||
+        (out.attributes.FileAttributes & rejected) != 0U || out.attributes.ReparseTag != 0U ||
+        out.basic.FileAttributes != out.attributes.FileAttributes || out.standard.Directory ||
+        out.standard.DeletePending || out.standard.NumberOfLinks != 1U || out.standard.EndOfFile.QuadPart != 0 ||
+        out.standard.AllocationSize.QuadPart < 0)
+        throw SecurityError("checked empty publication payload identity or extent refused");
+    return out;
+}
+
+// Only the explicit empty candidate admits a fixed, ordinary drive root.
+// This does not claim that different drive letters are distinct volumes.
+std::wstring checked_empty_publication_drive_root(const std::filesystem::path& path) {
+    const auto root = windows_regular_path(path).root_path().native();
+    const auto letter = [](wchar_t ch) { return (ch >= L'A' && ch <= L'Z') || (ch >= L'a' && ch <= L'z'); };
+    if (root.size() != 3U || !letter(root[0]) || root[1] != L':' || root[2] != L'\\' ||
+        GetDriveTypeW(root.c_str()) != DRIVE_FIXED)
+        throw SecurityError("checked empty publication fixed drive refused");
+    return root;
+}
+
+struct CheckedEmptyParentIdentity {
+    std::uint64_t volume{};
+    std::array<std::uint8_t, 16U> id{};
+    DWORD attributes{};
+    DWORD reparse_tag{};
+    bool operator==(const CheckedEmptyParentIdentity&) const = default;
+};
+
+std::vector<CheckedEmptyParentIdentity> checked_empty_publication_parents(const FilePublishReservationState& state,
+                                                                          HANDLE payload) {
+    if (state.directory_handles.empty() || state.directory_handles.size() > 512U ||
+        state.temporary_directory_handle == INVALID_HANDLE_VALUE || state.temporary_directory_handle == nullptr)
+        throw SecurityError("checked empty publication parent chain refused");
+    constexpr DWORD rejected = FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DEVICE | FILE_ATTRIBUTE_OFFLINE |
+                               FILE_ATTRIBUTE_VIRTUAL | FILE_ATTRIBUTE_RECALL_ON_OPEN |
+                               FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS;
+    const auto volume = checked_empty_payload_identity(payload).id.VolumeSerialNumber;
+    const auto observe = [&](HANDLE handle) {
+        FILE_ID_INFO id{};
+        FILE_ATTRIBUTE_TAG_INFO tag{};
+        FILE_STANDARD_INFO standard{};
+        if (GetFileType(handle) != FILE_TYPE_DISK ||
+            GetFileInformationByHandleEx(handle, FileIdInfo, &id, sizeof(id)) == 0 ||
+            GetFileInformationByHandleEx(handle, FileAttributeTagInfo, &tag, sizeof(tag)) == 0 ||
+            GetFileInformationByHandleEx(handle, FileStandardInfo, &standard, sizeof(standard)) == 0 ||
+            id.VolumeSerialNumber != volume || tag.ReparseTag != 0U || (tag.FileAttributes & rejected) != 0U ||
+            (tag.FileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0U || !standard.Directory || standard.DeletePending)
+            throw SecurityError("checked empty publication held parent identity refused");
+        CheckedEmptyParentIdentity result{};
+        result.volume = id.VolumeSerialNumber;
+        std::copy_n(id.FileId.Identifier, result.id.size(), result.id.begin());
+        if (std::ranges::all_of(result.id, [](auto byte) { return byte == 0U; }))
+            throw SecurityError("checked empty publication held parent identifier refused");
+        result.attributes = tag.FileAttributes;
+        result.reparse_tag = tag.ReparseTag;
+        return result;
+    };
+    std::vector<CheckedEmptyParentIdentity> result;
+    result.reserve(state.directory_handles.size() + 1U);
+    for (const auto handle : state.directory_handles)
+        result.push_back(observe(handle));
+    result.push_back(observe(state.temporary_directory_handle));
+    return result;
+}
+
 bool same_checked_payload(const CheckedPayloadIdentity& a, const CheckedPayloadIdentity& b) {
     return a.id.VolumeSerialNumber == b.id.VolumeSerialNumber &&
            std::ranges::equal(a.id.FileId.Identifier, b.id.FileId.Identifier) &&
@@ -639,6 +717,27 @@ void verify_checked_publication_payload(HANDLE payload, std::uint64_t expected_b
     repeat();
     if (digest != expected_digest)
         throw SecurityError("checked publication payload digest mismatch");
+}
+
+void verify_checked_empty_publication_payload(HANDLE payload, const CheckedSha256Digest& expected_digest) {
+    const auto identity = checked_empty_payload_identity(payload);
+    const auto repeat = [&]() {
+        if (!same_checked_payload(identity, checked_empty_payload_identity(payload)))
+            throw SecurityError("checked empty publication payload changed during read");
+    };
+    LARGE_INTEGER zero{}, position{};
+    if (SetFilePointerEx(payload, zero, &position, FILE_BEGIN) == 0 || position.QuadPart != 0)
+        throw ArchiveError("checked empty publication payload seek refused");
+    std::byte sentinel{0xa5U};
+    DWORD observed = MAXDWORD;
+    repeat();
+    if (ReadFile(payload, &sentinel, 1U, &observed, nullptr) == 0 || observed != 0U || sentinel != std::byte{0xa5U})
+        throw ArchiveError("checked empty publication payload EOF refused");
+    repeat();
+    const auto digest = checked_empty_sha256();  // Known successful CNG destroy first.
+    repeat();
+    if (digest != expected_digest)
+        throw SecurityError("checked empty publication payload digest mismatch");
 }
 #endif
 
@@ -928,13 +1027,45 @@ void FilePublishTransaction::commit(bool overwrite, std::optional<ArchiveTimesta
 void FilePublishTransaction::commit_checked_sha256(bool overwrite, std::optional<ArchiveTimestamp> modified,
                                                    std::uint64_t expected_bytes,
                                                    const CheckedSha256Digest& expected_digest) {
+    commit_checked_payload(overwrite, modified, expected_bytes, expected_digest, CheckedExtentKind::Nonempty);
+}
+
+void FilePublishTransaction::commit_checked_empty_sha256(bool overwrite, std::optional<ArchiveTimestamp> modified,
+                                                         const CheckedSha256Digest& expected_digest) {
+    commit_checked_payload(overwrite, modified, 0U, expected_digest, CheckedExtentKind::EmptyOnly);
+}
+
+void FilePublishTransaction::commit_checked_payload(bool overwrite, std::optional<ArchiveTimestamp> modified,
+                                                    std::uint64_t expected_bytes,
+                                                    const CheckedSha256Digest& expected_digest,
+                                                    CheckedExtentKind kind) {
     if (committed_ || !temporary_.state || !temporary_.state->active ||
         temporary_.directory != temporary_.state->directory || temporary_.file != temporary_.state->file ||
         normalized_absolute_path(target_) != temporary_.state->target)
         throw SecurityError("checked publication target does not match its reservation");
     {
+        // The reservation is already held by this caller. The empty-only
+        // method checks its two fixed drive roots before opening payload.
+        const auto empty_root = kind == CheckedExtentKind::EmptyOnly
+                                    ? checked_empty_publication_drive_root(temporary_.state->target)
+                                    : std::wstring{};
+        if (kind == CheckedExtentKind::EmptyOnly && checked_empty_publication_drive_root(temporary_.file) != empty_root)
+            throw SecurityError("checked empty publication differing drive roots");
         ScopedHandle payload(open_verified_payload(temporary_.file));
-        verify_checked_publication_payload(payload.get(), expected_bytes, expected_digest);
+        if (kind == CheckedExtentKind::EmptyOnly) {
+            if (expected_bytes != 0U)
+                throw SecurityError("checked empty publication requires zero extent");
+            const auto leaf = checked_empty_payload_identity(payload.get());
+            const auto parents = checked_empty_publication_parents(*temporary_.state, payload.get());
+            verify_checked_empty_publication_payload(payload.get(), expected_digest);
+            if (checked_empty_publication_drive_root(temporary_.state->target) != empty_root ||
+                checked_empty_publication_drive_root(temporary_.file) != empty_root ||
+                !same_checked_payload(leaf, checked_empty_payload_identity(payload.get())) ||
+                checked_empty_publication_parents(*temporary_.state, payload.get()) != parents)
+                throw SecurityError("checked empty publication held identity changed");
+        } else {
+            verify_checked_publication_payload(payload.get(), expected_bytes, expected_digest);
+        }
         // No release or path reopen between the completed checked digest
         // and the old same-handle flush, timestamp and atomic rename.
         flush_verified_payload(payload.get());

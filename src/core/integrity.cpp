@@ -561,8 +561,12 @@ void require_checked_sha256_available() {
 }
 }  // namespace
 
-CheckedSha256Stream::CheckedSha256Stream(std::uint64_t expected) : expected_(expected) {
-    if (expected_ == 0U || expected_ > kCheckedSha256Maximum)
+CheckedSha256Stream::CheckedSha256Stream(std::uint64_t expected)
+    : CheckedSha256Stream(expected, ExtentKind::Nonempty) {}
+
+CheckedSha256Stream::CheckedSha256Stream(std::uint64_t expected, ExtentKind kind) : expected_(expected) {
+    if ((kind == ExtentKind::Nonempty && (expected_ == 0U || expected_ > kCheckedSha256Maximum)) ||
+        (kind == ExtentKind::EmptyOnly && expected_ != 0U))
         throw ArchiveError("checked SHA-256 extent exceeds the candidate profile");
     require_checked_sha256_available();
     // Windows 10+ fixed SHA-256 algorithm pseudo-handle, no owned algorithm
@@ -625,6 +629,22 @@ CheckedSha256Digest checked_sha256_bytes(std::span<const std::byte> bytes) {
         offset += count;
     }
     return hash.finish();
+}
+
+CheckedSha256Digest checked_empty_sha256() {
+    constexpr CheckedSha256Digest expected{
+        std::byte{0xe3U}, std::byte{0xb0U}, std::byte{0xc4U}, std::byte{0x42U}, std::byte{0x98U}, std::byte{0xfcU},
+        std::byte{0x1cU}, std::byte{0x14U}, std::byte{0x9aU}, std::byte{0xfbU}, std::byte{0xf4U}, std::byte{0xc8U},
+        std::byte{0x99U}, std::byte{0x6fU}, std::byte{0xb9U}, std::byte{0x24U}, std::byte{0x27U}, std::byte{0xaeU},
+        std::byte{0x41U}, std::byte{0xe4U}, std::byte{0x64U}, std::byte{0x9bU}, std::byte{0x93U}, std::byte{0x4cU},
+        std::byte{0xa4U}, std::byte{0x95U}, std::byte{0x99U}, std::byte{0x1bU}, std::byte{0x78U}, std::byte{0x52U},
+        std::byte{0xb8U}, std::byte{0x55U}};
+    // The only zero-extent construction is internal and never appends data.
+    CheckedSha256Stream hash(0U, CheckedSha256Stream::ExtentKind::EmptyOnly);
+    const auto digest = hash.finish();
+    if (digest != expected)
+        throw ArchiveError("checked empty SHA-256 digest mismatch");
+    return digest;
 }
 #endif
 

@@ -537,3 +537,15 @@ retail implementation or authority for authenticating WIM data. Existing
 third-party tool/runtime notices and engineering comparator restrictions are
 unchanged. No vendor codec, archive, signing right or distribution right is
 added or regranted.
+
+### First-party checked empty WIM core qualification
+
+Only newly authored original expression owned by Efstratios Mitridis in the
+checked empty WIM core helpers, corresponding tests and qualification/selection
+route additions is designated under `LICENSES/Flitz-Noncommercial-1.0.txt`.
+Existing and derived source, standard interfaces, dependencies and historical
+grants retain their independently applicable terms. The explicit empty-only
+candidate preserves existing nonempty digest and publication rules; the zero
+WIM absent-stream sentinel is not a resource digest. Qualification remains
+engineering-only, not default Unicode extraction, legacy runtime retirement,
+additional provider distribution, installer, release or retail rights.

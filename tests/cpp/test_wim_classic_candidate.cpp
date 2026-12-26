@@ -28,6 +28,7 @@
 #include <string_view>
 #include <system_error>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #if defined(_WIN32)
@@ -422,6 +423,156 @@ TEST_CASE(wim_classic_checked_payload_publication) {
     }
     REQUIRE_EQ(read_small_classic_file(target, 3U), "abc");
     REQUIRE_EQ(classic_modified_ticks(target), UINT64_C(134261113356411929));
+#endif
+    require_unchanged_legacy_module(initial_module);
+}
+
+TEST_CASE(wim_classic_checked_empty_payload_publication) {
+    const auto initial_module = GetModuleHandleW(L"libwim-15.dll");
+#if defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
+    const auto expect_refusal = [](const auto& operation, std::string_view expected) {
+        bool refused = false;
+        try {
+            operation();
+        } catch (const flitzzip::Error& error) {
+            REQUIRE_TRUE(std::string_view(error.what()).starts_with(expected));
+            refused = true;
+        }
+        REQUIRE_TRUE(refused);
+    };
+    constexpr flitzzip::CheckedSha256Digest empty_digest{
+        std::byte{0xe3U}, std::byte{0xb0U}, std::byte{0xc4U}, std::byte{0x42U}, std::byte{0x98U}, std::byte{0xfcU},
+        std::byte{0x1cU}, std::byte{0x14U}, std::byte{0x9aU}, std::byte{0xfbU}, std::byte{0xf4U}, std::byte{0xc8U},
+        std::byte{0x99U}, std::byte{0x6fU}, std::byte{0xb9U}, std::byte{0x24U}, std::byte{0x27U}, std::byte{0xaeU},
+        std::byte{0x41U}, std::byte{0xe4U}, std::byte{0x64U}, std::byte{0x9bU}, std::byte{0x93U}, std::byte{0x4cU},
+        std::byte{0xa4U}, std::byte{0x95U}, std::byte{0x99U}, std::byte{0x1bU}, std::byte{0x78U}, std::byte{0x52U},
+        std::byte{0xb8U}, std::byte{0x55U}};
+    constexpr wim::Hash empty_legacy{0xdaU, 0x39U, 0xa3U, 0xeeU, 0x5eU, 0x6bU, 0x4bU, 0x0dU, 0x32U, 0x55U,
+                                     0xbfU, 0xefU, 0x95U, 0x60U, 0x18U, 0x90U, 0xafU, 0xd8U, 0x07U, 0x09U};
+    REQUIRE_TRUE(flitzzip::checked_empty_sha256() == empty_digest);
+    REQUIRE_TRUE(wim::legacy_sha1(wim::View{}) == empty_legacy);
+    REQUIRE_TRUE(empty_legacy != wim::Hash{});
+    expect_refusal([&] { (void)flitzzip::checked_sha256_bytes({}); }, "checked SHA-256 extent exceeds");
+    expect_refusal([&] { flitzzip::CheckedSha256Stream invalid(0U); }, "checked SHA-256 extent exceeds");
+
+    const auto ownership = flitzzip::reserve_file_publish_target(std::filesystem::temp_directory_path() /
+                                                                 "flitzzip-wim-checked-empty-test");
+    const auto zero = ownership.directory / "empty.bin";
+    const auto nonempty = ownership.directory / "nonempty.bin";
+    const auto target = ownership.directory / "leaf.bin";
+    const auto create_empty = [](const std::filesystem::path& path) {
+        const auto handle =
+            CreateFileW(flitzzip::windows_api_path(path).c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_NEW,
+                        FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+        REQUIRE_TRUE(handle != INVALID_HANDLE_VALUE);
+        REQUIRE_TRUE(CloseHandle(handle) != 0);
+        REQUIRE_EQ(std::filesystem::file_size(path), 0U);
+    };
+    const Bytes old_bytes{0x6fU, 0x6cU, 0x64U};
+    create_empty(zero);
+    write_owned_classic_fixture(nonempty, old_bytes);
+    write_owned_classic_fixture(target, old_bytes);
+    {
+        auto pin = flitzzip::pin_source_file(zero);
+        pin.require_held_empty_eof();
+        std::array<std::uint8_t, 1U> scratch{0xa5U};
+        expect_refusal([&] { (void)pin.exact_read_at(0U, scratch); }, "held source read extent");
+        REQUIRE_EQ(scratch.front(), 0xa5U);
+        const auto writer = CreateFileW(flitzzip::windows_api_path(zero).c_str(), GENERIC_WRITE,
+                                        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                                        FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+        const auto writer_error = writer == INVALID_HANDLE_VALUE ? GetLastError() : ERROR_SUCCESS;
+        if (writer != INVALID_HANDLE_VALUE)
+            REQUIRE_TRUE(CloseHandle(writer) != 0);
+        REQUIRE_TRUE(writer == INVALID_HANDLE_VALUE && writer_error == ERROR_SHARING_VIOLATION);
+        auto moved = std::move(pin);
+        expect_refusal([&] { pin.require_held_empty_eof(); }, "source session is no longer active");
+        moved.require_held_empty_eof();
+    }
+    {
+        const auto pin = flitzzip::pin_source_file(nonempty);
+        expect_refusal([&] { pin.require_held_empty_eof(); }, "held empty source extent refused");
+        REQUIRE_EQ(read_small_classic_file(nonempty, 3U), "old");
+    }
+    {
+        const auto alias = ownership.directory / "empty-alias.bin";
+        REQUIRE_TRUE(CreateHardLinkW(flitzzip::windows_api_path(alias).c_str(),
+                                     flitzzip::windows_api_path(zero).c_str(), nullptr) != 0);
+        {
+            const auto pin = flitzzip::pin_source_file(zero);
+            expect_refusal([&] { pin.require_held_empty_eof(); },
+                           "held empty source regular single-link extent refused");
+        }
+        REQUIRE_TRUE(std::filesystem::remove(alias));
+        flitzzip::pin_source_file(zero).require_held_empty_eof();
+    }
+    const auto write_nonempty_temp = [&](const std::filesystem::path& path) {
+        std::ofstream out(path, std::ios::binary);
+        REQUIRE_TRUE(out.good());
+        out.put('x');
+        out.close();
+        REQUIRE_TRUE(out.good());
+    };
+    const auto preserved = [&] { REQUIRE_EQ(read_small_classic_file(target, 3U), "old"); };
+    {
+        flitzzip::FilePublishTransaction wrong(target);
+        create_empty(wrong.staging_path());
+        auto other_digest = empty_digest;
+        other_digest.front() ^= std::byte{1U};
+        expect_refusal([&] { wrong.commit_checked_empty_sha256(true, {}, other_digest); },
+                       "checked empty publication payload digest mismatch");
+        preserved();
+    }
+    {
+        flitzzip::FilePublishTransaction wrong(target);
+        write_nonempty_temp(wrong.staging_path());
+        expect_refusal([&] { wrong.commit_checked_empty_sha256(true, {}, empty_digest); },
+                       "checked empty publication payload identity or extent refused");
+        preserved();
+    }
+    {
+        flitzzip::FilePublishTransaction wrong(target);
+        create_empty(wrong.staging_path());
+        expect_refusal([&] { wrong.commit_checked_sha256(true, {}, 0U, empty_digest); },
+                       "checked publication payload identity or extent refused");
+        preserved();
+    }
+    {
+        flitzzip::FilePublishTransaction wrong(target);
+        REQUIRE_TRUE(CreateHardLinkW(flitzzip::windows_api_path(wrong.staging_path()).c_str(),
+                                     flitzzip::windows_api_path(zero).c_str(), nullptr) != 0);
+        expect_refusal([&] { wrong.commit_checked_empty_sha256(true, {}, empty_digest); },
+                       "publication payload is not an unlinked ordinary file");
+        preserved();
+    }
+    {
+        flitzzip::FilePublishTransaction wrong(target);
+        create_empty(wrong.staging_path());
+        expect_refusal([&] { wrong.commit_checked_empty_sha256(false, {}, empty_digest); },
+                       "refusing to overwrite existing file");
+        preserved();
+    }
+    const auto modified = flitzzip::archive_timestamp_from_windows_ticks(UINT64_C(134261113356411929));
+    REQUIRE_TRUE(modified.has_value());
+    {
+        flitzzip::FilePublishTransaction good(target);
+        create_empty(good.staging_path());
+        good.commit_checked_empty_sha256(true, modified, empty_digest);
+    }
+    REQUIRE_EQ(std::filesystem::file_size(target), 0U);
+    REQUIRE_EQ(classic_modified_ticks(target), UINT64_C(134261113356411929));
+    flitzzip::pin_source_file(target).require_held_empty_eof();
+    const auto new_target = ownership.directory / "new-empty.bin";
+    {
+        flitzzip::FilePublishTransaction good(new_target);
+        create_empty(good.staging_path());
+        good.commit_checked_empty_sha256(false, modified, empty_digest);
+    }
+    REQUIRE_EQ(std::filesystem::file_size(new_target), 0U);
+    REQUIRE_EQ(classic_modified_ticks(new_target), UINT64_C(134261113356411929));
+    flitzzip::pin_source_file(new_target).require_held_empty_eof();
+    REQUIRE_EQ(read_small_classic_file(nonempty, 3U), "old");
+    flitzzip::pin_source_file(zero).require_held_empty_eof();
 #endif
     require_unchanged_legacy_module(initial_module);
 }
