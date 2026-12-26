@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 from collections import Counter
 from pathlib import Path
 
@@ -52,10 +53,82 @@ def sarif_finding_key(result: object) -> tuple[str, str, int, int, int, int]:
     return result["ruleId"], relative_path(artifact.get("uri")), *coordinates
 
 
+# Purpose: Emit only bounded, validated finding locators from the already joined raw scanner outputs.
+# Inputs: Exact analyzed repository, commit, version, and complete matched SARIF keys.
+# Outputs: Canonical metadata-only JSON; no raw messages, snippets, fingerprints, or partial results.
+def finding_locator_receipt(repository: str, commit: str, version: str, keys: list[tuple]) -> str:
+    if (
+        type(repository) is not str
+        or re.fullmatch(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}", repository) is None
+        or type(commit) is not str
+        or re.fullmatch(r"[0-9a-f]{40}", commit) is None
+        or type(version) is not str
+        or re.fullmatch(r"[0-9]{1,8}\.[0-9]{1,8}\.[0-9]{1,8}", version) is None
+        or type(keys) is not list
+        or len(keys) > 10000
+    ):
+        raise ValueError("Semgrep finding locator context is invalid")
+    for key in keys:
+        if type(key) is not tuple or len(key) != 6:
+            raise ValueError("Semgrep finding locator tuple is invalid")
+        rule, path, start_line, start_column, end_line, end_column = key
+        if (
+            type(rule) is not str
+            or re.fullmatch(r"[A-Za-z0-9._/-]{1,256}", rule) is None
+            or type(path) is not str
+            or re.fullmatch(r"[A-Za-z0-9._/-]{1,512}", path) is None
+            or relative_path(path) != path
+            or any(type(value) is not int or not 1 <= value <= 10**7 for value in key[2:])
+            or (start_line, start_column) > (end_line, end_column)
+        ):
+            raise ValueError("Semgrep finding locator fields are invalid")
+    if len(set(keys)) != len(keys):
+        raise ValueError("Semgrep finding locator duplicates are invalid")
+    rows = [
+        {
+            "rule": rule,
+            "path": path,
+            "start_line": start_line,
+            "start_column": start_column,
+            "end_line": end_line,
+            "end_column": end_column,
+        }
+        for rule, path, start_line, start_column, end_line, end_column in sorted(keys)
+    ]
+    text = json.dumps(
+        {
+            "schema": "flitz.semgrep-finding-locators/1",
+            "repository": repository,
+            "commit": commit,
+            "tool": "Semgrep OSS",
+            "version": version,
+            "category": "semgrep",
+            "count": len(rows),
+            "rows": rows,
+        },
+        ensure_ascii=True,
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    )
+    if len(text) > 2 * 1024**2:
+        raise ValueError("Semgrep finding locator receipt exceeds its byte budget")
+    return text
+
+
 # Purpose: Admit only committed, individually reviewed findings from a complete same-run scan.
 # Inputs: Exact checkout/commit/repository, JSON and SARIF documents, scanner exit status.
 # Outputs: Reviewed alert IDs; any new finding, report divergence or stale source raises ValueError.
-def admit_scan(root: Path, commit: str, repository: str, report: dict, sarif: dict, scanner_exit: int) -> list[int]:
+def admit_scan(
+    root: Path,
+    commit: str,
+    repository: str,
+    report: dict,
+    sarif: dict,
+    scanner_exit: int,
+    *,
+    emit_locators: bool = False,
+) -> list[int]:
     results = report.get("results")
     runs = sarif.get("runs")
     version = report.get("version")
@@ -87,6 +160,13 @@ def admit_scan(root: Path, commit: str, repository: str, report: dict, sarif: di
         raise ValueError("Semgrep JSON and SARIF findings differ or duplicate a location")
     if type(scanner_exit) is not int or scanner_exit != (1 if sarif_keys else 0):
         raise ValueError("Semgrep scanner exit does not match its complete findings")
+    if type(emit_locators) is not bool:
+        raise ValueError("Semgrep finding locator emission flag is invalid")
+    if emit_locators:
+        print(
+            "FLITZ_SEMGREP_FINDING_LOCATORS_R1 " + finding_locator_receipt(repository, commit, version, sarif_keys),
+            flush=True,
+        )
 
     policy = committed_review_blob(root, commit, CURRENT_POLICY)
     if source_digest(root, CURRENT_POLICY) != hashlib.sha256(policy.replace(b"\r\n", b"\n")).hexdigest():
@@ -143,7 +223,7 @@ def main() -> int:
     parser.add_argument("--repository", required=True)
     args = parser.parse_args()
     report, sarif = read_report(args.json_report), read_report(args.sarif_report)
-    admitted = admit_scan(args.root, args.commit, args.repository, report, sarif, args.scanner_exit)
+    admitted = admit_scan(args.root, args.commit, args.repository, report, sarif, args.scanner_exit, emit_locators=True)
     print(json.dumps({"scanner": "Semgrep OSS", "findings": len(report["results"]), "reviewed_alerts": admitted}))
     return 0
 

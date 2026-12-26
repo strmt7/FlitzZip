@@ -6,13 +6,15 @@ import copy
 import csv
 import hashlib
 import io
+import json
 import subprocess
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 
 from tools import scanner_hosted_review as review
-from tools.semgrep_findings import admit_scan
+from tools.semgrep_findings import admit_scan, finding_locator_receipt
 
 
 class SemgrepFindingGateTests(unittest.TestCase):
@@ -185,6 +187,107 @@ class SemgrepFindingGateTests(unittest.TestCase):
                     self.admit()
             finally:
                 path.write_bytes(original)
+
+    def test_locator_receipt_precedes_unreviewed_failure_without_raw_messages(self):
+        report, sarif = copy.deepcopy((self.report, self.sarif))
+        changed = copy.deepcopy(report["results"][0])
+        changed["check_id"] = "python/new-rule"
+        changed["extra"] = {"message": "PRIVATE_SYNTHETIC_MESSAGE", "lines": "PRIVATE_SYNTHETIC_SNIPPET"}
+        report["results"].append(changed)
+        other = copy.deepcopy(sarif["runs"][0]["results"][0])
+        other["ruleId"] = "python/new-rule"
+        other["message"] = {"text": "PRIVATE_SYNTHETIC_SARIF"}
+        sarif["runs"][0]["results"].append(other)
+        original = copy.deepcopy((report, sarif))
+        output = io.StringIO()
+        with redirect_stdout(output), self.assertRaisesRegex(ValueError, "no unique exact review"):
+            admit_scan(self.root, self.commit, "fixture/repository", report, sarif, 1, emit_locators=True)
+        text = output.getvalue()
+        self.assertNotIn("PRIVATE_SYNTHETIC", text)
+        self.assertEqual(len(text.splitlines()), 1)
+        prefix = "FLITZ_SEMGREP_FINDING_LOCATORS_R1 "
+        self.assertTrue(text.startswith(prefix))
+        receipt = json.loads(text[len(prefix) :])
+        self.assertEqual(
+            receipt,
+            {
+                "schema": "flitz.semgrep-finding-locators/1",
+                "repository": "fixture/repository",
+                "commit": self.commit,
+                "tool": "Semgrep OSS",
+                "version": "1.181.0",
+                "category": "semgrep",
+                "count": 2,
+                "rows": [
+                    {
+                        "rule": rule,
+                        "path": self.source,
+                        "start_line": 3,
+                        "start_column": 5,
+                        "end_line": 3,
+                        "end_column": 18,
+                    }
+                    for rule in sorted((self.row["rule"], "python/new-rule"))
+                ],
+            },
+        )
+        self.assertEqual((report, sarif), original)
+
+    def test_locator_receipt_only_after_join_and_without_changing_review(self):
+        output = io.StringIO()
+        with redirect_stdout(output):
+            self.assertEqual(
+                admit_scan(
+                    self.root, self.commit, "fixture/repository", self.report, self.sarif, 1, emit_locators=True
+                ),
+                [17],
+            )
+        self.assertIn('"count":1', output.getvalue())
+        broken = copy.deepcopy(self.sarif)
+        broken["runs"][0]["results"][0]["ruleId"] = "other"
+        output = io.StringIO()
+        with redirect_stdout(output), self.assertRaisesRegex(ValueError, "findings differ"):
+            admit_scan(self.root, self.commit, "fixture/repository", self.report, broken, 1, emit_locators=True)
+        self.assertEqual(output.getvalue(), "")
+        empty_report, empty_sarif = copy.deepcopy((self.report, self.sarif))
+        empty_report["results"] = []
+        empty_sarif["runs"][0]["results"] = []
+        output = io.StringIO()
+        with redirect_stdout(output):
+            self.assertEqual(
+                admit_scan(
+                    self.root, self.commit, "fixture/repository", empty_report, empty_sarif, 0, emit_locators=True
+                ),
+                [],
+            )
+        self.assertIn('"count":0', output.getvalue())
+
+    def test_locator_receipt_refuses_malformed_or_oversized_metadata(self):
+        good = (self.row["rule"], self.source, 3, 5, 3, 18)
+        for key in (
+            ("x" * 257, *good[1:]),
+            ("bad rule with space", *good[1:]),
+            (good[0], "tools/../other.py", *good[2:]),
+            (good[0], "x" * 513, *good[2:]),
+            (good[0], good[1], True, 5, 3, 18),
+            (good[0], good[1], 3, 5, 2, 18),
+            (good[0], good[1], 3, 0, 3, 18),
+            (good[0], good[1], 3, 5, 3, 10**7 + 1),
+        ):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                finding_locator_receipt("fixture/repository", self.commit, "1.181.0", [key])
+        for bad in ([good, good], [good] * 10001, [list(good)]):
+            with self.assertRaisesRegex(ValueError, "locator"):
+                finding_locator_receipt("fixture/repository", self.commit, "1.181.0", bad)
+        with self.assertRaisesRegex(ValueError, "locator"):
+            finding_locator_receipt("bad repository", self.commit, "1.181.0", [good])
+        with self.assertRaisesRegex(ValueError, "locator"):
+            finding_locator_receipt("fixture/repository", "not-a-commit", "1.181.0", [good])
+        with self.assertRaisesRegex(ValueError, "locator"):
+            finding_locator_receipt("fixture/repository", self.commit, "invalid version", [good])
+        large = [("a" * 256, "b" * 512, i, 1, i, 2) for i in range(1, 3001)]
+        with self.assertRaisesRegex(ValueError, "byte budget"):
+            finding_locator_receipt("fixture/repository", self.commit, "1.181.0", large)
 
 
 if __name__ == "__main__":
