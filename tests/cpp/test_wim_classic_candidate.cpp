@@ -232,4 +232,96 @@ TEST_CASE(wim_classic_candidate_raw_restore_and_prepublication_refusals) {
 #endif
     require_unchanged_legacy_module(initial_module);
 }
+
+// Separate explicit ASCII streamed candidate; prior established owned
+// candidate and ordinary API remain independent. Compare the same original
+// synthetic raw file, require every resource verified and no restore route.
+TEST_CASE(wim_classic_streamed_candidate_held_read_at_inspect_verify) {
+    constexpr auto streamed = flitzzip::WimReadBackend::OriginalClassicStreamedCandidate;
+    const auto reservation = flitzzip::reserve_file_publish_target(std::filesystem::temp_directory_path() /
+                                                                   "flitzzip-wim-classic-streamed-test");
+    const auto root = reservation.directory;
+    const auto archive = classic_wim_fixture();
+    const auto absent = root / "absent.wim";
+    const auto output = root / "out";
+    const auto initial_module = GetModuleHandleW(L"libwim-15.dll");
+#if defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
+    const auto prior = flitzzip::inspect_wim_with_backend(archive, {}, kClassicCandidate);
+    const auto selected = flitzzip::inspect_wim_with_backend(archive, {}, streamed);
+    REQUIRE_EQ(prior.archive_bytes, 1715U);
+    REQUIRE_EQ(selected.archive_bytes, prior.archive_bytes);
+    REQUIRE_EQ(prior.declared_output_bytes, 17U);
+    REQUIRE_EQ(selected.declared_output_bytes, prior.declared_output_bytes);
+    REQUIRE_EQ(prior.checked_member_payloads, 2U);
+    REQUIRE_EQ(selected.checked_member_payloads, prior.checked_member_payloads);
+    auto a = prior.members;
+    auto b = selected.members;
+    std::ranges::sort(a, {}, &flitzzip::ArchiveMemberInfo::path);
+    std::ranges::sort(b, {}, &flitzzip::ArchiveMemberInfo::path);
+    REQUIRE_EQ(a.size(), 3U);
+    REQUIRE_EQ(b.size(), a.size());
+    for (std::size_t i = 0U; i < a.size(); ++i) {
+        REQUIRE_EQ(b[i].path, a[i].path);
+        REQUIRE_EQ(b[i].directory, a[i].directory);
+        REQUIRE_EQ(b[i].size, a[i].size);
+    }
+    const auto verified = flitzzip::verify_wim_with_backend(archive, {}, streamed);
+    REQUIRE_EQ(verified.input_bytes, 1715U);
+    REQUIRE_EQ(verified.output_bytes, 17U);
+    REQUIRE_EQ(verified.entries, 3U);
+    REQUIRE_TRUE(!verified.gpu_used);
+
+    const auto before = read_small_classic_file(archive, 1715U);
+    Bytes corrupt(before.size());
+    std::ranges::transform(before, corrupt.begin(),
+                           [](char value) { return static_cast<wim::Byte>(static_cast<unsigned char>(value)); });
+    const auto summary = wim::parse(corrupt);
+    const auto resource =
+        std::ranges::find_if(summary.entries, [](const auto& entry) { return entry.resource.flags == 0U; });
+    REQUIRE_TRUE(resource != summary.entries.end());
+    const auto at = static_cast<std::size_t>(resource->resource.stored.offset);
+    REQUIRE_TRUE(at < corrupt.size());
+    corrupt[at] = static_cast<wim::Byte>(corrupt[at] ^ 1U);
+    const auto rejected = root / "corrupt.wim";
+    write_owned_classic_fixture(rejected, corrupt);
+    require_archive_refusal([&] { (void)flitzzip::inspect_wim_with_backend(rejected, {}, streamed); },
+                            "classic streamed WIM candidate profile or content refused");
+    require_archive_refusal([&] { (void)flitzzip::verify_wim_with_backend(rejected, {}, streamed); },
+                            "classic streamed WIM candidate profile or content refused");
+    // Refuse the explicit unsupported operation before even trying to pin a
+    // missing archive or reserve a restore destination.
+    require_archive_refusal([&] { (void)flitzzip::extract_wim_with_backend(absent, output, false, {}, streamed); },
+                            "classic streamed WIM candidate supports inspection and verification only");
+    require_archive_refusal([&] { (void)flitzzip::extract_wim_with_backend(archive, output, false, {}, streamed); },
+                            "classic streamed WIM candidate supports inspection and verification only");
+    struct Cancelled {};
+    std::size_t checkpoints = 0U;
+    bool cancelled = false;
+    try {
+        (void)flitzzip::inspect_wim_with_backend(
+            archive,
+            [&] {
+                if (++checkpoints == 5U)
+                    throw Cancelled{};
+            },
+            streamed);
+    } catch (const Cancelled&) {
+        cancelled = true;
+    }
+    REQUIRE_TRUE(cancelled);
+    REQUIRE_EQ(checkpoints, 5U);
+    REQUIRE_EQ(read_small_classic_file(archive, 1715U), before);
+    REQUIRE_EQ(flitzzip::verify_wim_with_backend(archive, {}, streamed).output_bytes, 17U);
+#else
+    (void)archive;
+    require_archive_refusal([&] { (void)flitzzip::inspect_wim_with_backend(absent, {}, streamed); },
+                            "classic WIM candidate is not built");
+    require_archive_refusal([&] { (void)flitzzip::verify_wim_with_backend(absent, {}, streamed); },
+                            "classic WIM candidate is not built");
+    require_archive_refusal([&] { (void)flitzzip::extract_wim_with_backend(absent, output, false, {}, streamed); },
+                            "classic WIM candidate is not built");
+#endif
+    REQUIRE_TRUE(!std::filesystem::exists(output));
+    require_unchanged_legacy_module(initial_module);
+}
 #endif
