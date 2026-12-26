@@ -1,6 +1,8 @@
 #include "core/result.hpp"
+#include "core/file_manifest.hpp"
 #include "core/path_text.hpp"
 #include "zip/zip_adapter.hpp"
+#include "zip/zip_read_window.hpp"
 #include "miniz.h"
 #include "test_compat_fixture.hpp"
 #include "test_flzip_helpers.hpp"
@@ -10,6 +12,8 @@
 #include <iterator>
 #include <string>
 #include <string_view>
+#include <system_error>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -453,4 +457,216 @@ TEST_CASE(zip_reader_ownership_reentrant_cancellation_preserves_fresh_reads) {
     REQUIRE_EQ(read_zip_verification_file(restored / "empty.txt"), "");
     REQUIRE_EQ(read_zip_verification_file(archive), outer_before);
     REQUIRE_EQ(read_zip_verification_file(nested), nested_before);
+}
+
+// Purpose: Read a real ZIP exclusively through the moved, self-owned pinned source, including EOF and cache boundaries.
+// Inputs: Test-owned, independently written stored archives with distinct identities and equal payload extents.
+// Outputs: Exact raw/decoded bytes through Miniz's user read callback; source and unrelated archive are unchanged.
+TEST_CASE(zip_reader_uses_held_source_across_bounded_reads) {
+    using flitzzip::zip_detail::ZipReadWindow;
+    static_assert(!std::is_copy_constructible_v<ZipReadWindow>);
+    static_assert(!std::is_move_constructible_v<ZipReadWindow>);
+
+    flitzzip_test::ScopedTestDirectory cleanup{test_temp_dir("zip-reader-held-source")};
+    const auto archive = cleanup.path / "held.zip";
+    const auto foreign = cleanup.path / "other.zip";
+    const auto relocated = cleanup.path / "released.zip";
+    std::string payload(3U * 65536U + 19U, '\0');
+    for (std::size_t i = 0U; i < payload.size(); ++i) {
+        payload[i] = static_cast<char>(i % 251U);
+    }
+    write_verification_zip(archive, {{"payload.bin", payload}}, MZ_NO_COMPRESSION);
+    write_verification_zip(foreign, {{"payload.bin", std::string(payload.size(), 'X')}}, MZ_NO_COMPRESSION);
+    const auto before = read_zip_verification_file(archive);
+    const auto foreign_before = read_zip_verification_file(foreign);
+    REQUIRE_EQ(before.size(), foreign_before.size());
+    REQUIRE_TRUE(before != foreign_before);
+    {
+        auto source = flitzzip::pin_source_file(archive);
+        REQUIRE_TRUE(source.refers_to_same_file(archive));
+        REQUIRE_TRUE(!source.refers_to_same_file(foreign));
+        ZipReadWindow reader(std::move(source));
+        auto& zip = reader.archive();
+        REQUIRE_EQ(mz_zip_get_type(&zip), MZ_ZIP_TYPE_USER);
+        REQUIRE_EQ(reader.source_size(), before.size());
+        REQUIRE_EQ(mz_zip_get_archive_size(&zip), before.size());
+        std::string raw(before.size(), '\0');
+        const auto read = [&](mz_uint64 offset, void* output, std::size_t extent) {
+            return zip.m_pRead(zip.m_pIO_opaque, offset, output, extent);
+        };
+        REQUIRE_EQ(read(0U, raw.data(), raw.size()), raw.size());
+        REQUIRE_EQ(raw, before);
+        std::string tail(19U, 'Z');
+        REQUIRE_EQ(read(before.size() - 7U, tail.data(), tail.size()), 7U);
+        REQUIRE_EQ(tail, before.substr(before.size() - 7U) + std::string(12U, 'Z'));
+        REQUIRE_EQ(read(before.size(), tail.data(), tail.size()), 0U);
+        REQUIRE_EQ(read(before.size() + 1U, nullptr, 0U), 0U);
+        reader.begin_entry(0U, 0U, true);
+        REQUIRE_TRUE(reader.local_extra().empty());
+        reader.activate();
+        reader.begin_entry(0U);
+        reader.begin_entry(0U);
+        REQUIRE_EQ(read(2U, raw.data(), 30U), 30U);
+        REQUIRE_EQ(raw.substr(0U, 30U), before.substr(2U, 30U));
+        REQUIRE_EQ(read(4090U, raw.data(), raw.size() - 4090U), raw.size() - 4090U);
+        REQUIRE_EQ(raw.substr(0U, raw.size() - 4090U), before.substr(4090U));
+        std::string decoded(payload.size(), '\0');
+        REQUIRE_TRUE(mz_zip_reader_extract_to_mem(&zip, 0U, decoded.data(), decoded.size(), 0U));
+        REQUIRE_EQ(decoded, payload);
+        reader.require_current_source();
+    }
+    const auto check_lock = [&] {
+        std::error_code error;
+        std::filesystem::rename(archive, relocated, error);
+        REQUIRE_TRUE(static_cast<bool>(error));
+        REQUIRE_TRUE(!std::filesystem::exists(relocated));
+    };
+    bool inspected = false;
+    const auto inventory = flitzzip::inspect_zip(archive, [&] {
+        if (!inspected) {
+            check_lock();
+            inspected = true;
+        }
+    });
+    REQUIRE_TRUE(inspected);
+    REQUIRE_EQ(inventory.archive_bytes, before.size());
+    REQUIRE_EQ(inventory.members.size(), 1U);
+    REQUIRE_EQ(inventory.members.front().size, payload.size());
+    bool verified = false;
+    const auto verification = flitzzip::verify_zip(archive, [&](const auto&) {
+        if (!verified) {
+            check_lock();
+            verified = true;
+        }
+    });
+    REQUIRE_TRUE(verified);
+    REQUIRE_EQ(verification.input_bytes, before.size());
+    REQUIRE_EQ(verification.output_bytes, payload.size());
+    const auto destination = cleanup.path / "restored";
+    bool extracted = false;
+    const auto extraction = flitzzip::extract_zip(archive, destination, false, [&](const auto&) {
+        if (!extracted) {
+            check_lock();
+            extracted = true;
+        }
+    });
+    REQUIRE_TRUE(extracted);
+    REQUIRE_EQ(extraction.input_bytes, before.size());
+    REQUIRE_EQ(extraction.output_bytes, payload.size());
+    REQUIRE_EQ(read_zip_verification_file(destination / "payload.bin"), payload);
+    struct Stop {};
+    bool cancelled = false;
+    try {
+        static_cast<void>(flitzzip::inspect_zip(archive, [&] {
+            check_lock();
+            throw Stop{};
+        }));
+    } catch (const Stop&) {
+        cancelled = true;
+    }
+    REQUIRE_TRUE(cancelled);
+    // A prior same-parent rename was refused while held; it must now succeed after every owner retires.
+    std::filesystem::rename(archive, relocated);
+    std::filesystem::rename(relocated, archive);
+    REQUIRE_EQ(read_zip_verification_file(archive), before);
+    REQUIRE_EQ(read_zip_verification_file(foreign), foreign_before);
+}
+
+// Purpose: Preserve the Miniz reader's physical EOCD discovery and logical read origin for prefixed ZIPs.
+// Inputs: Independently authored ordinary stored ZIP and writer-generated ZIP64, with nonzero unrelated prefix bytes.
+// Outputs: Old file-reader reference and held user-reader agree on the start, logical extent, raw and decoded bytes.
+TEST_CASE(zip_reader_preserves_prefixed_logical_offsets) {
+    using flitzzip::zip_detail::ZipReadWindow;
+    flitzzip_test::ScopedTestDirectory cleanup{test_temp_dir("zip-reader-prefixed-extent")};
+    const std::string payload(2U * 65536U + 17U, 'Q');
+    const auto normal = cleanup.path / "normal.zip";
+    const auto zip64 = cleanup.path / "zip64.zip";
+    write_verification_zip(normal, {{"payload.bin", payload}}, MZ_NO_COMPRESSION);
+    write_verification_zip(zip64, {{"payload.bin", payload}}, MZ_NO_COMPRESSION, MZ_ZIP_FLAG_WRITE_ZIP64);
+    const auto normal_bytes = read_zip_verification_file(normal);
+    const auto zip64_bytes = read_zip_verification_file(zip64);
+    const auto exercise = [&](std::size_t prefix_size, const std::string& base, std::string_view suffix) {
+        const auto name = std::string(suffix) + "-" + std::to_string(prefix_size);
+        const auto archive = cleanup.path / (name + ".zip");
+        const auto destination = cleanup.path / (name + "-restored");
+        const std::string prefix(prefix_size, 'P');
+        {
+            std::ofstream output(archive, std::ios::binary);
+            REQUIRE_TRUE(output.is_open());
+            output.write(prefix.data(), static_cast<std::streamsize>(prefix.size()));
+            output.write(base.data(), static_cast<std::streamsize>(base.size()));
+            output.close();
+            REQUIRE_TRUE(output.good());
+        }
+        const auto physical = read_zip_verification_file(archive);
+        REQUIRE_EQ(physical, prefix + base);
+        // The previous independent Miniz file path is only a fixture reference, never a production fallback.
+        {
+            const auto utf8 = archive.generic_u8string();
+            const std::string filename(utf8.begin(), utf8.end());
+            mz_zip_archive reference{};
+            const bool opened =
+                mz_zip_reader_init_file(&reference, filename.c_str(), MZ_ZIP_FLAG_DO_NOT_SORT_CENTRAL_DIRECTORY) != 0;
+            REQUIRE_TRUE(opened);
+            try {
+                REQUIRE_EQ(mz_zip_get_archive_file_start_offset(&reference), prefix_size);
+                REQUIRE_EQ(mz_zip_get_archive_size(&reference), base.size());
+                std::string decoded(payload.size(), '\0');
+                REQUIRE_TRUE(mz_zip_reader_extract_to_mem(&reference, 0U, decoded.data(), decoded.size(), 0U));
+                REQUIRE_EQ(decoded, payload);
+            } catch (...) {
+                mz_zip_reader_end(&reference);
+                throw;
+            }
+            REQUIRE_TRUE(mz_zip_reader_end(&reference));
+        }
+        {
+            ZipReadWindow reader(flitzzip::pin_source_file(archive));
+            auto& zip = reader.archive();
+            REQUIRE_EQ(mz_zip_get_type(&zip), MZ_ZIP_TYPE_USER);
+            REQUIRE_EQ(mz_zip_get_archive_file_start_offset(&zip), prefix_size);
+            REQUIRE_EQ(mz_zip_get_archive_size(&zip), base.size());
+            REQUIRE_EQ(reader.source_size(), physical.size());
+            const auto read = [&](mz_uint64 offset, void* output, std::size_t extent) {
+                return zip.m_pRead(zip.m_pIO_opaque, offset, output, extent);
+            };
+            std::string raw(base.size(), '\0');
+            REQUIRE_EQ(read(0U, raw.data(), raw.size()), raw.size());
+            REQUIRE_EQ(raw, base);
+            std::string tail(19U, 'Z');
+            REQUIRE_EQ(read(base.size() - 7U, tail.data(), tail.size()), 7U);
+            REQUIRE_EQ(tail, base.substr(base.size() - 7U) + std::string(12U, 'Z'));
+            REQUIRE_EQ(read(base.size(), tail.data(), tail.size()), 0U);
+            REQUIRE_EQ(read(0U, nullptr, 1U), 0U);
+            reader.activate();
+            reader.begin_entry(0U);
+            reader.begin_entry(0U);
+            REQUIRE_EQ(read(0U, nullptr, 1U), 0U);
+            REQUIRE_EQ(read(2U, raw.data(), 30U), 30U);
+            REQUIRE_EQ(raw.substr(0U, 30U), base.substr(2U, 30U));
+            REQUIRE_EQ(read(4090U, raw.data(), raw.size() - 4090U), raw.size() - 4090U);
+            REQUIRE_EQ(raw.substr(0U, raw.size() - 4090U), base.substr(4090U));
+            std::string decoded(payload.size(), '\0');
+            REQUIRE_TRUE(mz_zip_reader_extract_to_mem(&zip, 0U, decoded.data(), decoded.size(), 0U));
+            REQUIRE_EQ(decoded, payload);
+            reader.require_current_source();
+        }
+        const auto inventory = flitzzip::inspect_zip(archive);
+        REQUIRE_EQ(inventory.archive_bytes, physical.size());
+        REQUIRE_EQ(inventory.members.size(), 1U);
+        REQUIRE_EQ(inventory.members.front().size, payload.size());
+        const auto verified = flitzzip::verify_zip(archive);
+        REQUIRE_EQ(verified.input_bytes, physical.size());
+        REQUIRE_EQ(verified.output_bytes, payload.size());
+        const auto extracted = flitzzip::extract_zip(archive, destination, false);
+        REQUIRE_EQ(extracted.input_bytes, physical.size());
+        REQUIRE_EQ(extracted.output_bytes, payload.size());
+        REQUIRE_EQ(read_zip_verification_file(destination / "payload.bin"), payload);
+        REQUIRE_EQ(read_zip_verification_file(archive), physical);
+    };
+    for (const auto prefix : {std::size_t{1U}, std::size_t{4095U}, std::size_t{4096U}, std::size_t{65537U}}) {
+        exercise(prefix, normal_bytes, "plain");
+    }
+    // This single writer-generated ZIP64 case is intentionally not a general ZIP64/SFX acceptance claim.
+    exercise(4096U, zip64_bytes, "zip64");
 }

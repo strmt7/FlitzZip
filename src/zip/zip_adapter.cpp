@@ -55,17 +55,6 @@ std::string zip_filesystem_path(const std::filesystem::path& path) {
     return std::string(reinterpret_cast<const char*>(text.data()), text.size());
 }
 
-// Open the same pinned source and transfer callback lifetime to one owner.
-// The encoded path is needed only for synchronous reader initialization.
-ZipReadWindow open_zip_reader(const std::filesystem::path& path, const std::filesystem::path& diagnostic) {
-    const auto encoded_path = zip_filesystem_path(path);
-    return ZipReadWindow(
-        [&encoded_path](mz_zip_archive& zip) noexcept {
-            return mz_zip_reader_init_file(&zip, encoded_path.c_str(), MZ_ZIP_FLAG_DO_NOT_SORT_CENTRAL_DIRECTORY);
-        },
-        diagnostic);
-}
-
 // Select a version 1 Unicode Path field only when its checksum still matches the stored filename.
 std::string_view zip_unicode_path(mz_zip_archive& zip, mz_uint index, std::string_view raw_name) {
     constexpr mz_uint unicode_path_id = 0x7075;
@@ -250,7 +239,9 @@ std::optional<ArchiveTimestamp> resolve_zip_extra_time(const ZipExtraTimes& cent
     if (central.ntfs) {
         return central.ntfs;
     }
-    const auto local = read_zip_extra_times(reader.local_extra());
+    const auto fields = reader.local_extra();
+    reader.rethrow_read_failure();
+    const auto local = read_zip_extra_times(fields);
     if (local.ntfs) {
         return local.ntfs;
     }
@@ -293,7 +284,9 @@ mz_zip_archive_file_stat checked_zip_entry_headers(mz_zip_archive& zip, mz_uint 
     if (found) {
         read_window.begin_entry(stat.m_local_header_ofs);
     }
-    if (!found || !mz_zip_validate_file(&zip, i, MZ_ZIP_FLAG_VALIDATE_HEADERS_ONLY)) {
+    const bool valid = found && mz_zip_validate_file(&zip, i, MZ_ZIP_FLAG_VALIDATE_HEADERS_ONLY);
+    read_window.rethrow_read_failure();
+    if (!valid) {
         throw ArchiveError("ZIP entry headers failed verification: " + path);
     }
     return stat;
@@ -456,12 +449,13 @@ std::size_t consume_zip_decoded_output(void* opaque, mz_uint64 offset, const voi
 }
 
 // Purpose: Decode a member into a reserved private file.
-// Inputs: `zip` and `index` select the member. `metadata` supplies its declared length. `temporary` is the
+// Inputs: `reader` and `index` select the member. `metadata` supplies its declared length. `temporary` is the
 // reserved output. `progress` tracks decoded bytes and `callback` can cancel before publication.
-// Outputs: Closes a complete decoded file or throws on decoder, output or observer failure.
-void write_zip_member(mz_zip_archive& zip, mz_uint index, const mz_zip_archive_file_stat& metadata,
+// Outputs: Closes a complete decoded file or throws on decoder, input, output or observer failure.
+void write_zip_member(ZipReadWindow& reader, mz_uint index, const mz_zip_archive_file_stat& metadata,
                       const std::filesystem::path& temporary, ProgressState& progress,
                       const ProgressCallback& callback) {
+    auto& zip = reader.archive();
     std::ofstream sink(temporary, std::ios::binary | std::ios::trunc);
     if (!sink) {
         throw ArchiveError("cannot open private ZIP output");
@@ -472,6 +466,7 @@ void write_zip_member(mz_zip_archive& zip, mz_uint index, const mz_zip_archive_f
     if (output.failure) {
         std::rethrow_exception(output.failure);
     }
+    reader.rethrow_read_failure();
     if (!decoded || output.decoded_bytes != metadata.m_uncomp_size) {
         throw ArchiveError("failed to decode ZIP entry payload");
     }
@@ -576,12 +571,12 @@ OperationStats compress_zip(const std::vector<std::filesystem::path>& sources,
 }
 
 ArchiveInventory inspect_zip(const std::filesystem::path& archive_path, const ProgressCheckpoint& checkpoint) {
-    const auto source = pin_source_file(archive_path);
+    auto source = pin_source_file(archive_path);
     invoke_archive_checkpoint(checkpoint);
-    auto read_window = open_zip_reader(source.path(), archive_path);
+    ZipReadWindow read_window(std::move(source));
     auto& zip = read_window.archive();
     auto scan = scan_zip_entries(zip, checkpoint);
-    ArchiveInventory inventory{.archive_bytes = source.size(), .declared_output_bytes = scan.total_bytes};
+    ArchiveInventory inventory{.archive_bytes = read_window.source_size(), .declared_output_bytes = scan.total_bytes};
     inventory.members.reserve(scan.paths.size());
     read_window.activate();
     for (mz_uint i = 0; i < scan.paths.size(); ++i) {
@@ -592,16 +587,16 @@ ArchiveInventory inspect_zip(const std::filesystem::path& archive_path, const Pr
         inventory.members.push_back(
             {std::move(member.path), member.directory, member.directory ? 0U : stat.m_uncomp_size});
     }
+    read_window.require_current_source();
     return inventory;
 }
 
 OperationStats verify_zip(const std::filesystem::path& requested_archive, const ProgressCallback& progress_callback) {
     const auto started = std::chrono::steady_clock::now();
-    const auto archive_source = pin_source_file(requested_archive);
-    const auto& archive_path = archive_source.path();
+    auto archive_source = pin_source_file(requested_archive);
     const auto preparing = make_archive_verification_checkpoint(progress_callback);
     invoke_archive_checkpoint(preparing);
-    auto read_window = open_zip_reader(archive_path, archive_path);
+    ZipReadWindow read_window(std::move(archive_source));
     auto& zip = read_window.archive();
     const auto scan = scan_zip_entries(zip, preparing);
     ProgressState progress;
@@ -619,14 +614,16 @@ OperationStats verify_zip(const std::filesystem::path& requested_archive, const 
         if (output.failure) {
             std::rethrow_exception(output.failure);
         }
+        read_window.rethrow_read_failure();
         if (!decoded || output.decoded_bytes != stat.m_uncomp_size || (stat.m_uncomp_size == 0 && stat.m_crc32 != 0)) {
             throw ArchiveError("ZIP entry payload failed verification: " + entry.path);
         }
         progress.finish_entry();
         publish_progress(progress, progress_callback);
     }
+    read_window.require_current_source();
     OperationStats stats;
-    stats.input_bytes = archive_source.size();
+    stats.input_bytes = read_window.source_size();
     stats.output_bytes = scan.total_bytes;
     stats.entries = scan.paths.size();
     stats.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
@@ -676,11 +673,10 @@ OperationStats extract_zip_impl(const std::filesystem::path& requested_archive, 
         throw ArchiveError("ZIP restore requires its active extraction staging directory");
     }
     const auto started = std::chrono::steady_clock::now();
-    const auto archive_source = pin_source_file(requested_archive);
-    const auto& archive_path = archive_source.path();
+    auto archive_source = pin_source_file(requested_archive);
     const auto preparing = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
     invoke_archive_checkpoint(preparing);
-    auto read_window = open_zip_reader(archive_path, archive_path);
+    ZipReadWindow read_window(std::move(archive_source));
     auto& zip = read_window.archive();
     const auto scan = scan_zip_entries(zip, preparing);
     const auto range = zip_restore_range(zip, scan, member, preparing);
@@ -689,6 +685,7 @@ OperationStats extract_zip_impl(const std::filesystem::path& requested_archive, 
     const auto existing_directories =
         member ? std::vector<bool>{} : existing_zip_directories(output, scan.paths, preparing);
     std::vector<ArchiveDirectoryTimestamp> directory_timestamps;
+    read_window.require_current_source();
     create_verified_directories(destination);
     ProgressState progress;
     progress.start(OperationKind::Extract, range.total_bytes, file_count);
@@ -709,6 +706,7 @@ OperationStats extract_zip_impl(const std::filesystem::path& requested_archive, 
                     directory_timestamps.push_back({name, *time});
                 }
             }
+            read_window.require_current_source();
             create_verified_directories(target);
             progress.finish_entry();
             continue;
@@ -721,7 +719,7 @@ OperationStats extract_zip_impl(const std::filesystem::path& requested_archive, 
         const auto temporary_target = reserve_file_publish_target(target);
         const auto central_times = zip_central_extra_times(zip, i);
         read_window.begin_entry(stat.m_local_header_ofs, stat.m_comp_size, !central_times.ntfs);
-        write_zip_member(zip, i, stat, temporary_target.file, progress, progress_callback);
+        write_zip_member(read_window, i, stat, temporary_target.file, progress, progress_callback);
         const auto modified = resolve_zip_extra_time(central_times, read_window, stat.m_time);
         if (!modified) {
             struct __utimbuf64 times{stat.m_time, stat.m_time};
@@ -729,15 +727,20 @@ OperationStats extract_zip_impl(const std::filesystem::path& requested_archive, 
                 throw ArchiveError("failed to restore ZIP entry timestamp");
             }
         }
+        read_window.require_current_source();
         commit_verified_file(temporary_target, target, overwrite, modified);
         progress.finish_entry();
     }
-    publish_archive_directory_timestamps(output, std::move(directory_timestamps),
-                                         [&] { publish_progress(progress, progress_callback); });
+    publish_archive_directory_timestamps(output, std::move(directory_timestamps), [&] {
+        read_window.require_current_source();
+        publish_progress(progress, progress_callback);
+        read_window.require_current_source();
+    });
     publish_progress(progress, progress_callback);
+    read_window.require_current_source();
 
     OperationStats stats;
-    stats.input_bytes = archive_source.size();
+    stats.input_bytes = read_window.source_size();
     stats.output_bytes = range.total_bytes;
     stats.entries = file_count;
     stats.gpu_used = false;

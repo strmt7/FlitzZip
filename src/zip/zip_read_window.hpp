@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/file_manifest.hpp"
 #include "core/path_text.hpp"
 #include "core/result.hpp"
 
@@ -8,29 +9,39 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <cstring>
+#include <exception>
 #include <filesystem>
 #include <memory>
 #include <new>
 #include <optional>
 #include <span>
 #include <string>
-#include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace flitzzip::zip_detail {
 
-// One nonmovable owner contains the Miniz reader and its callback state.
+// One nonmovable owner contains the pinned source, Miniz reader and callback state.
 // After two successive local headers share an aligned window, retain it for
-// small reads. Large packed members and cross-window reads use the original callback.
+// small reads. Large packed members and cross-window reads use the same held source.
 class ZipReadWindow {
   public:
-    // Initialization is synchronous; the callable is never retained.
-    template <typename Initialize>
-        requires std::is_nothrow_invocable_r_v<mz_bool, Initialize&, mz_zip_archive&>
-    ZipReadWindow(Initialize initialize, const std::filesystem::path& diagnostic_path) {
-        if (!initialize(zip_)) {
-            throw ArchiveError("cannot open ZIP archive: " + path_diagnostic_utf8(diagnostic_path));
+    // Miniz borrows this owner for its entire reader lifetime, never a pathname or phase-local object.
+    explicit ZipReadWindow(PinnedSourceFile source) : source_(std::move(source)) {
+        require_current_source();
+        zip_.m_pRead = read_held_source;
+        zip_.m_pIO_opaque = this;
+        if (!mz_zip_reader_init(&zip_, source_.size(), MZ_ZIP_FLAG_DO_NOT_SORT_CENTRAL_DIRECTORY)) {
+            rethrow_read_failure();
+            throw ArchiveError("cannot open ZIP archive: " + path_diagnostic_utf8(source_.path()));
+        }
+        try {
+            require_current_source();
+        } catch (...) {
+            mz_zip_reader_end(&zip_);
+            throw;
         }
     }
 
@@ -47,6 +58,27 @@ class ZipReadWindow {
 
     [[nodiscard]] mz_zip_archive& archive() noexcept {
         return zip_;
+    }
+
+    [[nodiscard]] std::uint64_t source_size() const noexcept {
+        return source_.size();
+    }
+
+    // Recheck the held object and its ordinary pathname without reopening the payload.
+    // Called at admission and after observer/publication boundaries.
+    void require_current_source() const {
+        rethrow_read_failure();
+        source_.require_held_source_current();
+        if (!source_.refers_to_same_file(source_.path())) {
+            throw SecurityError("ZIP source path identity changed");
+        }
+        source_.require_held_source_current();
+    }
+
+    void rethrow_read_failure() const {
+        if (read_failure_) {
+            std::rethrow_exception(read_failure_);
+        }
     }
 
     // Install the window only after the same central-directory admission.
@@ -82,7 +114,8 @@ class ZipReadWindow {
     // Outputs: Returns a view valid until the next local-extra read, or an empty view when absent or unreadable.
     std::span<const unsigned char> local_extra() {
         const auto limit = std::min(zip_.m_archive_size, zip_.m_central_directory_file_ofs);
-        if (!entry_header_ || *entry_header_ > limit || local_header_.size() > limit - *entry_header_) {
+        if (!callbacks_active_ || !entry_header_ || *entry_header_ > limit ||
+            local_header_.size() > limit - *entry_header_) {
             return {};
         }
         if (!retained_header_ &&
@@ -106,6 +139,44 @@ class ZipReadWindow {
 
   private:
     static constexpr std::size_t window_bytes = 4U * 1024U;
+    static constexpr std::size_t held_read_bytes = 64U * 1024U;
+
+    // Preserve the original read callback's EOF/short-read contract without a pathname payload reopen.
+    // The destination is Miniz-owned scratch. Failure is sticky; no partial success is returned after an error.
+    static std::size_t read_held_source(void* context, mz_uint64 offset, void* output, std::size_t size) noexcept {
+        auto& self = *static_cast<ZipReadWindow*>(context);
+        if (self.read_failure_ || size == 0U || output == nullptr) {
+            return 0U;
+        }
+        auto* const bytes = static_cast<std::uint8_t*>(output);
+        std::size_t copied = 0U;
+        try {
+            // Miniz first searches the physical file for the EOCD. It may then establish a nonzero archive start
+            // and reduce its logical extent before reading the central directory (including prefixed archives).
+            const auto start = mz_zip_get_archive_file_start_offset(&self.zip_);
+            const auto logical = mz_zip_get_archive_size(&self.zip_);
+            const auto physical = self.source_.size();
+            if (start > physical || logical != physical - start) {
+                throw SecurityError("ZIP held archive extent mismatch");
+            }
+            if (offset >= logical) {
+                return 0U;
+            }
+            const auto requested = static_cast<std::size_t>(std::min<std::uint64_t>(logical - offset, size));
+            const auto physical_offset = start + offset;
+            while (copied < requested) {
+                const auto count = std::min(held_read_bytes, requested - copied);
+                if (self.source_.exact_read_at(physical_offset + copied, {bytes + copied, count}) != count) {
+                    throw SecurityError("ZIP held source short read");
+                }
+                copied += count;
+            }
+        } catch (...) {
+            self.read_failure_ = std::current_exception();
+            return 0U;
+        }
+        return copied;
+    }
 
     static std::size_t read_cached(void* context, mz_uint64 offset, void* output, std::size_t size) noexcept {
         auto& self = *static_cast<ZipReadWindow*>(context);
@@ -118,8 +189,8 @@ class ZipReadWindow {
     }
 
     std::size_t read(mz_uint64 offset, void* output, std::size_t size) noexcept {
-        if (size == 0) {
-            return 0;
+        if (read_failure_ || size == 0U || output == nullptr || original_read_ == nullptr) {
+            return 0U;
         }
         if (!active_ || !bytes_ || offset >= zip_.m_archive_size || offset < *header_window_) {
             return original_read_(original_context_, offset, output, size);
@@ -141,7 +212,9 @@ class ZipReadWindow {
         return size;
     }
 
+    PinnedSourceFile source_;
     mz_zip_archive zip_{};
+    std::exception_ptr read_failure_;
     mz_file_read_func original_read_ = nullptr;
     void* original_context_ = nullptr;
     bool callbacks_active_ = false;
