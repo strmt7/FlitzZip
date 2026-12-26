@@ -476,3 +476,10 @@ The newly authored Unicode-name and absent-empty-stream candidate, its narrow pr
 ### Stock Windows SDK MakeAppx observation
 
 The original first-party observation logic in `.github/workflows/msix-stock-makeappx-observation.yml` is included in the expressly designated FlitzZip original material under the repository's existing project license terms. It observes one stock Windows SDK tool and candidate installed legal files without packaging, running the SDK executable, signing, installing, publishing, or establishing redistribution rights. The Windows SDK, Microsoft executable and legal terms, GitHub-hosted runner, system trust provider and all third-party dependencies are not relicensed by this designation. Existing third-party notices, historical grants, and all other terms remain unchanged. No commercial release, new entitlement, or complete dependency or legal qualification is established by the observation.
+
+## Original stock Cabinet metadata qualification
+
+- `tools/native_qualification/observe_stock_cabinet_metadata.ps1`
+- `.github/workflows/wim-lzms-stock-metadata.yml`
+
+Only copyrightable original expression owned by the licensor is included. This metadata-only witness reuses original stock-role admission and inert parser concepts from the separately maintained FlitzRAM CNG witness and FlitzZip hosted parser gate; prior grants and preserved notices remain intact. Microsoft SDK headers, import/static libraries, stock Cabinet DLL, signatures, APIs, runner, compiler and generated artifacts are not granted, copied or redistributed by this witness. It neither runs the Cabinet compression provider nor qualifies LZMS/ESD compatibility, commercial distribution, Store readiness, Smart App Control or a product replacement. The factual stock-role receipts and public interface geometry do not confer ownership or further rights.
