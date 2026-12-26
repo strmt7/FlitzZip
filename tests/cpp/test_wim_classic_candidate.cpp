@@ -13,6 +13,7 @@
 #include "wim_cabinet_xpress_fixture.hpp"
 #include "wim_streamed_extraction_fixture.hpp"
 #include "wim_streamed_unicode_fixture.hpp"
+#include "wim_valid_compressed_metadata_fixture.hpp"
 #endif
 
 #include <algorithm>
@@ -1366,6 +1367,211 @@ TEST_CASE(wim_classic_streamed_unicode_extraction_candidate_checked_publish) {
     require_archive_refusal(
         [&] { (void)flitzzip::extract_wim_with_backend(absent, absent_output, false, {}, verify_only); },
         "classic WIM candidate is not built");
+    REQUIRE_TRUE(!std::filesystem::exists(absent_output));
+#endif
+    require_unchanged_legacy_module(initial_module);
+}
+
+TEST_CASE(wim_classic_candidate_valid_compressed_metadata_checked_publish) {
+    constexpr auto ascii_verify = flitzzip::WimReadBackend::OriginalClassicStreamedCandidate;
+    constexpr auto unicode_verify = flitzzip::WimReadBackend::OriginalClassicStreamedUnicodeCandidate;
+    constexpr auto ascii_extract = flitzzip::WimReadBackend::OriginalClassicStreamedExtractionCandidate;
+    constexpr auto unicode_extract = flitzzip::WimReadBackend::OriginalClassicStreamedUnicodeExtractionCandidate;
+    const auto initial_module = GetModuleHandleW(L"libwim-15.dll");
+    const auto reservation = flitzzip::reserve_file_publish_target(std::filesystem::temp_directory_path() /
+                                                                   "flitzzip-wim-compressed-metadata-test");
+    const auto root = reservation.directory;
+    const auto absent = root / "absent.wim";
+    const auto absent_output = root / "absent-output";
+#if defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
+    namespace f = flitz::research::wim_valid_compressed_metadata_fixture;
+    namespace u = flitz::research::wim_streamed_unicode_fixture;
+    constexpr auto ascii_owned = flitzzip::WimReadBackend::OriginalClassicCandidate;
+    constexpr auto unicode_owned = flitzzip::WimReadBackend::OriginalClassicUnicodeCandidate;
+    const auto expected_bytes = [](wim::View body) {
+        return body.empty() ? std::string{} : std::string(reinterpret_cast<const char*>(body.data()), body.size());
+    };
+    for (const auto backend : {ascii_extract, unicode_extract}) {
+        require_archive_refusal([&] { (void)flitzzip::inspect_wim_with_backend(absent, {}, backend); },
+                                "classic streamed WIM extraction candidate supports extraction only");
+        require_archive_refusal([&] { (void)flitzzip::verify_wim_with_backend(absent, {}, backend); },
+                                "classic streamed WIM extraction candidate supports extraction only");
+    }
+    for (const auto backend : {ascii_verify, unicode_verify})
+        require_archive_refusal(
+            [&] { (void)flitzzip::extract_wim_with_backend(absent, absent_output, false, {}, backend); },
+            "classic streamed WIM candidate supports inspection and verification only");
+    REQUIRE_TRUE(!std::filesystem::exists(absent_output));
+    std::size_t positives = 0U, refused = 0U;
+    const auto check_paths = [&](const f::ExactPair& expected, const flitzzip::ArchiveInventory& inventory) {
+        const auto ascii_names = expected.role == f::Good::ascii_absent || expected.role == f::Good::ascii_nonempty;
+        const auto first_size = expected.data_refs == 0U ? 0U : u::kTiny.size();
+        const auto third_size = expected.absent == 0U ? u::kTiny.size() : 0U;
+        REQUIRE_EQ(inventory.members.size(), 4U);
+        REQUIRE_EQ(inventory.declared_output_bytes, expected.logical);
+        REQUIRE_EQ(inventory.checked_member_payloads, 3U);
+        const auto member = [&](std::string_view path, bool directory, std::uint64_t size) {
+            const auto found =
+                std::ranges::find_if(inventory.members, [path](const auto& entry) { return entry.path == path; });
+            REQUIRE_TRUE(found != inventory.members.end());
+            REQUIRE_EQ(found->directory, directory);
+            REQUIRE_EQ(found->size, size);
+        };
+        member(ascii_names ? std::string_view("CAFE") : u::kDir, true, 0U);
+        member(ascii_names ? std::string_view("CAFE/12345.txt") : u::kNested, false, first_size);
+        member(ascii_names ? std::string_view("empty-a.txt") : u::kEmpty, false, third_size);
+        member(u::kRepeat, false, first_size);
+    };
+    const auto check_output = [&](const f::ExactPair& expected, const std::filesystem::path& output) {
+        const auto ascii_names = expected.role == f::Good::ascii_absent || expected.role == f::Good::ascii_nonempty;
+        const std::filesystem::path folder(ascii_names ? L"CAFE" : L"caf\u00e9");
+        const auto nested = folder / (ascii_names ? L"12345.txt" : L"\u65e5\u672c-\U0001f680.txt");
+        const std::filesystem::path third_name(ascii_names ? L"empty-a.txt" : L"empty-\u00e9.txt");
+        const std::filesystem::path repeat_name(L"empty-b.txt");
+        const auto first_body = expected.data_refs == 0U ? std::string{} : expected_bytes(u::kTiny);
+        const auto third_body = expected.absent == 0U ? expected_bytes(u::kTiny) : std::string{};
+        REQUIRE_TRUE(std::filesystem::is_directory(output / folder));
+        REQUIRE_EQ(read_small_classic_file(output / nested, first_body.size()), first_body);
+        REQUIRE_EQ(read_small_classic_file(output / repeat_name, first_body.size()), first_body);
+        REQUIRE_EQ(read_small_classic_file(output / third_name, third_body.size()), third_body);
+        const auto first = flitzzip::pin_source_file(output / nested);
+        const auto second = flitzzip::pin_source_file(output / repeat_name);
+        const auto third = flitzzip::pin_source_file(output / third_name);
+        REQUIRE_TRUE(!first.refers_to_same_file(output / repeat_name));
+        REQUIRE_TRUE(!first.refers_to_same_file(output / third_name));
+        REQUIRE_TRUE(!second.refers_to_same_file(output / third_name));
+        if (first_body.empty()) {
+            first.require_held_empty_eof();
+            second.require_held_empty_eof();
+        }
+        if (third_body.empty())
+            third.require_held_empty_eof();
+        for (const auto& path : {folder, nested, third_name, repeat_name})
+            REQUIRE_EQ(classic_modified_ticks(output / path), f::kTime);
+        REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(output), std::filesystem::directory_iterator{}),
+                   3);
+        REQUIRE_EQ(
+            std::distance(std::filesystem::directory_iterator(output / folder), std::filesystem::directory_iterator{}),
+            1);
+    };
+    const auto check_stats = [](const flitzzip::OperationStats& stats, std::size_t input, std::uint64_t logical) {
+        REQUIRE_EQ(stats.input_bytes, input);
+        REQUIRE_EQ(stats.output_bytes, logical);
+        REQUIRE_EQ(stats.entries, 4U);
+        REQUIRE_TRUE(!stats.gpu_used);
+    };
+    const auto positive = [&](const f::ExactPair& expected, wim::View bytes) {
+        const auto label = std::to_string(positives);
+        const auto archive = root / ("positive-" + label + ".wim");
+        const auto output = root / ("positive-" + label + "-streamed");
+        const auto comparison = root / ("positive-" + label + "-owned");
+        const auto ascii_profile = expected.role == f::Good::ascii_nonempty;
+        const auto inspect = ascii_profile ? ascii_verify : unicode_verify;
+        const auto extract = ascii_profile ? ascii_extract : unicode_extract;
+        const auto owned = ascii_profile ? ascii_owned : unicode_owned;
+        write_owned_classic_fixture(archive, bytes);
+        const auto inventory = flitzzip::inspect_wim_with_backend(archive, {}, inspect);
+        const auto reference = flitzzip::inspect_wim_with_backend(archive, {}, owned);
+        REQUIRE_EQ(inventory.archive_bytes, bytes.size());
+        REQUIRE_EQ(reference.archive_bytes, bytes.size());
+        check_paths(expected, inventory);
+        check_paths(expected, reference);
+        check_stats(flitzzip::verify_wim_with_backend(archive, {}, inspect), bytes.size(), expected.logical);
+        check_stats(flitzzip::extract_wim_with_backend(archive, output, false, {}, extract), bytes.size(),
+                    expected.logical);
+        check_stats(flitzzip::extract_wim_with_backend(archive, comparison, false, {}, owned), bytes.size(),
+                    expected.logical);
+        check_output(expected, output);
+        check_output(expected, comparison);
+        REQUIRE_EQ(read_small_classic_file(archive, bytes.size()), expected_bytes(bytes));
+        ++positives;
+    };
+    const Bytes old_bytes{0x6fU, 0x6cU, 0x64U};
+    const auto refusal = [&](wim::View bytes, bool use_ascii, std::string_view message) {
+        const auto label = std::to_string(refused);
+        const auto archive = root / ("refused-" + label + ".wim");
+        const auto output = root / ("refused-" + label + "-out");
+        const auto sentinel = output / "empty-b.txt";
+        write_owned_classic_fixture(archive, bytes);
+        flitzzip::create_verified_directories(output);
+        write_owned_classic_fixture(sentinel, old_bytes);
+        const auto held = flitzzip::pin_source_file(sentinel);
+        const auto error =
+            std::string("classic streamed WIM candidate profile or content refused: ") + std::string(message);
+        require_archive_refusal(
+            [&] { (void)flitzzip::verify_wim_with_backend(archive, {}, use_ascii ? ascii_verify : unicode_verify); },
+            error);
+        require_archive_refusal(
+            [&] {
+                (void)flitzzip::extract_wim_with_backend(archive, output, true, {},
+                                                         use_ascii ? ascii_extract : unicode_extract);
+            },
+            error);
+        REQUIRE_TRUE(held.refers_to_same_file(sentinel));
+        REQUIRE_EQ(read_small_classic_file(sentinel, old_bytes.size()), "old");
+        REQUIRE_EQ(std::distance(std::filesystem::directory_iterator(output), std::filesystem::directory_iterator{}),
+                   1);
+        REQUIRE_EQ(read_small_classic_file(archive, bytes.size()), expected_bytes(bytes));
+        ++refused;
+    };
+    for (const auto& expected : f::kGood) {
+        const auto raw = f::make_raw(expected.role);
+        const auto metadata = f::metadata(raw);
+        REQUIRE_EQ(raw.size(), expected.raw_bytes);
+        REQUIRE_EQ(wim::legacy_sha1(raw), f::fixture_hash(expected.raw_sha1));
+        REQUIRE_EQ(metadata.size(), f::kMetadataBytes);
+        const auto encoded = f::encode_exact_metadata(metadata, expected.encoded);
+        const auto packed = f::packed(raw, encoded, expected.logical);
+        REQUIRE_EQ(packed.size(), expected.packed_bytes);
+        REQUIRE_EQ(wim::legacy_sha1(packed), f::fixture_hash(expected.packed_sha1));
+        positive(expected, raw);
+        positive(expected, packed);
+        const auto use_ascii = expected.role == f::Good::ascii_nonempty;
+        auto malformed = encoded;
+        REQUIRE_TRUE(expected.encoded.padding != 0U);
+        malformed.at(malformed.size() - 2U) ^= wim::Byte{1U};
+        refusal(f::packed(raw, malformed, expected.logical), use_ascii, "classic stream decoder refusal");
+        malformed = encoded;
+        malformed.insert(malformed.end(), {0U, 0U});
+        refusal(f::packed(raw, malformed, expected.logical), use_ascii, "classic stream decoder refusal");
+        malformed = encoded;
+        malformed.resize(malformed.size() - 2U);
+        refusal(f::packed(raw, malformed, expected.logical), use_ascii, "classic stream decoder refusal");
+        refusal(f::packed(raw, encoded, expected.logical, true), use_ascii, "classic stream resource digest mismatch");
+        if (expected.role == f::Good::mixed) {
+            refusal(f::packed(raw, encoded, expected.logical, false, true), false,
+                    "classic stream resource digest mismatch");
+            refusal(packed, true, "raw ASCII name profile held");
+        } else if (expected.role == f::Good::ascii_absent) {
+            refusal(packed, true, "raw data hash missing");
+        }
+    }
+    constexpr std::array bad_roles{f::Bad::alias, f::Bad::nul, f::Bad::unpaired, f::Bad::reserved};
+    constexpr std::array<std::string_view, 4U> expected_errors{"raw sibling alias", "raw Unicode name NUL",
+                                                               "raw Unicode name surrogate", "raw unsafe Unicode name"};
+    for (std::size_t i = 0U; i < bad_roles.size(); ++i) {
+        const auto raw = f::make_bad_raw(bad_roles[i]);
+        const auto encoded = f::encode_exact_metadata(f::metadata(raw), f::kBad[i]);
+        refusal(f::packed(raw, encoded, 32U), false, expected_errors[i]);
+    }
+    const auto bad_refs = u::make(u::kTiny, wim::Codec::none, u::kTiny, u::Variant::bad_refs);
+    const auto compressed = f::encode_exact_metadata(f::metadata(bad_refs), f::kGood.front().encoded);
+    refusal(f::packed(bad_refs, compressed, 32U), false, "raw lookup reference closure");
+    REQUIRE_EQ(positives, 8U);
+    REQUIRE_EQ(refused, 24U);
+    std::cout << "FLITZ_WIM_VALID_COMPRESSED_METADATA_NATIVE pairs=4 positives=8 inspect=8 verify=8 checked_extract=8 "
+                 "owned_compare=8 refused_archives=24 verify_refusals=24 extraction_refusals=24 sentinels=24\n";
+#else
+    for (const auto backend : {ascii_verify, unicode_verify}) {
+        require_archive_refusal([&] { (void)flitzzip::inspect_wim_with_backend(absent, {}, backend); },
+                                "classic WIM candidate is not built");
+        require_archive_refusal([&] { (void)flitzzip::verify_wim_with_backend(absent, {}, backend); },
+                                "classic WIM candidate is not built");
+    }
+    for (const auto backend : {ascii_extract, unicode_extract})
+        require_archive_refusal(
+            [&] { (void)flitzzip::extract_wim_with_backend(absent, absent_output, false, {}, backend); },
+            "classic WIM candidate is not built");
     REQUIRE_TRUE(!std::filesystem::exists(absent_output));
 #endif
     require_unchanged_legacy_module(initial_module);
