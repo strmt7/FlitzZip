@@ -648,3 +648,7 @@ retain their independently applicable conditions. This inert metadata route
 neither runs the verifier nor demonstrates signing, vendor redistribution,
 commercial rights, product activation or a release. The native source remains
 separately admitted for any future compile or execution.
+
+### Security3 protected native development-input metadata (A1a)
+
+The newly authored original expression in `tools/semgrep_security3_hosted_native_inputs.py` and `.github/workflows/semgrep-security3-hosted-native-inputs.yml` is designated under `LICENSES/Flitz-Noncommercial-1.0.txt` only to the extent owned by Efstratios Mitridis. Prior A0 source, its derived expression, standard compiler, ELF and archive interfaces, third-party headers, tools, package metadata and historical grants remain subject to their own terms. This inert source and metadata-only observation neither activates a supplier/compiler nor asserts redistribution rights, a commercial grant, or production scanner equivalence.

@@ -1,0 +1,141 @@
+name: Semgrep Security3 hosted native development input census
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/semgrep-security3-hosted-native-inputs.yml
+      - tools/semgrep_security3_hosted_native_inputs.py
+permissions:
+  contents: read
+jobs:
+  native-inputs:
+    if: >-
+      github.repository == 'strmt7/FlitzZip' &&
+      github.event.repository.private == false &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Admit exact own-main automatic development input scope
+        shell: bash
+        env:
+          EXPECTED_MAIN: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          expected_workflow=strmt7/FlitzZip/.github/workflows/
+          expected_workflow+=semgrep-security3-hosted-native-inputs.yml@refs/heads/main
+          [[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted &&
+             "${RUNNER_OS:-}" == Linux && "${RUNNER_ARCH:-}" == X64 &&
+             "${GITHUB_REPOSITORY:-}" == strmt7/FlitzZip && "${GITHUB_REF:-}" == refs/heads/main &&
+             "${GITHUB_EVENT_NAME:-}" == push && "${GITHUB_RUN_ATTEMPT:-}" == 1 &&
+             "${GITHUB_ACTOR:-}" == strmt7 && "${GITHUB_TRIGGERING_ACTOR:-}" == strmt7 &&
+             "${GITHUB_WORKFLOW_REF:-}" == "$expected_workflow" &&
+             "${ImageOS:-}" == ubuntu26 && "${ImageVersion:-}" == 20261214.36.1 &&
+             "${EXPECTED_MAIN:-}" =~ ^[0-9a-f]{40}$ && "$EXPECTED_MAIN" != 0000000000000000000000000000000000000000 &&
+             "${GITHUB_SHA:-}" == "$EXPECTED_MAIN" && "${GITHUB_WORKFLOW_SHA:-}" == "$EXPECTED_MAIN" ]] ||
+            { printf '%s\n' 'FLITZ_SECURITY3_NATIVE_INPUTS_HOLD phase=provider'; exit 78; }
+      - name: Checkout exact push revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Observe bounded inert development input metadata only
+        shell: bash
+        env:
+          EXPECTED_MAIN: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          umask 077
+          hold() { printf 'FLITZ_SECURITY3_NATIVE_INPUTS_HOLD phase=%s\n' "$1"; exit 78; }
+          # No compiler, probe, setup-python, supplier, proxy inheritance or mutable loader route.
+          for variable in LD_LIBRARY_PATH LD_PRELOAD LD_AUDIT; do
+            [[ ! -v "$variable" ]] || hold "inherited-loader-$variable"
+          done
+          unset PYTHONPATH PYTHONHOME PYTHONUSERBASE SSLKEYLOGFILE
+          export PATH=/usr/bin:/bin
+          for role in root usr usr-bin; do
+            case "$role" in root) directory=/;; usr) directory=/usr;; usr-bin) directory=/usr/bin;; esac
+            [[ -d "$directory" && ! -L "$directory" ]] || hold "protected-directory-$role-type"
+          done
+          [[ -f /usr/bin/gnustat && ! -L /usr/bin/gnustat && -x /usr/bin/gnustat ]] ||
+            hold protected-bootstrap-stat-type
+          read -r uid mode links < <(/usr/bin/gnustat -c '%u %a %h' -- /usr/bin/gnustat) ||
+            hold protected-bootstrap-stat
+          [[ "$uid" == 0 ]] || hold protected-bootstrap-stat-owner
+          [[ "$mode" =~ ^[0-7]{3,4}$ ]] || hold protected-bootstrap-stat-mode-shape
+          [[ "$links" == 1 ]] || hold protected-bootstrap-stat-single-link
+          (( (8#$mode & 8#7022) == 0 )) || hold protected-bootstrap-stat-write-special
+          for role in root usr usr-bin; do
+            case "$role" in root) directory=/;; usr) directory=/usr;; usr-bin) directory=/usr/bin;; esac
+            [[ -d "$directory" && ! -L "$directory" ]] || hold "protected-directory-$role-type"
+            read -r uid mode < <(/usr/bin/gnustat -c '%u %a' -- "$directory") || hold "protected-directory-$role-stat"
+            [[ "$uid" == 0 ]] || hold "protected-directory-$role-owner"
+            [[ "$mode" =~ ^[0-7]{3,4}$ ]] || hold "protected-directory-$role-mode-shape"
+            (( (8#$mode & 8#7022) == 0 )) || hold "protected-directory-$role-write-special"
+          done
+          for tool in bash gnustat gnureadlink gnusha256sum git gnumktemp gnuenv gnumkdir gnurealpath python3.14; do
+            path="/usr/bin/$tool"
+            [[ -f "$path" && ! -L "$path" ]] || hold "protected-tool-$tool-type"
+            [[ -x "$path" ]] || hold "protected-tool-$tool-executable"
+            read -r uid mode links < <(/usr/bin/gnustat -c '%u %a %h' -- "$path") || hold "protected-tool-$tool-stat"
+            [[ "$uid" == 0 ]] || hold "protected-tool-$tool-owner"
+            [[ "$mode" =~ ^[0-7]{3,4}$ ]] || hold "protected-tool-$tool-mode-shape"
+            [[ "$links" == 1 ]] || hold "protected-tool-$tool-single-link"
+            (( (8#$mode & 8#7022) == 0 )) || hold "protected-tool-$tool-write-special"
+          done
+          [[ "$(/usr/bin/gnureadlink -- "/proc/$$/exe")" == /usr/bin/bash ]] || hold protected-shell
+          [[ -L /usr/bin/python3 ]] || hold protected-os-alias-type
+          [[ "$(/usr/bin/gnureadlink -- /usr/bin/python3)" == python3.14 ]] || hold protected-os-alias-target
+          [[ "$(/usr/bin/gnustat -c '%u' -- /usr/bin/python3)" == 0 ]] || hold protected-os-alias-owner
+          [[ "$GITHUB_WORKSPACE" == /home/runner/work/FlitzZip/FlitzZip &&
+             "$RUNNER_TEMP" == /home/runner/work/_temp &&
+             "$(/usr/bin/gnurealpath -- "$GITHUB_WORKSPACE")" == "$GITHUB_WORKSPACE" &&
+             "$(/usr/bin/gnurealpath -- "$RUNNER_TEMP")" == "$RUNNER_TEMP" && "$PWD" == "$GITHUB_WORKSPACE" ]] ||
+            hold canonical-workspace
+          source_path="$GITHUB_WORKSPACE/tools/semgrep_security3_hosted_native_inputs.py"
+          source_size=73422
+          source_sha=a00e00d99cf62548c1a676230111a50495f09971d67ea9f2925719c288ef6ccf
+          prior_path="$GITHUB_WORKSPACE/tools/semgrep_security3_hosted_native_stock.py"
+          prior_size=34115
+          prior_sha=483c0cb77d6a63e094643c8afbb252ff5071c573476f9ef2abc4b03b1b963966
+          probe_path="$GITHUB_WORKSPACE/tools/semgrep_security3_hosted_native_abi.c"
+          probe_size=16043
+          probe_sha=eb2577b16f8890b34fb7754b1669f3785436fa976e1e8760225c065c14e285fe
+          verify_sources() {
+            local head dirty actual role role_path role_size role_sha
+            head=$(/usr/bin/gnuenv -i PATH=/usr/bin:/bin HOME=/nonexistent GIT_CONFIG_NOSYSTEM=1 \
+              GIT_CONFIG_GLOBAL=/dev/null GIT_NO_REPLACE_OBJECTS=1 GIT_OPTIONAL_LOCKS=0 GIT_NO_LAZY_FETCH=1 \
+              GIT_TERMINAL_PROMPT=0 /usr/bin/git -C "$GITHUB_WORKSPACE" rev-parse --verify HEAD) || hold exact-head
+            [[ "$head" == "$EXPECTED_MAIN" && "$GITHUB_SHA" == "$EXPECTED_MAIN" &&
+               "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" ]] || hold exact-head
+            dirty=$(/usr/bin/gnuenv -i PATH=/usr/bin:/bin HOME=/nonexistent GIT_CONFIG_NOSYSTEM=1 \
+              GIT_CONFIG_GLOBAL=/dev/null GIT_NO_REPLACE_OBJECTS=1 GIT_OPTIONAL_LOCKS=0 GIT_NO_LAZY_FETCH=1 \
+              GIT_TERMINAL_PROMPT=0 /usr/bin/git -C "$GITHUB_WORKSPACE" status --porcelain=v1 --untracked-files=all) ||
+              hold exact-clean-source
+            [[ -z "$dirty" ]] || hold exact-clean-source
+            for role in actor probe prior; do
+              case "$role" in
+                actor) role_path=$source_path; role_size=$source_size; role_sha=$source_sha;;
+                probe) role_path=$probe_path; role_size=$probe_size; role_sha=$probe_sha;;
+                prior) role_path=$prior_path; role_size=$prior_size; role_sha=$prior_sha;;
+              esac
+              [[ -f "$role_path" && ! -L "$role_path" &&
+                 "$(/usr/bin/gnurealpath -- "$role_path")" == "$role_path" &&
+                 "$(/usr/bin/gnustat -c '%s' -- "$role_path")" == "$role_size" ]] || hold source-role
+              read -r actual _ < <(/usr/bin/gnusha256sum -- "$role_path") || hold source-digest
+              [[ "$actual" == "$role_sha" ]] || hold source-digest
+            done
+          }
+          verify_sources
+          stage=$(/usr/bin/gnumktemp -d "$RUNNER_TEMP/flitz-security3-hosted-native-inputs-XXXXXXXX")
+          /usr/bin/gnumkdir -m 700 -- "$stage/home" "$stage/tmp"
+          flags=(PATH=/usr/bin:/bin "HOME=$stage/home" "TMPDIR=$stage/tmp" LANG=C.UTF-8 LC_ALL=C.UTF-8)
+          rc=0
+          /usr/bin/gnuenv -i "${flags[@]}" /usr/bin/python3.14 -I -S -B "$source_path" \
+            "$stage" "$source_size" "$source_sha" "$probe_size" "$probe_sha" "$GITHUB_WORKSPACE" || rc=$?
+          verify_sources
+          exit "$rc"
