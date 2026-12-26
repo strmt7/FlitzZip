@@ -3,6 +3,7 @@
 No external packages, no input lineage shared with held-out generator families.
 Training is offline float; the emitted model is integer-only for inference.
 """
+
 from __future__ import annotations
 
 import csv
@@ -76,9 +77,7 @@ def read_held(path: Path) -> bytes:
 
 def uint(token: str) -> int:
     require(
-        0 < len(token) <= 10
-        and (len(token) == 1 or token[0] != "0")
-        and all("0" <= digit <= "9" for digit in token),
+        0 < len(token) <= 10 and (len(token) == 1 or token[0] != "0") and all("0" <= digit <= "9" for digit in token),
         "canonical nonnegative integer",
     )
     return int(token)
@@ -112,11 +111,7 @@ def load_bytes(data: bytes) -> tuple[list[Row], list[Row]]:
             winner = uint(raw["winner"])
             require(all(0 <= v <= 256 for v in x), "features")
             require(all(0 < v <= n for v in costs), "candidate costs")
-            expected_winner = (
-                min(range(C), key=lambda i: (costs[i], i))
-                if min(costs) < n
-                else C
-            )
+            expected_winner = min(range(C), key=lambda i: (costs[i], i)) if min(costs) < n else C
             require(winner == expected_winner, "oracle order")
             rows[split].append(Row(family, member, n, x, costs, winner))
     require(seen == {(a, b) for a in range(8) for b in range(24)}, "complete split")
@@ -157,7 +152,7 @@ def corpus_controls(path: Path) -> None:
         changed(4, b"257"),
         changed(4 + F, b"0"),
         lines[0] + lines[1] + lines[1] + b"".join(lines[2:]),
-        data + lines[1]
+        data + lines[1],
     ]
     for candidate in bad:
         try:
@@ -200,10 +195,7 @@ def integer_scores(x, model):
     for j in range(H):
         raw = ab[j] + sum(a[j][i] * x[i] for i in range(F))
         hidden.append(0 if raw <= 0 else min((raw + 128) // 256, 2048))
-    return [
-        bb[j] + sum(b[j][i] * hidden[i] for i in range(H))
-        for j in range(C)
-    ]
+    return [bb[j] + sum(b[j][i] * hidden[i] for i in range(H)) for j in range(C)]
 
 
 def metrics(rows, model):
@@ -230,10 +222,7 @@ def train(train_rows, val_rows):
     w1 = [[rng.uniform(-0.15, 0.15) for _ in range(F)] for _ in range(H)]
     b1 = [0.35] * H
     w2 = [[rng.uniform(-0.08, 0.08) for _ in range(H)] for _ in range(C)]
-    b2 = [
-        sum(r.costs[i] / r.n for r in train_rows) / len(train_rows)
-        for i in range(C)
-    ]
+    b2 = [sum(r.costs[i] / r.n for r in train_rows) / len(train_rows) for i in range(C)]
     baseline = [[0] * F for _ in range(H)], [0] * H, [[0] * H for _ in range(C)], [0] * C
     baseline_key, ranked = metrics(val_rows, baseline)
     best = None
@@ -245,10 +234,7 @@ def train(train_rows, val_rows):
             row = train_rows[index]
             x, h, pred = forward(row, w1, b1, w2, b2)
             grad = [(2.0 / C) * (pred[j] - row.costs[j] / row.n) for j in range(C)]
-            hidden_grad = [
-                sum(grad[j] * w2[j][k] for j in range(C)) if h[k] > 0 else 0.0
-                for k in range(H)
-            ]
+            hidden_grad = [sum(grad[j] * w2[j][k] for j in range(C)) if h[k] > 0 else 0.0 for k in range(H)]
             for j in range(C):
                 b2[j] = clip(b2[j] - LR * grad[j])
                 for k in range(H):
@@ -283,14 +269,28 @@ def main():
     body = ("FLITZ_RANKER_R1 12 8 18\n" + " ".join(map(str, weights)) + "\n").encode("ascii")
     with target.open("xb") as stream:
         stream.write(body)
-    print(json.dumps({
-        "synthetic_only": True, "train": len(train_rows), "validation": len(val_rows),
-        "test_seen": 0, "seed": SEED, "epochs": EPOCHS, "selected_epoch": epoch,
-        "parameter_count": len(weights), "integer_model_sha256": hashlib.sha256(body).hexdigest(),
-        "integer_model_text_bytes": len(body), "validation_ranked": ranked,
-        "validation_baseline_rank_sum": baseline_key[0], "validation_model_rank_sum": best_key[0],
-        "validation_baseline_squared_q16": baseline_key[1], "validation_model_squared_q16": best_key[1],
-    }, sort_keys=True))
+    print(
+        json.dumps(
+            {
+                "synthetic_only": True,
+                "train": len(train_rows),
+                "validation": len(val_rows),
+                "test_seen": 0,
+                "seed": SEED,
+                "epochs": EPOCHS,
+                "selected_epoch": epoch,
+                "parameter_count": len(weights),
+                "integer_model_sha256": hashlib.sha256(body).hexdigest(),
+                "integer_model_text_bytes": len(body),
+                "validation_ranked": ranked,
+                "validation_baseline_rank_sum": baseline_key[0],
+                "validation_model_rank_sum": best_key[0],
+                "validation_baseline_squared_q16": baseline_key[1],
+                "validation_model_squared_q16": best_key[1],
+            },
+            sort_keys=True,
+        )
+    )
 
 
 if __name__ == "__main__":
