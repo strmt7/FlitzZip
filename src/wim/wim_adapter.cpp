@@ -1168,15 +1168,71 @@ void require_unicode_extraction_fixed_root(const std::filesystem::path& path) {
         throw SecurityError("classic streamed Unicode extraction fixed drive refused");
 }
 
+// Closed source-callsite ordinals for a terminal parent-identity refusal.
+// The diagnostic reports only depth and equality, never a path or a file ID.
+enum class UnicodeStageParentPhase : std::uint8_t {
+    ScopeRoot = 0,
+    EmptyStage = 1,
+    EmptyOutput = 2,
+    StageEntryParent = 3,
+    StagePrivateParent = 4,
+    StageInventoryParent = 5,
+    PublishStageParent = 6,
+    PublishDestinationParent = 7,
+    PublishPlacedDirectory = 8,
+    PublishFileParent = 9,
+    PublishRepeatParent = 10,
+    PublishPrivateParent = 11,
+    PublishCommitParent = 12,
+    InitialStageImage = 13
+};
+
+[[noreturn]] void refuse_unicode_stage_parent_identity(const ClassicStageDirectory& directory,
+                                                       const ClassicStageDirectory& output_root,
+                                                       UnicodeStageParentPhase phase) {
+    const auto& expected = output_root.steps();
+    const auto& observed = directory.steps();
+    const auto common = std::min(expected.size(), observed.size());
+    std::size_t first = common;
+    bool same_path = false;
+    bool same_identity = false;
+    // 0: inconsistent diagnostic; 1: empty; 2: short; 3: first differing
+    // step. Equality fields are meaningful only in case 3. No new admission.
+    unsigned reason = 0U;
+    if (expected.empty() || observed.empty())
+        reason = 1U;
+    else if (expected.size() > observed.size())
+        reason = 2U;
+    else {
+        for (std::size_t i = 0U; i < common; ++i) {
+            const bool path_equal = expected[i].path == observed[i].path;
+            const bool identity_equal = expected[i].identity == observed[i].identity;
+            if (!path_equal || !identity_equal) {
+                reason = 3U;
+                first = i;
+                same_path = path_equal;
+                same_identity = identity_equal;
+                break;
+            }
+        }
+    }
+    throw SecurityError("classic streamed Unicode extraction output parent identity: phase=" +
+                        std::to_string(static_cast<unsigned>(phase)) + " reason=" + std::to_string(reason) +
+                        " expected_depth=" + std::to_string(expected.size()) +
+                        " observed_depth=" + std::to_string(observed.size()) + " first=" + std::to_string(first) +
+                        " path_equal=" + std::to_string(same_path) +
+                        " identity_equal=" + std::to_string(same_identity));
+}
+
 void require_unicode_stage_directory_current(const ClassicStageDirectory& directory,
-                                             const ClassicStageDirectory& output_root) {
+                                             const ClassicStageDirectory& output_root, UnicodeStageParentPhase phase) {
     require_unicode_extraction_fixed_root(output_root.path());
     require_unicode_extraction_fixed_root(directory.path());
     output_root.require_current();
     if (&directory != &output_root)
         directory.require_current();
     if (!output_root.is_prefix_of(directory) || directory.steps().empty() || output_root.steps().empty())
-        throw SecurityError("classic streamed Unicode extraction output parent identity");
+        refuse_unicode_stage_parent_identity(directory, output_root, phase);
     const auto volume = output_root.steps().front().identity.volume;
     if (volume == 0U ||
         std::ranges::any_of(directory.steps(), [volume](const auto& step) { return step.identity.volume != volume; }))
@@ -1564,7 +1620,7 @@ struct StreamedUnicodeStageProof {
 void require_streamed_unicode_scope(const PinnedSourceFile& archive, const ClassicStageDirectory& output_root) {
     require_unicode_extraction_fixed_root(archive.path());
     require_streamed_archive_current(archive);
-    require_unicode_stage_directory_current(output_root, output_root);
+    require_unicode_stage_directory_current(output_root, output_root, UnicodeStageParentPhase::ScopeRoot);
 }
 
 void require_streamed_unicode_staged(const PinnedSourceFile& staged, const StreamedUnicodeStageProof& proof,
@@ -1591,10 +1647,10 @@ void check_streamed_unicode_empty_file(const PinnedSourceFile& archive, const Pi
         throw ArchiveError("classic streamed Unicode extraction empty stage profile");
     const auto repeat = [&] {
         require_streamed_unicode_scope(archive, output_root);
-        require_unicode_stage_directory_current(stage_parent, output_root);
+        require_unicode_stage_directory_current(stage_parent, output_root, UnicodeStageParentPhase::EmptyStage);
         require_streamed_unicode_staged(staged, expected, 0U);
         if (private_output != nullptr) {
-            require_unicode_stage_directory_current(*output_parent, output_root);
+            require_unicode_stage_directory_current(*output_parent, output_root, UnicodeStageParentPhase::EmptyOutput);
             private_output->require_current();
         }
     };
@@ -1631,7 +1687,7 @@ stage_streamed_unicode_files(const PinnedSourceFile& archive, const StreamedClas
         const auto parent = tree.pin_known(target.parent_path());
         const auto repeat_parent = [&] {
             require_streamed_unicode_scope(archive, output_root);
-            require_unicode_stage_directory_current(parent, output_root);
+            require_unicode_stage_directory_current(parent, output_root, UnicodeStageParentPhase::StageEntryParent);
         };
         repeat_parent();
         invoke_archive_checkpoint(root_checkpoint);
@@ -1693,7 +1749,8 @@ stage_streamed_unicode_files(const PinnedSourceFile& archive, const StreamedClas
                 throw SecurityError("classic streamed Unicode extraction private stage parent changed");
             const auto repeat_temp = [&] {
                 repeat_parent();
-                require_unicode_stage_directory_current(temporary, output_root);
+                require_unicode_stage_directory_current(temporary, output_root,
+                                                        UnicodeStageParentPhase::StagePrivateParent);
             };
             repeat_temp();
             if (empty) {
@@ -1754,7 +1811,7 @@ stage_streamed_unicode_files(const PinnedSourceFile& archive, const StreamedClas
         const auto path = tree.path_for(entry.source_path);
         const auto parent = tree.pin_known(path.parent_path());
         require_streamed_unicode_scope(archive, output_root);
-        require_unicode_stage_directory_current(parent, output_root);
+        require_unicode_stage_directory_current(parent, output_root, UnicodeStageParentPhase::StageInventoryParent);
         require_unicode_extraction_fixed_root(path);
         const auto staged = pin_source_file(path);
         if (empty)
@@ -1788,7 +1845,8 @@ void publish_streamed_unicode_files(const PinnedSourceFile& archive, const WimMe
         const auto repeat_source = [&] {
             validate_extraction_destination(output);
             require_streamed_unicode_scope(archive, output_root);
-            require_unicode_stage_directory_current(stage_parent, output_root);
+            require_unicode_stage_directory_current(stage_parent, output_root,
+                                                    UnicodeStageParentPhase::PublishStageParent);
         };
         const ProgressCallback guarded_progress = [&](const ProgressSnapshot& snapshot) {
             repeat_source();
@@ -1803,13 +1861,15 @@ void publish_streamed_unicode_files(const PinnedSourceFile& archive, const WimMe
         const auto target = safe_join_archive_path(output_root.path(), entry.output_path, ArchivePathEncoding::Utf8);
         require_unicode_extraction_fixed_root(target);
         const ClassicStageDirectory final_parent(target.parent_path());
-        require_unicode_stage_directory_current(final_parent, output_root);
+        require_unicode_stage_directory_current(final_parent, output_root,
+                                                UnicodeStageParentPhase::PublishDestinationParent);
         if (entry.directory) {
             if (proofs[i].has_value())
                 throw ArchiveError("classic streamed Unicode extraction directory publication proof");
             create_verified_directories(target);
             const ClassicStageDirectory placed(target);
-            require_unicode_stage_directory_current(placed, output_root);
+            require_unicode_stage_directory_current(placed, output_root,
+                                                    UnicodeStageParentPhase::PublishPlacedDirectory);
         } else {
             if (!proofs[i].has_value())
                 throw ArchiveError("classic streamed Unicode extraction file publication proof");
@@ -1820,7 +1880,8 @@ void publish_streamed_unicode_files(const PinnedSourceFile& archive, const WimMe
             require_unicode_extraction_fixed_root(staged_path);
             const auto staged = pin_source_file(staged_path);
             require_streamed_unicode_staged(staged, proof, entry.size);
-            require_unicode_stage_directory_current(final_parent, output_root);
+            require_unicode_stage_directory_current(final_parent, output_root,
+                                                    UnicodeStageParentPhase::PublishFileParent);
             FilePublishTransaction transaction(target);
             {
                 const ClassicStageDirectory temporary(transaction.staging_path().parent_path());
@@ -1828,8 +1889,10 @@ void publish_streamed_unicode_files(const PinnedSourceFile& archive, const WimMe
                     throw SecurityError("classic streamed Unicode extraction private final parent changed");
                 const auto repeat_final = [&] {
                     repeat_source();
-                    require_unicode_stage_directory_current(final_parent, output_root);
-                    require_unicode_stage_directory_current(temporary, output_root);
+                    require_unicode_stage_directory_current(final_parent, output_root,
+                                                            UnicodeStageParentPhase::PublishRepeatParent);
+                    require_unicode_stage_directory_current(temporary, output_root,
+                                                            UnicodeStageParentPhase::PublishPrivateParent);
                     require_streamed_unicode_staged(staged, proof, entry.size);
                 };
                 const ProgressCallback final_progress = [&](const ProgressSnapshot& snapshot) {
@@ -1859,7 +1922,8 @@ void publish_streamed_unicode_files(const PinnedSourceFile& archive, const WimMe
                 repeat_final();
             }  // Reservation and final-parent chain remain held, no callback.
             repeat_source();
-            require_unicode_stage_directory_current(final_parent, output_root);
+            require_unicode_stage_directory_current(final_parent, output_root,
+                                                    UnicodeStageParentPhase::PublishCommitParent);
             require_streamed_unicode_staged(staged, proof, entry.size);
             if (empty)
                 transaction.commit_checked_empty_sha256(output.overwrite, entry.modified, *proof.empty_strong);
@@ -2010,7 +2074,7 @@ OperationStats publish_streamed_unicode_restore(const PinnedSourceFile& archive_
         const auto stage = reserve_wim_stage(output_root.path());
         ClassicStageTree tree(stage.directory, session.metadata.entries.size() + 1U);
         const auto image = tree.pin_known(tree.image_path());
-        require_unicode_stage_directory_current(image, output_root);
+        require_unicode_stage_directory_current(image, output_root, UnicodeStageParentPhase::InitialStageImage);
         const auto proofs =
             stage_streamed_unicode_files(archive_source, session, bindings, tree, output_root, validation_checkpoint);
         require_streamed_unicode_scope(archive_source, output_root);
