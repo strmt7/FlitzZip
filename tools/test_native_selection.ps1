@@ -174,13 +174,15 @@ $classicCandidateExpected = @('wim_classic_candidate_explicit_profile_availabili
     'wim_classic_candidate_raw_restore_and_prepublication_refusals',
     'wim_classic_streamed_candidate_held_read_at_inspect_verify',
     'wim_classic_checked_payload_publication', 'wim_classic_checked_empty_payload_publication',
-    'wim_classic_streamed_extraction_candidate_checked_publish', 'wim_classic_streamed_unicode_candidate_held_inspect_verify')
+    'wim_classic_streamed_extraction_candidate_checked_publish', 'wim_classic_streamed_unicode_candidate_held_inspect_verify',
+    'wim_classic_streamed_unicode_extraction_candidate_checked_publish')
 $classicCandidate = Get-FlitzZipNativeTestSelection -Paths @('tests/cpp/test_wim_classic_candidate.cpp')
 Assert-NativeSelection ($classicCandidate.mode -ceq 'component' -and !$classicCandidate.requireHip -and
-    (($classicCandidate.tests | Sort-Object) -join '|') -ceq (($classicCandidateExpected | Sort-Object) -join '|')) 'direct classic WIM candidate fixture selects its exact seven CPU cases'
+    (($classicCandidate.tests | Sort-Object) -join '|') -ceq (($classicCandidateExpected | Sort-Object) -join '|')) 'direct classic WIM candidate fixture selects its exact eight CPU cases'
 foreach ($source in @('src/wim/classic/wim_classic_owned.hpp','src/wim/classic/wim_raw_metadata.hpp',
         'src/wim/classic/wim_lzx32_decode.hpp','src/wim/classic/wim_classic_streamed_inventory.hpp',
-        'src/wim/classic/wim_classic_data_bindings.hpp', 'src/wim/wim_cabinet_codec.hpp',
+        'src/wim/classic/wim_classic_data_bindings.hpp', 'src/wim/classic/wim_classic_unicode_data_bindings.hpp',
+        'src/wim/wim_cabinet_codec.hpp',
         'src/core/file_publish.cpp', 'src/core/file_publish.hpp', 'src/core/integrity.cpp', 'src/core/integrity.hpp',
         'src/core/file_manifest.cpp', 'src/core/file_manifest.hpp')) {
     Assert-NativeSelection ((Get-FlitzZipNativeTestSelection -Paths @($source)).mode -ceq 'full') "classic WIM source retains full native compatibility coverage: $source"
