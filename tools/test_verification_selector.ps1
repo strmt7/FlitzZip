@@ -783,6 +783,39 @@ $cliOutcomeC3 = Get-FlitzZipVerificationPlan -ChangedPath @($cliOutcomePaths + $
 foreach ($contractId in @('cli-original-outcome-contract-tests', 'c3-independent-runtime-evidence-tests')) {
     Assert-Selector (@($cliOutcomeC3.requiredLocalCommands | Where-Object id -CEQ $contractId).Count -eq 1) "CLI outcome and C3 each select exactly one independent contract: $contractId"
 }
+$lz4GitPaths = @('tools/lz4_git_source_receipt.py', 'tools/test_lz4_git_source_receipt.py')
+foreach ($lz4GitPath in $lz4GitPaths) {
+    $lz4GitPlan = Get-FlitzZipVerificationPlan -ChangedPath @($lz4GitPath)
+    Assert-Selector ($lz4GitPlan.scope.touchesVerification -and -not $lz4GitPlan.scope.requiresClassificationReview -and
+        -not $lz4GitPlan.scope.touchesCpp -and -not $lz4GitPlan.scope.touchesNativeBuildInputs -and
+        -not $lz4GitPlan.scope.touchesPackaging) "LZ4 Git-source role is an exact offline verification input: $lz4GitPath"
+    Assert-Selector (Test-RequiredCommand -Plan $lz4GitPlan -Id 'lz4-immutable-git-source-tests') "LZ4 Git-source role requires direct model tests: $lz4GitPath"
+    $lz4GitCommand = @($lz4GitPlan.requiredLocalCommands | Where-Object id -CEQ 'lz4-immutable-git-source-tests')
+    Assert-Selector ($lz4GitCommand.Count -eq 1 -and $lz4GitCommand[0].stage -ceq 'local' -and
+        $lz4GitCommand[0].requirement -ceq 'required' -and $lz4GitCommand[0].executable -ceq 'py' -and
+        ($lz4GitCommand[0].arguments -join '|') -ceq '-3|-B|-m|unittest|discover|-s|tools|-p|test_lz4_git_source_receipt.py') "LZ4 Git-source exact offline command: $lz4GitPath"
+    foreach ($workflow in @('component-contracts', 'lint', 'security')) {
+        Assert-Selector (Test-Workflow -Plan $lz4GitPlan -Name $workflow) "LZ4 Git-source retains verification workflow: $lz4GitPath/$workflow"
+    }
+    Assert-Selector (Test-OwnedWorkflowPathFilter -Workflow 'component-contracts' -Path $lz4GitPath) "LZ4 Git-source triggers component contracts: $lz4GitPath"
+    foreach ($workflow in @('windows-ci', 'rocm-qualification', 'cpu-package-validation')) {
+        Assert-Selector (-not (Test-Workflow -Plan $lz4GitPlan -Name $workflow)) "LZ4 Git-source role must not trigger native product workflow: $lz4GitPath/$workflow"
+    }
+    foreach ($contractId in @('release-build', 'unit-tests', 'package-smoke', 'msi-identity-smoke', 'gui-smoke', 'native-build-receipt-tests', 'vendor-import-contracts', 'c3-independent-runtime-evidence-tests', 'cli-original-outcome-contract-tests')) {
+        Assert-Selector (-not (Test-RequiredCommand -Plan $lz4GitPlan -Id $contractId)) "LZ4 Git-source role must not invoke unrelated product or legacy proof: $lz4GitPath/$contractId"
+    }
+}
+$lz4GitCombined = Get-FlitzZipVerificationPlan -ChangedPath $lz4GitPaths
+Assert-Selector (@($lz4GitCombined.requiredLocalCommands | Where-Object id -CEQ 'lz4-immutable-git-source-tests').Count -eq 1) 'LZ4 Git-source pair selects exactly one offline contract'
+$lz4GitNear = Get-FlitzZipVerificationPlan -ChangedPath @('tools/lz4_git_source_receipt_fixture.py')
+Assert-Selector (-not (Test-RequiredCommand -Plan $lz4GitNear -Id 'lz4-immutable-git-source-tests')) 'LZ4 Git-source near-name does not select exact contract'
+$lz4GitLegacy = Get-FlitzZipVerificationPlan -ChangedPath @('tools/vendor_imports.py')
+Assert-Selector ((Test-RequiredCommand -Plan $lz4GitLegacy -Id 'vendor-import-contracts') -and
+    -not (Test-RequiredCommand -Plan $lz4GitLegacy -Id 'lz4-immutable-git-source-tests')) 'Existing archive import remains independent of the Git-source model'
+$lz4GitUnion = Get-FlitzZipVerificationPlan -ChangedPath @($lz4GitPaths + 'tools/vendor_imports.py')
+foreach ($contractId in @('vendor-import-contracts', 'lz4-immutable-git-source-tests')) {
+    Assert-Selector (@($lz4GitUnion.requiredLocalCommands | Where-Object id -CEQ $contractId).Count -eq 1) "Existing archive and new Git-source models each select one contract: $contractId"
+}
 $storeRoutePlan = Get-FlitzZipVerificationPlan -ChangedPath @('.github/workflows/cpu-package-validation.yml')
 Assert-Selector (Test-RequiredCommand -Plan $storeRoutePlan -Id 'store-stage-projection-contracts') 'Store route source requires independent projection contracts'
 Assert-Selector (Test-OwnedWorkflowPathFilter -Workflow 'component-contracts' -Path '.github/workflows/cpu-package-validation.yml') 'Store route source triggers offline contract verification'

@@ -22,7 +22,7 @@ jobs:
       github.actor == 'strmt7' &&
       github.triggering_actor == 'strmt7' &&
       github.ref == 'refs/heads/main' &&
-      github.event.before == '71f1cedae44ec7cd1d782bbb99f5935de7a475b4' &&
+      github.event.before == '63974351814cc2d311d32e0afd417445d2449420' &&
       github.event.after == github.sha
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -55,7 +55,7 @@ jobs:
              "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
              "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/flitz-actionlint-extension-stock-metadata.yml@refs/heads/main &&
              "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
-             "$EXPECTED_PARENT" == 71f1cedae44ec7cd1d782bbb99f5935de7a475b4 ]] || hold provider
+             "$EXPECTED_PARENT" == 63974351814cc2d311d32e0afd417445d2449420 ]] || hold provider
           protected(){
             local p="$1" u m n
             [[ "$p" == /usr/* && -f "$p" && ! -L "$p" ]] || hold stock
@@ -315,6 +315,11 @@ jobs:
               return out
 
 
+          def observe_ancestry(path):
+              try:return ancestry(path)
+              except (Hold,OSError):return None
+
+
           def repeat_ancestry(rows):
               for p,m in rows.items():
                   row=p.lstat()
@@ -372,7 +377,11 @@ jobs:
               try:
                   for ordinal,(role,raw) in enumerate(ROLES):
                       ROLE_ORDINAL=ordinal;ROLE_DETAIL="ANCESTRY"
-                      p=Path(raw);parents=ancestry(p);ROLE_DETAIL="NAMED";m=optional_mark(p)
+                      p=Path(raw);parents=observe_ancestry(p)
+                      if parents is None:
+                          rows.append((role,p,None,None,"HOLD_ANCESTRY",None,None,None))
+                          continue
+                      ROLE_DETAIL="NAMED";m=optional_mark(p)
                       ROLE_DETAIL="PREDICATE";state=role_predicate(p,m)
                       fd=None;pin=None;first=None
                       if state=="PRESENT_PROTECTED_BODY":
@@ -389,7 +398,11 @@ jobs:
                   ROLE_DETAIL="UNASSESSED";PHASE="stock-repeat";need(stock_snapshot(deadline)==stock and time.monotonic()<deadline)
                   PHASE="roles-repeat"
                   for ordinal,(role,p,parents,m,state,fd,pin,first) in enumerate(rows):
-                      ROLE_ORDINAL=ordinal;ROLE_DETAIL="ANCESTRY_REPEAT";repeat_ancestry(parents)
+                      ROLE_ORDINAL=ordinal;ROLE_DETAIL="ANCESTRY_REPEAT"
+                      if parents is None:
+                          need(state=="HOLD_ANCESTRY" and fd is None and observe_ancestry(p) is None)
+                          continue
+                      repeat_ancestry(parents)
                       ROLE_DETAIL="NAMED_REPEAT";need(optional_mark(p)==m and role_predicate(p,m)==state)
                       if fd is not None:
                           ROLE_DETAIL="BODY_REPEAT";need(held_digest(fd,p,m,deadline)==(pin,first))
@@ -405,7 +418,11 @@ jobs:
                   need(known and owned=={0,1,2})
               PHASE="roles-after-close"
               for ordinal,(_,p,parents,m,state,_,_,_) in enumerate(rows):
-                  ROLE_ORDINAL=ordinal;ROLE_DETAIL="ANCESTRY_REPEAT";repeat_ancestry(parents)
+                  ROLE_ORDINAL=ordinal;ROLE_DETAIL="ANCESTRY_REPEAT"
+                  if parents is None:
+                      need(state=="HOLD_ANCESTRY" and observe_ancestry(p) is None)
+                      continue
+                  repeat_ancestry(parents)
                   ROLE_DETAIL="NAMED_REPEAT";need(optional_mark(p)==m and role_predicate(p,m)==state)
               ROLE_ORDINAL=-1;ROLE_DETAIL="UNASSESSED"
               return [{"role":role,"state":state,"bodyBytes":None if fd is None else m[6],
@@ -426,7 +443,9 @@ jobs:
               except Exception:
                   rows=None
               if not repeat:rows=None
-              r={"state":"OBSERVED_FIXED_METADATA" if rows is not None else "HOLD",
+              holds=None if rows is None else sum(row["state"]=="HOLD_ANCESTRY" for row in rows)
+              r={"state":("OBSERVED_FIXED_METADATA" if holds==0 else "OBSERVED_FIXED_METADATA_WITH_HOLD") if rows is not None else "HOLD",
+                 "ancestryHolds":holds,
                  "phase":"complete" if rows is not None else PHASE,"roles":rows,
                  "roleOrdinal":ROLE_ORDINAL,"roleDetail":ROLE_DETAIL,
                  "stockFiles":None if stock is None else len(stock),
@@ -436,7 +455,7 @@ jobs:
                  "checkerExecute":"NO","packageInstall":"NO","network":"NO","checkout":"NO",
                  "loaderAuthority":"UNASSESSED","rights":"UNASSESSED","actualCoverage":"UNASSESSED","successor":"NO"}
               print("FLITZ_ACTIONLINT_EXTENSION_STOCK_R1 "+json.dumps(r,sort_keys=True,separators=(",",":"),ensure_ascii=True),flush=True)
-              return 0 if rows is not None else 78
+              return 0 if rows is not None and holds==0 else 78
 
 
           if __name__=="__main__":

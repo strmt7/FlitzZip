@@ -840,3 +840,19 @@ The newly authored CC0a inline observer in `.github/workflows/wim-original-only-
 ### Original shared Store UI selector and apartment evidence relation
 
 Only the newly authored, copyrightable original expression owned by Efstratios Mitridis in `tools/ci/flitz_store_ui_selector.py` and `tools/ci/test_flitz_store_ui_selector.py` is designated under `LICENSES/Flitz-Noncommercial-1.0.txt`, to the extent the project owner holds the applicable rights. Existing or derived expression, independently applicable grants, Microsoft UI Automation and COM interfaces, technical standards, external tools and notices remain unchanged. The bounded synthetic selector and lifecycle relation does not perform UI Automation, drive keyboard or Narrator, establish actual accessibility or runtime evidence, create or install a package, submit to a Store, establish commercial distribution rights or combined-work title, or qualify a real product. Existing Store source-preflight and specialized product gates remain separate pending explicit selected enrollment.
+
+## Protected publisher SDK transport stock preflight (26 December 2026)
+
+Only newly authored, copyrightable original expression owned by Efstratios Mitridis in the new `.github/workflows/flitz-devskim-hosted-sdk-stock.yml` workflow, including its fixed source, read-only stock checks, synthetic header controls and typed receipt, is designated under `LICENSES/Flitz-Noncommercial-1.0.txt`, to the extent the project owner holds the applicable rights. Existing original and historical expression, third-party notices and grants, Microsoft .NET, Python, OpenSSL, certificate and hosted runner licensing, provenance and use rights remain unaffected. The one-event workflow observes fixed protected transport stock and metadata only; it sends no request, acquires or executes no SDK, changes no scanner or policy, and establishes no loader, redistribution, signing or retail/Store authority.
+
+### Independent immutable Git-source evidence contract
+
+Only the newly authored, copyrightable original expression owned by Efstratios Mitridis in `tools/lz4_git_source_receipt.py` and
+`tools/test_lz4_git_source_receipt.py` is designated under `LICENSES/Flitz-Noncommercial-1.0.txt`, to the extent the project owner holds the applicable rights. This notice does not claim title to third-party source,
+standard interfaces, Git object formats, compiler/tool material or historical
+contributions. Existing applicable license grants, attribution and notices
+remain unchanged. The two roles validate an independently pinned source
+identity and synthetic refusal controls; they do not activate any LZ4 version,
+authorize supplier execution, establish archive equivalence or confer product,
+redistribution, signing, Store or other rights. LZ4 library source and its
+BSD-2-Clause license remain separately governed by the upstream terms.
