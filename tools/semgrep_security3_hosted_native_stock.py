@@ -65,10 +65,20 @@ PHASE = "startup"
 ROLE_ORDINAL = -1
 ROLE_REGION = "none"
 ROLE_PREDICATE = "none"
-FIXED_PHASES = frozenset({"fixed-tool-roles", "fixed-header-roles", "fixed-link-roles"})
-ROLE_REGIONS = frozenset({"body", "aggregate", "package", "row"})
+ROLE_DIAGNOSTIC_PHASES = frozenset({"fixed-tool-roles", "fixed-header-roles", "fixed-link-roles", "elf-named-closure"})
+ROLE_REGIONS = frozenset({"body", "aggregate", "package", "row", "pending", "alias", "closure"})
 ROLE_PREDICATES = frozenset(
     {
+        "alias-canonical",
+        "alias-link-owner",
+        "alias-lstat",
+        "alias-path",
+        "alias-readlink",
+        "alias-repeat",
+        "alias-resolution",
+        "alias-role",
+        "alias-target-grammar",
+        "alias-target-role",
         "body-canonical-regular",
         "body-exact-mode",
         "body-hash-init",
@@ -80,6 +90,11 @@ ROLE_PREDICATES = frozenset(
         "body-path-repeat",
         "body-read",
         "body-read-extent",
+        "closure-next-roles",
+        "closure-pending-init",
+        "closure-pending-role-set",
+        "closure-required-roles",
+        "closure-select-role",
         "elf-dynamic-geometry",
         "elf-dynamic-table",
         "elf-dynamic-terminator",
@@ -235,7 +250,7 @@ def need(ok):
 
 def role_step(label):
     global ROLE_PREDICATE
-    if PHASE in FIXED_PHASES:
+    if PHASE in ROLE_DIAGNOSTIC_PHASES:
         ROLE_PREDICATE = label
 
 
@@ -584,27 +599,36 @@ def dynamic_elf(raw, expected_kind, soname=None):
 
 
 def library_target(name, target):
+    role_step("alias-target-role")
     need(name in LIB_INDEX)
     if target.startswith(str(LIB) + "/"):
         target = target[len(str(LIB)) + 1 :]
+    role_step("alias-target-grammar")
     need(re.fullmatch(re.escape(name) + r"(?:\.[0-9]{1,4}){0,3}", target) is not None)
     return LIB / target
 
 
 def alias_path(name):
+    role_step("alias-role")
     need(name in LIB_INDEX)
     path = LIB / name
     protected_parent(LIB)
+    role_step("alias-lstat")
     row = path.lstat()
     if stat.S_ISLNK(row.st_mode):
+        role_step("alias-link-owner")
         need(row.st_uid == 0)
+        role_step("alias-readlink")
         target = os.readlink(path)
         # One exact same-directory member. No arbitrary symlink chain.
         resolved = library_target(name, target)
+        role_step("alias-resolution")
         need(path.resolve(strict=True) == resolved and not resolved.is_symlink())
     else:
         resolved = path
+    role_step("alias-canonical")
     need(resolved.parent == LIB and resolved.resolve(strict=True) == resolved)
+    role_step("alias-repeat")
     need(mark(path.lstat()) == mark(row))
     return resolved, mark(row)
 
@@ -697,31 +721,50 @@ def fixed_roles(deadline, packages, lists):
 
 
 def nominal_libraries(needed, total, deadline, packages, lists):
-    global ROLE_ORDINAL
+    global ROLE_ORDINAL, ROLE_REGION
     rows = {}
+    ROLE_REGION = "pending"
+    role_step("closure-pending-init")
     pending = set(needed)
     while pending:
         ROLE_ORDINAL = -1
+        ROLE_REGION = "pending"
+        role_step("closure-pending-role-set")
         need(len(rows) < len(LIB_ROLES) and pending <= set(LIB_INDEX))
+        role_step("closure-select-role")
         name = min(pending, key=LIB_INDEX.__getitem__)
         ROLE_ORDINAL = LIB_INDEX[name]
         pending.remove(name)
         if name in rows:
             continue
+        ROLE_REGION = "alias"
+        role_step("alias-path")
         path, alias = alias_path(name)
+        ROLE_REGION = "body"
+        role_step("role-path")
         value, raw = root_body(path, ROLE_CAP, deadline)
+        role_step("role-nonempty")
         need(value[0][6] > 0 and raw)
         edges = dynamic_elf(raw, "shared", name)
+        ROLE_REGION = "aggregate"
+        role_step("role-total")
         total += value[0][6]
         need(total <= TOTAL_CAP)
+        ROLE_REGION = "package"
+        role_step("package-association")
         package = LIB_ROLES[LIB_INDEX[name]][1]
         need(
             package_association(path, package, packages, lists, deadline)
             or package_association(LIB / name, package, packages, lists, deadline)
         )
+        ROLE_REGION = "row"
+        role_step("role-record")
         rows[name] = (path, alias, value, edges)
+        role_step("closure-next-roles")
         pending.update(edge for edge in edges if edge not in rows)
     ROLE_ORDINAL = -1
+    ROLE_REGION = "closure"
+    role_step("closure-required-roles")
     need("libc.so.6" in rows and "ld-linux-x86-64.so.2" in rows)
     return rows, total
 
@@ -851,9 +894,13 @@ def main():
                     "state": "HOLD",
                     "phase": label,
                     "role_ordinal": ROLE_ORDINAL,
-                    "role_region": ROLE_REGION if label in FIXED_PHASES and ROLE_REGION in ROLE_REGIONS else "none",
+                    "role_region": (
+                        ROLE_REGION if label in ROLE_DIAGNOSTIC_PHASES and ROLE_REGION in ROLE_REGIONS else "none"
+                    ),
                     "role_predicate": (
-                        ROLE_PREDICATE if label in FIXED_PHASES and ROLE_PREDICATE in ROLE_PREDICATES else "none"
+                        ROLE_PREDICATE
+                        if label in ROLE_DIAGNOSTIC_PHASES and ROLE_PREDICATE in ROLE_PREDICATES
+                        else "none"
                     ),
                     "compiler_execution": "NO",
                     "probe_execution": "NO",
