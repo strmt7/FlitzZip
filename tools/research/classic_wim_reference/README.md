@@ -63,3 +63,17 @@ and exact repeated markers. The attribute fixture checks 64 ordinary values and 
 attribute rows; the multi-image fixture checks four positives and 43 refusals, including 42 before
 data proof. These are bounded original research fixtures, not a native Windows, authentic image,
 general WIM/ESD, restoration, shipping, or commercial-rights qualification.
+
+The separate ordinary-attribute payload binding retains the full raw attribute value on every
+ordered node, including root and directory records, while requiring the complete verified
+resource and reference closure. The selected pure binder and corrected test passed six direct
+strict and ASan/UBSan steps with identical 231-byte markers: seven archives, 35 rows, 12
+captures, 23 no-data observations and directed inventory, binding and collection refusals.
+The explicit Windows payload-only engineering candidate keeps that typed binding through
+inspection, verification, private staging and checked per-file publication. It projects only
+names, regular payload bytes and existing supported modification times; it neither applies
+archive attributes nor restores ACLs or other security descriptors. The older attribute
+verification-only, Unicode/empty, multi-image and default reader routes remain distinct.
+The selected native test and qualification workflow are prospective until their exact hosted
+run succeeds. This is not a default-backend switch, general WIM/ESD, installation, signing,
+commercial-rights or Store package qualification.
