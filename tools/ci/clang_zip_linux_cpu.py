@@ -55,6 +55,38 @@ RESEARCH_TEST_MATERIAL = RESEARCH_TEST_TUS + RESEARCH_TEST_HEADERS
 GIT = Path("/usr/bin/git")
 GCC_ROOTS = (Path("/usr/include"), Path("/usr/lib/gcc/x86_64-linux-gnu"))
 PHASE = "host"
+SHARD_SELECTION = "shard00"
+SHARD_GEOMETRY = (14, 13, 272, 270, 791, 18)
+SHARD_INDICES = tuple(range(17))
+ANALYSIS_PREDICATES = (
+    "shard-geometry",
+    "shard-manifest",
+    "unit-admission",
+    "unit-directory",
+    "dependency-command",
+    "dependency-exit",
+    "dependency-file",
+    "dependency-token-grammar",
+    "dependency-path",
+    "dependency-role-read",
+    "dependency-role-authority",
+    "dependency-binding-join",
+    "dependency-before-analysis",
+    "analyzer-command",
+    "analyzer-exit",
+    "report-read",
+    "report-envelope",
+    "report-artifacts",
+    "report-location-join",
+    "dependency-after-analysis",
+    "unit-receipt",
+    "finding-route",
+    "shard-completion",
+)
+ANALYSIS_PREDICATE = None
+ANALYSIS_UNIT = -1
+ANALYSIS_ITEM = -1
+ANALYSIS_RC = None
 CONFIGURE_PREDICATES = (
     "build-absent",
     "build-create",
@@ -231,8 +263,41 @@ def configure_diagnostic(out, err):
     return "cmake-error" if b"CMake Error" in out or b"CMake Error" in err else "unclassified"
 
 
+def analysis_checkpoint(label, unit=-1, item=-1, process=None):
+    global ANALYSIS_PREDICATE, ANALYSIS_UNIT, ANALYSIS_ITEM, ANALYSIS_RC
+    if PHASE != "analysis":
+        return
+    need(type(label) is str and label in ANALYSIS_PREDICATES)
+    need(type(unit) is int and -1 <= unit <= 4095 and type(item) is int and -1 <= item < 16384)
+    ANALYSIS_PREDICATE, ANALYSIS_UNIT, ANALYSIS_ITEM, ANALYSIS_RC = label, unit, item, None
+    if (
+        type(process) is dict
+        and process.get("retired") is True
+        and type(process.get("rc")) is int
+        and -255 <= process["rc"] <= 255
+    ):
+        ANALYSIS_RC = process["rc"]
+
+
+def analysis_hold_marker(base, error):
+    predicate = ANALYSIS_PREDICATE if ANALYSIS_PREDICATE in ANALYSIS_PREDICATES else "unclassified"
+    unit = ANALYSIS_UNIT if type(ANALYSIS_UNIT) is int and -1 <= ANALYSIS_UNIT <= 4095 else -1
+    item = ANALYSIS_ITEM if type(ANALYSIS_ITEM) is int and -1 <= ANALYSIS_ITEM < 16384 else -1
+    rc = str(ANALYSIS_RC) if type(ANALYSIS_RC) is int and -255 <= ANALYSIS_RC <= 255 else "UNASSESSED"
+    reason = "contract-or-shape"
+    if isinstance(error, PermissionError):
+        reason = "permission"
+    elif isinstance(error, (TimeoutError, subprocess.TimeoutExpired)):
+        reason = "timeout"
+    elif isinstance(error, OSError):
+        reason = "os-error"
+    return f"{base} predicate={predicate} unit={unit} item={item} direct_rc={rc} reason={reason}"
+
+
 def configure_hold_marker(error):
     base = f"CLANG_ZIP_CPU state=HOLD phase={PHASE} repository_coverage=UNASSESSED"
+    if PHASE == "analysis":
+        return analysis_hold_marker(base, error)
     if PHASE != "configure":
         return base
     predicate = CONFIGURE_PREDICATE if CONFIGURE_PREDICATE in CONFIGURE_PREDICATES else "unclassified"
@@ -717,17 +782,150 @@ def configured_source_closure(src, rows, project, generated):
     return unique_sources
 
 
+def graph_relative(value, root, *, allow_root=False):
+    # Configuration admission already resolved physical roles. Identity uses only exact lexical relative roles.
+    need(type(value) is str and type(root) is str)
+    path, base = PurePosixPath(value), PurePosixPath(root)
+    need(
+        path.is_absolute()
+        and base.is_absolute()
+        and str(path) == value
+        and str(base) == root
+        and not value.startswith("//")
+        and not root.startswith("//")
+        and ".." not in path.parts
+        and ".." not in base.parts
+        and path.is_relative_to(base)
+    )
+    relative = path.relative_to(base).as_posix()
+    need(relative != "." or allow_root)
+    return relative
+
+
+def shard_indices(selection, geometry):
+    need(
+        selection == SHARD_SELECTION
+        and type(geometry) is tuple
+        and all(type(value) is int for value in geometry)
+        and geometry == SHARD_GEOMETRY
+    )
+    return SHARD_INDICES
+
+
+def graph_pin(pin):
+    need(
+        type(pin) is dict
+        and set(pin) == {"bytes", "sha256"}
+        and type(pin["bytes"]) is int
+        and 0 <= pin["bytes"] <= 768 * MIB
+        and type(pin["sha256"]) is str
+        and re.fullmatch(r"[a-f0-9]{64}", pin["sha256"]) is not None
+    )
+    return pin
+
+
+def shard_graph_identity(graph, source, generated, compiler, cmake_actor, llvm_root, llvm_files, src, build, reports):
+    # Digest-only, no paths or raw configured commands leave this private actor.
+    src, build, reports, llvm_root = map(str, (src, build, reports, llvm_root))
+    need(graph_relative(build, src) == "build-portable")
+    need(set(compiler) == {"c", "cxx"} and len(set(compiler.values())) == 2)
+    compiler_roles = {}
+    for language, path in compiler.items():
+        relative = graph_relative(path, llvm_root)
+        role = llvm_files[relative]
+        if set(role) == {"link", "resolved"}:
+            need(type(role["link"]) is str and type(role["resolved"]) is str)
+            compiler_roles[language] = [relative, role, graph_pin(llvm_files[role["resolved"]])]
+        else:
+            compiler_roles[language] = [relative, graph_pin(role)]
+    compiler_by_path = {path: language for language, path in compiler.items()}
+    roles = source["roles"]
+    need(type(source["native_root"]) is str and re.fullmatch(r"[a-f0-9]{40}", source["native_root"]))
+    material = [
+        [path, row["mode"], row["native"], graph_pin(row["canonical"]), graph_pin(row["checkout"]), row["line_endings"]]
+        for path, row in sorted(roles.items())
+    ]
+    made = [[path, graph_pin(row["checkout"])] for path, row in sorted(generated.items())]
+    need(not set(roles).intersection(generated))
+    rows = graph["admission"]["rows"]
+    need(type(rows) is list and graph["selected_units"] == graph["admission"]["selected_units"] == len(rows))
+    projected = []
+    objects = []
+    for ordinal, row in enumerate(rows):
+        need(set(row) == {"source", "target", "object", "directory", "report", "argv"})
+        name = graph_relative(row["source"], src)
+        obj = graph_relative(row["object"], build)
+        directory = graph_relative(row["directory"], build, allow_root=True)
+        report = graph_relative(row["report"], reports)
+        need(name in roles or name in generated)
+        need(report == f"unit-{ordinal:05d}.sarif" and obj.endswith(".o"))
+        need(
+            type(row["target"]) is str
+            and 0 < len(row["target"]) <= 255
+            and all(32 <= ord(ch) <= 126 for ch in row["target"])
+        )
+        argv = row["argv"]
+        need(type(argv) is list and len(argv) >= 7 and all(type(arg) is str for arg in argv))
+        need(argv[0] in compiler_by_path)
+        need(
+            argv[-6:]
+            == ["--analyze", "-Xanalyzer", "-analyzer-output=sarif", "-o", row["report"], row["source"]]
+        )
+        flags = []
+        middle = argv[1:-6]
+        at = 0
+        while at < len(middle):
+            arg = middle[at]
+            at += 1
+            if arg in ("-I", "-isystem", "-iquote"):
+                need(at < len(middle))
+                path = middle[at]
+                at += 1
+                if PurePosixPath(path).is_relative_to(PurePosixPath(build)):
+                    flags.append(["include", arg, "build", graph_relative(path, build, allow_root=True)])
+                else:
+                    flags.append(["include", arg, "source", graph_relative(path, src, allow_root=True)])
+            elif arg == f'-DFLITZZIP_TEST_FIXTURES_DIR="{src}/tests/fixtures"':
+                flags.append(["fixture-macro", "tests/fixtures"])
+            else:
+                # The existing admission owns flags. Preserve every non-path token without rewriting.
+                need(arg.startswith("-") and all(root not in arg for root in (src, build, reports, llvm_root)))
+                flags.append(["argument", arg])
+        objects.append(obj)
+        projected.append([ordinal, name, row["target"], obj, directory, report, compiler_by_path[argv[0]], flags])
+    need(objects == sorted(set(objects)))
+    return identity(
+        json_record(
+            {
+                "schema": "flitz-zip-linux-cpu-shard-graph/1",
+                "native_root": source["native_root"],
+                "material": material,
+                "generated": made,
+                "compiler_roles": compiler_roles,
+                "cmake": graph_pin({"bytes": cmake_actor["bytes"], "sha256": cmake_actor["sha256"]}),
+                "targets": [graph["all_configured_targets"], graph["selected_targets"]],
+                "rows": projected,
+            }
+        )
+    )
+
+
 def compiler_dependency(raw, label, unit, roots, project, llvm, dep):
+    ordinal = ANALYSIS_UNIT
+    analysis_checkpoint("dependency-token-grammar", ordinal)
     tokens = dep.parse_dependencies(raw, label)
     occurrences, roles, bodies = [], {}, {}
     cwd = unit["directory"]
-    for token in tokens:
+    for item, token in enumerate(tokens):
+        analysis_checkpoint("dependency-path", ordinal, item)
         requested = token if token.startswith("/") else cwd + "/" + token
         path = Path(requested).resolve(strict=True)
         canonical = str(path)
         if canonical not in roles:
+            analysis_checkpoint("dependency-role-read", ordinal, item)
             data, _ = read_role(path, 16 * MIB, single=False)
             pin = identity(data)
+            analysis_checkpoint("dependency-role-authority", ordinal, item)
             if path.is_relative_to(Path(roots["project"])):
                 relative = path.relative_to(Path(roots["project"])).as_posix()
                 need(project.get(relative) == pin)
@@ -748,6 +946,7 @@ def compiler_dependency(raw, label, unit, roots, project, llvm, dep):
             bodies[canonical] = data
             need(sum(len(body) for body in bodies.values()) <= 128 * MIB)
         occurrences.append({"token": token, "requested": requested, "resolved": canonical})
+    analysis_checkpoint("dependency-binding-join", ordinal)
     receipt = dep.dependency_join(raw, label, unit["source"], cwd, roots, occurrences, roles, project, llvm)
     return receipt, bodies
 
@@ -791,7 +990,7 @@ def analysis_budget(root, reserve, temporary):
     return total, entries
 
 
-def analyze_all(configuration, reports, source, generated, llvm_root, llvm_files, banner, env, dep, sarif):
+def analyze_all(configuration, reports, source, generated, llvm_root, llvm_files, banner, env, dep, sarif, indices=None):
     project = project_pins(source, generated)
     llvm = {
         name: row for name, row in llvm_files.items() if set(row) == {"bytes", "sha256"} and row["bytes"] <= 16 * MIB
@@ -806,38 +1005,57 @@ def analyze_all(configuration, reports, source, generated, llvm_root, llvm_files
     first_party_total = 0
     receipt_bytes = 0
     temporary = Path(env["TMPDIR"])
-    for i, unit in enumerate(rows):
+    if indices is None:
+        indices = range(len(rows))
+    else:
+        need(type(indices) is tuple and indices == SHARD_INDICES and len(rows) == SHARD_GEOMETRY[2])
+    for i in indices:
+        analysis_checkpoint("unit-admission", i)
         need(time.monotonic() < deadline and i <= 4095)
+        unit = rows[i]
         stem = f"flitz_clang_unit_{i:04d}"
         work = reports / stem
+        analysis_checkpoint("unit-directory", i)
         work.mkdir(mode=0o700)
         argv = unit["argv"]
         need(argv[-6:] == ["--analyze", "-Xanalyzer", "-analyzer-output=sarif", "-o", unit["report"], unit["source"]])
         depfile = work / "dependencies.d"
         command = [*argv[:-6], "-M", "-MF", str(depfile), "-MT", stem, unit["source"]]
+        analysis_checkpoint("dependency-command", i)
         analysis_budget(reports, ANALYSIS_COMMAND_RESERVE, temporary)
         remaining = deadline - time.monotonic()
         need(remaining > 0)
         process, out, err = direct(command, Path(unit["directory"]), env, work / "dependency", min(90, remaining))
+        analysis_checkpoint("dependency-exit", i, process=process)
         analysis_budget(reports, 0, temporary)
         need(process["rc"] == 0 and not out and not err)
+        analysis_checkpoint("dependency-file", i)
         raw = read_role(depfile, 4 * MIB)[0]
         receipt, bodies = compiler_dependency(raw, stem, unit, roots, project, llvm, dep)
+        analysis_checkpoint("dependency-before-analysis", i)
         check_dependencies(bodies)
+        analysis_checkpoint("analyzer-command", i)
         analysis_budget(reports, ANALYSIS_COMMAND_RESERVE, temporary)
         remaining = deadline - time.monotonic()
         need(remaining > 0)
         process, out, err = direct(argv, Path(unit["directory"]), env, work / "analyze", min(240, remaining))
+        analysis_checkpoint("analyzer-exit", i, process=process)
         analysis_budget(reports, 0, temporary)
         need(process["rc"] == 0 and not out)
+        analysis_checkpoint("report-read", i)
         report = read_role(Path(unit["report"]), 16 * MIB)[0]
+        analysis_checkpoint("report-envelope", i)
         summary = sarif.report(report, banner)
         doc = strict_json(report)
+        analysis_checkpoint("report-artifacts", i)
         artifact_paths = [dep.file_uri(row["location"]["uri"]) for row in doc["runs"][0]["artifacts"]]
         selected_bodies = {name: bodies[name] for name in artifact_paths}
+        analysis_checkpoint("report-location-join", i)
         joined = dep.report_join(report, banner, receipt, selected_bodies, sarif.report)
+        analysis_checkpoint("dependency-after-analysis", i)
         check_dependencies(bodies)
         need(read_role(depfile, 4 * MIB)[0] == raw)
+        analysis_checkpoint("unit-receipt", i)
         row = {
             "unit": i,
             "source": unit["source"],
@@ -867,6 +1085,7 @@ def analyze_all(configuration, reports, source, generated, llvm_root, llvm_files
         need(state in ("OBSERVED_PRODUCER_LOCATION_JOIN", "HOLD_INDEX_ORDER_DISAGREEMENT"))
         held += int(state == "HOLD_INDEX_ORDER_DISAGREEMENT")
         if state == "OBSERVED_PRODUCER_LOCATION_JOIN":
+            analysis_checkpoint("finding-route", i)
             for ordinal, result in enumerate(doc["runs"][0]["results"]):
                 location = result["locations"][0]["physicalLocation"]
                 canonical = Path(dep.file_uri(location["artifactLocation"]["uri"]))
@@ -931,7 +1150,9 @@ def main():
         and re.fullmatch(r"[0-9]{1,32}", run_id)
     )
     selection = env0["ANALYSIS_SELECTION"]
-    need(selection in ("off", "all"))
+    need(selection in ("off", "all", SHARD_SELECTION))
+    if selection == SHARD_SELECTION:
+        need(env0.get("GITHUB_EVENT_NAME") == "push" and env0.get("GITHUB_JOB") == "qualify-linux-cpu-shard0")
     src, temporary = Path(env0["GITHUB_WORKSPACE"]).resolve(strict=True), Path(env0["RUNNER_TEMP"]).resolve(strict=True)
     need(not src.is_relative_to(temporary) and not temporary.is_relative_to(src))
     closed_dir(src)
@@ -1096,7 +1317,46 @@ def main():
     )
     PHASE = "analysis"
     complete, findings, held, routes, first_party_total = [], 0, 0, [], 0
-    if selection == "all":
+    shard_manifest = None
+    if selection == SHARD_SELECTION:
+        analysis_checkpoint("shard-geometry")
+        selected_indices = shard_indices(
+            selection,
+            (
+                graph["all_configured_targets"],
+                graph["selected_targets"],
+                graph["selected_units"],
+                len(unique_sources),
+                len(before["roles"]),
+                len(generated),
+            ),
+        )
+        analysis_checkpoint("shard-manifest")
+        shard_manifest = shard_graph_identity(
+            graph, before, generated, compiler, cmake_actor, llvm_root, llvm_files, src, build, work / "reports"
+        )
+        print(
+            f"CLANG_ZIP_CPU_FIXED_SHARD_PLAN state=ADMITTED graph_sha256={shard_manifest['sha256']} "
+            "selection=shard00 start=0 stop=17 graph_rows=272 unique_tu=270 selected=17 upload=NO "
+            "repository_coverage=UNASSESSED",
+            flush=True,
+        )
+        complete, findings, held, routes, first_party_total = analyze_all(
+            configuration,
+            work / "reports",
+            before,
+            generated,
+            llvm_root,
+            llvm_files,
+            banners[0],
+            child_env,
+            dep,
+            sarif,
+            selected_indices,
+        )
+        analysis_checkpoint("shard-completion")
+        need(tuple(row["unit"] for row in complete) == selected_indices)
+    elif selection == "all":
         complete, findings, held, routes, first_party_total = analyze_all(
             configuration, work / "reports", before, generated, llvm_root, llvm_files, banners[0], child_env, dep, sarif
         )
@@ -1112,8 +1372,15 @@ def main():
         and fixed_host_tool(Path("/usr/bin/make")) == make_pin
         and calibration.pulse_admission(env0, src, temporary, head) == pulse_receipt
     )
-    if selection == "all":
+    if selection in ("all", SHARD_SELECTION):
         analysis_budget(work / "reports", 0, Path(child_env["TMPDIR"]))
+    if selection == SHARD_SELECTION:
+        need(
+            shard_graph_identity(
+                graph, before, generated, compiler, cmake_actor, llvm_root, llvm_files, src, build, work / "reports"
+            )
+            == shard_manifest
+        )
     save(
         work / "private-summary.json",
         {
@@ -1125,11 +1392,12 @@ def main():
             "units": complete,
             "routes": routes,
             "first_party_total": first_party_total,
+            **({"shard_manifest": shard_manifest, "shard_indices": list(SHARD_INDICES)} if shard_manifest else {}),
             "production_build": False,
             "repository_coverage": "UNASSESSED",
         },
     )
-    if selection == "all":
+    if selection in ("all", SHARD_SELECTION):
         print(
             "CLANG_ZIP_CPU_FIRST_PARTY_ROUTES "
             + json.dumps(
@@ -1145,13 +1413,22 @@ def main():
             ),
             flush=True,
         )
-    print(
-        "CLANG_ZIP_CPU_ANALYSIS "
-        f"state={'OBSERVED' if selection == 'all' and not held else 'HOLD' if held else 'CONFIGURATION_ONLY'} "
-        f"selected={graph['selected_units']} complete={len(complete)} producer_findings={findings} "
-        f"held_index_order={held} windows=HELD hip=HELD upload=NO repository_coverage=UNASSESSED",
-        flush=True,
-    )
+    if selection == SHARD_SELECTION:
+        print(
+            f"CLANG_ZIP_CPU_FIXED_SHARD state={'HOLD' if held else 'OBSERVED'} "
+            f"graph_sha256={shard_manifest['sha256']} selection=shard00 start=0 stop=17 graph_rows=272 "
+            f"selected=17 complete={len(complete)} producer_findings={findings} held_index_order={held} "
+            "windows=HELD hip=HELD upload=NO repository_coverage=UNASSESSED",
+            flush=True,
+        )
+    else:
+        print(
+            "CLANG_ZIP_CPU_ANALYSIS "
+            f"state={'OBSERVED' if selection == 'all' and not held else 'HOLD' if held else 'CONFIGURATION_ONLY'} "
+            f"selected={graph['selected_units']} complete={len(complete)} producer_findings={findings} "
+            f"held_index_order={held} windows=HELD hip=HELD upload=NO repository_coverage=UNASSESSED",
+            flush=True,
+        )
     return 78 if held else 0
 
 

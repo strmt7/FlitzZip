@@ -226,6 +226,204 @@ class ZipClangCpuAdmissionTests(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(calibration.CalibrationHold):
                 calibration.pulse_context({**env, key: value}, head)
 
+    def test_owner_fixed_shard_route_exact_context(self):
+        head = "b" * 40
+        env = {
+            "GITHUB_EVENT_NAME": "push",
+            "GITHUB_ACTIONS": "true",
+            "RUNNER_ENVIRONMENT": "github-hosted",
+            "RUNNER_OS": "Linux",
+            "RUNNER_ARCH": "X64",
+            "GITHUB_REPOSITORY": calibration.PULSE_REPO,
+            "GITHUB_REF": "refs/heads/main",
+            "GITHUB_ACTOR": "strmt7",
+            "GITHUB_TRIGGERING_ACTOR": "strmt7",
+            "GITHUB_JOB": "qualify-linux-cpu-shard0",
+            "GITHUB_RUN_ATTEMPT": "1",
+            "GITHUB_WORKFLOW_REF": (
+                calibration.PULSE_REPO + "/.github/workflows/clang-zip-linux-cpu.yml@refs/heads/main"
+            ),
+            "FLITZ_CALIBRATION_PUBLIC": "public:false",
+            "ANALYSIS_SELECTION": "shard00",
+            "GITHUB_SHA": head,
+            "GITHUB_WORKFLOW_SHA": head,
+            "EXPECTED_HEAD": head,
+        }
+        self.assertTrue(calibration.pulse_context(env, head))
+        self.assertEqual(
+            calibration.pulse_route(env),
+            (calibration.SHARD_PULSE_BEFORE, calibration.SHARD_PULSE_BEFORE_TREE, "qualify-linux-cpu-shard0"),
+        )
+        self.assertEqual(
+            calibration.pulse_route({"ANALYSIS_SELECTION": "off"}),
+            (calibration.PULSE_BEFORE, calibration.PULSE_BEFORE_TREE, "qualify-linux-cpu"),
+        )
+        for field, value in (
+            ("GITHUB_JOB", "qualify-linux-cpu"),
+            ("ANALYSIS_SELECTION", "off"),
+            ("ANALYSIS_SELECTION", "all"),
+            ("ANALYSIS_SELECTION", "shard01"),
+            ("GITHUB_ACTOR", "other"),
+            ("GITHUB_TRIGGERING_ACTOR", "other"),
+            ("GITHUB_RUN_ATTEMPT", "2"),
+            ("GITHUB_WORKFLOW_SHA", "c" * 40),
+            ("FLITZ_CALIBRATION_PUBLIC", "public:true"),
+            ("GH_TOKEN", ""),
+        ):
+            with self.subTest(field=field), self.assertRaises(calibration.CalibrationHold):
+                calibration.pulse_context({**env, field: value}, head)
+        before = calibration.SHARD_PULSE_BEFORE
+        with self.assertRaises(calibration.CalibrationHold):
+            calibration.pulse_context(
+                {**env, "GITHUB_SHA": before, "GITHUB_WORKFLOW_SHA": before, "EXPECTED_HEAD": before}, before
+            )
+        self.assertFalse(calibration.pulse_context({"GITHUB_EVENT_NAME": "workflow_dispatch"}, head))
+
+    def test_fixed_shard_geometry_and_global_ordinals(self):
+        geometry = (14, 13, 272, 270, 791, 18)
+        self.assertEqual(actor.SHARD_GEOMETRY, geometry)
+        self.assertEqual(actor.shard_indices("shard00", geometry), tuple(range(17)))
+        self.assertEqual(
+            tuple(i for offset in range(0, 272, 17) for i in range(offset, offset + 17)), tuple(range(272))
+        )
+        for ordinal in range(len(geometry)):
+            wrong = list(geometry)
+            wrong[ordinal] += 1
+            with self.subTest(ordinal=ordinal), self.assertRaises(ValueError):
+                actor.shard_indices("shard00", tuple(wrong))
+        for selection in ("off", "all", "shard01", "", None):
+            with self.subTest(selection=selection), self.assertRaises(ValueError):
+                actor.shard_indices(selection, geometry)
+        with self.assertRaises(ValueError):
+            actor.shard_indices("shard00", list(geometry))
+
+    def graph_fixture(self, cohort):
+        src = "/fixed-" + cohort + "/source"
+        build = src + "/build-portable"
+        reports = "/fixed-" + cohort + "/reports"
+        llvm = "/fixed-" + cohort + "/llvm"
+        compiler = {"c": llvm + "/bin/clang", "cxx": llvm + "/bin/clang++"}
+        pin = {"bytes": 11, "sha256": "1" * 64}
+        material = {
+            "mode": "100644",
+            "native": "2" * 40,
+            "canonical": pin.copy(),
+            "checkout": pin.copy(),
+            "line_endings": "identical",
+            "stamp": [cohort],
+        }
+        source = {"native_root": "3" * 40, "roles": {"src/a.cpp": material}}
+        generated = {"build-portable/generated.c": {"checkout": pin.copy(), "stamp": [cohort]}}
+        files = {
+            "bin/clang": pin.copy(),
+            "bin/clang++": {"link": "clang", "resolved": "bin/clang"},
+        }
+        rows = []
+        for ordinal, (name, language) in enumerate((("src/a.cpp", "cxx"), ("build-portable/generated.c", "c"))):
+            report = reports + f"/unit-{ordinal:05d}.sarif"
+            rows.append(
+                {
+                    "source": src + "/" + name,
+                    "target": "target",
+                    "object": build + f"/target/{ordinal}.o",
+                    "directory": build + "/target",
+                    "report": report,
+                    "argv": [
+                        compiler[language],
+                        "-I",
+                        src,
+                        "-isystem",
+                        build,
+                        f'-DFLITZZIP_TEST_FIXTURES_DIR="{src}/tests/fixtures"',
+                        "-O3",
+                        "--analyze",
+                        "-Xanalyzer",
+                        "-analyzer-output=sarif",
+                        "-o",
+                        report,
+                        src + "/" + name,
+                    ],
+                }
+            )
+        graph = {
+            "selected_units": 2,
+            "selected_targets": 1,
+            "all_configured_targets": 2,
+            "admission": {"selected_units": 2, "rows": rows},
+        }
+        cmake = {"path": "/fixed-" + cohort + "/cmake", **pin}
+        return [graph, source, generated, compiler, cmake, llvm, files, src, build, reports]
+
+    def test_fixed_shard_manifest_relocation_and_mutation(self):
+        baseline = actor.shard_graph_identity(*self.graph_fixture("first"))
+        self.assertEqual(baseline, actor.shard_graph_identity(*self.graph_fixture("second")))
+        for mutation in ("flags", "target", "material", "generated", "compiler", "cmake", "root"):
+            args = self.graph_fixture("first")
+            if mutation == "flags":
+                args[0]["admission"]["rows"][0]["argv"][6] = "-O2"
+            elif mutation == "target":
+                args[0]["admission"]["rows"][0]["target"] = "other"
+            elif mutation == "material":
+                args[1]["roles"]["src/a.cpp"]["checkout"]["sha256"] = "4" * 64
+            elif mutation == "generated":
+                args[2]["build-portable/generated.c"]["checkout"]["sha256"] = "4" * 64
+            elif mutation == "compiler":
+                args[6]["bin/clang"]["sha256"] = "4" * 64
+            elif mutation == "cmake":
+                args[4]["sha256"] = "4" * 64
+            else:
+                args[1]["native_root"] = "4" * 40
+            with self.subTest(mutation=mutation):
+                self.assertNotEqual(baseline, actor.shard_graph_identity(*args))
+
+    def test_fixed_shard_manifest_refuses_unbound_roles(self):
+        for mutation in ("include", "object", "report", "tail", "order", "unknown-source", "alias", "count", "root"):
+            args = self.graph_fixture("first")
+            rows = args[0]["admission"]["rows"]
+            if mutation == "include":
+                rows[0]["argv"][2] = "/foreign/include"
+            elif mutation == "object":
+                rows[1]["object"] = rows[0]["object"]
+            elif mutation == "report":
+                rows[0]["report"] = rows[1]["report"]
+                rows[0]["argv"][-2] = rows[1]["report"]
+            elif mutation == "tail":
+                rows[0]["argv"][-6] = "-c"
+            elif mutation == "order":
+                rows.reverse()
+            elif mutation == "unknown-source":
+                rows[0]["source"] = args[7] + "/src/missing.cpp"
+                rows[0]["argv"][-1] = rows[0]["source"]
+            elif mutation == "alias":
+                args[6]["bin/clang++"]["resolved"] = "bin/missing"
+            elif mutation == "count":
+                args[0]["selected_units"] = 3
+            else:
+                rows[0]["directory"] = args[8] + "/../outside"
+            with self.subTest(mutation=mutation), self.assertRaises((ValueError, KeyError)):
+                actor.shard_graph_identity(*args)
+        for value in ("/foreign/a", "/r/../a", "//r/a", "/r"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                actor.graph_relative(value, "/r")
+
+    def test_exact_analysis_hold_diagnostic_is_closed(self):
+        with mock.patch.multiple(
+            actor, PHASE="analysis", ANALYSIS_PREDICATE=None, ANALYSIS_UNIT=-1, ANALYSIS_ITEM=-1, ANALYSIS_RC=None
+        ):
+            actor.analysis_checkpoint("dependency-exit", 16, process={"retired": True, "rc": 7})
+            marker = actor.configure_hold_marker(ValueError("/private/host/RAW"))
+            self.assertIn("predicate=dependency-exit unit=16 item=-1 direct_rc=7", marker)
+            self.assertIn("reason=contract-or-shape", marker)
+            self.assertNotIn("RAW", marker)
+            actor.analysis_checkpoint("dependency-role-authority", 16, 5, process={"retired": 1, "rc": 7})
+            marker = actor.configure_hold_marker(PermissionError("/private/host/RAW"))
+            self.assertIn("predicate=dependency-role-authority unit=16 item=5 direct_rc=UNASSESSED", marker)
+            self.assertIn("reason=permission", marker)
+            self.assertNotIn("RAW", marker)
+            for label, unit, item in (("bad", 0, 0), ("dependency-path", 4096, 0), ("dependency-path", 0, 16384)):
+                with self.subTest(label=label, unit=unit, item=item), self.assertRaises(ValueError):
+                    actor.analysis_checkpoint(label, unit, item)
+
     def test_exact_configure_hold_diagnostics_are_closed(self):
         for out, err, want in (
             (b"", b"The compiler is not able to compile a simple test program", "compiler-probe"),
@@ -268,7 +466,8 @@ class ZipClangCpuAdmissionTests(unittest.TestCase):
         with mock.patch.object(actor, "PHASE", "analysis"):
             self.assertEqual(
                 actor.configure_hold_marker(ValueError("private synthetic detail")),
-                "CLANG_ZIP_CPU state=HOLD phase=analysis repository_coverage=UNASSESSED",
+                "CLANG_ZIP_CPU state=HOLD phase=analysis repository_coverage=UNASSESSED "
+                "predicate=unclassified unit=-1 item=-1 direct_rc=UNASSESSED reason=contract-or-shape",
             )
 
     def test_unix_makefiles_output_metadata_uses_top_build_and_argv_uses_target_directory(self):

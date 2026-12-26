@@ -45,7 +45,7 @@ jobs:
       ANALYSIS_SELECTION: ${{ github.event_name == 'push' && 'off' || inputs.analysis_selection }}
       FLITZ_CALIBRATION_PUBLIC: ${{ github.event.repository.visibility }}:${{ toJSON(github.event.repository.private) }}
       PYTHONDONTWRITEBYTECODE: '1'
-    steps:
+    steps: &zip_clang_steps
       - name: Admit owner exact public main
         shell: bash
         run: |
@@ -55,7 +55,8 @@ jobs:
           [[ "${GITHUB_REPOSITORY:-}" == strmt7/FlitzZip ]]
           [[ "${GITHUB_EVENT_NAME:-}" == workflow_dispatch || "${GITHUB_EVENT_NAME:-}" == push ]]
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            [[ "$ANALYSIS_SELECTION" == off && "${GITHUB_JOB:-}" == qualify-linux-cpu ]]
+            [[ ( "$ANALYSIS_SELECTION" == off && "${GITHUB_JOB:-}" == qualify-linux-cpu ) || \
+               ( "$ANALYSIS_SELECTION" == shard00 && "${GITHUB_JOB:-}" == qualify-linux-cpu-shard0 ) ]]
           fi
           [[ "${GITHUB_REF:-}" == refs/heads/main && "${GITHUB_RUN_ATTEMPT:-}" == 1 ]]
           [[ "${GITHUB_ACTOR:-}" == strmt7 && "${GITHUB_TRIGGERING_ACTOR:-}" == strmt7 ]]
@@ -64,7 +65,7 @@ jobs:
           [[ "${GITHUB_WORKFLOW_REF:-}" == \
              strmt7/FlitzZip/.github/workflows/clang-zip-linux-cpu.yml@refs/heads/main ]]
           [[ "$FLITZ_CALIBRATION_PUBLIC" == public:false ]]
-          [[ "$ANALYSIS_SELECTION" == off || "$ANALYSIS_SELECTION" == all ]]
+          [[ "$ANALYSIS_SELECTION" == off || "$ANALYSIS_SELECTION" == all || "$ANALYSIS_SELECTION" == shard00 ]]
       - name: Checkout exact public source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -88,9 +89,9 @@ jobs:
               printf '%s  %s\n' \
                 '47a3181a5973be524031ad4852e840b73cd5fbbb38ff299378c27507dc598202' \
                 'tools/ci/clang_zip_publisher_tools.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/clang_known_calibration.py')" == 63749 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/clang_known_calibration.py')" == 64310 ]] || return 78
               printf '%s  %s\n' \
-                '857fd154b56feae95d3faabf743dd88873085f4a64dd0595fcbc592e8a380252' \
+                '0622cb871b03709918c1ba35fa1ffdac04e4ead59311701bd287099d18e4fce8' \
                 'tools/ci/clang_known_calibration.py' | sha256sum --check --status || return 78
             [[ "$(wc -c < 'tools/ci/clang_sarif_observation.py')" == 10511 ]] || return 78
               printf '%s  %s\n' \
@@ -112,13 +113,13 @@ jobs:
               printf '%s  %s\n' \
                 'f8f8dbe7c028e17a797bfe94dddd46711f3413f295df543ea3faaa36490afdf7' \
                 'tools/ci/clang_l0_dependency_report.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/clang_zip_linux_cpu.py')" == 47342 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/clang_zip_linux_cpu.py')" == 59142 ]] || return 78
               printf '%s  %s\n' \
-                'ea0c1d4b2d228a43bf5c77c84c3e97f2240c1ae292c1658dfd1484302f2171c7' \
+                '56021089f13c548818784bf43e904b2184293e226960cdb82075eba23a56687f' \
                 'tools/ci/clang_zip_linux_cpu.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/test_clang_zip_cpu.py')" == 37629 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/test_clang_zip_cpu.py')" == 47454 ]] || return 78
               printf '%s  %s\n' \
-                '97bf0597bf37d82ae4cb2c3ac5a1c94eee98becb281d28402999ed8b2b098029' \
+                '4146d7fd3f058ebc0cf5167b6d25200ed50dc665e57f4da3902b601bbeb9e970' \
                 'tools/ci/test_clang_zip_cpu.py' | sha256sum --check --status || return 78
             [[ "$(/usr/bin/git rev-parse --verify HEAD)" == "$EXPECTED_HEAD" ]]
           }
@@ -129,7 +130,7 @@ jobs:
           assert sys.version_info[:3] == (3, 15, 3)
           sys.path.insert(0, sys.argv[1])
           suite = unittest.defaultTestLoader.loadTestsFromName("tools.ci.test_clang_zip_cpu")
-          assert suite.countTestCases() == 20
+          assert suite.countTestCases() == 25
           result = unittest.TextTestRunner(verbosity=2).run(suite)
           raise SystemExit(0 if result.wasSuccessful() else 1)
           ' "$GITHUB_WORKSPACE"
@@ -148,7 +149,11 @@ jobs:
               print(calibration.hold_marker("reviewed-source", error))
               raise SystemExit(78) from None
           if receipt is not None:
-              print("CLANG_ZIP_FIXED_CONFIGURATION_PULSE state=ADMITTED changed=4 selection=off publisher=PENDING repository_coverage=UNASSESSED")
+              if receipt["selection"] == "off":
+                  print("CLANG_ZIP_FIXED_CONFIGURATION_PULSE state=ADMITTED changed=4 selection=off publisher=PENDING repository_coverage=UNASSESSED")
+              else:
+                  assert receipt["selection"] == "shard00"
+                  print("CLANG_ZIP_FIXED_SHARD_PULSE state=ADMITTED changed=4 selection=shard00 publisher=PENDING repository_coverage=UNASSESSED")
           ' "$GITHUB_WORKSPACE"
           verify_sources
       - name: Verify publisher provenance and actual known positive and negative calibration
@@ -163,9 +168,9 @@ jobs:
               printf '%s  %s\n' \
                 '47a3181a5973be524031ad4852e840b73cd5fbbb38ff299378c27507dc598202' \
                 'tools/ci/clang_zip_publisher_tools.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/clang_known_calibration.py')" == 63749 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/clang_known_calibration.py')" == 64310 ]] || return 78
               printf '%s  %s\n' \
-                '857fd154b56feae95d3faabf743dd88873085f4a64dd0595fcbc592e8a380252' \
+                '0622cb871b03709918c1ba35fa1ffdac04e4ead59311701bd287099d18e4fce8' \
                 'tools/ci/clang_known_calibration.py' | sha256sum --check --status || return 78
             [[ "$(wc -c < 'tools/ci/clang_sarif_observation.py')" == 10511 ]] || return 78
               printf '%s  %s\n' \
@@ -187,20 +192,20 @@ jobs:
               printf '%s  %s\n' \
                 'f8f8dbe7c028e17a797bfe94dddd46711f3413f295df543ea3faaa36490afdf7' \
                 'tools/ci/clang_l0_dependency_report.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/clang_zip_linux_cpu.py')" == 47342 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/clang_zip_linux_cpu.py')" == 59142 ]] || return 78
               printf '%s  %s\n' \
-                'ea0c1d4b2d228a43bf5c77c84c3e97f2240c1ae292c1658dfd1484302f2171c7' \
+                '56021089f13c548818784bf43e904b2184293e226960cdb82075eba23a56687f' \
                 'tools/ci/clang_zip_linux_cpu.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/test_clang_zip_cpu.py')" == 37629 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/test_clang_zip_cpu.py')" == 47454 ]] || return 78
               printf '%s  %s\n' \
-                '97bf0597bf37d82ae4cb2c3ac5a1c94eee98becb281d28402999ed8b2b098029' \
+                '4146d7fd3f058ebc0cf5167b6d25200ed50dc665e57f4da3902b601bbeb9e970' \
                 'tools/ci/test_clang_zip_cpu.py' | sha256sum --check --status || return 78
             [[ "$(/usr/bin/git rev-parse --verify HEAD)" == "$EXPECTED_HEAD" ]]
           }
           verify_sources
           python -I -S -B tools/ci/clang_known_calibration.py
           verify_sources
-      - name: Configure selected Linux CPU graph and optionally analyze all its units privately
+      - name: Configure selected Linux CPU graph and observe admitted units privately
         shell: bash
         run: |
           set -euo pipefail
@@ -211,9 +216,9 @@ jobs:
               printf '%s  %s\n' \
                 '47a3181a5973be524031ad4852e840b73cd5fbbb38ff299378c27507dc598202' \
                 'tools/ci/clang_zip_publisher_tools.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/clang_known_calibration.py')" == 63749 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/clang_known_calibration.py')" == 64310 ]] || return 78
               printf '%s  %s\n' \
-                '857fd154b56feae95d3faabf743dd88873085f4a64dd0595fcbc592e8a380252' \
+                '0622cb871b03709918c1ba35fa1ffdac04e4ead59311701bd287099d18e4fce8' \
                 'tools/ci/clang_known_calibration.py' | sha256sum --check --status || return 78
             [[ "$(wc -c < 'tools/ci/clang_sarif_observation.py')" == 10511 ]] || return 78
               printf '%s  %s\n' \
@@ -235,16 +240,34 @@ jobs:
               printf '%s  %s\n' \
                 'f8f8dbe7c028e17a797bfe94dddd46711f3413f295df543ea3faaa36490afdf7' \
                 'tools/ci/clang_l0_dependency_report.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/clang_zip_linux_cpu.py')" == 47342 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/clang_zip_linux_cpu.py')" == 59142 ]] || return 78
               printf '%s  %s\n' \
-                'ea0c1d4b2d228a43bf5c77c84c3e97f2240c1ae292c1658dfd1484302f2171c7' \
+                '56021089f13c548818784bf43e904b2184293e226960cdb82075eba23a56687f' \
                 'tools/ci/clang_zip_linux_cpu.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/test_clang_zip_cpu.py')" == 37629 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/test_clang_zip_cpu.py')" == 47454 ]] || return 78
               printf '%s  %s\n' \
-                '97bf0597bf37d82ae4cb2c3ac5a1c94eee98becb281d28402999ed8b2b098029' \
+                '4146d7fd3f058ebc0cf5167b6d25200ed50dc665e57f4da3902b601bbeb9e970' \
                 'tools/ci/test_clang_zip_cpu.py' | sha256sum --check --status || return 78
             [[ "$(/usr/bin/git rev-parse --verify HEAD)" == "$EXPECTED_HEAD" ]]
           }
           verify_sources
           python -I -S -B tools/ci/clang_zip_linux_cpu.py
           verify_sources
+
+  qualify-linux-cpu-shard0:
+    if: >-
+      ${{ github.event_name == 'push' &&
+          github.event.before == 'b7dafd700f19b33d86c9bee9cb8f8847a3e4a443' &&
+          github.event.after == github.sha && github.workflow_sha == github.sha &&
+          github.actor == 'strmt7' && github.triggering_actor == 'strmt7' &&
+          github.repository == 'strmt7/FlitzZip' && github.ref == 'refs/heads/main' &&
+          github.run_attempt == '1' && github.event.repository.visibility == 'public' &&
+          toJSON(github.event.repository.private) == 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      EXPECTED_HEAD: ${{ github.sha }}
+      ANALYSIS_SELECTION: shard00
+      FLITZ_CALIBRATION_PUBLIC: ${{ github.event.repository.visibility }}:${{ toJSON(github.event.repository.private) }}
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps: *zip_clang_steps
