@@ -28,6 +28,7 @@ $script:State = [ordered]@{
     pendingAttributes = $null
     pendingForbiddenMask = $null
     pendingWouldExcludeDirectory = $null
+    metadataSubphase = $null
     image = '20261213.340.1'
     stockRoot = $Root
     metadataOnly = $true
@@ -411,22 +412,70 @@ try {
     $script:State.pendingForbiddenMask = $null
     $script:State.pendingWouldExcludeDirectory = $null
     $script:State.phase = 'closed-selected-metadata'
+    $script:State.metadataSubphase = 'receipt-assembly'
     $Receipt = [ordered]@{
         schema = 1
         root = $Root
         image = '20261213.340.1'
-        files = @((Get-CensusKey $Second.files) | ForEach-Object { Get-CensusPublicFile $Second.files[$_] })
-        directories = @((Get-CensusKey $Second.dirs) | ForEach-Object { Get-CensusPublicDirectory $Second.dirs[$_] })
-        excludedDirectories = @((Get-CensusKey $Second.excluded) | ForEach-Object { [ordered]@{ role = $_; attributes = $Second.excluded[$_].stamp.attributes } })
-        excludedAliases = @((Get-CensusKey $Second.aliases) | ForEach-Object { $Second.aliases[$_] })
-        ancestors = @($AncestorAfter | ForEach-Object { Get-CensusPublicDirectory $_ })
+        files = @(
+            $script:State.metadataSubphase = 'files-keys'
+            $script:State.pendingOrdinal = -1
+            (Get-CensusKey $Second.files) | ForEach-Object {
+                $script:State.metadataSubphase = 'files-projection'
+                $script:State.pendingOrdinal = $script:State.pendingOrdinal + 1
+                Get-CensusPublicFile $Second.files[$_]
+            }
+        )
+        directories = @(
+            $script:State.metadataSubphase = 'dirs-keys'
+            $script:State.pendingOrdinal = -1
+            (Get-CensusKey $Second.dirs) | ForEach-Object {
+                $script:State.metadataSubphase = 'dirs-projection'
+                $script:State.pendingOrdinal = $script:State.pendingOrdinal + 1
+                Get-CensusPublicDirectory $Second.dirs[$_]
+            }
+        )
+        excludedDirectories = @(
+            $script:State.metadataSubphase = 'excluded-keys'
+            $script:State.pendingOrdinal = -1
+            (Get-CensusKey $Second.excluded) | ForEach-Object {
+                $script:State.metadataSubphase = 'excluded-projection'
+                $script:State.pendingOrdinal = $script:State.pendingOrdinal + 1
+                [ordered]@{ role = $_; attributes = $Second.excluded[$_].stamp.attributes }
+            }
+        )
+        excludedAliases = @(
+            $script:State.metadataSubphase = 'aliases-keys'
+            $script:State.pendingOrdinal = -1
+            (Get-CensusKey $Second.aliases) | ForEach-Object {
+                $script:State.metadataSubphase = 'aliases-projection'
+                $script:State.pendingOrdinal = $script:State.pendingOrdinal + 1
+                $Second.aliases[$_]
+            }
+        )
+        ancestors = @(
+            $script:State.metadataSubphase = 'ancestors-projection'
+            $script:State.pendingOrdinal = -1
+            $AncestorAfter | ForEach-Object {
+                $script:State.pendingOrdinal = $script:State.pendingOrdinal + 1
+                Get-CensusPublicDirectory $_
+            }
+            $script:State.pendingOrdinal = -1
+            $script:State.metadataSubphase = 'receipt-assembly'
+        )
         pathConfigurationPresent = $ConfigAfter
         entries = $Second.entries
         bodyBytes = $Second.aggregate
         metadataOnly = $true
     }
-    $Encoded = $Utf8.GetBytes((Convert-CensusJson $Receipt))
+    $script:State.pendingOrdinal = -1
+    $script:State.metadataSubphase = 'receipt-json'
+    $ReceiptJson = Convert-CensusJson $Receipt
+    $script:State.metadataSubphase = 'receipt-utf8'
+    $Encoded = $Utf8.GetBytes($ReceiptJson)
+    $script:State.metadataSubphase = 'receipt-bound'
     Assert-CensusPredicate ($Encoded.Length -gt 0 -and $Encoded.Length -le $BodyCap) 'bounded metadata receipt'
+    $script:State.metadataSubphase = 'receipt-summary'
     $script:State.roleCount = $Second.files.Count
     $script:State.directoryCount = $Second.dirs.Count
     $script:State.excludedCount = $Second.excluded.Count
@@ -434,14 +483,18 @@ try {
     $script:State.entries = $Second.entries
     $script:State.bodyBytes = $Second.aggregate
     $script:State.receiptBytes = $Encoded.Length
+    $script:State.metadataSubphase = 'receipt-summary-hash'
     $script:State.receiptSha256 = Get-CensusSha $Encoded
+    $script:State.metadataSubphase = 'receipt-summary'
     $script:State.firstUnprotected = $script:FirstUnprotected
     $script:State.pathConfigurationPresent = $ConfigAfter
     $script:State.receiptParts = [int][Math]::Ceiling($Encoded.Length / 8192.0)
+    $script:State.metadataSubphase = 'receipt-parts'
     for ($Offset = 0; $Offset -lt $Encoded.Length; $Offset += 8192) {
         $Length = [Math]::Min(8192, $Encoded.Length - $Offset)
         ('PYTHON_STOCK_METADATA_PART ' + ($Offset / 8192) + ' ' + [Convert]::ToBase64String($Encoded, $Offset, $Length))
     }
+    $script:State.metadataSubphase = 'receipt-classification'
     if ($null -ne $script:FirstUnprotected) {
         $script:State.predicate = 'selected ordinary stock ACL not admitted'
     }
