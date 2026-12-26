@@ -372,12 +372,23 @@ function Read-ProbeArchiveSymbol([byte[]]$b,[long]$start,[long]$end){
     }
     Assert-ProbePredicate $false 'bounded terminated COFF import string'
 }
-function Read-ProbeArchive([byte[]]$b,[string[]]$required,[switch]$CensusOnly){
+function Read-ProbeArchive([byte[]]$b,[string[]]$required,[switch]$CensusOnly,$OrdinalExports=$null){
     Assert-ProbePredicate ($b.LongLength -ge 8 -and $b.LongLength -le 4MB -and
         [Text.Encoding]::ASCII.GetString($b,0,8) -ceq ('!<arch>'+[char]10)) 'exact ordinary COFF archive magic'
     Assert-ProbePredicate ($required.Count -eq 10 -and ([Collections.Generic.HashSet[string]]::new($required,[StringComparer]::Ordinal)).Count -eq 10) 'closed required Cabinet API roster'
     $hits=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
     $census=$null;$sourceCounts=$null
+    if($null -ne $OrdinalExports){
+        Assert-ProbePredicate (!$CensusOnly -and $script:result.phase -cin @('authored-inert-format-controls','held-Cabinet-import-ordinal-admission') -and
+            $OrdinalExports.module -ceq 'cabinet.dll' -and $OrdinalExports.loader -ceq 'UNASSESSED' -and
+            $OrdinalExports.closure -ceq 'NOMINAL_ONLY' -and $OrdinalExports.required.Count -eq 10) 'closed exact ordinal import evidence'
+        $exportOrdinals=[Collections.Generic.HashSet[long]]::new()
+        for($slot=0;$slot -lt $required.Count;$slot++){
+            $row=$OrdinalExports.required[$slot]
+            Assert-ProbePredicate ($row.name -ceq $required[$slot] -and $row.kind -ceq 'DIRECT_EXECUTABLE' -and
+                $row.ordinal -ge 1 -and $row.ordinal -le 65535 -and $exportOrdinals.Add([long]$row.ordinal)) 'exact unique direct named export ordinal roster'
+        }
+    }
     if($CensusOnly){
         Assert-ProbePredicate ($script:result.phase -cin @('authored-inert-format-controls','held-Cabinet-import-census-only')) 'closed diagnostic archive phase'
         $census=[Collections.Generic.List[object]]::new();$sourceCounts=[int[]]::new(10)
@@ -432,13 +443,24 @@ function Read-ProbeArchive([byte[]]$b,[string[]]$required,[switch]$CensusOnly){
                         }
                     }
                 }
-                # Resolve documented name semantics and require the identical
-                # declared source symbol and named DLL export (not ordinal).
+                # Default named semantics are preserved exactly. The new
+                # explicit mode admits only a source symbol joined to the
+                # held direct named export's actual ordinal, never a hint.
                 if($symbol.value -cin $required -or ($null -ne $effective -and $effective -cin $required)){
                     $exactRequired=($importType -eq 0 -and $nameType -cin @(1,2,3,4) -and
                         $symbol.value -cin $required -and $effective -ceq $symbol.value -and
                         [string]::Equals($module.value,'Cabinet.dll',[StringComparison]::OrdinalIgnoreCase) -and
                         !$hits.ContainsKey($symbol.value))
+                    $ordinalSlot=-1
+                    if($null -ne $OrdinalExports){
+                        for($slot=0;$slot -lt $required.Count;$slot++){
+                            if($symbol.value -ceq $required[$slot]){$ordinalSlot=$slot;break}
+                        }
+                        $exactRequired=($importType -eq 0 -and $nameType -eq 0 -and $null -eq $effective -and
+                            $ordinalSlot -ge 0 -and $ordinalOrHint -eq $OrdinalExports.required[$ordinalSlot].ordinal -and
+                            [string]::Equals($module.value,'Cabinet.dll',[StringComparison]::OrdinalIgnoreCase) -and
+                            !$hits.ContainsKey($symbol.value))
+                    }
                     if($CensusOnly){
                         Assert-ProbePredicate ($census.Count -lt 20) 'bounded required-member diagnostic census'
                         $sourceOrdinal=-1;$effectiveOrdinal=-1
@@ -481,11 +503,21 @@ function Read-ProbeArchive([byte[]]$b,[string[]]$required,[switch]$CensusOnly){
                                 cabinetModule=[string]::Equals($module.value,'Cabinet.dll',[StringComparison]::OrdinalIgnoreCase);
                                 unique=(!$hits.ContainsKey($symbol.value))}
                         }
-                        Assert-ProbePredicate $exactRequired 'exact unique required Cabinet CODE named short import'
+                        if($null -eq $OrdinalExports){
+                            Assert-ProbePredicate $exactRequired 'exact unique required Cabinet CODE named short import'
+                        }else{
+                            Assert-ProbePredicate $exactRequired 'exact unique required Cabinet CODE ordinal and named-export join'
+                        }
                         $slice=[byte[]]::new([int]$size);[Array]::Copy($b,[int]$payload,$slice,0,$slice.Length)
-                        $hits.Add($symbol.value,[ordered]@{name=$symbol.value;ordinal=$memberCount;offset=$payload;bytes=$size;
+                        $member=[ordered]@{name=$symbol.value;ordinal=$memberCount;offset=$payload;bytes=$size;
                             sha256=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($slice)).ToLowerInvariant();
-                            importType=$importType;nameType=$nameType;hint=$ordinalOrHint;module='cabinet.dll';effectiveName=$effective})
+                            importType=$importType;nameType=$nameType;hint=$ordinalOrHint;module='cabinet.dll';effectiveName=$effective}
+                        if($null -ne $OrdinalExports){
+                            [void]$member.Remove('hint');$member['importOrdinal']=$ordinalOrHint
+                            $member['namedExportOrdinal']=$OrdinalExports.required[$ordinalSlot].ordinal
+                            $member['binding']='ORDINAL_EXACT_NAMED_EXPORT'
+                        }
+                        $hits.Add($symbol.value,$member)
                     }
                 }
             }else{
@@ -652,7 +684,7 @@ function Get-ProbeFixtureArchive([string[]]$required,[int]$variant){
     $list.AddRange((Get-ProbeFixtureMember '/' ([byte[]]@(0,0,0,0))))
     $list.AddRange((Get-ProbeFixtureMember '/' ([byte[]]@(0,0,0,0))))
     for($i=0;$i -lt $required.Count;$i++){
-        if($i -eq 0 -and $variant -eq 1){continue}
+        if($i -eq 0 -and $variant -cin @(1,18)){continue}
         $name=$required[$i];$module='Cabinet.dll';$typeBits=[uint16]4;$exportName='';$ordinalHint=[uint16]0
         if($i -eq 0 -and $variant -eq 2){$module='Other.dll'}
         if($i -eq 0 -and $variant -eq 3){$typeBits=[uint16]5}
@@ -663,6 +695,17 @@ function Get-ProbeFixtureArchive([string[]]$required,[int]$variant){
         if($i -eq 0 -and $variant -eq 11){$typeBits=[uint16]16;$exportName=$name}
         if($i -eq 0 -and $variant -eq 12){$typeBits=[uint16]16;$exportName='WrongExport'}
         if($i -eq 0 -and $variant -cin @(13,14)){$typeBits=[uint16]0;$ordinalHint=[uint16]($variant-12)}
+        if($variant -cin @(15,16,17,18,19,20,21,22)){
+            $typeBits=[uint16]0;$ordinalHint=[uint16]($i+1)
+            if($i -eq 0){
+                if($variant -eq 16){$ordinalHint=[uint16]2}
+                if($variant -eq 17){$name=$required[1];$ordinalHint=[uint16]2}
+                if($variant -eq 19){$module='Other.dll'}
+                if($variant -eq 20){$typeBits=[uint16]1}
+                if($variant -eq 21){$typeBits=[uint16]4}
+                if($variant -eq 22){$typeBits=[uint16]32}
+            }
+        }
         $list.AddRange((Get-ProbeFixtureImport $name $module $typeBits $exportName $ordinalHint))
     }
     return ,$list.ToArray()
@@ -809,6 +852,43 @@ function Test-ProbeOrdinalCensus([string[]]$required){
     return ,([ordered]@{observations=5;structuralRefusals=1;originalAdmission='NOT_PERFORMED'})
 }
 
+# Separate explicit nominal ordinal admission, not a linker or loader test.
+function Test-ProbeOrdinalAdmission([string[]]$required){
+    $base=Get-ProbeFixturePE $required
+    $exports=Read-ProbeCabinetExport $base $required
+    $accepted=Read-ProbeArchive (Get-ProbeFixtureArchive $required 15) $required -OrdinalExports $exports
+    Assert-ProbePredicate ($accepted.required.Count -eq 10 -and $accepted.members -eq 12 -and
+        $accepted.shortImports -eq 10 -and $accepted.linkSelection -ceq 'UNASSESSED') 'authored exact ordinal-only required member positive'
+    for($i=0;$i -lt 10;$i++){
+        $member=$accepted.required[$i]
+        Assert-ProbePredicate ($member.name -ceq $required[$i] -and $member.importType -eq 0 -and $member.nameType -eq 0 -and
+            $member.importOrdinal -eq ($i+1) -and $member.namedExportOrdinal -eq ($i+1) -and
+            $member.binding -ceq 'ORDINAL_EXACT_NAMED_EXPORT' -and $null -eq $member.effectiveName) 'authored exact ordinal-only binding row'
+    }
+    $refused=0
+    foreach($variant in @(16,17,18,19,20,21,22,23,24)){
+        $archive=Get-ProbeFixtureArchive $required 15;$selected=$exports
+        if($variant -le 22){$archive=Get-ProbeFixtureArchive $required $variant}
+        elseif($variant -eq 23){
+            $forward=[byte[]]$base.Clone();Copy-ProbeFixtureU32 $forward 576 4784;Copy-ProbeFixtureText $forward 1200 'Other.Example'
+            $selected=Read-ProbeCabinetExport $forward $required
+        }else{
+            $alias=[byte[]]$base.Clone();Copy-ProbeFixtureU16 $alias 706 0
+            $selected=Read-ProbeCabinetExport $alias $required
+        }
+        $failed=$false
+        try{[void](Read-ProbeArchive $archive $required -OrdinalExports $selected)}
+        catch [InvalidOperationException]{
+            Assert-ProbePredicate ($null -ne $script:result.predicate) 'typed authored ordinal admission refusal'
+            $failed=$true
+        }
+        Assert-ProbePredicate $failed 'authored malformed ordinal join refused'
+        $refused++;$script:result.predicate=$null
+    }
+    Assert-ProbePredicate ($refused -eq 9) 'complete authored ordinal admission refusals'
+    return ,([ordered]@{positive=1;negative=$refused;linkSelection='UNASSESSED';loader='UNASSESSED'})
+}
+
 $stock=[Collections.Generic.List[object]]::new()
 $stockRows=[Collections.Generic.List[object]]::new()
 $stockBytes=0L;$reservedBytes=0L
@@ -825,10 +905,10 @@ $required=[string[]]@('CreateCompressor','SetCompressorInformation','QueryCompre
 $result=[ordered]@{schema='FLITZ_ZIP_LZMS_STOCK_CABINET_METADATA_R1';status='HOLD';phase='host';source=$env:GITHUB_SHA;
     image=$env:ImageVersion;predicate=$null;accessRole=$null;deniedAccess=$null;postFailure=$null;
     directories=@();nonEffectiveCreatorOwner=@();nonEffectiveCreatorOwnerRepeated=0;roles=@();
-    archiveControls=$null;exportControls=$null;ordinalCensusControls=$null;header=$null;archive=$null;
+    archiveControls=$null;exportControls=$null;ordinalCensusControls=$null;ordinalAdmissionControls=$null;header=$null;archive=$null;
     archiveRequiredFailure=$null;archiveCensusOnly=$null;ordinalCrosscheck=$null;archiveDiagnosticFailure=$null;cabinet=$null;
     reservedBytes=0;observedBytes=0;compile='NO';link='NO';cabinetLoadByActor='NO';preexistingCabinetModule='UNASSESSED';
-    nativeComparator='NO';CMake='NO';dependencyAcquisition='NO';signaturePolicy='DIAGNOSTIC_ONLY_NO_SIGNATURE';
+    nativeComparator='NO';CMake='NO';dependencyAcquisition='NO';signaturePolicy='ORDINAL_METADATA_ONLY_NO_SIGNATURE';
     artifactUpload='NO';userData='NO';shipping='NO';ESD='UNASSESSED';rights='UNASSESSED';
     completeLoaderGraph='UNASSESSED';SACOn='UNASSESSED'}
 try{
@@ -849,6 +929,7 @@ try{
     $result.phase='authored-inert-format-controls'
     $result.archiveControls=Test-ProbeArchive $required;$result.exportControls=Test-ProbeExport $required
     $result.ordinalCensusControls=Test-ProbeOrdinalCensus $required
+    $result.ordinalAdmissionControls=Test-ProbeOrdinalAdmission $required
     $result.phase='exact-current-stock-directory-metadata'
     $directorySpecs=@(
         @('sdk-um','C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um','S-1-5-18','52b8277d44877e0515f42a033473ef75491917bc9ea53704ba16698e06a33767'),
@@ -898,38 +979,33 @@ try{
     Assert-ProbePredicate ($header.row.bytes -eq 4452 -and $header.row.sha256 -ceq 'b5790ca2284379703b731cdf5e2aff65a91329e3b0d6e98925f9239c26ab225c' -and
         $library.row.bytes -eq 6736 -and $library.row.sha256 -ceq '1c8e9d609af94ade90cb1e7375c0c3e57a7c49843d7ab96b270781e8ee5632ef' -and
         $cabinet.row.bytes -eq 195072 -and $cabinet.row.sha256 -ceq '796d5ee7c215f4bca2b6f934c93dbda7f1612954ed58664e9e246e0fb2ee3ace') 'exact previous measured held Cabinet inputs'
+    # Only the three exact bodies measured by R1d are admitted here. The old
+    # diagnostic first strict refusal remains a separate retained actual.
     $libraryBody=Read-ProbeBody $library 4MB
-    $result.phase='held-Cabinet-import-archive'
-    $strictFailure=$null
-    try{[void](Read-ProbeArchive $libraryBody $required)}
-    catch [InvalidOperationException]{$strictFailure=$_}
-    if($null -eq $strictFailure){
-        Assert-ProbePredicate $false 'diagnostic only: prior strict required import refusal not reproduced'
+    $result.phase='held-Cabinet-export-ordinal-admission'
+    $exports=Read-ProbeCabinetExport (Read-ProbeBody $cabinet 8MB) $required
+    $expectedOrdinals=@(30,31,32,33,35,40,41,42,43,45)
+    for($slot=0;$slot -lt $required.Count;$slot++){
+        Assert-ProbePredicate ($exports.required[$slot].name -ceq $required[$slot] -and
+            $exports.required[$slot].kind -ceq 'DIRECT_EXECUTABLE' -and
+            $exports.required[$slot].ordinal -eq $expectedOrdinals[$slot]) 'exact prior same-body Cab export ordinal roster'
     }
-    $first=$result.archiveRequiredFailure
-    if($result.predicate -cne 'exact unique required Cabinet CODE named short import' -or
-        $null -eq $first -or $first.memberOrdinal -ne 6 -or $first.importType -ne 0 -or $first.nameType -ne 0 -or
-        $first.hintOrOrdinal -ne 35 -or $first.sourceRequiredOrdinal -ne 4 -or $first.effectiveRequiredOrdinal -ne -1 -or
-        !$first.code -or $first.named -or !$first.requiredSource -or $first.identity -or !$first.cabinetModule -or !$first.unique){
-        throw $strictFailure
+    $result.phase='held-Cabinet-import-ordinal-admission'
+    $archive=Read-ProbeArchive $libraryBody $required -OrdinalExports $exports
+    Assert-ProbePredicate ($archive.members -eq 31 -and $archive.linkerMembers -eq 2 -and $archive.longNameTables -eq 0 -and
+        $archive.shortImports -eq 26 -and $archive.otherCOFF -eq 3 -and $archive.required.Count -eq 10 -and
+        $archive.linkSelection -ceq 'UNASSESSED') 'exact prior same-body Cabinet archive census'
+    for($slot=0;$slot -lt $required.Count;$slot++){
+        $member=$archive.required[$slot]
+        Assert-ProbePredicate ($member.name -ceq $required[$slot] -and $member.importType -eq 0 -and $member.nameType -eq 0 -and
+            $member.importOrdinal -eq $expectedOrdinals[$slot] -and $member.namedExportOrdinal -eq $expectedOrdinals[$slot] -and
+            $member.binding -ceq 'ORDINAL_EXACT_NAMED_EXPORT' -and $null -eq $member.effectiveName) 'exact prior same-body nominal required ordinal join'
     }
-    $stickyPredicate=$result.predicate;$stickyPhase=$result.phase
-    $result.predicate=$null
-    try{
-        $result.phase='held-Cabinet-import-census-only'
-        $result.archiveCensusOnly=Read-ProbeArchive $libraryBody $required -CensusOnly
-        $result.phase='held-Cabinet-export-ordinal-census-only'
-        $exports=Read-ProbeCabinetExport (Read-ProbeBody $cabinet 8MB) $required
-        $result.ordinalCrosscheck=Get-ProbeOrdinalCensus $result.archiveCensusOnly $exports $required
-    }catch{
-        $result.archiveDiagnosticFailure=[ordered]@{phase=$result.phase;predicate=$result.predicate;hresult=[int]$_.Exception.HResult}
-    }finally{
-        $result.phase=$stickyPhase;$result.predicate=$stickyPredicate;$result.archiveRequiredFailure=$first
-    }
-    # The strict original refusal remains sticky even if all nominal ordinal
-    # comparisons are coherent. No archive admission, signature/network,
-    # selected link, loader or native provider operation in this diagnostic.
-    throw $strictFailure
+    $result.archive=$archive;$result.cabinet=$exports
+    # No signature policy, loader, selected link, compiler, Cabinet API or
+    # version-equivalence claim in this fixed exact metadata-only phase.
+    $result.phase='complete-nominal-Cabinet-ordinal-metadata'
+    $result.status='OBSERVED_CABINET_ORDINAL_NOMINAL_METADATA_ONLY'
 }catch{
     $result.status='HOLD';$failure=$_.Exception.GetType().FullName
     $result.failureType=if($failure -cmatch '^[A-Za-z0-9_.+]{1,160}$'){$failure}else{'OTHER'}
@@ -968,4 +1044,4 @@ try{
 $json=[System.Text.Json.JsonSerializer]::Serialize([object]$result,[Collections.Specialized.OrderedDictionary],[System.Text.Json.JsonSerializerOptions]::new())
 Assert-ProbePredicate ($json.Length -gt 0 -and $json.Length -le 49152) 'bounded typed probe receipt'
 'FLITZ_LZMS_STOCK_CABINET_METADATA '+$json
-if($result.status -cne 'OBSERVED_CABINET_STOCK_METADATA'){throw [InvalidOperationException]::new('fixed staged stock Cabinet metadata HOLD')}
+if($result.status -cne 'OBSERVED_CABINET_ORDINAL_NOMINAL_METADATA_ONLY'){throw [InvalidOperationException]::new('fixed staged stock Cabinet metadata HOLD')}
