@@ -559,7 +559,7 @@ jobs:
           # exact original source, producer and active objects, exclusive output and
           # the protected stock interpreter. It reads no vendor body before audit.
           import __future__
-          
+
           import _imp
           import ast
           import base64
@@ -594,7 +594,7 @@ jobs:
           import zipimport
           from contextlib import ExitStack
           from pathlib import Path
-          
+
           # Every fixed source dependency is imported through ordinary stock import
           # machinery before the closed archive path is selected. Keep exact identities
           # and repeat them inside every independently protected stock snapshot.
@@ -617,7 +617,7 @@ jobs:
               ("zipfile", zipfile),
               ("unittest", unittest),
           )
-          
+
           MIB = 1024 * 1024
           CAP = 512 * MIB
           READ_CAP = 4096 * (46 + 1024)
@@ -702,21 +702,21 @@ jobs:
           )
           READ_FLAGS = os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK
           DIR_FLAGS = READ_FLAGS | os.O_DIRECTORY
-          
-          
+
+
           class Hold(ValueError):
               """Fixed typed source refusal."""
-          
-          
+
+
           def need(ok):
               if not ok:
                   raise Hold()
-          
-          
+
+
           def live(deadline):
               need(time.monotonic() < deadline)
-          
-          
+
+
           def mark(row):
               return (
                   row.st_dev,
@@ -729,8 +729,8 @@ jobs:
                   row.st_mtime_ns,
                   row.st_ctime_ns,
               )
-          
-          
+
+
           def audit(event, args):
               global STICKY, AUDIT_PROBE_COUNT
               if event == "flitz.held_sealed_source.audit_probe":
@@ -757,8 +757,8 @@ jobs:
               if forbidden:
                   STICKY = True
                   raise Hold()
-          
-          
+
+
           def bounded_names(path_or_fd, cap):
               names = set()
               with os.scandir(path_or_fd) as entries:
@@ -766,8 +766,8 @@ jobs:
                       need(len(names) < cap and entry.name not in names)
                       names.add(entry.name)
               return names
-          
-          
+
+
           def fd_roster(expected):
               need(len(expected) <= 120 and {0, 1, 2} <= expected)
               names = bounded_names("/proc/self/fd", len(expected) + 1)
@@ -785,8 +785,8 @@ jobs:
                       need(type(flags) is int and (fd < 3 or flags == fcntl.FD_CLOEXEC))
                       observed.add(fd)
               need(observed == expected and vanished <= 1)
-          
-          
+
+
           def boundary(stage):
               need(sys.platform == "linux" and os.uname().machine == "x86_64")
               need(sys.implementation.name == "cpython" and sys.version_info[:3] == (3, 14, 4))
@@ -811,15 +811,15 @@ jobs:
                   need(re.findall(rb"^" + name + rb":\s*([0-9a-f]{16})$", raw, re.M) == [b"0" * 16])
               need(re.findall(rb"^Threads:\s*([0-9]+)$", raw, re.M) == [b"1"])
               need(bounded_names("/proc/self/task", 1) == {str(os.getpid())})
-          
-          
+
+
           def protected_parent(path):
               need(path.is_absolute() and path.resolve(strict=True) == path)
               for parent in (path, *path.parents):
                   row = parent.lstat()
                   need(stat.S_ISDIR(row.st_mode) and row.st_uid == row.st_gid == 0 and not row.st_mode & 0o7022)
-          
-          
+
+
           def protected_file(path, deadline):
               need(path.is_relative_to(Path("/usr")) and path.resolve(strict=True) == path)
               protected_parent(path.parent)
@@ -848,8 +848,8 @@ jobs:
               observed = digest.hexdigest()
               need(path != EMPTY_INIT or observed == EMPTY_SHA)
               return expected, observed
-          
-          
+
+
           def stock_snapshot(stage, deadline):
               boundary(stage)
               need(
@@ -897,8 +897,8 @@ jobs:
                   need(total <= 160 * MIB)
                   result[str(path)] = row
               return result
-          
-          
+
+
           class DirChain:
               def __init__(self, path, stack, owned):
                   need(path.is_absolute() and len(path.parts) <= 12)
@@ -922,14 +922,14 @@ jobs:
                       self.rows.append((fd, expected, parent, name, current))
                       parent = fd
                   self.fd = parent
-          
+
               def repeat(self):
                   for fd, expected, parent, name, current in self.rows:
                       need(mark(os.fstat(fd))[:6] == expected and mark(current.lstat())[:6] == expected)
                       if parent is not None:
                           need(mark(os.stat(name, dir_fd=parent, follow_symlinks=False))[:6] == expected)
-          
-          
+
+
           class HeldFile:
               def __init__(self, chain, name, stack, owned, identities, *, output=False):
                   need(name and "/" not in name and name not in (".", ".."))
@@ -972,19 +972,19 @@ jobs:
                       need(self.initial == prior and row.st_size > 0)
                   fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
                   self.repeat(self.initial)
-          
+
               def verify_identity(self):
                   self.chain.repeat()
                   row = mark(os.fstat(self.stream.fileno()))
                   path = mark(os.stat(self.name, dir_fd=self.chain.fd, follow_symlinks=False))
                   need(row == path and row[:6] == self.initial[:6] and 0 <= row[6] <= self.cap)
                   return row
-          
+
               def repeat(self, expected):
                   row = self.verify_identity()
                   need(row == expected)
                   return row
-          
+
               def digest(self, expected, deadline, *, collect=False, cap=CAP):
                   need(0 <= expected[6] <= cap)
                   self.repeat(expected)
@@ -1004,8 +1004,8 @@ jobs:
                   self.repeat(expected)
                   live(deadline)
                   return digest.hexdigest(), bytes(content) if collect else None
-          
-          
+
+
           def canonical_zip(rows):
               # Independent byte geometry for the exact closed ASCII source-only ZIP.
               local = bytearray()
@@ -1041,8 +1041,8 @@ jobs:
                   central += key
               ending = struct.pack("<4s4H2IH", b"PK\x05\x06", 0, 0, len(rows), len(rows), len(central), len(local), 0)
               return bytes(local + central + ending)
-          
-          
+
+
           def stock_zip(rows):
               need(len(rows) == 3)
               bio = io.BytesIO()
@@ -1060,8 +1060,8 @@ jobs:
                       info.extra = b""
                       archive.writestr(info, body)
               return bio.getvalue()
-          
-          
+
+
           def validate_zip(raw, rows):
               need(type(raw) is bytes and 0 < len(raw) <= ARCHIVE_CAP)
               need(raw == canonical_zip(rows))
@@ -1081,8 +1081,8 @@ jobs:
                           and archive.read(info) == body
                       )
               return hashlib.sha256(raw).hexdigest()
-          
-          
+
+
           def identity_roster():
               expected = (machinery.BuiltinImporter, machinery.FrozenImporter, machinery.PathFinder)
               need(len(sys.meta_path) == 3 and all(a is b for a, b in zip(sys.meta_path, expected, strict=True)))
@@ -1122,8 +1122,8 @@ jobs:
               need(zipimport.__spec__.origin == "frozen")
               need(sys.path == STOCK_PATH)
               return tuple(sys.meta_path), tuple(sys.path_hooks)
-          
-          
+
+
           def stock_cache():
               cache = dict(sys.path_importer_cache)
               for path, loader in cache.items():
@@ -1134,14 +1134,14 @@ jobs:
                   )
               need(type(zipimport._zip_directory_cache) is dict and not zipimport._zip_directory_cache)
               return cache
-          
-          
+
+
           def cache_matches(before):
               return set(sys.path_importer_cache) == set(before) and all(
                   sys.path_importer_cache[k] is v for k, v in before.items()
               )
-          
-          
+
+
           def source_entry(spec, name, importer, path):
               return (
                   spec is not None
@@ -1151,12 +1151,12 @@ jobs:
                   and spec.origin == path + "/" + name + ".py"
                   and spec.submodule_search_locations is None
               )
-          
-          
+
+
           def no_collisions(names, path, modules, importers, zipdirs):
               return not any(name in modules for name in names) and path not in importers and path not in zipdirs
-          
-          
+
+
           def read_exact(fd, length):
               need(0 < length <= ARCHIVE_CAP)
               out = bytearray()
@@ -1166,16 +1166,16 @@ jobs:
                   out.extend(data)
               need(os.pread(fd, 1, length) == b"")
               return bytes(out)
-          
-          
+
+
           def write_exact(fd, raw):
               at = 0
               while at < len(raw):
                   count = os.write(fd, raw[at:])
                   need(0 < count <= len(raw) - at)
                   at += count
-          
-          
+
+
           def verify_sealed(fd, raw, expected_mark, path, owned):
               row = os.fstat(fd)
               need(
@@ -1211,8 +1211,8 @@ jobs:
                   and fcntl.fcntl(fd, fcntl.F_GET_SEALS) == SEALS
               )
               fd_roster(owned)
-          
-          
+
+
           def source_repeat(sources, bodies, pins, deadline):
               for source, body, (_, extent, digest) in zip(sources, bodies, pins, strict=True):
                   need(
@@ -1221,8 +1221,8 @@ jobs:
                       and source.initial[6] == extent
                       and source.digest(source.initial, deadline, collect=True, cap=SOURCE_CAP) == (digest, body)
                   )
-          
-          
+
+
           def selected_imports(path, cached, module_names, hooks):
               need(no_collisions(MODULES, path, sys.modules, sys.path_importer_cache, zipimport._zip_directory_cache))
               importer = zipimport.zipimporter(path)
@@ -1249,7 +1249,7 @@ jobs:
                   import semgrep_active_wcmatch_held as actor
                   import semgrep_active_wcmatch_qualification as module
                   import semgrep_active_wcmatch_qualification_pure_tests as tests
-          
+
                   for role, selected in ((ACTOR, actor), (MODULE, module), (TEST, tests)):
                       need(
                           sys.modules[role] is selected
@@ -1269,8 +1269,8 @@ jobs:
                   sys.path[:] = STOCK_PATH
               need(identity_roster() == hooks and sys.path_importer_cache[path] is importer)
               return actor, importer
-          
-          
+
+
           def import_repeat(actor, importer, path, cached, module_names, hooks):
               need(
                   identity_roster() == hooks
@@ -1289,8 +1289,8 @@ jobs:
                       and source_entry(selected.__spec__, role, importer, path)
                   )
               need(actor.tests.q is actor.q)
-          
-          
+
+
           def main():
               global PHASE
               need(len(sys.argv) == 4 and sys.argv[0] == "-")
@@ -1569,8 +1569,8 @@ jobs:
               payload = json.dumps(receipt, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
               need(len(payload) <= 8192)
               print("FLITZ_SEMGREP_ACTIVE_MINIMAL_HELD_R3 " + payload, flush=True)
-          
-          
+
+
           try:
               main()
           except BaseException:
