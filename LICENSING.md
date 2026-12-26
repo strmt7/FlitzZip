@@ -699,3 +699,13 @@ Only newly authored, copyrightable original expression owned by Efstratios Mitri
 ### Original two-buffer LF list-rank inverse research
 
 Only newly authored, copyrightable original expression owned by Efstratios Mitridis in the separate `tools/research/original_codec_reference/lf_list_rank.hpp` and `tools/research/original_codec_reference/lf_list_rank_tests.cpp` is designated under `LICENSES/Flitz-Noncommercial-1.0.txt`. Existing or derived expression, the maintained block-sort reference, standard algorithms and interfaces, dependencies, third-party notices, historical grants, and independently applicable terms are not changed. This standalone CPU research comparator does not alter product formats, methods or defaults, establish GPU execution, warrant compression or performance improvement, assert a combined-work title, or qualify commercial or retail distribution.
+
+### Original hosted Python stock metadata census
+
+The FlitzZip-authored `tools/native_qualification/observe_stock_python31411_metadata.ps1`
+and `.github/workflows/wim-original-only-python-stock-census.yml` are covered by
+FlitzZip's first-party licensing terms. The separate development-only census
+observes bounded selected stock role hashes and ordinary metadata on a fixed
+hosted image. No CPython or third-party body is included by this addition; its
+runtime use, incorporated notices, SDK/CRT redistribution and Store eligibility
+are distinct and not determined by the census.
