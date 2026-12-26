@@ -2,12 +2,18 @@
 # Inputs: The complete CMakeCache.txt lines of the chosen legacy build.
 # Outputs: Requires the exact current legacy profile and no classic candidate.
 function Assert-FlitzZipLegacyInstallGraph {
-    param([Parameter(Mandatory = $true)][AllowEmptyCollection()][string[]]$CacheLines)
+    param([Parameter(Mandatory = $true)][AllowEmptyCollection()][AllowEmptyString()][string[]]$CacheLines)
 
     $required = [ordered]@{
         FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE = 'BOOL=OFF'
         FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING = 'BOOL=ON'
-        FLITZZIP_CONFIGURED_WIM_GRAPH_PROFILE = 'INTERNAL=legacy'
+        _FLITZZIP_CONFIGURED_WIM_GRAPH_PROFILE = 'INTERNAL=legacy'
+    }
+    # The obsolete pre-rename cache key is never admitted, even alongside
+    # all three exact current latches; aliases are recognized conservatively.
+    $obsoletePattern = '^[ \t\r\n]*(?:FLITZZIP_CONFIGURED_WIM_GRAPH_PROFILE|"FLITZZIP_CONFIGURED_WIM_GRAPH_PROFILE")[:=]'
+    if (@($CacheLines | Where-Object { $_ -match $obsoletePattern }).Count -ne 0) {
+        throw 'HOLD: exact legacy install graph required; original-only and classic candidate builds cannot package.'
     }
     foreach ($name in $required.Keys) {
         # CMake strips leading whitespace and accepts typed/untyped keys,

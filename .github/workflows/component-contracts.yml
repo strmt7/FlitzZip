@@ -120,7 +120,8 @@ jobs:
               if ($LASTEXITCODE -ne 0) { throw 'Cannot enumerate initial default-branch inputs.' }
               tools/ci_tool_contracts.ps1 -ChangedPath $paths -HostedInstallerAuthoringSplit -GitHubOutput $env:GITHUB_OUTPUT
             } else {
-              tools/ci_tool_contracts.ps1 -InitialPush -DefaultBranch $env:DEFAULT_BRANCH -HeadRef HEAD -HostedInstallerAuthoringSplit -GitHubOutput $env:GITHUB_OUTPUT
+              tools/ci_tool_contracts.ps1 -InitialPush -DefaultBranch $env:DEFAULT_BRANCH -HeadRef HEAD `
+                  -HostedInstallerAuthoringSplit -GitHubOutput $env:GITHUB_OUTPUT
             }
           } else {
             tools/ci_tool_contracts.ps1 -BaseRef HEAD~1 -HeadRef HEAD -HostedInstallerAuthoringSplit -GitHubOutput $env:GITHUB_OUTPUT
@@ -142,7 +143,8 @@ jobs:
       - name: Require reviewed zero-fee WiX binary eligibility
         shell: pwsh
         run: |
-          throw 'HOLD: WiX binary OSMF terms do not establish unconditional zero-fee commercial eligibility; MSI authoring contracts are unassessed.'
+          throw ('HOLD: WiX binary OSMF terms do not establish unconditional zero-fee commercial eligibility; ' +
+              'MSI authoring contracts are unassessed.')
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

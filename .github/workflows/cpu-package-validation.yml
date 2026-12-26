@@ -292,7 +292,8 @@ jobs:
               }
           }
           if ($env:FLITZ_PORTABLE_OWNER_TRIAL -ceq 'true') {
-              Write-Output 'FLITZ_CPU_PORTABLE_OWNER_TRIAL state=OBSERVED cpu=YES cli_restore=YES gui_flzip=YES gui_cab=YES msi=HOLD_UNASSESSED hip=UNASSESSED sac_on=UNASSESSED shipping=NO binary_upload=NO'
+              Write-Output ('FLITZ_CPU_PORTABLE_OWNER_TRIAL state=OBSERVED cpu=YES cli_restore=YES gui_flzip=YES ' +
+                  'gui_cab=YES msi=HOLD_UNASSESSED hip=UNASSESSED sac_on=UNASSESSED shipping=NO binary_upload=NO')
           }
           Write-Output (
               'FLITZ_CPU_PORTABLE_VALIDATION state=OBSERVED cpu=YES cli_restore=YES gui_flzip=YES gui_cab=YES ' +
@@ -392,7 +393,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'CPU research configure failed.' }
           $jobs = Resolve-BuildParallelism
           Invoke-FlitzZipParallelBuild -Jobs $jobs -Action {
-              & $cmake --build $researchBuild --config Release --target flitzzip_numeric_research flitzzip_history_candidate_research --parallel $jobs
+              & $cmake --build $researchBuild --config Release --target `
+                  flitzzip_numeric_research flitzzip_history_candidate_research --parallel $jobs
               if ($LASTEXITCODE -ne 0) { throw 'CPU research target build failed.' }
           }
           $ctest = Join-Path (Split-Path -Parent $cmake) 'ctest.exe'
@@ -440,7 +442,8 @@ jobs:
           if ($historyOrderHashes[0] -cne $historyOrderHashes[1]) {
               throw 'Native CPU history exhaustive PPMd order selection differs.'
           }
-          if (Select-String -LiteralPath (Join-Path $researchBuild 'cmake_install.cmake') -Pattern 'flitzzip_(numeric_research|native_portfolio_research|history_candidate_research)' -Quiet) {
+          if (Select-String -LiteralPath (Join-Path $researchBuild 'cmake_install.cmake') `
+              -Pattern 'flitzzip_(numeric_research|native_portfolio_research|history_candidate_research)' -Quiet) {
               throw 'Research executable unexpectedly entered the install graph.'
           }
           python -m unittest tools.research.test_measure_candidates

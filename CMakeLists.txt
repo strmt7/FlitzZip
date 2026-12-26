@@ -1,5 +1,11 @@
 cmake_minimum_required(VERSION 3.24)
 
+# The previous private key cannot authorize a different graph in this tree.
+if(DEFINED FLITZZIP_CONFIGURED_WIM_GRAPH_PROFILE)
+  message(FATAL_ERROR
+          "Previous WIM engineering cache key requires a fresh build directory")
+endif()
+
 # Remember pre-existing cache before project() can create configure artifacts.
 set(_flitzzip_existing_cache FALSE)
 if(EXISTS "${CMAKE_BINARY_DIR}/CMakeCache.txt")
@@ -34,40 +40,41 @@ else()
      OR NOT FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE OR FLITZZIP_ENABLE_HIP)
     message(
       FATAL_ERROR
-        "Original-only WIM engineering requires Windows x64 MSVC, CPU, native tests and the explicit classic candidate"
+        "Original-only WIM engineering requires Windows x64 MSVC, CPU, "
+        "native tests and the explicit classic candidate"
     )
   endif()
   if(_flitzzip_existing_cache
-     AND NOT DEFINED FLITZZIP_CONFIGURED_WIM_GRAPH_PROFILE)
+     AND NOT DEFINED _FLITZZIP_CONFIGURED_WIM_GRAPH_PROFILE)
     message(FATAL_ERROR
             "Original-only WIM engineering requires a fresh build directory")
   endif()
   # A previous graph or staged runtime cannot serve as original-only evidence.
-  foreach(_stale IN ITEMS
+  foreach(stale IN ITEMS
           wimlib-1.14.5-win64-runtime runtime-base.json CPackConfig.cmake
           CPackSourceConfig.cmake install_manifest.txt libwim-15.dll
           flitzzip-runtime-dependencies.json)
-    if(EXISTS "${CMAKE_BINARY_DIR}/${_stale}")
+    if(EXISTS "${CMAKE_BINARY_DIR}/${stale}")
       message(FATAL_ERROR
               "Original-only WIM engineering found legacy package artifacts")
     endif()
   endforeach()
-  foreach(_configuration IN ITEMS Debug Release RelWithDebInfo MinSizeRel)
-    foreach(_stale IN ITEMS libwim-15.dll flitzzip-runtime-dependencies.json)
-      if(EXISTS "${CMAKE_BINARY_DIR}/${_configuration}/${_stale}")
+  foreach(configuration IN ITEMS Debug Release RelWithDebInfo MinSizeRel)
+    foreach(stale IN ITEMS libwim-15.dll flitzzip-runtime-dependencies.json)
+      if(EXISTS "${CMAKE_BINARY_DIR}/${configuration}/${stale}")
         message(FATAL_ERROR
                 "Original-only WIM engineering found legacy package artifacts")
       endif()
     endforeach()
   endforeach()
 endif()
-if(DEFINED FLITZZIP_CONFIGURED_WIM_GRAPH_PROFILE
-   AND NOT FLITZZIP_CONFIGURED_WIM_GRAPH_PROFILE STREQUAL
+if(DEFINED _FLITZZIP_CONFIGURED_WIM_GRAPH_PROFILE
+   AND NOT _FLITZZIP_CONFIGURED_WIM_GRAPH_PROFILE STREQUAL
        _flitzzip_wim_graph_profile)
   message(FATAL_ERROR
           "WIM graph profile cannot change in an existing build directory")
 endif()
-set(FLITZZIP_CONFIGURED_WIM_GRAPH_PROFILE "${_flitzzip_wim_graph_profile}"
+set(_FLITZZIP_CONFIGURED_WIM_GRAPH_PROFILE "${_flitzzip_wim_graph_profile}"
     CACHE INTERNAL "Configured WIM engineering graph identity")
 if(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE)
   if(NOT WIN32 OR NOT FLITZZIP_BUILD_TESTS)
@@ -321,7 +328,8 @@ set(FLITZZIP_ZSTD_RUNTIME_SOURCE_DIR
 if(FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING)
   set(FLITZZIP_WIMLIB_RUNTIME_PACKAGE_DIR
       "${FLITZZIP_UPSTREAM_DIR}/wimlib/1.14.5")
-  set(FLITZZIP_WIMLIB_RUNTIME_PACKAGE_NAME "wimlib-1.14.5-windows-x86_64-bin.zip")
+  set(FLITZZIP_WIMLIB_RUNTIME_PACKAGE_NAME
+      "wimlib-1.14.5-windows-x86_64-bin.zip")
   string(CONCAT FLITZZIP_WIMLIB_RUNTIME_PACKAGE
                 "${FLITZZIP_WIMLIB_RUNTIME_PACKAGE_DIR}/"
                 "${FLITZZIP_WIMLIB_RUNTIME_PACKAGE_NAME}")
@@ -403,7 +411,8 @@ if(WIN32)
     if(NOT EXISTS "${FLITZZIP_WIMLIB_RUNTIME_DLL}")
       file(MAKE_DIRECTORY "${FLITZZIP_WIMLIB_RUNTIME_EXTRACT_DIR}")
       execute_process(
-        COMMAND "${CMAKE_COMMAND}" -E tar xf "${FLITZZIP_WIMLIB_RUNTIME_PACKAGE}"
+        COMMAND "${CMAKE_COMMAND}" -E tar xf
+                "${FLITZZIP_WIMLIB_RUNTIME_PACKAGE}"
         WORKING_DIRECTORY "${FLITZZIP_WIMLIB_RUNTIME_EXTRACT_DIR}"
         RESULT_VARIABLE FLITZZIP_WIMLIB_RUNTIME_EXTRACT_RESULT)
       if(NOT FLITZZIP_WIMLIB_RUNTIME_EXTRACT_RESULT EQUAL 0)
@@ -413,7 +422,8 @@ if(WIN32)
     endif()
     if(NOT EXISTS "${FLITZZIP_WIMLIB_RUNTIME_DLL}")
       message(
-        FATAL_ERROR "Bundled wimlib runtime DLL was not found after extraction: "
+        FATAL_ERROR
+          "Bundled wimlib runtime DLL was not found after extraction: "
                     "${FLITZZIP_WIMLIB_RUNTIME_DLL}")
     endif()
     file(SHA256 "${FLITZZIP_WIMLIB_RUNTIME_DLL}"
@@ -558,10 +568,11 @@ else()
     flitzzip_core PUBLIC FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE=0)
 endif()
 if(FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING)
+  set(wimlib_hash "${FLITZZIP_WIMLIB_RUNTIME_DLL_SHA256}")
   target_compile_definitions(
     flitzzip_core PUBLIC FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING=1
                    PRIVATE
-                     FLITZZIP_WIMLIB_RUNTIME_DLL_SHA256="${FLITZZIP_WIMLIB_RUNTIME_DLL_SHA256}")
+                     FLITZZIP_WIMLIB_RUNTIME_DLL_SHA256="${wimlib_hash}")
 else()
   target_compile_definitions(
     flitzzip_core PUBLIC FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING=0)
@@ -1237,7 +1248,8 @@ if(FLITZZIP_BUILD_TESTS)
   else()
     add_executable(flitzzip_wim_original_only_tests
                    tests/cpp/test_wim_original_only.cpp)
-    target_link_libraries(flitzzip_wim_original_only_tests PRIVATE flitzzip_core)
+    target_link_libraries(flitzzip_wim_original_only_tests
+                          PRIVATE flitzzip_core)
     target_compile_definitions(flitzzip_wim_original_only_tests PRIVATE
                                _WIN32_WINNT=0x0A00 WINVER=0x0A00)
     target_compile_options(flitzzip_wim_original_only_tests PRIVATE /W4 /WX
