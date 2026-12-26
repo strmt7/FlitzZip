@@ -13,7 +13,11 @@ struct ExtractionDestination;
 // Internal explicit engineering selection. The existing entry points retain
 // the legacy wimlib route. The bounded original candidate is not a retail
 // backend or an automatic fallback for unsupported or corrupt input.
-enum class WimReadBackend : std::uint8_t { LegacyEngineeringWimlib, OriginalClassicCandidate };
+enum class WimReadBackend : std::uint8_t {
+    LegacyEngineeringWimlib,
+    OriginalClassicCandidate,
+    OriginalClassicUnicodeCandidate,
+};
 
 // Purpose: List the members of a standalone WIM at their eventual restore paths.
 // Inputs: `archive_path` names the source to pin. Optional `checkpoint` may cancel synchronously.
@@ -45,6 +49,8 @@ OperationStats extract_wim_in_context(const std::filesystem::path& archive_path,
 // Explicit development-only read profile (separate names preserve legacy function pointers); the classic candidate
 // verifies the complete admitted resource slate before inspect, verify or restore. It is deliberately narrower than the
 // established WIM/ESD engineering backend.
+// The separately explicit Unicode candidate also admits strict UTF16 names
+// and absent unnamed streams, but no new integrity, image or compression mode.
 ArchiveInventory inspect_wim_with_backend(const std::filesystem::path& archive_path,
                                           const ProgressCheckpoint& checkpoint, WimReadBackend backend);
 OperationStats verify_wim_with_backend(const std::filesystem::path& archive_path,

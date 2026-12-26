@@ -609,6 +609,7 @@ void require_wim_backend(WimReadBackend backend) {
     case WimReadBackend::LegacyEngineeringWimlib:
         return;
     case WimReadBackend::OriginalClassicCandidate:
+    case WimReadBackend::OriginalClassicUnicodeCandidate:
 #if defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
         return;
 #else
@@ -677,7 +678,39 @@ bool decode_classic_wim_chunk(classic_wim::Codec codec, classic_wim::View packed
     return false;
 }
 
-ClassicWimSession read_classic_wim(const PinnedSourceFile& source, const ProgressCheckpoint& checkpoint) {
+// Retain the production path policy for every long or short component.
+// Raw metadata has independently checked UTF16 scalar and component syntax.
+bool classic_unicode_component(std::string_view name) {
+    try {
+        validate_utf8_name(name);
+        return normalize_archive_path_key(std::string(name)) == name;
+    } catch (const Error&) {
+        return false;
+    }
+}
+
+// Use the same Windows ordinal ignore-case relation as the existing archive
+// collision policy. Copy at most 127 counted UTF16 units into fixed wchar_t
+// arrays; no reinterpreted char16_t storage or locale-dependent folding.
+int compare_classic_unicode_alias(std::u16string_view left, std::u16string_view right) {
+    constexpr std::size_t kMaxUnits = classic_wim::RawMetadataLimits{}.name_bytes / 2U;
+    static_assert(sizeof(wchar_t) == sizeof(char16_t));
+    classic_wim::require(!left.empty() && !right.empty() && left.size() <= kMaxUnits && right.size() <= kMaxUnits,
+                         "raw Unicode alias extent");
+    std::array<wchar_t, kMaxUnits> a{}, b{};
+    for (std::size_t i = 0U; i < left.size(); ++i)
+        a[i] = static_cast<wchar_t>(left[i]);
+    for (std::size_t i = 0U; i < right.size(); ++i)
+        b[i] = static_cast<wchar_t>(right[i]);
+    const auto compared =
+        CompareStringOrdinal(a.data(), static_cast<int>(left.size()), b.data(), static_cast<int>(right.size()), TRUE);
+    classic_wim::require(compared == CSTR_LESS_THAN || compared == CSTR_EQUAL || compared == CSTR_GREATER_THAN,
+                         "raw Unicode alias comparison");
+    return compared - CSTR_EQUAL;
+}
+
+ClassicWimSession read_classic_wim(const PinnedSourceFile& source, const ProgressCheckpoint& checkpoint,
+                                   WimReadBackend backend) {
     const auto archive = read_classic_wim_source(source, checkpoint);
     constexpr classic_wim::Limits ingress{
         .entries = 16384U,
@@ -694,11 +727,18 @@ ClassicWimSession read_classic_wim(const PinnedSourceFile& source, const Progres
         .path_metadata_bytes = 16U * 1024U * 1024U,
         .output_bytes = kClassicOwnedBytes,
     };
+    const auto profile =
+        backend == WimReadBackend::OriginalClassicUnicodeCandidate
+            ? classic_wim::RawMetadataProfile{.kind =
+                                                  classic_wim::RawMetadataProfileKind::unicode_names_and_empty_files,
+                                              .component = classic_unicode_component,
+                                              .compare = compare_classic_unicode_alias}
+            : classic_wim::RawMetadataProfile{};
     ClassicWimSession session;
     try {
         session.image = classic_wim::decode_classic_image_owned(
             archive, kClassicOwnedBytes, kClassicResourceBytes, decode_classic_wim_chunk,
-            [&checkpoint] { invoke_archive_checkpoint(checkpoint); }, ingress, paths);
+            [&checkpoint] { invoke_archive_checkpoint(checkpoint); }, ingress, paths, profile);
     } catch (const classic_wim::Refusal& error) {
         throw ArchiveError(std::string("classic WIM candidate profile or content refused: ") + error.what());
     }
@@ -847,8 +887,9 @@ ArchiveInventory inspect_wim_with_backend(const std::filesystem::path& archive_p
     const auto source = pin_source_file(archive_path);
     invoke_archive_checkpoint(checkpoint);
 #if defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
-    if (backend == WimReadBackend::OriginalClassicCandidate) {
-        auto classic = read_classic_wim(source, checkpoint);
+    if (backend == WimReadBackend::OriginalClassicCandidate ||
+        backend == WimReadBackend::OriginalClassicUnicodeCandidate) {
+        auto classic = read_classic_wim(source, checkpoint, backend);
         auto inventory = wim_metadata_inventory(source, std::move(classic.metadata), checkpoint);
         inventory.checked_member_payloads = static_cast<std::uint64_t>(
             std::ranges::count_if(inventory.members, [](const auto& member) { return !member.directory; }));
@@ -885,8 +926,9 @@ OperationStats verify_wim_with_backend(const std::filesystem::path& archive_path
     const auto checkpoint = make_archive_verification_checkpoint(progress_callback);
     invoke_archive_checkpoint(checkpoint);
 #if defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
-    if (backend == WimReadBackend::OriginalClassicCandidate) {
-        const auto classic = read_classic_wim(source, checkpoint);
+    if (backend == WimReadBackend::OriginalClassicCandidate ||
+        backend == WimReadBackend::OriginalClassicUnicodeCandidate) {
+        const auto classic = read_classic_wim(source, checkpoint, backend);
         return finish_wim_verification(source, classic.metadata, started, progress_callback);
     }
 #endif
@@ -936,9 +978,10 @@ OperationStats extract_wim_in_context_with_backend(const std::filesystem::path& 
     }
     const auto archive_source = pin_source_file(archive_path);
 #if defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
-    if (backend == WimReadBackend::OriginalClassicCandidate) {
+    if (backend == WimReadBackend::OriginalClassicCandidate ||
+        backend == WimReadBackend::OriginalClassicUnicodeCandidate) {
         const auto validation_checkpoint = make_borrowed_archive_validation_checkpoint(std::cref(progress_callback));
-        const auto classic = read_classic_wim(archive_source, validation_checkpoint);
+        const auto classic = read_classic_wim(archive_source, validation_checkpoint, backend);
         return publish_wim_restore(archive_source, output, classic.metadata, started, validation_checkpoint,
                                    progress_callback, [&classic, &validation_checkpoint](const auto& stage) {
                                        stage_classic_wim_images(classic, stage, validation_checkpoint);

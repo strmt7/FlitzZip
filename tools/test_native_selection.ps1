@@ -181,6 +181,12 @@ foreach ($source in @('src/wim/classic/wim_classic_owned.hpp','src/wim/classic/w
 }
 Assert-NativeSelection ((Get-FlitzZipNativeTestSelection -Paths @('src/wim/classic/wim_classic_owned.hpp',
         'tests/cpp/test_wim_classic_candidate.cpp')).mode -ceq 'full') 'classic WIM product source cannot narrow to candidate tests'
+$unicodeWimName = 'wim_classic_unicode_empty_candidate_explicit_profile'
+$unicodeWim = Get-FlitzZipNativeTestSelection -Paths @('tests/cpp/test_wim_compat.cpp')
+Assert-NativeSelection ($unicodeWim.mode -ceq 'component' -and !$unicodeWim.requireHip -and
+    @($unicodeWim.tests | Where-Object { $_ -ceq $unicodeWimName }).Count -eq 1) 'direct WIM compatibility source includes the exact Unicode/empty profile'
+Assert-NativeSelection ((Get-FlitzZipNativeTestSelection -Paths @('src/wim/classic/wim_raw_metadata.hpp',
+        'tests/cpp/test_wim_compat.cpp')).mode -ceq 'full') 'Unicode WIM product source retains full native compatibility coverage'
 # The stock Cabinet probe is a standalone correctness CTest, not a component
 # registration in flitzzip_tests. Both its provider and its separate executable
 # must retain the broad native route, rather than selecting no test.

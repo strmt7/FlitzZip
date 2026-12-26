@@ -12,6 +12,10 @@
 #include "core/windows_handle.hpp"
 #include "wim/wim_adapter.hpp"
 
+#if defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
+#include "wim/classic/wim_raw_metadata.hpp"
+#endif
+
 #if defined(_MSC_VER)
 #pragma warning(push)
 #pragma warning(disable : 4200)
@@ -22,6 +26,7 @@
 #endif
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -29,6 +34,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace {
 
@@ -1224,4 +1230,163 @@ TEST_CASE(wim_classic_candidate_valid_legacy_profile_has_no_hidden_fallback) {
     refuse([&] { (void)flitzzip::verify_wim_with_backend(archive, {}, candidate); });
     refuse([&] { (void)flitzzip::extract_wim_with_backend(archive, output, false, {}, candidate); });
     REQUIRE_TRUE(!std::filesystem::exists(output));
+}
+
+// Independently writer-generated, no-integrity single-image comparator for the
+// explicit Unicode/empty candidate. The existing legacy runtime is used only
+// to author/observe the synthetic fixture; this is not a module-absence claim.
+TEST_CASE(wim_classic_unicode_empty_candidate_explicit_profile) {
+    const auto reservation = flitzzip::reserve_file_publish_target(std::filesystem::temp_directory_path() /
+                                                                   "flitzzip-wim-classic-unicode-profile-test");
+    const auto root = reservation.directory;
+    const auto archive = root / "unicode.wim";
+    const auto output = root / "out";
+    constexpr auto candidate = flitzzip::WimReadBackend::OriginalClassicUnicodeCandidate;
+    const auto refuse = [&](auto action) {
+        bool rejected = false;
+        try {
+            action();
+        } catch (const flitzzip::ArchiveError& error) {
+#if defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
+            REQUIRE_TRUE(
+                std::string_view(error.what()).starts_with("classic WIM candidate profile or content refused"));
+#else
+            REQUIRE_TRUE(std::string_view(error.what()).starts_with("classic WIM candidate is not built"));
+#endif
+            rejected = true;
+        }
+        REQUIRE_TRUE(rejected);
+    };
+#if defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
+    namespace w = flitz::research::wim;
+    (void)flitzzip::inspect_wim(wim_fixture_path("basic.wim"));
+    const auto legacy_module = GetModuleHandleW(L"libwim-15.dll");
+    REQUIRE_TRUE(legacy_module != nullptr);
+    const auto source = root / "source";
+    const auto directory = std::filesystem::path(L"caf\u00e9");
+    const auto relative = directory / L"\u65e5\u672c-\U0001f680.txt";
+    const auto empty = std::filesystem::path(L"empty-\u00e9.txt");
+    constexpr std::string_view payload = "independent Unicode payload";
+    flitzzip::create_verified_directories(source / directory);
+    {
+        std::ofstream file(source / relative, std::ios::binary);
+        REQUIRE_TRUE(file.good());
+        file << payload;
+        file.close();
+        REQUIRE_TRUE(file.good());
+    }
+    {
+        std::ofstream file(source / empty, std::ios::binary);
+        REQUIRE_TRUE(file.good());
+        file.close();
+        REQUIRE_TRUE(file.good());
+    }
+    // Existing independent engineering writer, raw and explicitly without
+    // integrity table (integrity admission remains a separate held profile).
+    write_wim_resource_fixture(source, archive, 0);
+    const auto legacy = flitzzip::inspect_wim(archive);
+    REQUIRE_EQ(legacy.members.size(), 3U);
+    REQUIRE_EQ(legacy.declared_output_bytes, payload.size());
+    REQUIRE_EQ(legacy.checked_member_payloads, 0U);
+    const auto original = flitzzip::inspect_wim_with_backend(archive, {}, candidate);
+    REQUIRE_EQ(original.members.size(), legacy.members.size());
+    REQUIRE_EQ(original.declared_output_bytes, legacy.declared_output_bytes);
+    REQUIRE_EQ(original.checked_member_payloads, 2U);
+    auto observed = original.members;
+    auto expected = legacy.members;
+    std::ranges::sort(observed, {}, &flitzzip::ArchiveMemberInfo::path);
+    std::ranges::sort(expected, {}, &flitzzip::ArchiveMemberInfo::path);
+    for (std::size_t i = 0U; i < observed.size(); ++i) {
+        REQUIRE_EQ(observed[i].path, expected[i].path);
+        REQUIRE_EQ(observed[i].size, expected[i].size);
+        REQUIRE_EQ(observed[i].directory, expected[i].directory);
+    }
+    REQUIRE_EQ(flitzzip::verify_wim_with_backend(archive, {}, candidate).output_bytes, payload.size());
+    REQUIRE_TRUE(!std::filesystem::exists(output));
+    REQUIRE_EQ(flitzzip::extract_wim_with_backend(archive, output, false, {}, candidate).entries, 3U);
+    REQUIRE_EQ(read_text(output / relative), payload);
+    REQUIRE_EQ(std::filesystem::file_size(output / empty), 0U);
+    REQUIRE_TRUE(std::filesystem::is_directory(output / directory));
+    // The independently selected older bounded profile remains unchanged.
+    refuse([&] {
+        (void)flitzzip::inspect_wim_with_backend(archive, {}, flitzzip::WimReadBackend::OriginalClassicCandidate);
+    });
+
+    const auto original_bytes = flitzzip_test::source_session_fixture_bytes(archive);
+    std::vector<w::Byte> bytes(original_bytes.size());
+    std::ranges::transform(original_bytes, bytes.begin(),
+                           [](char c) { return static_cast<w::Byte>(static_cast<unsigned char>(c)); });
+    const auto summary = w::parse(bytes);
+    const auto entry =
+        std::ranges::find_if(summary.entries, [](const auto& item) { return item.resource.flags == 2U; });
+    REQUIRE_TRUE(entry != summary.entries.end());
+    const auto index = static_cast<std::size_t>(entry - summary.entries.begin());
+    const auto metadata = w::extent(bytes, entry->resource);
+    constexpr std::array<w::Byte, 4U> prefix{0xe5U, 0x65U, 0x2cU, 0x67U};
+    const auto name = std::search(metadata.begin(), metadata.end(), prefix.begin(), prefix.end());
+    REQUIRE_TRUE(name != metadata.end());
+    REQUIRE_TRUE(std::search(name + static_cast<std::ptrdiff_t>(prefix.size()), metadata.end(), prefix.begin(),
+                             prefix.end()) == metadata.end());
+    const auto offset =
+        static_cast<std::size_t>(entry->resource.stored.offset) + static_cast<std::size_t>(name - metadata.begin());
+    const auto hash_at = static_cast<std::size_t>(summary.lookup.stored.offset) + 50U * index + 30U;
+    REQUIRE_TRUE(offset + 2U <= bytes.size() && hash_at + entry->hash.size() <= bytes.size());
+    REQUIRE_TRUE(
+        std::equal(entry->hash.begin(), entry->hash.end(), bytes.begin() + static_cast<std::ptrdiff_t>(hash_at)));
+    for (const w::Byte high : {w::Byte{0xd8U}, w::Byte{0xdcU}}) {
+        auto wrong = bytes;
+        wrong[offset] = 0U;
+        wrong[offset + 1U] = high;
+        const auto digest = w::legacy_sha1(w::extent(wrong, entry->resource));
+        std::copy(digest.begin(), digest.end(), wrong.begin() + static_cast<std::ptrdiff_t>(hash_at));
+        const auto rejected = root / (high == 0xd8U ? "lone-high.wim" : "lone-low.wim");
+        const auto destination = root / (high == 0xd8U ? "lone-high" : "lone-low");
+        write_wim_fixture_bytes(rejected, std::string_view(reinterpret_cast<const char*>(wrong.data()), wrong.size()));
+        refuse([&] { (void)flitzzip::inspect_wim_with_backend(rejected, {}, candidate); });
+        refuse([&] { (void)flitzzip::verify_wim_with_backend(rejected, {}, candidate); });
+        refuse([&] { (void)flitzzip::extract_wim_with_backend(rejected, destination, false, {}, candidate); });
+        REQUIRE_TRUE(!std::filesystem::exists(destination));
+    }
+    // Inert metadata-only reserved-device spelling. Never create or open
+    // such a path on the host. A same-width replacement retains the dentry
+    // geometry; rebind its metadata digest before explicit candidate checks.
+    const auto utf16_bytes = [](std::u16string_view units) {
+        std::vector<w::Byte> result;
+        result.reserve(2U * units.size());
+        for (const char16_t unit : units) {
+            result.push_back(static_cast<w::Byte>(unit & 0xffU));
+            result.push_back(static_cast<w::Byte>(unit >> 8U));
+        }
+        return result;
+    };
+    const auto empty_name = utf16_bytes(u"empty-\u00e9.txt");
+    const auto reserved_name = utf16_bytes(u"COM\u00b9 .abcde");
+    REQUIRE_EQ(reserved_name.size(), empty_name.size());
+    const auto empty_at = std::search(metadata.begin(), metadata.end(), empty_name.begin(), empty_name.end());
+    REQUIRE_TRUE(empty_at != metadata.end());
+    REQUIRE_TRUE(std::search(empty_at + static_cast<std::ptrdiff_t>(empty_name.size()), metadata.end(),
+                             empty_name.begin(), empty_name.end()) == metadata.end());
+    const auto replacement_at =
+        static_cast<std::size_t>(entry->resource.stored.offset) + static_cast<std::size_t>(empty_at - metadata.begin());
+    REQUIRE_TRUE(replacement_at <= bytes.size() && reserved_name.size() <= bytes.size() - replacement_at);
+    auto wrong = bytes;
+    std::copy(reserved_name.begin(), reserved_name.end(), wrong.begin() + static_cast<std::ptrdiff_t>(replacement_at));
+    const auto digest = w::legacy_sha1(w::extent(wrong, entry->resource));
+    std::copy(digest.begin(), digest.end(), wrong.begin() + static_cast<std::ptrdiff_t>(hash_at));
+    const auto reserved_archive = root / "reserved-stem.wim";
+    const auto reserved_output = root / "reserved-stem-output";
+    write_wim_fixture_bytes(reserved_archive,
+                            std::string_view(reinterpret_cast<const char*>(wrong.data()), wrong.size()));
+    refuse([&] { (void)flitzzip::inspect_wim_with_backend(reserved_archive, {}, candidate); });
+    refuse([&] { (void)flitzzip::verify_wim_with_backend(reserved_archive, {}, candidate); });
+    refuse([&] { (void)flitzzip::extract_wim_with_backend(reserved_archive, reserved_output, false, {}, candidate); });
+    REQUIRE_TRUE(!std::filesystem::exists(reserved_output));
+    REQUIRE_EQ(flitzzip_test::source_session_fixture_bytes(archive), original_bytes);
+    REQUIRE_EQ(GetModuleHandleW(L"libwim-15.dll"), legacy_module);
+#else
+    refuse([&] { (void)flitzzip::inspect_wim_with_backend(archive, {}, candidate); });
+    refuse([&] { (void)flitzzip::verify_wim_with_backend(archive, {}, candidate); });
+    refuse([&] { (void)flitzzip::extract_wim_with_backend(archive, output, false, {}, candidate); });
+    REQUIRE_TRUE(!std::filesystem::exists(output));
+#endif
 }
