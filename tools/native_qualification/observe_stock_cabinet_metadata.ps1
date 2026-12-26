@@ -372,11 +372,16 @@ function Read-ProbeArchiveSymbol([byte[]]$b,[long]$start,[long]$end){
     }
     Assert-ProbePredicate $false 'bounded terminated COFF import string'
 }
-function Read-ProbeArchive([byte[]]$b,[string[]]$required){
+function Read-ProbeArchive([byte[]]$b,[string[]]$required,[switch]$CensusOnly){
     Assert-ProbePredicate ($b.LongLength -ge 8 -and $b.LongLength -le 4MB -and
         [Text.Encoding]::ASCII.GetString($b,0,8) -ceq ('!<arch>'+[char]10)) 'exact ordinary COFF archive magic'
     Assert-ProbePredicate ($required.Count -eq 10 -and ([Collections.Generic.HashSet[string]]::new($required,[StringComparer]::Ordinal)).Count -eq 10) 'closed required Cabinet API roster'
     $hits=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+    $census=$null;$sourceCounts=$null
+    if($CensusOnly){
+        Assert-ProbePredicate ($script:result.phase -cin @('authored-inert-format-controls','held-Cabinet-import-census-only')) 'closed diagnostic archive phase'
+        $census=[Collections.Generic.List[object]]::new();$sourceCounts=[int[]]::new(10)
+    }
     $memberCount=0;$shortCount=0;$otherCount=0;$linkerCount=0;$nameCount=0;$at=8L
     while($at -lt $b.LongLength){
         $memberCount++
@@ -434,29 +439,54 @@ function Read-ProbeArchive([byte[]]$b,[string[]]$required){
                         $symbol.value -cin $required -and $effective -ceq $symbol.value -and
                         [string]::Equals($module.value,'Cabinet.dll',[StringComparison]::OrdinalIgnoreCase) -and
                         !$hits.ContainsKey($symbol.value))
-                    if(!$exactRequired -and $script:result.phase -ceq 'held-Cabinet-import-archive'){
-                        # Only the actual first failing required-member predicate is
-                        # diagnosed. No raw symbol, module, member body or path escapes.
-                        $symbolOrdinal=-1;$effectiveOrdinal=-1
+                    if($CensusOnly){
+                        Assert-ProbePredicate ($census.Count -lt 20) 'bounded required-member diagnostic census'
+                        $sourceOrdinal=-1;$effectiveOrdinal=-1
                         for($requiredOrdinal=0;$requiredOrdinal -lt $required.Count;$requiredOrdinal++){
-                            if($symbol.value -ceq $required[$requiredOrdinal]){$symbolOrdinal=$requiredOrdinal}
+                            if($symbol.value -ceq $required[$requiredOrdinal]){$sourceOrdinal=$requiredOrdinal}
                             if($null -ne $effective -and $effective -ceq $required[$requiredOrdinal]){
                                 $effectiveOrdinal=$requiredOrdinal
                             }
                         }
-                        $script:result.archiveRequiredFailure=[ordered]@{
+                        Assert-ProbePredicate ($sourceOrdinal -ge 0 -or $effectiveOrdinal -ge 0) 'closed diagnostic required roster match'
+                        $rawUnique=$false
+                        if($sourceOrdinal -ge 0){
+                            $rawUnique=$sourceCounts[$sourceOrdinal] -eq 0
+                            $sourceCounts[$sourceOrdinal]++
+                        }
+                        $census.Add([ordered]@{
                             memberOrdinal=$memberCount;importType=$importType;nameType=$nameType;hintOrOrdinal=$ordinalOrHint;
-                            sourceRequiredOrdinal=$symbolOrdinal;effectiveRequiredOrdinal=$effectiveOrdinal;
+                            sourceRequiredOrdinal=$sourceOrdinal;effectiveRequiredOrdinal=$effectiveOrdinal;
                             code=($importType -eq 0);named=($nameType -cin @(1,2,3,4));
                             requiredSource=($symbol.value -cin $required);identity=($effective -ceq $symbol.value);
                             cabinetModule=[string]::Equals($module.value,'Cabinet.dll',[StringComparison]::OrdinalIgnoreCase);
-                            unique=(!$hits.ContainsKey($symbol.value))}
+                            uniqueRawSource=$rawUnique;originalNamedPredicateLocal=$exactRequired})
+                        if($exactRequired){$hits.Add($symbol.value,$true)}
+                    }else{
+                        if(!$exactRequired -and $script:result.phase -ceq 'held-Cabinet-import-archive'){
+                            # Only the actual first failing required-member predicate is
+                            # diagnosed. No raw symbol, module, member body or path escapes.
+                            $symbolOrdinal=-1;$effectiveOrdinal=-1
+                            for($requiredOrdinal=0;$requiredOrdinal -lt $required.Count;$requiredOrdinal++){
+                                if($symbol.value -ceq $required[$requiredOrdinal]){$symbolOrdinal=$requiredOrdinal}
+                                if($null -ne $effective -and $effective -ceq $required[$requiredOrdinal]){
+                                    $effectiveOrdinal=$requiredOrdinal
+                                }
+                            }
+                            $script:result.archiveRequiredFailure=[ordered]@{
+                                memberOrdinal=$memberCount;importType=$importType;nameType=$nameType;hintOrOrdinal=$ordinalOrHint;
+                                sourceRequiredOrdinal=$symbolOrdinal;effectiveRequiredOrdinal=$effectiveOrdinal;
+                                code=($importType -eq 0);named=($nameType -cin @(1,2,3,4));
+                                requiredSource=($symbol.value -cin $required);identity=($effective -ceq $symbol.value);
+                                cabinetModule=[string]::Equals($module.value,'Cabinet.dll',[StringComparison]::OrdinalIgnoreCase);
+                                unique=(!$hits.ContainsKey($symbol.value))}
+                        }
+                        Assert-ProbePredicate $exactRequired 'exact unique required Cabinet CODE named short import'
+                        $slice=[byte[]]::new([int]$size);[Array]::Copy($b,[int]$payload,$slice,0,$slice.Length)
+                        $hits.Add($symbol.value,[ordered]@{name=$symbol.value;ordinal=$memberCount;offset=$payload;bytes=$size;
+                            sha256=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($slice)).ToLowerInvariant();
+                            importType=$importType;nameType=$nameType;hint=$ordinalOrHint;module='cabinet.dll';effectiveName=$effective})
                     }
-                    Assert-ProbePredicate $exactRequired 'exact unique required Cabinet CODE named short import'
-                    $slice=[byte[]]::new([int]$size);[Array]::Copy($b,[int]$payload,$slice,0,$slice.Length)
-                    $hits.Add($symbol.value,[ordered]@{name=$symbol.value;ordinal=$memberCount;offset=$payload;bytes=$size;
-                        sha256=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($slice)).ToLowerInvariant();
-                        importType=$importType;nameType=$nameType;hint=$ordinalOrHint;module='cabinet.dll';effectiveName=$effective})
                 }
             }else{
                 # Long/pseudo COFF members are census only, not selected link proof.
@@ -470,6 +500,13 @@ function Read-ProbeArchive([byte[]]$b,[string[]]$required){
             $end++
         }
         $at=$end
+    }
+    if($CensusOnly){
+        Assert-ProbePredicate ($at -eq $b.LongLength -and $linkerCount -eq 2 -and
+            $memberCount -eq $linkerCount+$nameCount+$shortCount+$otherCount) 'complete exact diagnostic Cabinet archive geometry'
+        return ,([ordered]@{members=$memberCount;linkerMembers=$linkerCount;longNameTables=$nameCount;
+            shortImports=$shortCount;otherCOFF=$otherCount;requiredRows=$census.ToArray();
+            originalAdmission='NOT_PERFORMED';linkSelection='UNASSESSED'})
     }
     Assert-ProbePredicate ($at -eq $b.LongLength -and $linkerCount -eq 2 -and
         $memberCount -eq $linkerCount+$nameCount+$shortCount+$otherCount -and $hits.Count -eq 10) 'complete exact required Cabinet archive census'
@@ -554,6 +591,39 @@ function Read-ProbeCabinetExport([byte[]]$b,[string[]]$required){
         namedCount=$nameCount;required=@(foreach($name in $required){$hits[$name]});loader='UNASSESSED';closure='NOMINAL_ONLY'})
 }
 
+# Inert raw-table crosscheck only. Microsoft PE/COFF NameType=0 means
+# ordinal, and the PE named export ordinal is its base plus EAT index.
+# A matching numeric observation does not establish a selected link or loader.
+function Get-ProbeOrdinalCensus($archive,$exports,[string[]]$required){
+    Assert-ProbePredicate ($archive.originalAdmission -ceq 'NOT_PERFORMED' -and $archive.requiredRows.Count -le 20 -and
+        $required.Count -eq 10 -and $exports.required.Count -eq 10 -and $exports.loader -ceq 'UNASSESSED') 'closed raw archive and PE diagnostic inputs'
+    $slots=[Collections.Generic.List[object]]::new()
+    for($i=0;$i -lt $required.Count;$i++){
+        $export=$exports.required[$i]
+        Assert-ProbePredicate ($export.name -ceq $required[$i] -and $export.ordinal -ge 0 -and $export.ordinal -le 65535 -and
+            $export.kind -cin @('DIRECT_EXECUTABLE','FORWARDER')) 'exact fixed named raw PE export diagnostic slot'
+        $rows=[Collections.Generic.List[object]]::new()
+        foreach($member in $archive.requiredRows){
+            if($member.sourceRequiredOrdinal -ne $i -and $member.effectiveRequiredOrdinal -ne $i){continue}
+            $ordinalMatches=$null
+            if($member.nameType -eq 0){
+                $ordinalMatches=($member.sourceRequiredOrdinal -eq $i -and $member.code -and $member.cabinetModule -and
+                    $member.hintOrOrdinal -eq $export.ordinal)
+            }
+            $rows.Add([ordered]@{
+                memberOrdinal=$member.memberOrdinal;importType=$member.importType;nameType=$member.nameType;
+                hintOrOrdinal=$member.hintOrOrdinal;sourceRequiredOrdinal=$member.sourceRequiredOrdinal;
+                effectiveRequiredOrdinal=$member.effectiveRequiredOrdinal;code=$member.code;named=$member.named;
+                requiredSource=$member.requiredSource;identity=$member.identity;cabinetModule=$member.cabinetModule;
+                uniqueRawSource=$member.uniqueRawSource;originalNamedPredicateLocal=$member.originalNamedPredicateLocal;
+                ordinalMatchesExactNamedExport=$ordinalMatches})
+        }
+        $slots.Add([ordered]@{requiredOrdinal=$i;exportOrdinal=$export.ordinal;exportKind=$export.kind;
+            memberCount=$rows.Count;members=$rows.ToArray()})
+    }
+    return ,([ordered]@{slots=$slots.ToArray();originalAdmission='NOT_PERFORMED';linkSelection='UNASSESSED';loader='UNASSESSED'})
+}
+
 # Authored in-memory archive and PE fixtures. No installed archive data used.
 function Get-ProbeFixtureMember([string]$name,[byte[]]$body){
     $field=$name.PadRight(16)+'0'.PadRight(12)+'0'.PadRight(6)+'0'.PadRight(6)+'0'.PadRight(8)+
@@ -564,13 +634,14 @@ function Get-ProbeFixtureMember([string]$name,[byte[]]$body){
     if(($body.Length % 2) -eq 1){$list.Add(10)}
     return ,$list.ToArray()
 }
-function Get-ProbeFixtureImport([string]$name,[string]$module,[uint16]$typeBits,[string]$exportName){
+function Get-ProbeFixtureImport([string]$name,[string]$module,[uint16]$typeBits,[string]$exportName,[uint16]$ordinalHint=0){
     $text=$name+[char]0+$module+[char]0
     if((($typeBits -shr 2) -band 7) -eq 4){$text+=$exportName+[char]0}
     $payload=[Text.Encoding]::ASCII.GetBytes($text);$body=[byte[]]::new(20+$payload.Length)
     [Array]::Copy([BitConverter]::GetBytes([uint16]65535),0,$body,2,2)
     [Array]::Copy([BitConverter]::GetBytes([uint16]34404),0,$body,6,2)
     [Array]::Copy([BitConverter]::GetBytes([uint32]$payload.Length),0,$body,12,4)
+    [Array]::Copy([BitConverter]::GetBytes($ordinalHint),0,$body,16,2)
     [Array]::Copy([BitConverter]::GetBytes($typeBits),0,$body,18,2)
     [Array]::Copy($payload,0,$body,20,$payload.Length)
     return ,(Get-ProbeFixtureMember 'cabinet.dll/' $body)
@@ -582,7 +653,7 @@ function Get-ProbeFixtureArchive([string[]]$required,[int]$variant){
     $list.AddRange((Get-ProbeFixtureMember '/' ([byte[]]@(0,0,0,0))))
     for($i=0;$i -lt $required.Count;$i++){
         if($i -eq 0 -and $variant -eq 1){continue}
-        $name=$required[$i];$module='Cabinet.dll';$typeBits=[uint16]4;$exportName=''
+        $name=$required[$i];$module='Cabinet.dll';$typeBits=[uint16]4;$exportName='';$ordinalHint=[uint16]0
         if($i -eq 0 -and $variant -eq 2){$module='Other.dll'}
         if($i -eq 0 -and $variant -eq 3){$typeBits=[uint16]5}
         if($i -eq 0 -and $variant -eq 4){$typeBits=[uint16]36}
@@ -591,7 +662,8 @@ function Get-ProbeFixtureArchive([string[]]$required,[int]$variant){
         if($i -eq 0 -and $variant -eq 10){$typeBits=[uint16]12}
         if($i -eq 0 -and $variant -eq 11){$typeBits=[uint16]16;$exportName=$name}
         if($i -eq 0 -and $variant -eq 12){$typeBits=[uint16]16;$exportName='WrongExport'}
-        $list.AddRange((Get-ProbeFixtureImport $name $module $typeBits $exportName))
+        if($i -eq 0 -and $variant -cin @(13,14)){$typeBits=[uint16]0;$ordinalHint=[uint16]($variant-12)}
+        $list.AddRange((Get-ProbeFixtureImport $name $module $typeBits $exportName $ordinalHint))
     }
     return ,$list.ToArray()
 }
@@ -703,6 +775,40 @@ function Test-ProbeExport([string[]]$required){
     return ,([ordered]@{positive=2;negative=$refused;loader='UNASSESSED'})
 }
 
+function Test-ProbeOrdinalCensus([string[]]$required){
+    $exports=Read-ProbeCabinetExport (Get-ProbeFixturePE $required) $required
+    foreach($variant in @(13,14,1,5,0)){
+        $archive=Read-ProbeArchive (Get-ProbeFixtureArchive $required $variant) $required -CensusOnly
+        $join=Get-ProbeOrdinalCensus $archive $exports $required
+        Assert-ProbePredicate ($join.slots.Count -eq 10 -and $join.originalAdmission -ceq 'NOT_PERFORMED' -and
+            $join.linkSelection -ceq 'UNASSESSED' -and $join.loader -ceq 'UNASSESSED') 'authored diagnostic only ten slots'
+        $first=$join.slots[0];$second=$join.slots[1]
+        if($variant -cin @(13,14)){
+            Assert-ProbePredicate ($first.memberCount -eq 1 -and $first.exportOrdinal -eq 1 -and
+                $first.members[0].nameType -eq 0 -and $first.members[0].hintOrOrdinal -eq ($variant-12) -and
+                $first.members[0].ordinalMatchesExactNamedExport -eq ($variant -eq 13) -and
+                !$first.members[0].originalNamedPredicateLocal) 'authored exact ordinal match or contradiction diagnostic'
+        }elseif($variant -eq 1){
+            Assert-ProbePredicate ($first.memberCount -eq 0 -and $archive.requiredRows.Count -eq 9) 'authored missing diagnostic slot'
+        }elseif($variant -eq 5){
+            Assert-ProbePredicate ($first.memberCount -eq 0 -and $second.memberCount -eq 2 -and
+                $second.members[0].uniqueRawSource -and !$second.members[1].uniqueRawSource) 'authored duplicate diagnostic slot'
+        }else{
+            Assert-ProbePredicate ($first.memberCount -eq 1 -and $first.members[0].originalNamedPredicateLocal -and
+                $null -eq $first.members[0].ordinalMatchesExactNamedExport) 'authored original named observation only'
+        }
+    }
+    $bad=Get-ProbeFixtureArchive $required 0;$bad[0]=0;$refused=$false
+    try{[void](Read-ProbeArchive $bad $required -CensusOnly)}
+    catch [InvalidOperationException]{
+        Assert-ProbePredicate ($script:result.predicate -ceq 'exact ordinary COFF archive magic') 'authored diagnostic structural refusal'
+        $refused=$true
+    }
+    Assert-ProbePredicate $refused 'authored malformed diagnostic archive refused'
+    $script:result.predicate=$null
+    return ,([ordered]@{observations=5;structuralRefusals=1;originalAdmission='NOT_PERFORMED'})
+}
+
 $stock=[Collections.Generic.List[object]]::new()
 $stockRows=[Collections.Generic.List[object]]::new()
 $stockBytes=0L;$reservedBytes=0L
@@ -719,9 +825,10 @@ $required=[string[]]@('CreateCompressor','SetCompressorInformation','QueryCompre
 $result=[ordered]@{schema='FLITZ_ZIP_LZMS_STOCK_CABINET_METADATA_R1';status='HOLD';phase='host';source=$env:GITHUB_SHA;
     image=$env:ImageVersion;predicate=$null;accessRole=$null;deniedAccess=$null;postFailure=$null;
     directories=@();nonEffectiveCreatorOwner=@();nonEffectiveCreatorOwnerRepeated=0;roles=@();
-    archiveControls=$null;exportControls=$null;header=$null;archive=$null;archiveRequiredFailure=$null;cabinet=$null;
+    archiveControls=$null;exportControls=$null;ordinalCensusControls=$null;header=$null;archive=$null;
+    archiveRequiredFailure=$null;archiveCensusOnly=$null;ordinalCrosscheck=$null;archiveDiagnosticFailure=$null;cabinet=$null;
     reservedBytes=0;observedBytes=0;compile='NO';link='NO';cabinetLoadByActor='NO';preexistingCabinetModule='UNASSESSED';
-    nativeComparator='NO';CMake='NO';dependencyAcquisition='NO';signaturePolicy='ORDINARY_ONLINE_CHAIN';
+    nativeComparator='NO';CMake='NO';dependencyAcquisition='NO';signaturePolicy='DIAGNOSTIC_ONLY_NO_SIGNATURE';
     artifactUpload='NO';userData='NO';shipping='NO';ESD='UNASSESSED';rights='UNASSESSED';
     completeLoaderGraph='UNASSESSED';SACOn='UNASSESSED'}
 try{
@@ -741,6 +848,7 @@ try{
         [string]::Equals($env:windir,'C:\Windows',[StringComparison]::OrdinalIgnoreCase)) 'exact current Windows roots'
     $result.phase='authored-inert-format-controls'
     $result.archiveControls=Test-ProbeArchive $required;$result.exportControls=Test-ProbeExport $required
+    $result.ordinalCensusControls=Test-ProbeOrdinalCensus $required
     $result.phase='exact-current-stock-directory-metadata'
     $directorySpecs=@(
         @('sdk-um','C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\um','S-1-5-18','52b8277d44877e0515f42a033473ef75491917bc9ea53704ba16698e06a33767'),
@@ -786,33 +894,42 @@ try{
         $headerNames.Add([ordered]@{name=$api;count=$count})
     }
     $result.header=[ordered]@{role=$header.row.role;apiNameOccurrence=$headerNames.ToArray();declarationEquivalence='UNASSESSED'}
+    $result.phase='exact-prior-held-Cabinet-diagnostic-inputs'
+    Assert-ProbePredicate ($header.row.bytes -eq 4452 -and $header.row.sha256 -ceq 'b5790ca2284379703b731cdf5e2aff65a91329e3b0d6e98925f9239c26ab225c' -and
+        $library.row.bytes -eq 6736 -and $library.row.sha256 -ceq '1c8e9d609af94ade90cb1e7375c0c3e57a7c49843d7ab96b270781e8ee5632ef' -and
+        $cabinet.row.bytes -eq 195072 -and $cabinet.row.sha256 -ceq '796d5ee7c215f4bca2b6f934c93dbda7f1612954ed58664e9e246e0fb2ee3ace') 'exact previous measured held Cabinet inputs'
+    $libraryBody=Read-ProbeBody $library 4MB
     $result.phase='held-Cabinet-import-archive'
-    $result.archive=Read-ProbeArchive (Read-ProbeBody $library 4MB) $required
-    $result.phase='held-inbox-Cabinet-nominal-PE'
-    $exports=Read-ProbeCabinetExport (Read-ProbeBody $cabinet 8MB) $required
-    $result.cabinet=[ordered]@{role=$cabinet.row.role;pe=$exports;signature=$null}
-    $result.phase='exact-stock-Cabinet-signature-observation'
-    $env:PSModulePath=[IO.Path]::Combine($psRoot,'Modules');$modulePathChanged=$true
-    $import=Get-ProbeCmdlet 'Microsoft.PowerShell.Core\Import-Module' 'Import-Module' 'Microsoft.PowerShell.Core' 'System.Management.Automation.dll'
-    $securityManifest=[IO.Path]::Combine($psRoot,'Modules\Microsoft.PowerShell.Security\Microsoft.PowerShell.Security.psd1')
-    & $import -Name $securityManifest -Scope Local -ErrorAction Stop
-    $getSig=Get-ProbeCmdlet 'Microsoft.PowerShell.Security\Get-AuthenticodeSignature' 'Get-AuthenticodeSignature' 'Microsoft.PowerShell.Security' 'Microsoft.PowerShell.Security.dll'
-    Assert-ProbePredicate ($PSModuleAutoLoadingPreference -ceq 'None' -and $env:PSModulePath -ceq [IO.Path]::Combine($psRoot,'Modules')) 'exact stock Security command resolution'
-    Get-ProbeSignature $cabinet $getSig $result.cabinet
-    $s=$result.cabinet.signature;$leaf=$s.signer;$chain=$s.chain
-    Assert-ProbePredicate ($s.kind -cin @('Catalog','Authenticode') -and $leaf.simpleName -ceq 'Microsoft Windows' -and
-        $leaf.issuerSimpleName -ceq 'Microsoft Windows Production PCA 2026 RSA2048-SHA256' -and
-        $leaf.subject -ceq 'CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington, C=US' -and
-        $leaf.issuer -ceq 'CN=Microsoft Windows Production PCA 2026 RSA2048-SHA256, O=Microsoft Corporation, C=US' -and
-        $chain.elements.Count -eq 3 -and $chain.elements[0].simpleName -ceq $leaf.simpleName -and
-        $chain.elements[0].derSHA256 -ceq $leaf.derSHA256 -and
-        $chain.elements[1].simpleName -ceq $leaf.issuerSimpleName -and
-        $chain.elements[1].derSHA256 -ceq '3727f477eff0fde6c1707eaec91575888ccd9f429f9810e44db39552c8c7e78d' -and
-        $chain.elements[2].simpleName -ceq 'Microsoft Root Certificate Authority 2010' -and
-        $chain.elements[2].derSHA256 -ceq 'df545bf919a2439c36983b54cdfc903dfa4f37d3996d8d84b4c31eec6f3c163e') 'fixed prior current Microsoft Windows ordinary signer family, new leaf observed only'
-    Assert-ProbePredicate ($null -ne $cabinet.row.fileVersion -and $cabinet.row.fileVersion -cmatch '^10\.0\.26100\.[0-9]+ \(WinBuild\.160101\.0800\)$') 'fixed current stock Cabinet version shape'
-    $result.phase='complete-metadata-only';$result.status='OBSERVED_CABINET_STOCK_METADATA'
-    $result.accessRole=$null
+    $strictFailure=$null
+    try{[void](Read-ProbeArchive $libraryBody $required)}
+    catch [InvalidOperationException]{$strictFailure=$_}
+    if($null -eq $strictFailure){
+        Assert-ProbePredicate $false 'diagnostic only: prior strict required import refusal not reproduced'
+    }
+    $first=$result.archiveRequiredFailure
+    if($result.predicate -cne 'exact unique required Cabinet CODE named short import' -or
+        $null -eq $first -or $first.memberOrdinal -ne 6 -or $first.importType -ne 0 -or $first.nameType -ne 0 -or
+        $first.hintOrOrdinal -ne 35 -or $first.sourceRequiredOrdinal -ne 4 -or $first.effectiveRequiredOrdinal -ne -1 -or
+        !$first.code -or $first.named -or !$first.requiredSource -or $first.identity -or !$first.cabinetModule -or !$first.unique){
+        throw $strictFailure
+    }
+    $stickyPredicate=$result.predicate;$stickyPhase=$result.phase
+    $result.predicate=$null
+    try{
+        $result.phase='held-Cabinet-import-census-only'
+        $result.archiveCensusOnly=Read-ProbeArchive $libraryBody $required -CensusOnly
+        $result.phase='held-Cabinet-export-ordinal-census-only'
+        $exports=Read-ProbeCabinetExport (Read-ProbeBody $cabinet 8MB) $required
+        $result.ordinalCrosscheck=Get-ProbeOrdinalCensus $result.archiveCensusOnly $exports $required
+    }catch{
+        $result.archiveDiagnosticFailure=[ordered]@{phase=$result.phase;predicate=$result.predicate;hresult=[int]$_.Exception.HResult}
+    }finally{
+        $result.phase=$stickyPhase;$result.predicate=$stickyPredicate;$result.archiveRequiredFailure=$first
+    }
+    # The strict original refusal remains sticky even if all nominal ordinal
+    # comparisons are coherent. No archive admission, signature/network,
+    # selected link, loader or native provider operation in this diagnostic.
+    throw $strictFailure
 }catch{
     $result.status='HOLD';$failure=$_.Exception.GetType().FullName
     $result.failureType=if($failure -cmatch '^[A-Za-z0-9_.+]{1,160}$'){$failure}else{'OTHER'}
