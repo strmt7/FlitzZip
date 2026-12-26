@@ -1,17 +1,24 @@
 #include "core/file_manifest.hpp"
+#include "core/file_publish.hpp"
 #include "core/path_text.hpp"
 #include "core/result.hpp"
 #include "core/windows_handle.hpp"
 #include "test_util.hpp"
 
+#include <algorithm>
 #include <array>
+#include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <limits>
 #include <memory>
 #include <new>
+#include <span>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace {
 
@@ -568,4 +575,108 @@ TEST_CASE(file_manifest_handle_allocation_failure_preserves_ownership) {
         require_source_write_access(retained, true);
         std::filesystem::remove_all(root);
     }
+}
+
+// Original held-read controls use a fresh existing private publication
+// reservation, no predictable temporary-tree deletion and no customer path.
+TEST_CASE(file_manifest_held_read_at_exact_source) {
+    constexpr std::size_t window = 65536U;
+    constexpr std::size_t extent = window + 17U;
+    constexpr std::size_t guard = 16U;
+    constexpr std::uint8_t canary = 0xb7U;
+    const auto reservation =
+        flitzzip::reserve_file_publish_target(std::filesystem::temp_directory_path() / "flitzzip-held-read-at-test");
+    const auto source = reservation.directory / "source.bin";
+    const auto other_dir = reservation.directory / "other";
+    flitzzip::create_verified_directories(other_dir);
+    const auto other = other_dir / "source.bin";
+    std::vector<std::uint8_t> fixture(extent);
+    for (std::size_t i = 0U; i < fixture.size(); ++i)
+        fixture[i] = static_cast<std::uint8_t>((19U + 73U * i + i / 8U) & 255U);
+    const auto create = [](const std::filesystem::path& target, std::span<const std::uint8_t> bytes) {
+        REQUIRE_TRUE(!bytes.empty() && bytes.size() <= extent);
+        flitzzip::windows_detail::HandleOwner file(
+            CreateFileW(flitzzip::windows_api_path(target).c_str(), GENERIC_WRITE, 0U, nullptr, CREATE_NEW,
+                        FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, nullptr));
+        REQUIRE_TRUE(file.get() != INVALID_HANDLE_VALUE && file.get() != nullptr);
+        DWORD written = 0U;
+        REQUIRE_TRUE(WriteFile(file.get(), bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr) != 0);
+        REQUIRE_EQ(written, static_cast<DWORD>(bytes.size()));
+        REQUIRE_TRUE(CloseHandle(file.release()) != 0);
+    };
+    create(source, fixture);
+    create(other, std::span<const std::uint8_t>(fixture).first(17U));
+    std::vector<std::uint8_t> storage(window + 2U * guard, canary);
+    const auto middle = std::span<std::uint8_t>(storage).subspan(guard, window);
+    const auto guards = [&] {
+        const auto all = std::span<const std::uint8_t>(storage);
+        const auto intact = [](std::uint8_t value) { return value == canary; };
+        REQUIRE_TRUE(std::ranges::all_of(all.first(guard), intact));
+        REQUIRE_TRUE(std::ranges::all_of(all.last(guard), intact));
+    };
+    {
+        auto initial = flitzzip::pin_source_file(source);
+        auto pinned = std::move(initial);
+        REQUIRE_EQ(pinned.size(), extent);
+        pinned.require_held_source_current();
+        REQUIRE_TRUE(pinned.refers_to_same_file(source));
+        REQUIRE_TRUE(!pinned.refers_to_same_file(other));
+        require_source_write_access(source, false);
+        // Request DELETE access only; never perform a deletion or rename.
+        const auto deletion = CreateFileW(flitzzip::windows_api_path(source).c_str(), DELETE,
+                                          FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                                          OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+        const auto deletion_error = deletion == INVALID_HANDLE_VALUE ? GetLastError() : ERROR_SUCCESS;
+        if (deletion != INVALID_HANDLE_VALUE)
+            REQUIRE_TRUE(CloseHandle(deletion) != 0);
+        REQUIRE_EQ(deletion, INVALID_HANDLE_VALUE);
+        REQUIRE_EQ(deletion_error, static_cast<DWORD>(ERROR_SHARING_VIOLATION));
+
+        const auto read = [&](std::size_t at, std::size_t count) {
+            std::ranges::fill(middle, canary);
+            REQUIRE_EQ(pinned.exact_read_at(at, middle.first(count)), count);
+            REQUIRE_TRUE(
+                std::ranges::equal(middle.first(count), std::span<const std::uint8_t>(fixture).subspan(at, count)));
+            REQUIRE_TRUE(
+                std::ranges::all_of(middle.subspan(count), [](std::uint8_t value) { return value == canary; }));
+            guards();
+        };
+        read(0U, window);
+        read(window, 17U);
+        read(window - 8U, 25U);
+        read(extent - 1U, 1U);
+        read(0U, window);  // Explicit reposition after every other read.
+
+        const auto refuse = [&](const flitzzip::PinnedSourceFile& owner, std::uint64_t at,
+                                std::span<std::uint8_t> target) {
+            const auto before = storage;
+            bool rejected = false;
+            try {
+                (void)owner.exact_read_at(at, target);
+            } catch (const flitzzip::SecurityError&) {
+                rejected = true;
+            }
+            REQUIRE_TRUE(rejected);
+            REQUIRE_EQ(storage, before);
+            guards();
+        };
+        refuse(pinned, 0U, {});
+        refuse(pinned, extent, middle.first(1U));
+        refuse(pinned, extent - 1U, middle.first(2U));
+        refuse(pinned, (std::numeric_limits<std::uint64_t>::max)(), middle.first(1U));
+        refuse(pinned, 0U, storage);  // More than the fixed window.
+        refuse(initial, 0U, middle.first(1U));
+        pinned.require_held_source_current();
+        REQUIRE_TRUE(pinned.refers_to_same_file(source));
+        REQUIRE_TRUE(!pinned.refers_to_same_file(other));
+    }
+    require_source_write_access(source, true);
+    // Exact independent ordinary post-retirement readback of authored bytes.
+    std::ifstream input(source, std::ios::binary);
+    REQUIRE_TRUE(input.good());
+    std::vector<std::uint8_t> observed(extent);
+    input.read(reinterpret_cast<char*>(observed.data()), static_cast<std::streamsize>(observed.size()));
+    REQUIRE_EQ(input.gcount(), static_cast<std::streamsize>(observed.size()));
+    REQUIRE_TRUE(input.peek() == std::char_traits<char>::eof() && !input.bad());
+    REQUIRE_EQ(observed, fixture);
 }

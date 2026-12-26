@@ -483,3 +483,7 @@ The original first-party observation logic in `.github/workflows/msix-stock-make
 - `.github/workflows/wim-lzms-stock-metadata.yml`
 
 Only copyrightable original expression owned by the licensor is included. This metadata-only witness reuses original stock-role admission and inert parser concepts from the separately maintained FlitzRAM CNG witness and FlitzZip hosted parser gate; prior grants and preserved notices remain intact. Microsoft SDK headers, import/static libraries, stock Cabinet DLL, signatures, APIs, runner, compiler and generated artifacts are not granted, copied or redistributed by this witness. It neither runs the Cabinet compression provider nor qualifies LZMS/ESD compatibility, commercial distribution, Store readiness, Smart App Control or a product replacement. The factual stock-role receipts and public interface geometry do not confer ownership or further rights.
+
+### Original held-source exact ReadAt research seam
+
+The new Windows-only serialized held-source exact-read and identity-check methods and authored synthetic ownership/geometry controls are original Flitz engineering expression. They reuse the existing pinned source and parent ownership structure and documented inbox Windows APIs, without a new provider, share-mode relaxation, payload-path reopen, distribution grant or change to existing legacy/default archive behavior. Source-only work establishes neither native actual qualification nor adversarial source authenticity or full WIM/ESD compatibility.

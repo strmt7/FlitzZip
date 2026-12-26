@@ -1,9 +1,11 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -75,6 +77,13 @@ class PinnedSourceFile {
     // Compare an observed regular target with this live source session. A missing target compares false.
     // On Windows, the final component is opened without following a reparse point. Other probe failures throw.
     [[nodiscard]] bool refers_to_same_file(const std::filesystem::path& target) const;
+
+    // Windows-only exact reads on the already-held final ordinary source handle.
+    // The caller must serialize this session (the native file position is shared).
+    // Only private caller scratch is admissible; a failing read may dirty it.
+    // No pathname payload reopen, fallback, partial count or asynchronous I/O.
+    void require_held_source_current() const;
+    [[nodiscard]] std::size_t exact_read_at(std::uint64_t offset, std::span<std::uint8_t> scratch) const;
 
   private:
     friend PinnedSourceFile pin_source_file(const std::filesystem::path& path);
