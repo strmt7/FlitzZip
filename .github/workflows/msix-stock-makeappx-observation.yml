@@ -295,7 +295,7 @@ jobs:
                               try {
                                   $display = $entry.GetValue('DisplayName',$null,$RegistryLiteral)
                                   if ($display -isnot [string] -or
-                                      $display -cne 'Windows Software Development Kit') { continue }
+                                      $display -cne 'Windows SDK') { continue }
                                   $matchingNameCount++
                                   $ver = $entry.GetValue('DisplayVersion',$null,$RegistryLiteral)
                                   if ($ver -isnot [string] -or $ver -cne $SdkDisplay) { continue }
@@ -449,8 +449,8 @@ jobs:
                   [Environment]::OSVersion.Version.Build -eq 26100)
               $script:Image = [ordered]@{ os=$env:ImageOS; version=$env:ImageVersion; build=26100 }
               $self = [Diagnostics.Process]::GetCurrentProcess()
-              try { $image = $self.MainModule.FileName } finally { $self.Dispose() }
-              Require ($image -ieq 'C:\Program Files\PowerShell\7\pwsh.exe' -and
+              try { $engineImage = $self.MainModule.FileName } finally { $self.Dispose() }
+              Require ($engineImage -ieq 'C:\Program Files\PowerShell\7\pwsh.exe' -and
                   [System.Management.Automation.PSObject].Assembly.Location -ieq
                       'C:\Program Files\PowerShell\7\System.Management.Automation.dll')
               $script:Phase = 'stock-identity-helper'
