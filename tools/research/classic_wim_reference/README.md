@@ -48,3 +48,18 @@ stage/publication tests are prospective at this source boundary; no native extra
 commercial title or product-backend transition follows from the portable result.
 
 No external source, runtime, installer, model, corpus or new dependency is required to exercise these structural fixtures. Technical format sources are documented in the headers. First-published owner-owned original expression is scoped only by the separate notice in [LICENSING.md](../../../LICENSING.md). Existing repository/application licenses, independent grants, production methods and release policy are unchanged.
+
+Two separate original private inventory profiles retain the existing single-image raw reader.
+The ordinary-attribute inventory accepts the finite ordinary attribute vocabulary and keeps the
+exact value; it does not restore attributes. The existing ASCII and Unicode data-binding paths
+refuse that distinct profile before output. The private multi-image census verifies the complete
+metadata slate and one global reference count for shared data resources before data proof.
+It does not provide image-name selection, XML mapping, extraction, security-descriptor application,
+or a new product/default route. The existing single-image wrapper retains its immediate closure.
+
+The selected combined source passed fresh strict and ASan/UBSan tests with twelve direct natural
+successes, two test translation units per profile, 54 ordered project dependency observations,
+and exact repeated markers. The attribute fixture checks 64 ordinary values and 16,357 rejected
+attribute rows; the multi-image fixture checks four positives and 43 refusals, including 42 before
+data proof. These are bounded original research fixtures, not a native Windows, authentic image,
+general WIM/ESD, restoration, shipping, or commercial-rights qualification.
