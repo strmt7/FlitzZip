@@ -902,3 +902,15 @@ stock identity and a strict metadata result do not establish technical or legal 
 Only the newly authored copyrightable original explanations in
 `docs/security-reviews/semgrep-native-git-sha1-compatibility.md` and the corresponding three new individually scoped review entries are designated under
 `LICENSES/Flitz-Noncommercial-1.0.txt`, to the extent the project owner holds the applicable rights. This notice preserves all previous text, grants, scanner rules and reports, and third-party rights; it does not claim ownership of Git, Semgrep, their rules or other upstream expression. The review records distinguish native Git-format identity from independent SHA-256 integrity checks, retain raw findings, do not dismiss alerts or suppress scanning, and confer no package, product or Store qualification or authority.
+
+### Original root-only nominal ACL metadata diagnostic
+
+Only newly authored, copyrightable original expression owned by Efstratios Mitridis in the
+new `.github/workflows/wim-original-only-cpp-cc0b-root-acl.yml` workflow, including its
+root-only finite raw ACL classification, repeated nominal observations and synthetic controls,
+is designated under `LICENSES/Flitz-Noncommercial-1.0.txt`, to the extent the project owner
+holds the applicable rights. Existing source and grants, Microsoft compiler/SDK/runtime and
+hosted image terms, and the underlying Windows and .NET interfaces remain unaffected.
+The separate diagnostic does not relax the earlier strict protection gate, observe child
+or file bodies, establish native identity or effective access, invoke a compiler or loader,
+or establish technical, commercial, signing or Store package authority.
