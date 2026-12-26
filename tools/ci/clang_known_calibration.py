@@ -516,8 +516,8 @@ def command(args, work, env, label, deadline):
 
 
 PULSE_REPO = "strmt7/FlitzZip"
-PULSE_BEFORE = "cc2f44388d913590565d391b4ee4cb5125b070bc"
-PULSE_BEFORE_TREE = "8c1dadb6de647d3b969798e2d01dee68ad0afcb6"
+PULSE_BEFORE = "f44c7350904c9cdc1449f94e664b984fa1f3cc83"
+PULSE_BEFORE_TREE = "36864d6bc15bf42f78e85807cf3efccd7aa49629"
 PULSE_PATHS = (
     ".github/workflows/clang-zip-linux-cpu.yml",
     "tools/ci/clang_known_calibration.py",

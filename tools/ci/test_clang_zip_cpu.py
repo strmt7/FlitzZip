@@ -87,7 +87,9 @@ class ZipClangCpuAdmissionTests(unittest.TestCase):
             "RUNNER_OS": "Linux", "RUNNER_ARCH": "X64", "GITHUB_REPOSITORY": calibration.PULSE_REPO,
             "GITHUB_REF": "refs/heads/main", "GITHUB_ACTOR": "strmt7", "GITHUB_TRIGGERING_ACTOR": "strmt7",
             "GITHUB_JOB": "qualify-linux-cpu", "GITHUB_RUN_ATTEMPT": "1",
-            "GITHUB_WORKFLOW_REF": calibration.PULSE_REPO + "/.github/workflows/clang-zip-linux-cpu.yml@refs/heads/main",
+            "GITHUB_WORKFLOW_REF": (
+                calibration.PULSE_REPO + "/.github/workflows/clang-zip-linux-cpu.yml@refs/heads/main"
+            ),
             "FLITZ_CALIBRATION_PUBLIC": "public:false", "ANALYSIS_SELECTION": "off",
             "GITHUB_SHA": head, "GITHUB_WORKFLOW_SHA": head, "EXPECTED_HEAD": head,
         }
@@ -101,6 +103,51 @@ class ZipClangCpuAdmissionTests(unittest.TestCase):
         ):
             with self.subTest(key=key), self.assertRaises(calibration.CalibrationHold):
                 calibration.pulse_context({**env, key: value}, head)
+
+    def test_exact_configure_hold_diagnostics_are_closed(self):
+        for out, err, want in (
+            (b"", b"The compiler is not able to compile a simple test program", "compiler-probe"),
+            (b"Could NOT find private synthetic detail", b"", "package-not-found"),
+            (b"", b"Could NOT find X\\nCMake Error: Bundled Zstandard runtime package", "multiple-known-signatures"),
+            (b"", b"CMake Error at private synthetic path", "cmake-error"),
+            (b"private synthetic detail", b"", "unclassified"),
+            ("not bytes", b"", "UNASSESSED"),
+        ):
+            with self.subTest(want=want):
+                self.assertEqual(actor.configure_diagnostic(out, err), want)
+        with (
+            mock.patch.object(actor, "PHASE", "configure"),
+            mock.patch.object(actor, "CONFIGURE_PREDICATE", None),
+            mock.patch.object(actor, "CONFIGURE_ITEM", -1),
+            mock.patch.object(actor, "CONFIGURE_RC", 1),
+            mock.patch.object(actor, "CONFIGURE_DIAGNOSTIC", "compiler-probe"),
+        ):
+            actor.configure_checkpoint("configure-exit")
+            marker = actor.configure_hold_marker(ValueError("actual selected generator"))
+            self.assertEqual(
+                marker,
+                "CLANG_ZIP_CPU state=HOLD phase=configure repository_coverage=UNASSESSED "
+                "predicate=configure-exit item=-1 direct_rc=1 diagnostic=compiler-probe "
+                "reason=actual-selected-generator",
+            )
+            actor.configure_checkpoint("generated-digest", 17)
+            marker = actor.configure_hold_marker(ValueError("private synthetic detail"))
+            self.assertIn("predicate=generated-digest item=17", marker)
+            self.assertNotIn("private synthetic detail", marker)
+            self.assertIn("reason=contract-or-shape", marker)
+            for label, item in (("foreign", -1), ("generated-read", True), ("generated-read", 18)):
+                with self.assertRaises(ValueError):
+                    actor.configure_checkpoint(label, item)
+            with mock.patch.object(actor, "CONFIGURE_DIAGNOSTIC", "private synthetic detail"):
+                marker = actor.configure_hold_marker(OSError("secret"))
+                self.assertIn("diagnostic=UNASSESSED", marker)
+                self.assertIn("reason=os-error", marker)
+                self.assertNotIn("secret", marker)
+        with mock.patch.object(actor, "PHASE", "analysis"):
+            self.assertEqual(
+                actor.configure_hold_marker(ValueError("private synthetic detail")),
+                "CLANG_ZIP_CPU state=HOLD phase=analysis repository_coverage=UNASSESSED",
+            )
 
     def test_exact_native_tree_and_material_roster(self):
         tree = actor.git_tree(self.row("src/a.cpp") + self.row("README.md") + self.row("cmake/x.cmake"))

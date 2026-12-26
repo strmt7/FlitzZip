@@ -39,6 +39,204 @@ ROOTS = {"src", "tests", "include", "third_party", "cmake", "fuzz"}
 GIT = Path("/usr/bin/git")
 GCC_ROOTS = (Path("/usr/include"), Path("/usr/lib/gcc/x86_64-linux-gnu"))
 PHASE = "host"
+CONFIGURE_PREDICATES = (
+    "build-absent",
+    "build-create",
+    "file-api-query-directory",
+    "file-api-query-codemodel",
+    "file-api-query-toolchains",
+    "configure-direct",
+    "configure-exit",
+    "generated-directory",
+    "generated-roster",
+    "generated-read",
+    "generated-digest",
+    "configuration-capture",
+    "configuration-graph",
+    "project-pin-join",
+    "configured-source-closure",
+    "configuration-receipt",
+)
+CONFIGURE_CLOSED_REASONS = (
+    "CMake actor changed",
+    "CMake path",
+    "FileAPI schema",
+    "absolute path spelling",
+    "actor identity",
+    "actual CMake version",
+    "actual object identity shape",
+    "actual output field",
+    "actual reply descriptor",
+    "actual selected CMake actor",
+    "actual selected generator",
+    "aggregate configuration extent",
+    "approved CMake role",
+    "argument list",
+    "argument syntax",
+    "argv closure",
+    "array extent",
+    "canonical absolute path",
+    "canonical path",
+    "closed compiler roster",
+    "closed reply filename",
+    "closed target count",
+    "codemodel roots",
+    "command syntax",
+    "command tokenization",
+    "compile directory",
+    "compile identity",
+    "compile row census",
+    "compile source index",
+    "compiled checked-out source",
+    "compiler identity field",
+    "compiler language",
+    "compiler profile",
+    "compiler role",
+    "compiler roles",
+    "complete selected admission",
+    "complete target reply roster",
+    "complete target/source census",
+    "configuration profile",
+    "configuration read refused",
+    "configuration role changed",
+    "database extent",
+    "database grammar",
+    "database roster count",
+    "database row",
+    "dependency argument",
+    "dependency output role",
+    "duplicate JSON key",
+    "duplicate expected output",
+    "duplicate target file",
+    "duplicate target/source role",
+    "empty compile group",
+    "exact FileAPI requests",
+    "exact JSON extent",
+    "exact ZIP configured quoted macro role",
+    "exact ZIP separately admitted generated encoder source",
+    "exact configured machine flags",
+    "exact object descriptor join",
+    "exact staged compiler",
+    "expected role",
+    "expected roster",
+    "external approved actor shape",
+    "extra input operand",
+    "fixed process retirement HOLD",
+    "fixed process timeout HOLD",
+    "include argument",
+    "include role",
+    "include roster",
+    "incomplete selected coverage",
+    "index producer path",
+    "index roster changed",
+    "index shape",
+    "language standard mismatch",
+    "machine flag role",
+    "macro argument",
+    "macro spelling",
+    "matched source group",
+    "name",
+    "no missing CMake compiled role",
+    "no redirected configuration role",
+    "object argument",
+    "object role",
+    "object target ownership",
+    "one actual configuration",
+    "one actual current FileAPI index",
+    "ordinary directory",
+    "output identity",
+    "path field",
+    "path spelling",
+    "regular bounded reply",
+    "relative CMake role",
+    "relative path spelling",
+    "role fields",
+    "role mismatch",
+    "selected config",
+    "selected ordinary ZIP build role",
+    "source language",
+    "source operand",
+    "source role",
+    "stable exact reply bytes",
+    "stage root roles",
+    "standard role",
+    "subject shape",
+    "target descriptor",
+    "target identity",
+    "target path roles",
+    "target root",
+    "unapproved include",
+    "unique bounded configuration role",
+    "unique object identity",
+    "unique target",
+    "unmatched compile group",
+    "unsupported compile language",
+    "unsupported compiler argument",
+)
+CONFIGURE_DIAGNOSTIC_SIGNATURES = (
+    ("compiler-probe", b"is not able to compile a simple test program"),
+    ("package-not-found", b"Could NOT find"),
+    ("package-config-not-found", b"Could not find a package configuration file"),
+    ("zstd-pinned-runtime", b"Bundled Zstandard runtime package"),
+    ("zstd-pinned-source", b"Pinned Zstandard source was not found"),
+    ("wim-pinned-runtime", b"Bundled wimlib runtime"),
+    ("license-manifest", b"License manifest must have nonempty notices"),
+    ("license-source", b"Invalid or missing license source"),
+    ("msi-identity", b"FLITZZIP_MSI_PRODUCT_IDENTITY must contain only"),
+)
+CONFIGURE_PREDICATE = None
+CONFIGURE_ITEM = -1
+CONFIGURE_RC = None
+CONFIGURE_DIAGNOSTIC = "UNASSESSED"
+
+
+def configure_checkpoint(label, item=-1):
+    global CONFIGURE_PREDICATE, CONFIGURE_ITEM
+    if PHASE != "configure":
+        return
+    need(type(label) is str and label in CONFIGURE_PREDICATES)
+    need(type(item) is int and -1 <= item < 18)
+    CONFIGURE_PREDICATE, CONFIGURE_ITEM = label, item
+
+
+def configure_diagnostic(out, err):
+    # Presence of exact fixed strings only, never raw lines, paths or values.
+    if type(out) is not bytes or type(err) is not bytes or max(len(out), len(err)) > MAX_STREAM:
+        return "UNASSESSED"
+    observed = [role for role, marker in CONFIGURE_DIAGNOSTIC_SIGNATURES if marker in out or marker in err]
+    if len(observed) > 1:
+        return "multiple-known-signatures"
+    if observed:
+        return observed[0]
+    return "cmake-error" if b"CMake Error" in out or b"CMake Error" in err else "unclassified"
+
+
+def configure_hold_marker(error):
+    base = f"CLANG_ZIP_CPU state=HOLD phase={PHASE} repository_coverage=UNASSESSED"
+    if PHASE != "configure":
+        return base
+    predicate = CONFIGURE_PREDICATE if CONFIGURE_PREDICATE in CONFIGURE_PREDICATES else "unclassified"
+    item = CONFIGURE_ITEM if type(CONFIGURE_ITEM) is int and -1 <= CONFIGURE_ITEM < 18 else -1
+    rc = str(CONFIGURE_RC) if type(CONFIGURE_RC) is int and -255 <= CONFIGURE_RC <= 255 else "UNASSESSED"
+    signatures = {role for role, _ in CONFIGURE_DIAGNOSTIC_SIGNATURES}
+    allowed = signatures | {"UNASSESSED", "multiple-known-signatures", "cmake-error", "unclassified"}
+    diagnostic = (
+        CONFIGURE_DIAGNOSTIC
+        if type(CONFIGURE_DIAGNOSTIC) is str and CONFIGURE_DIAGNOSTIC in allowed
+        else "UNASSESSED"
+    )
+    reason = "contract-or-shape"
+    if type(error) is ValueError and len(error.args) == 1 and type(error.args[0]) is str:
+        value = error.args[0]
+        if value in CONFIGURE_CLOSED_REASONS:
+            reason = value.lower().replace(" ", "-").replace("/", "-")
+    elif isinstance(error, PermissionError):
+        reason = "permission"
+    elif isinstance(error, (TimeoutError, subprocess.TimeoutExpired)):
+        reason = "timeout"
+    elif isinstance(error, OSError):
+        reason = "os-error"
+    return f"{base} predicate={predicate} item={item} direct_rc={rc} diagnostic={diagnostic} reason={reason}"
 
 
 def need(ok):
@@ -451,13 +649,17 @@ GENERATED_SHA = {
 
 def generated_snapshot(src, build):
     directory = build / "lzma-sdk-26.06-encoder/C"
+    configure_checkpoint("generated-directory")
     need(directory.resolve(strict=True) == directory and directory.is_dir())
+    configure_checkpoint("generated-roster")
     need({p.name for p in directory.iterdir()} == set(GENERATED_SHA))
     rows = {}
-    for name, expected in GENERATED_SHA.items():
+    for ordinal, (name, expected) in enumerate(GENERATED_SHA.items()):
         path = directory / name
+        configure_checkpoint("generated-read", ordinal)
         raw, state = read_role(path, 2 * MIB)
         actual = identity(raw)
+        configure_checkpoint("generated-digest", ordinal)
         need(actual["sha256"] == expected)
         rows[path.relative_to(src).as_posix()] = {"checkout": actual, "stamp": list(state)}
     return rows
@@ -651,7 +853,7 @@ def analyze_all(configuration, reports, source, generated, llvm_root, llvm_files
 
 
 def main():
-    global PHASE
+    global PHASE, CONFIGURE_RC, CONFIGURE_DIAGNOSTIC
     PHASE = "host"
     need(
         sys.flags.isolated
@@ -767,12 +969,21 @@ def main():
     cmake_version, out, err = direct([cmake, "--version"], work, child_env, work / "cmake-version", 20)
     need(cmake_version["rc"] == 0 and not err and out.splitlines()[0] == b"cmake version 4.5.2")
     PHASE = "configure"
+    CONFIGURE_RC = None
+    CONFIGURE_DIAGNOSTIC = "UNASSESSED"
     build = src / "build-portable"
+    configure_checkpoint("build-absent")
     need(not os.path.lexists(build))
+    configure_checkpoint("build-create")
     build.mkdir(mode=0o700)
     query = build / ".cmake/api/v1/query"
+    configure_checkpoint("file-api-query-directory")
     query.mkdir(mode=0o700, parents=True)
-    for name in ("codemodel-v2", "toolchains-v1"):
+    for name, predicate in (
+        ("codemodel-v2", "file-api-query-codemodel"),
+        ("toolchains-v1", "file-api-query-toolchains"),
+    ):
+        configure_checkpoint(predicate)
         write(query / name, b"")
     config = [
         cmake,
@@ -795,7 +1006,13 @@ def main():
         "-DFLITZZIP_BUILD_FUZZERS=OFF",
         "-DFLITZZIP_MSI_PRODUCT_IDENTITY=clang-analysis-" + head[:12],
     ]
+    configure_checkpoint("configure-direct")
     row, out, err = direct(config, work, child_env, work / "configure", 240)
+    configure_checkpoint("configure-exit")
+    if type(row.get("rc")) is int and -255 <= row["rc"] <= 255 and row.get("retired") is True:
+        CONFIGURE_RC = row["rc"]
+        if CONFIGURE_RC != 0:
+            CONFIGURE_DIAGNOSTIC = configure_diagnostic(out, err)
     need(row["rc"] == 0)
     generated = generated_snapshot(src, build)
     profile = {
@@ -807,11 +1024,16 @@ def main():
         "generator": "Unix Makefiles",
         "configuration": "Release",
     }
+    configure_checkpoint("configuration-capture")
     configuration = capture.capture(profile, cmake_actor, guard, roster)
+    configure_checkpoint("configuration-graph")
     graph = configuration["configuration"]
+    configure_checkpoint("project-pin-join")
     project = project_pins(before, generated)
+    configure_checkpoint("configured-source-closure")
     unique_sources = {Path(row["source"]).relative_to(src).as_posix() for row in graph["admission"]["rows"]}
     need(unique_sources <= set(project) and all(name in unique_sources for name in generated if name.endswith(".c")))
+    configure_checkpoint("configuration-receipt")
     config_receipt = save(
         work / "private-configuration.json",
         {
@@ -893,6 +1115,6 @@ def main():
 if __name__ == "__main__":
     try:
         raise SystemExit(main())
-    except (OSError, ValueError, RuntimeError, TypeError, KeyError, UnicodeError, subprocess.SubprocessError):
-        print(f"CLANG_ZIP_CPU state=HOLD phase={PHASE} repository_coverage=UNASSESSED", flush=True)
+    except (OSError, ValueError, RuntimeError, TypeError, KeyError, UnicodeError, subprocess.SubprocessError) as error:
+        print(configure_hold_marker(error), flush=True)
         raise SystemExit(78) from None
