@@ -62,6 +62,54 @@ PHASES = frozenset(
 )
 PHASE = "startup"
 ROLE_ORDINAL = -1
+ROLE_REGION = "none"
+ROLE_PREDICATE = "none"
+FIXED_PHASES = frozenset({"fixed-tool-roles", "fixed-header-roles", "fixed-link-roles"})
+ROLE_REGIONS = frozenset({"body", "aggregate", "package", "row"})
+ROLE_PREDICATES = frozenset(
+    {
+        "body-canonical-regular",
+        "body-exact-mode",
+        "body-hash-init",
+        "body-held-final",
+        "body-held-initial",
+        "body-lstat",
+        "body-open",
+        "body-owner-link-mode-extent",
+        "body-path-repeat",
+        "body-read",
+        "body-read-extent",
+        "elf-dynamic-geometry",
+        "elf-dynamic-table",
+        "elf-dynamic-terminator",
+        "elf-header",
+        "elf-interpreter",
+        "elf-load-segment",
+        "elf-loader-extension",
+        "elf-needed",
+        "elf-program-table",
+        "elf-segment-record",
+        "elf-shared-interpreter",
+        "elf-soname",
+        "elf-string-mapping",
+        "elf-string-table",
+        "package-association",
+        "package-declared-role",
+        "package-list-exact-role",
+        "package-list-parse",
+        "package-status-join",
+        "parent-canonical",
+        "parent-protected",
+        "role-archive",
+        "role-nonempty",
+        "role-object",
+        "role-owner-exec",
+        "role-path",
+        "role-record",
+        "role-text",
+        "role-total",
+    }
+)
 STICKY_FORBIDDEN = False
 FORBIDDEN_EVENTS = frozenset(
     {
@@ -184,6 +232,12 @@ def need(ok):
         raise Hold()
 
 
+def role_step(label):
+    global ROLE_PREDICATE
+    if PHASE in FIXED_PHASES:
+        ROLE_PREDICATE = label
+
+
 def audit(event, args):
     global STICKY_FORBIDDEN
     forbidden = event in FORBIDDEN_EVENTS or event.startswith(("socket.", "ctypes."))
@@ -234,35 +288,48 @@ def same_dir(path, uid, mode):
 
 
 def protected_parent(path):
+    role_step("parent-canonical")
     need(path.is_absolute() and path.resolve(strict=True) == path)
     for parent in (path, *path.parents):
+        role_step("parent-protected")
         row = parent.lstat()
         need(stat.S_ISDIR(row.st_mode) and row.st_uid == 0 and not row.st_mode & 0o7022)
 
 
 def held(path, owner, cap, deadline, mode=None, collect=False):
+    role_step("body-lstat")
     row = path.lstat()
+    role_step("body-canonical-regular")
     need(path.is_absolute() and path.resolve(strict=True) == path and stat.S_ISREG(row.st_mode))
+    role_step("body-owner-link-mode-extent")
     need(row.st_uid == owner and row.st_nlink == 1 and not row.st_mode & 0o7022 and 0 <= row.st_size <= cap)
     if mode is not None:
+        role_step("body-exact-mode")
         need(stat.S_IMODE(row.st_mode) == mode)
+    role_step("body-hash-init")
     digest = hashlib.sha256()
     parts = []
     count = 0
+    role_step("body-open")
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
     with os.fdopen(fd, "rb") as stream:
+        role_step("body-held-initial")
         need(mark(os.fstat(stream.fileno())) == mark(row))
         while True:
+            role_step("body-read")
             need(time.monotonic() < deadline)
             data = stream.read(min(MIB, row.st_size + 1 - count))
             if not data:
                 break
             count += len(data)
+            role_step("body-read-extent")
             need(count <= row.st_size)
             digest.update(data)
             if collect:
                 parts.append(data)
+        role_step("body-held-final")
         need(count == row.st_size and mark(os.fstat(stream.fileno())) == mark(row))
+    role_step("body-path-repeat")
     need(mark(path.lstat()) == mark(row))
     return (mark(row), digest.hexdigest()), b"".join(parts) if collect else None
 
@@ -410,9 +477,11 @@ def package_file_list(package, deadline):
     plain = PKG_INFO / (package + ".list")
     arch = PKG_INFO / (package + ":amd64.list")
     protected_parent(PKG_INFO)
+    role_step("package-list-exact-role")
     names = [path for path in (plain, arch) if os.path.lexists(path)]
     need(len(names) == 1)
     row, raw = root_body(names[0], BODY_CAP, deadline)
+    role_step("package-list-parse")
     return names[0], row, parse_package_file_list(raw)
 
 
@@ -446,11 +515,14 @@ def cstring(raw, start):
 
 
 def dynamic_elf(raw, expected_kind, soname=None):
+    role_step("elf-header")
     kind, _machine, _version, _entry, phoff, _shoff, _flags, _ehsize, phentsize, phnum, *_ = elf_header(raw)
+    role_step("elf-program-table")
     need(kind in (2, 3) and phentsize == 56 and 1 <= phnum <= 64)
     span(raw, phoff, phnum * phentsize)
     loads, dynamic, interp = [], [], []
     for index in range(phnum):
+        role_step("elf-segment-record")
         typ, flags, offset, virtual, _physical, filesz, memsz, _align = struct.unpack_from(
             "<IIQQQQQQ",
             raw,
@@ -458,38 +530,49 @@ def dynamic_elf(raw, expected_kind, soname=None):
         )
         span(raw, offset, filesz)
         if typ == 1:
+            role_step("elf-load-segment")
             need(filesz <= memsz and not (flags & 2 and flags & 1))
             loads.append((offset, virtual, filesz))
         elif typ == 2:
             dynamic.append((offset, filesz))
         elif typ == 3:
             interp.append(span(raw, offset, filesz))
+    role_step("elf-dynamic-geometry")
     need(loads and len(dynamic) == 1)
     if expected_kind == "exec":
+        role_step("elf-interpreter")
         need(interp == [b"/lib64/ld-linux-x86-64.so.2\0"])
     else:
+        role_step("elf-shared-interpreter")
         need(not interp and kind == 3)
+    role_step("elf-dynamic-table")
     offset, extent = dynamic[0]
     need(extent % 16 == 0 and 1 <= extent // 16 <= DYNAMIC_CAP)
     rows = [struct.unpack_from("<qQ", raw, offset + index * 16) for index in range(extent // 16)]
     nulls = [index for index, row in enumerate(rows) if row[0] == 0]
+    role_step("elf-dynamic-terminator")
     need(nulls and all(row == (0, 0) for row in rows[nulls[0] :]))
     rows = rows[: nulls[0]]
     # No RPATH/RUNPATH/AUDIT/DEPAUDIT/AUXILIARY/FILTER or DT_CONFIG loader extension.
     forbidden = {15, 29, 0x6FFFFEFA, 0x6FFFFEFB, 0x6FFFFEFC, 0x7FFFFFFD, 0x7FFFFFFF}
+    role_step("elf-loader-extension")
     need(not any(tag in forbidden for tag, _ in rows))
     locs = [value for tag, value in rows if tag == 5]
     sizes = [value for tag, value in rows if tag == 10]
+    role_step("elf-string-table")
     need(len(locs) == len(sizes) == 1 and 1 <= sizes[0] <= BODY_CAP)
     candidates = [
         offset + locs[0] - virtual
         for offset, virtual, filesz in loads
         if virtual <= locs[0] and sizes[0] <= filesz - (locs[0] - virtual)
     ]
+    role_step("elf-string-mapping")
     need(len(candidates) == 1)
     strings = span(raw, candidates[0], sizes[0])
+    role_step("elf-needed")
     needed = tuple(cstring(strings, value) for tag, value in rows if tag == 1)
     need(len(needed) <= 32 and len(needed) == len(set(needed)))
+    role_step("elf-soname")
     names = tuple(cstring(strings, value) for tag, value in rows if tag == 14)
     need(len(names) <= 1)
     if soname is not None:
@@ -527,18 +610,23 @@ def alias_path(name):
 
 def ordinary_role(path, kind, deadline):
     row, raw = root_body(path, ROLE_CAP, deadline)
+    role_step("role-nonempty")
     need(row[0][6] > 0 and raw)
     if kind == "exec":
+        role_step("role-owner-exec")
         need(bool(row[0][2] & 0o100))
         return row, dynamic_elf(raw, kind)
     if kind == "shared":
         return row, dynamic_elf(raw, kind)
     if kind == "object":
+        role_step("role-object")
         hdr = elf_header(raw)
         need(hdr[0] == 1 and hdr[9] == 0)
     elif kind == "archive":
+        role_step("role-archive")
         need(raw.startswith(b"!<arch>\n"))
     else:
+        role_step("role-text")
         need(kind in {"header", "script"} and b"\0" not in raw and len(raw) <= MIB)
     return row, ()
 
@@ -568,14 +656,16 @@ def exact_loader_alias():
 
 
 def package_association(path, package, status, lists, deadline):
+    role_step("package-status-join")
     need(package in status)
     if package not in lists:
         lists[package] = package_file_list(package, deadline)
+    role_step("package-declared-role")
     return declared(path, lists[package][2])
 
 
 def fixed_roles(deadline, packages, lists):
-    global PHASE, ROLE_ORDINAL
+    global PHASE, ROLE_ORDINAL, ROLE_REGION
     rows, needed, total = [], set(), 0
     for group, phase in (
         (TOOL_ROLES, "fixed-tool-roles"),
@@ -585,11 +675,19 @@ def fixed_roles(deadline, packages, lists):
         PHASE = phase
         for _label, pathname, kind, package in group:
             ROLE_ORDINAL = len(rows)
+            ROLE_REGION = "body"
+            role_step("role-path")
             path = Path(pathname)
             value, edges = ordinary_role(path, kind, deadline)
+            ROLE_REGION = "aggregate"
+            role_step("role-total")
             total += value[0][6]
             need(total <= TOTAL_CAP)
+            ROLE_REGION = "package"
+            role_step("package-association")
             need(package_association(path, package, packages, lists, deadline))
+            ROLE_REGION = "row"
+            role_step("role-record")
             rows.append((path, value, tuple(edges)))
             needed.update(edges)
             if kind == "exec":
@@ -752,6 +850,10 @@ def main():
                     "state": "HOLD",
                     "phase": label,
                     "role_ordinal": ROLE_ORDINAL,
+                    "role_region": ROLE_REGION if label in FIXED_PHASES and ROLE_REGION in ROLE_REGIONS else "none",
+                    "role_predicate": (
+                        ROLE_PREDICATE if label in FIXED_PHASES and ROLE_PREDICATE in ROLE_PREDICATES else "none"
+                    ),
                     "compiler_execution": "NO",
                     "probe_execution": "NO",
                     "supplier_execution": "NO",
