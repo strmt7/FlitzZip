@@ -1,8 +1,10 @@
 """Original ZIP CPU material and stock archive admission source-only controls."""
 
 import hashlib
+import io
 import os
 import sys
+import tarfile
 import tempfile
 import unittest
 from contextlib import contextmanager
@@ -238,3 +240,89 @@ class ZipClangCpuAdmissionTests(unittest.TestCase):
                 publisher.download_with_retry(url, dest, size, malformed)
             opener.assert_not_called()
             self.assertFalse(dest.exists())
+
+    def test_exact_gh_extract_closed_predicates(self):
+        prefix = "gh_2.108.0_linux_amd64"
+        elf = bytearray(64)
+        elf[:6] = b"\x7fELF\x02\x01"
+        elf[18:20] = (62).to_bytes(2, "little")
+        notice = b"authored synthetic notice only\n"
+
+        def archive(path, entries):
+            with tarfile.open(path, "w:gz") as out:
+                for name, body, mode in entries:
+                    row = tarfile.TarInfo(name)
+                    row.size = len(body)
+                    row.mode = mode
+                    out.addfile(row, io.BytesIO(body))
+
+        good = [(prefix + "/bin/gh", bytes(elf), 0o755), (prefix + "/LICENSE", notice, 0o644)]
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve(strict=True)
+            selected = root / "good"
+            selected.mkdir()
+            source = root / "good.tar.gz"
+            archive(source, good)
+            actor_path, roles = calibration.extract_gh(publisher, source, selected)
+            self.assertEqual(actor_path.read_bytes(), elf)
+            self.assertEqual((selected / "gh-LICENSE").read_bytes(), notice)
+            self.assertEqual(roles["gh"]["sha256"], hashlib.sha256(elf).hexdigest())
+            self.assertEqual(calibration.CURRENT_GH_PREDICATE, "actor-elf")
+
+            cases = (
+                ("leading", [("/not-admitted", b"x", 0o644)], "archive-name-leading", "member-name"),
+                ("duplicate", [*good, good[0]], "verifier-tar-role", "member-role"),
+                ("mode", [(good[0][0], good[0][1], 0o4755), good[1]], "copy-mode", "member-copy"),
+                ("missing", [good[0]], "verifier-role-census", "role-census"),
+                ("elf", [(good[0][0], b"x" * 64, 0o755), good[1]], "verifier-elf64-x86", "actor-elf"),
+            )
+            for tag, rows, reason, predicate in cases:
+                with self.subTest(tag=tag):
+                    target = root / tag
+                    target.mkdir()
+                    candidate = root / (tag + ".tar.gz")
+                    archive(candidate, rows)
+                    with self.assertRaises(calibration.CalibrationHold) as held:
+                        calibration.extract_gh(publisher, candidate, target)
+                    marker = calibration.hold_marker("gh-extract", held.exception)
+                    self.assertTrue(marker.endswith("reason=" + reason + " predicate=" + predicate))
+                    self.assertNotIn(str(root), marker)
+
+            for text, reason in (
+                (None, "archive-name-type"),
+                ("", "archive-name-extent"),
+                ("p/../x", "archive-name-parent"),
+                ("p/a:b", "archive-name-forbidden"),
+            ):
+                with self.subTest(reason=reason), self.assertRaises(publisher.PublisherArchiveHold) as held:
+                    publisher.archive_name(text)
+                self.assertEqual(held.exception.args, (reason,))
+            for tag, data, size, mode, reason in (
+                ("extent", b"x", -1, 0o644, "copy-extent"),
+                ("read", b"", 1, 0o644, "copy-read"),
+                ("tail", b"xx", 1, 0o644, "copy-tail"),
+            ):
+                with self.subTest(tag=tag), self.assertRaises(publisher.PublisherArchiveHold) as held:
+                    publisher.copy_exact(io.BytesIO(data), root / ("direct-" + tag), size, mode)
+                self.assertEqual(held.exception.args, (reason,))
+            alias = root / "alias"
+            alias.symlink_to(selected, target_is_directory=True)
+            with self.assertRaises(publisher.PublisherArchiveHold) as held:
+                publisher.copy_exact(io.BytesIO(b"x"), alias / "new", 1, 0o644)
+            self.assertEqual(held.exception.args, ("copy-parent",))
+            with (
+                mock.patch.object(calibration.tarfile, "open", side_effect=ValueError("private synthetic detail")),
+                self.assertRaises(ValueError) as held,
+            ):
+                calibration.extract_gh(publisher, source, selected)
+            marker = calibration.hold_marker("gh-extract", held.exception)
+            self.assertTrue(marker.endswith("reason=shape-or-stock-guard predicate=tar-open"))
+            self.assertNotIn("private synthetic detail", marker)
+            with (
+                mock.patch.object(
+                    publisher, "archive_name", side_effect=publisher.PublisherArchiveHold("private synthetic detail")
+                ),
+                self.assertRaises(calibration.CalibrationHold) as held,
+            ):
+                calibration.gh_stock_call(publisher, "member-name", prefix)
+            self.assertNotIn("private synthetic detail", calibration.hold_marker("gh-extract", held.exception))
