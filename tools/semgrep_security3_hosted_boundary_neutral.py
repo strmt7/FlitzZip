@@ -51,6 +51,16 @@ PHASE = "startup"
 ABI_OBSERVED = 0
 LANDLOCK_APPLIED = False
 SECCOMP_APPLIED = False
+DIRECT_PREDICATE = "not-entered"
+DIRECT_RETIREMENT = "NOT_ESTABLISHED"
+DIRECT_PREDICATES = frozenset({
+    "not-entered", "parent-boundary", "parent-sigchld", "launch", "pipe-roles", "pidfd", "owned-group",
+    "capture-setup", "capture-read", "capture-deadline", "capture-limit", "capture-dual-eof", "direct-wait",
+    "pipe-retirement", "group-absence-query", "post-owned", "post-dual-eof", "post-group-absence",
+    "post-direct-code", "child-stderr-empty", "child-stdout-final-lf", "child-stdout-one-row",
+    "child-json-decode", "child-canonical", "child-object-type", "unknown",
+})
+DIRECT_RETIREMENTS = frozenset({"NOT_ESTABLISHED", "KNOWN_DIRECT_ONLY", "UNKNOWN", "NATURAL_COMPLETE"})
 
 
 class Hold(ValueError):
@@ -586,6 +596,7 @@ def retire_failed_direct(process, pidfd):
 
 
 def run_child(stage, source_sha, source_size, stock_sha):
+    global DIRECT_PREDICATE, DIRECT_RETIREMENT
     # Only this newly created first-party direct child is authorized. No shell,
     # credentials, proxy, supplier or arbitrary executable / argv.
     env = dict(os.environ)
@@ -599,25 +610,34 @@ def run_child(stage, source_sha, source_size, stock_sha):
     owned = False
     direct = None
     pidfd = None
+    DIRECT_PREDICATE = "parent-boundary"
     boundary()
+    DIRECT_PREDICATE = "parent-sigchld"
     need(signal.getsignal(signal.SIGCHLD) == signal.SIG_DFL)
+    DIRECT_PREDICATE = "launch"
     process = subprocess.Popen(
         command, cwd=stage, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
         stderr=subprocess.PIPE, start_new_session=True, close_fds=True, preexec_fn=constrain_child,
     )
     try:
+        DIRECT_PREDICATE = "pipe-roles"
         need(process.stdout is not None and process.stderr is not None)
+        DIRECT_PREDICATE = "pidfd"
         pidfd = os.pidfd_open(process.pid, 0)
+        DIRECT_PREDICATE = "owned-group"
         owned = os.getpgid(process.pid) == process.pid
         need(owned)
         deadline = time.monotonic() + 45
+        DIRECT_PREDICATE = "capture-setup"
         with selectors.DefaultSelector() as selector:
             for name, stream in (("stdout", process.stdout), ("stderr", process.stderr)):
                 os.set_blocking(stream.fileno(), False)
                 selector.register(stream, selectors.EVENT_READ, name)
+            DIRECT_PREDICATE = "capture-read"
             while selector.get_map() and not failure:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
+                    DIRECT_PREDICATE = "capture-deadline"
                     failure = True
                     break
                 for key, _ in selector.select(min(remaining, 0.25)):
@@ -630,14 +650,21 @@ def run_child(stage, source_sha, source_size, stock_sha):
                         continue
                     target = rows[key.data]
                     if len(data) > 8192 - len(target):
+                        DIRECT_PREDICATE = "capture-limit"
                         failure = True
                         break
                     target.extend(data)
             dual_eof = not selector.get_map()
+        if not failure:
+            DIRECT_PREDICATE = "capture-dual-eof"
         need(not failure and dual_eof)
+        DIRECT_PREDICATE = "direct-wait"
         direct = process.wait(timeout=max(0.1, deadline - time.monotonic()))
+        DIRECT_RETIREMENT = "KNOWN_DIRECT_ONLY"
+        DIRECT_PREDICATE = "pipe-retirement"
     except Exception:
         terminal_known = retire_failed_direct(process, pidfd)
+        DIRECT_RETIREMENT = "KNOWN_DIRECT_ONLY" if terminal_known else "UNKNOWN"
         raise Hold("direct-gate-retired" if terminal_known else "direct-terminal-unknown") from None
     finally:
         if pidfd is not None:
@@ -645,18 +672,27 @@ def run_child(stage, source_sha, source_size, stock_sha):
         for stream in (process.stdout, process.stderr):
             if stream is not None:
                 stream.close()
+    DIRECT_PREDICATE = "group-absence-query"
     try:
         os.killpg(process.pid, 0)
     except ProcessLookupError:
         retired = True
     else:
         retired = False
-    need(owned and dual_eof and retired and direct in (0, 78))
+    DIRECT_PREDICATE = "post-owned"
+    need(owned)
+    DIRECT_PREDICATE = "post-dual-eof"
+    need(dual_eof)
+    DIRECT_PREDICATE = "post-group-absence"
+    need(retired)
+    DIRECT_PREDICATE = "post-direct-code"
+    need(direct in (0, 78))
+    DIRECT_RETIREMENT = "NATURAL_COMPLETE"
     return direct, process.pid, {name: bytes(body) for name, body in rows.items()}
 
 
 def parent(stage, expected_size, expected_sha, root, workspace):
-    global PHASE
+    global PHASE, DIRECT_PREDICATE
     boundary()
     need(root == Path("/home/runner/work/_temp") and root.resolve(strict=True) == root and root.is_dir())
     need(workspace == Path("/home/runner/work/FlitzZip/FlitzZip") and workspace.resolve(strict=True) == workspace)
@@ -692,9 +728,18 @@ def parent(stage, expected_size, expected_sha, root, workspace):
     stock_sha = snapshot_digest(stock)
     PHASE = "direct"
     direct, direct_pid, raw = run_child(stage, expected_sha, expected_size, stock_sha)
-    need(not raw["stderr"] and raw["stdout"].endswith(b"\n") and raw["stdout"].count(b"\n") == 1)
+    DIRECT_PREDICATE = "child-stderr-empty"
+    need(not raw["stderr"])
+    DIRECT_PREDICATE = "child-stdout-final-lf"
+    need(raw["stdout"].endswith(b"\n"))
+    DIRECT_PREDICATE = "child-stdout-one-row"
+    need(raw["stdout"].count(b"\n") == 1)
+    DIRECT_PREDICATE = "child-json-decode"
     result = json.loads(raw["stdout"])
-    need(canonical(result) + b"\n" == raw["stdout"] and type(result) is dict)
+    DIRECT_PREDICATE = "child-canonical"
+    need(canonical(result) + b"\n" == raw["stdout"])
+    DIRECT_PREDICATE = "child-object-type"
+    need(type(result) is dict)
     PHASE = "repeat"
     need(stock_snapshot(deadline) == stock)
     need(held(source_path, os.getuid(), expected_size, deadline, collect=True) == (source, body))
@@ -765,9 +810,15 @@ if __name__ == "__main__":
         raise SystemExit(main())
     except Exception as error:
         reason = error.reason if isinstance(error, Hold) else "unknown"
-        print(canonical({"schema": SCHEMA, "state": "HOLD",
-                         "phase": PHASE if PHASE in PHASES else "unassessed",
-                         "reason": reason if reason in REASONS else "unknown",
-                         "abi_observed": ABI_OBSERVED, "landlock_call_success": LANDLOCK_APPLIED,
-                         "seccomp_call_success": SECCOMP_APPLIED}).decode("ascii"), flush=True)
+        row = {"schema": SCHEMA, "state": "HOLD",
+               "phase": PHASE if PHASE in PHASES else "unassessed",
+               "reason": reason if reason in REASONS else "unknown",
+               "abi_observed": ABI_OBSERVED, "landlock_call_success": LANDLOCK_APPLIED,
+               "seccomp_call_success": SECCOMP_APPLIED}
+        # Only the parent direct phase can emit these closed evidence fields.
+        # A child HOLD and all prior successful output schemas are unchanged.
+        if PHASE == "direct":
+            row["direct_predicate"] = DIRECT_PREDICATE if DIRECT_PREDICATE in DIRECT_PREDICATES else "unknown"
+            row["direct_retirement"] = DIRECT_RETIREMENT if DIRECT_RETIREMENT in DIRECT_RETIREMENTS else "UNKNOWN"
+        print(canonical(row).decode("ascii"), flush=True)
         raise SystemExit(78) from None
