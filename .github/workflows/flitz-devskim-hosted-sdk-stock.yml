@@ -1,0 +1,528 @@
+name: "FlitzZip protected publisher SDK transport stock (no acquisition)"
+
+"on":
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/flitz-devskim-hosted-sdk-stock.yml"
+
+permissions: {}
+
+concurrency:
+  group: flitz-devskim-hosted-sdk-stock-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  sdk-stock:
+    name: "Protected publisher SDK transport stock only"
+    if: >-
+      github.event_name == 'push' &&
+      github.repository == 'strmt7/FlitzZip' &&
+      github.event.repository.private == false &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      github.ref == 'refs/heads/main' &&
+      github.event.before == '63974351814cc2d311d32e0afd417445d2449420' &&
+      github.event.after == github.sha
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Observe stock Python TLS HTTP CA and private stage metadata (no request)
+        shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
+        working-directory: /
+        env:
+          EXPECTED_MAIN: ${{ github.sha }}
+          EXPECTED_PARENT: ${{ github.event.before }}
+          LD_LIBRARY_PATH: ''
+          LD_PRELOAD: ''
+          LD_AUDIT: ''
+          BASH_ENV: ''
+          ENV: ''
+        run: |
+          set -euo pipefail
+          set +x
+          umask 077
+          hold(){ printf 'FLITZ_DEVSKIM_HOSTED_SDK_STOCK_OUTER HOLD phase=%s successor=NO\n' "$1"; exit 78; }
+          [[ -z "$LD_LIBRARY_PATH$LD_PRELOAD$LD_AUDIT$BASH_ENV$ENV" ]] || hold loader
+          unset LD_LIBRARY_PATH LD_PRELOAD LD_AUDIT BASH_ENV ENV PYTHONPATH PYTHONHOME PYTHONUSERBASE SSLKEYLOGFILE
+          lds=("${!LD_@}")
+          (( ${#lds[@]} == 0 )) || hold loader
+          export PATH=/usr/bin:/bin
+          [[ "$ImageOS" == ubuntu26 && "$ImageVersion" == 20261214.36.1 &&
+          "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted && "$RUNNER_OS" == Linux && "$RUNNER_ARCH" == X64 &&
+          "$GITHUB_REPOSITORY" == strmt7/FlitzZip && "$GITHUB_REF" == refs/heads/main &&
+          "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
+          "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/flitz-devskim-hosted-sdk-stock.yml@refs/heads/main &&
+          "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
+          "$EXPECTED_PARENT" == 63974351814cc2d311d32e0afd417445d2449420 ]] || hold provider
+          protected(){
+          local p="$1" u m n
+          [[ "$p" == /usr/* && -f "$p" && ! -L "$p" ]] || hold stock
+          read -r u m n < <(/usr/bin/gnustat -c '%u %a %h' -- "$p") || hold stock
+          [[ "$u" == 0 && "$n" == 1 && "$m" =~ ^[0-7]{3,4}$ ]] && (( (8#$m & 8#7022) == 0 )) || hold stock
+          p="${p%/*}"
+          while :; do
+          [[ -d "$p" && ! -L "$p" ]] || hold stock
+          read -r u m < <(/usr/bin/gnustat -c '%u %a' -- "$p") || hold stock
+          [[ "$u" == 0 && "$m" =~ ^[0-7]{3,4}$ ]] && (( (8#$m & 8#7022) == 0 )) || hold stock
+          [[ "$p" == / ]] && break
+          p="${p%/*}"; [[ -n "$p" ]] || p=/
+          done
+          }
+          for role in gnustat gnureadlink gnurealpath bash gnuenv python3.14; do
+          protected "/usr/bin/$role"
+          [[ -x "/usr/bin/$role" ]] || hold stock
+          done
+          [[ "$(/usr/bin/gnureadlink -- "/proc/$$/exe")" == /usr/bin/bash ]] || hold shell
+          shell_maps(){
+          local a b c d e p q count=0
+          local -A seen=()
+          while IFS=' ' read -r a b c d e p; do
+          (( ++count <= 256 )) || hold maps
+          [[ -z "$p" || "$p" == \[*\] ]] && continue
+          [[ "$p" =~ ^/[A-Za-z0-9._+/-]+$ && ${#p} -le 1024 && "$p" != /usr/lib/dotnet* && "$p" != /usr/share/dotnet* ]] || hold maps
+          q=$(/usr/bin/gnurealpath -- "$p") || hold maps
+          [[ "$q" == /usr/* && "$q" != /usr/lib/dotnet* && "$q" != /usr/share/dotnet* ]] || hold maps
+          if [[ -z "${seen[$q]+x}" ]]; then protected "$q"; seen["$q"]=1; fi
+          done < "/proc/$$/maps"
+          (( ${#seen[@]} >= 2 && ${#seen[@]} <= 64 )) && [[ "${seen[/usr/bin/bash]:-}" == 1 ]] || hold maps
+          }
+          shell_maps
+          rc=0
+          /usr/bin/gnuenv -i PATH=/usr/bin:/bin LANG=C.UTF-8 LC_ALL=C.UTF-8 HOME=/nonexistent TMPDIR=/nonexistent /usr/bin/python3.14 -I -S -B -u - <<'FLITZ_SDK_STOCK' || rc=$?
+          """Fixed publisher SDK transport stock preflight. No request or SDK body."""
+          import errno
+          import fcntl
+          import hashlib
+          import http.client
+          import json
+          import os
+          import re
+          import resource
+          import ssl
+          import stat
+          import sys
+          import time
+          import urllib.parse
+          from pathlib import Path
+
+          MIB=1024**2
+          MAX_BYTES=512*MIB
+          PYTHON=Path("/usr/bin/python3.14")
+          EMPTY_INIT=Path("/usr/lib/python3.14/urllib/__init__.py")
+          DOTNET_ROOTS=(Path("/usr/lib/dotnet"),Path("/usr/share/dotnet"))
+          EMPTY_SHA="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          STOCK_PATH=["/usr/lib/python314.zip","/usr/lib/python3.14","/usr/lib/python3.14/lib-dynload"]
+          CA=Path("/etc/ssl/certs/ca-certificates.crt")
+          CACHE=Path("/etc/ld.so.cache")
+          CONFIG=Path("/etc/ssl/openssl.cnf")
+          BASE=Path("/home/runner/work/_temp")
+          SPECIAL=((CA,2*MIB),(CACHE,MIB),(CONFIG,MIB))
+          HOST="builds.dotnet.microsoft.com"
+          ROLE="dotnet-sdk-10.0.405-linux-x64.tar.gz"
+          REQUEST_PATH="/dotnet/Sdk/10.0.405/"+ROLE
+          EXPECTED=("04194d97c08e371b9a91fa0617ad23dc6b228d3f7c776201c01af1433d569f95f"
+                    "3f30c88c6617c3bbc70f54eb8b4c4333a8b02bdb3ec80fb684dce54e2a37da5")
+          PH="startup"
+          FD_SEEN={}
+          FD_RETIRED={}
+          STICKY=False
+          PROBE=0
+          class Hold(ValueError):
+              """Fixed refusal."""
+
+          def need(ok):
+              if not ok:
+                  raise Hold()
+
+
+          def mark(row):
+              return(
+                  row.st_dev,row.st_ino,row.st_mode,row.st_uid,row.st_gid,row.st_nlink,
+                  row.st_size,row.st_mtime_ns,row.st_ctime_ns,
+              )
+
+
+          def dir_ok(row,path):
+              return(stat.S_ISDIR(row.st_mode)and row.st_uid==row.st_gid==0
+                      and not row.st_mode&0o7022 and row.st_nlink>=1 and row.st_size>=0
+                      and not access(path,os.W_OK)and access(path,os.X_OK)and bool(row.st_mode&0o111))
+
+          def boundary():
+              global PH
+              PH="startup-context";need(sys.argv==["-"]and Path.cwd().resolve(strict=True)==Path("/")and sys.platform=="linux" and os.uname().machine=="x86_64")
+              PH="startup-python";need(sys.implementation.name=="cpython" and sys.version_info[:3]==(3,14,4))
+              need(sys.executable==str(PYTHON)and os.readlink("/proc/self/exe")==str(PYTHON))
+              need(sys.flags.isolated and sys.flags.no_site and sys.flags.ignore_environment
+                   and sys.flags.dont_write_bytecode and sys.flags.optimize==0 and sys.path==STOCK_PATH)
+              PH="startup-identity";need(os.getuid()==os.geteuid()and os.getuid()!=0 and os.getgid()==os.getegid())
+              PH="startup-env";need(set(os.environ)=={"PATH","HOME","TMPDIR","LANG","LC_ALL"}
+                   and os.environ["PATH"]=="/usr/bin:/bin"
+                   and os.environ["HOME"]==os.environ["TMPDIR"]=="/nonexistent"
+                   and os.environ["LANG"]==os.environ["LC_ALL"]=="C.UTF-8")
+              PH="startup-apis";need(os.access in os.supports_dir_fd and os.access in os.supports_effective_ids
+                   and os.access in os.supports_follow_symlinks and os.stat in os.supports_dir_fd
+                   and os.stat in os.supports_follow_symlinks and hasattr(os,"O_PATH"))
+              PH="startup-caps"
+              with Path("/proc/self/status").open("rb")as stream:
+                  raw=stream.read(16385)
+              need(len(raw)<=16384)
+              for name in(b"CapInh",b"CapPrm",b"CapEff",b"CapAmb"):
+                  need(re.findall(rb"^"+name+rb":\s*([0-9a-f]{16})$",raw,re.M)==[b"0"*16])
+              PH="startup-threads";need(re.findall(rb"^Threads:\s*([0-9]+)$",raw,re.M)==[b"1"])
+              with os.scandir("/proc/self/task")as it:
+                  names=[]
+                  for entry in it:
+                      need(len(names)<1)
+                      names.append(entry.name)
+              need(names==[str(os.getpid())])
+
+          def fd_roster(exp):
+              need(len(exp)<=18)
+              names=[]
+              with os.scandir("/proc/self/fd")as it:
+                  for entry in it:
+                      need(len(names)<len(exp)+1 and re.fullmatch(r"0|[1-9][0-9]{0,2}",entry.name))
+                      names.append(int(entry.name))
+              live=set()
+              transient=0
+              for fd in names:
+                  try:
+                      flags=fcntl.fcntl(fd,fcntl.F_GETFD)
+                  except OSError as error:
+                      need(error.errno==errno.EBADF and fd not in exp)
+                      transient+=1
+                  else:
+                      need(fd<3 or flags==fcntl.FD_CLOEXEC)
+                      live.add(fd)
+              need(live==exp and transient<=1)
+
+
+          def access(path,mode,parent=None):
+              if parent is None:
+                  return os.access(path,mode,effective_ids=True,follow_symlinks=False)
+              return os.access(path,mode,dir_fd=parent,effective_ids=True,follow_symlinks=False)
+
+
+          def excluded(path):
+              return any(path.is_relative_to(root)for root in DOTNET_ROOTS)
+
+
+          def spath(path):
+              need(type(path)is type(PYTHON)and path.is_absolute()and not excluded(path))
+              resolved=path.resolve(strict=True)
+              need(resolved.is_relative_to(Path("/usr"))and not excluded(resolved))
+              return resolved
+
+
+          def sfile(path,dl,budget):
+              need(type(budget)is int and 0<=budget<=160*MIB
+                   and spath(path)==path)
+              parents={}
+              for parent in path.parents:
+                  row=parent.lstat()
+                  need(dir_ok(row,parent))
+                  parents[parent]=mark(row)
+              row=path.lstat()
+              need(stat.S_ISREG(row.st_mode)and row.st_uid==row.st_gid==0 and row.st_nlink==1
+                   and not row.st_mode&0o7022 and not access(path,os.W_OK)
+                   and 0<=row.st_size<=budget
+                   and((path==EMPTY_INIT and row.st_size==0)
+                        or(path!=EMPTY_INIT and 0<row.st_size<=64*MIB)))
+              exp=mark(row)
+              digest=hashlib.sha256()
+              rem=row.st_size
+              fd=os.open(path,os.O_RDONLY|os.O_CLOEXEC|os.O_NOFOLLOW|os.O_NONBLOCK)
+              try:
+                  need(mark(os.fstat(fd))==exp)
+                  while rem:
+                      need(time.monotonic()<dl)
+                      data=os.read(fd,min(65536,rem))
+                      need(type(data)is bytes and 0<len(data)<=rem)
+                      digest.update(data)
+                      rem-=len(data)
+                  need(os.read(fd,1)==b"" and mark(os.fstat(fd))==exp==mark(path.lstat()))
+              finally:
+                  os.close(fd)
+              need(closed_fd(fd)and mark(path.lstat())==exp)
+              for parent,original in parents.items():
+                  row=parent.lstat()
+                  need(mark(row)==original and dir_ok(row,parent))
+              observed=digest.hexdigest()
+              need(path!=EMPTY_INIT or observed==EMPTY_SHA)
+              return exp,observed
+
+
+          def snapshot(dl):
+              global PH
+              previous=PH;boundary();PH=previous
+              need(sys.modules.get("urllib.parse")is urllib.parse)
+              paths={PYTHON}
+              for module in tuple(sys.modules.values()):
+                  origin=getattr(getattr(module,"__spec__",None),"origin",None)
+                  if origin is not None and origin not in("built-in","frozen"):
+                      paths.add(spath(Path(origin)))
+              with Path("/proc/self/maps").open("rb")as stream:
+                  raw=stream.read(MIB+1)
+              need(len(raw)<=MIB)
+              for line in raw.decode("utf-8","strict").splitlines():
+                  fields=line.split(maxsplit=5)
+                  if len(fields)==6 and not fields[5].startswith("["):
+                      need(not fields[5].endswith(" (deleted)"))
+                      paths.add(spath(Path(fields[5])))
+              need(EMPTY_INIT in paths and 1<=len(paths)<=192)
+              result={}
+              total=0
+              for path in sorted(paths):
+                  row=sfile(path,dl,160*MIB-total)
+                  total+=row[0][6]
+                  need(total<=160*MIB)
+                  result[str(path)]=row
+              return result
+
+
+          def closed_fd(fd):
+              try:fcntl.fcntl(fd,fcntl.F_GETFD)
+              except OSError as e:return e.errno==errno.EBADF
+              return False
+
+          def retire_inherited():
+              names=[]
+              with os.scandir("/proc/self/fd")as rows:
+                  for row in rows:
+                      need(len(names)<32 and re.fullmatch(r"0|[1-9][0-9]{0,2}",row.name))
+                      names.append(int(row.name))
+              need(len(names)==len(set(names)))
+              live=set();vanished=0
+              for fd in names:
+                  try:flags=fcntl.fcntl(fd,fcntl.F_GETFD)
+                  except OSError as error:
+                      need(error.errno==errno.EBADF and fd>=3);vanished+=1
+                  else:
+                      if fd<3:
+                          live.add(fd);continue
+                      kind=stat.S_IFMT(os.fstat(fd).st_mode)
+                      labels={stat.S_IFREG:"REG",stat.S_IFDIR:"DIR",stat.S_IFIFO:"FIFO",stat.S_IFCHR:"CHR",
+                              stat.S_IFSOCK:"SOCKET",stat.S_IFBLK:"BLOCK"}
+                      key=labels.get(kind,"OTHER")+("-CLOEXEC" if flags&fcntl.FD_CLOEXEC else "-INHERITED")
+                      FD_SEEN[key]=FD_SEEN.get(key,0)+1
+                      need(flags in(0,fcntl.FD_CLOEXEC)and kind in(stat.S_IFREG,stat.S_IFDIR,stat.S_IFIFO,stat.S_IFCHR))
+                      os.close(fd);need(closed_fd(fd))
+                      FD_RETIRED[key]=FD_RETIRED.get(key,0)+1
+              need(live=={0,1,2}and vanished<=1)
+              fd_roster({0,1,2})
+
+
+          def header_length(status,version,headers,declared,chunked):
+              need(type(status)is int and status==200 and type(version)is int and version==11
+                   and type(headers)is list and 1<=len(headers)<=64 and type(chunked)is bool and not chunked)
+              table={};size=0
+              for item in headers:
+                  need(type(item)is tuple and len(item)==2 and all(type(v)is str for v in item))
+                  k,v=item
+                  need(re.fullmatch(r"[A-Za-z0-9!#$%&'*+.^_\x60|~-]{1,128}",k)
+                       and len(v)<=8192 and all(32<=ord(c)<=126 or c=="\t" for c in v))
+                  size+=len(k)+len(v)+4;need(size<=65536)
+                  table.setdefault(k.lower(),[]).append(v)
+              need(not({"transfer-encoding","location","content-range","set-cookie","proxy-authenticate"}&set(table)))
+              lengths=table.get("content-length",[])
+              need(len(lengths)==1 and re.fullmatch(r"[1-9][0-9]{0,8}",lengths[0]))
+              n=int(lengths[0])
+              need(1<=n<=MAX_BYTES and type(declared)is int and declared==n
+                   and table.get("content-encoding",[])in([],["identity"])
+                   and table.get("content-type",[])in(["application/octet-stream"],["application/gzip"]))
+              return n
+
+          def controls():
+              good=[("Content-Length","7"),("Content-Type","application/octet-stream")]
+              need(header_length(200,11,good,7,False)==7
+                   and header_length(200,11,good+[("Content-Encoding","identity")],7,False)==7)
+              bad=(
+                  (307,11,good,7,False),(301,11,good,7,False),(200,10,good,7,False),
+                  (200,11,good[1:],7,False),(200,11,good+[("Content-Length","7")],7,False),
+                  (200,11,[("Content-Length","07"),good[1]],7,False),
+                  (200,11,[("Content-Length","0"),good[1]],0,False),
+                  (200,11,[("Content-Length","536870913"),good[1]],536870913,False),
+                  (200,11,good+[("Transfer-Encoding","chunked")],7,True),
+                  (200,11,good+[("Content-Encoding","gzip")],7,False),
+                  (200,11,good+[("Content-Encoding","identity"),("Content-Encoding","identity")],7,False),
+                  (200,11,[good[0],("Content-Type","text/html")],7,False),
+                  (200,11,good+[("Location","https://invalid.invalid")],7,False),
+                  (200,11,good+[("Content-Range","bytes 0-6/7")],7,False),
+                  (200,11,good,8,False),(200,11,good,True,False),
+                  (200,11,good+[("Set-Cookie","x=y")],7,False),
+              )
+              for row in bad:
+                  try:
+                      header_length(*row)
+                  except Hold:
+                      continue
+                  raise Hold()
+              return len(bad)+2
+
+          def canonical(value):
+              return json.dumps(value,ensure_ascii=True,sort_keys=True,separators=(",",":")).encode("ascii")
+
+
+          def audit(event,args):
+              global STICKY,PROBE
+              if event=="flitz.sdk_stock.audit_probe":
+                  need(type(args)is tuple and len(args)==2 and type(args[0])is str and args[0]=="fixed"
+                       and type(args[1])is int and args[1]==1 and PROBE==0)
+                  PROBE+=1
+                  return
+              bad=(event.startswith("socket.")or event in{"subprocess.Popen","os.system","os.exec","os.posix_spawn",
+                   "os.spawn","os.fork","os.forkpty","ctypes.dlopen","os.mkdir","os.rename","os.remove",
+                   "os.rmdir","os.link","os.symlink","os.chmod","os.chown","os.truncate"})
+              if event=="open":
+                  bad=bad or len(args)!=3 or type(args[2])is not int or bool(args[2]&(
+                      os.O_WRONLY|os.O_RDWR|os.O_CREAT|os.O_APPEND|os.O_TRUNC))
+              if bad:
+                  STICKY=True
+                  raise Hold()
+
+
+          def ancestry(path):
+              out={}
+              for parent in path.parents:
+                  row=parent.lstat()
+                  need(parent.resolve(strict=True)==parent and dir_ok(row,parent))
+                  out[parent]=mark(row)
+              return out
+
+
+          def anc_repeat(rows):
+              for p,m in rows.items():
+                  row=p.lstat()
+                  need(mark(row)==m and p.resolve(strict=True)==p and dir_ok(row,p))
+
+
+          def held_hash(fd,p,m,dl):
+              need(mark(os.fstat(fd))==m==mark(p.lstat()))
+              body=bytearray();at=0;h=hashlib.sha256()
+              while at<m[6]:
+                  need(time.monotonic()<dl)
+                  data=os.pread(fd,min(65536,m[6]-at),at)
+                  need(type(data)is bytes and 0<len(data)<=m[6]-at)
+                  h.update(data);body.extend(data);at+=len(data)
+              need(os.pread(fd,1,at)==b"" and mark(os.fstat(fd))==m==mark(p.lstat()))
+              return h.hexdigest(),bytes(body)
+
+
+          def base_marks():
+              out={}
+              owner=(os.getuid(),os.getgid())
+              for p in(BASE,*BASE.parents):
+                  m=p.lstat()
+                  need(p.resolve(strict=True)==p and stat.S_ISDIR(m.st_mode)and not m.st_mode&0o7022
+                       and(m.st_uid,m.st_gid)in((0,0),owner)and m.st_nlink>=1 and access(p,os.X_OK))
+                  out[p]=(m.st_dev,m.st_ino,m.st_mode,m.st_uid,m.st_gid)
+              need(out[BASE][3:5]==owner and access(BASE,os.W_OK|os.X_OK))
+              return out
+
+
+          def tls_context(ca):
+              need(type(ca)is bytes and 0<len(ca)<=2*MIB
+                   and ca.count(b"-----BEGIN CERTIFICATE-----")==ca.count(b"-----END CERTIFICATE-----")>0)
+              context=ssl.create_default_context(cadata=ca.decode("ascii","strict"))
+              need(context.verify_mode==ssl.CERT_REQUIRED and context.check_hostname
+                   and context.minimum_version>=ssl.TLSVersion.TLSv1_2)
+              stats=context.cert_store_stats()
+              need(type(stats)is dict and set(stats)=={"x509","crl","x509_ca"}
+                   and all(type(n)is int and 0<=n<=4096 for n in stats.values())and stats["x509_ca"]>0)
+              return stats
+
+
+          def stable(stock,special):
+              rows=[[p,m[6],digest]for p,(m,digest)in stock.items()]
+              rows.extend([str(p),m[6],digest]for p,m,digest in special)
+              rows.sort()
+              need(len({p for p,_,_ in rows})==len(rows))
+              return hashlib.sha256(canonical(rows)).hexdigest()
+
+
+          def main():
+              global PH
+              owned={0,1,2};retire=[];special=[];stock=None;close=False;okrow=None
+              try:
+                  boundary();PH="startup-fds";retire_inherited()
+                  PH="limits"
+                  for role,cap in((resource.RLIMIT_AS,512*MIB),(resource.RLIMIT_CPU,45),
+                                   (resource.RLIMIT_NOFILE,64),(resource.RLIMIT_FSIZE,512*1024),(resource.RLIMIT_CORE,0)):
+                      soft,hard=resource.getrlimit(role)
+                      n=min(v for v in(soft,hard,cap)if v!=resource.RLIM_INFINITY)
+                      resource.setrlimit(role,(n,n));need(resource.getrlimit(role)==(n,n))
+                  dl=time.monotonic()+120
+                  PH="audit-registration";sys.addaudithook(audit);sys.audit("flitz.sdk_stock.audit_probe","fixed",1)
+                  need(PROBE==1 and not STICKY)
+                  def take(fd):
+                      need(fd>=3 and fd not in owned)
+                      owned.add(fd);retire.append(fd)
+                      need(fcntl.fcntl(fd,fcntl.F_GETFD)==fcntl.FD_CLOEXEC)
+                      return fd
+                  PH="base";base=base_marks()
+                  basefd=take(os.open(BASE,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC))
+                  bm=os.fstat(basefd)
+                  need((bm.st_dev,bm.st_ino,bm.st_mode,bm.st_uid,bm.st_gid)==base[BASE])
+                  PH="special-stock"
+                  identities=set()
+                  for p,cap in SPECIAL:
+                      anc=ancestry(p);need(p.resolve(strict=True)==p)
+                      m=mark(p.lstat())
+                      need(stat.S_ISREG(m[2])and m[3:5]==(0,0)and m[5]==1 and not m[2]&0o7022
+                           and not access(p,os.W_OK)and 0<m[6]<=cap and m[:2]not in identities)
+                      fd=take(os.open(p,os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC|os.O_NONBLOCK))
+                      identities.add(m[:2]);digest,raw=held_hash(fd,p,m,dl);anc_repeat(anc)
+                      special.append((p,fd,m,anc,digest,raw))
+                  fd_roster(owned)
+                  PH="tls-local"
+                  ca=special[0][5];stats=tls_context(ca)
+                  PH="stock-before";stock=snapshot(dl)
+                  required={str(PYTHON),"/usr/lib/python3.14/ssl.py","/usr/lib/python3.14/http/client.py",
+                            "/usr/lib/python3.14/lib-dynload/_ssl.cpython-314-x86_64-linux-gnu.so"}
+                  need(required<=set(stock)
+                       and sys.modules.get("ssl")is ssl and sys.modules.get("http.client")is http.client)
+                  PH="controls";need(controls()==19 and tls_context(ca)==stats)
+                  PH="stock-repeat";need(snapshot(dl)==stock and PROBE==1 and not STICKY)
+                  for p,fd,m,anc,digest,raw in special:
+                      need(held_hash(fd,p,m,dl)==(digest,raw));anc_repeat(anc)
+                  bm=os.fstat(basefd)
+                  need(base_marks()==base and(bm.st_dev,bm.st_ino,bm.st_mode,bm.st_uid,bm.st_gid)==base[BASE])
+                  fd_roster(owned)
+                  body=stable(stock,[(p,m,digest)for p,_,m,_,digest,_ in special])
+                  physical=hashlib.sha256(canonical(stock)).hexdigest()
+                  okrow={"stockFiles":len(stock),"stockBytes":sum(m[6]for m,_ in stock.values()),
+                            "stableStockSHA256":body,"physicalStockSHA256":physical,
+                            "special":[{"role":role,"bytes":m[6],"sha256":digest}
+                                       for role,(_,_,m,_,digest,_)in zip(("CA","LOADER_CACHE","OPENSSL_CONFIG"),special,strict=True)],
+                            "caStats":stats,"opensslVersion":list(ssl.OPENSSL_VERSION_INFO),"controls":19,"baseRepeat":True}
+                  need(time.monotonic()<dl and PROBE==1 and not STICKY)
+              except Exception:okrow=None
+              finally:
+                  close=True
+                  for fd in reversed(retire):
+                      owned.discard(fd)
+                      try:os.close(fd);need(closed_fd(fd))
+                      except(Hold,OSError):close=False
+                  try:fd_roster({0,1,2})
+                  except(Hold,OSError):close=False
+                  close=close and owned=={0,1,2}
+              if not close or STICKY:okrow=None
+              r={"state":"STOCK_PREFLIGHT_OBSERVED" if okrow is not None else "HOLD",
+                 "phase":"complete" if okrow is not None else PH,"stock":okrow,
+                 "stockRepeat":okrow is not None,"knownLocalClose":close,
+                 "auditProbe":PROBE,"fdClasses":FD_SEEN,"fdRetired":FD_RETIRED,
+                 "publisherSHA512":EXPECTED,"requestEntered":False,"headersAccepted":False,
+                 "created":False,"transfer":0,"sdkBody":"NO","sdkExecute":"NO","network":"NO",
+                 "rights":"UNASSESSED","loaderAuthority":"UNASSESSED","successor":"NO"}
+              print("FLITZ_DEVSKIM_HOSTED_SDK_T1_STOCK_R1 "+json.dumps(r,sort_keys=True,separators=(",",":"),ensure_ascii=True),flush=True)
+              return 0 if okrow is not None else 78
+
+
+          if __name__=="__main__":
+              raise SystemExit(main())
+          FLITZ_SDK_STOCK
+          shell_maps
+          [[ "$rc" == 0 ]] || hold direct
+          printf '%s\n' 'FLITZ_DEVSKIM_HOSTED_SDK_STOCK_OUTER OBSERVATION_COMPLETE acquisition=NO successor=NO'
