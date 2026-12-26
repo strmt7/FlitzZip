@@ -560,7 +560,12 @@ def dynamic_elf(raw, expected_kind, soname=None):
         need(interp == [b"/lib64/ld-linux-x86-64.so.2\0"])
     else:
         role_step("elf-shared-interpreter")
-        need(not interp and kind == 3)
+        # glibc's libc is a directly runnable shared object with the fixed
+        # interpreter. No other shared role admits PT_INTERP.
+        if expected_kind == "shared" and soname == "libc.so.6":
+            need(kind == 3 and interp == [b"/lib64/ld-linux-x86-64.so.2\0"])
+        else:
+            need(not interp and kind == 3)
     role_step("elf-dynamic-table")
     offset, extent = dynamic[0]
     need(extent % 16 == 0 and 1 <= extent // 16 <= DYNAMIC_CAP)
