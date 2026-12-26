@@ -497,7 +497,7 @@ function Test-ProbeMacroLiteral {
     Assert-ProbePredicate ($refused -eq 6) 'complete authored trust literal control census'
     return ,([ordered]@{positive=3;negative=$refused;preprocessor='NO'})
 }
-function Get-ProbeHeaderMetadata($h,[long]$cap,[string[]]$symbols,$defines){
+function Get-ProbeHeaderSummary($h,[long]$cap,[string[]]$symbols,$defines){
     $body=Read-ProbeBody $h $cap
     $text=[Text.Encoding]::Latin1.GetString($body)
     Assert-ProbePredicate (!$text.Contains([char]0)) 'ordinary bounded stock header non-NUL'
@@ -617,16 +617,16 @@ try{
         WTD_STATEACTION_VERIFY=1;WTD_STATEACTION_CLOSE=2;WTD_REVOCATION_CHECK_CHAIN_EXCLUDE_ROOT=128;
         WTD_CACHE_ONLY_URL_RETRIEVAL=4096;WTD_DISABLE_MD2_MD4=8192;WSS_VERIFY_SPECIFIC=1}
     $headerRows=[Collections.Generic.List[object]]::new()
-    $headerRows.Add((Get-ProbeHeaderMetadata $heldByRole['sdk-um/windows.h'] 64KB ([string[]]@()) ([ordered]@{})))
-    $headerRows.Add((Get-ProbeHeaderMetadata $heldByRole['sdk-um/wintrust.h'] 1MB @(
+    $headerRows.Add((Get-ProbeHeaderSummary $heldByRole['sdk-um/windows.h'] 64KB ([string[]]@()) ([ordered]@{})))
+    $headerRows.Add((Get-ProbeHeaderSummary $heldByRole['sdk-um/wintrust.h'] 1MB @(
         'WINTRUST_FILE_INFO','WINTRUST_DATA','WINTRUST_SIGNATURE_SETTINGS','WinVerifyTrust',
         'WTHelperProvDataFromStateData','WTHelperGetProvSignerFromChain','CRYPT_PROVIDER_DATA',
         'CRYPT_PROVIDER_SGNR','CRYPT_PROVIDER_CERT') $macroValues))
-    $headerRows.Add((Get-ProbeHeaderMetadata $heldByRole['sdk-um/softpub.h'] 256KB @(
+    $headerRows.Add((Get-ProbeHeaderSummary $heldByRole['sdk-um/softpub.h'] 256KB @(
         'WINTRUST_ACTION_GENERIC_VERIFY_V2') ([ordered]@{})))
-    $headerRows.Add((Get-ProbeHeaderMetadata $heldByRole['sdk-um/wincrypt.h'] 4MB @(
+    $headerRows.Add((Get-ProbeHeaderSummary $heldByRole['sdk-um/wincrypt.h'] 4MB @(
         'CERT_CONTEXT','PCCERT_CONTEXT') ([ordered]@{})))
-    $headerRows.Add((Get-ProbeHeaderMetadata $heldByRole['sdk-shared/bcrypt.h'] 1MB @(
+    $headerRows.Add((Get-ProbeHeaderSummary $heldByRole['sdk-shared/bcrypt.h'] 1MB @(
         'BCRYPT_SHA256_ALG_HANDLE','BCryptHash') ([ordered]@{})))
     Assert-ProbePredicate ($headerRows.Count -eq 5) 'complete fixed five direct source-header metadata roles'
     $result.headers=$headerRows.ToArray()
