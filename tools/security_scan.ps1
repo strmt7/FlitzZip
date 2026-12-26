@@ -81,7 +81,7 @@ function Assert-GreenboneTargetBrokerText {
     foreach ($snippet in @($scriptBlock,
             'GREENBONE_EFFECTIVE_TARGET: ${{ steps.config.outputs.target }}',
             '"$GREENBONE_EFFECTIVE_TARGET"', $supplierHold)) {
-        if ([regex]::Matches($text, [regex]::Escape($snippet)).Count -ne 1) {
+        if ([regex]::Matches($text, [regex]::Escape($snippet.Replace("`r`n", "`n"))).Count -ne 1) {
             throw "Greenbone workflow must use exact scan-only broker authorization and retain the supplier HOLD."
         }
     }
@@ -102,7 +102,7 @@ async function resolveScanConfig(core, environment = process.env, fetcher = glob
             '...(scanOnly ? { configuration_scope: SCAN_SCOPE } : {}),',
             'const values = scanOnly ? parseScanConfiguration(config) : parseConfiguration(config);',
             $scanOnlyReturn)) {
-        if ([regex]::Matches($resolver, [regex]::Escape($snippet)).Count -ne 1) {
+        if ([regex]::Matches($resolver, [regex]::Escape($snippet.Replace("`r`n", "`n"))).Count -ne 1) {
             throw "Greenbone target input must remain a request to the distinct scan-only broker."
         }
     }
