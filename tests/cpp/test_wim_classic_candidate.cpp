@@ -12,6 +12,7 @@
 #if defined(_WIN32) && defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
 #include "wim_cabinet_xpress_fixture.hpp"
 #include "wim_streamed_extraction_fixture.hpp"
+#include "wim_streamed_multi_image_fixture.hpp"
 #include "wim_streamed_unicode_fixture.hpp"
 #include "wim_valid_compressed_metadata_fixture.hpp"
 #endif
@@ -1574,6 +1575,246 @@ TEST_CASE(wim_classic_candidate_valid_compressed_metadata_checked_publish) {
             "classic WIM candidate is not built");
     REQUIRE_TRUE(!std::filesystem::exists(absent_output));
 #endif
+    require_unchanged_legacy_module(initial_module);
+}
+
+// Separate aggregate verify-only route. The two private lookup ordinals
+// deliberately share a relative filename without imposing an XML mapping.
+TEST_CASE(wim_classic_streamed_multi_image_verification_candidate) {
+    constexpr auto multi = flitzzip::WimReadBackend::OriginalClassicStreamedMultiImageVerificationCandidate;
+    const auto initial_module = GetModuleHandleW(L"libwim-15.dll");
+    const auto reservation = flitzzip::reserve_file_publish_target(std::filesystem::temp_directory_path() /
+                                                                   "flitzzip-wim-multi-verify-test");
+    const auto root = reservation.directory;
+    const auto missing = root / "missing.wim";
+    const auto output = root / "absent-output";
+    std::size_t forbidden_callbacks = 0U;
+    const auto checkpoint = [&] { ++forbidden_callbacks; };
+    const auto progress = [&](const flitzzip::ProgressSnapshot&) { ++forbidden_callbacks; };
+#if defined(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE) && FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
+    namespace f = flitz::research::wim_multi_image_fixture;
+    namespace rw = flitz::research::wim::raw_writer_detail;
+    constexpr auto old_single = flitzzip::WimReadBackend::OriginalClassicStreamedCandidate;
+    constexpr std::string_view verify_only = "classic streamed multi-image WIM candidate supports verification only";
+    require_archive_refusal([&] { (void)flitzzip::inspect_wim_with_backend(missing, checkpoint, multi); }, verify_only);
+    require_archive_refusal([&] { (void)flitzzip::extract_wim_with_backend(missing, output, false, progress, multi); },
+                            verify_only);
+    REQUIRE_EQ(forbidden_callbacks, 0U);
+    REQUIRE_TRUE(!std::filesystem::exists(output));
+
+    const auto single = f::originals();
+    const auto one = root / "prior-one.wim";
+    const auto two = root / "prior-two.wim";
+    write_owned_classic_fixture(one, single.first);
+    write_owned_classic_fixture(two, single.second);
+    const auto old_one = flitzzip::verify_wim_with_backend(one, {}, old_single);
+    const auto old_two = flitzzip::verify_wim_with_backend(two, {}, old_single);
+    REQUIRE_EQ(old_one.output_bytes, 37U);
+    REQUIRE_EQ(old_one.entries, 3U);
+    REQUIRE_EQ(old_two.output_bytes, 23U);
+    REQUIRE_EQ(old_two.entries, 2U);
+
+    const auto write_excluded = [](const std::filesystem::path& path) {
+        const auto writer = CreateFileW(flitzzip::windows_api_path(path).c_str(), GENERIC_WRITE,
+                                        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                                        FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+        const auto error = GetLastError();
+        if (writer != INVALID_HANDLE_VALUE) {
+            REQUIRE_TRUE(CloseHandle(writer));
+        }
+        REQUIRE_EQ(writer, INVALID_HANDLE_VALUE);
+        REQUIRE_EQ(error, ERROR_SHARING_VIOLATION);
+    };
+    const auto write_released = [](const std::filesystem::path& path) {
+        const auto writer = CreateFileW(flitzzip::windows_api_path(path).c_str(), GENERIC_WRITE,
+                                        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                                        FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+        REQUIRE_TRUE(writer != INVALID_HANDLE_VALUE);
+        REQUIRE_TRUE(CloseHandle(writer));
+    };
+    const auto raw = f::fixture(single, wim::Codec::none);
+    const auto lzx = f::fixture(single, wim::Codec::lzx);
+    const auto xpress = f::fixture(single, wim::Codec::xpress);
+    const std::array paths{root / "raw.wim", root / "lzx-stored.wim", root / "xpress-stored.wim"};
+    const std::array bodies{wim::View(raw), wim::View(lzx), wim::View(xpress)};
+    std::size_t positives = 0U, completion_callbacks = 0U, held_controls = 0U, retired_controls = 0U;
+    for (std::size_t i = 0U; i < paths.size(); ++i) {
+        const auto& archive = paths[i];
+        write_owned_classic_fixture(archive, bodies[i]);
+        const auto before = read_small_classic_file(archive, f::kWire);
+        REQUIRE_EQ(before, std::string(reinterpret_cast<const char*>(bodies[i].data()), bodies[i].size()));
+        std::size_t validation = 0U, complete = 0U;
+        const auto verified = flitzzip::verify_wim_with_backend(
+            archive,
+            [&](const flitzzip::ProgressSnapshot& snapshot) {
+                REQUIRE_EQ(snapshot.operation, flitzzip::OperationKind::Verify);
+                if (snapshot.note == "Validating") {
+                    REQUIRE_EQ(complete, 0U);
+                    if (++validation == 1U) {
+                        write_excluded(archive);
+                        ++held_controls;
+                    }
+                    REQUIRE_EQ(snapshot.processed_bytes, 0U);
+                    REQUIRE_EQ(snapshot.completed_entries, 0U);
+                } else {
+                    REQUIRE_TRUE(snapshot.note.empty());
+                    REQUIRE_TRUE(validation > 0U);
+                    REQUIRE_EQ(++complete, 1U);
+                    REQUIRE_EQ(snapshot.total_bytes, 60U);
+                    REQUIRE_EQ(snapshot.processed_bytes, 60U);
+                    REQUIRE_EQ(snapshot.total_entries, 5U);
+                    REQUIRE_EQ(snapshot.completed_entries, 5U);
+                    REQUIRE_TRUE(snapshot.current_entry.empty());
+                    write_excluded(archive);
+                    ++held_controls;
+                }
+            },
+            multi);
+        REQUIRE_EQ(verified.input_bytes, f::kWire);
+        REQUIRE_EQ(verified.output_bytes, 60U);
+        REQUIRE_EQ(verified.entries, 5U);
+        REQUIRE_TRUE(!verified.gpu_used);
+        REQUIRE_EQ(complete, 1U);
+        completion_callbacks += complete;
+        write_released(archive);
+        ++retired_controls;
+        REQUIRE_EQ(read_small_classic_file(archive, f::kWire), before);
+        require_archive_refusal([&] { (void)flitzzip::inspect_wim_with_backend(archive, checkpoint, multi); },
+                                verify_only);
+        require_archive_refusal(
+            [&] { (void)flitzzip::extract_wim_with_backend(archive, output, false, progress, multi); }, verify_only);
+        require_archive_refusal(
+            [&] { (void)flitzzip::verify_wim_with_backend(archive, {}, old_single); },
+            "classic streamed WIM candidate profile or content refused: classic streamed inventory profile");
+        ++positives;
+    }
+
+    std::size_t data_refusals = 0U;
+    const auto refuse = [&](const std::filesystem::path& path, std::string_view reason) {
+        std::size_t completed = 0U;
+        const std::string expected =
+            "classic streamed multi-image WIM candidate profile or content refused: " + std::string(reason);
+        require_archive_refusal(
+            [&] {
+                (void)flitzzip::verify_wim_with_backend(
+                    path,
+                    [&](const flitzzip::ProgressSnapshot& snapshot) {
+                        REQUIRE_EQ(snapshot.operation, flitzzip::OperationKind::Verify);
+                        if (snapshot.note.empty())
+                            ++completed;
+                    },
+                    multi);
+            },
+            expected);
+        REQUIRE_EQ(completed, 0U);
+        write_released(path);
+        ++retired_controls;
+        ++data_refusals;
+    };
+    refuse(one, "classic multi-image inventory profile");
+    refuse(two, "classic multi-image inventory profile");
+    const auto mutate = [&](std::string_view name, const auto& change, std::string_view reason) {
+        auto body = raw;
+        change(body);
+        const auto path = root / std::string(name);
+        write_owned_classic_fixture(path, body);
+        refuse(path, reason);
+        REQUIRE_EQ(read_small_classic_file(path, f::kWire),
+                   std::string(reinterpret_cast<const char*>(body.data()), body.size()));
+    };
+    mutate(
+        "refs-low.wim", [](Bytes& bytes) { rw::put(bytes, f::kLookup + 100U + 26U, 4U, 2U); },
+        "raw data reference count");
+    mutate(
+        "refs-high.wim", [](Bytes& bytes) { rw::put(bytes, f::kLookup + 100U + 26U, 4U, 4U); },
+        "classic multi-image reference closure");
+    mutate(
+        "refs-extreme.wim", [](Bytes& bytes) { rw::put(bytes, f::kLookup + 100U + 26U, 4U, UINT32_MAX); },
+        "classic multi-image reference budget");
+    mutate(
+        "second-metadata-digest.wim", [](Bytes& bytes) { bytes[f::kMetadata2 + 120U + 24U] = 1U; },
+        "classic stream resource digest mismatch");
+    mutate(
+        "second-metadata-reserved.wim",
+        [](Bytes& bytes) {
+            bytes[f::kMetadata2 + 120U + 24U] = 1U;
+            f::repair_second_metadata_hash(bytes);
+        },
+        "raw reserved dentry held");
+    mutate(
+        "shared-data-digest.wim", [](Bytes& bytes) { bytes[208U] ^= 1U; }, "classic stream resource digest mismatch");
+    mutate(
+        "resource-geometry.wim", [](Bytes& bytes) { rw::put(bytes, f::kLookup + 100U + 16U, 8U, UINT64_MAX); },
+        "logical resource limit");
+
+    struct Cancelled {};
+    std::size_t cancelled = 0U;
+    for (const bool at_completion : {false, true}) {
+        std::size_t phases = 0U, finished = 0U;
+        bool observed = false;
+        try {
+            (void)flitzzip::verify_wim_with_backend(
+                paths.front(),
+                [&](const flitzzip::ProgressSnapshot& snapshot) {
+                    if (snapshot.note == "Validating") {
+                        ++phases;
+                        if (!at_completion && phases == 5U) {
+                            write_excluded(paths.front());
+                            ++held_controls;
+                            throw Cancelled{};
+                        }
+                    } else {
+                        REQUIRE_TRUE(snapshot.note.empty());
+                        ++finished;
+                        if (at_completion) {
+                            write_excluded(paths.front());
+                            ++held_controls;
+                            throw Cancelled{};
+                        }
+                    }
+                },
+                multi);
+        } catch (const Cancelled&) {
+            observed = true;
+        }
+        REQUIRE_TRUE(observed);
+        if (at_completion)
+            REQUIRE_EQ(finished, 1U);
+        else {
+            REQUIRE_EQ(phases, 5U);
+            REQUIRE_EQ(finished, 0U);
+        }
+        write_released(paths.front());
+        ++retired_controls;
+        ++cancelled;
+        REQUIRE_EQ(read_small_classic_file(paths.front(), f::kWire),
+                   std::string(reinterpret_cast<const char*>(raw.data()), raw.size()));
+    }
+    const auto repeated = flitzzip::verify_wim_with_backend(paths.front(), {}, multi);
+    REQUIRE_EQ(repeated.entries, 5U);
+    REQUIRE_EQ(repeated.output_bytes, 60U);
+    write_released(paths.front());
+    ++retired_controls;
+    REQUIRE_EQ(positives, 3U);
+    REQUIRE_EQ(completion_callbacks, 3U);
+    REQUIRE_EQ(data_refusals, 9U);
+    REQUIRE_EQ(cancelled, 2U);
+    REQUIRE_EQ(held_controls, 8U);
+    REQUIRE_EQ(retired_controls, 15U);
+    REQUIRE_EQ(forbidden_callbacks, 0U);
+    std::cout << "FLITZ_WIM_MULTI_IMAGE_NATIVE positive=3 raw=1 stored_packed=2 entries=5 expanded=60 "
+                 "prior_single=2 old_multi_refused=3 data_refused=9 no_complete=9 verify_only=8 "
+                 "cancelled=2 completion=3 held=8 retired=15 repeat=1 no_output=YES\n";
+#else
+    require_archive_refusal([&] { (void)flitzzip::inspect_wim_with_backend(missing, checkpoint, multi); },
+                            "classic WIM candidate is not built");
+    require_archive_refusal([&] { (void)flitzzip::verify_wim_with_backend(missing, progress, multi); },
+                            "classic WIM candidate is not built");
+    require_archive_refusal([&] { (void)flitzzip::extract_wim_with_backend(missing, output, false, progress, multi); },
+                            "classic WIM candidate is not built");
+    REQUIRE_EQ(forbidden_callbacks, 0U);
+#endif
+    REQUIRE_TRUE(!std::filesystem::exists(output));
     require_unchanged_legacy_module(initial_module);
 }
 #endif
