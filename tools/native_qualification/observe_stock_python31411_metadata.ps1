@@ -361,7 +361,7 @@ function Get-CensusPublicFile($File) {
 
 # Closed receipt encoder: no generic PowerShell object graph serialization and
 # no fallback. Only the exact projected primitive schema can enter this writer.
-function Assert-CensusReceiptKeys($Row, [string[]]$Expected) {
+function Assert-CensusReceiptKey($Row, [string[]]$Expected) {
     Assert-CensusPredicate ($Row -is [Collections.Specialized.OrderedDictionary] -and $Row.Count -eq $Expected.Length) 'receipt object shape'
     $Keys = @($Row.Keys)
     for ($i = 0; $i -lt $Expected.Length; ++$i) {
@@ -410,7 +410,7 @@ function ConvertTo-CensusReceiptPe($Row, [string]$Role) {
         Assert-CensusPredicate ($null -eq $Row) 'receipt nonmandatory PE absent'
         return 'null'
     }
-    Assert-CensusReceiptKeys $Row @('machine', 'sections', 'magic', 'dll')
+    Assert-CensusReceiptKey $Row @('machine', 'sections', 'magic', 'dll')
     Assert-CensusPredicate ($Row.machine -is [uint16] -and $Row.machine -eq 0x8664 -and $Row.sections -is [uint16] -and $Row.sections -ge 1 -and $Row.sections -le 96 -and $Row.magic -is [uint16] -and $Row.magic -eq 0x20b -and $Row.dll -is [bool] -and $Row.dll -eq ($Role -ceq 'python314.dll')) 'receipt mandatory nominal PE'
     return ('{"machine":' + (ConvertTo-CensusReceiptNumber $Row.machine 65535) +
         ',"sections":' + (ConvertTo-CensusReceiptNumber $Row.sections 96) +
@@ -421,7 +421,7 @@ function ConvertTo-CensusReceiptPe($Row, [string]$Role) {
 function ConvertTo-CensusReceiptRow($Row, [string]$Kind) {
     switch -CaseSensitive ($Kind) {
         'files' {
-            Assert-CensusReceiptKeys $Row @('role', 'bytes', 'sha256', 'owner', 'aclSha256', 'protected', 'nominalPe')
+            Assert-CensusReceiptKey $Row @('role', 'bytes', 'sha256', 'owner', 'aclSha256', 'protected', 'nominalPe')
             return ('{"role":' + (ConvertTo-CensusReceiptRole $Row.role $false) +
                 ',"bytes":' + (ConvertTo-CensusReceiptNumber $Row.bytes $FileCap) +
                 ',"sha256":' + (ConvertTo-CensusReceiptDigest $Row.sha256) +
@@ -431,7 +431,7 @@ function ConvertTo-CensusReceiptRow($Row, [string]$Kind) {
                 ',"nominalPe":' + (ConvertTo-CensusReceiptPe $Row.nominalPe $Row.role) + '}')
         }
         { $_ -cin @('directories', 'ancestors') } {
-            Assert-CensusReceiptKeys $Row @('role', 'owner', 'aclSha256', 'protected')
+            Assert-CensusReceiptKey $Row @('role', 'owner', 'aclSha256', 'protected')
             if ($Kind -ceq 'ancestors') {
                 Assert-CensusPredicate ($Row.role -is [string] -and $Row.role -cmatch '\Aancestor-[0-5]\z') 'receipt ancestor role'
             }
@@ -441,12 +441,12 @@ function ConvertTo-CensusReceiptRow($Row, [string]$Kind) {
                 ',"protected":' + (ConvertTo-CensusReceiptBoolean $Row.protected) + '}')
         }
         'excludedDirectories' {
-            Assert-CensusReceiptKeys $Row @('role', 'attributes')
+            Assert-CensusReceiptKey $Row @('role', 'attributes')
             return ('{"role":' + (ConvertTo-CensusReceiptRole $Row.role $false) +
                 ',"attributes":' + (ConvertTo-CensusReceiptNumber $Row.attributes ([int]::MaxValue)) + '}')
         }
         'excludedAliases' {
-            Assert-CensusReceiptKeys $Row @('role', 'attributes', 'disposition')
+            Assert-CensusReceiptKey $Row @('role', 'attributes', 'disposition')
             Assert-CensusPredicate ($Row.role -is [string] -and $Row.role -ceq 'python3.exe' -and $Row.attributes -is [int] -and $Row.attributes -eq 0x420 -and $Row.disposition -is [string] -and $Row.disposition -ceq 'NONSELECTED_REPARSE_METADATA_ONLY') 'receipt exact nonselected launcher alias'
             return ('{"role":' + (ConvertTo-CensusReceiptRole $Row.role $false) +
                 ',"attributes":' + (ConvertTo-CensusReceiptNumber $Row.attributes 0x420) +
@@ -458,7 +458,7 @@ function ConvertTo-CensusReceiptRow($Row, [string]$Kind) {
 
 function ConvertTo-CensusReceiptJson($Receipt, [int]$Maximum = $BodyCap) {
     Assert-CensusPredicate ($Maximum -gt 0 -and $Maximum -le $BodyCap) 'receipt serializer bound'
-    Assert-CensusReceiptKeys $Receipt @('schema', 'root', 'image', 'files', 'directories', 'excludedDirectories', 'excludedAliases', 'ancestors', 'pathConfigurationPresent', 'entries', 'bodyBytes', 'metadataOnly')
+    Assert-CensusReceiptKey $Receipt @('schema', 'root', 'image', 'files', 'directories', 'excludedDirectories', 'excludedAliases', 'ancestors', 'pathConfigurationPresent', 'entries', 'bodyBytes', 'metadataOnly')
     Assert-CensusPredicate ($Receipt.schema -is [int] -and $Receipt.schema -eq 1 -and $Receipt.root -is [string] -and $Receipt.root -ceq $Root -and $Receipt.image -is [string] -and $Receipt.image -ceq '20261213.340.1' -and $Receipt.metadataOnly -is [bool] -and $Receipt.metadataOnly) 'receipt fixed header'
     $Builder = [Text.StringBuilder]::new([Math]::Min(4096, $Maximum), $Maximum)
     Add-CensusReceiptText $Builder $Maximum ('{"schema":1,"root":' + (ConvertTo-CensusReceiptString $Receipt.root 128) + ',"image":' + (ConvertTo-CensusReceiptString $Receipt.image 32))
@@ -490,7 +490,7 @@ function ConvertTo-CensusReceiptJson($Receipt, [int]$Maximum = $BodyCap) {
     return $Builder.ToString()
 }
 
-function New-CensusReceiptControl {
+function Get-CensusReceiptControl {
     $A = 'a' * 64
     $B = 'b' * 64
     $Ancestors = @(
@@ -519,7 +519,7 @@ function New-CensusReceiptControl {
 
 function Assert-CensusReceiptEncoder {
     $ExpectedSha = '08d47b48fdee942e6b4b7245fab9b48842dec000a4ca6df91dcb725a8000044a'
-    $Sample = New-CensusReceiptControl
+    $Sample = Get-CensusReceiptControl
     $Json = ConvertTo-CensusReceiptJson $Sample
     $Bytes = $Utf8.GetBytes($Json)
     Assert-CensusPredicate ($Bytes.Length -eq 1920 -and (Get-CensusSha $Bytes) -ceq $ExpectedSha -and (ConvertTo-CensusReceiptJson $Sample 1920) -ceq $Json -and (ConvertTo-CensusReceiptString 'a"b\c' 5) -ceq '"a\"b\\c"') 'receipt encoder fixed known answer'
@@ -544,7 +544,7 @@ function Assert-CensusReceiptEncoder {
     foreach ($Case in $Cases) {
         $script:State.predicate = $null
         $Refused = $false
-        $Candidate = New-CensusReceiptControl
+        $Candidate = Get-CensusReceiptControl
         & ($Case.mutate) $Candidate
         try { $null = ConvertTo-CensusReceiptJson $Candidate }
         catch [InvalidOperationException] { $Refused = $script:State.predicate -ceq $Case.predicate }
