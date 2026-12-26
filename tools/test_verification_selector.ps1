@@ -751,6 +751,38 @@ Assert-Selector (-not (Test-RequiredCommand -Plan $c3Near -Id 'c3-independent-ru
 $c3Legacy = Get-FlitzZipVerificationPlan -ChangedPath @('tools/test_native_build_receipt.py')
 Assert-Selector ((Test-RequiredCommand -Plan $c3Legacy -Id 'native-build-receipt-tests') -and
     -not (Test-RequiredCommand -Plan $c3Legacy -Id 'c3-independent-runtime-evidence-tests')) 'Existing native receipt independent of C3 model'
+$cliOutcomePaths = @('tools/cli_outcome_contract.py', 'tools/test_cli_outcome_contract.py')
+foreach ($cliOutcomePath in $cliOutcomePaths) {
+    $cliOutcomePlan = Get-FlitzZipVerificationPlan -ChangedPath @($cliOutcomePath)
+    Assert-Selector ($cliOutcomePlan.scope.touchesVerification -and -not $cliOutcomePlan.scope.requiresClassificationReview -and
+        -not $cliOutcomePlan.scope.touchesCpp -and -not $cliOutcomePlan.scope.touchesNativeBuildInputs -and
+        -not $cliOutcomePlan.scope.touchesPackaging) "CLI outcome role is an exact offline verification input: $cliOutcomePath"
+    Assert-Selector (Test-RequiredCommand -Plan $cliOutcomePlan -Id 'cli-original-outcome-contract-tests') "CLI outcome role requires direct model tests: $cliOutcomePath"
+    $cliOutcomeCommand = @($cliOutcomePlan.requiredLocalCommands | Where-Object id -CEQ 'cli-original-outcome-contract-tests')
+    Assert-Selector ($cliOutcomeCommand.Count -eq 1 -and $cliOutcomeCommand[0].stage -ceq 'local' -and
+        $cliOutcomeCommand[0].requirement -ceq 'required' -and $cliOutcomeCommand[0].executable -ceq 'py' -and
+        ($cliOutcomeCommand[0].arguments -join '|') -ceq '-3|-B|-m|unittest|discover|-s|tools|-p|test_cli_outcome_contract.py') "CLI outcome exact offline command: $cliOutcomePath"
+    foreach ($workflow in @('component-contracts', 'lint', 'security')) {
+        Assert-Selector (Test-Workflow -Plan $cliOutcomePlan -Name $workflow) "CLI outcome retains verification workflow: $cliOutcomePath/$workflow"
+    }
+    Assert-Selector (Test-OwnedWorkflowPathFilter -Workflow 'component-contracts' -Path $cliOutcomePath) "CLI outcome source triggers component contracts: $cliOutcomePath"
+    foreach ($workflow in @('windows-ci', 'rocm-qualification', 'cpu-package-validation')) {
+        Assert-Selector (-not (Test-Workflow -Plan $cliOutcomePlan -Name $workflow)) "CLI outcome source must not trigger native product workflow: $cliOutcomePath/$workflow"
+    }
+    foreach ($contractId in @('release-build', 'unit-tests', 'package-smoke', 'msi-identity-smoke', 'gui-smoke', 'native-build-receipt-tests', 'c3-independent-runtime-evidence-tests')) {
+        Assert-Selector (-not (Test-RequiredCommand -Plan $cliOutcomePlan -Id $contractId)) "CLI outcome model must not invoke unrelated product or legacy receipt: $cliOutcomePath/$contractId"
+    }
+}
+$cliOutcomeCombined = Get-FlitzZipVerificationPlan -ChangedPath $cliOutcomePaths
+Assert-Selector (@($cliOutcomeCombined.requiredLocalCommands | Where-Object id -CEQ 'cli-original-outcome-contract-tests').Count -eq 1) 'CLI outcome pair selects exactly one offline contract'
+$cliOutcomeNear = Get-FlitzZipVerificationPlan -ChangedPath @('tools/cli_outcome_contract_fixture.py')
+Assert-Selector (-not (Test-RequiredCommand -Plan $cliOutcomeNear -Id 'cli-original-outcome-contract-tests')) 'CLI outcome near-name does not select exact contract'
+$cliOutcomeLegacy = Get-FlitzZipVerificationPlan -ChangedPath @('tools/test_memory_benchmark_plan.ps1')
+Assert-Selector (-not (Test-RequiredCommand -Plan $cliOutcomeLegacy -Id 'cli-original-outcome-contract-tests')) 'Existing memory benchmark independent of CLI outcome model'
+$cliOutcomeC3 = Get-FlitzZipVerificationPlan -ChangedPath @($cliOutcomePaths + $c3Paths)
+foreach ($contractId in @('cli-original-outcome-contract-tests', 'c3-independent-runtime-evidence-tests')) {
+    Assert-Selector (@($cliOutcomeC3.requiredLocalCommands | Where-Object id -CEQ $contractId).Count -eq 1) "CLI outcome and C3 each select exactly one independent contract: $contractId"
+}
 $storeRoutePlan = Get-FlitzZipVerificationPlan -ChangedPath @('.github/workflows/cpu-package-validation.yml')
 Assert-Selector (Test-RequiredCommand -Plan $storeRoutePlan -Id 'store-stage-projection-contracts') 'Store route source requires independent projection contracts'
 Assert-Selector (Test-OwnedWorkflowPathFilter -Workflow 'component-contracts' -Path '.github/workflows/cpu-package-validation.yml') 'Store route source triggers offline contract verification'
