@@ -51,9 +51,70 @@ function Test-ExcludedScanPath {
     return $false
 }
 
-# Purpose: Verify Greenbone/OpenVAS workflow-dispatch input cannot bypass broker target authorization.
-# Inputs: Reads the live Greenbone workflow and its broker resolver from the repository.
-# Outputs: Throws when the effective scan target can come directly from workflow input.
+# Purpose: Verify the exact live scan-only Greenbone broker route and retained supplier HOLD.
+# Inputs: First-party workflow and broker-resolver source text only.
+# Outputs: Throws a fixed value-free diagnostic; never invokes either route or accesses a broker.
+function Assert-GreenboneTargetBrokerText {
+    param([string]$WorkflowText, [string]$ResolverText)
+    $text = $WorkflowText.Replace("`r`n", "`n")
+    $resolver = $ResolverText.Replace("`r`n", "`n")
+    $scriptBlock = @'
+        with:
+          script: |
+            const { resolveScanConfig } = require('./.github/openvas/resolve_config.cjs');
+            await resolveScanConfig(core);
+'@
+    $supplierHold = @'
+      - name: Hold retired live supplier upload
+        if: ${{ !cancelled() && steps.scan.conclusion == 'success' }}
+        # Prior audited action: Vulnetix/cli@397ab8905b860c351d75a8fea222de8413989fbc (v4.24.6).
+        # Prior interface: org-id, api-key, version 4.24.6, verify-provenance true, task upload.
+        # Prior upload-file: reports/openvas/openvas-report.sarif.
+        # A scan-only broker must not provide retired supplier credentials.
+        # Retain this mandatory failure until exact supplier provenance and zero-fee rights qualify.
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s\n' 'FLITZ_VULNETIX_LIVE state=HOLD reason=retired-publisher-release legacy_version=4.24.6 supplier_execution=NO service_request=NO supplier_credential_consumption=NO successor=NO'
+          exit 78
+'@
+    foreach ($snippet in @($scriptBlock,
+            'GREENBONE_EFFECTIVE_TARGET: ${{ steps.config.outputs.target }}',
+            '"$GREENBONE_EFFECTIVE_TARGET"', $supplierHold)) {
+        if ([regex]::Matches($text, [regex]::Escape($snippet)).Count -ne 1) {
+            throw "Greenbone workflow must use exact scan-only broker authorization and retain the supplier HOLD."
+        }
+    }
+    if ($text -match '\bresolveConfig\b' -or
+        $text -match '(?im)^\s*uses\s*:\s*(?:Vulnetix|Vulnesis)/cli@' -or
+        $text -match '(?im)^\s*continue-on-error\s*:' -or
+        $text -match '\$(?:\{)?GREENBONE_TARGET_INPUT\b') {
+        throw "Greenbone workflow must not invoke the legacy supplier route or bypass broker-authorized targets."
+    }
+    $scanOnlyReturn = @'
+async function resolveScanConfig(core, environment = process.env, fetcher = globalThis.fetch, writer = fs) {
+    return resolveConfigForScope(core, environment, fetcher, writer, true);
+}
+'@
+    foreach ($snippet in @('const SCAN_SCOPE = "greenbone-scan-only-v1";',
+            'const targetRequest = environment.GREENBONE_TARGET_INPUT || "";',
+            'target_input: targetRequest,',
+            '...(scanOnly ? { configuration_scope: SCAN_SCOPE } : {}),',
+            'const values = scanOnly ? parseScanConfiguration(config) : parseConfiguration(config);',
+            $scanOnlyReturn)) {
+        if ([regex]::Matches($resolver, [regex]::Escape($snippet)).Count -ne 1) {
+            throw "Greenbone target input must remain a request to the distinct scan-only broker."
+        }
+    }
+    # Both historic and scan-only parsers consume broker-returned targets.
+    if ([regex]::Matches($resolver, [regex]::Escape('target: get("greenbone_target"),')).Count -ne 2 -or
+        $resolver -match '\btarget\s*:\s*(environment\.|targetRequest)') {
+        throw "Greenbone workflow input must not bypass broker target authorization."
+    }
+}
+
+# Purpose: Read the maintained source and apply the exact static contract above.
+# Inputs: Current repository files only. Outputs: Throws on invalid source; no live scan.
 function Assert-GreenboneTargetBrokerAuthorization {
     $workflow = Join-Path $repo ".github\workflows\greenbone-openvas-live.yml"
     if (-not (Test-Path -LiteralPath $workflow)) {
@@ -61,21 +122,7 @@ function Assert-GreenboneTargetBrokerAuthorization {
     }
     $text = Get-Content -LiteralPath $workflow -Raw
     $resolver = Get-Content -LiteralPath (Join-Path $repo ".github/openvas/resolve_config.cjs") -Raw
-    foreach ($snippet in @("require('./.github/openvas/resolve_config.cjs')", "await resolveConfig(core);",
-            'GREENBONE_EFFECTIVE_TARGET: ${{ steps.config.outputs.target }}')) {
-        if (-not $text.Contains($snippet)) {
-            throw "Greenbone workflow must resolve and use broker-authorized configuration."
-        }
-    }
-    foreach ($snippet in @('target_input: targetRequest,', 'target: get("greenbone_target"),',
-            'const targetRequest = environment.GREENBONE_TARGET_INPUT || "";')) {
-        if (-not $resolver.Contains($snippet)) {
-            throw "Greenbone target input must remain a request; only broker-returned targets may be used."
-        }
-    }
-    if ($resolver -match '\btarget\s*:\s*(environment\.|targetRequest)') {
-        throw "Greenbone workflow input must not bypass broker target authorization."
-    }
+    Assert-GreenboneTargetBrokerText -WorkflowText $text -ResolverText $resolver
 }
 
 # Purpose: Verify release instructions stay version-agnostic except for product metadata.
