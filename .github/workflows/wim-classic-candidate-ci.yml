@@ -163,7 +163,8 @@ jobs:
               'wim_classic_streamed_unicode_candidate_held_inspect_verify',
               'wim_classic_streamed_unicode_extraction_candidate_checked_publish',
               'wim_classic_candidate_valid_compressed_metadata_checked_publish',
-              'wim_classic_streamed_multi_image_verification_candidate'
+              'wim_classic_streamed_multi_image_verification_candidate',
+              'wim_classic_streamed_ordinary_attributes_verification_candidate'
           )
           foreach ($name in $tests) {
             $lines = @(& $exe.FullName ("=" + $name))
@@ -183,7 +184,8 @@ jobs:
                     'wim_classic_streamed_unicode_candidate_held_inspect_verify',
                     'wim_classic_streamed_unicode_extraction_candidate_checked_publish',
                     'wim_classic_candidate_valid_compressed_metadata_checked_publish',
-                    'wim_classic_streamed_multi_image_verification_candidate') -and
+                    'wim_classic_streamed_multi_image_verification_candidate',
+                    'wim_classic_streamed_ordinary_attributes_verification_candidate') -and
                 @($lines | Where-Object { $_ -ceq
                     'FLITZ_WIM_CLASSIC_CANDIDATE_MODULE before=ABSENT after=ABSENT' }).Count -ne 1) {
               throw 'HOLD: original classic WIM test loaded the legacy runtime.'
@@ -201,6 +203,13 @@ jobs:
                     'completion=3 held=8 retired=15 repeat=1 no_output=YES') }).Count -ne 1) {
               throw 'HOLD: exact native multi-image verification receipt missing.'
             }
+            if ($name -ceq 'wim_classic_streamed_ordinary_attributes_verification_candidate' -and
+                @($lines | Where-Object { $_ -ceq (
+                    'FLITZ_WIM_ORDINARY_ATTRIBUTES_NATIVE positive=4 entries=4 expanded=32 prior_unicode=1 ' +
+                    'prior_unicode_refused=3 data_refused=27 no_complete=27 verify_only=10 cancelled=2 ' +
+                    'completion=4 held=10 retired=34 repeat=1 no_output=YES') }).Count -ne 1) {
+              throw 'HOLD: exact native ordinary-attribute verification receipt missing.'
+            }
             $current = Get-Item -LiteralPath $exe.FullName
             if ($current.PSIsContainer -or ($current.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
                 $current.Length -ne $size -or
@@ -211,9 +220,9 @@ jobs:
           }
           Test-ExactCheckout
           Write-Output ("FLITZ_WIM_CLASSIC_CANDIDATE_CI_OK commit=$($env:GITHUB_SHA) " +
-              'tests=12 legacy_module_absent=10 unicode_empty_comparator=1 streamed_inspect_verify=1 ' +
+              'tests=13 legacy_module_absent=11 unicode_empty_comparator=1 streamed_inspect_verify=1 ' +
               'checked_publication=1 checked_empty_publication=1 streamed_extraction=1 ' +
               'compressed_xpress=1 streamed_unicode_verify=1 streamed_unicode_extraction=1 valid_compressed_metadata=1 ' +
-              'multi_image_verify=1 cpu=YES')
+              'multi_image_verify=1 ordinary_attributes_verify=1 cpu=YES')
           Write-Output ("test_executable_sha256=$digest test_executable_bytes=$size " +
                         'engineering_only=YES production_receipt=NO packaging=NO retail=NO install=NO binary_upload=NO')

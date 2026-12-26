@@ -25,6 +25,8 @@ enum class WimReadBackend : std::uint8_t {
     OriginalClassicStreamedUnicodeExtractionCandidate,
     // Aggregate verification only; private lookup ordinals are not XML image identities.
     OriginalClassicStreamedMultiImageVerificationCandidate,
+    // Aggregate verification only; ordinary attributes remain archive metadata, not restore instructions.
+    OriginalClassicStreamedOrdinaryAttributesVerificationCandidate,
 };
 
 // Purpose: List the members of a standalone WIM at their eventual restore paths.
