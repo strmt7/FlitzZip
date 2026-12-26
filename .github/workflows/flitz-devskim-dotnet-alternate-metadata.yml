@@ -22,7 +22,7 @@ jobs:
       github.actor == 'strmt7' &&
       github.triggering_actor == 'strmt7' &&
       github.ref == 'refs/heads/main' &&
-      github.event.before == '0429486dec2a90fac22d22adfd1563e740781a94' &&
+      github.event.before == '01696cb28e4befcce98485c71001c0cc4c9ac62e' &&
       github.event.after == github.sha
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -681,47 +681,47 @@ jobs:
           (( ${#lds[@]} == 0 )) || hold loader
           export PATH=/usr/bin:/bin
           [[ "$ImageOS" == ubuntu26 && "$ImageVersion" == 20261214.36.1 &&
-             "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted && "$RUNNER_OS" == Linux && "$RUNNER_ARCH" == X64 &&
-             "$GITHUB_REPOSITORY" == strmt7/FlitzZip && "$GITHUB_REF" == refs/heads/main &&
-             "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
-             "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/flitz-devskim-dotnet-alternate-metadata.yml@refs/heads/main &&
-             "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
-             "$EXPECTED_PARENT" == 0429486dec2a90fac22d22adfd1563e740781a94 ]] || hold provider
+          "$GITHUB_ACTIONS" == true && "$RUNNER_ENVIRONMENT" == github-hosted && "$RUNNER_OS" == Linux && "$RUNNER_ARCH" == X64 &&
+          "$GITHUB_REPOSITORY" == strmt7/FlitzZip && "$GITHUB_REF" == refs/heads/main &&
+          "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
+          "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/flitz-devskim-dotnet-alternate-metadata.yml@refs/heads/main &&
+          "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
+          "$EXPECTED_PARENT" == 01696cb28e4befcce98485c71001c0cc4c9ac62e ]] || hold provider
           protected(){
-            local p="$1" u m n
-            [[ "$p" == /usr/* && -f "$p" && ! -L "$p" ]] || hold stock
-            read -r u m n < <(/usr/bin/gnustat -c '%u %a %h' -- "$p") || hold stock
-            [[ "$u" == 0 && "$n" == 1 && "$m" =~ ^[0-7]{3,4}$ ]] && (( (8#$m & 8#7022) == 0 )) || hold stock
-            p="${p%/*}"
-            while :; do
-              [[ -d "$p" && ! -L "$p" ]] || hold stock
-              read -r u m < <(/usr/bin/gnustat -c '%u %a' -- "$p") || hold stock
-              [[ "$u" == 0 && "$m" =~ ^[0-7]{3,4}$ ]] && (( (8#$m & 8#7022) == 0 )) || hold stock
-              [[ "$p" == / ]] && break
-              p="${p%/*}"; [[ -n "$p" ]] || p=/
-            done
+          local p="$1" u m n
+          [[ "$p" == /usr/* && -f "$p" && ! -L "$p" ]] || hold stock
+          read -r u m n < <(/usr/bin/gnustat -c '%u %a %h' -- "$p") || hold stock
+          [[ "$u" == 0 && "$n" == 1 && "$m" =~ ^[0-7]{3,4}$ ]] && (( (8#$m & 8#7022) == 0 )) || hold stock
+          p="${p%/*}"
+          while :; do
+          [[ -d "$p" && ! -L "$p" ]] || hold stock
+          read -r u m < <(/usr/bin/gnustat -c '%u %a' -- "$p") || hold stock
+          [[ "$u" == 0 && "$m" =~ ^[0-7]{3,4}$ ]] && (( (8#$m & 8#7022) == 0 )) || hold stock
+          [[ "$p" == / ]] && break
+          p="${p%/*}"; [[ -n "$p" ]] || p=/
+          done
           }
           for role in gnustat gnureadlink gnurealpath bash gnuenv python3.14; do
-            protected "/usr/bin/$role"
-            [[ -x "/usr/bin/$role" ]] || hold stock
+          protected "/usr/bin/$role"
+          [[ -x "/usr/bin/$role" ]] || hold stock
           done
           [[ "$(/usr/bin/gnureadlink -- "/proc/$$/exe")" == /usr/bin/bash ]] || hold shell
           shell_maps(){
-            local a b c d e p q count=0
-            local -A seen=()
-            while IFS=' ' read -r a b c d e p; do
-              (( ++count <= 256 )) || hold maps
-              [[ -z "$p" || "$p" == \[*\] ]] && continue
-              [[ "$p" =~ ^/[A-Za-z0-9._+/-]+$ && ${#p} -le 1024 && "$p" != /usr/lib/dotnet* && "$p" != /usr/share/dotnet* ]] || hold maps
-              q=$(/usr/bin/gnurealpath -- "$p") || hold maps
-              [[ "$q" == /usr/* && "$q" != /usr/lib/dotnet* && "$q" != /usr/share/dotnet* ]] || hold maps
-              if [[ -z "${seen[$q]+x}" ]]; then protected "$q"; seen["$q"]=1; fi
-            done < "/proc/$$/maps"
-            (( ${#seen[@]} >= 2 && ${#seen[@]} <= 64 )) && [[ "${seen[/usr/bin/bash]:-}" == 1 ]] || hold maps
+          local a b c d e p q count=0
+          local -A seen=()
+          while IFS=' ' read -r a b c d e p; do
+          (( ++count <= 256 )) || hold maps
+          [[ -z "$p" || "$p" == \[*\] ]] && continue
+          [[ "$p" =~ ^/[A-Za-z0-9._+/-]+$ && ${#p} -le 1024 && "$p" != /usr/lib/dotnet* && "$p" != /usr/share/dotnet* ]] || hold maps
+          q=$(/usr/bin/gnurealpath -- "$p") || hold maps
+          [[ "$q" == /usr/* && "$q" != /usr/lib/dotnet* && "$q" != /usr/share/dotnet* ]] || hold maps
+          if [[ -z "${seen[$q]+x}" ]]; then protected "$q"; seen["$q"]=1; fi
+          done < "/proc/$$/maps"
+          (( ${#seen[@]} >= 2 && ${#seen[@]} <= 64 )) && [[ "${seen[/usr/bin/bash]:-}" == 1 ]] || hold maps
           }
           shell_maps
           rc=0
-          builtin printf '%s' "$FLITZ_DEVSKIM_METADATA_SOURCE" | /usr/bin/gnuenv -i PATH=/usr/bin:/bin LANG=C.UTF-8 LC_ALL=C.UTF-8 HOME=/nonexistent TMPDIR=/nonexistent /usr/bin/python3.14 -I -S -B -u -c '"""Fixed sealed DevSkim metadata transport. No SDK body or scan."""
+          builtin printf '%s' "$FLITZ_DEVSKIM_METADATA_SOURCE" | /usr/bin/gnuenv -i PATH=/usr/bin:/bin LANG=C.UTF-8 LC_ALL=C.UTF-8 HOME=/nonexistent TMPDIR=/nonexistent /usr/bin/python3.14 -I -S -B -u -c '"""Sealed metadata; no SDK body/scan."""
           import errno
           import fcntl
           import hashlib
@@ -748,15 +748,12 @@ jobs:
           NAME="flitz-devskim-alternate-metadata-r1"
           PHASE="startup"
           DIRECT={"created":False,"retired":False,"dualEOF":False,"cause":"NOT_ENTERED","rc":None,"knownClose":True}
-
           class Hold(ValueError):
-              """Fixed typed source refusal."""
-
+              """Refusal."""
 
           def need(ok):
               if not ok:
                   raise Hold()
-
 
           def mark(row):
               return (
@@ -764,39 +761,38 @@ jobs:
                   row.st_size, row.st_mtime_ns, row.st_ctime_ns,
               )
 
-
           def directory_ok(row,path):
               return (stat.S_ISDIR(row.st_mode) and row.st_uid==row.st_gid==0
                       and not row.st_mode&0o7022 and row.st_nlink>=1 and row.st_size>=0
                       and not access(path,os.W_OK) and access(path,os.X_OK) and bool(row.st_mode&0o111))
-
           def boundary():
-              need(sys.argv == ["-c"] and Path.cwd().resolve(strict=True)==Path("/") and sys.platform == "linux" and os.uname().machine == "x86_64")
-              need(sys.implementation.name == "cpython" and sys.version_info[:3] == (3, 14, 4))
-              need(sys.executable == str(PYTHON) and os.readlink("/proc/self/exe") == str(PYTHON))
+              global PHASE
+              PHASE="startup-context";need(sys.argv==["-c"] and Path.cwd().resolve(strict=True)==Path("/") and sys.platform=="linux" and os.uname().machine=="x86_64")
+              PHASE="startup-python";need(sys.implementation.name=="cpython" and sys.version_info[:3]==(3,14,4))
+              need(sys.executable==str(PYTHON) and os.readlink("/proc/self/exe")==str(PYTHON))
               need(sys.flags.isolated and sys.flags.no_site and sys.flags.ignore_environment
-                   and sys.flags.dont_write_bytecode and sys.flags.optimize == 0 and sys.path == STOCK_PATH)
-              need(os.getuid() == os.geteuid() and os.getuid() != 0 and os.getgid() == os.getegid())
-              need(set(os.environ) == {"PATH", "HOME", "TMPDIR", "LANG", "LC_ALL"}
-                   and os.environ["PATH"] == "/usr/bin:/bin"
-                   and os.environ["HOME"] == os.environ["TMPDIR"] == "/nonexistent"
-                   and os.environ["LANG"] == os.environ["LC_ALL"] == "C.UTF-8")
-              need(os.access in os.supports_dir_fd and os.access in os.supports_effective_ids
+                   and sys.flags.dont_write_bytecode and sys.flags.optimize==0 and sys.path==STOCK_PATH)
+              PHASE="startup-identity";need(os.getuid()==os.geteuid() and os.getuid()!=0 and os.getgid()==os.getegid())
+              PHASE="startup-env";need(set(os.environ)=={"PATH","HOME","TMPDIR","LANG","LC_ALL"}
+                   and os.environ["PATH"]=="/usr/bin:/bin"
+                   and os.environ["HOME"]==os.environ["TMPDIR"]=="/nonexistent"
+                   and os.environ["LANG"]==os.environ["LC_ALL"]=="C.UTF-8")
+              PHASE="startup-apis";need(os.access in os.supports_dir_fd and os.access in os.supports_effective_ids
                    and os.access in os.supports_follow_symlinks and os.stat in os.supports_dir_fd
-                   and os.stat in os.supports_follow_symlinks and hasattr(os, "O_PATH"))
+                   and os.stat in os.supports_follow_symlinks and hasattr(os,"O_PATH"))
+              PHASE="startup-caps"
               with Path("/proc/self/status").open("rb") as stream:
-                  raw = stream.read(16385)
-              need(len(raw) <= 16384)
-              for name in (b"CapInh", b"CapPrm", b"CapEff", b"CapAmb"):
-                  need(re.findall(rb"^" + name + rb":\s*([0-9a-f]{16})$", raw, re.M) == [b"0" * 16])
-              need(re.findall(rb"^Threads:\s*([0-9]+)$", raw, re.M) == [b"1"])
+                  raw=stream.read(16385)
+              need(len(raw)<=16384)
+              for name in (b"CapInh",b"CapPrm",b"CapEff",b"CapAmb"):
+                  need(re.findall(rb"^"+name+rb":\s*([0-9a-f]{16})$",raw,re.M)==[b"0" * 16])
+              PHASE="startup-threads";need(re.findall(rb"^Threads:\s*([0-9]+)$",raw,re.M)==[b"1"])
               with os.scandir("/proc/self/task") as it:
-                  names = []
+                  names=[]
                   for entry in it:
-                      need(len(names) < 1)
+                      need(len(names)<1)
                       names.append(entry.name)
-              need(names == [str(os.getpid())])
-
+              need(names==[str(os.getpid())])
 
           def fd_roster(expected):
               need(len(expected) <= 18)
@@ -818,23 +814,19 @@ jobs:
                       live.add(fd)
               need(live == expected and transient <= 1)
 
-
           def access(path, mode, parent=None):
               if parent is None:
                   return os.access(path, mode, effective_ids=True, follow_symlinks=False)
               return os.access(path, mode, dir_fd=parent, effective_ids=True, follow_symlinks=False)
 
-
           def stock_excluded(path):
               return any(path.is_relative_to(root) for root in DOTNET_ROOTS)
-
 
           def stock_path(path):
               need(type(path) is type(PYTHON) and path.is_absolute() and not stock_excluded(path))
               resolved = path.resolve(strict=True)
               need(resolved.is_relative_to(Path("/usr")) and not stock_excluded(resolved))
               return resolved
-
 
           def protected_stock_file(path, deadline, remaining_total):
               need(type(remaining_total) is int and 0 <= remaining_total <= 160 * MIB
@@ -873,7 +865,6 @@ jobs:
               need(path != EMPTY_INIT or observed == EMPTY_SHA)
               return expected, observed
 
-
           def stock_snapshot(deadline):
               boundary()
               need(sys.modules.get("urllib.parse") is urllib.parse)
@@ -900,18 +891,15 @@ jobs:
                   result[str(path)] = row
               return result
 
-
           def closed_fd(fd):
               try:fcntl.fcntl(fd,fcntl.F_GETFD)
               except OSError as e:return e.errno==errno.EBADF
               return False
-
           def group_absent(pid):
               try:os.killpg(pid,0)
               except ProcessLookupError:return True
               except PermissionError:return False
               return False
-
           def direct(reader,extent,deadline):
               global DIRECT
               DIRECT["knownClose"]=False
@@ -967,23 +955,18 @@ jobs:
               raw=bytes(streams["stdout"])
               DIRECT|={"stdoutBytes":len(raw),"stdoutSHA256":digest(raw),"stderrBytes":0,"inputComplete":True}
               return raw,child.returncode
-
           def strict_pairs(pairs):
               out={}
               for k,v in pairs:
                   need(type(k) is str and k not in out);out[k]=v
               return out
-
           def reject_number(_):
               raise Hold()
-
           def exact(r,expected):
               need(all(type(r[k]) is type(v) and r[k]==v for k,v in expected.items()))
 
-
           def digest(raw):
               return hashlib.sha256(raw).hexdigest()
-
           def exact_body(deadline):
               need(stat.S_ISFIFO(os.fstat(0).st_mode))
               os.set_blocking(0,False)
@@ -1003,7 +986,6 @@ jobs:
               raw=bytes(out)
               need((len(raw),digest(raw))==SOURCE and raw.endswith(b"\n") and b"\r" not in raw and b"\0" not in raw)
               return raw
-
           def read_exact(fd,raw):
               at=0
               while at<len(raw):
@@ -1011,7 +993,6 @@ jobs:
                   need(0<len(b)<=len(raw)-at and b==raw[at:at+len(b)])
                   at+=len(b)
               need(os.pread(fd,1,at)==b"")
-
           def verify(fd,reader,path,m,raw):
               need(mark(os.fstat(fd))==m==mark(os.fstat(reader))==mark(os.stat(path))
                    and os.readlink(path)=="/memfd:"+NAME+" (deleted)"
@@ -1019,7 +1000,6 @@ jobs:
                    and fcntl.fcntl(fd,fcntl.F_GETFD)==fcntl.fcntl(reader,fcntl.F_GETFD)==fcntl.FD_CLOEXEC
                    and fcntl.fcntl(reader,fcntl.F_GETFL)&os.O_ACCMODE==os.O_RDONLY)
               read_exact(fd,raw);read_exact(reader,raw)
-
           def child_result(raw,rc):
               prefix=b"FLITZ_DEVSKIM_ALTERNATE_DOTNET_METADATA "
               need(rc==78 and raw.startswith(prefix) and raw.endswith(b"\n") and raw.count(b"\n")==1)
@@ -1050,12 +1030,12 @@ jobs:
               need(complete==(r["predicate"]=="UNASSESSED")
                    and ((n,k)==(15,-1) if complete else 0<=k<15 and k<=n<=k+1))
               return r
-
           def main():
               global PHASE
               fd=reader=pyfd=None;result=None;closed=True;repeat=False
               try:
-                  boundary();fd_roster({0,1,2})
+                  boundary();PHASE="startup-fds";fd_roster({0,1,2})
+                  PHASE="startup-limits"
                   for role,cap in ((resource.RLIMIT_AS,512*MIB),(resource.RLIMIT_CPU,45),
                                    (resource.RLIMIT_NOFILE,64),(resource.RLIMIT_FSIZE,512*1024),(resource.RLIMIT_CORE,0)):
                       soft,hard=resource.getrlimit(role)
