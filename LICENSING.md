@@ -549,3 +549,17 @@ candidate preserves existing nonempty digest and publication rules; the zero
 WIM absent-stream sentinel is not a resource digest. Qualification remains
 engineering-only, not default Unicode extraction, legacy runtime retirement,
 additional provider distribution, installer, release or retail rights.
+
+### First-party Security3 hosted native stock custody
+
+Only newly authored original expression owned by Efstratios Mitridis in
+`tools/semgrep_security3_hosted_native_stock.py`,
+`tools/semgrep_security3_hosted_native_abi.c` and
+`.github/workflows/semgrep-security3-hosted-native-stock.yml`
+is designated under `LICENSES/Flitz-Noncommercial-1.0.txt`. Existing and derived
+material, historical grants, standard interfaces, stock tools, compiler/runtime
+libraries and dependencies retain their independently applicable terms. The
+stock census is inert metadata only, not compiler or probe execution, Security3
+activation, scanner qualification, release or retail/commercial rights. Exact
+installed toolchain and runtime terms and actual loader/compilation closure
+remain separate qualifications.
