@@ -109,6 +109,7 @@ class ZipClangCpuAdmissionTests(unittest.TestCase):
             return calibration.pulse_join(
                 raw, raw_previous, expected_head, expected_before, old_tree, change, current_proof, previous_proof
             )
+
         paths = calibration.PULSE_PATHS
         diff = b"".join(p.encode("ascii") + b"\0" for p in paths)
         event = {
@@ -413,9 +414,7 @@ class ZipClangCpuAdmissionTests(unittest.TestCase):
 
     def test_configured_source_closure_exact_test_target_and_generated_membership(self):
         src = Path("/fixed-source")
-        research = [
-            {"source": str(src / name), "target": "flitzzip_test_objects"} for name in actor.RESEARCH_TEST_TUS
-        ]
+        research = [{"source": str(src / name), "target": "flitzzip_test_objects"} for name in actor.RESEARCH_TEST_TUS]
         generated = {"build-portable/lzma-sdk-26.06-encoder/C/" + name: {} for name in actor.GENERATED_SHA}
         compiled = [
             {"source": str(src / name), "target": "flitzzip_native_sdk_encoders"}

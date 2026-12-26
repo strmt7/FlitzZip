@@ -116,9 +116,9 @@ jobs:
               printf '%s  %s\n' \
                 'ea0c1d4b2d228a43bf5c77c84c3e97f2240c1ae292c1658dfd1484302f2171c7' \
                 'tools/ci/clang_zip_linux_cpu.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/test_clang_zip_cpu.py')" == 37650 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/test_clang_zip_cpu.py')" == 37629 ]] || return 78
               printf '%s  %s\n' \
-                '77a1649a47ef7238b9f68d216bbd5334e28fde7d442fc12a86a746f7c9eea9cd' \
+                '97bf0597bf37d82ae4cb2c3ac5a1c94eee98becb281d28402999ed8b2b098029' \
                 'tools/ci/test_clang_zip_cpu.py' | sha256sum --check --status || return 78
             [[ "$(/usr/bin/git rev-parse --verify HEAD)" == "$EXPECTED_HEAD" ]]
           }
@@ -191,9 +191,9 @@ jobs:
               printf '%s  %s\n' \
                 'ea0c1d4b2d228a43bf5c77c84c3e97f2240c1ae292c1658dfd1484302f2171c7' \
                 'tools/ci/clang_zip_linux_cpu.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/test_clang_zip_cpu.py')" == 37650 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/test_clang_zip_cpu.py')" == 37629 ]] || return 78
               printf '%s  %s\n' \
-                '77a1649a47ef7238b9f68d216bbd5334e28fde7d442fc12a86a746f7c9eea9cd' \
+                '97bf0597bf37d82ae4cb2c3ac5a1c94eee98becb281d28402999ed8b2b098029' \
                 'tools/ci/test_clang_zip_cpu.py' | sha256sum --check --status || return 78
             [[ "$(/usr/bin/git rev-parse --verify HEAD)" == "$EXPECTED_HEAD" ]]
           }
@@ -239,9 +239,9 @@ jobs:
               printf '%s  %s\n' \
                 'ea0c1d4b2d228a43bf5c77c84c3e97f2240c1ae292c1658dfd1484302f2171c7' \
                 'tools/ci/clang_zip_linux_cpu.py' | sha256sum --check --status || return 78
-            [[ "$(wc -c < 'tools/ci/test_clang_zip_cpu.py')" == 37650 ]] || return 78
+            [[ "$(wc -c < 'tools/ci/test_clang_zip_cpu.py')" == 37629 ]] || return 78
               printf '%s  %s\n' \
-                '77a1649a47ef7238b9f68d216bbd5334e28fde7d442fc12a86a746f7c9eea9cd' \
+                '97bf0597bf37d82ae4cb2c3ac5a1c94eee98becb281d28402999ed8b2b098029' \
                 'tools/ci/test_clang_zip_cpu.py' | sha256sum --check --status || return 78
             [[ "$(/usr/bin/git rev-parse --verify HEAD)" == "$EXPECTED_HEAD" ]]
           }
