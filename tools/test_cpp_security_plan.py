@@ -404,12 +404,37 @@ class CppSecurityContracts(unittest.TestCase):
         """Keep the current explicit refusal and every downstream positive admission condition."""
         workflow = (cpp.ROOT / ".github/workflows/security-code-scanning.yml").read_text(encoding="utf-8")
         cpp.validate_workflow(workflow)
+        # Bind the three exit mutations to the exact CodeQL admission job,
+        # not another independent scanner's fail-closed exit 78.
+        admission_header = "\n  codeql-license-admission:\n"
+        selector_header = "\n  cpp-security-plan:\n"
+        self.assertEqual(workflow.count(admission_header), 1)
+        self.assertEqual(workflow.count(selector_header), 1)
+        admission_start = workflow.index(admission_header)
+        admission_end = workflow.index(selector_header, admission_start)
+        license_prefix = (
+            r"          printf '%s\n' 'HOLD: CodeQL source/build profile license eligibility is not established; "
+            "no analysis executed.' >&2\n"
+        )
+        license_exit = "          exit 78\n"
+        license_hold = license_prefix + license_exit
+        self.assertEqual(workflow.count(license_hold), 1)
+        self.assertEqual(workflow[admission_start:admission_end].count(license_hold), 1)
+        # A derivative-shaped duplicate exit is a directed negative for
+        # the mutation selector, not a license or derivative bypass test.
+        derivative_hold = (
+            r"          printf 'FLITZ_SEMGREP_ACTIVE_MINIMAL_HELD_R2_OUTER HOLD direct_rc=%s successor=NO\n' "
+            '"$rc"\n' + license_exit
+        )
+        unrelated = derivative_hold + workflow
+        self.assertEqual(unrelated.count(license_hold), 1)
+        self.assertGreaterEqual(unrelated.index(license_hold), len(derivative_hold))
         for original, replacement in (
             ("\n  codeql-license-admission:\n", "\n  renamed-license-job:\n"),
             ("    permissions: {}\n    steps:\n", "    permissions: {}\n    if: false\n    steps:\n"),
-            ("          exit 78\n", "          exit 0\n"),
-            ("          exit 78\n", "          # exit 78\n"),
-            ("          exit 78\n", "          exit 78\n        continue-on-error: true\n"),
+            (license_hold, license_prefix + "          exit 0\n"),
+            (license_hold, license_prefix + "          # exit 78\n"),
+            (license_hold, license_hold + "        continue-on-error: true\n"),
             ("    needs: [cpp-security-plan, codeql-license-admission]", "    needs: cpp-security-plan"),
             (
                 "needs.codeql-license-admission.result == 'success'",
