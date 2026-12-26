@@ -1,4 +1,4 @@
-# Original nonshipping fixed installed SDK RTF lexical, context and property census.
+# Original nonshipping fixed installed SDK RTF lexical, context, property and causal census.
 # No text interpretation, raw legal text, rendering, or governing-terms match.
 Microsoft.PowerShell.Core\Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -21,6 +21,10 @@ $script:PropertyControls = $null
 $script:PropertyPredicate = 'UNASSESSED'
 $script:PendingProperty = $null
 $script:PropertyObservation = $null
+$script:CausalControls = $null
+$script:CausalPredicate = 'UNASSESSED'
+$script:PendingCausal = $null
+$script:CausalObservation = $null
 $script:Notice = $null
 $script:NoticeHeld = $null
 $script:PostFailures = [Collections.Generic.List[string]]::new()
@@ -470,6 +474,9 @@ public static class FlitzSdkRtfCensus
     {
         private const int GroupCap=8192;
         private const int PropertyTokenCap=300000;
+        private readonly bool causalEnabled;
+        public System.Collections.Generic.Dictionary<string,object> CausalReceipt {get;private set;}
+        public PropertyScope(bool causal=false){causalEnabled=causal;}
         private readonly System.Collections.Generic.List<PropertyFrame> frames=
             new System.Collections.Generic.List<PropertyFrame>();
         private readonly System.Collections.Generic.List<PropertyToken> events=
@@ -944,6 +951,8 @@ public static class FlitzSdkRtfCensus
             public int? Font,PStyle,CStyle,Uc,Ls;
             public string FontOrigin,DirectHidden;
             public bool Association,FontUnknown,StyleUnknown,Special,PStyleUnresolved,CStyleUnresolved;
+            public int CausalStyle,CausalSpecial,CausalAssociation;
+            public string CausalFont;
             public PropertyState Copy(){return (PropertyState)MemberwiseClone();}
         }
         private static string Hide(StyleGeometry styles,int? value,bool unresolved)
@@ -960,6 +969,172 @@ public static class FlitzSdkRtfCensus
             "webhidden","deleted","revised","av");
         private static readonly System.Collections.Generic.HashSet<string> Associated=Set(
             "loch","hich","dbch","ltrch","rtlch","cchs","fcs","cpg","fcharset");
+
+        // Separate diagnostics for the original conservative state. These
+        // masks never resolve a codepage, hidden state, display or legal text.
+        private static readonly string[] VisibilityFirstNames={
+            "HIDDEN_DIRECT","HIDDEN_PARAGRAPH_STYLE","HIDDEN_CHARACTER_STYLE",
+            "UNRESOLVED_DIRECT","UNRESOLVED_PARAGRAPH_STYLE","UNRESOLVED_CHARACTER_STYLE",
+            "UNRESOLVED_UNKNOWN_CONTROL","UNRESOLVED_UNSUPPORTED_STYLE","UNRESOLVED_SPECIAL",
+            "NO_TRACKED_HIDDEN_EVIDENCE"
+        };
+        private static readonly string[] EncodingFirstNames={
+            "ASSOCIATION_ACTIVE","SPECIAL_ACTIVE","FONT_STATE_UNKNOWN","FONT_ID_UNRESOLVED",
+            "CODEPAGE_UNRESOLVED","THEME_UNASSESSED","DEFAULT_DECLARED","DIRECT_EXPLICIT","DIRECT_CHARSET"
+        };
+        private static readonly string[] AssociationNames={
+            "af","loch","hich","dbch","ltrch","rtlch","cchs","fcs","cpg","fcharset"
+        };
+        private static readonly string[] SpecialNames={"webhidden","deleted","revised","av"};
+        private static readonly string[] UnknownFontNames={
+            "DEFAULT_DECLARATION","PARAGRAPH_RESET","STYLE_SELECTION","DIRECT_REF"
+        };
+        private static int Bit(string[] names,string name)
+        {
+            int index=System.Array.IndexOf(names,name);
+            Need(index>=0 && index<names.Length,"CAUSAL_MASK_NAME");
+            return 1<<index;
+        }
+        private sealed class CausalCounts
+        {
+            private static System.Collections.Generic.Dictionary<string,int> Slice(
+                string[] names,int count,bool uppercase=false)
+            {
+                var result=new System.Collections.Generic.Dictionary<string,int>(System.StringComparer.Ordinal);
+                Need(count>=0 && count<=names.Length,"CAUSAL_ROSTER");
+                for(int i=0;i<count;i++)result.Add(uppercase?names[i].ToUpperInvariant():names[i],0);
+                return result;
+            }
+            private readonly System.Collections.Generic.Dictionary<string,int> visibilityFirst=
+                Counters(VisibilityFirstNames),visibilityOverlap=Slice(VisibilityFirstNames,9),
+                visibilityOrdinal=Counters(VisibilityFirstNames),encodingFirst=Counters(EncodingFirstNames),
+                encodingOverlap=Slice(EncodingFirstNames,6),encodingOrdinal=Counters(EncodingFirstNames),
+                associatedOverlap=Slice(AssociationNames,AssociationNames.Length,true),
+                specialOverlap=Slice(SpecialNames,SpecialNames.Length,true),
+                fontUnknownOverlap=Counters(UnknownFontNames),
+                roleEvents=Counters("BODY_CANDIDATE","FIELD_RESULT","LIST_PREFIX");
+
+            private static void CountMask(int mask,string[] names,
+                System.Collections.Generic.Dictionary<string,int> output)
+            {
+                Need(mask>=0 && mask<(1<<names.Length),"CAUSAL_MASK");
+                for(int i=0;i<names.Length;i++)
+                    if((mask&(1<<i))!=0)output[names[i].ToUpperInvariant()]++;
+            }
+            private static void First(string reason,int ordinal,
+                System.Collections.Generic.Dictionary<string,int> counts,
+                System.Collections.Generic.Dictionary<string,int> ordinals)
+            {
+                counts[reason]++;
+                if(ordinals[reason]==0)ordinals[reason]=ordinal;
+            }
+            private static int Sum(System.Collections.Generic.Dictionary<string,int> rows)
+            {
+                int value=0;
+                foreach(int item in rows.Values)value+=item;
+                return value;
+            }
+            private static int RangeSum(System.Collections.Generic.Dictionary<string,int> rows,
+                string[] names,int begin,int end)
+            {
+                int value=0;
+                for(int i=begin;i<end;i++)value+=rows[names[i]];
+                return value;
+            }
+            private static void Ordinals(System.Collections.Generic.Dictionary<string,int> first,
+                System.Collections.Generic.Dictionary<string,int> ordinals,int count)
+            {
+                foreach(var row in first)
+                {
+                    int ordinal=ordinals[row.Key];
+                    Need(ordinal>=0 && ordinal<=count && (ordinal!=0)==(row.Value!=0),
+                        "CAUSAL_FIRST_ORDINAL_JOIN");
+                }
+            }
+            private static void Overlap(System.Collections.Generic.Dictionary<string,int> rows,int count)
+            {
+                foreach(int value in rows.Values)Need(value>=0 && value<=count,"CAUSAL_OVERLAP_BOUND");
+            }
+
+            public void Observe(PropertyState state,string role,FontEntry selected,string p,string c,int ordinal)
+            {
+                Need(state.StyleUnknown==(state.CausalStyle!=0) && state.Special==(state.CausalSpecial!=0) &&
+                    state.Association==(state.CausalAssociation!=0) &&
+                    state.FontUnknown==(state.CausalFont!=null),"CAUSAL_STATE_JOIN");
+                Need(state.CausalStyle>=0 && state.CausalStyle<4 && roleEvents.ContainsKey(role),
+                    "CAUSAL_STYLE_MASK");
+                bool[] vis={state.DirectHidden=="ON",p=="ON",c=="ON",state.DirectHidden=="UNRESOLVED",
+                    p=="UNRESOLVED",c=="UNRESOLVED",(state.CausalStyle&1)!=0,
+                    (state.CausalStyle&2)!=0,state.Special};
+                string first=null;
+                for(int i=0;i<vis.Length;i++)
+                {
+                    if(!vis[i])continue;
+                    string reason=VisibilityFirstNames[i];
+                    visibilityOverlap[reason]++;
+                    if(first==null)first=reason;
+                }
+                First(first??VisibilityFirstNames[9],ordinal,visibilityFirst,visibilityOrdinal);
+                bool[] enc={state.Association,state.Special,state.FontUnknown,selected==null,
+                    selected!=null && !selected.Codepage.HasValue,selected!=null && selected.Theme};
+                first=null;
+                for(int i=0;i<enc.Length;i++)
+                {
+                    if(!enc[i])continue;
+                    string reason=EncodingFirstNames[i];
+                    encodingOverlap[reason]++;
+                    if(first==null)first=reason;
+                }
+                if(first==null)
+                {
+                    Need(selected!=null && selected.Codepage.HasValue && !selected.Theme,"CAUSAL_CODEPAGE_JOIN");
+                    first=state.FontOrigin=="DEFAULT"?"DEFAULT_DECLARED":
+                        selected.Kind=="EXPLICIT"?"DIRECT_EXPLICIT":"DIRECT_CHARSET";
+                }
+                First(first,ordinal,encodingFirst,encodingOrdinal);
+                CountMask(state.CausalAssociation,AssociationNames,associatedOverlap);
+                CountMask(state.CausalSpecial,SpecialNames,specialOverlap);
+                if(state.CausalFont!=null)
+                {
+                    Need(fontUnknownOverlap.ContainsKey(state.CausalFont),"CAUSAL_FONT_STATE");
+                    fontUnknownOverlap[state.CausalFont]++;
+                }
+                roleEvents[role]++;
+            }
+            public System.Collections.Generic.Dictionary<string,object> Finish(
+                System.Collections.Generic.Dictionary<string,int> visibility,
+                System.Collections.Generic.Dictionary<string,int> encoding)
+            {
+                int count=visibility["candidate_content_events"];
+                Need(count==encoding["candidate_content_events"] && count==Sum(roleEvents) &&
+                    count==Sum(visibilityFirst) && count==Sum(encodingFirst),"CAUSAL_COMPLETE_EVENT_JOIN");
+                Need(RangeSum(visibilityFirst,VisibilityFirstNames,0,3)==visibility["potential_hidden_events"] &&
+                    RangeSum(visibilityFirst,VisibilityFirstNames,3,9)==visibility["unresolved_property_events"] &&
+                    visibilityFirst["NO_TRACKED_HIDDEN_EVIDENCE"]==visibility["no_tracked_hidden_evidence_events"],
+                    "CAUSAL_VISIBILITY_OLD_JOIN");
+                Need(RangeSum(encodingFirst,EncodingFirstNames,0,2)==
+                    encoding["associated_selection_unassessed_events"] &&
+                    RangeSum(encodingFirst,EncodingFirstNames,2,6)==encoding["other_unresolved_cpg_events"] &&
+                    encodingFirst["DEFAULT_DECLARED"]==encoding["default_declared_cpg_events"] &&
+                    encodingFirst["DIRECT_EXPLICIT"]==encoding["direct_explicit_cpg_events"] &&
+                    encodingFirst["DIRECT_CHARSET"]==encoding["direct_charset_cpg_events"],
+                    "CAUSAL_ENCODING_OLD_JOIN");
+                Ordinals(visibilityFirst,visibilityOrdinal,count);
+                Ordinals(encodingFirst,encodingOrdinal,count);
+                Overlap(visibilityOverlap,count);Overlap(encodingOverlap,count);
+                Overlap(associatedOverlap,count);Overlap(specialOverlap,count);Overlap(fontUnknownOverlap,count);
+                return new System.Collections.Generic.Dictionary<string,object>{
+                    {"profile","ORIGINAL_CONSERVATIVE_STATE_CAUSES_ONLY"},{"candidate_events",count},
+                    {"role_events",roleEvents},{"visibility_first",visibilityFirst},
+                    {"visibility_first_ordinal",visibilityOrdinal},{"visibility_overlap",visibilityOverlap},
+                    {"encoding_first",encodingFirst},{"encoding_first_ordinal",encodingOrdinal},
+                    {"encoding_overlap",encodingOverlap},{"associated_overlap",associatedOverlap},
+                    {"special_overlap",specialOverlap},{"unknown_font_state_overlap",fontUnknownOverlap},
+                    {"visible_text_equivalence","UNASSESSED"},{"text_decoding","UNASSESSED"},
+                    {"governing_terms","UNASSESSED"},{"raw_content_exported",false},{"successor","NO"}
+                };
+            }
+        }
 
         private void ObserveState(FontGeometry fonts,StyleGeometry styles,ListGeometry lists,
             System.Collections.Generic.Dictionary<string,object> output)
@@ -980,9 +1155,11 @@ public static class FlitzSdkRtfCensus
             bool defaultStyleKnown=styles.Entries.TryGetValue(0,out defaultStyle) && defaultStyle.Kind=="s";
             var initial=new PropertyState{
                 Font=deffOk?deff:null,FontOrigin="DEFAULT",FontUnknown=!deffOk,Uc=1,
-                DirectHidden=defaultHidden,PStyle=defaultStyleKnown?(int?)0:null,PStyleUnresolved=!defaultStyleKnown
+                DirectHidden=defaultHidden,PStyle=defaultStyleKnown?(int?)0:null,PStyleUnresolved=!defaultStyleKnown,
+                CausalFont=deffOk?null:"DEFAULT_DECLARATION"
             };
             var stackState=new System.Collections.Generic.List<PropertyState>();
+            CausalCounts causes=causalEnabled?new CausalCounts():null;
             var visibility=Counters("candidate_content_events","potential_hidden_events","unresolved_property_events",
                 "no_tracked_hidden_evidence_events","direct_hidden_controls","hidden_web_revision_controls",
                 "character_resets","paragraph_resets");
@@ -1004,17 +1181,19 @@ public static class FlitzSdkRtfCensus
                 PropertyState state=stackState[stackState.Count-1];string name=token.Name;int? value=token.Value;
                 if(token.Kind==4)
                 {
-                    if(!Known.Contains(name))state.StyleUnknown=true;
+                    if(!Known.Contains(name)){state.StyleUnknown=true;state.CausalStyle|=1;}
                     if(name=="plain")
                     {
                         state.Font=deffOk?deff:null;state.FontOrigin="DEFAULT";state.Association=false;
                         state.FontUnknown=!deffOk;state.DirectHidden=defaultHidden;state.CStyle=null;
                         state.CStyleUnresolved=false;visibility["character_resets"]++;
+                        state.CausalAssociation=0;state.CausalFont=deffOk?null:"DEFAULT_DECLARATION";
                     }
                     else if(name=="pard")
                     {
                         state.PStyle=defaultStyleKnown?(int?)0:null;state.PStyleUnresolved=!defaultStyleKnown;
                         state.FontUnknown=true;state.Ls=null;visibility["paragraph_resets"]++;
+                        state.CausalFont="PARAGRAPH_RESET";
                     }
                     else if(StyleNames.Contains(name))
                     {
@@ -1025,12 +1204,14 @@ public static class FlitzSdkRtfCensus
                         if(name=="s")
                         {
                             state.PStyle=good?value:null;state.PStyleUnresolved=!good;state.FontUnknown=true;
+                            state.CausalFont="STYLE_SELECTION";
                         }
                         else if(name=="cs")
                         {
                             state.CStyle=good?value:null;state.CStyleUnresolved=!good;state.FontUnknown=true;
+                            state.CausalFont="STYLE_SELECTION";
                         }
-                        else state.StyleUnknown=true;
+                        else {state.StyleUnknown=true;state.CausalStyle|=2;}
                     }
                     else if(name=="v")
                     {
@@ -1040,6 +1221,7 @@ public static class FlitzSdkRtfCensus
                     else if(HiddenSpecial.Contains(name))
                     {
                         visibility["hidden_web_revision_controls"]++;state.Special=true;
+                        state.CausalSpecial|=Bit(SpecialNames,name);
                     }
                     else if(name=="f")
                     {
@@ -1047,14 +1229,18 @@ public static class FlitzSdkRtfCensus
                         bool good=value.HasValue && fonts.Entries.ContainsKey(value.Value);
                         if(!good)fonts.Counts["unresolved_refs"]++;
                         state.Font=value;state.FontOrigin="DIRECT";state.FontUnknown=!good;
+                        state.CausalFont=good?null:"DIRECT_REF";
                     }
                     else if(name=="af")
                     {
                         fonts.Counts["associated_refs"]++;
                         if(!value.HasValue || !fonts.Entries.ContainsKey(value.Value))fonts.Counts["unresolved_refs"]++;
-                        state.Association=true;
+                        state.Association=true;state.CausalAssociation|=Bit(AssociationNames,name);
                     }
-                    else if(Associated.Contains(name))state.Association=true;
+                    else if(Associated.Contains(name))
+                    {
+                        state.Association=true;state.CausalAssociation|=Bit(AssociationNames,name);
+                    }
                     else if(name=="uc")
                     {
                         encoding["uc_controls"]++;state.Uc=value.HasValue && value>=0 && value<=32?value:null;
@@ -1094,6 +1280,13 @@ public static class FlitzSdkRtfCensus
                     state.StyleUnknown || state.Special)visibility["unresolved_property_events"]++;
                 else visibility["no_tracked_hidden_evidence_events"]++;
                 encoding["candidate_content_events"]++;FontEntry selected;
+                if(causes!=null)
+                {
+                    FontEntry causalSelected=null;
+                    if(state.Font.HasValue)fonts.Entries.TryGetValue(state.Font.Value,out causalSelected);
+                    causes.Observe(state,frames[token.Group].Role,causalSelected,p,c,
+                        visibility["candidate_content_events"]);
+                }
                 if(state.Association || state.Special)encoding["associated_selection_unassessed_events"]++;
                 else if(state.FontUnknown || !state.Font.HasValue ||
                     !fonts.Entries.TryGetValue(state.Font.Value,out selected) || !selected.Codepage.HasValue ||
@@ -1111,6 +1304,7 @@ public static class FlitzSdkRtfCensus
             foreach(var pair in encoding)encodingOutput.Add(pair.Key,pair.Value);
             encodingOutput.Add("header_ansi_cpg_declared",ansiOk && ansicpg.HasValue && ansicpg>=1 && ansicpg<=65535);
             output.Add("visibility_properties",visibility);output.Add("encoding_properties",encodingOutput);
+            if(causes!=null)CausalReceipt=causes.Finish(visibility,encoding);
         }
 
         public System.Collections.Generic.Dictionary<string,object> Partition(
@@ -1434,8 +1628,12 @@ public static class FlitzSdkRtfCensus
                 {"textInterpretation","UNASSESSED"},{"governingTerms","UNASSESSED"}
             };
             if(context!=null)result.Add("context",context.Finish(tokens,groups,starredGroups));
-            if(propertyScope!=null)result.Add("properties",propertyScope.Partition(
-                body.Length,tokens,groups,starredGroups,textBytes,hexEscapes,symbols,binaryBytes,unknown));
+            if(propertyScope!=null)
+            {
+                result.Add("properties",propertyScope.Partition(
+                    body.Length,tokens,groups,starredGroups,textBytes,hexEscapes,symbols,binaryBytes,unknown));
+                if(propertyScope.CausalReceipt!=null)result.Add("causes",propertyScope.CausalReceipt);
+            }
             return result;
         }
         public System.Collections.Generic.Dictionary<string,object> Failure(string predicate)
@@ -1499,6 +1697,23 @@ public static class FlitzSdkRtfCensus
                 {"textInterpretation","UNASSESSED"},{"governingTerms","UNASSESSED"}
             };
         using(var engine=new Engine(body,depthCap,tokenCap,distinctCap,null,new PropertyScope()))
+        {
+            try{return engine.Run();}
+            catch(Hold failure){return engine.Failure(failure.Predicate);}
+            catch(System.Exception){return engine.Failure("INTERNAL_HOLD");}
+        }
+    }
+
+    public static System.Collections.Generic.Dictionary<string,object> ScanPropertyCauses(
+        byte[] body,int depthCap,int tokenCap,int distinctCap)
+    {
+        if(depthCap<1 || depthCap>DepthLimit || tokenCap<1 || tokenCap>TokenLimit ||
+            distinctCap<1 || distinctCap>DistinctLimit)
+            return new System.Collections.Generic.Dictionary<string,object>{
+                {"accepted",false},{"predicate","FIXED_CAPS"},{"extentScope","UNASSESSED"},
+                {"textInterpretation","UNASSESSED"},{"governingTerms","UNASSESSED"}
+            };
+        using(var engine=new Engine(body,depthCap,tokenCap,distinctCap,null,new PropertyScope(true)))
         {
             try{return engine.Run();}
             catch(Hold failure){return engine.Failure(failure.Predicate);}
@@ -1853,6 +2068,147 @@ public static class FlitzSdkRtfCensus
     private static byte[] BodyFixture(int size)
     {
         return Ascii("{\\rtf1 "+new string('a',size-8)+"}");
+    }
+
+    public static System.Collections.Generic.Dictionary<string,object> RunCausalControls()
+    {
+        // Exactly the previous 22 authored Python golden fixtures and the
+        // seven new directed first-cause and overlap fixtures, in order.
+        string[] fixtures={
+            "7b5c727466317d",
+            "7b5c727466315c64656666305c616e7369637067313235327b5c666f6e7474626c7b5c66305c66636861727365743020" +
+            "466f6e7420413b7d7b5c66315c66636861727365743136315c6370673132353120466f6e7420423b7d7d7b5c7374796c" +
+            "6573686565747b5c733020426173653b7d7d785c663020797b5c6631207a7d7d",
+            "7b5c727466315c64656666307b5c666f6e7474626c7b5c66305c66636861727365743020413b7d7b5c66305c63706731" +
+            "32353120423b7d7d5c663020787d",
+            "7b5c727466315c64656666307b5c666f6e7474626c7b5c66305c66636861727365743020413b7d7d5c686963685c6166" +
+            "305c6c6f63685c663020787d",
+            "7b5c727466317b5c7374796c6573686565747b5c733020426173653b7d7b5c73315c7362617365646f6e305c76204869" +
+            "6464656e3b7d7b5c2a5c6373325c7362617365646f6e315c763020436c6561723b7d7d5c733120787b5c63733220797d" +
+            "5c70617264207a7d",
+            "7b5c727466317b5c7374796c6573686565747b5c733020426173653b7d7d5c7620787b5c763020797d7a5c706c61696e" +
+            "20777d",
+            "7b5c727466317b5c7374796c6573686565747b5c73305c7362617365646f6e3120426173653b7d7b5c73315c73626173" +
+            "65646f6e3020416c7465726e6174653b7d7d5c733120787d",
+            "7b5c727466317b5c7374796c6573686565747b5c733020426173653b7d7b5c7330204475706c69636174653b7d7d5c73" +
+            "3020787d",
+            "7b5c727466317b5c2a5c756e6b6e6f776e20615c7b7d627d",
+            "7b5c727466317b5c6669656c647b5c2a5c666c64696e737420696e737472756374696f6e7b5c2a5c646174616669656c" +
+            "64207061796c6f61647d7d7b5c666c6472736c7420726573756c747d7d7d",
+            "7b5c727466317b5c6669656c647b5c2a5c666c64696e737420696e737472756374696f6e7d7b5c666c6472736c742072" +
+            "317d7b5c666c6472736c742072327d7d7b5c2a5c646174616669656c64206f727068616e7d7d",
+            "7b5c727466317b5c2a5c6c6973747461626c657b5c6c6973745c6c6973746964315c6c69737473696d706c65317b5c6c" +
+            "6973746c6576656c7b5c6c6576656c7465787420783b7d7b5c6c6576656c6e756d6265727320793b7d7d7d7d7b5c2a5c" +
+            "6c6973746f766572726964657461626c657b5c6c6973746f766572726964655c6c6973746964315c6c6973746f766572" +
+            "72696465636f756e74305c6c73317d7d5c6c73315c696c766c307b5c6c6973747465787420707d787d",
+            "7b5c727466317b5c2a5c6c6973747461626c657b5c6c6973745c6c6973746964315c6c69737473696d706c65317b5c6c" +
+            "6973746c6576656c7b5c6c6576656c7465787420783b7d7d7d7d7b5c2a5c6c6973746f766572726964657461626c657b" +
+            "5c6c6973746f766572726964655c6c6973746964325c6c6973746f76657272696465636f756e74305c6c73317d7d5c6c" +
+            "73315c696c766c3720787d",
+            "7b5c727466317b5c2a5c6c6973747461626c657b5c6c6973745c6c6973746964317b5c6c6973746c6576656c7b5c6c65" +
+            "76656c7465787420783b7d7b5c6c6576656c6e756d6265727320793b7d7d7b5c6c6973746c6576656c7b5c6c6576656c" +
+            "7465787420783b7d7b5c6c6576656c6e756d6265727320793b7d7d7d7d7d",
+            "7b5c727466317b5c2a5c6c6973747461626c657b5c6c6973745c6c69737469642d355c6c69737473696d706c65317b5c" +
+            "6c6973746c6576656c7b5c6c6576656c7465787420783b7d7b5c6c6576656c6e756d6265727320793b7d7d7d7d7d",
+            "7b5c727466317b5c2a5c6c6973747461626c657b5c6c6973745c6c6973746964315c6c69737473696d706c65315c6c69" +
+            "73746879627269647b5c6c6973746c6576656c7b5c6c6576656c7465787420783b7d7b5c6c6576656c6e756d62657273" +
+            "20793b7d7d7d7d7d",
+            "7b5c727466317b5c2a5c6c6973747461626c657b5c6c6973745c6c6973746964317b5c6c6973746c6576656c7b5c6c65" +
+            "76656c7465787420783b7d7b5c6c6576656c6e756d6265727320793b7d7d7b5c6c6973746c6576656c7b5c6c6576656c" +
+            "7465787420783b7d7b5c6c6576656c6e756d6265727320793b7d7d7b5c6c6973746c6576656c7b5c6c6576656c746578" +
+            "7420783b7d7b5c6c6576656c6e756d6265727320793b7d7d7b5c6c6973746c6576656c7b5c6c6576656c746578742078" +
+            "3b7d7b5c6c6576656c6e756d6265727320793b7d7d7b5c6c6973746c6576656c7b5c6c6576656c7465787420783b7d7b" +
+            "5c6c6576656c6e756d6265727320793b7d7d7b5c6c6973746c6576656c7b5c6c6576656c7465787420783b7d7b5c6c65" +
+            "76656c6e756d6265727320793b7d7d7b5c6c6973746c6576656c7b5c6c6576656c7465787420783b7d7b5c6c6576656c" +
+            "6e756d6265727320793b7d7d7b5c6c6973746c6576656c7b5c6c6576656c7465787420783b7d7b5c6c6576656c6e756d" +
+            "6265727320793b7d7d7b5c6c6973746c6576656c7b5c6c6576656c7465787420783b7d7b5c6c6576656c6e756d626572" +
+            "7320793b7d7d7d7d7d",
+            "7b5c727466317b5c2a5c6c6973747461626c657b5c6c6973745c6c6973746964315c6c69737473696d706c65317b5c6c" +
+            "6973746c6576656c7b5c6c6576656c7465787420783b7d7b5c6c6576656c6e756d6265727320793b7d7d7d7d7b5c2a5c" +
+            "6c6973746f766572726964657461626c657b5c6c6973746f766572726964655c6c6973746964315c6c6973746f766572" +
+            "72696465636f756e74305c6c73323030317d7d5c6c733230303120787d",
+            "7b5c727466317b5c2a5c6c6973747461626c657b5c6c6973745c6c6973746964315c6c69737473696d706c65317b5c6c" +
+            "6973746c6576656c7b5c6c6576656c7465787420783b7d7b5c6c6576656c6e756d6265727320793b7d7d7d7d7b5c2a5c" +
+            "6c6973746f766572726964657461626c657b5c6c6973746f766572726964655c6c6973746964315c6c6973746f766572" +
+            "72696465636f756e74305c6c73323030307d7d5c6c73323030305c696c766c3020785c6c733020797d",
+            "7b5c727466315c7563315c753934353f7b5c7563325c753934363f3f7d5c753934373f7d",
+            "7b5c727466315c75632d315c7533323736383f7d",
+            "7b5c727466315c62696e3420007b7dff7d",
+            "7b5c727466317b5c7374796c6573686565747b5c733020426173653b7d7d5c7620787b5c763020797d7a5c706c61696e" +
+            "20777d",
+            "7b5c727466317b5c7374796c6573686565747b5c733020426173653b7d7d5c466f6f20787b5c64733120797d7a7d",
+            "7b5c727466315c64656666307b5c666f6e7474626c7b5c66305c66636861727365743020466f6e743b7d7d7b5c737479" +
+            "6c6573686565747b5c733020426173653b7d7d5c686963685c61663020787b5c6462636820797d5c706c61696e207a7d",
+            "7b5c727466317b5c7374796c6573686565747b5c733020426173653b7d7d5c64656c6574656420787b5c726576697365" +
+            "6420797d5c706c61696e207a7d",
+            "7b5c727466315c64656666307b5c666f6e7474626c7b5c66305c66636861727365743020466f6e743b7d7d7b5c737479" +
+            "6c6573686565747b5c733020426173653b7d7d5c7061726420785c733020795c663939207a5c663020777d",
+            "7b5c727466315c64656666305c64656666317b5c666f6e7474626c7b5c66305c66636861727365743020466f6e743b7d" +
+            "7d787d",
+            "7b5c727466317b5c7374796c6573686565747b5c733020426173653b7d7d5c466f6f5c64656c6574656420787d",
+        };
+        var hashes=new System.Collections.Generic.List<string>();
+        Need(fixtures.Length==29,"CAUSAL_FIXTURE_ROSTER");
+        for(int i=0;i<fixtures.Length;i++)
+        {
+            byte[] body=System.Convert.FromHexString(fixtures[i]);
+            var baseline=ScanProperties(body,DepthLimit,TokenLimit,DistinctLimit);
+            var current=ScanPropertyCauses(body,DepthLimit,TokenLimit,DistinctLimit);
+            var ordinary=PropertyOf(baseline);
+            var updated=PropertyOf(current);
+            Need(!baseline.ContainsKey("causes") && current.ContainsKey("causes") &&
+                PropertyDigest(ordinary)==PropertyDigest(updated),"CAUSAL_FIXTURE_OLD_PARITY");
+            foreach(string k in new string[]{"inputBytes","coveredBytes","cursorBytes","tokens","groups","maxDepth",
+                "layoutBytes","textBytes","rawHighBytes","hexEscapes","controlSymbols","unknownControlSymbols",
+                "starredGroups","binaryBytes","binaryControls","distinctControls","unknownControls","shapeSha256"})
+                Need(System.Object.Equals(baseline[k],current[k]),"CAUSAL_FIXTURE_LEXICAL_PARITY");
+            var c=(System.Collections.Generic.Dictionary<string,object>)current["causes"];
+            Need(!(bool)c["raw_content_exported"] && (string)c["text_decoding"]=="UNASSESSED" &&
+                (string)c["visible_text_equivalence"]=="UNASSESSED" && (string)c["governing_terms"]=="UNASSESSED",
+                "CAUSAL_FIXTURE_SCOPE");
+            if(i==22)
+                Need(Metric(c,"candidate_events")==4 && Metric(c,"visibility_first","HIDDEN_DIRECT")==2 &&
+                    Metric(c,"visibility_first_ordinal","HIDDEN_DIRECT")==1 &&
+                    Metric(c,"visibility_first","NO_TRACKED_HIDDEN_EVIDENCE")==2 &&
+                    Metric(c,"visibility_first_ordinal","NO_TRACKED_HIDDEN_EVIDENCE")==2,
+                    "SYNTHETIC_CAUSAL_HIDDEN_RESET");
+            else if(i==23)
+                Need(Metric(c,"candidate_events")==3 &&
+                    Metric(c,"visibility_first","UNRESOLVED_UNKNOWN_CONTROL")==3 &&
+                    Metric(c,"visibility_overlap","UNRESOLVED_UNKNOWN_CONTROL")==3 &&
+                    Metric(c,"visibility_overlap","UNRESOLVED_UNSUPPORTED_STYLE")==1,
+                    "SYNTHETIC_CAUSAL_STYLE_OVERLAP");
+            else if(i==24)
+                Need(Metric(c,"candidate_events")==3 && Metric(c,"encoding_first","ASSOCIATION_ACTIVE")==2 &&
+                    Metric(c,"encoding_first","DEFAULT_DECLARED")==1 && Metric(c,"associated_overlap","HICH")==2 &&
+                    Metric(c,"associated_overlap","AF")==2 && Metric(c,"associated_overlap","DBCH")==1,
+                    "SYNTHETIC_CAUSAL_ASSOCIATION_RESET");
+            else if(i==25)
+                Need(Metric(c,"candidate_events")==3 && Metric(c,"visibility_first","UNRESOLVED_SPECIAL")==3 &&
+                    Metric(c,"encoding_first","SPECIAL_ACTIVE")==3 && Metric(c,"special_overlap","DELETED")==3 &&
+                    Metric(c,"special_overlap","REVISED")==1,"SYNTHETIC_CAUSAL_SPECIAL_STICKY");
+            else if(i==26)
+                Need(Metric(c,"candidate_events")==4 && Metric(c,"encoding_first","FONT_STATE_UNKNOWN")==3 &&
+                    Metric(c,"encoding_first","DIRECT_CHARSET")==1 &&
+                    Metric(c,"unknown_font_state_overlap","PARAGRAPH_RESET")==1 &&
+                    Metric(c,"unknown_font_state_overlap","STYLE_SELECTION")==1 &&
+                    Metric(c,"unknown_font_state_overlap","DIRECT_REF")==1,"SYNTHETIC_CAUSAL_FONT_PROVENANCE");
+            else if(i==27)
+                Need(Metric(c,"candidate_events")==1 && Metric(c,"encoding_first","FONT_STATE_UNKNOWN")==1 &&
+                    Metric(c,"unknown_font_state_overlap","DEFAULT_DECLARATION")==1,
+                    "SYNTHETIC_CAUSAL_DEFAULT_DUPLICATE");
+            else if(i==28)
+                Need(Metric(c,"candidate_events")==1 &&
+                    Metric(c,"visibility_first","UNRESOLVED_UNKNOWN_CONTROL")==1 &&
+                    Metric(c,"visibility_overlap","UNRESOLVED_SPECIAL")==1 &&
+                    Metric(c,"encoding_first","SPECIAL_ACTIVE")==1,"SYNTHETIC_CAUSAL_CROSS_CAUSE");
+            hashes.Add(PropertyDigest(c));
+        }
+        Need(hashes.Count==29,"CAUSAL_FIXTURE_ROSTER");
+        return new System.Collections.Generic.Dictionary<string,object>{
+            {"causal_fixture_count",29},{"causal_directed_fixtures",7},
+            {"causal_fixture_sha256s",hashes.ToArray()},{"actualVendorBytesUsed",false}
+        };
     }
 
     private static System.Collections.Generic.Dictionary<string,object> ContextOf(
@@ -2606,6 +2962,14 @@ function Assert-PriorLexicalReceipt($Census) {
             '2965EF43A87CAA1DCCDA47AF1D4894DA724CC439194EC407AE9D42688502360B')
 }
 
+function Assert-PriorPropertyReceipt($Properties) {
+    $text=Get-CensusReceiptJson ([ordered]@{properties=$Properties})
+    Assert-CensusPredicate ($text.Length -eq 4458 -and
+        [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData(
+            [Text.Encoding]::UTF8.GetBytes($text))) -ceq
+            '77FDC17C618DE0DF62B67A00DB723ECC0B03884CF90705E2663B7792D107BB1E')
+}
+
 function Get-ExactLicensePropertyCensus([byte[]]$Body,$Context) {
     $script:PropertyPredicate='EXACT_PRIOR_LEXICAL_CONTEXT'
     Assert-PriorLexicalReceipt $script:Census
@@ -2633,8 +2997,49 @@ function Get-ExactLicensePropertyCensus([byte[]]$Body,$Context) {
     $script:PropertyPredicate='PROPERTY_RECEIPT_CAP'
     $text=Get-CensusReceiptJson ([ordered]@{properties=$properties})
     Assert-CensusPredicate ($text.Length -gt 0 -and $text.Length -le 16384)
+    $script:PropertyPredicate='EXACT_PRIOR_PROPERTY_RECEIPT'
+    Assert-PriorPropertyReceipt $properties
     $script:PropertyPredicate='READY_FOR_HELD_REPEAT'
     return ,$properties
+}
+
+function Get-ExactLicensePropertyCauses([byte[]]$Body,$PriorProperties) {
+    $script:CausalPredicate='EXACT_PRIOR_PROPERTY_RECEIPT'
+    Assert-PriorPropertyReceipt $PriorProperties
+    $script:CausalPredicate='SCAN_HOLD'
+    $probe=[FlitzSdkRtfCensus]::ScanPropertyCauses($Body,128,300000,512)
+    Assert-CensusPredicate ($null -ne $probe -and $probe['accepted'] -eq $true -and
+        $probe['extentScope'] -ceq 'COMPLETE_LEXICAL_ONLY' -and
+        $probe.ContainsKey('properties') -and $probe.ContainsKey('causes'))
+    $properties=$probe['properties']
+    $causes=$probe['causes']
+    Assert-CensusPredicate ($probe.Remove('properties') -and $probe.Remove('causes'))
+    $script:CausalPredicate='EXACT_LEXICAL_PROPERTY_JOIN'
+    Assert-PriorLexicalReceipt $probe
+    Assert-PriorPropertyReceipt $properties
+    Assert-CensusPredicate ((Get-CensusReceiptJson ([ordered]@{properties=$properties})) -ceq
+        (Get-CensusReceiptJson ([ordered]@{properties=$PriorProperties})))
+    $script:CausalPredicate='CAUSAL_SCOPE'
+    $keys=@('profile','candidate_events','role_events','visibility_first','visibility_first_ordinal',
+        'visibility_overlap','encoding_first','encoding_first_ordinal','encoding_overlap','associated_overlap',
+        'special_overlap','unknown_font_state_overlap','visible_text_equivalence','text_decoding',
+        'governing_terms','raw_content_exported','successor')
+    Assert-CensusPredicate ($causes.Count -eq $keys.Length)
+    foreach($key in $keys){Assert-CensusPredicate ($causes.ContainsKey($key))}
+    Assert-CensusPredicate ($causes['profile'] -ceq 'ORIGINAL_CONSERVATIVE_STATE_CAUSES_ONLY' -and
+        $causes['candidate_events'] -eq 916 -and
+        $causes['candidate_events'] -eq $properties['visibility_properties']['candidate_content_events'] -and
+        $causes['candidate_events'] -eq $properties['encoding_properties']['candidate_content_events'] -and
+        $causes['raw_content_exported'] -eq $false -and $causes['text_decoding'] -ceq 'UNASSESSED' -and
+        $causes['visible_text_equivalence'] -ceq 'UNASSESSED' -and
+        $causes['governing_terms'] -ceq 'UNASSESSED' -and $causes['successor'] -ceq 'NO')
+    # The original qualified C# observer already checks all first/overlap/role
+    # sums, first ordinals and exact old aggregate joins before returning causes.
+    $script:CausalPredicate='CAUSAL_RECEIPT_CAP'
+    $text=Get-CensusReceiptJson ([ordered]@{causes=$causes})
+    Assert-CensusPredicate ($text.Length -gt 0 -and $text.Length -le 8192)
+    $script:CausalPredicate='READY_FOR_HELD_REPEAT'
+    return ,$causes
 }
 
 function Invoke-InstalledLicenseCensus {
@@ -2648,6 +3053,7 @@ function Invoke-InstalledLicenseCensus {
     $file = [IO.FileStream]::new($LicensePath,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
     $contextCandidate=$null
     $propertyCandidate=$null
+    $causalCandidate=$null
     try {
         $mark = Get-HeldStamp $file $maximum
         $digest = Get-HeldHash $file $maximum $mark
@@ -2673,6 +3079,8 @@ function Invoke-InstalledLicenseCensus {
             $contextCandidate=Get-ExactLicenseStructuralContext $body
             $script:Phase = 'installed-license-semantic-property-census'
             $propertyCandidate=Get-ExactLicensePropertyCensus $body $contextCandidate
+            $script:Phase = 'installed-license-causal-property-census'
+            $causalCandidate=Get-ExactLicensePropertyCauses $body $propertyCandidate
         } finally {
             if ($null -ne $body) { [Array]::Clear($body,0,$body.Length) }
             try {
@@ -2688,11 +3096,13 @@ function Invoke-InstalledLicenseCensus {
         $script:Census['cursorBytes'] -eq $maximum -and
         $script:Census['textInterpretation'] -ceq 'UNASSESSED' -and
         $script:Census['governingTerms'] -ceq 'UNASSESSED' -and $script:LicenseIdentity.identityRepeated -and
-        $null -ne $contextCandidate -and $null -ne $propertyCandidate)
+        $null -ne $contextCandidate -and $null -ne $propertyCandidate -and $null -ne $causalCandidate)
     $script:ContextObservation=$contextCandidate
     $script:ContextPredicate='OBSERVED'
     $script:PendingProperty=$propertyCandidate
     $script:PropertyPredicate='LICENSE_REPEAT_COMPLETE_PENDING_OTHER_HELD_REPEATS'
+    $script:PendingCausal=$causalCandidate
+    $script:CausalPredicate='LICENSE_REPEAT_COMPLETE_PENDING_OTHER_HELD_REPEATS'
 }
 function Open-ExactObservedNotice {
     Assert-ProtectedPath $LicenseDirectory $true
@@ -2746,6 +3156,10 @@ function Write-Receipt([string]$State,[int]$ExitCode) {
         contextPredicate=$script:ContextPredicate;
         propertyControls=$script:PropertyControls; propertyPredicate=$script:PropertyPredicate;
         propertyCensus=$script:PropertyObservation;
+        causalControls=$script:CausalControls; causalPredicate=$script:CausalPredicate;
+        causalCensus=$script:CausalObservation;
+        exactPriorInstalledPropertyObservation='63fa54f0a8a5123787cf986b71b949ce841e7d46';
+        exactPriorCausalPureObservation='7fd2a9fce3b14d17c309a248371ed2ec17aca376';
         exactPriorPropertyPureObservation='4c2caf52f27afd2c22bfb785c0346b115e296a50';
         exactPriorContextObservation='93ce74405b5eab0c9399bab266f8efc3e7484c8c';
         exactPriorLexicalObservation='cc2f44388d913590565d391b4ee4cb5125b070bc';
@@ -2891,6 +3305,50 @@ try {
             Assert-CensusPredicate ($script:PropertyControls['property_fixture_sha256s'][$i] -ceq
                 $expectedPropertyHashes[$i])
         }
+        $script:Phase='authored-property-causal-controls'
+        $script:Role='original-causal-property-controls'
+        $script:CausalControls=[FlitzSdkRtfCensus]::RunCausalControls()
+        Assert-CensusPredicate ($script:CausalControls['causal_fixture_count'] -eq 29 -and
+            $script:CausalControls['causal_directed_fixtures'] -eq 7 -and
+            !$script:CausalControls['actualVendorBytesUsed'] -and
+            $script:CausalControls['causal_fixture_sha256s'].Length -eq 29)
+        # Exact ordered genuine Python R1 full causal dictionaries. Equal
+        # digests are permitted when distinct fixtures have identical causes.
+        $expectedCausalHashes=@(
+            'f7bcae5d119862e0a77e13639f4be0a3e78fdce57da08d31b24e17212bd55807',
+            '3ea60806ef882e899ca3c98a931d7ee690f20fbee9916e34f26211eec20ae347',
+            'cfb7eed1295828168bb3e6abc375d094d3a5656a9a9a4915692558bc392ed023',
+            '92760bc9e402eea990de367ab79f0fba99f26108d7169a1b75e1a8bea781248f',
+            '4dc924fde6848809c1798ed82ca1cd9c34d4408898fd49e7b615611f45591f88',
+            'c0cfa436db30d483e6801ca3469b68b10bba8b029138829701b1f3418153f318',
+            'edb6a129bbcb4b29df3029e14376122248e76b3042d896a0d2b7af427f7d508e',
+            'edb6a129bbcb4b29df3029e14376122248e76b3042d896a0d2b7af427f7d508e',
+            '8ae3fe8d948571b36a19329b9e794b3aca7b446d76d7aafeea92f08a3c27edc9',
+            '98b155798eeb8ab169cf1ad0aa7163cd8d7315d57fcc45afb965a4b4d775f9ee',
+            'cc49334624ca033249f7d8f07b18b117bea4c382936a8fdf70a430e93b405891',
+            '07831bd60b20f97b4127002d5420d40cb5472b136838a1f2c2ae78f1509ac1d7',
+            '8ae3fe8d948571b36a19329b9e794b3aca7b446d76d7aafeea92f08a3c27edc9',
+            'f7bcae5d119862e0a77e13639f4be0a3e78fdce57da08d31b24e17212bd55807',
+            'f7bcae5d119862e0a77e13639f4be0a3e78fdce57da08d31b24e17212bd55807',
+            'f7bcae5d119862e0a77e13639f4be0a3e78fdce57da08d31b24e17212bd55807',
+            'f7bcae5d119862e0a77e13639f4be0a3e78fdce57da08d31b24e17212bd55807',
+            '8ae3fe8d948571b36a19329b9e794b3aca7b446d76d7aafeea92f08a3c27edc9',
+            'b02a88518a773f8d701be9c44825a71c98c03783ab20749b123479161e8e614d',
+            '74b8e0a7e796ce9fd7ac91d6493c06ea58ca6e0a4a0bd508b9b833552aade983',
+            'b02a88518a773f8d701be9c44825a71c98c03783ab20749b123479161e8e614d',
+            'f7bcae5d119862e0a77e13639f4be0a3e78fdce57da08d31b24e17212bd55807',
+            'c0cfa436db30d483e6801ca3469b68b10bba8b029138829701b1f3418153f318',
+            '364dfd1ecddca4feebda2886755c78d59a3164de2bb86e87687e7e57444246da',
+            '1b270953e60c51b369dc4b24a3fa86dd87a95771587b47e25d907e246608edc6',
+            '12725211a6a06979b611472bfafa2f9af3756e3f5349d9e731297b5149d432af',
+            'd2f441cff50fe950b9025b066f7308e7919628d8ca33379d50daa78b301ea211',
+            'd2c44d9686fe0728350e16fe63d0cbf79fe61615a12bc16246d57b540f6c5160',
+            '15c16800d4060d0d2652ffe0217e3f929c9ae67395795ce3ec85f977c26f88c7'
+        )
+        for($i=0;$i -lt $expectedCausalHashes.Length;$i++){
+            Assert-CensusPredicate ($script:CausalControls['causal_fixture_sha256s'][$i] -ceq
+                $expectedCausalHashes[$i])
+        }
         $script:Phase = 'sdk-registry'
         $script:Role = 'sdk-26100-bundle'
         $script:Bundle = Get-SdkRegistry
@@ -2947,14 +3405,20 @@ try {
         $script:Notice.identityRepeated -and $script:Census['accepted'] -eq $true -and
         $null -ne $script:ContextObservation -and $script:ContextControls['accepted'] -eq $true -and
         $script:PropertyControls['property_census_fixtures'] -eq 22 -and
+        $script:CausalControls['causal_fixture_count'] -eq 29 -and
         $null -ne $script:PendingProperty -and $script:PropertyPredicate -ceq
+            'LICENSE_REPEAT_COMPLETE_PENDING_OTHER_HELD_REPEATS' -and
+        $null -ne $script:PendingCausal -and $script:CausalPredicate -ceq
             'LICENSE_REPEAT_COMPLETE_PENDING_OTHER_HELD_REPEATS')
     $script:PropertyObservation=$script:PendingProperty
     $script:PendingProperty=$null
     $script:PropertyPredicate='OBSERVED_COMPLETE_PROPERTY_STRUCTURE_ONLY'
+    $script:CausalObservation=$script:PendingCausal
+    $script:PendingCausal=$null
+    $script:CausalPredicate='OBSERVED_COMPLETE_CAUSAL_STRUCTURE_ONLY'
     $script:Phase = 'review-required'
     $script:Role = 'none'
-    Write-Receipt 'INERT_PROPERTY_CENSUS_OBSERVED_TERMS_UNASSESSED' 0
+    Write-Receipt 'INERT_PROPERTY_CAUSAL_CENSUS_OBSERVED_TERMS_UNASSESSED' 0
 } catch {
     # Only closed phase/role/predicate/receipt fields; no raw exception or path.
     Write-Receipt 'HOLD' 78
