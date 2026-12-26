@@ -940,3 +940,19 @@ Only the newly authored, copyrightable original expression owned by Efstratios M
 ### Stage C protected hosted Clang22 stock metadata (original-only contribution)
 
 The copyrightable original expression newly authored for `.github/workflows/flitz-lz4-stage-c-hosted-clang22-stock.yml`, to the extent it is actually owned by the FlitzZip owner, is subject to the owner's original-only licensing terms in this file. This scoped notice does not claim title to earlier, reused, derived, standard/API, third-party, compiler, runtime, provider or otherwise externally licensed material, change any historical grant or attribution, or establish commercial distribution rights in any dependency. The workflow is a private engineering stock-observation route on a standard public hosted runner, not a package, compiler invocation, supplier acquisition, Store entitlement, release, signing or submission authorization. Existing third-party notices and rights remain applicable.
+
+### Original standalone WIM security-descriptor structural research
+
+Only newly authored, copyrightable original expression owned by Efstratios Mitridis in
+`tools/research/classic_wim_reference/wim_security_descriptor_inner.hpp`,
+`tools/research/classic_wim_reference/wim_security_descriptor_inner_tests.cpp`,
+`tools/research/classic_wim_reference/wim_security_table_prefix.hpp`,
+`tools/research/classic_wim_reference/wim_security_table_prefix_tests.cpp`,
+`tools/research/classic_wim_reference/wim_security_dentry_references.hpp` and
+`tools/research/classic_wim_reference/wim_security_dentry_reference_tests.cpp` is designated
+under `LICENSES/Flitz-Noncommercial-1.0.txt`, to the extent the project owner holds the
+applicable rights. Prior source and grants, reused original expression, third-party notices,
+Microsoft's WIM format specification and Windows API terms remain unaffected. The
+bounded standalone research does not establish access control authority, permission
+evaluation, restoration, an active/default reader change, combined-work title, distribution
+rights, installation, signing, or Store package qualification.

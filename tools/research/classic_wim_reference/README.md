@@ -125,3 +125,47 @@ and a separate `-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -f
 build. Neither role is enrolled in CMake, workflows, the active reader, or product defaults.
 There is no stock WIM or provider observation, image authenticity proof, lookup/XML
 content proof, extraction or output, redistribution or commercial-title conclusion.
+
+## Standalone security-descriptor structural observers
+
+The original inner descriptor, outer metadata table prefix and dentry security-reference
+observers are separate bounded research stages, not security-application functionality.
+Each stage keeps its own strict rejection boundary.
+`wim_security_descriptor_inner.hpp` observes only structural self-relative descriptor
+geometry and the finite SID/ACL/ACE profile; it does not authorize or interpret a security
+principal, effective mask, inheritance, or access. The outer
+`wim_security_table_prefix.hpp` requires complete declared table and descriptor
+extents before inner observation. A legacy digest shortlist is followed by exact descriptor
+byte equality; a hash is not a security identity or authority. The outer observer does not
+infer an uncertain padding, security-index, or production profile convention.
+`wim_security_dentry_references.hpp` then observes the closed bounded directory-list
+geometry and security-index histogram (including the absent sentinel), by using those same
+immutable metadata bytes. Its deliberately narrow ordinary name, directory and file profile
+does not decode payload resources, apply an ACL or metadata attributes, restore alternate
+streams, reparse points or hard links, or introduce a new archive output path.
+
+These six standalone research roles preserve the prior independently checked authored
+fixtures. The inner fixture checks 24 structural order cases, two empty cases, 62 directed
+refusals and 1,344 label controls, with the selected 65,536-byte/4,093-ACE boundaries.
+The outer fixture checks four neutral cases, 24 directed refusals and four equality
+controls, with the 1 MiB table/128 entries/16 MiB metadata and 65,479-ACE boundaries.
+The dentry fixture checks six neutral cases, 25 directed and six budget refusals, one
+record-boundary refusal, and seven checks of the older reader's empty-profile behavior.
+The dentry test preserves the existing raw metadata reader, including the former strict
+security-table and security-reference refusals. The complete historical input and
+format compatibility remain separate from any product security policy.
+
+The three tests can be exercised separately from the repository root with a qualified
+C++23 compiler and `-Isrc -Itests/cpp`; no added external dependency is required.
+The exact ordered project dependencies are four, five and seven respectively. The
+research tests do not establish stock WIM or Windows access-check behavior, authenticity,
+system ACL semantics, restore/apply, general product parity, signing, commercial title,
+or Store package qualification. None of these research headers or test files is enrolled
+in CMake, workflows, the active reader or default backend.
+
+The exact six formatted selected roles have now passed all three standalone fixtures in
+both strict C++23 and ASan/UBSan builds and runs, with 32 ordered project-dependency
+observations and exact repeated markers of 211, 195 and 233 bytes respectively; the
+selected runs had no stderr. The initial incomplete include-search invocation was
+corrected with `-Isrc`, without changing any source. These are portable authored
+structural tests only, not Windows security or stock-image qualification.
