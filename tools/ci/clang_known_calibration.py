@@ -518,6 +518,8 @@ def command(args, work, env, label, deadline):
 PULSE_REPO = "strmt7/FlitzZip"
 PULSE_BEFORE = "8586407cdc97fe580475c99a68600aaafb2a05a7"
 PULSE_BEFORE_TREE = "8a89f83bd65242c13642078c6b0eef14ef43ac7b"
+SHARD_PULSE_BEFORE = "b7dafd700f19b33d86c9bee9cb8f8847a3e4a443"
+SHARD_PULSE_BEFORE_TREE = "619d264d2aaa0fc1f4e8955687e258ef73d23614"
 PULSE_PATHS = (
     ".github/workflows/clang-zip-linux-cpu.yml",
     "tools/ci/clang_known_calibration.py",
@@ -530,9 +532,18 @@ PULSE_CAP = 4 * MIB
 PULSE_COMMIT_READ_CAP = 32 * 1024
 
 
+def pulse_route(environment):
+    selection = environment.get("ANALYSIS_SELECTION")
+    if selection == "off":
+        return PULSE_BEFORE, PULSE_BEFORE_TREE, "qualify-linux-cpu"
+    need(selection == "shard00", "pulse environment")
+    return SHARD_PULSE_BEFORE, SHARD_PULSE_BEFORE_TREE, "qualify-linux-cpu-shard0"
+
+
 def pulse_context(environment, head):
     if environment.get("GITHUB_EVENT_NAME") == "workflow_dispatch":
         return False
+    before, _, job = pulse_route(environment)
     need(
         all(
             environment.get(name) == value
@@ -546,11 +557,10 @@ def pulse_context(environment, head):
                 "GITHUB_REF": "refs/heads/main",
                 "GITHUB_ACTOR": "strmt7",
                 "GITHUB_TRIGGERING_ACTOR": "strmt7",
-                "GITHUB_JOB": "qualify-linux-cpu",
+                "GITHUB_JOB": job,
                 "GITHUB_RUN_ATTEMPT": "1",
                 "GITHUB_WORKFLOW_REF": PULSE_REPO + "/.github/workflows/clang-zip-linux-cpu.yml@refs/heads/main",
                 "FLITZ_CALIBRATION_PUBLIC": "public:false",
-                "ANALYSIS_SELECTION": "off",
                 "GITHUB_SHA": head,
                 "GITHUB_WORKFLOW_SHA": head,
                 "EXPECTED_HEAD": head,
@@ -558,7 +568,7 @@ def pulse_context(environment, head):
         )
         and type(head) is str
         and re.fullmatch(r"[a-f0-9]{40}", head) is not None
-        and head not in (PULSE_BEFORE, "0" * 40)
+        and head not in (before, "0" * 40)
         and "GH_TOKEN" not in environment
         and "GITHUB_TOKEN" not in environment,
         "pulse environment",
@@ -844,6 +854,8 @@ def pulse_git(git, args, workspace, home, work, label, commit_input=None):
 def pulse_admission(environment, workspace, temporary, head):
     if not pulse_context(environment, head):
         return None
+    before, before_tree, _ = pulse_route(environment)
+    selection = environment["ANALYSIS_SELECTION"]
     need(
         workspace == root_path(environment["GITHUB_WORKSPACE"])
         and temporary == root_path(environment["RUNNER_TEMP"])
@@ -857,7 +869,7 @@ def pulse_admission(environment, workspace, temporary, head):
     need(event.is_absolute() and event.is_relative_to(temporary), "pulse event")
     event_raw, event_stamp = pulse_read(event, PULSE_CAP)
     need(event_stamp[4] == os.geteuid() and not event_stamp[3] & 0o022, "pulse event")
-    claim = pulse_event(event_raw, head, PULSE_BEFORE)
+    claim = pulse_event(event_raw, head, before)
     git = Path("/usr/bin/git")
     git_pin = pulse_git_pin(git)
     work = Path(tempfile.mkdtemp(prefix="flitz-clang-zip-pulse-", dir=temporary))
@@ -872,7 +884,7 @@ def pulse_admission(environment, workspace, temporary, head):
 
     need(one("head", ["rev-parse", "--verify", "HEAD"]) == (head + "\n").encode("ascii"), "pulse commit identity")
     current = one("current", ["cat-file", "commit", head])
-    previous = one("previous", ["cat-file", "commit", PULSE_BEFORE])
+    previous = one("previous", ["cat-file", "commit", before])
     changed = one(
         "changed",
         [
@@ -884,7 +896,7 @@ def pulse_admission(environment, workspace, temporary, head):
             "--no-renames",
             "--no-ext-diff",
             "--no-textconv",
-            PULSE_BEFORE,
+            before,
             head,
         ],
     )
@@ -892,13 +904,13 @@ def pulse_admission(environment, workspace, temporary, head):
     current_id = one("current-native", fixed_hash, current)
     previous_id = one("previous-native", fixed_hash, previous)
     need(
-        current_id == (head + "\n").encode("ascii") and previous_id == (PULSE_BEFORE + "\n").encode("ascii"),
+        current_id == (head + "\n").encode("ascii") and previous_id == (before + "\n").encode("ascii"),
         "pulse commit identity",
     )
     current_native = pulse_commit_observation(current, current_id[:-1].decode("ascii"))
     previous_native = pulse_commit_observation(previous, previous_id[:-1].decode("ascii"))
     result = pulse_join(
-        current, previous, head, PULSE_BEFORE, PULSE_BEFORE_TREE, changed, current_native, previous_native
+        current, previous, head, before, before_tree, changed, current_native, previous_native
     )
     need(
         pulse_read(event, PULSE_CAP) == (event_raw, event_stamp)
@@ -907,14 +919,14 @@ def pulse_admission(environment, workspace, temporary, head):
         "pulse file custody",
     )
     return {
-        "schema": "flitz-zip-clang-config-pulse/2",
+        "schema": "flitz-zip-clang-config-pulse/2" if selection == "off" else "flitz-zip-clang-shard-pulse/1",
         "claim": claim,
         "result": result,
         "event_sha256": hashlib.sha256(event_raw).hexdigest(),
         "git_sha256": git_pin[0],
         "commands": receipts,
         "native_commit_inputs": {"current": current_native, "previous": previous_native},
-        "selection": "off",
+        "selection": selection,
         "repository_coverage": "UNASSESSED",
     }
 
