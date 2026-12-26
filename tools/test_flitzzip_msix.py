@@ -14,6 +14,7 @@ import unittest
 import xml.etree.ElementTree as ET
 import zlib
 from pathlib import Path
+from unittest import mock
 
 import flitzzip_msix as msix
 
@@ -179,6 +180,187 @@ class MsixDevelopmentTests(unittest.TestCase):
 
     def set_runtime(self) -> None:
         self.put(RUNTIME, encoded(self.runtime))
+
+    def store_projection_input(self) -> None:
+        self.put("docs/cli.md", b"Synthetic CLI guide")
+        self.put("docs/archive-format-support.md", b"Synthetic archive guide")
+        self.put("docs/development/internal.md", b"Synthetic internal guide")
+
+    def project(self, target: Path, policy: dict | None = None, who: dict | None = None) -> dict:
+        return msix.project_store_stage(
+            self.root,
+            self.fresh_inventory(),
+            self.who if who is None else who,
+            msix.store_policy(self.policy if policy is None else policy),
+            target,
+        )
+
+    def test_store_projection_exact_payload_sibling_manifest(self) -> None:
+        self.store_projection_input()
+        source_before = self.fresh_inventory()
+        target = self.workspace / "flitz-store-stage-positive"
+        report = self.project(target)
+        self.assertEqual(self.fresh_inventory(), source_before)
+        self.assertEqual(set(path.name for path in target.iterdir()), {"payload", "AppxManifest.xml"})
+        payload = target / "payload"
+        measured, _ = msix.observe(payload)
+        source_rows = {row["path"]: row for row in source_before["files"]}
+        paths = {
+            *EXES,
+            DLL,
+            RUNTIME,
+            NOTICES,
+            "LICENSE",
+            "SECURITY.md",
+            "docs/cli.md",
+            "docs/archive-format-support.md",
+            *LOGO_SIZES,
+            *("licenses/" + name for name in NOTICE_NAMES),
+        }
+        self.assertEqual(measured["files"], [source_rows[name] for name in sorted(paths)])
+        for name in paths:
+            self.assertEqual((payload / name).read_bytes(), (self.root / name).read_bytes())
+            self.assertFalse(os.path.samefile(payload / name, self.root / name))
+        manifest = (target / "AppxManifest.xml").read_bytes()
+        self.assertEqual(manifest, msix.render_manifest(self.who))
+        self.assertEqual(report["development_manifest"], {"bytes": len(manifest), "sha256": sha(manifest)})
+        self.assertEqual(report["scope"], "PRIVATE_SYNTHETIC_STORE_STAGE_ONLY")
+        self.assertEqual(report["excluded_nonbinary_files"], 3)
+        self.assertFalse(report["package_ready"])
+        self.assertFalse(report["store_submission"])
+        self.assertFalse(report["tool_launch"])
+        self.assertEqual(report["commercial_title_and_runtime_rights"], "UNASSESSED")
+
+    def test_store_projection_blocks_active_wimlib_before_output(self) -> None:
+        self.store_projection_input()
+        target = self.workspace / "flitz-store-stage-wimlib"
+        self.put("bin/libwim-15.dll", image_stub(True))
+        policy = copy.deepcopy(self.policy)
+        policy["binary_components"].append(component_policy("bin/libwim-15.dll", image_stub(True)))
+        with self.assertRaisesRegex(msix.AdmissionError, "active wimlib"):
+            self.project(target, policy)
+        self.assertFalse(target.exists())
+
+    def test_store_projection_blocks_unreviewed_components_or_parity_before_output(self) -> None:
+        self.store_projection_input()
+        for case in ("fee", "parity", "extra"):
+            with self.subTest(case=case):
+                target = self.workspace / ("flitz-store-stage-" + case)
+                policy = copy.deepcopy(self.policy)
+                if case == "fee":
+                    policy["binary_components"][0]["components"][0]["mandatory_fee"] = True
+                elif case == "parity":
+                    policy["wim_compatibility"] = {"backend": "unassessed", "parity_receipt_sha256": None}
+                else:
+                    self.put("bin/extra.exe", image_stub(False))
+                with self.assertRaises(msix.AdmissionError):
+                    self.project(target, policy)
+                self.assertFalse(target.exists())
+
+    def test_store_projection_missing_required_document_or_real_identity_refused(self) -> None:
+        target = self.workspace / "flitz-store-stage-docs"
+        with self.assertRaisesRegex(msix.AdmissionError, "required payload missing"):
+            self.project(target)
+        self.assertFalse(target.exists())
+        self.store_projection_input()
+        real_claim = identity_input()
+        real_claim["origin"] = "partner-center"
+        with self.assertRaisesRegex(msix.AdmissionError, "real Store projection rights"):
+            self.project(target, who=msix.identity(real_claim))
+        self.assertFalse(target.exists())
+
+    def test_store_projection_exclusive_and_overlap_refusals(self) -> None:
+        self.store_projection_input()
+        target = self.workspace / "flitz-store-stage-existing"
+        target.mkdir()
+        (target / "sentinel").write_bytes(b"untouched")
+        with self.assertRaisesRegex(msix.AdmissionError, "output must be absent"):
+            self.project(target)
+        self.assertEqual((target / "sentinel").read_bytes(), b"untouched")
+        nested = self.root / "flitz-store-stage-overlap"
+        with self.assertRaisesRegex(msix.AdmissionError, "output role or overlap"):
+            self.project(nested)
+        self.assertFalse(nested.exists())
+
+    def test_store_projection_retains_failed_partial_not_manifest(self) -> None:
+        self.store_projection_input()
+        target = self.workspace / "flitz-store-stage-mutated"
+        copy_member = msix.projection_copy_member
+        calls = 0
+
+        def mutate_after_copy(*args) -> tuple:
+            nonlocal calls
+            mark = copy_member(*args)
+            calls += 1
+            if calls == 1:
+                self.put("docs/development/internal.md", b"changed unrelated file")
+            return mark
+
+        with (
+            mock.patch.object(msix, "projection_copy_member", side_effect=mutate_after_copy),
+            self.assertRaises(msix.AdmissionError),
+        ):
+            self.project(target)
+        self.assertTrue((target / "payload").is_dir())
+        self.assertFalse((target / "AppxManifest.xml").exists())
+        self.assertGreater(calls, 0)
+        self.assertTrue(any(path.is_file() for path in (target / "payload").rglob("*")))
+
+    def replace_with_equal_body(self, path: Path, mark: tuple) -> None:
+        # Distinct ordinary file with the same bytes. This is a controlled
+        # fixture replacement, not a native hostile-process or ACL proof.
+        replacement = self.workspace / "same-byte-replacement"
+        self.assertFalse(replacement.exists())
+        replacement.write_bytes(path.read_bytes())
+        self.assertNotEqual(msix.stamp(replacement.lstat())[:2], mark[:2])
+        replacement.replace(path)
+        self.assertNotEqual(msix.stamp(path.lstat())[:2], mark[:2])
+
+    def test_store_projection_equal_byte_member_replacement_held(self) -> None:
+        self.store_projection_input()
+        target = self.workspace / "flitz-store-stage-same-member"
+        copy_member = msix.projection_copy_member
+        replaced: list[Path] = []
+
+        def replace_member(source: Path, destination: Path, source_mark: tuple, row: dict) -> tuple:
+            mark = copy_member(source, destination, source_mark, row)
+            if not replaced:
+                self.replace_with_equal_body(destination, mark)
+                self.assertEqual(sha(destination.read_bytes()), row["sha256"])
+                replaced.append(destination)
+            return mark
+
+        with (
+            mock.patch.object(msix, "projection_copy_member", side_effect=replace_member),
+            self.assertRaisesRegex(msix.AdmissionError, "projection output member identity changed"),
+        ):
+            self.project(target)
+        self.assertEqual(len(replaced), 1)
+        self.assertTrue(replaced[0].is_file())
+        self.assertTrue((target / "payload").is_dir())
+        self.assertFalse((target / "AppxManifest.xml").exists())
+
+    def test_store_projection_equal_byte_manifest_replacement_held(self) -> None:
+        self.store_projection_input()
+        target = self.workspace / "flitz-store-stage-same-manifest"
+        write_manifest = msix.projection_write_manifest
+        replaced: list[Path] = []
+
+        def replace_manifest(path: Path, body: bytes) -> tuple[dict, tuple]:
+            pin, mark = write_manifest(path, body)
+            self.replace_with_equal_body(path, mark)
+            self.assertEqual(sha(path.read_bytes()), pin["sha256"])
+            replaced.append(path)
+            return pin, mark
+
+        with (
+            mock.patch.object(msix, "projection_write_manifest", side_effect=replace_manifest),
+            self.assertRaisesRegex(msix.AdmissionError, "file identity or extent"),
+        ):
+            self.project(target)
+        self.assertEqual(replaced, [target / "AppxManifest.xml"])
+        self.assertTrue(replaced[0].is_file())
+        self.assertTrue((target / "payload").is_dir())
 
     def test_exact_manifest_structure_and_version(self) -> None:
         output = self.validate()

@@ -1,5 +1,11 @@
 cmake_minimum_required(VERSION 3.24)
 
+# Remember pre-existing cache before project() can create configure artifacts.
+set(_flitzzip_existing_cache FALSE)
+if(EXISTS "${CMAKE_BINARY_DIR}/CMakeCache.txt")
+  set(_flitzzip_existing_cache TRUE)
+endif()
+
 project(
   FlitzZip
   VERSION 0.8.0
@@ -15,6 +21,54 @@ option(FLITZZIP_BUILD_TESTS "Build C++ test binaries" ON)
 option(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
        "Build the private bounded original classic WIM engineering candidate"
        OFF)
+option(FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING
+       "Enable the historical wimlib engineering route (not Store eligible)"
+       ON)
+if(FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING)
+  set(_flitzzip_wim_graph_profile "legacy")
+else()
+  set(_flitzzip_wim_graph_profile "original-only")
+  if(NOT WIN32 OR NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8
+     OR NOT CMAKE_GENERATOR_PLATFORM STREQUAL "x64"
+     OR NOT FLITZZIP_BUILD_TESTS
+     OR NOT FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE OR FLITZZIP_ENABLE_HIP)
+    message(
+      FATAL_ERROR
+        "Original-only WIM engineering requires Windows x64 MSVC, CPU, native tests and the explicit classic candidate"
+    )
+  endif()
+  if(_flitzzip_existing_cache
+     AND NOT DEFINED FLITZZIP_CONFIGURED_WIM_GRAPH_PROFILE)
+    message(FATAL_ERROR
+            "Original-only WIM engineering requires a fresh build directory")
+  endif()
+  # A previous graph or staged runtime cannot serve as original-only evidence.
+  foreach(_stale IN ITEMS
+          wimlib-1.14.5-win64-runtime runtime-base.json CPackConfig.cmake
+          CPackSourceConfig.cmake install_manifest.txt libwim-15.dll
+          flitzzip-runtime-dependencies.json)
+    if(EXISTS "${CMAKE_BINARY_DIR}/${_stale}")
+      message(FATAL_ERROR
+              "Original-only WIM engineering found legacy package artifacts")
+    endif()
+  endforeach()
+  foreach(_configuration IN ITEMS Debug Release RelWithDebInfo MinSizeRel)
+    foreach(_stale IN ITEMS libwim-15.dll flitzzip-runtime-dependencies.json)
+      if(EXISTS "${CMAKE_BINARY_DIR}/${_configuration}/${_stale}")
+        message(FATAL_ERROR
+                "Original-only WIM engineering found legacy package artifacts")
+      endif()
+    endforeach()
+  endforeach()
+endif()
+if(DEFINED FLITZZIP_CONFIGURED_WIM_GRAPH_PROFILE
+   AND NOT FLITZZIP_CONFIGURED_WIM_GRAPH_PROFILE STREQUAL
+       _flitzzip_wim_graph_profile)
+  message(FATAL_ERROR
+          "WIM graph profile cannot change in an existing build directory")
+endif()
+set(FLITZZIP_CONFIGURED_WIM_GRAPH_PROFILE "${_flitzzip_wim_graph_profile}"
+    CACHE INTERNAL "Configured WIM engineering graph identity")
 if(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE)
   if(NOT WIN32 OR NOT FLITZZIP_BUILD_TESTS)
     message(FATAL_ERROR
@@ -264,20 +318,22 @@ set(FLITZZIP_ZSTD_RUNTIME_EXTRACT_DIR
     "${CMAKE_CURRENT_BINARY_DIR}/zstd-v1.5.7-source")
 set(FLITZZIP_ZSTD_RUNTIME_SOURCE_DIR
     "${FLITZZIP_ZSTD_RUNTIME_EXTRACT_DIR}/zstd-1.5.7")
-set(FLITZZIP_WIMLIB_RUNTIME_PACKAGE_DIR
-    "${FLITZZIP_UPSTREAM_DIR}/wimlib/1.14.5")
-set(FLITZZIP_WIMLIB_RUNTIME_PACKAGE_NAME "wimlib-1.14.5-windows-x86_64-bin.zip")
-string(CONCAT FLITZZIP_WIMLIB_RUNTIME_PACKAGE
-              "${FLITZZIP_WIMLIB_RUNTIME_PACKAGE_DIR}/"
-              "${FLITZZIP_WIMLIB_RUNTIME_PACKAGE_NAME}")
-set(FLITZZIP_WIMLIB_RUNTIME_PACKAGE_SHA256
-    "2f446d6fa3866582175f1a22a7be198eeee0aec7aba5b4e04ad25c99eae2d265")
-set(FLITZZIP_WIMLIB_RUNTIME_DLL_SHA256
-    "ba853ee1e3fc5f5798581f02e8e066ba07a0a2375f0bf444fe981431fd508495")
-set(FLITZZIP_WIMLIB_RUNTIME_EXTRACT_DIR
-    "${CMAKE_CURRENT_BINARY_DIR}/wimlib-1.14.5-win64-runtime")
-set(FLITZZIP_WIMLIB_RUNTIME_DLL
-    "${FLITZZIP_WIMLIB_RUNTIME_EXTRACT_DIR}/libwim-15.dll")
+if(FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING)
+  set(FLITZZIP_WIMLIB_RUNTIME_PACKAGE_DIR
+      "${FLITZZIP_UPSTREAM_DIR}/wimlib/1.14.5")
+  set(FLITZZIP_WIMLIB_RUNTIME_PACKAGE_NAME "wimlib-1.14.5-windows-x86_64-bin.zip")
+  string(CONCAT FLITZZIP_WIMLIB_RUNTIME_PACKAGE
+                "${FLITZZIP_WIMLIB_RUNTIME_PACKAGE_DIR}/"
+                "${FLITZZIP_WIMLIB_RUNTIME_PACKAGE_NAME}")
+  set(FLITZZIP_WIMLIB_RUNTIME_PACKAGE_SHA256
+      "2f446d6fa3866582175f1a22a7be198eeee0aec7aba5b4e04ad25c99eae2d265")
+  set(FLITZZIP_WIMLIB_RUNTIME_DLL_SHA256
+      "ba853ee1e3fc5f5798581f02e8e066ba07a0a2375f0bf444fe981431fd508495")
+  set(FLITZZIP_WIMLIB_RUNTIME_EXTRACT_DIR
+      "${CMAKE_CURRENT_BINARY_DIR}/wimlib-1.14.5-win64-runtime")
+  set(FLITZZIP_WIMLIB_RUNTIME_DLL
+      "${FLITZZIP_WIMLIB_RUNTIME_EXTRACT_DIR}/libwim-15.dll")
+endif()
 if(WIN32)
   if(NOT EXISTS "${FLITZZIP_ZSTD_RUNTIME_PACKAGE}")
     message(FATAL_ERROR "Bundled Zstandard runtime package is missing: "
@@ -332,39 +388,41 @@ if(WIN32)
     flitzzip_zstd_runtime_identity
     DEPENDS "${FLITZZIP_ZSTD_RUNTIME_HASH_HEADER}"
     COMMENT "Preparing Zstandard runtime identity")
-  if(NOT EXISTS "${FLITZZIP_WIMLIB_RUNTIME_PACKAGE}")
-    message(FATAL_ERROR "Bundled wimlib runtime package is missing: "
-                        "${FLITZZIP_WIMLIB_RUNTIME_PACKAGE}")
-  endif()
-  file(SHA256 "${FLITZZIP_WIMLIB_RUNTIME_PACKAGE}"
-       FLITZZIP_WIMLIB_RUNTIME_PACKAGE_ACTUAL_SHA256)
-  if(NOT FLITZZIP_WIMLIB_RUNTIME_PACKAGE_ACTUAL_SHA256 STREQUAL
-     FLITZZIP_WIMLIB_RUNTIME_PACKAGE_SHA256)
-    message(FATAL_ERROR "Bundled wimlib runtime package checksum mismatch: "
-                        "${FLITZZIP_WIMLIB_RUNTIME_PACKAGE}")
-  endif()
-  if(NOT EXISTS "${FLITZZIP_WIMLIB_RUNTIME_DLL}")
-    file(MAKE_DIRECTORY "${FLITZZIP_WIMLIB_RUNTIME_EXTRACT_DIR}")
-    execute_process(
-      COMMAND "${CMAKE_COMMAND}" -E tar xf "${FLITZZIP_WIMLIB_RUNTIME_PACKAGE}"
-      WORKING_DIRECTORY "${FLITZZIP_WIMLIB_RUNTIME_EXTRACT_DIR}"
-      RESULT_VARIABLE FLITZZIP_WIMLIB_RUNTIME_EXTRACT_RESULT)
-    if(NOT FLITZZIP_WIMLIB_RUNTIME_EXTRACT_RESULT EQUAL 0)
-      message(FATAL_ERROR "Failed to extract bundled wimlib runtime package: "
+  if(FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING)
+    if(NOT EXISTS "${FLITZZIP_WIMLIB_RUNTIME_PACKAGE}")
+      message(FATAL_ERROR "Bundled wimlib runtime package is missing: "
                           "${FLITZZIP_WIMLIB_RUNTIME_PACKAGE}")
     endif()
-  endif()
-  if(NOT EXISTS "${FLITZZIP_WIMLIB_RUNTIME_DLL}")
-    message(
-      FATAL_ERROR "Bundled wimlib runtime DLL was not found after extraction: "
-                  "${FLITZZIP_WIMLIB_RUNTIME_DLL}")
-  endif()
-  file(SHA256 "${FLITZZIP_WIMLIB_RUNTIME_DLL}"
-       FLITZZIP_WIMLIB_RUNTIME_DLL_ACTUAL_SHA256)
-  if(NOT FLITZZIP_WIMLIB_RUNTIME_DLL_ACTUAL_SHA256 STREQUAL
-     FLITZZIP_WIMLIB_RUNTIME_DLL_SHA256)
-    message(FATAL_ERROR "Bundled wimlib runtime DLL checksum mismatch: "
-                        "${FLITZZIP_WIMLIB_RUNTIME_DLL}")
+    file(SHA256 "${FLITZZIP_WIMLIB_RUNTIME_PACKAGE}"
+         FLITZZIP_WIMLIB_RUNTIME_PACKAGE_ACTUAL_SHA256)
+    if(NOT FLITZZIP_WIMLIB_RUNTIME_PACKAGE_ACTUAL_SHA256 STREQUAL
+       FLITZZIP_WIMLIB_RUNTIME_PACKAGE_SHA256)
+      message(FATAL_ERROR "Bundled wimlib runtime package checksum mismatch: "
+                          "${FLITZZIP_WIMLIB_RUNTIME_PACKAGE}")
+    endif()
+    if(NOT EXISTS "${FLITZZIP_WIMLIB_RUNTIME_DLL}")
+      file(MAKE_DIRECTORY "${FLITZZIP_WIMLIB_RUNTIME_EXTRACT_DIR}")
+      execute_process(
+        COMMAND "${CMAKE_COMMAND}" -E tar xf "${FLITZZIP_WIMLIB_RUNTIME_PACKAGE}"
+        WORKING_DIRECTORY "${FLITZZIP_WIMLIB_RUNTIME_EXTRACT_DIR}"
+        RESULT_VARIABLE FLITZZIP_WIMLIB_RUNTIME_EXTRACT_RESULT)
+      if(NOT FLITZZIP_WIMLIB_RUNTIME_EXTRACT_RESULT EQUAL 0)
+        message(FATAL_ERROR "Failed to extract bundled wimlib runtime package: "
+                            "${FLITZZIP_WIMLIB_RUNTIME_PACKAGE}")
+      endif()
+    endif()
+    if(NOT EXISTS "${FLITZZIP_WIMLIB_RUNTIME_DLL}")
+      message(
+        FATAL_ERROR "Bundled wimlib runtime DLL was not found after extraction: "
+                    "${FLITZZIP_WIMLIB_RUNTIME_DLL}")
+    endif()
+    file(SHA256 "${FLITZZIP_WIMLIB_RUNTIME_DLL}"
+         FLITZZIP_WIMLIB_RUNTIME_DLL_ACTUAL_SHA256)
+    if(NOT FLITZZIP_WIMLIB_RUNTIME_DLL_ACTUAL_SHA256 STREQUAL
+       FLITZZIP_WIMLIB_RUNTIME_DLL_SHA256)
+      message(FATAL_ERROR "Bundled wimlib runtime DLL checksum mismatch: "
+                          "${FLITZZIP_WIMLIB_RUNTIME_DLL}")
+    endif()
   endif()
 endif()
 
@@ -385,7 +443,7 @@ endfunction()
 
 # Copy the pinned wimlib runtime DLL beside a built FlitzZip target.
 function(flitzzip_copy_wimlib_runtime target_name)
-  if(WIN32)
+  if(WIN32 AND FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING)
     add_custom_command(
       TARGET "${target_name}"
       POST_BUILD
@@ -474,7 +532,10 @@ add_library(
 target_include_directories(
   flitzzip_core
   PUBLIC src third_party/miniz third_party/bzip2 third_party/lzma_sdk/C
-         third_party/lhasa/lib/public third_party/wimlib)
+         third_party/lhasa/lib/public)
+if(FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING)
+  target_include_directories(flitzzip_core PUBLIC third_party/wimlib)
+endif()
 target_link_libraries(
   flitzzip_core
   PUBLIC flitzzip_checksum
@@ -496,10 +557,15 @@ else()
   target_compile_definitions(
     flitzzip_core PUBLIC FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE=0)
 endif()
-target_compile_definitions(
-  flitzzip_core
-  PRIVATE
-    FLITZZIP_WIMLIB_RUNTIME_DLL_SHA256="${FLITZZIP_WIMLIB_RUNTIME_DLL_SHA256}")
+if(FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING)
+  target_compile_definitions(
+    flitzzip_core PUBLIC FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING=1
+                   PRIVATE
+                     FLITZZIP_WIMLIB_RUNTIME_DLL_SHA256="${FLITZZIP_WIMLIB_RUNTIME_DLL_SHA256}")
+else()
+  target_compile_definitions(
+    flitzzip_core PUBLIC FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING=0)
+endif()
 if(WIN32)
   add_dependencies(flitzzip_core flitzzip_zstd_runtime_identity)
   # The bounded high-effort estimate uses the exact pinned experimental C ABI.
@@ -736,7 +802,7 @@ if(FLITZZIP_ENABLE_HIP)
 else()
   target_compile_definitions(flitzzip_core PUBLIC FLITZZIP_ENABLE_HIP=0)
 endif()
-if(WIN32)
+if(WIN32 AND FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING)
   include(
     "${CMAKE_CURRENT_SOURCE_DIR}/cmake/ConfigureRuntimeDependencies.cmake")
   set(FLITZZIP_RUNTIME_MANIFEST
@@ -827,7 +893,9 @@ add_executable(flitzzip_cli src/cli/main.cpp src/cli/memory_benchmark.cpp
 target_link_libraries(flitzzip_cli PRIVATE flitzzip_core)
 flitzzip_copy_zstd_runtime(flitzzip_cli)
 flitzzip_copy_wimlib_runtime(flitzzip_cli)
-install(TARGETS flitzzip_cli RUNTIME DESTINATION bin)
+if(FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING)
+  install(TARGETS flitzzip_cli RUNTIME DESTINATION bin)
+endif()
 
 if(FLITZZIP_BUILD_CPU_RESEARCH)
   add_executable(
@@ -980,7 +1048,9 @@ if(FLITZZIP_BUILD_GUI AND WIN32)
       FlitzZip PRIVATE "/MANIFEST:EMBED"
       "/MANIFESTINPUT:${CMAKE_CURRENT_BINARY_DIR}/FlitzZip.manifest")
   endif()
-  install(TARGETS FlitzZip RUNTIME DESTINATION bin)
+  if(FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING)
+    install(TARGETS FlitzZip RUNTIME DESTINATION bin)
+  endif()
 endif()
 
 if(WIN32)
@@ -1154,7 +1224,6 @@ if(FLITZZIP_BUILD_TESTS)
     tests/cpp/test_tar_zstd_compat.cpp
     tests/cpp/test_unix_compress_compat.cpp
     tests/cpp/test_uue_compat.cpp
-    tests/cpp/test_wim_compat.cpp
     tests/cpp/test_wim_classic_candidate.cpp
     tests/cpp/test_wim_inventory_admission.cpp
     tests/cpp/test_xar_compat.cpp
@@ -1163,6 +1232,22 @@ if(FLITZZIP_BUILD_TESTS)
     tests/cpp/test_zstd_compat.cpp
     tests/cpp/test_zip_compat.cpp
     tests/cpp/test_zip_verification.cpp)
+  if(FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING)
+    target_sources(flitzzip_test_objects PRIVATE tests/cpp/test_wim_compat.cpp)
+  else()
+    add_executable(flitzzip_wim_original_only_tests
+                   tests/cpp/test_wim_original_only.cpp)
+    target_link_libraries(flitzzip_wim_original_only_tests PRIVATE flitzzip_core)
+    target_compile_definitions(flitzzip_wim_original_only_tests PRIVATE
+                               _WIN32_WINNT=0x0A00 WINVER=0x0A00)
+    target_compile_options(flitzzip_wim_original_only_tests PRIVATE /W4 /WX
+                           /permissive- /EHsc)
+    flitzzip_copy_zstd_runtime(flitzzip_wim_original_only_tests)
+    add_test(NAME flitzzip_wim_original_only_tests
+             COMMAND flitzzip_wim_original_only_tests)
+    set_tests_properties(flitzzip_wim_original_only_tests
+                         PROPERTIES TIMEOUT 60 LABELS original-wim-engineering)
+  endif()
   if(WIN32)
     target_sources(flitzzip_test_objects
                    PRIVATE tests/cpp/test_compression_stream_io.cpp)
@@ -1438,63 +1523,67 @@ if(FLITZZIP_BUILD_FUZZERS)
                       -fsanitize=fuzzer,address,undefined)
 endif()
 
-install(FILES README.md LICENSE SECURITY.md CONTRIBUTING.md DESTINATION .)
-foreach(license_source IN LISTS FLITZZIP_LICENSE_SOURCES)
-  get_filename_component(license_source_dir "${license_source}" DIRECTORY)
-  install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/${license_source}"
-          DESTINATION "licenses/${license_source_dir}")
-endforeach()
-install(FILES resources/licenses/license-notices.json DESTINATION licenses)
-if(WIN32)
-  install(FILES "${FLITZZIP_ZSTD_RUNTIME_DLL}" DESTINATION bin)
-  install(FILES "${FLITZZIP_WIMLIB_RUNTIME_DLL}" DESTINATION bin)
-endif()
-install(DIRECTORY docs DESTINATION .)
-install(DIRECTORY resources/brand resources/benchmarks DESTINATION resources)
-if(FLITZZIP_ENABLE_HIP)
-  install(TARGETS flitzzip_gpu_hip RUNTIME DESTINATION bin)
-endif()
-if(WIN32)
-  install(FILES "${FLITZZIP_RUNTIME_MANIFEST}" DESTINATION .)
-endif()
+if(FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING)
+  install(FILES README.md LICENSE SECURITY.md CONTRIBUTING.md DESTINATION .)
+  foreach(license_source IN LISTS FLITZZIP_LICENSE_SOURCES)
+    get_filename_component(license_source_dir "${license_source}" DIRECTORY)
+    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/${license_source}"
+            DESTINATION "licenses/${license_source_dir}")
+  endforeach()
+  install(FILES resources/licenses/license-notices.json DESTINATION licenses)
+  if(WIN32)
+    install(FILES "${FLITZZIP_ZSTD_RUNTIME_DLL}" DESTINATION bin)
+    install(FILES "${FLITZZIP_WIMLIB_RUNTIME_DLL}" DESTINATION bin)
+  endif()
+  install(DIRECTORY docs DESTINATION .)
+  install(DIRECTORY resources/brand resources/benchmarks DESTINATION resources)
+  if(FLITZZIP_ENABLE_HIP)
+    install(TARGETS flitzzip_gpu_hip RUNTIME DESTINATION bin)
+  endif()
+  if(WIN32)
+    install(FILES "${FLITZZIP_RUNTIME_MANIFEST}" DESTINATION .)
+  endif()
 
-set(CPACK_PACKAGE_NAME "FlitzZip")
-set(CPACK_PACKAGE_VENDOR "Efstratios Mitridis")
-set(CPACK_PACKAGE_VERSION "${FLITZZIP_PACKAGE_NUMERIC_VERSION}")
-set(CPACK_PACKAGE_VERSION_MAJOR "${FLITZZIP_PACKAGE_VERSION_MAJOR}")
-set(CPACK_PACKAGE_VERSION_MINOR "${FLITZZIP_PACKAGE_VERSION_MINOR}")
-set(CPACK_PACKAGE_VERSION_PATCH "${FLITZZIP_PACKAGE_VERSION_PATCH}")
-set(CPACK_PACKAGE_DESCRIPTION_SUMMARY
-    "Native Windows AMD HIP archive application")
-set(CPACK_PACKAGE_INSTALL_DIRECTORY "FlitzZip")
-set(CPACK_PACKAGE_EXECUTABLES "FlitzZip" "FlitzZip")
-set(CPACK_PACKAGE_FILE_NAME "FlitzZip-${FLITZZIP_PACKAGE_VERSION}-win64")
-set(CPACK_SYSTEM_NAME "win64")
-configure_file("${CMAKE_CURRENT_SOURCE_DIR}/LICENSE"
-               "${CMAKE_CURRENT_BINARY_DIR}/LICENSE.txt" COPYONLY)
-set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_BINARY_DIR}/LICENSE.txt")
-set(CPACK_WIX_VERSION 4)
-set(CPACK_WIX_UPGRADE_GUID "${FLITZZIP_WIX_UPGRADE_GUID}")
-set(CPACK_WIX_PRODUCT_GUID "${FLITZZIP_WIX_PRODUCT_GUID}")
-set(CPACK_WIX_INSTALL_SCOPE "${FLITZZIP_MSI_INSTALL_SCOPE}")
-set(CPACK_WIX_UI_REF "WixUI_FeatureTree")
-set(CPACK_WIX_PRODUCT_ICON
-    "${CMAKE_CURRENT_SOURCE_DIR}/resources/app/flitzzip.ico")
-set(CPACK_WIX_EXTRA_SOURCES
-    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/flitzzip_desktop_shortcut.wxs")
-set(CPACK_WIX_PATCH_FILE
-    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/flitzzip_wix_patch.xml")
-if(FLITZZIP_MSI_INSTALL_SCOPE STREQUAL "perMachine")
-  set(CPACK_WIX_ROOT_FOLDER_ID "ProgramFiles<64>Folder")
+  set(CPACK_PACKAGE_NAME "FlitzZip")
+  set(CPACK_PACKAGE_VENDOR "Efstratios Mitridis")
+  set(CPACK_PACKAGE_VERSION "${FLITZZIP_PACKAGE_NUMERIC_VERSION}")
+  set(CPACK_PACKAGE_VERSION_MAJOR "${FLITZZIP_PACKAGE_VERSION_MAJOR}")
+  set(CPACK_PACKAGE_VERSION_MINOR "${FLITZZIP_PACKAGE_VERSION_MINOR}")
+  set(CPACK_PACKAGE_VERSION_PATCH "${FLITZZIP_PACKAGE_VERSION_PATCH}")
+  set(CPACK_PACKAGE_DESCRIPTION_SUMMARY
+      "Native Windows AMD HIP archive application")
+  set(CPACK_PACKAGE_INSTALL_DIRECTORY "FlitzZip")
+  set(CPACK_PACKAGE_EXECUTABLES "FlitzZip" "FlitzZip")
+  set(CPACK_PACKAGE_FILE_NAME "FlitzZip-${FLITZZIP_PACKAGE_VERSION}-win64")
+  set(CPACK_SYSTEM_NAME "win64")
+  configure_file("${CMAKE_CURRENT_SOURCE_DIR}/LICENSE"
+                 "${CMAKE_CURRENT_BINARY_DIR}/LICENSE.txt" COPYONLY)
+  set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_BINARY_DIR}/LICENSE.txt")
+  set(CPACK_WIX_VERSION 4)
+  set(CPACK_WIX_UPGRADE_GUID "${FLITZZIP_WIX_UPGRADE_GUID}")
+  set(CPACK_WIX_PRODUCT_GUID "${FLITZZIP_WIX_PRODUCT_GUID}")
+  set(CPACK_WIX_INSTALL_SCOPE "${FLITZZIP_MSI_INSTALL_SCOPE}")
+  set(CPACK_WIX_UI_REF "WixUI_FeatureTree")
+  set(CPACK_WIX_PRODUCT_ICON
+      "${CMAKE_CURRENT_SOURCE_DIR}/resources/app/flitzzip.ico")
+  set(CPACK_WIX_EXTRA_SOURCES
+      "${CMAKE_CURRENT_SOURCE_DIR}/cmake/flitzzip_desktop_shortcut.wxs")
+  set(CPACK_WIX_PATCH_FILE
+      "${CMAKE_CURRENT_SOURCE_DIR}/cmake/flitzzip_wix_patch.xml")
+  if(FLITZZIP_MSI_INSTALL_SCOPE STREQUAL "perMachine")
+    set(CPACK_WIX_ROOT_FOLDER_ID "ProgramFiles<64>Folder")
+  endif()
 endif()
 include(cmake/FlitzZipPrecompiledHeaders.cmake)
 flitzzip_enable_precompiled_headers()
 
-set(CPACK_GENERATOR "ZIP")
-set(CPACK_FLITZZIP_PACKAGE_VERSION "${FLITZZIP_PACKAGE_VERSION}")
-set(CPACK_PROJECT_CONFIG_FILE
-    "${CMAKE_CURRENT_SOURCE_DIR}/cmake/FlitzZipMsiVersion.cmake")
-include(CPack)
+if(FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING)
+  set(CPACK_GENERATOR "ZIP")
+  set(CPACK_FLITZZIP_PACKAGE_VERSION "${FLITZZIP_PACKAGE_VERSION}")
+  set(CPACK_PROJECT_CONFIG_FILE
+      "${CMAKE_CURRENT_SOURCE_DIR}/cmake/FlitzZipMsiVersion.cmake")
+  include(CPack)
+endif()
 
 include(cmake/NativeExecutableInventory.cmake)
 flitzzip_write_native_executable_inventory()

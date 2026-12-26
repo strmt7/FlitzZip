@@ -8,8 +8,13 @@ on:
         type: boolean
         default: false
         required: false
+      legacy_msi_rights:
+        description: Explicit owner request to observe the quarantined MSI eligibility HOLD only
+        type: boolean
+        default: false
+        required: false
       expected_main:
-        description: Exact current main SHA required for an owner portable-only trial
+        description: Exact current main SHA required for an explicit owner trial or MSI rights observation
         type: string
         default: ''
         required: false
@@ -135,7 +140,8 @@ concurrency:
 
 jobs:
   restore:
-    name: Restore using the portable and installed CPU packages
+    name: Restore using the portable CPU package
+    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.legacy_msi_rights) }}
     runs-on: windows-2022
     timeout-minutes: 60
     steps:
@@ -240,19 +246,23 @@ jobs:
         env:
           PORTABLE_GUI_FORMAT: Cab
         run: *portable-gui-preview
-      - name: Declare the verified portable-only trial scope
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.portable_only }}
+      - name: Declare source-bound portable correctness
         shell: pwsh
         env:
           FLITZ_EXPECTED_MAIN: ${{ inputs.expected_main }}
+          FLITZ_PORTABLE_OWNER_TRIAL: ${{ github.event_name == 'workflow_dispatch' && inputs.portable_only }}
         run: |
           $ErrorActionPreference = 'Stop'
           . ./tools/version.ps1
           . ./tools/package_runtime.ps1
           $head = @(git rev-parse --verify HEAD)
-          if ($LASTEXITCODE -ne 0 -or $head.Count -ne 1 -or $head[0] -cne $env:FLITZ_EXPECTED_MAIN -or
+          if ($LASTEXITCODE -ne 0 -or $head.Count -ne 1 -or $head[0] -cne $env:GITHUB_SHA -or
+              $env:GITHUB_SHA -cnotmatch '^[0-9a-f]{40}$') {
+              throw 'HOLD: portable correctness checkout changed.'
+          }
+          if ($env:FLITZ_PORTABLE_OWNER_TRIAL -ceq 'true' -and
               $env:FLITZ_EXPECTED_MAIN -cne $env:GITHUB_SHA) {
-              throw 'HOLD: portable-only trial checkout changed.'
+              throw 'HOLD: portable-only owner trial checkout changed.'
           }
           $records = @(Get-ChildItem -Path 'out/cpu-portable-distribution-*/result.json')
           if ($records.Count -ne 1 -or $records[0].Length -le 0 -or $records[0].Length -gt 65536) {
@@ -281,7 +291,12 @@ jobs:
                   throw 'HOLD: bounded package-bound GUI smoke log required.'
               }
           }
-          Write-Output 'FLITZ_CPU_PORTABLE_OWNER_TRIAL state=OBSERVED cpu=YES cli_restore=YES gui_flzip=YES gui_cab=YES msi=HOLD_UNASSESSED hip=UNASSESSED sac_on=UNASSESSED shipping=NO binary_upload=NO'
+          if ($env:FLITZ_PORTABLE_OWNER_TRIAL -ceq 'true') {
+              Write-Output 'FLITZ_CPU_PORTABLE_OWNER_TRIAL state=OBSERVED cpu=YES cli_restore=YES gui_flzip=YES gui_cab=YES msi=HOLD_UNASSESSED hip=UNASSESSED sac_on=UNASSESSED shipping=NO binary_upload=NO'
+          }
+          Write-Output (
+              'FLITZ_CPU_PORTABLE_VALIDATION state=OBSERVED cpu=YES cli_restore=YES gui_flzip=YES gui_cab=YES ' +
+              'store=HOLD_UNASSESSED msi=HOLD_UNASSESSED hip=UNASSESSED sac_on=UNASSESSED shipping=NO binary_upload=NO')
       - name: Retain portable-only validation evidence
         if: always() && hashFiles('out/cpu-portable-distribution-*/*.log', 'out/cpu-portable-distribution-*/result.json') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -293,83 +308,60 @@ jobs:
             out/desktop-preview-portable/*.png
           retention-days: 7
           if-no-files-found: error
-      - name: Require reviewed zero-fee WiX binary eligibility
-        if: ${{ always() && !cancelled() && !(github.event_name == 'workflow_dispatch' && inputs.portable_only) }}
+
+  # Store and legacy MSI are distinct eligibility lanes. Portable correctness
+  # must never be reported as packaging, commercial rights or Store readiness.
+  store-development:
+    name: Store MSIX development eligibility (review required)
+    needs: restore
+    if: >-
+      always() && !cancelled() && needs.restore.result == 'success' &&
+      !(github.event_name == 'workflow_dispatch' && inputs.portable_only)
+    runs-on: windows-2022
+    permissions: {}
+    timeout-minutes: 5
+    steps:
+      - name: Require exact Store development prerequisites
         shell: pwsh
         run: |
-          throw 'HOLD: WiX binary OSMF terms do not establish unconditional zero-fee commercial eligibility; MSI validation is unassessed.'
-      - name: Set up the WiX runtime
-        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.portable_only) }}
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          dotnet-version: '8.0.427'
-      - name: Create the validation ZIP and MSI
-        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.portable_only) }}
+          Write-Output (
+              'FLITZ_STORE_MSIX state=HOLD portable=OBSERVED wim_parity=UNASSESSED title=UNASSESSED ' +
+              'sdk_rights=UNASSESSED runtime_rights=UNASSESSED native_custody=UNASSESSED package=NO signing=NO submission=NO')
+          exit 78
+
+  legacy-msi-rights:
+    name: Legacy MSI rights quarantine (not MSI validation)
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.legacy_msi_rights }}
+    runs-on: windows-2022
+    permissions: {}
+    timeout-minutes: 5
+    steps:
+      - name: Require exact owner rights observation
         shell: pwsh
         env:
-          # Repository authorization for pinned validation tooling is recorded in the operating guide.
-          FLITZZIP_ACCEPT_WIX_OSMF_EULA: wix7
+          FLITZ_EXPECTED_MAIN: ${{ inputs.expected_main }}
+          FLITZ_PORTABLE_OWNER_TRIAL: ${{ inputs.portable_only }}
+          FLITZ_PUBLIC_REPOSITORY: ${{ toJSON(github.event.repository.private) == 'false' }}
         run: |
-          tools/install_wix.ps1
-          tools/package.ps1 -Configuration Release -AllowCpuValidationPackage -CreateMsi
-      - name: Restore from both packages, repair and uninstall
-        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.portable_only) }}
-        shell: pwsh
-        run: tools/test_cpu_distribution.ps1 -DisposableMachine
-      - name: Exercise restore decisions from the qualified portable GUI
-        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.portable_only) }}
-        shell: pwsh
-        run: |
-          . ./tools/version.ps1
-          . ./tools/package_runtime.ps1
-          $records = @(Get-ChildItem -Path 'out/cpu-distribution-*/result.json')
-          if ($records.Count -ne 1) { throw 'Expected one source-bound CPU distribution receipt.' }
-          $record = Get-Content -LiteralPath $records[0].FullName -Raw | ConvertFrom-Json
-          if ($record.schema -cne 'flitzzip.cpu-distribution.v1' -or $record.sourceCommit -cne $env:GITHUB_SHA -or !$record.passed) {
-              throw 'CPU distribution receipt belongs to a different source or an incomplete qualification.'
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_REPOSITORY -cne 'strmt7/FlitzZip' -or
+              $env:GITHUB_ACTOR -cne 'strmt7' -or $env:GITHUB_TRIGGERING_ACTOR -cne 'strmt7' -or
+              $env:GITHUB_EVENT_NAME -cne 'workflow_dispatch' -or $env:GITHUB_RUN_ATTEMPT -cne '1' -or
+              $env:GITHUB_REF -cne 'refs/heads/main' -or $env:FLITZ_PUBLIC_REPOSITORY -cne 'true' -or
+              $env:GITHUB_WORKFLOW_REF -cne 'strmt7/FlitzZip/.github/workflows/cpu-package-validation.yml@refs/heads/main' -or
+              $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_OS -cne 'Windows' -or
+              $env:RUNNER_ARCH -cne 'X64' -or $env:FLITZ_PORTABLE_OWNER_TRIAL -cne 'false' -or
+              $env:GITHUB_SHA -cnotmatch '^[0-9a-f]{40}$' -or
+              $env:GITHUB_WORKFLOW_SHA -cne $env:GITHUB_SHA -or $env:FLITZ_EXPECTED_MAIN -cne $env:GITHUB_SHA) {
+              throw 'HOLD: exact owner legacy MSI rights observation admission failed.'
           }
-          $desktopEvidenceRoot = $records[0].Directory.FullName
-          $base = Get-FlitzZipPackageBase -PackageVersion $record.version
-          $archive = Join-Path (Get-Location) "out/$base-portable.zip"
-          if ((Get-FileHash -LiteralPath $archive).Hash -ine $record.portableSha256) { throw 'Portable ZIP digest changed.' }
-          Invoke-FlitzZipPortableSmoke -ArchivePath $archive -WorkRoot $env:RUNNER_TEMP -Test {
-              param($packageRoot)
-              $gui = Join-Path $packageRoot 'bin/FlitzZip.exe'
-              if ((Get-FileHash -LiteralPath $gui).Hash -ine $record.guiSha256) { throw 'Portable GUI digest changed.' }
-              foreach ($format in @('FlitzZip', 'Cab')) {
-                  $smokeArguments = @(
-                      '-Configuration', 'Release', '-RestorePreviewOnly', '-RestorePreviewFormat', $format, '-GuiExecutable', $gui
-                  )
-                  if ($format -eq 'FlitzZip') {
-                      $smokeArguments += @('-CaptureFittedPages', '-ScreenshotPath', 'out/desktop-preview/Queue.png')
-                      $desktopLog = Join-Path $desktopEvidenceRoot 'desktop-smoke.log'
-                  } else {
-                      $smokeArguments += @('-ScreenshotPath', 'out/desktop-preview/Cab-Queue.png')
-                      $desktopLog = Join-Path $desktopEvidenceRoot 'desktop-smoke-cab.log'
-                  }
-                  & powershell -NoProfile -ExecutionPolicy Bypass -File tools/gui_smoke.ps1 @smokeArguments 2>&1 |
-                      Tee-Object -LiteralPath $desktopLog
-                  if ($LASTEXITCODE -ne 0) {
-                      $diagnostic = "Portable desktop restore ($format) failed with exit code $LASTEXITCODE."
-                      Add-Content -LiteralPath $desktopLog -Value $diagnostic -ErrorAction Continue
-                      throw $diagnostic
-                  }
-              }
-          }
-      - name: Retain transaction logs and package digests
-        if: ${{ always() && !(github.event_name == 'workflow_dispatch' && inputs.portable_only) && hashFiles('out/cpu-distribution-*/*.log', 'out/cpu-distribution-*/result.json') != '' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: cpu-distribution-evidence-${{ github.sha }}
-          path: |
-            out/cpu-distribution-*/*.log
-            out/cpu-distribution-*/result.json
-            out/desktop-preview/*.png
-          retention-days: 7
-          if-no-files-found: error
+          Write-Output (
+              'FLITZ_LEGACY_MSI state=HOLD wix_zero_fee=UNASSESSED license_acceptance=NO acquisition=NO ' +
+              'msi_validation=UNASSESSED shipping=NO')
+          exit 78
 
   cpu-research:
-    if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.portable_only) }}
+    if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.portable_only || inputs.legacy_msi_rights)) }}
     name: Exercise independent CPU research
     runs-on: windows-2022
     timeout-minutes: 30

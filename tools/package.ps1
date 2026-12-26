@@ -84,6 +84,7 @@ if (-not (Test-Path -LiteralPath $cachePath)) {
     throw "CMake cache not found. Run tools/build.ps1 first."
 }
 $cacheLines = Get-Content -LiteralPath $cachePath
+Assert-FlitzZipLegacyInstallGraph -CacheLines $cacheLines
 Assert-FlitzZipPackageVersionMatchesBuild -BuildRoot $build -PackageVersion $PackageVersion
 $hipEntry = $cacheLines | Where-Object { $_ -match '^FLITZZIP_ENABLE_HIP:[^=]+=.+$' } | Select-Object -First 1
 $hipEnabled = $hipEntry -match '=ON$'

@@ -14,6 +14,40 @@ function Assert-RuntimeRejected {
     if (-not $rejected) { throw 'Runtime contract admitted an invalid payload or capability state.' }
 }
 
+# Purpose: Reject all non-installed engineering graph identities before staging.
+function Test-LegacyInstallGraphAdmission {
+    $baseline = @(
+        'FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE:BOOL=OFF',
+        'FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING:BOOL=ON',
+        'FLITZZIP_CONFIGURED_WIM_GRAPH_PROFILE:INTERNAL=legacy'
+    )
+    Assert-FlitzZipLegacyInstallGraph -CacheLines ($baseline + 'UNRELATED:BOOL=ON')
+    foreach ($case in @(
+        @{ rows = @() },
+        @{ rows = @($baseline[0], $baseline[1]) },
+        @{ rows = @('FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE:BOOL=ON', $baseline[1], $baseline[2]) },
+        @{ rows = @($baseline[0], 'FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING:BOOL=OFF', $baseline[2]) },
+        @{ rows = @($baseline[0], $baseline[1], 'FLITZZIP_CONFIGURED_WIM_GRAPH_PROFILE:INTERNAL=original-only') },
+        @{ rows = @($baseline + $baseline[1]) },
+        @{ rows = @($baseline + 'flitzzip_build_legacy_wimlib_engineering:BOOL=ON') },
+        @{ rows = @($baseline + '  FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE:BOOL=ON') },
+        @{ rows = @($baseline + '"FLITZZIP_CONFIGURED_WIM_GRAPH_PROFILE":INTERNAL=original-only') },
+        @{ rows = @($baseline + 'FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING=OFF') },
+        @{ rows = @($baseline[0], 'FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING:STRING=ON', $baseline[2]) }
+    )) {
+        Assert-RuntimeRejected -ExpectedMessage 'exact legacy install graph required' -Action {
+            Assert-FlitzZipLegacyInstallGraph -CacheLines $case.rows
+        }
+    }
+    $source = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'package.ps1') -Raw
+    $gate = $source.IndexOf('Assert-FlitzZipLegacyInstallGraph -CacheLines $cacheLines', [StringComparison]::Ordinal)
+    $delete = $source.IndexOf('Remove-Item -LiteralPath $stage', [StringComparison]::Ordinal)
+    $install = $source.IndexOf('& $cmake --install $build', [StringComparison]::Ordinal)
+    if ($gate -lt 0 -or $delete -le $gate -or $install -le $gate) {
+        throw 'Legacy graph admission is not before install stage mutation.'
+    }
+}
+
 # Purpose: Exercise exact native-tool identity without executing a foreign or damaged binary.
 # Inputs: Independent successful and failed probe observations. Outputs: Rejects every ambiguous identity.
 function Test-WixVersionAdmission {
@@ -635,28 +669,39 @@ function Test-CpuPortableModeSourceIsolation {
     foreach ($name in @(
         'Run CPU correctness with the build receipt', 'Create the validation portable ZIP',
         'Restore with the portable-only CPU package', 'Exercise FlitzZip restore decisions from the portable GUI',
-        'Exercise CAB restore decisions from the portable GUI', 'Retain portable-only validation evidence',
-        'Require reviewed zero-fee WiX binary eligibility', 'Set up the WiX runtime',
-        'Create the validation ZIP and MSI', 'Restore from both packages, repair and uninstall'
+        'Exercise CAB restore decisions from the portable GUI', 'Declare source-bound portable correctness',
+        'Retain portable-only validation evidence', 'Require exact Store development prerequisites',
+        'Require exact owner rights observation'
     )) {
         $needle = '- name: ' + $name
         $at = $workflow.IndexOf($needle, [StringComparison]::Ordinal)
         if ($at -le $previous -or $workflow.LastIndexOf($needle, [StringComparison]::Ordinal) -ne $at) {
-            throw 'Portable CPU or retained MSI step is missing, duplicated or reordered.'
+            throw 'Portable CPU, Store eligibility or legacy quarantine step is missing, duplicated or reordered.'
         }
         $previous = $at
     }
     $start = $workflow.IndexOf('- name: Create the validation portable ZIP', [StringComparison]::Ordinal)
-    $end = $workflow.IndexOf('- name: Require reviewed zero-fee WiX binary eligibility', [StringComparison]::Ordinal)
+    $end = $workflow.IndexOf('  store-development:', [StringComparison]::Ordinal)
     $portable = $workflow.Substring($start, $end - $start)
     if ($portable -match 'ExecutionPolicy|CreateMsi|install_wix|msiexec' -or
         !$portable.Contains('run: tools/package.ps1 -Configuration Release -AllowCpuValidationPackage') -or
         !$portable.Contains('run: tools/test_cpu_distribution.ps1 -DisposableMachine -PortableOnly') -or
-        !$portable.Contains('cpu-portable-distribution-evidence-')) {
+        !$portable.Contains('cpu-portable-distribution-evidence-') -or
+        !$portable.Contains('FLITZ_CPU_PORTABLE_VALIDATION state=OBSERVED')) {
         throw 'Portable CPU workflow is not isolated from MSI tooling.'
     }
+    $legacy = $workflow.IndexOf('  legacy-msi-rights:', [StringComparison]::Ordinal)
     $research = $workflow.IndexOf('  cpu-research:', [StringComparison]::Ordinal)
-    if ($research -le $end -or $workflow.Substring($research) -match '(?m)^    needs:' -or
+    if ($legacy -le $end -or $research -le $legacy) { throw 'Store and legacy MSI lanes are not independent.' }
+    $store = $workflow.Substring($end, $legacy - $end)
+    $quarantine = $workflow.Substring($legacy, $research - $legacy)
+    if (!$store.Contains('FLITZ_STORE_MSIX state=HOLD') -or !$store.Contains('package=NO signing=NO submission=NO') -or
+        !$quarantine.Contains('FLITZ_LEGACY_MSI state=HOLD') -or !$quarantine.Contains('license_acceptance=NO acquisition=NO') -or
+        $store -notmatch '(?m)^\s+exit 78\s*$' -or $quarantine -notmatch '(?m)^\s+exit 78\s*$' -or
+        $store -match '(?m)^\s+uses:' -or $quarantine -match '(?m)^\s+uses:') {
+        throw 'Store eligibility or legacy rights quarantine does not remain an explicit unexecuted HOLD.'
+    }
+    if ($workflow.Substring($research) -match '(?m)^    needs:' -or
         !$workflow.Substring($research).Contains('- name: Exercise non-installed CPU research on native MSVC') -or
         $workflow.IndexOf('- name: Exercise non-installed CPU research on native MSVC', [StringComparison]::Ordinal) -lt $research) {
         throw 'CPU research must run in a separate independent job.'
@@ -699,6 +744,7 @@ try {
     }
     Assert-RuntimeRejected { Assert-FlitzZipHipDependencyState -Output @('hip_compiled=false') -ExitCode 10 }
     Assert-RuntimeRejected { Assert-FlitzZipHipDependencyState -Output @('hip_compiled=true', 'available=true') -ExitCode 11 }
+    Test-LegacyInstallGraphAdmission
     Test-WixVersionAdmission
     Test-CpuPortableModeSourceIsolation
     Test-WixEnvironmentOwnership

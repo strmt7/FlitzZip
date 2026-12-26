@@ -1,3 +1,27 @@
+# Purpose: Refuse non-installed engineering graphs before touching an install stage.
+# Inputs: The complete CMakeCache.txt lines of the chosen legacy build.
+# Outputs: Requires the exact current legacy profile and no classic candidate.
+function Assert-FlitzZipLegacyInstallGraph {
+    param([Parameter(Mandatory = $true)][AllowEmptyCollection()][string[]]$CacheLines)
+
+    $required = [ordered]@{
+        FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE = 'BOOL=OFF'
+        FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING = 'BOOL=ON'
+        FLITZZIP_CONFIGURED_WIM_GRAPH_PROFILE = 'INTERNAL=legacy'
+    }
+    foreach ($name in $required.Keys) {
+        # CMake strips leading whitespace and accepts typed/untyped keys,
+        # including double-quoted keys. Count aliases conservatively before
+        # requiring one exact canonical raw latch, not merely the first row.
+        $key = [regex]::Escape([string]$name)
+        $pattern = '^[ \t\r\n]*(?:' + $key + '|"' + $key + '")[:=]'
+        $entries = @($CacheLines | Where-Object { $_ -match $pattern })
+        if ($entries.Count -ne 1 -or $entries[0] -cne ("${name}:" + $required[$name])) {
+            throw 'HOLD: exact legacy install graph required; original-only and classic candidate builds cannot package.'
+        }
+    }
+}
+
 # Purpose: Validate installed runtime bytes independently from optional GPU hardware availability.
 # Inputs: PackageRoot is an installed/staged payload; HipEnabled is its configured product capability.
 # Outputs: Throws for missing, redirected, duplicate, unexpected or checksum-mismatched packaged runtimes.

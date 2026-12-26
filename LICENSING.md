@@ -687,3 +687,11 @@ Only the newly authored copyrightable original expression owned by Efstratios Mi
 ### Original valid compressed classic WIM metadata comparator
 
 Only newly authored, copyrightable original expression owned by Efstratios Mitridis in the bounded fixture-only `wim_valid_compressed_metadata_fixture.hpp`, the separate portable `wim_valid_compressed_metadata_tests.cpp`, and the added explicit native test and qualification receipt logic is designated under `LICENSES/Flitz-Noncommercial-1.0.txt`. Existing or derived expression, historical grants, third-party notices, standard interfaces, and vendor terms retain their independently applicable conditions. This test-only comparator is not a production encoder, default codec, complete WIM/ESD implementation, release, or commercial qualification.
+
+### Original-only WIM engineering adapter and standalone qualification
+
+Only newly authored, copyrightable original expression owned by Efstratios Mitridis in the explicit legacy-disabled engineering wrapper boundary and the standalone `test_wim_original_only.cpp` qualification is designated under `LICENSES/Flitz-Noncommercial-1.0.txt`. Existing or derived expression, historical grants, third-party notices, standard interfaces, and vendor terms retain their independently applicable conditions. This separate non-installed development profile is not a general WIM/ESD implementation, a retail release, a commercial license qualification, or authority to redistribute operating-system or SDK components.
+
+### Store development staging and legacy distribution graph isolation
+
+Only newly authored, copyrightable original expression owned by Efstratios Mitridis in the explicit original-only engineering build graph, private synthetic Store payload projection and directed custody controls, and separate CPU portable/Store eligibility/legacy MSI admission boundaries is designated under `LICENSES/Flitz-Noncommercial-1.0.txt`. Existing or derived expression, historic grants, independently applicable third-party license notices, standard interfaces, Microsoft Store and SDK terms, and WiX terms retain their own conditions. These development controls do not establish original WIM/ESD parity, retail package eligibility, commercial title, SDK or runtime redistribution rights, Store signing/submission authority, or permission to remove any valid notice.

@@ -712,6 +712,37 @@ foreach ($metadataPath in @('tools/release_metadata.py', 'tools/test_release_met
         Assert-Selector (-not (Test-RequiredCommand -Plan $metadataPlan -Id $id)) "release metadata orchestration must not execute unchanged product work: $metadataPath/$id"
     }
 }
+foreach ($storePath in @('tools/flitzzip_msix.py', 'tools/test_flitzzip_msix.py',
+        'tools/flitzzip_msix_synthetic.py', 'tools/test_flitzzip_msix_synthetic.py')) {
+    $storePlan = Get-FlitzZipVerificationPlan -ChangedPath @($storePath)
+    Assert-Selector (Test-RequiredCommand -Plan $storePlan -Id 'store-stage-projection-contracts') "Store source must run synthetic projection contracts: $storePath"
+    Assert-Selector (Test-Workflow -Plan $storePlan -Name 'component-contracts') "Store source must route to independent offline contracts: $storePath"
+    Assert-Selector (-not (Test-Workflow -Plan $storePlan -Name 'cpu-package-validation')) "Store-only source must not trigger unrelated native packaging: $storePath"
+    $storeCommand = @($storePlan.requiredLocalCommands | Where-Object id -CEQ 'store-stage-projection-contracts')
+    Assert-Selector ($storeCommand.Count -eq 1 -and $storeCommand[0].executable -ceq 'py' -and
+        ($storeCommand[0].arguments -join '|') -ceq '-3|-B|-m|unittest|discover|-s|tools|-p|test_flitzzip_msix*.py') "Store source selects exact original synthetic tests: $storePath"
+}
+$storeRoutePlan = Get-FlitzZipVerificationPlan -ChangedPath @('.github/workflows/cpu-package-validation.yml')
+Assert-Selector (Test-RequiredCommand -Plan $storeRoutePlan -Id 'store-stage-projection-contracts') 'Store route source requires independent projection contracts'
+Assert-Selector (Test-OwnedWorkflowPathFilter -Workflow 'component-contracts' -Path '.github/workflows/cpu-package-validation.yml') 'Store route source triggers offline contract verification'
+$cpuWorkflowSource = Get-Content -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) '.github/workflows/cpu-package-validation.yml') -Raw
+$portableJob = [regex]::Match($cpuWorkflowSource, '(?ms)^  restore:\r?\n.*?(?=^  store-development:)')
+$storeJob = [regex]::Match($cpuWorkflowSource, '(?ms)^  store-development:\r?\n.*?(?=^  legacy-msi-rights:)')
+$legacyJob = [regex]::Match($cpuWorkflowSource, '(?ms)^  legacy-msi-rights:\r?\n.*?(?=^  cpu-research:)')
+Assert-Selector ($portableJob.Success -and $storeJob.Success -and $legacyJob.Success) 'CPU package selection preserves independent portable, Store and legacy lanes'
+Assert-Selector ($portableJob.Value.Contains('FLITZ_CPU_PORTABLE_VALIDATION state=OBSERVED') -and
+    $portableJob.Value.Contains('store=HOLD_UNASSESSED msi=HOLD_UNASSESSED') -and
+    $portableJob.Value -notmatch '(?m)^\s+(?:run: )?tools/install_wix\.ps1\s*$' -and
+    $portableJob.Value -notmatch '(?m)^\s+uses: actions/setup-dotnet@') 'Portable correctness does not acquire WiX or imply shipping'
+Assert-Selector ($storeJob.Value.Contains('needs.restore.result == ''success''') -and
+    $storeJob.Value.Contains('FLITZ_STORE_MSIX state=HOLD') -and
+    $storeJob.Value.Contains('package=NO signing=NO submission=NO') -and
+    $storeJob.Value -match '(?m)^\s+exit 78\s*$' -and $storeJob.Value -notmatch '(?m)^\s+uses:') 'Store eligibility is an explicit blocking observation with no tool acquisition'
+Assert-Selector ($legacyJob.Value.Contains('inputs.legacy_msi_rights') -and
+    $legacyJob.Value.Contains('GITHUB_TRIGGERING_ACTOR') -and
+    $legacyJob.Value.Contains('FLITZ_LEGACY_MSI state=HOLD') -and
+    $legacyJob.Value.Contains('license_acceptance=NO acquisition=NO') -and
+    $legacyJob.Value -match '(?m)^\s+exit 78\s*$' -and $legacyJob.Value -notmatch '(?m)^\s+uses:') 'Legacy MSI quarantine requires exact owner and does not execute or acquire tools'
 foreach ($releasePath in @('.github/workflows/release.yml', 'tools/release_workflow_policy.ps1',
         'tools/test_release_workflow_policy.ps1')) {
     $releasePlan = Get-FlitzZipVerificationPlan -ChangedPath @($releasePath)
