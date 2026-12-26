@@ -87,6 +87,28 @@ ANALYSIS_PREDICATE = None
 ANALYSIS_UNIT = -1
 ANALYSIS_ITEM = -1
 ANALYSIS_RC = None
+ANALYSIS_DIAGNOSTIC = "UNASSESSED"
+# Diagnostic presence only; these strings are from pinned Clang 23.1.8
+# DiagnosticLexKinds.td, DiagnosticDriverKinds.td and DiagnosticFrontendKinds.td.
+ANALYSIS_DIRECT_SIGNATURES = (
+    ("include-file-not-found", b"' file not found"),
+    ("driver-no-such-file", b"error: no such file or directory: '"),
+    ("driver-unsupported-option", b"error: unsupported option '"),
+    ("driver-unknown-argument", b"error: unknown argument"),
+    ("driver-no-input-files", b"error: no input files"),
+    ("driver-command-failure", b"error: unable to execute command:"),
+    ("invalid-value", b"error: invalid value '"),
+    ("frontend-output-open", b"error: unable to open output file '"),
+)
+ANALYSIS_DIRECT_DIAGNOSTICS = (
+    "UNASSESSED",
+    "unclassified",
+    "multiple-known-signatures",
+    "unexpected-stdout",
+    "unexpected-stderr",
+    "direct-signal",
+    *(role for role, _ in ANALYSIS_DIRECT_SIGNATURES),
+)
 CONFIGURE_PREDICATES = (
     "build-absent",
     "build-create",
@@ -263,13 +285,42 @@ def configure_diagnostic(out, err):
     return "cmake-error" if b"CMake Error" in out or b"CMake Error" in err else "unclassified"
 
 
-def analysis_checkpoint(label, unit=-1, item=-1, process=None):
-    global ANALYSIS_PREDICATE, ANALYSIS_UNIT, ANALYSIS_ITEM, ANALYSIS_RC
+def analysis_direct_diagnostic(process, out, err):
+    # No raw stream, path, diagnostic argument, or inferred acceptance leaves this join.
+    if (
+        type(process) is not dict
+        or process.get("retired") is not True
+        or type(process.get("rc")) is not int
+        or not -255 <= process["rc"] <= 255
+        or type(out) is not bytes
+        or type(err) is not bytes
+        or max(len(out), len(err)) > MAX_STREAM
+        or process.get("stdout") != identity(out)
+        or process.get("stderr") != identity(err)
+    ):
+        return "UNASSESSED"
+    if process["rc"] < 0:
+        return "direct-signal"
+    if out:
+        return "unexpected-stdout"
+    observed = [role for role, marker in ANALYSIS_DIRECT_SIGNATURES if marker in err]
+    if len(observed) > 1:
+        return "multiple-known-signatures"
+    if observed:
+        return observed[0]
+    if process["rc"] == 0 and err:
+        return "unexpected-stderr"
+    return "unclassified"
+
+
+def analysis_checkpoint(label, unit=-1, item=-1, process=None, streams=None):
+    global ANALYSIS_PREDICATE, ANALYSIS_UNIT, ANALYSIS_ITEM, ANALYSIS_RC, ANALYSIS_DIAGNOSTIC
     if PHASE != "analysis":
         return
     need(type(label) is str and label in ANALYSIS_PREDICATES)
     need(type(unit) is int and -1 <= unit <= 4095 and type(item) is int and -1 <= item < 16384)
     ANALYSIS_PREDICATE, ANALYSIS_UNIT, ANALYSIS_ITEM, ANALYSIS_RC = label, unit, item, None
+    ANALYSIS_DIAGNOSTIC = "UNASSESSED"
     if (
         type(process) is dict
         and process.get("retired") is True
@@ -277,6 +328,8 @@ def analysis_checkpoint(label, unit=-1, item=-1, process=None):
         and -255 <= process["rc"] <= 255
     ):
         ANALYSIS_RC = process["rc"]
+        if label in ("dependency-exit", "analyzer-exit") and type(streams) is tuple and len(streams) == 2:
+            ANALYSIS_DIAGNOSTIC = analysis_direct_diagnostic(process, *streams)
 
 
 def analysis_hold_marker(base, error):
@@ -291,7 +344,11 @@ def analysis_hold_marker(base, error):
         reason = "timeout"
     elif isinstance(error, OSError):
         reason = "os-error"
-    return f"{base} predicate={predicate} unit={unit} item={item} direct_rc={rc} reason={reason}"
+    diagnostic = ""
+    if predicate in ("dependency-exit", "analyzer-exit"):
+        role = ANALYSIS_DIAGNOSTIC if ANALYSIS_DIAGNOSTIC in ANALYSIS_DIRECT_DIAGNOSTICS else "UNASSESSED"
+        diagnostic = f" diagnostic={role}"
+    return f"{base} predicate={predicate} unit={unit} item={item} direct_rc={rc}{diagnostic} reason={reason}"
 
 
 def configure_hold_marker(error):
@@ -867,10 +924,7 @@ def shard_graph_identity(graph, source, generated, compiler, cmake_actor, llvm_r
         argv = row["argv"]
         need(type(argv) is list and len(argv) >= 7 and all(type(arg) is str for arg in argv))
         need(argv[0] in compiler_by_path)
-        need(
-            argv[-6:]
-            == ["--analyze", "-Xanalyzer", "-analyzer-output=sarif", "-o", row["report"], row["source"]]
-        )
+        need(argv[-6:] == ["--analyze", "-Xanalyzer", "-analyzer-output=sarif", "-o", row["report"], row["source"]])
         flags = []
         middle = argv[1:-6]
         at = 0
@@ -990,7 +1044,9 @@ def analysis_budget(root, reserve, temporary):
     return total, entries
 
 
-def analyze_all(configuration, reports, source, generated, llvm_root, llvm_files, banner, env, dep, sarif, indices=None):
+def analyze_all(
+    configuration, reports, source, generated, llvm_root, llvm_files, banner, env, dep, sarif, indices=None
+):
     project = project_pins(source, generated)
     llvm = {
         name: row for name, row in llvm_files.items() if set(row) == {"bytes", "sha256"} and row["bytes"] <= 16 * MIB
@@ -1026,7 +1082,7 @@ def analyze_all(configuration, reports, source, generated, llvm_root, llvm_files
         remaining = deadline - time.monotonic()
         need(remaining > 0)
         process, out, err = direct(command, Path(unit["directory"]), env, work / "dependency", min(90, remaining))
-        analysis_checkpoint("dependency-exit", i, process=process)
+        analysis_checkpoint("dependency-exit", i, process=process, streams=(out, err))
         analysis_budget(reports, 0, temporary)
         need(process["rc"] == 0 and not out and not err)
         analysis_checkpoint("dependency-file", i)
@@ -1039,7 +1095,7 @@ def analyze_all(configuration, reports, source, generated, llvm_root, llvm_files
         remaining = deadline - time.monotonic()
         need(remaining > 0)
         process, out, err = direct(argv, Path(unit["directory"]), env, work / "analyze", min(240, remaining))
-        analysis_checkpoint("analyzer-exit", i, process=process)
+        analysis_checkpoint("analyzer-exit", i, process=process, streams=(out, err))
         analysis_budget(reports, 0, temporary)
         need(process["rc"] == 0 and not out)
         analysis_checkpoint("report-read", i)

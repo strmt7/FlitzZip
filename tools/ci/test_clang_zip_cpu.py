@@ -408,7 +408,13 @@ class ZipClangCpuAdmissionTests(unittest.TestCase):
 
     def test_exact_analysis_hold_diagnostic_is_closed(self):
         with mock.patch.multiple(
-            actor, PHASE="analysis", ANALYSIS_PREDICATE=None, ANALYSIS_UNIT=-1, ANALYSIS_ITEM=-1, ANALYSIS_RC=None
+            actor,
+            PHASE="analysis",
+            ANALYSIS_PREDICATE=None,
+            ANALYSIS_UNIT=-1,
+            ANALYSIS_ITEM=-1,
+            ANALYSIS_RC=None,
+            ANALYSIS_DIAGNOSTIC="UNASSESSED",
         ):
             actor.analysis_checkpoint("dependency-exit", 16, process={"retired": True, "rc": 7})
             marker = actor.configure_hold_marker(ValueError("/private/host/RAW"))
@@ -423,6 +429,56 @@ class ZipClangCpuAdmissionTests(unittest.TestCase):
             for label, unit, item in (("bad", 0, 0), ("dependency-path", 4096, 0), ("dependency-path", 0, 16384)):
                 with self.subTest(label=label, unit=unit, item=item), self.assertRaises(ValueError):
                     actor.analysis_checkpoint(label, unit, item)
+
+    def test_exact_direct_diagnostic_presence_and_receipt(self):
+        def process(out, err, rc=1, retired=True):
+            return {"rc": rc, "retired": retired, "stdout": actor.identity(out), "stderr": actor.identity(err)}
+
+        for role, signature in actor.ANALYSIS_DIRECT_SIGNATURES:
+            err = b"/private/synthetic/RAW " + signature + b" private synthetic argument"
+            with self.subTest(role=role):
+                self.assertEqual(actor.analysis_direct_diagnostic(process(b"", err), b"", err), role)
+
+        for out, err, rc, retired, want in (
+            (b"", b"private synthetic RAW", 1, True, "unclassified"),
+            (b"", b"error: unknown argument X\nerror: no input files", 1, True, "multiple-known-signatures"),
+            (b"private synthetic RAW", b"error: no input files", 1, True, "unexpected-stdout"),
+            (b"", b"private synthetic RAW", 0, True, "unexpected-stderr"),
+            (b"", b"", -9, True, "direct-signal"),
+            (b"", b"error: no input files", 1, False, "UNASSESSED"),
+            (b"", b"error: no input files", 1, 1, "UNASSESSED"),
+            (b"", b"error: no input files", True, True, "UNASSESSED"),
+            (b"", b"error: no input files", 256, True, "UNASSESSED"),
+        ):
+            with self.subTest(want=want):
+                self.assertEqual(actor.analysis_direct_diagnostic(process(out, err, rc, retired), out, err), want)
+        out, err = b"", b"error: no input files"
+        self.assertEqual(actor.analysis_direct_diagnostic(process(out, err), out, err + b" "), "UNASSESSED")
+        self.assertEqual(actor.analysis_direct_diagnostic(process(out, err), "not bytes", err), "UNASSESSED")
+        with mock.patch.object(actor, "MAX_STREAM", 4):
+            self.assertEqual(actor.analysis_direct_diagnostic(process(out, err), out, err), "UNASSESSED")
+
+        with mock.patch.multiple(
+            actor,
+            PHASE="analysis",
+            ANALYSIS_PREDICATE=None,
+            ANALYSIS_UNIT=-1,
+            ANALYSIS_ITEM=-1,
+            ANALYSIS_RC=None,
+            ANALYSIS_DIAGNOSTIC="UNASSESSED",
+        ):
+            for label in ("dependency-exit", "analyzer-exit"):
+                actor.analysis_checkpoint(label, 9, process=process(out, err), streams=(out, err))
+                marker = actor.configure_hold_marker(ValueError("/private/synthetic/RAW"))
+                self.assertIn(f"predicate={label} unit=9 item=-1 direct_rc=1 diagnostic=driver-no-input-files", marker)
+                self.assertNotIn("RAW", marker)
+            actor.analysis_checkpoint("dependency-file", 9)
+            self.assertNotIn("diagnostic=", actor.configure_hold_marker(ValueError("RAW")))
+            actor.analysis_checkpoint("dependency-exit", 9, process=process(out, err), streams=(out, err))
+            with mock.patch.object(actor, "ANALYSIS_DIAGNOSTIC", "private synthetic RAW"):
+                marker = actor.configure_hold_marker(ValueError("RAW"))
+                self.assertIn("diagnostic=UNASSESSED", marker)
+                self.assertNotIn("RAW", marker)
 
     def test_exact_configure_hold_diagnostics_are_closed(self):
         for out, err, want in (
