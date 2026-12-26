@@ -18,18 +18,46 @@ function validateVulnetixRelease(workflow) {
     assert.ok(Number(action[2].split(".")[0]) >= 4, "Use the signed-release action contract");
     assert.match(step, /^          verify-provenance: "true"\s*$/m);
     assert.match(step, /^          task: upload\s*$/m);
-    return { version: action[2], step };
+    return { version: action[2], commit: action[1], step };
 }
 
-test("Vulnetix action and CLI pins remain paired with signed provenance", () => {
+// The retired offline gate must remain required and independent. Its exact
+// reviewed action/release provenance is inert metadata, not an invocation.
+function validateRetiredOfflineGate(workflow, live) {
+    const gateName = "  vulnetix-signed-interface-qualification:";
+    const sections = workflow.split("\n" + gateName + "\n");
+    assert.equal(sections.length, 2, "Exactly one independent required supplier HOLD is required");
+    assert.doesNotMatch(sections[0], /^[ \t]*uses\s*:\s*['"]?(?:Vulnetix|Vulnesis)\/cli@/im,
+        "The first-party audit must not invoke the unqualified supplier");
+    const expected = [
+        "    name: Vulnetix signed installation and upload interface qualification",
+        "    runs-on: ubuntu-latest",
+        "    timeout-minutes: 2",
+        "    permissions: {}",
+        "    steps:",
+        `      # The publisher retired v${live.version} when it renamed the CLI to Vulnesis.`,
+        `      # Prior audited action: Vulnetix/cli@${live.commit} (v${live.version}).`,
+        `      # Prior interface: version ${live.version}, verify-provenance true, task upload, args --help.`,
+        "      # Retain this independent required gate until the new exact supplier",
+        "      # identity, provenance, containment and zero-fee rights are qualified.",
+        "      # No unqualified action, service request, credentials or automatic fallback.",
+        "      - name: Hold retired supplier interface qualification",
+        "        shell: bash",
+        "        run: |",
+        `          printf '%s\\n' 'FLITZ_VULNETIX_INTERFACE state=HOLD reason=retired-publisher-release legacy_version=${live.version} supplier_execution=NO service_request=NO credentials=NO successor=NO'`,
+        "          exit 78",
+        "",
+    ].join("\n");
+    assert.equal(sections[1], expected, "The exact required HOLD and audited live-release metadata must remain");
+}
+
+test("Vulnetix live signed release contract and retired offline HOLD remain paired", () => {
     const { readFileSync } = require("node:fs");
     const { join } = require("node:path");
     const workflow = readFileSync(join(__dirname, "../workflows/greenbone-openvas-live.yml"), "utf8");
     const live = validateVulnetixRelease(workflow);
-    const audit = validateVulnetixRelease(readFileSync(join(__dirname, "../workflows/greenbone-openvas-vulnetix.yml"), "utf8"));
-    assert.equal(audit.version, live.version, "The offline action consumer must qualify the live release");
-    assert.match(audit.step, /^          args: --help\s*$/m);
-    assert.doesNotMatch(audit.step, /^          (?:org-id|api-key|api-token):/m);
+    const offline = readFileSync(join(__dirname, "../workflows/greenbone-openvas-vulnetix.yml"), "utf8");
+    validateRetiredOfflineGate(offline, live);
     const mutations = [
         workflow.replace(/(Vulnetix\/cli@[a-f0-9]{40} # v)\d+\.\d+\.\d+/, (_match, prefix) => prefix + "9.9.9"),
         workflow.replace(/^          version: "\d+\.\d+\.\d+"/m, '          version: "9.9.9"'),
@@ -39,6 +67,31 @@ test("Vulnetix action and CLI pins remain paired with signed provenance", () => 
     for (const changed of mutations) {
         assert.notEqual(changed, workflow, "The negative control must change its boundary");
         assert.throws(() => validateVulnetixRelease(changed));
+    }
+    const gateStart = offline.indexOf("\n  vulnetix-signed-interface-qualification:\n");
+    assert.ok(gateStart >= 0);
+    const offlineMutations = [
+        offline.slice(0, gateStart),
+        offline + offline.slice(gateStart),
+        offline.replace("    timeout-minutes: 2\n    permissions: {}",
+            "    timeout-minutes: 2\n    permissions: write-all"),
+        offline.replace("    timeout-minutes: 2\n    permissions: {}",
+            "    timeout-minutes: 2\n    if: false\n    permissions: {}"),
+        offline.replace("    timeout-minutes: 2\n    permissions: {}",
+            "    timeout-minutes: 2\n    continue-on-error: true\n    permissions: {}"),
+        offline.replace("      - name: Hold retired supplier interface qualification",
+            "      - name: Hold retired supplier interface qualification\n        continue-on-error: true"),
+        offline.replace("          exit 78", "          exit 0"),
+        offline.replace("state=HOLD reason=retired-publisher-release", "state=PASS reason=retired-publisher-release"),
+        offline.replace(`# Prior audited action: Vulnetix/cli@${live.commit}`, "# Prior audited action: missing"),
+        offline.replace(`# Prior interface: version ${live.version}, verify-provenance true`,
+            `# Prior interface: version ${live.version}, verify-provenance false`),
+        offline.slice(0, gateStart) + `\n        uses: Vulnetix/cli@${live.commit}\n` + offline.slice(gateStart),
+        offline.slice(0, gateStart) + `\n        uses: Vulnesis/cli@${live.commit}\n` + offline.slice(gateStart),
+    ];
+    for (const changed of offlineMutations) {
+        assert.notEqual(changed, offline, "The negative control must change its boundary");
+        assert.throws(() => validateRetiredOfflineGate(changed, live));
     }
 });
 
