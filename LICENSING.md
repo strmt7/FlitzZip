@@ -856,3 +856,7 @@ identity and synthetic refusal controls; they do not activate any LZ4 version,
 authorize supplier execution, establish archive equivalence or confer product,
 redistribution, signing, Store or other rights. LZ4 library source and its
 BSD-2-Clause license remain separately governed by the upstream terms.
+
+## Existing-wheel Semgrep held bootstrap source and transport (26 December 2026)
+
+Only newly authored, copyrightable original expression owned by Efstratios Mitridis in the new `tools/semgrep_active_wcmatch_bootstrap.py` source placement and the exact bounded preparation, immutable first-party transport and terminal observation additions to `.github/workflows/security-code-scanning.yml` is designated under `LICENSES/Flitz-Noncommercial-1.0.txt`, to the extent the project owner holds the applicable rights. The source placement is byte-identical to the prior original inline bootstrap; this notice does not alter any existing source or historical grants, Semgrep, wcmatch, bracex, Python, wheel, standard or other third-party licensing, provenance and use rights. The separate one-event path is an inert private existing-wheel derivative observation only. It does not activate or install a candidate, alter scanner policy or SARIF, establish distribution rights, authorize new supplier acquisition, or qualify a retail/Store package.
