@@ -38,7 +38,11 @@ inline void check_raw_metadata_limits(const RawMetadataLimits& limits) {
 // name policy. Callbacks are synchronous, deterministic, non-reentrant and
 // cannot publish or mutate the input; comparison must be a strict total order
 // on case-insensitive alias equivalence classes.
-enum class RawMetadataProfileKind : std::uint8_t { ascii_only, unicode_names_and_empty_files };
+enum class RawMetadataProfileKind : std::uint8_t {
+    ascii_only,
+    unicode_names_and_empty_files,
+    unicode_names_empty_and_ordinary_attributes,
+};
 using RawUtf8ComponentCheck = bool (*)(std::string_view);
 using RawUtf16AliasCompare = int (*)(std::u16string_view, std::u16string_view);
 struct RawMetadataProfile {
@@ -51,8 +55,9 @@ inline bool check_raw_metadata_profile(const RawMetadataProfile& profile) {
         require(profile.component == nullptr && profile.compare == nullptr, "raw metadata profile callbacks");
         return false;
     }
-    require(profile.kind == RawMetadataProfileKind::unicode_names_and_empty_files && profile.component != nullptr &&
-                profile.compare != nullptr,
+    require((profile.kind == RawMetadataProfileKind::unicode_names_and_empty_files ||
+             profile.kind == RawMetadataProfileKind::unicode_names_empty_and_ordinary_attributes) &&
+                profile.component != nullptr && profile.compare != nullptr,
             "raw metadata profile callbacks");
     return true;
 }
@@ -75,6 +80,12 @@ struct RawInventory {
 };
 
 namespace raw_metadata_detail {
+// Narrow metadata-only Windows attribute vocabulary. This does not authorize
+// restoring attributes, changing security, or invoking an extraction backend.
+[[nodiscard]] constexpr bool ordinary_attributes(std::uint32_t attributes) noexcept {
+    constexpr std::uint32_t ordinary = UINT32_C(0x2037);
+    return attributes == UINT32_C(0x80) || (attributes != 0U && (attributes & ~ordinary) == 0U);
+}
 inline bool disjoint(const std::map<std::size_t, std::size_t>& ranges, std::size_t lo, std::size_t hi) {
     if (lo >= hi)
         return false;
@@ -233,8 +244,10 @@ struct Data {
     Resource resource{};
     std::uint32_t refs{}, seen{};
 };
-inline RawInventory walk_inventory(RawInventory result, std::map<Hash, Data> data, View metadata,
-                                   const RawMetadataLimits& policy, const RawMetadataProfile& profile = {}) {
+// Internal one-image walk. The map is owned by a private inventory transaction;
+// it is never caller-supplied to a public parser or a returned partial receipt.
+inline RawInventory walk_inventory_counted(RawInventory result, std::map<Hash, Data>& data, View metadata,
+                                           const RawMetadataLimits& policy, const RawMetadataProfile& profile) {
     const bool unicode = check_raw_metadata_profile(profile);
     require(metadata.size() >= 8U && get(metadata, 0U, 4U) == 8U && get(metadata, 4U, 4U) == 0U,
             "raw security table held");
@@ -281,8 +294,13 @@ inline RawInventory walk_inventory(RawInventory result, std::map<Hash, Data> dat
             std::copy_n(record.begin() + 64, node.hash.size(), node.hash.begin());
             require(get(record, 88U, 8U) == 0U, "raw hardlink/reparse held");
             require(get(record, 96U, 2U) == 0U, "raw named streams held");
-            require(node.attributes == 16U || node.attributes == 32U, "raw attributes held");
-            node.directory = node.attributes == 16U;
+            if (profile.kind == RawMetadataProfileKind::unicode_names_empty_and_ordinary_attributes) {
+                require(ordinary_attributes(node.attributes), "raw ordinary attributes held");
+                node.directory = (node.attributes & UINT32_C(0x10)) != 0U;
+            } else {
+                require(node.attributes == 16U || node.attributes == 32U, "raw attributes held");
+                node.directory = node.attributes == 16U;
+            }
             const auto short_bytes = static_cast<std::size_t>(get(record, 98U, 2U));
             const auto long_bytes = static_cast<std::size_t>(get(record, 100U, 2U));
             require(short_bytes % 2U == 0U && long_bytes % 2U == 0U && short_bytes <= policy.name_bytes &&
@@ -412,6 +430,14 @@ inline RawInventory walk_inventory(RawInventory result, std::map<Hash, Data> dat
     }
     require(covered == metadata.size(), "raw metadata closure");
     require(result.nodes.size() > 1U, "raw inventory empty");
+    return result;
+}
+
+// The established single-image wrapper retains its by-value map and immediate
+// exact reference closure. No public closure switch or widened profile.
+inline RawInventory walk_inventory(RawInventory result, std::map<Hash, Data> data, View metadata,
+                                   const RawMetadataLimits& policy, const RawMetadataProfile& profile = {}) {
+    result = walk_inventory_counted(std::move(result), data, metadata, policy, profile);
     for (const auto& [hash, entry] : data) {
         (void)hash;
         require(entry.seen == entry.refs, "raw lookup reference closure");

@@ -732,3 +732,16 @@ compatibility, legal acceptance, or redistribution authority.
 ### Original GPU-shaped LF inverse CPU research
 
 Only newly authored, copyrightable original expression owned by Efstratios Mitridis in the separate `tools/research/original_codec_reference/tile_rank_order.hpp`, `tools/research/original_codec_reference/lf_gpu_shape.hpp` and `tools/research/original_codec_reference/lf_gpu_shape_tests.cpp` is designated under `LICENSES/Flitz-Noncommercial-1.0.txt`. Existing or derived expression, the earlier scalar LF and maintained block-sort references, standard algorithms and interfaces, dependencies, third-party notices, historical grants and independently applicable terms are not changed. This standalone CPU research does not alter product formats, methods or defaults, establish GPU execution, claim performance or compression improvement, establish combined-work title, or qualify commercial or retail distribution.
+
+### Original classic WIM attribute and multi-image inventory research
+
+Only newly authored, copyrightable original expression owned by Efstratios Mitridis in the new
+private ordinary-attribute and multi-image inventory modifications in
+`src/wim/classic/wim_raw_metadata.hpp`, `src/wim/classic/wim_classic_multi_image_inventory.hpp`,
+`tools/research/classic_wim_reference/wim_streamed_ordinary_attributes_tests.cpp`, and
+`tools/research/classic_wim_reference/wim_streamed_multi_image_tests.cpp` is designated under
+`LICENSES/Flitz-Noncommercial-1.0.txt`. Existing implementation expression, historical grants,
+independently applicable terms, technical standards and interfaces, third-party notices and
+dependencies remain unchanged. The bounded research inventories do not apply attributes or ACLs,
+publish restored files, establish full WIM/ESD compatibility, activate a default product route,
+determine combined-work title, or qualify commercial or retail distribution.
