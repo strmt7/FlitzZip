@@ -1,0 +1,184 @@
+name: wim-classic-candidate-ci
+
+# Ordinary main-push engineering coverage only. The explicit owner manual
+# qualification remains a separate workflow and is not dispatched here.
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.gitattributes'
+      - '.github/workflows/wim-classic-candidate-ci.yml'
+      - 'CMakeLists.txt'
+      - 'LICENSE'
+      - 'LICENSES/**'
+      - 'cmake/**'
+      - 'include/**'
+      - 'resources/**'
+      - 'src/**'
+      - 'tests/**'
+      - 'third_party/**'
+      - 'tools/build_parallelism.ps1'
+      - 'tools/cmake-toolchain.sha256'
+      - 'tools/cmake_toolchain.ps1'
+      - 'tools/flitzzip_brand_logo.psm1'
+      - 'tools/generate_brand_logo_header.ps1'
+      - 'tools/generate_license_notices_header.ps1'
+      - 'tools/json_input.py'
+      - 'tools/local_resources.ps1'
+      - 'tools/native_build_provenance.py'
+      - 'tools/process_environment.ps1'
+      - 'tools/research/literal_columns_tests.cpp'
+      - 'tools/research/marker_codec_tests.cpp'
+      - 'tools/research/numeric_decimal_tests.cpp'
+      - 'tools/research/numeric_transform_tests.cpp'
+      - 'tools/research/palette_codec_tests.cpp'
+      - 'tools/research/scratch_archive.cpp'
+      - 'tools/research/scratch_archive.hpp'
+      - 'tools/research/structured_codec_tests.cpp'
+      - 'tools/research/structured_codec_tests.hpp'
+      - 'tools/research/structured_policy.cpp'
+      - 'tools/vendor_imports.py'
+      - 'tools/version.ps1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wim-classic-candidate-ci-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  qualify-classic-wim:
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'strmt7/FlitzZip' &&
+      toJSON(github.event.repository.private) == 'false' &&
+      github.run_attempt == '1' &&
+      github.workflow_sha == github.sha
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 45
+    env:
+      EXPECTED_MAIN: ${{ github.sha }}
+      FLITZ_PUBLIC_REPOSITORY: ${{ toJSON(github.event.repository.private) == 'false' }}
+    steps:
+      - name: Checkout exact push revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          lfs: false
+          submodules: false
+      - name: Test original classic WIM engineering candidate
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_REPOSITORY -cne 'strmt7/FlitzZip' -or
+              $env:GITHUB_REF -cne 'refs/heads/main' -or
+              $env:GITHUB_EVENT_NAME -cne 'push' -or
+              $env:FLITZ_PUBLIC_REPOSITORY -cne 'true' -or
+              $env:GITHUB_RUN_ATTEMPT -cne '1' -or
+              $env:GITHUB_WORKFLOW_REF -cne
+                  'strmt7/FlitzZip/.github/workflows/wim-classic-candidate-ci.yml@refs/heads/main' -or
+              $env:GITHUB_WORKFLOW_SHA -cne $env:EXPECTED_MAIN -or
+              $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or
+              $env:RUNNER_OS -cne 'Windows' -or $env:RUNNER_ARCH -cne 'X64' -or
+              $env:ImageOS -cne 'win25-vs2026' -or
+              $env:EXPECTED_MAIN -cnotmatch '^[0-9a-f]{40}$' -or
+              $env:GITHUB_SHA -cne $env:EXPECTED_MAIN -or $env:GITHUB_RUN_ID -cnotmatch '^[0-9]{1,20}$' -or
+              $PSVersionTable.PSEdition -cne 'Core' -or $PSVersionTable.PSVersion.ToString() -cne '7.6.11') {
+            throw 'HOLD: unexpected classic WIM engineering CI event identity.'
+          }
+          function Test-ExactCheckout {
+            $head = @(git rev-parse --verify HEAD)
+            if ($LASTEXITCODE -ne 0 -or $head.Count -ne 1 -or $head[0] -cne $env:EXPECTED_MAIN) {
+              throw 'HOLD: classic WIM checkout identity mismatch.'
+            }
+            $changes = @(git status --porcelain --untracked-files=no)
+            if ($LASTEXITCODE -ne 0 -or $changes.Count -ne 0) {
+              throw 'HOLD: classic WIM checkout has tracked changes.'
+            }
+          }
+          Test-ExactCheckout
+          $repo = (Get-Location).Path
+          $temp = Get-Item -LiteralPath $env:RUNNER_TEMP
+          if (!$temp.PSIsContainer -or ($temp.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw 'HOLD: classic WIM candidate requires ordinary private runner scratch.'
+          }
+          $candidate = Join-Path $temp.FullName ("flitzzip-classic-wim-ci-" + $env:GITHUB_RUN_ID)
+          if (Test-Path -LiteralPath $candidate) { throw 'HOLD: classic WIM candidate build root is not fresh.' }
+          $created = New-Item -ItemType Directory -Path $candidate
+          if (!$created.PSIsContainer -or ($created.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw 'HOLD: classic WIM candidate build root is not ordinary.'
+          }
+          . ./tools/cmake_toolchain.ps1
+          . ./tools/build_parallelism.ps1
+          $importProof = @(py -3 tools/vendor_imports.py --root $repo)
+          if ($LASTEXITCODE -ne 0) { throw 'HOLD: native vendor input provenance.' }
+          $null = ($importProof -join "`n") | ConvertFrom-Json
+          $cmake = Find-CMake -RepoRoot $repo
+          $generator = Find-CMakeGenerator -Requested 'Visual Studio 18 2026' -BuildRoot $candidate
+          & $cmake -S $repo -B $candidate -G $generator -A x64 `
+              -DFLITZZIP_ENABLE_HIP=OFF -DFLITZZIP_BUILD_GUI=ON `
+              -DFLITZZIP_BUILD_TESTS=ON -DFLITZZIP_BUILD_CPU_RESEARCH=OFF `
+              -DFLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE=ON
+          if ($LASTEXITCODE -ne 0) { throw 'HOLD: classic WIM candidate configure failed.' }
+          $cache = @(Get-Content -LiteralPath (Join-Path $candidate 'CMakeCache.txt'))
+          foreach ($setting in @('FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE:BOOL=ON',
+                                 'FLITZZIP_ENABLE_HIP:BOOL=OFF',
+                                 'FLITZZIP_BUILD_TESTS:BOOL=ON')) {
+            if (@($cache | Where-Object { $_ -ceq $setting }).Count -ne 1) {
+              throw 'HOLD: classic WIM candidate configured mode mismatch.'
+            }
+          }
+          $installGuard = Get-Content -LiteralPath (Join-Path $candidate 'cmake_install.cmake') -Raw
+          if (!$installGuard.Contains('Classic WIM candidate builds cannot install')) {
+            throw 'HOLD: missing classic WIM candidate install refusal.'
+          }
+          $jobs = Resolve-BuildParallelism
+          Invoke-FlitzZipParallelBuild -Jobs $jobs -Action {
+              & $cmake --build $candidate --config Release --target flitzzip_tests --parallel $jobs
+              if ($LASTEXITCODE -ne 0) { throw 'HOLD: classic WIM candidate native build failed.' }
+          }
+          Test-ExactCheckout
+          $release = Get-Item -LiteralPath (Join-Path $candidate 'Release')
+          $exe = Get-Item -LiteralPath (Join-Path $release.FullName 'flitzzip_tests.exe')
+          if (!$release.PSIsContainer -or ($release.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+              $exe.PSIsContainer -or ($exe.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+              $exe.Length -le 0 -or $exe.Length -gt 256MB) {
+            throw 'HOLD: classic WIM candidate native test executable identity.'
+          }
+          $size = $exe.Length
+          $digest = (Get-FileHash -LiteralPath $exe.FullName -Algorithm SHA256).Hash
+          $tests = @(
+              'wim_classic_candidate_explicit_profile_availability',
+              'wim_classic_candidate_raw_restore_and_prepublication_refusals',
+              'wim_classic_candidate_valid_legacy_profile_has_no_hidden_fallback'
+          )
+          foreach ($name in $tests) {
+            $lines = @(& $exe.FullName ("=" + $name))
+            $status = $LASTEXITCODE
+            if ($status -ne 0 -or $lines.Count -gt 128 -or
+                @($lines | Where-Object { $_ -isnot [string] -or $_.Length -gt 4096 }).Count -ne 0 -or
+                @($lines | Where-Object { $_ -ceq ("[RUN ] " + $name) }).Count -ne 1 -or
+                @($lines | Where-Object { $_ -ceq ("[PASS] " + $name) }).Count -ne 1) {
+              throw 'HOLD: exact classic WIM candidate native test failed.'
+            }
+            if ($name -cne 'wim_classic_candidate_valid_legacy_profile_has_no_hidden_fallback' -and
+                @($lines | Where-Object { $_ -ceq
+                    'FLITZ_WIM_CLASSIC_CANDIDATE_MODULE before=ABSENT after=ABSENT' }).Count -ne 1) {
+              throw 'HOLD: original classic WIM test loaded the legacy runtime.'
+            }
+            $current = Get-Item -LiteralPath $exe.FullName
+            if ($current.PSIsContainer -or ($current.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+                $current.Length -ne $size -or
+                (Get-FileHash -LiteralPath $current.FullName -Algorithm SHA256).Hash -cne $digest) {
+              throw 'HOLD: classic WIM candidate native executable changed.'
+            }
+            foreach ($line in $lines) { Write-Output $line }
+          }
+          Test-ExactCheckout
+          Write-Output "FLITZ_WIM_CLASSIC_CANDIDATE_CI_OK commit=$($env:GITHUB_SHA) tests=3 legacy_module_absent=2 cpu=YES"
+          Write-Output ("test_executable_sha256=$digest test_executable_bytes=$size " +
+                        'engineering_only=YES production_receipt=NO packaging=NO retail=NO install=NO binary_upload=NO')

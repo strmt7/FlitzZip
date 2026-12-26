@@ -460,3 +460,7 @@ The newly authored original expressions in the explicit classic candidate integr
 ### Original bounded classic WIM engineering formatter observation
 
 The newly authored fixed seven-role formatter-report workflow and its in-memory, independently reviewed explicit-backend symbol correction are original Flitz engineering orchestration only. The existing pinned formatter, Python, workflow actions, Windows toolchain, format/API publications and historic third-party notices retain their independent terms. The report does not write source, replace maintained lint, compile, install a product, upload an artifact, establish commercial or distribution eligibility, or qualify default/legacy WIM compatibility.
+
+## Original ordinary classic WIM engineering CI coverage
+
+The newly authored original expression in `.github/workflows/wim-classic-candidate-ci.yml` remains covered only to the extent of original expression owned by Efstratios Mitridis. The separate explicit owner qualification, prior grants, independent action, compiler, Windows SDK/API and engineering legacy comparator terms remain unchanged. This routine public-repository source-event build and synthetic test does not activate the product candidate, authorize installation or redistribution, retire an existing provider, establish patent or commercial eligibility, or release a build.
