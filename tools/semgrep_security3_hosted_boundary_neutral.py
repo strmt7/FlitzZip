@@ -31,21 +31,52 @@ OUTPUT = b"Flitz neutral allowed output\n"
 STOCK_TOOLS = tuple(
     Path("/usr/bin") / name
     for name in (
-        "bash", "gnustat", "gnureadlink", "gnusha256sum", "git", "gnumktemp", "gnuenv", "gnumkdir",
-        "gnurealpath", "python3.14",
+        "bash",
+        "gnustat",
+        "gnureadlink",
+        "gnusha256sum",
+        "git",
+        "gnumktemp",
+        "gnuenv",
+        "gnumkdir",
+        "gnurealpath",
+        "python3.14",
     )
 )
-PHASES = frozenset({
-    "startup", "source", "synthetic-roster", "stock", "direct", "single-thread-fds", "abi",
-    "landlock", "seccomp", "filesystem", "local-ipc", "repeat", "unassessed",
-})
-REASONS = frozenset({
-    "guard", "unsupported-syscall", "unsupported-abi", "policy-refused", "unknown",
-    "direct-gate-retired", "direct-terminal-unknown",
-})
+PHASES = frozenset(
+    {
+        "startup",
+        "source",
+        "synthetic-roster",
+        "stock",
+        "direct",
+        "single-thread-fds",
+        "abi",
+        "landlock",
+        "seccomp",
+        "filesystem",
+        "local-ipc",
+        "repeat",
+        "unassessed",
+    }
+)
+REASONS = frozenset(
+    {
+        "guard",
+        "unsupported-syscall",
+        "unsupported-abi",
+        "policy-refused",
+        "unknown",
+        "direct-gate-retired",
+        "direct-terminal-unknown",
+    }
+)
 LIMITS = (
-    (resource.RLIMIT_AS, 768 * MIB), (resource.RLIMIT_CPU, 60),
-    (resource.RLIMIT_FSIZE, MIB), (resource.RLIMIT_NOFILE, 128), (resource.RLIMIT_CORE, 0),
+    (resource.RLIMIT_AS, 768 * MIB),
+    (resource.RLIMIT_CPU, 60),
+    (resource.RLIMIT_FSIZE, MIB),
+    (resource.RLIMIT_NOFILE, 128),
+    (resource.RLIMIT_CORE, 0),
 )
 PHASE = "startup"
 ABI_OBSERVED = 0
@@ -54,13 +85,80 @@ SECCOMP_APPLIED = False
 DIRECT_PREDICATE = "not-entered"
 DIRECT_RETIREMENT = "NOT_ESTABLISHED"
 CHILD_STDERR_DIAGNOSTIC = None
-DIRECT_PREDICATES = frozenset({
-    "not-entered", "parent-boundary", "parent-sigchld", "launch", "pipe-roles", "pidfd", "owned-group",
-    "capture-setup", "capture-read", "capture-deadline", "capture-limit", "capture-dual-eof", "direct-wait",
-    "pipe-retirement", "group-absence-query", "post-owned", "post-dual-eof", "post-group-absence",
-    "post-direct-code", "child-stderr-empty", "child-stdout-final-lf", "child-stdout-one-row",
-    "child-json-decode", "child-canonical", "child-object-type", "unknown",
-})
+CHILD_FD_PREDICATE = "not-entered"
+CHILD_FD_PREDICATES = frozenset(
+    {
+        "not-entered",
+        "boundary-platform",
+        "boundary-version",
+        "boundary-interpreter-identity",
+        "boundary-proc-exe",
+        "boundary-flags-isolation",
+        "boundary-flags-bytecode",
+        "boundary-stdlib",
+        "boundary-user",
+        "boundary-env-roster",
+        "boundary-env-values",
+        "boundary-python-alias",
+        "boundary-python-alias-target",
+        "boundary-proc-status-read",
+        "boundary-proc-status-extent",
+        "boundary-cap-inh",
+        "boundary-cap-prm",
+        "boundary-cap-eff",
+        "boundary-cap-amb",
+        "boundary-thread-count",
+        "boundary-task-roster",
+        "rlimit-as",
+        "rlimit-cpu",
+        "rlimit-fsize",
+        "rlimit-nofile",
+        "rlimit-core",
+        "fd-roster-scan",
+        "fd-roster-required",
+        "fd-extra-name",
+        "fd-extra-getfd",
+        "fd-extra-ebadf",
+        "fd-extra-open",
+        "stdin-target",
+        "stdin-type",
+        "stdout-type",
+        "stderr-type",
+        "own-group",
+        "own-session",
+        "unknown",
+    }
+)
+DIRECT_PREDICATES = frozenset(
+    {
+        "not-entered",
+        "parent-boundary",
+        "parent-sigchld",
+        "launch",
+        "pipe-roles",
+        "pidfd",
+        "owned-group",
+        "capture-setup",
+        "capture-read",
+        "capture-deadline",
+        "capture-limit",
+        "capture-dual-eof",
+        "direct-wait",
+        "pipe-retirement",
+        "group-absence-query",
+        "post-owned",
+        "post-dual-eof",
+        "post-group-absence",
+        "post-direct-code",
+        "child-stderr-empty",
+        "child-stdout-final-lf",
+        "child-stdout-one-row",
+        "child-json-decode",
+        "child-canonical",
+        "child-object-type",
+        "unknown",
+    }
+)
 DIRECT_RETIREMENTS = frozenset({"NOT_ESTABLISHED", "KNOWN_DIRECT_ONLY", "UNKNOWN", "NATURAL_COMPLETE"})
 
 
@@ -76,8 +174,15 @@ def need(ok):
 
 def mark(row):
     return (
-        row.st_dev, row.st_ino, row.st_mode, row.st_uid, row.st_gid, row.st_nlink,
-        row.st_size, row.st_mtime_ns, row.st_ctime_ns,
+        row.st_dev,
+        row.st_ino,
+        row.st_mode,
+        row.st_uid,
+        row.st_gid,
+        row.st_nlink,
+        row.st_size,
+        row.st_mtime_ns,
+        row.st_ctime_ns,
     )
 
 
@@ -142,25 +247,48 @@ def protected(path, deadline):
 
 
 def boundary():
+    global CHILD_FD_PREDICATE
+    CHILD_FD_PREDICATE = "boundary-platform"
     need(sys.platform == "linux" and os.uname().machine == "x86_64")
+    CHILD_FD_PREDICATE = "boundary-version"
     need(sys.version_info[:3] == (3, 14, 4) and sys.implementation.name == "cpython")
+    CHILD_FD_PREDICATE = "boundary-interpreter-identity"
     need(sys.executable == str(PYTHON) and Path("/proc/self/exe").resolve(strict=True) == PYTHON)
+    CHILD_FD_PREDICATE = "boundary-proc-exe"
     need(os.readlink("/proc/self/exe") == str(PYTHON))
+    CHILD_FD_PREDICATE = "boundary-flags-isolation"
     need(sys.flags.isolated and sys.flags.no_site and sys.flags.ignore_environment)
+    CHILD_FD_PREDICATE = "boundary-flags-bytecode"
     need(sys.flags.dont_write_bytecode and sys.flags.optimize == 0)
+    CHILD_FD_PREDICATE = "boundary-stdlib"
     need(sys.path == ["/usr/lib/python314.zip", "/usr/lib/python3.14", "/usr/lib/python3.14/lib-dynload"])
+    CHILD_FD_PREDICATE = "boundary-user"
     need(os.getuid() == os.geteuid() and os.getuid() != 0 and os.getgid() == os.getegid())
+    CHILD_FD_PREDICATE = "boundary-env-roster"
     need(set(os.environ) == {"PATH", "HOME", "TMPDIR", "LANG", "LC_ALL"})
+    CHILD_FD_PREDICATE = "boundary-env-values"
     need(os.environ["PATH"] == "/usr/bin:/bin" and os.environ["LANG"] == os.environ["LC_ALL"] == "C.UTF-8")
     alias = Path("/usr/bin/python3")
+    CHILD_FD_PREDICATE = "boundary-python-alias"
     need(alias.is_symlink() and alias.lstat().st_uid == 0 and os.readlink(alias) == "python3.14")
+    CHILD_FD_PREDICATE = "boundary-python-alias-target"
     need(alias.resolve(strict=True) == PYTHON)
+    CHILD_FD_PREDICATE = "boundary-proc-status-read"
     with Path("/proc/self/status").open("rb") as stream:
         raw = stream.read(16385)
+    CHILD_FD_PREDICATE = "boundary-proc-status-extent"
     need(len(raw) <= 16384)
-    for name in (b"CapInh", b"CapPrm", b"CapEff", b"CapAmb"):
+    for name, label in (
+        (b"CapInh", "boundary-cap-inh"),
+        (b"CapPrm", "boundary-cap-prm"),
+        (b"CapEff", "boundary-cap-eff"),
+        (b"CapAmb", "boundary-cap-amb"),
+    ):
+        CHILD_FD_PREDICATE = label
         need(re.findall(rb"^" + name + rb":\s*([0-9a-f]{16})$", raw, re.M) == [b"0" * 16])
+    CHILD_FD_PREDICATE = "boundary-thread-count"
     need(re.findall(rb"^Threads:\s*([0-9]+)$", raw, re.M) == [b"1"])
+    CHILD_FD_PREDICATE = "boundary-task-roster"
     need(bounded_names(Path("/proc/self/task"), 1) == {str(os.getpid())})
 
 
@@ -223,7 +351,9 @@ def snapshot_digest(rows):
 
 def write_new(path, body, mode):
     fd = os.open(
-        path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, mode,
+        path,
+        os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC,
+        mode,
     )
     try:
         row = os.fstat(fd)
@@ -246,22 +376,47 @@ def constrain_child():
 
 
 def close_fd_roster():
-    need(all(resource.getrlimit(role) == (limit, limit) for role, limit in LIMITS))
+    global CHILD_FD_PREDICATE
+    limit_labels = {
+        resource.RLIMIT_AS: "rlimit-as",
+        resource.RLIMIT_CPU: "rlimit-cpu",
+        resource.RLIMIT_FSIZE: "rlimit-fsize",
+        resource.RLIMIT_NOFILE: "rlimit-nofile",
+        resource.RLIMIT_CORE: "rlimit-core",
+    }
+    for role, limit in LIMITS:
+        CHILD_FD_PREDICATE = limit_labels[role]
+        need(resource.getrlimit(role) == (limit, limit))
     # The iterator may transiently open its own descriptor. It must be gone
     # after iteration. No enumeration of any other process or raw FD target.
+    CHILD_FD_PREDICATE = "fd-roster-scan"
     found = bounded_names(Path("/proc/self/fd"), 4)
+    CHILD_FD_PREDICATE = "fd-roster-required"
     need({"0", "1", "2"} <= found)
     for name in found - {"0", "1", "2"}:
+        CHILD_FD_PREDICATE = "fd-extra-name"
         need(re.fullmatch(r"[3-9]|[1-9][0-9]+", name) is not None)
+        CHILD_FD_PREDICATE = "fd-extra-getfd"
         try:
             fcntl.fcntl(int(name), fcntl.F_GETFD)
         except OSError as error:
+            CHILD_FD_PREDICATE = "fd-extra-ebadf"
             need(error.errno == errno.EBADF)
         else:
+            CHILD_FD_PREDICATE = "fd-extra-open"
             raise Hold()
-    need(os.readlink("/proc/self/fd/0") == "/dev/null" and stat.S_ISCHR(os.fstat(0).st_mode))
-    need(stat.S_ISFIFO(os.fstat(1).st_mode) and stat.S_ISFIFO(os.fstat(2).st_mode))
-    need(os.getpgrp() == os.getpid() and os.getsid(0) == os.getpid())
+    CHILD_FD_PREDICATE = "stdin-target"
+    need(os.readlink("/proc/self/fd/0") == "/dev/null")
+    CHILD_FD_PREDICATE = "stdin-type"
+    need(stat.S_ISCHR(os.fstat(0).st_mode))
+    CHILD_FD_PREDICATE = "stdout-type"
+    need(stat.S_ISFIFO(os.fstat(1).st_mode))
+    CHILD_FD_PREDICATE = "stderr-type"
+    need(stat.S_ISFIFO(os.fstat(2).st_mode))
+    CHILD_FD_PREDICATE = "own-group"
+    need(os.getpgrp() == os.getpid())
+    CHILD_FD_PREDICATE = "own-session"
+    need(os.getsid(0) == os.getpid())
 
 
 # Linux v6.18 x86_64 UAPI fixed scalar layout. No pointers inspected by BPF.
@@ -283,7 +438,10 @@ class PathBeneath(ctypes.Structure):
 
 class Filter(ctypes.Structure):
     _fields_ = [
-        ("code", ctypes.c_uint16), ("jt", ctypes.c_uint8), ("jf", ctypes.c_uint8), ("k", ctypes.c_uint32),
+        ("code", ctypes.c_uint16),
+        ("jt", ctypes.c_uint8),
+        ("jf", ctypes.c_uint8),
+        ("k", ctypes.c_uint32),
     ]
 
 
@@ -303,7 +461,11 @@ def prctl(option, arg=0):
     need(LIBC is not None)
     ctypes.set_errno(0)
     result = LIBC.prctl(
-        ctypes.c_int(option), ctypes.c_ulong(arg), ctypes.c_ulong(0), ctypes.c_ulong(0), ctypes.c_ulong(0),
+        ctypes.c_int(option),
+        ctypes.c_ulong(arg),
+        ctypes.c_ulong(0),
+        ctypes.c_ulong(0),
+        ctypes.c_ulong(0),
     )
     error = ctypes.get_errno()
     return int(result), error
@@ -356,10 +518,63 @@ def install_landlock():
 # No child startup after policy, no network socket or address operation,
 # no SCM_RIGHTS, namespace/mount/ptrace/process escape or new seccomp policy.
 DENIED = (
-    41, 42, 43, 44, 45, 46, 47, 49, 50, 56, 57, 58, 59, 62, 101, 109, 112, 155, 161,
-    165, 166, 169, 175, 176, 200, 234, 246, 250, 272, 288, 299, 303, 304, 307, 308, 310,
-    311, 313, 317, 320, 321, 322, 323, 425, 426, 427, 428, 429, 430, 431, 432, 435, 438,
-    442, 444, 445, 446,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    49,
+    50,
+    56,
+    57,
+    58,
+    59,
+    62,
+    101,
+    109,
+    112,
+    155,
+    161,
+    165,
+    166,
+    169,
+    175,
+    176,
+    200,
+    234,
+    246,
+    250,
+    272,
+    288,
+    299,
+    303,
+    304,
+    307,
+    308,
+    310,
+    311,
+    313,
+    317,
+    320,
+    321,
+    322,
+    323,
+    425,
+    426,
+    427,
+    428,
+    429,
+    430,
+    431,
+    432,
+    435,
+    438,
+    442,
+    444,
+    445,
+    446,
 )
 
 
@@ -372,8 +587,12 @@ def filter_rows():
     deny = 0x00050000 | errno.EPERM
     allow = 0x7FFF0000
     result = [
-        (load, 0, 0, 4), (eq, 1, 0, 0xC000003E), (ret, 0, 0, kill),
-        (load, 0, 0, 0), (ge, 0, 1, 0x40000000), (ret, 0, 0, kill),
+        (load, 0, 0, 4),
+        (eq, 1, 0, 0xC000003E),
+        (ret, 0, 0, kill),
+        (load, 0, 0, 0),
+        (ge, 0, 1, 0x40000000),
+        (ret, 0, 0, kill),
     ]
     need(len(DENIED) == len(set(DENIED)) and 53 not in DENIED)
     for number in DENIED:
@@ -441,10 +660,19 @@ def check_filter(rows):
     need(decide(0) == allow and decide(1) == allow)
     need(decide(0, arch=0x40000003) == kill and decide(0x40000000) == kill)
     need(all(decide(53, kind=value) == allow for value in (1, 0x801, 0x80001, 0x80801)))
-    need(all(decide(53, domain=d, kind=k, protocol=p) == deny for d, k, p in (
-        (2, 1, 0), (1, 2, 0), (1, 1, 1), ((1 << 32) | 1, 1, 0),
-        (1, (1 << 32) | 1, 0), (1, 1, 1 << 32),
-    )))
+    need(
+        all(
+            decide(53, domain=d, kind=k, protocol=p) == deny
+            for d, k, p in (
+                (2, 1, 0),
+                (1, 2, 0),
+                (1, 1, 1),
+                ((1 << 32) | 1, 1, 0),
+                (1, (1 << 32) | 1, 0),
+                (1, 1, 1 << 32),
+            )
+        )
+    )
     return len(DENIED) + 2 + 2 + 4 + 6
 
 
@@ -494,7 +722,11 @@ def denied_socket(family):
 def pair_control(domain, kind, protocol, accepted):
     fds = (ctypes.c_int * 2)(-1, -1)
     result, error = syscall(
-        53, ctypes.c_ulong(domain), ctypes.c_ulong(kind), ctypes.c_ulong(protocol), ctypes.byref(fds),
+        53,
+        ctypes.c_ulong(domain),
+        ctypes.c_ulong(kind),
+        ctypes.c_ulong(protocol),
+        ctypes.byref(fds),
     )
     if not accepted:
         if result == 0:
@@ -551,17 +783,32 @@ def child(stage, source_sha, source_size, stock_sha):
     for family in (2, 10, 1):
         denied_socket(family)
     for domain, kind, proto in (
-        (2, 1, 0), (1, 2, 0), (1, 1, 1), ((1 << 32) | 1, 1, 0),
-        (1, (1 << 32) | 1, 0), (1, 1, 1 << 32),
+        (2, 1, 0),
+        (1, 2, 0),
+        (1, 1, 1),
+        ((1 << 32) | 1, 1, 0),
+        (1, (1 << 32) | 1, 0),
+        (1, 1, 1 << 32),
     ):
         pair_control(domain, kind, proto, False)
     pair_control(1, 1 | 0x80000, 0, True)
     row = {
-        "schema": SCHEMA, "state": "PASS_NEUTRAL_ONLY", "abi": abi, "single_thread": True,
-        "closed_fds": True, "no_new_privs": True, "landlock_applied": True, "seccomp_applied": True,
-        "filesystem_controls": 5, "socket_refusals": 3, "socketpair_refusals": 6, "local_pair": 1,
+        "schema": SCHEMA,
+        "state": "PASS_NEUTRAL_ONLY",
+        "abi": abi,
+        "single_thread": True,
+        "closed_fds": True,
+        "no_new_privs": True,
+        "landlock_applied": True,
+        "seccomp_applied": True,
+        "filesystem_controls": 5,
+        "socket_refusals": 3,
+        "socketpair_refusals": 6,
+        "local_pair": 1,
         "filter_model_controls": model_controls,
-        "network_requests": 0, "supplier_execution": "NO", "host_policy_mutated": "NO",
+        "network_requests": 0,
+        "supplier_execution": "NO",
+        "host_policy_mutated": "NO",
     }
     print(canonical(row).decode("ascii"), flush=True)
     return 0
@@ -605,8 +852,16 @@ def run_child(stage, source_sha, source_size, stock_sha):
     # credentials, proxy, supplier or arbitrary executable / argv.
     env = dict(os.environ)
     command = [
-        str(PYTHON), "-I", "-S", "-B", str(stage / "child.py"), "child",
-        str(stage), str(source_size), source_sha, stock_sha,
+        str(PYTHON),
+        "-I",
+        "-S",
+        "-B",
+        str(stage / "child.py"),
+        "child",
+        str(stage),
+        str(source_size),
+        source_sha,
+        stock_sha,
     ]
     rows = {"stdout": bytearray(), "stderr": bytearray()}
     failure = False
@@ -620,8 +875,15 @@ def run_child(stage, source_sha, source_size, stock_sha):
     need(signal.getsignal(signal.SIGCHLD) == signal.SIG_DFL)
     DIRECT_PREDICATE = "launch"
     process = subprocess.Popen(
-        command, cwd=stage, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE, start_new_session=True, close_fds=True, preexec_fn=constrain_child,
+        command,
+        cwd=stage,
+        env=env,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        start_new_session=True,
+        close_fds=True,
+        preexec_fn=constrain_child,
     )
     try:
         DIRECT_PREDICATE = "pipe-roles"
@@ -705,12 +967,14 @@ def child_stderr_diagnostic(raw, source_path, source_body):
         line_number = str(source_lines.index(known_line) + 1).encode("ascii")
         prefix = os.fsencode(source_path) + b":" + line_number + b": "
         known = (
-            raw.startswith(prefix) and len(raw) == len(prefix) + 283
-            and hashlib.sha256(raw[len(prefix):]).hexdigest()
+            raw.startswith(prefix)
+            and len(raw) == len(prefix) + 283
+            and hashlib.sha256(raw[len(prefix) :]).hexdigest()
             == "cde343c6f19f1a3b9c8402d8e0503aae071685564ed58e31ca531e3233247443"
         )
     return {
-        "child_stderr_bytes": len(raw), "child_stderr_sha256": hashlib.sha256(raw).hexdigest(),
+        "child_stderr_bytes": len(raw),
+        "child_stderr_sha256": hashlib.sha256(raw).hexdigest(),
         "child_stderr_class": "CPYTHON_PACK_LAYOUT_WARNING" if known else "OTHER_NONEMPTY",
     }
 
@@ -739,8 +1003,7 @@ def parent(stage, expected_size, expected_sha, root, workspace):
     os.umask(0o077)
     for name in ("allowed", "denied"):
         (stage / name).mkdir(mode=0o700)
-    dir_marks = {name: same_dir(stage / name, os.getuid(), 0o700)
-                 for name in ("allowed", "denied", "home", "tmp")}
+    dir_marks = {name: same_dir(stage / name, os.getuid(), 0o700) for name in ("allowed", "denied", "home", "tmp")}
     write_new(stage / "child.py", body, 0o400)
     write_new(stage / "allowed/input.bin", INPUT, 0o600)
     write_new(stage / "denied/sentinel.bin", SENTINEL, 0o600)
@@ -782,20 +1045,43 @@ def parent(stage, expected_size, expected_sha, root, workspace):
     need(bounded_names(stage / "denied", 1) == {"sentinel.bin"})
     if direct == 0:
         fixed = {
-            "schema": SCHEMA, "state": "PASS_NEUTRAL_ONLY", "single_thread": True, "closed_fds": True,
-            "no_new_privs": True, "landlock_applied": True, "seccomp_applied": True, "filesystem_controls": 5,
-            "socket_refusals": 3, "socketpair_refusals": 6, "local_pair": 1,
-            "filter_model_controls": len(DENIED) + 14, "network_requests": 0,
-            "supplier_execution": "NO", "host_policy_mutated": "NO",
+            "schema": SCHEMA,
+            "state": "PASS_NEUTRAL_ONLY",
+            "single_thread": True,
+            "closed_fds": True,
+            "no_new_privs": True,
+            "landlock_applied": True,
+            "seccomp_applied": True,
+            "filesystem_controls": 5,
+            "socket_refusals": 3,
+            "socketpair_refusals": 6,
+            "local_pair": 1,
+            "filter_model_controls": len(DENIED) + 14,
+            "network_requests": 0,
+            "supplier_execution": "NO",
+            "host_policy_mutated": "NO",
         }
-        need(set(result) == set(fixed) | {"abi"} and all(type(result[k]) is type(v) and result[k] == v
-                                                        for k, v in fixed.items()))
+        need(
+            set(result) == set(fixed) | {"abi"}
+            and all(type(result[k]) is type(v) and result[k] == v for k, v in fixed.items())
+        )
         need(type(result["abi"]) is int and result["abi"] in (6, 7))
         need(bounded_names(stage / "allowed", 2) == {"input.bin", "output.bin"})
         fixed_body(stage / "allowed/output.bin", OUTPUT, 0o600, deadline)
     else:
-        need(set(result) == {"schema", "state", "phase", "reason", "abi_observed",
-                             "landlock_call_success", "seccomp_call_success"} and result["schema"] == SCHEMA)
+        expected_keys = {
+            "schema",
+            "state",
+            "phase",
+            "reason",
+            "abi_observed",
+            "landlock_call_success",
+            "seccomp_call_success",
+        }
+        if result.get("phase") == "single-thread-fds":
+            expected_keys.add("child_fd_predicate")
+            need(type(result.get("child_fd_predicate")) is str and result["child_fd_predicate"] in CHILD_FD_PREDICATES)
+        need(set(result) == expected_keys and result["schema"] == SCHEMA)
         need(result["state"] == "HOLD" and type(result["phase"]) is str and result["phase"] in PHASES)
         need(type(result["reason"]) is str and result["reason"] in REASONS)
         need(type(result["abi_observed"]) is int and 0 <= result["abi_observed"] <= 64)
@@ -804,13 +1090,26 @@ def parent(stage, expected_size, expected_sha, root, workspace):
         need(not result["landlock_call_success"] or result["abi_observed"] in (6, 7))
         need(bounded_names(stage / "allowed", 2) in ({"input.bin"}, {"input.bin", "output.bin"}))
     typed = {
-        "schema": SCHEMA, "state": result["state"], "child": result, "direct_rc": direct,
-        "direct_pid": direct_pid, "natural_retired": True, "direct_group_absent": True, "dual_eof": True,
-        "stock_roles": len(stock), "stock_roster_sha256": stock_sha, "stock_repeat": True,
-        "source_sha256": expected_sha, "source_repeat": True, "input_repeat": True,
-        "network_requests": 0, "supplier_execution": "NO",
-        "stdout_bytes": len(raw["stdout"]), "stdout_sha256": hashlib.sha256(raw["stdout"]).hexdigest(),
-        "stderr_bytes": len(raw["stderr"]), "stderr_sha256": hashlib.sha256(raw["stderr"]).hexdigest(),
+        "schema": SCHEMA,
+        "state": result["state"],
+        "child": result,
+        "direct_rc": direct,
+        "direct_pid": direct_pid,
+        "natural_retired": True,
+        "direct_group_absent": True,
+        "dual_eof": True,
+        "stock_roles": len(stock),
+        "stock_roster_sha256": stock_sha,
+        "stock_repeat": True,
+        "source_sha256": expected_sha,
+        "source_repeat": True,
+        "input_repeat": True,
+        "network_requests": 0,
+        "supplier_execution": "NO",
+        "stdout_bytes": len(raw["stdout"]),
+        "stdout_sha256": hashlib.sha256(raw["stdout"]).hexdigest(),
+        "stderr_bytes": len(raw["stderr"]),
+        "stderr_sha256": hashlib.sha256(raw["stderr"]).hexdigest(),
     }
     print(canonical(typed).decode("ascii"), flush=True)
     return direct
@@ -836,18 +1135,27 @@ if __name__ == "__main__":
         raise SystemExit(main())
     except Exception as error:
         reason = error.reason if isinstance(error, Hold) else "unknown"
-        row = {"schema": SCHEMA, "state": "HOLD",
-               "phase": PHASE if PHASE in PHASES else "unassessed",
-               "reason": reason if reason in REASONS else "unknown",
-               "abi_observed": ABI_OBSERVED, "landlock_call_success": LANDLOCK_APPLIED,
-               "seccomp_call_success": SECCOMP_APPLIED}
-        # Only the parent direct phase can emit these closed evidence fields.
-        # A child HOLD and all prior successful output schemas are unchanged.
+        row = {
+            "schema": SCHEMA,
+            "state": "HOLD",
+            "phase": PHASE if PHASE in PHASES else "unassessed",
+            "reason": reason if reason in REASONS else "unknown",
+            "abi_observed": ABI_OBSERVED,
+            "landlock_call_success": LANDLOCK_APPLIED,
+            "seccomp_call_success": SECCOMP_APPLIED,
+        }
+        # Parent direct and child descriptor HOLDs expose only closed first
+        # predicate labels. Every prior success schema is unchanged.
+        if PHASE == "single-thread-fds":
+            row["child_fd_predicate"] = CHILD_FD_PREDICATE if CHILD_FD_PREDICATE in CHILD_FD_PREDICATES else "unknown"
         if PHASE == "direct":
             row["direct_predicate"] = DIRECT_PREDICATE if DIRECT_PREDICATE in DIRECT_PREDICATES else "unknown"
             row["direct_retirement"] = DIRECT_RETIREMENT if DIRECT_RETIREMENT in DIRECT_RETIREMENTS else "UNKNOWN"
-            if (DIRECT_PREDICATE == "child-stderr-empty" and DIRECT_RETIREMENT == "NATURAL_COMPLETE"
-                    and CHILD_STDERR_DIAGNOSTIC is not None):
+            if (
+                DIRECT_PREDICATE == "child-stderr-empty"
+                and DIRECT_RETIREMENT == "NATURAL_COMPLETE"
+                and CHILD_STDERR_DIAGNOSTIC is not None
+            ):
                 row.update(CHILD_STDERR_DIAGNOSTIC)
         print(canonical(row).decode("ascii"), flush=True)
         raise SystemExit(78) from None
