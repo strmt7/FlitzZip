@@ -25,10 +25,11 @@ inline constexpr std::uint32_t classic_owned_chunk_bytes = 32768U;
 // The internal caller must keep archive live and immutable throughout the\n// call; the trusted decoder and checkpoint
 // must not mutate it or reenter.\n// Checkpoint has no retained state or access to the private resource storage.
 template <typename Decode, typename Checkpoint>
-[[nodiscard]] inline RawDecodedImage decode_classic_image_owned(View archive, std::uint64_t max_owned_bytes,
-                                                                std::uint64_t max_resource_bytes, Decode&& decode,
-                                                                Checkpoint&& checkpoint, const Limits& ingress = {},
-                                                                const RawMetadataLimits& metadata = {}) {
+[[nodiscard]] inline RawDecodedImage
+decode_classic_image_owned(View archive, std::uint64_t max_owned_bytes, std::uint64_t max_resource_bytes,
+                           Decode&& decode, Checkpoint&& checkpoint, const Limits& ingress = {},
+                           const RawMetadataLimits& metadata = {}, const RawMetadataProfile& profile = {}) {
+    const bool unicode = check_raw_metadata_profile(profile);
     require(archive.size() <= classic_owned_hard_bytes && max_owned_bytes <= classic_owned_hard_bytes &&
                 max_resource_bytes <= classic_owned_hard_bytes,
             "classic owned image budget");
@@ -111,7 +112,8 @@ template <typename Decode, typename Checkpoint>
             require(decoded.emplace(entry.hash, std::move(body)).second, "classic owned data duplicate");
     }
     checkpoint();
-    inventory = raw_metadata_detail::walk_inventory(std::move(inventory), std::move(data), metadata_body, bounded);
+    inventory =
+        raw_metadata_detail::walk_inventory(std::move(inventory), std::move(data), metadata_body, bounded, profile);
     require(inventory.nodes.size() > 1U && inventory.nodes.front().path.empty() && inventory.nodes.front().directory &&
                 inventory.output_bytes <= max_owned_bytes,
             "classic owned inventory");
@@ -123,13 +125,17 @@ template <typename Decode, typename Checkpoint>
         RawDecodedMember member{
             .path = node.path, .directory = node.directory, .modified_ticks = node.filetimes[2U], .bytes = {}};
         if (!node.directory) {
-            const auto body = decoded.find(node.hash);
-            require(body != decoded.end() && body->second.size() == node.file.logical &&
-                        result.logical_bytes <= max_owned_bytes &&
-                        node.file.logical <= max_owned_bytes - result.logical_bytes,
-                    "classic owned member extent");
-            member.bytes = body->second;
-            result.logical_bytes += member.bytes.size();
+            if (node.empty_without_resource) {
+                raw_metadata_detail::require_absent_empty_stream(node, unicode);
+            } else {
+                const auto body = decoded.find(node.hash);
+                require(body != decoded.end() && body->second.size() == node.file.logical &&
+                            result.logical_bytes <= max_owned_bytes &&
+                            node.file.logical <= max_owned_bytes - result.logical_bytes,
+                        "classic owned member extent");
+                member.bytes = body->second;
+                result.logical_bytes += member.bytes.size();
+            }
         }
         result.members.push_back(std::move(member));
     }
