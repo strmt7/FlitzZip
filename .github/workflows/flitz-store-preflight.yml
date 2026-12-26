@@ -1,0 +1,442 @@
+name: "Flitz common Store source preflight"
+
+"on":
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+    inputs:
+      expected_head:
+        description: "Exact current main commit object ID; source preflight only"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  untrusted-pr:
+    name: "Untrusted PR source route (informational HOLD)"
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: No candidate checkout or execution
+        shell: bash
+        run: |
+          printf '%s\n' 'FLITZ_STORE_PREFLIGHT_HOSTED_R2 state=HOLD_UNTRUSTED_PR graph=UNASSESSED scanner=NO package=NO upload=NO'
+          exit 78
+
+  current-main-preflight:
+    name: "Current main native metadata and original Store source controls"
+    if: ${{ github.event_name != 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      FLITZ_EXPECTED_HEAD: "${{ github.event_name == 'workflow_dispatch' && inputs.expected_head || '' }}"
+    steps:
+      - name: Admit exact public main event and protected stock profile
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          case "${GITHUB_REPOSITORY:-}" in
+            strmt7/FlitzZip|strmt7/FlitzFS) native='^[0-9a-f]{40}$' ;;
+            strmt7/FlitzRAM) native='^[0-9a-f]{64}$' ;;
+            *) exit 78 ;;
+          esac
+          test "${GITHUB_REPOSITORY_OWNER:-}" = strmt7
+          test "${GITHUB_REF:-}" = refs/heads/main
+          test "${GITHUB_REF_TYPE:-}" = branch
+          test "${GITHUB_SERVER_URL:-}" = https://github.com
+          test "${GITHUB_RUN_ATTEMPT:-}" = 1
+          test "${RUNNER_ENVIRONMENT:-}" = github-hosted
+          test "${RUNNER_OS:-}" = Linux
+          test "${RUNNER_ARCH:-}" = X64
+          test "${ImageVersion:-}" = 20261129.29.1
+          if ! [[ "${GITHUB_SHA:-}" =~ $native && "${GITHUB_SHA:-}" =~ [1-9a-f] &&
+                  "${GITHUB_WORKFLOW_SHA:-}" == "${GITHUB_SHA:-}" &&
+                  "${GITHUB_WORKFLOW_REF:-}" == "$GITHUB_REPOSITORY/.github/workflows/flitz-store-preflight.yml@refs/heads/main" &&
+                  "${GITHUB_RUN_ID:-}" =~ ^[1-9][0-9]{0,31}$ ]]; then
+            exit 78
+          fi
+          case "${GITHUB_EVENT_NAME:-}" in
+            push|schedule) test -z "$FLITZ_EXPECTED_HEAD" ;;
+            workflow_dispatch) test "$FLITZ_EXPECTED_HEAD" = "$GITHUB_SHA" ;;
+            *) exit 78 ;;
+          esac
+          printf '%s\n' 'FLITZ_STORE_PREFLIGHT_HOSTED_R2 state=ADMITTED_PROVIDER_METADATA source=UNASSESSED scanner=NO package=NO upload=NO'
+
+      - name: Check out exact current revision and at most its immediate parent
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: "${{ github.sha }}"
+          fetch-depth: 2
+          persist-credentials: false
+          lfs: false
+          submodules: false
+
+      - name: Observe fixed source-only preflight privately
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          /usr/bin/env -i PATH=/usr/bin:/bin LANG=C.UTF-8 LC_ALL=C.UTF-8 HOME=/nonexistent TMPDIR=/nonexistent \
+            GITHUB_REPOSITORY="$GITHUB_REPOSITORY" GITHUB_REPOSITORY_OWNER="$GITHUB_REPOSITORY_OWNER" \
+            GITHUB_REF="$GITHUB_REF" GITHUB_REF_TYPE="$GITHUB_REF_TYPE" GITHUB_SERVER_URL="$GITHUB_SERVER_URL" \
+            GITHUB_SHA="$GITHUB_SHA" GITHUB_WORKFLOW_SHA="$GITHUB_WORKFLOW_SHA" GITHUB_WORKFLOW_REF="$GITHUB_WORKFLOW_REF" \
+            GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" \
+            RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" RUNNER_OS="$RUNNER_OS" RUNNER_ARCH="$RUNNER_ARCH" \
+            ImageVersion="$ImageVersion" GITHUB_EVENT_NAME="$GITHUB_EVENT_NAME" FLITZ_EXPECTED_HEAD="$FLITZ_EXPECTED_HEAD" \
+            GITHUB_WORKSPACE="$GITHUB_WORKSPACE" RUNNER_TEMP="$RUNNER_TEMP" GITHUB_EVENT_PATH="$GITHUB_EVENT_PATH" \
+            RUNNER_TRACKING_ID="$RUNNER_TRACKING_ID" /usr/bin/python3.12 -I -S -B -u - <<'PY'
+          import __future__,_imp,_strptime,binascii,calendar,collections,contextlib,copy,dataclasses,datetime,difflib
+          import encodings.cp437,enum,errno,fcntl,hashlib,importlib,importlib.machinery,io,json,linecache,locale,os
+          import pathlib,re,resource,signal,stat,struct,subprocess,sys,time,tokenize,traceback,types,typing,unittest,zipfile,zipimport,zlib
+          PY=pathlib.Path("/usr/bin/python3.12")
+          GIT=pathlib.Path("/usr/bin/git")
+          STOCK=["/usr/lib/python312.zip","/usr/lib/python3.12","/usr/lib/python3.12/lib-dynload"]
+          PINS={
+              "tools/ci/flitz_configured_route_adapter.py":[24551,
+                "c0f32ca6d9c53bc262096c4b8847cac099e66960e2daf841ede6e9d78f800f9d","9dd158cb80c7e0cd7d9995194f1cb7c922e1b82e",
+                "43981486085ab8b54b7f23de820ac694ec40e327047b2d6c4a25390dd5e6eab0"],
+              "tools/ci/flitz_native_coverage_hosted.py":[47191,
+                "ffdef1d472a22ac5ed7bded2cacce2f85cb36d106585c92e8b8d83c80d4d3e8e","3613cbd541a3e3fc78133168b967f090b6babb0a",
+                "42278268a19a89b8babeae46ae1e442c73b9b13cfb02c126750e429f9b1485fd"],
+              "tools/ci/flitz_private_store_evidence.py":[10756,
+                "cf5eb0b04f408206b2518a8c696b426512ea0a4e6450906593b731684f597a08","b89f91b0b0d1316f4ab033462567f65993de4a8c",
+                "a5bda61f00186b0f0870126d5bae7762968a8a7827f228f899d5295e1fad73d4"],
+              "tools/ci/flitz_security_coverage.py":[17471,
+                "e5b42e9d781ad35b0fba3fa9285121875d368350692b5ec56867b19cefc4e668","23854ba3d88333c5247cffab01a7570545c3fd43",
+                "66f3e67ad4dbb27868b872572d5c4c5ce3c11f906b7fec3b80ff6cdcc238ef75"],
+              "tools/ci/flitz_security_current_receipt.py":[17786,
+                "3dab32037e420c403db1b599a1de0c6876459fea88b28b32f1b6dd8ab9136424","ba609cc2c570597e19afc38481864b48eba62476",
+                "9e41edbf15bf4e3a0090b6ac2380556aec613e9cdca7e32b09de4f23a26afbbf"],
+              "tools/ci/flitz_security_event_route.py":[24514,
+                "0324cedbe4b081070d74c05550a5355086d45aeae54a3847bedef9cca66249a3","09a14c8da30ba0a0e3baf0af3ff4887adac854e0",
+                "1ebfb5e4ecbb4a3450a8fe733b528397346a87cf7696d257189ffa2ec603d445"],
+              "tools/ci/flitz_security_route.py":[20753,
+                "ce73c9cf5decc002100120b613c58de775a9496a694bade541348b4df928d551","831cd27452f15f906626b6b01c2728dc0746bbf8",
+                "7e41451f5d8b780b9bbf3af308c3c92a8f332fffefc2a9ea9f087fbbc65f65ab"],
+              "tools/ci/flitz_store_audit_contract.py":[4852,
+                "a72638ca545c235e9387788309f572e336b3cd001b7d7960f7432687ddc81ada","63a9ff7fcb775038d7f49bfc3488b8c8071be6b2",
+                "773a2edafcb7ecc20777d4cee7c1e7fb0cd51da9061d0c345a47fbf00151a43c"],
+              "tools/ci/flitz_store_audit_matrix.json":[24141,
+                "d0c5c203358a78bf5bfe4c8d2cf560c51752991c76e11ca68c907785f66c2098","025549abc65297e6633f8253781de0d26ce446fd",
+                "d6724b21786862cbd4556d42558802280a5b91427af27da5b5a213a4ad86fa36"],
+              "tools/ci/flitz_store_audit_policy.py":[19192,
+                "e30e3e1eac72c3db562775aa1c6b7be267824c99748bba1a0f3d4f842af94447","5205a4a3a302f20390616d59a1f62a15108a8c1f",
+                "91ad57f0100486686ce6b531244186d5ea0a02bde9e6387073882942f10e4be1"],
+              "tools/ci/flitz_store_audit_security.py":[23750,
+                "60329c127c1709969897809f4ad9bfe6928084cd5e4a4f8903aac2d5f623827e","e185f154851b8bc30e854c36f234188dc4cf725c",
+                "e00ad801cbf9725e29d5cd6f9e14c765763889662c15fdfc204e10e1bdc5ee59"],
+              "tools/ci/flitz_store_preflight_hosted.py":[50102,
+                "f87f76323a074cdf2373f2316141dbef7e3f3bb4c383045816283f34052625b7","20c11f7d903c50460038662ef74ed1facfa6cb0b",
+                "0b0f94652293d8efe06f68bd74e36224b01aac2ffff98eb8a44fee20af36d6f1"],
+              "tools/ci/flitz_store_preflight_native_route.py":[10117,
+                "2b21fef741f5e632ec18a7233b0235bf00b069c874de4929539d0fea332dbe2d","cf814a5ffa5d210682f5e8ba195f21aad6e0a5ad",
+                "10dddf3dea7793a0ceed175f107ac6766ee6378258b91aab727b78bbf415809a"],
+              "tools/ci/flitz_store_preflight.py":[20942,
+                "8a91edb060865fbbed28a165a00c0a22e9f6ac9cf004cd3c2b3972fe6c0d2a48","fac6a9eeb517508cf15b00c070453df34911c6c0",
+                "70829885d91580fc3f0c122f433d7efc7b59314281903a798b7349c40711b28a"],
+              "tools/ci/test_flitz_configured_route_adapter.py":[25096,
+                "853aaa3802e213c215e46a7b92c7b132140b1cd252e3ce691fa625a25abb46c7","03489f65336751ba0de16d93361b97ababb3959a",
+                "d7aa4ca7868abfb5e03913a6e2c78fd80e950a0a837569496bf9f7d4a4af360e"],
+              "tools/ci/test_flitz_private_store_evidence.py":[11606,
+                "622c23e28d7a273308ea89c3030555fc9277d7526d665ff2f7f37bbc7a071ac3","5623813325a4d68e0e017200bd6cd68734cc86b4",
+                "48533a70623bfb49b8fd15d4d978469afd5842b77c3eaad92a1920110b015ef2"],
+              "tools/ci/test_flitz_security_current_receipt.py":[19777,
+                "f2bbb26bc68c962bad7a8041eee7adb0530f0f689d3fc2e79380bc952a164eb8","073d3455f5e29965b22fc604b5831623eef49e03",
+                "e96c1f31fc77b8b7c2929f380eff54e3cbec747b37df7364c4f1f87628400176"],
+              "tools/ci/test_flitz_security_event_route.py":[24519,
+                "b67e349b6c8fe84f2e0ec1f93ed64a702a64fc1d503998f1c1ea47d60ae434a7","06946de009e3fa159c1271090d7e1a310e941f17",
+                "2a526ccdce8b9cf2c2697cb50318f608809161afb012586468b4dc64ace29bb2"],
+              "tools/ci/test_flitz_security_route.py":[21656,
+                "418163b03bfd7c2b1420b1c0243344b5389481152e19f405df1d868dff18c597","79a4b8014703c1fffb685e748c1bcc4a57bfbfd6",
+                "5fdee50c27fd27408fa7ac9e7c5581a2267666239269f84a5eabae2ccde0da9d"],
+              "tools/ci/test_flitz_store_audit_policy.py":[23857,
+                "c242cf99baa216947029141fc297d7cbad8f868c84b4b04969297a490cba7bc7","91210f6e6a0047d652cf51948f245d4eb2b3c1a0",
+                "07091f38bf02b1e76a633eb2dca21e3f263b1b10c888aecc5edb99d548ff94b0"],
+              "tools/ci/test_flitz_store_audit_security.py":[27013,
+                "a20a61bd0e1f27c7fc0a38475f228322ff52acaa444765f1179415fec5dbe5fb","f6026a6945ab9ba3e4789a3b65e2237ae4bc0552",
+                "d88b757d0002029c6fb927b7388007e4b80f6776d7c878ca118c6a3f996c4ea3"],
+              "tools/ci/test_flitz_store_preflight_hosted.py":[12185,
+                "f413dde10899551871ca71511b977f6c2f92be9c2b20aa0cbdd1568fde7d77b2","59741580dd100a05660eab8e88626e8afb235e6b",
+                "fa96015134ad94e1924c1b5f879a0a8c22d5dd205f6105d60e406a9aaeb0cfde"],
+              "tools/ci/test_flitz_store_preflight_native_route.py":[12737,
+                "8b8627e8b405df406fe3b94e99f49ea9c6180203fa0d3005fea5b5e8848846e5","b00f2ab376e62289d79b4a138723dc5fd1183b45",
+                "ad4e2bf873e87617db3c4c1953265b66aaed7c9bb6731991c7451d59b7f0e0fb"],
+              "tools/ci/test_flitz_store_preflight.py":[19671,
+                "cf1e473162d1caa8ffbef403e31640c87cfe230caacc30a4993c6935f3fb263c","e12db7201626bf7428b237535de637c8f8b0eadd",
+                "b519eed68705252b4eff1b71ec394f63cec95aa25f63fac60c4f5670cc1b04af"],
+          }
+          ACTOR="tools/ci/flitz_store_preflight_hosted.py"
+          NAME="flitz_store_preflight_hosted"
+          ARCHIVE_NAME="flitz-store-preflight-actor-r2"
+          phase="runtime"
+          actor=None
+          result=None
+          owned=[]
+          importer=None
+          archive_path=None
+          sticky=False
+          audit_count=0
+          delegated=False
+          
+          def need(ok):
+              if not ok:
+                  raise ValueError("fixed preflight bootstrap HOLD")
+          
+          def mark(s):
+              return (s.st_dev,s.st_ino,s.st_mode,s.st_uid,s.st_gid,s.st_nlink,s.st_size,s.st_ctime_ns,s.st_mtime_ns)
+          
+          def canonical(p):
+              need(p.is_absolute() and p.resolve(strict=True)==p and not p.is_symlink())
+          
+          def pin(b):
+              frame=b"blob "+str(len(b)).encode("ascii")+b"\0"+b
+              return [len(b),hashlib.sha256(b).hexdigest(),
+                      hashlib.sha1(frame,usedforsecurity=False).hexdigest(),hashlib.sha256(frame).hexdigest()]
+          
+          def exact_read(fd,n):
+              b=bytearray()
+              while len(b)<n:
+                  chunk=os.pread(fd,min(65536,n-len(b)),len(b))
+                  need(0<len(chunk)<=n-len(b))
+                  b.extend(chunk)
+              need(os.pread(fd,1,n)==b"")
+              return bytes(b)
+          
+          def stock_parent(path):
+              for p in (path,*path.parents):
+                  canonical(p);r=p.lstat()
+                  need(stat.S_ISDIR(r.st_mode) and r.st_uid==r.st_gid==0 and not r.st_mode&0o7022 and not os.access(p,os.W_OK))
+          
+          def stock_snapshot():
+              paths={PY,GIT};skip={pathlib.PurePosixPath(p).stem for p in PINS if p.endswith(".py")}
+              for p in map(pathlib.Path,STOCK):
+                  stock_parent(p.parent if p.suffix==".zip" else p)
+                  if p.suffix==".zip" and os.path.lexists(p):paths.add(p)
+              for name,module in tuple(sys.modules.items()):
+                  if name in skip:continue
+                  spec=getattr(module,"__spec__",None);origin=getattr(spec,"origin",None)
+                  if origin is not None and origin not in ("built-in","frozen"):
+                      p=pathlib.Path(origin);need(p.is_absolute());paths.add(p.resolve(strict=True))
+                  loc=getattr(spec,"submodule_search_locations",None)
+                  if loc is not None:
+                      need(len(loc)<=16)
+                      for x in loc:stock_parent(pathlib.Path(x).resolve(strict=True))
+              with pathlib.Path("/proc/self/maps").open("rb") as f:raw=f.read(1048577)
+              need(len(raw)<=1048576)
+              for line in raw.decode("utf-8","strict").splitlines():
+                  p=line.split(maxsplit=5)
+                  if len(p)==6 and not p[5].startswith("["):
+                      q=pathlib.Path(p[5]);need(q.is_absolute() and not p[5].endswith(" (deleted)"));paths.add(q.resolve(strict=True))
+              need(1<=len(paths)<=256);out={};total=0
+              for p in sorted(paths):
+                  need(p.is_relative_to(pathlib.Path("/usr")));canonical(p);stock_parent(p.parent);a=p.lstat()
+                  empty=p==pathlib.Path("/usr/lib/python3.12/urllib/__init__.py")
+                  need(stat.S_ISREG(a.st_mode) and a.st_uid==a.st_gid==0 and a.st_nlink==1 and not a.st_mode&0o7022
+                       and not os.access(p,os.W_OK) and (a.st_size==0 if empty else 0<a.st_size<=67108864))
+                  fd=os.open(p,os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC|os.O_NONBLOCK)
+                  try:
+                      need(mark(os.fstat(fd))==mark(a));b=exact_read(fd,a.st_size);need(mark(os.fstat(fd))==mark(a))
+                  finally:os.close(fd)
+                  need(mark(p.lstat())==mark(a))
+                  out[str(p)]=(mark(a),(len(b),hashlib.sha256(b).hexdigest()));total+=len(b);need(total<=167772160)
+              return out
+          
+          def stock_hooks():
+              m=importlib.machinery
+              need(sys.meta_path==[m.BuiltinImporter,m.FrozenImporter,m.PathFinder]
+                   and len(sys.path_hooks)==2 and sys.path_hooks[0] is zipimport.zipimporter)
+              h=sys.path_hooks[1]
+              need(type(h) is types.FunctionType and h.__module__=="_frozen_importlib_external"
+                   and h.__qualname__=="FileFinder.path_hook.<locals>.path_hook_for_FileFinder"
+                   and h.__code__.co_filename=="<frozen importlib._bootstrap_external>"
+                   and h.__code__.co_freevars==("cls","loader_details") and len(h.__closure__)==2)
+              cls,d=(x.cell_contents for x in h.__closure__)
+              need(cls is m.FileFinder and d==((m.ExtensionFileLoader,m.EXTENSION_SUFFIXES),
+                   (m.SourceFileLoader,m.SOURCE_SUFFIXES),(m.SourcelessFileLoader,m.BYTECODE_SUFFIXES))
+                   and m.EXTENSION_SUFFIXES==_imp.extension_suffixes() and m.SOURCE_SUFFIXES==[".py"]
+                   and m.BYTECODE_SUFFIXES==[".pyc"] and zipimport.__spec__.origin=="frozen")
+              return tuple(sys.meta_path),tuple(sys.path_hooks)
+          
+          def open_held(p,q,stock=False):
+              canonical(p)
+              fd=os.open(p,os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC|os.O_NONBLOCK)
+              owned.append(fd)
+              a=os.fstat(fd)
+              need(fd>=3 and stat.S_ISREG(a.st_mode) and a.st_nlink==1 and a.st_size==q[0]
+                   and not a.st_mode&0o022 and fcntl.fcntl(fd,fcntl.F_GETFD)==fcntl.FD_CLOEXEC
+                   and (a.st_uid==0 and not os.access(p,os.W_OK) if stock else a.st_uid==os.getuid()))
+              b=exact_read(fd,a.st_size)
+              need(mark(a)==mark(os.fstat(fd))==mark(p.lstat()) and pin(b)[:len(q)]==q)
+              return fd,mark(a),b
+          
+          def repeat_held(p,fd,z,b):
+              need(mark(os.fstat(fd))==z==mark(p.lstat()) and exact_read(fd,len(b))==b)
+          
+          def sealed_repeat(fd,z,raw):
+              need(mark(os.fstat(fd))==z==mark(os.stat(archive_path))
+                   and fcntl.fcntl(fd,fcntl.F_GETFD)==fcntl.FD_CLOEXEC
+                   and fcntl.fcntl(fd,fcntl.F_GET_SEALS)==0x2F
+                   and os.readlink(archive_path)=="/memfd:"+ARCHIVE_NAME+" (deleted)"
+                   and exact_read(fd,len(raw))==raw)
+          
+          def audit(name,args):
+              global sticky,audit_count
+              if name=="flitz.store.actor.bootstrap":
+                  if audit_count or args!=("fixed-held-actor",):
+                      sticky=True
+                      raise ValueError("fixed bootstrap audit HOLD")
+                  audit_count=1
+                  return
+              if delegated:
+                  return
+              denied=name.startswith(("socket.","ctypes.","subprocess.")) or name in {
+                  "os.chdir","os.chmod","os.chown","os.exec","os.fork","os.forkpty","os.kill","os.killpg",
+                  "os.link","os.mkdir","os.posix_spawn","os.remove","os.rename","os.rmdir","os.symlink",
+                  "os.system","os.truncate","os.utime","os.setxattr","os.removexattr","shutil.copyfile","shutil.rmtree",
+                  "tempfile.mkstemp","tempfile.mkdtemp",
+              }
+              if name=="open" and len(args)==3:
+                  denied|=(type(args[1]) is str and any(c in args[1] for c in "wax+"))
+                  denied|=(type(args[2]) is int and bool(args[2]&(os.O_WRONLY|os.O_RDWR|os.O_CREAT|os.O_TRUNC|os.O_APPEND)))
+              if denied:
+                  sticky=True
+                  raise ValueError("fixed bootstrap import audit HOLD")
+          
+          try:
+              need(sys.flags.isolated and sys.flags.no_site and sys.flags.ignore_environment
+                   and sys.flags.dont_write_bytecode and sys.flags.optimize==0
+                   and sys.implementation.name=="cpython" and sys.version_info[:3]==(3,12,3)
+                   and sys.platform=="linux" and os.uname().machine=="x86_64"
+                   and sys.executable==str(PY) and pathlib.Path("/proc/self/exe").resolve(strict=True)==PY
+                   and os.getuid()==os.geteuid()>0 and os.getgid()==os.getegid()>0 and sys.path==STOCK)
+              need(len(PINS)==24 and ACTOR in PINS and os.environ["ImageVersion"]=="20261129.29.1")
+              hooks=stock_hooks();stock=stock_snapshot();cached=dict(sys.path_importer_cache);modules=dict(sys.modules)
+              need(not zipimport._zip_directory_cache and all((p==STOCK[0] or p==STOCK[1] or p.startswith(STOCK[1]+"/"))
+                   and (v is None or (type(v) is importlib.machinery.FileFinder and v.path==p)) for p,v in cached.items()))
+              pyfd,pymark,pyraw=open_held(PY,[8020928,"e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f"],True)
+              gitfd,gitmark,gitraw=open_held(GIT,[4640384,"08ca4d2ee4d8915e86f1faaa52603752507c57af1d16d451dec9992bc9b6d801"],True)
+              phase="held-actor"
+              workspace=pathlib.Path(os.environ["GITHUB_WORKSPACE"])
+              canonical(workspace)
+              actor_path=workspace/ACTOR
+              actor_fd,actor_mark,body=open_held(actor_path,PINS[ACTOR])
+              phase="sealed-actor"
+              stream=io.BytesIO()
+              with zipfile.ZipFile(stream,"w",compression=zipfile.ZIP_STORED,allowZip64=False) as archive:
+                  info=zipfile.ZipInfo(NAME+".py",(1980,1,1,0,0,0))
+                  info.create_system=3
+                  info.external_attr=0o100644<<16
+                  archive.writestr(info,body)
+              raw=stream.getvalue()
+              need(0<len(raw)<=2*1024**2)
+              with zipfile.ZipFile(io.BytesIO(raw),"r") as archive:
+                  need(archive.namelist()==[NAME+".py"] and archive.read(NAME+".py")==body)
+              need(os.MFD_CLOEXEC==1 and os.MFD_ALLOW_SEALING==2 and fcntl.F_SEAL_WRITE==8
+                   and fcntl.F_SEAL_SEAL==1 and fcntl.F_SEAL_SHRINK==2 and fcntl.F_SEAL_GROW==4)
+              fd=os.memfd_create(ARCHIVE_NAME,os.MFD_CLOEXEC|os.MFD_ALLOW_SEALING|0x8)
+              owned.append(fd)
+              birth=os.fstat(fd)
+              need(fd>=3 and stat.S_ISREG(birth.st_mode) and not birth.st_mode&0o111 and birth.st_nlink==0
+                   and birth.st_size==0 and (birth.st_uid,birth.st_gid)==(os.getuid(),os.getgid())
+                   and fcntl.fcntl(fd,fcntl.F_GETFD)==fcntl.FD_CLOEXEC and fcntl.fcntl(fd,fcntl.F_GET_SEALS)==0x20)
+              at=0
+              while at<len(raw):
+                  n=os.write(fd,raw[at:])
+                  need(type(n) is int and 0<n<=len(raw)-at)
+                  at+=n
+              need(exact_read(fd,len(raw))==raw and fcntl.fcntl(fd,fcntl.F_ADD_SEALS,0x0F)==0)
+              archive_path="/proc/self/fd/"+str(fd)
+              z=mark(os.fstat(fd))
+              sealed_repeat(fd,z,raw)
+              phase="static-actor"
+              need(NAME not in sys.modules and archive_path not in sys.path_importer_cache
+                   and archive_path not in zipimport._zip_directory_cache)
+              sys.addaudithook(audit)
+              sys.audit("flitz.store.actor.bootstrap","fixed-held-actor")
+              need(audit_count==1 and not sticky)
+              importer=zipimport.zipimporter(archive_path)
+              need(type(importer) is zipimport.zipimporter and importer.archive==archive_path and importer.prefix=="")
+              sys.path_importer_cache[archive_path]=importer
+              spec=importer.find_spec(NAME)
+              need(spec is not None and spec.name==NAME and spec.has_location and spec.submodule_search_locations is None
+                   and spec.loader is importer and spec.origin==archive_path+"/"+NAME+".py"
+                   and importlib.machinery.BuiltinImporter.find_spec(NAME) is None
+                   and importlib.machinery.FrozenImporter.find_spec(NAME) is None
+                   and importlib.machinery.PathFinder.find_spec(NAME,[archive_path]).loader is importer)
+              try:
+                  sys.path[:]=[archive_path,*STOCK]
+                  actor=importlib.import_module(NAME)
+                  need(actor.__spec__.loader is importer and actor.__spec__.origin==spec.origin and actor.__file__==spec.origin)
+              finally:
+                  sys.path[:]=STOCK
+              need(not sticky and audit_count==1 and sys.modules.get(NAME) is actor and stock_hooks()==hooks
+                   and set(sys.modules)==set(modules)|{NAME} and all(sys.modules[k] is v for k,v in modules.items())
+                   and set(sys.path_importer_cache)==set(cached)|{archive_path}
+                   and all(sys.path_importer_cache[k] is v for k,v in cached.items()) and stock_snapshot()==stock)
+              sealed_repeat(fd,z,raw)
+              repeat_held(actor_path,actor_fd,actor_mark,body)
+              delegated=True
+              phase="actor"
+              result=actor.run(PINS,str(actor_path))
+              phase="bootstrap-repeat"
+              need(type(result) is dict and result["state"]=="SOURCE_PREFLIGHT_OBSERVED"
+                   and result["tests"]==91 and result["staticImports"]==19 and result["auditRegistration"]==1
+                   and result["actualCoverage"]=="UNASSESSED" and not sticky
+                   and all(result[k] is False for k in ("scannerExecution","packageExecution","install","sign","submit",
+                                                        "invocationAuthorized","uploadAuthorized","newSkipAuthorized")))
+              stock_sha=hashlib.sha256(json.dumps(stock,sort_keys=True,separators=(",",":"),ensure_ascii=True).encode("ascii")).hexdigest()
+              need(stock_hooks()==hooks and stock_snapshot()==stock and all(sys.modules[k] is v for k,v in modules.items())
+                   and result["protectedStockFiles"]==len(stock) and result["protectedStockBytes"]==sum(v[0][6] for v in stock.values())
+                   and result["protectedStockSHA256"]==stock_sha)
+              repeat_held(PY,pyfd,pymark,pyraw)
+              repeat_held(GIT,gitfd,gitmark,gitraw)
+              repeat_held(actor_path,actor_fd,actor_mark,body)
+              sealed_repeat(fd,z,raw)
+              need(sys.modules.get(NAME) is actor and sys.path==STOCK and actor.__spec__.loader is importer
+                   and sys.path_importer_cache.pop(archive_path,None) is importer
+                   and type(zipimport._zip_directory_cache.pop(archive_path,None)) is dict)
+              importer=None
+          except Exception:
+              if phase=="actor" and actor is not None:
+                  phase="actor-"+actor.PHASE
+              result=None
+          finally:
+              if importer is not None and archive_path is not None:
+                  sys.path_importer_cache.pop(archive_path,None)
+                  zipimport._zip_directory_cache.pop(archive_path,None)
+              close_ok=True
+              while owned:
+                  fd=owned.pop()
+                  try:
+                      os.close(fd)
+                  except OSError:
+                      close_ok=False
+                  try:
+                      fcntl.fcntl(fd,fcntl.F_GETFD)
+                  except OSError as error:
+                      if error.errno!=errno.EBADF:
+                          close_ok=False
+                  else:
+                      close_ok=False
+              if not close_ok:
+                  phase="bootstrap-close"
+                  result=None
+          if result is None or sticky:
+              print("FLITZ_STORE_PREFLIGHT_HOSTED_R2 state=HOLD phase="+phase+
+                    " graph=UNASSESSED scanner=NO package=NO upload=NO",flush=True)
+              raise SystemExit(78) from None
+          result["bootstrapKnownClose"]=True
+          payload=json.dumps(result,ensure_ascii=True,sort_keys=True,separators=(",",":"))
+          need(len(payload)<=4096 and payload.isascii())
+          print(payload,flush=True)
+          print("FLITZ_STORE_PREFLIGHT_HOSTED_R2 state=OBSERVED_SOURCE_ONLY tests=91 nativeCommands="+str(result["nativeCommands"])+
+                " graph=UNASSESSED scanner=NO package=NO upload=NO",flush=True)
+          PY

@@ -237,6 +237,7 @@ jobs:
           PY
 
       - name: Observe the exact current native Git source census
+        id: current-native-source
         shell: bash
         run: |
           set -euo pipefail
@@ -292,3 +293,860 @@ jobs:
               print("FLITZ_NATIVE_SOURCE_HOSTED_LAUNCHER state=HOLD analyzer=UNASSESSED scanner=NO upload=NO",flush=True)
               raise SystemExit(78) from None
           PY
+      - name: Observe stock-only sealed static source import (shadow only)
+        id: held-bootstrap-stock
+        if: ${{ success() }}
+        shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
+        env:
+          LD_LIBRARY_PATH: ""
+          LD_PRELOAD: ""
+          LD_AUDIT: ""
+          BASH_ENV: ""
+          ENV: ""
+          PYTHONPATH: ""
+          PYTHONHOME: ""
+          PYTHONUSERBASE: ""
+          SSLKEYLOGFILE: ""
+          FLITZ_HELD_BOOTSTRAP_BYTES: "48139"
+          FLITZ_HELD_BOOTSTRAP_SHA256: "506459567a6cce25f8f4ef8b3162d6c23bb64c5d507a75121360d7ffd332f819"
+        run: |
+          set -euo pipefail
+          hold() { printf 'FLITZ_CURRENT_HELD_LAUNCHER_R1 HOLD phase=%s successor=NO\n' "$1"; exit 78; }
+          args=(PATH=/usr/bin:/bin LANG=C.UTF-8 LC_ALL=C.UTF-8 HOME=/nonexistent TMPDIR=/nonexistent)
+          for key in GITHUB_WORKSPACE FLITZ_HELD_BOOTSTRAP_BYTES FLITZ_HELD_BOOTSTRAP_SHA256; do
+            [[ -v "$key" ]] || hold environment
+            args+=("$key=${!key}")
+          done
+          env -i "${args[@]}" /usr/bin/python3.12 -I -S -B -u - stock-only <<'FLITZ_HELD_LAUNCHER_R1'
+          """Held bootstrap via sealed stdin to one stock Python. Shadow only."""
+          import errno
+          import fcntl
+          import hashlib
+          import json
+          import os
+          import re
+          import selectors
+          import stat
+          import subprocess
+          import sys
+          import time
+          from pathlib import Path
+
+          MIB = 1024**2
+          PYTHON = Path("/usr/bin/python3.12")
+          PY_PIN = (8020928, "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f")
+          BOOTSTRAP = "tools/ci/flitz_security_current_held_bootstrap.py"
+          STOCK_PATH = ["/usr/lib/python312.zip", "/usr/lib/python3.12", "/usr/lib/python3.12/lib-dynload"]
+          BASE = {"PATH":"/usr/bin:/bin","LANG":"C.UTF-8","LC_ALL":"C.UTF-8","HOME":"/nonexistent","TMPDIR":"/nonexistent"}
+          FIELD_NAMES = (
+              "GITHUB_REPOSITORY","GITHUB_REPOSITORY_OWNER","GITHUB_REF","GITHUB_REF_TYPE","GITHUB_SHA",
+              "GITHUB_WORKFLOW_SHA","GITHUB_WORKFLOW_REF","GITHUB_EVENT_NAME","GITHUB_RUN_ATTEMPT","GITHUB_RUN_ID",
+              "GITHUB_SERVER_URL","RUNNER_ENVIRONMENT","RUNNER_OS","RUNNER_ARCH","ImageVersion","FLITZ_EXPECTED_HEAD",
+          )
+          OUTER_ENV = (
+              "GITHUB_WORKSPACE","RUNNER_TEMP","GITHUB_EVENT_PATH","FLITZ_HELD_BOOTSTRAP_BYTES","FLITZ_HELD_BOOTSTRAP_SHA256",
+          )
+          STOCK_ENV = ("GITHUB_WORKSPACE","FLITZ_HELD_BOOTSTRAP_BYTES","FLITZ_HELD_BOOTSTRAP_SHA256")
+          READ = os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK
+          DIR = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+          SOURCE_CAP = 2 * MIB
+          ANON_NAME = "flitz-current-held-bootstrap-r1"
+          SEALS = 0x2F
+          PHASE = "startup"
+          DIRECT = {"created":False,"retired":False,"dualEOF":False,"cause":"NOT_ENTERED","rc":None,"knownClose":True}
+          STOCK_EMPTY = Path("/usr/lib/python3.12/urllib/__init__.py")
+          EMPTY_SHA = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+
+
+          class Hold(ValueError):
+              """Fixed refusal."""
+
+          def need(ok):
+              if not ok:
+                  raise Hold()
+
+          def mark(s):
+              return [s.st_dev,s.st_ino,s.st_mode,s.st_uid,s.st_gid,s.st_nlink,s.st_size,s.st_ctime_ns,s.st_mtime_ns]
+
+          def digest(raw):
+              return hashlib.sha256(raw).hexdigest()
+
+          def strong(v):
+              return type(v) is str and re.fullmatch(r"[a-f0-9]{64}",v) is not None
+
+          def oid(v,width):
+              return type(v) is str and re.fullmatch(r"[a-f0-9]{"+str(width)+r"}",v) is not None and v!="0"*width
+
+          def safe_path(v):
+              need(type(v) is str and 0<len(v)<=4096 and all(32<=ord(c)<127 for c in v))
+              p=Path(v)
+              need(p.is_absolute() and str(p)==v and not v.startswith("//") and "\\" not in v
+                   and "." not in p.parts and ".." not in p.parts and len(p.parts)<=12 and p.resolve(strict=True)==p)
+              return p
+
+          def read_same(fd,m,deadline,collect=False):
+              need(mark(os.fstat(fd))==m)
+              h=hashlib.sha256();out=bytearray() if collect else None;at=0
+              while at<m[6]:
+                  need(time.monotonic()<=deadline)
+                  b=os.pread(fd,min(65536,m[6]-at),at)
+                  need(type(b) is bytes and 0<len(b)<=m[6]-at)
+                  at+=len(b);h.update(b)
+                  if out is not None:out.extend(b)
+              need(os.pread(fd,1,at)==b"" and mark(os.fstat(fd))==m and at==m[6])
+              return (at,h.hexdigest()),bytes(out) if out is not None else None
+
+          def bounded_names(path,cap):
+              out=set()
+              with os.scandir(path) as rows:
+                  for row in rows:
+                      need(len(out)<cap and row.name not in out)
+                      out.add(row.name)
+              return out
+
+          def fd_roster(expected):
+              need({0,1,2}<=expected and len(expected)<=64)
+              found=set();vanished=0
+              for name in bounded_names("/proc/self/fd",len(expected)+1):
+                  need(re.fullmatch(r"0|[1-9][0-9]{0,2}",name))
+                  fd=int(name)
+                  try:f=fcntl.fcntl(fd,fcntl.F_GETFD)
+                  except OSError as e:
+                      need(e.errno==errno.EBADF and fd not in expected);vanished+=1
+                  else:
+                      need(fd<3 or f==fcntl.FD_CLOEXEC);found.add(fd)
+              need(found==expected and vanished<=1)
+
+          def closed_fd(fd):
+              try:fcntl.fcntl(fd,fcntl.F_GETFD)
+              except OSError as e:return e.errno==errno.EBADF
+              return False
+
+          def boundary(mode):
+              need(sys.argv==["-",mode] and mode in ("stock-only","current-only")
+                   and sys.platform=="linux" and os.uname().machine=="x86_64"
+                   and sys.implementation.name=="cpython" and sys.version_info[:3]==(3,12,3)
+                   and sys.flags.isolated and sys.flags.no_site and sys.flags.ignore_environment
+                   and sys.flags.dont_write_bytecode and sys.flags.optimize==0 and sys.path==STOCK_PATH
+                   and sys.executable==str(PYTHON) and Path("/proc/self/exe").resolve(strict=True)==PYTHON
+                   and os.getuid()==os.geteuid()>0 and os.getgid()==os.getegid()>0)
+              names=set(BASE)|set(STOCK_ENV if mode=="stock-only" else FIELD_NAMES+OUTER_ENV)
+              need(set(os.environ)==names and all(os.environ[k]==v for k,v in BASE.items()))
+              if mode=="current-only":need(os.environ["ImageVersion"]=="20261129.29.1")
+              with open("/proc/self/status","rb") as f:raw=f.read(16385)
+              need(len(raw)<=16384)
+              for n in (b"CapInh",b"CapPrm",b"CapEff",b"CapAmb"):
+                  need(re.findall(rb"^"+n+rb":\s*([0-9a-f]{16})$",raw,re.M)==[b"0"*16])
+              need(re.findall(rb"^Threads:\s*([0-9]+)$",raw,re.M)==[b"1"]
+                   and bounded_names("/proc/self/task",1)=={str(os.getpid())})
+
+          def protected_parent(p):
+              for q in (p,*p.parents):
+                  m=q.lstat()
+                  need(q.resolve(strict=True)==q and stat.S_ISDIR(m.st_mode) and m.st_uid==m.st_gid==0
+                       and not m.st_mode&0o7022 and not os.access(q,os.W_OK))
+
+          def protected_file(p,deadline):
+              need(p.is_relative_to(Path("/usr")) and p.resolve(strict=True)==p)
+              protected_parent(p.parent)
+              m=mark(p.lstat())
+              need(stat.S_ISREG(m[2]) and m[3:5]==[0,0] and m[5]==1 and not m[2]&0o7022
+                   and not os.access(p,os.W_OK) and ((p==STOCK_EMPTY and m[6]==0) or (p!=STOCK_EMPTY and 0<m[6]<=64*MIB)))
+              fd=os.open(p,READ)
+              try:pin,_=read_same(fd,m,deadline)
+              finally:
+                  os.close(fd);need(closed_fd(fd))
+              need(mark(p.lstat())==m and (p!=STOCK_EMPTY or pin==(0,EMPTY_SHA)))
+              return m,pin
+
+          def stock_snapshot(deadline):
+              paths={PYTHON}
+              for path in map(Path,sys.path):
+                  protected_parent(path.parent if path.suffix==".zip" else path)
+                  if path.suffix==".zip" and os.path.lexists(path):paths.add(path)
+              for mod in tuple(sys.modules.values()):
+                  spec=getattr(mod,"__spec__",None);origin=getattr(spec,"origin",None)
+                  if origin is not None and origin not in ("built-in","frozen"):
+                      p=Path(origin);need(p.is_absolute());paths.add(p.resolve(strict=True))
+              with open("/proc/self/maps","rb") as f:raw=f.read(MIB+1)
+              need(len(raw)<=MIB)
+              for line in raw.decode("utf-8","strict").splitlines():
+                  p=line.split(maxsplit=5)
+                  if len(p)==6 and not p[5].startswith("["):
+                      q=Path(p[5]);need(q.is_absolute() and not p[5].endswith(" (deleted)"));paths.add(q.resolve(strict=True))
+              need(1<=len(paths)<=256)
+              out={};total=0
+              for p in sorted(paths):
+                  m,pin=protected_file(p,deadline);total+=m[6];need(total<=160*MIB);out[str(p)]=(m,pin)
+              need(out[str(PYTHON)][1]==PY_PIN)
+              return out
+
+          class Held:
+              def __init__(self,deadline):
+                  self.deadline=deadline;self.owner=(os.getuid(),os.getgid());self.fds={0,1,2}
+                  self.order=[];self.dirs={};self.files={};self.ids=set();self.unknown=False
+
+              def add(self,fd):
+                  if fd<3 or fd in self.fds:self.unknown=True;raise Hold()
+                  self.fds.add(fd);self.order.append(fd)
+                  need(len(self.fds)<=64 and fcntl.fcntl(fd,fcntl.F_GETFD)==fcntl.FD_CLOEXEC)
+                  return fd
+
+              def identity(self,m):
+                  k=tuple(m[:2]);need(k not in self.ids);self.ids.add(k)
+
+              def directory(self,p):
+                  p=safe_path(str(p))
+                  if p in self.dirs:return self.dirs[p][0]
+                  if p==Path("/"):
+                      parent=None;need(len(self.fds)<64);fd=self.add(os.open("/",DIR))
+                  else:
+                      parent=self.directory(p.parent);need(len(self.fds)<64);fd=self.add(os.open(p.name,DIR,dir_fd=parent))
+                  m=mark(os.fstat(fd))
+                  need(stat.S_ISDIR(m[2]) and tuple(m[3:5]) in ((0,0),self.owner) and not m[2]&0o7022
+                       and m[:6]==mark(p.lstat())[:6])
+                  if parent is not None:need(m[:6]==mark(os.stat(p.name,dir_fd=parent,follow_symlinks=False))[:6])
+                  self.identity(m);self.dirs[p]=(fd,m,parent)
+                  return fd
+
+              def file(self,p,want,owner,mode):
+                  parent=self.directory(p.parent);need(p not in self.files and len(self.fds)<64)
+                  fd=self.add(os.open(p.name,READ,dir_fd=parent));m=mark(os.fstat(fd))
+                  need(stat.S_ISREG(m[2]) and stat.S_IMODE(m[2])==mode and tuple(m[3:5])==owner
+                       and m[5]==1 and m[6]==want[0] and mark(p.lstat())==m
+                       and mark(os.stat(p.name,dir_fd=parent,follow_symlinks=False))==m)
+                  self.identity(m);pinned,raw=read_same(fd,m,self.deadline,True)
+                  need(pinned==want and mark(p.lstat())==m and mark(os.stat(p.name,dir_fd=parent,follow_symlinks=False))==m)
+                  self.files[p]=(fd,m,parent,want)
+                  return raw,m
+
+              def repeat(self):
+                  for p,(fd,m,parent) in self.dirs.items():
+                      need(mark(os.fstat(fd))[:6]==m[:6]==mark(p.lstat())[:6])
+                      if parent is not None:need(mark(os.stat(p.name,dir_fd=parent,follow_symlinks=False))[:6]==m[:6])
+                  for p,(fd,m,parent,want) in self.files.items():
+                      need(read_same(fd,m,self.deadline)[0]==want and mark(p.lstat())==m
+                           and mark(os.stat(p.name,dir_fd=parent,follow_symlinks=False))==m)
+                  fd_roster(self.fds)
+
+              def close(self):
+                  ok=not self.unknown
+                  for fd in reversed(self.order):
+                      self.fds.discard(fd)
+                      try:os.close(fd)
+                      except OSError:ok=False
+                      if not closed_fd(fd):ok=False
+                  self.order.clear()
+                  try:fd_roster({0,1,2})
+                  except (Hold,OSError):ok=False
+                  return ok and self.fds=={0,1,2}
+
+          def seal_source(held,body):
+              need(os.MFD_CLOEXEC==1 and os.MFD_ALLOW_SEALING==2 and fcntl.F_SEAL_SEAL==1
+                   and fcntl.F_SEAL_SHRINK==2 and fcntl.F_SEAL_GROW==4 and fcntl.F_SEAL_WRITE==8 and len(held.fds)<64)
+              fd=held.add(os.memfd_create(ANON_NAME,0xB));m=mark(os.fstat(fd))
+              need(stat.S_ISREG(m[2]) and not m[2]&0o111 and tuple(m[3:5])==held.owner and m[5]==0 and m[6]==0
+                   and fcntl.fcntl(fd,fcntl.F_GET_SEALS)==0x20)
+              held.identity(m);at=0
+              while at<len(body):
+                  n=os.write(fd,body[at:]);need(0<n<=len(body)-at);at+=n
+              m=mark(os.fstat(fd))
+              need(read_same(fd,m,held.deadline,True)[1]==body and fcntl.fcntl(fd,fcntl.F_ADD_SEALS,0xF)==0
+                   and fcntl.fcntl(fd,fcntl.F_GET_SEALS)==SEALS)
+              m=mark(os.fstat(fd));path="/proc/self/fd/"+str(fd)
+              need(os.readlink(path)=="/memfd:"+ANON_NAME+" (deleted)" and mark(os.stat(path))==m and len(held.fds)<64)
+              reader=held.add(os.open(path,os.O_RDONLY|os.O_CLOEXEC|os.O_NONBLOCK))
+              verify_seal(held,fd,reader,path,m,body)
+              need(os.lseek(reader,0,os.SEEK_SET)==0)
+              return fd,reader,path,m
+
+          def verify_seal(held,fd,reader,path,m,body):
+              need(mark(os.fstat(fd))==m==mark(os.fstat(reader))==mark(os.stat(path))
+                   and stat.S_ISREG(m[2]) and not m[2]&0o111 and tuple(m[3:5])==held.owner and m[5]==0 and m[6]==len(body)
+                   and os.readlink(path)=="/memfd:"+ANON_NAME+" (deleted)"
+                   and fcntl.fcntl(fd,fcntl.F_GET_SEALS)==fcntl.fcntl(reader,fcntl.F_GET_SEALS)==SEALS
+                   and fcntl.fcntl(reader,fcntl.F_GETFL)&os.O_ACCMODE==os.O_RDONLY
+                   and read_same(fd,m,held.deadline,True)[1]==body and read_same(reader,m,held.deadline,True)[1]==body)
+              fd_roster(held.fds)
+
+
+
+          def group_absent(pid):
+              try:os.killpg(pid,0)
+              except ProcessLookupError:return True
+              except PermissionError:return False
+              return False
+
+          def direct(reader,workspace,mode,env,extent):
+              global DIRECT
+              DIRECT["knownClose"]=False
+              child=None;pidfd=None;owned=retired=False;closed=True;cause="NATURAL";eof=set()
+              streams={"stdout":bytearray(),"stderr":bytearray()}
+              end=time.monotonic()+150
+              argv=[str(PYTHON),"-I","-S","-B","-u","-",mode]
+              with selectors.DefaultSelector() as mux:
+                  try:
+                      child=subprocess.Popen(argv,executable=str(PYTHON),cwd=str(workspace),env=env,stdin=reader,
+                                             stdout=subprocess.PIPE,stderr=subprocess.PIPE,close_fds=True,start_new_session=True)
+                      pidfd=os.pidfd_open(child.pid,0)
+                      need(fcntl.fcntl(pidfd,fcntl.F_GETFD)==fcntl.FD_CLOEXEC)
+                      need(os.getpgid(child.pid)==os.getsid(child.pid)==child.pid)
+                      owned=True
+                      for name in streams:
+                          pipe=getattr(child,name);os.set_blocking(pipe.fileno(),False);mux.register(pipe,selectors.EVENT_READ,name)
+                      while mux.get_map():
+                          remaining=end-time.monotonic()
+                          if remaining<=0:cause="WALL";break
+                          for key,_ in mux.select(min(remaining,0.1)):
+                              name=key.data;block=os.read(key.fileobj.fileno(),min(4096,8193-len(streams[name])))
+                              if block:
+                                  streams[name].extend(block)
+                                  if len(streams[name])>8192:cause="STREAM_LIMIT";break
+                              else:eof.add(name);mux.unregister(key.fileobj)
+                          if cause!="NATURAL":break
+                      if cause=="NATURAL":
+                          remaining=end-time.monotonic()
+                          if remaining<=0:cause="WALL"
+                          else:
+                              try:child.wait(timeout=remaining)
+                              except subprocess.TimeoutExpired:cause="WALL"
+                  except Exception:cause="DIRECT_CAPTURE"
+                  finally:
+                      # Retire while holding pidfd.
+                      try:retired=owned and child.returncode is not None and group_absent(child.pid)
+                      except OSError:
+                          if cause=="NATURAL":cause="DIRECT_CAPTURE"
+                      if pidfd is not None:
+                          try:os.close(pidfd);need(closed_fd(pidfd))
+                          except (Hold,OSError):closed=False
+                      if child is not None:
+                          for pipe in (child.stdout,child.stderr):
+                              if pipe is not None:
+                                  try:n=pipe.fileno();pipe.close();need(closed_fd(n))
+                                  except (Hold,OSError):closed=False
+              if not closed and cause=="NATURAL":cause="DIRECT_CLOSE"
+              DIRECT={"created":child is not None,"retired":retired,"dualEOF":eof==set(streams),"cause":cause,
+                      "rc":None if child is None else child.returncode,"knownClose":closed}
+              need(retired and eof==set(streams) and cause=="NATURAL" and child.returncode in (0,78)
+                   and 0<len(streams["stdout"])<=8192 and not streams["stderr"] and os.lseek(reader,0,os.SEEK_CUR)==extent)
+              raw=bytes(streams["stdout"])
+              DIRECT|={"stdoutBytes":len(raw),"stdoutSHA256":digest(raw),"stderrBytes":0,"inputComplete":True}
+              return raw,child.returncode
+
+          def strict_pairs(pairs):
+              out={}
+              for k,v in pairs:
+                  need(type(k) is str and k not in out);out[k]=v
+              return out
+
+          def reject_number(_):
+              raise Hold()
+
+          def exact(r,expected):
+              need(all(type(r[k]) is type(v) and r[k]==v for k,v in expected.items()))
+
+          def child_result(raw,rc,mode,env):
+              prefix=b"FLITZ_COMMON_CURRENT_HELD_R2C "
+              need(raw.startswith(prefix) and raw.endswith(b"\n") and raw.count(b"\n")==1)
+              if rc==78:
+                  m=re.fullmatch(prefix+rb"HOLD phase=([a-z-]{1,40}) scanner=NO upload=NO successor=NO\n",raw)
+                  need(m is not None and m[1].decode("ascii") in (
+                      "startup","stock-before","source-admission","archive","sealed-source","audit-registration","import-preflight",
+                      "synthetic","current-held","current-relation","held-repeat","repeat","close","report"))
+                  return {"state":"HOLD_CHILD","phase":m[1].decode("ascii")}
+              body=raw[len(prefix):-1]
+              r=json.loads(body.decode("ascii"),object_pairs_hook=strict_pairs,parse_float=reject_number,parse_constant=reject_number)
+              need(type(r) is dict and json.dumps(r,ensure_ascii=True,sort_keys=True,separators=(",",":")).encode("ascii")==body)
+              want={"actualCoverage":"UNASSESSED","scannerExecution":False,"invocationAuthorized":False,"uploadAuthorized":False,
+                    "newSkipAuthorized":False,"seals":47,"staticImports":6,"auditRegistration":1,"stockRepeat":True,"successor":"NO","knownClose":True}
+              hashes={"protectedStockSHA256"};bounds={"protectedStockFiles":(1,256),"protectedStockBytes":(1,160*MIB)}
+              if mode=="stock-only":
+                  want|={"schema":"flitz-native-current-held-stock/1","state":"STOCK_SEALED_STATIC_PURE","source":"NO_CHECKOUT_BODY",
+                         "archiveBytes":1396,"archiveSHA256":"77975ee57b0af09a75c9651b0bfaa002ff1a49957e0532142fc67e0de5d263c0"}
+              else:
+                  repo=env["GITHUB_REPOSITORY"];width=64 if repo=="strmt7/FlitzRAM" else 40
+                  need(repo in ("strmt7/FlitzZip","strmt7/FlitzFS","strmt7/FlitzRAM") and oid(env["GITHUB_SHA"],width)
+                       and re.fullmatch(r"[1-9][0-9]{0,31}",env["GITHUB_RUN_ID"]))
+                  want|={"schema":"flitz-native-current-held-snapshot/1","state":"CURRENT_HELD_OBSERVATION","repository":repo,
+                         "objectFormat":"sha256" if width==64 else "sha1","head":env["GITHUB_SHA"],"run":env["GITHUB_RUN_ID"],"attempt":1,
+                         "privateLeaves":37,"sourceLeaves":10,"declaredDistinctObjects":54,"physicalAuthority":"OBSERVED_SAME_JOB_HELD_BYTES",
+                         "sourceAuthority":"OBSERVED_CURRENT_NATIVE_SOURCE_RELATION","archiveBytes":138953,
+                         "archiveSHA256":"3c53e9e5f49fc65feeab053644342fa7cb1d14ccd1ecdf2bdd282873efb6b126"}
+                  hashes|={"receiptSHA256","censusSHA256"};bounds|={"privateBytes":(0,192*MIB),"sourceBytes":(1,8*MIB)}
+                  need(oid(r.get("tree"),width))
+              need(set(r)==set(want)|hashes|set(bounds)|({"tree"} if mode=="current-only" else set()))
+              exact(r,want)
+              need(all(strong(r[k]) for k in hashes) and all(type(r[k]) is int and lo<=r[k]<=hi for k,(lo,hi) in bounds.items()))
+              return r
+
+          def main():
+              global PHASE
+              held=None;result=None;closed=False
+              try:
+                  need(len(sys.argv)==2);mode=sys.argv[1];boundary(mode);fd_roster({0,1,2})
+                  workspace=safe_path(os.environ["GITHUB_WORKSPACE"]);need(Path.cwd().resolve(strict=True)==workspace)
+                  n=os.environ["FLITZ_HELD_BOOTSTRAP_BYTES"];sha=os.environ["FLITZ_HELD_BOOTSTRAP_SHA256"]
+                  need(re.fullmatch(r"[1-9][0-9]{0,6}",n) and 0<int(n)<=SOURCE_CAP and strong(sha));want=(int(n),sha)
+                  held=Held(time.monotonic()+180);PHASE="stock"
+                  stock=stock_snapshot(held.deadline)
+                  _,py_mark=held.file(PYTHON,PY_PIN,(0,0),0o755)
+                  need(py_mark==stock[str(PYTHON)][0] and not os.access(PYTHON,os.W_OK))
+                  PHASE="source";body,_=held.file(workspace/BOOTSTRAP,want,held.owner,0o644)
+                  need(body.endswith(b"\n") and b"\0" not in body and b"\r" not in body)
+                  held.repeat();PHASE="sealed";fd,reader,path,m=seal_source(held,body)
+                  child_env=dict(BASE)
+                  if mode=="current-only":child_env|={k:os.environ[k] for k in FIELD_NAMES+OUTER_ENV}
+                  PHASE="direct";raw,rc=direct(reader,workspace,mode,child_env,len(body))
+                  PHASE="typed";result=child_result(raw,rc,mode,child_env)
+                  PHASE="repeat";verify_seal(held,fd,reader,path,m,body);held.repeat()
+                  need(stock_snapshot(held.deadline)==stock)
+              except Exception:result=None
+              finally:
+                  if held is not None:
+                      try:closed=held.close() and DIRECT["knownClose"]
+                      except Exception:closed=False
+              if held is not None and not closed:result=None;PHASE="close"
+              ok=result is not None and result["state"]!="HOLD_CHILD"
+              report={"state":"OBSERVED_TYPED_CHILD" if ok else "HOLD","phase":"complete" if ok else PHASE,
+                      "direct":DIRECT,"knownClose":closed,"sourceRepeat":result is not None,"successor":"NO",
+                      "scannerExecution":False,"invocationAuthorized":False,"uploadAuthorized":False,"newSkipAuthorized":False}
+              if result is not None:report["child"]=result
+              payload=json.dumps(report,ensure_ascii=True,sort_keys=True,separators=(",",":"))
+              if len(payload)>8192:payload='{"state":"HOLD","phase":"report","successor":"NO"}';ok=False
+              print("FLITZ_CURRENT_HELD_LAUNCHER_R1 "+payload,flush=True)
+              return 0 if ok else 78
+
+          if __name__=="__main__":
+              raise SystemExit(main())
+          FLITZ_HELD_LAUNCHER_R1
+      - name: Observe current same-job held receipt (admission pending)
+        id: held-bootstrap-current
+        if: ${{ always() }}
+        shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
+        env:
+          LD_LIBRARY_PATH: ""
+          LD_PRELOAD: ""
+          LD_AUDIT: ""
+          BASH_ENV: ""
+          ENV: ""
+          PYTHONPATH: ""
+          PYTHONHOME: ""
+          PYTHONUSERBASE: ""
+          SSLKEYLOGFILE: ""
+          FLITZ_HELD_BOOTSTRAP_BYTES: "48139"
+          FLITZ_HELD_BOOTSTRAP_SHA256: "506459567a6cce25f8f4ef8b3162d6c23bb64c5d507a75121360d7ffd332f819"
+          PRIOR_OUTCOME: ${{ steps.current-native-source.outcome }}
+          STOCK_OUTCOME: ${{ steps.held-bootstrap-stock.outcome }}
+          FLITZ_HELD_CURRENT_ADMISSION: HOLD_UNTIL_EXACT_STOCK_ONLY_ACTUAL
+        run: |
+          set -euo pipefail
+          hold() { printf 'FLITZ_CURRENT_HELD_LAUNCHER_R1 HOLD phase=%s successor=NO\n' "$1"; exit 78; }
+          [[ "$PRIOR_OUTCOME" == success && "$STOCK_OUTCOME" == success ]] || hold prior
+          [[ "$FLITZ_HELD_CURRENT_ADMISSION" == AUTHORIZED_CURRENT_ONLY ]] || hold not-enrolled
+          args=(PATH=/usr/bin:/bin LANG=C.UTF-8 LC_ALL=C.UTF-8 HOME=/nonexistent TMPDIR=/nonexistent)
+          for key in GITHUB_REPOSITORY GITHUB_REPOSITORY_OWNER GITHUB_REF GITHUB_REF_TYPE GITHUB_SHA GITHUB_WORKFLOW_SHA GITHUB_WORKFLOW_REF GITHUB_EVENT_NAME GITHUB_RUN_ATTEMPT GITHUB_RUN_ID GITHUB_SERVER_URL RUNNER_ENVIRONMENT RUNNER_OS RUNNER_ARCH ImageVersion FLITZ_EXPECTED_HEAD GITHUB_WORKSPACE RUNNER_TEMP GITHUB_EVENT_PATH FLITZ_HELD_BOOTSTRAP_BYTES FLITZ_HELD_BOOTSTRAP_SHA256; do
+            [[ -v "$key" ]] || hold environment
+            args+=("$key=${!key}")
+          done
+          env -i "${args[@]}" /usr/bin/python3.12 -I -S -B -u - current-only <<'FLITZ_HELD_LAUNCHER_R1'
+          """Held bootstrap via sealed stdin to one stock Python. Shadow only."""
+          import errno
+          import fcntl
+          import hashlib
+          import json
+          import os
+          import re
+          import selectors
+          import stat
+          import subprocess
+          import sys
+          import time
+          from pathlib import Path
+
+          MIB = 1024**2
+          PYTHON = Path("/usr/bin/python3.12")
+          PY_PIN = (8020928, "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f")
+          BOOTSTRAP = "tools/ci/flitz_security_current_held_bootstrap.py"
+          STOCK_PATH = ["/usr/lib/python312.zip", "/usr/lib/python3.12", "/usr/lib/python3.12/lib-dynload"]
+          BASE = {"PATH":"/usr/bin:/bin","LANG":"C.UTF-8","LC_ALL":"C.UTF-8","HOME":"/nonexistent","TMPDIR":"/nonexistent"}
+          FIELD_NAMES = (
+              "GITHUB_REPOSITORY","GITHUB_REPOSITORY_OWNER","GITHUB_REF","GITHUB_REF_TYPE","GITHUB_SHA",
+              "GITHUB_WORKFLOW_SHA","GITHUB_WORKFLOW_REF","GITHUB_EVENT_NAME","GITHUB_RUN_ATTEMPT","GITHUB_RUN_ID",
+              "GITHUB_SERVER_URL","RUNNER_ENVIRONMENT","RUNNER_OS","RUNNER_ARCH","ImageVersion","FLITZ_EXPECTED_HEAD",
+          )
+          OUTER_ENV = (
+              "GITHUB_WORKSPACE","RUNNER_TEMP","GITHUB_EVENT_PATH","FLITZ_HELD_BOOTSTRAP_BYTES","FLITZ_HELD_BOOTSTRAP_SHA256",
+          )
+          STOCK_ENV = ("GITHUB_WORKSPACE","FLITZ_HELD_BOOTSTRAP_BYTES","FLITZ_HELD_BOOTSTRAP_SHA256")
+          READ = os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK
+          DIR = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+          SOURCE_CAP = 2 * MIB
+          ANON_NAME = "flitz-current-held-bootstrap-r1"
+          SEALS = 0x2F
+          PHASE = "startup"
+          DIRECT = {"created":False,"retired":False,"dualEOF":False,"cause":"NOT_ENTERED","rc":None,"knownClose":True}
+          STOCK_EMPTY = Path("/usr/lib/python3.12/urllib/__init__.py")
+          EMPTY_SHA = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+
+
+          class Hold(ValueError):
+              """Fixed refusal."""
+
+          def need(ok):
+              if not ok:
+                  raise Hold()
+
+          def mark(s):
+              return [s.st_dev,s.st_ino,s.st_mode,s.st_uid,s.st_gid,s.st_nlink,s.st_size,s.st_ctime_ns,s.st_mtime_ns]
+
+          def digest(raw):
+              return hashlib.sha256(raw).hexdigest()
+
+          def strong(v):
+              return type(v) is str and re.fullmatch(r"[a-f0-9]{64}",v) is not None
+
+          def oid(v,width):
+              return type(v) is str and re.fullmatch(r"[a-f0-9]{"+str(width)+r"}",v) is not None and v!="0"*width
+
+          def safe_path(v):
+              need(type(v) is str and 0<len(v)<=4096 and all(32<=ord(c)<127 for c in v))
+              p=Path(v)
+              need(p.is_absolute() and str(p)==v and not v.startswith("//") and "\\" not in v
+                   and "." not in p.parts and ".." not in p.parts and len(p.parts)<=12 and p.resolve(strict=True)==p)
+              return p
+
+          def read_same(fd,m,deadline,collect=False):
+              need(mark(os.fstat(fd))==m)
+              h=hashlib.sha256();out=bytearray() if collect else None;at=0
+              while at<m[6]:
+                  need(time.monotonic()<=deadline)
+                  b=os.pread(fd,min(65536,m[6]-at),at)
+                  need(type(b) is bytes and 0<len(b)<=m[6]-at)
+                  at+=len(b);h.update(b)
+                  if out is not None:out.extend(b)
+              need(os.pread(fd,1,at)==b"" and mark(os.fstat(fd))==m and at==m[6])
+              return (at,h.hexdigest()),bytes(out) if out is not None else None
+
+          def bounded_names(path,cap):
+              out=set()
+              with os.scandir(path) as rows:
+                  for row in rows:
+                      need(len(out)<cap and row.name not in out)
+                      out.add(row.name)
+              return out
+
+          def fd_roster(expected):
+              need({0,1,2}<=expected and len(expected)<=64)
+              found=set();vanished=0
+              for name in bounded_names("/proc/self/fd",len(expected)+1):
+                  need(re.fullmatch(r"0|[1-9][0-9]{0,2}",name))
+                  fd=int(name)
+                  try:f=fcntl.fcntl(fd,fcntl.F_GETFD)
+                  except OSError as e:
+                      need(e.errno==errno.EBADF and fd not in expected);vanished+=1
+                  else:
+                      need(fd<3 or f==fcntl.FD_CLOEXEC);found.add(fd)
+              need(found==expected and vanished<=1)
+
+          def closed_fd(fd):
+              try:fcntl.fcntl(fd,fcntl.F_GETFD)
+              except OSError as e:return e.errno==errno.EBADF
+              return False
+
+          def boundary(mode):
+              need(sys.argv==["-",mode] and mode in ("stock-only","current-only")
+                   and sys.platform=="linux" and os.uname().machine=="x86_64"
+                   and sys.implementation.name=="cpython" and sys.version_info[:3]==(3,12,3)
+                   and sys.flags.isolated and sys.flags.no_site and sys.flags.ignore_environment
+                   and sys.flags.dont_write_bytecode and sys.flags.optimize==0 and sys.path==STOCK_PATH
+                   and sys.executable==str(PYTHON) and Path("/proc/self/exe").resolve(strict=True)==PYTHON
+                   and os.getuid()==os.geteuid()>0 and os.getgid()==os.getegid()>0)
+              names=set(BASE)|set(STOCK_ENV if mode=="stock-only" else FIELD_NAMES+OUTER_ENV)
+              need(set(os.environ)==names and all(os.environ[k]==v for k,v in BASE.items()))
+              if mode=="current-only":need(os.environ["ImageVersion"]=="20261129.29.1")
+              with open("/proc/self/status","rb") as f:raw=f.read(16385)
+              need(len(raw)<=16384)
+              for n in (b"CapInh",b"CapPrm",b"CapEff",b"CapAmb"):
+                  need(re.findall(rb"^"+n+rb":\s*([0-9a-f]{16})$",raw,re.M)==[b"0"*16])
+              need(re.findall(rb"^Threads:\s*([0-9]+)$",raw,re.M)==[b"1"]
+                   and bounded_names("/proc/self/task",1)=={str(os.getpid())})
+
+          def protected_parent(p):
+              for q in (p,*p.parents):
+                  m=q.lstat()
+                  need(q.resolve(strict=True)==q and stat.S_ISDIR(m.st_mode) and m.st_uid==m.st_gid==0
+                       and not m.st_mode&0o7022 and not os.access(q,os.W_OK))
+
+          def protected_file(p,deadline):
+              need(p.is_relative_to(Path("/usr")) and p.resolve(strict=True)==p)
+              protected_parent(p.parent)
+              m=mark(p.lstat())
+              need(stat.S_ISREG(m[2]) and m[3:5]==[0,0] and m[5]==1 and not m[2]&0o7022
+                   and not os.access(p,os.W_OK) and ((p==STOCK_EMPTY and m[6]==0) or (p!=STOCK_EMPTY and 0<m[6]<=64*MIB)))
+              fd=os.open(p,READ)
+              try:pin,_=read_same(fd,m,deadline)
+              finally:
+                  os.close(fd);need(closed_fd(fd))
+              need(mark(p.lstat())==m and (p!=STOCK_EMPTY or pin==(0,EMPTY_SHA)))
+              return m,pin
+
+          def stock_snapshot(deadline):
+              paths={PYTHON}
+              for path in map(Path,sys.path):
+                  protected_parent(path.parent if path.suffix==".zip" else path)
+                  if path.suffix==".zip" and os.path.lexists(path):paths.add(path)
+              for mod in tuple(sys.modules.values()):
+                  spec=getattr(mod,"__spec__",None);origin=getattr(spec,"origin",None)
+                  if origin is not None and origin not in ("built-in","frozen"):
+                      p=Path(origin);need(p.is_absolute());paths.add(p.resolve(strict=True))
+              with open("/proc/self/maps","rb") as f:raw=f.read(MIB+1)
+              need(len(raw)<=MIB)
+              for line in raw.decode("utf-8","strict").splitlines():
+                  p=line.split(maxsplit=5)
+                  if len(p)==6 and not p[5].startswith("["):
+                      q=Path(p[5]);need(q.is_absolute() and not p[5].endswith(" (deleted)"));paths.add(q.resolve(strict=True))
+              need(1<=len(paths)<=256)
+              out={};total=0
+              for p in sorted(paths):
+                  m,pin=protected_file(p,deadline);total+=m[6];need(total<=160*MIB);out[str(p)]=(m,pin)
+              need(out[str(PYTHON)][1]==PY_PIN)
+              return out
+
+          class Held:
+              def __init__(self,deadline):
+                  self.deadline=deadline;self.owner=(os.getuid(),os.getgid());self.fds={0,1,2}
+                  self.order=[];self.dirs={};self.files={};self.ids=set();self.unknown=False
+
+              def add(self,fd):
+                  if fd<3 or fd in self.fds:self.unknown=True;raise Hold()
+                  self.fds.add(fd);self.order.append(fd)
+                  need(len(self.fds)<=64 and fcntl.fcntl(fd,fcntl.F_GETFD)==fcntl.FD_CLOEXEC)
+                  return fd
+
+              def identity(self,m):
+                  k=tuple(m[:2]);need(k not in self.ids);self.ids.add(k)
+
+              def directory(self,p):
+                  p=safe_path(str(p))
+                  if p in self.dirs:return self.dirs[p][0]
+                  if p==Path("/"):
+                      parent=None;need(len(self.fds)<64);fd=self.add(os.open("/",DIR))
+                  else:
+                      parent=self.directory(p.parent);need(len(self.fds)<64);fd=self.add(os.open(p.name,DIR,dir_fd=parent))
+                  m=mark(os.fstat(fd))
+                  need(stat.S_ISDIR(m[2]) and tuple(m[3:5]) in ((0,0),self.owner) and not m[2]&0o7022
+                       and m[:6]==mark(p.lstat())[:6])
+                  if parent is not None:need(m[:6]==mark(os.stat(p.name,dir_fd=parent,follow_symlinks=False))[:6])
+                  self.identity(m);self.dirs[p]=(fd,m,parent)
+                  return fd
+
+              def file(self,p,want,owner,mode):
+                  parent=self.directory(p.parent);need(p not in self.files and len(self.fds)<64)
+                  fd=self.add(os.open(p.name,READ,dir_fd=parent));m=mark(os.fstat(fd))
+                  need(stat.S_ISREG(m[2]) and stat.S_IMODE(m[2])==mode and tuple(m[3:5])==owner
+                       and m[5]==1 and m[6]==want[0] and mark(p.lstat())==m
+                       and mark(os.stat(p.name,dir_fd=parent,follow_symlinks=False))==m)
+                  self.identity(m);pinned,raw=read_same(fd,m,self.deadline,True)
+                  need(pinned==want and mark(p.lstat())==m and mark(os.stat(p.name,dir_fd=parent,follow_symlinks=False))==m)
+                  self.files[p]=(fd,m,parent,want)
+                  return raw,m
+
+              def repeat(self):
+                  for p,(fd,m,parent) in self.dirs.items():
+                      need(mark(os.fstat(fd))[:6]==m[:6]==mark(p.lstat())[:6])
+                      if parent is not None:need(mark(os.stat(p.name,dir_fd=parent,follow_symlinks=False))[:6]==m[:6])
+                  for p,(fd,m,parent,want) in self.files.items():
+                      need(read_same(fd,m,self.deadline)[0]==want and mark(p.lstat())==m
+                           and mark(os.stat(p.name,dir_fd=parent,follow_symlinks=False))==m)
+                  fd_roster(self.fds)
+
+              def close(self):
+                  ok=not self.unknown
+                  for fd in reversed(self.order):
+                      self.fds.discard(fd)
+                      try:os.close(fd)
+                      except OSError:ok=False
+                      if not closed_fd(fd):ok=False
+                  self.order.clear()
+                  try:fd_roster({0,1,2})
+                  except (Hold,OSError):ok=False
+                  return ok and self.fds=={0,1,2}
+
+          def seal_source(held,body):
+              need(os.MFD_CLOEXEC==1 and os.MFD_ALLOW_SEALING==2 and fcntl.F_SEAL_SEAL==1
+                   and fcntl.F_SEAL_SHRINK==2 and fcntl.F_SEAL_GROW==4 and fcntl.F_SEAL_WRITE==8 and len(held.fds)<64)
+              fd=held.add(os.memfd_create(ANON_NAME,0xB));m=mark(os.fstat(fd))
+              need(stat.S_ISREG(m[2]) and not m[2]&0o111 and tuple(m[3:5])==held.owner and m[5]==0 and m[6]==0
+                   and fcntl.fcntl(fd,fcntl.F_GET_SEALS)==0x20)
+              held.identity(m);at=0
+              while at<len(body):
+                  n=os.write(fd,body[at:]);need(0<n<=len(body)-at);at+=n
+              m=mark(os.fstat(fd))
+              need(read_same(fd,m,held.deadline,True)[1]==body and fcntl.fcntl(fd,fcntl.F_ADD_SEALS,0xF)==0
+                   and fcntl.fcntl(fd,fcntl.F_GET_SEALS)==SEALS)
+              m=mark(os.fstat(fd));path="/proc/self/fd/"+str(fd)
+              need(os.readlink(path)=="/memfd:"+ANON_NAME+" (deleted)" and mark(os.stat(path))==m and len(held.fds)<64)
+              reader=held.add(os.open(path,os.O_RDONLY|os.O_CLOEXEC|os.O_NONBLOCK))
+              verify_seal(held,fd,reader,path,m,body)
+              need(os.lseek(reader,0,os.SEEK_SET)==0)
+              return fd,reader,path,m
+
+          def verify_seal(held,fd,reader,path,m,body):
+              need(mark(os.fstat(fd))==m==mark(os.fstat(reader))==mark(os.stat(path))
+                   and stat.S_ISREG(m[2]) and not m[2]&0o111 and tuple(m[3:5])==held.owner and m[5]==0 and m[6]==len(body)
+                   and os.readlink(path)=="/memfd:"+ANON_NAME+" (deleted)"
+                   and fcntl.fcntl(fd,fcntl.F_GET_SEALS)==fcntl.fcntl(reader,fcntl.F_GET_SEALS)==SEALS
+                   and fcntl.fcntl(reader,fcntl.F_GETFL)&os.O_ACCMODE==os.O_RDONLY
+                   and read_same(fd,m,held.deadline,True)[1]==body and read_same(reader,m,held.deadline,True)[1]==body)
+              fd_roster(held.fds)
+
+
+
+          def group_absent(pid):
+              try:os.killpg(pid,0)
+              except ProcessLookupError:return True
+              except PermissionError:return False
+              return False
+
+          def direct(reader,workspace,mode,env,extent):
+              global DIRECT
+              DIRECT["knownClose"]=False
+              child=None;pidfd=None;owned=retired=False;closed=True;cause="NATURAL";eof=set()
+              streams={"stdout":bytearray(),"stderr":bytearray()}
+              end=time.monotonic()+150
+              argv=[str(PYTHON),"-I","-S","-B","-u","-",mode]
+              with selectors.DefaultSelector() as mux:
+                  try:
+                      child=subprocess.Popen(argv,executable=str(PYTHON),cwd=str(workspace),env=env,stdin=reader,
+                                             stdout=subprocess.PIPE,stderr=subprocess.PIPE,close_fds=True,start_new_session=True)
+                      pidfd=os.pidfd_open(child.pid,0)
+                      need(fcntl.fcntl(pidfd,fcntl.F_GETFD)==fcntl.FD_CLOEXEC)
+                      need(os.getpgid(child.pid)==os.getsid(child.pid)==child.pid)
+                      owned=True
+                      for name in streams:
+                          pipe=getattr(child,name);os.set_blocking(pipe.fileno(),False);mux.register(pipe,selectors.EVENT_READ,name)
+                      while mux.get_map():
+                          remaining=end-time.monotonic()
+                          if remaining<=0:cause="WALL";break
+                          for key,_ in mux.select(min(remaining,0.1)):
+                              name=key.data;block=os.read(key.fileobj.fileno(),min(4096,8193-len(streams[name])))
+                              if block:
+                                  streams[name].extend(block)
+                                  if len(streams[name])>8192:cause="STREAM_LIMIT";break
+                              else:eof.add(name);mux.unregister(key.fileobj)
+                          if cause!="NATURAL":break
+                      if cause=="NATURAL":
+                          remaining=end-time.monotonic()
+                          if remaining<=0:cause="WALL"
+                          else:
+                              try:child.wait(timeout=remaining)
+                              except subprocess.TimeoutExpired:cause="WALL"
+                  except Exception:cause="DIRECT_CAPTURE"
+                  finally:
+                      # Retire while holding pidfd.
+                      try:retired=owned and child.returncode is not None and group_absent(child.pid)
+                      except OSError:
+                          if cause=="NATURAL":cause="DIRECT_CAPTURE"
+                      if pidfd is not None:
+                          try:os.close(pidfd);need(closed_fd(pidfd))
+                          except (Hold,OSError):closed=False
+                      if child is not None:
+                          for pipe in (child.stdout,child.stderr):
+                              if pipe is not None:
+                                  try:n=pipe.fileno();pipe.close();need(closed_fd(n))
+                                  except (Hold,OSError):closed=False
+              if not closed and cause=="NATURAL":cause="DIRECT_CLOSE"
+              DIRECT={"created":child is not None,"retired":retired,"dualEOF":eof==set(streams),"cause":cause,
+                      "rc":None if child is None else child.returncode,"knownClose":closed}
+              need(retired and eof==set(streams) and cause=="NATURAL" and child.returncode in (0,78)
+                   and 0<len(streams["stdout"])<=8192 and not streams["stderr"] and os.lseek(reader,0,os.SEEK_CUR)==extent)
+              raw=bytes(streams["stdout"])
+              DIRECT|={"stdoutBytes":len(raw),"stdoutSHA256":digest(raw),"stderrBytes":0,"inputComplete":True}
+              return raw,child.returncode
+
+          def strict_pairs(pairs):
+              out={}
+              for k,v in pairs:
+                  need(type(k) is str and k not in out);out[k]=v
+              return out
+
+          def reject_number(_):
+              raise Hold()
+
+          def exact(r,expected):
+              need(all(type(r[k]) is type(v) and r[k]==v for k,v in expected.items()))
+
+          def child_result(raw,rc,mode,env):
+              prefix=b"FLITZ_COMMON_CURRENT_HELD_R2C "
+              need(raw.startswith(prefix) and raw.endswith(b"\n") and raw.count(b"\n")==1)
+              if rc==78:
+                  m=re.fullmatch(prefix+rb"HOLD phase=([a-z-]{1,40}) scanner=NO upload=NO successor=NO\n",raw)
+                  need(m is not None and m[1].decode("ascii") in (
+                      "startup","stock-before","source-admission","archive","sealed-source","audit-registration","import-preflight",
+                      "synthetic","current-held","current-relation","held-repeat","repeat","close","report"))
+                  return {"state":"HOLD_CHILD","phase":m[1].decode("ascii")}
+              body=raw[len(prefix):-1]
+              r=json.loads(body.decode("ascii"),object_pairs_hook=strict_pairs,parse_float=reject_number,parse_constant=reject_number)
+              need(type(r) is dict and json.dumps(r,ensure_ascii=True,sort_keys=True,separators=(",",":")).encode("ascii")==body)
+              want={"actualCoverage":"UNASSESSED","scannerExecution":False,"invocationAuthorized":False,"uploadAuthorized":False,
+                    "newSkipAuthorized":False,"seals":47,"staticImports":6,"auditRegistration":1,"stockRepeat":True,"successor":"NO","knownClose":True}
+              hashes={"protectedStockSHA256"};bounds={"protectedStockFiles":(1,256),"protectedStockBytes":(1,160*MIB)}
+              if mode=="stock-only":
+                  want|={"schema":"flitz-native-current-held-stock/1","state":"STOCK_SEALED_STATIC_PURE","source":"NO_CHECKOUT_BODY",
+                         "archiveBytes":1396,"archiveSHA256":"77975ee57b0af09a75c9651b0bfaa002ff1a49957e0532142fc67e0de5d263c0"}
+              else:
+                  repo=env["GITHUB_REPOSITORY"];width=64 if repo=="strmt7/FlitzRAM" else 40
+                  need(repo in ("strmt7/FlitzZip","strmt7/FlitzFS","strmt7/FlitzRAM") and oid(env["GITHUB_SHA"],width)
+                       and re.fullmatch(r"[1-9][0-9]{0,31}",env["GITHUB_RUN_ID"]))
+                  want|={"schema":"flitz-native-current-held-snapshot/1","state":"CURRENT_HELD_OBSERVATION","repository":repo,
+                         "objectFormat":"sha256" if width==64 else "sha1","head":env["GITHUB_SHA"],"run":env["GITHUB_RUN_ID"],"attempt":1,
+                         "privateLeaves":37,"sourceLeaves":10,"declaredDistinctObjects":54,"physicalAuthority":"OBSERVED_SAME_JOB_HELD_BYTES",
+                         "sourceAuthority":"OBSERVED_CURRENT_NATIVE_SOURCE_RELATION","archiveBytes":138953,
+                         "archiveSHA256":"3c53e9e5f49fc65feeab053644342fa7cb1d14ccd1ecdf2bdd282873efb6b126"}
+                  hashes|={"receiptSHA256","censusSHA256"};bounds|={"privateBytes":(0,192*MIB),"sourceBytes":(1,8*MIB)}
+                  need(oid(r.get("tree"),width))
+              need(set(r)==set(want)|hashes|set(bounds)|({"tree"} if mode=="current-only" else set()))
+              exact(r,want)
+              need(all(strong(r[k]) for k in hashes) and all(type(r[k]) is int and lo<=r[k]<=hi for k,(lo,hi) in bounds.items()))
+              return r
+
+          def main():
+              global PHASE
+              held=None;result=None;closed=False
+              try:
+                  need(len(sys.argv)==2);mode=sys.argv[1];boundary(mode);fd_roster({0,1,2})
+                  workspace=safe_path(os.environ["GITHUB_WORKSPACE"]);need(Path.cwd().resolve(strict=True)==workspace)
+                  n=os.environ["FLITZ_HELD_BOOTSTRAP_BYTES"];sha=os.environ["FLITZ_HELD_BOOTSTRAP_SHA256"]
+                  need(re.fullmatch(r"[1-9][0-9]{0,6}",n) and 0<int(n)<=SOURCE_CAP and strong(sha));want=(int(n),sha)
+                  held=Held(time.monotonic()+180);PHASE="stock"
+                  stock=stock_snapshot(held.deadline)
+                  _,py_mark=held.file(PYTHON,PY_PIN,(0,0),0o755)
+                  need(py_mark==stock[str(PYTHON)][0] and not os.access(PYTHON,os.W_OK))
+                  PHASE="source";body,_=held.file(workspace/BOOTSTRAP,want,held.owner,0o644)
+                  need(body.endswith(b"\n") and b"\0" not in body and b"\r" not in body)
+                  held.repeat();PHASE="sealed";fd,reader,path,m=seal_source(held,body)
+                  child_env=dict(BASE)
+                  if mode=="current-only":child_env|={k:os.environ[k] for k in FIELD_NAMES+OUTER_ENV}
+                  PHASE="direct";raw,rc=direct(reader,workspace,mode,child_env,len(body))
+                  PHASE="typed";result=child_result(raw,rc,mode,child_env)
+                  PHASE="repeat";verify_seal(held,fd,reader,path,m,body);held.repeat()
+                  need(stock_snapshot(held.deadline)==stock)
+              except Exception:result=None
+              finally:
+                  if held is not None:
+                      try:closed=held.close() and DIRECT["knownClose"]
+                      except Exception:closed=False
+              if held is not None and not closed:result=None;PHASE="close"
+              ok=result is not None and result["state"]!="HOLD_CHILD"
+              report={"state":"OBSERVED_TYPED_CHILD" if ok else "HOLD","phase":"complete" if ok else PHASE,
+                      "direct":DIRECT,"knownClose":closed,"sourceRepeat":result is not None,"successor":"NO",
+                      "scannerExecution":False,"invocationAuthorized":False,"uploadAuthorized":False,"newSkipAuthorized":False}
+              if result is not None:report["child"]=result
+              payload=json.dumps(report,ensure_ascii=True,sort_keys=True,separators=(",",":"))
+              if len(payload)>8192:payload='{"state":"HOLD","phase":"report","successor":"NO"}';ok=False
+              print("FLITZ_CURRENT_HELD_LAUNCHER_R1 "+payload,flush=True)
+              return 0 if ok else 78
+
+          if __name__=="__main__":
+              raise SystemExit(main())
+          FLITZ_HELD_LAUNCHER_R1

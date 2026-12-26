@@ -785,3 +785,38 @@ Only newly authored, copyrightable original expression owned by Efstratios Mitri
 ### Original CLI-outcome contract (26 December 2026)
 
 Only the newly authored, copyrightable original expression owned by Efstratios Mitridis in the exact separate `tools/cli_outcome_contract.py` and `tools/test_cli_outcome_contract.py` paths is designated under `LICENSES/Flitz-Noncommercial-1.0.txt`, to the extent the project owner holds the applicable rights. This requirements-based synthetic model does not establish exclusive title, change the existing command-line implementation or default, remove any historical test, modify historical AGPL or other grants, or alter rights in standards, interfaces, third-party notices, compiler, runtime, or other dependencies. It preserves free read and recovery in its synthetic contract; it does not execute or qualify a real product, device, entitlement, native or Store package, or authorize distribution or release.
+
+## Original FLITZ same-job current native held-snapshot relation (R2c)
+
+The original files `tools/ci/flitz_security_current_held.py`,
+`tools/ci/test_flitz_security_current_held.py` and
+`tools/ci/flitz_security_current_held_bootstrap.py`, and the original
+held-snapshot launcher additions to
+`.github/workflows/flitz-security-coverage-receipt.yml`, are maintained by
+the FLITZ project. They remain subject to the existing FLITZ copyright and
+licensing terms in this repository, including existing permission and
+commercial-use conditions. This entry is a source inventory notice, not an
+additional grant.
+
+The pure relation checks declared same-job native receipt, source, stream,
+directory and tool snapshots against closed roles and the existing pure
+current-source relation. The separate stock-only launcher may qualify
+ordinary static imports from exact sealed original source. Current-only
+admission remains held until separately qualified; no actual analysis
+coverage, scanner, download, upload, skip authority, third-party tool rights
+or Store rights follow from these source roles. All pre-existing licensing
+entries and grants are unchanged.
+
+### Shared Store source-preflight contract (26 December 2026)
+
+Only newly authored, copyrightable original expression owned by Efstratios Mitridis in the exact separate paths below is designated under `LICENSES/Flitz-Noncommercial-1.0.txt`, to the extent the project owner holds the applicable rights:
+
+- `tools/ci/flitz_store_preflight_native_route.py`
+- `tools/ci/test_flitz_store_preflight_native_route.py`
+- `tools/ci/flitz_store_preflight.py`
+- `tools/ci/test_flitz_store_preflight.py`
+- `tools/ci/flitz_store_preflight_hosted.py`
+- `tools/ci/test_flitz_store_preflight_hosted.py`
+- `.github/workflows/flitz-store-preflight.yml`
+
+This designation is limited to the specified original expression. It does not assert exclusive title or alter prior AGPL or other grants, third-party notices, standards, interfaces, external action or tool terms, or separately applicable compiler/runtime rights. The shared source-only metadata relation and its fixture validation are additive. They do not execute or qualify a scanner, establish actual coverage or a new skip, authenticate a real product, provide Store entitlement or certification, create, sign or install a package, submit to a Store, authorize distribution, or establish commercial distribution rights. Existing specialized methods and product launch gates remain separate.
