@@ -60,8 +60,9 @@ SHARD_GEOMETRY = (14, 13, 272, 270, 794, 18)
 SHARD_INDICES = tuple(range(17))
 BZIP_RECHECK_SELECTION = "bzip-recheck00"
 BZIP_RECHECK_R2_SELECTION = "bzip-recheck01"
+BZIP_RECHECK_R3_SELECTION = "bzip-recheck02"
 BZIP_RECHECK_GEOMETRY = (14, 13, 273, 271, 796, 18)
-BZIP_RECHECK_SELECTIONS = (BZIP_RECHECK_SELECTION, BZIP_RECHECK_R2_SELECTION)
+BZIP_RECHECK_SELECTIONS = (BZIP_RECHECK_SELECTION, BZIP_RECHECK_R2_SELECTION, BZIP_RECHECK_R3_SELECTION)
 FIXED_SHARD_SELECTIONS = (SHARD_SELECTION, *BZIP_RECHECK_SELECTIONS)
 BZIP_RECHECK_ROLES = (
     "third_party/bzip2/blocksort.c",
@@ -990,6 +991,25 @@ def graph_relative(value, root, *, allow_root=False):
     return relative
 
 
+def fixed_shard_job(selection, event, job):
+    # The host admission and its directed controls share this exact closed route.
+    need(
+        type(selection) is str
+        and selection in FIXED_SHARD_SELECTIONS
+        and type(event) is str
+        and event == "push"
+        and type(job) is str
+    )
+    expected = {
+        SHARD_SELECTION: "qualify-linux-cpu-shard0",
+        BZIP_RECHECK_SELECTION: "qualify-linux-cpu-bzip-recheck0",
+        BZIP_RECHECK_R2_SELECTION: "qualify-linux-cpu-bzip-recheck1",
+        BZIP_RECHECK_R3_SELECTION: "qualify-linux-cpu-bzip-recheck2",
+    }
+    need(job == expected[selection])
+    return job
+
+
 def shard_indices(selection, geometry):
     need(
         selection in FIXED_SHARD_SELECTIONS
@@ -1449,8 +1469,7 @@ def main():
     selection = env0["ANALYSIS_SELECTION"]
     need(selection in ("off", "all", *FIXED_SHARD_SELECTIONS))
     if selection in FIXED_SHARD_SELECTIONS:
-        job = "qualify-linux-cpu-shard0" if selection == SHARD_SELECTION else "qualify-linux-cpu-bzip-recheck0"
-        need(env0.get("GITHUB_EVENT_NAME") == "push" and env0.get("GITHUB_JOB") == job)
+        fixed_shard_job(selection, env0.get("GITHUB_EVENT_NAME"), env0.get("GITHUB_JOB"))
     src, temporary = Path(env0["GITHUB_WORKSPACE"]).resolve(strict=True), Path(env0["RUNNER_TEMP"]).resolve(strict=True)
     need(not src.is_relative_to(temporary) and not temporary.is_relative_to(src))
     closed_dir(src)
