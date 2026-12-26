@@ -18,45 +18,52 @@ $greenbonePolicy = $ast.Find({ param($node)
         $node.Name -eq 'Assert-GreenboneTargetBrokerText'
 }, $false)
 if ($null -eq $greenbonePolicy) { throw 'Greenbone scan-only authorization contract is missing.' }
-. ([ScriptBlock]::Create($greenbonePolicy.Extent.Text))
 $greenboneWorkflow = [IO.File]::ReadAllText((Join-Path $sourceRoot '.github/workflows/greenbone-openvas-live.yml')).Replace("`r`n", "`n")
 $greenboneResolver = [IO.File]::ReadAllText((Join-Path $sourceRoot '.github/openvas/resolve_config.cjs')).Replace("`r`n", "`n")
-Assert-GreenboneTargetBrokerText -WorkflowText $greenboneWorkflow -ResolverText $greenboneResolver
-Assert-GreenboneTargetBrokerText -WorkflowText $greenboneWorkflow.Replace("`n", "`r`n") -ResolverText $greenboneResolver.Replace("`n", "`r`n")
-foreach ($mutation in @(
-        @('workflow', 'const { resolveScanConfig }', 'const { resolveConfig }'),
-        @('workflow', 'await resolveScanConfig(core);', 'await resolveConfig(core);'),
-        @('workflow', 'await resolveScanConfig(core);', 'await resolveScanConfig(core); await resolveConfig(core);'),
-        @('workflow', 'GREENBONE_EFFECTIVE_TARGET: ${{ steps.config.outputs.target }}', 'GREENBONE_EFFECTIVE_TARGET: ${{ inputs.target }}'),
-        @('workflow', '"$GREENBONE_EFFECTIVE_TARGET"', '"$GREENBONE_TARGET_INPUT"'),
-        @('workflow', '          exit 78', '          exit 0'),
-        @('workflow', '      - name: Hold retired live supplier upload', '      - name: Skip retired supplier upload'),
-        @('workflow', '        # Prior audited action: Vulnetix/cli@', '        uses: Vulnetix/cli@'),
-        @('workflow', '        # Prior audited action: Vulnetix/cli@', '        uses: Vulnesis/cli@'),
-        @('workflow', '        # Retain this mandatory failure', '        continue-on-error: true # Retain this mandatory failure'),
-        @('resolver', 'const SCAN_SCOPE = "greenbone-scan-only-v1";', 'const SCAN_SCOPE = "legacy";'),
-        @('resolver', 'target_input: targetRequest,', 'target_input: "unchecked",'),
-        @('resolver', '...(scanOnly ? { configuration_scope: SCAN_SCOPE } : {}),', '...{},'),
-        @('resolver', 'return resolveConfigForScope(core, environment, fetcher, writer, true);', 'return resolveConfigForScope(core, environment, fetcher, writer, false);'),
-        @('resolver', 'target: get("greenbone_target"),', 'target: targetRequest,')
-    )) {
-    $changedWorkflow = $greenboneWorkflow
-    $changedResolver = $greenboneResolver
-    if ($mutation[0] -eq 'workflow') {
-        if (-not $changedWorkflow.Contains($mutation[1])) { throw 'Unbound Greenbone workflow control.' }
-        $changedWorkflow = $changedWorkflow.Replace($mutation[1], $mutation[2])
-    } else {
-        if (-not $changedResolver.Contains($mutation[1])) { throw 'Unbound Greenbone resolver control.' }
-        $changedResolver = $changedResolver.Replace($mutation[1], $mutation[2])
+# Test the helper source itself in both repository and Windows checkout newline forms.
+$greenboneDefinitionLf = $greenbonePolicy.Extent.Text.Replace("`r`n", "`n")
+foreach ($greenboneDefinition in @($greenboneDefinitionLf, $greenboneDefinitionLf.Replace("`n", "`r`n"))) {
+    . ([ScriptBlock]::Create($greenboneDefinition))
+    foreach ($dataEol in @("`n", "`r`n")) {
+        $workflowInput = $greenboneWorkflow.Replace("`n", $dataEol)
+        $resolverInput = $greenboneResolver.Replace("`n", $dataEol)
+        Assert-GreenboneTargetBrokerText -WorkflowText $workflowInput -ResolverText $resolverInput
+        foreach ($mutation in @(
+                @('workflow', 'const { resolveScanConfig }', 'const { resolveConfig }'),
+                @('workflow', 'await resolveScanConfig(core);', 'await resolveConfig(core);'),
+                @('workflow', 'await resolveScanConfig(core);', 'await resolveScanConfig(core); await resolveConfig(core);'),
+                @('workflow', 'GREENBONE_EFFECTIVE_TARGET: ${{ steps.config.outputs.target }}', 'GREENBONE_EFFECTIVE_TARGET: ${{ inputs.target }}'),
+                @('workflow', '"$GREENBONE_EFFECTIVE_TARGET"', '"$GREENBONE_TARGET_INPUT"'),
+                @('workflow', '          exit 78', '          exit 0'),
+                @('workflow', '      - name: Hold retired live supplier upload', '      - name: Skip retired supplier upload'),
+                @('workflow', '        # Prior audited action: Vulnetix/cli@', '        uses: Vulnetix/cli@'),
+                @('workflow', '        # Prior audited action: Vulnetix/cli@', '        uses: Vulnesis/cli@'),
+                @('workflow', '        # Retain this mandatory failure', '        continue-on-error: true # Retain this mandatory failure'),
+                @('resolver', 'const SCAN_SCOPE = "greenbone-scan-only-v1";', 'const SCAN_SCOPE = "legacy";'),
+                @('resolver', 'target_input: targetRequest,', 'target_input: "unchecked",'),
+                @('resolver', '...(scanOnly ? { configuration_scope: SCAN_SCOPE } : {}),', '...{},'),
+                @('resolver', 'return resolveConfigForScope(core, environment, fetcher, writer, true);', 'return resolveConfigForScope(core, environment, fetcher, writer, false);'),
+                @('resolver', 'target: get("greenbone_target"),', 'target: targetRequest,')
+            )) {
+            $changedWorkflow = $workflowInput
+            $changedResolver = $resolverInput
+            if ($mutation[0] -eq 'workflow') {
+                if (-not $changedWorkflow.Contains($mutation[1])) { throw 'Unbound Greenbone workflow control.' }
+                $changedWorkflow = $changedWorkflow.Replace($mutation[1], $mutation[2])
+            } else {
+                if (-not $changedResolver.Contains($mutation[1])) { throw 'Unbound Greenbone resolver control.' }
+                $changedResolver = $changedResolver.Replace($mutation[1], $mutation[2])
+            }
+            $refused = $false
+            try {
+                Assert-GreenboneTargetBrokerText -WorkflowText $changedWorkflow -ResolverText $changedResolver
+            } catch {
+                if ($_.Exception.Message -notmatch '^Greenbone (workflow|target input)') { throw }
+                $refused = $true
+            }
+            if (-not $refused) { throw 'Greenbone static policy accepted an invalid directed control.' }
+        }
     }
-    $refused = $false
-    try {
-        Assert-GreenboneTargetBrokerText -WorkflowText $changedWorkflow -ResolverText $changedResolver
-    } catch {
-        if ($_.Exception.Message -notmatch '^Greenbone (workflow|target input)') { throw }
-        $refused = $true
-    }
-    if (-not $refused) { throw 'Greenbone static policy accepted an invalid directed control.' }
 }
 
 . (Join-Path $PSScriptRoot 'readme_cover_policy.ps1')
