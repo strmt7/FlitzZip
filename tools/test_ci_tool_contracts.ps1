@@ -34,6 +34,8 @@ Assert-CiContractPlan -Path 'mcp/flitzzip_mcp.py' -Required @('mcp-python-compil
 Assert-CiContractPlan -Path 'tools/test_native_build_receipt.py' -Required @('native-build-receipt-tests')
 Assert-CiContractPlan -Path 'tools/c3_runtime_build_evidence.py' -Required @('c3-independent-runtime-evidence-tests')
 Assert-CiContractPlan -Path 'tools/test_c3_runtime_build_evidence.py' -Required @('c3-independent-runtime-evidence-tests')
+Assert-CiContractPlan -Path 'tools/cli_outcome_contract.py' -Required @('cli-original-outcome-contract-tests')
+Assert-CiContractPlan -Path 'tools/test_cli_outcome_contract.py' -Required @('cli-original-outcome-contract-tests')
 Assert-CiContractPlan -Path 'tools/build.ps1' -Required @('native-build-receipt-tests', 'rocm-toolchain-tests')
 Assert-CiContractPlan -Path 'cmake/FlitzZipPrecompiledHeaders.cmake' -Required @('precompiled-header-tests')
 Assert-CiContractPlan -Path 'tests/cmake/precompiled_headers/contract.c' -Required @('precompiled-header-tests')
