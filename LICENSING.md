@@ -918,3 +918,17 @@ or establish technical, commercial, signing or Store package authority.
 ### Original Semgrep stock-before diagnostic
 
 Only newly authored, copyrightable original expression owned by Efstratios Mitridis in the finite stock-before diagnostic additions to `tools/semgrep_active_wcmatch_bootstrap.py` and corresponding exact source-binding changes to `.github/workflows/security-code-scanning.yml` is designated under `LICENSES/Flitz-Noncommercial-1.0.txt`, to the extent the project owner holds the applicable rights. Existing source and grants, Semgrep, Python, wheel, dependency and other third-party terms remain unaffected. The diagnostic does not relax stock admission, modify scan rules, suppress or dismiss findings, authorize supplier acquisition, activate/install a candidate, or establish commercial distribution, signing or Store authority.
+
+### Original standalone WIM integrity-table coverage research
+
+Only newly authored, copyrightable original expression owned by Efstratios Mitridis in
+`tools/research/classic_wim_reference/wim_classic_integrity_table_observer.hpp` and
+`tools/research/classic_wim_reference/wim_integrity_table_observer_tests.cpp`, and the
+corresponding new original research explanation, is designated under
+`LICENSES/Flitz-Noncommercial-1.0.txt`, to the extent the project owner holds the applicable
+rights. Existing source and grants, relocated or reused earlier fixture expression,
+third-party notices, Microsoft's WIM specification and Windows API terms remain unchanged.
+The explicit synthetic integrity coverage hypotheses and standalone tests do not establish
+a stock WIM convention, archive authenticity, complete reader or restoration parity,
+an active/default backend change, tool or product redistribution rights, installation,
+signing, or Store package qualification.

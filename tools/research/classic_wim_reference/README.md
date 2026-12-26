@@ -77,3 +77,51 @@ verification-only, Unicode/empty, multi-image and default reader routes remain d
 The selected native test and qualification workflow are prospective until their exact hosted
 run succeeds. This is not a default-backend switch, general WIM/ESD, installation, signing,
 commercial-rights or Store package qualification.
+
+## Explicit native payload-only qualification and separate integrity coverage research
+
+The ordinary-attribute payload-only engineering candidate described above has now passed
+the exact hosted Windows candidate suite on commits `2298391fcdf50e8f188dab8be94cf178fadec390`
+and `162a26c0495fd1aa29c4dabb251c63e5b004c7cb`: 14 test cases passed and 12 legacy-module
+absence checks were observed in each selected original-only run. The new payload-only
+fixture covers four fresh destinations with exact modification times and four pre-existing
+destinations with no-overwrite directory preservation, exact supported regular-file
+modification times, 27 directed refusals, 20 held-source observations and 43 retirement
+observations. The prior fixture's generic timestamp failure is retained in history; the
+correction distinguishes fresh restoration from the intentionally skipped pre-existing
+directories, without changing production behavior. Archive attributes and security
+descriptors remain unapplied. This is not a general WIM/ESD, default backend, installation,
+rights, signing, or Store package qualification.
+
+The standalone `wim_classic_integrity_table_observer.hpp` and
+`wim_integrity_table_observer_tests.cpp` are deliberately separate research roles.
+The [Microsoft WIM format specification v1.1](https://www.microsoft.com/en-us/download/details.aspx?id=13096)
+describes the physical range after the header to the end of the lookup table and legacy
+20-byte SHA-1 integrity entries. The exact selected document did not establish the numeric
+meaning of 10 MB, the final partial-chunk padding convention, or the descriptor flag
+profile. The observer therefore requires the caller to choose an explicit **synthetic**
+profile before reading: decimal or binary 10 MB, one of two raw descriptor flag values,
+and a full-only, actual-partial-tail, or zero-padded-tail hypothesis. A whole final chunk
+cannot distinguish the last two mathematical digests. Nothing here determines which
+hypothesis a real publisher uses.
+
+The observer admits one classic synthetic header, a bounded 32 MiB source extent,
+a lookup geometry with at least the declared image count, and at most four digest rows
+in a 92-byte integrity descriptor. It reads no more than 64 KiB at a time; it does not
+read outside the declared raw coverage to synthesize zero padding. This checks only the
+preselected coverage relation. The legacy SHA-1 values are format checks, not authenticity.
+
+The exact formatted research roles passed both strict C++23 and ASan/UBSan builds and
+runs (four natural successes; eight ordered project dependencies in each build). Each
+run recorded 30 positive cases, two excluded cases, 58 refusals and two checks preserving
+the earlier integrity-absent guard, with 442,380,194 synthetic raw covered bytes,
+76,096,303 synthetic pad bytes, 58 digest rows and 6,768 coverage reads. LeakSanitizer was
+not enabled. To exercise this fixture independently from the repository root, an
+appropriately qualified C++23 compiler can compile
+`tools/research/classic_wim_reference/wim_integrity_table_observer_tests.cpp` with
+`-Isrc -Itests/cpp`; the measured portable route used
+`-Wall -Wextra -Wpedantic -Wconversion -Wsign-conversion -Wshadow -Werror -O2`
+and a separate `-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer`
+build. Neither role is enrolled in CMake, workflows, the active reader, or product defaults.
+There is no stock WIM or provider observation, image authenticity proof, lookup/XML
+content proof, extraction or output, redistribution or commercial-title conclusion.
