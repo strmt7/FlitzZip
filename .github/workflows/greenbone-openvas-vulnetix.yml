@@ -39,13 +39,6 @@ jobs:
           script: |
             const { execFileSync } = require('node:child_process');
             execFileSync(process.execPath, ['--test', '.github/openvas/resolve_config.test.cjs'], { stdio: 'inherit' });
-      - name: Validate signed Vulnetix installation and upload interface
-        uses: Vulnetix/cli@397ab8905b860c351d75a8fea222de8413989fbc # v4.24.6
-        with:
-          version: "4.24.6"
-          verify-provenance: "true"
-          task: upload
-          args: --help
       - name: Install Greenbone tools
         shell: bash
         run: python -m pip install --disable-pip-version-check --require-hashes -r .github/requirements/requirements-gvm-tools-linux.txt
@@ -84,3 +77,21 @@ jobs:
           name: greenbone-openvas-integration-audit
           path: reports/openvas
           if-no-files-found: error
+
+  vulnetix-signed-interface-qualification:
+    name: Vulnetix signed installation and upload interface qualification
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      # The publisher retired v4.24.6 when it renamed the CLI to Vulnesis.
+      # Prior audited action: Vulnetix/cli@397ab8905b860c351d75a8fea222de8413989fbc (v4.24.6).
+      # Prior interface: version 4.24.6, verify-provenance true, task upload, args --help.
+      # Retain this independent required gate until the new exact supplier
+      # identity, provenance, containment and zero-fee rights are qualified.
+      # No unqualified action, service request, credentials or automatic fallback.
+      - name: Hold retired supplier interface qualification
+        shell: bash
+        run: |
+          printf '%s\n' 'FLITZ_VULNETIX_INTERFACE state=HOLD reason=retired-publisher-release legacy_version=4.24.6 supplier_execution=NO service_request=NO credentials=NO successor=NO'
+          exit 78
