@@ -128,7 +128,7 @@ jobs:
               }
               $ae = $ast.Extent
               Assert-ParserGate ($ae.StartOffset -eq 0 -and $ae.EndOffset -ge 0 -and $ae.EndOffset -le $Text.Length)
-              Assert-ParserGate ($ae.EndOffset - $prefix[$ae.EndOffset] -eq 22521)
+              Assert-ParserGate ($ae.EndOffset - $prefix[$ae.EndOffset] -eq 23618)
               $sig = Get-ParserGateSHA ([Text.Encoding]::UTF8.GetBytes($signature.ToString()))
               $geo = Get-ParserGateSHA ([Text.Encoding]::UTF8.GetBytes($geometry.ToString()))
               return ,([ordered]@{tokens=$tokens.Length;normalizedTokenSHA256=$sig;geometrySHA256=$geo})
@@ -141,21 +141,21 @@ jobs:
           }
           function Read-ProbeActor([IO.FileStream]$s) {
               $length=$s.Length
-              Assert-ParserGate ($length -cin @(22521,22936))
+              Assert-ParserGate ($length -cin @(23618,24052))
               $s.Position=0
               $bytes=[byte[]]::new([int]$length)
               $s.ReadExactly($bytes,0,$bytes.Length)
               Assert-ParserGate ($s.ReadByte() -eq -1 -and $s.Length -eq $length)
-              $wanted=if($length -eq 22521){
-                  'BDAD8BE512FEA8047C58E7A582B3741BA6FE5E9D10AB43B0E483C7F9D69BCE6C'
-              }else{'690FD37DF36062F719D69AA0D63210BA529AC93338838FF4C52E15695526FC59'}
+              $wanted=if($length -eq 23618){
+                  'F1AF2931510F4C8D5536EB7E357E19F8A9EA5449D2305AAFDF0D05C72E7B03D7'
+              }else{'F24101D7DC59F3BBF83C1D03A04E99FAD25FD8D9DD9F2FB50E45100D9BF91715'}
               Assert-ParserGate ((Get-ParserGateSHA $bytes) -ceq $wanted)
               return ,$bytes
           }
           function Get-ProbeActorStamp([string]$Path) {
               Assert-ParserPath $Path
               $info=[IO.FileInfo]::new($Path)
-              Assert-ParserGate ($info.Exists -and $info.Length -cin @(22521,22936))
+              Assert-ParserGate ($info.Exists -and $info.Length -cin @(23618,24052))
               return ('{0}|{1}|{2}|{3}' -f $info.Length,$info.CreationTimeUtc.Ticks,
                   $info.LastWriteTimeUtc.Ticks,[int]$info.Attributes)
           }
@@ -220,12 +220,12 @@ jobs:
                   $sourceText=[Text.Encoding]::ASCII.GetString($raw)
                   $lf=$sourceText.Replace(([string][char]13+[char]10),[string][char]10)
                   $crlf=$lf.Replace([string][char]10,([string][char]13+[char]10))
-                  Assert-ParserGate (!$lf.Contains([char]13) -and $lf.Length -eq 22521 -and
-                      $crlf.Length -eq 22936 -and
+                  Assert-ParserGate (!$lf.Contains([char]13) -and $lf.Length -eq 23618 -and
+                      $crlf.Length -eq 24052 -and
                       (Get-ParserGateSHA ([Text.Encoding]::ASCII.GetBytes($lf))) -ceq
-                          'BDAD8BE512FEA8047C58E7A582B3741BA6FE5E9D10AB43B0E483C7F9D69BCE6C' -and
+                          'F1AF2931510F4C8D5536EB7E357E19F8A9EA5449D2305AAFDF0D05C72E7B03D7' -and
                       (Get-ParserGateSHA ([Text.Encoding]::ASCII.GetBytes($crlf))) -ceq
-                          '690FD37DF36062F719D69AA0D63210BA529AC93338838FF4C52E15695526FC59' -and
+                          'F24101D7DC59F3BBF83C1D03A04E99FAD25FD8D9DD9F2FB50E45100D9BF91715' -and
                       ($sourceText -ceq $lf -or $sourceText -ceq $crlf))
                   $phase='inert-parser'
                   Test-ParserGateControl 'throw "FLITZ_PARSE_CONTROL_MUST_NOT_EXECUTE"' $false
