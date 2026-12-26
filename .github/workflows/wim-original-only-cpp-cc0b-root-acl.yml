@@ -1,0 +1,389 @@
+name: wim-original-only-cpp-cc0b-root-acl
+
+# One exact root-only nominal ACL metadata diagnostic, strict stock HOLD preserved.
+# No child, file body, compiler, loader, runtime or rights admission.
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/wim-original-only-cpp-cc0b-root-acl.yml'
+
+permissions: {}
+
+concurrency:
+  group: wim-original-only-cpp-cc0b-root-acl-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  observe:
+    name: Observe C volume root nominal ACL metadata
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'strmt7/FlitzZip' &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      toJSON(github.event.repository.private) == 'false' &&
+      toJSON(github.event.forced) == 'false' &&
+      toJSON(github.event.deleted) == 'false' &&
+      github.event.before == '3c08f255f45721a6c42955ed12dbb1b6e16245d9' &&
+      github.event.after == github.sha &&
+      github.run_attempt == '1' &&
+      github.workflow_sha == github.sha
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 8
+    env:
+      REPOSITORY_PRIVATE: ${{ toJSON(github.event.repository.private) }}
+      PUSH_FORCED: ${{ toJSON(github.event.forced) }}
+      PUSH_DELETED: ${{ toJSON(github.event.deleted) }}
+      PUSH_BEFORE: ${{ github.event.before }}
+      PUSH_AFTER: ${{ github.event.after }}
+    steps:
+      - name: Observe fixed C volume root nominal ACL metadata only
+        timeout-minutes: 6
+        shell: pwsh
+        run: |
+          # Original root-only nominal ACL metadata diagnostic. Strict prior protection
+          # is never replaced by this observation. No child/file body, compiler or loader.
+          Microsoft.PowerShell.Core\Set-StrictMode -Version Latest
+          $ErrorActionPreference='Stop'
+          $WarningPreference='Stop'
+          $ProgressPreference='SilentlyContinue'
+          $priorAutoloadVariable=$ExecutionContext.SessionState.PSVariable.Get('PSModuleAutoLoadingPreference')
+          $hadPriorAutoload=$null -ne $priorAutoloadVariable
+          $priorAutoloadValue=if($hadPriorAutoload){$priorAutoloadVariable.Value}else{$null}
+          $PSModuleAutoLoadingPreference='None'
+          $script:phase='context'
+          $script:predicate='operation-refused'
+          $script:pass=0
+          $script:aceOrdinal=-1
+          $clock=[Diagnostics.Stopwatch]::StartNew()
+          $trusted=@('S-1-5-18','S-1-5-32-544','S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464')
+          $sec=[Security.AccessControl.AccessControlSections]::Owner -bor
+              [Security.AccessControl.AccessControlSections]::Group -bor [Security.AccessControl.AccessControlSections]::Access
+          $first=$null
+          $second=$null
+          $restoreKnown=$true
+          $clearKnown=$true
+          $outcome=78
+          $result=$null
+          function Assert-Cc0bPredicate([bool]$condition,[string]$reason) {
+              if(!$condition){
+                  $script:predicate=$reason
+                  throw [InvalidOperationException]::new('fixed protected C++ stock metadata HOLD')
+              }
+          }
+          function Assert-Cc0bTime {
+              # Cooperative only; an OS metadata call can block beyond this deadline.
+              Assert-Cc0bPredicate ($clock.ElapsedMilliseconds -le 240000) 'deadline'
+          }
+          function Test-Cc0bAttribute([int]$attributes,[bool]$directory) {
+              return ($attributes -gt 0 -and ($attributes -band 0x455e40) -eq 0 -and
+                  (($attributes -band 0x80) -eq 0 -or $attributes -eq 0x80) -and
+                  ((($attributes -band 0x10) -ne 0) -eq $directory))
+          }
+          function Read-Cc0bAttribute([string]$path) {
+              Assert-Cc0bTime
+              Assert-Cc0bPredicate ($path.Length -le 240 -and [IO.Path]::IsPathFullyQualified($path) -and
+                  $path.StartsWith('C:\',[StringComparison]::Ordinal) -and
+                  [string]::Equals([IO.Path]::GetFullPath($path),$path,[StringComparison]::OrdinalIgnoreCase)) 'nominal-path'
+              try {
+                  return [ordered]@{present=$true;attributes=[int][IO.File]::GetAttributes($path)}
+              }catch [IO.FileNotFoundException] {
+                  return [ordered]@{present=$false;attributes=0}
+              }catch [IO.DirectoryNotFoundException] {
+                  return [ordered]@{present=$false;attributes=0}
+              }
+          }
+          function Get-Cc0bStamp([string]$path,[bool]$directory,[int]$initialAttributes) {
+              Assert-Cc0bTime
+              Assert-Cc0bPredicate (Test-Cc0bAttribute $initialAttributes $directory) 'ordinary-prestamp'
+              $item=if($directory){[IO.DirectoryInfo]::new($path)}else{[IO.FileInfo]::new($path)}
+              $item.Refresh()
+              Assert-Cc0bPredicate ($item.Exists -and
+                  [string]::Equals($item.FullName,$path,[StringComparison]::OrdinalIgnoreCase) -and
+                  ([int]$item.Attributes -eq $initialAttributes)) 'ordinary-nominal-stamp'
+              $extent=if($directory){0L}else{[long]$item.Length}
+              Assert-Cc0bPredicate (($directory -and $extent -eq 0L) -or
+                  (!$directory -and $extent -gt 0L -and $extent -le 268435456L)) 'nominal-extent'
+              $creation=[long]$item.CreationTimeUtc.Ticks
+              $modified=[long]$item.LastWriteTimeUtc.Ticks
+              Assert-Cc0bPredicate ($creation -ge 0L -and $modified -ge 0L) 'nominal-time'
+              # Repeat only path-based metadata. This is not a held file or native ID.
+              $after=Read-Cc0bAttribute $path
+              $item.Refresh()
+              Assert-Cc0bPredicate ($after.present -and $after.attributes -eq $initialAttributes -and
+                  $item.Exists -and [int]$item.Attributes -eq $initialAttributes -and
+                  [string]::Equals($item.FullName,$path,[StringComparison]::OrdinalIgnoreCase) -and
+                  [long]$item.CreationTimeUtc.Ticks -eq $creation -and [long]$item.LastWriteTimeUtc.Ticks -eq $modified -and
+                  ($directory -or [long]$item.Length -eq $extent)) 'nominal-stamp-repeat'
+              Assert-Cc0bTime
+              return [ordered]@{state='PRESENT';attributes=$initialAttributes;bytes=$extent;creation=$creation;modified=$modified}
+          }
+          function Test-Cc0bStampEqual($left,$right) {
+              foreach($key in @('state','attributes','bytes','creation','modified')){
+                  if($left[$key] -cne $right[$key]){return $false}
+              }
+              return $true
+          }
+          function Get-Cc0bOwnerClass([string]$sid) {
+              if($sid -ceq $trusted[0]){return 'SYSTEM'}
+              if($sid -ceq $trusted[1]){return 'ADMINISTRATORS'}
+              if($sid -ceq $trusted[2]){return 'TRUSTED_INSTALLER'}
+              return 'UNTRUSTED_OWNER'
+          }
+          function Test-Cc0bAclShape([int]$bytes,[bool]$ownerMatch,[bool]$present,[int]$count) {
+              return ($bytes -gt 0 -and $bytes -le 65536 -and $ownerMatch -and $present -and
+                  $count -gt 0 -and $count -le 128)
+          }
+          function Test-Cc0bAceShape([bool]$common,[bool]$callback,[bool]$sidPresent,[bool]$qualifierKnown) {
+              return ($common -and !$callback -and $sidPresent -and $qualifierKnown)
+          }
+          function Test-Cc0bRawAllow([bool]$allow,[bool]$trustedSid,[long]$mask) {
+              return (!$allow -or $trustedSid -or ($mask -band 0x500d0156L) -eq 0)
+          }
+          function Format-Cc0bNumber([long]$value) {
+              return $value.ToString([Globalization.CultureInfo]::InvariantCulture)
+          }
+          function Get-Cc0bRootSidClass([string]$sid) {
+              $known=Get-Cc0bOwnerClass $sid
+              if($known -cne 'UNTRUSTED_OWNER'){return $known}
+              if($sid -ceq 'S-1-5-11'){return 'AUTHENTICATED_USERS'}
+              if($sid -ceq 'S-1-5-32-545'){return 'USERS'}
+              if($sid -ceq 'S-1-1-0'){return 'EVERYONE'}
+              if($sid -ceq 'S-1-3-0'){return 'CREATOR_OWNER'}
+              return 'OTHER'
+          }
+          function Convert-Cc0bRootMask([long]$signed) {
+              Assert-Cc0bPredicate ($signed -ge [int]::MinValue -and $signed -le [int]::MaxValue) 'raw-mask-width'
+              return ($signed -band 4294967295L)
+          }
+          function Test-Cc0bRootAddShape([bool]$allow,[string]$sidClass,[int]$flags,[long]$mask) {
+              # Describes a candidate raw add-sibling-only shape; never admission.
+              return ($allow -and $sidClass -ceq 'AUTHENTICATED_USERS' -and $flags -eq 0 -and
+                  ($mask -band 0x500d0156L) -eq 4L -and
+                  ($mask -band (4294967295L -bxor 0x001200adL)) -eq 0L)
+          }
+          function Get-Cc0bRootAceRow([int]$ordinal,[bool]$allow,[string]$sid,[int]$flags,[long]$signed) {
+              Assert-Cc0bPredicate ($ordinal -ge 0 -and $ordinal -lt 128 -and $flags -ge 0 -and $flags -le 255) 'raw-ace-extent'
+              Assert-Cc0bPredicate ($sid.Length -ge 1 -and $sid.Length -le 192) 'raw-sid-shape'
+              $class=Get-Cc0bRootSidClass $sid
+              $trustedSid=$sid -cin $trusted
+              $mask=Convert-Cc0bRootMask $signed
+              $subset=$mask -band 0x500d0156L
+              $old=Test-Cc0bRawAllow $allow $trustedSid $mask
+              $shape=Test-Cc0bRootAddShape $allow $class $flags $mask
+              $qualifier=if($allow){'ALLOW'}else{'DENY'}
+              return [ordered]@{ordinal=$ordinal;qualifier=$qualifier;sidClass=$class;flags=$flags;mask=$mask;
+                  subset=$subset;strict=[bool]$old;addSiblingShape=[bool]$shape}
+          }
+          function Test-Cc0bRootRowEqual($left,$right) {
+              if($left.Count -ne 8 -or $right.Count -ne 8){return $false}
+              foreach($key in @('ordinal','qualifier','sidClass','flags','mask','subset','strict','addSiblingShape')){
+                  if(!$left.Contains($key) -or !$right.Contains($key) -or $left[$key] -cne $right[$key]){return $false}
+              }
+              return $true
+          }
+          function Test-Cc0bRootBytesEqual([byte[]]$left,[byte[]]$right) {
+              if($null -eq $left -or $null -eq $right -or $left.Length -lt 1 -or $left.Length -gt 65536 -or
+                  $left.Length -ne $right.Length){return $false}
+              for($i=0;$i -lt $left.Length;$i++){if($left[$i] -ne $right[$i]){return $false}}
+              return $true
+          }
+          function Invoke-Cc0bRootControl {
+              $classes=@(
+                  @('S-1-5-18','SYSTEM'),@('S-1-5-32-544','ADMINISTRATORS'),
+                  @($trusted[2],'TRUSTED_INSTALLER'),@('S-1-5-11','AUTHENTICATED_USERS'),
+                  @('S-1-5-32-545','USERS'),@('S-1-1-0','EVERYONE'),@('S-1-3-0','CREATOR_OWNER'),
+                  @('S-1-5-21-1-2-3-1000','OTHER'))
+              foreach($row in $classes){
+                  Assert-Cc0bPredicate ((Get-Cc0bRootSidClass $row[0]) -ceq $row[1]) 'control-sid-class'
+              }
+              Assert-Cc0bPredicate ((Convert-Cc0bRootMask 0L) -eq 0L -and
+                  (Convert-Cc0bRootMask (-1L)) -eq 4294967295L -and
+                  (Convert-Cc0bRootMask ([int]::MinValue)) -eq 2147483648L -and
+                  (Convert-Cc0bRootMask ([int]::MaxValue)) -eq 2147483647L) 'control-mask-width'
+              $adds=Get-Cc0bRootAceRow 1 $true 'S-1-5-11' 0 0x001200adL
+              $other=Get-Cc0bRootAceRow 1 $true 'S-1-5-21-1-2-3-1000' 0 4L
+              $inherited=Get-Cc0bRootAceRow 1 $true 'S-1-5-11' 16 4L
+              $deleteChild=Get-Cc0bRootAceRow 1 $true 'S-1-5-11' 0 0x44L
+              $deny=Get-Cc0bRootAceRow 1 $false 'S-1-5-11' 0 4L
+              $administrator=Get-Cc0bRootAceRow 1 $true 'S-1-5-32-544' 0 4L
+              $generic=Get-Cc0bRootAceRow 1 $true 'S-1-5-11' 0 0x40000004L
+              Assert-Cc0bPredicate ($adds.addSiblingShape -and !$adds.strict -and $adds.subset -eq 4L -and
+                  !$other.addSiblingShape -and !$other.strict -and !$inherited.addSiblingShape -and !$inherited.strict -and
+                  !$deleteChild.addSiblingShape -and !$deleteChild.strict -and !$deny.addSiblingShape -and $deny.strict -and
+                  !$administrator.addSiblingShape -and $administrator.strict -and !$generic.addSiblingShape -and
+                  !$generic.strict) 'control-add-shape'
+              foreach($word in @(0x2L,0x10L,0x40L,0x100L,0x10000L,0x40000L,0x80000L,0x10000000L,0x40000000L)){
+                  Assert-Cc0bPredicate (!(Test-Cc0bRootAddShape $true 'AUTHENTICATED_USERS' 0 (4L -bor $word))) 'control-extra-right'
+              }
+              Assert-Cc0bPredicate ((Test-Cc0bRootRowEqual $adds $adds) -and !(Test-Cc0bRootRowEqual $adds $other) -and
+                  (Test-Cc0bRootBytesEqual ([byte[]]@(1,2,3)) ([byte[]]@(1,2,3))) -and
+                  !(Test-Cc0bRootBytesEqual ([byte[]]@(1,2,3)) ([byte[]]@(1,2,4))) -and
+                  !(Test-Cc0bRootBytesEqual ([byte[]]@(1,2)) ([byte[]]@(1,2,3))) -and
+                  !(Test-Cc0bRootBytesEqual ([byte[]]@()) ([byte[]]@()))) 'control-repeat'
+              Assert-Cc0bPredicate ((Test-Cc0bAclShape 64 $true $true 1) -and
+                  !(Test-Cc0bAclShape 0 $true $true 1) -and !(Test-Cc0bAclShape 65537 $true $true 1) -and
+                  !(Test-Cc0bAclShape 64 $false $true 1) -and !(Test-Cc0bAclShape 64 $true $false 1) -and
+                  !(Test-Cc0bAclShape 64 $true $true 129)) 'control-acl-shape'
+              Assert-Cc0bPredicate ((Test-Cc0bAceShape $true $false $true $true) -and
+                  !(Test-Cc0bAceShape $false $false $true $true) -and !(Test-Cc0bAceShape $true $true $true $true) -and
+                  !(Test-Cc0bAceShape $true $false $false $true) -and !(Test-Cc0bAceShape $true $false $true $false)) 'control-ace-shape'
+          }
+          function Get-Cc0bRootObservation {
+              # Exactly the nominated ordinary volume root, no children, enumeration,
+              # file bodies, native identity, security setting changes or effective ACL.
+              $path='C:\'
+              $body=$null
+              $transferred=$false
+              try{
+                  $script:aceOrdinal=-1
+                  $attr=Read-Cc0bAttribute $path
+                  Assert-Cc0bPredicate ($attr.present -and (Test-Cc0bAttribute ([int]$attr.attributes) $true)) 'ordinary-root'
+                  $before=Get-Cc0bStamp $path $true ([int]$attr.attributes)
+                  $item=[IO.DirectoryInfo]::new($path)
+                  $acl=[IO.FileSystemAclExtensions]::GetAccessControl($item,$sec)
+                  $owner=$acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
+                  $ownerClass=Get-Cc0bOwnerClass $owner
+                  Assert-Cc0bPredicate ($ownerClass -cne 'UNTRUSTED_OWNER') 'protected-owner'
+                  $body=$acl.GetSecurityDescriptorBinaryForm()
+                  Assert-Cc0bPredicate ($body.Length -gt 0 -and $body.Length -le 65536) 'acl-extent'
+                  $raw=[Security.AccessControl.RawSecurityDescriptor]::new($body,0)
+                  $ownerMatch=$null -ne $raw.Owner -and $raw.Owner.Value -ceq $owner
+                  $present=($raw.ControlFlags -band [Security.AccessControl.ControlFlags]::DiscretionaryAclPresent) -ne 0 -and
+                      $null -ne $raw.DiscretionaryAcl
+                  $count=if($present){[int]$raw.DiscretionaryAcl.Count}else{0}
+                  Assert-Cc0bPredicate (Test-Cc0bAclShape $body.Length $ownerMatch $present $count) 'present-bounded-dacl'
+                  $rows=[Collections.Generic.List[object]]::new($count)
+                  $firstHold=-1
+                  $outside=0
+                  $subset=0L
+                  $special=0
+                  foreach($ace in $raw.DiscretionaryAcl){
+                      Assert-Cc0bTime
+                      $script:aceOrdinal=$rows.Count
+                      Assert-Cc0bPredicate ($ace -is [Security.AccessControl.CommonAce]) 'classified-raw-ace'
+                      $known=$ace.AceQualifier -in @([Security.AccessControl.AceQualifier]::AccessAllowed,
+                          [Security.AccessControl.AceQualifier]::AccessDenied)
+                      $shape=Test-Cc0bAceShape $true $ace.IsCallback ($null -ne $ace.SecurityIdentifier) $known
+                      Assert-Cc0bPredicate $shape 'classified-raw-ace'
+                      $allow=$ace.AceQualifier -eq [Security.AccessControl.AceQualifier]::AccessAllowed
+                      $row=Get-Cc0bRootAceRow $rows.Count $allow $ace.SecurityIdentifier.Value ([int]$ace.AceFlags) ([long]$ace.AccessMask)
+                      if(!$row.strict){
+                          if($firstHold -eq -1){$firstHold=$rows.Count}
+                          $outside++
+                          $subset=$subset -bor [long]$row.subset
+                      }
+                      if($row.addSiblingShape){$special++}
+                      $rows.Add($row)
+                  }
+                  Assert-Cc0bPredicate ($rows.Count -eq $count) 'closed-ace-count'
+                  $script:aceOrdinal=-1
+                  $after=Get-Cc0bStamp $path $true ([int]$attr.attributes)
+                  Assert-Cc0bPredicate (Test-Cc0bStampEqual $before $after) 'acl-stamp-repeat'
+                  $out=[ordered]@{body=$body;stamp=$before;owner=$ownerClass;protected=[bool]$acl.AreAccessRulesProtected;
+                      rows=$rows.ToArray();firstHold=$firstHold;outside=$outside;subset=$subset;special=$special}
+                  $transferred=$true
+                  return $out
+              }finally{
+                  if(!$transferred -and $null -ne $body){[Array]::Clear($body,0,$body.Length)}
+              }
+          }
+          try {
+              Assert-Cc0bPredicate ($IsWindows -and $PSVersionTable.PSEdition -ceq 'Core' -and [Environment]::Is64BitProcess -and
+                  [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -eq [Runtime.InteropServices.Architecture]::X64 -and
+                  $ExecutionContext.SessionState.LanguageMode.ToString() -ceq 'FullLanguage' -and
+                  $env:GITHUB_REPOSITORY -ceq 'strmt7/FlitzZip' -and $env:GITHUB_REF -ceq 'refs/heads/main' -and
+                  $env:GITHUB_EVENT_NAME -ceq 'push' -and $env:GITHUB_ACTOR -ceq 'strmt7' -and
+                  $env:GITHUB_TRIGGERING_ACTOR -ceq 'strmt7' -and $env:GITHUB_RUN_ATTEMPT -ceq '1' -and
+                  $env:REPOSITORY_PRIVATE -ceq 'false' -and $env:PUSH_FORCED -ceq 'false' -and
+                  $env:PUSH_DELETED -ceq 'false' -and $env:PUSH_BEFORE -ceq '3c08f255f45721a6c42955ed12dbb1b6e16245d9' -and
+                  $env:PUSH_AFTER -ceq $env:GITHUB_SHA -and
+                  $env:GITHUB_SHA -cmatch '\A[0-9a-f]{40}\z' -and $env:GITHUB_WORKFLOW_SHA -ceq $env:GITHUB_SHA -and
+                  $env:GITHUB_RUN_ID -cmatch '\A[0-9]{1,20}\z' -and
+                  $env:RUNNER_ARCH -ceq 'X64' -and $env:RUNNER_OS -ceq 'Windows' -and
+                  $env:RUNNER_ENVIRONMENT -ceq 'github-hosted' -and $env:GITHUB_WORKFLOW_REF -ceq
+                  ('strmt7/FlitzZip/.github/workflows/'+
+                      'wim-original-only-cpp-cc0b-root-acl.yml@refs/heads/main')) 'owner-main-context'
+              $script:phase='image'
+              Assert-Cc0bPredicate ($env:ImageVersion -ceq '20261213.340.1' -and $env:ImageOS -ceq 'win25-vs2026' -and
+                  [Environment]::OSVersion.Version.Build -eq 26100) 'fixed-image'
+              $script:phase='host'
+              $psRoot='C:\Program Files\PowerShell\7'
+              Assert-Cc0bPredicate ($PSVersionTable.PSVersion.ToString() -ceq '7.6.11' -and
+                  [string]::Equals($PSHOME,$psRoot,[StringComparison]::OrdinalIgnoreCase) -and
+                  [string]::Equals([Environment]::ProcessPath,$psRoot+'\pwsh.exe',[StringComparison]::OrdinalIgnoreCase) -and
+                  [string]::Equals([System.Management.Automation.PSObject].Assembly.Location,
+                      $psRoot+'\System.Management.Automation.dll',[StringComparison]::OrdinalIgnoreCase)) 'nominal-host-path'
+              $script:phase='volume'
+              $c=[IO.DriveInfo]::new('C:\')
+              Assert-Cc0bPredicate ($c.IsReady -and $c.DriveType -eq [IO.DriveType]::Fixed -and
+                  $c.DriveFormat -cin @('NTFS','ReFS')) 'fixed-volume'
+              $script:phase='pure-controls'
+              Invoke-Cc0bRootControl
+              $script:phase='root-read'
+              $script:pass=1
+              $first=Get-Cc0bRootObservation
+              $script:pass=2
+              $second=Get-Cc0bRootObservation
+              $script:phase='root-repeat'
+              Assert-Cc0bPredicate ((Test-Cc0bStampEqual $first.stamp $second.stamp) -and $first.owner -ceq $second.owner -and
+                  $first.protected -eq $second.protected -and $first.rows.Count -eq $second.rows.Count -and
+                  $first.firstHold -eq $second.firstHold -and $first.outside -eq $second.outside -and
+                  $first.subset -eq $second.subset -and $first.special -eq $second.special -and
+                  (Test-Cc0bRootBytesEqual $first.body $second.body)) 'root-exact-repeat'
+              for($i=0;$i -lt $first.rows.Count;$i++){
+                  $script:aceOrdinal=$i
+                  Assert-Cc0bPredicate (Test-Cc0bRootRowEqual $first.rows[$i] $second.rows[$i]) 'root-row-repeat'
+              }
+              $script:aceOrdinal=-1
+              $script:phase='receipt'
+              $sha=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([byte[]]$first.body)).ToLowerInvariant()
+              Assert-Cc0bPredicate ($sha -cmatch '\A[0-9a-f]{64}\z') 'receipt-sha'
+              $lines=[Collections.Generic.List[string]]::new(129)
+              foreach($row in $first.rows){
+                  $line='FLITZ_A2_CPP_ROOT_ACL ACE ordinal='+(Format-Cc0bNumber $row.ordinal)+
+                      ' qualifier='+$row.qualifier+' sid_class='+$row.sidClass+
+                      ' flags='+(Format-Cc0bNumber $row.flags)+' mask_u32='+(Format-Cc0bNumber $row.mask)+
+                      ' mutating_subset='+(Format-Cc0bNumber $row.subset)+
+                      ' old_strict='+$(if($row.strict){'PASS'}else{'HOLD'})+
+                      ' add_sibling_shape='+$(if($row.addSiblingShape){'YES'}else{'NO'})
+                  Assert-Cc0bPredicate ($line.Length -le 384 -and $line -cmatch '\A[ -~]+\z') 'receipt-ace-line'
+                  $lines.Add($line)
+              }
+              $strict=if($first.firstHold -eq -1){'NOMINAL_PASS'}else{'HOLD'}
+              $line='FLITZ_A2_CPP_ROOT_ACL RESULT state=ROOT_NOMINAL_ACL_REPEAT root=FIXED_C_VOLUME owner='+$first.owner+
+                  ' acl_bytes='+(Format-Cc0bNumber $first.body.Length)+' acl_sha256='+$sha+
+                  ' ace_count='+(Format-Cc0bNumber $first.rows.Count)+' old_strict='+$strict+
+                  ' first_hold='+(Format-Cc0bNumber $first.firstHold)+' outside_allow_count='+(Format-Cc0bNumber $first.outside)+
+                  ' mutating_subset_or='+(Format-Cc0bNumber $first.subset)+' add_sibling_shapes='+(Format-Cc0bNumber $first.special)+
+                  ' attrs='+(Format-Cc0bNumber $first.stamp.attributes)+' protected='+$(if($first.protected){'YES'}else{'NO'})+
+                  ' controls=8/4/7/9/6/6/5 repeat=YES fileId=UNASSESSED effective_access=UNASSESSED'+
+                  ' body=NO child=NO compiler=NO loader=NO'+
+                  ' rights=UNASSESSED authority=NO successor=NO'
+              Assert-Cc0bPredicate ($line.Length -le 768 -and $line -cmatch '\A[ -~]+\z') 'receipt-summary'
+              $lines.Add($line)
+              $result=[string]::Join([char]10,$lines.ToArray())
+              Assert-Cc0bPredicate ($lines.Count -eq $first.rows.Count+1 -and $result.Length -le 65536) 'receipt-cap'
+              $outcome=0
+          }catch{
+              $result='FLITZ_A2_CPP_ROOT_ACL HOLD phase='+$script:phase+' predicate='+$script:predicate+
+                  ' pass='+(Format-Cc0bNumber $script:pass)+' ace='+(Format-Cc0bNumber $script:aceOrdinal)+
+                  ' body=NO child=NO compiler=NO loader=NO rights=UNASSESSED authority=NO successor=NO'
+              $outcome=78
+          }finally{
+              try{if($null -ne $second){[Array]::Clear($second.body,0,$second.body.Length)}}catch{$clearKnown=$false}
+              try{if($null -ne $first){[Array]::Clear($first.body,0,$first.body.Length)}}catch{$clearKnown=$false}
+              try{
+                  if($hadPriorAutoload){$PSModuleAutoLoadingPreference=$priorAutoloadValue}
+                  else{$ExecutionContext.SessionState.PSVariable.Remove('PSModuleAutoLoadingPreference')}
+              }catch{$restoreKnown=$false}
+          }
+          if(!$restoreKnown -or !$clearKnown){
+              $result='FLITZ_A2_CPP_ROOT_ACL HOLD phase=retirement predicate=unknown-clear-or-restore pass=0 ace=-1'+
+                  ' body=NO child=NO compiler=NO loader=NO rights=UNASSESSED authority=NO successor=NO'
+              $outcome=78
+          }
+          [Console]::WriteLine($result)
+          if($outcome -ne 0){exit 78}
