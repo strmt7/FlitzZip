@@ -40,8 +40,8 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
-            const { resolveConfig } = require('./.github/openvas/resolve_config.cjs');
-            await resolveConfig(core);
+            const { resolveScanConfig } = require('./.github/openvas/resolve_config.cjs');
+            await resolveScanConfig(core);
       - name: Setup Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -85,16 +85,18 @@ jobs:
         run: |
           set -euo pipefail
           python .github/openvas/enforce_gate.py reports/openvas/openvas-summary.json
-      - name: Authenticate and upload OpenVAS SARIF to Vulnetix
+      - name: Hold retired live supplier upload
         if: ${{ !cancelled() && steps.scan.conclusion == 'success' }}
-        uses: Vulnetix/cli@397ab8905b860c351d75a8fea222de8413989fbc # v4.24.6
-        with:
-          org-id: ${{ steps.config.outputs.vulnetix_org_id }}
-          api-key: ${{ steps.config.outputs.vulnetix_api_key }}
-          version: "4.24.6"
-          verify-provenance: "true"
-          task: upload
-          upload-file: reports/openvas/openvas-report.sarif
+        # Prior audited action: Vulnetix/cli@397ab8905b860c351d75a8fea222de8413989fbc (v4.24.6).
+        # Prior interface: org-id, api-key, version 4.24.6, verify-provenance true, task upload.
+        # Prior upload-file: reports/openvas/openvas-report.sarif.
+        # A scan-only broker must not provide retired supplier credentials.
+        # Retain this mandatory failure until exact supplier provenance and zero-fee rights qualify.
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s\n' 'FLITZ_VULNETIX_LIVE state=HOLD reason=retired-publisher-release legacy_version=4.24.6 supplier_execution=NO service_request=NO supplier_credential_consumption=NO successor=NO'
+          exit 78
       - name: Upload OpenVAS artifact
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
