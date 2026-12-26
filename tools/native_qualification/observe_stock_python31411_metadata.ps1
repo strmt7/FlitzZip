@@ -24,6 +24,10 @@ $script:State = [ordered]@{
     phase = 'fixed-run'
     predicate = $null
     pendingOrdinal = -1
+    pendingRelativeRole = $null
+    pendingAttributes = $null
+    pendingForbiddenMask = $null
+    pendingWouldExcludeDirectory = $null
     image = '20261213.340.1'
     stockRoot = $Root
     metadataOnly = $true
@@ -254,13 +258,24 @@ function Get-CensusTraversal([bool]$Repeat, $Previous) {
         # Incremental enumerator; only finite selected branches are visited.
         foreach ($Path in [IO.Directory]::EnumerateFileSystemEntries($Pending.path)) {
             Assert-CensusPredicate (++$Entries -le $EntryCap) 'bounded selected entry count'
+            $script:State.pendingOrdinal = $Entries - 1
+            $script:State.pendingRelativeRole = $null
+            $script:State.pendingAttributes = $null
+            $script:State.pendingForbiddenMask = $null
+            $script:State.pendingWouldExcludeDirectory = $null
             $Name = [IO.Path]::GetFileName($Path)
             Assert-CensusName $Name
             $Role = if ($Pending.role.Length -eq 0) { $Name } else { $Pending.role + '/' + $Name }
             Assert-CensusPredicate ($Role.Length -le 1024 -and $Seen.Add($Role) -and $Path -ceq [IO.Path]::Combine($Pending.path, $Name)) 'exact unique selected role'
-            $script:State.pendingOrdinal = $Entries - 1
+            $script:State.pendingRelativeRole = $Role
             Assert-CensusAncestor $Pending.path
             $Attributes = [IO.File]::GetAttributes($Path)
+            # Diagnostic of the same ordinary attribute predicate only.
+            # A would-be excluded directory is NOT exempted from this gate.
+            $script:State.pendingAttributes = [int]$Attributes
+            $script:State.pendingForbiddenMask = [int]$Attributes -band $RejectAttributes
+            $script:State.pendingWouldExcludeDirectory = (($Attributes -band [IO.FileAttributes]::Directory) -ne 0) -and (
+                ($Pending.depth -eq 0 -and $Name -cnotin @('Lib', 'DLLs')) -or $Role -ceq 'Lib/site-packages')
             Assert-CensusPredicate (([int]$Attributes -band $RejectAttributes) -eq 0) 'ordinary selected entry attributes'
             if (($Attributes -band [IO.FileAttributes]::Directory) -ne 0) {
                 $Skip = ($Pending.depth -eq 0 -and $Name -cnotin @('Lib', 'DLLs')) -or $Role -ceq 'Lib/site-packages'
@@ -368,6 +383,10 @@ try {
     $ConfigAfter = @($ConfigPaths | ForEach-Object { Get-CensusPathPresence $_ })
     Assert-CensusPredicate ((Convert-CensusJson $Config) -ceq (Convert-CensusJson $ConfigAfter) -and $Drive.IsReady -and $Drive.DriveType -eq [IO.DriveType]::Fixed) 'fixed root configuration repeat'
     $script:State.pendingOrdinal = -1
+    $script:State.pendingRelativeRole = $null
+    $script:State.pendingAttributes = $null
+    $script:State.pendingForbiddenMask = $null
+    $script:State.pendingWouldExcludeDirectory = $null
     $script:State.phase = 'closed-selected-metadata'
     $Receipt = [ordered]@{
         schema = 1
@@ -396,7 +415,7 @@ try {
     $script:State.receiptParts = [int][Math]::Ceiling($Encoded.Length / 8192.0)
     for ($Offset = 0; $Offset -lt $Encoded.Length; $Offset += 8192) {
         $Length = [Math]::Min(8192, $Encoded.Length - $Offset)
-        [Console]::WriteLine(('PYTHON_STOCK_METADATA_PART ' + ($Offset / 8192) + ' ' + [Convert]::ToBase64String($Encoded, $Offset, $Length)))
+        ('PYTHON_STOCK_METADATA_PART ' + ($Offset / 8192) + ' ' + [Convert]::ToBase64String($Encoded, $Offset, $Length))
     }
     if ($null -ne $script:FirstUnprotected) {
         $script:State.predicate = 'selected ordinary stock ACL not admitted'
@@ -411,5 +430,5 @@ try {
 catch {
     if ($null -eq $script:State.predicate) { $script:State.predicate = 'stock metadata operation refused' }
 }
-[Console]::WriteLine(('PYTHON_STOCK_METADATA_RESULT ' + (Convert-CensusJson $script:State)))
+('PYTHON_STOCK_METADATA_RESULT ' + (Convert-CensusJson $script:State))
 if ($script:State.status -cne 'OBSERVED_PROTECTED_PYTHON_STOCK_METADATA_ONLY') { throw [InvalidOperationException]::new('fixed stock Python metadata HOLD') }
