@@ -49,6 +49,9 @@ jobs:
         run: |
           Microsoft.PowerShell.Core\Set-StrictMode -Version Latest
           $ErrorActionPreference = 'Stop'
+          $priorAutoloadVariable=$ExecutionContext.SessionState.PSVariable.Get('PSModuleAutoLoadingPreference')
+          $hadPriorAutoload=$null -ne $priorAutoloadVariable
+          $priorAutoloadValue=if($hadPriorAutoload){$priorAutoloadVariable.Value}else{$null}
           $PSModuleAutoLoadingPreference = 'None'
           function Assert-ParserGate([bool]$Condition) {
               if (!$Condition) { throw [InvalidOperationException]::new('fixed hosted parser gate HOLD') }
@@ -281,6 +284,13 @@ jobs:
                       }
                   }catch{$postFailure=$true}
                   finally{$engineStream.Dispose()}
+              }
+              # Restore exactly the previous script preference only after all held repeats.
+              # The standard Actions PowerShell epilogue uses its own stock Test-Path.
+              if($hadPriorAutoload){
+                  $PSModuleAutoLoadingPreference=$priorAutoloadValue
+              }else{
+                  $ExecutionContext.SessionState.PSVariable.Remove('PSModuleAutoLoadingPreference')
               }
               if($postFailure){throw [InvalidOperationException]::new('fixed stock Cabinet metadata post-identity HOLD')}
           }
