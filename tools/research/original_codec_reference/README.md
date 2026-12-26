@@ -81,3 +81,33 @@ This reference is not included in the existing standalone project's four
 CMake/CTest default targets or its pinned workflow; no product archive method,
 GPU backend, format, default dispatch, installation, or release changes are
 introduced. The existing serial inverse and historical experiments are retained.
+
+## GPU-shaped LF inverse CPU model (research only)
+
+`tile_rank_order.hpp` retains the earlier original deterministic 16-bin stable
+rank-sort reference. `lf_gpu_shape.hpp` and `lf_gpu_shape_tests.cpp` add a separate
+bounded staged CPU implementation of the LF inverse: stable tile rank and
+histogram, exclusive bin prefixes and checked bases, exact original LF
+permutation, two immutable pointer-jump buffers with per-row sticky status,
+independently revalidated original LF distance recurrence, and a stable five-pass
+rank sort before disjoint ownership and gather. Both tile widths (128 and 256)
+produce identical accepted bytes to the existing CPU reference; malformed
+input and staged state are refused rather than publishing partial output.
+
+The exactly formatted sources and current published scalar/block-sort donors
+passed a fresh GCC C++23 strict-warning and ASan/UBSan direct regression: six
+successful compile, link and run commands, with all five source roles in each
+project dependency list and identical typed output. Each profile checked 19,686
+original cases, 726 arbitrary accepted and 3,286 arbitrary refused cases, 12
+boundary cases, 32 geometry, 26 grid, 34 jump-fault and 26 ownership controls
+across both widths. Maximum 65,537 rows and 16 jump rounds give 1,048,592 row
+updates. The maximum named LF model buffers are 4,205,628 and 3,678,268 bytes
+for widths 128 and 256 respectively, excluding the separate sorter workspace,
+host transfer buffers and physical allocation. LeakSanitizer was outside this
+regression. These are bounded CPU proof/model counts, not GPU execution, device
+memory, timing, compression-ratio or product-performance measurements.
+
+This standalone research source is not part of the existing four CMake/CTest
+default targets or pinned workflow. No product format, archive method, default
+dispatch, installation, release or third-party dependency is changed. The prior
+scalar LF reference remains independently available.
