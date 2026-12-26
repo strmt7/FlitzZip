@@ -86,6 +86,19 @@ DIRECT_PREDICATE = "not-entered"
 DIRECT_RETIREMENT = "NOT_ESTABLISHED"
 CHILD_STDERR_DIAGNOSTIC = None
 CHILD_FD_PREDICATE = "not-entered"
+CHILD_FD_ROSTER_CLASS = "UNASSESSED"
+CHILD_FD_ROSTER_CLASSES = frozenset(
+    {
+        "UNASSESSED",
+        "DUPLICATE_ENTRY",
+        "CAP_SHAPE_UNKNOWN",
+        "CAP_QUERY_UNKNOWN",
+        "CAP_ALL_EXTRAS_CLOSED",
+        "CAP_ONE_LIVE_CLOEXEC",
+        "CAP_ONE_LIVE_INHERITABLE",
+        "CAP_BOTH_LIVE",
+    }
+)
 CHILD_FD_PREDICATES = frozenset(
     {
         "not-entered",
@@ -375,6 +388,66 @@ def constrain_child():
         resource.setrlimit(role, (limit, limit))
 
 
+def classify_fd_overflow(found, extra):
+    # The original cap refusal is already determined. Only the exact own
+    # stdio plus two observed extra entries may receive a query after the
+    # scandir iterator is closed. No FD number, target, flag or count escapes.
+    if len(found) != 4 or extra in found:
+        return "CAP_SHAPE_UNKNOWN"
+    observed = found | {extra}
+    stdio = {"0", "1", "2"}
+    if not stdio <= observed:
+        return "CAP_SHAPE_UNKNOWN"
+    extras = observed - stdio
+    if len(extras) != 2 or not all(re.fullmatch(r"[3-9]|[1-9][0-9]+", name) for name in extras):
+        return "CAP_SHAPE_UNKNOWN"
+    states = []
+    for name in sorted(extras):
+        try:
+            flags = fcntl.fcntl(int(name), fcntl.F_GETFD)
+        except OSError as error:
+            if error.errno != errno.EBADF:
+                return "CAP_QUERY_UNKNOWN"
+            states.append("CLOSED")
+        except Exception:
+            return "CAP_QUERY_UNKNOWN"
+        else:
+            if flags == 0:
+                states.append("INHERITABLE")
+            elif flags == fcntl.FD_CLOEXEC:
+                states.append("CLOEXEC")
+            else:
+                return "CAP_QUERY_UNKNOWN"
+    if states == ["CLOSED", "CLOSED"]:
+        return "CAP_ALL_EXTRAS_CLOSED"
+    if "CLOSED" not in states:
+        return "CAP_BOTH_LIVE"
+    if "CLOEXEC" in states:
+        return "CAP_ONE_LIVE_CLOEXEC"
+    return "CAP_ONE_LIVE_INHERITABLE"
+
+
+def scan_fd_roster():
+    global CHILD_FD_ROSTER_CLASS
+    found = set()
+    overflow = None
+    with os.scandir(Path("/proc/self/fd")) as iterator:
+        for entry in iterator:
+            if len(found) >= 4:
+                # This same fifth observation failed the original cap guard.
+                # Do not add it or iterate any further.
+                overflow = entry.name
+                break
+            if entry.name in found:
+                CHILD_FD_ROSTER_CLASS = "DUPLICATE_ENTRY"
+                raise Hold()
+            found.add(entry.name)
+    if overflow is not None:
+        CHILD_FD_ROSTER_CLASS = classify_fd_overflow(found, overflow)
+        raise Hold()
+    return found
+
+
 def close_fd_roster():
     global CHILD_FD_PREDICATE
     limit_labels = {
@@ -390,7 +463,7 @@ def close_fd_roster():
     # The iterator may transiently open its own descriptor. It must be gone
     # after iteration. No enumeration of any other process or raw FD target.
     CHILD_FD_PREDICATE = "fd-roster-scan"
-    found = bounded_names(Path("/proc/self/fd"), 4)
+    found = scan_fd_roster()
     CHILD_FD_PREDICATE = "fd-roster-required"
     need({"0", "1", "2"} <= found)
     for name in found - {"0", "1", "2"}:
@@ -1081,6 +1154,12 @@ def parent(stage, expected_size, expected_sha, root, workspace):
         if result.get("phase") == "single-thread-fds":
             expected_keys.add("child_fd_predicate")
             need(type(result.get("child_fd_predicate")) is str and result["child_fd_predicate"] in CHILD_FD_PREDICATES)
+            if result["child_fd_predicate"] == "fd-roster-scan":
+                expected_keys.add("child_fd_roster_class")
+                need(
+                    type(result.get("child_fd_roster_class")) is str
+                    and result["child_fd_roster_class"] in CHILD_FD_ROSTER_CLASSES
+                )
         need(set(result) == expected_keys and result["schema"] == SCHEMA)
         need(result["state"] == "HOLD" and type(result["phase"]) is str and result["phase"] in PHASES)
         need(type(result["reason"]) is str and result["reason"] in REASONS)
@@ -1148,6 +1227,10 @@ if __name__ == "__main__":
         # predicate labels. Every prior success schema is unchanged.
         if PHASE == "single-thread-fds":
             row["child_fd_predicate"] = CHILD_FD_PREDICATE if CHILD_FD_PREDICATE in CHILD_FD_PREDICATES else "unknown"
+            if CHILD_FD_PREDICATE == "fd-roster-scan":
+                row["child_fd_roster_class"] = (
+                    CHILD_FD_ROSTER_CLASS if CHILD_FD_ROSTER_CLASS in CHILD_FD_ROSTER_CLASSES else "UNASSESSED"
+                )
         if PHASE == "direct":
             row["direct_predicate"] = DIRECT_PREDICATE if DIRECT_PREDICATE in DIRECT_PREDICATES else "unknown"
             row["direct_retirement"] = DIRECT_RETIREMENT if DIRECT_RETIREMENT in DIRECT_RETIREMENTS else "UNKNOWN"
