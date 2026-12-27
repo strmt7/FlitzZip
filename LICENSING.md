@@ -1046,3 +1046,17 @@ published interface/format facts and all third-party rights remain unaffected. T
 research relation and authored fixtures do not change the active reader, defaults,
 CMake, installed dependencies or historical format support; they establish no security
 application, native restore, signing, distribution, Store or commercial authority.
+
+### Bounded existing Gitleaks report observation (original-only contribution)
+
+Only newly authored, copyrightable original expression owned by Efstratios Mitridis in
+`tools/gitleaks_report_observation.py`, `tools/test_gitleaks_report_observation.py`
+and the new bounded private report-observation steps in
+`.github/workflows/security-code-scanning.yml` is designated under
+`LICENSES/Flitz-Noncommercial-1.0.txt`, to the extent the project owner holds
+the applicable rights. Earlier and reused expression, third-party scanner
+implementation/report format, original notices, independent grants, operating
+system and hosted-image rights remain unaffected. The observed report count
+is not a finding disposition, complete scan, secret-validity determination,
+supplier or commercial distribution authority. Existing scanner exits, scope,
+review and reporting gates remain unchanged.
