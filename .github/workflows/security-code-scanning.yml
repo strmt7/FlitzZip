@@ -510,7 +510,7 @@ jobs:
           github.actor == 'strmt7' &&
           github.triggering_actor == 'strmt7' &&
           github.ref == 'refs/heads/main' &&
-          github.event.before == '97c836e90751f4f5c6c2333604c3e581ec6eac98' &&
+          github.event.before == 'b5a4e267df74b8ea4e8b3890c81b518250ccabef' &&
           github.event.after == github.sha
         shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
         env:
@@ -545,7 +545,7 @@ jobs:
              "${GITHUB_WORKFLOW_REF:-}" == "$expected_workflow" &&
              "${ImageOS:-}" == ubuntu26 && "${ImageVersion:-}" == 20261214.36.1 &&
              "${EXPECTED_MAIN:-}" =~ ^[0-9a-f]{40}$ && "$EXPECTED_MAIN" != 0000000000000000000000000000000000000000 &&
-             "${EXPECTED_PARENT:-}" == 97c836e90751f4f5c6c2333604c3e581ec6eac98 &&
+             "${EXPECTED_PARENT:-}" == b5a4e267df74b8ea4e8b3890c81b518250ccabef &&
              "${GITHUB_SHA:-}" == "$EXPECTED_MAIN" && "${GITHUB_WORKFLOW_SHA:-}" == "$EXPECTED_MAIN" ]] ||
             hold provider
           [[ -f /usr/bin/gnustat && ! -L /usr/bin/gnustat && -x /usr/bin/gnustat ]] || hold stock-bootstrap-type
@@ -782,7 +782,7 @@ jobs:
           github.actor == 'strmt7' &&
           github.triggering_actor == 'strmt7' &&
           github.ref == 'refs/heads/main' &&
-          github.event.before == '97c836e90751f4f5c6c2333604c3e581ec6eac98' &&
+          github.event.before == 'b5a4e267df74b8ea4e8b3890c81b518250ccabef' &&
           github.event.after == github.sha
         shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
         env:
@@ -1200,7 +1200,7 @@ jobs:
              "${GITHUB_WORKFLOW_REF:-}" == "$expected_workflow" &&
              "${ImageOS:-}" == ubuntu26 && "${ImageVersion:-}" == 20261214.36.1 &&
              "${EXPECTED_MAIN:-}" =~ ^[0-9a-f]{40}$ && "$EXPECTED_MAIN" != 0000000000000000000000000000000000000000 &&
-             "${EXPECTED_PARENT:-}" == 97c836e90751f4f5c6c2333604c3e581ec6eac98 &&
+             "${EXPECTED_PARENT:-}" == b5a4e267df74b8ea4e8b3890c81b518250ccabef &&
              "${GITHUB_SHA:-}" == "$EXPECTED_MAIN" && "${GITHUB_WORKFLOW_SHA:-}" == "$EXPECTED_MAIN" ]] ||
             hold provider
           [[ -f /usr/bin/gnustat && ! -L /usr/bin/gnustat && -x /usr/bin/gnustat ]] || hold stock-bootstrap-type
@@ -1327,7 +1327,7 @@ jobs:
           github.actor == 'strmt7' &&
           github.triggering_actor == 'strmt7' &&
           github.ref == 'refs/heads/main' &&
-          github.event.before == '97c836e90751f4f5c6c2333604c3e581ec6eac98' &&
+          github.event.before == 'b5a4e267df74b8ea4e8b3890c81b518250ccabef' &&
           github.event.after == github.sha
         shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
         env:
@@ -1364,7 +1364,7 @@ jobs:
              "${GITHUB_WORKFLOW_REF:-}" == "$expected_workflow" &&
              "${ImageOS:-}" == ubuntu26 && "${ImageVersion:-}" == 20261214.36.1 &&
              "${EXPECTED_MAIN:-}" =~ ^[0-9a-f]{40}$ && "$EXPECTED_MAIN" != 0000000000000000000000000000000000000000 &&
-             "${EXPECTED_PARENT:-}" == 97c836e90751f4f5c6c2333604c3e581ec6eac98 &&
+             "${EXPECTED_PARENT:-}" == b5a4e267df74b8ea4e8b3890c81b518250ccabef &&
              "${GITHUB_SHA:-}" == "$EXPECTED_MAIN" && "${GITHUB_WORKFLOW_SHA:-}" == "$EXPECTED_MAIN" ]] ||
             hold provider
           [[ -f /usr/bin/gnustat && ! -L /usr/bin/gnustat && -x /usr/bin/gnustat ]] || hold stock-bootstrap-type
