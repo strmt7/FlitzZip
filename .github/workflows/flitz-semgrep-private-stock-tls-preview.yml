@@ -26,7 +26,7 @@ jobs:
       github.event.created == false &&
       github.event.deleted == false &&
       github.event.forced == false &&
-      github.event.before == '636e47fa53a387a1a60e331b1494170aba74f310' &&
+      github.event.before == 'e7002f9b11d2e089ea1912a0effe65a0f256f674' &&
       github.event.after == github.sha
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -739,7 +739,7 @@ jobs:
 
             MIB = 1024**2
             PYTHON = Path("/usr/bin/python3.14")
-            PYTHON_PIN = (7468968, "be9a2a5aeda8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd")
+            PYTHON_PIN = (7468968, "be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd")
             BASE = Path("/home/runner/work/_temp")
             SOURCE_PIN = (26231, "c4d84993a057a6fad1b85813f4e518dba03e5bf24dafe85378b17e4ffd3065b4")
             SOURCE_NAME = "source.py"
@@ -759,35 +759,6 @@ jobs:
             WALL_SECONDS = 150
             RETIRE_SECONDS = 5
             WAIT_FLAGS = os.WEXITED | os.WNOHANG | os.WNOWAIT
-            STOCK_DIAG_PHASE = "NOT_ENTERED"
-            STOCK_DIAG_ORDINAL = -1
-            STOCK_DIAG_OBS = None
-            STOCK_DIAG_MAX = 16 * MIB
-            STOCK_DIAG_LABELS = frozenset({
-                "NOT_ENTERED", "CHAIN_LSTAT", "CHAIN_TYPE", "CHAIN_MODE", "CHAIN_LINK",
-                "CHAIN_OWNER", "CHAIN_RESOLVE", "CHAIN_EXEC", "CHAIN_WRITE",
-                "FILE_LSTAT", "FILE_TYPE", "FILE_OWNER", "FILE_LINK", "FILE_MODE",
-                "FILE_EXEC", "FILE_WRITE", "FILE_RESOLVE", "FILE_BOUND", "FILE_OPEN",
-                "FD_FLAGS", "FD_STAMP_BEFORE", "BODY_DEADLINE", "BODY_READ", "BODY_EOF",
-                "FD_STAMP_AFTER", "NAME_REPEAT", "CHAIN_REPEAT", "BODY_REPEAT",
-                "FILE_EXTENT", "FILE_SHA256", "ORIGINAL_READ", "ORIGINAL_REPEAT",
-                "CLOSE_UNKNOWN", "COMPLETE",
-            })
-
-
-            def stock_focus(label, ordinal=-1):
-                global STOCK_DIAG_PHASE, STOCK_DIAG_ORDINAL
-                need(label in STOCK_DIAG_LABELS and type(ordinal) is int and -1 <= ordinal <= 2)
-                STOCK_DIAG_PHASE, STOCK_DIAG_ORDINAL = label, ordinal
-
-
-            def stock_report():
-                return {
-                    "conjunct": STOCK_DIAG_PHASE if STOCK_DIAG_PHASE in STOCK_DIAG_LABELS else "NOT_ENTERED",
-                    "ordinal": STOCK_DIAG_ORDINAL if type(STOCK_DIAG_ORDINAL) is int
-                               and -1 <= STOCK_DIAG_ORDINAL <= 2 else -1,
-                    "observed": STOCK_DIAG_OBS,
-                }
             class Hold(ValueError):
                 """Fixed refusal; never carry caller text."""
 
@@ -935,112 +906,22 @@ jobs:
                 return bytes(body)
 
 
-            def stock_chain():
-                # Exact original chain(PYTHON.parent, False), split only for a finite
-                # first conjunct/ordinal. No substitutable path argument.
-                result = []
-                for ordinal, item in enumerate(reversed((PYTHON.parent, *PYTHON.parent.parents))):
-                    stock_focus("CHAIN_LSTAT", ordinal)
-                    st = item.lstat()
-                    stock_focus("CHAIN_TYPE", ordinal)
-                    need(stat.S_ISDIR(st.st_mode))
-                    stock_focus("CHAIN_MODE", ordinal)
-                    need(not st.st_mode & 0o7022)
-                    stock_focus("CHAIN_LINK", ordinal)
-                    need(st.st_nlink >= 1)
-                    stock_focus("CHAIN_OWNER", ordinal)
-                    need((st.st_uid, st.st_gid) == (0, 0))
-                    stock_focus("CHAIN_RESOLVE", ordinal)
-                    need(item.resolve(strict=True) == item)
-                    stock_focus("CHAIN_EXEC", ordinal)
-                    need(os.access(item, os.X_OK, effective_ids=True))
-                    stock_focus("CHAIN_WRITE", ordinal)
-                    need(not os.access(item, os.W_OK, effective_ids=True))
-                    result.append((item, mark(st)[:5]))
-                return tuple(result)
-
-
-            def stock_digest_pass(fd, stamp, parents, deadline):
-                stock_focus("FD_STAMP_BEFORE")
-                need(mark(os.fstat(fd)) == stamp)
-                digest = hashlib.sha256()
-                offset = 0
-                while offset < stamp[6]:
-                    stock_focus("BODY_DEADLINE")
-                    need(time.monotonic() < deadline)
-                    stock_focus("BODY_READ")
-                    block = os.pread(fd, min(65536, stamp[6] - offset), offset)
-                    need(type(block) is bytes and 0 < len(block) <= stamp[6] - offset)
-                    digest.update(block)
-                    offset += len(block)
-                stock_focus("BODY_EOF")
-                need(os.pread(fd, 1, offset) == b"")
-                stock_focus("FD_STAMP_AFTER")
-                need(mark(os.fstat(fd)) == stamp)
-                stock_focus("NAME_REPEAT")
-                need(mark(PYTHON.lstat()) == stamp)
-                repeated = stock_chain()
-                stock_focus("CHAIN_REPEAT")
-                need(repeated == parents)
-                return digest.hexdigest()
-
-
             def stock_python(deadline):
-                global STOCK_DIAG_OBS
-                STOCK_DIAG_OBS = None
-                parents = stock_chain()
-                stock_focus("FILE_LSTAT")
+                parents = chain(PYTHON.parent, False)
                 stamp = mark(PYTHON.lstat())
-                stock_focus("FILE_TYPE")
-                need(stat.S_ISREG(stamp[2]))
-                stock_focus("FILE_OWNER")
-                need(stamp[3:5] == (0, 0))
-                stock_focus("FILE_LINK")
-                need(stamp[5] == 1)
-                stock_focus("FILE_MODE")
-                need(not stamp[2] & 0o7022)
-                stock_focus("FILE_EXEC")
-                need(stamp[2] & 0o111)
-                stock_focus("FILE_WRITE")
-                need(not os.access(PYTHON, os.W_OK, effective_ids=True))
-                stock_focus("FILE_RESOLVE")
-                need(PYTHON.resolve(strict=True) == PYTHON)
-                # Diagnostic scope only: same fixed safe role, never arbitrary body.
-                stock_focus("FILE_BOUND")
-                need(type(stamp[6]) is int and 0 < stamp[6] <= STOCK_DIAG_MAX)
-                stock_focus("FILE_OPEN")
+                need(
+                    stat.S_ISREG(stamp[2]) and stamp[3:5] == (0, 0) and stamp[5] == 1
+                    and not stamp[2] & 0o7022 and stamp[2] & 0o111 and not os.access(PYTHON, os.W_OK, effective_ids=True)
+                    and PYTHON.resolve(strict=True) == PYTHON and stamp[6] == PYTHON_PIN[0]
+                )
                 fd = os.open(PYTHON, READ)
-                observed = None
                 try:
-                    stock_focus("FD_FLAGS")
                     need(fcntl.fcntl(fd, fcntl.F_GETFD) == fcntl.FD_CLOEXEC)
-                    first = stock_digest_pass(fd, stamp, parents, deadline)
-                    second = stock_digest_pass(fd, stamp, parents, deadline)
-                    stock_focus("BODY_REPEAT")
-                    need(first == second)
-                    observed = {"bytes": stamp[6], "sha256": first, "repeat": True, "knownClose": True}
-                    # Original exact gate still mandatory; a mismatch cannot admit a child.
-                    stock_focus("FILE_EXTENT")
-                    need(stamp[6] == PYTHON_PIN[0])
-                    stock_focus("FILE_SHA256")
-                    need(first == PYTHON_PIN[1])
-                    # A later original verification failure must not emit an observation
-                    # that it contradicts. Mismatching old pin cases above retain the
-                    # completed two-pass diagnostic subject to known close.
-                    verified_observation = observed
-                    observed = None
-                    stock_focus("ORIGINAL_READ")
                     read_exact_fd(fd, stamp, PYTHON_PIN, deadline)
-                    stock_focus("ORIGINAL_REPEAT")
                     need(mark(PYTHON.lstat()) == stamp and chain(PYTHON.parent, False) == parents)
-                    observed = verified_observation
                 finally:
                     if not close_fd(fd):
-                        stock_focus("CLOSE_UNKNOWN")
                         raise CloseHold()
-                    if observed is not None:
-                        STOCK_DIAG_OBS = observed
-                stock_focus("COMPLETE")
                 return parents, stamp
 
 
@@ -1390,10 +1271,6 @@ jobs:
                     deadline = time.monotonic() + 30
                     phase = "stock-before"
                     stock = stock_python(deadline)
-                    # This one event is diagnostic-only even if the historical pin matches.
-                    # The exact prior source/direct path is not invoked here.
-                    phase = "stock-diagnostic-only"
-                    raise Hold()
                     phase = "source-before"
                     parents, stage_stamp, stamp, body = source_stage(path, owned, deadline)
                     phase = "direct"
@@ -1431,7 +1308,6 @@ jobs:
                     projection = {"state": "HOLD", "reason": "PARENT_HOLD", "successor": False}
                 receipt = {
                     "state": "STOCK_TAG_TLS_PREVIEW_ONLY" if ok else "HOLD", "phase": phase, "direct": transport,
-                    "stockDiagnostic": stock_report(),
                     "sourceRepeat": source_repeat, "stockRepeat": stock_repeat, "knownLocalClose": known_close,
                     "stockScope": "PROTECTED_PARENT_CP_BINARY_ONLY_CHILD_FULL_STOCK_SEPARATE",
                     "closeScope": "PARENT_OWNED_FDS_AND_FINAL_LOCAL_ROSTER", "inheritedClasses": inherited, "child": projection,
@@ -1461,7 +1337,7 @@ jobs:
           "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
           "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/flitz-semgrep-private-stock-tls-preview.yml@refs/heads/main &&
           "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
-          "$EXPECTED_PARENT" == 636e47fa53a387a1a60e331b1494170aba74f310 &&
+          "$EXPECTED_PARENT" == e7002f9b11d2e089ea1912a0effe65a0f256f674 &&
           "$EXPECTED_CREATED" == false && "$EXPECTED_DELETED" == false && "$EXPECTED_FORCED" == false &&
           "$EXPECTED_AFTER" == "$EXPECTED_MAIN" && "$EXPECTED_PUBLIC" == true &&
           "$RUNNER_TEMP" == /home/runner/work/_temp ]] || hold provider
@@ -1510,7 +1386,7 @@ jobs:
           readonly child parent
           source_digests(){
           piece_digest "$child" 26231 c4d84993a057a6fad1b85813f4e518dba03e5bf24dafe85378b17e4ffd3065b4
-          piece_digest "$parent" 27626 f6e35755665a6e2a9a7ab91dd5bec5494cfed55a7e8c4602376d9e0376679c5d
+          piece_digest "$parent" 22734 891c40028a4e2e07b5f1e81edd0dcf657ac5b1085960b8f21aab39cd386ffc38
           }
           source_digests
           stage=$(/usr/bin/gnumktemp -d "$RUNNER_TEMP/flitz-private-wheel-stock-XXXXXXXX") || hold private-stage
