@@ -2,7 +2,7 @@
 # Parent zero is dormant. A separately reviewed exact event must rebind the actual main parent.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$ExpectedParent = '5f8d60e838247cf215a01c49e49d0a8effd2a091'
+$ExpectedParent = '0000000000000000000000000000000000000000'
 
 $ClassicPhysicalSourceRoles = @(
     ,@('resources/licenses/store-candidate-license-notices.json',1715L,'258546f114cdab3edc3a1bbf9cc212514dad60d6f366e76debf59b8d2987fbbf')
@@ -30,7 +30,7 @@ $ClassicPhysicalSourceRoles = @(
     ,@('tools/flitzzip_msix.py',54137L,'378d264c6bc17373636bd28dfa3116774dac23232af03bbd16cdb698e5cecf56')
     ,@('tools/ci/flitzzip_original_store_stage_b.py',18997L,'51d8d985794e897aebdb8b55f5989a27975ff2bbdd71348e160422c651707b8c')
     ,@('tools/ci/flitzzip_original_store_stage_b_producers.py',8247L,'b2c14800f84b11db83b6c33b548770589a7d273199d69a77f020c79187402cf5')
-    ,@('tools/native_qualification/original_store_classic_zstd_source_receipt.ps1',64551L,'dfb319c308af48c35cd46b573655edbab486ca7e69775327c1a91d20f1f32099')
+    ,@('tools/native_qualification/original_store_classic_zstd_source_receipt.ps1',67038L,'79943616762875b5fb7f6fc7f81adcd85a958a8ee0ca2be33b46aed523a54ec5')
     ,@('tools/native_qualification/zstd_same_build_source_relation.json',57713L,'a931aa189978d08629559289cea8f1eb18cbe514e1f99470273573569cfd595d')
 )
 $ClassicPhysicalInputRoles = @(
@@ -796,8 +796,8 @@ function Get-CanonicalClassicSource([string]$Path,[string]$Role) {
             canonicalBytes=36392;canonicalSha='c08f20c91230d1fc065cb715718e87264fb175056036e343af690e8f94613716'}
     } elseif ($Role -ceq 'zstd') {
         [ordered]@{path='tools/native_qualification/original_store_classic_zstd_source_receipt.ps1'
-            rawBytes=64551;rawSha='dfb319c308af48c35cd46b573655edbab486ca7e69775327c1a91d20f1f32099'
-            canonicalBytes=63553;canonicalSha='fedf12865c6ddf948846400e0abb2cce815cf043c4a5b108aa60dd07d95a27bd'}
+            rawBytes=67038;rawSha='79943616762875b5fb7f6fc7f81adcd85a958a8ee0ca2be33b46aed523a54ec5'
+            canonicalBytes=66004;canonicalSha='684e55fd179a47bda395a5a3dcef8f69e5efea5b06a8e2310380b967f3f351e1'}
     } else { throw 'CLASSIC_SOURCE_ROLE' }
     $fixed=Get-FullPath $Path
     Assert-MetadataGate (Test-StockPath $fixed (Join-Path $Repo $pin.path))
