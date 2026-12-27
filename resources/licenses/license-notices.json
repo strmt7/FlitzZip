@@ -11,6 +11,11 @@
       "source": "third_party/miniz/LICENSE"
     },
     {
+      "title": "miniz component notices",
+      "group": "Other",
+      "source": "third_party/miniz/COMPONENT-NOTICES.txt"
+    },
+    {
       "title": "bzip2 1.0.8",
       "group": "Other",
       "source": "third_party/bzip2/LICENSE"
@@ -39,6 +44,11 @@
       "title": "Lhasa 0.6.0",
       "group": "Other",
       "source": "third_party/lhasa/COPYING.md"
+    },
+    {
+      "title": "Lhasa component notices",
+      "group": "Other",
+      "source": "third_party/lhasa/COMPONENT-NOTICES.txt"
     },
     {
       "title": "wimlib 1.14.5",

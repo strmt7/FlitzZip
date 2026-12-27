@@ -38,12 +38,14 @@ function Test-LicenseNoticeGeneration {
     $requiredTitles = @(
         "FlitzZip",
         "miniz 3.1.2",
+        "miniz component notices",
         "bzip2 1.0.8",
         "XZ Embedded",
         "LZMA SDK 26.06",
         $lz4Title,
         "Zstandard 1.5.7",
         "Lhasa 0.6.0",
+        "Lhasa component notices",
         "wimlib 1.14.5",
         "wimlib dual-license terms",
         "wimlib LGPL alternative",
@@ -58,6 +60,16 @@ function Test-LicenseNoticeGeneration {
     $lz4Notice = @($manifest.notices | Where-Object { $_.title -ceq $lz4Title })
     if ($lz4Notice.Count -ne 1 -or [string]$lz4Notice[0].source -cne 'third_party/lz4/LICENSE') {
         throw 'The imported LZ4 notice must uniquely identify its checked-in upstream license text.'
+    }
+    $componentNoticeSources = @(
+        @{ Title = 'miniz component notices'; Source = 'third_party/miniz/COMPONENT-NOTICES.txt' },
+        @{ Title = 'Lhasa component notices'; Source = 'third_party/lhasa/COMPONENT-NOTICES.txt' }
+    )
+    foreach ($componentNoticeSource in $componentNoticeSources) {
+        $componentNotice = @($manifest.notices | Where-Object { $_.title -ceq $componentNoticeSource.Title })
+        if ($componentNotice.Count -ne 1 -or [string]$componentNotice[0].source -cne $componentNoticeSource.Source) {
+            throw 'The component notice must uniquely identify its checked-in complete source notice text.'
+        }
     }
     $flitzZipNotice = @($manifest.notices | Where-Object { $_.title -eq "FlitzZip" } | Select-Object -First 1)
     if (-not $flitzZipNotice -or [string]$flitzZipNotice.source -ne "LICENSE") {
