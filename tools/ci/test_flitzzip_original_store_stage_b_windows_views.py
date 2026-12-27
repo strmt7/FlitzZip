@@ -67,7 +67,7 @@ def main() -> None:
     ):
         left = changed(named, **{field: value}) if side == "named" else named
         right = changed(held, **{field: value}) if side == "held" else held
-        refuse("PAIR", lambda: materialize.windows_relation(PATH, left, right, "PAIR"))
+        refuse("PAIR", lambda left=left, right=right: materialize.windows_relation(PATH, left, right, "PAIR"))
         count += 1
 
     def read_case(named_rows, held_rows, data_rows, code, expected_reads) -> None:
