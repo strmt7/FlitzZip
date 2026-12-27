@@ -1,6 +1,7 @@
 """Only authored synthetic Grype JSON and local private file controls."""
 
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -179,6 +180,71 @@ class GrypeDependencyLocatorTests(unittest.TestCase):
         ):
             with self.subTest(reason=reason), self.assertRaisesRegex(observer.Refusal, "^" + reason + "$"):
                 observer.role_path(value, self.ROOT)
+
+    def test_measured_chroot_alias_requires_exact_held_body_and_retirement(self):
+        alias = "/" + PATH
+        self.assertEqual(observer.role_path(alias, self.ROOT, observed_alias=True), PATH)
+        for path in observer.DIRECT_ROLE_PATHS:
+            if path != PATH:
+                with self.assertRaises(observer.Refusal):
+                    observer.role_path("/" + path, self.ROOT, observed_alias=True)
+        for wrong in ("//" + PATH, ".//" + PATH, alias + "!/x", alias + "/", alias + "?x"):
+            with self.assertRaises(observer.Refusal):
+                observer.role_path(wrong, self.ROOT, observed_alias=True)
+        data = b"synthetic fixture only\n"
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            manifest = root / PATH
+            manifest.parent.mkdir(parents=True)
+            report = root / observer.REPORT
+            report.write_bytes(encoded(document([rule()], [result(path=alias)])))
+            report.chmod(0o600)
+            manifest.write_bytes(data)
+            held = observer.observe(root, "failure")
+            self.assertEqual((held["state"], held["reason"], held["rows"]), ("HOLD", "ROLE_BODY", []))
+            self.assertTrue(held["knownLocalClose"])
+            exact = {
+                len(data): hashlib.sha256(data).hexdigest(),
+                len(data) + 1: hashlib.sha256(data.replace(b"\n", b"\r\n")).hexdigest(),
+            }
+            with mock.patch.object(observer, "OBSERVED_ALIAS_BODIES", exact):
+                for selected in (data, data.replace(b"\n", b"\r\n")):
+                    manifest.write_bytes(selected)
+                    observed = observer.observe(root, "failure")
+                    self.assertEqual(
+                        (observed["state"], observed["rows"], observed["knownLocalClose"]),
+                        ("LOCATORS_OBSERVED", [{"advisory": "CVE-1999-9999", "path": PATH, "line": 1}], True),
+                    )
+                manifest.write_bytes(b"X" + data[1:])
+                held = observer.observe(root, "failure")
+                self.assertEqual((held["state"], held["reason"], held["rows"]), ("HOLD", "ROLE_BODY", []))
+                manifest.write_bytes(data)
+                actual_body = observer.observed_alias_body
+                calls = []
+
+                def changed_repeat(fd, stamp):
+                    raw = actual_body(fd, stamp)
+                    calls.append(fd)
+                    return raw if len(calls) == 1 else b"different"
+
+                with mock.patch.object(observer, "observed_alias_body", side_effect=changed_repeat):
+                    held = observer.observe(root, "failure")
+                self.assertEqual((held["state"], held["reason"], held["rows"]), ("HOLD", "ROLE_BODY", []))
+                self.assertEqual(len(calls), 2)
+                self.assertEqual(calls[0], calls[1])
+                actual_close = observer.close_known
+                closed = []
+
+                def close_and_refuse(fd):
+                    closed.append(fd)
+                    actual_close(fd)
+                    return len(closed) != 1
+
+                with mock.patch.object(observer, "close_known", side_effect=close_and_refuse):
+                    held = observer.observe(root, "failure")
+                self.assertEqual((held["state"], held["reason"], held["rows"]), ("HOLD", "CLOSE", []))
+                self.assertFalse(held["knownLocalClose"])
+                self.assertEqual(len(set(closed)), 3)
 
     def test_closed_role_path_and_placeholder(self):
         self.assertEqual(observer.role_path("./" + PATH, self.ROOT), PATH)
