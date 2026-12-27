@@ -83,9 +83,14 @@ def windows_witness(row: os.stat_result, reason: str) -> tuple[int, ...]:
 
     attrs = getattr(row, "st_file_attributes", None)
     need(
-        type(attrs) is int and attrs >= 0 and not attrs & UNSAFE
-        and stat.S_ISREG(row.st_mode) and row.st_nlink == 1
-        and row.st_dev > 0 and row.st_ino > 0 and row.st_size >= 0,
+        type(attrs) is int
+        and attrs >= 0
+        and not attrs & UNSAFE
+        and stat.S_ISREG(row.st_mode)
+        and row.st_nlink == 1
+        and row.st_dev > 0
+        and row.st_ino > 0
+        and row.st_size >= 0,
         reason,
     )
     try:
@@ -112,7 +117,12 @@ def windows_relation(
     held_mark = windows_witness(held, reason)
     try:
         windows_file_views(
-            path.name, stamp(named), stamp(held), named_mark[-1], held_mark[-1], reason,
+            path.name,
+            stamp(named),
+            stamp(held),
+            named_mark[-1],
+            held_mark[-1],
+            reason,
             after_write=after_write,
         )
     except AdmissionError as exc:
@@ -191,15 +201,13 @@ def read_owned_windows(path: Path, cap: int, expected: BodyPin | None = None) ->
         need(expected is None or sha(data) == expected.sha256, "FILE_PIN")
         need(windows_witness(os.fstat(fd), "FILE_REPEAT") == held, "FILE_REPEAT")
         need(
-            windows_witness(ordinary(path, False), "FILE_FIRST_NAMED") == initial
-            and dirsafe(path.parent) == parent,
+            windows_witness(ordinary(path, False), "FILE_FIRST_NAMED") == initial and dirsafe(path.parent) == parent,
             "FILE_FIRST_NAMED",
         )
         need(read_fd(fd, extent) == data, "FILE_REPEAT")
         need(windows_witness(os.fstat(fd), "FILE_REPEAT") == held, "FILE_REPEAT")
         need(
-            windows_witness(ordinary(path, False), "FILE_REPEAT") == initial
-            and dirsafe(path.parent) == parent,
+            windows_witness(ordinary(path, False), "FILE_REPEAT") == initial and dirsafe(path.parent) == parent,
             "FILE_REPEAT",
         )
     finally:
@@ -296,8 +304,11 @@ def write_owned_windows(path: Path, data: bytes, pin: BodyPin) -> None:
         final_info = os.fstat(fd)
         final = windows_witness(final_info, "OUTPUT_IDENTITY")
         need(
-            final[:3] == first[:3] and final[3] == len(data) and final[4] == 1
-            and final[7] == first[7] and final[-1] == first[-1],
+            final[:3] == first[:3]
+            and final[3] == len(data)
+            and final[4] == 1
+            and final[7] == first[7]
+            and final[-1] == first[-1],
             "OUTPUT_IDENTITY",
         )
         # The only cross-view mtime exception is this newly created own
@@ -316,8 +327,7 @@ def write_owned_windows(path: Path, data: bytes, pin: BodyPin) -> None:
         need(read_fd(fd, len(data)) == data, "OUTPUT_REPEAT")
         need(windows_witness(os.fstat(fd), "OUTPUT_REPEAT") == final, "OUTPUT_REPEAT")
         need(
-            windows_witness(ordinary(path, False), "OUTPUT_REPEAT") == before_close
-            and dirsafe(path.parent) == parent,
+            windows_witness(ordinary(path, False), "OUTPUT_REPEAT") == before_close and dirsafe(path.parent) == parent,
             "OUTPUT_REPEAT",
         )
     finally:
@@ -325,11 +335,11 @@ def write_owned_windows(path: Path, data: bytes, pin: BodyPin) -> None:
     # A close may finalize the named last-write time. Preserve every
     # other named field and the exact held cross-view identity.
     closed_info = ordinary(path, False)
-    closed, repeated_held = windows_relation(
-        path, closed_info, final_info, "OUTPUT_CLOSE_IDENTITY", after_write=True
-    )
+    closed, repeated_held = windows_relation(path, closed_info, final_info, "OUTPUT_CLOSE_IDENTITY", after_write=True)
     need(
-        repeated_held == final and closed[:5] == before_close[:5] and closed[6:] == before_close[6:]
+        repeated_held == final
+        and closed[:5] == before_close[:5]
+        and closed[6:] == before_close[6:]
         and dirsafe(path.parent) == parent,
         "OUTPUT_CLOSE_IDENTITY",
     )

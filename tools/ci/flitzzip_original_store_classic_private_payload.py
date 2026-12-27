@@ -154,8 +154,10 @@ def read_graph(raw: bytes, binding: BuildBinding) -> dict[str, BodyPin]:
         "GRAPH_PROFILE",
     )
     need(
-        all(type(value[key]) is int and value[key] == count
-            for key, count in (("stockRoles", 10), ("sourceRoles", 52), ("noticeRoles", 10)))
+        all(
+            type(value[key]) is int and value[key] == count
+            for key, count in (("stockRoles", 10), ("sourceRoles", 52), ("noticeRoles", 10))
+        )
         and all(type(value[key]) is int and value[key] == 0 for key in ("configure", "build", "fixture"))
         and type(value["exactMarker"]) is str
         and value["exactMarker"] == FIXTURE,
@@ -164,8 +166,10 @@ def read_graph(raw: bytes, binding: BuildBinding) -> dict[str, BodyPin]:
     graph = value["graph"]
     need(type(graph) is dict and set(graph) == {"targets", "sources", "replyFiles", "graphSha256"}, "GRAPH_SHAPE")
     need(
-        all(type(graph[key]) is int and 0 < graph[key] <= cap
-            for key, cap in (("targets", 128), ("sources", 4096), ("replyFiles", 133)))
+        all(
+            type(graph[key]) is int and 0 < graph[key] <= cap
+            for key, cap in (("targets", 128), ("sources", 4096), ("replyFiles", 133))
+        )
         and graph["replyFiles"] == graph["targets"] + 5
         and graph["graphSha256"] == binding.graph_sha256,
         "GRAPH_RELATION",
@@ -180,10 +184,11 @@ def read_graph(raw: bytes, binding: BuildBinding) -> dict[str, BodyPin]:
     need(type(rows) is list and len(rows) == len(GRAPH_PE), "GRAPH_PE_ROSTER")
     result: dict[str, BodyPin] = {}
     for name, row in zip(GRAPH_PE, rows, strict=True):
-        need(type(row) is dict and set(row) == {"role", "bytes", "sha256"}
-             and row["role"] == name, "GRAPH_PE_ROSTER")
-        need(type(row["bytes"]) is int and 128 <= row["bytes"] <= 32 * 1024 * 1024
-             and valid_digest(row["sha256"]), "GRAPH_PE_PIN")
+        need(type(row) is dict and set(row) == {"role", "bytes", "sha256"} and row["role"] == name, "GRAPH_PE_ROSTER")
+        need(
+            type(row["bytes"]) is int and 128 <= row["bytes"] <= 32 * 1024 * 1024 and valid_digest(row["sha256"]),
+            "GRAPH_PE_PIN",
+        )
         result[name] = BodyPin(row["bytes"], row["sha256"])
     return result
 
