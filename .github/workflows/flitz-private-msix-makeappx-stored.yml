@@ -16,7 +16,7 @@ jobs:
   observe:
     name: "Build and validate exact private uninstalled MSIX fixture"
     if: >-
-      github.event.before == '87b937e2fa7df806d9a2c1add9d034afede79ed1' &&
+      github.event.before == '84129ff2149292dfbbed6c92c08fa70729add46c' &&
       toJSON(github.event.created) == 'false' &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
@@ -1987,11 +1987,15 @@ jobs:
                 RB-Need $caught 'RB_V4_TEST_REFUSAL'
             }
             function Test-PrivateMixedV4Msix {
+                $script:v4PurePoint='EXPECTED';$script:v4PureOrdinal=-1
                 $expected=RB-MixedTestExpected
                 $expected['bin/FlitzPrivateFixture.exe']=@{bytes=65537L;sha256='5ea07e7659785552529c03843e59b785822a318d92800a44ed2aa1dc4df61400'}
+                $script:v4PurePoint='GOOD_FIXTURE'
                 $raw=Get-PrivateMixedV4Fixture
                 $packetSHA='1ce88e5f7b4834d0995428b2e424b5a0e2be9b0e2000dba9943b2108417704b4'
+                $script:v4PurePoint='GOOD_READBACK'
                 $result=Observe-PrivateThreeFootprintV4Msix $raw $expected $packetSHA
+                $script:v4PurePoint='GOOD_RECEIPT'
                 RB-Need ($result.state-ceq'PRIVATE_THREE_FOOTPRINT_V4_MSIX_READBACK' -and $result.zip64 -and
                          $result.packageBytes-eq70508L -and $result.packageSHA256-ceq$packetSHA -and
                          $result.packageRoles-eq8 -and $result.payloadRoles-eq6 -and $result.payloadBytes-eq67330L -and
@@ -2001,17 +2005,24 @@ jobs:
                          $result.originalBoundedDecoder -and -not $result.signaturePresent -and -not $result.targetExecution -and
                          -not $result.install -and -not $result.sign -and -not $result.submit -and -not $result.export -and
                          $result.storeCertification-ceq'UNASSESSED') 'RB_V4_TEST_RECEIPT'
+                $script:v4PurePoint='BAD_FIXTURE'
                 $bad=Get-PrivateMixedV4Fixture $true
+                $script:v4PurePoint='ARCHIVE_REFUSAL';$script:v4PureOrdinal=0
                 RB-V4FixtureRefusal $bad $expected 'RB_V4_WHOLE_HASH'
+                $script:v4PureOrdinal=1
                 RB-V4FixtureRefusal $raw $expected 'RB_XML_ATTRS' $true
+                $script:v4PurePoint='PRIOR_VECTORS';$script:v4PureOrdinal=-1
                 $prior=RB-MixedTestExpected
                 $vectors=Get-PrivateMixedFixtureA
                 $base32=[Convert]::FromBase64String($vectors[0][1])
                 $base64=[Convert]::FromBase64String($vectors[1][1])
                 RB-Need ($vectors[0][0]-ceq'zip32_flush' -and $vectors[1][0]-ceq'zip64_entire' -and
                          (RB-SHA $base32)-ceq$vectors[0][3] -and (RB-SHA $base64)-ceq$vectors[1][3]) 'RB_V4_TEST_BASE'
+                $script:v4PurePoint='ARCHIVE_REFUSAL';$script:v4PureOrdinal=2
                 RB-V4FixtureRefusal $base32 $prior 'RB_V4_ZIP64'
+                $script:v4PureOrdinal=3
                 RB-V4FixtureRefusal $base64 $prior 'RB_V4_ROOT_ATTRS'
+                $script:v4PurePoint='BLOCKMAP_SETUP';$script:v4PureOrdinal=-1
                 $caps=[Collections.Generic.Dictionary[string,long]]::new([StringComparer]::Ordinal)
                 foreach($name in $expected.Keys){$caps.Add($name,$expected[$name].bytes)}
                 $caps.Add('AppxBlockMap.xml',65536L);$caps.Add('[Content_Types].xml',65536L)
@@ -2020,7 +2031,14 @@ jobs:
                 $xml=$encoding.GetString($files['AppxBlockMap.xml'].body)
                 $whole='<b4:FileHash Hash="XqB+dll4VVJSnAOEPlm3hYIqMY2SgApE7Sqh3E32FAA="/>'
                 $last='<Block Hash="CE/tCLl4r019GWp0RqhrWACeY2thHbFiEbZamq3/KcU="/>'
-                foreach($edit in @(
+                $script:v4PurePoint='TUPLE_SHAPE'
+                $tupleA=@(($last+$whole),($whole+$last),'RB_XML_ATTRS')
+                $tupleB=@('old',('left'+$whole+'right'),'RB_BLOCKMAP_COUNT')
+                RB-Need ($tupleA.Count-eq3 -and $tupleA[0]-ceq[string]::Concat($last,$whole) -and
+                         $tupleA[1]-ceq[string]::Concat($whole,$last) -and $tupleA[2]-ceq'RB_XML_ATTRS' -and
+                         $tupleB.Count-eq3 -and $tupleB[0]-ceq'old' -and $tupleB[1]-ceq[string]::Concat('left',$whole,'right') -and
+                         $tupleB[2]-ceq'RB_BLOCKMAP_COUNT') 'RB_V4_TUPLE_KAT'
+                $edits=@(
                     @(' IgnorableNamespaces="b4"','','RB_V4_ROOT_ATTRS'),
                     @('IgnorableNamespaces="b4"','IgnorableNamespaces="other"','RB_V4_IGNORABLE'),
                     @('http://schemas.microsoft.com/appx/2021/blockmap','http://schemas.microsoft.com/appx/2021/other','RB_V4_NAMESPACE'),
@@ -2028,14 +2046,22 @@ jobs:
                     @($whole,'','RB_BLOCKMAP_COUNT'),
                     @($whole,$whole.Replace('Hash=','Other='),'RB_V4_WHOLE_ATTR'),
                     @($whole,$whole.Replace('/>',' Extra="x"/>'),'RB_V4_WHOLE_SHAPE'),
-                    @($last+$whole,$whole+$last,'RB_XML_ATTRS'),
+                    @(($last+$whole),($whole+$last),'RB_XML_ATTRS'),
                     @($whole,$whole.Replace('b4:FileHash','FileHash'),'RB_V4_WHOLE_SHAPE'),
                     @('<Block Hash="1yDB+DsKSvnL1umFS1q2WnqEmI3KbzNm/AGEz+9JG44="/></File>',
-                      '<Block Hash="1yDB+DsKSvnL1umFS1q2WnqEmI3KbzNm/AGEz+9JG44="/>'+$whole+'</File>','RB_BLOCKMAP_COUNT'),
+                      ('<Block Hash="1yDB+DsKSvnL1umFS1q2WnqEmI3KbzNm/AGEz+9JG44="/>'+$whole+'</File>'),'RB_BLOCKMAP_COUNT'),
                     @('</BlockMap>','<Unknown/></BlockMap>','RB_BLOCKMAP_ROOT')
-                )){
+                )
+                RB-Need ($edits.Count-eq11) 'RB_V4_TUPLE_ROSTER'
+                $script:v4PurePoint='BLOCKMAP_REFUSAL'
+                for($i=0;$i-lt$edits.Count;$i++){
+                    $script:v4PureOrdinal=$i
+                    $edit=$edits[$i]
+                    RB-Need ($edit-is[object[]] -and $edit.Count-eq3 -and $edit[0]-is[string] -and
+                             $edit[1]-is[string] -and $edit[2]-is[string]) 'RB_V4_TUPLE_SHAPE'
                     RB-V4BlockRefusal $files $expected (RB-V4ReplaceOnce $xml $edit[0] $edit[1]) $edit[2]
                 }
+                $script:v4PurePoint='SHORT_SETUP';$script:v4PureOrdinal=11
                 $priorCaps=[Collections.Generic.Dictionary[string,long]]::new([StringComparer]::Ordinal)
                 foreach($name in $prior.Keys){$priorCaps.Add($name,$prior[$name].bytes)}
                 $priorCaps.Add('AppxBlockMap.xml',65536L);$priorCaps.Add('[Content_Types].xml',65536L)
@@ -2044,7 +2070,9 @@ jobs:
                 $oldRoot='<BlockMap xmlns="http://schemas.microsoft.com/appx/2010/blockmap"'
                 $newRoot=$oldRoot+' xmlns:b4="http://schemas.microsoft.com/appx/2021/blockmap" IgnorableNamespaces="b4"'
                 $shortXml=RB-V4ReplaceOnce $shortXml $oldRoot $newRoot
+                $script:v4PurePoint='SHORT_REFUSAL'
                 RB-V4BlockRefusal $short $prior $shortXml 'RB_V4_EXE_EXTENT'
+                $script:v4PurePoint='FINAL_REPEAT';$script:v4PureOrdinal=-1
                 RB-Need ((RB-SHA $raw)-ceq$packetSHA) 'RB_V4_TEST_REPEAT'
                 Write-Host 'FLITZ_PRIVATE_MSIX_V4_NAMED_PURE positive=1 archive_refusals=4 blockmap_refusals=12 exact_exe_blocks=2 whole_file_hash=1 zip64=1 stored=5 deflated=3 actual_package=0'
             }
@@ -2474,6 +2502,7 @@ jobs:
           $ErrorActionPreference='Stop'
           $ProgressPreference='SilentlyContinue'
           $script:phase='START'
+          $script:v4PurePoint='NOT_ENTERED';$script:v4PureOrdinal=-1
           $script:held=[Collections.Generic.List[object]]::new()
           $script:unknownDirect=$false
           $script:directCount=0
@@ -2617,7 +2646,7 @@ jobs:
                            $st.Name-ceq$names[$i]) 'LITERAL_FUNCTION_ROSTER'
               }
           }
-          $decision=78;$pureOnly=$false
+          $decision=78;$pureOnly=$true
           try{
               Require ($env:GITHUB_REPOSITORY -ceq 'strmt7/FlitzZip' -and $env:GITHUB_REF -ceq 'refs/heads/main' -and
                   $env:GITHUB_ACTIONS -ceq 'true' -and $env:GITHUB_EVENT_NAME -ceq 'push' -and
@@ -2626,7 +2655,7 @@ jobs:
                   $env:RUNNER_OS -ceq 'Windows' -and $env:RUNNER_ARCH -ceq 'X64' -and
                   $env:REPOSITORY_PRIVATE -ceq 'false' -and $env:PUSH_FORCED -ceq 'false' -and
                   $env:PUSH_DELETED -ceq 'false' -and $env:PUSH_CREATED -ceq 'false' -and
-                  $env:PUSH_BEFORE -ceq '87b937e2fa7df806d9a2c1add9d034afede79ed1' -and $env:PUSH_AFTER -ceq $env:GITHUB_SHA -and
+                  $env:PUSH_BEFORE -ceq '84129ff2149292dfbbed6c92c08fa70729add46c' -and $env:PUSH_AFTER -ceq $env:GITHUB_SHA -and
                   $env:GITHUB_SHA -cmatch '\A[a-f0-9]{40}\z' -and $env:GITHUB_WORKFLOW_SHA -ceq $env:GITHUB_SHA -and
                   $env:GITHUB_WORKFLOW_REF -ceq 'strmt7/FlitzZip/.github/workflows/flitz-private-msix-makeappx-stored.yml@refs/heads/main') 'EVENT_GATE'
               Require ($env:ImageOS -ceq 'win25-vs2026' -and $env:ImageVersion -ceq '20261213.340.1' -and
@@ -2644,7 +2673,7 @@ jobs:
               $legacyText=Literal 'FLITZ_PRIVATE_MSIX_STORED_LEGACY_FIXTURE' 31621 '8a7eefedd7a2b450b4db7b23f2fe75b0a7f0c8f8d0657239fa404dce29b27eac' 31970 '34a03ee376a2a8e73bec12b5c559d26b6c975b330bcfe7abf1581e73b5493f03'
               $mixedAText=Literal 'FLITZ_PRIVATE_MSIX_MIXED_FIXTURE_A' 21332 '630ee4cba58c7ca337d89ec6d06258572ad4800b9b08ce26d98d2c88784cc36b' 21523 '78f6b94f9be9393ac0778a147b0c36fda65dfdbd74b7ddbc12bc5ae72d7061ab'
               $mixedBText=Literal 'FLITZ_PRIVATE_MSIX_MIXED_FIXTURE_B' 20593 'c4b3a6af60c6600511414a4da6a451a3023b880172582dbe5832bf231d7aca9e' 20777 '6e468dba482cd107e2df095827d73892b4e99b661936747a15bf507db583ad6f'
-              $mixedHarnessText=Literal 'FLITZ_PRIVATE_MSIX_MIXED_HARNESS' 27916 'b4fd01a6200d8b4f12ba31153ff3d97228aa74866be953a1975b805dc2fb001c' 28262 '2f098e536496cb85fafea1a46149a11998b39046af36b839992ec54d7d8140c0'
+              $mixedHarnessText=Literal 'FLITZ_PRIVATE_MSIX_MIXED_HARNESS' 29506 'b56f103c9ae826323eaf7bfc25a2137f9af45476a9a4ce66345d7fedce2230fc' 29880 '94f9f5cf5f0ed88050366f25750cb9ab18ec6127aaba78aafff923b6ade1dd83'
               $toolText=Literal 'FLITZ_PRIVATE_MSIX_TOOL' 30798 '93e35eb23430d237bf5b7ad3457321a47cb63bd1d71eeb20e0b0043e5698d1cb' 31217 '846d25bc4750719f2119b3ceb5355d0c6401aacaab67a5d5b0cb914df2b03cc8'
               foreach($name in @('FLITZ_PRIVATE_MSIX_DEFLATE_DECODER','FLITZ_PRIVATE_MSIX_DEFLATE_FIXTURE','FLITZ_PRIVATE_MSIX_DEFLATE_TRACE','FLITZ_PRIVATE_MSIX_STORED_MIXED_READER','FLITZ_PRIVATE_MSIX_STORED_LEGACY_FIXTURE','FLITZ_PRIVATE_MSIX_MIXED_FIXTURE_A','FLITZ_PRIVATE_MSIX_MIXED_FIXTURE_B','FLITZ_PRIVATE_MSIX_MIXED_HARNESS','FLITZ_PRIVATE_MSIX_TOOL')){
                   [Environment]::SetEnvironmentVariable($name,[Management.Automation.Language.NullString]::Value,[EnvironmentVariableTarget]::Process)
@@ -2666,7 +2695,7 @@ jobs:
                        (Sha ($script:utf8.GetBytes($legacyText)))-ceq'8a7eefedd7a2b450b4db7b23f2fe75b0a7f0c8f8d0657239fa404dce29b27eac' -and
                        (Sha ($script:utf8.GetBytes($mixedAText)))-ceq'630ee4cba58c7ca337d89ec6d06258572ad4800b9b08ce26d98d2c88784cc36b' -and
                        (Sha ($script:utf8.GetBytes($mixedBText)))-ceq'c4b3a6af60c6600511414a4da6a451a3023b880172582dbe5832bf231d7aca9e' -and
-                       (Sha ($script:utf8.GetBytes($mixedHarnessText)))-ceq'b4fd01a6200d8b4f12ba31153ff3d97228aa74866be953a1975b805dc2fb001c' -and
+                       (Sha ($script:utf8.GetBytes($mixedHarnessText)))-ceq'b56f103c9ae826323eaf7bfc25a2137f9af45476a9a4ce66345d7fedce2230fc' -and
                        (Sha ($script:utf8.GetBytes($toolText)))-ceq'93e35eb23430d237bf5b7ad3457321a47cb63bd1d71eeb20e0b0043e5698d1cb') 'LITERAL_CANONICAL'
               $script:phase='SHELL_STOCK'
               $shellChain=Dir-Chain $pw
@@ -2704,23 +2733,29 @@ jobs:
                        (Sha ($script:utf8.GetBytes($legacyText)))-ceq'8a7eefedd7a2b450b4db7b23f2fe75b0a7f0c8f8d0657239fa404dce29b27eac' -and
                        (Sha ($script:utf8.GetBytes($mixedAText)))-ceq'630ee4cba58c7ca337d89ec6d06258572ad4800b9b08ce26d98d2c88784cc36b' -and
                        (Sha ($script:utf8.GetBytes($mixedBText)))-ceq'c4b3a6af60c6600511414a4da6a451a3023b880172582dbe5832bf231d7aca9e' -and
-                       (Sha ($script:utf8.GetBytes($mixedHarnessText)))-ceq'b4fd01a6200d8b4f12ba31153ff3d97228aa74866be953a1975b805dc2fb001c' -and
+                       (Sha ($script:utf8.GetBytes($mixedHarnessText)))-ceq'b56f103c9ae826323eaf7bfc25a2137f9af45476a9a4ce66345d7fedce2230fc' -and
                        (Sha ($script:utf8.GetBytes($toolText)))-ceq'93e35eb23430d237bf5b7ad3457321a47cb63bd1d71eeb20e0b0043e5698d1cb') 'LITERAL_REPEAT'
               Repeat-Roles;Repeat-Chains $shellChain
               Require ($script:directCount-eq0 -and -not $script:unknownDirect -and $script:held.Count-eq2) 'PURE_ROSTER'
               Write-Host 'FLITZ_PRIVATE_MSIX_REFERENCE_AND_READER_PRECHECK PASS literals=9 deflate_positive=15 deflate_refusals=24 extent_types=6 trace_relations=9 trace_refusals=14 stored_positive=4 stored_refusals=19 mixed_positive=2 mixed_refusals=16 profiles=3 v4_positive=1 v4_archive_refusals=4 v4_blockmap_refusals=12 stock_repeat=1 direct=0 actual_package=0'
-              if($pureOnly){
-                  Require ($script:directCount-eq0 -and $script:held.Count-eq2) 'PURE_ROSTER'
-                  $decision=0
-              }else{
-                  $script:phase='TOOL_LITERAL'
-                  $toolBlock=[ScriptBlock]::Create($toolText)
-                  . $toolBlock
-                  $receipt=Invoke-PrivatePackageTool $shellChain
-                  $decision=0
-              }
+              Require ($pureOnly -and $script:directCount-eq0 -and $script:held.Count-eq2) 'DIAGNOSTIC_SCOPE'
+              $decision=0
           }catch{
               Write-Host ("MSIX_TOOL HOLD phase={0} direct_count={1} unknown_direct={2}" -f $script:phase,$script:directCount,[int]$script:unknownDirect)
+              if($script:phase-ceq'PURE' -and $script:v4PurePoint-cin@('EXPECTED','GOOD_FIXTURE','GOOD_READBACK','GOOD_RECEIPT','BAD_FIXTURE','ARCHIVE_REFUSAL','PRIOR_VECTORS','BLOCKMAP_SETUP','TUPLE_SHAPE','BLOCKMAP_REFUSAL','SHORT_SETUP','SHORT_REFUSAL','FINAL_REPEAT')){
+                  $ordinal=[int]$script:v4PureOrdinal
+                  if($ordinal-lt -1 -or $ordinal-gt11){$ordinal=-1}
+                  $line=0;$column=0
+                  if($null-ne$_.InvocationInfo){
+                      $line=[int]$_.InvocationInfo.ScriptLineNumber;$column=[int]$_.InvocationInfo.OffsetInLine
+                      if($line-lt0 -or $line-gt4000){$line=0}
+                      if($column-lt0 -or $column-gt4096){$column=0}
+                  }
+                  $class=$_.Exception.GetType().Name
+                  if($class-cnotmatch '\A[A-Za-z]{1,48}\z'){$class='OTHER'}
+                  Write-Host ("FLITZ_PRIVATE_MSIX_V4_PURE_DIAGNOSTIC point={0} ordinal={1} line={2} column={3} class={4} tools=0" -f
+                      $script:v4PurePoint,$ordinal,$line,$column,$class)
+              }
               $reason=$_.Exception.Message
               if($reason -cmatch '\A[A-Z_]{1,48}\z'){Write-Host ('MSIX_TOOL_REASON '+$reason)}
               else{Write-Host ('MSIX_TOOL_EXCEPTION_CLASS '+$_.Exception.GetType().Name)}
@@ -2734,14 +2769,8 @@ jobs:
                   $script:held.Clear()
               }
           }
-          if($decision-eq0 -and $script:closed){
-              if($pureOnly){
-                  Write-Host 'FLITZ_PRIVATE_MSIX_PURE PASS literals=9 pure_role_checks=1 direct=0 package=0 managed_dispose=1'
-              }else{
-                  Write-Host ("FLITZ_PRIVATE_MSIX_MAKEAPPX_MIXED_V4 PASS direct=2 default_validation=1 stored=5 deflated=3 payload=6 blockmap_profile=V4_NAMED whole_file_hashes=1 package_bytes={0} package_sha256={1} zip64={2} blocks={3} types_defaults={4} types_overrides={5} manifest_size_relation={6} bounded_decoder=1 held_repeat=1 managed_dispose=1 target_execution=0 sign=0 install=0 submit=0 export=0 store_certification=UNASSESSED" -f
-                      $receipt.packageBytes,$receipt.packageSHA256,[int]$receipt.zip64,$receipt.blockMapBlocks,
-                      $receipt.contentTypeDefaults,$receipt.contentTypeOverrides,$receipt.manifestSizeRelation)
-              }
+          if($decision-eq0 -and $script:closed -and $pureOnly -and $script:directCount-eq0){
+              Write-Host 'FLITZ_PRIVATE_MSIX_V4_DIAGNOSTIC_PURE PASS literals=9 v4_positive=1 archive_refusals=4 blockmap_refusals=12 tuple_shape=1 direct=0 package=0 managed_dispose=1'
               exit 0
           }
           Write-Host ("FLITZ_PRIVATE_MSIX_TOOL HOLD direct={0} known_managed_dispose={1} unknown_direct={2}" -f $script:directCount,[int]$script:closed,[int]$script:unknownDirect)
