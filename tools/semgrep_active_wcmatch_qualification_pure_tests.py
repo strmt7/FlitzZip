@@ -247,6 +247,52 @@ class ActiveMinimalDerivativeControls(unittest.TestCase):
             files[CODE] = (files[CODE][0], mode)
             self.assert_refused(fixture(files))
 
+        # Direct finite diagnostic controls without exposing a member name.
+        for info, lane in ((q.ACTIVE_INFO, "input"), (q.NEW_INFO, "output")):
+            for field in range(14):
+                self.assertTrue(q.member_field(True, info, 0, field))
+                for ordinal in (0, q.MEMBER_CAP - 1):
+                    with self.assertRaises(q.MemberHold) as caught:
+                        q.member_field(False, info, ordinal, field)
+                    error = caught.exception
+                    self.assertEqual(
+                        (type(error), error.lane, error.ordinal, error.field, error.args),
+                        (q.MemberHold, lane, ordinal, field, ("exact normalized member",)),
+                    )
+        for info, ordinal, field in (
+            (OLD, -1, 0),
+            (OLD, q.MEMBER_CAP, 0),
+            (OLD, 0, 14),
+            ("foreign", 0, 0),
+            (OLD, True, 0),
+            (OLD, 0, False),
+        ):
+            with self.assertRaises(q.Hold) as caught:
+                q.member_field(False, info, ordinal, field)
+            self.assertIs(type(caught.exception), q.Hold)
+        files = authored_files()
+        files[CODE] = (files[CODE][0], 0o100777)
+        raw = fixture(files)
+        ordinal = sorted((*files, OLD + "RECORD")).index(CODE)
+        output = io.BytesIO()
+        with self.assertRaises(q.MemberHold) as caught:
+            q._derive(io.BytesIO(raw), output)
+        self.assertEqual(
+            (caught.exception.lane, caught.exception.ordinal, caught.exception.field), ("input", ordinal, 4)
+        )
+        self.assertEqual(output.getvalue(), b"")
+        # Mutate only a synthetic selected ZipInfo in memory, not supplier data.
+        good, _ = derive(fixture())
+        with zipfile.ZipFile(io.BytesIO(good), "r") as archive:
+            selected = archive.getinfo(CODE)
+            ordinal = archive.infolist().index(selected)
+            selected.external_attr = 0o100777 << 16
+            with self.assertRaises(q.MemberHold) as caught:
+                q.roster(io.BytesIO(good), archive, q.NEW_INFO)
+            self.assertEqual(
+                (caught.exception.lane, caught.exception.ordinal, caught.exception.field), ("output", ordinal, 4)
+            )
+
     def test_nonstored_or_archive_comment_refused(self):
         self.assert_refused(fixture(compression=zipfile.ZIP_DEFLATED))
         self.assert_refused(fixture(comment=b"unadmitted comment"))

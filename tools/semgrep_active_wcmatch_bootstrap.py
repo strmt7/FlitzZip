@@ -82,13 +82,13 @@ ACTOR_LEAF = "tools/semgrep_active_wcmatch_held.py"
 SOURCE = (
     (
         "tools/semgrep_active_wcmatch_qualification.py",
-        19142,
-        "d89aeb1f2d6373a34ea4355d02355157a481b2dc2a26ce18783183588aaa16bf",
+        20493,
+        "55eef3e932ee66fc88f7c541115cd9e04e73756b76d80ece79f7e0b73422b31a",
     ),
     (
         "tools/semgrep_active_wcmatch_qualification_pure_tests.py",
-        12489,
-        "70c1ce90b346f772fff514344e547a1d7c2cf233e7fa1963dd61e220f7babcfc",
+        14743,
+        "74a44a5019d323f77c29210a7d64d11a3ac637d3712cc29edc301f24de044c58",
     ),
     (
         ".github/requirements/semgrep-distribution.json",
@@ -117,7 +117,7 @@ SEALS = 0x002F
 ANON_NAME = "flitz-r3-held-original-source"
 SOURCE_CAP = 131072
 ARCHIVE_CAP = 262144
-ARCHIVE_PIN = (41257, "aa6ad302f1690708b949a21e5c3c1b1f8c2702e2b84b181fcc6be7d31e99c8d0")
+ARCHIVE_PIN = (44862, "c03610af9e0f889665b3c6aea7a8a45ff18289aeabbc3c9d5a364ef43292f834")
 PHASE = "bootstrap"
 STOCK_DETAIL = "unentered"
 STOCK_ORDINAL = -1
@@ -1103,6 +1103,19 @@ def main():
             CANDIDATE_DETAIL = "actor-observation"
             try:
                 row, out_mark = actor.observe_candidate(active, candidate, deadline)
+            except actor.q.MemberHold as error:
+                if (
+                    type(error) is actor.q.MemberHold
+                    and error.lane in ("input", "output")
+                    and type(error.ordinal) is int
+                    and 0 <= error.ordinal < 4096
+                    and type(error.field) is int
+                    and 0 <= error.field <= 13
+                ):
+                    CANDIDATE_DETAIL = (
+                        "q-9-member-" + error.lane + "-" + str(error.ordinal) + "-field-" + str(error.field)
+                    )
+                raise
             except actor.q.Hold as error:
                 if (
                     type(error) is actor.q.Hold
@@ -1283,7 +1296,15 @@ except BaseException:
     if phase == "candidate-derivation":
         detail = CANDIDATE_DETAIL
         fixed = {"unentered", "outer-guard", "actor-observation", "actor-hold", "returned-sticky"}
-        if type(detail) is str and (detail in fixed or re.fullmatch(r"q-(?:[0-9]|[1-4][0-9]|5[0-5])", detail)):
+        member_pattern = (
+            r"q-9-member-(?:input|output)-(?:0|[1-9][0-9]{0,2}|[1-3][0-9]{3}|"
+            r"40[0-8][0-9]|409[0-5])-field-(?:[0-9]|1[0-3])"
+        )
+        if type(detail) is str and (
+            detail in fixed
+            or re.fullmatch(r"q-(?:[0-9]|[1-4][0-9]|5[0-5])", detail)
+            or re.fullmatch(member_pattern, detail)
+        ):
             phase += "-" + detail
     print("FLITZ_SEMGREP_ACTIVE_MINIMAL_HELD_R3 HOLD phase=" + phase + " successor=NO", flush=True)
     raise SystemExit(78) from None
