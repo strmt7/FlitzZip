@@ -26,7 +26,7 @@ jobs:
       github.event.created == false &&
       github.event.deleted == false &&
       github.event.forced == false &&
-      github.event.before == '088cec2c990684e117dcc7be8d013303375f3de5' &&
+      github.event.before == '66da06b57aa589d38972fb1bb0b2f4e7d206288d' &&
       github.event.after == github.sha
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -3367,7 +3367,7 @@ jobs:
           "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
           "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/flitz-devskim-hosted-sdk-inert-qualification.yml@refs/heads/main &&
           "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
-          "$EXPECTED_PARENT" == 088cec2c990684e117dcc7be8d013303375f3de5 &&
+          "$EXPECTED_PARENT" == 66da06b57aa589d38972fb1bb0b2f4e7d206288d &&
           "$RUNNER_TEMP" == /home/runner/work/_temp ]] || hold provider
           protected(){
           local p="$1" u m n
