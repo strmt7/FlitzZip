@@ -1755,6 +1755,10 @@ jobs:
             CA_PIN = (167431, "27d413297de224e5934b43bc8232649295c8987ba71679f0259de8c665790698")
             META_REASONS = frozenset({
                 "AUDIT", "META_BASE_PIN", "META_MODULE_ROLE", "META_LOCK", "META_PREWARM", "META_STOCK_EXTENSION",
+                "META_EXT_001_ADDED_IDNA", "META_EXT_001_ADDED_NSS", "META_EXT_001_ADDED_OTHER", "META_EXT_001_REMOVED",
+                "META_EXT_001_REPLACED", "META_EXT_002_CONTENT", "META_EXT_004_MARK", "META_EXT_008_TOTAL",
+                "META_EXT_010_PROBE", "META_EXT_020_MODULES_IDNA", "META_EXT_020_MODULES_OTHER", "META_EXT_040_IDENTITY",
+                "META_EXT_080_HOOKS", "META_EXT_100_CACHE",
                 "META_SOCKET_CLOSE", "META_OUTPUT", "META_DIRECT_SCOPE", "META_SEQUENCE", "META_ROSTER",
                 "META_TOTAL", "META_NAME", "META_JSON", "META_NODES", "META_SHAPE", "META_PROJECT", "META_FILES",
                 "META_FILE", "META_DIGEST", "META_YANK", "META_WHEEL", "META_TAGS", "META_TAG_HOST", "META_TAG_TIE",
@@ -1807,6 +1811,84 @@ jobs:
                     need(sys.modules[name] is module and module.__spec__.origin is None, "META_MODULE_ROLE")
                     owned.append((name, module))
                 return tuple(owned)
+
+
+            # Exact CPython 3.14.4 socketmodule.c:getaddrinfo and ssl.py:_encode_hostname
+            # use IDNA even for this ASCII host; HTTPConnection.putrequest does not.
+            IDNA_MODULE_ROLES = {
+                "encodings.idna": "/usr/lib/python3.14/encodings/idna.py",
+                "stringprep": "/usr/lib/python3.14/stringprep.py",
+                "unicodedata": "/usr/lib/python3.14/lib-dynload/unicodedata.cpython-314-x86_64-linux-gnu.so",
+            }
+            NSS_DIAGNOSTIC_NAMES = frozenset({
+                "libnss_dns.so.2", "libnss_files.so.2", "libnss_systemd.so.2",
+                "libnss_resolve.so.2", "libresolv.so.2",
+            })
+
+
+            def idna_module_delta(before, after):
+                return (
+                    set(before) <= set(after)
+                    and all(after[name] is module for name, module in before.items())
+                    and set(after) - set(before) <= set(IDNA_MODULE_ROLES)
+                    and set(IDNA_MODULE_ROLES) <= set(after)
+                    and all(
+                        type(after[name]) is types.ModuleType
+                        and getattr(getattr(after[name], "__spec__", None), "origin", None) == origin
+                        for name, origin in IDNA_MODULE_ROLES.items()
+                    )
+                )
+
+
+            def prewarm_fixed_idna(host, context):
+                need(host == "pypi.org" and type(context) is ssl.SSLContext, "META_PREWARM")
+                before = dict(sys.modules)
+                need(
+                    host.encode("idna") == b"pypi.org" and context._encode_hostname(host) == host
+                    and b"pypi.org".decode("idna") == host,
+                    "META_PREWARM",
+                )
+                need(idna_module_delta(before, dict(sys.modules)), "META_PREWARM")
+                for origin in IDNA_MODULE_ROLES.values():
+                    path = pathlib.Path(origin)
+                    need(path.resolve(strict=True) == path, "META_PREWARM")
+                    protected_dir(path.parent)
+                # Full protected file/map/module/identity/cache closure follows this inert
+                # standard-library warmup. No DNS, socket, TLS wrap or file write here.
+
+
+            def extension_file_reason(first, early, total, early_total):
+                # First failed original conjunct, no new path authority. Every return is a
+                # closed diagnostic code (one bit plus a finite class), never raw names.
+                if first != early:
+                    removed = set(first) - set(early)
+                    added = set(early) - set(first)
+                    if removed:
+                        return "META_EXT_001_REPLACED" if added else "META_EXT_001_REMOVED"
+                    if added:
+                        if added <= set(IDNA_MODULE_ROLES.values()):
+                            return "META_EXT_001_ADDED_IDNA"
+                        if all(path.rsplit("/", 1)[-1] in NSS_DIAGNOSTIC_NAMES for path in added):
+                            return "META_EXT_001_ADDED_NSS"
+                        return "META_EXT_001_ADDED_OTHER"
+                    if any(first[path][0][6] != early[path][0][6] or first[path][1] != early[path][1]
+                           for path in first):
+                        return "META_EXT_002_CONTENT"
+                    return "META_EXT_004_MARK"
+                if early_total != total:
+                    return "META_EXT_008_TOTAL"
+                return None
+
+
+            def extension_module_reason(before, after):
+                if set(before) != set(after):
+                    removed = set(before) - set(after)
+                    added = set(after) - set(before)
+                    return ("META_EXT_020_MODULES_IDNA" if not removed and added <= set(IDNA_MODULE_ROLES)
+                            else "META_EXT_020_MODULES_OTHER")
+                if any(after[name] is not module for name, module in before.items()):
+                    return "META_EXT_040_IDENTITY"
+                return None
 
 
             def prewarm_metadata(transport, direct_module, url, context):
@@ -1884,6 +1966,8 @@ jobs:
                 scope = direct_module.RequestScope()
                 lane = direct_module.MetadataTransport(ca, CA_PIN[0], CA_PIN[1], selection, scope)
                 prewarm_metadata(transport, direct_module, selection.next_url(), lane.context)
+                host, _, _, _, _ = transport.role("META", selection.next_url(), None)
+                prewarm_fixed_idna(host, lane.context)
                 need(lane.meta == 0 and not selection.choices and scope.count == 0 and not scope.active, "META_PREWARM")
 
                 DEADLINE = time.monotonic() + 120.0
@@ -1929,13 +2013,15 @@ jobs:
                         # Detect any lazy stock resolver/map extension before a second GET.
                         DEADLINE = time.monotonic() + 120.0
                         early, early_total = stock_closure()
-                        need(
-                            first == early and early_total == total and not AUDIT_STICKY and AUDIT_PROBE == 1
-                            and set(sys.modules) == set(module_roster)
-                            and all(sys.modules[name] is module for name, module in module_roster.items())
-                            and identity_roster() == hooks and cache_matches(cache),
-                            "META_STOCK_EXTENSION",
-                        )
+                        reason = extension_file_reason(first, early, total, early_total)
+                        if reason is not None:
+                            raise Hold(reason)
+                        need(not AUDIT_STICKY and AUDIT_PROBE == 1, "META_EXT_010_PROBE")
+                        reason = extension_module_reason(module_roster, dict(sys.modules))
+                        if reason is not None:
+                            raise Hold(reason)
+                        need(identity_roster() == hooks, "META_EXT_080_HOOKS")
+                        need(cache_matches(cache), "META_EXT_100_CACHE")
                         fd_roster({0, 1, 2})
                 before, after = lane.metadata_plan()
                 need(
@@ -1955,6 +2041,7 @@ jobs:
                 need(len(row_bytes) <= 30000 and len(rows) == 66, "META_OUTPUT")
                 PHASE = "metadata-final"
                 DEADLINE = time.monotonic() + 120.0
+          FLITZ_META_CHILD_10: |2
                 final, final_total = stock_closure()
                 need(
                     first == final and final_total == total and not AUDIT_STICKY and AUDIT_PROBE == 1
@@ -2047,7 +2134,7 @@ jobs:
             PYTHON = Path("/usr/bin/python3.14")
             PYTHON_PIN = (7468968, "be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd")
             BASE = Path("/home/runner/work/_temp")
-            SOURCE_PIN = (168773, "63a002271b5016b1517795fde998e4993016f3ebd5cecdea60ea25443be89a2e")
+            SOURCE_PIN = (172590, "fd0e5c81e0e1efccf221268eeb68fa8fad2c55c400dd004699850ab7ca18ee65")
             SOURCE_NAME = "source.py"
             STAGE = re.compile(r"flitz-private-wheel-metadata-[A-Za-z0-9]{6,12}")
             READ = os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW
@@ -2526,9 +2613,15 @@ jobs:
                 "UNEXPECTED",
             })
             HEX = re.compile(r"[0-9a-f]{64}")
+            META_EXTENSION_REASONS = frozenset({
+                "META_EXT_001_ADDED_IDNA", "META_EXT_001_ADDED_NSS", "META_EXT_001_ADDED_OTHER", "META_EXT_001_REMOVED",
+          FLITZ_META_PARENT_01: |2
+                "META_EXT_001_REPLACED", "META_EXT_002_CONTENT", "META_EXT_004_MARK", "META_EXT_008_TOTAL",
+                "META_EXT_010_PROBE", "META_EXT_020_MODULES_IDNA", "META_EXT_020_MODULES_OTHER", "META_EXT_040_IDENTITY",
+                "META_EXT_080_HOOKS", "META_EXT_100_CACHE",
+            })
             META_HOLD_REASONS = frozenset({
                 "AUDIT", "META_BASE_PIN", "META_MODULE_ROLE", "META_LOCK", "META_PREWARM", "META_STOCK_EXTENSION",
-          FLITZ_META_PARENT_01: |2
                 "META_SOCKET_CLOSE", "META_OUTPUT", "META_DIRECT_SCOPE", "META_SEQUENCE", "META_ROSTER",
                 "META_TOTAL", "META_NAME", "META_JSON", "META_NODES", "META_SHAPE", "META_PROJECT", "META_FILES",
                 "META_FILE", "META_DIGEST", "META_YANK", "META_WHEEL", "META_TAGS", "META_TAG_HOST", "META_TAG_TIE",
@@ -2540,7 +2633,7 @@ jobs:
                 "BODY_CAP", "BODY_EXTENT", "BODY_READ", "BODY_PIN", "TLS", "TIMEOUT", "HTTP", "IO", "CLOSE",
                 "SEQUENCE", "CA", "TLS_CONTEXT", "BODY_REPEAT", "CA_REPEAT", "WHEEL_ROSTER", "UNEXPECTED",
             })
-            HOLD_REASONS |= META_HOLD_REASONS
+            HOLD_REASONS |= META_HOLD_REASONS | META_EXTENSION_REASONS
 
 
             METADATA_FIELDS = frozenset({
@@ -2758,6 +2851,11 @@ jobs:
                         and type(row["completed"]) is int and 0 <= row["completed"] <= 66
                         and (row["network_attempted"] or row["completed"] == 0)
                     )
+                    if row["reason"] in META_EXTENSION_REASONS:
+                        need(
+                            row["phase"] == "metadata" and row["ordinal"] == 0 and row["completed"] == 1
+                            and row["network_attempted"] is True and row["socket_close_known"] is True
+                        )
                     return row
                 return validate_metadata(row, source)
 
@@ -2887,8 +2985,8 @@ jobs:
           read -r digest _ < <(builtin printf '%s' "$body" | /usr/bin/gnusha256sum) || hold source-digest
           [[ "$digest" == "$expected" ]] || hold source-digest
           }
-          readonly FLITZ_META_CHILD_00 FLITZ_META_CHILD_01 FLITZ_META_CHILD_02 FLITZ_META_CHILD_03 FLITZ_META_CHILD_04 FLITZ_META_CHILD_05 FLITZ_META_CHILD_06 FLITZ_META_CHILD_07 FLITZ_META_CHILD_08 FLITZ_META_CHILD_09 FLITZ_META_PARENT_00 FLITZ_META_PARENT_01
-          child="$FLITZ_META_CHILD_00$FLITZ_META_CHILD_01$FLITZ_META_CHILD_02$FLITZ_META_CHILD_03$FLITZ_META_CHILD_04$FLITZ_META_CHILD_05$FLITZ_META_CHILD_06$FLITZ_META_CHILD_07$FLITZ_META_CHILD_08$FLITZ_META_CHILD_09"
+          readonly FLITZ_META_CHILD_00 FLITZ_META_CHILD_01 FLITZ_META_CHILD_02 FLITZ_META_CHILD_03 FLITZ_META_CHILD_04 FLITZ_META_CHILD_05 FLITZ_META_CHILD_06 FLITZ_META_CHILD_07 FLITZ_META_CHILD_08 FLITZ_META_CHILD_09 FLITZ_META_CHILD_10 FLITZ_META_PARENT_00 FLITZ_META_PARENT_01
+          child="$FLITZ_META_CHILD_00$FLITZ_META_CHILD_01$FLITZ_META_CHILD_02$FLITZ_META_CHILD_03$FLITZ_META_CHILD_04$FLITZ_META_CHILD_05$FLITZ_META_CHILD_06$FLITZ_META_CHILD_07$FLITZ_META_CHILD_08$FLITZ_META_CHILD_09$FLITZ_META_CHILD_10"
           parent="$FLITZ_META_PARENT_00$FLITZ_META_PARENT_01"
           readonly child parent
           source_digests(){
@@ -2901,11 +2999,12 @@ jobs:
           piece_digest "$FLITZ_META_CHILD_06" 17991 01fa92f624e0be04810ca46f31d922e0997af75f49fd5ddb859ec5e8df9182b4
           piece_digest "$FLITZ_META_CHILD_07" 17936 66c1dfac48568364ab4457f4b0802846eec34700ffcf0d4adbf9da49b69d7b89
           piece_digest "$FLITZ_META_CHILD_08" 17966 3f083ec95e5b627f6f5fcbff8b78e5ef3cb5f443f47c5bc9fbfb024e82d73169
-          piece_digest "$FLITZ_META_CHILD_09" 17430 47eb63eed79864695ee18fac24861835e73f5f469cd5dc2cceb99a1e18568494
-          piece_digest "$FLITZ_META_PARENT_00" 17916 9b9ac4819ca9120512fb2f1b19ce8e0bb9600c3286d9bb9476ca3c509abcafa9
-          piece_digest "$FLITZ_META_PARENT_01" 15673 7a7c9a3ef43e59ed823fb7b799069f04341fa0af4171f100b7a0536b42bbedda
-          piece_digest "$child" 168773 63a002271b5016b1517795fde998e4993016f3ebd5cecdea60ea25443be89a2e
-          piece_digest "$parent" 33589 2c8c5c7da8feeff81ab4677e4958985e8bd6e1ded7f59c0b629a12b9cea4aa75
+          piece_digest "$FLITZ_META_CHILD_09" 17981 e37c322f3d6a36b89c4c5156c18b3ff97fb086d8204958ecda410d8c593b8ca8
+          piece_digest "$FLITZ_META_CHILD_10" 3266 b9c74f7a8a7bea1969416370a0dc13aad2a2fcc205d272051ad1d253f8bb454f
+          piece_digest "$FLITZ_META_PARENT_00" 17927 abbfa73d545e35f7e30b0bbbdd7d54f56f23d7d893c0c410fdd148209df1d035
+          piece_digest "$FLITZ_META_PARENT_01" 16358 02594506b24c1a08a5c31c48a2435e95cab9a47df97954af45bc8bc45af539d6
+          piece_digest "$child" 172590 fd0e5c81e0e1efccf221268eeb68fa8fad2c55c400dd004699850ab7ca18ee65
+          piece_digest "$parent" 34285 a226e751a96b18205732ff12fd0de8b8dd9f019703abfcaa48cff1e274417e33
           }
           source_digests
           stage=$(/usr/bin/gnumktemp -d "$RUNNER_TEMP/flitz-private-wheel-metadata-XXXXXXXX") || hold private-stage
@@ -2922,9 +3021,9 @@ jobs:
           local uid mode links size digest
           [[ -f "$stage/source.py" && ! -L "$stage/source.py" ]] || hold private-source
           read -r uid mode links size < <(/usr/bin/gnustat -c '%u %a %h %s' -- "$stage/source.py") || hold private-source
-          [[ "$uid" == "$UID" && "$mode" == 400 && "$links" == 1 && "$size" == 168773 ]] || hold private-source
+          [[ "$uid" == "$UID" && "$mode" == 400 && "$links" == 1 && "$size" == 172590 ]] || hold private-source
           read -r digest _ < <(/usr/bin/gnusha256sum -- "$stage/source.py") || hold private-source
-          [[ "$digest" == 63a002271b5016b1517795fde998e4993016f3ebd5cecdea60ea25443be89a2e ]] || hold private-source
+          [[ "$digest" == fd0e5c81e0e1efccf221268eeb68fa8fad2c55c400dd004699850ab7ca18ee65 ]] || hold private-source
           }
           stage_source
           rc=0
