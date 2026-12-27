@@ -1243,3 +1243,30 @@ remote mutation, source checkout, retained backup, raw identity export or
 credential transfer. It makes no identity mapping, author reattribution,
 title or commercial rights determination, prior-license change, later ref
 rewrite, product distribution, signing, installation or Store submission.
+
+### Release-only product terms and linked-title boundary
+
+Subject to the ownership and scope limitations above, newly authored original
+expression in `tools/flitzzip_msix_release_license.py`,
+`tools/test_flitzzip_msix_release_license.py` and the exact release workflow,
+release policy and verification selector changes described in this cohort, to
+the extent owned by Efstratios Mitridis, is designated under the Flitz
+Noncommercial License. Historical application and source grants, retained
+third-party notices, previous rights, and supplier materials are not changed
+or claimed as owner-original expression. This byte-relation test and current
+release-only refusal do not themselves approve customer terms, establish
+commercial title, linked/runtime rights or Store eligibility, or authorize
+package materialization, installation, signing, publication or submission.
+
+### Windows private MSIX source-view correction
+
+Only the newly authored original Windows metadata-view and same-held read
+correction, including directed synthetic controls, in
+`tools/flitzzip_msix.py` and `tools/test_flitzzip_msix.py`, to the extent
+owned by Efstratios Mitridis, is designated under the Flitz Noncommercial
+License. The historical application grant, exact archived license bodies,
+component notices, prior expression and independently applicable grants
+are unchanged. This private development projection correction does not
+grant customer terms, establish commercial title or native loader/rights
+authority, admit a release, or authorize a package, installation, signing
+or Store submission.

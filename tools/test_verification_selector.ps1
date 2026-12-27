@@ -816,6 +816,11 @@ $lz4GitUnion = Get-FlitzZipVerificationPlan -ChangedPath @($lz4GitPaths + 'tools
 foreach ($contractId in @('vendor-import-contracts', 'lz4-immutable-git-source-tests')) {
     Assert-Selector (@($lz4GitUnion.requiredLocalCommands | Where-Object id -CEQ $contractId).Count -eq 1) "Existing archive and new Git-source models each select one contract: $contractId"
 }
+foreach ($releaseLicensePath in @('tools/flitzzip_msix_release_license.py', 'tools/test_flitzzip_msix_release_license.py',
+        '.github/workflows/release.yml')) {
+    $releaseLicensePlan = Get-FlitzZipVerificationPlan -ChangedPath @($releaseLicensePath)
+    Assert-Selector (Test-RequiredCommand -Plan $releaseLicensePlan -Id 'store-stage-projection-contracts') "Release-only license relation requires offline byte controls: $releaseLicensePath"
+}
 $storeRoutePlan = Get-FlitzZipVerificationPlan -ChangedPath @('.github/workflows/cpu-package-validation.yml')
 Assert-Selector (Test-RequiredCommand -Plan $storeRoutePlan -Id 'store-stage-projection-contracts') 'Store route source requires independent projection contracts'
 Assert-Selector (Test-OwnedWorkflowPathFilter -Workflow 'component-contracts' -Path '.github/workflows/cpu-package-validation.yml') 'Store route source triggers offline contract verification'

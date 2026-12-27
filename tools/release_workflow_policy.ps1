@@ -233,12 +233,53 @@ function Assert-ReleaseInstalledPayloadSmoke {
     }
 }
 
+# Purpose: Refuse the release-only materialization lane while product terms and linked title are not reviewed.
+# Inputs: RepoRoot contains the owned release workflow.
+# Outputs: Throws if its current explicit early HOLD is changed, made conditional, or placed after a consumer.
+function Assert-ReleaseLicenseBoundary {
+    param([Parameter(Mandatory = $true)][string]$RepoRoot)
+
+    $text = Get-Content -LiteralPath (Join-Path $RepoRoot '.github/workflows/release.yml') -Raw
+    $validation = [regex]::Match($text, '(?ms)^  hosted-windows:\r?\n(?<body>.*?)(?=^  [a-z-]+:|\z)')
+    $body = $validation.Groups['body'].Value.Replace("`r`n", "`n")
+    $gate = [regex]::Match($body, '(?ms)^      - name: Require reviewed release product terms and linked title\n(?<body>.*?)(?=^      - name:|\z)')
+    $expected = @'
+        shell: pwsh
+        run: |
+          Write-Output ('FLITZ_RELEASE_LICENSE state=HOLD product_terms=UNASSESSED linked_closure=UNASSESSED ' +
+              'title=UNASSESSED runtime_rights=UNASSESSED materialized=NO package=NO publish=NO')
+          exit 78
+'@
+    $steps = @([regex]::Matches($body, '(?m)^      - name: (?<name>[^\n]+)$') | ForEach-Object {
+        $_.Groups['name'].Value
+    })
+    $materializers = @('Package', 'Package corresponding source')
+    if (!$validation.Success -or !$gate.Success -or
+        $gate.Groups['body'].Value.TrimEnd() -cne $expected.Replace("`r`n", "`n").TrimEnd() -or
+        @($steps | Where-Object { $_ -ceq 'Require reviewed release product terms and linked title' }).Count -ne 1 -or
+        $steps.Count -lt 3 -or $steps[0] -cne 'Checkout' -or
+        $steps[1] -cne 'Require reviewed release product terms and linked title' -or
+        $steps[2] -cne 'Export release inputs' -or
+        $body -match '(?m)^\s*continue-on-error:') {
+        throw 'Release materialization is held until exact approved product terms and linked title exist.'
+    }
+    foreach ($name in $materializers) {
+        $pattern = '(?ms)^      - name: ' + [regex]::Escape($name) + '\n(?<body>.*?)(?=^      - name:|\z)'
+        $stepsNamed = [regex]::Matches($body, $pattern)
+        if ($stepsNamed.Count -ne 1 -or $stepsNamed[0].Index -le $gate.Index -or
+            $stepsNamed[0].Groups['body'].Value -match '(?m)^        if:') {
+            throw 'Release materializers must remain after the unconditional license boundary.'
+        }
+    }
+}
+
 # Purpose: Keep candidate validation read-only and publication dependent on the validated artifact.
 # Inputs: RepoRoot contains the manual release workflow and its explicit publication input.
 # Outputs: Throws when validation can publish, publication is unconditional, or candidate checksums are unchecked.
 function Assert-ReleaseValidationIsolation {
     param([Parameter(Mandatory = $true)][string]$RepoRoot)
 
+    Assert-ReleaseLicenseBoundary -RepoRoot $RepoRoot
     $text = Get-Content -LiteralPath (Join-Path $RepoRoot '.github/workflows/release.yml') -Raw
     $inputBlock = [regex]::Match($text, '(?ms)^      publish_release:\r?\n(?<body>.*?)(?=^      [a-z_]+:|^#|\z)')
     $validation = [regex]::Match($text, '(?ms)^  hosted-windows:\r?\n(?<body>.*?)(?=^  [a-z-]+:|\z)')

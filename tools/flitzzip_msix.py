@@ -211,6 +211,106 @@ def require_opened_stamp(observed: tuple, expected: tuple) -> None:
         raise AdmissionError(f"opened file changed (stamp field mask 0x{mask:02x})")
 
 
+def windows_file_views(
+    name: str,
+    named: tuple,
+    held: tuple,
+    named_birth: int,
+    held_birth: int,
+    reason: str,
+    *,
+    after_write: bool = False,
+) -> None:
+    # CPython Windows path stat adds executable suffix bits and reports birth
+    # time as ctime; descriptor stat reports actual metadata change time.
+    # Compare every common field and the exact two-view projections instead
+    # of accepting an arbitrary subset of either stat result.
+    need(
+        type(named) is tuple
+        and type(held) is tuple
+        and len(named) == len(held) == 8
+        and all(type(value) is int for value in named + held)
+        and type(after_write) is bool,
+        reason,
+    )
+    need(type(name) is str and name and not name.endswith((" ", ".")), reason)
+    need(
+        named[0] == held[0] > 0
+        and named[1] == held[1] > 0
+        and named[3] == held[3] == 1
+        and named[4] == held[4] >= 0
+        and named[7] == held[7]
+        and not held[7] & (getattr(stat, "FILE_ATTRIBUTE_DIRECTORY", 0x10) | 0x400),
+        reason,
+    )
+    base_mode = stat.S_IFREG | (0o444 if held[7] & getattr(stat, "FILE_ATTRIBUTE_READONLY", 1) else 0o666)
+    extension = name[-4:]
+    executable = extension.isascii() and extension.lower() in {".exe", ".bat", ".cmd", ".com"}
+    named_mode = base_mode | (0o111 if executable else 0)
+    need(held[2] == base_mode and named[2] == named_mode, reason)
+    need(
+        type(named_birth) is int
+        and type(held_birth) is int
+        and named_birth == held_birth > 0
+        and named[6] == named_birth
+        and held[6] > 0,
+        reason,
+    )
+    # Only the existing newly written/closed output witness permits timestamp
+    # finalization. Every read relation below requires exact last-write time.
+    need(after_write or named[5] == held[5], reason)
+
+
+def windows_birthtime(info: os.stat_result, reason: str) -> int:
+    value = getattr(info, "st_birthtime_ns", None)
+    need(type(value) is int and value > 0, reason)
+    return value
+
+
+def read_file_views(path: Path, named: os.stat_result, held: os.stat_result, reason: str) -> tuple:
+    named_mark, held_mark = stamp(named), stamp(held)
+    birth = None
+    if os.name == "nt":
+        birth = windows_birthtime(held, reason)
+        windows_file_views(path.name, named_mark, held_mark, windows_birthtime(named, reason), birth, reason)
+    elif reason == "opened file changed":
+        require_opened_stamp(held_mark, named_mark)
+    else:
+        need(held_mark == named_mark, reason)
+    return held_mark, birth
+
+
+def require_repeat_stamp(
+    observed: tuple, expected: tuple, observed_birth: int | None, expected_birth: int | None, reason: str
+) -> None:
+    need(observed == expected and observed_birth == expected_birth, reason)
+
+
+def repeat_file_view(info: os.stat_result, expected: tuple, birth: int | None, reason: str) -> None:
+    if birth is not None:
+        ordinary(info, False)
+    observed_birth = windows_birthtime(info, reason) if birth is not None else None
+    require_repeat_stamp(stamp(info), expected, observed_birth, birth, reason)
+
+
+def closed_write_view(path: Path, named: os.stat_result, held: os.stat_result, extent: int, reason: str) -> tuple:
+    named_mark, held_mark = stamp(named), stamp(held)
+    if os.name == "nt":
+        windows_file_views(
+            path.name,
+            named_mark,
+            held_mark,
+            windows_birthtime(named, reason),
+            windows_birthtime(held, reason),
+            reason,
+            after_write=True,
+        )
+    else:
+        need(named_mark[:5] == held_mark[:5], reason)
+    need(named_mark[4] == extent, reason)
+    return named_mark
+
+
 def ordinary(info: os.stat_result, directory: bool) -> None:
     reparse = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
     need(not getattr(info, "st_file_attributes", 0) & reparse, "reparse point")
@@ -254,7 +354,7 @@ def stable_read(path: Path, expected: tuple, limit: int, capture: int = 0) -> tu
     with os.fdopen(fd, "rb") as stream:
         opened = os.fstat(stream.fileno())
         ordinary(opened, False)
-        require_opened_stamp(stamp(opened), expected)
+        held_mark, birth = read_file_views(path, before, opened, "opened file changed")
         remaining = before.st_size
         checksum = hashlib.sha256()
         head = bytearray()
@@ -266,8 +366,10 @@ def stable_read(path: Path, expected: tuple, limit: int, capture: int = 0) -> tu
                 head.extend(block[: capture - len(head)])
             remaining -= len(block)
         need(stream.read(1) == b"", "package file grew")
-        need(stamp(os.fstat(stream.fileno())) == expected, "file changed during read")
-    need(stamp(path.lstat()) == expected, "file path changed during read")
+        repeat_file_view(os.fstat(stream.fileno()), held_mark, birth, "file changed during read")
+        if birth is not None:
+            repeat_file_view(path.lstat(), expected, birth, "first named file changed during read")
+    repeat_file_view(path.lstat(), expected, birth, "file path changed during read")
     return checksum.hexdigest(), bytes(head)
 
 
@@ -847,7 +949,7 @@ def projection_copy_member(source: Path, destination: Path, source_stamp: tuple,
     with os.fdopen(read_fd, "rb") as source_stream:
         opened = os.fstat(source_stream.fileno())
         ordinary(opened, False)
-        need(stamp(opened) == source_stamp, "projection opened source identity")
+        held_mark, birth = read_file_views(source, source_info, opened, "projection opened source identity")
         projection_absent(destination)
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | binary
         write_fd = os.open(destination, flags, 0o600)
@@ -868,17 +970,18 @@ def projection_copy_member(source: Path, destination: Path, source_stamp: tuple,
                 remaining -= len(block)
             need(source_stream.read(1) == b"", "projection source grew")
             need(checksum.hexdigest() == row["sha256"], "projection source digest differs")
-            need(stamp(os.fstat(source_stream.fileno())) == source_stamp, "projection source changed")
+            repeat_file_view(os.fstat(source_stream.fileno()), held_mark, birth, "projection source changed")
+            if birth is not None:
+                repeat_file_view(source.lstat(), source_stamp, birth, "projection first named source changed")
             target_stream.flush()
             os.fsync(target_stream.fileno())
-            target_mark = stamp(os.fstat(target_stream.fileno()))
-        need(stamp(source.lstat()) == source_stamp, "projection source path changed")
+            target_held = os.fstat(target_stream.fileno())
+        repeat_file_view(source.lstat(), source_stamp, birth, "projection source path changed")
     final = destination.lstat()
     ordinary(final, False)
-    final_mark = stamp(final)
-    # Windows may finalize timestamps on close; identity and extent must still
-    # match the held descriptor. Repeat all marks/body from the closed path.
-    need(final_mark[:5] == target_mark[:5] and final_mark[4] == row["bytes"], "projection output identity")
+    # Windows may finalize timestamps on close. The exact two-view identity
+    # relation and extent still hold; repeat every mark/body from the closed path.
+    final_mark = closed_write_view(destination, final, target_held, row["bytes"], "projection output identity")
     checksum, _ = stable_read(destination, final_mark, row["bytes"])
     need(checksum == row["sha256"], "projection output digest differs")
     return final_mark
@@ -893,11 +996,10 @@ def projection_write_manifest(path: Path, body: bytes) -> tuple[dict, tuple]:
         need(stream.write(body) == len(body), "projection short manifest write")
         stream.flush()
         os.fsync(stream.fileno())
-        mark = stamp(os.fstat(stream.fileno()))
+        held = os.fstat(stream.fileno())
     final = path.lstat()
     ordinary(final, False)
-    final_mark = stamp(final)
-    need(final_mark[:5] == mark[:5] and final_mark[4] == len(body), "projection manifest identity")
+    final_mark = closed_write_view(path, final, held, len(body), "projection manifest identity")
     checksum, repeated = stable_read(path, final_mark, MAX_METADATA, len(body))
     need(repeated == body and checksum == hashlib.sha256(body).hexdigest(), "projection manifest changed")
     return {"bytes": len(body), "sha256": checksum}, final_mark

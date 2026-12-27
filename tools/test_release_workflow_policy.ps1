@@ -99,11 +99,24 @@ try {
         Copy-Item -LiteralPath (Join-Path $repoRoot $relative) -Destination $destination
     }
     foreach ($validator in @('Assert-ReleaseWorkflowIdentity', 'Assert-ReleaseReplacementSafeguard',
-            'Assert-ReleaseNotesDoNotDuplicateTitle', 'Assert-ReleaseValidationIsolation', 'Assert-ReleasePortableSmoke',
+            'Assert-ReleaseNotesDoNotDuplicateTitle', 'Assert-ReleaseLicenseBoundary',
+            'Assert-ReleaseValidationIsolation', 'Assert-ReleasePortableSmoke',
             'Assert-ReleaseInstalledPayloadSmoke')) {
         & $validator -RepoRoot $fixtureRoot
     }
     $workflow = '.github/workflows/release.yml'
+    foreach ($mutation in @(
+            @('exit 78', 'exit 0'),
+            @('linked_closure=UNASSESSED', 'linked_closure=APPROVED'),
+            @('materialized=NO package=NO publish=NO', 'materialized=YES package=NO publish=NO'),
+            @('Require reviewed release product terms and linked title', 'Skip product title review'),
+            @('- name: Require reviewed release product terms and linked title',
+              "- name: Require reviewed release product terms and linked title`n        continue-on-error: true"),
+            @("- name: Package`n        env:", "- name: Package`n        if: always()`n        env:")
+        )) {
+        Assert-ReleasePolicyMutation -FixtureRoot $fixtureRoot -Path $workflow -Original $mutation[0] `
+            -Replacement $mutation[1] -Validator 'Assert-ReleaseLicenseBoundary'
+    }
     $workflowText = Get-Content -LiteralPath (Join-Path $repoRoot $workflow) -Raw
     $provision = $workflowText.IndexOf('- name: Provision complete ROCm Core SDK', [StringComparison]::Ordinal)
     foreach ($preflight in @('Set repository variable WIX_OSMF_EULA_ID to wix7',

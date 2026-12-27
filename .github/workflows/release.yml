@@ -64,6 +64,13 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Require reviewed release product terms and linked title
+        shell: pwsh
+        run: |
+          Write-Output ('FLITZ_RELEASE_LICENSE state=HOLD product_terms=UNASSESSED linked_closure=UNASSESSED ' +
+              'title=UNASSESSED runtime_rights=UNASSESSED materialized=NO package=NO publish=NO')
+          exit 78
+
       - name: Export release inputs
         shell: pwsh
         env:
