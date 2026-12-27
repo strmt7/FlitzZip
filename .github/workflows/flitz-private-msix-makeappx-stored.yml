@@ -16,7 +16,7 @@ jobs:
   observe:
     name: "Build and validate exact private uninstalled MSIX fixture"
     if: >-
-      github.event.before == '24b510562dd0c381433ddc4c0e2e435fc34d2157' &&
+      github.event.before == 'e352655994d6c87fe1c31883d4db090be70baf28' &&
       toJSON(github.event.created) == 'false' &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
@@ -488,7 +488,7 @@ jobs:
                 DF-Need ($positive-eq9 -and $refusals-eq14) 'DF_TRACE_TEST_ROSTER'
                 Write-Host 'FLITZ_PRIVATE_MSIX_DEFLATE_TRACE_PURE members=6 size_relations=9 refusals=14 block_geometry=1 legacy_shape=1 external_decoder=0 package=0'
             }
-          FLITZ_PRIVATE_MSIX_STORED_MIXED_READER: |2
+          FLITZ_PRIVATE_MSIX_STORED_MIXED_READER_A: |2
             # Original narrow stored-MSIX readback (private six-payload tool fixture).
             # Source lineage: FlitzFS tools/flitzfs_private_msix_readback.py (native
             # e79046ddc96f689bf0f888fbf66e97805f1b2185), not that 16-role profile.
@@ -776,6 +776,7 @@ jobs:
                     $rows.Add(@{role=$roleNames[$name];blocks=$blocks;sizeAttributes=$sizes;extraChildren=$extras;wholeCount=$wholeCount;wholeClass=$wholeClass;manifestSizeRelation=$manifestSize})
                 }
                 return @{rootClass=$rootClass;rows=$rows.ToArray();unknownRows=$unknown;rootChildren=$root.ChildNodes.Count;strictAcceptance=$false}
+          FLITZ_PRIVATE_MSIX_STORED_MIXED_READER_B: |2
             }
             # Closed, separately selected measured V4 named block-map profile.
             # No other namespace, attribute, whole-file role or generic extension admission.
@@ -1783,7 +1784,7 @@ jobs:
                     ),4265,'327e4b4730b7f6efa81545a1119f91809995eeca86bb080f795d9159b64ff511','RB_TYPES_DEFAULT')
                 )
             }
-          FLITZ_PRIVATE_MSIX_MIXED_HARNESS: |2
+          FLITZ_PRIVATE_MSIX_MIXED_HARNESS_A: |2
             # Strict mixed-profile synthetic readback tests. No real PE/PNG, no package
             # tool, no extraction/installation, and no authority from fixture byte pins.
             function RB-MixedTestExpected {
@@ -1997,6 +1998,7 @@ jobs:
                     'ZW1hcy5taWNyb3NvZnQuY29tL2FwcHgvMjAxMC9ibG9ja21hcCIgeG1sbnM6YjQ9Imh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29m' +
                     'dC5jb20vYXBweC8yMDIxL2Jsb2NrbWFwIiBJZ25vcmFibGVOYW1lc3BhY2VzPSJiNCIgSGFzaE1ldGhvZD0iaHR0cDovL3d3' +
                     'dy53My5vcmcvMjAwMS8wNC94bWxlbmMjc2hhMjU2Ij48RmlsZSBOYW1lPSJBcHB4TWFuaWZlc3QueG1sIiBTaXplPSIxNzIy' +
+          FLITZ_PRIVATE_MSIX_MIXED_HARNESS_B: |2
                     'IiBMZmhTaXplPSI2NiI+PEJsb2NrIEhhc2g9IlEwT2FrRE1HZ1FDUXg3eXFmRVdhdysvTDE3eVVmUnRFZnlXM0xTeUUydXM9' +
                     'IiBTaXplPSIxNzI3Ii8+PC9GaWxlPjxGaWxlIE5hbWU9ImJpblxGbGl0elByaXZhdGVGaXh0dXJlLmV4ZSIgU2l6ZT0iNjU1' +
                     'MzciIExmaFNpemU9Ijc3Ij48QmxvY2sgSGFzaD0iOTNuYjQ2NnFZSnZyTWlFbGVmT3VwRUh5UkdJZEU4bDN5NHRTMSt3d0Z0' +
@@ -2832,7 +2834,7 @@ jobs:
                   $env:RUNNER_OS -ceq 'Windows' -and $env:RUNNER_ARCH -ceq 'X64' -and
                   $env:REPOSITORY_PRIVATE -ceq 'false' -and $env:PUSH_FORCED -ceq 'false' -and
                   $env:PUSH_DELETED -ceq 'false' -and $env:PUSH_CREATED -ceq 'false' -and
-                  $env:PUSH_BEFORE -ceq '24b510562dd0c381433ddc4c0e2e435fc34d2157' -and $env:PUSH_AFTER -ceq $env:GITHUB_SHA -and
+                  $env:PUSH_BEFORE -ceq 'e352655994d6c87fe1c31883d4db090be70baf28' -and $env:PUSH_AFTER -ceq $env:GITHUB_SHA -and
                   $env:GITHUB_SHA -cmatch '\A[a-f0-9]{40}\z' -and $env:GITHUB_WORKFLOW_SHA -ceq $env:GITHUB_SHA -and
                   $env:GITHUB_WORKFLOW_REF -ceq 'strmt7/FlitzZip/.github/workflows/flitz-private-msix-makeappx-stored.yml@refs/heads/main') 'EVENT_GATE'
               Require ($env:ImageOS -ceq 'win25-vs2026' -and $env:ImageVersion -ceq '20261213.340.1' -and
@@ -2846,13 +2848,21 @@ jobs:
               $decoderText=Literal 'FLITZ_PRIVATE_MSIX_DEFLATE_DECODER' 12200 '5e2ec919a69606a7ab276020e348b5a5350a7685764ac7bd65ee3fb545a2d714' 12430 '532afa37d5f45f254b6afc00842e29882f138e4b7fb5f71aa81bc1f6a116f7c3'
               $fixtureText=Literal 'FLITZ_PRIVATE_MSIX_DEFLATE_FIXTURE' 8842 '393c0681260601c6e2ecdc92c539b29098c54c8090c23cd940ff8eb3d10bace8' 8977 'bb8af72d3bd644e23a9ad8538c05ae3bed424deb3bc2eff572f9bd4b2a1fe6d3'
               $traceText=Literal 'FLITZ_PRIVATE_MSIX_DEFLATE_TRACE' 4796 'ae33923925da651d833fcc237819974393a9ba65de77334befaa2bd56b11b904' 4873 '6d7221a9aadecea0becc9fd51f091cebffcd12c325c7ab710014a19f2d181966'
-              $readerText=Literal 'FLITZ_PRIVATE_MSIX_STORED_MIXED_READER' 34969 '2e345902e195043137b8d6e8db8d4d7fd8867a2dd0caf5bd60ad9dd53329d187' 35536 '081d07f543dd40b45c6d122130877e738bcb73df6064ebbbe5c3197c525a9e71'
+              $readerPartA=Literal 'FLITZ_PRIVATE_MSIX_STORED_MIXED_READER_A' 17581 '43e8d53ce7f89dbf0fc858d7beb2b2ac6d1706f4106bb3093bb76c53bf9fa89d' 17868 '34ce449a46ff91ee443f72bc11823e8a77fa55d37fa4391ad3af7567cdf4a6e4'
+              $readerPartB=Literal 'FLITZ_PRIVATE_MSIX_STORED_MIXED_READER_B' 17388 '1c0ec55fb7a583fda86338666ea55e5d8970a13102fe0d697b9aca1280a8e561' 17668 'd46c3f5c9c5f2065ca3568b77cbb58a58db44cbaea4e2d85beec8929216cb88f'
+              $readerText=$readerPartA+$readerPartB
+              Require ($readerText.Length-eq34969 -and (Sha ($script:utf8.GetBytes($readerText)))-ceq'2e345902e195043137b8d6e8db8d4d7fd8867a2dd0caf5bd60ad9dd53329d187') 'LITERAL_JOIN'
+              $readerPartA=$null;$readerPartB=$null
               $legacyText=Literal 'FLITZ_PRIVATE_MSIX_STORED_LEGACY_FIXTURE' 31621 '8a7eefedd7a2b450b4db7b23f2fe75b0a7f0c8f8d0657239fa404dce29b27eac' 31970 '34a03ee376a2a8e73bec12b5c559d26b6c975b330bcfe7abf1581e73b5493f03'
               $mixedAText=Literal 'FLITZ_PRIVATE_MSIX_MIXED_FIXTURE_A' 21332 '630ee4cba58c7ca337d89ec6d06258572ad4800b9b08ce26d98d2c88784cc36b' 21523 '78f6b94f9be9393ac0778a147b0c36fda65dfdbd74b7ddbc12bc5ae72d7061ab'
               $mixedBText=Literal 'FLITZ_PRIVATE_MSIX_MIXED_FIXTURE_B' 20593 'c4b3a6af60c6600511414a4da6a451a3023b880172582dbe5832bf231d7aca9e' 20777 '6e468dba482cd107e2df095827d73892b4e99b661936747a15bf507db583ad6f'
-              $mixedHarnessText=Literal 'FLITZ_PRIVATE_MSIX_MIXED_HARNESS' 35384 '7f17302054409a95e57162d90b8eea043cb4af03401823743a5c604c24b7be61' 35853 'b961bf83e5223526cd1d776a6cc97e8e623bcad8cf10939e9dfec00d6a6072b6'
+              $mixedHarnessPartA=Literal 'FLITZ_PRIVATE_MSIX_MIXED_HARNESS_A' 17729 '832bf1d9c013c351bb61e62f61fd554e333e1b682f1a3b641648ef7b0c8cc6d7' 17942 'b71a7892e010fd3c9a6fef5cb2f10a4fd4f295140ed6fa8018883a268f0b9ebe'
+              $mixedHarnessPartB=Literal 'FLITZ_PRIVATE_MSIX_MIXED_HARNESS_B' 17655 '99184ff9b49fdcd5922978baae11b3e88f3ee23cf21a6a4ff3bac1b11aee53f6' 17911 'd9fb2f76fa3412064a86f742d1939cd05200a2146549153e53ddd89313823225'
+              $mixedHarnessText=$mixedHarnessPartA+$mixedHarnessPartB
+              Require ($mixedHarnessText.Length-eq35384 -and (Sha ($script:utf8.GetBytes($mixedHarnessText)))-ceq'7f17302054409a95e57162d90b8eea043cb4af03401823743a5c604c24b7be61') 'LITERAL_JOIN'
+              $mixedHarnessPartA=$null;$mixedHarnessPartB=$null
               $toolText=Literal 'FLITZ_PRIVATE_MSIX_TOOL' 30798 '93e35eb23430d237bf5b7ad3457321a47cb63bd1d71eeb20e0b0043e5698d1cb' 31217 '846d25bc4750719f2119b3ceb5355d0c6401aacaab67a5d5b0cb914df2b03cc8'
-              foreach($name in @('FLITZ_PRIVATE_MSIX_DEFLATE_DECODER','FLITZ_PRIVATE_MSIX_DEFLATE_FIXTURE','FLITZ_PRIVATE_MSIX_DEFLATE_TRACE','FLITZ_PRIVATE_MSIX_STORED_MIXED_READER','FLITZ_PRIVATE_MSIX_STORED_LEGACY_FIXTURE','FLITZ_PRIVATE_MSIX_MIXED_FIXTURE_A','FLITZ_PRIVATE_MSIX_MIXED_FIXTURE_B','FLITZ_PRIVATE_MSIX_MIXED_HARNESS','FLITZ_PRIVATE_MSIX_TOOL')){
+              foreach($name in @('FLITZ_PRIVATE_MSIX_DEFLATE_DECODER','FLITZ_PRIVATE_MSIX_DEFLATE_FIXTURE','FLITZ_PRIVATE_MSIX_DEFLATE_TRACE','FLITZ_PRIVATE_MSIX_STORED_MIXED_READER_A','FLITZ_PRIVATE_MSIX_STORED_MIXED_READER_B','FLITZ_PRIVATE_MSIX_STORED_LEGACY_FIXTURE','FLITZ_PRIVATE_MSIX_MIXED_FIXTURE_A','FLITZ_PRIVATE_MSIX_MIXED_FIXTURE_B','FLITZ_PRIVATE_MSIX_MIXED_HARNESS_A','FLITZ_PRIVATE_MSIX_MIXED_HARNESS_B','FLITZ_PRIVATE_MSIX_TOOL')){
                   [Environment]::SetEnvironmentVariable($name,[Management.Automation.Language.NullString]::Value,[EnvironmentVariableTarget]::Process)
                   Require ($null-eq[Environment]::GetEnvironmentVariable($name,[EnvironmentVariableTarget]::Process)) 'LITERAL_RETIRE'
               }
@@ -2916,7 +2926,7 @@ jobs:
                        (Sha ($script:utf8.GetBytes($toolText)))-ceq'93e35eb23430d237bf5b7ad3457321a47cb63bd1d71eeb20e0b0043e5698d1cb') 'LITERAL_REPEAT'
               Repeat-Roles;Repeat-Chains $shellChain
               Require ($script:directCount-eq0 -and -not $script:unknownDirect -and $script:held.Count-eq2) 'PURE_ROSTER'
-              Write-Host 'FLITZ_PRIVATE_MSIX_REFERENCE_AND_READER_PRECHECK PASS literals=9 deflate_positive=15 deflate_refusals=24 extent_types=6 trace_relations=9 trace_refusals=14 stored_positive=4 stored_refusals=19 mixed_positive=2 mixed_refusals=16 profiles=3 v4_positive=1 v4_archive_refusals=4 v4_blockmap_refusals=12 stock_repeat=1 direct=0 actual_package=0'
+              Write-Host 'FLITZ_PRIVATE_MSIX_REFERENCE_AND_READER_PRECHECK PASS literals=9 transport_parts=11 deflate_positive=15 deflate_refusals=24 extent_types=6 trace_relations=9 trace_refusals=14 stored_positive=4 stored_refusals=19 mixed_positive=2 mixed_refusals=16 profiles=3 v4_positive=1 v4_archive_refusals=4 v4_blockmap_refusals=12 stock_repeat=1 direct=0 actual_package=0'
               Require (-not $pureOnly -and $script:v4PurePoint-ceq'FINAL_REPEAT' -and $script:v4PureOrdinal-eq -1 -and
                        $script:auxClosed -and $script:directCount-eq0 -and -not $script:unknownDirect -and $script:held.Count-eq2) 'V4_PREPACK_PURE'
               $script:phase='TOOL_LITERAL'
