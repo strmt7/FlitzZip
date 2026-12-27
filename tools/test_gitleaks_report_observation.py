@@ -177,5 +177,227 @@ class GitleaksReportObservationTests(unittest.TestCase):
             self.assertNotIn(value, line)
 
 
+def locator_finding(lane: str) -> dict:
+    row = finding(lane)
+    row["RuleID"] = "generic-api-key"
+    row["File"] = "docs/fixture-source.txt"
+    return row
+
+
+class GitleaksLocatorTests(unittest.TestCase):
+    EVENT = "b" * 40
+    HISTORY = "a" * 40
+    BLOB = b"c" * 40
+    PATH = "docs/fixture-source.txt"
+    CONFIG = (
+        b"[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n"
+        b'\tlogallrefupdates = true\n[remote "origin"]\n'
+        b"\turl = https://github.com/strmt7/FlitzZip\n"
+        b"\tfetch = +refs/heads/*:refs/remotes/origin/*\n[gc]\n\tauto = 0\n"
+    )
+
+    def test_exact_closed_rule_and_locator_projection(self) -> None:
+        self.assertEqual(len(observer.RULE_IDS), 222)
+        self.assertIn("generic-api-key", observer.RULE_IDS)
+        for lane in observer.REPORTS:
+            row = locator_finding(lane)
+            rows = observer.locator_rows(lane, json.dumps([row]).encode(), 1, self.EVENT)
+            self.assertEqual(
+                rows,
+                [
+                    {
+                        "ruleId": "generic-api-key",
+                        "path": self.PATH,
+                        "nativeCommit": self.HISTORY if lane == "git" else self.EVENT,
+                        "startLine": 1,
+                        "endLine": 1,
+                        "startColumn": 1,
+                        "endColumn": 8,
+                    }
+                ],
+            )
+            output = json.dumps(rows)
+            for value in ("REDACTED", "synthetic", "Fingerprint", "Match", "Description", "Author"):
+                self.assertNotIn(value, output)
+        self.assertEqual(observer.locator_path("./" + self.PATH), self.PATH)
+
+    def test_hostile_locators_refused_without_projection(self) -> None:
+        for key, value in (
+            ("RuleID", "not-a-published-rule"),
+            ("File", "../fixture.txt"),
+            ("File", "/absolute.txt"),
+            ("File", "docs/../fixture.txt"),
+            ("File", "docs/.git/config"),
+            ("File", "\\windows.txt"),
+            ("File", "docs//fixture.txt"),
+            ("File", "docs/secret\nvalue.txt"),
+            ("File", "docs/unicode-λ.txt"),
+            ("SymlinkFile", "alias.txt"),
+            ("Commit", "0" * 40),
+            ("StartLine", 0),
+            ("StartColumn", 0),
+            ("EndColumn", 0),
+            ("StartColumn", 9),
+        ):
+            row = locator_finding("git")
+            row[key] = value
+            with self.subTest(field=key), self.assertRaises((observer.LocatorRefusal, observer.Refusal)):
+                observer.locator_rows("git", json.dumps([row]).encode(), 1, self.EVENT)
+        row = locator_finding("git")
+        for count in (2, 17):
+            with self.assertRaises(observer.LocatorRefusal):
+                observer.locator_rows("git", json.dumps([row] * count).encode(), count, self.EVENT)
+        with self.assertRaises(observer.LocatorRefusal):
+            observer.locator_rows("git", json.dumps([row]).encode(), 1, "0" * 40)
+
+    def test_closed_local_config_and_mutants(self) -> None:
+        observer.git_config(self.CONFIG)
+        observer.git_config(self.CONFIG + b'[branch "main"]\n\tremote = origin\n\tmerge = refs/heads/main\n')
+        for raw in (
+            self.CONFIG + b"[include]\n\tpath = /outside\n",
+            self.CONFIG + b'[includeIf "gitdir:outside"]\n\tpath = /outside\n',
+            self.CONFIG + b'[protocol "ext"]\n\tallow = always\n',
+            self.CONFIG + b'[filter "fixture"]\n\tprocess = fixture\n',
+            self.CONFIG.replace(b"\tbare = false", b"\tbare = true"),
+            self.CONFIG.replace(b"\tfilemode = true", b"\tfilemode = true\n\tsshCommand = fixture"),
+            self.CONFIG.replace(b"\turl = ", b"\tpromisor = true\n\turl = "),
+            self.CONFIG.replace(b"repositoryformatversion = 0", b"repositoryformatversion = 1"),
+            self.CONFIG.replace(b"\tfilemode = true", b"\tfilemode = true\n\tfilemode = false"),
+            self.CONFIG.replace(b"https://github.com/", b"https://untrusted.invalid/"),
+            self.CONFIG + b"[gc]\n\tauto = 0\n",
+            self.CONFIG.replace(b"filemode = true", b"filemode = true\\\n"),
+            self.CONFIG.replace(b"\tbare = false\n", b""),
+        ):
+            with self.assertRaises(observer.LocatorRefusal):
+                observer.git_config(raw)
+
+    def test_exact_tree_index_regular_blob_shapes(self) -> None:
+        suffix = b"\t" + self.PATH.encode() + b"\0"
+        tree = b"100644 blob " + self.BLOB + suffix
+        idx = b"100644 " + self.BLOB + b" 0" + suffix
+        expected = observer.tree_member(tree, self.PATH)
+        self.assertEqual(expected, (b"100644", self.BLOB))
+        observer.index_member(idx, self.PATH, expected)
+        for body in (
+            tree + tree,
+            tree.replace(b"100644", b"120000"),
+            tree.replace(b"blob", b"tree"),
+            tree.replace(self.BLOB, b"0" * 40),
+            tree.replace(b"fixture-source", b"other-source"),
+            tree[:-1],
+        ):
+            with self.assertRaises(observer.LocatorRefusal):
+                observer.tree_member(body, self.PATH)
+        for body in (
+            idx + idx,
+            idx.replace(b" 0\t", b" 1\t"),
+            idx.replace(self.BLOB, b"d" * 40),
+            idx.replace(b"100644", b"100755"),
+        ):
+            with self.assertRaises(observer.LocatorRefusal):
+                observer.index_member(body, self.PATH, expected)
+
+    def test_native_command_closed_shapes(self) -> None:
+        for args in (
+            ("rev-parse", "--verify", "HEAD^{commit}"),
+            ("rev-parse", "--show-object-format"),
+            ("rev-parse", "--is-shallow-repository"),
+            ("rev-parse", "--verify", self.HISTORY + "^{commit}"),
+            ("merge-base", "--is-ancestor", self.HISTORY, self.EVENT),
+            ("ls-tree", "-r", "-z", "--full-tree", self.EVENT, "--", self.PATH),
+            ("ls-files", "--stage", "-z", "--", self.PATH),
+        ):
+            observer.git_args(args)
+        for args in (
+            ("fetch",),
+            ("show", self.EVENT),
+            ("cat-file", "-p", self.EVENT),
+            ("ls-files", "--stage", "-z", "--", "../escape"),
+            ("ls-tree", "-r", "-z", "--full-tree", self.EVENT, "--", "./" + self.PATH),
+            ("rev-parse", "--verify", "refs/heads/main^{commit}"),
+            ("merge-base", "--is-ancestor", self.HISTORY, "HEAD"),
+            ("ls-tree", "-r", "-z", "--full-tree", self.EVENT, "--", self.PATH, "extra"),
+        ):
+            with self.assertRaises(observer.LocatorRefusal):
+                observer.git_args(args)
+
+    def test_exact_native_query_sequence_and_history_refusals(self) -> None:
+        for lane in observer.REPORTS:
+            rows = observer.locator_rows(lane, json.dumps([locator_finding(lane)]).encode(), 1, self.EVENT)
+            event = (self.EVENT + "\n").encode()
+            head = ("rev-parse", "--verify", "HEAD^{commit}")
+            commit = self.HISTORY if lane == "git" else self.EVENT
+            spec = [
+                (head, event),
+                (("rev-parse", "--show-object-format"), b"sha1\n"),
+                (("rev-parse", "--is-shallow-repository"), b"false\n"),
+            ]
+            if lane == "git":
+                spec.extend(
+                    [
+                        (("rev-parse", "--verify", commit + "^{commit}"), (commit + "\n").encode()),
+                        (("merge-base", "--is-ancestor", commit, self.EVENT), b""),
+                    ]
+                )
+            suffix = b"\t" + self.PATH.encode() + b"\0"
+            spec.append(
+                (("ls-tree", "-r", "-z", "--full-tree", commit, "--", self.PATH), b"100644 blob " + self.BLOB + suffix)
+            )
+            if lane == "dir":
+                spec.append((("ls-files", "--stage", "-z", "--", self.PATH), b"100644 " + self.BLOB + b" 0" + suffix))
+            spec.append((head, event))
+            seen = []
+
+            def query(args, spec=spec, seen=seen):
+                self.assertEqual(args, spec[len(seen)][0])
+                seen.append(args)
+                return spec[len(seen) - 1][1]
+
+            observer.prove_rows(lane, self.EVENT, rows, query, lambda path: (path, "SAME"))
+            self.assertEqual(seen, [args for args, _ in spec])
+            with self.assertRaises(observer.LocatorRefusal):
+                observer.prove_rows(lane, self.EVENT, rows, lambda _args: b"bad", lambda path: path)
+            if lane == "git":
+                changed = dict(spec)
+                changed[("merge-base", "--is-ancestor", commit, self.EVENT)] = b"unexpected"
+                with self.assertRaises(observer.LocatorRefusal):
+                    observer.prove_rows(lane, self.EVENT, rows, changed.__getitem__, lambda path: path)
+
+    def test_locator_gate_preserves_count_and_scanner_exit(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name).resolve(strict=True)
+            folder = root / "reports" / "secrets"
+            folder.mkdir(mode=0o700, parents=True)
+            token = observer.before(root, "git")
+            target = folder / observer.REPORTS["git"]
+            target.write_bytes(json.dumps([locator_finding("git")]).encode())
+            approved = observer.locator_rows("git", target.read_bytes(), 1, self.EVENT)
+            accepted = observer.locator_receipt(
+                "git", 1, 1, "LOCATORS_OBSERVED", "TRACKED_PATH_METADATA_ONLY", approved
+            )
+            with (
+                mock.patch.object(observer, "observe_locator", return_value=accepted),
+                mock.patch.object(observer.Path, "cwd", return_value=root),
+            ):
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    self.assertEqual(observer.main(["after", "git", "1", token, "locators"]), 0)
+            lines = out.getvalue().splitlines()
+            self.assertEqual(len(lines), 2)
+            self.assertEqual(
+                json.loads(lines[0].removeprefix("GITLEAKS_REPORT_OBSERVATION ")),
+                observer.receipt("git", 1, "REPORT_OBSERVED", 1, "RC1_REPORTED_MATCHES"),
+            )
+            self.assertEqual(json.loads(lines[1].removeprefix("GITLEAKS_LOCATOR_OBSERVATION ")), accepted)
+            for value in ("REDACTED", "not-a-real-fingerprint", token, "synthetic"):
+                self.assertNotIn(value, out.getvalue())
+            with mock.patch.dict(os.environ, {}, clear=True):
+                count, locator = observer.observe_pair(root, "git", 1, token, locators=True)
+            self.assertEqual(count["reportedCount"], 1)
+            self.assertEqual(locator["state"], "HOLD")
+            self.assertEqual(locator["rows"], [])
+            self.assertTrue(locator["scannerExitPreserved"])
+
+
 if __name__ == "__main__":
     unittest.main()
