@@ -1467,3 +1467,18 @@ remain separate and unchanged. This bounded stock observation grants no
 linker input admission, loader/runtime or commercial title, supplier
 redistribution, signing, Store approval, fee entitlement, product packaging,
 installation, release or submission.
+
+## Original private fixed-wheel inert inventory and held-source transport
+
+Only newly authored, copyrightable original expression owned by Efstratios Mitridis in the following first-party source roles and corresponding private transport refinement of `.github/workflows/security-code-scanning.yml` is designated under `LICENSES/Flitz-Noncommercial-1.0.txt`, to the extent the project owner holds the applicable rights:
+
+- `tools/flitz_semgrep_private_wheel_body_child.py`
+- `tools/flitz_semgrep_private_wheel_body_parent.py`
+- `tools/flitz_semgrep_private_wheel_inventory.py`
+- `tools/test_flitz_semgrep_private_wheel_inventory.py`
+- `tools/flitz_semgrep_private_wheel_stock.py`
+- `tools/test_flitz_semgrep_private_wheel_stock.py`
+- `tools/flitz_private_held_source_loader.py`
+- `tools/test_flitz_private_held_source_loader.py`
+
+Relocated earlier original expression retains its existing grants. Third-party dependencies and notices, factual lock and publisher identities, protocol behavior, Python, Semgrep, package and wheel bodies, hosted infrastructure, and all prior grants are separate and unchanged. This dormant source establishes no actual supplier acquisition, installation, execution, commercial title, product redistribution, Store approval, signing, fee entitlement, or retail distribution.
