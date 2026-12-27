@@ -1,6 +1,6 @@
-name: wim-original-only-cpp-cc0b-fixed-children-parser
+name: wim-original-only-cpp-cc0b-fixed-children-metadata
 
-# Parser-only exact source, no actor, target, compiler or file-body observation.
+# Fixed existing-root/child raw metadata only; no compiler, file body, native identity or rights.
 on:
   push:
     branches: [main]
@@ -10,12 +10,12 @@ on:
 permissions: {}
 
 concurrency:
-  group: wim-original-only-cpp-cc0b-fixed-children-parser-${{ github.ref }}
+  group: wim-original-only-cpp-cc0b-fixed-children-metadata-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  parse:
-    name: Parse exact fixed child ACL metadata actor without execution
+  observe:
+    name: Observe fixed root and two existing child ACL metadata roles
     if: >-
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
@@ -25,7 +25,7 @@ jobs:
       toJSON(github.event.repository.private) == 'false' &&
       toJSON(github.event.forced) == 'false' &&
       toJSON(github.event.deleted) == 'false' &&
-      github.event.before == 'dc248d12a9e7a10f982309ed15a00ffd96a05f2d' &&
+      github.event.before == '7b109974281bfa30557d64ca180dc18a908ba22b' &&
       github.event.after == github.sha &&
       github.run_attempt == '1' &&
       github.workflow_sha == github.sha
@@ -38,7 +38,7 @@ jobs:
       PUSH_BEFORE: ${{ github.event.before }}
       PUSH_AFTER: ${{ github.event.after }}
     steps:
-      - name: Parse exact bounded authored source only
+      - name: Parse and invoke exact fixed-child metadata actor
         timeout-minutes: 6
         shell: pwsh
         env:
@@ -322,8 +322,8 @@ jobs:
             VEhVQl9BQ1RPUiAtY2VxICdzdHJtdDcnIC1hbmQKICAgICAgICAkZW52OkdJVEhVQl9UUklHR0VSSU5HX0FDVE9SIC1jZXEg
             J3N0cm10NycgLWFuZCAkZW52OkdJVEhVQl9SVU5fQVRURU1QVCAtY2VxICcxJyAtYW5kCiAgICAgICAgJGVudjpSRVBPU0lU
             T1JZX1BSSVZBVEUgLWNlcSAnZmFsc2UnIC1hbmQgJGVudjpQVVNIX0ZPUkNFRCAtY2VxICdmYWxzZScgLWFuZAogICAgICAg
-            ICRlbnY6UFVTSF9ERUxFVEVEIC1jZXEgJ2ZhbHNlJyAtYW5kICRlbnY6UFVTSF9CRUZPUkUgLWNlcSAnZGMyNDhkMTJhOWU3
-            YTEwZjk4MjMwOWVkMTVhMDBmZmQ5NmEwNWYyZCcgLWFuZAogICAgICAgICRlbnY6UFVTSF9BRlRFUiAtY2VxICRlbnY6R0lU
+            ICRlbnY6UFVTSF9ERUxFVEVEIC1jZXEgJ2ZhbHNlJyAtYW5kICRlbnY6UFVTSF9CRUZPUkUgLWNlcSAnN2IxMDk5NzQyODFi
+            ZmEzMDU1N2Q2NGNhMTgwZGMxOGE5MDhiYTIyYicgLWFuZAogICAgICAgICRlbnY6UFVTSF9BRlRFUiAtY2VxICRlbnY6R0lU
             SFVCX1NIQSAtYW5kCiAgICAgICAgJGVudjpHSVRIVUJfU0hBIC1jbWF0Y2ggJ1xBWzAtOWEtZl17NDB9XHonIC1hbmQgJGVu
             djpHSVRIVUJfV09SS0ZMT1dfU0hBIC1jZXEgJGVudjpHSVRIVUJfU0hBIC1hbmQKICAgICAgICAkZW52OkdJVEhVQl9SVU5f
             SUQgLWNtYXRjaCAnXEFbMC05XXsxLDIwfVx6JyAtYW5kCiAgICAgICAgJGVudjpSVU5ORVJfQVJDSCAtY2VxICdYNjQnIC1h
@@ -415,16 +415,23 @@ jobs:
             QVNTRVNTRUQgYXV0aG9yaXR5PU5PIHN1Y2Nlc3Nvcj1OTycKICAgICRvdXRjb21lPTc4Cn0KW0NvbnNvbGVdOjpXcml0ZUxp
             bmUoJHJlc3VsdCkKaWYoJG91dGNvbWUgLW5lIDApe2V4aXQgNzh9Cg==
         run: |
-          # Exact one-event parser-only transport; selected authored actor never invoked.
+          # Exact one-event measured parser transport; only the selected fixed-child metadata actor may be invoked.
           Microsoft.PowerShell.Core\Set-StrictMode -Version Latest
           $ErrorActionPreference='Stop'
           $WarningPreference='Stop'
           $ProgressPreference='SilentlyContinue'
-          $phase='context'
-          $result=$null
+          $b1TransportPhase='context'
+          $b1TransportSelected=$null
           $sourceBytes=$null
-          $outcome=78
-          $clearKnown=$true
+          $source=$null
+          $joined=$null
+          $one=$null
+          $two=$null
+          $tokens=$null
+          $errors=$null
+          $ast=$null
+          $b1TransportReady=$false
+          $b1TransportClearKnown=$true
           function Assert-B1Parser([bool]$ok) {
               if(!$ok){throw [InvalidOperationException]::new('fixed B1 parser HOLD')}
           }
@@ -452,9 +459,9 @@ jobs:
                   Assert-B1Parser ($flatBytes.Length -eq $encodedLen -and $flatSha -ceq $encodedSha)
                   return $flat
               }finally{
-                  try{if($null -ne $flatBytes){[Array]::Clear($flatBytes,0,$flatBytes.Length)}}catch{$script:clearKnown=$false}
-                  try{[Array]::Clear($raw,0,$raw.Length)}catch{$script:clearKnown=$false}
-                  Assert-B1Parser $script:clearKnown
+                  try{if($null -ne $flatBytes){[Array]::Clear($flatBytes,0,$flatBytes.Length)}}catch{$script:b1TransportClearKnown=$false}
+                  try{[Array]::Clear($raw,0,$raw.Length)}catch{$script:b1TransportClearKnown=$false}
+                  Assert-B1Parser $script:b1TransportClearKnown
               }
           }
           try {
@@ -465,13 +472,13 @@ jobs:
                   $env:GITHUB_EVENT_NAME -ceq 'push' -and $env:GITHUB_ACTOR -ceq 'strmt7' -and
                   $env:GITHUB_TRIGGERING_ACTOR -ceq 'strmt7' -and $env:GITHUB_RUN_ATTEMPT -ceq '1' -and
                   $env:REPOSITORY_PRIVATE -ceq 'false' -and $env:PUSH_FORCED -ceq 'false' -and
-                  $env:PUSH_DELETED -ceq 'false' -and $env:PUSH_BEFORE -ceq 'dc248d12a9e7a10f982309ed15a00ffd96a05f2d' -and
+                  $env:PUSH_DELETED -ceq 'false' -and $env:PUSH_BEFORE -ceq '7b109974281bfa30557d64ca180dc18a908ba22b' -and
                   $env:PUSH_AFTER -ceq $env:GITHUB_SHA -and $env:GITHUB_SHA -cmatch '\A[0-9a-f]{40}\z' -and
                   $env:GITHUB_WORKFLOW_SHA -ceq $env:GITHUB_SHA -and $env:GITHUB_RUN_ID -cmatch '\A[0-9]{1,20}\z' -and
                   $env:RUNNER_ARCH -ceq 'X64' -and $env:RUNNER_OS -ceq 'Windows' -and
                   $env:RUNNER_ENVIRONMENT -ceq 'github-hosted' -and $env:GITHUB_WORKFLOW_REF -ceq
                   'strmt7/FlitzZip/.github/workflows/wim-original-only-cpp-cc0b-fixed-children-acl.yml@refs/heads/main')
-              $phase='host'
+              $b1TransportPhase='host'
               $psRoot='C:\Program Files\PowerShell\7'
               Assert-B1Parser ($env:ImageVersion -ceq '20261213.340.1' -and $env:ImageOS -ceq 'win25-vs2026' -and
                   [Environment]::OSVersion.Version.Build -eq 26100 -and $PSVersionTable.PSVersion.ToString() -ceq '7.6.11' -and
@@ -479,44 +486,81 @@ jobs:
                   [string]::Equals([Environment]::ProcessPath,$psRoot+'\pwsh.exe',[StringComparison]::OrdinalIgnoreCase) -and
                   [string]::Equals([System.Management.Automation.PSObject].Assembly.Location,
                       $psRoot+'\System.Management.Automation.dll',[StringComparison]::OrdinalIgnoreCase))
-              $phase='transport'
+              $b1TransportPhase='transport'
               $one=Read-B1Chunk $env:FLITZ_B1_SOURCE_A 17908 'dfd0b17210db34d1c761ca8803a18ccac71799a5f467c64912eae27ba373b5b4' 18092 'beb3f33abe72c336363c37a3cc64280430b09027a96136cd494907b81076a6a7' `
                   17724 'b8ab717437ea07f546ce4f677c5eab72e2190c7e2780f21539f185c1d2bb37b4' 185 60
-              $two=Read-B1Chunk $env:FLITZ_B1_SOURCE_B 17904 '403c9afa450a1ab4cf681c8fdda3580d6c0b6917669a57c4bf4cee5777c88df0' 18088 'd2901a4e8d0c95672bb066220c3baa9892f09aacfb25b036e1bf05c2174f70a4' `
-                  17720 '6e2f6e7b271f990c44bc715ca630d8e37c67ba84c90c131bcb17be4a4a0f659e' 185 56
+              $two=Read-B1Chunk $env:FLITZ_B1_SOURCE_B 17904 '0a1e85b5b89ee99b861a308de1d3fad9f1f9a3f79c3ee1be95dfa11a14b8652c' 18088 '869a05c63467d83a6acf8b7afe5f786035a238a7097220abac07d537e0a278c8' `
+                  17720 '89a73a1147542e99a9b97ddfcdbdd9e007b44af9c3d33763ef558aed2dbc6655' 185 56
               $joined=$one+$two
               Assert-B1Parser ($joined.Length -eq 35444 -and $joined -cmatch '\A[A-Za-z0-9+/]+={0,2}\z')
               $sourceBytes=[Convert]::FromBase64String($joined)
               Assert-B1Parser ($sourceBytes.Length -eq 26581 -and [Convert]::ToBase64String($sourceBytes) -ceq $joined)
               $sourceSha=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($sourceBytes)).ToLowerInvariant()
-              Assert-B1Parser ($sourceSha -ceq '0093ef2248a3250fd5bd564cacfd7747bb9ed1b88c9754ec088e3eefa4a93ea6')
+              Assert-B1Parser ($sourceSha -ceq '92f8b319f0e60f06c72aa4fe819e2feabda866736af8b876465f395fea60b209')
               $source=[Text.UTF8Encoding]::new($false,$true).GetString($sourceBytes)
               Assert-B1Parser ($source.Length -eq 26581 -and !$source.Contains([char]0) -and !$source.Contains([char]13) -and
                   !$source.StartsWith([string][char]0xfeff,[StringComparison]::Ordinal) -and $source.EndsWith([string][char]10,[StringComparison]::Ordinal))
-              $phase='parse'
+              $b1TransportPhase='parse'
               $tokens=$null
               $errors=$null
               $ast=[System.Management.Automation.Language.Parser]::ParseInput($source,[ref]$tokens,[ref]$errors)
-              Assert-B1Parser ($null -ne $ast -and $errors.Count -eq 0 -and $tokens.Count -gt 0 -and $tokens.Count -le 32768)
+              Assert-B1Parser ($null -ne $ast -and $errors.Count -eq 0 -and $tokens.Count -eq 4740)
               $count=$ast.FindAll({param($n) $true},$true).Count
-              Assert-B1Parser ($count -gt 0 -and $count -le 65536)
-              $result='FLITZ_A2_CPP_PHASEB_B1_PARSER state=PASS actor_bytes='+$sourceBytes.Length+' actor_sha256='+$sourceSha+
-                  ' tokens='+$tokens.Count+' ast='+$count+' errors=0 actor=NO child=NO body=NO compiler=NO loader=NO rights=UNASSESSED authority=NO successor=NO'
+              Assert-B1Parser ($count -eq 4300)
+              $b1TransportPhase='selected'
+              $b1TransportSelected=[ScriptBlock]::Create($source)
+              Assert-B1Parser ($null -ne $b1TransportSelected)
+              $b1TransportReady=$true
+          }catch{
+              $b1TransportSelected=$null
+              $b1TransportReady=$false
+          }finally{
+              try{if($null -ne $sourceBytes){[Array]::Clear($sourceBytes,0,$sourceBytes.Length)}}catch{$b1TransportClearKnown=$false}
+              try{$env:FLITZ_B1_SOURCE_A=$null}catch{$b1TransportClearKnown=$false}
+              try{$env:FLITZ_B1_SOURCE_B=$null}catch{$b1TransportClearKnown=$false}
+              try{
+                  if($null -ne [Environment]::GetEnvironmentVariable('FLITZ_B1_SOURCE_A',[EnvironmentVariableTarget]::Process) -or
+                      $null -ne [Environment]::GetEnvironmentVariable('FLITZ_B1_SOURCE_B',[EnvironmentVariableTarget]::Process)){
+                      $b1TransportClearKnown=$false
+                  }
+              }catch{$b1TransportClearKnown=$false}
+              $sourceBytes=$null
               $source=$null
               $joined=$null
               $one=$null
               $two=$null
-              $outcome=0
+              $tokens=$null
+              $errors=$null
+              $ast=$null
+          }
+          if(!$b1TransportClearKnown){
+              $b1TransportPhase='retirement'
+              $b1TransportSelected=$null
+              $b1TransportReady=$false
+          }
+          if(!$b1TransportReady -or $null -eq $b1TransportSelected){
+              [Console]::WriteLine('FLITZ_A2_CPP_PHASEB_B1_TRANSPORT HOLD phase='+$b1TransportPhase+
+                  ' actor=NO child=NO body=NO compiler=NO loader=NO rights=UNASSESSED authority=NO successor=NO')
+              exit 78
+          }
+          # The exact selected actor uses script-scoped diagnostic flags; dot-source
+          # only this already parsed, pinned authored block in the same script scope.
+          # No actor success can come from the wrapper's prior or a native exit code.
+          $global:LASTEXITCODE=255
+          $outcome=255
+          $clearKnown=$false
+          $restoreKnown=$false
+          try{
+              . $b1TransportSelected
+              Assert-B1Parser ($outcome -is [int] -and $outcome -eq 0 -and
+                  $clearKnown -is [bool] -and $clearKnown -and $restoreKnown -is [bool] -and $restoreKnown -and
+                  $b1TransportReady -and $script:b1TransportClearKnown -and
+                  $LASTEXITCODE -eq 255 -and $global:LASTEXITCODE -eq 255)
           }catch{
-              $result='FLITZ_A2_CPP_PHASEB_B1_PARSER HOLD phase='+$phase+
-                  ' actor=NO child=NO body=NO compiler=NO loader=NO rights=UNASSESSED authority=NO successor=NO'
-              $outcome=78
+              [Console]::WriteLine('FLITZ_A2_CPP_PHASEB_B1_TRANSPORT HOLD phase=invoke-or-terminal'+
+                  ' actor=ATTEMPTED child=UNASSESSED body=NO compiler=NO loader=NO rights=UNASSESSED authority=NO successor=NO')
+              exit 78
           }finally{
-              try{if($null -ne $sourceBytes){[Array]::Clear($sourceBytes,0,$sourceBytes.Length)}}catch{$clearKnown=$false}
+              $b1TransportSelected=$null
           }
-          if(!$clearKnown){
-              $result='FLITZ_A2_CPP_PHASEB_B1_PARSER HOLD phase=retirement actor=NO child=NO body=NO compiler=NO loader=NO rights=UNASSESSED authority=NO successor=NO'
-              $outcome=78
-          }
-          [Console]::WriteLine($result)
-          if($outcome -ne 0){exit 78}
+          exit 0
