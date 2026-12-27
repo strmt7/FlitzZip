@@ -26,7 +26,7 @@ jobs:
       github.ref == 'refs/heads/main' &&
       github.repository == 'strmt7/FlitzZip' &&
       toJSON(github.event.repository.private) == 'false' &&
-      github.event.before == '0000000000000000000000000000000000000000' &&
+      github.event.before == 'cdce817ce8220a0869261bf915667d22e191e012' &&
       github.actor == 'strmt7' &&
       github.triggering_actor == 'strmt7' &&
       toJSON(github.event.created) == 'false' &&
@@ -58,7 +58,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          if ($env:STORECLASSICPHYSICAL_BEFORE -cne '0000000000000000000000000000000000000000' -or
+          if ($env:STORECLASSICPHYSICAL_BEFORE -cne 'cdce817ce8220a0869261bf915667d22e191e012' -or
               $env:STORECLASSICPHYSICAL_BEFORE -cnotmatch '\A[0-9a-f]{40}\z' -or
               $env:GITHUB_REPOSITORY -cne 'strmt7/FlitzZip' -or
               $env:GITHUB_REF -cne 'refs/heads/main' -or $env:GITHUB_EVENT_NAME -cne 'push' -or
@@ -126,9 +126,9 @@ jobs:
           $stageClassicPhysicalWrapperPath = [IO.Path]::Combine($env:GITHUB_WORKSPACE,'tools','native_qualification',
               'observe_original_store_classic_private_payload.ps1')
           $stageClassicPhysicalWrapperExtent = 90343
-          $stageClassicPhysicalWrapperStrong = 'd385c26ceaa2cd061cb8949d09b7a5054b89ffe463e74e1e3c58ca3371fc020b'
+          $stageClassicPhysicalWrapperStrong = '3824aeec5c2cbc777bdb9cf40c6cc7f353323f18aabdb874510e327aaac127b2'
           $stageClassicPhysicalWrapperLfExtent = 88813
-          $stageClassicPhysicalWrapperLfStrong = 'b5bb2de44d5904e7eef86b7af210b0fbcd54ca42dcc2118e2963e68a7feb7de3'
+          $stageClassicPhysicalWrapperLfStrong = '221a7e3ee95dbff9094ba3bfe7694c567436ecb0948a20e011328d0443c85b01'
           $stageClassicPhysicalWrapperParents = ConvertTo-Json -InputObject (Get-StageClassicPhysicalWrapperParentReceipt $stageClassicPhysicalWrapperPath) -Compress
           $stageClassicPhysicalWrapperBefore = Get-StageClassicPhysicalWrapperLeafReceipt $stageClassicPhysicalWrapperPath $stageClassicPhysicalWrapperExtent
           $stageClassicPhysicalWrapperKnown = $true
