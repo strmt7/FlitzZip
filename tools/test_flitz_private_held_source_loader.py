@@ -5,7 +5,7 @@ import sys
 import unittest
 from unittest.mock import patch
 
-import flitz_private_held_source_loader as subject
+from tools import flitz_private_held_source_loader as subject
 
 NAME = "flitz_private_inert_wheel_stock"
 RAW = b"VALUE = 7\n"
