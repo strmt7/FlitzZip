@@ -1,0 +1,1216 @@
+name: "Flitz private MSIX stored package tool proof"
+
+"on":
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/flitz-private-msix-makeappx-stored.yml"
+
+permissions: {}
+
+concurrency:
+  group: flitz-private-msix-makeappx-stored-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  observe:
+    name: "Exercise exact private stored MSIX readback source only"
+    if: >-
+      github.event.before == 'c9c8f082623de5166104e8df7dd015245e3f37a2' &&
+      toJSON(github.event.created) == 'false' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'strmt7/FlitzZip' &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      toJSON(github.event.repository.private) == 'false' &&
+      toJSON(github.event.forced) == 'false' &&
+      toJSON(github.event.deleted) == 'false' &&
+      github.event.after == github.sha &&
+      github.run_attempt == '1' &&
+      github.workflow_sha == github.sha
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 5
+    permissions: {}
+    env:
+      REPOSITORY_PRIVATE: ${{ toJSON(github.event.repository.private) }}
+      PUSH_FORCED: ${{ toJSON(github.event.forced) }}
+      PUSH_DELETED: ${{ toJSON(github.event.deleted) }}
+      PUSH_AFTER: ${{ github.event.after }}
+      PUSH_BEFORE: ${{ github.event.before }}
+      PUSH_CREATED: ${{ toJSON(github.event.created) }}
+    steps:
+      - name: "Parse exact three private source literals and run pure stored archive controls"
+        shell: pwsh -NoLogo -NoProfile -NonInteractive -File {0}
+        env:
+          FLITZ_PRIVATE_MSIX_READER: |2
+            # Original narrow stored-MSIX readback (private six-payload tool fixture).
+            # Source lineage: FlitzFS tools/flitzfs_private_msix_readback.py (native
+            # e79046ddc96f689bf0f888fbf66e97805f1b2185), not that 16-role profile.
+            # No target execution, package writing, extraction, network or installation.
+            function RB-Need([bool]$ok,[string]$code) {
+                if(-not $ok){throw $code}
+            }
+            function RB-Span([byte[]]$raw,[long]$off,[long]$n) {
+                RB-Need ($off-ge0 -and $n-ge0 -and $off-le$raw.LongLength -and $n-le$raw.LongLength-$off -and $n-le2097152) 'RB_SPAN'
+                $v=[byte[]]::new([int]$n)
+                [Buffer]::BlockCopy($raw,[int]$off,$v,0,[int]$n)
+                return ,$v
+            }
+            function RB-U16([byte[]]$raw,[long]$off) {
+                RB-Need ($off-ge0 -and $off-le$raw.LongLength-2) 'RB_U16'
+                return [long][BitConverter]::ToUInt16($raw,[int]$off)
+            }
+            function RB-U32([byte[]]$raw,[long]$off) {
+                RB-Need ($off-ge0 -and $off-le$raw.LongLength-4) 'RB_U32'
+                return [long][BitConverter]::ToUInt32($raw,[int]$off)
+            }
+            function RB-U64([byte[]]$raw,[long]$off) {
+                RB-Need ($off-ge0 -and $off-le$raw.LongLength-8) 'RB_U64'
+                $v=[BitConverter]::ToUInt64($raw,[int]$off)
+                RB-Need ($v-le2097152L) 'RB_U64_CAP'
+                return [long]$v
+            }
+            function RB-Name([byte[]]$raw,[long]$off,[long]$n,$allowed) {
+                RB-Need ($n-ge1 -and $n-le260) 'RB_NAME_EXTENT'
+                $b=RB-Span $raw $off $n
+                foreach($c in $b){RB-Need ($c-ge32 -and $c-le126) 'RB_NAME_ASCII'}
+                $s=[Text.Encoding]::ASCII.GetString($b)
+                RB-Need ($allowed.ContainsKey($s)) 'RB_ROLE'
+                return $s
+            }
+            function RB-SHA([byte[]]$raw) {
+                return [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($raw)).ToLowerInvariant()
+            }
+            function RB-CRC([byte[]]$body) {
+                # Fixed reflected ISO-HDLC CRC. Long arithmetic keeps unsigned shifts exact.
+                $table=[long[]]::new(256)
+                for($i=0;$i-lt256;$i++){
+                    $v=[long]$i
+                    for($bit=0;$bit-lt8;$bit++){
+                        if(($v-band1L)-ne0){$v=($v-shr1)-bxor3988292384L}else{$v=$v-shr1}
+                    }
+                    $table[$i]=$v
+                }
+                $crc=4294967295L
+                foreach($b in $body){$crc=($crc-shr8)-bxor$table[[int](($crc-bxor[long]$b)-band255L)]}
+                return ($crc-bxor4294967295L)
+            }
+            function RB-Extra([byte[]]$raw,[long]$at,[long]$n,[long[]]$values,[long[]]$widths) {
+                RB-Need ($values.Count-eq$widths.Count) 'RB_EXTRA_SCHEMA'
+                $required=[Collections.Generic.List[int]]::new()
+                $size=0
+                for($i=0;$i-lt$values.Count;$i++){
+                    RB-Need ($widths[$i]-in @(4L,8L)) 'RB_EXTRA_SCHEMA'
+                    $sentinel=if($widths[$i]-eq4){65535L}else{4294967295L}
+                    if($values[$i]-eq$sentinel){$required.Add($i);$size+=$widths[$i]}
+                }
+                if($required.Count-eq0){RB-Need ($n-eq0) 'RB_EXTRA_UNEXPECTED';return ,$values}
+                RB-Need ($n-eq4+$size -and (RB-U16 $raw $at)-eq1 -and (RB-U16 $raw ($at+2))-eq$size) 'RB_EXTRA_ZIP64'
+                $at+=4
+                foreach($i in $required){
+                    if($widths[$i]-eq8){$values[$i]=RB-U64 $raw $at}else{$values[$i]=RB-U32 $raw $at}
+                    $at+=$widths[$i]
+                }
+                return ,$values
+            }
+            function RB-Terminal([byte[]]$raw,[long]$count) {
+                $end=$raw.LongLength-22
+                RB-Need ($end-ge0 -and (RB-U32 $raw $end)-eq101010256L -and (RB-U16 $raw ($end+4))-eq0 -and
+                         (RB-U16 $raw ($end+6))-eq0 -and (RB-U16 $raw ($end+20))-eq0) 'RB_EOCD'
+                $dn=RB-U16 $raw ($end+8);$n=RB-U16 $raw ($end+10);$size=RB-U32 $raw ($end+12);$at=RB-U32 $raw ($end+16)
+                $loc=$end-20;$zip64=$false
+                if($loc-ge0 -and (RB-U32 $raw $loc)-eq117853008L) {
+                    $zip64=$true
+                    $z=RB-U64 $raw ($loc+8)
+                    RB-Need ((RB-U32 $raw ($loc+4))-eq0 -and (RB-U32 $raw ($loc+16))-eq1 -and $z+56-eq$loc -and
+                             (RB-U32 $raw $z)-eq101075792L -and (RB-U64 $raw ($z+4))-eq44 -and
+                             (RB-U16 $raw ($z+14))-eq45 -and ((RB-U16 $raw ($z+12))-band255L)-ge45 -and
+                             (RB-U32 $raw ($z+16))-eq0 -and (RB-U32 $raw ($z+20))-eq0) 'RB_ZIP64_EOCD'
+                    $zn=RB-U64 $raw ($z+24);$zc=RB-U64 $raw ($z+32);$zs=RB-U64 $raw ($z+40);$za=RB-U64 $raw ($z+48)
+                    RB-Need ($zn-eq$zc -and $dn-in @($zn,65535L) -and $n-in @($zc,65535L) -and
+                             $size-in @($zs,4294967295L) -and $at-in @($za,4294967295L)) 'RB_ZIP64_SENTINEL'
+                    $n=$zc;$size=$zs;$at=$za;$end=$z
+                }else{
+                    RB-Need ($dn-eq$n -and $n-ne65535L -and $size-ne4294967295L -and $at-ne4294967295L) 'RB_ZIP32'
+                }
+                RB-Need ($n-eq$count -and $at-gt0 -and $size-gt0 -and $at-le$end -and $size-eq$end-$at) 'RB_CENTRAL_GEOMETRY'
+                return @{at=$at;end=$end;count=$n;zip64=$zip64}
+            }
+            function RB-Entries([byte[]]$raw,$terminal,$allowed,$expected) {
+                $rows=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+                $offsets=[Collections.Generic.HashSet[long]]::new()
+                $at=[long]$terminal.at
+                for($i=0;$i-lt$terminal.count;$i++){
+                    RB-Need ($terminal.end-$at-ge46 -and (RB-U32 $raw $at)-eq33639248L) 'RB_CENTRAL_RECORD'
+                    $made=RB-U16 $raw ($at+4);$version=RB-U16 $raw ($at+6);$flags=RB-U16 $raw ($at+8)
+                    $method=RB-U16 $raw ($at+10);$time=RB-U16 $raw ($at+12);$date=RB-U16 $raw ($at+14)
+                    $crc=RB-U32 $raw ($at+16);$compressed=RB-U32 $raw ($at+20);$plain=RB-U32 $raw ($at+24)
+                    $n=RB-U16 $raw ($at+28);$x=RB-U16 $raw ($at+30);$comment=RB-U16 $raw ($at+32)
+                    $disk=RB-U16 $raw ($at+34);$external=RB-U32 $raw ($at+38);$local=RB-U32 $raw ($at+42)
+                    RB-Need ($version-in @(10L,20L,45L) -and ($made-shr8)-in @(0L,3L,10L) -and $method-eq0 -and
+                             ($flags-band(-bnot 0x0808L))-eq0 -and $comment-eq0 -and ($external-band16L)-eq0 -and
+                             (($made-shr8)-ne3 -or (($external-shr16)-band61440L)-in @(0L,32768L)) -and
+                             $n+$x-le$terminal.end-$at-46) 'RB_CENTRAL_SHAPE'
+                    $name=RB-Name $raw ($at+46) $n $allowed
+                    $size64=($plain-eq4294967295L -or $compressed-eq4294967295L)
+                    $needs64=($size64 -or $local-eq4294967295L -or $disk-eq65535L)
+                    $resolved=RB-Extra $raw ($at+46+$n) $x @($plain,$compressed,$local,$disk) @(8L,8L,8L,4L)
+                    $plain=$resolved[0];$compressed=$resolved[1];$local=$resolved[2];$disk=$resolved[3]
+                    RB-Need (-not $rows.ContainsKey($name) -and $offsets.Add($local) -and $disk-eq0 -and
+                             $local-ge0 -and $local-lt$terminal.at -and $plain-ge1 -and $plain-eq$compressed -and
+                             $plain-le[long]$allowed[$name] -and (-not $needs64 -or $version-eq45)) 'RB_CENTRAL_EXTENT'
+                    if($expected.ContainsKey($name)){RB-Need ($plain-eq[long]$expected[$name].bytes) 'RB_PAYLOAD_EXTENT'}
+                    $rows.Add($name,@{name=$name;version=$version;flags=$flags;time=$time;date=$date;crc=$crc;bytes=$plain;local=$local;size64=$size64})
+                    $at+=46+$n+$x
+                }
+                RB-Need ($at-eq$terminal.end -and $rows.Count-eq$allowed.Count) 'RB_CENTRAL_ROSTER'
+                $byOffset=[Collections.Generic.Dictionary[long,object]]::new()
+                foreach($r in $rows.Values){$byOffset.Add([long]$r.local,$r)}
+                $keys=[long[]]::new($offsets.Count);$offsets.CopyTo($keys);[Array]::Sort($keys)
+                $ordered=[object[]]::new($keys.Length)
+                for($i=0;$i-lt$keys.Length;$i++){$ordered[$i]=$byOffset[$keys[$i]]}
+                RB-Need ($ordered[0].local-eq0) 'RB_LOCAL_START'
+                $files=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+                for($i=0;$i-lt$ordered.Count;$i++){
+                    $r=$ordered[$i];$at=[long]$r.local
+                    $end=if($i+1-lt$ordered.Count){[long]$ordered[$i+1].local}else{[long]$terminal.at}
+                    RB-Need ($end-$at-ge30 -and (RB-U32 $raw $at)-eq67324752L -and
+                             (RB-U16 $raw ($at+4))-eq$r.version -and (RB-U16 $raw ($at+6))-eq$r.flags -and
+                             (RB-U16 $raw ($at+8))-eq0 -and (RB-U16 $raw ($at+10))-eq$r.time -and
+                             (RB-U16 $raw ($at+12))-eq$r.date) 'RB_LOCAL_SHAPE'
+                    $crc=RB-U32 $raw ($at+14);$compressed=RB-U32 $raw ($at+18);$plain=RB-U32 $raw ($at+22)
+                    $n=RB-U16 $raw ($at+26);$x=RB-U16 $raw ($at+28);$lfh=30+$n+$x
+                    RB-Need ($lfh-le65536 -and $lfh-le$end-$at -and (RB-Name $raw ($at+30) $n $allowed)-ceq$r.name) 'RB_LOCAL_NAME'
+                    $local64=($plain-eq4294967295L -or $compressed-eq4294967295L)
+                    $resolved=RB-Extra $raw ($at+30+$n) $x @($plain,$compressed) @(8L,8L)
+                    $plain=$resolved[0];$compressed=$resolved[1]
+                    $desc=(($r.flags-band8L)-ne0)
+                    if($desc){
+                        RB-Need ($crc-in @(0L,$r.crc) -and $plain-in @(0L,$r.bytes) -and $compressed-in @(0L,$r.bytes)) 'RB_LOCAL_DESCRIPTOR_HEAD'
+                    }else{
+                        RB-Need ($crc-eq$r.crc -and $plain-eq$r.bytes -and $compressed-eq$r.bytes) 'RB_LOCAL_EXACT'
+                    }
+                    $start=$at+$lfh
+                    RB-Need ($r.bytes-le$end-$start) 'RB_LOCAL_OVERLAP'
+                    $tail=$start+$r.bytes
+                    if($desc){
+                        $wide=($local64 -or $r.size64)
+                        $len=if($wide){20}else{12}
+                        if($end-$tail-eq$len+4){RB-Need ((RB-U32 $raw $tail)-eq134695760L) 'RB_DESCRIPTOR_MAGIC';$tail+=4}
+                        RB-Need ($end-$tail-eq$len -and (RB-U32 $raw $tail)-eq$r.crc) 'RB_DESCRIPTOR_TAIL'
+                        if($wide){$one=RB-U64 $raw ($tail+4);$two=RB-U64 $raw ($tail+12)}
+                        else{$one=RB-U32 $raw ($tail+4);$two=RB-U32 $raw ($tail+8)}
+                        RB-Need ($one-eq$r.bytes -and $two-eq$r.bytes) 'RB_DESCRIPTOR_SIZE'
+                    }else{RB-Need ($tail-eq$end) 'RB_LOCAL_GAP'}
+                    $body=RB-Span $raw $start $r.bytes
+                    RB-Need ((RB-CRC $body)-eq$r.crc) 'RB_BODY_CRC'
+                    if($expected.ContainsKey($r.name)){
+                        RB-Need ((RB-SHA $body)-ceq$expected[$r.name].sha256) 'RB_BODY_SHA'
+                    }
+                    $files.Add($r.name,@{body=$body;lfh=$lfh;bytes=$r.bytes})
+                }
+                return ,$files
+            }
+            function RB-Xml([byte[]]$raw,[string]$name,[string]$ns) {
+                RB-Need ($raw.LongLength-ge1 -and $raw.LongLength-le65536) 'RB_XML_EXTENT'
+                # Strict UTF-8 only; optional single UTF-8 BOM, never DTD or external entity.
+                $decode=[Text.UTF8Encoding]::new($false,$true)
+                $s=$decode.GetString($raw)
+                if($s.Length-gt0 -and $s[0]-eq[char]0xfeff){$s=$s.Substring(1)}
+                RB-Need ($s.Length-gt0 -and -not $s.Contains([char]0) -and -not $s.Contains([char]0xfeff)) 'RB_XML_ENCODING'
+                RB-Need (($s.Length-$s.Replace('<','').Length)-le128 -and -not $s.Contains('<!')) 'RB_XML_COMPLEXITY'
+                $settings=[Xml.XmlReaderSettings]::new()
+                $settings.DtdProcessing=[Xml.DtdProcessing]::Prohibit;$settings.XmlResolver=$null
+                $settings.MaxCharactersInDocument=65536;$settings.MaxCharactersFromEntities=4096
+                $settings.IgnoreWhitespace=$true;$settings.IgnoreComments=$false;$settings.IgnoreProcessingInstructions=$false
+                $inputReader=[IO.StringReader]::new($s);$reader=$null
+                try{
+                    $reader=[Xml.XmlReader]::Create($inputReader,$settings)
+                    $doc=[Xml.XmlDocument]::new();$doc.XmlResolver=$null;$doc.PreserveWhitespace=$false;$doc.Load($reader)
+                }finally{
+                    try{if($null-ne$reader){$reader.Dispose()}}finally{$inputReader.Dispose()}
+                }
+                RB-Need ($null-ne$doc.DocumentElement -and $doc.ChildNodes.Count-in @(1,2) -and
+                         ($doc.ChildNodes.Count-eq1 -or $doc.ChildNodes[0].NodeType-eq[Xml.XmlNodeType]::XmlDeclaration) -and
+                         $doc.DocumentElement.LocalName-ceq$name -and $doc.DocumentElement.NamespaceURI-ceq$ns -and
+                         $doc.DocumentElement.Prefix-ceq'') 'RB_XML_ROOT'
+                if($doc.ChildNodes.Count-eq2){
+                    $decl=$doc.ChildNodes[0]
+                    RB-Need ($decl.Version-ceq'1.0' -and ($decl.Encoding-ceq'' -or $decl.Encoding-ieq'utf-8') -and
+                             $decl.Standalone-cin @('','yes','no')) 'RB_XML_DECL'
+                }
+                return ,$doc.DocumentElement
+            }
+            function RB-Attrs($node,[string[]]$names,[string]$ns,[bool]$root=$false) {
+                RB-Need ($node.NodeType-eq[Xml.XmlNodeType]::Element -and $node.NamespaceURI-ceq$ns -and
+                         $node.Prefix-ceq'' -and $node.Attributes.Count-eq$names.Count+[int]$root) 'RB_XML_ATTRS'
+                foreach($a in $node.Attributes){
+                    if($a.Name-ceq'xmlns'){
+                        RB-Need ($root -and $a.Value-ceq$ns) 'RB_XML_NS'
+                    }else{
+                        RB-Need ($a.NamespaceURI-ceq'' -and $a.Prefix-ceq'' -and $a.Name-cin$names) 'RB_XML_ATTR_NAME'
+                    }
+                }
+                foreach($n in $names){RB-Need ($node.HasAttribute($n)) 'RB_XML_ATTR_MISSING'}
+                if($root){RB-Need ($node.HasAttribute('xmlns')) 'RB_XML_NS_MISSING'}
+            }
+            function RB-Number([string]$s,[long]$cap) {
+                RB-Need ($s-cmatch '\A[1-9][0-9]{0,8}\z') 'RB_DECIMAL'
+                $n=[long]$s
+                RB-Need ($n-le$cap) 'RB_DECIMAL_CAP'
+                return $n
+            }
+            function RB-Blocks($files,$expected) {
+                $ns='http://schemas.microsoft.com/appx/2010/blockmap'
+                $root=RB-Xml $files['AppxBlockMap.xml'].body 'BlockMap' $ns
+                RB-Attrs $root @('HashMethod') $ns $true
+                RB-Need ($root.GetAttribute('HashMethod')-ceq'http://www.w3.org/2001/04/xmlenc#sha256' -and
+                         $root.ChildNodes.Count-eq$expected.Count) 'RB_BLOCKMAP_ROOT'
+                $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal);$blocks=0
+                foreach($node in $root.ChildNodes){
+                    RB-Attrs $node @('Name','Size','LfhSize') $ns
+                    $label=$node.GetAttribute('Name')
+                    RB-Need ($node.LocalName-ceq'File' -and -not ($label.Contains('/') -and $label.Contains('\'))) 'RB_BLOCKMAP_FILE'
+                    $name=$label.Replace('\','/')
+                    RB-Need ($expected.ContainsKey($name) -and $seen.Add($name)) 'RB_BLOCKMAP_ROLE'
+                    $entry=$files[$name]
+                    RB-Need ((RB-Number ($node.GetAttribute('Size')) 1153433)-eq$entry.bytes -and
+                             (RB-Number ($node.GetAttribute('LfhSize')) 65536)-eq$entry.lfh) 'RB_BLOCKMAP_PIN'
+                    $count=[long][Math]::Ceiling($entry.bytes/65536.0)
+                    RB-Need ($count-ge1 -and $count-le16 -and $node.ChildNodes.Count-eq$count) 'RB_BLOCKMAP_COUNT'
+                    for($i=0;$i-lt$count;$i++){
+                        $b=$node.ChildNodes[$i]
+                        RB-Attrs $b @('Hash') $ns
+                        RB-Need ($b.LocalName-ceq'Block' -and $b.ChildNodes.Count-eq0) 'RB_BLOCKMAP_BLOCK'
+                        $offset=65536L*$i;$length=[Math]::Min(65536L,$entry.bytes-$offset)
+                        $raw=RB-Span $entry.body $offset $length
+                        $want=[Convert]::ToBase64String([Security.Cryptography.SHA256]::HashData($raw))
+                        RB-Need ($b.GetAttribute('Hash')-ceq$want) 'RB_BLOCKMAP_HASH'
+                        $blocks++
+                    }
+                }
+                RB-Need ($seen.Count-eq$expected.Count) 'RB_BLOCKMAP_ROSTER'
+                return $blocks
+            }
+            function RB-Content($files) {
+                $ns='http://schemas.openxmlformats.org/package/2006/content-types'
+                $root=RB-Xml $files['[Content_Types].xml'].body 'Types' $ns
+                RB-Attrs $root @() $ns $true
+                RB-Need ($root.ChildNodes.Count-ge1 -and $root.ChildNodes.Count-le15) 'RB_TYPES_COUNT'
+                $mime=@{exe='application/x-msdownload';png='image/png';txt='text/plain';xml='text/xml'}
+                $special=@{'AppxManifest.xml'='application/vnd.ms-appx.manifest+xml';'AppxBlockMap.xml'='application/vnd.ms-appx.blockmap+xml'}
+                $defaults=[Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+                $overrides=[Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+                foreach($node in $root.ChildNodes){
+                    RB-Need ($node.ChildNodes.Count-eq0) 'RB_TYPES_LEAF'
+                    if($node.LocalName-ceq'Default'){
+                        RB-Attrs $node @('Extension','ContentType') $ns
+                        $ext=$node.GetAttribute('Extension');$v=$node.GetAttribute('ContentType')
+                        RB-Need ($ext-cin @('exe','png','txt','xml') -and -not $defaults.ContainsKey($ext) -and $v-ceq$mime[$ext]) 'RB_TYPES_DEFAULT'
+                        $defaults.Add($ext,$v)
+                    }else{
+                        RB-Attrs $node @('PartName','ContentType') $ns
+                        RB-Need ($node.LocalName-ceq'Override') 'RB_TYPES_NODE'
+                        $part=$node.GetAttribute('PartName');$v=$node.GetAttribute('ContentType')
+                        RB-Need ($part.Length-ge2 -and $part.StartsWith('/',[StringComparison]::Ordinal)) 'RB_TYPES_PART'
+                        $name=$part.Substring(1)
+                        RB-Need ($name-cne'[Content_Types].xml' -and $files.ContainsKey($name) -and -not $overrides.ContainsKey($name)) 'RB_TYPES_ROLE'
+                        $ext=$name.Substring($name.LastIndexOf('.')+1)
+                        $wanted=if($special.ContainsKey($name)){$special[$name]}else{$mime[$ext]}
+                        RB-Need ($v-ceq$wanted) 'RB_TYPES_MIME'
+                        $overrides.Add($name,$v)
+                    }
+                }
+                foreach($name in $files.Keys){
+                    if($name-ceq'[Content_Types].xml'){continue}
+                    $ext=$name.Substring($name.LastIndexOf('.')+1)
+                    $wanted=if($special.ContainsKey($name)){$special[$name]}else{$mime[$ext]}
+                    $v=if($overrides.ContainsKey($name)){$overrides[$name]}elseif($defaults.ContainsKey($ext)){$defaults[$ext]}else{''}
+                    RB-Need ($v-ceq$wanted) 'RB_TYPES_COVER'
+                }
+                return @{defaults=$defaults.Count;overrides=$overrides.Count}
+            }
+            function Observe-PrivateStoredMsix([byte[]]$archive,$expected,[string]$packageSHA) {
+                RB-Need ([BitConverter]::IsLittleEndian -and $archive.LongLength-ge22 -and $archive.LongLength-le2097152 -and
+                         $packageSHA-cmatch '\A[0-9a-f]{64}\z' -and (RB-SHA $archive)-ceq$packageSHA) 'RB_PACKAGE_PIN'
+                $caps=[Collections.Generic.Dictionary[string,long]]::new([StringComparer]::Ordinal)
+                $caps.Add('AppxManifest.xml',4096L);$caps.Add('bin/FlitzPrivateFixture.exe',1048576L)
+                $caps.Add('resources/brand/msix/StoreLogo.png',4096L)
+                $caps.Add('resources/brand/msix/Square44x44Logo.png',4096L)
+                $caps.Add('resources/brand/msix/Square150x150Logo.png',4096L)
+                $caps.Add('notices/FIXTURE.txt',4096L)
+                RB-Need ($expected.Count-eq$caps.Count) 'RB_EXPECTED_ROSTER'
+                $pins=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal);$total=0L
+                foreach($name in $expected.Keys){
+                    RB-Need ($caps.ContainsKey($name) -and -not $pins.ContainsKey($name)) 'RB_EXPECTED_ROLE'
+                    $r=$expected[$name]
+                    RB-Need ($r.Count-eq2 -and $r.ContainsKey('bytes') -and $r.ContainsKey('sha256') -and
+                             $r.bytes -is [long] -and $r.bytes-ge1 -and $r.bytes-le$caps[$name] -and
+                             $r.sha256 -is [string] -and $r.sha256-cmatch '\A[0-9a-f]{64}\z') 'RB_EXPECTED_PIN'
+                    $total+=$r.bytes
+                    RB-Need ($total-le1069056L) 'RB_EXPECTED_TOTAL'
+                    $pins.Add($name,@{bytes=$r.bytes;sha256=$r.sha256})
+                }
+                $caps.Add('AppxBlockMap.xml',65536L);$caps.Add('[Content_Types].xml',65536L)
+                $terminal=RB-Terminal $archive $caps.Count
+                $files=RB-Entries $archive $terminal $caps $pins
+                $blocks=RB-Blocks $files $pins
+                $types=RB-Content $files
+                RB-Need ((RB-SHA $archive)-ceq$packageSHA) 'RB_PACKAGE_REPEAT'
+                return @{state='PRIVATE_STORED_MSIX_READBACK';packageBytes=[long]$archive.LongLength;packageSHA256=$packageSHA;
+                    zip64=$terminal.zip64;packageRoles=$files.Count;payloadRoles=$pins.Count;payloadBytes=$total;
+                    blockMapBlocks=$blocks;contentTypeDefaults=$types.defaults;contentTypeOverrides=$types.overrides;
+                    storedRoles=$files.Count;deflatedRoles=0;signaturePresent=$false;targetExecution=$false;
+                    install=$false;sign=$false;submit=$false;export=$false;storeCertification='UNASSESSED'}
+            }
+          FLITZ_PRIVATE_MSIX_FIXTURES: |2
+            # Original pure readback fixtures only. No package tool, filesystem or target.
+            function RB-PureFixtures {
+                $expected=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+                $expected.Add('AppxManifest.xml',@{bytes=20L;
+                    sha256='c4b5445099964c81191707927b8a52ccb03a34e1a0dc65c03e78a9c9f1f6be56'})
+                $expected.Add('bin/FlitzPrivateFixture.exe',@{bytes=20L;
+                    sha256='b22203d905ceca16d4af64ee977d2de6279094dec15ed4967acf17817bf13720'})
+                $expected.Add('resources/brand/msix/StoreLogo.png',@{bytes=20L;
+                    sha256='485c3b4e4a460cc32f39d292b7a142ce9ed055b1e8477652560f97559611cda8'})
+                $expected.Add('resources/brand/msix/Square44x44Logo.png',@{bytes=20L;
+                    sha256='0c857109800128712cb98f5aabec625a1e20dd31d324d1e66fb4206c2b95039b'})
+                $expected.Add('resources/brand/msix/Square150x150Logo.png',@{bytes=20L;
+                    sha256='45a65631df061b531e4d4229a191aec3070eb1b223af4d68d6205e0f592b7092'})
+                $expected.Add('notices/FIXTURE.txt',@{bytes=20L;
+                    sha256='267d141761b77ff7786b69309b74655dd26553cee6f337e36a7893896b6978d3'})
+                $fixtures=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+                $fixtures.Add('plain',@{bytes=2540L;
+                    sha256='f009581e7bcfb5d2ec0cbe50c77a89aa85c8958880bd53e3bdd86b945ce48667';raw=(
+                    'UEsDBBQAAAgAAAAAAAALB9mpFAAAABQAAAAQAAAAQXBweE1hbmlmZXN0LnhtbGZpY3Rpb25hbC1wYXlsb2FkLTAKUEsDBBQA' +
+                    'AAgAAAAAAABKNsKwFAAAABQAAAAbAAAAYmluL0ZsaXR6UHJpdmF0ZUZpeHR1cmUuZXhlZmljdGlvbmFsLXBheWxvYWQtMQpQ' +
+                    'SwMEFAAACAAAAAAAAIll75sUAAAAFAAAACIAAAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TdG9yZUxvZ28ucG5nZmljdGlvbmFs' +
+                    'LXBheWxvYWQtMgpQSwMEFAAACAAAAAAAAMhU9IIUAAAAFAAAACgAAAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TcXVhcmU0NHg0' +
+                    'NExvZ28ucG5nZmljdGlvbmFsLXBheWxvYWQtMwpQSwMEFAAACAAAAAAAAA/Ctc0UAAAAFAAAACoAAAByZXNvdXJjZXMvYnJh' +
+                    'bmQvbXNpeC9TcXVhcmUxNTB4MTUwTG9nby5wbmdmaWN0aW9uYWwtcGF5bG9hZC00ClBLAwQUAAAIAAAAAAAATvOu1BQAAAAU' +
+                    'AAAAEwAAAG5vdGljZXMvRklYVFVSRS50eHRmaWN0aW9uYWwtcGF5bG9hZC01ClBLAwQUAAAIAAAAAAAAs22PTKQDAACkAwAA' +
+                    'EAAAAEFwcHhCbG9ja01hcC54bWw8QmxvY2tNYXAgeG1sbnM9Imh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29mdC5jb20vYXBweC8y' +
+                    'MDEwL2Jsb2NrbWFwIiBIYXNoTWV0aG9kPSJodHRwOi8vd3d3LnczLm9yZy8yMDAxLzA0L3htbGVuYyNzaGEyNTYiPjxGaWxl' +
+                    'IE5hbWU9IkFwcHhNYW5pZmVzdC54bWwiIFNpemU9IjIwIiBMZmhTaXplPSI0NiI+PEJsb2NrIEhhc2g9InhMVkVVSm1XVElF' +
+                    'WkZ3ZVNlNHBTekxBNk5PR2czR1hBUG5pcHlmSDJ2bFk9Ii8+PC9GaWxlPjxGaWxlIE5hbWU9ImJpblxGbGl0elByaXZhdGVG' +
+                    'aXh0dXJlLmV4ZSIgU2l6ZT0iMjAiIExmaFNpemU9IjU3Ij48QmxvY2sgSGFzaD0ic2lJRDJRWE95aGJVcjJUdWwzMHQ1aWVR' +
+                    'bE43Qlh0U1dlczhYZ1h2eE55QT0iLz48L0ZpbGU+PEZpbGUgTmFtZT0icmVzb3VyY2VzXGJyYW5kXG1zaXhcU3RvcmVMb2dv' +
+                    'LnBuZyIgU2l6ZT0iMjAiIExmaFNpemU9IjY0Ij48QmxvY2sgSGFzaD0iU0Z3N1RrcEdETU12T2RLU3Q2RkN6cDdRVmJIb1Iz' +
+                    'WlNWZytYVlpZUnphZz0iLz48L0ZpbGU+PEZpbGUgTmFtZT0icmVzb3VyY2VzXGJyYW5kXG1zaXhcU3F1YXJlNDR4NDRMb2dv' +
+                    'LnBuZyIgU2l6ZT0iMjAiIExmaFNpemU9IjcwIj48QmxvY2sgSGFzaD0iRElWeENZQUJLSEVzdVk5YXEreGlXaDRnM1RIVEpO' +
+                    'SG1iN1FnYkN1VkE1cz0iLz48L0ZpbGU+PEZpbGUgTmFtZT0icmVzb3VyY2VzXGJyYW5kXG1zaXhcU3F1YXJlMTUweDE1MExv' +
+                    'Z28ucG5nIiBTaXplPSIyMCIgTGZoU2l6ZT0iNzIiPjxCbG9jayBIYXNoPSJSYVpXTWQ4R0cxTWVUVUlwb1pHdXd3Y09zYklq' +
+                    'cjAxbzFpQmVEMWtyY0pJPSIvPjwvRmlsZT48RmlsZSBOYW1lPSJub3RpY2VzXEZJWFRVUkUudHh0IiBTaXplPSIyMCIgTGZo' +
+                    'U2l6ZT0iNDkiPjxCbG9jayBIYXNoPSJKbjBVRjJHM2YvZDRhMmt3bTNSbFhkSmxVODdtOHpmamFuaVRpV3RwZU5NPSIvPjwv' +
+                    'RmlsZT48L0Jsb2NrTWFwPlBLAwQUAAAIAAAAAAAA4EAY27ABAACwAQAAEwAAAFtDb250ZW50X1R5cGVzXS54bWw8VHlwZXMg' +
+                    'eG1sbnM9Imh0dHA6Ly9zY2hlbWFzLm9wZW54bWxmb3JtYXRzLm9yZy9wYWNrYWdlLzIwMDYvY29udGVudC10eXBlcyI+PERl' +
+                    'ZmF1bHQgRXh0ZW5zaW9uPSJleGUiIENvbnRlbnRUeXBlPSJhcHBsaWNhdGlvbi94LW1zZG93bmxvYWQiLz48RGVmYXVsdCBF' +
+                    'eHRlbnNpb249InBuZyIgQ29udGVudFR5cGU9ImltYWdlL3BuZyIvPjxEZWZhdWx0IEV4dGVuc2lvbj0idHh0IiBDb250ZW50' +
+                    'VHlwZT0idGV4dC9wbGFpbiIvPjxPdmVycmlkZSBQYXJ0TmFtZT0iL0FwcHhNYW5pZmVzdC54bWwiIENvbnRlbnRUeXBlPSJh' +
+                    'cHBsaWNhdGlvbi92bmQubXMtYXBweC5tYW5pZmVzdCt4bWwiLz48T3ZlcnJpZGUgUGFydE5hbWU9Ii9BcHB4QmxvY2tNYXAu' +
+                    'eG1sIiBDb250ZW50VHlwZT0iYXBwbGljYXRpb24vdm5kLm1zLWFwcHguYmxvY2ttYXAreG1sIi8+PC9UeXBlcz5QSwECFAAU' +
+                    'AAAIAAAAAAAACwfZqRQAAAAUAAAAEAAAAAAAAAAAAAAAAAAAAAAAQXBweE1hbmlmZXN0LnhtbFBLAQIUABQAAAgAAAAAAABK' +
+                    'NsKwFAAAABQAAAAbAAAAAAAAAAAAAAAAAEIAAABiaW4vRmxpdHpQcml2YXRlRml4dHVyZS5leGVQSwECFAAUAAAIAAAAAAAA' +
+                    'iWXvmxQAAAAUAAAAIgAAAAAAAAAAAAAAAACPAAAAcmVzb3VyY2VzL2JyYW5kL21zaXgvU3RvcmVMb2dvLnBuZ1BLAQIUABQA' +
+                    'AAgAAAAAAADIVPSCFAAAABQAAAAoAAAAAAAAAAAAAAAAAOMAAAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TcXVhcmU0NHg0NExv' +
+                    'Z28ucG5nUEsBAhQAFAAACAAAAAAAAA/Ctc0UAAAAFAAAACoAAAAAAAAAAAAAAAAAPQEAAHJlc291cmNlcy9icmFuZC9tc2l4' +
+                    'L1NxdWFyZTE1MHgxNTBMb2dvLnBuZ1BLAQIUABQAAAgAAAAAAABO867UFAAAABQAAAATAAAAAAAAAAAAAAAAAJkBAABub3Rp' +
+                    'Y2VzL0ZJWFRVUkUudHh0UEsBAhQAFAAACAAAAAAAALNtj0ykAwAApAMAABAAAAAAAAAAAAAAAAAA3gEAAEFwcHhCbG9ja01h' +
+                    'cC54bWxQSwECFAAUAAAIAAAAAAAA4EAY27ABAACwAQAAEwAAAAAAAAAAAAAAAACwBQAAW0NvbnRlbnRfVHlwZXNdLnhtbFBL' +
+                    'BQYAAAAACAAIAEUCAACRBwAAAAA='
+                  )})
+                $fixtures.Add('z',@{bytes=3192L;
+                    sha256='ded0d9b2f384945c964887a6666f0696fc6d76e89971b0a4ebb81968f844d625';raw=(
+                    'UEsDBC0ACAgAAAAAAAAAAAAA//////////8QABQAQXBweE1hbmlmZXN0LnhtbAEAEAAUAAAAAAAAABQAAAAAAAAAZmljdGlv' +
+                    'bmFsLXBheWxvYWQtMApQSwcICwfZqRQAAAAAAAAAFAAAAAAAAABQSwMELQAICAAAAAAAAAAAAAD//////////xsAFABiaW4v' +
+                    'RmxpdHpQcml2YXRlRml4dHVyZS5leGUBABAAFAAAAAAAAAAUAAAAAAAAAGZpY3Rpb25hbC1wYXlsb2FkLTEKUEsHCEo2wrAU' +
+                    'AAAAAAAAABQAAAAAAAAAUEsDBC0ACAgAAAAAAAAAAAAA//////////8iABQAcmVzb3VyY2VzL2JyYW5kL21zaXgvU3RvcmVM' +
+                    'b2dvLnBuZwEAEAAUAAAAAAAAABQAAAAAAAAAZmljdGlvbmFsLXBheWxvYWQtMgpQSwcIiWXvmxQAAAAAAAAAFAAAAAAAAABQ' +
+                    'SwMELQAICAAAAAAAAAAAAAD//////////ygAFAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TcXVhcmU0NHg0NExvZ28ucG5nAQAQ' +
+                    'ABQAAAAAAAAAFAAAAAAAAABmaWN0aW9uYWwtcGF5bG9hZC0zClBLBwjIVPSCFAAAAAAAAAAUAAAAAAAAAFBLAwQtAAgIAAAA' +
+                    'AAAAAAAAAP//////////KgAUAHJlc291cmNlcy9icmFuZC9tc2l4L1NxdWFyZTE1MHgxNTBMb2dvLnBuZwEAEAAUAAAAAAAA' +
+                    'ABQAAAAAAAAAZmljdGlvbmFsLXBheWxvYWQtNApQSwcID8K1zRQAAAAAAAAAFAAAAAAAAABQSwMELQAICAAAAAAAAAAAAAD/' +
+                    '/////////xMAFABub3RpY2VzL0ZJWFRVUkUudHh0AQAQABQAAAAAAAAAFAAAAAAAAABmaWN0aW9uYWwtcGF5bG9hZC01ClBL' +
+                    'BwhO867UFAAAAAAAAAAUAAAAAAAAAFBLAwQtAAgIAAAAAAAAAAAAAP//////////EAAUAEFwcHhCbG9ja01hcC54bWwBABAA' +
+                    'pAMAAAAAAACkAwAAAAAAADxCbG9ja01hcCB4bWxucz0iaHR0cDovL3NjaGVtYXMubWljcm9zb2Z0LmNvbS9hcHB4LzIwMTAv' +
+                    'YmxvY2ttYXAiIEhhc2hNZXRob2Q9Imh0dHA6Ly93d3cudzMub3JnLzIwMDEvMDQveG1sZW5jI3NoYTI1NiI+PEZpbGUgTmFt' +
+                    'ZT0iQXBweE1hbmlmZXN0LnhtbCIgU2l6ZT0iMjAiIExmaFNpemU9IjY2Ij48QmxvY2sgSGFzaD0ieExWRVVKbVdUSUVaRndl' +
+                    'U2U0cFN6TEE2Tk9HZzNHWEFQbmlweWZIMnZsWT0iLz48L0ZpbGU+PEZpbGUgTmFtZT0iYmluXEZsaXR6UHJpdmF0ZUZpeHR1' +
+                    'cmUuZXhlIiBTaXplPSIyMCIgTGZoU2l6ZT0iNzciPjxCbG9jayBIYXNoPSJzaUlEMlFYT3loYlVyMlR1bDMwdDVpZVFsTjdC' +
+                    'WHRTV2VzOFhnWHZ4TnlBPSIvPjwvRmlsZT48RmlsZSBOYW1lPSJyZXNvdXJjZXNcYnJhbmRcbXNpeFxTdG9yZUxvZ28ucG5n' +
+                    'IiBTaXplPSIyMCIgTGZoU2l6ZT0iODQiPjxCbG9jayBIYXNoPSJTRnc3VGtwR0RNTXZPZEtTdDZGQ3pwN1FWYkhvUjNaU1Zn' +
+                    'K1hWWllSemFnPSIvPjwvRmlsZT48RmlsZSBOYW1lPSJyZXNvdXJjZXNcYnJhbmRcbXNpeFxTcXVhcmU0NHg0NExvZ28ucG5n' +
+                    'IiBTaXplPSIyMCIgTGZoU2l6ZT0iOTAiPjxCbG9jayBIYXNoPSJESVZ4Q1lBQktIRXN1WTlhcSt4aVdoNGczVEhUSk5IbWI3' +
+                    'UWdiQ3VWQTVzPSIvPjwvRmlsZT48RmlsZSBOYW1lPSJyZXNvdXJjZXNcYnJhbmRcbXNpeFxTcXVhcmUxNTB4MTUwTG9nby5w' +
+                    'bmciIFNpemU9IjIwIiBMZmhTaXplPSI5MiI+PEJsb2NrIEhhc2g9IlJhWldNZDhHRzFNZVRVSXBvWkd1d3djT3NiSWpyMDFv' +
+                    'MWlCZUQxa3JjSkk9Ii8+PC9GaWxlPjxGaWxlIE5hbWU9Im5vdGljZXNcRklYVFVSRS50eHQiIFNpemU9IjIwIiBMZmhTaXpl' +
+                    'PSI2OSI+PEJsb2NrIEhhc2g9IkpuMFVGMkczZi9kNGEya3dtM1JsWGRKbFU4N204emZqYW5pVGlXdHBlTk09Ii8+PC9GaWxl' +
+                    'PjwvQmxvY2tNYXA+UEsHCDMcRUekAwAAAAAAAKQDAAAAAAAAUEsDBC0ACAgAAAAAAAAAAAAA//////////8TABQAW0NvbnRl' +
+                    'bnRfVHlwZXNdLnhtbAEAEACwAQAAAAAAALABAAAAAAAAPFR5cGVzIHhtbG5zPSJodHRwOi8vc2NoZW1hcy5vcGVueG1sZm9y' +
+                    'bWF0cy5vcmcvcGFja2FnZS8yMDA2L2NvbnRlbnQtdHlwZXMiPjxEZWZhdWx0IEV4dGVuc2lvbj0iZXhlIiBDb250ZW50VHlw' +
+                    'ZT0iYXBwbGljYXRpb24veC1tc2Rvd25sb2FkIi8+PERlZmF1bHQgRXh0ZW5zaW9uPSJwbmciIENvbnRlbnRUeXBlPSJpbWFn' +
+                    'ZS9wbmciLz48RGVmYXVsdCBFeHRlbnNpb249InR4dCIgQ29udGVudFR5cGU9InRleHQvcGxhaW4iLz48T3ZlcnJpZGUgUGFy' +
+                    'dE5hbWU9Ii9BcHB4TWFuaWZlc3QueG1sIiBDb250ZW50VHlwZT0iYXBwbGljYXRpb24vdm5kLm1zLWFwcHgubWFuaWZlc3Qr' +
+                    'eG1sIi8+PE92ZXJyaWRlIFBhcnROYW1lPSIvQXBweEJsb2NrTWFwLnhtbCIgQ29udGVudFR5cGU9ImFwcGxpY2F0aW9uL3Zu' +
+                    'ZC5tcy1hcHB4LmJsb2NrbWFwK3htbCIvPjwvVHlwZXM+UEsHCOBAGNuwAQAAAAAAALABAAAAAAAAUEsBAi0ALQAICAAAAAAA' +
+                    'AAsH2an//////////xAAHAAAAAAAAAAAAAAA/////0FwcHhNYW5pZmVzdC54bWwBABgAFAAAAAAAAAAUAAAAAAAAAAAAAAAA' +
+                    'AAAAUEsBAi0ALQAICAAAAAAAAEo2wrD//////////xsAHAAAAAAAAAAAAAAA/////2Jpbi9GbGl0elByaXZhdGVGaXh0dXJl' +
+                    'LmV4ZQEAGAAUAAAAAAAAABQAAAAAAAAAbgAAAAAAAABQSwECLQAtAAgIAAAAAAAAiWXvm///////////IgAcAAAAAAAAAAAA' +
+                    'AAD/////cmVzb3VyY2VzL2JyYW5kL21zaXgvU3RvcmVMb2dvLnBuZwEAGAAUAAAAAAAAABQAAAAAAAAA5wAAAAAAAABQSwEC' +
+                    'LQAtAAgIAAAAAAAAyFT0gv//////////KAAcAAAAAAAAAAAAAAD/////cmVzb3VyY2VzL2JyYW5kL21zaXgvU3F1YXJlNDR4' +
+                    'NDRMb2dvLnBuZwEAGAAUAAAAAAAAABQAAAAAAAAAZwEAAAAAAABQSwECLQAtAAgIAAAAAAAAD8K1zf//////////KgAcAAAA' +
+                    'AAAAAAAAAAD/////cmVzb3VyY2VzL2JyYW5kL21zaXgvU3F1YXJlMTUweDE1MExvZ28ucG5nAQAYABQAAAAAAAAAFAAAAAAA' +
+                    'AADtAQAAAAAAAFBLAQItAC0ACAgAAAAAAABO867U//////////8TABwAAAAAAAAAAAAAAP////9ub3RpY2VzL0ZJWFRVUkUu' +
+                    'dHh0AQAYABQAAAAAAAAAFAAAAAAAAAB1AgAAAAAAAFBLAQItAC0ACAgAAAAAAAAzHEVH//////////8QABwAAAAAAAAAAAAA' +
+                    'AP////9BcHB4QmxvY2tNYXAueG1sAQAYAKQDAAAAAAAApAMAAAAAAADmAgAAAAAAAFBLAQItAC0ACAgAAAAAAADgQBjb////' +
+                    '//////8TABwAAAAAAAAAAAAAAP////9bQ29udGVudF9UeXBlc10ueG1sAQAYALABAAAAAAAAsAEAAAAAAADkBgAAAAAAAFBL' +
+                    'BgYsAAAAAAAAAC0ALQAAAAAAAAAAAAgAAAAAAAAACAAAAAAAAAAlAwAAAAAAAPEIAAAAAAAAUEsGBwAAAAAWDAAAAAAAAAEA' +
+                    'AABQSwUGAAAAAP///////////////wAA'
+                  )})
+                $fixtures.Add('d',@{bytes=2636L;
+                    sha256='21acff45ee18f637fc11fafb25b14e105d3b37d7e19f111f7bcd5cfb3555688e';raw=(
+                    'UEsDBBQACAgAAAAAAAAAAAAAAAAAAAAAAAAQAAAAQXBweE1hbmlmZXN0LnhtbGZpY3Rpb25hbC1wYXlsb2FkLTAKCwfZqRQA' +
+                    'AAAUAAAAUEsDBBQACAgAAAAAAAAAAAAAAAAAAAAAAAAbAAAAYmluL0ZsaXR6UHJpdmF0ZUZpeHR1cmUuZXhlZmljdGlvbmFs' +
+                    'LXBheWxvYWQtMQpKNsKwFAAAABQAAABQSwMEFAAICAAAAAAAAAAAAAAAAAAAAAAAACIAAAByZXNvdXJjZXMvYnJhbmQvbXNp' +
+                    'eC9TdG9yZUxvZ28ucG5nZmljdGlvbmFsLXBheWxvYWQtMgqJZe+bFAAAABQAAABQSwMEFAAICAAAAAAAAAAAAAAAAAAAAAAA' +
+                    'ACgAAAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TcXVhcmU0NHg0NExvZ28ucG5nZmljdGlvbmFsLXBheWxvYWQtMwrIVPSCFAAA' +
+                    'ABQAAABQSwMEFAAICAAAAAAAAAAAAAAAAAAAAAAAACoAAAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TcXVhcmUxNTB4MTUwTG9n' +
+                    'by5wbmdmaWN0aW9uYWwtcGF5bG9hZC00Cg/Ctc0UAAAAFAAAAFBLAwQUAAgIAAAAAAAAAAAAAAAAAAAAAAAAEwAAAG5vdGlj' +
+                    'ZXMvRklYVFVSRS50eHRmaWN0aW9uYWwtcGF5bG9hZC01Ck7zrtQUAAAAFAAAAFBLAwQUAAgIAAAAAAAAAAAAAAAAAAAAAAAA' +
+                    'EAAAAEFwcHhCbG9ja01hcC54bWw8QmxvY2tNYXAgeG1sbnM9Imh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29mdC5jb20vYXBweC8y' +
+                    'MDEwL2Jsb2NrbWFwIiBIYXNoTWV0aG9kPSJodHRwOi8vd3d3LnczLm9yZy8yMDAxLzA0L3htbGVuYyNzaGEyNTYiPjxGaWxl' +
+                    'IE5hbWU9IkFwcHhNYW5pZmVzdC54bWwiIFNpemU9IjIwIiBMZmhTaXplPSI0NiI+PEJsb2NrIEhhc2g9InhMVkVVSm1XVElF' +
+                    'WkZ3ZVNlNHBTekxBNk5PR2czR1hBUG5pcHlmSDJ2bFk9Ii8+PC9GaWxlPjxGaWxlIE5hbWU9ImJpblxGbGl0elByaXZhdGVG' +
+                    'aXh0dXJlLmV4ZSIgU2l6ZT0iMjAiIExmaFNpemU9IjU3Ij48QmxvY2sgSGFzaD0ic2lJRDJRWE95aGJVcjJUdWwzMHQ1aWVR' +
+                    'bE43Qlh0U1dlczhYZ1h2eE55QT0iLz48L0ZpbGU+PEZpbGUgTmFtZT0icmVzb3VyY2VzXGJyYW5kXG1zaXhcU3RvcmVMb2dv' +
+                    'LnBuZyIgU2l6ZT0iMjAiIExmaFNpemU9IjY0Ij48QmxvY2sgSGFzaD0iU0Z3N1RrcEdETU12T2RLU3Q2RkN6cDdRVmJIb1Iz' +
+                    'WlNWZytYVlpZUnphZz0iLz48L0ZpbGU+PEZpbGUgTmFtZT0icmVzb3VyY2VzXGJyYW5kXG1zaXhcU3F1YXJlNDR4NDRMb2dv' +
+                    'LnBuZyIgU2l6ZT0iMjAiIExmaFNpemU9IjcwIj48QmxvY2sgSGFzaD0iRElWeENZQUJLSEVzdVk5YXEreGlXaDRnM1RIVEpO' +
+                    'SG1iN1FnYkN1VkE1cz0iLz48L0ZpbGU+PEZpbGUgTmFtZT0icmVzb3VyY2VzXGJyYW5kXG1zaXhcU3F1YXJlMTUweDE1MExv' +
+                    'Z28ucG5nIiBTaXplPSIyMCIgTGZoU2l6ZT0iNzIiPjxCbG9jayBIYXNoPSJSYVpXTWQ4R0cxTWVUVUlwb1pHdXd3Y09zYklq' +
+                    'cjAxbzFpQmVEMWtyY0pJPSIvPjwvRmlsZT48RmlsZSBOYW1lPSJub3RpY2VzXEZJWFRVUkUudHh0IiBTaXplPSIyMCIgTGZo' +
+                    'U2l6ZT0iNDkiPjxCbG9jayBIYXNoPSJKbjBVRjJHM2YvZDRhMmt3bTNSbFhkSmxVODdtOHpmamFuaVRpV3RwZU5NPSIvPjwv' +
+                    'RmlsZT48L0Jsb2NrTWFwPrNtj0ykAwAApAMAAFBLAwQUAAgIAAAAAAAAAAAAAAAAAAAAAAAAEwAAAFtDb250ZW50X1R5cGVz' +
+                    'XS54bWw8VHlwZXMgeG1sbnM9Imh0dHA6Ly9zY2hlbWFzLm9wZW54bWxmb3JtYXRzLm9yZy9wYWNrYWdlLzIwMDYvY29udGVu' +
+                    'dC10eXBlcyI+PERlZmF1bHQgRXh0ZW5zaW9uPSJleGUiIENvbnRlbnRUeXBlPSJhcHBsaWNhdGlvbi94LW1zZG93bmxvYWQi' +
+                    'Lz48RGVmYXVsdCBFeHRlbnNpb249InBuZyIgQ29udGVudFR5cGU9ImltYWdlL3BuZyIvPjxEZWZhdWx0IEV4dGVuc2lvbj0i' +
+                    'dHh0IiBDb250ZW50VHlwZT0idGV4dC9wbGFpbiIvPjxPdmVycmlkZSBQYXJ0TmFtZT0iL0FwcHhNYW5pZmVzdC54bWwiIENv' +
+                    'bnRlbnRUeXBlPSJhcHBsaWNhdGlvbi92bmQubXMtYXBweC5tYW5pZmVzdCt4bWwiLz48T3ZlcnJpZGUgUGFydE5hbWU9Ii9B' +
+                    'cHB4QmxvY2tNYXAueG1sIiBDb250ZW50VHlwZT0iYXBwbGljYXRpb24vdm5kLm1zLWFwcHguYmxvY2ttYXAreG1sIi8+PC9U' +
+                    'eXBlcz7gQBjbsAEAALABAABQSwECFAAUAAgIAAAAAAAACwfZqRQAAAAUAAAAEAAAAAAAAAAAAAAAAAAAAAAAQXBweE1hbmlm' +
+                    'ZXN0LnhtbFBLAQIUABQACAgAAAAAAABKNsKwFAAAABQAAAAbAAAAAAAAAAAAAAAAAE4AAABiaW4vRmxpdHpQcml2YXRlRml4' +
+                    'dHVyZS5leGVQSwECFAAUAAgIAAAAAAAAiWXvmxQAAAAUAAAAIgAAAAAAAAAAAAAAAACnAAAAcmVzb3VyY2VzL2JyYW5kL21z' +
+                    'aXgvU3RvcmVMb2dvLnBuZ1BLAQIUABQACAgAAAAAAADIVPSCFAAAABQAAAAoAAAAAAAAAAAAAAAAAAcBAAByZXNvdXJjZXMv' +
+                    'YnJhbmQvbXNpeC9TcXVhcmU0NHg0NExvZ28ucG5nUEsBAhQAFAAICAAAAAAAAA/Ctc0UAAAAFAAAACoAAAAAAAAAAAAAAAAA' +
+                    'bQEAAHJlc291cmNlcy9icmFuZC9tc2l4L1NxdWFyZTE1MHgxNTBMb2dvLnBuZ1BLAQIUABQACAgAAAAAAABO867UFAAAABQA' +
+                    'AAATAAAAAAAAAAAAAAAAANUBAABub3RpY2VzL0ZJWFRVUkUudHh0UEsBAhQAFAAICAAAAAAAALNtj0ykAwAApAMAABAAAAAA' +
+                    'AAAAAAAAAAAAJgIAAEFwcHhCbG9ja01hcC54bWxQSwECFAAUAAgIAAAAAAAA4EAY27ABAACwAQAAEwAAAAAAAAAAAAAAAAAE' +
+                    'BgAAW0NvbnRlbnRfVHlwZXNdLnhtbFBLBQYAAAAACAAIAEUCAADxBwAAAAA='
+                  )})
+                $fixtures.Add('badblock',@{bytes=2540L;
+                    sha256='f7fb29d8be7740cebed1581fcd1b0b677eb57467325648dcc2831a8b319684da';raw=(
+                    'UEsDBBQAAAgAAAAAAAALB9mpFAAAABQAAAAQAAAAQXBweE1hbmlmZXN0LnhtbGZpY3Rpb25hbC1wYXlsb2FkLTAKUEsDBBQA' +
+                    'AAgAAAAAAABKNsKwFAAAABQAAAAbAAAAYmluL0ZsaXR6UHJpdmF0ZUZpeHR1cmUuZXhlZmljdGlvbmFsLXBheWxvYWQtMQpQ' +
+                    'SwMEFAAACAAAAAAAAIll75sUAAAAFAAAACIAAAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TdG9yZUxvZ28ucG5nZmljdGlvbmFs' +
+                    'LXBheWxvYWQtMgpQSwMEFAAACAAAAAAAAMhU9IIUAAAAFAAAACgAAAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TcXVhcmU0NHg0' +
+                    'NExvZ28ucG5nZmljdGlvbmFsLXBheWxvYWQtMwpQSwMEFAAACAAAAAAAAA/Ctc0UAAAAFAAAACoAAAByZXNvdXJjZXMvYnJh' +
+                    'bmQvbXNpeC9TcXVhcmUxNTB4MTUwTG9nby5wbmdmaWN0aW9uYWwtcGF5bG9hZC00ClBLAwQUAAAIAAAAAAAATvOu1BQAAAAU' +
+                    'AAAAEwAAAG5vdGljZXMvRklYVFVSRS50eHRmaWN0aW9uYWwtcGF5bG9hZC01ClBLAwQUAAAIAAAAAAAA0ao5YaQDAACkAwAA' +
+                    'EAAAAEFwcHhCbG9ja01hcC54bWw8QmxvY2tNYXAgeG1sbnM9Imh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29mdC5jb20vYXBweC8y' +
+                    'MDEwL2Jsb2NrbWFwIiBIYXNoTWV0aG9kPSJodHRwOi8vd3d3LnczLm9yZy8yMDAxLzA0L3htbGVuYyNzaGEyNTYiPjxGaWxl' +
+                    'IE5hbWU9IkFwcHhNYW5pZmVzdC54bWwiIFNpemU9IjIwIiBMZmhTaXplPSI0NiI+PEJsb2NrIEhhc2g9IlMvVVNMelJGVk1V' +
+                    'NzNpNjdqTkszNDlGZ0N0WXh3NFdsMTh6aVBIZUZSWm89Ii8+PC9GaWxlPjxGaWxlIE5hbWU9ImJpblxGbGl0elByaXZhdGVG' +
+                    'aXh0dXJlLmV4ZSIgU2l6ZT0iMjAiIExmaFNpemU9IjU3Ij48QmxvY2sgSGFzaD0ic2lJRDJRWE95aGJVcjJUdWwzMHQ1aWVR' +
+                    'bE43Qlh0U1dlczhYZ1h2eE55QT0iLz48L0ZpbGU+PEZpbGUgTmFtZT0icmVzb3VyY2VzXGJyYW5kXG1zaXhcU3RvcmVMb2dv' +
+                    'LnBuZyIgU2l6ZT0iMjAiIExmaFNpemU9IjY0Ij48QmxvY2sgSGFzaD0iU0Z3N1RrcEdETU12T2RLU3Q2RkN6cDdRVmJIb1Iz' +
+                    'WlNWZytYVlpZUnphZz0iLz48L0ZpbGU+PEZpbGUgTmFtZT0icmVzb3VyY2VzXGJyYW5kXG1zaXhcU3F1YXJlNDR4NDRMb2dv' +
+                    'LnBuZyIgU2l6ZT0iMjAiIExmaFNpemU9IjcwIj48QmxvY2sgSGFzaD0iRElWeENZQUJLSEVzdVk5YXEreGlXaDRnM1RIVEpO' +
+                    'SG1iN1FnYkN1VkE1cz0iLz48L0ZpbGU+PEZpbGUgTmFtZT0icmVzb3VyY2VzXGJyYW5kXG1zaXhcU3F1YXJlMTUweDE1MExv' +
+                    'Z28ucG5nIiBTaXplPSIyMCIgTGZoU2l6ZT0iNzIiPjxCbG9jayBIYXNoPSJSYVpXTWQ4R0cxTWVUVUlwb1pHdXd3Y09zYklq' +
+                    'cjAxbzFpQmVEMWtyY0pJPSIvPjwvRmlsZT48RmlsZSBOYW1lPSJub3RpY2VzXEZJWFRVUkUudHh0IiBTaXplPSIyMCIgTGZo' +
+                    'U2l6ZT0iNDkiPjxCbG9jayBIYXNoPSJKbjBVRjJHM2YvZDRhMmt3bTNSbFhkSmxVODdtOHpmamFuaVRpV3RwZU5NPSIvPjwv' +
+                    'RmlsZT48L0Jsb2NrTWFwPlBLAwQUAAAIAAAAAAAA4EAY27ABAACwAQAAEwAAAFtDb250ZW50X1R5cGVzXS54bWw8VHlwZXMg' +
+                    'eG1sbnM9Imh0dHA6Ly9zY2hlbWFzLm9wZW54bWxmb3JtYXRzLm9yZy9wYWNrYWdlLzIwMDYvY29udGVudC10eXBlcyI+PERl' +
+                    'ZmF1bHQgRXh0ZW5zaW9uPSJleGUiIENvbnRlbnRUeXBlPSJhcHBsaWNhdGlvbi94LW1zZG93bmxvYWQiLz48RGVmYXVsdCBF' +
+                    'eHRlbnNpb249InBuZyIgQ29udGVudFR5cGU9ImltYWdlL3BuZyIvPjxEZWZhdWx0IEV4dGVuc2lvbj0idHh0IiBDb250ZW50' +
+                    'VHlwZT0idGV4dC9wbGFpbiIvPjxPdmVycmlkZSBQYXJ0TmFtZT0iL0FwcHhNYW5pZmVzdC54bWwiIENvbnRlbnRUeXBlPSJh' +
+                    'cHBsaWNhdGlvbi92bmQubXMtYXBweC5tYW5pZmVzdCt4bWwiLz48T3ZlcnJpZGUgUGFydE5hbWU9Ii9BcHB4QmxvY2tNYXAu' +
+                    'eG1sIiBDb250ZW50VHlwZT0iYXBwbGljYXRpb24vdm5kLm1zLWFwcHguYmxvY2ttYXAreG1sIi8+PC9UeXBlcz5QSwECFAAU' +
+                    'AAAIAAAAAAAACwfZqRQAAAAUAAAAEAAAAAAAAAAAAAAAAAAAAAAAQXBweE1hbmlmZXN0LnhtbFBLAQIUABQAAAgAAAAAAABK' +
+                    'NsKwFAAAABQAAAAbAAAAAAAAAAAAAAAAAEIAAABiaW4vRmxpdHpQcml2YXRlRml4dHVyZS5leGVQSwECFAAUAAAIAAAAAAAA' +
+                    'iWXvmxQAAAAUAAAAIgAAAAAAAAAAAAAAAACPAAAAcmVzb3VyY2VzL2JyYW5kL21zaXgvU3RvcmVMb2dvLnBuZ1BLAQIUABQA' +
+                    'AAgAAAAAAADIVPSCFAAAABQAAAAoAAAAAAAAAAAAAAAAAOMAAAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TcXVhcmU0NHg0NExv' +
+                    'Z28ucG5nUEsBAhQAFAAACAAAAAAAAA/Ctc0UAAAAFAAAACoAAAAAAAAAAAAAAAAAPQEAAHJlc291cmNlcy9icmFuZC9tc2l4' +
+                    'L1NxdWFyZTE1MHgxNTBMb2dvLnBuZ1BLAQIUABQAAAgAAAAAAABO867UFAAAABQAAAATAAAAAAAAAAAAAAAAAJkBAABub3Rp' +
+                    'Y2VzL0ZJWFRVUkUudHh0UEsBAhQAFAAACAAAAAAAANGqOWGkAwAApAMAABAAAAAAAAAAAAAAAAAA3gEAAEFwcHhCbG9ja01h' +
+                    'cC54bWxQSwECFAAUAAAIAAAAAAAA4EAY27ABAACwAQAAEwAAAAAAAAAAAAAAAACwBQAAW0NvbnRlbnRfVHlwZXNdLnhtbFBL' +
+                    'BQYAAAAACAAIAEUCAACRBwAAAAA='
+                  )})
+                $fixtures.Add('badmime',@{bytes=2555L;
+                    sha256='01927c8377ab6d41adf4bcdb6db277a792cbfde91a37030791865aba7decb131';raw=(
+                    'UEsDBBQAAAgAAAAAAAALB9mpFAAAABQAAAAQAAAAQXBweE1hbmlmZXN0LnhtbGZpY3Rpb25hbC1wYXlsb2FkLTAKUEsDBBQA' +
+                    'AAgAAAAAAABKNsKwFAAAABQAAAAbAAAAYmluL0ZsaXR6UHJpdmF0ZUZpeHR1cmUuZXhlZmljdGlvbmFsLXBheWxvYWQtMQpQ' +
+                    'SwMEFAAACAAAAAAAAIll75sUAAAAFAAAACIAAAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TdG9yZUxvZ28ucG5nZmljdGlvbmFs' +
+                    'LXBheWxvYWQtMgpQSwMEFAAACAAAAAAAAMhU9IIUAAAAFAAAACgAAAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TcXVhcmU0NHg0' +
+                    'NExvZ28ucG5nZmljdGlvbmFsLXBheWxvYWQtMwpQSwMEFAAACAAAAAAAAA/Ctc0UAAAAFAAAACoAAAByZXNvdXJjZXMvYnJh' +
+                    'bmQvbXNpeC9TcXVhcmUxNTB4MTUwTG9nby5wbmdmaWN0aW9uYWwtcGF5bG9hZC00ClBLAwQUAAAIAAAAAAAATvOu1BQAAAAU' +
+                    'AAAAEwAAAG5vdGljZXMvRklYVFVSRS50eHRmaWN0aW9uYWwtcGF5bG9hZC01ClBLAwQUAAAIAAAAAAAAs22PTKQDAACkAwAA' +
+                    'EAAAAEFwcHhCbG9ja01hcC54bWw8QmxvY2tNYXAgeG1sbnM9Imh0dHA6Ly9zY2hlbWFzLm1pY3Jvc29mdC5jb20vYXBweC8y' +
+                    'MDEwL2Jsb2NrbWFwIiBIYXNoTWV0aG9kPSJodHRwOi8vd3d3LnczLm9yZy8yMDAxLzA0L3htbGVuYyNzaGEyNTYiPjxGaWxl' +
+                    'IE5hbWU9IkFwcHhNYW5pZmVzdC54bWwiIFNpemU9IjIwIiBMZmhTaXplPSI0NiI+PEJsb2NrIEhhc2g9InhMVkVVSm1XVElF' +
+                    'WkZ3ZVNlNHBTekxBNk5PR2czR1hBUG5pcHlmSDJ2bFk9Ii8+PC9GaWxlPjxGaWxlIE5hbWU9ImJpblxGbGl0elByaXZhdGVG' +
+                    'aXh0dXJlLmV4ZSIgU2l6ZT0iMjAiIExmaFNpemU9IjU3Ij48QmxvY2sgSGFzaD0ic2lJRDJRWE95aGJVcjJUdWwzMHQ1aWVR' +
+                    'bE43Qlh0U1dlczhYZ1h2eE55QT0iLz48L0ZpbGU+PEZpbGUgTmFtZT0icmVzb3VyY2VzXGJyYW5kXG1zaXhcU3RvcmVMb2dv' +
+                    'LnBuZyIgU2l6ZT0iMjAiIExmaFNpemU9IjY0Ij48QmxvY2sgSGFzaD0iU0Z3N1RrcEdETU12T2RLU3Q2RkN6cDdRVmJIb1Iz' +
+                    'WlNWZytYVlpZUnphZz0iLz48L0ZpbGU+PEZpbGUgTmFtZT0icmVzb3VyY2VzXGJyYW5kXG1zaXhcU3F1YXJlNDR4NDRMb2dv' +
+                    'LnBuZyIgU2l6ZT0iMjAiIExmaFNpemU9IjcwIj48QmxvY2sgSGFzaD0iRElWeENZQUJLSEVzdVk5YXEreGlXaDRnM1RIVEpO' +
+                    'SG1iN1FnYkN1VkE1cz0iLz48L0ZpbGU+PEZpbGUgTmFtZT0icmVzb3VyY2VzXGJyYW5kXG1zaXhcU3F1YXJlMTUweDE1MExv' +
+                    'Z28ucG5nIiBTaXplPSIyMCIgTGZoU2l6ZT0iNzIiPjxCbG9jayBIYXNoPSJSYVpXTWQ4R0cxTWVUVUlwb1pHdXd3Y09zYklq' +
+                    'cjAxbzFpQmVEMWtyY0pJPSIvPjwvRmlsZT48RmlsZSBOYW1lPSJub3RpY2VzXEZJWFRVUkUudHh0IiBTaXplPSIyMCIgTGZo' +
+                    'U2l6ZT0iNDkiPjxCbG9jayBIYXNoPSJKbjBVRjJHM2YvZDRhMmt3bTNSbFhkSmxVODdtOHpmamFuaVRpV3RwZU5NPSIvPjwv' +
+                    'RmlsZT48L0Jsb2NrTWFwPlBLAwQUAAAIAAAAAAAABlf6Ir8BAAC/AQAAEwAAAFtDb250ZW50X1R5cGVzXS54bWw8VHlwZXMg' +
+                    'eG1sbnM9Imh0dHA6Ly9zY2hlbWFzLm9wZW54bWxmb3JtYXRzLm9yZy9wYWNrYWdlLzIwMDYvY29udGVudC10eXBlcyI+PERl' +
+                    'ZmF1bHQgRXh0ZW5zaW9uPSJleGUiIENvbnRlbnRUeXBlPSJhcHBsaWNhdGlvbi94LW1zZG93bmxvYWQiLz48RGVmYXVsdCBF' +
+                    'eHRlbnNpb249InBuZyIgQ29udGVudFR5cGU9ImFwcGxpY2F0aW9uL29jdGV0LXN0cmVhbSIvPjxEZWZhdWx0IEV4dGVuc2lv' +
+                    'bj0idHh0IiBDb250ZW50VHlwZT0idGV4dC9wbGFpbiIvPjxPdmVycmlkZSBQYXJ0TmFtZT0iL0FwcHhNYW5pZmVzdC54bWwi' +
+                    'IENvbnRlbnRUeXBlPSJhcHBsaWNhdGlvbi92bmQubXMtYXBweC5tYW5pZmVzdCt4bWwiLz48T3ZlcnJpZGUgUGFydE5hbWU9' +
+                    'Ii9BcHB4QmxvY2tNYXAueG1sIiBDb250ZW50VHlwZT0iYXBwbGljYXRpb24vdm5kLm1zLWFwcHguYmxvY2ttYXAreG1sIi8+' +
+                    'PC9UeXBlcz5QSwECFAAUAAAIAAAAAAAACwfZqRQAAAAUAAAAEAAAAAAAAAAAAAAAAAAAAAAAQXBweE1hbmlmZXN0LnhtbFBL' +
+                    'AQIUABQAAAgAAAAAAABKNsKwFAAAABQAAAAbAAAAAAAAAAAAAAAAAEIAAABiaW4vRmxpdHpQcml2YXRlRml4dHVyZS5leGVQ' +
+                    'SwECFAAUAAAIAAAAAAAAiWXvmxQAAAAUAAAAIgAAAAAAAAAAAAAAAACPAAAAcmVzb3VyY2VzL2JyYW5kL21zaXgvU3RvcmVM' +
+                    'b2dvLnBuZ1BLAQIUABQAAAgAAAAAAADIVPSCFAAAABQAAAAoAAAAAAAAAAAAAAAAAOMAAAByZXNvdXJjZXMvYnJhbmQvbXNp' +
+                    'eC9TcXVhcmU0NHg0NExvZ28ucG5nUEsBAhQAFAAACAAAAAAAAA/Ctc0UAAAAFAAAACoAAAAAAAAAAAAAAAAAPQEAAHJlc291' +
+                    'cmNlcy9icmFuZC9tc2l4L1NxdWFyZTE1MHgxNTBMb2dvLnBuZ1BLAQIUABQAAAgAAAAAAABO867UFAAAABQAAAATAAAAAAAA' +
+                    'AAAAAAAAAJkBAABub3RpY2VzL0ZJWFRVUkUudHh0UEsBAhQAFAAACAAAAAAAALNtj0ykAwAApAMAABAAAAAAAAAAAAAAAAAA' +
+                    '3gEAAEFwcHhCbG9ja01hcC54bWxQSwECFAAUAAAIAAAAAAAABlf6Ir8BAAC/AQAAEwAAAAAAAAAAAAAAAACwBQAAW0NvbnRl' +
+                    'bnRfVHlwZXNdLnhtbFBLBQYAAAAACAAIAEUCAACgBwAAAAA='
+                  )})
+                $fixtures.Add('dtd',@{bytes=2577L;
+                    sha256='20e69bcac75067346fa217105bbfad33dfe98ab3328d8ede57729774932ba302';raw=(
+                    'UEsDBBQAAAgAAAAAAAALB9mpFAAAABQAAAAQAAAAQXBweE1hbmlmZXN0LnhtbGZpY3Rpb25hbC1wYXlsb2FkLTAKUEsDBBQA' +
+                    'AAgAAAAAAABKNsKwFAAAABQAAAAbAAAAYmluL0ZsaXR6UHJpdmF0ZUZpeHR1cmUuZXhlZmljdGlvbmFsLXBheWxvYWQtMQpQ' +
+                    'SwMEFAAACAAAAAAAAIll75sUAAAAFAAAACIAAAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TdG9yZUxvZ28ucG5nZmljdGlvbmFs' +
+                    'LXBheWxvYWQtMgpQSwMEFAAACAAAAAAAAMhU9IIUAAAAFAAAACgAAAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TcXVhcmU0NHg0' +
+                    'NExvZ28ucG5nZmljdGlvbmFsLXBheWxvYWQtMwpQSwMEFAAACAAAAAAAAA/Ctc0UAAAAFAAAACoAAAByZXNvdXJjZXMvYnJh' +
+                    'bmQvbXNpeC9TcXVhcmUxNTB4MTUwTG9nby5wbmdmaWN0aW9uYWwtcGF5bG9hZC00ClBLAwQUAAAIAAAAAAAATvOu1BQAAAAU' +
+                    'AAAAEwAAAG5vdGljZXMvRklYVFVSRS50eHRmaWN0aW9uYWwtcGF5bG9hZC01ClBLAwQUAAAIAAAAAAAA84FLa8kDAADJAwAA' +
+                    'EAAAAEFwcHhCbG9ja01hcC54bWw8IURPQ1RZUEUgQmxvY2tNYXAgWzwhRU5USVRZIHggIngiPl0+PEJsb2NrTWFwIHhtbG5z' +
+                    'PSJodHRwOi8vc2NoZW1hcy5taWNyb3NvZnQuY29tL2FwcHgvMjAxMC9ibG9ja21hcCIgSGFzaE1ldGhvZD0iaHR0cDovL3d3' +
+                    'dy53My5vcmcvMjAwMS8wNC94bWxlbmMjc2hhMjU2Ij48RmlsZSBOYW1lPSJBcHB4TWFuaWZlc3QueG1sIiBTaXplPSIyMCIg' +
+                    'TGZoU2l6ZT0iNDYiPjxCbG9jayBIYXNoPSJ4TFZFVUptV1RJRVpGd2VTZTRwU3pMQTZOT0dnM0dYQVBuaXB5ZkgydmxZPSIv' +
+                    'PjwvRmlsZT48RmlsZSBOYW1lPSJiaW5cRmxpdHpQcml2YXRlRml4dHVyZS5leGUiIFNpemU9IjIwIiBMZmhTaXplPSI1NyI+' +
+                    'PEJsb2NrIEhhc2g9InNpSUQyUVhPeWhiVXIyVHVsMzB0NWllUWxON0JYdFNXZXM4WGdYdnhOeUE9Ii8+PC9GaWxlPjxGaWxl' +
+                    'IE5hbWU9InJlc291cmNlc1xicmFuZFxtc2l4XFN0b3JlTG9nby5wbmciIFNpemU9IjIwIiBMZmhTaXplPSI2NCI+PEJsb2Nr' +
+                    'IEhhc2g9IlNGdzdUa3BHRE1Ndk9kS1N0NkZDenA3UVZiSG9SM1pTVmcrWFZaWVJ6YWc9Ii8+PC9GaWxlPjxGaWxlIE5hbWU9' +
+                    'InJlc291cmNlc1xicmFuZFxtc2l4XFNxdWFyZTQ0eDQ0TG9nby5wbmciIFNpemU9IjIwIiBMZmhTaXplPSI3MCI+PEJsb2Nr' +
+                    'IEhhc2g9IkRJVnhDWUFCS0hFc3VZOWFxK3hpV2g0ZzNUSFRKTkhtYjdRZ2JDdVZBNXM9Ii8+PC9GaWxlPjxGaWxlIE5hbWU9' +
+                    'InJlc291cmNlc1xicmFuZFxtc2l4XFNxdWFyZTE1MHgxNTBMb2dvLnBuZyIgU2l6ZT0iMjAiIExmaFNpemU9IjcyIj48Qmxv' +
+                    'Y2sgSGFzaD0iUmFaV01kOEdHMU1lVFVJcG9aR3V3d2NPc2JJanIwMW8xaUJlRDFrcmNKST0iLz48L0ZpbGU+PEZpbGUgTmFt' +
+                    'ZT0ibm90aWNlc1xGSVhUVVJFLnR4dCIgU2l6ZT0iMjAiIExmaFNpemU9IjQ5Ij48QmxvY2sgSGFzaD0iSm4wVUYyRzNmL2Q0' +
+                    'YTJrd20zUmxYZEpsVTg3bTh6ZmphbmlUaVd0cGVOTT0iLz48L0ZpbGU+PC9CbG9ja01hcD5QSwMEFAAACAAAAAAAAOBAGNuw' +
+                    'AQAAsAEAABMAAABbQ29udGVudF9UeXBlc10ueG1sPFR5cGVzIHhtbG5zPSJodHRwOi8vc2NoZW1hcy5vcGVueG1sZm9ybWF0' +
+                    'cy5vcmcvcGFja2FnZS8yMDA2L2NvbnRlbnQtdHlwZXMiPjxEZWZhdWx0IEV4dGVuc2lvbj0iZXhlIiBDb250ZW50VHlwZT0i' +
+                    'YXBwbGljYXRpb24veC1tc2Rvd25sb2FkIi8+PERlZmF1bHQgRXh0ZW5zaW9uPSJwbmciIENvbnRlbnRUeXBlPSJpbWFnZS9w' +
+                    'bmciLz48RGVmYXVsdCBFeHRlbnNpb249InR4dCIgQ29udGVudFR5cGU9InRleHQvcGxhaW4iLz48T3ZlcnJpZGUgUGFydE5h' +
+                    'bWU9Ii9BcHB4TWFuaWZlc3QueG1sIiBDb250ZW50VHlwZT0iYXBwbGljYXRpb24vdm5kLm1zLWFwcHgubWFuaWZlc3QreG1s' +
+                    'Ii8+PE92ZXJyaWRlIFBhcnROYW1lPSIvQXBweEJsb2NrTWFwLnhtbCIgQ29udGVudFR5cGU9ImFwcGxpY2F0aW9uL3ZuZC5t' +
+                    'cy1hcHB4LmJsb2NrbWFwK3htbCIvPjwvVHlwZXM+UEsBAhQAFAAACAAAAAAAAAsH2akUAAAAFAAAABAAAAAAAAAAAAAAAAAA' +
+                    'AAAAAEFwcHhNYW5pZmVzdC54bWxQSwECFAAUAAAIAAAAAAAASjbCsBQAAAAUAAAAGwAAAAAAAAAAAAAAAABCAAAAYmluL0Zs' +
+                    'aXR6UHJpdmF0ZUZpeHR1cmUuZXhlUEsBAhQAFAAACAAAAAAAAIll75sUAAAAFAAAACIAAAAAAAAAAAAAAAAAjwAAAHJlc291' +
+                    'cmNlcy9icmFuZC9tc2l4L1N0b3JlTG9nby5wbmdQSwECFAAUAAAIAAAAAAAAyFT0ghQAAAAUAAAAKAAAAAAAAAAAAAAAAADj' +
+                    'AAAAcmVzb3VyY2VzL2JyYW5kL21zaXgvU3F1YXJlNDR4NDRMb2dvLnBuZ1BLAQIUABQAAAgAAAAAAAAPwrXNFAAAABQAAAAq' +
+                    'AAAAAAAAAAAAAAAAAD0BAAByZXNvdXJjZXMvYnJhbmQvbXNpeC9TcXVhcmUxNTB4MTUwTG9nby5wbmdQSwECFAAUAAAIAAAA' +
+                    'AAAATvOu1BQAAAAUAAAAEwAAAAAAAAAAAAAAAACZAQAAbm90aWNlcy9GSVhUVVJFLnR4dFBLAQIUABQAAAgAAAAAAADzgUtr' +
+                    'yQMAAMkDAAAQAAAAAAAAAAAAAAAAAN4BAABBcHB4QmxvY2tNYXAueG1sUEsBAhQAFAAACAAAAAAAAOBAGNuwAQAAsAEAABMA' +
+                    'AAAAAAAAAAAAAAAA1QUAAFtDb250ZW50X1R5cGVzXS54bWxQSwUGAAAAAAgACABFAgAAtgcAAAAA'
+                  )})
+                $raws=[Collections.Generic.Dictionary[string,byte[]]]::new([StringComparer]::Ordinal)
+                foreach($name in $fixtures.Keys){
+                    $q=$fixtures[$name];$v=[Convert]::FromBase64String($q.raw)
+                    RB-Need ($v.LongLength-eq$q.bytes -and (RB-SHA $v)-ceq$q.sha256 -and
+                             [Convert]::ToBase64String($v)-ceq$q.raw) 'RB_TEST_LITERAL'
+                    $raws.Add($name,$v)
+                }
+                $passed=0;$refused=0
+                RB-Need ((RB-CRC ([Text.Encoding]::ASCII.GetBytes('123456789')))-eq3421780262L) 'RB_TEST_CRC'
+                foreach($name in @('plain','z','d')){
+                    $q=Observe-PrivateStoredMsix $raws[$name] $expected $fixtures[$name].sha256
+                    RB-Need ($q.state-ceq'PRIVATE_STORED_MSIX_READBACK' -and $q.packageRoles-eq8 -and $q.payloadRoles-eq6 -and
+                             $q.storedRoles-eq8 -and $q.deflatedRoles-eq0 -and $q.blockMapBlocks-eq6 -and
+                             $q.contentTypeDefaults-eq3 -and $q.contentTypeOverrides-eq2 -and $q.zip64-eq($name-ceq'z') -and
+                             -not $q.signaturePresent -and -not $q.targetExecution -and -not $q.install -and
+                             -not $q.sign -and -not $q.submit -and -not $q.export) 'RB_TEST_POSITIVE'
+                    $passed++
+                }
+                function Expect-Refusal([byte[]]$raw,[string]$sha,$pins,[string]$reason){
+                    $got=''
+                    try{$null=Observe-PrivateStoredMsix $raw $pins $sha}catch{$got=$_.Exception.Message}
+                    RB-Need ($got-ceq$reason) 'RB_TEST_REFUSAL'
+                }
+                foreach($t in @(@('badblock','RB_BLOCKMAP_HASH'),@('badmime','RB_TYPES_DEFAULT'),@('dtd','RB_XML_COMPLEXITY'))){
+                    Expect-Refusal $raws[$t[0]] $fixtures[$t[0]].sha256 $expected $t[1];$refused++
+                }
+                Expect-Refusal $raws['plain'] ('0'*64) $expected 'RB_PACKAGE_PIN';$refused++
+                $mutations=@(
+                  @('plain',2518,'RB_EOCD'),
+                  @('plain',1947,'RB_CENTRAL_SHAPE'),
+                  @('plain',1983,'RB_ROLE'),
+                  @('plain',8,'RB_LOCAL_SHAPE'),
+                  @('plain',14,'RB_LOCAL_EXACT'),
+                  @('plain',46,'RB_BODY_CRC'),
+                  @('z',86,'RB_DESCRIPTOR_MAGIC'),
+                  @('z',3180,'RB_ZIP64_SENTINEL'),
+                  @('z',46,'RB_EXTRA_ZIP64')
+                )
+                foreach($row in $mutations){
+                    $v=[byte[]]$raws[$row[0]].Clone();$at=[int]$row[1]
+                    $v[$at]=[byte]($v[$at]-bxor1)
+                    Expect-Refusal $v (RB-SHA $v) $expected $row[2];$refused++
+                }
+                $wrong=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+                foreach($key in $expected.Keys){$r=$expected[$key];$wrong.Add($key,@{bytes=$r.bytes;sha256=$r.sha256})}
+                $wrong['AppxManifest.xml'].sha256=('0'*64)
+                Expect-Refusal $raws['plain'] $fixtures['plain'].sha256 $wrong 'RB_BODY_SHA';$refused++
+                $extra=[byte[]]::new($raws['plain'].Length+1)
+                [Buffer]::BlockCopy($raws['plain'],0,$extra,0,$raws['plain'].Length)
+                Expect-Refusal $extra (RB-SHA $extra) $expected 'RB_EOCD';$refused++
+                # Independent two-block KAT, arbitrary bytes, no actual PE or archive.
+                $multi=[byte[]]::new(65537)
+                [Array]::Fill[byte]($multi,17);$multi[65536]=23
+                $map=(
+                    '<BlockMap xmlns="http://schemas.microsoft.com/appx/2010/blockmap" HashMethod="http://www.w3.org/2001' +
+                    '/04/xmlenc#sha256">' +
+                    '<File Name="bin\FlitzPrivateFixture.exe" Size="65537" LfhSize="57"><Block Hash="LcRCSt3W+En2hAIJDn0N' +
+                    'GQGK32Kd5gAhDYB1dZMvLi0="/>' +
+                    '<Block Hash="jxGwXaeF5D5xPQN3TGvTQF2ZzTAkrzNP/WjbZjqjcDQ="/></File></BlockMap>'
+                )
+                $f=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+                $f.Add('bin/FlitzPrivateFixture.exe',@{body=$multi;bytes=65537L;lfh=57L})
+                $f.Add('AppxBlockMap.xml',@{body=[Text.Encoding]::UTF8.GetBytes($map)})
+                $pins=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+                $pins.Add('bin/FlitzPrivateFixture.exe',@{bytes=65537L;sha256=(RB-SHA $multi)})
+                RB-Need ((RB-Blocks $f $pins)-eq2) 'RB_TEST_MULTI_BLOCK'
+                $f['AppxBlockMap.xml'].body=[Text.Encoding]::UTF8.GetBytes(
+                    $map.Replace('<Block Hash="jxGwXaeF5D5xPQN3TGvTQF2ZzTAkrzNP/WjbZjqjcDQ="/>',''))
+                $got='';try{$null=RB-Blocks $f $pins}catch{$got=$_.Exception.Message}
+                RB-Need ($got-ceq'RB_BLOCKMAP_COUNT') 'RB_TEST_MULTI_SHORT';$refused++
+                foreach($name in $raws.Keys){RB-Need ((RB-SHA $raws[$name])-ceq$fixtures[$name].sha256) 'RB_TEST_REPEAT'}
+                RB-Need ($passed-eq3 -and $refused-eq16) 'RB_TEST_COUNTS'
+                return @{state='PURE_STORED_MSIX_READER';zipCases=$passed;multiBlock=1;crcKAT=1;directedRefusals=$refused;
+                         sourceRepeat=$true;packageTool=$false;targetExecution=$false;install=$false;sign=$false;submit=$false}
+            }
+          FLITZ_PRIVATE_MSIX_TOOL: |2
+            function Collect-Exact($r,[long]$cap) {
+                Require ($r.mark.bytes-ge1 -and $r.mark.bytes-le$cap -and $cap-le2097152L) 'COLLECT_CAP'
+                $r.stream.Position=0;$data=[byte[]]::new([int]$r.mark.bytes)
+                $r.stream.ReadExactly($data,0,$data.Length)
+                Require ($r.stream.ReadByte()-eq -1 -and (Sha $data)-ceq$r.sha -and
+                         (Same-Mark $r.mark (Path-Mark $r.path $false))) 'COLLECT_REPEAT'
+                return ,$data
+            }
+            function Write-Exact([string]$path,[byte[]]$body,[long]$bytes,[string]$sha) {
+                Require ($body.LongLength-eq$bytes -and (Sha $body)-ceq$sha -and -not (Test-Path -LiteralPath $path)) 'WRITE_PIN'
+                $w=[IO.File]::Open($path,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+                try{$w.Write($body,0,$body.Length);$w.Flush($true)}finally{$w.Dispose()}
+            }
+            function Show-Direct([string]$role,$receipt) {
+                Write-Host ("MSIX_DIRECT role={0} code={1} stdout_bytes={2} stderr_bytes={3} natural=1 dual_eof=1 managed_dispose=1" -f
+                    $role,$receipt.code,$receipt.outBytes,$receipt.errBytes)
+            }
+            function Stage-Roster([string]$root,[string[]]$files,[string[]]$dirs) {
+                $seenFiles=[Collections.Generic.List[string]]::new()
+                $seenDirs=[Collections.Generic.List[string]]::new()
+                $queue=[Collections.Generic.Queue[string]]::new();$queue.Enqueue($root)
+                while($queue.Count-gt0){
+                    $p=$queue.Dequeue()
+                    foreach($f in [IO.Directory]::EnumerateFileSystemEntries($p)){
+                        Require ($seenFiles.Count+$seenDirs.Count-lt16 -and $f.StartsWith($root+'\',[StringComparison]::OrdinalIgnoreCase)) 'STAGE_ROSTER_CAP'
+                        $name=$f.Substring($root.Length+1)
+                        $item=Get-Item -LiteralPath $f -ErrorAction Stop
+                        Require (([long]$item.Attributes-band0x445440L)-eq0) 'STAGE_PATH_CLASS'
+                        if($item.PSIsContainer){
+                            Require ($name-cin$dirs -and -not $seenDirs.Contains($name)) 'STAGE_DIRECTORY_ROLE'
+                            $null=Path-Mark $f $true;$seenDirs.Add($name);$queue.Enqueue($f)
+                        }else{
+                            Require ($name-cin$files -and -not $seenFiles.Contains($name)) 'STAGE_FILE_ROLE'
+                            $null=Path-Mark $f $false;$seenFiles.Add($name)
+                        }
+                    }
+                }
+                Require ($seenFiles.Count-eq$files.Count -and $seenDirs.Count-eq$dirs.Count) 'STAGE_ROSTER'
+            }
+            function PE-Rva($sections,[long]$rva,[long]$bytes) {
+                $out=[Collections.Generic.List[long]]::new()
+                foreach($s in $sections){
+                    if($rva-ge$s.rva -and $rva-$s.rva-le$s.rawBytes -and $bytes-le$s.rawBytes-($rva-$s.rva)){
+                        $out.Add($s.rawOffset+$rva-$s.rva)
+                    }
+                }
+                Require ($bytes-gt0 -and $out.Count-eq1) 'PE_RVA_UNIQUE'
+                return $out[0]
+            }
+            function PE-Directory([byte[]]$raw,[long]$base,[long]$extent,[long]$at,[long]$id,[bool]$subdir) {
+                Require ($at-ge0 -and $at-le$extent-24 -and (RB-U16 $raw ($base+$at+12))-eq0 -and
+                         (RB-U16 $raw ($base+$at+14))-eq1) 'PE_RESOURCE_DIRECTORY'
+                $key=RB-U32 $raw ($base+$at+16);$v=RB-U32 $raw ($base+$at+20)
+                Require ($key-le65535L -and ($id-lt0 -or $key-eq$id) -and (($v-band2147483648L)-ne0)-eq$subdir) 'PE_RESOURCE_ROLE'
+                return ($v-band2147483647L)
+            }
+            function Verify-FixtureImage($image) {
+                $raw=Collect-Exact $image 1048576L
+                Require ($raw.Length-ge512 -and (RB-U16 $raw 0)-eq23117L) 'PE_IMAGE_MZ'
+                $pe=RB-U32 $raw 60
+                Require ($pe-ge64 -and $pe-le4096 -and (RB-U32 $raw $pe)-eq17744L -and
+                         (RB-U16 $raw ($pe+4))-eq34404L -and (RB-U16 $raw ($pe+20))-eq240L) 'PE_IMAGE_HEADER'
+                $coff=RB-U16 $raw ($pe+22);$opt=$pe+24
+                $n=RB-U16 $raw ($pe+6);$flags=RB-U16 $raw ($opt+70)
+                Require (($coff-band2L)-ne0 -and ($coff-band8192L)-eq0 -and $n-ge1 -and $n-le16 -and
+                         (RB-U16 $raw $opt)-eq523L -and (RB-U16 $raw ($opt+68))-eq2 -and
+                         ($flags-band352L)-eq352L -and (RB-U32 $raw ($opt+108))-eq16 -and
+                         (RB-U32 $raw ($opt+144))-eq0 -and (RB-U32 $raw ($opt+148))-eq0 -and
+                         (RB-U32 $raw ($opt+216))-eq0 -and (RB-U32 $raw ($opt+220))-eq0) 'PE_IMAGE_FLAGS'
+                $sections=[Collections.Generic.List[object]]::new()
+                for($i=0;$i-lt$n;$i++){
+                    $p=$opt+240+40L*$i
+                    $virtual=RB-U32 $raw ($p+8);$rva=RB-U32 $raw ($p+12)
+                    $size=RB-U32 $raw ($p+16);$off=RB-U32 $raw ($p+20)
+                    Require ($rva-ge1 -and $virtual-ge1 -and $size-le$raw.LongLength -and
+                             $off-le$raw.LongLength -and $size-le$raw.LongLength-$off) 'PE_SECTION_GEOMETRY'
+                    $sections.Add(@{rva=$rva;rawBytes=$size;rawOffset=$off})
+                }
+                $rrva=RB-U32 $raw ($opt+128);$extent=RB-U32 $raw ($opt+132)
+                Require ($extent-ge88 -and $extent-le65536L) 'PE_RESOURCE_EXTENT'
+                $base=PE-Rva $sections $rrva $extent
+                $name=PE-Directory $raw $base $extent 0 24 $true
+                $lang=PE-Directory $raw $base $extent $name 1 $true
+                $data=PE-Directory $raw $base $extent $lang -1 $false
+                Require ($name-ge24 -and $lang-ge$name+24 -and $data-ge$lang+24 -and $data-le$extent-16) 'PE_RESOURCE_ORDER'
+                $offset=RB-U32 $raw ($base+$data);$bytes=RB-U32 $raw ($base+$data+4)
+                Require ($bytes-ge1 -and $bytes-le8192 -and (RB-U32 $raw ($base+$data+12))-eq0) 'PE_RESOURCE_DATA'
+                $file=PE-Rva $sections $offset $bytes
+                Require ($file-ge$base+$data+16 -and $file-le$base+$extent -and $bytes-le$base+$extent-$file) 'PE_RESOURCE_CUSTODY'
+                $xml=RB-Xml (RB-Span $raw $file $bytes) 'assembly' 'urn:schemas-microsoft-com:asm.v1'
+                Require ($xml.GetAttribute('manifestVersion')-ceq'1.0') 'PE_MANIFEST_VERSION'
+                $trust=@($xml.ChildNodes | Where-Object { $_.LocalName-ceq'trustInfo' -and $_.NamespaceURI-ceq'urn:schemas-microsoft-com:asm.v3' })
+                Require ($trust.Count-eq1 -and $trust[0].ChildNodes.Count-eq1) 'PE_MANIFEST_TRUST'
+                $security=$trust[0].ChildNodes[0]
+                Require ($security.LocalName-ceq'security' -and $security.NamespaceURI-ceq'urn:schemas-microsoft-com:asm.v3' -and
+                         $security.ChildNodes.Count-eq1) 'PE_MANIFEST_SECURITY'
+                $priv=$security.ChildNodes[0]
+                Require ($priv.LocalName-ceq'requestedPrivileges' -and $priv.NamespaceURI-ceq'urn:schemas-microsoft-com:asm.v3' -and
+                         $priv.ChildNodes.Count-eq1) 'PE_MANIFEST_PRIVILEGES'
+                $level=$priv.ChildNodes[0]
+                Require ($level.LocalName-ceq'requestedExecutionLevel' -and $level.NamespaceURI-ceq'urn:schemas-microsoft-com:asm.v3' -and
+                         $level.Attributes.Count-eq2 -and $level.ChildNodes.Count-eq0 -and
+                         $level.GetAttribute('level')-ceq'asInvoker' -and $level.GetAttribute('uiAccess')-ceq'false') 'PE_MANIFEST_LEVEL'
+                Require ($xml.SelectNodes("//*[local-name()='requestedExecutionLevel']").Count-eq1 -and
+                         (Sha $raw)-ceq$image.sha) 'PE_MANIFEST_REPEAT'
+                Write-Host 'FLITZ_PRIVATE_MSIX_PE x64=1 gui=1 aslr=1 nx=1 high_entropy=1 manifest_as_invoker=1 uiaccess=0 unsigned=1'
+            }
+            function Invoke-PrivatePackageTool($shellChain) {
+                    $script:phase='TOOL_STOCK'
+                    $vc='C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025'
+                    $bin=Join-Path $vc 'bin\Hostx64\x64'
+                    $sdk='C:\Program Files (x86)\Windows Kits\10';$inc=Join-Path $sdk 'Include\10.0.26100.0'
+                    $lib=Join-Path $sdk 'Lib\10.0.26100.0'
+                    $um=Join-Path $lib 'um\x64';$ucrt=Join-Path $lib 'ucrt\x64';$vclib=Join-Path $vc 'lib\x64'
+                    $sdkBin=Join-Path $sdk 'bin\10.0.26100.0\x64'
+                    $includes=@((Join-Path $vc 'include'),(Join-Path $inc 'ucrt'),(Join-Path $inc 'shared'),(Join-Path $inc 'um'))
+                    $temp=[IO.Path]::GetFullPath($env:RUNNER_TEMP)
+                    $drive=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($temp))
+                    Require ($drive.DriveType -eq [IO.DriveType]::Fixed -and $drive.DriveFormat -ceq 'NTFS' -and
+                        $temp -cmatch '\A[A-Za-z]:\\[A-Za-z0-9_.\\ -]+\z') 'TEMP_NTFS'
+                    $chains=[Collections.Generic.List[object]]::new()
+                    foreach($path in (@($bin,$um,$ucrt,$vclib,$sdkBin,(Join-Path $sdk 'Licenses\10.0.26100.0'),
+                                       'C:\Windows\System32',$temp)+$includes)){
+                        foreach($r in (Dir-Chain $path)){$chains.Add($r)}
+                    }
+                    $spec=@(
+                      @('CL',(Join-Path $bin 'cl.exe'),33554432L,784232L,'d8c46a127d398eba987caecda686ec54f8563774535d364a784aaffac7daadee'),
+                      @('C1XX',(Join-Path $bin 'c1xx.dll'),67108864L,12583264L,'b81dee743af12f5447d091b132a15613e3ab28aeae69b3c16c708101a7926691'),
+                      @('LINK',(Join-Path $bin 'link.exe'),33554432L,3592544L,'5aaf9365fabd86eb2a7f3fccd85c835e1453c462a93d44270058ba583414c276'),
+                      @('WINDOWS_HEADER',(Join-Path $inc 'um\Windows.h'),2097152L,7511L,'b337d661d03a4abefb7b86a2742ce1ad5d19b57cd8b858bd13e7bbcc1dbeeaaa'),
+                      @('SDK_LICENSE',(Join-Path $sdk 'Licenses\10.0.26100.0\sdk_license.rtf'),1048576L,248573L,'0f4a26ac9dc50066f8a1bfeaaf3f092d1b9e4791df5487b9f3c31e7c3dc4d7f5'),
+                      @('SDK_NOTICES',(Join-Path $sdk 'Licenses\10.0.26100.0\sdk_third_party_notices.rtf'),1048576L,22279L,'ebb6640a8246b39b70322c5cec9aad7a71e86ea7b86c9c604d3a7f3ff1b30e89'),
+                      @('MAKEAPPX',(Join-Path $sdkBin 'makeappx.exe'),1048576L,584144L,'58d5e69fd0322f960afbe34afed0eda66a5d001811ee838d1c7165130c3d55e5')
+                    )
+                    $roles=@{}
+                    foreach($v in $spec){$q=Open-Role $v[0] $v[1] $v[2] $v[3] $v[4];$roles.Add($v[0],$q)}
+                    Require ($roles.Count-eq7 -and $script:held.Count-eq9) 'STOCK_ROSTER'
+                    Pe-X64 $roles.CL;Pe-X64 $roles.LINK;Pe-X64 $roles.MAKEAPPX
+                    Repeat-Roles;Repeat-Chains $chains;Repeat-Chains $shellChain
+                    $script:phase='STAGE'
+                    $stage=Join-Path $temp 'flitz-private-stored-msix-tool-fixture'
+                    Require (-not (Test-Path -LiteralPath $stage)) 'STAGE_ABSENCE'
+                    $null=New-Item -ItemType Directory -Path $stage
+                    $payload=Join-Path $stage 'payload'
+                    $null=New-Item -ItemType Directory -Path $payload
+                    $dirs=@('bin','resources','resources\brand','resources\brand\msix','notices')
+                    foreach($dir in $dirs){$null=New-Item -ItemType Directory -Path (Join-Path $payload $dir)}
+                    $stageChain=Dir-Chain $stage;$payloadChain=[Collections.Generic.List[object]]::new()
+                    foreach($q in (Dir-Chain $payload)){$payloadChain.Add($q)}
+                    foreach($dir in $dirs){foreach($q in (Dir-Chain (Join-Path $payload $dir))){$payloadChain.Add($q)}}
+                    $outerDirs=@('payload')+@($dirs | ForEach-Object {'payload\'+$_})
+                    $source=@'
+            // Original private fixture, never launched or distributed.
+            #define WIN32_LEAN_AND_MEAN
+            #define NOMINMAX
+            #include <windows.h>
+            int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR,int) { return 0; }
+            '@ + [string][char]10
+                    $manifest=@'
+            <?xml version="1.0" encoding="utf-8"?>
+            <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+                     xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+                     xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+                     xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+                     IgnorableNamespaces="uap uap10 rescap">
+              <Identity Name="Flitz.PrivatePackageFixture" Publisher="CN=Flitz Private Fixture"
+                        Version="1.0.0.0" ProcessorArchitecture="x64"/>
+              <Properties>
+                <DisplayName>Flitz Private Package Fixture</DisplayName>
+                <PublisherDisplayName>Synthetic Fixture</PublisherDisplayName>
+                <Description>Private uninstalled Microsoft package tool test only</Description>
+                <Logo>resources\brand\msix\StoreLogo.png</Logo>
+              </Properties>
+              <Resources><Resource Language="en-us"/></Resources>
+              <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.26100.0"
+                                                MaxVersionTested="10.0.28000.0"/></Dependencies>
+              <Capabilities><rescap:Capability Name="runFullTrust"/></Capabilities>
+              <Applications>
+                <Application Id="Fixture" Executable="bin\FlitzPrivateFixture.exe"
+                             uap10:RuntimeBehavior="packagedClassicApp" uap10:TrustLevel="mediumIL">
+                  <uap:VisualElements DisplayName="Flitz Private Package Fixture" BackgroundColor="transparent"
+                      Description="Private uninstalled Microsoft package tool test only"
+                      Square44x44Logo="resources\brand\msix\Square44x44Logo.png"
+                      Square150x150Logo="resources\brand\msix\Square150x150Logo.png"/>
+                </Application>
+              </Applications>
+            </Package>
+            '@ + [string][char]10
+                    $notice=@'
+            Original Flitz private engineering fixture only. No product, Store identity, install, distribution, or license grant. The existing original Flitz logo geometry is retained; no Microsoft SDK binary or third-party source is included as a payload role. The native executable is an unlaunched privately built stock-tool test ingredient, not a shipping program.
+            '@ + [string][char]10
+                    # PowerShell multiline literals can arrive LF or CRLF; exact single LF source.
+                    $source=$source.Replace(([string][char]13+[string][char]10),[string][char]10)
+                    $manifest=$manifest.Replace(([string][char]13+[string][char]10),[string][char]10)
+                    $notice=$notice.Replace(([string][char]13+[string][char]10),[string][char]10)
+                    $src=Join-Path $stage 'fixture.cpp';$obj=Join-Path $stage 'fixture.obj'
+                    $exe=Join-Path $payload 'bin\FlitzPrivateFixture.exe'
+                    $package=Join-Path $stage 'fixture.msix'
+                    Write-Exact $src ($script:utf8.GetBytes($source)) 191L 'c74f5bb201f03c59c27514f38cc6a8f3c7d791ee784e29afbb0ccc3b3dba9c5c'
+                    $sourceRole=Open-Role SOURCE $src 4096L 191L 'c74f5bb201f03c59c27514f38cc6a8f3c7d791ee784e29afbb0ccc3b3dba9c5c'
+                    $expected=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+                    $manifestPath=Join-Path $payload 'AppxManifest.xml'
+                    Write-Exact $manifestPath ($script:utf8.GetBytes($manifest)) 1722L '43439a903306810090c7bcaa7c459ac3efcbd7bc947d1b447f25b72d2c84daeb'
+                    $manifestRole=Open-Role MANIFEST $manifestPath 4096L 1722L '43439a903306810090c7bcaa7c459ac3efcbd7bc947d1b447f25b72d2c84daeb'
+                    $expected.Add('AppxManifest.xml',@{bytes=[long]$manifestRole.mark.bytes;sha256=$manifestRole.sha})
+                    $noticePath=Join-Path $payload 'notices\FIXTURE.txt'
+                    Write-Exact $noticePath ($script:utf8.GetBytes($notice)) 357L 'fa683f37e56aa9e9ea92969f180b2b83f5d8ec362fefdd0d078930634b24b2ce'
+                    $noticeRole=Open-Role NOTICE $noticePath 4096L 357L 'fa683f37e56aa9e9ea92969f180b2b83f5d8ec362fefdd0d078930634b24b2ce'
+                    $expected.Add('notices/FIXTURE.txt',@{bytes=[long]$noticeRole.mark.bytes;sha256=$noticeRole.sha})
+                    $assets=@(
+                  @('resources\brand\msix\Square150x150Logo.png',502L,'dee1ec857c89635f8a02e64e48ee096d427ce9b534d28196a99651f1f2ca23bb',(
+                      'iVBORw0KGgoAAAANSUhEUgAAAJYAAACWCAYAAAA8AXHiAAABvUlEQVR42u3bsQ2AMBAEQRdC6JBa' +
+                      '6ZYYioC37mFO2gbeEyExhpmZmZmZmZmZmZm9v23ul3KDSnBBBRdU6oHLA8EFlfJxeRC4oFI+Lg8A' +
+                      'F1TKx+XgcEGlfFwODBdUysfloCrB5ZgCS2AJLAcVWAJLYK3pPKYeBBZYYIEFFlhggQUWWGCBBRZY' +
+                      'YIEFFlhggQUWWGCBBRZYYIEFFlhggQUWWGCBBRZYYIEFFlhggQUWWGCBBRZYYIEFFlhgrT28H1bB' +
+                      'ElhggQUWWGAJLLDAAgsssAQWWGD58v5R7GCBBRZYYIEFFlhggQUWWGCBBRZYYIEFFlhggQUWWGCB' +
+                      'BRZYYIEFFlhggQUWWGCBBRZYYIEFFlhggQWWv3T8pQMWGGCBBRZYYIElsMACCyywwBJYYIEFFlhg' +
+                      'CSywwAILLLAEFlhggQUWWAILLLDAAgssgQUWWGCBBZbAAgsssMACS2CBBRZYYIElsMACCyywwBJY' +
+                      'YIEFFlhgCSywwBJYYAksgSWwwBJYAktgwaViVHCpDBVcUJXPoaGCS31QwQUVXOqHCi6o4FI/VHBB' +
+                      'BZf6oYILKrjUDxVcUJmZmZmZmZmZmZn9djcChcl2GA+CjwAAAABJRU5ErkJggg=='
+                    )),
+                  @('resources\brand\msix\Square44x44Logo.png',161L,'525e9fb6b4b3d34f72a17785499b579f303168b43f8c532e526bb1eb8b0f78b3',(
+                      'iVBORw0KGgoAAAANSUhEUgAAACwAAAAsCAYAAAAehFoBAAAAaElEQVR42u3ZsQ2AMAwEwAxCmZJZ' +
+                      '2ZaajEAoUPzKvfT9FZYLuzWRuRz9fFY2CvsJXQU7ha6GfUUDrwbfV/+twMDAwMXAcXsYuMoMAwMD' +
+                      '7wq2h4GBgYGB88Fua9uB4w7akS+DyKeM7JwBRLGRov2V9P8AAAAASUVORK5CYII='
+                    )),
+                  @('resources\brand\msix\StoreLogo.png',168L,'c1fa0e19dfe6161203a61803e7e54b20766a4a3ba0f50bf1479661b169986578',(
+                      'iVBORw0KGgoAAAANSUhEUgAAADIAAAAyCAYAAAAeP4ixAAAAb0lEQVR42u3auw3AMAgFQA+S0mVm' +
+                      'zbap4xHykyww9yQGuAqkR2si87P1/Yo0SyA+YaIiXmGiIx5hsiBuMSAZIefRpw0ICAgISD3IMgsR' +
+                      'JPuJAgICAgJij4CAgICAgICAqBVA9Iia3Qpde90XDpF/GSZvyuGKBKA9AAAAAElFTkSuQmCC'
+                    ))
+                    )
+                    $ordinal=0
+                    foreach($a in $assets){
+                        $data=[Convert]::FromBase64String($a[3])
+                        Require ([Convert]::ToBase64String($data)-ceq$a[3]) 'ASSET_ENCODING'
+                        $path=Join-Path $payload $a[0];Write-Exact $path $data $a[1] $a[2]
+                        $r=Open-Role ('LOGO_'+$ordinal) $path 4096L $a[1] $a[2]
+                        $expected.Add($a[0].Replace('\','/'),@{bytes=[long]$r.mark.bytes;sha256=$r.sha});$ordinal++
+                    }
+                    $preFiles=@('AppxManifest.xml','notices\FIXTURE.txt','resources\brand\msix\StoreLogo.png',
+                                'resources\brand\msix\Square44x44Logo.png','resources\brand\msix\Square150x150Logo.png')
+                    Stage-Roster $payload $preFiles $dirs
+                    $outerPre=@('fixture.cpp')+@($preFiles | ForEach-Object {'payload\'+$_})
+                    Stage-Roster $stage $outerPre $outerDirs
+                    Repeat-Roles;Repeat-Chains $payloadChain
+                    $script:phase='COMPILE'
+                    $common=@{SystemRoot='C:\Windows';WINDIR='C:\Windows';SystemDrive='C:';PATH=($bin+';C:\Windows\System32;C:\Windows');TEMP=$stage;TMP=$stage;VSLANG='1033'}
+                    $compiler=$common.Clone();$compiler['LIB']=($vclib+';'+$ucrt+';'+$um);$compiler['LIBPATH']=''
+                    $argv=[Collections.Generic.List[string]]::new()
+                    foreach($x in @('/nologo','/std:c++20','/EHsc','/permissive-','/W4','/WX','/MT','/X','/DUNICODE','/D_UNICODE')){$argv.Add($x)}
+                    foreach($include in $includes){$argv.Add('/I'+$include)}
+                    foreach($x in @(('/Fo'+$obj),('/Fe'+$exe),$src,'/link','/SUBSYSTEM:WINDOWS','/INCREMENTAL:NO',
+                                    '/DYNAMICBASE','/HIGHENTROPYVA','/NXCOMPAT','/MANIFEST:EMBED',
+                                    "/MANIFESTUAC:level='asInvoker' uiAccess='false'")){$argv.Add($x)}
+                    $build=Invoke-Fixed $roles.CL.path ($argv.ToArray()) $stage $compiler 120000
+                    Show-Direct COMPILE $build
+                    Require ($build.code-eq0 -and ($build.stdout+$build.stderr)-cnotmatch '(?i)\bwarning [A-Z]+\d{4}:') 'COMPILE_RESULT'
+                    $image=Open-Role FIXTURE_EXE $exe 1048576L;Pe-X64 $image;Verify-FixtureImage $image
+                    $expected.Add('bin/FlitzPrivateFixture.exe',@{bytes=[long]$image.mark.bytes;sha256=$image.sha})
+                    $allFiles=$preFiles+@('bin\FlitzPrivateFixture.exe')
+                    Stage-Roster $payload $allFiles $dirs
+                    $outerPacked=@('fixture.cpp','fixture.obj')+@($allFiles | ForEach-Object {'payload\'+$_})
+                    Stage-Roster $stage $outerPacked $outerDirs
+                    Require ($expected.Count-eq6 -and $script:held.Count-eq16 -and -not (Test-Path -LiteralPath $package)) 'PREPACK_ROSTER'
+                    Repeat-Roles;Repeat-Chains $shellChain;Repeat-Chains $chains;Repeat-Chains $stageChain;Repeat-Chains $payloadChain
+                    $script:phase='PACK'
+                    $packer=$common.Clone();$packer['PATH']=$sdkBin+';C:\Windows\System32;C:\Windows'
+                    $pack=Invoke-Fixed $roles.MAKEAPPX.path @('pack','/no','/h','SHA256','/nc','/d',$payload,'/p',$package) $stage $packer 180000
+                    Show-Direct MAKEAPPX $pack
+                    Require ($pack.code-eq0) 'MAKEAPPX_RESULT'
+                    $script:phase='READBACK'
+                    $archive=Open-Role PRIVATE_PACKAGE $package 2097152L
+                    $raw=Collect-Exact $archive 2097152L
+                    $receipt=Observe-PrivateStoredMsix $raw $expected $archive.sha
+                    Require ($receipt.state-ceq'PRIVATE_STORED_MSIX_READBACK' -and $receipt.payloadRoles-eq6 -and
+                             $receipt.packageRoles-eq8 -and $receipt.storedRoles-eq8 -and $receipt.deflatedRoles-eq0 -and
+                             -not $receipt.signaturePresent -and -not $receipt.targetExecution -and -not $receipt.install -and
+                             -not $receipt.sign -and -not $receipt.submit -and -not $receipt.export) 'READBACK_RESULT'
+                    Require ((Sha (Collect-Exact $archive 2097152L))-ceq$archive.sha) 'PACKAGE_REPEAT'
+                    Stage-Roster $payload $allFiles $dirs
+                    Stage-Roster $stage ($outerPacked+@('fixture.msix')) $outerDirs
+                    Repeat-Roles;Repeat-Chains $shellChain;Repeat-Chains $chains;Repeat-Chains $stageChain;Repeat-Chains $payloadChain
+                    Require ($script:directCount-eq2 -and $script:held.Count-eq17 -and $script:unknownDirect-eq$false) 'FINAL_ROSTER'
+                    return ,$receipt
+            }
+        run: |2
+          # Closed original hosted synthetic package fixture; no checkout, target launch, supplier or owner path.
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference='Stop'
+          $ProgressPreference='SilentlyContinue'
+          $script:phase='START'
+          $script:held=[Collections.Generic.List[object]]::new()
+          $script:unknownDirect=$false
+          $script:directCount=0
+          $script:closed=$false
+          $script:utf8=[Text.UTF8Encoding]::new($false,$true)
+          function Require([bool]$good,[string]$reason){if(-not $good){throw $reason}}
+          function Sha([byte[]]$bytes){[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()}
+          function Literal([string]$name,[long]$lf,[string]$lsha,[long]$cr,[string]$csha){
+              $s=[Environment]::GetEnvironmentVariable($name)
+              Require ($null-ne$s -and $s.Length -gt 0 -and $s.Length -le 32766) 'LITERAL_EXTENT'
+              $b=$script:utf8.GetBytes($s);$digest=Sha $b
+              if($b.Length -eq $lf -and $digest -ceq $lsha){return $s}
+              if($b.Length -eq $cr -and $digest -ceq $csha){return $s.Replace(([string][char]13+[string][char]10),[string][char]10)}
+              throw 'LITERAL_PIN'
+          }
+          function Path-Mark([string]$path,[bool]$directory){
+              $f=Get-Item -LiteralPath $path -ErrorAction Stop
+              Require ($f.PSIsContainer -eq $directory -and ([long]$f.Attributes -band 0x445440L) -eq 0) 'PATH_CLASS'
+              Require ([string]::Equals($f.FullName,$path,[StringComparison]::OrdinalIgnoreCase)) 'PATH_NAME'
+              if($directory){return [pscustomobject]@{bytes=0L;created=$f.CreationTimeUtc.Ticks;write=0L;attrs=[long]$f.Attributes}}
+              [pscustomobject]@{bytes=[long]$f.Length;created=$f.CreationTimeUtc.Ticks;write=$f.LastWriteTimeUtc.Ticks;attrs=[long]$f.Attributes}
+          }
+          function Same-Mark($a,$b){
+              $a.bytes-eq$b.bytes -and $a.created-eq$b.created -and $a.write-eq$b.write -and $a.attrs-eq$b.attrs
+          }
+          function Dir-Chain([string]$path){
+              $p=[IO.Path]::GetFullPath($path)
+              Require ($p.Length -le 240 -and $p -cmatch '\A[A-Za-z]:\\' -and [string]::Equals($p,$path,[StringComparison]::OrdinalIgnoreCase)) 'DIRECTORY_PATH'
+              $all=[Collections.Generic.List[object]]::new()
+              for($i=0;$i -lt 32;$i++){
+                  $all.Add([pscustomobject]@{path=$p;mark=(Path-Mark $p $true)})
+                  $parent=[IO.Directory]::GetParent($p)
+                  if($null-eq$parent){return ,$all.ToArray()}
+                  $p=$parent.FullName
+              }
+              throw 'DIRECTORY_CAP'
+          }
+          function Repeat-Chains($chains){
+              foreach($r in $chains){Require (Same-Mark $r.mark (Path-Mark $r.path $true)) 'DIRECTORY_REPEAT'}
+          }
+          function Held-Digest($r){
+              $stream=$r.stream;$extent=$r.mark.bytes
+              Require ($extent -gt 0 -and $extent -le $r.cap -and $stream.Length-eq$extent -and
+                       (Same-Mark $r.mark (Path-Mark $r.path $false))) 'HELD_GEOMETRY'
+              $stream.Position=0;$hash=[Security.Cryptography.IncrementalHash]::CreateHash([Security.Cryptography.HashAlgorithmName]::SHA256)
+              $buf=[byte[]]::new(65536)
+              try{
+                  $left=$extent
+                  while($left -gt 0){
+                      $take=[int][Math]::Min($left,$buf.Length)
+                      $stream.ReadExactly($buf,0,$take);$hash.AppendData($buf,0,$take);$left-=$take
+                  }
+                  Require ($stream.ReadByte()-eq -1 -and $stream.Length-eq$extent) 'HELD_EOF'
+                  $digest=[Convert]::ToHexString($hash.GetHashAndReset()).ToLowerInvariant()
+              }finally{$hash.Dispose()}
+              Require (Same-Mark $r.mark (Path-Mark $r.path $false)) 'HELD_REPEAT_MARK'
+              return $digest
+          }
+          function Open-Role([string]$role,[string]$path,[long]$cap,[long]$bytes=0,[string]$sha=''){
+              Require ($script:held.Count -lt 24 -and $cap -gt 0 -and $cap -le 67108864L) 'ROLE_CAP'
+              $m=Path-Mark $path $false
+              Require ($m.bytes -gt 0 -and $m.bytes -le $cap -and ($bytes -eq 0 -or $m.bytes -eq $bytes)) 'ROLE_EXTENT'
+              $r=[pscustomobject]@{role=$role;path=$path;mark=$m;cap=$cap;stream=$null;sha=''}
+              $r.stream=[IO.File]::Open($path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+              $script:held.Add($r)
+              $r.sha=Held-Digest $r
+              if($bytes -gt 0){Require ($r.sha -ceq $sha) 'ROLE_PIN'}
+              $class=if($bytes -gt 0){'PRIOR_EXACT'}else{'OBSERVED_NOMINAL'}
+              Write-Host ("MSIX_TOOL_STOCK role={0} bytes={1} sha256={2} class={3}" -f $role,$m.bytes,$r.sha,$class)
+              return $r
+          }
+          function Repeat-Roles{
+              foreach($r in $script:held){Require ((Held-Digest $r) -ceq $r.sha) 'ROLE_REPEAT'}
+          }
+          function Pe-X64($r){
+              $s=$r.stream;Require ($r.mark.bytes -ge 512) 'PE_EXTENT'
+              $s.Position=0;$head=[byte[]]::new(64);$s.ReadExactly($head,0,64)
+              Require ($head[0]-eq 77 -and $head[1]-eq 90) 'PE_MZ'
+              $off=[BitConverter]::ToUInt32($head,60)
+              Require ($off-ge64 -and $off-le4096 -and $off+26-le$r.mark.bytes) 'PE_OFFSET'
+              $s.Position=$off;$p=[byte[]]::new(26);$s.ReadExactly($p,0,26)
+              Require ([BitConverter]::ToUInt32($p,0)-eq 17744 -and [BitConverter]::ToUInt16($p,4)-eq 34404 -and
+                       [BitConverter]::ToUInt16($p,24)-eq 523 -and ([BitConverter]::ToUInt16($p,22)-band 0x2000)-eq 0) 'PE_X64_EXE'
+          }
+          function Invoke-Fixed([string]$exe,[string[]]$arguments,[string]$cwd,[hashtable]$variables,[int]$milliseconds){
+              Require (-not $script:unknownDirect -and $script:directCount -lt 2 -and $milliseconds -in @(120000,180000)) 'DIRECT_SCOPE'
+              $start=[Diagnostics.ProcessStartInfo]::new()
+              $start.FileName=$exe;$start.WorkingDirectory=$cwd;$start.UseShellExecute=$false
+              $start.RedirectStandardOutput=$true;$start.RedirectStandardError=$true;$start.CreateNoWindow=$true
+              $start.Environment.Clear()
+              foreach($k in $variables.Keys){$start.Environment[$k]=[string]$variables[$k]}
+              foreach($arg in $arguments){$start.ArgumentList.Add($arg)}
+              $p=[Diagnostics.Process]::new();$p.StartInfo=$start
+              $script:unknownDirect=$true;$script:directCount++
+              $watch=[Diagnostics.Stopwatch]::StartNew()
+              Require ($p.Start()) 'DIRECT_START'
+              $out=[byte[]]::new(65537);$err=[byte[]]::new(65537)
+              $states=@(
+                [pscustomobject]@{stream=$p.StandardOutput.BaseStream;buffer=$out;used=0;eof=$false;task=$null},
+                [pscustomobject]@{stream=$p.StandardError.BaseStream;buffer=$err;used=0;eof=$false;task=$null}
+              )
+              foreach($s in $states){$s.task=$s.stream.ReadAsync($s.buffer,0,$s.buffer.Length)}
+              while($true){
+                  foreach($s in $states){
+                      if($s.eof -or -not $s.task.IsCompleted){continue}
+                      $n=[int]$s.task.GetAwaiter().GetResult()
+                      Require ($n -ge 0 -and $n -le $s.buffer.Length-$s.used) 'DIRECT_READ'
+                      if($n -eq 0){$s.eof=$true;continue}
+                      $s.used+=$n
+                      Require ($s.used -le 65536) 'DIRECT_OUTPUT_CAP'
+                      $s.task=$s.stream.ReadAsync($s.buffer,$s.used,$s.buffer.Length-$s.used)
+                  }
+                  if($states[0].eof -and $states[1].eof -and $p.HasExited){break}
+                  Require ($watch.ElapsedMilliseconds -lt $milliseconds) 'DIRECT_DEADLINE'
+                  [Threading.Thread]::Sleep(10)
+              }
+              Require ($watch.ElapsedMilliseconds -lt $milliseconds -and $p.WaitForExit(0)) 'DIRECT_RETIRE'
+              $result=[pscustomobject]@{code=$p.ExitCode;stdout=$script:utf8.GetString($out,0,$states[0].used);stderr=$script:utf8.GetString($err,0,$states[1].used);outBytes=$states[0].used;errBytes=$states[1].used}
+              $p.Dispose();$script:unknownDirect=$false
+              return $result
+          }
+          function Verify-LiteralAst([string]$source,[string[]]$names) {
+              $tokens=$null;$errors=$null
+              $ast=[Management.Automation.Language.Parser]::ParseInput($source,[ref]$tokens,[ref]$errors)
+              Require ($errors.Count-eq0 -and $tokens.Count-ge1 -and $tokens.Count-le40000 -and
+                       $ast.Extent.Text-ceq$source -and $null-eq$ast.ParamBlock -and
+                       $null-eq$ast.BeginBlock -and $null-eq$ast.ProcessBlock -and
+                       $null-ne$ast.EndBlock -and $ast.EndBlock.Statements.Count-eq$names.Count) 'LITERAL_AST'
+              for($i=0;$i-lt$names.Count;$i++){
+                  $st=$ast.EndBlock.Statements[$i]
+                  Require ($st -is [Management.Automation.Language.FunctionDefinitionAst] -and
+                           $st.Name-ceq$names[$i]) 'LITERAL_FUNCTION_ROSTER'
+              }
+          }
+          $decision=78;$pureOnly=$true
+          try{
+              Require ($env:GITHUB_REPOSITORY -ceq 'strmt7/FlitzZip' -and $env:GITHUB_REF -ceq 'refs/heads/main' -and
+                  $env:GITHUB_ACTIONS -ceq 'true' -and $env:GITHUB_EVENT_NAME -ceq 'push' -and
+                  $env:GITHUB_ACTOR -ceq 'strmt7' -and $env:GITHUB_TRIGGERING_ACTOR -ceq 'strmt7' -and
+                  $env:GITHUB_RUN_ATTEMPT -ceq '1' -and $env:RUNNER_ENVIRONMENT -ceq 'github-hosted' -and
+                  $env:RUNNER_OS -ceq 'Windows' -and $env:RUNNER_ARCH -ceq 'X64' -and
+                  $env:REPOSITORY_PRIVATE -ceq 'false' -and $env:PUSH_FORCED -ceq 'false' -and
+                  $env:PUSH_DELETED -ceq 'false' -and $env:PUSH_CREATED -ceq 'false' -and
+                  $env:PUSH_BEFORE -ceq 'c9c8f082623de5166104e8df7dd015245e3f37a2' -and $env:PUSH_AFTER -ceq $env:GITHUB_SHA -and
+                  $env:GITHUB_SHA -cmatch '\A[a-f0-9]{40}\z' -and $env:GITHUB_WORKFLOW_SHA -ceq $env:GITHUB_SHA -and
+                  $env:GITHUB_WORKFLOW_REF -ceq 'strmt7/FlitzZip/.github/workflows/flitz-private-msix-makeappx-stored.yml@refs/heads/main') 'EVENT_GATE'
+              Require ($env:ImageOS -ceq 'win25-vs2026' -and $env:ImageVersion -ceq '20261213.340.1' -and
+                  [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -eq [Runtime.InteropServices.Architecture]::X64 -and
+                  [Environment]::OSVersion.Version.Build -eq 26100) 'IMAGE_GATE'
+              $pw='C:\Program Files\PowerShell\7'
+              Require ([string]::Equals($PSHOME,$pw,[StringComparison]::OrdinalIgnoreCase) -and
+                  [string]::Equals([Environment]::ProcessPath,[IO.Path]::Combine($pw,'pwsh.exe'),[StringComparison]::OrdinalIgnoreCase) -and
+                  [string]::Equals([Management.Automation.PSObject].Assembly.Location,[IO.Path]::Combine($pw,'System.Management.Automation.dll'),[StringComparison]::OrdinalIgnoreCase)) 'SHELL_PATH'
+              $script:phase='LITERAL'
+              $readerText=Literal 'FLITZ_PRIVATE_MSIX_READER' 18841 'cc0744ebd935450c77fd1dcdf9217d866038308b9a9cd8823304ae81c0ecaad3' 19161 'b2acbe049213bd14fe57ad803b94196c6496b0038e6443f8e238e87b28a811e4'
+              $fixtureText=Literal 'FLITZ_PRIVATE_MSIX_FIXTURES' 30859 'e0ec1f20a6bad3564e1bbad47290914bcee2590c562b942a717683d8a6b3f01f' 31194 '58545910886a40a774b8c39958df9afce889ec512d8a364c453ec024e58d1ebc'
+              $toolText=Literal 'FLITZ_PRIVATE_MSIX_TOOL' 20284 'bc0f43b6dee960c12cd39ecd72750e6ac4ea2ae3a3aedfff3a97457f633985ba' 20570 'fc4453518c75f062c997cd657e310c150ddce6fb93015b27508ee902c8302500'
+              foreach($n in @('FLITZ_PRIVATE_MSIX_READER','FLITZ_PRIVATE_MSIX_FIXTURES','FLITZ_PRIVATE_MSIX_TOOL')){
+                  [Environment]::SetEnvironmentVariable($n,$null,[EnvironmentVariableTarget]::Process)
+                  Require ($null-eq[Environment]::GetEnvironmentVariable($n,[EnvironmentVariableTarget]::Process)) 'LITERAL_RETIRE'
+              }
+              Verify-LiteralAst $readerText @(
+                  'RB-Need','RB-Span','RB-U16','RB-U32','RB-U64','RB-Name','RB-SHA','RB-CRC','RB-Extra','RB-Terminal',
+                  'RB-Entries','RB-Xml','RB-Attrs','RB-Number','RB-Blocks','RB-Content','Observe-PrivateStoredMsix')
+              Verify-LiteralAst $fixtureText @('RB-PureFixtures')
+              Verify-LiteralAst $toolText @('Collect-Exact','Write-Exact','Show-Direct','Stage-Roster','PE-Rva','PE-Directory','Verify-FixtureImage','Invoke-PrivatePackageTool')
+              $script:phase='SHELL_STOCK'
+              $shellChain=Dir-Chain $pw
+              $shell=Open-Role PWSH (Join-Path $pw 'pwsh.exe') 1048576L 301344L 'd654a4b483453f5dde56c8529100387e3996023dce1c4b414156fdc0cc44b734'
+              $sma=Open-Role SMA (Join-Path $pw 'System.Management.Automation.dll') 33554432L 19674936L 'f650c1e47a91991bb2abea37f1cbd3bc73c17d28c096d91f25896f37e0c34fcf'
+              Repeat-Roles;Repeat-Chains $shellChain
+              $script:phase='PURE'
+              # Two exact previously source-reviewed declarations only, then sole pure call.
+              . ([ScriptBlock]::Create($readerText))
+              . ([ScriptBlock]::Create($fixtureText))
+              $pure=RB-PureFixtures
+              Require ($pure.state-ceq'PURE_STORED_MSIX_READER' -and $pure.zipCases-eq3 -and $pure.multiBlock-eq1 -and
+                       $pure.crcKAT-eq1 -and $pure.directedRefusals-eq16 -and $pure.sourceRepeat -and
+                       -not $pure.packageTool -and -not $pure.targetExecution -and -not $pure.install -and
+                       -not $pure.sign -and -not $pure.submit) 'PURE_RESULT'
+              Require ((Sha ($script:utf8.GetBytes($readerText)))-ceq'cc0744ebd935450c77fd1dcdf9217d866038308b9a9cd8823304ae81c0ecaad3' -and
+                       (Sha ($script:utf8.GetBytes($fixtureText)))-ceq'e0ec1f20a6bad3564e1bbad47290914bcee2590c562b942a717683d8a6b3f01f' -and
+                       (Sha ($script:utf8.GetBytes($toolText)))-ceq'bc0f43b6dee960c12cd39ecd72750e6ac4ea2ae3a3aedfff3a97457f633985ba') 'LITERAL_REPEAT'
+              Repeat-Roles;Repeat-Chains $shellChain
+              Write-Host 'FLITZ_PRIVATE_MSIX_READBACK_PURE zip=3 multi_block=1 crc=1 refusals=16 exact_source=1 package_tool=0'
+              if($pureOnly){
+                  Require ($script:directCount-eq0 -and $script:held.Count-eq2) 'PURE_ROSTER'
+                  $decision=0
+              }else{
+                  $script:phase='TOOL_LITERAL'
+                  $toolBlock=[ScriptBlock]::Create($toolText)
+                  . $toolBlock
+                  $receipt=Invoke-PrivatePackageTool $shellChain
+                  $decision=0
+              }
+          }catch{
+              Write-Host ("MSIX_TOOL HOLD phase={0} direct_count={1} unknown_direct={2}" -f $script:phase,$script:directCount,[int]$script:unknownDirect)
+              $reason=$_.Exception.Message
+              if($reason -cmatch '\A[A-Z_]{1,48}\z'){Write-Host ('MSIX_TOOL_REASON '+$reason)}
+              else{Write-Host ('MSIX_TOOL_EXCEPTION_CLASS '+$_.Exception.GetType().Name)}
+          }finally{
+              if(-not $script:unknownDirect){
+                  $script:closed=$true
+                  for($i=$script:held.Count-1;$i-ge0;$i--){
+                      try{$script:held[$i].stream.Dispose()}catch{$decision=78;$script:closed=$false}
+                  }
+                  $script:held.Clear()
+              }
+          }
+          if($decision-eq0 -and $script:closed){
+              if($pureOnly){
+                  Write-Host 'FLITZ_PRIVATE_MSIX_PURE PASS reader=1 fixture=1 zip=3 multi=1 refusals=16 direct=0 package=0 managed_dispose=1'
+              }else{
+                  Write-Host ("FLITZ_PRIVATE_MSIX_MAKEAPPX PASS direct=2 default_validation=1 stored=8 payload=6 package_bytes={0} package_sha256={1} zip64={2} blocks={3} types_defaults={4} types_overrides={5} held_repeat=1 managed_dispose=1 target_execution=0 sign=0 install=0 submit=0 export=0" -f
+                      $receipt.packageBytes,$receipt.packageSHA256,[int]$receipt.zip64,$receipt.blockMapBlocks,
+                      $receipt.contentTypeDefaults,$receipt.contentTypeOverrides)
+              }
+              exit 0
+          }
+          Write-Host ("FLITZ_PRIVATE_MSIX_TOOL HOLD direct={0} known_managed_dispose={1} unknown_direct={2}" -f $script:directCount,[int]$script:closed,[int]$script:unknownDirect)
+          exit 78
