@@ -1004,3 +1004,18 @@ Only the newly authored, copyrightable original expression owned by Efstratios M
 ## Prospective Caveman v5.1.0 license-provenance reference
 
 Under the existing [Flitz Noncommercial Source License 1.0](LICENSES/Flitz-Noncommercial-1.0.txt), Efstratios Mitridis makes available only the copyrightable original expression he owns in [`docs/licenses/Caveman-5.1.0-provenance.json`](docs/licenses/Caveman-5.1.0-provenance.json). The record identifies the immutable upstream release and terms for a potential local development-only tool; it does not license upstream texts, software, dependencies, assets, trademarks or third-party contributions. The earlier MIT and split-license notices, independently granted rights, existing application AGPL terms and local prompt-only overlay remain unchanged. No Caveman Cloud, installed engine, acquisition, redistribution, fee entitlement, product inclusion, commercial authorization or runtime qualification is inferred.
+
+### First-child raw ACL metadata description parser and bounded diagnostic research
+
+Only newly authored, copyrightable original expression owned by Efstratios Mitridis in
+the new `.github/workflows/wim-original-only-cpp-cc0b-first-child-raw-acl-diagnostic.yml`
+workflow, including its exact bounded parser transport and conditionally selected
+descriptive fixed first-child raw ACL metadata diagnostic, is designated under
+`LICENSES/Flitz-Noncommercial-1.0.txt`, to the extent the project owner holds the
+applicable rights. Prior source and grants, Microsoft compiler/SDK/runtime/hosted
+image terms, Windows/.NET interfaces and all third-party rights remain unaffected.
+The earlier strict rooted and child raw ACL HOLD remains unchanged. This parser-only
+event executes no selected actor, observes no target ACL or file body, and grants no
+runtime, effective access, native identity, compiler, loader, signing, distribution,
+Store or commercial authority. Any separate descriptive metadata event requires
+its own exact admission and cannot waive the prior strict refusal.
