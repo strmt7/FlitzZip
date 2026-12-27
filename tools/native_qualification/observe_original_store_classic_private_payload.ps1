@@ -2,7 +2,7 @@
 # Parent zero is dormant. A separately reviewed exact event must rebind the actual main parent.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$ExpectedParent = '0000000000000000000000000000000000000000'
+$ExpectedParent = 'cdce817ce8220a0869261bf915667d22e191e012'
 # Fixed source-only trial mode; no caller/environment selector. Native rearm is separate.
 $R9PureOnly = $true
 
