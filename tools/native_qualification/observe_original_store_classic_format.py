@@ -56,6 +56,7 @@ STYLE_CRLF = (308, "2b2d008edc83378df1b8940eff648c688837b2d556f8d163f3b2d72c0e34
 ATTRIBUTES = (".gitattributes", 1595, "39c51c879a33ed5345fe86aa50e63fbdcbd1c7bc753f38f0afd25a671ada9a90")
 TOOL_PIN = (3331072, "c419360a7818db9b4d561fa553f74e9e65dbb15161d75128a1890126565c71db")
 RECORD_PIN = (1550, "5b2a7591d52d55d99e7328ab35d62e0408355b5592508ba5825f8cd5ba42db8f")
+RECORD_DIAGNOSTIC_ONLY = True
 UNSAFE = 0x451640
 PHASE, ROLE = 0, -1
 ROOT_ATTRS = {"{http://www.w3.org/XML/1998/namespace}space": "preserve", "incomplete_format": "false"}
@@ -442,6 +443,71 @@ def native_formatter():
             yield exe, original, record, manifest
 
 
+def record_observation(manifest):
+    need(type(manifest) is bytes and 0 < len(manifest) <= 1024 * 1024, "RECORD_DIAG_EXTENT")
+    try:
+        rows = list(csv.reader(manifest.decode("utf-8", "strict").splitlines(), strict=True))
+    except (UnicodeError, csv.Error) as exc:
+        raise Refusal("RECORD_DIAG_CSV") from exc
+    need(0 < len(rows) <= 4096 and all(len(row) == 3 for row in rows), "RECORD_DIAG_CSV")
+    member = "clang_format/data/bin/clang-format.exe"
+    selected = [row for row in rows if row[0].replace("\\", "/").casefold() == member.casefold()]
+    tool_hash = base64.urlsafe_b64encode(bytes.fromhex(TOOL_PIN[1])).decode("ascii").rstrip("=")
+    need(selected == [[member, "sha256=" + tool_hash, str(TOOL_PIN[0])]], "RECORD_DIAG_MEMBER")
+    own_record = "clang_format-23.1.5.dist-info/RECORD"
+    self_rows = [row for row in rows if row[0].replace("\\", "/").casefold() == own_record.casefold()]
+    crlf = manifest.count(b"\r\n")
+    return {
+        "recordBytes": len(manifest),
+        "recordSha256": digest(manifest),
+        "oldPinMatch": (len(manifest), digest(manifest)) == RECORD_PIN,
+        "rows": len(rows),
+        "emptyHash": sum(not row[1] for row in rows),
+        "emptySize": sum(not row[2] for row in rows),
+        "pycRows": sum(row[0].casefold().endswith(".pyc") for row in rows),
+        "selfRows": len(self_rows),
+        "selfEmpty": sum(not row[1] and not row[2] for row in self_rows),
+        "crlf": crlf,
+        "lfOnly": manifest.count(b"\n") - crlf,
+        "strayCr": manifest.count(b"\r") - crlf,
+        "memberExact": True,
+    }
+
+
+def record_controls():
+    member = "clang_format/data/bin/clang-format.exe"
+    tool_hash = base64.urlsafe_b64encode(bytes.fromhex(TOOL_PIN[1])).decode("ascii").rstrip("=")
+    row = f"{member},sha256={tool_hash},{TOOL_PIN[0]}\n".encode("ascii")
+    extra = b"clang_format/a.pyc,,\nclang_format-23.1.5.dist-info/RECORD,,\n"
+    body = row + extra
+    observed = record_observation(body)
+    need(
+        observed["recordBytes"] == len(body)
+        and observed["recordSha256"] == digest(body)
+        and not observed["oldPinMatch"]
+        and (observed["rows"], observed["emptyHash"], observed["emptySize"]) == (3, 2, 2)
+        and (observed["pycRows"], observed["selfRows"], observed["selfEmpty"]) == (1, 1, 1)
+        and (observed["crlf"], observed["lfOnly"], observed["strayCr"]) == (0, 3, 0)
+        and observed["memberExact"],
+        "RECORD_CONTROL",
+    )
+    observed = record_observation(body.replace(b"\n", b"\r\n"))
+    need((observed["crlf"], observed["lfOnly"], observed["strayCr"]) == (3, 0, 0), "RECORD_CONTROL")
+    for raw, reason in (
+        (b"", "RECORD_DIAG_EXTENT"),
+        (row + b"bad,row\n", "RECORD_DIAG_CSV"),
+        (row + row, "RECORD_DIAG_MEMBER"),
+        (extra, "RECORD_DIAG_MEMBER"),
+        (row.replace(str(TOOL_PIN[0]).encode("ascii"), b"1"), "RECORD_DIAG_MEMBER"),
+    ):
+        try:
+            record_observation(raw)
+        except Refusal as error:
+            need(error.reason == reason, "RECORD_CONTROL")
+        else:
+            raise Refusal("RECORD_CONTROL_ACCEPT")
+
+
 def invoke(executable, arguments, source, output_cap, cwd):
     # Direct wheel binary, not its Python console-script wrapper. Three bounded
     # independent streams. Unknown direct/pipe retirement never accepts output.
@@ -705,6 +771,23 @@ def main():
         receipts = []
         xml_rows = []
         xml_total = 0
+        if RECORD_DIAGNOSTIC_ONLY:
+            record_controls()
+            with native_formatter() as (_executable, tool, _record, manifest):
+                need((len(tool), digest(tool)) == TOOL_PIN, "TOOL_PIN")
+                candidate = record_observation(manifest)
+            # Both native held contexts returned naturally and independently
+            # repeated their full bytes and identity before known close.
+            candidate["toolBytes"] = TOOL_PIN[0]
+            candidate["toolSha256"] = TOOL_PIN[1]
+            candidate["knownHeldRepeat"] = True
+            candidate["controls"] = 7
+            candidate["direct"] = 0
+            candidate["successor"] = False
+            candidate["oldRecordGate"] = "UNCHANGED"
+            candidate["state"] = "OBSERVED_RECORD_DIAGNOSTIC_ONLY"
+            print("FLITZ_CLASSIC_FORMAT_RECORD_DIAG " + json.dumps(candidate, ensure_ascii=True, separators=(",", ":")))
+            return 78
         with native_formatter() as (executable, tool, _record, manifest):
             need((len(tool), digest(tool)) == TOOL_PIN, "TOOL_PIN")
             need((len(manifest), digest(manifest)) == RECORD_PIN, "RECORD_PIN")
