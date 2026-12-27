@@ -1,0 +1,264 @@
+name: FlitzZip clang-format 23.1.5 nominal stock dependency metadata
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/flitz-clang-format2315-stock-dependency-metadata.yml
+permissions: {}
+concurrency:
+  group: flitz-clang-format2315-stock-dependency-metadata
+  cancel-in-progress: false
+jobs:
+  observe:
+    name: Observe fixed nominal stock dependency metadata
+    if: >-
+      github.repository == 'strmt7/FlitzZip' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'push' &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      github.event.repository.private == false &&
+      github.event.created == false &&
+      github.event.deleted == false &&
+      github.event.forced == false &&
+      github.event.after == github.sha &&
+      github.run_attempt == 1 &&
+      github.event.before == '189a3ba057cbab73772f5117eaae1d39f7ae027c'
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 5
+    steps:
+      - name: Observe exact System32 nominal metadata without loading
+        shell: pwsh
+        env:
+          CLANG_STOCK_BEFORE: ${{ github.event.before }}
+          CLANG_STOCK_AFTER: ${{ github.event.after }}
+          CLANG_STOCK_CREATED: ${{ github.event.created }}
+          CLANG_STOCK_DELETED: ${{ github.event.deleted }}
+          CLANG_STOCK_FORCED: ${{ github.event.forced }}
+          CLANG_STOCK_PUBLIC: ${{ github.event.repository.private == false }}
+        run: |
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference = 'Stop'
+          # Fixed previous inert PE declarations, not loader resolution.
+          $ExpectedParent = '189a3ba057cbab73772f5117eaae1d39f7ae027c'
+          $roles = @(
+              @(0,'required-normal','advapi32.dll',6),
+              @(1,'required-normal','ntdll.dll',2),
+              @(2,'required-normal','kernel32.dll',85),
+              @(3,'required-normal','msvcp140.dll',61),
+              @(4,'required-normal','vcruntime140.dll',13),
+              @(5,'required-normal','vcruntime140_1.dll',1),
+              @(6,'required-delay','shell32.dll',1),
+              @(7,'required-delay','ole32.dll',1),
+              @(8,'candidate-host','ucrtbase.dll',0),
+              @(9,'candidate-host','kernelbase.dll',0)
+          )
+          $apiSets = @(
+              @('api-ms-win-crt-stdio-l1-1-0.dll',25),
+              @('api-ms-win-crt-filesystem-l1-1-0.dll',2),
+              @('api-ms-win-crt-heap-l1-1-0.dll',8),
+              @('api-ms-win-crt-string-l1-1-0.dll',14),
+              @('api-ms-win-crt-utility-l1-1-0.dll',3),
+              @('api-ms-win-crt-runtime-l1-1-0.dll',23),
+              @('api-ms-win-crt-environment-l1-1-0.dll',1),
+              @('api-ms-win-crt-math-l1-1-0.dll',3),
+              @('api-ms-win-crt-time-l1-1-0.dll',3),
+              @('api-ms-win-crt-locale-l1-1-0.dll',1)
+          )
+          function Assert-NominalGate([bool]$Ok) {
+              if (!$Ok) { throw 'METADATA_GATE' }
+          }
+          function Get-FullPath([string]$Path) {
+              Assert-NominalGate (![string]::IsNullOrWhiteSpace($Path) -and $Path.Length -le 1024)
+              Assert-NominalGate ($Path -cmatch '\A[A-Za-z]:\\(?:[^<>:"/\\|?*\x00-\x1f]+\\?)*\z' -and
+                  !$Path.EndsWith(' ') -and $Path -cnotmatch '(?:\A|\\)\.{1,2}(?:\\|\z)')
+              foreach ($component in $Path.Substring(3).Split('\')) {
+                  Assert-NominalGate ($component -cnotmatch '[ .]\z')
+              }
+              return [IO.Path]::GetFullPath($Path)
+          }
+          function Test-ExactPath([string]$A, [string]$B) {
+              return [string]::Equals((Get-FullPath $A),(Get-FullPath $B),[StringComparison]::OrdinalIgnoreCase)
+          }
+          function Get-DirectoryMark([string]$Path) {
+              $fixed = Get-FullPath $Path
+              $row = Get-Item -LiteralPath $fixed -Force
+              Assert-NominalGate ($row -is [IO.DirectoryInfo] -and $row.PSIsContainer -eq $true -and
+                  (Test-ExactPath $row.FullName $fixed) -and
+                  (([uint32]$row.Attributes -band 0x10) -ne 0) -and
+                  (([uint32]$row.Attributes -band 0x455e40) -eq 0))
+              return ('{0}:{1}:{2}' -f [uint32]$row.Attributes,$row.CreationTimeUtc.Ticks,$row.LastWriteTimeUtc.Ticks)
+          }
+          function Get-ParentReceipt([string]$Path) {
+              $fixed = Get-FullPath $Path
+              $roster = [Collections.Generic.List[string]]::new()
+              $parent = [IO.Path]::GetDirectoryName($fixed)
+              while (![string]::IsNullOrEmpty($parent)) {
+                  Assert-NominalGate ($roster.Count -lt 32)
+                  $roster.Add((Get-FullPath $parent))
+                  $next = [IO.Path]::GetDirectoryName($parent)
+                  Assert-NominalGate ($next -cne $parent)
+                  $parent = $next
+              }
+              Assert-NominalGate ($roster.Count -ge 1 -and
+                  (Test-ExactPath $roster[$roster.Count-1] ([IO.Path]::GetPathRoot($fixed))))
+              $mark = [Collections.Generic.List[string]]::new()
+              for ($i = $roster.Count-1; $i -ge 0; --$i) {
+                  $mark.Add((Get-DirectoryMark $roster[$i]))
+              }
+              return ,$mark.ToArray()
+          }
+          function Get-LiteralAttributeReceipt([string]$Path) {
+              try {
+                  $raw = [IO.File]::GetAttributes($Path)
+                  return [ordered]@{ present = $true; attributes = [uint32]$raw }
+              } catch {
+                  $ex = $_.Exception
+                  for ($i = 0; $i -lt 3 -and $ex -is [System.Management.Automation.MethodInvocationException]; ++$i) {
+                      Assert-NominalGate ($null -ne $ex.InnerException)
+                      $ex = $ex.InnerException
+                  }
+                  if ($ex -is [IO.FileNotFoundException]) {
+                      return [ordered]@{ present = $false; attributes = [uint32]0 }
+                  }
+                  throw
+              }
+          }
+          function Get-LeafReceipt([string]$Path,[string]$Kind,[int]$Ordinal) {
+              $pathFixed = Get-FullPath $Path
+              $parents = Get-ParentReceipt $pathFixed
+              Assert-NominalGate ($parents.Count -ge 1)
+              $pre = Get-LiteralAttributeReceipt $pathFixed
+              if (!$pre.present) {
+                  Assert-NominalGate ($Kind -cin @('required-normal','required-delay','candidate-host'))
+                  Assert-NominalGate (($parents | ConvertTo-Json -Compress) -ceq
+                      ((Get-ParentReceipt $pathFixed) | ConvertTo-Json -Compress))
+                  $post = Get-LiteralAttributeReceipt $pathFixed
+                  Assert-NominalGate (!$post.present -and
+                      (($parents | ConvertTo-Json -Compress) -ceq ((Get-ParentReceipt $pathFixed) | ConvertTo-Json -Compress)))
+                  return [ordered]@{ ordinal = $Ordinal; roleClass = $Kind; present = $false; bytes = 0
+                      attributes = 0; created = 0; modified = 0; parentDepth = $parents.Count }
+              }
+              Assert-NominalGate ($Kind -cin @('required-normal','required-delay','candidate-host'))
+              $item = Get-Item -LiteralPath $pathFixed -Force
+              Assert-NominalGate ($item -is [IO.FileInfo] -and $item.PSIsContainer -eq $false -and
+                  (Test-ExactPath $item.FullName $pathFixed) -and
+                  $pre.attributes -eq [uint32]$item.Attributes -and
+                  (($pre.attributes -band 0x455e50) -eq 0))
+              $length = [long]$item.Length
+              $created = $item.CreationTimeUtc.Ticks
+              $modified = $item.LastWriteTimeUtc.Ticks
+              Assert-NominalGate ($length -gt 0 -and $length -le 67108864)
+              Assert-NominalGate (($parents | ConvertTo-Json -Compress) -ceq
+                  ((Get-ParentReceipt $pathFixed) | ConvertTo-Json -Compress))
+              $post = Get-LiteralAttributeReceipt $pathFixed
+              $again = Get-Item -LiteralPath $pathFixed -Force
+              Assert-NominalGate ($post.present -and $post.attributes -eq $pre.attributes -and
+                  $again -is [IO.FileInfo] -and $again.PSIsContainer -eq $false -and
+                  (Test-ExactPath $again.FullName $pathFixed) -and
+                  [uint32]$again.Attributes -eq $pre.attributes -and
+                  [long]$again.Length -eq $length -and $again.CreationTimeUtc.Ticks -eq $created -and
+                  $again.LastWriteTimeUtc.Ticks -eq $modified -and
+                  (($parents | ConvertTo-Json -Compress) -ceq ((Get-ParentReceipt $pathFixed) | ConvertTo-Json -Compress)))
+              return [ordered]@{ ordinal = $Ordinal; roleClass = $Kind; present = $true; bytes = $length
+                  attributes = $pre.attributes; created = $created; modified = $modified; parentDepth = $parents.Count }
+          }
+          function Get-RoleReceipt([string]$Root) {
+              $out = [Collections.Generic.List[object]]::new()
+              $total = [long]0
+              $rootParents = Get-ParentReceipt $Root
+              $rootMark = Get-DirectoryMark $Root
+              foreach ($row in $roles) {
+                  $script:ordinal = [int]$row[0]
+                  $kind = [string]$row[1]
+                  $relative = [string]$row[2]
+                  Assert-NominalGate ($relative -cmatch '\A[a-z0-9_]+\.dll\z' -and $relative -cnotmatch '\.\.')
+                  $fixed = Get-FullPath ([IO.Path]::Combine($Root,$relative))
+                  Assert-NominalGate ($fixed.StartsWith($Root+'\',[StringComparison]::OrdinalIgnoreCase))
+                  $receipt = Get-LeafReceipt $fixed $kind $script:ordinal
+                  $receipt['module'] = $relative
+                  $receipt['declaredSymbols'] = [int]$row[3]
+                  Assert-NominalGate ($receipt.bytes -ge 0 -and $receipt.bytes -le 268435456-$total)
+                  $total += [long]$receipt.bytes
+                  $out.Add($receipt)
+              }
+              Assert-NominalGate ($out.Count -eq 10 -and
+                  (($rootParents | ConvertTo-Json -Compress) -ceq ((Get-ParentReceipt $Root) | ConvertTo-Json -Compress)) -and
+                  (Get-DirectoryMark $Root) -ceq $rootMark)
+              return [ordered]@{ rows = $out.ToArray(); nominalBytes = $total }
+          }
+          $phase = 'event'
+          $script:ordinal = -1
+          try {
+              Assert-NominalGate ($ExpectedParent -cmatch '\A[0-9a-f]{40}\z' -and
+                  $env:CLANG_STOCK_BEFORE -ceq $ExpectedParent -and
+                  $env:GITHUB_REPOSITORY -ceq 'strmt7/FlitzZip' -and $env:GITHUB_REF -ceq 'refs/heads/main' -and
+                  $env:GITHUB_EVENT_NAME -ceq 'push' -and $env:GITHUB_RUN_ATTEMPT -ceq '1' -and
+                  $env:CLANG_STOCK_PUBLIC -ceq 'true' -and
+                  $env:GITHUB_ACTOR -ceq 'strmt7' -and $env:GITHUB_TRIGGERING_ACTOR -ceq 'strmt7' -and
+                  $env:CLANG_STOCK_CREATED -ceq 'false' -and $env:CLANG_STOCK_DELETED -ceq 'false' -and
+                  $env:CLANG_STOCK_FORCED -ceq 'false' -and $env:CLANG_STOCK_AFTER -ceq $env:GITHUB_SHA -and
+                  $env:GITHUB_WORKFLOW_REF -ceq
+                      'strmt7/FlitzZip/.github/workflows/flitz-clang-format2315-stock-dependency-metadata.yml@refs/heads/main' -and
+                  $env:GITHUB_WORKFLOW_SHA -ceq $env:GITHUB_SHA -and $env:GITHUB_SHA -cmatch '\A[0-9a-f]{40}\z' -and
+                  $env:RUNNER_ENVIRONMENT -ceq 'github-hosted' -and $env:RUNNER_OS -ceq 'Windows' -and
+                  $env:RUNNER_ARCH -ceq 'X64' -and $env:ImageOS -ceq 'win25-vs2026' -and
+                  $env:ImageVersion -ceq '20261213.340.1' -and [Environment]::OSVersion.Version.Build -eq 26100 -and
+                  $PSVersionTable.PSEdition -ceq 'Core' -and $PSVersionTable.PSVersion.ToString() -ceq '7.6.11' -and
+                  [Environment]::Is64BitProcess -and $env:PROCESSOR_ARCHITECTURE -ceq 'AMD64')
+              $phase = 'root'
+              Assert-NominalGate ($env:SystemRoot -ceq 'C:\Windows' -and $env:windir -ceq 'C:\Windows')
+              $root = Get-FullPath 'C:\Windows\System32'
+              Assert-NominalGate (Test-ExactPath $root ([Environment]::SystemDirectory))
+              $rootChain = Get-ParentReceipt $root
+              $rootMark = Get-DirectoryMark $root
+              $names = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+              $symbols = 0
+              Assert-NominalGate ($roles.Count -eq 10 -and $apiSets.Count -eq 10)
+              for ($i=0; $i -lt $roles.Count; ++$i) {
+                  $row=$roles[$i]
+                  $kind=if ($i -lt 6) { 'required-normal' } elseif ($i -lt 8) { 'required-delay' } else { 'candidate-host' }
+                  Assert-NominalGate ($row.Count -eq 4 -and $row[0] -eq $i -and $row[1] -ceq $kind -and
+                      $row[2] -cmatch '\A[a-z0-9_]+\.dll\z' -and $names.Add($row[2]) -and
+                      $row[3] -is [int] -and $row[3] -ge 0 -and $row[3] -le 16384 -and
+                      (($kind -ceq 'candidate-host') -eq ($row[3] -eq 0)))
+                  $symbols += $row[3]
+              }
+              foreach ($row in $apiSets) {
+                  Assert-NominalGate ($row.Count -eq 2 -and
+                      $row[0] -cmatch '\Aapi-ms-win-crt-[a-z]+-l1-1-0\.dll\z' -and $names.Add($row[0]) -and
+                      $row[1] -is [int] -and $row[1] -gt 0 -and $row[1] -le 16384)
+                  $symbols += $row[1]
+              }
+              Assert-NominalGate ($names.Count -eq 20 -and $symbols -eq 253)
+              $phase = 'first'
+              $first = Get-RoleReceipt $root
+              $phase = 'second'
+              $second = Get-RoleReceipt $root
+              $phase = 'repeat'
+              Assert-NominalGate (($first | ConvertTo-Json -Depth 6 -Compress) -ceq
+                  ($second | ConvertTo-Json -Depth 6 -Compress) -and
+                  ($rootChain | ConvertTo-Json -Compress) -ceq ((Get-ParentReceipt $root) | ConvertTo-Json -Compress) -and
+                  (Get-DirectoryMark $root) -ceq $rootMark)
+              $directPresent = @($first.rows | Where-Object { $_.roleClass -cne 'candidate-host' -and $_.present }).Count
+              $candidatesPresent = @($first.rows | Where-Object { $_.roleClass -ceq 'candidate-host' -and $_.present }).Count
+              $state=if ($directPresent -eq 8) { 'OBSERVED_CLANG2315_NOMINAL_STOCK_DEPENDENCIES' } else { 'HOLD_DIRECT_MEMBER_ABSENT' }
+              $receipt = [ordered]@{ state = $state; roles = 10; requiredNormal = 6; requiredDelay = 2
+                  directPresent = $directPresent; candidateHost = 2; candidatePresent = $candidatesPresent
+                  apiSetContracts = $apiSets; apiSetHostMapping = 'UNASSESSED'
+                  declaredSymbols = 253; declaredOrdinals = 0; priorMemberSha256 = 'c419360a7818db9b4d561fa553f74e9e65dbb15161d75128a1890126565c71db'
+                  rootRelation = 'EXACT_SYSTEM32_NAMED_ONLY'; passes = 2; nominalBytes = $first.nominalBytes
+                  rows = $first.rows; body = 'NO'; tool = 'NO'; compiler = 'NO'; loader = 'NO'; apiQuery = 'NO'
+                  nativeIdentity = 'UNASSESSED'; rights = 'UNASSESSED'; successor = 'NO' }
+              $json = $receipt | ConvertTo-Json -Depth 6 -Compress
+              Assert-NominalGate ($json.Length -le 16384)
+              Write-Output ('FLITZ_CLANG2315_STOCK_NOMINAL ' + $json)
+              if ($directPresent -ne 8) { exit 78 }
+          } catch {
+              $label = if ($phase -cin @('event','root','first','second','repeat')) { $phase } else { 'unknown' }
+              $where = if ($script:ordinal -ge -1 -and $script:ordinal -lt 10) { $script:ordinal } else { -1 }
+              Write-Output ('FLITZ_CLANG2315_STOCK_NOMINAL ' + (@{ state = 'HOLD'; phase = $label
+                  ordinal = $where; body = 'NO'; tool = 'NO'; compiler = 'NO'; loader = 'NO'; apiQuery = 'NO'
+                  rights = 'UNASSESSED'; successor = 'NO' } | ConvertTo-Json -Compress))
+              exit 78
+          }
