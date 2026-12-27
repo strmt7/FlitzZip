@@ -529,40 +529,99 @@ function Test-GuiSecurityResultPolicy {
     }
 
     # Purpose: Bind each step to its actual definition, not comments, declarations or calls elsewhere.
-    # Inputs: Reviewed C++ and a definition prefix. Outputs: Normalized code with string contents omitted.
+    # Inputs: Reviewed C++ and exact definition prefix; only the security review admits two fixed build branches.
+    # Outputs: Normalized code with string contents omitted, projected separately for each reviewed build mode.
     function Get-VerificationBody {
-        param([string]$Source, [string]$Definition)
+        param([string]$Source, [string]$Definition,
+            [ValidateSet('None', 'Legacy', 'Candidate')][string]$ReviewProjection = 'None')
 
         $code = $Source -creplace '"(?:\\.|[^"\\\r\n])*"', '""'
         $code = $code -creplace '(?s)/\*.*?\*/|//[^\r\n]*', ' '
         $pattern = '(?ms)^' + [regex]::Escape($Definition) + '[^;{]*\{(?<body>.*?)^\}'
         $blocks = [regex]::Matches($code, $pattern)
-        if ($blocks.Count -ne 1 -or $blocks[0].Value -cmatch '(?m)^\s*#') {
+        if ($blocks.Count -ne 1) {
             throw "Missing, duplicate or conditional archive validation definition: $Definition."
         }
-        return ($blocks[0].Groups['body'].Value.Trim() -creplace '\s+', ' ' -creplace '\( ', '(')
+        $body = $blocks[0].Groups['body'].Value
+        if ($ReviewProjection -cne 'None') {
+            # No general preprocessor interpretation: admit the exact two complementary source blocks
+            # in this one definition only, then reject every remaining directive.
+            if ($Definition -cne 'void MainWindow::run_security_review(') {
+                throw 'Security-page archive validation lost branch projection.'
+            }
+            $body = $body.Replace("`r`n", "`n")
+            $condition = 'FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE'
+            $detect = '            const auto format = detect_archive_format(pinned.path());'
+            $require = '            require_store_candidate_archive_path_available(format, pinned.path());'
+            $candidateBlock = @('', "#if defined($condition) && $condition", $detect, $require, '#endif', '') -join "`n"
+            $legacyBlock = @('', "#if !defined($condition) || !$condition", $detect, '#endif', '') -join "`n"
+            $first = $body.IndexOf($candidateBlock, [StringComparison]::Ordinal)
+            $second = $body.IndexOf($legacyBlock, [StringComparison]::Ordinal)
+            if ($first -lt 0 -or $second -le $first -or
+                $body.LastIndexOf($candidateBlock, [StringComparison]::Ordinal) -ne $first -or
+                $body.LastIndexOf($legacyBlock, [StringComparison]::Ordinal) -ne $second) {
+                throw 'Security-page archive validation lost branch projection.'
+            }
+            if ($ReviewProjection -ceq 'Candidate') {
+                $body = $body.Replace($candidateBlock, ("`n" + $detect + "`n" + $require + "`n")).Replace($legacyBlock, "`n")
+            } else {
+                $body = $body.Replace($candidateBlock, "`n").Replace($legacyBlock, ("`n" + $detect + "`n"))
+            }
+            if ($body -cmatch '(?m)^\s*#') {
+                throw 'Security-page archive validation lost branch projection.'
+            }
+        } elseif ($blocks[0].Value -cmatch '(?m)^\s*#') {
+            throw "Missing, duplicate or conditional archive validation definition: $Definition."
+        }
+        return ($body.Trim() -creplace '\s+', ' ' -creplace '\( ', '(')
     }
 
     $page = [IO.File]::ReadAllText((Join-Path $repo 'src/app/main_window_page_clicks.cpp'))
     $support = [IO.File]::ReadAllText((Join-Path $repo 'src/app/main_window_archive_support.cpp'))
     $routes = [IO.File]::ReadAllText((Join-Path $repo 'src/core/archive_operations.cpp'))
-    $review = Get-VerificationBody $page 'void MainWindow::run_security_review('
-    $pin = $review.IndexOf(('for (const auto& source : sources) { stage = SecurityReviewStage::Archive; ' +
-        'const auto pinned = pin_source_file(source);'), [StringComparison]::Ordinal)
-    $dispatch = $review.IndexOf(('const auto format = detect_archive_format(pinned.path()); ' +
-        'const auto stats = validate_detected_archive(format, pinned.path(), gpu_required,'),
-        [StringComparison]::Ordinal)
-    $passed = $review.IndexOf(('} { std::lock_guard lock(mutex_); ' +
-        'state_.security_archive_paths = SecurityCheckState::Passed; ' +
-        'state_.security_payload_integrity = SecurityCheckState::Passed;'), [StringComparison]::Ordinal)
-    if ($pin -lt 0 -or $dispatch -le $pin -or $passed -le $dispatch -or
-        -not $review.Contains(('state_.security_archive_paths = failed_state; ' +
-            'state_.security_payload_integrity = failed_state;'))) {
+    $review = Get-VerificationBody $page 'void MainWindow::run_security_review(' 'Legacy'
+    $candidateReview = Get-VerificationBody $page 'void MainWindow::run_security_review(' 'Candidate'
+    foreach ($projected in @($review, $candidateReview)) {
+        $pin = $projected.IndexOf(('for (const auto& source : sources) { stage = SecurityReviewStage::Archive; ' +
+            'const auto pinned = pin_source_file(source);'), [StringComparison]::Ordinal)
+        $validationCall = 'const auto stats = validate_detected_archive(format, pinned.path(), gpu_required,'
+        $dispatch = $projected.IndexOf($validationCall, [StringComparison]::Ordinal)
+        $passed = $projected.IndexOf(('} { std::lock_guard lock(mutex_); ' +
+            'state_.security_archive_paths = SecurityCheckState::Passed; ' +
+            'state_.security_payload_integrity = SecurityCheckState::Passed;'), [StringComparison]::Ordinal)
+        if ($pin -lt 0 -or $dispatch -le $pin -or $passed -le $dispatch -or
+            $projected.LastIndexOf($validationCall, [StringComparison]::Ordinal) -ne $dispatch -or
+            -not $projected.Contains(('state_.security_archive_paths = failed_state; ' +
+                'state_.security_payload_integrity = failed_state;'))) {
+            throw 'Security-page archive validation lost pinned review.'
+        }
+    }
+
+    $legacyDispatch = 'const auto format = detect_archive_format(pinned.path()); ' + $validationCall
+    $legacyPosition = $review.IndexOf($legacyDispatch, [StringComparison]::Ordinal)
+    $legacyPin = $review.IndexOf('const auto pinned = pin_source_file(source);', [StringComparison]::Ordinal)
+    $legacyIntegrity = $review.IndexOf('if (integrity) {', [StringComparison]::Ordinal)
+    $legacyDefender = $review.IndexOf('if (defender) {', [StringComparison]::Ordinal)
+    if ($legacyPin -lt 0 -or $legacyIntegrity -le $legacyPin -or $legacyDefender -le $legacyIntegrity -or
+        $legacyPosition -le $legacyDefender) {
+        throw 'Security-page archive validation lost pinned review.'
+    }
+
+    $candidateGate = 'const auto pinned = pin_source_file(source); ' +
+        'const auto format = detect_archive_format(pinned.path()); ' +
+        'require_store_candidate_archive_path_available(format, pinned.path());'
+    $candidatePosition = $candidateReview.IndexOf($candidateGate, [StringComparison]::Ordinal)
+    $integrityPosition = $candidateReview.IndexOf('if (integrity) {', [StringComparison]::Ordinal)
+    $defenderPosition = $candidateReview.IndexOf('if (defender) {', [StringComparison]::Ordinal)
+    $dispatchPosition = $candidateReview.IndexOf($validationCall, [StringComparison]::Ordinal)
+    if ($candidatePosition -lt 0 -or $integrityPosition -le $candidatePosition -or
+        $defenderPosition -le $integrityPosition -or $dispatchPosition -le $defenderPosition) {
         throw 'Security-page archive validation lost pinned review.'
     }
 
     $validation = Get-VerificationBody $support 'OperationStats validate_detected_archive('
-    if ($validation -cne ('if (const auto verify = archive_verifier_for(archive_format)) { ' +
+    if ($validation -cne ('require_store_candidate_archive_path_available(archive_format, archive); ' +
+            'if (const auto verify = archive_verifier_for(archive_format)) { ' +
             'return verify(archive, {.native = {.gpu_required = gpu_required}, .name_encoding = name_encoding}, ' +
             'progress_callback); } DirectoryPublishTransaction discard(app_storage_directory() / ""); ' +
             'return extract_detected_archive(archive_format, archive, discard.staging_directory(), ' +

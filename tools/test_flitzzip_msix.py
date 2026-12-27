@@ -815,7 +815,9 @@ class MsixDevelopmentTests(unittest.TestCase):
         data = b"abc"
         path = Path("member.exe")
 
-        def info(mode, ctime, birth, inode=11, extent=len(data)):
+        data_extent = len(data)
+
+        def info(mode, ctime, birth, inode=11, extent=data_extent):
             return SimpleNamespace(
                 st_dev=7, st_ino=inode, st_mode=mode, st_nlink=1, st_size=extent,
                 st_mtime_ns=31, st_ctime_ns=ctime, st_birthtime_ns=birth, st_file_attributes=32,
@@ -864,7 +866,9 @@ class MsixDevelopmentTests(unittest.TestCase):
         data = b"abc"
         source, destination = Path("source.exe"), Path("destination.exe")
 
-        def info(mode, ctime, birth, inode=11, extent=len(data)):
+        data_extent = len(data)
+
+        def info(mode, ctime, birth, inode=11, extent=data_extent):
             return SimpleNamespace(
                 st_dev=7, st_ino=inode, st_mode=mode, st_nlink=1, st_size=extent,
                 st_mtime_ns=31, st_ctime_ns=ctime, st_birthtime_ns=birth, st_file_attributes=32,
