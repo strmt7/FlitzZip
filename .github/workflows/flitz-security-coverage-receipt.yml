@@ -236,6 +236,246 @@ jobs:
               raise SystemExit(78) from None
           PY
 
+      - name: Verify exact original common retail current-source controls (synthetic only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          /usr/bin/python3.12 -I -B -S -u - <<'PY'
+          """Exact current common retail original-source synthetic controls; no retail activation."""
+
+          import contextlib
+          import hashlib
+          import io
+          import os
+          from pathlib import Path
+          import stat
+          import sys
+          import types
+          import unittest
+
+          PINS = {
+              "flitz_license_provenance.py": (25352, "37fb8c8e299e232d490df8adaaf0d679ac346088f4e73f4286426eafcba70377", "b333af2bdb6a4f6207a1e821aaaff9a8bb1adf02", "e7e32ed1be21159e0854fa18739209c0ce74d1164342206ab7402159ad71d4bc"),
+              "test_flitz_license_provenance.py": (22043, "ea6e3b19999f36b97ed65f0c7ecf977205a7e5eb90917f5bd320e11001eda8be", "8b0559cc8935fb6f08a8f86824fdf761cff30b7e", "384ba93911b284a8d4100d5ecd23fb0a9211f72dc3b508cef0a6e8376d2be7ab"),
+              "flitz_retail_source_map.py": (15784, "fba8f7b69451f20fd6e73dfa995a089cc13b824c244ec0620688c82230b3f6ae", "7925210c4d83d4ce98d3bd55c362ebe763fba19a", "6c4bae6ff8815a0d0d4e72d447b540116d1f1199a0ea301669e29b981cfcadcc"),
+              "test_flitz_retail_source_map.py": (20589, "23e681b6e4b21239779266bc925203afcb68b6b84997f55e22d7db800201f421", "f5bd3594fe05320796e52256eb770042a665a619", "fa4aee7fa7664a1a4efb8c9007dab8ae3ebc531b143c93e7955e00c72ead7ccf"),
+              "flitz_retail_artifact_evidence.py": (37589, "d52dd298c5475fb52e1e01eb0d0a5f824fb47b0716f107f0c086d13b4c013934", "0bc5bc1960375c43cc1cebcfe616b78dd803faa5", "dea8a6b781f9c1131b2b9bba32ecd932be370507dffe0a6261ed30e797e9578c"),
+              "test_flitz_retail_artifact_evidence.py": (38548, "7bf8397c79a463811b9dc0b7fff89bc8b2cc1333da0abbf61fe2c37b548f10e8", "8ff625fbb575e4df22e89f388bc041ee75750bdd", "e90ca01ab4a2dc043d419fd0e4f1a23d2e38b761a8904d73e371c3bca7d7d110"),
+          }
+          MODULES = (
+              "flitz_license_provenance",
+              "flitz_retail_source_map",
+              "flitz_retail_artifact_evidence",
+          )
+          EXPECTED = {
+              "test_flitz_license_provenance": (
+                  "Provenance.test_caller_asserted_legal_and_fee_authority_never_accepted",
+                  "Provenance.test_canonical_json_duplicate_float_and_depth",
+                  "Provenance.test_census_aggregate_and_relation_digest",
+                  "Provenance.test_changed_held_body_and_bad_roster",
+                  "Provenance.test_document_held_and_aggregate_caps",
+                  "Provenance.test_exact_mixed_license_boundary_roles_and_both_historical_copies",
+                  "Provenance.test_exact_ram_legacy_and_homogeneous_mixed_native256_boundaries",
+                  "Provenance.test_exact_three_profiles_both_native_formats",
+                  "Provenance.test_external_same_job_is_not_legal_authority",
+                  "Provenance.test_held_native_not_substituted_by_strong_digest",
+                  "Provenance.test_immutable_historical_role_not_reclassified",
+                  "Provenance.test_invalid_census_paths_duplicate_alias_and_mode",
+                  "Provenance.test_missing_extra_duplicate_and_reordered_profile_roles",
+                  "Provenance.test_mixed_boundary_exact_pins_cannot_be_substituted",
+                  "Provenance.test_mixed_index_marker_without_archives_cannot_use_legacy_profile",
+                  "Provenance.test_partial_archive_census_cannot_promote_legacy_or_mixed_profile",
+                  "Provenance.test_relation_authority_and_event_are_closed",
+                  "Provenance.test_stale_external_pins_and_context",
+                  "Provenance.test_unknown_legacy_root_even_with_self_consistent_census_is_refused",
+                  "Provenance.test_wrong_role_mode_extent_strong_and_native",
+              ),
+              "test_flitz_retail_source_map": (
+                  "RetailMapTests.test_exact_current_and_roster",
+                  "RetailMapTests.test_exact_mixed_anchor_notices_and_legacy_boundaries",
+                  "RetailMapTests.test_exact_route_three_profiles_no_authority",
+                  "RetailMapTests.test_exact_three_profiles",
+                  "RetailMapTests.test_fs_vault_recovery_required_distinct",
+                  "RetailMapTests.test_historical_and_runtime_notice_not_interchangeable",
+                  "RetailMapTests.test_mixed_archive_notice_omission_refuses_even_exact_current_census",
+                  "RetailMapTests.test_no_title_fee_activation_or_scope_promotion",
+                  "RetailMapTests.test_partial_or_foreign_mixed_archive_and_stale_pin_refuse",
+                  "RetailMapTests.test_permissive_vendor_requires_exact_notices",
+                  "RetailMapTests.test_ram_legacy_archive_pin_and_separate_terms_boundary",
+                  "RetailMapTests.test_route_exact_pin_and_map_context",
+                  "RetailMapTests.test_route_mutations_reject_even_rebound",
+                  "RetailMapTests.test_stale_source_native_or_sha",
+                  "RetailMapTests.test_store_binary_customer_terms_are_not_current_source_grant",
+                  "RetailMapTests.test_typed_external_precondition_not_title",
+                  "RetailMapTests.test_typed_stale_census_and_fake_source_authority",
+                  "RetailMapTests.test_typed_stale_document_pin",
+                  "RetailMapTests.test_typed_three_profiles_both_native_formats",
+                  "RetailMapTests.test_unknown_legacy_root_refuses_self_consistent_map",
+                  "RetailMapTests.test_unknown_vendor_not_whitelisted",
+                  "RetailMapTests.test_unlinked_automation_not_owner_grant",
+                  "RetailMapTests.test_zip_component_notice_closure_is_exact_for_vendor_and_pending_runtime",
+              ),
+              "test_flitz_retail_artifact_evidence": (
+                  "RetailArtifactEvidence.test_app_local_delay_import_closed_synthetic",
+                  "RetailArtifactEvidence.test_build_only_asset_copy_refused",
+                  "RetailArtifactEvidence.test_copyleft_runtime_and_unobserved_dynamic_hold",
+                  "RetailArtifactEvidence.test_exact_complete_synthetic_relation_not_authorization",
+                  "RetailArtifactEvidence.test_exact_component_and_pending_runtime_notice_roster",
+                  "RetailArtifactEvidence.test_exact_mixed_boundary_and_omission_refusals",
+                  "RetailArtifactEvidence.test_exact_ram_legacy_and_mixed_boundary",
+                  "RetailArtifactEvidence.test_fee_and_unknown_rights_hold",
+                  "RetailArtifactEvidence.test_framework_package_vs_contained_crt_separate",
+                  "RetailArtifactEvidence.test_generated_origin_required_and_consistent_synthetic",
+                  "RetailArtifactEvidence.test_import_library_must_match_actual_pe_edge",
+                  "RetailArtifactEvidence.test_missing_target_and_link_unit",
+                  "RetailArtifactEvidence.test_notice_required_and_exact_bytes",
+                  "RetailArtifactEvidence.test_package_path_case_alias_refused",
+                  "RetailArtifactEvidence.test_package_unassessed_and_extra_member",
+                  "RetailArtifactEvidence.test_rights_missing_stale_and_contributor_scope",
+                  "RetailArtifactEvidence.test_route_extended_result_is_not_base_source_receipt",
+                  "RetailArtifactEvidence.test_same_named_inbox_binary_copy_refused",
+                  "RetailArtifactEvidence.test_source_only_never_product",
+                  "RetailArtifactEvidence.test_source_result_authority_no_upgrade",
+                  "RetailArtifactEvidence.test_static_member_alias_refused",
+                  "RetailArtifactEvidence.test_wrong_current_tracked_source_pin",
+                  "RetailArtifactEvidence.test_wrong_external_pin_refused",
+              ),
+          }
+
+
+          def need(ok):
+              if not ok:
+                  raise ValueError("fixed common retail current-source pure HOLD")
+
+
+          def stamp(s):
+              return (s.st_dev, s.st_ino, s.st_mode, s.st_uid, s.st_gid, s.st_nlink,
+                      s.st_size, s.st_ctime_ns, s.st_mtime_ns)
+
+
+          def exact(path, want):
+              need(path.is_absolute() and path.resolve(strict=True) == path and not path.is_symlink())
+              prior = path.lstat()
+              need(stat.S_ISREG(prior.st_mode) and prior.st_nlink == 1 and not prior.st_mode & 0o022
+                   and prior.st_size == want[0])
+              with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as f:
+                  need(stamp(os.fstat(f.fileno())) == stamp(prior))
+                  raw = f.read(want[0] + 1)
+                  need(stamp(os.fstat(f.fileno())) == stamp(prior) and f.seek(0) == 0)
+                  repeat = f.read(want[0] + 1)
+                  need(raw == repeat and stamp(os.fstat(f.fileno())) == stamp(prior))
+              need(stamp(path.lstat()) == stamp(prior))
+              need((len(raw), hashlib.sha256(raw).hexdigest()) == want[:2])
+              if len(want) == 4:
+                  frame = b"blob " + str(len(raw)).encode("ascii") + b"\0" + raw
+                  need(hashlib.sha1(frame, usedforsecurity=False).hexdigest() == want[2]
+                       and hashlib.sha256(frame).hexdigest() == want[3])
+              return raw, stamp(prior)
+
+
+          def runtime():
+              py = Path("/usr/bin/python3.12")
+              need(sys.flags.isolated and sys.flags.no_site and sys.flags.dont_write_bytecode
+                   and not sys.flags.optimize and sys.version_info[:3] == (3, 12, 3)
+                   and sys.platform == "linux" and os.uname().machine == "x86_64"
+                   and Path("/proc/self/exe").resolve(strict=True) == py and os.geteuid() != 0)
+              _, mark = exact(py, (8020928, "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f"))
+              need(mark[3] == 0 and not os.access(py, os.W_OK))
+              workspace = Path(os.environ["GITHUB_WORKSPACE"])
+              root = workspace / "tools/ci"
+              need(workspace.is_absolute() and workspace.resolve(strict=True) == workspace and workspace.is_dir()
+                   and workspace.stat().st_uid == os.geteuid() and root.resolve(strict=True) == root and root.is_dir()
+                   and root.stat().st_uid == os.geteuid())
+              return root, mark
+
+
+          class Bounded(io.StringIO):
+              def __init__(self):
+                  super().__init__()
+                  self.extent = 0
+
+              def write(self, text):
+                  size = len(text.encode("utf-8"))
+                  need(self.extent + size <= 65536)
+                  self.extent += size
+                  return super().write(text)
+
+
+          def import_fixed(name, role, held):
+              need(name not in sys.modules and role in held)
+              obj = types.ModuleType(name)
+              obj.__file__ = role
+              sys.modules[name] = obj
+              exec(compile(held[role][0], role, "exec", dont_inherit=True, optimize=0), obj.__dict__)
+              return obj
+
+
+          def flatten(suite):
+              if type(suite) is unittest.TestSuite:
+                  for child in suite:
+                      yield from flatten(child)
+              else:
+                  need(isinstance(suite, unittest.TestCase))
+                  yield suite
+
+
+          def audit(event, _args):
+              if event.startswith("socket.") or event in {
+                  "subprocess.Popen", "os.system", "os.exec", "os.posix_spawn", "os.spawn",
+                  "ctypes.dlopen", "ctypes.dlsym", "os.fork", "os.forkpty",
+              }:
+                  raise ValueError("process or network outside original pure controls")
+
+
+          def main():
+              need(os.environ.get("GITHUB_REPOSITORY") in ("strmt7/FlitzZip", "strmt7/FlitzFS", "strmt7/FlitzRAM"))
+              root, runtime_mark = runtime()
+              paths = {name: root / name for name in PINS}
+              held = {name: exact(path, PINS[name]) for name, path in paths.items()}
+              need(len({row[1][:2] for row in held.values()}) == len(held) == 6)
+              need(all(row[1][3] == os.geteuid() for row in held.values()))
+              names = (*MODULES, *EXPECTED)
+              need(len(set(names)) == len(names) == 6 and all(name not in sys.modules for name in names))
+              need(set(PINS) == {name + ".py" for name in names}
+                   and sum(len(items) for items in EXPECTED.values()) == 66)
+              sys.addaudithook(audit)
+              with Bounded() as out, Bounded() as err:
+                  try:
+                      with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                          for name in MODULES:
+                              import_fixed(name, name + ".py", held)
+                          total = 0
+                          for name, expected in EXPECTED.items():
+                              fixture = import_fixed(name, name + ".py", held)
+                              suite = unittest.defaultTestLoader.loadTestsFromModule(fixture)
+                              ids = tuple(sorted(test.id() for test in flatten(suite)))
+                              need(ids == tuple(name + "." + item for item in expected))
+                              result = unittest.TextTestRunner(stream=err, verbosity=2).run(suite)
+                              need(result.testsRun == len(expected) and result.wasSuccessful()
+                                   and not result.skipped and not result.expectedFailures and not result.unexpectedSuccesses)
+                              total += result.testsRun
+                          need(total == 66)
+                      out_bytes = out.getvalue().encode("utf-8")
+                      err_bytes = err.getvalue().encode("utf-8")
+                      need(not out_bytes and 0 < len(err_bytes) <= 65536)
+                  finally:
+                      for name in reversed(names):
+                          sys.modules.pop(name, None)
+              need(all(exact(path, PINS[name]) == held[name] for name, path in paths.items()))
+              need(runtime() == (root, runtime_mark))
+              print("FLITZ_COMMON_RETAIL_CURRENT_SOURCE_PURE state=PASS tests=66 exact_roles=6 "
+                    "native_sha1=YES native_sha256=YES held_repeat=YES synthetic_only=YES "
+                    "actual_retail_source_map=NO active_retail_gate=NO scanner=NO upload=NO git_execution=NO",
+                    flush=True)
+
+
+          try:
+              main()
+          except (Exception, SystemExit):
+              print("FLITZ_COMMON_RETAIL_CURRENT_SOURCE_PURE state=HOLD active_retail_gate=NO scanner=NO upload=NO", flush=True)
+              raise SystemExit(78) from None
+          PY
+
       - name: Observe the exact current native Git source census
         id: current-native-source
         shell: bash
