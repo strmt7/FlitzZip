@@ -2,7 +2,7 @@
 # Parent zero is dormant. A separately reviewed exact event must rebind the actual main parent.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$ExpectedParent = '59d0b00b5e35dedb95fd66ad39bb56ea854d7a1d'
+$ExpectedParent = '5344cb5b437716c09e0c835abaf83ec7c3f9a544'
 
 $ClassicPhysicalSourceRoles = @(
     ,@('resources/licenses/store-candidate-license-notices.json',1715L,'258546f114cdab3edc3a1bbf9cc212514dad60d6f366e76debf59b8d2987fbbf')
@@ -1119,33 +1119,67 @@ import os
 import hashlib
 
 
-def need(ok):
+def refuse(reason):
+    print("FLITZ_STORE_CLASSIC_PRIVATE_PAYLOAD_HOLD " + reason + " successor=NO package=NO", flush=True)
+    raise SystemExit(78)
+
+
+def need(ok, reason):
     if not ok:
-        raise SystemExit(78)
+        refuse(reason)
 
 
-need(len(sys.argv) == 13 and sys.version_info[:3] == (3, 12, 10))
-need(sys.platform == "win32" and sys.maxsize == (1 << 63) - 1)
-need(sys.flags.isolated == 1 and sys.flags.ignore_environment == 1)
-need(sys.flags.no_site == 1 and sys.flags.dont_write_bytecode == 1 and sys.flags.utf8_mode == 1)
+def read_entry(path):
+    try:
+        stream = open(path, "rb")
+    except OSError:
+        refuse("BOOTSTRAP_ENTRY_OPEN")
+    read_failed = False
+    try:
+        try:
+            data = stream.read(9185)
+        except OSError:
+            read_failed = True
+    finally:
+        try:
+            stream.close()
+        except OSError:
+            refuse("BOOTSTRAP_ENTRY_CLOSE")
+    need(stream.closed is True, "BOOTSTRAP_ENTRY_CLOSE")
+    need(not read_failed, "BOOTSTRAP_ENTRY_READ")
+    need(type(data) is bytes and len(data) == 9184, "BOOTSTRAP_ENTRY_EXTENT")
+    need(hashlib.sha256(data).hexdigest() == "eb948ee1b66c40fa987e0bb8e0c479af0a4b82a177d2a1fc3279922b23cf417b",
+         "BOOTSTRAP_ENTRY_SHA")
+    return data
+
+
+need(len(sys.argv) == 13 and sys.version_info[:3] == (3, 12, 10), "BOOTSTRAP_ARGV_VERSION")
+need(sys.platform == "win32" and sys.maxsize == (1 << 63) - 1, "BOOTSTRAP_PLATFORM")
+need(sys.flags.isolated == 1 and sys.flags.ignore_environment == 1, "BOOTSTRAP_ISOLATION")
+need(sys.flags.no_site == 1 and sys.flags.dont_write_bytecode == 1 and sys.flags.utf8_mode == 1, "BOOTSTRAP_FLAGS")
 entry, driver, cache, python_root = sys.argv[1:5]
-need(all(os.path.isabs(p) for p in (entry, driver, cache, python_root)))
+need(all(os.path.isabs(p) for p in (entry, driver, cache, python_root)), "BOOTSTRAP_ABSOLUTE")
 norm = lambda p: os.path.normcase(os.path.abspath(p))
-need(norm(os.path.dirname(entry)) == norm(driver))
-need(os.path.basename(entry) == "flitzzip_original_store_classic_materialize.py")
-need(sys.pycache_prefix is not None and norm(sys.pycache_prefix) == norm(cache))
-need(not os.path.lexists(cache))
-need(all(norm(p) == norm(python_root) for p in (sys.prefix, sys.exec_prefix, sys.base_prefix, sys.base_exec_prefix)))
-need(1 <= len(sys.path) <= 8 and all(os.path.isabs(p) for p in sys.path))
+need(norm(os.path.dirname(entry)) == norm(driver), "BOOTSTRAP_ENTRY_PARENT")
+need(os.path.basename(entry) == "flitzzip_original_store_classic_materialize.py", "BOOTSTRAP_ENTRY_NAME")
+need(sys.pycache_prefix is not None and norm(sys.pycache_prefix) == norm(cache), "BOOTSTRAP_CACHE_PREFIX")
+need(not os.path.lexists(cache), "BOOTSTRAP_CACHE_EXISTS")
+need(all(norm(p) == norm(python_root) for p in (sys.prefix, sys.exec_prefix, sys.base_prefix, sys.base_exec_prefix)), "BOOTSTRAP_PREFIX")
+need(1 <= len(sys.path) <= 8 and all(os.path.isabs(p) for p in sys.path), "BOOTSTRAP_SEARCH_SHAPE")
 search = [norm(p) for p in sys.path]
 root = norm(python_root)
-need(len(set(search)) == len(search) and all(os.path.commonpath((root, p)) == root for p in search))
-need(norm(os.path.join(python_root, "Lib")) in search and norm(os.path.join(python_root, "DLLs")) in search)
+unique = len(set(search)) == len(search)
+inside = False
+if unique:
+    try:
+        inside = all(os.path.commonpath((root, p)) == root for p in search)
+    except ValueError:
+        inside = False
+need(unique and inside, "BOOTSTRAP_SEARCH_ROOT")
+need(norm(os.path.join(python_root, "Lib")) in search and norm(os.path.join(python_root, "DLLs")) in search, "BOOTSTRAP_SEARCH_REQUIRED")
 sys.path.insert(0, driver)
 sys.argv = [entry, *sys.argv[5:]]
-with open(entry, "rb") as stream:
-    data = stream.read(9163)
-need(len(data) == 9184 and hashlib.sha256(data).hexdigest() == "eb948ee1b66c40fa987e0bb8e0c479af0a4b82a177d2a1fc3279922b23cf417b")
+data = read_entry(entry)
 exec(compile(data, entry, "exec", dont_inherit=True), {"__name__": "__main__", "__file__": entry, "__package__": None})
 '@
 
