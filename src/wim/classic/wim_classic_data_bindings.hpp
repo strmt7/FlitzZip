@@ -31,15 +31,15 @@ struct ClassicStreamedDataBinding {
 
 // Recheck the retained receipt's eight fields against its resource geometry.
 // The decoder and digest are not invoked by this index pass.
-inline void check_classic_streamed_proof(const ClassicStreamedInventory& verified,
-                                         const ClassicStreamedResourceProof& proof) {
+inline void check_classic_streamed_resource_proof(std::uint64_t source_extent, Codec codec, std::uint32_t logical_chunk,
+                                                  const ClassicStreamedResourceProof& proof) {
     const auto& entry = proof.lookup_entry;
     const auto& resource = entry.resource;
     const auto& seen = proof.observed;
     require(entry.part == 1U && entry.refs != 0U && resource.logical != 0U &&
                 resource.logical <= kClassicStreamDataMaximum && resource.stored.size != 0U &&
-                resource.stored.offset >= 208U && resource.stored.offset <= verified.source_extent &&
-                resource.stored.size <= verified.source_extent - resource.stored.offset &&
+                resource.stored.offset >= 208U && resource.stored.offset <= source_extent &&
+                resource.stored.size <= source_extent - resource.stored.offset &&
                 std::ranges::any_of(entry.hash, [](Byte value) { return value != 0U; }) && seen.digest == entry.hash &&
                 seen.logical == resource.logical && seen.stored == resource.stored.size,
             "classic streamed extraction resource proof extent");
@@ -51,14 +51,20 @@ inline void check_classic_streamed_proof(const ClassicStreamedInventory& verifie
                     seen.stored_chunks == 0U && seen.raw_windows == windows && seen.table_windows_per_pass == 0U,
                 "classic streamed extraction raw resource receipt");
     } else {
-        const auto geometry =
-            classic_stream_detail::geometry(resource, verified.codec, verified.logical_chunk, kStreamedClassicIngress);
+        const auto geometry = classic_stream_detail::geometry(resource, codec, logical_chunk, kStreamedClassicIngress);
         const auto windows = geometry.table_bytes == 0U ? 0U : 1U + (geometry.table_bytes - 1U) / kLegacyStreamWindow;
         require(seen.chunks == geometry.count && seen.compressed_chunks <= seen.chunks &&
                     seen.stored_chunks == seen.chunks - seen.compressed_chunks && seen.raw_windows == 0U &&
                     seen.table_windows_per_pass == windows,
                 "classic streamed extraction compressed resource receipt");
     }
+}
+
+// The existing extraction/data-binding route retains the same proof checks,
+// in the same order, with exactly its previous typed source geometry.
+inline void check_classic_streamed_proof(const ClassicStreamedInventory& verified,
+                                         const ClassicStreamedResourceProof& proof) {
+    check_classic_streamed_resource_proof(verified.source_extent, verified.codec, verified.logical_chunk, proof);
 }
 
 // One bounded proof index per regular node, in the original verified path

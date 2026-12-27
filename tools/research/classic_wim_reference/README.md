@@ -206,3 +206,34 @@ compatibility, historical format replacement, commercial title, signing or Store
 qualification. Any explicit future
 verify-only streamed reader must independently establish same-held source continuity,
 lookup/resource geometry and every payload digest before completion.
+
+### Streamed security-table and data-reference verification R1
+
+This standalone original research path composes the prior strict classic WIM directory,
+metadata digest and data-reference relation on one immutable source. The existing
+resource-proof geometry is factored into a shared predicate without changing its prior
+requirements. The new verifier admits only the existing bounded single-image raw,
+XPRESS-stored or LZX-stored test profiles, and requires complete validated metadata,
+including the security-reference and data census, before streaming any data payload.
+Every distinct lookup resource is verified against its independent eight-field receipt
+in admitted lookup order, with repeated source continuity around checkpoints. The
+returned aggregate contains only bounded counts, extents and proof geometry. It is not
+a materialized extraction inventory, ACL or descriptor application, authorization,
+authenticity proof, or a stock compression/format claim. The active adapter, CMake,
+workflows, defaults and historical reader are unchanged.
+
+The exact four final formatted source roles and their unchanged donors were exercised
+with standalone strict C++23 and ASan/UBSan builds and runs. The closed 28-source project
+set totals 340,607 bytes, with exact ordered 20/15/16/14 project dependencies per
+profile (130 observations across both profiles). All eight final pairs completed
+normally, without stderr and with exact repeated markers. The new 297-byte marker
+records 18 positive cases, three preserved old positives and 15 old refusals, 30
+mutations (25 before any data payload, five during data reads), two decoder refusals,
+eight budget refusals and one exact-budget positive, two continuity refusals, one short
+read, two cancellations, one multi-image refusal and 13 proof faults checked in 26
+paired cases. The three prior markers remain 231, 184 and 186 bytes. The separately
+retained formatter evidence records exact token/comment/directive equality and a
+second identical output for each selected source. These are authored structural and
+stored-chunk fixture results only; they do not establish native Windows extraction,
+ACL/SID/owner application, arbitrary compressed chunk compatibility, historical format
+replacement, commercial title, signing, distribution or Store qualification.

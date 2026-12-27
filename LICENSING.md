@@ -1032,3 +1032,17 @@ Under the existing Flitz Noncommercial Source License 1.0 referenced in this not
 - `tools/ci/test_flitz_license_provenance.py`
 
 This designation excludes third-party works, source and binary inputs, prior independent grants, licensing texts and notices, upstream tools, datasets and assets. The relation checks exact current source evidence only and does not determine ownership, recipient terms, commercial eligibility, fees, runtime or distribution rights. Existing application and historical terms remain unchanged. No source archive, binary distribution, product activation, package signing or Store submission is authorized by this designation.
+
+### Streamed security-reference verification research (original-only contribution)
+
+Only newly authored, copyrightable original expression owned by Efstratios Mitridis in
+`src/wim/classic/wim_classic_data_bindings.hpp` (the newly authored proof-predicate
+factor only), `src/wim/classic/wim_classic_security_reference_inventory.hpp`,
+`tests/cpp/wim_streamed_security_reference_fixture.hpp`, and
+`tools/research/classic_wim_reference/wim_security_streamed_verification_tests.cpp`
+is designated under `LICENSES/Flitz-Noncommercial-1.0.txt`, to the extent the project
+owner holds the applicable rights. Prior source and grants, reused original expression,
+published interface/format facts and all third-party rights remain unaffected. The
+research relation and authored fixtures do not change the active reader, defaults,
+CMake, installed dependencies or historical format support; they establish no security
+application, native restore, signing, distribution, Store or commercial authority.
