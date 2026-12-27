@@ -22,7 +22,7 @@ jobs:
       github.ref == 'refs/heads/main' &&
       github.repository == 'strmt7/FlitzZip' &&
       toJSON(github.event.repository.private) == 'false' &&
-      github.event.before == '1556f1227cd986705fbb1b58aa13e204fce5b1dd' &&
+      github.event.before == '217eabd1fe26fa39799dda0205e73bd4d638187f' &&
       github.actor == 'strmt7' &&
       github.triggering_actor == 'strmt7' &&
       toJSON(github.event.created) == 'false' &&
@@ -47,7 +47,7 @@ jobs:
       - name: Checkout exact complete source cohort checkpoint
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: '3e69c725c6e5ae2d64592bb30a480c966a744980'
+          ref: '217eabd1fe26fa39799dda0205e73bd4d638187f'
           fetch-depth: 0
           persist-credentials: false
           lfs: false
@@ -56,7 +56,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          if ($env:COHORT_EVENT_BEFORE -cne '1556f1227cd986705fbb1b58aa13e204fce5b1dd' -or
+          if ($env:COHORT_EVENT_BEFORE -cne '217eabd1fe26fa39799dda0205e73bd4d638187f' -or
               $env:GITHUB_REPOSITORY -cne 'strmt7/FlitzZip' -or
               $env:GITHUB_EVENT_NAME -cne 'push' -or $env:GITHUB_REF -cne 'refs/heads/main' -or
               $env:GITHUB_WORKFLOW_REF -cne 'strmt7/FlitzZip/.github/workflows/wim-original-store-classic-private-payload-source-lint.yml@refs/heads/main' -or
@@ -69,7 +69,7 @@ jobs:
               $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_OS -cne 'Windows' -or
               $env:RUNNER_ARCH -cne 'X64' -or $env:ImageOS -cne 'win22' -or $env:ImageVersion -cne '20261213.394.1') {
               $mask=0
-              if ($env:COHORT_EVENT_BEFORE -cne '1556f1227cd986705fbb1b58aa13e204fce5b1dd' -or
+              if ($env:COHORT_EVENT_BEFORE -cne '217eabd1fe26fa39799dda0205e73bd4d638187f' -or
                   $env:GITHUB_SHA -cne $env:COHORT_EVENT_SHA -or
                   $env:COHORT_EVENT_SHA -cnotmatch '\A[0-9a-f]{40}\z' -or $env:COHORT_EVENT_AFTER -cne $env:COHORT_EVENT_SHA) { $mask=$mask -bor 1 }
               if ($env:GITHUB_REPOSITORY -cne 'strmt7/FlitzZip' -or
@@ -87,7 +87,7 @@ jobs:
               throw 'HOLD: classic cohort lint event.'
           }
           $head = @(git rev-parse --verify HEAD)
-          if ($LASTEXITCODE -ne 0 -or $head.Count -ne 1 -or $head[0] -cne '3e69c725c6e5ae2d64592bb30a480c966a744980') {
+          if ($LASTEXITCODE -ne 0 -or $head.Count -ne 1 -or $head[0] -cne '217eabd1fe26fa39799dda0205e73bd4d638187f') {
               throw 'HOLD: classic cohort lint target.'
           }
           $lock = Get-Item -LiteralPath '.github/requirements/requirements-lint-windows.txt' -Force
@@ -137,20 +137,21 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $base = '4a4268b15211e0eba5aaf6ca1369aa1bd74d540b'
-          $target = '3e69c725c6e5ae2d64592bb30a480c966a744980'
+          $target = '217eabd1fe26fa39799dda0205e73bd4d638187f'
+          $rangeHead = '3e69c725c6e5ae2d64592bb30a480c966a744980'
           $cohortRoles = @(
               ,@('resources/store/original-store-classic-candidate-payload-plan.json',4000L,'4ffda300503593b596fec123f642a357e4ea3c283a1c1a759aaa181ab5f25d72')
-              ,@('tools/ci/flitzzip_original_store_classic_private_payload.py',8742L,'58ba74411693bf006f2650e44ef68dd97a938f9f745c61f0adb57084f91e0d8b')
+              ,@('tools/ci/flitzzip_original_store_classic_private_payload.py',8795L,'de65cee62f144599e36f798db6e90103e1f753eec063cf86f6010180a4f40e68')
               ,@('resources/store/original-store-classic-candidate-cli.md',2128L,'8114112ceeb951bf1ddb126c96a62dd3cfb3d854084e5f7cdff9212fbff338da')
               ,@('resources/store/original-store-classic-candidate-archive-format-support.md',1832L,'cef0d1b7954ce87185cec7933a74288a643e098e219336153f17863c03feb3e1')
-              ,@('tools/ci/flitzzip_original_store_classic_materialize.py',9162L,'9274cb8fa2ce4ba855b9fd461432d52d3c0d8c9d58ead4c4030e6d264eac0298')
-              ,@('tools/ci/test_flitzzip_original_store_classic_materialize.py',9697L,'6eb86cf1bc38b91427529f29b09aa45508102fbf076cf900cfe49183a69aabe2')
+              ,@('tools/ci/flitzzip_original_store_classic_materialize.py',9184L,'eb948ee1b66c40fa987e0bb8e0c479af0a4b82a177d2a1fc3279922b23cf417b')
+              ,@('tools/ci/test_flitzzip_original_store_classic_materialize.py',9966L,'92058c7da4ad8f6fa1b3536bc8dbc68bbd5e2830006af387eab28ec6cd399c6e')
               ,@('tools/ci/test_flitzzip_original_store_classic_private_payload.py',7381L,'25b7eb510f5fa1b7986138d7247fb0c4c71b40229d0f1d25744e78ef8be6ab03')
-              ,@('tools/ci/flitzzip_original_store_stage_b_materialize.py',20830L,'2e41d111eb06f680046d33ad2d5c195020da54929ab6cda2c67d75bbeafac830')
+              ,@('tools/ci/flitzzip_original_store_stage_b_materialize.py',20932L,'635aa0b6dd9eaafd7034bf3419c05974161756de8156bfb82d634aee02042c90')
               ,@('tools/ci/test_flitzzip_original_store_stage_b_windows_views.py',6676L,'cbad1f19abb479249cca4a15c4ca4dfdc5672b74d06cf894cbab70f19c1ece48')
               ,@('tools/native_qualification/original_store_classic_graph_core.ps1',34534L,'56128195714100301d55990b073bb7e5d35b15e1854d4df13b7bc03586a070b4')
-              ,@('tools/native_qualification/observe_original_store_classic_private_payload.ps1',80074L,'5d14019b406933f169d56721befaf425ed827ae3c67905bf640724981f1d76cd')
-              ,@('.github/workflows/wim-original-store-classic-private-payload.yml',14365L,'34f25847d6190f9587ed04f96da6f9428d459666e18122f8c235f684f94a8094')
+              ,@('tools/native_qualification/observe_original_store_classic_private_payload.ps1',80734L,'d4fdc380b202cd0e70f097c714098b4cbdd22e6e37e2d4b7269e6520b2d470e8')
+              ,@('.github/workflows/wim-original-store-classic-private-payload.yml',14365L,'8c784d9c618363be276d73ca3fc69e0c261fca9056645cd31e46a388b1a21432')
               ,@('LICENSING.md',137471L,'f993464a5bfbbbebc0b3e15768e8a19012992eb32a45482b34b9db397eb6ae23')
           )
           $toolRoles = @(
@@ -198,9 +199,11 @@ jobs:
               Assert-CohortLintGate ($LASTEXITCODE -eq 0 -and $headNow.Count -eq 1 -and $headNow[0] -ceq $target)
               $changes=@(git status --porcelain --untracked-files=no)
               Assert-CohortLintGate ($LASTEXITCODE -eq 0 -and $changes.Count -eq 0)
-              git merge-base --is-ancestor $base $target
+              git merge-base --is-ancestor $base $rangeHead
               Assert-CohortLintGate ($LASTEXITCODE -eq 0)
-              $changed=@(git diff --name-only --diff-filter=ACMRTUX $base $target)
+              git merge-base --is-ancestor $rangeHead $target
+              Assert-CohortLintGate ($LASTEXITCODE -eq 0)
+              $changed=@(git diff --name-only --diff-filter=ACMRTUX $base $rangeHead)
               Assert-CohortLintGate ($LASTEXITCODE -eq 0 -and $changed.Count -eq 13 -and $cohortRoles.Count -eq 13 -and
                   $toolRoles.Count -eq 11)
               $expected=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
@@ -230,7 +233,8 @@ jobs:
               }
           }
           Assert-CohortLintRoles
-          # Identical approved script/ordinary tools; this range has no C/C++.
-          tools/lint.ps1 -CppMode Changed -BaseRef $base -HeadRef $target
+          # The old immutable range selects only names; tools read the exact
+          # clean current checkpoint. No checkout overlay or product execution.
+          tools/lint.ps1 -CppMode Changed -BaseRef $base -HeadRef $rangeHead
           Assert-CohortLintRoles
-          Write-Output 'FLITZ_CLASSIC_PRIVATE_SOURCE_COHORT_LINT_OK base=4a4268b15211e0eba5aaf6ca1369aa1bd74d540b target=3e69c725c6e5ae2d64592bb30a480c966a744980 paths=13 python=6 powershell=2 yaml=1 markdown=3 plan=1 actor=NO physical=NO package=NO'
+          Write-Output 'FLITZ_CLASSIC_PRIVATE_SOURCE_COHORT_LINT_OK base=4a4268b15211e0eba5aaf6ca1369aa1bd74d540b target=217eabd1fe26fa39799dda0205e73bd4d638187f selector=3e69c725c6e5ae2d64592bb30a480c966a744980 paths=13 python=6 powershell=2 yaml=1 markdown=3 plan=1 actor=NO physical=NO package=NO'
