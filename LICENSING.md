@@ -1385,3 +1385,7 @@ observations do not establish commercial title, patent clearance, complete
 linker/loader or SDK rights, zero-fee distribution, customer terms, retail
 readiness or Store eligibility, nor authorize packaging, installation,
 signing, release or submission.
+
+### Private fixed PyPI metadata qualification workflow
+
+The new original copyrightable first-party expression in `.github/workflows/flitz-semgrep-private-pypi-metadata.yml` is subject to the Flitz Non-Commercial Source License only to the extent that the Flitz copyright holder owns and may license that expression. This designation does not change or revoke prior grants, nor does it extend to third-party dependency names, versions, hashes, publisher file identities, license notices, factual protocol behavior, or any third-party expression. The workflow qualifies only bounded private public metadata; it grants no commercial title, product redistribution, retail distribution, signing, Store approval, or fee entitlement.
