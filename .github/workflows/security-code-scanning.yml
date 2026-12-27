@@ -1950,6 +1950,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Run Grype
+        id: grype_scan
         uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
         with:
           path: .
@@ -1957,6 +1958,17 @@ jobs:
           severity-cutoff: low
           output-format: sarif
           output-file: grype-results.sarif
+      - name: Observe private Grype dependency locators
+        if: >-
+          always() &&
+          github.repository == 'strmt7/FlitzZip' &&
+          github.ref == 'refs/heads/main' &&
+          (steps.grype_scan.outcome == 'success' || steps.grype_scan.outcome == 'failure')
+        env:
+          GRYPE_SCAN_OUTCOME: ${{ steps.grype_scan.outcome }}
+        shell: bash
+        run: |
+          /usr/bin/python3 -I -S -B tools/grype_dependency_locators.py 2>/dev/null
       - name: Upload Grype SARIF
         if: always() && hashFiles('grype-results.sarif') != ''
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
