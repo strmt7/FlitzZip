@@ -56,14 +56,18 @@ def main() -> None:
     svg = (CHECKOUT / "resources/brand/flitzzip-logo.svg").read_bytes()
     gui, cli, zstd, test = fixture(), fixture(delay=False), fixture(dll=True, delay=False), fixture()
     bodies = {name: ("synthetic source:" + name).encode("ascii") for name in driver.NAMES}
-    bodies.update({
-        "gui.bin": gui,
-        "cli.bin": cli,
-        "zstd.bin": zstd,
-        "mark.svg.bin": svg,
-        "zstd-header.bin": f'#pragma once\n#define FLITZZIP_ZSTD_RUNTIME_DLL_SHA256 "{sha(zstd)}"\n'.encode("ascii"),
-        **docs,
-    })
+    bodies.update(
+        {
+            "gui.bin": gui,
+            "cli.bin": cli,
+            "zstd.bin": zstd,
+            "mark.svg.bin": svg,
+            "zstd-header.bin": f'#pragma once\n#define FLITZZIP_ZSTD_RUNTIME_DLL_SHA256 "{sha(zstd)}"\n'.encode(
+                "ascii"
+            ),
+            **docs,
+        }
+    )
     graph_hash = sha(b"synthetic graph; not CMake")
     notice = BodyPin(7, sha(b"notices"))
     value = {
@@ -118,8 +122,13 @@ def main() -> None:
             if directory:
                 key = dirsafe(path)
                 return SimpleNamespace(
-                    st_dev=key[0], st_ino=key[1], st_mode=stat.S_IFDIR | 0o700,
-                    st_size=0, st_nlink=2, st_mtime_ns=41, st_ctime_ns=43,
+                    st_dev=key[0],
+                    st_ino=key[1],
+                    st_mode=stat.S_IFDIR | 0o700,
+                    st_size=0,
+                    st_nlink=2,
+                    st_mtime_ns=41,
+                    st_ctime_ns=43,
                 )
             return path
 
@@ -177,12 +186,18 @@ def main() -> None:
                 assert len(set(mkdirs)) == len(mkdirs) and mkdirs[0] == payload
                 assert output_checks == [payload] and len(repeats) == 44
                 assert rosters == [
-                    (root, driver.ROOT_ROSTER), (source, set(driver.NAMES) | {driver.PIN_FILE}),
-                    (root, driver.ROOT_ROSTER), (source, set(driver.NAMES) | {driver.PIN_FILE}),
-                    (root, driver.ROOT_ROSTER | {"payload"}), (source, set(driver.NAMES) | {driver.PIN_FILE}),
+                    (root, driver.ROOT_ROSTER),
+                    (source, set(driver.NAMES) | {driver.PIN_FILE}),
+                    (root, driver.ROOT_ROSTER),
+                    (source, set(driver.NAMES) | {driver.PIN_FILE}),
+                    (root, driver.ROOT_ROSTER | {"payload"}),
+                    (source, set(driver.NAMES) | {driver.PIN_FILE}),
                 ]
-                runtime = json.loads(dict((p.relative_to(payload).as_posix(), raw) for p, raw, _ in writes)
-                                     ["flitzzip-runtime-dependencies.json"])
+                runtime = json.loads(
+                    dict((p.relative_to(payload).as_posix(), raw) for p, raw, _ in writes)[
+                        "flitzzip-runtime-dependencies.json"
+                    ]
+                )
                 assert runtime["wim_esd_swm"] == CAPABILITY and runtime["profile"] == receipt["profile"]
             else:
                 refuse(code, lambda: driver.materialize_classic(root, parent, build))
@@ -202,8 +217,7 @@ def main() -> None:
     stale = copy.deepcopy(value)
     stale["peRoles"][0]["sha256"] = "0" * 64
     stale_raw = encode(stale)
-    case(bodies, plan, stale_raw, replace(binding, receipt_sha256=sha(stale_raw)),
-         "CLASSIC_BUILD_PE", expected_reads=3)
+    case(bodies, plan, stale_raw, replace(binding, receipt_sha256=sha(stale_raw)), "CLASSIC_BUILD_PE", expected_reads=3)
     case({**bodies, "cli-doc.bin": b"wrong"}, plan, graph, binding, "CLASSIC_DOC_PIN", expected_reads=22)
     case(bodies, plan, graph, binding, "CLASSIC_INPUT_ALIAS", alias=True, expected_reads=22)
     case(bodies, plan + b"\n", graph, binding, "FILE_PIN", expected_reads=1)

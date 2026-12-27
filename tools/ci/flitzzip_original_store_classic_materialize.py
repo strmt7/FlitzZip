@@ -117,8 +117,10 @@ def materialize_classic(root: Path, expected_parent: Path, build: BuildBinding) 
     target_pins = {k: BodyPin(len(v), sha(v)) for k, v in bodies.items()}
     for name, role in INPUTS.items():
         need(target_pins[role] == pins[name], "CLASSIC_INPUT_BINDING")
-    need(target_pins["licenses/LICENSES/AGPL-3.0-historical-root.txt"] == pins["root-license.bin"],
-         "CLASSIC_INPUT_BINDING")
+    need(
+        target_pins["licenses/LICENSES/AGPL-3.0-historical-root.txt"] == pins["root-license.bin"],
+        "CLASSIC_INPUT_BINDING",
+    )
     observed = observe_classic_private_payload(
         plan, graph, build, bodies, target_pins, source_inputs["zstd-header.bin"]
     )
@@ -165,18 +167,19 @@ def materialize_classic(root: Path, expected_parent: Path, build: BuildBinding) 
 
     def repeat_inputs(expected: set[str]) -> None:
         need(
-            dirsafe(root) == root_mark and dirsafe(expected_parent) == parent_mark
+            dirsafe(root) == root_mark
+            and dirsafe(expected_parent) == parent_mark
             and mark(ordinary(source, True)) == source_mark,
             "CLASSIC_INPUT_REPEAT",
         )
         names_equal(root, expected)
         names_equal(source, set(NAMES) | {PIN_FILE})
         for name, witness in marks.items():
-            need(file_witness(ordinary(source / name, False), "CLASSIC_INPUT_REPEAT") == witness,
-                 "CLASSIC_INPUT_REPEAT")
+            need(
+                file_witness(ordinary(source / name, False), "CLASSIC_INPUT_REPEAT") == witness, "CLASSIC_INPUT_REPEAT"
+            )
         for name, witness in ((PLAN, plan_mark), (GRAPH, graph_mark)):
-            need(file_witness(ordinary(root / name, False), "CLASSIC_INPUT_REPEAT") == witness,
-                 "CLASSIC_INPUT_REPEAT")
+            need(file_witness(ordinary(root / name, False), "CLASSIC_INPUT_REPEAT") == witness, "CLASSIC_INPUT_REPEAT")
 
     # No payload directory/file before graph, three same-build PE bindings,
     # manifest, exact docs, notices, one DLL identity and original logos.

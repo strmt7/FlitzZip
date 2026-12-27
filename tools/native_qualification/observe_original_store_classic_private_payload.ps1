@@ -21,9 +21,9 @@ $ClassicPhysicalSourceRoles = @(
     ,@('resources/store/original-store-classic-candidate-cli.md',2128L,'8114112ceeb951bf1ddb126c96a62dd3cfb3d854084e5f7cdff9212fbff338da')
     ,@('resources/store/original-store-classic-candidate-archive-format-support.md',1832L,'cef0d1b7954ce87185cec7933a74288a643e098e219336153f17863c03feb3e1')
     ,@('resources/store/original-store-classic-candidate-payload-plan.json',4000L,'4ffda300503593b596fec123f642a357e4ea3c283a1c1a759aaa181ab5f25d72')
-    ,@('tools/ci/flitzzip_original_store_classic_private_payload.py',8742L,'58ba74411693bf006f2650e44ef68dd97a938f9f745c61f0adb57084f91e0d8b')
-    ,@('tools/ci/flitzzip_original_store_classic_materialize.py',9162L,'9274cb8fa2ce4ba855b9fd461432d52d3c0d8c9d58ead4c4030e6d264eac0298')
-    ,@('tools/ci/flitzzip_original_store_stage_b_materialize.py',20830L,'2e41d111eb06f680046d33ad2d5c195020da54929ab6cda2c67d75bbeafac830')
+    ,@('tools/ci/flitzzip_original_store_classic_private_payload.py',8795L,'de65cee62f144599e36f798db6e90103e1f753eec063cf86f6010180a4f40e68')
+    ,@('tools/ci/flitzzip_original_store_classic_materialize.py',9184L,'eb948ee1b66c40fa987e0bb8e0c479af0a4b82a177d2a1fc3279922b23cf417b')
+    ,@('tools/ci/flitzzip_original_store_stage_b_materialize.py',20932L,'635aa0b6dd9eaafd7034bf3419c05974161756de8156bfb82d634aee02042c90')
     ,@('tools/flitzzip_msix.py',53996L,'f5700002de58b68c8918987aeed619165f081dd34dc01bfebdaad06976d459f8')
     ,@('tools/ci/flitzzip_original_store_stage_b.py',18829L,'2b3b5042334025925da3ee1e8e8c944379403e863673802eab3e765a31d500c9')
     ,@('tools/ci/flitzzip_original_store_stage_b_producers.py',8247L,'b2c14800f84b11db83b6c33b548770589a7d273199d69a77f020c79187402cf5')
@@ -46,9 +46,9 @@ $ClassicPhysicalInputRoles = @(
     ,@('format-doc.bin','resources/store/original-store-classic-candidate-archive-format-support.md',1832L,'cef0d1b7954ce87185cec7933a74288a643e098e219336153f17863c03feb3e1')
 )
 $ClassicPhysicalCodeRoles = @(
-    ,@('flitzzip_original_store_classic_private_payload.py','tools/ci/flitzzip_original_store_classic_private_payload.py',8742L,'58ba74411693bf006f2650e44ef68dd97a938f9f745c61f0adb57084f91e0d8b')
-    ,@('flitzzip_original_store_classic_materialize.py','tools/ci/flitzzip_original_store_classic_materialize.py',9162L,'9274cb8fa2ce4ba855b9fd461432d52d3c0d8c9d58ead4c4030e6d264eac0298')
-    ,@('flitzzip_original_store_stage_b_materialize.py','tools/ci/flitzzip_original_store_stage_b_materialize.py',20830L,'2e41d111eb06f680046d33ad2d5c195020da54929ab6cda2c67d75bbeafac830')
+    ,@('flitzzip_original_store_classic_private_payload.py','tools/ci/flitzzip_original_store_classic_private_payload.py',8795L,'de65cee62f144599e36f798db6e90103e1f753eec063cf86f6010180a4f40e68')
+    ,@('flitzzip_original_store_classic_materialize.py','tools/ci/flitzzip_original_store_classic_materialize.py',9184L,'eb948ee1b66c40fa987e0bb8e0c479af0a4b82a177d2a1fc3279922b23cf417b')
+    ,@('flitzzip_original_store_stage_b_materialize.py','tools/ci/flitzzip_original_store_stage_b_materialize.py',20932L,'635aa0b6dd9eaafd7034bf3419c05974161756de8156bfb82d634aee02042c90')
     ,@('flitzzip_msix.py','tools/flitzzip_msix.py',53996L,'f5700002de58b68c8918987aeed619165f081dd34dc01bfebdaad06976d459f8')
     ,@('flitzzip_original_store_stage_b.py','tools/ci/flitzzip_original_store_stage_b.py',18829L,'2b3b5042334025925da3ee1e8e8c944379403e863673802eab3e765a31d500c9')
     ,@('flitzzip_original_store_stage_b_producers.py','tools/ci/flitzzip_original_store_stage_b_producers.py',8247L,'b2c14800f84b11db83b6c33b548770589a7d273199d69a77f020c79187402cf5')
@@ -1127,7 +1127,7 @@ sys.path.insert(0, driver)
 sys.argv = [entry, *sys.argv[5:]]
 with open(entry, "rb") as stream:
     data = stream.read(9163)
-need(len(data) == 9162 and hashlib.sha256(data).hexdigest() == "9274cb8fa2ce4ba855b9fd461432d52d3c0d8c9d58ead4c4030e6d264eac0298")
+need(len(data) == 9184 and hashlib.sha256(data).hexdigest() == "eb948ee1b66c40fa987e0bb8e0c479af0a4b82a177d2a1fc3279922b23cf417b")
 exec(compile(data, entry, "exec", dont_inherit=True), {"__name__": "__main__", "__file__": entry, "__package__": None})
 '@
 
