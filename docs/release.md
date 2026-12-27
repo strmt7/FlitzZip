@@ -183,10 +183,14 @@ and observed component versions. An arbitrary preinstalled `hipcc.exe` cannot
 bypass the pinned SDK requirement. The former HIP installer URL/checksum
 repository variables are no longer used.
 
-Before running a hosted release, configure this repository variable:
-
-- `WIX_OSMF_EULA_ID`: repository variable set to `wix7` after the maintainer has
-  accepted the WiX v7 OSMF EULA.
+The historical MSI workflow used `WIX_OSMF_EULA_ID=wix7`. Do not configure this
+variable or accept the WiX binary EULA: the current zero-fee policy does not
+permit a mandatory charge at any revenue level. The [WiX publisher's terms](https://docs.firegiant.com/wix/osmf/)
+can impose a maintenance fee on revenue-generating users. MSI remains blocked;
+acceptance does not qualify it. The selected delivery direction is Microsoft
+Store MSIX, not a publisher-signed MSI or EXE. The Store route remains subject
+to separate application, dependency and certification evidence and must not be
+submitted without explicit maintainer approval.
 
 Do not use GitHub Actions environments for release inputs in this repository:
 environment-gated jobs can create deployment records, and FlitzZip workflows
@@ -306,36 +310,19 @@ changed. Add `docs/releases/<version>.md` before dispatch; the workflow requires
 its first line to match `# FlitzZip <version>` and includes its curated content
 before build-specific verification facts.
 
-## Local MSI Tooling
+## Local MSI Tooling (historical, blocked)
 
-The first WiX installation requires a .NET SDK. The hosted workflow uses SDK
-`8.0.427`. Install the pinned repo-local WiX CLI before local MSI packaging.
-
-```powershell
-tools\install_wix.ps1
-```
-
-That helper installs WiX in a versioned cache under `out\tools`. Packaging
-requires the exact pinned CLI identity and never selects an unrelated global
-installation. The shared runtime helper scopes `PATH`, `WIX` and the extension
-cache to the packaging operation and restores the caller's environment on
-success or failure. Local packaging and hosted qualification use the same
-installer and resolver. They pass the pinned UI assembly to CPack by absolute
-path, preserving its standard UI namespace without versionless extension lookup.
-The [agent operating guide](agent-operating-guide.md#non-negotiable-boundaries)
-records maintainer authorization to accept tooling EULAs needed for FlitzZip
-validation.
-Local MSI packaging uses these values.
-
-```powershell
-Set-Item Env:FLITZZIP_ACCEPT_WIX_OSMF_EULA "wix7"
-```
-
-Then run:
-
-```powershell
-tools\package.ps1 -Configuration Release -CreateMsi
-```
+The retained MSI installer and packaging controls document the historical WiX
+7 build, using .NET SDK 8.0.427 and an exact repo-local CLI and UI extension.
+The shared runtime resolver now calls `Assert-FlitzZipWixZeroFeeAdmission`
+before tool execution. It deliberately refuses the binary route, regardless of
+cached tools, environment variables or EULA acknowledgements. Do not install
+or invoke WiX, set `FLITZZIP_ACCEPT_WIX_OSMF_EULA`, or request `-CreateMsi`.
+Existing source, tests and provenance remain available for independent lawful
+review; they are not current execution instructions. The [agent operating
+guide](agent-operating-guide.md#toolchain-agreements) records the zero-fee rule.
+Microsoft Store MSIX packaging uses an independent toolchain and does not
+require the WiX acknowledgement.
 
 Without `-PackageVersion`, the build and package scripts both use the project
 version in `CMakeLists.txt`. If you built with `-PackageVersion`, pass the same

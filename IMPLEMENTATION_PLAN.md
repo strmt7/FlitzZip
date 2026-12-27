@@ -992,14 +992,14 @@ guides. It checked the ordinary installed manual links and section anchors.
 Release metadata resolved tag `0.8.0` and found no matching remote tag at
 the time of the check. [Corresponding-source contract](docs/release.md#validation) · [Curated beta notes](docs/releases/0.8.0.md) · [Git archive commit identity](https://git-scm.com/docs/git-archive)
 
-The WiX acknowledgement repository variable still needs verification on
-the release account. GitHub returned HTTP 403, `Resource not accessible by
-integration`, to the repository variable read. The candidate workflow
-checks `WIX_OSMF_EULA_ID=wix7` when MSI creation is requested and validates
-the curated notes during metadata resolution, before downloading ROCm.
-The preflight passed with valid MSI inputs and with portable-only inputs.
-It refused a missing WiX acknowledgement, missing notes and a mismatched
-version heading. The Windows workflow contracts and lint also passed.
+Historical MSI rehearsal: GitHub returned HTTP 403, `Resource not accessible by
+integration`, to the WiX acknowledgement variable read. The then-current
+candidate checked `WIX_OSMF_EULA_ID=wix7`, curated notes and the version heading
+before downloading ROCm. Its former successful input preflight is historical,
+not current authorization. The current zero-fee policy supersedes that route:
+do not configure the variable or accept the WiX binary EULA, and do not create
+MSI artifacts. Current Store MSIX qualification is separate and requires no
+WiX acknowledgement.
 [Hosted release inputs](docs/release.md#repository-inputs) · [Workflow contracts](https://github.com/strmt7/FlitzZip/actions/runs/47410169763/job/145311236769)
 
 ### Archive behavior and performance
