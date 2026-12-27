@@ -2,7 +2,7 @@
 # Parent zero is dormant. A separately reviewed exact event must rebind the actual main parent.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$ExpectedParent = '1b80c35ea7e756e4f643bd571615df33285c4ac2'
+$ExpectedParent = '0000000000000000000000000000000000000000'
 
 $ClassicPhysicalSourceRoles = @(
     ,@('resources/licenses/store-candidate-license-notices.json',1715L,'258546f114cdab3edc3a1bbf9cc212514dad60d6f366e76debf59b8d2987fbbf')
@@ -30,7 +30,7 @@ $ClassicPhysicalSourceRoles = @(
     ,@('tools/flitzzip_msix.py',54137L,'378d264c6bc17373636bd28dfa3116774dac23232af03bbd16cdb698e5cecf56')
     ,@('tools/ci/flitzzip_original_store_stage_b.py',18997L,'51d8d985794e897aebdb8b55f5989a27975ff2bbdd71348e160422c651707b8c')
     ,@('tools/ci/flitzzip_original_store_stage_b_producers.py',8247L,'b2c14800f84b11db83b6c33b548770589a7d273199d69a77f020c79187402cf5')
-    ,@('tools/native_qualification/original_store_classic_zstd_source_receipt.ps1',104039L,'c7176e2717477a9256a32a6e121223046d81f2222b2471840c99757e66fec643')
+    ,@('tools/native_qualification/original_store_classic_zstd_source_receipt.ps1',107134L,'280effb3311a817b146dc17d5125066103e4c912ea85230d9bd589f341f488c9')
     ,@('tools/native_qualification/zstd_same_build_source_relation.json',62837L,'f4a1ccbb49d6adf63b393a948a08ee74133969dcd893afbcb40e2a908500be1d')
 )
 $ClassicPhysicalInputRoles = @(
@@ -796,8 +796,8 @@ function Get-CanonicalClassicSource([string]$Path,[string]$Role) {
             canonicalBytes=36392;canonicalSha='c08f20c91230d1fc065cb715718e87264fb175056036e343af690e8f94613716'}
     } elseif ($Role -ceq 'zstd') {
         [ordered]@{path='tools/native_qualification/original_store_classic_zstd_source_receipt.ps1'
-            rawBytes=104039;rawSha='c7176e2717477a9256a32a6e121223046d81f2222b2471840c99757e66fec643'
-            canonicalBytes=102446;canonicalSha='b0273ee9bef9675c2ee8c8b962daa51d3dc553d5ff3373cbecb30f506f8eb7ca'}
+            rawBytes=107134;rawSha='280effb3311a817b146dc17d5125066103e4c912ea85230d9bd589f341f488c9'
+            canonicalBytes=105496;canonicalSha='b443e581c5733a31b6aaca6f42305196585450474005a71b047da0365657ad3e'}
     } else { throw 'CLASSIC_SOURCE_ROLE' }
     $fixed=Get-FullPath $Path
     Assert-MetadataGate (Test-StockPath $fixed (Join-Path $Repo $pin.path))
@@ -844,14 +844,15 @@ function Get-CanonicalClassicSource([string]$Path,[string]$Role) {
                     'Test-ZstdNoticePresence', 'Get-ZstdPatchedSourceReceipt',
                     'Get-ZstdGraphCompileReceipt', 'Read-ZstdTrackingText', 'Get-ZstdTrackingPathCode',
                     'Get-ZstdExtendedObjectAlias', 'Write-ZstdTrackingPathHold', 'Convert-ZstdTrackingGroup',
-                    'Get-ZstdTargetTracking', 'Get-ZstdExpectedObjectRow', 'Get-ZstdTargetProject',
+                    'Convert-ZstdTrackingMemberGroup', 'Get-ZstdTargetTracking', 'Get-ZstdExpectedObjectRow',
+                    'Get-ZstdTargetProject',
                     'Test-ZstdWithinPath', 'Test-ZstdCompileTracking', 'Test-ZstdLinkTracking',
                     'Get-ZstdObjectReceipt', 'Get-ZstdEvidenceDigest', 'Get-ZstdBuildTrackingReceipt',
                     'Get-ZstdStagedReceipt','Test-ZstdSyntheticRelation'
                 )
                 $declared=@($program.EndBlock.Statements)
                 Assert-MetadataGate ($null -eq $program.BeginBlock -and $null -eq $program.ProcessBlock -and
-                    $null -eq $program.DynamicParamBlock -and $declared.Count -eq $expected.Count -and $expected.Count -eq 29)
+                    $null -eq $program.DynamicParamBlock -and $declared.Count -eq $expected.Count -and $expected.Count -eq 30)
                 for ($i=0; $i -lt $expected.Count; ++$i) {
                     Assert-MetadataGate ($declared[$i] -is [Management.Automation.Language.FunctionDefinitionAst] -and
                         $declared[$i].Name -ceq $expected[$i])

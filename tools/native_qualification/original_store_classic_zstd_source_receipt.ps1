@@ -782,7 +782,13 @@ function Convert-ZstdTrackingGroup([string]$Text,[int]$Kind=-1,[int]$Member=-1,$
                 $accepted=$false;$alias=$null
                 $acceptedBefore=if ($null -ne $AliasCount -and $AliasCount.Length -eq 1) {$AliasCount[0]} else {-1}
                 try {
-                    $alias=Get-ZstdExtendedObjectAlias $line $Kind $Member -1 $acceptedBefore $current $Expected
+                    try {
+                        $alias=Get-ZstdExtendedObjectAlias $line $Kind $Member -1 $acceptedBefore $current $Expected
+                    } catch {
+                        Write-Information -InformationAction Continue -MessageData (
+                            'FLITZ_STORE_CLASSIC_ZSTD_TRACKING_ALIAS_INTERNAL HOLD phase=CLASSIFY class=INTERNAL_EXCEPTION body_relay=0')
+                        throw
+                    }
                     if ($null -ne $alias.value -and $acceptedBefore -ge 0 -and $acceptedBefore -lt 40) {
                         $current.rows.Add($alias.value)
                         $AliasCount[0]=$acceptedBefore+1;$accepted=$true
@@ -800,6 +806,24 @@ function Convert-ZstdTrackingGroup([string]$Text,[int]$Kind=-1,[int]$Member=-1,$
     Assert-ZstdRelationGate ($groups.Count -gt 0 -and $null -ne $current -and
         $current.rows.Count -gt 0) '_ZSTD_TRACKING_EMPTY_GROUP'
     return ,$groups.ToArray()
+}
+
+function Convert-ZstdTrackingMemberGroup([string]$Text,[int]$Kind,[int]$Member,[string]$MemberRole,
+                                         $ExpectedMap,[int[]]$AliasCount) {
+    # Fixed production member handoff. A log filename cannot replace the
+    # independently constructed expected map: PowerShell names ignore case.
+    $names=@('CL.read','CL.write','rc.read','rc.write','link.read','link.write')
+    Assert-ZstdRelationGate ($Kind -ge 0 -and $Kind -lt $names.Count -and $Member -ge 1 -and $Member -le 16 -and
+        $MemberRole -ceq ($names[$Kind]+'.'+$Member+'.tlog')) '_ZSTD_TRACKING_MEMBER_JOIN'
+    Assert-ZstdRelationGate ($ExpectedMap -is [Collections.Specialized.OrderedDictionary] -and
+        $ExpectedMap.Contains('sources') -and $ExpectedMap.Contains('objects') -and
+        $ExpectedMap.sources -is [Collections.Generic.Dictionary[string,object]] -and
+        $ExpectedMap.objects -is [Collections.Generic.Dictionary[string,object]] -and
+        $ExpectedMap.sources.Count -eq 41 -and $ExpectedMap.objects.Count -eq 41 -and
+        $null -ne $AliasCount -and $AliasCount.Length -eq 1 -and
+        $AliasCount[0] -ge 0 -and $AliasCount[0] -le 40) '_ZSTD_TRACKING_EXPECTED_MAP'
+    $part=Convert-ZstdTrackingGroup $Text $Kind $Member $ExpectedMap $AliasCount
+    return ,$part
 }
 
 function Get-ZstdTargetTracking([string]$Build,$Expected) {
@@ -837,15 +861,15 @@ function Get-ZstdTargetTracking([string]$Build,$Expected) {
         Assert-ZstdRelationGate ($members.Count -gt 0 -and $members.Count -le 16 -and
             $related.Count -eq $members.Count) '_ZSTD_TRACKING_KIND'
         for ($number=1; $number -le $members.Count; ++$number) {
-            $expected=$name+'.'+$number+'.tlog'
-            $member=@($members | Where-Object { $_ -ieq $expected })
+            $expectedMember=$name+'.'+$number+'.tlog'
+            $member=@($members | Where-Object { $_ -ieq $expectedMember })
             Assert-ZstdRelationGate ($member.Count -eq 1 -and $total -lt 33554432L) '_ZSTD_TRACKING_NUMBER'
             $role=Read-ZstdTrackingText (Join-Path $root $member[0]) ([Math]::Min(8388608L,33554432L-$total))
             $total+=$role.bytes
-            $part=Convert-ZstdTrackingGroup $role.content $kindOrdinal $number $Expected $aliasCount
+            $part=Convert-ZstdTrackingMemberGroup $role.content $kindOrdinal $number $expectedMember $Expected $aliasCount
             Assert-ZstdRelationGate ($aggregate.Count+$part.Count -le 256) '_ZSTD_TRACKING_GROUP_CAP'
             foreach ($group in $part) { $aggregate.Add($group) }
-            $pins.Add([ordered]@{role=$expected;bytes=$role.bytes;sha256=$role.sha256;mark=$role.mark})
+            $pins.Add([ordered]@{role=$expectedMember;bytes=$role.bytes;sha256=$role.sha256;mark=$role.mark})
         }
         $groups[$name]=$aggregate.ToArray()
     }
@@ -1566,6 +1590,27 @@ function Test-ZstdSyntheticRelation {
         roots=$first.roots;rows=@($extended)})) 1 1 $expected $counts
     Assert-ZstdRelationGate ($expanded.Count -eq 1 -and $expanded[0].rows.Count -eq 1 -and
         $expanded[0].rows[0] -ceq $firstObject -and $counts[0] -eq 1) '_ZSTD_TRACKING_ALIAS_PURE'
+    # Exercise the production member handoff, not only the parser itself.
+    $memberRole='CL.write.1.tlog'
+    [int[]]$memberCounts=@(0)
+    $memberWire=Convert-ZstdSyntheticTracking @([ordered]@{roots=$first.roots;rows=@($extended)})
+    $joinedMember=Convert-ZstdTrackingMemberGroup $memberWire 1 1 $memberRole $expected $memberCounts
+    Assert-ZstdRelationGate ($joinedMember.Count -eq 1 -and $joinedMember[0].rows.Count -eq 1 -and
+        $joinedMember[0].rows[0] -ceq $firstObject -and $memberCounts[0] -eq 1) '_ZSTD_TRACKING_MEMBER_PURE'
+    $memberCases=@(
+        ,@($memberRole,$memberRole,'_ZSTD_TRACKING_EXPECTED_MAP')
+        ,@($memberRole,([ordered]@{objects=$expected.objects}),'_ZSTD_TRACKING_EXPECTED_MAP')
+        ,@('CL.read.1.tlog',$expected,'_ZSTD_TRACKING_MEMBER_JOIN')
+    )
+    foreach ($memberCase in $memberCases) {
+        [int[]]$badCounts=@(0);$memberCause=''
+        try {
+            $null=Convert-ZstdTrackingMemberGroup $memberWire 1 1 $memberCase[0] $memberCase[1] $badCounts
+        } catch { $memberCause=$_.Exception.Message }
+        Assert-ZstdRelationGate ($memberCause -ceq $memberCase[2] -and $badCounts[0] -eq 0) '_ZSTD_TRACKING_MEMBER_PURE'
+    }
+    Write-Information -InformationAction Continue -MessageData (
+        'FLITZ_STORE_CLASSIC_ZSTD_TRACKING_MEMBER_PURE positive=1 refused=3 expected_map=1 process=0 body_relay=0')
     $aliasCases=@(
         ,@($extended,0,1,-1,0,$first,'EXTENDED_DOS',0,0,0)
         ,@($extended,1,1,0,0,$first,'EXTENDED_DOS',0,0,0)
