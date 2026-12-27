@@ -84,8 +84,8 @@ function Convert-ZstdFixedRcNoticeText([string]$Text,$Transport) {
 
 function Get-ZstdExpectedSourceSet([string]$Repo) {
     $declared = Read-ZstdRelationText (Join-Path $Repo 'tools/native_qualification/zstd_same_build_source_relation.json') `
-        @{bytes=61406;sha256='c8c6c37d789eb14a9a0744a89e3df014169d2bb713e08dc274bfafdc05ff3b7e'} `
-        @{bytes=62837;sha256='3ca905f7a1208531a0d5cef4f66d06a100f948b036a0a01b10987d87beb55bda'}
+        @{bytes=61406;sha256='e8a71eefaba0dc30a02e065e1c41231c49e819594ee73bc6b63b0a75edd47232'} `
+        @{bytes=62837;sha256='3e31e13414ef9475d81b936080315d0c3d1c49f3b00b6c4eb69c29c6242d63b2'}
     $model = ConvertFrom-Json -AsHashtable -Depth 32 -InputObject $declared.text
     Assert-ZstdRelationGate ($model.schema -ceq 'flitzzip-zstd-same-build-source-relation/1' -and
         $model.source.projectSourceLF.Count -eq 63 -and $model.source.projectBytes -eq 415639 -and
@@ -1047,6 +1047,29 @@ function Get-ZstdLinkInputCode([string]$Extension,[int]$ExternalCount,[bool]$Alr
     return [ordered]@{extension=$label;mask=$mask;region=$region;objectLike=[int]($label -cin @('OBJ','RES'))}
 }
 
+function Get-ZstdLinkInputDetail([string]$Extension,[string]$Path) {
+    # Diagnostic-only exact ASCII suffix and lexical stock-root labels.
+    # Neither a root label nor a suffix establishes external input authority.
+    $suffix='NONCANONICAL'
+    if ($Extension -ceq '') {$suffix='NOEXT'}
+    elseif ($Extension -cmatch '\A\.[A-Za-z0-9_+-]{1,16}\z') {$suffix=$Extension}
+    $label='OTHER'
+    $roots=@(
+        ,@('MSVC_PINNED_VERSION','C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025')
+        ,@('VS_INSTANCE','C:\Program Files\Microsoft Visual Studio\18\Enterprise')
+        ,@('SDK26100_BIN','C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0')
+        ,@('SDK26100_LIB','C:\Program Files (x86)\Windows Kits\10\Lib\10.0.26100.0')
+        ,@('SDK26100_INCLUDE','C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0')
+        ,@('WINDOWS_KIT','C:\Program Files (x86)\Windows Kits\10')
+        ,@('SYSTEM32','C:\Windows\System32')
+        ,@('WINDOWS','C:\Windows')
+    )
+    foreach ($entry in $roots) {
+        if (Test-ZstdWithinPath $Path $entry[1]) {$label=$entry[0];break}
+    }
+    return [ordered]@{suffix=$suffix;stockRoot=$label}
+}
+
 function Test-ZstdLinkTracking($Groups,$Expected,[string]$Build,[bool]$Write,[bool]$Diagnostic=$false) {
     # The tracking set is not a loader, static-library-member or symbol proof.
     # No path derived from these groups is opened. Object paths are matched
@@ -1083,14 +1106,20 @@ function Test-ZstdLinkTracking($Groups,$Expected,[string]$Build,[bool]$Write,[bo
                         $code=Get-ZstdLinkInputCode ([IO.Path]::GetExtension($path)) $external.Count $duplicate `
                             (Test-ZstdWithinPath $path $Build) (Test-ZstdWithinPath $path $Expected.sourceRoot) `
                             (Test-ZstdWithinPath $path $Expected.objectRoot)
+                        $detail=Get-ZstdLinkInputDetail ([IO.Path]::GetExtension($path)) $path
                         if ($rowOrdinal -ge 0 -and $rowOrdinal -lt 16384 -and $external.Count -ge 0 -and
                             $external.Count -le 8192 -and $code.mask -ge 1 -and $code.mask -le 3 -and
                             $code.region -ge 0 -and $code.region -le 7 -and $code.objectLike -in @(0,1) -and
                             $code.extension -cin @('LIB','EXP','DLL','PDB','MANIFEST','RSP','OBJ','RES','DEF','TXT',
-                                'JSON','EXE','ILK','TLOG','H','C','CPP','RC','XML','BIN','NOEXT','OTHER')) {
+                                'JSON','EXE','ILK','TLOG','H','C','CPP','RC','XML','BIN','NOEXT','OTHER') -and
+                            ($detail.suffix -cin @('NOEXT','NONCANONICAL') -or
+                                $detail.suffix -cmatch '\A\.[A-Za-z0-9_+-]{1,16}\z') -and
+                            $detail.stockRoot -cin @('MSVC_PINNED_VERSION','VS_INSTANCE','SDK26100_BIN',
+                                'SDK26100_LIB','SDK26100_INCLUDE','WINDOWS_KIT','SYSTEM32','WINDOWS','OTHER')) {
                             Write-Information -InformationAction Continue -MessageData (
-                                'FLITZ_STORE_CLASSIC_ZSTD_LINK_INPUT HOLD row={0} extension={1} mask={2} region={3} object_like={4} external_count={5} duplicate={6} body_relay=0' -f
-                                $rowOrdinal,$code.extension,$code.mask,$code.region,$code.objectLike,$external.Count,[int]$duplicate)
+                                'FLITZ_STORE_CLASSIC_ZSTD_LINK_INPUT HOLD row={0} extension={1} mask={2} region={3} object_like={4} external_count={5} duplicate={6} suffix={7} stock_root={8} body_relay=0' -f
+                                $rowOrdinal,$code.extension,$code.mask,$code.region,$code.objectLike,$external.Count,`
+                                [int]$duplicate,$detail.suffix,$detail.stockRoot)
                         }
                     } catch {
                         Write-Information -InformationAction Continue -MessageData (
@@ -1469,6 +1498,40 @@ function Test-ZstdSyntheticRelation {
     Assert-ZstdRelationGate ($linkInputClear -eq 7 -and $linkInputHeld -eq 7) '_ZSTD_TRACKING_LINK_INPUT_PURE'
     Write-Information -InformationAction Continue -MessageData (
         'FLITZ_STORE_CLASSIC_ZSTD_LINK_INPUT_DIAGNOSTIC_PURE clear=7 held=7 body_relay=0 process=0')
+    # Exact suffix grammar and lexical root boundary, with no path IO.
+    $detailCases=@(
+        ,@('.natvis','C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025\bin\fixture.natvis','.natvis','MSVC_PINNED_VERSION')
+        ,@('.A+_-0','c:\program files\microsoft visual studio\18\enterprise\fixture.A+_-0','.A+_-0','VS_INSTANCE')
+        ,@('.1234567890123456','C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\fixture.bin','.1234567890123456','SDK26100_BIN')
+        ,@('.LIB','C:\Program Files (x86)\Windows Kits\10\Lib\10.0.26100.0\um\x64\fixture.lib','.LIB','SDK26100_LIB')
+        ,@('.h','C:\Program Files (x86)\Windows Kits\10\Include\10.0.26100.0\fixture.h','.h','SDK26100_INCLUDE')
+        ,@('.foo','C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0x\fixture.foo','.foo','WINDOWS_KIT')
+        ,@('.dll','C:\Windows\System32\fixture.dll','.dll','SYSTEM32')
+        ,@('.dll','C:\Windows\System32x\fixture.dll','.dll','WINDOWS')
+        ,@('.dll','C:\Windowsx\System32\fixture.dll','.dll','OTHER')
+        ,@('','C:\fixture\empty','NOEXT','OTHER')
+        ,@('.12345678901234567','C:\fixture\oversize','NONCANONICAL','OTHER')
+        ,@('.x/y','C:\fixture\slash','NONCANONICAL','OTHER')
+        ,@('.x\y','C:\fixture\backslash','NONCANONICAL','OTHER')
+        ,@('.x y','C:\fixture\space','NONCANONICAL','OTHER')
+        ,@('.x.y','C:\fixture\dot','NONCANONICAL','OTHER')
+        ,@('.','C:\fixture\dot','NONCANONICAL','OTHER')
+        ,@(('.'+[char]0x03b1),'C:\fixture\nonascii','NONCANONICAL','OTHER')
+        ,@('.x','C:\Program Files\Microsoft Visual Studio\18\Enterprisex\fixture.x','.x','OTHER')
+        ,@('.x','C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Tools\MSVC\14.52.37025x\fixture.x','.x','VS_INSTANCE')
+        ,@('.x','C:\Program Files (x86)\Windows Kits\10x\fixture.x','.x','OTHER')
+    )
+    $suffixExact=0;$suffixHeld=0;$suffixEmpty=0
+    foreach ($case in $detailCases) {
+        $detail=Get-ZstdLinkInputDetail $case[0] $case[1]
+        Assert-ZstdRelationGate ($detail.suffix -ceq $case[2] -and $detail.stockRoot -ceq $case[3]) '_ZSTD_TRACKING_LINK_INPUT_DETAIL_PURE'
+        if ($detail.suffix -ceq 'NONCANONICAL') {++$suffixHeld}
+        elseif ($detail.suffix -ceq 'NOEXT') {++$suffixEmpty}
+        else {++$suffixExact}
+    }
+    Assert-ZstdRelationGate ($suffixExact -eq 12 -and $suffixHeld -eq 7 -and $suffixEmpty -eq 1) '_ZSTD_TRACKING_LINK_INPUT_DETAIL_PURE'
+    Write-Information -InformationAction Continue -MessageData (
+        'FLITZ_STORE_CLASSIC_ZSTD_LINK_INPUT_DETAIL_PURE exact=12 held=7 empty=1 lexical=1 body_relay=0 process=0')
     # Four File API compile relation refusals.
     $broken=Copy-ZstdSyntheticValue $target
     $broken.sources[1].path=$broken.sources[0].path

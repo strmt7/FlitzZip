@@ -2,7 +2,7 @@
 # Parent zero is dormant. A separately reviewed exact event must rebind the actual main parent.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$ExpectedParent = '4755fb06a739cfff732089066fb127650f1b43c8'
+$ExpectedParent = '0000000000000000000000000000000000000000'
 
 $ClassicPhysicalSourceRoles = @(
     ,@('resources/licenses/store-candidate-license-notices.json',1715L,'258546f114cdab3edc3a1bbf9cc212514dad60d6f366e76debf59b8d2987fbbf')
@@ -30,8 +30,8 @@ $ClassicPhysicalSourceRoles = @(
     ,@('tools/flitzzip_msix.py',54137L,'378d264c6bc17373636bd28dfa3116774dac23232af03bbd16cdb698e5cecf56')
     ,@('tools/ci/flitzzip_original_store_stage_b.py',18997L,'51d8d985794e897aebdb8b55f5989a27975ff2bbdd71348e160422c651707b8c')
     ,@('tools/ci/flitzzip_original_store_stage_b_producers.py',8247L,'b2c14800f84b11db83b6c33b548770589a7d273199d69a77f020c79187402cf5')
-    ,@('tools/native_qualification/original_store_classic_zstd_source_receipt.ps1',111933L,'b8941cc020b9efa99665336a08a715593a2a6ca35ee972584e9757c379d63549')
-    ,@('tools/native_qualification/zstd_same_build_source_relation.json',62837L,'3ca905f7a1208531a0d5cef4f66d06a100f948b036a0a01b10987d87beb55bda')
+    ,@('tools/native_qualification/original_store_classic_zstd_source_receipt.ps1',116405L,'3f3d61362ecba1d4a3ff323a52b3ab9a4c5ff88716b9e1675d2646c46fc518cb')
+    ,@('tools/native_qualification/zstd_same_build_source_relation.json',62837L,'3e31e13414ef9475d81b936080315d0c3d1c49f3b00b6c4eb69c29c6242d63b2')
 )
 $ClassicPhysicalInputRoles = @(
     ,@('catalog.bin','resources/licenses/store-candidate-license-notices.json',1715L,'258546f114cdab3edc3a1bbf9cc212514dad60d6f366e76debf59b8d2987fbbf')
@@ -796,8 +796,8 @@ function Get-CanonicalClassicSource([string]$Path,[string]$Role) {
             canonicalBytes=36392;canonicalSha='c08f20c91230d1fc065cb715718e87264fb175056036e343af690e8f94613716'}
     } elseif ($Role -ceq 'zstd') {
         [ordered]@{path='tools/native_qualification/original_store_classic_zstd_source_receipt.ps1'
-            rawBytes=111933;rawSha='b8941cc020b9efa99665336a08a715593a2a6ca35ee972584e9757c379d63549'
-            canonicalBytes=110222;canonicalSha='2a4c2bc1df3c1975bca22b929d92f78266b706c958d0725105a80143b164a616'}
+            rawBytes=116405;rawSha='3f3d61362ecba1d4a3ff323a52b3ab9a4c5ff88716b9e1675d2646c46fc518cb'
+            canonicalBytes=114631;canonicalSha='e9ebaadd6df0bf849348f729d8164a06326cac7970c18b382f6e3459ba715f17'}
     } else { throw 'CLASSIC_SOURCE_ROLE' }
     $fixed=Get-FullPath $Path
     Assert-MetadataGate (Test-StockPath $fixed (Join-Path $Repo $pin.path))
@@ -846,13 +846,13 @@ function Get-CanonicalClassicSource([string]$Path,[string]$Role) {
                     'Get-ZstdExtendedObjectAlias', 'Write-ZstdTrackingPathHold', 'Convert-ZstdTrackingGroup',
                     'Convert-ZstdTrackingMemberGroup', 'Get-ZstdTargetTracking', 'Get-ZstdExpectedObjectRow',
                     'Get-ZstdTargetProject',
-                    'Test-ZstdWithinPath', 'Test-ZstdCompileTracking', 'Get-ZstdLinkInputCode', 'Test-ZstdLinkTracking',
+                    'Test-ZstdWithinPath', 'Test-ZstdCompileTracking', 'Get-ZstdLinkInputCode', 'Get-ZstdLinkInputDetail', 'Test-ZstdLinkTracking',
                     'Get-ZstdObjectReceipt', 'Get-ZstdEvidenceDigest', 'Get-ZstdBuildTrackingReceipt',
                     'Get-ZstdStagedReceipt','Test-ZstdSyntheticRelation'
                 )
                 $declared=@($program.EndBlock.Statements)
                 Assert-MetadataGate ($null -eq $program.BeginBlock -and $null -eq $program.ProcessBlock -and
-                    $null -eq $program.DynamicParamBlock -and $declared.Count -eq $expected.Count -and $expected.Count -eq 31)
+                    $null -eq $program.DynamicParamBlock -and $declared.Count -eq $expected.Count -and $expected.Count -eq 32)
                 for ($i=0; $i -lt $expected.Count; ++$i) {
                     Assert-MetadataGate ($declared[$i] -is [Management.Automation.Language.FunctionDefinitionAst] -and
                         $declared[$i].Name -ceq $expected[$i])

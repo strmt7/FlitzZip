@@ -56,62 +56,23 @@ _SOURCE_URL = (
     "4aab8f72eca4f715599a29e8577c2b184a5da41dc5c9878930dcda1c8094/crawl4ai-0.9.7.tar.gz"
 )
 _SOURCE_PIN = (623274, "ed392f4e3295b9f966d1b1e64a6d71b576c40fa2efd25d535c71ef417347714d")
-_SOURCE_WORKER = """import hashlib
-import sys
-import urllib.error
-import urllib.request
-
-SOURCE_URL = (
-    "https://files.pythonhosted.org/packages/85/1f/"
-    "4aab8f72eca4f715599a29e8577c2b184a5da41dc5c9878930dcda1c8094/crawl4ai-0.9.7.tar.gz"
-)
-SOURCE_PIN = (623274, "ed392f4e3295b9f966d1b1e64a6d71b576c40fa2efd25d535c71ef417347714d")
+_SOURCE_WORKER_FILE = ROOT / "tools" / "crawl4ai_097_source_worker.py"
+_SOURCE_WORKER_PIN = (2302, "29f09fa60668aded70be8b06298d046de7c30f4fc3b3bf5083a627dc999fd233")
 
 
-class RejectRedirects(urllib.request.HTTPRedirectHandler):
-    def http_error_302(self, req, fp, code, msg, headers):
-        # Never inspect Location or dispatch a successor, even for malformed headers.
-        fp.close()
-        raise ValueError("Crawl4AI source redirect refused")
-
-    http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
-
-
-def transfer(url, expected, sink):
-    request = urllib.request.Request(url, headers={"Accept": "application/octet-stream"})
-    transport = urllib.request.build_opener(urllib.request.ProxyHandler({}), RejectRedirects())
-    try:
-        response = transport.open(request, timeout=60)
-    except urllib.error.HTTPError as error:
-        # Nonredirect error responses are still owned streams.
-        error.close()
-        raise ValueError("Crawl4AI source HTTP response refused") from None
-    with response:
-        if response.status != 200 or response.url != url:
-            raise ValueError("Crawl4AI source response differs from the pinned endpoint")
-        remaining = expected[0]
-        digest = hashlib.sha256()
-        while chunk := response.read1(min(65536, remaining + 1)):
-            remaining -= len(chunk)
-            if remaining < 0:
-                raise ValueError("Crawl4AI source download exceeds pinned length")
-            digest.update(chunk)
-            if sink.write(chunk) != len(chunk):
-                raise ValueError("Crawl4AI source write incomplete")
-        if remaining != 0 or digest.hexdigest() != expected[1]:
-            raise ValueError("Crawl4AI source download differs from pinned extent or digest")
-    sink.flush()
-
-
-if __name__ == "__main__":
-    try:
-        if len(sys.argv) != 1:
-            raise ValueError("Unexpected source worker arguments")
-        transfer(SOURCE_URL, SOURCE_PIN, sys.stdout.buffer)
-    except BaseException:
-        # The parent admits only natural zero; never emit server/exception details.
-        raise SystemExit(78) from None
-"""
+def _source_worker_text() -> str:
+    """Read the exact importable first-party worker before creating a child."""
+    raw = qualified.stable_exact(_SOURCE_WORKER_FILE, _SOURCE_WORKER_PIN)
+    if (
+        type(raw) is not bytes
+        or len(raw) != _SOURCE_WORKER_PIN[0]
+        or hashlib.sha256(raw).hexdigest() != _SOURCE_WORKER_PIN[1]
+        or b"\r" in raw
+        or b"\0" in raw
+        or not raw.endswith(b"\n")
+    ):
+        raise ValueError("Crawl4AI source worker body differs from its fixed pin")
+    return raw.decode("ascii")
 
 
 class _SourceRetirementUnknown(ValueError):
@@ -265,6 +226,7 @@ def _download_source(stage, url, expected):
     if sys.implementation.name != "cpython" or sys.version_info[:2] not in ((3, 13), (3, 14)):
         raise ValueError("Crawl4AI source worker interpreter unqualified")
     platform = _source_platform()
+    worker_text = _source_worker_text()
     python = Path(sys.executable).resolve(strict=True)
     env = {}
     if os.name == "nt":
@@ -274,7 +236,7 @@ def _download_source(stage, url, expected):
     deadline = time.monotonic() + 60.0
     try:
         process = subprocess.Popen(
-            [str(python), "-I", "-B", "-S", "-c", _SOURCE_WORKER],
+            [str(python), "-I", "-B", "-S", "-c", worker_text],
             stdin=subprocess.DEVNULL,
             stdout=stage,
             stderr=subprocess.DEVNULL,

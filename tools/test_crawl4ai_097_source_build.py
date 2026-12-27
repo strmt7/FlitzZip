@@ -20,15 +20,11 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from tools import crawl4ai_097_source_build as build
+from tools import crawl4ai_097_source_worker as worker
 from tools import crawl4ai_tool
 
 
 class ExactCandidateCacheTests(unittest.TestCase):
-    def worker(self) -> dict:
-        namespace = {"__name__": "synthetic_source_worker"}
-        exec(compile(build._SOURCE_WORKER, "<original-source-worker>", "exec"), namespace)
-        return namespace
-
     def wheel(self, home: Path) -> Path:
         return home / ("crawl4ai-wheel-" + "a" * 16) / build.qualified.WHEEL_NAME
 
@@ -95,16 +91,15 @@ class ExactCandidateCacheTests(unittest.TestCase):
                             existing.write(_foreign)
                     return _link(source, target, follow_symlinks=follow_symlinks)
 
-                worker = self.worker()
                 with (
                     patch.object(build, "recipe", return_value=data),
                     patch.object(build.qualified, "PUBLISHER", expected),
                     patch.object(crawl4ai_tool, "installation_lock", side_effect=owned_lock),
-                    patch.object(worker["urllib"].request, "build_opener") as network,
+                    patch.object(worker.urllib.request, "build_opener") as network,
                     patch.object(
                         build,
                         "_download_source",
-                        side_effect=lambda sink, url, pin, _worker=worker: _worker["transfer"](url, pin, sink),
+                        side_effect=lambda sink, url, pin, _worker=worker: _worker.transfer(url, pin, sink),
                     ),
                     patch.object(build.os, "link", side_effect=publish) as link,
                 ):
@@ -126,9 +121,9 @@ class ExactCandidateCacheTests(unittest.TestCase):
                         self.assertFalse(destination.exists())
                         link.assert_not_called()
                     network.assert_called_once()
-                    self.assertIsInstance(network.call_args.args[0], worker["urllib"].request.ProxyHandler)
+                    self.assertIsInstance(network.call_args.args[0], worker.urllib.request.ProxyHandler)
                     self.assertEqual(network.call_args.args[0].proxies, {})
-                    self.assertIsInstance(network.call_args.args[1], worker["RejectRedirects"])
+                    self.assertIsInstance(network.call_args.args[1], worker.RejectRedirects)
                     transport.open.assert_called_once()
                     request = transport.open.call_args.args[0]
                     self.assertEqual(request.full_url, data["source_url"])
@@ -136,8 +131,7 @@ class ExactCandidateCacheTests(unittest.TestCase):
                     self.assertEqual(list(destination.parent.glob("*.part")), [])
 
     def test_redirect_handler_closes_response_before_refusing(self):
-        worker = self.worker()
-        handler = worker["RejectRedirects"]()
+        handler = worker.RejectRedirects()
         for code in (301, 302, 303, 307, 308):
             for headers in ({}, {"Location": "file:///refused"}, {"Location": "https://example.invalid/other"}):
                 with self.subTest(code=code, headers=headers):
@@ -147,23 +141,48 @@ class ExactCandidateCacheTests(unittest.TestCase):
                     response.close.assert_called_once_with()
 
     def test_nonredirect_error_response_closes_and_proxy_disabled(self):
-        worker = self.worker()
-        self.assertEqual((worker["SOURCE_URL"], worker["SOURCE_PIN"]), (build._SOURCE_URL, build._SOURCE_PIN))
+        self.assertEqual((worker.SOURCE_URL, worker.SOURCE_PIN), (build._SOURCE_URL, build._SOURCE_PIN))
         response = io.BytesIO(b"private synthetic error")
         error = urllib.error.HTTPError("https://example.invalid/", 404, "error", {}, response)
         with (
-            patch.object(worker["urllib"].request, "build_opener") as network,
+            patch.object(worker.urllib.request, "build_opener") as network,
             patch.object(error, "close", wraps=error.close) as close,
         ):
             network.return_value.open.side_effect = error
             sink = io.BytesIO()
             with self.assertRaisesRegex(ValueError, "source HTTP response refused"):
-                worker["transfer"]("https://example.invalid/", (0, "0" * 64), sink)
+                worker.transfer("https://example.invalid/", (0, "0" * 64), sink)
             close.assert_called_once_with()
             self.assertTrue(response.closed)
             self.assertEqual(sink.getvalue(), b"")
             self.assertEqual(network.call_args.args[0].proxies, {})
             network.return_value.open.assert_called_once()
+
+    def test_exact_worker_source_body_before_child_creation(self):
+        actual = build._source_worker_text().encode("ascii")
+        self.assertEqual((len(actual), hashlib.sha256(actual).hexdigest()), build._SOURCE_WORKER_PIN)
+        self.assertEqual(Path(worker.__file__).resolve(), build._SOURCE_WORKER_FILE)
+        self.assertEqual((worker.SOURCE_URL, worker.SOURCE_PIN), (build._SOURCE_URL, build._SOURCE_PIN))
+        stage = Mock(name="exclusive_stage")
+        with (
+            patch.object(build, "_source_platform", return_value="windows"),
+            patch.object(build.subprocess, "Popen") as start,
+        ):
+            for changed in (actual[:-1], actual + b"x", b"x" + actual[1:], bytearray(actual)):
+                with (
+                    self.subTest(kind=type(changed).__name__, extent=len(changed)),
+                    patch.object(build.qualified, "stable_exact", return_value=changed) as held,
+                    self.assertRaisesRegex(ValueError, "worker body differs"),
+                ):
+                    build._download_source(stage, build._SOURCE_URL, build._SOURCE_PIN)
+                held.assert_called_once_with(build._SOURCE_WORKER_FILE, build._SOURCE_WORKER_PIN)
+            with (
+                patch.object(build.qualified, "stable_exact", side_effect=OSError("synthetic read refusal")) as held,
+                self.assertRaises(OSError),
+            ):
+                build._download_source(stage, build._SOURCE_URL, build._SOURCE_PIN)
+            held.assert_called_once_with(build._SOURCE_WORKER_FILE, build._SOURCE_WORKER_PIN)
+            start.assert_not_called()
 
     def test_windows_direct_worker_natural_timeout_and_unknown_retirement(self):
         with tempfile.TemporaryDirectory() as owned:
@@ -215,7 +234,9 @@ class ExactCandidateCacheTests(unittest.TestCase):
                             with self.assertRaises(error_type):
                                 build._download_source(stage, build._SOURCE_URL, build._SOURCE_PIN)
                         start.assert_called_once()
-                        self.assertEqual(start.call_args.args[0][1:], ["-I", "-B", "-S", "-c", build._SOURCE_WORKER])
+                        self.assertEqual(
+                            start.call_args.args[0][1:], ["-I", "-B", "-S", "-c", build._source_worker_text()]
+                        )
                         self.assertIs(start.call_args.kwargs["stdout"], stage)
                         self.assertEqual(start.call_args.kwargs["stdin"], subprocess.DEVNULL)
                         self.assertEqual(start.call_args.kwargs["stderr"], subprocess.DEVNULL)
