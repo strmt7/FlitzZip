@@ -1,0 +1,54 @@
+{
+  "notices": [
+    {
+      "title": "FlitzZip",
+      "group": "FlitzZip",
+      "source": "LICENSE"
+    },
+    {
+      "title": "miniz 3.1.2",
+      "group": "Other",
+      "source": "third_party/miniz/LICENSE"
+    },
+    {
+      "title": "miniz component notices",
+      "group": "Other",
+      "source": "third_party/miniz/COMPONENT-NOTICES.txt"
+    },
+    {
+      "title": "bzip2 1.0.8",
+      "group": "Other",
+      "source": "third_party/bzip2/LICENSE"
+    },
+    {
+      "title": "XZ Embedded",
+      "group": "Other",
+      "source": "third_party/xz_embedded/COPYING"
+    },
+    {
+      "title": "LZMA SDK 26.06",
+      "group": "Other",
+      "source": "third_party/lzma_sdk/LICENSE"
+    },
+    {
+      "title": "LZ4 1.11.1",
+      "group": "Other",
+      "source": "third_party/lz4/LICENSE"
+    },
+    {
+      "title": "Zstandard 1.5.7",
+      "group": "Other",
+      "source": "third_party/zstd/LICENSE"
+    },
+    {
+      "title": "Lhasa 0.6.0",
+      "group": "Other",
+      "source": "third_party/lhasa/COPYING.md"
+    },
+    {
+      "title": "Lhasa component notices",
+      "group": "Other",
+      "source": "third_party/lhasa/COMPONENT-NOTICES.txt"
+    }
+  ]
+}

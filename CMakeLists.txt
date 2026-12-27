@@ -30,7 +30,51 @@ option(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
 option(FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING
        "Enable the historical wimlib engineering route (not Store eligible)"
        ON)
-if(FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING)
+option(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE
+       "Build the private CPU-only original Store candidate, WIM disabled"
+       OFF)
+if(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE)
+  set(_flitzzip_wim_graph_profile "original-store-candidate")
+  if(FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING
+     OR FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE
+     OR FLITZZIP_ENABLE_HIP OR NOT FLITZZIP_BUILD_GUI
+     OR NOT FLITZZIP_BUILD_TESTS OR NOT WIN32 OR NOT MSVC
+     OR NOT CMAKE_CXX_COMPILER_ID STREQUAL "MSVC"
+     OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8
+     OR NOT CMAKE_GENERATOR_PLATFORM STREQUAL "x64")
+    message(FATAL_ERROR
+            "Original Store candidate requires Windows x64 MSVC, CPU, GUI, "
+            "tests and explicit legacy/classic WIM OFF")
+  endif()
+  if(_flitzzip_existing_cache
+     AND NOT DEFINED _FLITZZIP_CONFIGURED_WIM_GRAPH_PROFILE)
+    message(FATAL_ERROR
+            "Original Store candidate requires a fresh build directory")
+  endif()
+  foreach(stale IN ITEMS
+          wimlib-1.14.5-win64-runtime runtime-base.json CPackConfig.cmake
+          CPackSourceConfig.cmake install_manifest.txt libwim-15.dll
+          flitzzip-runtime-dependencies.json)
+    if(EXISTS "${CMAKE_BINARY_DIR}/${stale}"
+       OR IS_SYMLINK "${CMAKE_BINARY_DIR}/${stale}")
+      message(FATAL_ERROR "Original Store candidate found stale artifacts")
+    endif()
+  endforeach()
+  foreach(configuration IN ITEMS Debug Release RelWithDebInfo MinSizeRel)
+    foreach(stale IN ITEMS libwim-15.dll flitzzip-runtime-dependencies.json)
+      if(EXISTS "${CMAKE_BINARY_DIR}/${configuration}/${stale}"
+         OR IS_SYMLINK "${CMAKE_BINARY_DIR}/${configuration}/${stale}")
+        message(FATAL_ERROR "Original Store candidate found stale artifacts")
+      endif()
+    endforeach()
+  endforeach()
+  # Stage A isolates and qualifies the source graph. It does not install.
+  string(CONCAT _flitzzip_store_install_hold
+         "message(FATAL_ERROR "
+         "\"Original Store candidate stage A cannot install\")")
+  install(CODE "${_flitzzip_store_install_hold}" ALL_COMPONENTS)
+  unset(_flitzzip_store_install_hold)
+elseif(FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING)
   set(_flitzzip_wim_graph_profile "legacy")
 else()
   set(_flitzzip_wim_graph_profile "original-only")
@@ -101,6 +145,12 @@ if(FLITZZIP_HIP_COVERAGE_MANIFEST)
 endif()
 option(FLITZZIP_BUILD_FUZZERS "Build libFuzzer targets for parser hardening"
        OFF)
+if(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE
+   AND (FLITZZIP_BUILD_CPU_RESEARCH OR FLITZZIP_BUILD_FUZZERS
+        OR FLITZZIP_HIP_COVERAGE_MANIFEST))
+  message(FATAL_ERROR "Original Store candidate cannot include research, "
+                      "fuzzing or HIP coverage targets")
+endif()
 set(FLITZZIP_HIP_ARCH
     "release"
     CACHE STRING "HIP gfx target, comma-separated targets, or release preset")
@@ -465,6 +515,10 @@ function(flitzzip_copy_wimlib_runtime target_name)
   endif()
 endfunction()
 
+set(_flitzzip_wim_adapter_source src/wim/wim_adapter.cpp)
+if(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE)
+  set(_flitzzip_wim_adapter_source src/wim/wim_store_unavailable.cpp)
+endif()
 add_library(
   flitzzip_core STATIC
   src/ar/ar_adapter.cpp
@@ -528,7 +582,7 @@ add_library(
   src/tar/tar_adapter.cpp
   src/unix_compress/unix_compress_adapter.cpp
   src/uue/uue_adapter.cpp
-  src/wim/wim_adapter.cpp
+  ${_flitzzip_wim_adapter_source}
   src/xar/xar_adapter.cpp
   src/xxe/xxe_adapter.cpp
   src/xz/xz_adapter.cpp
@@ -559,6 +613,13 @@ target_link_libraries(
 target_compile_definitions(
   flitzzip_core PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS
                        FLITZZIP_VERSION="${FLITZZIP_PACKAGE_VERSION}")
+if(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE)
+  target_compile_definitions(
+    flitzzip_core PUBLIC FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE=1)
+else()
+  target_compile_definitions(
+    flitzzip_core PUBLIC FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE=0)
+endif()
 if(FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE)
   target_compile_definitions(
     flitzzip_core PUBLIC FLITZZIP_BUILD_CLASSIC_WIM_CANDIDATE=1
@@ -863,8 +924,14 @@ if(WIN32 AND FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING)
   add_dependencies(flitzzip_core flitzzip_runtime_identity)
 endif()
 
-set(FLITZZIP_LICENSE_NOTICES_MANIFEST
-    "${CMAKE_CURRENT_SOURCE_DIR}/resources/licenses/license-notices.json")
+if(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE)
+  string(CONCAT FLITZZIP_LICENSE_NOTICES_MANIFEST
+         "${CMAKE_CURRENT_SOURCE_DIR}/resources/licenses/"
+         "store-candidate-license-notices.json")
+else()
+  set(FLITZZIP_LICENSE_NOTICES_MANIFEST
+      "${CMAKE_CURRENT_SOURCE_DIR}/resources/licenses/license-notices.json")
+endif()
 set_property(
   DIRECTORY
   APPEND
@@ -1246,6 +1313,22 @@ if(FLITZZIP_BUILD_TESTS)
     tests/cpp/test_zip_verification.cpp)
   if(FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING)
     target_sources(flitzzip_test_objects PRIVATE tests/cpp/test_wim_compat.cpp)
+  elseif(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE)
+    add_executable(flitzzip_wim_store_candidate_tests
+                   tests/cpp/test_wim_store_candidate_unavailable.cpp)
+    target_link_libraries(flitzzip_wim_store_candidate_tests
+                          PRIVATE flitzzip_core)
+    target_compile_definitions(flitzzip_wim_store_candidate_tests PRIVATE
+                               _WIN32_WINNT=0x0A00 WINVER=0x0A00)
+    target_compile_options(flitzzip_wim_store_candidate_tests PRIVATE /W4 /WX
+                           /permissive- /EHsc)
+    flitzzip_copy_zstd_runtime(flitzzip_wim_store_candidate_tests)
+    add_test(NAME flitzzip_wim_store_candidate_tests
+             COMMAND flitzzip_wim_store_candidate_tests)
+    set_tests_properties(flitzzip_wim_store_candidate_tests
+                         PROPERTIES TIMEOUT 60
+                                    LABELS
+                                    "correctness;original-store-candidate")
   else()
     add_executable(flitzzip_wim_original_only_tests
                    tests/cpp/test_wim_original_only.cpp)

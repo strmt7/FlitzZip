@@ -26,6 +26,8 @@ namespace {
 enum class InventoryReader { None, FlitzZip, Zip, Tar, Xar, Cpio, Ar, SevenZip, Iso, Rpm, Cab, Wim };
 
 InventoryReader inventory_reader_for(ArchiveFormat format) noexcept {
+    if (store_candidate_disables_archive_format(format))
+        return InventoryReader::None;
     switch (format) {
     case ArchiveFormat::FlitzZip:
         return InventoryReader::FlitzZip;
@@ -209,8 +211,14 @@ std::optional<ArchiveInspection> inspect_archive_with_requirement(const std::fil
     const auto expected =
         options.expected_sha256 ? std::optional(normalize_expected_sha256(*options.expected_sha256)) : std::nullopt;
     const auto source = pin_source_file(archive_path);
+#if defined(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE) && FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE
+    const auto format = detect_archive_format(source.path());
+    require_store_candidate_archive_format_available(format);
+    invoke_archive_checkpoint(checkpoint);
+#else
     invoke_archive_checkpoint(checkpoint);
     const auto format = detect_archive_format(source.path());
+#endif
     if (requirement == InspectionRequirement::AllowUnlisted && !archive_supports_inspection(format)) {
         return std::nullopt;
     }

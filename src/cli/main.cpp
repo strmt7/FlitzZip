@@ -117,6 +117,7 @@ flitzzip::ArchiveFormat resolve_cli_archive_format(const std::string& format_tok
 // Inputs: `format` is a concrete archive format and `operation` is `create` or `extract`.
 // Outputs: Returns normally for implemented formats; throws a clear non-implementation error otherwise.
 void reject_unsupported_cli_format(flitzzip::ArchiveFormat format, std::string_view operation) {
+    flitzzip::require_store_candidate_archive_format_available(format);
     const auto& info = flitzzip::archive_format_info(format);
     const bool supported = operation == "create" ? info.can_create : info.can_extract;
     if (!supported) {
@@ -736,8 +737,17 @@ int run_extract_command(const std::vector<std::string>& args) {
     }
     (void)flitzzip::admit_backend_intent(command.require_gpu, command.force_cpu,
                                          flitzzip::BackendRequestOrigin::CommandLine);
+#if defined(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE) && FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE
+    if (const auto explicit_format = flitzzip::parse_archive_format_token(command.format)) {
+        flitzzip::require_store_candidate_archive_format_available(*explicit_format);
+    }
+#endif
     const auto archive_source = flitzzip::pin_source_file(command.archive);
     command.archive = archive_source.path();
+#if defined(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE) && FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE
+    const auto archive_format = resolve_cli_archive_format(command.format, archive_source.path(), true);
+    flitzzip::require_store_candidate_archive_format_available(archive_format);
+#endif
     std::optional<flitzzip::IntegrityResult> matched_hash;
     if (command.expected_sha256) {
         matched_hash = flitzzip::require_matching_sha256(archive_source.path(), *command.expected_sha256);
@@ -747,7 +757,9 @@ int run_extract_command(const std::vector<std::string>& args) {
     if (command.defender_scan) {
         require_defender_scan(archive_source.path());
     }
+#if !defined(FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE) || !FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE
     const auto archive_format = resolve_cli_archive_format(command.format, archive_source.path(), true);
+#endif
     reject_unsupported_cli_format(archive_format, "extract");
     if (command.member && !flitzzip::archive_operation_support(archive_format).extract_member) {
         throw flitzzip::ArchiveError("--member requires FLZIP, ZIP, or supported ZIPX");
@@ -1042,6 +1054,7 @@ int run_verify_command(const std::vector<std::string>& args) {
     const auto archive_source = flitzzip::pin_source_file(command.archive);
     const auto& archive = archive_source.path();
     const auto format = flitzzip::detect_archive_format(archive);
+    flitzzip::require_store_candidate_archive_format_available(format);
     const auto verify = flitzzip::archive_verifier_for(format);
     if (!verify) {
         throw flitzzip::ArchiveError(
