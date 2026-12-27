@@ -22,7 +22,7 @@ jobs:
       github.actor == 'strmt7' &&
       github.triggering_actor == 'strmt7' &&
       github.ref == 'refs/heads/main' &&
-      github.event.before == '606ff8e0f71301d5fb941bfdba2fc5f4298af30a' &&
+      github.event.before == '9ad67937ae7f119328624e94b202896d1e0199d1' &&
       github.event.after == github.sha
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -686,6 +686,8 @@ jobs:
                 "/usr/lib/python3.14/zipfile/_path/__init__.py",
                 "/usr/lib/python3.14/zipfile/_path/glob.py",
                 "/usr/lib/python3.14/zipimport.py",
+                "/usr/lib/python3.14/compression/__init__.py",
+                "/usr/lib/python3.14/compression/_common/__init__.py",
             )
             WARM = (
                 ast,
@@ -863,6 +865,24 @@ jobs:
                 return tuple(rows), -1
 
 
+            def observe_known_zero_candidates(paths, deadline):
+                # Only two exact public upstream empty candidate paths already in the observed
+                # stock roster. This repeats the original admission predicates without admitting
+                # either path or opening any target body.
+                need(len(PUBLIC_ROLES) == 373)
+                rows = []
+                for role in (371, 372):
+                    path = Path(PUBLIC_ROLES[role])
+                    live(deadline)
+                    if path not in paths:
+                        rows.append((role, False, None))
+                        continue
+                    row = admission(path)
+                    need(row[2] == role)
+                    rows.append((role, True, row))
+                return tuple(rows)
+
+
             def main():
                 global PHASE
                 need(sys.argv == ["-"] and Path.cwd().resolve(strict=True) == Path("/"))
@@ -891,10 +911,12 @@ jobs:
                 PHASE = "metadata-first"
                 paths = stock_paths(STAGE)
                 before, first = observe_prefix(paths, deadline)
+                candidate_before = observe_known_zero_candidates(paths, deadline)
                 PHASE = "metadata-repeat"
                 repeated = stock_paths(STAGE)
                 after, second = observe_prefix(repeated, deadline)
-                need(repeated == paths and after == before and first == second)
+                candidate_after = observe_known_zero_candidates(repeated, deadline)
+                need(repeated == paths and after == before and first == second and candidate_after == candidate_before)
                 need(identity_roster() == hooks and not MODULES & set(sys.modules))
                 fd_roster({0, 1, 2})
                 need(not STICKY and AUDIT_PROBE_COUNT == 1)
@@ -908,6 +930,15 @@ jobs:
                     "publicRole": -1,
                     "conjuncts": [],
                     "classes": [],
+                    "candidatePublicRoles": [
+                        {
+                            "role": role,
+                            "present": present,
+                            "conjuncts": list(row[1]) if present else [],
+                            "classes": list(row[3]) if present else [],
+                        }
+                        for role, present, row in candidate_before
+                    ],
                     "localFifosRetired": retired,
                     "localRegRetired": FD_RETIRED.get("REG-FLAGS0", 0),
                     "localFdSeen": FD_SEEN,
@@ -980,7 +1011,7 @@ jobs:
           "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
           "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/flitz-semgrep-r3-stock-admission-metadata.yml@refs/heads/main &&
           "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
-          "$EXPECTED_PARENT" == 606ff8e0f71301d5fb941bfdba2fc5f4298af30a ]] || hold provider
+          "$EXPECTED_PARENT" == 9ad67937ae7f119328624e94b202896d1e0199d1 ]] || hold provider
           protected(){
           local p="$1" u m n
           [[ "$p" == /usr/* && -f "$p" && ! -L "$p" ]] || hold stock
@@ -1016,9 +1047,9 @@ jobs:
           shell_maps
           actor_digest(){
           local digest
-          [[ ${#FLITZ_R3_STOCK_META_SOURCE} == 35095 ]] || hold source-extent
+          [[ ${#FLITZ_R3_STOCK_META_SOURCE} == 36328 ]] || hold source-extent
           read -r digest _ < <(builtin printf '%s' "$FLITZ_R3_STOCK_META_SOURCE" | /usr/bin/gnusha256sum) || hold source-digest
-          [[ "$digest" == 806292e0576b150c240c52dafb799e793126d462687915552a8f978bd89b9588 ]] || hold source-digest
+          [[ "$digest" == 708e8c460854227169623fbe82b7fa9cf019915e600f99cf6a024ce582dc0d8d ]] || hold source-digest
           }
           readonly FLITZ_R3_STOCK_META_SOURCE
           actor_digest
