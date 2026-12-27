@@ -236,6 +236,25 @@ function Get-ZstdPatchedSourceReceipt([string]$Repo,[string]$Build,$Context,[boo
         $null=Get-ParentReceipt $path
         $item=Ordinary $path $false
         $extent=[long]$item.Length
+        # A failed precharge does not admit a source body. Report only
+        # the sorted fixed-role ordinal and four finite original conjuncts.
+        if (!($extent -gt 0 -and $extent -le 2097152 -and
+            $extent -le 16777216L-$sum -and ($null -eq $expected.bytes -or $extent -eq $expected.bytes))) {
+            $mask=0
+            if ($extent -le 0) { $mask=$mask -bor 1 }
+            if ($extent -gt 2097152) { $mask=$mask -bor 2 }
+            if ($extent -gt 16777216L-$sum) { $mask=$mask -bor 4 }
+            if ($null -ne $expected.bytes -and $extent -ne $expected.bytes) { $mask=$mask -bor 8 }
+            $observedBytes=if ($extent -ge 0 -and $extent -le 2097152) {$extent} else {-1L}
+            $expectedBytes=if ($null -ne $expected.bytes -and $expected.bytes -gt 0 -and
+                $expected.bytes -le 2097152) {[long]$expected.bytes} else {-1L}
+            if ($rows.Count -ge 0 -and $rows.Count -lt 95 -and $mask -gt 0 -and $mask -lt 16 -and
+                $sum -ge 0 -and $sum -le 16777216L) {
+                Write-Information -InformationAction Continue -MessageData (
+                    'FLITZ_STORE_CLASSIC_ZSTD_SOURCE_CAP HOLD ordinal={0} mask={1} expected_bytes={2} observed_bytes={3} precharged_bytes={4} body=0' -f
+                    $rows.Count,$mask,$expectedBytes,$observedBytes,$sum)
+            }
+        }
         Assert-ZstdRelationGate ($extent -gt 0 -and $extent -le 2097152 -and
             $extent -le 16777216L-$sum -and ($null -eq $expected.bytes -or $extent -eq $expected.bytes)) '_ZSTD_SOURCE_CAP'
         $sum+=$extent
