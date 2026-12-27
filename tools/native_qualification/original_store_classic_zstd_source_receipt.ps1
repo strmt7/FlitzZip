@@ -40,13 +40,57 @@ function Read-ZstdRelationText([string]$Path, $Canonical, $Checkout) {
     return [ordered]@{ text=$text; role=$role }
 }
 
+# The one pinned VS resource script has an upstream CRLF transport rule.
+# The build receipt retains raw extent/hash; only the notice text becomes LF.
+# This function is not an alternate source admission or generic EOL fallback.
+function Convert-ZstdFixedRcNoticeText([string]$Text,$Transport) {
+    Assert-ZstdRelationGate ($Transport.raw.bytes -gt 0 -and $Transport.raw.bytes -le 2097152 -and
+        $Transport.canonical.bytes -gt 0 -and $Transport.lfCount -gt 0 -and
+        $Transport.raw.bytes -eq $Transport.canonical.bytes+$Transport.lfCount -and
+        $Text.Length -gt 0 -and $Text.Length -le 2097152 -and
+        $Transport.raw.sha256 -cmatch '\A[0-9a-f]{64}\z' -and
+        $Transport.canonical.sha256 -cmatch '\A[0-9a-f]{64}\z') '_ZSTD_RC_TRANSPORT'
+    $utf8=[Text.UTF8Encoding]::new($false,$true)
+    Assert-ZstdRelationGate ($utf8.GetByteCount($Text) -eq $Transport.raw.bytes) '_ZSTD_RC_RAW'
+    $raw=$null
+    $canonical=$null
+    $lf=$null
+    try {
+        $raw=$utf8.GetBytes($Text)
+        Assert-ZstdRelationGate ($raw.LongLength -eq $Transport.raw.bytes -and
+            (Hex ([Security.Cryptography.SHA256]::HashData($raw))) -ceq $Transport.raw.sha256) '_ZSTD_RC_RAW'
+        $withoutPairs=$Text.Replace("`r`n",'')
+        Assert-ZstdRelationGate (!$withoutPairs.Contains([char]13) -and !$withoutPairs.Contains([char]10) -and
+            !$Text.Contains([char]0) -and !$Text.Contains([char]0xfeff) -and
+            $Text.Length-$withoutPairs.Length -eq 2*$Transport.lfCount) '_ZSTD_RC_LINES'
+        $lf=$Text.Replace("`r`n","`n")
+        Assert-ZstdRelationGate ($utf8.GetByteCount($lf) -eq $Transport.canonical.bytes) '_ZSTD_RC_CANONICAL'
+        $canonical=$utf8.GetBytes($lf)
+        Assert-ZstdRelationGate ($canonical.LongLength -eq $Transport.canonical.bytes -and
+            (Hex ([Security.Cryptography.SHA256]::HashData($canonical))) -ceq $Transport.canonical.sha256) '_ZSTD_RC_CANONICAL'
+    } finally {
+        try {
+            if ($null -ne $canonical) { [Array]::Clear($canonical,0,$canonical.Length) }
+        } catch { $script:classicPhysicalCloseKnown=$false; throw }
+        finally {
+            if ($null -ne $raw) {
+                try { [Array]::Clear($raw,0,$raw.Length) }
+                catch { $script:classicPhysicalCloseKnown=$false; throw }
+            }
+        }
+    }
+    return $lf
+}
+
 function Get-ZstdExpectedSourceSet([string]$Repo) {
     $declared = Read-ZstdRelationText (Join-Path $Repo 'tools/native_qualification/zstd_same_build_source_relation.json') `
-        @{bytes=56385;sha256='9d0923303ca50d78fc021391ce6c628f7cc40bc15cbfbc2d1f42c62c408c9208'} `
-        @{bytes=57713;sha256='a931aa189978d08629559289cea8f1eb18cbe514e1f99470273573569cfd595d'}
+        @{bytes=57633;sha256='87a3c847a34ab8743f96868a444025b4201a597ca92cb76b50823fcbda376af8'} `
+        @{bytes=58989;sha256='3ec86ee39ca32a2b93f0ca62da36cc554add2fcc7936e67d953427a65c5e53d9'}
     $model = ConvertFrom-Json -AsHashtable -Depth 32 -InputObject $declared.text
     Assert-ZstdRelationGate ($model.schema -ceq 'flitzzip-zstd-same-build-source-relation/1' -and
         $model.source.projectSourceLF.Count -eq 63 -and $model.source.projectBytes -eq 415639 -and
+        $model.source.postpatch.unchangedFromEvidence -eq 53 -and $model.source.postpatch.rawUnchangedFromEvidence -eq 52 -and
+        $model.source.postpatch.fixedRawTransport.Count -eq 1 -and
         $model.source.postpatch.changed.Count -eq 33 -and $model.source.postpatch.generated.Count -eq 9 -and
         $model.source.postpatch.expectedTotal -eq 95 -and $model.source.compileRoles.Count -eq 40) '_ZSTD_MANIFEST'
     $evidenceRow = $model.source.upstreamEvidence
@@ -63,6 +107,26 @@ function Get-ZstdExpectedSourceSet([string]$Repo) {
             $row.sha256 -cmatch '\A[0-9a-f]{64}\z') '_ZSTD_EVIDENCE_ROLE'
         $expected.Add($row.path,[ordered]@{path=$row.path;bytes=[long]$row.bytes;sha256=$row.sha256;generatedFrom=''})
     }
+    $rc=$model.source.postpatch.fixedRawTransport[0]
+    Assert-ZstdRelationGate ($rc.Count -eq 6 -and $rc.path -ceq 'build/VS2010/libzstd-dll/libzstd-dll.rc' -and
+        $rc.mode -ceq 'EXACT_CRLF_RAW_CANONICAL_LF_NOTICE_ONLY' -and $rc.lfCount -eq 51 -and
+        $rc.canonical.Count -eq 4 -and $rc.canonical.bytes -eq 1410 -and
+        $rc.canonical.sha256 -ceq '6530fc5d73e62db18585a4cef7255ebf79469564a8e7a6dfe7e786b4c046b075' -and
+        $rc.canonical.git1 -ceq '13e8746ffb5bed68a685ff39ca696ef22ce6d08e' -and
+        $rc.canonical.git256 -ceq '92a2f4fc6d70918f73f02187e0656237239a1c70a8a91150e05e9d696678d027' -and
+        $rc.raw.Count -eq 4 -and $rc.raw.bytes -eq 1461 -and
+        $rc.raw.sha256 -ceq 'c5fdd8b7fcd01f11e3d24617fb3f4119f142e33e11676a118b4607c594a337da' -and
+        $rc.raw.git1 -ceq '63631037d860f29b5351ae488cc02e1a4b40f075' -and
+        $rc.raw.git256 -ceq '16455b4aa8e7587fe271ec76853c6ccc1f3f37baa49bd8f8f3b269eb18c6e83c' -and
+        $rc.upstreamAttributes.Count -eq 6 -and $rc.upstreamAttributes.path -ceq '.gitattributes' -and
+        $rc.upstreamAttributes.bytes -eq 348 -and $rc.upstreamAttributes.rule -ceq '*.rc text eol=crlf' -and
+        $rc.upstreamAttributes.sha256 -ceq '0ee157945a4a1cc81ac5bd2f9d6a985363516201f50cda9602f4a6a16fb778bb' -and
+        $rc.upstreamAttributes.git1 -ceq '6212bd405b4a952331871f838c3b878609403e0c' -and
+        $rc.upstreamAttributes.git256 -ceq '1a29d6fbd60819b2095dac5669967022abc4785a797313503cad792f5d4a13aa') '_ZSTD_RC_TRANSPORT'
+    $rcEvidence=@($evidence.sourceRoles | Where-Object {$_.path -ceq $rc.path})
+    Assert-ZstdRelationGate ($rcEvidence.Count -eq 1 -and $expected.ContainsKey($rc.path) -and
+        $rcEvidence[0].bytes -eq $rc.canonical.bytes -and $rcEvidence[0].sha256 -ceq $rc.canonical.sha256 -and
+        $rcEvidence[0].gitSha1 -ceq $rc.canonical.git1 -and $rcEvidence[0].gitSha256 -ceq $rc.canonical.git256) '_ZSTD_RC_TRANSPORT'
     $changed = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     foreach ($row in $model.source.postpatch.changed) {
         Assert-ZstdRelationGate ($expected.ContainsKey($row.path) -and $changed.Add($row.path) -and
@@ -80,10 +144,15 @@ function Get-ZstdExpectedSourceSet([string]$Repo) {
         $one=[ordered]@{path=$row.path;bytes=$null;sha256=$row.expectedPostpatchSha256;generatedFrom=$row.from}
         $expected.Add($row.path,$one); $generated.Add($row.path,$one)
     }
+    # Exact raw transport changes one canonical-unchanged RC role only.
+    Assert-ZstdRelationGate (!$changed.Contains($rc.path) -and !$generated.ContainsKey($rc.path) -and
+        $expected[$rc.path].bytes -eq $rc.canonical.bytes -and
+        $expected[$rc.path].sha256 -ceq $rc.canonical.sha256) '_ZSTD_RC_TRANSPORT'
+    $expected[$rc.path]=[ordered]@{path=$rc.path;bytes=[long]$rc.raw.bytes;sha256=$rc.raw.sha256;generatedFrom=''}
     Assert-ZstdRelationGate ($expected.Count -eq 95 -and $changed.Count -eq 33 -and
         $generated.Count -eq 9 -and $fold.Count -eq 95) '_ZSTD_SOURCE_COUNT'
     return [ordered]@{model=$model;evidence=$evidence;expected=$expected;generated=$generated;
-        manifest=$declared.role;evidenceRole=$evidenceText.role}
+        manifest=$declared.role;evidenceRole=$evidenceText.role;fixedRcTransport=$rc}
 }
 
 function Get-ZstdProjectSourceReceipt([string]$Repo,$Context) {
@@ -267,7 +336,14 @@ function Get-ZstdPatchedSourceReceipt([string]$Repo,[string]$Build,$Context,[boo
         Assert-ZstdRelationGate ($held.bytes -eq $row.bytes -and $held.sha256 -ceq $row.sha256 -and
             $held.mark -ceq $row.mark) '_ZSTD_POSTPATCH_PIN'
         $pins.Add([ordered]@{path=$row.path;bytes=$held.bytes;sha256=$held.sha256;mark=$held.mark})
-        if ($CheckNotices) { $texts.Add($row.path,$held.text) }
+        if ($CheckNotices) {
+            if ($row.path -ceq $Context.fixedRcTransport.path) {
+                Assert-ZstdRelationGate ($row.bytes -eq $Context.fixedRcTransport.raw.bytes -and
+                    $row.sha256 -ceq $Context.fixedRcTransport.raw.sha256) '_ZSTD_RC_TRANSPORT'
+                $text=Convert-ZstdFixedRcNoticeText $held.text $Context.fixedRcTransport
+                $texts.Add($row.path,$text)
+            } else { $texts.Add($row.path,$held.text) }
+        }
     }
     $presence=if ($CheckNotices) {Test-ZstdNoticePresence $Repo $Context $texts} else {$null}
     Test-ZstdSourceRoster $root $Context.expected
@@ -1047,6 +1123,41 @@ function Test-ZstdSyntheticRelation {
     $bad.roles=@($bad.roles[0..3])
     Assert-ZstdSyntheticRefusal {Get-ZstdStagedReceipt $fake $bad $fakeContext} '_ZSTD_STAGED_RUNTIME_JOIN'
     Assert-ZstdRelationGate ($pureRefusalCounter[0] -eq 24) '_ZSTD_PURE_ORDINAL'
+    # Separate exact transport controls; the earlier 24 graph/tracking
+    # refusals and their ordinal counter remain unchanged.
+    $rcLf="A`nB`n"
+    $rcRaw="A`r`nB`r`n"
+    $rcMixed="A`r`nB`n"
+    $rcFixture=[ordered]@{lfCount=2;
+        canonical=[ordered]@{bytes=4;sha256='daee1cd25194ae952d046ad9b9c81d3c07dc5332440b58d6d7461b248be56712'};
+        raw=[ordered]@{bytes=6;sha256='7b359b528c3d0672038d49338e9988706350600ec5f6514ced57784d5bfa6bda'}}
+    Assert-ZstdRelationGate ((Convert-ZstdFixedRcNoticeText $rcRaw $rcFixture) -ceq $rcLf) '_ZSTD_RC_PURE'
+    $rcMixedFixture=[ordered]@{lfCount=1;canonical=$rcFixture.canonical;
+        raw=[ordered]@{bytes=5;sha256='4251f6fcb362ff199d419e7f08a23653701a09b70b08c10d3d0ed4ed2dbd5b92'}}
+    $rcWrongRaw=[ordered]@{lfCount=2;canonical=$rcFixture.canonical;
+        raw=[ordered]@{bytes=6;sha256=('0'*64)}}
+    $rcWrongCanonical=[ordered]@{lfCount=2;raw=$rcFixture.raw;
+        canonical=[ordered]@{bytes=4;sha256=('0'*64)}}
+    $rcRefused=0
+    foreach ($case in @(
+        ,@($rcLf,$rcFixture,'_ZSTD_RC_RAW')
+        ,@($rcRaw,$rcWrongRaw,'_ZSTD_RC_RAW')
+        ,@($rcMixed,$rcMixedFixture,'_ZSTD_RC_LINES')
+        ,@($rcRaw,$rcWrongCanonical,'_ZSTD_RC_CANONICAL')
+        ,@(($rcRaw+'x'),$rcFixture,'_ZSTD_RC_RAW')
+    )) {
+        $refused=$false
+        try { $null=Convert-ZstdFixedRcNoticeText $case[0] $case[1] }
+        catch {
+            Assert-ZstdRelationGate ($_.Exception.Message -ceq $case[2]) '_ZSTD_RC_PURE'
+            $refused=$true
+        }
+        Assert-ZstdRelationGate $refused '_ZSTD_RC_PURE'
+        $rcRefused++
+    }
+    Assert-ZstdRelationGate ($rcRefused -eq 5) '_ZSTD_RC_PURE'
+    Write-Information -InformationAction Continue -MessageData (
+        'FLITZ_STORE_CLASSIC_ZSTD_RC_TRANSPORT_PURE positive=1 refused=5 raw_exact=1 notice_lf=1 generic_waiver=0 process=0')
     return [ordered]@{graphPositive=1;trackingPositive=6;stagePositive=1;compileC=37;compileCXX=3;resource=1;
         compileResourceGroups=82;linkGroups=2;parserRefusals=5;compileRefusals=7;linkRefusals=6;graphRefusals=4;stageRefusals=2;
         targetIo=$false;process=$false;package=$false}
