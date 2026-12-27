@@ -690,14 +690,14 @@ function Get-ZstdExtendedObjectAlias([string]$Path,[int]$Kind,[int]$Member,[int]
         $row.name -cnotmatch '\A[A-Za-z0-9_-]+\.obj\z' -or
         ![string]::Equals($tail,$row.object,[StringComparison]::OrdinalIgnoreCase)) {return $out}
     $out.object=1
-    $matches=0
+    $groupMatchCount=0
     foreach ($rootPath in $Group.roots) {
         if ($Expected.sources.ContainsKey($rootPath) -and
             [string]::Equals($Expected.sources[$rootPath].object,$row.object,[StringComparison]::OrdinalIgnoreCase)) {
-            ++$matches
+            ++$groupMatchCount
         }
     }
-    if ($matches -ne 1) {return $out}
+    if ($groupMatchCount -ne 1) {return $out}
     $out.group=1
     # Return the independently predeclared canonical object, not the logged
     # remainder. The original strict compile/root/output joins still apply.
