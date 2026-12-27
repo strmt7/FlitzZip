@@ -117,7 +117,7 @@ SEALS = 0x002F
 ANON_NAME = "flitz-r3-held-original-source"
 SOURCE_CAP = 131072
 ARCHIVE_CAP = 262144
-ARCHIVE_PIN = (52304, "472f8202b56167f7e2605e58f2fc64476bb4917fd44286b3edfb0757c22231d4")
+ARCHIVE_PIN = (52483, "4416bd68935b30ebc9981e5d66afef8b6d2027ae248efec8c7f0169157752421")
 PHASE = "bootstrap"
 STOCK_DETAIL = "unentered"
 STOCK_ORDINAL = -1
@@ -1081,7 +1081,7 @@ def main():
             actor.verify_producer(bodies[3], producer_body)
             PHASE = "pure-controls"
             controls = actor.pure_controls()
-            need(type(controls) is int and controls == 15 and not STICKY)
+            need(type(controls) is int and controls == 18 and not STICKY)
             PHASE = "stock-pre-body"
             need(stock_snapshot(stage, deadline) == before and not STICKY)
             import_repeat(actor, importer, archive_path, cached, module_names, hooks)
