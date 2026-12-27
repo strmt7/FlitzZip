@@ -1019,3 +1019,7 @@ event executes no selected actor, observes no target ACL or file body, and grant
 runtime, effective access, native identity, compiler, loader, signing, distribution,
 Store or commercial authority. Any separate descriptive metadata event requires
 its own exact admission and cannot waive the prior strict refusal.
+
+### Stage C hosted Clang22 ELF metadata relation (original-only contribution)
+
+The copyrightable original expression newly authored for the bounded ELF dynamic-metadata parser and its same-held stock adapter in `.github/workflows/flitz-lz4-stage-c-hosted-clang22-stock.yml`, to the extent actually owned by the FlitzZip owner, is subject to the owner's original-only licensing terms in this file. This scoped notice does not claim title to earlier, reused, derived, standard/API, third-party, compiler, runtime, operating-system, provider or otherwise externally licensed material, change any historical grant or attribution, or establish commercial distribution rights in any dependency. The workflow observes exact existing stock on a standard public hosted runner; it is not a loader, compiler, vendor source execution, package, signing, Store entitlement, release or submission authorization. Existing third-party notices and rights remain applicable.
