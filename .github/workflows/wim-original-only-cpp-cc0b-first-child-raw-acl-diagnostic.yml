@@ -25,7 +25,7 @@ jobs:
       toJSON(github.event.repository.private) == 'false' &&
       toJSON(github.event.forced) == 'false' &&
       toJSON(github.event.deleted) == 'false' &&
-      github.event.before == '4ec92258707ca314e105c0880d5666cf5e14efec' &&
+      github.event.before == '5d0fcc48733cde0baea16c4c7cce5300b012bf29' &&
       github.event.after == github.sha &&
       github.run_attempt == '1' &&
       github.workflow_sha == github.sha
@@ -362,7 +362,7 @@ jobs:
             R0lUSFVCX1RSSUdHRVJJTkdfQUNUT1IgLWNlcSAnc3RybXQ3JyAtYW5kICRlbnY6R0lUSFVCX1JVTl9BVFRFTVBUIC1jZXEg
             JzEnIC1hbmQKICAgICAgICAkZW52OlJFUE9TSVRPUllfUFJJVkFURSAtY2VxICdmYWxzZScgLWFuZCAkZW52OlBVU0hfRk9S
             Q0VEIC1jZXEgJ2ZhbHNlJyAtYW5kCiAgICAgICAgJGVudjpQVVNIX0RFTEVURUQgLWNlcSAnZmFsc2UnIC1hbmQgJGVudjpQ
-            VVNIX0JFRk9SRSAtY2VxICc0ZWM5MjI1ODcwN2NhMzE0ZTEwNWMwODgwZDU2NjZjZjVlMTRlZmVjJyAtYW5kCiAgICAgICAg
+            VVNIX0JFRk9SRSAtY2VxICc1ZDBmY2M0ODczM2NkZTBiYWVhMTZjNGM3Y2NlNTMwMGIwMTJiZjI5JyAtYW5kCiAgICAgICAg
             JGVudjpQVVNIX0FGVEVSIC1jZXEgJGVudjpHSVRIVUJfU0hBIC1hbmQKICAgICAgICAkZW52OkdJVEhVQl9TSEEgLWNtYXRj
             aCAnXEFbMC05YS1mXXs0MH1ceicgLWFuZCAkZW52OkdJVEhVQl9XT1JLRkxPV19TSEEgLWNlcSAkZW52OkdJVEhVQl9TSEEg
             LWFuZAogICAgICAgICRlbnY6R0lUSFVCX1JVTl9JRCAtY21hdGNoICdcQVswLTldezEsMjB9XHonIC1hbmQKICAgICAgICAk
@@ -472,6 +472,7 @@ jobs:
           $outcome=78
           $script:clearKnown=$true
           $script:retirementReason='none'
+          $script:transportPredicate='none'
           function Invoke-FirstChildParserRetirementHold([string]$reason) {
               if($script:retirementReason -ceq 'none'){$script:retirementReason=$reason}
               $script:clearKnown=$false
@@ -479,27 +480,39 @@ jobs:
           function Assert-B1Parser([bool]$ok) {
               if(!$ok){throw [InvalidOperationException]::new('fixed B1 parser HOLD')}
           }
-          function Read-B1Chunk([string]$text,[int]$lfLen,[string]$lfSha,[int]$crlfLen,[string]$crlfSha,
+          function Read-B1Chunk([string]$role,[string]$text,[int]$lfLen,[string]$lfSha,[int]$crlfLen,[string]$crlfSha,
               [int]$encodedLen,[string]$encodedSha,[int]$rowCount,[int]$lastWidth) {
+              $script:transportPredicate='chunk-role'
+              Assert-B1Parser ($role -cin @('chunk-a','chunk-b','chunk-c'))
+              $script:transportPredicate=$role+'-alphabet'
               Assert-B1Parser ($null -ne $text -and $text.Length -lt 20000 -and
                   $text -cmatch '\A[A-Za-z0-9+/=\r\n]+\z')
+              $script:transportPredicate=$role+'-ascii'
               $raw=[Text.Encoding]::ASCII.GetBytes($text)
               $flatBytes=$null
               try {
+                  $script:transportPredicate=$role+'-raw-digest'
                   $rawSha=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($raw)).ToLowerInvariant()
+                  $script:transportPredicate=$role+'-raw-pin'
                   Assert-B1Parser (($raw.Length -eq $lfLen -and $rawSha -ceq $lfSha) -or
                       ($raw.Length -eq $crlfLen -and $rawSha -ceq $crlfSha))
+                  $script:transportPredicate=$role+'-newline'
                   $lf=$text.Replace("`r`n","`n")
                   Assert-B1Parser (!$lf.Contains([char]13))
+                  $script:transportPredicate=$role+'-row-count'
                   $rows=$lf.Split([char]10)
                   Assert-B1Parser ($rows.Count -eq $rowCount -and $lastWidth -ge 1 -and $lastWidth -le 96)
+                  $script:transportPredicate=$role+'-row-geometry'
                   for($i=0;$i -lt $rows.Count;$i++){
                       $width=if($i -eq $rows.Count-1){$lastWidth}else{96}
                       Assert-B1Parser ($rows[$i].Length -eq $width -and $rows[$i] -cmatch '\A[A-Za-z0-9+/=]+\z')
                   }
+                  $script:transportPredicate=$role+'-flatten'
                   $flat=[string]::Concat([string[]]$rows)
                   $flatBytes=[Text.Encoding]::ASCII.GetBytes($flat)
+                  $script:transportPredicate=$role+'-encoded-digest'
                   $flatSha=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($flatBytes)).ToLowerInvariant()
+                  $script:transportPredicate=$role+'-encoded-pin'
                   Assert-B1Parser ($flatBytes.Length -eq $encodedLen -and $flatSha -ceq $encodedSha)
                   return $flat
               }finally{
@@ -516,7 +529,7 @@ jobs:
                   $env:GITHUB_EVENT_NAME -ceq 'push' -and $env:GITHUB_ACTOR -ceq 'strmt7' -and
                   $env:GITHUB_TRIGGERING_ACTOR -ceq 'strmt7' -and $env:GITHUB_RUN_ATTEMPT -ceq '1' -and
                   $env:REPOSITORY_PRIVATE -ceq 'false' -and $env:PUSH_FORCED -ceq 'false' -and
-                  $env:PUSH_DELETED -ceq 'false' -and $env:PUSH_BEFORE -ceq '4ec92258707ca314e105c0880d5666cf5e14efec' -and
+                  $env:PUSH_DELETED -ceq 'false' -and $env:PUSH_BEFORE -ceq '5d0fcc48733cde0baea16c4c7cce5300b012bf29' -and
                   $env:PUSH_AFTER -ceq $env:GITHUB_SHA -and $env:GITHUB_SHA -cmatch '\A[0-9a-f]{40}\z' -and
                   $env:GITHUB_WORKFLOW_SHA -ceq $env:GITHUB_SHA -and $env:GITHUB_RUN_ID -cmatch '\A[0-9]{1,20}\z' -and
                   $env:RUNNER_ARCH -ceq 'X64' -and $env:RUNNER_OS -ceq 'Windows' -and
@@ -531,19 +544,27 @@ jobs:
                   [string]::Equals([System.Management.Automation.PSObject].Assembly.Location,
                       $psRoot+'\System.Management.Automation.dll',[StringComparison]::OrdinalIgnoreCase))
               $phase='transport'
-              $one=Read-B1Chunk $env:FLITZ_FIRST_CHILD_SOURCE_A 13385 '7c4eeb264fa3626ab36a9c78bdab29f59eff4a26364b15128e3d2972c80552cd' 13522 'b9eaa295f066b8c9b5058bbbf55562ebca60e8f736383e6b1bf496c721ded2d6' `
+              $one=Read-B1Chunk 'chunk-a' $env:FLITZ_FIRST_CHILD_SOURCE_A 13385 '7c4eeb264fa3626ab36a9c78bdab29f59eff4a26364b15128e3d2972c80552cd' 13522 'b9eaa295f066b8c9b5058bbbf55562ebca60e8f736383e6b1bf496c721ded2d6' `
                   13248 '387083f289bfe23562b9a5316c02da938c8e3f7691f57e25fbb6dbd5a5fb66ff' 138 96
-              $two=Read-B1Chunk $env:FLITZ_FIRST_CHILD_SOURCE_B 13385 'b17dd6c71fadf89b0317cbb5f1b8855daa64275512d36b8621e8c295481090c6' 13522 '5e079a443840c5201d28173b007e5b4aeef4a196e3942e2251597345144ba9a0' `
+              $two=Read-B1Chunk 'chunk-b' $env:FLITZ_FIRST_CHILD_SOURCE_B 13385 'b17dd6c71fadf89b0317cbb5f1b8855daa64275512d36b8621e8c295481090c6' 13522 '5e079a443840c5201d28173b007e5b4aeef4a196e3942e2251597345144ba9a0' `
                   13248 '13a3bfa8c27d9c593aa29c1d73fe166bc035e902637873fbff2aca1f016f6bf8' 138 96
-              $three=Read-B1Chunk $env:FLITZ_FIRST_CHILD_SOURCE_C 13398 '5206c79140f4bc92d531d2c358401814b4a5045e53ccdd880017ab5d401d4f33' 13536 '41ecdddc54caa0df6647654b7da5b8d412eee526c2d9637307716601984f16df' `
-                  13260 '6bf569598883679ab2370f29363bb954236a9fd6bb689ff2b9eded0ff4156e58' 139 12
+              $three=Read-B1Chunk 'chunk-c' $env:FLITZ_FIRST_CHILD_SOURCE_C 13398 'c23bd605ab7fa2c09481ae4396ce748a65e9aebefd111eb32e297d8053f02a7c' 13536 '88af5372472cf5a30553f9d6d783b184683297f2860ed2d319798a1b3f8f7158' `
+                  13260 'c45d9201f248cc0735172f36b2caf0dad71d1941701a8a71a8d87892561a7198' 139 12
+              $script:transportPredicate='join'
               $joined=$one+$two+$three
+              $script:transportPredicate='join-shape'
               Assert-B1Parser ($joined.Length -eq 39756 -and $joined -cmatch '\A[A-Za-z0-9+/]+={0,2}\z')
+              $script:transportPredicate='base64-decode'
               $sourceBytes=[Convert]::FromBase64String($joined)
+              $script:transportPredicate='base64-roundtrip'
               Assert-B1Parser ($sourceBytes.Length -eq 29817 -and [Convert]::ToBase64String($sourceBytes) -ceq $joined)
+              $script:transportPredicate='source-digest'
               $sourceSha=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($sourceBytes)).ToLowerInvariant()
-              Assert-B1Parser ($sourceSha -ceq '792c55b5084dc3dc1e3c50508de8bd85756ee3128b8fbe4d82390c302cf60fbe')
+              $script:transportPredicate='source-pin'
+              Assert-B1Parser ($sourceSha -ceq '3f617768f9bc3f679965e69e12832638a28ffc1d5b36dd932bd4bdfed8b06fc2')
+              $script:transportPredicate='utf8-decode'
               $source=[Text.UTF8Encoding]::new($false,$true).GetString($sourceBytes)
+              $script:transportPredicate='source-text'
               Assert-B1Parser ($source.Length -eq 29817 -and !$source.Contains([char]0) -and !$source.Contains([char]13) -and
                   !$source.StartsWith([string][char]0xfeff,[StringComparison]::Ordinal) -and $source.EndsWith([string][char]10,[StringComparison]::Ordinal))
               $phase='parse'
@@ -565,8 +586,9 @@ jobs:
               $errors=$null
               $outcome=0
           }catch{
-              $result='FLITZ_A2_CPP_PHASEB_FIRST_CHILD_PARSER HOLD phase='+$phase+
-                  ' actor=NO root=NO child=NO body=NO compiler=NO loader=NO rights=UNASSESSED authority=NO successor=NO'
+              $result='FLITZ_A2_CPP_PHASEB_FIRST_CHILD_PARSER HOLD phase='+$phase
+              if($phase -ceq 'transport'){$result+=' predicate='+$script:transportPredicate}
+              $result+=' actor=NO root=NO child=NO body=NO compiler=NO loader=NO rights=UNASSESSED authority=NO successor=NO'
               $outcome=78
           }finally{
               try{if($null -ne $sourceBytes){[Array]::Clear($sourceBytes,0,$sourceBytes.Length)}}catch{
