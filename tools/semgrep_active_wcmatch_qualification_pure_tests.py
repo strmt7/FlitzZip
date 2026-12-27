@@ -227,6 +227,47 @@ class ActiveMinimalDerivativeControls(unittest.TestCase):
             del files[name]
             self.assert_refused(fixture(files))
 
+        # Notice diagnostics never authorize a missing retained notice, even
+        # when exact declaration metadata or notice-like package names exist.
+        cases = []
+        base = authored_files()
+        del base[NOTICE]
+        cases.append((base, (0, 0, "lgpl21", "absent")))
+        scattered = dict(base)
+        for name in (
+            OLD + "licenses/license",
+            "semgrep/LICENSE.txt",
+            "semdep/NOTICE",
+            "other/COPYING",
+        ):
+            scattered[name] = (b"inert synthetic notice-like text", 0o100644)
+        scattered = mutate(
+            scattered, OLD + "METADATA", b"License-Expression: LGPL-2.1-or-later",
+            b"License-Expression: LGPL-2.1-or-later\nLicense-File: LICENSE",
+        )
+        cases.append((scattered, (30, 4, "lgpl21", "license")))
+        legacy = mutate(base, OLD + "METADATA", b"License-Expression:", b"License:")
+        cases.append((legacy, (0, 0, "legacy-lgpl21", "absent")))
+        unknown = mutate(
+            base, OLD + "METADATA", b"License-Expression: LGPL-2.1-or-later",
+            b"License-Expression: LGPL-2.1-or-later\nLicense-Expression: Other\nLicense-File: OTHER",
+        )
+        cases.append((unknown, (0, 0, "other", "other")))
+        malformed = dict(base)
+        malformed[OLD + "METADATA"] = (b"\0", 0o100644)
+        cases.append((malformed, (0, 0, "unassessed", "unassessed")))
+        for files, expected in cases:
+            source, output = io.BytesIO(fixture(files)), io.BytesIO()
+            with self.subTest(expected=expected), self.assertRaises(q.NoticeHold) as caught:
+                q._derive(source, output)
+            notice = caught.exception
+            self.assertEqual(notice.args, ("retained notice role",))
+            self.assertEqual(notice.lane, "input")
+            self.assertEqual(
+                (notice.mask, notice.count, notice.expression, notice.license_file), expected
+            )
+            self.assertEqual(output.getvalue(), b"")
+
     def test_member_alias_traversal_and_foreign_dist_info(self):
         for name in [
             "semgrep/../foreign",

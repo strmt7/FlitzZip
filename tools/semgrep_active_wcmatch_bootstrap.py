@@ -82,13 +82,13 @@ ACTOR_LEAF = "tools/semgrep_active_wcmatch_held.py"
 SOURCE = (
     (
         "tools/semgrep_active_wcmatch_qualification.py",
-        24679,
-        "db439fa85281d6e7a0a660db5465eae04e994f981f077084085407552b16da57",
+        27465,
+        "7fdb7fd9bcd50b26b67e0f857878823e7cd143a0f850fdae17cd5c4e5a68cdef",
     ),
     (
         "tools/semgrep_active_wcmatch_qualification_pure_tests.py",
-        21965,
-        "77c78f538fc8bff902e44f0b43b71ba7e2c7eaf685f784fa01e608f6bf780cff",
+        23963,
+        "e95835d05ad087ac22f78fa3554ad678f8cabd221de410813b7ce9e6c4d6411f",
     ),
     (
         ".github/requirements/semgrep-distribution.json",
@@ -117,7 +117,7 @@ SEALS = 0x002F
 ANON_NAME = "flitz-r3-held-original-source"
 SOURCE_CAP = 131072
 ARCHIVE_CAP = 262144
-ARCHIVE_PIN = (56449, "856146851bb737ec53dd4781396aa9fddc9f45d245b0dadc8044bcd2f1808827")
+ARCHIVE_PIN = (61233, "a3619f24e0c6b1ed31a934bed54281724d8d982254a8bcd95d355e3844d4aacd")
 PHASE = "bootstrap"
 STOCK_DETAIL = "unentered"
 STOCK_ORDINAL = -1
@@ -1137,6 +1137,27 @@ def main():
                     if error.field == 0 and error.path_class != "unassessed":
                         CANDIDATE_DETAIL += "-class-" + error.path_class
                 raise
+            except actor.q.NoticeHold as error:
+                if (
+                    type(error) is actor.q.NoticeHold
+                    and error.args == ("retained notice role",)
+                    and type(error.lane) is str
+                    and error.lane in ("input", "output")
+                    and type(error.mask) is int
+                    and 0 <= error.mask <= 31
+                    and type(error.count) is int
+                    and 0 <= error.count <= 4096
+                    and (error.mask == 0) == (error.count == 0)
+                    and type(error.expression) is str
+                    and error.expression in ("lgpl21", "legacy-lgpl21", "absent", "other", "unassessed")
+                    and type(error.license_file) is str
+                    and error.license_file in ("license", "absent", "other", "unassessed")
+                ):
+                    CANDIDATE_DETAIL = (
+                        f"q-17-notice-{error.lane}-mask-{error.mask:02x}-count-{error.count}"
+                        f"-expr-{error.expression}-file-{error.license_file}"
+                    )
+                raise
             except actor.q.Hold as error:
                 if (
                     type(error) is actor.q.Hold
@@ -1323,10 +1344,16 @@ except BaseException:
             r"data-scheme-(?:purelib-(?:semdep|semgrep|other)|platlib|headers|scripts|data|other)|"
             r"data-root|direct-shape|info-shape|path-shape))?|[1-9]|1[0-3])"
         )
+        notice_pattern = (
+            r"q-17-notice-(?:input|output)-mask-[01][0-9a-f]-count-(?:0|[1-9][0-9]{0,2}|"
+            r"[1-3][0-9]{3}|40[0-8][0-9]|409[0-6])-expr-(?:lgpl21|legacy-lgpl21|absent|other|unassessed)"
+            r"-file-(?:license|absent|other|unassessed)"
+        )
         if type(detail) is str and (
             detail in fixed
             or re.fullmatch(r"q-(?:[0-9]|[1-4][0-9]|5[0-5])", detail)
             or re.fullmatch(member_pattern, detail)
+            or re.fullmatch(notice_pattern, detail)
         ):
             phase += "-" + detail
     print("FLITZ_SEMGREP_ACTIVE_MINIMAL_HELD_R3 HOLD phase=" + phase + " successor=NO", flush=True)

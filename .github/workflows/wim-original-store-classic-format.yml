@@ -93,9 +93,9 @@ jobs:
               (Get-FileHash -LiteralPath $lock.FullName -Algorithm SHA256).Hash -cne
               'EC828B83E1CFC776A10A9F93274BAE886766EF8514DD4D846C44C1A8C933B959' -or
               $actor.PSIsContainer -or $actor.Attributes -band [IO.FileAttributes]::ReparsePoint -or
-              $actor.Length -ne 31377 -or
+              $actor.Length -ne 31505 -or
               (Get-FileHash -LiteralPath $actor.FullName -Algorithm SHA256).Hash -cne
-              '2C9BEC2E822FFB5E1107083F4A0CA9D7D13DCC55E49CCBB7EB078FF92E345ED4') {
+              '23C06E66738A5538C6A9309B4B28A719DEEA064C0634B1D69A6897DF95DFA3CA') {
             throw 'Unexpected exact format actor or existing lint lock.'
           }
       - name: Install existing hash-pinned Python linters
@@ -116,9 +116,9 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $false
           $actor = Get-Item -LiteralPath 'tools/native_qualification/observe_original_store_classic_format.py'
           if ($actor.PSIsContainer -or $actor.Attributes -band [IO.FileAttributes]::ReparsePoint -or
-              $actor.Length -ne 31377 -or
+              $actor.Length -ne 31505 -or
               (Get-FileHash -LiteralPath $actor.FullName -Algorithm SHA256).Hash -cne
-              '2C9BEC2E822FFB5E1107083F4A0CA9D7D13DCC55E49CCBB7EB078FF92E345ED4') {
+              '23C06E66738A5538C6A9309B4B28A719DEEA064C0634B1D69A6897DF95DFA3CA') {
             throw 'Exact format actor changed before source lint.'
           }
           $ruff = Join-Path $env:pythonLocation 'Scripts/ruff.exe'
@@ -144,9 +144,13 @@ jobs:
           $checkCode = $LASTEXITCODE
           $format = @(& $ruffInfo.FullName format --config $config.FullName --check -- $actor.FullName 2>&1)
           $formatCode = $LASTEXITCODE
-          if ($check.Count -gt 256 -or $format.Count -gt 16 -or
-              @($check + $format | Where-Object { ([string]$_).Length -gt 1024 }).Count -ne 0) {
-            throw 'Fixed Ruff diagnostic output is outside the observation bound.'
+          $checkLong = @($check | Where-Object { ([string]$_).Length -gt 1024 }).Count
+          $formatLong = @($format | Where-Object { ([string]$_).Length -gt 1024 }).Count
+          if ($check.Count -gt 256 -or $format.Count -gt 16 -or $checkLong -ne 0 -or $formatLong -ne 0) {
+            Write-Output ('FLITZ_CLASSIC_FORMAT_RUFF_BOUND_HOLD check=' + $checkCode +
+              ' format=' + $formatCode + ' checkLines=' + $check.Count + ' formatLines=' + $format.Count +
+              ' checkLong=' + $checkLong + ' formatLong=' + $formatLong + ' successor=NO')
+            exit 78
           }
           foreach ($line in $check + $format) {
             $bytes = [Text.UTF8Encoding]::new($false,$true).GetBytes([string]$line)
@@ -171,9 +175,9 @@ jobs:
           $actorAfter = Get-Item -LiteralPath 'tools/native_qualification/observe_original_store_classic_format.py'
           $configAfter = Get-Item -LiteralPath '.ruff.toml'
           if ($actorAfter.PSIsContainer -or $actorAfter.Attributes -band [IO.FileAttributes]::ReparsePoint -or
-              $actorAfter.Length -ne 31377 -or
+              $actorAfter.Length -ne 31505 -or
               (Get-FileHash -LiteralPath $actorAfter.FullName -Algorithm SHA256).Hash -cne
-              '2C9BEC2E822FFB5E1107083F4A0CA9D7D13DCC55E49CCBB7EB078FF92E345ED4' -or
+              '23C06E66738A5538C6A9309B4B28A719DEEA064C0634B1D69A6897DF95DFA3CA' -or
               $configAfter.PSIsContainer -or $configAfter.Attributes -band [IO.FileAttributes]::ReparsePoint -or
               $configAfter.Length -ne $config.Length -or
               (Get-FileHash -LiteralPath $configAfter.FullName -Algorithm SHA256).Hash -cne $configHash) {
@@ -190,9 +194,9 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $actor = Get-Item -LiteralPath 'tools/native_qualification/observe_original_store_classic_format.py'
           if ($actor.PSIsContainer -or $actor.Attributes -band [IO.FileAttributes]::ReparsePoint -or
-              $actor.Length -ne 31377 -or
+              $actor.Length -ne 31505 -or
               (Get-FileHash -LiteralPath $actor.FullName -Algorithm SHA256).Hash -cne
-              '2C9BEC2E822FFB5E1107083F4A0CA9D7D13DCC55E49CCBB7EB078FF92E345ED4') {
+              '23C06E66738A5538C6A9309B4B28A719DEEA064C0634B1D69A6897DF95DFA3CA') {
             throw 'Exact format actor changed before execution.'
           }
           python -I -S -B $actor.FullName
@@ -201,9 +205,9 @@ jobs:
           $head = @(git rev-parse --verify HEAD)
           if ($LASTEXITCODE -ne 0 -or $head.Count -ne 1 -or $head[0] -cne $env:GITHUB_SHA -or
               $after.PSIsContainer -or $after.Attributes -band [IO.FileAttributes]::ReparsePoint -or
-              $after.Length -ne 31377 -or
+              $after.Length -ne 31505 -or
               (Get-FileHash -LiteralPath $after.FullName -Algorithm SHA256).Hash -cne
-              '2C9BEC2E822FFB5E1107083F4A0CA9D7D13DCC55E49CCBB7EB078FF92E345ED4') {
+              '23C06E66738A5538C6A9309B4B28A719DEEA064C0634B1D69A6897DF95DFA3CA') {
             throw 'Exact format actor or checkout changed after observation.'
           }
           $changes = @(git status --porcelain --untracked-files=no)
