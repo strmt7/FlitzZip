@@ -1,0 +1,1328 @@
+{
+  "schema": "flitzzip-zstd-same-build-source-relation/1",
+  "scope": "Prospective exact first-party maintained patch-source and post-patch source identity declarations for a private same-build candidate. Original upstream notices remain conservative and complete; all compiled/linked/title/runtime authority must come from separately observed actual, not this manifest.",
+  "source": {
+    "cmakeLists": {
+      "path": "CMakeLists.txt",
+      "bytes": 76734,
+      "sha256": "f1a3e492d2cb558ed3bd6762808e16e779baece2a1a88ce546657901ffa72e7c",
+      "git1": "5a5e171cd4a2e544b23534dc385f8e562ededdeb",
+      "git256": "fb7b89d412f7f41443b6d214bf242abb6a530225ca320e02b88b49a41b0f9578"
+    },
+    "archive": {
+      "path": "third_party/upstream/zstd/v1.5.7/zstd-v1.5.7.zip",
+      "bytes": 2753402,
+      "gitSha1": "da1e43f2911fd1f7379d286948d9c0354e15e361",
+      "expectedSha256": "7897bc5d620580d9b7cd3539c44b59d78f3657d33663fe97a145e07b4ebd69a4",
+      "authority": "Existing pinned CMake archive input; actual fresh same-held bytes pending."
+    },
+    "projectSourceLF": [
+      {
+        "path": "cmake/PatchZstdLegacy.cmake",
+        "bytes": 49688,
+        "sha256": "7512fba93ae464f680a0296f941c1cdcd03c382026546c17b413f7e64c4eb621",
+        "git1": "15a1dcf682d6bf8414ce7895d86ca2c943602ecf",
+        "git256": "b95f4e091910f1d4590aa500f503b41fd6783756c4210cc98425d96c5ba6508e",
+        "kind": "PATCH_OR_BUILD_CONTROL"
+      },
+      {
+        "path": "cmake/ZstdAlgorithmProgress.cmake",
+        "bytes": 8242,
+        "sha256": "43cd29bd12924d94eea55da110fc3787063dc805369d944f59df9cee558b6ed8",
+        "git1": "58a8998d95dc46a367ff3620d5707e25e24e9206",
+        "git256": "a27b2ad45a84a79609d32d51362f14729d69b3b94414c48f8300adef241f6a2a",
+        "kind": "PATCH_OR_BUILD_CONTROL"
+      },
+      {
+        "path": "cmake/ZstdBufferlessDecoder.c",
+        "bytes": 9978,
+        "sha256": "52c9583ddee6c0efbe56a4b46aa24a4ed411d8f1acce1614b38f765d0cc91c1d",
+        "git1": "87e34431331664ffb895ea5d0b22ba48ac02832c",
+        "git256": "cd06958081700d2ae46cd10beb369800356e63db98ddd7466d2bce5ad32034ca",
+        "kind": "PATCH_FRAGMENT_NOT_DIRECT_TU"
+      },
+      {
+        "path": "cmake/ZstdCommentClarifications.cmake",
+        "bytes": 44585,
+        "sha256": "e915d357fe580a9a50e0fda18a8f92fc57258710c4f9040b4d3c6b70c687d184",
+        "git1": "23e931f4c8d97a3b3ea21e78ba636c40ead78cc8",
+        "git256": "150a6743928c3bc817b3f99c58c44b3850875e97e9e5fda9e125734427029c62",
+        "kind": "PATCH_OR_BUILD_CONTROL"
+      },
+      {
+        "path": "cmake/ZstdCompressionStream.c",
+        "bytes": 12201,
+        "sha256": "4fb3149d2ac86a66ed269bfa8031e50b1682ddef248be2188fc0b6858dd87f1f",
+        "git1": "323ec73cc20529f8f34c0c9af942b250f6fe756c",
+        "git256": "f1f60a813f9e18bafe17fce11f4fa7a8983b62a6dbc2315d90cbdc95dc293390",
+        "kind": "PATCH_FRAGMENT_NOT_DIRECT_TU"
+      },
+      {
+        "path": "cmake/ZstdCompressionStream.cmake",
+        "bytes": 405,
+        "sha256": "0940853faed4993ce6a0a3a000ca2c1be764661d2eb583314594c34fd3e30f3d",
+        "git1": "feb979bbe17ee2c4914b61da229b846ee12ff7c7",
+        "git256": "86151ab2c4f0888db9f6a86902ceb1a41f262ac310385f46b5940dc0be3b6593",
+        "kind": "PATCH_OR_BUILD_CONTROL"
+      },
+      {
+        "path": "cmake/ZstdContinuityWindow.c",
+        "bytes": 1705,
+        "sha256": "a68fca408f89e3eb6f96b492d25ad11a10c42cb803e6acb6ad63dbcc99896ee9",
+        "git1": "50d799fc79439b3ca913867f54042f96cfdcad64",
+        "git256": "351d9df3b52190ecb06feafa711c28bb7c154d3a8cfe99de4ab99e48d59337aa",
+        "kind": "PATCH_FRAGMENT_NOT_DIRECT_TU"
+      },
+      {
+        "path": "cmake/ZstdCoverSelection.c",
+        "bytes": 915,
+        "sha256": "d36107ee8619df983a3d3b0c8e0caf3118706c1037a0c5ba1f1cd6ad62681a3e",
+        "git1": "c5024a83e8e3e5ec2abace3cd3befa16339ec5b1",
+        "git256": "ce1edeb82637d73b28e4410b744dbe4e1d3f922d9065e1275800c77a638ec87c",
+        "kind": "PATCH_FRAGMENT_NOT_DIRECT_TU"
+      },
+      {
+        "path": "cmake/ZstdCoverSelection.cpp",
+        "bytes": 10880,
+        "sha256": "f6ce2e27f57a2f64b80c595a44e81fee40f107b3475963fce2392cac5e5919ae",
+        "git1": "2905635278905c58e1bc2d216f4adf12b02b0adc",
+        "git256": "bc82120afab2a85ee1dfe41f2ebbdaab8779b785ee2bc56ec896ebe6d2f7f6ac",
+        "kind": "DIRECT_COMPILE_CXX"
+      },
+      {
+        "path": "cmake/ZstdCoverWorkGroup.cmake",
+        "bytes": 6567,
+        "sha256": "680b1dfd3db4905a98f24d82acf7f2332776f17abaac507382f13a3866d2b761",
+        "git1": "76801c8694faa37149ce94c9d2b1cccf4e87344c",
+        "git256": "cb10beec1934015db7f817a06cd3ca0f48c433163f560cd89afbbf01129e4d9b",
+        "kind": "PATCH_OR_BUILD_CONTROL"
+      },
+      {
+        "path": "cmake/ZstdCoverWorkGroup.cpp",
+        "bytes": 6772,
+        "sha256": "357062149a061fb3cf1e9df16322d3a22e9dcb83a85b92d798d9f3267ee04f7b",
+        "git1": "f7258a2baa14cee9a494c64515cba701600f6a2d",
+        "git256": "b307796280487324964924bab7187d23ef7a99348fe8c47fcb74429a7ef3112e",
+        "kind": "DIRECT_COMPILE_CXX"
+      },
+      {
+        "path": "cmake/ZstdCoverWorkGroup.h",
+        "bytes": 2505,
+        "sha256": "b2520ea3a406d1201b425d89cc02c6c16de9425142d95c265f73b50e5bacf8a3",
+        "git1": "e9223ede467b5ceda8c26179b1d54ba3f53470f1",
+        "git256": "2a873eda889a0ba02d2a6bdf86747f9d3eb862b78423b0bcf78735a95eda4bb4",
+        "kind": "PROJECT_HEADER"
+      },
+      {
+        "path": "cmake/ZstdDecompressionStream.c",
+        "bytes": 23867,
+        "sha256": "877c3d64f636fd051a6a91c44f1d811ec47da52b8f0de345f884733fd96d0fb1",
+        "git1": "5cfb38f89fb879e01394da959719b4595de6a77e",
+        "git256": "5b9da1021172f19d8aa9ddb9eef3d6460bccd531f92cc657ac8c9ddb21ef0302",
+        "kind": "PATCH_FRAGMENT_NOT_DIRECT_TU"
+      },
+      {
+        "path": "cmake/ZstdDecompressionStream.cmake",
+        "bytes": 523,
+        "sha256": "f1339c13578247179c913932553f3d711f97b1b8e12d55f8527f090672e3850c",
+        "git1": "49aa3a4b7e78bf104680f8aa309577e5a40b2d60",
+        "git256": "8ba99b1a59c4e83a633726727672e9b723d5a04c8095cd19063a81cf55c5f8ca",
+        "kind": "PATCH_OR_BUILD_CONTROL"
+      },
+      {
+        "path": "cmake/ZstdDefaultAllocator.cmake",
+        "bytes": 4081,
+        "sha256": "08c2d8348aecf71c5b1e3e3537ebff06f981442f2a009595fbfe2cdd78f75206",
+        "git1": "7a53b9d2866c6d8c35b0e2873a8272fb575f3c06",
+        "git256": "d1f714fc31ab7e29e31e32184da97788ca9123a4579e635fcb8d242c42790911",
+        "kind": "PATCH_OR_BUILD_CONTROL"
+      },
+      {
+        "path": "cmake/ZstdDictionaryBounds.cmake",
+        "bytes": 5009,
+        "sha256": "a8eb12d01b43f2884bbcaaed1b8470c044c84ecc143b8342eab5d33938a71844",
+        "git1": "5c9530ebfbcb070a1ead227321d395e7a4e91e65",
+        "git256": "24449fd91c01afdd7fc424bdae15256c2fa9b6330d458b65f90478517dd45da8",
+        "kind": "PATCH_OR_BUILD_CONTROL"
+      },
+      {
+        "path": "cmake/ZstdDictionaryEvaluation.cmake",
+        "bytes": 3686,
+        "sha256": "a9df15254bcd9eae5888eb6103463c1bf2f4274acb4f0af65ea3c44b8773510e",
+        "git1": "c3a3eed9f0099ca929a64c01c61d09333a6920f7",
+        "git256": "11f13f7caad3f99175e5ad3d7924f6176207abfe21580de7f5b1a77fa45fb585",
+        "kind": "PATCH_OR_BUILD_CONTROL"
+      },
+      {
+        "path": "cmake/ZstdDictionaryMerge.c",
+        "bytes": 3356,
+        "sha256": "04f818153f743e7659f1f423651826178f88a262f9919982d9aa9f61694e13c7",
+        "git1": "0a84b2f29771311d3e76b502a266d1c7bf1c2a50",
+        "git256": "b0d9872861e72dac559a4586ae967da1409114e60906ff2b3fb2577c6db1c453",
+        "kind": "PATCH_FRAGMENT_NOT_DIRECT_TU"
+      },
+      {
+        "path": "cmake/ZstdFseTableGeometry.c",
+        "bytes": 1833,
+        "sha256": "44abe4844afb8b714e6e5eafd4a818cf49cc1ac971cdaa48f83a4981ce97b24f",
+        "git1": "35b14f20caa03dfd8005c48ffb917de30399311c",
+        "git256": "765bf770d4ebcdbfd03b71fb8787adb122cc7b443fb015688cee2fa9f63ad4d5",
+        "kind": "PATCH_FRAGMENT_NOT_DIRECT_TU"
+      },
+      {
+        "path": "cmake/ZstdFseTableGeometry.cmake",
+        "bytes": 5500,
+        "sha256": "5f5499ccae4fffe3aeed920fe34e27dd857513722cb18ef7bc5c893325b990f4",
+        "git1": "36f877f2470ae2d2a4a9bba75282e1c8b1dddb87",
+        "git256": "7ee1ccbe9e42ead2361cafaac41aab7e3556096859f02a413ebca770b6dcba29",
+        "kind": "PATCH_OR_BUILD_CONTROL"
+      },
+      {
+        "path": "cmake/ZstdHashHeaderComponents.cmake",
+        "bytes": 7099,
+        "sha256": "cee703147be114465ea0ee9081f83f85ab5f5d043bf55224c32ee9563448604a",
+        "git1": "61295b43d0a3a5f87699e4623a39c1a5c5710219",
+        "git256": "16dc2e7ac65adb77fe57f473e3d64e5df4336b334d8f3f5fbbcc4dc0229ebbf6",
+        "kind": "PATCH_OR_BUILD_CONTROL"
+      },
+      {
+        "path": "cmake/ZstdHeaderComponents.cmake",
+        "bytes": 9119,
+        "sha256": "5d6aecdb2893c3467db5f5df544d16961b7df93a9a8d1c28fd16ccdb01bb1696",
+        "git1": "5307bc8387073030f61e3f6246703269f8270280",
+        "git256": "2f4de616f61a56468a66d98c383cb275a7337d0ae5eddb9f28e56a1d3cd85e16",
+        "kind": "PATCH_OR_BUILD_CONTROL"
+      },
+      {
+        "path": "cmake/ZstdHuffmanTable.c",
+        "bytes": 1882,
+        "sha256": "05f84d9ad116f21d8347c84a1edd31ff295acdb009cd243f790c32d402986c4e",
+        "git1": "9c1ae4924f076fa1b2b9a0d6188f6bbd9d2e6a27",
+        "git256": "1f0b3087e0e41b655e4060886c96a227636c46f7f0ffa0893836119a3745f5dc",
+        "kind": "PATCH_FRAGMENT_NOT_DIRECT_TU"
+      },
+      {
+        "path": "cmake/ZstdLegacyBuffers.cpp",
+        "bytes": 19594,
+        "sha256": "441ae8673aaede4d90b0babf50ddfc7b0afd66863e3e639ad2b59cd34d4ccccf",
+        "git1": "087925ad7d82a684e3aa2578e95a9d4cb16dc63b",
+        "git256": "a339246373f9be6059e5bf0ab9a979796937a0d4858f17c591c3995467e283f2",
+        "kind": "DIRECT_COMPILE_CXX"
+      },
+      {
+        "path": "cmake/ZstdLegacyBuffers.h",
+        "bytes": 6785,
+        "sha256": "9b7a53ab24365a715ce4ae1227c2f3d1425ca2ccbf7776225738818da94c9048",
+        "git1": "5b318fa857f19664f65552c7b93cc4ad35df0007",
+        "git256": "a225e31f251471dd023585ede60f3b2d05bededd27dd96ae2e46dfa4b8ce6c34",
+        "kind": "PROJECT_HEADER"
+      },
+      {
+        "path": "cmake/ZstdLegacyCanonical.cmake",
+        "bytes": 13343,
+        "sha256": "548163fdf17971813cc39d458a1e9a370dce4d108bbbbac552582a8ebe0f134f",
+        "git1": "0f58b0a746e005b065bac7ace2ec348775681b9f",
+        "git256": "1656afcf3a94abf3606c24cbecc480d311db2fb2777af200541bae20947f159a",
+        "kind": "PATCH_OR_BUILD_CONTROL"
+      },
+      {
+        "path": "cmake/ZstdLegacyCanonicalHashes.cmake",
+        "bytes": 799,
+        "sha256": "91d890b1e18801a30e089715740af95d6986d30b9172716b0afcbfea3271a89e",
+        "git1": "4f31af146ac8bad77cb0850fb2d8e244765090e9",
+        "git256": "ef5eacb80db9243cf15a05d3032076c7688500d8028481f0893bb9939cf0ddea",
+        "kind": "PATCH_OR_BUILD_CONTROL"
+      },
+      {
+        "path": "cmake/ZstdLegacyDecoderOwner.c",
+        "bytes": 4730,
+        "sha256": "9494d06e875aa92b73d1a6acea531f7684bb5d946fb12bf89865e60bfd28d425",
+        "git1": "2d0a881b4f7847408016081ceacef8be2bd0cc3c",
+        "git256": "e6587d5c4f725e690a18c8f2655fe107325dfe50e31915b7b46a04334abf7fe9",
+        "kind": "PATCH_FRAGMENT_NOT_DIRECT_TU"
+      },
+      {
+        "path": "cmake/ZstdLegacyDictionary.cmake",
+        "bytes": 3730,
+        "sha256": "6d4e2758a5cdaa8d5e7a802dea9e03a711edad3e5733f0b60080bf8894c7cf97",
+        "git1": "25a6dd40cf5cf8acec76110388988ea38c534fd2",
+        "git256": "18511b9503793f0afbd42f648ce0e0db2bc5d4eb561827b6837a382d8b303cd1",
+        "kind": "PATCH_OR_BUILD_CONTROL"
+      },
+      {
+        "path": "cmake/ZstdLegacyHistory.cmake",
+        "bytes": 747,
+        "sha256": "01a3ec8065df70b72ce1c9cefe17afc6328a7c603369f5d632b8fcb4f5988b92",
+        "git1": "b1717c30927ab2d6eb8455dfe06ed703991a41d9",
+        "git256": "2ef60daad87a32f2534f18d836cca02ccf453e81a881bd10f47cb229988f3953",
+        "kind": "PATCH_OR_BUILD_CONTROL"
+      },
+      {
+        "path": "cmake/ZstdLegacyLiterals.cmake",
+        "bytes": 1621,
+        "sha256": "594d3eb00abd6ac82bba0980c31abf438d0c148478910b749ade9d1d56c2e9d3",
+        "git1": "7c50529c31c44eef53fd9f43e14426714de3e23f",
+        "git256": "273d91daddab6c45fa2a7bad0bf1862b972a1a7ce4e11f823ef43e34310e21f3",
+        "kind": "PATCH_OR_BUILD_CONTROL"
+      },
+      {
+        "path": "cmake/ZstdLegacyLiteralsV05.c",
+        "bytes": 5408,
+        "sha256": "d9e095007c82bfc475fef420259b7a4bc7a41da5102f53f180c4a095714a56b7",
+        "git1": "c8016f06e4bce8830309b11e8c9c74448fcf9311",
+        "git256": "4f5ab89c9c6403e9b1e05959a4967a191c09e5ba09cf9875eb5af4ec7eb58abf",
+        "kind": "PATCH_FRAGMENT_NOT_DIRECT_TU"
+      },
+      {
+        "path": "cmake/ZstdLegacyLiteralsV06.c",
+        "bytes": 5518,
+        "sha256": "1f2640b1371ba77d2b7026da57fde81591dc2491dbce6e2e1018caf0d875ea33",
+        "git1": "0278fa19f66e9a004150eb49efe87edc6ee801cd",
+        "git256": "7f46edc5ff947fd09ccd504f92ff7392ecda99894bfc613bacc61e0314ff1df6",
+        "kind": "PATCH_FRAGMENT_NOT_DIRECT_TU"
+      },
+      {
+        "path": "cmake/ZstdLegacyLiteralsV07.c",
+        "bytes": 5622,
+        "sha256": "e055c55bba5f852d46b98739215b089cbc125f30b5bb47d60f0a9105a9ce7994",
+        "git1": "cf1e9bd5f129f94e32046682087debbf72f3433d",
+        "git256": "3ace5bbdc7294316100be5a3af7a0edb27619f06dbbae5da5180d8bc4b52a585",
+        "kind": "PATCH_FRAGMENT_NOT_DIRECT_TU"
+      },
+      {
+        "path": "cmake/ZstdLegacyOwnedBlock.c",
+        "bytes": 784,
+        "sha256": "6c604e63f02ce8d3a99f97a3507d8136423ccc6d16a39d4c9aff5e0345a377b6",
+        "git1": "7c10ab7b689167ce3174827d52e89f5530c236d6",
+        "git256": "d828e67c3a812bb9e60a8259ab98338cee2cbbc85b6e023883f54d2a88aabe4a",
+        "kind": "PATCH_FRAGMENT_NOT_DIRECT_TU"
+      },
+      {
+        "path": "cmake/ZstdLegacyOwnedBuffers.cmake",
+        "bytes": 7546,
+        "sha256": "5722923285fc097d538ce8dc9703207798ee4c8f37769570d4fc4fcbabf0075f",
+        "git1": "493ee1d7e1bdf5c4c94f33d9f8776c9711ba31cd",
+        "git256": "862bc1433fd7bde10de84a4c065e3b071da893c41f649170af3e11ec924ef280",
+        "kind": "PATCH_OR_BUILD_CONTROL"
+      },
+      {
+        "path": "cmake/ZstdLegacyOwnedContinueV05.c",
+        "bytes": 2721,
+        "sha256": "fb14e5b7c77ae587f27ebd5af93ea3cf16b1424d8a9bf4e7dfa062ff83e91677",
+        "git1": "a9432bdb9db536e621704669c273357dcf388be8",
+        "git256": "c33f6097445145bb091228afac4fa505b4cf9f2a939b5435e9a8ba73c5f5cd7d",
+        "kind": "PATCH_FRAGMENT_NOT_DIRECT_TU"
+      },
+      {
+        "path": "cmake/ZstdLegacyOwnedContinueV06.c",
+        "bytes": 2817,
+        "sha256": "ff1e8c28a833e3d05621a566fd802b63915dd00549eef64b950198f723941946",
+        "git1": "09adb76513d98152a4e6e2d8a6063f96018e2a62",
+        "git256": "c9a377cb80df597349c130675f6e43335fa20fafafff15854bf65be3677a7b7e",
+        "kind": "PATCH_FRAGMENT_NOT_DIRECT_TU"
+      },
+      {
+        "path": "cmake/ZstdLegacyOwnedContinueV07.c",
+        "bytes": 4077,
+        "sha256": "6f06733ad1ffcc8aeb08e4fea2419282f8255abde05f1d91d9464d46a4e38f25",
+        "git1": "b96253867dd411cc0add358e742f850376bb64dd",
+        "git256": "ef40bae946e60aa14ad7f39787ef8b5d7b76ca857eaac2cb7aeffa6d8a12e2d8",
+        "kind": "PATCH_FRAGMENT_NOT_DIRECT_TU"
+      },
+      {
+        "path": "cmake/ZstdLegacyOwnedDataBlock.c",
+        "bytes": 1321,
+        "sha256": "6299188a4c715757ef8de8332c2fdb6ca3d14b4acad16f1f95b32830bc92bf5d",
+        "git1": "a14107982b38a16841d7ab2871a03c650da0a36b",
+        "git256": "302c7d4f98b1d66f665ed20330c6f5e953a39dd8093641605f0781ca55f32212",
+        "kind": "PATCH_FRAGMENT_NOT_DIRECT_TU"
+      },
+      {
+        "path": "cmake/ZstdLegacyOwnedDecoder.cmake",
+        "bytes": 14858,
+        "sha256": "0e604a066c232a656cd58ed0a987b47e38943a726c80318cd2e8b2cf8ecf6fc3",
+        "git1": "ba3a230d868345d6ca596ec8036eeb2b3b0a9eb2",
+        "git256": "44fa49301c81770946191b27cbfb9ecd307a618e43b76da06a7c3900af558e15",
+        "kind": "PATCH_OR_BUILD_CONTROL"
+      },
+      {
+        "path": "cmake/ZstdLegacyOwnedDecoderHashes.cmake",
+        "bytes": 726,
+        "sha256": "0373ecf6875dff7bcc1f255d13f9bf156df968e850fabb87e67607110e4e6dab",
+        "git1": "78929a3fb0dbde4ded48f55e1ec0e2e26bb8922f",
+        "git256": "8897478734cb1b8ef57a1b94ad4e92af29cd8d797278e51da439b8b485d17474",
+        "kind": "PATCH_OR_BUILD_CONTROL"
+      },
+      {
+        "path": "cmake/ZstdLegacyOwnedDictionary.c",
+        "bytes": 354,
+        "sha256": "69a0074196d770d4a1f3bdcccd4fd5d00abe9e78dc5bf59910e0918e5d309d4f",
+        "git1": "8fcd7a9aa8ec5657a59f9f4dcca853898dea0a6f",
+        "git256": "a27bd7a2df3ef8a91f335b8da441fe9e1221f8ebaa51a6e211b680d45b2b5b34",
+        "kind": "PATCH_FRAGMENT_NOT_DIRECT_TU"
+      },
+      {
+        "path": "cmake/ZstdLegacyOwnedHeader.c",
+        "bytes": 610,
+        "sha256": "d30172ab30058c4f6f1fcb5846f38228b440ce40c0600d33f34d259fa3cc116d",
+        "git1": "140fe3b7c2dbc857b117cfe012bc8d2f9f6da4f8",
+        "git256": "770cbad95e18005f698361f3a7e04a01f4c5dd4f59250dd9c2ca78eefacf374b",
+        "kind": "PATCH_FRAGMENT_NOT_DIRECT_TU"
+      },
+      {
+        "path": "cmake/ZstdLegacyOwnedInsertV07.c",
+        "bytes": 1416,
+        "sha256": "93bd9572a2ccb3a81d084c6ecde2238c78f93d98352ffdd88db620ca7a953f10",
+        "git1": "5f479e2bfec12d292a187cb28c65a0ef3c7da7a7",
+        "git256": "a828d24fed41209cf053e63bcf83edb1af68854b3cd4b794357e9b0119a57a56",
+        "kind": "PATCH_FRAGMENT_NOT_DIRECT_TU"
+      },
+      {
+        "path": "cmake/ZstdLegacyOwnedLiterals.c",
+        "bytes": 1235,
+        "sha256": "234848a66b6f2b1c0cead7f3201738c8fc1cbd8a34c123f0262a0bfdf8606962",
+        "git1": "98749bf9f2a202b7e1822a87544a5b42edcd41cf",
+        "git256": "502c9e4f75adb9e88cd9be0803d899399b25f81c0cdefad29ec6890d747f151b",
+        "kind": "PATCH_FRAGMENT_NOT_DIRECT_TU"
+      },
+      {
+        "path": "cmake/ZstdLegacyOwnedOneShot.c",
+        "bytes": 568,
+        "sha256": "78c722af7117116a0b3db46c9d0bed83353a15f8cd72456d24dab8b40d402409",
+        "git1": "5b52d357292eeeea2e0428df846be08e8bfe928d",
+        "git256": "1f374fb17c2d6e5c26e1fa36c4715b2e7ac09e0c97d3b720db8ecdd5e8f97468",
+        "kind": "PATCH_FRAGMENT_NOT_DIRECT_TU"
+      },
+      {
+        "path": "cmake/ZstdLegacyOwnedProbe.c",
+        "bytes": 4065,
+        "sha256": "3c009208bbdce31bf0ae26b192ecb0395b0e6ec47d6f718b18af5ebe195f1319",
+        "git1": "cbeb788c8ce02f88cea641ebdc5e396ab797bd94",
+        "git256": "b4973b32c8874b7ffe95cc589b1ae76e30a847728b9ff6afef87f39e41a7d399",
+        "kind": "PATCH_FRAGMENT_NOT_DIRECT_TU"
+      },
+      {
+        "path": "cmake/ZstdLegacyOwnedSequence.c",
+        "bytes": 5479,
+        "sha256": "1389e9b602043b21ee92752e6a0bda0ab35d58a6b355c0f35078d501b2337ee2",
+        "git1": "410206114b8a748d1774e5e82b3a4e56ccb6608f",
+        "git256": "8841f80801c6ca421db05acc4fede7c604d3faf37d6f48ff34771ddddb04dcf2",
+        "kind": "PATCH_FRAGMENT_NOT_DIRECT_TU"
+      },
+      {
+        "path": "cmake/ZstdLegacyOwnedStreamV05.c",
+        "bytes": 12734,
+        "sha256": "44371e89c6b53347f49ff7f673a308839a0ced8f6c533795dfdbe5c463f2d72b",
+        "git1": "a74751b5b45139cea6ca16f648f320470f5b0eb9",
+        "git256": "93d98587970478efb0ce78453c36b2a817d00ec26492dc27384f080b23903237",
+        "kind": "PATCH_FRAGMENT_NOT_DIRECT_TU"
+      },
+      {
+        "path": "cmake/ZstdLegacyOwnedStreamV06.c",
+        "bytes": 12715,
+        "sha256": "bfc173274e47fe055c6335bc99f471fef03437b601258a0e6b94a7df9e215a39",
+        "git1": "81dd5a0073580baf0974c21c0cf0a37cee6e20d4",
+        "git256": "964a293a33386e43be322feadccfc0d46aa6305289a4a3c36492dcf90bb432b9",
+        "kind": "PATCH_FRAGMENT_NOT_DIRECT_TU"
+      },
+      {
+        "path": "cmake/ZstdLegacyOwnedStreamV07.c",
+        "bytes": 12782,
+        "sha256": "a00478be40ba87f61fb01df73846b7235875fcf5ea08c9f918e1195d20f592ee",
+        "git1": "c9e94ab879376f018efa678cc8b41810d29ab16a",
+        "git256": "c5281c266ce0927ab23c262b78712b59a73942a70eec8605c782950c28e28ab5",
+        "kind": "PATCH_FRAGMENT_NOT_DIRECT_TU"
+      },
+      {
+        "path": "cmake/ZstdLegacyPublicStream.c",
+        "bytes": 3998,
+        "sha256": "4e36c1a87743fc87c595c2c774012d0862984654506181c89d513f5c1b6e30bd",
+        "git1": "0c9780a0576266d0259878fefbeceaaf38bbc394",
+        "git256": "944499ddb38ac6051b2758ae713562aacde7e1390206afa6c55ee19c63d86c94",
+        "kind": "PATCH_FRAGMENT_NOT_DIRECT_TU"
+      },
+      {
+        "path": "cmake/ZstdLegacyStream.cmake",
+        "bytes": 2142,
+        "sha256": "12f2b6b30a53a719755526cfebbfb86bdaf8fd27d92c3994a35a856c38c28b68",
+        "git1": "903d382ba37df2c3a0810300ca957c7bd70be0e7",
+        "git256": "40df9ed51aeeaa0df314b312c456ae881ce8f4363a32a7bd7f11070a430e9972",
+        "kind": "PATCH_OR_BUILD_CONTROL"
+      },
+      {
+        "path": "cmake/ZstdLibrary.cmake",
+        "bytes": 1994,
+        "sha256": "a581966abe676118506be1af0e2f6e5a87e0e9a93bcdbc4f68352b89fb2df5dc",
+        "git1": "b19ae83c79e9543d064032b1bc07ddd4ffa6b0e3",
+        "git256": "1fb9ea0aea315aaa1278e7165c021a8a2a380cb9b71199c0a0d802b859c5f3b7",
+        "kind": "PATCH_OR_BUILD_CONTROL"
+      },
+      {
+        "path": "cmake/ZstdLiteralsDecoder.c",
+        "bytes": 13864,
+        "sha256": "ad466e6be88c1063f06ba88572b2c9a80df1da32379e90b2263eef266070079d",
+        "git1": "344e993278044d396b9a94e7f2351f1badb158cb",
+        "git256": "46c9f0fd370ee49440c90ce117a43421bd7884c3a593b46342091a66d5fc89df",
+        "kind": "PATCH_FRAGMENT_NOT_DIRECT_TU"
+      },
+      {
+        "path": "cmake/ZstdProductIdentity.cmake",
+        "bytes": 2311,
+        "sha256": "3e0e2860e64da247578876a06628e341c15f82501f877c90631986b708bf821e",
+        "git1": "af5329c5c84e4b1050ab2465aef44f6cb1793265",
+        "git256": "c9461574fd52ebb84c5db721114f1bcc7e35687cab1b8a672b638493f5e863ee",
+        "kind": "PATCH_OR_BUILD_CONTROL"
+      },
+      {
+        "path": "cmake/ZstdRawBlockWriter.c",
+        "bytes": 978,
+        "sha256": "835735a9c33bacd08221324e91c155468f8f1cc24054a0245a658cdaac1ff526",
+        "git1": "dcd1d3eceda8d73ce1cb70166241d0ebf10e798e",
+        "git256": "fdf3ca7c94dfbe28d117f0c2fae6106797a56c54b7a3dc58c11a8246bc61159d",
+        "kind": "PATCH_FRAGMENT_NOT_DIRECT_TU"
+      },
+      {
+        "path": "cmake/ZstdRawBlockWriter.cmake",
+        "bytes": 372,
+        "sha256": "364b10a3528f4da8e34bf0f2dfe90e11c9a6be8b563903fbad6239bbe95fc1c2",
+        "git1": "4549a52319c3141a9681f0e953eb99b7a0bd63ea",
+        "git256": "234fb7af96a3797ed169b2869be13beba81bb1502f4fea45a4c8983021e18d9e",
+        "kind": "PATCH_OR_BUILD_CONTROL"
+      },
+      {
+        "path": "cmake/ZstdSuffixRanks.c",
+        "bytes": 2009,
+        "sha256": "aa232d28b70f081e170b67b52c1d23a25b957e87a52b5744a76441007120b0da",
+        "git1": "2a7f3cf08c0950497d1d914e8f42c6ee1c2a2702",
+        "git256": "d92ad27da2347820f9d04885cdafea891a7244d35c28dcaa46ac0ded1e28b6a0",
+        "kind": "PATCH_FRAGMENT_NOT_DIRECT_TU"
+      },
+      {
+        "path": "cmake/ZstdSynchronizationPoint.c",
+        "bytes": 6727,
+        "sha256": "b3971f9018bc926896160e2b8ad23120e390261c1fd405f5326a63c0c0afbfe4",
+        "git1": "841fdd95f8bac292c94b25d9201c971f6693ae21",
+        "git256": "478bf1edc18d2f2a5ad83db44afd9532569b7815f3efa067f903563580129efe",
+        "kind": "PATCH_FRAGMENT_NOT_DIRECT_TU"
+      },
+      {
+        "path": "cmake/ZstdSynchronizationPoint.cmake",
+        "bytes": 293,
+        "sha256": "73a5530f05c7a14843e5e8755240accb41ddc58749cd8b1f4d4b24d444f68022",
+        "git1": "243c3bf69bcbe75514a187d090cf8e02dec92f05",
+        "git256": "6710f6dd3070fcd18189dbdc10fb8886513f6156f1d69aae2e89656e0cf08d4a",
+        "kind": "PATCH_OR_BUILD_CONTROL"
+      },
+      {
+        "path": "cmake/ZstdTableGeometry.cmake",
+        "bytes": 5848,
+        "sha256": "71b3953c48f363fb6e6dec045dcb38e2526d27744fc5d2fba52558833ab3499c",
+        "git1": "0463f195fc5dccfebec2d9ad35161af83484947d",
+        "git256": "d987aeb5fa6197b0b065ad19429d51c63c711baa913bc9e517d828c77d2849f4",
+        "kind": "PATCH_OR_BUILD_CONTROL"
+      }
+    ],
+    "projectCounts": {
+      "PATCH_OR_BUILD_CONTROL": {
+        "roles": 26,
+        "bytes": 200834
+      },
+      "PATCH_FRAGMENT_NOT_DIRECT_TU": {
+        "roles": 32,
+        "bytes": 168269
+      },
+      "DIRECT_COMPILE_CXX": {
+        "roles": 3,
+        "bytes": 37246
+      },
+      "PROJECT_HEADER": {
+        "roles": 2,
+        "bytes": 9290
+      }
+    },
+    "projectBytes": 415639,
+    "upstreamVersion": "1.5.7",
+    "postpatchRoot": "zstd-v1.5.7-source/zstd-1.5.7",
+    "upstreamEvidence": {
+      "path": "third_party/zstd/COMPONENT-NOTICES-SOURCES.json",
+      "canonical": {
+        "bytes": 37550,
+        "sha256": "20397d37fd026763d08b3a589dd6b932c1b8a35457592d55f4f350f38d67108e",
+        "git1": "1a10fa884414a8f91a61a3aaa6a995e68232a97d",
+        "git256": "031c47041f1e3b507ad6791584da6787c381d67377a568fa5cf69988b00560e8"
+      },
+      "checkout": {
+        "bytes": 37551,
+        "sha256": "9e776ec79ba614203485bec0aa8fda0fd2fb981e0f2fd5d029e1a8c2b1d537fb",
+        "git1": "4f35bd3792b2c69b0cbe9afadf65c6bc307cb917",
+        "git256": "927cb203436ea921d91a21a60c674f66a4f7e30a2dfe2e3cc66593153248ef40"
+      }
+    },
+    "postpatch": {
+      "unchangedFromEvidence": 53,
+      "changed": [
+        {
+          "path": "lib/common/allocations.h",
+          "sourceSha256": "6a718e8edaca112abdc0bdfa7de67edefaa44c8d9e514b79672ab58ab3a9118a",
+          "expectedPostpatchSha256": "93837d129e3f4e7e73169759c41796f4f1378d4d31b218e766cdf304f1c8efff",
+          "extent": null,
+          "kind": "SOURCE_HASH_CHAIN_TERMINAL",
+          "terminalSource": [
+            "PatchZstdLegacy.cmake:20408->20596",
+            "PatchZstdLegacy.cmake:20502->20596"
+          ]
+        },
+        {
+          "path": "lib/common/entropy_common.c",
+          "sourceSha256": "7dfce29c6bc807645b1f0c373dad94bbb49603b175a84e72d1739bf9df65feb8",
+          "expectedPostpatchSha256": "b191e101752c599c47c57c70afb1dad55742df76c7c3273ddd13b32095d56a5f",
+          "extent": null,
+          "kind": "SOURCE_HASH_CHAIN_TERMINAL",
+          "terminalSource": [
+            "cmake/ZstdCommentClarifications.cmake:_zstd_comment_0_original"
+          ]
+        },
+        {
+          "path": "lib/common/fse.h",
+          "sourceSha256": "5235ce1e512bf80204d013b1f4cecd776fdaa9effddb48308bce08f6d0b84499",
+          "expectedPostpatchSha256": "6c93cfb77f3f6d78e4caa097729abbc82f376d4bc219b3b5e3619bf723fc39a5",
+          "extent": null,
+          "kind": "SOURCE_HASH_CHAIN_TERMINAL",
+          "terminalSource": [
+            "cmake/ZstdHeaderComponents.cmake:_zstd_header_component_fse_original"
+          ]
+        },
+        {
+          "path": "lib/common/huf.h",
+          "sourceSha256": "9a83d899c8c9bf03389d482562090ec2443bc0f87f27864a2b891b180333f2d4",
+          "expectedPostpatchSha256": "bf37cde32f78c70774fd1f3137ef744ca553c667f861ad22e511ff737fa3f9a1",
+          "extent": null,
+          "kind": "SOURCE_HASH_CHAIN_TERMINAL",
+          "terminalSource": [
+            "cmake/ZstdCommentClarifications.cmake:_zstd_comment_1_original"
+          ]
+        },
+        {
+          "path": "lib/common/xxhash.h",
+          "sourceSha256": "8cb837b21a8fe9a6b9dbcd0961ab16e733bfcbfa9e003f3a496ce07ae80aa8ee",
+          "expectedPostpatchSha256": "8a8aa3325b1c78b4fc3b02bd29ff173f97f5f08518a682ef028dd0cd56b3ad82",
+          "extent": null,
+          "kind": "SOURCE_HASH_CHAIN_TERMINAL",
+          "terminalSource": [
+            "cmake/ZstdHashHeaderComponents.cmake:_zstd_header_component_xxhash_original"
+          ]
+        },
+        {
+          "path": "lib/common/zstd_common.c",
+          "sourceSha256": "f49eb8023a90d3de925373bd9ee0d36ed46b26c529840b64220397446cd73795",
+          "expectedPostpatchSha256": "a49b72d23e445011c18a3859a02d18fd649ec4dfe1f5f5c78550d97ae0bd99ae",
+          "extent": null,
+          "kind": "SOURCE_HASH_CHAIN_TERMINAL",
+          "terminalSource": [
+            "cmake/ZstdDefaultAllocator.cmake:_zstd_default_allocator_common_original"
+          ]
+        },
+        {
+          "path": "lib/compress/fse_compress.c",
+          "sourceSha256": "5070807a489757b87c1e1f50332b099e8ffe22971228218111eef64d3321ae82",
+          "expectedPostpatchSha256": "951491dab1b1f3169b679d501cbd7735ca9b1f01f1f65b159a5b3a1e4dad27ea",
+          "extent": null,
+          "kind": "SOURCE_HASH_CHAIN_TERMINAL",
+          "terminalSource": [
+            "cmake/ZstdTableGeometry.cmake:_zstd_table_geometry_fse_builder_original"
+          ]
+        },
+        {
+          "path": "lib/compress/hist.h",
+          "sourceSha256": "9e3363e69d5fa35c1f6e8d2970c6c2453c06fd8a8ab3cc516a14c77d07cdea35",
+          "expectedPostpatchSha256": "982484a96936e53fcca4c179e522fcb253608c93c2301ca636a3b29e1128b099",
+          "extent": null,
+          "kind": "SOURCE_HASH_CHAIN_TERMINAL",
+          "terminalSource": [
+            "PatchZstdLegacy.cmake:guard 40427"
+          ]
+        },
+        {
+          "path": "lib/compress/huf_compress.c",
+          "sourceSha256": "0be78471f5175e49bbacb898d8b107bb8f7e13adc84780e0625be5861f016086",
+          "expectedPostpatchSha256": "dfe5f1056dc7c8b5eaa9ef9e4333b6e78d9b8712504c7f6557d0d5ff3650ceb3",
+          "extent": null,
+          "kind": "SOURCE_HASH_CHAIN_TERMINAL",
+          "terminalSource": [
+            "PatchZstdLegacy.cmake:33565->33667"
+          ]
+        },
+        {
+          "path": "lib/compress/zstd_compress.c",
+          "sourceSha256": "10c315ae609d49b2fc431521aa95908086e69fd917991c5ed9a875af3d1208e8",
+          "expectedPostpatchSha256": "7819b03b7094b5c50d4bf107f877eff78e8c2413631b3003c32c68557da696a1",
+          "extent": null,
+          "kind": "SOURCE_HASH_CHAIN_TERMINAL",
+          "terminalSource": [
+            "cmake/ZstdCompressionStream.cmake:_zstd_compression_stream_original",
+            "cmake/ZstdCompressionStream.cmake:_zstd_compression_stream_prior"
+          ]
+        },
+        {
+          "path": "lib/compress/zstd_compress_internal.h",
+          "sourceSha256": "ab7754413cef565da559bda7eb738bc2b3708c48877cb9ec37aff767d32c57d1",
+          "expectedPostpatchSha256": "94551c31098dd5029efd64d7fc3e7688a75e5d774c59cc9f2f1b82fc4ecb4662",
+          "extent": null,
+          "kind": "SOURCE_HASH_CHAIN_TERMINAL",
+          "terminalSource": [
+            "cmake/ZstdRawBlockWriter.cmake:_zstd_raw_block_original"
+          ]
+        },
+        {
+          "path": "lib/compress/zstd_compress_sequences.c",
+          "sourceSha256": "3f4334c19ed770c4007bc12df4098026d4eb1a6fbebfbf36df58054e7babc3e9",
+          "expectedPostpatchSha256": "e0f5346598c4d5d0a8c73751a9579bd344268acc4c3d8acdd49987eb37c8f5f2",
+          "extent": null,
+          "kind": "SOURCE_HASH_CHAIN_TERMINAL",
+          "terminalSource": [
+            "cmake/ZstdTableGeometry.cmake:_zstd_table_geometry_fse_sequences_original"
+          ]
+        },
+        {
+          "path": "lib/compress/zstd_lazy.c",
+          "sourceSha256": "dd6ccf357165dc8cb574ea56a34ff1db57b7b31728b32103d0c6b72319fd45b1",
+          "expectedPostpatchSha256": "73a90f893fa52646bd22b292d9c721d0f07891115fabd1700ab50badd672b29f",
+          "extent": null,
+          "kind": "SOURCE_HASH_CHAIN_TERMINAL",
+          "terminalSource": [
+            "cmake/ZstdAlgorithmProgress.cmake:_zstd_algorithm_progress_lazy_original"
+          ]
+        },
+        {
+          "path": "lib/compress/zstd_opt.c",
+          "sourceSha256": "625936ee3fb02d789abb894c1fbc2918ee47582434094c963b630da13532c876",
+          "expectedPostpatchSha256": "d24ba148e9dbeeb0721cbc3a7b5a77dddc7ec8a17df93916e18403d40aed975b",
+          "extent": null,
+          "kind": "SOURCE_HASH_CHAIN_TERMINAL",
+          "terminalSource": [
+            "cmake/ZstdAlgorithmProgress.cmake:_zstd_algorithm_progress_opt_original"
+          ]
+        },
+        {
+          "path": "lib/compress/zstdmt_compress.c",
+          "sourceSha256": "c83db699b4041bf4db89c5558db490dd295635f1eeefd60b643fbc862bbac7b5",
+          "expectedPostpatchSha256": "f06d7040b036b44c3aa1ee4e1943dbf551a33d396d1a61a912769f7ee4540f06",
+          "extent": null,
+          "kind": "SOURCE_HASH_CHAIN_TERMINAL",
+          "terminalSource": [
+            "cmake/ZstdSynchronizationPoint.cmake:_zstd_synchronization_original"
+          ]
+        },
+        {
+          "path": "lib/decompress/huf_decompress.c",
+          "sourceSha256": "710a88d877d5dc5c83a4f839392996f337ec81cf38006c4a5be6042de5b54828",
+          "expectedPostpatchSha256": "e7041d30b1f039afd36e982d5796f963cd655246287af0f1924f16772a3ea071",
+          "extent": null,
+          "kind": "SOURCE_HASH_CHAIN_TERMINAL",
+          "terminalSource": [
+            "cmake/ZstdTableGeometry.cmake:_zstd_table_geometry_huffman_original"
+          ]
+        },
+        {
+          "path": "lib/decompress/zstd_decompress.c",
+          "sourceSha256": "029580818b7e9cd38d9d07c63516b00ceaa943ffcfbd099fc5ccbe3628fa362f",
+          "expectedPostpatchSha256": "9045530a6369e7206d38764c7a755a19f92d5195dd5bcbdb4b15befd0f8afc22",
+          "extent": null,
+          "kind": "SOURCE_HASH_CHAIN_TERMINAL",
+          "terminalSource": [
+            "cmake/ZstdDecompressionStream.cmake:_zstd_decompression_stream_original",
+            "cmake/ZstdDecompressionStream.cmake:_zstd_decompression_stream_prior"
+          ]
+        },
+        {
+          "path": "lib/decompress/zstd_decompress_block.c",
+          "sourceSha256": "9cb8bcb07aeb87e4717a9c8a86d20832dc525dde2c1b72efdaaab7c937f43b87",
+          "expectedPostpatchSha256": "28efa165c91f86132b205dd93da74dd72b72ae4783d45b4d19ccd967419dfc65",
+          "extent": null,
+          "kind": "SOURCE_HASH_CHAIN_TERMINAL",
+          "terminalSource": [
+            "PatchZstdLegacy.cmake:36310->36495",
+            "PatchZstdLegacy.cmake:36404->36495"
+          ]
+        },
+        {
+          "path": "lib/dictBuilder/cover.c",
+          "sourceSha256": "2419631b20b0f4867d0f3c178fc4a3006d05f58e8ce3ce6657133f85ed40d683",
+          "expectedPostpatchSha256": "4e460da9bb4ce92b41925fd3ad36e6bfdc03c0fe4ffe9f4069223b7c1e2d334e",
+          "extent": null,
+          "kind": "SOURCE_HASH_CHAIN_TERMINAL",
+          "terminalSource": [
+            "cmake/ZstdCoverWorkGroup.cmake:_zstd_work_group_cover_original"
+          ]
+        },
+        {
+          "path": "lib/dictBuilder/cover.h",
+          "sourceSha256": "6e2906e7e5c486a5b7f479f60210ff67d068b2c58744ad6a936ba5a9f4a23755",
+          "expectedPostpatchSha256": "cb1b1c2c244ad69d250fda6422c2479baf340dff2ddd63d6c99bb187d642e34b",
+          "extent": null,
+          "kind": "SOURCE_HASH_CHAIN_TERMINAL",
+          "terminalSource": [
+            "cmake/ZstdDictionaryBounds.cmake:_zstd_dictionary_bounds_header_original"
+          ]
+        },
+        {
+          "path": "lib/dictBuilder/divsufsort.c",
+          "sourceSha256": "2081acb08865f623857d2c0dcb0e79fce9489f01416528c30cfee7097915c616",
+          "expectedPostpatchSha256": "5a1a7a1ab14e4d930d586bf84ca0d015180df197abe2690767fce6712cb77d35",
+          "extent": null,
+          "kind": "SOURCE_HASH_CHAIN_TERMINAL",
+          "terminalSource": [
+            "cmake/ZstdAlgorithmProgress.cmake:_zstd_algorithm_progress_suffix_original",
+            "cmake/ZstdProductIdentity.cmake:_zstd_identity_0_old"
+          ]
+        },
+        {
+          "path": "lib/dictBuilder/fastcover.c",
+          "sourceSha256": "0b8b511e6370e89cb257d1a4b4d8e77add5537ffb999cfe5e7e59e454c93f38f",
+          "expectedPostpatchSha256": "3fd1042d41da13e7330deb0134a757791d492fe9e8d5d9d1f101a23cddb81c9a",
+          "extent": null,
+          "kind": "SOURCE_HASH_CHAIN_TERMINAL",
+          "terminalSource": [
+            "cmake/ZstdCoverWorkGroup.cmake:_zstd_work_group_fastcover_original"
+          ]
+        },
+        {
+          "path": "lib/dictBuilder/zdict.c",
+          "sourceSha256": "dbe57910c9d446bbf2195f31bdba5cffef2c80b93c0325e9df8c9ffa744b0aa3",
+          "expectedPostpatchSha256": "cc4d13b0ec7b765addbcab3a373c176e96567018ce1394f8ef71ffd2fa7f8c20",
+          "extent": null,
+          "kind": "SOURCE_HASH_CHAIN_TERMINAL",
+          "terminalSource": [
+            "PatchZstdLegacy.cmake:42971->43065"
+          ]
+        },
+        {
+          "path": "lib/legacy/zstd_legacy.h",
+          "sourceSha256": "90ecc3816d28da0e0537c610fe99209fb9603b1ecdb764bd1228a5226f5c7484",
+          "expectedPostpatchSha256": "91a68c85c18479023cdb635e1bf704cdb65719e4bb14748e14a8c1a1b5e25260",
+          "extent": null,
+          "kind": "SOURCE_HASH_CHAIN_TERMINAL",
+          "terminalSource": [
+            "cmake/ZstdLegacyStream.cmake:_zstd_legacy_public_original",
+            "cmake/ZstdProductIdentity.cmake:_zstd_identity_1_old"
+          ]
+        },
+        {
+          "path": "lib/legacy/zstd_v01.c",
+          "sourceSha256": "8f439ec4d83f13caaa4ee86d8de74660a38cade89b48bedf3943a9315b98e167",
+          "expectedPostpatchSha256": "4e23ed4723901dd04cd2c937e8b67e7034630cbec8efc4d400acca5c8d1e9e2b",
+          "extent": null,
+          "kind": "SOURCE_HASH_CHAIN_TERMINAL",
+          "terminalSource": [
+            "cmake/ZstdCommentClarifications.cmake:_zstd_comment_9_original",
+            "cmake/ZstdCommentClarifications.cmake:_zstd_comment_9_prior"
+          ]
+        },
+        {
+          "path": "lib/legacy/zstd_v02.c",
+          "sourceSha256": "ffedd2b0e4dae744b8592656050f2c56eb4c8ccad1795fb3efeceb7924808712",
+          "expectedPostpatchSha256": "dd13bb67a38211c390e1abadb20c8571369c526f0f3ba9d6a39cb17b04c85c66",
+          "extent": null,
+          "kind": "SOURCE_HASH_CHAIN_TERMINAL",
+          "terminalSource": [
+            "cmake/ZstdCommentClarifications.cmake:_zstd_comment_10_original",
+            "cmake/ZstdCommentClarifications.cmake:_zstd_comment_10_prior"
+          ]
+        },
+        {
+          "path": "lib/legacy/zstd_v03.c",
+          "sourceSha256": "1d69626197b9c76d28012b78fc66bcc3077bf8d796ff6f82457666d3271e7f3d",
+          "expectedPostpatchSha256": "3966421c4cc3d15fb61b66903bf7a69cf624e38c20f62d79ee0c6e097ab962fb",
+          "extent": null,
+          "kind": "SOURCE_HASH_CHAIN_TERMINAL",
+          "terminalSource": [
+            "cmake/ZstdCommentClarifications.cmake:_zstd_comment_11_original",
+            "cmake/ZstdCommentClarifications.cmake:_zstd_comment_11_prior"
+          ]
+        },
+        {
+          "path": "lib/legacy/zstd_v04.c",
+          "sourceSha256": "a80d9591ff3fc387a05e8e075713af9ad34596dc5c8681666346a716013a6e14",
+          "expectedPostpatchSha256": "bdfe34189e97ceb0c8988f306f82226c14fbb56d82709f306acd575c32762071",
+          "extent": null,
+          "kind": "SOURCE_HASH_CHAIN_TERMINAL",
+          "terminalSource": [
+            "cmake/ZstdCommentClarifications.cmake:_zstd_comment_12_original",
+            "cmake/ZstdCommentClarifications.cmake:_zstd_comment_12_prior"
+          ]
+        },
+        {
+          "path": "lib/legacy/zstd_v05.c",
+          "sourceSha256": "62170472e18505b3347e563cdb1eba439312bb53385663730ac58cd92f3c4678",
+          "expectedPostpatchSha256": "1acf1966ee63e81576c91eb915269e043cfe1fdfae98fa506fddb3e106b3eac6",
+          "extent": null,
+          "kind": "CANONICAL_EXPLICIT_FINAL",
+          "terminalSource": [
+            "cmake/ZstdProductIdentity.cmake:_zstd_identity_2_old",
+            "cmake/ZstdLegacyCanonicalHashes.cmake:_zstd_canonical_v05_pristine"
+          ]
+        },
+        {
+          "path": "lib/legacy/zstd_v06.c",
+          "sourceSha256": "d2cadc9e2906fe50e9c9564bdcb291582532060fdcec9c4bc5f0ee4370182b75",
+          "expectedPostpatchSha256": "dfaa535a3034a9703d5253db67cb24b0b88add6a92e427862b2a0eb38a9e25ee",
+          "extent": null,
+          "kind": "CANONICAL_EXPLICIT_FINAL",
+          "terminalSource": [
+            "cmake/ZstdProductIdentity.cmake:_zstd_identity_3_old",
+            "cmake/ZstdLegacyCanonicalHashes.cmake:_zstd_canonical_v06_pristine"
+          ]
+        },
+        {
+          "path": "lib/legacy/zstd_v07.c",
+          "sourceSha256": "ae9f3c0a440b0f61d0ce44b06ee7ed3d256e10f3cb7dbbd9834d6c13625ac944",
+          "expectedPostpatchSha256": "703b0cba069d4500cdd7477f4698efbb9f8a14d3629d1a069ccbc7d9329b9628",
+          "extent": null,
+          "kind": "CANONICAL_EXPLICIT_FINAL",
+          "terminalSource": [
+            "cmake/ZstdProductIdentity.cmake:_zstd_identity_4_old",
+            "cmake/ZstdLegacyCanonicalHashes.cmake:_zstd_canonical_v07_pristine"
+          ]
+        },
+        {
+          "path": "lib/zdict.h",
+          "sourceSha256": "abacadb94e3f79e591f4b1648e839b0160fbf4291211fd01bdba1380269b245c",
+          "expectedPostpatchSha256": "5bf49a85d91ef56074709802549be7e113a1acf11fb3ad39313037c08959f810",
+          "extent": null,
+          "kind": "SOURCE_HASH_CHAIN_TERMINAL",
+          "terminalSource": [
+            "cmake/ZstdHeaderComponents.cmake:_zstd_header_component_zdict_original"
+          ]
+        },
+        {
+          "path": "lib/zstd.h",
+          "sourceSha256": "9b4bc8245565c98ccfc61c07749928b57e7c0f6fddb0530c4f6aa1971893d88b",
+          "expectedPostpatchSha256": "a41bec0ee6606af5fcfb4e4cd0bcbe7c5f110c9ac2321a398f5eaae024217287",
+          "extent": null,
+          "kind": "SOURCE_HASH_CHAIN_TERMINAL",
+          "terminalSource": [
+            "cmake/ZstdHeaderComponents.cmake:_zstd_header_component_zstd_original"
+          ]
+        }
+      ],
+      "generated": [
+        {
+          "path": "lib/zstd_public.h",
+          "from": "lib/zstd.h",
+          "expectedPostpatchSha256": "575c4cf696d71c37bd0ed865c28ea85ead4bfbb8518dcf4ca8a41d6f8718f785",
+          "sourceKey": "_zstd_header_component_zstd_public_hash",
+          "sourceFile": "cmake/ZstdHeaderComponents.cmake",
+          "expectedExtent": null
+        },
+        {
+          "path": "lib/zstd_static.h",
+          "from": "lib/zstd.h",
+          "expectedPostpatchSha256": "27528838f5b005b6ec2ef490537df2ad6d6dff17e2676b33347a70474d338e57",
+          "sourceKey": "_zstd_default_allocator_static_patched",
+          "sourceFile": "cmake/ZstdDefaultAllocator.cmake",
+          "expectedExtent": null
+        },
+        {
+          "path": "lib/zdict_public.h",
+          "from": "lib/zdict.h",
+          "expectedPostpatchSha256": "b3a346725144d7cbe26d7405b3ab3b092c0cd6df19cd66246cb071c5e17b200c",
+          "sourceKey": "_zstd_header_component_zdict_public_hash",
+          "sourceFile": "cmake/ZstdHeaderComponents.cmake",
+          "expectedExtent": null
+        },
+        {
+          "path": "lib/zdict_static.h",
+          "from": "lib/zdict.h",
+          "expectedPostpatchSha256": "70dbab01e67aab138d1112ed268133116ab5588f4729135a16e0badf6a566d7e",
+          "sourceKey": "_zstd_header_component_zdict_static_hash",
+          "sourceFile": "cmake/ZstdHeaderComponents.cmake",
+          "expectedExtent": null
+        },
+        {
+          "path": "lib/common/fse_public.h",
+          "from": "lib/common/fse.h",
+          "expectedPostpatchSha256": "67f067d5862d735f26ef9f23e628eebcb93c4f5334a97ace73b04bee6a3eccee",
+          "sourceKey": "_zstd_header_component_fse_public_hash",
+          "sourceFile": "cmake/ZstdHeaderComponents.cmake",
+          "expectedExtent": null
+        },
+        {
+          "path": "lib/common/fse_static.h",
+          "from": "lib/common/fse.h",
+          "expectedPostpatchSha256": "f3d7f1ad0fa9d2e7de135883bd5cb20a0d9a2b666aeb02eb17567a563ceab1d4",
+          "sourceKey": "_zstd_header_component_fse_static_hash",
+          "sourceFile": "cmake/ZstdHeaderComponents.cmake",
+          "expectedExtent": null
+        },
+        {
+          "path": "lib/common/xxhash_public.h",
+          "from": "lib/common/xxhash.h",
+          "expectedPostpatchSha256": "c59f7c221de7fc81e4ad8bd846fa4ad0a6aa9786d9d6b171597aaf4192df8d3b",
+          "sourceKey": "_zstd_header_component_xxhash_public_hash",
+          "sourceFile": "cmake/ZstdHashHeaderComponents.cmake",
+          "expectedExtent": null
+        },
+        {
+          "path": "lib/common/xxhash_static.h",
+          "from": "lib/common/xxhash.h",
+          "expectedPostpatchSha256": "ddbb9277eaae16da08df87b21d4a75ec30aa4b0515d69738bdbd0201d8750ccf",
+          "sourceKey": "_zstd_header_component_xxhash_static_hash",
+          "sourceFile": "cmake/ZstdHashHeaderComponents.cmake",
+          "expectedExtent": null
+        },
+        {
+          "path": "lib/common/xxhash_implementation.h",
+          "from": "lib/common/xxhash.h",
+          "expectedPostpatchSha256": "eb4ad90d196d13bb7688d992fa4dc70448a681fa1db9925de0ff5f75beb39be0",
+          "sourceKey": "_zstd_header_component_xxhash_implementation_hash",
+          "sourceFile": "cmake/ZstdHashHeaderComponents.cmake",
+          "expectedExtent": null
+        }
+      ],
+      "expectedTotal": 95,
+      "conservativeProjectPlusExtractedInputs": 100
+    },
+    "compileRoles": [
+      {
+        "path": "lib/common/debug.c",
+        "language": "C",
+        "object": "debug.obj"
+      },
+      {
+        "path": "lib/common/entropy_common.c",
+        "language": "C",
+        "object": "entropy_common.obj"
+      },
+      {
+        "path": "lib/common/error_private.c",
+        "language": "C",
+        "object": "error_private.obj"
+      },
+      {
+        "path": "lib/common/fse_decompress.c",
+        "language": "C",
+        "object": "fse_decompress.obj"
+      },
+      {
+        "path": "lib/common/pool.c",
+        "language": "C",
+        "object": "pool.obj"
+      },
+      {
+        "path": "lib/common/threading.c",
+        "language": "C",
+        "object": "threading.obj"
+      },
+      {
+        "path": "lib/common/xxhash.c",
+        "language": "C",
+        "object": "xxhash.obj"
+      },
+      {
+        "path": "lib/common/zstd_common.c",
+        "language": "C",
+        "object": "zstd_common.obj"
+      },
+      {
+        "path": "lib/compress/fse_compress.c",
+        "language": "C",
+        "object": "fse_compress.obj"
+      },
+      {
+        "path": "lib/compress/hist.c",
+        "language": "C",
+        "object": "hist.obj"
+      },
+      {
+        "path": "lib/compress/huf_compress.c",
+        "language": "C",
+        "object": "huf_compress.obj"
+      },
+      {
+        "path": "lib/compress/zstd_compress.c",
+        "language": "C",
+        "object": "zstd_compress.obj"
+      },
+      {
+        "path": "lib/compress/zstd_compress_literals.c",
+        "language": "C",
+        "object": "zstd_compress_literals.obj"
+      },
+      {
+        "path": "lib/compress/zstd_compress_sequences.c",
+        "language": "C",
+        "object": "zstd_compress_sequences.obj"
+      },
+      {
+        "path": "lib/compress/zstd_compress_superblock.c",
+        "language": "C",
+        "object": "zstd_compress_superblock.obj"
+      },
+      {
+        "path": "lib/compress/zstd_double_fast.c",
+        "language": "C",
+        "object": "zstd_double_fast.obj"
+      },
+      {
+        "path": "lib/compress/zstd_fast.c",
+        "language": "C",
+        "object": "zstd_fast.obj"
+      },
+      {
+        "path": "lib/compress/zstd_lazy.c",
+        "language": "C",
+        "object": "zstd_lazy.obj"
+      },
+      {
+        "path": "lib/compress/zstd_ldm.c",
+        "language": "C",
+        "object": "zstd_ldm.obj"
+      },
+      {
+        "path": "lib/compress/zstd_opt.c",
+        "language": "C",
+        "object": "zstd_opt.obj"
+      },
+      {
+        "path": "lib/compress/zstd_preSplit.c",
+        "language": "C",
+        "object": "zstd_preSplit.obj"
+      },
+      {
+        "path": "lib/compress/zstdmt_compress.c",
+        "language": "C",
+        "object": "zstdmt_compress.obj"
+      },
+      {
+        "path": "lib/decompress/huf_decompress.c",
+        "language": "C",
+        "object": "huf_decompress.obj"
+      },
+      {
+        "path": "lib/decompress/zstd_ddict.c",
+        "language": "C",
+        "object": "zstd_ddict.obj"
+      },
+      {
+        "path": "lib/decompress/zstd_decompress.c",
+        "language": "C",
+        "object": "zstd_decompress.obj"
+      },
+      {
+        "path": "lib/decompress/zstd_decompress_block.c",
+        "language": "C",
+        "object": "zstd_decompress_block.obj"
+      },
+      {
+        "path": "lib/dictBuilder/cover.c",
+        "language": "C",
+        "object": "cover.obj"
+      },
+      {
+        "path": "lib/dictBuilder/divsufsort.c",
+        "language": "C",
+        "object": "divsufsort.obj"
+      },
+      {
+        "path": "lib/dictBuilder/fastcover.c",
+        "language": "C",
+        "object": "fastcover.obj"
+      },
+      {
+        "path": "lib/dictBuilder/zdict.c",
+        "language": "C",
+        "object": "zdict.obj"
+      },
+      {
+        "path": "lib/legacy/zstd_v01.c",
+        "language": "C",
+        "object": "zstd_v01.obj"
+      },
+      {
+        "path": "lib/legacy/zstd_v02.c",
+        "language": "C",
+        "object": "zstd_v02.obj"
+      },
+      {
+        "path": "lib/legacy/zstd_v03.c",
+        "language": "C",
+        "object": "zstd_v03.obj"
+      },
+      {
+        "path": "lib/legacy/zstd_v04.c",
+        "language": "C",
+        "object": "zstd_v04.obj"
+      },
+      {
+        "path": "lib/legacy/zstd_v05.c",
+        "language": "C",
+        "object": "zstd_v05.obj"
+      },
+      {
+        "path": "lib/legacy/zstd_v06.c",
+        "language": "C",
+        "object": "zstd_v06.obj"
+      },
+      {
+        "path": "lib/legacy/zstd_v07.c",
+        "language": "C",
+        "object": "zstd_v07.obj"
+      },
+      {
+        "path": "cmake/ZstdCoverSelection.cpp",
+        "language": "CXX",
+        "object": "ZstdCoverSelection.obj"
+      },
+      {
+        "path": "cmake/ZstdCoverWorkGroup.cpp",
+        "language": "CXX",
+        "object": "ZstdCoverWorkGroup.obj"
+      },
+      {
+        "path": "cmake/ZstdLegacyBuffers.cpp",
+        "language": "CXX",
+        "object": "ZstdLegacyBuffers.obj"
+      }
+    ],
+    "resourceRole": {
+      "path": "build/VS2010/libzstd-dll/libzstd-dll.rc",
+      "language": "RC",
+      "object": "libzstd-dll.res"
+    },
+    "expectedDefinitions": [
+      "ZSTD_MULTITHREAD",
+      "ZSTD_DLL_EXPORT=1",
+      "ZSTD_DISABLE_ASM",
+      "ZSTD_HEAPMODE=0",
+      "ZSTD_LEGACY_SUPPORT=5",
+      "XXH_NAMESPACE=ZSTD_",
+      "_CRT_SECURE_NO_WARNINGS"
+    ],
+    "notices": [
+      {
+        "path": "third_party/zstd/LICENSE",
+        "canonical": {
+          "bytes": 1549,
+          "sha256": "7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8",
+          "git1": "75800288cc243f164b9d130f125e2ffae28f8e39",
+          "git256": "944ddbea4884d93706220061a0fedd5440530e47c8090c14a9361029af2afc47"
+        },
+        "checkout": {
+          "bytes": 1549,
+          "sha256": "7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8",
+          "git1": "75800288cc243f164b9d130f125e2ffae28f8e39",
+          "git256": "944ddbea4884d93706220061a0fedd5440530e47c8090c14a9361029af2afc47"
+        }
+      },
+      {
+        "path": "third_party/zstd/COMPONENT-NOTICES-1.txt",
+        "canonical": {
+          "bytes": 41868,
+          "sha256": "36471a7d64ddd9b991f5499325d7a12630f1fc2edf668af622a888781ce3d53b",
+          "git1": "7c7e107c66f1f9d287f5258df4f82ad4084ead30",
+          "git256": "092db4928ea1b1348237e57afa3a3166278c7dcc2a61f24c48146aa7a3b2c8d0"
+        },
+        "checkout": {
+          "bytes": 41868,
+          "sha256": "36471a7d64ddd9b991f5499325d7a12630f1fc2edf668af622a888781ce3d53b",
+          "git1": "7c7e107c66f1f9d287f5258df4f82ad4084ead30",
+          "git256": "092db4928ea1b1348237e57afa3a3166278c7dcc2a61f24c48146aa7a3b2c8d0"
+        }
+      },
+      {
+        "path": "third_party/zstd/COMPONENT-NOTICES-2.txt",
+        "canonical": {
+          "bytes": 41723,
+          "sha256": "e60bd1bbc2bc1d556d3da836f1e6119ca3fd3d24a51f7425ede0d1f1fa2e3e4f",
+          "git1": "00c52237bd9946b7b12d5699bc575050fa596564",
+          "git256": "3a1307468d224d7873695e88533b7d172ce9c5f4424080f0609c1e1dbf3f434e"
+        },
+        "checkout": {
+          "bytes": 41723,
+          "sha256": "e60bd1bbc2bc1d556d3da836f1e6119ca3fd3d24a51f7425ede0d1f1fa2e3e4f",
+          "git1": "00c52237bd9946b7b12d5699bc575050fa596564",
+          "git256": "3a1307468d224d7873695e88533b7d172ce9c5f4424080f0609c1e1dbf3f434e"
+        }
+      },
+      {
+        "path": "resources/licenses/store-candidate-license-notices.json",
+        "canonical": {
+          "bytes": 1646,
+          "sha256": "d177dabd48d5bc2c8bc23aaf778f3f5ff06361732962508a73c2aa74323ad443",
+          "git1": "fe6863086470c772f93a50f602f6fee2d5a86f6c",
+          "git256": "f47670efa28f570c7809e27f55c7435021a859997bfad550a63bf334053b65f6"
+        },
+        "checkout": {
+          "bytes": 1715,
+          "sha256": "258546f114cdab3edc3a1bbf9cc212514dad60d6f366e76debf59b8d2987fbbf",
+          "git1": "87cd4e8cf78b3411e4fb40617cf74e9f864b6fef",
+          "git256": "b71ed54d633c6244d3ba9f5c904a139fe8f639167603161da1467a9cc4553de7"
+        }
+      },
+      {
+        "path": "resources/licenses/license-notices.json",
+        "canonical": {
+          "bytes": 2175,
+          "sha256": "e781cd4afc470dc762c6db22b99d2299e49944c1bd5cd2a712cf472f53e3de4b",
+          "git1": "56e729eefdc2e525fdcbc615154f66e520bfc6a2",
+          "git256": "bd42ce9a87f0db125e8c2086f8959305fea1fb399a66a6cf668c68fcdffc72f0"
+        },
+        "checkout": {
+          "bytes": 2264,
+          "sha256": "be770750786f161cb08d4b7f8ac5ca2c2b65e81c3cb01d2db6f931c7da1d0d8e",
+          "git1": "4ef770b2888be0acc5c5751a419775bc4635e038",
+          "git256": "b07f6b232772ee3fc467f019a929a2fb24d93a452b4687716222269e338b5aba"
+        }
+      }
+    ],
+    "rightsBoundary": "The project patch controls, inserted fragments, three C++ translation units and two headers are distinct source roles. Existing historical and derived expression grants remain unchanged; no exclusive owner title or new proprietary entitlement is implied.",
+    "currentHistoricalBoundary": {
+      "path": "LICENSING.md",
+      "bytes": 142304,
+      "sha256": "5c4f398c90a319fb21dcce5a7e185ca5dd70af01686d5567777ade263daf1bff",
+      "git1": "cfa5f34c6ab20dff58026f100106400c54c3bc2f",
+      "git256": "859a948a43f7d88b764dd6617d119882f1a865ee08ac61eded934c25e5cd91d3",
+      "scope": "Current exact index has no explicit cmake/Zstd* or PatchZstdLegacy path names. Do not treat unlisted project patch roles as owner-exclusive/new NC title; preserve prior AGPL/upstream/derived grants. Current notice verification clause excludes upstream facts and verbatim notices."
+    }
+  },
+  "receipt": {
+    "scope": "One fresh native graph and build in existing private original-classic lane; no second build. Source role pins before configure, expected postpatch95 body identities before build and after, C/CXX/RC FileAPI+generated vcxproj exact41, 40 distinct .obj and 1 .res source/object mapping plus observed MSBuild tracking log relation, same-built DLL/notice header/staged identity/final private payload only after actual accepted. No full compiler/loader/OS/rights/Store proof.",
+    "sourceNoticeBlocks": 57,
+    "noticeOccurrences": 154,
+    "noticeSourceOriginalRoles": 86,
+    "limits": {
+      "postpatchPerRole": 2097152,
+      "postpatchAggregate": 16777216,
+      "projectAggregate": 2097152,
+      "trackingLogPerRole": 8388608,
+      "objectPerRole": 16777216,
+      "objectAggregate": 134217728,
+      "resourcePerRole": 2097152,
+      "trackingAggregate": 33554432,
+      "trackingDecodedChars": 4194303,
+      "trackingLinesPerRole": 131073,
+      "trackedGroupsPerKind": 256,
+      "projectXmlPerRole": 8388608,
+      "dllPerRole": 33554432,
+      "receiptChars": 2097152
+    },
+    "authority": {
+      "compiledClosure": "UNASSESSED",
+      "linkClosure": "UNASSESSED",
+      "commercialTitle": "UNASSESSED",
+      "distributionRights": "UNASSESSED",
+      "sdkRights": "UNASSESSED",
+      "releaseReady": false,
+      "package": false,
+      "install": false,
+      "sign": false,
+      "submit": false
+    },
+    "noticeSourcePresence": {
+      "originalUniquePathBlockPairs": 154,
+      "generatedLineageAdditionalPairs": 12,
+      "expected166": true,
+      "scope": "Compare exact retained block bytes from checked-in component notice text to actual postpatch source and its generated component lineage; no raw source/notice body output. Presence is source preservation evidence only, not title or legal clearance."
+    }
+  }
+}

@@ -2,7 +2,7 @@
 # Parent zero is dormant. A separately reviewed exact event must rebind the actual main parent.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$ExpectedParent = '5344cb5b437716c09e0c835abaf83ec7c3f9a544'
+$ExpectedParent = '0000000000000000000000000000000000000000'
 
 $ClassicPhysicalSourceRoles = @(
     ,@('resources/licenses/store-candidate-license-notices.json',1715L,'258546f114cdab3edc3a1bbf9cc212514dad60d6f366e76debf59b8d2987fbbf')
@@ -30,6 +30,8 @@ $ClassicPhysicalSourceRoles = @(
     ,@('tools/flitzzip_msix.py',54137L,'378d264c6bc17373636bd28dfa3116774dac23232af03bbd16cdb698e5cecf56')
     ,@('tools/ci/flitzzip_original_store_stage_b.py',18997L,'51d8d985794e897aebdb8b55f5989a27975ff2bbdd71348e160422c651707b8c')
     ,@('tools/ci/flitzzip_original_store_stage_b_producers.py',8247L,'b2c14800f84b11db83b6c33b548770589a7d273199d69a77f020c79187402cf5')
+    ,@('tools/native_qualification/original_store_classic_zstd_source_receipt.ps1',64566L,'7e63959c01c1958d7c3eb995b4cd678245dd2e38046e78d0ca089f1090dc261f')
+    ,@('tools/native_qualification/zstd_same_build_source_relation.json',57713L,'a931aa189978d08629559289cea8f1eb18cbe514e1f99470273573569cfd595d')
 )
 $ClassicPhysicalInputRoles = @(
     ,@('catalog.bin','resources/licenses/store-candidate-license-notices.json',1715L,'258546f114cdab3edc3a1bbf9cc212514dad60d6f366e76debf59b8d2987fbbf')
@@ -787,13 +789,23 @@ function Invoke-ClassicPythonDirect([string]$exe,[string[]]$arguments,[string]$c
 }
 
 
-function Get-CanonicalGraphCore([string]$Path) {
+function Get-CanonicalClassicSource([string]$Path,[string]$Role) {
+    $pin=if ($Role -ceq 'graph') {
+        [ordered]@{path='tools/native_qualification/original_store_classic_graph_core.ps1'
+            rawBytes=36950;rawSha='4769990d686c703cea4daf83ca5e74427397857589e7a06b9c1b3e2bf7a16818'
+            canonicalBytes=36393;canonicalSha='d45476325cb02b79189a01f315989a50b15fbe0fa3d9de52ae4914f890b9e5fc'}
+    } elseif ($Role -ceq 'zstd') {
+        [ordered]@{path='tools/native_qualification/original_store_classic_zstd_source_receipt.ps1'
+            rawBytes=64566;rawSha='7e63959c01c1958d7c3eb995b4cd678245dd2e38046e78d0ca089f1090dc261f'
+            canonicalBytes=63568;canonicalSha='357a53107c4fdd800e21f5fe694253d822b3072f9a5f55cfc449f7852d788332'}
+    } else { throw 'CLASSIC_SOURCE_ROLE' }
     $fixed=Get-FullPath $Path
+    Assert-MetadataGate (Test-StockPath $fixed (Join-Path $Repo $pin.path))
     $before=Get-LeafReceipt $fixed 'required-source' -1
     $beforeText=ConvertTo-Json -InputObject $before -Compress
     $parents=ConvertTo-Json -InputObject (Get-ParentReceipt $fixed) -Compress
-    Assert-MetadataGate ($before.present -and $before.bytes -eq 34915)
-    $raw=[byte[]]::new(34915)
+    Assert-MetadataGate ($before.present -and $before.bytes -eq $pin.rawBytes)
+    $raw=[byte[]]::new([int]$pin.rawBytes)
     try {
         try { $stream=[IO.File]::Open($fixed,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read) }
         catch { $script:classicPhysicalCloseKnown=$false; throw }
@@ -801,7 +813,7 @@ function Get-CanonicalGraphCore([string]$Path) {
             Assert-MetadataGate ($stream.Length -eq $raw.Length)
             $stream.ReadExactly($raw,0,$raw.Length)
             $strong=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($raw)).ToLowerInvariant()
-            Assert-MetadataGate ($stream.ReadByte() -eq -1 -and $strong -ceq '346fe98364aa77d936213cd94e8d47b97ba40c7b1959d780823ada03b9aa64b5' -and
+            Assert-MetadataGate ($stream.ReadByte() -eq -1 -and $strong -ceq $pin.rawSha -and
                 (ConvertTo-Json -InputObject (Get-LeafReceipt $fixed 'required-source' -1) -Compress) -ceq $beforeText)
             $stream.Position=0
             $again=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)).ToLowerInvariant()
@@ -813,16 +825,35 @@ function Get-CanonicalGraphCore([string]$Path) {
             $source=$source.Replace(([string][char]13+[char]10),[string][char]10)
             $canonical=[Text.UTF8Encoding]::new($false,$true).GetBytes($source)
             try {
-                Assert-MetadataGate ($canonical.Length -eq 34393 -and
+                Assert-MetadataGate ($canonical.Length -eq $pin.canonicalBytes -and
                     [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($canonical)).ToLowerInvariant() -ceq
-                    '2eeb4d1c2597e954b952dcc6f029c0ed63fa912eb27a82bccfcf05ed43181915')
+                    $pin.canonicalSha)
             } finally {
                 try { [Array]::Clear($canonical,0,$canonical.Length) }
                 catch { $script:classicPhysicalCloseKnown=$false; throw }
             }
             $tokens=$null; $errors=$null
-            $null=[System.Management.Automation.Language.Parser]::ParseInput($source,[ref]$tokens,[ref]$errors)
+            $program=[System.Management.Automation.Language.Parser]::ParseInput($source,[ref]$tokens,[ref]$errors)
             Assert-MetadataGate ($errors.Count -eq 0)
+            if ($Role -ceq 'zstd') {
+                $expected=@(
+                    'Assert-ZstdRelationGate', 'Read-ZstdFixedRole', 'Read-ZstdRelationText',
+                    'Get-ZstdExpectedSourceSet', 'Get-ZstdProjectSourceReceipt', 'Get-ZstdOwnedDirectoryReceipt',
+                    'Test-ZstdSourceRoster', 'Test-ZstdNoticePresence', 'Get-ZstdPatchedSourceReceipt',
+                    'Get-ZstdGraphCompileReceipt', 'Read-ZstdTrackingText', 'Convert-ZstdTrackingGroups',
+                    'Get-ZstdTargetTracking', 'Get-ZstdExpectedObjectRows', 'Get-ZstdTargetProject',
+                    'Test-ZstdWithinPath', 'Test-ZstdCompileTracking', 'Test-ZstdLinkTracking',
+                    'Get-ZstdObjectReceipt', 'Get-ZstdEvidenceDigest', 'Get-ZstdBuildTrackingReceipt',
+                    'Get-ZstdStagedReceipt','Test-ZstdSyntheticRelation'
+                )
+                $declared=@($program.EndBlock.Statements)
+                Assert-MetadataGate ($null -eq $program.BeginBlock -and $null -eq $program.ProcessBlock -and
+                    $null -eq $program.DynamicParamBlock -and $declared.Count -eq $expected.Count -and $expected.Count -eq 23)
+                for ($i=0; $i -lt $expected.Count; ++$i) {
+                    Assert-MetadataGate ($declared[$i] -is [Management.Automation.Language.FunctionDefinitionAst] -and
+                        $declared[$i].Name -ceq $expected[$i])
+                }
+            }
             $selected=[ScriptBlock]::Create($source)
         } finally {
             try { $stream.Dispose() } catch { $script:classicPhysicalCloseKnown=$false; throw }
@@ -1222,19 +1253,31 @@ try {
     $null=Get-DirectoryMark $Repo
     Assert-MetadataGate (Test-StockPath $Repo $env:GITHUB_WORKSPACE)
     $Phase='core'
-    $core=Get-CanonicalGraphCore (Join-Path $Repo 'tools\native_qualification\original_store_classic_graph_core.ps1')
+    $core=Get-CanonicalClassicSource (Join-Path $Repo 'tools\native_qualification\original_store_classic_graph_core.ps1') 'graph'
     . $core
     $core=$null
+    $zstdHelper=Get-CanonicalClassicSource (Join-Path $Repo 'tools\native_qualification\original_store_classic_zstd_source_receipt.ps1') 'zstd'
+    . $zstdHelper
+    $zstdHelper=$null
     Test-Checkout
     $Phase='source'
-    Assert-Gate ($ClassicPhysicalSourceRoles.Count -eq 25 -and $ClassicPhysicalInputRoles.Count -eq 18 -and
+    $zstdPure=Test-ZstdSyntheticRelation
+    Assert-Gate ($zstdPure.graphPositive -eq 1 -and $zstdPure.trackingPositive -eq 6 -and
+        $zstdPure.stagePositive -eq 1 -and $zstdPure.compileC -eq 37 -and $zstdPure.compileCXX -eq 3 -and
+        $zstdPure.resource -eq 1 -and $zstdPure.compileResourceGroups -eq 82 -and $zstdPure.linkGroups -eq 2 -and
+        $zstdPure.parserRefusals -eq 5 -and $zstdPure.compileRefusals -eq 7 -and $zstdPure.linkRefusals -eq 6 -and
+        $zstdPure.graphRefusals -eq 4 -and $zstdPure.stageRefusals -eq 2 -and
+        !$zstdPure.targetIo -and !$zstdPure.process -and !$zstdPure.package)
+    Write-Output 'FLITZ_STORE_CLASSIC_ZSTD_RELATION_PURE graph=1 tracking=6 stage=1 parser_refusals=5 compile_refusals=7 link_refusals=6 graph_refusals=4 stage_refusals=2 process=0 package=0'
+    Assert-Gate ($ClassicPhysicalSourceRoles.Count -eq 27 -and $ClassicPhysicalInputRoles.Count -eq 18 -and
         $ClassicPhysicalCodeRoles.Count -eq 6 -and $ClassicPhysicalTargets.Count -eq 25)
     $extraSourceBefore=Get-RolePinReceipt $ClassicPhysicalSourceRoles $false
+    $zstdContext=Get-ZstdExpectedSourceSet $Repo
     $Phase='graph'
-    $context=Invoke-ClassicBuildReceipt $Repo
+    $context=Invoke-ClassicBuildReceipt $Repo $zstdContext
     Assert-Gate ($context.receipt.state -ceq 'OBSERVED_ORIGINAL_STORE_CLASSIC_GRAPH_AND_SYNTHETIC_FIXTURE' -and
         $context.receipt.configure -eq 0 -and $context.receipt.build -eq 0 -and $context.receipt.fixture -eq 0 -and
-        $context.binaries.Count -eq 4 -and $context.notice.roles -eq 13 -and
+        $context.binaries.Count -eq 4 -and $context.notice.roles -eq 13 -and $null -ne $context.zstd -and
         $context.graph.graphSha256 -cmatch '\A[0-9a-f]{64}\z' -and
         (Get-RolePinReceipt $ClassicPhysicalSourceRoles $false) -ceq $extraSourceBefore)
     $Phase='reserve'
@@ -1377,10 +1420,18 @@ try {
     $observed=Get-ClassicPayloadObservation $value $context $graphFile $inputPins $payload $classicOutputOwned
     $Phase='repeat'
     Test-Checkout
+    $zstdGraphAfter=$null
+    $graphAfter=Read-Graph $Build $zstdContext ([ref]$zstdGraphAfter)
+    Assert-Gate ((Get-ZstdEvidenceDigest $zstdGraphAfter) -ceq
+        (Get-ZstdEvidenceDigest $context.zstd.graphCompile))
+    $zstdProofAfter=Get-ZstdBuildTrackingReceipt $Repo $Build $zstdContext $context.zstd.expected `
+        $context.zstd.sourceBefore $context.zstd.patchedBefore $context.zstd.projectBefore $zstdGraphAfter $context.binaries
+    Assert-Gate ((Get-ZstdEvidenceDigest $zstdProofAfter) -ceq (Get-ZstdEvidenceDigest $context.zstd.proof))
+    $zstdStage=Get-ZstdStagedReceipt $zstdProofAfter $observed $context
     Assert-Gate ((Get-RolePinReceipt $StockRoles $true) -ceq $context.stockBefore -and
         (Get-RolePinReceipt $SourceRoles $false) -ceq $context.sourceBefore -and
         (Get-RolePinReceipt $ClassicPhysicalSourceRoles $false) -ceq $extraSourceBefore -and
-        ((Read-Graph $Build) | ConvertTo-Json -Compress) -ceq ($context.graph | ConvertTo-Json -Compress) -and
+        ($graphAfter | ConvertTo-Json -Compress) -ceq ($context.graph | ConvertTo-Json -Compress) -and
         ((Get-BinaryReceipt $Build) | ConvertTo-Json -Depth 4 -Compress) -ceq ($context.binaries | ConvertTo-Json -Depth 4 -Compress) -and
         ((Get-ClassicNoticeReceipt $Build) | ConvertTo-Json -Compress) -ceq ($context.notice | ConvertTo-Json -Compress))
     Assert-Generated $Build
@@ -1411,6 +1462,7 @@ try {
         state='OBSERVED_PRIVATE_ORIGINAL_STORE_CLASSIC_PAYLOAD'; head=$env:EXPECTED_MAIN; run=$env:GITHUB_RUN_ID
         graph=$context.receipt; graphReceiptSha256=$graphFile.sha256; stockPythonRoles=68; stockPythonHeld=61
         inputBytes=$inputBytes; inputRoles=22; payloadRoles=25; parentInputJoins=21; privateOutput=$observed
+        zstdPure=$zstdPure; zstdSameBuild=$zstdStage
         direct=1; directCode=$processResult.code; dualEof=$true; stderrBytes=$processResult.errBytes
         ownedCloseKnown=$true; ordinarySameBuild=$true; completeLoader='UNASSESSED'; nativeFileId='UNASSESSED'
         effectiveAcl='UNASSESSED'; sdkRuntimeRights='UNASSESSED'; title='UNASSESSED'; releaseReady=$false
@@ -1423,6 +1475,7 @@ try {
     $stageClassicPhysicalOutcome=0
 } catch {
     $stageClassicPhysicalOutcome=78
+    $zstdCause=if ($_.Exception.Message -cmatch '\A_ZSTD_[A-Z_]{1,60}\z') {$_.Exception.Message} else {'UNASSESSED'}
     # Do not release our held custody early while direct child retirement is
     # unknown. No successor, path deletion or external cleanup request; only
     # disposable runner teardown can end that unknown scope.
@@ -1442,7 +1495,7 @@ try {
     $where=if ($script:ordinal -ge -1 -and $script:ordinal -lt 68) {$script:ordinal} else {-1}
     Write-Output ('FLITZ_STORE_CLASSIC_PRIVATE_PAYLOAD_PARENT '+(@{
         state='HOLD'; phase=$label; graphPhase=$graphLabel; ordinal=$where; directCause=$cause
-        childCode=$script:classicChildCode; childCause=$childCause
+        childCode=$script:classicChildCode; childCause=$childCause; zstdCause=$zstdCause
         direct=$script:directCount; directRetired=(!$script:unknownDirect -and $script:directCount -eq 1)
         stockCloseKnown=(!$script:unknownDirect -and $script:classicStockCloseKnown)
         physicalCloseKnown=(!$script:unknownDirect -and $script:classicPhysicalCloseKnown)
