@@ -31,7 +31,7 @@
       "source": "third_party/lzma_sdk/LICENSE"
     },
     {
-      "title": "LZ4 1.11.1",
+      "title": "LZ4 1.12.0",
       "group": "Other",
       "source": "third_party/lz4/LICENSE"
     },

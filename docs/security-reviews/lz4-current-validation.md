@@ -6,8 +6,9 @@ do not establish security acceptance. The source ledger binds each decision to
 its complete source, location, producer and relevant evidence. Changed identities
 remain blocking until reviewed; raw reports are retained.
 
-The active library is the unchanged official LZ4 1.11.1 raw-block implementation,
-verified against its pinned release archive. FlitzZip does not use its frame,
+The library evaluated for the individual historical decisions below was the
+unchanged official LZ4 1.11.1 raw-block implementation, verified against its
+pinned release archive. FlitzZip does not use its frame,
 ring-buffer or deprecated unsafe decoding APIs. The production CPU reader calls
 `LZ4_decompress_safe` with bounded segment extents and requires its returned length
 to equal the descriptor. A successful shorter decode is rejected, including by
@@ -110,3 +111,15 @@ The preceding four `cpp/constant-comparison` decisions are retired from the
 active ledger because their old source locations no longer identify the reviewed
 expressions. They are not transferred to new locations. Current analyses must
 establish whether the rewritten upstream decoder produces any new reports.
+
+## 1.12.0 Source Migration Boundary
+
+The active raw-block source migration is bound to the exact official LZ4
+v1.12.0 Git source, commit `36f36d0f3e59668936da3d2b3a48e85cd1613062`,
+and the three complete library bodies. The old 1.11.1 archive and these
+individual historical review records remain intact. None of the earlier
+vendor source identities, locations, scanner dispositions or runtime results
+is transferred to the changed source. Current detector output and exact
+native decoder, archive recovery and linked-version tests remain required.
+The Git proof is not a release archive or local signature verification, nor
+a commercial-rights or advisory-closure determination.

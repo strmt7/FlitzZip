@@ -1211,3 +1211,19 @@ private derivative intends a legacy-disabled classic WIM build with bounded
 ordinary operations; it grants no vendor compatibility, patent, signing,
 installation, package, commercial distribution, certification or Store
 authority.
+
+## Original-only LZ4 1.12.0 engineering-source delta
+
+Under the existing [Flitz Noncommercial Source License 1.0](LICENSES/Flitz-Noncommercial-1.0.txt),
+only newly authored, copyrightable original expression actually owned by
+Efstratios Mitridis in the exact build, test and documentation changes to
+`.gitattributes`, `CMakeLists.txt`, `tests/cpp/test_archive_roundtrip.cpp`,
+`docs/third-party.md`, `docs/refactoring-governance.md` and
+`docs/security-reviews/lz4-current-validation.md` is designated under those
+terms. The identified LZ4 upstream source, library license, immutable Git
+metadata, publisher records, third-party notices, historical archives, prior
+expression and independently applicable grants remain unchanged in authority
+and are not claimed as owner-original expression. This engineering source
+update does not establish commercial title, patent clearance, a release archive
+equivalence, advisory disposition, retail distribution, Store entitlement,
+signing, installation or submission authorization.

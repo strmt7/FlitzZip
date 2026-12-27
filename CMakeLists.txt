@@ -242,6 +242,40 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# The active immutable LZ4 source and proof bytes are part of the build
+# boundary. A cached configure must not retain an altered source receipt.
+set(_flitzzip_lz4_paths
+    third_party/lz4/lz4.c
+    third_party/lz4/lz4.h
+    third_party/lz4/LICENSE
+    third_party/lz4/upstream.json
+    third_party/upstream/lz4/1.12.0/git-origin.json
+    third_party/upstream/lz4/1.12.0/git-commit.raw
+    third_party/upstream/lz4/1.12.0/git-tree-listing.json)
+set(_flitzzip_lz4_pins
+    65cbd7c7c6f5a5748ddd11696e3951c5b0552bea1487d716e330b04e3f9d55cd
+    b91d321af29c09be42637a36eaecd84b23b29f7228ba063b88ef6bf1c1937e06
+    8b58c446121a109ccf32edc094bba3010a3d85e4ee3702950db55e4d3e87736c
+    c5ada3ba46ab0c8b955120b395a2feec37f0c670443967ae036d2fbc1a4e81d8
+    a80c96ed09fe38d905c63ed8e7c5689dc45fa0b1d05d94cd86e86bec9ed9dee4
+    7a94b65d36101640e26b5fba02b06d00236773c162cfb631f8da07c9b954fd02
+    7d43b123380ccb1df5a859499ac628613e42b82f8bc06bf7b9cedbb88261b1f6)
+foreach(_lz4_path _lz4_pin IN ZIP_LISTS _flitzzip_lz4_paths _flitzzip_lz4_pins)
+  set(_lz4_source "${CMAKE_CURRENT_SOURCE_DIR}/${_lz4_path}")
+  if(NOT EXISTS "${_lz4_source}" OR IS_DIRECTORY "${_lz4_source}" OR
+     IS_SYMLINK "${_lz4_source}")
+    message(FATAL_ERROR "Pinned LZ4 source or proof is not an ordinary file")
+  endif()
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+                                          "${_lz4_source}")
+  file(SHA256 "${_lz4_source}" _lz4_observed)
+  if(NOT "${_lz4_observed}" STREQUAL "${_lz4_pin}")
+    message(FATAL_ERROR "Pinned LZ4 source or proof differs")
+  endif()
+endforeach()
+unset(_flitzzip_lz4_paths)
+unset(_flitzzip_lz4_pins)
+
 add_library(lz4 STATIC third_party/lz4/lz4.c)
 target_include_directories(lz4 PUBLIC third_party/lz4)
 

@@ -586,6 +586,9 @@ TEST_CASE(flzip_dictionary_reader_crosses_segment_boundary) {
 // Inputs: Deterministic fill, periodic, repeated-record, and low-alphabet sources at short and full-segment lengths.
 // Outputs: Every smaller LZ4 block decodes byte-exactly with matching CRC; at least twelve cases must be admitted.
 TEST_CASE(flzip_dictionary_reader_matches_independent_lz4_corpus) {
+    REQUIRE_EQ(LZ4_VERSION_NUMBER, 11200);
+    REQUIRE_EQ(LZ4_versionNumber(), LZ4_VERSION_NUMBER);
+    REQUIRE_TRUE(std::string_view(LZ4_versionString()) == "1.12.0");
     const bool hip_available = flitzzip::query_gpu_info().available;
     std::size_t admitted = 0U;
     for (const std::size_t size : {32U, 255U, 4096U, 16384U, 65536U}) {
