@@ -1399,10 +1399,10 @@ jobs:
               raise SystemExit(main())
           FLITZ_HELD_LAUNCHER_R1
 
-  ruff-format-crawl4ai-fixed7-r1:
-    name: "Exact previously verified Ruff private isolated Crawl4AI fixed7 format and no-fix"
+  ruff-format-crawl4ai-fixed7-r2:
+    name: "Exact previously verified Ruff private isolated Crawl4AI fixed7 corrected format and no-fix"
     if: >-
-      github.event.before == 'e95a1f4b402ce88f4362a1bc4fbe2e45a8f74512' &&
+      github.event.before == '84813d25c7ce88e729b4214d3943426bed7c7be8' &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
       github.repository == 'strmt7/FlitzZip' &&
@@ -1420,10 +1420,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Format and check exact seven-role isolated Crawl4AI source candidate without source invocation
+      - name: Format and check exact seven-role corrected Crawl4AI candidate with one inert context role without source invocation
         shell: bash
         env:
-          FLITZ_EXPECTED_BEFORE: 'e95a1f4b402ce88f4362a1bc4fbe2e45a8f74512'
+          FLITZ_EXPECTED_BEFORE: '84813d25c7ce88e729b4214d3943426bed7c7be8'
           FLITZ_RUFF_TOKEN: ${{ github.token }}
           FLITZ_RUFF_EVENT_PATH_HELPER: |2
             """Closed one-push immutable commit-path relation for Flitz hosted actors.
@@ -1656,9 +1656,11 @@ jobs:
             STYLE = "line-length = 120\ntarget-version = \"py313\"\n\n[lint]\nselect = [\"E\", \"F\", \"I\", \"B\", \"UP\", \"SIM\", \"PLW1510\"]\n\n[format]\nline-ending = \"lf\"\n".encode("ascii")
             STYLE_PIN = (134, "925431cc9616915dd27f00f3d7cb68a2bbaab8a020233e4a0e86e2fa94101f44")
             PRIOR_FORMAT = {"head":"23fdfe335aba53f55ddc1a5bf1665bffd83e21d8","job":161126277116,"rawBytes":67013,"rawSha256":"f3798b58e6df55ea4a01943fce8399f26d07cdaa9f8893f43cac87318149653c","state":"FORMAT_NOFIX_PASS","naturalKnownDirect":6,"findings":0,"sourceInvoked":False}
-            BLOB_ROLES = [["CRAWL_TOOL","tools/crawl4ai_tool.py",24846,"4f410e94b3902248d99c20450a17b90015ddfc92fb7a1c27e65e8e8b4a823e83","f2635d048e8237b99cce268ca724c3258e6a814f","652b634cc5a18b1624bb29d95122c46062c73034b6d8435007b24c8a8737d5d7"],["CRAWL_RESEARCH","tools/crawl4ai_research.py",12721,"ae01fe7e8d2e87a7c14ea20e5f9357e7316afac480863fb6ee25abf12d864ea2","da1a7bb903cab89146a6a21d34df576645c72998","dca1c25fe3b809c4535eda010bf18365f9f9a4db727a3d4d1ee2ad77673617cb"],["CRAWL_DOWNLOADS_TEST","tools/test_crawl4ai_downloads.py",16525,"3eba367a5fc7b8327e052764df022ed34e28441c24fab79e6792b363280994dc","ddf92a01fbc294a625c24071437bf2eb689bda1b","65d01a8c6ed345848f684cefefb7dcd0210c03f2f50dbdd9062d7bf27b5092c4"],["NLTK_DISTRIBUTION_TEST","tools/test_nltk_distribution.py",30632,"098abf8060f8b6dd7f1da01b0d3b6cf6c4c0e7f05c66d648c72a98d7657b21e7","6b72c2bb13113b2fbca05a56be357855621524d3","ce1bc8768680c92c6ff85e841fbc39870e1897ab035d4027f825e6821c3449b8"],["CRAWL_TOOL_TEST","tools/test_crawl4ai_tool.py",78613,"4ca7210c93d5f95be0d95dfff4d189bdffafd8b6c3378c2d3940faa36cb45e9f","53fc674ee4eb1c80939b4a4b433ca9e7d258bd6e","20957e6562441347b6674aac5f35025e4811b8a650c5ff2687caf4b377b754f7"],["CRAWL_SOURCE_BUILD","tools/crawl4ai_097_source_build.py",22337,"7c87d1d47bc329071596f332838e61a43b467120c62971f3fea3fd7d7b475235","4d34ee50409eafecec01925662d8a61a025236c9","ab44a24c45ee7467f83dfb361fe69ee13f9b10f76b0620a871dff9aa20ea63ef"],["CRAWL_SOURCE_BUILD_TEST","tools/test_crawl4ai_097_source_build.py",32833,"2a29d91cffb83249b7125fb258566ec9839a1014076be1d06302719acb37325c","8029d205f0bea795e35429125500d04b261092f4","08c9030a1becfa71b93bbb51753cf3e4d7f9b009975b891140e9633103b1ae22"]]
+            BLOB_ROLES = [["CRAWL_TOOL","tools/crawl4ai_tool.py",24846,"4f410e94b3902248d99c20450a17b90015ddfc92fb7a1c27e65e8e8b4a823e83","f2635d048e8237b99cce268ca724c3258e6a814f","652b634cc5a18b1624bb29d95122c46062c73034b6d8435007b24c8a8737d5d7"],["CRAWL_RESEARCH","tools/crawl4ai_research.py",12721,"ae01fe7e8d2e87a7c14ea20e5f9357e7316afac480863fb6ee25abf12d864ea2","da1a7bb903cab89146a6a21d34df576645c72998","dca1c25fe3b809c4535eda010bf18365f9f9a4db727a3d4d1ee2ad77673617cb"],["CRAWL_DOWNLOADS_TEST","tools/test_crawl4ai_downloads.py",16525,"3eba367a5fc7b8327e052764df022ed34e28441c24fab79e6792b363280994dc","ddf92a01fbc294a625c24071437bf2eb689bda1b","65d01a8c6ed345848f684cefefb7dcd0210c03f2f50dbdd9062d7bf27b5092c4"],["NLTK_DISTRIBUTION_TEST","tools/test_nltk_distribution.py",30632,"098abf8060f8b6dd7f1da01b0d3b6cf6c4c0e7f05c66d648c72a98d7657b21e7","6b72c2bb13113b2fbca05a56be357855621524d3","ce1bc8768680c92c6ff85e841fbc39870e1897ab035d4027f825e6821c3449b8"],["CRAWL_TOOL_TEST","tools/test_crawl4ai_tool.py",78613,"4ca7210c93d5f95be0d95dfff4d189bdffafd8b6c3378c2d3940faa36cb45e9f","53fc674ee4eb1c80939b4a4b433ca9e7d258bd6e","20957e6562441347b6674aac5f35025e4811b8a650c5ff2687caf4b377b754f7"],["CRAWL_SOURCE_BUILD","tools/crawl4ai_097_source_build.py",22486,"74d05cadf27905802749fc5ddc364d7cc849b77a9e4e20f9654631f0534da3bb","d01b13d2533ec066c52c32a8acf35286f3516c45","b56ccabd05656f50cab3572284b6adfe80bf987209f7dfdbf9bd5b576a700ed4"],["CRAWL_SOURCE_BUILD_TEST","tools/test_crawl4ai_097_source_build.py",33308,"c1ccfc88e3d101be8ffd546a87870f20d93cb120752074a48fe714d6a479cca5","fdaa7ad4cb42e418f30c5d140693350a9998f070","e08ce788f322ae0beb8eb19ee58c74d1c6901783dbb22a718ee1eac4ece13b75"]]
+            CONTEXT_ROLE = ["JSON_INPUT_CONTEXT","tools/json_input.py",1772,"659e3213d365a58946344926102f35c020d07df8d8cb0b3d4e44b70868d06b31","99e2ae622866f8f8714d0bb59386402feef7b4aa","161ca61b03358a838b4afe2484dc6bd3708949ff9f058525eb70e60567f9b9a7"]
+            PRIOR_CRAWL_FORMAT = {"head":"ad4c3631a8218af6607be7b9032e3c015b71aedf","job":161262226329,"rawBytes":80424,"rawSha256":"580799e1b753130808547621d230c324dd7648e4f6b1306cb5d8efb81e3ba99e","state":"FORMAT_ONLY_NOFIX_HOLD","naturalKnownDirect":6,"findings":5,"sourceInvoked":False}
             BLOB_BASE = "https://api.github.com/repos/strmt7/FlitzZip/git/blobs/"
-            BLOB_URLS = tuple(BLOB_BASE + row[4] for row in BLOB_ROLES)
+            BLOB_URLS = tuple(BLOB_BASE + row[4] for row in (*BLOB_ROLES, CONTEXT_ROLE))
             SOURCE_CAP = 128 * 1024
             DIRECT_ROLES = ("LOADER_LIST", "VERSION", "FORMAT1", "FORMAT2", "FORMAT_CHECK", "NOFIX")
             PYTHON = Path("/usr/bin/python3.12")
@@ -1856,6 +1858,7 @@ jobs:
                                 dest.chmod(mode)
                                 selected[leaf] = Held(dest, member_cap)
                                 holders.append(selected[leaf])
+          FLITZ_RUFF_ACTOR_2: |2
                     # Drain the bounded compressed stream to CRC-checked EOF. The tar
                     # reader itself may have buffered padding; no strict padding claim.
                     while budget.read(MIB):
@@ -1871,7 +1874,6 @@ jobs:
                 for key, value in pairs:
                     need(key not in out, "JSON_DUPLICATE")
                     out[key] = value
-          FLITZ_RUFF_ACTOR_2: |2
                 return out
 
 
@@ -1900,7 +1902,7 @@ jobs:
             def retire(holders):
                 failure = None
                 for held in reversed(holders):
-                    if not held.close_attempted:
+                    if held is not None and not held.close_attempted:
                         try:
                             held.close()
                         except BaseException as error:
@@ -2130,7 +2132,7 @@ jobs:
 
 
             def fixed_source_text(raw, label, reason):
-                need(type(label) is str and label in {row[0] for row in BLOB_ROLES}
+                need(type(label) is str and label in {row[0] for row in (*BLOB_ROLES, CONTEXT_ROLE)}
                      and type(raw) is bytes and 0 < len(raw) <= SOURCE_CAP and raw.endswith(b"\n"), reason)
                 if label == "CRAWL_TOOL_TEST":
                     # Exact originally pinned fixture has one U+00FC and no other non-ASCII bytes.
@@ -2149,7 +2151,7 @@ jobs:
 
 
             def fetch_fixed_blob(scope, token, role):
-                need(role in BLOB_ROLES, "BLOB_ROLE")
+                need(role in (*BLOB_ROLES, CONTEXT_ROLE), "BLOB_ROLE")
                 _, relative, extent, digest, git1, git256 = role
                 url = BLOB_BASE + git1
                 raw, meta = read_own_api(scope, url, token)
@@ -2183,6 +2185,7 @@ jobs:
 
             def snapshot(path, label):
                 holder = Held(path, SOURCE_CAP)
+          FLITZ_RUFF_ACTOR_3: |2
                 try:
                     raw = holder.read(0, holder.size)
                     need(len(raw) == holder.size, "FORMATTED_SOURCE")
@@ -2198,7 +2201,6 @@ jobs:
                 tree = ast.parse(text, mode="exec", type_comments=True, feature_version=(3, 12))
                 comments = tuple(token.string for token in tokenize.tokenize(io.BytesIO(raw).readline)
                                  if token.type == tokenize.COMMENT)
-          FLITZ_RUFF_ACTOR_3: |2
                 return ast.dump(tree, annotate_fields=True, include_attributes=False), comments
 
 
@@ -2409,7 +2411,7 @@ jobs:
                 root, scope, event_raw = env_gate()
                 token = os.environ.pop("FLITZ_RUFF_TOKEN", "")
                 need(1 <= len(token) <= 1024 and all(32 < ord(c) < 127 for c in token), "TOKEN_SCOPE")
-                work = root / "flitz-ruff-crawl4ai-fixed7-r1"
+                work = root / "flitz-ruff-crawl4ai-fixed7-r2"
                 work.mkdir(mode=0o700)
                 for name in ("home", "tmp", "config", "cache", "original", "project"):
                     (work / name).mkdir(mode=0o700)
@@ -2428,7 +2430,10 @@ jobs:
                     need(len(BLOB_ROLES) == 7 and len({row[0] for row in BLOB_ROLES}) == 7
                          and len({row[1] for row in BLOB_ROLES}) == 7
                          and len({Path(row[1]).name for row in BLOB_ROLES}) == 7
-                         and sum(row[2] for row in BLOB_ROLES) == 218507
+                         and sum(row[2] for row in BLOB_ROLES) == 219131
+                         and CONTEXT_ROLE[0] not in {row[0] for row in BLOB_ROLES}
+                         and CONTEXT_ROLE[1] == "tools/json_input.py" and CONTEXT_ROLE[2] == 1772
+                         and CONTEXT_ROLE[1] not in {row[1] for row in BLOB_ROLES}
                          and all(0 < row[2] <= SOURCE_CAP for row in BLOB_ROLES), "SOURCE_ROSTER")
                     for role in BLOB_ROLES:
                         label, relative = role[:2]
@@ -2443,8 +2448,22 @@ jobs:
                         create_body(path, body, 0o600)
                         paths[label] = path
                         need(snapshot(path, label)[0] == body, "COPY_ORIGINAL")
-                    del token, scope
-                    need(set(paths) == set(originals) == set(input_holders) == {row[0] for row in BLOB_ROLES}, "SOURCE_ROSTER")
+                    # Exact own current source context; it affects isort module detection only.
+                    # Never pass this path to Ruff, import its source, or permit it to mutate.
+                    context_label, context_relative = CONTEXT_ROLE[:2]
+                    context_body = fetch_fixed_blob(scope, token, CONTEXT_ROLE)
+                    context_path = project / context_relative
+                    create_body(context_path, context_body, 0o400)
+                    # Reserve custody before acquisition so list growth cannot lose the new owner.
+                    holders.append(None)
+                    context_held = Held(context_path, SOURCE_CAP)
+                    holders[-1] = context_held
+                    exact_source(context_held.read(0, context_held.size), CONTEXT_ROLE[2:], context_label)
+                    need((context_held.size, context_held.sha) == tuple(CONTEXT_ROLE[2:4])
+                         and stat.S_IMODE(context_path.lstat().st_mode) == 0o400, "CONTEXT_HELD")
+                    del context_body, token, scope
+                    need(set(paths) == set(originals) == set(input_holders) == {row[0] for row in BLOB_ROLES}
+                         and context_label not in paths and context_path not in paths.values(), "SOURCE_ROSTER")
                     PHASE = "STYLE"
                     need((len(STYLE), hashlib.sha256(STYLE).hexdigest()) == STYLE_PIN, "STYLE_PIN")
                     config = project / ".ruff.toml"
@@ -2464,6 +2483,7 @@ jobs:
                          and nominal_elf(inert.read, inert.size, "RUFF") == RUFF_NOMINAL, "RUFF_EXACT_INERT")
                     PHASE = "STOCK_RUNTIME"
                     stock_holders = {}
+          FLITZ_RUFF_ACTOR_4: |2
                     for role in sorted(STOCK_PINS):
                         pinned = STOCK_PINS[role]
                         held = Held(stock_path(role), 64*MIB, stock=True)
@@ -2491,11 +2511,12 @@ jobs:
                         no_preload()
                         for held in holders:
                             held.repeat()
+                        need(context_held.path == context_path and stat.S_IMODE(context_path.lstat().st_mode) == 0o400,
+                             "CONTEXT_REPEAT")
                         for role, held in stock_holders.items():
                             need(stock_path(role) == held.path, "RUNTIME_ALIAS_REPEAT")
                     def direct(role, argv, accepted=(0,)):
                         check_held()
-          FLITZ_RUFF_ACTOR_4: |2
                         output, receipt = command(role, argv, work, project, env, accepted)
                         need(receipt["stderrBytes"] == 0, "DIRECT_STDERR")
                         receipts.append(receipt)
@@ -2530,6 +2551,11 @@ jobs:
                     role_rows = [role_receipt(role, originals[role[0]], second[role[0]][0]) for role in BLOB_ROLES]
                     result = {"state": "FORMAT_NOFIX_PASS" if rc == 0 else "FORMAT_ONLY_NOFIX_HOLD",
                               "priorPublisher": PRIOR_PUBLISHER, "priorFormat": PRIOR_FORMAT, "eventPath": event_receipt,
+                              "priorCrawlFormat": PRIOR_CRAWL_FORMAT,
+                              "contextSource": {"role": context_label, "bytes": context_held.size,
+                                                "sha256": context_held.sha, "git1": CONTEXT_ROLE[4],
+                                                "git256": CONTEXT_ROLE[5], "lintTarget": False,
+                                                "sourceInvoked": False, "heldRepeated": True},
                               "ruff": {"bytes": exec_held.size, "sha256": exec_held.sha, "tarMembers": tar_rows},
                               "style": {"bytes": style.size, "sha256": style.sha, "explicitPrivate": True},
                               "license": {"bytes": license_.size, "sha256": license_.sha},
@@ -2542,8 +2568,8 @@ jobs:
                     holders.clear()
                     result["knownClose"] = True
                     for row in role_rows:
-                        print("FLITZ_RUFF_CRAWL4AI_FIXED7_ROLE_R1 " + json.dumps(row, sort_keys=True, separators=(",", ":"), ensure_ascii=True))
-                    print("FLITZ_RUFF_CRAWL4AI_FIXED7_R1 " + json.dumps(result, sort_keys=True, separators=(",", ":"), ensure_ascii=True))
+                        print("FLITZ_RUFF_CRAWL4AI_FIXED7_ROLE_R2 " + json.dumps(row, sort_keys=True, separators=(",", ":"), ensure_ascii=True))
+                    print("FLITZ_RUFF_CRAWL4AI_FIXED7_R2 " + json.dumps(result, sort_keys=True, separators=(",", ":"), ensure_ascii=True))
                     return 0 if rc == 0 else 78
                 finally:
                     if not DIRECT_UNKNOWN:
@@ -2557,14 +2583,14 @@ jobs:
                     if isinstance(error, SystemExit):
                         raise
                     reason = str(error) if isinstance(error, (Hold, PathHold)) and re.fullmatch(r"[A-Z_]{1,64}", str(error)) else type(error).__name__
-                    print("FLITZ_RUFF_CRAWL4AI_FIXED7_R1 HOLD phase=" + PHASE + " reason=" + reason + " direct=" + str(DIRECT_COUNT)
+                    print("FLITZ_RUFF_CRAWL4AI_FIXED7_R2 HOLD phase=" + PHASE + " reason=" + reason + " direct=" + str(DIRECT_COUNT)
                           + " unknown=" + str(int(DIRECT_UNKNOWN)) + " sourceInvoked=0")
                     sys.exit(78)
         run: |2
           set -euo pipefail
           umask 077
           test "${ImageVersion:-}" = 20261129.29.1
-          /usr/bin/python3.12 -I -S -B -u - <<'FLITZ_RUFF_CRAWL4AI_FIXED7_R1'
+          /usr/bin/python3.12 -I -S -B -u - <<'FLITZ_RUFF_CRAWL4AI_FIXED7_R2'
           import hashlib
           import os
           import sys
@@ -2579,10 +2605,10 @@ jobs:
           exec(compile(helper_body, "<flitz-immutable-push-path-r1>", "exec", dont_inherit=True, optimize=0), helper.__dict__)
           del helper_body, helper, helper_name
           pins = (
-              ("FLITZ_RUFF_ACTOR_1", 15494, "bb3d5ad9a2f9433da4a69e8c1d765608930d8eace1515cd7be9d24ddbbf2e6cb"),
-              ("FLITZ_RUFF_ACTOR_2", 15487, "e858c6531333f3d8d11779034bf511e910cbca3968e94e3b744478c7074d3c35"),
-              ("FLITZ_RUFF_ACTOR_3", 15429, "d82c15d4fbebf0c61ca1e3739e394d89cb89f4baaf17a840093d2f16ea3d1c40"),
-              ("FLITZ_RUFF_ACTOR_4", 4052, "c4d4512d7bb62c57c422e09269a3b3585dbc52a79b3457829580264e0738d9d6"),
+              ("FLITZ_RUFF_ACTOR_1", 15488, "cf1663ce00493b1c561d4b722bc873d4d1526be7bf3d49a42481afbef9225cb9"),
+              ("FLITZ_RUFF_ACTOR_2", 15495, "d8bdc9e2edf098cb4db856b580eaa2227475650193fcad7240b79b985cb5150f"),
+              ("FLITZ_RUFF_ACTOR_3", 15498, "017dbb85ee86ac53b2b666ebe0d4bc8135a19ab2c5358e8abf2bc6b4626cf749"),
+              ("FLITZ_RUFF_ACTOR_4", 6307, "25c94a93fb05f74f38ca88c21d9620ba9c894c81ccabaf8539033ba324c0a548"),
           )
           parts = []
           for name, extent, digest in pins:
@@ -2591,8 +2617,8 @@ jobs:
                   raise SystemExit(78)
               parts.append(raw)
           body = b"".join(parts)
-          if len(body) != 50462 or hashlib.sha256(body).hexdigest() != "f1a7a9fd4ec3f941d66fe0cea27da9d9ddc0d491a3f779123b5cdfd0a1ed335e":
+          if len(body) != 52788 or hashlib.sha256(body).hexdigest() != "0ad5b326eede4a4f10ca858a7bc7dda1f5dcef5794047faaa51bb5f6023000a5":
               raise SystemExit(78)
-          exec(compile(body, "<flitz-ruff-crawl4ai-fixed7-r1>", "exec", dont_inherit=True, optimize=0),
+          exec(compile(body, "<flitz-ruff-crawl4ai-fixed7-r2>", "exec", dont_inherit=True, optimize=0),
                {"__name__": "__main__"})
-          FLITZ_RUFF_CRAWL4AI_FIXED7_R1
+          FLITZ_RUFF_CRAWL4AI_FIXED7_R2
