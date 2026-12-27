@@ -84,8 +84,8 @@ function Convert-ZstdFixedRcNoticeText([string]$Text,$Transport) {
 
 function Get-ZstdExpectedSourceSet([string]$Repo) {
     $declared = Read-ZstdRelationText (Join-Path $Repo 'tools/native_qualification/zstd_same_build_source_relation.json') `
-        @{bytes=57633;sha256='87a3c847a34ab8743f96868a444025b4201a597ca92cb76b50823fcbda376af8'} `
-        @{bytes=58989;sha256='3ec86ee39ca32a2b93f0ca62da36cc554add2fcc7936e67d953427a65c5e53d9'}
+        @{bytes=61406;sha256='462d9653bb3ff3a803f296e28cb3ea077de8145d7c691091bbd7d01ef33359bf'} `
+        @{bytes=62837;sha256='7c5bb9fc6c997ac04d6ee333d1d46b86a20267b43aa63946477b5347edf6086e'}
     $model = ConvertFrom-Json -AsHashtable -Depth 32 -InputObject $declared.text
     Assert-ZstdRelationGate ($model.schema -ceq 'flitzzip-zstd-same-build-source-relation/1' -and
         $model.source.projectSourceLF.Count -eq 63 -and $model.source.projectBytes -eq 415639 -and
@@ -144,6 +144,79 @@ function Get-ZstdExpectedSourceSet([string]$Repo) {
         $one=[ordered]@{path=$row.path;bytes=$null;sha256=$row.expectedPostpatchSha256;generatedFrom=$row.from}
         $expected.Add($row.path,$one); $generated.Add($row.path,$one)
     }
+    # Exactly one upstream occurrence belongs wholly to the independently
+    # reconstructed removed XXH3 region. This is a fixed source proof,
+    # not an actual read of an intermediate or a generic notice waiver.
+    $presenceModel=$model.receipt.noticeSourcePresence
+    Assert-ZstdRelationGate ($presenceModel.Count -eq 8 -and
+        $presenceModel.upstreamUniquePathBlockPairs -eq 154 -and $presenceModel.retainedOriginalPairs -eq 153 -and
+        $presenceModel.removedOriginalPairs -eq 1 -and $presenceModel.generatedLineageAdditionalPairs -eq 12 -and
+        $presenceModel.retainedGeneratedPairs -eq 9 -and $presenceModel.removedGeneratedPairs -eq 3 -and
+        $presenceModel.accountedTotal -eq 166) '_ZSTD_REMOVED_SCOPE'
+    $removed=$model.source.postpatch.removedNoticeRelation
+    Assert-ZstdRelationGate ($removed.Count -eq 8 -and
+        $removed.mode -ceq 'EXACT_SOURCE_PROVEN_REMOVED_XXH3_ATTRIBUTION' -and
+        $removed.blockOrdinal -eq 11 -and $removed.block.Count -eq 5 -and
+        $removed.block.part -eq 1 -and $removed.block.offset -eq 9074 -and
+        $removed.block.bytes -eq 90 -and
+        $removed.block.sha256 -ceq '5716c20c1f285d42ba9f868f824b236537f2d50202172611708d9f2d93c6227b' -and
+        $removed.block.location.Count -eq 5 -and $removed.block.location[0] -ceq 'lib/common/xxhash.h' -and
+        $removed.block.location[1] -eq 4226 -and $removed.block.location[2] -eq 4226 -and
+        $removed.block.location[3] -eq 146541 -and $removed.block.location[4] -eq 146631) '_ZSTD_REMOVED_SCOPE'
+    $sourceBlock=$evidence.blocks[11]
+    Assert-ZstdRelationGate ($sourceBlock.part -eq $removed.block.part -and
+        $sourceBlock.offset -eq $removed.block.offset -and $sourceBlock.bytes -eq $removed.block.bytes -and
+        $sourceBlock.sha256 -ceq $removed.block.sha256 -and $sourceBlock.locations.Count -eq 1 -and
+        (ConvertTo-Json -InputObject $sourceBlock.locations[0] -Compress) -ceq
+        (ConvertTo-Json -InputObject $removed.block.location -Compress)) '_ZSTD_REMOVED_SCOPE'
+    $upstream=$removed.upstream
+    $preSpecial=$removed.preSpecial
+    $interval=$removed.removed
+    $intervalPin=$interval.pin
+    Assert-ZstdRelationGate ($upstream.Count -eq 4 -and $upstream.bytes -eq 262488 -and
+        $upstream.sha256 -ceq '8cb837b21a8fe9a6b9dbcd0961ab16e733bfcbfa9e003f3a496ce07ae80aa8ee' -and
+        $upstream.git1 -ceq 'b6af402fdf4c9a39207974448a0525e20631c115' -and
+        $upstream.git256 -ceq '4c5df3b9fa6c8f07ecbc8c670b1fb71b71ea11e88dc86b4d0eda82738b8027a3' -and
+        $preSpecial.Count -eq 4 -and $preSpecial.bytes -eq 189148 -and
+        $preSpecial.sha256 -ceq '012b2e525a28b1345d0c0b636c01a40b9c8a9b99188a8f1fd6161142eeb52072' -and
+        $preSpecial.git1 -ceq '52595069d7bd81a8760e6eb036373f297c610e77' -and
+        $preSpecial.git256 -ceq 'c18d5ebb55e09c4a87434496d1dc7b51d44894a98f996fb10226075d3e5f1f55' -and
+        $interval.Count -eq 4 -and $interval.start -eq 53255 -and $interval.end -eq 189098 -and
+        $interval.block11Offset -eq 72254 -and $interval.end -le $preSpecial.bytes -and
+        $interval.block11Offset -ge $interval.start -and
+        $interval.block11Offset+$removed.block.bytes -le $interval.end -and
+        $intervalPin.Count -eq 4 -and $intervalPin.bytes -eq 135843 -and
+        $intervalPin.sha256 -ceq 'b41fda02ab65a6998a9d5ecd317ceab83479b3f9c577cf53bfc141ba32e6f60b' -and
+        $intervalPin.git1 -ceq '2c6fdaa4e3462261580ca0437bc785a9e4e78182' -and
+        $intervalPin.git256 -ceq 'cd456ee742e238771779ce32abaa0dbb93b1b1dd7e92f79d0b2ef38d8d4a39b7' -and
+        $intervalPin.bytes -eq $interval.end-$interval.start) '_ZSTD_REMOVED_INTERVAL'
+    $upstreamRow=@($evidence.sourceRoles | Where-Object {$_.path -ceq 'lib/common/xxhash.h'})
+    Assert-ZstdRelationGate ($upstreamRow.Count -eq 1 -and $upstreamRow[0].bytes -eq $upstream.bytes -and
+        $upstreamRow[0].sha256 -ceq $upstream.sha256 -and $upstreamRow[0].gitSha1 -ceq $upstream.git1 -and
+        $upstreamRow[0].gitSha256 -ceq $upstream.git256) '_ZSTD_REMOVED_SCOPE'
+    $fixedRemovedRoles=@(
+        ,@('lib/common/xxhash.h',16890L,'8a8aa3325b1c78b4fc3b02bd29ff173f97f5f08518a682ef028dd0cd56b3ad82',
+            '8aec535a6a8145b2539896748e6002562d723ab2','ab454d518c5ac45ba4482e7b2664d1bddd40de17e97fd02a3f2f4937ce388aa8')
+        ,@('lib/common/xxhash_public.h',41494L,'c59f7c221de7fc81e4ad8bd846fa4ad0a6aa9786d9d6b171597aaf4192df8d3b',
+            'ab74f5c54e59d52a47dc0d0d577ea7e930126705','e836f126a25e02db53c9196ec417c5155cf5ed4dc53339fd77b1fc0fc524751a')
+        ,@('lib/common/xxhash_static.h',17281L,'ddbb9277eaae16da08df87b21d4a75ec30aa4b0515d69738bdbd0201d8750ccf',
+            'd766268fdaf67806873ccbfca234da91d3e6e0bf','70a56a295413b4c0f3270392c707662f701c5f9ad4bb82d4cc465fe03dae21a8')
+        ,@('lib/common/xxhash_implementation.h',53521L,'eb4ad90d196d13bb7688d992fa4dc70448a681fa1db9925de0ff5f75beb39be0',
+            'e94d534aa0f675003d8ed8003af0aef69a7492bd','8d810e10015a5b334cf93c64e96aa424afa02323476365dcb7d9738f6cebca78')
+    )
+    Assert-ZstdRelationGate ($removed.terminalRoles.Count -eq 4 -and
+        @($generated.Values | Where-Object {$_.generatedFrom -ceq 'lib/common/xxhash.h'}).Count -eq 3) '_ZSTD_REMOVED_SCOPE'
+    for ($i=0; $i -lt 4; ++$i) {
+        $row=$removed.terminalRoles[$i];$fixed=$fixedRemovedRoles[$i]
+        Assert-ZstdRelationGate ($row.Count -eq 5 -and $row.path -ceq $fixed[0] -and
+            $row.bytes -eq $fixed[1] -and $row.sha256 -ceq $fixed[2] -and $row.git1 -ceq $fixed[3] -and
+            $row.git256 -ceq $fixed[4] -and $expected.ContainsKey($row.path) -and
+            $null -eq $expected[$row.path].bytes -and $expected[$row.path].sha256 -ceq $row.sha256 -and
+            (($i -eq 0 -and !$generated.ContainsKey($row.path)) -or
+             ($i -gt 0 -and $generated.ContainsKey($row.path) -and
+              $generated[$row.path].generatedFrom -ceq 'lib/common/xxhash.h'))) '_ZSTD_REMOVED_SCOPE'
+        $expected[$row.path].bytes=[long]$row.bytes
+    }
     # Exact raw transport changes one canonical-unchanged RC role only.
     Assert-ZstdRelationGate (!$changed.Contains($rc.path) -and !$generated.ContainsKey($rc.path) -and
         $expected[$rc.path].bytes -eq $rc.canonical.bytes -and
@@ -152,7 +225,7 @@ function Get-ZstdExpectedSourceSet([string]$Repo) {
     Assert-ZstdRelationGate ($expected.Count -eq 95 -and $changed.Count -eq 33 -and
         $generated.Count -eq 9 -and $fold.Count -eq 95) '_ZSTD_SOURCE_COUNT'
     return [ordered]@{model=$model;evidence=$evidence;expected=$expected;generated=$generated;
-        manifest=$declared.role;evidenceRole=$evidenceText.role;fixedRcTransport=$rc}
+        manifest=$declared.role;evidenceRole=$evidenceText.role;fixedRcTransport=$rc;removedNotice=$removed}
 }
 
 function Get-ZstdProjectSourceReceipt([string]$Repo,$Context) {
@@ -239,10 +312,49 @@ function Test-ZstdSourceRoster([string]$Root,$Expected) {
         $actual.Count -eq 95 -and $caseFold.Count -eq 95 -and $actual.SetEquals($Expected.Keys)) '_ZSTD_DIRECTORY_ROSTER'
 }
 
+# This diagnostic mirrors the original short-circuit predicates without
+# altering the seen set. Its nonzero code never admits a notice.
+function Get-ZstdNoticePresenceCode($Texts,$Found,[string]$Path,[string]$Key,[string]$Text) {
+    if (!$Texts.ContainsKey($Path)) { return 1 }
+    if ($Found.Contains($Key)) { return 2 }
+    if (!$Texts[$Path].Contains($Text,[StringComparison]::Ordinal)) { return 4 }
+    return 0
+}
+
+# Only the fixed source-proven removal branch calls this role relation.
+# Every actual text must retain the exact strong terminal role identity and
+# omit the one independently pinned removed block; no missing-role success.
+function Test-ZstdRemovedNoticeAbsence($FinalRoles,$Texts,$Expected,[string]$Text) {
+    Assert-ZstdRelationGate ($FinalRoles.Count -eq 4 -and $Text.Length -gt 0 -and
+        $Text.Length -le 65536) '_ZSTD_REMOVED_SCOPE'
+    $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $utf8=[Text.UTF8Encoding]::new($false,$true)
+    foreach ($row in $FinalRoles) {
+        Assert-ZstdRelationGate ($row.path -is [string] -and $seen.Add($row.path) -and
+            $Texts.ContainsKey($row.path) -and $Expected.ContainsKey($row.path) -and
+            $row.bytes -gt 0 -and $row.bytes -le 2097152 -and
+            $row.sha256 -cmatch '\A[0-9a-f]{64}\z') '_ZSTD_REMOVED_SCOPE'
+        Assert-ZstdRelationGate ($Expected[$row.path].bytes -eq $row.bytes -and
+            $Expected[$row.path].sha256 -ceq $row.sha256 -and
+            $utf8.GetByteCount($Texts[$row.path]) -eq $row.bytes) '_ZSTD_REMOVED_PIN'
+        $raw=$utf8.GetBytes($Texts[$row.path])
+        try {
+            Assert-ZstdRelationGate ($raw.LongLength -eq $row.bytes -and
+                (Hex ([Security.Cryptography.SHA256]::HashData($raw))) -ceq $row.sha256) '_ZSTD_REMOVED_PIN'
+            Assert-ZstdRelationGate (!$Texts[$row.path].Contains($Text,[StringComparison]::Ordinal)) '_ZSTD_REMOVED_PRESENT'
+        } finally {
+            try { [Array]::Clear($raw,0,$raw.Length) }
+            catch { $script:classicPhysicalCloseKnown=$false; throw }
+        }
+    }
+    Assert-ZstdRelationGate ($seen.Count -eq 4) '_ZSTD_REMOVED_SCOPE'
+}
+
 function Test-ZstdNoticePresence([string]$Repo, $Context, $Texts) {
     $noticeBuffers=[Collections.Generic.List[byte[]]]::new()
     $found=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $derived=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $removedOriginal=0;$removedGenerated=0
     try {
         foreach ($number in 1,2) {
             $name='third_party/zstd/COMPONENT-NOTICES-'+$number+'.txt'
@@ -251,6 +363,7 @@ function Test-ZstdNoticePresence([string]$Repo, $Context, $Texts) {
             $held=Read-ZstdRelationText (Join-Path $Repo $name) $row[0].canonical $row[0].checkout
             $noticeBuffers.Add([Text.UTF8Encoding]::new($false,$true).GetBytes($held.text))
         }
+        $blockOrdinal=0
         foreach ($block in $Context.evidence.blocks) {
             Assert-ZstdRelationGate ($block.part -in @(1,2) -and $block.offset -ge 0 -and
                 $block.bytes -gt 0 -and $block.bytes -le 65536 -and $block.sha256 -cmatch '\A[0-9a-f]{64}\z') '_ZSTD_NOTICE_BLOCK'
@@ -265,6 +378,38 @@ function Test-ZstdNoticePresence([string]$Repo, $Context, $Texts) {
                 foreach ($location in $block.locations) {
                     $path=[string]$location[0]
                     $key=$path+':'+$block.sha256
+                    if ($blockOrdinal -eq $Context.removedNotice.blockOrdinal) {
+                        Assert-ZstdRelationGate ($path -ceq 'lib/common/xxhash.h' -and
+                            $block.sha256 -ceq $Context.removedNotice.block.sha256 -and
+                            $block.bytes -eq $Context.removedNotice.block.bytes -and
+                            $found.Add($key) -and $removedOriginal -eq 0) '_ZSTD_REMOVED_SCOPE'
+                        Test-ZstdRemovedNoticeAbsence $Context.removedNotice.terminalRoles $Texts $Context.expected $text
+                        ++$removedOriginal
+                        foreach ($generated in $Context.generated.Values) {
+                            if ($generated.generatedFrom -cne $path) { continue }
+                            Assert-ZstdRelationGate ($derived.Add($generated.path+':'+$block.sha256)) '_ZSTD_REMOVED_SCOPE'
+                            ++$removedGenerated
+                        }
+                        Assert-ZstdRelationGate ($removedGenerated -eq 3) '_ZSTD_REMOVED_SCOPE'
+                        continue
+                    }
+                    $presenceCode=Get-ZstdNoticePresenceCode $Texts $found $path $key $text
+                    if ($presenceCode -ne 0) {
+                        $sourceOrdinal=-1
+                        for ($sourceIndex=0; $sourceIndex -lt $Context.evidence.sourceRoles.Count; ++$sourceIndex) {
+                            if ($Context.evidence.sourceRoles[$sourceIndex].path -ceq $path) {
+                                $sourceOrdinal=$sourceIndex
+                                break
+                            }
+                        }
+                        if ($blockOrdinal -ge 0 -and $blockOrdinal -lt 57 -and
+                            $found.Count -ge 0 -and $found.Count -lt 154 -and
+                            $sourceOrdinal -ge -1 -and $sourceOrdinal -lt 86 -and $presenceCode -in @(1,2,4)) {
+                            Write-Information -InformationAction Continue -MessageData (
+                                'FLITZ_STORE_CLASSIC_ZSTD_NOTICE_PRESENCE HOLD block={0} occurrence={1} source={2} code={3} body_relay=0' -f
+                                $blockOrdinal,$found.Count,$sourceOrdinal,$presenceCode)
+                        }
+                    }
                     Assert-ZstdRelationGate ($Texts.ContainsKey($path) -and $found.Add($key) -and
                         $Texts[$path].Contains($text,[StringComparison]::Ordinal)) '_ZSTD_NOTICE_PRESENCE'
                     foreach ($generated in $Context.generated.Values) {
@@ -278,9 +423,13 @@ function Test-ZstdNoticePresence([string]$Repo, $Context, $Texts) {
                 try { [Array]::Clear($piece,0,$piece.Length) }
                 catch { $script:classicPhysicalCloseKnown=$false; throw }
             }
+            $blockOrdinal++
         }
-        Assert-ZstdRelationGate ($found.Count -eq 154 -and $derived.Count -eq 12) '_ZSTD_NOTICE_COUNT'
-        return [ordered]@{original=154;generated=12;total=166}
+        Assert-ZstdRelationGate ($found.Count -eq 154 -and $derived.Count -eq 12 -and
+            $removedOriginal -eq 1 -and $removedGenerated -eq 3) '_ZSTD_NOTICE_COUNT'
+        return [ordered]@{upstreamEvidence=154;retainedOriginal=153;removedOriginal=1;
+            generatedRelations=12;retainedGenerated=9;removedGenerated=3;
+            retainedTotal=162;removedTotal=4;accountedTotal=166}
     } finally {
         foreach ($bytes in $noticeBuffers) {
             try { [Array]::Clear($bytes,0,$bytes.Length) }
@@ -856,8 +1005,12 @@ function Get-ZstdStagedReceipt($Proof,$Observation,$Context) {
     $runtime=@($Observation.roles | Where-Object { $_.path -ceq 'bin/libzstd.dll' })
     Assert-ZstdRelationGate ($runtime.Count -eq 1 -and $runtime[0].bytes -eq $Proof.dll.bytes -and
         $runtime[0].sha256 -ceq $Proof.dll.sha256 -and $Proof.source.roles.Count -eq 63 -and
-        $Proof.patched.pins.Count -eq 95 -and $Proof.patched.presence.original -eq 154 -and
-        $Proof.patched.presence.generated -eq 12 -and $Context.notice.roles -eq 13 -and
+        $Proof.patched.pins.Count -eq 95 -and $Proof.patched.presence.Count -eq 9 -and
+        $Proof.patched.presence.upstreamEvidence -eq 154 -and $Proof.patched.presence.retainedOriginal -eq 153 -and
+        $Proof.patched.presence.removedOriginal -eq 1 -and $Proof.patched.presence.generatedRelations -eq 12 -and
+        $Proof.patched.presence.retainedGenerated -eq 9 -and $Proof.patched.presence.removedGenerated -eq 3 -and
+        $Proof.patched.presence.retainedTotal -eq 162 -and $Proof.patched.presence.removedTotal -eq 4 -and
+        $Proof.patched.presence.accountedTotal -eq 166 -and $Context.notice.roles -eq 13 -and
         $Context.notice.sha256 -cmatch '\A[0-9a-f]{64}\z') '_ZSTD_STAGED_RUNTIME_JOIN'
     # All rows are fixed relative roles or counts/digests, never ambient
     # filesystem paths or content. The parent still owns final stage closes.
@@ -1104,7 +1257,8 @@ function Test-ZstdSyntheticRelation {
     $fake=[ordered]@{
         manifest=[ordered]@{sha256=$strong};evidence=[ordered]@{sha256=$strong}
         source=[ordered]@{archive=[ordered]@{bytes=1;sha256=$strong};roles=@($dataRows[0..62]);notices=$priorNotices.ToArray()}
-        patched=[ordered]@{pins=$dataRows;presence=[ordered]@{original=154;generated=12;total=166}}
+        patched=[ordered]@{pins=$dataRows;presence=[ordered]@{upstreamEvidence=154;retainedOriginal=153;removedOriginal=1;
+            generatedRelations=12;retainedGenerated=9;removedGenerated=3;retainedTotal=162;removedTotal=4;accountedTotal=166}}
         project=[ordered]@{sha256=$strong};graph=$graph
         trackingPins=@([ordered]@{role='CL.write.1.tlog';bytes=2;sha256=$strong})
         compileRead=$resultRead;compileWrite=$resultWrite;resourceRead=$resultRcRead;resourceWrite=$resultRcWrite
@@ -1158,6 +1312,67 @@ function Test-ZstdSyntheticRelation {
     Assert-ZstdRelationGate ($rcRefused -eq 5) '_ZSTD_RC_PURE'
     Write-Information -InformationAction Continue -MessageData (
         'FLITZ_STORE_CLASSIC_ZSTD_RC_TRANSPORT_PURE positive=1 refused=5 raw_exact=1 notice_lf=1 generic_waiver=0 process=0')
+    # Separate diagnostic controls; no production text or original seen-set mutation.
+    $noticeTexts=[Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+    $noticeSeen=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $noticeTexts.Add('fixed/role','before exact synthetic notice after')
+    Assert-ZstdRelationGate ($noticeSeen.Add('fixed/role:prior')) '_ZSTD_NOTICE_PURE'
+    $noticeCases=@(
+        ,@('fixed/role','fixed/role:new','exact synthetic notice',0)
+        ,@('absent/role','absent/role:prior','exact synthetic notice',1)
+        ,@('fixed/role','fixed/role:prior','absent text',2)
+        ,@('fixed/role','fixed/role:new','Exact synthetic notice',4)
+    )
+    foreach ($case in $noticeCases) {
+        Assert-ZstdRelationGate ((Get-ZstdNoticePresenceCode $noticeTexts $noticeSeen $case[0] $case[1] $case[2]) -eq
+            $case[3] -and $noticeSeen.Count -eq 1 -and $noticeSeen.Contains('fixed/role:prior') -and
+            !$noticeSeen.Contains('fixed/role:new')) '_ZSTD_NOTICE_PURE'
+    }
+    Write-Information -InformationAction Continue -MessageData (
+        'FLITZ_STORE_CLASSIC_ZSTD_NOTICE_DIAGNOSTIC_PURE positive=1 held=3 nonmutating=1 process=0')
+    # Separate four-role exact absence controls. This does not modify the
+    # upstream notice fixture or the prior graph/RC/diagnostic controls.
+    $removedPins=@(
+        '9ecf90d6cd1f973dac2c12b8b5dc4bd1c40e9149344ff71831d3f59ee0da1491',
+        '73bc1525fb149711444af35c49dbcb0cdd53f48057a675333af9765db6258352',
+        '5c9eb992ea1a221367f06ed6efdb5006879d62874bd7f0f0c4ba74ce87703ce6',
+        '75d4af1c44994f7c96ddfd534e59158f1db83ed8b5f1f7ce65ecc924bcc6d39e'
+    )
+    $removedCases=@('', '_ZSTD_REMOVED_SCOPE','_ZSTD_REMOVED_SCOPE','_ZSTD_REMOVED_PIN',
+        '_ZSTD_REMOVED_PIN','_ZSTD_REMOVED_PRESENT')
+    $removedPositive=0;$removedRefused=0
+    for ($case=0;$case -lt $removedCases.Count;++$case) {
+        $rTexts=[Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+        $rExpected=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+        $rRows=[Collections.Generic.List[object]]::new()
+        for ($i=0;$i -lt 4;++$i) {
+            $name='fixed/role'+$i
+            $rTexts.Add($name,('retained role '+$i))
+            $rExpected.Add($name,[ordered]@{bytes=15;sha256=$removedPins[$i]})
+            $rRows.Add([ordered]@{path=$name;bytes=15;sha256=$removedPins[$i]})
+        }
+        switch ($case) {
+            1 { $null=$rTexts.Remove('fixed/role0') }
+            2 { $rRows[1].path='fixed/role0' }
+            3 { $rTexts['fixed/role0']='Retained role 0' }
+            4 { $rExpected['fixed/role0'].sha256=('0'*64) }
+            5 {
+                $rTexts['fixed/role0']='removed-only'
+                $rExpected['fixed/role0'].bytes=12
+                $rExpected['fixed/role0'].sha256='13505fa352bf35b0569060104a5e3e4cefddb99ae41b733fe75ecec756b15620'
+                $rRows[0].bytes=12
+                $rRows[0].sha256='13505fa352bf35b0569060104a5e3e4cefddb99ae41b733fe75ecec756b15620'
+            }
+        }
+        $removedOutcome=''
+        try { Test-ZstdRemovedNoticeAbsence $rRows.ToArray() $rTexts $rExpected 'removed-only' }
+        catch { $removedOutcome=$_.Exception.Message }
+        Assert-ZstdRelationGate ($removedOutcome -ceq $removedCases[$case]) '_ZSTD_REMOVED_PURE'
+        if ($case -eq 0) { ++$removedPositive } else { ++$removedRefused }
+    }
+    Assert-ZstdRelationGate ($removedPositive -eq 1 -and $removedRefused -eq 5) '_ZSTD_REMOVED_PURE'
+    Write-Information -InformationAction Continue -MessageData (
+        'FLITZ_STORE_CLASSIC_ZSTD_REMOVED_NOTICE_PURE positive=1 refused=5 final_roles=4 exact_absence=1 process=0')
     return [ordered]@{graphPositive=1;trackingPositive=6;stagePositive=1;compileC=37;compileCXX=3;resource=1;
         compileResourceGroups=82;linkGroups=2;parserRefusals=5;compileRefusals=7;linkRefusals=6;graphRefusals=4;stageRefusals=2;
         targetIo=$false;process=$false;package=$false}

@@ -1008,7 +1008,78 @@
         }
       ],
       "expectedTotal": 95,
-      "conservativeProjectPlusExtractedInputs": 100
+      "conservativeProjectPlusExtractedInputs": 100,
+      "removedNoticeRelation": {
+        "mode": "EXACT_SOURCE_PROVEN_REMOVED_XXH3_ATTRIBUTION",
+        "blockOrdinal": 11,
+        "block": {
+          "part": 1,
+          "offset": 9074,
+          "bytes": 90,
+          "sha256": "5716c20c1f285d42ba9f868f824b236537f2d50202172611708d9f2d93c6227b",
+          "location": [
+            "lib/common/xxhash.h",
+            4226,
+            4226,
+            146541,
+            146631
+          ]
+        },
+        "upstream": {
+          "bytes": 262488,
+          "sha256": "8cb837b21a8fe9a6b9dbcd0961ab16e733bfcbfa9e003f3a496ce07ae80aa8ee",
+          "git1": "b6af402fdf4c9a39207974448a0525e20631c115",
+          "git256": "4c5df3b9fa6c8f07ecbc8c670b1fb71b71ea11e88dc86b4d0eda82738b8027a3"
+        },
+        "preSpecial": {
+          "bytes": 189148,
+          "sha256": "012b2e525a28b1345d0c0b636c01a40b9c8a9b99188a8f1fd6161142eeb52072",
+          "git1": "52595069d7bd81a8760e6eb036373f297c610e77",
+          "git256": "c18d5ebb55e09c4a87434496d1dc7b51d44894a98f996fb10226075d3e5f1f55"
+        },
+        "removed": {
+          "start": 53255,
+          "end": 189098,
+          "pin": {
+            "bytes": 135843,
+            "sha256": "b41fda02ab65a6998a9d5ecd317ceab83479b3f9c577cf53bfc141ba32e6f60b",
+            "git1": "2c6fdaa4e3462261580ca0437bc785a9e4e78182",
+            "git256": "cd456ee742e238771779ce32abaa0dbb93b1b1dd7e92f79d0b2ef38d8d4a39b7"
+          },
+          "block11Offset": 72254
+        },
+        "terminalRoles": [
+          {
+            "path": "lib/common/xxhash.h",
+            "bytes": 16890,
+            "sha256": "8a8aa3325b1c78b4fc3b02bd29ff173f97f5f08518a682ef028dd0cd56b3ad82",
+            "git1": "8aec535a6a8145b2539896748e6002562d723ab2",
+            "git256": "ab454d518c5ac45ba4482e7b2664d1bddd40de17e97fd02a3f2f4937ce388aa8"
+          },
+          {
+            "path": "lib/common/xxhash_public.h",
+            "bytes": 41494,
+            "sha256": "c59f7c221de7fc81e4ad8bd846fa4ad0a6aa9786d9d6b171597aaf4192df8d3b",
+            "git1": "ab74f5c54e59d52a47dc0d0d577ea7e930126705",
+            "git256": "e836f126a25e02db53c9196ec417c5155cf5ed4dc53339fd77b1fc0fc524751a"
+          },
+          {
+            "path": "lib/common/xxhash_static.h",
+            "bytes": 17281,
+            "sha256": "ddbb9277eaae16da08df87b21d4a75ec30aa4b0515d69738bdbd0201d8750ccf",
+            "git1": "d766268fdaf67806873ccbfca234da91d3e6e0bf",
+            "git256": "70a56a295413b4c0f3270392c707662f701c5f9ad4bb82d4cc465fe03dae21a8"
+          },
+          {
+            "path": "lib/common/xxhash_implementation.h",
+            "bytes": 53521,
+            "sha256": "eb4ad90d196d13bb7688d992fa4dc70448a681fa1db9925de0ff5f75beb39be0",
+            "git1": "e94d534aa0f675003d8ed8003af0aef69a7492bd",
+            "git256": "8d810e10015a5b334cf93c64e96aa424afa02323476365dcb7d9738f6cebca78"
+          }
+        ],
+        "scope": "One upstream source-attribution comment belongs wholly to the exact removed XXH3 region. Its exact original attribution remains in the unchanged part-1 component notice and original source-evidence record; both notice catalogs and all notice roles remain unchanged. The interval is independently reconstructed from exact immutable source and existing patch scripts, not an actual read of a transient intermediate. Require exact final four role pins and absence of this one block; all other source and generated occurrence presence predicates remain strict."
+      }
     },
     "compileRoles": [
       {
@@ -1347,10 +1418,14 @@
       "submit": false
     },
     "noticeSourcePresence": {
-      "originalUniquePathBlockPairs": 154,
+      "upstreamUniquePathBlockPairs": 154,
+      "retainedOriginalPairs": 153,
+      "removedOriginalPairs": 1,
       "generatedLineageAdditionalPairs": 12,
-      "expected166": true,
-      "scope": "Compare exact retained block bytes from checked-in component notice text to actual postpatch source and its generated component lineage; no raw source/notice body output. Presence is source preservation evidence only, not title or legal clearance."
+      "retainedGeneratedPairs": 9,
+      "removedGeneratedPairs": 3,
+      "accountedTotal": 166,
+      "scope": "Compare exact original notice blocks against all scoped actual postpatch source and generated lineage. One source-proven removed XXH3 block is expressly accounted by exact pinned terminal role absence; retained original153 and generated9 require exact presence. Full upstream notice text/source evidence remains unchanged. No raw source/notice body output, generic waiver, title or legal clearance."
     }
   }
 }
