@@ -1432,3 +1432,7 @@ third-party license or distribution right. Publisher source, notices,
 dependency facts and independent historical grants remain separate. The
 protected ordinary source contracts remain synthetic and do not establish
 runtime, product redistribution, title, signing, Store admission or fee rights.
+
+## Original private SDK transfer and inert archive boundary source
+
+Only newly authored, copyrightable original expression owned by Efstratios Mitridis in the bounded transport, held-source and inert archive receipt refinement of `.github/workflows/flitz-devskim-hosted-sdk-inert-qualification.yml` is designated under `LICENSES/Flitz-Noncommercial-1.0.txt`, to the extent the project owner holds the applicable rights. The earlier stock-observation scope and existing source, notices and grants remain unchanged; no rights in Microsoft .NET, DevSkim, archives, dependencies, hosted infrastructure, or factual protocol and package identities are asserted. This dormant engineering source establishes no actual acquisition, execution, installation, redistribution, signing, Store approval, fee entitlement, product qualification or retail title.
