@@ -503,13 +503,20 @@ jobs:
       - name: Prepare exact existing-wheel observation (no vendor body)
         id: r3_prep
         if: >-
-          success() &&
+          always() && !cancelled() &&
+          steps.semgrep_scan.outcome == 'success' &&
+          steps.dependency_artifact.outcome == 'success' &&
+          (steps.semgrep_scan.outputs.scanner_status == '0' || steps.semgrep_scan.outputs.scanner_status == '1') &&
           github.event_name == 'push' &&
           github.repository == 'strmt7/FlitzZip' &&
           github.event.repository.private == false &&
           github.actor == 'strmt7' &&
           github.triggering_actor == 'strmt7' &&
           github.ref == 'refs/heads/main' &&
+          github.run_attempt == 1 &&
+          github.event.created == false &&
+          github.event.deleted == false &&
+          github.event.forced == false &&
           github.event.before == '3e69c725c6e5ae2d64592bb30a480c966a744980' &&
           github.event.after == github.sha
         shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
@@ -776,13 +783,17 @@ jobs:
       - name: Observe exact sealed existing-wheel derivative
         id: r3_transport
         if: >-
-          success() && steps.r3_prep.outcome == 'success' &&
+          always() && !cancelled() && steps.r3_prep.outcome == 'success' &&
           github.event_name == 'push' &&
           github.repository == 'strmt7/FlitzZip' &&
           github.event.repository.private == false &&
           github.actor == 'strmt7' &&
           github.triggering_actor == 'strmt7' &&
           github.ref == 'refs/heads/main' &&
+          github.run_attempt == 1 &&
+          github.event.created == false &&
+          github.event.deleted == false &&
+          github.event.forced == false &&
           github.event.before == '3e69c725c6e5ae2d64592bb30a480c966a744980' &&
           github.event.after == github.sha
         shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
@@ -1359,6 +1370,10 @@ jobs:
           github.actor == 'strmt7' &&
           github.triggering_actor == 'strmt7' &&
           github.ref == 'refs/heads/main' &&
+          github.run_attempt == 1 &&
+          github.event.created == false &&
+          github.event.deleted == false &&
+          github.event.forced == false &&
           github.event.before == '3e69c725c6e5ae2d64592bb30a480c966a744980' &&
           github.event.after == github.sha
         shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
@@ -1510,7 +1525,7 @@ jobs:
       - name: Observe fixed wheel bodies and inert inventory with exact same-job local pair
         id: r3_public_wheel_custody
         if: >-
-          success() &&
+          always() && !cancelled() &&
           steps.r3_prep.outcome == 'success' &&
           steps.r3_transport.outcome == 'success' &&
           steps.r3_verify.outcome == 'success' &&
