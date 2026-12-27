@@ -84,8 +84,8 @@ function Convert-ZstdFixedRcNoticeText([string]$Text,$Transport) {
 
 function Get-ZstdExpectedSourceSet([string]$Repo) {
     $declared = Read-ZstdRelationText (Join-Path $Repo 'tools/native_qualification/zstd_same_build_source_relation.json') `
-        @{bytes=61406;sha256='f743465b13484e50a402f056dfef47a4e53af18f85ed2a437d1ded3cdcbb0c1b'} `
-        @{bytes=62837;sha256='a90adc8ba30495eee9281c034928f5e233697d3ed7ae64709a6a19084f6dd1e3'}
+        @{bytes=61406;sha256='59a96067e210243bc419d21323f1fd293094c45fec4b68644be501b439af16e2'} `
+        @{bytes=62837;sha256='a29012daa3055dc42e50edf8446ba298d38c3c9d8a88c9dc48f85036a2d2a545'}
     $model = ConvertFrom-Json -AsHashtable -Depth 32 -InputObject $declared.text
     Assert-ZstdRelationGate ($model.schema -ceq 'flitzzip-zstd-same-build-source-relation/1' -and
         $model.source.projectSourceLF.Count -eq 63 -and $model.source.projectBytes -eq 415639 -and
@@ -1070,17 +1070,275 @@ function Get-ZstdLinkInputDetail([string]$Extension,[string]$Path) {
     return [ordered]@{suffix=$suffix;stockRoot=$label}
 }
 
-function Test-ZstdLinkTracking($Groups,$Expected,[string]$Build,[bool]$Write,[bool]$Diagnostic=$false) {
+function Assert-ZstdNlsGate([bool]$Condition) {
+    Assert-ZstdRelationGate $Condition '_ZSTD_TRACKING_NLS_STOCK'
+}
+
+function Get-ZstdNlsDigest([IO.Stream]$Stream,[long]$Expected) {
+    Assert-ZstdNlsGate ($Expected -gt 0 -and $Expected -le 8388608L -and $Stream.CanRead -and
+        $Stream.CanSeek -and $Stream.Position -eq 0L)
+    $buffer=[byte[]]::new(65536)
+    $hash=$null
+    $digest=$null
+    try {
+        try {
+            $hash=[Security.Cryptography.IncrementalHash]::CreateHash(
+                [Security.Cryptography.HashAlgorithmName]::SHA256)
+        } catch { $script:classicPhysicalCloseKnown=$false; throw }
+        $remaining=$Expected
+        while ($remaining -gt 0L) {
+            $want=[int][Math]::Min([long]$buffer.Length,$remaining)
+            $count=$Stream.Read($buffer,0,$want)
+            Assert-ZstdNlsGate ($count -gt 0 -and $count -le $want)
+            $hash.AppendData($buffer,0,$count)
+            $remaining-=[long]$count
+        }
+        Assert-ZstdNlsGate ($Stream.Position -eq $Expected -and $Stream.ReadByte() -eq -1)
+        $digest=$hash.GetHashAndReset()
+        Assert-ZstdNlsGate ($digest.Length -eq 32)
+        $hex=[Convert]::ToHexString($digest).ToLowerInvariant()
+    } finally {
+        try {
+            if ($null -ne $digest) {
+                try { [Array]::Clear($digest,0,$digest.Length) }
+                catch { $script:classicPhysicalCloseKnown=$false; throw }
+            }
+        } finally {
+            try {
+                try { [Array]::Clear($buffer,0,$buffer.Length) }
+                catch { $script:classicPhysicalCloseKnown=$false; throw }
+            } finally {
+                if ($null -ne $hash) {
+                    try { $hash.Dispose() }
+                    catch { $script:classicPhysicalCloseKnown=$false; throw }
+                }
+            }
+        }
+    }
+    Assert-ZstdNlsGate ($script:classicPhysicalCloseKnown -and $hex -cmatch '\A[0-9a-f]{64}\z')
+    return $hex
+}
+
+function Test-ZstdNlsDigest {
+    $fixture=[byte[]]::new(65537)
+    for ($i=0; $i -lt $fixture.Length; ++$i) { $fixture[$i]=[byte](($i*17+3) -band 255) }
+    $stream=$null
+    $refused=0
+    try {
+        try { $stream=[IO.MemoryStream]::new($fixture,$false) }
+        catch { $script:classicPhysicalCloseKnown=$false; throw }
+        $first=Get-ZstdNlsDigest $stream 65537L
+        $stream.Position=0
+        $second=Get-ZstdNlsDigest $stream 65537L
+        Assert-ZstdNlsGate ($first -ceq '5ea07e7659785552529c03843e59b785822a318d92800a44ed2aa1dc4df61400' -and
+            $second -ceq $first -and $stream.Position -eq 65537L)
+        foreach ($extent in @(65538L,65536L)) {
+            $stream.Position=0
+            $caught=$false
+            try { $null=Get-ZstdNlsDigest $stream $extent }
+            catch {
+                Assert-ZstdNlsGate ($_.Exception.Message -ceq '_ZSTD_TRACKING_NLS_STOCK')
+                $caught=$true
+            }
+            Assert-ZstdNlsGate ($caught -and $stream.Position -eq 65537L -and $stream.Length -eq 65537L)
+            ++$refused
+        }
+    } finally {
+        try {
+            if ($null -ne $stream) {
+                try { $stream.Dispose() }
+                catch { $script:classicPhysicalCloseKnown=$false; throw }
+            }
+        } finally {
+            try { [Array]::Clear($fixture,0,$fixture.Length) }
+            catch { $script:classicPhysicalCloseKnown=$false; throw }
+        }
+    }
+    Assert-ZstdNlsGate ($refused -eq 2 -and $script:classicPhysicalCloseKnown)
+    return [ordered]@{positive=1;passes=2;refused=2;window=65536;exactBytes=65537;targetBody=$false}
+}
+
+function Get-ZstdNlsOwnerClass([string]$Sid) {
+    if ($Sid -ceq 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464') {
+        return 'TRUSTED_INSTALLER'
+    }
+    if ($Sid -ceq 'S-1-5-18') {return 'LOCAL_SYSTEM'}
+    return 'UNASSESSED'
+}
+
+function Test-ZstdNlsOwnerClass {
+    Assert-ZstdNlsGate ((Get-ZstdNlsOwnerClass 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464') -ceq
+        'TRUSTED_INSTALLER' -and (Get-ZstdNlsOwnerClass 'S-1-5-18') -ceq 'LOCAL_SYSTEM')
+    foreach ($sid in @('','S-1-5-32-544','S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478465')) {
+        Assert-ZstdNlsGate ((Get-ZstdNlsOwnerClass $sid) -ceq 'UNASSESSED')
+    }
+    return [ordered]@{positive=2;refused=3;aclApi=$false}
+}
+
+function Get-ZstdNlsAclReceipt($Security) {
+    Assert-ZstdNlsGate ($Security -is [Security.AccessControl.FileSecurity])
+    $owner=$Security.GetOwner([Security.Principal.SecurityIdentifier])
+    Assert-ZstdNlsGate ($owner -is [Security.Principal.SecurityIdentifier])
+    $ownerClass=Get-ZstdNlsOwnerClass $owner.Value
+    Assert-ZstdNlsGate ($ownerClass -cin @('TRUSTED_INSTALLER','LOCAL_SYSTEM'))
+    $body=$Security.GetSecurityDescriptorBinaryForm()
+    $digest=$null
+    try {
+        # Access/Owner/Group only, no SACL or effective-access assertion.
+        Assert-ZstdNlsGate ($body.Length -ge 20 -and $body.Length -le 131072)
+        $raw=[Security.AccessControl.RawSecurityDescriptor]::new($body,0)
+        Assert-ZstdNlsGate ($raw.BinaryLength -eq $body.Length -and $null -ne $raw.Owner -and
+            $raw.Owner.Value -ceq $owner.Value -and $null -ne $raw.Group -and
+            $null -ne $raw.DiscretionaryAcl -and
+            ($raw.ControlFlags -band [Security.AccessControl.ControlFlags]::DiscretionaryAclPresent) -ne 0 -and
+            $raw.DiscretionaryAcl.Count -ge 1 -and $raw.DiscretionaryAcl.Count -le 512)
+        $digest=[Security.Cryptography.SHA256]::HashData($body)
+        Assert-ZstdNlsGate ($digest.Length -eq 32)
+        $sha=[Convert]::ToHexString($digest).ToLowerInvariant()
+        Assert-ZstdNlsGate ($sha -cmatch '\A[0-9a-f]{64}\z')
+        return [ordered]@{ownerClass=$ownerClass;bytes=$body.Length;sha256=$sha;aceCount=$raw.DiscretionaryAcl.Count}
+    } finally {
+        try {
+            if ($null -ne $digest) {
+                try {[Array]::Clear($digest,0,$digest.Length)}
+                catch {$script:classicPhysicalCloseKnown=$false;throw}
+            }
+        } finally {
+            try {[Array]::Clear($body,0,$body.Length)}
+            catch {$script:classicPhysicalCloseKnown=$false;throw}
+        }
+    }
+}
+
+function Get-ZstdNlsNamedReceipt {
+    $fixed=Get-FullPath 'C:\Windows\Globalization\Sorting\sortdefault.nls'
+    Assert-ZstdNlsGate (Test-StockPath $fixed 'C:\Windows\Globalization\Sorting\sortdefault.nls')
+    $parents=Get-ParentReceipt $fixed
+    $parentText=ConvertTo-Json -InputObject $parents -Compress
+    Assert-ZstdNlsGate ($parents.Count -eq 4)
+    $pre=Get-LiteralAttributeReceipt $fixed
+    Assert-ZstdNlsGate ($pre.present -and (($pre.attributes -band 0x455e50) -eq 0))
+    $item=Get-Item -LiteralPath $fixed -Force
+    Assert-ZstdNlsGate ($item -is [IO.FileInfo] -and !$item.PSIsContainer -and
+        (Test-StockPath $item.FullName $fixed) -and $item.Name -ieq 'sortdefault.nls' -and
+        [uint32]$item.Attributes -eq $pre.attributes)
+    $length=[long]$item.Length
+    $created=$item.CreationTimeUtc.Ticks
+    $modified=$item.LastWriteTimeUtc.Ticks
+    Assert-ZstdNlsGate ($length -gt 0 -and $length -le 8388608L)
+    $acl=Get-ZstdNlsAclReceipt ([IO.FileSystemAclExtensions]::GetAccessControl([IO.FileInfo]$item))
+    Assert-ZstdNlsGate ((ConvertTo-Json -InputObject (Get-ParentReceipt $fixed) -Compress) -ceq $parentText)
+    $post=Get-LiteralAttributeReceipt $fixed
+    $again=Get-Item -LiteralPath $fixed -Force
+    Assert-ZstdNlsGate ($post.present -and $post.attributes -eq $pre.attributes -and
+        $again -is [IO.FileInfo] -and !$again.PSIsContainer -and (Test-StockPath $again.FullName $fixed) -and
+        $again.Name -ieq 'sortdefault.nls' -and [long]$again.Length -eq $length -and
+        [uint32]$again.Attributes -eq $pre.attributes -and $again.CreationTimeUtc.Ticks -eq $created -and
+        $again.LastWriteTimeUtc.Ticks -eq $modified)
+    Assert-ZstdNlsGate ((ConvertTo-Json -InputObject (Get-ZstdNlsAclReceipt (
+        [IO.FileSystemAclExtensions]::GetAccessControl([IO.FileInfo]$again))) -Compress) -ceq
+        (ConvertTo-Json -InputObject $acl -Compress) -and
+        (ConvertTo-Json -InputObject (Get-ParentReceipt $fixed) -Compress) -ceq $parentText)
+    return [ordered]@{bytes=$length;attributes=$pre.attributes;created=$created;modified=$modified;
+        parentDepth=$parents.Count;parentText=$parentText;acl=$acl}
+}
+
+function Assert-ZstdNlsHeldRepeat([IO.FileStream]$Stream,$Expected,[string]$ExpectedText) {
+    Assert-ZstdNlsGate ($Stream.Length -eq [long]$Expected.bytes -and
+        (ConvertTo-Json -InputObject (Get-ZstdNlsAclReceipt (
+            [IO.FileSystemAclExtensions]::GetAccessControl($Stream))) -Compress) -ceq
+            (ConvertTo-Json -InputObject $Expected.acl -Compress) -and
+        (ConvertTo-Json -InputObject (Get-ZstdNlsNamedReceipt) -Depth 5 -Compress) -ceq $ExpectedText)
+}
+
+function Test-ZstdNlsStockReceipt($Receipt) {
+    # A closed typed observation shape. This validates only the independently
+    # read fixed stock data role, never arbitrary external tracker strings.
+    if ($Receipt -isnot [Collections.Specialized.OrderedDictionary] -or
+        [string]::Join('|',[string[]]$Receipt.Keys) -cne
+            'role|bytes|sha256|attrs|parentDepth|acl|heldBodyPasses|heldAclPasses|namedRepeat|knownClose|markSha256') {
+        return $false
+    }
+    $acl=$Receipt.acl
+    if ($acl -isnot [Collections.Specialized.OrderedDictionary] -or
+        [string]::Join('|',[string[]]$acl.Keys) -cne 'ownerClass|bytes|sha256|aceCount') {return $false}
+    return ($Receipt.role -is [string] -and $Receipt.role -ceq 'NLS_SORT_DEFAULT' -and
+        $Receipt.bytes -is [long] -and $Receipt.bytes -eq 3385740L -and
+        $Receipt.sha256 -is [string] -and $Receipt.sha256 -ceq
+            '5710c47f5c5c745854e11fc06c8d349cd61d084f5a90937396e88ab762298b67' -and
+        $Receipt.attrs -is [uint32] -and $Receipt.attrs -eq 32 -and
+        $Receipt.parentDepth -is [int] -and $Receipt.parentDepth -eq 4 -and
+        $acl.ownerClass -is [string] -and $acl.ownerClass -ceq 'TRUSTED_INSTALLER' -and
+        $acl.bytes -is [int] -and $acl.bytes -eq 248 -and
+        $acl.sha256 -is [string] -and $acl.sha256 -ceq
+            'b643263616bb2e6cfd85743fbd21f78e4becc259896a0faa46a247477c80ace0' -and
+        $acl.aceCount -is [int] -and $acl.aceCount -eq 6 -and
+        $Receipt.heldBodyPasses -is [int] -and $Receipt.heldBodyPasses -eq 2 -and
+        $Receipt.heldAclPasses -is [int] -and $Receipt.heldAclPasses -eq 3 -and
+        $Receipt.namedRepeat -is [bool] -and $Receipt.namedRepeat -and
+        $Receipt.knownClose -is [bool] -and $Receipt.knownClose -and
+        $Receipt.markSha256 -is [string] -and $Receipt.markSha256 -cmatch '\A[0-9a-f]{64}\z')
+}
+
+function Get-ZstdNlsStockReceipt {
+    # Exact same fixed role as the prior genuine stock observation. No input
+    # path argument, no TLOG-derived path use, no stock load or semantic input
+    # claim. Both body and ACL are repeated on this one directly held stream.
+    Assert-ZstdNlsGate ($script:classicPhysicalCloseKnown -and
+        $env:SystemRoot -ceq 'C:\Windows' -and $env:windir -ceq 'C:\Windows')
+    $fixed='C:\Windows\Globalization\Sorting\sortdefault.nls'
+    $named=Get-ZstdNlsNamedReceipt
+    $namedText=ConvertTo-Json -InputObject $named -Depth 5 -Compress
+    Assert-ZstdNlsGate ($named.bytes -eq 3385740L -and $named.attributes -eq 32 -and
+        $named.parentDepth -eq 4 -and $named.acl.ownerClass -ceq 'TRUSTED_INSTALLER' -and
+        $named.acl.bytes -eq 248 -and $named.acl.aceCount -eq 6 -and $named.acl.sha256 -ceq
+            'b643263616bb2e6cfd85743fbd21f78e4becc259896a0faa46a247477c80ace0' -and
+        (ConvertTo-Json -InputObject (Get-ZstdNlsNamedReceipt) -Depth 5 -Compress) -ceq $namedText)
+    try { $held=[IO.File]::Open($fixed,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read) }
+    catch { $script:classicPhysicalCloseKnown=$false;throw }
+    try {
+        Assert-ZstdNlsHeldRepeat $held $named $namedText
+        $first=Get-ZstdNlsDigest $held ([long]$named.bytes)
+        Assert-ZstdNlsGate ($first -ceq '5710c47f5c5c745854e11fc06c8d349cd61d084f5a90937396e88ab762298b67')
+        Assert-ZstdNlsHeldRepeat $held $named $namedText
+        $held.Position=0
+        $second=Get-ZstdNlsDigest $held ([long]$named.bytes)
+        Assert-ZstdNlsGate ($first -ceq $second)
+        Assert-ZstdNlsHeldRepeat $held $named $namedText
+    } finally {
+        try {$held.Dispose()}
+        catch {$script:classicPhysicalCloseKnown=$false;throw}
+    }
+    Assert-ZstdNlsGate ($script:classicPhysicalCloseKnown -and
+        (ConvertTo-Json -InputObject (Get-ZstdNlsNamedReceipt) -Depth 5 -Compress) -ceq $namedText)
+    $receipt=[ordered]@{role='NLS_SORT_DEFAULT';bytes=$named.bytes;sha256=$first;
+        attrs=$named.attributes;parentDepth=$named.parentDepth;acl=$named.acl;
+        heldBodyPasses=2;heldAclPasses=3;namedRepeat=$true;knownClose=$true;
+        markSha256=(Get-ZstdEvidenceDigest $named)}
+    Assert-ZstdNlsGate (Test-ZstdNlsStockReceipt $receipt)
+    return $receipt
+}
+
+function Test-ZstdNlsPath([string]$Path) {
+    # The tracker parser has independently applied its existing strict path
+    # grammar. Compare this row only; never normalize or open its string.
+    return [string]::Equals($Path,'C:\Windows\Globalization\Sorting\sortdefault.nls',
+        [StringComparison]::OrdinalIgnoreCase)
+}
+
+function Test-ZstdLinkTracking($Groups,$Expected,[string]$Build,[bool]$Write,[bool]$Diagnostic=$false,$AmbientNls=$null) {
     # The tracking set is not a loader, static-library-member or symbol proof.
     # No path derived from these groups is opened. Object paths are matched
     # only against the independently fixed 40+1 roster.
     Assert-ZstdRelationGate ($Groups.Count -eq 1) '_ZSTD_TRACKING_LINK_GROUPS'
+    Assert-ZstdRelationGate ($null -eq $AmbientNls -or (!$Write -and (Test-ZstdNlsStockReceipt $AmbientNls))) '_ZSTD_TRACKING_NLS_RECEIPT'
     $group=$Groups[0]
     $roots=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     $known=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     $external=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     $dll=Get-FullPath (Join-Path $Build 'Release\libzstd.dll')
     $dllCount=0
+    $ambientNlsCount=0
     foreach ($path in $group.roots) {
         Assert-ZstdRelationGate ($roots.Add($path)) '_ZSTD_TRACKING_LINK_DUPLICATE'
         if ($Expected.objects.ContainsKey($path)) { $null=$known.Add($path) }
@@ -1098,7 +1356,10 @@ function Test-ZstdLinkTracking($Groups,$Expected,[string]$Build,[bool]$Write,[bo
                 [IO.Path]::GetExtension($path) -iin @('.lib','.exp','.pdb','.ilk','.manifest')) '_ZSTD_TRACKING_LINK_OUTPUT'
         } else {
             if ($Expected.objects.ContainsKey($path)) { $null=$known.Add($path) }
-            else {
+            elseif ($null -ne $AmbientNls -and (Test-ZstdNlsPath $path)) {
+                Assert-ZstdRelationGate ($ambientNlsCount -eq 0) '_ZSTD_TRACKING_NLS_ROW'
+                ++$ambientNlsCount
+            } else {
                 if ($Diagnostic -and !([IO.Path]::GetExtension($path) -in @('.lib','.exp','.dll','.pdb','.manifest','.rsp') -and
                     ($external.Count -lt 8192 -or $external.Contains($path)))) {
                     try {
@@ -1136,7 +1397,9 @@ function Test-ZstdLinkTracking($Groups,$Expected,[string]$Build,[bool]$Write,[bo
     }
     Assert-ZstdRelationGate ($known.Count -eq 41 -and $known.SetEquals($Expected.objects.Keys) -and
         (!$Write -or $dllCount -eq 1)) '_ZSTD_TRACKING_LINK_JOIN'
-    return [ordered]@{objectResources=41;dllOutputs=$dllCount;externalDeclaredPaths=$external.Count}
+    Assert-ZstdRelationGate ($ambientNlsCount -eq $(if ($null -ne $AmbientNls) {1} else {0})) '_ZSTD_TRACKING_NLS_COUNT'
+    return [ordered]@{objectResources=41;dllOutputs=$dllCount;externalDeclaredPaths=$external.Count;
+        ambientNlsDataRows=$ambientNlsCount}
 }
 
 function Get-ZstdObjectReceipt($Expected) {
@@ -1210,7 +1473,13 @@ function Get-ZstdBuildTrackingReceipt([string]$Repo,[string]$Build,$Context,$Exp
     $compileWrite=Test-ZstdCompileTracking $tracking.groups['CL.write'] $Expected $false $true $Repo $fresh
     $resourceRead=Test-ZstdCompileTracking $tracking.groups['rc.read'] $Expected $true $false $Repo $fresh
     $resourceWrite=Test-ZstdCompileTracking $tracking.groups['rc.write'] $Expected $true $true $Repo $fresh
-    $linkRead=Test-ZstdLinkTracking $tracking.groups['link.read'] $Expected $Build $false $true
+    # Independently re-observe the same fixed stock role after the existing
+    # build and before any tracker row can obtain an ambient data relation.
+    Assert-ZstdRelationGate (Test-ZstdNlsStockReceipt $Context.ambientNlsBefore) '_ZSTD_TRACKING_NLS_RECEIPT'
+    $ambientNlsAfter=Get-ZstdNlsStockReceipt
+    Assert-ZstdRelationGate ((Get-ZstdEvidenceDigest $ambientNlsAfter) -ceq
+        (Get-ZstdEvidenceDigest $Context.ambientNlsBefore)) '_ZSTD_TRACKING_NLS_REPEAT'
+    $linkRead=Test-ZstdLinkTracking $tracking.groups['link.read'] $Expected $Build $false $true $ambientNlsAfter
     $linkWrite=Test-ZstdLinkTracking $tracking.groups['link.write'] $Expected $Build $true
     $built=Get-ZstdObjectReceipt $Expected
     $dll=Read-ZstdFixedRole (Join-Path $Build 'Release\libzstd.dll') 33554432L
@@ -1219,7 +1488,9 @@ function Get-ZstdBuildTrackingReceipt([string]$Repo,[string]$Build,$Context,$Exp
         $dll.mark -ceq $Binaries['libzstd.dll'].mark -and $compileRead.sourceRoots -eq 40 -and
         $compileWrite.objectOutputs -eq 40 -and $resourceRead.sourceRoots -eq 1 -and
         $resourceWrite.objectOutputs -eq 1 -and $linkRead.objectResources -eq 41 -and
-        $linkWrite.objectResources -eq 41 -and $linkWrite.dllOutputs -eq 1 -and $built.roles.Count -eq 41) '_ZSTD_FINAL_BUILD_JOIN'
+        $linkWrite.objectResources -eq 41 -and $linkWrite.dllOutputs -eq 1 -and
+        $linkRead.ambientNlsDataRows -eq 1 -and $linkWrite.ambientNlsDataRows -eq 0 -and
+        $built.roles.Count -eq 41) '_ZSTD_FINAL_BUILD_JOIN'
     return [ordered]@{
         manifest=[ordered]@{bytes=$fresh.manifest.bytes;sha256=$fresh.manifest.sha256;mark=$fresh.manifest.mark}
         evidence=[ordered]@{bytes=$fresh.evidenceRole.bytes;sha256=$fresh.evidenceRole.sha256;mark=$fresh.evidenceRole.mark}
@@ -1227,7 +1498,8 @@ function Get-ZstdBuildTrackingReceipt([string]$Repo,[string]$Build,$Context,$Exp
         trackingPins=$tracking.pins;trackingBytes=$tracking.bytes;trackingDirectoryMark=$tracking.directoryMark
         extendedOwnedObjectRows=$tracking.extendedOwnedObjectRows
         compileRead=$compileRead;compileWrite=$compileWrite;resourceRead=$resourceRead;resourceWrite=$resourceWrite
-        linkRead=$linkRead;linkWrite=$linkWrite;objects=$built;dll=$dll
+        linkRead=$linkRead;linkWrite=$linkWrite;ambientNlsData=$ambientNlsAfter;
+        ambientNlsRepeat=$true;ambientNlsSemanticLinkInput='UNASSESSED';objects=$built;dll=$dll
     }
 }
 
@@ -1432,6 +1704,60 @@ function Test-ZstdSyntheticRelation {
         $resultRead.externalDependencyPaths -eq 1 -and $resultWrite.objectOutputs -eq 40 -and
         $resultRcRead.sourceRoots -eq 1 -and $resultRcWrite.objectOutputs -eq 1 -and
         $linkRead.objectResources -eq 41 -and $linkWrite.dllOutputs -eq 1) '_ZSTD_PURE_POSITIVE'
+    # Separate fixed ambient data role controls, no named file or OS ACL call.
+    $nlsOwnerPure=Test-ZstdNlsOwnerClass
+    $nlsDigestPure=Test-ZstdNlsDigest
+    Assert-ZstdRelationGate ($nlsOwnerPure.positive -eq 2 -and $nlsOwnerPure.refused -eq 3 -and
+        !$nlsOwnerPure.aclApi -and $nlsDigestPure.positive -eq 1 -and $nlsDigestPure.refused -eq 2 -and
+        !$nlsDigestPure.targetBody -and $script:classicPhysicalCloseKnown) '_ZSTD_TRACKING_NLS_PURE'
+    $fixedNls='C:\Windows\Globalization\Sorting\sortdefault.nls'
+    $nlsReceipt=[ordered]@{role='NLS_SORT_DEFAULT';bytes=3385740L;
+        sha256='5710c47f5c5c745854e11fc06c8d349cd61d084f5a90937396e88ab762298b67';
+        attrs=[uint32]32;parentDepth=4;
+        acl=[ordered]@{ownerClass='TRUSTED_INSTALLER';bytes=248;aceCount=6;
+            sha256='b643263616bb2e6cfd85743fbd21f78e4becc259896a0faa46a247477c80ace0'};
+        heldBodyPasses=2;heldAclPasses=3;namedRepeat=$true;knownClose=$true;markSha256=('a'*64)}
+    # Match the exact observed production key order.
+    $nlsReceipt.acl=[ordered]@{ownerClass=$nlsReceipt.acl.ownerClass;bytes=$nlsReceipt.acl.bytes;
+        sha256=$nlsReceipt.acl.sha256;aceCount=$nlsReceipt.acl.aceCount}
+    Assert-ZstdRelationGate ((Test-ZstdNlsStockReceipt $nlsReceipt) -and (Test-ZstdNlsPath $fixedNls) -and
+        !(Test-ZstdNlsPath ('\\?\'+$fixedNls))) '_ZSTD_TRACKING_NLS_PURE'
+    $nlsGroup=Copy-ZstdSyntheticValue $linkInput
+    $nlsGroup[0].rows=@($nlsGroup[0].rows)+@($fixedNls.ToUpperInvariant())
+    $nlsObserved=Test-ZstdLinkTracking $nlsGroup $expected $build $false $false $nlsReceipt
+    Assert-ZstdRelationGate ($nlsObserved.objectResources -eq 41 -and
+        $nlsObserved.externalDeclaredPaths -eq 1 -and $nlsObserved.ambientNlsDataRows -eq 1) '_ZSTD_TRACKING_NLS_PURE'
+    $nlsWrongReceipt=[ordered]@{}
+    foreach ($key in $nlsReceipt.Keys) { $nlsWrongReceipt.Add($key,$nlsReceipt[$key]) }
+    $nlsWrongReceipt.sha256='b'*64
+    $nlsDuplicate=Copy-ZstdSyntheticValue $nlsGroup
+    $nlsDuplicate[0].rows=@($nlsDuplicate[0].rows)+@($fixedNls)
+    $nlsDifferent=Copy-ZstdSyntheticValue $linkInput
+    $nlsDifferent[0].rows=@($nlsDifferent[0].rows)+@('C:\Windows\Globalization\Sorting\other.nls')
+    $nlsExtra=Copy-ZstdSyntheticValue $nlsGroup
+    $nlsExtra[0].rows=@($nlsExtra[0].rows)+@('C:\Windows\Globalization\Sorting\other.nls')
+    $nlsRoot=Copy-ZstdSyntheticValue $nlsGroup
+    $nlsRoot[0].roots=@($nlsRoot[0].roots)+@($fixedNls)
+    $nlsCases=@(
+        ,@({Test-ZstdLinkTracking $nlsGroup $expected $build $false},'_ZSTD_TRACKING_LINK_INPUT')
+        ,@({Test-ZstdLinkTracking $nlsGroup $expected $build $false $false $nlsWrongReceipt},'_ZSTD_TRACKING_NLS_RECEIPT')
+        ,@({Test-ZstdLinkTracking $nlsDuplicate $expected $build $false $false $nlsReceipt},'_ZSTD_TRACKING_NLS_ROW')
+        ,@({Test-ZstdLinkTracking $nlsDifferent $expected $build $false $false $nlsReceipt},'_ZSTD_TRACKING_LINK_INPUT')
+        ,@({Test-ZstdLinkTracking $nlsExtra $expected $build $false $false $nlsReceipt},'_ZSTD_TRACKING_LINK_INPUT')
+        ,@({Test-ZstdLinkTracking $linkInput $expected $build $false $false $nlsReceipt},'_ZSTD_TRACKING_NLS_COUNT')
+        ,@({Test-ZstdLinkTracking $linkOutput $expected $build $true $false $nlsReceipt},'_ZSTD_TRACKING_NLS_RECEIPT')
+        ,@({Test-ZstdLinkTracking $nlsRoot $expected $build $false $false $nlsReceipt},'_ZSTD_TRACKING_LINK_ROOT')
+    )
+    $nlsRefused=0
+    foreach ($case in $nlsCases) {
+        $nlsCause=''
+        try { $null=& $case[0] } catch {$nlsCause=$_.Exception.Message}
+        Assert-ZstdRelationGate ($nlsCause -ceq $case[1]) '_ZSTD_TRACKING_NLS_PURE'
+        ++$nlsRefused
+    }
+    Assert-ZstdRelationGate ($nlsRefused -eq 8) '_ZSTD_TRACKING_NLS_PURE'
+    Write-Information -InformationAction Continue -MessageData (
+        'FLITZ_STORE_CLASSIC_ZSTD_TRACKING_NLS_PURE owner_positive=2 owner_refused=3 digest_positive=1 digest_refused=2 row_positive=1 row_refused=8 target_io=0 body_relay=0 process=0')
     # Five parser refusals. Each independently leaves its other inputs intact.
     Assert-ZstdSyntheticRefusal {Convert-ZstdTrackingGroup ($readText.Replace([string][char]13,''))} '_ZSTD_TRACKING_LINE'
     Assert-ZstdSyntheticRefusal {Convert-ZstdTrackingGroup ($readText.Substring(0,$readText.Length-1))} '_ZSTD_TRACKING_LINES'

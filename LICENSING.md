@@ -1482,3 +1482,7 @@ Only newly authored, copyrightable original expression owned by Efstratios Mitri
 - `tools/test_flitz_private_held_source_loader.py`
 
 Relocated earlier original expression retains its existing grants. Third-party dependencies and notices, factual lock and publisher identities, protocol behavior, Python, Semgrep, package and wheel bodies, hosted infrastructure, and all prior grants are separate and unchanged. This dormant source establishes no actual supplier acquisition, installation, execution, commercial title, product redistribution, Store approval, signing, fee entitlement, or retail distribution.
+
+### Private exact Windows NLS ambient tracking relation
+
+Only newly authored, copyrightable first-party expression owned by Efstratios Mitridis in the fixed ambient NLS receipt and selected tracker-row relation in `tools/native_qualification/original_store_classic_zstd_source_receipt.ps1`, its pure controls and corresponding private actor bindings is governed by the existing Flitz original-owner terms. Previously licensed observer, digest and source receipt expression, source history, third-party notices and grants, Microsoft NLS data and factual metadata remain unchanged. The fixed nominal data row is not a semantic linker input or loader dependency, and establishes no native file identity, effective ACL, commercial title, supplier redistribution, package, signing, Store approval, retail or fee authority.

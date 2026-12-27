@@ -3,6 +3,8 @@
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $ExpectedParent = '0000000000000000000000000000000000000000'
+# Fixed source-only trial mode; no caller/environment selector. Native rearm is separate.
+$R9PureOnly = $true
 
 $ClassicPhysicalSourceRoles = @(
     ,@('resources/licenses/store-candidate-license-notices.json',1715L,'258546f114cdab3edc3a1bbf9cc212514dad60d6f366e76debf59b8d2987fbbf')
@@ -30,8 +32,8 @@ $ClassicPhysicalSourceRoles = @(
     ,@('tools/flitzzip_msix.py',54137L,'378d264c6bc17373636bd28dfa3116774dac23232af03bbd16cdb698e5cecf56')
     ,@('tools/ci/flitzzip_original_store_stage_b.py',18997L,'51d8d985794e897aebdb8b55f5989a27975ff2bbdd71348e160422c651707b8c')
     ,@('tools/ci/flitzzip_original_store_stage_b_producers.py',8247L,'b2c14800f84b11db83b6c33b548770589a7d273199d69a77f020c79187402cf5')
-    ,@('tools/native_qualification/original_store_classic_zstd_source_receipt.ps1',116405L,'03a05a2f80928c0f4500360fa5c2221556ba8e84f01eef54fb3bc70cd1421c2d')
-    ,@('tools/native_qualification/zstd_same_build_source_relation.json',62837L,'a90adc8ba30495eee9281c034928f5e233697d3ed7ae64709a6a19084f6dd1e3')
+    ,@('tools/native_qualification/original_store_classic_zstd_source_receipt.ps1',135342L,'5fb6c3dea8ffd79641dc8512cbcdb86270ae7edff8a708893efc2cba7c10a222')
+    ,@('tools/native_qualification/zstd_same_build_source_relation.json',62837L,'a29012daa3055dc42e50edf8446ba298d38c3c9d8a88c9dc48f85036a2d2a545')
 )
 $ClassicPhysicalInputRoles = @(
     ,@('catalog.bin','resources/licenses/store-candidate-license-notices.json',1715L,'258546f114cdab3edc3a1bbf9cc212514dad60d6f366e76debf59b8d2987fbbf')
@@ -796,8 +798,8 @@ function Get-CanonicalClassicSource([string]$Path,[string]$Role) {
             canonicalBytes=36392;canonicalSha='c08f20c91230d1fc065cb715718e87264fb175056036e343af690e8f94613716'}
     } elseif ($Role -ceq 'zstd') {
         [ordered]@{path='tools/native_qualification/original_store_classic_zstd_source_receipt.ps1'
-            rawBytes=116405;rawSha='03a05a2f80928c0f4500360fa5c2221556ba8e84f01eef54fb3bc70cd1421c2d'
-            canonicalBytes=114631;canonicalSha='813c97a0f9fe5a47112a8792f40ab29f0ec092f1d34ad9ee2c6ca64aee5fab8c'}
+            rawBytes=135342;rawSha='5fb6c3dea8ffd79641dc8512cbcdb86270ae7edff8a708893efc2cba7c10a222'
+            canonicalBytes=133242;canonicalSha='e93924cd920613cdbdcb569038a8d80bd3fc46b7d0e1ecbd737a94b0f655c0d8'}
     } else { throw 'CLASSIC_SOURCE_ROLE' }
     $fixed=Get-FullPath $Path
     Assert-MetadataGate (Test-StockPath $fixed (Join-Path $Repo $pin.path))
@@ -846,13 +848,16 @@ function Get-CanonicalClassicSource([string]$Path,[string]$Role) {
                     'Get-ZstdExtendedObjectAlias', 'Write-ZstdTrackingPathHold', 'Convert-ZstdTrackingGroup',
                     'Convert-ZstdTrackingMemberGroup', 'Get-ZstdTargetTracking', 'Get-ZstdExpectedObjectRow',
                     'Get-ZstdTargetProject',
-                    'Test-ZstdWithinPath', 'Test-ZstdCompileTracking', 'Get-ZstdLinkInputCode', 'Get-ZstdLinkInputDetail', 'Test-ZstdLinkTracking',
+                    'Test-ZstdWithinPath', 'Test-ZstdCompileTracking', 'Get-ZstdLinkInputCode', 'Get-ZstdLinkInputDetail',
+                    'Assert-ZstdNlsGate', 'Get-ZstdNlsDigest', 'Test-ZstdNlsDigest', 'Get-ZstdNlsOwnerClass',
+                    'Test-ZstdNlsOwnerClass', 'Get-ZstdNlsAclReceipt', 'Get-ZstdNlsNamedReceipt', 'Assert-ZstdNlsHeldRepeat',
+                    'Test-ZstdNlsStockReceipt', 'Get-ZstdNlsStockReceipt', 'Test-ZstdNlsPath', 'Test-ZstdLinkTracking',
                     'Get-ZstdObjectReceipt', 'Get-ZstdEvidenceDigest', 'Get-ZstdBuildTrackingReceipt',
                     'Get-ZstdStagedReceipt','Test-ZstdSyntheticRelation'
                 )
                 $declared=@($program.EndBlock.Statements)
                 Assert-MetadataGate ($null -eq $program.BeginBlock -and $null -eq $program.ProcessBlock -and
-                    $null -eq $program.DynamicParamBlock -and $declared.Count -eq $expected.Count -and $expected.Count -eq 32)
+                    $null -eq $program.DynamicParamBlock -and $declared.Count -eq $expected.Count -and $expected.Count -eq 43)
                 for ($i=0; $i -lt $expected.Count; ++$i) {
                     Assert-MetadataGate ($declared[$i] -is [Management.Automation.Language.FunctionDefinitionAst] -and
                         $declared[$i].Name -ceq $expected[$i])
@@ -1263,7 +1268,7 @@ try {
     $zstdHelper=Get-CanonicalClassicSource (Join-Path $Repo 'tools\native_qualification\original_store_classic_zstd_source_receipt.ps1') 'zstd'
     . $zstdHelper
     $zstdHelper=$null
-    Test-Checkout
+    if (!$R9PureOnly) { Test-Checkout }
     $Phase='source'
     $zstdPure=Test-ZstdSyntheticRelation
     Assert-Gate ($zstdPure.graphPositive -eq 1 -and $zstdPure.trackingPositive -eq 6 -and
@@ -1273,210 +1278,226 @@ try {
         $zstdPure.graphRefusals -eq 4 -and $zstdPure.stageRefusals -eq 2 -and
         !$zstdPure.targetIo -and !$zstdPure.process -and !$zstdPure.package)
     Write-Output 'FLITZ_STORE_CLASSIC_ZSTD_RELATION_PURE graph=1 tracking=6 stage=1 parser_refusals=5 compile_refusals=7 link_refusals=6 graph_refusals=4 stage_refusals=2 process=0 package=0'
-    Assert-Gate ($ClassicPhysicalSourceRoles.Count -eq 27 -and $ClassicPhysicalInputRoles.Count -eq 18 -and
-        $ClassicPhysicalCodeRoles.Count -eq 6 -and $ClassicPhysicalTargets.Count -eq 25)
-    $extraSourceBefore=Get-RolePinReceipt $ClassicPhysicalSourceRoles $false
-    $zstdContext=Get-ZstdExpectedSourceSet $Repo
-    $Phase='graph'
-    $context=Invoke-ClassicBuildReceipt $Repo $zstdContext
-    Assert-Gate ($context.receipt.state -ceq 'OBSERVED_ORIGINAL_STORE_CLASSIC_GRAPH_AND_SYNTHETIC_FIXTURE' -and
-        $context.receipt.configure -eq 0 -and $context.receipt.build -eq 0 -and $context.receipt.fixture -eq 0 -and
-        $context.binaries.Count -eq 4 -and $context.notice.roles -eq 13 -and $null -ne $context.zstd -and
-        $context.graph.graphSha256 -cmatch '\A[0-9a-f]{64}\z' -and
-        (Get-RolePinReceipt $ClassicPhysicalSourceRoles $false) -ceq $extraSourceBefore)
-    $Phase='reserve'
-    $Build=$context.build
-    $release=Join-Path $Build 'Release'
-    $temp=Get-FullPath $env:RUNNER_TEMP
-    $null=Get-ParentReceipt $temp
-    $null=Get-DirectoryMark $temp
-    $script:classicOwnedPayloadRoot=Join-Path $temp ('flitzzip-original-store-classic-private-'+$env:GITHUB_RUN_ID)
-    $inputRoot=Join-Path $script:classicOwnedPayloadRoot 'input'
-    $driverRoot=Join-Path $temp ('flitzzip-original-store-classic-driver-'+$env:GITHUB_RUN_ID)
-    $auxRoot=Join-Path $temp ('flitzzip-original-store-classic-aux-'+$env:GITHUB_RUN_ID)
-    $cache=Join-Path $auxRoot 'cache'
-    $headerPath=Join-Path $Build 'generated\Release\zstd_runtime_identity.hpp'
-    $header=Read-Role $headerPath 4096
-    $headerText='#pragma once'+[char]10+'#define FLITZZIP_ZSTD_RUNTIME_DLL_SHA256 "'+
-        $context.binaries['libzstd.dll'].sha256+'"'+[char]10
-    $headerLF=[Text.UTF8Encoding]::new($false,$true).GetBytes($headerText)
-    $headerCRLF=[Text.UTF8Encoding]::new($false,$true).GetBytes($headerText.Replace([string][char]10,([string][char]13+[char]10)))
-    try {
-        $headerLFStrong=Hex ([Security.Cryptography.SHA256]::HashData($headerLF))
-        $headerCRLFStrong=Hex ([Security.Cryptography.SHA256]::HashData($headerCRLF))
-        Assert-Gate (($header.bytes -eq $headerLF.Length -and $header.sha256 -ceq $headerLFStrong) -or
-            ($header.bytes -eq $headerCRLF.Length -and $header.sha256 -ceq $headerCRLFStrong))
-    } finally {
-        try { [Array]::Clear($headerLF,0,$headerLF.Length) }
-        catch { $script:classicPhysicalCloseKnown=$false; throw }
-        finally {
-            try { [Array]::Clear($headerCRLF,0,$headerCRLF.Length) }
+    if ($R9PureOnly) {
+        # The existing pinned checkout action staged only immutable source.
+        # This source-fixed branch never enters graph, stock or target paths.
+        Assert-Gate ($script:classicGraphPhase -ceq 'not-started' -and
+            $script:directCount -eq 0 -and $script:directBytes -eq 0L -and !$script:unknownDirect -and
+            $script:classicChildCode -eq -1 -and $script:classicChildCause -ceq 'NOT_RUN' -and
+            $script:classicPhysicalCloseKnown -and $script:classicStockCloseKnown -and
+            $classicSourceOwned.Count -eq 0 -and $classicStagedOwned.Count -eq 0 -and
+            $classicOutputOwned.Count -eq 0 -and $classicPythonOwned.Count -eq 0 -and
+            $stageClassicPhysicalOutcome -eq 255)
+        Write-Output 'FLITZ_STORE_CLASSIC_ZSTD_R9_PURE_ONLY state=PASS graph=0 stock=0 target_io=0 direct=0 package=0 known_close=1 source_checkout=1'
+        $global:LASTEXITCODE=0
+        $stageClassicPhysicalOutcome=0
+    } else {
+        Assert-Gate ($ClassicPhysicalSourceRoles.Count -eq 27 -and $ClassicPhysicalInputRoles.Count -eq 18 -and
+            $ClassicPhysicalCodeRoles.Count -eq 6 -and $ClassicPhysicalTargets.Count -eq 25)
+        $extraSourceBefore=Get-RolePinReceipt $ClassicPhysicalSourceRoles $false
+        $zstdContext=Get-ZstdExpectedSourceSet $Repo
+        $zstdContext.Add('ambientNlsBefore',(Get-ZstdNlsStockReceipt))
+        $Phase='graph'
+        $context=Invoke-ClassicBuildReceipt $Repo $zstdContext
+        Assert-Gate ($context.receipt.state -ceq 'OBSERVED_ORIGINAL_STORE_CLASSIC_GRAPH_AND_SYNTHETIC_FIXTURE' -and
+            $context.receipt.configure -eq 0 -and $context.receipt.build -eq 0 -and $context.receipt.fixture -eq 0 -and
+            $context.binaries.Count -eq 4 -and $context.notice.roles -eq 13 -and $null -ne $context.zstd -and
+            $context.graph.graphSha256 -cmatch '\A[0-9a-f]{64}\z' -and
+            (Get-RolePinReceipt $ClassicPhysicalSourceRoles $false) -ceq $extraSourceBefore)
+        $Phase='reserve'
+        $Build=$context.build
+        $release=Join-Path $Build 'Release'
+        $temp=Get-FullPath $env:RUNNER_TEMP
+        $null=Get-ParentReceipt $temp
+        $null=Get-DirectoryMark $temp
+        $script:classicOwnedPayloadRoot=Join-Path $temp ('flitzzip-original-store-classic-private-'+$env:GITHUB_RUN_ID)
+        $inputRoot=Join-Path $script:classicOwnedPayloadRoot 'input'
+        $driverRoot=Join-Path $temp ('flitzzip-original-store-classic-driver-'+$env:GITHUB_RUN_ID)
+        $auxRoot=Join-Path $temp ('flitzzip-original-store-classic-aux-'+$env:GITHUB_RUN_ID)
+        $cache=Join-Path $auxRoot 'cache'
+        $headerPath=Join-Path $Build 'generated\Release\zstd_runtime_identity.hpp'
+        $header=Read-Role $headerPath 4096
+        $headerText='#pragma once'+[char]10+'#define FLITZZIP_ZSTD_RUNTIME_DLL_SHA256 "'+
+            $context.binaries['libzstd.dll'].sha256+'"'+[char]10
+        $headerLF=[Text.UTF8Encoding]::new($false,$true).GetBytes($headerText)
+        $headerCRLF=[Text.UTF8Encoding]::new($false,$true).GetBytes($headerText.Replace([string][char]10,([string][char]13+[char]10)))
+        try {
+            $headerLFStrong=Hex ([Security.Cryptography.SHA256]::HashData($headerLF))
+            $headerCRLFStrong=Hex ([Security.Cryptography.SHA256]::HashData($headerCRLF))
+            Assert-Gate (($header.bytes -eq $headerLF.Length -and $header.sha256 -ceq $headerLFStrong) -or
+                ($header.bytes -eq $headerCRLF.Length -and $header.sha256 -ceq $headerCRLFStrong))
+        } finally {
+            try { [Array]::Clear($headerLF,0,$headerLF.Length) }
             catch { $script:classicPhysicalCloseKnown=$false; throw }
+            finally {
+                try { [Array]::Clear($headerCRLF,0,$headerCRLF.Length) }
+                catch { $script:classicPhysicalCloseKnown=$false; throw }
+            }
         }
+        $sourceRows=[Collections.Generic.List[object]]::new()
+        foreach ($row in @(@('gui.bin','FlitzZip.exe'),@('cli.bin','flitzzip_cli.exe'),@('zstd.bin','libzstd.dll'))) {
+            $pin=$context.binaries[$row[1]]
+            $sourceRows.Add([ordered]@{name=$row[0];path=Join-Path $release $row[1];bytes=$pin.bytes
+                sha256=$pin.sha256;mark=$pin.mark})
+        }
+        foreach ($row in $ClassicPhysicalInputRoles) {
+            $sourceRows.Add([ordered]@{name=$row[0];path=Join-Path $Repo ($row[1].Replace('/','\'));bytes=$row[2]
+                sha256=$row[3];mark=$null})
+        }
+        $sourceRows.Add([ordered]@{name='zstd-header.bin';path=$headerPath;bytes=$header.bytes
+            sha256=$header.sha256;mark=$header.mark})
+        $inputNames=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+        $inputBytes=0L
+        foreach ($row in $sourceRows) {
+            $cap=if ($row.name -cin @('gui.bin','cli.bin','zstd.bin')) {33554432L} else {2097152L}
+            Assert-Gate ($inputNames.Add($row.name) -and $row.bytes -gt 0 -and $row.bytes -le $cap -and
+                $row.bytes -le 67108864L-$inputBytes -and $row.sha256 -cmatch '\A[0-9a-f]{64}\z')
+            $inputBytes+=[long]$row.bytes
+        }
+        Assert-Gate ($sourceRows.Count -eq 22 -and $inputNames.Count -eq 22 -and $inputBytes -le 67108864L)
+        $Phase='private-root'
+        # The four private directories are reserved only after full22 precharge.
+        New-ClassicPrivateDirectory $script:classicOwnedPayloadRoot
+        New-ClassicPrivateDirectory $inputRoot
+        New-ClassicPrivateDirectory $driverRoot
+        New-ClassicPrivateDirectory $auxRoot
+        $Phase='stock-python'
+        $pythonState=Open-ClassicPythonRoleSet $classicPythonOwned
+        $Phase='source-holds'
+        $inputPins=[ordered]@{}
+        $inputOwners=[ordered]@{}
+        foreach ($row in $sourceRows) {
+            $held=Open-PhysicalPin $row.path $row.bytes $row.sha256 $classicSourceOwned
+            if ($null -ne $row.mark) { Assert-Gate ($held.mark -ceq $row.mark) }
+            $inputOwners[$row.name]=$held
+            $inputPins[$row.name]=[ordered]@{bytes=$held.bytes;sha256=$held.sha256}
+        }
+        $fixtureName='flitzzip_wim_store_classic_candidate_tests.exe'
+        $fixturePin=$context.binaries[$fixtureName]
+        $fixtureOwner=Open-PhysicalPin (Join-Path $release $fixtureName) $fixturePin.bytes $fixturePin.sha256 $classicSourceOwned
+        Assert-Gate ($fixtureOwner.mark -ceq $fixturePin.mark)
+        $codeOwners=[ordered]@{}
+        foreach ($row in $ClassicPhysicalCodeRoles) {
+            $codeOwners[$row[0]]=Open-PhysicalPin (Join-Path $Repo ($row[1].Replace('/','\'))) $row[2] $row[3] $classicSourceOwned
+        }
+        $planSource=Open-PhysicalPin (Join-Path $Repo 'resources\store\original-store-classic-candidate-payload-plan.json') 4429 '7f523231be0041a0f23533e07c2f0bcec7cf5bb2b503a3af15553216c5fd4660' $classicSourceOwned
+        Assert-Gate ($classicSourceOwned.Count -eq 30)
+        $Phase='input-copy'
+        foreach ($row in $sourceRows) {
+            Copy-PhysicalPin $inputOwners[$row.name] (Join-Path $inputRoot $row.name)
+        }
+        foreach ($row in $ClassicPhysicalCodeRoles) {
+            Copy-PhysicalPin $codeOwners[$row[0]] (Join-Path $driverRoot $row[0])
+        }
+        $Phase='controls'
+        $pinPath=Join-Path $inputRoot 'input-pins.json'
+        $pinFile=Write-ClassicJson $pinPath $inputPins 16384
+        $planPath=Join-Path $script:classicOwnedPayloadRoot 'classic-plan.json'
+        $planFile=Write-ClassicPlan $planPath $planSource
+        $graphPath=Join-Path $script:classicOwnedPayloadRoot 'classic-graph.json'
+        $graphFile=Write-ClassicJson $graphPath $context.receipt 65536
+        $inputRoster=[string[]](@($sourceRows | ForEach-Object {$_.name})+@('input-pins.json'))
+        $codeRoster=[string[]]@($ClassicPhysicalCodeRoles | ForEach-Object {$_[0]})
+        Assert-ClassicDirectoryRoster $inputRoot $inputRoster
+        Assert-ClassicDirectoryRoster $driverRoot $codeRoster
+        Assert-ClassicDirectoryRoster $script:classicOwnedPayloadRoot @('input','classic-plan.json','classic-graph.json')
+        foreach ($row in $sourceRows) {
+            $pin=$inputPins[$row.name]
+            $null=Open-PhysicalPin (Join-Path $inputRoot $row.name) $pin.bytes $pin.sha256 $classicStagedOwned
+        }
+        foreach ($row in $ClassicPhysicalCodeRoles) {
+            $null=Open-PhysicalPin (Join-Path $driverRoot $row[0]) $row[2] $row[3] $classicStagedOwned
+        }
+        $null=Open-PhysicalPin $pinPath $pinFile.bytes $pinFile.sha256 $classicStagedOwned
+        $null=Open-PhysicalPin $planPath $planFile.bytes $planFile.sha256 $classicStagedOwned
+        $null=Open-PhysicalPin $graphPath $graphFile.bytes $graphFile.sha256 $classicStagedOwned
+        Assert-Gate ($classicStagedOwned.Count -eq 31)
+        foreach ($witness in $classicSourceOwned) { Assert-PhysicalPin $witness }
+        foreach ($witness in $classicStagedOwned) { Assert-PhysicalPin $witness }
+        Assert-ClassicPythonRoleSet $pythonState $classicPythonOwned
+        $Phase='direct'
+        Assert-Gate ($env:SystemRoot -ceq 'C:\Windows' -and $env:windir -ceq 'C:\Windows' -and
+            (Test-StockPath $pythonState.executable (Join-Path $pythonState.root 'python.exe')) -and
+            !(Get-LiteralAttributeReceipt $cache).present)
+        $variables=@{
+            SystemRoot='C:\Windows'; windir='C:\Windows'; SystemDrive='C:'
+            PATH='C:\Windows\System32;C:\Windows;'+$pythonState.root+';'+(Join-Path $pythonState.root 'DLLs')
+            TEMP=$auxRoot; TMP=$auxRoot
+        }
+        $entry=Join-Path $driverRoot 'flitzzip_original_store_classic_materialize.py'
+        $driverArgv=[string[]]@('-I','-B','-S','-X','utf8','-X',('pycache_prefix='+$cache),'-c',$ClassicPhysicalBootstrap,
+            $entry,$driverRoot,$cache,$pythonState.root,$script:classicOwnedPayloadRoot,$temp,$env:EXPECTED_MAIN,
+            $env:GITHUB_RUN_ID,$context.graph.graphSha256,$graphFile.sha256,[string]$context.notice.bytes,$context.notice.sha256)
+        $processResult=Invoke-ClassicPythonDirect $pythonState.executable $driverArgv $driverRoot $variables 240000
+        Assert-Gate (!$script:unknownDirect -and $script:directCount -eq 1)
+        $script:classicChildCode=[int]$processResult.code
+        $script:classicChildCause='UNCLASSIFIED'
+        if ($processResult.code -eq 78 -and $processResult.errBytes -eq 0) {
+            $hold=[regex]::Match($processResult.stdout,
+                '\AFLITZ_STORE_CLASSIC_PRIVATE_PAYLOAD_HOLD ([A-Z_]{1,80}) successor=NO package=NO(?:\r\n|\n)\z')
+            if ($hold.Success) { $script:classicChildCause=$hold.Groups[1].Value }
+            elseif ($processResult.outBytes -eq 0) { $script:classicChildCause='EMPTY_78' }
+        }
+        $Phase='receipt'
+        $value=Convert-ClassicChildReceipt $processResult
+        $payload=Join-Path $script:classicOwnedPayloadRoot 'payload'
+        $observed=Get-ClassicPayloadObservation $value $context $graphFile $inputPins $payload $classicOutputOwned
+        $Phase='repeat'
+        Test-Checkout
+        $zstdGraphAfter=$null
+        $graphAfter=Read-Graph $Build $zstdContext ([ref]$zstdGraphAfter)
+        Assert-Gate ((Get-ZstdEvidenceDigest $zstdGraphAfter) -ceq
+            (Get-ZstdEvidenceDigest $context.zstd.graphCompile))
+        $zstdProofAfter=Get-ZstdBuildTrackingReceipt $Repo $Build $zstdContext $context.zstd.expected `
+            $context.zstd.sourceBefore $context.zstd.patchedBefore $context.zstd.projectBefore $zstdGraphAfter $context.binaries
+        Assert-Gate ((Get-ZstdEvidenceDigest $zstdProofAfter) -ceq (Get-ZstdEvidenceDigest $context.zstd.proof))
+        $zstdStage=Get-ZstdStagedReceipt $zstdProofAfter $observed $context
+        Assert-Gate ((Get-RolePinReceipt $StockRoles $true) -ceq $context.stockBefore -and
+            (Get-RolePinReceipt $SourceRoles $false) -ceq $context.sourceBefore -and
+            (Get-RolePinReceipt $ClassicPhysicalSourceRoles $false) -ceq $extraSourceBefore -and
+            ($graphAfter | ConvertTo-Json -Compress) -ceq ($context.graph | ConvertTo-Json -Compress) -and
+            ((Get-BinaryReceipt $Build) | ConvertTo-Json -Depth 4 -Compress) -ceq ($context.binaries | ConvertTo-Json -Depth 4 -Compress) -and
+            ((Get-ClassicNoticeReceipt $Build) | ConvertTo-Json -Compress) -ceq ($context.notice | ConvertTo-Json -Compress))
+        Assert-Generated $Build
+        Assert-ClassicDirectoryRoster $inputRoot $inputRoster
+        Assert-ClassicDirectoryRoster $driverRoot $codeRoster
+        Assert-ClassicDirectoryRoster $script:classicOwnedPayloadRoot @('input','classic-plan.json','classic-graph.json','payload')
+        Assert-Gate (!(Get-LiteralAttributeReceipt $cache).present)
+        $auxItems=[IO.Directory]::EnumerateFileSystemEntries($auxRoot).GetEnumerator()
+        try { Assert-Gate (!$auxItems.MoveNext()) }
+        finally {
+            try { $auxItems.Dispose() } catch { $script:classicPhysicalCloseKnown=$false; throw }
+        }
+        foreach ($witness in $classicSourceOwned) { Assert-PhysicalPin $witness }
+        foreach ($witness in $classicStagedOwned) { Assert-PhysicalPin $witness }
+        foreach ($witness in $classicOutputOwned) { Assert-PhysicalPin $witness }
+        Assert-ClassicPythonRoleSet $pythonState $classicPythonOwned
+        $Phase='close'
+        # Retire separate lists in reverse acquisition order. Any close unknown
+        # remains sticky and cannot be accepted by the outer actor.
+        Close-PhysicalPinSet $classicOutputOwned
+        Close-PhysicalPinSet $classicStagedOwned
+        Close-PhysicalPinSet $classicSourceOwned
+        Close-ClassicPythonRoleSet $classicPythonOwned
+        Assert-Gate ($script:classicPhysicalCloseKnown -and $script:classicStockCloseKnown -and !$script:unknownDirect -and
+            $classicOutputOwned.Count -eq 0 -and $classicStagedOwned.Count -eq 0 -and
+            $classicSourceOwned.Count -eq 0 -and $classicPythonOwned.Count -eq 0 -and $stageClassicPhysicalOutcome -eq 255)
+        $result=[ordered]@{
+            state='OBSERVED_PRIVATE_ORIGINAL_STORE_CLASSIC_PAYLOAD'; head=$env:EXPECTED_MAIN; run=$env:GITHUB_RUN_ID
+            graph=$context.receipt; graphReceiptSha256=$graphFile.sha256; stockPythonRoles=68; stockPythonHeld=61
+            inputBytes=$inputBytes; inputRoles=22; payloadRoles=25; parentInputJoins=21; privateOutput=$observed
+            zstdPure=$zstdPure; zstdSameBuild=$zstdStage
+            direct=1; directCode=$processResult.code; dualEof=$true; stderrBytes=$processResult.errBytes
+            ownedCloseKnown=$true; ordinarySameBuild=$true; completeLoader='UNASSESSED'; nativeFileId='UNASSESSED'
+            effectiveAcl='UNASSESSED'; sdkRuntimeRights='UNASSESSED'; title='UNASSESSED'; releaseReady=$false
+            materialized=$true; install=$false; package=$false; sign=$false; submit=$false
+        }
+        $resultText=ConvertTo-Json -InputObject $result -Depth 12 -Compress
+        Assert-Gate ($resultText.Length -le 524288)
+        Write-Output ('FLITZ_STORE_CLASSIC_PRIVATE_PAYLOAD_PARENT '+$resultText)
+        $global:LASTEXITCODE=0
+        $stageClassicPhysicalOutcome=0
     }
-    $sourceRows=[Collections.Generic.List[object]]::new()
-    foreach ($row in @(@('gui.bin','FlitzZip.exe'),@('cli.bin','flitzzip_cli.exe'),@('zstd.bin','libzstd.dll'))) {
-        $pin=$context.binaries[$row[1]]
-        $sourceRows.Add([ordered]@{name=$row[0];path=Join-Path $release $row[1];bytes=$pin.bytes
-            sha256=$pin.sha256;mark=$pin.mark})
-    }
-    foreach ($row in $ClassicPhysicalInputRoles) {
-        $sourceRows.Add([ordered]@{name=$row[0];path=Join-Path $Repo ($row[1].Replace('/','\'));bytes=$row[2]
-            sha256=$row[3];mark=$null})
-    }
-    $sourceRows.Add([ordered]@{name='zstd-header.bin';path=$headerPath;bytes=$header.bytes
-        sha256=$header.sha256;mark=$header.mark})
-    $inputNames=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-    $inputBytes=0L
-    foreach ($row in $sourceRows) {
-        $cap=if ($row.name -cin @('gui.bin','cli.bin','zstd.bin')) {33554432L} else {2097152L}
-        Assert-Gate ($inputNames.Add($row.name) -and $row.bytes -gt 0 -and $row.bytes -le $cap -and
-            $row.bytes -le 67108864L-$inputBytes -and $row.sha256 -cmatch '\A[0-9a-f]{64}\z')
-        $inputBytes+=[long]$row.bytes
-    }
-    Assert-Gate ($sourceRows.Count -eq 22 -and $inputNames.Count -eq 22 -and $inputBytes -le 67108864L)
-    $Phase='private-root'
-    # The four private directories are reserved only after full22 precharge.
-    New-ClassicPrivateDirectory $script:classicOwnedPayloadRoot
-    New-ClassicPrivateDirectory $inputRoot
-    New-ClassicPrivateDirectory $driverRoot
-    New-ClassicPrivateDirectory $auxRoot
-    $Phase='stock-python'
-    $pythonState=Open-ClassicPythonRoleSet $classicPythonOwned
-    $Phase='source-holds'
-    $inputPins=[ordered]@{}
-    $inputOwners=[ordered]@{}
-    foreach ($row in $sourceRows) {
-        $held=Open-PhysicalPin $row.path $row.bytes $row.sha256 $classicSourceOwned
-        if ($null -ne $row.mark) { Assert-Gate ($held.mark -ceq $row.mark) }
-        $inputOwners[$row.name]=$held
-        $inputPins[$row.name]=[ordered]@{bytes=$held.bytes;sha256=$held.sha256}
-    }
-    $fixtureName='flitzzip_wim_store_classic_candidate_tests.exe'
-    $fixturePin=$context.binaries[$fixtureName]
-    $fixtureOwner=Open-PhysicalPin (Join-Path $release $fixtureName) $fixturePin.bytes $fixturePin.sha256 $classicSourceOwned
-    Assert-Gate ($fixtureOwner.mark -ceq $fixturePin.mark)
-    $codeOwners=[ordered]@{}
-    foreach ($row in $ClassicPhysicalCodeRoles) {
-        $codeOwners[$row[0]]=Open-PhysicalPin (Join-Path $Repo ($row[1].Replace('/','\'))) $row[2] $row[3] $classicSourceOwned
-    }
-    $planSource=Open-PhysicalPin (Join-Path $Repo 'resources\store\original-store-classic-candidate-payload-plan.json') 4429 '7f523231be0041a0f23533e07c2f0bcec7cf5bb2b503a3af15553216c5fd4660' $classicSourceOwned
-    Assert-Gate ($classicSourceOwned.Count -eq 30)
-    $Phase='input-copy'
-    foreach ($row in $sourceRows) {
-        Copy-PhysicalPin $inputOwners[$row.name] (Join-Path $inputRoot $row.name)
-    }
-    foreach ($row in $ClassicPhysicalCodeRoles) {
-        Copy-PhysicalPin $codeOwners[$row[0]] (Join-Path $driverRoot $row[0])
-    }
-    $Phase='controls'
-    $pinPath=Join-Path $inputRoot 'input-pins.json'
-    $pinFile=Write-ClassicJson $pinPath $inputPins 16384
-    $planPath=Join-Path $script:classicOwnedPayloadRoot 'classic-plan.json'
-    $planFile=Write-ClassicPlan $planPath $planSource
-    $graphPath=Join-Path $script:classicOwnedPayloadRoot 'classic-graph.json'
-    $graphFile=Write-ClassicJson $graphPath $context.receipt 65536
-    $inputRoster=[string[]](@($sourceRows | ForEach-Object {$_.name})+@('input-pins.json'))
-    $codeRoster=[string[]]@($ClassicPhysicalCodeRoles | ForEach-Object {$_[0]})
-    Assert-ClassicDirectoryRoster $inputRoot $inputRoster
-    Assert-ClassicDirectoryRoster $driverRoot $codeRoster
-    Assert-ClassicDirectoryRoster $script:classicOwnedPayloadRoot @('input','classic-plan.json','classic-graph.json')
-    foreach ($row in $sourceRows) {
-        $pin=$inputPins[$row.name]
-        $null=Open-PhysicalPin (Join-Path $inputRoot $row.name) $pin.bytes $pin.sha256 $classicStagedOwned
-    }
-    foreach ($row in $ClassicPhysicalCodeRoles) {
-        $null=Open-PhysicalPin (Join-Path $driverRoot $row[0]) $row[2] $row[3] $classicStagedOwned
-    }
-    $null=Open-PhysicalPin $pinPath $pinFile.bytes $pinFile.sha256 $classicStagedOwned
-    $null=Open-PhysicalPin $planPath $planFile.bytes $planFile.sha256 $classicStagedOwned
-    $null=Open-PhysicalPin $graphPath $graphFile.bytes $graphFile.sha256 $classicStagedOwned
-    Assert-Gate ($classicStagedOwned.Count -eq 31)
-    foreach ($witness in $classicSourceOwned) { Assert-PhysicalPin $witness }
-    foreach ($witness in $classicStagedOwned) { Assert-PhysicalPin $witness }
-    Assert-ClassicPythonRoleSet $pythonState $classicPythonOwned
-    $Phase='direct'
-    Assert-Gate ($env:SystemRoot -ceq 'C:\Windows' -and $env:windir -ceq 'C:\Windows' -and
-        (Test-StockPath $pythonState.executable (Join-Path $pythonState.root 'python.exe')) -and
-        !(Get-LiteralAttributeReceipt $cache).present)
-    $variables=@{
-        SystemRoot='C:\Windows'; windir='C:\Windows'; SystemDrive='C:'
-        PATH='C:\Windows\System32;C:\Windows;'+$pythonState.root+';'+(Join-Path $pythonState.root 'DLLs')
-        TEMP=$auxRoot; TMP=$auxRoot
-    }
-    $entry=Join-Path $driverRoot 'flitzzip_original_store_classic_materialize.py'
-    $driverArgv=[string[]]@('-I','-B','-S','-X','utf8','-X',('pycache_prefix='+$cache),'-c',$ClassicPhysicalBootstrap,
-        $entry,$driverRoot,$cache,$pythonState.root,$script:classicOwnedPayloadRoot,$temp,$env:EXPECTED_MAIN,
-        $env:GITHUB_RUN_ID,$context.graph.graphSha256,$graphFile.sha256,[string]$context.notice.bytes,$context.notice.sha256)
-    $processResult=Invoke-ClassicPythonDirect $pythonState.executable $driverArgv $driverRoot $variables 240000
-    Assert-Gate (!$script:unknownDirect -and $script:directCount -eq 1)
-    $script:classicChildCode=[int]$processResult.code
-    $script:classicChildCause='UNCLASSIFIED'
-    if ($processResult.code -eq 78 -and $processResult.errBytes -eq 0) {
-        $hold=[regex]::Match($processResult.stdout,
-            '\AFLITZ_STORE_CLASSIC_PRIVATE_PAYLOAD_HOLD ([A-Z_]{1,80}) successor=NO package=NO(?:\r\n|\n)\z')
-        if ($hold.Success) { $script:classicChildCause=$hold.Groups[1].Value }
-        elseif ($processResult.outBytes -eq 0) { $script:classicChildCause='EMPTY_78' }
-    }
-    $Phase='receipt'
-    $value=Convert-ClassicChildReceipt $processResult
-    $payload=Join-Path $script:classicOwnedPayloadRoot 'payload'
-    $observed=Get-ClassicPayloadObservation $value $context $graphFile $inputPins $payload $classicOutputOwned
-    $Phase='repeat'
-    Test-Checkout
-    $zstdGraphAfter=$null
-    $graphAfter=Read-Graph $Build $zstdContext ([ref]$zstdGraphAfter)
-    Assert-Gate ((Get-ZstdEvidenceDigest $zstdGraphAfter) -ceq
-        (Get-ZstdEvidenceDigest $context.zstd.graphCompile))
-    $zstdProofAfter=Get-ZstdBuildTrackingReceipt $Repo $Build $zstdContext $context.zstd.expected `
-        $context.zstd.sourceBefore $context.zstd.patchedBefore $context.zstd.projectBefore $zstdGraphAfter $context.binaries
-    Assert-Gate ((Get-ZstdEvidenceDigest $zstdProofAfter) -ceq (Get-ZstdEvidenceDigest $context.zstd.proof))
-    $zstdStage=Get-ZstdStagedReceipt $zstdProofAfter $observed $context
-    Assert-Gate ((Get-RolePinReceipt $StockRoles $true) -ceq $context.stockBefore -and
-        (Get-RolePinReceipt $SourceRoles $false) -ceq $context.sourceBefore -and
-        (Get-RolePinReceipt $ClassicPhysicalSourceRoles $false) -ceq $extraSourceBefore -and
-        ($graphAfter | ConvertTo-Json -Compress) -ceq ($context.graph | ConvertTo-Json -Compress) -and
-        ((Get-BinaryReceipt $Build) | ConvertTo-Json -Depth 4 -Compress) -ceq ($context.binaries | ConvertTo-Json -Depth 4 -Compress) -and
-        ((Get-ClassicNoticeReceipt $Build) | ConvertTo-Json -Compress) -ceq ($context.notice | ConvertTo-Json -Compress))
-    Assert-Generated $Build
-    Assert-ClassicDirectoryRoster $inputRoot $inputRoster
-    Assert-ClassicDirectoryRoster $driverRoot $codeRoster
-    Assert-ClassicDirectoryRoster $script:classicOwnedPayloadRoot @('input','classic-plan.json','classic-graph.json','payload')
-    Assert-Gate (!(Get-LiteralAttributeReceipt $cache).present)
-    $auxItems=[IO.Directory]::EnumerateFileSystemEntries($auxRoot).GetEnumerator()
-    try { Assert-Gate (!$auxItems.MoveNext()) }
-    finally {
-        try { $auxItems.Dispose() } catch { $script:classicPhysicalCloseKnown=$false; throw }
-    }
-    foreach ($witness in $classicSourceOwned) { Assert-PhysicalPin $witness }
-    foreach ($witness in $classicStagedOwned) { Assert-PhysicalPin $witness }
-    foreach ($witness in $classicOutputOwned) { Assert-PhysicalPin $witness }
-    Assert-ClassicPythonRoleSet $pythonState $classicPythonOwned
-    $Phase='close'
-    # Retire separate lists in reverse acquisition order. Any close unknown
-    # remains sticky and cannot be accepted by the outer actor.
-    Close-PhysicalPinSet $classicOutputOwned
-    Close-PhysicalPinSet $classicStagedOwned
-    Close-PhysicalPinSet $classicSourceOwned
-    Close-ClassicPythonRoleSet $classicPythonOwned
-    Assert-Gate ($script:classicPhysicalCloseKnown -and $script:classicStockCloseKnown -and !$script:unknownDirect -and
-        $classicOutputOwned.Count -eq 0 -and $classicStagedOwned.Count -eq 0 -and
-        $classicSourceOwned.Count -eq 0 -and $classicPythonOwned.Count -eq 0 -and $stageClassicPhysicalOutcome -eq 255)
-    $result=[ordered]@{
-        state='OBSERVED_PRIVATE_ORIGINAL_STORE_CLASSIC_PAYLOAD'; head=$env:EXPECTED_MAIN; run=$env:GITHUB_RUN_ID
-        graph=$context.receipt; graphReceiptSha256=$graphFile.sha256; stockPythonRoles=68; stockPythonHeld=61
-        inputBytes=$inputBytes; inputRoles=22; payloadRoles=25; parentInputJoins=21; privateOutput=$observed
-        zstdPure=$zstdPure; zstdSameBuild=$zstdStage
-        direct=1; directCode=$processResult.code; dualEof=$true; stderrBytes=$processResult.errBytes
-        ownedCloseKnown=$true; ordinarySameBuild=$true; completeLoader='UNASSESSED'; nativeFileId='UNASSESSED'
-        effectiveAcl='UNASSESSED'; sdkRuntimeRights='UNASSESSED'; title='UNASSESSED'; releaseReady=$false
-        materialized=$true; install=$false; package=$false; sign=$false; submit=$false
-    }
-    $resultText=ConvertTo-Json -InputObject $result -Depth 12 -Compress
-    Assert-Gate ($resultText.Length -le 524288)
-    Write-Output ('FLITZ_STORE_CLASSIC_PRIVATE_PAYLOAD_PARENT '+$resultText)
-    $global:LASTEXITCODE=0
-    $stageClassicPhysicalOutcome=0
 } catch {
     $stageClassicPhysicalOutcome=78
     $zstdCause=if ($_.Exception.Message -cmatch '\A_ZSTD_[A-Z_]{1,60}\z') {$_.Exception.Message} else {'UNASSESSED'}
