@@ -970,3 +970,7 @@ The parser-only event does not execute the selected actor or observe target ACLs
 separate future metadata-only event requires its own admission. Neither route changes
 ACLs, installs, admits, invokes, redistributes or signs a compiler or loader, establishes
 effective access, runtime or commercial rights, or qualifies a product or Store package.
+
+### Original expanded protected SDK stock-observation source
+
+Only the newly authored, copyrightable original expression owned by Efstratios Mitridis in the expanded bounded stock-observation and inert transfer/archive observation helper source in `.github/workflows/flitz-devskim-hosted-sdk-stock.yml` is designated under `LICENSES/Flitz-Noncommercial-1.0.txt`, to the extent the project owner holds the applicable rights. Existing source and grants, reused earlier original expression, Microsoft SDK and runtime terms, all third-party dependencies and interfaces remain unchanged. The expanded stock-only job neither requests nor acquires an SDK, loads a downloaded tool, interprets SDK terms as a grant, executes a scanner, or establishes distribution, signing, Store or product authority. Subsequent acquisition or execution requires separate exact technical and rights evidence and approval.
