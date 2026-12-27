@@ -90,8 +90,7 @@ def bitmask(values):
 
 
 def stamp(value):
-    return (value.st_dev, value.st_ino, value.st_mode, value.st_size,
-            value.st_mtime_ns, value.st_ctime_ns)
+    return (value.st_dev, value.st_ino, value.st_mode, value.st_size, value.st_mtime_ns, value.st_ctime_ns)
 
 
 def stamp_mask(left, right):
@@ -120,9 +119,18 @@ def file_stamp(info):
         "ORDINARY",
     )
     return (
-        info.st_dev, info.st_ino, info.st_mode, info.st_uid, info.st_gid,
-        info.st_nlink, info.st_size, info.st_mtime_ns, info.st_ctime_ns,
-        info.st_birthtime_ns, info.st_file_attributes, info.st_reparse_tag,
+        info.st_dev,
+        info.st_ino,
+        info.st_mode,
+        info.st_uid,
+        info.st_gid,
+        info.st_nlink,
+        info.st_size,
+        info.st_mtime_ns,
+        info.st_ctime_ns,
+        info.st_birthtime_ns,
+        info.st_file_attributes,
+        info.st_reparse_tag,
     )
 
 
@@ -168,7 +176,7 @@ def read_role(path, cap, expected=None):
         cursor = 0
         while cursor < extent:
             part = os.read(fd, min(65536, extent - cursor))
-            need(bool(part) and part == data[cursor:cursor + len(part)], "BODY_REPEAT")
+            need(bool(part) and part == data[cursor : cursor + len(part)], "BODY_REPEAT")
             cursor += len(part)
         need(not os.read(fd, 1) and file_stamp(os.fstat(fd)) == held, "HELD_REPEAT")
         inspect_parents(path)
@@ -179,42 +187,68 @@ def read_role(path, cap, expected=None):
 
 
 class FileId(ctypes.Structure):
-    _fields_ = [("VolumeSerialNumber", ctypes.c_uint64),
-                ("Identifier", ctypes.c_ubyte * 16)]
+    _fields_ = [("VolumeSerialNumber", ctypes.c_uint64), ("Identifier", ctypes.c_ubyte * 16)]
+
 
 class BasicInfo(ctypes.Structure):
-    _fields_ = [("CreationTime", ctypes.c_int64), ("LastAccessTime", ctypes.c_int64),
-                ("LastWriteTime", ctypes.c_int64), ("ChangeTime", ctypes.c_int64),
-                ("FileAttributes", ctypes.c_uint32)]
+    _fields_ = [
+        ("CreationTime", ctypes.c_int64),
+        ("LastAccessTime", ctypes.c_int64),
+        ("LastWriteTime", ctypes.c_int64),
+        ("ChangeTime", ctypes.c_int64),
+        ("FileAttributes", ctypes.c_uint32),
+    ]
+
 
 class StandardInfo(ctypes.Structure):
-    _fields_ = [("AllocationSize", ctypes.c_int64), ("EndOfFile", ctypes.c_int64),
-                ("NumberOfLinks", ctypes.c_uint32), ("DeletePending", ctypes.c_ubyte),
-                ("Directory", ctypes.c_ubyte)]
+    _fields_ = [
+        ("AllocationSize", ctypes.c_int64),
+        ("EndOfFile", ctypes.c_int64),
+        ("NumberOfLinks", ctypes.c_uint32),
+        ("DeletePending", ctypes.c_ubyte),
+        ("Directory", ctypes.c_ubyte),
+    ]
+
 
 def native_api():
     require(sys.platform == "win32" and sys.version_info[:3] == (3, 14, 8), 201)
-    require(ctypes.sizeof(ctypes.c_void_p) == 8 and
-            (ctypes.sizeof(FileId), ctypes.sizeof(BasicInfo), ctypes.sizeof(StandardInfo)) ==
-            (24, 40, 24), 202)
-    require((FileId.Identifier.offset, BasicInfo.FileAttributes.offset,
-             StandardInfo.NumberOfLinks.offset, StandardInfo.DeletePending.offset,
-             StandardInfo.Directory.offset) == (8, 32, 16, 20, 21), 203)
+    require(
+        ctypes.sizeof(ctypes.c_void_p) == 8
+        and (ctypes.sizeof(FileId), ctypes.sizeof(BasicInfo), ctypes.sizeof(StandardInfo)) == (24, 40, 24),
+        202,
+    )
+    require(
+        (
+            FileId.Identifier.offset,
+            BasicInfo.FileAttributes.offset,
+            StandardInfo.NumberOfLinks.offset,
+            StandardInfo.DeletePending.offset,
+            StandardInfo.Directory.offset,
+        )
+        == (8, 32, 16, 20, 21),
+        203,
+    )
     # LOAD_LIBRARY_SEARCH_SYSTEM32: stock inbox API only, not a path
     # selected from the checkout or Python package.
     api = ctypes.WinDLL("kernel32.dll", use_last_error=True, winmode=0x800)
-    api.CreateFileW.argtypes = [ctypes.c_wchar_p, ctypes.c_uint32, ctypes.c_uint32,
-                                ctypes.c_void_p, ctypes.c_uint32, ctypes.c_uint32,
-                                ctypes.c_void_p]
+    api.CreateFileW.argtypes = [
+        ctypes.c_wchar_p,
+        ctypes.c_uint32,
+        ctypes.c_uint32,
+        ctypes.c_void_p,
+        ctypes.c_uint32,
+        ctypes.c_uint32,
+        ctypes.c_void_p,
+    ]
     api.CreateFileW.restype = ctypes.c_void_p
     api.CloseHandle.argtypes = [ctypes.c_void_p]
     api.CloseHandle.restype = ctypes.c_int
     api.GetFileType.argtypes = [ctypes.c_void_p]
     api.GetFileType.restype = ctypes.c_uint32
-    api.GetFileInformationByHandleEx.argtypes = [
-        ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32]
+    api.GetFileInformationByHandleEx.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32]
     api.GetFileInformationByHandleEx.restype = ctypes.c_int
     return api
+
 
 def open_native_handle(api, path):
     # GENERIC_READ, FILE_SHARE_READ only, OPEN_EXISTING and
@@ -224,72 +258,97 @@ def open_native_handle(api, path):
     require(handle is not None and handle != ctypes.c_void_p(-1).value, 204)
     return handle
 
+
 def close_native_handle(api, handle):
     require(api.CloseHandle(handle) != 0, 205)
+
 
 def native_stamp(api, handle, maximum):
     require(api.GetFileType(handle) == 1, 206)
     identity, basic, standard = FileId(), BasicInfo(), StandardInfo()
     # Exact documented FILE_INFO_BY_HANDLE_CLASS values.
     for info, kind, gate in ((identity, 18, 207), (basic, 0, 208), (standard, 1, 209)):
-        require(api.GetFileInformationByHandleEx(handle, kind, ctypes.byref(info),
-                                                ctypes.sizeof(info)) != 0, gate)
+        require(api.GetFileInformationByHandleEx(handle, kind, ctypes.byref(info), ctypes.sizeof(info)) != 0, gate)
     oid = int.from_bytes(bytes(identity.Identifier), "little")
     attrs = basic.FileAttributes
     require(identity.VolumeSerialNumber != 0 and oid != 0, 210)
-    require(not standard.DeletePending and not standard.Directory and
-            not attrs & (0x10 | 0x40 | 0x400), 211)
-    require(0 < standard.EndOfFile <= maximum and standard.AllocationSize >= 0 and
-            standard.NumberOfLinks > 0, 212)
+    require(not standard.DeletePending and not standard.Directory and not attrs & (0x10 | 0x40 | 0x400), 211)
+    require(0 < standard.EndOfFile <= maximum and standard.AllocationSize >= 0 and standard.NumberOfLinks > 0, 212)
     # LastAccessTime is intentionally excluded as ongoing reads may
     # update it. Creation, last-write and change all remain exact.
-    return (identity.VolumeSerialNumber, oid, standard.EndOfFile,
-            standard.AllocationSize, standard.NumberOfLinks, basic.CreationTime,
-            basic.LastWriteTime, basic.ChangeTime, attrs)
+    return (
+        identity.VolumeSerialNumber,
+        oid,
+        standard.EndOfFile,
+        standard.AllocationSize,
+        standard.NumberOfLinks,
+        basic.CreationTime,
+        basic.LastWriteTime,
+        basic.ChangeTime,
+        attrs,
+    )
+
 
 def ns_from_filetime(value):
     require(value >= 116444736000000000, 213)
     return (value - 116444736000000000) * 100
 
+
 def native_python_cross(path_stat, fd_stat, held, role):
     vol, oid, extent, _, links, creation, write, change, attrs = held
-    require(path_stat.st_dev == fd_stat.st_dev == vol and
-            path_stat.st_ino == fd_stat.st_ino == oid and
-            path_stat.st_size == fd_stat.st_size == extent and
-            path_stat.st_nlink == fd_stat.st_nlink == links, 214)
+    require(
+        path_stat.st_dev == fd_stat.st_dev == vol
+        and path_stat.st_ino == fd_stat.st_ino == oid
+        and path_stat.st_size == fd_stat.st_size == extent
+        and path_stat.st_nlink == fd_stat.st_nlink == links,
+        214,
+    )
     expected_fd_mode = stat.S_IFREG | (0o444 if attrs & 1 else 0o666)
     # CPython applies path execute bits only to the exact .exe
     # role, never the fixed RECORD filename. Both retain their
     # exact independent path/held mode and metadata projections.
     expected_path_mode = expected_fd_mode | (0o111 if role == 10 else 0)
-    require(fd_stat.st_mode == expected_fd_mode and path_stat.st_mode == expected_path_mode and
-            path_stat.st_file_attributes == fd_stat.st_file_attributes == attrs, 215)
+    require(
+        fd_stat.st_mode == expected_fd_mode
+        and path_stat.st_mode == expected_path_mode
+        and path_stat.st_file_attributes == fd_stat.st_file_attributes == attrs,
+        215,
+    )
     born, modified, changed = (ns_from_filetime(v) for v in (creation, write, change))
-    require(path_stat.st_birthtime_ns == fd_stat.st_birthtime_ns == born and
-            path_stat.st_mtime_ns == fd_stat.st_mtime_ns == modified and
-            path_stat.st_ctime_ns == born and fd_stat.st_ctime_ns == changed, 216)
+    require(
+        path_stat.st_birthtime_ns == fd_stat.st_birthtime_ns == born
+        and path_stat.st_mtime_ns == fd_stat.st_mtime_ns == modified
+        and path_stat.st_ctime_ns == born
+        and fd_stat.st_ctime_ns == changed,
+        216,
+    )
+
 
 def native_path_repeat(api, path, path_stat, held, maximum):
     require(path.resolve(strict=True) == path, 217)
     current = path.stat(follow_symlinks=False)
-    require(stamp(current) == stamp(path_stat) and
-            current.st_birthtime_ns == path_stat.st_birthtime_ns and
-            current.st_file_attributes == path_stat.st_file_attributes and
-            current.st_nlink == path_stat.st_nlink and not path.is_symlink(),
-            218, stamp_mask(current, path_stat))
+    require(
+        stamp(current) == stamp(path_stat)
+        and current.st_birthtime_ns == path_stat.st_birthtime_ns
+        and current.st_file_attributes == path_stat.st_file_attributes
+        and current.st_nlink == path_stat.st_nlink
+        and not path.is_symlink(),
+        218,
+        stamp_mask(current, path_stat),
+    )
     reopened = open_native_handle(api, path)
     try:
         require(native_stamp(api, reopened, maximum) == held, 219)
     finally:
         close_native_handle(api, reopened)
 
+
 @contextlib.contextmanager
 def held_native(path, role):
     # Exactly the two measured package roles, never source/config
     # roles or arbitrary caller paths. Keep the prior 1 MiB RECORD
     # bound and the separate 32 MiB native executable bound.
-    require((role == 10 and path.name == "clang-format.exe") or
-            (role == 11 and path.name == "RECORD"), 225)
+    require((role == 10 and path.name == "clang-format.exe") or (role == 11 and path.name == "RECORD"), 225)
     maximum = MAX_TOOL if role == 10 else 1024 * 1024
     require(path.resolve(strict=True) == path, 217)
     path_stat = path.stat(follow_symlinks=False)
@@ -317,10 +376,14 @@ def held_native(path, role):
             require(len(original) == held[2] and not stream.read(1), 105)
             require(native_stamp(api, handle, maximum) == held, 222)
             after = os.fstat(stream.fileno())
-            require(stamp(after) == stamp(opened) and
-                    after.st_birthtime_ns == opened.st_birthtime_ns and
-                    after.st_file_attributes == opened.st_file_attributes and
-                    after.st_nlink == opened.st_nlink, 223, stamp_mask(after, opened))
+            require(
+                stamp(after) == stamp(opened)
+                and after.st_birthtime_ns == opened.st_birthtime_ns
+                and after.st_file_attributes == opened.st_file_attributes
+                and after.st_nlink == opened.st_nlink,
+                223,
+                stamp_mask(after, opened),
+            )
             native_python_cross(path_stat, after, held, role)
             native_path_repeat(api, path, path_stat, held, maximum)
             # The original write/delete-excluding handle remains
@@ -332,10 +395,14 @@ def held_native(path, role):
             require(repeated == original and not stream.read(1), 224)
             require(native_stamp(api, handle, maximum) == held, 222)
             after = os.fstat(stream.fileno())
-            require(stamp(after) == stamp(opened) and
-                    after.st_birthtime_ns == opened.st_birthtime_ns and
-                    after.st_file_attributes == opened.st_file_attributes and
-                    after.st_nlink == opened.st_nlink, 223, stamp_mask(after, opened))
+            require(
+                stamp(after) == stamp(opened)
+                and after.st_birthtime_ns == opened.st_birthtime_ns
+                and after.st_file_attributes == opened.st_file_attributes
+                and after.st_nlink == opened.st_nlink,
+                223,
+                stamp_mask(after, opened),
+            )
             native_python_cross(path_stat, after, held, role)
             native_path_repeat(api, path, path_stat, held, maximum)
     finally:
@@ -343,6 +410,7 @@ def held_native(path, role):
             os.close(fd)
         if raw is not None:
             close_native_handle(api, raw)
+
 
 @contextlib.contextmanager
 def native_formatter():
@@ -361,9 +429,9 @@ def native_formatter():
             context(PHASE, 10)
             require(original[:2] == b"MZ" and len(original) >= 64, 118)
             pe = int.from_bytes(original[60:64], "little")
-            require(64 <= pe <= len(original) - 24 and original[pe:pe + 4] == b"PE\0\0", 119)
-            require(int.from_bytes(original[pe + 4:pe + 6], "little") == 0x8664, 120)
-            flags = int.from_bytes(original[pe + 22:pe + 24], "little")
+            require(64 <= pe <= len(original) - 24 and original[pe : pe + 4] == b"PE\0\0", 119)
+            require(int.from_bytes(original[pe + 4 : pe + 6], "little") == 0x8664, 120)
+            flags = int.from_bytes(original[pe + 22 : pe + 24], "little")
             require(flags & 0x0002 and not flags & 0x2000, 121)
             context(PHASE, 11)
             rows = list(csv.reader(manifest.decode("utf-8").splitlines(), strict=True))
@@ -373,12 +441,19 @@ def native_formatter():
             require(matches == [[member, "sha256=" + digest, str(len(original))]], 123)
             yield exe, original, record, manifest
 
+
 def invoke(executable, arguments, source, output_cap, cwd):
     # Direct wheel binary, not its Python console-script wrapper. Three bounded
     # independent streams. Unknown direct/pipe retirement never accepts output.
     process = subprocess.Popen(
-        [str(executable), *arguments], cwd=cwd, shell=False, close_fds=True,
-        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, bufsize=0,
+        [str(executable), *arguments],
+        cwd=cwd,
+        shell=False,
+        close_fds=True,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        bufsize=0,
     )
     bad = threading.Event()
     sent = [0]
@@ -390,7 +465,7 @@ def invoke(executable, arguments, source, output_cap, cwd):
     def send():
         try:
             while sent[0] < len(source):
-                count = process.stdin.write(memoryview(source)[sent[0]:sent[0] + 65536])
+                count = process.stdin.write(memoryview(source)[sent[0] : sent[0] + 65536])
                 need(type(count) is int and count > 0, "STDIN")
                 sent[0] += count
         except (OSError, ValueError):
@@ -442,7 +517,9 @@ def invoke(executable, arguments, source, output_cap, cwd):
             break
         bad.wait(0.01)
     natural = (
-        not bad.is_set() and time.monotonic() < limit and process.poll() is not None
+        not bad.is_set()
+        and time.monotonic() < limit
+        and process.poll() is not None
         and not any(worker.is_alive() for worker in workers)
     )
     if not natural:
@@ -465,8 +542,7 @@ def invoke(executable, arguments, source, output_cap, cwd):
                     stream.close()
         raise Refusal("DIRECT_OR_PIPE_HOLD")
     need(
-        process.returncode == 0 and sent[0] == len(source) and all(eof)
-        and not buffers[1],
+        process.returncode == 0 and sent[0] == len(source) and all(eof) and not buffers[1],
         "DIRECT_RESULT",
     )
     return bytes(buffers[0])
@@ -479,7 +555,7 @@ def apply_xml(raw, xml):
         and b"<!DOCTYPE" not in xml
         and b"<!ENTITY" not in xml
         and b"<!--" not in xml
-        and b"<?" not in xml[len(b"<?xml version='1.0'?>"):]
+        and b"<?" not in xml[len(b"<?xml version='1.0'?>") :]
         and b"\0" not in xml,
         "XML",
     )
@@ -494,8 +570,11 @@ def apply_xml(raw, xml):
     count = 0
     for node in root:
         need(
-            count < 4096 and node.tag == "replacement" and set(node.attrib) == {"offset", "length"}
-            and len(node) == 0 and node.tail in (None, "\n")
+            count < 4096
+            and node.tag == "replacement"
+            and set(node.attrib) == {"offset", "length"}
+            and len(node) == 0
+            and node.tail in (None, "\n")
             and DECIMAL.fullmatch(node.attrib["offset"]) is not None
             and DECIMAL.fullmatch(node.attrib["length"]) is not None,
             "XML_ROW",
@@ -541,8 +620,11 @@ def first_named_controls():
             else:
                 raise Refusal("CONTROL_ACCEPT")
             need(
-                parent_checks.call_count == 2 and stamps.call_count == 4 and reads.call_count == 2
-                and seeks.call_count == 0 and closed.call_count == 1,
+                parent_checks.call_count == 2
+                and stamps.call_count == 4
+                and reads.call_count == 2
+                and seeks.call_count == 0
+                and closed.call_count == 1,
                 "CONTROL",
             )
 
@@ -578,7 +660,8 @@ def main():
     ordinal = 0
     try:
         need(
-            os.name == "nt" and sys.version_info[:3] == (3, 14, 8)
+            os.name == "nt"
+            and sys.version_info[:3] == (3, 14, 8)
             and os.environ.get("GITHUB_REPOSITORY") == "strmt7/FlitzZip"
             and os.environ.get("GITHUB_EVENT_NAME") == "push"
             and os.environ.get("GITHUB_REF") == "refs/heads/main"
@@ -592,8 +675,8 @@ def main():
             and os.environ.get("FORMAT_PUBLIC") == "true"
             and os.environ.get("FORMAT_AFTER") == os.environ.get("GITHUB_SHA")
             and os.environ.get("GITHUB_WORKFLOW_SHA") == os.environ.get("GITHUB_SHA")
-            and os.environ.get("GITHUB_WORKFLOW_REF") ==
-            "strmt7/FlitzZip/.github/workflows/wim-original-store-classic-format.yml@refs/heads/main"
+            and os.environ.get("GITHUB_WORKFLOW_REF")
+            == "strmt7/FlitzZip/.github/workflows/wim-original-store-classic-format.yml@refs/heads/main"
             and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
             and os.environ.get("RUNNER_OS") == "Windows"
             and os.environ.get("RUNNER_ARCH") == "X64",
@@ -636,7 +719,9 @@ def main():
                 argv = [
                     "--assume-filename=" + str(repo / role),
                     "--style=file:" + str(repo / STYLE[0]),
-                    "--fallback-style=none", "--Werror", "--fail-on-incomplete-format",
+                    "--fallback-style=none",
+                    "--Werror",
+                    "--fail-on-incomplete-format",
                 ]
                 xml = invoke(executable, [*argv, "--output-replacements-xml"], raw, MAX_XML, repo)
                 expected, replacements = apply_xml(raw, xml)
@@ -650,12 +735,21 @@ def main():
                 need(second == first, "IDEMPOTENCE")
                 need(len(xml) <= MAX_XML_ALL - xml_total, "XML_TOTAL")
                 xml_total += len(xml)
-                receipts.append({
-                    "ordinal": ordinal, "role": role, "inputBytes": extent, "inputSha256": strong,
-                    "firstBytes": len(first), "firstSha256": digest(first),
-                    "secondBytes": len(second), "secondSha256": digest(second),
-                    "xmlBytes": len(xml), "xmlSha256": digest(xml), "replacements": replacements,
-                })
+                receipts.append(
+                    {
+                        "ordinal": ordinal,
+                        "role": role,
+                        "inputBytes": extent,
+                        "inputSha256": strong,
+                        "firstBytes": len(first),
+                        "firstSha256": digest(first),
+                        "secondBytes": len(second),
+                        "secondSha256": digest(second),
+                        "xmlBytes": len(xml),
+                        "xmlSha256": digest(xml),
+                        "replacements": replacements,
+                    }
+                )
                 xml_rows.append(xml)
             phase = "repeat"
             for role, extent, strong in (*ROLES, REQUIREMENTS, ATTRIBUTES):
@@ -666,17 +760,32 @@ def main():
         for ordinal, xml in enumerate(xml_rows):
             encoded = base64.b64encode(xml).decode("ascii")
             for part, offset in enumerate(range(0, len(encoded), 2048)):
-                print(f"FLITZ_CLASSIC_FORMAT_XML {ordinal:02d} {part:03d} {encoded[offset:offset + 2048]}")
+                print(f"FLITZ_CLASSIC_FORMAT_XML {ordinal:02d} {part:03d} {encoded[offset : offset + 2048]}")
         receipt = {
-            "state": "OBSERVED_EXACT_TEN_FORMAT_OUTPUTS", "rows": receipts,
-            "toolBytes": TOOL_PIN[0], "toolSha256": TOOL_PIN[1], "recordBytes": RECORD_PIN[0],
-            "recordSha256": RECORD_PIN[1], "styleBytes": style_pin[0], "styleSha256": style_pin[1],
+            "state": "OBSERVED_EXACT_TEN_FORMAT_OUTPUTS",
+            "rows": receipts,
+            "toolBytes": TOOL_PIN[0],
+            "toolSha256": TOOL_PIN[1],
+            "recordBytes": RECORD_PIN[0],
+            "recordSha256": RECORD_PIN[1],
+            "styleBytes": style_pin[0],
+            "styleSha256": style_pin[1],
             "versionSha256": digest(version),
-            "direct": 31, "controls": 12, "xmlTotal": xml_total, "dualEof": True,
-            "directNaturalTerminal": True, "sourceRepeat": True, "idempotent": True,
-            "sourceMutation": False, "lexicalAcceptance": "UNASSESSED",
-            "product": "UNASSESSED", "loader": "UNASSESSED", "rights": "UNASSESSED",
-            "install": False, "package": False, "submit": False,
+            "direct": 31,
+            "controls": 12,
+            "xmlTotal": xml_total,
+            "dualEof": True,
+            "directNaturalTerminal": True,
+            "sourceRepeat": True,
+            "idempotent": True,
+            "sourceMutation": False,
+            "lexicalAcceptance": "UNASSESSED",
+            "product": "UNASSESSED",
+            "loader": "UNASSESSED",
+            "rights": "UNASSESSED",
+            "install": False,
+            "package": False,
+            "submit": False,
         }
         print("FLITZ_CLASSIC_FORMAT " + json.dumps(receipt, ensure_ascii=True, separators=(",", ":")))
         return 0

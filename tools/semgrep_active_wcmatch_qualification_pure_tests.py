@@ -242,14 +242,18 @@ class ActiveMinimalDerivativeControls(unittest.TestCase):
         ):
             scattered[name] = (b"inert synthetic notice-like text", 0o100644)
         scattered = mutate(
-            scattered, OLD + "METADATA", b"License-Expression: LGPL-2.1-or-later",
+            scattered,
+            OLD + "METADATA",
+            b"License-Expression: LGPL-2.1-or-later",
             b"License-Expression: LGPL-2.1-or-later\nLicense-File: LICENSE",
         )
         cases.append((scattered, (30, 4, "lgpl21", "license")))
         legacy = mutate(base, OLD + "METADATA", b"License-Expression:", b"License:")
         cases.append((legacy, (0, 0, "legacy-lgpl21", "absent")))
         unknown = mutate(
-            base, OLD + "METADATA", b"License-Expression: LGPL-2.1-or-later",
+            base,
+            OLD + "METADATA",
+            b"License-Expression: LGPL-2.1-or-later",
             b"License-Expression: LGPL-2.1-or-later\nLicense-Expression: Other\nLicense-File: OTHER",
         )
         cases.append((unknown, (0, 0, "other", "other")))
@@ -263,9 +267,7 @@ class ActiveMinimalDerivativeControls(unittest.TestCase):
             notice = caught.exception
             self.assertEqual(notice.args, ("retained notice role",))
             self.assertEqual(notice.lane, "input")
-            self.assertEqual(
-                (notice.mask, notice.count, notice.expression, notice.license_file), expected
-            )
+            self.assertEqual((notice.mask, notice.count, notice.expression, notice.license_file), expected)
             self.assertEqual(output.getvalue(), b"")
 
     def test_member_alias_traversal_and_foreign_dist_info(self):
