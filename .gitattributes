@@ -44,6 +44,13 @@ third_party/zstd/COPYING text eol=lf
 third_party/zstd/LICENSE text eol=lf
 third_party/upstream/zstd/**/SHA256SUMS text eol=lf
 
+# Exact LZ4 immutable Git-source proof; commit body is native raw bytes.
+third_party/lz4/LICENSE text eol=lf
+third_party/lz4/upstream.json text eol=lf
+third_party/upstream/lz4/1.12.0/git-origin.json text eol=lf
+third_party/upstream/lz4/1.12.0/git-commit.raw -text
+third_party/upstream/lz4/1.12.0/git-tree-listing.json text eol=lf
+
 .github/requirements/semgrep-security3-qualification.json text eol=lf
 .github/requirements/semgrep-distribution.json text eol=lf
 

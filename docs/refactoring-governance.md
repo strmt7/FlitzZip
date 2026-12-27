@@ -68,25 +68,28 @@ requires source review and cannot be inferred from comment labels or density.
 ## Verified Upstream Imports
 
 An unchanged dependency import may retain upstream function structure after an
-executable proof against its immutable, checksum-pinned release archive. The
-maintainer approved this numeric-gate policy separately from source-finding
-dispositions. It applies only to explicitly registered imports, currently LZ4's
-complete `lz4.c`, `lz4.h` and `LICENSE` set. A path under `third_party` grants no
+executable proof of its pinned upstream identity. The maintainer approved
+this numeric-gate policy separately from source-finding dispositions. It
+applies only to explicitly registered imports, currently LZ4's complete
+`lz4.c`, `lz4.h` and `LICENSE` set. A path under `third_party` grants no
 exemption by itself.
 
-The [import verifier](https://github.com/strmt7/FlitzZip/blob/main/tools/vendor_imports.py) checks the fixed publisher,
-versioned provenance path, exact `SHA256SUMS`, bounded archive expansion and every
+The [import verifier](https://github.com/strmt7/FlitzZip/blob/main/tools/vendor_imports.py)
+retains two distinct evidence routes. Historical schema 1 checks the fixed
+publisher, exact versioned `SHA256SUMS`, bounded archive expansion and every
 selected regular member before comparing the production text. Only Git
-line-ending normalization is permitted. All component files must match; any
-local adaptation removes the component's classification. Missing, ambiguous,
-linked, oversized, duplicate or altered provenance fails validation. The
-versioned checksum manifest remains the single archive-digest authority.
+line-ending normalization is permitted in that historical archive route.
+Original archive bytes and their checksum stay in provenance; do not
+regenerate an older archive to accommodate changed remote compression.
 
-For LZ4, the admitted URLs are the exact versioned official release asset or
-the same repository's exact versioned tag archive. Branch archives, other
-publishers, mismatched versions, queries and fragments remain rejected. Original
-archive bytes stay in provenance with their checksum; do not regenerate an older
-archive to accommodate a changed remote compression layout or moved tag.
+The active schema 2 route admits only the pinned official LZ4 v1.12.0 Git
+origin, raw commit, complete native tree relation and all three exact current
+library bodies. It checks exact bytes without line-ending normalization,
+reobserves metadata and bodies, and never asserts release archive equivalence
+or local signature verification. Missing, ambiguous, linked, oversized,
+duplicate, locally adapted or altered evidence fails closed. Neither route
+excludes source from a security scan, changes a finding disposition, grants
+title or distribution rights, or qualifies a native build or runtime.
 
 ```powershell
 py -3 tools/vendor_imports.py --require-canonical
