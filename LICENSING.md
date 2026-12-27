@@ -978,3 +978,21 @@ Only the newly authored, copyrightable original expression owned by Efstratios M
 ### Original inert Docker and Git stock metadata observation
 
 Only the newly authored, copyrightable original expression owned by Efstratios Mitridis in the new `.github/workflows/flitz-gitleaks-a0-stock-only.yml` workflow, including its bounded protected stock metadata, nominal ELF and package metadata relations, local descriptor retirement checks and directed controls, is designated under `LICENSES/Flitz-Noncommercial-1.0.txt`, to the extent the project owner holds the applicable rights. Earlier source and grants, Docker/Moby, Git, Gitleaks and their dependencies, published package terms and third-party rights remain unchanged. This bounded one-event observation does not invoke Docker or Git, connect to the daemon, acquire an image, execute a scanner, establish loader/runtime closure, or confer distribution, signing, Store or product authority. Subsequent actual scanner qualification requires separate evidence.
+
+### Original WIM canonical security observers and pure declared data-reference relation
+
+Only copyrightable original expression owned by Efstratios Mitridis in the exact
+new `src/wim/classic/wim_security_descriptor_inner.hpp`,
+`src/wim/classic/wim_security_table_prefix.hpp`,
+`src/wim/classic/wim_security_dentry_references.hpp`,
+`tools/research/classic_wim_reference/wim_security_dentry_reference_fixture.hpp`,
+and `tools/research/classic_wim_reference/wim_security_dentry_data_binding_tests.cpp`,
+and newly authored forwarding and fixture-sharing additions in the existing original
+research headers/test, are designated under `LICENSES/Flitz-Noncommercial-1.0.txt`
+to the extent the project owner holds the applicable rights. The prior designation
+of exact relocated original observer/literal-fixture expression remains unaffected;
+this does not replace existing grants, change third-party or Microsoft terms, or
+assert ownership of WIM format facts, APIs, third-party code or data. The bounded
+portable relation establishes only declared metadata and data-reference geometry,
+not file payload proof, Windows security semantics, ACL application, production
+reader activation, signing, distribution or Store qualification.

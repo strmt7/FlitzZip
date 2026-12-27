@@ -169,3 +169,39 @@ observations and exact repeated markers of 211, 195 and 233 bytes respectively; 
 selected runs had no stderr. The initial incomplete include-search invocation was
 corrected with `-Isrc`, without changing any source. These are portable authored
 structural tests only, not Windows security or stock-image qualification.
+
+### Canonical security observer and declared data-reference relation R1
+
+The three previously verified original security observers now have a single private
+canonical implementation under `src/wim/classic`; the original research include paths
+are thin forwarding headers. Their existing standalone fixtures and refusal behavior
+are preserved. The exact six original literal dentry fixtures are shared once in a
+test-only header, without changing their bytes or expected outcomes. No canonical
+observer is called by the existing product reader or enrolled in CMake or a default.
+
+The new pure relation binds declared data lookup references during the same immutable
+metadata walk. It retains the strict ASCII-name and ordinary 16/32 attribute profile,
+the original descriptor table/dentry bounds, sentinel/index and complete list closure,
+and requires every declared nonzero data hash reference to be consumed exactly.
+Unique data extent and expanded per-file logical charge are separate; the bounded
+private counter admits no more than 16,383 distinct data entries, 16 MiB per logical
+resource, and 32 MiB for unique or expanded logical charge. The returned aggregate
+contains no extraction inventory, path, descriptor bytes, or file payload. A declared
+lookup relation is not source custody, nonoverlapping physical extents, resource
+digest proof, stock format conformance, authorization or an ACL application.
+
+The exact final formatted source set was independently observed and retested using
+standalone strict C++23 and ASan/UBSan build/run pairs for all four fixtures. The 14
+distinct project source roles total 159,011 bytes; each profile observed exactly
+5/6/9/9 project dependencies (58 ordered observations across both profiles).
+The original markers remain 211, 195 and 233 bytes. The new 230-byte marker records
+six prior and six additional synthetic positive relations, 21 data, ten budget and
+four structural refusals, and an exact maximum of 16,384 records, 16,383 data
+references and 49,149 expanded logical bytes. All eight final build/run pairs
+completed normally without stderr. The earlier portable result and exact subsequent
+formatting/idempotence receipts are separate evidence. These authored fixtures
+establish only the bounded pure metadata/reference relation, not native WIM restore,
+access checks, ACL/SID/owner application, stock-image compatibility, historical format
+replacement, commercial title, signing or Store qualification. Any explicit future
+verify-only streamed reader must independently establish same-held source continuity,
+lookup/resource geometry and every payload digest before completion.
