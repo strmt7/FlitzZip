@@ -22,7 +22,7 @@ jobs:
       github.ref == 'refs/heads/main' &&
       github.repository == 'strmt7/FlitzZip' &&
       toJSON(github.event.repository.private) == 'false' &&
-      github.event.before == '422c12bf7cd7c132db39bf9cacbc1cf36577eae6' &&
+      github.event.before == '1556f1227cd986705fbb1b58aa13e204fce5b1dd' &&
       github.actor == 'strmt7' &&
       github.triggering_actor == 'strmt7' &&
       toJSON(github.event.created) == 'false' &&
@@ -56,7 +56,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          if ($env:COHORT_EVENT_BEFORE -cne '422c12bf7cd7c132db39bf9cacbc1cf36577eae6' -or
+          if ($env:COHORT_EVENT_BEFORE -cne '1556f1227cd986705fbb1b58aa13e204fce5b1dd' -or
               $env:GITHUB_REPOSITORY -cne 'strmt7/FlitzZip' -or
               $env:GITHUB_EVENT_NAME -cne 'push' -or $env:GITHUB_REF -cne 'refs/heads/main' -or
               $env:GITHUB_WORKFLOW_REF -cne 'strmt7/FlitzZip/.github/workflows/wim-original-store-classic-private-payload-source-lint.yml@refs/heads/main' -or
@@ -67,7 +67,23 @@ jobs:
               $env:COHORT_EVENT_FORCED -cne 'false' -or $env:GITHUB_RUN_ATTEMPT -cne '1' -or
               $env:GITHUB_ACTOR -cne 'strmt7' -or $env:GITHUB_TRIGGERING_ACTOR -cne 'strmt7' -or
               $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_OS -cne 'Windows' -or
-              $env:RUNNER_ARCH -cne 'X64' -or $env:ImageOS -cne 'win22' -or $env:ImageVersion -cne '20261213.394') {
+              $env:RUNNER_ARCH -cne 'X64' -or $env:ImageOS -cne 'win22' -or $env:ImageVersion -cne '20261213.394.1') {
+              $mask=0
+              if ($env:COHORT_EVENT_BEFORE -cne '1556f1227cd986705fbb1b58aa13e204fce5b1dd' -or
+                  $env:GITHUB_SHA -cne $env:COHORT_EVENT_SHA -or
+                  $env:COHORT_EVENT_SHA -cnotmatch '\A[0-9a-f]{40}\z' -or $env:COHORT_EVENT_AFTER -cne $env:COHORT_EVENT_SHA) { $mask=$mask -bor 1 }
+              if ($env:GITHUB_REPOSITORY -cne 'strmt7/FlitzZip' -or
+                  $env:GITHUB_EVENT_NAME -cne 'push' -or $env:GITHUB_REF -cne 'refs/heads/main') { $mask=$mask -bor 2 }
+              if ($env:GITHUB_WORKFLOW_REF -cne 'strmt7/FlitzZip/.github/workflows/wim-original-store-classic-private-payload-source-lint.yml@refs/heads/main' -or
+                  $env:GITHUB_WORKFLOW_SHA -cne $env:COHORT_EVENT_SHA) { $mask=$mask -bor 4 }
+              if ($env:COHORT_EVENT_PUBLIC -cne 'true' -or $env:COHORT_EVENT_CREATED -cne 'false' -or
+                  $env:COHORT_EVENT_DELETED -cne 'false' -or $env:COHORT_EVENT_FORCED -cne 'false') { $mask=$mask -bor 8 }
+              if ($env:GITHUB_RUN_ATTEMPT -cne '1' -or $env:GITHUB_ACTOR -cne 'strmt7' -or
+                  $env:GITHUB_TRIGGERING_ACTOR -cne 'strmt7') { $mask=$mask -bor 16 }
+              if ($env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_OS -cne 'Windows' -or
+                  $env:RUNNER_ARCH -cne 'X64') { $mask=$mask -bor 32 }
+              if ($env:ImageOS -cne 'win22' -or $env:ImageVersion -cne '20261213.394.1') { $mask=$mask -bor 64 }
+              Write-Output ('FLITZ_CLASSIC_COHORT_LINT_EVENT_HOLD mask={0}' -f $mask)
               throw 'HOLD: classic cohort lint event.'
           }
           $head = @(git rev-parse --verify HEAD)
