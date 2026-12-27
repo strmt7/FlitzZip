@@ -943,6 +943,10 @@ if(FLITZZIP_LICENSE_COUNT LESS 1)
   message(FATAL_ERROR "License manifest must have nonempty notices")
 endif()
 math(EXPR FLITZZIP_LICENSE_LAST "${FLITZZIP_LICENSE_COUNT} - 1")
+# The application notice remains the exact historical root text; the current
+# repository LICENSE is a mixed source-scope index, not an installer EULA.
+set(FLITZZIP_APPLICATION_LICENSE_SOURCE
+    "LICENSES/AGPL-3.0-historical-root.txt")
 set(FLITZZIP_LICENSE_SOURCES)
 foreach(license_index RANGE 0 ${FLITZZIP_LICENSE_LAST} 1)
   string(
@@ -953,7 +957,8 @@ foreach(license_index RANGE 0 ${FLITZZIP_LICENSE_LAST} 1)
     notices
     ${license_index}
     source)
-  if(NOT license_source MATCHES "^(LICENSE|third_party/[A-Za-z0-9_./-]+)$"
+  if((NOT license_source STREQUAL "${FLITZZIP_APPLICATION_LICENSE_SOURCE}"
+      AND NOT license_source MATCHES "^third_party/[A-Za-z0-9_./-]+$")
      OR license_source MATCHES "(^|/)\\.\\.(/|$)"
      OR NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${license_source}"
      OR IS_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/${license_source}")
@@ -1621,7 +1626,11 @@ if(FLITZZIP_BUILD_FUZZERS)
 endif()
 
 if(FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING)
-  install(FILES README.md LICENSE SECURITY.md CONTRIBUTING.md DESTINATION .)
+  install(FILES README.md SECURITY.md CONTRIBUTING.md DESTINATION .)
+  install(
+    FILES "${CMAKE_CURRENT_SOURCE_DIR}/${FLITZZIP_APPLICATION_LICENSE_SOURCE}"
+    DESTINATION .
+    RENAME LICENSE)
   foreach(license_source IN LISTS FLITZZIP_LICENSE_SOURCES)
     get_filename_component(license_source_dir "${license_source}" DIRECTORY)
     install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/${license_source}"
@@ -1653,8 +1662,9 @@ if(FLITZZIP_BUILD_LEGACY_WIMLIB_ENGINEERING)
   set(CPACK_PACKAGE_EXECUTABLES "FlitzZip" "FlitzZip")
   set(CPACK_PACKAGE_FILE_NAME "FlitzZip-${FLITZZIP_PACKAGE_VERSION}-win64")
   set(CPACK_SYSTEM_NAME "win64")
-  configure_file("${CMAKE_CURRENT_SOURCE_DIR}/LICENSE"
-                 "${CMAKE_CURRENT_BINARY_DIR}/LICENSE.txt" COPYONLY)
+  configure_file(
+    "${CMAKE_CURRENT_SOURCE_DIR}/${FLITZZIP_APPLICATION_LICENSE_SOURCE}"
+    "${CMAKE_CURRENT_BINARY_DIR}/LICENSE.txt" COPYONLY)
   set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_CURRENT_BINARY_DIR}/LICENSE.txt")
   set(CPACK_WIX_VERSION 4)
   set(CPACK_WIX_UPGRADE_GUID "${FLITZZIP_WIX_UPGRADE_GUID}")

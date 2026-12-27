@@ -217,10 +217,11 @@ Windows source build uses MinGW-w64 through MSYS2; it is not an MSVC build.
 This does not change FlitzZip's Windows-native MSVC/HIP product build and does
 not authorize WSL or installation of another toolchain during ordinary work.
 
-The selected GPL-3.0-or-later option fits the application's existing AGPL-3.0
-license: [GPLv3 section 13](https://www.gnu.org/licenses/gpl-3.0.html#section13)
-explicitly permits their combination. FlitzZip's own license remains AGPL-3.0;
-wimlib retains its upstream license and attribution. Distribution follows
+The historical wimlib application route retains its existing AGPL-3.0 grant:
+[GPLv3 section 13](https://www.gnu.org/licenses/gpl-3.0.html#section13) permits
+their combination. The repository's mixed licensing index does not remove
+those terms or establish new commercial title. wimlib retains its upstream
+license and attribution. Historical distribution requirements follow
 [GPLv3 section 6(d)](https://www.gnu.org/licenses/gpl-3.0.html#section6): the exact
 application source and build scripts, this complete wimlib source tarball and
 all required notices accompany the binary release in a checksummed source ZIP.

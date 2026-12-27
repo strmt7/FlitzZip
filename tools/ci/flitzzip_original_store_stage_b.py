@@ -30,7 +30,7 @@ TARGETS = (
     "resources/brand/msix/StoreLogo.png",
     "resources/brand/msix/Square44x44Logo.png",
     "resources/brand/msix/Square150x150Logo.png",
-    "licenses/LICENSE",
+    "licenses/LICENSES/AGPL-3.0-historical-root.txt",
     "licenses/third_party/miniz/LICENSE",
     "licenses/third_party/miniz/COMPONENT-NOTICES.txt",
     "licenses/third_party/bzip2/LICENSE",
@@ -449,7 +449,7 @@ def observe_private_payload(bodies: dict[str, bytes], pins: dict[str, BodyPin]) 
         )
         total += len(raw)
         rows.append((target, sealed))
-    need(bodies["LICENSE"] == bodies["licenses/LICENSE"], "LICENSE_REPEAT")
+    need(bodies["LICENSE"] == bodies["licenses/LICENSES/AGPL-3.0-historical-root.txt"], "LICENSE_REPEAT")
     pe = tuple((target, observe_pe(bodies[target], target.endswith(".dll"))) for target in PE_ROLES)
     local: list[tuple[str, str, str]] = []
     external: list[tuple[str, str, str, str]] = []

@@ -23,6 +23,8 @@ on:
       - LICENSE
       - LICENSING.md
       - LICENSES/Flitz-Noncommercial-1.0.txt
+      - LICENSES/AGPL-3.0.txt
+      - LICENSES/AGPL-3.0-historical-root.txt
       - docs/benchmarks/**
       - docs/benchmark-permissions.md
       - docs/benchmark-research.md

@@ -16,6 +16,7 @@ INPUT_FILES = (
     "CMakeLists.txt",
     "include/flitz/commerce/store_entitlement_gate.hpp",
     "LICENSE",
+    "LICENSES/AGPL-3.0-historical-root.txt",
     "tools/build.ps1",
     "tools/compile_hip_object.ps1",
     "tools/hip_architecture.ps1",

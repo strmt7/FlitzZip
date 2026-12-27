@@ -47,6 +47,82 @@ ROLES = {
         "RELEASE-DEPENDENCIES.md": "PRODUCT_DEPENDENCY_REFERENCE",
     },
 }
+# Separate exact current mixed-license profile. The historical source-only
+# roster remains usable only for a census before the archive boundary.
+MIXED_PROFILE = "MIXED_LICENSE_BOUNDARY_SOURCE_EVIDENCE_ONLY"
+MIXED_ROLES = {
+    "strmt7/FlitzZip": {
+        **ROLES["strmt7/FlitzZip"],
+        "LICENSE": "MIXED_LICENSE_INDEX",
+        "LICENSES/AGPL-3.0.txt": "HISTORICAL_GRANT_TEXT",
+        "LICENSES/AGPL-3.0-historical-root.txt": "HISTORICAL_ROOT_GRANT_COPY",
+        "LICENSES/Flitz-Noncommercial-1.0.txt": "OWNER_ORIGINAL_TERMS",
+    },
+    "strmt7/FlitzFS": {
+        **ROLES["strmt7/FlitzFS"],
+        "LICENSE": "MIXED_LICENSE_INDEX",
+        "LICENSES/AGPL-3.0.txt": "HISTORICAL_GRANT_TEXT",
+        "LICENSES/Flitz-Noncommercial-1.0.txt": "OWNER_ORIGINAL_TERMS",
+    },
+}
+# Exact current root index, canonical archived AGPL, original-owner terms,
+# and the distinct ZIP former root with its historical example attribution.
+# Legacy profile is limited to the exact independently known former root
+# bodies. An unknown root with missing archives is not a historical snapshot.
+LEGACY_ROOT_PINS = {
+    "strmt7/FlitzZip": (
+        34495,
+        "30e03737a2ee94f4af2303fbf90aae55a93a026b7046b9aa5702d537227e9237",
+        "7d84c29129c775713b228afaeba677cba5becfd1",
+    ),
+    "strmt7/FlitzFS": (
+        34523,
+        "8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef",
+        "0ad25db4bd1d86c452db3f9602ccdbe172438f52",
+    ),
+}
+MIXED_BOUNDARY_PINS = {
+    "strmt7/FlitzZip": {
+        "LICENSE": (
+            2413,
+            "dafeeec09f5a99d3e5638fa26b2099c820f930610083594ee64ad6bd98c476a2",
+            "129ec85614fa8c7303afb4bf4cd14c599a160091",
+        ),
+        "LICENSES/AGPL-3.0.txt": (
+            34523,
+            "8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef",
+            "0ad25db4bd1d86c452db3f9602ccdbe172438f52",
+        ),
+        "LICENSES/Flitz-Noncommercial-1.0.txt": (
+            5540,
+            "e842a14275498f8bf5ae15f0f4f97cc84eca676f4648c7db4565543878c8d722",
+            "7dafd828d1f94866e424e72f33587d9e8c20cb66",
+        ),
+        "LICENSES/AGPL-3.0-historical-root.txt": (
+            34495,
+            "30e03737a2ee94f4af2303fbf90aae55a93a026b7046b9aa5702d537227e9237",
+            "7d84c29129c775713b228afaeba677cba5becfd1",
+        ),
+    },
+    "strmt7/FlitzFS": {
+        "LICENSE": (
+            2413,
+            "dafeeec09f5a99d3e5638fa26b2099c820f930610083594ee64ad6bd98c476a2",
+            "129ec85614fa8c7303afb4bf4cd14c599a160091",
+        ),
+        "LICENSES/AGPL-3.0.txt": (
+            34523,
+            "8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef",
+            "0ad25db4bd1d86c452db3f9602ccdbe172438f52",
+        ),
+        "LICENSES/Flitz-Noncommercial-1.0.txt": (
+            5540,
+            "e842a14275498f8bf5ae15f0f4f97cc84eca676f4648c7db4565543878c8d722",
+            "7dafd828d1f94866e424e72f33587d9e8c20cb66",
+        ),
+    },
+}
+MIXED_ARCHIVE_PATHS = frozenset({"LICENSES/AGPL-3.0.txt", "LICENSES/AGPL-3.0-historical-root.txt"})
 MAX_DOCUMENT = 4 * 1024**2
 MAX_BODY = 2 * 1024**2
 MAX_HELD = 32 * 1024**2
@@ -447,11 +523,42 @@ def _census(a, relation, census, width):
     return rows
 
 
+def _profile_roster(a, document, rows):
+    profile_name = document["profile"]
+    need(type(profile_name) is str, "PROFILE_CONTEXT")
+    if a.repository not in MIXED_ROLES:
+        need(profile_name == PROFILE, "PROFILE_CONTEXT")
+        return ROLES[a.repository]
+    fixed = MIXED_BOUNDARY_PINS[a.repository]
+    mixed_marker = rows.get("LICENSE", {}).get("sha256") == fixed["LICENSE"][1]
+    observed_archives = MIXED_ARCHIVE_PATHS.intersection(rows)
+    if not mixed_marker and not observed_archives:
+        need(profile_name == PROFILE, "PROFILE_CONTEXT")
+        row = rows.get("LICENSE", {})
+        need(
+            row.get("mode") == "100644"
+            and (row.get("bytes"), row.get("sha256"), row.get("native")) == LEGACY_ROOT_PINS[a.repository],
+            "LEGACY_ROOT_PIN",
+        )
+        return ROLES[a.repository]
+    need(profile_name == MIXED_PROFILE, "MIXED_PROFILE_REQUIRED")
+    need(
+        observed_archives == MIXED_ARCHIVE_PATHS.intersection(fixed) and set(fixed).issubset(rows),
+        "MIXED_LICENSE_ROSTER",
+    )
+    for path, want in fixed.items():
+        row = rows[path]
+        need(
+            row["mode"] == "100644" and (row["bytes"], row["sha256"], row["native"]) == want,
+            "MIXED_LICENSE_PIN",
+        )
+    return MIXED_ROLES[a.repository]
+
+
 def _profile(a, document, rows, width):
     keys(document, ("schema", "profile", "repository", "format", "head", "tree", "roles", "authority"), "PROFILE_SHAPE")
     need(
         document["schema"] == SCHEMA
-        and document["profile"] == PROFILE
         and document["repository"] == a.repository
         and document["format"] == a.object_format
         and document["head"] == a.head
@@ -462,7 +569,7 @@ def _profile(a, document, rows, width):
     fields = ("ownerTitle", "feeClearance", "commercialization", "sourceDistribution", "binaryDistribution")
     keys(authority, fields, "PROFILE_AUTHORITY")
     need(all(authority[k] == "UNASSESSED" for k in fields), "PROFILE_AUTHORITY")
-    expected = ROLES[a.repository]
+    expected = _profile_roster(a, document, rows)
     need(type(document["roles"]) is list and len(document["roles"]) == len(expected), "PROFILE_ROSTER")
     roles = {}
     prior = ""

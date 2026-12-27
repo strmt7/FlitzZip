@@ -192,7 +192,7 @@ foreach ($path in @('CMakeLists.txt', 'cmake/ResolveHipArchitecture.cmake', 'src
     Assert-NativeCi ($selection.windows -and $selection.rocm) "shared/native ABI inputs retain both builds: $path"
 }
 foreach ($path in @('src/core/checksum.cpp', 'src/app/main_window_controls.cpp',
-        'tools/gui_smoke.ps1', 'resources/brand/fixture.svg', 'LICENSE')) {
+        'tools/gui_smoke.ps1', 'resources/brand/fixture.svg', 'LICENSE', 'LICENSES/AGPL-3.0-historical-root.txt')) {
     $selection = Get-FlitzZipHostedWorkflowSelection -Paths @($path)
     Assert-NativeCi ($selection.windows -and -not $selection.rocm) "CPU mechanisms avoid unrelated SDK provisioning: $path"
 }
@@ -209,12 +209,14 @@ Assert-NativeCi ($mixed.windows -and $mixed.rocm) 'mixed CPU/HIP batches retain 
 $root = Split-Path -Parent $PSScriptRoot
 $tracked = @(& git -C $root -c core.quotepath=false ls-files --)
 Assert-NativeCi ($LASTEXITCODE -eq 0 -and $tracked.Count -gt 0) 'complete tracked path inventory is required'
-foreach ($legalPath in @('LICENSE', 'LICENSING.md', 'LICENSES/Flitz-Noncommercial-1.0.txt')) {
+foreach ($legalPath in @('LICENSE', 'LICENSING.md', 'LICENSES/Flitz-Noncommercial-1.0.txt',
+        'LICENSES/AGPL-3.0.txt', 'LICENSES/AGPL-3.0-historical-root.txt')) {
     Assert-NativeCi ($legalPath -cin $tracked) "current tracked legal path is missing: $legalPath"
     $legalScope = Get-FlitzZipVerificationScope -ChangedPath @($legalPath)
     Assert-NativeCi (-not $legalScope.requiresClassificationReview) "initial native scope must classify actual legal path: $legalPath"
     $legalSelection = Get-FlitzZipHostedWorkflowSelection -Paths @($legalPath)
-    Assert-NativeCi ($legalSelection.windows -eq ($legalPath -ceq 'LICENSE') -and -not $legalSelection.rocm) "legal path native build scope differs: $legalPath"
+    $compiled = $legalPath -cin @('LICENSE', 'LICENSES/AGPL-3.0-historical-root.txt')
+    Assert-NativeCi ($legalSelection.windows -eq $compiled -and -not $legalSelection.rocm) "legal path native build scope differs: $legalPath"
 }
 $missingInputs = @()
 foreach ($workflow in @('windows-ci', 'rocm-qualification')) {

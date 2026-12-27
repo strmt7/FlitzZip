@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -17,6 +18,30 @@ from tools import license_inventory as inventory
 
 class LicenseInventoryTests(unittest.TestCase):
     """Exercise actual repository manifests and failing copies without fetching dependencies."""
+
+    def test_application_license_archive_and_candidate_notice_relation(self):
+        selected = "LICENSES/AGPL-3.0-historical-root.txt"
+        canonical = "LICENSES/AGPL-3.0.txt"
+        expected = (
+            (selected, 34495, "30e03737a2ee94f4af2303fbf90aae55a93a026b7046b9aa5702d537227e9237"),
+            (canonical, 34523, "8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef"),
+        )
+        for name, extent, digest in expected:
+            body = inventory.notice_source(inventory.ROOT, name).read_bytes()
+            self.assertEqual(len(body), extent)
+            self.assertNotIn(b"\r", body)
+            self.assertEqual(hashlib.sha256(body).hexdigest(), digest)
+        native = json.loads(inventory.notice_source(inventory.ROOT, inventory.NATIVE).read_text(encoding="utf-8"))
+        candidate_path = "resources/licenses/store-candidate-license-notices.json"
+        candidate = json.loads(inventory.notice_source(inventory.ROOT, candidate_path).read_text(encoding="utf-8"))
+        root_notice = {"title": "FlitzZip", "group": "FlitzZip", "source": selected}
+        self.assertEqual(native["notices"][0], root_notice)
+        self.assertEqual(candidate["notices"][0], root_notice)
+        self.assertEqual(len(native["notices"]), 14)
+        self.assertEqual(len(candidate["notices"]), 10)
+        self.assertEqual(
+            candidate["notices"], [r for r in native["notices"] if not r["source"].startswith("third_party/wimlib/")]
+        )
 
     def test_native_component_notices_preserve_exact_source_blocks(self):
         manifest = json.loads(inventory.notice_source(inventory.ROOT, inventory.NATIVE).read_text(encoding="utf-8"))
@@ -172,6 +197,35 @@ Test-LicenseNoticeGeneration
                         self.assertIn(failure, result.stdout + result.stderr)
                     else:
                         self.assertEqual(result.returncode, 0, result.stderr)
+
+            metadata_path.write_text(json.dumps(metadata), encoding="utf-8")
+            for title, group in (("flitzzip", "FlitzZip"), ("Other case alias", "other")):
+                with self.subTest(title=title, group=group):
+                    notices = json.loads(json.dumps(original))
+                    notices["notices"].append(
+                        {"title": title, "group": group, "source": original["notices"][0]["source"]}
+                    )
+                    notices_path.write_text(json.dumps(notices), encoding="utf-8")
+                    result = subprocess.run(
+                        [
+                            shell,
+                            "-NoProfile",
+                            "-ExecutionPolicy",
+                            "Bypass",
+                            "-File",
+                            str(runner),
+                            "-SourceRoot",
+                            str(inventory.ROOT),
+                            "-FixtureRoot",
+                            str(root),
+                        ],
+                        check=False,
+                        capture_output=True,
+                        text=True,
+                        timeout=60,
+                    )
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("Every non-application license notice", result.stdout + result.stderr)
 
     # Purpose: Reject redirected notice sources even when their targets stay inside the owned fixture repository.
     # Inputs: A real Windows junction or POSIX directory link leading to an otherwise valid text file.

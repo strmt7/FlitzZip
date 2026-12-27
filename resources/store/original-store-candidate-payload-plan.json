@@ -40,7 +40,7 @@
     },
     {
       "target": "LICENSE",
-      "source": "LICENSE"
+      "source": "LICENSES/AGPL-3.0-historical-root.txt"
     },
     {
       "target": "SECURITY.md",
@@ -67,8 +67,8 @@
       "producer": "pending original SVG qualified 150px"
     },
     {
-      "target": "licenses/LICENSE",
-      "source": "LICENSE"
+      "target": "licenses/LICENSES/AGPL-3.0-historical-root.txt",
+      "source": "LICENSES/AGPL-3.0-historical-root.txt"
     },
     {
       "target": "licenses/third_party/miniz/LICENSE",

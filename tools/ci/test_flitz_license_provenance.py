@@ -21,15 +21,14 @@ def pin(raw):
     return len(raw), hashlib.sha256(raw).hexdigest()
 
 
-def make(repo="strmt7/FlitzZip", kind="SYNTHETIC", event="push"):
+def make(repo="strmt7/FlitzZip", kind="SYNTHETIC", event="push", *, mixed=False):
     fmt = subject.FORMATS[repo]
     width = 40 if fmt == "sha1" else 64
     head = "1" * width
     tree = "2" * width
     run = "123"
-    held = tuple(
-        subject.SourceBody(p, ("private fixture " + p + "\n").encode("ascii")) for p in sorted(subject.ROLES[repo])
-    )
+    roster = subject.MIXED_ROLES[repo] if mixed else subject.ROLES[repo]
+    held = tuple(subject.SourceBody(p, ("private fixture " + p + "\n").encode("ascii")) for p in sorted(roster))
     rows = [
         {
             "path": b.path,
@@ -105,12 +104,12 @@ def make(repo="strmt7/FlitzZip", kind="SYNTHETIC", event="push"):
     }
     roles = [
         {k: row[k] for k in ("path", "mode", "native", "bytes", "sha256")}
-        | {"role": subject.ROLES[repo][row["path"]], "review": "SOURCE_ONLY_UNASSESSED"}
+        | {"role": roster[row["path"]], "review": "SOURCE_ONLY_UNASSESSED"}
         for row in rows
     ]
     profile = {
         "schema": subject.SCHEMA,
-        "profile": subject.PROFILE,
+        "profile": subject.MIXED_PROFILE if mixed else subject.PROFILE,
         "repository": repo,
         "format": fmt,
         "head": head,
@@ -140,6 +139,48 @@ def rejoin(census, relation):
 
 
 class Provenance(unittest.TestCase):
+    def setUp(self):
+        # The production legacy pins are fixed known previous root bodies.
+        # Independently pin only the authored synthetic legacy fixture here.
+        self.production_legacy_pins = dict(subject.LEGACY_ROOT_PINS)
+        raw = b"private fixture LICENSE\n"
+        fixture = (len(raw), pin(raw)[1], native("sha1", raw))
+        patcher = patch.object(
+            subject,
+            "LEGACY_ROOT_PINS",
+            {"strmt7/FlitzZip": fixture, "strmt7/FlitzFS": fixture},
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_unknown_legacy_root_even_with_self_consistent_census_is_refused(self):
+        self.assertEqual(
+            self.production_legacy_pins,
+            {
+                "strmt7/FlitzZip": (
+                    34495,
+                    "30e03737a2ee94f4af2303fbf90aae55a93a026b7046b9aa5702d537227e9237",
+                    "7d84c29129c775713b228afaeba677cba5becfd1",
+                ),
+                "strmt7/FlitzFS": (
+                    34523,
+                    "8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef",
+                    "0ad25db4bd1d86c452db3f9602ccdbe172438f52",
+                ),
+            },
+        )
+        for repo in ("strmt7/FlitzZip", "strmt7/FlitzFS"):
+            a, p, r, c, held = make(repo)
+            old = next(value for value in held if value.path == "LICENSE")
+            changed = b"x" * len(old.raw)
+            held = tuple(replace(value, raw=changed) if value.path == "LICENSE" else value for value in held)
+            for doc in (p["roles"], c["rows"]):
+                row = next(value for value in doc if value["path"] == "LICENSE")
+                row["sha256"] = pin(changed)[1]
+                row["native"] = native("sha1", changed)
+            rejoin(c, r)
+            self.assert_hold(evaluate(a, p, r, c, held), "LEGACY_ROOT_PIN")
+
     def assert_hold(self, result, why=None):
         self.assertEqual(result["state"], "HOLD")
         if why is not None:
@@ -319,6 +360,81 @@ class Provenance(unittest.TestCase):
         target = next(x for x in p["roles"] if x["role"] == "PROSPECTIVE_DEVELOPMENT_REFERENCE")
         target["role"] = "PRODUCT_DEPENDENCY_REFERENCE"
         self.assert_hold(evaluate(a, p, r, c, h), "PROFILE_ROLE")
+
+    def test_exact_mixed_license_boundary_roles_and_both_historical_copies(self):
+        for repo, count in (("strmt7/FlitzZip", 15), ("strmt7/FlitzFS", 12)):
+            with self.subTest(repo=repo):
+                a, p, r, c, h = make(repo, mixed=True)
+                fixed = {
+                    row["path"]: (row["bytes"], row["sha256"], row["native"])
+                    for row in p["roles"]
+                    if row["path"] in subject.MIXED_BOUNDARY_PINS[repo]
+                }
+                with patch.object(subject, "MIXED_BOUNDARY_PINS", {repo: fixed}):
+                    result = evaluate(a, p, r, c, h)
+                    self.assertEqual(result["state"], "SOURCE_EVIDENCE_COHERENT")
+                    self.assertEqual(result["roles"], count)
+                    self.assert_no_authority(result)
+                    p["profile"] = subject.PROFILE
+                    self.assert_hold(evaluate(a, p, r, c, h), "MIXED_PROFILE_REQUIRED")
+
+    def test_mixed_boundary_exact_pins_cannot_be_substituted(self):
+        for repo in ("strmt7/FlitzZip", "strmt7/FlitzFS"):
+            a, p, r, c, h = make(repo, mixed=True)
+            fixed = {
+                row["path"]: (row["bytes"], row["sha256"], row["native"])
+                for row in p["roles"]
+                if row["path"] in subject.MIXED_BOUNDARY_PINS[repo]
+            }
+            for path, old in fixed.items():
+                with self.subTest(repo=repo, path=path):
+                    wrong = {**fixed, path: (old[0], "f" * 64, old[2])}
+                    with patch.object(subject, "MIXED_BOUNDARY_PINS", {repo: wrong}):
+                        self.assert_hold(evaluate(a, p, r, c, h), "MIXED_LICENSE_PIN")
+            with patch.object(subject, "MIXED_BOUNDARY_PINS", {repo: fixed}):
+                p["roles"] = [row for row in p["roles"] if row["path"] != "LICENSES/AGPL-3.0.txt"]
+                self.assert_hold(evaluate(a, p, r, c, h), "PROFILE_ROSTER")
+
+    def test_mixed_index_marker_without_archives_cannot_use_legacy_profile(self):
+        for repo in ("strmt7/FlitzZip", "strmt7/FlitzFS"):
+            a, p, r, c, h = make(repo)
+            root = next(row for row in p["roles"] if row["path"] == "LICENSE")
+            fixed = {
+                **subject.MIXED_BOUNDARY_PINS[repo],
+                "LICENSE": (root["bytes"], root["sha256"], root["native"]),
+            }
+            with patch.object(subject, "MIXED_BOUNDARY_PINS", {repo: fixed}):
+                self.assert_hold(evaluate(a, p, r, c, h), "MIXED_PROFILE_REQUIRED")
+                p["profile"] = subject.MIXED_PROFILE
+                self.assert_hold(evaluate(a, p, r, c, h), "MIXED_LICENSE_ROSTER")
+        a, p, r, c, h = make("strmt7/FlitzRAM")
+        p["profile"] = subject.MIXED_PROFILE
+        self.assert_hold(evaluate(a, p, r, c, h), "PROFILE_CONTEXT")
+
+    def test_partial_archive_census_cannot_promote_legacy_or_mixed_profile(self):
+        repo = "strmt7/FlitzZip"
+        a, p, r, c, h = make(repo, mixed=True)
+        fixed = {
+            row["path"]: (row["bytes"], row["sha256"], row["native"])
+            for row in p["roles"]
+            if row["path"] in subject.MIXED_BOUNDARY_PINS[repo]
+        }
+        absent = "LICENSES/AGPL-3.0-historical-root.txt"
+        c["rows"] = [row for row in c["rows"] if row["path"] != absent]
+        size = sum(row["bytes"] for row in c["rows"])
+        c.update(
+            trackedLeaves=len(c["rows"]),
+            uniqueBlobs=len(c["rows"]),
+            uniqueBytes=size,
+            roleBytes=size,
+            classCounts={"SOURCE": len(c["rows"])},
+        )
+        r.update(leaves=len(c["rows"]), uniqueBlobs=len(c["rows"]), uniqueBytes=size)
+        rejoin(c, r)
+        with patch.object(subject, "MIXED_BOUNDARY_PINS", {repo: fixed}):
+            self.assert_hold(evaluate(a, p, r, c, h), "MIXED_LICENSE_ROSTER")
+            p["profile"] = subject.PROFILE
+            self.assert_hold(evaluate(a, p, r, c, h), "MIXED_PROFILE_REQUIRED")
 
 
 if __name__ == "__main__":

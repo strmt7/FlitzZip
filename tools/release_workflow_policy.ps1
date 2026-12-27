@@ -85,7 +85,9 @@ function Assert-ReleaseCorrespondingSource {
     }
     $wimRoot = 'third_party/upstream/wimlib/1.14.5/'
     $wimSource = $wimRoot + 'wimlib-1.14.5.tar.gz'
-    $required = @('LICENSE', 'CMakeLists.txt', 'tools/build.ps1', 'tools/package.ps1',
+    $required = @('LICENSE', 'LICENSING.md', 'LICENSES/Flitz-Noncommercial-1.0.txt',
+        'LICENSES/AGPL-3.0.txt', 'LICENSES/AGPL-3.0-historical-root.txt',
+        'CMakeLists.txt', 'tools/build.ps1', 'tools/package.ps1',
         'docs/third-party.md', 'third_party/wimlib/COPYING.txt',
         'third_party/wimlib/COPYING.GPLv3.txt', 'third_party/wimlib/COPYING.LGPL.txt',
         $wimSource, ($wimRoot + 'SHA256SUMS'))
@@ -107,6 +109,14 @@ function Assert-ReleaseCorrespondingSource {
         try { $actual = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '') }
         finally { $sha.Dispose(); $stream.Dispose() }
         if ($actual -cne $expected) { throw 'Corresponding source ZIP changed the pinned wimlib source.' }
+        foreach ($licensePath in @('LICENSES/AGPL-3.0.txt', 'LICENSES/AGPL-3.0-historical-root.txt')) {
+            $licenseExpected = (Get-FileHash -LiteralPath (Join-Path $RepoRoot $licensePath) -Algorithm SHA256).Hash
+            $licenseStream = $archive.GetEntry('FlitzZip-source/' + $licensePath).Open()
+            $licenseSha = [Security.Cryptography.SHA256]::Create()
+            try { $licenseActual = [BitConverter]::ToString($licenseSha.ComputeHash($licenseStream)).Replace('-', '') }
+            finally { $licenseSha.Dispose(); $licenseStream.Dispose() }
+            if ($licenseActual -cne $licenseExpected) { throw 'Corresponding source ZIP changed retained application license text.' }
+        }
     } finally {
         $archive.Dispose()
     }

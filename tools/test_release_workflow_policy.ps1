@@ -218,7 +218,9 @@ try {
         catch { $staleRejected = $_.Exception.Message -eq 'Installed source directory contains no existing tracked files: retired' }
         if (-not $staleRejected) { throw 'An empty local directory must not conceal a stale package install rule.' }
     }
-    $sourceMembers = @('LICENSE', 'CMakeLists.txt', 'tools/build.ps1', 'tools/package.ps1',
+    $sourceMembers = @('LICENSE', 'LICENSING.md', 'LICENSES/Flitz-Noncommercial-1.0.txt',
+        'LICENSES/AGPL-3.0.txt', 'LICENSES/AGPL-3.0-historical-root.txt',
+        'CMakeLists.txt', 'tools/build.ps1', 'tools/package.ps1',
         'docs/third-party.md', 'third_party/wimlib/COPYING.txt', 'third_party/wimlib/COPYING.GPLv3.txt',
         'third_party/wimlib/COPYING.LGPL.txt', 'third_party/upstream/wimlib/1.14.5/wimlib-1.14.5.tar.gz',
         'third_party/upstream/wimlib/1.14.5/SHA256SUMS')
@@ -234,6 +236,18 @@ try {
         try { Assert-ReleaseCorrespondingSource -ArchivePath $sourceFixture -RepoRoot $repoRoot -TrackedPath $sourceMembers }
         catch { $rejected = $_.Exception.Message -like 'Corresponding source ZIP*' }
         if (-not $rejected) { throw "Source offering accepted $defect upstream source." }
+    }
+    foreach ($licensePath in @('LICENSES/AGPL-3.0.txt', 'LICENSES/AGPL-3.0-historical-root.txt')) {
+        foreach ($defect in @('Missing', 'Altered')) {
+            Remove-Item -LiteralPath $sourceFixture -Force
+            $options = @{ Destination = $sourceFixture; Member = $sourceMembers }
+            $options[$defect] = $licensePath
+            Write-SourceOfferingFixture @options
+            $rejected = $false
+            try { Assert-ReleaseCorrespondingSource -ArchivePath $sourceFixture -RepoRoot $repoRoot -TrackedPath $sourceMembers }
+            catch { $rejected = $_.Exception.Message -like 'Corresponding source ZIP*' }
+            if (-not $rejected) { throw "Source offering accepted $defect retained application license text." }
+        }
     }
     Assert-ReleaseMsiInvocation -RepoRoot $repoRoot -FixtureRoot $fixtureRoot
     Assert-ReleaseSourceDirectory -RepoRoot $repoRoot

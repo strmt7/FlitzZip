@@ -135,6 +135,21 @@ class NativeBuildInputsTests(unittest.TestCase):
         path.write_bytes(b"// changed shared header fixture\n")
         self.assertNotEqual(first["inputs_sha256"], capture_inputs(self.root)["inputs_sha256"])
 
+    # Purpose: Bind the historical application notice without treating all license texts as compiled.
+    def test_exact_application_notice_input(self):
+        directory = self.root / "LICENSES"
+        directory.mkdir()
+        notice = directory / "AGPL-3.0-historical-root.txt"
+        notice.write_bytes(b"synthetic historical application text\n")
+        canonical_terms = directory / "AGPL-3.0.txt"
+        canonical_terms.write_bytes(b"synthetic separate canonical terms\n")
+        first = capture_inputs(self.root)
+        relative = notice.relative_to(self.root).as_posix()
+        self.assertEqual(first["files"][relative], hashlib.sha256(notice.read_bytes()).hexdigest())
+        self.assertNotIn(canonical_terms.relative_to(self.root).as_posix(), first["files"])
+        notice.write_bytes(b"synthetic changed application text\n")
+        self.assertNotEqual(first["inputs_sha256"], capture_inputs(self.root)["inputs_sha256"])
+
     # Purpose: Reject unsafe or noncanonical names without opening outside the fixture.
     # Inputs: Traversal, absolute, alias and Windows separator forms. Outputs: Requires path rejection.
     def test_unsafe_input_paths(self):

@@ -20,15 +20,18 @@ import flitzzip_msix as msix
 
 # Independently stated current installed notice source roster. Fixture bodies
 # are authored dummy data, not a purported license receipt or redistributed SDK.
+APPLICATION_NOTICE = "LICENSES/AGPL-3.0-historical-root.txt"
 NOTICE_NAMES = [
-    "LICENSE",
+    APPLICATION_NOTICE,
     "third_party/miniz/LICENSE",
+    "third_party/miniz/COMPONENT-NOTICES.txt",
     "third_party/bzip2/LICENSE",
     "third_party/xz_embedded/COPYING",
     "third_party/lzma_sdk/LICENSE",
     "third_party/lz4/LICENSE",
     "third_party/zstd/LICENSE",
     "third_party/lhasa/COPYING.md",
+    "third_party/lhasa/COMPONENT-NOTICES.txt",
     "third_party/wimlib/COPYING.GPLv3.txt",
     "third_party/wimlib/COPYING.txt",
     "third_party/wimlib/COPYING.LGPL.txt",
@@ -121,7 +124,8 @@ class MsixDevelopmentTests(unittest.TestCase):
         for name in ("LICENSE", "README.md", "SECURITY.md", "CONTRIBUTING.md"):
             self.put(name, ("Synthetic " + name).encode("ascii"))
         for name in NOTICE_NAMES:
-            self.put("licenses/" + name, ("Synthetic " + name).encode("ascii"))
+            body = b"Synthetic LICENSE" if name == APPLICATION_NOTICE else ("Synthetic " + name).encode("ascii")
+            self.put("licenses/" + name, body)
         self.notices = {
             "notices": [
                 {"title": "Synthetic " + str(i), "group": "Other", "source": name}
@@ -732,8 +736,25 @@ class MsixDevelopmentTests(unittest.TestCase):
         self.assert_hold("duplicate license notice source")
         self.notices["notices"].pop()
         self.put(NOTICES, encoded(self.notices))
-        self.put("licenses/LICENSE", b"inconsistent")
+        self.put("licenses/" + APPLICATION_NOTICE, b"inconsistent")
         self.assert_hold("application notice differs")
+
+    def test_current_application_notice_and_component_notices_are_required(self) -> None:
+        baseline = copy.deepcopy(self.notices)
+        for source in (
+            APPLICATION_NOTICE,
+            "third_party/miniz/COMPONENT-NOTICES.txt",
+            "third_party/lhasa/COMPONENT-NOTICES.txt",
+        ):
+            with self.subTest(source=source):
+                self.notices = copy.deepcopy(baseline)
+                self.notices["notices"] = [row for row in self.notices["notices"] if row["source"] != source]
+                self.put(NOTICES, encoded(self.notices))
+                self.assert_hold("historical license notice roster changed")
+        self.notices = baseline
+        self.notices["notices"][0]["source"] = "LICENSE"
+        self.put(NOTICES, encoded(self.notices))
+        self.assert_hold("license notice source path")
 
     def test_explicit_identity_and_no_version_remap(self) -> None:
         for field, value in (
