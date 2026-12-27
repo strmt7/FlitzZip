@@ -2,11 +2,21 @@
 
 ## Current Milestone
 
-Prepare FlitzZip 0.8.0 for Windows 11 x64. Development on `main` can qualify
-archive operations, desktop recovery and installation on the CPU while the
-maintainer's AMD machine is unavailable. The maintainer owns GPU implementation,
-real-device validation and the decision to tag or publish a HIP-enabled beta.
-[Release criteria](docs/release.md#acceptance-criteria) ·
+Prepare the existing FlitzZip 0.8.0 source for Windows 11 x64. The historical
+portable ZIP/MSI and HIP-enabled beta rehearsals below remain engineering
+evidence; they are not the current distribution route. The current target is a
+zero-upfront-fee Microsoft Store MSIX freeware application with paid features
+through the official Store mechanism. No package installation, publication,
+version change or paid prerequisite is authorized by this plan.
+
+The explicit `FLITZZIP_BUILD_ORIGINAL_STORE_CANDIDATE` profile remains off by
+default. Stage A qualifies the Windows x64 CPU/GUI source graph without wimlib;
+WIM, ESD and SWM are explicitly unavailable in that profile pending a separately
+qualified original implementation. Stage B is the private payload and import
+closure lane; it is not yet a qualified retail package. Preserve the existing
+archive formats, historical engineering route and verified restore contracts.
+The maintainer owns real AMD device validation and the decision to publish.
+[Current Store route](docs/development/release-implementation-plan.md#4a-current-direct-msix-route) ·
 [Coverage acceptance](docs/code-coverage.md#release-acceptance)
 
 Read [agent instructions](AGENTS.md) before execution. Keep one current ignored
@@ -1173,8 +1183,8 @@ The previous checkpoint retains the exact package digests, Windows Debug coverag
 
 1. **Windows 11 desktop acceptance.** The package exercises real Windows shell and accessibility interfaces. A person using Narrator and two physical displays at different scales must still complete the interactive procedure and record what the user actually hears and sees.
 2. **Hardware and performance acceptance.** The maintainer owns AMD/HIP correctness, failure recovery and device coverage. Run the representative high-end CPU and storage comparisons on native Windows before making corresponding release-performance claims. Record the source, binaries, backend, and workload for each result.
-3. **Release account and specialist checks.** Confirm the repository's WiX acknowledgement when building the MSI. The assigned policy owner confirms the final repository checks and specialist audit. Record these results against the actual candidate revision.
-4. **Exact release candidate.** Run the hosted release workflow with `publish_release=false` to qualify the HIP-enabled ZIP and MSI and retain the checksummed source offering. Review the retained artifacts, desktop acceptance and remaining evidence. The maintainer makes the publication decision for those exact bytes. [Release criteria](docs/release.md#acceptance-criteria) · [Coverage acceptance](docs/code-coverage.md#release-acceptance)
+3. **Commercial rights and specialist checks.** Confirm current candidate-source title, exact third-party notices, eligible zero-fee tool and runtime rights, and final repository and specialist checks. Record these against the actual candidate revision. The historical WiX acknowledgement belongs only to the MSI engineering rehearsal and is not a Store requirement.
+4. **Exact Store candidate.** Qualify the explicit original-only profile, the actual private payload and PE import closure, then the direct MSIX package and independent readback under the current no-fee policy. Installation, real-device and final Store acceptance remain separate gates. Retain the prior HIP-enabled ZIP/MSI rehearsal and checksummed source-offering evidence as historical, not a substitute for this package. The maintainer alone makes the publication decision. [Current Store route](docs/development/release-implementation-plan.md#4a-current-direct-msix-route) · [Coverage acceptance](docs/code-coverage.md#release-acceptance)
 
 ## Execution Order
 
@@ -1210,12 +1220,12 @@ The Win64 LLVM build under Wine passed this repeated backup and digest-qualified
 
 ## Next Coherent Round
 
-Obtain the portable ZIP or MSI from the maintainer's release-candidate build for the physical Narrator session. The internal CPU Actions artifact contains the qualification receipt, logs and screenshots. Use that evidence as the automated comparison for the renamed TAR, encoding choices, same-path ZIP replacement, disappeared checked input and overwrite decision. Keep the three-folder 7z control and solid archive read traces with the native cancellation results. [Release build and package](docs/release.md) · [Detailed acceptance procedure](docs/development/release-implementation-plan.md#2-make-the-restore-decision-accurate-on-the-desktop)
+Prepare the exact private Store candidate before any physical Narrator session, and defer installation until the separate eligibility and owner gates clear. The historical portable ZIP/MSI and internal CPU Actions artifacts retain the qualification receipts, logs and screenshots. Use that evidence as the automated comparison for the renamed TAR, encoding choices, same-path ZIP replacement, disappeared checked input and overwrite decision. Keep the three-folder 7z control and solid archive read traces with the native cancellation results. [Current Store route](docs/development/release-implementation-plan.md#4a-current-direct-msix-route) · [Detailed acceptance procedure](docs/development/release-implementation-plan.md#2-make-the-restore-decision-accurate-on-the-desktop)
 
 1. **Complete the Windows 11 desktop session.** Use the record in the installed manual to capture the package identity, Narrator speech, focus, path and hash results at both display scales. Use the independent many-member ZIP to check scrolling, stop a destination review and confirm a fresh Start prompts for the same collision. As a separate source-change check, move a second checked archive offline and put a folder at its path. Record how Narrator identifies both transitions, then restore the file or uncheck its row. [Interactive procedure](docs/development/release-implementation-plan.md#interactive-windows-11-procedure) · [Many-member fixture](docs/development/release-implementation-plan.md#check-scrolling-and-stop-during-destination-review) · [Acceptance record](docs/development/release-implementation-plan.md#record-desktop-acceptance)
 
 2. **Triage remaining evidence by changed behavior.** Reproduce the original comparison range with `python -B -m tools.coverage_delta` and its `--details` option. Map each affected outcome to a direct test, independent consumer or the outstanding desktop session. Preserve the uncovered path and line when a check remains open. If code changes, rerun the original journey and compare the replacement package and source identities. [Coverage procedure](docs/code-coverage.md#review-a-candidate-range)
-3. **Repeat the package checks for changed distribution inputs.** Preserve the expected SHA-256 values outside the build tree. On disposable Windows hosts repeat portable and installed restoration, repair, shortcut launch, upgrade rollback and uninstall. Compare the restored files and the user preferences. The current receipts qualify the source in the assessment table. [Distribution procedure](docs/development/persistence-and-upgrades.md#rehearsing-the-cpu-distribution)
+3. **Repeat the package checks for changed distribution inputs.** Preserve expected SHA-256 values outside the build tree. Apply the same restore, user-data and preference invariants to the actual Store payload and supported lifecycle when separately authorized. Preserve the previous portable and MSI restoration, repair, shortcut launch, upgrade rollback and uninstall controls for the historical engineering route; those receipts qualify only their recorded source and distribution. [Historical distribution procedure](docs/development/persistence-and-upgrades.md#rehearsing-the-cpu-distribution) · [Current Store route](docs/development/release-implementation-plan.md#4a-current-direct-msix-route)
 4. **Return separately owned work to its maintainers.** The AMD owner supplies device correctness, failure recovery and coverage on real hardware. The assigned policy owner confirms final-SHA checks, specialist admission and the source-only references in the specialist manuals. The release maintainer uses the candidate record to decide when to publish. [Release criteria](docs/release.md#acceptance-criteria)
 
 ## Q01 And U01 — Candidate Review And User Experience

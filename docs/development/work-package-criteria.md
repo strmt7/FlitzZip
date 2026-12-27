@@ -115,10 +115,17 @@ dispatch. A work-count reduction is not a measured speedup.
 
 ## Approved Entropy Extension
 
-The [compact rANS design](../native-rans-extension.md) assigns version 12 and
-kind 14 to Neutron-only development. **Public archive admission and emission
-remain inactive.** Preserve versions 1–11 and efforts 1–9. Private qualification
-is not integrated archive or representative adoption qualification.
+The [compact rANS design](../native-rans-extension.md) preserves the historical
+Neutron-only proposal of version 12 and kind 14. Those identifiers are
+superseded, not reserved or assigned to rANS: the production kind 14 is
+`CpuStructured`, kind 15 is `CpuLzma2`, and kind 16 is `CpuPpmd`, with
+minimum archive versions 12, 13 and 14 respectively. The current
+[native format contract](../native-flzip-format.md) and
+[capability matrix](../archive-format-support.md#current-product-matrix)
+describe the supported versions 1–18. **Public rANS archive admission and
+emission remain inactive.** Preserve every existing version and wire meaning,
+including efforts 1–9. Private qualification is not integrated archive or
+representative adoption qualification.
 
 ### N01 — Integrated Correctness Before Adoption
 
@@ -127,7 +134,7 @@ is not integrated archive or representative adoption qualification.
 | N01-A | Preserve qualified private HIP ABI/module admission and bounded segment decoder | Independent frames, real device dispatch, byte/CRC equality, missing/incompatible module rejection and lifetime/cancellation recovery |
 | N01-B | Preserve transition statistics, context projection and immutable counts across precision trials | Exact counts/resets, dispatch tails, disappearing contexts, overflow/underflow and corrupted correction rejection |
 | N01-C | Qualify connected GPU model normalization/construction/encoding and bounded host ownership | Exact model mass including singleton 65,536, deterministic ties/order, stream bounds, independent decode and failed-stage reuse |
-| N01-D | Integrate archive/version/composition readers, resource admission and materialization after current component acceptance | Versions 1–11 unchanged; inner kind/version checks; complete workspace accounting, readback and required parser/fuzz qualification |
+| N01-D | Integrate archive/version/composition readers, resource admission and materialization after current component acceptance | All existing versions 1–18 and wire meanings unchanged; any future rANS identifier requires a separate approved protocol decision; inner kind/version checks; complete workspace accounting, readback and required parser/fuzz qualification |
 | N01-E | Integrate Neutron portfolio, lower bounds and winner ownership after reader qualification | Count all framing/model bytes; losing/tied trials preserve winner/version; numeric efforts unchanged; emission held pending N02 |
 
 Use canonical admitted payload/model views, not a second product parser. Preserve
