@@ -23,7 +23,7 @@ jobs:
       github.event.forced == false &&
       github.event.after == github.sha &&
       github.run_attempt == 1 &&
-      github.event.before == '0000000000000000000000000000000000000000'
+      github.event.before == 'b928628f5cbc15f22d36ea201ead34c270ddfe5e'
     runs-on: windows-2025-vs2026
     timeout-minutes: 8
     steps:
@@ -40,7 +40,7 @@ jobs:
           Set-StrictMode -Version Latest
           $ErrorActionPreference = 'Stop'
           # Fixed previous inert PE declarations, not loader resolution.
-          $ExpectedParent = '0000000000000000000000000000000000000000'
+          $ExpectedParent = 'b928628f5cbc15f22d36ea201ead34c270ddfe5e'
           $roles = @(
               @(0,'required-normal','advapi32.dll',6),
               @(1,'required-normal','ntdll.dll',2),
