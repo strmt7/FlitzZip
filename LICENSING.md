@@ -1023,3 +1023,12 @@ its own exact admission and cannot waive the prior strict refusal.
 ### Stage C hosted Clang22 ELF metadata relation (original-only contribution)
 
 The copyrightable original expression newly authored for the bounded ELF dynamic-metadata parser and its same-held stock adapter in `.github/workflows/flitz-lz4-stage-c-hosted-clang22-stock.yml`, to the extent actually owned by the FlitzZip owner, is subject to the owner's original-only licensing terms in this file. This scoped notice does not claim title to earlier, reused, derived, standard/API, third-party, compiler, runtime, operating-system, provider or otherwise externally licensed material, change any historical grant or attribution, or establish commercial distribution rights in any dependency. The workflow observes exact existing stock on a standard public hosted runner; it is not a loader, compiler, vendor source execution, package, signing, Store entitlement, release or submission authorization. Existing third-party notices and rights remain applicable.
+
+## Common current-source license-provenance relation
+
+Under the existing Flitz Noncommercial Source License 1.0 referenced in this notice, Efstratios Mitridis makes available only the copyrightable original expression he owns in these exact development files:
+
+- `tools/ci/flitz_license_provenance.py`
+- `tools/ci/test_flitz_license_provenance.py`
+
+This designation excludes third-party works, source and binary inputs, prior independent grants, licensing texts and notices, upstream tools, datasets and assets. The relation checks exact current source evidence only and does not determine ownership, recipient terms, commercial eligibility, fees, runtime or distribution rights. Existing application and historical terms remain unchanged. No source archive, binary distribution, product activation, package signing or Store submission is authorized by this designation.
