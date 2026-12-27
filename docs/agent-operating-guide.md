@@ -82,12 +82,16 @@ records and build definitions.
 
 ### Toolchain Agreements
 
-- Maintainer authorization is recorded for AI agents to accept EULAs required
-  by pinned FlitzZip build, benchmark, packaging, and verification tooling, such
-  as the WiX v7 OSMF EULA, when that acceptance is necessary to run repository
-  validation. Keep acceptance scoped to this repo's documented toolchain, record
-  it in the command path, and do not accept unrelated software, driver,
-  service, or personal-account agreements.
+- The current commercial policy forbids mandatory fees, including conditional
+  future fees, for build, benchmark, packaging and verification tools. No
+  earlier tooling-agreement authorization overrides this rule. WiX v7 binary
+  releases require the OSMF EULA and may incur a maintenance fee once annual
+  gross revenue reaches the publisher's threshold; the binary MSI path remains
+  blocked. Do not accept the EULA, set its acknowledgement, acquire or run the
+  binary tool for this route, or substitute a paid signer. See the [publisher's
+  fee terms](https://docs.firegiant.com/wix/osmf/) and [release guide](release.md).
+  Microsoft Store MSIX is the selected delivery direction; its independent
+  qualification and the maintainer's explicit submission decision are required.
 
 ### Compression Backends And Performance
 
