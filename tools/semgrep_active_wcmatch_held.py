@@ -26,13 +26,13 @@ TEST = "semgrep_active_wcmatch_qualification_pure_tests"
 SOURCE = (
     (
         "tools/semgrep_active_wcmatch_qualification.py",
-        27433,
-        "eb44a6413de82357df6630943728c1e7d34e629be68e71b12ab71e9f17ef3931",
+        33029,
+        "ba9bc396646a0aed734457c5f859b790e02e311f7f48054b3b96b4d10ee2bb08",
     ),
     (
         "tools/semgrep_active_wcmatch_qualification_pure_tests.py",
-        23981,
-        "1bdde477d4e3883ad0e93a1eec1793503b09becdfcf5a25072904f6aa04875e4",
+        27834,
+        "ce5d00d16495a75dfeb1623a98444c3f356e53bf0086a78ac9eb7d55b990fc75",
     ),
     (
         ".github/requirements/semgrep-distribution.json",
@@ -45,13 +45,18 @@ SOURCE = (
         80779,
         "f119927e9e858449b64e57a7c002243a676c87655d4b7f8c704a4d2449cbbe49",
     ),
+    (
+        ".github/requirements/semgrep-security3-upstream-LICENSE.txt",
+        26526,
+        "20c17d8b8c48a600800dfd14f95d5cb9ff47066a9641ddeab48dc54aec96e331",
+    ),
 )
 ACTIVE = (
     "semgrep-1.185.0+flitzzip.security1-"
     "cp310.cp311.cp312.cp313.cp314.py310.py311.py312.py313.py314-none-manylinux_2_34_x86_64.whl"
 )
 ACTIVE_SHA = "1fc1b677d03d3c14d29140beea3d65adc75028d507b315b0064ef84cc3eb61ab"
-CANDIDATE = "semgrep-1.185.0+flitzzip.security4-cp314-none-manylinux_2_34_x86_64.whl"
+CANDIDATE = "semgrep-1.185.0+flitzzip.security5-cp314-none-manylinux_2_34_x86_64.whl"
 ACTIVE_RECEIPT_KEYS = frozenset({"manifest_sha256", "target", "source", "output", "sha256"})
 SOURCE_PIN_KEYS = frozenset({"filename", "url", "bytes", "sha256", "derived_sha256"})
 CANDIDATE_KEYS = frozenset(
@@ -61,6 +66,9 @@ CANDIDATE_KEYS = frozenset(
         "members",
         "unchanged_members",
         "edited_metadata_members",
+        "added_notice_members",
+        "publisher_notice_bytes",
+        "publisher_notice_sha256",
         "engine_bytes",
         "engine_record_digest",
         "engine_mode",
@@ -88,6 +96,7 @@ NAMES = (
     "test_required_engine_and_notice",
     "test_member_alias_traversal_and_foreign_dist_info",
     "test_nonordinary_member_permissions",
+    "test_exact_publisher_notice_repair_requires_version_and_full_license",
     "test_exact_publisher_spread_namespace_and_inverse_member_map",
     "test_spread_foreign_schemes_alias_mix_and_wrong_root_refused",
     "test_finite_field_zero_path_classes",
@@ -180,10 +189,14 @@ def decode_json(body):
     return json.loads(body.decode("utf-8", "strict"), object_pairs_hook=strict_object)
 
 
-def pure_controls():
+def pure_controls(publisher_notice):
+    need(q.publisher_notice_identity(publisher_notice))
     cls = tests.ActiveMinimalDerivativeControls
     need(tests.q is q and set(NAMES) == {name for name in dir(cls) if name.startswith("test_")})
-    suite = unittest.TestSuite(cls(name) for name in NAMES)
+    cases = [cls(name) for name in NAMES]
+    for case in cases:
+        case.publisher_notice = publisher_notice
+    suite = unittest.TestSuite(cases)
     result = unittest.TestResult()
     suite.run(result)
     need(
@@ -232,6 +245,8 @@ def verify_candidate(row, input_extent, output_extent):
         "members",
         "unchanged_members",
         "edited_metadata_members",
+        "added_notice_members",
+        "publisher_notice_bytes",
         "engine_bytes",
         "engine_mode",
         "source_bytes",
@@ -243,9 +258,12 @@ def verify_candidate(row, input_extent, output_extent):
         and 0 < output_extent <= CAP
         and row["source_bytes"] == input_extent
         and row["source_sha256"] == ACTIVE_SHA
-        and 3 < row["members"] <= 4096
+        and 4 < row["members"] <= 4096
         and row["edited_metadata_members"] == 3
-        and row["unchanged_members"] + 3 == row["members"]
+        and row["added_notice_members"] == 1
+        and row["publisher_notice_bytes"] == q.PUBLISHER_NOTICE_BYTES
+        and row["publisher_notice_sha256"] == q.PUBLISHER_NOTICE_SHA256
+        and row["unchanged_members"] + 4 == row["members"]
         and 0 < row["engine_bytes"] <= CAP
         and row["engine_mode"] == 0o100755
         and re.fullmatch(r"sha256=[A-Za-z0-9_-]{43}", row["engine_record_digest"])
@@ -257,13 +275,18 @@ def verify_candidate(row, input_extent, output_extent):
     )
 
 
-def observe_candidate(active, candidate, deadline):
+def observe_candidate(active, candidate, publisher_notice, deadline):
     """Use only the outer's two exact borrowed held objects; never close either."""
     need(active is not candidate and not active.output and candidate.output)
     need(active.initial[:2] != candidate.initial[:2] and candidate.initial[6] == 0)
     active.repeat(active.initial)
     candidate.repeat(candidate.initial)
-    row = q.derive_exact_active(GuardedStream(active, deadline), GuardedStream(candidate, deadline), active.initial[6])
+    row = q.derive_exact_active(
+        GuardedStream(active, deadline),
+        GuardedStream(candidate, deadline),
+        active.initial[6],
+        publisher_notice,
+    )
     candidate.stream.flush()
     out_mark = candidate.verify_identity()
     verify_candidate(row, active.initial[6], out_mark[6])

@@ -10,7 +10,7 @@ import zipfile
 import semgrep_active_wcmatch_qualification as q
 
 OLD = "semgrep-1.185.0+flitzzip.security1.dist-info/"
-NEW = "semgrep-1.185.0+flitzzip.security4.dist-info/"
+NEW = "semgrep-1.185.0+flitzzip.security5.dist-info/"
 TAGS = tuple(f"{kind}{minor}-none-manylinux_2_34_x86_64" for kind in ("cp", "py") for minor in range(310, 315))
 ENGINE = "semgrep/bin/semgrep-core"
 CODE = "semgrep/target_manager.py"
@@ -114,7 +114,7 @@ class ActiveMinimalDerivativeControls(unittest.TestCase):
         self.assertEqual(selected, repeat)
         self.assertEqual(receipt, receipt_repeat)
         self.assertEqual(
-            receipt["candidate_filename"], "semgrep-1.185.0+flitzzip.security4-cp314-none-manylinux_2_34_x86_64.whl"
+            receipt["candidate_filename"], "semgrep-1.185.0+flitzzip.security5-cp314-none-manylinux_2_34_x86_64.whl"
         )
         self.assertEqual(receipt["candidate_bytes"], len(selected))
         self.assertEqual(receipt["members"], 8)
@@ -130,7 +130,7 @@ class ActiveMinimalDerivativeControls(unittest.TestCase):
                 target = name.replace(OLD, NEW, 1) if name.startswith(OLD) else name
                 if name == OLD + "METADATA":
                     payload = (
-                        payload.replace(b"Version: 1.185.0+flitzzip.security1", b"Version: 1.185.0+flitzzip.security4")
+                        payload.replace(b"Version: 1.185.0+flitzzip.security1", b"Version: 1.185.0+flitzzip.security5")
                         .replace(b"Requires-Python: >=3.10", b"Requires-Python: ==3.14.8")
                         .replace(b"Requires-Dist: wcmatch~=8.3", b"Requires-Dist: wcmatch==13.0.2")
                     )
@@ -161,10 +161,10 @@ class ActiveMinimalDerivativeControls(unittest.TestCase):
         raw = fixture()
         output = io.BytesIO()
         with self.assertRaisesRegex(q.Hold, "exact active derived wheel identity"):
-            q.derive_exact_active(io.BytesIO(raw), output, len(raw))
+            q.derive_exact_active(io.BytesIO(raw), output, len(raw), b"")
         self.assertEqual(output.getvalue(), b"")
         with self.assertRaisesRegex(q.Hold, "exact pinned extent"):
-            q.derive_exact_active(io.BytesIO(raw), output, len(raw) + 1)
+            q.derive_exact_active(io.BytesIO(raw), output, len(raw) + 1, b"")
 
     def test_fresh_distinct_output_gate(self):
         raw = fixture()
@@ -336,12 +336,78 @@ class ActiveMinimalDerivativeControls(unittest.TestCase):
                 (caught.exception.lane, caught.exception.ordinal, caught.exception.field), ("output", ordinal, 4)
             )
 
+    def test_exact_publisher_notice_repair_requires_version_and_full_license(self):
+        notice = self.publisher_notice
+        self.assertTrue(q.publisher_notice_identity(notice))
+        notice_path = NEW + "licenses/LICENSE"
+        for newline in (b"\n", b"\r\n"):
+            files = authored_files(newline)
+            for name in tuple(files):
+                if name.startswith(OLD + "licenses/"):
+                    del files[name]
+            meta = OLD + "METADATA"
+            original = files[meta][0]
+            self.assertNotIn(b"License-File:", original)
+            out = io.BytesIO()
+            receipt = q._derive(io.BytesIO(fixture(files)), out, notice)
+            self.assertEqual(receipt["added_notice_members"], 1)
+            self.assertEqual(receipt["publisher_notice_bytes"], len(notice))
+            self.assertEqual(receipt["publisher_notice_sha256"], q.PUBLISHER_NOTICE_SHA256)
+            self.assertEqual(receipt["unchanged_members"] + 4, receipt["members"])
+            with zipfile.ZipFile(io.BytesIO(out.getvalue())) as archive:
+                self.assertEqual(archive.read(notice_path), notice)
+                self.assertEqual(archive.getinfo(notice_path).external_attr >> 16, 0o100644)
+                selected = archive.read(NEW + "METADATA")
+                self.assertIn(b"License-File: LICENSE" + newline, selected)
+                self.assertIn(b"Metadata-Version: 2.4" + newline, selected)
+                record_name = NEW + "RECORD"
+                rows = {
+                    entry.filename: (archive.read(entry), entry.external_attr >> 16)
+                    for entry in archive.infolist()
+                    if entry.filename != record_name
+                }
+                self.assertEqual(archive.read(record_name), independent_record(rows, record_name))
+                self.assertEqual(set(rows), {q.mapped(name) for name in files} | {notice_path})
+                for name, value in files.items():
+                    if name not in (meta, OLD + "WHEEL"):
+                        self.assertEqual(rows[q.mapped(name)], value)
+            for old, new in (
+                (b"Metadata-Version: 2.4", b"Metadata-Version: 2.3"),
+                (b"License-Expression: LGPL-2.1-or-later",
+                 b"License-Expression: LGPL-2.1-or-later" + newline + b"License-File: LICENSE"),
+                (b"License-Expression: LGPL-2.1-or-later",
+                 b"License-Expression: LGPL-2.1-or-later" + newline + b"License: LGPL"),
+            ):
+                damaged = dict(files)
+                damaged[meta] = (original.replace(old, new), files[meta][1])
+                target = io.BytesIO()
+                with self.assertRaises(q.Hold):
+                    q._derive(io.BytesIO(fixture(damaged)), target, notice)
+                self.assertEqual(target.getvalue(), b"")
+            target = io.BytesIO()
+            with self.assertRaises(q.Hold):
+                q._derive(io.BytesIO(fixture(files)), target, notice[:-1])
+            self.assertEqual(target.getvalue(), b"")
+            for bad_path in (
+                OLD + "licenses/LICENSE",
+                OLD + "licenses/NOTICE",
+                OLD + "licenses",
+                OLD + "Licenses/license",
+                OLD + "licenses/LICENSE/child",
+            ):
+                damaged = dict(files)
+                damaged[bad_path] = (b"untrusted notice", 0o100644)
+                target = io.BytesIO()
+                with self.assertRaises(q.Hold):
+                    q._derive(io.BytesIO(fixture(damaged)), target, notice)
+                self.assertEqual(target.getvalue(), b"")
+
     def test_exact_publisher_spread_namespace_and_inverse_member_map(self):
         source_files = authored_files()
         old_data = "semgrep-1.185.0.data/purelib/semgrep/"
-        new_data = "semgrep-1.185.0+flitzzip.security4.data/purelib/semgrep/"
+        new_data = "semgrep-1.185.0+flitzzip.security5.data/purelib/semgrep/"
         old_semdep = "semgrep-1.185.0.data/purelib/semdep/"
-        new_semdep = "semgrep-1.185.0+flitzzip.security4.data/purelib/semdep/"
+        new_semdep = "semgrep-1.185.0+flitzzip.security5.data/purelib/semdep/"
         files = {
             old_data + name[len("semgrep/") :] if name.startswith("semgrep/") else name: value
             for name, value in source_files.items()
@@ -402,8 +468,8 @@ class ActiveMinimalDerivativeControls(unittest.TestCase):
             "semgrep-1.185.0.data/scripts/foreign",
             "semgrep-1.185.0.data/purelib/other/foreign",
             "SEMGREP-1.185.0.data/purelib/semgrep/foreign",
-            "semgrep-1.185.0+flitzzip.security4.data/purelib/semgrep/foreign",
-            "semgrep-1.185.0+flitzzip.security4.data/purelib/semdep/foreign",
+            "semgrep-1.185.0+flitzzip.security5.data/purelib/semgrep/foreign",
+            "semgrep-1.185.0+flitzzip.security5.data/purelib/semdep/foreign",
             old_data + "../foreign",
             q.ACTIVE_SEMDEP + "../foreign",
         ):
@@ -501,4 +567,9 @@ class ActiveMinimalDerivativeControls(unittest.TestCase):
 
 
 if __name__ == "__main__":
+    from pathlib import Path
+
+    ActiveMinimalDerivativeControls.publisher_notice = (
+        Path(__file__).resolve().parents[1] / ".github/requirements/semgrep-security3-upstream-LICENSE.txt"
+    ).read_bytes()
     unittest.main()

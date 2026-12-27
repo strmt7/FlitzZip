@@ -26,8 +26,10 @@ BLOCK = 65536
 METADATA_CAP = 2 * MIB
 WHEEL_CAP = BLOCK
 RECORD_CAP = 2 * MIB
+PUBLISHER_NOTICE_BYTES = 26526
+PUBLISHER_NOTICE_SHA256 = "20c17d8b8c48a600800dfd14f95d5cb9ff47066a9641ddeab48dc54aec96e331"
 ACTIVE_VERSION = "1.185.0+flitzzip.security1"
-CANDIDATE_VERSION = "1.185.0+flitzzip.security4"
+CANDIDATE_VERSION = "1.185.0+flitzzip.security5"
 ACTIVE_SHA = "1fc1b677d03d3c14d29140beea3d65adc75028d507b315b0064ef84cc3eb61ab"
 TARGET_PYTHON = "3.14.8"
 OLD_PYTHON = ">=3.10"
@@ -237,7 +239,10 @@ def directory_geometry(stream: BinaryIO) -> tuple[int, int, int]:
     return count, central_len, central_at
 
 
-def roster(stream: BinaryIO, archive: zipfile.ZipFile, info_prefix: str) -> dict[str, zipfile.ZipInfo]:
+def roster(
+    stream: BinaryIO, archive: zipfile.ZipFile, info_prefix: str, *, repair_notice: bool = False
+) -> dict[str, zipfile.ZipInfo]:
+    need(type(repair_notice) is bool and (not repair_notice or info_prefix == ACTIVE_INFO), "exact notice repair premise")
     count, central_len, central_at = directory_geometry(stream)
     need(archive.comment == b"", "ordinary archive comment")
     entries = archive.infolist()
@@ -312,9 +317,21 @@ def roster(stream: BinaryIO, archive: zipfile.ZipFile, info_prefix: str) -> dict
         required <= rows.keys() and engine in rows and rows[engine].external_attr >> 16 == 0o100755,
         "required scanner engine and metadata roles",
     )
-    if not any(
+    has_notice = any(
         name.startswith(info_prefix) and name.rsplit("/", 1)[-1].startswith(("LICENSE", "COPYING")) for name in rows
-    ):
+    )
+    if repair_notice:
+        # Only the measured old pinned wheel may enter explicit notice addition.
+        # No existing or alternate notice-like member can be replaced or ignored.
+        need(not has_notice, "exact notice repair premise")
+        observed = notice_refusal(archive, rows, info_prefix)
+        need(
+            type(observed) is NoticeHold
+            and (observed.lane, observed.mask, observed.count, observed.expression, observed.license_file)
+            == ("input", 0, 0, "lgpl21", "absent"),
+            "exact notice repair premise",
+        )
+    elif not has_notice:
         raise notice_refusal(archive, rows, info_prefix)
     return rows
 
@@ -440,6 +457,47 @@ def replace_headers(raw: bytes, substitutions: tuple[tuple[str, str], ...]) -> b
     return newline.join(rows) + sep + body
 
 
+def publisher_notice_identity(raw: bytes) -> bool:
+    return (
+        type(raw) is bytes
+        and len(raw) == PUBLISHER_NOTICE_BYTES
+        and hashlib.sha256(raw).hexdigest() == PUBLISHER_NOTICE_SHA256
+    )
+
+
+def with_notice_declaration(raw: bytes) -> bytes:
+    """Insert one PEP 639 declaration into exact Metadata-Version 2.4 headers only."""
+    message = parsed(raw)
+    need(message.get_all("Metadata-Version") == ["2.4"], "exact notice metadata version")
+    need(
+        message.get_all("License-Expression") == ["LGPL-2.1-or-later"]
+        and not message.get_all("License")
+        and not message.get_all("License-File"),
+        "exact notice repair premise",
+    )
+    first = raw.find(b"\n")
+    need(first > 0, "ordinary metadata line ending")
+    newline = b"\r\n" if raw[first - 1 : first] == b"\r" else b"\n"
+    head, sep, body = raw.partition(newline + newline)
+    rows = head.split(newline)
+    anchor = b"License-Expression: LGPL-2.1-or-later"
+    declaration = b"License-File: LICENSE"
+    need(sep == newline + newline and rows.count(anchor) == 1, "exact notice repair premise")
+    position = rows.index(anchor) + 1
+    rows.insert(position, declaration)
+    selected = newline.join(rows) + sep + body
+    updated = parsed(selected)
+    need(
+        updated.get_all("Metadata-Version") == ["2.4"]
+        and updated.get_all("License-Expression") == ["LGPL-2.1-or-later"]
+        and updated.get_all("License-File") == ["LICENSE"]
+        and updated.get_all("License") is None,
+        "exact notice repair premise",
+    )
+    need(rows.pop(position) == declaration and newline.join(rows) + sep + body == raw, "exact notice repair premise")
+    return selected
+
+
 def candidate_metadata(raw: bytes) -> bytes:
     old = parsed(raw)
     one(old, "Name", "semgrep")
@@ -549,22 +607,39 @@ def same_member(old: zipfile.ZipFile, a: zipfile.ZipInfo, new: zipfile.ZipFile, 
         need(left.read(1) == right.read(1) == b"", "unchanged member EOF")
 
 
-def _derive(source: BinaryIO, destination: BinaryIO) -> dict[str, int | str]:
+def _derive(
+    source: BinaryIO, destination: BinaryIO, publisher_notice: bytes | None = None
+) -> dict[str, int | str]:
     """Synthetic core only; production caller must enter derive_exact_active."""
     need(source is not destination and file_extent(destination) == 0, "fresh distinct output stream")
+    repair_notice = publisher_notice is not None
+    if repair_notice:
+        need(publisher_notice_identity(publisher_notice), "exact publisher notice identity")
     directory_geometry(source)  # Bound the central-directory read before opening ZIP metadata.
     with zipfile.ZipFile(source, "r") as old:
-        rows = roster(source, old, ACTIVE_INFO)
+        rows = roster(source, old, ACTIVE_INFO, repair_notice=repair_notice)
         before = observed_pins(old, rows, ACTIVE_INFO)
         original_engine = package_engine(rows, ACTIVE_INFO)
         old_meta, old_wheel, old_record = (ACTIVE_INFO + x for x in ("METADATA", "WHEEL", "RECORD"))
         new_record = NEW_INFO + "RECORD"
+        metadata = read_small(old, rows[old_meta], METADATA_CAP)
+        if repair_notice:
+            metadata = with_notice_declaration(metadata)
         edited = {
-            mapped(old_meta): candidate_metadata(read_small(old, rows[old_meta], METADATA_CAP)),
+            mapped(old_meta): candidate_metadata(metadata),
             mapped(old_wheel): candidate_wheel(
                 read_small(old, rows[old_wheel], WHEEL_CAP), spread=original_engine != ENGINE
             ),
         }
+        if repair_notice:
+            selected_metadata = parsed(edited[mapped(old_meta)])
+            need(
+                selected_metadata.get_all("Metadata-Version") == ["2.4"]
+                and selected_metadata.get_all("License-Expression") == ["LGPL-2.1-or-later"]
+                and selected_metadata.get_all("License-File") == ["LICENSE"]
+                and not selected_metadata.get_all("License"),
+                "exact notice repair premise",
+            )
         need(
             len(edited[mapped(old_meta)]) <= METADATA_CAP and len(edited[mapped(old_wheel)]) <= WHEEL_CAP,
             "bounded selected metadata",
@@ -579,20 +654,51 @@ def _derive(source: BinaryIO, destination: BinaryIO) -> dict[str, int | str]:
             )
             original[target] = name
             expected[target] = (digest_token(edited[target]), len(edited[target]), pin[2]) if target in edited else pin
+        added: dict[str, bytes] = {}
+        if repair_notice:
+            added_name = NEW_INFO + "licenses/LICENSE"
+            need(
+                ordinary_name(added_name, NEW_INFO) and added_name not in original,
+                "exact notice repair premise",
+            )
+            # Preserve the old file/ancestor and case-alias boundary before writing the new member.
+            prefixes: dict[str, str] = {}
+            for name in (*original, new_record, added_name):
+                parts = name.split("/")
+                for i in range(1, len(parts) + 1):
+                    prefix = "/".join(parts[:i])
+                    key = prefix.casefold()
+                    need(prefixes.get(key, prefix) == prefix, "no case-alias member prefix")
+                    prefixes[key] = prefix
+            need(
+                all("/".join(added_name.split("/")[:i]) not in original for i in range(1, len(added_name.split("/"))))
+                and not any(name.startswith(added_name + "/") for name in original),
+                "no file ancestor",
+            )
+            added[added_name] = publisher_notice
+            expected[added_name] = (digest_token(publisher_notice), PUBLISHER_NOTICE_BYTES, 0o100644)
         need(new_record not in original and inverse_mapped(new_record) == old_record, "unique new RECORD")
         edited[new_record] = canonical_record(expected, new_record)
         record_pin = (digest_token(edited[new_record]), len(edited[new_record]), rows[old_record].external_attr >> 16)
         original[new_record] = old_record
+        need(set(original.values()) == set(rows) and not set(added) & set(original), "exact selected member roster")
         complete = dict(expected)
         complete[new_record] = record_pin
         predicted = 22 + sum(76 + 2 * len(name) + size for name, (_digest, size, _mode) in complete.items())
-        need(0 < predicted <= CAP and sum(row[1] for row in complete.values()) <= CAP, "bounded output geometry")
+        need(
+            0 < predicted <= CAP
+            and len(complete) <= 4096
+            and sum(row[1] for row in complete.values()) <= CAP,
+            "bounded output geometry",
+        )
         with zipfile.ZipFile(destination, "w", compression=zipfile.ZIP_STORED, allowZip64=False) as out:
             for name in sorted(complete):
                 _digest, size, mode = complete[name]
                 with out.open(output_info(name, mode, size), "w") as stream:
                     if name in edited:
                         need(stream.write(edited[name]) == size, "exact edited metadata write")
+                    elif name in added:
+                        need(stream.write(added[name]) == size, "exact edited metadata write")
                     else:
                         copy_member(old, rows[original[name]], stream)
         need(file_extent(destination) == predicted, "exact output extent")
@@ -614,6 +720,9 @@ def _derive(source: BinaryIO, destination: BinaryIO) -> dict[str, int | str]:
                 if name in edited:
                     cap = RECORD_CAP if name == new_record else WHEEL_CAP if name.endswith("/WHEEL") else METADATA_CAP
                     need(read_small(new, selected, cap) == edited[name], "exact edited byte receipt")
+                elif name in added:
+                    payload = read_small(new, selected, PUBLISHER_NOTICE_BYTES)
+                    need(payload == added[name] and publisher_notice_identity(payload), "exact publisher notice identity")
                 else:
                     same_member(old, rows[original[name]], new, selected)
         engine = before[original_engine]
@@ -621,18 +730,24 @@ def _derive(source: BinaryIO, destination: BinaryIO) -> dict[str, int | str]:
             "candidate_filename": CANDIDATE_FILENAME,
             "candidate_bytes": predicted,
             "members": len(complete),
-            "unchanged_members": len(complete) - len(edited),
+            "unchanged_members": len(complete) - len(edited) - len(added),
             "edited_metadata_members": len(edited),
+            "added_notice_members": len(added),
+            "publisher_notice_bytes": PUBLISHER_NOTICE_BYTES if added else 0,
+            "publisher_notice_sha256": PUBLISHER_NOTICE_SHA256 if added else "",
             "engine_bytes": engine[1],
             "engine_record_digest": engine[0],
             "engine_mode": engine[2],
         }
 
 
-def derive_exact_active(source: BinaryIO, destination: BinaryIO, expected_extent: int) -> dict[str, int | str]:
-    """Exact active identity gate; no caller-supplied digest or wheel selection."""
+def derive_exact_active(
+    source: BinaryIO, destination: BinaryIO, expected_extent: int, publisher_notice: bytes
+) -> dict[str, int | str]:
+    """Exact active identity and publisher notice gate; no caller-supplied digest or wheel selection."""
     need(stream_pin(source, expected_extent) == ACTIVE_SHA, "exact active derived wheel identity")
-    receipt = _derive(source, destination)
+    need(publisher_notice_identity(publisher_notice), "exact publisher notice identity")
+    receipt = _derive(source, destination, publisher_notice)
     need(stream_pin(source, expected_extent) == ACTIVE_SHA, "active input repeat")
     extent = file_extent(destination)
     digest = stream_pin(destination, extent)

@@ -603,12 +603,12 @@ jobs:
              "$RUNNER_TEMP" == /home/runner/work/_temp && "$PWD" == "$GITHUB_WORKSPACE" &&
              "$(/usr/bin/gnurealpath -- "$GITHUB_WORKSPACE")" == "$GITHUB_WORKSPACE" &&
              "$(/usr/bin/gnurealpath -- "$RUNNER_TEMP")" == "$RUNNER_TEMP" ]] || hold workspace
-          actor_size=9317
-          actor_sha=a6bec4af4ddc451a894ca751320bf40f2342de2c71395eb81f32ea31dcff9677
-          module_size=27433
-          module_sha=eb44a6413de82357df6630943728c1e7d34e629be68e71b12ab71e9f17ef3931
-          test_size=23981
-          test_sha=1bdde477d4e3883ad0e93a1eec1793503b09becdfcf5a25072904f6aa04875e4
+          actor_size=10161
+          actor_sha=962bc784b3bc58979da8aaffdb9e5db16d48966bf9bf07da7f72e6d958a83831
+          module_size=33029
+          module_sha=ba9bc396646a0aed734457c5f859b790e02e311f7f48054b3b96b4d10ee2bb08
+          test_size=27834
+          test_sha=ce5d00d16495a75dfeb1623a98444c3f356e53bf0086a78ac9eb7d55b990fc75
           git_stock=(/usr/bin/gnuenv -i PATH=/usr/bin:/bin HOME=/nonexistent GIT_CONFIG_NOSYSTEM=1
             GIT_CONFIG_GLOBAL=/dev/null GIT_NO_REPLACE_OBJECTS=1 GIT_OPTIONAL_LOCKS=0 GIT_NO_LAZY_FETCH=1
             GIT_TERMINAL_PROMPT=0 /usr/bin/git -C "$GITHUB_WORKSPACE" -c core.fsmonitor=false -c core.hooksPath=/dev/null)
@@ -645,7 +645,8 @@ jobs:
             verify_source .github/requirements/semgrep-distribution.json 1409 54e3dedb25d999ef4304ce27ba6b83f4253cb2c2e68064d79e03aa687b49fef3
             verify_source tools/semgrep_distribution.py 12625 6091fc7fa0c2355d46e186893aa3d74f80290fce371e3c90314f4675272fab2b
             verify_source .github/requirements/requirements-semgrep-linux.txt 80779 f119927e9e858449b64e57a7c002243a676c87655d4b7f8c704a4d2449cbbe49
-            verify_source tools/semgrep_active_wcmatch_bootstrap.py 51891 e70b78db4f41d80bad83cfa77911914c068e0fe9ac57da05da63e1f2355b7cbb
+            verify_source tools/semgrep_active_wcmatch_bootstrap.py 52331 3c6b6b4d05577bccae288f4a35769f2bc20e7edea6f34a91f315a39d5dfc6700
+            verify_source .github/requirements/semgrep-security3-upstream-LICENSE.txt 26526 20c17d8b8c48a600800dfd14f95d5cb9ff47066a9641ddeab48dc54aec96e331
           }
           verify_sources
           stage=$(/usr/bin/gnumktemp -d "$RUNNER_TEMP/flitz-semgrep-wcmatch-held-XXXXXXXX") || hold private-stage
@@ -817,8 +818,8 @@ jobs:
             WORK=Path("/home/runner/work/FlitzZip/FlitzZip")
             TEMP=Path("/home/runner/work/_temp")
             BOOTSTRAP="tools/semgrep_active_wcmatch_bootstrap.py"
-            SOURCE=(51891,"e70b78db4f41d80bad83cfa77911914c068e0fe9ac57da05da63e1f2355b7cbb")
-            ACTOR=(9317,"a6bec4af4ddc451a894ca751320bf40f2342de2c71395eb81f32ea31dcff9677")
+            SOURCE=(52331,"3c6b6b4d05577bccae288f4a35769f2bc20e7edea6f34a91f315a39d5dfc6700")
+            ACTOR=(10161,"962bc784b3bc58979da8aaffdb9e5db16d48966bf9bf07da7f72e6d958a83831")
             STOCK_PATH=["/usr/lib/python314.zip","/usr/lib/python3.14","/usr/lib/python3.14/lib-dynload"]
             READ=os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC|os.O_NONBLOCK
             DIR=os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC
@@ -1107,7 +1108,7 @@ jobs:
                     m=re.fullmatch(rb"HOLD phase=([a-z0-9-]+) successor=NO",body)
                     diagnostic=(m is not None and (m[1]in(b"candidate-derivation-unentered",b"candidate-derivation-outer-guard",
                         b"candidate-derivation-actor-observation",b"candidate-derivation-actor-hold",b"candidate-derivation-returned-sticky")
-                        or re.fullmatch(rb"candidate-derivation-q-(?:[0-9]|[1-4][0-9]|5[0-5])",m[1])is not None
+                        or re.fullmatch(rb"candidate-derivation-q-(?:[0-9]|[1-4][0-9]|5[0-8])",m[1])is not None
                         or re.fullmatch(rb"candidate-derivation-q-9-member-(?:input|output)-(?:0|[1-9][0-9]{0,2}|[1-3][0-9]{3}|40[0-8][0-9]|409[0-5])-field-(?:0(?:-class-(?:data-shape|data-scheme-(?:purelib-(?:semdep|semgrep|other)|platlib|headers|scripts|data|other)|data-root|direct-shape|info-shape|path-shape))?|[1-9]|1[0-3])",m[1])is not None
                         or re.fullmatch(rb"candidate-derivation-q-17-notice-(?:input|output)-mask-[01][0-9a-f]-count-(?:0|[1-9][0-9]{0,2}|[1-3][0-9]{3}|40[0-8][0-9]|409[0-6])-expr-(?:lgpl21|legacy-lgpl21|absent|other|unassessed)-file-(?:license|absent|other|unassessed)",m[1])is not None))
                     need(diagnostic or (m is not None and m[1]in(b"bootstrap",b"stock-before",b"source",b"archive",b"sealed-source",
@@ -1116,18 +1117,20 @@ jobs:
                          b"known-close",b"complete",b"internal")))
                     return raw
                 r=json.loads(body.decode("ascii"),object_pairs_hook=strict_pairs,parse_float=reject_number,parse_constant=reject_number)
-                want={"state":"INERT_DERIVATIVE_OBSERVED_ACTIVATION_HOLD","controls":18,"source_and_stock_repeat":True,
+                want={"state":"INERT_DERIVATIVE_OBSERVED_ACTIVATION_HOLD","controls":19,"source_and_stock_repeat":True,
                       "held_objects_repeated":True,"known_inner_close":True,"known_actor_close":True,"first_party_source_roles":6,
-                      "sealed_source_bytes":61219,"sealed_source_sha256":"f29f6472697f122a9a64bc84e37e6701f36bd6d9a6b3bc3c0dc5dc0aca3f4dfc",
+                      "publisher_notice_roles":1,"held_source_roles":7,
+                      "sealed_source_bytes":71512,"sealed_source_sha256":"3e5e125d68b6a8eed832aed91d99ff758bbfb09c08970cec6c1792e061a5855d",
                       "sealed_source_roles":3,"source_seals":47,"ordinary_static_imports":3,"audit_registration_probe":1,
                       "known_sealed_close":True,"source_mutation_probe":"NO","active_body_read":"YES","candidate_actual_derived":"YES",
                       "new_network":"NO","artifact_upload":"NO","scanner_change":"NO","policy_applied":"NO","distribution_rights":"UNASSESSED",
-                      "candidate_filename":"semgrep-1.185.0+flitzzip.security4-cp314-none-manylinux_2_34_x86_64.whl",
+                      "candidate_filename":"semgrep-1.185.0+flitzzip.security5-cp314-none-manylinux_2_34_x86_64.whl",
                       "source_bytes":72302138,"source_sha256":"1fc1b677d03d3c14d29140beea3d65adc75028d507b315b0064ef84cc3eb61ab",
-                      "edited_metadata_members":3,"engine_mode":0o100755,"wcmatch":"13.0.2","bracex":"3.4","target_python":"3.14.8",
+                      "edited_metadata_members":3,"added_notice_members":1,"publisher_notice_bytes":26526,
+                      "publisher_notice_sha256":"20c17d8b8c48a600800dfd14f95d5cb9ff47066a9641ddeab48dc54aec96e331","engine_mode":0o100755,"wcmatch":"13.0.2","bracex":"3.4","target_python":"3.14.8",
                       "supplier_execution":"NO","install":"NO","activation":"NO","successor":"NO"}
                 ints={"stock_roles":(1,256),"stock_bytes":(1,160*MIB),"producer_receipt_bytes":(1,4096),
-                      "candidate_bytes":(1,512*MIB),"members":(4,4096),"unchanged_members":(1,4093),"engine_bytes":(1,512*MIB)}
+                      "candidate_bytes":(1,512*MIB),"members":(5,4096),"unchanged_members":(1,4092),"engine_bytes":(1,512*MIB)}
                 hashes={"candidate_sha256","producer_receipt_sha256"}
                 need(type(r)is dict and set(r)==set(want)|set(ints)|hashes|{"engine_record_digest"}
                      and json.dumps(r,sort_keys=True,separators=(",",":"),ensure_ascii=True).encode("ascii")==body)
@@ -1135,7 +1138,7 @@ jobs:
                 need(all(type(r[k])is int and lo<=r[k]<=hi for k,(lo,hi)in ints.items())
                      and all(type(r[k])is str and re.fullmatch(r"[a-f0-9]{64}",r[k])for k in hashes)
                      and type(r["engine_record_digest"])is str and re.fullmatch(r"sha256=[A-Za-z0-9_-]{43}",r["engine_record_digest"])
-                     and r["unchanged_members"]+3==r["members"])
+                     and r["unchanged_members"]+4==r["members"])
                 return raw
             def main():
                 global PHASE
@@ -1159,7 +1162,7 @@ jobs:
                     PHASE="direct";output,rc=direct(reader,stage,len(raw),held.deadline)
                     PHASE="typed";typed=child_result(output,rc)
                     PHASE="repeat";verify_seal(held,fd,reader,path,m,raw);held.repeat()
-                    names=bounded_names(dirs[0],4);want={"home","tmp"};candidate="semgrep-1.185.0+flitzzip.security4-cp314-none-manylinux_2_34_x86_64.whl"
+                    names=bounded_names(dirs[0],4);want={"home","tmp"};candidate="semgrep-1.185.0+flitzzip.security5-cp314-none-manylinux_2_34_x86_64.whl"
                     need(names==want|{candidate}if rc==0 else names in(want,want|{candidate}))
                     need(all(mark(os.fstat(fd))==v and not bounded_names(fd,1)for fd,v in zip(dirs[1:],expected[1:],strict=True)))
                     need(stock_snapshot(held.deadline)==stock and time.monotonic()<held.deadline)
@@ -1258,12 +1261,12 @@ jobs:
              "$RUNNER_TEMP" == /home/runner/work/_temp && "$PWD" == "$GITHUB_WORKSPACE" &&
              "$(/usr/bin/gnurealpath -- "$GITHUB_WORKSPACE")" == "$GITHUB_WORKSPACE" &&
              "$(/usr/bin/gnurealpath -- "$RUNNER_TEMP")" == "$RUNNER_TEMP" ]] || hold workspace
-          actor_size=9317
-          actor_sha=a6bec4af4ddc451a894ca751320bf40f2342de2c71395eb81f32ea31dcff9677
-          module_size=27433
-          module_sha=eb44a6413de82357df6630943728c1e7d34e629be68e71b12ab71e9f17ef3931
-          test_size=23981
-          test_sha=1bdde477d4e3883ad0e93a1eec1793503b09becdfcf5a25072904f6aa04875e4
+          actor_size=10161
+          actor_sha=962bc784b3bc58979da8aaffdb9e5db16d48966bf9bf07da7f72e6d958a83831
+          module_size=33029
+          module_sha=ba9bc396646a0aed734457c5f859b790e02e311f7f48054b3b96b4d10ee2bb08
+          test_size=27834
+          test_sha=ce5d00d16495a75dfeb1623a98444c3f356e53bf0086a78ac9eb7d55b990fc75
           git_stock=(/usr/bin/gnuenv -i PATH=/usr/bin:/bin HOME=/nonexistent GIT_CONFIG_NOSYSTEM=1
             GIT_CONFIG_GLOBAL=/dev/null GIT_NO_REPLACE_OBJECTS=1 GIT_OPTIONAL_LOCKS=0 GIT_NO_LAZY_FETCH=1
             GIT_TERMINAL_PROMPT=0 /usr/bin/git -C "$GITHUB_WORKSPACE" -c core.fsmonitor=false -c core.hooksPath=/dev/null)
@@ -1300,14 +1303,15 @@ jobs:
             verify_source .github/requirements/semgrep-distribution.json 1409 54e3dedb25d999ef4304ce27ba6b83f4253cb2c2e68064d79e03aa687b49fef3
             verify_source tools/semgrep_distribution.py 12625 6091fc7fa0c2355d46e186893aa3d74f80290fce371e3c90314f4675272fab2b
             verify_source .github/requirements/requirements-semgrep-linux.txt 80779 f119927e9e858449b64e57a7c002243a676c87655d4b7f8c704a4d2449cbbe49
-            verify_source tools/semgrep_active_wcmatch_bootstrap.py 51891 e70b78db4f41d80bad83cfa77911914c068e0fe9ac57da05da63e1f2355b7cbb
+            verify_source tools/semgrep_active_wcmatch_bootstrap.py 52331 3c6b6b4d05577bccae288f4a35769f2bc20e7edea6f34a91f315a39d5dfc6700
+            verify_source .github/requirements/semgrep-security3-upstream-LICENSE.txt 26526 20c17d8b8c48a600800dfd14f95d5cb9ff47066a9641ddeab48dc54aec96e331
           }
           verify_sources
           verify_parent_literal() {
             local digest
-            [[ "${#FLITZ_R3_PARENT_SOURCE}" == 21765 ]] || hold parent-extent
+            [[ "${#FLITZ_R3_PARENT_SOURCE}" == 21986 ]] || hold parent-extent
             read -r digest _ < <(builtin printf '%s' "$FLITZ_R3_PARENT_SOURCE" | /usr/bin/gnusha256sum) || hold parent-digest
-            [[ "$digest" == 0923bc356a6ba2a79a8493a0ef94407b79cea9aefcae11dfa0311c0ae7d7c319 ]] || hold parent-digest
+            [[ "$digest" == fe5a813e509a81a45ce185fd25090e107f0da14b6498ca2f11980a7b0e7be5f9 ]] || hold parent-digest
           }
           verify_parent_literal
           readonly FLITZ_R3_PARENT_SOURCE
@@ -1422,12 +1426,12 @@ jobs:
              "$RUNNER_TEMP" == /home/runner/work/_temp && "$PWD" == "$GITHUB_WORKSPACE" &&
              "$(/usr/bin/gnurealpath -- "$GITHUB_WORKSPACE")" == "$GITHUB_WORKSPACE" &&
              "$(/usr/bin/gnurealpath -- "$RUNNER_TEMP")" == "$RUNNER_TEMP" ]] || hold workspace
-          actor_size=9317
-          actor_sha=a6bec4af4ddc451a894ca751320bf40f2342de2c71395eb81f32ea31dcff9677
-          module_size=27433
-          module_sha=eb44a6413de82357df6630943728c1e7d34e629be68e71b12ab71e9f17ef3931
-          test_size=23981
-          test_sha=1bdde477d4e3883ad0e93a1eec1793503b09becdfcf5a25072904f6aa04875e4
+          actor_size=10161
+          actor_sha=962bc784b3bc58979da8aaffdb9e5db16d48966bf9bf07da7f72e6d958a83831
+          module_size=33029
+          module_sha=ba9bc396646a0aed734457c5f859b790e02e311f7f48054b3b96b4d10ee2bb08
+          test_size=27834
+          test_sha=ce5d00d16495a75dfeb1623a98444c3f356e53bf0086a78ac9eb7d55b990fc75
           git_stock=(/usr/bin/gnuenv -i PATH=/usr/bin:/bin HOME=/nonexistent GIT_CONFIG_NOSYSTEM=1
             GIT_CONFIG_GLOBAL=/dev/null GIT_NO_REPLACE_OBJECTS=1 GIT_OPTIONAL_LOCKS=0 GIT_NO_LAZY_FETCH=1
             GIT_TERMINAL_PROMPT=0 /usr/bin/git -C "$GITHUB_WORKSPACE" -c core.fsmonitor=false -c core.hooksPath=/dev/null)
@@ -1464,7 +1468,8 @@ jobs:
             verify_source .github/requirements/semgrep-distribution.json 1409 54e3dedb25d999ef4304ce27ba6b83f4253cb2c2e68064d79e03aa687b49fef3
             verify_source tools/semgrep_distribution.py 12625 6091fc7fa0c2355d46e186893aa3d74f80290fce371e3c90314f4675272fab2b
             verify_source .github/requirements/requirements-semgrep-linux.txt 80779 f119927e9e858449b64e57a7c002243a676c87655d4b7f8c704a4d2449cbbe49
-            verify_source tools/semgrep_active_wcmatch_bootstrap.py 51891 e70b78db4f41d80bad83cfa77911914c068e0fe9ac57da05da63e1f2355b7cbb
+            verify_source tools/semgrep_active_wcmatch_bootstrap.py 52331 3c6b6b4d05577bccae288f4a35769f2bc20e7edea6f34a91f315a39d5dfc6700
+            verify_source .github/requirements/semgrep-security3-upstream-LICENSE.txt 26526 20c17d8b8c48a600800dfd14f95d5cb9ff47066a9641ddeab48dc54aec96e331
           }
           verify_sources
           case "$PREP_OUTCOME:$TRANSPORT_OUTCOME" in
