@@ -238,15 +238,15 @@ $ClassicPythonPriorShape = @(
     ,@(66,$false,0L,0,7)
     ,@(67,$false,0L,0,5)
 )
-function Assert-Metadata([bool]$Ok) {
+function Assert-MetadataGate([bool]$Ok) {
     if (!$Ok) { throw 'METADATA_GATE' }
 }
 function Get-FullPath([string]$Path) {
-    Assert-Metadata (![string]::IsNullOrWhiteSpace($Path) -and $Path.Length -le 1024)
-    Assert-Metadata ($Path -cmatch '\A[A-Za-z]:\\(?:[^<>:"/\\|?*\x00-\x1f]+\\?)*\z' -and
+    Assert-MetadataGate (![string]::IsNullOrWhiteSpace($Path) -and $Path.Length -le 1024)
+    Assert-MetadataGate ($Path -cmatch '\A[A-Za-z]:\\(?:[^<>:"/\\|?*\x00-\x1f]+\\?)*\z' -and
         !$Path.EndsWith(' ') -and $Path -cnotmatch '(?:\A|\\)\.{1,2}(?:\\|\z)')
     foreach ($component in $Path.Substring(3).Split('\')) {
-        Assert-Metadata ($component -cnotmatch '[ .]\z')
+        Assert-MetadataGate ($component -cnotmatch '[ .]\z')
     }
     return [IO.Path]::GetFullPath($Path)
 }
@@ -256,7 +256,7 @@ function Test-StockPath([string]$A, [string]$B) {
 function Get-DirectoryMark([string]$Path) {
     $fixed = Get-FullPath $Path
     $row = Get-Item -LiteralPath $fixed -Force
-    Assert-Metadata ($row -is [IO.DirectoryInfo] -and $row.PSIsContainer -eq $true -and
+    Assert-MetadataGate ($row -is [IO.DirectoryInfo] -and $row.PSIsContainer -eq $true -and
         (Test-StockPath $row.FullName $fixed) -and
         (([uint32]$row.Attributes -band 0x10) -ne 0) -and
         (([uint32]$row.Attributes -band 0x455e40) -eq 0))
@@ -267,13 +267,13 @@ function Get-ParentReceipt([string]$Path) {
     $roster = [Collections.Generic.List[string]]::new()
     $parent = [IO.Path]::GetDirectoryName($fixed)
     while (![string]::IsNullOrEmpty($parent)) {
-        Assert-Metadata ($roster.Count -lt 32)
+        Assert-MetadataGate ($roster.Count -lt 32)
         $roster.Add((Get-FullPath $parent))
         $next = [IO.Path]::GetDirectoryName($parent)
-        Assert-Metadata ($next -cne $parent)
+        Assert-MetadataGate ($next -cne $parent)
         $parent = $next
     }
-    Assert-Metadata ($roster.Count -ge 1 -and
+    Assert-MetadataGate ($roster.Count -ge 1 -and
         (Test-StockPath $roster[$roster.Count-1] ([IO.Path]::GetPathRoot($fixed))))
     $mark = [Collections.Generic.List[string]]::new()
     for ($i = $roster.Count-1; $i -ge 0; --$i) {
@@ -288,7 +288,7 @@ function Get-LiteralAttributeReceipt([string]$Path) {
     } catch {
         $ex = $_.Exception
         for ($i = 0; $i -lt 3 -and $ex -is [System.Management.Automation.MethodInvocationException]; ++$i) {
-            Assert-Metadata ($null -ne $ex.InnerException)
+            Assert-MetadataGate ($null -ne $ex.InnerException)
             $ex = $ex.InnerException
         }
         if ($ex -is [IO.FileNotFoundException]) {
@@ -300,33 +300,33 @@ function Get-LiteralAttributeReceipt([string]$Path) {
 function Get-LeafReceipt([string]$Path,[string]$Kind,[int]$Ordinal) {
     $pathFixed = Get-FullPath $Path
     $parents = Get-ParentReceipt $pathFixed
-    Assert-Metadata ($parents.Count -ge 1)
+    Assert-MetadataGate ($parents.Count -ge 1)
     $pre = Get-LiteralAttributeReceipt $pathFixed
     if (!$pre.present) {
-        Assert-Metadata ($Kind -cin @('optional-companion','absent-shadow','absent-parent-shadow'))
-        Assert-Metadata (($parents | ConvertTo-Json -Compress) -ceq
+        Assert-MetadataGate ($Kind -cin @('optional-companion','absent-shadow','absent-parent-shadow'))
+        Assert-MetadataGate (($parents | ConvertTo-Json -Compress) -ceq
             ((Get-ParentReceipt $pathFixed) | ConvertTo-Json -Compress))
         $post = Get-LiteralAttributeReceipt $pathFixed
-        Assert-Metadata (!$post.present -and
+        Assert-MetadataGate (!$post.present -and
             (($parents | ConvertTo-Json -Compress) -ceq ((Get-ParentReceipt $pathFixed) | ConvertTo-Json -Compress)))
         return [ordered]@{ ordinal = $Ordinal; roleClass = $Kind; present = $false; bytes = 0
             attributes = 0; created = 0; modified = 0; parentDepth = $parents.Count }
     }
-    Assert-Metadata ($Kind -cin @('required-native','optional-companion','required-source'))
+    Assert-MetadataGate ($Kind -cin @('required-native','optional-companion','required-source'))
     $item = Get-Item -LiteralPath $pathFixed -Force
-    Assert-Metadata ($item -is [IO.FileInfo] -and $item.PSIsContainer -eq $false -and
+    Assert-MetadataGate ($item -is [IO.FileInfo] -and $item.PSIsContainer -eq $false -and
         (Test-StockPath $item.FullName $pathFixed) -and
         $pre.attributes -eq [uint32]$item.Attributes -and
         (($pre.attributes -band 0x455e50) -eq 0))
     $length = [long]$item.Length
     $created = $item.CreationTimeUtc.Ticks
     $modified = $item.LastWriteTimeUtc.Ticks
-    Assert-Metadata ($length -gt 0 -and $length -le 67108864)
-    Assert-Metadata (($parents | ConvertTo-Json -Compress) -ceq
+    Assert-MetadataGate ($length -gt 0 -and $length -le 67108864)
+    Assert-MetadataGate (($parents | ConvertTo-Json -Compress) -ceq
         ((Get-ParentReceipt $pathFixed) | ConvertTo-Json -Compress))
     $post = Get-LiteralAttributeReceipt $pathFixed
     $again = Get-Item -LiteralPath $pathFixed -Force
-    Assert-Metadata ($post.present -and $post.attributes -eq $pre.attributes -and
+    Assert-MetadataGate ($post.present -and $post.attributes -eq $pre.attributes -and
         $again -is [IO.FileInfo] -and $again.PSIsContainer -eq $false -and
         (Test-StockPath $again.FullName $pathFixed) -and
         [uint32]$again.Attributes -eq $pre.attributes -and
@@ -345,28 +345,28 @@ function Get-RoleReceipt([string]$Root) {
         $script:ordinal = [int]$row[0]
         $kind = [string]$row[1]
         $relative = [string]$row[2]
-        Assert-Metadata ($relative -cmatch '\A[A-Za-z0-9_.-]+(?:\\[A-Za-z0-9_.-]+)*\z' -and
+        Assert-MetadataGate ($relative -cmatch '\A[A-Za-z0-9_.-]+(?:\\[A-Za-z0-9_.-]+)*\z' -and
             $relative -cnotmatch '(?:\A|\\)\.{1,2}(?:\\|\z)')
         $base = if ($kind -ceq 'absent-parent-shadow') { [IO.Path]::GetDirectoryName($Root) } else { $Root }
         $fixed = Get-FullPath ([IO.Path]::Combine($base,$relative))
-        Assert-Metadata ($fixed.StartsWith($base+'\',[StringComparison]::OrdinalIgnoreCase))
+        Assert-MetadataGate ($fixed.StartsWith($base+'\',[StringComparison]::OrdinalIgnoreCase))
         $receipt = Get-LeafReceipt $fixed $kind $script:ordinal
-        Assert-Metadata ($receipt.bytes -ge 0 -and $receipt.bytes -le 268435456-$total)
+        Assert-MetadataGate ($receipt.bytes -ge 0 -and $receipt.bytes -le 268435456-$total)
         $total += [long]$receipt.bytes
         $out.Add($receipt)
     }
-    Assert-Metadata ($out.Count -eq 68 -and
+    Assert-MetadataGate ($out.Count -eq 68 -and
         (($rootParents | ConvertTo-Json -Compress) -ceq ((Get-ParentReceipt $Root) | ConvertTo-Json -Compress)) -and
         (Get-DirectoryMark $Root) -ceq $rootMark)
     return [ordered]@{ rows = $out.ToArray(); nominalBytes = $total }
 }
 function Assert-PriorShape($Observation) {
-    Assert-Metadata ($Observation.rows.Count -eq 68 -and $ClassicPythonPriorShape.Count -eq 68 -and
+    Assert-MetadataGate ($Observation.rows.Count -eq 68 -and $ClassicPythonPriorShape.Count -eq 68 -and
         $Observation.nominalBytes -eq 14937287L)
     for ($i=0; $i -lt 68; ++$i) {
         $row = $Observation.rows[$i]; $prior = $ClassicPythonPriorShape[$i]
         $script:ordinal = $i
-        Assert-Metadata ($prior[0] -eq $i -and $row.ordinal -eq $i -and
+        Assert-MetadataGate ($prior[0] -eq $i -and $row.ordinal -eq $i -and
             $row.roleClass -ceq [string]$ClassicPythonRoles[$i][1] -and $row.present -eq $prior[1] -and
             $row.bytes -eq $prior[2] -and $row.attributes -eq $prior[3] -and $row.parentDepth -eq $prior[4])
     }
@@ -456,56 +456,56 @@ function Get-StockHoldDigest($Witness) {
     $expected = $Witness.expected
     $preText = $Witness.preText
     $parentText = $Witness.parentText
-    Assert-Metadata ($stream.Length -eq [long]$expected.bytes -and
+    Assert-MetadataGate ($stream.Length -eq [long]$expected.bytes -and
         (ConvertTo-Json -InputObject (Get-LeafReceipt $path $expected.roleClass $expected.ordinal) -Compress) -ceq $preText -and
         (ConvertTo-Json -InputObject (Get-ParentReceipt $path) -Compress) -ceq $parentText)
     $stream.Position = 0
     $first = Hex ([Security.Cryptography.SHA256]::HashData($stream))
-    Assert-Metadata ($stream.Position -eq [long]$expected.bytes -and $stream.ReadByte() -eq -1 -and
+    Assert-MetadataGate ($stream.Position -eq [long]$expected.bytes -and $stream.ReadByte() -eq -1 -and
         $first -ceq $Witness.sha256 -and
         (ConvertTo-Json -InputObject (Get-LeafReceipt $path $expected.roleClass $expected.ordinal) -Compress) -ceq $preText)
     $stream.Position = 0
     $second = Hex ([Security.Cryptography.SHA256]::HashData($stream))
-    Assert-Metadata ($stream.Position -eq [long]$expected.bytes -and $stream.ReadByte() -eq -1 -and
+    Assert-MetadataGate ($stream.Position -eq [long]$expected.bytes -and $stream.ReadByte() -eq -1 -and
         $stream.Length -eq [long]$expected.bytes -and $first -ceq $second -and
         (ConvertTo-Json -InputObject (Get-LeafReceipt $path $expected.roleClass $expected.ordinal) -Compress) -ceq $preText -and
         (ConvertTo-Json -InputObject (Get-ParentReceipt $path) -Compress) -ceq $parentText)
 }
 
-function Open-ClassicPythonRoles($Owned) {
+function Open-ClassicPythonRoleSet($Owned) {
     $toolcache = Get-FullPath $env:RUNNER_TOOL_CACHE
-    Assert-Metadata ((Test-StockPath $toolcache $env:AGENT_TOOLSDIRECTORY) -and
+    Assert-MetadataGate ((Test-StockPath $toolcache $env:AGENT_TOOLSDIRECTORY) -and
         !$toolcache.EndsWith('\') -and $toolcache.Length -le 512)
     $fixed = Get-FullPath ([IO.Path]::Combine($toolcache,'Python','3.12.10','x64'))
     $rootDigest = Get-StockRootDigest $fixed
-    Assert-Metadata ($rootDigest -ceq '62f37c1fa6423438e8831efe8672e8351041449b5218f22b7ba541a26f85a129')
+    Assert-MetadataGate ($rootDigest -ceq '62f37c1fa6423438e8831efe8672e8351041449b5218f22b7ba541a26f85a129')
     $first = Get-RoleReceipt $fixed
     Assert-PriorShape $first
     $second = Get-RoleReceipt $fixed
     Assert-PriorShape $second
     $firstText = ConvertTo-Json -InputObject $first -Depth 6 -Compress
-    Assert-Metadata (($second | ConvertTo-Json -Depth 6 -Compress) -ceq $firstText -and
+    Assert-MetadataGate (($second | ConvertTo-Json -Depth 6 -Compress) -ceq $firstText -and
         $ClassicPythonStrong.Count -eq 68 -and $Owned.Count -eq 0)
     $reserved = 0L
     foreach ($row in $first.rows) {
         $script:ordinal = [int]$row.ordinal
         $sha = $ClassicPythonStrong[$script:ordinal]
-        if (!$row.present) { Assert-Metadata ($null -eq $sha); continue }
-        Assert-Metadata ($sha -cmatch '\A[0-9a-f]{64}\z' -and
+        if (!$row.present) { Assert-MetadataGate ($null -eq $sha); continue }
+        Assert-MetadataGate ($sha -cmatch '\A[0-9a-f]{64}\z' -and
             $row.bytes -gt 0 -and $row.bytes -le 67108864L -and $row.bytes -le 14937287L-$reserved)
         $reserved += [long]$row.bytes
     }
-    Assert-Metadata ($reserved -eq 14937287L)
+    Assert-MetadataGate ($reserved -eq 14937287L)
     foreach ($row in $first.rows) {
         if (!$row.present) { continue }
         $script:ordinal = [int]$row.ordinal
         $role = $ClassicPythonRoles[$script:ordinal]
         $path = Get-FullPath ([IO.Path]::Combine($fixed,[string]$role[2]))
-        Assert-Metadata ($path.StartsWith($fixed+'\',[StringComparison]::OrdinalIgnoreCase) -and
+        Assert-MetadataGate ($path.StartsWith($fixed+'\',[StringComparison]::OrdinalIgnoreCase) -and
             $role[0] -eq $row.ordinal -and $role[1] -ceq $row.roleClass)
         $parents = Get-ParentReceipt $path
         $preText = ConvertTo-Json -InputObject $row -Compress
-        Assert-Metadata ((ConvertTo-Json -InputObject (Get-LeafReceipt $path $row.roleClass $row.ordinal) -Compress) -ceq $preText)
+        Assert-MetadataGate ((ConvertTo-Json -InputObject (Get-LeafReceipt $path $row.roleClass $row.ordinal) -Compress) -ceq $preText)
         # Reserve the complete witness before opening a direct file owner.
         $witness = [ordered]@{
             stream = $null; path = $path; expected = $row; preText = $preText
@@ -527,19 +527,19 @@ function Open-ClassicPythonRoles($Owned) {
         }
         Get-StockHoldDigest $witness
     }
-    Assert-Metadata ($Owned.Count -eq 61 -and
+    Assert-MetadataGate ($Owned.Count -eq 61 -and
         (ConvertTo-Json -InputObject (Get-RoleReceipt $fixed) -Depth 6 -Compress) -ceq $firstText)
     return [ordered]@{ root = $fixed; firstText = $firstText; executable = $Owned[0].path }
 }
 
-function Assert-ClassicPythonRoles($State,$Owned) {
-    Assert-Metadata ($Owned.Count -eq 61 -and
+function Assert-ClassicPythonRoleSet($State,$Owned) {
+    Assert-MetadataGate ($Owned.Count -eq 61 -and
         (ConvertTo-Json -InputObject (Get-RoleReceipt $State.root) -Depth 6 -Compress) -ceq $State.firstText)
     foreach ($witness in $Owned) { Get-StockHoldDigest $witness }
-    Assert-Metadata ((ConvertTo-Json -InputObject (Get-RoleReceipt $State.root) -Depth 6 -Compress) -ceq $State.firstText)
+    Assert-MetadataGate ((ConvertTo-Json -InputObject (Get-RoleReceipt $State.root) -Depth 6 -Compress) -ceq $State.firstText)
 }
 
-function Close-ClassicPythonRoles($Owned) {
+function Close-ClassicPythonRoleSet($Owned) {
     for ($i=$Owned.Count-1; $i -ge 0; --$i) {
         $witness=$Owned[$i]
         if ($null -eq $witness.stream) { continue }
@@ -547,13 +547,13 @@ function Close-ClassicPythonRoles($Owned) {
             $witness.stream.Dispose()
             $witness.stream=$null
             $expected=$witness.expected
-            Assert-Metadata ((ConvertTo-Json -InputObject (Get-LeafReceipt $witness.path $expected.roleClass $expected.ordinal) -Compress) -ceq
+            Assert-MetadataGate ((ConvertTo-Json -InputObject (Get-LeafReceipt $witness.path $expected.roleClass $expected.ordinal) -Compress) -ceq
                 $witness.preText -and
                 (ConvertTo-Json -InputObject (Get-ParentReceipt $witness.path) -Compress) -ceq $witness.parentText)
         } catch { $script:classicStockCloseKnown = $false }
     }
     $Owned.Clear()
-    Assert-Metadata ($script:classicStockCloseKnown)
+    Assert-MetadataGate ($script:classicStockCloseKnown)
 }
 
 
@@ -667,7 +667,7 @@ function Copy-PhysicalPin($Witness,[string]$Destination) {
     $after=Read-Role $Destination $Witness.bytes
     Assert-Gate ($after.bytes -eq $Witness.bytes -and $after.sha256 -ceq $Witness.sha256)
 }
-function Close-PhysicalPins($Owned) {
+function Close-PhysicalPinSet($Owned) {
     for ($i=$Owned.Count-1; $i -ge 0; --$i) {
         $witness=$Owned[$i]
         if ($null -eq $witness.stream) { continue }
@@ -755,7 +755,7 @@ function Invoke-ClassicPythonDirect([string]$exe,[string[]]$arguments,[string]$c
     $postGood=$postLocal-lt$milliseconds -and $postGlobal-lt2400000
     $retireGood=$localGood -and $globalGood -and $waitGood -and $postGood
     if($waitCalled -or -not $retireGood){
-        Write-Host ("CLASSIC_DIRECT_RETIRE_SIGNAL ordinal={0} local_ms={1} aggregate_ms={2} wait0_called={3} wait0_signaled={4} pre_wait_local_ms={5} pre_wait_aggregate_ms={6} wait_ms={7} wait_called={8} bounded_wait_signaled={9} post_local_ms={10} post_aggregate_ms={11} post_within={12} retire_gate={13} stdout_eof=1 stderr_eof=1 has_exited_observed=1" -f
+        Write-Information -InformationAction Continue -MessageData ("CLASSIC_DIRECT_RETIRE_SIGNAL ordinal={0} local_ms={1} aggregate_ms={2} wait0_called={3} wait0_signaled={4} pre_wait_local_ms={5} pre_wait_aggregate_ms={6} wait_ms={7} wait_called={8} bounded_wait_signaled={9} post_local_ms={10} post_aggregate_ms={11} post_within={12} retire_gate={13} stdout_eof=1 stderr_eof=1 has_exited_observed=1" -f
             $script:ordinal,$localMs,$globalMs,[int]$wait0Called,[int]$wait0Good,$preWaitLocal,$preWaitGlobal,$waitBound,[int]$waitCalled,[int]($waitCalled -and $waitGood),$postLocal,$postGlobal,[int]$postGood,[int]$retireGood)
     }
     # Even a signaled wait cannot create an exit receipt after either deadline.
@@ -780,28 +780,28 @@ function Get-CanonicalGraphCore([string]$Path) {
     $before=Get-LeafReceipt $fixed 'required-source' -1
     $beforeText=ConvertTo-Json -InputObject $before -Compress
     $parents=ConvertTo-Json -InputObject (Get-ParentReceipt $fixed) -Compress
-    Assert-Metadata ($before.present -and $before.bytes -eq 34534)
+    Assert-MetadataGate ($before.present -and $before.bytes -eq 34534)
     $raw=[byte[]]::new(34534)
     try {
         try { $stream=[IO.File]::Open($fixed,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read) }
         catch { $script:classicPhysicalCloseKnown=$false; throw }
         try {
-            Assert-Metadata ($stream.Length -eq $raw.Length)
+            Assert-MetadataGate ($stream.Length -eq $raw.Length)
             $stream.ReadExactly($raw,0,$raw.Length)
             $strong=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($raw)).ToLowerInvariant()
-            Assert-Metadata ($stream.ReadByte() -eq -1 -and $strong -ceq '56128195714100301d55990b073bb7e5d35b15e1854d4df13b7bc03586a070b4' -and
+            Assert-MetadataGate ($stream.ReadByte() -eq -1 -and $strong -ceq '56128195714100301d55990b073bb7e5d35b15e1854d4df13b7bc03586a070b4' -and
                 (ConvertTo-Json -InputObject (Get-LeafReceipt $fixed 'required-source' -1) -Compress) -ceq $beforeText)
             $stream.Position=0
             $again=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)).ToLowerInvariant()
-            Assert-Metadata ($stream.ReadByte() -eq -1 -and $strong -ceq $again -and
+            Assert-MetadataGate ($stream.ReadByte() -eq -1 -and $strong -ceq $again -and
                 (ConvertTo-Json -InputObject (Get-LeafReceipt $fixed 'required-source' -1) -Compress) -ceq $beforeText)
             $source=[Text.UTF8Encoding]::new($false,$true).GetString($raw)
-            Assert-Metadata (!$source.Contains([char]0) -and !$source.Contains([char]0xfeff) -and
+            Assert-MetadataGate (!$source.Contains([char]0) -and !$source.Contains([char]0xfeff) -and
                 $source -cnotmatch '(?<!\r)\n|\r(?!\n)')
             $source=$source.Replace(([string][char]13+[char]10),[string][char]10)
             $canonical=[Text.UTF8Encoding]::new($false,$true).GetBytes($source)
             try {
-                Assert-Metadata ($canonical.Length -eq 34015 -and
+                Assert-MetadataGate ($canonical.Length -eq 34015 -and
                     [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($canonical)).ToLowerInvariant() -ceq
                     '54256d28518b8bc102b33d13768a4b716dc8dea0417719925a7271629184c63a')
             } finally {
@@ -810,12 +810,12 @@ function Get-CanonicalGraphCore([string]$Path) {
             }
             $tokens=$null; $errors=$null
             $null=[System.Management.Automation.Language.Parser]::ParseInput($source,[ref]$tokens,[ref]$errors)
-            Assert-Metadata ($errors.Count -eq 0)
+            Assert-MetadataGate ($errors.Count -eq 0)
             $selected=[ScriptBlock]::Create($source)
         } finally {
             try { $stream.Dispose() } catch { $script:classicPhysicalCloseKnown=$false; throw }
         }
-        Assert-Metadata ((ConvertTo-Json -InputObject (Get-LeafReceipt $fixed 'required-source' -1) -Compress) -ceq $beforeText -and
+        Assert-MetadataGate ((ConvertTo-Json -InputObject (Get-LeafReceipt $fixed 'required-source' -1) -Compress) -ceq $beforeText -and
             (ConvertTo-Json -InputObject (Get-ParentReceipt $fixed) -Compress) -ceq $parents)
         return $selected
     } finally {
@@ -824,14 +824,20 @@ function Get-CanonicalGraphCore([string]$Path) {
     }
 }
 
-function New-ClassicPrivateDirectory([string]$Path) {
+function New-ClassicPrivateDirectory {
+    [CmdletBinding(SupportsShouldProcess=$true,ConfirmImpact='Low')]
+    param([string]$Path)
+    Assert-Gate (!$PSBoundParameters.ContainsKey('Confirm') -and
+        ($ConfirmPreference -in @([Management.Automation.ConfirmImpact]::High,
+            [Management.Automation.ConfirmImpact]::None)))
     $null=Get-ParentReceipt $Path
     Assert-Gate (!(Get-LiteralAttributeReceipt $Path).present)
+    Assert-Gate ($PSCmdlet.ShouldProcess($Path,'Create fixed private directory'))
     $null=New-Item -ItemType Directory -Path $Path
     $null=Get-DirectoryMark $Path
 }
 
-function Assert-ClassicDirectoryNames([string]$Path,[string[]]$Names) {
+function Assert-ClassicDirectoryRoster([string]$Path,[string[]]$Names) {
     Assert-Gate ($Names.Count -gt 0 -and $Names.Count -le 22)
     $null=Get-ParentReceipt $Path
     $prior=Get-DirectoryMark $Path
@@ -850,7 +856,7 @@ function Assert-ClassicDirectoryNames([string]$Path,[string[]]$Names) {
     Assert-Gate ($seen.SetEquals($expected) -and (Get-DirectoryMark $Path) -ceq $prior)
 }
 
-function Write-ClassicPrivateBytes([string]$Path,[byte[]]$Raw,[long]$Cap) {
+function Write-ClassicPrivateBody([string]$Path,[byte[]]$Raw,[long]$Cap) {
     Assert-Gate ($Raw.Length -gt 0 -and $Raw.Length -le $Cap -and $Cap -le 65536)
     $null=Get-ParentReceipt $Path
     Assert-Gate (!(Get-LiteralAttributeReceipt $Path).present)
@@ -872,7 +878,7 @@ function Write-ClassicPrivateBytes([string]$Path,[byte[]]$Raw,[long]$Cap) {
 function Write-ClassicJson([string]$Path,$Value,[long]$Cap) {
     $serialized=ConvertTo-Json -InputObject $Value -Depth 6 -Compress
     $raw=[Text.UTF8Encoding]::new($false,$true).GetBytes($serialized)
-    try { return (Write-ClassicPrivateBytes $Path $raw $Cap) }
+    try { return (Write-ClassicPrivateBody $Path $raw $Cap) }
     finally {
         try { [Array]::Clear($raw,0,$raw.Length) }
         catch { $script:classicPhysicalCloseKnown=$false; throw }
@@ -896,7 +902,7 @@ function Write-ClassicPlan([string]$Path,$Source) {
         try {
             Assert-Gate ($canonical.Length -eq 3861 -and
                 (Hex ([Security.Cryptography.SHA256]::HashData($canonical))) -ceq 'f3de03b44e30d92d7ee94a826a6a1e1ee203da7d34f95acf10ca3ca4a35d7f31')
-            return (Write-ClassicPrivateBytes $Path $canonical 3861)
+            return (Write-ClassicPrivateBody $Path $canonical 3861)
         } finally {
             try { [Array]::Clear($canonical,0,$canonical.Length) }
             catch { $script:classicPhysicalCloseKnown=$false; throw }
@@ -959,7 +965,7 @@ function Convert-ClassicChildReceipt($Result) {
         try { $document.Dispose() } catch { $script:classicPhysicalCloseKnown=$false; throw }
     }
 }
-function Assert-ClassicKeys($Value,[string[]]$Keys) {
+function Assert-ClassicKeySet($Value,[string[]]$Keys) {
     Assert-Gate ($Value -is [Collections.IDictionary] -and $Value.Count -eq $Keys.Count)
     foreach ($key in $Value.Keys) { Assert-Gate ($key -is [string] -and $key -cin $Keys) }
 }
@@ -968,7 +974,7 @@ function Assert-ClassicInteger($Value,[long]$Min,[long]$Max) {
 }
 
 function Get-ClassicPayloadObservation($Value,$Context,$GraphPin,$InputPins,[string]$Payload,$OutputOwned) {
-    Assert-ClassicKeys $Value @('state','profile','head','run','graphSha256','graphReceiptSha256',
+    Assert-ClassicKeySet $Value @('state','profile','head','run','graphSha256','graphReceiptSha256',
         'noticeHeaderBytes','noticeHeaderSha256','roles','pe','localImports','externalImports','logos',
         'bytes','inputRoles','wimEsdSwm','aclApply','hip','loader','nativeFileId','effectiveAcl','rights',
         'title','releaseReady','install','package','sign','submit')
@@ -995,7 +1001,7 @@ function Get-ClassicPayloadObservation($Value,$Context,$GraphPin,$InputPins,[str
     for ($i=0; $i -lt 22; ++$i) {
         $row=$Value.roles[$i]
         $target=$ClassicPhysicalTargets[$i]
-        Assert-ClassicKeys $row @('path','bytes','sha256')
+        Assert-ClassicKeySet $row @('path','bytes','sha256')
         Assert-Gate ($row.path -is [string] -and $row.path -ceq $target -and
             $row.sha256 -is [string] -and $row.sha256 -cmatch '\A[0-9a-f]{64}\z')
         $cap=if ($i -lt 3) {33554432L} else {2097152L}
@@ -1020,7 +1026,7 @@ function Get-ClassicPayloadObservation($Value,$Context,$GraphPin,$InputPins,[str
     $external=[Collections.Generic.List[object]]::new()
     for ($i=0; $i -lt 3; ++$i) {
         $row=$Value.pe[$i]
-        Assert-ClassicKeys $row @('role','direct','delay','manifest_sha256')
+        Assert-ClassicKeySet $row @('role','direct','delay','manifest_sha256')
         Assert-Gate ($row.role -ceq $ClassicPhysicalTargets[$i])
         if ($i -lt 2) { Assert-Gate ($row.manifest_sha256 -cmatch '\A[0-9a-f]{64}\z') }
         else { Assert-Gate ($null -eq $row.manifest_sha256) }
@@ -1029,7 +1035,7 @@ function Get-ClassicPayloadObservation($Value,$Context,$GraphPin,$InputPins,[str
             Assert-Gate ($row[$kind] -is [array] -and $row[$kind].Count -le 128)
             $names=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
             foreach ($item in $row[$kind]) {
-                Assert-ClassicKeys $item @('name','symbols','ordinals')
+                Assert-ClassicKeySet $item @('name','symbols','ordinals')
                 Assert-Gate ($item.name -is [string] -and $item.name -cmatch '\A[a-z0-9][a-z0-9_.-]{0,123}\.dll\z' -and
                     $names.Add($item.name) -and $item.name -cnotmatch 'wimlib' -and
                     $item.name -cnotin @('libwim-15.dll','amdhip64.dll','hiprtc.dll','flitzzip_hip_kernel.dll'))
@@ -1078,7 +1084,7 @@ function Get-ClassicPayloadObservation($Value,$Context,$GraphPin,$InputPins,[str
     }
     foreach ($relative in $directories.Keys) {
         $directory=if ($relative -ceq '.') {$Payload} else {Join-Path $Payload ($relative.Replace('/','\'))}
-        Assert-ClassicDirectoryNames $directory ([string[]]@($directories[$relative]))
+        Assert-ClassicDirectoryRoster $directory ([string[]]@($directories[$relative]))
     }
     foreach ($target in $ClassicPhysicalTargets) {
         $pin=$rolePins[$target]
@@ -1089,7 +1095,7 @@ function Get-ClassicPayloadObservation($Value,$Context,$GraphPin,$InputPins,[str
     foreach ($witness in $OutputOwned) { Assert-PhysicalPin $witness }
     foreach ($relative in $directories.Keys) {
         $directory=if ($relative -ceq '.') {$Payload} else {Join-Path $Payload ($relative.Replace('/','\'))}
-        Assert-ClassicDirectoryNames $directory ([string[]]@($directories[$relative]))
+        Assert-ClassicDirectoryRoster $directory ([string[]]@($directories[$relative]))
     }
     return [ordered]@{roles=$Value.roles; pe=$Value.pe; localImports=$Value.localImports
         externalImports=$Value.externalImports; logos=$Value.logos; bytes=$sum; directories=$directories.Count}
@@ -1151,7 +1157,7 @@ $classicOutputOwned=[Collections.Generic.List[object]]::new()
 $classicPythonOwned=[Collections.Generic.List[object]]::new()
 $stageClassicPhysicalOutcome=255
 try {
-    Assert-Metadata ($ExpectedParent -cmatch '\A[0-9a-f]{40}\z' -and
+    Assert-MetadataGate ($ExpectedParent -cmatch '\A[0-9a-f]{40}\z' -and
         $env:STORECLASSICPHYSICAL_BEFORE -ceq $ExpectedParent -and $env:GITHUB_REPOSITORY -ceq 'strmt7/FlitzZip' -and
         $env:GITHUB_REF -ceq 'refs/heads/main' -and $env:GITHUB_EVENT_NAME -ceq 'push' -and
         $env:STORECLASSICPHYSICAL_PUBLIC -ceq 'true' -and $env:GITHUB_RUN_ATTEMPT -ceq '1' -and
@@ -1168,7 +1174,7 @@ try {
     $Repo=Get-FullPath (Get-Location).Path
     $null=Get-ParentReceipt $Repo
     $null=Get-DirectoryMark $Repo
-    Assert-Metadata (Test-StockPath $Repo $env:GITHUB_WORKSPACE)
+    Assert-MetadataGate (Test-StockPath $Repo $env:GITHUB_WORKSPACE)
     $Phase='core'
     $core=Get-CanonicalGraphCore (Join-Path $Repo 'tools\native_qualification\original_store_classic_graph_core.ps1')
     . $core
@@ -1243,7 +1249,7 @@ try {
     New-ClassicPrivateDirectory $driverRoot
     New-ClassicPrivateDirectory $auxRoot
     $Phase='stock-python'
-    $pythonState=Open-ClassicPythonRoles $classicPythonOwned
+    $pythonState=Open-ClassicPythonRoleSet $classicPythonOwned
     $Phase='source-holds'
     $inputPins=[ordered]@{}
     $inputOwners=[ordered]@{}
@@ -1279,9 +1285,9 @@ try {
     $graphFile=Write-ClassicJson $graphPath $context.receipt 65536
     $inputRoster=[string[]](@($sourceRows | ForEach-Object {$_.name})+@('input-pins.json'))
     $codeRoster=[string[]]@($ClassicPhysicalCodeRoles | ForEach-Object {$_[0]})
-    Assert-ClassicDirectoryNames $inputRoot $inputRoster
-    Assert-ClassicDirectoryNames $driverRoot $codeRoster
-    Assert-ClassicDirectoryNames $script:classicOwnedPayloadRoot @('input','classic-plan.json','classic-graph.json')
+    Assert-ClassicDirectoryRoster $inputRoot $inputRoster
+    Assert-ClassicDirectoryRoster $driverRoot $codeRoster
+    Assert-ClassicDirectoryRoster $script:classicOwnedPayloadRoot @('input','classic-plan.json','classic-graph.json')
     foreach ($row in $sourceRows) {
         $pin=$inputPins[$row.name]
         $null=Open-PhysicalPin (Join-Path $inputRoot $row.name) $pin.bytes $pin.sha256 $classicStagedOwned
@@ -1295,7 +1301,7 @@ try {
     Assert-Gate ($classicStagedOwned.Count -eq 28)
     foreach ($witness in $classicSourceOwned) { Assert-PhysicalPin $witness }
     foreach ($witness in $classicStagedOwned) { Assert-PhysicalPin $witness }
-    Assert-ClassicPythonRoles $pythonState $classicPythonOwned
+    Assert-ClassicPythonRoleSet $pythonState $classicPythonOwned
     $Phase='direct'
     Assert-Gate ($env:SystemRoot -ceq 'C:\Windows' -and $env:windir -ceq 'C:\Windows' -and
         (Test-StockPath $pythonState.executable (Join-Path $pythonState.root 'python.exe')) -and
@@ -1332,9 +1338,9 @@ try {
         ((Get-BinaryReceipt $Build) | ConvertTo-Json -Depth 4 -Compress) -ceq ($context.binaries | ConvertTo-Json -Depth 4 -Compress) -and
         ((Get-ClassicNoticeReceipt $Build) | ConvertTo-Json -Compress) -ceq ($context.notice | ConvertTo-Json -Compress))
     Assert-Generated $Build
-    Assert-ClassicDirectoryNames $inputRoot $inputRoster
-    Assert-ClassicDirectoryNames $driverRoot $codeRoster
-    Assert-ClassicDirectoryNames $script:classicOwnedPayloadRoot @('input','classic-plan.json','classic-graph.json','payload')
+    Assert-ClassicDirectoryRoster $inputRoot $inputRoster
+    Assert-ClassicDirectoryRoster $driverRoot $codeRoster
+    Assert-ClassicDirectoryRoster $script:classicOwnedPayloadRoot @('input','classic-plan.json','classic-graph.json','payload')
     Assert-Gate (!(Get-LiteralAttributeReceipt $cache).present)
     $auxItems=[IO.Directory]::EnumerateFileSystemEntries($auxRoot).GetEnumerator()
     try { Assert-Gate (!$auxItems.MoveNext()) }
@@ -1344,14 +1350,14 @@ try {
     foreach ($witness in $classicSourceOwned) { Assert-PhysicalPin $witness }
     foreach ($witness in $classicStagedOwned) { Assert-PhysicalPin $witness }
     foreach ($witness in $classicOutputOwned) { Assert-PhysicalPin $witness }
-    Assert-ClassicPythonRoles $pythonState $classicPythonOwned
+    Assert-ClassicPythonRoleSet $pythonState $classicPythonOwned
     $Phase='close'
     # Retire separate lists in reverse acquisition order. Any close unknown
     # remains sticky and cannot be accepted by the outer actor.
-    Close-PhysicalPins $classicOutputOwned
-    Close-PhysicalPins $classicStagedOwned
-    Close-PhysicalPins $classicSourceOwned
-    Close-ClassicPythonRoles $classicPythonOwned
+    Close-PhysicalPinSet $classicOutputOwned
+    Close-PhysicalPinSet $classicStagedOwned
+    Close-PhysicalPinSet $classicSourceOwned
+    Close-ClassicPythonRoleSet $classicPythonOwned
     Assert-Gate ($script:classicPhysicalCloseKnown -and $script:classicStockCloseKnown -and !$script:unknownDirect -and
         $classicOutputOwned.Count -eq 0 -and $classicStagedOwned.Count -eq 0 -and
         $classicSourceOwned.Count -eq 0 -and $classicPythonOwned.Count -eq 0 -and $stageClassicPhysicalOutcome -eq 255)
@@ -1376,9 +1382,9 @@ try {
     # disposable runner teardown can end that unknown scope.
     if (!$script:unknownDirect) {
         foreach ($owned in @($classicOutputOwned,$classicStagedOwned,$classicSourceOwned)) {
-            try { Close-PhysicalPins $owned } catch { $script:classicPhysicalCloseKnown=$false }
+            try { Close-PhysicalPinSet $owned } catch { $script:classicPhysicalCloseKnown=$false }
         }
-        try { Close-ClassicPythonRoles $classicPythonOwned } catch { $script:classicStockCloseKnown=$false }
+        try { Close-ClassicPythonRoleSet $classicPythonOwned } catch { $script:classicStockCloseKnown=$false }
     }
     $allowed=@('event','core','source','graph','reserve','private-root','stock-python','source-holds',
         'input-copy','controls','direct','receipt','repeat','close')
