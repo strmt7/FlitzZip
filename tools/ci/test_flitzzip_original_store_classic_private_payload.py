@@ -45,7 +45,7 @@ def main() -> None:
     assert (len(plan), sha(plan)) == PLAN_PIN
     plan_value = json.loads(plan)
     assert plan_value["profile"] == PROFILE
-    assert len(plan_value["payload"]) == 22
+    assert len(plan_value["payload"]) == 25
     assert plan_value["capabilities"]["esd"] is False
     assert plan_value["capabilities"]["swm"] is False
     assert plan_value["capabilities"]["acl_apply"] is False
@@ -60,7 +60,7 @@ def main() -> None:
     graph = {
         "state": STATE,
         "stockRoles": 10,
-        "sourceRoles": 52,
+        "sourceRoles": 55,
         "graph": {"targets": 19, "sources": 235, "replyFiles": 24, "graphSha256": graph_hash},
         "configure": 0,
         "build": 0,
@@ -70,7 +70,7 @@ def main() -> None:
             {"role": name, "bytes": len(body), "sha256": sha(body)}
             for name, body in zip(GRAPH_PE, (cli, gui, zstd, test), strict=True)
         ],
-        "noticeRoles": 10,
+        "noticeRoles": 13,
         "noticeHeaderBytes": notice.extent,
         "noticeHeaderSha256": notice.sha256,
         "wimEsdSwm": CAPABILITY,
@@ -83,7 +83,7 @@ def main() -> None:
     binding = BuildBinding("a" * 40, "1234", graph_hash, sha(raw), notice)
     receipt = observe_classic_private_payload(plan, raw, binding, bodies, pins, header)
     assert receipt.binding == binding and receipt.profile == PROFILE and receipt.wim_esd_swm == CAPABILITY
-    assert len(receipt.relation.rows) == 22 and len(receipt.relation.pe) == 3
+    assert len(receipt.relation.rows) == 25 and len(receipt.relation.pe) == 3
     assert receipt.loader == receipt.title == receipt.rights == receipt.native_custody == "UNASSESSED"
     assert not any(
         (receipt.release_ready, receipt.materialized, receipt.package, receipt.install, receipt.sign, receipt.submit)
@@ -113,8 +113,8 @@ def main() -> None:
         ("install", True, "GRAPH_PROFILE"),
         ("package", 0, "GRAPH_PROFILE"),
         ("stockRoles", 9, "GRAPH_ACTUAL"),
-        ("sourceRoles", 53, "GRAPH_ACTUAL"),
-        ("noticeRoles", 11, "GRAPH_ACTUAL"),
+        ("sourceRoles", 54, "GRAPH_ACTUAL"),
+        ("noticeRoles", 12, "GRAPH_ACTUAL"),
         ("configure", False, "GRAPH_ACTUAL"),
         ("build", 1, "GRAPH_ACTUAL"),
         ("fixture", 78, "GRAPH_ACTUAL"),
@@ -170,9 +170,23 @@ def main() -> None:
         lambda: observe_classic_private_payload(plan, raw, binding, bodies, pins, header + b"x"),
     )
     count += 1
-    assert count == 31
+    for target in (
+        "licenses/third_party/lz4/COMPONENT-NOTICES.txt",
+        "licenses/third_party/zstd/COMPONENT-NOTICES-1.txt",
+        "licenses/third_party/zstd/COMPONENT-NOTICES-2.txt",
+    ):
+        omitted = dict(bodies)
+        omitted.pop(target)
+        refuse(
+            "ROLE_ROSTER",
+            lambda omitted=omitted: observe_classic_private_payload(
+                plan, raw, binding, omitted, sealed(omitted), header
+            ),
+        )
+        count += 1
+    assert count == 34
     print(
-        "FLITZ_STORE_CLASSIC_PRIVATE_RELATION synthetic=1 roles=22 pe=3 directed_refusals=31 "
+        "FLITZ_STORE_CLASSIC_PRIVATE_RELATION synthetic=1 roles=25 pe=3 directed_refusals=34 "
         "wim=BOUNDED_CLASSIC_ONLY esd=NO swm=NO acl=NO hip=NO "
         "materialized=NO loader=UNASSESSED rights=UNASSESSED package=NO release=NO"
     )

@@ -31,7 +31,10 @@ NOTICE_NAMES = [
     "third_party/xz_embedded/COPYING",
     "third_party/lzma_sdk/LICENSE",
     "third_party/lz4/LICENSE",
+    "third_party/lz4/COMPONENT-NOTICES.txt",
     "third_party/zstd/LICENSE",
+    "third_party/zstd/COMPONENT-NOTICES-1.txt",
+    "third_party/zstd/COMPONENT-NOTICES-2.txt",
     "third_party/lhasa/COPYING.md",
     "third_party/lhasa/COMPONENT-NOTICES.txt",
     "third_party/wimlib/COPYING.GPLv3.txt",
@@ -925,6 +928,9 @@ class MsixDevelopmentTests(unittest.TestCase):
         for source in (
             APPLICATION_NOTICE,
             "third_party/miniz/COMPONENT-NOTICES.txt",
+            "third_party/lz4/COMPONENT-NOTICES.txt",
+            "third_party/zstd/COMPONENT-NOTICES-1.txt",
+            "third_party/zstd/COMPONENT-NOTICES-2.txt",
             "third_party/lhasa/COMPONENT-NOTICES.txt",
         ):
             with self.subTest(source=source):

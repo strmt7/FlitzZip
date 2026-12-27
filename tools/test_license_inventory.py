@@ -37,8 +37,8 @@ class LicenseInventoryTests(unittest.TestCase):
         root_notice = {"title": "FlitzZip", "group": "FlitzZip", "source": selected}
         self.assertEqual(native["notices"][0], root_notice)
         self.assertEqual(candidate["notices"][0], root_notice)
-        self.assertEqual(len(native["notices"]), 14)
-        self.assertEqual(len(candidate["notices"]), 10)
+        self.assertEqual(len(native["notices"]), 17)
+        self.assertEqual(len(candidate["notices"]), 13)
         self.assertEqual(
             candidate["notices"], [r for r in native["notices"] if not r["source"].startswith("third_party/wimlib/")]
         )
@@ -66,6 +66,16 @@ class LicenseInventoryTests(unittest.TestCase):
                 "The local lhasa_compat.h ISC notice is retained exactly; this inventory does not make a new ownership "
                 "or license grant.",
             ),
+            (
+                "lz4",
+                "LZ4 component notices",
+                "LZ4 1.12.0 component copyright and license notices",
+                "https://github.com/lz4/lz4/tree/36f36d0f3e59668936da3d2b3a48e85cd1613062",
+                "third_party/lz4/LICENSE",
+                2,
+                "The direct LZ4 library C/header are present; the GPL command-line tool and extra\n"
+                "upstream library components are not part of this vendored source roster.",
+            ),
         )
         for component, manifest_title, title, source, umbrella, count, extra in specs:
             with self.subTest(component=component):
@@ -91,16 +101,22 @@ class LicenseInventoryTests(unittest.TestCase):
                                 or "Simple PNG writer function by Alex Evans, 2011. Released into the public domain:"
                                 in block
                             )
-                        else:
+                        elif component == "lhasa":
                             is_notice = (
                                 "Copyright (c)" in block
                                 and "Permission to use, copy, modify, and/or distribute this software" in block
+                            )
+                        else:
+                            is_notice = (
+                                "Copyright (c) Yann Collet. All rights reserved." in block
+                                and "BSD 2-Clause License" in block
+                                and "Redistributions in binary form must reproduce" in block
                             )
                         if is_notice:
                             start = body.count("\n", 0, match.start()) + 1
                             end = start + block.count("\n")
                             blocks.setdefault(block, []).append((relative, start, end))
-                self.assertEqual(len(blocks), 4)
+                self.assertEqual(len(blocks), 2 if component == "lz4" else 4)
                 lines = (
                     f"{title}\n\nSource: {source}\n"
                     f"See also: {umbrella} (unchanged upstream umbrella license).\n\n"
@@ -120,6 +136,102 @@ class LicenseInventoryTests(unittest.TestCase):
                     [row for row in manifest["notices"] if row["title"] == manifest_title],
                     [{"title": manifest_title, "group": "Other", "source": notice}],
                 )
+
+    def test_zstd_component_notice_evidence_and_exact_local_spans(self):
+        """Check retained exact notices and source evidence, without fetching or compiling upstream."""
+        name = "third_party/zstd/COMPONENT-NOTICES-SOURCES.json"
+        raw = inventory.notice_source(inventory.ROOT, name).read_bytes()
+        self.assertIn(
+            (len(raw), hashlib.sha256(raw).hexdigest()),
+            {
+                (37550, "20397d37fd026763d08b3a589dd6b932c1b8a35457592d55f4f350f38d67108e"),
+                (37551, "9e776ec79ba614203485bec0aa8fda0fd2fb981e0f2fd5d029e1a8c2b1d537fb"),
+            },
+        )
+        evidence = json.loads(raw)
+        self.assertEqual(evidence["schema"], "flitzzip-zstd-component-notice-source-evidence/1")
+        self.assertEqual(
+            evidence["publisher"],
+            {
+                "repository": "meta/zstd",
+                "version": "1.5.7",
+                "commit": "f8745da6ff1ad1e7bab384bd1f9d742439278e99",
+                "tree": "1a3cb277e9b9b37b01811a3c65f6c25d46a8f241",
+            },
+        )
+        library = inventory.notice_source(inventory.ROOT, evidence["scope"]["cmake"]).read_bytes()
+        self.assertEqual(hashlib.sha256(library).hexdigest(), evidence["scope"]["cmakeSha256"])
+        roles = {row["path"]: row for row in evidence["sourceRoles"]}
+        self.assertEqual(len(evidence["sourceRoles"]), 86)
+        self.assertEqual(len(roles), 86)
+        self.assertEqual(sum(row["bytes"] for row in roles.values()), 3165448)
+        for path, row in roles.items():
+            self.assertRegex(
+                path,
+                r"^(?:lib/(?:common|compress|decompress|dictBuilder|legacy)/[^/]+\.[ch]|"
+                r"lib/[^/]+\.h|build/VS2010/libzstd-dll/libzstd-dll\.rc)$",
+            )
+            self.assertGreater(row["bytes"], 0)
+            self.assertRegex(row["sha256"], r"^[0-9a-f]{64}$")
+            self.assertRegex(row["gitSha1"], r"^[0-9a-f]{40}$")
+            self.assertRegex(row["gitSha256"], r"^[0-9a-f]{64}$")
+        notice_paths = (
+            "third_party/zstd/COMPONENT-NOTICES-1.txt",
+            "third_party/zstd/COMPONENT-NOTICES-2.txt",
+        )
+        self.assertEqual(tuple(row["path"] for row in evidence["noticeFiles"]), notice_paths)
+        bodies = []
+        for row in evidence["noticeFiles"]:
+            body = inventory.notice_source(inventory.ROOT, row["path"]).read_bytes()
+            self.assertNotIn(b"\r", body)
+            self.assertEqual(len(body), row["bytes"])
+            self.assertEqual(hashlib.sha256(body).hexdigest(), row["sha256"])
+            frame = f"blob {len(body)}\0".encode("ascii") + body
+            self.assertEqual(hashlib.sha256(frame).hexdigest(), row["gitSha256"])
+            bodies.append(body)
+        self.assertEqual(len(evidence["blocks"]), 57)
+        ends = {1: 0, 2: 0}
+        locations = set()
+        covered = set()
+        digests = set()
+        for block in evidence["blocks"]:
+            part = block["part"]
+            self.assertIn(part, ends)
+            offset, extent = block["offset"], block["bytes"]
+            self.assertGreaterEqual(offset, ends[part])
+            self.assertGreater(extent, 0)
+            self.assertLessEqual(offset + extent, len(bodies[part - 1]))
+            piece = bodies[part - 1][offset : offset + extent]
+            self.assertEqual(hashlib.sha256(piece).hexdigest(), block["sha256"])
+            self.assertNotIn(block["sha256"], digests)
+            digests.add(block["sha256"])
+            ends[part] = offset + extent
+            self.assertTrue(block["locations"])
+            for path, first, last, start, end in block["locations"]:
+                self.assertIn(path, roles)
+                self.assertGreaterEqual(first, 1)
+                self.assertEqual(last - first, piece.count(b"\n"))
+                self.assertGreaterEqual(start, 0)
+                self.assertEqual(end - start, extent)
+                self.assertLessEqual(end, roles[path]["bytes"])
+                location = (path, start, end)
+                self.assertNotIn(location, locations)
+                locations.add(location)
+                covered.add(path)
+        self.assertEqual(len(locations), 154)
+        self.assertEqual(covered, set(roles))
+        manifest = json.loads(inventory.notice_source(inventory.ROOT, inventory.NATIVE).read_text(encoding="utf-8"))
+        for part, path in enumerate(notice_paths, 1):
+            self.assertEqual(
+                [row for row in manifest["notices"] if row["source"] == path],
+                [{"title": f"Zstandard component notices ({part} of 2)", "group": "Other", "source": path}],
+            )
+        # Independent copyright conditions, not only the umbrella Meta notice.
+        joined = b"".join(bodies)
+        self.assertIn(b"Copyright (c) 2003-2008 Yuta Mori All Rights Reserved.", joined)
+        self.assertIn(b"Copyright (c) 2016 Tino Reichardt", joined)
+        self.assertIn(b"Copyright (C) 2013-2015, Yann Collet.", joined)
+        self.assertIn(b"Permission is hereby granted, free of charge", joined)
 
     def test_imported_notice_versions_and_license_sources_stay_in_sync(self):
         """Exercise the actual title/generation functions with future and invalid metadata."""

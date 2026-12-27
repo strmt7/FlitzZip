@@ -99,8 +99,20 @@
       "source": "third_party/lz4/LICENSE"
     },
     {
+      "target": "licenses/third_party/lz4/COMPONENT-NOTICES.txt",
+      "source": "third_party/lz4/COMPONENT-NOTICES.txt"
+    },
+    {
       "target": "licenses/third_party/zstd/LICENSE",
       "source": "third_party/zstd/LICENSE"
+    },
+    {
+      "target": "licenses/third_party/zstd/COMPONENT-NOTICES-1.txt",
+      "source": "third_party/zstd/COMPONENT-NOTICES-1.txt"
+    },
+    {
+      "target": "licenses/third_party/zstd/COMPONENT-NOTICES-2.txt",
+      "source": "third_party/zstd/COMPONENT-NOTICES-2.txt"
     },
     {
       "target": "licenses/third_party/lhasa/COPYING.md",

@@ -63,7 +63,7 @@ def main(svg: bytes) -> None:
         result = materialize(stage, parent)
         payload = stage / "payload"
         paths = {p.relative_to(payload).as_posix() for p in payload.rglob("*") if p.is_file()}
-        assert paths == set(TARGETS) and len(paths) == 22
+        assert paths == set(TARGETS) and len(paths) == 25
         rows = {r["path"]: (r["bytes"], r["sha256"]) for r in result["roles"]}
         assert set(rows) == paths and sum(n for n, _ in rows.values()) == result["bytes"]
         for path, (n, expected) in rows.items():
@@ -75,7 +75,7 @@ def main(svg: bytes) -> None:
             == (payload / "licenses/LICENSES/AGPL-3.0-historical-root.txt").read_bytes()
         )
         assert len(result["pe"]) == 3 and len(result["localImports"]) == 2 and len(result["externalImports"]) == 4
-        assert result["inputRoles"] == 19 and len(result["logos"]) == 3
+        assert result["inputRoles"] == 22 and len(result["logos"]) == 3
         assert result["loader"] == result["rights"] == result["nativeFileId"] == result["effectiveAcl"] == "UNASSESSED"
         assert not any(result[field] for field in ("install", "package", "sign", "submit"))
         assert result["state"] == "PRIVATE_CANDIDATE_PAYLOAD_MATERIALIZED_IMPORT_NAMES_UNRESOLVED"
@@ -138,13 +138,20 @@ def main(svg: bytes) -> None:
         assert not (stage / "payload").exists()
         refused += 1
 
+        for index, name in enumerate(("lz4-component.bin", "zstd-component-1.bin", "zstd-component-2.bin"), start=10):
+            stage = new_stage(parent, index, bodies)
+            (stage / "input" / name).unlink()
+            refuse("ROLE_ROSTER", lambda stage=stage: materialize(stage, parent))
+            assert not (stage / "payload").exists()
+            refused += 1
+
         refuse("STAGE_PATH", lambda: materialize(parent / "unrelated", parent))
         refused += 1
         assert not (parent / "unrelated").exists()
-        assert refused == 10
+        assert refused == 13
     print(
-        "FLITZ_STORE_STAGE_B_MATERIALIZATION_SYNTHETIC positive=1 input_roles=19 payload_roles=22 pe_roles=3 "
-        "local=2 external_unresolved=4 logos=3 refused=10 no_overwrite=1 "
+        "FLITZ_STORE_STAGE_B_MATERIALIZATION_SYNTHETIC positive=1 input_roles=22 payload_roles=25 pe_roles=3 "
+        "local=2 external_unresolved=4 logos=3 refused=13 no_overwrite=1 "
         "candidate_actual=NO native_identity=UNASSESSED loader=UNASSESSED rights=UNASSESSED package=NO"
     )
 

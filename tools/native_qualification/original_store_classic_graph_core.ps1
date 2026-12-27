@@ -26,8 +26,8 @@ $SourceRoles = @(
     ,@('src/app/main_window_archive_support.cpp',45868L,'64ac2d37b822ec13b36ba94bc788b7d5c1418d8d6c67b3b1fdcec83ed273b3ba')
     ,@('src/wim/wim_adapter.cpp',170915L,'b5378553ab95c63c934b554d6ca4e1906b8253ff3461c424bf75af16824602ad')
     ,@('tests/cpp/test_wim_original_only.cpp',21527L,'781d920f3680d0f5f8e4731c428ea415cd8e052814dbc7f99593a409bba87660')
-    ,@('resources/licenses/store-candidate-license-notices.json',1265L,'48d035d15a2e4f7694bfbd67b1a6640d2c139633aaf1acaaa41d8dfe9fdb9d29')
-    ,@('resources/licenses/license-notices.json',1814L,'afb5e2db3411edeb47416c392d2524d728e4ae88f659f2431231bab708dc9c39')
+    ,@('resources/licenses/store-candidate-license-notices.json',1715L,'258546f114cdab3edc3a1bbf9cc212514dad60d6f366e76debf59b8d2987fbbf')
+    ,@('resources/licenses/license-notices.json',2264L,'be770750786f161cb08d4b7f8ac5ca2c2b65e81c3cb01d2db6f931c7da1d0d8e')
     ,@('docs/development/original-store-classic-wim-candidate.md',4250L,'396d8aa16e63d42f424d70f0056f6f8444ae30effc27d4f82a2c2bb0aa64d960')
     ,@('src/wim/classic/wim_classic_data_bindings.hpp',9909L,'a9429a3691ec57718bfa09fcbf7166b8d46194f0345edcd6ff2c0eb5d3bbf15e')
     ,@('src/wim/classic/wim_classic_directory_stream.hpp',11861L,'f84edac6ebeb3d0fba8f30775f3f87151e121dde5a746f1749299938559a4972')
@@ -64,7 +64,10 @@ $SourceRoles = @(
     ,@('third_party/xz_embedded/COPYING',663L,'d9ff4f089509582e7b197e86f3d2d66948b89169f27c1f2349eb0d1ed4459309')
     ,@('third_party/lzma_sdk/LICENSE',15835L,'c01275a6f589734943fae41acff8ed833fdbd7fffb7b3b22d46af9eec00e8138')
     ,@('third_party/lz4/LICENSE',1311L,'8b58c446121a109ccf32edc094bba3010a3d85e4ee3702950db55e4d3e87736c')
+    ,@('third_party/lz4/COMPONENT-NOTICES.txt',3997L,'694846f3053289bd6c3e864246f0610e6da3dc380d0d8466aac91012422dd442')
     ,@('third_party/zstd/LICENSE',1549L,'7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8')
+    ,@('third_party/zstd/COMPONENT-NOTICES-1.txt',41868L,'36471a7d64ddd9b991f5499325d7a12630f1fc2edf668af622a888781ce3d53b')
+    ,@('third_party/zstd/COMPONENT-NOTICES-2.txt',41723L,'e60bd1bbc2bc1d556d3da836f1e6119ca3fd3d24a51f7425ede0d1f1fa2e3e4f')
     ,@('third_party/lhasa/COPYING.md',752L,'bf7b055c63205cfc1fea175ea7638f7e7f237bab3eabf2a9fd2bb5c8872edefb')
     ,@('third_party/lhasa/COMPONENT-NOTICES.txt',5433L,'81d89a877a75867b644c48a6867e86f0f980ab282b0c26e26e42097f288108e7')
 )
@@ -408,13 +411,13 @@ function Read-PeRole([string]$Path, [bool]$Dll) {
     return $obs
 }
 function Get-ClassicNoticeReceipt([string]$Build) {
-    # Exact expected generated text independently reconstructed from the ten
+    # Exact expected generated text independently reconstructed from the thirteen
     # fixed candidate notice sources and the pinned generator. No text output.
     $path = Join-Path $Build 'generated/flitzzip_license_notices.hpp'
-    $held = Read-Role $path 69877L
-    Assert-Gate ($held.bytes -eq 69877L -and
-        $held.sha256 -ceq 'a76e6d019b36692cf6e83bb702df77493c0bea94d9670933a39f268e704788f2')
-    return [ordered]@{ roles = 10; bytes = $held.bytes; sha256 = $held.sha256; mark = $held.mark }
+    $held = Read-Role $path 158167L
+    Assert-Gate ($held.bytes -eq 158167L -and
+        $held.sha256 -ceq 'd5f63f8e6841133377a7f2a0f03af4d2ea4785d06b0d38c4fdd8fa76175afae2')
+    return [ordered]@{ roles = 13; bytes = $held.bytes; sha256 = $held.sha256; mark = $held.mark }
 }
 function Get-BinaryReceipt([string]$Build) {
     $release = Join-Path $Build 'Release'
@@ -432,7 +435,7 @@ function Invoke-ClassicBuildReceipt([string]$Repo) {
     $script:classicGraphPhase = 'stock'
     $stockBefore = Get-RolePinReceipt $StockRoles $true
     $sourceBefore = Get-RolePinReceipt $SourceRoles $false
-    Assert-Gate ($StockRoles.Count -eq 10 -and $SourceRoles.Count -eq 52)
+    Assert-Gate ($StockRoles.Count -eq 10 -and $SourceRoles.Count -eq 55)
     $script:classicGraphPhase = 'private-root'
     $temp = (Ordinary $env:RUNNER_TEMP $true).FullName
     $Build = Join-Path $temp ('flitzzip-original-store-classic-' + $env:GITHUB_RUN_ID)
@@ -501,7 +504,7 @@ function Invoke-ClassicBuildReceipt([string]$Repo) {
         ($notice | ConvertTo-Json -Compress))
     $receipt = [ordered]@{
         state = 'OBSERVED_ORIGINAL_STORE_CLASSIC_GRAPH_AND_SYNTHETIC_FIXTURE'
-        stockRoles = 10; sourceRoles = 52; graph = $graph; configure = $configureResult.code
+        stockRoles = 10; sourceRoles = 55; graph = $graph; configure = $configureResult.code
         build = $buildResult.code; fixture = $fixtureResult.code; exactMarker = $marker
         peRoles = @($binaries.Keys | ForEach-Object { [ordered]@{
             role = $_; bytes = $binaries[$_].bytes; sha256 = $binaries[$_].sha256 } })

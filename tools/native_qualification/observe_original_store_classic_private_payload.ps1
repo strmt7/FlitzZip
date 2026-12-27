@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 $ExpectedParent = '0000000000000000000000000000000000000000'
 
 $ClassicPhysicalSourceRoles = @(
-    ,@('resources/licenses/store-candidate-license-notices.json',1265L,'48d035d15a2e4f7694bfbd67b1a6640d2c139633aaf1acaaa41d8dfe9fdb9d29')
+    ,@('resources/licenses/store-candidate-license-notices.json',1715L,'258546f114cdab3edc3a1bbf9cc212514dad60d6f366e76debf59b8d2987fbbf')
     ,@('LICENSES/AGPL-3.0-historical-root.txt',34495L,'30e03737a2ee94f4af2303fbf90aae55a93a026b7046b9aa5702d537227e9237')
     ,@('SECURITY.md',3311L,'8cc186a17e163f33444ff2ee9a2e8de399005c60ed1718a08ad6812e173ed912')
     ,@('third_party/miniz/LICENSE',1184L,'0115478d567121238cf6cc1c0c361926cf07a49d9e4c9e66da97fac6a01646b3')
@@ -14,22 +14,25 @@ $ClassicPhysicalSourceRoles = @(
     ,@('third_party/xz_embedded/COPYING',663L,'d9ff4f089509582e7b197e86f3d2d66948b89169f27c1f2349eb0d1ed4459309')
     ,@('third_party/lzma_sdk/LICENSE',15835L,'c01275a6f589734943fae41acff8ed833fdbd7fffb7b3b22d46af9eec00e8138')
     ,@('third_party/lz4/LICENSE',1311L,'8b58c446121a109ccf32edc094bba3010a3d85e4ee3702950db55e4d3e87736c')
+    ,@('third_party/lz4/COMPONENT-NOTICES.txt',3997L,'694846f3053289bd6c3e864246f0610e6da3dc380d0d8466aac91012422dd442')
     ,@('third_party/zstd/LICENSE',1549L,'7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8')
+    ,@('third_party/zstd/COMPONENT-NOTICES-1.txt',41868L,'36471a7d64ddd9b991f5499325d7a12630f1fc2edf668af622a888781ce3d53b')
+    ,@('third_party/zstd/COMPONENT-NOTICES-2.txt',41723L,'e60bd1bbc2bc1d556d3da836f1e6119ca3fd3d24a51f7425ede0d1f1fa2e3e4f')
     ,@('third_party/lhasa/COPYING.md',752L,'bf7b055c63205cfc1fea175ea7638f7e7f237bab3eabf2a9fd2bb5c8872edefb')
     ,@('third_party/lhasa/COMPONENT-NOTICES.txt',5433L,'81d89a877a75867b644c48a6867e86f0f980ab282b0c26e26e42097f288108e7')
     ,@('resources/brand/flitzzip-logo.svg',1157L,'cde0d6551f81a0c85fb1ad2804cd2a57baf49da3aae88ad9772e4934d55ab576')
     ,@('resources/store/original-store-classic-candidate-cli.md',2128L,'8114112ceeb951bf1ddb126c96a62dd3cfb3d854084e5f7cdff9212fbff338da')
     ,@('resources/store/original-store-classic-candidate-archive-format-support.md',1832L,'cef0d1b7954ce87185cec7933a74288a643e098e219336153f17863c03feb3e1')
-    ,@('resources/store/original-store-classic-candidate-payload-plan.json',4000L,'4ffda300503593b596fec123f642a357e4ea3c283a1c1a759aaa181ab5f25d72')
-    ,@('tools/ci/flitzzip_original_store_classic_private_payload.py',8795L,'de65cee62f144599e36f798db6e90103e1f753eec063cf86f6010180a4f40e68')
+    ,@('resources/store/original-store-classic-candidate-payload-plan.json',4429L,'7f523231be0041a0f23533e07c2f0bcec7cf5bb2b503a3af15553216c5fd4660')
+    ,@('tools/ci/flitzzip_original_store_classic_private_payload.py',8795L,'5a288325e8aca06d330d208c00ee3c87318234fe348b134eb9dae01327be4bf8')
     ,@('tools/ci/flitzzip_original_store_classic_materialize.py',9184L,'eb948ee1b66c40fa987e0bb8e0c479af0a4b82a177d2a1fc3279922b23cf417b')
-    ,@('tools/ci/flitzzip_original_store_stage_b_materialize.py',20932L,'635aa0b6dd9eaafd7034bf3419c05974161756de8156bfb82d634aee02042c90')
-    ,@('tools/flitzzip_msix.py',53996L,'f5700002de58b68c8918987aeed619165f081dd34dc01bfebdaad06976d459f8')
-    ,@('tools/ci/flitzzip_original_store_stage_b.py',18829L,'2b3b5042334025925da3ee1e8e8c944379403e863673802eab3e765a31d500c9')
+    ,@('tools/ci/flitzzip_original_store_stage_b_materialize.py',21169L,'8304923f597d4ff17ba80138f934b7a767034b95e7ef83ecd4078a3509f03a8d')
+    ,@('tools/flitzzip_msix.py',54137L,'378d264c6bc17373636bd28dfa3116774dac23232af03bbd16cdb698e5cecf56')
+    ,@('tools/ci/flitzzip_original_store_stage_b.py',18997L,'51d8d985794e897aebdb8b55f5989a27975ff2bbdd71348e160422c651707b8c')
     ,@('tools/ci/flitzzip_original_store_stage_b_producers.py',8247L,'b2c14800f84b11db83b6c33b548770589a7d273199d69a77f020c79187402cf5')
 )
 $ClassicPhysicalInputRoles = @(
-    ,@('catalog.bin','resources/licenses/store-candidate-license-notices.json',1265L,'48d035d15a2e4f7694bfbd67b1a6640d2c139633aaf1acaaa41d8dfe9fdb9d29')
+    ,@('catalog.bin','resources/licenses/store-candidate-license-notices.json',1715L,'258546f114cdab3edc3a1bbf9cc212514dad60d6f366e76debf59b8d2987fbbf')
     ,@('root-license.bin','LICENSES/AGPL-3.0-historical-root.txt',34495L,'30e03737a2ee94f4af2303fbf90aae55a93a026b7046b9aa5702d537227e9237')
     ,@('security.bin','SECURITY.md',3311L,'8cc186a17e163f33444ff2ee9a2e8de399005c60ed1718a08ad6812e173ed912')
     ,@('miniz-license.bin','third_party/miniz/LICENSE',1184L,'0115478d567121238cf6cc1c0c361926cf07a49d9e4c9e66da97fac6a01646b3')
@@ -38,7 +41,10 @@ $ClassicPhysicalInputRoles = @(
     ,@('xz-license.bin','third_party/xz_embedded/COPYING',663L,'d9ff4f089509582e7b197e86f3d2d66948b89169f27c1f2349eb0d1ed4459309')
     ,@('lzma-license.bin','third_party/lzma_sdk/LICENSE',15835L,'c01275a6f589734943fae41acff8ed833fdbd7fffb7b3b22d46af9eec00e8138')
     ,@('lz4-license.bin','third_party/lz4/LICENSE',1311L,'8b58c446121a109ccf32edc094bba3010a3d85e4ee3702950db55e4d3e87736c')
+    ,@('lz4-component.bin','third_party/lz4/COMPONENT-NOTICES.txt',3997L,'694846f3053289bd6c3e864246f0610e6da3dc380d0d8466aac91012422dd442')
     ,@('zstd-license.bin','third_party/zstd/LICENSE',1549L,'7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8')
+    ,@('zstd-component-1.bin','third_party/zstd/COMPONENT-NOTICES-1.txt',41868L,'36471a7d64ddd9b991f5499325d7a12630f1fc2edf668af622a888781ce3d53b')
+    ,@('zstd-component-2.bin','third_party/zstd/COMPONENT-NOTICES-2.txt',41723L,'e60bd1bbc2bc1d556d3da836f1e6119ca3fd3d24a51f7425ede0d1f1fa2e3e4f')
     ,@('lhasa-license.bin','third_party/lhasa/COPYING.md',752L,'bf7b055c63205cfc1fea175ea7638f7e7f237bab3eabf2a9fd2bb5c8872edefb')
     ,@('lhasa-component.bin','third_party/lhasa/COMPONENT-NOTICES.txt',5433L,'81d89a877a75867b644c48a6867e86f0f980ab282b0c26e26e42097f288108e7')
     ,@('mark.svg.bin','resources/brand/flitzzip-logo.svg',1157L,'cde0d6551f81a0c85fb1ad2804cd2a57baf49da3aae88ad9772e4934d55ab576')
@@ -46,11 +52,11 @@ $ClassicPhysicalInputRoles = @(
     ,@('format-doc.bin','resources/store/original-store-classic-candidate-archive-format-support.md',1832L,'cef0d1b7954ce87185cec7933a74288a643e098e219336153f17863c03feb3e1')
 )
 $ClassicPhysicalCodeRoles = @(
-    ,@('flitzzip_original_store_classic_private_payload.py','tools/ci/flitzzip_original_store_classic_private_payload.py',8795L,'de65cee62f144599e36f798db6e90103e1f753eec063cf86f6010180a4f40e68')
+    ,@('flitzzip_original_store_classic_private_payload.py','tools/ci/flitzzip_original_store_classic_private_payload.py',8795L,'5a288325e8aca06d330d208c00ee3c87318234fe348b134eb9dae01327be4bf8')
     ,@('flitzzip_original_store_classic_materialize.py','tools/ci/flitzzip_original_store_classic_materialize.py',9184L,'eb948ee1b66c40fa987e0bb8e0c479af0a4b82a177d2a1fc3279922b23cf417b')
-    ,@('flitzzip_original_store_stage_b_materialize.py','tools/ci/flitzzip_original_store_stage_b_materialize.py',20932L,'635aa0b6dd9eaafd7034bf3419c05974161756de8156bfb82d634aee02042c90')
-    ,@('flitzzip_msix.py','tools/flitzzip_msix.py',53996L,'f5700002de58b68c8918987aeed619165f081dd34dc01bfebdaad06976d459f8')
-    ,@('flitzzip_original_store_stage_b.py','tools/ci/flitzzip_original_store_stage_b.py',18829L,'2b3b5042334025925da3ee1e8e8c944379403e863673802eab3e765a31d500c9')
+    ,@('flitzzip_original_store_stage_b_materialize.py','tools/ci/flitzzip_original_store_stage_b_materialize.py',21169L,'8304923f597d4ff17ba80138f934b7a767034b95e7ef83ecd4078a3509f03a8d')
+    ,@('flitzzip_msix.py','tools/flitzzip_msix.py',54137L,'378d264c6bc17373636bd28dfa3116774dac23232af03bbd16cdb698e5cecf56')
+    ,@('flitzzip_original_store_stage_b.py','tools/ci/flitzzip_original_store_stage_b.py',18997L,'51d8d985794e897aebdb8b55f5989a27975ff2bbdd71348e160422c651707b8c')
     ,@('flitzzip_original_store_stage_b_producers.py','tools/ci/flitzzip_original_store_stage_b_producers.py',8247L,'b2c14800f84b11db83b6c33b548770589a7d273199d69a77f020c79187402cf5')
 )
 $ClassicPhysicalJoins = @(
@@ -68,7 +74,10 @@ $ClassicPhysicalJoins = @(
     ,@('xz-license.bin','licenses/third_party/xz_embedded/COPYING')
     ,@('lzma-license.bin','licenses/third_party/lzma_sdk/LICENSE')
     ,@('lz4-license.bin','licenses/third_party/lz4/LICENSE')
+    ,@('lz4-component.bin','licenses/third_party/lz4/COMPONENT-NOTICES.txt')
     ,@('zstd-license.bin','licenses/third_party/zstd/LICENSE')
+    ,@('zstd-component-1.bin','licenses/third_party/zstd/COMPONENT-NOTICES-1.txt')
+    ,@('zstd-component-2.bin','licenses/third_party/zstd/COMPONENT-NOTICES-2.txt')
     ,@('lhasa-license.bin','licenses/third_party/lhasa/COPYING.md')
     ,@('lhasa-component.bin','licenses/third_party/lhasa/COMPONENT-NOTICES.txt')
     ,@('root-license.bin','licenses/LICENSES/AGPL-3.0-historical-root.txt')
@@ -93,7 +102,10 @@ $ClassicPhysicalTargets = @(
     'licenses/third_party/xz_embedded/COPYING'
     'licenses/third_party/lzma_sdk/LICENSE'
     'licenses/third_party/lz4/LICENSE'
+    'licenses/third_party/lz4/COMPONENT-NOTICES.txt'
     'licenses/third_party/zstd/LICENSE'
+    'licenses/third_party/zstd/COMPONENT-NOTICES-1.txt'
+    'licenses/third_party/zstd/COMPONENT-NOTICES-2.txt'
     'licenses/third_party/lhasa/COPYING.md'
     'licenses/third_party/lhasa/COMPONENT-NOTICES.txt'
 )
@@ -780,8 +792,8 @@ function Get-CanonicalGraphCore([string]$Path) {
     $before=Get-LeafReceipt $fixed 'required-source' -1
     $beforeText=ConvertTo-Json -InputObject $before -Compress
     $parents=ConvertTo-Json -InputObject (Get-ParentReceipt $fixed) -Compress
-    Assert-MetadataGate ($before.present -and $before.bytes -eq 34534)
-    $raw=[byte[]]::new(34534)
+    Assert-MetadataGate ($before.present -and $before.bytes -eq 34915)
+    $raw=[byte[]]::new(34915)
     try {
         try { $stream=[IO.File]::Open($fixed,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read) }
         catch { $script:classicPhysicalCloseKnown=$false; throw }
@@ -789,7 +801,7 @@ function Get-CanonicalGraphCore([string]$Path) {
             Assert-MetadataGate ($stream.Length -eq $raw.Length)
             $stream.ReadExactly($raw,0,$raw.Length)
             $strong=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($raw)).ToLowerInvariant()
-            Assert-MetadataGate ($stream.ReadByte() -eq -1 -and $strong -ceq '56128195714100301d55990b073bb7e5d35b15e1854d4df13b7bc03586a070b4' -and
+            Assert-MetadataGate ($stream.ReadByte() -eq -1 -and $strong -ceq '346fe98364aa77d936213cd94e8d47b97ba40c7b1959d780823ada03b9aa64b5' -and
                 (ConvertTo-Json -InputObject (Get-LeafReceipt $fixed 'required-source' -1) -Compress) -ceq $beforeText)
             $stream.Position=0
             $again=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)).ToLowerInvariant()
@@ -801,9 +813,9 @@ function Get-CanonicalGraphCore([string]$Path) {
             $source=$source.Replace(([string][char]13+[char]10),[string][char]10)
             $canonical=[Text.UTF8Encoding]::new($false,$true).GetBytes($source)
             try {
-                Assert-MetadataGate ($canonical.Length -eq 34015 -and
+                Assert-MetadataGate ($canonical.Length -eq 34393 -and
                     [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($canonical)).ToLowerInvariant() -ceq
-                    '54256d28518b8bc102b33d13768a4b716dc8dea0417719925a7271629184c63a')
+                    '2eeb4d1c2597e954b952dcc6f029c0ed63fa912eb27a82bccfcf05ed43181915')
             } finally {
                 try { [Array]::Clear($canonical,0,$canonical.Length) }
                 catch { $script:classicPhysicalCloseKnown=$false; throw }
@@ -838,7 +850,7 @@ function New-ClassicPrivateDirectory {
 }
 
 function Assert-ClassicDirectoryRoster([string]$Path,[string[]]$Names) {
-    Assert-Gate ($Names.Count -gt 0 -and $Names.Count -le 22)
+    Assert-Gate ($Names.Count -gt 0 -and $Names.Count -le 25)
     $null=Get-ParentReceipt $Path
     $prior=Get-DirectoryMark $Path
     $expected=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
@@ -887,8 +899,8 @@ function Write-ClassicJson([string]$Path,$Value,[long]$Cap) {
 
 function Write-ClassicPlan([string]$Path,$Source) {
     Assert-PhysicalPin $Source
-    Assert-Gate ($Source.bytes -eq 4000 -and $Source.sha256 -ceq '4ffda300503593b596fec123f642a357e4ea3c283a1c1a759aaa181ab5f25d72')
-    $raw=[byte[]]::new(4000)
+    Assert-Gate ($Source.bytes -eq 4429 -and $Source.sha256 -ceq '7f523231be0041a0f23533e07c2f0bcec7cf5bb2b503a3af15553216c5fd4660')
+    $raw=[byte[]]::new(4429)
     try {
         $Source.stream.Position=0
         $Source.stream.ReadExactly($raw,0,$raw.Length)
@@ -900,9 +912,9 @@ function Write-ClassicPlan([string]$Path,$Source) {
         $text=$text.Replace(([string][char]13+[char]10),[string][char]10)
         $canonical=[Text.UTF8Encoding]::new($false,$true).GetBytes($text)
         try {
-            Assert-Gate ($canonical.Length -eq 3861 -and
-                (Hex ([Security.Cryptography.SHA256]::HashData($canonical))) -ceq 'f3de03b44e30d92d7ee94a826a6a1e1ee203da7d34f95acf10ca3ca4a35d7f31')
-            return (Write-ClassicPrivateBody $Path $canonical 3861)
+            Assert-Gate ($canonical.Length -eq 4278 -and
+                (Hex ([Security.Cryptography.SHA256]::HashData($canonical))) -ceq 'add30d39faf28eca15e77fbdf174f217a2d5d0cb9cfd4fe87137b51f33ed287f')
+            return (Write-ClassicPrivateBody $Path $canonical 4278)
         } finally {
             try { [Array]::Clear($canonical,0,$canonical.Length) }
             catch { $script:classicPhysicalCloseKnown=$false; throw }
@@ -979,7 +991,7 @@ function Get-ClassicPayloadObservation($Value,$Context,$GraphPin,$InputPins,[str
         'bytes','inputRoles','wimEsdSwm','aclApply','hip','loader','nativeFileId','effectiveAcl','rights',
         'title','releaseReady','install','package','sign','submit')
     Assert-ClassicInteger $Value.noticeHeaderBytes 1 2097152
-    Assert-ClassicInteger $Value.inputRoles 19 19
+    Assert-ClassicInteger $Value.inputRoles 22 22
     foreach ($key in @('state','profile','head','run','graphSha256','graphReceiptSha256','noticeHeaderSha256','wimEsdSwm')) {
         Assert-Gate ($Value[$key] -is [string])
     }
@@ -988,17 +1000,17 @@ function Get-ClassicPayloadObservation($Value,$Context,$GraphPin,$InputPins,[str
         $Value.run -ceq $env:GITHUB_RUN_ID -and $Value.graphSha256 -ceq $Context.graph.graphSha256 -and
         $Value.graphReceiptSha256 -ceq $GraphPin.sha256 -and
         $Value.noticeHeaderBytes -eq $Context.notice.bytes -and $Value.noticeHeaderSha256 -ceq $Context.notice.sha256 -and
-        $Value.wimEsdSwm -ceq 'BOUNDED_CLASSIC_WIM_ONLY_NOT_PARITY' -and $Value.inputRoles -eq 19)
+        $Value.wimEsdSwm -ceq 'BOUNDED_CLASSIC_WIM_ONLY_NOT_PARITY' -and $Value.inputRoles -eq 22)
     foreach ($key in @('aclApply','hip','releaseReady','install','package','sign','submit')) {
         Assert-Gate ($Value[$key] -is [bool] -and $Value[$key] -eq $false)
     }
     foreach ($key in @('loader','nativeFileId','effectiveAcl','rights','title')) {
         Assert-Gate ($Value[$key] -is [string] -and $Value[$key] -ceq 'UNASSESSED')
     }
-    Assert-Gate ($Value.roles -is [array] -and $Value.roles.Count -eq 22 -and $ClassicPhysicalTargets.Count -eq 22)
+    Assert-Gate ($Value.roles -is [array] -and $Value.roles.Count -eq 25 -and $ClassicPhysicalTargets.Count -eq 25)
     $rolePins=[ordered]@{}
     $sum=0L
-    for ($i=0; $i -lt 22; ++$i) {
+    for ($i=0; $i -lt 25; ++$i) {
         $row=$Value.roles[$i]
         $target=$ClassicPhysicalTargets[$i]
         Assert-ClassicKeySet $row @('path','bytes','sha256')
@@ -1011,7 +1023,7 @@ function Get-ClassicPayloadObservation($Value,$Context,$GraphPin,$InputPins,[str
         $rolePins[$target]=[ordered]@{bytes=[long]$row.bytes;sha256=$row.sha256}
     }
     Assert-ClassicInteger $Value.bytes 1 67108864
-    Assert-Gate ($sum -eq $Value.bytes -and $ClassicPhysicalJoins.Count -eq 18)
+    Assert-Gate ($sum -eq $Value.bytes -and $ClassicPhysicalJoins.Count -eq 21)
     foreach ($join in $ClassicPhysicalJoins) {
         $expected=$InputPins[$join[0]]
         $actual=$rolePins[$join[1]]
@@ -1091,7 +1103,7 @@ function Get-ClassicPayloadObservation($Value,$Context,$GraphPin,$InputPins,[str
         $file=Join-Path $Payload ($target.Replace('/','\'))
         $null=Open-PhysicalPin $file $pin.bytes $pin.sha256 $OutputOwned
     }
-    Assert-Gate ($OutputOwned.Count -eq 22)
+    Assert-Gate ($OutputOwned.Count -eq 25)
     foreach ($witness in $OutputOwned) { Assert-PhysicalPin $witness }
     foreach ($relative in $directories.Keys) {
         $directory=if ($relative -ceq '.') {$Payload} else {Join-Path $Payload ($relative.Replace('/','\'))}
@@ -1181,14 +1193,14 @@ try {
     $core=$null
     Test-Checkout
     $Phase='source'
-    Assert-Gate ($ClassicPhysicalSourceRoles.Count -eq 22 -and $ClassicPhysicalInputRoles.Count -eq 15 -and
-        $ClassicPhysicalCodeRoles.Count -eq 6 -and $ClassicPhysicalTargets.Count -eq 22)
+    Assert-Gate ($ClassicPhysicalSourceRoles.Count -eq 25 -and $ClassicPhysicalInputRoles.Count -eq 18 -and
+        $ClassicPhysicalCodeRoles.Count -eq 6 -and $ClassicPhysicalTargets.Count -eq 25)
     $extraSourceBefore=Get-RolePinReceipt $ClassicPhysicalSourceRoles $false
     $Phase='graph'
     $context=Invoke-ClassicBuildReceipt $Repo
     Assert-Gate ($context.receipt.state -ceq 'OBSERVED_ORIGINAL_STORE_CLASSIC_GRAPH_AND_SYNTHETIC_FIXTURE' -and
         $context.receipt.configure -eq 0 -and $context.receipt.build -eq 0 -and $context.receipt.fixture -eq 0 -and
-        $context.binaries.Count -eq 4 -and $context.notice.roles -eq 10 -and
+        $context.binaries.Count -eq 4 -and $context.notice.roles -eq 13 -and
         $context.graph.graphSha256 -cmatch '\A[0-9a-f]{64}\z' -and
         (Get-RolePinReceipt $ClassicPhysicalSourceRoles $false) -ceq $extraSourceBefore)
     $Phase='reserve'
@@ -1241,9 +1253,9 @@ try {
             $row.bytes -le 67108864L-$inputBytes -and $row.sha256 -cmatch '\A[0-9a-f]{64}\z')
         $inputBytes+=[long]$row.bytes
     }
-    Assert-Gate ($sourceRows.Count -eq 19 -and $inputNames.Count -eq 19 -and $inputBytes -le 67108864L)
+    Assert-Gate ($sourceRows.Count -eq 22 -and $inputNames.Count -eq 22 -and $inputBytes -le 67108864L)
     $Phase='private-root'
-    # The four private directories are reserved only after full19 precharge.
+    # The four private directories are reserved only after full22 precharge.
     New-ClassicPrivateDirectory $script:classicOwnedPayloadRoot
     New-ClassicPrivateDirectory $inputRoot
     New-ClassicPrivateDirectory $driverRoot
@@ -1267,8 +1279,8 @@ try {
     foreach ($row in $ClassicPhysicalCodeRoles) {
         $codeOwners[$row[0]]=Open-PhysicalPin (Join-Path $Repo ($row[1].Replace('/','\'))) $row[2] $row[3] $classicSourceOwned
     }
-    $planSource=Open-PhysicalPin (Join-Path $Repo 'resources\store\original-store-classic-candidate-payload-plan.json') 4000 '4ffda300503593b596fec123f642a357e4ea3c283a1c1a759aaa181ab5f25d72' $classicSourceOwned
-    Assert-Gate ($classicSourceOwned.Count -eq 27)
+    $planSource=Open-PhysicalPin (Join-Path $Repo 'resources\store\original-store-classic-candidate-payload-plan.json') 4429 '7f523231be0041a0f23533e07c2f0bcec7cf5bb2b503a3af15553216c5fd4660' $classicSourceOwned
+    Assert-Gate ($classicSourceOwned.Count -eq 30)
     $Phase='input-copy'
     foreach ($row in $sourceRows) {
         Copy-PhysicalPin $inputOwners[$row.name] (Join-Path $inputRoot $row.name)
@@ -1298,7 +1310,7 @@ try {
     $null=Open-PhysicalPin $pinPath $pinFile.bytes $pinFile.sha256 $classicStagedOwned
     $null=Open-PhysicalPin $planPath $planFile.bytes $planFile.sha256 $classicStagedOwned
     $null=Open-PhysicalPin $graphPath $graphFile.bytes $graphFile.sha256 $classicStagedOwned
-    Assert-Gate ($classicStagedOwned.Count -eq 28)
+    Assert-Gate ($classicStagedOwned.Count -eq 31)
     foreach ($witness in $classicSourceOwned) { Assert-PhysicalPin $witness }
     foreach ($witness in $classicStagedOwned) { Assert-PhysicalPin $witness }
     Assert-ClassicPythonRoleSet $pythonState $classicPythonOwned
@@ -1364,7 +1376,7 @@ try {
     $result=[ordered]@{
         state='OBSERVED_PRIVATE_ORIGINAL_STORE_CLASSIC_PAYLOAD'; head=$env:EXPECTED_MAIN; run=$env:GITHUB_RUN_ID
         graph=$context.receipt; graphReceiptSha256=$graphFile.sha256; stockPythonRoles=68; stockPythonHeld=61
-        inputBytes=$inputBytes; inputRoles=19; payloadRoles=22; parentInputJoins=18; privateOutput=$observed
+        inputBytes=$inputBytes; inputRoles=22; payloadRoles=25; parentInputJoins=21; privateOutput=$observed
         direct=1; directCode=$processResult.code; dualEof=$true; stderrBytes=$processResult.errBytes
         ownedCloseKnown=$true; ordinarySameBuild=$true; completeLoader='UNASSESSED'; nativeFileId='UNASSESSED'
         effectiveAcl='UNASSESSED'; sdkRuntimeRights='UNASSESSED'; title='UNASSESSED'; releaseReady=$false

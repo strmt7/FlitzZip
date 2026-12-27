@@ -3,7 +3,8 @@
 FlitzZip uses the official `facebook/zstd` v1.5.7 release for native `.zst`
 and `.tar.zst` compatibility.
 
-- Upstream: <https://github.com/facebook/zstd>
+- Upstream: <https://github.com/meta/zstd> (historical `facebook/zstd` URL).
+- Immutable publisher commit: `f8745da6ff1ad1e7bab384bd1f9d742439278e99`
 - Release tag: `v1.5.7`
 - Original source archive: `third_party/upstream/zstd/v1.5.7/zstd-v1.5.7.zip`
 - Official Win64 runtime package: `third_party/upstream/zstd/v1.5.7/zstd-v1.5.7-win64.zip`
@@ -11,7 +12,15 @@ and `.tar.zst` compatibility.
 - Source SHA-256: `7897bc5d620580d9b7cd3539c44b59d78f3657d33663fe97a145e07b4ebd69a4`
 - Win64 package SHA-256: `acb4e8111511749dc7a3ebedca9b04190e37a17afeb73f55d4425dbf0b90fad9`
 - DLL identity: its build-specific SHA-256 is embedded in the executable through `cmake/WriteRuntimeIdentity.cmake`. Runtime loading rejects a DLL that differs from that build.
-- License: BSD, preserved in `LICENSE`
+- License: the publisher’s BSD choice, preserved in `LICENSE`.
+- Exact supplemental component notice blocks are preserved in
+  `COMPONENT-NOTICES-1.txt` and `COMPONENT-NOTICES-2.txt`, with the complete
+  configured C/header/resource source evidence in `COMPONENT-NOTICES-SOURCES.json`.
+  They retain the distinct legacy, xxHash, threading and libdivsufsort MIT
+  notices and other attribution; optional and preprocessor-disabled sources
+  are included. Both installed notice catalogs include the two text files.
+  This is source notice evidence, not proof of the final linked distribution
+  or title. Original publisher terms and source archive remain unchanged.
 
 Production policy:
 
