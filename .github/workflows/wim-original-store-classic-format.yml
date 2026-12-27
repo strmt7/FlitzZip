@@ -28,7 +28,7 @@ jobs:
       toJSON(github.event.created) == 'false' &&
       toJSON(github.event.deleted) == 'false' &&
       toJSON(github.event.forced) == 'false' &&
-      github.event.before == '1ccab037a9463d4e5d9ebea957486b100e679063' &&
+      github.event.before == '75be8d91eca085193ee9814cc8ddf35074c0bc77' &&
       github.event.after == github.sha &&
       github.workflow_sha == github.sha &&
       github.run_attempt == '1'
@@ -58,7 +58,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          if ($env:FORMAT_BEFORE -cne '1ccab037a9463d4e5d9ebea957486b100e679063' -or
+          if ($env:FORMAT_BEFORE -cne '75be8d91eca085193ee9814cc8ddf35074c0bc77' -or
               $env:GITHUB_REPOSITORY -cne 'strmt7/FlitzZip' -or
               $env:GITHUB_EVENT_NAME -cne 'push' -or
               $env:GITHUB_REF -cne 'refs/heads/main' -or
@@ -95,7 +95,7 @@ jobs:
               $actor.PSIsContainer -or $actor.Attributes -band [IO.FileAttributes]::ReparsePoint -or
               $actor.Length -ne 32424 -or
               (Get-FileHash -LiteralPath $actor.FullName -Algorithm SHA256).Hash -cne
-              'EC7F521554313B8AC6B1F290C39C3E379A1C5EC4371A2B546AE289D511E0DE7B') {
+              '8B0CF760B2BAC3776AF5FAED80FEE533CF06885C368BEE118EBB5C3044D46D93') {
             throw 'Unexpected exact format actor or existing lint lock.'
           }
       - name: Install existing hash-pinned Python linters
@@ -118,7 +118,7 @@ jobs:
           if ($actor.PSIsContainer -or $actor.Attributes -band [IO.FileAttributes]::ReparsePoint -or
               $actor.Length -ne 32424 -or
               (Get-FileHash -LiteralPath $actor.FullName -Algorithm SHA256).Hash -cne
-              'EC7F521554313B8AC6B1F290C39C3E379A1C5EC4371A2B546AE289D511E0DE7B') {
+              '8B0CF760B2BAC3776AF5FAED80FEE533CF06885C368BEE118EBB5C3044D46D93') {
             throw 'Exact format actor changed before source lint.'
           }
           $ruff = Join-Path $env:pythonLocation 'Scripts/ruff.exe'
@@ -177,7 +177,7 @@ jobs:
           if ($actorAfter.PSIsContainer -or $actorAfter.Attributes -band [IO.FileAttributes]::ReparsePoint -or
               $actorAfter.Length -ne 32424 -or
               (Get-FileHash -LiteralPath $actorAfter.FullName -Algorithm SHA256).Hash -cne
-              'EC7F521554313B8AC6B1F290C39C3E379A1C5EC4371A2B546AE289D511E0DE7B' -or
+              '8B0CF760B2BAC3776AF5FAED80FEE533CF06885C368BEE118EBB5C3044D46D93' -or
               $configAfter.PSIsContainer -or $configAfter.Attributes -band [IO.FileAttributes]::ReparsePoint -or
               $configAfter.Length -ne $config.Length -or
               (Get-FileHash -LiteralPath $configAfter.FullName -Algorithm SHA256).Hash -cne $configHash) {
@@ -196,7 +196,7 @@ jobs:
           if ($actor.PSIsContainer -or $actor.Attributes -band [IO.FileAttributes]::ReparsePoint -or
               $actor.Length -ne 32424 -or
               (Get-FileHash -LiteralPath $actor.FullName -Algorithm SHA256).Hash -cne
-              'EC7F521554313B8AC6B1F290C39C3E379A1C5EC4371A2B546AE289D511E0DE7B') {
+              '8B0CF760B2BAC3776AF5FAED80FEE533CF06885C368BEE118EBB5C3044D46D93') {
             throw 'Exact format actor changed before execution.'
           }
           python -I -S -B $actor.FullName
@@ -207,7 +207,7 @@ jobs:
               $after.PSIsContainer -or $after.Attributes -band [IO.FileAttributes]::ReparsePoint -or
               $after.Length -ne 32424 -or
               (Get-FileHash -LiteralPath $after.FullName -Algorithm SHA256).Hash -cne
-              'EC7F521554313B8AC6B1F290C39C3E379A1C5EC4371A2B546AE289D511E0DE7B') {
+              '8B0CF760B2BAC3776AF5FAED80FEE533CF06885C368BEE118EBB5C3044D46D93') {
             throw 'Exact format actor or checkout changed after observation.'
           }
           $changes = @(git status --porcelain --untracked-files=no)

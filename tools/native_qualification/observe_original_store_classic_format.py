@@ -25,7 +25,7 @@ from unittest.mock import Mock, patch
 if os.name == "nt":
     import msvcrt
 
-PARENT = "1ccab037a9463d4e5d9ebea957486b100e679063"
+PARENT = "75be8d91eca085193ee9814cc8ddf35074c0bc77"
 ROLES = (
     ("src/core/archive_format.cpp", 38318, "f690cd6ac6fc640003bd79ee219a8948210d6fd8f3af66d8a144fa4d4cfad6ce"),
     ("src/core/archive_format.hpp", 4992, "fb1e1745a457495caff4fc49038e445bd77d3cd94cdba7576667fd92154547c2"),
