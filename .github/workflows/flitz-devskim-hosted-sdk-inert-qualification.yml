@@ -627,6 +627,45 @@ jobs:
                     "PATH_ALIAS",
                     "PATH_BOUND",
                     "PATH_COMPONENT",
+                    "PATH_COMPONENT_MEMBER_EXTENT",
+                    "PATH_COMPONENT_MEMBER_DOT",
+                    "PATH_COMPONENT_MEMBER_ASCII",
+                    "PATH_COMPONENT_MEMBER_FORBIDDEN",
+                    "PATH_COMPONENT_MEMBER_LEADING_SPACE",
+                    "PATH_COMPONENT_MEMBER_TRAILING",
+                    "PATH_COMPONENT_LONG_MEMBER_EXTENT",
+                    "PATH_COMPONENT_LONG_MEMBER_DOT",
+                    "PATH_COMPONENT_LONG_MEMBER_ASCII",
+                    "PATH_COMPONENT_LONG_MEMBER_FORBIDDEN",
+                    "PATH_COMPONENT_LONG_MEMBER_LEADING_SPACE",
+                    "PATH_COMPONENT_LONG_MEMBER_TRAILING",
+                    "PATH_COMPONENT_LINK_TARGET_EXTENT",
+                    "PATH_COMPONENT_LINK_TARGET_DOT",
+                    "PATH_COMPONENT_LINK_TARGET_ASCII",
+                    "PATH_COMPONENT_LINK_TARGET_FORBIDDEN",
+                    "PATH_COMPONENT_LINK_TARGET_LEADING_SPACE",
+                    "PATH_COMPONENT_LINK_TARGET_TRAILING",
+                    "PATH_COMPONENT_LONG_LINK_TARGET_EXTENT",
+                    "PATH_COMPONENT_LONG_LINK_TARGET_DOT",
+                    "PATH_COMPONENT_LONG_LINK_TARGET_ASCII",
+                    "PATH_COMPONENT_LONG_LINK_TARGET_FORBIDDEN",
+                    "PATH_COMPONENT_LONG_LINK_TARGET_LEADING_SPACE",
+                    "PATH_COMPONENT_LONG_LINK_TARGET_TRAILING",
+                    "PATH_COMPONENT_LINK_RESOLVED_EXTENT",
+                    "PATH_COMPONENT_LINK_RESOLVED_DOT",
+                    "PATH_COMPONENT_LINK_RESOLVED_ASCII",
+                    "PATH_COMPONENT_LINK_RESOLVED_FORBIDDEN",
+                    "PATH_COMPONENT_LINK_RESOLVED_LEADING_SPACE",
+          FLITZ_DEVSKIM_SDK_CHILD_2: |2
+                    "PATH_COMPONENT_LINK_RESOLVED_TRAILING",
+                    "PATH_COMPONENT_LONG_LINK_RESOLVED_EXTENT",
+                    "PATH_COMPONENT_LONG_LINK_RESOLVED_DOT",
+                    "PATH_COMPONENT_LONG_LINK_RESOLVED_ASCII",
+                    "PATH_COMPONENT_LONG_LINK_RESOLVED_FORBIDDEN",
+                    "PATH_COMPONENT_LONG_LINK_RESOLVED_LEADING_SPACE",
+                    "PATH_COMPONENT_LONG_LINK_RESOLVED_TRAILING",
+                    "GNU_NAME_PREFIX",
+                    "GNU_LINK_PREFIX",
                     "PATH_DEPTH",
                     "PATH_DUPLICATE",
                     "PATH_INDEX_BOUND",
@@ -692,7 +731,6 @@ jobs:
 
 
             def t1_absent(basefd, name):
-          FLITZ_DEVSKIM_SDK_CHILD_2: |2
                 try:
                     os.stat(name, dir_fd=basefd, follow_symlinks=False)
                 except FileNotFoundError:
@@ -1136,6 +1174,7 @@ jobs:
                     state["phase"] = "inert"
                     state["inertReason"] = "INERT_UNKNOWN"
                     t1_remaining(deadline)
+          FLITZ_DEVSKIM_SDK_CHILD_3: |2
                     inventory = inspect(t1_BorrowedFDReader(reader, deadline), state["transfer"], deadline=deadline)
                     t1_remaining(deadline)
                     state["phase"] = "inert-verify"
@@ -1177,7 +1216,6 @@ jobs:
             t2_MAX_COMPRESSED = 512 * 1024 * 1024
             t2_MAX_DECODED = 2 * 1024 * 1024 * 1024
             t2_MAX_FILE = t2_MAX_COMPRESSED
-          FLITZ_DEVSKIM_SDK_CHILD_3: |2
             t2_MAX_HEADERS = 65536
             t2_MAX_PATH = 1024
             t2_MAX_PATH_INDEX = 8 * 1024 * 1024
@@ -1220,7 +1258,13 @@ jobs:
                 return value
 
 
-            def t2_canonical_name(value, kind):
+            t2_PATH_CONTEXTS = ("MEMBER", "LONG_MEMBER", "LINK_TARGET", "LONG_LINK_TARGET", "LINK_RESOLVED", "LONG_LINK_RESOLVED")
+
+
+            def t2_canonical_name(value, kind, role):
+                # Same complete effective-path grammar, now finite first failed class
+                # and fixed caller context only; no supplier path or component output.
+                t2_need(type(role) is str and role in t2_PATH_CONTEXTS, "PATH_COMPONENT")
                 t2_need(type(value) is bytes and 0 < len(value) <= t2_MAX_PATH, "PATH_BOUND")
                 if kind == "DIR" and value == b"./":
                     return b""
@@ -1230,18 +1274,39 @@ jobs:
                     value = value[:-1]
                 segments = value.split(b"/")
                 t2_need(0 < len(segments) <= t2_MAX_DEPTH, "PATH_DEPTH")
+                reason = "PATH_COMPONENT_" + role + "_"
                 for segment in segments:
-                    t2_need(
-                        0 < len(segment) <= 255
-                        and segment not in (b".", b"..")
-                        and 32 <= segment[0] <= 126
-                        and all(32 <= c <= 126 and c not in b'\\:*?"<>|' for c in segment)
-                        and not segment.startswith(b" ")
-                        and not segment.endswith((b" ", b".")),
-                        "PATH_COMPONENT",
-                    )
+                    t2_need(0 < len(segment) <= 255, reason + "EXTENT")
+                    t2_need(segment not in (b".", b".."), reason + "DOT")
+                    t2_need(32 <= segment[0] <= 126 and all(32 <= c <= 126 for c in segment), reason + "ASCII")
+                    t2_need(all(c not in b'\\:*?"<>|' for c in segment), reason + "FORBIDDEN")
+                    t2_need(not segment.startswith(b" "), reason + "LEADING_SPACE")
+                    t2_need(not segment.endswith((b" ", b".")), reason + "TRAILING")
                 return b"/".join(segments)
 
+
+            def t2_gnu_name_prefix(header, short, full):
+                # GNU L supplies the authoritative already-canonicalized full path.
+                # The following GNU ordinary header's short field is only a prefix,
+                # never a filesystem or namespace path. Standard GNU uses 100 bytes;
+                # OLDGNU name-copy reserves the last field byte for NUL (99 bytes).
+                t2_need(type(header) is bytes and len(header) == t2_BLOCK
+                        and header[257:265] == b"ustar  \0" and header[156:157] in t2_KINDS
+                        and type(short) is bytes and type(full) is bytes, "GNU_NAME_PREFIX")
+                field = header[:100]
+                standard = len(full) > 100 and field == full[:100] and short == full[:100]
+                old = len(full) >= 100 and field == full[:99] + b"\0" and short == full[:99]
+                t2_need(standard or old, "GNU_NAME_PREFIX")
+
+
+            def t2_gnu_link_prefix(header, short, full):
+                # GNU K supplies the authoritative target, independently canonicalized
+                # and resolved inside the inert roster. GNU link copy uses field100.
+                t2_need(type(header) is bytes and len(header) == t2_BLOCK
+                        and header[257:265] == b"ustar  \0" and header[156:157] in (b"1", b"2")
+                        and type(short) is bytes and type(full) is bytes
+                        and len(full) >= 100 and header[157:257] == full[:100] and short == full[:100],
+                        "GNU_LINK_PREFIX")
 
             def t2_gzip_chunks(reader, extent, decoded_cap=t2_MAX_DECODED, deadline=None):
                 t2_tick(deadline)
@@ -1405,13 +1470,15 @@ jobs:
                     self.parents = set()
 
 
-            def t2_link_target(name, target, kind):
+            def t2_link_target(name, target, kind, long_target):
                 # No ".." or absolute target, even when it could resolve inside.
-                relative = t2_canonical_name(target, "LINK")
+                t2_need(type(long_target) is bool, "PATH_COMPONENT")
+                relative = t2_canonical_name(target, "LINK", "LONG_LINK_TARGET" if long_target else "LINK_TARGET")
                 if kind == "HARD":
                     return relative
                 parent, sep, _ = name.rpartition(b"/")
-                return t2_canonical_name(parent + sep + relative, "LINK")
+                return t2_canonical_name(parent + sep + relative, "LINK",
+                                         "LONG_LINK_RESOLVED" if long_target else "LINK_RESOLVED")
 
 
             def t2_inspect_archive(reader, compressed_extent, decoded_cap=t2_MAX_DECODED, deadline=None):
@@ -1453,15 +1520,16 @@ jobs:
                         continue
                     t2_need(flag in t2_KINDS, "TAR_TYPE")
                     kind = t2_KINDS[flag]
-                    name = t2_canonical_name(raw_name if pending_name is None else pending_name, kind)
+                    name = t2_canonical_name(raw_name if pending_name is None else pending_name, kind,
+                                             "MEMBER" if pending_name is None else "LONG_MEMBER")
                     if pending_name is not None:
-                        t2_canonical_name(raw_name, kind)
+                        t2_gnu_name_prefix(header, raw_name, pending_name)
                     target = raw_target if pending_link is None else pending_link
                     if kind in ("HARD", "SYM"):
                         t2_need(size == 0 and bool(target), "LINK_GEOMETRY")
-                        resolved = t2_link_target(name, target, kind)
-                        if pending_link is not None and raw_target:
-                            t2_canonical_name(raw_target, "LINK")
+                        resolved = t2_link_target(name, target, kind, pending_link is not None)
+                        if pending_link is not None:
+                            t2_gnu_link_prefix(header, raw_target, pending_link)
                     else:
                         t2_need(not raw_target and pending_link is None, "UNEXPECTED_LINK")
                         resolved = b""
@@ -1569,6 +1637,7 @@ jobs:
                     or loaded.__spec__.origin != "built-in"
                     or loaded.__spec__.loader is not frozen.BuiltinImporter
                     or loaded.__spec__.submodule_search_locations is not None
+          FLITZ_DEVSKIM_SDK_CHILD_4: |2
                 ):
                     return "BUILTIN_PREVIOUS_OTHER"
                 return "BUILTIN_EXACT_ALREADY_LOADED"
@@ -1666,7 +1735,6 @@ jobs:
                     SPEC_DETAIL = "BUILTIN_ABSENCE"
                     need(frozen.BuiltinImporter.find_spec(name) is None)
                     SPEC_DETAIL = "FROZEN_ABSENCE"
-          FLITZ_DEVSKIM_SDK_CHILD_4: |2
                     need(frozen.FrozenImporter.find_spec(name) is None)
                     previous = sys.modules.get(name)
                     if previous is not None:
@@ -1974,6 +2042,7 @@ jobs:
             SDK_TRANSFER_IDNA_FILES = 72
             SDK_TRANSFER_IDNA_BYTES = 24304277
             SDK_TRANSFER_IDNA_SHA = "30164a06c4dadc64523922c701f45b997b8b6144c85652f67e9901014b542fd8"
+          FLITZ_DEVSKIM_SDK_CHILD_5: |2
             SDK_TRANSFER_IDNA_ROWS = [{"bytes":13248,"role":"IDNA","sha256":"ea8d7f01422af0ad138e4bf58d4ae63112f3ceb68833c486d6c4d18252610fd8"},{"bytes":12917,"role":"STRINGPREP","sha256":"60b6c83581093029312efb6670b11c540090b3f78bcf72264467b494f02f21a5"},{"bytes":7468968,"role":"UNICODEDATA_BUILTIN_CP","sha256":"be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd"}]
             SDK_TRANSFER_IDNA_ADDED = [{"bytes":13248,"role":"IDNA","sha256":"ea8d7f01422af0ad138e4bf58d4ae63112f3ceb68833c486d6c4d18252610fd8"},{"bytes":12917,"role":"STRINGPREP","sha256":"60b6c83581093029312efb6670b11c540090b3f78bcf72264467b494f02f21a5"}]
 
@@ -2074,7 +2143,6 @@ jobs:
                             stat.S_ISREG(m[2])
                             and m[3:5] == (0, 0)
                             and m[5] == 1
-          FLITZ_DEVSKIM_SDK_CHILD_5: |2
                             and not m[2] & 0o7022
                             and not access(p, os.W_OK)
                             and 0 < m[6] <= cap
@@ -2353,7 +2421,7 @@ jobs:
             PYTHON = Path("/usr/bin/python3.14")
             PYTHON_PIN = (7468968, "be9a2a5eada8c89c1c399fdfb8397179e877c20d8db0739c802f726d4d0e69fd")
             BASE = Path("/home/runner/work/_temp")
-            SOURCE_PIN = (89697, "828ff4428cb594414b13093200373efd1e5396d469a62dc07521ccb5c4c48fd1")
+            SOURCE_PIN = (93623, "3da8cfbf06e9f7ac44666eb1f57561028d0ab7c8f2892407fd503ba66f7de7f4")
             SOURCE_NAME = "source.py"
             STAGE = re.compile(r"flitz-sdk-t1-t2-watchdog-[A-Za-z0-9]{6,12}")
             READ = os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW
@@ -2428,6 +2496,44 @@ jobs:
                     "PATH_ALIAS",
                     "PATH_BOUND",
                     "PATH_COMPONENT",
+                    "PATH_COMPONENT_MEMBER_EXTENT",
+                    "PATH_COMPONENT_MEMBER_DOT",
+                    "PATH_COMPONENT_MEMBER_ASCII",
+                    "PATH_COMPONENT_MEMBER_FORBIDDEN",
+                    "PATH_COMPONENT_MEMBER_LEADING_SPACE",
+                    "PATH_COMPONENT_MEMBER_TRAILING",
+                    "PATH_COMPONENT_LONG_MEMBER_EXTENT",
+                    "PATH_COMPONENT_LONG_MEMBER_DOT",
+                    "PATH_COMPONENT_LONG_MEMBER_ASCII",
+                    "PATH_COMPONENT_LONG_MEMBER_FORBIDDEN",
+                    "PATH_COMPONENT_LONG_MEMBER_LEADING_SPACE",
+                    "PATH_COMPONENT_LONG_MEMBER_TRAILING",
+                    "PATH_COMPONENT_LINK_TARGET_EXTENT",
+                    "PATH_COMPONENT_LINK_TARGET_DOT",
+                    "PATH_COMPONENT_LINK_TARGET_ASCII",
+                    "PATH_COMPONENT_LINK_TARGET_FORBIDDEN",
+                    "PATH_COMPONENT_LINK_TARGET_LEADING_SPACE",
+                    "PATH_COMPONENT_LINK_TARGET_TRAILING",
+                    "PATH_COMPONENT_LONG_LINK_TARGET_EXTENT",
+                    "PATH_COMPONENT_LONG_LINK_TARGET_DOT",
+                    "PATH_COMPONENT_LONG_LINK_TARGET_ASCII",
+                    "PATH_COMPONENT_LONG_LINK_TARGET_FORBIDDEN",
+                    "PATH_COMPONENT_LONG_LINK_TARGET_LEADING_SPACE",
+                    "PATH_COMPONENT_LONG_LINK_TARGET_TRAILING",
+                    "PATH_COMPONENT_LINK_RESOLVED_EXTENT",
+                    "PATH_COMPONENT_LINK_RESOLVED_DOT",
+                    "PATH_COMPONENT_LINK_RESOLVED_ASCII",
+                    "PATH_COMPONENT_LINK_RESOLVED_FORBIDDEN",
+                    "PATH_COMPONENT_LINK_RESOLVED_LEADING_SPACE",
+                    "PATH_COMPONENT_LINK_RESOLVED_TRAILING",
+                    "PATH_COMPONENT_LONG_LINK_RESOLVED_EXTENT",
+                    "PATH_COMPONENT_LONG_LINK_RESOLVED_DOT",
+                    "PATH_COMPONENT_LONG_LINK_RESOLVED_ASCII",
+                    "PATH_COMPONENT_LONG_LINK_RESOLVED_FORBIDDEN",
+                    "PATH_COMPONENT_LONG_LINK_RESOLVED_LEADING_SPACE",
+                    "PATH_COMPONENT_LONG_LINK_RESOLVED_TRAILING",
+                    "GNU_NAME_PREFIX",
+                    "GNU_LINK_PREFIX",
                     "PATH_DEPTH",
                     "PATH_DUPLICATE",
                     "PATH_INDEX_BOUND",
@@ -2817,6 +2923,7 @@ jobs:
                                 known_close = close_pipe(stream) and known_close
                                 need(known_close)
                     receipt["inputComplete"] = sent == len(body)
+          FLITZ_DEVSKIM_SDK_PARENT_2: |2
                     receipt["dualEOF"] = eof == {1, 2}
                     status = await_status(child, pidfd, deadline)
                     if status is None:
@@ -2858,7 +2965,6 @@ jobs:
                 receipt["knownClose"] = known_close
                 receipt["inputComplete"] = sent == len(body)
                 receipt["dualEOF"] = eof == {1, 2}
-          FLITZ_DEVSKIM_SDK_PARENT_2: |2
                 receipt["stdoutBytes"] = len(out)
                 receipt["stderrBytes"] = len(err)
                 return receipt, bytes(out), bytes(err)
@@ -3049,6 +3155,67 @@ jobs:
             )
 
 
+            def verified_t1_hold(result, transfer, counts):
+                # A HOLD never gains T2 inventory, loader/rights or success authority.
+                # This optional projection is only the already verified public T1 body
+                # identity after exact child stock/closure and closed transfer predicates.
+                if (type(result) is not dict or not CHILD_FIELDS <= set(result)
+                        or not set(result) - CHILD_FIELDS <= {"oldBindingDiagnostic", "expandedSpecDiagnostic"}):
+                    return None
+                try:
+                    if validate_inert_transfer(transfer, counts) is not False:
+                        return None
+                except (Hold, OSError, ValueError, TypeError, KeyError, RecursionError, OverflowError):
+                    return None
+                if not (
+                    set(result) == CHILD_FIELDS and result["state"] == "HOLD" and result["phase"] == "transfer-hold"
+                    and result["stockRepeat"] is True and result["knownLocalClose"] is True
+                    and type(result["auditProbe"]) is int and result["auditProbe"] == 1
+                    and result["sdkBody"] == "UNASSESSED" and result["network"] == "AUTHORIZED_DNS_ENTERED"
+                    and transfer["status"] == "HOLD"
+                    and ((transfer["phase"] == "inert" and transfer["inertReason"] in t1_T2_REFUSALS | {"INERT_UNKNOWN"})
+                         or (transfer["phase"] == "inert-verify" and transfer["inertReason"] == "INERT_VERIFICATION_HOLD"))
+                    and transfer["inertObserved"] is False and transfer["inventory"] is None
+                    and all(transfer[key] is True for key in ("requestEntered", "headersAccepted", "created", "framedEOF",
+                                                            "archiveVerified", "networkClose", "fileClose"))
+                    and type(transfer["transfer"]) is int and 0 < transfer["transfer"] <= t1_CAP
+                    and transfer["sha512"] == t1_SHA512_EXPECTED and type(transfer["sha256"]) is str
+                    and re.fullmatch(r"[a-f0-9]{64}", transfer["sha256"])
+                    and set(counts) == AUDIT_KEYS and all(type(value) is int and value == 1 for value in counts.values())
+                    and result["transferDiagnostic"] == {key: transfer[key] for key in TRANSFER_DIAGNOSTIC_FIELDS}
+                    and all(result[name] == transfer[name] for name in ("requestEntered", "headersAccepted", "created", "transfer"))
+                    and result["requestEntered"] is True and result["headersAccepted"] is True and result["created"] is True
+                    and type(result["transfer"]) is int
+                ):
+                    return None
+                try:
+                    sdk_idna_projection(result["stock"])
+                except (Hold, OSError, ValueError, TypeError, KeyError, RecursionError, OverflowError):
+                    return None
+                return {"t1Verified": True, "t1ArchiveBytes": transfer["transfer"], "t1ArchiveSHA256": transfer["sha256"]}
+
+
+            def retain_t1_hold(projection, phase, source_repeat, stock_repeat, known_close, transport):
+                if type(projection) is not dict:
+                    return None
+                if not (
+                    phase == "child-hold" and type(projection) is dict and projection.get("state") == "HOLD"
+                    and projection.get("t1Verified") is True and type(projection.get("t1ArchiveBytes")) is int
+                    and 0 < projection["t1ArchiveBytes"] <= t1_CAP and type(projection.get("t1ArchiveSHA256")) is str
+                    and re.fullmatch(r"[a-f0-9]{64}", projection["t1ArchiveSHA256"])
+                    and source_repeat is True and stock_repeat is True and known_close is True
+                    and type(transport) is dict and transport.get("knownClose") is True and transport.get("created") is True
+                    and transport.get("retired") is True and transport.get("dualEOF") is True
+                    and transport.get("inputComplete") is True and transport.get("cause") == "NATURAL"
+                    and type(transport.get("rc")) is int and transport["rc"] == 78
+                    and type(transport.get("stdoutBytes")) is int and 0 < transport["stdoutBytes"] <= OUT_CAP
+                    and type(transport.get("stderrBytes")) is int and transport["stderrBytes"] == 0
+                ):
+                    return {key: value for key, value in projection.items()
+                            if key not in {"t1Verified", "t1ArchiveBytes", "t1ArchiveSHA256"}}
+                return projection
+
+
             def child_projection(stdout, stderr, direct_result):
                 need(
                     direct_result["cause"] == "NATURAL" and direct_result["created"] is True
@@ -3093,7 +3260,11 @@ jobs:
                         need(result["transferDiagnostic"] == {key: transfer[key] for key in TRANSFER_DIAGNOSTIC_FIELDS})
                         summary["transferPhase"] = transfer["phase"]
                         summary["inertReason"] = transfer["inertReason"]
+                        t1 = verified_t1_hold(result, transfer, counts)
+                        if t1 is not None:
+                            summary.update(t1)
                     return summary
+          FLITZ_DEVSKIM_SDK_PARENT_3: |2
                 need(
                     result["state"] == "CANDIDATE_INERT_ONLY" and result["phase"] == "complete"
                     and result["stockRepeat"] is True and result["knownLocalClose"] is True and result["auditProbe"] == 1
@@ -3162,6 +3333,7 @@ jobs:
                     phase == "complete" and projection is not None and projection["state"] == "CANDIDATE_INERT_ONLY"
                     and source_repeat and stock_repeat and known_close and transport is not None and transport["knownClose"] is True
                 )
+                projection = retain_t1_hold(projection, phase, source_repeat, stock_repeat, known_close, transport)
                 if not ok and projection is not None:
                     projection = {**projection, "state": "HOLD", "stock": None, "transfer": "UNASSESSED",
                                   "archiveSHA256": None, "inventory": None}
@@ -3237,20 +3409,21 @@ jobs:
           [[ "$digest" == "$expected" ]] || hold source-digest
           }
           readonly FLITZ_DEVSKIM_SDK_CHILD_1 FLITZ_DEVSKIM_SDK_CHILD_2 FLITZ_DEVSKIM_SDK_CHILD_3 FLITZ_DEVSKIM_SDK_CHILD_4 FLITZ_DEVSKIM_SDK_CHILD_5
-          readonly FLITZ_DEVSKIM_SDK_PARENT_1 FLITZ_DEVSKIM_SDK_PARENT_2
+          readonly FLITZ_DEVSKIM_SDK_PARENT_1 FLITZ_DEVSKIM_SDK_PARENT_2 FLITZ_DEVSKIM_SDK_PARENT_3
           child="$FLITZ_DEVSKIM_SDK_CHILD_1$FLITZ_DEVSKIM_SDK_CHILD_2$FLITZ_DEVSKIM_SDK_CHILD_3$FLITZ_DEVSKIM_SDK_CHILD_4$FLITZ_DEVSKIM_SDK_CHILD_5"
-          parent="$FLITZ_DEVSKIM_SDK_PARENT_1$FLITZ_DEVSKIM_SDK_PARENT_2"
+          parent="$FLITZ_DEVSKIM_SDK_PARENT_1$FLITZ_DEVSKIM_SDK_PARENT_2$FLITZ_DEVSKIM_SDK_PARENT_3"
           readonly child parent
           source_digests(){
-          piece_digest "$FLITZ_DEVSKIM_SDK_CHILD_1" 19491 8ba4c51e4c59c601e50b05b65a2700c3695c6c22fc783f54ad503d3c3b5a21bb
-          piece_digest "$FLITZ_DEVSKIM_SDK_CHILD_2" 19444 d77a388cdd2d44651a27a611d8c122b34f03dbb6d560179e451a02a06c27b38b
-          piece_digest "$FLITZ_DEVSKIM_SDK_CHILD_3" 19442 c732e8c2adc237d35c5d573f7735115d1e5640eb5530672237ebfc76c128d094
-          piece_digest "$FLITZ_DEVSKIM_SDK_CHILD_4" 19469 f490b7f50eebe76a12e976ac068afe53c4cef971a06b5b756be6e5b676247427
-          piece_digest "$FLITZ_DEVSKIM_SDK_CHILD_5" 11851 de47db1686c179907d08f133679699b7d58dd8a7c2ff7abbb4bd9c46190b013e
-          piece_digest "$FLITZ_DEVSKIM_SDK_PARENT_1" 19464 b378e3f24aee316604d3921d794cc3892da44995d880305832df0b6d1295cce4
-          piece_digest "$FLITZ_DEVSKIM_SDK_PARENT_2" 17528 288bb9f1ac8ddaf3794bd2c4765838139205daa53cf87bb0ae0dbe1e8a3a294b
-          piece_digest "$child" 89697 828ff4428cb594414b13093200373efd1e5396d469a62dc07521ccb5c4c48fd1
-          piece_digest "$parent" 36992 d01e02680fc3539f7f891d3b776f361f97d62b83168a3ee4eb516375b3d68101
+          piece_digest "$FLITZ_DEVSKIM_SDK_CHILD_1" 19455 8c51d7d25cdb427f78dd8bfdd0291ead6e0cdf77f4a2a4a1f29a94674006d9c3
+          piece_digest "$FLITZ_DEVSKIM_SDK_CHILD_2" 19452 027b62a1547123cf7a40d717a2a937f5720a1d4f53244cee0494d437c6551f83
+          piece_digest "$FLITZ_DEVSKIM_SDK_CHILD_3" 19499 d802ca17569f19ab188180d84f08af6963965a8cd7f5334cb392640a8d2ba104
+          piece_digest "$FLITZ_DEVSKIM_SDK_CHILD_4" 19208 4202edd8ab7e62cd1798052c32b96536b5a0e6fe08350acac87b48346a1f33d3
+          piece_digest "$FLITZ_DEVSKIM_SDK_CHILD_5" 16009 62813f941f920160485844dcbe3d38f5f43a2f5f9b7e4aeeadf82f88df46ff2e
+          piece_digest "$FLITZ_DEVSKIM_SDK_PARENT_1" 19458 89f9ef3700ef055393f9d025fe184b52c9f4b71df666cba12353c2f7041432ba
+          piece_digest "$FLITZ_DEVSKIM_SDK_PARENT_2" 19497 9d1b03a6422645b2176e39cc700950de624fbdee2c49dbb04a81a58329655b4e
+          piece_digest "$FLITZ_DEVSKIM_SDK_PARENT_3" 4018 e6c6fabcab1940cf78716bca39d5f48f316c6ce317be520a2891d8400dd10177
+          piece_digest "$child" 93623 3da8cfbf06e9f7ac44666eb1f57561028d0ab7c8f2892407fd503ba66f7de7f4
+          piece_digest "$parent" 42973 1fd1373839ec78de2892de0b0d4d25528282f652b35053a274c845435786f16a
           }
           source_digests
           stage=$(/usr/bin/gnumktemp -d "$RUNNER_TEMP/flitz-sdk-t1-t2-watchdog-XXXXXXXX") || hold private-stage
@@ -3267,9 +3440,9 @@ jobs:
           local uid mode links size digest
           [[ -f "$stage/source.py" && ! -L "$stage/source.py" ]] || hold private-source
           read -r uid mode links size < <(/usr/bin/gnustat -c '%u %a %h %s' -- "$stage/source.py") || hold private-source
-          [[ "$uid" == "$UID" && "$mode" == 400 && "$links" == 1 && "$size" == 89697 ]] || hold private-source
+          [[ "$uid" == "$UID" && "$mode" == 400 && "$links" == 1 && "$size" == 93623 ]] || hold private-source
           read -r digest _ < <(/usr/bin/gnusha256sum -- "$stage/source.py") || hold private-source
-          [[ "$digest" == 828ff4428cb594414b13093200373efd1e5396d469a62dc07521ccb5c4c48fd1 ]] || hold private-source
+          [[ "$digest" == 3da8cfbf06e9f7ac44666eb1f57561028d0ab7c8f2892407fd503ba66f7de7f4 ]] || hold private-source
           }
           stage_source
           rc=0
