@@ -84,8 +84,8 @@ function Convert-ZstdFixedRcNoticeText([string]$Text,$Transport) {
 
 function Get-ZstdExpectedSourceSet([string]$Repo) {
     $declared = Read-ZstdRelationText (Join-Path $Repo 'tools/native_qualification/zstd_same_build_source_relation.json') `
-        @{bytes=61406;sha256='abe980dfd0a3bdf6843e0961446385379834d7d3d06ba0591e37e72102327ca9'} `
-        @{bytes=62837;sha256='df78cc1bb44db13e0da82152098c5a9b3c86b8b0b4637d4ba67f5b12ec319e67'}
+        @{bytes=61406;sha256='c8c6c37d789eb14a9a0744a89e3df014169d2bb713e08dc274bfafdc05ff3b7e'} `
+        @{bytes=62837;sha256='3ca905f7a1208531a0d5cef4f66d06a100f948b036a0a01b10987d87beb55bda'}
     $model = ConvertFrom-Json -AsHashtable -Depth 32 -InputObject $declared.text
     Assert-ZstdRelationGate ($model.schema -ceq 'flitzzip-zstd-same-build-source-relation/1' -and
         $model.source.projectSourceLF.Count -eq 63 -and $model.source.projectBytes -eq 415639 -and
@@ -1026,7 +1026,28 @@ function Test-ZstdCompileTracking($Groups,$Expected,[bool]$Resource,[bool]$Write
         knownDependencyPaths=$seenKnown.Count;externalDependencyPaths=$external.Count}
 }
 
-function Test-ZstdLinkTracking($Groups,$Expected,[string]$Build,[bool]$Write) {
+function Get-ZstdLinkInputCode([string]$Extension,[int]$ExternalCount,[bool]$AlreadyExternal,
+                               [bool]$WithinBuild,[bool]$WithinSource,[bool]$WithinObject) {
+    $label='OTHER'
+    if ($Extension -ceq '') {$label='NOEXT'}
+    else {
+        $labels=@('LIB','EXP','DLL','PDB','MANIFEST','RSP','OBJ','RES','DEF','TXT','JSON',
+            'EXE','ILK','TLOG','H','C','CPP','RC','XML','BIN')
+        foreach ($candidate in $labels) {
+            if ($Extension -ieq ('.'+$candidate)) {$label=$candidate;break}
+        }
+    }
+    $mask=0
+    if ($label -cnotin @('LIB','EXP','DLL','PDB','MANIFEST','RSP')) {$mask=$mask -bor 1}
+    if ($ExternalCount -ge 8192 -and !$AlreadyExternal) {$mask=$mask -bor 2}
+    $region=0
+    if ($WithinBuild) {$region=$region -bor 1}
+    if ($WithinSource) {$region=$region -bor 2}
+    if ($WithinObject) {$region=$region -bor 4}
+    return [ordered]@{extension=$label;mask=$mask;region=$region;objectLike=[int]($label -cin @('OBJ','RES'))}
+}
+
+function Test-ZstdLinkTracking($Groups,$Expected,[string]$Build,[bool]$Write,[bool]$Diagnostic=$false) {
     # The tracking set is not a loader, static-library-member or symbol proof.
     # No path derived from these groups is opened. Object paths are matched
     # only against the independently fixed 40+1 roster.
@@ -1045,7 +1066,9 @@ function Test-ZstdLinkTracking($Groups,$Expected,[string]$Build,[bool]$Write) {
             $null=$external.Add($path)
         }
     }
+    $rowOrdinal=-1
     foreach ($path in $group.rows) {
+        ++$rowOrdinal
         if ($Write) {
             if (Test-StockPath $path $dll) { ++$dllCount; continue }
             Assert-ZstdRelationGate ((Test-ZstdWithinPath $path $Build) -and
@@ -1053,6 +1076,29 @@ function Test-ZstdLinkTracking($Groups,$Expected,[string]$Build,[bool]$Write) {
         } else {
             if ($Expected.objects.ContainsKey($path)) { $null=$known.Add($path) }
             else {
+                if ($Diagnostic -and !([IO.Path]::GetExtension($path) -in @('.lib','.exp','.dll','.pdb','.manifest','.rsp') -and
+                    ($external.Count -lt 8192 -or $external.Contains($path)))) {
+                    try {
+                        $duplicate=$external.Contains($path)
+                        $code=Get-ZstdLinkInputCode ([IO.Path]::GetExtension($path)) $external.Count $duplicate `
+                            (Test-ZstdWithinPath $path $Build) (Test-ZstdWithinPath $path $Expected.sourceRoot) `
+                            (Test-ZstdWithinPath $path $Expected.objectRoot)
+                        if ($rowOrdinal -ge 0 -and $rowOrdinal -lt 16384 -and $external.Count -ge 0 -and
+                            $external.Count -le 8192 -and $code.mask -ge 1 -and $code.mask -le 3 -and
+                            $code.region -ge 0 -and $code.region -le 7 -and $code.objectLike -in @(0,1) -and
+                            $code.extension -cin @('LIB','EXP','DLL','PDB','MANIFEST','RSP','OBJ','RES','DEF','TXT',
+                                'JSON','EXE','ILK','TLOG','H','C','CPP','RC','XML','BIN','NOEXT','OTHER')) {
+                            Write-Information -InformationAction Continue -MessageData (
+                                'FLITZ_STORE_CLASSIC_ZSTD_LINK_INPUT HOLD row={0} extension={1} mask={2} region={3} object_like={4} external_count={5} duplicate={6} body_relay=0' -f
+                                $rowOrdinal,$code.extension,$code.mask,$code.region,$code.objectLike,$external.Count,[int]$duplicate)
+                        }
+                    } catch {
+                        Write-Information -InformationAction Continue -MessageData (
+                            'FLITZ_STORE_CLASSIC_ZSTD_LINK_INPUT_INTERNAL HOLD phase=CLASSIFY class=INTERNAL_EXCEPTION body_relay=0')
+                    } finally {
+                        throw '_ZSTD_TRACKING_LINK_INPUT'
+                    }
+                }
                 Assert-ZstdRelationGate ([IO.Path]::GetExtension($path) -in @('.lib','.exp','.dll','.pdb','.manifest','.rsp') -and
                     ($external.Count -lt 8192 -or $external.Contains($path))) '_ZSTD_TRACKING_LINK_INPUT'
                 $null=$external.Add($path)
@@ -1135,7 +1181,7 @@ function Get-ZstdBuildTrackingReceipt([string]$Repo,[string]$Build,$Context,$Exp
     $compileWrite=Test-ZstdCompileTracking $tracking.groups['CL.write'] $Expected $false $true $Repo $fresh
     $resourceRead=Test-ZstdCompileTracking $tracking.groups['rc.read'] $Expected $true $false $Repo $fresh
     $resourceWrite=Test-ZstdCompileTracking $tracking.groups['rc.write'] $Expected $true $true $Repo $fresh
-    $linkRead=Test-ZstdLinkTracking $tracking.groups['link.read'] $Expected $Build $false
+    $linkRead=Test-ZstdLinkTracking $tracking.groups['link.read'] $Expected $Build $false $true
     $linkWrite=Test-ZstdLinkTracking $tracking.groups['link.write'] $Expected $Build $true
     $built=Get-ZstdObjectReceipt $Expected
     $dll=Read-ZstdFixedRole (Join-Path $Build 'Release\libzstd.dll') 33554432L
@@ -1396,6 +1442,33 @@ function Test-ZstdSyntheticRelation {
     $bad=Copy-ZstdSyntheticValue $linkInput
     $bad[0].rows=@('C:\fixture\stock\unexpected.obj')
     Assert-ZstdSyntheticRefusal {Test-ZstdLinkTracking $bad $expected $build $false} '_ZSTD_TRACKING_LINK_INPUT'
+    # Diagnostic mirror only; no tracked path is opened or admitted.
+    $linkInputCases=@(
+        ,@('.lib',0,$false,$false,$false,$false,'LIB',0,0,0)
+        ,@('.EXP',8191,$false,$true,$false,$false,'EXP',0,1,0)
+        ,@('.dll',0,$false,$true,$true,$false,'DLL',0,3,0)
+        ,@('.pdb',8192,$true,$true,$false,$true,'PDB',0,5,0)
+        ,@('.manifest',8191,$false,$true,$true,$true,'MANIFEST',0,7,0)
+        ,@('.rsp',0,$false,$false,$false,$false,'RSP',0,0,0)
+        ,@('.LIB',8192,$true,$true,$false,$false,'LIB',0,1,0)
+        ,@('.obj',0,$false,$true,$false,$true,'OBJ',1,5,1)
+        ,@('.res',8191,$true,$true,$false,$true,'RES',1,5,1)
+        ,@('.def',0,$false,$true,$false,$false,'DEF',1,1,0)
+        ,@('',0,$false,$false,$false,$false,'NOEXT',1,0,0)
+        ,@('.unknown',0,$false,$false,$false,$false,'OTHER',1,0,0)
+        ,@('.lib',8192,$false,$false,$false,$false,'LIB',2,0,0)
+        ,@('.OBJ',8192,$false,$false,$false,$false,'OBJ',3,0,1)
+    )
+    $linkInputClear=0;$linkInputHeld=0
+    foreach ($case in $linkInputCases) {
+        $code=Get-ZstdLinkInputCode $case[0] $case[1] $case[2] $case[3] $case[4] $case[5]
+        Assert-ZstdRelationGate ($code.extension -ceq $case[6] -and $code.mask -eq $case[7] -and
+            $code.region -eq $case[8] -and $code.objectLike -eq $case[9]) '_ZSTD_TRACKING_LINK_INPUT_PURE'
+        if ($code.mask -eq 0) {++$linkInputClear} else {++$linkInputHeld}
+    }
+    Assert-ZstdRelationGate ($linkInputClear -eq 7 -and $linkInputHeld -eq 7) '_ZSTD_TRACKING_LINK_INPUT_PURE'
+    Write-Information -InformationAction Continue -MessageData (
+        'FLITZ_STORE_CLASSIC_ZSTD_LINK_INPUT_DIAGNOSTIC_PURE clear=7 held=7 body_relay=0 process=0')
     # Four File API compile relation refusals.
     $broken=Copy-ZstdSyntheticValue $target
     $broken.sources[1].path=$broken.sources[0].path

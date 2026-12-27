@@ -1412,3 +1412,7 @@ source, dependency metadata, historical grants and independently applicable
 terms remain unchanged. This source preparation does not establish title or
 third-party commercial distribution rights, qualify a runtime or browser,
 authorize wheel redistribution, or activate the 0.9.7 dependency lock.
+
+### Private Semgrep candidate wheel observation source
+
+Only newly authored, copyrightable first-party expression in the bounded private wheel-observation addition to `.github/workflows/security-code-scanning.yml` is subject to the Flitz Non-Commercial Source License, and only to the extent its copyright is owned by Flitz. Existing historical grants and contributor rights remain unchanged. Third-party wheel contents, publisher metadata, dependency lock facts, license texts and notices are not relicensed by this entry. This source qualification grants no commercial title, patent clearance, vendor redistribution permission, Store admission, or authority to install or activate a dependency.
