@@ -2,7 +2,7 @@
 # Parent zero is dormant. A separately reviewed exact event must rebind the actual main parent.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$ExpectedParent = '604961846b8fc2078bca646320d41be40e4c576d'
+$ExpectedParent = '0000000000000000000000000000000000000000'
 
 $ClassicPhysicalSourceRoles = @(
     ,@('resources/licenses/store-candidate-license-notices.json',1715L,'258546f114cdab3edc3a1bbf9cc212514dad60d6f366e76debf59b8d2987fbbf')
@@ -796,8 +796,8 @@ function Get-CanonicalClassicSource([string]$Path,[string]$Role) {
             canonicalBytes=36392;canonicalSha='c08f20c91230d1fc065cb715718e87264fb175056036e343af690e8f94613716'}
     } elseif ($Role -ceq 'zstd') {
         [ordered]@{path='tools/native_qualification/original_store_classic_zstd_source_receipt.ps1'
-            rawBytes=91103;rawSha='0a539bb85557cd3cbd838d6546fb0c0fe9463681c75f3521517a4cd06f37075f'
-            canonicalBytes=89724;canonicalSha='478cbad332e2585e5f3c9ee298085d109b36905d0c1f671c44be6e60ecada329'}
+            rawBytes=96451;rawSha='601e71eca7c00d1684552c6697f3d523adf97d5277142d8c2aaac6d8f172703f'
+            canonicalBytes=94972;canonicalSha='a4f70cf261f104ad621254790575d83d2b0ca2f2571d2a09c90b20f7d25ac08a'}
     } else { throw 'CLASSIC_SOURCE_ROLE' }
     $fixed=Get-FullPath $Path
     Assert-MetadataGate (Test-StockPath $fixed (Join-Path $Repo $pin.path))
@@ -842,7 +842,8 @@ function Get-CanonicalClassicSource([string]$Path,[string]$Role) {
                     'Get-ZstdExpectedSourceSet', 'Get-ZstdProjectSourceReceipt', 'Get-ZstdOwnedDirectoryReceipt',
                     'Test-ZstdSourceRoster', 'Get-ZstdNoticePresenceCode', 'Test-ZstdRemovedNoticeAbsence',
                     'Test-ZstdNoticePresence', 'Get-ZstdPatchedSourceReceipt',
-                    'Get-ZstdGraphCompileReceipt', 'Read-ZstdTrackingText', 'Convert-ZstdTrackingGroup',
+                    'Get-ZstdGraphCompileReceipt', 'Read-ZstdTrackingText', 'Get-ZstdTrackingPathCode',
+                    'Write-ZstdTrackingPathHold', 'Convert-ZstdTrackingGroup',
                     'Get-ZstdTargetTracking', 'Get-ZstdExpectedObjectRow', 'Get-ZstdTargetProject',
                     'Test-ZstdWithinPath', 'Test-ZstdCompileTracking', 'Test-ZstdLinkTracking',
                     'Get-ZstdObjectReceipt', 'Get-ZstdEvidenceDigest', 'Get-ZstdBuildTrackingReceipt',
@@ -850,7 +851,7 @@ function Get-CanonicalClassicSource([string]$Path,[string]$Role) {
                 )
                 $declared=@($program.EndBlock.Statements)
                 Assert-MetadataGate ($null -eq $program.BeginBlock -and $null -eq $program.ProcessBlock -and
-                    $null -eq $program.DynamicParamBlock -and $declared.Count -eq $expected.Count -and $expected.Count -eq 26)
+                    $null -eq $program.DynamicParamBlock -and $declared.Count -eq $expected.Count -and $expected.Count -eq 28)
                 for ($i=0; $i -lt $expected.Count; ++$i) {
                     Assert-MetadataGate ($declared[$i] -is [Management.Automation.Language.FunctionDefinitionAst] -and
                         $declared[$i].Name -ceq $expected[$i])
