@@ -2,7 +2,7 @@
 # Dormant source: parent must be rebound to the actual exact Stage A source commit.
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$ExpectedParent = '87e5fea63ddf087d9909d659e0fc9dbdb2a09141'
+$ExpectedParent = '553e41b5c38eba0afa6b8b25e58cd6453b2217dd'
 $stageAActorOutcome = 255
 $StockRoles = @(
     ,@('CMAKE','C:\Program Files\CMake\bin\cmake.exe',14083144L,'c89a6846728928b703cf93db6028965087b1671e308ebaf3bc267cb6da7ef9f7')
@@ -40,13 +40,13 @@ function Full([string]$Path) {
     Assert-Gate (![string]::IsNullOrWhiteSpace($Path) -and $Path.Length -le 1024)
     return [IO.Path]::GetFullPath($Path)
 }
-function Equal-Path([string]$A, [string]$B) {
+function Test-ExactPath([string]$A, [string]$B) {
     return [string]::Equals((Full $A), (Full $B), [StringComparison]::OrdinalIgnoreCase)
 }
 function Ordinary([string]$Path, [bool]$Directory) {
     $fullPath = Full $Path
     $item = Get-Item -LiteralPath $fullPath -Force
-    Assert-Gate ((Equal-Path $item.FullName $fullPath) -and
+    Assert-Gate ((Test-ExactPath $item.FullName $fullPath) -and
         [bool]$item.PSIsContainer -eq $Directory -and
         (([uint32]$item.Attributes -band 0x455e40) -eq 0))
     $parentPath = [IO.Path]::GetDirectoryName($fullPath)
@@ -55,7 +55,7 @@ function Ordinary([string]$Path, [bool]$Directory) {
         Assert-Gate (++$depth -le 32)
         $parentItem = Get-Item -LiteralPath $parentPath -Force
         Assert-Gate ($parentItem.PSIsContainer -and
-            (Equal-Path $parentItem.FullName $parentPath) -and
+            (Test-ExactPath $parentItem.FullName $parentPath) -and
             (([uint32]$parentItem.Attributes -band 0x455e40) -eq 0))
         $next = [IO.Path]::GetDirectoryName($parentPath)
         Assert-Gate ($next -cne $parentPath)
@@ -107,7 +107,7 @@ function Read-Role([string]$Path, [long]$Cap, [bool]$WantText = $false) {
     Assert-Gate ((Mark (Ordinary $Path $false)) -ceq $markBefore)
     return $result
 }
-function Observe-Pins($Roles, [bool]$Stock) {
+function Get-RolePinReceipt($Roles, [bool]$Stock) {
     $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     $result = [Collections.Generic.List[object]]::new()
     foreach ($role in $Roles) {
@@ -120,7 +120,7 @@ function Observe-Pins($Roles, [bool]$Stock) {
     }
     return ($result.ToArray() | ConvertTo-Json -Depth 4 -Compress)
 }
-function Check-Checkout {
+function Test-Checkout {
     $git = (Ordinary 'C:\Program Files\Git\bin\git.exe' $false).FullName
     $headNow = @(& $git rev-parse --verify HEAD)
     Assert-Gate ($LASTEXITCODE -eq 0 -and $headNow.Count -eq 1 -and $headNow[0] -ceq $env:EXPECTED_MAIN)
@@ -181,7 +181,7 @@ function Read-Graph([string]$Build) {
     $idx = Read-Json $index[0].Name
     Assert-Gate ($idx.cmake.version.string -ceq '4.5.0' -and
         $idx.cmake.generator.name -ceq 'Visual Studio 18 2026' -and $idx.cmake.generator.multiConfig -eq $true -and
-        (Equal-Path $idx.cmake.paths.cmake $StockRoles[0][1]))
+        (Test-ExactPath $idx.cmake.paths.cmake $StockRoles[0][1]))
     $replies = @('codemodel-v2','cache-v2','toolchains-v1','cmakeFiles-v1')
     $objects = [ordered]@{}
     foreach ($kind in $replies) {
@@ -193,7 +193,7 @@ function Read-Graph([string]$Build) {
         $objects[$kind] = $obj
     }
     $code = $objects['codemodel-v2']
-    Assert-Gate ((Equal-Path $code.paths.source $Repo) -and (Equal-Path $code.paths.build $Build))
+    Assert-Gate ((Test-ExactPath $code.paths.source $Repo) -and (Test-ExactPath $code.paths.build $Build))
     $config = @($code.configurations | Where-Object { $_.name -ceq 'Release' })
     Assert-Gate ($config.Count -eq 1 -and $config[0].targets.Count -gt 3 -and $config[0].targets.Count -le 256)
     $targets = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
@@ -288,7 +288,7 @@ function Read-Graph([string]$Build) {
     foreach ($language in @('C','CXX')) {
         $tools = @($toolchains | Where-Object { $_.language -ceq $language })
         Assert-Gate ($tools.Count -eq 1 -and $tools[0].compiler.id -ceq 'MSVC' -and
-            (Equal-Path $tools[0].compiler.path $StockRoles[3][1]))
+            (Test-ExactPath $tools[0].compiler.path $StockRoles[3][1]))
     }
     $pins = @($read.Keys | Sort-Object -CaseSensitive | ForEach-Object {
         [ordered]@{ leaf = $_; bytes = $read[$_].bytes; sha256 = $read[$_].sha256; mark = $read[$_].mark }
@@ -360,7 +360,7 @@ function Read-PeRole([string]$Path, [bool]$Dll) {
     Assert-Gate ($after.bytes -eq $obs.bytes -and $after.sha256 -ceq $obs.sha256 -and $after.mark -ceq $obs.mark)
     return $obs
 }
-function Observe-Binaries([string]$Build) {
+function Get-BinaryReceipt([string]$Build) {
     $release = Join-Path $Build 'Release'
     $null = Ordinary $release $true
     $result = [ordered]@{}
@@ -386,11 +386,11 @@ try {
         $env:ImageVersion -ceq '20261213.340.1' -and [Environment]::OSVersion.Version.Build -eq 26100 -and
         $PSVersionTable.PSEdition -ceq 'Core' -and $PSVersionTable.PSVersion.ToString() -ceq '7.6.11')
     $Repo = (Ordinary (Get-Location).Path $true).FullName
-    Assert-Gate (Equal-Path $Repo $env:GITHUB_WORKSPACE)
-    Check-Checkout
+    Assert-Gate (Test-ExactPath $Repo $env:GITHUB_WORKSPACE)
+    Test-Checkout
     $Phase = 'stock'
-    $stockBefore = Observe-Pins $StockRoles $true
-    $sourceBefore = Observe-Pins $SourceRoles $false
+    $stockBefore = Get-RolePinReceipt $StockRoles $true
+    $sourceBefore = Get-RolePinReceipt $SourceRoles $false
     Assert-Gate ($StockRoles.Count -eq 10 -and $SourceRoles.Count -eq 14)
     $Phase = 'private-root'
     $temp = (Ordinary $env:RUNNER_TEMP $true).FullName
@@ -422,9 +422,9 @@ try {
         '-DCMAKE_VS_NUGET_PACKAGE_RESTORE=OFF','-DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF',
         '-DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=OFF','-DFETCHCONTENT_FULLY_DISCONNECTED=ON')
     $configureResult = Invoke-Owned $cmake $configure
-    Check-Checkout
-    Assert-Gate ((Observe-Pins $StockRoles $true) -ceq $stockBefore -and
-        (Observe-Pins $SourceRoles $false) -ceq $sourceBefore)
+    Test-Checkout
+    Assert-Gate ((Get-RolePinReceipt $StockRoles $true) -ceq $stockBefore -and
+        (Get-RolePinReceipt $SourceRoles $false) -ceq $sourceBefore)
     $Phase = 'graph'
     $graph = Read-Graph $Build
     Assert-Generated $Build
@@ -432,26 +432,26 @@ try {
     $buildArgs = @('--build',$Build,'--config','Release','--target','flitzzip_cli','FlitzZip',
         'flitzzip_wim_store_candidate_tests','--parallel','2','--resolve-package-references=off')
     $buildResult = Invoke-Owned $cmake $buildArgs
-    Check-Checkout
-    Assert-Gate ((Observe-Pins $StockRoles $true) -ceq $stockBefore -and
-        (Observe-Pins $SourceRoles $false) -ceq $sourceBefore)
+    Test-Checkout
+    Assert-Gate ((Get-RolePinReceipt $StockRoles $true) -ceq $stockBefore -and
+        (Get-RolePinReceipt $SourceRoles $false) -ceq $sourceBefore)
     Assert-Generated $Build
     $graphAfter = Read-Graph $Build
     Assert-Gate (($graphAfter | ConvertTo-Json -Compress) -ceq ($graph | ConvertTo-Json -Compress))
     $Phase = 'binaries'
-    $binaries = Observe-Binaries $Build
+    $binaries = Get-BinaryReceipt $Build
     $Phase = 'fixture'
     $fixture = Join-Path (Join-Path $Build 'Release') 'flitzzip_wim_store_candidate_tests.exe'
     $fixtureResult = Invoke-Owned -File $fixture -Argv ([string[]]@()) -Fixture $true
     $marker = 'FLITZ_WIM_STORE_CANDIDATE_DISABLED ordinary=4 explicit=48 route=4 magic=3 inspection=6 callbacks=0 output=NO legacy_module=ABSENT retail=UNASSESSED'
     Assert-Gate ($fixtureResult.lines -eq 1 -and $fixtureResult.fixture.Count -eq 1 -and $fixtureResult.fixture[0] -ceq $marker)
     $Phase = 'repeat'
-    Check-Checkout
-    Assert-Gate ((Observe-Pins $StockRoles $true) -ceq $stockBefore -and
-        (Observe-Pins $SourceRoles $false) -ceq $sourceBefore)
+    Test-Checkout
+    Assert-Gate ((Get-RolePinReceipt $StockRoles $true) -ceq $stockBefore -and
+        (Get-RolePinReceipt $SourceRoles $false) -ceq $sourceBefore)
     Assert-Generated $Build
     Assert-Gate (((Read-Graph $Build) | ConvertTo-Json -Compress) -ceq ($graph | ConvertTo-Json -Compress) -and
-        ((Observe-Binaries $Build) | ConvertTo-Json -Depth 4 -Compress) -ceq
+        ((Get-BinaryReceipt $Build) | ConvertTo-Json -Depth 4 -Compress) -ceq
         ($binaries | ConvertTo-Json -Depth 4 -Compress))
     $receipt = [ordered]@{
         state = 'OBSERVED_ORIGINAL_STORE_STAGE_A_GRAPH_AND_SYNTHETIC_FIXTURE'
@@ -464,6 +464,7 @@ try {
         nativeFileIdentity = 'UNASSESSED'; effectiveAcl = 'UNASSESSED'; sac = 'UNASSESSED'
         store = 'UNASSESSED'; install = $false; package = $false; sign = $false; submit = $false
     }
+    Assert-Gate ($stageAActorOutcome -eq 255)
     Write-Output ('FLITZ_STORE_STAGE_A_HOSTED_GRAPH ' + ($receipt | ConvertTo-Json -Depth 6 -Compress))
     $stageAActorOutcome = 0
 } catch {
@@ -472,5 +473,5 @@ try {
     $label = if ($Phase -cin $known) { $Phase } else { 'unknown' }
     Write-Output ('FLITZ_STORE_STAGE_A_HOSTED_GRAPH ' + (@{ state = 'HOLD'; phase = $label
         install = $false; package = $false; sign = $false; submit = $false } | ConvertTo-Json -Compress))
-    exit 78
+    exit $stageAActorOutcome
 }
