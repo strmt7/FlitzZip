@@ -381,8 +381,8 @@ jobs:
             import types
 
 
-            CORE_BYTES = 10821
-            CORE_SHA = "a701527ca1889ec791ffaa15ba43168df95e1fbb0d5381c8e57bdd7a01bc3800"
+            CORE_BYTES = 10820
+            CORE_SHA = "4378b2c32c9e9e81b48e6075b31c08c68a728843bac5e3e17ca63340a5cda558"
             # Exact canonical stock rows from the independently measured stock-only event.
             STOCK_ROWS_SHA = "30a40306b672d2cccfb927f1669500d8fc471ab8bfbcde8114168a9483f55a61"
             PROFILE_BYTES = 11735
@@ -1084,7 +1084,6 @@ jobs:
                     at += n + 1
                 need(at == len(raw), "BATCH_TRAILING")
                 return result
-
 
 
             def parse_commit(fmt, oid, raw):
