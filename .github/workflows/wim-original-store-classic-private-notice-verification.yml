@@ -1,0 +1,433 @@
+name: FlitzZip classic private payload notice source verification
+
+# Verify retained notice source only; do not invoke the physical actor or product.
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/wim-original-store-classic-private-notice-verification.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: original-store-classic-private-notice-verification-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify-private-classic-notice-source:
+    name: Verify the exact private classic notice source union
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'strmt7/FlitzZip' &&
+      toJSON(github.event.repository.private) == 'false' &&
+      github.event.before == 'ce42736debeb6b4b88d0ec0bcde727569288726a' &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      toJSON(github.event.created) == 'false' &&
+      toJSON(github.event.deleted) == 'false' &&
+      toJSON(github.event.forced) == 'false' &&
+      github.event.after == github.sha &&
+      github.run_attempt == '1' &&
+      github.workflow_sha == github.sha
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env:
+      COHORT_EVENT_BEFORE: ${{ github.event.before }}
+      COHORT_EVENT_AFTER: ${{ github.event.after }}
+      COHORT_EVENT_CREATED: ${{ toJSON(github.event.created) }}
+      COHORT_EVENT_DELETED: ${{ toJSON(github.event.deleted) }}
+      COHORT_EVENT_FORCED: ${{ toJSON(github.event.forced) }}
+      COHORT_EVENT_PUBLIC: ${{ toJSON(github.event.repository.private) == 'false' }}
+      COHORT_EVENT_SHA: ${{ github.sha }}
+    steps:
+      # Intentional immutable source checkpoint, not a product build. Root
+      # joins its exact cohort and tool-role blobs to current main before rearm.
+      - name: Checkout exact complete source cohort checkpoint
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 'ce42736debeb6b4b88d0ec0bcde727569288726a'
+          fetch-depth: 0
+          persist-credentials: false
+          lfs: false
+          submodules: false
+      - name: Verify fixed checkpoint and retained ordinary lint source lock
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:COHORT_EVENT_BEFORE -cne 'ce42736debeb6b4b88d0ec0bcde727569288726a' -or
+              $env:GITHUB_REPOSITORY -cne 'strmt7/FlitzZip' -or
+              $env:GITHUB_EVENT_NAME -cne 'push' -or $env:GITHUB_REF -cne 'refs/heads/main' -or
+              $env:GITHUB_WORKFLOW_REF -cne 'strmt7/FlitzZip/.github/workflows/wim-original-store-classic-private-notice-verification.yml@refs/heads/main' -or
+              $env:GITHUB_WORKFLOW_SHA -cne $env:COHORT_EVENT_SHA -or $env:GITHUB_SHA -cne $env:COHORT_EVENT_SHA -or
+              $env:COHORT_EVENT_SHA -cnotmatch '\A[0-9a-f]{40}\z' -or
+              $env:COHORT_EVENT_AFTER -cne $env:COHORT_EVENT_SHA -or $env:COHORT_EVENT_PUBLIC -cne 'true' -or
+              $env:COHORT_EVENT_CREATED -cne 'false' -or $env:COHORT_EVENT_DELETED -cne 'false' -or
+              $env:COHORT_EVENT_FORCED -cne 'false' -or $env:GITHUB_RUN_ATTEMPT -cne '1' -or
+              $env:GITHUB_ACTOR -cne 'strmt7' -or $env:GITHUB_TRIGGERING_ACTOR -cne 'strmt7' -or
+              $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_OS -cne 'Windows' -or
+              $env:RUNNER_ARCH -cne 'X64' -or $env:ImageOS -cne 'win22' -or $env:ImageVersion -cne '20261213.394.1') {
+              $mask=0
+              if ($env:COHORT_EVENT_BEFORE -cne 'ce42736debeb6b4b88d0ec0bcde727569288726a' -or
+                  $env:GITHUB_SHA -cne $env:COHORT_EVENT_SHA -or
+                  $env:COHORT_EVENT_SHA -cnotmatch '\A[0-9a-f]{40}\z' -or $env:COHORT_EVENT_AFTER -cne $env:COHORT_EVENT_SHA) { $mask=$mask -bor 1 }
+              if ($env:GITHUB_REPOSITORY -cne 'strmt7/FlitzZip' -or
+                  $env:GITHUB_EVENT_NAME -cne 'push' -or $env:GITHUB_REF -cne 'refs/heads/main') { $mask=$mask -bor 2 }
+              if ($env:GITHUB_WORKFLOW_REF -cne 'strmt7/FlitzZip/.github/workflows/wim-original-store-classic-private-notice-verification.yml@refs/heads/main' -or
+                  $env:GITHUB_WORKFLOW_SHA -cne $env:COHORT_EVENT_SHA) { $mask=$mask -bor 4 }
+              if ($env:COHORT_EVENT_PUBLIC -cne 'true' -or $env:COHORT_EVENT_CREATED -cne 'false' -or
+                  $env:COHORT_EVENT_DELETED -cne 'false' -or $env:COHORT_EVENT_FORCED -cne 'false') { $mask=$mask -bor 8 }
+              if ($env:GITHUB_RUN_ATTEMPT -cne '1' -or $env:GITHUB_ACTOR -cne 'strmt7' -or
+                  $env:GITHUB_TRIGGERING_ACTOR -cne 'strmt7') { $mask=$mask -bor 16 }
+              if ($env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_OS -cne 'Windows' -or
+                  $env:RUNNER_ARCH -cne 'X64') { $mask=$mask -bor 32 }
+              if ($env:ImageOS -cne 'win22' -or $env:ImageVersion -cne '20261213.394.1') { $mask=$mask -bor 64 }
+              Write-Output ('FLITZ_CLASSIC_COHORT_LINT_EVENT_HOLD mask={0}' -f $mask)
+              throw 'HOLD: classic cohort lint event.'
+          }
+          $head = @(git rev-parse --verify HEAD)
+          if ($LASTEXITCODE -ne 0 -or $head.Count -ne 1 -or $head[0] -cne 'ce42736debeb6b4b88d0ec0bcde727569288726a') {
+              throw 'HOLD: classic cohort lint target.'
+          }
+          $lock = Get-Item -LiteralPath '.github/requirements/requirements-lint-windows.txt' -Force
+          if ($lock -isnot [IO.FileInfo] -or $lock.Length -ne 33779 -or
+              (([uint32]$lock.Attributes -band 0x455e50) -ne 0) -or
+              (Get-FileHash -LiteralPath $lock.FullName -Algorithm SHA256).Hash.ToLowerInvariant() -cne
+              'ec828b83e1cfc776a10a9f93274bae886766ef8514dd4d846c44c1a8c933b959') {
+              throw 'HOLD: classic cohort lint lock.'
+          }
+      - name: Select the measured contract-test Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13.17'
+      - name: Verify the full notice inventory and standalone source verifier
+        shell: pwsh
+        env:
+          PY_PYTHON3: '3.13'
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = '4a4268b15211e0eba5aaf6ca1369aa1bd74d540b'
+          $target = 'ce42736debeb6b4b88d0ec0bcde727569288726a'
+          $targetTree = 'dff8946421d44b80ebf69277277ebc926a5207d1'
+          $rangeHead = '3e69c725c6e5ae2d64592bb30a480c966a744980'
+          $noticeBase = 'd23c00954d61a0dbf063ac0021a5f981f6132c2a'
+          $noticeHead = '39a3fc30749f2fc37c34cfadcaddc95dc2fbcfe1'
+          $selectorOld = @(
+              'resources/store/original-store-classic-candidate-payload-plan.json',
+              'tools/ci/flitzzip_original_store_classic_private_payload.py',
+              'resources/store/original-store-classic-candidate-cli.md',
+              'resources/store/original-store-classic-candidate-archive-format-support.md',
+              'tools/ci/flitzzip_original_store_classic_materialize.py',
+              'tools/ci/test_flitzzip_original_store_classic_materialize.py',
+              'tools/ci/test_flitzzip_original_store_classic_private_payload.py',
+              'tools/ci/flitzzip_original_store_stage_b_materialize.py',
+              'tools/ci/test_flitzzip_original_store_stage_b_windows_views.py',
+              'tools/native_qualification/original_store_classic_graph_core.ps1',
+              'tools/native_qualification/observe_original_store_classic_private_payload.ps1',
+              '.github/workflows/wim-original-store-classic-private-payload.yml',
+              'LICENSING.md'
+          )
+          $selectorNotice = @(
+              'third_party/lz4/COMPONENT-NOTICES.txt',
+              'third_party/zstd/COMPONENT-NOTICES-1.txt',
+              'third_party/zstd/COMPONENT-NOTICES-2.txt',
+              'resources/licenses/license-notices.json',
+              'resources/licenses/store-candidate-license-notices.json',
+              'third_party/zstd/COMPONENT-NOTICES-SOURCES.json',
+              'tools/verify_license_notices.ps1',
+              'tools/test_license_inventory.py',
+              'tools/flitzzip_msix.py',
+              'tools/test_flitzzip_msix.py',
+              'docs/third-party.md',
+              'third_party/zstd/README.FLITZZIP.md',
+              'resources/store/original-store-candidate-payload-plan.json',
+              'resources/store/original-store-classic-candidate-payload-plan.json',
+              'tools/ci/flitzzip_original_store_stage_b.py',
+              'tools/ci/flitzzip_original_store_stage_b_materialize.py',
+              'tools/ci/flitzzip_original_store_classic_private_payload.py',
+              'tools/ci/test_flitzzip_original_store_stage_b.py',
+              'tools/ci/test_flitzzip_original_store_stage_b_materialize.py',
+              'tools/ci/test_flitzzip_original_store_classic_private_payload.py',
+              'tools/ci/test_flitzzip_original_store_classic_materialize.py',
+              'tools/native_qualification/original_store_classic_graph_core.ps1',
+              'tools/native_qualification/observe_original_store_classic_private_payload.ps1',
+              '.github/workflows/wim-original-store-classic-private-payload.yml',
+              'LICENSING.md'
+          )
+          $cohortRoles = @(
+              ,@('resources/store/original-store-classic-candidate-payload-plan.json',4429L,'7f523231be0041a0f23533e07c2f0bcec7cf5bb2b503a3af15553216c5fd4660')
+              ,@('tools/ci/flitzzip_original_store_classic_private_payload.py',8795L,'5a288325e8aca06d330d208c00ee3c87318234fe348b134eb9dae01327be4bf8')
+              ,@('resources/store/original-store-classic-candidate-cli.md',2128L,'8114112ceeb951bf1ddb126c96a62dd3cfb3d854084e5f7cdff9212fbff338da')
+              ,@('resources/store/original-store-classic-candidate-archive-format-support.md',1832L,'cef0d1b7954ce87185cec7933a74288a643e098e219336153f17863c03feb3e1')
+              ,@('tools/ci/flitzzip_original_store_classic_materialize.py',9184L,'eb948ee1b66c40fa987e0bb8e0c479af0a4b82a177d2a1fc3279922b23cf417b')
+              ,@('tools/ci/test_flitzzip_original_store_classic_materialize.py',10186L,'7641c7daebf52a41728afe8b12386a1c3249c3e1ca3d05b2baeee6b4ee84e9f7')
+              ,@('tools/ci/test_flitzzip_original_store_classic_private_payload.py',7872L,'032b66da5d7f2bdfe885232249ee7e4dc39ab0c7cbb52409102871d4b7239376')
+              ,@('tools/ci/flitzzip_original_store_stage_b_materialize.py',21169L,'8304923f597d4ff17ba80138f934b7a767034b95e7ef83ecd4078a3509f03a8d')
+              ,@('tools/ci/test_flitzzip_original_store_stage_b_windows_views.py',6676L,'cbad1f19abb479249cca4a15c4ca4dfdc5672b74d06cf894cbab70f19c1ece48')
+              ,@('tools/native_qualification/original_store_classic_graph_core.ps1',34915L,'346fe98364aa77d936213cd94e8d47b97ba40c7b1959d780823ada03b9aa64b5')
+              ,@('tools/native_qualification/observe_original_store_classic_private_payload.ps1',81962L,'19bec9d7a023c173cac18868631abbf63527d9515b60c29a3534e497ad2fe423')
+              ,@('.github/workflows/wim-original-store-classic-private-payload.yml',14365L,'6858ad06dbb0c94c0db2b94b388369f7072b87c42e86ef34e6ef2b3fe2d544fe')
+              ,@('LICENSING.md',140427L,'ca0777f5893ca400fceebfb2521f8e8723382617de4ef26039a1b365a0cc20b7')
+              ,@('third_party/lz4/COMPONENT-NOTICES.txt',3997L,'694846f3053289bd6c3e864246f0610e6da3dc380d0d8466aac91012422dd442')
+              ,@('third_party/zstd/COMPONENT-NOTICES-1.txt',41868L,'36471a7d64ddd9b991f5499325d7a12630f1fc2edf668af622a888781ce3d53b')
+              ,@('third_party/zstd/COMPONENT-NOTICES-2.txt',41723L,'e60bd1bbc2bc1d556d3da836f1e6119ca3fd3d24a51f7425ede0d1f1fa2e3e4f')
+              ,@('resources/licenses/license-notices.json',2264L,'be770750786f161cb08d4b7f8ac5ca2c2b65e81c3cb01d2db6f931c7da1d0d8e')
+              ,@('resources/licenses/store-candidate-license-notices.json',1715L,'258546f114cdab3edc3a1bbf9cc212514dad60d6f366e76debf59b8d2987fbbf')
+              ,@('third_party/zstd/COMPONENT-NOTICES-SOURCES.json',37551L,'9e776ec79ba614203485bec0aa8fda0fd2fb981e0f2fd5d029e1a8c2b1d537fb')
+              ,@('tools/verify_license_notices.ps1',11425L,'ce1a2acb4176dcb76e009de47a8987943498600659a1e0588a556264ccd9d1cd')
+              ,@('tools/test_license_inventory.py',24369L,'d57ad564b54cbce9e977f0171d09944753b08eef88335b79cb37429464e42c00')
+              ,@('tools/flitzzip_msix.py',54137L,'378d264c6bc17373636bd28dfa3116774dac23232af03bbd16cdb698e5cecf56')
+              ,@('tools/test_flitzzip_msix.py',54214L,'28c8fd4f5c7807adaed5abe0a71352fe326a69d07b2d00c4891d40569a1fc26c')
+              ,@('docs/third-party.md',16215L,'f2420942b666e9db73ce526b377817ed3f4efa7565e42a01c288176d97d79494')
+              ,@('third_party/zstd/README.FLITZZIP.md',7432L,'397a99449ffacd26da600389ebd566bbf6c592c06c6556e32a80a3e78c97a44e')
+              ,@('resources/store/original-store-candidate-payload-plan.json',3599L,'e788613b48afe9a0bc0f29ab69015f7fd50572f191d514fef62fe27a7564b734')
+              ,@('tools/ci/flitzzip_original_store_stage_b.py',18997L,'51d8d985794e897aebdb8b55f5989a27975ff2bbdd71348e160422c651707b8c')
+              ,@('tools/ci/test_flitzzip_original_store_stage_b.py',11530L,'44e42336a99d6948b60d02edc079a3ad37ffc49be68a7acacb4a4ed59f59f054')
+              ,@('tools/ci/test_flitzzip_original_store_stage_b_materialize.py',6839L,'8f9e0ad9d5389c946cedf711f8d091303b67230c9d3008a20a4a439120590323')
+          )
+          $toolRoles = @(
+              ,@('.github/workflows/lint.yml',3387L,'abed328ee1e147297a951d2e257c88ce76e81a1dbe19a194af5ba73e406a77d3')
+              ,@('.github/requirements/requirements-lint-windows.txt',33779L,'ec828b83e1cfc776a10a9f93274bae886766ef8514dd4d846c44c1a8c933b959')
+              ,@('tools/lint.ps1',12553L,'2182f4fbc244d71cb519e96eaccda0d66c13816ef6aab1810434208fc6b1fed1')
+              ,@('.gitattributes',1595L,'39c51c879a33ed5345fe86aa50e63fbdcbd1c7bc753f38f0afd25a671ada9a90')
+              ,@('.ruff.toml',142L,'7c947add46778d0c4a59ad1c03f1b0aacd63cc25bbb1344442744cc072fc686a')
+              ,@('tools/readme_cover_policy.ps1',9919L,'69cbfcee51ebf8632d9bdbf8a32e4afbc1363e54d98df83ee3638f9c67325d4a')
+              ,@('.yamllint',213L,'a657d265b3da42abf1aa31d55eefed4eaac993c8bd38dc47b707fb5e3c3f4dcc')
+              ,@('.pymarkdown.json',248L,'62935b468e7eaac2890537fab7ca8f9f2458151399c498a94dd833465de0636d')
+              ,@('README.md',9954L,'252f3f743a319055db9d6bf68e47bb5db67a275341d3fa24f7ce1717a0fb9432')
+              ,@('docs/brand/flitzzip-cover-light.svg',3533L,'b96cfc6fccb32c1b8a3eab2ae70985b70c4248efca9caaa6c2d284f4548bcac6')
+              ,@('docs/brand/flitzzip-cover-dark.svg',3585L,'17d3d9e172d80edbc69cc7a83224df274fbdb3716a4a7a2494a2335c664da59a')
+          )
+          $noticeProofRoles = @(
+              ,@('.github/workflows/component-contracts.yml',8446L,'b7516926405a91c17e9b8a731e2b0e62ed1c60216f128d8de39b413bafa11807')
+              ,@('LICENSES/AGPL-3.0-historical-root.txt',34495L,'30e03737a2ee94f4af2303fbf90aae55a93a026b7046b9aa5702d537227e9237')
+              ,@('LICENSES/AGPL-3.0.txt',34523L,'8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef')
+              ,@('cmake/ZstdLibrary.cmake',1994L,'a581966abe676118506be1af0e2f6e5a87e0e9a93bcdbc4f68352b89fb2df5dc')
+              ,@('docs/licenses/Caveman-MIT.txt',1447L,'f0abc56b6f49ab2e285bb6e6723f028abb7ebd4fe0e242bbdc2b4dded0ace8b9')
+              ,@('docs/licenses/Caveman-licensing-scope.md',5555L,'40e82e1afe000f110e37de76229be158e1c8def078e35f855a453c068666e19d')
+              ,@('docs/licenses/CocoIndex-Code-0.2.42.txt',11343L,'5e8c0ba20456f84943cba547175e212962117b43ad1b20c877aa983429eb256c')
+              ,@('docs/licenses/Crawl4AI-0.9.5.txt',9998L,'193fe32704bee15cd74f5153e569cdf830e26445e19798a55daee32da40758aa')
+              ,@('docs/licenses/NLTK-3.10.4.txt',11358L,'cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30')
+              ,@('docs/licenses/development-notices.json',2096L,'9ed7a1491cedd9a13db4f9fc4f1287963a1ecc6a11cdfb675f4e71602e091a08')
+              ,@('src/app/main_window.hpp',92335L,'a579a3cf02fdce17d68cc51f5479c74431a2205f2486406964e86c24ea62ec2f')
+              ,@('src/app/main_window_license_dialog.cpp',24425L,'0571af16b3be553c13f124a1841a6d8393f392d72e63e3f547857e5f341a1834')
+              ,@('src/app/main_window_pages.cpp',63588L,'f32ac136c15ac4a382d15b75b45c917d35f6440ba209a853424f2caf8b71dfe4')
+              ,@('src/app/main_window_state.hpp',7425L,'524cb1993e519031f024bb95e3d4823205bff1f036c1568e44c90226ea531497')
+              ,@('third_party/bzip2/LICENSE',1891L,'67fc67381a47fe66f07b5f6705472d26314e6bcdf949f92c2cdde64521bbfdce')
+              ,@('third_party/lhasa/COMPONENT-NOTICES.txt',5433L,'81d89a877a75867b644c48a6867e86f0f980ab282b0c26e26e42097f288108e7')
+              ,@('third_party/lhasa/COPYING.md',752L,'bf7b055c63205cfc1fea175ea7638f7e7f237bab3eabf2a9fd2bb5c8872edefb')
+              ,@('third_party/lhasa/lib/bit_stream_reader_template.h',3022L,'7079cc714a5e49a09b7fe7534231c1d1af8afd6b2caef63187d51fcaab4a24f8')
+              ,@('third_party/lhasa/lib/crc16.c',3159L,'eab8cd57564de54087f9056e86af7b2f75cc5909bfef7bf9fa2b2ddeb621bfc0')
+              ,@('third_party/lhasa/lib/crc16.h',948L,'2c81ae8d3663caab7de7e1e9bd04ea2932e55554fb12026106b7a5ccadd3ad9f')
+              ,@('third_party/lhasa/lib/ext_header.c',13037L,'101bafbee439e925c233c65f3b01468da0cb004c41d8a89ae0d12429030b2e5e')
+              ,@('third_party/lhasa/lib/ext_header.h',1405L,'7f96eb8a5d078341727fa47cb9f4141dfa684b17a68c9db5df78ba47a2ec0f57')
+              ,@('third_party/lhasa/lib/lh1_decoder.c',17748L,'2143fe8d200c0f60b59dc17c84bab9bbcc4f0a32b406935a35434a9a8ab226d3')
+              ,@('third_party/lhasa/lib/lh5_decoder.c',1600L,'8f6d9f221dc29327810c37d93cec5d3e77d4690066216c5dcace43dbdc6867a2')
+              ,@('third_party/lhasa/lib/lh6_decoder.c',1426L,'f95220ea2641af4edd610f4b6b798875aeae59ca6473edb001d35569515f82f5')
+              ,@('third_party/lhasa/lib/lh7_decoder.c',1440L,'53f87afc5f2666086d163caf8e92dd3311803d45f2dceca679c362d054d7af94')
+              ,@('third_party/lhasa/lib/lh_new_decoder_template.h',13089L,'9070d44e1e6514c6887fb9aacc267fface427b370aabac8267e08fe3765c3f9b')
+              ,@('third_party/lhasa/lib/lha_basic_reader.c',4697L,'08c8f754973f854b1b6c8faf2e91b00fcca0a5169df88a08c955ca68c4c9737e')
+              ,@('third_party/lhasa/lib/lha_basic_reader.h',3107L,'02c1d977ad3d6c94414bb95e9361b3318dae5ae3d43b74ae7f3e3f5fe15110a6')
+              ,@('third_party/lhasa/lib/lha_decoder.c',9196L,'b4d6529e07e408ff167ca9a6c15e95196553d15cf0db2a5bae982954b4dd531e')
+              ,@('third_party/lhasa/lib/lha_decoder.h',3218L,'b47c9efa430967c96bb0f1869f73e468ff3829bbe2fa4fd11569ecdbb94f7eb2')
+              ,@('third_party/lhasa/lib/lha_endian.c',1623L,'9445be5fc4ca1112e4723e0252d46b105d725b57d40a7591e6b645481235c454')
+              ,@('third_party/lhasa/lib/lha_endian.h',1900L,'0f4f00627da3492f32b053dd1350672bc503039d22edc2e5ebc4ef399906b2cc')
+              ,@('third_party/lhasa/lib/lha_file_header.c',29652L,'7e8f86bca8f019f6f60584022f4eb52293d5423f84e7d94963f44aa999ee4156')
+              ,@('third_party/lhasa/lib/lha_file_header.h',2150L,'f65e6bb9c35755f158c0ce8d48dab0d1bc911104bed99e0b0a125b8dbde794ba')
+              ,@('third_party/lhasa/lib/lha_input_stream.c',8666L,'9a0c7fdcfcc16d1cd2fcd64701f104f999fe2553749ac788158719445a20aa8d')
+              ,@('third_party/lhasa/lib/lha_input_stream.h',2140L,'ae201be8a19074dcbed2dcfbb63fa67d10c87a9d320b72aa2d7dcf8f155b1c7e')
+              ,@('third_party/lhasa/lib/lha_reader.c',6330L,'0020d1467e849961b9cceff7683004d806dae6558bb8f98b8d7af8daa88eec8a')
+              ,@('third_party/lhasa/lib/lhasa_compat.h',4088L,'8fe2aa76ecaffb4f1fba381571a383288dcb721590cc38876613e6b1abb65749')
+              ,@('third_party/lhasa/lib/lhx_decoder.c',1549L,'b061074d153fa99565f19e2d4212eca4f078725f7250fa7ec1c7c5f7e43a3354')
+              ,@('third_party/lhasa/lib/lk7_decoder.c',1916L,'47144600f1aac6dc9f9c8a9da142185f3a3b54ac7c800830ce7e08cb2b5488d4')
+              ,@('third_party/lhasa/lib/lz5_decoder.c',5038L,'08fe3ddb86e42145300f68d76e2a1f1a281f798c3cc6b77d66a2c03b985bb20b')
+              ,@('third_party/lhasa/lib/lzs_decoder.c',3964L,'bd4d5adf3eaef263be52d39bf1599f5175ff1fb2c4744cbe3dc92f6ee757b2f2')
+              ,@('third_party/lhasa/lib/macbinary.c',13783L,'015f42ee8e5bcdb19a9694ab8d7d2b9ebf3cfdc7b60ae6f7ec4ac3b20636775f')
+              ,@('third_party/lhasa/lib/macbinary.h',1769L,'23782a710833d6fcc56a6c224ae5bd19d68f4cfffb434e400da0e16e082e2d0a')
+              ,@('third_party/lhasa/lib/null_decoder.c',1510L,'b49c7e25469dbab46956969dbd890fabe59b31db8d8d5e09219667cfe3ad3283')
+              ,@('third_party/lhasa/lib/pm1_decoder.c',17797L,'1c4bac47fd79de13223f695e734a5d70016f1cf94453635421843a00f110523c')
+              ,@('third_party/lhasa/lib/pm2_decoder.c',14315L,'355a55d9969bf9974627bd38cfe599953328a6aa8d4474a18d7a8d094a35468f')
+              ,@('third_party/lhasa/lib/pma_common_template.h',4297L,'1cddb108498f3e72eb26237f96e8daa3daf535f1ab4c9a017a6aad9e6134df57')
+              ,@('third_party/lhasa/lib/public/lha_decoder.h',6231L,'97feece5496c4723a704c70ac2b73fb487d3c4aaddcba0eee49b80f1a5f11cad')
+              ,@('third_party/lhasa/lib/public/lha_file_header.h',7457L,'4e7ba4e7ac8161cbd71780e0e12d11c2f421fd481fee01bfc065c1f5db85acd9')
+              ,@('third_party/lhasa/lib/public/lha_input_stream.h',3682L,'31de33324c88db65dca51841bc1ba0c98fde2b7524db4859dae712c585069d9b')
+              ,@('third_party/lhasa/lib/public/lha_reader.h',3309L,'43896d298ce0b9d79912b1ed1323a2f0911b854dd5fa697149a01ead3989ff01')
+              ,@('third_party/lhasa/lib/public/lhasa.h',957L,'4aeaeb304820cec102f68279507f86be2f8c48dd58386346dcb0f1796a8f19c9')
+              ,@('third_party/lhasa/lib/tree_decode_template.h',6114L,'f1b3d8a91d18c0cd78dbad2a5bc79154dcb6cb555ed4fd66ad710887cddda397')
+              ,@('third_party/lz4/LICENSE',1311L,'8b58c446121a109ccf32edc094bba3010a3d85e4ee3702950db55e4d3e87736c')
+              ,@('third_party/lz4/lz4.c',147024L,'65cbd7c7c6f5a5748ddd11696e3951c5b0552bea1487d716e330b04e3f9d55cd')
+              ,@('third_party/lz4/lz4.h',47182L,'b91d321af29c09be42637a36eaecd84b23b29f7228ba063b88ef6bf1c1937e06')
+              ,@('third_party/lz4/upstream.json',526L,'c5ada3ba46ab0c8b955120b395a2feec37f0c670443967ae036d2fbc1a4e81d8')
+              ,@('third_party/lzma_sdk/LICENSE',15835L,'c01275a6f589734943fae41acff8ed833fdbd7fffb7b3b22d46af9eec00e8138')
+              ,@('third_party/miniz/COMPONENT-NOTICES.txt',5350L,'13c8d42bc8f91e587407dd28eade0394a720ab4ccea7c5fd977655246b423f2d')
+              ,@('third_party/miniz/LICENSE',1184L,'0115478d567121238cf6cc1c0c361926cf07a49d9e4c9e66da97fac6a01646b3')
+              ,@('third_party/miniz/miniz.c',26384L,'fb690db9c25dacb83dfac4f259af816b0fbcd44ebc108a491442ec0bc63df67c')
+              ,@('third_party/miniz/miniz.h',27914L,'9fa62e86a27c9b46b54e989d2ee3776c7e663de7f9c47f67c3c109477ed1b7dd')
+              ,@('third_party/miniz/miniz_common.h',6763L,'9f96c0dc0d3df04f2972e788c17a3f64c762f5d02c35c5841258607587239687')
+              ,@('third_party/miniz/miniz_export.h',271L,'3953494b266b31c77bf5476e82570569ae62b2910ca4773553c877f503adbdc0')
+              ,@('third_party/miniz/miniz_tdef.c',82242L,'0cc352049eb84ef5d90a312eac344fc1abf8617e47effaea1d01217dd65a031e')
+              ,@('third_party/miniz/miniz_tdef.h',10958L,'b52c6853db5c5a30fbd8c7f39990fca6de95b713885bfd380d2207cdceeb4430')
+              ,@('third_party/miniz/miniz_tinfl.c',42963L,'803784eecaa5019ffb9b017935f764c04898847a93dfbec050cb698028b4c8de')
+              ,@('third_party/miniz/miniz_tinfl.h',8691L,'ed85bb162566e99ad36586f36c6e291c5ba8fc92e959229f4f79c6f8a6e7dabd')
+              ,@('third_party/miniz/miniz_zip.c',211736L,'6a3e6a5085b55896e76542cb0fec8877f9cd36992a9d290cd5d6d724440124e7')
+              ,@('third_party/miniz/miniz_zip.h',27036L,'75bd665122022c07fdcf1b3b29797269774502198a08888aab249b16883baf0a')
+              ,@('third_party/notices/VulnerabilityScreener-MIT.txt',1064L,'f1736a066b6f5e00cf70decad461c725272c26d844adf13796985acd8c4e3f7c')
+              ,@('third_party/wimlib/COPYING.GPLv3.txt',35149L,'3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986')
+              ,@('third_party/wimlib/COPYING.LGPL.txt',26419L,'20e50fe7aae3e56378ebf0417d9de904f55a0e61e4df315333e632a4d3555d95')
+              ,@('third_party/wimlib/COPYING.libdivsufsort-lite.txt',1115L,'459920702de9a90e0e0f914f7f8a9c2390fe6d2ee2420e7e386097a667c1688d')
+              ,@('third_party/wimlib/COPYING.txt',1705L,'1829e594e80000d0158ffb111491171feb8dc78842e3c0f40954489d30779854')
+              ,@('third_party/xz_embedded/COPYING',663L,'d9ff4f089509582e7b197e86f3d2d66948b89169f27c1f2349eb0d1ed4459309')
+              ,@('third_party/zstd/LICENSE',1549L,'7055266497633c9025b777c78eb7235af13922117480ed5c674677adc381c9d8')
+              ,@('tools/generate_license_notices_header.ps1',6810L,'81fafb0ec31b502a9cb43f2f2e24a013820ea168100d9bd5422b554498d6d0e8')
+              ,@('tools/license_inventory.py',3234L,'05f91a51d03dba54de2facbe459b3131343d0b2129462ea3369c590434a037aa')
+              ,@('tools/ci/flitz_license_provenance.py',25352L,'37fb8c8e299e232d490df8adaaf0d679ac346088f4e73f4286426eafcba70377')
+              ,@('tools/ci/flitz_retail_artifact_evidence.py',37589L,'d52dd298c5475fb52e1e01eb0d0a5f824fb47b0716f107f0c086d13b4c013934')
+              ,@('tools/ci/flitz_retail_source_map.py',15784L,'fba8f7b69451f20fd6e73dfa995a089cc13b824c244ec0620688c82230b3f6ae')
+              ,@('tools/ci/test_flitz_license_provenance.py',22043L,'ea6e3b19999f36b97ed65f0c7ecf977205a7e5eb90917f5bd320e11001eda8be')
+              ,@('tools/ci/test_flitz_retail_artifact_evidence.py',38548L,'7bf8397c79a463811b9dc0b7fff89bc8b2cc1333da0abbf61fe2c37b548f10e8')
+              ,@('tools/ci/test_flitz_retail_source_map.py',20589L,'23e681b6e4b21239779266bc925203afcb68b6b84997f55e22d7db800201f421')
+          )
+          function Assert-CohortLintGate([bool]$Ok) {
+              if (!$Ok) { throw 'HOLD: classic cohort source lint gate.' }
+          }
+          function Get-CohortLintStamp([string]$Relative) {
+              Assert-CohortLintGate ($Relative -cmatch '\A[A-Za-z0-9._/-]{1,240}\z' -and
+                  $Relative -cnotmatch '(?:\A|/)\.{1,2}(?:/|\z)')
+              $root = [IO.Path]::GetFullPath($env:GITHUB_WORKSPACE)
+              $directory = Get-Item -LiteralPath $root -Force
+              Assert-CohortLintGate ($directory -is [IO.DirectoryInfo] -and $directory.PSIsContainer -and
+                  (([uint32]$directory.Attributes -band 0x455e40) -eq 0))
+              $parts = $Relative.Split('/')
+              $path = $root
+              for ($index=0; $index -lt $parts.Count-1; ++$index) {
+                  $path=Join-Path $path $parts[$index]
+                  $directory=Get-Item -LiteralPath $path -Force
+                  Assert-CohortLintGate ($directory -is [IO.DirectoryInfo] -and $directory.PSIsContainer -and
+                      (([uint32]$directory.Attributes -band 0x455e40) -eq 0) -and
+                      [string]::Equals($directory.FullName,$path,[StringComparison]::OrdinalIgnoreCase))
+              }
+              $path=Join-Path $path $parts[$parts.Count-1]
+              $item=Get-Item -LiteralPath $path -Force
+              Assert-CohortLintGate ($item -is [IO.FileInfo] -and !$item.PSIsContainer -and
+                  (([uint32]$item.Attributes -band 0x455e50) -eq 0) -and
+                  [string]::Equals($item.FullName,$path,[StringComparison]::OrdinalIgnoreCase))
+              return [ordered]@{path=$item.FullName;bytes=[long]$item.Length;attrs=[uint32]$item.Attributes
+                  born=$item.CreationTimeUtc.Ticks;modified=$item.LastWriteTimeUtc.Ticks}
+          }
+          function Assert-CohortLintRoles {
+              $headNow=@(git rev-parse --verify HEAD)
+              Assert-CohortLintGate ($LASTEXITCODE -eq 0 -and $headNow.Count -eq 1 -and $headNow[0] -ceq $target)
+              $treeNow=@(git rev-parse --verify 'HEAD^{tree}')
+              Assert-CohortLintGate ($LASTEXITCODE -eq 0 -and $treeNow.Count -eq 1 -and $treeNow[0] -ceq $targetTree)
+              $changes=@(git status --porcelain --untracked-files=all)
+              Assert-CohortLintGate ($LASTEXITCODE -eq 0 -and $changes.Count -eq 0)
+              git merge-base --is-ancestor $base $rangeHead
+              Assert-CohortLintGate ($LASTEXITCODE -eq 0)
+              git merge-base --is-ancestor $rangeHead $target
+              Assert-CohortLintGate ($LASTEXITCODE -eq 0)
+              git merge-base --is-ancestor $noticeBase $noticeHead
+              Assert-CohortLintGate ($LASTEXITCODE -eq 0)
+              git merge-base --is-ancestor $noticeHead $target
+              Assert-CohortLintGate ($LASTEXITCODE -eq 0)
+              $oldChanged=@(git diff --name-only --diff-filter=ACMRTUX $base $rangeHead)
+              Assert-CohortLintGate ($LASTEXITCODE -eq 0 -and $oldChanged.Count -eq 13 -and $selectorOld.Count -eq 13)
+              $noticeChanged=@(git diff --name-only --diff-filter=ACMRTUX $noticeBase $noticeHead)
+              Assert-CohortLintGate ($LASTEXITCODE -eq 0 -and $noticeChanged.Count -eq 25 -and
+                  $selectorNotice.Count -eq 25 -and $cohortRoles.Count -eq 29 -and $toolRoles.Count -eq 11)
+              $expectedOld=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+              $expectedNotice=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+              foreach ($path in $selectorOld) { Assert-CohortLintGate ($expectedOld.Add($path)) }
+              foreach ($path in $selectorNotice) { Assert-CohortLintGate ($expectedNotice.Add($path)) }
+              $seenOld=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+              $seenNotice=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+              foreach ($path in $oldChanged) {
+                  Assert-CohortLintGate ($expectedOld.Contains($path) -and $seenOld.Add($path))
+              }
+              foreach ($path in $noticeChanged) {
+                  Assert-CohortLintGate ($expectedNotice.Contains($path) -and $seenNotice.Add($path))
+              }
+              Assert-CohortLintGate ($seenOld.SetEquals($expectedOld) -and $seenNotice.SetEquals($expectedNotice))
+              $expected=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+              foreach ($row in $cohortRoles) { Assert-CohortLintGate ($expected.Add($row[0])) }
+              $union=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+              $intersection=0
+              foreach ($path in $seenOld) {
+                  Assert-CohortLintGate ($union.Add($path))
+                  if ($seenNotice.Contains($path)) { $intersection=$intersection+1 }
+              }
+              foreach ($path in $seenNotice) { $null=$union.Add($path) }
+              Assert-CohortLintGate ($intersection -eq 9 -and $union.Count -eq 29 -and $union.SetEquals($expected))
+              Assert-CohortLintGate ($noticeProofRoles.Count -eq 87)
+              $allRoles=@($cohortRoles+$toolRoles+$noticeProofRoles)
+              $uniqueRoles=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+              $roleBytes=0L
+              foreach ($row in $allRoles) {
+                  Assert-CohortLintGate ($uniqueRoles.Add($row[0]) -and $row[1] -gt 0 -and
+                      $row[1] -le 262144 -and $row[2] -cmatch '\A[0-9a-f]{64}\z')
+                  $roleBytes=$roleBytes+$row[1]
+              }
+              Assert-CohortLintGate ($allRoles.Count -eq 127 -and $uniqueRoles.Count -eq 127 -and $roleBytes -eq 2206139)
+              foreach ($row in $allRoles) {
+                  $before=Get-CohortLintStamp $row[0]
+                  Assert-CohortLintGate ($before.bytes -eq $row[1] -and $before.bytes -gt 0 -and $before.bytes -le 262144)
+                  $stamp=ConvertTo-Json -InputObject $before -Compress
+                  $stream=[IO.File]::Open($before.path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+                  try {
+                      Assert-CohortLintGate ($stream.Length -eq $row[1])
+                      $first=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)).ToLowerInvariant()
+                      Assert-CohortLintGate ($stream.Position -eq $row[1] -and $stream.ReadByte() -eq -1 -and
+                          $first -ceq $row[2] -and
+                          (ConvertTo-Json -InputObject (Get-CohortLintStamp $row[0]) -Compress) -ceq $stamp)
+                      $stream.Position=0
+                      $second=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)).ToLowerInvariant()
+                      Assert-CohortLintGate ($stream.Position -eq $row[1] -and $stream.ReadByte() -eq -1 -and
+                          $second -ceq $first -and $stream.Length -eq $row[1])
+                  } finally { $stream.Dispose() }
+                  Assert-CohortLintGate ((ConvertTo-Json -InputObject (Get-CohortLintStamp $row[0]) -Compress) -ceq $stamp)
+              }
+          }
+          Assert-CohortLintRoles
+          # The prior R2 and current changed-source lints are separate actuals.
+          # Here only the missing full inventory and source verifier are invoked.
+          $testNames=@(
+              'test_application_license_archive_and_candidate_notice_relation',
+              'test_native_component_notices_preserve_exact_source_blocks',
+              'test_zstd_component_notice_evidence_and_exact_local_spans',
+              'test_imported_notice_versions_and_license_sources_stay_in_sync',
+              'test_notice_source_reparse_boundary',
+              'test_duplicate_development_notice_is_rejected',
+              'test_real_cli_retains_qualification_limits',
+              'test_real_inventory_and_no_legal_overclaim',
+              'test_unknown_dependency_missing_notice_and_mutation',
+              'test_unlisted_adapted_notice_and_path_escape'
+          )
+          $inventoryRows=@(& py -3 -B -m unittest -v tools.test_license_inventory 2>&1 |
+              ForEach-Object { [string]$_ })
+          $inventoryCode=$LASTEXITCODE
+          $inventoryBounded=($inventoryRows.Count -gt 0 -and $inventoryRows.Count -le 128)
+          if ($inventoryBounded) {
+              foreach ($line in $inventoryRows) {
+                  if ($line.Length -gt 1024) { $inventoryBounded=$false }
+              }
+          }
+          if ($inventoryCode -ne 0 -or !$inventoryBounded) {
+              Write-Output ('FLITZ_NOTICE_INVENTORY_HOLD code={0} lines={1} bounded={2}' -f
+                  $inventoryCode,$inventoryRows.Count,$inventoryBounded)
+              throw 'HOLD: inventory fixture command.'
+          }
+          foreach ($name in $testNames) {
+              $literal=$name+' (tools.test_license_inventory.LicenseInventoryTests.'+$name+')'
+              $nameRows=@($inventoryRows | Where-Object { $_ -ceq $literal -or $_ -ceq ($literal+' ... ok') })
+              Assert-CohortLintGate ($nameRows.Count -eq 1)
+          }
+          Assert-CohortLintGate (@($inventoryRows | Where-Object { $_ -cmatch '\.\.\. ok\z' }).Count -eq 10 -and
+              @($inventoryRows | Where-Object { $_ -cmatch '\ARan 10 tests in [0-9]+\.[0-9]+s\z' }).Count -eq 1 -and
+              @($inventoryRows | Where-Object { $_ -ceq 'OK' }).Count -eq 1)
+          foreach ($name in $testNames) { Write-Output ('[PASS] '+$name) }
+          Assert-CohortLintRoles
+          $sourceResult=@(& tools/verify_license_notices.ps1)
+          Assert-CohortLintGate ($sourceResult.Count -eq 1 -and $sourceResult[0] -ceq 'License notice verification passed.')
+          Assert-CohortLintRoles
+          Write-Output 'FLITZ_CLASSIC_PRIVATE_NOTICE_SOURCE_GATE_OK target=ce42736debeb6b4b88d0ec0bcde727569288726a old_selector=3e69c725c6e5ae2d64592bb30a480c966a744980 notice_selector=39a3fc30749f2fc37c34cfadcaddc95dc2fbcfe1 old_paths=13 notice_paths=25 intersection=9 union=29 held_roles=127 common_license_roles=7 native_notices=17 candidate_notices=13 inventory_tests=10 skipped=0 source_verifier=1 lint_rerun=NO actor=NO physical=NO package=NO'
