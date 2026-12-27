@@ -1,0 +1,137 @@
+name: FlitzZip original Store candidate Stage A graph
+
+# One-event private ordinary engineering validation. No install or package.
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/wim-original-store-stage-a-hosted-graph.yml'
+      - 'tools/native_qualification/observe_original_store_stage_a_graph.ps1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: original-store-stage-a-graph-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  qualify-stage-a:
+    name: Qualify explicit original Store source graph
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'strmt7/FlitzZip' &&
+      toJSON(github.event.repository.private) == 'false' &&
+      github.event.before == '87e5fea63ddf087d9909d659e0fc9dbdb2a09141' &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      toJSON(github.event.created) == 'false' &&
+      toJSON(github.event.deleted) == 'false' &&
+      toJSON(github.event.forced) == 'false' &&
+      github.event.after == github.sha &&
+      github.run_attempt == '1' &&
+      github.workflow_sha == github.sha
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 45
+    env:
+      EXPECTED_MAIN: ${{ github.sha }}
+      STAGEA_BEFORE: ${{ github.event.before }}
+      STAGEA_CREATED: ${{ toJSON(github.event.created) }}
+      STAGEA_DELETED: ${{ toJSON(github.event.deleted) }}
+      STAGEA_FORCED: ${{ toJSON(github.event.forced) }}
+      STAGEA_AFTER: ${{ github.event.after }}
+      STAGEA_PUBLIC: ${{ toJSON(github.event.repository.private) == 'false' }}
+    steps:
+      - name: Checkout exact push revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          lfs: false
+          submodules: false
+      - name: Observe fixed source graph and standalone synthetic fixture
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:STAGEA_BEFORE -cne '87e5fea63ddf087d9909d659e0fc9dbdb2a09141' -or
+              $env:STAGEA_BEFORE -cnotmatch '\A[0-9a-f]{40}\z' -or
+              $env:GITHUB_REPOSITORY -cne 'strmt7/FlitzZip' -or
+              $env:GITHUB_REF -cne 'refs/heads/main' -or $env:GITHUB_EVENT_NAME -cne 'push' -or
+              $env:GITHUB_WORKFLOW_REF -cne 'strmt7/FlitzZip/.github/workflows/wim-original-store-stage-a-hosted-graph.yml@refs/heads/main' -or
+              $env:GITHUB_WORKFLOW_SHA -cne $env:EXPECTED_MAIN -or $env:GITHUB_SHA -cne $env:EXPECTED_MAIN -or
+              $env:STAGEA_PUBLIC -cne 'true' -or $env:GITHUB_RUN_ATTEMPT -cne '1' -or
+              $env:GITHUB_ACTOR -cne 'strmt7' -or $env:GITHUB_TRIGGERING_ACTOR -cne 'strmt7' -or
+              $env:STAGEA_CREATED -cne 'false' -or $env:STAGEA_DELETED -cne 'false' -or
+              $env:STAGEA_FORCED -cne 'false' -or $env:STAGEA_AFTER -cne $env:EXPECTED_MAIN -or
+              $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_OS -cne 'Windows' -or
+              $env:RUNNER_ARCH -cne 'X64' -or $env:ImageOS -cne 'win25-vs2026' -or
+              $env:ImageVersion -cne '20261213.340.1' -or [Environment]::OSVersion.Version.Build -ne 26100 -or
+              $PSVersionTable.PSEdition -cne 'Core' -or $PSVersionTable.PSVersion.ToString() -cne '7.6.11') {
+              throw 'HOLD: Stage A fixed actor event.'
+          }
+          $stageAWrapperPath = Join-Path $env:GITHUB_WORKSPACE 'tools/native_qualification/observe_original_store_stage_a_graph.ps1'
+          $stageAWrapperBefore = Get-Item -LiteralPath $stageAWrapperPath -Force
+          $stageAWrapperExtent = 29013
+          $stageAWrapperStrong = 'bd11a21a112acd60c99d879728b8e96b03ad8f71564ab04984342156bf6b3af2'
+          $stageAWrapperLfExtent = 28537
+          $stageAWrapperLfStrong = '30a34e99dd39a71fc3993b1855da568ec56572bdab189b10e775852c69f8f783'
+          if ($stageAWrapperBefore.PSIsContainer -or
+              (([uint32]$stageAWrapperBefore.Attributes -band 0x455e40) -ne 0) -or
+              $stageAWrapperBefore.Length -ne $stageAWrapperExtent) { throw 'HOLD: Stage A fixed actor file.' }
+          $stageAWrapperParent = $stageAWrapperBefore.Directory
+          $stageAWrapperDepth = 0
+          while ($null -ne $stageAWrapperParent) {
+              if (++$stageAWrapperDepth -gt 32 -or !$stageAWrapperParent.PSIsContainer -or
+                  (([uint32]$stageAWrapperParent.Attributes -band 0x455e40) -ne 0)) {
+                  throw 'HOLD: Stage A fixed actor ancestors.'
+              }
+              $stageAWrapperParent = $stageAWrapperParent.Parent
+          }
+          $stageAWrapperRaw = [byte[]]::new($stageAWrapperExtent)
+          $stageAWrapperStream = [IO.File]::Open($stageAWrapperPath,[IO.FileMode]::Open,
+              [IO.FileAccess]::Read,[IO.FileShare]::Read)
+          try {
+              if ($stageAWrapperStream.Length -ne $stageAWrapperExtent) { throw 'HOLD: Stage A actor extent.' }
+              $stageAWrapperStream.ReadExactly($stageAWrapperRaw,0,$stageAWrapperRaw.Length)
+              if ($stageAWrapperStream.ReadByte() -ne -1 -or
+                  [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stageAWrapperRaw)).ToLowerInvariant() -cne
+                  $stageAWrapperStrong) { throw 'HOLD: Stage A actor digest.' }
+              $stageAWrapperStream.Position = 0
+              if ([Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stageAWrapperStream)).ToLowerInvariant() -cne
+                  $stageAWrapperStrong -or $stageAWrapperStream.ReadByte() -ne -1) { throw 'HOLD: Stage A actor repeat.' }
+              $stageAWrapperAfter = Get-Item -LiteralPath $stageAWrapperPath -Force
+              if ($stageAWrapperAfter.Length -ne $stageAWrapperExtent -or
+                  $stageAWrapperAfter.Attributes -ne $stageAWrapperBefore.Attributes -or
+                  $stageAWrapperAfter.CreationTimeUtc -ne $stageAWrapperBefore.CreationTimeUtc -or
+                  $stageAWrapperAfter.LastWriteTimeUtc -ne $stageAWrapperBefore.LastWriteTimeUtc) {
+                  throw 'HOLD: Stage A actor stable metadata.'
+              }
+              $stageAWrapperText = [Text.UTF8Encoding]::new($false,$true).GetString($stageAWrapperRaw)
+              if ($stageAWrapperText.Contains([char]0) -or $stageAWrapperText.Contains([char]0xfeff) -or
+                  $stageAWrapperText -cmatch '(?<!\r)\n|\r(?!\n)') { throw 'HOLD: Stage A actor CRLF source.' }
+              $stageAWrapperText = $stageAWrapperText.Replace(([string][char]13 + [char]10),[string][char]10)
+              $stageAWrapperLfRaw = [Text.UTF8Encoding]::new($false,$true).GetBytes($stageAWrapperText)
+              try {
+                  if ($stageAWrapperLfRaw.Length -ne $stageAWrapperLfExtent -or
+                      [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stageAWrapperLfRaw)).ToLowerInvariant() -cne
+                      $stageAWrapperLfStrong) { throw 'HOLD: Stage A canonical actor digest.' }
+              } finally { [Array]::Clear($stageAWrapperLfRaw,0,$stageAWrapperLfRaw.Length) }
+              $stageAWrapperTokens = $null; $stageAWrapperErrors = $null
+              $null = [System.Management.Automation.Language.Parser]::ParseInput(
+                  $stageAWrapperText,[ref]$stageAWrapperTokens,[ref]$stageAWrapperErrors)
+              if ($stageAWrapperErrors.Count -ne 0) { throw 'HOLD: Stage A actor parser.' }
+              $stageAWrapperSelected = [ScriptBlock]::Create($stageAWrapperText)
+          } finally {
+              try { [Array]::Clear($stageAWrapperRaw,0,$stageAWrapperRaw.Length) }
+              finally { $stageAWrapperStream.Dispose() }
+              $stageAWrapperText = $null
+              $stageAWrapperTokens = $null
+              $stageAWrapperErrors = $null
+          }
+          $stageAActorOutcome = 255
+          $global:LASTEXITCODE = 255
+          . $stageAWrapperSelected
+          if ($stageAActorOutcome -ne 0 -or $LASTEXITCODE -ne 0) { throw 'HOLD: Stage A actor did not complete.' }
+          exit 0
