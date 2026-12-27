@@ -1,0 +1,623 @@
+name: "Flitz WACK ARM64 stock and session metadata"
+
+"on":
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/flitz-wack-arm64-stock-session.yml"
+
+permissions: {}
+
+concurrency:
+  group: flitz-wack-arm64-stock-session-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  observe:
+    name: "Observe exact held WACK ARM64 stock and session metadata only"
+    if: >-
+      github.event.before == '4c654867f02680e1b57a0216be1787f76e69b97e' &&
+      toJSON(github.event.created) == 'false' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'strmt7/FlitzZip' &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      toJSON(github.event.repository.private) == 'false' &&
+      toJSON(github.event.forced) == 'false' &&
+      toJSON(github.event.deleted) == 'false' &&
+      github.event.after == github.sha &&
+      github.run_attempt == '1' &&
+      github.workflow_sha == github.sha
+    runs-on: windows-11-arm
+    timeout-minutes: 5
+    permissions: {}
+    env:
+      REPOSITORY_PRIVATE: ${{ toJSON(github.event.repository.private) }}
+      PUSH_FORCED: ${{ toJSON(github.event.forced) }}
+      PUSH_DELETED: ${{ toJSON(github.event.deleted) }}
+      PUSH_AFTER: ${{ github.event.after }}
+      PUSH_BEFORE: ${{ github.event.before }}
+      PUSH_CREATED: ${{ toJSON(github.event.created) }}
+    steps:
+      - name: "Observe fixed stock metadata after exact protected parser transport"
+        shell: pwsh -NoLogo -NoProfile -NonInteractive -File {0}
+        env:
+          FLITZ_WACK_ARM64_STOCK_ACTOR: |2
+            # Original fixed Windows 11 ARM64 hosted WACK/SDK and current-session stock metadata; no target or trust action.
+            Set-StrictMode -Version Latest
+            $ErrorActionPreference='Stop'
+            $WarningPreference='Stop'
+            $ProgressPreference='SilentlyContinue'
+            $PSModuleAutoLoadingPreference='None'
+            $expectedProfile='WIN11VS2026ARM_244'
+            $script:watch=[Diagnostics.Stopwatch]::StartNew()
+            $script:role='HOST'
+            $script:code='METADATA_OPERATION'
+            $script:ready=$false
+            $script:closed=$true
+            $script:held=[Collections.Generic.List[object]]::new()
+            $script:rows=[Collections.Generic.List[object]]::new()
+            $script:dirs=[Collections.Generic.Dictionary[string,string]]::new([StringComparer]::OrdinalIgnoreCase)
+            $script:missing=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+            $script:total=[long]0
+            function Need-Tool([bool]$ok,[string]$code){
+                if(!$ok){$script:code=$code;throw [InvalidOperationException]::new($code)}
+            }
+            function Limit-Tool {
+                Need-Tool ($script:watch.ElapsedMilliseconds -le 45000) 'DEADLINE'
+            }
+            function Same-Path([string]$a,[string]$b){
+                return [string]::Equals($a,$b,[StringComparison]::OrdinalIgnoreCase)
+            }
+            function Tool-Attributes([string]$path){
+                Limit-Tool
+                try{return [pscustomobject]@{present=$true;attributes=[IO.File]::GetAttributes($path)}}
+                catch [IO.FileNotFoundException]{return [pscustomobject]@{present=$false;attributes=$null}}
+                catch [IO.DirectoryNotFoundException]{return [pscustomobject]@{present=$false;attributes=$null}}
+            }
+            function Ordinary-Directory([string]$path){
+                Need-Tool ((Same-Path ([IO.Path]::GetFullPath($path)) $path)) 'DIRECTORY_PATH'
+                $a=Tool-Attributes $path
+                if(!$a.present){[void]$script:missing.Add($path);return $false}
+                Need-Tool (([int]$a.attributes -band 0x451640) -eq 0 -and
+                    $a.attributes.HasFlag([IO.FileAttributes]::Directory)) 'DIRECTORY_ATTRIBUTES'
+                $d=[IO.DirectoryInfo]::new($path)
+                Need-Tool ($d.Exists -and (Same-Path $d.FullName $path) -and $d.Attributes -eq $a.attributes) 'DIRECTORY_PATH'
+                $stamp=('{0}|{1}|{2}' -f $d.CreationTimeUtc.Ticks,$d.LastWriteTimeUtc.Ticks,[int]$d.Attributes)
+                if($script:dirs.ContainsKey($path)){
+                    Need-Tool ($script:dirs[$path] -ceq $stamp) 'DIRECTORY_REPEAT'
+                }else{
+                    Need-Tool ($script:dirs.Count -lt 48) 'DIRECTORY_CAP'
+                    $script:dirs.Add($path,$stamp)
+                }
+                return $true
+            }
+            function Tool-Parents([string]$path){
+                $d=[IO.DirectoryInfo]::new($path)
+                $chain=[Collections.Generic.List[string]]::new()
+                while($null -ne $d){
+                    Need-Tool ($chain.Count -lt 12) 'ANCESTOR_CAP'
+                    $chain.Add($d.FullName);$d=$d.Parent
+                }
+                for($i=$chain.Count-1;$i -ge 0;$i--){
+                    if(!(Ordinary-Directory $chain[$i])){return $false}
+                }
+                return $true
+            }
+            function Tool-Stamp([string]$path){
+                $a=Tool-Attributes $path
+                Need-Tool ($a.present -and ([int]$a.attributes -band 0x451640) -eq 0 -and
+                    !$a.attributes.HasFlag([IO.FileAttributes]::Directory)) 'FILE_ATTRIBUTES'
+                $f=[IO.FileInfo]::new($path)
+                Need-Tool ($f.Exists -and (Same-Path $f.FullName $path) -and $f.Attributes -eq $a.attributes) 'FILE_PATH'
+                return [pscustomobject]@{bytes=[long]$f.Length;stamp=('{0}|{1}|{2}|{3}' -f
+                    $f.Length,$f.CreationTimeUtc.Ticks,$f.LastWriteTimeUtc.Ticks,[int]$f.Attributes)}
+            }
+            function Tool-Digest([IO.FileStream]$stream,[long]$bytes){
+                Need-Tool ($bytes -gt 0 -and $bytes -le 33554432 -and $stream.Length -eq $bytes) 'FILE_CAP'
+                $stream.Position=0
+                $buf=[byte[]]::new(65536)
+                $sha=[Security.Cryptography.SHA256]::Create()
+                try{
+                    $left=$bytes
+                    while($left -gt 0){
+                        Limit-Tool
+                        $amount=[int][Math]::Min([long]$buf.Length,$left)
+                        $count=$stream.Read($buf,0,$amount)
+                        Need-Tool ($count -gt 0 -and $count -le $amount) 'FILE_EXTENT'
+                        [void]$sha.TransformBlock($buf,0,$count,$buf,0)
+                        $left-=$count
+                    }
+                    Need-Tool ($stream.ReadByte() -eq -1 -and $stream.Position -eq $bytes -and
+                        $stream.Length -eq $bytes) 'FILE_EXTENT'
+                    [void]$sha.TransformFinalBlock([byte[]]::new(0),0,0)
+                    return [BitConverter]::ToString($sha.Hash).Replace('-','').ToLowerInvariant()
+                }finally{
+                    try{try{[Array]::Clear($buf,0,$buf.Length)}catch{$script:closed=$false;throw}}
+                    finally{try{$sha.Dispose()}catch{$script:closed=$false;throw}}
+                }
+            }
+            function Read-PeAt([IO.FileStream]$s,[long]$offset,[int]$count){
+                Need-Tool ($offset -ge 0 -and $count -gt 0 -and $count -le 256 -and
+                    $offset -le $s.Length -and $count -le $s.Length-$offset) 'PE_GEOMETRY'
+                $s.Position=$offset
+                $b=[byte[]]::new($count)
+                $done=0
+                while($done -lt $count){
+                    Limit-Tool
+                    $n=$s.Read($b,$done,$count-$done)
+                    Need-Tool ($n -gt 0 -and $n -le $count-$done) 'PE_READ'
+                    $done+=$n
+                }
+                return ,$b
+            }
+            function PE-CertificateMetadata([IO.FileStream]$s){
+                Need-Tool ([BitConverter]::IsLittleEndian) 'PE_BYTE_ORDER'
+                $b=Read-PeAt $s 0 64
+                Need-Tool ($b[0] -eq 77 -and $b[1] -eq 90) 'PE_MZ'
+                $pe=[long][BitConverter]::ToUInt32($b,60)
+                Need-Tool ($pe -ge 64 -and $pe -le 1048576) 'PE_GEOMETRY'
+                $coff=Read-PeAt $s $pe 24
+                Need-Tool ($coff[0] -eq 80 -and $coff[1] -eq 69 -and $coff[2] -eq 0 -and $coff[3] -eq 0) 'PE_SIGNATURE'
+                $machine=[int][BitConverter]::ToUInt16($coff,4)
+                $num=[int][BitConverter]::ToUInt16($coff,6)
+                $optSize=[int][BitConverter]::ToUInt16($coff,20)
+                Need-Tool ($num -ge 1 -and $num -le 96 -and $optSize -ge 96 -and $optSize -le 256) 'PE_GEOMETRY'
+                $opt=Read-PeAt $s ($pe+24) $optSize
+                $magic=[int][BitConverter]::ToUInt16($opt,0)
+                $base=0
+                if($magic -eq 267){$base=96}elseif($magic -eq 523){$base=112}else{Need-Tool $false 'PE_MAGIC'}
+                Need-Tool ($optSize -ge $base -and $pe+24+$optSize+40L*$num -le $s.Length) 'PE_GEOMETRY'
+                $nd=[long][BitConverter]::ToUInt32($opt,$base-4)
+                Need-Tool ($nd -le 16 -and $nd -le [Math]::Floor(($optSize-$base)/8.0)) 'PE_DIRECTORY_COUNT'
+                if($nd -lt 5){return [pscustomobject]@{machine=$machine;magic=$magic;state='NO_CERT_DIRECTORY';count=0;pkcs7=0;bytes=0}}
+                $off=[long][BitConverter]::ToUInt32($opt,$base+32)
+                $size=[long][BitConverter]::ToUInt32($opt,$base+36)
+                if($off -eq 0 -and $size -eq 0){return [pscustomobject]@{machine=$machine;magic=$magic;state='NO_CERT_TABLE';count=0;pkcs7=0;bytes=0}}
+                Need-Tool ($off -gt 0 -and ($off -band 7) -eq 0 -and $size -ge 8 -and $size -le 2097152 -and
+                    $off -ge $pe+24+$optSize+40L*$num -and $off -le $s.Length -and $size -le $s.Length-$off) 'PE_CERT_GEOMETRY'
+                $sectionStart=$pe+24+$optSize
+                for($i=0;$i -lt $num;$i++){
+                    $sec=Read-PeAt $s ($sectionStart+40L*$i) 40
+                    $rawSize=[long][BitConverter]::ToUInt32($sec,16)
+                    $rawStart=[long][BitConverter]::ToUInt32($sec,20)
+                    if($rawSize -gt 0){
+                        Need-Tool ($rawStart -ge $sectionStart+40L*$num -and $rawStart -le $off -and
+                            $rawSize -le $off-$rawStart) 'PE_CERT_SECTION_RELATION'
+                    }
+                }
+                $end=$off+$size
+                $n=0;$pk=0
+                while($off -lt $end){
+                    Limit-Tool
+                    Need-Tool ($n -lt 32 -and $end-$off -ge 8) 'PE_CERT_COUNT'
+                    $cert=Read-PeAt $s $off 8
+                    $extent=[long][BitConverter]::ToUInt32($cert,0)
+                    $rev=[int][BitConverter]::ToUInt16($cert,4)
+                    $kind=[int][BitConverter]::ToUInt16($cert,6)
+                    Need-Tool ($extent -gt 8 -and $extent -le $end-$off) 'PE_CERT_GEOMETRY'
+                    $aligned=$extent+((8-($extent -band 7)) -band 7)
+                    Need-Tool ($aligned -le $end-$off) 'PE_CERT_GEOMETRY'
+                    if($aligned -gt $extent){
+                        $padding=Read-PeAt $s ($off+$extent) ([int]($aligned-$extent))
+                        foreach($x in $padding){Need-Tool ($x -eq 0) 'PE_CERT_PADDING'}
+                    }
+                    if($rev -eq 512 -and $kind -eq 2){$pk++}
+                    $n++;$off+=$aligned
+                }
+                Need-Tool ($off -eq $end -and $n -gt 0) 'PE_CERT_GEOMETRY'
+                return [pscustomobject]@{machine=$machine;magic=$magic;state='CERT_TABLE_GEOMETRY_ONLY';count=$n;pkcs7=$pk;bytes=$size}
+            }
+            function Tool-Version([string]$path,[string]$stamp){
+                Need-Tool ((Tool-Stamp $path).stamp -ceq $stamp) 'FILE_REPEAT'
+                $v=[Diagnostics.FileVersionInfo]::GetVersionInfo($path)
+                $version=('{0}.{1}.{2}.{3}' -f $v.FileMajorPart,$v.FileMinorPart,$v.FileBuildPart,$v.FilePrivatePart)
+                Need-Tool ($version -cmatch '\A[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}\z' -and
+                    (Tool-Stamp $path).stamp -ceq $stamp) 'VERSION_METADATA'
+                return $version
+            }
+            function Boot-PeMetadata([IO.FileStream]$s){
+                $mz=Read-PeAt $s 0 64
+                Need-Tool ($mz[0] -eq 77 -and $mz[1] -eq 90) 'BOOT_PE'
+                $pe=[long][BitConverter]::ToUInt32($mz,60)
+                Need-Tool ($pe -ge 64 -and $pe -le 1048576) 'BOOT_PE'
+                $coff=Read-PeAt $s $pe 24
+                Need-Tool ($coff[0] -eq 80 -and $coff[1] -eq 69 -and $coff[2] -eq 0 -and $coff[3] -eq 0 -and
+                    [BitConverter]::ToUInt16($coff,4) -eq 43620) 'BOOT_PE'
+                $num=[int][BitConverter]::ToUInt16($coff,6)
+                $optSize=[int][BitConverter]::ToUInt16($coff,20)
+                Need-Tool ($num -ge 1 -and $num -le 96 -and $optSize -ge 112 -and $optSize -le 256 -and
+                    $pe+24+$optSize+40L*$num -le $s.Length) 'BOOT_PE'
+                $opt=Read-PeAt $s ($pe+24) $optSize
+                Need-Tool ([BitConverter]::ToUInt16($opt,0) -eq 523) 'BOOT_PE'
+                return 'ARM64_PE32_PLUS'
+            }
+            function Cert-Record([IO.FileStream]$s){
+                $c=PE-CertificateMetadata $s
+                Need-Tool (($c.machine -eq 332 -and $c.magic -eq 267) -or
+                    ($c.machine -cin @(34404,43620,42561,42574) -and $c.magic -eq 523)) 'PE_MACHINE_CLASS'
+                Need-Tool ($c.state -cin @('NO_CERT_DIRECTORY','NO_CERT_TABLE','CERT_TABLE_GEOMETRY_ONLY') -and
+                    $c.count -ge 0 -and $c.count -le 32 -and $c.pkcs7 -ge 0 -and $c.pkcs7 -le $c.count -and
+                    $c.bytes -ge 0 -and $c.bytes -le 2097152) 'PE_CERT_METADATA'
+                return ('{0}|{1}|{2}|{3}|{4}|{5}' -f $c.machine,$c.magic,$c.state,$c.count,$c.pkcs7,$c.bytes)
+            }
+            function Session-Metadata {
+                Limit-Tool
+                $p=[Diagnostics.Process]::GetCurrentProcess()
+                try{
+                    $sid=$p.SessionId
+                    Need-Tool ($sid -ge 0) 'SESSION_ID'
+                    $category=if($sid -eq 0){'ZERO'}else{'NONZERO'}
+                    $interactive=[Environment]::UserInteractive
+                }finally{
+                    try{$p.Dispose()}catch{$script:closed=$false;throw}
+                }
+                $id=[Security.Principal.WindowsIdentity]::GetCurrent()
+                try{
+                    $principal=[Security.Principal.WindowsPrincipal]::new($id)
+                    $isAdmin=$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+                }finally{
+                    try{$id.Dispose()}catch{$script:closed=$false;throw}
+                }
+                return ('{0}|{1}|{2}' -f $category,$interactive,$isAdmin)
+            }
+            $roles=@(
+                [pscustomobject]@{role='PWSH';kind='BOOT';path='C:\Program Files\PowerShell\7\pwsh.exe';cap=1048576L;extent=278856L;sha='895284d6545c02c524599a3bb3106bdef284ce824cea480bac559ea625389f99';version='7.6.11.500'},
+                [pscustomobject]@{role='SMA';kind='BOOT';path='C:\Program Files\PowerShell\7\System.Management.Automation.dll';cap=33554432L;extent=22972256L;sha='4f1965cb599f184de7dd56ec659c3d761bcac030f7b4e6fb6ee6cd723ee7fe40';version='7.6.11.500'},
+                [pscustomobject]@{role='WACK_APP_CERT';kind='PE';path='C:\Program Files (x86)\Windows Kits\10\App Certification Kit\appcert.exe';cap=4194304L},
+                [pscustomobject]@{role='WACK_UI';kind='PE';path='C:\Program Files (x86)\Windows Kits\10\App Certification Kit\appcertui.exe';cap=4194304L},
+                [pscustomobject]@{role='WACK_MAKEAPPX';kind='PE';path='C:\Program Files (x86)\Windows Kits\10\App Certification Kit\makeappx.exe';cap=4194304L},
+                [pscustomobject]@{role='SDK22621_ARM64_MAKEAPPX';kind='PE';path='C:\Program Files (x86)\Windows Kits\10\bin\10.0.22621.0\arm64\MakeAppx.exe';cap=4194304L},
+                [pscustomobject]@{role='SDK26100_ARM64_MAKEAPPX';kind='PE';path='C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\arm64\MakeAppx.exe';cap=4194304L},
+                [pscustomobject]@{role='SDK26100_LICENSE';kind='TEXT';path='C:\Program Files (x86)\Windows Kits\10\Licenses\10.0.26100.0\sdk_license.rtf';cap=1048576L},
+                [pscustomobject]@{role='SDK26100_NOTICE';kind='TEXT';path='C:\Program Files (x86)\Windows Kits\10\Licenses\10.0.26100.0\sdk_third_party_notices.rtf';cap=1048576L}
+            )
+            $session='NONE'
+            $bootCount=0
+            try{
+                Need-Tool ($env:GITHUB_REPOSITORY -ceq 'strmt7/FlitzZip' -and
+                    $env:GITHUB_EVENT_NAME -ceq 'push' -and $env:GITHUB_REF -ceq 'refs/heads/main' -and
+                    $env:GITHUB_ACTOR -ceq 'strmt7' -and $env:GITHUB_TRIGGERING_ACTOR -ceq 'strmt7' -and
+                    $env:GITHUB_RUN_ATTEMPT -ceq '1' -and $env:REPOSITORY_PRIVATE -ceq 'false' -and
+                    $env:PUSH_FORCED -ceq 'false' -and $env:PUSH_DELETED -ceq 'false' -and $env:PUSH_CREATED -ceq 'false' -and
+                    $env:PUSH_BEFORE -cmatch '\A[0-9a-f]{40}\z' -and $env:PUSH_AFTER -ceq $env:GITHUB_SHA -and
+                    $env:GITHUB_SHA -cmatch '\A[0-9a-f]{40}\z' -and $env:GITHUB_WORKFLOW_SHA -ceq $env:GITHUB_SHA -and
+                    $env:GITHUB_WORKFLOW_REF -ceq 'strmt7/FlitzZip/.github/workflows/flitz-wack-arm64-stock-session.yml@refs/heads/main'
+                ) 'EVENT'
+                $script:role='IMAGE'
+                Need-Tool ($env:RUNNER_ENVIRONMENT -ceq 'github-hosted' -and $env:RUNNER_OS -ceq 'Windows' -and
+                    $env:RUNNER_ARCH -ceq 'ARM64' -and $env:ImageOS -ceq 'win11-vs2026-arm64' -and
+                    $env:ImageVersion -ceq '20261213.244.1' -and
+                    [Environment]::OSVersion.Version.Build -eq 26200 -and
+                    [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -eq [Runtime.InteropServices.Architecture]::Arm64 -and
+                    [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq [Runtime.InteropServices.Architecture]::Arm64 -and
+                    (Same-Path ([Environment]::SystemDirectory) 'C:\Windows\System32') -and
+                    [BitConverter]::IsLittleEndian) 'IMAGE'
+                $script:role='ENGINE'
+                Need-Tool ((Same-Path $PSHOME 'C:\Program Files\PowerShell\7') -and
+                    (Same-Path ([Environment]::ProcessPath) $roles[0].path) -and
+                    (Same-Path ([Management.Automation.PSObject].Assembly.Location) $roles[1].path) -and
+                    $PSVersionTable.PSVersion.Major -eq 7 -and $PSVersionTable.PSVersion.Minor -eq 6 -and
+                    $PSVersionTable.PSVersion.Patch -eq 11) 'ENGINE_PATH'
+                $volume=[IO.DriveInfo]::new('C:\')
+                Need-Tool ($volume.IsReady -and $volume.DriveType -eq [IO.DriveType]::Fixed -and
+                    $volume.DriveFormat -cin @('NTFS','ReFS')) 'VOLUME'
+                foreach($desc in $roles){
+                    $script:role=$desc.role
+                    if($desc.kind -cne 'BOOT'){Need-Tool ($bootCount -eq 2) 'BOOTSTRAP_ROSTER'}
+                    $path=$desc.path
+                    Need-Tool ((Same-Path ([IO.Path]::GetFullPath($path)) $path)) 'FILE_PATH'
+                    if(!(Tool-Parents ([IO.Path]::GetDirectoryName($path)))){
+                        Need-Tool ($desc.kind -cne 'BOOT') 'BOOTSTRAP_ABSENT'
+                        $script:rows.Add([pscustomobject]@{role=$desc.role;state='ABSENT_PARENT';bytes=0;sha='NONE';version='NONE';pe='NONE'})
+                        continue
+                    }
+                    $attr=Tool-Attributes $path
+                    if(!$attr.present){
+                        Need-Tool ($desc.kind -cne 'BOOT') 'BOOTSTRAP_ABSENT'
+                        [void]$script:missing.Add($path)
+                        $script:rows.Add([pscustomobject]@{role=$desc.role;state='ABSENT_LEAF';bytes=0;sha='NONE';version='NONE';pe='NONE'})
+                        continue
+                    }
+                    $mark=Tool-Stamp $path
+                    Need-Tool ($mark.bytes -gt 0 -and $mark.bytes -le $desc.cap -and
+                        $mark.bytes -le 67108864L-$script:total) 'FILE_CAP'
+                    if($desc.kind -ceq 'BOOT'){Need-Tool ($mark.bytes -eq $desc.extent) 'BOOTSTRAP_EXTENT'}
+                    $stream=[IO.File]::Open($path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+                    try{
+                        Need-Tool ((Tool-Parents ([IO.Path]::GetDirectoryName($path))) -and
+                            (Tool-Stamp $path).stamp -ceq $mark.stamp) 'FILE_REPEAT'
+                        $digest=Tool-Digest $stream $mark.bytes
+                        $version='NONE';$pe='NONE'
+                        if($desc.kind -ceq 'BOOT'){
+                            Need-Tool ($digest -ceq $desc.sha) 'BOOTSTRAP_SHA256'
+                            $version=Tool-Version $path $mark.stamp
+                            $pe=Boot-PeMetadata $stream
+                            Need-Tool ($version -ceq $desc.version) 'BOOTSTRAP_VERSION'
+                            $bootCount++
+                        }elseif($desc.kind -ceq 'PE'){
+                            $version=Tool-Version $path $mark.stamp
+                            $pe=Cert-Record $stream
+                        }else{
+                            Need-Tool ($desc.kind -ceq 'TEXT') 'ROLE_KIND'
+                        }
+                        Need-Tool ((Tool-Stamp $path).stamp -ceq $mark.stamp) 'FILE_REPEAT'
+                        $script:held.Add([pscustomobject]@{path=$path;kind=$desc.kind;stream=$stream;bytes=$mark.bytes;stamp=$mark.stamp;sha=$digest;version=$version;pe=$pe})
+                        $stream=$null
+                        $script:rows.Add([pscustomobject]@{role=$desc.role;state='PRESENT_METADATA_ONLY';bytes=$mark.bytes;sha=$digest;version=$version;pe=$pe})
+                        $script:total+=$mark.bytes
+                    }finally{
+                        if($null -ne $stream){try{$stream.Dispose()}catch{$script:closed=$false}}
+                    }
+                }
+                $script:role='SESSION'
+                $session=Session-Metadata
+                Need-Tool ($session -cmatch '\A(?:ZERO|NONZERO)\|(?:True|False)\|(?:True|False)\z') 'SESSION_SHAPE'
+                $script:role='REPEAT'
+                Need-Tool ($bootCount -eq 2 -and $script:rows.Count -eq 9 -and $script:held.Count -ge 2 -and
+                    $script:held.Count -le 9 -and $script:missing.Count -le 7) 'ROSTER'
+                foreach($entry in $script:held){
+                    Need-Tool ((Tool-Parents ([IO.Path]::GetDirectoryName($entry.path))) -and
+                        (Tool-Stamp $entry.path).stamp -ceq $entry.stamp) 'FILE_REPEAT'
+                    Need-Tool ((Tool-Digest $entry.stream $entry.bytes) -ceq $entry.sha) 'FILE_REPEAT'
+                    if($entry.kind -ceq 'BOOT'){
+                        Need-Tool ((Tool-Version $entry.path $entry.stamp) -ceq $entry.version -and
+                            (Boot-PeMetadata $entry.stream) -ceq $entry.pe) 'BOOTSTRAP_REPEAT'
+                    }elseif($entry.kind -ceq 'PE'){
+                        Need-Tool ((Tool-Version $entry.path $entry.stamp) -ceq $entry.version -and
+                            (Cert-Record $entry.stream) -ceq $entry.pe) 'PE_REPEAT'
+                    }
+                    Need-Tool ((Tool-Stamp $entry.path).stamp -ceq $entry.stamp) 'FILE_REPEAT'
+                }
+                foreach($path in $script:dirs.Keys){
+                    Need-Tool (Ordinary-Directory $path) 'DIRECTORY_REPEAT'
+                }
+                foreach($path in $script:missing){
+                    Need-Tool (!(Tool-Attributes $path).present) 'ABSENCE_REPEAT'
+                }
+                Need-Tool ((Session-Metadata) -ceq $session -and $volume.IsReady -and
+                    $volume.DriveType -eq [IO.DriveType]::Fixed -and $volume.DriveFormat -cin @('NTFS','ReFS')) 'SESSION_REPEAT'
+                Limit-Tool
+                $script:ready=$true
+                $script:code='NONE'
+            }catch{$script:ready=$false}
+            finally{
+                for($i=$script:held.Count-1;$i -ge 0;$i--){
+                    try{$script:held[$i].stream.Dispose()}catch{$script:closed=$false}
+                }
+                if(!$script:closed){$script:ready=$false;$script:role='CLOSE';$script:code='CLOSE_UNKNOWN'}
+            }
+            if(!$script:ready){
+                [Console]::WriteLine(('FLITZ_WACK_ARM64_STOCK_SESSION_R1 state=HOLD profile={0} role={1} predicate={2} closeKnown={3} successor=NO' -f
+                    $expectedProfile,$script:role,$script:code,$script:closed))
+                return [int]78
+            }
+            $sess=$session.Split('|')
+            [Console]::WriteLine(('FLITZ_WACK_ARM64_STOCK_SESSION_R1 state=OBSERVED_INERT_ONLY profile={0} roles=9 boot=2 present={1} bytes={2} dirs={3} absenceWitnesses={4} session={5} userInteractive={6} adminRole={7} activeWtsSession=UNASSESSED effectiveAccess=UNASSESSED repeat=YES closeKnown=YES fileId=UNASSESSED certificateGeometry=METADATA_ONLY authenticode=UNASSESSED runtimeClosure=UNASSESSED rights=UNASSESSED wackEligible=NO toolsInvoked=NO package=NO install=NO sign=NO settings=NO submission=NO successor=NO' -f
+                $expectedProfile,$script:held.Count,$script:total,$script:dirs.Count,$script:missing.Count,$sess[0],$sess[1],$sess[2]))
+            foreach($row in $script:rows){
+                [Console]::WriteLine(('ROLE {0} {1} bytes={2} sha256={3} version={4} pe={5}' -f
+                    $row.role,$row.state,$row.bytes,$row.sha,$row.version,$row.pe))
+            }
+            return [int]0
+        run: |2
+          # Exact protected ARM64 stock/session metadata transport; no package or WACK execution.
+          Set-StrictMode -Version Latest
+          $ErrorActionPreference='Stop'
+          $WarningPreference='Stop'
+          $ProgressPreference='SilentlyContinue'
+          $PSModuleAutoLoadingPreference='None'
+          $script:wackNWatch=[Diagnostics.Stopwatch]::StartNew()
+          $script:wackNReason='START'
+          $script:wackNPhase='EVENT'
+          $script:wackNClosed=$true
+          $script:wackNRetired=$false
+          $script:wackNInvoked=$false
+          $script:wackNReady=$false
+          $script:wackNDirs=[Collections.Generic.Dictionary[string,string]]::new([StringComparer]::OrdinalIgnoreCase)
+          $script:wackNMissing=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+          $wackNOwners=[IO.FileStream[]]::new(2)
+          $wackNRecords=[object[]]::new(2)
+          $wackNText=$null
+          $wackNBlock=$null
+          $wackNResult=-1
+          $wackNTokens=0
+          $wackNAst=0
+          function WackN-Require([bool]$ok,[string]$code){
+              if(!$ok){$script:wackNReason=$code;throw [InvalidOperationException]::new($code)}
+          }
+          function WackN-Limit {
+              WackN-Require ($script:wackNWatch.ElapsedMilliseconds -le 75000) 'DEADLINE'
+          }
+          function WackN-SamePath([string]$a,[string]$b){
+              return [string]::Equals($a,$b,[StringComparison]::OrdinalIgnoreCase)
+          }
+          function WackN-Attributes([string]$path){
+              WackN-Limit
+              try{return [pscustomobject]@{present=$true;attributes=[IO.File]::GetAttributes($path)}}
+              catch [IO.FileNotFoundException]{return [pscustomobject]@{present=$false;attributes=$null}}
+              catch [IO.DirectoryNotFoundException]{return [pscustomobject]@{present=$false;attributes=$null}}
+          }
+          function WackN-Directory([string]$path){
+              WackN-Require ((WackN-SamePath ([IO.Path]::GetFullPath($path)) $path)) 'DIRECTORY_PATH'
+              $a=WackN-Attributes $path
+              if(!$a.present){[void]$script:wackNMissing.Add($path);return $false}
+              WackN-Require (([int]$a.attributes -band 0x451640) -eq 0 -and
+                  $a.attributes.HasFlag([IO.FileAttributes]::Directory)) 'DIRECTORY_ATTRIBUTES'
+              $d=[IO.DirectoryInfo]::new($path)
+              WackN-Require ($d.Exists -and (WackN-SamePath $d.FullName $path) -and $d.Attributes -eq $a.attributes) 'DIRECTORY_PATH'
+              $stamp=('{0}|{1}|{2}' -f $d.CreationTimeUtc.Ticks,$d.LastWriteTimeUtc.Ticks,[int]$d.Attributes)
+              if($script:wackNDirs.ContainsKey($path)){
+                  WackN-Require ($script:wackNDirs[$path] -ceq $stamp) 'DIRECTORY_REPEAT'
+              }else{
+                  WackN-Require ($script:wackNDirs.Count -lt 16) 'DIRECTORY_CAP'
+                  $script:wackNDirs.Add($path,$stamp)
+              }
+              return $true
+          }
+          function WackN-Parents([string]$path){
+              $d=[IO.DirectoryInfo]::new($path)
+              $chain=[Collections.Generic.List[string]]::new()
+              while($null -ne $d){
+                  WackN-Require ($chain.Count -lt 12) 'ANCESTOR_CAP'
+                  $chain.Add($d.FullName);$d=$d.Parent
+              }
+              for($i=$chain.Count-1;$i -ge 0;$i--){
+                  if(!(WackN-Directory $chain[$i])){return $false}
+              }
+              return $true
+          }
+          function WackN-Stamp([string]$path){
+              $a=WackN-Attributes $path
+              WackN-Require ($a.present -and ([int]$a.attributes -band 0x451640) -eq 0 -and
+                  !$a.attributes.HasFlag([IO.FileAttributes]::Directory)) 'FILE_ATTRIBUTES'
+              $f=[IO.FileInfo]::new($path)
+              WackN-Require ($f.Exists -and (WackN-SamePath $f.FullName $path) -and $f.Attributes -eq $a.attributes) 'FILE_PATH'
+              return [pscustomobject]@{bytes=[long]$f.Length;stamp=('{0}|{1}|{2}|{3}' -f
+                  $f.Length,$f.CreationTimeUtc.Ticks,$f.LastWriteTimeUtc.Ticks,[int]$f.Attributes)}
+          }
+          function WackN-Digest([IO.FileStream]$stream,[long]$bytes){
+              WackN-Require ($bytes -gt 0 -and $bytes -le 33554432 -and $stream.Length -eq $bytes) 'FILE_CAP'
+              $stream.Position=0
+              $buf=[byte[]]::new(65536)
+              $sha=[Security.Cryptography.SHA256]::Create()
+              try{
+                  $left=$bytes
+                  while($left -gt 0){
+                      WackN-Limit
+                      $amount=[int][Math]::Min([long]$buf.Length,$left)
+                      $count=$stream.Read($buf,0,$amount)
+                      WackN-Require ($count -gt 0 -and $count -le $amount) 'FILE_EXTENT'
+                      [void]$sha.TransformBlock($buf,0,$count,$buf,0)
+                      $left-=$count
+                  }
+                  WackN-Require ($stream.ReadByte() -eq -1 -and $stream.Position -eq $bytes -and
+                      $stream.Length -eq $bytes) 'FILE_EXTENT'
+                  [void]$sha.TransformFinalBlock([byte[]]::new(0),0,0)
+                  return [BitConverter]::ToString($sha.Hash).Replace('-','').ToLowerInvariant()
+              }finally{
+                  try{try{[Array]::Clear($buf,0,$buf.Length)}catch{$script:wackNClosed=$false;throw}}
+                  finally{try{$sha.Dispose()}catch{$script:wackNClosed=$false;throw}}
+              }
+          }
+          function WackN-Repeat([object[]]$records){
+              foreach($r in $records){
+                  WackN-Require ($null-ne$r -and (WackN-Parents ([IO.Path]::GetDirectoryName($r.path))) -and
+                      (WackN-Stamp $r.path).stamp -ceq $r.stamp) 'STOCK_REPEAT'
+                  WackN-Require ((WackN-Digest $r.stream $r.bytes) -ceq $r.sha -and
+                      (WackN-Stamp $r.path).stamp -ceq $r.stamp) 'STOCK_REPEAT'
+              }
+              foreach($key in $script:wackNDirs.Keys){WackN-Require (WackN-Directory $key) 'STOCK_REPEAT'}
+              WackN-Require ($script:wackNMissing.Count -eq 0) 'STOCK_REPEAT'
+          }
+          try{
+              WackN-Require ($env:GITHUB_REPOSITORY -ceq 'strmt7/FlitzZip' -and
+                  $env:GITHUB_ACTIONS -ceq 'true' -and $env:GITHUB_EVENT_NAME -ceq 'push' -and
+                  $env:GITHUB_REF -ceq 'refs/heads/main' -and $env:GITHUB_ACTOR -ceq 'strmt7' -and
+                  $env:GITHUB_TRIGGERING_ACTOR -ceq 'strmt7' -and $env:GITHUB_RUN_ATTEMPT -ceq '1' -and
+                  $env:REPOSITORY_PRIVATE -ceq 'false' -and $env:PUSH_FORCED -ceq 'false' -and
+                  $env:PUSH_DELETED -ceq 'false' -and $env:PUSH_CREATED -ceq 'false' -and
+                  $env:PUSH_BEFORE -ceq '4c654867f02680e1b57a0216be1787f76e69b97e' -and
+                  $env:PUSH_AFTER -ceq $env:GITHUB_SHA -and $env:GITHUB_SHA -cmatch '\A[0-9a-f]{40}\z' -and
+                  $env:GITHUB_WORKFLOW_SHA -ceq $env:GITHUB_SHA -and
+                  $env:GITHUB_WORKFLOW_REF -ceq 'strmt7/FlitzZip/.github/workflows/flitz-wack-arm64-stock-session.yml@refs/heads/main'
+              ) 'EVENT'
+              $script:wackNPhase='IMAGE'
+              WackN-Require ($env:RUNNER_ENVIRONMENT -ceq 'github-hosted' -and $env:RUNNER_OS -ceq 'Windows' -and
+                  $env:RUNNER_ARCH -ceq 'ARM64' -and $env:ImageOS -ceq 'win11-vs2026-arm64' -and
+                  $env:ImageVersion -ceq '20261213.244.1' -and [Environment]::OSVersion.Version.Build -eq 26200 -and
+                  [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture -eq [Runtime.InteropServices.Architecture]::Arm64 -and
+                  [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq [Runtime.InteropServices.Architecture]::Arm64 -and
+                  (WackN-SamePath ([Environment]::SystemDirectory) 'C:\Windows\System32') -and
+                  [BitConverter]::IsLittleEndian) 'IMAGE'
+              $script:wackNPhase='STOCK'
+              $wackNRoot='C:\Program Files\PowerShell\7'
+              $wackNPaths=@('C:\Program Files\PowerShell\7\pwsh.exe','C:\Program Files\PowerShell\7\System.Management.Automation.dll')
+              $wackNExtents=@(278856L,22972256L)
+              $wackNShas=@('895284d6545c02c524599a3bb3106bdef284ce824cea480bac559ea625389f99',
+                  '4f1965cb599f184de7dd56ec659c3d761bcac030f7b4e6fb6ee6cd723ee7fe40')
+              WackN-Require ((WackN-SamePath $PSHOME $wackNRoot) -and (WackN-SamePath ([Environment]::ProcessPath) $wackNPaths[0]) -and
+                  (WackN-SamePath ([Management.Automation.PSObject].Assembly.Location) $wackNPaths[1]) -and
+                  $PSVersionTable.PSVersion.Major -eq 7 -and $PSVersionTable.PSVersion.Minor -eq 6 -and
+                  $PSVersionTable.PSVersion.Patch -eq 11) 'ENGINE_PATH'
+              for($wackNi=0;$wackNi-lt2;$wackNi++){
+                  $wackNPath=$wackNPaths[$wackNi]
+                  WackN-Require (WackN-Parents ([IO.Path]::GetDirectoryName($wackNPath))) 'STOCK_PARENT'
+                  $wackNMark=WackN-Stamp $wackNPath
+                  WackN-Require ($wackNMark.bytes -eq $wackNExtents[$wackNi]) 'STOCK_EXTENT'
+                  $wackNOwners[$wackNi]=[IO.File]::Open($wackNPath,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+                  WackN-Require ((WackN-Parents ([IO.Path]::GetDirectoryName($wackNPath))) -and
+                      (WackN-Stamp $wackNPath).stamp -ceq $wackNMark.stamp) 'STOCK_REPEAT'
+                  $wackNDigest=WackN-Digest $wackNOwners[$wackNi] $wackNMark.bytes
+                  WackN-Require ($wackNDigest -ceq $wackNShas[$wackNi]) 'STOCK_SHA'
+                  $wackNRecords[$wackNi]=[pscustomobject]@{path=$wackNPath;stream=$wackNOwners[$wackNi];bytes=$wackNMark.bytes;stamp=$wackNMark.stamp;sha=$wackNDigest}
+              }
+              WackN-Repeat $wackNRecords
+              $script:wackNPhase='TRANSPORT'
+              $wackNText=[Environment]::GetEnvironmentVariable('FLITZ_WACK_ARM64_STOCK_ACTOR',[EnvironmentVariableTarget]::Process)
+              WackN-Require ($null-ne$wackNText -and $wackNText.Length -gt 0 -and $wackNText.Length -le 32766) 'LITERAL_EXTENT'
+              $wackNEncoding=[Text.UTF8Encoding]::new($false,$true)
+              $wackNBytes=$wackNEncoding.GetBytes($wackNText)
+              try{
+                  $wackNHash=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($wackNBytes)).ToLowerInvariant()
+                  if($wackNBytes.Length -eq 20309 -and $wackNHash -ceq '266824b9050f8a410c0d6605ed69c4555634a746cab1b015bce12ca6be65fd8f'){
+                      $wackNText=$wackNText.Replace(([string][char]13+[string][char]10),[string][char]10)
+                  }else{
+                      WackN-Require ($wackNBytes.Length -eq 19952 -and $wackNHash -ceq '83d6f6efc1a520211c4947505c4cd20a0d40c050a5a6e46ebcca367fccd67e42') 'LITERAL_PIN'
+                  }
+              }finally{
+                  try{[Array]::Clear($wackNBytes,0,$wackNBytes.Length)}catch{$script:wackNClosed=$false;throw}
+              }
+              $wackNBytes=$wackNEncoding.GetBytes($wackNText)
+              try{
+                  WackN-Require ($wackNBytes.Length -eq 19952 -and
+                      [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($wackNBytes)).ToLowerInvariant() -ceq '83d6f6efc1a520211c4947505c4cd20a0d40c050a5a6e46ebcca367fccd67e42') 'LITERAL_PIN'
+                  foreach($wackNB in $wackNBytes){WackN-Require ($wackNB -le 127) 'LITERAL_ASCII'}
+              }finally{
+                  try{[Array]::Clear($wackNBytes,0,$wackNBytes.Length)}catch{$script:wackNClosed=$false;throw}
+              }
+              [Environment]::SetEnvironmentVariable('FLITZ_WACK_ARM64_STOCK_ACTOR',
+                  [Management.Automation.Language.NullString]::Value,[EnvironmentVariableTarget]::Process)
+              WackN-Require ($null-eq[Environment]::GetEnvironmentVariable('FLITZ_WACK_ARM64_STOCK_ACTOR',[EnvironmentVariableTarget]::Process)) 'LITERAL_RETIRE'
+              $script:wackNRetired=$true
+              $script:wackNPhase='PARSE'
+              $wackNTok=$null;$wackNErr=$null
+              $wackNTree=[Management.Automation.Language.Parser]::ParseInput($wackNText,[ref]$wackNTok,[ref]$wackNErr)
+              WackN-Require ($wackNErr.Count -eq 0 -and $wackNTok.Count -ge 1 -and $wackNTok.Count -le 40000 -and
+                  $wackNTree.Extent.Text -ceq $wackNText) 'LITERAL_AST'
+              $wackNTokens=$wackNTok.Count
+              $wackNAst=$wackNTree.FindAll({param($node)$true},$true).Count
+              WackN-Require ($wackNAst -ge 1 -and $wackNAst -le 40000) 'LITERAL_AST'
+              WackN-Repeat $wackNRecords
+              WackN-Limit
+              $wackNBlock=[ScriptBlock]::Create($wackNText)
+              $wackNText=$null;$wackNTree=$null;$wackNTok=$null;$wackNErr=$null
+              $script:wackNPhase='ACTOR'
+              $script:wackNInvoked=$true
+              $wackNResult=& $wackNBlock
+              $wackNBlock=$null
+              WackN-Require ($wackNResult -is [int] -and $wackNResult -in @(0,78)) 'ACTOR_RESULT'
+              $script:wackNPhase='REPEAT'
+              WackN-Repeat $wackNRecords
+              WackN-Require ($null-eq[Environment]::GetEnvironmentVariable('FLITZ_WACK_ARM64_STOCK_ACTOR',[EnvironmentVariableTarget]::Process)) 'LITERAL_RETIRE'
+              WackN-Limit
+              $script:wackNReady=($wackNResult -eq 0)
+              $script:wackNReason=if($script:wackNReady){'NONE'}else{'ACTOR_HOLD'}
+          }catch{$script:wackNReady=$false}
+          finally{
+              for($wackNi=1;$wackNi-ge0;$wackNi--){
+                  $wackNStream=$wackNOwners[$wackNi]
+                  $wackNOwners[$wackNi]=$null;$wackNRecords[$wackNi]=$null
+                  if($null-ne$wackNStream){try{$wackNStream.Dispose()}catch{$script:wackNClosed=$false}}
+              }
+              $wackNText=$null;$wackNBlock=$null
+              if(!$script:wackNClosed){$script:wackNReady=$false;$script:wackNPhase='CLOSE';$script:wackNReason='CLOSE_UNKNOWN'}
+          }
+          if($script:wackNReady -and $script:wackNRetired -and $script:wackNInvoked -and $script:wackNClosed){
+              [Console]::WriteLine(('FLITZ_WACK_ARM64_TRANSPORT_R1 state=OBSERVED_ONLY tokens={0} ast={1} stock=2 envRetired=YES stockRepeat=YES knownClose=YES actor=ONE target=NO package=NO settings=NO rights=UNASSESSED successor=NO' -f $wackNTokens,$wackNAst))
+              exit 0
+          }
+          [Console]::WriteLine(('FLITZ_WACK_ARM64_TRANSPORT_R1 state=HOLD phase={0} predicate={1} envRetired={2} actorInvoked={3} knownClose={4} successor=NO' -f
+              $script:wackNPhase,$script:wackNReason,$script:wackNRetired,$script:wackNInvoked,$script:wackNClosed))
+          exit 78

@@ -1126,3 +1126,33 @@ Only the newly authored, copyrightable original expression owned by Efstratios M
 ### Original streamed multi-image WIM security-reference verification candidate
 
 Only the newly authored, copyrightable original expression owned by Efstratios Mitridis in the bounded multi-image security-reference verification candidate, its counted data-resource relation, independent first-party synthetic fixture and native verify-only adapter, explicit unavailable-profile controls, and corresponding build/test-selection source is designated under the existing owner-original terms, to the extent the project owner holds the applicable rights. The existing original and legacy WIM routes, historical grants, root LICENSE and third-party notices remain unaffected. The candidate verifies a bounded aggregate of image-local security-reference metadata and distinct payload digests; it exposes no restore destination, XML image identity or ACL application, and does not establish full WIM/ESD/SWM parity, SDK/runtime rights, commercial title, installation, package, signing, Store eligibility or submission.
+
+### Original Store candidate private PE and payload relation
+
+Only the newly authored, copyrightable original expression owned by Efstratios Mitridis in the bounded inert PE import and manifest observer and exact private candidate payload byte relation at `tools/ci/flitzzip_original_store_stage_b.py`, together with its first-party synthetic controls, is designated under the existing owner-original terms, to the extent the project owner holds the applicable rights. Existing Windows, SDK, runtime and third-party rights, prior notices, root LICENSE and historical grants remain unaffected. The source checks neither resolve the Windows loader/API sets nor establish native file or effective ACL authority, commercial title, WIM/ESD parity, physical materialization, installation, package, signing, Store eligibility or submission.
+
+## Windows ARM64 WACK and SDK stock observation
+
+The original, conditional hosted metadata workflow
+`.github/workflows/flitz-wack-arm64-stock-session.yml` is a private engineering
+qualification aid. It observes fixed installed Microsoft stock roles and
+current-process session categories only; it does not invoke WACK, install a
+package, change security settings, submit an app, establish redistribution
+rights, or certify Store eligibility. To the extent this workflow contains
+original Flitz authorship, the software's existing terms apply. No Microsoft,
+GitHub, PowerShell, SDK or other third-party software is supplied, relicensed,
+or claimed as Flitz property by this notice. Historical permissions, authorship,
+notices and independent third-party terms remain unchanged.
+
+## Private MSIX exact-member synthetic DEFLATE reference
+
+The original, conditional hosted engineering workflow
+`.github/workflows/flitz-private-msix-deflate-reference-pure.yml` and its embedded
+bounded reference/fixture source test exact synthetic raw DEFLATE membership
+and refusal geometry under a fixed hosted PowerShell stock profile. They do
+not change production codec selection or authorize general ZIP/package
+acceptance, vendor redistribution, target execution, signing, installation,
+Store certification, publication or submission. The original source is
+subject to the existing repository license and commercial permission terms;
+this engineering observation does not grant third-party rights, determine
+ownership or replace independent package and runtime qualification.
