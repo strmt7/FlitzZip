@@ -22,7 +22,7 @@ jobs:
       github.actor == 'strmt7' &&
       github.triggering_actor == 'strmt7' &&
       github.ref == 'refs/heads/main' &&
-      github.event.before == '1c3f9371acd5a03e9418a8180ccdf2661198b504' &&
+      github.event.before == '606ff8e0f71301d5fb941bfdba2fc5f4298af30a' &&
       github.event.after == github.sha
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -121,6 +121,8 @@ jobs:
             STOCK_ORDINAL = -1
             STICKY = False
             AUDIT_PROBE_COUNT = 0
+            FD_SEEN = {}
+            FD_RETIRED = {}
             FORBIDDEN = frozenset(
                 {
                     "os.system",
@@ -717,12 +719,21 @@ jobs:
             STAGE = TEMP / "flitz-semgrep-wcmatch-held-OBSERVE0"
 
 
-            def retire_fifos():
+            def retire_local_fds():
                 names = bounded_names("/proc/self/fd", 32)
                 need(all(re.fullmatch(r"0|[1-9][0-9]{0,2}", name) for name in names))
                 open_fds = set()
                 extras = []
                 vanished = 0
+                kinds = {
+                    stat.S_IFIFO: "FIFO",
+                    stat.S_IFREG: "REG",
+                    stat.S_IFDIR: "DIR",
+                    stat.S_IFCHR: "CHR",
+                    stat.S_IFSOCK: "SOCKET",
+                    stat.S_IFBLK: "BLOCK",
+                    stat.S_IFLNK: "LINK",
+                }
                 for name in names:
                     fd = int(name)
                     try:
@@ -734,10 +745,22 @@ jobs:
                         if fd < 3:
                             open_fds.add(fd)
                         else:
-                            need(flags == 0 and stat.S_ISFIFO(os.fstat(fd).st_mode))
-                            extras.append(fd)
-                need(open_fds == {0, 1, 2} and vanished <= 1 and len(extras) in (0, 2))
-                for fd in sorted(extras):
+                            row = os.fstat(fd)
+                            kind = kinds.get(stat.S_IFMT(row.st_mode), "OTHER")
+                            flag_class = "FLAGS0" if flags == 0 else "CLOEXEC" if flags == fcntl.FD_CLOEXEC else "OTHER_FLAGS"
+                            label = kind + "-" + flag_class
+                            FD_SEEN[label] = FD_SEEN.get(label, 0) + 1
+                            extras.append((fd, flags, mark(row), label))
+                # Preserve the old empty and exact-two-FIFO cases. Admit only the
+                # additionally observed same-image optional REG local descriptor class.
+                # No close occurs before the complete finite shape and marks are checked.
+                labels = sorted(label for _, _, _, label in extras)
+                need(open_fds == {0, 1, 2} and vanished <= 1)
+                need(labels in ([], ["FIFO-FLAGS0", "FIFO-FLAGS0"], ["FIFO-FLAGS0", "FIFO-FLAGS0", "REG-FLAGS0"]))
+                for fd, flags, expected, _ in extras:
+                    need(fcntl.fcntl(fd, fcntl.F_GETFD) == flags and mark(os.fstat(fd)) == expected)
+                for fd, flags, expected, label in sorted(extras):
+                    need(fcntl.fcntl(fd, fcntl.F_GETFD) == flags and mark(os.fstat(fd)) == expected)
                     os.close(fd)
                     try:
                         fcntl.fcntl(fd, fcntl.F_GETFD)
@@ -745,8 +768,10 @@ jobs:
                         need(error.errno == errno.EBADF)
                     else:
                         raise Hold()
+                    FD_RETIRED[label] = FD_RETIRED.get(label, 0) + 1
                 fd_roster({0, 1, 2})
-                return len(extras)
+                need(FD_RETIRED == FD_SEEN)
+                return FD_RETIRED.get("FIFO-FLAGS0", 0)
 
 
             def admission(path):
@@ -858,7 +883,7 @@ jobs:
                     resource.setrlimit(role, (target, target))
                     need(resource.getrlimit(role) == (target, target))
                 PHASE = "local-fds"
-                retired = retire_fifos()
+                retired = retire_local_fds()
                 PHASE = "audit-registration"
                 sys.addaudithook(audit)
                 sys.audit("flitz.held_sealed_source.audit_probe", "fixed-held-registration", 1)
@@ -884,6 +909,9 @@ jobs:
                     "conjuncts": [],
                     "classes": [],
                     "localFifosRetired": retired,
+                    "localRegRetired": FD_RETIRED.get("REG-FLAGS0", 0),
+                    "localFdSeen": FD_SEEN,
+                    "localFdRetired": FD_RETIRED,
                     "repeat": True,
                     "localClose": True,
                     "targetBodies": "NO",
@@ -912,7 +940,27 @@ jobs:
                     if PHASE in {"bootstrap", "local-fds", "audit-registration", "metadata-first", "metadata-repeat"}
                     else "internal"
                 )
-                print("FLITZ_SEMGREP_R3_STOCK_META HOLD phase=" + phase + " successor=NO", flush=True)
+                if phase == "local-fds":
+                    receipt = {
+                        "state": "HOLD",
+                        "phase": phase,
+                        "localFdSeen": FD_SEEN,
+                        "localFdRetired": FD_RETIRED,
+                        "finalRosterKnown": False,
+                        "targetBodies": "NO",
+                        "checkout": "NO",
+                        "candidate": "NO",
+                        "scanner": "NO",
+                        "network": "NO",
+                        "successor": "NO",
+                    }
+                    print(
+                        "FLITZ_SEMGREP_R3_STOCK_META "
+                        + json.dumps(receipt, sort_keys=True, separators=(",", ":"), ensure_ascii=True),
+                        flush=True,
+                    )
+                else:
+                    print("FLITZ_SEMGREP_R3_STOCK_META HOLD phase=" + phase + " successor=NO", flush=True)
                 raise SystemExit(78) from None
             raise SystemExit(code)
         run: |
@@ -932,7 +980,7 @@ jobs:
           "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
           "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/flitz-semgrep-r3-stock-admission-metadata.yml@refs/heads/main &&
           "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
-          "$EXPECTED_PARENT" == 1c3f9371acd5a03e9418a8180ccdf2661198b504 ]] || hold provider
+          "$EXPECTED_PARENT" == 606ff8e0f71301d5fb941bfdba2fc5f4298af30a ]] || hold provider
           protected(){
           local p="$1" u m n
           [[ "$p" == /usr/* && -f "$p" && ! -L "$p" ]] || hold stock
@@ -968,9 +1016,9 @@ jobs:
           shell_maps
           actor_digest(){
           local digest
-          [[ ${#FLITZ_R3_STOCK_META_SOURCE} == 33091 ]] || hold source-extent
+          [[ ${#FLITZ_R3_STOCK_META_SOURCE} == 35095 ]] || hold source-extent
           read -r digest _ < <(builtin printf '%s' "$FLITZ_R3_STOCK_META_SOURCE" | /usr/bin/gnusha256sum) || hold source-digest
-          [[ "$digest" == 2d63da5b8ad69021f951c42eff15ea107bc72661b3f666736a6e759ca7b834a7 ]] || hold source-digest
+          [[ "$digest" == 806292e0576b150c240c52dafb799e793126d462687915552a8f978bd89b9588 ]] || hold source-digest
           }
           readonly FLITZ_R3_STOCK_META_SOURCE
           actor_digest
