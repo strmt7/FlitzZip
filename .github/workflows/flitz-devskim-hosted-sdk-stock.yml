@@ -22,7 +22,7 @@ jobs:
       github.actor == 'strmt7' &&
       github.triggering_actor == 'strmt7' &&
       github.ref == 'refs/heads/main' &&
-      github.event.before == '7f5a6dc2d6a015dd66e3a63873884410429a11ba' &&
+      github.event.before == '50515a6739ce1a441a0632006de43296544fc37d' &&
       github.event.after == github.sha
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1482,6 +1482,40 @@ jobs:
                 return "OTHER"
 
 
+            def absent_zlib_class(frozen):
+                """Finite metadata only: identify the historical absent file-based ZLIB spec."""
+                builtin = frozen.BuiltinImporter.find_spec("zlib")
+                if builtin is None:
+                    return "BUILTIN_ABSENT"
+                if type(builtin) is not frozen.ModuleSpec:
+                    return "BUILTIN_SPEC_OTHER"
+                if builtin.name != "zlib":
+                    return "BUILTIN_NAME_OTHER"
+                if builtin.origin != "built-in":
+                    return "BUILTIN_ORIGIN_OTHER"
+                if builtin.loader is not frozen.BuiltinImporter:
+                    return "BUILTIN_LOADER_OTHER"
+                if builtin.submodule_search_locations is not None:
+                    return "BUILTIN_PACKAGE_OTHER"
+                if type(sys.builtin_module_names) is not tuple or sys.builtin_module_names.count("zlib") != 1:
+                    return "BUILTIN_ROSTER_OTHER"
+                if frozen.FrozenImporter.find_spec("zlib") is not None:
+                    return "BUILTIN_FROZEN_OTHER"
+                if "zlib" not in sys.modules:
+                    return "BUILTIN_EXACT_UNLOADED"
+                loaded = sys.modules.get("zlib")
+                if (
+                    type(loaded) is not type(sys)
+                    or type(loaded.__spec__) is not frozen.ModuleSpec
+                    or loaded.__spec__.name != "zlib"
+                    or loaded.__spec__.origin != "built-in"
+                    or loaded.__spec__.loader is not frozen.BuiltinImporter
+                    or loaded.__spec__.submodule_search_locations is not None
+                ):
+                    return "BUILTIN_PREVIOUS_OTHER"
+                return "BUILTIN_EXACT_ALREADY_LOADED"
+
+
             def expanded_sdk_stock(dl, baseline):
                 global PH, SPEC_ROLE, SPEC_DETAIL, SPEC_CLASS, socket, ipaddress, zlib
                 PH = "expanded-importer"
@@ -1513,6 +1547,8 @@ jobs:
                     SPEC_DETAIL = "FIND_SPEC"
                     spec = external.PathFinder.find_spec(name, sys.path)
                     SPEC_DETAIL = "SPEC_PRESENT"
+                    if spec is None and role == "ZLIB":
+                        SPEC_CLASS = absent_zlib_class(frozen)
                     need(spec is not None)
                     SPEC_DETAIL = "SPEC_NAME"
                     need(spec.name == name)
@@ -1825,7 +1861,7 @@ jobs:
           "$GITHUB_EVENT_NAME" == push && "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_ACTOR" == strmt7 && "$GITHUB_TRIGGERING_ACTOR" == strmt7 &&
           "$GITHUB_WORKFLOW_REF" == strmt7/FlitzZip/.github/workflows/flitz-devskim-hosted-sdk-stock.yml@refs/heads/main &&
           "$GITHUB_SHA" == "$EXPECTED_MAIN" && "$GITHUB_WORKFLOW_SHA" == "$EXPECTED_MAIN" && "$EXPECTED_MAIN" =~ ^[0-9a-f]{40}$ &&
-          "$EXPECTED_PARENT" == 7f5a6dc2d6a015dd66e3a63873884410429a11ba ]] || hold provider
+          "$EXPECTED_PARENT" == 50515a6739ce1a441a0632006de43296544fc37d ]] || hold provider
           protected(){
           local p="$1" u m n
           [[ "$p" == /usr/* && -f "$p" && ! -L "$p" ]] || hold stock
@@ -1861,9 +1897,9 @@ jobs:
           shell_maps
           actor_digest(){
           local digest
-          [[ ${#FLITZ_DEVSKIM_SDK_STOCK_SOURCE} == 63660 ]] || hold source-extent
+          [[ ${#FLITZ_DEVSKIM_SDK_STOCK_SOURCE} == 65154 ]] || hold source-extent
           read -r digest _ < <(builtin printf '%s' "$FLITZ_DEVSKIM_SDK_STOCK_SOURCE" | /usr/bin/gnusha256sum) || hold source-digest
-          [[ "$digest" == 86b04d89ced74e809e7ccdff5b55224c4c21496310d856bf99b02c4441459dac ]] || hold source-digest
+          [[ "$digest" == 637ffbbf73ae07747955c3a886a2e76e4812f183c7d94a0441922ed7d0c5036d ]] || hold source-digest
           }
           readonly FLITZ_DEVSKIM_SDK_STOCK_SOURCE
           actor_digest
