@@ -303,6 +303,9 @@ try {
         @($support, 'discard.staging_directory()', 'app_storage_directory()', 'GUI dispatch'),
         @($routes, '.format = ArchiveFormat::FlitzZip,', '.format = ArchiveFormat::Zip,', 'FlitzZip route'),
         @($routes, '.verify = verify_native,', '.verify = nullptr,', 'FlitzZip route'),
+        @($routes, 'if (store_candidate_disables_archive_format(format))', 'if (false)', 'route lookup'),
+        @($routes, 'if (store_candidate_disables_archive_format(format))',
+            'if (store_candidate_disables_archive_format(ArchiveFormat::Zip))', 'route lookup'),
         @($routes, 'find(kArchiveRoutes, format,', 'find(kArchiveRoutes, ArchiveFormat::Zip,', 'route lookup'),
         @($routes, 'return route ? route->verify : nullptr;', 'return nullptr;', 'route lookup'),
         @($routes, 'return verify_flzip(archive, options.native, progress);', 'return {};', 'native verifier')
