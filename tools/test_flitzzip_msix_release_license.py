@@ -82,7 +82,7 @@ class ReleaseLicenseTests(unittest.TestCase):
         bodies, decision = cohort()
         result = observe(bodies, decision)
         self.assertEqual(result.state, "EXACT_RELEASE_LICENSE_RELATION_ONLY")
-        self.assertEqual((result.payload_roles, result.historical_and_component_notices), (22, 10))
+        self.assertEqual((result.payload_roles, result.historical_and_component_notices), (25, 13))
         self.assertEqual(result.customer_terms_sha256, pin(TERMS).sha256)
         self.assertEqual(result.external_authority, "UNASSESSED")
         self.assertFalse(result.release_ready or result.materialized or result.package or result.publish)
@@ -130,6 +130,18 @@ class ReleaseLicenseTests(unittest.TestCase):
         bodies, decision = cohort()
         self.assert_hold("NOTICE_ROSTER", bodies, replace(decision, notices=decision.notices[:-1]))
         self.assert_hold("NOTICE_ROSTER", bodies, replace(decision, notices=tuple(reversed(decision.notices))))
+        for role in (
+            "licenses/third_party/lz4/COMPONENT-NOTICES.txt",
+            "licenses/third_party/zstd/COMPONENT-NOTICES-1.txt",
+            "licenses/third_party/zstd/COMPONENT-NOTICES-2.txt",
+        ):
+            with self.subTest(omitted=role):
+                self.assertIn(role, NOTICE_ROLES)
+                omitted = tuple((name, notice_pin) for name, notice_pin in decision.notices if name != role)
+                self.assert_hold("NOTICE_ROSTER", bodies, replace(decision, notices=omitted))
+                missing_body = dict(bodies)
+                missing_body.pop(role)
+                self.assert_hold("PAYLOAD_ROSTER", missing_body, decision)
         for role in NOTICE_ROLES:
             changed = dict(bodies)
             changed[role] = b"unapproved altered grant"
