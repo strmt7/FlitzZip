@@ -39,9 +39,51 @@ def context(product=shadow.Product.ZIP, phase=shadow.Phase.PRIVATE_TEST, arch="X
     )
 
 
+def graphics_absent():
+    return {
+        "applicability": "PROVEN_ABSENT",
+        "sourceFeatureCensus": "PASS",
+        "runtimeFeatureCensus": "PASS",
+        "declaredMinFeature": "NONE",
+        "hardwareFeature": "NONE",
+        "warpFeature": "NONE",
+        "launchProbe": "NOT_APPLICABLE",
+        "provider": "CPU_ONLY",
+        "providerExplicit": "NOT_APPLICABLE",
+        "requirementsMessage": "NOT_APPLICABLE",
+        "cpuFallbackParity": "NOT_APPLICABLE",
+        "oldFeatureScenario": "NOT_APPLICABLE",
+        "oldFeatureProvider": "NONE",
+        "oldFeatureOutput": "NOT_APPLICABLE",
+        "oldFeatureMessage": "NOT_APPLICABLE",
+        "oldFeatureRetirement": "NOT_APPLICABLE",
+    }
+
+
+def graphics_applicable():
+    return {
+        "applicability": "APPLIES",
+        "sourceFeatureCensus": "PASS",
+        "runtimeFeatureCensus": "PASS",
+        "declaredMinFeature": "11_0",
+        "hardwareFeature": "12_1",
+        "warpFeature": "11_0",
+        "launchProbe": "PASS",
+        "provider": "HARDWARE_D3D",
+        "providerExplicit": "PASS",
+        "requirementsMessage": "NOT_APPLICABLE",
+        "cpuFallbackParity": "NOT_APPLICABLE",
+        "oldFeatureScenario": "GRACEFUL_REFUSAL",
+        "oldFeatureProvider": "NONE",
+        "oldFeatureOutput": "NOT_APPLICABLE",
+        "oldFeatureMessage": "PASS",
+        "oldFeatureRetirement": "PASS",
+    }
+
+
 def content_obj(ctx, role, method, assessment="APPLIES"):
     checks = role.checks if assessment == "APPLIES" else role.absence if assessment == "PROVEN_ABSENT" else ()
-    return {
+    obj = {
         "schema": audit.CONTENT_SCHEMA,
         "context": contract.context_dict(ctx),
         "role": role.role,
@@ -50,6 +92,10 @@ def content_obj(ctx, role, method, assessment="APPLIES"):
         "applicability": assessment,
         "checks": dict.fromkeys(checks, "PASS"),
     }
+    if role.role == "HARDWARE_OS_SCOPE":
+        obj["schema"] = audit.GRAPHICS_SCHEMA
+        obj["graphics"] = graphics_absent()
+    return obj
 
 
 def evidence_pair(role, method, raw):
@@ -349,6 +395,95 @@ class AuditTests(unittest.TestCase):
             obj["checks"] = {}
             with self.assertRaises(contract.Refusal):
                 self.resolve(ctx, self.replace_body(data, role, contract.canonical(obj)))
+
+        # Hardware remains one required row, with a closed typed synthetic
+        # Direct3D subrelation. A generic older PASS cannot prove it.
+        role = "HARDWARE_OS_SCOPE"
+        legacy = self.current_content(data, role)
+        legacy["schema"] = audit.CONTENT_SCHEMA
+        del legacy["graphics"]
+        result = self.resolve(ctx, self.replace_body(data, role, contract.canonical(legacy)))
+        self.assertIs(self.row(result, role).status, contract.Status.HOLD)
+        self.assertEqual(self.row(result, role).reason, "GRAPHICS_LEGACY_FACTS_ABSENT")
+
+        for value, expected in (
+            (graphics_absent(), "PASS"),
+            (graphics_absent() | {"runtimeFeatureCensus": "HOLD"}, "HOLD"),
+            (graphics_absent() | {"hardwareFeature": "9_1"}, "FAIL"),
+            (graphics_absent() | {"sourceFeatureCensus": "NOT_APPLICABLE"}, "FAIL"),
+            (graphics_absent() | {"applicability": "UNASSESSED"}, "HOLD"),
+            (graphics_applicable(), "PASS"),
+            (graphics_applicable() | {"hardwareFeature": "10_1"}, "FAIL"),
+            (graphics_applicable() | {"hardwareFeature": "UNASSESSED"}, "HOLD"),
+            (graphics_applicable() | {"providerExplicit": "HOLD"}, "HOLD"),
+            (graphics_applicable() | {"provider": "WARP_D3D"}, "PASS"),
+            (graphics_applicable() | {"provider": "WARP_D3D", "warpFeature": "NONE"}, "FAIL"),
+            (graphics_applicable() | {"provider": "WARP_D3D", "hardwareFeature": "NONE"}, "FAIL"),
+            (
+                graphics_applicable()
+                | {"provider": "WARP_D3D", "hardwareFeature": "NONE", "requirementsMessage": "PASS"},
+                "PASS",
+            ),
+            (
+                graphics_applicable()
+                | {"provider": "CPU_ONLY", "requirementsMessage": "PASS", "cpuFallbackParity": "PASS"},
+                "PASS",
+            ),
+            (graphics_applicable() | {"provider": "CPU_ONLY", "requirementsMessage": "PASS"}, "FAIL"),
+            (graphics_applicable() | {"provider": "GRACEFUL_REFUSAL", "requirementsMessage": "PASS"}, "PASS"),
+            (graphics_applicable() | {"oldFeatureRetirement": "UNASSESSED"}, "HOLD"),
+            (graphics_applicable() | {"oldFeatureProvider": "WARP_D3D"}, "FAIL"),
+            (
+                graphics_applicable()
+                | {
+                    "oldFeatureScenario": "RENDERED_D3D",
+                    "oldFeatureProvider": "HARDWARE_D3D",
+                    "oldFeatureOutput": "PASS",
+                },
+                "FAIL",
+            ),
+            (
+                graphics_applicable()
+                | {
+                    "declaredMinFeature": "9_1",
+                    "oldFeatureScenario": "RENDERED_D3D",
+                    "oldFeatureProvider": "WARP_D3D",
+                    "oldFeatureOutput": "PASS",
+                    "oldFeatureMessage": "NOT_APPLICABLE",
+                },
+                "PASS",
+            ),
+            (
+                graphics_applicable()
+                | {"oldFeatureScenario": "CPU_FALLBACK", "oldFeatureProvider": "CPU_ONLY", "oldFeatureOutput": "PASS"},
+                "PASS",
+            ),
+            (
+                graphics_applicable()
+                | {"oldFeatureScenario": "CPU_FALLBACK", "oldFeatureProvider": "CPU_ONLY", "oldFeatureOutput": "HOLD"},
+                "HOLD",
+            ),
+            (graphics_applicable() | {"oldFeatureMessage": "FAIL"}, "FAIL"),
+        ):
+            with self.subTest(graphics=value["applicability"], expected=expected):
+                obj = self.current_content(data, role)
+                obj["graphics"] = value
+                result = self.resolve(ctx, self.replace_body(data, role, contract.canonical(obj)))
+                self.assertIs(self.row(result, role).status, contract.Status(expected))
+        obj = self.current_content(data, role)
+        obj["graphics"] = graphics_applicable() | {"untrusted": "PASS"}
+        with self.assertRaises(contract.Refusal):
+            self.resolve(ctx, self.replace_body(data, role, contract.canonical(obj)))
+        obj = self.current_content(data, "MANIFEST_SCHEMA")
+        obj["graphics"] = graphics_absent()
+        obj["schema"] = audit.GRAPHICS_SCHEMA
+        with self.assertRaises(contract.Refusal):
+            self.resolve(ctx, self.replace_body(data, "MANIFEST_SCHEMA", contract.canonical(obj)))
+        obj = self.current_content(data, role)
+        obj["graphics"] = graphics_applicable() | {"oldFeatureRetirement": "HOLD"}
+        obj["checks"][self.by_role[role].checks[0]] = "FAIL"
+        result = self.resolve(ctx, self.replace_body(data, role, contract.canonical(obj)))
+        self.assertIs(self.row(result, role).status, contract.Status.FAIL)
 
     def test_content_context_field_repin_refusals(self):
         ctx = context()

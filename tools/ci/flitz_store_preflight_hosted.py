@@ -1276,7 +1276,7 @@ def observe_and_test(
         and result["nativeRelationSHA256"] == digest(relation_raw)
         and result["policySHA256"] == POLICY
         and result["sharedRoles"] == 18
-        and result["sharedBytes"] == 361605
+        and result["sharedBytes"] == 379950
         and result["physicalAuthority"] == result["sourceAuthority"] == "EXTERNAL_PRECONDITION"
         and result["graphState"] == "UNASSESSED_NO_CURRENT"
         and result["actualCoverage"] == "UNASSESSED"

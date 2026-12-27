@@ -84,17 +84,17 @@ SHARED_ROLES = (
     ),
     (
         "tools/ci/flitz_store_audit_policy.py",
-        19192,
-        "e30e3e1eac72c3db562775aa1c6b7be267824c99748bba1a0f3d4f842af94447",
-        "5205a4a3a302f20390616d59a1f62a15108a8c1f",
-        "91ad57f0100486686ce6b531244186d5ea0a02bde9e6387073882942f10e4be1",
+        25325,
+        "de5797fa8bcbce8646cb7a4b93ef03d4cdc21273e46090bfe9836ff76d11de2e",
+        "37f4211dae3f6e7cec3e154388de7f469a298e69",
+        "ce3c1a20400ea6e193a216826a7dc73c758cbec313d7b23fe04133e85b9d2cf0",
     ),
     (
         "tools/ci/flitz_store_audit_security.py",
-        23750,
-        "60329c127c1709969897809f4ad9bfe6928084cd5e4a4f8903aac2d5f623827e",
-        "e185f154851b8bc30e854c36f234188dc4cf725c",
-        "e00ad801cbf9725e29d5cd6f9e14c765763889662c15fdfc204e10e1bdc5ee59",
+        26043,
+        "0059f2169de58a448700b6219b8e375eaf77659e74689d436fb9e45a766c139b",
+        "4e8bc47164a9a6df78b7fd11c7d5d04769db2264",
+        "97db6ba06c249a17d6614576d7721c00977f89f06187ac04327ae8150442e019",
     ),
     (
         "tools/ci/flitz_store_ui_selector.py",
@@ -140,17 +140,17 @@ SHARED_ROLES = (
     ),
     (
         "tools/ci/test_flitz_store_audit_policy.py",
-        23857,
-        "c242cf99baa216947029141fc297d7cbad8f868c84b4b04969297a490cba7bc7",
-        "91210f6e6a0047d652cf51948f245d4eb2b3c1a0",
-        "07091f38bf02b1e76a633eb2dca21e3f263b1b10c888aecc5edb99d548ff94b0",
+        30131,
+        "a812c07456e03cfa32d12035ec6c6d8edeb65251190063d584e70d4b4508fc65",
+        "d7e7bf7c61811045b3bdfccfd432cbc30e8a8ce0",
+        "f5512bf155f1946cb4fb4e0d6bc623cd19a55dbaa315a57159b49294aa14cc0d",
     ),
     (
         "tools/ci/test_flitz_store_audit_security.py",
-        27013,
-        "a20a61bd0e1f27c7fc0a38475f228322ff52acaa444765f1179415fec5dbe5fb",
-        "f6026a6945ab9ba3e4789a3b65e2237ae4bc0552",
-        "d88b757d0002029c6fb927b7388007e4b80f6776d7c878ca118c6a3f996c4ea3",
+        30658,
+        "196f2bcb61007fb63f9a04c54adfc8e1dde917d68d267e63d8941c92f213d9b7",
+        "8ede2af85f4684ecff7c334ed63edb793ea0845d",
+        "3ee5e6acb208aa7c3898e43b8dc7c7e894b1c2bd621b31825940e87a143dadf5",
     ),
     (
         "tools/ci/test_flitz_store_ui_selector.py",
@@ -473,7 +473,7 @@ def check_roles(roles: tuple[SharedRole, ...], policy_raw: bytes, roster: dict, 
         if path == MATRIX_PATH:
             need(type(policy_raw) is bytes and policy_raw == role.body, "POLICY_BODY_JOIN")
             policy_seen = True
-    need(policy_seen and total == 361605, "SHARED_TOTAL")
+    need(policy_seen and total == 379950, "SHARED_TOTAL")
     need(
         audit.POLICY_SHA256 == POLICY_SHA256 and len(audit.read_policy(policy_raw)) == 47,
         "POLICY_SCHEMA",

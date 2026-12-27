@@ -246,7 +246,23 @@ def positive_security_facts(ctx: audit.AuditContext, role: str) -> dict:
                 "optional_warnings_reviewed",
                 "known_clean_test_session",
                 "no_policy_settings_or_submission",
+                "supported_windows11",
+                "exact_sdk_and_wack_tool_held",
+                "sdk_and_wack_rights_eligible",
+                "admin_token_observed",
+                "active_user_session",
+                "session_zero_excluded",
+                "development_enabled_in_disposable_test",
+                "clean_disposable_host",
+                "documented_prerequisites_only",
+                "no_owner_or_trust_mutation",
             ),
+            "host_schema": "flitz.store-audit-wack-synthetic-host/1",
+            "observed_os_profile": ctx.os_profile,
+            "host_profile_sha256": "8" * 64,
+            "sdk_profile_sha256": "9" * 64,
+            "wack_tool_sha256": "a" * 64,
+            "package_sha256": ctx.artifact_sha256,
             "profile": "DESKTOP_BRIDGE",
             "uwp_component_count": 0,
             "actual_test_rows": [{"name": n, "state": "PASS"} for n in DESKTOP_TEST_NAMES],
@@ -597,6 +613,64 @@ class StoreSecurityTests(unittest.TestCase):
             self.assert_status(role, {"actual_test_rows": list(reversed(rows))}, audit.Status.PASS)
         with self.assertRaises(audit.Refusal):
             self.assert_status(role, {"uwp_component_count": 1}, audit.Status.PASS)
+
+        # Explicit independent isolated session preconditions. Legacy valid
+        # records still report defects but cannot pass on one generic flag.
+        for field in (
+            "supported_windows11",
+            "exact_sdk_and_wack_tool_held",
+            "sdk_and_wack_rights_eligible",
+            "admin_token_observed",
+            "active_user_session",
+            "session_zero_excluded",
+            "development_enabled_in_disposable_test",
+            "clean_disposable_host",
+            "documented_prerequisites_only",
+        ):
+            self.assert_status(role, {field: False}, audit.Status.HOLD, "SEC_WACK_HOST_PRECONDITIONS_INCOMPLETE")
+        self.assert_status(
+            role, {"no_owner_or_trust_mutation": False}, audit.Status.FAIL, "SEC_WACK_OWNER_OR_TRUST_MUTATION"
+        )
+        for field, value in (
+            ("host_schema", "unexpected"),
+            ("observed_os_profile", "WIN11_ARM64"),
+            ("package_sha256", "0" * 64),
+            ("host_profile_sha256", "not-a-digest"),
+            ("sdk_profile_sha256", "not-a-digest"),
+            ("wack_tool_sha256", "not-a-digest"),
+            ("active_user_session", "yes"),
+        ):
+            with self.subTest(field=field), self.assertRaises(audit.Refusal):
+                self.assert_status(role, {field: value}, audit.Status.PASS)
+        legacy = record(ctx, role)
+        for field in security.WACK_HOST_FIELDS:
+            del legacy["facts"][field]
+        got = validate(ctx, role, legacy)
+        self.assertIs(got.status, audit.Status.HOLD)
+        self.assertEqual(got.reason, "SEC_WACK_EXPLICIT_HOST_FACTS_ABSENT")
+        legacy["facts"]["registry_service_driver_creations"] = 1
+        self.assertIs(validate(ctx, role, legacy).status, audit.Status.FAIL)
+        incomplete = record(ctx, role)
+        del incomplete["facts"]["session_zero_excluded"]
+        with self.assertRaises(audit.Refusal):
+            validate(ctx, role, incomplete)
+
+        prepack = context(phase=audit.shadow.Phase.PREPACK)
+        pending = record(prepack, role)
+        self.assertEqual(pending["facts"]["package_sha256"], "UNPRODUCED")
+        got = validate(prepack, role, pending)
+        self.assertIs(got.status, audit.Status.HOLD)
+        self.assertEqual(got.reason, "SEC_ARTIFACT_UNPRODUCED")
+        for fake in ("UNASSESSED", "0" * 64, None):
+            refused = record(prepack, role)
+            refused["facts"]["package_sha256"] = fake
+            with self.assertRaises(audit.Refusal):
+                validate(prepack, role, refused)
+        pending["facts"]["no_owner_or_trust_mutation"] = False
+        self.assertIs(validate(prepack, role, pending).status, audit.Status.FAIL)
+        pending = record(prepack, role)
+        pending["facts"]["registry_service_driver_creations"] = 1
+        self.assertIs(validate(prepack, role, pending).status, audit.Status.FAIL)
 
     def test_resource_limits_and_retirement(self):
         role = "SEC_RESOURCE_ISOLATION"
