@@ -31,19 +31,23 @@ function(flitzzip_generate_zstd_cve_2026_124851_probe source output)
   endif()
   math(EXPR length "${end} - ${begin}")
   string(SUBSTRING "${content}" ${begin} ${length} continuity)
-  string(REPLACE "void ZSTD_checkContinuity(" "static void flitzzip_probe_continuity("
+  string(REPLACE "void ZSTD_checkContinuity("
+                 "static void flitzzip_probe_continuity("
                  probe_continuity "${continuity}")
-  set(bridge_file "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/zstd_cve_2026_124851_probe.c")
+  set(bridge_file
+      "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/zstd_cve_2026_124851_probe.c")
   file(READ "${bridge_file}" bridge)
-  flitzzip_register_probe_inputs("${source}" "${internal_header}" "${bridge_file}")
+  flitzzip_register_probe_inputs("${source}" "${internal_header}"
+                                "${bridge_file}")
   string(CONCAT probe "#include \"decompress/zstd_decompress_internal.h\"\n"
          "${padding}\n${probe_continuity}\n${bridge}")
   flitzzip_write_probe_if_changed("${output}" "${probe}")
   string(SHA256 padding_hash "${padding}")
   string(SHA256 continuity_hash "${continuity}")
   string(SHA256 bridge_hash "${bridge}")
-  string(CONCAT identity "source_sha256=${actual}\nheader_sha256=${header_hash}\n"
-         "padding_sha256=${padding_hash}\ncontinuity_sha256=${continuity_hash}\n"
+  string(CONCAT identity "source_sha256=${actual}\n"
+         "header_sha256=${header_hash}\n" "padding_sha256=${padding_hash}\n"
+         "continuity_sha256=${continuity_hash}\n"
          "bridge_sha256=${bridge_hash}\n")
   flitzzip_write_probe_if_changed("${output}.source-identity" "${identity}")
 endfunction()

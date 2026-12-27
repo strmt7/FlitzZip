@@ -1064,3 +1064,16 @@ review and reporting gates remain unchanged.
 Original local desktop MSIX source-profile fixtures (conditional owner-only original expression)
 
 The original new common files tools/ci/flitz_store_local_msix_profile.py and tools/ci/test_flitz_store_local_msix_profile.py describe a narrow synthetic local desktop package manifest and CFAPI declaration relation. The bounded XML helper lineage comes from the existing FlitzFS tools/store_manifest_eligibility.py and its prior terms are preserved. To the extent the copyright holder owns the new original expression, its existing project-license terms apply to that original expression only. No Microsoft sample, executable, package, dependency, driver, signing certificate, codec, publisher mark, Store entitlement, user data or third-party rights are granted or relicensed by this notice. No runtime, package validation, compliance, redistribution title, free certification or Store approval is asserted.
+
+### Explicit streamed security-reference native verification (original-only contribution)
+
+Only newly authored, copyrightable original expression owned by Efstratios Mitridis in
+`src/wim/wim_adapter.hpp`, `src/wim/wim_adapter.cpp`, `tests/cpp/test_wim_classic_candidate.cpp`,
+`tools/native_test_selection.ps1`, `tools/test_native_selection.ps1`, and the corresponding
+exact WIM candidate/native workflow additions is designated under
+`LICENSES/Flitz-Noncommercial-1.0.txt`, to the extent the project owner holds the
+applicable rights. Prior source and grants, reused original expression, published WIM
+format facts, Microsoft interfaces/SDK/runtime terms and all third-party rights remain
+unaffected. This separate engineering verification-only source path is not a default,
+restore path, security/ACL application, stock-image compatibility, historical format
+replacement, signing, distribution, Store or commercial entitlement.
