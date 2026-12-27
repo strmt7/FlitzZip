@@ -250,8 +250,11 @@ class GitleaksLocatorTests(unittest.TestCase):
                 mock.patch.object(type(root), "resolve", autospec=True, side_effect=fake_resolve),
                 mock.patch.object(observer.os.path, "lexists", side_effect=lambda path: path == present),
                 mock.patch.object(observer, "private_config", return_value=((1,), b"private")),
+                mock.patch.object(observer, "private_worktree_config", return_value=None) as residue,
             ):
-                return observer.git_context(root)
+                result = observer.git_context(root)
+                residue.assert_called_once_with(git / "config.worktree")
+                return result
 
         self.assertEqual(len(fixture()[0]), 8)
         with self.assertRaisesRegex(observer.LocatorRefusal, "^LOCATOR_GIT_CONTEXT_ROOT_ABSOLUTE$"):
@@ -271,6 +274,9 @@ class GitleaksLocatorTests(unittest.TestCase):
             with self.subTest(reason=reason), self.assertRaisesRegex(observer.LocatorRefusal, "^" + reason + "$"):
                 fixture(alias=path)
         for ordinal, path in enumerate(absent):
+            if ordinal == 1:
+                self.assertEqual(len(fixture(present=path)[0]), 8)
+                continue
             reason = f"LOCATOR_GIT_CONTEXT_A{ordinal}_PRESENT"
             with self.subTest(reason=reason), self.assertRaisesRegex(observer.LocatorRefusal, "^" + reason + "$"):
                 fixture(present=path)
@@ -288,7 +294,7 @@ class GitleaksLocatorTests(unittest.TestCase):
     def test_git_context_repeat_diagnostic_privacy(self) -> None:
         root = Path("/fixture-checkout")
         rows = tuple((root / str(i), (i,)) for i in range(8))
-        baseline = (rows, ((1,), b"private fixture"))
+        baseline = (rows, ((1,), b"private fixture", None))
         for phase in ("PRE", "POST", "FINAL"):
             with mock.patch.object(observer, "git_context", return_value=baseline) as observed:
                 observer.git_context_repeat(root, baseline, phase)
@@ -304,8 +310,9 @@ class GitleaksLocatorTests(unittest.TestCase):
                 ):
                     observer.git_context_repeat(root, baseline, phase)
             for predicate, changed in (
-                ("CONFIG_MARK", (rows, ((2,), baseline[1][1]))),
-                ("CONFIG_BYTES", (rows, (baseline[1][0], b"private changed fixture"))),
+                ("CONFIG_MARK", (rows, ((2,), baseline[1][1], None))),
+                ("CONFIG_BYTES", (rows, (baseline[1][0], b"private changed fixture", None))),
+                ("WORKTREE_CONFIG", (rows, (*baseline[1][:2], ((3,), self.DISABLED_WORKTREE)))),
             ):
                 reason = f"LOCATOR_GIT_CONTEXT_{phase}_{predicate}"
                 with (
@@ -317,6 +324,60 @@ class GitleaksLocatorTests(unittest.TestCase):
                 self.assertNotIn("private", reason)
         self.assertEqual(observer.LocatorRefusal("LOCATOR_GIT_CONTEXT_A7_PRESENT").code, "LOCATOR_UNCLASSIFIED")
         self.assertEqual(observer.LocatorRefusal("LOCATOR_GIT_CONTEXT_PRE_ROW8").code, "LOCATOR_UNCLASSIFIED")
+
+    DISABLED_WORKTREE = b"[core]\n\tsparseCheckout = false\n\tsparseCheckoutCone = false\n[index]\n\tsparse = false\n"
+
+    def test_worktree_config_closed_disabled_shape(self) -> None:
+        observer.worktree_config(self.DISABLED_WORKTREE)
+        observer.worktree_config(b"[index]\nsparse=false\n[core]\nSPARSECHECKOUTCONE = false\nsparseCheckout = false\n")
+        for raw in (
+            b"",
+            self.DISABLED_WORKTREE[:-1],
+            self.DISABLED_WORKTREE.replace(b"false", b"true", 1),
+            self.DISABLED_WORKTREE.replace(b"false", b"false\x00", 1),
+            self.DISABLED_WORKTREE.replace(b"false", b"false\r", 1),
+            self.DISABLED_WORKTREE.replace(b"false", b"false # comment", 1),
+            self.DISABLED_WORKTREE.replace(b"sparseCheckoutCone", b"sparseCheckout", 1),
+            self.DISABLED_WORKTREE.replace(b"\tsparseCheckoutCone = false\n", b"", 1),
+            self.DISABLED_WORKTREE.replace(b"[index]", b"[core]", 1),
+            self.DISABLED_WORKTREE.replace(b"[index]", b"[unknown]", 1),
+            self.DISABLED_WORKTREE + b"[include]\npath=/private\n",
+            self.DISABLED_WORKTREE + b'[http "https://github.com/"]\nextraheader=PRIVATE\n',
+            self.DISABLED_WORKTREE.replace(b"[index]", b"\tbare=false\n[index]", 1),
+            self.DISABLED_WORKTREE.replace(b"[index]", b"\tworktree=/private\n[index]", 1),
+            self.DISABLED_WORKTREE + b"\n" * 20,
+            self.DISABLED_WORKTREE + b" " * 512,
+        ):
+            with self.subTest(extent=len(raw)), self.assertRaises(observer.LocatorRefusal) as refused:
+                observer.worktree_config(raw)
+            self.assertTrue(refused.exception.code.startswith("LOCATOR_GIT_WORKTREE_CONFIG_"))
+            self.assertNotIn("PRIVATE", refused.exception.code)
+
+    def test_private_worktree_config_same_held_and_refusals(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            path = Path(name) / "config.worktree"
+            self.assertIsNone(observer.private_worktree_config(path))
+            path.write_bytes(self.DISABLED_WORKTREE)
+            path.chmod(0o600)
+            stamp, raw = observer.private_worktree_config(path)
+            self.assertEqual(stamp, observer.mark(path.lstat()))
+            self.assertEqual(raw, self.DISABLED_WORKTREE)
+            path.chmod(0o622)
+            with self.assertRaisesRegex(observer.LocatorRefusal, "^LOCATOR_GIT_WORKTREE_CONFIG_FILE$"):
+                observer.private_worktree_config(path)
+            path.chmod(0o600)
+            alias = path.with_name("alias")
+            os.link(path, alias)
+            with self.assertRaisesRegex(observer.LocatorRefusal, "^LOCATOR_GIT_WORKTREE_CONFIG_FILE$"):
+                observer.private_worktree_config(path)
+            alias.unlink()
+            alias.symlink_to(path)
+            with self.assertRaisesRegex(observer.LocatorRefusal, "^LOCATOR_GIT_WORKTREE_CONFIG_FILE$"):
+                observer.private_worktree_config(alias)
+            alias.unlink()
+            path.write_bytes(self.DISABLED_WORKTREE + b"[credential]\nhelper=PRIVATE\n")
+            with self.assertRaisesRegex(observer.LocatorRefusal, "^LOCATOR_GIT_WORKTREE_CONFIG_SECTION$"):
+                observer.private_worktree_config(path)
 
     def test_exact_closed_rule_and_locator_projection(self) -> None:
         self.assertEqual(len(observer.RULE_IDS), 222)
