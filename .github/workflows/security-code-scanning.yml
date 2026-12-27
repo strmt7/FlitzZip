@@ -510,7 +510,7 @@ jobs:
           github.actor == 'strmt7' &&
           github.triggering_actor == 'strmt7' &&
           github.ref == 'refs/heads/main' &&
-          github.event.before == '455494c7c4451e4716108c5447c46cb89f170c78' &&
+          github.event.before == '8210c0622d712ca770bad13bcb22c922250cfe84' &&
           github.event.after == github.sha
         shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
         env:
@@ -545,7 +545,7 @@ jobs:
              "${GITHUB_WORKFLOW_REF:-}" == "$expected_workflow" &&
              "${ImageOS:-}" == ubuntu26 && "${ImageVersion:-}" == 20261214.36.1 &&
              "${EXPECTED_MAIN:-}" =~ ^[0-9a-f]{40}$ && "$EXPECTED_MAIN" != 0000000000000000000000000000000000000000 &&
-             "${EXPECTED_PARENT:-}" == 455494c7c4451e4716108c5447c46cb89f170c78 &&
+             "${EXPECTED_PARENT:-}" == 8210c0622d712ca770bad13bcb22c922250cfe84 &&
              "${GITHUB_SHA:-}" == "$EXPECTED_MAIN" && "${GITHUB_WORKFLOW_SHA:-}" == "$EXPECTED_MAIN" ]] ||
             hold provider
           [[ -f /usr/bin/gnustat && ! -L /usr/bin/gnustat && -x /usr/bin/gnustat ]] || hold stock-bootstrap-type
@@ -645,7 +645,7 @@ jobs:
             verify_source .github/requirements/semgrep-distribution.json 1409 54e3dedb25d999ef4304ce27ba6b83f4253cb2c2e68064d79e03aa687b49fef3
             verify_source tools/semgrep_distribution.py 12625 6091fc7fa0c2355d46e186893aa3d74f80290fce371e3c90314f4675272fab2b
             verify_source .github/requirements/requirements-semgrep-linux.txt 80779 f119927e9e858449b64e57a7c002243a676c87655d4b7f8c704a4d2449cbbe49
-            verify_source tools/semgrep_active_wcmatch_bootstrap.py 49876 62d55f65a0e9576b50b2cf8a5fc80b605630f0f1f2ab3eed37438b062729d5db
+            verify_source tools/semgrep_active_wcmatch_bootstrap.py 49977 9f6744924facf5b07c3ea36357efdc4263b5cf663d6b4352b6f32c4483fbe07e
           }
           verify_sources
           stage=$(/usr/bin/gnumktemp -d "$RUNNER_TEMP/flitz-semgrep-wcmatch-held-XXXXXXXX") || hold private-stage
@@ -782,7 +782,7 @@ jobs:
           github.actor == 'strmt7' &&
           github.triggering_actor == 'strmt7' &&
           github.ref == 'refs/heads/main' &&
-          github.event.before == '455494c7c4451e4716108c5447c46cb89f170c78' &&
+          github.event.before == '8210c0622d712ca770bad13bcb22c922250cfe84' &&
           github.event.after == github.sha
         shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
         env:
@@ -817,7 +817,7 @@ jobs:
             WORK=Path("/home/runner/work/FlitzZip/FlitzZip")
             TEMP=Path("/home/runner/work/_temp")
             BOOTSTRAP="tools/semgrep_active_wcmatch_bootstrap.py"
-            SOURCE=(49876,"62d55f65a0e9576b50b2cf8a5fc80b605630f0f1f2ab3eed37438b062729d5db")
+            SOURCE=(49977,"9f6744924facf5b07c3ea36357efdc4263b5cf663d6b4352b6f32c4483fbe07e")
             ACTOR=(9317,"353c112e8c299ecfd1e6d93dcae2ec18907f620baab4f63a418240edad7f1603")
             STOCK_PATH=["/usr/lib/python314.zip","/usr/lib/python3.14","/usr/lib/python3.14/lib-dynload"]
             READ=os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC|os.O_NONBLOCK
@@ -1199,7 +1199,7 @@ jobs:
              "${GITHUB_WORKFLOW_REF:-}" == "$expected_workflow" &&
              "${ImageOS:-}" == ubuntu26 && "${ImageVersion:-}" == 20261214.36.1 &&
              "${EXPECTED_MAIN:-}" =~ ^[0-9a-f]{40}$ && "$EXPECTED_MAIN" != 0000000000000000000000000000000000000000 &&
-             "${EXPECTED_PARENT:-}" == 455494c7c4451e4716108c5447c46cb89f170c78 &&
+             "${EXPECTED_PARENT:-}" == 8210c0622d712ca770bad13bcb22c922250cfe84 &&
              "${GITHUB_SHA:-}" == "$EXPECTED_MAIN" && "${GITHUB_WORKFLOW_SHA:-}" == "$EXPECTED_MAIN" ]] ||
             hold provider
           [[ -f /usr/bin/gnustat && ! -L /usr/bin/gnustat && -x /usr/bin/gnustat ]] || hold stock-bootstrap-type
@@ -1299,14 +1299,14 @@ jobs:
             verify_source .github/requirements/semgrep-distribution.json 1409 54e3dedb25d999ef4304ce27ba6b83f4253cb2c2e68064d79e03aa687b49fef3
             verify_source tools/semgrep_distribution.py 12625 6091fc7fa0c2355d46e186893aa3d74f80290fce371e3c90314f4675272fab2b
             verify_source .github/requirements/requirements-semgrep-linux.txt 80779 f119927e9e858449b64e57a7c002243a676c87655d4b7f8c704a4d2449cbbe49
-            verify_source tools/semgrep_active_wcmatch_bootstrap.py 49876 62d55f65a0e9576b50b2cf8a5fc80b605630f0f1f2ab3eed37438b062729d5db
+            verify_source tools/semgrep_active_wcmatch_bootstrap.py 49977 9f6744924facf5b07c3ea36357efdc4263b5cf663d6b4352b6f32c4483fbe07e
           }
           verify_sources
           verify_parent_literal() {
             local digest
             [[ "${#FLITZ_R3_PARENT_SOURCE}" == 21417 ]] || hold parent-extent
             read -r digest _ < <(builtin printf '%s' "$FLITZ_R3_PARENT_SOURCE" | /usr/bin/gnusha256sum) || hold parent-digest
-            [[ "$digest" == 9bbf679853e6635062f267ade4de87fb2ca94f058541a257cc3761bb9192b934 ]] || hold parent-digest
+            [[ "$digest" == a48f1ca7162ec08b8578663ca2da50cdbf48d3f801e11a81cc1dd1c18a1e9e29 ]] || hold parent-digest
           }
           verify_parent_literal
           readonly FLITZ_R3_PARENT_SOURCE
@@ -1326,7 +1326,7 @@ jobs:
           github.actor == 'strmt7' &&
           github.triggering_actor == 'strmt7' &&
           github.ref == 'refs/heads/main' &&
-          github.event.before == '455494c7c4451e4716108c5447c46cb89f170c78' &&
+          github.event.before == '8210c0622d712ca770bad13bcb22c922250cfe84' &&
           github.event.after == github.sha
         shell: /usr/bin/bash --noprofile --norc -eo pipefail {0}
         env:
@@ -1363,7 +1363,7 @@ jobs:
              "${GITHUB_WORKFLOW_REF:-}" == "$expected_workflow" &&
              "${ImageOS:-}" == ubuntu26 && "${ImageVersion:-}" == 20261214.36.1 &&
              "${EXPECTED_MAIN:-}" =~ ^[0-9a-f]{40}$ && "$EXPECTED_MAIN" != 0000000000000000000000000000000000000000 &&
-             "${EXPECTED_PARENT:-}" == 455494c7c4451e4716108c5447c46cb89f170c78 &&
+             "${EXPECTED_PARENT:-}" == 8210c0622d712ca770bad13bcb22c922250cfe84 &&
              "${GITHUB_SHA:-}" == "$EXPECTED_MAIN" && "${GITHUB_WORKFLOW_SHA:-}" == "$EXPECTED_MAIN" ]] ||
             hold provider
           [[ -f /usr/bin/gnustat && ! -L /usr/bin/gnustat && -x /usr/bin/gnustat ]] || hold stock-bootstrap-type
@@ -1463,7 +1463,7 @@ jobs:
             verify_source .github/requirements/semgrep-distribution.json 1409 54e3dedb25d999ef4304ce27ba6b83f4253cb2c2e68064d79e03aa687b49fef3
             verify_source tools/semgrep_distribution.py 12625 6091fc7fa0c2355d46e186893aa3d74f80290fce371e3c90314f4675272fab2b
             verify_source .github/requirements/requirements-semgrep-linux.txt 80779 f119927e9e858449b64e57a7c002243a676c87655d4b7f8c704a4d2449cbbe49
-            verify_source tools/semgrep_active_wcmatch_bootstrap.py 49876 62d55f65a0e9576b50b2cf8a5fc80b605630f0f1f2ab3eed37438b062729d5db
+            verify_source tools/semgrep_active_wcmatch_bootstrap.py 49977 9f6744924facf5b07c3ea36357efdc4263b5cf663d6b4352b6f32c4483fbe07e
           }
           verify_sources
           case "$PREP_OUTCOME:$TRANSPORT_OUTCOME" in

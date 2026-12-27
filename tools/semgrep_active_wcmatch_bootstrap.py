@@ -1312,7 +1312,8 @@ except BaseException:
         fixed = {"unentered", "outer-guard", "actor-observation", "actor-hold", "returned-sticky"}
         member_pattern = (
             r"q-9-member-(?:input|output)-(?:0|[1-9][0-9]{0,2}|[1-3][0-9]{3}|"
-            r"40[0-8][0-9]|409[0-5])-field-(?:[0-9]|1[0-3])"
+            r"40[0-8][0-9]|409[0-5])-field-(?:0(?:-class-(?:data-shape|data-scheme|data-root|"
+            r"direct-shape|info-shape|path-shape))?|[1-9]|1[0-3])"
         )
         if type(detail) is str and (
             detail in fixed
