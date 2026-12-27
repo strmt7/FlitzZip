@@ -70,9 +70,9 @@ jobs:
                   "dbdd6699b40788787f6d84cd63d6ba8c2a61fc6e"
               ],
               "tools/test_semgrep_security3_qualification.py": [
-                  29229,
-                  "986428a3babba903cedcea55fc86425bcfeefc6026181058b756bf88bfca7589",
-                  "bb321c95abb11e30ced42d9fddd531d2e382f1fd"
+                  29457,
+                  "cd980333e8e2f20d9daf3b0376769dc67d898e9993dd122d4e7d98075debb511",
+                  "9ca2e83844eb98dff15a348dea5c92860777edb2"
               ],
               "tools/semgrep_security3_wcmatch_probe.py": [
                   7836,
