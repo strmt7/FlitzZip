@@ -1,0 +1,220 @@
+name: FlitzZip classic private payload source cohort lint
+
+# Exact already-authored physical cohort source only; never invoke its actor.
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/wim-original-store-classic-private-payload-source-lint.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: original-store-classic-private-source-lint-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  lint-private-classic-source:
+    name: Lint exact complete private classic source cohort
+    if: >-
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'strmt7/FlitzZip' &&
+      toJSON(github.event.repository.private) == 'false' &&
+      github.event.before == '422c12bf7cd7c132db39bf9cacbc1cf36577eae6' &&
+      github.actor == 'strmt7' &&
+      github.triggering_actor == 'strmt7' &&
+      toJSON(github.event.created) == 'false' &&
+      toJSON(github.event.deleted) == 'false' &&
+      toJSON(github.event.forced) == 'false' &&
+      github.event.after == github.sha &&
+      github.run_attempt == '1' &&
+      github.workflow_sha == github.sha
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env:
+      COHORT_EVENT_BEFORE: ${{ github.event.before }}
+      COHORT_EVENT_AFTER: ${{ github.event.after }}
+      COHORT_EVENT_CREATED: ${{ toJSON(github.event.created) }}
+      COHORT_EVENT_DELETED: ${{ toJSON(github.event.deleted) }}
+      COHORT_EVENT_FORCED: ${{ toJSON(github.event.forced) }}
+      COHORT_EVENT_PUBLIC: ${{ toJSON(github.event.repository.private) == 'false' }}
+      COHORT_EVENT_SHA: ${{ github.sha }}
+    steps:
+      # Intentional immutable source checkpoint, not a product build. Root
+      # joins its exact cohort and tool-role blobs to current main before rearm.
+      - name: Checkout exact complete source cohort checkpoint
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: '3e69c725c6e5ae2d64592bb30a480c966a744980'
+          fetch-depth: 0
+          persist-credentials: false
+          lfs: false
+          submodules: false
+      - name: Verify fixed checkpoint and ordinary lint lock before tools
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:COHORT_EVENT_BEFORE -cne '422c12bf7cd7c132db39bf9cacbc1cf36577eae6' -or
+              $env:GITHUB_REPOSITORY -cne 'strmt7/FlitzZip' -or
+              $env:GITHUB_EVENT_NAME -cne 'push' -or $env:GITHUB_REF -cne 'refs/heads/main' -or
+              $env:GITHUB_WORKFLOW_REF -cne 'strmt7/FlitzZip/.github/workflows/wim-original-store-classic-private-payload-source-lint.yml@refs/heads/main' -or
+              $env:GITHUB_WORKFLOW_SHA -cne $env:COHORT_EVENT_SHA -or $env:GITHUB_SHA -cne $env:COHORT_EVENT_SHA -or
+              $env:COHORT_EVENT_SHA -cnotmatch '\A[0-9a-f]{40}\z' -or
+              $env:COHORT_EVENT_AFTER -cne $env:COHORT_EVENT_SHA -or $env:COHORT_EVENT_PUBLIC -cne 'true' -or
+              $env:COHORT_EVENT_CREATED -cne 'false' -or $env:COHORT_EVENT_DELETED -cne 'false' -or
+              $env:COHORT_EVENT_FORCED -cne 'false' -or $env:GITHUB_RUN_ATTEMPT -cne '1' -or
+              $env:GITHUB_ACTOR -cne 'strmt7' -or $env:GITHUB_TRIGGERING_ACTOR -cne 'strmt7' -or
+              $env:RUNNER_ENVIRONMENT -cne 'github-hosted' -or $env:RUNNER_OS -cne 'Windows' -or
+              $env:RUNNER_ARCH -cne 'X64' -or $env:ImageOS -cne 'win22' -or $env:ImageVersion -cne '20261213.394') {
+              throw 'HOLD: classic cohort lint event.'
+          }
+          $head = @(git rev-parse --verify HEAD)
+          if ($LASTEXITCODE -ne 0 -or $head.Count -ne 1 -or $head[0] -cne '3e69c725c6e5ae2d64592bb30a480c966a744980') {
+              throw 'HOLD: classic cohort lint target.'
+          }
+          $lock = Get-Item -LiteralPath '.github/requirements/requirements-lint-windows.txt' -Force
+          if ($lock -isnot [IO.FileInfo] -or $lock.Length -ne 33779 -or
+              (([uint32]$lock.Attributes -band 0x455e50) -ne 0) -or
+              (Get-FileHash -LiteralPath $lock.FullName -Algorithm SHA256).Hash.ToLowerInvariant() -cne
+              'ec828b83e1cfc776a10a9f93274bae886766ef8514dd4d846c44c1a8c933b959') {
+              throw 'HOLD: classic cohort lint lock.'
+          }
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.8"
+      - name: Install Python linters
+        shell: pwsh
+        run: |
+          python -m pip install `
+            --disable-pip-version-check `
+            --require-hashes `
+            --only-binary=:all: `
+            -r .github/requirements/requirements-lint-windows.txt
+      - name: Install PSScriptAnalyzer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $moduleName = "PSScriptAnalyzer"
+          $version = "1.25.0"
+          $expectedSha256 = "14E634C828EB98EFB9F40B2918BA90F139ED5ECCDF663A2A747736D996995D60"
+          $package = Join-Path $env:RUNNER_TEMP "$moduleName.$version.nupkg"
+          $modulePath = Join-Path ([Environment]::GetFolderPath("MyDocuments")) "PowerShell/Modules/$moduleName/$version"
+          Invoke-WebRequest `
+            -Uri "https://github.com/PowerShell/PSScriptAnalyzer/releases/download/$version/$moduleName.$version.nupkg" `
+            -OutFile $package
+          $actualSha256 = (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash
+          if ($actualSha256 -ne $expectedSha256) {
+            throw "$moduleName $version package hash mismatch."
+          }
+          if (Test-Path -LiteralPath $modulePath) {
+            Remove-Item -LiteralPath $modulePath -Recurse -Force
+          }
+          New-Item -ItemType Directory -Force -Path $modulePath | Out-Null
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [System.IO.Compression.ZipFile]::ExtractToDirectory($package, $modulePath)
+          Import-Module $moduleName -RequiredVersion $version -Force
+      - name: Run the existing linters on the exact thirteen-path range
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = '4a4268b15211e0eba5aaf6ca1369aa1bd74d540b'
+          $target = '3e69c725c6e5ae2d64592bb30a480c966a744980'
+          $cohortRoles = @(
+              ,@('resources/store/original-store-classic-candidate-payload-plan.json',4000L,'4ffda300503593b596fec123f642a357e4ea3c283a1c1a759aaa181ab5f25d72')
+              ,@('tools/ci/flitzzip_original_store_classic_private_payload.py',8742L,'58ba74411693bf006f2650e44ef68dd97a938f9f745c61f0adb57084f91e0d8b')
+              ,@('resources/store/original-store-classic-candidate-cli.md',2128L,'8114112ceeb951bf1ddb126c96a62dd3cfb3d854084e5f7cdff9212fbff338da')
+              ,@('resources/store/original-store-classic-candidate-archive-format-support.md',1832L,'cef0d1b7954ce87185cec7933a74288a643e098e219336153f17863c03feb3e1')
+              ,@('tools/ci/flitzzip_original_store_classic_materialize.py',9162L,'9274cb8fa2ce4ba855b9fd461432d52d3c0d8c9d58ead4c4030e6d264eac0298')
+              ,@('tools/ci/test_flitzzip_original_store_classic_materialize.py',9697L,'6eb86cf1bc38b91427529f29b09aa45508102fbf076cf900cfe49183a69aabe2')
+              ,@('tools/ci/test_flitzzip_original_store_classic_private_payload.py',7381L,'25b7eb510f5fa1b7986138d7247fb0c4c71b40229d0f1d25744e78ef8be6ab03')
+              ,@('tools/ci/flitzzip_original_store_stage_b_materialize.py',20830L,'2e41d111eb06f680046d33ad2d5c195020da54929ab6cda2c67d75bbeafac830')
+              ,@('tools/ci/test_flitzzip_original_store_stage_b_windows_views.py',6676L,'cbad1f19abb479249cca4a15c4ca4dfdc5672b74d06cf894cbab70f19c1ece48')
+              ,@('tools/native_qualification/original_store_classic_graph_core.ps1',34534L,'56128195714100301d55990b073bb7e5d35b15e1854d4df13b7bc03586a070b4')
+              ,@('tools/native_qualification/observe_original_store_classic_private_payload.ps1',80074L,'5d14019b406933f169d56721befaf425ed827ae3c67905bf640724981f1d76cd')
+              ,@('.github/workflows/wim-original-store-classic-private-payload.yml',14365L,'34f25847d6190f9587ed04f96da6f9428d459666e18122f8c235f684f94a8094')
+              ,@('LICENSING.md',137471L,'f993464a5bfbbbebc0b3e15768e8a19012992eb32a45482b34b9db397eb6ae23')
+          )
+          $toolRoles = @(
+              ,@('.github/workflows/lint.yml',3387L,'abed328ee1e147297a951d2e257c88ce76e81a1dbe19a194af5ba73e406a77d3')
+              ,@('.github/requirements/requirements-lint-windows.txt',33779L,'ec828b83e1cfc776a10a9f93274bae886766ef8514dd4d846c44c1a8c933b959')
+              ,@('tools/lint.ps1',12553L,'2182f4fbc244d71cb519e96eaccda0d66c13816ef6aab1810434208fc6b1fed1')
+              ,@('.gitattributes',1595L,'39c51c879a33ed5345fe86aa50e63fbdcbd1c7bc753f38f0afd25a671ada9a90')
+              ,@('.ruff.toml',142L,'7c947add46778d0c4a59ad1c03f1b0aacd63cc25bbb1344442744cc072fc686a')
+              ,@('tools/readme_cover_policy.ps1',9919L,'69cbfcee51ebf8632d9bdbf8a32e4afbc1363e54d98df83ee3638f9c67325d4a')
+              ,@('.yamllint',213L,'a657d265b3da42abf1aa31d55eefed4eaac993c8bd38dc47b707fb5e3c3f4dcc')
+              ,@('.pymarkdown.json',248L,'62935b468e7eaac2890537fab7ca8f9f2458151399c498a94dd833465de0636d')
+              ,@('README.md',9954L,'252f3f743a319055db9d6bf68e47bb5db67a275341d3fa24f7ce1717a0fb9432')
+              ,@('docs/brand/flitzzip-cover-light.svg',3533L,'b96cfc6fccb32c1b8a3eab2ae70985b70c4248efca9caaa6c2d284f4548bcac6')
+              ,@('docs/brand/flitzzip-cover-dark.svg',3585L,'17d3d9e172d80edbc69cc7a83224df274fbdb3716a4a7a2494a2335c664da59a')
+          )
+          function Assert-CohortLintGate([bool]$Ok) {
+              if (!$Ok) { throw 'HOLD: classic cohort source lint gate.' }
+          }
+          function Get-CohortLintStamp([string]$Relative) {
+              Assert-CohortLintGate ($Relative -cmatch '\A[A-Za-z0-9._/-]{1,240}\z' -and
+                  $Relative -cnotmatch '(?:\A|/)\.{1,2}(?:/|\z)')
+              $root = [IO.Path]::GetFullPath($env:GITHUB_WORKSPACE)
+              $directory = Get-Item -LiteralPath $root -Force
+              Assert-CohortLintGate ($directory -is [IO.DirectoryInfo] -and $directory.PSIsContainer -and
+                  (([uint32]$directory.Attributes -band 0x455e40) -eq 0))
+              $parts = $Relative.Split('/')
+              $path = $root
+              for ($index=0; $index -lt $parts.Count-1; ++$index) {
+                  $path=Join-Path $path $parts[$index]
+                  $directory=Get-Item -LiteralPath $path -Force
+                  Assert-CohortLintGate ($directory -is [IO.DirectoryInfo] -and $directory.PSIsContainer -and
+                      (([uint32]$directory.Attributes -band 0x455e40) -eq 0) -and
+                      [string]::Equals($directory.FullName,$path,[StringComparison]::OrdinalIgnoreCase))
+              }
+              $path=Join-Path $path $parts[$parts.Count-1]
+              $item=Get-Item -LiteralPath $path -Force
+              Assert-CohortLintGate ($item -is [IO.FileInfo] -and !$item.PSIsContainer -and
+                  (([uint32]$item.Attributes -band 0x455e50) -eq 0) -and
+                  [string]::Equals($item.FullName,$path,[StringComparison]::OrdinalIgnoreCase))
+              return [ordered]@{path=$item.FullName;bytes=[long]$item.Length;attrs=[uint32]$item.Attributes
+                  born=$item.CreationTimeUtc.Ticks;modified=$item.LastWriteTimeUtc.Ticks}
+          }
+          function Assert-CohortLintRoles {
+              $headNow=@(git rev-parse --verify HEAD)
+              Assert-CohortLintGate ($LASTEXITCODE -eq 0 -and $headNow.Count -eq 1 -and $headNow[0] -ceq $target)
+              $changes=@(git status --porcelain --untracked-files=no)
+              Assert-CohortLintGate ($LASTEXITCODE -eq 0 -and $changes.Count -eq 0)
+              git merge-base --is-ancestor $base $target
+              Assert-CohortLintGate ($LASTEXITCODE -eq 0)
+              $changed=@(git diff --name-only --diff-filter=ACMRTUX $base $target)
+              Assert-CohortLintGate ($LASTEXITCODE -eq 0 -and $changed.Count -eq 13 -and $cohortRoles.Count -eq 13 -and
+                  $toolRoles.Count -eq 11)
+              $expected=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+              foreach ($row in $cohortRoles) { Assert-CohortLintGate ($expected.Add($row[0])) }
+              $seen=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+              foreach ($path in $changed) {
+                  Assert-CohortLintGate ($expected.Contains($path) -and $seen.Add($path))
+              }
+              Assert-CohortLintGate ($seen.SetEquals($expected))
+              foreach ($row in ($cohortRoles+$toolRoles)) {
+                  $before=Get-CohortLintStamp $row[0]
+                  Assert-CohortLintGate ($before.bytes -eq $row[1] -and $before.bytes -gt 0 -and $before.bytes -le 262144)
+                  $stamp=ConvertTo-Json -InputObject $before -Compress
+                  $stream=[IO.File]::Open($before.path,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+                  try {
+                      Assert-CohortLintGate ($stream.Length -eq $row[1])
+                      $first=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)).ToLowerInvariant()
+                      Assert-CohortLintGate ($stream.Position -eq $row[1] -and $stream.ReadByte() -eq -1 -and
+                          $first -ceq $row[2] -and
+                          (ConvertTo-Json -InputObject (Get-CohortLintStamp $row[0]) -Compress) -ceq $stamp)
+                      $stream.Position=0
+                      $second=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($stream)).ToLowerInvariant()
+                      Assert-CohortLintGate ($stream.Position -eq $row[1] -and $stream.ReadByte() -eq -1 -and
+                          $second -ceq $first -and $stream.Length -eq $row[1])
+                  } finally { $stream.Dispose() }
+                  Assert-CohortLintGate ((ConvertTo-Json -InputObject (Get-CohortLintStamp $row[0]) -Compress) -ceq $stamp)
+              }
+          }
+          Assert-CohortLintRoles
+          # Identical approved script/ordinary tools; this range has no C/C++.
+          tools/lint.ps1 -CppMode Changed -BaseRef $base -HeadRef $target
+          Assert-CohortLintRoles
+          Write-Output 'FLITZ_CLASSIC_PRIVATE_SOURCE_COHORT_LINT_OK base=4a4268b15211e0eba5aaf6ca1369aa1bd74d540b target=3e69c725c6e5ae2d64592bb30a480c966a744980 paths=13 python=6 powershell=2 yaml=1 markdown=3 plan=1 actor=NO physical=NO package=NO'
