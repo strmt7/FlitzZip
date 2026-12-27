@@ -56,6 +56,48 @@ VENDOR_ROOTS = frozenset(
         "third_party/zstd",
     )
 )
+# Exact public archive outer roles from the current official Git tree; these
+# are finite diagnostic classes only, not admitted locator paths.
+ARCHIVE_ROLE_PATHS = (
+    "third_party/upstream/bzip2/1.0.8/bzip2-1.0.8.tar.gz",
+    "third_party/upstream/crawl4ai/0.9.4/crawl4ai-0.9.4.tar.gz",
+    "third_party/upstream/lhasa/0.5.0/lhasa-0.5.0.tar.gz",
+    "third_party/upstream/lhasa/0.6.0/lhasa-0.6.0.tar.gz",
+    "third_party/upstream/lz4/1.10.0/lz4-1.10.0.tar.gz",
+    "third_party/upstream/lz4/1.11.0/lz4-1.11.0.tar.gz",
+    "third_party/upstream/lz4/1.11.1/lz4-1.11.1.tar.gz",
+    "third_party/upstream/lzma-sdk/26.01/lzma2601.7z",
+    "third_party/upstream/lzma-sdk/26.03/lzma2603.7z",
+    "third_party/upstream/lzma-sdk/26.05/lzma2605.7z",
+    "third_party/upstream/lzma-sdk/26.06/lzma2606.7z",
+    "third_party/upstream/miniz/3.1.1/miniz-3.1.1-source.zip",
+    "third_party/upstream/miniz/3.1.2/miniz-3.1.2-source.zip",
+    "third_party/upstream/nltk/1bd574cfd4e3bca82c6b145d9271a646df410707/nltk-source.zip",
+    "third_party/upstream/wimlib/1.14.5/wimlib-1.14.5-windows-x86_64-bin.zip",
+    "third_party/upstream/wimlib/1.14.5/wimlib-1.14.5.tar.gz",
+    "third_party/upstream/xz-embedded/ae63ae3a36ed01724674e8f3d750dc47bf125410/xz-embedded-ae63ae3a36ed01724674e8f3d750dc47bf125410.zip",
+    "third_party/upstream/zstd/v1.5.7/zstd-v1.5.7-win64.zip",
+    "third_party/upstream/zstd/v1.5.7/zstd-v1.5.7.zip",
+)
+DIRECT_ROLE_PATHS = tuple(sorted(MANIFESTS | VENDOR_ROOTS))
+ROLE_PATH_REASONS = frozenset(
+    (
+        "ROLE_PATH_MALFORMED",
+        "ROLE_PATH_ABSOLUTE_OTHER",
+        "ROLE_PATH_ARCHIVE_MALFORMED",
+        "ROLE_PATH_ARCHIVE_OTHER",
+        "ROLE_PATH_REQUIREMENTS_OTHER",
+        "ROLE_PATH_VENDOR_OTHER",
+        "ROLE_PATH_OTHER",
+        *(f"ROLE_PATH_LEADING_SLASH_DIRECT_{ordinal}" for ordinal in range(len(DIRECT_ROLE_PATHS))),
+        *(
+            f"ROLE_PATH_ARCHIVE_{prefix}_{kind}_{ordinal}"
+            for prefix in ("RELATIVE", "LEADING_SLASH")
+            for kind in ("DIRECT", "MEMBER")
+            for ordinal in range(len(ARCHIVE_ROLE_PATHS))
+        ),
+    )
+)
 REASONS = frozenset(
     (
         "EVENT",
@@ -82,6 +124,7 @@ REASONS = frozenset(
         "UNCLASSIFIED",
         "NO_ROWS",
         "DEPENDENCY_LOCATORS_OBSERVED",
+        *ROLE_PATH_REASONS,
     )
 )
 
@@ -202,6 +245,41 @@ def private_rule(rule: object) -> str:
     return row["id"]
 
 
+def role_path_refusal(value: str) -> str:
+    """Finite private path diagnosis; never admit or emit an unrecognized path."""
+    if not value.isascii() or any(ord(char) < 32 or ord(char) == 127 for char in value):
+        return "ROLE_PATH_MALFORMED"
+    leading = value.startswith("/")
+    candidate = value[1:] if leading else value
+    if leading and candidate in DIRECT_ROLE_PATHS:
+        return f"ROLE_PATH_LEADING_SLASH_DIRECT_{DIRECT_ROLE_PATHS.index(candidate)}"
+    levels = candidate.split("!/")
+    if not 1 <= len(levels) <= 8 or any(
+        not level
+        or any(
+            part in ("", ".", "..") or re.fullmatch(r"[A-Za-z0-9._+@() -]{1,128}", part) is None
+            for part in level.split("/")
+        )
+        for level in levels
+    ):
+        return "ROLE_PATH_ARCHIVE_MALFORMED" if len(levels) > 1 else "ROLE_PATH_MALFORMED"
+    outer = levels[0]
+    if outer in ARCHIVE_ROLE_PATHS:
+        ordinal = ARCHIVE_ROLE_PATHS.index(outer)
+        prefix = "LEADING_SLASH" if leading else "RELATIVE"
+        kind = "MEMBER" if len(levels) > 1 else "DIRECT"
+        return f"ROLE_PATH_ARCHIVE_{prefix}_{kind}_{ordinal}"
+    if len(levels) > 1:
+        return "ROLE_PATH_ARCHIVE_OTHER"
+    if leading:
+        return "ROLE_PATH_ABSOLUTE_OTHER"
+    if candidate.startswith((".github/requirements/", "tools/requirements/")):
+        return "ROLE_PATH_REQUIREMENTS_OTHER"
+    if candidate.startswith("third_party/"):
+        return "ROLE_PATH_VENDOR_OTHER"
+    return "ROLE_PATH_OTHER"
+
+
 def role_path(uri: object, root: Path) -> str:
     need(type(uri) is str and 0 < len(uri) <= 1024, "ROLE_PATH")
     need(root.is_absolute(), "ROOT")
@@ -211,7 +289,8 @@ def role_path(uri: object, root: Path) -> str:
         value = value[len(prefix) :]
     elif value.startswith("./"):
         value = value[2:]
-    need(value in MANIFESTS or value in VENDOR_ROOTS, "ROLE_PATH")
+    if value not in MANIFESTS and value not in VENDOR_ROOTS:
+        raise Refusal(role_path_refusal(value))
     return value
 
 

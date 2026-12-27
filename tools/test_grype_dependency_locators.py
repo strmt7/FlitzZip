@@ -149,6 +149,37 @@ class GrypeDependencyLocatorTests(unittest.TestCase):
             with self.subTest(count=len(value["runs"][0]["results"])), self.assertRaises(observer.Refusal):
                 self.parse(value)
 
+    def test_unknown_path_finite_shapes_and_archive_roles(self):
+        for ordinal, path in enumerate(observer.ARCHIVE_ROLE_PATHS):
+            for value, prefix, kind in (
+                (path, "RELATIVE", "DIRECT"),
+                ("./" + path, "RELATIVE", "DIRECT"),
+                (str(self.ROOT / path), "RELATIVE", "DIRECT"),
+                ("/" + path, "LEADING_SLASH", "DIRECT"),
+                (path + "!/fixture/member.txt", "RELATIVE", "MEMBER"),
+                ("/" + path + "!/fixture/member.txt", "LEADING_SLASH", "MEMBER"),
+            ):
+                reason = f"ROLE_PATH_ARCHIVE_{prefix}_{kind}_{ordinal}"
+                with self.subTest(reason=reason), self.assertRaisesRegex(observer.Refusal, "^" + reason + "$"):
+                    observer.role_path(value, self.ROOT)
+        for ordinal, path in enumerate(observer.DIRECT_ROLE_PATHS):
+            self.assertEqual(observer.role_path(path, self.ROOT), path)
+            reason = f"ROLE_PATH_LEADING_SLASH_DIRECT_{ordinal}"
+            with self.subTest(reason=reason), self.assertRaisesRegex(observer.Refusal, "^" + reason + "$"):
+                observer.role_path("/" + path, self.ROOT)
+        for value, reason in (
+            ("other.zip!/fixture.txt", "ROLE_PATH_ARCHIVE_OTHER"),
+            (observer.ARCHIVE_ROLE_PATHS[0] + "!/../bad", "ROLE_PATH_ARCHIVE_MALFORMED"),
+            ("/unknown/fixture.txt", "ROLE_PATH_ABSOLUTE_OTHER"),
+            ("tools/requirements/unknown.txt", "ROLE_PATH_REQUIREMENTS_OTHER"),
+            ("third_party/unknown.txt", "ROLE_PATH_VENDOR_OTHER"),
+            ("unknown/fixture.txt", "ROLE_PATH_OTHER"),
+            ("../fixture.txt", "ROLE_PATH_MALFORMED"),
+            ("unknown\\fixture.txt", "ROLE_PATH_MALFORMED"),
+        ):
+            with self.subTest(reason=reason), self.assertRaisesRegex(observer.Refusal, "^" + reason + "$"):
+                observer.role_path(value, self.ROOT)
+
     def test_closed_role_path_and_placeholder(self):
         self.assertEqual(observer.role_path("./" + PATH, self.ROOT), PATH)
         self.assertEqual(observer.role_path(str(self.ROOT / PATH), self.ROOT), PATH)
@@ -196,7 +227,7 @@ class GrypeDependencyLocatorTests(unittest.TestCase):
             report.write_bytes(encoded(document([rule()], [result(path="unknown/private.txt")])))
             held = observer.observe(root, "failure")
             self.assertEqual(
-                (held["state"], held["reason"], held["reportedCount"], held["rows"]), ("HOLD", "ROLE_PATH", 1, [])
+                (held["state"], held["reason"], held["reportedCount"], held["rows"]), ("HOLD", "ROLE_PATH_OTHER", 1, [])
             )
             self.assertTrue(held["knownLocalClose"])
             report.write_bytes(encoded(document()))
