@@ -201,8 +201,9 @@ references and 49,149 expanded logical bytes. All eight final build/run pairs
 completed normally without stderr. The earlier portable result and exact subsequent
 formatting/idempotence receipts are separate evidence. These authored fixtures
 establish only the bounded pure metadata/reference relation, not native WIM restore,
-access checks, ACL/SID/owner application, stock-image compatibility, historical format
-replacement, commercial title, signing or Store qualification. Any explicit future
+authorization checks, application of ACLs, SIDs and ownership, stock-image
+compatibility, historical format replacement, commercial title, signing or Store
+qualification. Any explicit future
 verify-only streamed reader must independently establish same-held source continuity,
 lookup/resource geometry and every payload digest before completion.
 
