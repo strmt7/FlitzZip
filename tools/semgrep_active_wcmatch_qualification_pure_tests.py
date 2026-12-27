@@ -297,15 +297,18 @@ class ActiveMinimalDerivativeControls(unittest.TestCase):
         source_files = authored_files()
         old_data = "semgrep-1.185.0.data/purelib/semgrep/"
         new_data = "semgrep-1.185.0+flitzzip.security4.data/purelib/semgrep/"
+        old_semdep = "semgrep-1.185.0.data/purelib/semdep/"
+        new_semdep = "semgrep-1.185.0+flitzzip.security4.data/purelib/semdep/"
         files = {
             old_data + name[len("semgrep/") :] if name.startswith("semgrep/") else name: value
             for name, value in source_files.items()
         }
+        files.update({old_semdep + "__init__.py": (b"", 0o100644), old_semdep + "parser.py": (b"synthetic", 0o100644)})
         selected, receipt = derive(fixture(files))
         repeat, same = derive(fixture(files))
         self.assertEqual((selected, receipt), (repeat, same))
         self.assertEqual(
-            (receipt["members"], receipt["unchanged_members"], receipt["edited_metadata_members"]), (8, 5, 3)
+            (receipt["members"], receipt["unchanged_members"], receipt["edited_metadata_members"]), (10, 7, 3)
         )
         self.assertEqual(receipt["engine_bytes"], len(source_files[ENGINE][0]))
         self.assertEqual(receipt["engine_record_digest"], independent_token(source_files[ENGINE][0]))
@@ -316,7 +319,12 @@ class ActiveMinimalDerivativeControls(unittest.TestCase):
             names = archive.namelist()
             self.assertEqual(names, sorted(names))
             for name, (payload, mode) in files.items():
-                target = name.replace(OLD, NEW, 1) if name.startswith(OLD) else new_data + name[len(old_data) :]
+                if name.startswith(OLD):
+                    target = name.replace(OLD, NEW, 1)
+                elif name.startswith(old_semdep):
+                    target = new_semdep + name[len(old_semdep) :]
+                else:
+                    target = new_data + name[len(old_data) :]
                 self.assertEqual((q.mapped(name), q.inverse_mapped(target)), (target, name))
                 if name in (OLD + "METADATA", OLD + "WHEEL"):
                     payload = reference.read(target)
@@ -328,6 +336,9 @@ class ActiveMinimalDerivativeControls(unittest.TestCase):
             self.assertEqual(q.inverse_mapped(NEW + "RECORD"), OLD + "RECORD")
             self.assertNotIn(ENGINE, names)
             self.assertIn(new_data + "bin/semgrep-core", names)
+            self.assertIn(new_semdep + "__init__.py", names)
+            self.assertIn(new_semdep + "parser.py", names)
+            self.assertNotIn(old_semdep + "__init__.py", names)
 
     def test_spread_foreign_schemes_alias_mix_and_wrong_root_refused(self):
         old_data = "semgrep-1.185.0.data/purelib/semgrep/"
@@ -338,13 +349,20 @@ class ActiveMinimalDerivativeControls(unittest.TestCase):
         for name in (
             ENGINE,
             "SEMgrep/data/foreign",
+            "semdep/foreign",
+            "SEMDEP/foreign",
             "semgrep-1.185.1.data/purelib/semgrep/foreign",
+            "semgrep-1.185.1.data/purelib/semdep/foreign",
             "semgrep-1.185.0.data/platlib/semgrep/foreign",
+            "semgrep-1.185.0.data/platlib/semdep/foreign",
+            "semgrep-1.185.0.data/purelib/SEMDEP/foreign",
             "semgrep-1.185.0.data/scripts/foreign",
             "semgrep-1.185.0.data/purelib/other/foreign",
             "SEMGREP-1.185.0.data/purelib/semgrep/foreign",
             "semgrep-1.185.0+flitzzip.security4.data/purelib/semgrep/foreign",
+            "semgrep-1.185.0+flitzzip.security4.data/purelib/semdep/foreign",
             old_data + "../foreign",
+            q.ACTIVE_SEMDEP + "../foreign",
         ):
             with self.subTest(case=name.split("/")[0]):
                 self.assert_refused(fixture(files | {name: (b"synthetic", 0o100644)}))
@@ -353,6 +371,8 @@ class ActiveMinimalDerivativeControls(unittest.TestCase):
         missing = dict(files)
         del missing[old_data + "bin/semgrep-core"]
         self.assert_refused(fixture(missing))
+        self.assert_refused(fixture(authored_files() | {q.ACTIVE_SEMDEP + "x.py": (b"synthetic", 0o100644)}))
+        self.assert_refused(fixture(authored_files() | {"SEMDEP/x.py": (b"synthetic", 0o100644)}))
 
     def test_finite_field_zero_path_classes(self):
         for info, lane, spread, foreign in (
@@ -360,9 +380,13 @@ class ActiveMinimalDerivativeControls(unittest.TestCase):
             (q.NEW_INFO, "output", q.NEW_DATA, q.ACTIVE_DATA),
         ):
             self.assertTrue(q.member_name(spread + "a.py", info, 0))
+            semdep = q.data_prefixes(info)[1]
+            self.assertTrue(q.member_name(semdep + "a.py", info, 0))
             for name, path_class in (
                 (spread + "../bad", "data-shape"),
-                (spread.split("/", 1)[0] + "/purelib/semdep/bad", "data-scheme-purelib-semdep"),
+                (semdep + "../bad", "data-shape"),
+                (semdep.removesuffix("/"), "data-scheme-purelib-semdep"),
+                (spread.split("/", 1)[0].upper() + "/purelib/semdep/bad", "data-scheme-purelib-semdep"),
                 (spread.split("/", 1)[0] + "/purelib/semgrep", "data-scheme-purelib-semgrep"),
                 (spread.split("/", 1)[0].upper() + "/purelib/semgrep/bad", "data-scheme-purelib-semgrep"),
                 (spread.split("/", 1)[0] + "/purelib/foreign/bad", "data-scheme-purelib-other"),
@@ -377,6 +401,8 @@ class ActiveMinimalDerivativeControls(unittest.TestCase):
                 (spread.split("/", 1)[0], "data-scheme-other"),
                 (foreign + "bad", "data-root"),
                 ("semgrep/../bad", "direct-shape"),
+                ("semdep/../bad", "direct-shape"),
+                ("SEMDEP/bad", "direct-shape"),
                 ("foreign.dist-info/METADATA", "info-shape"),
                 ("bad", "path-shape"),
             ):

@@ -42,6 +42,9 @@ ACTIVE_INFO = f"semgrep-{ACTIVE_VERSION}.dist-info/"
 NEW_INFO = f"semgrep-{CANDIDATE_VERSION}.dist-info/"
 ACTIVE_DATA = "semgrep-1.185.0.data/purelib/semgrep/"
 NEW_DATA = f"semgrep-{CANDIDATE_VERSION}.data/purelib/semgrep/"
+ACTIVE_SEMDEP = "semgrep-1.185.0.data/purelib/semdep/"
+NEW_SEMDEP = f"semgrep-{CANDIDATE_VERSION}.data/purelib/semdep/"
+PACKAGE_ROOTS = frozenset(("semgrep", "semdep"))
 PATH_CLASSES = frozenset(
     (
         "unassessed",
@@ -134,25 +137,34 @@ def data_prefix(info_prefix: str) -> str:
     return ""
 
 
+def data_prefixes(info_prefix: str) -> tuple[str, ...]:
+    if info_prefix == ACTIVE_INFO:
+        return ACTIVE_DATA, ACTIVE_SEMDEP
+    if info_prefix == NEW_INFO:
+        return NEW_DATA, NEW_SEMDEP
+    return ()
+
+
 def package_engine(rows: dict, info_prefix: str) -> str:
-    spread_prefix = data_prefix(info_prefix)
-    spread = bool(spread_prefix) and any(name.startswith(spread_prefix) for name in rows)
-    direct = any(name.split("/", 1)[0].casefold() == "semgrep" for name in rows)
+    prefixes = data_prefixes(info_prefix)
+    spread = any(name.startswith(prefixes) for name in rows)
+    direct = any(name.split("/", 1)[0].casefold() in PACKAGE_ROOTS for name in rows)
     if spread and direct:
         return ""
-    return spread_prefix + "bin/semgrep-core" if spread else ENGINE
+    return data_prefix(info_prefix) + "bin/semgrep-core" if spread else ENGINE
 
 
 def ordinary_name(name: str, info_prefix: str) -> bool:
     if type(name) is not str or not 1 <= len(name) <= 1024 or not name.isascii():
         return False
     parts = name.split("/")
-    spread = data_prefix(info_prefix)
+    prefixes = data_prefixes(info_prefix)
     return (
         2 <= len(parts) <= 16
         and all(PATH_PART.fullmatch(x) and x not in (".", "..") and not x.endswith(".") for x in parts)
+        and (parts[0].casefold() not in PACKAGE_ROOTS or parts[0] in PACKAGE_ROOTS)
         and (not parts[0].casefold().endswith(".dist-info") or name.startswith(info_prefix))
-        and (not parts[0].casefold().endswith(".data") or (bool(spread) and name.startswith(spread)))
+        and (not parts[0].casefold().endswith(".data") or name.startswith(prefixes))
     )
 
 
@@ -162,7 +174,7 @@ def refused_path_class(name: str, info_prefix: str) -> str:
     head = name.split("/", 1)[0].casefold()
     spread = data_prefix(info_prefix)
     if head.endswith(".data"):
-        if spread and name.startswith(spread):
+        if name.startswith(data_prefixes(info_prefix)):
             return "data-shape"
         if spread and head == spread.split("/", 1)[0].casefold():
             parts = name.split("/", 3)
@@ -174,7 +186,7 @@ def refused_path_class(name: str, info_prefix: str) -> str:
                 return "data-scheme-" + parts[1]
             return "data-scheme-other"
         return "data-root"
-    if head == "semgrep":
+    if head in PACKAGE_ROOTS:
         return "direct-shape"
     if head.endswith(".dist-info"):
         return "info-shape"
@@ -433,6 +445,8 @@ def mapped(name: str) -> str:
         return NEW_INFO + name[len(ACTIVE_INFO) :]
     if name.startswith(ACTIVE_DATA):
         return NEW_DATA + name[len(ACTIVE_DATA) :]
+    if name.startswith(ACTIVE_SEMDEP):
+        return NEW_SEMDEP + name[len(ACTIVE_SEMDEP) :]
     return name
 
 
@@ -441,6 +455,8 @@ def inverse_mapped(name: str) -> str:
         return ACTIVE_INFO + name[len(NEW_INFO) :]
     if name.startswith(NEW_DATA):
         return ACTIVE_DATA + name[len(NEW_DATA) :]
+    if name.startswith(NEW_SEMDEP):
+        return ACTIVE_SEMDEP + name[len(NEW_SEMDEP) :]
     return name
 
 
